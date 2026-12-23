@@ -1,0 +1,46 @@
+# My listings: what the owner has for sale
+
+Id: `P-my-listings` · Status: active
+
+## Goal
+
+Agents see the owner's items for sale, with prices, without a trade site request. The owner copies each item in game with
+Ctrl+C; a page saves the text; any session reads it, also when the owner's PC is off.
+
+## Layout
+
+| File | What it is |
+|---|---|
+| `page/index.html` | The page, published as a private Claude artifact (capabilities `desktop` and `db`). Installed as a Windows app it runs checks; on a phone it shows the list |
+| `page/listing.js` | Reads an item's text: price, name, and which listing it is |
+| `page/ListingWatch.cs` | The clipboard reader the page builds and starts on the PC. Published beside the page as `ListingWatch.txt` |
+| `tests/` | `test_my_listings_page.py` runs both JavaScript tests (browser group of `tools/tests/run.py`) |
+| [refs.md](refs.md) | Library pages used |
+
+The agent side is `tools/my_listings.py`. Keep the artifact's link outside the repository.
+
+## How it works
+
+1. The owner presses Start a check, opens the tab they sell from, hovers each item and presses Ctrl+C. High beep: saved, and the text
+   had a price. Low beep: saved, but no price was in the text, so it is typed into the page.
+2. "Done, that was everything" marks listed items that weren't copied as `unseen`. "Done, only some of them" changes nothing else.
+3. The owner marks an unseen item sold or taken down. Nothing else ever says sold.
+
+An agent reads the page's `listings` collection with `db_list` (`as_file` true, `limit` 1000), then
+`python tools/my_listings.py save <file>` and `show`. The collection `checks` holds a row per check: `full`, `copied`, `unseen`.
+
+## Limits
+
+- **Not confirmed in game:** that PoE2's copied text holds the price of an item in a merchant tab. It is expected as `Note: ~b/o 12 divine`.
+  The first real check settles it: rows without `price` mean it doesn't. The raw text is kept in `text` either way.
+- Two items that look exactly alike count as one; the owner sets "How many" on the page.
+- A changed item (new mod, quality) is a new listing. Items merged from Ctrl+C and Ctrl+Alt+C can differ, so use one of them.
+- "Up" counts from the first copy, not from when it was listed.
+
+## Rules
+
+- The reader looks at the clipboard only while the game's window is in front, only for text starting "Item Class:", and only during a
+  check. It sends no key and never opens the game process (decision 0011).
+- Listings are private data: they live in the page's database and the private folder, never in Git.
+- After a change under `page/`: run the tests, then publish the three files over the same artifact.
+- Agents on this sub-project form their picture of the game from the library first and cite harness ids (`governance/agent-brief.md`).

@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""The seller's own listings, with made-up items in an empty private folder.
+
+    python tools/tests/test_my_listings.py
+
+Stdlib only, no network. Nothing is written to the real private folder.
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import my_listings as ml  # noqa: E402
+
+
+class FakeBook:
+    def rate(self, unit):
+        return {"d": 1.0, "c": 0.05}[unit]  # no exalted rate saved
+
+    def price(self, key):
+        return 1000.0
+
+
+def doc(name, state="listed", price=None, **more) -> str:
+    amount, _, unit = (price or "").partition(" ")
+    data = {"name": name, "base": "Ancestral Tiara", "text": f"Item Class: Helmets\n{name}\n~ 88% more", "state": state, "count": 1,
+            "first": "2026-12-20T10:00:00.000Z", "seen": "2026-12-21T10:00:00.000Z", "prices": [{"at": "x", "text": price}] if price else [],
+            "price": {"text": price, "amount": float(amount), "unit": unit} if price else None, **more}
+    return json.dumps({"notice": "data", "id": "i" + name.replace(" ", ""), "data": data, "version": 1})
+
+
+class MyListings(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        for target, name, new in ((ml.paths, "data_dir", lambda: self.dir / "private"), (ml, "Book", FakeBook)):
+            p = mock.patch.object(target, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def run_it(self, *args) -> str:
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["my_listings.py", *args]), contextlib.redirect_stdout(out):
+            ml.main()
+        return out.getvalue()
+
+    def save(self, *docs) -> str:
+        f = self.dir / "dump.txt"
+        f.write_text("\n".join(docs) + "\n", encoding="utf-8")
+        return self.run_it("save", str(f))
+
+    def test_lists_dearest_first_in_divines(self):
+        self.save(doc("Cheap One", price="40 chaos"), doc("Dear One", price="12 divine", count=2), doc("Bare One"), doc("Odd One", price="5 exalted"))
+        out = self.run_it("show")
+        self.assertLess(out.index("Dear One"), out.index("Cheap One"))
+        self.assertIn("2.00 div", out)
+        self.assertIn("asks add up to 26.00 div, without 2 that have no price or no saved rate", out)
+        self.assertIn("OLD:", out)
+
+    def test_unseen_and_sold_stay_apart(self):
+        self.save(doc("Still Up", price="1 divine"), doc("Not There", "unseen", "2 divine", ended="2026-12-22T10:00:00Z"), doc("Went Fast", "sold", "3 divine", ended="2026-12-21T10:00:00Z"))
+        self.assertNotIn("Not There", self.run_it("show"))
+        sold = self.run_it("show", "--state", "sold")
+        self.assertIn("Went Fast", sold)
+        self.assertNotIn("Not There", sold)
+        self.assertIn("1.0 days", sold)
+
+    def test_a_number_names_the_same_item_in_item(self):
+        self.save(doc("Still Up", price="1 divine"), doc("Not There", "unseen", "2 divine"))
+        number = self.run_it("show").split()[0]
+        self.assertEqual(self.run_it("item", number), "Item Class: Helmets\nStill Up\n~ 88% more\n")
+        self.assertIn("Not There", self.run_it("item", "not th"))
+        with self.assertRaisesRegex(SystemExit, "2 items match"):
+            self.run_it("item", "tiara")
+
+    def test_shows_earlier_prices(self):
+        self.save(doc("Fell Down", price="9 divine", prices=[{"at": "a", "text": "12 divine"}, {"at": "b", "text": "9 divine"}]))
+        self.assertIn("asked before: 12 divine", self.run_it("show"))
+
+    def test_refuses_what_is_not_the_list(self):
+        for bad, said in (("[1]", "isn't a document"), (json.dumps({"id": "c1", "data": {"started": "x"}}), "isn't a listing")):
+            with self.assertRaisesRegex(SystemExit, said):
+                self.save(bad)
+        with self.assertRaisesRegex(SystemExit, "no list saved yet"):
+            self.run_it("show")
+
+
+if __name__ == "__main__":
+    unittest.main()

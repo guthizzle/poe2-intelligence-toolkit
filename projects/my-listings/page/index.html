@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My PoE2 listings</title>
+<meta name="claude:search" content="A list of the items a Path of Exile 2 player has for sale, with asking price, price changes and how long each has been up. Installed as a Windows app, it saves every item copied in game with Ctrl+C during a check. On a phone it is for looking and marking items sold. Plum header, white list. Also: shop tracker, stash sale list, merchant tab inventory.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a0f18);--ink:light-dark(#24121f,#f0e6ed);--dim:light-dark(#6b5665,#b8a2b1);--line:light-dark(#e2d6de,#41293b);--field:#5a1846;--soft:light-dark(#f6eef3,#2b1826);--hot:#0a7d74;--warn:light-dark(#a33a00,#ffb07a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:lining-nums tabular-nums}
+header{background:var(--field);color:#fff}header>div,main{max-width:900px;margin:auto;padding:0 16px}header>div{padding-block:26px 22px}
+h1{font-size:clamp(34px,7vw,48px);line-height:1.05;font-weight:800;margin:0 0 8px}header p{margin:0;max-width:62ch;color:#f0dbe8}
+button,input,select{font:inherit;min-height:44px;border-radius:8px}
+button{cursor:pointer;border:0;padding:0 16px;font-weight:700;background:var(--soft);color:var(--ink)}
+input,select{border:1px solid var(--line);background:var(--bg);color:inherit;padding:0 12px}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.go{background:var(--hot);color:#fff}button:disabled{opacity:.5;cursor:default}
+#act{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#msg{margin:16px 0 0;padding:14px 16px;background:var(--soft);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+#bar{display:flex;flex-wrap:wrap;gap:8px;padding-block:16px 8px}#q{flex:1 1 180px}#bar button[aria-pressed=true]{background:var(--field);color:#fff}
+details{border-top:1px solid var(--line)}details:last-child{border-bottom:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:12px 0;align-items:baseline}summary::-webkit-details-marker{display:none}
+summary b{font-size:18px;line-height:1.3;overflow-wrap:anywhere}summary span{color:var(--dim);font-size:15px}summary .r{text-align:right}summary b.none,.warn{color:var(--warn)}
+.body{padding:0 0 20px}.body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.45 inherit;font-family:inherit;margin:0 0 12px;padding:12px 16px;background:var(--soft);border-radius:8px}
+.body p{margin:0 0 12px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.row input{width:150px}.row input[type=number]{width:84px}
+footer{color:var(--dim);font-size:15px;padding:24px 0 40px}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div>
+<h1>My PoE2 listings</h1>
+<p id="lead">Loading your listings.</p>
+<div id="act"><button id="start" class="go" hidden>Start a check</button><button id="all" class="go" hidden>Done, that was everything</button><button id="some" hidden>Done, only some of them</button><button id="install" class="go" hidden></button></div>
+</div></header>
+<main>
+<div id="msg" role="status" hidden></div>
+<div id="bar" hidden><input id="q" type="search" placeholder="Search, e.g. Tiara or life" aria-label="Search listings">
+<select id="sort" aria-label="Sort"><option value="old">Listed longest</option><option value="new">Newest first</option><option value="price">Highest price</option></select>
+<button id="f-listed" aria-pressed="true">Listed</button><button id="f-unseen" aria-pressed="false">Not seen</button><button id="f-gone" aria-pressed="false">Sold or removed</button></div>
+<div id="list"></div>
+<footer id="foot"></footer>
+</main>
+<script src="listing.js"></script>
+<script type="module">
+{
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const rows = {}, WORDS = { listed: "Listed", unseen: "Not seen in the last full check", sold: "Sold", removed: "Taken down" };
+let db = null, desktop = null, ready = false, filter = "listed", check = null, watch = null, busy = false, queue = Promise.resolve();
+
+const now = () => new Date().toISOString();
+const day = iso => new Date(iso).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const ago = iso => { const h = (Date.now() - new Date(iso)) / 36e5; return h < 1 ? "under an hour" : h < 48 ? Math.floor(h) + " h" : Math.floor(h / 24) + " days"; };
+const RANK = { mirror: 4, divine: 3, exalted: 2, chaos: 1 };
+const worth = r => r.price?.amount == null ? -1 : (RANK[r.price.unit] || 0) * 1e7 + r.price.amount;
+const say = text => { $("msg").hidden = !text; $("msg").textContent = text || ""; };
+
+// one write at a time, in order; a failed write is said out loud, never dropped quietly
+function save(path, data) {
+  queue = queue.then(() => db.doc(path).set(data)).catch(e => { console.error(e); say("This could not be saved: " + e.message + "\nCopy the item again, or tell Claude."); });
+  return queue;
+}
+function put(key, r) { rows[key] = JSON.parse(JSON.stringify(r)); draw(); return save("listings/" + key, rows[key]); }
+
+function draw() {
+  if ($("list").contains(document.activeElement) && document.activeElement.matches("input")) return; // typing there: draw when they leave
+  const open = new Set([...document.querySelectorAll("details[open]")].map(d => d.dataset.id)), all = Object.entries(rows), listed = all.filter(([, r]) => r.state === "listed");
+  const q = $("q").value.trim().toLowerCase(), order = $("sort").value;
+  const wanted = r => check ? r.check === check.id : filter === "gone" ? r.state === "sold" || r.state === "removed" : r.state === filter;
+  const show = all.filter(([, r]) => wanted(r) && (!q || r.text.toLowerCase().includes(q)))
+    .sort(([, a], [, b]) => check ? b.seen.localeCompare(a.seen) : order === "price" ? worth(b) - worth(a) : (order === "new" ? -1 : 1) * a.first.localeCompare(b.first));
+  $("list").replaceChildren(...show.map(([key, r]) => card(key, r, open.has(key))));
+  $("bar").hidden = !all.length || !!check;
+  if (!show.length) $("list").append(el("p", check ? "Nothing copied yet." : !ready ? "" : all.length ? "Nothing here." : "No listings yet. The first check fills this list."));
+  $("start").hidden = !desktop?.fs || !ready || !!check; $("start").disabled = busy;
+  $("all").hidden = $("some").hidden = !check; $("all").disabled = !show.length;
+  if (check) { const bare = show.filter(([, r]) => !r.price).length;
+    $("lead").textContent = `${show.length} copied${bare ? `, ${bare} without a price` : ""}. In the game, open the tab you sell from, hover each item and press Ctrl+C. High beep: saved with its price. Low beep: saved, but the text had no price.`; return; }
+  const sum = {}; let bare = 0;
+  for (const [, r] of listed) r.price?.amount == null ? bare++ : sum[r.price.unit] = (sum[r.price.unit] || 0) + r.price.amount * r.count;
+  const asks = Object.entries(sum).sort((a, b) => (RANK[b[0]] || 0) - (RANK[a[0]] || 0)).map(([u, n]) => +n.toFixed(2) + " " + u).join(", ");
+  const n = listed.reduce((t, [, r]) => t + r.count, 0), last = all.map(([, r]) => r.seen).sort().at(-1);
+  $("lead").textContent = !ready ? "Loading your listings." : !all.length ? "Copy each item you have for sale once, and Claude can see it here with its price."
+    : `${n} listed${asks ? ", asking " + asks : ""}${bare ? `. ${bare} without a price` : ""}. Last copied ${day(last)}.`;
+}
+function card(key, r, open) {
+  const d = el("details"), s = el("summary"), b = el("div", null, "body"), row = el("div", null, "row"); d.dataset.id = key; d.open = open;
+  s.append(el("b", r.name + (r.count > 1 ? " \u00d7 " + r.count : "")), el("b", r.price?.text || "No price", "r" + (r.price ? "" : " none")),
+    el("span", [r.base, r.rarity, r.ilvl ? "item level " + r.ilvl : ""].filter(Boolean).join(", ")), el("span", r.state === "listed" ? "up " + ago(r.first) : WORDS[r.state] + (r.state === "unseen" ? "" : " " + day(r.ended)), "r"));
+  b.append(el("pre", r.text));
+  if (r.prices.length > 1) b.append(el("p", "Prices: " + r.prices.map(p => p.text + " (" + day(p.at) + ")").join(", ")));
+  b.append(el("p", `First seen ${day(r.first)}, last seen ${day(r.seen)}.`));
+  const go = (text, change) => { const x = el("button", text); x.onclick = () => put(key, { ...r, ...change() }); row.append(x); };
+  if (r.state === "listed" || r.state === "unseen") { go("Sold", () => ({ state: "sold", ended: now() })); go("Taken down", () => ({ state: "removed", ended: now() })); }
+  if (r.state !== "listed") go("Still listed", () => ({ state: "listed", ended: null }));
+  const field = (label, type, value, apply) => { const l = el("label", label + " "), i = el("input"); i.type = type; i.value = value; i.id = label.split(" ")[0] + "-" + key;
+    i.onchange = () => { const c = apply(i.value); i.blur(); if (c) put(key, { ...rows[key], ...c }); }; i.onblur = () => setTimeout(draw); l.append(i); row.append(l); return i; };
+  field("Price", "text", r.price?.text || "", v => { const p = Listing.price("Note: " + v); return p && p.text !== r.price?.text && { price: { ...p, typed: true }, prices: [...r.prices, { at: now(), text: p.text }] }; }).placeholder = "12 divine";
+  field("How many", "number", r.count, v => +v >= 1 && { count: Math.floor(+v) }).min = 1;
+  b.append(row); d.append(s, b); return d;
+}
+
+// ---- on the PC: build and run the clipboard reader
+const line = async (exe, args, cwd) => { const p = desktop.childProcess.spawn(exe, args, { cwd }); let out = ""; p.stdout.on("data", c => out += c); p.stderr.on("data", c => out += c);
+  const code = await new Promise((ok, no) => { p.on("exit", ok); p.on("error", no); }); if (code !== 0) throw new Error("the clipboard reader did not build. " + out); };
+async function build() {
+  const home = (await desktop.os.homedir()) + "\\PoE2 Listings", src = home + "\\ListingWatch.cs", exe = home + "\\ListingWatch.exe", fs = desktop.fs;
+  const text = await (await fetch("ListingWatch.txt")).text();
+  await fs.mkdir(home, { recursive: true });
+  const same = await fs.readFile(src, "utf8").catch(() => null) === text;
+  if (same && await fs.exists(exe)) return exe;
+  await fs.writeFile(src, text, "utf8");
+  let csc = "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"; if (!await fs.exists(csc)) csc = csc.replace("Framework64", "Framework");
+  if (await fs.exists(exe)) await fs.rm(exe);
+  await line(csc, ["/nologo", "/target:winexe", "/optimize+", "/r:System.Windows.Forms.dll", "/out:ListingWatch.exe", "ListingWatch.cs"], home);
+  return exe;
+}
+function take(text) {
+  const item = Listing.read(text); check.keys.add(item.key);
+  put(item.key, Listing.seen(rows[item.key], item, now(), check.id));
+}
+async function start() {
+  if (busy || check) return; busy = true; draw(); say("Getting ready.");
+  try {
+    const exe = await build(), p = watch = desktop.childProcess.spawn(exe, []); let left = "";
+    await new Promise((ok, no) => {
+      p.on("error", no); p.on("exit", () => { no(new Error("the clipboard reader stopped")); if (check && watch === p) { say("The clipboard reader stopped. What you copied is saved. Press Done, then start a new check."); } });
+      p.stdout.on("data", c => { const lines = (left + c).split("\n"); left = lines.pop();
+        for (const l of lines.map(x => x.trim())) {
+          if (l === "READY") { const at = now(); check = { id: "c" + Date.now(), started: at, keys: new Set() }; ok(); }
+          else if (l.startsWith("ITEM ") && check) take(new TextDecoder().decode(Uint8Array.from(atob(l.slice(5)), x => x.charCodeAt(0))));
+          else if (l.startsWith("ERROR")) no(new Error(l.slice(6)));
+        } });
+    });
+    say("");
+  } catch (e) { say(/^EPERM/.test(e.message) ? "This app needs permission to read what you copy. Allow it when Claude asks, or turn it on in the app's permissions." : "That didn't work: " + e.message); }
+  busy = false; draw();
+}
+async function finish(full) {
+  const c = check, p = watch; watch = null; check = null; p?.kill().catch(() => {});
+  const missing = full ? Object.entries(rows).filter(([, r]) => r.state === "listed" && r.check !== c.id) : [];
+  for (const [key, r] of missing) put(key, { ...r, state: "unseen", ended: now() });
+  await save("checks/" + c.id, { started: c.started, ended: now(), full, copied: c.keys.size, unseen: missing.length });
+  say(`Saved ${c.keys.size}. ` + (missing.length ? `${missing.length} from before ${missing.length === 1 ? "was" : "were"} not there: open Not seen and mark each one sold or taken down.` : "Claude can read the list now."));
+  draw();
+}
+$("start").onclick = start; $("all").onclick = () => finish(true); $("some").onclick = () => finish(false);
+for (const f of ["listed", "unseen", "gone"]) $("f-" + f).onclick = () => { filter = f; for (const g of ["listed", "unseen", "gone"]) $("f-" + g).setAttribute("aria-pressed", g === f); draw(); };
+$("q").oninput = $("sort").onchange = draw;
+
+function icon() {
+  const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+  g.fillStyle = "#5a1846"; g.beginPath(); g.roundRect(8, 8, 240, 240, 52); g.fill();
+  g.translate(128, 128); g.rotate(-.5); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(-84, 0); g.lineTo(-40, -48); g.lineTo(84, -48); g.lineTo(84, 48); g.lineTo(-40, 48); g.fill();
+  g.fillStyle = "#0a7d74"; g.beginPath(); g.arc(-36, 0, 14, 0, 7); g.fill(); g.fillRect(0, -20, 62, 12); g.fillRect(0, 8, 42, 12);
+  return c.toDataURL("image/png");
+}
+draw();
+const use = name => window.claude?.use ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
+const late = setTimeout(() => { if (!ready) $("lead").textContent = "Your listings are taking long to load. Check that you are signed in to Claude."; }, 10000);
+use("db").then(async d => {
+  db = d; if (!db) { clearTimeout(late); $("lead").textContent = "Your listings can't be read here. Open this page signed in to Claude."; return; }
+  // nothing can start before the stored list is here, so a check never takes an old item for a new one
+  db.collection("listings").onSnapshot(s => {
+    clearTimeout(late);
+    if (!check) for (const x of s.docs) rows[x.id] = x.data();
+    if (!s.metadata?.fromCache) ready = true; draw();
+  }, e => { console.error(e); say("Your listings could not be read: " + e.message); });
+});
+use("desktop").then(async d => {
+  desktop = d;
+  if (desktop?.fs) { desktop.app.dock.setIcon(icon()).catch(console.error); draw(); return; }
+  const b = $("install");
+  const offer = state => {
+    if (state === "opened" || state === "cancelled") return;
+    const open = state === "installed" && desktop.install.open; b.hidden = !(open || state === "available");
+    b.textContent = open ? "Open the app" : "Install as an app on this PC"; b.onclick = () => desktop.install[open ? "open" : "request"]().then(offer, console.error);
+  };
+  const state = await desktop?.install?.state(); if (state) offer(state);
+  $("foot").textContent = "To add listings, open this page in the Claude app on your PC and choose Install as app.";
+}).catch(console.error);
+}
+</script>
+</body>
+</html>
