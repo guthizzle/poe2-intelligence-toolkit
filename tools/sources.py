@@ -87,6 +87,9 @@ def weigh(findings: list[dict]) -> None:
     """After the reasons are filled in: a typed line whose reason names no source goes back to failing, and each finding a build
     leans on says how well that is known (`known`)."""
     for f in findings:
+        if f["id"].startswith("not-in-build"):   # no reason makes up for what isn't there
+            f["reason"] = None
+            continue
         if not (f["id"].split(":")[0] in TYPED or f["id"].startswith("assumption:count-")) or not f.get("reason") and f["level"] != "warn":
             continue
         refs, known = judge(f.get("reason") or "")
@@ -95,6 +98,47 @@ def weigh(findings: list[dict]) -> None:
             f["reason"] = None
             continue
         f["known"] = UNPROVEN if f["id"].startswith("not-in-game") else known or UNPROVEN
+
+
+@lru_cache(None)
+def _things() -> re.Pattern:
+    """Names of what a build can wear, socket or allocate: uniques, affinities, runes, gems, and passives of two words or more."""
+    import find
+    import obtainable
+    rows = list(find.data_records())
+    names = {r[2] for r in rows if r[0] in ("unique", "rune") or r[0] == "passive" and " " in r[2]}
+    words = {r[2] for r in rows if r[0] == "keyword"}   # "Shock" is a gem's name too
+    names |= {g["name"] for g in obtainable.gem_index().values() if g.get("name")}
+    for f in ("data/uniques/uniques.jsonl", "data/item-mods/mods.jsonl"):
+        if (ROOT / f).exists():
+            names |= set(re.findall(r"Grants ([A-Z][\w' ]+?) Affinity", (ROOT / f).read_text(encoding="utf-8")))
+    return re.compile(r"(?<![\w'])(" + "|".join(re.escape(n) for n in sorted(names - words, key=len, reverse=True)) + r")(?![\w])")
+
+
+def not_had(reason: str, have: str) -> str:
+    """Why this reason can't stand for the loadout, or ''. have: the text of all it wears, sockets, allocates and casts.
+
+    A line typed for an item the loadout doesn't wear adds damage nobody has, however good its source is."""
+    named = dict.fromkeys(_things().findall(reason)) | dict.fromkeys(_named_ids(reason))
+    low = have.lower()
+    absent = [n for n in named if n.lower() not in low]
+    if absent:
+        return f"its reason names {', '.join(absent)}, which this loadout doesn't have"
+    spoken = [*have.splitlines(), *(p for p in re.findall(r"[A-Z][\w']+(?: [A-Z][\w']+)+", reason) if p in have)]   # a skill that a worn gem's text names
+    if not named and not any(len(n) > 3 and n in reason for n in spoken):
+        return "its reason names no item, gem or passive of this loadout that gives it"
+    return ""
+
+
+def _named_ids(reason: str) -> list[str]:
+    """The names behind the item, gem and passive ids a reason gives."""
+    import find
+    ids = {i for i in ID.findall(reason) if i.split("/")[0] in ("unique", "rune", "passive", "base", "gem")}
+    names = [r[2] for r in find.data_records() if r[1] in ids] if ids else []
+    for i in (i for i in ids if i.startswith("gem/")):
+        page = ROOT / "data/skill-gems-1_0/gems" / f"{i[4:]}.md"
+        names += [page.read_text(encoding="utf-8").splitlines()[0].removeprefix("# ").strip()] if page.exists() else []
+    return names
 
 
 def corrects_down(f: dict) -> bool:

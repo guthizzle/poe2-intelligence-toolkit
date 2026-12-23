@@ -1,0 +1,86 @@
+{
+ "pob": "fe64d19f40608af7595d4a737441c7651aa33e2f",
+ "client": "789d4e61846b0926a1ceb3c53b8d91ad9c3f730a",
+ "client_version": "1.0.0.5.3",
+ "gems": {
+  "Bloodied Blade": [
+   "level 20: stun_threshold_+%_while_channelling is 1 in PoB, 0 in the game"
+  ],
+  "Bolstered Bulwark": [
+   "level 1: base_deal_no_damage is 0 in PoB, 1 in the game",
+   "level 1: can_perform_skill_while_moving is 0 in PoB, 1 in the game",
+   "level 1: command_does_not_interrupt_commanded_skill_if_interrupted is 0 in PoB, 1 in the game",
+   "level 1: command_minion_skill_index_offset is 0 in PoB, 1 in the game",
+   "level 1: minions_do_not_move_to_skill_target is 0 in PoB, 1 in the game",
+   "level 1: movement_speed_+%_final_while_performing_action is 0 in PoB, -50 in the game",
+   "level 1: movement_speed_acceleration_+%_per_second_while_performing_action is 0 in PoB, 160 in the game",
+   "level 1: movement_speed_while_performing_action_locked_duration_% is 0 in PoB, 50 in the game",
+   "level 1: skill_is_command is 0 in PoB, 1 in the game",
+   "level 20: base_deal_no_damage is 0 in PoB, 1 in the game",
+   "level 20: can_perform_skill_while_moving is 0 in PoB, 1 in the game",
+   "level 20: command_does_not_interrupt_commanded_skill_if_interrupted is 0 in PoB, 1 in the game",
+   "level 20: command_minion_skill_index_offset is 0 in PoB, 1 in the game",
+   "level 20: minions_do_not_move_to_skill_target is 0 in PoB, 1 in the game",
+   "level 20: movement_speed_+%_final_while_performing_action is 0 in PoB, -50 in the game",
+   "level 20: movement_speed_acceleration_+%_per_second_while_performing_action is 0 in PoB, 160 in the game",
+   "level 20: movement_speed_while_performing_action_locked_duration_% is 0 in PoB, 50 in the game",
+   "level 20: skill_is_command is 0 in PoB, 1 in the game"
+  ],
+  "Fervent Cry": [
+   "level 1: base_deal_no_damage is 0 in PoB, 1 in the game",
+   "level 1: can_perform_skill_while_moving is 0 in PoB, 1 in the game",
+   "level 1: command_does_not_interrupt_commanded_skill_if_interrupted is 0 in PoB, 1 in the game",
+   "level 1: command_minion_skill_index_offset is 0 in PoB, 2 in the game",
+   "level 1: command_skill_no_command_marker is 0 in PoB, 1 in the game",
+   "level 1: minions_do_not_move_to_skill_target is 0 in PoB, 1 in the game",
+   "level 1: movement_speed_+%_final_while_performing_action is 0 in PoB, -50 in the game",
+   "level 1: movement_speed_acceleration_+%_per_second_while_performing_action is 0 in PoB, 160 in the game",
+   "level 1: movement_speed_while_performing_action_locked_duration_% is 0 in PoB, 50 in the game",
+   "level 1: skill_is_command is 0 in PoB, 1 in the game",
+   "level 20: base_deal_no_damage is 0 in PoB, 1 in the game",
+   "level 20: can_perform_skill_while_moving is 0 in PoB, 1 in the game",
+   "level 20: command_does_not_interrupt_commanded_skill_if_interrupted is 0 in PoB, 1 in the game",
+   "level 20: command_minion_skill_index_offset is 0 in PoB, 2 in the game",
+   "level 20: command_skill_no_command_marker is 0 in PoB, 1 in the game",
+   "level 20: minions_do_not_move_to_skill_target is 0 in PoB, 1 in the game",
+   "level 20: movement_speed_+%_final_while_performing_action is 0 in PoB, -50 in the game",
+   "level 20: movement_speed_acceleration_+%_per_second_while_performing_action is 0 in PoB, 160 in the game",
+   "level 20: movement_speed_while_performing_action_locked_duration_% is 0 in PoB, 50 in the game",
+   "level 20: skill_is_command is 0 in PoB, 1 in the game"
+  ],
+  "Frost Bomb": [
+   "level 1: active_skill_base_area_of_effect_radius is 0 in PoB, 24 in the game",
+   "level 20: active_skill_base_area_of_effect_radius is 7 in PoB, 31 in the game"
+  ],
+  "His Vile Intrusion": [
+   "level 1: inflict_impale_X_times_on_hit is 1 in PoB, 2 in the game",
+   "level 20: inflict_impale_X_times_on_hit is 2 in PoB, 3 in the game"
+  ],
+  "Rapid Reposition": [
+   "level 1: base_deal_no_damage is 0 in PoB, 1 in the game",
+   "level 1: can_perform_skill_while_moving is 0 in PoB, 1 in the game",
+   "level 1: command_does_not_interrupt_commanded_skill_if_interrupted is 0 in PoB, 1 in the game",
+   "level 1: minions_do_not_move_to_skill_target is 0 in PoB, 1 in the game",
+   "level 1: movement_speed_+%_final_while_performing_action is 0 in PoB, -50 in the game",
+   "level 1: movement_speed_acceleration_+%_per_second_while_performing_action is 0 in PoB, 160 in the game",
+   "level 1: movement_speed_while_performing_action_locked_duration_% is 0 in PoB, 50 in the game",
+   "level 1: skill_is_command is 0 in PoB, 1 in the game",
+   "level 20: base_deal_no_damage is 0 in PoB, 1 in the game",
+   "level 20: can_perform_skill_while_moving is 0 in PoB, 1 in the game",
+   "level 20: command_does_not_interrupt_commanded_skill_if_interrupted is 0 in PoB, 1 in the game",
+   "level 20: minions_do_not_move_to_skill_target is 0 in PoB, 1 in the game",
+   "level 20: movement_speed_+%_final_while_performing_action is 0 in PoB, -50 in the game",
+   "level 20: movement_speed_acceleration_+%_per_second_while_performing_action is 0 in PoB, 160 in the game",
+   "level 20: movement_speed_while_performing_action_locked_duration_% is 0 in PoB, 50 in the game",
+   "level 20: skill_is_command is 0 in PoB, 1 in the game"
+  ],
+  "Toxic Domain": [
+   "level 1: toxic_domain_healing_per_minute_+ is 480 in PoB, 580 in the game",
+   "level 20: toxic_domain_healing_per_minute_+ is 4800 in PoB, 4900 in the game"
+  ],
+  "Unearth": [
+   "level 1: minion_aggro_radius_+% is 5 in PoB, 305 in the game",
+   "level 20: minion_aggro_radius_+% is 100 in PoB, 400 in the game"
+  ]
+ }
+}

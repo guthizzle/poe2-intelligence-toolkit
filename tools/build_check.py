@@ -23,6 +23,9 @@ What each check looks at:
   mana                       recovery covers spending, or the pool lasts the loadout's own boss fight. With a
                              "<full file name>.fight.json" beside the build, or --boss giga-juice, the fight is played out
                              use by use instead (tools/mana_fight.py)
+  not-in-build               a typed line or a setting whose reason names something this loadout doesn't have; no reason excuses it
+  weapon                     a gem the worn weapons can't use, buffs and Spirit gems too; a warning when only one weapon set fits
+  gem-numbers                a gem whose numbers in PoB differ from the game's own files (tools/gem_fit.py compare)
   flask                      whether life and mana last the hardest boss (giga-juice) with no flask pressed: a warning, as one that
                              runs by itself (Lavianga's Spirits) is no button
   charges                    with a fight.json: the charges each spender really finds, and the DPS at that (charge_budget.py)
@@ -78,6 +81,7 @@ import ledger  # noqa: E402
 import levelling_tree  # noqa: E402
 import make_build  # noqa: E402
 import charge_budget  # noqa: E402
+import gem_fit  # noqa: E402
 import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
@@ -436,6 +440,44 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings)
                     f"{said}, from {found}; {worth}" + ("; PoB counts it all the time, the fight may not" if lean else ""), "PoB setting", var, rests)
 
 
+QUEST_SPIRIT = re.compile(r": [+-]\d+ to Spirit\b")   # campaign rewards, which no item gives
+LOWERS = re.compile(r"[Ee]nemies take \d+% (?:reduced|less)")   # it makes the build look worse, so nothing has to give it
+
+
+def gem_checks(name: str, view: dict, out: Findings) -> None:
+    """Every gem against the weapons worn, buffs included, and against the game's own numbers. PoB counts a buff whatever is held."""
+    sets = {n: gem_fit.held([i["base"] for i in view["items"] if i["slot"] in slots]) for n, slots in (("first", ("Weapon 1", "Weapon 2")), ("second", ("Weapon 1 Swap", "Weapon 2 Swap")))}
+    if not sets["second"]:
+        del sets["second"]
+    text = "\n".join(COLOUR.sub("", x) for i in view["items"] for x in i["lines"]) + "\n".join(x for n in view["nodes"] for x in n["stats"])
+    if like := re.findall(r"Can Attack as though using an? (?:One Handed |Two Handed )?(\w+)", text):   # bare hands that count as a weapon
+        sets = {n: c or [gem_fit.CLASSES.get(w) or gem_fit.CLASSES.get(f"One Hand {w}", "?") for w in like] for n, c in sets.items()}
+    for g in {g["name"]: g for group in view["groups"] if group["enabled"] for g in group["gems"] if g["enabled"] and not g["support"]}.values():
+        need = gem_fit.weapons(g["name"])
+        good = [n for n, classes in sets.items() if gem_fit.fits(need, classes)]
+        worn = " and ".join(f"{', '.join(c) or 'nothing'} in the {n} set" for n, c in sets.items())
+        if not good:
+            out.add("weapon", "fail", name, f"{g['name']} needs {need}, and the build holds {worn}: it does nothing in the game, though PoB may count it", "gem text (data/skill-gems-1_0)", g["name"])
+        elif len(good) < len(sets) and gem_fit.is_buff(g["name"]):
+            out.add("weapon", "warn", name, f"{g['name']} needs {need}: it works with the {good[0]} weapon set only, and PoB counts it with both ({worn})", "gem text (data/skill-gems-1_0)", g["name"])
+        if off := gem_fit.differences().get(g["name"].lower()):
+            out.add("gem-numbers", "warn", name, f"PoB has {g['name']} wrong: {'; '.join(off)}", "client export against PoB (tools/gem_differences.json)", g["name"])
+
+
+def had_checks(pob: Pob, name: str, view: dict, reasons: dict[str, str], out: Findings) -> None:
+    """A typed line, or a setting nothing in the build supplies, counts only when its reason names something the loadout has."""
+    gems = [g["name"] for group in pob.describe()["groups"] if group["enabled"] for g in group["gems"] if g["enabled"]]
+    have = "\n".join([*(COLOUR.sub("", x) for i in view["items"] for x in (i["name"], i.get("title") or "", *i["lines"], *(i.get("runes") or []))),
+                      *(x for n in view["nodes"] for x in (n["name"], *n["stats"])),
+                      *gems, *(gem_fit.text(g) for g in gems)])
+    for f in [f for f in out if f["loadout"] == name and f["level"] == "fail" and f["id"].split(":")[0] in ("custom-modifier", "condition")]:
+        why = reasons.get(f["id"]) or reasons.get(f["id"].split("@")[0])
+        if not why or sources.corrects_down(f) or LOWERS.search(f["what"]) or QUEST_SPIRIT.search(f["what"]) and re.search(r"\bquests?\b|\bcampaign\b", why, re.I) or not (fault := sources.not_had(why, have)):
+            continue
+        out.add("not-in-build", "fail", name, f"{f['what'].split('; without it')[0]}: {fault}. Wear it, take the line or setting out, or name what really gives it",
+                "the file and its reasons", f["id"].split("@")[0].split(":", 1)[1], f.get("rests"))
+
+
 def charge_checks(pob: Pob, name: str, info: dict, cycle: str, out: Findings) -> None:
     """Whether the skills that spend charges find any, playing the cycle that is written down for this build."""
     try:
@@ -604,6 +646,8 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     play_checks(path, name, context["main_skill"], casts, row, out)
     cooldown_checks(name, pob.gem_text()["groups"], casts, out)
     condition_checks(pob, name, info, view, out)
+    had_checks(pob, name, view, receipt.reasons(path), out)
+    gem_checks(name, view, out)
     assumption_checks(name, base, view, out)
     return {**row, "_view": view}
 

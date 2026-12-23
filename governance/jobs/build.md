@@ -24,7 +24,7 @@
 | `python tools/obtainable.py <build.xml>`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: no data here, fill the gap |
 | `python tools/mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends or scales it; every support that fits a skill | Not their worth |
 | `python tools/find.py --node "<passive>"`, `--uniques --new --for "<build>"` | A passive's past results; uniques that fit | Never open `ledgers/pob-deltas.jsonl` itself |
-| `python tools/build_check.py <build.xml> [--loadout "<name>"]` | All that is wrong with a build | Judge its warnings; a kept fault needs a reason in `<build file>.reasons.json`, with a source id (`gem/sunder`) for what you typed into PoB. Unproven: the receipt says CONDITIONAL, and so do you |
+| `python tools/build_check.py <build.xml> [--loadout "<name>"]` | All that is wrong with a build | Judge its warnings; a kept fault needs a reason in `<build file>.reasons.json`, naming what gives a line you typed into PoB (`gem/sunder`). Unproven: say CONDITIONAL, as the receipt does |
 | `python tools/affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages that only add; planner order | Not if a choice is good |
 | `python tools/ingame_build.py` | The one in-game file, all stages | Chooses no stages, shows no jewels |
 | `python tools/shopping_list.py`, `build_view.py` | Trade links; the phone page | Need a receipt, or `--unchecked "<why>"` |

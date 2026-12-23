@@ -86,6 +86,7 @@ SUITES = [
     ("upgrades", "pob", "unittest", "tools/tests/test_upgrades.py"),
     ("landing pages", "quick", "unittest", "tools/tests/test_land.py"),
     ("prices", "quick", "unittest", "tools/tests/test_prices.py"),
+    ("gem fit", "quick", "unittest", "tools/tests/test_gem_fit.py"),
     ("typed lines", "quick", "unittest", "tools/tests/test_sources.py"),
     ("evidence labels", "quick", "unittest", "tools/tests/test_known_by.py"),
     ("page reviews", "quick", "unittest", "tools/tests/test_review_page.py"),
