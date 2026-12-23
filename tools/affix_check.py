@@ -162,10 +162,12 @@ def base_sockets():
 
 @lru_cache(None)
 def unique_sockets():
-    """Unique -> the sockets its own text gives it."""
+    """Unique -> the sockets its own text gives it, None where this copy has only PoB's text, which leaves them out."""
     with open(ob.ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
-        return {u["name"].lower(): int(m[1]) for u in map(json.loads, f) for x in [*u["implicit"], *u["explicit"], *u["hidden_lines"]]
-                if (m := re.match(r"Has (\d) (?:Augment )?Sockets", str(x)))}
+        uniques = [json.loads(x) for x in f]
+    known = {u["name"].lower(): int(m[1]) for u in uniques for x in [*u["implicit"], *u["explicit"], *u["hidden_lines"]]
+             if (m := re.match(r"Has (\d) (?:Augment )?Sockets", str(x)))}
+    return {u["name"].lower(): None for u in uniques if "PathOfBuilding" in u["source"]} | known
 
 
 def sockets(lines):
@@ -177,6 +179,8 @@ def sockets(lines):
     own = unique_sockets().get(lines[1].lower())
     enchanted = any("{enchant}" in x and "{rune}" not in x and "Allocates " not in x for x in lines)
     normal = (own or base_sockets()[base]) + ("Corrupted" in lines and not enchanted)
+    if used > normal and not own and lines[1].lower() in unique_sockets():
+        return [("UNCONFIRMED", f"{used} sockets: {base} normally has {base_sockets()[base]}, and this copy's data doesn't say how many this unique has")]
     if used > normal + (not own):
         return [("FAIL", f"{used} sockets, limit {normal + (not own)} on {base}" + (" (its corruption gave the enchantment, so no socket)" if "Corrupted" in lines and enchanted else ""))]
     if used > normal:

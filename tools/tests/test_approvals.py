@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import craft_profit  # noqa: E402
 import obtainable as ob  # noqa: E402
+import own_data  # noqa: E402
 import prices  # noqa: E402
 import support_check as sc  # noqa: E402
 
@@ -181,7 +182,8 @@ class RealGame(unittest.TestCase):
         self.assertEqual(said("150% increased Evasion and Energy Shield", "+17% to Chaos Resistance"), [])
         self.assertEqual(said("+30% to Chaos Resistance"), ["FAIL"])
         self.assertEqual(said("+20% to Chaos Resistance", end=["Corrupted"]), [])  # a corruption goes to x1.22
-        self.assertEqual(said("+5 to Level of all Curse Skills", end=["Corrupted"]), [])  # a cultivated one
+        cultivated = [] if own_data.HAVE["client items"]() else ["UNCONFIRMED"]  # PoB doesn't list these modifiers
+        self.assertEqual(said("+5 to Level of all Curse Skills", end=["Corrupted"]), cultivated)
         self.assertEqual(said("+100 to maximum Life"), ["UNCONFIRMED"])
         old = "Rarity: UNIQUE\nHeadhunter\nHeavy Belt\nVersion: Pre 1.0.0\nVersion: Current\nImplicits: 0\n{version:1}+(20-40) to Strength\n{version:2}+(10-20) to Strength"
         self.assertEqual(ob.check_item(old), [])  # the version of now counts
