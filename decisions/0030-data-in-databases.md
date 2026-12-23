@@ -25,7 +25,8 @@ tables and the folder structure first and approved them the same day.
 
 ## Consequences
 
-- A look-up of one item takes 1 to 3 ms instead of reading a whole table (15 to 60 ms). Reading a whole table takes as long as before.
+- Any question over all tables is one query (`python tools/db.py sql`). Measured side by side, the commands themselves take as long as
+  before: most of their time goes to starting up and checking the version. One row by name comes back in 1 to 3 ms.
 - A new data file needs a row in `SETS` in `tools/db.py` and a table in `schema/game.sql`. A test compares them.
 - The built files stay in `data/` for now, because `tools/find.py` shows a place in them and the pages made from them are read by people.
 - Still to come: `db/records.sqlite` for prices, verdicts, combos, gaps and jobs, filled from the private folder.

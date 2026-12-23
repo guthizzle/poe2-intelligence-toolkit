@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_xml  # noqa: E402
+import db  # noqa: E402
 import mechanic  # noqa: E402
 import paths  # noqa: E402
 import tree_path  # noqa: E402
@@ -47,7 +48,7 @@ def changes(text: str) -> list[dict]:
 
 def rows(path: Path) -> list[dict]:
     """A table's rows; none when this copy doesn't have it."""
-    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()] if path.exists() else []
+    return db.rows(path) if path.exists() else []
 
 
 @functools.lru_cache(maxsize=None)

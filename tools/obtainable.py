@@ -31,7 +31,6 @@ Not checked: roll ranges on uniques, and how many prefixes, suffixes and crafted
 item has (tools/affix_check.py does that), and the passives in .build files. Stdlib only.
 """
 import argparse
-import csv
 import json
 import os
 import re
@@ -42,6 +41,7 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import pob_sync  # noqa: E402
 import prices  # noqa: E402
 
@@ -112,8 +112,7 @@ def too_many_runes(root):
 # --- gems -------------------------------------------------------------------
 @lru_cache(None)
 def gem_rows():
-    with open(ROOT / "data/skill-gems-1_0/gems.csv", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+    return db.rows(ROOT / "data/skill-gems-1_0/gems.csv")
 
 
 def gem_gone(row):
@@ -169,8 +168,7 @@ def check_gem(name):
 @lru_cache(None)
 def uniques():
     """(names in 1.0, names PoB marks as gone)"""
-    with open(ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
-        live = {json.loads(line)["name"].lower() for line in f}
+    live = {u["name"].lower() for u in db.rows(ROOT / "data/uniques/uniques.jsonl")}
     gone = set()
     for path in (POB / "Data" / "Uniques").rglob("*.lua"):
         for block in re.split(r"\[\[", path.read_text(encoding="utf-8"))[1:]:
@@ -182,19 +180,16 @@ def uniques():
 
 @lru_cache(None)
 def unique_bases():
-    with open(ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
-        return {u["name"].lower(): u["base_type"] for u in map(json.loads, f) if u["base_type"]}
+    return {u["name"].lower(): u["base_type"] for u in db.rows(ROOT / "data/uniques/uniques.jsonl") if u["base_type"]}
 
 
 @lru_cache(None)
 def bases():
     """Base name -> mod pool (bases that exist in 1.0)."""
     out = {}
-    with open(ROOT / "data/item-bases/bases.jsonl", encoding="utf-8") as f:
-        for line in f:
-            b = json.loads(line)
-            if b["name"] not in REMOVED_BASES and not REMOVED_BASE_PATTERN.search(b["name"]):
-                out.setdefault(b["name"], set()).add(b.get("mod_pool"))
+    for b in db.rows(ROOT / "data/item-bases/bases.jsonl"):
+        if b["name"] not in REMOVED_BASES and not REMOVED_BASE_PATTERN.search(b["name"]):
+            out.setdefault(b["name"], set()).add(b.get("mod_pool"))
     return out
 
 
@@ -242,10 +237,8 @@ def pool(name):
 @lru_cache(None)
 def mod_texts():
     out = {}
-    with open(ROOT / "data/item-mods/mods.jsonl", encoding="utf-8") as f:
-        for line in f:
-            m = json.loads(line)
-            out[m["id"]] = (m["family"], m["text"])
+    for m in db.rows(ROOT / "data/item-mods/mods.jsonl"):
+        out[m["id"]] = (m["family"], m["text"])
     return out
 
 
@@ -461,8 +454,7 @@ def allowed(kind, conditional=True):
                       and (conditional or not re.search("payoff|trigger", r["tags"], re.I))
                       and gem_known(r) and r["pob_change"] != "not in PoB")
     if kind == "uniques":
-        with open(ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
-            return sorted(u["name"] for u in map(json.loads, f) if u["stats"] != "not-published" and u["name"].lower() not in uniques()[1])
+        return sorted(u["name"] for u in db.rows(ROOT / "data/uniques/uniques.jsonl") if u["stats"] != "not-published" and u["name"].lower() not in uniques()[1])
     return sorted(bases()) if kind == "bases" else sorted(tree()[1])
 
 
@@ -470,12 +462,11 @@ def gone():
     """[(kind, name, why)] of everything Path of Building or the client still lists that can't be had in 1.0."""
     out = [("gem", r["name"], why) for r in gem_rows() if (why := gem_gone(r))]
     out += [("unique", name, "Path of Building marks it as no longer obtainable") for name in uniques()[1]]
-    with open(ROOT / "data/item-bases/bases.jsonl", encoding="utf-8") as f:
-        for b in map(json.loads, f):
-            if removed_base(b["name"]):
-                out.append(("base", b["name"], "removed by the 1.0.0 notes"))
-            elif b["release_state"] != "released":
-                out.append(("base", b["name"], "only as part of a unique" if b["release_state"] == "unique_only" else f"client says {b['release_state']}"))
+    for b in db.rows(ROOT / "data/item-bases/bases.jsonl"):
+        if removed_base(b["name"]):
+            out.append(("base", b["name"], "removed by the 1.0.0 notes"))
+        elif b["release_state"] != "released":
+            out.append(("base", b["name"], "only as part of a unique" if b["release_state"] == "unique_only" else f"client says {b['release_state']}"))
     return sorted(set(out))
 
 

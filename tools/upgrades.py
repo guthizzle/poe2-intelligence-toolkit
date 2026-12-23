@@ -41,6 +41,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(1, str(Path(__file__).resolve().parent.parent))
 import affix_check  # noqa: E402
+import db  # noqa: E402
 import gear_search as gs  # noqa: E402
 import listings  # noqa: E402
 import make_build  # noqa: E402
@@ -131,11 +132,10 @@ def faults(raw: str) -> int:
 def enchantments() -> dict[str, list[dict]]:
     """The corruption enchantments each pool can get, every one as likely as the next."""
     out: dict[str, list[dict]] = {}
-    with open(gs.ROOT / "data/item-mods/mods.jsonl", encoding="utf-8") as f:
-        for m in map(json.loads, f):
-            if m["generation_type"] == "corrupted" and m["domain"] in ("item", "misc"):
-                for pool in m["pools"] or []:
-                    out.setdefault(pool, []).append(m)
+    for m in db.where(gs.ROOT / "data/item-mods/mods.jsonl", generation_type="corrupted"):
+        if m["domain"] in ("item", "misc"):
+            for pool in m["pools"] or []:
+                out.setdefault(pool, []).append(m)
     return out
 
 
@@ -525,8 +525,7 @@ class Upgrades(gs.Search):
 @lru_cache(None)
 def recipes() -> dict[str, list[str]]:
     """The emotions that anoint each passive."""
-    with open(gs.ROOT / "data/passives-1_0/passives.jsonl", encoding="utf-8") as f:
-        return {r["name"]: r["anoint"] for r in map(json.loads, f) if r.get("anoint")}
+    return {r["name"]: r["anoint"] for r in db.rows(gs.ROOT / "data/passives-1_0/passives.jsonl") if r.get("anoint")}
 
 
 @lru_cache(None)

@@ -25,13 +25,13 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import re
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import paths  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -94,27 +94,25 @@ def load(pool: str, source: str = "item") -> list[dict]:
     table, kind = coe_weights()
     base = COE_BASE.get(pool)
     out = []
-    with MODS.open(encoding="utf-8") as fh:
-        for line in fh:
-            m = json.loads(line)
-            if pool not in m["pools"]:
+    for m in db.rows(MODS, part=("pool_modifier", "pool", pool)):
+        if pool not in m["pools"]:
+            continue
+        side = m["generation_type"]
+        if source == "corrupted":
+            if side != "corrupted":
                 continue
-            side = m["generation_type"]
-            if source == "corrupted":
-                if side != "corrupted":
-                    continue
-            elif side not in ("prefix", "suffix") or (m["domain"] in ("desecrated", "conquerors")) != (source != "item") \
-                    or (source != "item" and m["domain"] != source):
-                continue
-            m["weight"], m["weight_source"] = m["weight_in_pool"].get(pool), "poe2db"
-            if m["weight"] is None:
-                w = table[base].get((side, shape(m["text"]), m["ilvl"])) if base and source == "item" else None
-                if w is None or kind[base] == "placeholder":
-                    m["weight_source"] = "unknown"
-                else:
-                    m["weight"], m["weight_source"] = w, "coe (equal)" if kind[base] == "equal" else "coe"
-            m["tier"] = m["tier_in_pool"].get(pool, 1)
-            out.append(m)
+        elif side not in ("prefix", "suffix") or (m["domain"] in ("desecrated", "conquerors")) != (source != "item") \
+                or (source != "item" and m["domain"] != source):
+            continue
+        m["weight"], m["weight_source"] = m["weight_in_pool"].get(pool), "poe2db"
+        if m["weight"] is None:
+            w = table[base].get((side, shape(m["text"]), m["ilvl"])) if base and source == "item" else None
+            if w is None or kind[base] == "placeholder":
+                m["weight_source"] = "unknown"
+            else:
+                m["weight"], m["weight_source"] = w, "coe (equal)" if kind[base] == "equal" else "coe"
+        m["tier"] = m["tier_in_pool"].get(pool, 1)
+        out.append(m)
     return out
 
 

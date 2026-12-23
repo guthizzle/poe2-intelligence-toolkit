@@ -31,7 +31,6 @@ obtainable.py checks that each line can roll at all; this checks the item as a w
 Stdlib only.
 """
 import argparse
-import json
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -40,6 +39,7 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import obtainable as ob  # noqa: E402
 
 SIDE = {"prefix": "prefix", "suffix": "suffix", "desecrated-prefix": "prefix",
@@ -50,10 +50,8 @@ def side_of(mod_id):
     import json
     if not hasattr(side_of, "cache"):
         side_of.cache = {}
-        with open(ob.ROOT / "data/item-mods/mods.jsonl", encoding="utf-8") as f:
-            for line in f:
-                m = json.loads(line)
-                side_of.cache[m["id"]] = m["generation_type"]
+        for m in db.rows(ob.ROOT / "data/item-mods/mods.jsonl"):
+            side_of.cache[m["id"]] = m["generation_type"]
     return side_of.cache.get(mod_id, "")
 
 
@@ -84,10 +82,8 @@ def classify(text, pools, raw):
 def mod_rules():
     """Mod id -> (its groups, the item level it needs, whether an essence or other forced source can add it)."""
     out = {}
-    with open(ob.ROOT / "data/item-mods/mods.jsonl", encoding="utf-8") as f:
-        for line in f:
-            m = json.loads(line)
-            out[m["id"]] = (frozenset(m["groups"]), m["ilvl"], bool(m.get("essences")) or "essence" in m["domain"])
+    for m in db.rows(ob.ROOT / "data/item-mods/mods.jsonl"):
+        out[m["id"]] = (frozenset(m["groups"]), m["ilvl"], bool(m.get("essences")) or "essence" in m["domain"])
     return out
 
 
@@ -95,14 +91,13 @@ def mod_rules():
 def enchantments():
     """Pool -> {shape of a line: [(its numbers, whether only an Orb of Sacrifice gives it)]} for corruption enchantments."""
     out = defaultdict(lambda: defaultdict(list))
-    with open(ob.ROOT / "data/item-mods/mods.jsonl", encoding="utf-8") as f:
-        for m in map(json.loads, f):
-            upgraded = "upgraded_corruption_mod" in m["mod_tags"]
-            if upgraded or m["generation_type"] == "corrupted":
-                for pool in m["pools"] or []:
-                    for line in m["text"].split("\n"):
-                        key, nums = ob.shape(line)
-                        out[pool][key].append((nums, upgraded))
+    for m in db.rows(ob.ROOT / "data/item-mods/mods.jsonl"):
+        upgraded = "upgraded_corruption_mod" in m["mod_tags"]
+        if upgraded or m["generation_type"] == "corrupted":
+            for pool in m["pools"] or []:
+                for line in m["text"].split("\n"):
+                    key, nums = ob.shape(line)
+                    out[pool][key].append((nums, upgraded))
     return out
 
 

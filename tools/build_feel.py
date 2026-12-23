@@ -48,19 +48,21 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 GEMS = ROOT / "data" / "skill-gems-1_0" / "gems.csv"
 
 
 def gem_table() -> dict[str, dict]:
     out: dict[str, dict] = {}
-    with GEMS.open(encoding="utf-8") as fh:
-        for r in csv.DictReader(fh):
-            tags = {t.strip() for t in r.get("tags", "").split(",") if t.strip()}
-            row = {"kind": r["kind"], "tags": tags, "type": r.get("gem_type", "")}
-            for key in (r["name"], r.get("name_1_0", ""), r.get("id", "")):
-                if key:
-                    out.setdefault(key.lower(), row)
+    for r in db.rows(GEMS):
+        tags = {t.strip() for t in r.get("tags", "").split(",") if t.strip()}
+        row = {"kind": r["kind"], "tags": tags, "type": r.get("gem_type", "")}
+        for key in (r["name"], r.get("name_1_0", ""), r.get("id", "")):
+            if key:
+                out.setdefault(key.lower(), row)
     return out
 
 

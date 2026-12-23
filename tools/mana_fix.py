@@ -46,6 +46,7 @@ from queue import SimpleQueue
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_xml  # noqa: E402
 from pob_headless import POB, ROOT, Pob, PobError  # noqa: E402
+import db  # noqa: E402
 import obtainable  # noqa: E402
 import support_check  # noqa: E402
 
@@ -184,13 +185,12 @@ def best(text: str) -> str:
 
 class Gear:
     def __init__(self, ilvl: int):
-        read = lambda p: [json.loads(line) for line in (ROOT / p).open(encoding="utf-8") if line.strip()]
-        bases = [b for b in read("data/item-bases/bases.jsonl")
+        bases = [b for b in db.rows(ROOT / "data/item-bases/bases.jsonl")
                  if b["domain"] == "item" and b["release_state"] == "released"]
         self.bases = {b["name"]: b for b in bases}
         self.ilvl = ilvl
         self.families: dict[str, list[dict]] = {}
-        for mod in read("data/item-mods/mods.jsonl"):
+        for mod in db.rows(ROOT / "data/item-mods/mods.jsonl"):
             if mod["domain"] != "item" or mod["generation_type"] not in ("prefix", "suffix") or mod["ilvl"] > ilvl:
                 continue
             for pool in mod["pools"] or []:

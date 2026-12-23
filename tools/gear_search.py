@@ -23,7 +23,6 @@ with --quick.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import sys
@@ -34,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import affix_check  # noqa: E402
+import db  # noqa: E402
 import fight_average  # noqa: E402
 import juice_boss  # noqa: E402
 import make_build  # noqa: E402
@@ -137,15 +137,13 @@ class Rares(mana_fix.Gear):
 
     def __init__(self, ilvl: int):
         super().__init__(ilvl)
-        with open(ROOT / "data/item-mods/mods.jsonl", encoding="utf-8") as f:
-            for m in map(json.loads, f):
-                if m["domain"] != "misc" or m["generation_type"] not in ("prefix", "suffix") or m["ilvl"] > ilvl:
-                    continue
-                for pool in m["pools"] or []:
-                    if pool.startswith("jewels-") and (m.get("weight_in_pool") or {}).get(pool, 1) != 0:
-                        self.families.setdefault(pool, []).append(m)
-        with open(ROOT / "data/item-bases/bases.jsonl", encoding="utf-8") as f:
-            self.bases |= {b["name"]: b for b in map(json.loads, f) if b["item_class"] == "Jewel" and b["release_state"] == "released"}
+        for m in db.rows(ROOT / "data/item-mods/mods.jsonl"):
+            if m["domain"] != "misc" or m["generation_type"] not in ("prefix", "suffix") or m["ilvl"] > ilvl:
+                continue
+            for pool in m["pools"] or []:
+                if pool.startswith("jewels-") and (m.get("weight_in_pool") or {}).get(pool, 1) != 0:
+                    self.families.setdefault(pool, []).append(m)
+        self.bases |= {b["name"]: b for b in db.where(ROOT / "data/item-bases/bases.jsonl", item_class="Jewel", release_state="released")}
 
 
 @lru_cache(None)

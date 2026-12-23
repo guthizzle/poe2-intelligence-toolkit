@@ -28,6 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import db  # noqa: E402
 import tree_path  # noqa: E402
 
 LEDGER = ROOT / "governance" / "page-reviews.jsonl"
@@ -116,7 +117,7 @@ def game() -> dict[str, list[str]]:
             add(n.get("name"), tree_path.kind(n) + (f" ({n['ascendancyName']})" if n.get("ascendancyName") else ""), tree_path.stats(n))
     for rel, kind in (("data/uniques/uniques.jsonl", "unique"), ("data/keywords/keywords.jsonl", "keyword")):
         p = ROOT / rel
-        for r in map(json.loads, p.read_text(encoding="utf-8").splitlines()) if p.exists() else ():
+        for r in db.rows(p) if p.exists() else ():
             add(r.get("name") or r.get("term"), kind, r.get("implicit", []) + r["explicit"] if kind == "unique" else [r.get("text", "")])
             add(r.get("name"), "unique, only from a Vaal Cultivation Orb,", [x for pool in r.get("cultivated_mods", []) for x in pool])
     return out

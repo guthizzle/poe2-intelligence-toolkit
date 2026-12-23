@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import copy
-import json
 import os
 import queue
 import re
@@ -31,6 +30,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import build_view  # noqa: E402
+import db  # noqa: E402
 import make_build  # noqa: E402
 import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
@@ -150,9 +150,7 @@ class Draft:
 def uniques() -> list[tuple[str, str, str]]:
     """(name, slot, item class) for every unique in 1.0 that can be worn, once per slot it fits."""
     gone = obtainable.uniques()[1]
-    with open(ROOT / "data" / "uniques" / "uniques.jsonl", encoding="utf-8") as f:
-        rows = [json.loads(line) for line in f]
-    return [(r["name"], slot, r["item_class"]) for r in rows
+    return [(r["name"], slot, r["item_class"]) for r in db.rows(ROOT / "data" / "uniques" / "uniques.jsonl")
             if r["item_class"] not in NOT_WORN and r["stats"] != "not-published" and r["name"].lower() not in gone
             for slot in SLOTS.get(r["item_class"], ["Weapon 1"])]
 

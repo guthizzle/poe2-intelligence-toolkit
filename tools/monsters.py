@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import datasets  # noqa: E402
+import db  # noqa: E402
 import paths  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -165,7 +166,7 @@ def build(raws: list[Path] | None = None, sources: tuple[str, ...] = ()) -> None
 def tables() -> tuple[list[dict], list[dict], dict[int, int]]:
     if not (OUT / "monsters.tsv").exists():
         sys.exit("data/monsters-1_0 is not in this copy: fetch it with python tools/get.py monsters")
-    return read(OUT / "monsters.tsv"), read(OUT / "resistances.tsv"), {int(r["level"]): int(r["life"]) for r in read(OUT / "base-life.tsv")}
+    return db.rows(OUT / "monsters.tsv"), db.rows(OUT / "resistances.tsv"), {int(r["level"]): int(r["life"]) for r in db.rows(OUT / "base-life.tsv")}
 
 
 def resist(monster: dict, table: list[dict], rarity: str, level: int) -> dict[str, int]:

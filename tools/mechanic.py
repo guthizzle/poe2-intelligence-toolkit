@@ -12,13 +12,13 @@ things work together, and what works without naming the mechanic isn't found. A 
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import skill_brief  # noqa: E402
 import tree_path  # noqa: E402
 
@@ -65,20 +65,18 @@ def lines() -> dict[str, list[tuple[str, str]]]:
                 small[f"{n['name']} ({tree_path.kind(n)}{where})", line] += 1
     out["passives"] = [(name + (f" x{n}" if n > 1 else ""), line) for (name, line), n in small.items()]
     best: dict[tuple, dict] = {}
-    with open(DATA / "item-mods" / "mods.jsonl", encoding="utf-8") as f:
-        for m in map(json.loads, f):
-            key = m["domain"], m["generation_type"], m["family"], re.sub(r"[\d.()+-]+", "#", m["text"])
-            if m["pools"] and (key not in best or m["ilvl"] > best[key]["ilvl"]):
-                best[key] = m
+    for m in db.rows(DATA / "item-mods" / "mods.jsonl"):
+        key = m["domain"], m["generation_type"], m["family"], re.sub(r"[\d.()+-]+", "#", m["text"])
+        if m["pools"] and (key not in best or m["ilvl"] > best[key]["ilvl"]):
+            best[key] = m
     for (domain, side, *_), m in best.items():
         pools = m["pools"]
         side = "corruption upgrade" if side == "unique" else side
         where = ", ".join(pools[:4]) + (f" and {len(pools) - 4} more" if len(pools) > 4 else "")
         out["modifiers"].append((f"{'' if domain == 'item' else domain + ' '}{side}, item level {m['ilvl']}, on {where}", m["text"].replace("\n", " / ")))
-    with open(DATA / "item-bases" / "bases.jsonl", encoding="utf-8") as f:
-        for b in map(json.loads, f):
-            if b["release_state"] == "released":
-                out["bases"] += [(b["name"], text if isinstance(text, str) else text.get("text", "")) for text in b["implicits"]]
+    for b in db.rows(DATA / "item-bases" / "bases.jsonl"):
+        if b["release_state"] == "released":
+            out["bases"] += [(b["name"], text if isinstance(text, str) else text.get("text", "")) for text in b["implicits"]]
     for row in find_rows(DATA / "item-mods" / "socketables.md"):
         for text in (row["Grants"], f"Bonded: {row['Bonded']}" if row["Bonded"] else ""):
             out["runes"].append((f"{row['Socketable']} in {re.sub(r'\[[^]|]*[|]([^]]*)\]', r'\1', row['Target'].replace(chr(92), ''))}", text))

@@ -36,7 +36,6 @@ from __future__ import annotations
 import argparse
 import csv
 import functools
-import json
 import os
 import re
 import sys
@@ -44,6 +43,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import paths  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -169,7 +169,7 @@ def problems(row: dict) -> list[str]:
 def uniques() -> dict[str, int]:
     """{unique's name in lower case: how many of its lines roll a range}"""
     path = ROOT / "data/uniques/uniques.jsonl"
-    rows = map(json.loads, path.read_text(encoding="utf-8").splitlines()) if path.exists() else []
+    rows = db.rows(path) if path.exists() else []
     return {u["name"].lower(): sum(len(re.findall(r"\(\d[\d.]*—", x)) for x in u["implicit"] + u["explicit"]) for u in rows}
 
 

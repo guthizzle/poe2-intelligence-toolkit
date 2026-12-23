@@ -21,6 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import db  # noqa: E402
 DATA = HERE.parent / "data" / "item-mods"
 KNOWN = HERE / "modifier_diff_known.json"
 NUMBER = r"\d+(?:\.\d+)?"
@@ -46,9 +47,8 @@ def meaning(text: str) -> list[tuple]:
 
 
 def client(folder: Path) -> dict[str, dict]:
-    with open(folder / "mods.jsonl", encoding="utf-8") as f:
-        return {m["id"]: {"text": m["text"], "ilvl": m["ilvl"], "affix": m["affix"], "tags": sorted(m["spawn_tags"]), "domain": m["domain"]}
-                for m in map(json.loads, f)}
+    return {m["id"]: {"text": m["text"], "ilvl": m["ilvl"], "affix": m["affix"], "tags": sorted(m["spawn_tags"]), "domain": m["domain"]}
+            for m in db.rows(folder / "mods.jsonl")}
 
 
 def path_of_building() -> dict[str, dict]:

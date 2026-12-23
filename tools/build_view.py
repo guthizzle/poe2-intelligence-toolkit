@@ -37,7 +37,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import csv
 import gzip
 import hashlib
 import json
@@ -48,6 +47,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import obtainable  # noqa: E402
 import paths  # noqa: E402
 import receipt  # noqa: E402
@@ -134,9 +134,7 @@ def item_view(i: dict, bonded: bool) -> dict:
 
 
 def gem_catalogue() -> dict[str, dict]:
-    with open(GEMS / "gems.csv", encoding="utf-8", newline="") as f:
-        rows = list(csv.DictReader(f))
-    return {n: r for r in rows for n in {r["name"], r["name_1_0"]} if n}
+    return {n: r for r in db.rows(GEMS / "gems.csv") for n in {r["name"], r["name_1_0"]} if n}
 
 
 def support_lines(row: dict) -> list[str]:

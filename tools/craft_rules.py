@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import mods as modlib  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -50,8 +51,7 @@ SECOND_CRAFTED = "runes/Astrid's Creativity"
 
 @functools.cache
 def bases() -> dict[str, dict]:
-    rows = (json.loads(x) for x in (ROOT / "data/item-bases/bases.jsonl").read_text(encoding="utf-8").splitlines())
-    return {b["name"]: b for b in rows}
+    return {b["name"]: b for b in db.rows(ROOT / "data/item-bases/bases.jsonl")}
 
 
 @functools.cache

@@ -40,6 +40,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import obtainable  # noqa: E402
 import paths  # noqa: E402
 import receipt  # noqa: E402
@@ -99,8 +100,7 @@ def price_table() -> dict[str, float]:
 
 def bases() -> dict[str, dict]:
     out = {}
-    for line in open(ROOT / "data" / "item-bases" / "bases.jsonl", encoding="utf-8"):
-        b = json.loads(line)
+    for b in db.rows(ROOT / "data" / "item-bases" / "bases.jsonl"):
         if b["item_class"] in CATEGORY:
             out.setdefault(b["name"], b)
     return out
@@ -242,7 +242,7 @@ class Planner:
         meta = json.loads((tl.DATA / "filters.json").read_text(encoding="utf-8"))
         self.filters, self.leagues = meta["filters"], meta["leagues"]
         self.categories = {c.rpartition(".")[2]: c for c in self.filters["category"]["options"]}
-        self.mods = [json.loads(x) for x in open(ROOT / "data" / "item-mods" / "mods.jsonl", encoding="utf-8")]
+        self.mods = db.rows(ROOT / "data" / "item-mods" / "mods.jsonl")
         for m in self.mods:
             m["shape"] = tl.shape(m["text"])
 

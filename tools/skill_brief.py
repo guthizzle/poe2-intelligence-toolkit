@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_view  # noqa: E402
+import db  # noqa: E402
 import find  # noqa: E402
 import obtainable  # noqa: E402
 import tree_path  # noqa: E402
@@ -62,10 +63,9 @@ def everything() -> dict[str, list[tuple[str, str]]]:
             levels = [m.start() for m in re.finditer(r"^## Level", page, re.M)]
             out["supports" if r["kind"] == "support" else "skills"].append((r["name"], page[page.find("\n> "):levels[1] if len(levels) > 1 else None]))
     gone = obtainable.uniques()[1]
-    with open(ROOT / "data" / "uniques" / "uniques.jsonl", encoding="utf-8") as f:
-        for u in map(json.loads, f):
-            if u["stats"] != "not-published" and u["name"].lower() not in gone:
-                out["uniques"].append((u["name"], find.unique_text(u)))
+    for u in db.rows(ROOT / "data" / "uniques" / "uniques.jsonl"):
+        if u["stats"] != "not-published" and u["name"].lower() not in gone:
+            out["uniques"].append((u["name"], find.unique_text(u)))
     for n in tree_path.load_tree().values() if tree_path.TREE.exists() else ():  # a new copy has no PoB yet
         if isinstance(n, dict) and tree_path.kind(n) in ("notable", "keystone") and n.get("name"):
             out["passives"].append((str(n["name"]), "\n".join(tree_path.stats(n))))
@@ -78,8 +78,7 @@ def terms() -> dict[str, str]:
     path = ROOT / "data" / "keywords" / "keywords.jsonl"
     if not path.exists():
         return {}
-    with open(path, encoding="utf-8") as f:
-        return {k["term"]: k["text"] for k in map(json.loads, f) if len(k["term"]) > 3 and k["term"] != "Quality"}
+    return {k["term"]: k["text"] for k in db.rows(path) if len(k["term"]) > 3 and k["term"] != "Quality"}
 
 
 def pattern(term: str) -> re.Pattern:

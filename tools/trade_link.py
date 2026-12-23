@@ -33,13 +33,15 @@ Data: data/trade/ (the trade site's own lists). Stdlib only.
 from __future__ import annotations
 
 import argparse
-import csv
 import difflib
 import json
 import re
 import sys
 from pathlib import Path
 from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "trade"
@@ -55,8 +57,7 @@ class NotFound(Exception):
 
 
 def read_tsv(name: str) -> list[dict[str, str]]:
-    with open(DATA / name, encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+    return db.rows(DATA / name)
 
 
 def norm(text: str) -> str:
