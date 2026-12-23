@@ -8,14 +8,16 @@ confidence: likely
 status: current
 sources: [S-0018, S-0244]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
 
 A modifier comes in tiers; **T1 is the best**. A tier can roll only on an item whose **item level** is at least the
 tier's level [S-0018]. Item level **82** opens everything. For most items 75 to 81 is enough, and the exceptions are
-few: top elemental resistance, 35% movement speed, top % physical damage and top all-attributes on amulets need 82.
+few. On armour and jewellery: top elemental resistance, 35% movement speed, top all-attributes and top mana on amulets need 82.
+Weapons and quivers have more: top % physical damage, top accuracy, +2 crossbow bolts, the top extra-arrow chance on bows,
+top Spirit and ally damage on sceptres, and 36-40% projectile speed on quivers.
 
 One base: `python tools/mods.py "<base>" <word> --floor <level>` gives tiers, weights and odds.
 

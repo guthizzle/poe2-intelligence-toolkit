@@ -8,7 +8,7 @@ confidence: likely
 status: current
 sources: [S-0020, S-0205, S-0206, S-0207, S-0242, S-0563]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -24,7 +24,7 @@ Titan and Assassin at 5 to 6% each. Few crit (90% "No Crit"). [S-0563]
 **Moved since 20 December:** Knight 3.6% to 5.1% and Ritualist 1.8% to 3.4%.
 Half the Blood Mages and Liches now use Dark Consequences. Mageblood is on 15%
 of characters (was 8%). The 10th highest DPS of the big ascendancies rose 1.3
-to 2.5 times. All of it: `data/ladder/2026-12-23/changes.md`. [S-0563]
+to 3.2 times. All of it: `data/ladder/2026-12-23/changes.md`. [S-0563]
 
 Numbers: `data/ladder/2026-12-23/` (overview, archetypes, per ascendancy,
 tree usage). How each archetype works: [archetypes-1-0](archetypes-1-0.md).
@@ -46,7 +46,7 @@ tree usage). How each archetype works: [archetypes-1-0](archetypes-1-0.md).
   (freeze → extra cold) sit beside the damage skill instead of in its links. [S-0020]
 - **Two-handers in one hand.** Giant's Blood is the most allocated keystone
   (30%): Master at Arms, Shaman and Smith of Kitava hold two-handed weapons in
-  one hand (Dual Two Handed Sword is tied for the top weapon setup). [S-0020]
+  one hand (Dual Two Handed Sword is the top weapon setup, 15%). [S-0020, S-0563]
 - **Common glue items.** Heart of the Well (jewel, 50%), Nascent Hope (charm:
   ES recharge on use, 38%), Pale Sovereign's Demand (37%), Beira's Anguish
   (charm: Ignited Ground, 29%). [S-0563]
@@ -66,8 +66,8 @@ tree usage). How each archetype works: [archetypes-1-0](archetypes-1-0.md).
 
 | Style | Ascendancies (median of 100 listed characters) |
 |---|---|
-| Life, no ES, leech/armour | Master at Arms (3k life), Titan, Knight (3.5k, eHP 48k), Smith of Kitava, Warbringer, Witchhunter |
-| Hybrid life + ES | Infernalist minions (2.5k life + 6.9k ES via Beidat's Hand), Blood Mage, Spirit Walker |
+| Life, little or no ES | Master at Arms (3k life), Titan, Blood Mage, Knight (3.5k, eHP 48k), Smith of Kitava, Warbringer, Witchhunter |
+| Hybrid life + ES | Spirit Walker, Deadeye, Assassin; Infernalist minions (2.5k life + 6.9k ES via Beidat's Hand, 20 December; other Infernalists have no ES) |
 | ES first, often Chaos Inoculation (life 1) | Acolyte of Chayula, Infiltrator, Lich, Stormweaver, Martial Artist, Disciple of Varashta, Abyssal Lich |
 
 Witchhunter and Martial Artist have the highest median eHP (60k and 58k);

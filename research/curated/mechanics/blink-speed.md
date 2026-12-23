@@ -8,7 +8,7 @@ confidence: unverified
 status: current
 sources: [S-0565]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -23,7 +23,7 @@ best build so far, 38 m/s, is calculated and not played [S-0565].
 | Input | Effect |
 |---|---|
 | Blink level 20 / 30 / 40 | 3.5 / 3.0 / 2.5 s base cooldown; 4.9 / 5.3 / 5.5 m; level 40 is the last in the table |
-| Temporalis | -2 s, never under 0.1 s before cooldown recovery |
+| Temporalis | -2 s. PoB divides by cooldown recovery first and then never goes under 0.1 s; one player guide has the floor before recovery. It doesn't touch this build (0.198 s) |
 | Quality 1% | 0.5% cooldown recovery; +0.125 m with Gemling's Advanced Thaumaturgy |
 | Cast time | 0.7 s / (1 + cast speed) |
 
@@ -37,18 +37,20 @@ What the 38 m/s build has: 0.198 s cooldown, 0.199 s cast time, 11.0 m a jump,
   legacy is doubled. Jade keeps an evasion build alive, Gold gives 90% rarity.
 - **Levels:** Prism of Belief +3 Blink, +2 all skills and +3 spells on the
   amulet, +1 on each ring, focus and wand rune, Uhtred's Augury with exactly
-  Cooldown Recovery II and Dialla's Desire.
-- **Cooldown recovery:** boots 30%, Owl Idol in a focus 12%, rings 12% each
+  Cooldown Recovery II and Dialla's Desire. That list alone stops short of 40:
+  the build also needs a level 21 gem, Gemling's Neurological Implants (+2) and
+  caster catalysts, which raise the levels on the amulet and rings.
+- **Cooldown recovery:** boots 30% (Uhtred's Sidereus rune, 24-30%, level 78; not an ordinary roll), Owl Idol in a focus 12%, rings 12% each
   (desecrated), Heart of the Well 18%, helmet soul core 8%.
-- **Cast speed:** focus 31%, amulet 24%, rings 20% each (before catalysts),
+- **Cast speed:** focus 31% (only from a Transcendent Alloy; an ordinary focus stops at 27%), amulet 24%, rings 20% each (before catalysts),
   corrupted wand 15%, gloves 12%, and 1% per corrupted item from Atziri's Soul
   Core of Alacrity.
 - **Distance:** anoint Paragon (+5% quality of all skills).
 
 ## Pitfalls
 
-- "Spells have 21 to 25% increased Cooldown Recovery Rate" rolls on belts, not
-  rings.
+- "Spells have 21 to 25% increased Cooldown Recovery Rate" comes on belts, not
+  rings, and only as one of the Breach caster modifiers, so an ordinary belt can't roll it.
 - Blink is no dodge roll since 0.3.0, so Cast on Dodge doesn't fire from it. It
   is a Travel Skill, so Trail of Caltrops does.
 - Cast speed from the tree cost a Gemling about a third of its damage for 40%.

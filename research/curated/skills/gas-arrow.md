@@ -6,9 +6,9 @@ domain: skills
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0557, S-0001, S-0020]
+sources: [S-0557, S-0001, S-0020, S-0563]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -39,8 +39,10 @@ armour.
 - **The cloud** poisons "as though hitting". The poison stays while the target is inside, isn't counted towards the poison
   limit, and can't be spread. "A target cannot be affected by multiple poisons from Gas Clouds at once" [S-0557].
 - **The explosion** turns all physical into fire. Clouds that explode together hit a target once [S-0557].
-- **Detonators.** With a bow: Detonating Arrow (tier 9, level 31). Without a weapon rule: Detonate Dead, Black Powder
-  Blitz, the Escape Bomb support. Explosive Shot and Explosive Grenade need a crossbow. Ignited enemies no longer set it off [S-0557].
+- **Detonators.** With a bow: Detonating Arrow (tier 9, level 31). Without a weapon rule: Fire Trap (tier 5),
+  Detonate Dead (tier 7), Detonate (tier 9), and the Explosive Retreat support on a skill
+  that puts you into Stealth. Black Powder Blitz comes only from an item.
+  Explosive Shot and Explosive Grenade need a crossbow. Ignited enemies no longer set it off [S-0557].
 
 ## Interactions
 
@@ -50,8 +52,8 @@ armour.
 | Cloud (clear, levelling) | Deadly Poison (75%, then 100% more), Swift Affliction (30% more, shorter), + gem levels | Corrosion (breaks armour), Fire Attunement (fire doesn't poison) |
 | Clear | Bursting Plague, Encroaching Ground, more arrows | |
 
-- **Ladder.** 59% of 11,300 Infiltrators play it all-fire: The Flame of Hope turns the bow to fire and grants Blazing Vortex,
-  which copies the arrows; Elemental Weakness and Frost Bomb strip resistance [S-0020].
+- **Ladder.** 62% of 10,700 Infiltrators play it (23 December), all-fire: The Flame of Hope turns the bow to fire and grants Blazing Vortex,
+  which copies the arrows; Elemental Weakness and Frost Bomb strip resistance [S-0020, S-0563].
 - **Pathfinder.** Overwhelming Toxicity doubles the limit of ordinary poisons. It does nothing for the cloud, only for other
   poison skills beside it.
 
