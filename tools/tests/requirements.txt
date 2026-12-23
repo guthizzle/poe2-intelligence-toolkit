@@ -1,0 +1,6 @@
+# Only for the video test suites (tools/tests/run.py video). The harness's own tools need none of these.
+matplotlib==3.11.2
+numpy==2.5.3
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+pytest==9.1.1

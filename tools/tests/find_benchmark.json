@@ -1,0 +1,64 @@
+[
+ {
+  "date": "2026-12-23",
+  "change": "First release. On a second machine the same day: same ranks, index 1.06 s, 1.5 s for a whole run.",
+  "scores": {
+   "tuning": {
+    "questions": 18,
+    "shown": 18,
+    "top_3": 16,
+    "first": 13
+   },
+   "unseen": {
+    "questions": 13,
+    "shown": 12,
+    "top_3": 10,
+    "first": 5
+   }
+  },
+  "speed": {
+   "records": 9131,
+   "index_seconds": 0.35,
+   "ms_per_question": 3.8,
+   "bytes_per_question": 1836,
+   "machine": "Linux, Python 3.13.18"
+  },
+  "ranks": {
+   "tuning": {
+    "find all sources of chance to poison on hit": 1,
+    "fiery ground sources": 1,
+    "find all sources of bleed on hit": 1,
+    "mana back from spending power charges, with Lavianga's counted": 8,
+    "Contagion and Essence Drain numbers": 2,
+    "Elevore 1.0 text": 1,
+    "which new uniques would change the Chayula poison build?": 1,
+    "how to get Makoto": 2,
+    "Inhibitor, exposure, Doedre's Undoing text": 1,
+    "find the single fastest mapper": 1,
+    "which builds were rejected and why": 1,
+    "fully juiced map boss effective HP": 1,
+    "does Blink wind-up add to its cooldown": 3,
+    "how many times can Spark hit one boss per cast": 1,
+    "why no memory reading": 1,
+    "PoB has things that are not in the game": 1,
+    "where does PoB show culling strike chance": 1,
+    "Detonator keyword Infiltrator Leave No Trace": 6
+   },
+   "unseen": {
+    "how much leech balances out at low life on a best-in-slot character": 1,
+    "why not give Plague Bearer damage supports?": 2,
+    "supports that scale poison damage": 1,
+    "frenzy charges are not infinite: factor that into flask uptime and DPS": 1,
+    "is the flask unused for much of this tree?": null,
+    "get ahead of the meta by buying into Dark Consequences": 1,
+    "Invoker Eye of Winter build, which supports": 1,
+    "Find which other tablets profit": 2,
+    "Find every PoE2 1.0 secret": 2,
+    "Weight streamer builds in meta data": 5,
+    "Pick ascendancy for Ashcaller Fireball Living Bomb": 4,
+    "Map what makes items valuable": 2,
+    "Find 1.0 changes for support banner Tactician": 2
+   }
+  }
+ }
+]

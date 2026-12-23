@@ -1,0 +1,65 @@
+# PoE2 knowledge harness: rules for agents
+
+This repository gives AI agents a working knowledge of Path of Exile 2 (PoE2) and the tools to calculate with it.
+In a fresh copy run `python tools/setup_toolkit.py` first (`governance/setup.md`): the game tables aren't in Git. "The owner" is the
+person this copy works for; what they said is recorded reworded. "The workspace" is `workspace/`, a folder Git ignores, for their
+builds and records; older pages may name files there that this copy doesn't have.
+Sub-projects live inside it and lean on its curated library instead of re-researching.
+
+## Every job, also a follow-up in an old thread
+
+1. **Start:** `python tools/task.py start <build|craft|price|research> "<the job, naming the build, skill or item>"`. It updates
+   this copy and prints past verdicts, library matches, earlier results, and the tools and rules for that kind of job
+   (`governance/jobs/`). Those rules bind like these.
+2. **Work.** If a tool there doesn't fit, use what does and record why: `python tools/task.py own-method "<tool>" --limit "<why>"`.
+   Say it whenever a tool is wrong, slow, missing or crashes: `python tools/gaps.py tool <tool> --needed ... --instead ...`.
+3. **Finish:** `python tools/task.py finish <kind> ...` before anyone gets the result. Put its receipt line beside the result.
+   Without one, call the result unchecked.
+
+A tool's WARNING that this copy is behind main means: merge main before you rely on the answer.
+
+## Knowledge
+
+- Form your picture of the game from the library and `data/`, not from memory. Cite the ids you relied on. Where memory or
+  the web disagrees, the library wins until a new source is landed raw: report the conflict.
+- One question: `python tools/ask.py` lists its tools (items, mechanics, builds, prices, tests, verdicts). By hand:
+  `python tools/find.py "<question in the game's own terms>"`, read all the refs, then `--open <n>`. The right one is often
+  second to fifth. No match: try another term, then the indexes from `INDEX.md`. Only then is it a gap.
+- Read little: never list or open whole folders. `research/raw/` and `research/sorted/` are for checking a library page, not
+  for answers. A page's `summary` usually says whether to open it.
+- Pass labels on: `unreviewed` (give its confidence and say so), `unverified`, `version unknown`, `STALE`, `UNEVALUATED`.
+  `unavailable` means it can't be read here, not that it doesn't exist.
+- PoE2 changes every patch: every fact carries a `game_version`. A new patch follows `governance/new-patch.md` and
+  marks its pages `stale`. Never present a stale page as current.
+- Going to the web for game data is a gap: log it in the same session with `python tools/gaps.py log` (`gaps/README.md`).
+  A missing area is work: fill a small one, report a big one as a "Library gap" with a `status.md` line.
+
+## Honesty
+
+- Mark guesses. Never invent a number: `unknown` only for what nobody has published, saying where you looked.
+- Close open questions, don't park them (owner, 2026-12-21): give the best-evidenced answer and how sure you are. If only the
+  game can settle it, add the exact test (`governance/testing.md`), read from hard data and never by eye.
+- Nothing may read the game's memory or touch its process (decision 0011).
+- **Never open or call the trade site** except on a visit booked with `tools/trade_service.py` (decision 0024).
+
+## Changing this repository
+
+- **Research** goes raw, sorted, curated (`governance/pipeline.md`). Raw is append only. New library pages go in as
+  `reviewed: pending`; only a separate review clears that (`governance/review.md`).
+- **Indexes** are part of the change: a file added, renamed, removed or re-summarised updates its folder's `INDEX.md`.
+- **`python tools/check.py` must pass** before you finish.
+- **Merge your own pull request** (owner, 2026-12-21) once `check.py` passes on its head, GitHub's runs are green and it has no
+  conflicts, and report the merge.
+- **Structural or policy choices** get a record in `decisions/`: `accepted` only when the owner confirmed it (say where), `working` when
+  in force without that, `proposed` when not in force (decision 0021).
+- **Sub-projects** live in `projects/<slug>/`, start from `projects/_template/`, name library ids in `refs.md` and never copy
+  library content. What they find out goes back through the pipeline.
+- **Path of Building** is pinned in `vendor/pob-poe2.lock` (`python tools/pob_sync.py`). Its files are huge: search for the name and
+  read that block. Facts from it land raw as `pob-data` with the commit. Datasets in `data/` are built by tools, not by hand.
+- `status.md` holds only work waiting on someone. Templates for every file type: `governance/templates/`.
+- A new tool: a row in `tools/INDEX.md`, its limits in `governance/jobs/`, and its last lines as `tools/toolkit.py` shows.
+
+## Other agents
+
+A subagent, another thread or another AI client doesn't get these rules by itself. Give it the text from
+`python tools/agent_brief.py --text`, word for word.

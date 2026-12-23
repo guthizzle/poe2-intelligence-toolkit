@@ -1,0 +1,24 @@
+id: T-0044
+order: 5
+title: Does the electric ground shock a boss again after every Siphoning Strike?
+minutes: 5
+build: Siphoning Strike Deadeye
+why: Each shockwave uses up the boss's Shock, and the electric ground under it has to put it back before the next strike. The game's text says it should, but nobody has measured how fast.
+need: The build's Deadeye with Called Shots, Sniper's Mark and Charged Mark.
+need: Charge Regulation and Herald of Thunder switched off, and no Power Charges.
+need: A boss that stands still and survives.
+do: Hold Siphoning Strike on the boss for 10 seconds, five times with Charged Mark and five times without.
+means: Three Power Charges after three strikes: every strike makes a shockwave, and the build does 5.4M.
+means: Charges come slower: the build does about 4.0M at two waves a second, or 2.4M at one.
+
+copy strike /Siphoning Strike/ | Hover Siphoning Strike and press Control C.
+do | Take Charged Mark out of Sniper's Mark.
+repeat 5
+do | Round {n} of {of} without Charged Mark. Wait until you have no Power Charges.
+rec * control{n} boss,screen@30 | After the beep, hold Siphoning Strike on the boss for 10 seconds. Press F9.
+end
+do | Put Charged Mark back in.
+repeat 5
+do | Round {n} of {of} with Charged Mark. Wait until you have no Power Charges.
+rec * ground{n} boss,screen@30 | After the beep, hold Siphoning Strike on the boss for 10 seconds. Press F9.
+end

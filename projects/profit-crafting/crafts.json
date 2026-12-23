@@ -1,0 +1,1071 @@
+{
+ "about": "Crafts for tools/craft_profit.py. No prices here: \"price\" names a row in the newest snapshot under data/prices (tools/prices.py), \"rank\" is which cheapest listing to use (default the 2nd, as the cheapest is often bait), \"factor\" scales it for a reason given in the note, \"n\" is how many are used per try. \"worn\" names the bases it is made on, as the ladder counts name them, or \"not_worn\" says why nobody wears it; \"made\" is the item level and the mods the plan needs, checked by tools/craft_rules.py.",
+ "crafts": [
+  {
+   "id": "tablet-alchemy",
+   "name": "Irradiated Tablet, straight Alchemy",
+   "not_worn": "tablets are used up in maps, and nobody counts how many are",
+   "model": "tablet",
+   "method": "alchemy",
+   "bankroll": "20+",
+   "steps": [
+    "Buy a normal Irradiated Tablet",
+    "Orb of Alchemy",
+    "Sort by mods and price"
+   ],
+   "costs": [
+    {
+     "item": "Normal Irradiated Tablet",
+     "price": "Irradiated Tablet normal",
+     "basis": "measured"
+    },
+    {
+     "item": "Orb of Alchemy",
+     "price": "currency/Orb of Alchemy",
+     "basis": "measured"
+    }
+   ]
+  },
+  {
+   "id": "tablet-transmute",
+   "name": "Irradiated Tablet, Transmute + Augment, Alchemy the misses",
+   "not_worn": "tablets are used up in maps, and nobody counts how many are",
+   "model": "tablet",
+   "method": "transmute",
+   "bankroll": "20+",
+   "steps": [
+    "Buy normal Irradiated Tablets",
+    "Transmutation then Augmentation on each (basic orbs)",
+    "Stash search \"random mod|sed eff\": Regal then Exalt the hits",
+    "Alchemy everything that didn't match",
+    "Search \"random mod|sed eff\" again, then \"of rare mon\" \"monster rarity\": price and list the matches",
+    "List the rest at 2 chaos (0.07 div)"
+   ],
+   "costs": [
+    {
+     "item": "Normal Irradiated Tablet",
+     "price": "Irradiated Tablet normal",
+     "basis": "measured"
+    },
+    {
+     "item": "Orb of Transmutation",
+     "price": "currency/Orb of Transmutation",
+     "basis": "measured"
+    },
+    {
+     "item": "Orb of Augmentation",
+     "price": "currency/Orb of Augmentation",
+     "basis": "measured"
+    },
+    {
+     "item": "Orb of Alchemy",
+     "price": "currency/Orb of Alchemy",
+     "n": 0.92,
+     "basis": "estimated",
+     "note": "the share of misses"
+    },
+    {
+     "item": "Regal Orb",
+     "price": "currency/Regal Orb",
+     "n": 0.065,
+     "basis": "estimated",
+     "note": "the share with Effectiveness"
+    },
+    {
+     "item": "Exalted Orb",
+     "price": "currency/Exalted Orb",
+     "n": 0.065,
+     "basis": "estimated",
+     "note": "the same"
+    }
+   ]
+  },
+  {
+   "id": "tablet-buy-effectiveness",
+   "name": "Finish bought magic Irradiated Tablets that already have Monster Effectiveness",
+   "not_worn": "tablets are used up in maps, and nobody counts how many are",
+   "model": "tablet",
+   "method": "finish-effectiveness",
+   "bankroll": "20+",
+   "steps": [
+    "Buy magic Irradiated Tablets with Monster Effectiveness and 10 uses left at 0.18 div or less",
+    "Regal Orb, then Exalted Orb",
+    "Sort by mods and price"
+   ],
+   "costs": [
+    {
+     "item": "Magic tablet with Monster Effectiveness",
+     "price": "Irradiated Tablet magic, 10 uses, Effectiveness",
+     "rank": 5,
+     "basis": "measured",
+     "note": "the 5th cheapest, since many are needed"
+    },
+    {
+     "item": "Regal Orb",
+     "price": "currency/Regal Orb",
+     "basis": "measured"
+    },
+    {
+     "item": "Exalted Orb",
+     "price": "currency/Exalted Orb",
+     "basis": "measured"
+    }
+   ]
+  },
+  {
+   "id": "tablet-reforge",
+   "name": "3-to-1 three dud Irradiated Tablets",
+   "not_worn": "tablets are used up in maps, and nobody counts how many are",
+   "model": "tablet",
+   "method": "reforge",
+   "bankroll": "only if duds don't sell",
+   "steps": [
+    "Put three dud rares of the same tablet in the Forgemaster's Bench",
+    "Identify the new rare",
+    "Exalted Orb if it has fewer than 4 mods"
+   ],
+   "costs": [
+    {
+     "item": "Dud tablet you could have sold",
+     "price": "Irradiated Tablet rare, 10 uses, any mods",
+     "rank": 4,
+     "factor": 0.9,
+     "n": 3,
+     "basis": "estimated",
+     "note": "less the 10% haircut; reforging wins only below break-even"
+    },
+    {
+     "item": "Exalted Orb",
+     "price": "currency/Exalted Orb",
+     "basis": "measured",
+     "note": "only when it comes out with 3 mods"
+    }
+   ]
+  },
+  {
+   "id": "fracture-melee-amulet",
+   "worn": {
+    "kind": "Amulet",
+    "bases": [
+     "Solar Amulet"
+    ]
+   },
+   "made": {
+    "ilvl": 75,
+    "mods": [
+     "+3 to Level of all Melee Skills"
+    ]
+   },
+   "name": "Fracture +3 Melee on a 4-mod rare amulet",
+   "bankroll": "60+",
+   "steps": [
+    "Buy a rare amulet with +3 to Level of all Melee Skills, exactly 4 mods and none of them desecrated",
+    "Fracturing Orb: 1 in 4 to lock the +3",
+    "Hit: sell the fractured amulet",
+    "Miss: sell it as an ordinary +3 Melee amulet"
+   ],
+   "costs": [
+    {
+     "item": "Rare +3 Melee amulet with 2 empty affixes",
+     "price": "amulet rare +3 melee, 2+ empty affixes",
+     "basis": "measured"
+    },
+    {
+     "item": "Fracturing Orb",
+     "price": "currency/Fracturing Orb",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "+3 Melee fractured",
+     "p": 0.25,
+     "p_basis": "sourced",
+     "price": "amulet fractured +3 melee",
+     "price_basis": "measured",
+     "note": "the 2nd cheapest listing"
+    },
+    {
+     "name": "another mod fractured",
+     "p": 0.75,
+     "p_basis": "sourced",
+     "price": "amulet rare +3 melee, 2+ empty affixes",
+     "price_basis": "estimated",
+     "note": "6-mod +3 Melee rares list a little under the base",
+     "rank": 1,
+     "factor": 0.67
+    }
+   ]
+  },
+  {
+   "id": "fracture-projectile-amulet",
+   "worn": {
+    "kind": "Amulet",
+    "bases": [
+     "Solar Amulet"
+    ]
+   },
+   "made": {
+    "ilvl": 75,
+    "mods": [
+     "+3 to Level of all Projectile Skills"
+    ]
+   },
+   "name": "Fracture +3 Projectile on a 4-mod rare amulet",
+   "bankroll": "not worth it",
+   "costs": [
+    {
+     "item": "Rare +3 Projectile amulet",
+     "price": "amulet rare +3 projectile, any other mods",
+     "basis": "measured"
+    },
+    {
+     "item": "Fracturing Orb",
+     "price": "currency/Fracturing Orb",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "+3 Projectile fractured",
+     "p": 0.25,
+     "p_basis": "sourced",
+     "price": "amulet fractured +3 projectile",
+     "price_basis": "measured",
+     "note": "the 2nd cheapest listing"
+    },
+    {
+     "name": "another mod fractured",
+     "p": 0.75,
+     "p_basis": "sourced",
+     "price": "amulet rare +3 projectile, any other mods",
+     "price_basis": "estimated",
+     "note": "sells like the unfractured one",
+     "rank": 1,
+     "factor": 0.8
+    }
+   ]
+  },
+  {
+   "id": "fracture-bow",
+   "name": "Fracture +4 Projectile on a 4-mod bow",
+   "bankroll": "not worth it",
+   "costs": [
+    {
+     "item": "Rare bow with +4 Projectile and 4-5 mods",
+     "price": "bow rare +4 projectile, 2 empty affixes",
+     "basis": "measured"
+    },
+    {
+     "item": "Fracturing Orb",
+     "price": "currency/Fracturing Orb",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "+4 Projectile fractured",
+     "p": 0.25,
+     "p_basis": "sourced",
+     "price": "bow fractured +4 projectile",
+     "price_basis": "measured",
+     "note": "the 2nd cheapest listing"
+    },
+    {
+     "name": "another mod fractured",
+     "p": 0.75,
+     "p_basis": "sourced",
+     "price": "bow rare +4 projectile, 2 empty affixes",
+     "price_basis": "estimated",
+     "note": "worth a few exalted",
+     "rank": 1,
+     "factor": 0
+    }
+   ],
+   "worn": {
+    "kind": "Bow",
+    "bases": [
+     "Warmonger Bow",
+     "Obliterator Bow"
+    ]
+   },
+   "made": {
+    "ilvl": 81,
+    "mods": [
+     "+4 to Level of all Projectile Skills"
+    ]
+   }
+  },
+  {
+   "id": "fracture-quarterstaff",
+   "name": "Fracture +5 Melee on a 4-mod quarterstaff",
+   "bankroll": "not worth it",
+   "costs": [
+    {
+     "item": "Rare quarterstaff with +5 Melee and 4-5 mods",
+     "price": "quarterstaff rare +5 melee, 2 empty affixes",
+     "basis": "measured"
+    },
+    {
+     "item": "Fracturing Orb",
+     "price": "currency/Fracturing Orb",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "+5 Melee fractured",
+     "p": 0.25,
+     "p_basis": "sourced",
+     "price": "quarterstaff fractured +5 melee",
+     "price_basis": "measured",
+     "note": "the 2nd cheapest listing"
+    },
+    {
+     "name": "another mod fractured",
+     "p": 0.75,
+     "p_basis": "sourced",
+     "price": "quarterstaff rare +5 melee, 2 empty affixes",
+     "price_basis": "estimated",
+     "note": "worth a few exalted",
+     "rank": 1,
+     "factor": 0
+    }
+   ],
+   "worn": {
+    "kind": "Quarterstaff",
+    "bases": [
+     "Dreaming Quarterstaff"
+    ]
+   },
+   "made": {
+    "ilvl": 81,
+    "mods": [
+     "+5 to Level of all Melee Skills"
+    ]
+   }
+  },
+  {
+   "id": "fracture-spell-amulet",
+   "worn": {
+    "kind": "Amulet",
+    "bases": [
+     "Solar Amulet"
+    ]
+   },
+   "made": {
+    "ilvl": 75,
+    "mods": [
+     "+3 to Level of all Spell Skills"
+    ]
+   },
+   "name": "Fracture +3 Spell on a 4-mod rare amulet",
+   "bankroll": "not worth it",
+   "costs": [
+    {
+     "item": "Base, exactly 4 mods",
+     "price": "amulet rare +3 spell, 2 empty affixes",
+     "basis": "measured"
+    },
+    {
+     "item": "Fracturing Orb",
+     "price": "currency/Fracturing Orb",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "wanted mod fractured",
+     "p": 0.25,
+     "p_basis": "sourced",
+     "price": "amulet fractured +3 spell",
+     "price_basis": "measured",
+     "note": "the 2nd cheapest listing"
+    },
+    {
+     "name": "another mod fractured",
+     "p": 0.75,
+     "p_basis": "sourced",
+     "price": "amulet rare +3 spell, 2 empty affixes",
+     "price_basis": "estimated",
+     "note": "sells like the unfractured one",
+     "rank": 1,
+     "factor": 0.7
+    }
+   ]
+  },
+  {
+   "id": "fracture-minion-amulet",
+   "worn": {
+    "kind": "Amulet",
+    "bases": [
+     "Solar Amulet"
+    ]
+   },
+   "made": {
+    "ilvl": 75,
+    "mods": [
+     "+3 to Level of all Minion Skills"
+    ]
+   },
+   "name": "Fracture +3 Minion on a 4-mod rare amulet",
+   "bankroll": "not worth it",
+   "costs": [
+    {
+     "item": "Base, exactly 4 mods",
+     "price": "amulet rare +3 minion, 2 empty affixes",
+     "basis": "measured"
+    },
+    {
+     "item": "Fracturing Orb",
+     "price": "currency/Fracturing Orb",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "wanted mod fractured",
+     "p": 0.25,
+     "p_basis": "sourced",
+     "price": "amulet fractured +3 minion",
+     "price_basis": "measured",
+     "note": "the 2nd cheapest listing"
+    },
+    {
+     "name": "another mod fractured",
+     "p": 0.75,
+     "p_basis": "sourced",
+     "price": "amulet rare +3 minion, 2 empty affixes",
+     "price_basis": "estimated",
+     "note": "sells like the unfractured one",
+     "rank": 1,
+     "factor": 0.9
+    }
+   ]
+  },
+  {
+   "id": "fracture-melee-spirit",
+   "worn": {
+    "kind": "Amulet",
+    "bases": [
+     "Solar Amulet"
+    ]
+   },
+   "made": {
+    "ilvl": 75,
+    "mods": [
+     "+3 to Level of all Melee Skills",
+     "+(47-50) to Spirit"
+    ]
+   },
+   "name": "Fracture +3 Melee on a 4-mod amulet that also has 47+ Spirit",
+   "bankroll": "not worth it",
+   "costs": [
+    {
+     "item": "Base, exactly 4 mods",
+     "price": "amulet rare +3 melee + Spirit 47+",
+     "basis": "measured"
+    },
+    {
+     "item": "Fracturing Orb",
+     "price": "currency/Fracturing Orb",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "wanted mod fractured",
+     "p": 0.25,
+     "p_basis": "sourced",
+     "price": "amulet fractured +3 melee + Spirit 47+",
+     "price_basis": "measured",
+     "note": "the 2nd cheapest listing"
+    },
+    {
+     "name": "another mod fractured",
+     "p": 0.75,
+     "p_basis": "sourced",
+     "price": "amulet rare +3 melee + Spirit 47+",
+     "price_basis": "estimated",
+     "note": "sells like the unfractured one",
+     "rank": 2,
+     "factor": 1
+    }
+   ]
+  },
+  {
+   "id": "legacy-mjolner",
+   "name": "Aldur's Legacy + Mjölner = Legacy of Mjölner rune",
+   "not_worn": "a rune sits in a socket, and the ladder counts only show bases",
+   "bankroll": "300+",
+   "steps": [
+    "Buy Aldur's Legacy on the exchange",
+    "Buy the cheapest Mjölner",
+    "Combine them at the Forgemaster's Bench",
+    "List the rune just under the cheapest"
+   ],
+   "costs": [
+    {
+     "item": "Aldur's Legacy",
+     "price": "runes/Aldur's Legacy",
+     "basis": "measured"
+    },
+    {
+     "item": "Mjölner, any copy",
+     "price": "unique-weapons/Mjölner",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "Legacy of Mjölner",
+     "p": 1.0,
+     "p_basis": "sourced",
+     "price": "Legacy of Mjölner",
+     "price_basis": "measured",
+     "note": "the 2nd cheapest listing"
+    }
+   ]
+  },
+  {
+   "id": "focus-forge",
+   "name": "Caster focus: +1 all spells, Greater Alacrity, prefix exalts, Greater Forgemarks on the junk prefixes",
+   "bankroll": "any",
+   "steps": [
+    "Buy a magic Sacred Focus, item level 80+, with +1 to Level of all Spell Skills, no cast speed",
+    "Greater Essence of Alacrity: rare, with 22-24% cast speed",
+    "Greater Exalted Orb + Omen of Sinistral Exaltation, twice",
+    "Exalted Orb, twice, to fill the suffixes",
+    "Incurable Hide on every added prefix that is not strong Energy Shield, then one reforge"
+   ],
+   "costs": [
+    {
+     "item": "Magic Sacred Focus with +1 all spells",
+     "price": "Sacred Focus magic, +1 all spell levels",
+     "basis": "measured",
+     "rank": 8
+    },
+    {
+     "item": "Greater Essence of Alacrity",
+     "price": "essences/Greater Essence of Alacrity",
+     "basis": "measured"
+    },
+    {
+     "item": "Greater Exalted Orb",
+     "price": "currency/Greater Exalted Orb",
+     "basis": "measured",
+     "n": 2
+    },
+    {
+     "item": "Omen of Sinistral Exaltation",
+     "price": "omens/Omen of Sinistral Exaltation",
+     "basis": "measured",
+     "n": 2
+    },
+    {
+     "item": "Exalted Orb",
+     "price": "currency/Exalted Orb",
+     "basis": "measured",
+     "n": 2
+    },
+    {
+     "item": "Incurable Hide",
+     "price": "forgemarks-and-bloodmarks/Incurable Hide",
+     "basis": "measured",
+     "n": 0.71
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "300+ ES",
+     "p": 0.18,
+     "p_basis": "estimated",
+     "price": "focus rare, +1 all spell levels, 20%+ cast speed, ES 250+",
+     "price_basis": "measured",
+     "rank": 6,
+     "factor": 0.75
+    },
+    {
+     "name": "250-299 ES",
+     "p": 0.185,
+     "p_basis": "estimated",
+     "price": "focus rare, +1 all spell levels, 20%+ cast speed, ES 250+",
+     "price_basis": "measured",
+     "factor": 0.75
+    },
+    {
+     "name": "under 250 ES",
+     "p": 0.635,
+     "p_basis": "estimated",
+     "price": "focus rare, +1 all spell levels, 20%+ cast speed, ES 250+",
+     "price_basis": "estimated",
+     "factor": 0.075
+    }
+   ],
+   "worn": {
+    "kind": "Focus",
+    "bases": [
+     "Sacred Focus"
+    ]
+   },
+   "made": {
+    "ilvl": 80,
+    "mods": [
+     "+1 to Level of all Spell Skills"
+    ]
+   }
+  },
+  {
+   "id": "caster-staff-lightning",
+   "name": "Lightning caster staff: crit base, Greater Sorcery, extra damage, two crafted mods",
+   "bankroll": "100+",
+   "steps": [
+    "Buy a magic staff, item level 81+, with +5 to Level of all Lightning Spell Skills and 70%+ critical hit chance for spells",
+    "Greater Essence of Sorcery: rare, with 67-76% more Spell Damage",
+    "Greater Exalted Orb + Omen of Sinistral Exaltation, once; wanted: gain 43%+ of damage as extra",
+    "Exalted Orb, twice, to fill the suffixes",
+    "If the added prefix is not extra damage: Sanguine Iron on it, then one reforge",
+    "Socket Astrid's Creativity (allows a second Crafted Modifier), then Omen of Dextral Crystallisation + Transcendent Alloy: it replaces one of the three suffixes, so critical chance survives 2 times in 3"
+   ],
+   "costs": [
+    {
+     "item": "Magic +5 lightning staff with 70%+ crit",
+     "price": "caster staff magic, +5 lightning levels, 70%+ spell crit chance",
+     "basis": "measured",
+     "rank": 4
+    },
+    {
+     "item": "Greater Essence of Sorcery",
+     "price": "essences/Greater Essence of Sorcery",
+     "basis": "measured"
+    },
+    {
+     "item": "Greater Exalted Orb",
+     "price": "currency/Greater Exalted Orb",
+     "basis": "measured"
+    },
+    {
+     "item": "Omen of Sinistral Exaltation",
+     "price": "omens/Omen of Sinistral Exaltation",
+     "basis": "measured"
+    },
+    {
+     "item": "Exalted Orb",
+     "price": "currency/Exalted Orb",
+     "basis": "measured",
+     "n": 2
+    },
+    {
+     "item": "Sanguine Iron",
+     "price": "forgemarks-and-bloodmarks/Sanguine Iron",
+     "basis": "measured",
+     "n": 0.62
+    },
+    {
+     "item": "Astrid's Creativity",
+     "price": "runes/Astrid's Creativity",
+     "basis": "measured"
+    },
+    {
+     "item": "Transcendent Alloy",
+     "price": "verisium/Transcendent Alloy",
+     "basis": "measured"
+    },
+    {
+     "item": "Omen of Dextral Crystallisation",
+     "price": "omens/Omen of Dextral Crystallisation",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "crit kept, 43%+ extra damage",
+     "p": 0.4133,
+     "p_basis": "estimated",
+     "price": "caster staff rare finished, +5 lightning, 60%+ more Spell Damage, Alloy cast, 73%+ crit, 43%+ extra",
+     "price_basis": "measured",
+     "rank": 2,
+     "factor": 0.75
+    },
+    {
+     "name": "crit kept, no extra damage",
+     "p": 0.2533,
+     "p_basis": "estimated",
+     "price": "caster staff rare, +5 lightning, 60%+ more Spell Damage, Alloy cast, 73%+ crit",
+     "price_basis": "measured",
+     "rank": 2,
+     "factor": 0.75
+    },
+    {
+     "name": "crit lost, 43%+ extra damage",
+     "p": 0.2067,
+     "p_basis": "estimated",
+     "price": "caster staff rare finished, +5 fire, 60%+ more Spell Damage, Alloy cast, 43%+ extra, any crit",
+     "price_basis": "measured",
+     "rank": 2,
+     "factor": 0.75,
+     "note": "the fire search, the only one run without critical chance"
+    },
+    {
+     "name": "everything else, counted as nothing",
+     "p": 0.1267,
+     "p_basis": "estimated",
+     "price": "caster staff rare finished, +5 lightning, 60%+ more Spell Damage, Alloy cast, 73%+ crit, 43%+ extra",
+     "price_basis": "estimated",
+     "factor": 0
+    }
+   ],
+   "worn": {
+    "kind": "Staff",
+    "bases": [
+     "Paralysing Staff",
+     "Voltaic Staff"
+    ]
+   },
+   "made": {
+    "ilvl": 81,
+    "mods": [
+     "+5 to Level of all Lightning Spell Skills",
+     "(70-79)% increased Critical Hit Chance for Spells",
+     "Gain (43-48)% of Damage as Extra"
+    ]
+   }
+  },
+  {
+   "id": "caster-staff-cold-double",
+   "name": "Cold caster staff from a cheap base: two extra damage prefixes, two crafted mods",
+   "bankroll": "20+",
+   "steps": [
+    "Buy a cheap magic staff, item level 81+, with only +5 to Level of all Cold Spell Skills",
+    "Greater Essence of Seeking: rare, with 70-79% critical hit chance for spells",
+    "Greater Exalted Orb + Omen of Sinistral Exaltation, twice; keep it only if both are gain 43%+ of damage as extra (about 1 in 10)",
+    "Exalted Orb, twice, to fill the suffixes",
+    "Socket Astrid's Creativity (allows a second Crafted Modifier), then Omen of Dextral Crystallisation + Transcendent Alloy: it replaces one of the three suffixes, so critical chance survives 2 times in 3"
+   ],
+   "costs": [
+    {
+     "item": "Magic +5 cold staff",
+     "price": "caster staff magic, +5 cold levels",
+     "basis": "measured",
+     "rank": 8
+    },
+    {
+     "item": "Greater Essence of Seeking",
+     "price": "essences/Greater Essence of Seeking",
+     "basis": "measured"
+    },
+    {
+     "item": "Greater Exalted Orb",
+     "price": "currency/Greater Exalted Orb",
+     "basis": "measured",
+     "n": 2
+    },
+    {
+     "item": "Omen of Sinistral Exaltation",
+     "price": "omens/Omen of Sinistral Exaltation",
+     "basis": "measured",
+     "n": 2
+    },
+    {
+     "item": "Exalted Orb",
+     "price": "currency/Exalted Orb",
+     "basis": "measured",
+     "n": 0.19
+    },
+    {
+     "item": "Astrid's Creativity",
+     "price": "runes/Astrid's Creativity",
+     "basis": "measured",
+     "n": 0.095
+    },
+    {
+     "item": "Transcendent Alloy",
+     "price": "verisium/Transcendent Alloy",
+     "basis": "measured",
+     "n": 0.095
+    },
+    {
+     "item": "Omen of Dextral Crystallisation",
+     "price": "omens/Omen of Dextral Crystallisation",
+     "basis": "measured",
+     "n": 0.095
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "both extras, crit kept",
+     "p": 0.0633,
+     "p_basis": "estimated",
+     "price": "caster staff rare, +5 cold, two 43%+ damage as extra, Alloy cast, 70%+ crit",
+     "price_basis": "measured",
+     "rank": 2,
+     "factor": 0.75
+    },
+    {
+     "name": "everything else, counted as nothing",
+     "p": 0.9367,
+     "p_basis": "estimated",
+     "price": "caster staff rare, +5 cold, two 43%+ damage as extra, Alloy cast, 70%+ crit",
+     "price_basis": "estimated",
+     "factor": 0
+    }
+   ],
+   "worn": {
+    "kind": "Staff",
+    "bases": [
+     "Gelid Staff"
+    ]
+   },
+   "made": {
+    "ilvl": 81,
+    "mods": [
+     "+5 to Level of all Cold Spell Skills",
+     "Gain (43-48)% of Damage as Extra"
+    ]
+   }
+  },
+  {
+   "id": "focus-crit-astrid",
+   "name": "Caster focus: Greater Seeking, two prefix exalts, Greater Forgemarks, two crafted mods",
+   "bankroll": "20+",
+   "steps": [
+    "Buy a magic Sacred Focus, item level 80+, with +1 to Level of all Spell Skills",
+    "Greater Essence of Seeking: rare, with 47-53% critical hit chance for spells",
+    "Greater Exalted Orb + Omen of Sinistral Exaltation, twice; wanted: energy shield",
+    "Exalted Orb, twice, to fill the suffixes",
+    "Incurable Hide on each added prefix that is not strong energy shield, then one reforge",
+    "Stop and sell cheap under 200 energy shield; otherwise socket Astrid's Creativity (allows a second Crafted Modifier), then Omen of Dextral Crystallisation + Transcendent Alloy: it replaces one of the three suffixes, so critical chance survives 2 times in 3"
+   ],
+   "costs": [
+    {
+     "item": "Magic Sacred Focus with +1 all spells",
+     "price": "Sacred Focus magic, +1 all spell levels",
+     "basis": "measured",
+     "rank": 8
+    },
+    {
+     "item": "Greater Essence of Seeking",
+     "price": "essences/Greater Essence of Seeking",
+     "basis": "measured"
+    },
+    {
+     "item": "Greater Exalted Orb",
+     "price": "currency/Greater Exalted Orb",
+     "basis": "measured",
+     "n": 2
+    },
+    {
+     "item": "Omen of Sinistral Exaltation",
+     "price": "omens/Omen of Sinistral Exaltation",
+     "basis": "measured",
+     "n": 2
+    },
+    {
+     "item": "Exalted Orb",
+     "price": "currency/Exalted Orb",
+     "basis": "measured",
+     "n": 2
+    },
+    {
+     "item": "Incurable Hide",
+     "price": "forgemarks-and-bloodmarks/Incurable Hide",
+     "basis": "measured",
+     "n": 0.71
+    },
+    {
+     "item": "Astrid's Creativity",
+     "price": "runes/Astrid's Creativity",
+     "basis": "measured",
+     "n": 0.625
+    },
+    {
+     "item": "Transcendent Alloy",
+     "price": "verisium/Transcendent Alloy",
+     "basis": "measured",
+     "n": 0.625
+    },
+    {
+     "item": "Omen of Dextral Crystallisation",
+     "price": "omens/Omen of Dextral Crystallisation",
+     "basis": "measured",
+     "n": 0.625
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "250+ ES, crit kept",
+     "p": 0.2433,
+     "p_basis": "estimated",
+     "price": "focus rare, +1 all spell levels, Alloy cast, 47%+ crit, ES 250+",
+     "price_basis": "measured",
+     "rank": 2,
+     "factor": 0.75
+    },
+    {
+     "name": "200-249 ES, crit kept",
+     "p": 0.1733,
+     "p_basis": "estimated",
+     "price": "focus rare, +1 all spell levels, Alloy cast, 47%+ crit, ES 200+",
+     "price_basis": "measured",
+     "rank": 2,
+     "factor": 0.75
+    },
+    {
+     "name": "250+ ES, crit lost",
+     "p": 0.1217,
+     "p_basis": "estimated",
+     "price": "focus rare, +1 all spell levels, 20%+ cast speed, ES 250+",
+     "price_basis": "measured",
+     "rank": 2,
+     "factor": 0.75
+    },
+    {
+     "name": "everything else, counted as nothing",
+     "p": 0.4617,
+     "p_basis": "estimated",
+     "price": "focus rare, +1 all spell levels, Alloy cast, 47%+ crit, ES 250+",
+     "price_basis": "estimated",
+     "factor": 0
+    }
+   ],
+   "worn": {
+    "kind": "Focus",
+    "bases": [
+     "Sacred Focus"
+    ]
+   },
+   "made": {
+    "ilvl": 80,
+    "mods": [
+     "+1 to Level of all Spell Skills"
+    ]
+   }
+  },
+  {
+   "id": "boots-cheap-speed",
+   "made": {
+    "ilvl": 80,
+    "mods": [
+     "30% increased Movement Speed",
+     "+(26-30)% to Lightning Resistance",
+     "(92-100)% increased Energy Shield",
+     "+(140-159) to maximum Life"
+    ]
+   },
+   "name": "Sekhema Sandals: 30% speed magic base with a resistance, second resistance by essence, three Greater Exalts",
+   "bankroll": "not worth it",
+   "from": 1,
+   "worn": {
+    "kind": "Boots",
+    "bases": [
+     "Sekhema Sandals"
+    ]
+   },
+   "steps": [
+    "Buy magic Sekhema Sandals, item level 80+, with 30% Movement Speed and 25%+ fire, cold or lightning resistance",
+    "Greater Essence of Insulation, Thawing or Grounding, for a resistance they don't have: rare, 31-35%",
+    "Greater Exalted Orb, three times: only two prefixes and one suffix are open, so no omen is needed",
+    "List the ones with 150+ energy shield or 100+ life; sell the rest cheap"
+   ],
+   "costs": [
+    {
+     "item": "Magic Sekhema Sandals, 30% speed and a resistance",
+     "price": "Sekhema Sandals magic, 30% speed",
+     "basis": "measured",
+     "rank": 2
+    },
+    {
+     "item": "Greater resistance essence",
+     "price": "essences/Greater Essence of Insulation",
+     "basis": "measured"
+    },
+    {
+     "item": "Greater Exalted Orb",
+     "price": "currency/Greater Exalted Orb",
+     "basis": "measured",
+     "n": 3
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "150+ ES, or 100+ life",
+     "p": 0.65,
+     "p_basis": "estimated",
+     "price": "Sekhema Sandals rare, 30%+ speed, two resistances",
+     "price_basis": "measured",
+     "rank": 10,
+     "note": "middle of the 20 cheapest; a 209 ES pair and a 194 ES pair with 124 life were among them"
+    },
+    {
+     "name": "neither, counted as nothing",
+     "p": 0.35,
+     "p_basis": "estimated",
+     "price": "Sekhema Sandals rare, 30%+ speed, two resistances",
+     "price_basis": "measured",
+     "rank": 1,
+     "factor": 0
+    }
+   ]
+  }
+ ],
+ "tablet_shared": {
+  "u": 0.0153,
+  "u_count": [
+   11,
+   720
+  ],
+  "e": 0.06,
+  "r": 0.07,
+  "g": 0.23,
+  "pair": 0.014,
+  "note": "u (1 additional random Modifier, per suffix roll): 11 of 720 rolls (R-0372, R-0373), 95% range 0.8-2.7%. e (Monster Effectiveness, per prefix): 11 of 179 magic prefixes. r, g (partner prefix): Rare Monsters 12, Monster Rarity + Item Rarity 39, of the other 168 magic prefixes. pair: Rare Monsters with Monster Rarity among two prefixes, 2 x 0.067 x 0.095 x 1.1. The string-search recipe is in README.md.",
+  "prices": {
+   "magic: modifier + effectiveness": {
+    "price": "Irradiated Tablet magic, 10 uses, random modifier + Effectiveness",
+    "rank": 2,
+    "basis": "measured",
+    "note": "old listings, so slow to sell"
+   },
+   "magic: modifier": {
+    "price": "Irradiated Tablet magic, 10 uses, random modifier",
+    "rank": 1,
+    "basis": "measured",
+    "note": "the cheapest"
+   },
+   "rare: modifier + effectiveness": {
+    "price": "Irradiated Tablet rare, 10 uses, random modifier + Effectiveness",
+    "rank": 2,
+    "basis": "measured"
+   },
+   "rare: modifier": {
+    "price": "Irradiated Tablet rare, 10 uses, random modifier",
+    "rank": 2,
+    "basis": "measured"
+   },
+   "rare: dud": {
+    "price": "Irradiated Tablet rare, 10 uses, any mods",
+    "rank": 4,
+    "basis": "measured",
+    "note": "the usual 2 chaos"
+   },
+   "rare: effectiveness + rare monsters": {
+    "price": "Irradiated Tablet rare, 10 uses, Effectiveness + Rare Monsters",
+    "rank": 2,
+    "basis": "measured",
+    "note": "from a real sale"
+   },
+   "rare: effectiveness + a rarity prefix": {
+    "price": "Irradiated Tablet rare, 10 uses, Effectiveness + Monster Rarity",
+    "rank": 2,
+    "basis": "measured",
+    "note": "from real sales"
+   },
+   "rare: rare monsters + monster rarity": {
+    "price": "Irradiated Tablet rare, 10 uses, Rare Monsters + Monster Rarity",
+    "rank": 2,
+    "basis": "measured",
+    "note": "from real sales"
+   }
+  }
+ }
+}

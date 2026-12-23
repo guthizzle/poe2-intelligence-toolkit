@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""Tests of the one build check (build_check.py) and the item rules it leans on, on made-up builds only.
+
+  python tools/pob_headless.py setup && python tools/tests/test_build_check.py
+"""
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent), str(HERE)]
+import affix_check  # noqa: E402
+import build_check as bc  # noqa: E402
+import tree_path  # noqa: E402
+from own_data import leave_out, needs  # noqa: E402
+from pob_headless import Pob  # noqa: E402
+
+GOOD = (HERE / "made-up-build.xml").read_text(encoding="utf-8")
+BOOTS = """Rarity: RARE
+Made Up
+Sekhema Sandals
+Item Level: {ilvl}
+Implicits: 0
+{mods}"""
+
+
+def boots(*mods: str, ilvl: int = 82) -> list[tuple[str, str]]:
+    return affix_check.check_item(BOOTS.format(ilvl=ilvl, mods="\n".join(mods)))
+
+
+class Items(unittest.TestCase):
+    @needs("client items")  # Path of Building puts one boot modifier in another group than the game does
+    def test_two_speed_modifiers_fail(self):
+        found = boots("35% increased Movement Speed", "30% increased Movement Speed")
+        self.assertIn("two modifiers of one group", " ".join(w for lv, w in found if lv == "FAIL"))
+
+    def test_a_rune_beside_a_speed_modifier_is_fine(self):
+        self.assertEqual(boots("{enchant}{rune}5% increased Movement Speed", "35% increased Movement Speed"), [])
+
+    def test_item_level_has_to_allow_the_roll(self):
+        self.assertEqual(boots("35% increased Movement Speed"), [])
+        self.assertRegex(" ".join(w for _, w in boots("35% increased Movement Speed", ilvl=20)), "item level 20 is too low, this roll needs")
+
+    def test_a_split_hybrid_is_one_modifier(self):
+        found = affix_check.check_item("Rarity: RARE\nMade Up\nAssassin Garb\nItem Level: 82\nImplicits: 0\n"
+                                       "96% increased Evasion and Energy Shield\n36% increased Evasion and Energy Shield\n+34 to Evasion Rating")
+        self.assertNotIn("one group", " ".join(w for _, w in found))
+
+
+class Routes(unittest.TestCase):
+    """1 is the start and 9 a passive worth having; the long way is 2 3 4 5, the short one 6 7."""
+    GRAPH = {1: {2, 6}, 2: {1, 3}, 3: {2, 4, 8}, 4: {3, 5}, 5: {4, 9}, 6: {1, 7}, 7: {6, 9}, 8: {3}, 9: {5, 7}}
+
+    def test_the_long_way_is_swapped_for_the_short_one(self):
+        self.assertEqual(tree_path.shortest_route(self.GRAPH, 1, {2, 3, 4, 5, 9}, {2, 3, 4, 5}, set()), {6, 7})
+
+    def test_a_dead_end_goes(self):
+        self.assertEqual(tree_path.shortest_route(self.GRAPH, 1, {6, 7, 9, 2, 3}, {2, 3, 6, 7}, set()), {6, 7})
+
+    def test_the_short_way_stays(self):
+        self.assertEqual(tree_path.shortest_route(self.GRAPH, 1, {6, 7, 9}, {6, 7}, set()), {6, 7})
+
+    def test_barred_passives_are_not_used(self):
+        self.assertEqual(tree_path.shortest_route(self.GRAPH, 1, {2, 3, 4, 5, 9}, {2, 3, 4, 5}, {7}), {2, 3, 4, 5})
+
+
+class Reasons(unittest.TestCase):
+    def test_one_reason_for_one_loadout_or_all(self):
+        found = bc.Findings()
+        for name in ("Midgame", "Endgame"):
+            found.add("rarity", "fail", name, "low", "made up")
+            found.add("idle-passive", "fail", name, "nothing", "made up", "4313")
+        unused = bc.excuse(found, {"rarity@midgame": "a", "idle-passive:4313": "b", "mana": "c"})
+        self.assertEqual({f["id"]: f["reason"] for f in found},
+                         {"rarity@midgame": "a", "idle-passive:4313@midgame": "b", "rarity@endgame": None, "idle-passive:4313@endgame": "b"})
+        self.assertEqual(unused, ["mana"])
+
+    def test_two_facts_about_one_subject_share_an_id(self):
+        found = bc.Findings()
+        found.add("item", "warn", "Midgame", "one", "made up", "Boots")
+        found.add("item", "fail", "Midgame", "two", "made up", "Boots")
+        self.assertEqual([(f["id"], f["level"], f["what"]) for f in found], [("item:boots@midgame", "fail", "one; two")])
+
+    def test_the_stage_comes_from_level_and_name(self):
+        self.assertEqual([bc.stage(*x) for x in (("Acts 5-6", 64), ("Early maps", 74), ("Endgame, budget", 85), ("Ladder", 96))],
+                         ["campaign", "maps", "endgame", "endgame"])
+
+
+class UnnamedSets(unittest.TestCase):
+    def test_faults_of_an_unnamed_set_belong_to_the_default_loadout(self):
+        """A Lich file's old tree and gems, in its unnamed first set, were once charged to all 28 loadouts."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "old.xml"
+            path.write_text('<PathOfBuilding2><Skills><SkillSet id="1"><Skill enabled="true"><Gem nameSpec="No Such Gem" enabled="true"/></Skill></SkillSet>'
+                            '<SkillSet id="2" title="Later {1}"/></Skills><Tree><Spec treeVersion="0_5"/><Spec title="Later {1}" treeVersion="1_0"/></Tree></PathOfBuilding2>', encoding="utf-8")
+            self.assertEqual({title for where in bc.obtainable.check_xml(path).values() for title in where}, {"Default"})
+
+
+class MadeUpBuild(unittest.TestCase):
+    """One build with a fault for every rule, judged at level 90."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.dir.cleanup)
+        cls.path = Path(cls.dir.name) / "bad.xml"
+        # A road of attribute passives (22419 to 57710) to minion life (15358) in a build with no minions, and bow
+        # damage (21112) that nothing joins to the start. 11861 is a passive only an Oracle can take.
+        text = GOOD.replace('title="Endgame (lvl 90)" treeVersion="1_0" classId="7" ascendClassId="0" nodes=""',
+                            'title="Endgame (lvl 90)" treeVersion="1_0" classId="7" ascendClassId="0" nodes="54447,4739,22419,18407,47555,39886,56935,57710,40783,15358,21112,53697,3041,59795,11861,22820,64768"')
+        text = text.replace('<ItemSet id="1" title="Default"/>',
+                            '<Item id="1">' + BOOTS.format(ilvl=82, mods="35% increased Movement Speed\n30% increased Movement Speed").replace(
+                                "Sekhema Sandals", "Daggerfoot Shoes") + '</Item><ItemSet id="1" title="Default"><Slot name="Boots" itemId="1"/></ItemSet>')
+        text = text.replace('<Input name="enemyLightningResist" number="35"/>',
+                            '<Input name="enemyLightningResist" number="35"/><Input name="conditionEnemyShocked" boolean="true"/><Input name="buffOnslaught" boolean="true"/>'
+                            '<Input name="multiplierWitheredStackCount" number="5"/><Input name="usePowerCharges" boolean="true"/>'
+                            '<Input name="customMods" string="50% more Damage"/>')
+        cls.path.write_text(text, encoding="utf-8")
+        cls.before = cls.path.read_bytes()
+        cls.result = bc.check(cls.path, "Endgame (lvl 90)")
+        cls.found = {f["id"].removesuffix("@endgame-lvl-90"): f for f in cls.result["findings"]}
+
+    def fails(self, ident: str) -> str:
+        self.assertIn(ident, self.found)
+        self.assertEqual(self.found[ident]["level"], "fail", self.found[ident])
+        return self.found[ident]["what"]
+
+    def test_it_fails_and_measures(self):
+        self.assertFalse(self.result["ok"])
+        row, = self.result["loadouts"]
+        self.assertEqual((row["loadout"], row["level"], row["stage"], row["main_skill"]), ("Endgame (lvl 90)", 90, "endgame", "Spark"))
+        self.assertGreater(row["dps"], 0)
+        self.assertGreater(row["boss_time_s"], 20)
+        self.assertGreater(row["chaos_hit_survived"], 0)
+        self.assertGreater(row["mana_out"], 0)
+
+    def test_standing_rules(self):
+        for ident in ("resistance:fire", "resistance:cold", "resistance:lightning", "chaos-resistance", "rarity", "boss-time", "mana"):
+            self.fails(ident)
+
+    def test_boots(self):
+        if not leave_out("the made-up boots' two speed modifiers", "client items"):
+            self.assertIn("one group", self.fails("item:made-up-daggerfoot-shoes@default"))  # the item set has its own name in this file
+        self.assertIn("Daggerfoot Shoes", self.fails("attribute:dexterity"))
+
+    def test_settings_the_build_does_not_supply(self):
+        self.assertIn("no source of Onslaught", self.fails("condition:buffonslaught"))
+        self.assertIn("Spark's lightning damage", self.found["condition:conditionenemyshocked"]["what"])
+        self.assertNotIn("condition:multiplierwitheredstackcount", self.found, "Withered raises Chaos damage only, so Spark gains nothing from it")
+        self.assertRegex(self.fails("custom-modifier:50-more-damage"), r"without it DPS is -33%")
+
+    def test_the_tree(self):
+        self.assertIn("Bow Damage", self.fails("disconnected"))
+        self.assertIn("changes nothing", self.fails("idle-passive:15358"))
+        self.assertRegex(self.fails("detour"), r"^\d+ travel passives where \d+ reach everything else")
+        self.assertIn("(Oracle)", self.fails("locked"))
+        self.assertIn("Gembloom Skull", self.found["rewards:campaign"]["what"])
+        self.assertIn("pick Kabala Clan Relic or Sun Clan Relic", self.found["no-choice:22820"]["what"])
+        self.assertIn("Life Recovery from Flasks or 30%", self.found["no-choice:64768"]["what"], "choices with one name are told by what they do")
+
+    def test_a_picked_choice_is_seen_when_it_has_the_passives_own_name(self):
+        text = self.path.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as d:
+            picked = Path(d) / "picked.xml"
+            picked.write_text(re.sub(r'(<Spec title="Endgame \(lvl 90\)"[^>]*)/>', r'\1><Overrides><VariantOverride nodeId="64768" effectId="57480"/></Overrides></Spec>', text),
+                              encoding="utf-8")
+            found = {f["id"].partition("@")[0] for f in bc.check(picked, "Endgame (lvl 90)")["findings"]}
+        self.assertIn("no-choice:22820", found)
+        self.assertNotIn("no-choice:64768", found)
+
+    def test_ids_stay_the_same_and_the_file_is_left_alone(self):
+        again = bc.check(self.path, "Endgame (lvl 90)")
+        self.assertEqual([f["id"] for f in again["findings"]], [f["id"] for f in self.result["findings"]])
+        self.assertEqual(self.path.read_bytes(), self.before)
+        self.assertEqual([p.name for p in Path(self.dir.name).iterdir()], ["bad.xml"])
+
+    def test_recorded_reasons_pass_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "kept.xml"
+            path.write_bytes(self.before)
+            why = {f["id"]: "made up" for f in self.result["findings"] if f["level"] == "fail"}
+            note = Path(d) / "kept.xml.reasons.json"
+            note.write_text(json.dumps(why), encoding="utf-8")
+            self.assertTrue(bc.check(path, "Endgame (lvl 90)")["ok"])
+            why.pop("rarity@endgame-lvl-90")
+            note.write_text(json.dumps(why), encoding="utf-8")
+            self.assertFalse(bc.check(path, "Endgame (lvl 90)")["ok"])
+            note.write_text('{"rarity": ""}', encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "must hold"):
+                bc.check(path, "Endgame (lvl 90)")
+
+    def test_a_harder_boss_is_fought_out_and_keeps_its_own_id(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "giga.xml"
+            path.write_bytes(self.before)
+            Path(d, "giga.xml.reasons.json").write_text('{"mana": "fine on the usual boss"}', encoding="utf-8")
+            found = bc.check(path, "Endgame (lvl 90)", "giga-juice")
+        self.assertIn("fight", found["loadouts"][0])
+        mana = [f for f in found["findings"] if f["id"].startswith("mana:")]
+        self.assertTrue(mana, "the fight says how the mana went")
+        self.assertFalse([f for f in mana if f["level"] == "fail" and f["reason"]], "a reason for the usual boss does not cover this one")
+
+    def test_what_if_leaves_the_build_as_it_was(self):
+        with Pob() as pob:
+            pob.load(self.path)
+            base = pob.loadout("Endgame (lvl 90)")["base"]
+            self.assertLess(pob.with_settings(without=["50% more Damage"])["dps"], base["dps"])
+            self.assertLess(pob.with_settings({"enemyLightningResist": 75})["dps"], base["dps"])
+            pob.inert()
+            self.assertEqual(pob.costs()[0]["name"], "Spark")
+            self.assertEqual(pob.eval(), base)
+            self.assertIn("conditionEnemyShocked", [s["var"] for s in pob.settings()])
+
+    def test_the_command(self):
+        run = lambda *a: subprocess.run([sys.executable, str(HERE.parent / "build_check.py"), *a], capture_output=True, text=True)
+        r = run(str(self.path), "--loadout", "Endgame (lvl 90)", "--json")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertFalse(json.loads(r.stdout)["ok"])
+        self.assertEqual(run(str(self.path), "--loadout", "No such").returncode, 2)
+        self.assertEqual(run(str(Path(self.dir.name) / "missing.xml")).returncode, 2)
+
+
+class LimitedAreas(unittest.TestCase):
+    """A skill whose areas have a limit is laid once and then renewed, not cast without a break."""
+    @staticmethod
+    def cast(name: str, **more) -> dict:
+        return {"name": name, "mana": 100, "speed": 2.0, "duration": 15.0, "limit": 0, "areas": 1, "curse": True, "triggered": False, **more}
+
+    def test_upkeep_is_one_cast_each_time_an_area_ends(self):
+        got = bc.mana_fix.laid([self.cast("Toads", limit=6), self.cast("Despair", duration=20.0)], gain=60, pool=1000)
+        self.assertEqual((got["casts"], got["every_s"]), (7, 2.5))
+        self.assertAlmostEqual(got["upkeep_ps"], 100 / 2.5 + 100 / 20)
+        self.assertEqual(got["wait_s"], 0)
+        self.assertAlmostEqual(got["low"], 1000 - 7 * 100 + 6 * 30)
+
+    def test_a_small_pool_waits_while_opening(self):
+        got = bc.mana_fix.laid([self.cast("Toads", limit=6)], gain=50, pool=300)
+        self.assertAlmostEqual(got["wait_s"], (600 - 300 - 5 * 25) / 50)
+        self.assertEqual(got["low"], 0)
+
+    def test_nobody_casts_faster_than_the_cast_speed(self):
+        self.assertEqual(bc.mana_fix.laid([self.cast("Toads", limit=6, duration=1.0)], gain=50, pool=1000)["every_s"], 0.5)
+
+    def test_other_skills_are_left_to_the_usual_sum(self):
+        self.assertIsNone(bc.mana_fix.laid([self.cast("Spark"), self.cast("Toads", limit=6, triggered=True)], gain=50, pool=1000))
+
+
+class Hands(unittest.TestCase):
+    """The game holds some pairs only with a passive; PoB counts both weapons either way."""
+    GIANT = {"id": 1, "name": "Giant's Blood", "stats": ["You can wield Two-Handed Axes, Maces and Swords in one hand"]}
+
+    def held(self, one: str, two: str, nodes=(), end="") -> list:
+        items = [{"slot": "Weapon 1" + end, "name": "A", "type": one}, {"slot": "Weapon 2" + end, "name": "B", "type": two}]
+        return bc.hands({"items": items, "nodes": list(nodes)})
+
+    def test_two_greatswords_need_giants_blood(self):
+        self.assertEqual(self.held("Two Hand Sword", "Two Hand Sword"), [("A with B", None)])
+        self.assertEqual(self.held("Two Hand Sword", "Shield", [self.GIANT], " Swap"), [("A with B", self.GIANT)])
+
+    def test_a_staff_with_a_focus_needs_its_own_passive(self):
+        self.assertEqual(self.held("Staff", "Focus", [self.GIANT]), [("A with B", None)])
+
+    def test_ordinary_pairs_need_nothing(self):
+        for pair in (("Bow", "Quiver"), ("One Hand Sword", "Shield"), ("Wand", "Focus"), ("Sceptre", "Focus")):
+            self.assertEqual(self.held(*pair), [])
+
+
+class HeldSkills(unittest.TestCase):
+    def test_cast_speed_raises_what_a_held_skill_costs(self):
+        """Flameblast: "Modifiers to Cast speed also affect this Skill's cost". PoB leaves that out."""
+        cost = {}
+        with tempfile.TemporaryDirectory() as d, bc.Pob() as pob:
+            for faster in (0, 50):
+                path = Path(d) / f"{faster}.xml"
+                path.write_text(GOOD.replace('nameSpec="Spark"', 'nameSpec="Flameblast"').replace(
+                    '<Input name="enemyLightningResist" number="35"/>', f'<Input name="customMods" string="{faster}% increased Cast Speed"/>'), encoding="utf-8")
+                pob.load(path)
+                cost[faster] = pob.loadout("Endgame (lvl 90)")["base"]["mana_cost_ps"]
+        self.assertGreater(cost[0], 0)
+        self.assertAlmostEqual(cost[50] / cost[0], 1.5, delta=0.03)
+
+
+class WhoDealsTheDamage(unittest.TestCase):
+    def test_a_curse_in_front_does_not_hide_the_shocking_skill(self):
+        curse = '<Skill enabled="true" mainActiveSkill="1" slot=""><Gem nameSpec="Elemental Weakness" level="10" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1"/></Skill>'
+        text = GOOD.replace('<SkillSet id="2" title="Endgame (lvl 90)">', '<SkillSet id="2" title="Endgame (lvl 90)">' + curse)
+        text = text.replace('<Input name="enemyLightningResist" number="35"/>', '<Input name="conditionEnemyShocked" boolean="true"/>')
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "curse first.xml"
+            path.write_text(text, encoding="utf-8")
+            result = bc.check(path, "Endgame (lvl 90)")
+        self.assertEqual(result["loadouts"][0]["main_skill"], "Elemental Weakness")
+        said = next(f for f in result["findings"] if f["id"].startswith("condition:conditionenemyshocked"))
+        self.assertNotEqual(said["level"], "fail")
+        self.assertIn("Spark's lightning damage", said["what"])
+
+
+class HiddenCooldown(unittest.TestCase):
+    def test_a_support_cooldown_pob_leaves_out_fails(self):
+        def found(support: str, seconds: int, shown: float) -> list:
+            gems = [{"name": "Spark", "support": False, "lines": []}, {"name": support, "support": True, "lines": [f"Supported Skills have a Cooldown of {seconds} seconds"]}]
+            out = bc.Findings()
+            bc.cooldown_checks("Late", [{"gems": gems}], [{"name": "Spark", "triggered": False, "cooldown": shown}], out)
+            return [f["id"] for f in out]
+        self.assertEqual(found("Expanse", 8, 0), ["hidden-cooldown:spark@late"])
+        self.assertEqual(found("Hourglass", 10, 6.2), [])
+
+
+class Buttons(unittest.TestCase):
+    def test_each_button_beside_the_main_skill_needs_a_reason(self):
+        feel = [{"loadout": "Late", "mapping": ["Cyclone", "Vaulting Slam"], "dodge": ["Blink"]}]
+        cast = {"triggered": False, "cooldown": 0, "use_time": 0.4}
+        casts = [{**cast, "name": "Cyclone"}, {**cast, "name": "Blink", "use_time": 0.9}, {**cast, "name": "Blink", "cooldown": 2.5, "use_time": 2.5},
+                 {**cast, "name": "Vaulting Slam", "triggered": True}]
+        row, out = {}, bc.Findings()
+        with mock.patch.object(bc.build_feel, "loadouts", lambda *_: feel):
+            bc.play_checks(Path("x.xml"), "Late", "Cyclone", casts, row, out)
+        self.assertEqual([b["skill"] for b in row["buttons"]], ["Cyclone", "Blink"])
+        self.assertEqual([(f["id"], f["level"]) for f in out], [("button:blink@late", "fail")])
+        self.assertIn("(cooldown 2.5 s)", out[0]["what"])
+
+
+if __name__ == "__main__":
+    unittest.main()

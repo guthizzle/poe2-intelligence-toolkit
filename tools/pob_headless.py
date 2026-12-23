@@ -1,0 +1,414 @@
+#!/usr/bin/env python3
+"""Run Path of Building (PoE2) headless to measure builds.
+
+PoB's calculator is the harness's measuring stick for build changes
+(tools/tree_weights.py uses it to learn what passive clusters are worth).
+This tool sets it up at the commit pinned in vendor/pob-poe2.lock and runs a
+long-lived PoB process that loads a build and evaluates node changes through
+PoB's own tooltip calculator (about 10-20 ms per change once loaded).
+
+Usage:
+  python tools/pob_headless.py setup
+      clone the full PoB at the pin into vendor/pob-poe2-full (no art over
+      5 MB), build LuaJIT at the commit PoB's SimpleGraphic pins (Ubuntu's
+      luajit can't parse PoB's `+=`, `continue` and `?.`), write the
+      lua-utf8 shim. Needs git, make and a C compiler. Idempotent.
+  python tools/pob_headless.py stats <build.xml> [--loadout "<name>"]
+      load a build and print its context and base numbers (JSON).
+
+A file that isn't a PoE2 build is refused with the reason, and so is one whose
+class or level PoB reads differently. A call PoB doesn't answer in time ends
+with an error that carries PoB's own last words.
+
+In code:
+  from pob_headless import Pob
+  with Pob() as pob:
+      info = pob.load("build.xml")      # context, alloc (node ids), base
+      m = pob.eval(add=[123], remove=[456])
+      pob.loadout("Midgame (lvl 86)")   # level 86, from the title; level=N overrides it
+      m = pob.swap(gems=[{"group": 3, "index": 2, "name": "Efficiency II"}],
+                   items=[{"slot": "Ring 1", "raw": "..."}])   # undone after
+
+Every load and tried change goes to the job's private log (tools/runlog.py), whichever script asked.
+
+Running PoB here is upstream PoB code, not anything that touches the game
+(decision 0011 is about the game client). No third-party Python packages.
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import queue
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fight_average  # noqa: E402
+import runlog  # noqa: E402
+import share_code  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+LOCK = ROOT / "vendor" / "pob-poe2.lock"
+POB = ROOT / "vendor" / "pob-poe2-full"
+LUAJIT_DIR = ROOT / "vendor" / "luajit"
+LUAJIT = LUAJIT_DIR / "src" / "luajit"
+LUAJIT_REPO = "https://github.com/LuaJIT/LuaJIT"
+LUAJIT_COMMIT = "2460b3ff"  # the commit PoB's SimpleGraphic vcpkg port pins
+SHIM = ROOT / "vendor" / "pob-shim"
+SERVER = ROOT / "tools" / "pob" / "server.lua"
+
+SHIM_LUA = """-- ASCII stand-in for the lua-utf8 C module PoB's GUI build ships.
+local M = {}
+for k, v in pairs(string) do M[k] = v end
+M.charpattern = "[%z\\1-\\127\\194-\\244][\\128-\\191]*"
+function M.offset(s, n, i) return n end
+return M
+"""
+
+
+def _run(*cmd, cwd=None):
+    """A git download is tried three times: one dropped connection shouldn't end a setup."""
+    for left in (2, 1, 0) if cmd[:2] in (("git", "clone"), ("git", "fetch")) else (0,):
+        try:
+            return subprocess.run(cmd, cwd=cwd, check=True)
+        except subprocess.CalledProcessError:
+            if not left:
+                raise
+            time.sleep(3)
+
+
+def pinned_commit() -> str:
+    return json.loads(LOCK.read_text(encoding="utf-8"))["commit"]
+
+
+def _get_pob(repo: str, commit: str) -> None:
+    if not (POB / ".git").exists():
+        _run("git", "init", "-q", str(POB))
+        _run("git", "remote", "add", "origin", repo, cwd=POB)
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=POB, capture_output=True, text=True).stdout.strip()
+    if head != commit:
+        _run("git", "fetch", "-q", "--depth", "1", "origin", commit, cwd=POB)   # this one commit: the history is several times as long
+        _run("git", "checkout", "-q", commit, cwd=POB)
+
+
+def _get_luajit() -> None:
+    if not LUAJIT.exists():
+        if not (LUAJIT_DIR / ".git").exists():
+            _run("git", "clone", "-q", LUAJIT_REPO, str(LUAJIT_DIR))
+        _run("git", "checkout", "-q", LUAJIT_COMMIT, cwd=LUAJIT_DIR)
+        _run("make", "-j4", "-s", cwd=LUAJIT_DIR)
+
+
+def setup() -> None:
+    lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    commit = lock["commit"]
+    with ThreadPoolExecutor(2) as pool:   # the two have nothing to do with each other
+        for job in (pool.submit(_get_pob, lock["repo"], commit), pool.submit(_get_luajit)):
+            job.result()
+    SHIM.mkdir(parents=True, exist_ok=True)
+    (SHIM / "lua-utf8.lua").write_text(SHIM_LUA, encoding="utf-8")
+    print(f"PoB {commit[:12]} at {POB.relative_to(ROOT)}, LuaJIT {LUAJIT_COMMIT} at {LUAJIT.relative_to(ROOT)}")
+
+
+def checkout(commit: str) -> Path:
+    """Another version of PoB beside the pinned one, in vendor/pob-poe2-at-<commit>/, for comparing versions."""
+    git = lambda *a: subprocess.run(["git", *a], cwd=POB, capture_output=True, text=True)  # noqa: E731
+    if git("rev-parse", "HEAD").stdout.strip().startswith(commit):
+        return POB
+    if git("cat-file", "-e", f"{commit}^{{commit}}").returncode:
+        if len(commit) < 40:
+            raise PobError(f"PoB {commit} isn't here, and GitHub only gives a version by its full 40-letter id: name that one")
+        _run("git", "fetch", "-q", "--depth", "1", "origin", commit, cwd=POB)
+    folder = POB.parent / f"pob-poe2-at-{commit[:12]}"
+    if not (folder / "src" / "HeadlessWrapper.lua").exists():
+        _run("git", "worktree", "prune", cwd=POB)
+        _run("git", "worktree", "add", "-q", "--detach", str(folder), commit, cwd=POB)
+    return folder
+
+
+class PobError(RuntimeError):
+    pass
+
+
+def level_in(title: str) -> int | None:
+    """The character level a loadout's title names: "Midgame (lvl 86)" is 86."""
+    m = re.search(r"\b(?:lvl|lv|level)\s*(\d+)\b(?!\s*(?:supports?|gems?|skills?)\b)", title, re.I)
+    return int(m[1]) if m else None
+
+
+def _changes(cmd: str, gems, items, add=(), remove=(), attributes=()) -> dict:
+    # dkjson reads an empty list and an empty table alike, so leave empty keys out
+    parts = {"gems": gems, "items": items, "add": add, "remove": remove, "attributes": attributes}
+    return {"cmd": cmd, **{k: list(v) for k, v in parts.items() if v}}
+
+
+class Pob:
+    """One long-lived headless PoB process."""
+
+    def __init__(self, timeout: float = 120, folder: Path | None = None):
+        """timeout: seconds to wait for one answer. The slowest real call, a large file's first load, takes about 10.
+        folder: another version of PoB (checkout()), only for comparing versions. Without it the pinned one, checked."""
+        home = folder or POB
+        if not LUAJIT.exists() or not (home / "src" / "HeadlessWrapper.lua").exists():
+            raise PobError("PoB headless is not set up: run python tools/pob_headless.py setup")
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=home, capture_output=True, text=True).stdout.strip()
+        if folder is None and head != pinned_commit():
+            raise PobError(f"vendor/pob-poe2-full is at {head[:12]}, lock pins {pinned_commit()[:12]}: re-run setup")
+        self.commit = head
+        self.timeout = timeout
+        env = dict(os.environ)
+        env["LUA_PATH"] = ";".join([f"{SHIM}/?.lua", f"{home}/runtime/lua/?.lua",
+                                     f"{home}/runtime/lua/?/init.lua", "./?.lua"])
+        self._stderr = tempfile.TemporaryFile()
+        self.p = subprocess.Popen([str(LUAJIT), str(SERVER)], cwd=home / "src", env=env,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=self._stderr, text=True, encoding="utf-8", errors="replace", bufsize=1)
+        self._answers: queue.Queue[str | None] = queue.Queue()
+        self._chatter: deque[str] = deque(maxlen=5)  # PoB prints its own errors between the answers
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+        self.evals = 0
+        self.log = runlog.Measured()
+        self.file = ""
+        self.rule = fight_average.current()
+        if self.rule and self.rule.skills:
+            self._ask({"cmd": "watch", "names": self.rule.skills})
+
+    def _read(self) -> None:
+        for line in self.p.stdout:
+            if line.startswith("@@ "):
+                self._answers.put(line[3:])
+            elif line.strip():
+                self._chatter.append(line.strip())
+        self._answers.put(None)
+
+    def _last_words(self) -> str:
+        self._stderr.seek(0)
+        err = self._stderr.read().decode("utf-8", "replace").strip().splitlines()[-5:]
+        words = "; ".join(err or self._chatter)
+        return f": {words}" if words else " and gave no reason"
+
+    def _ask(self, cmd: dict) -> dict:
+        began = time.monotonic()
+        r = self._answer(cmd)
+        if cmd["cmd"] in ("load", "loadout"):
+            self.file = cmd.get("path") or self.file
+            self.log.loaded(self.file, {**r, "name": cmd.get("name")})
+        change = {k: v for k, v in cmd.items() if k != "cmd"} if cmd["cmd"] in ("eval", "swap", "apply") else None
+        for key in ("m", "base") if self.rule else ():
+            if key in r:
+                try:
+                    r[key] = self.rule.put_on(r[key])
+                except fight_average.BadRule as e:
+                    if cmd["cmd"] != "load":  # a file opens at any of its loadouts, not always the one the rule is for
+                        raise PobError(str(e)) from None
+        self.log.asked(time.monotonic() - began, change, (r.get("m") or r.get("base")) if change is not None else None)
+        return r
+
+    def _answer(self, cmd: dict) -> dict:
+        try:
+            self.p.stdin.write(json.dumps(cmd) + "\n")
+            self.p.stdin.flush()
+            line = self._answers.get(timeout=self.timeout)
+        except queue.Empty:
+            self.p.kill()  # its answer could still arrive and be taken for the next call's
+            self.p.wait()
+            raise PobError(f"PoB did not answer '{cmd['cmd']}' within {self.timeout:g} s and was stopped{self._last_words()}") from None
+        except (OSError, ValueError):
+            line = None
+        if line is None:
+            self.p.wait()
+            raise PobError(f"PoB exited during '{cmd['cmd']}'{self._last_words()}")
+        r = json.loads(line)
+        if "error" in r:
+            raise PobError(r["error"])
+        return r
+
+    def load(self, path: str | Path) -> dict:
+        """Load a build: a PoB file, a text file with a share code in it, or the share code itself."""
+        with share_code.as_file(path) as file:
+            try:
+                return self._ask({"cmd": "load", "path": str(file.resolve())})
+            except PobError as e:
+                raise PobError(f"{file.name}: {e}") from None
+
+    def eval(self, add=(), remove=()) -> dict:
+        self.evals += 1
+        return self._ask({"cmd": "eval", "add": list(add), "remove": list(remove)})["m"]
+
+    def loadout(self, name: str, level: int | None = None) -> dict:
+        """Switch the loaded file to one of its loadouts, without a reload.
+
+        The level is the one given, else the one in the title, else the level PoB is at now.
+        The answer's "level_from" says which ("argument", "title" or "kept"), and "kept" is also printed.
+        """
+        source = "argument" if level is not None else "title"
+        if level is None:
+            level = level_in(name)
+        cmd = {"cmd": "loadout", "name": name}
+        if level is not None:
+            cmd["level"] = level
+        r = self._ask(cmd)
+        r["level_from"] = source if level is not None else "kept"
+        if level is None:
+            print(f"note: loadout '{name}' names no level, so PoB stays at level {r['context']['level']}", file=sys.stderr)
+        return r
+
+    def saved_form(self) -> dict:
+        """What PoB would save for the loadout it is on: {"stats": PlayerStat values, "inputs": its config settings}."""
+        r = self._ask({"cmd": "saved_form"})
+        return {"stats": r["stats"] or {}, "inputs": r["inputs"] or {}}
+
+    def item_text(self, **item) -> dict:
+        """{"raw": an item's text, "unread": lines PoB can't use}. unique= or base= (with mods), and runes, quality, roll 0 to 1."""
+        r = self._ask({"cmd": "item_text", **{k: v for k, v in item.items() if v not in (None, [], ())}})
+        return {"raw": r["raw"], "unread": list(r["unread"] or [])}
+
+    def text(self) -> str:
+        """The loaded build as PoB would save it, with every number worked out."""
+        return self._ask({"cmd": "text"})["text"]
+
+    def describe(self) -> dict:
+        """Socket groups (1-based index, gems) and item slots (raw text)."""
+        return self._ask({"cmd": "describe"})
+
+    def loadouts(self) -> list[str]:
+        """Names of the loaded file's loadouts, as PoB's own dropdown lists them ([] if it has none)."""
+        return self._ask({"cmd": "loadouts"})["names"] or []
+
+    def planner(self, name: str) -> dict:
+        """A loadout in the in-game planner's format: {"plan": passives, skills, inventory_slots, "inside": gems that sit in another gem,
+        "granted": ids of skills that no gem gives}. Switch to the loadout first: PoB works out granted skills for the active one."""
+        r = self._ask({"cmd": "planner", "name": name})
+        return {"plan": r["plan"], "inside": r["inside"] or [], "granted": r["granted"] or []}
+
+    def view(self) -> dict:
+        """The loaded loadout as PoB shows it: item tooltip lines, socket groups, allocated passives, damage sources."""
+        return self._ask({"cmd": "view"})
+
+    def gem_text(self) -> dict:
+        """What the gems say at their level: {"groups": every enabled socket group as {"index", "gems": [{"name", "level" with the
+        extra ones, "support", "description", "lines"}]}, "maximum": how many Power, Frenzy and Endurance Charges the build can hold}."""
+        r = self._ask({"cmd": "gem_text"})
+        return {"groups": r["groups"] or [], "maximum": r["maximum"]}
+
+    def tree(self) -> dict:
+        """Main-tree node positions and connections of the loaded build's tree version."""
+        return self._ask({"cmd": "tree"})
+
+    def inert(self) -> dict:
+        """Allocated passives whose removal changes nothing PoB works out: {"tested": how many, "nodes": [...]}.
+
+        Every skill of the build is tried, not only the main one. "needs" names the conditions the passive waits
+        for, "unread" its lines PoB can't read. Takes a second or more for a full tree.
+        """
+        r = self._ask({"cmd": "inert"})
+        return {"tested": r["tested"], "nodes": r["nodes"] or []}
+
+    def costs(self) -> list[dict]:
+        """Every enabled skill with what it costs a second while it is the one used: name, mana_ps, life_ps, mana, triggered,
+        cooldown and use_time in seconds (0 where it has none),
+        damage (by type, of its hit), spell, attack and curse, speed, duration, limit (how many of its areas
+        can be down at once, 0 when PoB knows no limit) and areas (laid by one cast),
+        projectiles (how many it fires) and crossbow (PoB counts only one of those projectiles)."""
+        return self._ask({"cmd": "costs"})["skills"] or []
+
+    def settings(self, every: bool = False) -> list[dict]:
+        """Config settings that differ from PoB's defaults: var, label, type, value, default. every=True gives all of
+        them (value None where the build sets nothing), with the choices of each list."""
+        found = self._ask({"cmd": "settings", **({"all": True} if every else {})})["settings"] or []
+        return [{"value": None, **o} for o in found]
+
+    def unread(self) -> list[dict]:
+        """Lines of worn items, allocated passives and custom modifiers that PoB can't read, or only in part, so its
+        numbers leave them out: kind, where, line. Skill gems aren't covered."""
+        return self._ask({"cmd": "unread"})["lines"] or []
+
+    def show(self, skill: str) -> dict:
+        """Look at this skill until the next load or loadout, as PoB's skill box does: costs are then its own. {"base", "context"}."""
+        return self._ask({"cmd": "show", "name": skill})
+
+    def explain(self, name: str = "") -> dict:
+        """What PoB's Calcs tab says about one number of the main skill or of the character: {"names": every number it can
+        explain, "found": [{"name", "shown", "parts": text lines and tables, "totals": PoB's own total per modifier}] ("*" finds all)}."""
+        r = self._ask({"cmd": "explain", "name": name})
+        return {"names": r["names"] or [], "found": r["found"] or []}
+
+    def conditions(self) -> dict:
+        """Yes-or-no settings that are off (options: var, label) and the passives PoB counts nothing or less for because
+        of that (waiting: passive id -> the settings' vars)."""
+        r = self._ask({"cmd": "conditions"})
+        return {"options": r["options"] or [], "waiting": {w["id"]: w["needs"] for w in r["waiting"] or []}}
+
+    def with_settings(self, inputs: dict | None = None, defaults=(), without=()) -> dict:
+        """Metrics with these config settings changed, those in defaults back at PoB's own, and the custom modifier
+        lines in without left out. The build is left as it was."""
+        self.evals += 1
+        return self._ask({"cmd": "with_settings", **({"inputs": inputs} if inputs else {}),
+                          **({"defaults": list(defaults)} if defaults else {}),
+                          **({"without": list(without)} if without else {})})["m"]
+
+    def swap(self, gems=(), items=(), add=(), remove=(), attributes=()) -> dict:
+        """Metrics with these gem, item and node changes; the build is left as it was.
+
+        A gem put in another's place keeps that gem's level and quality unless the change gives its own.
+        attributes: [{"id": an attribute passive on the tree, "to": "Strength"}].
+        """
+        self.evals += 1
+        return self._ask(_changes("swap", gems, items, add, remove, attributes))["m"]
+
+    def apply(self, gems=(), items=(), attributes=()) -> dict:
+        """Keep these gem, item and attribute passive changes. Returns the new base metrics."""
+        return self._ask(_changes("apply", gems, items, attributes=attributes))["base"]
+
+    def close(self):
+        if self.p.poll() is None:
+            try:
+                self._ask({"cmd": "quit"})
+            except PobError:
+                pass
+            self.p.wait(timeout=10)
+        self.log.close()
+        self._reader.join(timeout=10)
+        for pipe in (self.p.stdin, self.p.stdout, self._stderr):
+            with contextlib.suppress(OSError):
+                pipe.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def main() -> int:
+    if len(sys.argv) >= 2 and sys.argv[1] == "setup":
+        setup()
+        return 0
+    if len(sys.argv) in (3, 5) and sys.argv[1] == "stats" and sys.argv[3:4] in ([], ["--loadout"]):
+        try:
+            with Pob() as pob:
+                info = pob.load(sys.argv[2])
+                if sys.argv[4:]:
+                    info = pob.loadout(sys.argv[4])
+        except PobError as e:
+            sys.exit(str(e))
+        info.pop("alloc", None)
+        print(json.dumps(info, indent=1))
+        return 0
+    print(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

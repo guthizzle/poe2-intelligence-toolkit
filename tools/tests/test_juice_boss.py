@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Tests of the boss presets (juice_boss.py) and of the fight that spends mana use by use (mana_fight.py).
+
+  python tools/tests/test_juice_boss.py
+"""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import juice_boss as jb  # noqa: E402
+import mana_fight as mf  # noqa: E402
+
+
+def boss(preset="giga-juice", case="expected", **change):
+    return jb.build_boss({**jb.PRESETS[preset], **change}, case)
+
+
+class Boss(unittest.TestCase):
+    def test_the_older_presets_kept_their_numbers(self):
+        self.assertEqual([boss("full-juice-city", c)["effective_hp"] for c in ("expected", "worst")], [56155563, 71674690])
+        self.assertEqual([boss("full-juice-6mod", c)["effective_hp"] for c in ("expected", "worst")], [25052362, 40300193])
+        self.assertEqual(boss("no-juice")["effective_hp"], 2252212)
+
+    def test_the_low_end_is_the_librarys(self):
+        self.assertAlmostEqual(boss("full-juice-city")["effective_hp_low_end"] / 1e6, 26, delta=0.5)
+
+    def test_giga_has_18_on_the_map_and_30_in_all(self):
+        b = boss()
+        self.assertEqual(b["modifiers"], {"map": 18, "on_the_boss": 6, "other_lines_on_the_boss": 6, "all": 30})
+        self.assertEqual(b["effective_hp"], boss(case="worst")["effective_hp"])      # nothing left to roll
+        self.assertGreater(b["effective_hp"], boss("full-juice-city", "worst")["effective_hp"])
+
+    def test_only_one_aura(self):
+        with self.assertRaises(SystemExit):
+            jb.apply_sets(jb.PRESETS["giga-juice"], ["boss_mods=Haste Aura,Siphons Flask Charges"])
+
+    def test_a_resistant_boss_differs_by_element(self):
+        b = boss(boss_mods=["Fire Resistant", "Chaos Resistant"])["res_by_element"]
+        self.assertEqual((b["fire"]["cap"], b["cold"]["cap"], b["chaos"]["added"]), (85, 75, 50))
+        self.assertEqual(round(b["fire"]["added"] - b["cold"]["added"]), 50)
+
+    def test_a_skill_is_survived_by_all_it_carries(self):
+        plain = {"base_hit_reference": 100, "damage_inc_pct": 0, "damage_final_mult": 1, "physical_damage_inc_pct": 0, "crit_bonus_pct": 100,
+                 "extra_damage_as_pct": {"chaos": 50}}
+        r = jb.skills_survived(plain, {t: 300 for t in ("Physical", "Fire", "Cold", "Lightning", "Chaos")})
+        self.assertEqual(r["Physical"], {"pct": 200, "crit_pct": 100})   # 100 physical and 50 chaos for each plain hit
+
+
+def press(seconds=1.0, cost=0.0, gain=0.0, deals=True):
+    return {"skill": "x", "seconds": seconds, "cost": cost, "gain": gain, "leech": 0.0, "deals": deals}
+
+
+FLASK = {"name": "test", "mana": 100.0, "seconds": 2.0, "per_use": 10, "charges": 20, "instant": 0.0}
+
+
+class Fight(unittest.TestCase):
+    def test_a_pool_that_covers_the_fight_never_waits(self):
+        r = mf.play(mf.Pool(100, 0), [press(cost=10)], 5)
+        self.assertEqual((r["killed"], r["time_s"], r["first_dry_s"], r["mana_left"]), (True, 5.0, None, 50))
+
+    def test_a_short_pool_waits_for_mana(self):
+        r = mf.play(mf.Pool(100, 10), [press(cost=60)], 3)       # 100 > 50 left, waits 1 s for the second, 5 s for the third
+        self.assertEqual(r["first_dry_s"], 1.0)
+        self.assertAlmostEqual(r["time_s"], 9.0, delta=0.1)
+
+    def test_no_way_to_pay_is_no_kill(self):
+        self.assertFalse(mf.play(mf.Pool(100, 0), [press(cost=60)], 5)["killed"])
+
+    def test_building_charges_takes_time_and_deals_nothing(self):
+        self.assertAlmostEqual(mf.play(mf.Pool(100, 0), [press(deals=False), press()], 3)["time_s"], 6.0, delta=0.05)
+
+    def test_a_flask_runs_out_of_charges(self):
+        r = mf.play(mf.Pool(200, 0, FLASK), [press(cost=50)], 60)
+        self.assertEqual((r["killed"], r["flask_uses"]), (False, 2))
+
+    def test_a_flask_siphon_eats_the_charges(self):
+        r = mf.play(mf.Pool(200, 0, FLASK, siphon=True), [press(cost=5)], 60)
+        self.assertEqual(r["flask_uses"], 0)                     # 20 charges are gone after 20 s, before the flask fits
+
+    def test_caught_in_the_drain_costs_the_whole_pool(self):
+        free, caught = (mf.play(mf.Pool(100, 20, caught_s=s), [press(0.5, cost=10)], 5) for s in (0, 2.5))
+        self.assertIsNone(free["first_dry_s"])
+        self.assertGreater(caught["time_s"], free["time_s"] + 2)
+        self.assertEqual(caught["lowest_mana"], 0)
+
+    def test_areas_take_time_to_lay(self):
+        main = {"name": "area", "limit": 6, "areas": 1, "mana": 50, "speed": 2, "duration": 20}
+        r = mf.play_areas(mf.Pool(1000, 0), main, [], 10)
+        self.assertGreater(r["time_s"], 12)
+        self.assertLess(r["time_s"], 15)
+        self.assertIsNone(r["first_dry_s"])
+        self.assertIsNotNone(mf.play_areas(mf.Pool(120, 10), main, [], 10)["first_dry_s"])
+
+
+CASTS = [{"name": "Engage", "mana": 100, "speed": 4, "crossbow": False}, {"name": "Slam", "mana": 300, "speed": 2, "crossbow": False},
+         {"name": "Shot", "mana": 0, "speed": 20, "crossbow": True}]
+
+
+class Cycle(unittest.TestCase):
+    def test_a_cycle_is_priced_by_pob(self):
+        c = mf.read_cycle("Engage*2, Slam@1.5+40", CASTS, "Slam", 0)
+        self.assertEqual([(s["seconds"], s["cost"], s["gain"], s["deals"]) for s in c], [(0.25, 100, 0, False)] * 2 + [(1.5, 300, 40, True)])
+
+    def test_a_crossbow_shot_needs_its_cost(self):
+        with self.assertRaisesRegex(ValueError, "no cost"):
+            mf.read_cycle("Shot", CASTS, "Shot", 0)
+        self.assertEqual(mf.read_cycle("Shot=24.2+38", CASTS, "Shot", 0)[0]["cost"], 24.2)
+
+    def test_an_unknown_skill_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "has no skill"):
+            mf.read_cycle("Smash", CASTS, "Slam", 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

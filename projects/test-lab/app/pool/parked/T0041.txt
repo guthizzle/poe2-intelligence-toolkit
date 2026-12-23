@@ -1,0 +1,32 @@
+id: T-0041
+order: 3
+title: Does one Siphoning Strike ring every Tempest Bell around a boss?
+minutes: 8
+build: Storm Bell Invoker
+why: The build drops several bells round a boss and rings them all with one strike. It does 19 to 23M in PoB if every bell rings, and about 10M if only one does.
+need: Any character with a quarterstaff, level 26 or higher.
+need: Tempest Bell at gem level 8 or higher (that allows two bells), and Siphoning Strike with no supports.
+need: The ring Thief's Torment. Each hit gives 15 mana, so your mana shows me how many bells rang.
+need: No other mana on hit, mana leech or flasks.
+need: A way to shock the boss, for example any lightning skill.
+need: A boss that stands still and survives. A campaign boss is fine.
+do: Use one Siphoning Strike on a shocked boss with no bell, with one bell and with two bells, three times each.
+means: Two bells give more mana than one: every bell rings, and the 19 to 23M is real.
+means: Two bells give the same as one: only one rings, the build does about 10M, and I'd drop it.
+
+copy bell /Tempest Bell/ | Hover Tempest Bell and press Control C.
+copy siphon /Siphoning Strike/ | Hover Siphoning Strike and press Control C.
+copy ring /Thief's Torment/ | Hover Thief's Torment and press Control C.
+do | Go to the boss. Use skills at empty air until your mana is below half.
+repeat 3
+rec * bells0-{n} mana,boss@20 | No bells, {n} of {of}. After the beep, shock the boss, use one Siphoning Strike on it, then stand still for 2 seconds and press F9.
+do | Use skills at empty air until your mana is below half.
+end
+repeat 3
+rec * bells1-{n} mana,boss@20 | One bell, {n} of {of}. After the beep, hit the boss until the bell is ready and drop it on the boss. Then shock the boss, use one Siphoning Strike on it, then stand still for 2 seconds and press F9.
+do | Use skills at empty air until your mana is below half.
+end
+repeat 3
+rec * bells2-{n} mana,boss@20 | Two bells, {n} of {of}. After the beep, drop two bells on the boss as fast as you can, hitting it in between to ready the second. Then shock the boss, use one Siphoning Strike on it, then stand still for 2 seconds and press F9.
+do | Use skills at empty air until your mana is below half.
+end

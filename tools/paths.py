@@ -1,0 +1,87 @@
+"""Where this installation keeps its private data. Every tool asks here; none hard-codes a private path.
+
+Private data (prices, saved listings, ledger rows, sales, own builds, test results) stays out of Git. It lives in one
+folder: the environment variable POE2_DATA_DIR, else "data_dir" in the git-ignored local/paths.json, else the git-ignored
+workspace/ in this checkout. Set one of the first two when several machines or sessions share the data.
+"""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def data_dir() -> Path:
+    """The private folder. It may not exist yet: `python tools/setup_toolkit.py` makes it."""
+    chosen = os.environ.get("POE2_DATA_DIR")
+    local = ROOT / "local" / "paths.json"
+    if not chosen and local.exists():
+        chosen = json.loads(local.read_text(encoding="utf-8")).get("data_dir")
+    if not chosen:
+        return ROOT / "workspace"
+    path = Path(chosen).expanduser()
+    if not path.is_absolute():
+        raise SystemExit(f"the private data folder must be a full path, not {chosen!r} (POE2_DATA_DIR or local/paths.json)")
+    return path
+
+
+def private(*parts: str) -> Path:
+    return data_dir().joinpath(*parts)
+
+
+def prices() -> Path:
+    """The one folder of dated prices: data/prices while this copy keeps prices in Git, else the private folder."""
+    shipped = ROOT / "data" / "prices"
+    return shipped if any(shipped.glob("20*")) else private("prices")
+
+
+def raw(name: str) -> Path:
+    """A capture that tools read numbers from: in research/raw where this copy keeps it, else in the private raw/ folder."""
+    kept = ROOT / "research" / "raw" / name
+    return kept if kept.exists() else private("raw", name)
+
+
+_mine: dict[tuple[int, Path], Path] = {}  # the files this process adds to
+
+
+def adding(path: Path) -> Path:
+    """The file to append rows of `path` to. In Git, path itself. In the private folder, a file of this process's own beside
+    it (verdicts.20261223-041502-9f3a1c.jsonl), because several sessions appending to one file there can lose rows."""
+    if not path.is_relative_to(data_dir()):
+        return path
+    key = os.getpid(), path
+    if key not in _mine:
+        _mine[key] = path.with_name(f"{path.stem}.{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-{secrets.token_hex(3)}{path.suffix}")
+    return _mine[key]
+
+
+def parts(path: Path) -> list[Path]:
+    """Every file that holds rows of `path`: itself, then what sessions added beside it. Empty when nothing is saved yet."""
+    return [p for p in (path, *sorted(path.parent.glob(f"{path.stem}.*-*{path.suffix}"))) if p.is_file()]
+
+
+def texts(files) -> dict[Path, str]:
+    """The text of each of these files that can be read, in their order. Read side by side: a shared folder answers slowly, but many at once."""
+    def one(path: Path) -> str | None:
+        try:
+            return path.read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            return None
+    files = list(files)
+    with ThreadPoolExecutor(16) as pool:
+        return {p: t for p, t in zip(files, pool.map(one, files)) if t is not None}
+
+
+def new_number(digits: int) -> int:
+    """A number for a new row's id that no other session picks too: the millisecond, five random digits, then zeros to count up in."""
+    return int(f"{time.time_ns() // 10**6}{secrets.randbelow(10**5):05d}") * 10 ** (digits - 18)
+
+
+def shown(path: Path) -> str:
+    """A path as printed: short inside the checkout, whole outside it."""
+    return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)

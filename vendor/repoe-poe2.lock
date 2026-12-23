@@ -1,0 +1,26 @@
+{
+  "sources": [
+    {
+      "name": "repoe-poe2",
+      "repo": "https://github.com/repoe-fork/poe2",
+      "commit": "789d4e61846b0926a1ceb3c53b8d91ad9c3f730a",
+      "committed": "2026-12-22",
+      "client_version": "1.0.0.5.3",
+      "paths": ["version.txt", "data/base_items.json", "data/mods.json", "data/mods_by_base.json",
+                "data/item_classes.json", "data/augments.json", "data/tags.json"]
+    },
+    {
+      "name": "dat-export",
+      "repo": "https://github.com/repoe-fork/dat-export",
+      "commit": "11785c741c46677bf69599ec811ec50246f3d1e1",
+      "committed": "2026-12-18",
+      "client_version": "1.0.0.5.3 by its commit message; used only for the essence tables",
+      "paths": ["current/poe2/heuristics/csv/EssenceMods.csv", "current/poe2/heuristics/csv/Essences.csv",
+                "current/poe2/heuristics/csv/EssenceTargetItemCategories.csv",
+                "current/poe2/heuristics/csv/ItemClasses.csv", "current/poe2/heuristics/csv/Mods.csv",
+                "current/poe2/heuristics/csv/BaseItemTypes.csv"]
+    }
+  ],
+  "game_version": "1.0.0",
+  "pinned": "2026-12-23"
+}

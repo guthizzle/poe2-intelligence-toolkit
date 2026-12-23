@@ -1,0 +1,25 @@
+id: T-0037
+order: 7
+title: Does flask recovery on your gear and tree raise The Lethal Draw's damage?
+minutes: 4
+build: Frenzy Spiral Deadeye, high investment
+why: The quiver adds damage based on how much life your flask recovers. PoB only counts the flask itself, which gives 338 damage. If gear and tree count too, it would be about 778.
+need: Any bow character, level 52 or higher, with Spiral Volley, The Lethal Draw and a life flask.
+need: Two belts: a Rawhide Belt, and any belt without life recovery from flasks.
+need: Do it in town. No fighting.
+do: Swap belts, take the flask out and put it back, and hover Spiral Volley after each change.
+means: Spiral Volley's damage stays the same with the Rawhide Belt: PoB is right, and the build stays as it is.
+means: The damage goes up: flask recovery counts, and I'll rework the tree and gear around it.
+
+copy quiver /Lethal Draw/ | Put on The Lethal Draw. Hover it and press Control C.
+copy flask /Life Flask/ | Hover your life flask and press Control C.
+copy beltA /Item Class: Belts/ | Put on the other belt, not the Rawhide one. Hover it and press Control C.
+shot A1 | Hover Spiral Volley so its tooltip shows, and keep still.
+copy beltB /Life Recovery from Flasks/ | Put on the Rawhide Belt. Hover it and press Control C.
+shot B1 | Hover Spiral Volley so its tooltip shows, and keep still.
+do | Take the life flask out of its slot.
+shot C1 | Hover Spiral Volley so its tooltip shows, and keep still.
+do | Put the life flask back in its slot.
+shot B2 | Hover Spiral Volley so its tooltip shows, and keep still.
+copy beltA2 /Item Class: Belts/ | Put the other belt back on. Hover it and press Control C.
+shot A2 | Hover Spiral Volley so its tooltip shows, and keep still.

@@ -1,0 +1,18 @@
+{
+  "repo": "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2",
+  "commit": "fe64d19f40608af7595d4a737441c7651aa33e2f",
+  "pob_version": "0.27.0",
+  "game_version": "1.0.0",
+  "pinned": "2026-12-21",
+  "sparse_paths": [
+    "/manifest.xml",
+    "/changelog.txt",
+    "/src/Data/",
+    "/src/Modules/",
+    "/src/Classes/ModDB.lua",
+    "/src/Classes/ModStore.lua",
+    "!/src/Data/**/*.zst",
+    "/src/TreeData/*/tree.lua"
+  ],
+  "skill_data": "1.0"
+}

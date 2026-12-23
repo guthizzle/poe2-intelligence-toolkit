@@ -1,0 +1,32 @@
+# Research jobs: mechanics, items, patches, library pages, in-game tests
+
+## Tools, and what each can't do
+
+| Tool | For | Can't |
+|---|---|---|
+| `python tools/ask.py` | Items, mechanics, builds, prices, tests and verdicts, each with source and confidence | `unavailable` means not readable here, not that it doesn't exist |
+| `python tools/find.py "<question>"`, then `--open <n>` | The whole library, best source first | Matches words, not meaning. Prices, modifiers and listings aren't in it |
+| `python tools/find.py --uniques --for "<build>"`, `--node "<name>"` | Uniques by what they do; one passive's PoB results | A unique marked `UNEVALUATED` has no published stats |
+| `python tools/official_notes.py list\|fetch` | Official patch notes. **On hold**: don't run it until the owner approves a source; they paste the notes | Only the official notes |
+| `python tools/land.py add <drafts>`, `index`, `merge` | Putting pages into the library: ids, file names, index rows, and ids two branches both took | Judge a claim, or sort a source for you |
+| `python tools/gaps.py log G-<slug> ...` | Recording a web lookup | Doesn't fill the gap |
+| `projects/test-lab` | Reading an in-game test from logs, clipboard, screenshots and frames | Never reads the game's memory |
+
+## Rules
+
+- Library first. Then the web, only to confirm or fill a gap, and every web lookup of game data is logged in the same session
+  (`gaps/README.md`). Filling a gap that was looked up twice beats fetching it again.
+- **Pipeline:** land the source raw, sort its claims, then curate (`governance/pipeline.md`, `review.md`). New pages go in as
+  `reviewed: pending`. Raw entries never change. Small gap: fill it now. Big one: a `status.md` line and a "Library gap"
+  report to whoever started you.
+- Where the library and your memory or the web disagree, the library wins until a new source is landed raw. Report it.
+- **Proof, not guesses:** a lead isn't an answer until it is shown. Mark inference, never invent a number, and write
+  `unknown` only after saying where you looked.
+- **Close every question** with the best-evidenced answer and how sure you are: library, game text, PoB source, client files,
+  dev posts, community tests. If only the game can settle it, add the exact test (`governance/testing.md`): two hypotheses,
+  control and variable runs, fixed conditions, numbered steps, a threshold, read from hard data and never by eye.
+- Ladder data: weigh notable creators above raw popularity (decision 0013).
+
+## Save what you learned
+
+The library page is the result. Name its id, the raw entries and any gap you filled in `finish --saved`.

@@ -1,0 +1,594 @@
+{
+ "about": "Odds, prices and stash searches per tablet type for tools/tablet_craft.py. p is the chance per suffix roll: [low, middle, high], counted from listings (R-0570, S-0531).",
+ "types": {
+  "Delirium": {
+   "implicit": "Adds a Mirror of Delirium to a Map",
+   "blank": {
+    "price": "Delirium Tablet normal",
+    "rank": 5
+   },
+   "dud": {
+    "price": "Delirium Tablet rare, 10 uses, any mods",
+    "rank": 4
+   },
+   "suffixes": {
+    "Simulacrum Splinters": {
+     "text": "simulacrum splinters",
+     "p": [
+      0.12,
+      0.14,
+      0.16
+     ],
+     "rare": {
+      "price": "Delirium Tablet rare, 10 uses, Simulacrum Splinters"
+     },
+     "magic": {
+      "price": "Delirium Tablet magic, 10 uses, Simulacrum Splinters"
+     }
+    },
+    "Unique Bosses": {
+     "text": "unique bosses",
+     "p": [
+      0.11,
+      0.125,
+      0.15
+     ],
+     "rare": {
+      "price": "Delirium Tablet rare, 10 uses, Unique Bosses"
+     },
+     "magic": {
+      "price": "Delirium Tablet magic, 10 uses, Unique Bosses"
+     }
+    },
+    "Fracturing Mirrors": {
+     "text": "fracturing mirrors",
+     "p": [
+      0.065,
+      0.075,
+      0.09
+     ],
+     "magic": {
+      "price": "Delirium Tablet magic, 10 uses, Fracturing Mirrors"
+     }
+    },
+    "Mirror Shards": {
+     "text": "mirror shards",
+     "p": [
+      0.045,
+      0.05,
+      0.055
+     ],
+     "rare": {
+      "price": "Delirium Tablet rare, 10 uses, Mirror Shards"
+     },
+     "magic": {
+      "price": "Delirium Tablet magic, 10 uses, Mirror Shards"
+     }
+    },
+    "random modifier": {
+     "text": "additional random modifier",
+     "p": [
+      0.007,
+      0.012,
+      0.018
+     ],
+     "magic": {
+      "price": "Delirium Tablet magic, 10 uses, random modifier"
+     },
+     "rare": {
+      "price": "Delirium Tablet rare, 10 uses, random modifier"
+     }
+    }
+   },
+   "pairs": {
+    "Unique Bosses+Simulacrum Splinters": {
+     "price": "Delirium Tablet rare, 10 uses, Unique Bosses + Simulacrum Splinters"
+    },
+    "Fracturing Mirrors+Simulacrum Splinters": {
+     "price": "Delirium Tablet rare, 10 uses, Fracturing Mirrors + Simulacrum Splinters"
+    },
+    "Simulacrum Splinters+Mirror Shards": {
+     "price": "Delirium Tablet rare, 10 uses, Simulacrum Splinters + Mirror Shards"
+    },
+    "Unique Bosses+Fracturing Mirrors": {
+     "price": "Delirium Tablet rare, 10 uses, Unique Bosses + Fracturing Mirrors"
+    },
+    "Unique Bosses+Mirror Shards": {
+     "price": "Delirium Tablet rare, 10 uses, Unique Bosses + Mirror Shards"
+    },
+    "Fracturing Mirrors+Mirror Shards": {
+     "price": "Delirium Tablet rare, 10 uses, Fracturing Mirrors + Mirror Shards"
+    }
+   },
+   "searches": [
+    {
+     "for": "after transmute + augment: keep these",
+     "text": "\"crum|que bo|ring mir|or shard|random mod\"",
+     "hits": [
+      "Simulacrum Splinters",
+      "Unique Bosses",
+      "Fracturing Mirrors",
+      "Mirror Shards",
+      "random modifier"
+     ]
+    },
+    {
+     "for": "big hits",
+     "text": "\"or shard\" \"que bo|ring mir\"",
+     "hits": [
+      "Mirror Shards+Unique Bosses",
+      "Mirror Shards+Fracturing Mirrors"
+     ]
+    },
+    {
+     "for": "mid hits",
+     "text": "\"crum\" \"que bo|ring mir|or shard\"",
+     "hits": [
+      "Simulacrum Splinters+Unique Bosses",
+      "Simulacrum Splinters+Fracturing Mirrors",
+      "Simulacrum Splinters+Mirror Shards"
+     ]
+    },
+    {
+     "for": "mid hits",
+     "text": "\"que bo\" \"ring mir\"",
+     "hits": [
+      "Unique Bosses+Fracturing Mirrors"
+     ]
+    },
+    {
+     "for": "small hits",
+     "text": "\"or shard\"",
+     "hits": [
+      "Mirror Shards"
+     ]
+    },
+    {
+     "for": "extra map modifier: sell the magic ones as they are",
+     "text": "\"random mod\"",
+     "hits": [
+      "random modifier"
+     ]
+    }
+   ]
+  },
+  "Ritual": {
+   "implicit": "Adds Ritual Altars to a Map",
+   "blank": {
+    "price": "Ritual Tablet normal",
+    "rank": 5
+   },
+   "dud": {
+    "price": "Ritual Tablet rare, 10 uses, any mods",
+    "rank": 4
+   },
+   "suffixes": {
+    "additional Rerolls": {
+     "text": "allow rerolling",
+     "p": [
+      0.012,
+      0.02,
+      0.03
+     ],
+     "rare": {
+      "price": "Ritual Tablet rare, 10 uses, additional Rerolls"
+     }
+    },
+    "Omens": {
+     "text": "to be omens",
+     "p": [
+      0.06,
+      0.08,
+      0.12
+     ],
+     "rare": {
+      "price": "Ritual Tablet rare, 10 uses, Omens"
+     },
+     "magic": {
+      "price": "Ritual Tablet magic, 10 uses, Omens"
+     }
+    },
+    "Tribute": {
+     "text": "increased tribute",
+     "p": [
+      0.09,
+      0.11,
+      0.14
+     ]
+    },
+    "cheaper Reroll": {
+     "text": "rerolling favours at ritual altars in map costs",
+     "p": [
+      0.085,
+      0.1,
+      0.13
+     ]
+    },
+    "random modifier": {
+     "text": "additional random modifier",
+     "p": [
+      0.007,
+      0.012,
+      0.018
+     ],
+     "magic": {
+      "price": "Ritual Tablet magic, 10 uses, random modifier"
+     },
+     "rare": {
+      "price": "Ritual Tablet rare, 10 uses, random modifier"
+     }
+    }
+   },
+   "pairs": {
+    "additional Rerolls+Omens": {
+     "price": "Ritual Tablet rare, 10 uses, additional Rerolls + Omens"
+    },
+    "additional Rerolls+Tribute": {
+     "price": "Ritual Tablet rare, 10 uses, additional Rerolls + Tribute"
+    },
+    "Omens+Tribute": {
+     "price": "Ritual Tablet rare, 10 uses, Omens + Tribute"
+    },
+    "Omens+cheaper Reroll": {
+     "price": "Ritual Tablet rare, 10 uses, Omens + cheaper Reroll"
+    }
+   },
+   "searches": [
+    {
+     "for": "after transmute + augment: keep these",
+     "text": "\"allow|be omens|random mod\"",
+     "hits": [
+      "additional Rerolls",
+      "Omens",
+      "random modifier"
+     ]
+    },
+    {
+     "for": "jackpot",
+     "text": "\"allow\"",
+     "hits": [
+      "additional Rerolls"
+     ]
+    },
+    {
+     "for": "mid hits",
+     "text": "\"be omens\" \"sed trib\"",
+     "hits": [
+      "Omens+Tribute"
+     ]
+    },
+    {
+     "for": "mid hits",
+     "text": "\"be omens\" \"ling favours at\"",
+     "hits": [
+      "Omens+cheaper Reroll"
+     ]
+    },
+    {
+     "for": "small hits",
+     "text": "\"be omens\"",
+     "hits": [
+      "Omens"
+     ]
+    },
+    {
+     "for": "extra map modifier: sell the magic ones as they are",
+     "text": "\"random mod\"",
+     "hits": [
+      "random modifier"
+     ]
+    }
+   ]
+  },
+  "Abyss": {
+   "implicit": "Adds Abysses to a Map",
+   "blank": {
+    "price": "Abyss Tablet normal",
+    "rank": 5
+   },
+   "dud": {
+    "price": "Abyss Tablet rare, 10 uses, any mods",
+    "rank": 4
+   },
+   "suffixes": {
+    "Abyssal Depths": {
+     "text": "abyssal depths",
+     "p": [
+      0.075,
+      0.085,
+      0.11
+     ],
+     "rare": {
+      "price": "Abyss Tablet rare, 10 uses, Abyssal Depths"
+     },
+     "magic": {
+      "price": "Abyss Tablet magic, 10 uses, Abyssal Depths"
+     }
+    },
+    "Effectiveness per closed Pit": {
+     "text": "closed pit",
+     "p": [
+      0.037,
+      0.045,
+      0.06
+     ]
+    },
+    "four additional Abysses": {
+     "text": "four additional",
+     "p": [
+      0.055,
+      0.06,
+      0.07
+     ],
+     "rare": {
+      "price": "Abyss Tablet rare, 10 uses, four additional Abysses"
+     }
+    },
+    "random modifier": {
+     "text": "additional random modifier",
+     "p": [
+      0.007,
+      0.012,
+      0.018
+     ],
+     "magic": {
+      "price": "Abyss Tablet magic, 10 uses, random modifier"
+     },
+     "rare": {
+      "price": "Abyss Tablet rare, 10 uses, random modifier"
+     }
+    }
+   },
+   "pairs": {
+    "Abyssal Depths+Effectiveness per closed Pit": {
+     "price": "Abyss Tablet rare, 10 uses, Abyssal Depths + Effectiveness per closed Pit"
+    },
+    "Abyssal Depths+four additional Abysses": {
+     "price": "Abyss Tablet rare, 10 uses, Abyssal Depths + four additional Abysses"
+    }
+   },
+   "searches": [
+    {
+     "for": "after transmute + augment: keep these",
+     "text": "\"al depths|random mod\"",
+     "hits": [
+      "Abyssal Depths",
+      "random modifier"
+     ]
+    },
+    {
+     "for": "mid hits",
+     "text": "\"al depths\" \"sed pit|four\"",
+     "hits": [
+      "Abyssal Depths+Effectiveness per closed Pit",
+      "Abyssal Depths+four additional Abysses"
+     ]
+    },
+    {
+     "for": "small hits",
+     "text": "\"al depths\"",
+     "hits": [
+      "Abyssal Depths"
+     ]
+    },
+    {
+     "for": "extra map modifier: sell the magic ones as they are",
+     "text": "\"random mod\"",
+     "hits": [
+      "random modifier"
+     ]
+    }
+   ]
+  },
+  "Breach": {
+   "implicit": "Adds an Otherworldy Breach to a Map",
+   "blank": {
+    "price": "Breach Tablet normal",
+    "rank": 5
+   },
+   "dud": {
+    "price": "Breach Tablet rare, 10 uses, any mods",
+    "rank": 4
+   },
+   "suffixes": {
+    "Hiveblood": {
+     "text": "hiveblood found",
+     "p": [
+      0.07,
+      0.085,
+      0.13
+     ],
+     "magic": {
+      "price": "Breach Tablet magic, 10 uses, Hiveblood"
+     }
+    },
+    "Wombgifts": {
+     "text": "wombgifts found",
+     "p": [
+      0.075,
+      0.09,
+      0.13
+     ]
+    },
+    "random modifier": {
+     "text": "additional random modifier",
+     "p": [
+      0.007,
+      0.012,
+      0.018
+     ],
+     "magic": {
+      "price": "Breach Tablet magic, 10 uses, random modifier"
+     }
+    }
+   },
+   "pairs": {
+    "Hiveblood+Wombgifts": {
+     "price": "Breach Tablet rare, 10 uses, Hiveblood + Wombgifts"
+    }
+   },
+   "searches": [
+    {
+     "for": "after transmute + augment: keep these",
+     "text": "\"hiveblood|gifts f|random mod\"",
+     "hits": [
+      "Hiveblood",
+      "Wombgifts",
+      "random modifier"
+     ]
+    },
+    {
+     "for": "hits",
+     "text": "\"hiveblood\" \"gifts f\"",
+     "hits": [
+      "Hiveblood+Wombgifts"
+     ]
+    },
+    {
+     "for": "extra map modifier: sell the magic ones as they are",
+     "text": "\"random mod\"",
+     "hits": [
+      "random modifier"
+     ]
+    }
+   ]
+  },
+  "Temple": {
+   "implicit": "Adds Vaal Beacons to a Map",
+   "blank": {
+    "price": "Temple Tablet normal",
+    "rank": 5
+   },
+   "dud": {
+    "price": "Temple Tablet rare, 10 uses, any mods",
+    "rank": 10
+   },
+   "suffixes": {
+    "additional Crystal": {
+     "text": "additional crystal",
+     "p": [
+      0.05,
+      0.06,
+      0.09
+     ],
+     "rare": {
+      "price": "Temple Tablet rare, 10 uses, additional Crystal"
+     },
+     "magic": {
+      "price": "Temple Tablet magic, 10 uses, additional Crystal"
+     }
+    },
+    "random modifier": {
+     "text": "additional random modifier",
+     "p": [
+      0.007,
+      0.012,
+      0.018
+     ],
+     "magic": {
+      "price": "Temple Tablet magic, 10 uses, random modifier"
+     },
+     "rare": {
+      "price": "Temple Tablet rare, 10 uses, random modifier"
+     }
+    },
+    "Unique Monsters rare modifier": {
+     "text": "additional rare modifier",
+     "p": [
+      0.01,
+      0.015,
+      0.02
+     ],
+     "rare": {
+      "price": "Temple Tablet rare, 10 uses, Unique Monsters rare modifier"
+     },
+     "magic": {
+      "price": "Temple Tablet magic, 10 uses, Unique Monsters rare modifier"
+     }
+    }
+   },
+   "pairs": {},
+   "searches": [
+    {
+     "for": "after transmute + augment, and again after the alchs",
+     "text": "\"nal crys|random mod|nal rare mod\"",
+     "hits": [
+      "additional Crystal",
+      "random modifier",
+      "Unique Monsters rare modifier"
+     ]
+    },
+    {
+     "for": "extra map modifier: list magic ones as they are",
+     "text": "\"random mod\"",
+     "hits": [
+      "random modifier"
+     ]
+    },
+    {
+     "for": "rare modifier on bosses, small hits",
+     "text": "\"nal rare mod\"",
+     "hits": [
+      "Unique Monsters rare modifier"
+     ]
+    }
+   ]
+  },
+  "Expedition": {
+   "implicit": "Adds a Kalguuran Expedition to a Map",
+   "blank": {
+    "price": "Expedition Tablet normal",
+    "rank": 5
+   },
+   "dud": {
+    "price": "Expedition Tablet rare, 10 uses, any mods",
+    "rank": 4
+   },
+   "suffixes": {
+    "additional Verisium Remnant": {
+     "text": "additional verisium remnant",
+     "p": [
+      0.02,
+      0.03,
+      0.06
+     ],
+     "rare": {
+      "price": "Expedition Tablet rare, 10 uses, additional Verisium Remnant"
+     },
+     "magic": {
+      "price": "Expedition Tablet magic, 10 uses, additional Verisium Remnant"
+     }
+    },
+    "random modifier": {
+     "text": "additional random modifier",
+     "p": [
+      0.007,
+      0.012,
+      0.018
+     ],
+     "magic": {
+      "price": "Expedition Tablet magic, 10 uses, random modifier"
+     }
+    }
+   },
+   "pairs": {},
+   "searches": [
+    {
+     "for": "after transmute + augment, and again after the alchs",
+     "text": "\"nal verisium r|random mod\"",
+     "hits": [
+      "additional Verisium Remnant",
+      "random modifier"
+     ]
+    },
+    {
+     "for": "extra map modifier: sell the magic ones as they are",
+     "text": "\"random mod\"",
+     "hits": [
+      "random modifier"
+     ]
+    }
+   ]
+  }
+ }
+}

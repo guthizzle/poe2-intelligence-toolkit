@@ -1,0 +1,201 @@
+---
+id: secrets/secrets-1-0
+title: Hidden content and secrets in 1.0 (activation chains)
+summary: 1.0 secrets as step chains: 5 confirmed, exchanges 2/5/6 unsolved with client chains and tests; easter eggs.
+domain: secrets
+game_version: 1.0.0c
+confidence: likely
+status: current
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0517]
+updated: 2026-12-23
+reviewed: pending
+---
+
+## In short
+
+As of 2026-12-22 the community has solved Makoto (exchange 4), Hinekora's Will (exchange 3),
+Devotion to the King and the Imprisoned Seer, and the Martyr event has happened. GGG pulled Silver
+Wolves Heirloom and, on 2026-12-16, said "a couple of secrets" were still undiscovered. Exchanges 2,
+5 and 6 (Eye of the Dreamer, the Sacred Flame forge, Coalesced Essence and Kalandra's blade) are
+those: each has a client-data chain and an in-game test below. 1.0.0b and 1.0.0c added no new
+secret flags or lines [S-0500, S-0513]. Labels: **confirmed** (official, ladder data,
+or two or more independent player reports), **likely** (client data, no player report),
+**unsolved** (best answer plus a test).
+
+## How it works
+
+The best way to find secrets is through 1.0's new player reaction lines. The `Misc_01`..`Misc_20`
+events give every class a voiced line for a hidden action, and most fire on a named quest flag.
+Their order and wording sketch each chain [S-0017]. The two exchanges that have been solved both sit
+in level-65 endgame maps, not in the campaign [S-0005, S-0011].
+
+## 1. Devotion to the King / Queen's Procession (Ritualist). Confirmed
+1. Ritualist: allocate As the Whispers Demand (Ritual Sacrifice).
+2. Atlas: unlock Mysterious Rites by beating the quest Bodach (the Ritual pinnacle).
+3. Run maps with Ritual until one is a Queen's Ritual (8% chance). Players report finding one in 4
+   maps to 6 hours.
+4. Kill the Queen in the Mists and use Ritual Sacrifice on her corpse.
+5. Chat shows "You have proven your Devotion to the King", and Movement Speed and Devotion to the
+   King appear.
+6. Spend 2 points (Movement Speed, then Devotion to the King) to gain Queen's Procession.
+
+Evidence: 516 of 2,262 level-90+ Ritualists have the node allocated. A hidden node can't be taken
+unless it is unlocked. poe2wiki, poe2db and a Mobalytics build guide all describe this chain. The
+"not implemented" note from 0.5.5 no longer applies [S-0010].
+
+What the swarm does for a build (unverified): it hits for 25% (gem level 1) to 78% (level 20) of a base damage that
+no client file, poe2db or PoB gives, and "not based on your Weapon's damage". The best reading is a base of 0 plus
+flat attack damage from other gear, so don't plan it as a damage skill. Edyrn's Tusks ("Cannot be Heavy Stunned while
+Sprinting") probably stops the swarm's own Heavy Stun, because it only runs while you sprint [S-0232]. In-game test
+for the damage: film ten seconds of the swarm on one boss with no flat added attack damage on gear, then again with a
+ring that has it. No visible life loss in the first and some in the second confirms the reading.
+
+## 2. Eye of Chayula to Eye of the Dreamer (exchange 2). Unsolved (client chain likely)
+Nobody has shown Eye of the Dreamer (no listing, no ladder wearer). One player heard Chayula's extra
+lines with the amulet but got nothing, and called it bugged; they may have missed step 5. The client
+gives the full gate chain [S-0510, S-0513, S-0011]:
+1. Atlas Breach: kill Esh and Tul. This removes the blockers on the Monastery of the Keepers back
+   door.
+2. Kill Xesht. The Proclamation Chayula appears in the Monastery; talk to them and watch it.
+3. Wait for the Proclamation Chayula to leave. Only then is the Dreamer in the back room usable.
+4. Carry Eye of Chayula and walk up: "What is that you have?... Return it to me".
+5. Talk to them. Only now does the back-room object beside them become targetable.
+6. Insert the amulet in that object: "Take this gift... I shall aid you", then "Our bond...
+   strengthens". Take the output.
+In-game test: do steps 1 to 6, first carried, then worn, and keep Client.txt. Pass: an item comes out
+(expected Eye of the Dreamer). Lore agrees: the PoE1 copy of the amulet was transformed by Chayula
+[S-0516].
+
+## 3. Hinekora's Sight to Hinekora's Will (exchange 3). Confirmed
+1. Carry Hinekora's Sight in your inventory. It does not need to be worn.
+2. Open a **Sinkhole** map (endgame map, area level 65). Not Act 4 Halls of the Dead.
+3. Kill Yama the White, the map boss.
+4. Take the Ancestor portal behind the boss arena into the fixed `hinekora` room (it looks like the
+   Act 4 Trial of the Ancestors).
+5. Exchange with **Hinekora** there: give the Sight, get Hinekora's Will ("Thank you, Hinekora").
+
+Evidence: poe2wiki, a poe2db player note, a video, 551 listings; the client Sinkhole graph has the
+room with Hinekora, Navali and the exchange object [S-0011, S-0510, S-0513].
+
+## 4. Hiltless to Makoto (exchange 4). Confirmed
+1. Get Hiltless (Arced Blade). It drops as a normal unique and is easy to buy.
+2. Run Hushed Sanctuary, the travelling-merchant map in the Atlas desert (area level 65).
+3. Wield Hiltless. You attack with it, so carrying it is not enough for this step.
+4. Attack the statue with Hiltless. Sources say only "a certain statue". The map's Asala statues are
+   the candidates, so hit each one until it reacts. The lines are "resonates strangely here", then
+   "draws my hand".
+5. A secret bench opens. Put Hiltless in it ("shove it in") and take Makoto ("Two halves...
+   reunited").
+
+Evidence: poe2wiki (since 2026-12-15), a poe2db player note and three video titles. Makoto has 144
+listings and 59 level-90+ wearers. It can't be chanced. The earlier guesses (Confluence, Sacred
+Temple, the Trial, Sacred Reservoir) were wrong [S-0005].
+
+## 5. Sacred Flame exchange (exchange 5). Unsolved
+Sacred Flame drops from the Arbiter of Ash. The slot takes a 2x3 sceptre; the only output the client
+names, Edge of Confluence, is attached to no slot and drops normally, so the output is unproven.
+Exchanges 5 and 6 share one 8x4 input grid without overlapping, so one forge may serve both
+(inference) [S-0011, S-0505]. No report anywhere [S-0513].
+Best answer: the Burning Monolith (the Arbiter's arena), theory. Its effects all use the Arbiter's
+internal name, matching exchange 5's red-claw screen art, and a room opens after the Arbiter dies.
+Lore names Orbala and Garukhan (Edge of Confluence) [S-0510, S-0516].
+In-game test:
+1. Wield Sacred Flame, with a spare in your inventory.
+2. Kill the Arbiter of Ash. Check the arena, then the room that opens after the kill, for a
+   target or a reaction line.
+3. If nothing, try Orbala's Crossing, then Trial of the Sekhemas floor 4, then Confluence.
+4. Insert the sceptre and record the output.
+
+## 6. Four uniques to Coalesced Essence to Kalandra's blade (exchange 6). Unsolved
+No one has made Coalesced Essence or Echo of Kalandra (0 listings; poe2wiki marks the Essence not in
+game). Echo is a two-hand sword on Primordial Blade, level 90 (poe2db now shows its mods), and the
+Swordmaster hideout trader has a line for listing it, so it is meant to exist [S-0505, S-0510]. It
+has gold price 0, like the three uniques GGG still has disabled, so it may not be enabled yet (guess).
+Best chain (theory, client data plus an organised player hunt) [S-0510, S-0513, S-0014]:
+1. Collect Redbeak, Bluetongue, Greentusk and Mageblood. Carry them.
+2. Run a **Molten Vault map** (endgame, boss Gulzal, the Living Furnace). Not the Act 3 area: there
+   Kamasa's Crucible is only a title card.
+3. Start the lava flow and kill Gulzal. After the fight the map's unlabelled `ForgeController`
+   becomes targetable, near the arena centre on the entrance side.
+4. Insert all four: "It breaks my heart...", "Something entirely new remains...". Take Coalesced
+   Essence (2x2).
+5. Finish Varek's Conquerors reforging-bench step (its flag gates the lake's throw point).
+6. Carry the Essence into The Fractured Lake. At the mirror: "Come... do not be afraid."
+7. Walk the causeway to its end ("Please... give it to the lake") and use the throw point.
+8. You receive "A gift... from Kalandra", probably Echo of Kalandra.
+Catch: players report Gulzal standing idle since about 1.0.0c, which may block step 3.
+In-game test: two Molten Vault runs, with and without the four uniques. Pass if a target appears
+after the kill and an exchange screen opens. If Gulzal idles, note it as the bug.
+
+## 7. Silver Wolves Heirloom soul tempering. Not in 1.0
+GGG, 2026-12-16: the sword was "pulled for the time being. You can stop looking for it!" The
+Soulflame chain (kill a listed boss or a Rogue Exile, use the wisp, the soul replaces the sword's
+mods) can't be done until it returns [S-0012].
+
+## 8. Shadow crypt and Prospero's Offer. Likely
+1. As a Shadow, go near the secret grave in Act 1 Cemetery of the Eternals. It opens.
+2. Enter the crypt through the side door, which is invisible to other classes. Talk to Prospero's
+   shade.
+3. As an Assassin with Prospero's Blade, return for the Offer.
+4. Pick 1 of 3 level-22 Prospero's Coins. poe2wiki adds that coins also drop from unique bosses
+   while Prospero's Blade is allocated [S-0013].
+
+In-game check: steps 1 to 2 on a Shadow. Pass if the grave opens.
+
+## 9. Imprisoned Seer (Conquerors). Confirmed
+1. Run the Act 3 Foreboding Village mission and kill Viper Napuatzi.
+2. Take her Cultist's Key and open the Treasury.
+3. Free inventory space first: a full inventory soft-locks the window.
+4. Talk to the Seer and pick one unique before closing the menu. Closing without picking uses up the
+   gift.
+Evidence: five independent forum reports [S-0015, S-0513].
+
+## 10. Martyr of the First Edict. Confirmed
+1. Kill the Site of the Chosen boss.
+2. The first level-100 character in the league to enter the Chamber is voided and ranked "Martyr of
+   the First Edict". It happened in 1.0 (game8 named ResurrectEndlessFlame).
+3. Every other character in that league claims +1 passive point at the glowing sphere [S-0016].
+
+## 11. Smaller items
+- **Disabled uniques (official, 2026-12-16):** Thunderstep (fixed 1.0.0c) and Grasp of Undeath now
+  drop. Zalatl's Ire, Gatecrasher and Graveturn Bell are still off on 12-22 (0 listings, gold 0)
+  [S-0514].
+- **Requiem:** a new 1.0 unique sword (Zarokh's voice, same art as Elysium). It has no modifier rows
+  in the client and 0 listings, so it can't drop in 1.0.0c. If enabled, the lore points to Zarokh
+  (Trial of the Sekhemas): wield Elysium and kill them [S-0505, S-0516].
+- **Swordmaster hideout trader (MTX):** list Echo of Kalandra with them and the owner says "This blade... I
+  have never seen its like before." [S-0500, S-0510].
+- **Qimah's Seven Pillars:** a visible choose-one boon, not a secret. Alima's Disgrace gives +5%
+  experience for small penalties to everything the other six give. 1.0 location likely the
+  Conquerors Act 2 Arid Reservoir mission [S-0500].
+- **Sable Edge:** drops from Sevira; not a secret [S-0017].
+- **Mageblood fifth Legacy.** Likely. Apply a Bloodvial of Sevira to Mageblood, then reforge at the
+  Conquerors bench, giving "of Blood" (Misc_04 line). A press article says Bloodvials only work on
+  non-uniques; the client says only "an Amulet or Belt". In-game test: try it once. Refused on a
+  unique = false [S-0017, S-0513].
+- **Blood Mage "[DNT] Risen Flesh":** not obtainable (its path leads to a node that doesn't exist)
+  [S-0505]. The only quest-gated ascendancy nodes are Devotion to the King, Archon of Chayula and
+  Risen Flesh; no main-tree node is gated [S-0505].
+- **Act 5 and 6:** the community has mapped the Sin lift, the Ring of Statues, the Den of Pleasure
+  bookshelf, the Cisterns stash rooms, the bells and Kaladi's waterfall gift [S-0017].
+- **Easter eggs:** the Knight's Squire quotes Monty Python ("But a flesh wound!"), The Matrix and
+  Lord of the Rings; Princess Bride and Star Wars lines; Albino Rhoa Feather and fishing in-jokes
+  with no use [S-0517].
+- **Leads with no chain:** the gold ring (Misc_01-03), the tree (Misc_05), "Fiery Absolution"
+  (Misc_08, best candidate the Arbiter's sword) and the sword in the shield (Misc_09/10). The client
+  holds only the player's line; 1.0.0b/c added no flags or lines [S-0500].
+
+## Pitfalls
+
+- A listing shows that an item exists, not where it came from. Edge of Confluence is named in exchange
+  5 data but also drops normally [S-0011].
+- Hinekora's exchange is in the Sinkhole map, not Act 4. Makoto's is in Hushed Sanctuary, not
+  Confluence [S-0005, S-0011].
+- The causeway end at the lake does not appear until Varek's bench flag is set [S-0014].
+- GGG (2026-12-16, after Makoto and Devotion were public): "a couple of secrets ... for the Full
+  Release that haven't yet been discovered" [S-0513].
+- Achievements hide no secret: all 113 are visible [S-0500].
+
+## Open questions
+
+None open. Best answers and in-game checks are in sections 2, 5, 6, 8 and 11.

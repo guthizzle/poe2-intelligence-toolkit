@@ -1,0 +1,170 @@
+{
+ "second_names": {
+  "Hand of the Lords": {
+   "is": "Dreamer's Benediction",
+   "why": "Same item art in the client (R-0510)."
+  },
+  "Reach of Night": {
+   "is": "Sable Edge",
+   "why": "Same item art in the client (R-0510)."
+  },
+  "The River": {
+   "is": "Viper's Pledge",
+   "why": "Same item art in the client (R-0510)."
+  },
+  "The Dancing Mirage": {
+   "is": "Vow of Naoma",
+   "why": "The notes' change, granting the Dancing Mirages skill, is on Vow of Naoma, the only unique that grants it; no unique called The Dancing Mirage exists in the client or on poe2db."
+  },
+  "Vow of Noama": {
+   "is": "Vow of Naoma",
+   "why": "The notes' spelling."
+  }
+ },
+ "corrections": {
+  "Atziri's Acuity": [
+   {
+    "cultivated": true,
+    "old": "(30—50)% increased chance to inflict Bleeding",
+    "new": "(30—50)% increased Magnitude of Bleeding you inflict",
+    "why": "The cultivated chance to inflict Bleeding became increased Magnitude of Bleeding. (official 1.0.0 notes, R-0090)"
+   }
+  ],
+  "Doryani's Prototype": [
+   {
+    "new": "(-40—-20)% to Lightning Resistance",
+    "why": "Items found since 1.0 also have -20 to -40% Lightning Resistance. (official 1.0.0 notes, R-0090)"
+   },
+   {
+    "cultivated": true,
+    "old": "(-60—60)% to Lightning Resistance",
+    "why": "Cultivation can no longer add Lightning Resistance. (official 1.0.0 notes, R-0090)"
+   }
+  ],
+  "Ezomyte Peak": [
+   {
+    "new": "+(100—160) to Stun Threshold",
+    "why": "Items found since 1.0 also have +100-160 to Stun Threshold. (official 1.0.0 notes, R-0090)"
+   }
+  ],
+  "Killjoy": [
+   {
+    "new": "Gain (25—35) Life per enemy killed",
+    "why": "Items found since 1.0 also gain 25-35 Life per enemy killed. (official 1.0.0 notes, R-0090)"
+   }
+  ],
+  "Rathpith Globe": [
+   {
+    "old": "Non-Channelling Skills have 3% increased Spell Critical Hit Chance per 100 maximum Life",
+    "new": "Non-Channelling Skills have 1% increased Spell Critical Hit Chance per 100 maximum Life",
+    "why": "Critical Hit Chance per 100 Life is 1%, not 3%. (official 1.0.0 notes, R-0090)"
+   },
+   {
+    "old": "Non-Channelling Skills deal 6% increased Spell Damage per 100 maximum Life",
+    "new": "Non-Channelling Skills deal 7% increased Spell Damage per 100 maximum Life",
+    "why": "Spell Damage per 100 Life is 7%, not 6%. (official 1.0.0 notes, R-0090)"
+   },
+   {
+    "cultivated": true,
+    "old": "Non-Channelling Skills have 3% increased Spell Critical Hit Chance per 100 maximum Mana",
+    "why": "Both per-Mana modifiers left the cultivation pool. (official 1.0.0 notes, R-0090)"
+   },
+   {
+    "cultivated": true,
+    "old": "Non-Channelling Skills deal 6% increased Spell Damage per 100 maximum Mana",
+    "why": ""
+   }
+  ],
+  "*": [
+   {
+    "old": "Has (1—3) Charm Slots",
+    "new": "Has (1—2) Charm Slots",
+    "why": "Belts now have 1 to 2 Charm Slots, not 1 to 3 (official 1.0.0 notes, R-0090); copies listed on poe.ninja show the same (R-0370)."
+   }
+  ],
+  "Adonia's Ego": [
+   {
+    "new": "+(-1—1) to Maximum Power Charges",
+    "why": "Copies listed on poe.ninja (R-0370) and Path of Building both show -1 to +1 Maximum Power Charges, which poe2db leaves out."
+   }
+  ],
+  "Dreadfist": [
+   {
+    "old": "Critical Hits Impale 1 times",
+    "new": "Critical Hits Impale",
+    "why": "Copies listed on poe.ninja (R-0370) and Path of Building both show \"Critical Hits Impale\", without a count."
+   }
+  ],
+  "Dreamer's Benediction": [
+   {
+    "old": "+(60—100) to maximum Energy Shield",
+    "new": "+(30—50) to maximum Energy Shield",
+    "why": "Copies listed on poe.ninja (R-0370) and Path of Building both show 30-50 maximum Energy Shield, not 60-100."
+   }
+  ],
+  "Earthbound": [
+   {
+    "old": "Trigger Lightning Bolt Skill on Critical Hit",
+    "why": "Copies listed on poe.ninja (R-0370) and Path of Building both show only the Spark trigger; Lightning Bolt is the skill the staff grants."
+   }
+  ],
+  "Erian's Cobble": [
+   {
+    "new": "+(0—10)% to Cold Resistance",
+    "why": "Copies listed on poe.ninja (R-0370) and Path of Building both show a Cold Resistance roll, which poe2db leaves out."
+   }
+  ],
+  "Greentusk": [
+   {
+    "old": "Parried Debuff lasts for an additional +1 second",
+    "new": "Parried lasts for an additional +(1—2) second",
+    "why": "Copies listed on poe.ninja (R-0370) and Path of Building both show 1 to 2 seconds. The plain Sanctuary Sword has 1."
+   }
+  ],
+  "Marohi Erqi": [
+   {
+    "old": "Warcries Empower 1 additional Attacks",
+    "new": "Crushes Enemies on Hit",
+    "why": "Copies listed on poe.ninja (R-0370) and Path of Building both show \"Crushes Enemies on Hit\"; the Warcry line belongs to the plain Totemic Greatclub."
+   }
+  ],
+  "Rondel of Fragility": [
+   {
+    "old": "Incubating a New Modifier",
+    "why": "Copies listed on poe.ninja (R-0370) and Path of Building both show no such line; it belongs to Serpent's Egg."
+   }
+  ],
+  "Fury of the King": [
+   {
+    "old": "(50—80)% increased Flammability Magnitude local weapon implicit hidden % base damage is fire [30]",
+    "new": "(50—80)% increased Flammability Magnitude",
+    "why": "poe2db ran a hidden internal stat into the line."
+   }
+  ],
+  "Prism of Belief": [
+   {
+    "old": "+(1—3) to Level of all Skills",
+    "new": "+(1—3) to Level of all [one named skill] Skills",
+    "why": "Each one is for a single named skill, chosen when it drops: poe2db leaves the skill's name out. (Path of Building's own list of variants; trade listings by skill, R-0572)"
+   }
+  ]
+ },
+ "not_published": {
+  "Gatecrasher": "In the client and the 1.0.0 notes; poe2db shows its base and flavour only, and Path of Building doesn't have it. The client gives it a gold price of 0 (R-0510).",
+  "Graveturn Bell": "In the client and the 1.0.0 notes, with flavour text but no base or modifiers on poe2db; Path of Building doesn't have it. It grants the Dead Ringer meta gem. Gold price 0 (R-0510).",
+  "Requiem": "In the client as a one-hand sword and in the 1.0.0 notes, with flavour text but no base or modifiers on poe2db; Path of Building doesn't have it (R-0510).",
+  "Silver Wolves Heirloom": "In the client and the 1.0.0 notes, with flavour text but no base or modifiers on poe2db; Path of Building doesn't have it. Gold price 0 (R-0510).",
+  "Zalatl's Ire": "In the client as a talisman, with no modifier rows, and in the 1.0.0 notes. poe2db shows flavour text only; Path of Building doesn't have it. Gold price 0 (R-0510)."
+ },
+ "fixed_text": {
+  "Heart of the Well": "Its four modifiers are drawn from the desecrated pool.",
+  "Tabula Rasa": "It has sockets and no modifiers.",
+  "Pale Sovereign's Demand": "Its modifiers are random affinities."
+ },
+ "differences": {
+  "Heroic Tragedy": "The same line: poe2db joins three printed lines into one, and shows one of the three names it can roll.",
+  "Undying Hate": "The same line: poe2db joins three printed lines into one, and shows one of the five names it can roll.",
+  "The Raven's Flock": "The same modifier. Path of Building leaves out \"of Skills\".",
+  "The Gnashing Sash": "Path of Building still has the 0.5 range here. The 1.0.0 notes changed every belt to 1 to 2 (R-0090), and copies on poe.ninja show 1 to 2 (R-0370)."
+ }
+}

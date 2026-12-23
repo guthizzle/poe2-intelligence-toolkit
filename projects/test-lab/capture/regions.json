@@ -1,0 +1,54 @@
+{
+  "resolution": "1920x1080",
+  "note": "Screen boxes (x, y, w, h in pixels) for OCR and region capture. Claude calibrates them from one in-game F8 screenshot (README, Calibration); 'unknown' means not calibrated yet. capture=true makes capture.ps1 grab the box when run with -Fps. mana_text, life_text, es_text and buffs calibrated 2026-12-22 by T-0001 (R-0382); mana_text assumes a maximum under 1,000, widen it to the left for more digits. In the app's mana strip (origin 1360,700) mana_text is 436,116,66,22.",
+  "regions": {
+    "mana_text": {
+      "x": 1796,
+      "y": 816,
+      "w": 66,
+      "h": 22,
+      "capture": true,
+      "what": "current/max mana number above the mana globe (show_life_levels=true)"
+    },
+    "life_text": {
+      "x": 116,
+      "y": 816,
+      "w": 84,
+      "h": 22,
+      "capture": false,
+      "what": "current/max life number above the life globe"
+    },
+    "es_text": {
+      "x": 116,
+      "y": 838,
+      "w": 84,
+      "h": 22,
+      "capture": false,
+      "what": "energy shield number, if shown"
+    },
+    "boss_bar": {
+      "x": "unknown",
+      "y": "unknown",
+      "w": "unknown",
+      "h": "unknown",
+      "capture": false,
+      "what": "inside the boss life bar at the top of the screen (fill mode, axis x)"
+    },
+    "buffs": {
+      "x": 0,
+      "y": 0,
+      "w": 1000,
+      "h": 80,
+      "capture": false,
+      "what": "buff/charge icon row (counts, timers)"
+    },
+    "boss_stun": {
+      "x": "unknown",
+      "y": "unknown",
+      "w": "unknown",
+      "h": "unknown",
+      "capture": false,
+      "what": "inside the boss heavy stun bar under its life bar (fill mode, axis x)"
+    }
+  }
+}

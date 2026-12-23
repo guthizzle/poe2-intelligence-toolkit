@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Run the harness's test suites side by side and say how many tests each one really ran.
+
+  python tools/tests/run.py            the quick suites (about a minute, standard library only)
+  python tools/tests/run.py video      the suites that make and measure fake videos (about a minute)
+  python tools/tests/run.py browser    the trade extension in a real Chromium against a pretend site (about two minutes)
+  python tools/tests/run.py pob        the suites that need Path of Building (about a minute, after tools/pob_headless.py setup)
+  python tools/tests/run.py local      the suites that need the owner's build files, Path of Building and the mcp package
+  python tools/tests/run.py all        all five
+  python tools/tests/run.py --list     the suites and their groups
+  python tools/tests/run.py --all-data leave no test out, for a copy that should have its own data
+
+A test that needs data a fresh copy doesn't have (your prices and records, or client tables; tools/tests/own_data.py) is
+left out there, and the last lines say how many. With --all-data it runs and fails instead.
+
+The video suites need `pip install -r tools/tests/requirements.txt` and the tesseract program.
+A suite fails when it exits with an error, runs no tests, or skips any: a missing package must not look like a pass.
+The browser suite needs node with playwright and its Chromium.
+GitHub runs quick, video and browser on every change, and pob when the PoB files change. It can't run local, so run that before
+merging a change to get_build or the MCP server. A new test file goes in SUITES.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+
+# What a suite prints for the tests it ran, by the way it is started.
+COUNTS = {
+    "unittest": r"^Ran (\d+) tests? in",
+    "pytest": r"\b(\d+) passed\b",
+    "lines": r"^PASS ",                 # one line per passed test
+    "files": r"^(\d+) test files, 0 problems$",
+}
+LEFT_OUT = re.compile(r"^LEFT OUT .*\(needs (.+)\)$", re.M)
+SKIPPED = re.compile(r"^SKIP\b.*|\bskipped=\d+|\b\d+ (?:skipped|deselected|xfailed)\b", re.M)
+
+# name, group, how it reports, file
+SUITES = [
+    ("search", "quick", "unittest", "tools/tests/test_find.py"),
+    ("version check", "quick", "unittest", "tools/tests/test_toolkit.py"),
+    ("tool gaps", "quick", "unittest", "tools/tests/test_gaps.py"),
+    ("skill facts", "quick", "unittest", "tools/tests/test_skill_brief.py"),
+    ("private log", "quick", "unittest", "tools/tests/test_runlog.py"),
+    ("receipts", "quick", "unittest", "tools/tests/test_receipt.py"),
+    ("modifier differences", "quick", "unittest", "tools/tests/test_modifier_diff.py"),
+    ("approvals", "quick", "unittest", "tools/tests/test_approvals.py"),
+    ("item legality", "quick", "unittest", "tools/tests/test_affix_check.py"),
+    ("listings", "quick", "unittest", "tools/tests/test_listings.py"),
+    ("another AI model", "quick", "unittest", "tools/tests/test_try_model.py"),
+    ("exchange feed", "quick", "unittest", "tools/tests/test_exchange_feed.py"),
+    ("trade service", "quick", "unittest", "tools/tests/test_trade.py"),
+    ("trade browser", "browser", "unittest", "tools/tests/test_trade_browser.py"),
+    ("upgrade ranking", "quick", "unittest", "tools/tests/test_ledger_value.py"),
+    ("first-run setup", "quick", "unittest", "tools/tests/test_setup.py"),
+    ("empty copy", "quick", "unittest", "tools/tests/test_fresh_copy.py"),
+    ("craft odds", "quick", "unittest", "tools/tests/test_craft_odds.py"),
+    ("craft lists", "quick", "unittest", "tools/tests/test_craft_lists.py"),
+    ("craft planner", "quick", "unittest", "tools/tests/test_craft_plan.py"),
+    ("craft batches", "quick", "unittest", "tools/tests/test_craft_batches.py"),
+    ("sale pace", "quick", "unittest", "tools/tests/test_sale_pace.py"),
+    ("small wrong answers", "quick", "unittest", "tools/tests/test_wrong_answers.py"),
+    ("0.5 comparison pin", "quick", "unittest", "tools/tests/test_pob_sync.py"),
+    ("passive tree pages", "quick", "unittest", "tools/tests/test_tree_pages.py"),
+    ("uniques", "quick", "unittest", "tools/tests/test_uniques.py"),
+    ("monsters", "quick", "unittest", "tools/tests/test_monsters.py"),
+    ("gem names", "quick", "unittest", "tools/tests/test_gem_names.py"),
+    ("ladder snapshots", "quick", "unittest", "tools/tests/test_ladder.py"),
+    ("dataset sources", "quick", "unittest", "tools/tests/test_datasets.py"),
+    ("boss and mana fight", "quick", "unittest", "tools/tests/test_juice_boss.py"),
+    ("gear search", "pob", "unittest", "tools/tests/test_gear_search.py"),
+    ("average over a fight", "pob", "unittest", "tools/tests/test_fight_average.py"),
+    ("upgrades", "pob", "unittest", "tools/tests/test_upgrades.py"),
+    ("landing pages", "quick", "unittest", "tools/tests/test_land.py"),
+    ("prices", "quick", "unittest", "tools/tests/test_prices.py"),
+    ("evidence labels", "quick", "unittest", "tools/tests/test_known_by.py"),
+    ("page reviews", "quick", "unittest", "tools/tests/test_review_page.py"),
+    ("rerun builds", "quick", "unittest", "tools/tests/test_rerun_builds.py"),
+    ("saved results after a patch", "quick", "unittest", "tools/tests/test_weights_carry.py"),
+    ("what a patch touches", "quick", "unittest", "tools/tests/test_patch_effects.py"),
+    ("test runner", "quick", "unittest", "tools/tests/test_run.py"),
+    *((f"agent tools: {part}", "quick", "unittest", f"harness/tests/test_{part}.py") for part in (
+        "core", "contract", "market", "builds", "verdicts", "item_mods", "knowledge", "items", "ingame_tests", "mcp", "review")),
+    ("test-lab test files", "quick", "files", "projects/test-lab/tests/test_pool.py"),
+    ("test-lab", "video", "lines", "projects/test-lab/tests/test_testlab.py"),
+    ("sprint timing", "video", "pytest", "projects/test-lab/tests/test_sprint_speed.py"),
+    ("blink timing", "video", "pytest", "projects/test-lab/tests/test_blink_rate.py"),
+    ("burst meter", "video", "lines", "projects/burst-meter/tests/test_synthetic.py"),
+    ("example builds are legal", "pob", "unittest", "tools/tests/test_examples.py"),
+    ("PoB numbers", "pob", "unittest", "tools/tests/test_pob.py"),
+    ("in-game file", "pob", "unittest", "tools/tests/test_ingame_build.py"),
+    ("build from a plan", "pob", "unittest", "tools/tests/test_make_build.py"),
+    ("quick skill test", "pob", "unittest", "tools/tests/test_skill_test.py"),
+    ("quick build", "pob", "unittest", "tools/tests/test_quick_build.py"),
+    ("one build check", "pob", "unittest", "tools/tests/test_build_check.py"),
+    ("mechanics and supports", "pob", "unittest", "tools/tests/test_mechanic.py"),
+    ("charge budget", "pob", "unittest", "tools/tests/test_charge_budget.py"),
+    ("where numbers come from", "pob", "unittest", "tools/tests/test_build_numbers.py"),
+    ("build settings and share codes", "pob", "unittest", "tools/tests/test_build_settings.py"),
+    ("tree search", "pob", "unittest", "tools/tests/test_tree_search.py"),
+    ("agent tools: live builds", "pob", "unittest", "harness/tests/test_live_builds.py"),
+    ("agent tools: real builds", "local", "unittest", "harness/tests/test_real_builds.py"),
+    ("agent tools: MCP client", "local", "unittest", "harness/tests/test_mcp_client.py"),
+]
+
+
+def judge(kind: str, code: int, out: str) -> tuple[int, str]:
+    """How many tests ran, and what is wrong ("" when the suite passed)."""
+    found = re.findall(COUNTS[kind], out, re.M)
+    ran = len(found) if kind == "lines" else int(found[-1]) if found else 0
+    if code:
+        return ran, f"exit code {code}"
+    skip = SKIPPED.search(out)
+    if skip:
+        return ran, f"skipped tests: {skip[0].strip()}"
+    return ran, "" if ran else "ran no tests"
+
+
+def run(suite: tuple[str, str, str, str]) -> tuple[int, str, str, float]:
+    _, _, kind, path = suite
+    cmd = [sys.executable, *(["-m", "pytest", "-q"] if kind == "pytest" else []), path]
+    start = time.monotonic()
+    done = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8", "POE2_LOG": "0", "POE2_VERSION_CHECK": "0", "POE2_TURN": "off", "POE2_POB_SETUP": "0"})
+    return *judge(kind, done.returncode, done.stdout), done.stdout, time.monotonic() - start
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("group", nargs="?", default="quick", choices=["quick", "video", "browser", "pob", "local", "all"])
+    ap.add_argument("--list", action="store_true", help="print the suites and stop")
+    ap.add_argument("--all-data", action="store_true", help="leave no test out for missing data")
+    args = ap.parse_args(argv)
+    if args.all_data:
+        os.environ["POE2_ALL_TESTS"] = "1"
+    if args.list:
+        for name, group, _, path in SUITES:
+            print(f"{group:6} {name:26} {path}")
+        return 0
+    todo = [s for s in SUITES if args.group in (s[1], "all")]
+    failed, left_out = 0, []
+    with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
+        for suite, (ran, wrong, out, secs) in zip(todo, pool.map(run, todo)):
+            failed += bool(wrong)
+            left_out += LEFT_OUT.findall(out)
+            print(f"{'FAIL' if wrong else 'ok':4} {suite[0]:26} {ran:3} tests  {secs:5.1f} s" + (f"  {wrong}" if wrong else ""), flush=True)
+            if wrong:
+                print(out.rstrip() + "\n")
+    if left_out:
+        print(f"{len(left_out)} tests left out: this copy doesn't have the {', '.join(sorted({w for x in left_out for w in x.split(', ')}))} they need")
+    print(f"{failed} of {len(todo)} suites failed" if failed else f"all {len(todo)} suites passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

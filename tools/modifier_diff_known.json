@@ -1,0 +1,38 @@
+{
+ "AbyssModShieldUlamanSuffixLightningTakenAsPhysAndGlancingWhileActiveBlocking": {
+  "what": "text", "right": "client",
+  "why": "Path of Building's text holds an unfilled placeholder, so it can't read the line about damage from blocked hits."
+ },
+ "AbyssModTalismanKurgalPrefixWarcriesEmpowerXAdditionalAttacks": {
+  "what": "text", "right": "client",
+  "why": "The client's stat runs from 1 to 2; Path of Building wrote down the text of the lowest roll only."
+ },
+ "BerserkInfluenceRageLossDelay1": {
+  "what": "text", "right": "client",
+  "why": "The client's stat runs from 1 to 2 seconds; Path of Building wrote down the text of the lowest roll only. No base can roll it."
+ },
+ "ConquerorsBeltMagebloodLegacy1": {
+  "what": "text", "right": "both",
+  "why": "The roll is a number that picks one of 14 legacies; neither side writes out which."
+ },
+ "ConquerorsHelmetReducedCurseDuration1": {
+  "what": "text", "right": "both",
+  "why": "The client's stat runs from 30 less to 50 more, in percent increased. Path of Building writes the same range as reduced, with the signs turned."
+ },
+ "CorruptionJewel*": {
+  "what": "where it rolls", "right": "both",
+  "why": "The client marks these for every base of the jewel kind, Path of Building names jewels. That is the same set."
+ },
+ "ConquerorsSceptrePuppetMasterEffect1": {
+  "what": "only in Path of Building", "right": "client",
+  "why": "The client has it too, but for the tag 'scepter', which no base carries (sceptres carry 'sceptre'), so the harness leaves it out as unrollable."
+ },
+ "(ChaosNonAilment|Cold|Fire|Physical)DamageOverTimeMultiplierUber*": {
+  "what": "only in Path of Building", "right": "client",
+  "why": "Left over from the first game: no base carries the Shaper or Elder tags these need."
+ },
+ "Unique(Watcher|Kulemak)*": {
+  "what": "only in Path of Building", "right": "both",
+  "why": "Only The Unborn Lich and The Watcher in the Dark roll these. The harness lists them with the uniques (`some_copies` in data/uniques), not with what a base can roll."
+ }
+}

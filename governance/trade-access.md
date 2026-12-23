@@ -1,0 +1,92 @@
+# Trade searches: how they are made, set up and stopped
+
+Every search made for this toolkit on the official trade site is booked with one service on the owner's computer
+(`tools/trade_service.py`, decision 0024). Links made by `tools/trade_link.py` send nothing and don't need it.
+
+**The risk, first.** The game's website terms (clause 7) forbid automated software without written approval, and
+the developer docs bar undocumented addresses such as the trade search (S-0551). Counting the requests makes a rate
+limit lock unlikely. It doesn't make them allowed: the account could still be warned, limited or banned. So a new
+installation is **off** until its owner turns visits on.
+
+## How it works
+
+1. A Claude session in the owner's Chrome books a **visit**: one search, or one look at the owner's own sales. The booking
+   fails if the budget can't cover all of it.
+2. It opens the site's normal trade page with the search filled in. The page sends its own requests, with the owner's sign-in.
+3. A small Chrome extension tells the service about each one: time, kind, result and the site's own limits, never what was searched.
+   It counts the owner's searches by hand the same way. It sends nothing to the site.
+4. The session reads the listings the page shows and hands them to the service, which keeps them without seller or buyer names.
+
+The ledger is one SQLite file outside Git. The computer and Chrome must be on. With the service off or the ledger missing, no
+visit starts. No sign-in, cookie, seller name or buyer name is stored.
+
+## Limits
+
+- 200 requests in any 6 hours for all threads and runs together.
+- A visit starts only if fewer than 3 were made in 10 seconds, 8 in a minute and 12 in 5 minutes. One visit at a time.
+- The site states its own limits in every reply, separately for searching, reading listings and sales (R-0646). Visits stop at
+  60% of a long one. They include the owner's searches in any browser on the same connection.
+- An allowance is a purse the owner opens with `allow`: an optional lifetime cap, `--locked` until released.
+
+What a visit costs: the page's 4 lists, the search, and one for every 10 listings. A link always opens cheapest first, so newest
+first costs a second search and reading. So 20 listings cost 7, or 9 newest first, and the sales cost 5.
+
+## What stops it
+
+| What happened | Goes on |
+|---|---|
+| Rate limit or lock (429), also on a search by hand | After the time the site named, or the owner's `resume` if it named none; visits must be turned on again |
+| A refused search or reading (401, 403), or a server error, during a visit | The owner's `resume`, and visits turned on again |
+| A visit with no request reported, more than booked, no long limit from the site, over 60% of one, or not finished in 10 minutes | The same |
+
+A page that doesn't open is only written down and stops nothing; end that visit with `trade.read()`.
+
+## Use it
+
+The owner turns visits on until a stated time: `python tools/trade_service.py visits --said "<the owner's words>" --until <UTC>`;
+`disable` ends them. Then, for each search, in one tab of the owner's Chrome:
+
+1. On `http://127.0.0.1:8377/`: `await trade.open({ by: "<thread>", what: "<why>", allowance: "<id>", search: {/* one of queries.json, or { history: true } */} })`.
+   It books the visit and opens the page. "too soon: wait N seconds" means wait and ask again.
+2. On the trade page: run all of [tools/trade_page.js](../tools/trade_page.js) with its first line set to that search. It reads what the page
+   shows and goes back to the service page.
+3. There: `await trade.read()` saves it and says what it cost. If the page failed, go back by hand and call the same.
+
+Later `python tools/trade_service.py result <visit> --out <folder>` on that computer, or `await trade.result(visit)`. `status` shows
+what is used, booked and free, every stop and every request.
+
+Never open a trade search page without a booked visit, or call the trade site from a script. Say who is asking when asked, and
+never add timing meant to look human.
+
+## Set it up (Windows, once, about five minutes)
+
+Only when the owner has said yes to installing it.
+
+1. `python tools/trade_service.py init --db C:\Users\<you>\poe2-trade\trade.sqlite`
+   makes an empty ledger, a key and a ready copy of the extension beside it. Use a folder that isn't synced to a cloud drive.
+2. Coming from the old request log: `python tools/trade_service.py carry-over <trade-requests.tsv>`.
+3. In Chrome open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick the `trade-extension` folder.
+4. Start it with Windows: press Win+R, open `shell:startup`, and make a shortcut there to
+   `pythonw.exe "<checkout>\tools\trade_service.py" serve --watch`. Double-click it once to start now.
+5. Open `http://127.0.0.1:8377/`: it should say visits are off.
+6. `allow` each purse, then `visits`. No visit starts before this.
+
+**Update:** run `init` again with the same `--db` (the ledger is kept), reload the extension, restart the service.
+**Remove:** delete the shortcut and the extension. The ledger stays until its owner deletes it.
+
+## Backups and repair
+
+The service copies the ledger to `backups/` beside it at start and daily, and keeps 14. If the file is lost or damaged,
+no visit starts: stop the service, run `restore <backup>`, start it. No visit starts for 6 hours after that, because
+requests made since the backup are unknown. Never start an empty ledger instead.
+
+## What it can't do
+
+- It can't see searches from another device or browser, such as an owner who trades in Firefox. The site's own count is the
+  check on that, and it is only read with a visit's first reply.
+- It can't stop someone who opens a trade page or writes their own request. `tools/check.py` refuses such code in this
+  repository, and a hook (`tools/trade_paths.py`) blocks such commands where the repository's hooks are loaded.
+  Claude project threads may not load them, so there the rule rests on instructions.
+- It can't look at the same listings again: the page has no such view. A narrow search, cheapest first, comes closest.
+- `trade_page.js` reads the page's own markup, so a redesign of the site breaks it. The tests use a pretend page.
+  It made 7 real visits on 2026-12-23 (4 cheapest first, 3 newest first); the first one's rows were compared with the page and matched.

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "poe2": {
+      "type": "stdio",
+      "command": "${POE2_PYTHON:-python}",
+      "args": ["${CLAUDE_PROJECT_DIR:-.}/tools/mcp_server.py"],
+      "env": { "PYTHONUTF8": "1" }
+    }
+  }
+}

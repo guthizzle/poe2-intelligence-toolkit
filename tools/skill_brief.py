@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Everything about one skill that a build needs, on one page: its numbers, what it says, and what else in the game speaks its words.
+
+  python tools/skill_brief.py "Cyclone"
+  python tools/skill_brief.py "Cyclone" --word "Rage"      also look for another word
+
+tools/task.py start build prints it for every skill the job names. It reads the 1.0 data in this repository, takes a second and
+needs no PoB.
+
+"Speaks its words" means: the skill's text uses a game term few things use, such as "Blood Stance" or "Frozen", and the gems,
+uniques and passives listed name the same term. That is where combinations are found. It is no proof that they work together,
+nor a full list: a term most of the game uses (hits, duration, area) is left out, and so is what works without naming it.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from functools import lru_cache
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_view  # noqa: E402
+import find  # noqa: E402
+import obtainable  # noqa: E402
+import tree_path  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+COMMON = 90       # a term this many things name says nothing about one skill
+SHOWN = 10        # names in one list
+LINES = 24        # lines of the skill's own text
+DEFINED = 170     # characters of a term's meaning
+NUMBERS = (("Damage", "dmg_mult_max"), ("Attack speed", "attack_speed_mult"), ("Use time", "cast_time"), ("Critical chance", "crit_chance"),
+           ("Cooldown", "cooldown"), ("Uses", "uses"), ("Cost", "cost_max"), ("Spirit", "spirit_max"))
+
+
+@lru_cache(None)
+def gem_text(file: str) -> str:
+    return (build_view.GEMS / file).read_text(encoding="utf-8")
+
+
+def said(row: dict) -> list[str]:
+    """The skill's text at its last level: a heading for each part, then its lines."""
+    text = gem_text(row["file"])
+    levels = re.findall(r"^## Level (\d+)\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    body = levels[-1][1] if levels else ""
+    quality = re.search(r"^## Quality.*?\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    out = [line for line in body.splitlines() if line.strip() and not line.startswith("- Undescribed")]
+    if quality:
+        out += ["*At 20% quality*", *(line for line in quality[1].splitlines() if line.startswith("- ") and "Undescribed" not in line)]
+    return [re.sub(r"\s+/\s+", " ", line) for line in out]
+
+
+@lru_cache(None)
+def everything() -> dict[str, list[tuple[str, str]]]:
+    """(name, text) of all gems, uniques and named passives of 1.0, by kind."""
+    out: dict[str, list[tuple[str, str]]] = {"skills": [], "supports": [], "uniques": [], "passives": []}
+    for r in obtainable.gem_rows():
+        if not obtainable.gem_gone(r) and obtainable.gem_known(r):
+            page = gem_text(r["file"])
+            levels = [m.start() for m in re.finditer(r"^## Level", page, re.M)]
+            out["supports" if r["kind"] == "support" else "skills"].append((r["name"], page[page.find("\n> "):levels[1] if len(levels) > 1 else None]))
+    gone = obtainable.uniques()[1]
+    with open(ROOT / "data" / "uniques" / "uniques.jsonl", encoding="utf-8") as f:
+        for u in map(json.loads, f):
+            if u["stats"] != "not-published" and u["name"].lower() not in gone:
+                out["uniques"].append((u["name"], find.unique_text(u)))
+    for n in tree_path.load_tree().values() if tree_path.TREE.exists() else ():  # a new copy has no PoB yet
+        if isinstance(n, dict) and tree_path.kind(n) in ("notable", "keystone") and n.get("name"):
+            out["passives"].append((str(n["name"]), "\n".join(tree_path.stats(n))))
+    return out
+
+
+@lru_cache(None)
+def terms() -> dict[str, str]:
+    """Game term -> what the game says it means. Empty in a copy without the keyword table."""
+    path = ROOT / "data" / "keywords" / "keywords.jsonl"
+    if not path.exists():
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return {k["term"]: k["text"] for k in map(json.loads, f) if len(k["term"]) > 3 and k["term"] != "Quality"}
+
+
+def pattern(term: str) -> re.Pattern:
+    stem = re.escape(re.sub(r"(ies|y|s)$", "", term) if len(term) > 5 else term)
+    return re.compile(rf"\b{stem}(ies|y|s|es|ed|ing)?\b", re.I)
+
+
+def naming(term: str) -> dict[str, list[str]]:
+    """Kind -> names of what names this term."""
+    p = pattern(term)
+    return {kind: list(dict.fromkeys(name for name, text in rows if p.search(text))) for kind, rows in everything().items()}
+
+
+def words_of(row: dict, extra: list[str]) -> list[tuple[str, dict[str, list[str]]]]:
+    """The game terms in the skill's text that few things share, rarest first."""
+    text = re.sub(r"`[^`]*`", "", gem_text(row["file"]))
+    text = re.sub(r"\b(\w+) or (\w+) (\w+?)s\b", r"\1 \3 or \2 \3", text[text.find("\n> "):])  # "Blood or Sand Stances"
+    stances = list(dict.fromkeys(re.findall(r"\b[A-Z][a-z]+ (?:Stance|Infusion)\b", text)))  # no term of their own; "Blood-Soaked" stands in for one
+    extra = [*extra, *stances, *(t for t, means in terms().items() if any(s in means for s in stances))]
+    found = []
+    for t in [*extra, *(t for t in terms() if pattern(t).search(text) and t.lower() != row["name"].lower())]:
+        got = {k: [n for n in v if n != row["name"]] for k, v in naming(t).items()}
+        size = sum(len(v) for v in got.values())
+        if t in extra or 0 < size <= COMMON:
+            found.append((t, got, size))
+    out, seen = [], set()
+    for t, got, _ in sorted(found, key=lambda x: (x[0] not in extra, x[2])):
+        same = json.dumps(got)
+        if same not in seen:  # "Blood Stance" and "Stance" may name the same things
+            seen.add(same)
+            out.append((t, got))
+    return out
+
+
+def ladder(name: str) -> list[str]:
+    """How many ladder characters use it, and which ascendancies."""
+    days = sorted(d for d in (ROOT / "data" / "ladder").iterdir() if (d / "by-ascendancy").is_dir())
+    if not days:
+        return []
+    who = []
+    for page in sorted((days[-1] / "by-ascendancy").glob("*.md")):
+        line = re.search(r"^- Main damage skills.*$", page.read_text(encoding="utf-8"), re.M)
+        n = re.search(rf"[:,] {re.escape(name)} (\d+)", line[0]) if line else None
+        if n:
+            who.append((int(n[1]), page.stem.replace("-", " ")))
+    return [f"{who_} {n}%" for n, who_ in sorted(who, reverse=True)[:5]]
+
+
+def brief(name: str, extra: list[str] = ()) -> str:
+    row = obtainable.gem_index()[name.lower()]
+    numbers = [f"{label} {row[key]}" for label, key in NUMBERS if row[key]]
+    out = [f"## {row['name']} ({row['gem_type']}; {row['tags']})", f"Used with: {row['weapons'] or 'any weapon'}. At level {row['max_level']}: {', '.join(numbers)}."]
+    why = obtainable.check_gem(name)
+    if why:
+        out.append(f"{why[0]}: {why[1]}")
+    about = re.search(r"^> (.*)$", gem_text(row["file"]), re.M)
+    out += [about[1] if about else "", *said(row)[:LINES]]
+    if who := ladder(row["name"]):
+        out.append(f"Main skill on the ladder for: {', '.join(who)} (share of the characters looked at in each ascendancy)")
+    out.append("\nWhat else names its rarer terms (a lead, not proof; read one with python tools/ask.py):")
+    for term, got in words_of(row, list(extra)):
+        out.append(f"- {term}: {terms().get(term, '').splitlines()[0][:DEFINED] if terms().get(term) else ''}")
+        out += [f"  {kind}: {', '.join(names[:SHOWN])}{f' and {len(names) - SHOWN} more' if len(names) > SHOWN else ''}" for kind, names in got.items() if names]
+    return "\n".join(line for line in out if line)
+
+
+def skills_in(text: str) -> list[str]:
+    """The active skills a sentence names, longest names first, so "Ice Shot" isn't also "Shot"."""
+    out, left = [], f" {text.lower()} "
+    for r in sorted((r for r in obtainable.gem_rows() if r["kind"] == "active" and r["source"] == "gem"), key=lambda r: -len(r["name"])):
+        p = re.compile(rf"(?<![\w']){re.escape(r['name'].lower())}(?![\w'])")
+        if p.search(left):
+            out.append(r["name"])
+            left = p.sub(" ", left)
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("skill")
+    ap.add_argument("--word", action="append", default=[], help="another game term to look for; may repeat")
+    a = ap.parse_args()
+    if a.skill.lower() not in obtainable.gem_index():
+        print(f"{a.skill}: no gem of that name in data/skill-gems-1_0", file=sys.stderr)
+        return 1
+    print(brief(a.skill, a.word))
+    return 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

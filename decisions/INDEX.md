@@ -1,0 +1,35 @@
+# Decisions
+
+`working` = in force, not explicitly confirmed by the owner. `accepted` = the owner confirmed it
+([governance/review.md](../governance/review.md)). A request that led
+to a decision is quoted in its Context, but is not a confirmation of the design.
+
+| Id | File | Status | Summary |
+|---|---|---|---|
+| 0001 | [0001-governing-structure.md](0001-governing-structure.md) | accepted | Repository layout: raw → sorted → curated pipeline, indexed folders, sub-projects in projects/. |
+| 0002 | [0002-game-version-tagging.md](0002-game-version-tagging.md) | accepted | Every research file states its game version; patches mark affected curated pages stale. |
+| 0003 | [0003-path-of-building-access.md](0003-path-of-building-access.md) | accepted | PoB PoE2 data is pinned by commit and fetched sparsely into vendor/; local install paths sit in local/paths.json. |
+| 0004 | [0004-lua-runtime-for-pob-skill-data.md](0004-lua-runtime-for-pob-skill-data.md) | accepted | tools/gem_catalogue.py loads PoB skill files with lupa because they are Lua code; check.py stays dependency-free. |
+| 0005 | [0005-poe2db-as-unique-source.md](0005-poe2db-as-unique-source.md) | accepted | Uniques come from a dated poe2db snapshot (raw jsonl) built into data/uniques; PoB 0.5.5 uniques are the 0.5 side. |
+| 0006 | [0006-item-mod-catalogue-sources.md](0006-item-mod-catalogue-sources.md) | accepted | Bases and mod pools come from RePoE/dat-export (client 1.0.0.4); spawn weights from a dated poe2db snapshot. |
+| 0007 | [0007-log-web-lookups-as-gaps.md](0007-log-web-lookups-as-gaps.md) | accepted | Agents log web fetches in gaps/lookups.md; gaps looked up twice go to status.md; check.py enforces it. |
+| 0008 | [0008-meta-snapshots.md](0008-meta-snapshots.md) | accepted | Dated poe.ninja builds snapshots land raw, build into data/ladder, and feed a new curated meta domain. |
+| 0009 | [0009-brief-every-agent.md](0009-brief-every-agent.md) | accepted | One brief in governance/agent-brief.md; a SubagentStart hook injects it; check.py guards the hook and custom agents. |
+| 0010 | [0010-build-craft-domain.md](0010-build-craft-domain.md) | accepted | Curated build-craft domain (gem jobs, supports by job, suggestion format); brief point 10 makes build threads use it. |
+| 0011 | [0011-data-driven-in-game-tests.md](0011-data-driven-in-game-tests.md) | accepted | Tests follow a protocol template with controls; Claude reads logs, clipboard, OCR and frames; memory reading is out. |
+| 0012 | [0012-full-juice-boss-model.md](0012-full-juice-boss-model.md) | accepted | tools/juice_boss.py models a 1.0 full-juice city map boss; every build thread scores TTK and max hit on it. |
+| 0013 | [0013-weight-notable-creators.md](0013-weight-notable-creators.md) | accepted | Notable creators' characters are captured by name and outweigh raw ladder counts (tier 1 = 2,000, tier 2 = 500). |
+| 0014 | [0014-build-experience-ledgers.md](0014-build-experience-ledgers.md) | accepted | ledgers/ holds verdicts, PoB-vs-game, combos, PoB deltas, upgrade prices, post-mortems, archetypes; tools/ledger.py. |
+| 0015 | [0015-learned-tree-weights.md](0015-learned-tree-weights.md) | accepted | tools/tree_weights.py learns node values from every PoB run (ledgers/pob-deltas); ladder share is only a prior. |
+| 0016 | [0016-automated-shopping-lists.md](0016-automated-shopping-lists.md) | accepted | tools/shopping_list.py makes a build's trade links per stage, resistances capped, with no trade searches. |
+| 0017 | [0017-prices-are-dated-snapshots.md](0017-prices-are-dated-snapshots.md) | accepted | Every price is a timed row under data/prices, never overwritten; the newest is used, averages are context. |
+| 0018 | [0018-pob-is-not-proof.md](0018-pob-is-not-proof.md) | accepted | PoB never proves something exists: builds must pass tools/obtainable.py, and searches use its allowed lists. |
+| 0019 | [0019-rare-prices-from-saved-listings.md](0019-rare-prices-from-saved-listings.md) | accepted | Price rares from saved listings first, then one broad search per slot; one request count for all threads and browsers. |
+| 0020 | [0020-listing-history-and-confidence.md](0020-listing-history-and-confidence.md) | accepted | Keep every look at a listing by its id, value rares only from strong matches, never call a missing listing sold. |
+| 0021 | [0021-working-decisions-and-pr-check.md](0021-working-decisions-and-pr-check.md) | accepted | Unreviewed pages are usable if labelled, unconfirmed decisions are "working", and GitHub runs check.py on every PR. |
+| 0022 | [0022-search-before-indexes.md](0022-search-before-indexes.md) | accepted | tools/find.py is the first step for any question; its index lives in memory, with no saved database or embeddings. |
+| 0023 | [0023-one-tool-layer-for-agents.md](0023-one-tool-layer-for-agents.md) | accepted | Ten read-only tools with one answer format for any AI client; command line first, MCP second; files stay the source. |
+| 0024 | [0024-one-door-to-the-trade-site.md](0024-one-door-to-the-trade-site.md) | working | Trade searches are visits to the site's own page, booked with one local service, counted by an extension; default off. |
+| 0025 | [0025-tools-keep-the-process.md](0025-tools-keep-the-process.md) | accepted | Every tool checks its version; one start and one finish command per job; a private log; receipts anyone can re-run. |
+| 0026 | [0026-rules-live-with-the-job.md](0026-rules-live-with-the-job.md) | accepted | CLAUDE.md keeps what always holds; build, craft, price and research rules moved to governance/jobs, shown by start. |
+| 0027 | [0027-secrets-section.md](0027-secrets-section.md) | accepted | Secrets have a library section of their own, with one page per major patch. |

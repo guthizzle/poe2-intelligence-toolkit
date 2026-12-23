@@ -1,0 +1,134 @@
+"""Receipts: proof that a finished result was measured and checked by the standard tools (decision 0025).
+
+tools/task.py finish writes them, and what delivers a build (tools/build_view.py, tools/shopping_list.py, tools/check.py)
+calls problem() before it does. A receipt for a build sits beside it, as <file name>.receipt.json; others go to the private
+folder. It holds the file's fingerprint, the toolkit and PoB versions, every loadout's numbers and every finding, so anyone
+can run it again: python tools/task.py verify <file>. Writing one by hand is possible and pointless: verify shows it.
+Reasons that excuse a finding sit in <file name>.reasons.json, as {"finding id": "reason"}; the part of an id before "@"
+covers every loadout. Stdlib only.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FORMAT = 1
+TOLERANCE = 0.001     # how far a number may move when a receipt is run again
+
+
+def beside(file: Path) -> Path:
+    return file.with_name(file.name + ".receipt.json")
+
+
+def reasons_file(file: Path) -> Path:
+    return file.with_name(file.name + ".reasons.json")
+
+
+def reasons(file: Path) -> dict[str, str]:
+    path = reasons_file(file)
+    if not path.exists():
+        return {}
+    try:
+        got = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise SystemExit(f"{path.name} is not valid JSON: {e}") from None
+    if not isinstance(got, dict) or not all(isinstance(v, str) and v.strip() for v in got.values()):
+        raise SystemExit(f'{path.name} must hold {{"finding id": "reason"}}')
+    return got
+
+
+def fingerprint(file: Path) -> str:
+    """The file's content, whatever line endings git gave it."""
+    return hashlib.sha256(file.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def pob_pin() -> str:
+    return json.loads((ROOT / "vendor" / "pob-poe2.lock").read_text(encoding="utf-8"))["commit"][:12]
+
+
+def seal(body: dict) -> str:
+    """A short id made from the whole content, so an edited receipt no longer matches its own id."""
+    text = json.dumps({k: v for k, v in body.items() if k != "id"}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
+
+
+def save(path: Path, body: dict) -> dict:
+    body["id"] = seal(body)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(body, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return body
+
+
+def read(path: Path) -> dict:
+    """A receipt's content. ValueError says what is wrong with it."""
+    body = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(body, dict) or body.get("format") != FORMAT:
+        raise ValueError("it is in another format")
+    if body.get("id") != seal(body):
+        raise ValueError("it was edited after it was made")
+    return body
+
+
+def problem(file: Path) -> str:
+    """Why this build has no valid receipt, or ''. Quick: nothing is measured again."""
+    path = beside(file)
+    if not path.exists():
+        return "it has no receipt"
+    try:
+        body = read(path)
+    except (OSError, ValueError) as e:
+        return f"its receipt can't be used: {e}"
+    if body.get("fingerprint") != fingerprint(file):
+        return "the file changed after its receipt was made"
+    if body.get("pob") != pob_pin():
+        return f"its receipt was made with another PoB version ({body.get('pob')}, now {pob_pin()})"
+    if not body.get("ok"):
+        return "its receipt lists failed checks: " + ", ".join(open_failures(body)[:6])
+    return ""
+
+
+def open_failures(body: dict) -> list[str]:
+    return [f["id"] for f in body.get("findings", []) if f["level"] == "fail" and not f.get("reason")]
+
+
+def require(files: list[Path], unchecked: str | None = None) -> None:
+    """Stop unless every build has a valid receipt. With a reason in `unchecked`, warn and carry on."""
+    bad = [f"{f.name}: {why}" for f in files if (why := problem(f))]
+    if not bad:
+        return
+    if unchecked:
+        print("\n".join(f"UNCHECKED: {b}" for b in bad), file=sys.stderr)
+        return
+    raise SystemExit("Not made, because a build needs a receipt first:\n  " + "\n  ".join(bad)
+                     + "\nRun: python tools/task.py finish build \"<file>\"\nOr show it as not checked: --unchecked \"<why>\"")
+
+
+def differences(old, new, where: str = "") -> list[str]:
+    """What changed between two sets of numbers. Tiny movements don't count."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        return [d for k in sorted(old.keys() | new.keys()) for d in differences(old.get(k), new.get(k), f"{where}.{k}".strip("."))]
+    if isinstance(old, list) and isinstance(new, list) and len(old) == len(new):
+        return [d for i, (a, b) in enumerate(zip(old, new)) for d in differences(a, b, f"{where}[{i}]")]
+    numbers = all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (old, new))
+    if old == new or numbers and abs(old - new) <= TOLERANCE * max(abs(old), abs(new), 1):
+        return []
+    return [f"{where}: receipt {old}, now {new}"]
+
+
+def line(body: dict) -> str:
+    """The one line to put beside a result."""
+    toolkit = body["toolkit"]
+    state = "version not checked" if toolkit["behind"] is None or not toolkit["checked"] else \
+        "current" if not toolkit["behind"] else f"{toolkit['behind']} library changes behind"
+    if toolkit.get("own_changes"):
+        state += ", with tools changed here"
+    excused = sum(1 for f in body["findings"] if f["level"] == "fail" and f.get("reason"))
+    failed = len(open_failures(body))
+    parts = [f"{len(body['loadouts'])} loadouts measured"] if body["loadouts"] else [f"{len(body['runs'])} commands can be run again"]
+    parts.append(f"{failed} checks FAILED" if failed else "no failed checks")
+    parts += [f"{excused} accepted with a reason"] if excused else []
+    parts += [f"skipped: {', '.join(body['skipped'])}"] if body["skipped"] else []
+    return f"Receipt {body['id']} ({body['subject']}): {', '.join(parts)}; {body['made']}, toolkit {toolkit['commit']} ({state})."

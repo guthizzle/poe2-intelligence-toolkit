@@ -1,0 +1,29 @@
+id: T-0045
+order: 2
+title: Do Shades copy Falling Thunder, and how long do they live beside a boss?
+minutes: 15
+build: Shade Thunder Gemling
+why: The build does about 21 to 27M if each Shade copies the slam at half damage, and about 11M if they don't. The game's text says they do, and nobody has shown it.
+need: A character that can wear Fidelio and a quarterstaff, with the Resonance passive.
+need: Falling Thunder and Sniper's Mark, both with no support gems. Grim Bargain and every other damage source switched off.
+need: A boss that stands fairly still and loses less than a tenth of its life to one slam.
+do: Slam the boss 8 times with a Shade beside you and 8 times without one, then let 5 Shades stand by the boss.
+means: The slam takes about half as much life again with one Shade: Shades copy it, and the build works as calculated.
+means: The slam takes the same life: Shades don't copy it, and I drop the build.
+
+copy thunder /Falling Thunder/ | Hover Falling Thunder and press Control C.
+copy mark /Sniper's Mark/ | Hover Sniper's Mark and press Control C.
+copy helmet /Fidelio/ | Hover Fidelio and press Control C.
+copy weapon /Item Class/ | Hover your quarterstaff and press Control C.
+shot tree | Open the passive tree and zoom out until all your passives show, then press F9.
+repeat 8
+do | Round {n} of {of}, with a Shade. Stand 3 metres from the boss with no Power Charges. Cast Sniper's Mark.
+rec 12 shade{n} boss,screen@20 | After the beep, hit the boss with the plain quarterstaff attack until smoke appears, then press Falling Thunder at once. Then only dodge.
+do | Round {n} of {of}, without a Shade. Wait until no Shade is left and you have no Power Charges. Cast Sniper's Mark.
+rec 20 alone{n} boss,screen@20 | After the beep, hit until smoke appears. Wait until the Shade is gone, hit once more to leave Stealth, then press Falling Thunder. Then only dodge.
+end
+repeat 5
+do | Shade life, {n} of {of}. Stand right beside the boss and cast Sniper's Mark.
+rec 14 life{n} boss,screen@20 | After the beep, hit until smoke appears. Then move away and don't attack until the recording ends.
+end
+do | Done.

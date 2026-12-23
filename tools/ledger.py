@@ -1,0 +1,472 @@
+#!/usr/bin/env python3
+"""Build-experience ledgers: what earlier build work taught, in rows agents query.
+
+Ledgers live in ledgers/<name>.jsonl, one JSON object per line; a ledger this
+copy doesn't keep in Git lives in the private data folder instead (tools/paths.py):
+`add` creates it there, one file per process, with long ids that can't clash. Every row has
+the common header (id, date, game_version, build, evidence, confidence, by)
+plus the fields of its ledger. Post-mortems and archetype templates are prose
+and live in ledgers/postmortems/ and ledgers/archetypes/ (checked by
+tools/check.py like any indexed folder). Rules: ledgers/README.md.
+
+Usage (from anywhere):
+  python tools/ledger.py fields <ledger>                 what a row needs
+  python tools/ledger.py add <ledger> --json '{...}'     validate, give id/date, append
+  python tools/ledger.py show <ledger> [--where k=v] [--grep text]
+  python tools/ledger.py pitch-check "<pitch or plan text>"
+        past verdicts and broken combos that match the text (run before pitching)
+  python tools/ledger.py corrections [--mechanic m]      PoB vs game, per mechanic; in-game measurements first
+  python tools/ledger.py value [--build b] [--by dps|ehp|rarity] upgrades ranked by % gain per divine
+  python tools/ledger.py index                           rewrite ledgers/INDEX.md counts
+
+Stdlib only. tools/check.py imports problems() from here.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import json
+import re
+import sys
+from pathlib import Path
+
+import known_by
+import paths
+from prices import LEAGUE, snapshots, this_league
+
+ROOT = Path(__file__).resolve().parent.parent
+DIR = ROOT / "ledgers"
+INDEX = DIR / "INDEX.md"
+
+COMMON = ["id", "date", "game_version", "build", "evidence", "confidence", "by"]
+OPTIONAL_COMMON = ["build_sha1", "pob_commit", "notes"]
+CONFIDENCE = {"measured", "pob-result", "confirmed", "likely", "unverified"}
+EVIDENCE = re.compile(r"^(R-\d{4}|S-\d{4}|T-\d{4}|PM-\d{4}|(V|PV|C|SP)-(\d{4}|\d{18})|PD-(\d{6}|\d{24})|"
+                      r"\d{4}|[a-z\-]+/[a-z0-9.\-]+|.+\.(md|xml|jsonl|tsv|csv|png|py))$")
+
+# Reason tags for verdicts. Add a tag here (with its meaning) before using it.
+TAGS = {
+    # why the owner rejected something
+    "clunky-setup": "needs a stance, setup step or ritual before it does its thing",
+    "weak-damage": "damage too low for 1.0 endgame",
+    "meta-boring": "safe ladder meta, nothing new",
+    "rehash": "a combo bolted onto an existing ladder build",
+    "item-gimmick": "the build is one item's trick, not an engine",
+    "not-a-build": "a scaling or charge trick without main skill, loop and defence",
+    "pieces-dont-interact": "the parts don't actually work together in 1.0 text",
+    "already-explored": "the owner has tried it already",
+    "wrong-support-job": "support picked by PoB DPS or name, not the skill's job",
+    "gap-not-filled": "drops a gem or skill without saying what now does its job",
+    "vague-tree": "tree change without node stats, what it replaces and points",
+    "uncapped-res": "fire, cold or lightning resistance below 75%",
+    "low-rarity": "under 100% increased item rarity",
+    "roll-priced": "budget leans on an item whose needed roll costs far more than its cheapest copy",
+    "weak-twink": "campaign stage not a full twink run: open support sockets, low support tiers or no bought uniques",
+    "file-spam": "new PoB file per idea instead of loadouts in one dev file",
+    "contacts-players": "needs whispering or trading with players directly",
+    "weak-bossing": "can't kill the full-juice map boss easily",
+    "slow-mapping": "mapping speed too low",
+    "levelling-refunds": "levelling stages take passives and refund them later (gold), beyond one full respec",
+    "support-for-sustain": "spends a main-skill support slot on Efficiency/Mana Leech instead of solving mana with items",
+    "planner-out-of-points": "in-game planner lists more passives than the level gives",
+    "many-buttons": "too many buttons to press while mapping for the investment (build feel)",
+    # what the owner likes
+    "trigger-engine": "skills fired by triggers (CoC, Cast on Ailment, Spellslinger...)",
+    "resource-loop": "remnant, infusion or charge loops that feed damage or sustain",
+    "extreme-stat": "one stat pushed to an extreme (mana, poison speed, exposure)",
+    "off-class": "a skill played on a class that normally doesn't",
+    "cross-system": "an interaction across systems nobody runs",
+    "max-power": "the strongest option this league, damage first",
+    "simple-mapping": "few buttons while mapping, ideally one (build feel)",
+}
+VERDICTS = {"picked", "liked", "neutral", "rejected"}
+VERDICT_KINDS = {"pitch", "build", "advice", "support", "tree", "item", "process", "taste"}
+PV_BASIS = {"in-game-test", "game-text", "player-report", "pob-source"}
+PV_STATUS = {"measured", "known-miss", "config-trap"}
+COMBO_RESULT = {"works", "broken", "partial"}
+PD_KIND = {"passive-cluster", "support", "gear-mod"}
+
+LEDGERS = {
+    "verdicts": {
+        "prefix": "V-", "digits": 4,
+        "summary": "The owner's verdicts on pitches, builds and advice, with reason tags; checked before every pitch.",
+        "fields": {"subject": str, "kind": str, "verdict": str, "tags": list, "quote": str,
+                   "lesson": str, "watch": list},
+        "enums": {"kind": VERDICT_KINDS, "verdict": VERDICTS},
+    },
+    "predictions": {
+        "prefix": "PV-", "digits": 4,
+        "summary": "PoB's number vs the game's, per mechanic: measured tests and known PoB misses, with corrections.",
+        "fields": {"mechanic": str, "skill": str, "pob": (int, float, type(None)), "game": (int, float, type(None)),
+                   "unit": str, "basis": str, "status": str, "correction": str},
+        "optional": {"test": str},
+        "enums": {"basis": PV_BASIS, "status": PV_STATUS},
+    },
+    "combos": {
+        "prefix": "C-", "digits": 4,
+        "summary": "Skill, support, unique and tree interactions checked to work, half-work or be broken in 1.0.",
+        "fields": {"pieces": list, "claim": str, "result": str, "why": str},
+        "enums": {"result": COMBO_RESULT},
+    },
+    "pob-deltas": {
+        "prefix": "PD-", "digits": 6,
+        "summary": "PoB's DPS/eHP change from one passive cluster, support or gear mod, with its context and cost.",
+        "fields": {"change_kind": str, "key": str, "name": str, "method": str, "context": (list, dict),
+                   "cost": dict, "baseline": dict, "delta": dict},
+        "enums": {"change_kind": PD_KIND},
+    },
+    "stat-prices": {
+        "prefix": "SP-", "digits": 4,
+        "summary": "One upgrade's gain (PoB DPS/eHP %) and its price in divines, so cheap gains come first.",
+        "fields": {"change": str, "slot": str, "delta": dict},
+        "optional": {"price_key": dict, "price": dict, "pd": str, "roll": str},
+    },
+}
+OWN_DIGITS = {n: 24 if n == "pob-deltas" else 18 for n in LEDGERS}  # ids of rows in the private folder (paths.new_number)
+
+
+WITHOUT_ROLL = {f"SP-000{n}" for n in range(1, 7)}  # written before `roll` existed; their `change` is read instead
+
+
+# ---------------------------------------------------------------- reading
+
+def path(name: str) -> Path:
+    """Where a ledger is: in Git when it is kept there, else in the private folder (it may not exist yet)."""
+    kept = DIR / f"{name}.jsonl"
+    return kept if kept.exists() else paths.private("ledgers", kept.name)
+
+
+def shown(name: str) -> str:
+    """A ledger's place in words that give away no private path."""
+    return f"ledgers/{name}.jsonl" if path(name).parent == DIR else f"your private ledgers/{name}.jsonl"
+
+
+def none_yet(name: str) -> str:
+    """What to say when a ledger doesn't exist, so that an empty answer is never read as "nothing against it"."""
+    return "" if paths.parts(path(name)) else f"No {name} saved yet ({shown(name)}); add one with: python tools/ledger.py add {name}."
+
+
+def rows(name: str) -> list[dict]:
+    out = []
+    for n, line in enumerate((x for p in paths.parts(path(name)) for x in p.read_text(encoding="utf-8").splitlines()), 1):
+        if line.strip():
+            try:
+                out.append(json.loads(line) | {"_line": n})
+            except ValueError as e:
+                out.append({"_line": n, "_error": str(e)})
+    return out
+
+
+def row_problems(name: str, r: dict) -> list[str]:
+    spec = LEDGERS[name]
+    out = []
+    if "_error" in r:
+        return [f"not valid JSON ({r['_error']})"]
+    for k in COMMON:
+        if k not in r or r[k] in ("", None):
+            out.append(f"missing '{k}'")
+    if r.get("id") and not re.fullmatch(re.escape(spec["prefix"]) + r"(\d{%d}|\d{%d})" % (spec["digits"], OWN_DIGITS[name]), str(r["id"])):
+        out.append(f"id must look like {spec['prefix']}{'0' * (spec['digits'] - 1)}1")
+    if r.get("date") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(r["date"])):
+        out.append("date must be YYYY-MM-DD")
+    if r.get("confidence") and r["confidence"] not in CONFIDENCE:
+        out.append(f"confidence must be one of {sorted(CONFIDENCE)}")
+    ev = r.get("evidence")
+    if ev is not None and (not isinstance(ev, list) or not ev):
+        out.append("evidence must be a non-empty list")
+    elif isinstance(ev, list):
+        for e in ev:
+            if not isinstance(e, str) or not EVIDENCE.match(e):
+                out.append(f"evidence item {e!r} is not an id or file path")
+    for k, typ in spec["fields"].items():
+        if k not in r:
+            out.append(f"missing '{k}'")
+        elif not isinstance(r[k], typ):
+            out.append(f"'{k}' has the wrong type")
+    for k, allowed in spec.get("enums", {}).items():
+        if k in r and r[k] not in allowed:
+            out.append(f"'{k}' must be one of {sorted(allowed)}")
+    if name == "verdicts":
+        for t in r.get("tags", []):
+            if t not in TAGS:
+                out.append(f"unknown tag {t!r} (add it to TAGS in tools/ledger.py first)")
+    if name == "predictions" and r.get("status") == "measured":
+        if not r.get("test") or r.get("basis") != "in-game-test":
+            out.append("a measured row needs basis in-game-test and a test id")
+        if not isinstance(r.get("pob"), (int, float)) or not isinstance(r.get("game"), (int, float)):
+            out.append("a measured row needs numeric pob and game")
+    problem = known_by.row_problem(r)
+    if problem:
+        out.append(problem)
+    if name == "stat-prices" and not (r.get("price_key") or r.get("price")):
+        out.append("needs price_key (data/prices lookup) or price {divine, source}")
+    if name == "stat-prices" and not str(r.get("roll") or "").strip() and r.get("id") not in WITHOUT_ROLL:
+        out.append("missing 'roll': the roll or version the gain needs, such as '+5 to Level of all Curse Skills', or 'any' when every copy gives it")
+    return out
+
+
+def problems(own: bool = False) -> list[str]:
+    """What is wrong with the ledgers in Git, or with your own ones in the private folder."""
+    out = []
+    if not DIR.exists():
+        return ["ledgers/: missing"]
+    known = set(LEDGERS)
+    for f in sorted(DIR.glob("*.jsonl")):
+        if f.stem not in known:
+            out.append(f"ledgers/{f.name}: unknown ledger (add it to LEDGERS in tools/ledger.py)")
+    for name in LEDGERS:
+        if (path(name).parent != DIR) != own:
+            continue
+        seen: set[str] = set()
+        for r in rows(name):
+            where = f"{shown(name)}:{r['_line']}"
+            for p in row_problems(name, r):
+                out.append(f"{where}: {p}")
+            rid = r.get("id")
+            if rid in seen:
+                out.append(f"{where}: duplicate id {rid}")
+            seen.add(rid)
+    if own:
+        return out
+    want = render_counts()
+    text = INDEX.read_text(encoding="utf-8") if INDEX.exists() else ""
+    if want not in text:
+        out.append("ledgers/INDEX.md: ledger counts out of date; run python tools/ledger.py index")
+    return out
+
+
+# ---------------------------------------------------------------- writing
+
+def next_id(name: str) -> str:
+    spec = LEDGERS[name]
+    if path(name).parent != DIR:
+        return f"{spec['prefix']}{paths.new_number(OWN_DIGITS[name])}"
+    nums = [int(r["id"][len(spec["prefix"]):]) for r in rows(name)
+            if str(r.get("id", "")).startswith(spec["prefix"]) and r["id"][len(spec["prefix"]):].isdigit()]
+    return f"{spec['prefix']}{(max(nums) + 1 if nums else 1):0{spec['digits']}d}"
+
+
+def add(name: str, row: dict) -> dict:
+    row = dict(row)
+    row.setdefault("id", next_id(name))
+    row.setdefault("date", dt.date.today().isoformat())
+    bad = row_problems(name, row)
+    if any(r.get("id") == row["id"] for r in rows(name)):
+        bad.append(f"id {row['id']} already used")
+    if bad:
+        raise SystemExit(f"{name}: row rejected:\n  " + "\n  ".join(bad))
+    ordered = {k: row[k] for k in COMMON if k in row} | {k: v for k, v in row.items() if k not in COMMON}
+    path(name).parent.mkdir(parents=True, exist_ok=True)
+    with paths.adding(path(name)).open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(ordered, ensure_ascii=False) + "\n")
+    write_index()
+    return ordered
+
+
+def render_counts() -> str:
+    lines = ["| Ledger | File | Rows | Last row | Summary |", "|---|---|---|---|---|"]
+    for name, spec in LEDGERS.items():
+        if path(name).parent != DIR:  # rows of your own never change a file in Git
+            lines.append(f"| {name} | {name}.jsonl in your private data folder | - | - | {spec['summary']} |")
+            continue
+        rs = [r for r in rows(name) if "_error" not in r]
+        last = max((r.get("date", "") for r in rs), default="-")
+        link = f"[{name}.jsonl]({name}.jsonl)"
+        lines.append(f"| {name} | {link} | {len(rs)} | {last or '-'} | {spec['summary']} |")
+    return "\n".join(lines)
+
+
+def write_index() -> None:
+    text = INDEX.read_text(encoding="utf-8")
+    start = text.index("<!-- counts:start -->") + len("<!-- counts:start -->")
+    end = text.index("<!-- counts:end -->")
+    INDEX.write_text(text[:start] + "\n" + render_counts() + "\n" + text[end:], encoding="utf-8", newline="\n")
+
+
+# ---------------------------------------------------------------- queries
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9']+", text.lower()) if len(w) > 2}
+
+
+def pitch_check(text: str) -> list[tuple[str, dict]]:
+    low = text.lower()
+    words = _words(text)
+    hits = []
+    for r in rows("verdicts"):
+        watch = [w.lower() for w in r.get("watch", [])]
+        matched = [w for w in watch if (w in low if " " in w or "-" in w else w in words)]
+        if matched:
+            hits.append(("verdict", r | {"_matched": matched}))
+    for r in rows("combos"):
+        if r.get("result") == "works":
+            continue
+        pieces = [p.lower() for p in r.get("pieces", [])]
+        matched = [p for p in pieces if p in low]
+        if len(matched) >= min(2, len(pieces)):
+            hits.append(("combo", r | {"_matched": matched}))
+    return hits
+
+
+def corrections(mechanic: str | None = None) -> list[dict]:
+    """PoB's gaps by mechanic. Each in-game measurement stands alone as one test: they are never averaged."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows("predictions"):
+        if mechanic and r.get("mechanic") != mechanic:
+            continue
+        groups.setdefault(r.get("mechanic", "?"), []).append(r)
+    out = []
+    for m, rs in sorted(groups.items()):
+        tests = [{"id": r["id"], "test": known_by.captures()[claim.raw[0]], "tests": 1, "capture": claim.raw[0], "pob": r["pob"],
+                  "game": r["game"], "unit": r["unit"], "game_over_pob": round(r["game"] / r["pob"], 3) if r.get("pob") else None}
+                 for r in rs for claim in [known_by.for_row("predictions", r)] if claim.label == known_by.MEASURED]
+        out.append({"mechanic": m, "rows": len(rs), "in_game_measurements": tests,
+                    "known_by": {r["id"]: str(known_by.for_row("predictions", r)) for r in rs},
+                    "corrections": sorted({r["correction"] for r in rs})})
+    out.sort(key=lambda g: not g["in_game_measurements"])
+    return out
+
+
+# "27 div for this roll" in a row's `change`: a price the owner gave for the exact version it describes.
+ROLL_PRICE = re.compile(r"(\d+(?:\.\d+)?) div for this roll", re.I)
+
+
+def latest_prices() -> tuple[str, list[dict]]:
+    """(name of this league's newest poe.ninja snapshot, its priced rows)."""
+    snaps = snapshots()
+    if not snaps:
+        return "", []
+    out = []
+    with (snaps[-1] / "prices.tsv").open(encoding="utf-8", newline="") as fh:
+        for r in csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE):
+            try:
+                out.append(r | {"divine": float(r.get("divine") or "")})
+            except ValueError:
+                continue
+    return snaps[-1].name, out
+
+
+def names_a_version(change: str, item: str) -> bool:
+    """True if `change` asks for more than any copy of the item: a roll, a level, one of several mods.
+
+    What it replaces ("instead of ...") and a remark in brackets without a number don't count.
+    """
+    text = re.sub(r"\([^()\d]*\)", " ", change)
+    text = re.split(r"\binstead of\b", text, flags=re.I)[0]
+    return re.sub(re.escape(item), " ", text, flags=re.I).strip(" .,;:") != ""
+
+
+def price_of(r: dict, snapshot: str, prices: list[dict]) -> tuple[float | None, str]:
+    """(divines, where from) for one stat-prices row; None and the reason if its price isn't known."""
+    given = r.get("price") or {}
+    said = ROLL_PRICE.search(r["change"])
+    typed = isinstance(given.get("divine"), (int, float))
+    if (typed or said) and not this_league(r["date"]):
+        return None, f"its price is from {r['date']}, before {LEAGUE}"
+    if typed:
+        return given["divine"], given.get("source") or f"given in {r['id']}"
+    if said:
+        return float(said[1]), f"given for this roll in {r['id']}, {r['date']}"
+    k = r.get("price_key") or {}
+    page, name = k.get("page", ""), k.get("name", "")
+    # poe.ninja lists a unique at its cheapest copy, whatever it rolled.
+    roll = r.get("roll")
+    if page.startswith("unique-") and (roll.strip().lower() != "any" if roll else names_a_version(r["change"], name)):
+        return None, "no price for this exact roll or version (poe.ninja only has the cheapest copy of any roll)"
+    hits = [p for p in prices if p["page"] == page and p["name"] == name
+            and all(str(k[f]) == (p.get(f) or "") for f in ("base", "corrupted") if f in k)]
+    if not hits:
+        return None, f"not in data/prices/{snapshot}" if snapshot else "no saved prices"
+    best = min(hits, key=lambda p: p["divine"])
+    return best["divine"], f"data/prices/{snapshot}" + (f" ({best['base']})" if best.get("base") else "")
+
+
+def value(build: str | None = None, by: str = "dps") -> list[dict]:
+    snapshot, prices = latest_prices()
+    k = f"{by}_pct_per_divine"
+    out = []
+    for r in rows("stat-prices"):
+        if build and r.get("build") != build:
+            continue
+        div, src = price_of(r, snapshot, prices)
+        gain = r["delta"].get(f"{by}_pct")
+        out.append({"id": r["id"], "build": r["build"], "change": r["change"], "slot": r["slot"], **({"roll": r["roll"]} if r.get("roll") else {}),
+                    "delta": r["delta"], "divine": div,
+                    k: round(gain / div, 2) if div and isinstance(gain, (int, float)) else None,
+                    "price_source": src})
+    out.sort(key=lambda x: (x[k] is None, -(x[k] or 0)))
+    return out
+
+
+# ---------------------------------------------------------------- CLI
+
+def _show(r: dict) -> str:
+    return json.dumps({k: v for k, v in r.items() if not k.startswith("_")}, ensure_ascii=False)
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    f = sub.add_parser("fields"); f.add_argument("ledger", choices=LEDGERS)
+    a = sub.add_parser("add"); a.add_argument("ledger", choices=LEDGERS); a.add_argument("--json", required=True)
+    s = sub.add_parser("show"); s.add_argument("ledger", choices=LEDGERS)
+    s.add_argument("--where", action="append", default=[]); s.add_argument("--grep")
+    p = sub.add_parser("pitch-check"); p.add_argument("text")
+    c = sub.add_parser("corrections"); c.add_argument("--mechanic")
+    v = sub.add_parser("value"); v.add_argument("--build"); v.add_argument("--by", default="dps", help="delta key without _pct: dps, ehp, rarity, res...")
+    sub.add_parser("index")
+    sub.add_parser("tags")
+    args = ap.parse_args(argv)
+
+    if args.cmd == "fields":
+        spec = LEDGERS[args.ledger]
+        print("common:", ", ".join(COMMON), "| optional:", ", ".join(OPTIONAL_COMMON))
+        print("fields:", ", ".join(spec["fields"]), "| optional:", ", ".join(spec.get("optional", {})) or "-")
+        for k, allowed in spec.get("enums", {}).items():
+            print(f"{k}: {' | '.join(sorted(allowed))}")
+        print("confidence:", " | ".join(sorted(CONFIDENCE)))
+    elif args.cmd == "tags":
+        for t, d in TAGS.items():
+            print(f"{t}: {d}")
+    elif args.cmd == "add":
+        print(_show(add(args.ledger, json.loads(args.json))))
+    elif args.cmd == "show":
+        for r in rows(args.ledger):
+            if all(str(r.get(k)) == val or (isinstance(r.get(k), list) and val in r[k])
+                   for k, val in (w.split("=", 1) for w in args.where)):
+                if not args.grep or args.grep.lower() in _show(r).lower():
+                    claim = known_by.for_row(args.ledger, r)
+                    print(_show(r | {"known_by": str(claim)} if claim else r))
+    elif args.cmd == "pitch-check":
+        hits = pitch_check(args.text)
+        if none_yet("verdicts"):
+            print(none_yet("verdicts") + " Only broken combos were checked.")
+        elif not hits:
+            print("No past verdict or broken combo matches. Still read ledgers/README.md 'Before you pitch'.")
+        for kind, r in hits:
+            if kind == "verdict":
+                print(f"{r['id']} {r['verdict'].upper()} {r['subject']} [{', '.join(r['tags'])}] "
+                      f"matched {r['_matched']}: {r['lesson']}")
+            else:
+                print(f"{r['id']} COMBO {r['result'].upper()} {' + '.join(r['pieces'])}: {r['claim']}")
+    elif args.cmd == "corrections":
+        if none_yet("predictions"):
+            print(none_yet("predictions"))
+        for g in corrections(args.mechanic):
+            print(json.dumps(g, ensure_ascii=False))
+    elif args.cmd == "value":
+        if none_yet("stat-prices"):
+            print(none_yet("stat-prices"))
+        for x in value(args.build, args.by):
+            print(json.dumps(x, ensure_ascii=False))
+    elif args.cmd == "index":
+        write_index()
+        print(render_counts())
+    return 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main(sys.argv[1:]))

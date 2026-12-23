@@ -1,0 +1,506 @@
+#!/usr/bin/env python3
+"""Does everything in this build exist in 1.0? Path of Building is a calculator, not proof.
+
+The owner (2026-12-22): PoB contains many things that are not in the game. PoB keeps
+removed supports, dead uniques and old modifier tiers so that old builds still
+open. This tool compares a build with the harness's own 1.0 data instead:
+
+  gems       data/skill-gems-1_0 (flagged from the official 1.0.0 notes, R-0005)
+  uniques    data/uniques, plus the ones PoB itself marks "No longer obtainable"
+  bases      data/item-bases, runes included
+  runes      the ones PoB's own data marks "Limited to: 1", worn twice in one item set
+  modifiers  data/item-mods/pools: every line on a rare or magic item must be able
+             to roll on that base, at that size
+  passives   the 1.0 tree: every allocated node, and every anointed notable
+
+Usage:
+  python tools/obtainable.py <build.xml | in-game.build> [...] [--json]
+  python tools/obtainable.py --allowed supports|skills|uniques|bases|notables [--no-conditional]
+
+FAIL         not in 1.0, or the item can't roll it. Exit code 1.
+UNCONFIRMED  the harness has no data on it. Fill the gap before relying on it.
+LOOK         it exists, but works for one named skill or costs over 100 divines (saved prices, when this copy has them).
+--allowed prints the names a search or optimiser may pick from, one per line.
+--no-conditional drops supports tagged Payoff or Trigger: PoB scores them as if
+their condition (broken armour, an ignite, a Frenzy Charge gained) always held.
+Existing isn't working: check that the build meets a support's condition.
+
+Items with a "Unique ID" line came out of the game, so their modifiers are trusted.
+Not checked: roll ranges on uniques, and how many prefixes, suffixes and crafted mods an
+item has (tools/affix_check.py does that), and the passives in .build files. Stdlib only.
+"""
+import argparse
+import csv
+import json
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
+from functools import lru_cache
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pob_sync  # noqa: E402
+import prices  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+POB = pob_sync.folder() / "src"
+# Named one by one in the 1.0.0 notes; the client export still lists them.
+REMOVED_BASES = {"Stout Crossbow", "Legacy of Kingsguard"}
+REMOVED_BASE_PATTERN = re.compile(r"\bVision Rune$")
+# Lines that are item state, not modifiers.
+STATE = {"Corrupted", "Twice Corrupted", "Mirrored", "Sanctified", "Split", "Unidentified"}
+ONE_SKILL = {"Prism of Belief"}  # "+(1-3) to Level of all <one skill> Skills" in the game and in PoB (Uniques/Special/Generated.lua)
+DEAR = 100  # divines
+NUMBER = re.compile(r"\((-?[\d.]+)\s*(?:-|—|to)\s*(-?[\d.]+)\)|(?<![\w.])[+-]?(\d+(?:\.\d+)?)")
+
+
+RADIUS = re.compile(r"^(?:Notable|Small) Passive Skills in Radius also grant ", re.I)
+
+
+def shape(text):
+    """Text with numbers as #, and each number's (low, high)."""
+    text = RADIUS.sub("", text)  # pool files leave this out on Time-Lost jewels
+    nums = [(float(a), float(b)) if a else (float(c), float(c)) for a, b, c in NUMBER.findall(text)]
+    return re.sub(r"[^a-z#%]+", " ", NUMBER.sub("#", text.lower())).strip(), nums
+
+
+# --- runes ------------------------------------------------------------------
+@lru_cache(None)
+def limited_runes(src=POB):
+    """{rune, idol or soul core: how many one character may wear}. PoB shows the limit in its tooltip and doesn't enforce it."""
+    try:
+        text = (Path(src) / "Data/ModRunes.lua").read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    blocks = re.findall(r'^\t\["(.+?)"\] = \{\n(.*?)^\t\},', text, re.M | re.S)
+    return {name: int(m[1]) for name, body in blocks if (m := re.search(r"\blimit = (\d+)", body))}
+
+
+@lru_cache(None)
+def shared_runes():
+    """{rune: the kind one character may wear one of, such as Ancient Augment}, from the Limit column of data/item-mods/socketables.md."""
+    try:
+        rows = (Path(__file__).resolve().parent.parent / "data/item-mods/socketables.md").read_text(encoding="utf-8").replace("\\|", "/").splitlines()
+    except OSError:
+        return {}
+    cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows if r.startswith("|")]
+    return {c[0]: m[1] for c in cells if len(c) > 5 and (m := re.fullmatch(r"1 (\D+)", c[3]))}
+
+
+def too_many_runes(root):
+    """[(item set, rune, reason)]. The second weapon set is left out: whether its runes count isn't known."""
+    texts, out = {i.get("id"): i.text or "" for i in root.iter("Item")}, []
+    for item_set in root.iter("ItemSet"):
+        worn = Counter()
+        for slot in item_set.iter("Slot"):
+            if "Swap" not in (slot.get("name") or ""):
+                worn.update(re.findall(r"^\s*Rune: (.+?)\s*$", texts.get(slot.get("itemId"), ""), re.M))
+        out += [(item_set.get("title") or "Default", rune, f"worn {n} times, limited to {limited_runes()[rune]}")
+                for rune, n in worn.items() if n > limited_runes().get(rune, n)]
+        kinds = {}
+        for rune in worn:
+            if rune in shared_runes():
+                kinds.setdefault(shared_runes()[rune], []).append(rune)
+        out += [(item_set.get("title") or "Default", " and ".join(sorted(names)), f"worn together, limited to one {kind} in all")
+                for kind, names in kinds.items() if len(names) > 1]
+    return out
+
+
+# --- gems -------------------------------------------------------------------
+@lru_cache(None)
+def gem_rows():
+    with open(ROOT / "data/skill-gems-1_0/gems.csv", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def gem_gone(row):
+    """Why this gem can't be had in 1.0, or None."""
+    if row["notes_1_0"] == "unobtainable":
+        return "can no longer be obtained (1.0.0 notes)"
+    if row["data_status"].startswith("legacy"):
+        return "marked legacy in PoB"
+    if "marked unused" in row["data_status"]:
+        return "marked unused in the client"
+    return None
+
+
+def gem_known(row):
+    """False for a row that is only a name: an old name, or a gem whose text nobody has published."""
+    return not row["data_status"].startswith(("unknown", "old name"))
+
+
+@lru_cache(None)
+def gem_index():
+    out = {}
+    for r in gem_rows():
+        out[r["name"].lower()] = r
+        out.setdefault(r["name_1_0"].lower(), r)
+    return out
+
+
+@lru_cache(None)
+def gem_ids():
+    """In-game metadata id (both spellings PoB keeps) -> gem name."""
+    out = {}
+    text = (POB / "Data" / "Gems.lua").read_text(encoding="utf-8")
+    for m in re.finditer(r'^\t\["(Metadata/[^"]+)"\] = \{(.*?)^\t\},', text, re.S | re.M):
+        name = re.search(r'\bname = "([^"]*)"', m[2])
+        if name:
+            out[m[1]] = name[1]
+            alias = re.search(r'gameId = "([^"]*)"', m[2])
+            if alias:
+                out.setdefault(alias[1], name[1])
+    return out
+
+
+def check_gem(name):
+    """(level, reason) for a problem, or None. `name` as PoB shows it."""
+    row = gem_index().get(re.sub(r"^(Companion|Spectre|Soul Crystal): .*", r"\1: {0}", name).lower())
+    if row is None:
+        return "UNCONFIRMED", "not in data/skill-gems-1_0"
+    why = gem_gone(row)
+    return ("FAIL", why) if why else None
+
+
+# --- uniques, bases, passives ----------------------------------------------
+@lru_cache(None)
+def uniques():
+    """(names in 1.0, names PoB marks as gone)"""
+    with open(ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
+        live = {json.loads(line)["name"].lower() for line in f}
+    gone = set()
+    for path in (POB / "Data" / "Uniques").rglob("*.lua"):
+        for block in re.split(r"\[\[", path.read_text(encoding="utf-8"))[1:]:
+            block = block.split("]]")[0].strip()
+            if "Source: No longer obtainable" in block:
+                gone.add(block.split("\n")[0].strip().lower())
+    return live, gone
+
+
+@lru_cache(None)
+def unique_bases():
+    with open(ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
+        return {u["name"].lower(): u["base_type"] for u in map(json.loads, f) if u["base_type"]}
+
+
+@lru_cache(None)
+def bases():
+    """Base name -> mod pool (bases that exist in 1.0)."""
+    out = {}
+    with open(ROOT / "data/item-bases/bases.jsonl", encoding="utf-8") as f:
+        for line in f:
+            b = json.loads(line)
+            if b["name"] not in REMOVED_BASES and not REMOVED_BASE_PATTERN.search(b["name"]):
+                out.setdefault(b["name"], set()).add(b.get("mod_pool"))
+    return out
+
+
+@lru_cache(None)
+def tree():
+    """(node ids, notable names) of the 1.0 passive tree."""
+    text = (POB / "TreeData" / "1_0" / "tree.lua").read_text(encoding="utf-8")
+    ids = set(re.findall(r"\bskill=(\d+)", text))
+    notables = set()
+    for block in re.split(r"\n\t\t\[\d+\]=\{", text):
+        name = re.search(r'\n\t\t\tname="([^"]*)"', block)
+        # Anoint-only passives (Zarokh's Gift) are hidden sockets, not notables.
+        if name and ("isNotable=true" in block or 'aliasPassiveSocket="DeliriumAnoint' in block):
+            notables.add(name[1])
+    return ids, notables
+
+
+# --- modifiers --------------------------------------------------------------
+@lru_cache(None)
+def pool(name):
+    """Mod pool -> {line shape: [(section, family, number ranges, mod id)]}."""
+    out = defaultdict(list)
+    path = ROOT / "data/item-mods/pools" / f"{name}.md"
+    if not path.exists():
+        return out
+    section, texts = "", mod_texts()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            section = re.sub(r"\s*\(\d+\)$", "", line[3:])
+        elif line.startswith("|") and "(poe2db only)" in line:  # liquid emotions etc., no client id
+            text = line.split("|")[5].strip()
+            for part in re.split(r"\s/\s", text):
+                key, nums = shape(part)
+                out[key].append((section, text, nums, text))
+        elif line.startswith("|"):
+            for mod in re.findall(r"`([^`]+)`", line):
+                if mod in texts:
+                    family, text = texts[mod]
+                    for part in re.split(r"\n|\s/\s", text):
+                        key, nums = shape(part)
+                        out[key].append((section, family, nums, mod))
+    return out
+
+
+@lru_cache(None)
+def mod_texts():
+    out = {}
+    with open(ROOT / "data/item-mods/mods.jsonl", encoding="utf-8") as f:
+        for line in f:
+            m = json.loads(line)
+            out[m["id"]] = (m["family"], m["text"])
+    return out
+
+
+def allowed_section(section, text):
+    """Is this pool section open to this item?"""
+    tag = re.match(r"special: (\w+) tag", section)
+    if tag:  # Chronomancy, Decay... modifiers need the rune that unlocks them.
+        return f"can roll {tag[1]}" in text.lower()
+    return True
+
+
+def check_line(line, pool_name, text, corrupted=False):
+    key, nums = shape(line)
+    rows = [r for r in pool(pool_name).get(key, []) if r[0].startswith("corrupt") == corrupted]
+    if not rows:
+        return "FAIL", "this base can't roll it"
+    open_rows = [r for r in rows if allowed_section(r[0], text)]
+    if not open_rows:  # the rune may have been replaced after the craft
+        tag = re.match(r"special: (\w+) tag", rows[0][0])
+        return "UNCONFIRMED", f"only rolls while a 'Can roll {tag[1].title()} modifiers' rune is socketed"
+    if any(all(have[0] <= top[1] for have, top in zip(nums, r[2])) for r in open_rows):
+        return None
+    best = defaultdict(float)  # one line can be two modifiers added together
+    for _, family, tops, _ in open_rows:
+        best[family] = max([best[family]] + [t[1] for t in tops])
+    if nums and max(n[0] for n in nums) <= sum(sorted(best.values())[-2:]) and len(best) > 1:
+        return None
+    best_mod = max(open_rows, key=lambda r: [t[1] for t in r[2]])
+    text = mod_texts().get(best_mod[3], ("", best_mod[3]))[1].replace("\n", " / ")
+    return "FAIL", f"above the highest roll on this base: {text}"
+
+
+def check_item(raw):
+    """[(level, thing, reason)] for one PoB item text."""
+    lines = [x.strip() for x in raw.strip().splitlines() if x.strip()]
+    if not lines or not lines[0].startswith("Rarity:"):
+        return []
+    rarity, out = lines[0].split(":")[1].strip(), []
+    for line in lines:
+        rune = re.match(r"Rune: (.+)", line)
+        if rune and rune[1] != "None" and rune[1] not in bases():
+            out.append(("FAIL" if removed_base(rune[1]) else "UNCONFIRMED", rune[1], "rune not in data/item-bases"))
+        anoint = re.search(r"Allocates (.+)$", line)
+        if anoint and anoint[1] not in tree()[1]:
+            out.append(("FAIL", line, "no such notable on the 1.0 tree"))
+    title = lines[1]
+    picked = {x.split(": ")[1] for x in lines if re.match(r"Selected (Alt )?Variant", x)}
+    lines = [x for x in lines if not (v := re.search(r"\{variant:([\d,]+)\}", x)) or picked & set(v[1].split(","))]
+    live, gone = uniques()
+    # A build script may write a unique as a rare so that PoB takes its lines as they are. Another base means a real rare.
+    if rarity in ("UNIQUE", "RELIC") or len(lines) > 2 and lines[2] == unique_bases().get(title.lower()):
+        if title.lower() in gone:
+            out.append(("FAIL", title, "unique no longer obtainable (PoB's own note)"))
+        elif title.lower() not in live:
+            out.append(("UNCONFIRMED", title, "unique not in data/uniques"))
+        return out
+    if any(x.startswith("Unique ID:") for x in lines):
+        return out  # exported from the game, so it exists (it may still carry a pre-1.0 roll)
+    base = lines[2] if rarity == "RARE" and len(lines) > 2 else title
+    if base not in bases():  # magic items carry their affix names: "Seething Ultimate Life Flask of X"
+        inside = [b for b in bases() if re.search(rf"\b{re.escape(b)}\b", base)]
+        if not inside:
+            return out + [("FAIL" if removed_base(base) else "UNCONFIRMED", base, "base not in data/item-bases")]
+        base = max(inside, key=len)
+    count = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), None)
+    pools = [p for p in bases()[base] if p]
+    if count is None or not pools:
+        return out
+    split = count + 1 + int(lines[count].split(":")[1])
+    for i, line in enumerate(lines[count + 1:], count + 1):
+        text = re.sub(r"\{[^}]*\}", "", line).strip()
+        if not text or text in STATE or "{rune}" in line or text.startswith("Allocates "):
+            continue
+        if i < split and ("{enchant}" not in line or "Corrupted" not in lines):
+            continue  # the base's own implicit
+        found = [check_line(text, p, raw, corrupted=i < split) for p in pools]
+        if None not in found:
+            out.append((found[0][0], f"{base}: {text}", found[0][1]))
+    return out
+
+
+def removed_base(name):
+    return name in REMOVED_BASES or bool(REMOVED_BASE_PATTERN.search(name))
+
+
+# --- whole builds -----------------------------------------------------------
+def check_xml(path, gems_only=False):
+    root, hits = ET.parse(path).getroot(), defaultdict(set)
+
+    def add(kind, where, found):
+        if found:
+            hits[(found[0], kind, found[1], found[2])].add(where)
+
+    ids = gem_ids()
+    for group in root.iter("SkillSet"):
+        for gem in group.iter("Gem"):
+            name = ids.get(gem.get("gemId")) or gem.get("nameSpec") or ""
+            bad = check_gem(name) if name else None
+            if bad:
+                add("gem", group.get("title") or "Default", (bad[0], name, bad[1]))
+    if gems_only:
+        return hits
+    where = defaultdict(set)
+    for item_set in root.iter("ItemSet"):
+        for slot in item_set.iter("Slot"):
+            where[slot.get("itemId")].add(item_set.get("title") or "Default")
+    for spec in root.iter("Spec"):
+        title = spec.get("title") or "Default"  # what PoB calls a set without a name
+        for socket in spec.iter("Socket"):
+            where[socket.get("itemId")].add(title)
+        if spec.get("treeVersion") != "1_0":
+            add("tree", title, ("FAIL", f"tree version {spec.get('treeVersion')}", "not the 1.0 tree"))
+            continue
+        for node in filter(None, (spec.get("nodes") or "").split(",")):
+            if node not in tree()[0]:
+                add("passive", title, ("FAIL", f"node {node}", "not on the 1.0 tree"))
+    for item in root.iter("Item"):
+        for found in check_item(item.text or "") if item.get("id") in where else []:
+            for title in where[item.get("id")]:
+                add("item", title, found)
+    for title, rune, why in too_many_runes(root):
+        add("rune", title, ("FAIL", rune, why))
+    return hits
+
+
+def cautions(path, book=None):
+    """{(thing, why): loadouts} for items that exist but are easy to misjudge: they work for one named skill, or cost a fortune."""
+    root, out = ET.parse(path).getroot(), defaultdict(set)
+    book = book or prices.Book()
+    worn = defaultdict(set)
+    for holder in [*root.iter("ItemSet"), *root.iter("Spec")]:
+        for slot in [*holder.iter("Slot"), *holder.iter("Socket")]:
+            worn[slot.get("itemId")].add(holder.get("title") or "Default")
+    for item in root.iter("Item"):
+        lines = [re.sub(r"\{[^}]*\}", "", x).strip() for x in (item.text or "").strip().splitlines()]
+        if item.get("id") not in worn or len(lines) < 2:
+            continue
+        title, where = lines[1], worn[item.get("id")]
+        unique = lines[0] in ("Rarity: UNIQUE", "Rarity: RELIC")
+        roll = None
+        for line in lines[2:]:
+            m = re.fullmatch(r"\+(\d+) to Level of all (?:(.+) )?Skills", line)
+            if not m:
+                continue
+            if (m[2] or "").lower() in gem_index():
+                roll = m[1]
+                out[title, f"works for {m[2]} only: \"{line}\""] |= where
+            elif title in ONE_SKILL and not m[2]:
+                roll = m[1]
+                out[title, "each one is for one named skill, so this line is a different item: name the skill"] |= where
+        paid = dearest(book, title, roll) if unique else None
+        if paid and paid[0] >= DEAR:
+            out[title, f"costs about {paid[0]:,.0f} divines ({paid[1]})"] |= where
+    return dict(out)
+
+
+def dearest(book, title, roll=None):
+    """(divines, which price) from the saved prices, or None. A unique with its own roll is priced by that roll."""
+    if roll:
+        rows = [k for k in book.rows if k.startswith(f"{title} +{roll} ".lower())]
+        if rows:
+            key = max(rows, key=lambda k: book.rows[k]["time"])
+            return book.price(key), f"asked for {book.rows[key]['key']}, {book.rows[key]['time']:%Y-%m-%d}"
+    key = next((k for k in book.rows if k.startswith("unique-") and k.endswith("/" + title.lower())), None)
+    return (book.price(key), f"poe.ninja, {book.rows[key]['time']:%Y-%m-%d}") if key else None
+
+
+def check_ingame(path, gems_only=False):
+    """An in-game .build file: gem ids, and the items it names."""
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    hits, ids = defaultdict(set), gem_ids()
+
+    def walk(value):
+        if isinstance(value, dict):
+            for v in value.values():
+                walk(v)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v)
+        elif isinstance(value, str) and re.match(r"Metadata/Items/Gems?/", value):
+            name = ids.get(value)
+            bad = check_gem(name) if name else ("UNCONFIRMED", "gem id not in PoB's list")
+            if bad:
+                hits[(bad[0], "gem", name or value, bad[1])].add("build")
+
+    walk(data.get("skills", []))
+    if gems_only:
+        return hits
+    for slot in data.get("inventory_slots", []):
+        head = re.match(r"<rgb\(175, 96, 37\)>\{<b>\{([^\n}]+)", slot.get("additional_text", ""))
+        if head:
+            for level, thing, why in check_item(f"Rarity: UNIQUE\n{head[1]}"):
+                hits[(level, "item", thing, why)].add("build")
+    return hits
+
+
+def check_file(path, gems_only=False):
+    return (check_ingame if str(path).endswith(".build") else check_xml)(path, gems_only)
+
+
+def warn(path):
+    """For other tools: name what 1.0 doesn't have, on stderr, and carry on."""
+    for (level, kind, thing, why), _ in sorted(check_file(path).items()):
+        if level == "FAIL":
+            print(f"WARNING: {os.path.basename(path)}: {kind} {thing}: {why}", file=sys.stderr)
+
+
+def allowed(kind, conditional=True):
+    if kind in ("supports", "skills"):
+        want = {"support"} if kind == "supports" else {"active", "spirit", "meta"}
+        return sorted(r["name"] for r in gem_rows() if r["kind"] in want and not gem_gone(r)
+                      and (conditional or not re.search("payoff|trigger", r["tags"], re.I))
+                      and gem_known(r) and r["pob_change"] != "not in PoB")
+    if kind == "uniques":
+        with open(ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
+            return sorted(u["name"] for u in map(json.loads, f) if u["stats"] != "not-published" and u["name"].lower() not in uniques()[1])
+    return sorted(bases()) if kind == "bases" else sorted(tree()[1])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("builds", nargs="*")
+    ap.add_argument("--allowed", choices=["supports", "skills", "uniques", "bases", "notables"])
+    ap.add_argument("--no-conditional", action="store_true")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    if not (POB / "Data" / "Gems.lua").exists():
+        sys.exit(f"PoB data not found under {POB} (python tools/pob_sync.py)")
+    if a.allowed:
+        names = allowed(a.allowed, not a.no_conditional)
+        print(json.dumps(names) if a.json else "\n".join(names))
+        if hidden := sorted(set(allowed(a.allowed)) - set(names)) if a.no_conditional else []:
+            print(f"left out, tagged Payoff or Trigger (some work without a condition, so read the text of one you need): {', '.join(hidden)}", file=sys.stderr)
+        return
+    if not a.builds:
+        ap.error("name a build file, or use --allowed")
+    failed, report = False, {}
+    for path in a.builds:
+        hits = sorted((*k, sorted(v)) for k, v in check_file(path).items())
+        report[path] = [dict(zip(("level", "kind", "name", "why", "loadouts"), h)) for h in hits]
+        fails = sum(h[0] == "FAIL" for h in hits)
+        failed |= fails > 0
+        if not a.json:
+            name = os.path.basename(path)
+            print(f"{'FAIL' if fails else 'OK'}: {name}: {fails} not in 1.0, {len(hits) - fails} unconfirmed")
+            for level, kind, thing, why, where in hits:
+                print(f"  {level} {kind}: {thing}: {why} [{len(where)} loadout{'s' * (len(where) != 1)}]")
+            for (thing, why), where in {} if name.endswith(".build") else sorted(cautions(path).items()):
+                print(f"  LOOK item: {thing}: {why} [{len(where)} loadout{'s' * (len(where) != 1)}]")
+    if a.json:
+        print(json.dumps(report, indent=1))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        main()

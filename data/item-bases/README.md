@@ -1,0 +1,63 @@
+---
+id: D-item-bases
+title: Item bases, 1.0.0
+summary: Every 1.0.0 item base (2270): class, level, attributes, defences/damage, implicits, tags, mod pool.
+game_version: 1.0.0c
+rows: 2270
+source: R-0601 (RePoE client export 1.0.0.5.3) via tools/item_catalogue_build.py; decision 0006
+updated: 2026-12-23
+---
+
+> **The tables are not in Git.** `python tools/setup_toolkit.py` builds them on your machine from Path of Building
+> ([governance/setup.md](../../governance/setup.md)). Counts, sources and samples on this page describe the fuller build from client data;
+> a Path of Building build has slightly fewer rows, and mod weights are mostly unknown in it.
+
+Companion: [../item-mods/README.md](../item-mods/README.md) (what each pool can roll).
+
+## Look things up without loading the set
+
+| You know | Open |
+|---|---|
+| The base name | grep it in [names.md](names.md): class, requirement, pool link |
+| The class | [by-class/INDEX.md](by-class/INDEX.md), then one class file (base stats, implicit, tags, pool, id) |
+| Everything about one base | `grep '"name": "<Name>"' bases.jsonl` |
+
+`names.md` is 200 KB: grep it, don't read it.
+
+## Coverage
+
+- 1952 equippable or craftable bases in 39 classes: weapons, armour, shields, foci, quivers,
+  jewellery, flasks, charms, jewels, waystones (Map), tablets, relics, fishing rod, plus 318
+  socketables (runes, soul cores, idols; class `Augment`, effects in
+  [../item-mods/socketables.md](../item-mods/socketables.md)).
+- Release state `released` or `unique_only` (the Golden demigod bases, Timeless Jewel).
+  Currency, gems, quest items, fragments, cosmetics and hidden items are left out.
+- Some names repeat (marked `*` in names.md): e.g. two Golden Blade bases, quest or league
+  variants of body armours. Each row keeps its client id.
+- The hidden 1.0 two-hand sword bases are here (Covetous Blade, Primordial Blade).
+
+## Schema (`bases.jsonl`)
+
+| Field | Meaning |
+|---|---|
+| id | Client metadata path |
+| name, item_class, class_name | e.g. `Broadsword`, `One Hand Sword`, `One Hand Swords` |
+| domain | Mod domain (`item`, `flask`, `misc` jewels, `area` waystones, `tablet`, `sanctum_relic`) |
+| release_state | `released` or `unique_only` |
+| drop_level | Level it starts dropping |
+| requirements | level, strength, dexterity, intelligence |
+| properties | Base stats as the client has them: armour/evasion/energy_shield/ward {min,max}, physical_damage_min/max, attack_time (ms), critical_strike_chance (1/100 %), range, block, movement_speed (1/100 %), flask charges and recovery |
+| implicits | `[{id, text}]` (some implicits have no display text, e.g. the sword parry display mod) |
+| tags | Spawn tags (decide the mod pool) |
+| size | Inventory width, height |
+| grants | Granted skill or buff, when the base has one |
+| mod_pool | Pool slug in `data/item-mods/pools/` |
+| duplicate_name | true when another base shares the name |
+
+## How it is built and refreshed
+
+Built together with D-item-mods; see [../item-mods/README.md](../item-mods/README.md).
+
+## Known wrong rows
+
+- **Infernal Crossbow**: listed items show about 18-106 physical plus 10-57 fire, not 29-164 physical (R-0565, S-0540).

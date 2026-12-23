@@ -1,0 +1,1011 @@
+-- Headless PoB server for the harness (tools/pob_headless.py starts it).
+-- Run from PoB's src/ folder. Reads one JSON command per stdin line and
+-- answers one line "@@ <json>" on stdout (PoB's own chatter has no prefix).
+--   {"cmd":"load","path":"<build.xml>"}        -> context, allocated nodes, base metrics
+--   {"cmd":"eval","add":[ids],"remove":[ids]}  -> metrics with those nodes changed
+--   {"cmd":"loadout","name":"<title>","level":N} -> switch the loaded file to a loadout (no reload)
+--   {"cmd":"saved_form"}                       -> the stats and config settings PoB would save for this loadout
+--   {"cmd":"describe"}                         -> socket groups with their gems, item slots with raw text
+--   {"cmd":"item_text","unique":"<name>"} or {...,"base":"<name>","mods":[..],"runes":[..]} -> the item's text (no build needed)
+--   {"cmd":"text"}                             -> the loaded build as the text PoB would save
+--   {"cmd":"loadouts"}                         -> names of the file's loadouts
+--   {"cmd":"view"}                             -> the loadout as PoB shows it: item tooltips, gems, passives, damage sources
+--   {"cmd":"show","name":"<skill>"}            -> look at this skill, so that costs are its own; metrics
+--   {"cmd":"settings","all":true}              -> config settings that differ from PoB's defaults, or all of them with their choices
+--   {"cmd":"unread"}                           -> lines of worn items, passives and custom modifiers PoB can't read
+--   {"cmd":"conditions"}                       -> yes-or-no settings that are off, and the passives waiting for one
+--   {"cmd":"tree"}                             -> every main-tree node position and connection (for drawing)
+--   {"cmd":"swap", ...changes}                 -> metrics with gems/items/nodes changed, then undone
+--   {"cmd":"apply", ...changes}                -> same changes kept; becomes the new base
+--     changes: "gems":[{"group":G,"index":I,"name":..,"level":..,"quality":..} or {..,"remove":true}]
+--              (a gem in another's place keeps that gem's level and quality unless given its own)
+--              "items":[{"slot":"Ring 1","raw":"<item text>"}]  ("raw":"" empties the slot)
+--              "attributes":[{"id":N,"to":"Strength"}]  (an attribute passive's pick)
+--              "add"/"remove": node ids (swap only)
+--   {"cmd":"planner","name":"<title>"}         -> that loadout as PoB's exporter writes it for the in-game planner, plus item levels
+--   {"cmd":"quit"}
+-- Node changes use PoB's own calculator override (the one its tree tooltips
+-- use), so nothing is written back to the build.
+
+-- "Slam Skills you use yourself" don't include a slam that a totem uses, but PoB gives it their Aftershock chance too.
+-- PoB reads its modifier lines while it starts, so its reader is wrapped as soon as it exists.
+setmetatable(_G, { __newindex = function(t, k, v)
+	rawset(t, k, v)
+	if k ~= "modLib" then return end
+	setmetatable(v, { __newindex = function(lib, name, f)
+		if name ~= "parseMod" then return rawset(lib, name, f) end
+		rawset(lib, name, function(line, ...)
+			local mods, extra = f(line, ...)
+			if mods and type(line) == "string" and line:lower():find("slam skills you use yourself", 1, true) then
+				for _, mod in ipairs(mods) do
+					if mod.name == "AftershockChance" then table.insert(mod, { type = "SkillType", skillType = SkillType.UsedByTotem, neg = true }) end
+				end
+			end
+			return mods, extra
+		end)
+	end })
+end })
+dofile("HeadlessWrapper.lua")
+setmetatable(_G, nil)
+local json = require("dkjson")
+
+local calc, base
+
+local function out(t) io.write("@@ ", json.encode(t), "\n") io.flush() end
+
+-- NaN and infinity have no JSON form; a change that produces one is no use to a caller
+local function num(x) return type(x) == "number" and x == x and math.abs(x) ~= math.huge and x or 0 end
+
+-- Held skills whose cost a second rises with attack or cast speed (Cyclone, Flameblast): PoB reads that line and doesn't apply it.
+-- The factor is what the speed modifiers come to now, moved along with the speed in the output being judged. The skill's own
+-- modifiers (Cyclone: 230% more, 35% less with two weapons) are left out: with them all the cost would triple, and which of
+-- them the game counts hasn't been measured. Leaving out the "less" makes the cost higher, never lower, than it may be.
+local held_factor = setmetatable({}, { __mode = "k" })
+local function held_cost(o)
+	local env, now = build.calcsTab.mainEnv, build.calcsTab.mainOutput
+	local ms = env and env.player and env.player.mainSkill
+	local effect = ms and ms.activeEffect
+	local level = effect and effect.grantedEffectLevel
+	if not (level and level.cost and level.cost.ManaPerMinute) or num(now.Speed) <= 0 or num(o.Speed) <= 0 then return 1 end
+	local scales = false
+	for _, set in ipairs(effect.grantedEffect.statSets or {}) do
+		for _, stat in ipairs(set.stats or {}) do
+			if stat == "attack_speed_modifiers_apply_to_over_time_cost" or stat == "cast_speed_modifiers_apply_to_over_time_cost" then scales = true end
+		end
+	end
+	if not scales then return 1 end
+	if not held_factor[ms] then
+		local cfg = ms.weapon1Cfg or ms.skillCfg
+		local factor = calcLib.mod(ms.skillModList, cfg, "Speed")
+		for _, own in ipairs(ms.skillModList:Tabulate("MORE", cfg, "Speed")) do
+			if own.mod.source == "Skill:" .. effect.grantedEffect.id then factor = factor / (1 + own.value / 100) end
+		end
+		held_factor[ms] = factor
+	end
+	return held_factor[ms] * o.Speed / now.Speed
+end
+
+local watched = {}   -- names of skills whose own numbers come with every answer, for tools/fight_average.py
+
+-- PoB's numbers for a skill as the one looked at. limit and areas are set for skills PoB caps by how many can lie on the ground at
+-- once: more casts than keep those up add nothing.
+local function skill_row(o, ms)
+	local limit, areas = 0, 1
+	if ms and ms.skillData.curseZoneLimit then -- the same sum as frogRate in CalcTriggers.lua
+		limit = ms.skillData.curseZoneLimit + ms.skillModList:Sum("BASE", ms.skillCfg, "SkillLimit")
+		areas = (1 + 2 * (ms.skillData.spellCascadesPerSide or 0)) * (o.Repeats or 1)
+	end
+	return { mana = num(o.ManaCost), speed = num(o.Speed), cooldown = num(o.Cooldown), use_time = num(o.Time), duration = num(o.Duration), limit = num(limit), areas = num(areas) }
+end
+
+-- The skills of a socket group, in the order PoB picks from. It leaves the list empty for the weapon set that isn't in use: its gems then.
+local function skills_of(group)
+	local names = {}
+	for i, skill in ipairs(group.displaySkillList or {}) do names[i] = skill.activeEffect.grantedEffect.name end
+	if not names[1] then
+		for _, gem in ipairs(group.gemList) do
+			local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+			if effect and not effect.support then names[#names + 1] = effect.name end
+		end
+	end
+	return names
+end
+
+local function watch(override)
+	local rows, main = {}, build.mainSocketGroup
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		for n, name in ipairs(group.enabled and skills_of(group) or {}) do
+			if watched[name] and not rows[name] then
+				local was = group.mainActiveSkill
+				build.mainSocketGroup, group.mainActiveSkill = i, n
+				pcall(function()
+					local env = build.calcsTab.calcs.initEnv(build, "CALCULATOR", override or {})
+					env.triggerSourceCache = {}
+					build.calcsTab.calcs.perform(env, true)
+					local ms = env.player.mainSkill
+					if ms.activeEffect.grantedEffect.name == name then rows[name] = skill_row(env.player.output, ms) end
+				end)
+				build.mainSocketGroup, group.mainActiveSkill = main, was
+			end
+		end
+	end
+	return rows
+end
+
+local function metrics(o, override)
+	local held = held_cost(o)
+	local dps = num(o.FullDPS)
+	if dps <= 0 then dps = num(o.CombinedDPS) end
+	return {
+		dps = dps, hit_dps = num(o.TotalDPS), dot_dps = num(o.TotalDotDPS),
+		ehp = num(o.TotalEHP), life = num(o.Life), es = num(o.EnergyShield),
+		phys_max_hit = num(o.PhysicalMaximumHitTaken), fire_max_hit = num(o.FireMaximumHitTaken),
+		armour = num(o.Armour), evasion = num(o.Evasion),
+		mana = num(o.Mana), spirit = num(o.Spirit),
+		fire_res = num(o.FireResist), cold_res = num(o.ColdResist),
+		lightning_res = num(o.LightningResist), chaos_res = num(o.ChaosResist),
+		-- before the cap: what gear choices have to add up to
+		fire_res_total = num(o.FireResistTotal), cold_res_total = num(o.ColdResistTotal),
+		lightning_res_total = num(o.LightningResistTotal),
+		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed),
+		crit = num(o.CritChance),
+		mana_cost_ps = num(o.ManaPerSecondCost) * held, mana_cost = num(o.ManaCost), duration = num(o.Duration), mana_regen = num(o.ManaRegenRecovery),
+		mana_leech = num(o.ManaLeechGainRate), mana_unreserved = num(o.ManaUnreserved),
+		life_cost_ps = num(o.LifePerSecondCost) * held, life_regen = num(o.LifeRegenRecovery),
+		life_leech = num(o.LifeLeechGainRate), spirit_unreserved = num(o.SpiritUnreserved),
+		str = num(o.Str), dex = num(o.Dex), int = num(o.Int),
+		req_str = num(o.ReqStr), req_dex = num(o.ReqDex), req_int = num(o.ReqInt),
+		rarity = (num(o.EffectiveLootRarityMod) - 1) * 100,
+		skills = next(watched) and watch(override) or nil,
+	}
+end
+
+-- How much of each damage type the skill in this output hits for.
+local function hit_types(o)
+	local dmg = {}
+	local src = (o.MainHand and next(o.MainHand)) and o.MainHand or o
+	for _, d in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
+		dmg[d:lower()] = num(src[d .. "HitAverage"]) + num(src[d .. "Max"])
+	end
+	return dmg
+end
+
+local function context()
+	local o = build.calcsTab.mainOutput
+	local env = build.calcsTab.mainEnv
+	local ms = env and env.player and env.player.mainSkill
+	local names = {}
+	for k, v in pairs(SkillType) do names[v] = k end
+	local types = {}
+	if ms then for t in pairs(ms.skillTypes or {}) do types[#types + 1] = names[t] end end
+	table.sort(types)
+	local dmg = hit_types(o)
+	return {
+		main_skill = ms and ms.activeEffect and ms.activeEffect.grantedEffect.name or "",
+		skill_types = types,
+		class = build.spec.curClassName or "",
+		ascendancy = build.spec.curAscendClassName or "",
+		level = build.characterLevel,
+		damage = dmg,
+		ailment_dps = { poison = num(o.PoisonDPS), bleed = num(o.BleedDPS), ignite = num(o.IgniteDPS) },
+		crit = num(o.CritChance),
+		minion = (ms and ms.minion) and true or false,
+	}
+end
+
+local function nodeset(ids)
+	local s = {}
+	for _, id in ipairs(ids or {}) do
+		s[build.spec.nodes[id] or error("no passive with id " .. tostring(id) .. " in tree " .. build.spec.treeVersion, 0)] = true
+	end
+	return next(s) and s or nil
+end
+
+local function rebase()
+	calc = build.calcsTab:GetMiscCalculator()
+	base = metrics(build.calcsTab.mainOutput)
+	return base
+end
+
+-- The <Build> attributes of a PoE2 build file. PoB itself answers a bad file with its default level 1 Ranger.
+local function build_attributes(text)
+	if not text:find("%S") then error("the file is empty", 0) end
+	local ok, xml, err = pcall(common.xml.ParseXML, text)
+	if not ok or err or type(xml) ~= "table" then
+		error("not a readable build file, it may be cut off (" .. tostring(ok and err or xml) .. ")", 0)
+	end
+	local root = xml[1]
+	if type(root) ~= "table" or not root.elem then error("not a Path of Building file", 0) end
+	if root.elem == "PathOfBuilding" then error("this is a Path of Exile 1 build, not a PoE2 one", 0) end
+	if root.elem ~= "PathOfBuilding2" then error("not a PoE2 Path of Building file (its root is <" .. root.elem .. ">)", 0) end
+	for _, node in ipairs(root) do
+		if type(node) == "table" and node.elem == "Build" then
+			if not node.attrib.className or not tonumber(node.attrib.level) then error("its <Build> has no class or no level", 0) end
+			return node.attrib
+		end
+	end
+	error("it has no <Build> section", 0)
+end
+
+local function load_file(text, name)
+	calc = nil -- a refused file must not leave the last build answering
+	local want = build_attributes(text)
+	__mainObject__.promptMsg = nil
+	loadBuildFromXML(text, name)
+	if __mainObject__.promptMsg then error("PoB could not load it: " .. tostring(__mainObject__.promptMsg):gsub("%^%d", ""):gsub("%s+", " "), 0) end
+	local class, level = build.spec.curClassName, build.characterLevel
+	-- with automatic levels PoB works the level out from the passives
+	if class ~= want.className or (level ~= tonumber(want.level) and want.characterLevelAutoMode ~= "true") then
+		error(("PoB read it as a level %s %s, but the file says level %s %s"):format(level, class, want.level, want.className), 0)
+	end
+end
+
+-- The numbers and settings PoB would write for the loadout it is on, under the names its files use.
+local function saved_form()
+	local xml, stats, inputs = {}, {}, {}
+	build:Save(xml)
+	for _, node in ipairs(xml) do
+		if node.elem == "PlayerStat" then stats[node.attrib.stat] = tonumber(node.attrib.value) end
+	end
+	for k, v in pairs(build.configTab.configSets[build.configTab.activeConfigSetId].input) do inputs[k] = tostring(v) end
+	return { ok = true, stats = stats, inputs = inputs }
+end
+
+-- Building an Item parses its text; candidates repeat across a run, so keep them.
+local itemCache = {}
+local function parse_item(raw)
+	local item = itemCache[raw]
+	if not item then
+		item = new("Item"):Item(raw)
+		if not item.base then error("item text not understood: " .. raw:sub(1, 80)) end
+		item:BuildModList()
+		itemCache[raw] = item
+	end
+	return item
+end
+
+local function grants_skills(item)
+	return item and item.grantedSkills and #item.grantedSkills > 0 or false
+end
+
+local NEW_GEM = { level = 1, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1, corrupted = false, corruptLevel = 0 }
+
+-- Put gem and item changes into the loaded build. Returns an undo function and
+-- whether PoB must rebuild its socket groups (an item that grants a skill came or went).
+local function change(c)
+	local undo, rebuild = {}, false
+	local function revert() for i = #undo, 1, -1 do undo[i]() end end
+	local ok, err = pcall(function()
+		local byGroup = {}
+		for _, g in ipairs(c.gems or {}) do
+			byGroup[g.group] = byGroup[g.group] or {}
+			table.insert(byGroup[g.group], g)
+		end
+		for gi, list in pairs(byGroup) do
+			local group = assert(build.skillsTab.socketGroupList[gi], "no socket group " .. gi)
+			local old, gems = group.gemList, {}
+			for i, gem in ipairs(old) do gems[i] = gem end
+			local drop = {}
+			for _, g in ipairs(list) do
+				if g.remove then
+					assert(gems[g.index], "no gem at index " .. g.index)
+					drop[g.index] = true
+				else
+					assert(g.index <= #gems + 1, "gem index leaves a hole")
+					local gem, was = {}, gems[g.index]
+					for k, v in pairs(NEW_GEM) do gem[k] = v end
+					local same = was and was.nameSpec == g.name
+					if same then -- everything else about it stays too: skill part, corruption, count
+						for k, v in pairs(was) do gem[k] = v end
+						gem.supportEffect, gem.displayEffect = nil, nil
+					end
+					gem.nameSpec = g.name
+					gem.level = g.level or was and was.level or 1
+					gem.quality = g.quality or was and was.quality or 0
+					for _, k in ipairs({ "statSet", "statSetCalcs", "skillMinionSkillStatSetIndexLookup", "skillMinionSkillStatSetIndexLookupCalcs" }) do
+						gem[k] = same and was[k] and copyTable(was[k]) or {}
+					end
+					gems[g.index] = gem
+				end
+			end
+			local kept = {}
+			for i, gem in ipairs(gems) do if not drop[i] then kept[#kept + 1] = gem end end
+			undo[#undo + 1] = function() group.gemList = old end
+			group.gemList = kept
+			build.skillsTab:ProcessSocketGroup(group)
+			for _, gem in ipairs(kept) do
+				if gem.errMsg then error(gem.errMsg, 0) end
+				-- PoB only marks socketed supports in a full build pass; its support counts
+				-- (attribute requirements, "majority red supports") read the mark.
+				local effect = gem.gemData and gem.gemData.grantedEffect
+				if effect and effect.support and not gem.supportEffect then
+					gem.supportEffect = { grantedEffect = effect, level = gem.level, quality = gem.quality,
+						srcInstance = gem, gemData = gem.gemData, superseded = false, isSupporting = {} }
+				end
+				-- Blasphemy's reservation reads which curses the full pass linked.
+				if effect and effect.name == "Blasphemy" then rebuild = true end
+			end
+		end
+		local tab = build.itemsTab
+		for i, it in ipairs(c.items or {}) do
+			local slot = assert(tab.slots[it.slot], "no item slot " .. tostring(it.slot))
+			local oldId, item = slot.selItemId, it.raw ~= "" and parse_item(it.raw) or nil
+			-- a jewel with a radius changes the passives around it, a plain one only adds its lines
+			for _, jewel in pairs(slot.nodeId and { tab.items[oldId] or false, item or false } or {}) do
+				assert(not jewel or not jewel.jewelRadiusIndex, "a jewel with a radius changes the tree: reload the build instead")
+			end
+			rebuild = rebuild or grants_skills(tab.items[oldId]) or grants_skills(item)
+			local id = 0
+			if item then
+				id = 900000 + i
+				while tab.items[id] do id = id + 1000 end
+				tab.items[id] = item
+			end
+			undo[#undo + 1] = function() slot.selItemId = oldId if item then tab.items[id] = nil end end
+			slot.selItemId = id
+		end
+		local spec = build.spec
+		for _, a in ipairs(c.attributes or {}) do
+			local node = spec.allocNodes[a.id]
+			assert(node and node.isAttribute, "no attribute passive " .. tostring(a.id) .. " on the tree")
+			local index = spec:GetAttributeIndexForNodeId(a.id, a.to)
+			assert(index > 0, "no attribute is called " .. tostring(a.to))
+			local had = spec.hashOverrides[a.id]
+			undo[#undo + 1] = function()
+				spec.hashOverrides[a.id] = had
+				spec:ReplaceNode(node, had or spec.tree.nodes[a.id])
+			end
+			spec:SwitchAttributeNode(a.id, index) -- sets the pick; the passive itself follows as in PoB's importer
+			spec:ReplaceNode(node, spec.hashOverrides[a.id])
+			rebuild = true
+		end
+	end)
+	if not ok then revert() error(err, 0) end
+	return revert, rebuild
+end
+
+-- PoB's own item tooltip, as lines ("" is a separator). Colour codes are kept: ^xRRGGBB or ^N.
+local function item_lines(item, slot)
+	local lines, done = {}, false
+	local tip = { lines = {} }
+	for _, m in ipairs({ "Clear", "CheckForUpdate", "SetRecipe", "AddBuildPlannerNote" }) do tip[m] = function() end end
+	function tip:AddLine(_, text)
+		if not text or done then return end
+		-- what follows compares the item with the build: not part of the item
+		if text:find("^%^7Effective ") or text:find("Tip: ", 1, true) or text:find("will give you:", 1, true) then done = true return end
+		lines[#lines + 1] = text
+	end
+	function tip:AddSeparator() if not done and lines[#lines] ~= "" then lines[#lines + 1] = "" end end
+	build.itemsTab:AddItemTooltip(tip, item, slot)
+	return lines
+end
+
+local function view()
+	local items, groups, nodes, sources = {}, {}, {}, {}
+	local tab, spec, env = build.itemsTab, build.spec, build.calcsTab.mainEnv
+	local oldDiff = tab.showStatDifferences
+	tab.showStatDifferences = false
+	for name, slot in pairs(tab.slots) do
+		local item = tab.items[slot.selItemId]
+		-- a jewel only counts while its socket is allocated
+		if item and item.base and (not slot.nodeId or spec.allocNodes[slot.nodeId]) then
+			items[#items + 1] = { slot = name, node = slot.nodeId, title = item.title, base = item.baseName,
+				name = item.name, runes = item.runes, rarity = item.rarity, type = item.base.type, lines = item_lines(item, slot) }
+		end
+	end
+	tab.showStatDifferences = oldDiff
+	for i, g in ipairs(build.skillsTab.socketGroupList) do
+		local gems = {}
+		for j, gem in ipairs(g.gemList) do
+			local ge = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+			gems[j] = { name = gem.gemData and gem.gemData.name or ge and ge.name or gem.nameSpec, level = gem.level, quality = gem.quality,
+				enabled = gem.enabled, corrupted = gem.corrupted or false, count = gem.count,
+				support = ge and ge.support or false, color = ge and ge.color, id = gem.gemId,
+				description = ge and ge.description,
+				error = gem.errMsg }
+		end
+		groups[i] = { slot = g.slot, source = g.source, label = g.label, enabled = g.enabled, count = g.groupCount,
+			full_dps = g.includeInFullDPS or false, main = i == build.mainSocketGroup, gems = gems }
+	end
+	local function add(node, granted)
+		nodes[#nodes + 1] = { id = node.id, name = node.dn, type = node.type, stats = node.sd,
+			ascendancy = node.ascendancyName, attribute = node.isAttribute, weapon_set = node.allocMode, granted = granted }
+	end
+	for _, node in pairs(spec.allocNodes) do add(node) end
+	for id in pairs(env and env.grantedPassives or {}) do
+		local node = spec.nodes[id] or spec.tree.nodes[id]
+		if node and not spec.allocNodes[id] then add(node, true) end
+	end
+	for _, s in ipairs(build.calcsTab.mainOutput.SkillDPS or {}) do
+		sources[#sources + 1] = { name = s.name, dps = num(s.dps), count = s.count, part = s.skillPart,
+			trigger = s.trigger, source = s.source }
+	end
+	local custom = {}
+	local set = build.configTab.configSets[build.configTab.activeConfigSetId]
+	for _, block in ipairs(set and set.customModsList or {}) do
+		for line in (block.enabled and block.text or ""):gmatch("[^\r\n]+") do
+			line = line:match("^%s*(.-)%s*$")
+			if line ~= "" then custom[#custom + 1] = line end
+		end
+	end
+	local points = { build.spec:CountAllocNodes() }
+	local free = build.calcsTab.mainOutput.ExtraPoints or 0
+	return { ok = true, items = items, custom = custom, groups = groups, nodes = nodes, sources = sources,
+		tree_version = spec.treeVersion, points = { used = points[1], ascendancy = points[2], set1 = points[5], set2 = points[6], set3 = points[7], extra = num(free) }, context = context(), base = base }
+end
+
+local function plain(text) return (tostring(text):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")) end
+
+-- What every enabled gem says at the level and quality it has in the build, extra levels included.
+local function gem_text()
+	local groups = {}
+	for i, g in ipairs(build.skillsTab.socketGroupList) do
+		if g.enabled then
+			local gems = {}
+			for _, gem in ipairs(g.gemList) do
+				local ge = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+				if ge and gem.enabled then
+					local now, lines = gem.displayEffect or gem, {}
+					for _, effect in ipairs({ ge, unpack(gem.gemData and gem.gemData.additionalGrantedEffects or {}) }) do
+						for _, set in ipairs(effect.statSets or {}) do
+							local ok, said = pcall(function()
+								return data.describeStats(calcLib.buildSkillInstanceStats({ level = now.level, quality = now.quality or 0 }, effect, set), set.statDescriptionScope)
+							end)
+							for _, line in ipairs(ok and said or {}) do lines[#lines + 1] = plain(line) end
+						end
+					end
+					gems[#gems + 1] = { name = gem.gemData and gem.gemData.name or ge.name, level = now.level, support = ge.support or false,
+						description = ge.description, lines = lines }
+				end
+			end
+			groups[#groups + 1] = { index = i, gems = gems }
+		end
+	end
+	return groups
+end
+
+-- Same numbers in two of PoB's results. Tables of modifiers and skills point back at each other, so only plain values and shallow tables count.
+local function same(a, b, depth)
+	for _, pair in ipairs({ { a, b }, { b, a } }) do
+		for k, v in pairs(pair[1]) do
+			local w = pair[2][k]
+			if type(v) == "number" then
+				if type(w) ~= "number" then return false end
+				if v ~= w and v == v and math.abs(v - w) > 1e-9 * math.max(1, math.abs(v)) then return false end
+			elseif type(v) == "table" then
+				if type(w) == "table" and depth > 0 and not same(v, w, depth - 1) then return false end
+			elseif type(v) ~= "function" and v ~= w then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- Look at every enabled skill in turn as the main one: visit(skill name) runs with PoB's numbers worked out for it.
+local function each_skill(visit)
+	local main = build.mainSocketGroup
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		if group.enabled then
+			local skill = group.mainActiveSkill
+			build.mainSocketGroup = i
+			for n = 1, math.max(1, #(group.displaySkillList or {})) do
+				group.mainActiveSkill = n
+				-- PoB can't work out every skill on its own; one it can't adds nothing to what the others show
+				if pcall(function() build.calcsTab:BuildOutput() end) then
+					local ms = build.calcsTab.mainEnv.player.mainSkill
+					visit(ms and ms.activeEffect and ms.activeEffect.grantedEffect.name or "", ms, i, n)
+				end
+			end
+			group.mainActiveSkill = skill
+		end
+	end
+	build.mainSocketGroup = main
+	build.calcsTab:BuildOutput()
+	rebase()
+end
+
+-- Look at this skill from now on, as if it were picked in PoB's skill box: mana and life costs are then its own.
+local function show(name)
+	local found
+	each_skill(function(seen, _, group, n)
+		if not found and seen == name then found = { group, n } end
+	end)
+	if not found then error("no enabled skill called " .. tostring(name), 0) end
+	build.mainSocketGroup = found[1]
+	build.skillsTab.socketGroupList[found[1]].mainActiveSkill = found[2]
+	build.calcsTab:BuildOutput()
+	rebase()
+end
+
+-- What each skill costs a second when it is the one being used.
+local function costs()
+	local list = {}
+	each_skill(function(name, ms)
+		local o = build.calcsTab.mainOutput
+		local row = skill_row(o, ms)
+		row.name, row.mana_ps, row.life_ps = name, num(o.ManaPerSecondCost) * held_cost(o), num(o.LifePerSecondCost) * held_cost(o)
+		row.crossbow, row.projectiles = ms and ms.skillTypes[SkillType.CrossbowSkill] or false, num(o.ProjectileCount)
+		row.curse, row.damage = ms and ms.skillTypes[SkillType.AppliesCurse] or false, hit_types(o)
+		row.spell, row.attack = ms and ms.skillTypes[SkillType.Spell] or false, ms and ms.skillTypes[SkillType.Attack] or false
+		row.triggered = ms and (ms.skillTypes[SkillType.Triggered] or ms.triggeredBy ~= nil) and true or false
+		list[#list + 1] = row
+	end)
+	return { ok = true, skills = list }
+end
+
+-- Allocated passives whose removal changes no number PoB works out, whichever of the build's skills is looked at.
+-- Attribute passives always change one, and ascendancy, socket, keystone and class passives are left to the reader.
+local function inert()
+	local left, tested = {}, 0
+	for id, node in pairs(build.spec.allocNodes) do
+		if (node.type == "Normal" or node.type == "Notable") and not node.ascendancyName and not node.isAttribute then
+			left[id], tested = node, tested + 1
+		end
+	end
+	local function sieve()
+		local calcOne = build.calcsTab:GetMiscCalculator()
+		local all = calcOne({})
+		for id, node in pairs(left) do
+			if not same(all, calcOne({ removeNodes = { [node] = true } }), 3) then left[id] = nil end
+		end
+	end
+	sieve()
+	if next(left) then each_skill(function() pcall(sieve) end) end
+	local found = {}
+	for id, node in pairs(left) do
+		local needs, unread = {}, {}
+		for _, mod in ipairs(node.modList or {}) do
+			for _, tag in ipairs(mod) do
+				if type(tag) == "table" and (tag.var or tag.varList) then
+					for _, var in ipairs(tag.varList or { tag.var }) do needs[#needs + 1] = tag.type .. ":" .. tostring(var) end
+				end
+			end
+		end
+		for i, line in ipairs(node.sd or {}) do
+			local mod = node.mods and node.mods[i]
+			if not mod or not mod.list or mod.extra then unread[#unread + 1] = line end
+		end
+		found[#found + 1] = { id = id, name = node.dn, type = node.type, stats = node.sd, weapon_set = node.allocMode, needs = needs, unread = unread }
+	end
+	return { ok = true, tested = tested, nodes = found }
+end
+
+-- Metrics with some config settings changed, others back at PoB's default and some hand-typed lines left out. The build is left as it was.
+local function with_settings(inputs, defaults, without)
+	local tab = build.configTab
+	local set = tab.configSets[tab.activeConfigSetId]
+	local input, old, drop, texts = set.input, {}, {}, {}
+	for _, line in ipairs(without or {}) do drop[line] = true end
+	for _, block in ipairs(set.customModsList or {}) do
+		texts[block] = block.text
+		local kept = {}
+		for line in (block.text or ""):gmatch("[^\r\n]+") do
+			if not drop[line:match("^%s*(.-)%s*$")] then kept[#kept + 1] = line end
+		end
+		if next(drop) then block.text = table.concat(kept, "\n") end
+	end
+	local function put(k, v) old[#old + 1] = { k, input[k] } input[k] = v end
+	for k, v in pairs(inputs or {}) do put(k, v) end
+	for _, k in ipairs(defaults or {}) do put(k, tab.defaultState[k]) end
+	local ok, r = pcall(function() tab:BuildModList() build.calcsTab:BuildOutput() return metrics(build.calcsTab.mainOutput) end)
+	for block, text in pairs(texts) do block.text = text end
+	for i = #old, 1, -1 do input[old[i][1]] = old[i][2] end
+	tab:BuildModList()
+	build.calcsTab:BuildOutput()
+	rebase()
+	if not ok then error(r, 0) end
+	return r
+end
+
+-- Config settings that differ from PoB's defaults, or every one, with what PoB calls them and the choices of a list.
+local function settings(all)
+	local tab, list = build.configTab, {}
+	local input = tab.configSets[tab.activeConfigSetId].input
+	for _, option in ipairs(LoadModule("Modules/ConfigOptions")) do
+		local v = option.var and input[option.var]
+		if option.var and all or v ~= nil and v ~= tab.defaultState[option.var] then
+			local choices
+			if all and option.list then
+				choices = {}
+				for i, choice in ipairs(option.list) do
+					choices[i] = { value = tostring(choice.val), number = type(choice.val) == "number", label = StripEscapes(tostring(choice.label or "")) }
+				end
+			end
+			list[#list + 1] = { var = option.var, label = StripEscapes(option.label or ""), type = option.type, value = v ~= nil and tostring(v) or nil,
+				default = tostring(tab.defaultState[option.var]), choices = choices }
+		end
+	end
+	return list
+end
+
+-- What the loadout has written on it that PoB can't read, or reads only in part, so its numbers leave it out.
+local function unread()
+	local found = {}
+	local function add(kind, where, line) found[#found + 1] = { kind = kind, where = where, line = StripEscapes(line) } end
+	for name, slot in pairs(build.itemsTab.slots) do
+		local item = build.itemsTab.items[slot.selItemId]
+		local worn = item and not (slot.nodeId and not build.spec.allocNodes[slot.nodeId])
+		for _, lines in ipairs(worn and { "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" } or {}) do
+			for _, line in ipairs(item[lines] or {}) do
+				if line.extra and item:CheckModLineVariant(line) then add("item", name .. ": " .. item.name, line.line) end
+			end
+		end
+	end
+	for _, node in pairs(build.spec.allocNodes) do
+		for i, line in ipairs(node.sd or {}) do
+			local mod = node.mods and node.mods[i]
+			if not node.isAttribute and (not mod or not mod.list or mod.extra) then add("passive", node.dn .. " (" .. node.id .. ")", line) end
+		end
+	end
+	for _, block in ipairs(build.configTab.configSets[build.configTab.activeConfigSetId].customModsList or {}) do
+		for line in (block.enabled ~= false and block.text or ""):gmatch("[^\r\n]+") do
+			line = StripEscapes(line):match("^%s*(.-)%s*$")
+			if line ~= "" then
+				local mods, extra = modLib.parseMod(line)
+				if not mods or extra then add("custom modifier", block.title or "", line) end
+			end
+		end
+	end
+	table.sort(found, function(a, b) return a.kind .. a.where .. a.line < b.kind .. b.where .. b.line end)
+	return found
+end
+
+-- The yes-or-no settings that are off, with what each would make true, and the passives that wait for something that is off.
+local function conditions()
+	local tab, options, makes = build.configTab, {}, {}
+	local input = tab.configSets[tab.activeConfigSetId].input
+	for _, option in ipairs(LoadModule("Modules/ConfigOptions")) do
+		if option.var and option.type == "check" and option.apply and not input[option.var] then
+			local mine, theirs, names = new("ModList"):ModList(), new("ModList"):ModList(), {}
+			-- PoB hands some options a build that isn't ready for them; those set no condition by themselves
+			if pcall(option.apply, true, mine, theirs, build) then
+				for who, list in pairs({ player = mine, enemy = theirs }) do
+					for _, mod in ipairs(list) do
+						local name = mod.name:match("^Condition:(.+)")
+						if name then names[#names + 1] = who .. ":" .. name end
+					end
+				end
+			end
+			if names[1] then
+				options[#options + 1] = { var = option.var, label = StripEscapes(option.label or "") }
+				for _, name in ipairs(names) do makes[name] = makes[name] or option.var end
+			end
+		end
+	end
+	local waiting = {}
+	for id, node in pairs(build.spec.nodes) do
+		local wants = {}
+		for _, mod in ipairs(node.modList or {}) do
+			for _, tag in ipairs(mod) do
+				if type(tag) == "table" and not tag.neg and (tag.type == "Condition" or tag.type == "ActorCondition") then
+					local who = tag.actor == "enemy" and "enemy:" or "player:"
+					for _, var in ipairs(tag.varList or { tag.var }) do
+						if makes[who .. tostring(var)] then wants[makes[who .. tostring(var)]] = true end
+					end
+				end
+			end
+		end
+		if next(wants) then
+			local vars = {}
+			for var in pairs(wants) do vars[#vars + 1] = var end
+			waiting[#waiting + 1] = { id = id, needs = vars }
+		end
+	end
+	return { ok = true, options = options, waiting = waiting }
+end
+
+-- The loadout names PoB's own dropdown offers for the loaded file.
+local function loadouts()
+	local names = {}
+	build:SyncLoadouts()
+	for _, name in ipairs(build.controls.buildLoadouts.list) do
+		if not name:find("^%^7%^7") and name ~= "No Loadouts" then names[#names + 1] = name end
+	end
+	return names
+end
+
+local function tree()
+	local nodes = {}
+	for id, node in pairs(build.spec.tree.nodes) do
+		if node.x and node.y and not node.ascendancyName and node.type ~= "OnlyImage" and node.type ~= "Mastery" then
+			nodes[#nodes + 1] = { id = id, x = math.floor(node.x + 0.5), y = math.floor(node.y + 0.5), type = node.type,
+				name = node.dn, links = node.linkedId }
+		end
+	end
+	return { ok = true, version = build.spec.treeVersion, nodes = nodes }
+end
+
+-- One item as the text PoB saves: a unique by its name at the given roll (0 worst, 1 best), or a base with modifiers.
+-- PoB fills in what it knows: the unique's current modifiers, the base's implicits, and what each rune gives.
+-- PoB's own explanation of a number: the lines and modifier tables its Calcs tab shows when you point at one.
+
+local function table_rows(sec)
+	local rows = {}
+	for i, row in ipairs(sec.rowList) do
+		local r = {}
+		for _, col in ipairs(sec.colList) do
+			local v = row[col.key]
+			if v ~= nil and v ~= "" and type(v) ~= "table" and type(v) ~= "function" then r[col.label] = plain(v) end
+		end
+		if row.mod then
+			r.value, r.stat, r.kind = type(row.value) == "number" and row.value or nil, row.mod.name, row.mod.type
+			local id = tostring(row.mod.source):match("^Tree:(%d+)")
+			r.node = tonumber(id)
+			r.slot = row.mod.sourceSlot
+		end
+		rows[i] = r
+	end
+	return rows
+end
+
+local function explain(wanted)
+	local tab = build.calcsTab
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	local kept = { tab.input.skill_number, tab.input.misc_buffMode, tab.input.showMinion, group and group.mainActiveSkillCalcs }
+	tab.input.skill_number, tab.input.misc_buffMode, tab.input.showMinion = build.mainSocketGroup, "EFFECTIVE", false
+	if group then group.mainActiveSkillCalcs = group.mainActiveSkill end
+	local names, found = {}, {}
+	local ok, err = pcall(function()
+		tab:BuildOutput()
+		local actor = tab.calcsEnv.player
+		local control = tab.controls.breakdown
+		for _, section in ipairs(tab.sectionList) do
+			for _, sub in ipairs(section.subSection) do
+				if tab:CheckFlag(section, actor) and tab:CheckFlag(sub.data, actor) then
+					local heads = sub.data[1] and not sub.data[1].label and sub.data[1] or {}
+					for _, line in ipairs(sub.data) do
+						if line.label and tab:CheckFlag(line, actor) then
+							for i, cell in ipairs(line) do
+								if cell.format and #cell > 0 and tab:CheckFlag(cell, actor) then
+									local head = heads[i] and heads[i].format and plain(heads[i].format):gsub(":$", "") or nil
+									local name = plain(sub.label) .. ": " .. (head and head .. " " or "") .. plain(line.label)
+									names[#names + 1] = name
+									if wanted == name or wanted == "*" then
+										control:SetBreakdownData()
+										control:SetBreakdownData(cell)
+										local parts = {}
+										for _, sec in ipairs(control.shown and control.sectionList or {}) do
+											if sec.type == "TEXT" then
+												local lines = {}
+												for n, text in ipairs(sec.lines) do lines[n] = plain(text) end
+												parts[#parts + 1] = { lines = lines }
+											elseif sec.type == "TABLE" then
+												parts[#parts + 1] = { label = sec.label and plain(sec.label), rows = table_rows(sec) }
+											end
+										end
+										local totals = {}
+										for _, d in ipairs(cell) do
+											if d.modName and tab:CheckFlag(d, actor) then
+												local store = (d.enemy and actor.enemy.modDB) or (d.cfg and actor.mainSkill.skillModList) or actor.modDB
+												local cfg = d.cfg and actor.mainSkill[d.cfg .. "Cfg"] and copyTable(actor.mainSkill[d.cfg .. "Cfg"], true) or {}
+												cfg.source, cfg.ignoreSourceInCheckConditions, cfg.actor = d.modSource, true, d.actor
+												for _, stat in ipairs(type(d.modName) == "table" and d.modName or { d.modName }) do
+													for _, kind in ipairs(d.modType and { d.modType } or { "BASE", "INC", "MORE" }) do
+														if kind == "BASE" or kind == "INC" or kind == "MORE" then
+															totals[#totals + 1] = { label = d.label and plain(d.label), stat = stat, kind = kind, total = store:Combine(kind, cfg, stat) }
+														end
+													end
+												end
+											end
+										end
+										found[#found + 1] = { name = name, shown = plain(section:FormatStr(cell.format, actor, cell)), parts = parts, totals = totals }
+										control:SetBreakdownData()
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end)
+	tab.input.skill_number, tab.input.misc_buffMode, tab.input.showMinion = kept[1], kept[2], kept[3]
+	if group then group.mainActiveSkillCalcs = kept[4] end
+	tab:BuildOutput()
+	rebase()
+	if not ok then error(err, 0) end
+	return { ok = true, names = names, found = found }
+end
+
+local function item_text(c)
+	local raw
+	if c.unique then
+		for name, item in pairs(main.uniqueDB.list) do
+			if item.title and item.title:lower() == c.unique:lower() then raw = item:BuildRaw() break end
+		end
+		if not raw then error("no unique called " .. c.unique, 0) end
+		if c.roll then raw = raw:gsub("{range:[%d.]+}", "{range:" .. c.roll .. "}") end
+	else
+		local base
+		for _, b in pairs(data.itemBases) do if b.name == c.base then base = b break end end
+		if not base then error("no item base called " .. tostring(c.base), 0) end
+		local lines = { "Rarity: " .. (c.rarity or "RARE"), c.name or "New Item", c.base, "Item Level: " .. (c.level or 82) }
+		local implicits = {}
+		for line in (base.implicit or ""):gmatch("[^\n]+") do implicits[#implicits + 1] = "{range:" .. (c.roll or 0.5) .. "}" .. line end
+		lines[#lines + 1] = "Implicits: " .. #implicits
+		for _, line in ipairs(implicits) do lines[#lines + 1] = line end
+		for _, line in ipairs(c.mods or {}) do lines[#lines + 1] = line end
+		raw = table.concat(lines, "\n")
+	end
+	local item = new("Item"):Item(raw)
+	if not item.base then error("PoB doesn't understand the item " .. (c.unique or c.base), 0) end
+	if item.base.quality then item.quality = c.quality or 20 end
+	if c.corrupted then item.corrupted = true end
+	if c.runes and #c.runes > 0 then
+		item.sockets, item.runes = {}, {}
+		for i, name in ipairs(c.runes) do
+			if not data.itemMods.Runes[name] then error("no rune or soul core called " .. name, 0) end
+			item.sockets[i], item.runes[i] = { group = 0 }, name
+		end
+		item.itemSocketCount = #c.runes
+		item:UpdateRunes()
+		if #item.runeModLines == 0 then error("nothing in " .. table.concat(c.runes, ", ") .. " works on " .. item.name, 0) end
+	end
+	item:BuildAndParseRaw()
+	local unread = {}
+	for _, list in ipairs({ item.implicitModLines, item.explicitModLines }) do
+		for _, line in ipairs(list) do if line.extra then unread[#unread + 1] = line.line end end
+	end
+	return { ok = true, raw = item:BuildRaw(), unread = unread }
+end
+
+-- One loadout in the in-game planner's own format, from PoB's exporter. Things its file leaves out are added:
+-- the level each item needs, and skill gems that share a group with the one PoB shows (a gem socketed in a meta gem).
+-- granted: skills an item or passive gives and nothing is socketed in, so there is no gem to show.
+local function planner(name)
+	local export = LoadModule("Modules/BuildExportPoE2")
+	for _, loadout in ipairs(export.GetLoadouts(build)) do
+		if loadout.name == name or loadout.fileName == name then
+			local _, set, items = export.ResolveSelection(build, loadout)
+			-- The exporter names each group by its selected skill, which can be a support's own (Dark Consequences): select the first real gem.
+			local before = {}
+			for _, group in ipairs(set.socketGroupList) do
+				before[group] = { group.mainActiveSkill, group.displaySkillList }
+				local at, pick = 0, nil
+				for _, gem in ipairs(group.gemList) do
+					for index, effect in ipairs(gem.enabled and gem.gemData and gem.gemData.grantedEffectList or {}) do
+						if not effect.support and not effect.hideFromSideBar and (not effect.hasGlobalEffect or gem["enableGlobal" .. index]) then
+							at = at + 1
+							if not pick and not gem.gemData.grantedEffect.support then pick = at end
+						end
+					end
+				end
+				if pick then group.mainActiveSkill, group.displaySkillList = pick, nil end
+			end
+			local ok, plan = pcall(export.BuildTable, build, {}, loadout)
+			for group, was in pairs(before) do group.mainActiveSkill, group.displaySkillList = was[1], was[2] end
+			if not ok then error(plan, 0) end
+			for slot, mapping in pairs(data.buildFileInventorySlotMap) do
+				local item = items[slot] and build.itemsTab.items[items[slot].selItemId]
+				for _, entry in ipairs(item and plan.inventory_slots or {}) do
+					if entry.inventory_id == mapping.id and entry.slot_x == mapping.slot_x then
+						entry.needs = item.requirements and item.requirements.level or 0
+						entry.rarity, entry.item_level = item.rarity, item.itemLevel
+					end
+				end
+			end
+			local inside, granted = {}, {}
+			for _, group in ipairs(set.socketGroupList) do
+				local gems, supported = {}, false
+				for _, gem in ipairs(group.enabled ~= false and group.gemList or {}) do
+					if gem.enabled ~= false and gem.gemData and gem.gemData.grantedEffect.support then supported = true end
+					if gem.enabled ~= false and gem.gemData and not gem.gemData.grantedEffect.support then gems[#gems + 1] = gem.gemData end
+				end
+				if group.source and #gems == 1 and not supported then granted[#granted + 1] = gems[1].gameId end
+				if #gems > 1 then
+					for _, gem in ipairs(gems) do inside[#inside + 1] = { id = gem.gameId, name = gem.name, group = gems[1].gameId, holder = gems[1].name } end
+				end
+			end
+			return { ok = true, plan = plan, inside = inside, granted = granted }
+		end
+	end
+	error("no loadout " .. tostring(name), 0)
+end
+
+for line in io.lines() do
+	local ok, err = pcall(function()
+		local c = json.decode(line)
+		if not c then return out({ error = "bad json" }) end
+		if c.cmd == "load" then
+			local f = assert(io.open(c.path, "rb"))
+			local x = f:read("*a") f:close()
+			load_file(x, c.name or "build")
+			rebase()
+			local alloc = {}
+			for id in pairs(build.spec.allocNodes) do alloc[#alloc + 1] = id end
+			table.sort(alloc)
+			out({ ok = true, context = context(), alloc = alloc, base = base })
+		elseif c.cmd == "eval" then
+			if not calc then return out({ error = "no build loaded" }) end
+			local override = { addNodes = nodeset(c.add), removeNodes = nodeset(c.remove) }
+			out({ ok = true, m = metrics(calc(override), override) })
+		elseif c.cmd == "watch" then
+			watched = {}
+			for _, name in ipairs(c.names) do watched[name] = true end
+			out({ ok = true })
+		elseif c.cmd == "item_text" then
+			out(item_text(c))
+		elseif not calc and c.cmd ~= "quit" then
+			out({ error = "no build loaded" })
+		elseif c.cmd == "loadout" then
+			local loadout = build:GetLoadoutByName(c.name)
+			if not loadout or not loadout.specId then return out({ error = "no loadout " .. tostring(c.name) }) end
+			build:SetActiveLoadout(loadout)
+			if c.level then build.characterLevel = c.level build.configTab:BuildModList() end
+			build.calcsTab:BuildOutput()
+			out({ ok = true, base = rebase(), context = context() })
+		elseif c.cmd == "saved_form" then
+			out(saved_form())
+		elseif c.cmd == "describe" then
+			local groups, items = {}, {}
+			for i, g in ipairs(build.skillsTab.socketGroupList) do
+				local gems = {}
+				for j, gem in ipairs(g.gemList) do
+					gems[j] = { name = gem.nameSpec, level = gem.level, quality = gem.quality, enabled = gem.enabled,
+						support = gem.gemData and gem.gemData.grantedEffect.support or false }
+				end
+				groups[i] = { index = i, slot = g.slot, source = g.source, label = g.label, enabled = g.enabled,
+					full_dps = g.includeInFullDPS or false, main = i == build.mainSocketGroup, gems = gems }
+			end
+			for name, slot in pairs(build.itemsTab.slots) do
+				local item = build.itemsTab.items[slot.selItemId]
+				if item then items[name] = item:BuildRaw() end
+			end
+			out({ ok = true, groups = groups, items = items })
+		elseif c.cmd == "text" then
+			out({ ok = true, text = build:SaveDB("build") })
+		elseif c.cmd == "view" then
+			out(view())
+		elseif c.cmd == "gem_text" then
+			local o = build.calcsTab.mainOutput
+			out({ ok = true, groups = gem_text(), maximum = { Power = num(o.PowerChargesMax), Frenzy = num(o.FrenzyChargesMax), Endurance = num(o.EnduranceChargesMax) } })
+		elseif c.cmd == "tree" then
+			out(tree())
+		elseif c.cmd == "inert" then
+			out(inert())
+		elseif c.cmd == "costs" then
+			out(costs())
+		elseif c.cmd == "explain" then
+			out(explain(c.name))
+		elseif c.cmd == "show" then
+			show(c.name)
+			out({ ok = true, base = base, context = context() })
+		elseif c.cmd == "settings" then
+			out({ ok = true, settings = settings(c.all) })
+		elseif c.cmd == "unread" then
+			out({ ok = true, lines = unread() })
+		elseif c.cmd == "conditions" then
+			out(conditions())
+		elseif c.cmd == "with_settings" then
+			out({ ok = true, m = with_settings(c.inputs, c.defaults, c.without) })
+		elseif c.cmd == "loadouts" then
+			out({ ok = true, names = loadouts() })
+		elseif c.cmd == "swap" then
+			local revert, rebuild = change(c)
+			local okc, r = pcall(function()
+				if rebuild then
+					build.calcsTab:BuildOutput()
+					if not (c.add or c.remove) then return metrics(build.calcsTab.mainOutput) end
+				end
+				local override = { addNodes = nodeset(c.add), removeNodes = nodeset(c.remove) }
+				return metrics(calc(override), override)
+			end)
+			revert()
+			if rebuild then build.calcsTab:BuildOutput() rebase() end
+			if not okc then error(r, 0) end
+			out({ ok = true, m = r, rebuilt = rebuild })
+		elseif c.cmd == "apply" then
+			change(c)
+			build.calcsTab:BuildOutput()
+			out({ ok = true, base = rebase() })
+		elseif c.cmd == "planner" then
+			out(planner(c.name))
+		elseif c.cmd == "quit" then
+			out({ ok = true }) os.exit(0)
+		else
+			out({ error = "unknown cmd " .. tostring(c.cmd) })
+		end
+	end)
+	if not ok then out({ error = tostring(err) }) end
+end

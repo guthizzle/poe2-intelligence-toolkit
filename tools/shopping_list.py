@@ -1,0 +1,1028 @@
+#!/usr/bin/env python3
+"""Turn a PoB file into a shopping list: a trade link for every item of every stage.
+
+  python tools/shopping_list.py <build.xml> --out <list.md> [--loadout "Acts 1-2 (lvl 25)" ...]
+      [--timeline <campaign.build>]
+
+It makes no trade searches: the links are right by construction (owner, 2026-12-21).
+Reads each loadout (default: every one with "(lvl N)" in its name) and asks PoB
+which mods and rolls the build really uses. Then, per item:
+
+- Level: capped at the level the item is first worn (--timeline), or the stage
+  starts (the stage before + 1). No mod is asked at more than an item for that
+  level can roll.
+- Defence and base: the plan's kind of defence (evasion, energy shield, armour),
+  weapon DPS, and the base where the base's own mod matters.
+- Resistances and attributes: each rare gets a minimum, so that the poorest
+  copies the links allow still cap fire, cold and lightning together with cheap
+  resistance runes. PoB checks that with those copies on.
+- Other mods: some of them, at 70% of the best roll; the "looser" link asks less.
+- Uniques: a good roll on the mod that matters most, fair rolls on the rest;
+  the second link takes any roll.
+
+Every name, category, filter and stat id is checked against data/trade. It can't
+know how many copies are listed or what they cost. Workflow: data/trade/README.md.
+The build needs a receipt first (python tools/task.py finish build), or --unchecked "<why>", which the list then shows.
+Needs tools/pob_headless.py setup. Exit code 1 means something needs fixing.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import unquote
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import obtainable  # noqa: E402
+import paths  # noqa: E402
+import receipt  # noqa: E402
+import trade_link as tl  # noqa: E402
+from pob_headless import POB, Pob, PobError  # noqa: E402
+from prices import snapshots  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")
+GEAR = ("Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap", "Helmet", "Body Armour", "Gloves", "Boots",
+        "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt", "Charm 1", "Charm 2", "Charm 3", "Charm 4", "Flask 1", "Flask 2")
+CATEGORY = {
+    "Body Armour": "chest", "Helmet": "helmet", "Gloves": "gloves", "Boots": "boots", "Quiver": "quiver",
+    "TowerShield": "towershield", "Buckler": "buckler", "Focus": "focus", "Targe": "targe", "CrestShield": "crestshield",
+    "One Hand Mace": "onemace", "Two Hand Mace": "twomace", "One Hand Sword": "onesword", "Two Hand Sword": "twosword",
+    "One Hand Axe": "oneaxe", "Two Hand Axe": "twoaxe", "Warstaff": "warstaff", "Crossbow": "crossbow", "Bow": "bow",
+    "Spear": "spear", "Talisman": "talisman", "Dagger": "dagger", "Claw": "claw", "Flail": "flail", "Staff": "staff",
+    "Wand": "wand", "Sceptre": "sceptre", "TrapTool": "trap", "Ring": "ring", "Amulet": "amulet", "Belt": "belt",
+    "Jewel": "jewel", "LifeFlask": "life", "ManaFlask": "mana", "UtilityFlask": "charm",
+}
+RES = ("fire_res", "cold_res", "lightning_res")
+ATTR = ("str", "dex", "int")
+NEEDS = (*RES, *ATTR, "spirit", "rarity")
+NAMES = {"fire_res": "Fire Resistance", "cold_res": "Cold Resistance", "lightning_res": "Lightning Resistance",
+         "str": "Strength", "dex": "Dexterity", "int": "Intelligence", "spirit": "Spirit", "rarity": "Rarity of Items found"}
+WORDS = {"fire_res": r"\bfire\b.*resistance", "cold_res": r"\bcold\b.*resistance", "lightning_res": r"\blightning\b.*resistance",
+         "str": r"\bstrength\b", "dex": r"\bdexterity\b", "int": r"\bintelligence\b", "spirit": r"^spirit$"}
+# Totals over the whole item, base mod included. On armour the plain mod is asked instead: a rune in it would count too.
+PSEUDO = {k: "pseudo.pseudo_total_" + n.lower().replace(" ", "_") for k, n in NAMES.items()}
+PSEUDO |= {"spirit": "explicit.stat_3981240776", "rarity": "explicit.stat_3917489142"}
+EXPLICIT = {"fire_res": "3372524247", "cold_res": "4220027924", "lightning_res": "1671376347"}
+SINGLE = {**{v: k for k, v in EXPLICIT.items()}, "4080418644": "str", "3261801346": "dex", "328541901": "int", "3981240776": "spirit", "3917489142": "rarity"}
+ALL_RES, ALL_ATTR = ["2901986750"], ["1379411836", "2897413282"]
+SOCKETS = {"Helmet": 1, "Body Armour": 2, "Gloves": 1, "Boots": 1}  # normal limits, crafting/currency
+RUNES = ((30, 18, "Greater * Rune"), (15, 14, "* Rune"), (1, 10, "Lesser * Rune"))  # level, resistance, name (D-item-mods); Perfect ones cost far more
+# Act area levels and resistance penalty (mechanics/resistances). You reach an area some levels before you match it.
+PENALTY = ((65, -60), (61, -50), (54, -40), (46, -30), (33, -20), (16, -10), (1, 0))
+AHEAD = 4
+RUNE_NAMES = {"fire_res": "Desert", "cold_res": "Glacial", "lightning_res": "Storm"}
+
+
+# --- prices -----------------------------------------------------------------
+
+def price_table() -> dict[str, float]:
+    """Exalted by item name, from this league's newest saved snapshot; empty when there is none."""
+    saved = snapshots()
+    if not saved:
+        return {}
+    with open(saved[-1] / "prices.tsv", encoding="utf-8", newline="") as f:
+        rows = [r for r in csv.DictReader(f, delimiter="\t") if r["divine"]]
+    ex = next(float(r["divine"]) for r in rows if r["name"] == "Exalted Orb")
+    return {r["name"]: float(r["divine"]) / ex for r in reversed(rows)}
+
+
+
+# --- items ------------------------------------------------------------------
+
+def bases() -> dict[str, dict]:
+    out = {}
+    for line in open(ROOT / "data" / "item-bases" / "bases.jsonl", encoding="utf-8"):
+        b = json.loads(line)
+        if b["item_class"] in CATEGORY:
+            out.setdefault(b["name"], b)
+    return out
+
+
+def resolve(line: str) -> str:
+    """PoB item line to plain text: tags off, "(20-30)" replaced by the roll PoB uses."""
+    roll = re.search(r"\{range:([\d.,]+)\}", line)
+    at = [float(x) for x in roll[1].split(",") if x] if roll else [0.5]
+    text, n = re.sub(r"\{[^}]*\}", "", line), [0]
+
+    def one(m: re.Match) -> str:
+        t = at[min(n[0], len(at) - 1)]
+        n[0] += 1
+        lo, hi = float(m[1]), float(m[2])
+        value = lo + t * (hi - lo)
+        return str(tl.number(value if "." in m[1] + m[2] else math.floor(value + 0.5)))
+    return RANGE.sub(one, text).strip()
+
+
+def parse(raw: str, base_names: dict[str, dict]) -> dict:
+    lines = [x.strip() for x in raw.strip().splitlines() if x.strip()]
+    item = {"rarity": lines[0].split(":")[1].strip(), "name": lines[1], "quality": 0, "ilvl": 0, "req": 0,
+            "sockets": "", "runes": [], "rune_lines": [], "implicit": [], "explicit": [], "corrupted": False}
+    rest = lines[2:]
+    if item["rarity"] in ("UNIQUE", "RARE") and rest:
+        item["base"] = re.sub(r"\{[^}]*\}", "", rest.pop(0))
+    else:  # magic and normal: the base name sits inside the item name
+        item["base"] = max((b for b in base_names if b in item["name"]), key=len, default=item["name"])
+    chosen = {}
+    for kind in ("Variant", "Version"):  # PoB defaults to the last one
+        count = sum(x.startswith(kind + ": ") for x in rest)
+        if count:
+            chosen[kind.lower()] = next((x.split(":")[1].strip() for x in rest if x.startswith(f"Selected {kind}:")), str(count))
+    left = None if any(x.startswith("Implicits: ") for x in rest) else 0
+    if left == 0:
+        rest = [x for x in rest if not re.match(r"[A-Z][\w ]*: ", x)]
+    for x in rest:
+        tag = re.search(r"\{(variant|version):([\d,]+)\}", x)
+        if tag and tag[1] in chosen and chosen[tag[1]] not in tag[2].split(","):
+            if left is not None:
+                left -= 1
+            continue
+        if left is None:
+            key, _, value = x.partition(": ")
+            if key == "Implicits":
+                left = int(value)
+            elif key == "Quality":
+                item["quality"] = int(value)
+            elif key == "Item Level":
+                item["ilvl"] = int(value)
+            elif key == "LevelReq":
+                item["req"] = int(value)
+            elif key == "Sockets":
+                item["sockets"] = value
+            elif key == "Rune" and value != "None":
+                item["runes"].append(value)
+            continue
+        if x in ("Corrupted", "Twice Corrupted", "Mirrored", "Sanctified"):
+            item["corrupted"] = item["corrupted"] or "Corrupted" in x
+        elif "{rune}" in x or "{enchant}" in x:
+            item["rune_lines"].append(resolve(x))
+        else:
+            item["implicit" if left > 0 else "explicit"].append(resolve(x))
+        left -= 1
+    return item
+
+
+def raw_text(item: dict, explicit: list[str] | None = None) -> str:
+    head = [f"Rarity: {item['rarity']}", item["name"]]
+    if item["rarity"] in ("UNIQUE", "RARE"):
+        head.append(item["base"])
+    if item["ilvl"]:
+        head.append(f"Item Level: {item['ilvl']}")
+    head.append(f"Quality: {item['quality']}")
+    if item["sockets"]:
+        head += [f"Sockets: {item['sockets']}"] + [f"Rune: {r}" for r in item["runes"]]
+    imp = ["{enchant}{rune}" + x for x in item["rune_lines"]] + item["implicit"]
+    return "\n".join(head + [f"Implicits: {len(imp)}"] + imp + (item["explicit"] if explicit is None else explicit)
+                     + (["Corrupted"] if item["corrupted"] else []))
+
+
+# --- what the build uses ----------------------------------------------------
+
+def changed(before: dict, after: dict) -> bool:
+    """Does going from one item text to the other move anything the build cares about?"""
+    def rel(key: str, share: float) -> bool:
+        return abs(after[key] - before[key]) > share * max(abs(before[key]), 1e-9)
+    if rel("dps", 0.004) or rel("ehp", 0.004) or rel("life", 0.01) or rel("mana_regen", 0.04) or rel("mana_leech", 0.05):
+        return True
+    if any(abs(after[r + "_total"] - before[r + "_total"]) >= 1 for r in RES) or abs(after["chaos_res"] - before["chaos_res"]) >= 3:
+        return True
+    if abs(after["rarity"] - before["rarity"]) >= 1 or abs(after["move"] - before["move"]) >= 0.01:
+        return True
+    if abs(after["spirit"] - before["spirit"]) >= 1:
+        return True
+    return any(min(before[a], after[a]) < max(before["req_" + a], after["req_" + a]) and before[a] != after[a]
+               for a in ("str", "dex", "int"))
+
+
+def stat(text: str, scope: str, stats: list[dict]) -> tuple[list[str], float | None] | None:
+    try:
+        ids, value, _ = tl.find_stat(text, stats, scope)
+    except tl.NotFound:
+        return None
+    return [i.removeprefix("explicit.stat_") for i in ids], value.get("min", value.get("max"))
+
+
+def best_at(cap: int, pool: str, shape: str, mods: list[dict]) -> float | None:
+    """Highest average roll of a mod whose level requirement (80% of its item level) fits the cap."""
+    found = [m for m in mods if pool in m["pools"] and m["generation_type"] in ("prefix", "suffix")
+             and int(m["ilvl"] * 0.8) <= cap and m["shape"] == shape]
+    rolls = [[float(x) for x in tl.NUM.findall(re.sub(r"\((-?[\d.]+)[-—–](-?[\d.]+)\)", r"\2", m["text"]))] for m in found]
+    return max((sum(r) / len(r) for r in rolls if r), default=None)
+
+
+def top(base: dict, prop: str) -> float:
+    value = base["properties"].get(prop) or 0
+    return value["max"] if isinstance(value, dict) else value
+
+
+def weapon_dps(base: dict, item: dict) -> float:
+    p = base["properties"]
+    phys, ele, inc, speed = (p["physical_damage_min"] + p["physical_damage_max"]) / 2, 0.0, 0.0, 0.0
+    for line in item["explicit"]:
+        if m := re.fullmatch(r"Adds ([\d.]+) to ([\d.]+) (\w+) Damage", line, re.I):
+            avg = (float(m[1]) + float(m[2])) / 2
+            phys, ele = (phys + avg, ele) if m[3].lower() == "physical" else (phys, ele + avg)
+        elif m := re.fullmatch(r"([\d.]+)% increased (Physical Damage|Attack Speed)", line, re.I):
+            inc, speed = (inc + float(m[1]), speed) if m[2].lower().startswith("phys") else (inc, speed + float(m[1]))
+    return (phys * (1 + inc / 100) * (1 + item["quality"] / 100) + ele) * 1000 / p["attack_time"] * (1 + speed / 100)
+
+
+class Planner:
+    def __init__(self) -> None:
+        self.bases = bases()
+        self.stats = [r for r in tl.read_tsv("stats.tsv") if r["kinds"] not in ("sanctum", "skill")]
+        self.items = tl.read_tsv("items.tsv")
+        meta = json.loads((tl.DATA / "filters.json").read_text(encoding="utf-8"))
+        self.filters, self.leagues = meta["filters"], meta["leagues"]
+        self.categories = {c.rpartition(".")[2]: c for c in self.filters["category"]["options"]}
+        self.mods = [json.loads(x) for x in open(ROOT / "data" / "item-mods" / "mods.jsonl", encoding="utf-8")]
+        for m in self.mods:
+            m["shape"] = tl.shape(m["text"])
+
+    def reach(self, item: dict, key: str, level: int) -> float:
+        """Most of a resistance, attribute, Spirit or rarity a rare wearable at this level can roll."""
+        pool = self.bases[item["base"]].get("mod_pool") or ""
+        lines = [mod_line(key, 1)] + (["+1% to all Elemental Resistances"] if key in RES else ["+1 to all Attributes"] if key in ATTR else [])
+        # Rarity can roll as a prefix and as a suffix on one item.
+        return sum(best_at(level, pool, tl.shape(x), self.mods) or 0 for x in lines) * (2 if key == "rarity" else 1)
+
+    def category(self, base: str) -> str:
+        if base not in self.bases:
+            raise PobError(f"base {base} is not in data/item-bases")
+        return self.categories[CATEGORY[self.bases[base]["item_class"]]]
+
+    def merge(self, lines: list[str], scope: str) -> tuple[list[dict], list[str]]:
+        """Item lines as trade mods; lines with one trade id add up, as they do on the site."""
+        out: dict[str, dict] = {}
+        lost = []
+        for text in lines:
+            hit = stat(text, scope, self.stats)
+            if not hit:
+                lost.append(text)
+                continue
+            ids, value = hit
+            row = out.setdefault(ids[0], {"ids": ids, "value": 0 if value is not None else None, "text": []})
+            row["text"].append(text)
+            if value is not None:
+                row["value"] += value
+        return list(out.values()), lost
+
+    def used_lines(self, pob: Pob | None, slot: str, item: dict) -> list[str]:
+        if pob is None or slot not in GEAR:
+            return list(item["explicit"])
+        full = pob.swap(items=[{"slot": slot, "raw": raw_text(item)}])
+        used = []
+        for i, line in enumerate(item["explicit"]):
+            less = pob.swap(items=[{"slot": slot, "raw": raw_text(item, item["explicit"][:i] + item["explicit"][i + 1:])}])
+            if changed(full, less):
+                used.append(line)
+        return used
+
+    def rare(self, pob: Pob | None, slot: str, item: dict, cap: int) -> dict:
+        category = self.category(item["base"])
+        used = self.used_lines(pob, slot, item)
+        rows, lost = self.merge(used if len(used) >= 2 else item["explicit"], category.split(".")[0])
+        pool = self.bases[item["base"]].get("mod_pool") or ""
+        mods = []
+        for r in rows:
+            value = r["value"]
+            if value is not None and value > 0 and cap < 80 and len(r["text"]) == 1:
+                reach = best_at(cap, pool, tl.shape(r["text"][0]), self.mods)
+                value = min(value, reach) if reach else value
+            mods.append([r["ids"], [] if value is None else [tl.number(round(value, 1))]])
+        if not mods:
+            raise PobError("none of its mods are on the trade site")
+        spec = {"how": "rare", "f": {"category": category, **({"lvl": cap} if cap < 80 else {})}, "m": mods}
+        guards = self.guards(item, cap)
+        if guards:
+            spec["g"] = guards
+        if category in ("jewel", "flask.charm"):  # the base decides what these do
+            spec["type"] = item["base"]
+        elif category.startswith("accessory") or category == "armour.quiver":
+            # Their base is its implicit. Ask for it while the search is strict, if the build uses it and can wear it.
+            if self.base_level(item["base"]) <= cap and self.implicit_used(pob, slot, item):
+                spec["base"] = item["base"]
+        return {"job": spec, "want": [" / ".join(r["text"]) for r in rows], "texts": [(r["text"][0], r["ids"][0]) for r in rows], "lost": lost,
+                "ignored": [x for x in item["explicit"] if x not in used] if len(used) >= 2 else []}
+
+    def base_level(self, base: str) -> int:
+        return self.bases.get(base, {}).get("requirements", {}).get("level", 0) or 0
+
+    def implicit_used(self, pob: Pob | None, slot: str, item: dict) -> bool:
+        if pob is None or not item["implicit"]:
+            return False
+        full, less = (pob.swap(items=[{"slot": slot, "raw": raw_text(x)}]) for x in (item, {**item, "implicit": []}))
+        return changed(full, less)
+
+    def guards(self, item: dict, cap: int) -> dict:
+        """The planned item's defences (evasion, energy shield, armour) or weapon DPS.
+
+        Scaled down when the planned base can't be worn yet: to the best base
+        of the same kind (same attributes) that can.
+        """
+        base = self.bases[item["base"]]
+        same = [b for b in self.bases.values() if b.get("mod_pool") == base.get("mod_pool") and self.base_level(b["name"]) <= cap]
+        out = {}
+        for fid, prop, words in (("ar", "armour", "Armour"), ("ev", "evasion", "Evasion"), ("es", "energy_shield", "Energy Shield")):
+            planned = top(base, prop)
+            if not planned:
+                continue
+            flat = inc = 0.0
+            for line in item["explicit"]:
+                m = re.match(r"\+?([\d.]+)(%? increased | to (?:maximum )?)(.*)$", line)
+                if m and words.lower() in m[3].lower() and "stun" not in m[3].lower():
+                    if "%" in m[2]:
+                        inc += float(m[1])
+                    else:
+                        flat += float(m[1])
+            reach = min(1, max((top(b, prop) for b in same), default=planned) / planned)
+            value = (planned * reach + flat * reach) * (1 + inc * reach / 100)
+            out[fid] = round(value)
+        if CATEGORY[base["item_class"]] not in ("quiver", "focus") and base["properties"].get("physical_damage_max") and item["explicit"]:
+            reach = min(1, cap / max(self.base_level(item["base"]), 1))
+            value = weapon_dps(base, item)
+            out["dps"] = round(value * reach)
+        return out
+
+    def unique(self, pob: Pob | None, slot: str, item: dict, cap: int) -> dict:
+        found, group, _ = tl.find_item(item["name"], self.items, item["base"])
+        scope = {"weapon": "weapon", "armour": "armour", "accessory": "accessory", "jewel": "jewel", "flask": "flask"}.get(group, group)
+        rolls = tl.unique_rolls(item["name"])
+        fixed = self.fixed_shapes(item["name"])
+        # A mod the page has but this copy doesn't show was replaced by a random one ("[Custom prefix]", a skill name)
+        shown = {f for f in fixed or () for x in item["explicit"] if tl.shape(x) in f}  # "in": the page joins multi-line mods
+        open_slot = fixed is None or any(f not in shown and "hidden" not in f for f in self.fixed_shapes(item["name"], False))
+        want, quiet, loose, lost, ignored = [], [], [], [], []
+        for i, line in enumerate(item["explicit"]):
+            shape = tl.shape(line)
+            ranged = next((r[0] for r in rolls if tl.shape(r[0]) == shape), None)
+            if ranged is None:
+                if fixed is not None and any(shape in f for f in fixed):
+                    continue  # every copy has it
+                if not open_slot:
+                    ignored.append(line)  # corruption or enchant on the copied item
+                    continue
+                hit = stat(line, scope, self.stats)  # a mod that differs from copy to copy (Heart of the Well)
+                if hit is None:
+                    lost.append(line)
+                    continue
+                want.append([hit[0], [] if hit[1] is None else [tl.number(round(hit[1] * f, 1)) for f in (0.8, 0.5)], line])
+                loose.append(line)
+                continue
+            low, high = tl.worst_best(ranged)
+            unfelt, weight = False, 0.0
+            if pob is not None and slot in GEAR:
+                try:
+                    a, b = (pob.swap(items=[{"slot": slot, "raw": raw_text(item, item["explicit"][:i] + [x] + item["explicit"][i + 1:])}])
+                            for x in (low, high))
+                    unfelt = not changed(a, b)
+                    weight = sum(k * abs(math.log(max(b[x], 1) / max(a[x], 1))) for x, k in (("dps", 1), ("ehp", 0.5), ("mana_regen", 0.1)))
+                except PobError:
+                    pass
+            hits = [stat(x, scope, self.stats) for x in (low, high)]
+            if None in hits or None in (hits[0][1], hits[1][1]):
+                lost.append(line)
+                continue
+            lo, hi = hits[0][1], hits[1][1]
+            digits = 1 if abs(hi - lo) < 5 and (hi % 1 or lo % 1) else 0
+            side = "min" if hi >= lo else "max"  # "(80-70)% reduced Recovery": -70 is the good roll, so at least -72
+            floors = [{side: tl.number(round(lo + t * (hi - lo), digits))} for t in (0.75, 0.4)]
+            (quiet if unfelt else want).append([hits[0][0], floors, line, weight])
+        if want:
+            ignored += [q[2] for q in quiet]
+        else:  # PoB sees no difference (flask recovery, a swap weapon): still ask for a good copy
+            want = quiet
+        want.sort(key=lambda w: -(w[3] if len(w) > 3 else 0))  # the roll that matters most first
+        # The last step drops every roll, but keeps mods that make the item what it is.
+        spec = {"how": "named" if loose else "unique", "f": {}, **found, "m": [w[:2] for w in want]}
+        need = max(self.unique_level(item["name"], item["base"]), 0)
+        if cap < 80:
+            spec["f"]["lvl"] = max(cap, need)
+        return {"job": spec, "want": [w[2] for w in want], "lost": lost, "ignored": ignored, "need": need}
+
+    def fixed_shapes(self, name: str, implicits: bool = True) -> set[str] | None:
+        """Mods every copy of a unique has (D-uniques), numbers replaced by #."""
+        section = self.unique_page(name)
+        if section is None:
+            return None
+        lines = [x for x in re.findall(r"^- (.*)$", section, re.M) if not x.startswith(("1.0 notes", "Grants:"))]
+        return {tl.shape(x.removeprefix("(implicit) ")) for x in lines if implicits or not x.startswith("(implicit)")}
+
+    @staticmethod
+    def unique_page(name: str) -> str | None:
+        for page in sorted(tl.UNIQUES.glob("*.md")):
+            text = page.read_text(encoding="utf-8")
+            if f"\n## {name}\n" in text:
+                return text.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0]
+        return None
+
+    def unique_level(self, name: str, base: str) -> int:
+        m = re.search(r"· lvl (\d+)", self.unique_page(name) or "")
+        own = int(m[1]) if m else 0
+        return max(own, self.bases.get(base, {}).get("requirements", {}).get("level", 0) or 0)
+
+    def plain(self, item: dict, cap: int) -> dict:
+        """Normal or magic flask or charm."""
+        rows, lost = self.merge(item["explicit"], "flask")
+        mods = [[r["ids"], [] if r["value"] is None else [tl.number(round(r["value"] * f, 1)) for f in (0.9, 0.7)]] for r in rows]
+        need = self.base_level(item["base"]) or self.bases.get(item["base"], {}).get("drop_level", 0)  # flasks have no level in the data; the drop level is the safe reading
+        spec = {"how": "plain", "type": item["base"], "m": mods, "f": {}}
+        if cap < 80:
+            spec["f"]["lvl"] = max(cap, need)
+        return {"job": spec, "want": item["explicit"], "lost": lost, "ignored": [], "need": need}
+
+
+def stages(root: ET.Element, wanted: list[str]) -> list[dict]:
+    found = []
+    for spec in root.find("Tree").findall("Spec"):
+        title = spec.get("title") or "Default"
+        m = re.search(r"lvl\s*(\d+)", title, re.I)
+        if m:
+            found.append({"title": title, "level": int(m[1])})
+    if wanted:
+        missing = [w for w in wanted if w not in [f["title"] for f in found]]
+        if missing:
+            raise SystemExit(f"no loadout with a level called {missing}. Loadouts: {[f['title'] for f in found]}")
+    found.sort(key=lambda s: s["level"])
+    levels = sorted({s["level"] for s in found})
+    for s in found:
+        i = levels.index(s["level"])
+        # The first stage has no start gear: rares carry too few mods before its end.
+        s["start"] = levels[i - 1] + 1 if i else s["level"]
+    return [s for s in found if not wanted or s["title"] in wanted]
+
+
+def slot_items(root: ET.Element, title: str) -> list[tuple[str, str]]:
+    raw = {i.get("id"): i.text for i in root.find("Items").findall("Item")}
+    item_set = next((s for s in root.find("Items").findall("ItemSet") if s.get("title") == title), None)
+    if item_set is None:
+        raise SystemExit(f'loadout "{title}" has no item set of the same name')
+    worn = {s.get("name"): s.get("itemId") for s in item_set.findall("Slot")}
+    out = [(slot, raw[worn[slot]]) for slot in GEAR if worn.get(slot, "0") in raw]
+    spec = next(s for s in root.find("Tree").findall("Spec") if s.get("title") == title)
+    nodes = set((spec.get("nodes") or "").split(","))
+    return out + [("Jewel " + s.get("nodeId"), raw[s.get("itemId")]) for s in spec.iter("Socket")
+                  if s.get("itemId") in raw and s.get("nodeId") in nodes]
+
+
+# --- requirements the whole set has to meet ---------------------------------
+
+def gives(lines: list[str]) -> dict[str, float]:
+    """What a list of mods adds up to on the things a whole set has to reach."""
+    out = dict.fromkeys(NEEDS, 0.0)
+    for line in lines:
+        if m := re.fullmatch(r"([\d.]+)% increased Rarity of Items found", line, re.I):
+            out["rarity"] += float(m[1])
+        m = re.fullmatch(r"\+?(-?[\d.]+)%? to (.*)", line)
+        if not m:
+            continue
+        what = m[2].lower()
+        for key, words in WORDS.items():
+            if re.search(words, what) or (what == "all elemental resistances" and key in RES) or (what == "all attributes" and key in ATTR):
+                out[key] += float(m[1])
+    return out
+
+
+def mod_line(key: str, value: float) -> str:
+    return f"{value}% increased {NAMES[key]}" if key == "rarity" else f"+{value}{'%' if key in RES else ''} to {NAMES[key]}"
+
+
+def rune(level: int) -> tuple[int, str]:
+    """The best cheap resistance rune at a level: its size and its name with * for the element."""
+    return next((size, name) for need, size, name in RUNES if level >= need or need == 1)
+
+
+def worst_copy(e: dict) -> str:
+    """The poorest item the link lets through: the planned base with only the required minimums, and our runes."""
+    lines = [mod_line(k, v) for k, v in e["floor"].items()]
+    lines += [mod_line(k, n * rune(e["cap"])[0]) for k, n in e["runes"].items()]
+    return raw_text({**e["item"], "implicit": [], "quality": 0}, lines)
+
+
+def worn(e: dict, point: tuple[int, int]) -> bool:
+    """Is it worn at (stage number, character level)?"""
+    return point[0] in e["stages"] if "stages" in e else any(a <= point[1] <= b for a, b in e["windows"])
+
+
+class Checks:
+    """Totals of the set worn at a character level, measured in PoB with that level's items and passives."""
+
+    def __init__(self, pob: Pob, todo: list[dict], entries: list[dict], late: dict[int, int]) -> None:
+        self.pob, self.todo, self.late = pob, todo, late
+        self.entries = [e for e in entries if e["slot"] in GEAR]
+        self.ends = [(i, s["level"]) for i, s in enumerate(todo)]
+        self.points = list(self.ends)
+        if late:  # a .build file: every level, from the first one with rare armour in every slot
+            # An item worn again later has no windows of its own: the first entry carries them.
+            first = max(e["windows"][0][0] for e in self.entries if e["slot"] in SOCKETS and e["windows"] and e["windows"][0][0] <= todo[0]["level"])
+            self.points = [(i, n) for i, s in enumerate(todo) for n in range(max(first, s["start"] if i else 0), s["level"] + 1)]
+
+    def all(self, text) -> dict[tuple[int, int], dict]:
+        out = {}
+        slots = {e["slot"] for e in self.entries}
+        for i, s in enumerate(self.todo):  # a loadout switch is the slow part, so level by level inside each stage
+            self.pob.loadout(s["title"], level=s["level"])
+            for p in (p for p in self.points if p[0] == i):
+                on = {e["slot"]: text(e) for e in self.entries if worn(e, p)}
+                items = [{"slot": x, "raw": on.get(x, "")} for x in sorted(slots)] if self.late else [{"slot": k, "raw": v} for k, v in on.items()]
+                m = self.pob.swap(items=items, remove=[x for x in s["alloc"] if self.late.get(x, 0) > p[1]])
+                # The loadout has one penalty for the whole stage; earlier levels are in earlier acts.
+                eased = max(0, next(v for low, v in PENALTY if p[1] + AHEAD >= low) - s["penalty"]) if self.late else 0
+                out[p] = {**m, **{k: m[k + "_total"] + eased for k in RES}}
+        return out
+
+
+def share_out(check: Checks, rares: list[dict], plan: dict[int, dict], bare: dict[int, dict], extra: dict, planner: Planner) -> None:
+    """Set each rare's minimums, so that copies at the minimum still cap every level the plan caps.
+
+    Attributes, Spirit and rarity stay on the items that have them in the plan.
+    Resistances go where they are easiest to find, not where the plan has them:
+    an item with three of them is rarely listed, one or two on every piece are
+    common. Runes take their part first.
+    """
+    for e in rares:
+        e["floor"], e["runes"] = {}, {}
+    have = {id(e): gives(e["item"]["explicit"] + e["item"]["implicit"]) for e in rares}
+    # Requirements are judged at each stage's end, or an item's last level if it is gone by then
+    gone = {next(p for p in reversed(check.points) if worn(e, p)) for e in rares
+            if not any(worn(e, p) for p in check.ends) and any(worn(e, p) for p in check.points)}
+    for n in sorted({*check.ends, *gone}):
+        on = [e for e in rares if worn(e, n)]
+        for key in NEEDS[3:]:
+            total = plan[n][key]
+            goal = min(total, plan[n]["req_" + key] if key in ATTR else total - max(0, plan[n]["spirit_unreserved"]) if key == "spirit"
+                       else 100 if n[1] > 65 else 0)
+            left = goal - (total - sum(have[id(e)][key] for e in on)) + extra.get((n, key), 0)
+            givers = sorted((e for e in on if have[id(e)][key] > 0), key=lambda e: have[id(e)][key])
+            while len(givers) > 1 and 0 < left <= 0.8 * sum(have[id(e)][key] for e in givers[1:]) and have[id(givers[0])][key] < 10:
+                givers.pop(0)  # a small roll isn't worth a filter
+            total = sum(have[id(e)][key] for e in givers)
+            for e in givers if left > 0 else []:
+                floor = min(math.ceil(have[id(e)][key]), math.ceil(have[id(e)][key] * left / total))
+                e["floor"][key] = max(floor, e["floor"].get(key, 0))
+    lack = {(n, k): min(75, plan[n][k]) - bare[n][k] + extra.get((n, k), 0) for n in plan for k in RES}
+
+    def give(e: dict, key: str, amount: float) -> None:
+        for n in plan:
+            if worn(e, n):
+                lack[n, key] -= amount
+    while max(lack.values()) > 0:  # runes first, where the items would have to work hardest
+        n, key = max(((n, k) for n, k in lack if lack[n, k] > 0 and any(free(e) and worn(e, n) for e in rares)), key=lack.get, default=(0, ""))
+        if not key:
+            break
+        e = max((e for e in rares if free(e) and worn(e, n)), key=lambda e: rune(e["cap"])[0])
+        e["runes"][key] = e["runes"].get(key, 0) + 1
+        give(e, key, rune(e["cap"])[0])
+    others, start = {id(e): dict(e["floor"]) for e in rares}, dict(lack)
+    for share in (0.7, 0.85, 1.0):  # how much of the best roll to count on
+        lack.update(start)
+        for e in rares:
+            e["floor"] = dict(others[id(e)])
+        stuck: set = set()
+        while open_ := {x: v for x, v in lack.items() if v > 0 and x not in stuck}:
+            n, key = max(open_, key=open_.get)
+            able = [(e, r) for e in rares if worn(e, n) and key not in e["floor"] and len(e["floor"]) < 3 and (r := planner.reach(e["item"], key, e["cap"]))]
+            if not able:
+                stuck.add((n, key))
+                continue
+            # two on each armour piece first (its other mods matter least), then one on jewellery, a third last; on a tie pieces that have the resistance in the plan
+            e, r = min(able, key=lambda x: (len(x[0]["floor"]) + (len(x[0]["floor"]) > 1) + 1.2 * (x[0]["slot"] not in SOCKETS), have[id(x[0])][key] == 0))
+            e["floor"][key] = max(1, math.floor(r * share))
+            give(e, key, e["floor"][key])
+        if not stuck:
+            break
+    busy = True
+    while busy:  # take back what is more than needed, a point at a time from the highest
+        busy = False
+        for e, key in sorted(((e, k) for e in rares for k in RES if k in e["floor"]), key=lambda x: -x[0]["floor"][x[1]]):
+            if e["floor"][key] > 1 and all(lack[n, key] <= -1 for n in plan if worn(e, n)):
+                e["floor"][key] -= 1
+                give(e, key, -1)
+                busy = True
+
+
+def free(e: dict) -> bool:
+    """Has this rare an augment socket left for a resistance rune?"""
+    return not e["item"]["runes"] and sum(e["runes"].values()) < SOCKETS.get(e["slot"], 0)
+
+
+def prove(check: Checks, rares: list[dict], planner: Planner) -> None:
+    """Put the poorest allowed copies on together in PoB, level by level; tighten until the set holds."""
+    plan = check.all(lambda e: e["raw"])
+    for e in rares:
+        e["floor"], e["runes"] = {}, {}
+    mine = {id(e) for e in rares}
+    poor = lambda e: worst_copy(e) if id(e) in mine else e["raw"]  # noqa: E731
+    bare = check.all(poor)
+    extra: dict = {}
+    for _ in range(4):
+        share_out(check, rares, plan, bare, extra, planner)
+        got = check.all(poor)
+        short = {(n, k): min(75, plan[n][k]) - got[n][k] for n in plan for k in RES if got[n][k] < min(75, plan[n][k]) - 0.01}
+        for n in check.ends:
+            m, p = got[n], plan[n]
+            short |= {(n, a): m["req_" + a] - m[a] for a in ATTR if m[a] < min(m["req_" + a], p[a])}
+            if m["spirit_unreserved"] < min(0, p["spirit_unreserved"]):
+                short[n, "spirit"] = -m["spirit_unreserved"]
+            if n[1] > 65 and m["rarity"] < min(100, p["rarity"]) - 0.5:
+                short[n, "rarity"] = min(100, p["rarity"]) - m["rarity"]
+        if not short:
+            break
+        for x, v in short.items():
+            extra[x] = extra.get(x, 0) + v
+    for i, s in enumerate(check.todo):
+        s["got"] = {p[1]: got[p] for p in got if p[0] == i}
+        s["weak"] = sorted({(p[1], k) for p in plan if p[0] == i for k in RES if plan[p][k] < 75})
+        s["short"] = {(p[1], k): v for (p, k), v in short.items() if p[0] == i}
+
+
+# --- the levels each item is worn at (.build file) --------------------------
+
+BUILD_SLOTS = {"Weapon1": "Weapon 1", "Offhand1": "Weapon 2", "Weapon2": "Weapon 1 Swap", "Offhand2": "Weapon 2 Swap", "Helm1": "Helmet",
+               "BodyArmour1": "Body Armour", "Gloves1": "Gloves", "Boots1": "Boots", "Amulet1": "Amulet", "Ring1": "Ring 1", "Ring2": "Ring 2", "Belt1": "Belt"}
+
+
+def timeline(path: Path, todo: list[dict], base_names: dict[str, dict]) -> tuple[list[dict], dict[int, int]]:
+    """Items with the levels they are worn at, and the level each passive is taken, from an in-game .build file."""
+    build = json.loads(path.read_text(encoding="utf-8"))
+    items: dict[tuple, dict] = {}
+    for x in build["inventory_slots"]:
+        slot = BUILD_SLOTS.get(x["inventory_id"]) or (f"{x['inventory_id'][:-1]} {x['slot_x'] + 1}" if x["inventory_id"] in ("Flask1", "Charm1") else None)
+        if slot is None:
+            raise SystemExit(f"unknown slot {x['inventory_id']} in {path.name}")
+        text = [t for t in re.sub(r"<rgb\([^)]*\)>|<b>|[{}]", "", x["additional_text"]).strip().split("\n") if t]
+        since = x["level_interval"][0]
+        s = next((s for s in todo if since <= s["level"]), None)
+        if s is None:
+            continue  # belongs to a stage that wasn't asked for
+        # The PoB item of that stage if it is the same one: the .build text rounds its rolls.
+        raw = next((raw for where, raw in s["items"] if where == slot and [t for t in (parse(raw, base_names)[k] for k in ("name", "base"))][:len(text[:2])] == text[:2]), None)
+        if raw is None:
+            count = len(base_names[text[1]].get("implicits") or []) if len(text) > 1 and text[1] in base_names else 0
+            raw = (f"Rarity: NORMAL\n{text[0]}" if len(text) == 1 else
+                   "\n".join([f"Rarity: {'UNIQUE' if '(175, 96, 37)' in x['additional_text'] else 'RARE'}", *text[:2], f"Implicits: {count}", *text[2:]]))
+        items.setdefault((slot, raw), {"slot": slot, "raw": raw, "windows": []})["windows"].append(tuple(x["level_interval"]))
+    nodes = json.loads((POB / "src" / "TreeData" / "1_0" / "tree.json").read_text(encoding="utf-8"))["nodes"]
+    ids = {n["stringId"]: int(k) for k, n in nodes.items() if "stringId" in n}
+    for e in items.values():
+        e["windows"].sort()
+    return list(items.values()), {ids[p["id"]]: p["level_interval"][0] for p in build["passives"] if p["id"] in ids}
+
+
+# --- links ------------------------------------------------------------------
+
+def search(job: dict, category: dict, *, defence: float, must: list, some: list, at_least: int, base: bool) -> dict:
+    """Trade query. must/some hold [ids, minimum or None]; a mod with several ids matches any of them."""
+    query: dict = {"status": {"option": "securable"}}
+    filters: dict = {}
+
+    def put(fid: str, value: dict) -> None:
+        filters.setdefault(category[fid]["group"], {"filters": {}})["filters"][fid] = value
+    for key in ("name", "type"):
+        if key in job:
+            query[key] = job[key]
+    if base and "base" in job:
+        query["type"] = job["base"]
+    if "category" in job["f"]:
+        put("category", {"option": job["f"]["category"]})
+    if job["how"] in ("rare", "plain"):
+        put("rarity", {"option": "nonunique"})
+    if "lvl" in job["f"]:
+        put("lvl", {"max": job["f"]["lvl"]})
+    if job.get("socket"):  # a corrupted item can't be given a socket
+        put("corrupted", {"option": "false"})
+    for fid, value in job.get("g", {}).items():
+        put(fid, {"min": max(1, round(value * defence))})
+
+    def entries(mod: list) -> list[dict]:
+        ids, low = mod
+        value = {} if low is None else {"value": low if isinstance(low, dict) else {"min": low}}
+        return [{"id": i if "." in i else "explicit.stat_" + i, **value} for i in ids]
+    stats = []
+    if single := [x for m in must if len(m[0]) == 1 for x in entries(m)]:
+        stats.append({"type": "and", "filters": single})
+    stats += [{"type": "count", "value": {"min": 1}, "filters": entries(m)} for m in must if len(m[0]) > 1]
+    if some and at_least > 0:
+        stats.append({"type": "count", "value": {"min": at_least}, "filters": [x for m in some for x in entries(m)]})
+    if stats:
+        query["stats"] = stats
+    if filters:
+        query["filters"] = filters
+    return {"query": query, "sort": {"price": "asc"}}
+
+
+def rare_links(e: dict, planner: Planner) -> None:
+    """Two searches: a good copy, and the loosest one that still keeps the stage capped."""
+    job, cap = e["job"], e["cap"]
+    pool = planner.bases[e["item"]["base"]].get("mod_pool") or ""
+    socketed = e["slot"] in SOCKETS  # armour: a rune in the listed item must not count, ours replaces it
+    must = [[[EXPLICIT[k] if socketed and k in EXPLICIT else PSEUDO[k]], v] for k, v in e["floor"].items()]
+    some, kinds = [], []
+    for ids, value in job["m"]:
+        if SINGLE.get(ids[0]) in (*RES, *e["floor"]) or ids[0] in ALL_RES or (ids[0] in ALL_ATTR and e["floor"]):  # dealt with by the minimums
+            continue
+        some.append([ids, value[0] if value else None])
+        text = next(t for t, i in e["texts"] if i == ids[0])
+        kinds.append({m["generation_type"] for m in planner.mods if pool in m["pools"] and m["shape"] == tl.shape(text)})
+    suffixes = sum(k in (*RES, *ATTR) for k in e["floor"])
+    room = 3 - min(3, suffixes)  # resistances and attributes are suffixes, and an item has three
+    prefixes = sum("prefix" in k for k in kinds)
+    possible = min(3, prefixes) + min(room, len(some) - prefixes)
+    if suffixes > 3 and socketed:  # jewellery can roll several of them as one mod
+        e["short"] = "the plan asks this item for more suffixes than an item has"
+    for key, low in e["floor"].items():
+        level = next((n for n in range(cap, max(cap, e["last"]) + 1) if gives(e["item"]["implicit"])[key] + planner.reach(e["item"], key, n) >= low), None)
+        if level is None:
+            e["short"] = f"{low} {NAMES[key]} is more than an item for level {e['last']} can roll"
+        elif level > job["f"].get("lvl", 100):
+            job["f"]["lvl"] = level
+            e["warn"].append(f"an item with this much {NAMES[key]} needs about level {level}; keep the last stage's until then")
+
+    def take(count: int, share: float, defence: float, base: bool) -> dict:
+        mods = [[ids, None if v is None else tl.number(round(v * share, 1 if v < 20 else 0))] for ids, v in some]
+        return search(job, planner.filters, defence=defence, must=must, some=mods, at_least=min(count, possible), base=base)
+    half = math.ceil(len(some) / 2)
+    count = 1 if len(must) >= 2 else max(1, half - 1) if must else max(min(2, len(some)), half)
+    e["links"] = [("", take(count, 0.7, 0.6, True)), ("looser", take(0 if len(must) >= 2 else max(1, count - 1), 0.5, 0.4, False))]
+
+
+def item_links(e: dict, planner: Planner) -> None:
+    """Uniques, flasks and charms: a good copy first, then any copy."""
+    job, mods = e["job"], e["job"]["m"]
+    # All good rolls at once are rare past two mods, so only the most important one keeps the high bar.
+    good = [[ids, (v[0] if i == 0 or len(mods) <= 2 else v[-1]) if v else None] for i, (ids, v) in enumerate(mods)]
+    loose = [[ids, None] for ids, _ in mods] if job["how"] == "named" else []
+    e["links"] = [(label, search(job, planner.filters, defence=1, must=m, some=[], at_least=0, base=True))
+                  for label, m in (("", good), ("any roll", loose))]
+
+
+def check(query: dict, planner: Planner, league: str) -> None:
+    """Everything the site would refuse or silently ignore: names, categories, filter and stat ids."""
+    q = query["query"]
+    known = {r["stat"] for r in planner.stats}
+    for group, body in q.get("filters", {}).items():
+        for fid, value in body["filters"].items():
+            spec = planner.filters.get(fid)
+            if not spec or spec["group"] != group or ("option" in value and value["option"] not in spec["options"]):
+                raise tl.NotFound(f"bad filter {fid}={value}")
+    for group in q.get("stats", []):
+        if len(group["filters"]) < group.get("value", {}).get("min", 0):
+            raise tl.NotFound("asks for more mods than it lists")
+        for s in group["filters"]:
+            kind, _, ident = s["id"].partition(".")
+            if not {ident, ident.removeprefix("stat_")} & known:
+                raise tl.NotFound(f"unknown stat {s['id']}")
+    if "name" in q or "type" in q:
+        rows = [r for r in planner.items if q.get("name") in (None, r["unique"]) and q.get("type") in (None, r["type"])]
+        if not rows:
+            raise tl.NotFound(f"the site has no item {q.get('name')} {q.get('type')}")
+    url = tl.link(query, league)
+    if json.loads(unquote(url.split("?q=", 1)[1])) != query:
+        raise tl.NotFound("link doesn't read back")
+
+
+# --- the list ---------------------------------------------------------------
+
+def say(e: dict, planner: Planner, query: dict) -> str:
+    """What the link asks for, in words."""
+    q, out = query["query"], []
+    for body in q.get("filters", {}).values():
+        for fid, v in body["filters"].items():
+            if fid in ("ar", "ev", "es", "dps"):
+                out.append(f"{v['min']}+ {({'ar': 'armour', 'ev': 'evasion', 'es': 'energy shield', 'dps': 'DPS'})[fid]}")
+            elif fid == "lvl":
+                out.append(f"level {v['max']} or lower")
+    texts = {r["stat"].removeprefix("stat_"): r["text"] for r in planner.stats}
+    for group in q.get("stats", []):
+        names = []
+        for x in group["filters"]:
+            text, value = tl.bare(texts[x["id"].partition(".")[2].removeprefix("stat_")]), x.get("value", {})
+            low, bound = value.get("min", value.get("max")), "+" if "min" in value else " or less"
+            if value and low < 0:  # a reduction is searched as a negative increase
+                text, low, bound = text.replace("increased", "reduced"), -low, " or less" if "min" in value else "+"
+            said = text.replace("#%", f"{low}%{bound}" if value else "any", 1).replace("#", f"{low}{bound}" if value else "any", 1).lstrip("+")
+            names.append(re.sub(r"^adds (\S+) to # (.*)$", r"adds \1 \2 on average", said))
+        names = list(dict.fromkeys(names))
+        out.append(", ".join(names) if group["type"] == "and" or len(names) == 1 else f"{group['value']['min']} of: " + ", ".join(names))
+    return "; ".join(out)
+
+
+def rune_names(e: dict) -> dict[str, int]:
+    return {rune(e["cap"])[1].replace("*", RUNE_NAMES[k]): n for k, n in e.get("runes", {}).items()}
+
+
+def when(e: dict) -> str:
+    """The levels a .build file wears it at."""
+    if "windows" not in e:
+        return ""
+    joined: list[list[int]] = []
+    for a, b in e["windows"]:
+        if joined and a <= joined[-1][1] + 1:
+            joined[-1][1] = b
+        else:
+            joined.append([a, b])
+    return "wear at level " + ", ".join(str(a) if a == b else f"{a}+" if b >= 100 else f"{a}-{b}" for a, b in joined) + "; "
+
+
+def entry_line(e: dict, planner: Planner, league: str) -> str:
+    item = e["item"]
+    slot = "Jewel" if e["slot"].startswith("Jewel") else e["slot"]
+    name = item["name"] if item["rarity"] == "UNIQUE" else item["base"] if e["kind"] == "plain" or slot == "Jewel" else "rare"
+    if name == "rare":
+        name += f" {e['job']['f']['category'].split('.')[1]}" if slot.startswith("Weapon") else ""
+    label = f"{slot}: {name}" + (f" x{e['copies']}" if e.get("copies", 1) > 1 else "")
+    seen, links = [], []
+    for text, query in e["links"]:
+        check(query, planner, league)
+        if query not in seen:
+            links.append(f"[{text or label}]({tl.link(query, league)})")
+            seen.append(query)
+    return f"**{links[0]}**" + (f" ({', '.join(links[1:])})" if links[1:] else "") + f": {when(e)}{say(e, planner, seen[0])}" \
+        + (". Socket " + " and ".join(f"{n}x {r}" for r, n in rune_names(e).items()) if e.get("runes") else "") + "".join(f". Note: {w}" for w in e["warn"])
+
+
+def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: list[dict], planner: Planner,
+               unchecked: str | None = None) -> int:
+    prices = price_table()
+    by_id = {id(e): e for e in entries}
+    bad = 0
+    out = [f"# Shopping list: {build.stem}", "",
+           f"{league}, instant buyout, cheapest first. Links are built from the game's item and mod data; no searches were made, so prices aren't shown.",
+           "If a link shows nothing worth buying, use its looser version. Every rare link, the looser one too, keeps resistances capped with the runes named. A unique with any roll can be a few points short.", ""]
+    if unchecked:
+        out[2:2] = [f"**This build has not been checked: {unchecked}.**", ""]
+    for s in todo:
+        out += [f"## {s['title']}", ""]
+        if s.get("got"):
+            low = {k: min(m[k] for m in s["got"].values()) for k in RES}
+            levels = f"every level from {min(s['got'])} to {max(s['got'])}" if len(s["got"]) > 1 else f"level {s['level']}"
+            out += [f"With the poorest copies the links allow and their runes, at {levels}: at least " + ", ".join(f"{low[k]:.0f} {k.removesuffix('_res')}" for k in RES)
+                    + " resistance" + (f", {s['got'][s['level']]['rarity']:.0f}% increased item rarity" if s["level"] > 65 else "") + ".", ""]
+            for (n, k), v in s["short"].items():
+                out += [f"**Short of {v:.0f} {NAMES[k]} at level {n}.**", ""]
+            for k in RES:
+                if weak := [n for n, x in s["weak"] if x == k]:
+                    out += [f"**The build itself is below 75% {NAMES[k]} at level {', '.join(map(str, weak))}**, whatever you buy.", ""]
+            bad += bool(s["short"])
+        kept = []
+        for e in entries:
+            if e["stage"] != s["title"]:
+                continue
+            if "first" in e:
+                first = by_id[e["first"]]
+                if first["stage"] != s["title"]:
+                    kept.append(f"{e['item']['name'] if e['item']['rarity'] == 'UNIQUE' else e['item']['base']} ({first['stage']})")
+                continue
+            try:
+                if "links" not in e or "short" in e:
+                    raise tl.NotFound(e.get("short") or "; ".join(e["warn"]))
+                out.append("- " + entry_line(e, planner, league))
+            except tl.NotFound as x:
+                bad += 1
+                out.append(f"- {e['slot']}: {e['item']['name']}: **no link**, {x}")
+        runes: dict[str, int] = {}
+        for e in entries:
+            if e["stage"] == s["title"] and "first" not in e:
+                for r, n in rune_names(e).items():
+                    runes[r] = runes.get(r, 0) + n
+        if runes:
+            out += ["", "Runes to buy (add missing sockets with an Artificer's Orb): "
+                    + ", ".join(f"{n}x {r}" + (f" ({prices[r]:.2g} ex each)" if r in prices else "") for r, n in runes.items()) + "."]
+        if kept:
+            out += ["", "Already bought: " + ", ".join(dict.fromkeys(kept)) + "."]
+        out.append("")
+    path.write_text("\n".join(out), encoding="utf-8")
+    return bad
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("build")
+    p.add_argument("--out", required=True, help="Markdown file to write")
+    p.add_argument("--loadout", action="append", default=[])
+    p.add_argument("--league")
+    p.add_argument("--from", dest="start", action="append", default=[], metavar="LOADOUT=LEVEL",
+                   help="level the stage's gear must be wearable at, instead of the level after the last stage")
+    p.add_argument("--timeline", help="in-game .build file: takes each item's levels from it and checks resistances at every level")
+    p.add_argument("--unchecked", metavar="WHY", help="make the list for a build without a receipt; the list says so")
+    args = p.parse_args()
+    build = Path(args.build).resolve()
+    receipt.require([build], args.unchecked)
+    obtainable.warn(build)
+    root = ET.parse(build).getroot()
+    planner = Planner()
+    todo = stages(root, args.loadout)
+    if not todo:
+        raise SystemExit('no loadouts with "lvl N" in the name')
+    for title, level in (x.rsplit("=", 1) for x in args.start):
+        if title not in [s["title"] for s in todo]:
+            raise SystemExit(f'--from: no planned loadout called "{title}"')
+        next(s for s in todo if s["title"] == title)["start"] = int(level)
+    specs = {x.get("title"): x for x in root.find("Tree").findall("Spec")}
+    configs = {x.get("title"): x for x in root.find("Config").findall("ConfigSet")}
+    for s in todo:
+        chosen = configs.get(s["title"])
+        s["penalty"] = next((float(x.get("number")) for x in (chosen if chosen is not None else ()) if x.get("name") == "resistancePenalty"), -60.0)
+        s["items"] = slot_items(root, s["title"])
+        s["alloc"] = [int(x) for x in (specs[s["title"]].get("nodes") or "").split(",") if x]
+    entries: list[dict] = []
+    seen: dict[str, dict] = {}
+    late: dict[int, int] = {}
+
+    def enter(s: dict, slot: str, raw: str, copies: dict[str, int], **more) -> None:
+        """Add an item; one that repeats an earlier item points to it, so each gets one link. A unique with other random lines
+        (Morior Invictus) is another copy to buy; one with other rolls of the same lines isn't."""
+        item = parse(raw, planner.bases)
+        entry = {"stage": s["title"], "slot": slot, "item": item, "raw": raw, "cap": s["start"], "warn": [], "floor": {}, "runes": {}, **more}
+        entries.append(entry)
+        fixed = (planner.fixed_shapes(item["name"]) or set()) if item["rarity"] == "UNIQUE" and tl.unique_rolls(item["name"]) else set()
+        key = json.dumps([item["rarity"], slot if item["rarity"] == "RARE" else "", item["name"] if item["rarity"] == "UNIQUE" else "", item["base"],
+                          sorted(x for x in map(tl.shape, item["explicit"]) if x not in fixed) if fixed else sorted(item["explicit"])])
+        copies[key] = copies.get(key, 0) + 1
+        first = seen.get(key)
+        if first and (first["stage"] != s["title"] or item["rarity"] != "RARE"):
+            first["copies"] = max(first["copies"], copies[key])
+            entry["first"] = id(first)
+            for k in ("stages", "windows"):  # worn again later: the first one carries it
+                if k in more and first["slot"] == slot:
+                    first[k] = sorted([*first[k], *more[k]])
+                    entry[k] = []
+        else:
+            entry["copies"] = 1
+            seen[key] = entry
+    if args.timeline:
+        worn_items, late = timeline(Path(args.timeline), todo, planner.bases)
+        copies: dict[str, dict[str, int]] = {}
+        order = {x: i for i, x in enumerate(GEAR)}
+        for x in sorted(worn_items, key=lambda x: (order.get(x["slot"], 99), x["windows"])):
+            since = x["windows"][0][0]
+            s = next(s for s in todo if since <= s["level"])
+            enter(s, x["slot"], x["raw"], copies.setdefault(s["title"], {}), cap=since, windows=x["windows"])
+        for s in todo:  # tree jewels aren't in the .build's slots
+            for slot, raw in s["items"]:
+                if slot not in GEAR:
+                    enter(s, slot, raw, copies.setdefault(s["title"], {}), windows=[(s["start"], s["level"])])
+    else:
+        for i, s in enumerate(todo):
+            count: dict[str, int] = {}
+            for slot, raw in s["items"]:
+                enter(s, slot, raw, count, stages=[i])
+
+    def study(s: dict) -> None:
+        with Pob() as pob:
+            pob.load(build)
+            pob.loadout(s["title"], level=s["level"])
+            for e in entries:
+                if e["stage"] != s["title"] or "first" in e:
+                    continue
+                item = e["item"]
+                e["kind"] = kind = {"UNIQUE": "unique", "RARE": "rare"}.get(item["rarity"], "plain")
+                try:
+                    # A weapon sets most of the damage, so it is an upgrade within the stage: the last stage's lasts until it can be worn.
+                    if kind == "rare" and not late and planner.category(item["base"]).startswith("weapon.") and item["req"] > s["start"]:
+                        e["cap"] = s["level"]
+                        e["warn"].append(f"an upgrade for later in the stage; keep your current {item['base'].split()[-1].lower()} until you can wear it")
+                    e.update(planner.plain(item, e["cap"]) if kind == "plain" else getattr(planner, kind)(pob, e["slot"], item, e["cap"]))
+                except (tl.NotFound, PobError, KeyError) as x:
+                    e["warn"].append(f"no search: {str(x).splitlines()[0]}")
+                    continue
+                if e.get("need", 0) > e["cap"]:
+                    e["warn"].append(f"needs level {e['need']}, but is planned from {e['cap']}")
+                if e["lost"]:
+                    e["warn"].append("not searchable: " + "; ".join(e["lost"]))
+
+    with ThreadPoolExecutor(max(1, min(4, os.cpu_count() or 1))) as pool:
+        list(pool.map(study, todo))
+    made = [e for e in entries if "job" in e]
+    rares = [e for e in made if e["kind"] == "rare" and e["slot"] in GEAR and not e["slot"].startswith("Weapon")]
+    if rares:
+        with Pob() as pob:
+            pob.load(build)
+            prove(Checks(pob, todo, entries, late), rares, planner)
+    for e in made:
+        e["last"] = e["windows"][0][1] if "windows" in e else next(s["level"] for s in todo if s["title"] == e["stage"])
+        e["job"]["socket"] = bool(e["runes"])
+        (rare_links if e["kind"] == "rare" else item_links)(e, planner)
+    league = args.league or planner.leagues[0]
+    bad = write_list(Path(args.out), build, league, todo, entries, planner, args.unchecked if receipt.problem(build) else None)
+    for s in todo:
+        low = "/".join(f"{min(m[k] for m in s['got'].values()):.0f}" for k in RES) if s.get("got") else "no rares"
+        print(f"{s['title']}: poorest allowed copies give at least fire/cold/lightning {low}" + (f"; SHORT {s['short']}" if s.get("short") else ""))
+        for e in entries:
+            if e["stage"] == s["title"] and e["warn"]:
+                print(f"  {e['slot']} ({e['item']['name']}): " + "; ".join(e["warn"]))
+    print(f"{args.out}" + (f": {bad} problem(s), fix them before sending" if bad else ": every link checked"))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

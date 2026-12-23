@@ -1,0 +1,21 @@
+id: T-0032
+order: 8
+title: How much tougher does Delirium make a map boss?
+minutes: 20
+build: Every build (juiced boss kill times)
+why: Every juiced boss kill time I give you uses a guess for this, that a boss in 100% Delirium takes a third less damage. The real number isn't in the game files.
+need: Any mapping character, and one skill that hits once per use and leaves no damage over time.
+need: Two of the same map, each with a waystone that only has the "of Sleet" modifier.
+need: One Delirium Tablet.
+need: A boss that takes at least 20 hits. Use lower maps or a weaker skill if yours dies too fast.
+do: Run the map without Delirium and hit the boss 10 times. Then run it again in the Delirium fog and do the same.
+means: Each hit takes about a third less life in the fog: my guess is right, and the kill times stand.
+means: Each hit takes half as much or less: juiced bosses are tougher, and I'll raise every build's kill time.
+
+copy skill /Rarity: Gem/ | Hover the skill you will hit with and press Control C.
+do | Run the map without the tablet and go to the boss.
+rec 25 plain boss,buffs@20 | After the beep, hit the boss 10 times with that skill only, one hit every 2 seconds.
+do | Put the Delirium Tablet in and open the same map again.
+do | Go through the mirror and stay in the fog all the way to the boss.
+shot fog | Stand at the boss with the Delirium bar showing.
+rec 25 delirium boss,buffs@20 | After the beep, hit the boss 10 times with that skill only, one hit every 2 seconds.

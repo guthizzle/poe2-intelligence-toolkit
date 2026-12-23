@@ -1,0 +1,24 @@
+id: T-0046
+order: 6
+title: Do extra Aftershocks repeat Earthquake's delayed eruption, or its first hit?
+minutes: 8
+build: Earthquake Gemling, double Blink
+why: Most of the build's 32.0M comes from the eruption 4 seconds after a slam going off more than once. PoB assumes it does. Nobody has shown it in game.
+need: Any character that can use Earthquake, with no supports in it and nothing else that names Aftershocks.
+need: Hrimnor's Hymn, and a plain Oak Greathammer (the same base).
+need: A boss that stands still and takes 10 to 40 slams to kill.
+do: Slam the boss once and wait 7 seconds, eight times with the plain mace and eight times with Hrimnor's Hymn.
+means: The eruption takes twice as much life with Hrimnor's Hymn: the build does its 32.0M.
+means: The first hit takes twice as much instead: the build does about half.
+
+copy gem /Earthquake/ | Hover Earthquake and press Control C.
+copy plain /Oak Greathammer/ | Hover the plain mace and press Control C.
+copy hymn /Hrimnor's Hymn/ | Hover Hrimnor's Hymn and press Control C.
+do | Equip the plain mace and stand next to the boss.
+repeat 8
+rec 7 control{n} boss@30 | Round {n} of {of}, plain mace. After the beep, slam once with Earthquake, then stay close and don't attack.
+end
+do | Equip Hrimnor's Hymn and stand next to the boss.
+repeat 8
+rec 7 hymn{n} boss@30 | Round {n} of {of}, Hrimnor's Hymn. After the beep, slam once with Earthquake, then stay close and don't attack.
+end

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "PoE2 toolkit: trade request counter",
+  "version": "2.0",
+  "description": "Counts this browser's trade site requests for the toolkit's own service on this computer. It sends nothing to the site.",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "webRequest"],
+  "host_permissions": ["https://www.pathofexile.com/*", "http://127.0.0.1:8377/*"],
+  "background": { "service_worker": "background.js" }
+}

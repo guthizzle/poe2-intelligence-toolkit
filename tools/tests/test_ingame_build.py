@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Tests that a build gets one in-game planner file with every stage in it (ingame_build.py), on made-up builds.
+Needs PoB: tools/pob_headless.py setup."""
+import contextlib
+import copy
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import ingame_build as ib  # noqa: E402
+import make_build as mb  # noqa: E402
+
+GEM = "Metadata/Items/Gems/"
+
+
+def gem(name, *links, text="Level 5"):
+    return {"id": GEM + name, "additional_text": text, "support_skills": [GEM + s for s in links]}
+
+
+def item(slot, text, level=1, **more):
+    return {"inventory_id": slot, "slot_x": 0, "additional_text": text, "needs": level, "rarity": "UNIQUE", **more}
+
+
+def spans(entries, key="additional_text"):
+    return [(e[key], *e["level_interval"]) for e in entries]
+
+
+class Names(unittest.TestCase):
+    def test_one_file_a_build(self):
+        with tempfile.TemporaryDirectory() as d:
+            for n in ("Toad.build", "Toad - Acts 1-2.build", "Toadstool.build", "Other.build"):
+                (Path(d) / n).touch()
+            self.assertEqual(ib.base_name("x/Toad - dev.xml"), "Toad")
+            self.assertEqual([p.name for p in ib.rivals(Path(d), "Toad", Path(d) / "Toad.build")], ["Toad - Acts 1-2.build"])
+
+
+class Gems(unittest.TestCase):
+    def test_supports_change_with_the_stage_and_a_new_gem_shows_early(self):
+        out = ib.merge_gems([], [(1, [gem("Spark", "A", "B")]), (30, [gem("Spark", "B", "C", text="Level 9"), gem("Comet")]), (60, [gem("Comet")])], 1)
+        spark, comet = out
+        self.assertEqual(spark["level_interval"], [1, 59])
+        self.assertEqual(spans(spark["support_skills"], "id"), [(GEM + "A", 1, 29), (GEM + "B", 1, 59), (GEM + "C", 30, 59)])
+        self.assertEqual(spark["additional_text"], "Level 5\nlevel 30: Level 9")
+        self.assertEqual(comet["level_interval"], [30 - ib.EARLY, 100])
+        self.assertEqual(comet["additional_text"], "Use from level 30.\nlevel 30: Level 5")  # the same level isn't said twice
+
+    def test_a_kept_file_ends_where_the_new_stages_start(self):
+        kept = [{"id": GEM + "Spark", "additional_text": "by hand", "level_interval": [1, 100], "support_skills": [GEM + "A"]},
+                {"id": GEM + "Late", "level_interval": [95, 100]}]
+        out = ib.merge_gems(kept, [(90, [gem("Spark", "A")])], 90)
+        self.assertEqual(spans(out, "id"), [(GEM + "Spark", 1, 100)])
+        self.assertEqual(spans(out[0]["support_skills"], "id"), [(GEM + "A", 1, 100)])
+        self.assertTrue(out[0]["additional_text"].startswith("by hand\n"))
+
+
+class Gear(unittest.TestCase):
+    def test_an_item_waits_until_it_can_be_worn(self):
+        out = ib.merge_items([], [(1, [item("Helm1", "cap")]), (30, [item("Helm1", "crown", 40)]), (60, [item("Helm1", "crown", 40)])], 1)
+        self.assertEqual(spans(out), [("cap", 1, 39), ("crown", 40, 100)])
+
+    def test_a_slot_the_next_stage_leaves_empty_ends(self):
+        out = ib.merge_items([], [(1, [item("Offhand1", "focus")]), (30, [])], 1)
+        self.assertEqual(spans(out), [("focus", 1, 29)])
+
+    def test_a_rare_asks_for_its_modifiers_level(self):
+        self.assertEqual(ib.needs(item("Ring1", "", 10, rarity="RARE", item_level=80)), 64)
+        self.assertEqual(ib.needs(item("Ring1", "", 10, item_level=80)), 10)
+
+
+class WholeFile(unittest.TestCase):
+    """Two stages of the example build, through PoB. It wears next to nothing, so the gear check has something to find."""
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.dir = Path(tmp.name)
+        cls.dev = cls.dir / "Made Up - dev.xml"
+        plan = copy.deepcopy(mb.EXAMPLE)
+        early = plan["loadouts"][0]
+        early.update(name="Campaign (lvl 20)", passives=["Mana Blessing"], items={}, skills=[{"gems": ["Spark"], "level": 5, "full_dps": True}])
+        late = copy.deepcopy(mb.EXAMPLE["loadouts"][0])
+        late.update(name="Endgame (lvl 90)", passives=["Mana Blessing", "Raw Power", "Tempest Caller"])
+        plan["loadouts"] = [early, late]
+        mb.make(plan, cls.dev)
+        cls.stages = [(1, "Campaign (lvl 20)", False), (40, "Endgame (lvl 90)", False)]
+
+    def make(self, stages=None, **more):
+        measure = ib.measure
+        with mock.patch.object(ib, "measure", lambda *a: (measure(*a)[0], [])):
+            return ib.make(self.dev, stages or self.stages, "Made Up", **more)[0]
+
+    def test_the_stages_are_in_it_and_every_passive_joins(self):
+        build = self.make()
+        names = [ib.gem_name(g["id"]) for g in build["skills"]]
+        self.assertEqual(names, ["SkillGemSpark"])  # the storm comes from the tree, so there is no gem to socket
+        self.assertEqual([ib.gem_name(s["id"]) for s in build["skills"][0]["support_skills"]], ["SupportGemControlledDestruction"])
+        self.assertEqual(build["skills"][0]["support_skills"][0]["level_interval"], [40, 100])
+        self.assertEqual({i["inventory_id"] for i in build["inventory_slots"]}, {"Weapon1", "Belt1"})
+        self.assertEqual({p["level_interval"][1] for p in build["passives"]}, {100})
+
+    def test_carrying_on_from_the_file_changes_nothing_it_had(self):
+        before = self.make()
+        after = self.make([self.stages[1]], keep=before)
+        self.assertEqual({p["id"]: p["level_interval"] for p in after["passives"]}, {p["id"]: p["level_interval"] for p in before["passives"]})
+        self.assertEqual(after["inventory_slots"], before["inventory_slots"])
+
+    def test_a_stage_that_leaves_the_road_is_refused(self):
+        with self.assertRaisesRegex(ib.BadPlan, "finished version doesn.t"):
+            self.make([(1, "Endgame (lvl 90)", False), (40, "Campaign (lvl 20)", False)])
+
+    def test_gear_that_leaves_a_resistance_low_is_refused(self):
+        with self.assertRaisesRegex(ib.BadPlan, "resistance"):
+            ib.make(self.dev, self.stages, "Made Up")
+
+    def test_a_second_file_is_not_written(self):
+        (self.dir / "Made Up - Campaign.build").touch()
+        self.addCleanup((self.dir / "Made Up - Campaign.build").unlink)
+        out, said = self.dir / "Made Up.build", io.StringIO()
+        with mock.patch.object(sys, "argv", ["x", str(self.dev), "-o", str(out), "--stage", "1=Endgame (lvl 90)"]), contextlib.redirect_stderr(said):
+            self.assertEqual(ib.main(), 1)
+        self.assertIn("one planner file", said.getvalue())
+        self.assertFalse(out.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

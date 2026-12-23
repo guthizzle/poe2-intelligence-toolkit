@@ -1,0 +1,1435 @@
+{
+ "about": "Physical weapon crafts for tools/weapon_craft.py. No prices here: \"price\" and the middle entry of each \"asks\" band name a row in the newest snapshot under data/prices (tools/prices.py). \"rank\" is which cheapest listing to use (default the 2nd). The last entry of a band is a factor: items near the bottom of a searched band sell under it, and bands below the searches are judged as a share of the nearest one. Quarterstaffs over 1080 use the 1000-1080 price: an open-ended search is priced by far better staffs. abyss_share is the estimated chance that a Well of Souls option is an Abyss mod instead of a normal one; attack_speed_reveal is the estimated chance that a suffix reveal offers attack speed. asks_levels is the same for weapons that also have +3 or more attack or melee levels. \"made\" is the item level the odds assume, checked by tools/craft_rules.py.",
+ "costs": {
+  "greater-haste": [
+   {
+    "price": "essences/Greater Essence of Haste"
+   }
+  ],
+  "greater-abrasion": [
+   {
+    "price": "essences/Greater Essence of Abrasion"
+   }
+  ],
+  "greater-exalt": [
+   {
+    "price": "currency/Greater Exalted Orb"
+   }
+  ],
+  "sinistral-exaltation": [
+   {
+    "price": "omens/Omen of Sinistral Exaltation"
+   }
+  ],
+  "dextral-exaltation": [
+   {
+    "price": "omens/Omen of Dextral Exaltation"
+   }
+  ],
+  "jawbone": [
+   {
+    "price": "abyssal-bones/Preserved Jawbone"
+   }
+  ],
+  "sinistral-necromancy": [
+   {
+    "price": "omens/Omen of Sinistral Necromancy"
+   }
+  ],
+  "dextral-necromancy": [
+   {
+    "price": "omens/Omen of Dextral Necromancy"
+   }
+  ],
+  "liege": [
+   {
+    "price": "omens/Omen of the Liege"
+   }
+  ],
+  "echoes": [
+   {
+    "price": "omens/Omen of Abyssal Echoes"
+   }
+  ],
+  "runes": [
+   {
+    "price": "runes/Greater Iron Rune",
+    "n": 2
+   }
+  ],
+  "exalt": [
+   {
+    "price": "currency/Exalted Orb"
+   }
+  ],
+  "greater-forgemark": [
+   {
+    "price": "forgemarks-and-bloodmarks/Sanguine Iron"
+   }
+  ]
+ },
+ "crafts": {
+  "quarterstaff-haste": {
+   "name": "Quarterstaff: Greater Haste, two prefix exalts, fill the suffixes, Greater Forgemarks on the junk prefixes",
+   "pool": "quarterstaves",
+   "base": "Dreaming Quarterstaff",
+   "damage": 114,
+   "aps": 1.4,
+   "rune": 36,
+   "start": {
+    "phys": [
+     155,
+     161
+    ],
+    "price": "Dreaming Quarterstaff magic phys 155%+",
+    "rank": 8,
+    "factor": 1.1
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "exalt-prefix",
+    "fill-suffixes",
+    "forge"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.07
+    ],
+    [
+     650,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.33
+    ],
+    [
+     700,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.83
+    ],
+    [
+     725,
+     "quarterstaff pdps 700-759, no attack levels",
+     1
+    ],
+    [
+     760,
+     "quarterstaff pdps 760-799, no attack levels",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800-859, no attack levels",
+     1
+    ],
+    [
+     830,
+     "quarterstaff pdps 800-859, no attack levels",
+     1.2
+    ],
+    [
+     860,
+     "quarterstaff pdps 860+, no attack levels",
+     1
+    ],
+    [
+     900,
+     "quarterstaff pdps 900-949",
+     1
+    ],
+    [
+     950,
+     "quarterstaff pdps 930-970",
+     1
+    ],
+    [
+     1000,
+     "quarterstaff pdps 1000-1080",
+     1
+    ]
+   ],
+   "asks_levels": [
+    [
+     700,
+     "quarterstaff pdps 700-799, +3",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800+, +3",
+     1
+    ]
+   ],
+   "worn": {
+    "kind": "Quarterstaff",
+    "bases": [
+     "Dreaming Quarterstaff"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "quarterstaff-haste-cheap": {
+   "name": "The same from a 135-154% start",
+   "pool": "quarterstaves",
+   "base": "Dreaming Quarterstaff",
+   "damage": 114,
+   "aps": 1.4,
+   "rune": 36,
+   "start": {
+    "phys": [
+     135,
+     154
+    ],
+    "price": "Dreaming Quarterstaff magic phys 135-154%",
+    "rank": 5,
+    "factor": 1.1
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "exalt-prefix",
+    "fill-suffixes",
+    "forge"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.07
+    ],
+    [
+     650,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.33
+    ],
+    [
+     700,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.83
+    ],
+    [
+     725,
+     "quarterstaff pdps 700-759, no attack levels",
+     1
+    ],
+    [
+     760,
+     "quarterstaff pdps 760-799, no attack levels",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800-859, no attack levels",
+     1
+    ],
+    [
+     830,
+     "quarterstaff pdps 800-859, no attack levels",
+     1.2
+    ],
+    [
+     860,
+     "quarterstaff pdps 860+, no attack levels",
+     1
+    ],
+    [
+     900,
+     "quarterstaff pdps 900-949",
+     1
+    ],
+    [
+     950,
+     "quarterstaff pdps 930-970",
+     1
+    ],
+    [
+     1000,
+     "quarterstaff pdps 1000-1080",
+     1
+    ]
+   ],
+   "asks_levels": [
+    [
+     700,
+     "quarterstaff pdps 700-799, +3",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800+, +3",
+     1
+    ]
+   ],
+   "worn": {
+    "kind": "Quarterstaff",
+    "bases": [
+     "Dreaming Quarterstaff"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "quarterstaff-haste-cheap-half": {
+   "name": "The same from a 135-154% start (only when one prefix already hit)",
+   "pool": "quarterstaves",
+   "base": "Dreaming Quarterstaff",
+   "damage": 114,
+   "aps": 1.4,
+   "rune": 36,
+   "start": {
+    "phys": [
+     135,
+     154
+    ],
+    "price": "Dreaming Quarterstaff magic phys 135-154%",
+    "rank": 5,
+    "factor": 1.1
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "exalt-prefix",
+    "fill-suffixes",
+    "forge-half-done"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.07
+    ],
+    [
+     650,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.33
+    ],
+    [
+     700,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.83
+    ],
+    [
+     725,
+     "quarterstaff pdps 700-759, no attack levels",
+     1
+    ],
+    [
+     760,
+     "quarterstaff pdps 760-799, no attack levels",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800-859, no attack levels",
+     1
+    ],
+    [
+     830,
+     "quarterstaff pdps 800-859, no attack levels",
+     1.2
+    ],
+    [
+     860,
+     "quarterstaff pdps 860+, no attack levels",
+     1
+    ],
+    [
+     900,
+     "quarterstaff pdps 900-949",
+     1
+    ],
+    [
+     950,
+     "quarterstaff pdps 930-970",
+     1
+    ],
+    [
+     1000,
+     "quarterstaff pdps 1000-1080",
+     1
+    ]
+   ],
+   "asks_levels": [
+    [
+     700,
+     "quarterstaff pdps 700-799, +3",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800+, +3",
+     1
+    ]
+   ],
+   "worn": {
+    "kind": "Quarterstaff",
+    "bases": [
+     "Dreaming Quarterstaff"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "quarterstaff-haste-t1": {
+   "name": "The same from a 170%+ start",
+   "pool": "quarterstaves",
+   "base": "Dreaming Quarterstaff",
+   "damage": 114,
+   "aps": 1.4,
+   "rune": 36,
+   "start": {
+    "phys": [
+     171,
+     178
+    ],
+    "price": "Dreaming Quarterstaff magic phys 170%+",
+    "rank": 4,
+    "factor": 1
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "exalt-prefix",
+    "fill-suffixes",
+    "forge"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.07
+    ],
+    [
+     650,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.33
+    ],
+    [
+     700,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.83
+    ],
+    [
+     725,
+     "quarterstaff pdps 700-759, no attack levels",
+     1
+    ],
+    [
+     760,
+     "quarterstaff pdps 760-799, no attack levels",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800-859, no attack levels",
+     1
+    ],
+    [
+     830,
+     "quarterstaff pdps 800-859, no attack levels",
+     1.2
+    ],
+    [
+     860,
+     "quarterstaff pdps 860+, no attack levels",
+     1
+    ],
+    [
+     900,
+     "quarterstaff pdps 900-949",
+     1
+    ],
+    [
+     950,
+     "quarterstaff pdps 930-970",
+     1
+    ],
+    [
+     1000,
+     "quarterstaff pdps 1000-1080",
+     1
+    ]
+   ],
+   "asks_levels": [
+    [
+     700,
+     "quarterstaff pdps 700-799, +3",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800+, +3",
+     1
+    ]
+   ],
+   "worn": {
+    "kind": "Quarterstaff",
+    "bases": [
+     "Dreaming Quarterstaff"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "quarterstaff-abrasion": {
+   "name": "Quarterstaff: Greater Abrasion instead of Haste, forged",
+   "pool": "quarterstaves",
+   "base": "Dreaming Quarterstaff",
+   "damage": 114,
+   "aps": 1.4,
+   "rune": 36,
+   "start": {
+    "phys": [
+     155,
+     161
+    ],
+    "price": "Dreaming Quarterstaff magic phys 155%+",
+    "rank": 8,
+    "factor": 1.1
+   },
+   "steps": [
+    "abrasion",
+    "exalt-prefix",
+    "fill-suffixes",
+    "forge"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.07
+    ],
+    [
+     650,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.33
+    ],
+    [
+     700,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.83
+    ],
+    [
+     725,
+     "quarterstaff pdps 700-759, no attack levels",
+     1
+    ],
+    [
+     760,
+     "quarterstaff pdps 760-799, no attack levels",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800-859, no attack levels",
+     1
+    ],
+    [
+     830,
+     "quarterstaff pdps 800-859, no attack levels",
+     1.2
+    ],
+    [
+     860,
+     "quarterstaff pdps 860+, no attack levels",
+     1
+    ],
+    [
+     900,
+     "quarterstaff pdps 900-949",
+     1
+    ],
+    [
+     950,
+     "quarterstaff pdps 930-970",
+     1
+    ],
+    [
+     1000,
+     "quarterstaff pdps 1000-1080",
+     1
+    ]
+   ],
+   "asks_levels": [
+    [
+     700,
+     "quarterstaff pdps 700-799, +3",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800+, +3",
+     1
+    ]
+   ],
+   "worn": {
+    "kind": "Quarterstaff",
+    "bases": [
+     "Dreaming Quarterstaff"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "quarterstaff-no-forge": {
+   "name": "Quarterstaff without the Forgemarks (prefix exalt, prefix desecration)",
+   "pool": "quarterstaves",
+   "base": "Dreaming Quarterstaff",
+   "damage": 114,
+   "aps": 1.4,
+   "rune": 36,
+   "start": {
+    "phys": [
+     155,
+     161
+    ],
+    "price": "Dreaming Quarterstaff magic phys 155%+",
+    "rank": 8,
+    "factor": 1.1
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "desecrate-prefix"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.07
+    ],
+    [
+     650,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.33
+    ],
+    [
+     700,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.83
+    ],
+    [
+     725,
+     "quarterstaff pdps 700-759, no attack levels",
+     1
+    ],
+    [
+     760,
+     "quarterstaff pdps 760-799, no attack levels",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800-859, no attack levels",
+     1
+    ],
+    [
+     830,
+     "quarterstaff pdps 800-859, no attack levels",
+     1.2
+    ],
+    [
+     860,
+     "quarterstaff pdps 860+, no attack levels",
+     1
+    ],
+    [
+     900,
+     "quarterstaff pdps 900-949",
+     1
+    ],
+    [
+     950,
+     "quarterstaff pdps 930-970",
+     1
+    ],
+    [
+     1000,
+     "quarterstaff pdps 1000-1080",
+     1
+    ]
+   ],
+   "asks_levels": [],
+   "worn": {
+    "kind": "Quarterstaff",
+    "bases": [
+     "Dreaming Quarterstaff"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "quarterstaff-haste-cheap-noforge": {
+   "name": "The same from a 135-154% start (no Forgemarks)",
+   "pool": "quarterstaves",
+   "base": "Dreaming Quarterstaff",
+   "damage": 114,
+   "aps": 1.4,
+   "rune": 36,
+   "start": {
+    "phys": [
+     135,
+     154
+    ],
+    "price": "Dreaming Quarterstaff magic phys 135-154%",
+    "rank": 5,
+    "factor": 1.1
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "exalt-prefix",
+    "fill-suffixes"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.07
+    ],
+    [
+     650,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.33
+    ],
+    [
+     700,
+     "quarterstaff pdps 700-759, no attack levels",
+     0.83
+    ],
+    [
+     725,
+     "quarterstaff pdps 700-759, no attack levels",
+     1
+    ],
+    [
+     760,
+     "quarterstaff pdps 760-799, no attack levels",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800-859, no attack levels",
+     1
+    ],
+    [
+     830,
+     "quarterstaff pdps 800-859, no attack levels",
+     1.2
+    ],
+    [
+     860,
+     "quarterstaff pdps 860+, no attack levels",
+     1
+    ],
+    [
+     900,
+     "quarterstaff pdps 900-949",
+     1
+    ],
+    [
+     950,
+     "quarterstaff pdps 930-970",
+     1
+    ],
+    [
+     1000,
+     "quarterstaff pdps 1000-1080",
+     1
+    ]
+   ],
+   "asks_levels": [
+    [
+     700,
+     "quarterstaff pdps 700-799, +3",
+     1
+    ],
+    [
+     800,
+     "quarterstaff pdps 800+, +3",
+     1
+    ]
+   ],
+   "worn": {
+    "kind": "Quarterstaff",
+    "bases": [
+     "Dreaming Quarterstaff"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "spear-haste-half": {
+   "name": "Spear: Greater Haste, forged (only when one prefix already hit)",
+   "pool": "spears",
+   "base": "Stalking or Flying Spear",
+   "damage": 63,
+   "aps": 1.55,
+   "rune": 18,
+   "start": {
+    "phys": [
+     155,
+     161
+    ],
+    "price": "Stalking Spear magic phys 155%+",
+    "rank": 7,
+    "factor": 1.1
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "exalt-prefix",
+    "fill-suffixes",
+    "forge-half-done"
+   ],
+   "attack_speed_reveal": 0.33,
+   "asks": [
+    [
+     0,
+     "spear pdps 500-549",
+     0.02
+    ],
+    [
+     470,
+     "spear pdps 500-549",
+     0.2
+    ],
+    [
+     500,
+     "spear pdps 500-549",
+     0.8
+    ],
+    [
+     525,
+     "spear pdps 500-549",
+     1.4
+    ],
+    [
+     550,
+     "spear pdps 550-619",
+     1
+    ],
+    [
+     575,
+     "spear pdps 550-619",
+     1.5
+    ],
+    [
+     600,
+     "spear pdps 600-649",
+     0.8
+    ],
+    [
+     620,
+     "spear pdps 620-699",
+     0.85
+    ],
+    [
+     650,
+     "spear pdps 620-699",
+     1.15
+    ],
+    [
+     675,
+     "spear pdps 620-699",
+     1.55
+    ],
+    [
+     700,
+     "spear pdps 700+",
+     0.9
+    ]
+   ],
+   "worn": {
+    "kind": "Spear",
+    "bases": [
+     "Stalking Spear",
+     "Flying Spear"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "spear-haste-noforge": {
+   "name": "Spear: Greater Haste, forged (no Forgemarks)",
+   "pool": "spears",
+   "base": "Stalking or Flying Spear",
+   "damage": 63,
+   "aps": 1.55,
+   "rune": 18,
+   "start": {
+    "phys": [
+     155,
+     161
+    ],
+    "price": "Stalking Spear magic phys 155%+",
+    "rank": 7,
+    "factor": 1.1
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "exalt-prefix",
+    "fill-suffixes"
+   ],
+   "attack_speed_reveal": 0.33,
+   "asks": [
+    [
+     0,
+     "spear pdps 500-549",
+     0.02
+    ],
+    [
+     470,
+     "spear pdps 500-549",
+     0.2
+    ],
+    [
+     500,
+     "spear pdps 500-549",
+     0.8
+    ],
+    [
+     525,
+     "spear pdps 500-549",
+     1.4
+    ],
+    [
+     550,
+     "spear pdps 550-619",
+     1
+    ],
+    [
+     575,
+     "spear pdps 550-619",
+     1.5
+    ],
+    [
+     600,
+     "spear pdps 600-649",
+     0.8
+    ],
+    [
+     620,
+     "spear pdps 620-699",
+     0.85
+    ],
+    [
+     650,
+     "spear pdps 620-699",
+     1.15
+    ],
+    [
+     675,
+     "spear pdps 620-699",
+     1.55
+    ],
+    [
+     700,
+     "spear pdps 700+",
+     0.9
+    ]
+   ],
+   "worn": {
+    "kind": "Spear",
+    "bases": [
+     "Stalking Spear",
+     "Flying Spear"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "crossbow-abrasion-noforge": {
+   "name": "Trarthan Cannon, only for ones already owned: Greater Abrasion, one prefix exalt, fill the suffixes",
+   "pool": "crossbows-cannon",
+   "weights_from": "crossbows-plain",
+   "base": "Trarthan Cannon",
+   "damage": 88,
+   "aps": 1.4,
+   "rune": 36,
+   "start": {
+    "phys": [
+     155,
+     165
+    ],
+    "price": "Trarthan Cannon magic phys 155%+",
+    "rank": 8,
+    "factor": 1.5
+   },
+   "steps": [
+    "abrasion",
+    "exalt-prefix",
+    "fill-suffixes"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "crossbow pdps 650-699",
+     0.1
+    ],
+    [
+     600,
+     "crossbow pdps 650-699",
+     0.4
+    ],
+    [
+     650,
+     "crossbow pdps 650-699",
+     1
+    ],
+    [
+     700,
+     "crossbow pdps 700-799",
+     1
+    ],
+    [
+     760,
+     "crossbow pdps 760-799",
+     1
+    ],
+    [
+     800,
+     "crossbow pdps 800+",
+     0.9
+    ],
+    [
+     850,
+     "crossbow pdps 800+",
+     1.2
+    ]
+   ],
+   "worn": {
+    "kind": "Crossbow",
+    "bases": [
+     "Trarthan Cannon"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "sword-haste-cheap": {
+   "name": "The same sword from a 135-154% start",
+   "pool": "two-hand-swords",
+   "weights_from": "two-hand-maces",
+   "base": "Balanced Longsword, Holy Longsword or Greatsword",
+   "damage": 108,
+   "aps": 1.2,
+   "rune": 36,
+   "start": {
+    "phys": [
+     135,
+     154
+    ],
+    "price": "2h sword magic phys 135-154%, pdps 305+",
+    "rank": 5,
+    "factor": 1.05
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "exalt-prefix",
+    "fill-suffixes",
+    "forge"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "2h sword pdps 600+, no attack levels",
+     0.05
+    ],
+    [
+     500,
+     "2h sword pdps 600+, no attack levels",
+     0.2
+    ],
+    [
+     600,
+     "2h sword pdps 600+, no attack levels",
+     1
+    ],
+    [
+     650,
+     "2h sword pdps 600+, no attack levels",
+     1.5
+    ],
+    [
+     700,
+     "2h sword pdps 700+, no attack levels",
+     1
+    ],
+    [
+     750,
+     "2h sword pdps 700+, no attack levels",
+     1.4
+    ],
+    [
+     800,
+     "2h sword pdps 800+, no attack levels",
+     1
+    ]
+   ],
+   "asks_levels": [
+    [
+     500,
+     "2h sword pdps 500-599, +3 attack levels",
+     1
+    ],
+    [
+     600,
+     "2h sword pdps 600+, +3",
+     1
+    ],
+    [
+     700,
+     "2h sword pdps 700+, +3",
+     1
+    ],
+    [
+     800,
+     "2h sword pdps 800+, +3",
+     1
+    ]
+   ],
+   "worn": {
+    "kind": "Two Handed Sword",
+    "bases": [
+     "Balanced Longsword",
+     "Holy Longsword",
+     "Greatsword"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "sword-haste-cheap-noforge": {
+   "name": "The same sword from a 135-154% start (no Forgemarks)",
+   "pool": "two-hand-swords",
+   "weights_from": "two-hand-maces",
+   "base": "Balanced Longsword, Holy Longsword or Greatsword",
+   "damage": 108,
+   "aps": 1.2,
+   "rune": 36,
+   "start": {
+    "phys": [
+     135,
+     154
+    ],
+    "price": "2h sword magic phys 135-154%, pdps 305+",
+    "rank": 5,
+    "factor": 1.05
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "exalt-prefix",
+    "fill-suffixes"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "2h sword pdps 600+, no attack levels",
+     0.05
+    ],
+    [
+     500,
+     "2h sword pdps 600+, no attack levels",
+     0.2
+    ],
+    [
+     600,
+     "2h sword pdps 600+, no attack levels",
+     1
+    ],
+    [
+     650,
+     "2h sword pdps 600+, no attack levels",
+     1.5
+    ],
+    [
+     700,
+     "2h sword pdps 700+, no attack levels",
+     1
+    ],
+    [
+     750,
+     "2h sword pdps 700+, no attack levels",
+     1.4
+    ],
+    [
+     800,
+     "2h sword pdps 800+, no attack levels",
+     1
+    ]
+   ],
+   "asks_levels": [
+    [
+     500,
+     "2h sword pdps 500-599, +3 attack levels",
+     1
+    ],
+    [
+     600,
+     "2h sword pdps 600+, +3",
+     1
+    ],
+    [
+     700,
+     "2h sword pdps 700+, +3",
+     1
+    ],
+    [
+     800,
+     "2h sword pdps 800+, +3",
+     1
+    ]
+   ],
+   "worn": {
+    "kind": "Two Handed Sword",
+    "bases": [
+     "Balanced Longsword",
+     "Holy Longsword",
+     "Greatsword"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "talisman-abrasion-noforge": {
+   "name": "Talisman: Greater Abrasion, forged (no Forgemarks)",
+   "pool": "talismans",
+   "base": "Jade Talisman",
+   "damage": 115,
+   "aps": 1.1,
+   "rune": 36,
+   "start": {
+    "phys": [
+     155,
+     161
+    ],
+    "price": "Jade Talisman magic phys 155%+",
+    "rank": 3,
+    "factor": 1.1
+   },
+   "steps": [
+    "abrasion",
+    "exalt-prefix",
+    "fill-suffixes"
+   ],
+   "attack_speed_reveal": 0.33,
+   "asks": [
+    [
+     0,
+     "talisman pdps 700+",
+     0.03
+    ],
+    [
+     650,
+     "talisman pdps 700+",
+     0.33
+    ],
+    [
+     700,
+     "talisman pdps 700+",
+     1
+    ],
+    [
+     730,
+     "talisman pdps 700+",
+     1.33
+    ],
+    [
+     765,
+     "talisman pdps 700+",
+     1.67
+    ],
+    [
+     800,
+     "talisman pdps 700+",
+     2.67
+    ]
+   ],
+   "worn": {
+    "kind": "Talisman",
+    "bases": [
+     "Jade Talisman"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "mace-haste": {
+   "name": "Two-handed mace: Greater Haste, forged",
+   "pool": "two-hand-maces",
+   "base": "Tawhoan Greatclub",
+   "damage": 121.5,
+   "aps": 1.1,
+   "rune": 36,
+   "start": {
+    "phys": [
+     155,
+     161
+    ],
+    "price": "2h mace magic phys 155%+, pdps 380+",
+    "rank": 5,
+    "factor": 1
+   },
+   "steps": [
+    "haste",
+    "exalt-prefix",
+    "exalt-prefix",
+    "fill-suffixes",
+    "forge"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "2h mace pdps 700+, no attack levels",
+     0.05
+    ],
+    [
+     600,
+     "2h mace pdps 700+, no attack levels",
+     0.1
+    ],
+    [
+     650,
+     "2h mace pdps 700+, no attack levels",
+     0.25
+    ],
+    [
+     700,
+     "2h mace pdps 700+, no attack levels",
+     0.75
+    ],
+    [
+     750,
+     "2h mace pdps 700+, no attack levels",
+     2
+    ],
+    [
+     800,
+     "2h mace pdps 700+, no attack levels",
+     3.5
+    ]
+   ],
+   "asks_levels": [
+    [
+     600,
+     "2h mace pdps 600-699, +3",
+     1
+    ],
+    [
+     700,
+     "2h mace pdps 700+, +3",
+     1
+    ],
+    [
+     750,
+     "2h mace pdps 750+, +3",
+     1
+    ]
+   ],
+   "worn": {
+    "kind": "Two Handed Mace",
+    "bases": [
+     "Tawhoan Greatclub"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  },
+  "bow-abrasion-cheap-noforge": {
+   "name": "The same bow from a 135-154% start (no Forgemarks)",
+   "pool": "bows",
+   "base": "Warmonger or Obliterator Bow",
+   "damage": 70,
+   "aps": 1.2,
+   "rune": 36,
+   "start": {
+    "phys": [
+     135,
+     154
+    ],
+    "price": "bow magic phys 135-154%, pdps 190+",
+    "rank": 8,
+    "factor": 1.05
+   },
+   "steps": [
+    "abrasion",
+    "exalt-prefix",
+    "fill-suffixes"
+   ],
+   "abyss_share": 0.35,
+   "asks": [
+    [
+     0,
+     "bow pdps 450-499",
+     0.05
+    ],
+    [
+     400,
+     "bow pdps 450-499",
+     0.25
+    ],
+    [
+     450,
+     "bow pdps 450-499",
+     1
+    ],
+    [
+     500,
+     "bow pdps 500+, no attack levels",
+     1
+    ],
+    [
+     550,
+     "bow pdps 550+",
+     0.95
+    ],
+    [
+     575,
+     "bow pdps 550+",
+     1.25
+    ]
+   ],
+   "worn": {
+    "kind": "Bow",
+    "bases": [
+     "Warmonger Bow",
+     "Obliterator Bow"
+    ]
+   },
+   "made": {
+    "ilvl": 81
+   }
+  }
+ }
+}

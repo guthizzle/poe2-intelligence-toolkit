@@ -1,0 +1,19 @@
+id: T-0042
+order: 4
+title: Do Ice Shards hit at full strength every time Izaro's Prototype sets them off?
+minutes: 4
+build: Minefield Infiltrator
+why: Ice Shards hit up to five times as hard when they have been armed for 2 seconds. The totem sets them off again and again, and I don't know if they charge back up in between.
+need: An Infiltrator with Izaro's Prototype, a crossbow, and Ice Shards with no supports.
+need: No increased cooldown recovery, and nothing else dealing damage.
+need: A boss that stands still and survives.
+do: Place the totem, fire one clip of Ice Shards under the boss, and watch until the totem is gone. Three times.
+means: Every explosion takes the same life: the bonus comes back, and the build does 11.7M.
+means: Later explosions are much weaker: the bonus is lost, and the build does about 6.5M. I'd stop recommending it.
+
+copy shards /Ice Shards/ | Hover Ice Shards and press Control C.
+repeat 3
+do | Round {n} of {of}. Stand 3 metres from the boss, with no shards on the ground.
+rec * pulses{n} boss,screen@20 | After the beep, place the totem behind the boss, then fire one full clip at the boss's feet. Don't attack again. Press F9 when the totem is gone.
+do | Move away and wait 12 seconds for the shards to disappear.
+end

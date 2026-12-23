@@ -1,0 +1,2 @@
+# Only tools/gem_catalogue.py needs a package outside Python's own library: Path of Building's skill files are Lua code.
+lupa>=2.2

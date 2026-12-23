@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Tests that PoB numbers belong to the build and loadout asked for (pob_headless.py, juice_boss.py), on a made-up build.
+
+  python tools/pob_headless.py setup && python tools/tests/test_pob.py
+"""
+import contextlib
+import io
+import os
+import signal
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import juice_boss  # noqa: E402
+from pob_headless import Pob, PobError, level_in  # noqa: E402
+
+BUILD = HERE / "made-up-build.xml"
+SPARK = {"group": 1, "index": 1, "name": "Spark"}
+
+
+def out_of(*args: str) -> str:
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        juice_boss.main(list(args))
+    return said.getvalue()
+
+
+class LevelInTitle(unittest.TestCase):
+    def test_titles(self):
+        for title, level in {"Midgame (lvl 86)": 86, "Acts 1-2 (lvl 25)": 25, "Level 90 bossing": 90, "Ladder base": None, "D Lv52 Act 4: start defences": 52,
+                             "Twink, level 5 supports": None, "Twink, level 5 supports (lvl 40)": 40}.items():
+            self.assertEqual(level_in(title), level, title)
+
+
+class BadFiles(unittest.TestCase):
+    """Each used to load as a level 1 Ranger with 0.365 DPS."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pob, cls.dir = Pob(), tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.dir.cleanup)
+        cls.addClassCleanup(cls.pob.close)
+
+    def refuse(self, text: str, reason: str):
+        self.pob.load(BUILD)
+        path = Path(self.dir.name) / "bad.xml"
+        path.write_text(text, encoding="utf-8")
+        with self.assertRaisesRegex(PobError, "bad.xml: .*" + reason):
+            self.pob.load(path)
+        with self.assertRaisesRegex(PobError, "no build loaded"):  # and the build before it doesn't answer in its place
+            self.pob.eval()
+
+    def test_each_is_refused_with_its_reason(self):
+        good = BUILD.read_text(encoding="utf-8")
+        for text, reason in [("", "empty"), (good[:len(good) // 2], "cut off"), ("not a build at all \x01", "not a Path of Building file"),
+                             ("<a><b></a>", "not a readable build file"), ("<html></html>", "root is <html>"),
+                             (good.replace("PathOfBuilding2", "PathOfBuilding"), "Path of Exile 1"),
+                             ("<PathOfBuilding2><Tree/></PathOfBuilding2>", "no <Build>"),
+                             (good.replace(' level="25" className="Sorceress"', ""), "no class or no level")]:
+            with self.subTest(reason):
+                self.refuse(text, reason)
+
+    def test_a_class_or_level_that_does_not_match_is_refused(self):
+        good = BUILD.read_text(encoding="utf-8")
+        self.refuse(good.replace('className="Sorceress"', 'className="Monk"'), "level 25 Sorceress, but the file says level 25 Monk")
+        self.refuse(good.replace('Build level="25"', 'Build level="250"'), "level 100 Sorceress, but the file says level 250")
+
+    def test_a_missing_file(self):
+        with self.assertRaisesRegex(PobError, "nowhere.xml"):
+            self.pob.load("nowhere.xml")
+
+
+class Loadouts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pob = Pob()
+        cls.addClassCleanup(cls.pob.close)
+
+    def setUp(self):
+        self.pob.load(BUILD)
+
+    def test_the_level_comes_from_the_title(self):
+        r = self.pob.loadout("Endgame (lvl 90)")
+        self.assertEqual((r["context"]["level"], r["level_from"]), (90, "title"))
+        self.assertEqual(r["base"], self.pob.loadout("Endgame (lvl 90)", level=90)["base"])
+        self.assertEqual(self.pob.loadout("Endgame (lvl 90)", level=80)["context"]["level"], 80)
+
+    def test_no_level_in_the_title_keeps_the_level_and_says_so(self):
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            r = self.pob.loadout("Bossing")
+        self.assertEqual((r["context"]["level"], r["level_from"]), (25, "kept"))
+        self.assertIn("stays at level 25", said.getvalue())
+
+    def test_a_same_gem_swap_changes_nothing(self):
+        base = self.pob.loadout("Endgame (lvl 90)")["base"]
+        self.assertEqual(self.pob.swap(gems=[SPARK]), base)
+        self.assertNotEqual(self.pob.swap(gems=[{**SPARK, "level": 1}])["dps"], base["dps"])
+        self.assertEqual(self.pob.swap(), base)
+
+    def test_another_gem_keeps_level_and_quality(self):
+        self.pob.loadout("Bossing", level=90)
+        frost = {**SPARK, "name": "Ice Nova"}
+        self.assertEqual(self.pob.swap(gems=[frost]), self.pob.swap(gems=[{**frost, "level": 20, "quality": 20}]))
+        self.assertNotEqual(self.pob.swap(gems=[frost])["dps"], self.pob.swap(gems=[{**frost, "level": 1}])["dps"])
+
+    def test_an_unknown_passive_is_an_error(self):
+        for call in (lambda: self.pob.eval(add=[999999999]), lambda: self.pob.swap(remove=[999999999])):
+            with self.assertRaisesRegex(PobError, "no passive with id 999999999"):
+                call()
+
+
+class Trouble(unittest.TestCase):
+    def setUp(self):
+        self.pob = Pob()
+        self.addCleanup(self.pob.close)
+        self.pob.load(BUILD)
+
+    @unittest.skipUnless(hasattr(signal, "SIGSTOP"), "needs a signal Windows lacks")
+    def test_a_stuck_call_ends_with_an_error(self):
+        os.kill(self.pob.p.pid, signal.SIGSTOP)
+        self.pob.timeout = 0.5
+        with self.assertRaisesRegex(PobError, "did not answer 'describe' within 0.5 s"):
+            self.pob.describe()
+        with self.assertRaisesRegex(PobError, "PoB exited"):
+            self.pob.describe()
+
+    def test_pobs_own_error_is_shown(self):
+        self.pob._stderr.write(b"luajit: something broke\n")
+        self.pob.p.kill()
+        with self.assertRaisesRegex(PobError, "exited during 'describe': luajit: something broke"):
+            self.pob.describe()
+
+
+class BossCheck(unittest.TestCase):
+    def dps(self, loadout: str, level: int) -> int:
+        with Pob() as pob:
+            pob.load(BUILD)
+            return round(pob.loadout(loadout, level)["base"]["dps"])
+
+    def test_it_uses_live_numbers_of_the_loadout(self):
+        said = out_of("ttk", "--pob", str(BUILD), "--element", "lightning")
+        self.assertIn(f"PoB DPS {self.dps('Acts 1-2 (lvl 25)', 25):,} ", said)
+        self.assertNotIn("9,999,999", said)
+        self.assertIn("the loadout active in the file, level 25", said)
+        said = out_of("ttk", "--pob", str(BUILD), "--element", "lightning", "--loadout", "Endgame (lvl 90)")
+        self.assertIn(f"PoB DPS {self.dps('Endgame (lvl 90)', 90):,} ", said)
+
+    def test_it_reads_only_that_loadouts_settings(self):
+        a = ("ttk", "--pob", str(BUILD), "--element", "lightning")
+        self.assertIn("vs PoB's 0%", out_of(*a))
+        self.assertIn("vs PoB's 35%", out_of(*a, "--loadout", "Endgame (lvl 90)"))
+
+    def test_saved_numbers_only_on_request_and_labelled(self):
+        said = out_of("ttk", "--pob", str(BUILD), "--saved")
+        self.assertIn("9,999,999", said)
+        self.assertTrue(said.startswith("SAVED numbers"))
+
+    def test_an_unknown_loadout_is_refused_with_the_names(self):
+        with self.assertRaisesRegex(SystemExit, "no loadout 'Nope'; it has .*Endgame"):
+            out_of("ttk", "--pob", str(BUILD), "--loadout", "Nope")
+
+
+if __name__ == "__main__":
+    unittest.main()

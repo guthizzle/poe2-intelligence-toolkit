@@ -1,0 +1,16 @@
+{
+  "about": "The last Path of Building with 0.5 numbers: the before side of every 0.5 to 1.0 comparison. It never moves with the main pin.",
+  "repo": "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2",
+  "commit": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
+  "pob_version": "0.25.0",
+  "game_version": "0.5.5",
+  "pinned": "2026-12-23",
+  "sparse_paths": [
+    "/manifest.xml",
+    "/src/Data/Gems.lua",
+    "/src/Data/Global.lua",
+    "/src/Data/Skills/",
+    "/src/Data/StatDescriptions/",
+    "/src/Data/Uniques/"
+  ]
+}

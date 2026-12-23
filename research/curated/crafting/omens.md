@@ -1,0 +1,66 @@
+---
+id: crafting/omens
+title: Omens: steering crafting currency (1.0)
+summary: What every 1.0 crafting omen does to the next orb, essence or desecration, plus non-crafting omens and 1.0 removals.
+domain: crafting
+game_version: 1.0.0
+confidence: confirmed
+status: current
+sources: [S-0031]
+updated: 2026-12-21
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
+---
+
+## In short
+
+An omen does nothing on its own. **While it sits in your inventory**, it changes the next
+use of one kind of currency, then is consumed. Ritual favours offer omens (the Queen's Ritual
+has 10 extra in its first set), and Abyssal Depths chests can drop exclusive Abyssal omens.
+Sinistral means prefixes, Dextral means suffixes. Text below is the game's. [S-0031]
+
+## Crafting omens
+
+| Next... | Omen | Effect |
+|---|---|---|
+| Chaos Orb | Whittling | removes the lowest-level mod |
+| Chaos Orb | Sinistral / Dextral Erasure | removes only a prefix / suffix |
+| Orb of Alchemy | Sinistral / Dextral Alchemy | maximum number of prefixes / suffixes |
+| Regal Orb | Sinistral / Dextral Coronation | adds only a prefix / suffix |
+| Regal Orb | Homogenising Coronation | adds a mod of the same type as one already on it |
+| Exalted Orb | Greater Exaltation | adds two mods |
+| Exalted Orb | Sinistral / Dextral Exaltation | adds only a prefix / suffix |
+| Exalted Orb | Homogenising Exaltation | same type as an existing mod |
+| Exalted Orb | Catalysing Exaltation | consumes all catalyst quality to favour that mod type |
+| Orb of Annulment | Greater Annulment | removes two mods |
+| Orb of Annulment | Sinistral / Dextral Annulment | removes only a prefix / suffix |
+| Orb of Annulment | Light | removes only Desecrated mods |
+| Alloy, Perfect or Corrupted Essence | Sinistral / Dextral Crystallisation | the removed mod is a prefix / suffix |
+| Vaal Orb | Corruption | always changes the item |
+| Divine Orb | Blessed | rerolls only implicits |
+| Divine Orb (on a Rare) | Sanctification | Sanctifies: each mod x78% to x122%, then no more crafting |
+| Orb of Chance | Chance | doesn't destroy the item |
+| Orb of Chance | the Ancients | random unique of the same item class |
+| Desecration | Sinistral / Dextral Necromancy | adds only a prefix / suffix |
+| Desecration (weapon, jewellery) | Sovereign / Liege / Blackblooded | guarantees an Ulaman / Amanamu / Kurgal mod |
+| Desecration | Abyssal Echoes | reroll the revealed options once |
+| Desecration | Putrefaction | replaces all mods with up to 6 unrevealed mods and corrupts |
+
+## Other omens
+
+Not crafting: Refreshment and Resurgence (refill flasks/charms or life, mana, ES at Low
+Life), Amelioration (75% less XP loss on death), Answered Prayers (shrines), Secret
+Compartments (strongbox reopens), the Hunt (Azmeri spirits), Reinforcements (rogue exiles),
+Gambling and Bartering (vendors), and Sagas for Expedition logbooks. [S-0031]
+
+## 1.0 changes
+
+- **Removed from drops**: Omen of Chaotic Rarity, Chaotic Quantity, Chaotic Monsters and
+  Chaotic Effectiveness (they made a Chaos Orb reroll a waystone avoiding one stat).
+- Amanamu's Void Omens now only have a chance to drop; all Abyssal omens scale with item
+  quantity but have a lower base chance. [S-0031]
+
+## Pitfalls
+
+- Two omens that affect the same currency can both be in your inventory; how they combine
+  is not stated in local data.
+- Omen of Recombination still exists as client data, but the Recombinator is disabled.

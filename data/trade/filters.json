@@ -1,0 +1,431 @@
+{
+ "leagues": [
+  "Conquerors of Wraeclast",
+  "HC Conquerors of Wraeclast",
+  "Standard",
+  "Hardcore"
+ ],
+ "filters": {
+  "status": {
+   "group": "status_filters",
+   "text": "status",
+   "options": {
+    "available": "Instant Buyout and In Person",
+    "securable": "Instant Buyout",
+    "onlineleague": "In Person (Online in League)",
+    "online": "In Person (Online)",
+    "any": "Any"
+   }
+  },
+  "category": {
+   "group": "type_filters",
+   "text": "Item Category",
+   "options": {
+    "weapon": "Any Weapon",
+    "weapon.onemelee": "Any One-Handed Melee Weapon",
+    "weapon.unarmed": "Unarmed",
+    "weapon.claw": "Claw",
+    "weapon.dagger": "Dagger",
+    "weapon.onesword": "One-Handed Sword",
+    "weapon.oneaxe": "One-Handed Axe",
+    "weapon.onemace": "One-Handed Mace",
+    "weapon.spear": "Spear",
+    "weapon.flail": "Flail",
+    "weapon.twomelee": "Any Two-Handed Melee Weapon",
+    "weapon.twosword": "Two-Handed Sword",
+    "weapon.twoaxe": "Two-Handed Axe",
+    "weapon.twomace": "Two-Handed Mace",
+    "weapon.warstaff": "Quarterstaff",
+    "weapon.talisman": "Talisman",
+    "weapon.ranged": "Any Ranged Weapon",
+    "weapon.bow": "Bow",
+    "weapon.crossbow": "Crossbow",
+    "weapon.caster": "Any Caster Weapon",
+    "weapon.wand": "Wand",
+    "weapon.sceptre": "Sceptre",
+    "weapon.staff": "Staff",
+    "weapon.rod": "Fishing Rod",
+    "weapon.trap": "Trap",
+    "armour": "Any Armour",
+    "armour.helmet": "Helmet",
+    "armour.chest": "Body Armour",
+    "armour.gloves": "Gloves",
+    "armour.boots": "Boots",
+    "armour.quiver": "Quiver",
+    "armour.shield": "Any Shield",
+    "armour.towershield": "Tower Shield",
+    "armour.targe": "Targe",
+    "armour.crestshield": "Crest Shield",
+    "armour.focus": "Focus",
+    "armour.buckler": "Buckler",
+    "accessory": "Any Accessory",
+    "accessory.amulet": "Amulet",
+    "accessory.belt": "Belt",
+    "accessory.ring": "Ring",
+    "gem": "Any Gem",
+    "gem.activegem": "Skill Gem",
+    "gem.supportgem": "Support Gem",
+    "gem.metagem": "Meta Gem",
+    "jewel": "Any Jewel",
+    "flask": "Any Flask",
+    "flask.life": "Life Flask",
+    "flask.mana": "Mana Flask",
+    "flask.charm": "Charm",
+    "map": "Any Endgame Item",
+    "map.waystone": "Waystone",
+    "map.fragment": "Map Fragment",
+    "map.logbook": "Logbook",
+    "map.breachstone": "Breachstone",
+    "map.barya": "Barya",
+    "map.bosskey": "Pinnacle Key",
+    "map.ultimatum": "Ultimatum Key",
+    "map.tablet": "Tablet",
+    "card": "Divination Card",
+    "sanctum.relic": "Relic",
+    "currency": "Any Currency",
+    "currency.omen": "Omen",
+    "currency.socketable": "Any Augment",
+    "currency.rune": "Rune",
+    "currency.soulcore": "Soul Core",
+    "currency.idol": "Idol"
+   }
+  },
+  "rarity": {
+   "group": "type_filters",
+   "text": "Item Rarity",
+   "options": {
+    "normal": "Normal",
+    "magic": "Magic",
+    "rare": "Rare",
+    "unique": "Unique",
+    "uniquefoil": "Unique (Foil)",
+    "nonunique": "Any Non-Unique"
+   }
+  },
+  "ilvl": {
+   "group": "type_filters",
+   "text": "Item Level",
+   "options": null
+  },
+  "quality": {
+   "group": "type_filters",
+   "text": "Item Quality",
+   "options": null
+  },
+  "damage": {
+   "group": "equipment_filters",
+   "text": "Damage",
+   "options": null
+  },
+  "aps": {
+   "group": "equipment_filters",
+   "text": "Attacks per Second",
+   "options": null
+  },
+  "crit": {
+   "group": "equipment_filters",
+   "text": "Critical Chance",
+   "options": null
+  },
+  "dps": {
+   "group": "equipment_filters",
+   "text": "Damage per Second",
+   "options": null
+  },
+  "pdps": {
+   "group": "equipment_filters",
+   "text": "Physical DPS",
+   "options": null
+  },
+  "edps": {
+   "group": "equipment_filters",
+   "text": "Elemental DPS",
+   "options": null
+  },
+  "reload_time": {
+   "group": "equipment_filters",
+   "text": "Reload Time",
+   "options": null
+  },
+  "ar": {
+   "group": "equipment_filters",
+   "text": "Armour",
+   "options": null
+  },
+  "ev": {
+   "group": "equipment_filters",
+   "text": "Evasion",
+   "options": null
+  },
+  "es": {
+   "group": "equipment_filters",
+   "text": "Energy Shield",
+   "options": null
+  },
+  "ward": {
+   "group": "equipment_filters",
+   "text": "Runic Ward",
+   "options": null
+  },
+  "block": {
+   "group": "equipment_filters",
+   "text": "Block",
+   "options": null
+  },
+  "spirit": {
+   "group": "equipment_filters",
+   "text": "Spirit",
+   "options": null
+  },
+  "rune_sockets": {
+   "group": "equipment_filters",
+   "text": "Augmentable Sockets",
+   "options": null
+  },
+  "total_augment_sockets": {
+   "group": "equipment_filters",
+   "text": "Total Augment Sockets",
+   "options": null
+  },
+  "lvl": {
+   "group": "req_filters",
+   "text": "Level",
+   "options": null
+  },
+  "str": {
+   "group": "req_filters",
+   "text": "Strength",
+   "options": null
+  },
+  "dex": {
+   "group": "req_filters",
+   "text": "Dexterity",
+   "options": null
+  },
+  "int": {
+   "group": "req_filters",
+   "text": "Intelligence",
+   "options": null
+  },
+  "map_tier": {
+   "group": "map_filters",
+   "text": "Waystone Tier",
+   "options": null
+  },
+  "map_packsize": {
+   "group": "map_filters",
+   "text": "Waystone Packsize",
+   "options": null
+  },
+  "map_magic_monsters": {
+   "group": "map_filters",
+   "text": "Monster Effectiveness",
+   "options": null
+  },
+  "map_iir": {
+   "group": "map_filters",
+   "text": "Waystone IIR",
+   "options": null
+  },
+  "map_rare_monsters": {
+   "group": "map_filters",
+   "text": "Monster Rarity",
+   "options": null
+  },
+  "map_revives": {
+   "group": "map_filters",
+   "text": "Waystone Revives",
+   "options": null
+  },
+  "map_bonus": {
+   "group": "map_filters",
+   "text": "Waystone Drop Chance",
+   "options": null
+  },
+  "ultimatum_hint": {
+   "group": "map_filters",
+   "text": "Ultimatum Trial Hint",
+   "options": {
+    "Victorious": "Victorious",
+    "Cowardly": "Cowardly",
+    "Deadly": "Deadly"
+   }
+  },
+  "gem_level": {
+   "group": "misc_filters",
+   "text": "Gem Level",
+   "options": null
+  },
+  "gem_sockets": {
+   "group": "misc_filters",
+   "text": "Gem Sockets",
+   "options": null
+  },
+  "area_level": {
+   "group": "misc_filters",
+   "text": "Area Level",
+   "options": null
+  },
+  "stack_size": {
+   "group": "misc_filters",
+   "text": "Stack Size",
+   "options": null
+  },
+  "identified": {
+   "group": "misc_filters",
+   "text": "Identified",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "fractured_item": {
+   "group": "misc_filters",
+   "text": "Fractured",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "corrupted": {
+   "group": "misc_filters",
+   "text": "Corrupted",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "sanctified": {
+   "group": "misc_filters",
+   "text": "Sanctified",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "twice_corrupted": {
+   "group": "misc_filters",
+   "text": "Twice Corrupted",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "mutated": {
+   "group": "misc_filters",
+   "text": "Cultivated Vaal Unique",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "veiled": {
+   "group": "misc_filters",
+   "text": "Unrevealed",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "desecrated": {
+   "group": "misc_filters",
+   "text": "Desecrated",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "crafted": {
+   "group": "misc_filters",
+   "text": "Crafted",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "foreseeing": {
+   "group": "misc_filters",
+   "text": "Foreseeing",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "mirrored": {
+   "group": "misc_filters",
+   "text": "Mirrored",
+   "options": {
+    "true": "Yes",
+    "false": "No"
+   }
+  },
+  "sanctum_gold": {
+   "group": "misc_filters",
+   "text": "Barya Sacred Water",
+   "options": null
+  },
+  "unidentified_tier": {
+   "group": "misc_filters",
+   "text": "Unidentified Tier",
+   "options": null
+  },
+  "account": {
+   "group": "trade_filters",
+   "text": "Seller Account",
+   "options": null
+  },
+  "collapse": {
+   "group": "trade_filters",
+   "text": "Collapse Listings by Account",
+   "options": {
+    "true": "Yes"
+   }
+  },
+  "indexed": {
+   "group": "trade_filters",
+   "text": "Listed",
+   "options": {
+    "1hour": "Up to an Hour Ago",
+    "3hours": "Up to 3 Hours Ago",
+    "12hours": "Up to 12 Hours Ago",
+    "1day": "Up to a Day Ago",
+    "3days": "Up to 3 Days Ago",
+    "1week": "Up to a Week Ago",
+    "2weeks": "Up to 2 Weeks Ago",
+    "1month": "Up to 1 Month Ago",
+    "2months": "Up to 2 Months Ago"
+   }
+  },
+  "sale_type": {
+   "group": "trade_filters",
+   "text": "Sale Type",
+   "options": {
+    "any": "Any",
+    "priced_with_info": "Price with Note",
+    "unpriced": "No Listed Price"
+   }
+  },
+  "fee": {
+   "group": "trade_filters",
+   "text": "Gold Fee",
+   "options": null
+  },
+  "price": {
+   "group": "trade_filters",
+   "text": "Buyout Price",
+   "options": {
+    "exalted_divine": "Exalted or Divine Orbs",
+    "aug": "Orb of Augmentation",
+    "transmute": "Orb of Transmutation",
+    "exalted": "Exalted Orb",
+    "regal": "Regal Orb",
+    "chaos": "Chaos Orb",
+    "vaal": "Vaal Orb",
+    "alch": "Orb of Alchemy",
+    "divine": "Divine Orb",
+    "annul": "Orb of Annulment",
+    "mirror": "Mirror of Kalandra"
+   }
+  }
+ }
+}

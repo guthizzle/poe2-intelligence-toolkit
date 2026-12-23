@@ -1,0 +1,29 @@
+id: T-0038
+order: 6
+title: Do all of Rapid Shot's extra bolts hit the same enemy?
+minutes: 5
+build: Rapid Shot Deadeye and Armour Piercing Deadeye
+why: The builds fire more than two bolts a shot, and PoB counts one. The game's text says they can all hit one enemy, but nobody has measured it.
+need: Any character with a crossbow, level 26 or higher.
+need: Rapid Shot with no supports, and a Multishot 1 support ready to socket.
+need: The ring Thief's Torment. Each hit gives 15 mana, so your mana shows me how many bolts hit.
+need: No other mana on hit, mana leech or flasks.
+need: A big enemy that survives, such as a campaign boss.
+do: Fire at empty air, then point blank at the enemy, three times each. Then do it all again with Multishot 1.
+means: Mana per shot triples with Multishot 1: all three bolts hit, and Rapid Shot does 20M and Armour Piercing 15M.
+means: Mana per shot stays the same: one bolt hits, they do about 8.4M and 6.4M, and I'd rebuild or drop them.
+
+copy rapidplain /Rapid Shot/ | Hover Rapid Shot with no supports and press Control C.
+copy ring /Thief's Torment/ | Hover Thief's Torment and press Control C.
+do | Go to the enemy.
+repeat 3
+rec 3 air{n} mana@20 | Round {n} of {of}. After the beep, hold Rapid Shot at empty air.
+rec 3 target{n} mana,boss@20 | Stand right against the enemy. After the beep, hold Rapid Shot on it.
+end
+do | Put Multishot 1 into Rapid Shot.
+copy rapidmulti /Rapid Shot/ | Hover Rapid Shot and press Control C.
+do | Go back to the enemy.
+repeat 3
+rec 3 multiair{n} mana@20 | With Multishot, round {n} of {of}. After the beep, hold Rapid Shot at empty air.
+rec 3 multitarget{n} mana,boss@20 | Stand right against the enemy. After the beep, hold Rapid Shot on it.
+end

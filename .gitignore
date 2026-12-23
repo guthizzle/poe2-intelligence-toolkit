@@ -1,0 +1,61 @@
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+
+# Third-party checkouts fetched by tools/pob_sync.py (pinned in vendor/*.lock)
+vendor/*/
+# Machine-specific paths (copy local/paths.example.json)
+local/paths.json
+local/tables.json
+# Private data (prices, ledgers, builds, sales) when no other folder is set: tools/paths.py
+/workspace/
+
+# Game tables, built by tools/setup_toolkit.py; only their descriptions are in Git
+/data/item-bases/*
+/data/item-mods/*
+/data/passives-1_0/*
+/data/monsters-1_0/*
+/data/uniques/*
+/data/world-areas-1_0/*
+/data/skill-gems-1_0/*
+/data/ascendancies/
+/data/trade/*.tsv
+/data/trade/_source.json
+/data/keywords/*
+/data/atlas-passives-1_0/*
+/data/achievements-1_0/*
+/data/game-constants-1_0/*
+/data/passive-tree-diff-0_5-to-1_0/*
+/data/ladder/*
+/data/prices/*
+!/data/*/README.md
+!/data/skill-gems-1_0/lineage-levels.tsv
+
+# Captured data belongs to others; only notes about it are in Git
+/research/raw/*
+!/research/raw/*.md
+
+# Your own records: they belong in the private data folder
+/ledgers/verdicts.jsonl
+/ledgers/predictions.jsonl
+/ledgers/stat-prices.jsonl
+/ledgers/pob-deltas.jsonl
+
+# Secrets never belong here
+.env
+.env.*
+*.pem
+*.key
+# In-game test app and results: they live only on the owner's PC
+/PoE2 tests/
+
+# burst-meter: per-machine life-bar box
+projects/burst-meter/roi*.json
+
+# When this copy last looked at main (tools/toolkit.py)
+local/version-check.json
+# The job in progress here (tools/task.py)
+local/job.json
+# Log of harness tool calls (harness/core.py), per machine
+local/logs/

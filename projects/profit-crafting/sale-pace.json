@@ -1,0 +1,13 @@
+{
+ "about": "How fast rare gear sells, for tools/sale_pace.py. sold1 is poe2fun.com's inferred sales in one day from 1 to 5 divines, sold5 and sold20 those above 5 and above 20, read by hand (S-0548): delisted and priced like similar items, so an estimate, never a proven sale. Divided by the base's ladder wearers they give the turnover used for bases nobody counts.",
+ "read": "2026-12-22",
+ "bases": [
+  {"kind": "Amulet", "base": "Solar Amulet", "sold1": 72, "sold5": 470, "sold20": 250},
+  {"kind": "Helmet", "base": "Ancestral Tiara", "sold1": 70, "sold5": 260, "sold20": 119},
+  {"kind": "Boots", "base": "Sekhema Sandals", "sold1": 95, "sold5": 259, "sold20": 103},
+  {"kind": "Sceptre", "base": "Rattling Sceptre", "sold1": 51, "sold5": 151, "sold20": 77},
+  {"kind": "Gloves", "base": "Sirenscale Gloves", "sold1": 45, "sold5": 121, "sold20": 37},
+  {"kind": "Body Armour", "base": "Sleek Jacket", "sold1": 32, "sold5": 21, "sold20": 2},
+  {"kind": "Bow", "base": "Gemini Bow", "sold1": 18, "sold5": 15, "sold20": 5}
+ ]
+}

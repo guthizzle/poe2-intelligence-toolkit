@@ -1,0 +1,524 @@
+#!/usr/bin/env python3
+"""Start a job with what is already known, and finish it so that anyone can check the result (decision 0025).
+
+  python tools/task.py start <build|craft|price|research> "<the job, naming the build, skill or item>"
+      updates this copy when that is safe, then prints past verdicts, library matches, earlier results, and the tools and
+      rules for this kind of job (governance/jobs/). Run it for every new job, also in a thread that did others before.
+  python tools/task.py own-method "<tool you looked at>" --limit "<what it can't do here>" [--mine <result> --tool <its result>]
+      records why you used something else. It never stops the work. Compare both on the same starting point where you can.
+  python tools/task.py finish build "<file.xml>" --saved V-0041,PM-0003
+      measures every loadout with PoB, runs the build checks and writes <file.xml>.receipt.json
+      also says where the job's time went (tools/runlog.py)
+  python tools/task.py finish craft "<result in a line>" --run "craft_profit.py ev <id>" --saved ...
+  python tools/task.py finish price "<result in a line>" --run "prices.py show <item>" --saved ...
+  python tools/task.py finish research <library page> [more pages] --saved ...   or, without a page: "<result in a line>" --run "<command>"
+      for these the proof is toolkit commands whose output can be compared later
+  python tools/task.py verify <build file | receipt>
+      runs a receipt again and prints every difference
+
+--saved names what the job added for later work: ledger rows, library pages, raw entries or decisions. A step that didn't
+apply is skipped with its reason, which the receipt shows: --skip saved="no new finding: price check only".
+Every finish says where the toolkit fell short. File each gap when you meet it: python tools/gaps.py tool <tool> --needed ...
+--instead ... (own-method files one for you). If there was none: --gaps none. Where the log shows a tool that crashed, or
+that you looked at and never ran, it needs a gap or a reason: --no-gap <tool>="<why it's not the tool's fault>".
+When your own scripts tried many changes in PoB, record why with own-method first.
+A failed check that is acceptable needs a reason too: --accept <finding id>="<why>".
+Finishing stops while this copy is behind main in a tool or a rule. The last line printed is the receipt line: put it
+beside the result. A result without one must be called unchecked.
+Exit codes: 0 done, 1 a check failed (the receipt says so), 2 something is missing first.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import datetime as dt
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
+import gaps  # noqa: E402
+import paths  # noqa: E402
+import receipt  # noqa: E402
+import runlog  # noqa: E402
+import toolkit  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+# kind -> the read-only toolkit commands that prove a result of that kind (script: allowed first words, () for any).
+# A new capability is a new row, or a new script in one.
+PROOF: dict[str, dict[str, tuple[str, ...]]] = {
+    "build": {},          # measured from the build file instead
+    "craft": {"craft_profit.py": ("list", "ev", "risk", "tablet", "odds", "pace"), "weapon_craft.py": ("list", "show", "batch"),
+              "tablet_craft.py": ("list", "show", "risk"), "craft_plan.py": (), "craft_rules.py": (), "mods.py": ()},
+    "price": {"prices.py": ("show", "history", "diff", "age", "moves"), "listings.py": ("find", "value", "trends"),
+              "exchange_feed.py": ("now",), "ask.py": ("get_market_history",)},
+    "research": {"find.py": (), "check.py": (), "ask.py": (), "mechanic.py": ()},
+}
+FINISH = {"build": "\"<file.xml>\"", "craft": "\"<result in a line>\" --run \"<command>\"", "price": "\"<result in a line>\" --run \"<command>\"",
+          "research": "<library page>"}
+JOBS = ROOT / "governance" / "jobs"      # one page of tools and rules for each kind
+CURRENT = ROOT / "local" / "job.json"   # the job this copy is on
+STEPS = {"started": "start the job, to see what is already known: python tools/task.py start {kind} \"<the job>\"",
+         "saved": "say what later jobs can reuse: --saved <ids>, or --skip saved=\"<why nothing>\"",
+         "method": "say what the shared search couldn't do, because your own scripts tried {evals:,} changes in PoB: "
+                   "python tools/task.py own-method \"<tool>\" --limit \"<why>\"",
+         "gaps": "say where the toolkit fell short: python tools/gaps.py tool <tool> --needed \"...\" --instead \"...\" --minutes <lost>, "
+                 "or --gaps none if it never did"}
+RUN_SECONDS = 600
+KEPT = 4000           # characters of a command's output kept in a receipt
+MATCHES = 5           # matches start prints per list
+
+
+class Missing(Exception):
+    """Something the job needs before it can finish."""
+
+
+def now() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def pairs(texts: list[str], what: str) -> dict[str, str]:
+    out = {}
+    for text in texts:
+        key, _, why = text.partition("=")
+        if not key.strip() or not why.strip():
+            raise Missing(f'{what} needs a reason: {what} {key or "<name>"}="<why>"')
+        out[key.strip()] = why.strip()
+    return out
+
+
+def version() -> dict:
+    """This copy's version, or Missing while it is behind main in something that can change the result."""
+    v = toolkit.version(force=True)
+    old = toolkit.outdated(v)
+    if old:
+        raise Missing(f"Not finished: main has newer {', '.join(old[:6])}. Run git merge {toolkit.MAIN}, then finish again, "
+                      "so that the result comes from the current tools.")
+    own = set((toolkit.git("diff", "--name-only", f"{toolkit.MAIN}...HEAD", "--", "tools", "harness") or "").splitlines())
+    own |= {row[3:] for row in (toolkit.git("status", "--porcelain", "--", "tools", "harness") or "").splitlines()}
+    return {"commit": v["commit"], "behind": v["behind"], "checked": v["checked"],
+            "own_changes": sorted(x for x in own if not x.startswith(toolkit.QUIET))}
+
+
+def known_ids(text: str) -> list[str]:
+    """The ids given to --saved, each of which must exist here."""
+    import ledger  # stdlib only
+
+    ids = [x for x in re.split(r"[\s,]+", text) if x]
+    rows = {str(r.get("id")) for name in ledger.LEDGERS for r in ledger.rows(name)}
+    marks = {m for d in ("research/raw", "research/sorted", "ledgers/postmortems", "ledgers/archetypes", "decisions", "projects/test-lab/protocols")
+             for f in (ROOT / d).glob("*.md") for m in re.findall(r'^id:\s*"?([^"\s]+)', f.read_text(encoding="utf-8")[:300], re.M)}
+    unknown = [x for x in ids if x not in rows and x not in marks and not (ROOT / "research" / "curated" / f"{x}.md").exists()]
+    if unknown:
+        raise Missing(f"--saved names what isn't in this copy: {', '.join(unknown)}")
+    return ids
+
+
+# --- the job's own record ------------------------------------------------------
+def job_file(job_id: str) -> Path:
+    return paths.private("jobs", f"{job_id}.json")
+
+
+def current(subject: str | None = None) -> dict | None:
+    """The job started in this copy and not finished yet. One that finished with this very result counts too: a result is
+    often finished again after a fix or an update."""
+    try:
+        job = json.loads(job_file(json.loads(CURRENT.read_text(encoding="utf-8"))["id"]).read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError):
+        return None
+    return None if job.get("finished") and (subject is None or job.get("subject") != subject) else job
+
+
+def save_job(job: dict) -> None:
+    path = job_file(job["id"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(job, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+# --- start --------------------------------------------------------------------
+def update() -> str:
+    """Bring this copy up to main when it has no commits of its own. Git refuses if main changed a file edited here, so no edit is
+    lost. Says what it did."""
+    v = toolkit.version(force=True)
+    if not v["behind"]:
+        return toolkit.notice(v) or f"This copy is current ({v['commit']})."
+    if toolkit.git("merge", "--ff-only", "--quiet", toolkit.MAIN) is not None:
+        rules = " Its rules changed too: read CLAUDE.md again." if "CLAUDE.md" in v["rules"] else ""
+        return f"Updated this copy: {v['behind']} commit(s) from main.{rules}"
+    return toolkit.notice(v)
+
+
+def words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", text.lower().replace("'", "")) if len(w) > 2}
+
+
+def past_verdicts(job: str) -> list[str]:
+    """What was said about this before: clashes with the job's words, then the verdicts on a build it names."""
+    import ledger
+    from harness import registry
+
+    names = {str(r.get("build")) for name in ("verdicts", "combos") for r in ledger.rows(name)}
+    about = {frozenset(words(n)): n for n in sorted(names) if words(n) and words(n) <= words(job)}
+    out, seen = [], set()
+    for ask in [{"pitch": job}, *({"build": n} for n in about.values())]:
+        got = registry.run("get_verdicts", {**ask, "limit": MATCHES}, log=False)
+        if got["status"] == "unavailable":
+            return [got["error"]["message"]]
+        for m in (got["data"] or {}).get("matches", []):
+            if m["id"] not in seen:
+                seen.add(m["id"])
+                about = m.get("subject") or m.get("claim") or ", ".join(m.get("pieces") or [])
+                out.append(f"{m['id']} {m.get('verdict') or m.get('result') or ''}: {about.rstrip('.')}. {m.get('lesson') or m.get('why') or m.get('note') or ''}")
+        if got.get("more"):
+            out.append(f"more: python tools/ask.py get_verdicts --{next(iter(ask))} \"{next(iter(ask.values()))}\"")
+    return out
+
+
+def library(job: str) -> list[str]:
+    import find
+
+    return [f"{ref} [{tag}] {title}{f' > {head}' if head else ''}" for _, ref, title, head, _, _, _, tag in find.Index().search(job, MATCHES)]
+
+
+def earlier(job: str) -> list[str]:
+    """Receipts and jobs that share words with this one, newest first."""
+    from harness.components import builds
+
+    want, done = words(job), []
+    for text in paths.texts(sorted(paths.private("jobs").glob("*.json"), reverse=True)).values():
+        with contextlib.suppress(ValueError, KeyError):
+            old = json.loads(text)
+            if len(want & words(old["job"])) > 1:
+                done.append(f"{old['started'][:10]} {old['job']}: " + (old.get("receipt") or "not finished"))
+    beside = [receipt.beside(f.path) for f in builds.all_files(builds.places()[0])]
+    for path in [*sorted(paths.private("receipts").glob("*.json"), reverse=True), *beside]:
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            body = receipt.read(path)
+            if len(want & words(body["subject"])) > 1:
+                done.append(receipt.line(body))
+    return list(dict.fromkeys(done))[:MATCHES]
+
+
+def known_gaps(kind: str) -> list[str]:
+    """The costliest open gaps of the tools this kind of job uses."""
+    page = (JOBS / f"{kind}.md").read_text(encoding="utf-8")
+    return [gaps.shown(g) for g in gaps.open_tool_gaps() if g["tool"].removesuffix(".py") in page][:MATCHES]
+
+
+def keep_in(folder: str) -> None:
+    """Remember where this copy keeps its private data, unless the environment already says."""
+    path = Path(folder).expanduser()
+    if not path.is_dir() or not path.is_absolute():
+        raise Missing(f"--data must be a full path to a folder that exists, not {folder}")
+    setting = ROOT / "local" / "paths.json"
+    told = json.loads(setting.read_text(encoding="utf-8")) if setting.exists() else {}
+    if told.get("data_dir") != str(path):
+        setting.parent.mkdir(exist_ok=True)
+        setting.write_text(json.dumps({**told, "data_dir": str(path)}, indent=2) + "\n", encoding="utf-8")
+
+
+def start(a) -> int:
+    job = " ".join(a.job)
+    if a.data:
+        keep_in(a.data)
+    if not os.environ.get("POE2_UPDATED"):
+        print(update(), flush=True)  # then run the updated tools, not the ones already loaded here
+        return subprocess.run([sys.executable, __file__, "start", a.kind, job], env={**os.environ, "POE2_UPDATED": "1", "POE2_LOG": "0"}).returncode
+    pob = prepare_pob() if a.kind == "build" else None
+    open_job = current()
+    if open_job:
+        print(f"note: the job \"{open_job['job']}\" was never finished; this one takes its place.")
+    began = dt.datetime.now(dt.timezone.utc)
+    row = {"id": f"{began:%Y%m%d-%H%M%S}-{os.getpid() % 10000:04d}", "kind": a.kind, "job": job, "started": began.isoformat(timespec="seconds"),
+           "commit": toolkit.git("rev-parse", "--short", "HEAD"), "own_methods": [], "finished": None, "receipt": None}
+    done = earlier(job)
+    save_job(row)
+    CURRENT.parent.mkdir(exist_ok=True)
+    CURRENT.write_text(json.dumps({"id": row["id"]}), encoding="utf-8")
+    for title, rows, none in (
+            ("Past verdicts and checked combinations", past_verdicts(job), "none share its words. That is not approval."),
+            ("Library (open one: python tools/find.py --open <ref>)", library(job), "nothing fits. Try the game's own terms before calling it a gap."),
+            ("Earlier results", done, "none saved here."),
+            ("Measured in earlier jobs (a number, not a verdict)", runlog.measured_before(words(job), words), ""),
+            ("Known tool gaps (report one again if it costs you time too)", known_gaps(a.kind), "")):
+        if rows or none:
+            print(f"\n## {title}\n" + ("\n".join(f"- {shorten(r)}" for r in rows) or none))
+    if a.kind == "build":
+        import skill_brief
+
+        for name in skill_brief.skills_in(job)[:2]:
+            print("\n" + skill_brief.brief(name))
+    print("\n" + (JOBS / f"{a.kind}.md").read_text(encoding="utf-8").strip())
+    if pob:
+        said = pob.communicate()[0].strip()
+        print("\nPath of Building is set up here: no need to run setup." if pob.returncode == 0 else
+              f"\nPath of Building could not be set up ({said[-200:]}): python tools/pob_headless.py setup")
+    if paths.data_dir() == ROOT / "workspace":
+        print("\nnote: this job's log, gaps and result stay in this copy's workspace/ folder, and are gone when the copy is. To keep them "
+              "for later jobs, start with --data <a folder that lasts> once (governance/setup.md).")
+    print(f"\nStarted job {row['id']}.\nAs you work, file each tool that is wrong, slow, missing or crashes, when it happens: "
+          "python tools/gaps.py tool <tool> --needed \"...\" --instead \"...\" --minutes <lost>\n"
+          f"Before you give the result: python tools/task.py finish {a.kind} {FINISH[a.kind]} --saved <ids, or --skip saved=\"<why nothing>\">"
+          " [--gaps none, only if no tool fell short]")
+    return 0
+
+
+def prepare_pob() -> subprocess.Popen | None:
+    """Set PoB up beside the rest of the start, in a copy that doesn't have it: every build job needs it."""
+    import pob_headless
+
+    if os.environ.get("POE2_POB_SETUP") == "0" or pob_headless.LUAJIT.exists() and pob_headless.POB.exists():
+        return None
+    return subprocess.Popen([sys.executable, str(ROOT / "tools/pob_headless.py"), "setup"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            encoding="utf-8", errors="replace", env={**os.environ, "POE2_VERSION_CHECK": "0"})
+
+
+def shorten(text: str, most: int = 260) -> str:
+    text = re.sub(r"\s+", " ", text).strip()
+    return text if len(text) <= most else text[:most].rsplit(" ", 1)[0] + " ..."
+
+
+def own_method(a) -> int:
+    job = current()
+    if not job:
+        raise Missing("no job is open here: python tools/task.py start <kind> \"<the job>\"")
+    if bool(a.mine) != bool(a.tool):
+        raise Missing("give both results, --mine and --tool, or neither")
+    job["own_methods"].append({"tool": a.looked_at, "limit": a.limit, "mine": a.mine, "theirs": a.tool, "at": now()})
+    save_job(job)
+    gap = gaps.report_tool(a.looked_at, a.limit, "own method" + (f": {a.mine}, against the tool's {a.tool}" if a.mine else ""), a.minutes, job["id"])
+    print(f"Recorded, and filed as tool gap {gap['id']}. It goes on the receipt, and later jobs of this kind will see the limit."
+          + ("" if a.mine else " If you can, compare both on the same starting point: --mine, --tool."))
+    return 0
+
+
+# --- proof ------------------------------------------------------------------
+def check_build(file: Path) -> dict:
+    """{"loadouts": [...], "findings": [...]} for a build: its numbers and what is wrong with it."""
+    try:
+        import build_check
+    except ImportError:
+        return basic_check(file)
+    return build_check.check(file)
+
+
+def basic_check(file: Path) -> dict:
+    """Until tools/build_check.py is here: the three older checkers, and PoB's numbers for every loadout."""
+    import affix_check
+    import obtainable
+    import support_check
+    from pob_headless import Pob
+
+    findings = []
+
+    def found(name: str, level: str, loadouts, what: str) -> None:
+        subject = re.sub(r"[^a-z0-9]+", "-", what.lower()).strip("-")[:60]  # the same on every run, so a reason keeps fitting
+        findings.append({"id": f"{name}-{subject}", "loadout": ", ".join(sorted(loadouts)),
+                         "level": "fail" if level == "FAIL" else "warn", "what": what, "evidence": f"tools/{name}.py"})
+
+    for (level, kind, thing, why), where in sorted(obtainable.check_file(file).items()):
+        found("obtainable", level, where, f"{kind} {thing}: {why}")
+    for (level, thing, why), where in sorted(affix_check.check_xml(file).items()):
+        found("affix_check", level, where, f"{thing}: {why}")
+    for f in support_check.check(file, *support_check.load(support_check.DEFAULT_SRC)):
+        found("support_check", "FAIL", [f["loadout"]], f"{f['support']} on {f['skill']} does nothing ({', '.join(f['blocked'])})")
+    loadouts = []
+    with Pob() as pob:
+        first = pob.load(file)
+        for name in pob.loadouts() or [""]:
+            got = pob.loadout(name) if name else first
+            loadouts.append({"loadout": name or "the only one", "level": got["context"]["level"],
+                             **{k: round(v, 2) for k, v in got["base"].items() if isinstance(v, (int, float))}})
+    findings.append({"id": "not-run", "loadout": "", "level": "info", "evidence": "tools/build_check.py is not here",
+                     "what": "mana over a fight, boss time and chaos survival were not checked"})
+    return {"loadouts": loadouts, "findings": findings}
+
+
+def run_again(kind: str, command: str) -> dict:
+    """Run one allowed toolkit command. It may only read."""
+    words = shlex.split(command)
+    while words and words[0] in ("python", "python3"):
+        words = words[1:]
+    script = Path(words[0]).name if words else ""
+    allowed = PROOF[kind]
+    if script not in allowed or allowed[script] and words[1:2] and words[1] not in allowed[script] or allowed.get(script) and not words[1:]:
+        shown = "; ".join(f"{s} {'|'.join(v)}".strip() for s, v in allowed.items())
+        raise Missing(f"--run {command!r} can't prove a {kind} result. These can: {shown}")
+    done = subprocess.run([sys.executable, str(ROOT / "tools" / script), *words[1:]], cwd=ROOT, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=RUN_SECONDS)
+    out = done.stdout.strip()
+    return {"command": shlex.join([script, *words[1:]]), "exit": done.returncode,
+            "output": out if len(out) <= KEPT else out[:KEPT] + "\n[cut here]"}
+
+
+# --- commands ----------------------------------------------------------------
+def finish(a, argv: list[str]) -> int:
+    if not os.environ.get("POE2_UPDATED") and toolkit.outdated(toolkit.version(force=True)):
+        print(update(), flush=True)  # main moves many times a day; when nothing here can be lost, don't make the agent merge
+        return subprocess.run([sys.executable, __file__, *argv], env={**os.environ, "POE2_UPDATED": "1", "POE2_LOG": "0"}).returncode
+    skipped = pairs(a.skip, "--skip")
+    unknown = set(skipped) - set(STEPS)
+    if unknown:
+        raise Missing(f"no step is called {', '.join(sorted(unknown))}; the steps are {', '.join(STEPS)}")
+    # Everything that is wrong is said at once: each round of finishing costs a minute.
+    wrong, saved, text = [], [], " ".join(a.subject)
+    pages = [p.removesuffix(".md").removeprefix("research/curated/") for p in a.subject]
+    if a.kind == "research" and a.run and any(" " in p for p in pages):
+        pages = []   # a result in a line, like a craft's: its commands show it
+    for ids in (a.saved, ",".join(pages) if a.kind == "research" and pages else None):
+        try:
+            known = known_ids(ids) if ids else []
+            saved = saved or (known if ids == a.saved else [])
+        except Missing as e:
+            wrong.append(str(e) if ids == a.saved else f"no library page is called {ids!r}. For a result without a page: finish research \"<result in a line>\" --run \"<command that shows it>\"")
+    if a.kind == "build" and not (Path(text).expanduser().is_file() and text.lower().endswith(".xml")):
+        wrong.append(f"{text} is not a PoB build file (.xml)")
+    if a.kind not in ("build", "research") and not a.run:
+        wrong.append(f"a {a.kind} result needs the command that shows it: --run \"<command>\"")
+    subject = Path(" ".join(a.subject)).name if a.kind == "build" else " ".join(a.subject)
+    job = current(subject)
+    if job and job["kind"] != a.kind:
+        job = None
+    spent = runlog.summary(job["id"], dt.datetime.fromisoformat(job["started"]).timestamp(), time.time()) if job else None
+    evals = spent["own_evals"] if spent else 0
+    done = {"saved": bool(a.saved), "started": bool(job), "method": evals < runlog.SEARCH or bool(job["own_methods"])}
+    filed = [g for g in gaps.tool_gaps().values() if any(r["job"] == job["id"] for r in g["reports"])] if job else []
+    fine = pairs(a.no_gap, "--no-gap")
+    done["gaps"] = bool(filed) or a.gaps == "none"
+    missing = wrong + [STEPS[s].format(kind=a.kind, evals=evals) for s in STEPS if s not in skipped and not done[s]]
+    covered = {g["tool"] for g in filed} | {gaps.tool_name(t) for t in fine}
+    missing += [f"{tool}: {why}. File a gap for it (python tools/gaps.py tool {tool} ...), or --no-gap {tool}=\"<why it was fine>\""
+                for tool, why in (runlog.fell_short(job["id"]) if job and "gaps" not in skipped else {}).items() if tool not in covered]
+    if missing:
+        raise Missing("Before finishing:\n  " + "\n  ".join(missing))
+    body = {"format": receipt.FORMAT, "id": "", "kind": a.kind, "subject": "", "made": now(), "toolkit": version(),
+            "pob": receipt.pob_pin(), "loadouts": [], "findings": [], "runs": [], "saved": saved, "skipped": skipped, "ok": False,
+            "gaps": [g["id"] for g in filed], "no_gap": fine,
+            "job": {k: job[k] for k in ("id", "job", "started", "own_methods")} | {"time": spent} if job else None}
+    if a.kind == "build":
+        file = Path(" ".join(a.subject)).expanduser()
+        accepted = pairs(a.accept, "--accept")
+        if accepted:
+            merged = {**receipt.reasons(file), **accepted}
+            receipt.reasons_file(file).write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        got, why = check_build(file), receipt.reasons(file)
+        used = set()
+        for f in got["findings"]:
+            for key in (f["id"], f["id"].partition("@")[0]):  # a reason without "@loadout" covers every loadout
+                if key in why:
+                    f["reason"] = why[key]
+                    used.add(key)
+                    break
+        stale = set(why) - used
+        if stale:
+            print(f"note: reasons no finding needs any more: {', '.join(sorted(stale))}", file=sys.stderr)
+        body |= {"subject": file.name, "fingerprint": receipt.fingerprint(file), "loadouts": got["loadouts"], "findings": got["findings"]}
+        path = receipt.beside(file)
+    else:
+        runs = list(a.run)
+        if a.kind == "research":
+            runs = ["check.py", *(f"find.py --open {p}" for p in pages), *runs]
+        body |= {"subject": " ".join(a.subject), "runs": [run_again(a.kind, r) for r in runs]}
+        body["findings"] = [{"id": f"run-{i}", "loadout": "", "level": "fail", "what": f"{r['command']} ended with {r['exit']}",
+                             "evidence": r["output"][-300:]} for i, r in enumerate(body["runs"], 1) if r["exit"]]
+        path = None
+    body["ok"] = not receipt.open_failures(body)
+    if path is None:
+        path = paths.private("receipts", f"{dt.date.today()}-{receipt.seal(body)}.json")
+    receipt.save(path, body)
+    if job:
+        save_job({**job, "subject": subject, "finished": body["made"] if body["ok"] else None, "receipt": receipt.line(body)})
+        runlog.copy(job["id"], force=True)
+    report(body)
+    if spent:
+        print(f"Time: {runlog.told(spent)}")
+    print(f"Saved: {paths.shown(path)}")
+    print(receipt.line(body))
+    return 0 if body["ok"] else 1
+
+
+def report(body: dict) -> None:
+    for x in body["loadouts"]:
+        numbers = [f"{k.replace('_', ' ')} {v:,.0f}" for k in ("dps", "ehp", "chaos_res") if isinstance(v := x.get(k), (int, float))]
+        print(f"{x['loadout']}: {', '.join(numbers)}")
+    for f in body["findings"]:
+        mark = "accepted" if f.get("reason") else f["level"].upper()
+        print(f"  {mark} {f['id']}{' [' + f['loadout'] + ']' if f['loadout'] else ''}: {f['what']}" + (f" (reason: {f['reason']})" if f.get("reason") else ""))
+
+
+def verify(a) -> int:
+    given = Path(a.file).expanduser()
+    path = given if given.name.endswith(".json") else receipt.beside(given)
+    if not path.is_file():
+        raise Missing(f"no receipt at {path}")
+    try:
+        body = receipt.read(path)
+    except ValueError as e:
+        raise Missing(f"{path.name} can't be used: {e}") from None
+    bad = []
+    if body["kind"] == "build":
+        file = path.with_name(path.name.removesuffix(".receipt.json"))
+        if why := receipt.problem(file):
+            bad.append(why)
+        got = check_build(file)
+        bad += receipt.differences({x["loadout"]: x for x in body["loadouts"]}, {x["loadout"]: x for x in got["loadouts"]})
+        fails = lambda rows: {(f["loadout"], f["what"]) for f in rows if f["level"] == "fail"}  # noqa: E731
+        bad += [f"new failure: {what} [{where}]" for where, what in sorted(fails(got["findings"]) - fails(body["findings"]))]
+        bad += [f"no longer fails: {what} [{where}]" for where, what in sorted(fails(body["findings"]) - fails(got["findings"]))]
+    else:
+        for r in body["runs"]:
+            again = run_again(body["kind"], r["command"])
+            if (again["exit"], again["output"]) != (r["exit"], r["output"]):
+                before, after = r["output"].splitlines(), again["output"].splitlines()
+                moved = [f"    was: {x}" for x in before if x not in after][:3] + [f"    now: {x}" for x in after if x not in before][:3]
+                bad.append("\n".join([f"{r['command']} answers differently now (newer prices or data can do that):", *moved]))
+    print(receipt.line(body))
+    print("\n".join(["DIFFERENT:", *(f"  {b}" for b in bad)]) if bad else "SAME: run again, every number and check matches.")
+    return 1 if bad else 0
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("start", help="see what is known, and the tools and rules for the job")
+    s.add_argument("kind", choices=PROOF)
+    s.add_argument("job", nargs="+", help="the job in a line, naming the build, skill or item")
+    s.add_argument("--data", metavar="FOLDER", help="where private data is kept (log, gaps, results); this copy remembers it")
+    s.set_defaults(do=start)
+    o = sub.add_parser("own-method", help="record why a standard tool didn't fit")
+    o.add_argument("looked_at", metavar="tool")
+    o.add_argument("--limit", required=True, help="what it can't do for this job")
+    o.add_argument("--mine", help="your method's result")
+    o.add_argument("--tool", help="the standard tool's result from the same starting point")
+    o.add_argument("--minutes", type=float, help="time it cost")
+    o.set_defaults(do=own_method)
+    f = sub.add_parser("finish", help="check a result and write its receipt")
+    f.add_argument("kind", choices=PROOF)
+    f.add_argument("subject", nargs="+", help="the build file, the library pages, or the result in a line")
+    f.add_argument("--run", action="append", default=[], metavar="COMMAND", help="a toolkit command that shows the result")
+    f.add_argument("--saved", help="ids of what the job added")
+    f.add_argument("--skip", action="append", default=[], metavar="STEP=WHY")
+    f.add_argument("--accept", action="append", default=[], metavar="FINDING=WHY")
+    f.add_argument("--gaps", choices=["none"], help="no tool fell short in this job")
+    f.add_argument("--no-gap", action="append", default=[], metavar="TOOL=WHY", help="why a tool the log points at was fine")
+    f.set_defaults(do=lambda a: finish(a, argv))
+    v = sub.add_parser("verify", help="run a receipt again")
+    v.add_argument("file")
+    v.set_defaults(do=verify)
+    a = ap.parse_args(argv)
+    try:
+        return a.do(a)
+    except Missing as e:
+        print(e, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main(sys.argv[1:]))

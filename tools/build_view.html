@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>{{TITLE}}</title>
+<meta name="claude:search" content="{{SEARCH}}">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze:wght@600;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+/* Made by tools/build_view.py in the poe2-intelligence-toolkit: change the template or gallery.json there, not this page. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a171c);--ink:light-dark(#211a24,#f4eff5);--soft:light-dark(#645a68,#b9adbd);--track:light-dark(#ece7ee,#312b35);--line:light-dark(#d9d1dc,#413946)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Alegreya Sans",Candara,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Grenze,Georgia,serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,9vw,52px)}h2{font-size:clamp(32px,8vw,46px)}h3{font-size:25px}
+p{margin:0;max-width:64ch}ul,ol{list-style:none;margin:0;padding:0}
+button,select{font:inherit;color:inherit}button{cursor:pointer}
+a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+[hidden]{display:none!important}
+.in{max-width:1080px;margin:auto;padding-inline:max(4vw,16px)}
+.soft{color:var(--soft);font-size:15px}
+#home .in{padding-block:28px 34px}
+#chart{display:grid;gap:4px;margin:22px 0 14px}
+#chart a{display:grid;grid-template-columns:1fr auto;gap:0 10px;min-height:46px;color:inherit;text-decoration:none;padding:4px 0;align-content:center}
+#chart b{font-weight:500}#chart strong{font-variant-numeric:tabular-nums}
+#chart i{grid-column:1/-1;height:12px;background:var(--track);border-radius:2px;overflow:hidden}
+#chart i::before{content:"";display:block;height:100%;width:var(--w);background:var(--c)}
+#bands{display:grid}
+#bands a{display:block;background:var(--c);color:#fff;text-decoration:none}
+svg.art{display:block;width:100%;height:clamp(150px,40vw,260px);background:var(--d)}
+#bands .in{padding-block:16px 22px;display:grid;gap:4px}
+#bands .go{margin-top:8px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+header.top{background:var(--c);color:#fff}
+header.top .in{padding-block:10px 18px;display:grid;gap:6px}
+.back{color:#fff;min-height:44px;display:inline-flex;align-items:center;justify-self:start}
+.pick{display:grid;grid-template-columns:48px 1fr 48px;gap:6px;margin-top:8px}
+.pick button,.pick select{min-height:48px;border:0;border-radius:4px;background:var(--d);color:#fff;font-size:17px}
+.pick select{padding:0 10px;font-weight:700;text-overflow:ellipsis}.pick select option{background:#fff;color:#111}
+.pick button{font-size:26px;line-height:1}.pick button:disabled{opacity:.4;cursor:default}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--d);color:#fff}
+nav.tabs .in{display:grid;grid-template-columns:repeat(4,1fr);padding-inline:max(2vw,4px)}
+nav.tabs button{min-height:50px;border:0;border-bottom:4px solid transparent;background:none;font-weight:500}
+nav.tabs button[aria-selected=true]{border-color:var(--ac);font-weight:700}
+#pane{padding-block:20px 60px;display:grid;gap:26px;scroll-margin-top:52px}
+.block{display:grid;gap:12px;align-content:start}
+.steps li{position:relative;padding:0 0 12px 28px}
+.steps li::before{content:"";position:absolute;left:3px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--c)}
+.steps li:not(:last-child)::after{content:"";position:absolute;left:8px;top:20px;bottom:-4px;width:2px;background:var(--line)}
+dl{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 12px}
+dt{font-size:15px;color:var(--soft)}dd{margin:0;font:700 25px/1.05 Grenze,Georgia,serif}
+dl.big{grid-template-columns:1fr 1fr}dl.big dd{font-size:34px}
+.res{display:flex;flex-wrap:wrap;gap:6px 18px}.res b{font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:1fr auto;gap:0 10px}.bar i{grid-column:1/-1;height:10px;background:var(--track);border-radius:2px;overflow:hidden}.bar i::before{content:"";display:block;height:100%;width:var(--w);background:var(--c)}
+.catch{background:var(--c);color:#fff;padding:12px 14px;border-radius:4px}
+.vers button{display:flex;width:100%;justify-content:space-between;gap:12px;text-align:start;min-height:46px;align-items:center;background:none;border:0;border-top:1px solid var(--line);padding:6px 0}
+.vers button[aria-current=true]{font-weight:700}
+.vers span:last-child{white-space:nowrap}
+/* gear, drawn like the game's own panel: always dark */
+.doll{display:grid;gap:6px;grid-template-columns:repeat(6,1fr);background:#0f0c11;padding:8px;border-radius:6px;max-width:560px;width:100%;justify-self:center}
+.doll button,.doll div{grid-column:span 2;min-height:72px;border:1px solid #4a4038;border-radius:4px;background:#1b161e;color:#e9e2ea;padding:6px 4px;font-size:14px;line-height:1.15;display:grid;align-content:center;justify-items:center;gap:3px;text-align:center;overflow-wrap:anywhere}
+.doll div{color:#93889a;border-style:dashed}
+.doll small{color:#a99eae;font-size:13px}
+.doll img{max-width:100%;height:64px;object-fit:contain}
+.doll .tall{min-height:104px}.doll .tall img{height:92px}
+.doll .half{grid-column:span 3;min-height:56px}
+.unique{--r:#e08a4c}.rare{--r:#f2e676}.magic{--r:#a3a3ff}.normal{--r:#e2dce4}.relic{--r:#7fd9a0}
+.doll button b{color:var(--r);font-weight:500}
+.cards{display:grid;gap:14px;align-items:start}
+.item{background:#0f0c11;color:#d9d1dc;border:1px solid var(--r);border-radius:4px;scroll-margin-top:62px;overflow:hidden}
+.item>header{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--r);color:var(--r)}
+.item>header b{display:block;font:700 23px/1.1 Grenze,Georgia,serif}
+.item>header small{font-size:15px;color:#bdb2c1}.item img{height:62px;max-width:84px;object-fit:contain}
+.item ul{padding:10px 12px;font-size:16px;line-height:1.35}.item li{padding:1px 0}
+.item hr{border:0;border-top:1px solid #40363f;margin:7px 0}
+.p{color:#aa9fae}.e{color:#b8daf1}.m{color:#a3a3ff}.x{color:#ff6673}.f{color:#cf8352;font-style:italic}.u{color:#a3a3ff}.u::after{content:" *";color:#ff9c7a}.b{color:#877c8b}
+.gem{background:#0f0c11;color:#d9d1dc;border-radius:4px;padding:12px}
+.gem.off{opacity:.6}
+.g{display:grid;grid-template-columns:34px 1fr;gap:0 10px;position:relative;padding-bottom:12px}
+.g:last-child{padding-bottom:0}
+.g:not(:last-child)::before{content:"";position:absolute;left:15px;top:20px;bottom:-14px;width:4px;background:#6b5a45}
+.g>i,.g>img{position:relative;width:34px;height:34px;object-fit:contain}
+.g>i{border-radius:50%;border:3px solid #8b7550;background:var(--g);transform:scale(.72)}
+.g.main>i{border-radius:5px;transform:rotate(45deg) scale(.66)}
+.g b{color:#fff;font-size:18px}.g.main b{font:700 24px/1.15 Grenze,Georgia,serif}
+.g small{display:inline-block;color:#bdb2c1;font-size:15px}.g p,.g li{font-size:15.5px;line-height:1.35;color:#c9bfcd}
+.g1{--g:#d8433b}.g2{--g:#4fae45}.g3{--g:#4a7be0}.g4,.g0{--g:#ddd6e0}
+.tag{display:inline-block;background:var(--c);color:#fff;border-radius:3px;padding:1px 8px;font-size:14px;margin:0 6px 8px 0}
+.treebox{background:#0f0c11;border-radius:6px;overflow:auto;height:min(118vw,620px);touch-action:pan-x pan-y;overscroll-behavior:contain}
+.treebox svg{display:block;cursor:pointer}
+.zoom{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.zoom button{min-width:48px;min-height:44px;border:0;border-radius:4px;background:var(--c);color:#fff;font-size:20px}
+.pas{display:grid;gap:0}
+.pas button{display:block;width:100%;text-align:start;border:0;border-top:1px solid var(--line);background:none;padding:9px 0}
+.pas b{font-size:18px}.pas small{display:block;font-size:15.5px;line-height:1.35;color:var(--soft)}
+.pas button[aria-pressed=true]{background:var(--track);box-shadow:inset 5px 0 var(--c);padding-inline:14px 8px}
+.two{display:grid;gap:26px}
+@media(min-width:760px){.two{grid-template-columns:1fr 1fr;gap:26px 40px}.cards{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}#chart{grid-template-columns:1fr 1fr;gap:8px 40px}#bands{grid-template-columns:1fr 1fr}.pas{grid-template-columns:1fr 1fr;column-gap:40px}.treebox{height:640px}svg.art{height:200px}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style></head><body>
+<div id="home"><div class="in"><h1 id="ttl"></h1><p id="intro" style="margin-top:10px"></p><div id="chart"></div><p class="soft" id="note"></p></div><div id="bands"></div></div>
+<main id="build" hidden></main>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i);
+const E=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const M=(a,f)=>(a||[]).map(f).join('');
+const S=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
+const num=n=>n>=1e6?(n/1e6).toFixed(n<1e7?2:1)+'M':n>=1e4?(n/1e3).toFixed(n<1e5?1:0)+'k':n>=1e3?(n/1e3).toFixed(1)+'k':String(Math.round(n));
+/* pictures, one function per name used in gallery.json's "art" */
+const boss=(x,y,k=1)=>`<g transform="translate(${x} ${y}) scale(${k})"><path d="M-46 60Q-52 0-26-16L-44-52-12-30Q0-36 12-30L44-52 26-16Q52 0 46 60Z" fill="#17121a"/><path d="M-14-8l10 5-10 4zM14-8l-10 5 10 4z" fill="#fff"/></g>`;
+const bolt=(x,y,k,c)=>`<path transform="translate(${x} ${y}) scale(${k})" d="M8 0-8 34H2L-8 72 16 26H5L16 0Z" fill="${c}"/>`;
+const toads=(c,n)=>S(n,i=>`<g transform="translate(${40+i*54} ${28+(i*53)%110}) scale(.9)"><path d="M-26 14Q-28-12 0-14T26 14Q0 24-26 14Z" fill="${c}"/><circle cx="-12" cy="-14" r="7" fill="${c}"/><circle cx="12" cy="-14" r="7" fill="${c}"/><circle cx="-12" cy="-15" r="3" fill="#17121a"/><circle cx="12" cy="-15" r="3" fill="#17121a"/><path d="M-26 12l-10 12M26 12l10 12" stroke="${c}" stroke-width="6" stroke-linecap="round"/></g>`);
+const art={
+bell:c=>[[70,96],[128,58],[272,58],[330,96]].map(([x,y])=>`<circle cx="${x}" cy="${y+16}" r="46" fill="none" stroke="${c}" stroke-width="3" opacity=".45"/><circle cx="${x}" cy="${y+16}" r="62" fill="none" stroke="${c}" stroke-width="2" opacity=".25"/><path d="M${x-22} ${y+36}q6-10 6-30a16 16 0 0 1 32 0q0 20 6 30z" fill="#e0b04a"/><path d="M${x} ${y-10}a16 16 0 0 1 16 16q0 20 6 30h-12q2-30-10-46z" fill="#a87a24"/><circle cx="${x}" cy="${y+40}" r="5" fill="#a87a24"/>`).join('')+boss(200,160)+bolt(196,40,1.1,c)+`<path d="M20 206Q90 200 146 172" stroke="${c}" stroke-width="7" fill="none" stroke-linecap="round" stroke-dasharray="26 12"/>`,
+slash:c=>boss(200,140,1.1)+S(9,i=>`<path d="M${50+i*30} ${22+i%3*14}q${60} 60 ${22} 170q22-110-22-170z" fill="${i%2?c:'#fff'}" opacity="${.55+i%3*.2}"/>`),
+thunder:c=>boss(200,165)+S(9,i=>bolt(28+i*42,8+(i%2)*14,i==4?1.7:1.15,i==4?'#fff':c))+`<ellipse cx="200" cy="222" rx="150" ry="14" fill="none" stroke="${c}" stroke-width="4"/>`,
+spin:c=>boss(200,140,1.05)+S(8,i=>`<path d="M200 58q74 6 92 78-34-46-92-52z" fill="${i%2?c:'#fff'}" opacity="${.5+i%4*.15}" transform="rotate(${i*45} 200 140)"/>`)+`<ellipse cx="200" cy="140" rx="150" ry="104" fill="none" stroke="${c}" stroke-width="3" stroke-dasharray="26 14" opacity=".7"/>`,
+bolts:c=>S(9,i=>`<g transform="translate(${20+i*30} ${40+(i*47)%130})"><path d="M0 0h54" stroke="#fff" stroke-width="4"/><path d="M54-7l16 7-16 7z" fill="#fff"/><path d="M0-7Q-36 0 0 7Z" fill="${c}"/></g>`)+boss(335,130),
+toad:c=>toads(c,7)+boss(200,176,.9),
+pierce:c=>`<path d="M150 30h100v80q0 62-50 92-50-30-50-92Z" fill="#2c343b" stroke="${c}" stroke-width="5"/><path d="M200 34v164M170 80l24 22-20 30 30 26M232 60l-22 40 26 26" stroke="${c}" stroke-width="3" fill="none"/>`+S(3,i=>`<g transform="translate(${20+i*22} ${66+i*42})"><path d="M0 0h210" stroke="#fff" stroke-width="6"/><path d="M210-12l30 12-30 12z" fill="#fff"/><path d="M0-9Q-24 0 0 9Z" fill="${c}"/></g>`)+boss(342,150,.95),
+mines:c=>S(14,i=>{const x=30+(i*67)%340,y=150+(i*29)%70;return`<path d="M${x-11} ${y+12}L${x-3} ${y-30}L${x+4} ${y-6}L${x+12} ${y-20}L${x+15} ${y+12}Z" fill="${i%3?c:'#fff'}"/>`})+`<path d="M180 60h40l8 100h-56z" fill="#5a4030"/><path d="M172 60h56l-8-30h-40z" fill="#7a5a40"/><path d="M186 82h10v8h-10zM204 82h10v8h-10zM188 108h24v7h-24z" fill="#fff"/><circle cx="200" cy="112" r="74" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="14 10"/><circle cx="200" cy="112" r="100" fill="none" stroke="${c}" stroke-width="2" opacity=".5"/>`,
+wyvern:c=>`<path d="M150 92L400 20V214Z" fill="${c}" opacity=".45"/><path d="M150 92L400 62V176Z" fill="${c}"/><path d="M150 92L360 98V130Z" fill="#fff" opacity=".85"/>`+`<path d="M0 60Q40 20 92 40L60 74Q92 62 118 70L150 84 146 98 112 104Q96 150 40 170L0 176Z" fill="#17121a"/><path d="M30 60Q30 10 88 0 74 26 84 44 62 40 56 62Z" fill="#33262c"/><path d="M112 78l12 4-12 5z" fill="#fff"/><path d="M96 66l-14-22 26 20z" fill="#17121a"/>`+boss(350,150,.8),
+flicker:c=>S(6,i=>{const a=i*Math.PI/3,x=200+Math.cos(a)*128,y=122+Math.sin(a)*74;return`<g transform="translate(${x} ${y})" opacity="${.35+i*.13}"><circle cy="-22" r="9" fill="${c}"/><path d="M-13 26Q-14-12 0-12T13 26Z" fill="${c}"/></g><path d="M${x} ${y}L${200+Math.cos(a+Math.PI)*46} ${128+Math.sin(a+Math.PI)*40}" stroke="#fff" stroke-width="4" opacity="${.35+i*.13}"/>`})+boss(200,140,.95),
+plasma:c=>`<path d="M60 104H300V140H60Z" fill="${c}" opacity=".5"/><path d="M60 114H300V130H60Z" fill="#fff"/><circle cx="60" cy="122" r="46" fill="${c}" opacity=".5"/><circle cx="60" cy="122" r="30" fill="#fff"/>`+S(8,i=>{const a=i*Math.PI/4;return`<path d="M${300+Math.cos(a)*50} ${122+Math.sin(a)*50}L${300+Math.cos(a)*92} ${122+Math.sin(a)*92}" stroke="${c}" stroke-width="8" stroke-linecap="round"/>`})+boss(312,126,.95),
+slam:c=>S(9,i=>{const x=[-190,-140,-96,-48,0,48,96,140,190][i],l=[10,34,4,40,16,40,4,34,10][i];return`<path d="M200 214L${200+x*.5-6} ${188-l*.4}L${200+x*.6+8} ${176-l*.5}L${200+x} ${150-l*1.6}L${200+x*.6+18} ${182-l*.4}Z" fill="${c}" opacity="${i%2?.95:.55}"/>`})+boss(200,150,.9)+S(2,i=>`<g transform="translate(${i?300:100} 104) rotate(${i?28:-28})"><path d="M-6-10H6V92H-6Z" fill="#fff"/><path d="M-20-66Q0-84 20-66L26-14Q0 4-26-14Z" fill="#fff"/><path d="M-27-50l-13 6 14 8zM27-50l13 6-14 8z" fill="${c}"/></g>`),
+toadstorm:c=>bolt(70,20,1.6,'#fff')+bolt(322,16,1.6,'#fff')+toads(c,7)+boss(200,176,.9)
+};
+const picture=b=>art[b.art]?`<svg class="art" viewBox="0 0 400 236" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art[b.art](b.ac)}</svg>`:'';
+const vars=b=>`--c:${b.c};--d:${b.d};--ac:${b.ac}`;
+const main=b=>b.v[b.main];
+const pic=(n,cls='')=>D.img[n]?`<img src="${D.img[n]}" alt="" class="${cls}">`:'';
+
+/* start page */
+/* "boss" in the gallery file: what the build averages in a real fight, or words when no number can be trusted */
+const bossDps=b=>b.boss===undefined?main(b).st.dps:typeof b.boss==='number'?b.boss:0;
+const top_=Math.max(...D.builds.map(bossDps),1);
+$('ttl').textContent=D.title;$('intro').textContent=D.intro;$('note').textContent=D.note;
+$('chart').innerHTML=M([...D.builds].sort((a,b)=>bossDps(b)-bossDps(a)),b=>`<a href="#${b.id}" style="--c:${b.c};--w:${bossDps(b)/top_*100}%"><b>${E(b.name)}</b><strong>${typeof b.boss==='string'?E(b.boss):num(bossDps(b))}</strong><i></i></a>`);
+$('bands').innerHTML=M(D.builds,b=>`<a href="#${b.id}" style="${vars(b)}">${picture(b)}<div class="in"><h2>${E(b.name)}</h2><p>${E(b.cls)}</p><p>${E(b.sub)}</p><p class="go">See the full build${b.v.length>1?`, ${b.v.length} versions`:''}</p></div></a>`);
+
+/* one build */
+let B,V,tab='sum',zoom=1,sel=null;
+const store={get:k=>{try{return localStorage.getItem('bv:'+k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem('bv:'+k,v)}catch{}}};
+const TABS=[['sum','Overview'],['gear','Gear'],['skills','Skills'],['tree','Passives']];
+const DOLL=[['Weapon 1','Weapon','tall'],['Helmet','Helmet','tall'],['Weapon 2','Off hand','tall'],['Ring 1','Ring',''],['Body Armour','Body','tall'],['Ring 2','Ring',''],['Gloves','Gloves',''],['Amulet','Amulet',''],['Boots','Boots',''],['Flask 1','Life flask',''],['Belt','Belt',''],['Flask 2','Mana flask','']];
+const line=l=>l===''?'</ul><hr style="margin:0 12px"><ul>':`<li class="${l[0]}">${E(l[1])}</li>`;
+const card=(k,slot,id)=>{const i=D.items[k];return`<article class="item ${i.r}" id="${id}"><header><div><small>${E(slot)}</small><b>${E(i.n)}</b><small>${E(i.b)}</small></div>${pic(i.i)}</header><ul>${M(i.l,line)}</ul></article>`};
+const slotName=s=>s.replace('Weapon 1','Main hand').replace('Weapon 2','Off hand').replace(' Swap',', second weapon set').replace(' Set 3',', third weapon set');
+const sid=s=>'it-'+s.replace(/\W+/g,'-');
+
+const views={
+sum(){const s=V.st,c=V.catch??B.catch,loop=V.loop??B.loop,btn=V.buttons??B.buttons,src=V.src.filter(x=>x[1]>=s.dps*.005),facts=Object.entries(V.facts);
+return`<div class="two"><div class="block"><dl class="big"><div><dt>Full DPS</dt><dd>${num(s.dps)}</dd></div><div><dt>Effective life</dt><dd>${num(s.ehp)}</dd></div>${M(facts,([k,v])=>`<div><dt>${E(k)}</dt><dd>${E(v)}</dd></div>`)}<div><dt>Item rarity</dt><dd>${s.rarity}%</dd></div></dl>
+${btn?`<div><span class="soft">Mapping buttons</span><h3>${E(btn)}</h3></div>`:''}
+<div class="res"><span>Fire <b>${s.fire_res}%</b></span><span>Cold <b>${s.cold_res}%</b></span><span>Lightning <b>${s.lightning_res}%</b></span><span>Chaos <b>${s.chaos_res}%</b></span></div></div>
+${loop?.length?`<div class="block"><h3>How it plays</h3><ol class="steps">${M(loop,l=>`<li>${E(l)}</li>`)}</ol></div>`:''}</div>
+${c?`<p class="catch"><strong>The catch:</strong> ${E(c)}</p>`:''}
+<div class="two">${src.length?`<div class="block"><h3>Where the damage comes from</h3>${M(src,x=>`<div class="bar" style="--w:${Math.min(100,x[1]/s.dps*100)}%"><span>${E(x[0].replace('Full DoT DPS','Damage over time').replace(/^(Best|Full) (.*) DPS$/,'$2'))}${x[2]!=1?` ×${x[2]}`:''}${x[3]?` from ${E(x[3])}`:''}</span><b>${num(x[1])}</b><i></i></div>`)}</div>`:''}
+<div class="block"><h3>Stats at level ${V.lvl}</h3><dl><div><dt>Life</dt><dd>${num(s.life)}</dd></div><div><dt>Energy shield</dt><dd>${num(s.es)}</dd></div><div><dt>Mana</dt><dd>${num(s.mana)}</dd></div><div><dt>Spirit</dt><dd>${s.spirit}</dd></div><div><dt>Move speed</dt><dd>${s.move>0?'+':''}${s.move}%</dd></div>${s.crit?`<div><dt>Crit chance</dt><dd>${Math.round(s.crit)}%</dd></div>`:''}<div><dt>Strength</dt><dd>${s.str}</dd></div><div><dt>Dexterity</dt><dd>${s.dex}</dd></div><div><dt>Intelligence</dt><dd>${s.int}</dd></div></dl></div></div>
+${B.v.length>1?`<div class="block vers"><h3>Every version</h3><p class="soft">Full DPS, then effective life</p><div>${M(B.v,(v,)=>`<button data-v="${B.v.indexOf(v)}" aria-current="${v===V}"><span>${E(v.name)}</span><span>${num(v.st.dps)}, ${num(v.st.ehp)}</span></button>`)}</div></div>`:''}
+${V.notes.length||V.custom.length?`<div class="soft block">${M(V.notes,n=>`<p>${E(n)}</p>`)}${V.custom.length?`<p>Added by hand in Path of Building: ${E(V.custom.join('; '))}.</p>`:''}</div>`:''}`},
+gear(){const g=V.gear,u=[...Object.values(g),...V.jewels.map(j=>j[0])],used=new Set(DOLL.map(d=>d[0])),extra=Object.keys(g).filter(s=>!used.has(s));
+const has=f=>u.some(k=>D.items[k].l.some(l=>l[0]===f));
+return`<p class="soft">Tap a slot to jump to the item.</p><div class="doll">${M(DOLL,([s,l,c])=>g[s]==null?`<div class="${c}"><small>${l}</small>empty</div>`:`<button class="${c} ${D.items[g[s]].r}" data-go="${sid(s)}">${pic(D.items[g[s]].i)||`<small>${l}</small>`}<b>${E(D.items[g[s]].n)}</b></button>`)}${M(extra,s=>`<button class="half ${D.items[g[s]].r}" data-go="${sid(s)}"><small>${E(slotName(s))}</small><b>${E(D.items[g[s]].n)}</b></button>`)}${V.jewels.length?`<button class="normal" style="grid-column:1/-1;min-height:48px" data-go="jewels"><b>Jewels: ${V.jewels.reduce((a,j)=>a+j[1].length,0)}</b></button>`:''}</div>
+<div class="cards">${M(Object.keys(g),s=>card(g[s],slotName(s),sid(s)))}</div>
+${V.jewels.length?`<div class="block" id="jewels" style="scroll-margin-top:62px"><h3>Jewels in the tree</h3><div class="cards">${M(V.jewels,(j,)=>card(j[0],j[1].length>1?`${j[1].length} of these`:'Jewel','jw-'+j[0]))}</div></div>`:''}
+<div class="soft">${has('u')?'<p>* Path of Building does not count this line in its numbers.</p>':''}${has('b')?'<p>Dim Bonded lines only work for a Shaman.</p>':''}</div>`},
+skills(){return`<div class="cards">${M(V.groups,g=>`<div class="gem ${g.off?'off':''}">${g.f?'<span class="tag">Counted in Full DPS</span>':''}${g.off?'<span class="tag">Switched off</span>':''}${g.s?`<span class="tag">From ${E(g.s)}</span>`:''}${g.l?`<p class="soft" style="color:#bdb2c1;margin-bottom:10px">${E(g.l)}</p>`:''}${M(g.g,x=>{const i=D.gems[x[0]],sup=x[3];return`<div class="g ${sup?'':'main'} g${i.c}">${pic(x[0])||'<i></i>'}<div><b>${E(x[0])}</b>${sup?'':` <small>level ${x[1]}${x[2]?`, ${x[2]}% quality`:''}</small>`}${x[4]?' <small>(off)</small>':''}${x[5]?'<p>Path of Building does not know this gem.</p>':''}${sup&&i.l.length?`<ul>${M(i.l,l=>`<li>${E(l)}</li>`)}</ul>`:i.d?`<p>${E(i.d)}</p>`:''}</div></div>`})}</div>`)}</div><p class="soft">Supports are listed under the skill they are linked to. Levels are the gem's own, before bonuses from gear.</p>`},
+tree(){const P=k=>V.pas.filter(p=>D.nodes[p[0]].k===k),row=p=>{const n=D.nodes[p[0]];return`<button data-node="${p[1]}" aria-pressed="${sel==p[1]}"><b>${E(n.n)}</b>${p[2]?` <span class="soft">weapon set ${p[2]}</span>`:''}${p[3]?' <span class="soft">granted by an item</span>':''}${M(n.l,l=>`<small>${E(l)}</small>`)}</button>`};
+const plain=p=>{const n=D.nodes[p[0]];return`<div style="border-top:1px solid var(--line);padding:9px 0"><b>${E(n.n)}</b>${M(n.l,l=>`<small>${E(l)}</small>`)}</div>`};
+const at=Object.entries(V.attrs),asc=P('a'),small=P('s'),key=P('k'),no=P('n');
+return`${asc.length?`<div class="block"><h3>${E(V.asc)}</h3><div class="pas">${M(asc,plain)}${M(small,plain)}</div></div>`:''}
+<div class="block" id="treeblock" style="scroll-margin-top:62px"><h3>Passive tree, ${V.pts} points</h3><div class="zoom"><button data-z="-1" aria-label="Zoom out">−</button><button data-z="1" aria-label="Zoom in">+</button><span class="soft" id="picked">Tap a passive below to find it, or tap the tree.</span></div><div class="treebox" id="box"></div>${at.length?`<p class="soft">Attribute passives: ${at.map(([k,v])=>`${v} ${k}`).join(', ')}.</p>`:''}</div>
+${key.length?`<div class="block"><h3>Keystones</h3><div class="pas">${M(key,row)}</div></div>`:''}
+${no.length?`<div class="block"><h3>Notables</h3><div class="pas">${M(no,row)}</div></div>`:''}`}
+};
+
+const at=new Map;/* tree version -> id -> index */
+function drawTree(center){const box=$('box');if(!box)return;const T=D.trees[V.tree],n=T.n,N=n.length/4;
+if(!at.has(V.tree)){const m=new Map;for(let i=0;i<N;i++)m.set(n[i*4],i);at.set(V.tree,m)}
+const ix=at.get(V.tree),on=new Set(V.alloc.filter(a=>ix.has(a)).map(a=>ix.get(a))),X=i=>n[i*4+1],Y=i=>n[i*4+2],K=i=>n[i*4+3];
+let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const own=new Set(V.granted.map(a=>ix.get(a)));for(const i of on){if(own.has(i))continue;x0=Math.min(x0,X(i));x1=Math.max(x1,X(i));y0=Math.min(y0,Y(i));y1=Math.max(y1,Y(i))}
+const pad=60;x0-=pad;y0-=pad;x1+=pad;y1+=pad;const w=x1-x0,h=y1-y0,fit=Math.min(box.clientWidth/w,box.clientHeight/h),k=fit*zoom,W=Math.max(box.clientWidth,w*k),H=Math.max(box.clientHeight,h*k);
+const vis=i=>X(i)>x0-w&&X(i)<x1+w&&Y(i)>y0-h&&Y(i)<y1+h;
+let dim='',lit='';for(let e=0;e<T.e.length;e+=2){const a=T.e[e],b=T.e[e+1];if(Math.hypot(X(a)-X(b),Y(a)-Y(b))>260)continue;const p=`M${X(a)} ${Y(a)}L${X(b)} ${Y(b)}`;if(on.has(a)&&on.has(b))lit+=p;else if(vis(a)&&vis(b))dim+=p}
+const R=[3.6,7.5,11,8,12],px=Math.max(1,1.1/k);let dots='',big='';for(let i=0;i<N;i++)if(!on.has(i)&&vis(i)&&K(i)!=4){const r=R[K(i)]*.8;dots+=`M${X(i)-r} ${Y(i)}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`}
+const f=Math.max(1,1.7/k/3.6);for(const i of on){const s=n[i*4]==sel;big+=`<circle cx="${X(i)}" cy="${Y(i)}" r="${R[K(i)]*Math.min(f,1.6)*(s?1.5:1)}" fill="${s?'#fff':K(i)==3?'#6fd0ff':K(i)?B.ac:'#e9b95a'}"${s?` stroke="#ff5c5c" stroke-width="${5*px}"`:''}/>`}
+const cx=(x0+x1)/2,cy=(y0+y1)/2,vw=W/k,vh=H/k;
+box.innerHTML=`<svg width="${W}" height="${H}" viewBox="${cx-vw/2} ${cy-vh/2} ${vw} ${vh}" role="img" aria-label="Passive tree with the allocated passives lit"><path d="${dim}" stroke="#3b3240" stroke-width="${1.2*px}" fill="none"/><path d="${dots}" fill="#544a5a"/><path d="${lit}" stroke="#e9b95a" stroke-width="${2.6*px}" fill="none"/>${big}</svg>`;
+box._m={k,ox:cx-vw/2,oy:cy-vh/2,on,X,Y,n};
+const c=sel!=null&&ix.has(+sel)?[X(ix.get(+sel)),Y(ix.get(+sel))]:center||[cx,cy];
+box.scrollLeft=(c[0]-box._m.ox)*k-box.clientWidth/2;box.scrollTop=(c[1]-box._m.oy)*k-box.clientHeight/2}
+const middle=()=>{const b=$('box'),m=b._m;return[(b.scrollLeft+b.clientWidth/2)/m.k+m.ox,(b.scrollTop+b.clientHeight/2)/m.k+m.oy]};
+function pick(id,scroll){sel=id;const p=V.pas.find(p=>p[1]==id);if(zoom<3)zoom=3;drawTree();for(const b of document.querySelectorAll('[data-node]'))b.setAttribute('aria-pressed',b.dataset.node==id);
+$('picked').textContent=p?`${D.nodes[p[0]].n}: ${D.nodes[p[0]].l.join('; ')}`:'';if(scroll)$('treeblock').scrollIntoView()}
+
+function pane(){for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',b.dataset.tab===tab);$('pane').innerHTML=views[tab]();if(tab==='tree')drawTree()}
+function setV(i){V=B.v[i];store.set(B.id,V.title||V.name);sel=null;zoom=1;const s=$('ver');s.value=i;$('prev').disabled=!i;$('next').disabled=i==B.v.length-1;$('who').textContent=`${V.cls}${V.asc?', '+V.asc:''}, level ${V.lvl}`;pane()}
+function open_(b){B=b;tab='sum';$('home').hidden=true;const m=$('build');m.hidden=false;m.style=vars(b);
+m.innerHTML=`<header class="top">${picture(b)}<div class="in">${D.builds.length>1?'<a class="back" href="#all">All builds</a>':''}<h2>${E(b.name)}</h2><p id="who"></p><p>${E(b.sub)}</p><div class="pick" ${b.v.length<2?'hidden':''}><button id="prev" aria-label="Previous version">‹</button><select id="ver" aria-label="Version of the build">${M(b.v,(v)=>`<option value="${b.v.indexOf(v)}">${E(v.name)}</option>`)}</select><button id="next" aria-label="Next version">›</button></div></div></header><nav class="tabs"><div class="in" role="tablist">${M(TABS,([k,t])=>`<button role="tab" data-tab="${k}">${t}</button>`)}</div></nav><div class="in" id="pane"></div>`;
+const last=store.get(b.id),i=b.v.findIndex(v=>(v.title||v.name)===last);setV(i<0?b.main:i);scrollTo({top:0,behavior:'instant'})}
+function route(){const b=D.builds.find(b=>'#'+b.id===location.hash)||(D.builds.length===1?D.builds[0]:null);if(b)return open_(b);$('build').hidden=true;$('build').innerHTML='';$('home').hidden=false;scrollTo({top:0,behavior:'instant'})}
+$('build').addEventListener('click',e=>{const t=e.target.closest('button,#box');if(!t)return;const d=t.dataset;
+if(d.tab){tab=d.tab;const y=$('pane').previousElementSibling;pane();if(y.getBoundingClientRect().top<=0)$('pane').scrollIntoView({behavior:'instant'})}
+else if(t.id==='prev'||t.id==='next')setV(B.v.indexOf(V)+(t.id==='next'?1:-1));
+else if(d.v){setV(+d.v);scrollTo({top:0})}
+else if(d.go)$(d.go)?.scrollIntoView();
+else if(d.node)pick(+d.node,true);
+else if(d.z){const c=middle();zoom=Math.min(8,Math.max(1,zoom*(d.z>0?1.6:1/1.6)));const s=sel;sel=null;drawTree(c);sel=s}
+else if(t.id==='box'){const r=t.getBoundingClientRect(),m=t._m,x=(e.clientX-r.left+t.scrollLeft)/m.k+m.ox,y=(e.clientY-r.top+t.scrollTop)/m.k+m.oy;let best=null,bd=(26/m.k)**2;for(const p of V.pas){const i=at.get(V.tree).get(p[1]);if(i==null)continue;const q=(m.X(i)-x)**2+(m.Y(i)-y)**2;if(q<bd){bd=q;best=p[1]}}if(best!=null)pick(best)}});
+$('build').addEventListener('change',e=>{if(e.target.id==='ver')setV(+e.target.value)});
+addEventListener('hashchange',route);
+let rw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;if(tab==='tree'&&$('box'))drawTree()}});
+route();
+}
+</script></body></html>

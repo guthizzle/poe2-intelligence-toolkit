@@ -1,0 +1,405 @@
+#!/usr/bin/env python3
+"""A quick look at what a skill can do in 1.0: real gear from saved builds, every support, and every unique, side by side.
+
+  python tools/skill_test.py "Ice Strike"                       starts from the saved endgame builds that suit it best
+  python tools/skill_test.py "Ice Strike" --donor build.xml --loadout "Endgame (lvl 95)"
+  python tools/skill_test.py "Sunder" --inside "Ancestral Warrior Totem"          a skill something else uses
+  python tools/skill_test.py "Ice Strike" --keep start.xml      also writes the best one as a build file to go on from
+
+Each saved endgame loadout lends its gear, tree and buffs, with its own main skill taken out and its hand-typed modifiers left
+off. The skill goes into each, the best few get their supports searched, then every unique is tried in its slot, one at a time
+and then together. About a minute.
+
+It never says a skill is bad. The tree and the rare items still belong to another skill, and combinations with other skills,
+passives and jewels aren't tried, so the number is a start and not what the skill can reach. Quote it only with the line the
+tool prints beside it. Next steps for a skill worth more: tools/tree_weights.py for the tree, then tools/task.py finish build.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import os
+import queue
+import re
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
+import build_view  # noqa: E402
+import make_build  # noqa: E402
+import mana_fix  # noqa: E402
+import obtainable  # noqa: E402
+import prices  # noqa: E402
+import tree_weights  # noqa: E402
+from pob_headless import Pob, PobError, level_in  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+CORES = min(os.cpu_count() or 2, 6)
+ENDGAME = 90
+PARTS = 3        # a skill's parts tried, such as a projectile and its explosion
+SHOWN = 5        # rows of a list
+LINKS = 5        # support slots
+DEEP = 3         # loadouts that get the full search
+SLOTS = {"Body Armours": ["Body Armour"], "Helmets": ["Helmet"], "Gloves": ["Gloves"], "Boots": ["Boots"], "Socketless Boots": ["Boots"],
+         "Belts": ["Belt"], "Amulets": ["Amulet"], "Rings": ["Ring 1", "Ring 2"],
+         "Quivers": ["Weapon 2"], "Foci": ["Weapon 2"], "Bucklers": ["Weapon 2"], "Targes": ["Weapon 2"], "Crest Shields": ["Weapon 2"],
+         "Tower Shields": ["Weapon 2"]}
+TWO_HANDS = {"Bow", "Crossbow", "Staff", "Warstaff", "Two Hand Mace", "Two Hand Sword", "Two Hand Axe", "Talisman",  # PoB's names
+             "Bows", "Crossbows", "Staves", "Quarterstaves", "Two Hand Maces", "Two Hand Swords", "Talismans"}        # the library's
+WORTH = 1        # percent: a smaller gain isn't worth a slot
+LIFE = 0.3       # what 1% of effective life counts for beside 1% of damage, as in tools/tree_weights.py
+PER_SLOT = 4     # uniques per slot tried together
+NOT_WORN = {"Jewels", "Charms", "Tablet", "Relics", "Mana Flasks", "Life Flasks", ""}  # everything else is a weapon
+
+
+def donors() -> list[tuple[Path, str]]:
+    """(file, loadout) of every endgame loadout among the saved builds."""
+    import xml.etree.ElementTree as ET
+
+    from harness.components import builds
+
+    out = []
+    for f in builds.all_files(builds.places()[0]):
+        try:
+            titles = [s.get("title") or "" for s in ET.parse(f.path).getroot().iterfind("Tree/Spec")]
+        except (ET.ParseError, OSError):
+            continue
+        out += [(f.path, t) for t in titles if (level_in(t) or 0) >= ENDGAME]
+    return out
+
+
+def alone(skill: str, inside: str | None) -> str:
+    """Why this skill can't be tried like this: a gem that only uses another skill does nothing by itself."""
+    row = obtainable.gem_index().get((inside or skill).lower()) or {}
+    if inside:
+        return "" if row.get("kind") == "meta" else f"--inside takes a gem that uses other skills, and {inside} isn't one"
+    if re.search(r"\buses? (a )?socketed", gem_text(row), re.I) and row.get("kind") == "meta":
+        return f"{skill} only uses a skill put in it. Name that skill first: \"<skill>\" --inside \"{skill}\""
+    return ""
+
+
+def gem_text(row: dict) -> str:
+    try:
+        return (ROOT / "data/skill-gems-1_0" / row["file"]).read_text(encoding="utf-8")
+    except (KeyError, OSError):
+        return ""
+
+
+def held(gems: list) -> int:
+    """How many gems at the front of a group are skills, such as a slam and the totem that uses it. The rest are supports."""
+    names = [g if isinstance(g, str) else g["name"] for g in gems]
+    return next((i for i, n in enumerate(names) if i and (obtainable.gem_index().get(n.lower()) or {}).get("kind") == "support"), len(names))
+
+
+def drafted(plan: dict, skill: str, part: int, level: int, quality: int, inside: str | None = None) -> dict:
+    """The donor's plan with this skill in place of its own damage skills, and no hand-typed modifiers."""
+    plan = copy.deepcopy(plan)
+    x = plan["loadouts"][0]
+    x["custom"] = {}
+    x["config"].pop("customMods", None)
+    kept = [{**g, "full_dps": False} for g in x["skills"][1:] if not g["full_dps"] or g.get("from")]
+    x["skills"] = [{"gems": [skill, *([{"name": inside, "level": level, "quality": quality}] if inside else [])], "level": level, "quality": quality, "part": part, "full_dps": True}, *kept]
+    return plan
+
+
+class Draft:
+    """One donor with the skill in it."""
+
+    def __init__(self, donor: tuple[Path, str], a: argparse.Namespace, pob: Pob, folder: Path):
+        self.donor, self.tries, self.part, self.why = donor, 0, 1, ""
+        self.base: dict = {"dps": 0.0}
+        self.asc = self.plan = self.file = None
+        self.found: list[dict] = []    # uniques that help on their own
+        self.waiting: list[dict] = []  # supports that would do more if their condition held
+        try:
+            lent = make_build.plan_of(donor[0], donor[1])
+            self.asc = lent["ascendancy"] or lent["class"]
+            for part in range(1, PARTS + 1):
+                plan = drafted(lent, a.skill, part, a.level, a.quality, getattr(a, "inside", None))
+                file = folder / f"{time.time_ns()}.xml"
+                file.write_text(make_build.compose(plan, pob, []), encoding="utf-8")
+                pob.load(file)
+                got = pob.loadout(donor[1])["base"]
+                self.tries += 1
+                if self.file is None or got["dps"] > self.base["dps"]:
+                    same, self.base, self.part, self.plan, self.file = False, got, part, plan, file
+                else:
+                    same = got["dps"] == self.base["dps"]
+                if same:
+                    break  # no more parts, or none that this weapon can use
+        except (make_build.BadPlan, PobError, KeyError, ValueError) as e:
+            self.why = str(e)
+
+    def open(self, pob: Pob) -> dict:
+        pob.load(self.file)
+        return pob.loadout(self.donor[1])["base"]
+
+    @property
+    def name(self) -> str:
+        return f"{self.asc}, from {self.donor[0].stem.removesuffix(' - dev')} / {self.donor[1]}"
+
+
+def uniques() -> list[tuple[str, str, str]]:
+    """(name, slot, item class) for every unique in 1.0 that can be worn, once per slot it fits."""
+    gone = obtainable.uniques()[1]
+    with open(ROOT / "data" / "uniques" / "uniques.jsonl", encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f]
+    return [(r["name"], slot, r["item_class"]) for r in rows
+            if r["item_class"] not in NOT_WORN and r["stats"] != "not-published" and r["name"].lower() not in gone
+            for slot in SLOTS.get(r["item_class"], ["Weapon 1"])]
+
+
+def put_on(pob: Pob, name: str, slot: str, kind: str, hands: dict[str, str]) -> list[dict]:
+    """The item changes that put this unique on, [] when it can't be worn beside what is in the other hand."""
+    if slot == "Weapon 2" and (hands["Weapon 1"] != "Bow" if kind == "Quivers" else hands["Weapon 1"] in TWO_HANDS):
+        return []
+    change = [{"slot": slot, "raw": pob.item_text(unique=name)["raw"]}]
+    if slot == "Weapon 1" and hands["Weapon 2"] and (kind in TWO_HANDS) and not (kind == "Bows" and hands["Weapon 2"] == "Quiver"):
+        change.append({"slot": "Weapon 2", "raw": ""})
+    if "Can't use Body Armour" in change[0]["raw"] and "Body Armour" in hands:
+        change.append({"slot": "Body Armour", "raw": ""})  # PoB would go on counting it
+    return change
+
+
+def gain(m: dict, base: dict) -> float:
+    if base["dps"] <= 0:  # the borrowed weapon can't use the skill: any that can is worth everything
+        return 100.0 + m["dps"] if m["dps"] > 0 else 0.0
+    return tree_weights.objective(m, base, LIFE)
+
+
+def try_uniques(pob: Pob, d: Draft, rows: list[tuple[str, str, str]]) -> tuple[list[dict], int]:
+    """(the uniques that help the draft on their own, how many were tried)."""
+    base = d.open(pob)
+    types = {i["slot"]: i["type"] for i in pob.view()["items"]}
+    hands, out, n = {"Weapon 1": "", "Weapon 2": "", **types}, [], 0
+    for name, slot, kind in rows:
+        try:
+            change = put_on(pob, name, slot, kind, hands)
+            if change:
+                m = pob.swap(items=change)
+                n += 1
+                if gain(m, base) > WORTH:
+                    out.append({"name": name, "slot": slot, "change": change, "gain": gain(m, base)})
+        except PobError:
+            continue  # PoB lacks this unique, or can't put it there
+    return out, n
+
+
+def together(pob: Pob, d: Draft) -> tuple[list[dict], dict, int]:
+    """(the uniques to wear at once, the numbers with them, how many sets were tried): the best one first, then the best beside it."""
+    best, taken, n, found = d.open(pob), [], 0, d.found
+    left = [x for slot in {x["slot"] for x in found} for x in sorted((y for y in found if y["slot"] == slot), key=lambda y: -y["gain"])[:PER_SLOT]]
+    while left:
+        got = []
+        for x in left:
+            try:
+                got.append((pob.swap(items=[c for y in [*taken, x] for c in y["change"]]), x))
+                n += 1
+            except PobError:
+                continue
+        m, x = max(got, key=lambda g: gain(g[0], best), default=(best, None))
+        if x is None or gain(m, best) <= WORTH:
+            break
+        best, taken = m, [*taken, x]
+        used = {c["slot"] for y in taken for c in y["change"]}
+        names = {y["name"] for y in taken}
+        left = [y for y in left if y["name"] not in names and not used & {c["slot"] for c in y["change"]}]
+    return taken, best, n
+
+
+class Crew:
+    """One PoB for each core. Work goes out in parts, or the same step goes to all of them."""
+
+    def __init__(self):
+        self.pool = ThreadPoolExecutor(CORES)
+        self.pobs = list(self.pool.map(lambda _: Pob(), range(CORES)))
+
+    def each(self, do, jobs: list) -> list:
+        """do(pob, job) for every job, whichever PoB is free."""
+        free: queue.SimpleQueue = queue.SimpleQueue()
+        for p in self.pobs:
+            free.put(p)
+
+        def one(job):
+            p = free.get()
+            try:
+                return do(p, job)
+            finally:
+                free.put(p)
+        return list(self.pool.map(one, jobs))
+
+    def all(self, do) -> list:
+        return list(self.pool.map(do, self.pobs))
+
+    def swaps(self, changes: list[dict]) -> list[dict | None]:
+        """The numbers for each change, None where PoB can't make it. Every PoB must hold the same build."""
+        def part(k: int) -> list:
+            out = []
+            for c in changes[k::CORES]:
+                try:
+                    out.append(self.pobs[k].swap(**c))
+                except PobError:
+                    out.append(None)
+            return out
+        out: list = [None] * len(changes)
+        for k, got in enumerate(self.pool.map(part, range(CORES))):
+            out[k::CORES] = got
+        return out
+
+    def close(self) -> None:
+        self.all(lambda p: p.close())
+        self.pool.shutdown()
+
+
+@lru_cache(None)
+def eats_flask(support: str) -> bool:
+    """It uses up flask charges with every use (Ambrosia, Concoct). PoB counts it as always fed; only a slow skill can feed it."""
+    return bool(re.search(r"consumes? .{0,40}flask charges", gem_text(obtainable.gem_index()[support.lower()]), re.I))
+
+
+def find_supports(crew: Crew, d: Draft, skill: str, lineage: bool, own: int = 1) -> list[str]:
+    """Fills the skill's support slots one after another, each with the best of all supports beside those already in.
+
+    Then d.waiting gets those that would do more, but only while something holds that PoB takes for granted (armour broken,
+    a bleed to consume, flask charges): they are where a skill's interactions are, and need someone to say how the build supplies it.
+    """
+    every, picks = mana_fix.support_gems(3, lineage, False), []
+    sure = {n for n in obtainable.allowed("supports", conditional=False) if not eats_flask(n)}
+    allowed = {n: f for n, f in every.items() if n in sure}
+    base = crew.all(lambda p: d.open(p))[0]
+    # own: skill gems in the group. A second one, such as a totem, takes a socket of its own.
+    first = [{"name": skill}, *({"name": f"skill gem {i}"} for i in range(2, own + 1))]
+    for slot in range(own + 1, LINKS + 2):
+        def measure(changes: list[dict]) -> list:
+            return crew.swaps([{"gems": [{**c["gems"][0], "index": slot}]} for c in changes])
+
+        got = tree_weights.support_rows({"index": 1, "gems": [*first, {"name": "", "support": True}]}, allowed, base, measure)
+        d.tries += got["tried"]
+        best = next((x for x in got["swaps"] if x["dps_pct"] > 0), None)
+        if not best:
+            break
+        picks.append(best["new"])
+        allowed = {n: f for n, f in allowed.items() if f != allowed[best["new"]]}
+        base = crew.all(lambda p: p.apply(gems=[{"group": 1, "index": slot, "name": best["new"]}]))[0]
+    picked = [{"name": n, "support": True} for n in picks]
+    got = tree_weights.support_rows({"index": 1, "gems": [*first, *picked]}, {n: f for n, f in every.items() if n not in sure}, base, crew.swaps)
+    d.tries += got["tried"]
+    for x in got["swaps"]:
+        if x["dps_pct"] > WORTH and every[x["new"]] not in [every[w["new"]] for w in d.waiting] and len(d.waiting) < SHOWN:
+            d.waiting.append(x)
+    return picks
+
+
+def redraft(pob: Pob, d: Draft, supports: list[str]) -> None:
+    """The draft again, with these supports on the skill."""
+    gems = d.plan["loadouts"][0]["skills"][0]["gems"]
+    gems[held(gems):] = supports
+    d.file.write_text(make_build.compose(d.plan, pob, []), encoding="utf-8")
+    d.linked = d.open(pob)
+    d.tries += 1
+
+
+def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
+    """(the drafts that got the full search, best first; all of them)."""
+    crew = Crew()
+    try:
+        lend = [(a.donor, a.loadout)] if a.donor else donors()
+        drafts = sorted(crew.each(lambda p, d: Draft(d, a, p, folder), lend), key=lambda d: -d.base["dps"])
+        deep: list[Draft] = []
+        for d in drafts:  # loadouts of one file are much alike, so take one from each
+            if d.file and len(deep) < DEEP and d.donor[0] not in [x.donor[0] for x in deep]:
+                deep.append(d)
+        if not deep:
+            return [], drafts
+        own = held(deep[0].plan["loadouts"][0]["skills"][0]["gems"])
+        first = find_supports(crew, deep[0], a.skill, a.lineage, own)
+        each = [first, *(find_supports(crew, d, a.skill, a.lineage, own) if a.long else first for d in deep[1:])]
+        crew.each(lambda p, job: redraft(p, *job), list(zip(deep, each)))
+        rows = uniques()
+        jobs = [(d, rows[k::CORES]) for d in deep for k in range(CORES)]
+        for (d, _), (found, n) in zip(jobs, crew.each(lambda p, j: try_uniques(p, *j), jobs)):
+            d.found += found
+            d.tries += n
+        for d, (worn, best, n) in zip(deep, crew.each(together, deep)):
+            d.worn, d.best = worn, best
+            d.tries += n
+        return sorted(deep, key=lambda d: -d.best["dps"]), drafts
+    finally:
+        crew.close()
+
+
+def report(skill: str, deep: list[Draft], drafts: list[Draft], failed: list[Draft], seconds: float) -> str:
+    book, texts, out = prices.Book(), build_view.gem_catalogue(), []
+    for d in deep:
+        def priced(u: dict) -> str:
+            paid = obtainable.dearest(book, u["name"])
+            return u["name"] + (f" ({paid[0]:,.0f} divines)" if paid and paid[0] >= 1 else "")
+        caps = "/".join(f"{d.best[k]:.0f}" for k in ("fire_res", "cold_res", "lightning_res"))
+        out += [f"## {d.name}", f"{d.base['dps']:,.0f} Full DPS in borrowed gear, {d.linked['dps']:,.0f} with supports, {d.best['dps']:,.0f} with uniques",
+                f"- supports: {', '.join(d.plan['loadouts'][0]['skills'][0]['gems'][1:]) or 'none helped'}",
+                f"- uniques: {', '.join(priced(u) for u in d.worn) or 'none helped'}",
+                f"- after that: fire, cold and lightning resistance {caps}, effective life {d.best['ehp']:,.0f}"
+                + (f", skill part {d.part}" if d.part > 1 else "")]
+        for w in d.waiting:
+            lines = "; ".join(build_view.support_lines(texts[w["new"]]))[:160] if w["new"] in texts else ""
+            out.append(f"- could add: {w['new']} for {w['old']}, {w['dps_pct']:+.0f}% if its condition always holds: {lines}")
+        out.append("")
+    tried = {d.asc for d in drafts if d.file and d.base["dps"] > 0}
+    out.append(f"Tried in {sum(d.file is not None for d in drafts)} saved loadouts ({len(failed)} couldn't be read); it does damage with the gear of "
+               f"{', '.join(sorted(tried)) or 'none of them until a unique weapon was tried'}.")
+    out.append(f"Say it like this: \"{skill} reached {deep[0].best['dps']:,.0f} Full DPS in PoB in a quick test of {sum(d.tries for d in drafts):,} tries "
+               f"({seconds:.0f} s). Not optimised: the tree and rare items are another skill's, so this is a start, not its limit.\"")
+    out.append("A low number says the borrowed gear and tree don't suit the skill. It is no reason to drop it: give a --donor that does, or build it.")
+    return "\n".join(out)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("skill")
+    ap.add_argument("--donor", type=Path, help="start from this build only")
+    ap.add_argument("--loadout", help="the donor's loadout")
+    ap.add_argument("--level", type=int, default=20)
+    ap.add_argument("--quality", type=int, default=20)
+    ap.add_argument("--inside", metavar="META", help="the gem the skill sits in, such as a totem or a Cast on ... gem")
+    ap.add_argument("--lineage", action="store_true", help="try lineage supports too; they can be very dear")
+    ap.add_argument("--long", action="store_true", help="search the supports of every starting build on its own")
+    ap.add_argument("--keep", type=Path, metavar="FILE", help="write the best one as a build file")
+    a = ap.parse_args()
+    bad = obtainable.check_gem(a.skill)
+    if not bad and (why := alone(a.skill, a.inside)):
+        print(why, file=sys.stderr)
+        return 2
+    if bad or a.keep and a.keep.exists() or a.donor and not a.loadout:
+        print(f"{a.skill}: {bad[1]}" if bad else f"{a.keep} exists already" if not a.donor or a.loadout else "--donor needs --loadout", file=sys.stderr)
+        return 2
+    import toolkit
+    toolkit.turn(f"skill_test.py {a.skill}")
+    began = time.time()
+    with tempfile.TemporaryDirectory() as tmp:
+        deep, drafts = run(a, Path(tmp))
+    failed = [d for d in drafts if not d.file]
+    if not deep:
+        print(f"no starting build could take {a.skill}: " + ("; ".join(d.why for d in failed[:3]) or "there are no saved endgame builds here, so give --donor"),
+              file=sys.stderr)
+        return 1
+    print(report(a.skill, deep, drafts, failed, time.time() - began))
+    if a.keep:
+        plan, x = deep[0].plan, deep[0].plan["loadouts"][0]
+        for c in (c for u in deep[0].worn for c in u["change"]):
+            x["items"].pop(c["slot"], None)
+            if c["raw"]:
+                x["items"][c["slot"]] = c["raw"]
+        rows, _ = make_build.make(plan, a.keep)
+        print(f"Wrote {a.keep}: {rows[0]['dps']:,.0f} Full DPS")
+    return 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Tests for tools/quick_build.py on a made-up build: what a draft leaves out, ascendancies, idle passives, and that a search never makes it worse.
+Needs PoB: tools/pob_headless.py setup. The long searches themselves have their own tests."""
+import contextlib
+import copy
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import make_build  # noqa: E402
+import quick_build as qb  # noqa: E402
+import try_out  # noqa: E402
+
+NAME = "Endgame (lvl 92)"
+
+
+def plan():
+    p = copy.deepcopy(make_build.EXAMPLE)
+    p["loadouts"][0] |= {"name": NAME}
+    p["loadouts"][0] = {"custom": {}, "jewels": {}, **p["loadouts"][0]}
+    return p
+
+
+class Parts(unittest.TestCase):
+    def test_only_what_reserves_spirit_is_a_buff(self):
+        self.assertEqual([qb.is_buff(n) for n in ("Herald of Ash", "Berserk", "Blink", "Cast on Critical", "Ice Shot", "no such gem")],
+                         [True, True, False, False, False, False])
+
+    def test_what_the_game_no_longer_has_stops_a_search_that_would_keep_it(self):
+        plan = {"loadouts": [{"items": {"Helmet": "Rarity: RARE\nX\nIron Crown\nRune: Perfect Vision Rune", "Belt": {"unique": "Headhunter"}}}]}
+        with mock.patch.object(qb.obtainable, "check_xml", return_value={}):
+            self.assertEqual([qb.not_in_game(Path("x"), plan, k) for k in ("", "Belt, Helmet")], [[], ["Perfect Vision Rune"]])
+
+    def test_a_mount_needs_its_weapon(self):
+        fits = lambda held, buff: qb.Work.fits_weapon(SimpleNamespace(weapons=held), buff)
+        self.assertEqual([fits("two handed mace", "Rhoa Mount"), fits("bow", "Rhoa Mount"), fits("two handed mace", "Herald of Ash")], [False, True, True])
+
+    def test_a_draft_presses_one_button(self):
+        p = plan()
+        skill = p["loadouts"][0]["skills"][0]
+        p["loadouts"][0] |= {"skills": [skill, {"gems": ["Blink"]}, {"gems": ["Berserk"]}, {"gems": ["Ice Strike"]}, {"gems": ["Virtuous Barrier"], "from": "Essence of Virtue"}],
+                             "custom": {"typed": "100% more Damage"}}
+        x = qb.bare(p)["loadouts"][0]
+        self.assertEqual([qb.skill_of(g) for g in x["skills"]], [qb.skill_of(skill), "Berserk", "Virtuous Barrier"])
+        self.assertEqual(x["custom"], {})
+
+    def test_the_way_to_an_ascendancy_notable(self):
+        nodes = make_build.tree_data()["nodes"]
+        ways = qb.routes(nodes, "Invoker")
+        names = {nodes[i]["name"]: [nodes[j]["name"] for j in way] for i, way in ways.items()}
+        self.assertEqual(names["I am the Thunder..."][-1], "I am the Thunder...")
+        self.assertTrue(all(nodes[i]["ascendancyName"] == "Invoker" for way in ways.values() for i in way))
+
+    def test_ascending_stops_at_eight_points_and_takes_what_helps(self):
+        pob = mock.Mock()
+        pob.eval = lambda add=(), remove=(): {"v": sum({1: 0, 2: 5, 4: 1, 6: 9}.get(i, 0) for i in add)}
+        have, m = qb.ascend(pob, {2: [1, 2], 4: [1, 3, 4], 6: [5, 6], 9: [7, 8, 9]}, {"v": 0}, lambda m: m["v"])
+        self.assertEqual((sorted(have), m["v"]), ([1, 2, 3, 4, 5, 6], 15))
+
+    def test_idle_passives_go_unless_they_carry_others(self):
+        graph = {0: {1, 4}, 1: {0, 2}, 2: {1, 3}, 3: {2}, 4: {0, 5}, 5: {4}}
+        self.assertEqual(qb.loose(graph, 0, {1, 2, 3, 4, 5}, {1, 2, 4, 5}), {4, 5})
+
+    def test_another_class_brings_no_tree(self):
+        p = plan()
+        got = qb.change_class(p, "Witch", "Lich", [])
+        self.assertEqual((got["class"], got["ascendancy"], got["loadouts"][0]["passives"]), ("Witch", "Lich", qb.rewarded(["Sun Clan Relic"], 92)), "only campaign rewards")
+
+    def test_forms_and_counts_in_try_out(self):
+        x = {"skills": [{"gems": ["Cyclone", "Rage III"]}], "items": {"Weapon 1": "sword"}, "jewels": {}}
+        try_out.change_also(x, "Cyclone, form 3, times 2")
+        try_out.change_times(x, "Cyclone = 2")
+        try_out.change_item(x, "Weapon 2 = copy of Weapon 1", None)
+        self.assertEqual([(g["gems"], g["stat_set"], g["count"]) for g in x["skills"]], [(["Cyclone", "Rage III"], 1, 2.0), (["Cyclone", "Rage III"], 3, 2.0)])
+        self.assertEqual(x["items"]["Weapon 2"], "sword")
+        with self.assertRaises(try_out.BadChange):
+            try_out.change_skill(x, "+Cyclone")
+
+
+    def test_a_support_goes_into_every_group_of_its_skill(self):
+        x = {"skills": [{"gems": ["Cyclone", "Rage III"], "stat_set": 1}, {"gems": ["Cyclone", "Rage III"], "stat_set": 3}, {"gems": ["Berserk", "Rage III"]}]}
+        try_out.change_gem(x, "Rage III > Brutality III")
+        try_out.change_gem(x, "+Heft on Cyclone")
+        self.assertEqual([g["gems"] for g in x["skills"]], [["Cyclone", "Brutality III", "Heft"]] * 2 + [["Berserk", "Rage III"]])
+        try_out.change_gem(x, "-Heft")
+        self.assertEqual(x["skills"][1]["gems"], ["Cyclone", "Brutality III"])
+
+    def test_every_build_has_its_campaign_rewards(self):
+        nodes = make_build.tree_data()["nodes"]
+        skull = next(i for i, n in nodes.items() if isinstance(n, dict) and n.get("name") == "Gembloom Skull")
+        got = qb.rewarded(["Sun Clan Relic", 4], 92)
+        self.assertIn(skull, got)
+        self.assertIn("Sun Clan Relic", got)
+        self.assertNotIn("Kabala Clan Relic", got, "a pick already made stays")
+        self.assertNotIn(4, got)
+        self.assertEqual(qb.rewarded([], 40), [])
+        self.assertEqual(sorted(map(str, got)), sorted(map(str, qb.rewarded(got, 92))))
+
+    def test_a_setting_nothing_supplies_is_looked_for_once(self):
+        x = {"name": NAME, "config": {"usePowerCharges": True, "enemyDistance": 20, "buffOnslaught": True}}
+        w = mock.Mock(title=NAME, plan={"loadouts": [x]}, measure=lambda plans: [{"dps": 1}])
+        with mock.patch.object(qb, "unsupplied", return_value={"usepowercharges"}) as asked, mock.patch.object(qb.make_build, "make"):
+            self.assertIn("usePowerCharges", qb.Work.settings(w, 0))
+        self.assertEqual(asked.call_count, 1, "each look opens PoB for ten seconds")
+        self.assertEqual(w.plan["loadouts"][0]["config"], {"enemyDistance": 20, "buffOnslaught": True})
+
+
+class Whole(unittest.TestCase):
+    def test_every_step_keeps_what_the_build_needs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            start, out = folder / "start.xml", folder / "out.xml"
+            make_build.make(plan(), start)
+            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep="", keep_passive=[], keep_supports=False, boss="full-juice-city", best_rolls=False, ban=[])
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said), \
+                    mock.patch.object(qb, "FIRST", (("buffs", 0), ("ascendancy", 0), ("supports", 0))), mock.patch.object(qb, "ROUND", (("new tree", 8),)):
+                self.assertEqual(qb.search(a, folder), 0)
+            before, after = (qb.Work(folder, make_build.plan_of(f)) for f in (start, out))
+            try:
+                self.assertGreater(after.now["dps"], before.now["dps"])
+                self.assertGreaterEqual(after.now["spirit_unreserved"], 0)
+            finally:
+                before.rest()
+                after.rest()
+            self.assertIn("Wrote", said.getvalue())
+            with self.assertRaises(qb.CantBuild):
+                qb.search(a, folder)  # never over a file
+
+
+if __name__ == "__main__":
+    unittest.main()

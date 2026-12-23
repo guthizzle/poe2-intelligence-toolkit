@@ -1,0 +1,67 @@
+# Runs the Path of Building tests when something they depend on changes, or on request. Building PoB takes about a minute.
+name: pob
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &paths
+      - .github/workflows/pob.yml
+      - tools/pob_headless.py
+      - tools/pob/**
+      - tools/juice_boss.py
+      - tools/build_check.py
+      - tools/affix_check.py
+      - tools/obtainable.py
+      - tools/support_check.py
+      - tools/mana_fix.py
+      - tools/pob_sync.py
+      - tools/quick_build.py
+      - tools/tree_path.py
+      - tools/tree_rough.py
+      - tools/build_numbers.py
+      - tools/charge_budget.py
+      - tools/mechanic.py
+      - tools/build_settings.py
+      - tools/build_xml.py
+      - tools/share_code.py
+      - tools/tree_search.py
+      - tools/tree_weights.py
+      - tools/upgrades.py
+      - tools/tests/test_build_check.py
+      - tools/tests/test_build_numbers.py
+      - tools/tests/test_charge_budget.py
+      - tools/tests/test_mechanic.py
+      - tools/tests/test_build_settings.py
+      - tools/tests/test_examples.py
+      - tools/tests/test_pob.py
+      - tools/tests/test_quick_build.py
+      - tools/tests/test_tree_search.py
+      - tools/tests/test_upgrades.py
+      - tools/tests/run.py
+      - tools/tests/made-up-build.xml
+      - examples/**
+      - harness/core.py
+      - harness/components/builds.py
+      - harness/tests/test_live_builds.py
+      - vendor/pob-poe2.lock
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  pob-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -q -r tools/requirements.txt
+      - run: python3 tools/setup_toolkit.py --engine
+      - run: python3 tools/tests/run.py pob

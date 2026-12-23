@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Tests for affix_check.py on three real items from a ladder export (the Flame Breath build, R-0393).
+
+They are legal, and each once failed: a hybrid whose two lines PoB lists apart counted twice, a
+Breach Ring's own "+20% to Maximum Quality" implicit was taken for an essence prefix, and real 1.0
+mods PoB lacks (a Conquerors suffix, a desecrated Amanamu suffix) were called typed by hand.
+
+  python tools/tests/test_affix_check.py
+"""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import affix_check  # noqa: E402
+from own_data import needs  # noqa: E402
+
+ITEMS = {
+    "Onslaught Veil": "Rarity: RARE\nOnslaught Veil\nVile Robe\nEnergy Shield: 1121\nCrafted: true\nPrefix: {desecrated}{range:0.25,1}LocalIncreasedEnergyShieldAndBase6\nPrefix: {range:0.8}LocalIncreasedEnergyShield11\nPrefix: {fractured}{range:0.333}LocalIncreasedEnergyShieldPercent8\nSuffix: {range:0.333}ChaosResist6\nSuffix: {range:0.75}LightningResist8\nSuffix: None\nItem Level: 83\nQuality: 25\nSockets: S S S\nRune: Perfect Iron Rune\nRune: Perfect Iron Rune\nRune: Perfect Iron Rune\nLevelReq: 65\nImplicits: 3\n{enchant}{rune}60% increased Armour, Evasion and Energy Shield\n{enchant}{rune}Bonded: +60 to maximum Life\n{enchant}{rune}Bonded: +60 to maximum Mana\n{tags:defences,energy_shield}{prefix}{fractured}{range:0.333333}(101-110)% increased Energy Shield\n{tags:defences,energy_shield}{prefix}{desecrated}{range:0.25}+(26-30) to maximum Energy Shield\n{tags:defences,energy_shield}{prefix}{range:0.8}+(91-96) to maximum Energy Shield\n{tags:defences,energy_shield}{prefix}{desecrated}{range:1}(39-42)% increased Energy Shield\n{tags:elemental_resistance,lightning_resistance,elemental,lightning,resistance}{suffix}{range:0.75}+(41-45)% to Lightning Resistance\n{tags:chaos_resistance,chaos,resistance}{suffix}{range:0.333333}+(24-27)% to Chaos Resistance\n{tags:conquerors_ezomyte_mod}{suffix}{fractured}{custom}{range:0.4}(15-20)% of Elemental Damage taken Recouped as Life\nCorrupted",
+    "Torment Coil": "Rarity: RARE\nTorment Coil\nBreach Ring\nCrafted: true\nPrefix: {range:0.75,0.666667}AddedColdDamage8\nPrefix: {range:0.285714,0.7}AddedPhysicalDamage9\nPrefix: {range:0.5,0.727273}AddedLightningDamage8\nSuffix: {range:1}AllResistances5\nSuffix: {range:0.5}Strength8\nSuffix: None\nCatalyst: Reaver\nCatalystQuality: 40\nItem Level: 83\nLevelReq: 60\nImplicits: 1\n20% to Maximum Quality\n{tags:physical_damage,damage,physical,attack}{prefix}Adds 14 to 29 Physical Damage to Attacks\n{tags:elemental_damage,damage,elemental,cold,attack}{prefix}Adds 19 to 29 Cold damage to Attacks\n{tags:elemental_damage,damage,elemental,lightning,attack}{prefix}Adds 2 to 56 Lightning damage to Attacks\n{tags:attribute}{suffix}{range:0.5}+(31-33) to Strength\n{tags:cold_resistance,elemental_resistance,fire_resistance,lightning_resistance,elemental,fire,cold,lightning,resistance}{suffix}{range:1}+(15-16)% to all Elemental Resistances\n{tags:chaos_resistance,elemental_resistance,fire_resistance,unveiled_mod,amanamu_mod,elemental,fire,chaos,resistance}{suffix}{desecrated}{custom}{range:0}+(13-17)% to Fire and Chaos Resistances",
+    "Storm Barrier": "Rarity: RARE\nStorm Barrier\nVaal Tower Shield\nArmour: 752\nCrafted: true\nPrefix: {desecrated}{range:0.25}LocalBlockChance2\nPrefix: {range:0.8,0.545455}LocalArmourAndStunThreshold4\nPrefix: {range:0.778}LocalIncreasedPhysicalDamageReductionRatingPercent8_\nSuffix: {range:0.75}LightningResist7\nSuffix: {range:1}ArmourAppliesToElementalDamage4\nSuffix: {fractured}{range:0.5}ReducedLocalAttributeRequirements4\nItem Level: 79\nQuality: 20\nSockets: S\nRune: Greater Iron Rune\nLevelReq: 75\nImplicits: 4\n{enchant}{rune}18% increased Armour, Evasion and Energy Shield\n{enchant}{rune}Bonded: +20 to maximum Life\n{enchant}{rune}Bonded: +20 to maximum Mana\nGrants Skill: Raise Shield\n{suffix}{fractured}30% reduced Attribute Requirements\n{tags:block}{prefix}{desecrated}{range:0.25}(20-24)% increased Block chance\n{prefix}{range:0.8}(27-32)% increased Armour\n{tags:defences,armour}{prefix}{range:0.777778}(101-110)% increased Armour\n{tags:elemental_resistance,lightning_resistance,elemental,lightning,resistance}{suffix}{range:0.75}+(36-40)% to Lightning Resistance\n{tags:defences,armour,elemental}{suffix}{range:1}+(32-37)% of Armour also applies to Elemental Damage\n{prefix}{range:0.545455}+(41-63) to Stun Threshold"
+}
+
+
+def fails(text):
+    return [r for lv, r in affix_check.check_item(text) if lv == "FAIL"]
+
+
+class RealItems(unittest.TestCase):
+    def test_real_items_pass(self):
+        for name, text in ITEMS.items():
+            with self.subTest(name):
+                self.assertEqual(fails(text), [])
+
+    def test_fourth_prefix_still_fails(self):
+        robe = ITEMS["Onslaught Veil"].replace(
+            "Corrupted", "{prefix}+(80-89) to maximum Life\nCorrupted")
+        self.assertTrue(any("4 prefixes" in r for r in fails(robe)), fails(robe))
+
+    def test_second_desecrated_still_fails(self):
+        ring = ITEMS["Torment Coil"].replace(
+            "{suffix}{range:0.5}+(31-33) to Strength",
+            "{suffix}{desecrated}{range:0.5}+(31-33) to Strength")
+        self.assertTrue(any("desecrated" in r for r in fails(ring)), fails(ring))
+
+    def test_invented_custom_line_fails(self):
+        ring = ITEMS["Torment Coil"].replace("+(13-17)% to Fire and Chaos Resistances",
+                                             "+(13-17)% to Fire and Chaos and Cold Resistances")
+        self.assertTrue(any("custom" in r for r in fails(ring)), fails(ring))
+
+    def test_catalyst_quality_on_plain_ring_needs_essence(self):
+        ring = ITEMS["Torment Coil"].replace("Breach Ring", "Ruby Ring").replace(
+            "20% to Maximum Quality", "+(20-30)% to Fire Resistance")
+        self.assertTrue(any("4 prefixes" in r for r in fails(ring)), fails(ring))
+
+    def test_an_upgraded_corruption_costs_a_modifier(self):
+        amulet = ["+50 to Spirit", "19% increased Rarity of Items found", "8% increased maximum Life", "+3 to Level of all Melee Skills",
+                  "40% increased Critical Hit Chance", "39% increased Critical Damage Bonus"]
+        made = lambda level, lines, base="Solar Amulet", kind="RARE": "\n".join(  # noqa: E731
+            [f"Rarity: {kind}", "Made Up", base, "Item Level: 82", "Implicits: 2", "{enchant}Allocates Bestial Rage", "{enchant}" + level, *lines, "Corrupted"])
+        over = lambda text: [r for r in fails(text) if "corruption" in r]  # noqa: E731
+        self.assertTrue(over(made("+2 to Level of all Skills", amulet)))
+        self.assertEqual(over(made("+2 to Level of all Skills", amulet[:5])), [])
+        self.assertEqual(over(made("+1 to Level of all Skills", amulet)), [])
+        # A modifier no list has counts too: the item still holds six.
+        self.assertTrue(over(made("+2 to Level of all Skills", [*amulet[:5], "30% increased Something Nobody Lists"])))
+        jewel = ["18% increased Critical Damage Bonus", "18% increased Damage with Hits against Rare and Unique Enemies",
+                 "12% increased Attack Damage", "4% increased Attack Speed"]
+        self.assertTrue(over(made("+13% to Chaos Resistance", jewel, "Emerald")))
+        self.assertEqual(over(made("+13% to Chaos Resistance", jewel[:3], "Emerald")), [])
+        self.assertEqual(over(made("+7% to Chaos Resistance", jewel, "Emerald")), [])
+        # Ranges differ by item: what is upgraded on a jewel is an ordinary corruption on a ring.
+        self.assertEqual(over(made("+13% to Chaos Resistance", jewel, "Ruby Ring")), [])
+
+    def test_a_unique_cannot_have_an_upgraded_corruption(self):
+        raw = "Rarity: UNIQUE\nAstramentis\nStellar Amulet\nImplicits: 1\n{enchant}+%d to Level of all Skills\n+100 to all Attributes\nCorrupted"
+        self.assertTrue(fails(raw % 2))
+        self.assertEqual(fails(raw % 1), [])
+
+    def test_a_three_line_hybrid_is_one_modifier(self):
+        lines = ["96% increased Evasion and Energy Shield", "+130 to Evasion Rating", "+40 to maximum Energy Shield", "36% increased Evasion and Energy Shield",
+                 "+34 to Evasion Rating", "+12 to maximum Energy Shield"]
+        garb = "Rarity: RARE\nMade Up\nAssassin Garb\nItem Level: 82\nImplicits: 0\n"
+        self.assertEqual(fails(garb + "\n".join(lines)), [])
+        self.assertTrue(any("4 prefixes" in r for r in fails(garb + "\n".join(lines + ["+100 to maximum Life"]))))
+
+    def test_a_jewel_holds_two_of_each(self):
+        jewel = "Rarity: RARE\nMade Up\nRuby\nItem Level: 82\nImplicits: 0\n15% increased Attack Damage\n14% increased Melee Damage"
+        self.assertEqual(fails(jewel), [])
+        self.assertTrue(any("3 prefixes, limit 2" in r for r in fails(jewel + "\n15% increased Fire Damage")))
+
+    def test_written_out_catalyst_quality_is_not_counted_twice(self):
+        amulet = ("Rarity: RARE\nMade Up\nSolar Amulet\nCatalystQuality: 34\nItem Level: 82\nImplicits: 1\n+(10-15) to Spirit\n"
+                  "{prefix}+(47-50) to Spirit\n{prefix}+(120-139) to maximum Life\n{prefix}{custom}20% to Maximum Quality")
+        self.assertEqual(fails(amulet), [])
+        self.assertTrue(any("4 prefixes" in r for r in fails(amulet + "\n{prefix}+(165-179) to maximum Mana")))
+
+    @needs("client items")
+    def test_two_crafted_modifiers_need_a_socket_and_a_game_export(self):
+        wand = ("Rarity: RARE\nMade Up\nDueling Wand\n{id}Item Level: 82\n{sockets}Implicits: 0\n{{crafted}}+187 to maximum Mana\n"
+                "{{crafted}}+1 to Level of all Spell Skills\n{{crafted}}29% increased Cast Speed\n{{crafted}}Gain 10% of Elemental Damage as Extra Cold Damage")
+        real = wand.format(id="Unique ID: 0\n", sockets="Sockets: S S\n")
+        self.assertEqual(fails(real), [])
+        self.assertTrue(any("2 crafted" in r for lv, r in affix_check.check_item(real) if lv == "UNCONFIRMED"))
+        for text in (wand.format(id="", sockets="Sockets: S S\n"), wand.format(id="Unique ID: 0\n", sockets="")):
+            self.assertTrue(any("2 crafted" in r for r in fails(text)))
+
+
+if __name__ == "__main__":
+    unittest.main()

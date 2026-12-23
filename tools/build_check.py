@@ -1,0 +1,749 @@
+#!/usr/bin/env python3
+"""One check for a whole build: everything the harness knows how to fault, for every loadout.
+
+  python tools/build_check.py <build.xml>                       every loadout
+  python tools/build_check.py <build.xml> --loadout "<name>"    one loadout
+  python tools/build_check.py <build.xml> --boss giga-juice     against another boss of tools/juice_boss.py
+  python tools/build_check.py <build.xml> --json                the same, for tools
+  python tools/build_check.py <file.build>                      an in-game planner file (gems, uniques, order)
+
+It asks the existing checkers and PoB itself, and judges the answers by the owner's standing rules
+(CLAUDE.md 8 and 8b). It only reads: nothing is logged, fetched or saved, and the build isn't changed.
+
+What each check looks at:
+  not-in-game, unconfirmed   gems, items and passives 1.0 has (obtainable.py)
+  costly-or-narrow           items that work for one named skill, or cost over 100 divines (obtainable.py)
+  item                       affix counts, crafted modifiers, modifier groups, item level (affix_check.py)
+  blocked-support            supports the skill can't use (support_check.py)
+  custom-modifier            lines typed into PoB by hand, and the result without each
+  resistance                 fire, cold and lightning at 75% in every loadout
+  chaos-resistance           50% in endgame loadouts, with the largest chaos hit survived in full juice
+  rarity                     100% increased item rarity from maps on
+  attribute, spirit, level   what gear and gems ask for against what the character has
+  mana                       recovery covers spending, or the pool lasts the loadout's own boss fight. With a
+                             "<full file name>.fight.json" beside the build, or --boss giga-juice, the fight is played out
+                             use by use instead (tools/mana_fight.py)
+  charges                    with a fight.json: the charges each spender really finds, and the DPS at that (charge_budget.py)
+  boss-time                  time to kill the full-juice map boss (juice_boss.py): over 20 s fails an endgame loadout
+  condition                  ticked settings that change the numbers and that nothing in the build supplies
+  assumption                 numbers that rest on something untested: a skill counted several times over, and what the ledgers
+                             (combos, predictions) hold as unverified for this build's pieces
+  hands                      two weapons that can only be held together with a passive the tree lacks (Giant's Blood)
+  points, disconnected       passive and ascendancy points spent, and passives that don't join the tree
+  locked                     passives another ascendancy unlocks, which PoB lets anyone take
+  idle-passive               passives whose removal changes nothing PoB works out, whichever skill is looked at
+  no-choice                  passives that offer a choice, taken with none picked
+  detour                     attribute and idle travel passives where a shorter route reaches the same tree
+  refund                     campaign trees that take passives back (levelling_tree.py)
+  button                     every button beside the main skill, with its cooldown and use time: each needs a reason to be pressed
+  hidden-cooldown            a support that gives its skill a cooldown PoB doesn't count (Expanse), so its DPS is far too high
+  full-dps                   no damage source ticked for Full DPS
+  planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
+
+Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
+
+A fail can be kept on purpose. Put the reason in "<full file name>.reasons.json" beside the build:
+  {"chaos-resistance@endgame-lvl-96": "why this is fine", "idle-passive:4313": "for every loadout"}
+The key is the finding's id, or the part before "@" to cover every loadout. An id names the check and
+its subject, never a number that moves, so it stays the same between runs. The build passes when every
+fail is fixed or excused.
+
+Needs PoB: python tools/pob_headless.py setup. About 10 seconds a loadout.
+Exit code: 0 passes, 1 has unexcused fails, 2 could not be checked.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import affix_check  # noqa: E402
+import build_feel  # noqa: E402
+import build_order_check  # noqa: E402
+import ingame_build  # noqa: E402
+import juice_boss  # noqa: E402
+import ledger  # noqa: E402
+import levelling_tree  # noqa: E402
+import make_build  # noqa: E402
+import charge_budget  # noqa: E402
+import mana_fight  # noqa: E402
+import mana_fix  # noqa: E402
+import obtainable  # noqa: E402
+import receipt  # noqa: E402
+import support_check  # noqa: E402
+import tree_path  # noqa: E402
+from pob_headless import Pob, PobError, level_in  # noqa: E402
+
+RESISTANCE_CAP = 75
+CHAOS_FLOOR = 50
+RARITY_FLOOR = 100
+MAPS_LEVEL, ENDGAME_LEVEL = 65, 90
+EASY_S, SLOW_S = 10, 20
+QUEST_POINTS = ((65, 24), (61, 20), (54, 16), (46, 12), (33, 8), (16, 4), (1, 0))  # PoB's own table, Modules/Build.lua
+ASCENDANCY_POINTS = 8
+FELT = 0.01          # a ticked setting counts when DPS or effective life moves by more than this
+BIG = 0.20           # and is called out when DPS leans on it by more than this
+
+SETUP = re.compile(r"^(enemy(?!Multiplier)|misc_|skill_number|resistancePenalty|Disable|ignore|presetBoss|repeatMode|resourceGain|customMods)", re.I)
+UP_TO_YOU = {"conditionMoving", "conditionStationary", "conditionSprinting", "multiplierNearbyEnemies",
+             "multiplierNearbyRareOrUniqueEnemies", "conditionHitRecently", "conditionAttackedRecently",
+             "conditionCastSpellRecently", "conditionUsedSkillRecently", "conditionBeenHitRecently"}
+GAINS = r"\b(gain|grant|generat|remnant)(?:(?!\b(?:when|if|per|for each)\b|consum)[^.\n])*?"   # not "Recover Mana when you consume a ..."
+# What has to be somewhere in the build's gems, gear or passives for a setting to be true. First match wins.
+SUPPLY = [(re.compile(a, re.I), re.compile(b, re.I | re.S), what) for a, b, what in (
+    (r"frenzy", GAINS + r"frenzy charge", "a way to gain Frenzy Charges"),
+    (r"power(?!cord).*charge", GAINS + r"power charge", "a way to gain Power Charges"),
+    (r"endurance", GAINS + r"endurance charge", "a way to gain Endurance Charges"),
+    (r"wither", r"wither", "a source of Withered"),
+    (r"shock", r"shock", "a source of Shock"),
+    (r"poison", r"poison", "a source of Poison"),
+    (r"ignite|burning", r"ignit", "a source of Ignite"),
+    (r"bleed", r"bleed", "a source of Bleeding"),
+    (r"chill", r"chill", "a source of Chill"),
+    (r"fr(eeze|ozen)", r"fr(eeze|ozen)", "a source of Freeze"),
+    (r"electrocut", r"electrocut", "a source of Electrocute"),
+    (r"pinned", r"\bpin(ned|ning)?\b", "a source of Pin"),
+    (r"stun", r"stun", "a source of Stun"),
+    (r"blind", r"blind", "a source of Blind"),
+    (r"maim", r"maim", "a source of Maim"),
+    (r"hinder", r"hinder", "a source of Hinder"),
+    (r"intimidate", r"intimidat", "a source of Intimidate"),
+    (r"curse|hex", r"curse", "a curse"),
+    (r"mark", r"\bmark", "a mark"),
+    (r"exposure", r"exposure", "a source of Exposure"),
+    (r"armourbr|brokenarmour|fullybroken", r"break[^.\n]*armour|armour[^.\n]*br(oken|eak)", "a source of Armour Break"),
+    (r"rage", r"\brage\b", "a source of Rage"),
+    (r"tailwind", r"tailwind", "a source of Tailwind"),
+    (r"onslaught", r"onslaught", "a source of Onslaught"),
+    (r"valour|banner", r"valour|banner", "a banner"),
+    (r"totem", r"totem", "a totem"),
+    (r"minion|spectre|companion", r"minion|companion|spectre", "minions"),
+    (r"hazard", r"hazard", "a Hazard skill"),
+    (r"leech", r"leech", "a source of Leech"),
+    (r"warcry", r"warcry|cry\b", "a warcry"),
+    (r"parr(y|ied)", r"parr(y|ied)", "Parry"),
+    (r"combo", r"combo", "a skill that builds Combo"),
+    (r"demonform|shapeshift", r"demon form|shapeshift", "a shapeshift"),
+    (r"lifetap", r"lifetap", "Lifetap"),
+    (r"flask", r"flask", "a flask"),
+    (r"charm", r"charm", "a charm"),
+    (r"infusion", r"infus", "a source of Infusion"),
+    (r"energyshield", r"energy shield", "Energy Shield"),
+    (r"block", r"block", "a chance to block"),
+    (r"dodge", r"", "the dodge roll"),
+    (r"crit", r"critical", "critical hits"),
+    (r"offering|corpse", r"offering|corpse", "a corpse or offering skill"),
+    (r"consecrated", r"consecrated", "Consecrated Ground"),
+    (r"killed", r"", "kills"),
+)]
+# Damage that brings its ailment with it.
+INNATE = [(re.compile(a, re.I), e) for a, e in (("shock", "lightning"), ("chill|fr(eeze|ozen)", "cold"), ("ignite", "fire"))]
+# Words in a passive's text that name something PoB often doesn't show in its numbers.
+QUIET = re.compile(r"\b(mark|curse|charm|flask|minion|totem|companion|banner|warcry|offering|remnant|parr\w+|stun|pin\w*|blind|herald|"
+                   r"knockback|presence|duration|area of effect|pickup|light radius|thorns|invocat\w+|combo)", re.I)
+COLOUR = re.compile(r"\^x[0-9A-Fa-f]{6}|\^\d")
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "unnamed"
+
+
+def stage(name: str, level: int) -> str:
+    """campaign, maps or endgame."""
+    if level < MAPS_LEVEL:
+        return "campaign"
+    late = re.search(r"endgame|high invest|bossing", name, re.I)
+    return "endgame" if level >= ENDGAME_LEVEL or late else "maps"
+
+
+class Findings(list):
+    def add(self, check: str, level: str, loadout: str | None, what: str, evidence: str, about: str = "") -> None:
+        ident = check + (f":{slug(about)}" if about else "") + (f"@{slug(loadout)}" if loadout else "")
+        if not any(f["id"] == ident and f["what"] == what for f in self):
+            taken = [f for f in self if f["id"] == ident]
+            if taken:  # two facts about one subject share its id, and the worst of them sets the level
+                f = taken[0]
+                f["what"] += f"; {what}"
+                f["level"] = min(f["level"], level, key=("fail", "warn", "info").index)
+                return
+            self.append({"id": ident, "loadout": loadout, "level": level, "what": what, "evidence": evidence, "reason": None})
+
+
+# --- from the file itself ----------------------------------------------------
+def file_checks(path: Path, out: Findings, wanted) -> None:
+    """The checks that read the file: `wanted(title)` says whether a set of that title is asked for."""
+    for (level, kind, thing, why), where in sorted(obtainable.check_xml(path).items()):
+        for title in filter(wanted, sorted(where)):
+            out.add("not-in-game" if level == "FAIL" else "unconfirmed", "fail" if level == "FAIL" else "warn", title,
+                    f"{kind} {thing}: {why}", "harness 1.0 data (tools/obtainable.py)", thing)
+    for (thing, why), where in sorted(obtainable.cautions(path).items()):
+        for title in filter(wanted, sorted(where)):
+            planned = "costs about" in why and "super high" in title.lower()  # that stage is meant to be dear
+            out.add("costly-or-narrow", "info" if planned else "warn", title, f"{thing}: {why}", "saved prices and the item's text (tools/obtainable.py)", thing)
+    for (level, name, why), where in sorted(affix_check.check_xml(path).items()):
+        for title in filter(wanted, sorted(where)):
+            out.add("item", "fail" if level == "FAIL" else "warn", title, f"{name}: {why}",
+                    "harness modifier data (tools/affix_check.py)", name)
+    for f in support_check.check(str(path), *support_check.load(support_check.DEFAULT_SRC)):
+        if wanted(f["loadout"]):
+            out.add("blocked-support", "fail", f["loadout"], f"{f['support']} does nothing on {f['skill']}: {', '.join(f['blocked'])}",
+                    "PoB skill data (tools/support_check.py)", f"{f['support']} {f['skill']}")
+    for r in build_feel.loadouts(path, set(), set()):
+        if wanted(r["loadout"]):
+            if not r["full_dps_on"]:
+                out.add("full-dps", "fail", r["loadout"], "no damage source is ticked for Full DPS, so PoB shows the main skill alone",
+                        "the file (tools/build_feel.py)")
+            elif r["full_dps_off"]:
+                out.add("full-dps", "info", r["loadout"], "not counted in Full DPS: " + ", ".join(r["full_dps_off"]),
+                        "the file (tools/build_feel.py)")
+    campaign = [t for t in (s.get("title") or "" for s in ET.parse(path).getroot().iter("Spec"))
+                if (level_in(t) or 999) <= MAPS_LEVEL]
+    if len(campaign) > 1:
+        for step in levelling_tree.check(levelling_tree.stages(path, sorted(campaign, key=level_in)), 0.5):
+            if "violation" in step["verdict"] and wanted(step["to"]):
+                out.add("refund", "fail", step["to"], f"gives back {step['refunded']} passives of '{step['from']}': "
+                        + ", ".join(step["refunded_nodes"][:6]), "the file's trees (tools/levelling_tree.py)")
+
+
+# --- the tree ------------------------------------------------------------------
+def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree: dict[int, dict], claimed: set[int]) -> None:
+    said = "PoB result: the passive taken away, everything PoB works out compared"
+    campaign = stage(name, info["context"]["level"]) == "campaign"
+    level, points = info["context"]["level"], view["points"]
+    # A weapon set point is spent in every set at once, so only the fuller set costs passive points.
+    sets = [points["set1"], points["set2"], points["set3"]]
+    used = points["used"] - sum(sets) + max(sets)
+    most = level - 1 + next(q for at, q in QUEST_POINTS if level >= at) + points["extra"]
+    if used > most:
+        out.add("points", "fail", name, f"spends {used:.0f} passive points; level {level} has {most:.0f} with every quest point", "PoB result")
+    if points["ascendancy"] > ASCENDANCY_POINTS:
+        out.add("points", "fail", name, f"spends {points['ascendancy']} ascendancy points, the most is {ASCENDANCY_POINTS}", "PoB result", "ascendancy")
+    elif points["ascendancy"] < ASCENDANCY_POINTS and level >= 75:
+        out.add("points", "warn", name, f"spends {points['ascendancy']} of {ASCENDANCY_POINTS} ascendancy points", "PoB result", "ascendancy")
+
+    if level >= make_build.CAMPAIGN_DONE:
+        have = {n["id"] for n in view["nodes"]}
+        left = [n["name"] for i, n in tree.items() if isinstance(n, dict) and n.get("isQuestReward") and n.get("stats") and not n["name"].endswith("'s Boon") and i not in have]
+        if left:
+            out.add("rewards", "warn", name, f"leaves out {len(left)} campaign rewards every character has by now, so PoB shows too little life, Spirit or resistance: {', '.join(sorted(left))}",
+                    "tree data", "campaign")
+
+    for pair, passive in hands(view):
+        if not passive:
+            out.add("hands", "fail", name, f"can't hold {pair}: that needs a passive such as Giant's Blood or Arcane Archery, and the tree has none", "game text", pair)
+
+    nodes = {n["id"]: n for n in view["nodes"] if not n.get("granted")}
+    shut = tree_path.locked(tree, claimed | set(nodes)) & (claimed | set(nodes))
+    if shut:
+        out.add("locked", "fail", name, f"{len(shut)} passives need another passive or ascendancy first: "
+                + ", ".join(sorted(f"{tree[i]['name']} ({tree[i]['unlockConstraint'].get('ascendancy') or 'locked'})" for i in shut)[:6]), "tree data")
+    graph = tree_path.main_graph(tree, nodes)
+    start = next((i for i, n in tree.items() if isinstance(n, dict)
+                  and info["context"]["class"] in tree_path._vals(n.get("classesStart"))), None)
+    # Quest rewards cost no point and hang on nothing; so do passives with no neighbours, which items grant.
+    free = {i for i in nodes if tree.get(i, {}).get("isFreeAllocate") or not graph.get(i)}
+    alloc = {i for i in nodes if i in graph} - free
+    if start is None:
+        out.add("disconnected", "warn", name, f"no start on the tree for class {info['context']['class']}", "tree data")
+        return
+    lost = claimed - set(nodes)
+    if lost:
+        out.add("disconnected", "fail", name, f"PoB drops {len(lost)} passives the file claims, because nothing joins them to the tree: "
+                + ", ".join(sorted(str(tree.get(i, {}).get("name", i)) for i in lost)[:6]), "PoB result against the file")
+    loose = alloc - tree_path.walk(graph, {start}, alloc) - {start}
+    if loose:
+        # Some jewels let passives in their radius be taken without a path to them.
+        jewels = [i for i in view["items"] if i.get("node") and re.search(r"without being connected", " ".join(i["lines"]), re.I)]
+        out.add("disconnected", "warn" if jewels else "fail", name,
+                f"{len(loose)} passives don't join the tree: " + ", ".join(sorted(nodes[i]["name"] for i in loose)[:6])
+                + (f" (may be allowed by {jewels[0]['name']})" if jewels else ""), "tree data (tools/tree_path.py)")
+
+    undecided = set()
+    for i, n in sorted(nodes.items()):
+        options = list(tree.get(i, {}).get("options", {}).values()) if tree.get(i, {}).get("isMultipleChoiceVariant") else []
+        if {o["name"] for o in options} & set(n["stats"] or []):  # PoB lists the choices by name until one is picked
+            undecided.add(i)
+            alike = len({o["name"] for o in options}) < len(options)
+            out.add("no-choice", "warn", name, f"{tree[i]['name']} is taken with no choice picked in PoB, so it gives nothing: pick "
+                    + " or ".join("; ".join(o["stats"].values() if isinstance(o["stats"], dict) else o["stats"]) if alike else o["name"]
+                                  for o in options), "tree data", str(i))
+    idle, found = pob.inert(), {}
+    text = supplies(view)
+    for n in idle["nodes"]:
+        lines = "; ".join(n["stats"] or [])
+        where = f", weapon set {n['weapon_set']}" if n.get("weapon_set") else ""
+        waits = sorted({w.split(":", 1)[1] for w in n["needs"] or [] if not re.search(r":(Using|WeaponSet)", w)})
+        word = QUIET.search(lines)
+        level_, why = "fail", "changes nothing in this build"
+        if n["id"] in undecided:
+            continue
+        if n["id"] in free:
+            level_, why = "info", "a quest reward PoB shows no change for"
+        elif n["unread"]:
+            level_, why = "warn", "PoB can't read all of it, so its worth is unknown"
+        elif word and re.search(rf"\b{re.escape(word[1])}", text, re.I):
+            level_, why = "warn", f"PoB shows no change, but the build does use {word[1].lower()}, so judge it by hand"
+        elif waits:
+            why = f"only counts with {', '.join(waits)}, which this build doesn't have in PoB"
+        found[n["id"]] = [level_, f"{n['name']} ({lines}){where}: {why}"]
+
+    # Travel: attribute passives, and idle ones that only carry the path. Weapon set passives are kept as they are.
+    dead = {n["id"] for n in idle["nodes"] if n["type"] in ("Normal", "Notable")}
+    travel = {i for i in alloc if (nodes[i].get("attribute") or i in dead) and not nodes[i].get("weapon_set")}
+    barred = {i for i, n in tree.items() if isinstance(n, dict) and (n.get("classesStart") or n.get("isKeystone"))}
+    base = info["base"]
+    travel &= tree_path.walk(graph, {start}, alloc | {start})
+    route = tree_path.shortest_route(graph, start, alloc, travel, barred)
+    drop, take = travel - route, route - travel
+    for i, (level_, what) in found.items():
+        if level_ == "fail" and i in dead & route:  # as good as an attribute passive there
+            level_, what = "info", what + ", but it carries the path to others and no route is shorter"
+        out.add("idle-passive", level_, name, what, said, str(i))
+    if drop:
+        after = pob.eval(add=sorted(take), remove=sorted(drop))
+        short = [a for a in ("str", "dex", "int") if after[a] < after["req_" + a] and base[a] >= base["req_" + a]]
+        what = (f"{len(travel)} travel passives where {len(route)} reach everything else in the tree. Drop "
+                + ", ".join(f"{nodes[i]['name']} ({i})" for i in sorted(drop)))
+        if take:
+            what += "; take " + ", ".join(f"{tree_path.view(tree[i]).get('name', '?')} ({i})" for i in sorted(take))
+        if base["dps"] and base["ehp"]:
+            what += f"; before spending the points saved, DPS is {after['dps'] / base['dps'] - 1:+.1%} and effective life {after['ehp'] / base['ehp'] - 1:+.1%}"
+        level_ = "fail"
+        if short:
+            level_, what = "warn", what + f"; but gear or gems then lack {', '.join(a.capitalize() for a in short)}"
+        elif campaign:
+            level_, what = "warn", what + "; a later stage may need them"
+        out.add("detour", level_, name, what, "tree data and PoB result")
+
+
+# --- one loadout, live -----------------------------------------------------------
+# Pairs of hands the game only allows with a passive: (main hand, other hand, the passive's words).
+HANDS = [(re.compile(r"^Two Hand (Sword|Axe|Mace)$"), re.compile(r"."), re.compile(r"wield two-handed axes, maces and swords in one hand", re.I)),
+         (re.compile(r"^Staff$"), re.compile(r"^Focus$"), re.compile(r"equip a focus while wielding a staff", re.I)),
+         (re.compile(r"^Bow$"), re.compile(r"^Wand$"), re.compile(r"equip a wand while wielding a bow", re.I)),
+         (re.compile(r"^Talisman$"), re.compile(r"^Sceptre$"), re.compile(r"equip a non-unique sceptre while wielding a talisman", re.I))]
+
+
+def hands(view: dict) -> list[tuple[str, dict | None]]:
+    """What a loadout holds that needs a passive to be held, and the passive it has for it (None when it has none)."""
+    worn, out = {i["slot"]: i for i in view["items"]}, []
+    for end in ("", " Swap"):
+        main, other = worn.get("Weapon 1" + end), worn.get("Weapon 2" + end)
+        if main and other:
+            for one, two, words in HANDS:
+                if one.search(main["type"]) and two.search(other["type"]):
+                    out.append((f"{main['name']} with {other['name']}", next((n for n in view["nodes"] if any(words.search(s) for s in n["stats"] or [])), None)))
+    return out
+
+
+def supplies(view: dict) -> str:
+    """All the text of a loadout's gear and gems, for telling whether it uses a mechanic at all."""
+    parts = [line for i in view["items"] for line in i["lines"]]
+    for g in view["groups"]:
+        if g["enabled"]:
+            parts += [f"{x['name']}. {x.get('description') or ''}" for x in g["gems"] if x.get("enabled")]
+    return COLOUR.sub("", "\n".join(parts))
+
+
+def source_of(view: dict, want: re.Pattern) -> str | None:
+    for g in view["groups"]:
+        for x in g["gems"] if g["enabled"] else ():
+            if x.get("enabled") and want.search(f"{x['name']}. {x.get('description') or ''}"):
+                return x["name"]
+    for i in view["items"]:
+        if want.search(COLOUR.sub("", "\n".join(i["lines"]))):
+            return i["name"]
+    for n in view["nodes"]:
+        if want.search(f"{n['name']}. " + ". ".join(n["stats"] or [])):
+            return n["name"]
+    return None
+
+
+def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings) -> None:
+    base, level = info["base"], info["context"]["level"]
+    for line in view["custom"] or []:
+        m = pob.with_settings(without=[line])
+        worth = [f"DPS is {m['dps'] / base['dps'] - 1:+.0%}"] if base["dps"] else []
+        worth += [f"effective life {m['ehp'] / base['ehp'] - 1:+.0%}"] if base["ehp"] else []
+        if m["spirit_unreserved"] < 0 <= base["spirit_unreserved"]:
+            worth.append(f"it is {-m['spirit_unreserved']:.0f} Spirit short")
+        out.add("custom-modifier", "fail", name, f"typed into PoB by hand, not from the build: {line}; without it {', '.join(worth)}", "the file and PoB result", line)
+    # The skill PoB shows can be a curse or a crossbow's reload: the ones that deal the damage bring the ailments.
+    dealing = {s["name"] for s in view["sources"]}
+    hits = {info["context"]["main_skill"]: info["context"]["damage"]}
+    settings = pob.settings()
+    if any(want.search(s["var"]) for want, _ in INNATE for s in settings):
+        for c in pob.costs():
+            if c["name"] in dealing:
+                hits[c["name"]] = {e: v + hits.get(c["name"], {}).get(e, 0) for e, v in c["damage"].items()}
+    for s in settings:
+        var, label = s["var"], s["label"].rstrip(":?")
+        if var == "resistancePenalty":
+            if level >= MAPS_LEVEL:
+                out.add("condition", "fail", name, f"resistance penalty set to {s['value']}%, maps have -60%", "PoB setting", var)
+            continue
+        if SETUP.match(var):
+            continue
+        m = pob.with_settings(defaults=[var])
+        dps = m["dps"] / base["dps"] - 1 if base["dps"] else 0.0
+        ehp = m["ehp"] / base["ehp"] - 1 if base["ehp"] else 0.0
+        if max(abs(dps), abs(ehp)) <= FELT:
+            continue
+        worth = f"without it DPS is {dps:+.0%}, effective life {ehp:+.0%}"
+        said = f"'{label}' is set to {s['value']}"
+        if var in UP_TO_YOU:
+            out.add("condition", "info", name, f"{said}: true while you play that way; {worth}", "PoB setting", var)
+            continue
+        rule = next((r for r in SUPPLY if r[0].search(var)), None)
+        found = source_of(view, rule[1]) if rule else None
+        element = next((e for want, e in INNATE if want.search(var)), None)
+        by = element and next((n for n, dmg in hits.items() if dmg[element] > 0), None)
+        if by:
+            found = f"{by}'s {element} damage"
+        if rule and not found:
+            out.add("condition", "fail", name, f"{said}, but the build has no {rule[2].removeprefix('a ')}; {worth}", "PoB setting", var)
+        elif not rule:
+            out.add("condition", "warn", name, f"{said}; check by hand that the build does this; {worth}", "PoB setting", var)
+        else:
+            lean = dps < -BIG
+            out.add("condition", "warn" if lean else "info", name,
+                    f"{said}, from {found}; {worth}" + ("; PoB counts it all the time, the fight may not" if lean else ""), "PoB setting", var)
+
+
+def charge_checks(pob: Pob, name: str, info: dict, cycle: str, out: Findings) -> None:
+    """Whether the skills that spend charges find any, playing the cycle that is written down for this build."""
+    try:
+        charges = charge_budget.budget(pob, info, cycle, [])["charges"]
+    except ValueError as e:
+        out.add("charges", "fail", name, f"the charges can't be worked out: {e}", "tools/charge_budget.py", "cycle")
+        return
+    for kind, e in charges.items():
+        for skill, found in e["low"]["at_use"].items():
+            mean = sum(n * share for n, share in found.items())
+            worth = f"; PoB counts {e['most']} on every use. At what it finds, DPS is {e['dps'][0] / 1e6:.2f}M over the whole round" if e["dps"] else ""
+            level = "fail" if mean < 0.5 else "warn" if mean < 0.9 * e["most"] else "info"
+            out.add("charges", level, name, f"{cycle}: {skill} finds {mean:.1f} of {e['most']} {kind} Charges on average{worth}", "tools/charge_budget.py", kind.lower())
+
+
+def cooldown_checks(name: str, groups: list[dict], casts: list[dict], out: Findings) -> None:
+    """A cooldown that a support's text gives and PoB leaves out."""
+    for g in groups:
+        for x in g["gems"]:
+            m = next((m for s in x["lines"] if x["support"] and (m := re.search(r"have a Cooldown of (\d+(?:\.\d+)?) seconds", s))), None)
+            for skill in {y["name"] for y in g["gems"] if not y["support"]} if m else ():
+                shown = [c for c in casts if c["name"] == skill and not c["triggered"]]
+                if shown and max(c["cooldown"] or 0 for c in shown) < float(m[1]) / 3:   # cooldown recovery may shorten it, not to a third
+                    out.add("hidden-cooldown", "fail", name, f"{x['name']} gives {skill} a cooldown of {m[1]} s and PoB counts none, so {skill}'s damage a second is far too high: "
+                            "take the support out, or work out one use every cooldown", "the gem's text against the PoB result", skill)
+
+
+def play_checks(path: Path, name: str, main: str, casts: list[dict], row: dict, out: Findings) -> None:
+    """What the player presses. One button is the aim, so each one beside the main skill has to earn its place."""
+    feel = next((r for r in build_feel.loadouts(path, set(), set()) if r["loadout"] == name), None)
+    if not feel:
+        return
+    known, row["buttons"] = {}, []
+    for c in casts:  # a skill can be listed twice, one of them without its cooldown
+        if c["name"] not in known or c["cooldown"] > known[c["name"]]["cooldown"]:
+            known[c["name"]] = c
+    for skill in [*feel["mapping"], *feel["dodge"]]:
+        c = known.get(skill, {})
+        if c.get("triggered"):
+            continue
+        wait, use = c.get("cooldown") or 0, c.get("use_time") or 0
+        use = 0 if wait and abs(use - wait) < 0.01 else use  # PoB gives a skill that waits for its cooldown the cooldown as its time
+        times = [f"{word} {t:.1f} s" for t, word in ((wait, "cooldown"), (use, "use time")) if t]
+        row["buttons"].append({"skill": skill, "cooldown_s": round(wait, 2), "use_time_s": round(use, 2)})
+        if skill != main:
+            replaces = "takes the place of the dodge roll" if skill in feel["dodge"] else "one more button beside " + main
+            out.add("button", "fail", name, f"{skill} {replaces} ({', '.join(times) or 'PoB shows no cooldown or use time'}): say when it is pressed, on maps or bosses, "
+                    "and what the build loses without it, or take it out", "the file and PoB result", skill)
+
+
+def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, path: Path) -> dict:
+    base, context = info["base"], info["context"]
+    level, when = context["level"], stage(name, context["level"])
+    view = pob.view()
+    late = when == "endgame"
+    row = {"loadout": name, "level": level, "stage": when, "main_skill": context["main_skill"], "dps": round(base["dps"]),
+           "effective_life": round(base["ehp"]), "rarity": round(base["rarity"]),
+           "resistances": {e: round(base[e + "_res"]) for e in ("fire", "cold", "lightning", "chaos")},
+           "mana_in": round(base["mana_regen"] + base["mana_leech"], 1), "mana_out": round(base["mana_cost_ps"], 1),
+           "boss_time_s": None, "boss_dps": None, "chaos_hit_survived": None}
+    if info.get("level_from") == "kept":
+        out.add("level", "warn", name, f"its name gives no level, so it was judged at the file's level {level}", "the file", "name")
+
+    # PoB works out the boss's own resistances, penetration and exposure included, so no element has to be named here.
+    if when != "campaign":
+        t = juice_boss.live_ttk(pob, info, boss, EASY_S, SLOW_S)
+        if t:
+            chaos = t["survival"].get("Chaos")
+            row.update(boss_time_s=t["ttk_s"], boss_dps=t["effective_dps"],
+                       chaos_hit_survived=chaos and chaos["biggest_unjuiced_hit_survived"])
+            usual = boss["preset"] == "full-juice-city"     # the bars are for this boss; a harder one only warns (decision 0012)
+            if t["ttk_s"] > EASY_S:
+                out.add("boss-time", "fail" if late and usual and t["ttk_s"] > SLOW_S else "warn", name,
+                        f"takes {t['ttk_s']:.0f} s to kill the {'full-juice' if usual else boss['preset']} map boss ({t['effective_dps']:,} of PoB's {row['dps']:,} DPS reaches it); "
+                        f"{EASY_S} s is easy, {SLOW_S} s the most" + ("" if usual else " for the usual boss"), "PoB result against the boss model (tools/juice_boss.py)",
+                        "" if usual else boss["preset"])
+        else:
+            out.add("boss-time", "fail", name, "PoB gives this loadout no damage", "PoB result")
+
+    for e in ("fire", "cold", "lightning"):
+        if base[e + "_res"] < RESISTANCE_CAP:
+            out.add("resistance", "fail", name, f"{e} resistance is {base[e + '_res']:.0f}%, the cap is {RESISTANCE_CAP}%", "PoB result", e)
+    if base["chaos_res"] < CHAOS_FLOOR and when != "campaign":
+        hit = f"; the largest chaos hit it survives in full juice is {row['chaos_hit_survived']:,}" if row["chaos_hit_survived"] else ""
+        out.add("chaos-resistance", "fail" if late else "warn", name, f"chaos resistance is {base['chaos_res']:.0f}%, the floor is {CHAOS_FLOOR}%{hit}", "PoB result")
+    if base["rarity"] < RARITY_FLOOR and when != "campaign":
+        out.add("rarity", "fail", name, f"{base['rarity']:.0f}% increased item rarity, the floor is {RARITY_FLOOR}%", "PoB result")
+
+    asks = {}
+    for i in view["items"]:
+        line = next((x for x in (COLOUR.sub("", y) for y in i["lines"]) if x.startswith("Requires ")), "")
+        lv = re.search(r"Level (\d+)", line)
+        if lv and int(lv[1]) > level:
+            out.add("level", "fail", name, f"{i['name']} needs level {lv[1]}, the loadout is level {level}", "PoB result", i["name"])
+        for n, a in re.findall(r"(\d+) (Str|Dex|Int)", line):
+            asks.setdefault(a.lower(), []).append((int(n), i["name"]))
+    for a, word in (("str", "Strength"), ("dex", "Dexterity"), ("int", "Intelligence")):
+        if base[a] < base["req_" + a]:
+            who = [f"{n} ({v})" for v, n in sorted(asks.get(a, []), reverse=True) if v > base[a]] or ["its gems"]
+            out.add("attribute", "fail", name, f"{base[a]:.0f} {word}, {base['req_' + a]:.0f} needed by {', '.join(who)}", "PoB result", word)
+    for key, word in (("spirit_unreserved", "Spirit"), ("mana_unreserved", "mana")):
+        if base[key] < 0:
+            out.add("spirit" if word == "Spirit" else "mana", "fail", name, f"reserves {-base[key]:.0f} more {word} than it has", "PoB result",
+                    "" if word == "Spirit" else "reserved")
+
+    casts = pob.costs()
+    pattern = mana_fix.laid(casts, mana_fix.mana_net({**base, "mana_cost_ps": 0.0}), base["mana_unreserved"])
+    # When the damage comes from a triggered skill PoB charges nothing for it, so judge the dearest skill that sets it off.
+    spend, using = {"mana": base["mana_cost_ps"], "life": base["life_cost_ps"]}, context["main_skill"]
+    if not (spend["mana"] or spend["life"]):
+        pressed = [c for c in casts if not c["triggered"] and (c["mana_ps"] or c["life_ps"])]
+        if pressed:
+            c = max(pressed, key=lambda c: (c["mana_ps"], c["life_ps"]))
+            spend, using = {"mana": c["mana_ps"], "life": c["life_ps"]}, c["name"]
+    if pattern:
+        spend["mana"], using = pattern["upkeep_ps"], pattern["skill"]
+    row.update(mana_out=round(spend["mana"], 1), mana_skill=using)
+    plan, played = mana_fight.plan_of(path, name), None
+    # Played out also when more goes out than comes back: whether the pool and the mana flask carry it is what that shows.
+    runs_down = spend["mana"] > 0 and mana_fix.mana_net({**base, "mana_cost_ps": spend["mana"]}) < 0
+    if row["boss_time_s"] and (plan or boss["mana"]["blocks_recovery"] or runs_down):
+        try:
+            played = mana_fight.fight(pob, info, boss, t, plan)
+        except ValueError as e:
+            out.add("mana", "fail", name, f"the fight can't be played out: {e}", "tools/mana_fight.py", "fight")
+    if played:
+        # an excuse written for the usual boss must not cover a harder one, so that one's findings have their own id
+        about = boss["preset"] if boss["preset"] != "full-juice-city" else ""
+        row["fight"] = played
+        out.add("mana", "info" if played["lasts"] else "fail", name, f"{played['how']}: {mana_fight.said(played['clear'])}"
+                + (f"; caught in the mana drain until empty: {mana_fight.said(played['caught'])}" if played["caught"] else ""), "tools/mana_fight.py", about if not played["lasts"] else "fight")
+    if plan.get("cycle"):
+        charge_checks(pob, name, info, plan["cycle"], out)
+    if not played and not (spend["mana"] or spend["life"]) and any("Crossbow" in t for t in context["skill_types"]):
+        row["mana_out"] = None
+        out.add("mana", "fail", name, f"PoB shows no cost for {context['main_skill']}, but crossbow shots do cost mana, so whether it lasts is unknown: "
+                "work out cost times shots a second by hand", "ledger PV-0026")
+    used = {**base, "mana_cost_ps": spend["mana"], "life_cost_ps": spend["life"]}
+    fight_s = row["boss_time_s"]
+    for what, rate, pool, about in (("mana", mana_fix.mana_net(used), base["mana_unreserved"], ""), ("life", mana_fix.life_net(used), base["life"], "life")):
+        if rate >= 0 or (played and what == "mana"):
+            continue
+        lasts = (pattern["left"] if pattern and what == "mana" else max(0.0, pool)) / -rate
+        if what == "mana":
+            row["mana_lasts_s"] = round(lasts, 1)
+        if fight_s is None or lasts < fight_s:
+            against = f" and its boss fight takes {fight_s:.0f} s" if fight_s else ""
+            out.add("mana", "fail" if fight_s else "warn", name, f"{f'renewing {using} and the other curses' if pattern and what == 'mana' else f'using {using} all the time'} spends {-rate:.0f} {what} a second more than comes back, "
+                    f"so the pool lasts {lasts:.1f} s{against} (PoB leaves out flasks and recovery on kill)", "PoB result", about)
+    if pattern:
+        row["mana_pattern"] = {k: round(v, 1) if isinstance(v, float) else v for k, v in pattern.items()}
+        said = (f"laying {pattern['areas']:g} areas and the other curses takes {pattern['casts']} casts in {pattern['opening_s']:.1f} s and leaves "
+                f"{pattern['low']:.0f} mana at the lowest; after that one {pattern['skill']} every {pattern['every_s']:.1f} s keeps them up")
+        if pattern["wait_s"] > 0.05 and not played:
+            out.add("mana", "warn", name, f"{said}. The opening waits {pattern['wait_s']:.1f} s for mana unless a flask covers it", "PoB result", "opening")
+        else:
+            out.add("mana", "info", name, said, "PoB result", "opening")
+    if any("Crossbow" in t for t in context["skill_types"]):
+        fires = {c["name"]: c["projectiles"] for c in casts if c["crossbow"] and c["projectiles"] > 1}
+        for skill, n in fires.items():
+            if skill in {s["name"] for s in view["sources"]}:
+                out.add("assumption", "warn", name, f"{skill} fires {n:g} bolts a shot and PoB counts one: if every bolt hits the same enemy that is worth "
+                        f"\"{100 * (n - 1):.0f}% more Damage\", which test T-0038 has not confirmed", "PoB result and ledger PV-0025", f"bolts {skill}")
+    play_checks(path, name, context["main_skill"], casts, row, out)
+    cooldown_checks(name, pob.gem_text()["groups"], casts, out)
+    condition_checks(pob, name, info, view, out)
+    assumption_checks(name, base, view, out)
+    return {**row, "_view": view}
+
+
+def assumption_checks(name: str, base: dict, view: dict, out: Findings) -> None:
+    """Numbers that rest on something nobody has tested, and what is left without it where PoB can say."""
+    skills = {s["name"] for s in view["sources"]}
+    for s in view["sources"]:
+        times = s.get("count") or 1
+        if times > 1 and base["dps"]:
+            out.add("assumption", "warn", name, f"{s['name']} is counted {times:g} times over; counted once, Full DPS is "
+                    f"{base['dps'] - s['dps'] * (times - 1):,.0f} instead of {base['dps']:,.0f}", "the file and PoB result", f"count {s['name']}")
+    have = supplies(view).lower()
+    for r in ledger.rows("combos"):
+        if r["confidence"] == "unverified" and r["result"] != "broken" and all(p.lower() in have for p in r["pieces"]):
+            out.add("assumption", "warn", name, f"not tested in game: {r['claim']} ({r['why']})", f"ledger {r['id']}", r["id"])
+    for r in ledger.rows("predictions"):
+        if r["skill"] in skills and r["basis"] != "in-game" and r["status"] == "known-miss":
+            out.add("assumption", "warn", name, f"PoB is known to be off for {r['skill']}, from {r['basis'].replace('-', ' ')} and not from a "
+                    f"measurement: PoB {r['pob']:g}, expected {r['game']:g} {r['unit']}. {r['correction']}", f"ledger {r['id']}", r["id"])
+
+
+# --- the whole thing ---------------------------------------------------------------
+def excuse(findings: list[dict], why: dict[str, str]) -> list[str]:
+    """Fill in recorded reasons. Returns the ids of reasons that match nothing any more."""
+    used = set()
+    for f in findings:
+        key = f["id"] if f["id"] in why else f["id"].split("@")[0]
+        if key in why:
+            f["reason"] = why[key]
+            used.add(key)
+    return sorted(set(why) - used)
+
+
+def finish(path: Path, rows: list[dict], out: Findings, not_run: list[str], partial: bool = False) -> dict:
+    unused = excuse(out, receipt.reasons(path))
+    order = ("fail", "warn", "info")
+    return {"build": path.name, "ok": not any(f["level"] == "fail" and not f["reason"] for f in out),
+            "loadouts": rows, "findings": sorted(out, key=lambda f: order.index(f["level"])),
+            "unused_reasons": [] if partial else unused, "not_run": not_run}
+
+
+def check_planner(path: Path) -> dict:
+    out = Findings()
+    for (level, kind, thing, why), _ in sorted(obtainable.check_ingame(path).items()):
+        out.add("not-in-game" if level == "FAIL" else "unconfirmed", "fail" if level == "FAIL" else "warn", None, f"{kind} {thing}: {why}",
+                "harness 1.0 data (tools/obtainable.py)", thing)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    cls = next((c for c in build_order_check.CLASS_OF if str(data.get("ascendancy", "")).startswith(c)), None)
+    not_run = ["everything that needs a PoB file: resistances, mana, boss time, idle passives and the rest"]
+    if cls and data.get("passives"):
+        for level, name, sid in build_order_check.check(data, cls)[1]:
+            out.add("disconnected", "fail", None, f"{name} unlocks at level {level} before anything joins it to the tree",
+                    "tree data (tools/build_order_check.py)", sid)
+    else:
+        not_run.append("passive order: the file names no class or no passives")
+    return finish(path, [], out, not_run)
+
+
+def check(path: str | Path, loadout: str | None = None, preset: str = "full-juice-city") -> dict:
+    """{"build", "ok", "loadouts": measured rows, "findings", "unused_reasons", "not_run"}. Raises PobError or ValueError."""
+    path = Path(path)
+    if not path.exists():
+        raise ValueError(f"no file {path}")
+    if path.suffix == ".build":
+        return check_planner(path)
+    out = Findings()
+    tree = tree_path.load_tree()
+    boss = {**juice_boss.build_boss(juice_boss.PRESETS[preset], "expected"), "preset": preset}
+
+    specs = list(ET.parse(path).getroot().iter("Spec"))
+    claims = {s.get("title"): {int(x) for x in (s.get("nodes") or "").split(",") if x.strip().isdigit()} for s in specs}
+
+    def judge(pob: Pob, info: dict, some: list[str | None], many: bool) -> list[tuple[dict, Findings]]:
+        """These loadouts in turn, on one PoB."""
+        done = []
+        for name in some:
+            if name and (many or level_in(name)):
+                info = pob.loadout(name)
+            found, title = Findings(), name or "the build"
+            row = loadout_checks(pob, title, info, boss, found, path)
+            claimed = next(iter(claims.values())) if len(claims) == 1 else claims.get(name, set())
+            tree_checks(pob, title, info, row.pop("_view"), found, tree, claimed)
+            done.append((row, found))
+        return done
+
+    def helper(some: list[str | None]) -> list[tuple[dict, Findings]]:
+        with Pob() as pob:
+            return judge(pob, pob.load(path), some, True)
+
+    with Pob() as first:
+        info = first.load(path)
+        names = first.loadouts()
+        if loadout and loadout not in names:
+            raise ValueError(f"{path.name} has no loadout '{loadout}'; it has {', '.join(names) or 'none'}")
+        # Sets that carry no loadout's name (older files) can't be told apart, so their faults are always listed.
+        file_checks(path, out, lambda title: not loadout or title == loadout or title not in names)
+        todo = [loadout] if loadout else names or [None]
+        workers = min(len(todo), os.cpu_count() or 1, 4)
+        with ThreadPoolExecutor(workers) as pool:
+            others = [pool.submit(helper, todo[k::workers]) for k in range(1, workers)]
+            parts = [judge(first, info, todo[::workers], len(names) > 1)] + [o.result() for o in others]
+    planner = ingame_build.rivals(path.parent, ingame_build.base_name(path))
+    if len(planner) > 1:
+        out.add("planner-files", "fail", None, f"{len(planner)} in-game files for one build, it gets one from its first level to the finished version: "
+                + ", ".join(p.name for p in planner), "the files beside it (tools/ingame_build.py)")
+    judged = [parts[k % workers][k // workers] for k in range(len(todo))]
+    for _, found in judged:
+        out.extend(found)
+    return finish(path, [row for row, _ in judged], out, [], partial=bool(loadout))
+
+
+def show(r: dict, everything: bool) -> None:
+    for x in r["loadouts"]:
+        res = "/".join(str(v) for v in x["resistances"].values())
+        print(f"{x['loadout']}: level {x['level']}, {x['dps']:,} DPS, resistances {res}, rarity {x['rarity']}%, mana {x['mana_in']:.0f} in "
+              f"{'an unknown amount' if x['mana_out'] is None else format(x['mana_out'], '.0f')} out" + (f", juiced boss {x['boss_time_s']} s" if x["boss_time_s"] else "")
+              + ((f" ({x['fight']['clear']['time_s']} s played out)" if x["fight"]["clear"]["killed"] else " (no kill when played out)") if x.get("fight") else "")
+              + (f", survives a {x['chaos_hit_survived']:,} chaos hit" if x["chaos_hit_survived"] else ""))
+        if x.get("buttons"):
+            print("  buttons: " + "; ".join(b["skill"] + (f" (cooldown {b['cooldown_s']:g} s)" if b["cooldown_s"] else "") for b in x["buttons"]))
+    groups: dict[tuple, list[dict]] = {}
+    for f in r["findings"]:
+        if everything or f["level"] != "info":
+            groups.setdefault((f["level"], f["id"].split("@")[0], bool(f["reason"])), []).append(f)
+    for (level, ident, excused), fs in groups.items():
+        word = "kept" if excused else level.upper() if level == "fail" else level
+        print(f"\n{word} {ident}")
+        for f in fs[:4]:
+            print(f"  {f['loadout'] + ': ' if f['loadout'] else ''}{f['what']}" + (f"\n    reason: {f['reason']}" if f["reason"] else ""))
+        if len(fs) > 4:
+            print(f"  and {len(fs) - 4} more loadouts: " + ", ".join(f["loadout"] or "" for f in fs[4:]))
+    for ident in r["unused_reasons"]:
+        print(f"\nnote: the reason for {ident} matches nothing now and can go")
+    for what in r["not_run"]:
+        print(f"\nnot run: {what}")
+    bad = [f for f in r["findings"] if f["level"] == "fail" and not f["reason"]]
+    warns = sum(f["level"] == "warn" and not f["reason"] for f in r["findings"])
+    print(f"\n{'OK' if r['ok'] else 'FAIL'}: {r['build']}: {len(bad)} to fix, {warns} to look at")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("build", type=Path)
+    ap.add_argument("--loadout")
+    ap.add_argument("--boss", default="full-juice-city", choices=sorted(set(juice_boss.PRESETS) - {"no-juice"}), help="the boss to judge against")
+    ap.add_argument("--all", action="store_true", help="also show the measured facts (info)")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    try:
+        r = check(a.build, a.loadout, a.boss)
+    except (PobError, ValueError, ET.ParseError, OSError) as e:
+        print(f"could not check {a.build.name}: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(r, indent=1, ensure_ascii=False))
+    else:
+        show(r, a.all)
+    return 0 if r["ok"] else 1
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

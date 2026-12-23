@@ -1,0 +1,822 @@
+#!/usr/bin/env python3
+"""Learn what passive nodes are worth from PoB runs, and use it to build trees faster.
+
+Every PoB measurement goes into ledgers/pob-deltas.jsonl (one row per node
+change, tagged with what the build scales). The ranker reads those rows to
+score candidate notables for a new build, so the optimiser only asks PoB about
+a shortlist instead of every reachable notable. Each run adds rows, so the
+estimates get better with use (research/curated/build-craft/tree-weighting.md,
+decision 0014).
+
+Usage:
+  python tools/tree_weights.py combine <out.jsonl>
+      sum the ledger up per context and node, without build names, for a copy that
+      ships without the ledger (data/passive-weights). Estimates stay within a rounding of the same.
+  python tools/tree_weights.py measure <build.xml|pob-code.txt> [--loadout "<name>"] [--reach 8] [--no-log]
+      learn from one build: leave-one-out on every allocated main-tree node,
+      plus add-node and add-path for every notable/keystone within --reach
+      points. Appends rows to the ledger.
+  python tools/tree_weights.py rank <build> [--loadout "<name>"] [--top 20] [--reach 10] [--ehp-weight 0.3]
+      shortlist candidate notables/keystones by estimated value per point,
+      from the ledger (similar builds weigh more), falling back to a prior
+      (stat-text tags x ladder share) where the ledger has nothing. No PoB
+      calls beyond loading the build for its context.
+  python tools/tree_weights.py optimise <build> --loadout "<name>" [--points N] [--from-nothing] [--minutes 5]
+                               [--keep "<text>"] [--free-sockets] [--write copy.xml] [--ehp-weight 0.3]
+      search a whole tree on every core (tools/tree_search.py), from the
+      build's own tree or from nothing, within a point budget. Keeps
+      resistances, Spirit, gear requirements and mana; never uses passives
+      another ascendancy unlocks. The result is loaded in PoB again and refused
+      if PoB drops a passive. Its picks are PoB-only: run them through
+      tools/build_check.py and the review checklist before proposing any.
+  python tools/tree_weights.py stages <build> [--stage "<name>" ...] [--respec-at "<name>"] [--write copy.xml]
+      the best tree of every stage at once: the last stage first, then each
+      earlier one only from the passives of the one after it, so a stage never
+      gives a passive back.
+  python tools/tree_weights.py supports <build> --loadout "<name>" [--top 8] [--lineage]
+      try every support 1.0 has in each support slot of the skills that count
+      for Full DPS, one swap at a time. Changes nothing.
+  python tools/tree_weights.py check-rank <build> [--reach 10] [--top 15]
+      honesty check: measure every candidate on a build, compare with the
+      ranker's order, report how many of the true best 5 the shortlist holds.
+
+Objective = DPS % change + ehp_weight x eHP % change (PoB FullDPS, else the
+main skill's CombinedDPS; PoB TotalEHP); optimise and stages take each percent of what
+it adds to, so halving the damage costs as much as doubling it gains. PoB can't model juice, re-hits or
+clear: final bossing calls still go through tools/juice_boss.py.
+Needs `python tools/pob_headless.py setup`. No third-party packages.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import fight_average  # noqa: E402
+import tree_path as tp  # noqa: E402
+from pob_headless import Pob, PobError, level_in  # noqa: E402
+import ledger  # noqa: E402
+import paths  # noqa: E402
+import share_code  # noqa: E402
+import weights_carry  # noqa: E402
+
+LEDGER = ledger.path("pob-deltas")
+COMBINED = ROOT / "data" / "passive-weights" / "weights.jsonl"  # the same measurements summed up, without build names
+HEATMAP_RAW = paths.raw("2026-12-23_poeninja-tree.jsonl")
+GAME_VERSION = weights_carry.GAME_VERSION
+BY = "tree_weights.py"
+
+# ---------------------------------------------------------------- context
+
+
+def slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")
+
+
+# Skill types that change which passives matter (the rest are noise for this).
+TYPE_TAGS = {"Attack", "Spell", "Projectile", "Area", "Melee", "Minion", "Bow", "Crossbow",
+             "Totem", "Trap", "Channel", "Warcry", "Herald", "Chains", "Nova", "Strike",
+             "Slam", "Grenade", "Remnant", "DamageOverTime"}
+
+
+def context_tags(ctx: dict) -> list[str]:
+    t = set()
+    if ctx.get("main_skill"):
+        t.add("skill:" + slug(ctx["main_skill"]))
+    if ctx.get("ascendancy"):
+        t.add("asc:" + slug(ctx["ascendancy"]))
+    if ctx.get("class"):
+        t.add("class:" + slug(ctx["class"]))
+    for s in ctx.get("skill_types", []):
+        if s in TYPE_TAGS:
+            t.add("type:" + s.lower())
+    dmg = ctx.get("damage", {})
+    tot = sum(dmg.values()) or 1
+    for k, v in dmg.items():
+        if v / tot >= 0.15:
+            t.add("dmg:" + k)
+    ail = ctx.get("ailment_dps", {})
+    for k, v in ail.items():
+        if v > 0:
+            t.add("ail:" + k)
+    if ctx.get("crit", 0) >= 30:
+        t.add("crit")
+    if ctx.get("minion"):
+        t.add("minion")
+    return sorted(t)
+
+
+TAG_WEIGHT = {"skill": 3.0, "asc": 2.0, "dmg": 2.0, "ail": 2.0, "crit": 1.5, "minion": 2.0}
+
+
+def sim(a: list[str], b: list[str]) -> float:
+    """Weighted Jaccard similarity of two context tag lists."""
+    sa, sb = set(a), set(b)
+    w = lambda x: TAG_WEIGHT.get(x.split(":")[0], 1.0)  # noqa: E731
+    inter = sum(w(x) for x in sa & sb)
+    union = sum(w(x) for x in sa | sb) or 1.0
+    return inter / union
+
+
+# Stat text -> what it scales (for the cold-start prior only).
+STAT_TAGS = [
+    (r"\bfire\b", ["dmg:fire"]), (r"\bcold\b", ["dmg:cold"]), (r"\blightning\b", ["dmg:lightning"]),
+    (r"\bphysical\b", ["dmg:physical"]), (r"\bchaos\b", ["dmg:chaos"]),
+    (r"\belemental\b", ["dmg:fire", "dmg:cold", "dmg:lightning"]),
+    (r"\bspells?\b|cast speed", ["type:spell"]), (r"\battacks?\b|attack speed", ["type:attack"]),
+    (r"\bprojectiles?\b", ["type:projectile"]), (r"\bbows?\b", ["type:bow"]),
+    (r"\bcrossbows?\b", ["type:crossbow"]), (r"\bminions?\b|companion", ["minion"]),
+    (r"critical", ["crit"]), (r"\bpoison", ["ail:poison"]), (r"\bbleed", ["ail:bleed"]),
+    (r"\bignite", ["ail:ignite"]), (r"area of effect", ["type:area"]), (r"\bmelee\b", ["type:melee"]),
+    (r"\btotems?\b", ["type:totem"]), (r"\bdamage over time\b", ["type:damageovertime"]),
+]
+GENERIC_DAMAGE = re.compile(r"increased damage|more damage|skill speed|\bdamage\b", re.I)
+DEFENCE = re.compile(r"maximum life|energy shield|armour|evasion|resistance|block|deflect|"
+                     r"damage taken|recoup|leech|regenerat", re.I)
+
+
+def node_tags(n: dict) -> set[str]:
+    text = " ".join(tp.stats(n)).lower()
+    t = set()
+    for pat, tags in STAT_TAGS:
+        if re.search(pat, text):
+            t.update(tags)
+    if DEFENCE.search(text):
+        t.add("defence")
+    if not t and GENERIC_DAMAGE.search(text):
+        t.add("generic")
+    return t
+
+
+# ---------------------------------------------------------------- ladder prior
+
+
+_HEAT: dict | None = None
+
+
+def heatmaps() -> dict:
+    """{(ascendancy, skill): (total, {node: share})} from the poe.ninja raw entry."""
+    global _HEAT
+    if _HEAT is None:
+        _HEAT = {}
+        if HEATMAP_RAW.exists():
+            for line in HEATMAP_RAW.read_text(encoding="utf-8").splitlines():
+                d = json.loads(line)
+                if d.get("kind") != "heatmap" or not d.get("total"):
+                    continue
+                p = d.get("params", {})
+                key = (p.get("class", ""), p.get("skills", ""))
+                _HEAT[key] = (d["total"], {int(a): c / d["total"] for a, c in d["passives"]})
+    return _HEAT
+
+
+def ladder_share(ctx: dict, node: int) -> float:
+    h = heatmaps()
+    for key in ((ctx.get("ascendancy", ""), ctx.get("main_skill", "")), (ctx.get("ascendancy", ""), ""), ("", "")):
+        if key in h:
+            return h[key][1].get(node, 0.0)
+    return 0.0
+
+
+# ---------------------------------------------------------------- ledger
+
+
+def read_ledger() -> list[dict]:
+    """Every measurement here: your own rows, and the summed-up ones when this copy has them."""
+    return [json.loads(x) for f in (*paths.parts(COMBINED), *paths.parts(LEDGER)) for x in f.open(encoding="utf-8") if x.strip()]
+
+
+def combine(rows: list[dict]) -> list[dict]:
+    """One row per context, node and kind of measurement: means and the number of runs, no build and no date."""
+    sums: dict[tuple, list[float]] = defaultdict(lambda: [0, 0.0, 0.0, 0.0])
+    names: dict[str, str] = {}
+    for r in rows:
+        if r.get("change_kind") != "passive-cluster":
+            continue
+        zero = r["method"] == "add-node-zero"
+        method = "add-path" if r["method"] == "add-path" else "add-node"
+        for key in r["nodes"] if zero else [r["key"]]:
+            s = sums[r["game_version"], r.get("pob_commit", ""), tuple(r["context"]), method, key]
+            for i, v in enumerate((1, r["delta"]["dps_pct"], r["delta"]["ehp_pct"], r["cost"]["points"])):
+                s[i] += v * r.get("runs", 1)  # a row can be a sum already
+            if not zero:
+                names[key] = r["name"]
+    return [{"game_version": v, **({"pob_commit": pob} if pob else {}), "change_kind": "passive-cluster", "key": key, "name": names.get(key, ""), "method": method, "context": list(ctx),
+             "runs": n, "cost": {"points": round(p / n, 2)}, "delta": {"dps_pct": round(d / n, 3), "ehp_pct": round(e / n, 3)}}
+            for (v, pob, ctx, method, key), (n, d, e, p) in sorted(sums.items())]
+
+
+def next_id(rows: list[dict]) -> int:
+    if LEDGER.parent != ledger.DIR:
+        return paths.new_number(ledger.OWN_DIGITS["pob-deltas"])
+    n = 0
+    for r in rows:
+        m = re.match(r"PD-(\d+)$", str(r.get("id", "")))
+        if m:
+            n = max(n, int(m.group(1)))
+    return n + 1
+
+
+class Logger:
+    def __init__(self, build_path: Path, info: dict, pob: Pob, enabled: bool = True):
+        self.enabled = enabled
+        self.rows: list[dict] = []
+        self.n = next_id(read_ledger())
+        self.head = {
+            "date": dt.date.today().isoformat(), "game_version": GAME_VERSION,
+            "build": build_path.name,
+            "build_sha1": hashlib.sha1(build_path.read_bytes()).hexdigest()[:12],
+            "pob_commit": pob.commit[:12], "evidence": ["tools/tree_weights.py"],
+            "confidence": "pob-result", "by": BY,
+        }
+        self.ctx = context_tags(info["context"])
+        self.base = info["base"]
+        self.zeros: list[str] = []
+
+    def add(self, key: int, name: str, method: str, points: int, without: dict, with_: dict, nodes=None):
+        if not self.enabled:
+            return
+        if method == "add-node" and pct(with_["dps"], without["dps"]) == 0 and pct(with_["ehp"], without["ehp"]) == 0:
+            self.zeros.append(str(key))  # one "add-node-zero" row per run keeps the ledger small
+            return
+        row = {"id": f"PD-{self.n:06d}", **self.head, "change_kind": "passive-cluster",
+               "key": str(key), "name": name, "method": method, "context": self.ctx,
+               "cost": {"points": points},
+               "baseline": {"dps": round(self.base["dps"]), "ehp": round(self.base["ehp"])},
+               "delta": {"dps_pct": pct(with_["dps"], without["dps"]),
+                         "ehp_pct": pct(with_["ehp"], without["ehp"])}}
+        if nodes:
+            row["nodes"] = [str(x) for x in nodes]
+        self.rows.append(row)
+        self.n += 1
+
+    def flush(self):
+        if self.enabled and self.zeros:
+            self.rows.append({"id": f"PD-{self.n:06d}", **self.head, "change_kind": "passive-cluster",
+                              "key": "*", "name": f"{len(self.zeros)} nodes that added nothing",
+                              "method": "add-node-zero", "context": self.ctx, "cost": {"points": 1},
+                              "baseline": {"dps": round(self.base["dps"]), "ehp": round(self.base["ehp"])},
+                              "delta": {"dps_pct": 0.0, "ehp_pct": 0.0}, "nodes": sorted(set(self.zeros), key=int)})
+            self.n += 1
+            self.zeros = []
+        if self.enabled and self.rows:
+            for r in self.rows:
+                bad = ledger.row_problems("pob-deltas", r)
+                if bad:
+                    raise SystemExit(f"pob-deltas row rejected: {bad}")
+            LEDGER.parent.mkdir(parents=True, exist_ok=True)
+            with paths.adding(LEDGER).open("a", encoding="utf-8", newline="\n") as f:
+                for r in self.rows:
+                    f.write(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n")
+            ledger.write_index()
+        n = len(self.rows)
+        self.rows = []
+        return n
+
+
+def pct(a: float, b: float) -> float:
+    """% change from b to a (what having the node adds), capped for zero bases."""
+    if b <= 0:
+        return 100.0 if a > 0 else 0.0
+    return round(max(-100.0, min(1000.0, (a / b - 1) * 100)), 3)
+
+
+# ---------------------------------------------------------------- estimates
+
+
+class Estimator:
+    """Node value per row type: % DPS and % eHP the node adds, for a context."""
+
+    K0 = 0.5  # prior weight (in similarity units) when blending with learned rows
+
+    def __init__(self, ctx: dict, rows: list[dict] | None = None, exclude_sha: str | None = None):
+        self.ctx = ctx
+        self.tags = context_tags(ctx)
+        rows = read_ledger() if rows is None else rows
+        self.node_rows: dict[str, list] = defaultdict(list)
+        self.path_rows: dict[str, list] = defaultdict(list)
+        kind_vals: dict[str, list] = defaultdict(list)
+        nodes = tp.load_tree() if not hasattr(Tree, "_nodes") else Tree._nodes
+        Tree._nodes = nodes
+        for r in rows:
+            if r.get("change_kind") != "passive-cluster" or not (counts := weights_carry.weight(r)):
+                continue  # measured on an older version that wasn't compared with today's, or where this passive works otherwise now
+            if exclude_sha and r.get("build_sha1") == exclude_sha:
+                continue
+            s = sim(self.tags, r.get("context", []))
+            if s <= 0.05:
+                continue
+            d = r["delta"]
+            s *= r.get("runs", 1) * counts
+            item = (s, d["dps_pct"], d["ehp_pct"], r["cost"]["points"])
+            if r["method"] == "add-node-zero":
+                for k in r.get("nodes", []):
+                    if one := weights_carry.weight({**r, "method": "add-node", "key": k, "nodes": []}):
+                        self.node_rows[k].append((s * one, 0.0, 0.0, 1))
+                continue
+            if r["method"] in ("leave-one-out", "add-node"):
+                self.node_rows[r["key"]].append(item)
+                n = nodes.get(int(r["key"])) if r["key"].isdigit() else None
+                if n and d["dps_pct"] > 0:
+                    kind_vals[tp.kind(n)].append(d["dps_pct"])
+            elif r["method"] == "add-path":
+                self.path_rows[r["key"]].append(item)
+        # typical DPS value of a useful node of each kind, to put the prior on the same scale
+        self.typical = {k: sorted(v)[len(v) // 2] for k, v in kind_vals.items()}
+
+    def prior(self, nodes: dict, i: int) -> tuple[float, float]:
+        nt = node_tags(nodes[i])
+        tags = set(self.tags)
+        dmg_tags = {t for t in nt if t != "defence"}
+        if dmg_tags:
+            match = len(dmg_tags & tags) / len(dmg_tags) if "generic" not in dmg_tags else 0.6
+        else:
+            match = 0.0
+        share = ladder_share(self.ctx, i)
+        typical = self.typical.get(tp.kind(nodes[i]), 3.0 if tp.kind(nodes[i]) != "small" else 0.5)
+        dps = typical * (0.6 * match + 0.4 * min(1.0, share * 1.5))
+        ehp = 2.0 if "defence" in nt else 0.0
+        return dps, ehp
+
+    def node(self, nodes: dict, i: int) -> tuple[float, float, float, str]:
+        """(dps %, ehp %, confidence, source) for one node."""
+        rows = self.node_rows.get(str(i), [])
+        pd, pe = self.prior(nodes, i)
+        if not rows:
+            return pd, pe, 0.0, "prior"
+        w = sum(r[0] for r in rows)
+        d = (sum(r[0] * r[1] for r in rows) + self.K0 * pd) / (w + self.K0)
+        e = (sum(r[0] * r[2] for r in rows) + self.K0 * pe) / (w + self.K0)
+        return d, e, w, "learned"
+
+    def path(self, nodes: dict, path: list[int]) -> tuple[float, float, float, str]:
+        target = path[-1]
+        d = e = 0.0
+        conf, src = 0.0, "prior"
+        for i in path:
+            a, b, c, s = self.node(nodes, i) if tp.kind(nodes[i]) != "attribute" else (0.0, 0.0, 0.0, "-")
+            d, e = d + a, e + b
+            if i == target:
+                conf, src = c, s
+        pr = self.path_rows.get(str(target), [])
+        if pr and src == "prior":
+            w = sum(r[0] for r in pr)
+            d = sum(r[0] * r[1] for r in pr) / w
+            e = sum(r[0] * r[2] for r in pr) / w
+            conf, src = w, "learned-path"
+        return d, e, conf, src
+
+
+# ---------------------------------------------------------------- tree helpers
+
+
+def build_file(path: str) -> Path:
+    """Accept a PoB XML or a PoB code (.txt); codes are decoded to a temp XML."""
+    p = Path(path)
+    if p.suffix.lower() == ".xml":
+        return p
+    out = Path(tempfile.gettempdir()) / "tree_weights" / (p.stem + ".xml")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(share_code.decode(p.read_text(encoding="utf-8")), encoding="utf-8", newline="")
+    return out
+
+
+class Tree:
+    def __init__(self, info: dict):
+        self.nodes = tp.load_tree() if not hasattr(Tree, "_nodes") else Tree._nodes
+        Tree._nodes = self.nodes
+        self.g = tp.main_graph(self.nodes, info["alloc"])
+        cls = info["context"]["class"]
+        starts = [i for i, n in self.nodes.items() if isinstance(n, dict) and cls in tp._vals(n.get("classesStart"))]
+        self.start = starts[0]
+        self.base_alloc = {int(x) for x in info["alloc"]}
+        self.main = {i for i in self.base_alloc if i in self.g and i != self.start}
+        # nodes not connected to the start (weapon-set points, From Nothing...): never refunded
+        self.loose = self.main - tp.connected(self.g, self.start, self.main | {self.start})
+
+    def name(self, i):
+        return tp.view(self.nodes[i]).get("name", "?")
+
+    def candidates(self, have: set[int], reach: int) -> dict[int, list[int]]:
+        """Unallocated notables/keystones within reach points: target -> path."""
+        hv = have | {self.start}
+        prev = {s: None for s in hv}
+        dist = {s: 0 for s in hv}
+        q = list(hv)
+        qi = 0
+        while qi < len(q):
+            u = q[qi]; qi += 1
+            if dist[u] >= reach:
+                continue
+            for v in self.g.get(u, ()):
+                if v not in prev:
+                    prev[v] = u
+                    dist[v] = dist[u] + 1
+                    q.append(v)
+        out = {}
+        for v in prev:
+            if v in hv or tp.kind(self.nodes[v]) not in ("notable", "keystone"):
+                continue
+            path = [v]
+            while prev[path[-1]] not in hv:
+                path.append(prev[path[-1]])
+            out[v] = list(reversed(path))
+        return out
+
+    def branch(self, have: set[int], drop: int) -> set[int]:
+        left = (have | {self.start}) - {drop}
+        keep = tp.connected(self.g, self.start, left)
+        return have - keep - self.loose
+
+
+def objective(m: dict, base: dict, ehp_w: float) -> float:
+    return pct(m["dps"], base["dps"]) + ehp_w * pct(m["ehp"], base["ehp"])
+
+
+def res_ok(m: dict, base: dict) -> bool:
+    return all(m[k] >= min(75, base[k]) for k in ("fire_res", "cold_res", "lightning_res"))
+
+
+# ---------------------------------------------------------------- commands
+
+
+def open_loadout(pob: Pob, path: Path, loadout: str | None, level: int | None = None) -> dict:
+    info = pob.load(path)
+    names = pob.loadouts()
+    if loadout:
+        if loadout not in names:
+            sys.exit(f"{path.name} has no loadout '{loadout}'; it has {', '.join(names) or 'none'}")
+        return {**pob.loadout(loadout, level), "alloc": [n["id"] for n in pob.view()["nodes"] if not n.get("granted")]}
+    if len(names) > 1:
+        print(f"note: {path.name} has {len(names)} loadouts and none was named, so this is the one it was saved on. Use --loadout.", file=sys.stderr)
+    return info
+
+
+def cmd_measure(pob: Pob, path: Path, reach: int, log: bool, loadout: str | None = None) -> int:
+    info = open_loadout(pob, path, loadout)
+    t = Tree(info)
+    L = Logger(path, info, pob, log)
+    base = info["base"]
+    for i in sorted(t.main):
+        if tp.kind(t.nodes[i]) == "attribute":
+            continue
+        m = pob.eval(remove=[i])
+        L.add(i, t.name(i), "leave-one-out", 1, m, base)
+    for target, path_ in sorted(t.candidates(t.main, reach).items()):
+        m_path = pob.eval(add=path_)
+        if len(path_) > 1:
+            m_pre = pob.eval(add=path_[:-1])
+            L.add(target, t.name(target), "add-node", 1, m_pre, m_path)
+        else:
+            L.add(target, t.name(target), "add-node", 1, base, m_path)
+    n = L.flush()
+    print(f"{path.name}: {info['context']['main_skill']} {info['context']['ascendancy']}; "
+          f"{pob.evals} PoB evals, {n} ledger rows")
+    return n
+
+
+def ranked(est: Estimator, t: Tree, have: set[int], reach: int, ehp_w: float):
+    out = []
+    for target, path_ in t.candidates(have, reach).items():
+        d, e, conf, src = est.path(t.nodes, path_)
+        out.append(((d + ehp_w * e) / len(path_), target, path_, d, e, conf, src))
+    out.sort(key=lambda x: -x[0])
+    return out
+
+
+def cmd_rank(pob: Pob, path: Path, top: int, reach: int, ehp_w: float, loadout: str | None = None) -> None:
+    info = open_loadout(pob, path, loadout)
+    t = Tree(info)
+    est = Estimator(info["context"])
+    print(f"{info['context']['main_skill']} {info['context']['ascendancy']}; context {context_tags(info['context'])}")
+    print(f"{'score/pt':>8} {'pts':>3} {'dps%':>6} {'ehp%':>6} {'conf':>5} source       node")
+    for s, target, path_, d, e, conf, src in ranked(est, t, t.main, reach, ehp_w)[:top]:
+        print(f"{s:8.2f} {len(path_):3d} {d:6.1f} {e:6.1f} {conf:5.1f} {src:12} {tp.describe(t.nodes, target)}")
+
+
+def cmd_check_rank(pob: Pob, path: Path, reach: int, top: int, ehp_w: float, loadout: str | None = None) -> dict:
+    info = open_loadout(pob, path, loadout)
+    t = Tree(info)
+    sha = hashlib.sha1(path.read_bytes()).hexdigest()[:12]
+    est = Estimator(info["context"], exclude_sha=sha)  # never grade on rows from this build
+    base = info["base"]
+    r = ranked(est, t, t.main, reach, ehp_w)
+    truth = []
+    for s, target, path_, *_ in r:
+        m = pob.eval(add=path_)
+        truth.append((objective(m, base, ehp_w) / len(path_), target))
+    truth.sort(key=lambda x: -x[0])
+    best5 = {x[1] for x in truth[:5]}
+    short = {x[1] for x in r[:top]}
+    hit = len(best5 & short)
+    order = {x[1]: k for k, x in enumerate(truth)}
+    ranks = [order[x[1]] for x in r]
+    n = len(ranks)
+    rho = 1 - 6 * sum((k - v) ** 2 for k, v in enumerate(ranks)) / (n * (n * n - 1)) if n > 2 else float("nan")
+    learned = sum(1 for x in r[:top] if x[6] != "prior")
+    res = {"build": path.name, "candidates": n, "best5_in_shortlist": hit, "top": top,
+           "spearman": round(rho, 3), "shortlist_learned": learned}
+    print(json.dumps(res))
+    return res
+
+
+def values(given: list[str] | None) -> dict[str, float]:
+    """--value "Curse Duration=0.2" as {"Curse Duration": 0.2}."""
+    out = {}
+    for x in given or []:
+        words, _, worth = x.rpartition("=")
+        try:
+            out[words.strip()] = float(worth)
+        except ValueError:
+            words = ""
+        if not words.strip():
+            sys.exit(f'--value {x!r}: write "<effect>=<score for 1% more of it>", such as "Curse Duration=0.2"')
+    return out
+
+
+def with_conditions(path: Path, loadout: str | None, level: int | None, wanted: list[str] | None, folder: str) -> tuple[Path, list[str]]:
+    """The build with the settings it always meets ticked, and those asked for by label: (the copy, or the build itself; what was turned on)."""
+    import tree_search as ts
+    tidy = Path(folder) / "tidy" / path.name
+    tidy.parent.mkdir()
+    path = tidy if ts.drop_old_choices(path, tidy) else path
+    with Pob() as pob:
+        info = open_loadout(pob, path, loadout, level)
+        on = ts.met(pob, info)
+        off = pob.conditions()["options"]
+    for text in wanted or []:
+        hit = [o for o in off if text.lower() in o["label"].lower()]
+        exact = [o for o in hit if text.lower().rstrip("?:") == o["label"].lower().rstrip("?:")]
+        if len(exact or hit) != 1:
+            sys.exit(f"--on {text!r} fits {len(hit)} settings that are off" + (": " + "; ".join(o["label"] for o in hit[:8]) if hit else ""))
+        on[(exact or hit)[0]["var"]] = ((exact or hit)[0]["label"], "you asked for it")
+    if not on:
+        return path, []
+    copy = Path(folder) / path.name
+    ts.turn_on(path, copy, loadout, list(on))
+    return copy, [f"{label} ({why})" for label, why in on.values()]
+
+
+PROOF = 6   # seconds kept back for loading the result in PoB
+
+
+def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
+    """Search a whole tree on every core (tools/tree_search.py) and prove the result in PoB before showing it."""
+    import tree_search as ts
+    t0 = time.time()
+    if a.write and Path(a.write).resolve() == path.resolve():
+        sys.exit("the result goes in a copy, never over the build itself")
+    work = tempfile.TemporaryDirectory()
+    ticked, on = with_conditions(path, a.loadout, a.level, a.on, work.name)
+    with ts.Workers(ticked, a.loadout, a.level) as w:
+        info, sha = w.info, hashlib.sha1(path.read_bytes()).hexdigest()[:12]
+        L = Logger(path, info, w.pobs[0], not a.no_log and not w.pobs[0].rule)
+        est = Estimator(info["context"], exclude_sha=sha if a.holdout else None)
+        logged = []
+
+        def log(tree: set[int], tries: list[list[int]]) -> None:
+            if logged or not L.enabled:
+                return  # the first round is new knowledge; later ones repeat it on trees nobody will play
+            logged.append(True)
+            scope = search.first | search.fixed_sets
+            before, *after = w.measure([tree | search.fixed_sets] + [tree | set(p) | search.fixed_sets for p in tries], scope)
+            for p, m in zip(tries, after):
+                L.add(p[-1], tp.view(search.nodes[p[-1]]).get("name", "?"), "add-node" if len(p) == 1 else "add-path", len(p), before, m,
+                      nodes=None if len(p) == 1 else p)
+
+        search = ts.Search(w, est, points=a.points, reach=a.reach, ehp_weight=a.ehp_weight, shortlist=a.shortlist, keep=a.keep,
+                           value=values(a.value), from_nothing=a.from_nothing, life_floor=a.life_floor, life_goal=a.life_goal, extra_mana=a.extra_mana, bolts=a.bolts, ban=a.ban, free_sockets=a.free_sockets, seed=a.seed, say=lambda line: print(line, file=sys.stderr), log=log)
+        got = search.run(max(1.0, a.minutes * 60 - (time.time() - t0) - PROOF))  # the time asked for covers opening and proving too
+        proved = ts.prove(search, ticked, a.loadout, got, Path(a.write) if a.write else None)
+        waiting = search.waiting(got["tree"])
+        rows = L.flush()
+    work.cleanup()
+    base, tree, nodes = search.base, got["tree"], search.nodes
+    say = lambda ids: [f"{tp.describe(nodes, i)}" for i in sorted(ids, key=lambda i: (tp.kind(nodes[i]) != "keystone", tp.kind(nodes[i]) != "notable", i))]
+    res = {"build": path.name, "loadout": a.loadout, "points": len(tree), "budget": search.points, "score": round(got["score"], 2),
+           "dps": [round(base["dps"]), round(proved["dps"])], "ehp": [round(base["ehp"]), round(proved["ehp"])],
+           "mana_net": [round(search.mana(base), 1), round(search.mana(proved), 1)],
+           "missing": search.shortfall(proved, search.first), "add": sorted(tree - search.first), "remove": sorted(search.first - tree),
+           "turned_on": on, "waiting_for_a_setting": waiting, "kept_for_you_to_judge": search.quiet, "checks": got["checks"], "progress": got["progress"], "seconds": round(time.time() - t0), "stopped": got["stopped"], "ledger_rows": rows}
+    print(f"{path.name}, {a.loadout or 'its active loadout'}: DPS {base['dps']:,.0f} to {proved['dps']:,.0f} ({pct(proved['dps'], base['dps']):+.1f}%), "
+          f"effective life {base['ehp']:,.0f} to {proved['ehp']:,.0f} ({pct(proved['ehp'], base['ehp']):+.1f}%), {len(tree)} of {search.points} points")
+    print(f"Proved: PoB loads this tree with every passive connected and shows these numbers. {got['checks']} trees measured in {res['seconds']} s; stopped: {got['stopped']}.")
+    for line in on:
+        print(f"turned on in PoB for both numbers, as the build always meets it or you asked: {line}")
+    if res["missing"]:
+        print(f"NOT FINISHED: it still lacks {res['missing']}")
+    for word, ids in (("take", tree - search.first), ("give back", search.first - tree)):
+        travel = [i for i in ids if tp.kind(nodes[i]) == "attribute"]
+        print(f"{word} {len(ids)} ({len(travel)} attribute passives among them):")
+        for line in say(set(ids) - set(travel)):
+            print(f"  {line}")
+    if search.sockets and not a.free_sockets:
+        print(f"{len(search.sockets)} jewel sockets stayed as they are. --free-sockets lets it give one back when its path costs more than the jewel gives.")
+    for i, line in search.quiet.items():
+        print(f"kept, PoB can't judge it: {line} ({i})")
+    for line in search.uncounted(search.first - tree):
+        print(f"given back, and PoB doesn't count all it does: {line}")
+    if waiting:
+        print("Not counted, because a setting is off. If the build really does one of these, turn it on with --on:")
+    for setting, names in waiting.items():
+        print(f"  {setting} {', '.join(names)}")
+    if a.write:
+        print(f"Written to {a.write}. Run tools/build_check.py on it.")
+    if a.out:
+        Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
+    return res
+
+
+def support_rows(group: dict, allowed: dict[str, str], base: dict, measure, ehp_weight: float = 0.3) -> dict:
+    """Each allowed support (name -> family) tried in each support slot of one socket group, one swap at a time.
+
+    group: one of Pob.describe()["groups"]. measure: a list of changes for Pob.swap -> a list of metrics (None where PoB failed).
+    {"skill", "tried", "swaps": [{"score", "old", "new", "dps_pct", "ehp_pct", "mana_ps"}], best first}
+    """
+    import support_check as sc
+    gems = group["gems"]
+    main = next(g["name"] for g in gems if not g.get("support") and g.get("enabled", True))
+    active, bodies = sc.load(sc.DEFAULT_SRC)
+    families = [allowed.get(g["name"], g["name"]) for g in gems]
+    tries = [(k, g["name"], n) for k, g in enumerate(gems, 1) if g.get("support") for n, family in allowed.items()
+             if n != g["name"] and family not in families[:k - 1] + families[k:] and not sc.blocked_by(n, bodies.get(n, ""), active.get(main) or set())]
+    got = measure([{"gems": [{"group": group["index"], "index": k, "name": n}]} for k, _, n in tries])
+    swaps = [{"score": round(objective(m, base, ehp_weight), 2), "old": old, "new": new, "dps_pct": pct(m["dps"], base["dps"]),
+              "ehp_pct": pct(m["ehp"], base["ehp"]), "mana_ps": round(m["mana_cost_ps"] - base["mana_cost_ps"], 1)}
+             for m, (_, old, new) in zip(got, tries) if m and res_ok(m, base)]
+    return {"skill": main, "tried": len(tries), "swaps": sorted(swaps, key=lambda x: -x["score"])}
+
+
+def supports_on(pob: Pob, group: int, allowed: dict[str, str], base: dict, ehp_weight: float = 0.3) -> dict:
+    """support_rows for one socket group, by its number, of a build that is already open in one PoB."""
+    def measure(changes):
+        out = []
+        for c in changes:
+            try:
+                out.append(pob.swap(**c))
+            except PobError:
+                out.append(None)
+        return out
+    return support_rows(next(g for g in pob.describe()["groups"] if g["index"] == group), allowed, base, measure, ehp_weight)
+
+
+def try_supports(path: Path, loadout: str | None = None, level: int | None = None, ehp_weight: float = 0.3, lineage: bool = False) -> dict:
+    """support_rows for every skill that counts for Full DPS, with every support 1.0 has, on every core: {"base": metrics, "skills": [rows]}."""
+    import mana_fix as mf
+    w = mf.Workers(min(os.cpu_count() or 1, 8), str(path), loadout, level)
+    try:
+        allowed = mf.support_gems(3, lineage, False)
+        groups = [g for g in w.pobs[0].describe()["groups"] if g["enabled"] and (g["full_dps"] or g["main"])
+                  and any(not x.get("support") and x.get("enabled", True) for x in g["gems"])]
+        return {"base": w.base, "skills": [support_rows(g, allowed, w.base, w.map, ehp_weight) for g in groups]}
+    finally:
+        w.close()
+
+
+def cmd_supports(path: Path, a: argparse.Namespace) -> None:
+    got = try_supports(path, a.loadout, a.level, a.ehp_weight, a.lineage)
+    for skill in got["skills"]:
+        print(f"{skill['skill']}: {skill['tried']} swaps tried")
+        for x in skill["swaps"][:a.top]:
+            print(f"  {x['score']:+6.1f}  {x['old']} -> {x['new']}: DPS {x['dps_pct']:+.1f}%, effective life {x['ehp_pct']:+.1f}%, mana cost {x['mana_ps']:+.0f} a second")
+    print("PoB sees damage on one enemy. Judge each by the job the old support does (clear, reach, triggers, life), and run tools/build_check.py on the result.")
+
+
+def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
+    """The best tree of every stage, where each stage only adds to the one before.
+
+    Works backwards: a stage may use only the passives of the stage after it, so nothing is ever given back.
+    """
+    import tree_search as ts
+    with Pob() as pob:
+        pob.load(path)
+        names = pob.loadouts()
+        wanted = a.stage or [n for n in names if level_in(n)]
+        missing = [n for n in wanted + ([a.respec_at] if a.respec_at else []) if n not in names]
+        if missing or not wanted:
+            sys.exit(f"{path.name} has no loadout {missing or 'with a level in its name'}; it has {', '.join(names) or 'none'}")
+        order = sorted(wanted, key=lambda n: (level_in(n) or 101, wanted.index(n)))
+    if a.write and Path(a.write).resolve() == path.resolve():
+        sys.exit("the result goes in a copy, never over the build itself")
+    work = tempfile.TemporaryDirectory()
+    rows, after, later, source = [], None, None, path
+    for name in reversed(order):
+        source, on = with_conditions(source, name, None, a.on, tempfile.mkdtemp(dir=work.name))
+        with ts.Workers(source, name) as w:
+            est = Estimator(w.info["context"])
+            inside = after if after is not None and later != a.respec_at else None
+            search = ts.Search(w, est, reach=a.reach, ehp_weight=a.ehp_weight, value=values(a.value), keep=a.keep, inside=inside, life_floor=a.life_floor, life_goal=a.life_goal, extra_mana=a.extra_mana, bolts=a.bolts,
+                               from_nothing=inside is not None, seed=a.seed)
+            got = search.run(a.minutes * 60)
+            written = Path(work.name) / f"{len(rows)}.xml"  # each stage goes on top of the one before
+            m = ts.prove(search, source, name, got, written)
+            source = written
+            rows.append({"loadout": name, "points": len(got["tree"]), "budget": search.points, "dps": [round(search.base["dps"]), round(m["dps"])],
+                         "ehp": [round(search.base["ehp"]), round(m["ehp"])], "missing": search.shortfall(m, search.first)})
+            after, later = got["tree"], name
+            for line in on:
+                print(f"{name}: turned on in PoB for both numbers, as the build always meets it or you asked: {line}")
+            print(f"{name}: {len(after)} of {search.points} points, DPS {search.base['dps']:,.0f} to {m['dps']:,.0f} ({pct(m['dps'], search.base['dps']):+.0f}%), "
+                  f"effective life {pct(m['ehp'], search.base['ehp']):+.0f}%" + (f"; still lacks {rows[-1]['missing']}" if rows[-1]["missing"] else ""), flush=True)
+    if a.write:
+        shutil.copyfile(source, a.write)
+    work.cleanup()
+    print("Every stage only adds to the one before" + (f", except one respec into '{a.respec_at}'" if a.respec_at else "") + ". "
+          + (f"Written to {a.write}. Run tools/build_check.py on it." if a.write else "Nothing was written: use --write copy.xml to keep it."))
+    return list(reversed(rows))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("combine"); p.add_argument("out", type=Path)
+    p = sub.add_parser("measure"); p.add_argument("build", nargs="+"); p.add_argument("--reach", type=int, default=8)
+    p.add_argument("--no-log", action="store_true")
+    p = sub.add_parser("rank"); p.add_argument("build"); p.add_argument("--top", type=int, default=20)
+    p.add_argument("--reach", type=int, default=10); p.add_argument("--ehp-weight", type=float, default=0.3)
+    p = sub.add_parser("check-rank"); p.add_argument("build", nargs="+"); p.add_argument("--top", type=int, default=15)
+    p.add_argument("--reach", type=int, default=10); p.add_argument("--ehp-weight", type=float, default=0.3)
+    p = sub.add_parser("optimise"); p.add_argument("build")
+    p.add_argument("--points", type=int, help="passive points to spend on the main tree (default: as many as it spends now)")
+    p.add_argument("--from-nothing", action="store_true", help="build the tree anew; only jewel sockets and passives PoB can't judge stay")
+    p.add_argument("--minutes", type=float, default=5, help="how long the whole command may take; it stops sooner when nothing helps")
+    p.add_argument("--free-sockets", action="store_true", help="jewel sockets may go too, when their path is worth more elsewhere (never one whose jewel has a radius)")
+    p.add_argument("--keep", action="append", metavar="TEXT", help="never give back passives whose name or text holds this; may repeat")
+    fight_average.option(p)
+    p.add_argument("--ban", action="append", metavar="TEXT", help="never take passives whose name or text holds this, such as one PoB values and the game doesn't; may repeat")
+    p.add_argument("--value", action="append", metavar='"EFFECT=SCORE"', help="score for 1%% more of an effect PoB doesn't count, such as "
+                   '"Curse Duration=0.2" (1 point is worth 1%% DPS); may repeat')
+    p.add_argument("--write", metavar="COPY.xml", help="write the build with the new tree here; the build itself is never changed")
+    p.add_argument("--shortlist", type=int, default=40); p.add_argument("--reach", type=int, default=7)
+    p.add_argument("--ehp-weight", type=float, default=0.3); p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--no-log", action="store_true"); p.add_argument("--out", help="also save the result as JSON")
+    p.add_argument("--holdout", action="store_true", help="ignore ledger rows from this same build (benchmarks)")
+    p = sub.add_parser("supports"); p.add_argument("build"); p.add_argument("--top", type=int, default=8)
+    p.add_argument("--ehp-weight", type=float, default=0.3); p.add_argument("--lineage", action="store_true", help="try lineage supports too")
+    p = sub.add_parser("stages"); p.add_argument("build")
+    p.add_argument("--stage", action="append", metavar="LOADOUT", help="a loadout that is a stage; may repeat (default: every one with a level in its name)")
+    p.add_argument("--respec-at", metavar="LOADOUT", help="this stage may start from a whole new tree: the one full respec a campaign may have")
+    p.add_argument("--minutes", type=float, default=2, help="for each stage")
+    p.add_argument("--write", metavar="COPY.xml"); p.add_argument("--keep", action="append"); p.add_argument("--value", action="append")
+    p.add_argument("--reach", type=int, default=7); p.add_argument("--ehp-weight", type=float, default=0.3); p.add_argument("--seed", type=int, default=1)
+    for name in ("optimise", "stages"):
+        sub.choices[name].add_argument("--life-floor", type=float, default=0.9, help="the least effective life to end with, as a share of today's (default 0.9)")
+        sub.choices[name].add_argument("--life-goal", type=float, default=0, metavar="N", help="effective life to aim for: worth much more until there than past it (a high --ehp-weight has no such end)")
+        sub.choices[name].add_argument("--extra-mana", type=float, default=0, metavar="N", help="mana a second it may count on that PoB doesn't show, such as a flask's (quick_build.py works it out)")
+        sub.choices[name].add_argument("--on", action="append", metavar="SETTING", help="also turn on this PoB setting, by its label; may repeat")
+        sub.choices[name].add_argument("--bolts", action="store_true", help="value extra crossbow bolts as if all hit one enemy; PoB counts one (T-0038 not run)")
+    for name in ("measure", "rank", "check-rank", "optimise", "supports"):
+        sub.choices[name].add_argument("--loadout", help="the loadout to work on, by its name in PoB")
+        sub.choices[name].add_argument("--level", type=int, help="character level, when the loadout's name gives none")
+    a = ap.parse_args()
+    if getattr(a, "average", None):
+        return fight_average.again(main, a)
+    if a.cmd == "combine":
+        rows = combine(read_ledger())
+        a.out.write_text("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows), encoding="utf-8", newline="\n")
+        print(f"{len(rows)} rows in {a.out}")
+        return 0
+    if a.cmd in ("optimise", "stages"):
+        import toolkit
+        toolkit.turn(f"tree_weights.py {a.cmd} {a.build}")
+    try:
+        if a.cmd == "stages":
+            cmd_stages(build_file(a.build), a)
+            return 0
+        if a.cmd in ("optimise", "supports"):
+            path = build_file(a.build)
+            with Pob() as pob:
+                open_loadout(pob, path, a.loadout, a.level)
+            (cmd_optimise if a.cmd == "optimise" else cmd_supports)(path, a)
+            return 0
+        with Pob() as pob:
+            if a.cmd == "measure":
+                for b in a.build:
+                    pob.evals = 0
+                    cmd_measure(pob, build_file(b), a.reach, not a.no_log, a.loadout)
+            elif a.cmd == "rank":
+                cmd_rank(pob, build_file(a.build), a.top, a.reach, a.ehp_weight, a.loadout)
+            elif a.cmd == "check-rank":
+                for b in a.build:
+                    cmd_check_rank(pob, build_file(b), a.reach, a.top, a.ehp_weight, a.loadout)
+    except PobError as e:
+        sys.exit(str(e))
+    return 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

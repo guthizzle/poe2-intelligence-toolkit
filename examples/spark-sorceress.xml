@@ -1,0 +1,369 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An example for trying the tools: made up, not a tested or recommended build. -->
+<PathOfBuilding2>
+	<Build level="92" className="Sorceress" ascendClassName="None" targetVersion="0_1" viewMode="TREE" mainSocketGroup="1" characterLevelAutoMode="false" />
+	<Tree activeSpec="1">
+		<Spec title="Campaign (lvl 65)" treeVersion="1_0" classId="7" ascendClassId="0" nodes="1433,1755,3823,4061,4140,4623,4725,4739,4847,5088,6294,8821,10192,11736,13537,14294,14934,16596,18651,18845,19125,19240,22314,22821,23382,26905,27491,28975,29432,29502,30979,31238,33254,34058,34493,36286,36302,38535,39130,41965,43893,44299,44495,44733,45885,45918,46358,47168,48530,48565,49455,49537,49593,50104,51184,52429,53975,54447,54521,55101,55104,56935,57710,58016,58930,59093,59362,59376,60230,62677,63863,65328">
+			<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes="1433,4140,19240,23382,30979,31238,34058,44495,44733,45885,46358,47168,50104,54521,56935,57710,59093,59362,59376,62677" /></Overrides>
+		</Spec>
+		<Spec title="Maps (lvl 80)" treeVersion="1_0" classId="7" ascendClassId="0" nodes="296,1433,1755,2254,2344,3215,3823,4061,4140,4623,4725,4739,4847,5088,6294,8821,10192,10295,11672,11736,12992,13537,14033,14294,14934,15408,16485,16596,17057,17505,18651,18845,19125,19240,22314,22821,23382,26905,27491,27785,28774,28975,29432,29502,30979,31238,33254,34006,34058,34493,36286,36293,36302,36994,38535,39130,40783,41130,41965,43893,44299,44495,44733,45497,45885,45918,46358,47168,47307,48030,48530,48565,49455,49537,49593,50104,51184,52429,53975,54447,54521,55101,55104,55708,56935,57710,58016,58930,59093,59362,59376,60230,62436,62677,63863,65328">
+			<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes="1433,4140,11672,19240,23382,30979,31238,34058,40783,44495,44733,45885,46358,47168,50104,54521,56935,57710,59093,59362,59376,62677" /></Overrides>
+		</Spec>
+		<Spec title="Endgame (lvl 92)" treeVersion="1_0" classId="7" ascendClassId="0" nodes="296,1433,1543,1755,2254,2344,3215,3823,4061,4140,4623,4725,4739,4847,5088,6294,8631,8821,9642,10192,10295,11672,11736,11873,12992,13359,13537,14033,14096,14294,14666,14934,15408,16485,16596,17025,17057,17505,18651,18845,19125,19240,22314,22821,23382,24483,26905,27491,27785,28774,28975,29432,29502,30979,31238,32660,33254,34006,34058,34493,36286,36293,36302,36994,37279,38105,38535,39130,40783,41130,41669,41965,41972,43893,44293,44299,44455,44495,44733,45497,45885,45918,46358,47168,47307,48030,48530,48565,49455,49537,49593,50104,50150,51184,52429,53975,54447,54521,55101,55104,55708,56649,56935,57710,58016,58930,59093,59362,59376,60230,62436,62677,63863,65328">
+			<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes="1433,4140,11672,19240,23382,30979,31238,34058,40783,44495,44733,45885,46358,47168,50104,54521,56935,57710,59093,59362,59376,62677" /></Overrides>
+		</Spec>
+	</Tree>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Campaign (lvl 65)">
+			<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">
+				<Gem nameSpec="Spark" level="14" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Controlled Destruction" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Elemental Penetration" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Considered Casting" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Elemental Focus" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+			</Skill>
+			<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">
+				<Gem nameSpec="Orb of Storms" level="14" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+			</Skill>
+		</SkillSet>
+		<SkillSet id="2" title="Maps (lvl 80)">
+			<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">
+				<Gem nameSpec="Spark" level="18" quality="20" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Controlled Destruction" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Elemental Penetration" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Considered Casting" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Elemental Focus" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+			</Skill>
+			<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">
+				<Gem nameSpec="Orb of Storms" level="18" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+			</Skill>
+		</SkillSet>
+		<SkillSet id="3" title="Endgame (lvl 92)">
+			<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">
+				<Gem nameSpec="Spark" level="20" quality="20" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Controlled Destruction" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Elemental Penetration" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Considered Casting" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+				<Gem nameSpec="Elemental Focus" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+			</Skill>
+			<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">
+				<Gem nameSpec="Orb of Storms" level="20" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" />
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Items activeItemSet="1">
+		<Item id="1">
+Rarity: RARE
+Learner Song
+Dueling Wand
+Item Level: 62
+Quality: 0
+Implicits: 0
++2 to Level of all Lightning Spell Skills
+20% increased Critical Spell Damage Bonus
+16% increased Cast Speed
+		</Item>
+		<Item id="2">
+Rarity: RARE
+Learner Ward
+Hallowed Focus
+Item Level: 62
+Quality: 0
+Implicits: 0
+60% increased Energy Shield
++40 to maximum Energy Shield
++20% to Fire Resistance
+		</Item>
+		<Item id="3">
+Rarity: RARE
+Learner Crown
+Magus Tiara
+Item Level: 62
+Quality: 0
+Implicits: 0
++80 to maximum Life
++40 to maximum Energy Shield
++20% to Fire Resistance
++20% to Cold Resistance
++20% to Lightning Resistance
+		</Item>
+		<Item id="4">
+Rarity: RARE
+Learner Coat
+Havoc Raiment
+Item Level: 62
+Quality: 0
+Implicits: 0
++90 to maximum Life
+60% increased Energy Shield
++20% to Fire Resistance
++20% to Cold Resistance
++20% to Lightning Resistance
+		</Item>
+		<Item id="5">
+Rarity: RARE
+Learner Hold
+Adorned Gloves
+Item Level: 62
+Quality: 0
+Implicits: 0
++70 to maximum Life
+14% increased Rarity of Items found
++20% to Fire Resistance
++20% to Cold Resistance
+		</Item>
+		<Item id="6">
+Rarity: RARE
+Learner Stride
+Elaborate Sandals
+Item Level: 62
+Quality: 0
+Implicits: 0
+25% increased Movement Speed
++70 to maximum Life
++20% to Fire Resistance
++20% to Cold Resistance
++20% to Lightning Resistance
+		</Item>
+		<Item id="7">
+Rarity: RARE
+Learner Charm
+Stellar Amulet
+Item Level: 62
+Quality: 0
+Implicits: 1
++6 to all Attributes
++70 to maximum Life
++1 to Level of all Spell Skills
++20 to Intelligence
+12% increased Rarity of Items found
+		</Item>
+		<Item id="8">
+Rarity: RARE
+Learner Loop
+Gold Ring
+Item Level: 62
+Quality: 0
+Implicits: 1
+12% increased Rarity of Items found
++70 to maximum Life
+14% increased Rarity of Items found
++20% to Fire Resistance
++20% to Cold Resistance
++20% to Lightning Resistance
+		</Item>
+		<Item id="9">
+Rarity: RARE
+Learner Turn
+Gold Ring
+Item Level: 62
+Quality: 0
+Implicits: 1
+12% increased Rarity of Items found
++70 to maximum Mana
+14% increased Rarity of Items found
++20% to Fire Resistance
++20% to Cold Resistance
++20% to Lightning Resistance
+		</Item>
+		<Item id="10">
+Rarity: RARE
+Learner Cord
+Utility Belt
+Item Level: 62
+Quality: 0
+Implicits: 1
+20% of Flask Recovery applied Instantly
++90 to maximum Life
++20% to Fire Resistance
++20% to Cold Resistance
++28% to Lightning Resistance
+		</Item>
+		<Item id="11">
+Rarity: RARE
+Example Song
+Runic Fork
+Item Level: 75
+Quality: 20
+Implicits: 0
++3 to Level of all Lightning Spell Skills
+Gain 25% of Damage as Extra Cold Damage
+50% increased Critical Hit Chance for Spells
+22% increased Cast Speed
+		</Item>
+		<Item id="12">
+Rarity: RARE
+Example Ward
+Druidic Focus
+Item Level: 75
+Quality: 20
+Implicits: 0
+80% increased Energy Shield
++60 to maximum Energy Shield
+20% increased Cast Speed
+25% increased Critical Spell Damage Bonus
++30% to Fire Resistance
+		</Item>
+		<Item id="13">
+Rarity: RARE
+Example Crown
+Skycrown Tiara
+Item Level: 75
+Quality: 20
+Implicits: 0
++110 to maximum Life
++50 to maximum Energy Shield
+15% increased Rarity of Items found
++28% to Fire Resistance
++28% to Cold Resistance
++28% to Lightning Resistance
+		</Item>
+		<Item id="14">
+Rarity: RARE
+Example Coat
+Vile Robe
+Item Level: 75
+Quality: 20
+Implicits: 0
++140 to maximum Life
+90% increased Energy Shield
++70 to maximum Energy Shield
++30% to Fire Resistance
++30% to Cold Resistance
++30% to Lightning Resistance
+		</Item>
+		<Item id="15">
+Rarity: RARE
+Example Hold
+Grim Gloves
+Item Level: 75
+Quality: 20
+Implicits: 0
++100 to maximum Life
+70% increased Energy Shield
+16% increased Rarity of Items found
++28% to Fire Resistance
++28% to Lightning Resistance
+		</Item>
+		<Item id="16">
+Rarity: RARE
+Example Stride
+Bound Sandals
+Item Level: 75
+Quality: 20
+Implicits: 0
+30% increased Movement Speed
++100 to maximum Life
++40 to maximum Energy Shield
++28% to Fire Resistance
++28% to Cold Resistance
++28% to Lightning Resistance
+		</Item>
+		<Item id="17">
+Rarity: RARE
+Example Charm
+Stellar Amulet
+Item Level: 75
+Quality: 20
+Implicits: 1
++6 to all Attributes
++100 to maximum Life
+30% increased Spell Damage
+16% increased Rarity of Items found
++2 to Level of all Spell Skills
++28 to Intelligence
+15% increased Rarity of Items found
+		</Item>
+		<Item id="18">
+Rarity: RARE
+Example Loop
+Gold Ring
+Item Level: 75
+Quality: 20
+Implicits: 1
+14% increased Rarity of Items found
++100 to maximum Life
+30% increased Lightning Damage
+16% increased Rarity of Items found
+15% increased Rarity of Items found
+17% increased Cast Speed
++22% to Fire Resistance
+		</Item>
+		<Item id="19">
+Rarity: RARE
+Example Turn
+Gold Ring
+Item Level: 75
+Quality: 20
+Implicits: 1
+14% increased Rarity of Items found
++100 to maximum Mana
+30% increased Lightning Damage
+16% increased Rarity of Items found
+15% increased Rarity of Items found
+17% increased Cast Speed
++22% to Cold Resistance
+		</Item>
+		<Item id="20">
+Rarity: RARE
+Example Cord
+Utility Belt
+Item Level: 75
+Quality: 20
+Implicits: 1
+20% of Flask Recovery applied Instantly
++120 to maximum Life
++80 to maximum Mana
++28% to Fire Resistance
++28% to Cold Resistance
++28% to Lightning Resistance
+		</Item>
+		<ItemSet id="1" title="Campaign (lvl 65)">
+			<Slot name="Weapon 1" itemId="1" />
+			<Slot name="Weapon 2" itemId="2" />
+			<Slot name="Helmet" itemId="3" />
+			<Slot name="Body Armour" itemId="4" />
+			<Slot name="Gloves" itemId="5" />
+			<Slot name="Boots" itemId="6" />
+			<Slot name="Amulet" itemId="7" />
+			<Slot name="Ring 1" itemId="8" />
+			<Slot name="Ring 2" itemId="9" />
+			<Slot name="Belt" itemId="10" />
+		</ItemSet>
+		<ItemSet id="2" title="Maps (lvl 80)">
+			<Slot name="Weapon 1" itemId="11" />
+			<Slot name="Weapon 2" itemId="12" />
+			<Slot name="Helmet" itemId="13" />
+			<Slot name="Body Armour" itemId="14" />
+			<Slot name="Gloves" itemId="15" />
+			<Slot name="Boots" itemId="16" />
+			<Slot name="Amulet" itemId="17" />
+			<Slot name="Ring 1" itemId="18" />
+			<Slot name="Ring 2" itemId="19" />
+			<Slot name="Belt" itemId="20" />
+		</ItemSet>
+		<ItemSet id="3" title="Endgame (lvl 92)">
+			<Slot name="Weapon 1" itemId="11" />
+			<Slot name="Weapon 2" itemId="12" />
+			<Slot name="Helmet" itemId="13" />
+			<Slot name="Body Armour" itemId="14" />
+			<Slot name="Gloves" itemId="15" />
+			<Slot name="Boots" itemId="16" />
+			<Slot name="Amulet" itemId="17" />
+			<Slot name="Ring 1" itemId="18" />
+			<Slot name="Ring 2" itemId="19" />
+			<Slot name="Belt" itemId="20" />
+		</ItemSet>
+	</Items>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Campaign (lvl 65)">
+			<Input name="enemyIsBoss" string="None" />
+		<Input name="conditionHitRecently" boolean="true" /><Input name="conditionUsedSkillRecently" boolean="true" /><Input name="conditionCastSpellRecently" boolean="true" /></ConfigSet>
+		<ConfigSet id="2" title="Maps (lvl 80)">
+			<Input name="enemyIsBoss" string="Pinnacle" />
+		<Input name="conditionHitRecently" boolean="true" /><Input name="conditionUsedSkillRecently" boolean="true" /><Input name="conditionCastSpellRecently" boolean="true" /></ConfigSet>
+		<ConfigSet id="3" title="Endgame (lvl 92)">
+			<Input name="enemyIsBoss" string="Pinnacle" />
+		<Input name="conditionHitRecently" boolean="true" /><Input name="conditionUsedSkillRecently" boolean="true" /><Input name="conditionCastSpellRecently" boolean="true" /></ConfigSet>
+	</Config>
+</PathOfBuilding2>

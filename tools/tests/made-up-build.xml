@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made up for tools/tests/test_pob.py, not a real build. Saved numbers are wrong on purpose: tools must ask PoB. -->
+<PathOfBuilding2>
+	<Build level="25" className="Sorceress" ascendClassName="None" targetVersion="0_1" viewMode="TREE" mainSocketGroup="1" characterLevelAutoMode="false">
+		<PlayerStat stat="FullDPS" value="9999999"/>
+		<PlayerStat stat="Life" value="123"/>
+	</Build>
+	<Tree activeSpec="1">
+		<Spec title="Acts 1-2 (lvl 25)" treeVersion="1_0" classId="7" ascendClassId="0" nodes=""/>
+		<Spec title="Endgame (lvl 90)" treeVersion="1_0" classId="7" ascendClassId="0" nodes=""/>
+		<Spec title="Bossing" treeVersion="1_0" classId="7" ascendClassId="0" nodes=""/>
+	</Tree>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Acts 1-2 (lvl 25)">
+			<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">
+				<Gem nameSpec="Spark" level="7" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1"/>
+			</Skill>
+		</SkillSet>
+		<SkillSet id="2" title="Endgame (lvl 90)">
+			<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">
+				<Gem nameSpec="Spark" level="19" quality="20" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" corrupted="true" corruptLevel="1"/>
+			</Skill>
+		</SkillSet>
+		<SkillSet id="3" title="Bossing">
+			<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">
+				<Gem nameSpec="Spark" level="20" quality="20" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Items activeItemSet="1">
+		<ItemSet id="1" title="Default"/>
+	</Items>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Acts 1-2 (lvl 25)">
+			<Input name="enemyIsBoss" string="None"/>
+		</ConfigSet>
+		<ConfigSet id="2" title="Endgame (lvl 90)">
+			<Input name="enemyIsBoss" string="Pinnacle"/>
+			<Input name="enemyLightningResist" number="35"/>
+		</ConfigSet>
+		<ConfigSet id="3" title="Bossing">
+			<Input name="enemyIsBoss" string="Pinnacle"/>
+			<Input name="enemyLightningResist" number="60"/>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding2>

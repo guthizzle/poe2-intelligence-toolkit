@@ -1,0 +1,36 @@
+id: T-0043
+order: 1
+title: Does Essence Drain do the damage Path of Building says?
+minutes: 8
+build: Toad Stormweaver, the campaign you are playing
+why: Every damage number I give you comes from Path of Building, and none has ever been checked in the game. Essence Drain is the fairest check: it can't crit, armour doesn't matter, and these bosses have a known amount of life.
+need: Your campaign Sorceress with the gear and Essence Drain you use now.
+need: One of these bosses, alive: The Blind Beast (Isle of Kin), Krutog (Volcanic Warrens) or Mektul (The Molten Vault). Hold Control and click the area to make a new one if it is dead.
+need: Withering Presence switched off for the test. Only Essence Drain may hurt the boss.
+do: Copy your gear, then in two fights cast Essence Drain once, wait, and once more.
+means: The boss loses life as fast as Path of Building says: its damage over time can be trusted, and so can the boss life table.
+means: It loses life slower or faster: I correct every damage over time number by that much, for this build first.
+
+copy gem /Essence Drain/ | Hover Essence Drain and press Control C.
+shot tooltip | Keep hovering Essence Drain so its damage shows, then press F9.
+copy weapon /Item Class/ | Hover your wand and press Control C.
+copy offhand /Item Class/ | Hover your focus and press Control C.
+copy helmet /Item Class/ | Hover your helmet and press Control C.
+copy body /Item Class/ | Hover your body armour and press Control C.
+copy gloves /Item Class/ | Hover your gloves and press Control C.
+copy boots /Item Class/ | Hover your boots and press Control C.
+copy belt /Item Class/ | Hover your belt and press Control C.
+copy amulet /Item Class/ | Hover your amulet and press Control C.
+copy ring1 /Item Class/ | Hover your left ring and press Control C.
+copy ring2 /Item Class/ | Hover your right ring and press Control C.
+shot tree | Open the passive tree and zoom out until all your passives show, then press F9.
+do | Switch off Withering Presence.
+repeat 2
+do | Fight {n} of {of}. Go to a boss with full life, and let it wake up. Don't attack yet.
+rec 3 quiet{n} boss@20 | Don't attack. Just dodge until the beep and three seconds after it.
+rec 7 first{n} boss,screen@20 | After the beep, hit the boss with one Essence Drain. Then only dodge.
+rec 7 second{n} boss,screen@20 | After the beep, one more Essence Drain. Then only dodge.
+do | Finish the boss or leave. For the second fight, make a new area.
+end
+copy gemafter /Essence Drain/ | Hover Essence Drain and press Control C.
+do | Done. Switch Withering Presence back on.

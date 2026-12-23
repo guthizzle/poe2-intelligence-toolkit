@@ -1,0 +1,10 @@
+# Sub-projects index
+
+Each sub-project owns its folder layout. Start from [_template/](_template/README.md).
+
+| Id | Folder | Status | Summary |
+|---|---|---|---|
+| P-burst-meter | [burst-meter/](burst-meter/README.md) | active | Measures a hit and its poison from a screen recording of an enemy life bar (no DPS meter in PoE2). |
+| P-filter-base-tiers | [filter-base-tiers/](filter-base-tiers/README.md) | active | Tiers every gear base in the owner's Endgame FilterBlade filter from poe.ninja usage; writes a patched filter copy. |
+| P-test-lab | [test-lab/](test-lab/README.md) | active | In-game test protocols and ToS-safe capture (log, clipboard, OCR, frames) that Claude reads; the owner only plays the steps. |
+| P-profit-crafting | [profit-crafting/](profit-crafting/README.md) | active | Crafts that sell for more than they cost: priced recipes, odds and how fast items sell. |

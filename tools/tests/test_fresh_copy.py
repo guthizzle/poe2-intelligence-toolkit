@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Tests for a copy that starts empty: private ledgers, summed-up tree weights, missing modifier weights, tests left out.
+
+  python tools/tests/test_fresh_copy.py
+"""
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import find  # noqa: E402
+import ledger  # noqa: E402
+import mods  # noqa: E402
+import own_data  # noqa: E402
+import paths  # noqa: E402
+import run  # noqa: E402
+import tree_weights as tw  # noqa: E402
+
+
+TOOLS = Path(__file__).resolve().parent.parent
+HEAD = ["page", "name", "base", "variant", "corrupted", "divine", "listings", "volume_divine", "change_7d_pct"]
+
+
+class PrivateLedgers(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.tmp / "git").mkdir()
+        self.enterContext(mock.patch.object(ledger, "DIR", self.tmp / "git"))
+        self.enterContext(mock.patch.dict(os.environ, POE2_DATA_DIR=str(self.tmp / "own")))
+
+    def test_a_ledger_not_in_git_is_private_and_its_absence_is_said(self):
+        self.assertEqual(ledger.path("verdicts"), self.tmp / "own" / "ledgers" / "verdicts.jsonl")
+        self.assertEqual(ledger.rows("verdicts"), [])
+        self.assertIn("No verdicts saved yet", ledger.none_yet("verdicts"))
+        self.assertNotIn(str(self.tmp), ledger.none_yet("verdicts"), "a private path must not be printed")
+
+    def test_a_ledger_in_git_wins(self):
+        (self.tmp / "git" / "combos.jsonl").write_text("", encoding="utf-8")
+        self.assertEqual(ledger.path("combos").parent, self.tmp / "git")
+        self.assertEqual(ledger.none_yet("combos"), "")
+
+    def test_sessions_adding_at_once_lose_nothing_and_share_no_id(self):
+        row = {"game_version": "1.0.0c", "build": "made up", "evidence": ["T-0001"], "confidence": "unverified", "by": "test",
+               "change": "x", "slot": "ring", "roll": "any", "delta": {"dps_pct": 1}, "price": {"divine": 1, "source": "test"}}
+        script = ("import sys, json; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import ledger; ledger.DIR = Path(sys.argv[2])\n"
+                  "ledger.write_index = lambda: None\n"
+                  "for _ in range(5): ledger.add('stat-prices', json.loads(sys.argv[3]))")
+        args = [sys.executable, "-c", script, str(TOOLS), str(self.tmp / "git"), json.dumps(row)]
+        running = [subprocess.Popen(args) for _ in range(6)]
+        self.assertEqual([p.wait() for p in running], [0] * 6)
+        rows = ledger.rows("stat-prices")
+        self.assertEqual((len(rows), len({r["id"] for r in rows})), (30, 30))
+        self.assertEqual([p for r in rows for p in ledger.row_problems("stat-prices", {k: v for k, v in r.items() if k != "_line"})], [])
+        self.assertEqual(len(list((self.tmp / "own" / "ledgers").iterdir())), 6, "one file per session")
+        self.assertEqual([r["id"] for _, r in find.jsonl("", ledger.path("stat-prices"))], [r["id"] for r in rows])
+
+    def test_a_row_in_git_keeps_the_short_ids(self):
+        (self.tmp / "git" / "combos.jsonl").write_text('{"id": "C-0004"}\n', encoding="utf-8")
+        self.assertEqual(ledger.next_id("combos"), "C-0005")
+        self.assertEqual(paths.adding(ledger.path("combos")), ledger.path("combos"))
+
+
+class CombinedWeights(unittest.TestCase):
+    CONTEXT = ["asc:titan", "class:warrior", "dmg:physical", "type:attack", "type:melee"]
+
+    def row(self, key, dps, method="add-node", **more):
+        return {"game_version": tw.GAME_VERSION, "change_kind": "passive-cluster", "key": key, "name": f"node {key}", "method": method,
+                "context": self.CONTEXT, "cost": {"points": 1}, "delta": {"dps_pct": dps, "ehp_pct": 0.0}, "build": "My Build.xml", "date": "2026-12-22", **more}
+
+    def test_same_mean_and_weight_and_no_build(self):
+        rows = [self.row("116", 1.0), self.row("116", 4.0), self.row("*", 0.0, "add-node-zero", nodes=["116", "4"])]
+        out = tw.combine(rows)
+        self.assertEqual([(r["key"], r["runs"], r["delta"]["dps_pct"]) for r in out], [("116", 3, 1.667), ("4", 1, 0.0)])
+        self.assertEqual([r["runs"] for r in tw.combine(out)], [3, 1], "summing up again must not lose runs")
+        self.assertNotIn("My Build", json.dumps(out))
+        self.assertFalse({"build", "date", "build_sha1"} & set(out[0]))
+
+        def mean(source):
+            got = tw.Estimator.__new__(tw.Estimator)
+            with mock.patch.object(tw, "context_tags", return_value=self.CONTEXT):
+                got.__init__({}, source)
+            vals = got.node_rows["116"]
+            return sum(v[0] for v in vals), sum(v[0] * v[1] for v in vals) / sum(v[0] for v in vals)
+        with mock.patch.object(tw.Tree, "_nodes", {}, create=True):
+            for a, b in zip(mean(rows), mean(out)):
+                self.assertAlmostEqual(a, b, places=2)
+
+
+class MissingWeights(unittest.TestCase):
+    def test_weights_nobody_gave_are_unknown(self):
+        with mock.patch.object(mods, "COE", Path("no such file")):
+            self.assertEqual(mods.coe_weights(), ({}, {}))
+
+    @own_data.needs("client items")
+    def test_a_side_without_odds_is_still_listed(self):
+        """Its modifiers with a known weight used to vanish, "left out by --floor or --has"."""
+        out = io.StringIO()
+        with mock.patch.object(mods, "COE", Path("no such file")), mock.patch.object(sys, "argv", ["mods.py", "Gold Ring", "resistance", "--side", "suffix"]), \
+                contextlib.redirect_stdout(out):
+            mods.main()
+        self.assertGreater(len([x for x in out.getvalue().splitlines() if x.startswith("suffix")]), 20)
+
+
+class PrivatePrices(unittest.TestCase):
+    """get_item once looked for the snapshot in this checkout, wherever the prices were."""
+
+    def test_get_item_reads_a_snapshot_outside_the_checkout(self):
+        sys.path.insert(0, str(mods.ROOT))
+        import prices
+        from harness import registry
+        with tempfile.TemporaryDirectory() as tmp:
+            day = Path(tmp) / "2026-12-22T1440"
+            day.mkdir()
+            (day / "INDEX.md").write_text(f"---\ngame_version: 1.0.0c\n---\n\npoe.ninja economy, {prices.LEAGUE}, captured 2026-12-22T14:40Z\n", encoding="utf-8")
+            row = dict.fromkeys(HEAD, "") | {"page": "currency", "name": "Fracturing Orb", "divine": "2.5", "listings": "9"}
+            (day / "prices.tsv").write_text("\t".join(HEAD) + "\n" + "\t".join(row[h] for h in HEAD) + "\n", encoding="utf-8")
+            with mock.patch.object(prices, "PRICES", Path(tmp)):
+                out = registry.run("get_item", {"name": "Fracturing Orb"}, log=False)
+        self.assertEqual(out["status"], "ok", out["error"])
+        self.assertEqual(out["data"]["price"]["divine"], 2.5)
+        self.assertNotIn(tmp, json.dumps(out), "a private path must not be shown")
+
+
+class LeftOut(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch.object(own_data, "left_out", []))
+        self.enterContext(mock.patch.dict(own_data.HAVE, {"prices": lambda: False, "records": lambda: True}))
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop("POE2_ALL_TESTS", None)
+
+    def test_only_what_lacks_its_data_is_left_out_and_named(self):
+        def test_a():
+            pass
+
+        class Both:
+            def test_b(self): ...
+            def test_c(self): ...
+        self.assertIs(own_data.needs("records")(test_a), test_a)
+        self.assertEqual(own_data.left_out, [])
+        self.assertIsNone(own_data.needs("prices", "records")(Both))
+        self.assertEqual(len(own_data.left_out), 2)
+        self.assertEqual(run.LEFT_OUT.findall("\n".join(own_data.left_out)), ["prices", "prices"])
+
+    def test_all_data_leaves_nothing_out(self):
+        os.environ["POE2_ALL_TESTS"] = "1"
+        self.assertFalse(own_data.leave_out("x", "prices"))
+
+    def test_a_suite_with_every_test_left_out_still_fails(self):
+        self.assertEqual(run.judge("unittest", 0, "Ran 0 tests in 0.000s\n\nOK\nLEFT OUT a (needs prices)\n")[1], "ran no tests")
+
+
+class Search(unittest.TestCase):
+    def test_empty_ledgers_are_not_missing_data(self):
+        """Else a copy without verdicts could never say that something isn't in the library."""
+        with mock.patch.object(find, "ledger_file", return_value=Path("no such file")):
+            self.assertEqual(find.missing_data(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

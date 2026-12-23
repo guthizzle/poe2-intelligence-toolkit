@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""Check the harness: indexes cover every file, front matter is complete,
+ids are unique and cross-references resolve.
+
+Usage: python tools/check.py        (from the repository root or anywhere)
+Exit code 0 means pass; 1 means problems were printed.
+No third-party dependencies.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import paths  # noqa: E402
+
+DOMAINS = ["mechanics", "skills", "classes", "items", "crafting", "endgame", "secrets", "meta", "patches", "build-craft"]
+
+REQUIRED = {
+    "raw": ["id", "title", "summary", "source_type", "source_url", "retrieved", "game_version", "captured_by"],
+    "sorted": ["id", "title", "summary", "domain", "from", "game_version", "status"],
+    "curated": ["id", "title", "summary", "domain", "game_version", "confidence", "status", "sources", "updated", "reviewed"],
+    "decision": ["id", "title", "summary", "status", "date"],
+    "dataset": ["id", "title", "summary", "game_version", "rows", "source", "updated"],
+    "postmortem": ["id", "title", "summary", "build", "game_version", "date", "status", "archetype"],
+    "archetype": ["id", "title", "summary", "game_version", "updated", "status", "confidence"],
+}
+ENUMS = {
+    "source_type": {"official", "wiki", "community", "video", "chat", "in-game", "client-files", "pob-data"},
+    "confidence": {"confirmed", "likely", "unverified"},
+}
+STATUS = {
+    "sorted": {"open", "curated"},
+    "curated": {"current", "stale"},
+    "decision": {"proposed", "working", "accepted", "superseded"},
+    "postmortem": {"draft", "final"},
+    "archetype": {"current", "stale"},
+}
+
+problems: list[str] = []
+warnings: list[str] = []
+
+
+def err(path: Path, msg: str) -> None:
+    """A problem in this repository, or a warning when the file is your own and lies in the private data folder."""
+    if path.is_relative_to(paths.data_dir()):
+        warnings.append(f"your private {path.relative_to(paths.data_dir()).as_posix()}: {msg}")
+    else:
+        problems.append(f"{path.relative_to(ROOT).as_posix()}: {msg}")
+
+
+def front_matter(path: Path) -> dict[str, str] | None:
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---\n"):
+        return None
+    end = text.find("\n---", 4)
+    if end == -1:
+        return None
+    data: dict[str, str] = {}
+    for line in text[4:end].splitlines():
+        m = re.match(r"^([A-Za-z_]+):\s*(.*)$", line)
+        if m:
+            data[m.group(1)] = m.group(2).strip().strip('"')
+    return data
+
+
+def id_list(value: str) -> list[str]:
+    return [v.strip() for v in value.strip("[]").split(",") if v.strip()]
+
+
+def index_rows(index: Path) -> dict[str, list[str]]:
+    """Map each linked target (relative path) to its row's cells."""
+    rows: dict[str, list[str]] = {}
+    if not index.exists():
+        return rows
+    for line in index.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("|") or set(line) <= set("|-: "):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        for target in re.findall(r"\]\(([^)]+)\)", line):
+            rows[target.split("#")[0]] = cells
+    return rows
+
+
+def check_folder(folder: Path, kind: str | None, summary_col: bool = True) -> dict[str, dict[str, str]]:
+    """Check one indexed folder of .md files. Returns id -> front matter."""
+    found: dict[str, dict[str, str]] = {}
+    index = folder / "INDEX.md"
+    if not index.exists():
+        err(folder, "missing INDEX.md")
+        return found
+    rows = index_rows(index)
+    for target in rows:
+        if not target.startswith("http") and not (folder / target).exists():
+            err(index, f"links to missing file {target}")
+    for f in sorted(folder.glob("*.md")):
+        if f.name in ("INDEX.md", "README.md"):
+            continue
+        if f.name not in rows:
+            err(f, "not listed in its folder's INDEX.md")
+        if kind is None:
+            continue
+        fm = front_matter(f)
+        if fm is None:
+            err(f, "missing front matter")
+            continue
+        for key in REQUIRED[kind]:
+            if not fm.get(key):
+                err(f, f"front matter missing '{key}'")
+        for key, allowed in ENUMS.items():
+            if key in REQUIRED[kind] and fm.get(key) and fm[key] not in allowed:
+                err(f, f"'{key}' must be one of {sorted(allowed)}")
+        if kind in STATUS and fm.get("status") and fm["status"] not in STATUS[kind]:
+            err(f, f"'status' must be one of {sorted(STATUS[kind])}")
+        if len(fm.get("summary", "")) > 120:
+            err(f, "summary longer than 120 characters")
+        if summary_col and f.name in rows and fm.get("summary") and rows[f.name][-1] != fm["summary"]:
+            err(index, f"summary for {f.name} differs from its front matter")
+        fid = fm.get("id", "")
+        if fid in found or fid in all_ids:
+            err(f, f"duplicate id {fid}")
+        found[fid] = fm | {"_path": f.as_posix()}
+    return found
+
+
+all_ids: dict[str, dict[str, str]] = {}
+
+
+def check_agent_brief() -> None:
+    """Every new agent must get governance/agent-brief.md (decision 0009)."""
+    import json
+
+    import agent_brief  # stdlib only
+
+    body = agent_brief.brief()
+    if not body:
+        err(agent_brief.BRIEF, "missing the brief block between its markers")
+    settings = ROOT / ".claude" / "settings.json"
+    try:
+        hooks = json.loads(settings.read_text(encoding="utf-8")).get("hooks", {})
+    except (OSError, ValueError) as e:
+        err(settings, f"unreadable ({e})")
+        hooks = {}
+    commands = [h.get("command", "") for g in hooks.get("SubagentStart", []) for h in g.get("hooks", [])]
+    if not any("tools/agent_brief.py" in c for c in commands):
+        err(settings, "SubagentStart hook must run tools/agent_brief.py")
+    for agent in sorted((ROOT / ".claude" / "agents").glob("*.md")):
+        text = agent.read_text(encoding="utf-8")
+        if "Brief: governance/agent-brief.md" not in text or (body and body not in text):
+            err(agent, "custom agent must contain 'Brief: governance/agent-brief.md' and the current brief block")
+
+
+def check_ledgers(raw: dict, srt: dict, curated: dict) -> None:
+    """Build-experience ledgers (decision 0014): rows valid, evidence ids resolve."""
+    import ledger  # stdlib only
+
+    problems.extend(ledger.problems())
+    warnings.extend(ledger.problems(own=True))
+    led = ROOT / "ledgers"
+    check_folder(led, None, summary_col=False)
+    pms = check_folder(led / "postmortems", "postmortem")
+    arch = check_folder(led / "archetypes", "archetype")
+    for fid, fm in pms.items():
+        if not re.fullmatch(r"PM-\d{4}", fid):
+            err(Path(fm["_path"]), "post-mortem id must look like PM-0001")
+        if fm.get("archetype") not in arch and fm.get("archetype") != "none":
+            err(Path(fm["_path"]), f"archetype {fm.get('archetype')} is not in ledgers/archetypes")
+    for fid, fm in arch.items():
+        if fid != Path(fm["_path"]).stem or not fid.startswith("A-"):
+            err(Path(fm["_path"]), "archetype id must be A-<slug> and match the file name")
+    decisions = {f.name[:4] for f in (ROOT / "decisions").glob("[0-9][0-9][0-9][0-9]-*.md")}
+    for name in ledger.LEDGERS:
+        for r in ledger.rows(name):
+            for e in r.get("evidence", []) if isinstance(r.get("evidence"), list) else []:
+                ok = (e in raw or e in srt or e in curated or e in pms or e in decisions
+                      or not re.fullmatch(r"(R|S|PM)-\d{4}|\d{4}|[a-z\-]+/[a-z0-9.\-]+", e))
+                if not ok:
+                    err(ledger.path(name), f"line {r['_line']}: evidence {e} does not resolve")
+
+
+def check_sources() -> list[str]:
+    """Datasets match the source they were built from, and merged raw captures are untouched. Returns the warnings."""
+    import datasets  # stdlib only
+
+    changed, warnings = datasets.raw_changes()
+    problems.extend(datasets.problems() + changed)
+    return warnings
+
+
+def check_protocols() -> None:
+    """Every test says how its answer is known, and only a saved capture makes it an in-game measurement."""
+    import known_by  # stdlib only
+
+    for path in sorted((ROOT / "projects" / "test-lab" / "protocols").glob("T*.md")):
+        fm = front_matter(path) or {}
+        for problem in known_by.problems(fm.get("known_by", ""), fm.get("id", "")):
+            err(path, problem)
+
+
+def check_receipts() -> None:
+    """A build file this change adds or edits needs a valid receipt beside it (decision 0025). Test files don't, nor do the
+    examples: nobody is told to play those, and tests/test_examples.py keeps them legal."""
+    import receipt  # stdlib only
+    import toolkit
+
+    names = (toolkit.git("diff", "--name-only", "--diff-filter=AMR", f"{toolkit.MAIN}...HEAD") or "").splitlines()
+    names += [row[3:].strip('"') for row in (toolkit.git("status", "--porcelain", "-uall") or "").splitlines()]
+    for name in sorted({n for n in names if n.endswith(".xml") and "/tests/" not in n and not n.startswith("examples/")}):
+        path = ROOT / name
+        if path.is_file() and b"<PathOfBuilding" in path.read_bytes()[:500] and (why := receipt.problem(path)):
+            err(path, f"{why}; run python tools/task.py finish build \"{name}\"")
+
+
+def check_prices(raw: dict) -> None:
+    """Dated prices (decision 0017): rows valid, none changed since the last commit, craft prices exist."""
+    import json
+    import subprocess
+
+    import listings  # stdlib only
+    import prices
+
+    seen = set()
+    for path in sorted(prices.PRICES.glob("*/trade.*tsv")):
+        for i, r in enumerate(prices.trade_rows(path), 2):
+            bad = prices.problems(r)
+            if not bad and r["time"][:10] != path.parent.name:
+                bad.append(f"time {r['time']} belongs in another day's file")
+            if not bad and (r["time"], r["key"].lower()) in seen:
+                bad.append(f"{r['key']!r} at {r['time']} appears twice")
+            if not bad and re.fullmatch(r"R-\d{4}", r["source"]) and r["source"] not in raw:
+                bad.append(f"source {r['source']} does not resolve")
+            seen.add((r["time"], (r["key"] or "").lower()))
+            for b in bad:
+                err(path, f"line {i}: {b}")
+    for b in prices.own_problems():
+        err(prices.PRICES / "own.tsv", b)
+    looks = set()
+    for path in sorted(prices.PRICES.glob("*/listings.*tsv")):
+        for i, r in enumerate(listings.rows_of(path, listings.COLUMNS), 2):
+            bad = listings.problems(r)
+            if r["time"][:10] != path.parent.name:
+                bad.append(f"time {r['time']} belongs in another day's file")
+            if re.fullmatch(r"R-\d{4}", r["source"]) and r["source"] not in raw:
+                bad.append(f"source {r['source']} does not resolve")
+            if (r["time"], r["id"]) in looks:
+                bad.append(f"listing {r['id'][:12]} at {r['time']} appears twice")
+            looks.add((r["time"], r["id"]))
+            for b in bad:
+                err(path, f"line {i}: {b}")
+    for path in sorted(prices.PRICES.glob("*/*.tsv")):
+        if path.name.split(".")[0] not in ("trade", "listings"):
+            continue
+        for ref in ("origin/main", "HEAD"):
+            if not path.is_relative_to(ROOT):
+                break
+            old = subprocess.run(["git", "show", f"{ref}:{path.relative_to(ROOT).as_posix()}"], cwd=ROOT, capture_output=True)
+            now = path.read_bytes().replace(b"\r\n", b"\n").splitlines()
+            if old.returncode == 0 and not set(old.stdout.splitlines()) <= set(now):
+                err(path, f"a row saved in {ref} was changed or removed; prices are append-only")
+    import craft_rules
+    for cid, bad in craft_rules.every().items():
+        for b in bad:
+            err(craft_rules.CRAFTS.parent, f"craft {cid}: {b}")
+    if not any(prices.PRICES.glob("20*")) or not prices.PRICES.is_relative_to(ROOT / "data"):
+        return  # a copy that ships no prices can't promise that every craft has one
+    keys = set(prices.Book(prices.when("2999-01-01")).rows)
+
+    def refs(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("price"), str):
+                yield x["price"]
+            x = list(x.values())
+        if isinstance(x, list):
+            if len(x) == 3 and isinstance(x[0], (int, float)) and isinstance(x[1], str):
+                yield x[1]
+            for v in x:
+                yield from refs(v)
+
+    for name in ("crafts.json", "weapon-crafts.json", "tablets.json"):
+        f = ROOT / "projects/profit-crafting" / name
+        for key in sorted(set(refs(json.loads(f.read_text(encoding="utf-8"))))):
+            if key.lower() not in keys:
+                err(f, f"no price row for {key!r}")
+
+
+def main() -> int:
+    research = ROOT / "research"
+
+    raw = check_folder(research / "raw", "raw")
+    for fid, fm in raw.items():
+        if not re.fullmatch(r"R-\d{4}", fid):
+            err(Path(fm["_path"]), "raw id must look like R-0001")
+    all_ids.update(raw)
+
+    srt = check_folder(research / "sorted", "sorted")
+    for fid, fm in srt.items():
+        if not re.fullmatch(r"S-\d{4}", fid):
+            err(Path(fm["_path"]), "sorted id must look like S-0001")
+        for ref in id_list(fm.get("from", "")):
+            if ref not in raw:
+                err(Path(fm["_path"]), f"'from' names unknown raw id {ref}")
+    all_ids.update(srt)
+
+    curated_root = research / "curated"
+    cur_rows = index_rows(curated_root / "INDEX.md")
+    curated: dict[str, dict[str, str]] = {}
+    for d in DOMAINS:
+        folder = curated_root / d
+        if f"{d}/INDEX.md" not in cur_rows:
+            err(curated_root / "INDEX.md", f"domain {d} not listed")
+        pages = check_folder(folder, "curated")
+        for fid, fm in pages.items():
+            expected = f"{d}/{Path(fm['_path']).stem}"
+            if fid != expected:
+                err(Path(fm["_path"]), f"curated id must be {expected}")
+            for ref in id_list(fm.get("sources", "")):
+                if ref not in srt:
+                    err(Path(fm["_path"]), f"'sources' names unknown sorted id {ref}")
+        row = cur_rows.get(f"{d}/INDEX.md")
+        if row and row[2] != str(len(pages)):
+            err(curated_root / "INDEX.md", f"{d} says {row[2]} pages, the folder has {len(pages)}")
+        curated.update(pages)
+    for sub in curated_root.iterdir():
+        if sub.is_dir() and sub.name not in DOMAINS:
+            err(sub, "domain folder not in DOMAINS (add by decision record and update tools/check.py)")
+    all_ids.update(curated)
+
+    check_folder(ROOT / "decisions", "decision")
+    check_folder(ROOT / "governance" / "templates", None, summary_col=False)
+
+    check_folder(ROOT / "gaps", None, summary_col=False)
+    import gaps  # stdlib only
+
+    problems.extend(gaps.problems())
+
+    data_rows = index_rows(ROOT / "data" / "INDEX.md")
+    for sub in sorted(p for p in (ROOT / "data").iterdir() if p.is_dir()):
+        readme = sub / "README.md"
+        if not any(t.rstrip("/").split("/")[0] == sub.name for t in data_rows):
+            err(sub, "dataset folder not listed in data/INDEX.md")
+        fm = front_matter(readme) if readme.exists() else None
+        if fm is None:
+            err(sub, "dataset needs README.md with front matter")
+            continue
+        for key in REQUIRED["dataset"]:
+            if not fm.get(key):
+                err(readme, f"front matter missing '{key}'")
+
+    for warning in check_sources():
+        print(f"warning: {warning}")
+    check_agent_brief()
+    check_ledgers(raw, srt, curated)
+    check_protocols()
+    check_receipts()
+    check_prices(raw)
+
+    import trade_paths  # stdlib only
+
+    for path, why in trade_paths.scan(ROOT):
+        err(path, why)
+
+    proj_rows = index_rows(ROOT / "projects" / "INDEX.md")
+    for sub in sorted(p for p in (ROOT / "projects").iterdir() if p.is_dir()):
+        if sub.name == "_template":
+            continue
+        if not any(t.rstrip("/").split("/")[0] == sub.name for t in proj_rows):
+            err(sub, "sub-project not listed in projects/INDEX.md")
+        for need in ("README.md", "refs.md"):
+            if not (sub / need).exists():
+                err(sub, f"sub-project missing {need}")
+        refs = sub / "refs.md"
+        if refs.exists():
+            for ref in re.findall(r"^\|\s*`([a-z]+/[a-z0-9.\-]+)`", refs.read_text(encoding="utf-8"), re.M):
+                if ref not in curated:
+                    err(refs, f"references unknown curated id {ref}")
+
+    tool_rows = index_rows(ROOT / "tools" / "INDEX.md")
+    for f in sorted((ROOT / "tools").rglob("*")):
+        if f.is_file() and f.suffix in (".py", ".js", ".lua", ".html", ".sh") and "__pycache__" not in f.parts:
+            rel = f.relative_to(ROOT / "tools").as_posix()
+            if rel not in tool_rows:
+                err(f, "tool not listed in tools/INDEX.md")
+
+    for warning in warnings:
+        print(f"warning: {warning}")
+    if problems:
+        print("\n".join(problems))
+        print(f"\n{len(problems)} problem(s).")
+        return 1
+    print(f"OK: {len(raw)} raw, {len(srt)} sorted, {len(curated)} curated pages checked.")
+    return 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

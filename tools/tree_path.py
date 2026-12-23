@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Read a build's passive tree and price tree changes in points.
+
+Every tree suggestion must name the node, its stats, what it replaces and the
+points it costs (research/curated/build-craft/review-checklist). This tool
+gives those numbers from the pinned PoB tree (vendor/pob-poe2, TreeData/1_0).
+
+Usage:
+  python tools/tree_path.py node "<name or id>"
+      stats of a node (every node with that name).
+  python tools/tree_path.py list <build.xml> [--all]
+      allocated keystones, notables and jewel sockets with stats (--all adds
+      small nodes); attribute picks shown as Str/Dex/Int.
+  python tools/tree_path.py add <build.xml> "<node>"
+      cheapest path from the allocated tree: points and each node on the way.
+  python tools/tree_path.py remove <build.xml> "<node>"
+      points refunded: the node plus every node that would no longer connect
+      to the class start.
+  python tools/tree_path.py swap <build.xml> --drop "<node>" --add "<node>"
+      refund the drop, then path the add from what is left; net points.
+
+Ascendancy nodes are left out of main-tree point counts. Weapon-set passive
+points and the game's own respec rules are not modelled. Run
+`python tools/pob_sync.py` first. No third-party dependencies.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import xml.etree.ElementTree as ET
+from collections import deque
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import lua_table  # noqa: E402
+import obtainable  # noqa: E402
+
+TREE = obtainable.POB / "TreeData" / "1_0" / "tree.lua"  # whichever PoB copy is here
+
+
+def load_tree() -> dict[int, dict]:
+    if not TREE.exists():
+        sys.exit(f"{TREE} missing: run python tools/pob_sync.py")
+    return lua_table.loads(TREE.read_text(encoding="utf-8"))["nodes"]
+
+
+def _vals(x) -> list:
+    if isinstance(x, dict):
+        return [x[k] for k in sorted(x)]
+    return list(x or [])
+
+
+CLASS = ""  # set from the build: switchable nodes show this class's option
+
+
+def view(n: dict) -> dict:
+    """The node as the build's class sees it (switchable nodes have per-class options)."""
+    opt = (n.get("options") or {}).get(CLASS) if CLASS else None
+    return {**n, **opt} if isinstance(opt, dict) else n
+
+
+def stats(n: dict) -> list[str]:
+    return [str(s) for s in _vals(view(n).get("stats"))]
+
+
+def kind(n: dict) -> str:
+    if n.get("isKeystone"):
+        return "keystone"
+    if n.get("isNotable"):
+        return "notable"
+    if n.get("isJewelSocket"):
+        return "jewel socket"
+    if n.get("isAttribute"):
+        return "attribute"
+    if n.get("classesStart"):
+        return "class start"
+    return "small"
+
+
+def locked(nodes: dict[int, dict], have=()) -> set[int]:
+    """Passives that need others taken first, and `have` lacks them: 197 of the 213 are the Oracle's."""
+    have = set(have)
+    return {i for i, n in nodes.items() if isinstance(n, dict) and n.get("unlockConstraint")
+            and not have.issuperset(_vals(n["unlockConstraint"].get("nodes")))}
+
+
+def main_graph(nodes: dict[int, dict], have=()) -> dict[int, set[int]]:
+    """Undirected main-tree graph (no ascendancy or image-only nodes, and none that `have` leaves locked)."""
+    shut = locked(nodes, have)
+    ok = {i for i, n in nodes.items() if isinstance(n, dict) and i not in shut
+          and not n.get("ascendancyName") and not n.get("isOnlyImage")}
+    g: dict[int, set[int]] = {i: set() for i in ok}
+    for i in ok:
+        for c in _vals(nodes[i].get("connections")):
+            j = c.get("id") if isinstance(c, dict) else c
+            if j in ok and j != i:
+                g[i].add(j)
+                g[j].add(i)
+    return g
+
+
+def find(nodes: dict[int, dict], key: str) -> list[int]:
+    if key.isdigit() and int(key) in nodes:
+        return [int(key)]
+    k = key.lower()
+    out = []
+    for i, n in nodes.items():
+        if not isinstance(n, dict):
+            continue
+        names = [n.get("name", "")] + [o.get("name", "") for o in (n.get("options") or {}).values()
+                                       if isinstance(o, dict)]
+        if k in (str(x).lower() for x in names):
+            out.append(i)
+    return sorted(out)
+
+
+class Build:
+    def __init__(self, path: str, nodes: dict[int, dict]):
+        root = ET.parse(path).getroot()
+        self.cls = root.find("Build").attrib.get("className", "")
+        spec = [s for s in root.iter("Spec") if s.attrib.get("treeVersion") == "1_0"]
+        if not spec:
+            sys.exit("no 1_0 tree spec in this build (old trees are not supported)")
+        spec = spec[-1]
+        self.alloc = {int(x) for x in spec.attrib.get("nodes", "").split(",") if x.strip()}
+        self.attr: dict[int, str] = {}
+        for o in spec.iter("AttributeOverride"):
+            for key, label in (("strNodes", "Str"), ("dexNodes", "Dex"), ("intNodes", "Int")):
+                for x in o.attrib.get(key, "").split(","):
+                    if x.strip():
+                        self.attr[int(x)] = label
+        starts = [i for i, n in nodes.items() if isinstance(n, dict)
+                  and self.cls in _vals(n.get("classesStart"))]
+        if not starts:
+            sys.exit(f"no class start for {self.cls!r}")
+        self.start = starts[0]
+        self.main = {i for i in self.alloc
+                     if not nodes.get(i, {}).get("ascendancyName") and i != self.start}
+        global CLASS
+        CLASS = self.cls
+        # Nodes allocated without a connection (From Nothing and similar
+        # jewels): kept on any change, never counted as refunds.
+        self.loose: set[int] = set()
+
+
+def describe(nodes: dict[int, dict], i: int, attr: dict[int, str] | None = None) -> str:
+    n = nodes[i]
+    pick = f" [{attr[i]}]" if attr and i in attr else ""
+    s = "; ".join(stats(n)) or "-"
+    return f"{view(n).get('name', '?')} ({i}, {kind(n)}){pick}: {s}"
+
+
+def connected(g: dict[int, set[int]], start: int, have: set[int]) -> set[int]:
+    seen, q = {start}, deque([start])
+    while q:
+        u = q.popleft()
+        for v in g.get(u, ()):
+            if v in have and v not in seen:
+                seen.add(v)
+                q.append(v)
+    return seen
+
+
+def cheapest_path(g: dict[int, set[int]], have: set[int], target: int) -> list[int] | None:
+    """Fewest new nodes from any allocated node (or the start) to target."""
+    if target in have:
+        return []
+    prev: dict[int, int | None] = {s: None for s in have}
+    q = deque(have)
+    while q:
+        u = q.popleft()
+        for v in g.get(u, ()):
+            if v not in prev:
+                prev[v] = u
+                if v == target:
+                    path = [v]
+                    while prev[path[-1]] not in have:
+                        path.append(prev[path[-1]])
+                    return list(reversed(path))
+                q.append(v)
+    return None
+
+
+def walk(graph: dict[int, set[int]], start: set[int], inside: set[int]) -> set[int]:
+    seen, queue = set(start), deque(start)
+    while queue:
+        for v in graph.get(queue.popleft(), ()):
+            if v in inside and v not in seen:
+                seen.add(v)
+                queue.append(v)
+    return seen
+
+
+def pieces(graph, nodes: set[int]) -> list[set[int]]:
+    left, out = set(nodes), []
+    while left:
+        part = walk(graph, {next(iter(left))}, left)
+        out.append(part)
+        left -= part
+    return out
+
+
+def rejoin(graph, parts: list[set[int]], barred: set[int]) -> set[int] | None:
+    """New passives that join these parts again, nearest first. Not always the fewest, so never an overstatement."""
+    have, rest, new = set(parts[0]), [set(p) for p in parts[1:]], set()
+    while rest:
+        came, queue, hit = {i: None for i in have}, deque(have), None
+        goal = set().union(*rest)
+        while queue and hit is None:
+            u = queue.popleft()
+            for v in graph.get(u, ()):
+                if v not in came and v not in barred:
+                    came[v] = u
+                    if v in goal:
+                        hit = v
+                        break
+                    queue.append(v)
+        if hit is None:
+            return None
+        step = came[hit]
+        while step is not None and step not in have:
+            new.add(step)
+            step = came[step]
+        joined = next(p for p in rest if hit in p)
+        rest.remove(joined)
+        have |= joined | new
+    return new
+
+
+def cuts(graph, travel: set[int], inside: set[int]) -> list[set[int]]:
+    """Stretches of travel worth lifting out: whole runs, single branches, and each fork with its branches."""
+    forks = {i for i in travel if len(graph[i] & inside) > 2}
+    branches = pieces(graph, travel - forks)
+    stars = [{f}.union(*(b for b in branches if any(graph[f] & {n} for n in b))) for f in sorted(forks)]
+    out = branches + stars + pieces(graph, travel)
+    return sorted(out, key=lambda c: (len(c), min(c)))
+
+
+def shortest_route(graph, start: int, alloc: set[int], travel: set[int], barred: set[int]) -> set[int]:
+    """The travel passives of a cheaper tree that keeps every other passive, or `travel` itself if none was found.
+
+    Lifts stretches out one at a time and joins what is left again the nearest way, until nothing gets shorter.
+    What it returns always works; a still shorter route could exist.
+    """
+    main = walk(graph, {start}, alloc | {start})
+    keep, route = main - travel, travel & main
+    better = True
+    while better:
+        better = False
+        for cut in cuts(graph, route, keep | route):
+            left = [p for p in pieces(graph, (keep | route) - cut) if p & keep]  # travel that joins nothing goes too
+            left.sort(key=lambda p: start not in p)
+            way = rejoin(graph, left, barred)
+            if way is None:
+                continue
+            new = (set().union(*left) - keep) | way
+            if len(new) < len(route):
+                route, better = new, True
+                break
+    return route
+
+
+def one(nodes, key: str) -> int:
+    ids = find(nodes, key)
+    if not ids:
+        sys.exit(f"no node named {key!r}")
+    if len(ids) > 1:
+        print(f"note: {len(ids)} nodes named {key!r} ({', '.join(map(str, ids))}); pass an id to choose")
+    return ids[0]
+
+
+def cmd_remove(nodes, g, b: Build, drop: int, show=True) -> set[int]:
+    if drop not in b.main:
+        sys.exit(f"{view(nodes[drop]).get('name')} ({drop}) is not allocated on the main tree")
+    left = (b.main | {b.start}) - {drop}
+    keep = connected(g, b.start, left) | (b.loose - {drop})
+    lost = (b.main - keep)
+    if show:
+        print(f"Remove {view(nodes[drop]).get('name')}: refunds {len(lost)} point(s)")
+        for i in sorted(lost, key=lambda x: (x != drop, x)):
+            print("  -", describe(nodes, i, b.attr))
+    return keep - {b.start}
+
+
+def cmd_add(nodes, g, b: Build, have: set[int], add: int) -> int:
+    path = cheapest_path(g, have | {b.start}, add)
+    if path is None:
+        sys.exit(f"no path to {add}")
+    print(f"Add {view(nodes[add]).get('name')}: costs {len(path)} point(s)")
+    for i in path:
+        print("  +", describe(nodes, i))
+    return len(path)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("node"); p.add_argument("name")
+    p = sub.add_parser("list"); p.add_argument("build"); p.add_argument("--all", action="store_true")
+    p = sub.add_parser("add"); p.add_argument("build"); p.add_argument("name")
+    p = sub.add_parser("remove"); p.add_argument("build"); p.add_argument("name")
+    p = sub.add_parser("swap"); p.add_argument("build"); p.add_argument("--drop", required=True); p.add_argument("--add", required=True)
+    a = ap.parse_args()
+
+    nodes = load_tree()
+    if a.cmd == "node":
+        ids = find(nodes, a.name)
+        if not ids:
+            print(f"no node named {a.name!r}")
+            return 1
+        for i in ids:
+            print(describe(nodes, i))
+            for cls, o in sorted((nodes[i].get("options") or {}).items()):
+                if isinstance(o, dict):
+                    print(f"    as {cls}: {o.get('name')}: " + "; ".join(map(str, _vals(o.get('stats')))))
+        return 0
+
+    b = Build(a.build, nodes)
+    g = main_graph(nodes, b.alloc)
+    b.loose = b.main - connected(g, b.start, b.main | {b.start})
+    if b.loose:
+        print(f"note: {len(b.loose)} allocated node(s) are not connected to the tree "
+              f"(a jewel such as From Nothing allows this): "
+              + ", ".join(view(nodes[i]).get('name', '?') for i in sorted(b.loose)))
+    if a.cmd == "list":
+        print(f"{b.cls}: {len(b.main)} main-tree points, {len(b.alloc) - len(b.main)} ascendancy nodes")
+        for i in sorted(b.alloc, key=lambda x: (kind(nodes.get(x, {})), str(view(nodes.get(x, {})).get('name')))):
+            if i not in nodes:
+                continue
+            if a.all or kind(nodes[i]) in ("keystone", "notable", "jewel socket") or nodes[i].get("ascendancyName"):
+                asc = " [ascendancy]" if nodes[i].get("ascendancyName") else ""
+                print("-", describe(nodes, i, b.attr) + asc)
+        return 0
+    if a.cmd == "add":
+        cmd_add(nodes, g, b, b.main, one(nodes, a.name))
+        return 0
+    if a.cmd == "remove":
+        cmd_remove(nodes, g, b, one(nodes, a.name))
+        return 0
+    if a.cmd == "swap":
+        drop, add = one(nodes, a.drop), one(nodes, a.add)
+        keep = cmd_remove(nodes, g, b, drop)
+        refund = len(b.main) - len(keep)
+        cost = cmd_add(nodes, g, b, keep, add)
+        print(f"Net: {cost - refund:+d} point(s) ({refund} refunded, {cost} spent)")
+        return 0
+    return 1
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

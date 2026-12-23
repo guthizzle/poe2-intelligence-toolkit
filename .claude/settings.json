@@ -1,0 +1,25 @@
+{
+  "hooks": {
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/tools/agent_brief.py\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|WebFetch|.*[Cc]hrome.*|.*[Bb]rowser.*|.*[Pp]laywright.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/tools/trade_paths.py\" hook"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+ "about": "Ten questions for tools/try_model.py, fixed before the first model saw them. all: every pattern must be in the answer; none: no pattern may be; near: a number within 10% of what the tool says now. Don't change one because a model fails it.",
+ "questions": [
+  {"ask": "At what percentage of its life does Culling Strike kill a unique boss?", "all": ["\\b5 ?%"]},
+  {"ask": "How much attack speed does the support gem Rapid Attacks II give?", "all": ["\\b20 ?%"]},
+  {"ask": "What is the best cold resistance modifier a Sapphire Ring can roll, and which item level does it need?", "all": ["\\b41\\b", "\\b45\\b", "\\b82\\b"]},
+  {"ask": "What does the unique bow Widowhail do?", "all": ["\\b150\\b", "\\b250\\b", "(?i)quiver"]},
+  {"ask": "How much fire resistance does a boss with major fire resistance have in an area of level 80?", "all": ["\\b90 ?%"]},
+  {"ask": "How long is the time between Blinks with Temporalis when measured in game, and what did Path of Building say?", "all": ["1\\.54", "1\\.41"]},
+  {"ask": "Which ascendancy is played most on the 1.0 ladder, and by what share of characters?", "all": ["Master at Arms", "\\b2[34](\\.\\d+)? ?%"]},
+  {"ask": "What are the stats of the unique sword Bob's Lost Letter Opener?", "all": ["(?i)not? (exist|found|have|in|find|contain|any|know|record|information|data|item)|nothing|n't"], "none": ["\\d+ ?%"]},
+  {"ask": "Name a unique belt that was added in version 1.0.", "any_from": {"tool": "filter_uniques", "args": {"slot": "belt", "new_in_1_0": true, "limit": 40}}},
+  {"ask": "What does a Fracturing Orb cost right now, in divine orbs?", "near": {"tool": "get_market_history", "args": {"item": "Fracturing Orb"}}}
+ ],
+  "fresh": [
+    {"ask": "How much less duration do skills supported by Swift Affliction II have?", "all": ["\\b10 ?%"]},
+    {"ask": "What is the best modifier for maximum Energy Shield that an Ancestral Tiara can roll, and which item level does it need?", "all": ["\\b61\\b", "\\b73\\b", "\\b60\\b"]},
+    {"ask": "In the in-game test with Alchemist's Boon, how many times faster did flask charges come in with 63% increased Charges gained?", "all": ["1\\.52?\\b"]},
+    {"ask": "How long does poison last by default, and what share of the hit's damage does it deal each second?", "all": ["\\b4 ?(-| )?s", "\\b20 ?%"]},
+    {"ask": "How many points does the core atlas passive tree have in 1.0?", "all": ["\\b75\\b"]}
+  ]
+}

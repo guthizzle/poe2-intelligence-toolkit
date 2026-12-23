@@ -1,0 +1,556 @@
+#!/usr/bin/env python3
+"""Find better gear for a loadout: rare modifiers, bases, runes, plain jewels, the amulet's passive and uniques, all at once.
+
+  python tools/gear_search.py build.xml --loadout "Endgame (lvl 95)" -o better.xml
+  python tools/gear_search.py build.xml --loadout "..." -o better.xml --keep "Weapon 1,Belt" --ilvl 75 --max-divines 20
+
+It rebuilds every rare from its base's own modifier pool, then swaps one modifier at a time, over all slots, until nothing helps.
+A resistance can move from a ring to the boots when that frees a better modifier. PoB measures every try, on every core. It takes
+one to three minutes; --minutes limits it.
+
+What it keeps: fire, cold and lightning resistance at 75%, chaos at --chaos, rarity at --rarity, the attributes the build needs,
+Spirit, mana that lasts a juiced boss fight with the pool and flask it has (--mana endless: that never runs down), and three quarters of the life it got back a second. Between builds that keep those it prefers damage, then movement speed and effective life.
+
+What it takes from the game: only modifiers that roll normally at --ilvl (no essence, desecrated or corrupted ones), at the
+middle of their range, 3 prefixes and 3 suffixes (2 and 2 on a jewel). A lower --ilvl gives cheaper gear: 75 leaves out most top
+tiers. Uniques and runes cost at most --max-divines each by saved prices; what has no saved price is allowed and named.
+
+It leaves alone: jewels with a radius, flasks, charms, gems, the tree, an item whose own skill the build uses (a sceptre's aura with
+supports in it), and the slots in --keep. It sees only what PoB counts, so
+a unique you chose for something PoB doesn't show belongs in --keep. Tree first, gear first? Run this, the tree, then this again
+with --quick.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+from functools import lru_cache
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import affix_check  # noqa: E402
+import fight_average  # noqa: E402
+import juice_boss  # noqa: E402
+import make_build  # noqa: E402
+import mana_fight  # noqa: E402
+import mana_fix  # noqa: E402
+import obtainable  # noqa: E402
+import prices  # noqa: E402
+import skill_test  # noqa: E402
+import tree_path  # noqa: E402
+from pob_headless import PobError  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+RARE = ("Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Belt", "Amulet", "Ring 1", "Ring 2")
+ARMOUR = ("Helmet", "Body Armour", "Gloves", "Boots")
+NAME = "Searched"     # what the new rares are called
+SHORTLIST = 14        # modifiers of a slot that stay in the running
+ALWAYS = re.compile(r"Resistance|Rarity of Items|to (Strength|Dexterity|Intelligence|all Attributes)|maximum Life$|maximum Mana$|Movement Speed|Spirit", re.I)
+CARRY = re.compile(r"Resistance|Rarity of Items|to (Strength|Dexterity|Intelligence|all Attributes)", re.I)  # needs that any slot can fill
+THIN = 1.2            # how hard effective life under the least one counts, beside the 0.35 it always has
+SURE = {"fight": mana_fight.SURE, "careful": mana_fight.SURE / 2}   # the share of pool and flasks counted on
+PLENTY = 1.3          # times the goal: effective life past this hardly counts
+RECOVERY = 0.75       # of the life the build got back a second: effective life says nothing of a build that bleeds itself dry
+WORTH = 0.003         # a smaller gain in score isn't worth a change
+UNIQUES_DEEP = 6      # uniques that get the rest of the gear fitted around them
+MARTIAL = {"Bow", "Crossbow", "Spear", "Warstaff", "Talisman", "One Hand Mace", "Two Hand Mace", "One Hand Sword", "Two Hand Sword", "One Hand Axe",
+           "Two Hand Axe", "Claw", "Dagger", "Flail"}
+
+
+# --- what counts as better -----------------------------------------------------
+def recovery(m: dict) -> float:
+    """Life back a second while fighting, after what the build itself drains (Berserk's rage, Blood Magic)."""
+    return m["life_regen"] + m["life_leech"] - m["life_cost_ps"]
+
+
+def toughness(m: dict, need: dict) -> float:
+    """What effective life counts beside its usual 0.35: more while it is under the goal, hardly at all once there is plenty."""
+    goal = need.get("life", 0)
+    if not goal or m["ehp"] <= 0:
+        return 0.0
+    return -THIN * mana_fix.math.log(max(1.0, goal / m["ehp"])) - 0.3 * mana_fix.math.log(max(1.0, m["ehp"] / (PLENTY * goal)))
+
+
+def power(m: dict | None, need: dict) -> float:
+    """The score without what other gear can still supply."""
+    if not m or m["dps"] <= 0:
+        return -1e9
+    return mana_fix.math.log(m["dps"]) + 0.5 * mana_fix.math.log(max(m["move"], 0.1)) + 0.35 * mana_fix.math.log(max(m["ehp"], 1)) + toughness(m, need)
+
+
+def lasting(m: dict, need: dict) -> dict:
+    """The numbers with what the pool and flask add to its mana during a boss fight."""
+    return {**m, "mana_regen": m["mana_regen"] + mana_fight.spare(m, need.get("fight"))}
+
+
+def score(m: dict | None, need: dict) -> float:
+    """mana_fix's score (damage, movement speed, effective life, and what a loadout must keep), with chaos resistance and Spirit."""
+    if not m:
+        return -1e9
+    s = mana_fix.score(lasting(m, need), {"spirit": 0, "rarity": need["rarity"]})
+    s += toughness(m, need)
+    s -= 0.02 * max(0, need["chaos"] - m["chaos_res"])
+    s -= 0.002 * max(0, need["recovery"] - recovery(m))
+    if any(m[a] < m[f"req_{a}"] for a in ("str", "dex", "int")):
+        s -= 2.0  # no gain in damage pays for gear or gems the character can't use
+    return s - (3.0 - 0.02 * m["spirit_unreserved"] if m["spirit_unreserved"] < 0 else 0)
+
+
+def lacks(m: dict, need: dict) -> list[str]:
+    """What a loadout must keep and doesn't."""
+    out = [f"{n} resistance {m[k]:.0f}%" for n, k in (("fire", "fire_res"), ("cold", "cold_res"), ("lightning", "lightning_res")) if m[k] < 75]
+    out += [f"chaos resistance {m['chaos_res']:.0f}%"] if m["chaos_res"] < need["chaos"] else []
+    out += [f"rarity {m['rarity']:.0f}%"] if round(m["rarity"]) < need["rarity"] else []
+    out += [f"{m[a]:.0f} {a} of {m['req_' + a]:.0f}" for a in ("str", "dex", "int") if m[a] < m["req_" + a]]
+    out += [f"Spirit {m['spirit_unreserved']:.0f}"] if m["spirit_unreserved"] < 0 else []
+    out += [f"life recovery {recovery(m):.0f} a second of {need['recovery']:.0f}"] if recovery(m) < 0.98 * need["recovery"] - 1 else []
+    out += [f"effective life {m['ehp']:,.0f} of {need['life']:,.0f}"] if m["ehp"] < 0.98 * need.get("life", 0) else []
+    full = lasting(m, need)
+    out += [f"mana {mana_fix.mana_net(full):.0f} a second"] if mana_fix.mana_net(full) < 0 else []
+    return out + ([f"life {mana_fix.life_net(m):.0f} a second"] if mana_fix.life_net(m) < 0 else [])
+
+
+# --- an item -------------------------------------------------------------------
+class Worn:
+    """An item in a slot. One that can change has its base, runes, anoint and modifiers apart; any other is only its text."""
+
+    def __init__(self, raw: str = "", base: dict | None = None, runes: tuple = (), anoint: str = "", mods: tuple = ()):
+        self.raw, self.base, self.runes, self.anoint, self.mods = raw, base, runes, anoint, mods
+
+    def but(self, **k) -> Worn:
+        return Worn(**{"base": self.base, "runes": self.runes, "anoint": self.anoint, "mods": self.mods, **k})
+
+    def room(self, mod: dict, without: int | None = None) -> bool:
+        """Whether this modifier fits beside the others."""
+        rest = [m for i, m in enumerate(self.mods) if i != without]
+        side = sum(m["generation_type"] == mod["generation_type"] for m in rest)
+        return side < (2 if self.base["item_class"] == "Jewel" else 3) and not {g for m in rest for g in m["groups"]} & set(mod["groups"])
+
+
+class Rares(mana_fix.Gear):
+    """mana_fix's modifier families, with jewels."""
+
+    def __init__(self, ilvl: int):
+        super().__init__(ilvl)
+        with open(ROOT / "data/item-mods/mods.jsonl", encoding="utf-8") as f:
+            for m in map(json.loads, f):
+                if m["domain"] != "misc" or m["generation_type"] not in ("prefix", "suffix") or m["ilvl"] > ilvl:
+                    continue
+                for pool in m["pools"] or []:
+                    if pool.startswith("jewels-") and (m.get("weight_in_pool") or {}).get(pool, 1) != 0:
+                        self.families.setdefault(pool, []).append(m)
+        with open(ROOT / "data/item-bases/bases.jsonl", encoding="utf-8") as f:
+            self.bases |= {b["name"]: b for b in map(json.loads, f) if b["item_class"] == "Jewel" and b["release_state"] == "released"}
+
+
+@lru_cache(None)
+def shell(pob, base: str, runes: tuple, anoint: str) -> str:
+    """PoB's text for the item without its modifiers."""
+    raw = pob.item_text(base=base, name=NAME, runes=list(runes))["raw"].strip()
+    if anoint:
+        lines = raw.split("\n")
+        at = next(i for i, x in enumerate(lines) if x.startswith("Implicits:"))
+        lines[at:at + 1] = [f"Implicits: {int(lines[at].split(':')[1]) + 1}", "{enchant}Allocates " + anoint]
+        raw = "\n".join(lines)
+    return raw
+
+
+@lru_cache(None)
+def rolled(text: str, best: bool = False) -> tuple[str, ...]:
+    return tuple((mana_fix.best if best else mana_fix.middle)(text).split("\n"))
+
+
+@lru_cache(None)
+def socketables() -> list[tuple[str, str, str]]:
+    """(name, target, limit) of every rune, idol, soul core and eye whose drawback PoB counts."""
+    rows = []
+    for line in (ROOT / "data/item-mods/socketables.md").read_text(encoding="utf-8").replace("\\|", "/").splitlines():
+        c = [x.strip() for x in line.strip().strip("|").split("|")]
+        if line.startswith("|") and len(c) >= 6 and c[0] not in ("Socketable", "---"):
+            if "do not apply" not in c[5]:  # Amanamu's Gaze switches off the boots' own speed, and PoB adds the two up
+                rows.append((c[0], c[4], c[3]))
+    return rows
+
+
+def rune_names(slot: str, base: dict) -> list[str]:
+    kind = {"Helmet": "Helmets", "Body Armour": "Body Armours", "Gloves": "Gloves", "Boots": "Boots"}.get(slot, base["class_name"])
+    fits = {"All Equipment", kind} | ({"Armour"} if slot in ARMOUR else set())
+    if slot.startswith("Weapon") and base["item_class"] in MARTIAL:
+        fits |= {"Weapon", "[MartialWeapon/Martial Weapon]"}
+    elif base["item_class"] in ("Wand", "Staff"):
+        fits |= {"Wand or Staff", "Weapon"}
+    return sorted({n for n, target, _ in socketables() if target in fits})
+
+
+@lru_cache(None)
+def limits() -> dict[str, str]:
+    """{a rune worn once on the whole character: the kind it shares that limit with, such as Ancient Augment, or its own name}."""
+    return {n: limit.removeprefix("1").strip() or n for n, _, limit in socketables() if limit}
+
+
+# --- the search ------------------------------------------------------------------
+class Search:
+    def __init__(self, build: Path, loadout: str, a: argparse.Namespace):
+        self.build, self.loadout = build, loadout
+        self.a, self.need = a, {"rarity": a.rarity, "chaos": a.chaos, "life": a.life}
+        self.end = time.time() + 60 * a.minutes
+        self.w = mana_fix.Workers(min(os.cpu_count() or 2, 8), str(build), loadout, None)
+        self.pob, self.gear, self.book = self.w.pobs[0], Rares(a.ilvl), prices.Book()
+        self.first = self.now = self.w.base
+        self.need["recovery"] = max(0.0, RECOVERY * recovery(self.now))
+        self.need["fight"] = mana_fight.outlook(self.pob, self.w.info, SURE[a.mana], a.boss) if a.mana in SURE else None
+        self.best, self.said, self.unpriced = score(self.now, self.need), [], set()
+        self.worn: dict[str, Worn] = {}
+        self.short: dict[str, list[dict]] = {}
+        self.illegal: set[str] = set()  # slots that can't stay as they are
+        keep = {x.strip() for x in (a.keep or "").split(",") if x.strip()}
+        for i in self.pob.view()["items"]:
+            slot, raw = i["slot"], self.pob.describe()["items"][i["slot"]] if not self.worn else self.texts[i["slot"]]
+            if not self.worn:
+                self.texts = self.pob.describe()["items"]
+            self.worn[slot] = Worn(raw)
+        self.used = {}  # {slot: the skill the build uses that this item grants}: another item there would take the skill away
+        for g in self.pob.describe()["groups"]:
+            if g.get("slot") in RARE and g.get("source", "").startswith("Item:") and g["enabled"] and g["gems"] and (g["main"] or g["full_dps"] or len(g["gems"]) > 1):
+                self.used[g["slot"]] = g["gems"][0]["name"]
+        keep |= set(self.used)
+        self.open = [s for s in self.worn if s not in keep and (s in RARE or s.startswith("Jewel ") and "Radius" not in self.worn[s].raw)]
+        self.illegal |= {s for s in self.open if cannot_exist(self.worn[s].raw)}
+
+    # measuring
+    def text(self, x: Worn) -> str:
+        return x.raw or "\n".join([shell(self.pob, x.base["name"], x.runes, x.anoint), *(line for m in x.mods for line in rolled(m["text"], self.a.best_rolls))])
+
+    def tries(self, changes: list[dict[str, Worn]]) -> list[float]:
+        def items(c):
+            return {"items": [{"slot": s, "raw": self.text(x)} for s, x in c.items()]}
+        self.got = self.w.map([items(c) for c in changes])
+        return [score(m, self.need) for m in self.got]
+
+    def take(self, change: dict[str, Worn]) -> None:
+        self.now = self.w.apply({"items": [{"slot": s, "raw": self.text(x)} for s, x in change.items()]})
+        self.worn.update(change)
+        self.best = score(self.now, self.need)
+
+    def better(self, changes: list[dict[str, Worn]]) -> bool:
+        """Make the best of these changes, if it beats what is worn."""
+        got = self.tries(changes) if changes else []
+        if not got or max(got) <= self.best + WORTH:
+            return False
+        self.take(changes[got.index(max(got))])
+        return True
+
+    @property
+    def late(self) -> bool:
+        return time.time() > self.end
+
+    # one slot
+    def families(self, x: Worn) -> list[dict]:
+        return self.gear.families.get(x.base["mod_pool"], [])
+
+    def rebuild(self, slot: str, x: Worn) -> tuple[float, Worn]:
+        """The item from nothing: the best modifier beside those already on it, six times over. Sets the slot's shortlist."""
+        rows = self.families(x)
+        alone = self.tries([{slot: x.but(mods=(m,))} for m in rows])
+        order = [m for _, m in sorted(zip(alone, rows), key=lambda p: -p[0])]
+        short = order[:SHORTLIST] + [m for m in order[SHORTLIST:] if ALWAYS.search(m["text"])]
+        x, best = x.but(mods=()), -1e9
+        while True:
+            fits = [m for m in short if x.room(m)]
+            if not fits:
+                break
+            got = self.tries([{slot: x.but(mods=(*x.mods, m))} for m in fits])
+            best = max(got)
+            x = x.but(mods=(*x.mods, fits[got.index(best)]))
+        self.short[slot, x.base["mod_pool"]] = short
+        return best, x
+
+    def start(self, slot: str) -> Worn | None:
+        """The slot's item as one that can change: its own base, runes and anoint, no modifiers yet."""
+        raw = self.worn[slot].raw
+        lines = [x.strip() for x in raw.strip().split("\n")]
+        base = self.gear.bases.get(lines[2]) if len(lines) > 2 else None
+        if not base or not self.gear.families.get(base["mod_pool"]):
+            return None
+        anoint = next((m[1] for x in lines if (m := re.search(r"\}Allocates (.+)$", x))), "")
+        runes, once = [], self.once(slot)
+        if self.a.no_corrupted and "Corrupted" in lines and "UNIQUE" not in lines[0]:
+            self.illegal.add(slot)
+        for r in (x[6:] for x in lines if x.startswith("Rune: ") and x != "Rune: None"):
+            if limits().get(r) in once:  # a copied item brought a rune the character may wear once
+                r = next(n for n in rune_names(slot, base) if n not in limits())
+                self.illegal.add(slot)
+            once.add(limits().get(r, ""))
+            runes.append(r)
+        return Worn(base=base, anoint=anoint, runes=tuple(runes))
+
+    def once(self, slot: str, i: int = -1) -> set[str]:
+        """The once-only kinds of rune worn elsewhere than in this socket (without i: than on this item)."""
+        return {limits()[r] for s, y in self.worn.items() for j, r in enumerate(y.runes or re.findall(r"^Rune: (.+)$", y.raw, re.M))
+                if r in limits() and (s != slot or i not in (-1, j))}
+
+    def bases(self, slot: str, x: Worn) -> list[Worn]:
+        """The item on its own base, and on the two other bases of its kind that do most for the build."""
+        level = self.w.level
+        others = [b for b in self.gear.bases.values() if b["item_class"] == x.base["item_class"] and b is not x.base and b["drop_level"] <= level
+                  and self.gear.families.get(b["mod_pool"])]
+        tried = []
+        for b in others:
+            try:
+                shell(self.pob, b["name"], x.runes, x.anoint)
+                tried.append(x.but(base=b))
+            except PobError:
+                continue  # PoB lacks the base, or a rune doesn't work on it
+        got = self.tries([{slot: t} for t in tried])
+        return [x, *(t for _, t in sorted(zip(got, tried), key=lambda p: -p[0])[:0 if self.a.quick else 2])]
+
+    def fit(self, slot: str) -> None:
+        """Swap one modifier of the slot at a time while it helps."""
+        x = self.worn[slot]
+        while not x.raw and not self.late:
+            rows = self.short[slot, x.base["mod_pool"]]
+            if not self.better([{slot: x.but(mods=tuple(m if j == i else y for j, y in enumerate(x.mods)))}
+                                for i in range(len(x.mods)) for m in rows if m not in x.mods and x.room(m, i)]):
+                return
+            x = self.worn[slot]
+
+    def carry(self) -> bool:
+        """Move a needed line (a resistance, rarity, an attribute) to another slot, when what takes its place is worth more."""
+        live = [s for s in self.open if not self.worn[s].raw and not s.startswith("Jewel")]
+        changes = []
+        for a in live:
+            x = self.worn[a]
+            for i, need in enumerate(x.mods):
+                if not CARRY.search(need["text"]):
+                    continue
+                into = [m for m in self.short[a, x.base["mod_pool"]] if m not in x.mods and x.room(m, i)][:3]
+                for b in (s for s in live if s != a):
+                    y = self.worn[b]
+                    same = next((m for m in self.short[b, y.base["mod_pool"]] if m["family"] == need["family"]), None)
+                    if not same or same in y.mods:
+                        continue
+                    changes += [{a: x.but(mods=tuple(m if j == i else z for j, z in enumerate(x.mods))),
+                                 b: y.but(mods=tuple(same if j == k else z for j, z in enumerate(y.mods)))}
+                                for m in into for k in range(len(y.mods)) if not CARRY.search(y.mods[k]["text"]) and y.room(same, k)]
+        return self.better(changes)
+
+    def cheap(self, key: str, name: str) -> bool:
+        paid = self.book.rows.get(f"{key}/{name}".lower())
+        if not paid:
+            self.unpriced.add(name)
+            return True
+        return self.book.price(paid["key"]) <= self.a.max_divines
+
+    def runes(self, slot: str) -> None:
+        x = self.worn[slot]
+        for i in range(len(x.runes)):
+            once = self.once(slot, i)
+            options = []
+            for n in rune_names(slot, x.base):
+                if limits().get(n) in once or n == x.runes[i] or not self.cheap("runes", n):
+                    continue
+                new = x.but(runes=(*x.runes[:i], n, *x.runes[i + 1:]))
+                try:
+                    self.text(new)
+                    options.append({slot: new})
+                except PobError:
+                    continue
+            if self.better(options):
+                x = self.worn[slot]
+
+    def anoint(self) -> None:
+        x = self.worn.get("Amulet")
+        if x and not x.raw and "Amulet" in self.open:
+            nodes, taken = make_build.tree_data()["nodes"], {n["name"] for n in self.pob.view()["nodes"]}
+            names = {n["name"] for i, n in tree_path.main_graph(nodes).items() for n in [nodes[i]] if n.get("isNotable")}
+            self.better([{"Amulet": x.but(anoint=n)} for n in sorted(names & set(obtainable.allowed("notables")) - taken)])
+
+    def uniques(self) -> None:
+        """Try each unique with the gear as it is; fit the other slots round the best few, and keep one that ends up ahead."""
+        hands = {"Weapon 1": "", "Weapon 2": "", **{i["slot"]: i["type"] for i in self.pob.view()["items"]}}
+        rows = []
+        for name, slot, kind in skill_test.uniques():
+            if slot in self.open and slot in self.worn and name.lower() not in self.worn[slot].raw.lower():
+                try:
+                    change = skill_test.put_on(self.pob, name, slot, kind, hands)
+                except PobError:
+                    continue
+                if len(change) == 1:
+                    rows.append((name, slot, change[0]["raw"]))
+        self.tries([{s: Worn(raw)} for _, s, raw in rows])
+        # what resistances and rarity it costs, other slots may give back: rank by the rest
+        plain = [power(m, self.need) for m in self.got]
+        bar = power(self.now, self.need)
+        done = 0
+        for p, (name, slot, raw) in sorted(zip(plain, rows), key=lambda r: -r[0]):
+            if done >= UNIQUES_DEEP or p <= bar + WORTH or self.late:
+                break
+            if not self.cheap_unique(name):
+                continue
+            done += 1
+            before, was = dict(self.worn), self.best
+            self.take({slot: Worn(raw)})
+            for s in self.open:
+                if s != slot:
+                    self.fit(s)
+            self.carry()
+            if self.best <= was + WORTH:
+                self.take({s: x for s, x in before.items() if x is not self.worn[s]})
+                if abs(self.best - was) > WORTH:
+                    self.reopen()
+
+    def reopen(self) -> None:
+        """Start PoB again on the build as it is worn now: some uniques (one that grants a skill) leave the old one in another state."""
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "worn.xml"
+            write(self.build, self.loadout, self, file)
+            checks = self.w.checks
+            self.w.close()
+            self.w = mana_fix.Workers(len(self.w.pobs), str(file), self.loadout, None)
+        self.w.checks, self.pob, self.now = checks, self.w.pobs[0], self.w.base
+        self.best = score(self.now, self.need)
+
+    def cheap_unique(self, name: str) -> bool:
+        paid = obtainable.dearest(self.book, name)
+        if not paid:
+            self.unpriced.add(name)
+        return not paid or paid[0] <= self.a.max_divines
+
+    def round(self) -> None:
+        """Fit every slot, and move needs between slots, until nothing helps."""
+        while not self.late:
+            was = self.best
+            for slot in self.open:
+                self.fit(slot)
+            while not self.late and self.carry():
+                pass
+            if self.best <= was + WORTH:
+                return
+
+    def tell(self, step: str) -> None:
+        m = self.now
+        print(f"{time.time() - self.began:4.0f} s  {step:<34} {m['dps']:>13,.0f} Full DPS, {m['ehp']:,.0f} effective life" + (f"; short of {', '.join(lacks(m, self.need))}"
+              if lacks(m, self.need) else ""), file=sys.stderr, flush=True)
+
+    def run(self) -> None:
+        self.began = time.time()
+        for slot, skill in self.used.items():
+            print(f"{slot} stays: the build uses the {skill} it grants", file=sys.stderr)
+        self.tell("as it is")
+        # A unique is judged last, beside gear that already carries the resistances: before that, a rare that brings them looks better.
+        order = sorted(self.open, key=lambda s: ("UNIQUE" in self.worn[s].raw, RARE.index(s) if s in RARE else len(RARE), s))
+        for slot in order:
+            if self.late:
+                break
+            x = self.start(slot)
+            if not x:
+                continue
+            options = self.bases(slot, x) if not slot.startswith("Jewel") else [Worn(base=b) for n in ("Ruby", "Emerald", "Sapphire") if (b := self.gear.bases.get(n))]
+            made = [self.rebuild(slot, o) for o in options]
+            got, new = max(made, key=lambda r: r[0])
+            # An item of the game's own may beat it by a line this can't roll. It stays then, but only if the build keeps what it must.
+            if got > self.best + WORTH or slot in self.illegal or "UNIQUE" not in self.worn[slot].raw and not lacks(self.got[0] or self.now, self.need) and got > self.best - 0.02:
+                self.take({slot: new})
+        self.tell("each slot rebuilt")
+        if not self.a.quick:  # early: a unique changes what the other slots are for, and may do more than all of them
+            self.uniques()
+            self.tell("uniques")
+        self.round()
+        self.tell("fitted together")
+        for slot in order:
+            if not self.worn[slot].raw and self.worn[slot].runes and not self.late:
+                self.runes(slot)
+        self.anoint()
+        self.tell("runes and anoint")
+        self.round()
+        self.tell("done" if not self.late else "out of time")
+
+
+def cannot_exist(raw: str) -> list[str]:
+    """Why no such item can be had, such as six modifiers beside an upgraded corruption."""
+    return [why for level, why in affix_check.check_item(raw) if level == "FAIL"]
+
+
+def write(build: Path, loadout: str, s: Search, out: Path) -> dict:
+    """The build with the new gear in this loadout, and PoB's numbers for the written file."""
+    plan = make_build.plan_of(build)
+    x = next(p for p in plan["loadouts"] if p["name"] == loadout)
+    for slot, w in s.worn.items():
+        if slot in s.open:
+            where, key = (x["jewels"], slot.split()[1]) if slot.startswith("Jewel ") else (x["items"], slot)
+            new = s.text(w)
+            if new.strip() != make_build.item_raw(s.pob, slot, where.get(key, ""), []).strip():
+                x["skills"] = [g for g in x["skills"] if g.get("from") != slot]  # what the old item granted; PoB adds what the new one does
+            where[key] = new
+    rows, _ = make_build.make(plan, out)
+    return next(r for r in rows if r["loadout"] == loadout)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("build", type=Path)
+    ap.add_argument("--loadout", required=True)
+    ap.add_argument("-o", "--out", type=Path, required=True)
+    ap.add_argument("--keep", help="slots to leave as they are, with commas between: \"Weapon 1,Belt\"")
+    ap.add_argument("--ilvl", type=int, default=82)
+    ap.add_argument("--rarity", type=int, default=100)
+    ap.add_argument("--chaos", type=int, default=50)
+    ap.add_argument("--life", type=float, default=0, help="the least effective life to aim for (default: none)")
+    ap.add_argument("--mana", choices=(*SURE, "endless"), default="fight", help="what the mana must do: last a juiced boss fight, last it with half the pool and flasks, or never run down")
+    ap.add_argument("--no-corrupted", action="store_true", help="replace corrupted rares: their extra lines can't be had by crafting")
+    fight_average.option(ap)
+    ap.add_argument("--best-rolls", action="store_true", help="rares at the top of their range, to compare builds at their very best; the default is the middle")
+    ap.add_argument("--boss", default="full-juice-city", choices=sorted(juice_boss.PRESETS), help="the boss the mana must last")
+    ap.add_argument("--max-divines", type=float, default=100)
+    ap.add_argument("--minutes", type=float, default=3)
+    ap.add_argument("--extra-mana", type=float, default=0, help="mana a second PoB doesn't count, such as a mana flask's (mana_fight.py says if a fight lasts)")
+    ap.add_argument("--quick", action="store_true", help="modifiers, runes and anoint only: no other bases or uniques")
+    a = ap.parse_args()
+    if a.average:
+        return fight_average.again(main, a)
+    if a.out.exists():
+        print(f"{a.out} exists already. Give another name: this never writes over a build.", file=sys.stderr)
+        return 2
+    import toolkit
+    toolkit.turn(f"gear_search.py {a.build.name}")
+    mana_fix.EXTRA["flat"] = a.extra_mana
+    try:
+        s = Search(a.build, a.loadout, a)
+    except (PobError, OSError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    try:
+        s.run()
+        made = write(a.build, a.loadout, s, a.out)
+    except make_build.BadPlan as e:
+        print(e, file=sys.stderr)
+        return 1
+    finally:
+        s.w.close()
+    for slot in s.open:
+        x = s.worn[slot]
+        lines = [y for y in s.text(x).split("\n") if y and not re.match(r"(Rarity|Item Level|Quality|Sockets|LevelReq|Implicits|Evasion|Armour|Energy Shield|Runic Ward|Unique ID|Crafted|Base Type Id|Charm Slots):", y)]
+        print(f"- {slot}: " + "; ".join(mana_fix.middle(re.sub(r"\{[^}]*\}", "", y)) for y in lines if "Bonded" not in y and y != NAME))
+    for slot, x in s.worn.items():
+        if why := cannot_exist(s.text(x)):
+            print(f"CAN'T EXIST: {slot} as it is worn has {'; '.join(why)}. The final check fails it: change it before you quote a number")
+    b, m = s.first, s.now
+    print(f"\nFull DPS {b['dps']:,.0f} to {m['dps']:,.0f}, effective life {b['ehp']:,.0f} to {m['ehp']:,.0f}, movement speed {100 * b['move'] - 100:.0f}% to {100 * m['move'] - 100:.0f}%, "
+          f"rarity {m['rarity']:.0f}%, resistances {m['fire_res']:.0f}/{m['cold_res']:.0f}/{m['lightning_res']:.0f}/{m['chaos_res']:.0f}")
+    if short := lacks(m, s.need):
+        print("STILL SHORT OF: " + ", ".join(short))
+    if abs(made["dps"] - m["dps"]) > 0.005 * m["dps"]:
+        print(f"WARNING: the written file shows {made['dps']:,.0f} Full DPS, not {m['dps']:,.0f}: something of this build can't be written as a plan (make_build.py --from says what)")
+    print(f"{s.w.checks:,} tries. Rares are {'best' if a.best_rolls else 'middle'} rolls at item level {a.ilvl}, each of their own top tier: good gear, not a price. Saved {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

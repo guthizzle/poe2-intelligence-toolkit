@@ -1,0 +1,14 @@
+---
+id: R-0045
+title: poe2db 1.0 text of meta skills, spirit gems and three uniques
+summary: poe2db 1.0 description and stat lines for 67 skills/spirit gems and 3 uniques that the 2026-12-20 ladder runs.
+source_type: wiki
+source_url: https://poe2db.tw/us/<Name> (69 pages)
+retrieved: 2026-12-20
+game_version: 1.0.0
+captured_by: Build poe.ninja meta snapshot catalogue (thread session)
+---
+
+## Capture
+
+Not included: the text or data belongs to its publisher. Read it at the source above. What this library took from it is in the sorted notes that cite this id.

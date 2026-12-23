@@ -1,0 +1,23 @@
+id: T-0039
+order: 5
+title: Does Viper's Bite make every stacked poison count?
+minutes: 6
+build: Viper Strike Assassin (dagger poison)
+why: Only one or two poisons deal damage at once, and the rest sit there doing nothing. Viper's Bite turns poisons into a kind with no limit. The build only works if that includes the idle ones.
+need: Any character with two daggers, level 31 or higher, with Viper Strike and Viper's Bite.
+need: Nothing that raises your poison limit. Switch off Herald of Plague and Plague Bearer, and don't use flasks.
+need: A boss that survives. A campaign boss is fine.
+do: Stack 3 Viper Strikes and use Viper's Bite, then do the same with 9 strikes. Five times each.
+means: The boss loses life about twice as fast after 9 strikes: every poison counts, and the build does 22 to 28M.
+means: The boss loses life at the same speed: the idle ones don't count, the build does about 1.8M, and I'd drop it.
+
+copy strike /Viper Strike/ | Hover Viper Strike and press Control C.
+copy bite /Viper's Bite/ | Hover Viper's Bite and press Control C.
+copy dagger1 /Item Class: Daggers/ | Hover your first dagger and press Control C.
+copy dagger2 /Item Class: Daggers/ | Hover your second dagger and press Control C.
+repeat 5
+do | Round {n} of {of}. Stand next to the boss and wait until it is not poisoned.
+rec 11 three{n} boss,screen@20 | After the beep, use Viper Strike 3 times, then Viper's Bite once. Then stop attacking and stay close.
+do | Wait until the boss is not poisoned.
+rec 14 nine{n} boss,screen@20 | After the beep, use Viper Strike 9 times, then Viper's Bite once. Then stop attacking and stay close.
+end
