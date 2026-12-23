@@ -8,8 +8,8 @@ source: R-0044/R-0652 (searches), R-0046/R-0653 (tree heatmaps; sample character
 updated: 2026-12-23
 ---
 
-> **The tables are not in this repository** and the setup command can't build them. This page describes them and how to build them
-> yourself. Tools that use them say so when they are missing.
+> **The tables are not in Git, and setup can't fetch them.** poe.ninja's build pages refuse a program, so a snapshot is taken in a
+> person's browser (steps below), then `python tools/get.py snapshot_meta --ladder <file>` saves it with that moment's prices.
 
 What the ladder actually plays, per dated snapshot. For *why* a build works,
 read the curated pages in `research/curated/meta/` first.

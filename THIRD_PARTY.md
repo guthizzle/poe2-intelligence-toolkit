@@ -19,11 +19,11 @@ This is a reading of the terms, not legal advice.
 
 | Material | How it gets there | Before you share it |
 |---|---|---|
-| Game tables in `data/` | `tools/setup_toolkit.py` builds them from Path of Building | GGG's data: don't publish it. Git ignores it |
+| Game tables in `data/` | `tools/get.py` builds them from Path of Building, RePoE and dat-export; `weights` from poe2db, only when you ask | GGG's data: don't publish it. Git ignores it |
 | Prices, listings | you fetch them (`tools/prices_capture.py`, the trade service) | poe.ninja asks that its site isn't replicated; its builds and profiles API is "not available for third-party use" |
 | Captures of pages, client files and chats | left out of `research/raw/`, listed there by title and source | They belong to their owners |
 
-Fetched on demand and never committed: the Path of Building checkout in `vendor/` (`tools/pob_sync.py`). Python packages used
+Fetched on demand and never committed: the checkouts of Path of Building, RePoE and dat-export in `vendor/`. Python packages used
 by the optional test lab: numpy (BSD-3-Clause), opencv-python (MIT; bundles OpenCV, Apache-2.0), and the tesseract
 program (Apache-2.0).
 

@@ -14,11 +14,17 @@
       "repo": "https://github.com/repoe-fork/dat-export",
       "commit": "11785c741c46677bf69599ec811ec50246f3d1e1",
       "committed": "2026-12-18",
-      "client_version": "1.0.0.5.3 by its commit message; used only for the essence tables",
+      "client_version": "1.0.0.5.3 by its commit message; used for essences, monsters, keywords, areas, constants, achievements and the atlas",
       "paths": ["current/poe2/heuristics/csv/EssenceMods.csv", "current/poe2/heuristics/csv/Essences.csv",
                 "current/poe2/heuristics/csv/EssenceTargetItemCategories.csv",
                 "current/poe2/heuristics/csv/ItemClasses.csv", "current/poe2/heuristics/csv/Mods.csv",
-                "current/poe2/heuristics/csv/BaseItemTypes.csv"]
+                "current/poe2/heuristics/csv/BaseItemTypes.csv",
+                "current/poe2/heuristics/csv/MonsterVarieties.csv", "current/poe2/heuristics/csv/MonsterTypes.csv",
+                "current/poe2/heuristics/csv/MonsterResistances.csv", "current/poe2/heuristics/csv/KeywordPopups.csv",
+                "current/poe2/heuristics/csv/WorldAreas.csv", "current/poe2/heuristics/csv/GameConstants.csv",
+                "current/poe2/heuristics/csv/Achievements.csv", "current/poe2/heuristics/csv/AchievementItems.csv",
+                "current/poe2/heuristics/csv/AchievementSetsDisplay.csv", "current/poe2/heuristics/csv/PassiveSkills.csv",
+                "current/poe2/heuristics/csv/AtlasPassiveSkillSubTrees.csv", "current/poe2/heuristics/csv/Stats.csv"]
     }
   ],
   "game_version": "1.0.0",

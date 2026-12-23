@@ -5,6 +5,7 @@ item-base and item-mod records as a raw jsonl snapshot.
 Usage:
   python tools/repoe_items_capture.py            fetch the pins in vendor/repoe-poe2.lock, write the raw jsonl
   python tools/repoe_items_capture.py --no-fetch reuse vendor/repoe-poe2/ and vendor/dat-export/ as they are
+  python tools/repoe_items_capture.py --out <file>   write that file instead (tools/get.py builds the tables from a temporary one)
 
 Writes research/raw/<pinned date>_repoe-poe2-items.jsonl. The file is machine-made;
 its raw entry (.md beside it) carries the id. A landed snapshot is never overwritten:
@@ -22,6 +23,7 @@ Stdlib only.
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import json
@@ -53,14 +55,26 @@ def git(cwd: Path, *args: str) -> str:
 
 
 def fetch(src: dict) -> Path:
+    """The source's folder in vendor/, holding every file of the lock at the pinned commit. Nothing is fetched twice."""
     dest = ROOT / "vendor" / src["name"]
+    marker = dest / ".git" / "poe2-fetched"  # written last, so a broken download is never taken for a whole one
+    want = json.dumps([src["commit"], *src["paths"]])
+    if marker.exists() and marker.read_text(encoding="utf-8") == want and all((dest / p).exists() for p in src["paths"]):
+        return dest
     if not (dest / ".git").exists():
         dest.mkdir(parents=True, exist_ok=True)
         git(dest, "init", "-q")
         git(dest, "remote", "add", "origin", src["repo"])
     git(dest, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", src["commit"])
     git(dest, "checkout", "-q", "FETCH_HEAD", "--", *src["paths"])
+    marker.write_text(want, encoding="utf-8")
     return dest
+
+
+def source(name: str) -> Path:
+    """One source of the lock, fetched when it isn't here yet."""
+    lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    return fetch(next(s for s in lock["sources"] if s["name"] == name))
 
 
 def sha(path: Path) -> str:
@@ -87,11 +101,15 @@ def int_list(text: str) -> list[int]:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--no-fetch", action="store_true")
+    ap.add_argument("--out", type=Path)
+    a = ap.parse_args()
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
     srcs = {s["name"]: s for s in lock["sources"]}
     dirs = {}
     for name, src in srcs.items():
-        dirs[name] = fetch(src) if "--no-fetch" not in sys.argv[1:] else ROOT / "vendor" / name
+        dirs[name] = fetch(src) if not a.no_fetch else ROOT / "vendor" / name
     rp, de = dirs["repoe-poe2"], dirs["dat-export"] / "current" / "poe2" / "heuristics" / "csv"
 
     load = lambda rel: json.loads((rp / rel).read_text(encoding="utf-8"))
@@ -146,7 +164,7 @@ def main() -> int:
 
     # Raw captures never change, so a second capture on the same day gets the next free name.
     raw = ROOT / "research" / "raw"
-    out = next(p for n in range(1, 100) if not (p := raw / f"{lock['pinned']}_repoe-poe2-items{f'-{n}' if n > 1 else ''}.jsonl").exists())
+    out = a.out or next(p for n in range(1, 100) if not (p := raw / f"{lock['pinned']}_repoe-poe2-items{f'-{n}' if n > 1 else ''}.jsonl").exists())
     files = {f"repoe-poe2/{p}": sha(rp / p) for p in srcs["repoe-poe2"]["paths"]}
     files.update({f"dat-export/{p}": sha(dirs["dat-export"] / p) for p in srcs["dat-export"]["paths"]})
     meta = {
@@ -171,7 +189,7 @@ def main() -> int:
         for aid in sorted(augments):
             a = augments[aid]
             w({"kind": "augment", "id": aid, "name": bases.get(aid, {}).get("name", ""), **drop_nulls(a)})
-    print(f"wrote {out.relative_to(ROOT)}: {meta['counts']}")
+    print(f"wrote {out}: {meta['counts']}")
     return 0
 
 

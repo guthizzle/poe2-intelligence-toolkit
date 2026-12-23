@@ -8,8 +8,8 @@ source: R-0560 (Achievements, AchievementItems, AchievementSetsDisplay; dat-expo
 updated: 2026-12-22
 ---
 
-> **The tables are not in this repository** and the setup command can't build them. This page describes them and how to build them
-> yourself. Tools that use them say so when they are missing.
+> **The tables are not in Git.** First setup builds them, and `python tools/get.py achievements` does it again at any time.
+> It gives the same 113 rows.
 
 Sets: 1, 2, 3, 5, 7 are league Challenges (7 = Conquerors of Wraeclast, 1.0, ids `100*`); 6 and 8
 are Achievements (6 = new 1.0 `FR*` rows, 8 = older carry-overs). Which older sets the 1.0 UI

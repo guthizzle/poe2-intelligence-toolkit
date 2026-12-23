@@ -3,13 +3,16 @@ and atlas-passive datasets from them.
 
 Usage:
   python tools/client_tables.py capture --csv <dat-export>/poe2/heuristics/csv --date YYYY-MM-DD
-      Writes three raw companions research/raw/<date>_dat-export-client-{areas,constants,
-      achievements}.tsv from WorldAreas, MonsterVarieties, GameConstants, Achievements,
-      AchievementItems and AchievementSetsDisplay. Refuses to overwrite (raw is immutable).
+      Writes four raw companions research/raw/<date>_dat-export-client-{areas,constants,
+      achievements,atlas}.tsv from WorldAreas, MonsterVarieties, GameConstants, Achievements,
+      AchievementItems, AchievementSetsDisplay, PassiveSkills, AtlasPassiveSkillSubTrees and
+      Stats. Refuses to overwrite (raw is immutable).
   python tools/client_tables.py build [--date YYYY-MM-DD]
       Builds data/world-areas-1_0/, data/game-constants-1_0/, data/achievements-1_0/ and
       data/atlas-passives-1_0/ from the raw companions (plus R-0521's reach table and
       R-0271's atlas node dump).
+  python tools/get.py areas | constants | achievements | atlas
+      The same datasets straight from the pinned dat-export, without a capture.
 
 Stdlib only. Run Python with -I when the csv folder is an untrusted download.
 """
@@ -33,6 +36,7 @@ REACH_TSV = RAW / "2026-12-22_dat-export-hidden-areas-reach.tsv"  # R-0521
 ATLAS_TSV = RAW / "2026-12-21_dat-export-atlas-passives-1.0.tsv"  # R-0271
 RAW_ID = "R-0560"
 VERSION = "1.0.0c"
+TABLES = ("areas", "constants", "achievements", "atlas")
 TODAY = "2026-12-22"
 
 csv.field_size_limit(sys.maxsize)
@@ -67,8 +71,8 @@ def read_tsv(path: Path) -> list[dict]:
 
 # ---------------------------------------------------------------- capture
 
-def capture(folder: Path, date: str) -> None:
-    out = {k: RAW / f"{date}_dat-export-client-{k}.tsv" for k in ("areas", "constants", "achievements")}
+def capture(folder: Path, date: str, into: Path = RAW) -> dict[str, Path]:
+    out = {k: into / f"{date}_dat-export-client-{k}.tsv" for k in TABLES}
     for p in out.values():
         if p.exists():
             sys.exit(f"{p} exists; raw files are immutable. Use a new date.")
@@ -118,8 +122,30 @@ def capture(folder: Path, date: str) -> None:
     write_tsv(out["achievements"], ["row", "id", "set", "set_title", "set_description", "name", "objective",
                                     "min_items", "softcore_only", "hardcore_only", "items_hidden",
                                     "item_count", "items"], rows)
-    for p in out.values():
-        print("wrote", p.relative_to(ROOT))
+    write_tsv(out["atlas"], ["tree", "section", "id", "name", "kind", "stats"], atlas_nodes(folder))
+    return out
+
+
+def atlas_nodes(folder: Path) -> list[list]:
+    """[tree, section, id, name, kind, stats] of every atlas passive in the 1.0 trees. PassiveSkills also holds the 0.5 atlas
+    (AtlasGeneric..., AtlasUniqueMonster...), start nodes without a name and [DNT-UNUSED] rows: those are left out."""
+    trees = {r["rownum"]: r["Id"] for r in read_csv(folder, "AtlasPassiveSkillSubTrees")}
+    stats = [s["Id"] for s in read_csv(folder, "Stats")]
+    rows = []
+    for p in read_csv(folder, "PassiveSkills"):
+        core = re.match(r"(Red|Yellow|White)[A-Z]|Atlas(Unique)Notable\d", p["Id"])
+        if not p["Name"] or p["Name"].startswith("[DNT") or not (core or p["AtlasSubTree"]):
+            continue
+        kind = "keystone" if p["IsKeystone"] else "notable" if p["IsNotable"] else "small"
+        if re.search(r"Multichoice\d*[A-Z]_*$", p["Id"]):
+            kind += "/choice-option"
+        elif p["VariantType"]:  # you pick one of several effects
+            kind += "/choice"
+        values = [p[f"Stat{n}Value"] for n in range(1, 8)]
+        ids = keys(p["Stats"])
+        rows.append([trees[p["AtlasSubTree"]] if p["AtlasSubTree"] else "Core", "" if p["AtlasSubTree"] else core[1] or "UniqueMap", p["Id"],
+                     p["Name"], kind, "; ".join(f"{stats[i]}={v}" for i, v in zip(ids, values))])
+    return sorted(rows, key=lambda r: (r[0] != "Core", r[0], r[2]))
 
 
 # ---------------------------------------------------------------- build helpers
@@ -127,6 +153,11 @@ def capture(folder: Path, date: str) -> None:
 def page(path: Path, fm: dict, body: list[str]) -> None:
     lines = ["---"] + [f"{k}: {v}" for k, v in fm.items()] + ["---", ""] + body
     path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+
+
+def origin(src: Path) -> str:
+    """Where a page's rows came from: its landed capture, or the pinned export tools/get.py read them from."""
+    return f"{RAW_ID} ({src.name})" if src.parent == RAW else datasets.pin("dat-export")
 
 
 def cell(s: str) -> str:
@@ -162,8 +193,7 @@ def kind(a: dict) -> str:
     return "other"
 
 
-def build_areas(date: str) -> int:
-    src = RAW / f"{date}_dat-export-client-areas.tsv"
+def build_areas(src: Path) -> int:
     areas = read_tsv(src)
     reach = {r["id"]: r["reach"] for r in read_tsv(REACH_TSV)} if REACH_TSV.exists() else {}
     names = {a["id"]: a["name"] for a in areas}
@@ -196,7 +226,7 @@ def build_areas(date: str) -> int:
                         f"| {cell(a['bosses'])} | {cell(conns)} | {cell(a['reach'])} |")
         page(out / "by-act" / fname, {"id": f"D-world-areas-1_0/{fname[:-3]}", "title": f"{ACT_NAMES[act]} areas, {VERSION}",
                                       "summary": f"{len(sel)} areas, levels {rng}, with waypoints, bosses and connections.",
-                                      "game_version": VERSION, "source": f"{RAW_ID} ({src.name})"}, body)
+                                      "game_version": VERSION, "source": origin(src)}, body)
         idx_rows.append(f"| {ACT_NAMES[act]} | [{fname}]({fname}) | {len(sel)} | {rng} |")
     hide = [a for a in areas if a["kind"] == "hideout"]
     (out / "by-act" / "INDEX.md").write_text(
@@ -206,8 +236,7 @@ def build_areas(date: str) -> int:
     return len(areas)
 
 
-def build_constants(date: str) -> int:
-    src = RAW / f"{date}_dat-export-client-constants.tsv"
+def build_constants(src: Path) -> int:
     rows = read_tsv(src)
     out = DATA / "game-constants-1_0"
     out.mkdir(parents=True, exist_ok=True)
@@ -224,12 +253,11 @@ def build_constants(date: str) -> int:
         body.append(f"| {r['id']} | {r['value']} | {r['divisor']} | {eff_s} |")
     page(out / "constants.md", {"id": "D-game-constants-1_0/constants", "title": f"GameConstants table, {VERSION}",
                                 "summary": f"All {len(rows)} client GameConstants rows with value, divisor and effective value.",
-                                "game_version": VERSION, "source": f"{RAW_ID} ({src.name})"}, body)
+                                "game_version": VERSION, "source": origin(src)}, body)
     return len(rows)
 
 
-def build_achievements(date: str) -> int:
-    src = RAW / f"{date}_dat-export-client-achievements.tsv"
+def build_achievements(src: Path) -> int:
     rows = read_tsv(src)
     out = DATA / "achievements-1_0"
     out.mkdir(parents=True, exist_ok=True)
@@ -256,12 +284,12 @@ def build_achievements(date: str) -> int:
         body.append("")
     page(out / "achievements.md", {"id": "D-achievements-1_0/achievements", "title": f"Achievements, {VERSION}",
                                    "summary": f"All {len(rows)} achievements and challenges by set, objective and sub-items.",
-                                   "game_version": VERSION, "source": f"{RAW_ID} ({src.name})"}, body)
+                                   "game_version": VERSION, "source": origin(src)}, body)
     return len(rows)
 
 
-def build_atlas() -> int:
-    rows = read_tsv(ATLAS_TSV)
+def build_atlas(src: Path = ATLAS_TSV) -> int:
+    rows = read_tsv(src)
     out = DATA / "atlas-passives-1_0"
     out.mkdir(parents=True, exist_ok=True)
     by_tree: dict[str, list[dict]] = defaultdict(list)
@@ -277,7 +305,7 @@ def build_atlas() -> int:
         body.append("")
     page(out / "nodes.md", {"id": "D-atlas-passives-1_0/nodes", "title": "Atlas passive nodes, 1.0.0",
                             "summary": f"All {len(rows)} atlas passive nodes (core and league trees) with stat ids.",
-                            "game_version": "1.0.0", "source": f"R-0271 ({ATLAS_TSV.name})"}, body)
+                            "game_version": "1.0.0", "source": f"R-0271 ({src.name})" if src == ATLAS_TSV else origin(src)}, body)
     return len(rows)
 
 
@@ -291,17 +319,25 @@ def main() -> None:
     b.add_argument("--date", default=TODAY)
     a = ap.parse_args()
     if a.cmd == "capture":
-        capture(a.csv, a.date)
-    else:
-        print("world areas", build_areas(a.date))
-        print("game constants", build_constants(a.date))
-        print("achievements", build_achievements(a.date))
-        print("atlas passives", build_atlas())
-        tables = {k: RAW / f"{a.date}_dat-export-client-{k}.tsv" for k in ("areas", "constants", "achievements")}
-        datasets.stamp("world-areas-1_0", [tables["areas"], REACH_TSV])
-        datasets.stamp("game-constants-1_0", [tables["constants"]])
-        datasets.stamp("achievements-1_0", [tables["achievements"]])
-        datasets.stamp("atlas-passives-1_0", [ATLAS_TSV])
+        for p in capture(a.csv, a.date).values():
+            print("wrote", p.relative_to(ROOT))
+        return
+    tables = {k: RAW / f"{a.date}_dat-export-client-{k}.tsv" for k in TABLES}
+    if not tables["atlas"].exists():
+        tables["atlas"] = ATLAS_TSV  # captures before 2026-12-23 had no atlas file of their own
+    build(tables)
+
+
+BUILD = {"areas": ("world-areas-1_0", build_areas), "constants": ("game-constants-1_0", build_constants),
+         "achievements": ("achievements-1_0", build_achievements), "atlas": ("atlas-passives-1_0", build_atlas)}
+
+
+def build(tables: dict[str, Path], sources: tuple[str, ...] = ()) -> None:
+    """Build the dataset of each table named and record where it came from."""
+    for name, src in tables.items():
+        dataset, make = BUILD[name]
+        print(f"{dataset}: {make(src)} rows")
+        datasets.stamp(dataset, [src, *sources, *([REACH_TSV] if name == "areas" and REACH_TSV.exists() else [])])
 
 
 if __name__ == "__main__":

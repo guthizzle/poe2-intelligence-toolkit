@@ -15,6 +15,7 @@ open. This tool compares a build with the harness's own 1.0 data instead:
 
 Usage:
   python tools/obtainable.py <build.xml | in-game.build> [...] [--json]
+  python tools/obtainable.py --gone        what our sources still list and 1.0 doesn't have, with the reason
   python tools/obtainable.py --allowed supports|skills|uniques|bases|notables [--no-conditional]
 
 FAIL         not in 1.0, or the item can't roll it. Exit code 1.
@@ -465,15 +466,33 @@ def allowed(kind, conditional=True):
     return sorted(bases()) if kind == "bases" else sorted(tree()[1])
 
 
+def gone():
+    """[(kind, name, why)] of everything Path of Building or the client still lists that can't be had in 1.0."""
+    out = [("gem", r["name"], why) for r in gem_rows() if (why := gem_gone(r))]
+    out += [("unique", name, "Path of Building marks it as no longer obtainable") for name in uniques()[1]]
+    with open(ROOT / "data/item-bases/bases.jsonl", encoding="utf-8") as f:
+        for b in map(json.loads, f):
+            if removed_base(b["name"]):
+                out.append(("base", b["name"], "removed by the 1.0.0 notes"))
+            elif b["release_state"] != "released":
+                out.append(("base", b["name"], "only as part of a unique" if b["release_state"] == "unique_only" else f"client says {b['release_state']}"))
+    return sorted(set(out))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("builds", nargs="*")
     ap.add_argument("--allowed", choices=["supports", "skills", "uniques", "bases", "notables"])
+    ap.add_argument("--gone", action="store_true")
     ap.add_argument("--no-conditional", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     if not (POB / "Data" / "Gems.lua").exists():
         sys.exit(f"PoB data not found under {POB} (python tools/pob_sync.py)")
+    if a.gone:
+        rows = gone()
+        print(json.dumps(rows) if a.json else "\n".join("\t".join(r) for r in rows))
+        return 0
     if a.allowed:
         names = allowed(a.allowed, not a.no_conditional)
         print(json.dumps(names) if a.json else "\n".join(names))

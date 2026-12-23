@@ -8,8 +8,8 @@ source: R-0560 (GameConstants, dat-export 11785c7) via tools/client_tables.py
 updated: 2026-12-22
 ---
 
-> **The tables are not in this repository** and the setup command can't build them. This page describes them and how to build them
-> yourself. Tools that use them say so when they are missing.
+> **The tables are not in Git.** First setup builds them, and `python tools/get.py constants` does it again at any time.
+> It gives the same 257 rows.
 
 The client's own tuning numbers. `Effective` = value / divisor. Names are the client's; the
 client does not say what each one does, so read a curated page (mechanics/buildup-and-stun,

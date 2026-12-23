@@ -8,8 +8,8 @@ source: tools/tree_diff.py on PoB data, vendor/pob-poe2.lock commit fe64d19f4060
 updated: 2026-12-23
 ---
 
-> **The tables are not in this repository** and the setup command can't build them. This page describes them and how to build them
-> yourself. Tools that use them say so when they are missing.
+> **The tables are not in Git.** First setup builds them, and `python tools/get.py tree_changes` does it again at any time.
+> It reads the pinned Path of Building.
 
 ## Files
 

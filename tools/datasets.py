@@ -30,14 +30,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA, RAW, VENDOR = ROOT / "data", ROOT / "research" / "raw", ROOT / "vendor"
 BUILD = {
-    "achievements-1_0": "client_tables.py build --date <capture date>",
+    "achievements-1_0": "get.py achievements --replace",
     "ascendancies": "ascendancy_build.py",
-    "atlas-passives-1_0": "client_tables.py build --date <capture date>",
-    "game-constants-1_0": "client_tables.py build --date <capture date>",
+    "atlas-passives-1_0": "get.py atlas --replace",
+    "game-constants-1_0": "get.py constants --replace",
     "item-bases": "item_catalogue_build.py <repoe jsonl> <poe2db jsonl> --weights <later poe2db jsonl>",
     "item-mods": "item_catalogue_build.py <repoe jsonl> <poe2db jsonl> --weights <later poe2db jsonl>",
-    "monsters-1_0": "monsters.py build",
-    "keywords": "keywords_build.py build <raw jsonl>",
+    "monsters-1_0": "get.py monsters --replace",
+    "keywords": "get.py keywords --replace",
     "ladder": "ladder_build.py, ladder_tree_build.py or creators_build.py <raw jsonl>",
     "passive-tree-diff-0_5-to-1_0": "tree_diff.py 0_5 1_0",
     "passives-1_0": "passives_build.py",
@@ -45,7 +45,7 @@ BUILD = {
     "skill-gems-1_0": "gem_catalogue.py",
     "trade": "trade_data_build.py <raw note> <saved results>",
     "uniques": "uniques_build.py <raw jsonl>",
-    "world-areas-1_0": "client_tables.py build --date <capture date>",
+    "world-areas-1_0": "get.py areas --replace",
 }
 STAMP = "_source.json"
 OWN_CHECK = {"prices"}

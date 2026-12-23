@@ -32,7 +32,7 @@ class Loop(unittest.TestCase):
         self.assertTrue(text.startswith("It has"))
         self.assertEqual(calls, [{"tool": "get_item", "args": {"name": "Widowhail"}, "status": "ok"}])
         first, second = model.seen
-        self.assertEqual((first["messages"][0]["content"], first["top_p"], len(first["tools"])), (tm.guide(), 1, 10))
+        self.assertEqual((first["messages"][0]["content"], first["top_p"], len(first["tools"])), (tm.guide(), 1, 11))
         self.assertIn("Equipped Quiver", second["messages"][-1]["content"])
 
     def test_bad_arguments_are_answered_and_the_last_turn_has_no_tools(self):
