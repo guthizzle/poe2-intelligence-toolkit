@@ -216,9 +216,10 @@ def load(book: Book | None = None, skip: bool = False) -> dict:
             c["keys"] = {need: key for need, key, _ in c["asks"]}
             for field in ("asks", "asks_levels"):
                 c[field] = [[need, book.ref({"price": key, "factor": factor})] for need, key, factor in c.get(field, [])]
-        except KeyError:
+        except KeyError as e:
             if not skip:
                 raise
+            data.setdefault("missing", {})[cid] = e.args[0]
             del data["crafts"][cid]
     return data
 
@@ -266,10 +267,12 @@ def main() -> None:
     book = Book()
     if not book.rows:
         sys.exit(book.empty())
-    data = load(book)
+    data = load(book, skip=True)
     prices, rng = data["costs"], random.Random(1)
 
     def get(cid: str) -> dict:
+        if cid in data.get("missing", {}):
+            sys.exit(f"{cid} can't be priced: {data['missing'][cid]}. Add what you know with python tools/prices.py add")
         if cid not in data["crafts"]:
             sys.exit(f"no craft {cid!r}; have: {', '.join(data['crafts'])}")
         c = prepare(data["crafts"][cid])
@@ -294,6 +297,8 @@ def main() -> None:
             print(f"{cid:32}{cost:7.2f}{profit:+9.2f}{middle:+9.2f}{win:7.0%}{supply}{wearers.column(worn, data['crafts'][cid]):>15}")
         for cid, bad in data.get("refused", {}).items():
             print(f"{cid}: REFUSED, {'; '.join(bad)}")
+        for cid, why in data.get("missing", {}).items():
+            print(f"{cid}: left out, {why}")
     elif a.command == "show":
         if len(a.craft) != 1:
             ap.error("show takes one craft id")

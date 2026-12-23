@@ -251,7 +251,12 @@ def main() -> None:
         x.add_argument("--duds", type=float, default=1.0)
     s = sub.add_parser("strings"); s.set_defaults(f=cmd_strings)
     a = ap.parse_args()
-    a.f(a)
+    try:
+        a.f(a)
+    except KeyError as e:
+        if not str(e.args[0]).startswith("no price for"):
+            raise
+        raise SystemExit(f"tablets can't be scored: {e.args[0]}. Add what you know with python tools/prices.py add") from None
 
 
 if __name__ == "__main__":

@@ -1,0 +1,21 @@
+id: T-0053
+order: 12
+title: How long is one round of perfectly timed Snipes?
+minutes: 5
+build: Snipe Gemling, one hit
+why: Path of Building counts one Snipe every 1.33 attack times, but that number is the longest you can hold the shot. If the recovery after it is long, the build does less than 20M.
+need: Any character that can use Snipe, with no supports in it and no attack speed that comes and goes.
+need: A boss that stands still and takes 20 shots or more to kill.
+do: Hold the plain bow attack twice, then fire perfect Snipes back to back four times, 15 seconds each.
+means: A shot about every 1.3 to 1.55 attack times: the build does its 18 to 22M.
+means: A shot every 2 attack times or slower: the build is under 15M and is dropped.
+
+copy gem /Snipe/ | Hover Snipe and press Control C.
+rec 3 panel screen@30 | After the beep, show the skill panel with the attack time of Snipe and of the plain bow attack.
+do | Close the panel and stand where your arrows hit the boss.
+repeat 2
+rec 15 control{n} boss,screen@60 | Round {n} of {of}, plain attack. After the beep, hold the plain bow attack until it ends.
+end
+repeat 4
+rec 15 snipe{n} boss,screen@60 | Round {n} of {of}, Snipe. After the beep, fire perfect Snipes one after another without a pause.
+end
