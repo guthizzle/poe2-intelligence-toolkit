@@ -1006,6 +1006,196 @@
      "factor": 0
     }
    ]
+  },
+  {
+   "id": "ring-rarity-sacrifice",
+   "name": "Corrupted ring with a 10-15% rarity enchantment: upgrade it with Kamasa's Orb of Sacrifice",
+   "bankroll": "10+",
+   "worn": {
+    "kind": "Ring",
+    "bases": [
+     "Gold Ring"
+    ]
+   },
+   "made": {
+    "ilvl": 1,
+    "mods": []
+   },
+   "steps": [
+    "Buy a rare corrupted ring whose corruption enchantment is 10-15% increased Rarity of Items found",
+    "Kamasa's Orb of Sacrifice: the enchantment becomes 25-35%, and one random modifier goes",
+    "Check the first two rings before using more: that the enchantment keeps its type is likely from the game text, not proven"
+   ],
+   "costs": [
+    {
+     "item": "Corrupted ring, 10-15% rarity enchantment",
+     "price": "ring corrupted, enchant 10-15% rarity",
+     "basis": "measured",
+     "rank": 10
+    },
+    {
+     "item": "Kamasa's Orb of Sacrifice",
+     "price": "currency/Kamasa's Orb of Sacrifice",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "25%+ rarity enchantment",
+     "p": 0.9,
+     "p_basis": "estimated",
+     "price": "ring corrupted, enchant 25%+ rarity",
+     "price_basis": "measured",
+     "rank": 2,
+     "note": "0.9 is a judgement: game text says it upgrades the enchantment, no published test"
+    },
+    {
+     "name": "another enchantment, counted as nothing",
+     "p": 0.1,
+     "p_basis": "estimated",
+     "price": "ring corrupted, enchant 25%+ rarity",
+     "price_basis": "measured",
+     "rank": 1,
+     "factor": 0
+    }
+   ]
+  },
+  {
+   "id": "belt-sovereign-high",
+   "name": "Belt with 155+ life and 125%+ elemental resistance: Sovereign Alloy over a junk prefix",
+   "bankroll": "50+",
+   "worn": {
+    "kind": "Belt",
+    "bases": [
+     "Utility Belt",
+     "Plate Belt",
+     "Heavy Belt"
+    ]
+   },
+   "made": {
+    "ilvl": 80,
+    "mods": []
+   },
+   "steps": [
+    "Buy a rare belt with 155+ life, 125%+ total elemental resistance, no crafted modifier and all three prefixes filled",
+    "Omen of Sinistral Crystallisation + Sovereign Alloy: replaces one of the three prefixes, so life survives 2 times in 3",
+    "At 125% even the lowest roll (20%) reaches 150%"
+   ],
+   "costs": [
+    {
+     "item": "Rare belt, 125%+ resistance, 155+ life",
+     "price": "belt rare, 120%+ total elemental resistance, 155+ life",
+     "basis": "measured",
+     "rank": 10,
+     "note": "priced from the 120%+ search"
+    },
+    {
+     "item": "Sovereign Alloy",
+     "price": "verisium/Sovereign Alloy",
+     "basis": "measured"
+    },
+    {
+     "item": "Omen of Sinistral Crystallisation",
+     "price": "omens/Omen of Sinistral Crystallisation",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "150%+ resistance, life kept",
+     "p": 0.667,
+     "p_basis": "estimated",
+     "price": "belt rare, Sovereign Alloy, 150%+ total elemental resistance, 150+ life",
+     "price_basis": "measured",
+     "rank": 2
+    },
+    {
+     "name": "150%+ resistance, life lost",
+     "p": 0.333,
+     "p_basis": "estimated",
+     "price": "belt rare, Sovereign Alloy, 150%+ total elemental resistance",
+     "price_basis": "measured",
+     "rank": 1
+    }
+   ]
+  },
+  {
+   "id": "amulet-magic-three",
+   "name": "Normal amulets, item level 75-78: Greater Transmute and Augment for +3 levels",
+   "bankroll": "10+",
+   "from": 1,
+   "worn": {
+    "kind": "Amulet",
+    "bases": [
+     "Solar Amulet",
+     "Gold Amulet",
+     "Stellar Amulet"
+    ]
+   },
+   "made": {
+    "ilvl": 75,
+    "mods": [
+     "+3 to Level of all Melee Skills"
+    ]
+   },
+   "steps": [
+    "Pick up or buy normal amulets of item level 75 to 78: higher ones add mods that dilute the odds",
+    "Greater Orb of Transmutation, then Greater Orb of Augmentation",
+    "Sell +3 melee, spell or projectile as magic; throw the rest away"
+   ],
+   "costs": [
+    {
+     "item": "Normal amulet, item level 75-78",
+     "price": "currency/Regal Orb",
+     "basis": "estimated",
+     "note": "most asked 1 Regal on 22 December"
+    },
+    {
+     "item": "Greater Orb of Transmutation",
+     "price": "currency/Greater Orb of Transmutation",
+     "basis": "measured"
+    },
+    {
+     "item": "Greater Orb of Augmentation",
+     "price": "currency/Greater Orb of Augmentation",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "+3 melee",
+     "p": 0.00249,
+     "p_basis": "estimated",
+     "price": "amulet magic +3 melee",
+     "price_basis": "measured",
+     "rank": 2
+    },
+    {
+     "name": "+3 spell",
+     "p": 0.00249,
+     "p_basis": "estimated",
+     "price": "amulet magic +3 spell",
+     "price_basis": "measured",
+     "rank": 2
+    },
+    {
+     "name": "+3 projectile",
+     "p": 0.00249,
+     "p_basis": "estimated",
+     "price": "amulet magic +3 projectile",
+     "price_basis": "measured",
+     "rank": 3
+    },
+    {
+     "name": "nothing",
+     "p": 0.99253,
+     "p_basis": "estimated",
+     "price": "amulet magic +3 projectile",
+     "price_basis": "measured",
+     "rank": 1,
+     "factor": 0
+    }
+   ]
   }
  ],
  "tablet_shared": {
