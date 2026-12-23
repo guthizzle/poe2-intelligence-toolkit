@@ -6,8 +6,8 @@ domain: mechanics
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0001, S-0215]
-updated: 2026-12-22
+sources: [S-0001, S-0215, S-0568]
+updated: 2026-12-23
 reviewed: 2026-12-22 by Claude (separate session, not the owner)
 ---
 
@@ -34,8 +34,9 @@ poison harder to inflict and stronger per application [S-0001].
   (Snakebite, Tribal Bow, Idol of Thruldana in a martial weapon, passives,
   Escalating Poison, Master at Arms) and Pathfinder's
   "Double the number" [S-0001]. Skills with "stack infinitely": Plague Bearer and
-  Serpent Bearer novas, Viper's Bite serpent, Cobra Lash, Acidic Concoction
-  [S-0215].
+  Serpent Bearer novas, Viper's Bite serpent, Acidic Concoction [S-0215].
+  Cobra Lash was one until 1.0.1: now it inflicts no Necrotic Poison and only
+  spreads regular Poison to the targets it hits next [S-0568].
 - Necrotic Poison: behaves like poison but does not count towards the limit
   and cannot be Spread. Sources in 1.0: Gas Clouds (one per target while in
   the cloud), Splinter of Lorrata, Pathfinder Acidic Concoction, Plague Bearer's
@@ -49,7 +50,8 @@ poison harder to inflict and stronger per application [S-0001].
 - Passive tree Poison and Bleed sources removed (First Sting and Bond of the
   Viper keep a cut-back chance: `mechanics/chance-to-poison`).
 - Herald of Plague spreads all regular poisons on a killed enemy, each to one
-  other enemy. Contagion now works the same way.
+  other enemy. Contagion now works the same way. Since 1.0.1 both spread to 3-5
+  enemies (Herald of Plague at gem levels 8-20, Contagion at 1-20) [S-0568].
 - Gas Clouds no longer re-apply poisons repeatedly.
 
 All from [S-0001]; the patch summary is in `patches/1.0.0`.

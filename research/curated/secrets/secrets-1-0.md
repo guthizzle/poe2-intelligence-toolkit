@@ -6,7 +6,7 @@ domain: secrets
 game_version: 1.0.0c
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0517]
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0517, S-0568]
 updated: 2026-12-23
 reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
@@ -43,7 +43,10 @@ Evidence: 516 of 2,262 level-90+ Ritualists have the node allocated. A hidden no
 unless it is unlocked. poe2wiki, poe2db and a Mobalytics build guide all describe this chain. The
 "not implemented" note from 0.5.5 no longer applies [S-0010].
 
-What the swarm does for a build (unverified): it hits for 25% (gem level 1) to 78% (level 20) of a base damage that
+**Since 1.0.1** the swarm's damage is based on your Weapon, each hit inflicts 2 Impales with 200% more magnitude, and
+the radius is 3.5 m [S-0568]. The rest of this section describes 1.0.0 to 1.0.0c.
+
+What the swarm did for a build before that (unverified): it hits for 25% (gem level 1) to 78% (level 20) of a base damage that
 no client file, poe2db or PoB gives, and "not based on your Weapon's damage". The best reading is a base of 0 plus
 flat attack damage from other gear, so don't plan it as a damage skill. Edyrn's Tusks ("Cannot be Heavy Stunned while
 Sprinting") probably stops the swarm's own Heavy Stun, because it only runs while you sprint [S-0232]. In-game test
@@ -159,8 +162,8 @@ Evidence: five independent forum reports [S-0015, S-0513].
 
 ## 11. Smaller items
 - **Disabled uniques (official, 2026-12-16):** Thunderstep (fixed 1.0.0c) and Grasp of Undeath now
-  drop. Zalatl's Ire, Gatecrasher and Graveturn Bell are still off on 12-22 (0 listings, gold 0)
-  [S-0514].
+  drop. Zalatl's Ire, Gatecrasher and Graveturn Bell were still off on 12-22 (0 listings, gold 0)
+  [S-0514]. 1.0.1 turned on Zalatl's Ire, Gatecrasher and Goldshaper; it doesn't name Graveturn Bell [S-0568].
 - **Requiem:** a new 1.0 unique sword (Zarokh's voice, same art as Elysium). It has no modifier rows
   in the client and 0 listings, so it can't drop in 1.0.0c. If enabled, the lore points to Zarokh
   (Trial of the Sekhemas): wield Elysium and kill them [S-0505, S-0516].

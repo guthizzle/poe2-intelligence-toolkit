@@ -39,6 +39,9 @@ Neither beats the project's 20M builds. Imminent Doom can carry a build at 5 to
   Poison Trap 3 s base, others 5 to 8 s. Multiply PoB's figure by
   (1 / cooldown) / (PoB's attack rate).
 - Poison Trap's explosion also needs a Detonator skill.
+- **1.0.1 changed traps, so the 3M figure is older than the patch:** traps thrown together use one cooldown and
+  land apart in an arc (not Weaver's Trap), the base limit is 7 (was 5), Multitrap and Contingency Plan throw
+  +2 each. More area cleared, not much more on one target, which is what the notes say they are for [S-0568].
 - Infiltrator's trap nodes were not tested on endgame gear.
 
 ## Pitfalls

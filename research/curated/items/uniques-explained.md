@@ -6,7 +6,7 @@ domain: items
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0559, S-0530, S-0244, S-0255]
+sources: [S-0559, S-0530, S-0244, S-0255, S-0568]
 updated: 2026-12-23
 reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
@@ -66,4 +66,4 @@ A guide older than December 2026 may describe a different item. For poison and c
 ## Open questions
 
 - What Gatecrasher, Graveturn Bell, Requiem, Silver Wolves Heirloom and Zalatl's Ire do: unknown. Not in poe2db, PoB or
-  poe.ninja's listings.
+  poe.ninja's listings. Gatecrasher and Zalatl's Ire can drop since 1.0.1 [S-0568], so listings will show them.
