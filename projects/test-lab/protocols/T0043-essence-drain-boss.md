@@ -16,7 +16,7 @@ charges and Blink. Essence Drain is the cleanest skill to check: its damage over
 and no armour in the way, and three campaign bosses have 0% chaos resistance, no Energy Shield and a known life [R-0656].
 Best answer: PoB is right within 10%. That is inference from game data, not a measurement.
 
-It is decided for the Toad Stormweaver campaign, which the owner is playing. In that file's "Acts 3-4 (lvl 45)" stage PoB gives
+It is decided for a Toad Stormweaver levelling through the campaign. In that file's "Acts 3-4 (lvl 45)" stage PoB gives
 Essence Drain 19,313 damage a second with 3 Withered on the boss, for 4.06 s. The wand in use differs from the file, so the
 prediction is worked out from the copied gear.
 
