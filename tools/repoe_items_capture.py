@@ -66,7 +66,10 @@ def fetch(src: dict) -> Path:
         git(dest, "init", "-q")
         git(dest, "remote", "add", "origin", src["repo"])
     git(dest, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", src["commit"])
-    git(dest, "checkout", "-q", "FETCH_HEAD", "--", *src["paths"])
+    # A whole checkout limited to these files fetches them all at once. Naming them in the checkout instead gets them one by
+    # one, which is slower and fails on Windows ("unable to read sha1 file").
+    git(dest, "sparse-checkout", "set", "--no-cone", *(f"/{p}" for p in src["paths"]))
+    git(dest, "-c", "core.autocrlf=false", "checkout", "-q", "--force", "--detach", "FETCH_HEAD")
     marker.write_text(want, encoding="utf-8")
     return dest
 

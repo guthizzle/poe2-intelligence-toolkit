@@ -39,7 +39,7 @@ VERSION = "1.0.0c"
 TABLES = ("areas", "constants", "achievements", "atlas")
 TODAY = "2026-12-22"
 
-csv.field_size_limit(sys.maxsize)
+csv.field_size_limit(2**31 - 1)  # sys.maxsize is too large on Windows
 
 
 def read_csv(folder: Path, table: str) -> list[dict]:
