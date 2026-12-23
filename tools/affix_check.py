@@ -34,6 +34,7 @@ obtainable.py checks that each line can roll at all; this checks the item as a w
 Stdlib only.
 """
 import argparse
+import json
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -151,8 +152,8 @@ ONE_SOCKET = {"Helmet", "Gloves", "Boots", "TowerShield", "CrestShield", "Targe"
 @lru_cache(None)
 def base_sockets():
     """Base -> augment sockets it drops with; bases that take none are left out."""
-    with open(ob.ROOT / "data/item-bases/bases.jsonl", encoding="utf-8") as f:
-        return {b["name"]: 2 if b["item_class"] in TWO_SOCKETS else 1 for b in map(json.loads, f) if b["item_class"] in TWO_SOCKETS | ONE_SOCKET}
+    return {b["name"]: 2 if b["item_class"] in TWO_SOCKETS else 1 for b in db.rows(ob.ROOT / "data/item-bases/bases.jsonl")
+            if b["item_class"] in TWO_SOCKETS | ONE_SOCKET}
 
 
 @lru_cache(None)
