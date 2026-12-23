@@ -62,6 +62,7 @@ class Saving(Folder):
         self.assertEqual(self.ids(), [1, 2])
         self.save("ledgers/combos.20261223-130000-bbbbbb.jsonl", combo(3))
         self.assertEqual(self.ids(), [1, 2, 3])
+        records.sync()   # the other kinds, with what this toolkit ships
         self.assertEqual(records.sync(), {"new": 0, "lost": 0, "away": False})
 
     def test_rows_added_to_a_file_later_are_read_in(self):
