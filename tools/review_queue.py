@@ -7,6 +7,7 @@ entries and INDEX files don't count. Stdlib only.
 """
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -49,7 +50,9 @@ def queue() -> list[tuple[int, str, str, str]]:
 
 
 def main() -> int:
-    n = int(sys.argv[1]) if len(sys.argv) > 1 else 10
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("n", nargs="?", type=int, default=10, help="pages to print, 0 for all")
+    n = ap.parse_args().n
     rows = queue()
     print(f"{len(rows)} pages pending review. Uses | page | confidence | summary")
     for u, pid, conf, summary in rows[: n or None]:

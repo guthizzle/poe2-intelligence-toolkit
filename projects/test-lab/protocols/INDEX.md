@@ -31,3 +31,4 @@ How to run one: [README.md](README.md). Template: governance/templates/test-prot
 | T-0049 | [T0049-fangs-of-agnar-use-time.md](T0049-fangs-of-agnar-use-time.md) | parked | Time between Fangs of Agnar slams on a boss's life bar, against the time between Sword Slash hits with the same sword. |
 | T-0050 | [T0050-ice-crystals-aggravate-slam-bleed.md](T0050-ice-crystals-aggravate-slam-bleed.md) | parked | Boss life lost to bleeding after one Fangs of Agnar, per life lost to the hit, with and without The Smiling Knight. |
 | T-0051 | [T0051-earthshatter-pillars-on-one-boss.md](T0051-earthshatter-pillars-on-one-boss.md) | parked | Boss life lost when a warcry breaks the pillars of four slams, with and without Upheaval and Rakiata's Flow. |
+| T-0052 | [T0052-doom-blast-extra-copies.md](T0052-doom-blast-extra-copies.md) | parked | Boss life lost per curse cast with Imminent Doom, alone, with Spell Echo, with a Kulemak's Dominion offering and with side areas. |

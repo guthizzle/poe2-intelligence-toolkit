@@ -8,7 +8,7 @@ confidence: likely
 status: current
 sources: [S-0561, S-0100]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -26,7 +26,7 @@ The Lich has its own page: [worked-example-lich](worked-example-lich.md).
 | Mana as an average | does the mana hold? | Simulated cast by cast; four extra curses held at total level 18 | 229 to 92 mana a cast, same damage |
 | Dynamism rated zero | It was added by hand | Tick "Triggered a skill Recently" before any search | It is worth 4.3%; the final tree does 28.1M at level 100 |
 | Budget set with a +5 curse helmet | +5 curses costs about 100 divines | Price the roll you need, not any roll | Moved to an upgrade ladder |
-| Doedre's Undoing at level 32 | Doedre's is a Lineage gem | Lineage supports need level 65, bar two | `tools/support_check.py` now flags it |
+| Doedre's Undoing at level 32 | Doedre's is a Lineage gem | 82 of the 87 Lineage supports need level 65; Kulemak's Dominion and Kurgal's Leash need 25, three show no level | `tools/support_check.py` now flags it |
 
 ## Frenzy Spiral Deadeye: damage nobody pays for
 
@@ -35,7 +35,7 @@ The Lich has its own page: [worked-example-lich](worked-example-lich.md).
 | The Lethal Draw always on | is the life flask being used constantly? | Income against cost: 14.4 flask charges a second needed, 0.75 earned | 69% of the damage was that line |
 | 5% uptime | consider Overflowing Chalice | Count every source: Uhtred's Rite gives 2 charges a second | About 18% on a boss (inferred) |
 | Frenzy nodes in acts 1-2 | where do Frenzy Charges come from in Acts 1-2? | A stage takes a charge passive only once it makes and spends the charge | Rule for every stage |
-| Empty sword set | the parry stacking on weapon set 1 is missing | Tick the parry debuff, refill the free set | 5.45M to 7.34M |
+| Empty sword set | the parry stacking on weapon set 1 is missing | Tick the parry debuff, refill the free set | The tick: 3.67M to 5.45M. The 15 refilled passives: 5.45M to 7.34M |
 | Efficiency II for a damage support | dropping a support for efficiency is the wrong fix | Mana from items, as the ladder does (Efficiency on 2% of 786) | Supports kept |
 | 49% cold resistance | Rejected | Cap elemental resistance first | Rule for every loadout |
 

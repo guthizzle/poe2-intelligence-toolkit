@@ -23,4 +23,4 @@ status: curated
 
 ## Gaps
 
-- Whether Blink really repeats every 0.29 s. The test is in mechanics/map-speed.
+- Whether Blink really repeats every 0.29 s. The test is in mechanics/blink-speed.
