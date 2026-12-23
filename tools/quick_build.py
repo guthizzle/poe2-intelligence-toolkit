@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The routine work of a one-loadout endgame build in three commands, about twelve minutes with your own thinking in between.
+"""The routine work of a one-loadout endgame build in three commands, 15 to 30 minutes with your own thinking in between.
 
   python tools/quick_build.py draft "<skill>" -o start.xml              a minute: the skill in the best start the saved builds give
   python tools/try_out.py start.xml --loadout "Endgame (lvl 97)" ... --best idea.xml     your part: what makes the skill strong
-  python tools/quick_build.py search idea.xml -o "<build> - dev.xml"    about eight minutes: gear, tree, ascendancy, supports, buffs, build check
+  python tools/quick_build.py search idea.xml -o "<build> - dev.xml"    10 to 11 minutes: gear, tree, ascendancy, supports, buffs, build check
   python tools/task.py finish build "<build> - dev.xml" ...
   python tools/quick_build.py files "<build> - dev.xml"                 the in-game file and the shopping list
 
@@ -14,15 +14,17 @@ finds better, so the result is no copy of the saved build. A low number never ru
 
 YOUR PART is what no search finds, because PoB only counts what it is told: which parts of the skill hit, a stance, Rage or
 charges and what supplies them, a condition a support needs, a unique whose text PoB doesn't read. The draft prints the skill's
-parts and the supports that wait for a condition; tools/skill_brief.py lists what shares its words. On Cyclone two such ideas were
-worth five times the damage. Two or three rounds of try_out.py are enough.
+parts, the supports that wait for a condition and the uniques with such text; tools/skill_brief.py lists what shares its words. On Cyclone two such ideas were
+worth five times the damage. Two or three rounds of try_out.py are enough. When two ideas are close, give each a
+`search --quick` (about five minutes), and only the winner the full search.
 
 SEARCH keeps your skills, settings and typed modifiers, and searches everything else from what PoB counts. Passives of the saved
 build that do nothing here go, unless you name them with --keep-passive, and so do jewel sockets worth less than their passives.
 It keeps resistances, rarity, chaos resistance, attributes and Spirit as tools/gear_search.py does, aims for 12,000 effective life,
 and asks of mana that pool and flask last a juiced boss fight. It adds the campaign rewards a character has by then, turns off
 settings nothing supplies any more, and ends with the build check. What that still reports is yours to fix or give a reason for.
-It plans one loadout, not campaign stages.
+It plans one loadout, not campaign stages. While it runs, the best build so far stands beside the output as "... - so far.xml", so a search
+that is stopped isn't lost.
 
 Long searches on one machine take turns, because each uses every core. For several builds at once use a machine for each.
 """
@@ -47,6 +49,7 @@ import juice_boss  # noqa: E402
 import make_build  # noqa: E402
 import mana_fight  # noqa: E402
 import obtainable  # noqa: E402
+import skill_brief  # noqa: E402
 import skill_test  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
@@ -62,6 +65,7 @@ ASCENDANCY = 8      # points
 NOT_A_BUFF = re.compile("Meta|Travel|Invocation|Conditional|Trigger", re.I)
 # Minutes each long step gets, for a search of eight; the short ones take 5 to 20 seconds each.
 FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("supports", 0), ("buffs", 0), ("settings", 0))
+QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
 ROUND = (("gear", 1.3), ("new tree", 1.1), ("ascendancy", 0), ("supports", 0), ("settings", 0))   # again and again while it helps
 PLANNED = 8
 HELPS = 0.04        # of the score a round must add to be worth another one
@@ -194,6 +198,7 @@ class Work:
         self.look()
         self.spoilt = self.over() > 0
         self.best = plan, self.now   # what is handed over: a tree may be taken on trust before its gear is there
+        self.so_far: Path | None = None   # where the best is kept while the search still runs
 
     @property
     def crew(self) -> skill_test.Crew:
@@ -278,6 +283,9 @@ class Work:
             self.say(f"{step.removeprefix('new ')} ({said})")
             if self.over() <= 0 and (self.spoilt or self.score(self.now) > self.score(self.best[1])):
                 self.best, self.spoilt = (self.plan, self.now), False
+                if self.so_far:
+                    self.so_far.unlink(missing_ok=True)
+                    make_build.make(self.plan, self.so_far)
 
     # one step each
     def drop_buffs(self) -> list[str]:
@@ -584,7 +592,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
         if pick and pick[2] != w.plan["ascendancy"] and (a.ascendancy or not own or pick[0] > own[0] + OTHER_CLASS):
             plan = change_class(w.plan, *pick[1:4])
             w.plan, w.now = plan, w.measure([plan])[0] or w.fail(plan)
-        found, second = parts(w), two_weapons(w)
+        found, second, hidden = parts(w), two_weapons(w), skill_brief.unread_lines(w.crew.pobs[0], w.skill)
         make_build.make(w.plan, a.out)
     finally:
         w.rest()
@@ -604,6 +612,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     if d.waiting:
         print("\nSupports that would do more if the build met their condition:")
         print("\n".join(f"- {s['new']}: {s['dps_pct']:+.0f}%" for s in d.waiting))
+    print("\n".join(hidden))
     print(f"\nWrote {a.out}. The tree and gear still belong to another skill, so the number is no verdict on {a.skill}.\n"
           f"Next, what makes {a.skill} strong: python tools/skill_brief.py \"{a.skill}\", then your ideas side by side with\n"
           f"  python tools/try_out.py \"{a.out}\" --loadout \"{w.title}\" \"<idea>\" \"<idea>\" --best idea.xml\n"
@@ -635,9 +644,10 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     w = Work(folder, with_rewards(plan), a.minutes, a.keep or "", a.keep_passive, a.keep_supports, a.boss, a.best_rolls, a.ban)
     w.need["recovery"] = max(0.0, gear_search.RECOVERY * gear_search.recovery(w.now))
     w.say("start")
+    w.so_far = a.out.with_name(f"{a.out.stem} - so far.xml")
     try:
-        w.steps(FIRST)
-        while True:
+        w.steps(QUICK if a.quick else FIRST)
+        while not a.quick:
             before, began = w.score(w.best[1]), time.time()
             w.steps(ROUND[:1])
             if w.score(w.best[1]) - before < (HELPS / 2 if w.settled else HELPS / 4):
@@ -646,10 +656,15 @@ def search(a: argparse.Namespace, folder: Path) -> int:
             took = (time.time() - began) / 60
             if w.score(w.best[1]) - before < HELPS or (time.time() - w.began) / 60 + took > a.minutes + 1:
                 break
-        if gear_search.lacks(w.now, w.need) and w.now is not w.best[1]:
+        if not a.quick and gear_search.lacks(w.now, w.need) and w.now is not w.best[1]:
             w.steps((("gear", 0.8),))
         w.plan, w.now = w.best
         make_build.make(w.plan, a.out)
+        w.so_far.unlink(missing_ok=True)
+        if a.quick:
+            print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes: a quick search, to compare ideas with. It is no finished build and wasn't checked.\n"
+                  f"Go on from the best one: python tools/quick_build.py search \"{a.out}\" -o \"<build> - dev.xml\"")
+            return 0
         for w.mana in ("careful", "endless"):
             if not any(f["id"].partition("@")[0].partition(":")[0] == "mana" and f["level"] == "fail" for f in build_check.check(a.out, preset=a.boss)["findings"]):
                 break
@@ -705,6 +720,7 @@ def main() -> int:
     p.add_argument("-o", "--out", type=Path, required=True)
     p.add_argument("--loadout")
     p.add_argument("--minutes", type=float, default=PLANNED, help="for the whole search; a round of gear and tree is repeated while it helps and fits")
+    p.add_argument("--quick", action="store_true", help="one short round without the check, to see which of your ideas is best")
     p.add_argument("--keep", metavar="SLOTS", help="gear that stays, such as a unique PoB doesn't read: \"Ring 1,Belt\"")
     p.add_argument("--keep-passive", action="append", default=[], metavar="TEXT", help="passives to keep, by name or text; may repeat")
     p.add_argument("--ban", action="append", default=[], metavar="TEXT", help="passives never to take, by name or text; leave them out of your idea too; may repeat")

@@ -110,13 +110,22 @@ class Parts(unittest.TestCase):
         self.assertEqual(w.plan["loadouts"][0]["config"], {"enemyDistance": 20, "buffOnslaught": True})
 
 
+class Hidden(unittest.TestCase):
+    def test_uniques_pob_cannot_read_are_named(self):
+        with qb.Pob() as pob:
+            bow, spell = (dict(qb.skill_brief.unread(pob, n)) for n in ("Lightning Arrow", "Fireball"))
+        self.assertIn("Lioneye's Glare", list(bow)[:5])   # its repeats doubled this skill, and a search never finds them
+        self.assertNotIn("Lioneye's Glare", spell)
+        self.assertIn("Sire of Shards", spell)
+
+
 class Whole(unittest.TestCase):
     def test_every_step_keeps_what_the_build_needs(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             start, out = folder / "start.xml", folder / "out.xml"
             make_build.make(plan(), start)
-            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep="", keep_passive=[], keep_supports=False, boss="full-juice-city", best_rolls=False, ban=[])
+            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep="", keep_passive=[], keep_supports=False, boss="full-juice-city", best_rolls=False, ban=[], quick=False)
             said = io.StringIO()
             with contextlib.redirect_stdout(said), \
                     mock.patch.object(qb, "FIRST", (("buffs", 0), ("ascendancy", 0), ("supports", 0))), mock.patch.object(qb, "ROUND", (("new tree", 8),)):
@@ -129,8 +138,21 @@ class Whole(unittest.TestCase):
                 before.rest()
                 after.rest()
             self.assertIn("Wrote", said.getvalue())
+            self.assertFalse(list(folder.glob("* - so far.xml")))
             with self.assertRaises(qb.CantBuild):
                 qb.search(a, folder)  # never over a file
+
+    def test_a_stopped_search_leaves_its_best_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            start, out = folder / "start.xml", folder / "out.xml"
+            make_build.make(plan(), start)
+            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep="", keep_passive=[], keep_supports=False, boss="full-juice-city", best_rolls=False, ban=[], quick=True)
+            with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(qb, "QUICK", (("buffs", 0), ("supports", 0), ("settings", 0))), \
+                    mock.patch.object(qb.Work, "settings", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                qb.search(a, folder)
+            self.assertTrue((folder / "out - so far.xml").exists())
+            self.assertFalse(out.exists())
 
 
 if __name__ == "__main__":

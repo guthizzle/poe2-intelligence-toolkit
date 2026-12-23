@@ -30,6 +30,7 @@ import tree_path  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 COMMON = 90       # a term this many things name says nothing about one skill
 SHOWN = 10        # names in one list
+UNREAD = 14       # uniques PoB can't read, in one list
 LINES = 24        # lines of the skill's own text
 DEFINED = 170     # characters of a term's meaning
 NUMBERS = (("Damage", "dmg_mult_max"), ("Attack speed", "attack_speed_mult"), ("Use time", "cast_time"), ("Critical chance", "crit_chance"),
@@ -145,6 +146,49 @@ def brief(name: str, extra: list[str] = ()) -> str:
     return "\n".join(line for line in out if line)
 
 
+WEAPONS_NAME = re.compile(r"\b(?:this|your) (?:Weapon|Bow|Crossbow|Spear)\b|\bwith this\b", re.I)
+NO_DAMAGE = re.compile(r"\btaken\b|\byou take\b|\brecover|\brecoup|\bregenerat|\bblock|\bon you\b|\bagainst you\b|\bprevented\b|\ballies\b|\bminion|\bflask|\bresistance|\brarity\b|\bcannot be\b|\bby an enemy\b|\bper dodge", re.I)
+
+
+def unread(pob, name: str) -> list[tuple[str, list[str]]]:
+    """Uniques with lines PoB can't use that may help this skill, the most fitting first: (name, those lines).
+
+    A search that goes by PoB's number never finds these. A weapon counts when the skill can be used with it, another item when such
+    a line names one of the skill's tags."""
+    import gem_fit
+    from pob_headless import PobError
+    row, gone, found = obtainable.gem_index()[name.lower()], obtainable.uniques()[1], []
+    tags = [pattern(re.sub(r"ing$", "", t.strip())) for t in f"{row['tags']},{row['gem_type']}".split(",") if t.strip() and t.strip() not in ("AoE", "Duration")]
+    other = re.compile(r"\bSpells?\b" if row["gem_type"] == "Attack" else r"\bAttacks?\b|\b[Tt]his (?:Bow|Weapon|weapon|Crossbow)\b")   # the other kind of skill
+    need = gem_fit.weapons(name)
+    for u in db.rows(ROOT / "data" / "uniques" / "uniques.jsonl"):
+        if u["stats"] == "not-published" or u["name"].lower() in gone:
+            continue
+        weapon = need and u["item_class"] in gem_fit.MARTIAL
+        if weapon and not (gem_fit.fits(need, [u["item_class"]]) or gem_fit.fits(need, [u["item_class"]] * 2)):
+            continue
+        try:
+            lines = pob.item_text(unique=u["name"])["unread"]
+        except PobError:   # one PoB doesn't have at all
+            lines = [*u["implicit"], *u["explicit"]] if weapon else []
+        lines = list({re.sub(r"[\d.()-]+", "#", x): x for x in lines if x and not NO_DAMAGE.search(x) and (not other.search(x) or row["gem_type"] == "Attack" and "Attack" in x)}.values())
+        points = [(sum(bool(t.search(x)) for t in tags) + (0.5 if weapon else 0) + (0.5 if WEAPONS_NAME.search(x) else 0), x) for x in lines]
+        points = [p for p in points if p[0] >= 1 or weapon]
+        if points:
+            found.append((max(p for p, _ in points), u["name"], [x for _, x in points]))
+    return [(n, lines) for _, n, lines in sorted(found, key=lambda f: (-f[0], f[1]))]
+
+
+def unread_lines(pob, name: str) -> list[str]:
+    """The same as text, for quick_build.py and the command line."""
+    got = unread(pob, name)
+    if not got:
+        return []
+    return [f"\nUniques with a line PoB can't use, so no search finds them (all {len(got)} that may fit {name}, the closest first):",
+            *(f"- {n}: {'; '.join(lines[:3])}" for n, lines in got[:UNREAD]),
+            "Read one with python tools/ask.py; type its line in as a modifier with a reason that names it, and wear it with \"item: <slot> = <unique>\"."]
+
+
 def skills_in(text: str) -> list[str]:
     """The active skills a sentence names, longest names first, so "Ice Shot" isn't also "Shot"."""
     out, left = [], f" {text.lower()} "
@@ -165,6 +209,12 @@ def main() -> int:
         print(f"{a.skill}: no gem of that name in data/skill-gems-1_0", file=sys.stderr)
         return 1
     print(brief(a.skill, a.word))
+    from pob_headless import Pob, PobError
+    try:
+        with Pob() as pob:
+            print("\n".join(unread_lines(pob, obtainable.gem_index()[a.skill.lower()]["name"])))
+    except (PobError, OSError):   # a copy without PoB
+        pass
     return 0
 
 

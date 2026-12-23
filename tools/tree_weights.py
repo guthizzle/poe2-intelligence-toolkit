@@ -561,6 +561,8 @@ def with_conditions(path: Path, loadout: str | None, level: int | None, wanted: 
 
 
 PROOF = 6   # seconds kept back for loading the result in PoB
+LIFE_WEIGHT = 0.1   # for a tree search: at 0.3 it traded away damage for life nobody asked for
+GIVEN_UP = 10       # % of damage lost that is worth saying
 
 
 def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
@@ -604,6 +606,9 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
     print(f"{path.name}, {a.loadout or 'its active loadout'}: DPS {base['dps']:,.0f} to {proved['dps']:,.0f} ({pct(proved['dps'], base['dps']):+.1f}%), "
           f"effective life {base['ehp']:,.0f} to {proved['ehp']:,.0f} ({pct(proved['ehp'], base['ehp']):+.1f}%), {len(tree)} of {search.points} points")
     print(f"Proved: PoB loads this tree with every passive connected and shows these numbers. {got['checks']} trees measured in {res['seconds']} s; stopped: {got['stopped']}.")
+    if base["dps"] and pct(proved["dps"], base["dps"]) < -GIVEN_UP:
+        print(f"WARNING: it gave up {-pct(proved['dps'], base['dps']):.0f}% of the damage" + (" for what the start lacked. " if search.shortfall(base, search.first) else " for effective life. ")
+              + "If that is too much, lower --ehp-weight or --life-goal, or name what to hold on to with --keep.")
     for line in on:
         print(f"turned on in PoB for both numbers, as the build always meets it or you asked: {line}")
     if res["missing"]:
@@ -751,7 +756,7 @@ def main() -> int:
                    '"Curse Duration=0.2" (1 point is worth 1%% DPS); may repeat')
     p.add_argument("--write", metavar="COPY.xml", help="write the build with the new tree here; the build itself is never changed")
     p.add_argument("--shortlist", type=int, default=40); p.add_argument("--reach", type=int, default=7)
-    p.add_argument("--ehp-weight", type=float, default=0.3); p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--ehp-weight", type=float, default=LIFE_WEIGHT, help="what 1%% more effective life is worth in %% of damage (default %(default)s)"); p.add_argument("--seed", type=int, default=1)
     p.add_argument("--no-log", action="store_true"); p.add_argument("--out", help="also save the result as JSON")
     p.add_argument("--holdout", action="store_true", help="ignore ledger rows from this same build (benchmarks)")
     p = sub.add_parser("supports"); p.add_argument("build"); p.add_argument("--top", type=int, default=8)
@@ -761,7 +766,7 @@ def main() -> int:
     p.add_argument("--respec-at", metavar="LOADOUT", help="this stage may start from a whole new tree: the one full respec a campaign may have")
     p.add_argument("--minutes", type=float, default=2, help="for each stage")
     p.add_argument("--write", metavar="COPY.xml"); p.add_argument("--keep", action="append"); p.add_argument("--value", action="append")
-    p.add_argument("--reach", type=int, default=7); p.add_argument("--ehp-weight", type=float, default=0.3); p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--reach", type=int, default=7); p.add_argument("--ehp-weight", type=float, default=LIFE_WEIGHT, help="what 1%% more effective life is worth in %% of damage (default %(default)s)"); p.add_argument("--seed", type=int, default=1)
     for name in ("optimise", "stages"):
         sub.choices[name].add_argument("--life-floor", type=float, default=0.9, help="the least effective life to end with, as a share of today's (default 0.9)")
         sub.choices[name].add_argument("--life-goal", type=float, default=0, metavar="N", help="effective life to aim for: worth much more until there than past it (a high --ehp-weight has no such end)")

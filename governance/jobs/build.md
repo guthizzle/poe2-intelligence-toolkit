@@ -4,7 +4,7 @@
 
 | Tool | For | Can't |
 |---|---|---|
-| `python tools/quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for a one-loadout build**, 12 minutes: one skill, draft, round of `try_out.py`, search. Repair by hand only what its check lists | Has no ideas: yours go in before `search`. No stages |
+| `python tools/quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for a one-loadout build**, 15 to 30 minutes: draft, round of `try_out.py`, search (`--quick` to compare). Repair only what its check lists | Has no ideas: yours go in before `search`. No stages |
 | `python tools/make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one short plan, the `.build` file; a changed copy. Never write XML yourself | Chooses nothing. Not checked |
 | `python tools/skill_test.py "<skill>"` | A first look, before you pitch or drop a skill. `skill_brief.py`: its facts | A start, never a verdict. Quote it with the line it prints |
 | `python tools/gear_search.py <build.xml> --loadout "<name>" -o <new.xml>` | All gear, runes and anoint at once, 2 minutes. `--life 12000` for a goal | Middle rolls, no prices. `--keep` the slots whose job PoB doesn't show |
