@@ -183,10 +183,15 @@ class MadeUpBuild(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "kept.xml"
             path.write_bytes(self.before)
-            why = {f["id"]: "made up" for f in self.result["findings"] if f["level"] == "fail"}
+            why = {f["id"]: "made up, as gem/sunder says" for f in self.result["findings"] if f["level"] == "fail"}
             note = Path(d) / "kept.xml.reasons.json"
             note.write_text(json.dumps(why), encoding="utf-8")
             self.assertTrue(bc.check(path, "Endgame (lvl 90)")["ok"])
+            typed = next(k for k in why if k.startswith("custom-modifier:"))
+            note.write_text(json.dumps({**why, typed: "made up"}), encoding="utf-8")
+            again = next(f for f in bc.check(path, "Endgame (lvl 90)")["findings"] if f["id"] == typed)
+            self.assertIn("names no source", again["what"])
+            self.assertIsNone(again["reason"])
             why.pop("rarity@endgame-lvl-90")
             note.write_text(json.dumps(why), encoding="utf-8")
             self.assertFalse(bc.check(path, "Endgame (lvl 90)")["ok"])

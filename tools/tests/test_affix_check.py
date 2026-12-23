@@ -77,6 +77,22 @@ class RealItems(unittest.TestCase):
         self.assertTrue(fails(raw % 2))
         self.assertEqual(fails(raw % 1), [])
 
+    def test_more_sockets_than_the_base_can_have(self):
+        made = lambda runes, more=(), base="Attuned Wand", end="": "\n".join(["Rarity: RARE", "Made Up", base, "Sockets: " + " ".join("S" * runes), *["Rune: Iron Rune"] * runes,  # noqa: E731
+                                                                              f"Implicits: {len(more)}", *more, end])
+        level = lambda text: [lv for lv, r in affix_check.check_item(text) if "socket" in r]  # noqa: E731
+        self.assertEqual(level(made(1)), [])
+        self.assertEqual(level(made(2)), ["UNCONFIRMED"])  # a copy that dropped with one more
+        self.assertEqual(level(made(3)), ["FAIL"])
+        self.assertEqual(level(made(2, end="Corrupted")), [])  # the Vaal Orb gave it
+        self.assertEqual(level(made(2, ["{enchant}+1 to Level of all Skills"], end="Corrupted")), ["UNCONFIRMED"])
+        self.assertEqual(level(made(2, base="Ashen Staff")), [])
+        self.assertEqual(level("Rarity: UNIQUE\nAtziri's Splendour\nSacrificial Regalia\nSockets: S S S S S S\nImplicits: 0"), [])
+
+    def test_an_infuser_takes_quality_past_the_maximum(self):
+        ring = ITEMS["Torment Coil"].replace("CatalystQuality: 40", "CatalystQuality: 50")
+        self.assertEqual(fails(ring), [])
+
     def test_a_three_line_hybrid_is_one_modifier(self):
         lines = ["96% increased Evasion and Energy Shield", "+130 to Evasion Rating", "+40 to maximum Energy Shield", "36% increased Evasion and Energy Shield",
                  "+34 to Evasion Rating", "+12 to maximum Energy Shield"]

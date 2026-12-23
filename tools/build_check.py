@@ -23,9 +23,11 @@ What each check looks at:
   mana                       recovery covers spending, or the pool lasts the loadout's own boss fight. With a
                              "<full file name>.fight.json" beside the build, or --boss giga-juice, the fight is played out
                              use by use instead (tools/mana_fight.py)
+  flask                      whether life and mana last the hardest boss (giga-juice) with no flask pressed: a warning, as one that
+                             runs by itself (Lavianga's Spirits) is no button
   charges                    with a fight.json: the charges each spender really finds, and the DPS at that (charge_budget.py)
   boss-time                  time to kill the full-juice map boss (juice_boss.py): over 20 s fails an endgame loadout
-  condition                  ticked settings that change the numbers and that nothing in the build supplies
+  condition                  settings that change the numbers and that nothing in the build supplies
   assumption                 numbers that rest on something untested: a skill counted several times over, and what the ledgers
                              (combos, predictions) hold as unverified for this build's pieces
   hands                      two weapons that can only be held together with a passive the tree lacks (Giant's Blood)
@@ -41,6 +43,10 @@ What each check looks at:
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
+
+A line typed into PoB, a setting nothing in the build shows and a gem that stands in for another need a reason that names its
+source: an id of the library or a ledger (R-0090, gem/sunder, C-0096), a test (T-0038) or a file in data/. Where that source is
+no proof, or the numbers lean on a setting without one, the build passes as CONDITIONAL, with what it would lose (sources.py).
 
 A fail can be kept on purpose. Put the reason in "<full file name>.reasons.json" beside the build:
   {"chaos-resistance@endgame-lvl-96": "why this is fine", "idle-passive:4313": "for every loadout"}
@@ -76,6 +82,7 @@ import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
 import receipt  # noqa: E402
+import sources  # noqa: E402
 import support_check  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
@@ -163,7 +170,7 @@ def stage(name: str, level: int) -> str:
 
 
 class Findings(list):
-    def add(self, check: str, level: str, loadout: str | None, what: str, evidence: str, about: str = "") -> None:
+    def add(self, check: str, level: str, loadout: str | None, what: str, evidence: str, about: str = "", rests: dict | None = None) -> None:
         ident = check + (f":{slug(about)}" if about else "") + (f"@{slug(loadout)}" if loadout else "")
         if not any(f["id"] == ident and f["what"] == what for f in self):
             taken = [f for f in self if f["id"] == ident]
@@ -172,7 +179,8 @@ class Findings(list):
                 f["what"] += f"; {what}"
                 f["level"] = min(f["level"], level, key=("fail", "warn", "info").index)
                 return
-            self.append({"id": ident, "loadout": loadout, "level": level, "what": what, "evidence": evidence, "reason": None})
+            self.append({"id": ident, "loadout": loadout, "level": level, "what": what, "evidence": evidence, "reason": None,
+                         **({"rests": rests} if rests else {})})
 
 
 # --- from the file itself ----------------------------------------------------
@@ -365,15 +373,26 @@ def source_of(view: dict, want: re.Pattern) -> str | None:
     return None
 
 
+def lost(base: dict, m: dict) -> dict:
+    """What changes when a typed line or a setting is taken away: shares of DPS and effective life, and mana a second.
+    Mana is what comes in less what the main skill costs, so a line that makes skills free shows up."""
+    def mana(x: dict) -> float:
+        return x["mana_regen"] + x["mana_leech"] - (x["mana_cost_ps"] or 0)
+    got = {"dps": m["dps"] / base["dps"] - 1 if base["dps"] else 0.0, "ehp": m["ehp"] / base["ehp"] - 1 if base["ehp"] else 0.0, "mana": mana(m) - mana(base)}
+    return {k: round(v, 4) for k, v in got.items() if abs(v) > (1 if k == "mana" else FELT / 2)}
+
+
 def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings) -> None:
     base, level = info["base"], info["context"]["level"]
     for line in view["custom"] or []:
         m = pob.with_settings(without=[line])
+        rests = lost(base, m)
         worth = [f"DPS is {m['dps'] / base['dps'] - 1:+.0%}"] if base["dps"] else []
         worth += [f"effective life {m['ehp'] / base['ehp'] - 1:+.0%}"] if base["ehp"] else []
+        worth += [f"mana a second {rests['mana']:+,.0f}"] if "mana" in rests else []
         if m["spirit_unreserved"] < 0 <= base["spirit_unreserved"]:
             worth.append(f"it is {-m['spirit_unreserved']:.0f} Spirit short")
-        out.add("custom-modifier", "fail", name, f"typed into PoB by hand, not from the build: {line}; without it {', '.join(worth)}", "the file and PoB result", line)
+        out.add("custom-modifier", "fail", name, f"typed into PoB by hand, not from the build: {line}; without it {', '.join(worth)}", "the file and PoB result", line, rests)
     # The skill PoB shows can be a curse or a crossbow's reload: the ones that deal the damage bring the ailments.
     dealing = {s["name"] for s in view["sources"]}
     hits = {info["context"]["main_skill"]: info["context"]["damage"]}
@@ -393,9 +412,10 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings)
         m = pob.with_settings(defaults=[var])
         dps = m["dps"] / base["dps"] - 1 if base["dps"] else 0.0
         ehp = m["ehp"] / base["ehp"] - 1 if base["ehp"] else 0.0
-        if max(abs(dps), abs(ehp)) <= FELT:
+        rests = lost(base, m)
+        if max(abs(dps), abs(ehp)) <= FELT and "mana" not in rests:
             continue
-        worth = f"without it DPS is {dps:+.0%}, effective life {ehp:+.0%}"
+        worth = f"without it DPS is {dps:+.0%}, effective life {ehp:+.0%}" + (f", mana a second {rests['mana']:+,.0f}" if "mana" in rests else "")
         said = f"'{label}' is set to {s['value']}"
         if var in UP_TO_YOU:
             out.add("condition", "info", name, f"{said}: true while you play that way; {worth}", "PoB setting", var)
@@ -407,13 +427,13 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings)
         if by:
             found = f"{by}'s {element} damage"
         if rule and not found:
-            out.add("condition", "fail", name, f"{said}, but the build has no {rule[2].removeprefix('a ')}; {worth}", "PoB setting", var)
+            out.add("condition", "fail", name, f"{said}, but the build has no {rule[2].removeprefix('a ')}; {worth}", "PoB setting", var, rests)
         elif not rule:
-            out.add("condition", "warn", name, f"{said}; check by hand that the build does this; {worth}", "PoB setting", var)
+            out.add("condition", "fail", name, f"{said} by hand, and nothing here shows that the build does this: give its source as the reason; {worth}", "PoB setting", var, rests)
         else:
             lean = dps < -BIG
             out.add("condition", "warn" if lean else "info", name,
-                    f"{said}, from {found}; {worth}" + ("; PoB counts it all the time, the fight may not" if lean else ""), "PoB setting", var)
+                    f"{said}, from {found}; {worth}" + ("; PoB counts it all the time, the fight may not" if lean else ""), "PoB setting", var, rests)
 
 
 def charge_checks(pob: Pob, name: str, info: dict, cycle: str, out: Findings) -> None:
@@ -579,11 +599,39 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
             if skill in {s["name"] for s in view["sources"]}:
                 out.add("assumption", "warn", name, f"{skill} fires {n:g} bolts a shot and PoB counts one: if every bolt hits the same enemy that is worth "
                         f"\"{100 * (n - 1):.0f}% more Damage\", which test T-0038 has not confirmed", "PoB result and ledger PV-0025", f"bolts {skill}")
+    if when != "campaign":
+        flask_check(pob, name, info, used, plan, out)
     play_checks(path, name, context["main_skill"], casts, row, out)
     cooldown_checks(name, pob.gem_text()["groups"], casts, out)
     condition_checks(pob, name, info, view, out)
     assumption_checks(name, base, view, out)
     return {**row, "_view": view}
+
+
+def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, out: Findings) -> None:
+    """Whether life and mana last the hardest boss with no flask pressed. A flask that runs by itself is no button."""
+    boss = juice_boss.build_boss(juice_boss.PRESETS["giga-juice"], "expected")
+    t = juice_boss.live_ttk(pob, info, boss)
+    if not t:
+        return
+    items = pob.describe()["items"] or {}
+    alone = mana_fight.runs_itself(items, "\n".join(items.values()))
+    by_itself = f" ({' and '.join(alone['flasks'])} counted, it runs by itself)" if alone["flasks"] else ""
+    short, seconds = [], t["ttk_exact_s"]
+    try:
+        r = mana_fight.fight(pob, info, boss, t, plan)["unpressed"]
+        seconds = max(seconds, r["time_s"]) if r["killed"] else seconds
+        if not r["killed"] or r["first_dry_s"] is not None:
+            short.append(f"mana runs dry after {r['first_dry_s'] or 0:.1f} s")
+    except ValueError:
+        pass  # what a skill costs isn't known: the mana check says so
+    rate = mana_fix.life_net(used) + (alone["life"] if used["life_cost_ps"] > 0 else 0.0)
+    if rate < 0 and used["life"] / -rate < seconds:
+        short.append(f"life runs out after {used['life'] / -rate:.1f} s, {-rate:,.0f} a second more spent than comes back")
+    if short:
+        out.add("flask", "warn", name, f"needs a flask pressed on the hardest boss ({seconds:.0f} s){by_itself}: {'; '.join(short)}. Ideally no build does", "tools/mana_fight.py")
+    else:
+        out.add("flask", "info", name, f"life and mana last the hardest boss ({seconds:.0f} s) with no flask pressed{by_itself}", "tools/mana_fight.py")
 
 
 def assumption_checks(name: str, base: dict, view: dict, out: Findings) -> None:
@@ -593,7 +641,8 @@ def assumption_checks(name: str, base: dict, view: dict, out: Findings) -> None:
         times = s.get("count") or 1
         if times > 1 and base["dps"]:
             out.add("assumption", "warn", name, f"{s['name']} is counted {times:g} times over; counted once, Full DPS is "
-                    f"{base['dps'] - s['dps'] * (times - 1):,.0f} instead of {base['dps']:,.0f}", "the file and PoB result", f"count {s['name']}")
+                    f"{base['dps'] - s['dps'] * (times - 1):,.0f} instead of {base['dps']:,.0f}", "the file and PoB result", f"count {s['name']}",
+                    {"dps": round(-s["dps"] * (times - 1) / base["dps"], 4)})
     have = supplies(view).lower()
     for r in ledger.rows("combos"):
         if r["confidence"] == "unverified" and r["result"] != "broken" and all(p.lower() in have for p in r["pieces"]):
@@ -614,6 +663,7 @@ def excuse(findings: list[dict], why: dict[str, str]) -> list[str]:
         if key in why:
             f["reason"] = why[key]
             used.add(key)
+    sources.weigh(findings)
     return sorted(set(why) - used)
 
 
@@ -721,7 +771,12 @@ def show(r: dict, everything: bool) -> None:
         print(f"\nnot run: {what}")
     bad = [f for f in r["findings"] if f["level"] == "fail" and not f["reason"]]
     warns = sum(f["level"] == "warn" and not f["reason"] for f in r["findings"])
-    print(f"\n{'OK' if r['ok'] else 'FAIL'}: {r['build']}: {len(bad)} to fix, {warns} to look at")
+    lean = sources.leans_on(r["findings"])
+    if lean:
+        print("\nrests on, without proof:")
+        for f in lean:
+            print(f"  {f['loadout'] + ': ' if f['loadout'] else ''}{f['id'].split('@')[0]}: without it {sources.amount(f.get('rests'))}")
+    print(f"\n{('CONDITIONAL' if lean else 'OK') if r['ok'] else 'FAIL'}: {r['build']}: {len(bad)} to fix, {warns} to look at")
 
 
 def main() -> int:

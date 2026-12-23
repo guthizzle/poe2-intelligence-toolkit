@@ -23,6 +23,7 @@ extra_mana is mana a second PoB leaves out, such as a mana flask whose effect is
 A boss with a mana draining aura is fought twice: kept clear of the drain (stand next to the boss), and caught in it once,
 which empties the whole pool. Exit code 0 when it lasts without waiting for mana while clear of the drain, 1 when it doesn't.
 
+A flask that runs by itself (Lavianga's Spirits) counts as mana that comes back, unless extra_mana says it already.
 What it leaves out: mana on kill (a boss has no kills), flask charges gained in the fight, increased flask recovery, and how
 well you play. A mana flask starts full.
 """
@@ -169,6 +170,28 @@ def flask_of(items: dict, texts: str) -> dict | None:
     return None
 
 
+def runs_itself(items: dict, texts: str, halved: bool = False) -> dict:
+    """{"mana", "life": a second, "flasks": names} from flasks nobody presses: Lavianga's Spirits (its effect is always on) and, with
+    Reverie, a plain life flask. PoB counts neither. On the careful side: increased flask recovery is left out, and Mind Over
+    Matter halves the mana (mechanics/flasks-charms) [S-0092]."""
+    bases, out = (POB / "src/Data/Bases/flask.lua").read_text(encoding="utf-8"), {"mana": 0.0, "life": 0.0, "flasks": []}
+    rows = re.findall(r'name = "([^"]+ (?:Mana|Life) Flask)".*?flask = \{ (mana|life) = (\d+), duration = ([\d.]+)', bases, re.S)
+    for slot, raw in items.items():
+        if "Flask" not in slot:
+            continue
+        constant = "applies its Effect constantly" in raw
+        cut = re.search(r"(\d+)% reduced Amount Recovered", raw)
+        for name, kind, amount, secs in rows:
+            if name not in raw or not (constant or kind == "life" and "UNIQUE" not in raw and "Life Flasks apply their Effects constantly" in texts):
+                continue
+            q, less = re.search(r"Quality: (\d+)", raw), re.search(r"(\d+)% less Life Flask Recovery", texts) if not constant else None
+            out[kind] += (float(amount) * (1 + int(q[1] if q else 0) / 100) * (1 - int(cut[1] if cut else 0) / 100) * (1 - int(less[1] if less else 0) / 100)
+                          / float(secs) * (0.5 if halved and kind == "mana" else 1))
+            out["flasks"].append(raw.strip().splitlines()[1].strip())
+            break
+    return out
+
+
 def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[dict]:
     """The steps of --cycle, priced by PoB. Raises ValueError on a skill the loadout doesn't have or a cost nobody knows."""
     by = {}
@@ -206,12 +229,13 @@ def plan_of(path: str | Path, loadout: str | None) -> dict:
 def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = None) -> dict:
     """The fight of the loadout PoB is on. scored: what juice_boss.live_ttk says about it.
 
-    {"how", "flask", "free": with endless mana, "clear", "caught": None when the boss drains nothing, "lasts"}"""
+    {"how", "flask", "free": with endless mana, "clear", "unpressed": without a flask you press, "caught": None when the boss drains nothing, "lasts"}"""
     need_s = scored["ttk_exact_s"]     # seconds of PoB's full damage the boss takes
     plan, base, casts = plan or {}, info["base"], pob.costs()
     items = pob.describe()["items"] or {}
     flask = flask_of(items, "\n".join(items.values()))
-    gain = base["mana_regen"] + float(plan.get("extra_mana") or 0)
+    alone = runs_itself(items, "\n".join(items.values()), any(n["name"] == "Mind Over Matter" for n in pob.view()["nodes"]))
+    gain = base["mana_regen"] + (float(plan["extra_mana"]) if plan.get("extra_mana") else alone["mana"])
     size, drain = base["mana_unreserved"], boss["mana"]
     pattern = None if plan.get("cycle") else mana_fix.laid(casts, gain, size)
     if pattern:
@@ -229,7 +253,8 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
         how = text + ("" if plan.get("cycle") else " all the time (no cycle given)")
     siphon = drain["flask_siphon"]
     out = {"how": how, "pool": round(size), "mana_back_ps": round(gain, 1), "flask": flask and flask["name"],
-           "free": run(Pool(1e9, 0)), "clear": run(Pool(size, gain, flask, siphon=siphon)), "caught": None}
+           "runs_itself": alone["flasks"],
+           "free": run(Pool(1e9, 0)), "clear": run(Pool(size, gain, flask, siphon=siphon)), "unpressed": run(Pool(size, gain)), "caught": None}
     rate = max(drain["ring_drain_pct_s"], drain["ground_drain_pct_s"])
     if rate:
         out["caught"] = {**run(Pool(size, gain, flask, caught_s=100 / rate, siphon=siphon)), "seconds_to_empty": round(100 / rate, 1)}

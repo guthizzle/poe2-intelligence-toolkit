@@ -1,0 +1,108 @@
+"""What a reason for a line typed into PoB rests on: the ids it names, and how sure the weakest of them is. Imported, not run.
+
+PoB takes any line somebody types, so such a line needs a source the reader can open: an id of the library (R-0090, S-0237,
+crafting/corruption, gem/sunder, keyword/broken-armour), of a ledger (C-0096, PV-0011), of a test (T-0038) or a file in data/.
+The weakest source decides: official notes, client files, PoB's own data, captures from the game and `confirmed` rows are proven.
+Community text, `likely` pages and open tests aren't, and neither is a reason that calls itself a guess. A build that leans on
+one of those is finished as "conditional". Stdlib only.
+"""
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+from pathlib import Path
+
+import known_by
+import ledger
+
+ROOT = Path(__file__).resolve().parent.parent
+PROVEN, UNPROVEN = "proven", "unproven"
+FIRST_HAND = {"official", "client-files", "pob-data", "in-game"}
+SURE = {"confirmed", "measured", "pob-result"}
+ID = re.compile(r"\b(?:R|S|C|PV|PD|T)-\d{4}\b|\bdata/[\w./-]*\w|\b[a-z][a-z0-9-]+/[a-z0-9][a-z0-9-]*(?![\w./-]*\.\w)")
+DOUBT = re.compile(r"\b(not (?:yet )?(?:tested|proven|checked|measured)|untested|unproven|unverified|guess\w*|assum\w+|my estimate|I estimate\w*)\b", re.I)
+# Checks whose findings are something typed or picked in PoB that the build's own gear and passives don't show.
+TYPED = ("custom-modifier", "condition", "not-in-game")
+
+
+def _head(path: Path) -> dict[str, str]:
+    text = path.read_text(encoding="utf-8").split("\n---", 1)[0]
+    return {k: v.strip().strip('"') for k, v in re.findall(r"^([a-z_]+): *(.*)$", text, re.M)}
+
+
+@lru_cache(None)
+def _pages() -> dict[str, dict[str, str]]:
+    return {h["id"]: h for d in ("research/raw", "research/sorted", "projects/test-lab/protocols") for p in (ROOT / d).glob("*.md") if (h := _head(p)).get("id")}
+
+
+@lru_cache(None)
+def _rows() -> dict[str, tuple[str, dict]]:
+    return {str(r["id"]): (name, r) for name in ledger.LEDGERS for r in ledger.rows(name) if r.get("id")}
+
+
+def standing(ref: str) -> str | None:
+    """PROVEN or UNPROVEN for an id, None when there is no such thing in this copy."""
+    if ref.startswith("data/"):
+        return PROVEN if (ROOT / ref).exists() else None
+    if ref.startswith("gem/"):
+        return PROVEN if (ROOT / "data/skill-gems-1_0/gems" / f"{ref[4:]}.md").exists() else None
+    if ref.split("/")[0] in ("keyword", "unique", "passive", "base", "rune"):  # game text
+        return PROVEN if ref in _game_text() else None
+    if ref in _rows():
+        name, row = _rows()[ref]
+        claim = known_by.for_row(name, row)
+        return PROVEN if row.get("confidence") in SURE and not (claim and claim.label == known_by.UNVERIFIED) else UNPROVEN
+    if "/" in ref:
+        page = ROOT / "research" / "curated" / f"{ref}.md"
+        if not page.exists():
+            return None
+        head = _head(page)
+        return PROVEN if head.get("confidence") == "confirmed" and head.get("status", "current") == "current" else UNPROVEN
+    head = _pages().get(ref)
+    if head is None:
+        return None
+    if ref.startswith("R-"):
+        return PROVEN if head.get("source_type") in FIRST_HAND else UNPROVEN
+    if ref.startswith("S-"):
+        return PROVEN if any(standing(r) == PROVEN for r in re.findall(r"R-\d{4}", head.get("from", ""))) else UNPROVEN
+    return PROVEN if known_by.MEASURED in head.get("known_by", "") and known_by.UNVERIFIED not in head.get("known_by", "") else UNPROVEN
+
+
+@lru_cache(None)
+def _game_text() -> set[str]:
+    import find
+    return {r[1] for r in find.data_records() if r[0] != "ledger"}
+
+
+def judge(reason: str) -> tuple[list[str], str | None]:
+    """(the sources it names, PROVEN or UNPROVEN). None when it names nothing that exists."""
+    found = [(ref, s) for ref in dict.fromkeys(ID.findall(reason)) if (s := standing(ref))]
+    if not found:
+        return [], None
+    weak = DOUBT.search(reason) or any(s == UNPROVEN for _, s in found)
+    return [ref for ref, _ in found], UNPROVEN if weak else PROVEN
+
+
+def weigh(findings: list[dict]) -> None:
+    """After the reasons are filled in: a typed line whose reason names no source goes back to failing, and each finding a build
+    leans on says how well that is known (`known`)."""
+    for f in findings:
+        if not (f["id"].split(":")[0] in TYPED or f["id"].startswith("assumption:count-")) or not f.get("reason") and f["level"] != "warn":
+            continue
+        refs, known = judge(f.get("reason") or "")
+        if f["level"] == "fail" and not refs:
+            f["what"] += f". Its reason names no source, so it can't be checked: \"{f['reason']}\". Add the id of a library page, a ledger row, a test or a file in data/"
+            f["reason"] = None
+            continue
+        f["known"] = UNPROVEN if f["id"].startswith("not-in-game") else known or UNPROVEN
+
+
+def leans_on(findings: list[dict]) -> list[dict]:
+    """What a finished build stands on without proof: typed lines, settings and stand-ins that make it look better."""
+    return [f for f in findings if f.get("known") == UNPROVEN and (f["id"].startswith("not-in-game") or any(v < 0 for v in (f.get("rests") or {}).values()))]
+
+
+def amount(rests: dict | None) -> str:
+    """What the build loses without it, in words."""
+    names = {"dps": "DPS", "ehp": "effective life", "mana": "mana a second"}
+    return ", ".join(f"{names[k]} {v:+.0%}" if k != "mana" else f"{names[k]} {v:+,.0f}" for k, v in (rests or {}).items() if v) or "no number PoB shows"

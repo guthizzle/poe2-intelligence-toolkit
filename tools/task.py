@@ -47,6 +47,7 @@ import paths  # noqa: E402
 import private_check  # noqa: E402
 import receipt  # noqa: E402
 import runlog  # noqa: E402
+import sources  # noqa: E402
 import toolkit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -417,6 +418,7 @@ def finish(a, argv: list[str]) -> int:
                     f["reason"] = why[key]
                     used.add(key)
                     break
+        sources.weigh(got["findings"])
         stale = set(why) - used
         if stale:
             print(f"note: reasons no finding needs any more: {', '.join(sorted(stale))}", file=sys.stderr)
@@ -441,6 +443,10 @@ def finish(a, argv: list[str]) -> int:
     if spent:
         print(f"Time: {runlog.told(spent)}")
     print(f"Saved: {paths.shown(path)}")
+    if lean := sources.leans_on(body["findings"]):
+        print("CONDITIONAL. Say so beside the result. Without proof it rests on:")
+        for f in lean:
+            print(f"  {f['id'].split('@')[0]}{' [' + f['loadout'] + ']' if f['loadout'] else ''}: without it {sources.amount(f.get('rests'))}")
     print(receipt.line(body))
     return 0 if body["ok"] else 1
 

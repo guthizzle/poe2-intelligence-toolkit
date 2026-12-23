@@ -168,6 +168,26 @@ SKILLS = "".join((
 GEMS = '\n\t["Metadata/Cry"] = {\n\t\tname = "Loud Cry",\n\t\tadditionalGrantedEffectId1 = "CryHit",\n\t},'
 
 
+class RealGame(unittest.TestCase):
+    """What PoB still lists and 1.0 doesn't have, on the library's own data."""
+
+    def test_a_support_that_was_removed(self):
+        for name in ("Armour Break", "Armour Break II", "Armour Break III", "Fire Penetration II"):
+            self.assertEqual((ob.check_gem(name) or ("",))[0], "FAIL", name)
+            self.assertNotIn(name, ob.allowed("supports"))
+
+    def test_a_unique_has_its_own_lines_and_values(self):
+        said = lambda *lines, end=(): [lv for lv, _, _ in ob.check_item("\n".join(["Rarity: UNIQUE", "The Vertex", "Tribal Mask", "Implicits: 0", *lines, *end]))]  # noqa: E731
+        self.assertEqual(said("150% increased Evasion and Energy Shield", "+17% to Chaos Resistance"), [])
+        self.assertEqual(said("+30% to Chaos Resistance"), ["FAIL"])
+        self.assertEqual(said("+20% to Chaos Resistance", end=["Corrupted"]), [])  # a corruption goes to x1.22
+        self.assertEqual(said("+5 to Level of all Curse Skills", end=["Corrupted"]), [])  # a cultivated one
+        self.assertEqual(said("+100 to maximum Life"), ["UNCONFIRMED"])
+        old = "Rarity: UNIQUE\nHeadhunter\nHeavy Belt\nVersion: Pre 1.0.0\nVersion: Current\nImplicits: 0\n{version:1}+(20-40) to Strength\n{version:2}+(10-20) to Strength"
+        self.assertEqual(ob.check_item(old), [])  # the version of now counts
+        self.assertEqual([lv for lv, _, _ in ob.check_item(old.replace("Implicits", "Selected Version: 1\nImplicits"))], ["FAIL"])
+
+
 class Supports(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
