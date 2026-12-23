@@ -32,3 +32,4 @@ How to run one: [README.md](README.md). Template: governance/templates/test-prot
 | T-0050 | [T0050-ice-crystals-aggravate-slam-bleed.md](T0050-ice-crystals-aggravate-slam-bleed.md) | parked | Boss life lost to bleeding after one Fangs of Agnar, per life lost to the hit, with and without The Smiling Knight. |
 | T-0051 | [T0051-earthshatter-pillars-on-one-boss.md](T0051-earthshatter-pillars-on-one-boss.md) | parked | Boss life lost when a warcry breaks the pillars of four slams, with and without Upheaval and Rakiata's Flow. |
 | T-0052 | [T0052-doom-blast-extra-copies.md](T0052-doom-blast-extra-copies.md) | parked | Boss life lost per curse cast with Imminent Doom, alone, with Spell Echo, with a Kulemak's Dominion offering and with side areas. |
+| T-0053 | [T0053-snipe-round-time.md](T0053-snipe-round-time.md) | parked | Seconds between perfect Snipe hits held back to back, divided by the attack time on the skill's panel. |
