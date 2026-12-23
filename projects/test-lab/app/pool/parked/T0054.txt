@@ -1,0 +1,22 @@
+id: T-0054
+order: 13
+title: Does one Bleeding take the damage of all merged fragments?
+minutes: 4
+build: Fragmentation Gemling, merged bleed
+why: Nine tenths of the build's 28.9M is one Bleeding that takes the damage of all twelve fragments. The game's text says the fragments become a single hit. Nobody has measured the bleed.
+need: Any character that can use Fragmentation Rounds, with no supports in it and nothing else that bleeds, ignites or poisons.
+need: A crossbow with the craft "The final bolt of Crossbow Attacks inflicts Bleeding on Hit" that loads one additional bolt.
+need: A boss that stands still and takes 10 to 40 shots to kill.
+do: Shoot the boss from right next to it and wait 10 seconds, nine times.
+means: After the second bolt the boss keeps losing more than that bolt took: the fragments bleed as one hit, and the build does its 28.9M.
+means: It loses only a little after the second bolt: the fragments bleed one by one, and the build does about 5M and is dropped.
+
+copy gem /Fragmentation Rounds/ | Hover Fragmentation Rounds and press Control C.
+copy craft /final bolt/ | Hover the crossbow and press Control C.
+do | Stand right against the boss, with a full clip of two bolts.
+repeat 3
+rec 11 control{n} boss,screen@30 | Round {n} of {of}, one bolt. Reload first. After the beep, fire one bolt at the boss, then don't attack.
+end
+repeat 6
+rec 12 merged{n} boss,screen@30 | Round {n} of {of}, two bolts. Reload first. After the beep, fire both bolts at the boss, then don't attack.
+end
