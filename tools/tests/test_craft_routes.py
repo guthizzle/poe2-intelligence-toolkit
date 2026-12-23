@@ -73,6 +73,14 @@ class Routes(unittest.TestCase):
         r = cr.Routes("Emerald", 82, "increased Projectile Damage >= 8", [], [], PRICES.get)
         self.assertEqual(r.plan.most, 2)
 
+    def test_a_patch_can_change_a_weight(self):
+        def rate(scale):
+            r = cr.Routes("Sapphire Ring", 82, "increased Cast Speed >= 19", [], [], PRICES.get, scale=scale)
+            return r.share(r.goal[0], "suffix", 0)[0]
+        self.assertGreater(rate(["increased Cast Speed=1.25"]), rate(None) * 1.2)
+        with self.assertRaises(cr.cp.Refused):
+            rate(["no such mod=2"])
+
     def test_refusals(self):
         with self.assertRaisesRegex(cp.Refused, "--weapon"):
             routes(["physical DPS >= 500"])

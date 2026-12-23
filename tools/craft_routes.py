@@ -80,7 +80,8 @@ def loose(w: dict) -> bool:
 
 class Routes:
     def __init__(self, base: str, ilvl: int, key: str, wants: list[str], then: list[str], cost, tries: int = 400, seed: int = 1,
-                 weapon: tuple[float, float, float] | None = None, weights_from: str | None = None, extra: float = 0.0):
+                 weapon: tuple[float, float, float] | None = None, weights_from: str | None = None, extra: float = 0.0,
+                 scale: list[str] | None = None):
         self.base, self.ilvl, self.cost, self.tries, self.seed = base, ilvl, cost, tries, seed
         self.key, self.wants, self.then, self.extra = key, wants, then, extra
         self.goal = [cp.want(w) for w in (key, *wants)]
@@ -88,6 +89,12 @@ class Routes:
         self.plan.weapon, self.plan.most = weapon, 2 if self.plan.name.startswith("jewels") else 3
         if weights_from:
             self.plan.live = [m | {"weight_source": "borrowed"} for m in borrow(self.plan.live, weights_from)]
+        for change in scale or []:
+            text, _, times = change.rpartition("=")
+            hit = [m for m in self.plan.live if text and text.lower() in m["text"].lower()]
+            if not hit:
+                raise cp.Refused(f"--scale: no mod here contains '{text}'")
+            self.plan.live = [m | {"weight": m["weight"] and m["weight"] * float(times)} if m in hit else m for m in self.plan.live]
         if any(g["text"] == DPS for g in self.goal) and not weapon:
             raise cp.Refused("physical DPS needs --weapon <average base damage> <attacks per second> <runes, % increased>")
         self.side = [self._side(w) for w in self.goal]
@@ -341,6 +348,7 @@ def main() -> int:
     ap.add_argument("--then", action="append", default=[])
     ap.add_argument("--weapon", type=float, nargs=3)
     ap.add_argument("--weights-from", metavar="POOL", help="mod weights of a similar pool, when this base has none published")
+    ap.add_argument("--scale", action="append", metavar="MOD=TIMES", help="a patch made this mod more or less common and the tables don't have it yet")
     ap.add_argument("--extra", type=float, default=0.0, help="fixed cost of finishing one item, in divines (catalysts, runes)")
     ap.add_argument("--bank", type=float, help="show the chance that this much money runs out before the first finished item")
     ap.add_argument("--white", help="price of a normal base")
@@ -353,7 +361,7 @@ def main() -> int:
     a = ap.parse_args()
     book = Book()
     try:
-        r = Routes(a.base, a.ilvl, a.key, a.want, a.then, costs(book), a.tries, weapon=a.weapon, weights_from=a.weights_from, extra=a.extra)
+        r = Routes(a.base, a.ilvl, a.key, a.want, a.then, costs(book), a.tries, weapon=a.weapon, weights_from=a.weights_from, extra=a.extra, scale=a.scale)
         white, magic, fractured, ask = (amount(book, x) for x in (a.white, a.magic, a.fractured, a.ask))
         if a.magic_only:
             c, how = r.magic(white, magic, 1 if a.want else None)
@@ -375,6 +383,8 @@ def main() -> int:
             print("most a fractured base may cost: " + ", ".join(f"{max(0, ask * SOLD_AT * s - after):.2f} if {s:.0%} sell" for s in SHARES))
     if a.bank:
         print(f"chance that {a.bank:g} div is gone before one is finished: " + ", ".join(f"{x['route']} {broke(x, a.bank):.0%}" for x in rows if x["cost"] is not None))
+    if a.scale:
+        print("ASSUMED: weights changed by hand: " + ", ".join(a.scale))
     if "borrowed" in r.plan.weights:
         print(f"ASSUMED: the mod weights are those of {a.weights_from}")
     if r.plan.weights - {"poe2db", "borrowed"}:
