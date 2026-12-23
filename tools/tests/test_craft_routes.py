@@ -64,6 +64,15 @@ class Routes(unittest.TestCase):
         self.assertEqual(p, 1)
         self.assertTrue(0.9 * side / good < cost / 10 < 1.1 * both / good, cost / 10)
 
+    def test_the_bank_can_run_out(self):
+        row = {"route": "fracture", "cost": 40.0, "parts": (10.0, 0.25, 0.0)}
+        self.assertAlmostEqual(cr.broke(row, 40), 0.75 ** 4, delta=0.03)
+        self.assertEqual(cr.broke({"route": "chaos", "cost": cr.math.inf}, 40), 1)
+
+    def test_a_jewel_holds_two_of_each(self):
+        r = cr.Routes("Emerald", 82, "increased Projectile Damage >= 8", [], [], PRICES.get)
+        self.assertEqual(r.plan.most, 2)
+
     def test_refusals(self):
         with self.assertRaisesRegex(cp.Refused, "--weapon"):
             routes(["physical DPS >= 500"])
