@@ -1009,14 +1009,9 @@
   },
   {
    "id": "ring-rarity-sacrifice",
-   "name": "Corrupted ring with a 10-15% rarity enchantment: upgrade it with Kamasa's Orb of Sacrifice",
+   "name": "UNPROVEN: corrupted ring with a 10-15% rarity enchantment: upgrade it with Kamasa's Orb of Sacrifice",
    "bankroll": "10+",
-   "worn": {
-    "kind": "Ring",
-    "bases": [
-     "Gold Ring"
-    ]
-   },
+   "not_worn": "nobody counts who wears an upgraded enchantment, and all ring wearers would overstate it: few are listed",
    "made": {
     "ilvl": 1,
     "mods": []
@@ -1062,7 +1057,7 @@
   },
   {
    "id": "belt-sovereign-high",
-   "name": "Belt with 155+ life and 125%+ elemental resistance: Sovereign Alloy over a junk prefix",
+   "name": "UNPROVEN: belt with 155+ life and 125%+ elemental resistance: Sovereign Alloy over a junk prefix",
    "bankroll": "50+",
    "worn": {
     "kind": "Belt",
@@ -1121,7 +1116,7 @@
   },
   {
    "id": "amulet-magic-three",
-   "name": "Normal amulets, item level 75-78: Greater Transmute and Augment for +3 levels",
+   "name": "UNPROVEN: normal amulets, item level 75-78: Greater Transmute and Augment for +3 levels",
    "bankroll": "10+",
    "from": 1,
    "worn": {
