@@ -160,6 +160,38 @@ class OnePoison(unittest.TestCase):
         self.assertAlmostEqual(fast["poison_one"] / plain["poison_one"], gain, delta=0.02)
         self.assertAlmostEqual(plain["poison_s"] / fast["poison_s"], gain, delta=0.02)
 
+    def test_ignite_is_shown_before_the_cap_on_damage_over_time(self):
+        """dot_dps stops at PoB's cap for all damage over time together, so it can't show what Ignite adds beside a huge Poison."""
+        helmet = "Rarity: RARE\nTest\nHewn Mask\nImplicits: 0\nAdds 9000000 to 9000000 Chaos Damage to Attacks\n100% chance to Poison on Hit\nAdds 5000 to 5000 Fire Damage to Attacks\n"
+        with Pob() as pob:
+            pob.load(HERE.parent.parent / "examples/lightning-arrow-deadeye.xml")
+            one = pob.swap(items=[{"slot": "Helmet", "raw": helmet}])
+            two = pob.swap(items=[{"slot": "Helmet", "raw": helmet + "100% increased Ignite Magnitude\n"}])
+        self.assertEqual(one["dot_dps"], two["dot_dps"])
+        self.assertGreater(two["ignite_dps"], one["ignite_dps"] * 1.2)
+
+
+class LegacyOfGold(unittest.TestCase):
+    """PoB adds up item rarity before Mageblood's Legacies; Legacy of Gold is 45% (keyword/legacy-of-gold)."""
+
+    def gain(self, typed: str) -> float:
+        """What Legacy of Gold adds over Legacy of Jade, in a build with these lines typed in by hand."""
+        belt = "Rarity: UNIQUE\nMageblood\nUtility Belt\nImplicits: 0\nLegacy of %s\n"
+        text = (HERE.parent.parent / "examples/lightning-arrow-deadeye.xml").read_text(encoding="utf-8")
+        block = f'<CustomModifierBlock enabled="true" title="Test">\n{typed}\n</CustomModifierBlock></ConfigSet>'
+        with tempfile.TemporaryDirectory() as tmp, Pob() as pob:
+            path = Path(tmp) / "typed.xml"
+            path.write_text(text.replace("</ConfigSet>", block), encoding="utf-8")
+            pob.load(path)
+            jade, gold = (pob.swap(items=[{"slot": "Belt", "raw": belt % x}])["rarity"] for x in ("Jade", "Gold"))
+        return gold - jade
+
+    def test_its_rarity_is_counted(self):
+        self.assertAlmostEqual(self.gain(""), 45, places=3)
+
+    def test_a_build_with_that_rarity_typed_in_does_not_get_it_twice(self):
+        self.assertAlmostEqual(self.gain("45% increased Rarity of Items found"), 0, places=3)
+
 
 class Trouble(unittest.TestCase):
     def setUp(self):
