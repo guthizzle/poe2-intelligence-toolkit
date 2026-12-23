@@ -1,5 +1,5 @@
 ---
-id: R-0665
+id: R-0667
 title: Players and guides on what sets off Doom Blast
 summary: Recasting, Spell Echo and overlapping Spell Cascade areas each set off a Doom Blast, by five player sources
 source_type: community
