@@ -27,6 +27,14 @@ class Boss(unittest.TestCase):
     def test_the_low_end_is_the_librarys(self):
         self.assertAlmostEqual(boss("full-juice-city")["effective_hp_low_end"] / 1e6, 26, delta=0.5)
 
+    def test_a_total_row_is_not_a_skill(self):
+        """PoB lists stacked Necrotic Poison as its own row, bigger than the skill that made it; no gem has that name."""
+        pob = mock.Mock()
+        pob.with_settings.return_value = {"dps": 30e6}
+        pob.saved_form.return_value = {"stats": {"CritChance": 50, "CritMultiplier": 3}}
+        pob.view.return_value = {"sources": [{"name": "Snake", "dps": 1e6, "count": 1}, {"name": "Necrotic Poison DPS", "dps": 29e6, "count": 1}]}
+        self.assertEqual(jb.live_ttk(pob, {"context": {"main_skill": "Snake"}}, boss())["damage_skill"], "Snake")
+
     def test_giga_has_18_on_the_map_and_30_in_all(self):
         b = boss()
         self.assertEqual(b["modifiers"], {"map": 18, "on_the_boss": 6, "other_lines_on_the_boss": 6, "all": 30})

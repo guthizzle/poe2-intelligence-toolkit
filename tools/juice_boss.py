@@ -573,6 +573,10 @@ def ttk(boss: dict, a, pob: dict | None) -> dict:
     return out
 
 
+# Rows of PoB's Full DPS list that add up damage over time of every skill, and name none of them.
+TOTALS = {"Necrotic Poison DPS", "Full Impale DPS", "Full Decay DPS", "Full DoT DPS", "Full Culling DPS"}
+
+
 def live_ttk(pob: Pob, info: dict, boss: dict, easy_s: float = 10, slow_s: float = 20) -> dict | None:
     """ttk() for the loadout PoB is on, with PoB itself working out the damage against this boss's resistances, penetration
     and exposure included, so no element has to be named. info: what load or loadout gave. "damage_skill" is the skill that deals
@@ -586,7 +590,7 @@ def live_ttk(pob: Pob, info: dict, boss: dict, easy_s: float = 10, slow_s: float
     main = info["context"]["main_skill"]
     dealt = {}
     for x in pob.view()["sources"]:
-        if not x.get("source"):
+        if not x.get("source") and x["name"] not in TOTALS:
             dealt[x["name"]] = dealt.get(x["name"], 0) + x["dps"] * x["count"]
     top = max(dealt, key=dealt.get, default=main)
     if boss["crit_damage_taken_less_pct"] and top != main:
