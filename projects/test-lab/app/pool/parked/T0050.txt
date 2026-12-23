@@ -1,0 +1,28 @@
+id: T-0050
+order: 9
+title: Do Fangs of Agnar's Ice Crystals aggravate the bleed its own slam just left?
+minutes: 14
+build: Fangs of Agnar bleed Titan
+why: The build's bleed is only doubled on a boss standing still if the slam's own crystals aggravate it. It averages 20 to 21M if they do and 16M if they don't. Nobody has shown it in game.
+need: A character with Agnar whose Fangs of Agnar has 60% critical hit chance or more, and no Sniper's Mark.
+need: The Smiling Knight, and another helmet without damage, critical hit or bleeding stats.
+need: A boss without energy shield that stands still and loses at least 2% of its life to one use.
+do: Use Fangs of Agnar once and wait 10 seconds, twenty times with the other helmet and twenty times with The Smiling Knight.
+means: The bleed takes clearly more life with The Smiling Knight: the build averages 20 to 21M.
+means: The bleed takes the same life: the build averages 16M and leaves the 20M list.
+
+copy sword /Agnar/ | Hover Agnar and press Control C.
+copy knight /The Smiling Knight/ | Hover The Smiling Knight and press Control C.
+copy other /Helmets/ | Hover the other helmet and press Control C.
+do | Wear the other helmet.
+shot othersheet | Open the skill panel on Fangs of Agnar.
+do | Stand about two steps back from the boss, so only the slam reaches it.
+repeat 20
+rec 10 control{n} boss@30 | Round {n} of {of}, other helmet. After the beep, use Fangs of Agnar once. Then don't attack or move.
+end
+do | Wear The Smiling Knight.
+shot knightsheet | Open the skill panel on Fangs of Agnar.
+do | Stand about two steps back from the boss again.
+repeat 20
+rec 10 knight{n} boss@30 | Round {n} of {of}, The Smiling Knight. After the beep, use Fangs of Agnar once. Then don't attack or move.
+end

@@ -1,0 +1,24 @@
+id: T-0049
+order: 8
+title: How long does one use of Fangs of Agnar take?
+minutes: 4
+build: Fangs of Agnar bleed Titan
+why: The game doesn't publish it. The build averages 20 to 21M if one use takes no longer than 2.8 normal sword attacks, and less than 20M if it takes longer.
+need: Any character that can wield Agnar, with no supports in Fangs of Agnar or Sword Slash.
+need: Nothing that changes attack speed while you attack: no Rage, Berserk, Frenzy Charges, Onslaught or flasks.
+need: A boss that stands still and survives at least 20 uses of Fangs of Agnar.
+do: Hold Sword Slash for 8 seconds, three times, then hold Fangs of Agnar for 15 seconds, three times.
+means: One use takes 2.8 sword attacks or less: the build reaches 20M.
+means: One use takes longer: the build falls under 20M.
+
+copy sword /Agnar/ | Hover Agnar and press Control C.
+shot slash | Open the skill panel on Sword Slash.
+shot fangs | Open the skill panel on Fangs of Agnar.
+do | Stand right beside the boss.
+repeat 3
+rec 8 slash{n} boss@30 | Round {n} of {of}. After the beep, hold Sword Slash until it ends.
+end
+do | Stand about two steps back from the boss, so only the slam reaches it.
+repeat 3
+rec 15 fangs{n} boss@30 | Round {n} of {of}. After the beep, hold Fangs of Agnar until it ends. Don't move.
+end

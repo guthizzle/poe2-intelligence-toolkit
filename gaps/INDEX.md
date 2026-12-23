@@ -9,3 +9,5 @@ Counts are written by `python tools/gaps.py tally`; do not edit them by hand.
 
 | Gap | Target | Lookups | Last seen | Status | Summary |
 |---|---|---|---|---|---|
+| G-aggravate-own-bleed | research/curated/mechanics/bleed.md | 1 | 2026-12-23 | open | Does a hit aggravate the bleed it leaves itself (test T-0050 ready, parked) |
+| G-fangs-of-agnar-use-time | data/skill-gems-1_0/gems/fangs-of-agnar.md | 1 | 2026-12-23 | open | Use time of Fangs of Agnar (test T-0049 ready, parked) |
