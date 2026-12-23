@@ -34,6 +34,6 @@ python tools/build_view.py examples/spark-sorceress.xml -o page.html --unchecked
 - "The owner" in these files is the person a copy works for. What an owner said is recorded reworded.
 - Trade links are made offline. Automated trade searches are off until you turn them on yourself; read the risk first in
   [governance/trade-access.md](governance/trade-access.md).
-- Game data and text belong to others: read [THIRD_PARTY.md](THIRD_PARTY.md) before sharing a copy.
+- The code and text written here are under the [MIT licence](LICENSE). Game data and text belong to others: read [THIRD_PARTY.md](THIRD_PARTY.md) before sharing a copy.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

@@ -10,6 +10,7 @@ mods PoB lacks (a Conquerors suffix, a desecrated Amanamu suffix) were called ty
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import affix_check  # noqa: E402
@@ -87,7 +88,16 @@ class RealItems(unittest.TestCase):
         self.assertEqual(level(made(2, end="Corrupted")), [])  # the Vaal Orb gave it
         self.assertEqual(level(made(2, ["{enchant}+1 to Level of all Skills"], end="Corrupted")), ["UNCONFIRMED"])
         self.assertEqual(level(made(2, base="Ashen Staff")), [])
-        self.assertEqual(level("Rarity: UNIQUE\nAtziri's Splendour\nSacrificial Regalia\nSockets: S S S S S S\nImplicits: 0"), [])
+
+    SPLENDOUR = "Rarity: UNIQUE\nAtziri's Splendour\nSacrificial Regalia\nSockets: S S S S S S\nImplicits: 0"
+
+    @needs("client items")
+    def test_a_unique_with_its_own_sockets(self):
+        self.assertEqual(affix_check.sockets(self.SPLENDOUR.splitlines()), [])
+
+    def test_a_unique_whose_sockets_this_copy_does_not_know_never_fails(self):
+        with mock.patch.object(affix_check, "unique_sockets", lambda: {"atziri's splendour": None}):
+            self.assertEqual([lv for lv, _ in affix_check.sockets(self.SPLENDOUR.splitlines())], ["UNCONFIRMED"])
 
     def test_an_infuser_takes_quality_past_the_maximum(self):
         ring = ITEMS["Torment Coil"].replace("CatalystQuality: 40", "CatalystQuality: 50")
