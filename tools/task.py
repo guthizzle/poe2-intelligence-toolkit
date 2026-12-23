@@ -411,15 +411,7 @@ def finish(a, argv: list[str]) -> int:
             merged = {**receipt.reasons(file), **accepted}
             receipt.reasons_file(file).write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         got, why = check_build(file), receipt.reasons(file)
-        used = set()
-        for f in got["findings"]:
-            for key in (f["id"], f["id"].partition("@")[0]):  # a reason without "@loadout" covers every loadout
-                if key in why:
-                    f["reason"] = why[key]
-                    used.add(key)
-                    break
-        sources.weigh(got["findings"])
-        stale = set(why) - used
+        stale = set(why) - sources.explain(got["findings"], why)
         if stale:
             print(f"note: reasons no finding needs any more: {', '.join(sorted(stale))}", file=sys.stderr)
         body |= {"subject": file.name, "fingerprint": receipt.fingerprint(file), "loadouts": got["loadouts"], "findings": got["findings"]}

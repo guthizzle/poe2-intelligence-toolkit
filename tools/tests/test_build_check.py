@@ -3,6 +3,7 @@
 
   python tools/pob_headless.py setup && python tools/tests/test_build_check.py
 """
+import copy
 import json
 import re
 import subprocess
@@ -15,6 +16,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import affix_check  # noqa: E402
+import make_build  # noqa: E402
 import build_check as bc  # noqa: E402
 import tree_path  # noqa: E402
 from own_data import leave_out, needs  # noqa: E402
@@ -351,6 +353,27 @@ class Rings(unittest.TestCase):
         self.assertFalse(bc.two_rings("Early maps", 75, pair))
         self.assertFalse(bc.two_rings("Endgame, budget", 95, pair))
         self.assertFalse(bc.two_rings("League start", 92, pair))
+
+
+class Unpayable(unittest.TestCase):
+    def test_a_cost_over_the_whole_pool_fails_and_needs_a_source(self):
+        out = bc.Findings()
+        bc.cost_checks("Late", [{"name": "Infernal Cry", "prices": [{"resource": "Runic Ward", "cost": 500, "pool": 153}, {"resource": "Mana", "cost": 60, "pool": 60}]},
+                                {"name": "Spark", "prices": []}], out)
+        self.assertEqual([(f["id"], f["level"]) for f in out], [("cost:infernal-cry-runic-ward@late", "fail")])
+        out[0]["reason"] = "it works, trust me"
+        bc.sources.weigh(out)
+        self.assertIsNone(out[0]["reason"])
+
+    def test_pob_reads_the_cost_a_support_adds(self):
+        plan = copy.deepcopy(make_build.EXAMPLE)
+        plan["loadouts"][0]["skills"].append({"gems": ["Infernal Cry", "Olroth's Conviction"]})
+        with tempfile.TemporaryDirectory() as folder, Pob() as pob:
+            file = Path(folder) / "cry.xml"
+            make_build.make(plan, file)
+            pob.load(file)
+            cry = next(c for c in pob.costs() if c["name"] == "Infernal Cry")
+        self.assertEqual([(p["resource"], p["cost"]) for p in cry["prices"] if p["resource"] != "Mana"], [("Runic Ward", 500)])
 
 
 class CountedTwice(unittest.TestCase):

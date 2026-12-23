@@ -170,8 +170,8 @@ class Search:
         room = set(self.graph) if inside is None else inside | {self.start}
         if inside is not None:  # what the bigger tree doesn't have, this stage gives up too
             self.keep &= inside
-        if from_nothing:
-            self.keep |= self._grips(room)
+        lacking = self._grips(room)
+        self.keep |= lacking
         self.keep -= banned
         self.keep |= self._holds({i: seen[i]["weapon_set"] for i in sets}, room - sets)
         # The game joins a shared passive to the start through shared passives only, never through a weapon set's own.
@@ -183,14 +183,14 @@ class Search:
         self.laid = mana_fix.laid(casts, self.base["mana_regen"] + self.base["mana_leech"], self.base["mana_unreserved"])
         if not self.base["mana_cost_ps"] and not self.base["life_cost_ps"]:
             self.pressed = max((c["mana_ps"] for c in casts if not c["triggered"]), default=0.0)
-        self.anchor = self._joined(self.keep) if from_nothing else self._joined(self.first - self.wrong) if self.wrong else self.first
+        self.anchor = self._joined(self.keep) if from_nothing else self._joined(self.first - self.wrong | lacking) if self.wrong or lacking else self.first
         self.end = math.inf                   # when growing and shrinking stop halfway: a half-done try is thrown away
         self.flat: set[int] = set()           # passives a wide look found to change nothing; later looks don't ask again
         self.idle: set[int] = set()
         self.strict = 1                       # how hard a shortfall counts: lightly while looking around, hard at the end
 
     def _grips(self, room: set[int]) -> set[int]:
-        """Passives a new tree has to take because the worn weapons can't be held without them."""
+        """Passives the tree lacks and has to take because the worn weapons can't be held without them."""
         import build_check
         view, needed = self.w.view, set()
         for pair, passive in build_check.hands(view):

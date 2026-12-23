@@ -83,6 +83,14 @@ def skill_of(group: dict) -> str:
     return name_of(group["gems"][0])
 
 
+def has_skill(x: dict, setting: str) -> bool:
+    """Whether this PoB setting is named after a skill the loadout has, from a gem or an item, such as sigilOfPowerStages. Its value is
+    the build's own choice; the final check still asks for its reason."""
+    names = [name_of(gem) for group in x.get("skills", []) for gem in group["gems"]]
+    names += [n for item in x.get("items", {}).values() for n in re.findall(r"Grants Skill: (?:Level \S+ )?([^\n\"]+)", item if isinstance(item, str) else str(item))]
+    return any(len(n) > 4 and re.sub(r"[^a-z]", "", n.lower()) in setting.lower() for n in names)
+
+
 def is_buff(name: str) -> bool:
     """It only reserves Spirit: nothing to press, nothing to link."""
     row = obtainable.gem_index().get(name.lower())
@@ -377,7 +385,7 @@ class Work:
         make_build.make(self.plan, f)
         x = self.plan["loadouts"][0]
         idle = unsupplied(f, self.title)   # opens PoB: once, not for each setting
-        off = [k for k in x["config"] if k.lower() in idle]
+        off = [k for k in x["config"] if k.lower() in idle and not has_skill(x, k)]
         if not off:
             return "all supplied"
         self.plan = with_loadout(self.plan, config={k: v for k, v in x["config"].items() if k not in off})
@@ -428,6 +436,7 @@ class Work:
         jewels = self.plan["loadouts"][0]["jewels"]
         words = [k.lower() for k in self.keep_passives]
         stay = {i for i in mine if any(w in f"{nodes[i].get('name', '')} {' '.join(tree_path.stats(nodes[i]))}".lower() for w in words)}
+        stay |= {passive["id"] for _, passive in build_check.hands(pob.view()) if passive}   # PoB lets go of it, the game doesn't
         gone = self.give_back(idle - stay - {int(i) for i in jewels})
         before = self.plan, self.now
         cut = self.poor_sockets(idle, stay)

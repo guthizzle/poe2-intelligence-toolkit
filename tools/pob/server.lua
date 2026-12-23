@@ -633,6 +633,21 @@ local function show(name)
 	rebase()
 end
 
+-- What one use of a skill takes from each pool, and the whole of that pool: {{resource, cost, pool}}. PoB warns of a cost over the pool on
+-- its own screen only. Percent costs are of the unreserved pool. Rage counts at its most, not at what a setting gives now.
+local function prices(o, ms, db)
+	local shield = db:Flag(nil, "EnergyShieldProtectsMana") and num(o.EnergyShield) or 0
+	local list = {}
+	for _, r in ipairs({ { "Mana", o.ManaCost, num(o.ManaUnreserved) + shield, o.Mana }, { "Life", o.LifeCost, o.LifeUnreserved, o.Life }, { "Energy Shield", o.ESCost, o.EnergyShield },
+		{ "Runic Ward", o.WardCost, o.Ward }, { "Rage", o.RageCost, math.max(num(o.MaximumRage), num(o.Rage)) },
+		{ "% of Life", o.LifePercentCost, o.LifeUnreservedPercent }, { "% of Mana", o.ManaPercentCost, o.ManaUnreservedPercent } }) do
+		-- a skill that has a cost and a reservation is paid from what it doesn't hold yet
+		local held = r[4] and ms and num(ms.skillData[r[1] .. "ReservedPercent"]) * num(r[4]) / 100 or 0
+		if num(r[2]) > 0 then list[#list + 1] = { resource = r[1], cost = num(r[2]), pool = num(r[3]) + math.ceil(held) } end
+	end
+	return list
+end
+
 -- What each skill costs a second when it is the one being used.
 local function costs()
 	local list = {}
@@ -644,6 +659,7 @@ local function costs()
 		row.curse, row.damage = ms and ms.skillTypes[SkillType.AppliesCurse] or false, hit_types(o)
 		row.spell, row.attack = ms and ms.skillTypes[SkillType.Spell] or false, ms and ms.skillTypes[SkillType.Attack] or false
 		row.triggered = ms and (ms.skillTypes[SkillType.Triggered] or ms.triggeredBy ~= nil) and true or false
+		row.prices = prices(o, ms, build.calcsTab.mainEnv.player.modDB)
 		list[#list + 1] = row
 	end)
 	return { ok = true, skills = list }

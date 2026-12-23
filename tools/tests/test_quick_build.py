@@ -110,6 +110,23 @@ class Parts(unittest.TestCase):
         self.assertEqual(w.plan["loadouts"][0]["config"], {"enemyDistance": 20, "buffOnslaught": True})
 
 
+    def test_a_setting_of_a_skill_the_build_has_stays(self):
+        self.assertTrue(qb.has_skill({"skills": [{"gems": [{"name": "Sigil of Power"}]}]}, "sigilOfPowerStages"))
+        self.assertTrue(qb.has_skill({"items": {"Weapon 1": "Chiming Staff\nGrants Skill: Level 20 Sigil of Power\n"}}, "sigilOfPowerStages"))
+        self.assertFalse(qb.has_skill({"skills": [{"gems": ["Spark"]}]}, "sigilOfPowerStages"))
+
+    def test_a_passive_the_hands_need_is_not_idle(self):
+        held = {"id": 7, "name": "Instruments of Power", "stats": ["You can equip a Focus while wielding a Staff"]}
+        pob = mock.Mock(**{"inert.return_value": {"nodes": [{"id": 7}, {"id": 8}]},
+                           "view.return_value": {"nodes": [held], "items": [{"slot": "Weapon 1", "name": "A", "type": "Staff"}, {"slot": "Weapon 2", "name": "B", "type": "Focus"}]}})
+        w = mock.Mock(title=NAME, plan={"loadouts": [{"jewels": {}}]}, keep_passives=[], minutes=1, crew=mock.Mock(pobs=[pob]))
+        w.tree.return_value, w.poor_sockets.return_value, w.optimise.return_value = {7, 8}, 0, ""
+        nodes = {7: {"isNotable": True, "name": "Instruments of Power"}, 8: {"name": "Nothing"}}
+        with mock.patch.object(qb.make_build, "tree_data", return_value={"nodes": nodes}), mock.patch.object(qb.make_build, "make"), mock.patch.object(qb.tree_path, "stats", return_value=[]):
+            qb.Work.new_tree(w, 1)
+        w.give_back.assert_called_once_with({8})
+
+
 class Hidden(unittest.TestCase):
     def test_uniques_pob_cannot_read_are_named(self):
         with qb.Pob() as pob:

@@ -25,6 +25,8 @@ What each check looks at:
                              use by use instead (tools/mana_fight.py)
   not-in-build               a typed line or a setting whose reason names something this loadout doesn't have; no reason excuses it
   weapon                     a gem the worn weapons can't use, buffs and Spirit gems too; a warning when only one weapon set fits
+  cost                       a skill whose one use costs more than the build's whole pool of mana, life, Energy Shield, Runic Ward or
+                             Rage, supports included, so it can never be used (mechanics/skill-costs)
   reward-twice               a campaign reward typed in that the tree already gives, such as 100 Spirit
   hit-rate                   a skill counted several times that PoB already gives a fixed hit rate
   gem-numbers                a gem whose numbers in PoB differ from the game's own files (tools/gem_fit.py compare)
@@ -548,6 +550,16 @@ def charge_checks(pob: Pob, name: str, info: dict, cycle: str, out: Findings) ->
             out.add("charges", level, name, f"{cycle}: {skill} finds {mean:.1f} of {e['most']} {kind} Charges on average{worth}", "tools/charge_budget.py", kind.lower())
 
 
+def cost_checks(name: str, casts: list[dict], out: Findings) -> None:
+    """A cost that is more than the whole pool stops the skill (mechanics/skill-costs), and the DPS PoB shows for it stays the same."""
+    for c in casts:
+        for p in c.get("prices") or []:
+            if p["cost"] > p["pool"]:
+                what = p["resource"] if p["resource"].startswith("%") else " " + p["resource"]
+                out.add("cost", "fail", name, f"{c['name']} costs {p['cost']:,.0f}{what} a use and the build has {p['pool']:,.0f} at most, so it can never be used. "
+                        "PoB still counts it. Raise the pool, lower the cost or drop the support that adds it", "PoB result", f"{c['name']} {p['resource']}")
+
+
 def cooldown_checks(name: str, groups: list[dict], casts: list[dict], out: Findings) -> None:
     """A cooldown that a support's text gives and PoB leaves out."""
     for g in groups:
@@ -626,6 +638,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
                 "A budget or league start loadout says so in its name", "worn items")
 
     casts = pob.costs()
+    cost_checks(name, casts, out)
     if when != "campaign":
         found = map_speed.travel(base, casts, pob.gem_text()["groups"])
         row["travel_speed"] = round(map_speed.speeds(found)[0], 1)

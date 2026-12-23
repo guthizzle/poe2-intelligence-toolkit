@@ -774,6 +774,7 @@ def main() -> int:
     p.add_argument("--holdout", action="store_true", help="ignore ledger rows from this same build (benchmarks)")
     p = sub.add_parser("supports"); p.add_argument("build"); p.add_argument("--top", type=int, default=8)
     p.add_argument("--ehp-weight", type=float, default=0.3); p.add_argument("--lineage", action="store_true", help="try lineage supports too")
+    fight_average.option(p)
     p = sub.add_parser("stages"); p.add_argument("build")
     p.add_argument("--stage", action="append", metavar="LOADOUT", help="a loadout that is a stage; may repeat (default: every one with a level in its name)")
     p.add_argument("--respec-at", metavar="LOADOUT", help="this stage may start from a whole new tree: the one full respec a campaign may have")

@@ -22,7 +22,7 @@ SURE = {"confirmed", "measured", "pob-result"}
 ID = re.compile(r"\b(?:R|S|C|PV|PD|T)-\d{4}\b|\bdata/[\w./-]*\w|\bbase/\w+|\b[a-z][a-z0-9-]+/[a-z0-9][a-z0-9-]*(?![\w./-]*\.\w)")
 DOUBT = re.compile(r"\b(not (?:yet )?(?:tested|proven|checked|measured)|untested|unproven|unverified|guess\w*|assum\w+|my estimate|I estimate\w*)\b", re.I)
 # Checks whose findings are something typed or picked in PoB that the build's own gear and passives don't show.
-TYPED = ("custom-modifier", "condition", "not-in-game", "hit-rate")
+TYPED = ("custom-modifier", "condition", "not-in-game", "hit-rate", "cost")
 
 
 def _head(path: Path) -> dict[str, str]:
@@ -81,6 +81,19 @@ def judge(reason: str) -> tuple[list[str], str | None]:
         return [], None
     weak = DOUBT.search(reason) or any(s == UNPROVEN for _, s in found)
     return [ref for ref, _ in found], UNPROVEN if weak else PROVEN
+
+
+def explain(findings: list[dict], why: dict[str, str]) -> set[str]:
+    """Give each finding its written reason, weigh them, and say which reasons were used. One without "@loadout" covers every loadout."""
+    used = set()
+    for f in findings:
+        for key in (f["id"], f["id"].partition("@")[0]):
+            if key in why:
+                f["reason"] = why[key]
+                used.add(key)
+                break
+    weigh(findings)
+    return used
 
 
 def weigh(findings: list[dict]) -> None:

@@ -143,10 +143,12 @@ class OnPob(unittest.TestCase):
 
     def test_a_new_tree_takes_what_the_weapons_need(self):
         s = self.search()
-        held = [{"slot": "Weapon 1", "name": "A", "type": "Two Hand Sword"}, {"slot": "Weapon 2", "name": "B", "type": "Two Hand Sword"}]
+        held = [{"slot": f"Weapon {i}", "name": n, "type": "Two Hand Sword", "lines": []} for i, n in ((1, "A"), (2, "B"))]
         with mock.patch.dict(s.w.view, {"items": held}):
             taken = s._grips(set(s.graph))
+            old = self.search(from_nothing=False)   # an old tree that lacks it gets it too
         self.assertEqual([s.nodes[i]["name"] for i in taken], ["Giant's Blood"])
+        self.assertTrue(taken <= old.keep & old.anchor and old.first < old.anchor)
 
     def test_from_hardly_a_tree_gear_needs_and_mana_must_be_met(self):
         s = self.search(points=60)
