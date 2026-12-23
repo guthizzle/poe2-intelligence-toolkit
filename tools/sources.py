@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROVEN, UNPROVEN = "proven", "unproven"
 FIRST_HAND = {"official", "client-files", "pob-data", "in-game"}
 SURE = {"confirmed", "measured", "pob-result"}
-ID = re.compile(r"\b(?:R|S|C|PV|PD|T)-\d{4}\b|\bdata/[\w./-]*\w|\b[a-z][a-z0-9-]+/[a-z0-9][a-z0-9-]*(?![\w./-]*\.\w)")
+ID = re.compile(r"\b(?:R|S|C|PV|PD|T)-\d{4}\b|\bdata/[\w./-]*\w|\bbase/\w+|\b[a-z][a-z0-9-]+/[a-z0-9][a-z0-9-]*(?![\w./-]*\.\w)")
 DOUBT = re.compile(r"\b(not (?:yet )?(?:tested|proven|checked|measured)|untested|unproven|unverified|guess\w*|assum\w+|my estimate|I estimate\w*)\b", re.I)
 # Checks whose findings are something typed or picked in PoB that the build's own gear and passives don't show.
 TYPED = ("custom-modifier", "condition", "not-in-game")

@@ -30,6 +30,10 @@ class Standing(unittest.TestCase):
         for ref in ("R-9999", "gem/no-such-gem", "keyword/no-such-word", "data/no/such.md", "mechanics/no-such-page"):
             self.assertIsNone(sources.standing(ref), ref)
 
+    def test_an_item_base_id_is_read_with_its_capitals(self):
+        self.assertEqual(sources.judge("Its base says so (base/FourTwoHandSwordVerisium3b)."), (["base/FourTwoHandSwordVerisium3b"], PROVEN))
+        self.assertEqual(sources.judge("base/NoSuchBase"), ([], None))
+
     def test_the_weakest_source_and_a_guess_decide(self):
         self.assertEqual(sources.judge("Sunder gives it (gem/sunder)."), (["gem/sunder"], PROVEN))
         self.assertEqual(sources.judge("gem/sunder, for the count see T-0038")[1], UNPROVEN)
