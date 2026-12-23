@@ -56,6 +56,15 @@ function pretend() { // runs in the page before its own script
   assert.deepEqual(rows, [["listed", true, 2, 30]]);
   pass("a craft moves from being made to listed as one row and keeps its cost");
 
+  await check([item("Bale Song", "~b/o 5 divine"), item("Dusk Song")], "#some", "#make");
+  assert.equal((await saved("Bale Song")).state, "listed"); assert.equal((await saved("Dusk Song")).state, "making");
+  pass("an item with a price is a listing, whichever button started the check");
+
+  await page.click("#f-making"); await page.click("#move"); assert.equal((await saved("Dusk Song")).state, "making"); assert.match(await page.textContent("#move"), /^Press again/);
+  await page.click("#move"); assert.equal((await saved("Dusk Song")).state, "listed"); assert.equal((await saved("Dusk Song")).craft, true);
+  await page.click("#f-listed"); await page.click('summary:has-text("Doom Veil")'); await page.click('details button:text-is("Being made")'); assert.equal((await saved("Doom Veil")).state, "making");
+  pass("items move between listed and being made, all at once only after a second press");
+
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 380); assert.deepEqual(errors, []);
   pass("fits a phone, with no script error");
   await browser.close();

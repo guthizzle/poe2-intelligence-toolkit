@@ -25,7 +25,8 @@ The agent side is `tools/my_listings.py`. Keep the artifact's link outside the r
    had a price. Low beep: saved, but no price was in the text, so it is typed into the page.
 2. "Done, that was everything" marks listed items that weren't copied as `unseen`. "Done, only some of them" changes nothing else.
 3. The owner marks an unseen item sold or taken down. Only that, or their own sales history, ever says sold.
-4. "Add crafts I'm making" saves what is copied as `making`. A rare craft keeps its name while its mods change, so when it is copied
+4. "Add crafts I'm making" saves what is copied without a price as `making`; an item with a price is always `listed`. Rows move between
+   the two on the page, one by one or all that are shown. A rare craft keeps its name while its mods change, so when it is copied
    again on sale its row becomes `listed` and keeps its cost. Cost and sale price are typed in on the row.
 
 | `state` | Means |
@@ -41,8 +42,8 @@ An agent reads the page's `listings` collection with `db_list` (`as_file` true, 
 
 ## Limits
 
-- **Not confirmed in game:** that PoE2's copied text holds the price of an item in a merchant tab. It is expected as `Note: ~b/o 12 divine`.
-  The first real check settles it: rows without `price` mean it doesn't. The raw text is kept in `text` either way.
+- The copied text holds the price: 22 of 22 items copied on 23 December 2026 (1.0.0c, Ctrl+Alt+C style text) ended in a line such as
+  `Note: ~b/o 12 divine`. The raw text is kept in `text`.
 - Two items that look exactly alike count as one; the owner sets "How many" on the page.
 - A changed item (new mod, quality) is a new listing. Items merged from Ctrl+C and Ctrl+Alt+C can differ, so use one of them.
 - "Up" counts from the first copy, not from when it was listed.
