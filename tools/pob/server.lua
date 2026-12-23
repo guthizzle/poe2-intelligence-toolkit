@@ -194,16 +194,22 @@ end
 
 -- How much faster than normal the main skill's Poisons deal their damage. PoB keeps it to itself, and a Poison that comes back with
 -- a fixed duration (Lethal Venom) may not have it.
-local function keep_poison_rate()
+-- And item rarity again: PoB adds it up before Mageblood's Legacies, so its own number leaves out Legacy of Gold.
+-- Older builds typed that rarity in by hand; those keep PoB's sum, or it would count twice.
+local function keep_hidden_numbers()
 	local calcs = build.calcsTab.calcs
-	if calcs.keeps_poison_rate then return false end
+	if calcs.keeps_hidden_numbers then return false end
 	local offence = calcs.offence
-	calcs.keeps_poison_rate = true
+	calcs.keeps_hidden_numbers = true
 	calcs.offence = function(env, actor, skill)
 		local r = offence(env, actor, skill)
 		local mods, cfg = skill.skillModList, skill.skillCfg
 		if actor.output and mods then
 			actor.output.PoisonRate = calcLib.mod(mods, cfg, "PoisonFaster") / calcLib.mod(mods, cfg, "PoisonSlower")
+		end
+		local typed = actor.modDB:Sum("INC", { source = "Custom" }, "LootRarity")
+		if actor == env.player and actor.output and typed == 0 then
+			actor.output.EffectiveLootRarityMod = calcLib.mod(actor.modDB, nil, "LootRarity")
 		end
 		return r
 	end
@@ -232,6 +238,7 @@ local function metrics(o, override)
 		poison_one = (num(o.PoisonDuration) or 0) > 0 and (num(o.PoisonUnmitigatedDamage) or 0) / o.PoisonDuration * (num(o.PoisonEffMult) or 1) or 0,
 		poison_s = num(o.PoisonDuration), poison_rate = num(o.PoisonRate),
 		poison_chance = num(o.PoisonChancePerHit),
+		ignite_dps = num(o.IgniteDPS),   -- before PoB's cap on all damage over time together
 		mana_cost_ps = num(o.ManaPerSecondCost) * held, mana_cost = num(o.ManaCost), duration = num(o.Duration), mana_regen = num(o.ManaRegenRecovery),
 		mana_leech = gain_rate(o, "Mana"), mana_unreserved = num(o.ManaUnreserved),
 		life_cost_ps = num(o.LifePerSecondCost) * held, life_regen = num(o.LifeRegenRecovery),
@@ -321,7 +328,7 @@ local function load_file(text, name)
 	if class ~= want.className or (level ~= tonumber(want.level) and want.characterLevelAutoMode ~= "true") then
 		error(("PoB read it as a level %s %s, but the file says level %s %s"):format(level, class, want.level, want.className), 0)
 	end
-	if keep_poison_rate() then build.calcsTab:BuildOutput() end
+	if keep_hidden_numbers() then build.calcsTab:BuildOutput() end
 end
 
 -- The numbers and settings PoB would write for the loadout it is on, under the names its files use.

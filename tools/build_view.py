@@ -30,8 +30,7 @@ Every build needs a receipt (python tools/task.py finish build "<file>"). One th
 with --unchecked "<why>", or "unchecked" in its gallery entry; its page then opens with "Not checked".
 
 Level: a loadout title with "(lvl 25)" or "level 25" is measured at that level,
-any other at the level saved in the file. Known PoB gaps the page corrects are
-handled in corrections() and named on the page. Standard library only.
+any other at the level saved in the file. Standard library only.
 """
 from __future__ import annotations
 
@@ -154,22 +153,6 @@ def unknown(gem: dict) -> bool:
     return gem.get("color") is None and not gem.get("description") and not gem.get("id")
 
 
-def corrections(view: dict) -> tuple[float, list[str]]:
-    """PoB gaps that change a number shown on the page (ledgers/predictions.jsonl).
-
-    PV-0024: Mageblood's Legacy of Gold gives rarity PoB leaves out: 45% for one
-    copy (keyword/legacy-of-gold), 67% for two. Other counts get a note alone.
-    """
-    gold = sum(line.endswith("Legacy of Gold") for i in view["items"] for line in i["lines"])
-    if not gold or any("rarity" in c.lower() for c in view.get("custom") or []):
-        return 0, []
-    if gold == 1:
-        return 45, ["Item rarity includes 45% from Mageblood's Legacy of Gold, which PoB leaves out."]
-    if gold == 2:
-        return 67, ["Item rarity includes 67% from Mageblood's two Legacies of Gold, which PoB leaves out."]
-    return 0, ["Mageblood's Legacy of Gold adds item rarity that PoB leaves out."]
-
-
 class Page:
     def __init__(self, art: "Art | None"):
         self.items: list[dict] = []
@@ -266,12 +249,11 @@ class Page:
             k = self.intern(self.nodes, {"n": n["name"], "k": kind, "l": stats})
             passives.append([k, n["id"], n.get("weapon_set") or 0, 1 if n.get("granted") else 0])
         passives.sort(key=lambda p: ("akns".index(self.nodes[p[0]]["k"]), self.nodes[p[0]]["n"]))
-        rarity, notes = corrections(view)
         stats = {k: round(base[k], 2) for k in (
             "dps", "ehp", "life", "es", "mana", "spirit", "spirit_unreserved", "fire_res", "cold_res", "lightning_res",
             "chaos_res", "crit", "mana_regen", "mana_cost_ps", "str", "dex", "int")}
         stats["move"] = round((base["move"] - 1) * 100)
-        stats["rarity"] = round(base["rarity"] + rarity)
+        stats["rarity"] = round(base["rarity"])
         main_points = sum(1 for n in view["nodes"] if not n.get("ascendancy") and not n.get("granted")
                           and n["type"] != "ClassStart" and n["id"] in self.on_tree[view["tree_version"]])
         c = view["context"]
@@ -282,7 +264,7 @@ class Page:
                                for s in view.get("sources") or []), key=lambda s: -s[1]),
                 "pas": passives, "alloc": sorted(alloc),
                 "granted": sorted(n["id"] for n in view["nodes"] if n.get("granted")), "pts": main_points, "attrs": attrs,
-                "tree": view["tree_version"], "notes": notes, "custom": view.get("custom") or [], "facts": facts}
+                "tree": view["tree_version"], "custom": view.get("custom") or [], "facts": facts}
 
     def add(self, entry: dict, raw: list[tuple]) -> list[dict]:
         """The page's version of what read_file() got from PoB."""
