@@ -7,7 +7,7 @@
 | crafting/desecration-and-forgemarks | [desecration-and-forgemarks.md](desecration-and-forgemarks.md) | 1.0.0 | likely | current | Abyss desecration, fracturing, Conquerors forgemarks (how mods roll), bloodmarks, Forgemaster's Bench. |
 | crafting/essences | [essences.md](essences.md) | 1.0.0 | likely | current | Essence tiers (Lesser to Perfect), special essences and alloys, corrupting essences and its odds, 3-to-1. |
 | crafting/jewels-for-profit | [jewels-for-profit.md](jewels-for-profit.md) | 1.0.0c | likely | current | Which jewel modifiers people wear, what liquids and Craniums do to jewels, and which jewel recipes lose or may pay. |
-| crafting/omens | [omens.md](omens.md) | 1.0.0 | confirmed | current | What every 1.0 crafting omen does to the next orb, essence or desecration, plus non-crafting omens and 1.0 removals. |
+| crafting/omens | [omens.md](omens.md) | 1.0.1 | confirmed | current | What every 1.0 crafting omen does to the next orb, essence or desecration, plus non-crafting omens and 1.0 removals. |
 | crafting/other-slots-for-profit | [other-slots-for-profit.md](other-slots-for-profit.md) | 1.0.0c | likely | current | Slots outside weapons and foci: unproven, recipes tried so far, Ancestral Tiara routes, what sells within the hour. |
 | crafting/profit-crafting | [profit-crafting.md](profit-crafting.md) | 1.0.0c | likely | current | Which crafts make money and why: Irradiated Tablets with one search string, fracture margins, bankroll and stop rules. |
 | crafting/tablets-for-profit | [tablets-for-profit.md](tablets-for-profit.md) | 1.0.0c | likely | current | Tablet types ranked by profit per 100 blanks (Ritual and Temple lead), wanted mods, tested stash searches. |

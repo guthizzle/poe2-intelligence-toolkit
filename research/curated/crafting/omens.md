@@ -3,12 +3,12 @@ id: crafting/omens
 title: Omens: steering crafting currency (1.0)
 summary: What every 1.0 crafting omen does to the next orb, essence or desecration, plus non-crafting omens and 1.0 removals.
 domain: crafting
-game_version: 1.0.0
+game_version: 1.0.1
 confidence: confirmed
 status: current
-sources: [S-0031]
-updated: 2026-12-21
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0031, S-0570]
+updated: 2026-12-23
+reviewed: pending
 ---
 
 ## In short
@@ -44,6 +44,12 @@ Sinistral means prefixes, Dextral means suffixes. Text below is the game's. [S-0
 | Desecration (weapon, jewellery) | Sovereign / Liege / Blackblooded | guarantees an Ulaman / Amanamu / Kurgal mod |
 | Desecration | Abyssal Echoes | reroll the revealed options once |
 | Desecration | Putrefaction | replaces all mods with up to 6 unrevealed mods and corrupts |
+
+## Sanctification odds
+
+Each mod rolls its own x0.78 to x1.22 and most likely rounds to the nearest whole number, so level mods can pass their cap:
++5 levels become +6 in about 27%, stay in 45%, drop to +4 in 27%; +4 becomes +5 in about 22%. Runes keep their values.
+Likely, from four items and saved listings; an older patch note says "rounds up". [S-0570]
 
 ## Other omens
 

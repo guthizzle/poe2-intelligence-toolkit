@@ -133,3 +133,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0567 | [skills_sigil-of-power.md](skills_sigil-of-power.md) | skills | R-0664, R-0231 | curated | The Sigil keeps working after a swap back to the wand (three guides); which level it keeps isn't measured |
 | S-0568 | [patches_1-0-1.md](patches_1-0-1.md) | patches | R-0665, R-0666 | curated | Gameplay changes in the official 1.0.1 notes: skills, passives, items, crafting, atlas; UI and crash fixes dropped. |
 | S-0569 | [skills_doom-blast-triggers.md](skills_doom-blast-triggers.md) | skills | R-0667 | curated | Recasts and Spell Echo each give a blast; overlapping cascade areas do too, less reliably (0.1 to 0.5 players) |
+| S-0570 | [crafting_sanctified-rolls.md](crafting_sanctified-rolls.md) | crafting | R-0668 | curated | Each mod rolls by itself, results round to the nearest whole number; +5 levels become +6 about 27% of the time |
