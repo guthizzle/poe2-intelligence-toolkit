@@ -50,7 +50,6 @@ SIDE = {"prefix": "prefix", "suffix": "suffix", "desecrated-prefix": "prefix",
 
 
 def side_of(mod_id):
-    import json
     if not hasattr(side_of, "cache"):
         side_of.cache = {}
         for m in db.rows(ob.ROOT / "data/item-mods/mods.jsonl"):
