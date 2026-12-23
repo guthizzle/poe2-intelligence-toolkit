@@ -90,11 +90,17 @@ def weigh(findings: list[dict]) -> None:
         if not (f["id"].split(":")[0] in TYPED or f["id"].startswith("assumption:count-")) or not f.get("reason") and f["level"] != "warn":
             continue
         refs, known = judge(f.get("reason") or "")
-        if f["level"] == "fail" and not refs:
+        if f["level"] == "fail" and not refs and not corrects_down(f):
             f["what"] += f". Its reason names no source, so it can't be checked: \"{f['reason']}\". Add the id of a library page, a ledger row, a test or a file in data/"
             f["reason"] = None
             continue
         f["known"] = UNPROVEN if f["id"].startswith("not-in-game") else known or UNPROVEN
+
+
+def corrects_down(f: dict) -> bool:
+    """A typed line that only makes the build look worse, such as "5% less Damage" for time lost: its reason is enough."""
+    values = list((f.get("rests") or {}).values())
+    return bool(values) and all(v >= 0 for v in values)
 
 
 def leans_on(findings: list[dict]) -> list[dict]:

@@ -600,7 +600,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
                 out.add("assumption", "warn", name, f"{skill} fires {n:g} bolts a shot and PoB counts one: if every bolt hits the same enemy that is worth "
                         f"\"{100 * (n - 1):.0f}% more Damage\", which test T-0038 has not confirmed", "PoB result and ledger PV-0025", f"bolts {skill}")
     if when != "campaign":
-        flask_check(pob, name, info, used, plan, out)
+        flask_check(pob, name, info, used, plan, casts, bool({"mana:life", f"mana:life@{slug(name)}"} & set(receipt.reasons(path))), out)
     play_checks(path, name, context["main_skill"], casts, row, out)
     cooldown_checks(name, pob.gem_text()["groups"], casts, out)
     condition_checks(pob, name, info, view, out)
@@ -608,8 +608,10 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     return {**row, "_view": view}
 
 
-def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, out: Findings) -> None:
-    """Whether life and mana last the hardest boss with no flask pressed. A flask that runs by itself is no button."""
+def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, casts: list[dict], life_argued: bool, out: Findings) -> None:
+    """Whether life and mana last the hardest boss with no flask pressed. A flask that runs by itself is no button.
+
+    life_argued: the build gives a reason why its life lasts, so PoB's plain sum doesn't overrule it here."""
     boss = juice_boss.build_boss(juice_boss.PRESETS["giga-juice"], "expected")
     t = juice_boss.live_ttk(pob, info, boss)
     if not t:
@@ -625,13 +627,19 @@ def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, out: Fi
             short.append(f"mana runs dry after {r['first_dry_s'] or 0:.1f} s")
     except ValueError:
         pass  # what a skill costs isn't known: the mana check says so
-    rate = mana_fix.life_net(used) + (alone["life"] if used["life_cost_ps"] > 0 else 0.0)
-    if rate < 0 and used["life"] / -rate < seconds:
+    left = 1 - boss["life_recovery_less_pct"] / 100     # the map slows what comes back, not what drains
+    used = {**used, "life_leech": used["life_leech"] * left, "life_regen": used["life_regen"] * (left if used["life_regen"] > 0 else 1)}
+    # Curse areas paid with life are laid once and then renewed, not cast all the time.
+    renewed = mana_fix.laid([{**c, "mana": c["life_ps"] / c["speed"] if c["speed"] else 0.0} for c in casts], used["life_regen"] + used["life_leech"], used["life"])
+    if renewed and used["life_cost_ps"] > 0:
+        used = {**used, "life_cost_ps": renewed["upkeep_ps"]}
+    rate = mana_fix.life_net(used) + (alone["life"] * left if used["life_cost_ps"] > 0 else 0.0)
+    if rate < 0 and not life_argued and used["life"] / -rate < seconds:
         short.append(f"life runs out after {used['life'] / -rate:.1f} s, {-rate:,.0f} a second more spent than comes back")
     if short:
         out.add("flask", "warn", name, f"needs a flask pressed on the hardest boss ({seconds:.0f} s){by_itself}: {'; '.join(short)}. Ideally no build does", "tools/mana_fight.py")
     else:
-        out.add("flask", "info", name, f"life and mana last the hardest boss ({seconds:.0f} s) with no flask pressed{by_itself}", "tools/mana_fight.py")
+        out.add("flask", "info", name, f"life and mana last the hardest boss ({seconds:.0f} s) with no flask pressed{by_itself}" + (", life by the reason given for mana:life" if life_argued and rate < 0 else ""), "tools/mana_fight.py")
 
 
 def assumption_checks(name: str, base: dict, view: dict, out: Findings) -> None:

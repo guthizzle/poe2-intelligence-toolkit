@@ -36,6 +36,17 @@ class LevelInTitle(unittest.TestCase):
             self.assertEqual(level_in(title), level, title)
 
 
+class SlamLeech(unittest.TestCase):
+    def test_a_slam_shows_its_leech_a_second(self):
+        """PoB shows a slam as an average hit and gives it no leech gain a second; it used to read as none."""
+        mace = "Rarity: RARE\nTest\nFelled Greatclub\nImplicits: 0\nLeech 8% of Physical Attack Damage as Life\n"
+        with Pob() as pob:
+            pob.load(HERE.parent.parent / "examples/lightning-arrow-deadeye.xml")
+            m = pob.swap(gems=[{"group": 1, "index": 1, "name": "Sunder"}], items=[{"slot": "Weapon 1", "raw": mace}, {"slot": "Weapon 2", "raw": ""}])
+        self.assertGreater(m["dps"], 0)
+        self.assertGreater(m["life_leech"], 0)
+
+
 class BadFiles(unittest.TestCase):
     """Each used to load as a level 1 Ranger with 0.365 DPS."""
 
