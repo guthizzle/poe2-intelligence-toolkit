@@ -54,7 +54,8 @@ additional Rare Modifier" is a small hit on Temple only. [S-0531]
 
 - Asks, not sales: the tool assumes 67.5% of the ask, like every craft tool. Try `--duds 0` to see a type without selling its misses.
 - Odds are counted from biased listings, not published weights. `list` shows low, middle and high.
-- Blank prices move within the hour (Ritual rose about 18% between 17:18 and 18:13 on 22 December).
+- Blank prices move within the hour (Ritual rose about 18% between 17:18 and 18:13 on 22 December). `show Temple --blank 3c`
+  scores a type at today's blank price and prints the most a blank may cost.
 - Filter for 10 uses left when buying or comparing.
 
 ## Open questions

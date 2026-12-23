@@ -5,7 +5,7 @@
         every type ranked by profit per 100 blanks, at the low, middle and high odds
   python tools/tablet_craft.py show Ritual
         one type in full: what to do with each magic result, what sells for what, stash searches
-  python tools/tablet_craft.py risk Ritual --blanks 100 [--runs 20000]
+  python tools/tablet_craft.py risk Ritual --blanks 100 [--blank 3c] [--runs 20000]
         how a batch really ends: worst tenth, middle, best tenth, and the chance of a loss
   python tools/tablet_craft.py strings
         test every stash search against the real text of every mod in data/item-mods
@@ -38,12 +38,13 @@ OTHER = "anything else"
 
 
 class Tablet:
-    def __init__(self, name: str, t: dict, book: Book, odds: str = "mid", haircut: float = sale_pace.SOLD_AT, duds: float = 1.0):
+    def __init__(self, name: str, t: dict, book: Book, odds: str = "mid", haircut: float = sale_pace.SOLD_AT, duds: float = 1.0,
+                 blank: str | None = None):
         self.name, self.t, self.cut, self.duds, self.book = name, t, haircut, duds, book
         self.p = {k: m["p"][{"low": 0, "mid": 1, "high": 2}[odds]] for k, m in t["suffixes"].items()}
         self.p[OTHER] = 1 - sum(self.p.values())
         ref = lambda x: book.ref(x) * haircut  # noqa: E731
-        self.blank = book.ref(t["blank"])
+        self.blank = book.ref(t["blank"]) if blank is None else money(book, blank)
         self.dud = ref(t["dud"]) * duds
         self.rare1 = {k: ref(m["rare"]) if "rare" in m else self.dud for k, m in t["suffixes"].items()}
         self.magic = {k: ref(m["magic"]) for k, m in t["suffixes"].items() if m.get("magic")}
@@ -81,6 +82,10 @@ class Tablet:
 
     def profit(self) -> float:
         return sum(p * self.plan[s][1] for s, p in self.p.items()) - self.start
+
+    def most(self) -> float:
+        """The blank price at which the profit is nothing."""
+        return self.blank + self.profit()
 
     def roll(self, rng: random.Random) -> float:
         s = rng.choices(list(self.p), list(self.p.values()))[0]
@@ -131,6 +136,11 @@ class Tablet:
         return sale_pace.market(self.book, [(p * named[k][0], named[k][1]) for k, p in self.results().items()], orbs)
 
 
+def money(book: Book, text: str) -> float:
+    """'3c' (Chaos Orbs) or '0.12' (divines), in divines."""
+    return float(text[:-1]) * book.price("currency/Chaos Orb") if text.lower().endswith("c") else float(text)
+
+
 def data() -> dict:
     return json.loads(DATA.read_text(encoding="utf-8"))["types"]
 
@@ -162,8 +172,11 @@ def pick(name: str) -> tuple[str, dict]:
 def cmd_show(a) -> None:
     book = Book()
     name, t = pick(a.type)
-    x = Tablet(name, t, book, "mid", a.haircut, a.duds)
+    x = Tablet(name, t, book, "mid", a.haircut, a.duds, a.blank)
     print(f"{name} Tablet\n{book.stamp()}\n{sale_pace.assumption(a.haircut)}\nblank {x.blank:.3f} div, profit per 100: {100 * x.profit():+.1f}")
+    low, chaos = Tablet(name, t, book, "low", a.haircut, a.duds, a.blank), book.price("currency/Chaos Orb")
+    print("most to pay for a blank, in chaos: " + ", ".join(
+        f"{x0.most() / chaos:.1f} ({odds} odds)" for x0, odds in ((x, "middle"), (low, "low"))) + "; above it the craft loses")
     print("after Transmute + Augment")
     for s, (act, v) in x.plan.items():
         print(f"  {s:24}{x.p[s]:7.1%}  {act:14} worth {v:.3f}")
@@ -184,7 +197,7 @@ def cmd_show(a) -> None:
 def cmd_risk(a) -> None:
     name, t = pick(a.type)
     rng, book = random.Random(a.seed), Book()
-    x = Tablet(name, t, book, a.odds, a.haircut, a.duds)
+    x = Tablet(name, t, book, a.odds, a.haircut, a.duds, a.blank)
     ends = sorted(sum(x.roll(rng) for _ in range(a.blanks)) for _ in range(a.runs))
     print(f"{name}, {a.blanks} blanks costing {a.blanks * x.start:.1f} div, {a.odds} odds: worst tenth {ends[a.runs // 10]:+.1f}, "
           f"middle {ends[a.runs // 2]:+.1f}, best tenth {ends[a.runs * 9 // 10]:+.1f}, chance of a loss "
@@ -249,6 +262,8 @@ def main() -> None:
     for x in (p, q, r):
         x.add_argument("--haircut", type=float, default=sale_pace.SOLD_AT)
         x.add_argument("--duds", type=float, default=1.0)
+    for x in (q, r):
+        x.add_argument("--blank", metavar="PRICE", help="what a blank costs now, '3c' or divines, instead of the saved price")
     s = sub.add_parser("strings"); s.set_defaults(f=cmd_strings)
     a = ap.parse_args()
     try:

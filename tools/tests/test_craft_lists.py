@@ -52,6 +52,23 @@ class Supply(unittest.TestCase):
         self.assertEqual(sale_pace.middle([(1.0, 7)]), 7)
 
 
+class BlankPrice(unittest.TestCase):
+    """The most a blank may cost is the price at which the tablet craft makes nothing."""
+
+    def tablet(self, blank=None):
+        orbs = {f"currency/{n}": {"divine": 0.001} for n in ("Orb of Transmutation", "Orb of Augmentation", "Orb of Alchemy", "Regal Orb", "Exalted Orb")}
+        b = book(**orbs, **{"currency/Chaos Orb": {"divine": 0.04}, "blank": {"divine": 0.04}, "hit": {"divine": 1.0}, "dud": {"divine": 0.02}})
+        t = {"blank": {"price": "blank"}, "dud": {"price": "dud"}, "pairs": {}, "suffixes": {"good": {"p": [0.05, 0.1, 0.2], "rare": {"price": "hit"}}}}
+        return tablet_craft.Tablet("Made up", t, b, blank=blank)
+
+    def test_a_blank_at_the_most_makes_nothing(self):
+        self.assertAlmostEqual(self.tablet(str(self.tablet().most())).profit(), 0)
+
+    def test_chaos_and_divines(self):
+        self.assertAlmostEqual(self.tablet("3c").blank, 0.12)
+        self.assertAlmostEqual(self.tablet("3c").most(), self.tablet("0.5").most())
+
+
 class Possible(unittest.TestCase):
     """A craft that can't be made is refused, and every craft says who wears it or why nobody does."""
 
