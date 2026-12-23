@@ -1,0 +1,34 @@
+id: T-0051
+order: 9
+title: Do all Earthshatter pillars hit one boss, and are their explosions Empowered?
+minutes: 20
+build: Infernal Cry Earthshatter Gemling
+why: Most of the build's damage is the pillars a warcry breaks. It averages 39.7M if both pillars of a slam hit the boss and their explosions are Empowered, about 21M if one of those is wrong, and about 12M if both are.
+need: A character with Earthshatter (limit of 8 pillars or more), Upheaval, Rakiata's Flow, and Infernal Cry with Olroth's Conviction and Tireless.
+need: One weak two hand mace without Aftershock chance. No Rage and as little critical hit chance as possible.
+need: A boss at area level 64 or higher, without energy shield, that stands still and survives a whole round.
+do: Infernal Cry, four slams and Infernal Cry again, twelve times each with both supports, without Upheaval and without Rakiata's Flow.
+means: The second cry takes far more life with Upheaval: both pillars hit.
+means: Without Rakiata's Flow the second cry loses as much of its damage as the slams do: the explosions are Empowered.
+
+copy gem /Earthshatter/ | Hover Earthshatter and press Control C.
+copy cry /Infernal Cry/ | Hover Infernal Cry and press Control C.
+copy mace /Two Hand Maces/ | Hover the mace and press Control C.
+do | Socket Upheaval and Rakiata's Flow in Earthshatter.
+shot bothsheet | Open the skill panel on Earthshatter.
+do | Stand right next to the boss, with the cursor on the middle of its body.
+repeat 12
+rec 11 control{n} boss@30 | Round {n} of {of}, both supports. After the beep, use Infernal Cry, slam four times, then use Infernal Cry again and stop.
+end
+do | Take Upheaval out and leave its socket empty.
+shot noupheavalsheet | Open the skill panel on Earthshatter.
+do | Stand right next to the boss again.
+repeat 12
+rec 11 noupheaval{n} boss@30 | Round {n} of {of}, without Upheaval. After the beep, use Infernal Cry, slam four times, then use Infernal Cry again and stop.
+end
+do | Put Upheaval back. Take Rakiata's Flow out and leave its socket empty.
+shot norakiatasheet | Open the skill panel on Earthshatter.
+do | Stand right next to the boss again.
+repeat 12
+rec 11 norakiata{n} boss@30 | Round {n} of {of}, without Rakiata's Flow. After the beep, use Infernal Cry, slam four times, then use Infernal Cry again and stop.
+end
