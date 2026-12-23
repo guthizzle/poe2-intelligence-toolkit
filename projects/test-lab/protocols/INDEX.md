@@ -28,3 +28,5 @@ How to run one: [README.md](README.md). Template: governance/templates/test-prot
 | T-0046 | [T0046-earthquake-eruption-repeats.md](T0046-earthquake-eruption-repeats.md) | parked | Boss life lost by Earthquake's eruption against its impact, with a plain mace and with Hrimnor's Hymn (one guaranteed extra Aftershock). |
 | T-0047 | [T0047-sigil-after-weapon-swap.md](T0047-sigil-after-weapon-swap.md) | parked | Tooltip damage of a wand-set spell inside a Sigil placed from a Chiming Staff in weapon set 2. |
 | T-0048 | [T0048-final-bolt-one-bolt-clip.md](T0048-final-bolt-one-bolt-clip.md) | parked | Boss life lost in the 9 s after one Plasma Blast shot, with and without the final-bolt Bleeding craft on the crossbow. |
+| T-0049 | [T0049-fangs-of-agnar-use-time.md](T0049-fangs-of-agnar-use-time.md) | parked | Time between Fangs of Agnar slams on a boss's life bar, against the time between Sword Slash hits with the same sword. |
+| T-0050 | [T0050-ice-crystals-aggravate-slam-bleed.md](T0050-ice-crystals-aggravate-slam-bleed.md) | parked | Boss life lost to bleeding after one Fangs of Agnar, per life lost to the hit, with and without The Smiling Knight. |
