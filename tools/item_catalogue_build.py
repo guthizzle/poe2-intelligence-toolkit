@@ -267,6 +267,13 @@ def main() -> int:
         for cls in e["target_classes"]:
             ess_by_class[cls].append(e)
 
+    def essence_mods(e: dict, bids: list[str]) -> list[str]:
+        """The modifiers one essence can put on these bases: its own, or those of its several outcomes that they take."""
+        def takes(mid: str) -> bool:
+            limited = any(s["weight"] > 0 for s in mods[mid].get("spawn_weights", []))
+            return not limited or any(first_weight(mods[mid], set(base_by_id[b].get("tags", []))) > 0 for b in bids)
+        return [e["mod"]] if e["mod"] else [m for m in e["outcome_mods"] if m in mods and takes(m)]
+
     # ---- tiers ---------------------------------------------------------------------------
     def tiered(mids: list[str]) -> list[tuple[str, int, int]]:
         fam = collections.defaultdict(list)
@@ -327,11 +334,9 @@ def main() -> int:
             lines += [f"## essence ({len(ess)})", "", "From the client EssenceMods table for this item class "
                       "(no poe2db page for this pool).", "", "| Essence | Target | Mod | Text |", "|---|---|---|---|"]
             for e in sorted(ess, key=lambda e: e["essence"]):
-                m = mods.get(e["mod"], {})
-                txt = clean(e["text"] or m.get("text", ""))
-                if e["outcome_mods"]:
-                    txt += " (one of: " + "; ".join(clean(mods.get(o, {}).get("text", o)) for o in e["outcome_mods"]) + ")"
-                lines.append(f"| {cell(e['essence'])} | {cell(clean(e['target_text']))} | `{e['mod']}` | {cell(txt)} |")
+                for mid in essence_mods(e, p["bases"]) or [e["mod"]]:
+                    txt = clean(mods.get(mid, {}).get("text", "") if mid != e["mod"] else e["text"] or mods.get(mid, {}).get("text", ""))
+                    lines.append(f"| {cell(e['essence'])} | {cell(clean(e['target_text']))} | `{mid}` | {cell(txt)} |")
             lines.append("")
         for key, ids in p["special"].items():
             lines += [f"## special: {SPECIAL_LISTS[key]} ({len(ids)})", "",
@@ -432,7 +437,7 @@ def main() -> int:
     (OUT_M / "socketables.md").write_text("\n".join(sl) + "\n", encoding="utf-8")
 
     # mods.jsonl
-    used = set(mod_pools) | {e["mod"] for e in essences if e["mod"] in mods} | set(ess_mod_names) | \
+    used = set(mod_pools) | {m for e in essences for m in (e["mod"], *e["outcome_mods"]) if m in mods} | set(ess_mod_names) | \
         {x for p in pools.values() for ids in p["special"].values() for x in ids if isinstance(x, str) and x in mods}
     with (OUT_M / "mods.jsonl").open("w", encoding="utf-8", newline="\n") as fh:
         for mid in sorted(used):
@@ -444,7 +449,7 @@ def main() -> int:
                 "spawn_tags": [s["tag"] for s in m.get("spawn_weights", []) if s["weight"] > 0],
                 "pools": sorted(mod_pools.get(mid, [])), "tier_in_pool": mod_tiers.get(mid, {}),
                 "weight_in_pool": {s: pools[s]["weights"][mid] for s in sorted(mod_pools.get(mid, [])) if mid in pools[s]["weights"]},
-                "essences": sorted({e["essence"] for e in essences if e["mod"] == mid} | ess_mod_names.get(mid, set())),
+                "essences": sorted({e["essence"] for e in essences if mid in (e["mod"], *e["outcome_mods"])} | ess_mod_names.get(mid, set())),
             }, ensure_ascii=False) + "\n")
 
     # ---- write item-bases ----------------------------------------------------------------

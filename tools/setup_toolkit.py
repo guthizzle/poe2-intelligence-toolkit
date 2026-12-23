@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""Set up a fresh copy: fetch Path of Building, build the game tables, make the private data folder, check the result.
+"""Set up a fresh copy: fetch the pinned sources, build every table, take today's prices, make the private data folder, check the result.
 
 Usage:
-  pip install -r tools/requirements.txt
   python tools/setup_toolkit.py             fetch and build whatever is missing, then check
+  python tools/setup_toolkit.py --empty     only the private data folder: no download, no tables. Fill it with tools/get.py
   python tools/setup_toolkit.py --engine    also set up Path of Building's calculator (needs make and a C compiler)
   python tools/setup_toolkit.py --rebuild   build the tables again, for example after moving the pin
   python tools/setup_toolkit.py --check     change nothing, only check
   python tools/setup_toolkit.py --save-tables   pack this copy's game tables for your other copies
 
-Your own fuller tables: when the private folder (tools/paths.py) holds tables.tar.gz, setup unpacks it instead of building
-from Path of Building alone, and again whenever that file changes. --save-tables writes it from the tables here.
+Your own fuller tables: when the private folder (tools/paths.py) holds tables.tar.gz, setup unpacks it first,
+and again whenever that file changes; only what the pack lacks is then built. --save-tables writes it from the tables here.
 
 Safe to run again: finished steps are skipped, tables kept in Git are never overwritten, and nothing in the private folder
-is changed. The only download is Path of Building (PoE2) from GitHub: the version in vendor/pob-poe2.lock, and an older
-one (vendor/pob-poe2-old.lock) that shows what changed since 0.5.
+is changed. Downloads: Path of Building (PoE2), RePoE and dat-export from GitHub, at the commits in vendor/*.lock, an older Path
+of Building that shows what changed since 0.5, and prices from poe.ninja and the official exchange feed when none are saved.
+It runs the commands of tools/get.py, which anyone can run again at any time.
 Instructions and what a fresh copy can't do yet: governance/setup.md.
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -40,8 +42,8 @@ VENDOR = ROOT / "vendor"
 PRIVATE = ("prices", "ledgers", "builds", "tests", "sales", "gamedata", "trade")
 # table: (file that shows it is built, fewest rows a good build has)
 TABLES = {
-    "item bases": ("data/item-bases/bases.jsonl", 1800),
-    "modifiers": ("data/item-mods/mods.jsonl", 2000),
+    "item bases": ("data/item-bases/bases.jsonl", 2200),
+    "modifiers": ("data/item-mods/mods.jsonl", 2900),
     "uniques": ("data/uniques/uniques.jsonl", 450),
     "ascendancies": ("data/ascendancies/README.md", 25),
     "passives": ("data/passives-1_0/passives.jsonl", 1800),
@@ -49,6 +51,12 @@ TABLES = {
     "trade mod ids": ("data/trade/stats.tsv", 4000),
     "trade item names": ("data/trade/items.tsv", 2000),
     "areas": ("data/world-areas-1_0/areas.tsv", 500),
+    "monsters": ("data/monsters-1_0/monsters.tsv", 3000),
+    "keywords": ("data/keywords/keywords.jsonl", 850),
+    "atlas passives": ("data/atlas-passives-1_0/nodes.md", 400),
+    "game constants": ("data/game-constants-1_0/constants.md", 240),
+    "achievements": ("data/achievements-1_0/achievements.md", 100),
+    "passive tree changes": ("data/passive-tree-diff-0_5-to-1_0/changes.csv", 1500),
 }
 
 
@@ -72,39 +80,22 @@ def pob_ready(name: str = "pob-poe2") -> bool:
     return (pob / ".git").exists() and git("rev-parse", "HEAD", cwd=pob) == pinned and (pob / "src" / "Data" / "Gems.lua").exists()
 
 
-def build_items(tmp: Path) -> None:
-    run("pob_items_capture.py", str(tmp / "items.jsonl"))
-    (tmp / "no-weights.jsonl").write_text("{}\n", encoding="utf-8")
-    run("item_catalogue_build.py", str(tmp / "items.jsonl"), str(tmp / "no-weights.jsonl"))
+def build(rebuild: bool) -> int:
+    """Every kind of game data, by the commands an agent can also run one by one (tools/get.py). How many failed."""
+    import get
+    return get.fetch_all(list(get.KINDS), again=rebuild, replace=rebuild)
 
 
-def build_uniques(tmp: Path) -> None:
-    run("pob_uniques_capture.py", str(tmp / "uniques.jsonl"))
-    run("uniques_build.py", str(tmp / "uniques.jsonl"))
-
-
-STEPS = [  # in order: the trade names are read from the bases and uniques
-    (("item bases", "modifiers"), build_items),
-    (("uniques",), build_uniques),
-    (("ascendancies",), lambda tmp: run("ascendancy_build.py")),
-    (("passives",), lambda tmp: run("passives_build.py")),
-    (("gems",), lambda tmp: run("gem_catalogue.py")),
-    (("trade mod ids", "trade item names", "areas"), lambda tmp: run("pob_names_build.py")),
-]
-
-
-def build(rebuild: bool) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        for names, step in STEPS:
-            files = [TABLES[n][0] for n in names]
-            label = ", ".join(names)
-            if git("ls-files", "--", *files):
-                print(f"kept    {label}: in Git here, so not built over")
-            elif not rebuild and all((ROOT / f).exists() for f in files):
-                print(f"ready   {label}")
-            else:
-                step(Path(tmp))
-                print(f"built   {label}")
+def first_prices() -> None:
+    """Today's prices when none are saved yet. Setup is run often and in many copies, so it never refreshes the ones there are."""
+    import get
+    if have := get.newest_prices():
+        print(f"ready   prices: newest snapshot {have} (python tools/get.py prices takes a new one)")
+        return
+    try:
+        print(get.get_prices())
+    except get.Failed as e:
+        print(f"SKIPPED prices: {e}\n        The toolkit works without them. Try again with: python tools/get.py prices")
 
 
 def own_tables() -> list[Path]:
@@ -114,12 +105,13 @@ def own_tables() -> list[Path]:
 
 
 def unpack_tables() -> bool:
-    """Put your saved tables in place. True when they are here, so nothing has to be built."""
+    """Put your saved tables in place. True when they are here."""
     saved, marker = paths.private("tables.tar.gz"), ROOT / "local" / "tables.json"
     if not saved.exists():
         return False
     mark = {"sha256": hashlib.sha256(saved.read_bytes()).hexdigest()}
-    if marker.exists() and json.loads(marker.read_text(encoding="utf-8")) == mark and all((ROOT / f).exists() for f, _ in TABLES.values()):
+    was = json.loads(marker.read_text(encoding="utf-8")) if marker.exists() else {}
+    if was.get("sha256") == mark["sha256"] and all(any((ROOT / "data" / f).glob("[!R]*")) for f in was.get("folders", [])):
         print("ready   your own game tables")
         return True
     in_git = set(git("ls-files", "-z", "--", "data", cwd=ROOT).split("\0"))
@@ -137,7 +129,7 @@ def unpack_tables() -> bool:
             (ROOT / m.name).parent.mkdir(parents=True, exist_ok=True)
             shutil.move(Path(tmp) / m.name, ROOT / m.name)
     marker.parent.mkdir(exist_ok=True)
-    marker.write_text(json.dumps(mark) + "\n", encoding="utf-8")
+    marker.write_text(json.dumps({**mark, "folders": sorted(folders)}) + "\n", encoding="utf-8")
     print(f"loaded  your own game tables: {len(members)} files")
     return True
 
@@ -162,8 +154,9 @@ def rows(path: Path) -> int:
     text = path.read_text(encoding="utf-8")
     if path.suffix == ".jsonl":
         return sum(1 for line in text.splitlines() if json.loads(line))
-    if path.suffix == ".md":
-        return sum("](" in line for line in text.splitlines() if line.startswith("|"))
+    if path.suffix == ".md":  # one table row a line; a heading and a rule start each table
+        lines = [x for x in text.splitlines() if x.startswith("|")]
+        return len(lines) - 2 * sum(x.startswith("|---") for x in lines)
     with open(path, encoding="utf-8", newline="") as f:
         return sum(1 for _ in csv.reader(f, delimiter="\t" if path.suffix == ".tsv" else ",")) - 1
 
@@ -188,9 +181,28 @@ def check() -> list[str]:
     return bad
 
 
+def need_packages() -> None:
+    """Install the packages of requirements.txt when one is missing, so that this one command is enough."""
+    if importlib.util.find_spec("lupa"):
+        return
+    listed = str(ROOT / "tools" / "requirements.txt")
+    done = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", listed], capture_output=True, text=True)
+    if done.returncode:
+        sys.exit(f"FAILED: the packages in tools/requirements.txt could not be installed. Install them yourself: pip install -r tools/requirements.txt\n{done.stderr.strip()[-600:]}")
+    print("fetched Python packages of tools/requirements.txt")
+
+
+def make_private() -> None:
+    for name in PRIVATE:
+        paths.private(name).mkdir(parents=True, exist_ok=True)
+    print(f"ready   private data folder: {paths.data_dir()}")
+    private_check.switch_on()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--engine", action="store_true", help="also set up Path of Building's calculator")
+    ap.add_argument("--empty", action="store_true", help="only make the private data folder; fetch and build nothing")
     ap.add_argument("--rebuild", action="store_true", help="build the tables again")
     ap.add_argument("--check", action="store_true", help="change nothing, only check")
     ap.add_argument("--save-tables", action="store_true", help="pack this copy's game tables for your other copies")
@@ -198,7 +210,13 @@ def main() -> int:
     if a.save_tables:
         save_tables()
         return 0
+    failed = 0
+    if a.empty:
+        make_private()
+        print("Empty copy: nothing was fetched. python tools/get.py lists what each command brings; python tools/get.py all brings everything.")
+        return 0
     if not a.check:
+        need_packages()
         for name, label, args in (("pob-poe2", "Path of Building", []), ("pob-poe2-old", "Path of Building with 0.5 numbers", ["--old"])):
             if pob_ready(name):
                 print(f"ready   {label}")
@@ -207,16 +225,15 @@ def main() -> int:
                 print(f"fetched {label}")
         if a.rebuild:
             (ROOT / "local" / "tables.json").unlink(missing_ok=True)  # the next plain run loads your saved tables again
-        if a.rebuild or not unpack_tables():
-            build(a.rebuild)
-        for name in PRIVATE:
-            paths.private(name).mkdir(parents=True, exist_ok=True)
-        print(f"ready   private data folder: {paths.data_dir()}")
-        private_check.switch_on()
+        else:
+            unpack_tables()
+        make_private()
+        failed = build(a.rebuild)
+        first_prices()
         if a.engine:
             run("pob_headless.py", "setup")
             print("ready   Path of Building's calculator")
-    bad = check()
+    bad = check() + ([f"{failed} kinds of data could not be fetched: see FAILED above"] if failed else [])
     print("\n".join(["", "NOT READY:", *(f"- {b}" for b in bad)]) if bad else "\nReady. Next: python tools/check.py")
     return 1 if bad else 0
 

@@ -8,8 +8,8 @@ source: R-0651 (client 1.0.0.5.3) + PoB 0.27.0 (areas, Spirit, base life) via to
 updated: 2026-12-23
 ---
 
-> **The tables are not in this repository** and the setup command can't build them. This page describes them and how to build them
-> yourself. Tools that use them say so when they are missing.
+> **The tables are not in Git.** First setup builds them, and `python tools/get.py monsters` does it again at any time.
+> It reads the pinned dat-export; the result is byte for byte the table of the client capture named above.
 
 `python tools/monsters.py "<name>" --level <area level>` does the sums. `--resist fire --rarity unique` lists who resists what.
 
@@ -37,6 +37,8 @@ updated: 2026-12-23
 - Path of Building keeps one resistance per monster. Where the two differ, this table is the one poe2db agrees with (R-0651).
 
 ## Refresh (new patch)
+
+Once dat-export has the patch: move its pin in `vendor/repoe-poe2.lock` and run `python tools/get.py monsters`. When it is late, read the client yourself:
 
 1. In a scratch folder: `npm install --ignore-scripts pathofexile-dat`, then `node <repo>/tools/client_files.mjs <patch> <out>
    data/balance/monstervarieties.datc64 data/balance/monstertypes.datc64 data/balance/monsterresistances.datc64`.

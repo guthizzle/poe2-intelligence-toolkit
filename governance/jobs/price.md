@@ -6,7 +6,7 @@
 |---|---|---|
 | `python tools/exchange_feed.py now "<item>"` | What currency and materials really sold for, from the official feed | Never rares or uniques; `check "<item>" "1.4 div"`: does it trade at that price? |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Labels each price exact, any roll or wide; the last two say nothing about a copy with particular rolls |
-| `python tools/prices_refresh.py` | Fresh prices for currency, gems and uniques, saved, built and checked in about a minute | No trade search, so rare items and exact rolls stay as old as they were |
+| `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved, built and checked in about a minute | No trade search, so rare items and exact rolls stay as old as they were |
 | `python tools/listings.py find`, `value`, `trends` | Rares, from saved trade listings, with a confidence | Only what was searched before. "NO VALUATION" means exactly that |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, each a visit to the trade page in the owner's Chrome | Off unless its owner turned visits on (`governance/trade-access.md`) |

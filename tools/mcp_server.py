@@ -29,8 +29,8 @@ LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 META = "io.modelcontextprotocol/"
 INFO = {"name": "poe2-intelligence-toolkit", "version": "1"}
 CAPABILITIES = {"tools": {}}
-INSTRUCTIONS = ("Path of Exile 2 (PoE2) knowledge harness: read-only tools over its library, game data, builds, tests and saved "
-                "prices. Use these before the web or memory. Each answer carries its sources, confidence, game version and "
+INSTRUCTIONS = ("Path of Exile 2 (PoE2) knowledge harness: tools over its library, game data, builds, tests and saved "
+                "prices. They only read, except fetch_data, which brings missing game data and fresh prices into this copy. Use these before the web or memory. Each answer carries its sources, confidence, game version and "
                 "warnings: pass on the ones that matter. 'unavailable' means it could not be read here, not that the answer is no.")
 TIMEOUT = 60             # seconds one call may take
 WORKERS = 4              # calls run at the same time

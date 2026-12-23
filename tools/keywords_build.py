@@ -6,6 +6,8 @@
   python tools/keywords_build.py build research/raw/<date>_poe2db-keywords.jsonl
         write data/keywords/keywords.jsonl, with an id per keyword and, in `client`, the raw notes that quote the same text
         from the 1.0 client's own table (KeywordPopups): the page itself states no game version
+  python tools/get.py keywords
+        the same file from the client's own table, in the public client export (from_export below); no page to save
 
 The README in data/keywords/ is written by hand: update its row count, source and date after a build.
 Stdlib only.
@@ -13,6 +15,7 @@ Stdlib only.
 from __future__ import annotations
 
 import argparse
+import csv
 import html
 import json
 import re
@@ -40,6 +43,19 @@ def capture(page: str) -> list[dict]:
     if not rows or said and int(said[1]) != len(rows):
         raise SystemExit(f"read {len(rows)} keywords but the page says {said[1] if said else 'nothing'}: its layout changed")
     return rows
+
+
+def from_export(csvs: Path) -> list[dict]:
+    """The client's own glossary (KeywordPopups in dat-export), as the player sees it: [Target|Shown] links become the shown words."""
+    csv.field_size_limit(10**9)
+    with (csvs / "KeywordPopups.csv").open(encoding="utf-8", newline="") as fh:
+        table = list(csv.DictReader(fh))
+    def shown(text: str) -> str:
+        text = re.sub(r"\[(?!DNT)(?:[^\]|]*\|)?([^\]]*)\]", r"\1", text).replace("\\r", "").replace("\\n", "\n").replace('\\"', '"')
+        text = re.sub(r"<<\w+>>|<[^<>]*>(?=[{<])|[{}]", "", text)  # icons, colours and fonts
+        return "\n".join(line for part in text.splitlines() if (line := re.sub(r"\s+", " ", part).strip()))
+
+    return [{"page": r["Id"], "term": shown(r["Term"]), "text": shown(r["Definition"])} for r in table if r["Term"].strip() and r["Id"] != "Test"]
 
 
 def build(rows: list[dict]) -> list[dict]:

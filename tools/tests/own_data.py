@@ -39,7 +39,7 @@ def own_builds() -> bool:
 
 
 HAVE = {
-    "prices": lambda: any(paths.prices().glob("20*")),
+    "prices": lambda: (paths.prices() / "2026-12-21").is_dir(),  # the saved days that tests quote; setup takes only today's
     "records": lambda: all(find.ledger_files(n) for n in ("verdicts", "predictions", "stat-prices")),
     "runs": lambda: bool(find.ledger_files("pob-deltas")),
     "client items": client_items,  # real modifier weights, tablets, 1.0 notes per unique

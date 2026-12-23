@@ -9,7 +9,7 @@ that Git ignores.
 
 ## Start
 
-You need Python 3.11 or newer and git. Setup takes about a minute.
+You need Python 3.11 or newer and git. Setup takes about 90 seconds.
 
 ```
 pip install -r tools/requirements.txt

@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Build the trade mod list, the item name list and the area list from the pinned Path of Building checkout.
+"""Build the trade mod list and the item name list from the pinned Path of Building checkout.
 
 Usage:
   python tools/pob_names_build.py        (after tools/item_catalogue_build.py and tools/uniques_build.py)
 
-Writes data/trade/stats.tsv and items.tsv (what tools/trade_link.py turns item text into a link with) and
-data/world-areas-1_0/areas.tsv. Nothing is requested from the trade site: Path of Building ships the mod ids. Currency,
+Writes data/trade/stats.tsv and items.tsv (what tools/trade_link.py turns item text into a link with).
+Nothing is requested from the trade site: Path of Building ships the mod ids. Currency,
 gems, waystones, tablets and relics are not in items.tsv. Stdlib only.
 """
 from __future__ import annotations
 
 import csv
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -63,23 +62,12 @@ def items() -> list[list[str]]:
     return sorted(out)
 
 
-def areas() -> list[list]:
-    text = (POB / "WorldAreas.lua").read_text(encoding="utf-8")
-    out = []
-    for aid, body in re.findall(r'^worldAreas\["([^"]+)"\] = (\{.*?^\})', text, re.S | re.M):
-        a = lua_table.loads(body)
-        out.append([aid, a["baseName"], a.get("act", ""), a.get("level", ""), "map" if a.get("isMap") else "hideout" if a.get("isHideout") else ""])
-    return out
-
-
 def main() -> int:
     if not POB.exists():
         sys.exit(f"{POB} missing: run python tools/pob_sync.py")
     write(DATA / "trade" / "stats.tsv", ["stat", "text", "kinds"], stats())
     write(DATA / "trade" / "items.tsv", ["group", "unique", "type", "variant"], items())
-    write(DATA / "world-areas-1_0" / "areas.tsv", ["id", "name", "act", "level", "kind"], areas())
-    for name in ("trade", "world-areas-1_0"):
-        datasets.stamp(name, [datasets.pin("pob-poe2")])
+    datasets.stamp("trade", [datasets.pin("pob-poe2")])
     return 0
 
 

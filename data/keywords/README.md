@@ -8,8 +8,9 @@ source: R-0595 (poe2db Keywords page) via tools/keywords_build.py
 updated: 2026-12-22
 ---
 
-> **The tables are not in this repository** and the setup command can't build them. This page describes them and how to build them
-> yourself. Tools that use them say so when they are missing.
+> **The tables are not in Git.** First setup builds them, and `python tools/get.py keywords` does it again at any time.
+> It reads the client's own glossary (KeywordPopups in dat-export), so every row is the 1.0 client's text. That gives 910 rows:
+> the 919 below without 9 empty placeholders (`[DNT]`). The rest of this page describes the older table from poe2db.
 
 The text the game shows when you hover a highlighted word. It is the best source for what a term means, and it often
 holds rules that no gem or item page repeats (Death's Chords, Bloodstained, Infusion).

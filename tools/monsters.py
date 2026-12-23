@@ -5,7 +5,8 @@
   python tools/monsters.py "Zicoatl" --level 38                 part of a name is enough
   python tools/monsters.py --resist fire --level 80 --rarity unique    the monsters that resist an element, most first
   python tools/monsters.py capture <folder with the .datc64 files> --date <YYYY-MM-DD> --patch 1.0.0.5.3
-  python tools/monsters.py build                                rebuild data/monsters-1_0
+  python tools/monsters.py build                                rebuild data/monsters-1_0 from the landed capture
+  python tools/get.py monsters                                  the same table from the public client export, without a capture
 
 Life is the client's base life at that level x the monster's own multiplier, x 29 for a unique (a boss). Magic and rare monsters
 have more life than a normal one, but how much isn't in these tables. Nothing here includes map modifiers, tablets or Delirium: for
@@ -90,6 +91,39 @@ def capture(folder: Path, date: str, patch: str) -> list[Path]:
     return outs
 
 
+def from_export(csvs: Path, folder: Path) -> list[Path]:
+    """The two tables of capture(), read from dat-export's CSV files instead of the client's own."""
+    def table(name: str) -> list[dict]:
+        csv.field_size_limit(10**9)
+        with (csvs / f"{name}.csv").open(encoding="utf-8", newline="") as fh:
+            return list(csv.DictReader(fh))
+
+    def numbers(text: str) -> list[int]:
+        return [int(x) for x in text.strip("[]").split(",") if x.strip()]
+
+    monsters, types, res = table("MonsterVarieties"), table("MonsterTypes"), table("MonsterResistances")
+    outs = [folder / "client-monsters.tsv", folder / "client-monster-resistances.tsv"]
+    with outs[1].open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write("resistance\telement\trarity\tfrom_level\tvalue\n")
+        for r in res:
+            columns = [v for k, v in r.items() if k not in ("rownum", "Id")]  # values, then their levels, for each rarity of each element
+            if len(columns) != 32:
+                sys.exit("MonsterResistances has changed shape: find its columns again (from_export in tools/monsters.py)")
+            for n in range(16):
+                for v, lvl in zip(numbers(columns[2 * n]), numbers(columns[2 * n + 1]), strict=True):
+                    if v:
+                        fh.write(f"{r['Id']}\t{ELEMENTS[n // 4]}\t{RARITIES[n % 4]}\t{lvl}\t{v}\n")
+    with outs[0].open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\t".join(COLUMNS) + "\n")
+        for m in monsters:
+            t = types[int(m["MonsterType"])]
+            own = [res[k]["Id"] for k in numbers(t["MonsterResistances"]) if res[k]["Id"] != "None"]
+            fh.write("\t".join((m["Id"], re.sub(r"\s+", " ", m["Name"]).strip(), t["Id"], *(m[c] or "0" for c in (
+                "LifeMultiplier", "DamageMultiplier", "AttackSpeed", "MaximumAttackDistance", "MovementSpeed")),
+                *(t[c] or "0" for c in ("Armour", "Evasion", "EnergyShieldFromLife")), " ".join(own))) + "\n")
+    return outs
+
+
 # ---------------------------------------------------------------- building
 def read(file: Path) -> list[dict]:
     with file.open(encoding="utf-8", newline="") as fh:
@@ -109,8 +143,9 @@ def pob_monsters() -> dict[str, dict]:
     return out
 
 
-def build() -> None:
-    raws = [paths.raw(RAW), paths.raw(RESISTS)]
+def build(raws: list[Path] | None = None, sources: tuple[str, ...] = ()) -> None:
+    """Write data/monsters-1_0 from the two tables: the landed capture's, or the ones named, with where they came from."""
+    raws = raws or [paths.raw(RAW), paths.raw(RESISTS)]
     pob = pob_monsters()
     rows = [{**r, "areas": pob.get(r["id"], {}).get("areas", ""), "spirit": pob.get(r["id"], {}).get("spirit", "")} for r in read(raws[0])]
     OUT.mkdir(exist_ok=True)
@@ -122,14 +157,14 @@ def build() -> None:
     life = re.search(r"data\.monsterLifeTable = \{([^}]*)\}", (POB / "Misc.lua").read_text(encoding="utf-8"))[1]
     (OUT / "base-life.tsv").write_text("level\tlife\n" + "".join(
         f"{i}\t{int(v)}\n" for i, v in enumerate(filter(None, map(str.strip, life.split(","))), 1)), encoding="utf-8", newline="\n")
-    datasets.stamp("monsters-1_0", raws + [datasets.pin("pob-poe2")])
+    datasets.stamp("monsters-1_0", [*raws, *sources, datasets.pin("pob-poe2")])
     print(f"built data/monsters-1_0: {len(rows)} monsters, {sum(1 for r in rows if ' ' in r['resistances'])} with more than one resistance entry")
 
 
 # ---------------------------------------------------------------- answers
 def tables() -> tuple[list[dict], list[dict], dict[int, int]]:
     if not (OUT / "monsters.tsv").exists():
-        sys.exit("data/monsters-1_0 is not in this copy: it is built from a client capture (tools/monsters.py capture, then build).")
+        sys.exit("data/monsters-1_0 is not in this copy: fetch it with python tools/get.py monsters")
     return read(OUT / "monsters.tsv"), read(OUT / "resistances.tsv"), {int(r["level"]): int(r["life"]) for r in read(OUT / "base-life.tsv")}
 
 

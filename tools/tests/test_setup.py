@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import get  # noqa: E402
 import paths  # noqa: E402
 import pob_items_capture as items  # noqa: E402
 import pob_uniques_capture as uniques  # noqa: E402
@@ -167,11 +168,11 @@ class Setup(unittest.TestCase):
                              {"item-bases/README.md": "fresh guide", "item-bases/bases.jsonl": "full table", "prices/p.tsv": "fresh"})
 
     def test_tables_kept_in_git_are_never_built_over(self):
-        with mock.patch.object(setup_toolkit, "git", lambda *a, **k: "tracked"), \
-                mock.patch.object(setup_toolkit, "run", side_effect=AssertionError("built over a tracked table")), \
+        with mock.patch.object(get, "in_git", lambda name: True), \
+                mock.patch.object(get, "tool", side_effect=AssertionError("built over a tracked table")), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             setup_toolkit.build(rebuild=True)
-        self.assertEqual(out.getvalue().count("kept"), len(setup_toolkit.STEPS))
+        self.assertEqual(out.getvalue().count("kept"), len(get.KINDS))
 
 
 if __name__ == "__main__":

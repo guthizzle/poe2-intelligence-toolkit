@@ -1,6 +1,7 @@
 # Harness tools: one way in for any agent
 
-Read-only tools over the library, data, ledgers, tests, builds and saved prices. Decision 0023 says why it is built this way.
+Tools over the library, data, ledgers, tests, builds and saved prices. All only read, except `fetch_data`, which brings game data and
+prices into this copy (decision 0029). Decision 0023 says why it is built this way.
 
 ```
 Claude Code, another AI client, a person
@@ -48,6 +49,7 @@ It is copied from the source and never raised. The order only picks the weakest.
 1. A module in `components/` with a `TOOLS` list. It is found by itself; edit nothing else to add one.
 2. It returns `Answer` or raises `Problem`. It never prints, writes a file (a
    temporary one for an old tool that only reads files is fine), opens the network or asks the trade site.
+   The one exception is `fetch_data`, which starts `tools/get.py` as its own process and never asks the trade site either.
    Only `get_build` starts Path of Building: on a build file it never changes, with a time limit, and it still answers without it.
 3. It wraps what exists. No second copy of a tool's logic, and no change to a tool's behaviour.
 4. Import from `tools/` inside the function that needs it, so one broken tool can't take the others down. Components

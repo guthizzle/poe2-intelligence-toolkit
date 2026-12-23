@@ -59,3 +59,5 @@ local/version-check.json
 local/job.json
 # Log of harness tool calls (harness/core.py), per machine
 local/logs/
+# What tools/get.py said when an agent tool started it (harness/components/data_fetch.py)
+local/get/
