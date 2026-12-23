@@ -185,7 +185,8 @@ class Work:
     """One loadout under way: its plan, its numbers, and a PoB for each core while nothing else uses them."""
 
     def __init__(self, folder: Path, plan: dict, minutes: float = 6, keep: str = "", keep_passives: list[str] = (), keep_supports: bool = False,
-                 boss: str = "full-juice-city", best_rolls: bool = False, ban: list[str] = ()):
+                 boss: str = "full-juice-city", best_rolls: bool = False, ban: list[str] = (), two_rings: bool = False):
+        self.two_rings = two_rings
         self.boss, self.best_rolls, self.ban = boss, best_rolls, ban
         self.folder, self.plan, self.minutes = folder, plan, minutes
         self.keep, self.keep_passives, self.keep_supports = keep, keep_passives, keep_supports
@@ -403,7 +404,7 @@ class Work:
 
     def gear(self, share: float) -> str:
         self.geared = True
-        said = self.tool("gear_search.py", "IN", "-o", "OUT", "--life", self.need["life"], "--mana", self.mana, "--no-corrupted", "--boss", self.boss, *["--best-rolls"] * self.best_rolls, *(["--keep", self.keep] if self.keep else []), minutes=share * self.minutes / PLANNED)
+        said = self.tool("gear_search.py", "IN", "-o", "OUT", "--life", self.need["life"], "--mana", self.mana, "--no-corrupted", "--boss", self.boss, *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *(["--keep", self.keep] if self.keep else []), minutes=share * self.minutes / PLANNED)
         return re.search(r"([\d,]+ tries)", said)[1]
 
     def optimise(self, *more, minutes: float) -> str:
@@ -631,6 +632,24 @@ def not_in_game(build: Path, plan: dict, keep: str) -> list[str]:
     return sorted(set(found))
 
 
+def one_ring(x: dict, keep: str) -> None:
+    """Kalandra's Touch opposite the one ring that is searched. From the start, or the search would hold on to two rings nobody buys."""
+    items = {k: v if isinstance(v, str) else str(v) for k, v in x["items"].items()}
+    slot = gear_search.copy_slot(items, level_in(x["name"]), {s.strip() for s in keep.split(",")})
+    if slot and gear_search.KALANDRA not in items.get(slot, ""):
+        with Pob() as pob:
+            x["items"][slot] = pob.item_text(unique=gear_search.KALANDRA)["raw"]
+        x["skills"] = [g for g in x["skills"] if g.get("from") != slot]
+
+
+def weaker(before: float, after: float) -> str:
+    """The warning for a search that ended with less damage than the build it was given, or ''."""
+    if after >= 0.97 * before:
+        return ""
+    return (f"WARNING: it ends with {1 - after / before:.0%} less damage than it began with ({before:,.0f} to {after:,.0f} DPS). That is right only if the start "
+            "lacked resistances, rarity, life or mana. If it didn't, keep the old build and name what it lost with --keep, --keep-passive or --keep-supports.\n")
+
+
 def search(a: argparse.Namespace, folder: Path) -> int:
     if a.out.exists():
         raise CantBuild(f"{a.out} exists already. Give another name: this never writes over a build.")
@@ -641,9 +660,12 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         raise CantBuild("the loadout needs its level in its name, such as \"Endgame (lvl 95)\"")
     if gone := not_in_game(a.build, plan, a.keep or ""):
         raise CantBuild(f"1.0 doesn't have {'; '.join(gone)}, and the search would keep it. Put something else there first")
-    w = Work(folder, with_rewards(plan), a.minutes, a.keep or "", a.keep_passive, a.keep_supports, a.boss, a.best_rolls, a.ban)
+    if not a.two_rings:
+        one_ring(plan["loadouts"][0], a.keep or "")
+    w = Work(folder, with_rewards(plan), a.minutes, a.keep or "", a.keep_passive, a.keep_supports, a.boss, a.best_rolls, a.ban, a.two_rings)
     w.need["recovery"] = max(0.0, gear_search.RECOVERY * gear_search.recovery(w.now))
     w.say("start")
+    began_at = w.now["dps"]
     w.so_far = a.out.with_name(f"{a.out.stem} - so far.xml")
     try:
         w.steps(QUICK if a.quick else FIRST)
@@ -662,6 +684,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         make_build.make(w.plan, a.out)
         w.so_far.unlink(missing_ok=True)
         if a.quick:
+            print(weaker(began_at, w.now["dps"]), end="")
             print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes: a quick search, to compare ideas with. It is no finished build and wasn't checked.\n"
                   f"Go on from the best one: python tools/quick_build.py search \"{a.out}\" -o \"<build> - dev.xml\"")
             return 0
@@ -678,6 +701,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     r = build_check.check(a.out, preset=a.boss)
     print()
     build_check.show(r, False)
+    print(weaker(began_at, w.now["dps"]), end="")
     for line in w.notes:
         print(line)
     for s in getattr(w, "waiting", []):
@@ -727,6 +751,7 @@ def main() -> int:
     p.add_argument("--keep-supports", action="store_true", help="the main skill's supports are your choice")
     p.add_argument("--boss", default="full-juice-city", choices=sorted(set(juice_boss.PRESETS) - {"no-juice"}), help="the boss the mana must last and the check judges against; the hardest is giga-juice")
     fight_average.option(p)
+    p.add_argument("--two-rings", action="store_true", help="search both rings, for a budget or league start build; without it one ring is copied with Kalandra's Touch")
     p.add_argument("--best-rolls", action="store_true", help="rares at the top of their range, to compare builds at their very best")
     p = sub.add_parser("files")
     p.add_argument("build", type=Path)

@@ -85,6 +85,12 @@ class Judging(unittest.TestCase):
             self.assertEqual(gs.lacks(dry, NEED), [])
 
 
+    def test_one_ring_is_copied_at_endgame(self):
+        self.assertEqual(gs.copy_slot({}, 89, set()), "")
+        self.assertEqual(gs.copy_slot({}, 90, set()), "Ring 2")
+        self.assertEqual(gs.copy_slot({"Ring 1": gs.KALANDRA}, 90, set()), "Ring 1")
+        self.assertEqual(gs.copy_slot({}, 90, {"Ring 1"}), "")
+
     def test_a_copied_item_loses_a_rune_the_character_may_wear_once(self):
         s = gs.Search.__new__(gs.Search)
         s.gear, s.illegal, s.a = gs.Rares(82), set(), mock.Mock(no_corrupted=False)
@@ -133,6 +139,8 @@ class Whole(unittest.TestCase):
         made = make_build.plan_of(new)["loadouts"][0]
         self.assertIn("Headhunter", made["items"]["Belt"])
         self.assertIn("Withered Wand", made["items"]["Weapon 1"])
+        self.assertIn(gs.KALANDRA, made["items"]["Ring 2"])
+        self.assertIn("Rarity: RARE", made["items"]["Ring 1"])
         numbers = [int(x.replace(",", "")) for x in re.search(r"Full DPS ([\d,]+) to ([\d,]+)", said).groups()]
         self.assertGreater(numbers[1], numbers[0])
         self.assertNotIn("WARNING", said, "the written file has to show the numbers the search saw")

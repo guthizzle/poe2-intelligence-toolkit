@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""How fast a build travels, in metres a second, read from its own Blink, dash and movement speed.
+
+  python tools/map_speed.py <build.xml> [--loadout "<name>"] [--stop 0.5]
+
+It walks 8 km: Blink and Rending Dash whenever they are ready, in the better order, running in the gaps. The first number is travel alone, the one a
+"10 m/s build" is judged by. The other two stop for every pack, one each 20 m and each 40 m, for --stop seconds: time what the build
+does to a pack and give that. The final check (build_check.py) prints the first number for maps and endgame.
+
+From Path of Building: cooldown, cast time, movement speed and the metres of one Blink, a Gemling's quality bonus included.
+Not from it: running at 3.7 m/s before movement speed, Rending Dash's 9 m, and 0.09 s lost per skill, measured on Blink alone
+(mechanics/map-speed, mechanics/blink-speed). Calculated, never timed in game: doors, corners and loot aren't in it.
+It knows no other way to travel: for Stampede, Shield Charge, Rampage or Sprint use the table in mechanics/map-speed. It says so
+when the build has one.
+"""
+from __future__ import annotations
+
+import argparse
+import itertools
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pob_headless import Pob, PobError  # noqa: E402
+
+RUN = 3.7           # metres a second with no movement speed (R-0340)
+LAG = 0.09          # seconds lost per skill used (R-0386: 0.06 to 0.13 on Blink)
+DASHES = {"Rending Dash": 9.0}   # metres (R-0355)
+OTHERS = {"Stampede", "Shield Charge", "Rampage", "Whirling Blades"}
+STOP, PACKS = 0.5, (20, 40)
+LENGTH = 8000
+
+
+def pace(move: float, jumps: list[tuple[float, float, float]], every: float = 0, stop: float = 0) -> float:
+    """Metres a second. move: PoB's movement speed multiplier. jumps: (cooldown, time to use, metres), the first one first."""
+    t = x = 0.0
+    pack = every or float("inf")
+    ready = [0.0] * len(jumps)
+    while x < LENGTH:
+        if x >= pack:
+            t, pack = t + stop + LAG, pack + every
+            continue
+        now = next((i for i, at in enumerate(ready) if t >= at - 1e-9), None)
+        if now is not None:
+            cooldown, use, metres = jumps[now]
+            ready[now] = t + max(cooldown, use) + LAG
+            t, x = t + use + LAG, x + metres
+            continue
+        # run until a jump is ready or a pack is reached
+        wait = min([at - t for at in ready] + [(min(pack, LENGTH) - x) / (RUN * move)])
+        wait = max(wait, 1e-6)
+        t, x = t + wait, x + RUN * move * wait
+    return x / t
+
+
+def travel(base: dict, skills: list[dict], groups: list[dict]) -> dict:
+    """{"jumps": (name, cooldown, time to use, metres), "others"} from PoB's numbers, Pob.costs() and Pob.gem_text()."""
+    metres = {}
+    for gem in (g for group in groups for g in group["gems"]):
+        for line in gem["lines"]:
+            if m := re.search(r"^Teleports ([\d.]+) metres", line):
+                metres[gem["name"]] = float(m[1])
+    jumps = []
+    for name, far in [*metres.items(), *DASHES.items()]:
+        row = next((s for s in skills if s["name"] == name and s["cooldown"] and s["cast"]), None)
+        if row:
+            jumps.append((name, row["cooldown"], row["cast"], far))
+    return {"move": base["move"], "jumps": jumps, "others": sorted({s["name"] for s in skills} & OTHERS)}
+
+
+def speeds(found: dict, stop: float = STOP) -> list[float]:
+    """Travel alone, then with a pack every 20 and every 40 metres, each with the jumps pressed in the better order."""
+    orders = list(itertools.permutations(j[1:] for j in found["jumps"]))
+    return [max(pace(found["move"], list(jumps), every, stop) for jumps in orders) for every in (0, *PACKS)]
+
+
+def said(found: dict) -> str:
+    """How it travels, in words."""
+    ways = [f"{name} {far:g} m every {max(cooldown, use) + LAG:.2f} s" for name, cooldown, use, far in found["jumps"]]
+    return ", ".join([*ways, f"{'running' if not ways else 'running between'} at {RUN * found['move']:.1f} m/s"])
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("build", type=Path)
+    ap.add_argument("--loadout")
+    ap.add_argument("--stop", type=float, default=STOP, help="seconds spent on each pack (default 0.5, a guess)")
+    a = ap.parse_args()
+    try:
+        with Pob() as pob:
+            base = pob.load(a.build)["base"]
+            if a.loadout:
+                base = pob.loadout(a.loadout)["base"]
+            found = travel(base, pob.costs(), pob.gem_text()["groups"])
+    except (PobError, OSError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    alone, near, far = speeds(found, a.stop)
+    print(f"{alone:.1f} m/s travelling (calculated, not timed in game): {said(found)}")
+    print(f"With {a.stop:g} s for each pack: {near:.1f} m/s with a pack every {PACKS[0]} m, {far:.1f} every {PACKS[1]} m")
+    if found["others"]:
+        print(f"Not counted: {', '.join(found['others'])}. If the build travels by it, use the table in mechanics/map-speed")
+    return 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

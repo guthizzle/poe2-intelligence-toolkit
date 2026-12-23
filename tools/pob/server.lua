@@ -150,7 +150,9 @@ local function skill_row(o, ms)
 		limit = ms.skillData.curseZoneLimit + ms.skillModList:Sum("BASE", ms.skillCfg, "SkillLimit")
 		areas = (1 + 2 * (ms.skillData.spellCascadesPerSide or 0)) * (o.Repeats or 1)
 	end
-	return { mana = num(o.ManaCost), speed = num(o.Speed), cooldown = num(o.Cooldown), use_time = num(o.Time), duration = num(o.Duration), limit = num(limit), areas = num(areas) }
+	local rate = num(o.CastRate or (o.MainHand or {}).CastRate) -- an attack keeps it with its weapon
+	return { mana = num(o.ManaCost), speed = num(o.Speed), cooldown = num(o.Cooldown), use_time = num(o.Time), duration = num(o.Duration), limit = num(limit), areas = num(areas),
+		cast = rate > 0 and 1 / rate or 0 } -- seconds for one use, whatever the cooldown
 end
 
 -- The skills of a socket group, in the order PoB picks from. It leaves the list empty for the weapon set that isn't in use: its gems then.
@@ -562,7 +564,7 @@ local function gem_text()
 					for _, effect in ipairs({ ge, unpack(gem.gemData and gem.gemData.additionalGrantedEffects or {}) }) do
 						for _, set in ipairs(effect.statSets or {}) do
 							local ok, said = pcall(function()
-								return data.describeStats(calcLib.buildSkillInstanceStats({ level = now.level, quality = now.quality or 0 }, effect, set), set.statDescriptionScope)
+								return data.describeStats(calcLib.buildSkillInstanceStats({ level = now.level, quality = now.quality or 0 }, effect, set, build.calcsTab.mainEnv.useAltGemQualityStats), set.statDescriptionScope)
 							end)
 							for _, line in ipairs(ok and said or {}) do lines[#lines + 1] = plain(line) end
 						end
