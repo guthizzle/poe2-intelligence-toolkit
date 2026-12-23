@@ -36,5 +36,14 @@ const tests = {
     const r = L.seen(old, L.read(item("~b/o 15 divine")), "t3", "c3");
     assert.deepEqual([r.state, r.first, r.ended, r.past], ["listed", "t3", undefined, [{ state: "sold", at: "t2" }]]);
   },
+  "a finished craft is found by its name and keeps its cost"() {
+    const made = L.seen(null, L.read(item("")), "t1", "c1", "making"), done = L.read(item("~b/o 12 divine", "120"));
+    assert.deepEqual([made.state, made.craft], ["making", true]);
+    const rows = { x: { ...made, cost: { text: "2 divine", amount: 2, unit: "divine" } } };
+    assert.equal(L.grown(rows, done), "x"); assert.equal(L.grown({ x: { ...rows.x, state: "listed" } }, done), null);
+    assert.equal(L.grown({ x: { ...rows.x, ilvl: 80 } }, done), null); assert.equal(L.grown({ ...rows, y: rows.x }, done), null);
+    const r = L.seen(rows.x, done, "t2", "c2");
+    assert.deepEqual([r.state, r.craft, r.cost.amount, r.first, r.price.amount], ["listed", true, 2, "t2", 12]);
+  },
 };
 for (const [name, run] of Object.entries(tests)) { run(); console.log("PASS " + name); }

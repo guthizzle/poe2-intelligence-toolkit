@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>My PoE2 listings</title>
-<meta name="claude:search" content="A list of the items a Path of Exile 2 player has for sale, with asking price, price changes and how long each has been up. Installed as a Windows app, it saves every item copied in game with Ctrl+C during a check. On a phone it is for looking and marking items sold. Plum header, white list. Also: shop tracker, stash sale list, merchant tab inventory.">
+<meta name="claude:search" content="A list of the items a Path of Exile 2 player is crafting and has for sale, with cost, asking price, price changes and how long each has been up. Installed as a Windows app, it saves every item copied in game with Ctrl+C during a check. On a phone it is for looking and marking items sold. Plum header, white list. Also: shop tracker, craft inventory, stash sale list, merchant tab inventory.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&display=swap">
@@ -32,15 +32,15 @@ footer{color:var(--dim);font-size:15px;padding:24px 0 40px}[hidden]{display:none
 </head>
 <body>
 <header><div>
-<h1>My PoE2 listings</h1>
+<h1>My PoE2 listings and crafts</h1>
 <p id="lead">Loading your listings.</p>
-<div id="act"><button id="start" class="go" hidden>Start a check</button><button id="all" class="go" hidden>Done, that was everything</button><button id="some" hidden>Done, only some of them</button><button id="install" class="go" hidden></button></div>
+<div id="act"><button id="start" class="go" hidden>Check my listings</button><button id="make" hidden>Add crafts I'm making</button><button id="all" class="go" hidden>Done, that was everything</button><button id="some" hidden>Done, only some of them</button><button id="install" class="go" hidden></button></div>
 </div></header>
 <main>
 <div id="msg" role="status" hidden></div>
 <div id="bar" hidden><input id="q" type="search" placeholder="Search, e.g. Tiara or life" aria-label="Search listings">
 <select id="sort" aria-label="Sort"><option value="old">Listed longest</option><option value="new">Newest first</option><option value="price">Highest price</option></select>
-<button id="f-listed" aria-pressed="true">Listed</button><button id="f-unseen" aria-pressed="false">Not seen</button><button id="f-gone" aria-pressed="false">Sold or removed</button></div>
+<button id="f-listed" aria-pressed="true">Listed</button><button id="f-making" aria-pressed="false">Being made</button><button id="f-ask" aria-pressed="false">To confirm</button><button id="f-gone" aria-pressed="false">Sold or removed</button><button id="crafts" aria-pressed="false">Crafts only</button></div>
 <div id="list"></div>
 <footer id="foot"></footer>
 </main>
@@ -49,12 +49,13 @@ footer{color:var(--dim);font-size:15px;padding:24px 0 40px}[hidden]{display:none
 {
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-const rows = {}, WORDS = { listed: "Listed", unseen: "Not seen in the last full check", sold: "Sold", removed: "Taken down" };
-let db = null, desktop = null, ready = false, filter = "listed", check = null, watch = null, busy = false, queue = Promise.resolve();
+const rows = {}, WORDS = { listed: "Listed", making: "Being made", check: "Last known, not confirmed", unseen: "Not seen in the last full check", sold: "Sold", removed: "Taken down" };
+let db = null, desktop = null, ready = false, filter = "listed", crafts = false, check = null, watch = null, busy = false, queue = Promise.resolve();
 
 const now = () => new Date().toISOString();
 const day = iso => new Date(iso).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const ago = iso => { const h = (Date.now() - new Date(iso)) / 36e5; return h < 1 ? "under an hour" : h < 48 ? Math.floor(h) + " h" : Math.floor(h / 24) + " days"; };
+const TAB_IDS = ["listed", "making", "ask", "gone"], TABS = { gone: ["sold", "removed"], ask: ["check", "unseen"] };
 const RANK = { mirror: 4, divine: 3, exalted: 2, chaos: 1 };
 const worth = r => r.price?.amount == null ? -1 : (RANK[r.price.unit] || 0) * 1e7 + r.price.amount;
 const say = text => { $("msg").hidden = !text; $("msg").textContent = text || ""; };
@@ -70,36 +71,43 @@ function draw() {
   if ($("list").contains(document.activeElement) && document.activeElement.matches("input")) return; // typing there: draw when they leave
   const open = new Set([...document.querySelectorAll("details[open]")].map(d => d.dataset.id)), all = Object.entries(rows), listed = all.filter(([, r]) => r.state === "listed");
   const q = $("q").value.trim().toLowerCase(), order = $("sort").value;
-  const wanted = r => check ? r.check === check.id : filter === "gone" ? r.state === "sold" || r.state === "removed" : r.state === filter;
+  const wanted = r => check ? r.check === check.id : (!crafts || r.craft) && (TABS[filter] || [filter]).includes(r.state);
   const show = all.filter(([, r]) => wanted(r) && (!q || r.text.toLowerCase().includes(q)))
     .sort(([, a], [, b]) => check ? b.seen.localeCompare(a.seen) : order === "price" ? worth(b) - worth(a) : (order === "new" ? -1 : 1) * a.first.localeCompare(b.first));
   $("list").replaceChildren(...show.map(([key, r]) => card(key, r, open.has(key))));
   $("bar").hidden = !all.length || !!check;
-  if (!show.length) $("list").append(el("p", check ? "Nothing copied yet." : !ready ? "" : all.length ? "Nothing here." : "No listings yet. The first check fills this list."));
-  $("start").hidden = !desktop?.fs || !ready || !!check; $("start").disabled = busy;
-  $("all").hidden = $("some").hidden = !check; $("all").disabled = !show.length;
+  if (!show.length) $("list").append(el("p", check ? "Nothing copied yet." : !ready ? "" : all.length ? (filter === "listed" && !crafts ? "Nothing confirmed as listed. Check my listings fills this, on your PC." : "Nothing here.") : "No listings yet. The first check fills this list."));
+  for (const b of [$("start"), $("make")]) { b.hidden = !desktop?.fs || !ready || !!check; b.disabled = busy; }
+  $("some").hidden = !check; $("some").textContent = check?.making ? "Done" : "Done, only some of them"; $("all").hidden = !check || check.making; $("all").disabled = !show.length;
   if (check) { const bare = show.filter(([, r]) => !r.price).length;
-    $("lead").textContent = `${show.length} copied${bare ? `, ${bare} without a price` : ""}. In the game, open the tab you sell from, hover each item and press Ctrl+C. High beep: saved with its price. Low beep: saved, but the text had no price.`; return; }
+    $("lead").textContent = check.making ? `${show.length} copied. In the game, hover each item you are crafting and press Ctrl+C. The low beep is fine here: it only means there is no price.` : `${show.length} copied${bare ? `, ${bare} without a price` : ""}. In the game, open the tab you sell from, hover each item and press Ctrl+C. High beep: saved with its price. Low beep: saved, but the text had no price.`; return; }
   const sum = {}; let bare = 0;
   for (const [, r] of listed) r.price?.amount == null ? bare++ : sum[r.price.unit] = (sum[r.price.unit] || 0) + r.price.amount * r.count;
   const asks = Object.entries(sum).sort((a, b) => (RANK[b[0]] || 0) - (RANK[a[0]] || 0)).map(([u, n]) => +n.toFixed(2) + " " + u).join(", ");
-  const n = listed.reduce((t, [, r]) => t + r.count, 0), last = all.map(([, r]) => r.seen).sort().at(-1);
-  $("lead").textContent = !ready ? "Loading your listings." : !all.length ? "Copy each item you have for sale once, and Claude can see it here with its price."
-    : `${n} listed${asks ? ", asking " + asks : ""}${bare ? `. ${bare} without a price` : ""}. Last copied ${day(last)}.`;
+  const n = listed.reduce((t, [, r]) => t + r.count, 0), last = all.filter(([, r]) => !r.loose).map(([, r]) => r.seen).sort().at(-1);
+  const some = Object.entries({ making: "being made", ask: "to confirm" }).map(([k, w]) => [all.filter(([, r]) => (TABS[k] || [k]).includes(r.state)).length, w]).filter(([c]) => c).map(([c, w]) => `, ${c} ${w}`).join("");
+  $("lead").textContent = !ready ? "Loading your listings." : !all.length ? "Copy each item you are selling or making once, and Claude can see it here."
+    : `${n} listed${asks ? ", asking " + asks : ""}${bare ? `. ${bare} without a price` : ""}${some}. ${last ? "Last copied " + day(last) : "Nothing copied in game yet"}.`;
 }
 function card(key, r, open) {
   const d = el("details"), s = el("summary"), b = el("div", null, "body"), row = el("div", null, "row"); d.dataset.id = key; d.open = open;
-  s.append(el("b", r.name + (r.count > 1 ? " \u00d7 " + r.count : "")), el("b", r.price?.text || "No price", "r" + (r.price ? "" : " none")),
-    el("span", [r.base, r.rarity, r.ilvl ? "item level " + r.ilvl : ""].filter(Boolean).join(", ")), el("span", r.state === "listed" ? "up " + ago(r.first) : WORDS[r.state] + (r.state === "unseen" ? "" : " " + day(r.ended)), "r"));
+  const tag = r.state === "sold" && r.sale ? r.sale.text : r.price?.text;
+  s.append(el("b", r.name + (r.count > 1 ? " \u00d7 " + r.count : "")), el("b", tag || (r.state === "making" ? "" : "No price"), "r" + (tag ? "" : " none")),
+    el("span", [r.base, r.rarity, r.ilvl ? "item level " + r.ilvl : "", r.craft ? "craft" : "", r.cost ? "cost " + r.cost.text : ""].filter(Boolean).join(", ")), el("span", r.state === "listed" ? "up " + ago(r.first) : WORDS[r.state] + (r.ended && r.state !== "unseen" ? " " + day(r.ended) : ""), "r"));
   b.append(el("pre", r.text));
   if (r.prices.length > 1) b.append(el("p", "Prices: " + r.prices.map(p => p.text + " (" + day(p.at) + ")").join(", ")));
-  b.append(el("p", `First seen ${day(r.first)}, last seen ${day(r.seen)}.`));
+  if (r.note) b.append(el("p", r.note));
+  if (!r.loose) b.append(el("p", `First seen ${day(r.first)}, last seen ${day(r.seen)}.`));
   const go = (text, change) => { const x = el("button", text); x.onclick = () => put(key, { ...r, ...change() }); row.append(x); };
-  if (r.state === "listed" || r.state === "unseen") { go("Sold", () => ({ state: "sold", ended: now() })); go("Taken down", () => ({ state: "removed", ended: now() })); }
-  if (r.state !== "listed") go("Still listed", () => ({ state: "listed", ended: null }));
-  const field = (label, type, value, apply) => { const l = el("label", label + " "), i = el("input"); i.type = type; i.value = value; i.id = label.split(" ")[0] + "-" + key;
+  if (r.state !== "sold" && r.state !== "removed") { go("Sold", () => ({ state: "sold", ended: now() })); go("Taken down", () => ({ state: "removed", ended: now() })); }
+  if (r.state !== "listed") go(r.state === "making" ? "Listed now" : "Still listed", () => ({ state: "listed", ended: null, ...(r.state === "making" ? { first: now() } : {}) }));
+  go(r.craft ? "Not my craft" : "I crafted this", () => ({ craft: !r.craft }));
+  const field = (label, type, value, apply) => { const l = el("label", label + " "), i = el("input"); i.type = type; i.value = value; i.id = label.replaceAll(" ", "-") + "-" + key;
     i.onchange = () => { const c = apply(i.value); i.blur(); if (c) put(key, { ...rows[key], ...c }); }; i.onblur = () => setTimeout(draw); l.append(i); row.append(l); return i; };
   field("Price", "text", r.price?.text || "", v => { const p = Listing.price("Note: " + v); return p && p.text !== r.price?.text && { price: { ...p, typed: true }, prices: [...r.prices, { at: now(), text: p.text }] }; }).placeholder = "12 divine";
+  const money = v => { const p = Listing.price("Note: " + v); return p && { ...p, typed: true }; };
+  field("Cost to make", "text", r.cost?.text || "", v => ({ cost: money(v) })).placeholder = "0.8 divine";
+  if (r.state === "sold") field("Sold for", "text", r.sale?.text || "", v => ({ sale: money(v) })).placeholder = "10 divine";
   field("How many", "number", r.count, v => +v >= 1 && { count: Math.floor(+v) }).min = 1;
   b.append(row); d.append(s, b); return d;
 }
@@ -121,9 +129,12 @@ async function build() {
 }
 function take(text) {
   const item = Listing.read(text); check.keys.add(item.key);
-  put(item.key, Listing.seen(rows[item.key], item, now(), check.id));
+  const from = rows[item.key] ? null : Listing.grown(rows, item), old = rows[from || item.key];
+  if (from) delete rows[from];
+  put(item.key, Listing.seen(old, item, now(), check.id, check.making ? "making" : "listed"));
+  if (from) queue = queue.then(() => db.doc("listings/" + from).delete()).catch(console.error); // its new row is stored first
 }
-async function start() {
+async function start(making) {
   if (busy || check) return; busy = true; draw(); say("Getting ready.");
   try {
     const exe = await build(), p = watch = desktop.childProcess.spawn(exe, []); let left = "";
@@ -131,7 +142,7 @@ async function start() {
       p.on("error", no); p.on("exit", () => { no(new Error("the clipboard reader stopped")); if (check && watch === p) { say("The clipboard reader stopped. What you copied is saved. Press Done, then start a new check."); } });
       p.stdout.on("data", c => { const lines = (left + c).split("\n"); left = lines.pop();
         for (const l of lines.map(x => x.trim())) {
-          if (l === "READY") { const at = now(); check = { id: "c" + Date.now(), started: at, keys: new Set() }; ok(); }
+          if (l === "READY") { const at = now(); check = { id: "c" + Date.now(), started: at, making, keys: new Set() }; ok(); }
           else if (l.startsWith("ITEM ") && check) take(new TextDecoder().decode(Uint8Array.from(atob(l.slice(5)), x => x.charCodeAt(0))));
           else if (l.startsWith("ERROR")) no(new Error(l.slice(6)));
         } });
@@ -144,12 +155,12 @@ async function finish(full) {
   const c = check, p = watch; watch = null; check = null; p?.kill().catch(() => {});
   const missing = full ? Object.entries(rows).filter(([, r]) => r.state === "listed" && r.check !== c.id) : [];
   for (const [key, r] of missing) put(key, { ...r, state: "unseen", ended: now() });
-  await save("checks/" + c.id, { started: c.started, ended: now(), full, copied: c.keys.size, unseen: missing.length });
-  say(`Saved ${c.keys.size}. ` + (missing.length ? `${missing.length} from before ${missing.length === 1 ? "was" : "were"} not there: open Not seen and mark each one sold or taken down.` : "Claude can read the list now."));
+  await save("checks/" + c.id, { started: c.started, ended: now(), full, making: c.making, copied: c.keys.size, unseen: missing.length });
+  say(`Saved ${c.keys.size}. ` + (missing.length ? `${missing.length} from before ${missing.length === 1 ? "was" : "were"} not there: open To confirm and mark each one sold or taken down.` : "Claude can read the list now."));
   draw();
 }
-$("start").onclick = start; $("all").onclick = () => finish(true); $("some").onclick = () => finish(false);
-for (const f of ["listed", "unseen", "gone"]) $("f-" + f).onclick = () => { filter = f; for (const g of ["listed", "unseen", "gone"]) $("f-" + g).setAttribute("aria-pressed", g === f); draw(); };
+$("start").onclick = () => start(false); $("make").onclick = () => start(true); $("crafts").onclick = () => { crafts = !crafts; $("crafts").setAttribute("aria-pressed", crafts); draw(); }; $("all").onclick = () => finish(true); $("some").onclick = () => finish(false);
+for (const f of TAB_IDS) $("f-" + f).onclick = () => { filter = f; for (const g of TAB_IDS) $("f-" + g).setAttribute("aria-pressed", g === f); draw(); };
 $("q").oninput = $("sort").onchange = draw;
 
 function icon() {
@@ -167,7 +178,7 @@ use("db").then(async d => {
   // nothing can start before the stored list is here, so a check never takes an old item for a new one
   db.collection("listings").onSnapshot(s => {
     clearTimeout(late);
-    if (!check) for (const x of s.docs) rows[x.id] = x.data();
+    if (!check) { for (const k in rows) if (!s.docs.some(x => x.id === k) && !s.metadata?.hasPendingWrites && !s.metadata?.fromCache) delete rows[k]; for (const x of s.docs) rows[x.id] = x.data(); }
     if (!s.metadata?.fromCache) ready = true; draw();
   }, e => { console.error(e); say("Your listings could not be read: " + e.message); });
 });

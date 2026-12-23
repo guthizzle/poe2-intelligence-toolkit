@@ -38,14 +38,25 @@ const Listing = (() => {
       ilvl: +(text.match(/^Item Level: (\d+)/m)?.[1] || 0), price: price(text) };
   }
 
-  // The stored record after one more look at the item. old: the record so far, if any.
-  function seen(old, item, at, check) {
+  // A craft gets new mods, so it isn't recognised by its text. Its name, base and item level stay: the one row being made or waiting
+  // to be confirmed that fits, as a key. Magic and normal items have no name of their own, so they never match.
+  function grown(rows, item) {
+    const fits = Object.entries(rows).filter(([k, r]) => k !== item.key && (r.state === "making" || r.state === "check") && item.rarity === "Rare" && r.rarity === "Rare"
+      && r.name === item.name && r.base === item.base && (!r.ilvl || r.ilvl === item.ilvl));
+    return fits.length === 1 ? fits[0][0] : null;
+  }
+
+  // "note" and "loose" (its times are from notes, not from a copy) come with rows an agent added, and end with the first real copy.
+  // The stored record after one more look at the item. old: the record so far, if any. state: "listed", or "making" for a craft.
+  function seen(old, item, at, check, state = "listed") {
     const { key: _, price: p, ...facts } = item, was = old?.price || null, now = p || was;
-    const back = old && old.state !== "listed"; // sold or taken down, and now for sale again
+    const back = old && (old.state === "sold" || old.state === "removed"); // and now there again
     const changed = p && p.text !== was?.text;
-    return { count: 1, ...(back ? {} : old), ...facts, price: now, state: "listed", first: old && !back ? old.first : at, seen: at, check,
+    const start = old && !back && old.state !== "making" && old.state !== "check"; // "first" counts from the first look at it on sale
+    const { ended: _e, note: _n, loose: _l, ...kept } = back ? { craft: old.craft || false, cost: old.cost || null } : old || {};
+    return { count: 1, ...kept, ...(state === "making" ? { craft: true } : {}), ...facts, price: now, state, first: start ? old.first : at, seen: at, check,
       prices: [...(old?.prices || []), ...(changed || (back && now) ? [{ at, text: now.text }] : [])], past: [...(old?.past || []), ...(back ? [{ state: old.state, at: old.ended || old.seen }] : [])] };
   }
-  return { read, seen, price, identity };
+  return { read, seen, grown, price, identity };
 })();
 if (typeof module !== "undefined") module.exports = Listing;

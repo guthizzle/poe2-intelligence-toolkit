@@ -11,7 +11,7 @@
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, each a visit to the trade page in the owner's Chrome | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
-| `python tools/my_listings.py show\|item` | What the owner has for sale and asks, copied in game by them | As old as their last check. "unseen" isn't sold, and a sale has no price. Look-alike items count as one |
+| `python tools/my_listings.py show\|item` | What the owner has for sale and asks, copied in game by them. `show --crafts`: what they made, its cost and what it sold for | As old as their last check. "unseen" and "check" aren't sold, and a cost is known only if they gave it. Look-alike items count as one |
 | `python tools/ledger.py value` | Ranking upgrades by gain per price | Only rows with a price |
 
 ## Rules

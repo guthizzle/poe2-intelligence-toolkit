@@ -85,6 +85,17 @@ class MyListings(unittest.TestCase):
         self.save(doc("Fell Down", price="9 divine", prices=[{"at": "a", "text": "12 divine"}, {"at": "b", "text": "9 divine"}]))
         self.assertIn("asked before: 12 divine", self.run_it("show"))
 
+    def test_crafts_show_cost_sale_and_what_is_not_confirmed(self):
+        money = lambda n: {"text": f"{n} divine", "amount": n, "unit": "divine"}  # noqa: E731
+        self.save(doc("Bought One", price="7 divine"), doc("Went Fast", "sold", "45 divine", craft=True, sale=money(29), cost=money(3)),
+                  doc("Old News", "check", "70 divine", craft=True), doc("Half Done", "making", craft=True, cost=money(1)))
+        out = self.run_it("show", "--crafts")
+        self.assertNotIn("Bought One", out)
+        self.assertIn("sold for 29 divine, cost 3 divine, profit +26.00 div", out)
+        self.assertIn("cost unknown", out)
+        self.assertIn("3 items; 1 sales add up to 29.00 div", out)  # an unconfirmed ask is in no total
+        self.assertNotIn("Old News", self.run_it("show"))
+
     def test_refuses_what_is_not_the_list(self):
         for bad, said in (("[1]", "isn't a document"), (json.dumps({"id": "c1", "data": {"started": "x"}}), "isn't a listing")):
             with self.assertRaisesRegex(SystemExit, said):
