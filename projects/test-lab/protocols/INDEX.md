@@ -33,3 +33,4 @@ How to run one: [README.md](README.md). Template: governance/templates/test-prot
 | T-0051 | [T0051-earthshatter-pillars-on-one-boss.md](T0051-earthshatter-pillars-on-one-boss.md) | parked | Boss life lost when a warcry breaks the pillars of four slams, with and without Upheaval and Rakiata's Flow. |
 | T-0052 | [T0052-doom-blast-extra-copies.md](T0052-doom-blast-extra-copies.md) | parked | Boss life lost per curse cast with Imminent Doom, alone, with Spell Echo, with a Kulemak's Dominion offering and with side areas. |
 | T-0053 | [T0053-snipe-round-time.md](T0053-snipe-round-time.md) | parked | Seconds between perfect Snipe hits held back to back, divided by the attack time on the skill's panel. |
+| T-0054 | [T0054-merged-fragments-bleed.md](T0054-merged-fragments-bleed.md) | parked | Boss life lost in the 9 s after one point-blank Fragmentation Rounds shot that bleeds, divided by the life the shot itself takes. |

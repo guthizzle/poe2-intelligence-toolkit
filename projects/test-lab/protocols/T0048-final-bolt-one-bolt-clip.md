@@ -5,7 +5,7 @@ summary: Boss life lost in the 9 s after one Plasma Blast shot, with and without
 game_version: 1.0.0c
 status: parked
 known_by: theoretical
-answers: Plasma Blast Gemling at 22.1M Full DPS (every shot bleeds) or about 5M (none does)
+answers: any one-bolt crossbow skill with the craft. The Plasma Blast Gemling no longer needs it, since it loads two bolts (2026-12-23)
 best_answer: Yes, likely. The only bolt of a one-bolt clip is also its final bolt, and nothing in the game's text excludes it. Nobody has shown it in game.
 ---
 
