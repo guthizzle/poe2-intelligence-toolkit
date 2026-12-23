@@ -187,6 +187,11 @@ local function watch(override)
 	return rows
 end
 
+-- PoB gives a skill it shows as an average hit, such as a slam, no gain a second, only the leech rate and the gain on hit it is made of.
+local function gain_rate(o, res)
+	return num(o[res .. "LeechGainRate"] or num(o[res .. "LeechRateTotal"]) + num(o[res .. "OnHitRate"]))
+end
+
 local function metrics(o, override)
 	local held = held_cost(o)
 	local dps = num(o.FullDPS)
@@ -205,9 +210,9 @@ local function metrics(o, override)
 		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed),
 		crit = num(o.CritChance), crit_multi = num(o.CritMultiplier), ignite_s = num(o.GlobalIgniteDuration or o.IgniteDuration),
 		mana_cost_ps = num(o.ManaPerSecondCost) * held, mana_cost = num(o.ManaCost), duration = num(o.Duration), mana_regen = num(o.ManaRegenRecovery),
-		mana_leech = num(o.ManaLeechGainRate), mana_unreserved = num(o.ManaUnreserved),
+		mana_leech = gain_rate(o, "Mana"), mana_unreserved = num(o.ManaUnreserved),
 		life_cost_ps = num(o.LifePerSecondCost) * held, life_regen = num(o.LifeRegenRecovery),
-		life_leech = num(o.LifeLeechGainRate), spirit_unreserved = num(o.SpiritUnreserved),
+		life_leech = gain_rate(o, "Life"), spirit_unreserved = num(o.SpiritUnreserved),
 		str = num(o.Str), dex = num(o.Dex), int = num(o.Int),
 		req_str = num(o.ReqStr), req_dex = num(o.ReqDex), req_int = num(o.ReqInt),
 		rarity = (num(o.EffectiveLootRarityMod) - 1) * 100,

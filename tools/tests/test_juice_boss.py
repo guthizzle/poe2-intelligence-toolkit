@@ -33,6 +33,10 @@ class Boss(unittest.TestCase):
         self.assertEqual(b["effective_hp"], boss(case="worst")["effective_hp"])      # nothing left to roll
         self.assertGreater(b["effective_hp"], boss("full-juice-city", "worst")["effective_hp"])
 
+    def test_giga_slows_life_recovery(self):
+        self.assertAlmostEqual(jb.build_boss(jb.PRESETS["giga-juice"], "expected")["life_recovery_less_pct"], 45, delta=1)
+        self.assertEqual(jb.build_boss(jb.PRESETS["full-juice-city"], "expected")["life_recovery_less_pct"], 0)
+
     def test_only_one_aura(self):
         with self.assertRaises(SystemExit):
             jb.apply_sets(jb.PRESETS["giga-juice"], ["boss_mods=Haste Aura,Siphons Flask Charges"])

@@ -50,6 +50,9 @@ class Weighing(unittest.TestCase):
         rows = [finding("custom-modifier:a@endgame", reason="T-0038", dps=0.05)]
         sources.weigh(rows)
         self.assertEqual(sources.leans_on(rows), [])
+        rows = [finding("custom-modifier:a@endgame", reason="half a second lost to the mark", dps=0.05)]
+        sources.weigh(rows)
+        self.assertTrue(rows[0]["reason"])  # needs no source either
 
     def test_a_gem_that_stands_in_for_another_is_never_proof(self):
         rows = [finding("not-in-game:armour-break@endgame", reason="Break Endurance does the same (R-0090)")]

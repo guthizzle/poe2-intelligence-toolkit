@@ -34,3 +34,4 @@ How to run one: [README.md](README.md). Template: governance/templates/test-prot
 | T-0052 | [T0052-doom-blast-extra-copies.md](T0052-doom-blast-extra-copies.md) | parked | Boss life lost per curse cast with Imminent Doom, alone, with Spell Echo, with a Kulemak's Dominion offering and with side areas. |
 | T-0053 | [T0053-snipe-round-time.md](T0053-snipe-round-time.md) | parked | Seconds between perfect Snipe hits held back to back, divided by the attack time on the skill's panel. |
 | T-0054 | [T0054-merged-fragments-bleed.md](T0054-merged-fragments-bleed.md) | parked | Boss life lost in the 9 s after one point-blank Fragmentation Rounds shot that bleeds, divided by the life the shot itself takes. |
+| T-0055 | [T0055-malady-bow-poison-craft.md](T0055-malady-bow-poison-craft.md) | parked | Seconds a boss keeps losing life after one bow shot with the "Always Poison on Hit with Attacks" craft, with and without Malady. |

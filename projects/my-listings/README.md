@@ -1,10 +1,10 @@
-# My listings: what the owner has for sale
+# My listings: what the owner has for sale and is making
 
 Id: `P-my-listings` · Status: active
 
 ## Goal
 
-Agents see the owner's items for sale, with prices, without a trade site request. The owner copies each item in game with
+Agents see the owner's items for sale and their crafts, with prices and costs, without a trade site request. The owner copies each item in game with
 Ctrl+C; a page saves the text; any session reads it, also when the owner's PC is off.
 
 ## Layout
@@ -21,10 +21,20 @@ The agent side is `tools/my_listings.py`. Keep the artifact's link outside the r
 
 ## How it works
 
-1. The owner presses Start a check, opens the tab they sell from, hovers each item and presses Ctrl+C. High beep: saved, and the text
+1. The owner presses Check my listings, opens the tab they sell from, hovers each item and presses Ctrl+C. High beep: saved, and the text
    had a price. Low beep: saved, but no price was in the text, so it is typed into the page.
 2. "Done, that was everything" marks listed items that weren't copied as `unseen`. "Done, only some of them" changes nothing else.
-3. The owner marks an unseen item sold or taken down. Nothing else ever says sold.
+3. The owner marks an unseen item sold or taken down. Only that, or their own sales history, ever says sold.
+4. "Add crafts I'm making" saves what is copied as `making`. A rare craft keeps its name while its mods change, so when it is copied
+   again on sale its row becomes `listed` and keeps its cost. Cost and sale price are typed in on the row.
+
+| `state` | Means |
+|---|---|
+| `making` | Being crafted |
+| `listed` | On sale at the last look |
+| `check` | Last known from older notes, with no copy yet. An agent may add such rows (`db_write`, `craft` true, a `note` with the source, `loose` true: its times come from notes) |
+| `unseen` | Was listed, and missing from the last full check |
+| `sold`, `removed` | Sold (`sale` holds the price where known), or taken down |
 
 An agent reads the page's `listings` collection with `db_list` (`as_file` true, `limit` 1000), then
 `python tools/my_listings.py save <file>` and `show`. The collection `checks` holds a row per check: `full`, `copied`, `unseen`.

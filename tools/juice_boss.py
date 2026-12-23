@@ -437,6 +437,7 @@ def build_boss(p: dict, case: str = "expected") -> dict:
         "speed_inc_pct": round(tot("monster_speed_inc"), 1),
         "crit_chance_pct": round(crit_chance, 1), "crit_bonus_pct": round(crit_bonus, 1),
         "player_max_res": round(total("player_max_res"), 1),
+        "life_recovery_less_pct": round(total("recovery_less"), 1),
         "no_damage_uptime": max([m.get("no_damage_uptime", 0) for m in mods] + [0]),
         "mana": mana,
         "debuffs": debuffs,

@@ -29,6 +29,7 @@
 
 ## Save what you learned
 
+What the owner has made, still holds or sold: `python tools/my_listings.py show --crafts`. Read it before advising the next batch.
 When someone starts a batch, save the prediction first (`craft_batches.py plan`); when they report results, `done` it.
 
 A new craft goes into `crafts.json` or `weapon-crafts.json` with its price rows, the item level and mods it needs (`made`)

@@ -7,7 +7,7 @@ function pretend() { // runs in the page before its own script
   const D = window.D = {}, subs = [], files = {};
   const snap = () => ({ docs: Object.entries(D).filter(([k]) => k.startsWith("listings/")).map(([k, v]) => ({ id: k.slice(9), data: () => v })), metadata: { fromCache: false } });
   const events = () => { const h = {}; return { on: (e, f) => h[e] = f, h }; };
-  const db = { collection: () => ({ onSnapshot: f => { subs.push(f); setTimeout(() => f(snap()), 20); } }), doc: k => ({ set: async v => { D[k] = structuredClone(v); subs.forEach(f => f(snap())); } }) };
+  const db = { collection: () => ({ onSnapshot: f => { subs.push(f); setTimeout(() => f(snap()), 20); } }), doc: k => ({ set: async v => { D[k] = structuredClone(v); subs.forEach(f => f(snap())); }, delete: async () => { delete D[k]; subs.forEach(f => f(snap())); } }) };
   const desktop = { app: { dock: { setIcon: async () => {} } }, os: { homedir: async () => "C:\\U" },
     fs: { mkdir: async () => {}, readFile: async k => { if (!(k in files)) throw Error("ENOENT"); return files[k]; }, exists: async k => k in files || /csc/.test(k), writeFile: async (k, v) => { files[k] = v; }, rm: async k => { delete files[k]; } },
     childProcess: { spawn: exe => { const out = events(), me = events(); setTimeout(() => {
@@ -26,7 +26,7 @@ function pretend() { // runs in the page before its own script
   await page.addInitScript(pretend);
   await page.goto("http://page.test/");
   const saved = name => page.evaluate(n => Object.values(D).find(r => r.name === n), name), copy = t => page.evaluate(t => window.copy(t), t);
-  const check = async (items, end) => { await page.click("#start"); await page.waitForSelector("#all:not([hidden])"); for (const i of items) await copy(i); const lead = await page.textContent("#lead"); await page.click(end); await page.waitForSelector("#start:not([hidden])"); return lead; };
+  const check = async (items, end, from = "#start") => { await page.click(from); await page.waitForSelector("#some:not([hidden])"); for (const i of items) await copy(i); const lead = await page.textContent("#lead"); await page.click(end); await page.waitForSelector("#start:not([hidden])"); return lead; };
   const pass = name => console.log("PASS " + name);
 
   const lead = await check([item("Doom Veil", "~b/o 12 divine"), item("Rune Crown", "~b/o 40 chaos"), item("Grim Peak"), item("Doom Veil", "~b/o 12 divine")], "#all");
@@ -43,9 +43,18 @@ function pretend() { // runs in the page before its own script
 
   await page.click('summary:has-text("Grim Peak")'); await page.fill("details[open] input[type=text]", "3 divine"); await page.keyboard.press("Enter");
   await page.waitForFunction(() => Object.values(D).find(r => r.name === "Grim Peak").price?.typed);
-  await page.click("#f-unseen"); await page.click("summary"); await page.click('details button:text-is("Sold")');
+  await page.click("#f-ask"); await page.click("summary"); await page.click('details button:text-is("Sold")');
   assert.equal((await saved("Rune Crown")).state, "sold");
   pass("a price can be typed in and an item marked sold");
+
+  const upgraded = item("Gale Song", "~b/o 30 divine").replace("+88", "+120");
+  await check([item("Gale Song")], "#some", "#make"); assert.equal((await saved("Gale Song")).state, "making"); assert.equal((await saved("Doom Veil")).state, "listed");
+  await page.click("#f-making"); await page.click('summary:has-text("Gale Song")'); await page.fill('details[open] input[id^="Cost"]', "2 divine"); await page.keyboard.press("Enter");
+  await page.waitForFunction(() => Object.values(D).find(r => r.name === "Gale Song").cost);
+  await check([upgraded], "#some");
+  const rows = await page.evaluate(() => Object.values(D).filter(r => r.name === "Gale Song").map(r => [r.state, r.craft, r.cost.amount, r.price.amount]));
+  assert.deepEqual(rows, [["listed", true, 2, 30]]);
+  pass("a craft moves from being made to listed as one row and keeps its cost");
 
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 380); assert.deepEqual(errors, []);
   pass("fits a phone, with no script error");

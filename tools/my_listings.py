@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""The seller's own items for sale: what is up, at what price, for how long, and what became of the rest.
+"""The seller's own items: what is being made, what is for sale at what price and for how long, and what became of the rest.
 
   python tools/my_listings.py save <file>        keep a copy of the My listings page's list. The file: the page's `listings`
         collection, a JSON object per line, as the artifact tool db_list writes it with as_file
-  python tools/my_listings.py show [--state listed|unseen|sold|removed|all]        the newest saved list, dearest first
+  python tools/my_listings.py show [--state listed|making|check|unseen|sold|removed|all] [--crafts]        the newest saved list,
+        dearest first; --crafts: only what the seller made, in every state
   python tools/my_listings.py item <number or part of the name>        one item's own text, as the game copied it. What such items ask:
         python tools/my_listings.py item 3 | python tools/listings.py value --item -
 
 The seller fills the page by copying items in game (projects/my-listings/README.md). Nothing here asks the trade site.
-"unseen" means missing from the last full check. It isn't "sold": only the seller's own mark says sold, and that mark holds
-no sale price, only the last ask. Copies are kept in the private folder (sales/my-listings/). Stdlib only.
+"check" is what older notes say, not confirmed by a copy yet. "unseen" means missing from the last full check. Neither is "sold":
+only the seller's own mark or their sales history says that. A cost is what the seller gave; without one it is unknown. Copies are kept in the private folder (sales/my-listings/). Stdlib only.
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
 from prices import Book  # noqa: E402
 
-STATES = ["listed", "unseen", "sold", "removed"]
+STATES = ["listed", "making", "check", "unseen", "sold", "removed"]
 UNIT = {"divine": "d", "chaos": "c", "exalted": "e"}
 NEEDED = ("name", "text", "state", "first", "seen", "prices", "count")
 OLD = timedelta(hours=24)  # after this the list may no longer be what is for sale
@@ -62,9 +63,9 @@ def when(iso: str) -> datetime:
     return datetime.fromisoformat(iso.replace("Z", "+00:00"))
 
 
-def divines(row: dict, book: Book) -> float | None:
-    """One copy's ask in divines at the newest saved rates. None: no price, or a currency without a saved rate."""
-    p = row.get("price") or {}
+def divines(row: dict, book: Book, what: str = "price") -> float | None:
+    """One copy's ask (or "cost", or "sale") in divines at the newest saved rates. None: not known, or a currency without a saved rate."""
+    p = row.get(what) or {}
     if p.get("amount") is None:
         return None
     try:
@@ -94,21 +95,34 @@ def cmd_save(a) -> None:
 def cmd_show(a) -> None:
     at, rows = newest()
     book, now = Book(), datetime.now(timezone.utc)
-    picked = [x for x in ordered(rows, book) if a.state in ("all", x[1]["state"])]
+    state = a.state or ("all" if a.crafts else "listed")
+    picked = [x for x in ordered(rows, book) if state in ("all", x[1]["state"]) and (x[1].get("craft") or not a.crafts)]
     for n, r, d in picked:
         days = ((when(r["ended"]) if r.get("ended") else now) - when(r["first"])).total_seconds() / 86400
+        up = "           " if r["state"] in ("making", "check") or r.get("loose") else f"{days:5.1f} days "
         ask = "no price" if not r.get("price") else r["price"]["text"] + (" (typed in)" if r["price"].get("typed") else "")
-        print(f"{n:3}  {'' if d is None else f'{d:.2f} div':>11}  {ask:22} {r['state']:8} {days:5.1f} days  {r['name']}"
+        print(f"{n:3}  {'' if d is None else f'{d:.2f} div':>11}  {ask:22} {r['state']:8} {up} {r['name']}"
               + (f", {r['base']}" if r.get("base") else "") + (f"  x{r['count']}" if r["count"] > 1 else ""))
+        more = [f"{label} {r[k]['text']}" for k, label in (("sale", "sold for"), ("cost", "cost")) if r.get(k)]
+        if r.get("craft") and not r.get("cost"):
+            more.append("cost unknown")
+        sale, cost = divines(r, book, "sale"), divines(r, book, "cost")
+        if sale is not None and cost is not None:
+            more.append(f"profit {sale - cost:+.2f} div")
+        if more or r.get("note"):
+            print("       " + ". ".join([", ".join(more)] * bool(more) + ([r["note"]] if r.get("note") else [])))
         if len(r["prices"]) > 1:
             print("       asked before: " + ", ".join(p["text"] for p in r["prices"][:-1]))
-    known = [(d, r["count"]) for _, r, d in picked if d is not None]
-    print(f"\n{len(picked)} {'items' if a.state == 'all' else a.state}; asks add up to {sum(d * c for d, c in known):.2f} div"
-          + (f", without {len(picked) - len(known)} that have no price or no saved rate" if len(known) < len(picked) else ""))
+    here = [(r, d) for _, r, d in picked if r["state"] == "listed"]
+    known = [d * r["count"] for r, d in here if d is not None]
+    sales = [d * r["count"] for _, r, _ in picked if (d := divines(r, book, "sale")) is not None]
+    print(f"\n{len(picked)} items" + (f"; {len(here)} listed, asks add up to {sum(known):.2f} div" if here else "")
+          + (f", without {len(here) - len(known)} that have no price or no saved rate" if len(known) < len(here) else "")
+          + (f"; {len(sales)} sales add up to {sum(sales):.2f} div" if sales else ""))
     print(f"list copied from the page {at:%Y-%m-%d %H:%MZ}. Days count from the first copy, so an item may have been up longer.")
     if rows and now - max(when(r["seen"]) for r in rows) > OLD:
         print("OLD: nothing was copied in game for over a day, so some of these may be gone. Read the page again, or ask for a new check.")
-    print("Asks aren't sales, and \"unseen\" isn't sold.")
+    print("Asks aren't sales. \"check\" (last known) and \"unseen\" are neither listed nor sold until the seller confirms.")
 
 
 def cmd_item(a) -> None:
@@ -123,7 +137,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("save"); p.add_argument("file"); p.set_defaults(f=cmd_save)
-    p = sub.add_parser("show"); p.add_argument("--state", choices=[*STATES, "all"], default="listed"); p.set_defaults(f=cmd_show)
+    p = sub.add_parser("show"); p.add_argument("--state", choices=[*STATES, "all"], help="listed, unless --crafts is given"); p.add_argument("--crafts", action="store_true"); p.set_defaults(f=cmd_show)
     p = sub.add_parser("item"); p.add_argument("which"); p.set_defaults(f=cmd_item)
     a = ap.parse_args()
     a.f(a)
