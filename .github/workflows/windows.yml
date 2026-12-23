@@ -1,0 +1,28 @@
+# check.py and every quick test suite on Windows with the oldest Python we promise, which is how an owner's copy often runs.
+name: windows
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11" # the oldest version governance/setup.md promises
+      - run: pip install -q -r tools/requirements.txt
+      - run: python tools/setup_toolkit.py
+      - run: python tools/check.py
+      - run: python tools/tests/run.py quick

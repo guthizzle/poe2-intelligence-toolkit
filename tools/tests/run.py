@@ -16,7 +16,7 @@ left out there, and the last lines say how many. With --all-data it runs and fai
 The video suites need `pip install -r tools/tests/requirements.txt` and the tesseract program.
 A suite fails when it exits with an error, runs no tests, or skips any: a missing package must not look like a pass.
 The browser suite needs node with playwright and its Chromium.
-GitHub runs quick, video and browser on every change, and pob when the PoB files change. It can't run local, so run that before
+GitHub runs quick (on Windows too), video and browser on every change, and pob when the PoB files change. It can't run local, so run that before
 merging a change to get_build or the MCP server. A new test file goes in SUITES.
 """
 from __future__ import annotations

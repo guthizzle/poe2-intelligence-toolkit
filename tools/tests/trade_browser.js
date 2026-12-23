@@ -33,6 +33,9 @@ const visit = async (page, port, ask) => {
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--no-proxy-server", "--ignore-certificate-errors",
       `--host-resolver-rules=MAP www.pathofexile.com:443 127.0.0.1:${sitePort}, MAP * 127.0.0.1:9, EXCLUDE 127.0.0.1`],
   });
+  // The extension starts on its own time, and a page opened before it listens would go uncounted.
+  const worker = browser.serviceWorkers()[0] || await browser.waitForEvent("serviceworker");
+  while (!(await worker.evaluate(() => chrome.webRequest?.onCompleted.hasListeners()))) await new Promise((r) => setTimeout(r, 50));
   console.log("ready");
   require("readline").createInterface({ input: process.stdin }).on("line", async (line) => {
     const page = await browser.newPage();
