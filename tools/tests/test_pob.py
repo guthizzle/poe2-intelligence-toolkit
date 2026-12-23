@@ -6,6 +6,7 @@
 import contextlib
 import io
 import os
+import re
 import signal
 import sys
 import tempfile
@@ -111,6 +112,24 @@ class Loadouts(unittest.TestCase):
         for call in (lambda: self.pob.eval(add=[999999999]), lambda: self.pob.swap(remove=[999999999])):
             with self.assertRaisesRegex(PobError, "no passive with id 999999999"):
                 call()
+
+
+class FullChannel(unittest.TestCase):
+    def test_flameblast_is_counted_at_all_its_stages_unless_the_file_says_how_many(self):
+        raw = BUILD.read_text(encoding="utf-8")
+        got = {}
+        with tempfile.TemporaryDirectory() as folder, Pob() as pob:
+            for stages in ("", "1", "10"):
+                blast = ' '.join(['<Gem nameSpec="Flameblast" level="20" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1"',
+                                  f'skillStageCount="{stages}"' if stages else "", "/>"])
+                file = Path(folder) / f"stages{stages}.xml"
+                file.write_text(re.sub(r'<Gem nameSpec="Spark"[^>]*/>', blast, raw), encoding="utf-8")
+                pob.load(file)
+                got[stages] = pob.loadout("Endgame (lvl 90)")["base"]
+        self.assertGreater(got[""]["dps"], 0)
+        self.assertAlmostEqual(got[""]["dps"], got["10"]["dps"], delta=got["10"]["dps"] * 0.001)
+        self.assertNotAlmostEqual(got[""]["dps"], got["1"]["dps"], delta=1)   # one stage is quicker, ten hit harder
+        self.assertGreater(got[""]["crit_multi"], 1)
 
 
 class Trouble(unittest.TestCase):

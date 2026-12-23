@@ -93,6 +93,27 @@ class Making(unittest.TestCase):
         _, warnings = mb.make(plan, self.dir / "typed.xml")
         self.assertEqual(["6.7%" in w for w in warnings if "typed line" in w], [True])
 
+    def test_a_spectre_is_bound_to_its_monster_and_comes_back(self):
+        plan = copy.deepcopy(mb.EXAMPLE)
+        plan["loadouts"][0]["skills"].append({"gems": [{"name": "Spectre: {0}", "minion": "Blood Elemental", "level": 20}], "full_dps": True})
+        out = self.dir / "spectre.xml"
+        _, warnings = mb.make(plan, out)
+        self.assertEqual([w for w in warnings if "no gem" in w], [])
+        gem = next(s["gems"][0] for s in mb.plan_of(out)["loadouts"][0]["skills"] if s["gems"][0]["name"].startswith("Spectre"))
+        self.assertEqual(gem["minion"], mb.minion_id("Blood Elemental"))
+        with self.assertRaisesRegex(mb.BadPlan, "no spectre"):
+            mb.minion_id("No Such Monster")
+
+    def test_the_stage_a_skill_is_let_go_at_is_kept(self):
+        plan = copy.deepcopy(mb.EXAMPLE)
+        plan["loadouts"][0]["skills"][0]["gems"] = [{"name": "Flameblast", "level": 5, "stages": 10}]
+        out = self.dir / "stages.xml"
+        mb.make(plan, out)
+        self.assertIn(10, [s["gems"][0].get("stages") for s in mb.plan_of(out)["loadouts"][0]["skills"]])
+
+    def test_a_choice_with_no_name_is_passed_over(self):
+        self.assertEqual(mb.options({"options": {"1": {}, "2": {"name": "Sun Clan Relic", "effectId": 5, "stats": {}}}}), {5: "Sun Clan Relic"})
+
     def test_two_options_with_one_name_are_told_apart(self):
         plan = copy.deepcopy(mb.EXAMPLE)
         name = "Goddess of Justice: 30% increased Life Recovery from Flasks"

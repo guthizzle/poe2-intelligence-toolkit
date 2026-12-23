@@ -325,5 +325,16 @@ class Buttons(unittest.TestCase):
         self.assertIn("(cooldown 2.5 s)", out[0]["what"])
 
 
+class KnownMisses(unittest.TestCase):
+    def test_a_known_miss_with_no_numbers_still_gives_its_correction(self):
+        row = {"id": "PV-9", "skill": "Late Skill", "basis": "pob-source", "status": "known-miss", "pob": None, "game": None, "unit": "dps", "correction": "Count its stages."}
+        view = {"sources": [{"name": "Late Skill", "dps": 1}], "groups": [], "items": []}
+        out = bc.Findings()
+        with mock.patch.object(bc.ledger, "rows", lambda kind: [row] if kind == "predictions" else []), mock.patch.object(bc, "supplies", lambda _: ""):
+            bc.assumption_checks("Late", {"dps": 1}, view, out)
+        self.assertEqual([f["id"] for f in out], ["assumption:pv-9@late"])
+        self.assertTrue(out[0]["what"].endswith("measurement: Count its stages."), out[0]["what"])
+
+
 if __name__ == "__main__":
     unittest.main()

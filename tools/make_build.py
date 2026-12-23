@@ -29,6 +29,8 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
              "weapon_set": 1 or 2 ties a group to that set.
              "gems" can be one line too: "Galvanic Rounds 20/20 + Rapid Attacks II" (level, then quality).
              A gem can be {"name", "level", "quality", "corrupted": true, "corrupt_level": 1} too.
+             "stages": 10 is the stage a channelled skill is let go at: PoB's own window counts one without it.
+             A spectre is {"name": "Spectre: {0}", "minion": "Blood Elemental"}, a tamed beast "Companion: {0}" with its "minion".
              A skill that a passive or an item gives needs "from": the passive's name or the item's slot. The weapon's own attack
              (Parry, Bow Shot) with supports in it: "from": "Weapon 1 attack", and PoB's "id" for it where weapons share the name.
   items      {"Helmet": {"base": "Soaring Mask", "mods": ["+150 to maximum Life"], "runes": ["..."]},
@@ -69,7 +71,7 @@ from pob_headless import Pob, PobError, level_in  # noqa: E402
 CAMPAIGN_DONE = 65     # level by which every quest reward is in
 REWARD_PICKS = ("Fire Tattoo of Ngamahu", "Cold Tattoo of Tasalio", "Lightning Tattoo of Tawhoa", "Kaom's Lesson", "Venom Draught of Stone", "Kabala Clan Relic")
 ATTRIBUTES = {"str": "strNodes", "dex": "dexNodes", "int": "intNodes"}
-GEM_KEYS = {"name", "level", "quality", "corrupted", "corrupt_level"}
+GEM_KEYS = {"name", "level", "quality", "corrupted", "corrupt_level", "minion", "stages"}
 SETS = {1: "weapon_set_1", 2: "weapon_set_2"}
 KEYS = {"name", "like", "without", "passives", *SETS.values(), "attributes", "skills", "items", "active", "jewels", "config", "custom"}
 GEM = re.compile(r"(?P<name>.+?)(?: (?P<level>\d+)(?:/(?P<quality>\d+))?)?")   # "Spiral Volley 20/20"
@@ -336,6 +338,15 @@ def skill_id(gem: str, part: int = 1) -> str:
     return ids[min(part, len(ids)) - 1]
 
 
+def minion_id(monster: str) -> str:
+    """PoB's id for a monster that a Spectre or Companion gem is bound to, from its name or that id."""
+    text = (tree_path.obtainable.POB / "Data" / "Spectres.lua").read_text(encoding="utf-8")
+    found = [i for i, name in re.findall(r'^minions\["([^"]+)"\] = \{\n\tname = "([^"]+)"', text, re.M) if monster in (i, name)]
+    if not found:
+        raise BadPlan(f"no spectre or companion monster called {monster!r} in PoB")
+    return found[0]
+
+
 def text_of(value) -> tuple[str, str]:
     """(PoB's attribute for a setting of this type, its text)."""
     if isinstance(value, bool):
@@ -448,6 +459,17 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
                               quality=str(gem.get("quality", first.get("quality", 0))), enabled="true", enableGlobal1="true", enableGlobal2="true",
                               count="1", corrupted=str(bool(gem.get("corrupted"))).lower(),
                                      corruptLevel=str(gem.get("corrupt_level", 0)))
+                if gem.get("stages"):
+                    node.set("skillStageCount", str(gem["stages"]))
+                if gem.get("minion"):
+                    monster = minion_id(gem["minion"])
+                    node.set("skillMinion", monster)
+                    kind = "BeastCompanion" if gem["name"].startswith("Companion") else "Spectre"
+                    own = "SummonBeast" if kind == "BeastCompanion" else "SummonSpectre"   # PoB finds these two by id, not by name
+                    node.set("gemId", f"Metadata/Items/Gems/SkillGem{own}")
+                    node.set("variantId", own)
+                    if not any(b.get("id") == monster for b in root.find("Build").iterfind(kind)):
+                        ET.SubElement(root.find("Build"), kind, id=monster)
                 if first.get("from"):
                     node.set("skillId", g.get("id") or skill_id(gem["name"]))  # else PoB makes a second group for it and drops this one
                 if first.get("stat_set"):
@@ -506,7 +528,9 @@ def plan_of(build: Path, loadout: str | None = None) -> dict:
 
         def group(s: ET.Element) -> dict:
             gems = [{"name": g.get("nameSpec"), "level": int(g.get("level")), "quality": int(g.get("quality")), "corrupted": g.get("corrupted") == "true",
-                     **({"corrupt_level": int(g.get("corruptLevel"))} if g.get("corruptLevel", "0") not in ("0", "nil") else {})}
+                     **({"corrupt_level": int(g.get("corruptLevel"))} if g.get("corruptLevel", "0") not in ("0", "nil") else {}),
+                     **({"stages": int(g.get("skillStageCount"))} if (g.get("skillStageCount") or "").isdigit() else {}),
+                     **({"minion": g.get("skillMinion")} if g.get("skillMinion") and g.get("nameSpec", "").startswith(("Spectre", "Companion")) else {})}
                     for g in s.iterfind("Gem") if g.get("enabled") == "true"]
             g = {"gems": gems, "full_dps": s.get("includeInFullDPS") == "true", "part": int(s.get("mainActiveSkill")) if (s.get("mainActiveSkill") or "").isdigit() else 1, "label": s.get("label") or ""}
             if s.get("groupCount"):
@@ -629,19 +653,22 @@ def shorten(plan: dict) -> dict:
 
 def missing(pob: Pob, x: dict) -> list[str]:
     """What the plan asked for that PoB didn't take."""
+    def plain(name: str) -> str:
+        return re.sub(r"^(?:Summon )?(Spectre|Companion)\b.*", r"\1", name)   # PoB puts the monster's name in, or "Summon" before it
+
     seen, out = pob.view(), []
     groups = list(seen["groups"])
     for i, g in enumerate(x.get("skills", [])):
-        asked = [gem["name"] for gem in gems_of(g)]
+        asked = [plain(gem["name"]) for gem in gems_of(g)]
         # PoB moves the groups that a passive or an item gives, so find each by its skill
-        group = next((h for h in groups if h["gems"] and h["gems"][0]["name"] == asked[0] and (h.get("source") or not g.get("from"))), None)
+        group = next((h for h in groups if h["gems"] and plain(h["gems"][0]["name"]) == asked[0] and (h.get("source") or not g.get("from"))), None)
         if group is None:
             out.append(f"{g['from']} gives no skill called {asked[0]!r}" if g.get("from") else f"no gem called {asked[0]!r}")
             continue
         groups.remove(group)
         if i == 0 and not group["main"]:
             out.append(f"PoB doesn't take {asked[0]!r} as the main skill: it must be a gem, not a skill something gives")
-        got = {gem["name"] for gem in group["gems"] if not gem.get("error")}
+        got = {plain(gem["name"]) for gem in group["gems"] if not gem.get("error")}
         out += [f"no gem called {name!r}, or it needs \"from\" because a passive or an item gives it" for name in asked if name not in got]
     slots = {i["slot"] for i in seen["items"] or []}
     out += [f"nothing could be put in {slot!r}" for slot in x.get("items", {}) if slot not in slots]
