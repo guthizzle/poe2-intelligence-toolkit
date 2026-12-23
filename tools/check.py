@@ -158,6 +158,11 @@ def check_ledgers(raw: dict, srt: dict, curated: dict) -> None:
 
     problems.extend(ledger.problems())
     warnings.extend(ledger.problems(own=True))
+    import records  # stdlib only
+
+    gone = records.lost()
+    if gone:
+        warnings.append(f"{len(gone)} saved rows were changed or vanished in the private folder: python tools/records.py lost")
     led = ROOT / "ledgers"
     check_folder(led, None, summary_col=False)
     pms = check_folder(led / "postmortems", "postmortem")

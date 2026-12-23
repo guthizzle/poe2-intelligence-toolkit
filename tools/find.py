@@ -461,15 +461,10 @@ def node_text(name: str) -> str:
 
 def node_summary(name: str) -> str:
     """What the PoB runs in ledgers/pob-deltas.jsonl say about one passive, without printing the rows."""
-    own, summed = ledger_files("pob-deltas"), ROOT / "data" / "passive-weights" / "weights.jsonl"
-    want, rows = name.lower(), []
-    files = [*own, *paths.parts(summed)]
-    for path in files:
-        for line in open(path, encoding="utf-8"):
-            if want in line.lower():
-                r = json.loads(line)
-                if r["name"].lower() == want:
-                    rows.append(r)
+    import records as saved  # noqa: E402
+    summed = ROOT / "data" / "passive-weights" / "weights.jsonl"
+    files = ledger_files("pob-deltas") or paths.parts(summed)
+    rows = [*saved.rows("pob-deltas", name=name), *(r for _, r in jsonl("data/passive-weights/weights.jsonl") if r["name"].lower() == name.lower())]
     if not rows:
         return f"no PoB runs for a passive called {name!r}" if files else "no PoB runs are saved in this copy"
     import weights_carry  # noqa: E402

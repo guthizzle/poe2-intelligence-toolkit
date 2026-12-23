@@ -11,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import find  # noqa: E402
+import records  # noqa: E402
 import tree_weights as tw  # noqa: E402
 import weights_carry as wc  # noqa: E402
 
@@ -63,8 +64,8 @@ class Counts(unittest.TestCase):
                 mock.patch.object(tw, "context_tags", return_value=CONTEXT), mock.patch.object(tw.Tree, "_nodes", {}, create=True):
             got = tw.Estimator({}, rows).node_rows
             self.assertEqual({k: [x[0] for x in v] for k, v in got.items()}, {"1": [1, 1, 1], "3": [0.5]})
-            with mock.patch.object(find.paths, "parts", side_effect=lambda f: [f] if "deltas" in str(f) else []), \
-                    mock.patch("builtins.open", mock.mock_open(read_data="\n".join(map(json.dumps, rows)))):
+            with mock.patch.object(find, "ledger_files", return_value=[Path("x")]), mock.patch.object(find, "jsonl", return_value=[]), \
+                    mock.patch.object(records, "rows", side_effect=lambda _, /, name: [r for r in rows if r["name"] == name]):
                 self.assertIn("OLD: all", find.node_summary("node 2"))
                 self.assertNotIn("OLD", find.node_summary("node 1"))
 

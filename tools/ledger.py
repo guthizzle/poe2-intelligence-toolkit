@@ -34,6 +34,7 @@ from pathlib import Path
 
 import known_by
 import paths
+import records
 from prices import LEAGUE, snapshots, this_league
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -154,23 +155,25 @@ def none_yet(name: str) -> str:
 
 
 def rows(name: str, own: bool | None = None) -> list[dict]:
-    """Every row; with own, only yours (True) or only the toolkit's (False)."""
-    out, shipped = [], set()
-    for mine in (False, True):
-        if own is not None and mine != own:
-            continue
-        found = (x for p in files(name) if (p.parent != DIR) == mine for x in p.read_text(encoding="utf-8").splitlines())
-        for n, line in enumerate(found, 1):
-            if line.strip():
-                try:
-                    r = json.loads(line) | {"_line": n}
-                except ValueError as e:
-                    r = {"_line": n, "_error": str(e)}
-                if not mine:
-                    shipped.add(r.get("id"))
-                elif r.get("id") in shipped:  # a combo of yours that was shared
-                    continue
-                out.append(r)
+    """Every row; with own, only yours (True) or only the toolkit's (False). Yours come from the database (tools/records.py)."""
+    shipped = _lines([DIR / f"{name}.jsonl"])
+    if own is False:
+        return shipped
+    mine = records.rows(name, own=True) if path(name) == paths.private("ledgers", f"{name}.jsonl") else _lines(paths.parts(path(name)))
+    if own:
+        return mine
+    ids = {r.get("id") for r in shipped}   # a combo of yours that was shared counts once
+    return shipped + [r for r in mine if r.get("id") not in ids]
+
+
+def _lines(files: list[Path]) -> list[dict]:
+    out = []
+    for n, line in enumerate((x for p in files if p.is_file() for x in p.read_text(encoding="utf-8").splitlines()), 1):
+        if line.strip():
+            try:
+                out.append(json.loads(line) | {"_line": n})
+            except ValueError as e:
+                out.append({"_line": n, "_error": str(e)})
     return out
 
 

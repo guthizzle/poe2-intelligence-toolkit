@@ -29,4 +29,4 @@ tables and the folder structure first and approved them the same day.
   before: most of their time goes to starting up and checking the version. One row by name comes back in 1 to 3 ms.
 - A new data file needs a row in `SETS` in `tools/db.py` and a table in `schema/game.sql`. A test compares them.
 - The built files stay in `data/` for now, because `tools/find.py` shows a place in them and the pages made from them are read by people.
-- Still to come: `db/records.sqlite` for prices, verdicts, combos, gaps and jobs, filled from the private folder.
+- What agents save has its own database: decision 0031.

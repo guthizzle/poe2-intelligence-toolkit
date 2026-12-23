@@ -26,7 +26,6 @@ a gap was closed opens it again.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import datetime as dt
 import json
 import os
@@ -36,6 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
+import records  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 REPEAT_AT = 2
@@ -54,11 +54,7 @@ def _file(folder: str, row: dict) -> None:
 
 def _filed(folder: str) -> list[dict]:
     """Every report in a private folder, the oldest first."""
-    found = []
-    for text in paths.texts(paths.private(folder).glob("*.json")).values():
-        with contextlib.suppress(ValueError):
-            found.append(json.loads(text))
-    return sorted(found, key=lambda r: r["at"])
+    return sorted((r for r in records.rows(folder) if "_error" not in r), key=lambda r: r["at"])
 
 
 def _closed(pr: str | None, why: str | None) -> str:

@@ -101,7 +101,12 @@ def problems(row: dict) -> list[str]:
 
 
 def saved_rows() -> list[dict]:
-    return [r for p in sorted(prices.PRICES.glob("*/listings.*tsv")) for r in rows_of(p, COLUMNS)]
+    """Every look at every listing, from the database (tools/records.py)."""
+    found = sorted(prices.saved("listings").items())
+    for path, rows in found:
+        if rows and list(rows[0]) != COLUMNS:
+            sys.exit(f"{path}: columns must be {', '.join(COLUMNS)}")
+    return [r for _, rows in found for r in rows]
 
 
 def stats_of(row: dict) -> dict[str, float]:

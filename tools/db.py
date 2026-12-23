@@ -411,10 +411,35 @@ def tables(con: sqlite3.Connection) -> list[tuple[str, int]]:
     return [(n, con.execute(f'select count(*) from "{n}"').fetchone()[0]) for n in names]
 
 
-def about(table: str) -> str:
+def about(table: str, schema: Path | None = None) -> str:
     """The sentence above a table in its schema."""
-    m = re.search(rf'((?:^-- .*\n)+)CREATE TABLE "{re.escape(table)}"', (SCHEMA / "game.sql").read_text(encoding="utf-8"), re.M)
+    m = re.search(rf'((?:^-- .*\n)+)CREATE TABLE "{re.escape(table)}"', (schema or SCHEMA / "game.sql").read_text(encoding="utf-8"), re.M)
     return m[1].splitlines()[0][3:] if m else ""
+
+
+def show_query(con: sqlite3.Connection, query: str, limit: int) -> None:
+    con.execute("pragma query_only = on")
+    try:
+        cursor = con.execute(query)
+        found = cursor.fetchmany(limit + 1)
+    except sqlite3.Error as e:
+        raise SystemExit(f"{e}. `tables` lists the tables, `tables <name>` the columns of one") from None
+    print("\t".join(d[0] for d in cursor.description or []))
+    print("\n".join("\t".join(text(v).replace("\n", " / ") for v in r) for r in found[:limit]))
+    if len(found) > limit:
+        print(f"... more than {limit} rows; narrow it down or give --limit")
+
+
+def show_tables(con: sqlite3.Connection, schema: Path, table: str | None) -> None:
+    if not table:
+        for name, n in tables(con):
+            print(f"{name:<17} {n:>7,}  {about(name, schema)}")
+        return
+    columns = list(con.execute(f'pragma table_info("{table}")'))
+    if not columns:
+        raise SystemExit(f"no table {table}. The tables: {', '.join(n for n, _ in tables(con))}")
+    example = con.execute(f'select * from "{table}" limit 1').fetchone() or [None] * len(columns)
+    print(about(table, schema), *(f"  {c[1]:<16} {c[2]:<8} {text(v)[:90]!r}" for c, v in zip(columns, example)), sep="\n")
 
 
 def main() -> int:
@@ -432,22 +457,12 @@ def main() -> int:
         build()
         print(f"built   {GAME.relative_to(ROOT).as_posix()} in {time.time() - started:.1f} s: {sum(n for _, n in tables(game())):,} rows")
     elif a.cmd == "sql":
-        cursor = game().execute(a.query)
-        print("\t".join(d[0] for d in cursor.description or []))
-        found = cursor.fetchmany(a.limit + 1)
-        print("\n".join("\t".join(text(v).replace("\n", " / ") for v in r) for r in found[:a.limit]))
-        if len(found) > a.limit:
-            print(f"... more than {a.limit} rows; narrow it down or give --limit")
-    elif a.cmd == "tables" and a.table:
-        columns = list(game().execute(f'pragma table_info("{a.table}")'))
-        if not columns:
-            raise SystemExit(f"no table {a.table}. The tables: {', '.join(n for n, _ in tables(game()))}")
-        example = game().execute(f'select * from "{a.table}" limit 1').fetchone() or [None] * len(columns)
-        print(about(a.table), *(f"  {c[1]:<16} {c[2]:<8} {text(v)[:90]!r}" for c, v in zip(columns, example)), sep="\n")
+        show_query(game(), a.query, a.limit)
+    elif a.cmd == "tables":
+        show_tables(game(), SCHEMA / "game.sql", a.table)
     else:
         ready = current()
-        for name, n in tables(game()):
-            print(f"{name:<17} {n:>7,}  {about(name)}")
+        show_tables(game(), SCHEMA / "game.sql", None)
         print("Up to date." if ready else "It was missing or behind its files, so it has just been built.")
     return 0
 

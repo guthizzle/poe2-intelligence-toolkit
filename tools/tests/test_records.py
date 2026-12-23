@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""The records database (tools/records.py) on a made-up private folder: nothing saved is skipped, counted twice or lost without a word.
+
+  python tools/tests/test_records.py
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
+import records  # noqa: E402
+
+HEAD = {"date": "2026-12-20", "game_version": "1.0.0", "build": "Test build", "evidence": ["R-0001"], "confidence": "likely", "by": "test"}
+
+
+def combo(n: int, claim: str = "It works") -> dict:
+    return {"id": f"C-{n:018d}", **HEAD, "pieces": ["A", "B"], "claim": claim, "result": "works", "why": "it says so"}
+
+
+class Folder(unittest.TestCase):
+    """A private folder of its own; its database lies in it."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name).resolve() / "mine"
+        self.folder.mkdir()
+        for patch in (mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.folder)}),):
+            patch.start()
+            self.addCleanup(patch.stop)
+        records.forget()
+        self.addCleanup(records.forget)
+
+    def save(self, name: str, *rows: dict) -> Path:
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        return path
+
+    def ids(self) -> list[int]:
+        return [int(r["id"][2:]) for r in records.rows("combos", own=True)]
+
+    def lost(self) -> list[tuple[str, str]]:
+        return [(what, key) for _, what, _, key, _, _ in records.lost()]
+
+
+class Saving(Folder):
+    def test_every_agents_file_counts_once(self):
+        self.save("ledgers/combos.jsonl", combo(1))
+        self.save("ledgers/combos.20261223-120000-aaaaaa.jsonl", combo(2))
+        self.assertEqual(self.ids(), [1, 2])
+        self.save("ledgers/combos.20261223-130000-bbbbbb.jsonl", combo(3))
+        self.assertEqual(self.ids(), [1, 2, 3])
+        self.assertEqual(records.sync(), {"new": 0, "lost": 0, "away": False})
+
+    def test_rows_added_to_a_file_later_are_read_in(self):
+        path = self.save("ledgers/combos.20261223-120000-aaaaaa.jsonl", combo(1))
+        self.assertEqual(self.ids(), [1])
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(combo(2)) + "\n")
+        self.assertEqual(self.ids(), [1, 2])
+        self.assertEqual(self.lost(), [])
+
+    def test_a_row_comes_back_as_it_was_saved_and_can_be_searched(self):
+        self.save("ledgers/combos.jsonl", combo(1))
+        row, = records.rows("combos", own=True)
+        self.assertEqual({k: v for k, v in row.items() if k != "_line"}, combo(1))
+        con = records.connect("combos")
+        self.assertEqual(con.execute("select n.value from combo c join note_link n on n.row_id = c.id where c.id = ? and n.kind = 'piece' order by 1", (combo(1)["id"],)).fetchall(),
+                         [("A",), ("B",)])
+        self.assertEqual(records.rows("combos", own=True, result="WORKS"), [row])
+        self.assertEqual(records.rows("combos", own=True, result="broken"), [])
+
+    def test_an_odd_row_is_kept_whole(self):
+        (self.folder / "ledgers").mkdir()
+        (self.folder / "ledgers/combos.jsonl").write_text('{"id": "C-1", "pieces": 7}\nnot json\n' + json.dumps(combo(3)) + "\n", encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()):
+            found = records.rows("combos", own=True)
+        self.assertEqual([r.get("id") for r in found], ["C-1", None, combo(3)["id"]])
+        self.assertIn("_error", found[1])
+
+    def test_several_processes_at_once(self):
+        for n in range(20):
+            self.save(f"ledgers/combos.20261223-1200{n:02d}-aaaaaa.jsonl", combo(n))
+        code = f"import sys; sys.path.insert(0, {str(ROOT / 'tools')!r}); import records; print(len(records.rows('combos', own=True)))"
+        running = [subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(6)]
+        self.assertEqual([p.communicate()[0].strip() for p in running], ["20"] * 6)
+        self.assertEqual(self.ids(), list(range(20)))
+
+
+class Losing(Folder):
+    def test_a_changed_row_is_reported_and_the_old_one_kept(self):
+        self.save("ledgers/combos.jsonl", combo(1), combo(2))
+        self.assertEqual(self.ids(), [1, 2])
+        self.save("ledgers/combos.jsonl", combo(1, "It never worked"), combo(2))
+        self.assertEqual([r["claim"] for r in records.rows("combos", own=True)], ["It never worked", "It works"])
+        self.assertEqual(self.lost(), [("changed", combo(1)["id"])])
+        before, = records.connect().execute("select before from lost").fetchone()
+        self.assertEqual(json.loads(before)["claim"], "It works")
+
+    def test_a_vanished_row_is_reported_and_still_counts(self):
+        self.save("ledgers/combos.jsonl", combo(1), combo(2))
+        self.assertEqual(self.ids(), [1, 2])
+        self.save("ledgers/combos.jsonl", combo(2))
+        self.assertEqual(sorted(self.ids()), [1, 2])
+        self.assertEqual(self.lost(), [("vanished", combo(1)["id"])])
+        self.save("ledgers/combos.jsonl", combo(2), combo(3))
+        self.assertEqual(sorted(self.ids()), [1, 2, 3])
+        self.assertEqual(len(self.lost()), 1, "the same loss was reported twice")
+
+    def test_a_vanished_file_is_reported_and_its_rows_still_count(self):
+        path = self.save("ledgers/combos.20261223-120000-aaaaaa.jsonl", combo(1))
+        self.save("ledgers/combos.jsonl", combo(2))
+        self.assertEqual(sorted(self.ids()), [1, 2])
+        path.unlink()
+        self.assertEqual(sorted(self.ids()), [1, 2])
+        self.assertEqual(self.lost(), [("vanished", combo(1)["id"])])
+        path.write_text(json.dumps(combo(1)) + "\n", encoding="utf-8")
+        self.assertEqual(sorted(self.ids()), [1, 2], "a file that came back was counted twice")
+        self.assertEqual(self.lost(), [], "a file that is back is still called lost")
+
+    def test_moving_rows_to_another_file_loses_nothing(self):
+        path = self.save("ledgers/combos.20261223-120000-aaaaaa.jsonl", combo(1))
+        self.assertEqual(self.ids(), [1])
+        path.unlink()
+        self.save("ledgers/combos.jsonl", combo(1))
+        self.assertEqual((self.ids(), self.lost()), ([1], []))
+
+    def test_a_folder_that_does_not_answer_is_no_loss(self):
+        self.save("ledgers/combos.jsonl", combo(1))
+        place = self.folder.with_name("records.sqlite")
+        with mock.patch.object(records, "_place", lambda: place):
+            self.assertEqual(self.ids(), [1])
+            self.folder.rename(self.folder.with_name("away"))
+            said = io.StringIO()
+            with contextlib.redirect_stderr(said):
+                self.assertEqual(self.ids(), [1])
+            self.assertIn("doesn't answer", said.getvalue())
+            self.folder.with_name("away").rename(self.folder)
+            self.assertEqual(self.lost(), [])
+
+    def test_a_job_file_may_change(self):
+        self.save("jobs/1.json", {"id": "1", "kind": "build", "job": "Test", "started": "now", "finished": None})
+        records.sync()
+        self.save("jobs/1.json", {"id": "1", "kind": "build", "job": "Test", "started": "now", "finished": "later"})
+        self.assertEqual([r["finished"] for r in records.rows("jobs")], ["later"])
+        self.assertEqual(self.lost(), [])
+
+
+class Copies(Folder):
+    def test_a_new_copy_starts_from_the_dated_one_and_notices_what_changed_since(self):
+        self.save("ledgers/combos.jsonl", combo(1), combo(2))
+        records.sync()
+        self.assertTrue(records.snapshot().exists())
+        self.assertIsNone(records.snapshot(), "a second copy the same day")
+        records.forget()
+        (self.folder / "records.sqlite").unlink()
+        self.save("ledgers/combos.jsonl", combo(1))
+        self.assertEqual(sorted(self.ids()), [1, 2])
+        self.assertEqual(self.lost(), [("vanished", combo(2)["id"])])
+
+    def test_only_the_newest_copies_stay_and_nothing_else_is_removed(self):
+        records.sync()
+        place = self.folder / "records/snapshots"
+        for n in range(5):
+            records.snapshot(force=True)
+            for p in place.glob("2*.sqlite"):   # made within one second here
+                p.rename(place / f"2026010{n}-000000-{p.name[-13:-7]}.sqlite") if not p.name.startswith("202601") else None
+        (place / "0-mine.sqlite").write_text("not a copy", encoding="utf-8")
+        records.snapshot(force=True)
+        self.assertEqual(len(list(place.glob("2*.sqlite"))), records.KEPT)
+        self.assertTrue((place / "0-mine.sqlite").exists())
+
+    def test_without_a_working_database_the_files_answer(self):
+        self.save("ledgers/combos.jsonl", combo(1))
+        with mock.patch.object(records, "sync", side_effect=sqlite3.OperationalError("disk full")), contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(self.ids(), [1])
+        self.assertIn("disk full", said.getvalue())
+
+
+class Ids(Folder):
+    def test_an_old_id_shows_every_row_it_can_mean(self):
+        self.save("ledgers/combos.jsonl", combo(5, "Now five"), combo(6, "Now six"))
+        (self.folder / "old-ids").mkdir()
+        (self.folder / "old-ids/a.tsv").write_text(f"old_id\tnamed_in\trow_id\tledger\tclaim\nC-7\tbranch a\t{combo(5)['id']}\tcombos\t\nC-7\tbranch b\t{combo(6)['id']}\tcombos\t\n"
+                                                   "C-8\tbranch b\t\tcombos\tDropped\n", encoding="utf-8")
+        self.assertEqual(records.named("C-7"), [(combo(5)["id"], "Now five", "branch a"), (combo(6)["id"], "Now six", "branch b")])
+        self.assertEqual(records.named("C-8"), [("never merged", "Dropped", "branch b")])
+        self.assertEqual(records.named("C-9"), [])
+
+
+class Schema(unittest.TestCase):
+    def test_every_kind_fits_its_table(self):
+        with contextlib.closing(sqlite3.connect(":memory:")) as con:
+            con.executescript(records.SCHEMA.read_text(encoding="utf-8"))
+            for name, kind in records.KINDS.items():
+                columns = {r[1] for r in con.execute(f'pragma table_info("{kind.table}")')}
+                self.assertLessEqual({*kind.fields.values(), "save", "line", "record"}, columns, name)
+                strict = [r[1] for r in con.execute(f'pragma table_info("{kind.table}")') if r[3] and r[1] not in ("save", "line", "record")]
+                self.assertEqual(strict, [], "a column that refuses a value would lose a saved row")
+
+
+if __name__ == "__main__":
+    unittest.main()

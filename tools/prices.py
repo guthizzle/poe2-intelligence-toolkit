@@ -45,6 +45,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import paths  # noqa: E402
+import records  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PRICES = paths.prices()
@@ -112,8 +113,15 @@ def trade_rows(path: Path) -> list[dict]:
         return list(csv.DictReader(fh, delimiter="\t"))
 
 
+def saved(kind: str) -> dict[Path, list[dict]]:
+    """{file: its rows} for "prices" (poe.ninja), "sales" (trade.tsv), "own-marks", "listings" or "old-prices", from the database (tools/records.py)."""
+    if PRICES == paths.prices():
+        return {paths.private(save): rows for save, rows in records.by_save(kind).items()}
+    return records.read(kind, PRICES)   # prices kept somewhere else
+
+
 def own_marks() -> list[dict]:
-    return [r for p in paths.parts(PRICES / "own.tsv") for r in trade_rows(p)]
+    return [r for rows in saved("own-marks").values() for r in rows]
 
 
 def own_ids() -> set[str]:
@@ -125,8 +133,8 @@ def own_problems() -> list[str]:
     """Marks that hit no saved ask or listing, so that a typo can't pass for a mark."""
     import listings
     asks: dict[tuple, list[str]] = {}
-    for p in PRICES.glob("*/trade.*tsv"):
-        for r in trade_rows(p):
+    for rows in saved("sales").values():
+        for r in rows:
             asks[r["time"], r["key"].lower()] = r["asks"].split()
     ids, out = {r["id"] for r in listings.saved_rows()}, []
     for n, r in enumerate(own_marks(), 1):
@@ -205,23 +213,24 @@ class Book:
         self.seen: dict[str, list[dict]] = {}
         self.left_out: list[tuple[datetime, str, str]] = []  # other leagues' snapshots: (time, folder, leagues)
         self.unnamed: set[str] = set()  # snapshots that don't say which league they are from
-        for folder in sorted(p for p in PRICES.glob("*") if p.is_dir()):
-            if (folder / "prices.tsv").exists():
-                t = captured(folder)
-                named = leagues(folder)
-                if t > self.as_of:
-                    continue
-                if named - {LEAGUE}:
-                    self.left_out.append((t, folder.name, ", ".join(sorted(named - {LEAGUE}))))
-                    continue
-                if not named:
-                    self.unnamed.add(folder.name)
-                self._ninja(folder, t)
+        for file, rows in sorted(saved("prices").items()):
+            folder = file.parent
+            there = (folder / "INDEX.md").exists() or not rows   # else its file vanished, and the rows say when and where they are from
+            t = captured(folder) if there else when(rows[0]["taken_at"])
+            named = leagues(folder) if there else {rows[0]["league"]} - {None}
+            if t > self.as_of:
+                continue
+            if named - {LEAGUE}:
+                self.left_out.append((t, folder.name, ", ".join(sorted(named - {LEAGUE}))))
+                continue
+            if not named:
+                self.unnamed.add(folder.name)
+            self._ninja(folder, rows, t)
         mine: dict[tuple, list[str]] = {}
         for r in own_marks():
             mine.setdefault((r["time"], r["key"].lower()), []).append(r["ask"])
-        for path in sorted(PRICES.glob("*/trade.*tsv")):
-            for r in trade_rows(path):
+        for _, rows in sorted(saved("sales").items()):
+            for r in rows:
                 t = when(r["time"])
                 if t <= self.as_of and r["league"] == LEAGUE:
                     asks, own = r["asks"].split(), []
@@ -238,19 +247,18 @@ class Book:
         if old is None or row["time"] >= old["time"]:
             self.rows[key.lower()] = {**row, "key": key}
 
-    def _ninja(self, folder: Path, t: datetime) -> None:
+    def _ninja(self, folder: Path, rows: list[dict], t: datetime) -> None:
         best: dict[str, dict] = {}
-        with (folder / "prices.tsv").open(encoding="utf-8", newline="") as fh:
-            for r in csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE):
-                if not r["divine"]:
-                    continue
-                key = f"{r['page']}/{r['name']}"
-                row = {"divine": float(r["divine"]), "time": t, "status": "poe.ninja", "asks": [],
-                       "listed": r["listings"], "volume": float(r["volume_divine"] or 0),
-                       "source": f"data/prices/{folder.name}", "note": r["base"]}
-                # A unique has a row per base and corruption: the plain key is the cheapest.
-                if key not in best or row["divine"] < best[key]["divine"]:
-                    best[key] = row
+        for r in rows:
+            if not r["divine"]:
+                continue
+            key = f"{r['page']}/{r['name']}"
+            row = {"divine": float(r["divine"]), "time": t, "status": "poe.ninja", "asks": [],
+                   "listed": r["listings"], "volume": float(r["volume_divine"] or 0),
+                   "source": f"data/prices/{folder.name}", "note": r["base"]}
+            # A unique has a row per base and corruption: the plain key is the cheapest.
+            if key not in best or row["divine"] < best[key]["divine"]:
+                best[key] = row
         for key, row in best.items():
             self._keep(key, row)
 
@@ -374,8 +382,8 @@ def backfill() -> dict[str, list]:
     """{key: [(time, divines, True)]} from data/prices/backfill, the newest file winning a shared day."""
     if not _BACKFILL:
         days: dict[tuple, tuple] = {}
-        for path in sorted((PRICES / "backfill").glob("*.tsv")):
-            for r in trade_rows(path):
+        for _, rows in sorted(saved("old-prices").items()):
+            for r in rows:
                 if r["league"] == LEAGUE:
                     days[r["key"].lower(), r["time"]] = (when(r["time"]), float(r["divine"]), True)
         for (key, _), o in days.items():
@@ -417,7 +425,7 @@ def cmd_show(a) -> None:
 def cmd_add(a) -> None:
     rows = trade_rows(Path(a.file))
     bad = [f"row {i}: {p}" for i, r in enumerate(rows, 1) for p in problems(r)]
-    seen = {(r["time"], r["key"].lower()) for p in PRICES.glob("*/trade.*tsv") for r in trade_rows(p)}
+    seen = {(r["time"], r["key"].lower()) for rs in saved("sales").values() for r in rs}
     for i, r in enumerate(rows, 1):
         if not bad and (r["time"], r["key"].lower()) in seen:
             bad.append(f"row {i}: {r['key']!r} at {r['time']} is already saved; rows are never changed, add a newer one")

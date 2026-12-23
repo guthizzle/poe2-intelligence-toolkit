@@ -1,0 +1,542 @@
+#!/usr/bin/env python3
+"""What agents saved, in one database: prices, listings, verdicts, combos, PoB measurements, gaps, jobs, receipts and the meta.
+
+  python tools/records.py sync [--logs]          read in every save not seen yet, and say if a saved row was changed or vanished
+  python tools/records.py tables [<table>]       the tables, or one table's columns with an example row
+  python tools/records.py sql "<select ...>"     read anything: python tools/records.py sql "select claim from combo where result = 'broken'"
+  python tools/records.py id <old id>            the rows an id means, also one that was renamed
+  python tools/records.py lost                   saved rows that were changed or vanished
+  python tools/records.py accept <n> ... --why "<reason>"     a change that was meant
+
+For tools: `rows(kind)` gives every saved row as it was saved, and `connect(kind)` a connection for a query of your own.
+
+An agent saves with the commands it always used (ledger.py add, prices.py add, gaps.py...). Each writes a file of its own in the
+private folder, so agents never write to one file at once. db/records.sqlite reads those files in: a file is known by name, size, time and
+checksum, so none is skipped or counted twice. The files stay, as the proof and for other copies (decision 0031). Once a day at most, `sync` (setup runs it) puts a
+dated copy of the database beside them (records/snapshots/), so a new copy starts quickly and knows what was there before.
+Without a private folder that answers, the database still does, and says so.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import csv
+import functools
+import hashlib
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import sys
+import tempfile
+import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Callable, NamedTuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
+import paths  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+SCHEMA = ROOT / "schema" / "records.sql"
+FILE = db.FOLDER / "records.sqlite"
+SHIPPED = "toolkit:"          # a save that is a file of this repository, not of the private folder
+GONE = 10**9                  # from this line number on: rows that are no longer in their file
+SNAPSHOT_AFTER, KEPT = 24 * 3600, 3   # seconds between dated copies, and how many stay
+
+
+class Kind(NamedTuple):
+    """One kind of save: where its files are, how they are read, and the table their rows go in."""
+    table: str
+    files: tuple[str, ...]                         # patterns in the private folder
+    fields: dict[str, str]                         # field of a saved row -> column
+    key: tuple[str, ...]                           # the fields that name a row within its kind
+    more: Callable[[dict, str], dict] = lambda row, save: {}          # columns that aren't one field
+    parts: Callable[[dict, str], dict[str, list[tuple]]] = lambda row, save: {}   # table -> rows beside it
+    changes: bool = False                          # its files are rewritten as work goes on, so a change is no loss
+    shipped: str = ""                              # a file of the repository with rows of this kind
+    large: bool = False                            # only read in when asked for
+
+
+def same(*names: str, **renamed: str) -> dict[str, str]:
+    return {**{n: n for n in names}, **renamed}
+
+
+def _notes(**fields: str) -> Callable[[dict, str], dict[str, list[tuple]]]:
+    return lambda row, save: {"note_link": [(row.get("id"), kind, str(v)) for field, kind in fields.items() for v in row.get(field) or []]}
+
+
+def _ledger(name: str, table: str, *fields: str, more=lambda row, save: {}, shipped: str = "", **renamed: str) -> Kind:
+    return Kind(table, (f"ledgers/{name}.jsonl", f"ledgers/{name}.*-*.jsonl"),
+                same("id", "date", "game_version", "build", "confidence", "by", *fields, **renamed), ("id",), more,
+                _notes(evidence="evidence", tags="tag", watch="watch", pieces="piece"), shipped=shipped)
+
+
+def _delta(row: dict, save: str) -> dict:
+    part = lambda name, key: (row.get(name) or {}).get(key)
+    return {"points": part("cost", "points"), "base_dps": part("baseline", "dps"), "base_ehp": part("baseline", "ehp"),
+            "dps_pct": part("delta", "dps_pct"), "ehp_pct": part("delta", "ehp_pct")}
+
+
+def _upgrade(row: dict, save: str) -> dict:
+    return {"dps_pct": (row.get("delta") or {}).get("dps_pct"), "price_page": (row.get("price_key") or {}).get("page"),
+            "price_name": (row.get("price_key") or {}).get("name")}
+
+
+def _search(row: dict, save: str) -> dict:
+    asked, shown = row.get("params") or {}, row.get("rows") or {}
+    out = {"id": f"{save}#{row['line']}", "what": row.get("kind") or "shares", "ascendancy": asked.get("class"), "skill": asked.get("skills"), "sort": asked.get("sort"),
+           "taken_at": (row["taken"].get("captured") or "")[:16] or row["taken"].get("date"), "league": row["taken"].get("league"), "levels": row["taken"].get("level_range")}
+    if row.get("kind") is None:
+        out |= {f"{n}_{w}": v for n in ("life", "es", "ehp", "dps") for w, v in zip(("low", "mid", "high"), shown.get(n) or ())}
+    return out
+
+
+def _counts(row: dict, save: str) -> dict[str, list[tuple]]:
+    me = f"{save}#{row['line']}"
+    if row.get("kind") == "heatmap":
+        return {"meta_node": [(me, int(node), n) for node, n in row["passives"]]}
+    if row.get("kind") == "sorted":
+        r = row["rows"]
+        place = lambda name, i: (r.get(name) or [None] * (i + 1))[i]
+        return {"meta_top": [(me, i + 1, *(place(n, i) for n in ("cls", "level", "life", "es", "ehp", "dps", "skill"))) for i in range(len(r.get("cls") or r.get("level") or []))]}
+    return {"meta_count": [(me, kind, name, n) for kind, found in row.get("dims", {}).items() for name, n in found if n]}
+
+
+KINDS: dict[str, Kind] = {
+    "verdicts": _ledger("verdicts", "verdict", "subject", "kind", "verdict", "lesson", "quote"),
+    "combos": _ledger("combos", "combo", "claim", "result", "why", "pob_commit", shipped="ledgers/combos.jsonl"),
+    "predictions": _ledger("predictions", "prediction", "mechanic", "skill", "pob", "game", "unit", "basis", "status", "correction"),
+    "pob-deltas": _ledger("pob-deltas", "pob_delta", "pob_commit", "build_sha1", "change_kind", "key", "name", "method", more=_delta)._replace(parts=lambda row, save: {}),   # 40,000 rows with the same few notes
+    "stat-prices": _ledger("stat-prices", "upgrade_price", "change", "slot", more=_upgrade),
+    "prices": Kind("price", ("prices/20*/prices.tsv",), same("taken_at", "league", "page", "name", "base", "variant", "corrupted", "divine", "listings", "volume_divine",
+                                                             change_7d_pct="change_7d"), ("page", "name", "base", "variant", "corrupted")),
+    "old-prices": Kind("old_price", ("prices/backfill/*.tsv",), same("time", "divine", "league", key="thing", volume_or_listed="traded"), ("time", "key", "league")),
+    "sales": Kind("sale", ("prices/*/trade.*tsv",), same("time", "status", "listed", "sample", "league", "note", key="thing", asks="price", source="origin"),
+                  ("time", "key", "status", "asks", "sample", "source")),
+    "own-marks": Kind("own_mark", ("prices/own.*tsv",), same("time", "ask", "note", key="thing", id="listing_id"), ("time", "key", "ask", "id")),
+    "listings": Kind("listing_seen", ("prices/*/listings.*tsv",), same("time", "state", "search", "price", "base", "stats", "mods", "league", id="listing_id",
+                                                                       listed="listed_at", ilvl="item_level", source="origin"), ("time", "id", "search")),
+    "meta": Kind("meta_search", ("raw/*poeninja*-meta.jsonl", "raw/*poeninja*-tree.jsonl", "raw/*poeninja-meta.jsonl", "raw/*poeninja-tree.jsonl"),
+                 same(total="characters"), ("kind", "params"), _search, _counts),
+    "creators": Kind("creator_build", ("raw/*poeninja-streamer-builds.jsonl",), {"streamer": "creator", "cls": "ascendancy", "lv": "level", "up": "taken_at", "tier": "tier"},
+                     ("streamer", "cls", "lv", "up")),
+    "old-ids": Kind("old_id", ("old-ids/*.tsv",), same("old_id", "named_in", "row_id", "ledger", "claim"), ("old_id", "named_in", "row_id")),
+    "tool-gaps": Kind("tool_gap", ("tool-gaps/*.json",), same("id", "at", "tool", "needed", "instead", "minutes", job="job_id", closed="closed_by"), ("id", "at")),
+    "web-gaps": Kind("data_gap", ("web-gaps/*.json",), same("id", "at", "had", "by", version="game_version", what="looked_up", source="found_at", target="belongs_in",
+                                                            closed="closed_by"), ("id", "at", "what", "source")),
+    "jobs": Kind("job", ("jobs/*.json",), same("id", "kind", "subject", job="title", started="started_at", commit="commit_id", finished="finished_at", receipt="receipt_id"),
+                 ("id",), changes=True),
+    "receipts": Kind("receipt", ("receipts/*.json",), same("id", "kind", "subject", made="made_at", pob="pob_commit"), ("id",),
+                     lambda row, save: {"commit_id": (row.get("toolkit") or {}).get("commit"), "findings": len(row.get("findings") or [])}),
+    "runs": Kind("run", ("logs/*.jsonl",), same("at", "tool", "args", "exit", "crash", s="seconds"), ("at", "tool", "args"),
+                 lambda row, save: {"job_id": Path(save).stem}, changes=True, large=True),
+}
+
+
+# ---------------------------------------------------------------- the saved files
+def folder() -> Path:
+    return paths.data_dir()
+
+
+def _files(kind: Kind, place: Path | None = None) -> dict[str, tuple[Path, int, int]]:
+    """Every save of a kind: its name -> (file, size, time of change)."""
+    at = place or folder()
+    found = {p.relative_to(at).as_posix(): p for pattern in kind.files for p in at.glob(pattern)}
+    if not place and kind.shipped and (ROOT / kind.shipped).exists():
+        found[SHIPPED + kind.shipped] = ROOT / kind.shipped
+
+    def stat(item: tuple[str, Path]):
+        with contextlib.suppress(OSError):
+            s = item[1].stat()
+            return item[0], (item[1], s.st_size, s.st_mtime_ns)
+        return None
+    with ThreadPoolExecutor(16) as pool:   # a shared folder answers slowly, but many at once
+        return dict(filter(None, pool.map(stat, found.items())))
+
+
+def _parse(name: str, save: str, data: bytes, place: Path | None = None) -> list[dict]:
+    """The rows of one saved file. A line that can't be read stays, marked, because losing it silently would be worse."""
+    words = data.decode("utf-8", errors="replace")
+    if save.endswith(".json"):
+        return [_json(words)]
+    if save.endswith(".tsv"):
+        quoting = {} if name in ("sales", "own-marks", "old-prices") else {"quoting": csv.QUOTE_NONE}   # as each tool writes its own
+        found = list(csv.DictReader(io.StringIO(words, newline=""), delimiter="\t", **quoting))
+        if name == "prices":
+            about = ((place or folder()) / save).with_name("INDEX.md")
+            said = about.read_text(encoding="utf-8") if about.exists() else ""
+            at, league = re.search(r"captured (\d{4}-\d\d-\d\dT\d\d:\d\dZ)", said), re.search(r"economy, ([^,]+), captured", said)
+            return [{**r, "taken_at": at[1] if at else Path(save).parent.name, "league": league[1] if league else None} for r in found]
+        return found
+    found = [_json(x) | ({"_line": n} if name in LEDGERS else {}) for n, x in enumerate(words.split("\n"), 1) if x.strip()]
+    if name == "meta":
+        taken = found[0] if found and found[0].get("_meta") else {}
+        return [{**r, "line": n, "taken": {k: taken.get(k) for k in ("captured", "date", "league", "level_range")}} for n, r in enumerate(found, 1) if not r.get("_meta")]
+    if name == "creators":
+        tiers = {r["streamer"]: r.get("tier") for r in found if r.get("kind") == "creator"}
+        return [{**{k: v for k, v in r.items() if k not in ("ac", "nm")}, "tier": tiers.get(r["streamer"])} for r in found if r.get("kind") == "character"]
+    if name == "runs":
+        return [r for r in found if r.get("kind") == "run"]
+    return found
+
+
+LEDGERS = ("verdicts", "combos", "predictions", "pob-deltas", "stat-prices")
+
+
+def _json(words: str) -> dict:
+    try:
+        row = json.loads(words)
+        return row if isinstance(row, dict) else {"_error": "not an object", "_text": words[:2000]}
+    except ValueError as e:
+        return {"_error": str(e), "_text": words[:2000]}
+
+
+# ---------------------------------------------------------------- the database
+def _open(path: Path) -> sqlite3.Connection:
+    con = sqlite3.connect(path, timeout=60, isolation_level=None, check_same_thread=False)
+    con.execute("pragma synchronous = off")   # it can be filled again from the files
+    return con
+
+
+def _new(place: Path) -> None:
+    """A database to start from: the newest dated copy that fits this version, or an empty one."""
+    place.parent.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(prefix="records.", suffix=".part", dir=place.parent)
+    os.close(handle)
+    try:
+        for old in sorted((folder() / "records" / "snapshots").glob("*.sqlite"), reverse=True):
+            with contextlib.suppress(sqlite3.Error, OSError):
+                shutil.copyfile(old, name)
+                with contextlib.closing(_open(Path(name))) as con:
+                    if con.execute("pragma user_version").fetchone()[0] == version() and con.execute("pragma quick_check").fetchone()[0] == "ok":
+                        break
+        else:
+            Path(name).write_bytes(b"")
+            with contextlib.closing(_open(Path(name))) as con:
+                con.executescript(SCHEMA.read_text(encoding="utf-8"))
+                con.execute(f"pragma user_version = {version()}")
+        with contextlib.closing(_open(Path(name))) as con:
+            con.execute("delete from filled_from")
+            con.execute("insert into filled_from values (?)", (str(folder()),))
+        os.replace(name, place)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(name)
+
+
+@functools.cache
+def version() -> int:
+    """Changes with the schema and with how rows are read, so an older database is filled anew."""
+    return int(hashlib.sha256(SCHEMA.read_bytes() + repr([(n, k[:4]) for n, k in KINDS.items()]).encode()).hexdigest()[:7], 16)
+
+
+_opened: dict[Path, sqlite3.Connection] = {}
+
+
+def _place() -> Path:
+    """This copy's database. A private folder inside the temporary folder is a test's, so its database goes there too."""
+    temp = Path(tempfile.gettempdir()).resolve()
+    return folder() / "records.sqlite" if temp in folder().resolve().parents else FILE
+
+
+def _con() -> sqlite3.Connection:
+    place = _place()
+    if place not in _opened:
+        if not (place.exists() and _fits(place)):
+            _new(place)
+        _opened[place] = _open(place)
+    return _opened[place]
+
+
+def _fits(place: Path) -> bool:
+    with contextlib.suppress(sqlite3.Error), contextlib.closing(_open(place)) as con:
+        return (con.execute("pragma user_version").fetchone()[0] == version()
+                and [f for f, in con.execute("select folder from filled_from")] == [str(folder())])
+    return False
+
+
+def forget() -> None:
+    for con in _opened.values():
+        con.close()
+    _opened.clear()
+
+
+def _insert(con: sqlite3.Connection, kind: Kind, save: str, numbered: list[tuple[int, dict]]) -> None:
+    if not numbered:
+        return
+    names, main, parts = [], [], defaultdict(list)
+    for n, row in numbered:
+        values = {column: _plain(row.get(field)) for field, column in kind.fields.items()}
+        try:
+            more, beside = ({}, {}) if "_error" in row else (kind.more(row, save), kind.parts(row, save))
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as e:   # a row in a shape nobody planned for is kept whole
+            print(f"records.py: line {n} of {save} is kept, but only as a whole ({type(e).__name__}: {e})", file=sys.stderr)
+            more, beside = {}, {}
+        values |= {c: _plain(v) for c, v in more.items()}
+        for table, found in beside.items():
+            parts[table] += [(save, n, *r) for r in found]
+        names = names or [*values]
+        if [*values] != names:
+            values = {c: values.get(c) for c in dict.fromkeys([*names, *values])}
+            names = [*values]
+        main.append((n, values, json.dumps(row, ensure_ascii=False)))
+    db.insert(con, kind.table, ["save", "line", *names, "record"], [(save, n, *(v.get(c) for c in names), record) for n, v, record in main])
+    for table, found in parts.items():
+        db.insert(con, table, [r[1] for r in con.execute(f'pragma table_info("{table}")')], found)
+
+
+def _plain(v):
+    return None if v == "" else json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else v
+
+
+def _key(kind: Kind, row: dict) -> str:
+    return " | ".join(str(_plain(row.get(f)) or "") for f in kind.key) if "_error" not in row else row["_text"][:200]
+
+
+def sync(names: list[str] | None = None, logs: bool = False) -> dict:
+    """Read in every new or changed save. {"new": rows read in, "lost": rows noticed as changed or vanished, "away": folder didn't answer}."""
+    con, out = _con(), {"new": 0, "lost": 0, "away": not folder().is_dir()}
+    if out["away"]:
+        return out
+    for name in names or [n for n, k in KINDS.items() if logs or not k.large]:
+        kind = KINDS[name]
+        now = _files(kind)
+        known = {i: (size, at, gone) for i, size, at, gone in con.execute('select id, size, changed, gone from "save" where kind = ?', (name,))}
+        fresh = [s for s, (_, size, at) in now.items() if known.get(s) != (size, at, 0)]
+        away = [s for s, k in known.items() if s not in now and not k[2]]
+        if not fresh and not away:
+            continue
+        with ThreadPoolExecutor(16) as pool:
+            read = dict(zip(fresh, pool.map(lambda s: _bytes(now[s][0]), fresh)))
+        con.execute("begin immediate")
+        try:
+            _take(con, name, kind, now, read, away, out)
+            con.execute("commit")
+        except BaseException:
+            con.execute("rollback")
+            raise
+    return out
+
+
+def _bytes(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
+def _take(con: sqlite3.Connection, name: str, kind: Kind, now: dict, read: dict, away: list[str], out: dict) -> None:
+    at = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime())
+    missing: list[tuple[str, int, dict, dict | None]] = []   # save, line, row before, the row with its key now
+    keep: dict[str, list[dict]] = defaultdict(list)          # rows gone from a file that is still there
+    for save, data in read.items():
+        if data is None:
+            continue
+        _, size, changed = now[save]
+        sha = hashlib.sha256(data).hexdigest()
+        had = con.execute('select sha256, size, changed, gone from "save" where id = ?', (save,)).fetchone()
+        if had and had[0] == sha:   # another process read it in meanwhile, only its time changed, or a vanished file is back
+            con.execute("delete from lost where save = ? and what = 'vanished' and accepted is null and ?", (save, had[3]))
+            con.execute('update "save" set size = ?, changed = ?, gone = 0 where id = ?', (size, changed, save))
+            continue
+        found = _parse(name, save, data)
+        if had:
+            before = [(n, json.loads(r)) for n, r in con.execute(f'select line, record from "{kind.table}" where save = ? order by line', (save,))]
+            left = Counter(_same(r) for r in found)
+            keyed = {_key(kind, r): r for r in found}
+            for n, row in before:
+                if left[_same(row)] > 0:
+                    left[_same(row)] -= 1
+                elif n >= GONE:   # reported when it vanished
+                    keep[save].append(row)
+                elif not (kind.changes or save.startswith(SHIPPED)):
+                    missing.append((save, n, row, keyed.get(_key(kind, row))))
+            _drop(con, kind, save)
+            out["new"] += max(0, len(found) - len(before))
+        else:
+            out["new"] += len(found)
+        _insert(con, kind, save, list(enumerate(found, 1)))
+        con.execute('insert or replace into "save" values (?, ?, ?, ?, ?, ?, ?, 0)', (save, name, size, changed, sha, len(found), at))
+    for save in away:
+        con.execute('update "save" set gone = 1 where id = ?', (save,))
+        if not (kind.changes or save.startswith(SHIPPED)):
+            missing += [(save, n, json.loads(r), None) for n, r in con.execute(f'select line, record from "{kind.table}" where save = ? order by line', (save,))]
+    elsewhere: dict[str, set[str]] = defaultdict(set)
+    for save, record in con.execute(f'select save, record from "{kind.table}"') if missing else ():
+        elsewhere[_same(json.loads(record))].add(save)
+    for save, n, row, after in missing:
+        if elsewhere[_same(row)] - {save}:   # moved to another file, so nothing is lost
+            if save in away:
+                _drop(con, kind, save, n)
+            continue
+        out["lost"] += 1
+        con.execute("insert into lost (save, kind, key, what, before, after, noticed_at) values (?, ?, ?, ?, ?, ?, ?)",
+                    (save, name, _key(kind, row), "changed" if after else "vanished", json.dumps(row, ensure_ascii=False),
+                     json.dumps(after, ensure_ascii=False) if after else None, at))
+        if not after and save not in away:
+            keep[save].append(row)
+    for save, rows_ in keep.items():   # a vanished row still counts, after the rows its file has now
+        _insert(con, kind, save, list(enumerate(rows_, GONE)))
+
+
+def _same(row: dict) -> str:
+    return json.dumps({k: v for k, v in row.items() if k not in ("_line", "line")}, ensure_ascii=False, sort_keys=True)
+
+
+def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
+    beside = {"meta": ("meta_count", "meta_node", "meta_top")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
+    for table in (kind.table, *beside):
+        con.execute(f'delete from "{table}" where save = ?' + (" and line = ?" if line else ""), (save, line) if line else (save,))
+
+
+# ---------------------------------------------------------------- reading
+def connect(*names: str) -> sqlite3.Connection:
+    """The database with these kinds up to date (all but the logs when none is named)."""
+    if sync(list(names) or None)["away"] and _con().execute('select 1 from "save" limit 1').fetchone():
+        print(f"records.py: the private folder doesn't answer ({folder()}), so this is what was read in before", file=sys.stderr)
+    return _con()
+
+
+def by_save(name: str, where: str = "", args: tuple = ()) -> dict[str, list[dict]]:
+    """Every save of a kind with its rows as they were saved: the toolkit's own file first, then yours, oldest first. `where` is a condition
+    on the table's columns. When the database can't be used (a full disk), the files answer and a condition is ignored, so the caller still checks."""
+    kind = KINDS[name]
+    order = lambda save: (not save.startswith(SHIPPED), not re.fullmatch(r"[^.]*\.\w+", Path(save).name), save)
+    try:
+        con = connect(name)
+        found: dict[str, list[str]] = {s: [] for s, in con.execute('select id from "save" where kind = ?', (name,))}
+        for save, record in con.execute(f'select save, record from "{kind.table}"{" where " + where if where else ""} order by save, line', args):
+            found[save].append(record)
+        return {s: json.loads(f"[{','.join(found[s])}]") for s in sorted(found, key=order)}
+    except (sqlite3.Error, OSError) as e:
+        print(f"records.py: reading {name} from the saved files, because the database can't be used ({e})", file=sys.stderr)
+        now = _files(kind)
+        return {s: _parse(name, s, data) for s in sorted(now, key=order) if (data := _bytes(now[s][0])) is not None}
+
+
+def read(name: str, place: Path) -> dict[Path, list[dict]]:
+    """The same from files kept somewhere else, without the database. place stands for the private folder's own (prices/ for prices)."""
+    kind = KINDS[name]
+    now = _files(kind._replace(files=tuple(p.split("/", 1)[1] for p in kind.files)), place)
+    return {now[s][0]: _parse(name, s, data, place) for s in sorted(now) if (data := _bytes(now[s][0])) is not None}
+
+
+def rows(name: str, /, own: bool | None = None, **wanted) -> list[dict]:
+    """Every saved row of a kind, as it was saved. own: only yours (True) or only the toolkit's (False). wanted: only rows with this
+    value in a field that is a column of the same name, in any case (rows("pob-deltas", name="Giant's Blood"))."""
+    found = by_save(name, " and ".join(f'"{f}" = ? collate nocase' for f in wanted), tuple(wanted.values()))
+    return [r for s, rows_ in found.items() if own is None or own != s.startswith(SHIPPED) for r in rows_
+            if all(str(r.get(f)).lower() == str(v).lower() for f, v in wanted.items())]
+
+
+def lost(con: sqlite3.Connection | None = None) -> list[tuple]:
+    """(n, what, kind, key, save, noticed) of every changed or vanished row nobody has accepted."""
+    return (con or connect()).execute("select n, what, kind, key, save, noticed_at from lost where accepted is null order by n").fetchall()
+
+
+def named(old: str) -> list[tuple[str, str, str]]:
+    """(id now, what it says, where the old id was used) for every row an id can mean. It never picks one."""
+    con = connect(*LEDGERS, "old-ids")
+    says = {"verdict": "subject", "combo": "claim", "prediction": "correction", "pob_delta": "name", "upgrade_price": "change"}
+    find = lambda i: [(i, text) for table, column in says.items() for text, in con.execute(f'select "{column}" from "{table}" where id = ? collate nocase', (i,))]
+    out = [(i, text, "this id") for i, text in find(old)]
+    for now, where, claim in con.execute("select row_id, named_in, claim from old_id where old_id = ? collate nocase", (old,)):
+        out += [(i, text, where) for i, text in find(now)] if now and find(now) else [(now or "never merged", claim or "", where)]
+    where: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for i, text, place in out:
+        if place not in where[i, text]:
+            where[i, text].append(place)
+    return [(i, text, ", ".join(places)) for (i, text), places in where.items()]
+
+
+def snapshot(force: bool = False) -> Path | None:
+    """A dated copy of the database beside the saves, when the newest is a day old. Only the newest few stay: each holds all there is."""
+    place = folder() / "records" / "snapshots"
+    have = sorted(place.glob("*.sqlite"))
+    if not folder().is_dir() or have and not force and time.time() - have[-1].stat().st_mtime < SNAPSHOT_AFTER:
+        return None
+    place.mkdir(parents=True, exist_ok=True)
+    name = f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-{secrets.token_hex(3)}.sqlite"
+    with tempfile.TemporaryDirectory() as tmp:
+        _con().execute("vacuum into ?", (str(Path(tmp) / name),))
+        shutil.copyfile(Path(tmp) / name, place / f"{name}.part")
+    os.replace(place / f"{name}.part", place / name)
+    for old in sorted(place.glob("*.sqlite"))[:-KEPT]:
+        if re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{6}\.sqlite", old.name):
+            with contextlib.suppress(OSError):
+                old.unlink()
+    return place / name
+
+
+# ---------------------------------------------------------------- the command
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("sync", help="read in every save not seen yet")
+    s.add_argument("--logs", action="store_true", help="the job logs too (hundreds of MB the first time)")
+    s.add_argument("--snapshot", action="store_true", help="put a dated copy in the private folder now")
+    t = sub.add_parser("tables", help="the tables, or one table's columns")
+    t.add_argument("table", nargs="?")
+    q = sub.add_parser("sql", help="read anything with a select")
+    q.add_argument("query")
+    q.add_argument("--limit", type=int, default=50, help="rows shown (default 50)")
+    i = sub.add_parser("id", help="the rows an id means, also one that was renamed")
+    i.add_argument("id")
+    sub.add_parser("lost", help="saved rows that were changed or vanished")
+    a_ = sub.add_parser("accept", help="mark a change as meant")
+    a_.add_argument("n", nargs="+", type=int)
+    a_.add_argument("--why", required=True)
+    a = p.parse_args()
+    if a.cmd == "sync":
+        began = time.time()
+        did = sync(logs=a.logs)
+        if did["away"]:
+            raise SystemExit(f"the private folder doesn't answer: {folder()}")
+        made = snapshot(a.snapshot)
+        con = _con()
+        n, = con.execute('select count(*) from "save" where gone = 0').fetchone()
+        print(f"{did['new']:,} new rows read in {time.time() - began:.1f} s; {n:,} saves in all." + (f" Dated copy: records/snapshots/{made.name}" if made else ""))
+        _show_lost(lost(con))   # `lost` and check.py say it with their result; setup must not stop at it
+        return 0
+    if a.cmd == "lost":
+        return _show_lost(lost())
+    if a.cmd == "accept":
+        con = _con()
+        done = sum(con.execute("update lost set accepted = ? where n = ? and accepted is null", (a.why, n)).rowcount for n in a.n)
+        print(f"{done} accepted.")
+        return 0
+    if a.cmd == "id":
+        found = named(a.id)
+        if not found:
+            raise SystemExit(f"no saved row is or was called {a.id}")
+        print("\n".join(f"{now}: {text}  ({'its id now' if where == 'this id' else f'called {a.id} in {where}'})" for now, text, where in found))
+        if len({now for now, _, _ in found}) > 1:
+            print(f"{a.id} means more than one row. Which one depends on where you read it.")
+        return 0
+    con = connect()
+    if a.cmd == "sql":
+        db.show_query(con, a.query, a.limit)
+    else:
+        db.show_tables(con, SCHEMA, a.table)
+    return 0
+
+
+def _show_lost(found: list[tuple]) -> int:
+    for n, what, kind, key, save, at in found[:30]:
+        print(f"{what.upper()} {n}: {kind} {key[:110]} (in {save}, noticed {at})")
+    if found:
+        print(f"{len(found)} saved rows were changed or vanished. The database still has them as they were (table lost). "
+              "If a change was meant: python tools/records.py accept <n> --why \"...\"")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

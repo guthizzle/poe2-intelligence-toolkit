@@ -69,6 +69,7 @@ import tree_path as tp  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 import ledger  # noqa: E402
 import paths  # noqa: E402
+import records  # noqa: E402
 import share_code  # noqa: E402
 import weights_carry  # noqa: E402
 
@@ -195,7 +196,8 @@ def ladder_share(ctx: dict, node: int) -> float:
 
 def read_ledger() -> list[dict]:
     """Every measurement here: your own rows, and the summed-up ones when this copy has them."""
-    return [json.loads(x) for f in (*paths.parts(COMBINED), *paths.parts(LEDGER)) for x in f.open(encoding="utf-8") if x.strip()]
+    mine = records.rows("pob-deltas", own=True) if LEDGER == ledger.path("pob-deltas") else [json.loads(x) for f in paths.parts(LEDGER) for x in f.open(encoding="utf-8") if x.strip()]
+    return [json.loads(x) for f in paths.parts(COMBINED) for x in f.open(encoding="utf-8") if x.strip()] + mine
 
 
 def combine(rows: list[dict]) -> list[dict]:

@@ -46,6 +46,9 @@ your own pack, is never built over unless you say `--replace`.
 Tools read all of it from one database, `db/game.sqlite`, which builds itself in about two seconds and again when a table changes
 (`python tools/db.py`, decision 0030).
 
+What you and your agents save (prices, verdicts, combos, gaps...) is read from a second one, `db/records.sqlite`, which fills itself from the
+private folder (`python tools/records.py`, decision 0031). `python tools/check.py` warns when a saved row was changed or vanished.
+
 `python tools/get.py snapshot_meta` saves a dated snapshot of the meta: prices by itself, the ladder from a browser capture.
 
 ## What a fresh copy does not have

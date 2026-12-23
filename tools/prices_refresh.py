@@ -48,7 +48,7 @@ def free_suffix(folder: Path, day: str) -> str:
 
 def add_new(file: Path) -> int:
     """Add the rows that a stopped run hasn't added already. How many there were."""
-    have = {(r["time"], r["key"].lower()) for p in prices.PRICES.glob("*/trade.*tsv") for r in prices.trade_rows(p)}
+    have = {(r["time"], r["key"].lower()) for rows in prices.saved("sales").values() for r in rows}
     lines = file.read_text(encoding="utf-8").splitlines()
     new = [x for x in lines[1:] if (x.split("\t")[0], x.split("\t")[1].lower()) not in have]
     if new:

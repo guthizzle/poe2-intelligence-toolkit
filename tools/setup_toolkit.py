@@ -230,6 +230,7 @@ def main() -> int:
         make_private()
         failed = build(a.rebuild)
         first_prices()
+        run("records.py", "sync")
         if a.engine:
             run("pob_headless.py", "setup")
             print("ready   Path of Building's calculator")

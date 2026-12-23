@@ -1,0 +1,422 @@
+-- What this copy and its agents saved: db/records.sqlite, one in every copy, filled by tools/records.py from the files in the
+-- private folder (tools/paths.py). The saved files stay the proof; this is for asking questions over all of them. Decision 0031.
+-- No column here refuses a value: a saved row that looks odd is still kept.
+-- Every row names the file it was saved in ("save") and its place there ("line"), and keeps the saved row whole in "record".
+
+-- The files already read in, so none is skipped or counted twice.
+CREATE TABLE "save" (
+  "id" TEXT PRIMARY KEY,
+  "kind" TEXT NOT NULL,
+  "size" INTEGER NOT NULL,
+  "changed" INTEGER NOT NULL,
+  "sha256" TEXT NOT NULL,
+  "rows" INTEGER NOT NULL,
+  "read_at" TEXT NOT NULL,
+  "gone" INTEGER NOT NULL DEFAULT 0
+);
+
+-- Saved rows that were changed or vanished after they were read in. A row that vanished stays in its table.
+CREATE TABLE "lost" (
+  "n" INTEGER PRIMARY KEY,
+  "save" TEXT NOT NULL,
+  "kind" TEXT NOT NULL,
+  "key" TEXT NOT NULL,
+  "what" TEXT NOT NULL,
+  "before" TEXT NOT NULL,
+  "after" TEXT,
+  "noticed_at" TEXT NOT NULL,
+  "accepted" TEXT
+);
+
+-- Which private folder this database was filled from.
+CREATE TABLE "filled_from" (
+  "folder" TEXT PRIMARY KEY
+);
+
+-- poe.ninja's price of everything, at one moment.
+CREATE TABLE "price" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "taken_at" TEXT,
+  "league" TEXT,
+  "page" TEXT,
+  "name" TEXT,
+  "base" TEXT,
+  "variant" TEXT,
+  "corrupted" TEXT,
+  "divine" REAL,
+  "listings" INTEGER,
+  "volume_divine" REAL,
+  "change_7d" REAL,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "price_name" ON "price" ("name" COLLATE NOCASE);
+
+-- Daily prices from before the first snapshot, from poe.ninja's own history.
+CREATE TABLE "old_price" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "time" TEXT,
+  "thing" TEXT,
+  "divine" REAL,
+  "traded" REAL,
+  "league" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "old_price_thing" ON "old_price" ("thing" COLLATE NOCASE);
+
+-- Prices read one by one: what the official exchange sold for, what a search asked, sales of your own.
+CREATE TABLE "sale" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "time" TEXT,
+  "thing" TEXT,
+  "status" TEXT,
+  "price" TEXT,
+  "listed" INTEGER,
+  "sample" INTEGER,
+  "league" TEXT,
+  "origin" TEXT,
+  "note" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "sale_thing" ON "sale" ("thing" COLLATE NOCASE);
+
+-- Asks and listings marked as your own, which no valuation counts.
+CREATE TABLE "own_mark" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "time" TEXT,
+  "thing" TEXT,
+  "ask" TEXT,
+  "listing_id" TEXT,
+  "note" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- Each look at a rare for sale: listed, still there, or gone. Gone is never called sold. No seller names, ever.
+CREATE TABLE "listing_seen" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "listing_id" TEXT,
+  "time" TEXT,
+  "state" TEXT,
+  "search" TEXT,
+  "price" TEXT,
+  "listed_at" TEXT,
+  "base" TEXT,
+  "item_level" INTEGER,
+  "stats" TEXT,
+  "mods" TEXT,
+  "league" TEXT,
+  "origin" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "listing_seen_listing_id" ON "listing_seen" ("listing_id" COLLATE NOCASE);
+
+-- One question asked of the ladder: everyone, one ascendancy, or one skill on one ascendancy. Low, middle and high are quartiles of the 100 rows shown.
+CREATE TABLE "meta_search" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "taken_at" TEXT,
+  "league" TEXT,
+  "levels" TEXT,
+  "what" TEXT,
+  "ascendancy" TEXT,
+  "skill" TEXT,
+  "sort" TEXT,
+  "characters" INTEGER,
+  "life_low" INTEGER,
+  "life_mid" INTEGER,
+  "life_high" INTEGER,
+  "es_low" INTEGER,
+  "es_mid" INTEGER,
+  "es_high" INTEGER,
+  "ehp_low" INTEGER,
+  "ehp_mid" INTEGER,
+  "ehp_high" INTEGER,
+  "dps_low" INTEGER,
+  "dps_mid" INTEGER,
+  "dps_high" INTEGER,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "meta_search_id" ON "meta_search" ("id" COLLATE NOCASE);
+
+-- What well-known build makers run. Their gear and gems are in `record`.
+CREATE TABLE "creator_build" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "creator" TEXT,
+  "taken_at" TEXT,
+  "tier" INTEGER,
+  "ascendancy" TEXT,
+  "level" INTEGER,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "creator_build_creator" ON "creator_build" ("creator" COLLATE NOCASE);
+
+-- What was liked, rejected or dropped, and the lesson.
+CREATE TABLE "verdict" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "date" TEXT,
+  "game_version" TEXT,
+  "build" TEXT,
+  "confidence" TEXT,
+  "by" TEXT,
+  "subject" TEXT,
+  "kind" TEXT,
+  "verdict" TEXT,
+  "lesson" TEXT,
+  "quote" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "verdict_id" ON "verdict" ("id" COLLATE NOCASE);
+
+-- Interactions that were checked: works, partly, or broken. The ones the toolkit ships are here too.
+CREATE TABLE "combo" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "date" TEXT,
+  "game_version" TEXT,
+  "build" TEXT,
+  "confidence" TEXT,
+  "by" TEXT,
+  "claim" TEXT,
+  "result" TEXT,
+  "why" TEXT,
+  "pob_commit" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "combo_id" ON "combo" ("id" COLLATE NOCASE);
+
+-- Where Path of Building and the game differ.
+CREATE TABLE "prediction" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "date" TEXT,
+  "game_version" TEXT,
+  "build" TEXT,
+  "confidence" TEXT,
+  "by" TEXT,
+  "mechanic" TEXT,
+  "skill" TEXT,
+  "pob" REAL,
+  "game" REAL,
+  "unit" TEXT,
+  "basis" TEXT,
+  "status" TEXT,
+  "correction" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "prediction_id" ON "prediction" ("id" COLLATE NOCASE);
+
+-- What one change to a build did in Path of Building.
+CREATE TABLE "pob_delta" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "date" TEXT,
+  "game_version" TEXT,
+  "build" TEXT,
+  "confidence" TEXT,
+  "by" TEXT,
+  "pob_commit" TEXT,
+  "build_sha1" TEXT,
+  "change_kind" TEXT,
+  "key" TEXT,
+  "name" TEXT,
+  "method" TEXT,
+  "points" INTEGER,
+  "base_dps" REAL,
+  "base_ehp" REAL,
+  "dps_pct" REAL,
+  "ehp_pct" REAL,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "pob_delta_id" ON "pob_delta" ("id" COLLATE NOCASE);
+CREATE INDEX "pob_delta_name" ON "pob_delta" ("name" COLLATE NOCASE);
+
+-- What an upgrade gave, linked to its price.
+CREATE TABLE "upgrade_price" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "date" TEXT,
+  "game_version" TEXT,
+  "build" TEXT,
+  "confidence" TEXT,
+  "by" TEXT,
+  "change" TEXT,
+  "slot" TEXT,
+  "dps_pct" REAL,
+  "price_page" TEXT,
+  "price_name" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "upgrade_price_id" ON "upgrade_price" ("id" COLLATE NOCASE);
+
+-- Finds a row by an id it used to have, so old receipts and claims still work. One old id can mean different rows in different branches.
+CREATE TABLE "old_id" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "old_id" TEXT,
+  "named_in" TEXT,
+  "row_id" TEXT,
+  "ledger" TEXT,
+  "claim" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "old_id_old_id" ON "old_id" ("old_id" COLLATE NOCASE);
+
+-- Each job an agent did.
+CREATE TABLE "job" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "kind" TEXT,
+  "title" TEXT,
+  "started_at" TEXT,
+  "commit_id" TEXT,
+  "finished_at" TEXT,
+  "subject" TEXT,
+  "receipt_id" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "job_id" ON "job" ("id" COLLATE NOCASE);
+
+-- The checks behind a result, so anyone can run them again.
+CREATE TABLE "receipt" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "kind" TEXT,
+  "subject" TEXT,
+  "made_at" TEXT,
+  "commit_id" TEXT,
+  "pob_commit" TEXT,
+  "findings" INTEGER,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "receipt_id" ON "receipt" ("id" COLLATE NOCASE);
+
+-- Every toolkit command, with how long it took. Filled by sync --logs, because the logs are large.
+CREATE TABLE "run" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "job_id" TEXT,
+  "at" REAL,
+  "tool" TEXT,
+  "args" TEXT,
+  "seconds" REAL,
+  "exit" INTEGER,
+  "crash" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "run_tool" ON "run" ("tool" COLLATE NOCASE);
+
+-- A tool that was wrong, slow or missing, and what closed it.
+CREATE TABLE "tool_gap" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "tool" TEXT,
+  "needed" TEXT,
+  "instead" TEXT,
+  "minutes" REAL,
+  "job_id" TEXT,
+  "closed_by" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "tool_gap_id" ON "tool_gap" ("id" COLLATE NOCASE);
+
+-- Something an agent had to look up on the web, and what closed it.
+CREATE TABLE "data_gap" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "game_version" TEXT,
+  "had" TEXT,
+  "looked_up" TEXT,
+  "found_at" TEXT,
+  "by" TEXT,
+  "belongs_in" TEXT,
+  "closed_by" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "data_gap_id" ON "data_gap" ("id" COLLATE NOCASE);
+
+-- Evidence, tags, watch words and pieces of the rows above.
+CREATE TABLE "note_link" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "row_id" TEXT,
+  "kind" TEXT,
+  "value" TEXT
+);
+CREATE INDEX "note_link_row_id" ON "note_link" ("row_id" COLLATE NOCASE);
+CREATE INDEX "note_link_save" ON "note_link" ("save", "line");
+
+-- How many characters of a search use each skill, support, unique, keystone, anoint or weapon.
+CREATE TABLE "meta_count" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "search_id" TEXT,
+  "kind" TEXT,
+  "name" TEXT,
+  "characters" INTEGER
+);
+CREATE INDEX "meta_count_search_id" ON "meta_count" ("search_id" COLLATE NOCASE);
+CREATE INDEX "meta_count_save" ON "meta_count" ("save", "line");
+
+-- How many characters of a search take each passive. `node` is passive_node.node in the game database.
+CREATE TABLE "meta_node" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "search_id" TEXT,
+  "node" INTEGER,
+  "characters" INTEGER
+);
+CREATE INDEX "meta_node_search_id" ON "meta_node" ("search_id" COLLATE NOCASE);
+CREATE INDEX "meta_node_save" ON "meta_node" ("save", "line");
+
+-- The top rows of a sorted search by damage or toughness, without names.
+CREATE TABLE "meta_top" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "search_id" TEXT,
+  "place" INTEGER,
+  "ascendancy" TEXT,
+  "level" INTEGER,
+  "life" INTEGER,
+  "energy_shield" INTEGER,
+  "ehp" TEXT,
+  "dps" TEXT,
+  "skill" TEXT
+);
+CREATE INDEX "meta_top_search_id" ON "meta_top" ("search_id" COLLATE NOCASE);
+CREATE INDEX "meta_top_save" ON "meta_top" ("save", "line");
