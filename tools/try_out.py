@@ -34,9 +34,11 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import affix_check  # noqa: E402
 import fight_average  # noqa: E402
 import gear_search  # noqa: E402
 import make_build  # noqa: E402
+import obtainable  # noqa: E402
 import skill_test  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
@@ -208,6 +210,12 @@ def variant(plan: dict, text: str, pob: Pob) -> dict:
     return plan
 
 
+def cannot_be_had(file: str) -> set[str]:
+    """What of this build no player can get: removed gems and items, impossible modifiers, too many sockets."""
+    return ({f"{thing} ({why})" for level, _, thing, why in obtainable.check_xml(file) if level == "FAIL"}
+            | {f"{thing} ({why})" for level, thing, why in affix_check.check_xml(file) if level == "FAIL"})
+
+
 def measure(pob: Pob, plan: dict, folder: str) -> dict:
     """PoB's numbers for a one-loadout plan, with the points it spends."""
     with tempfile.NamedTemporaryFile("w", suffix=".xml", dir=folder, delete=False, encoding="utf-8") as f:
@@ -217,7 +225,7 @@ def measure(pob: Pob, plan: dict, folder: str) -> dict:
     lost = make_build.missing(pob, plan["loadouts"][0])
     if lost:
         raise BadChange("; ".join(lost))
-    return {**m, "points": pob.view()["points"]["used"]}
+    return {**m, "points": pob.view()["points"]["used"], "gone": cannot_be_had(f.name)}
 
 
 def main() -> int:
@@ -266,10 +274,12 @@ def main() -> int:
             continue
         short = gear_search.lacks(m, need)
         new = [t for t in short if t.split()[0] not in had]
-        if not new:
+        gone = sorted(m["gone"] - base["gone"])
+        if not new and not gone:
             good.append((m["dps"], n))
         print(f"{n}. {text}\n   {100 * (m['dps'] / base['dps'] - 1) if base['dps'] else 0:+.1f}% damage ({m['dps']:,.0f}), {100 * (m['ehp'] / base['ehp'] - 1):+.1f}% effective life, "
-              f"{100 * (m['move'] - base['move']):+.0f}% movement speed, {m['points'] - base['points']:+d} points" + (f"; NOW SHORT OF {', '.join(new)}" if new else ""))
+              f"{100 * (m['move'] - base['move']):+.0f}% movement speed, {m['points'] - base['points']:+d} points" + (f"; NOW SHORT OF {', '.join(new)}" if new else "")
+              + (f"\n   NOBODY CAN GET THIS: {'; '.join(gone)}" if gone else ""))
     if target:
         n = int(a.keep[0]) if a.keep else max(good, default=(0, 0))[1]
         if not 1 <= n <= len(rows) or rows[n - 1][0] is None:

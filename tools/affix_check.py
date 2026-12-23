@@ -19,6 +19,9 @@ Rules (R-0350, crafting thread 2026-12-22, R-0575):
   - at most one desecrated modifier;
   - an upgraded corruption enchantment (an Orb of Sacrifice's, such as +2 to Level of all Skills) costs a rare one
     modifier: 5 at most, 3 on a jewel. Nothing but a rare can have one (S-0255);
+  - sockets: a base has one or two (S-0237, community text; ladder exports agree), an item that dropped with "an additional Augment
+    Socket" one more, and a Vaal Orb can add one in place of an enchantment. More than that fails; one that needs
+    such a drop is pointed out;
   - no two modifiers of one group, such as two movement speed modifiers on boots, and no
     roll that needs a higher item level than the item says it has.
 A line that a normal prefix or suffix can give counts as normal. A hybrid split over
@@ -140,6 +143,42 @@ def group_and_level(texts, pools, item_level):
     return out
 
 
+TWO_SOCKETS = {"Body Armour", "Staff", "Warstaff", "Bow", "Crossbow", "Talisman", "Two Hand Mace", "Two Hand Sword", "Two Hand Axe"}
+ONE_SOCKET = {"Helmet", "Gloves", "Boots", "TowerShield", "CrestShield", "Targe", "Buckler", "Focus", "Wand", "Sceptre", "One Hand Mace", "One Hand Sword",
+              "One Hand Axe", "Spear", "Dagger", "Claw", "Flail", "TrapTool"}
+
+
+@lru_cache(None)
+def base_sockets():
+    """Base -> augment sockets it drops with; bases that take none are left out."""
+    with open(ob.ROOT / "data/item-bases/bases.jsonl", encoding="utf-8") as f:
+        return {b["name"]: 2 if b["item_class"] in TWO_SOCKETS else 1 for b in map(json.loads, f) if b["item_class"] in TWO_SOCKETS | ONE_SOCKET}
+
+
+@lru_cache(None)
+def unique_sockets():
+    """Unique -> the sockets its own text gives it."""
+    with open(ob.ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
+        return {u["name"].lower(): int(m[1]) for u in map(json.loads, f) for x in [*u["implicit"], *u["explicit"], *u["hidden_lines"]]
+                if (m := re.match(r"Has (\d) (?:Augment )?Sockets", str(x)))}
+
+
+def sockets(lines):
+    """[(level, reason)] when an item has more augment sockets than one of its base can."""
+    base = next((x for x in lines[1:4] if x in base_sockets()), None)
+    used = max(sum(x.startswith("Rune: ") and x != "Rune: None" for x in lines), next((x[9:].count("S") for x in lines if x.startswith("Sockets: ")), 0))
+    if not base or not used or any(x.startswith("Unique ID:") for x in lines):
+        return []
+    own = unique_sockets().get(lines[1].lower())
+    enchanted = any("{enchant}" in x and "{rune}" not in x and "Allocates " not in x for x in lines)
+    normal = (own or base_sockets()[base]) + ("Corrupted" in lines and not enchanted)
+    if used > normal + (not own):
+        return [("FAIL", f"{used} sockets, limit {normal + (not own)} on {base}" + (" (its corruption gave the enchantment, so no socket)" if "Corrupted" in lines and enchanted else ""))]
+    if used > normal:
+        return [("UNCONFIRMED", f"{used} sockets: {base} normally has {base_sockets()[base]}, so it must be a rarer copy that dropped with one more")]
+    return []
+
+
 def body_of(lines):
     """(line, text without its tags) of every modifier line below an item's implicits."""
     body = []
@@ -209,6 +248,11 @@ def check_item(raw):
     lines = [x.strip() for x in raw.strip().splitlines() if x.strip()]
     if not lines or not lines[0].startswith("Rarity:"):
         return []
+    return modifiers(lines, raw) + sockets(lines)
+
+
+def modifiers(lines, raw):
+    """[(level, reason)] for the modifiers of an item."""
     rarity = lines[0].split(":")[1].strip()
     if rarity not in ("RARE", "MAGIC") or lines[1].lower() in ob.uniques()[0]:
         base = ob.bases().get(ob.unique_bases().get(lines[1].lower()) or (lines[2] if len(lines) > 2 else ""), [])
@@ -233,9 +277,10 @@ def check_item(raw):
     have = {"prefix": [], "suffix": [], "either": []}
     crafted, desecrated, out = [], [], []
     quality = next((int(x.split(":")[1]) for x in lines if x.startswith("CatalystQuality:")), 0)
+    # An Infuser takes quality up to 10% past the maximum and costs no modifier.
     built_in = sum(int(m[1]) for x in lines[count + 1:count + 1 + int(lines[count].split(":")[1])]
                    if (m := re.search(r"\+?(\d+)% to Maximum Quality", x)))  # Breach Ring's own implicit costs no affix
-    if quality > 20 + built_in and not any(re.search(r"\d+% to Maximum Quality", x) for x in lines[count + 1 + int(lines[count].split(":")[1]):]):
+    if quality > 20 + built_in + 10 and not any(re.search(r"\d+% to Maximum Quality", x) for x in lines[count + 1 + int(lines[count].split(":")[1]):]):
         crafted.append(f"catalyst quality {quality}% (needs Essence of the Breach)")
         have["prefix"].append("+20% to Maximum Quality")
     split = count + 1 + int(lines[count].split(":")[1])

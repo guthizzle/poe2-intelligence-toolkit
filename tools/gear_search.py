@@ -471,7 +471,7 @@ class Search:
 
 def cannot_exist(raw: str) -> list[str]:
     """Why no such item can be had, such as six modifiers beside an upgraded corruption."""
-    return [why for level, why in affix_check.check_item(raw) if level == "FAIL"]
+    return [why for level, why in affix_check.check_item(raw) if level == "FAIL"] + [f"{thing}: {why}" for level, thing, why in obtainable.check_item(raw) if level == "FAIL"]
 
 
 def write(build: Path, loadout: str, s: Search, out: Path) -> dict:

@@ -4,8 +4,10 @@
   python tools/tests/test_juice_boss.py
 """
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import juice_boss as jb  # noqa: E402
@@ -95,6 +97,38 @@ class Fight(unittest.TestCase):
 
 CASTS = [{"name": "Engage", "mana": 100, "speed": 4, "crossbow": False}, {"name": "Slam", "mana": 300, "speed": 2, "crossbow": False},
          {"name": "Shot", "mana": 0, "speed": 20, "crossbow": True}]
+
+
+class NoButton(unittest.TestCase):
+    """Flasks nobody presses."""
+
+    TABLE = """itemBases["Ultimate Mana Flask"] = { name = "Ultimate Mana Flask", flask = { mana = 310, duration = 3, chargesUsed = 10, chargesMax = 75, }, }
+itemBases["Ultimate Life Flask"] = { name = "Ultimate Life Flask", flask = { life = 920, duration = 3, chargesUsed = 10, chargesMax = 75, }, }"""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        table = Path(folder.name) / "src/Data/Bases/flask.lua"
+        table.parent.mkdir(parents=True)
+        table.write_text(self.TABLE, encoding="utf-8")
+        patch = mock.patch.object(mf, "POB", Path(folder.name))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    LAVIANGA = "Rarity: UNIQUE\nLavianga's Spirits\nUltimate Mana Flask\nQuality: 20\n75% reduced Amount Recovered\nThis Flask cannot be Used but applies its Effect constantly"
+    LIFE = "Rarity: MAGIC\nUltimate Life Flask\nUltimate Life Flask"
+
+    def test_laviangas_runs_by_itself(self):
+        r = mf.runs_itself({"Flask 2": self.LAVIANGA}, self.LAVIANGA)
+        self.assertEqual(r["flasks"], ["Lavianga's Spirits"])
+        self.assertAlmostEqual(r["mana"], 310 * 1.2 * 0.25 / 3)
+        self.assertAlmostEqual(mf.runs_itself({"Flask 2": self.LAVIANGA}, "", halved=True)["mana"], r["mana"] / 2)
+        self.assertIsNone(mf.flask_of({"Flask 2": self.LAVIANGA}, self.LAVIANGA))
+
+    def test_a_life_flask_only_with_reverie(self):
+        self.assertEqual(mf.runs_itself({"Flask 1": self.LIFE}, self.LIFE)["flasks"], [])
+        reverie = "Non-Unique Life Flasks apply their Effects constantly"
+        self.assertGreater(mf.runs_itself({"Flask 1": self.LIFE}, reverie)["life"], 0)
 
 
 class Cycle(unittest.TestCase):

@@ -27,7 +27,7 @@ their condition (broken armour, an ignite, a Frenzy Charge gained) always held.
 Existing isn't working: check that the build meets a support's condition.
 
 Items with a "Unique ID" line came out of the game, so their modifiers are trusted.
-Not checked: roll ranges on uniques, and how many prefixes, suffixes and crafted mods an
+Not checked: how many sockets, prefixes, suffixes and crafted mods an
 item has (tools/affix_check.py does that), and the passives in .build files. Stdlib only.
 """
 import argparse
@@ -271,6 +271,42 @@ def check_line(line, pool_name, text, corrupted=False):
     return "FAIL", f"above the highest roll on this base: {text}"
 
 
+@lru_cache(None)
+def unique_lines():
+    """Unique -> {shape of each line any copy of it can have: [the (low, high) of its numbers]}."""
+    out = {}
+    with open(ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
+        for u in map(json.loads, f):
+            rows = out[u["name"].lower()] = defaultdict(list)
+            cultivated = [x for group in u["cultivated_mods"] for x in (group if isinstance(group, list) else [group])]
+            for text in [*u["implicit"], *u["explicit"], *u["some_copies"], *u["utility_lines"], *u["hidden_lines"], *cultivated]:
+                for part in re.split(r"\n|\s/\s", str(text).replace(" (Hidden)", "")):
+                    key, nums = shape(part)
+                    rows[key].append(nums)
+    return out
+
+
+def check_unique(lines):
+    """[(level, thing, reason)] for the lines of a unique: ones it never has, and values above its range (a corruption goes to x1.22)."""
+    name, known = lines[1], unique_lines().get(lines[1].lower())
+    count = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), None)
+    if not known or count is None or name in ONE_SKILL:
+        return []
+    more, together, out = 1.22 if "Corrupted" in lines else 1.0, " ".join(known), []
+    for line in lines[count + 1:]:
+        text = re.sub(r"\{[^}]*\}", "", line).strip()
+        if not text or text in STATE or "{enchant}" in line or "{rune}" in line or re.match(r"Grants Skill|Has .* Charm Slots?$|Passives in radius of|Reflects ", text):
+            continue
+        key, nums = shape(text)
+        if key not in known:
+            if key.strip() not in together:  # the data joins a few lines
+                out.append(("UNCONFIRMED", name, f"no copy is known to have: {text}"))
+        elif known[key] and not any(all(max(map(abs, have)) <= max(map(abs, top)) * more + (0.5 if more > 1 else 1e-6) for have, top in zip(nums, tops)) for tops in known[key]):
+            top = " / ".join(f"{max(map(abs, t)):g}" for t in max(known[key], key=lambda tops: [max(map(abs, t)) for t in tops]))
+            out.append(("FAIL", name, f"above its highest roll ({top}{', x1.22 when corrupted' if more > 1 else ''}): {text}"))
+    return out
+
+
 def check_item(raw):
     """[(level, thing, reason)] for one PoB item text."""
     lines = [x.strip() for x in raw.strip().splitlines() if x.strip()]
@@ -287,6 +323,9 @@ def check_item(raw):
     title = lines[1]
     picked = {x.split(": ")[1] for x in lines if re.match(r"Selected (Alt )?Variant", x)}
     lines = [x for x in lines if not (v := re.search(r"\{variant:([\d,]+)\}", x)) or picked & set(v[1].split(","))]
+    # PoB keeps a unique's older versions in its text; the last one counts unless another is picked.
+    version = next((x.split(": ")[1] for x in lines if x.startswith("Selected Version: ")), str(sum(x.startswith("Version: ") for x in lines)))
+    lines = [x for x in lines if not (v := re.search(r"\{version:([\d,]+)\}", x)) or version in v[1].split(",")]
     live, gone = uniques()
     # A build script may write a unique as a rare so that PoB takes its lines as they are. Another base means a real rare.
     if rarity in ("UNIQUE", "RELIC") or len(lines) > 2 and lines[2] == unique_bases().get(title.lower()):
@@ -294,6 +333,8 @@ def check_item(raw):
             out.append(("FAIL", title, "unique no longer obtainable (PoB's own note)"))
         elif title.lower() not in live:
             out.append(("UNCONFIRMED", title, "unique not in data/uniques"))
+        elif not any(x.startswith("Unique ID:") for x in lines):
+            out += check_unique(lines)
         return out
     if any(x.startswith("Unique ID:") for x in lines):
         return out  # exported from the game, so it exists (it may still carry a pre-1.0 roll)
@@ -312,7 +353,7 @@ def check_item(raw):
         text = re.sub(r"\{[^}]*\}", "", line).strip()
         if not text or text in STATE or "{rune}" in line or text.startswith("Allocates "):
             continue
-        if i < split and ("{enchant}" not in line or "Corrupted" not in lines):
+        if i < split and "{enchant}" not in line:
             continue  # the base's own implicit
         found = [check_line(text, p, raw, corrupted=i < split) for p in pools]
         if None not in found:

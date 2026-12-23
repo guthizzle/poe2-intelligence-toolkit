@@ -14,6 +14,8 @@ import json
 import sys
 from pathlib import Path
 
+import sources
+
 ROOT = Path(__file__).resolve().parent.parent
 FORMAT = 1
 TOLERANCE = 0.001     # how far a number may move when a receipt is run again
@@ -128,7 +130,8 @@ def line(body: dict) -> str:
     excused = sum(1 for f in body["findings"] if f["level"] == "fail" and f.get("reason"))
     failed = len(open_failures(body))
     parts = [f"{len(body['loadouts'])} loadouts measured"] if body["loadouts"] else [f"{len(body['runs'])} commands can be run again"]
-    parts.append(f"{failed} checks FAILED" if failed else "no failed checks")
+    lean = {f["id"].split("@")[0] for f in sources.leans_on(body["findings"])}
+    parts.append(f"{failed} checks FAILED" if failed else f"CONDITIONAL on {len(lean)} unproven {'line or setting' if len(lean) == 1 else 'lines or settings'}" if lean else "no failed checks")
     parts += [f"{excused} accepted with a reason"] if excused else []
     parts += [f"skipped: {', '.join(body['skipped'])}"] if body["skipped"] else []
     return f"Receipt {body['id']} ({body['subject']}): {', '.join(parts)}; {body['made']}, toolkit {toolkit['commit']} ({state})."

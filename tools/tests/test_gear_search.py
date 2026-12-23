@@ -142,10 +142,13 @@ class Whole(unittest.TestCase):
     def test_changes_side_by_side(self):
         best = self.folder / "best.xml"
         code, said = self.run_tool(try_out, "gem: Controlled Destruction > Elemental Focus", "item: Ring 1 + +100 to maximum Life; passive: -Raw Power", "rune: Boots 1 = Greater Body Rune",
-                                   "skill: +Fireball, Elemental Focus", "item: Belt =", "gem: -Nonsense", "gem: +Elemental Focus on Spark; config: enemyDistance = 20", "--keep", "2", best)
+                                   "skill: +Fireball, Elemental Focus", "item: Belt =", "gem: -Nonsense", "gem: +Elemental Focus on Spark; config: enemyDistance = 20",
+                                   "gem: Controlled Destruction > Armour Break II", "--keep", "2", best)
         self.assertEqual(code, 0, said)
         self.assertIn("6. gem: -Nonsense\n   can't: no gem 'Nonsense'", said)
         self.assertEqual(said.count("can't:"), 1, said)
+        self.assertEqual(said.count("NOBODY CAN GET THIS"), 1, said)
+        self.assertIn("NOBODY CAN GET THIS: Armour Break II (can no longer be obtained", said)  # PoB still lists it
         x = make_build.plan_of(best)["loadouts"][0]
         self.assertIn("+100 to maximum Life", x["items"]["Ring 1"])
         self.assertLess(len(x["passives"]), len(make_build.plan_of(self.build)["loadouts"][0]["passives"]))
