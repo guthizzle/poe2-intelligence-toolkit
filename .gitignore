@@ -38,7 +38,6 @@ local/tables.json
 
 # Your own records: they belong in the private data folder
 /ledgers/verdicts.jsonl
-/ledgers/predictions.jsonl
 /ledgers/stat-prices.jsonl
 /ledgers/pob-deltas.jsonl
 

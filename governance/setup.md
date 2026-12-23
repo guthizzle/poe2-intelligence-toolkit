@@ -54,7 +54,7 @@ your own pack, is never built over unless you say `--replace`.
 | Which slot each verisium alloy modifier goes on | An alloy craft (such as cast speed on gloves) reads as "this base can't roll it" | Check the alloy in game |
 | 12 uniques Path of Building lacks, flavour text, patch notes per unique | They read as unconfirmed, or the field is blank | Look up the item |
 | Currency, gems, waystones and tablets in `data/trade/items.tsv` | No trade link by name for those | Add the site's own list by hand: `data/trade/README.md` |
-| Verdicts, PoB corrections, upgrade prices | `tools/ledger.py` says there are none yet | They grow in your private `ledgers/` as you add them |
+| Verdicts, upgrade prices | `tools/ledger.py` says there are none yet | They grow in your private `ledgers/` as you add them |
 | Rare item listings | `tools/listings.py` says there are none yet | The guarded trade search, off until you turn it on: `governance/trade-access.md` |
 
 Trade links are made offline and work straight away. Searching the trade site is never part of setup: Grinding Gear Games

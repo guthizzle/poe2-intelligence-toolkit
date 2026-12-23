@@ -58,6 +58,7 @@ class Check(unittest.TestCase):
 
     def test_ordinary_files_pass(self):
         self.write("ledgers/combos.jsonl", "{}\n")
+        self.write("ledgers/predictions.jsonl", "{}\n")
         self.write("ledgers/verdicts.jsonl", MAIL)  # ignored by Git
         self.write("examples/made-up.xml", "<PathOfBuilding2>\n")
         self.write("page.md", "maintainer@example.invalid, /home/user/x, C:\\Users\\<you>\\x, https://claude.ai/code\n")

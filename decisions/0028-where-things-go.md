@@ -14,13 +14,13 @@ need a pull request, and nobody could say in advance where a thing would end up.
 
 ## Decision
 
-- **Git** holds what works the same for everyone: tools, tests, rules, library pages, made-up examples, and checked combos that
-  someone chose to share. **The private folder** (`tools/paths.py`) holds what one copy learns or owns: verdicts, combos, PoB
+- **Git** holds what works the same for everyone: tools, tests, rules, library pages, made-up examples, and checked combos and
+  PoB corrections that someone chose to share. **The private folder** (`tools/paths.py`) holds what one copy learns or owns: verdicts, combos, PoB
   corrections and measurements, prices, listings, gaps, web lookups, logs, receipts, builds, sales. **Game tables** are built in
   each copy and ignored by Git.
 - The saving command picks the place. The table is in CLAUDE.md, "Where things go". A row or a finished build needs no pull request.
-- `python tools/ledger.py add combos` saves privately; combos in Git are read along with them. `ledger.py share` copies one to
-  Git without the build's name.
+- `python tools/ledger.py add` saves privately; combos and PoB corrections in Git are read along with them. `ledger.py share` copies
+  one to Git without the build's name. The owner chose to share the corrections and to keep new example builds private (2026-12-23).
 - Web lookups are filed one file each in the private `web-gaps/`, like tool gaps. This replaces the register and log in `gaps/`
   and the lines in `status.md` of decision 0007; its rule, log every lookup, stands.
 - Prices are always private; no copy keeps them in Git any more (decision 0017 stands otherwise).
