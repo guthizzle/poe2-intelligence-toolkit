@@ -143,6 +143,24 @@ class FullChannel(unittest.TestCase):
         self.assertGreater(got[""]["crit_multi"], 1)
 
 
+class OnePoison(unittest.TestCase):
+    def test_a_faster_poison_shows_its_rate_its_damage_and_its_shorter_life(self):
+        """PoB shows only its own stack of Poisons; Lethal Venom and the like need the numbers of one."""
+        helmet = "Rarity: RARE\nTest\nHewn Mask\nImplicits: 0\nAdds 50 to 50 Chaos Damage to Attacks\n"
+        with Pob() as pob:
+            pob.load(HERE.parent.parent / "examples/lightning-arrow-deadeye.xml")
+            none = pob.swap(items=[{"slot": "Helmet", "raw": helmet}])
+            plain = pob.swap(items=[{"slot": "Helmet", "raw": helmet + "100% chance to Poison on Hit\n"}])
+            fast = pob.swap(items=[{"slot": "Helmet", "raw": helmet + "100% chance to Poison on Hit\nDamaging Ailments deal damage 50% faster\n"}])
+        self.assertEqual(none["poison_chance"], 0)
+        self.assertEqual(plain["poison_chance"], 100)
+        self.assertGreater(plain["poison_one"], 0)
+        self.assertAlmostEqual(fast["poison_rate"] - plain["poison_rate"], 0.5, places=2)
+        gain = fast["poison_rate"] / plain["poison_rate"]
+        self.assertAlmostEqual(fast["poison_one"] / plain["poison_one"], gain, delta=0.02)
+        self.assertAlmostEqual(plain["poison_s"] / fast["poison_s"], gain, delta=0.02)
+
+
 class Trouble(unittest.TestCase):
     def setUp(self):
         self.pob = Pob()
