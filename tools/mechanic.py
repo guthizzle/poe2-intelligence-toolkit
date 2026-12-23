@@ -78,8 +78,9 @@ def lines() -> dict[str, list[tuple[str, str]]]:
         if b["release_state"] == "released":
             out["bases"] += [(b["name"], text if isinstance(text, str) else text.get("text", "")) for text in b["implicits"]]
     for row in find_rows(DATA / "item-mods" / "socketables.md"):
+        slot = re.sub(r"\[[^]|]*[|]([^]]*)\]", r"\1", row["Target"].replace("\\", ""))
         for text in (row["Grants"], f"Bonded: {row['Bonded']}" if row["Bonded"] else ""):
-            out["runes"].append((f"{row['Socketable']} in {re.sub(r'\[[^]|]*[|]([^]]*)\]', r'\1', row['Target'].replace(chr(92), ''))}", text))
+            out["runes"].append((f"{row['Socketable']} in {slot}", text))
     return out
 
 

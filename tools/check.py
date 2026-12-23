@@ -9,6 +9,8 @@ No third-party dependencies.
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -150,6 +152,30 @@ def check_agent_brief() -> None:
         text = agent.read_text(encoding="utf-8")
         if "Brief: governance/agent-brief.md" not in text or (body and body not in text):
             err(agent, "custom agent must contain 'Brief: governance/agent-brief.md' and the current brief block")
+
+
+def check_oldest_python(root: Path = ROOT) -> None:
+    """Every script compiles with the oldest Python we promise: newer ones accept lines that it can't read."""
+    oldest = re.search(r"Python (3\.\d+) or newer", (ROOT / "governance" / "setup.md").read_text(encoding="utf-8"))[1]
+    if sys.version_info[:2] == tuple(map(int, oldest.split("."))):
+        python = [sys.executable]
+    elif found := shutil.which(f"python{oldest}"):
+        python = [found]
+    elif (py := shutil.which("py")) and not subprocess.run([py, f"-{oldest}", "-V"], capture_output=True).returncode:
+        python = [py, f"-{oldest}"]
+    else:
+        warnings.append(f"no Python {oldest} here, so nobody checked that the scripts still run on it")
+        return
+    script = ("import sys\nfor f in sys.stdin.read().splitlines():\n"
+              "    try: compile(open(f, 'rb').read(), f, 'exec', dont_inherit=True)\n"
+              "    except SyntaxError as e: print(f'{e.filename}\\t{e.lineno}\\t{e.msg}')")
+    files = [str(f) for d in ("harness", "tools", "projects", "examples") for f in (root / d).rglob("*.py")]
+    done = subprocess.run([*python, "-I", "-W", "ignore", "-c", script], input="\n".join(files), capture_output=True, text=True)
+    for line in done.stdout.splitlines():
+        file, number, why = line.split("\t")
+        err(Path(file), f"line {number} can't be read by Python {oldest}: {why}")
+    if done.returncode:
+        problems.append(f"the check with Python {oldest} itself failed: {done.stderr.strip()[-300:]}")
 
 
 def check_ledgers(raw: dict, srt: dict, curated: dict) -> None:
@@ -324,6 +350,7 @@ def main() -> int:
 
     for warning in check_sources():
         print(f"warning: {warning}")
+    check_oldest_python()
     check_agent_brief()
     check_ledgers(raw, srt, curated)
     check_protocols()
