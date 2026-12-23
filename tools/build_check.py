@@ -25,6 +25,8 @@ What each check looks at:
                              use by use instead (tools/mana_fight.py)
   not-in-build               a typed line or a setting whose reason names something this loadout doesn't have; no reason excuses it
   weapon                     a gem the worn weapons can't use, buffs and Spirit gems too; a warning when only one weapon set fits
+  reward-twice               a campaign reward typed in that the tree already gives, such as 100 Spirit
+  hit-rate                   a skill counted several times that PoB already gives a fixed hit rate
   gem-numbers                a gem whose numbers in PoB differ from the game's own files (tools/gem_fit.py compare)
   flask                      whether life and mana last the hardest boss (giga-juice) with no flask pressed: a warning, as one that
                              runs by itself (Lavianga's Spirits) is no button
@@ -68,7 +70,9 @@ import os
 import re
 import sys
 import xml.etree.ElementTree as ET
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -441,6 +445,7 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings)
 
 
 QUEST_SPIRIT = re.compile(r": [+-]\d+ to Spirit\b")   # campaign rewards, which no item gives
+NUMBER = re.compile(r"[+-]?\d+(?:\.\d+)?")
 LOWERS = re.compile(r"[Ee]nemies take \d+% (?:reduced|less)")   # it makes the build look worse, so nothing has to give it
 
 
@@ -462,6 +467,46 @@ def gem_checks(name: str, view: dict, out: Findings) -> None:
             out.add("weapon", "warn", name, f"{g['name']} needs {need}: it works with the {good[0]} weapon set only, and PoB counts it with both ({worn})", "gem text (data/skill-gems-1_0)", g["name"])
         if off := gem_fit.differences().get(g["name"].lower()):
             out.add("gem-numbers", "warn", name, f"PoB has {g['name']} wrong: {'; '.join(off)}", "client export against PoB (tools/gem_differences.json)", g["name"])
+
+
+@lru_cache(None)
+def campaign() -> tuple[dict[int, dict], dict[str, float]]:
+    """The reward passives by id, and the most the whole campaign gives of each line ("# to Spirit": 110)."""
+    gifts, most = {}, defaultdict(float)
+    for i, n in make_build.tree_data()["nodes"].items():
+        if isinstance(n, dict) and n.get("isQuestReward"):
+            gifts[int(i)] = n
+            choices = [o.get("stats") or {} for o in n["options"].values()] if isinstance(n.get("options"), dict) else [n.get("stats") or {}]
+            for line in (x for lines in choices for x in lines.values()):
+                most[NUMBER.sub("#", line, 1)] += amount_in(line)
+    return gifts, dict(most)
+
+
+def amount_in(line: str) -> float:
+    got = NUMBER.search(line)
+    return float(got[0]) if got else 0.0
+
+
+def reward_checks(name: str, view: dict, reasons: dict[str, str], base: dict, out: Findings) -> None:
+    """Campaign rewards counted once: PoB has them as passives, and a typed line for the same reward adds it again."""
+    gifts, most = campaign()
+    counted: dict[str, float] = defaultdict(float)
+    for n in view["nodes"]:
+        for line in (n["stats"] or []) if n["id"] in gifts else ():
+            counted[NUMBER.sub("#", line, 1)] += amount_in(line)
+    typed: dict[str, float] = defaultdict(float)
+    for line in view["custom"]:
+        why = reasons.get(f"custom-modifier:{slug(line)}@{slug(name)}") or reasons.get(f"custom-modifier:{slug(line)}") or ""
+        if NUMBER.sub("#", line, 1) in most and (not why or re.search(r"\bquests?\b|\bcampaign\b", why, re.I)):
+            typed[NUMBER.sub("#", line, 1)] += amount_in(line)
+    for key, more in typed.items():
+        over = min(more, counted[key] + more - most[key])
+        if more <= 0 or over <= 0:
+            continue
+        said = f"\"{key.replace('#', f'+{more:g}', 1)}\" is typed in for a campaign reward, and the reward passives in the tree give {counted[key]:g} already: the whole campaign gives {most[key]:g}. Take the typed line out"
+        if key == "# to Spirit" and (left := base["spirit_unreserved"] - over) < 0:
+            said += f". Then the build reserves {-left:g} Spirit more than it has"
+        out.add("reward-twice", "fail", name, said, "passive tree data", key)
 
 
 def had_checks(pob: Pob, name: str, view: dict, reasons: dict[str, str], out: Findings) -> None:
@@ -648,6 +693,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     condition_checks(pob, name, info, view, out)
     had_checks(pob, name, view, receipt.reasons(path), out)
     gem_checks(name, view, out)
+    reward_checks(name, view, receipt.reasons(path), base, out)
     assumption_checks(name, base, view, out)
     return {**row, "_view": view}
 
@@ -667,8 +713,8 @@ def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, casts: 
     try:
         r = mana_fight.fight(pob, info, boss, t, plan)["unpressed"]
         seconds = max(seconds, r["time_s"]) if r["killed"] else seconds
-        if not r["killed"] or r["first_dry_s"] is not None:
-            short.append(f"mana runs dry after {r['first_dry_s'] or 0:.1f} s")
+        if r["first_dry_s"] is not None:   # still alive when the simulation stops is no lack of mana
+            short.append(f"mana runs dry after {r['first_dry_s']:.1f} s")
     except ValueError:
         pass  # what a skill costs isn't known: the mana check says so
     left = 1 - boss["life_recovery_less_pct"] / 100     # the map slows what comes back, not what drains
@@ -695,6 +741,10 @@ def assumption_checks(name: str, base: dict, view: dict, out: Findings) -> None:
             out.add("assumption", "warn", name, f"{s['name']} is counted {times:g} times over; counted once, Full DPS is "
                     f"{base['dps'] - s['dps'] * (times - 1):,.0f} instead of {base['dps']:,.0f}", "the file and PoB result", f"count {s['name']}",
                     {"dps": round(-s["dps"] * (times - 1) / base["dps"], 4)})
+            if every := s.get("fixed_hit_time"):
+                out.add("hit-rate", "fail", name, f"{s['name']} is counted {times:g} times over, but PoB already gives it a fixed hit rate, one hit every {every:.2f} s, which may hold every bolt, "
+                        f"wave or area. Take the count out, or say with a source why {times:g} of them hit the same enemy at that rate each", "PoB result (hit time override)", s["name"],
+                        {"dps": round(-s["dps"] * (times - 1) / base["dps"], 4)})
     have = supplies(view).lower()
     for r in ledger.rows("combos"):
         if r["confidence"] == "unverified" and r["result"] != "broken" and all(p.lower() in have for p in r["pieces"]):

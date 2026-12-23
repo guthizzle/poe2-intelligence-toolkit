@@ -22,7 +22,7 @@ SURE = {"confirmed", "measured", "pob-result"}
 ID = re.compile(r"\b(?:R|S|C|PV|PD|T)-\d{4}\b|\bdata/[\w./-]*\w|\bbase/\w+|\b[a-z][a-z0-9-]+/[a-z0-9][a-z0-9-]*(?![\w./-]*\.\w)")
 DOUBT = re.compile(r"\b(not (?:yet )?(?:tested|proven|checked|measured)|untested|unproven|unverified|guess\w*|assum\w+|my estimate|I estimate\w*)\b", re.I)
 # Checks whose findings are something typed or picked in PoB that the build's own gear and passives don't show.
-TYPED = ("custom-modifier", "condition", "not-in-game")
+TYPED = ("custom-modifier", "condition", "not-in-game", "hit-rate")
 
 
 def _head(path: Path) -> dict[str, str]:
@@ -87,7 +87,7 @@ def weigh(findings: list[dict]) -> None:
     """After the reasons are filled in: a typed line whose reason names no source goes back to failing, and each finding a build
     leans on says how well that is known (`known`)."""
     for f in findings:
-        if f["id"].startswith("not-in-build"):   # no reason makes up for what isn't there
+        if f["id"].startswith(("not-in-build", "reward-twice")):   # no reason makes up for what isn't there
             f["reason"] = None
             continue
         if not (f["id"].split(":")[0] in TYPED or f["id"].startswith("assumption:count-")) or not f.get("reason") and f["level"] != "warn":
