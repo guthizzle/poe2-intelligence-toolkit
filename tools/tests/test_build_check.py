@@ -376,6 +376,48 @@ class Unpayable(unittest.TestCase):
         self.assertEqual([(p["resource"], p["cost"]) for p in cry["prices"] if p["resource"] != "Mana"], [("Runic Ward", 500)])
 
 
+class MarkedHit(unittest.TestCase):
+    WORTH = {"dps": 12e6, "without": 10e6, "full": 12e6, "typed": [], "fix": 90}
+
+    def found(self, worth=None, crits=2.0, every=6.0, waits=True, activations=1):
+        out = bc.Findings()
+        bc.mark_checks("Late", {**self.WORTH, **(worth or {})}, crits, every, waits, activations, out)
+        return [(f["id"], f["level"]) for f in out]
+
+    def test_the_bonus_on_every_crit_fails(self):
+        self.assertEqual(self.found(), [("mark-crit@late", "fail")])
+
+    def test_a_line_that_takes_it_off_passes_and_one_too_small_warns(self):
+        self.assertEqual(self.found({"dps": 10.1e6, "typed": ["90% reduced Critical Damage Bonus"]}), [])
+        self.assertEqual(self.found({"dps": 10.4e6, "typed": ["70% reduced Critical Damage Bonus"]}), [("mark-crit@late", "warn")])
+
+    def test_rare_crits_all_find_a_mark(self):
+        self.assertEqual(self.found(crits=0.01), [])
+        self.assertEqual(self.found(crits=0.3, every=2.0, waits=False), [])
+        self.assertEqual(self.found(crits=0.3, every=6.0, waits=False, activations=2), [])
+
+    def test_a_loadout_without_the_mark(self):
+        out = bc.Findings()
+        bc.mark_checks("Late", {}, 2.0, 6.0, True, 1, out)
+        self.assertEqual(list(out), [])
+
+    def test_pob_prices_the_mark_and_leaves_the_build_alone(self):
+        plan = copy.deepcopy(make_build.EXAMPLE)
+        plan["loadouts"][0]["skills"][0]["gems"] = ["Spark"]   # Controlled Destruction stops critical hits
+        with tempfile.TemporaryDirectory() as folder, Pob() as pob:
+            file = Path(folder) / "mark.xml"
+            make_build.make(plan, file)
+            pob.load(file)
+            self.assertEqual(pob.mark_crit(), {})
+            plan["loadouts"][0]["skills"].append({"gems": ["Sniper's Mark"]})
+            make_build.make(plan, file)
+            before = pob.load(file)["base"]["dps"]
+            worth = pob.mark_crit()
+            self.assertEqual(pob.swap()["dps"], before)
+        self.assertEqual(worth["dps"], worth["full"])
+        self.assertLess(worth["without"], worth["full"])
+
+
 class CountedTwice(unittest.TestCase):
     SPIRIT = {"nodes": [{"id": i, "stats": ["+30 to Spirit"]} for i in (14354, 46213)] + [{"id": 55625, "stats": ["+40 to Spirit"]}, {"id": 1, "stats": ["+50 to Spirit"]}]}
 

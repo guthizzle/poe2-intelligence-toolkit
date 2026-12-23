@@ -729,6 +729,52 @@ local function with_settings(inputs, defaults, without)
 	return r
 end
 
+-- What Sniper's Mark's Critical Damage Bonus is worth. PoB gives it to every critical hit, the game to the one that activates the mark
+-- (gem/snipers-mark). dps: as saved; without: no hit gets it, and lines typed to take it off are left out; fix: how much "reduced
+-- Critical Damage Bonus" typed in gives that same DPS. nil without the mark. The build is left as it was.
+local function mark_crit()
+	local on = false
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		for _, gem in ipairs(g.enabled ~= false and g.gemList or {}) do on = on or gem.enabled ~= false and gem.gemData and gem.gemData.name == "Sniper's Mark" end
+	end
+	if not on then return { ok = true } end
+	local tab = build.configTab
+	local list = tab.configSets[tab.activeConfigSetId].customModsList or {}
+	local map = data.skills.SnipersMarkPlayer.statSets[1].statMap["enemy_additional_critical_strike_multiplier_against_self"]
+	local typed, old, text, plain_text = {}, map.mult, {}, {}
+	for i, block in ipairs(list) do
+		text[i] = block.text
+		local kept = {}
+		for line in (block.text or ""):gmatch("[^\r\n]+") do
+			local is = line:match("^%s*([%d%.]+%% reduced Critical Damage Bonus)%s*$")
+			if is then typed[#typed + 1] = is else kept[#kept + 1] = line end
+		end
+		plain_text[i] = table.concat(kept, "\n")
+	end
+	local function dps(mult, reduced)
+		map.mult = mult
+		for i, block in ipairs(list) do block.text = plain_text[i] .. (i == 1 and reduced and "\n" .. reduced .. "% reduced Critical Damage Bonus" or "") end
+		tab:BuildModList() build.calcsTab:BuildOutput()
+		return metrics(build.calcsTab.mainOutput).dps
+	end
+	local r = { dps = base.dps, typed = typed }
+	local ok, err = pcall(function()
+		r.without = dps(0)
+		local full = dps(old)
+		r.full = full
+		if list[1] and full > r.without then   -- DPS is a straight line in the bonus, but for PoB's cap on one ailment
+			local low = dps(old, 50)
+			if low < full then r.fix = math.ceil(50 * (full - r.without) / (full - low)) end
+		end
+	end)
+	map.mult = old
+	for i, block in ipairs(list) do block.text = text[i] end
+	tab:BuildModList() build.calcsTab:BuildOutput() rebase()
+	if not ok then error(err, 0) end
+	r.ok = true
+	return r
+end
+
 -- Config settings that differ from PoB's defaults, or every one, with what PoB calls them and the choices of a list.
 local function settings(all)
 	local tab, list = build.configTab, {}
@@ -1110,6 +1156,8 @@ for line in io.lines() do
 			out(conditions())
 		elseif c.cmd == "with_settings" then
 			out({ ok = true, m = with_settings(c.inputs, c.defaults, c.without) })
+		elseif c.cmd == "mark_crit" then
+			out(mark_crit())
 		elseif c.cmd == "loadouts" then
 			out({ ok = true, names = loadouts() })
 		elseif c.cmd == "swap" then

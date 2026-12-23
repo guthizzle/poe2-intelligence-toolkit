@@ -321,6 +321,12 @@ class Pob:
         projectiles (how many it fires) and crossbow (PoB counts only one of those projectiles)."""
         return self._ask({"cmd": "costs"})["skills"] or []
 
+    def mark_crit(self) -> dict:
+        """What Sniper's Mark's bonus on every critical hit is worth here: dps, without (no hit gets it), full (every one does),
+        typed (lines that take it off) and fix (the size such a line needs). {} for a loadout without the mark."""
+        r = self._ask({"cmd": "mark_crit"})
+        return {"dps": r["dps"], "without": r["without"], "full": r["full"], "typed": r["typed"] or [], "fix": r.get("fix")} if "dps" in r else {}
+
     def settings(self, every: bool = False) -> list[dict]:
         """Config settings that differ from PoB's defaults: var, label, type, value, default. every=True gives all of
         them (value None where the build sets nothing), with the choices of each list."""

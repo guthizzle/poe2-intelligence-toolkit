@@ -27,6 +27,7 @@ What each check looks at:
   weapon                     a gem the worn weapons can't use, buffs and Spirit gems too; a warning when only one weapon set fits
   cost                       a skill whose one use costs more than the build's whole pool of mana, life, Energy Shield, Runic Ward or
                              Rage, supports included, so it can never be used (mechanics/skill-costs)
+  mark-crit                  Sniper's Mark's crit bonus, which PoB gives to every critical hit and the game to one per mark
   reward-twice               a campaign reward typed in that the tree already gives, such as 100 Spirit
   hit-rate                   a skill counted several times that PoB already gives a fixed hit rate
   gem-numbers                a gem whose numbers in PoB differ from the game's own files (tools/gem_fit.py compare)
@@ -560,6 +561,24 @@ def cost_checks(name: str, casts: list[dict], out: Findings) -> None:
                         "PoB still counts it. Raise the pool, lower the cost or drop the support that adds it", "PoB result", f"{c['name']} {p['resource']}")
 
 
+def mark_checks(name: str, worth: dict, crits_ps: float, every_s: float, waits: bool, activations: int, out: Findings) -> None:
+    """Sniper's Mark gives its Critical Damage Bonus to the one hit that activates it, and PoB to every critical hit.
+
+    worth: Pob.mark_crit(). every_s: between two marks; waits: that is the cooldown alone, so the wait for the next crit comes on top.
+    What a marked hit is worth is taken as an even share of the crits. A Bleeding that outlasts its share needs a reason with a model."""
+    if not worth or worth["full"] <= worth["without"] or not crits_ps:
+        return
+    share = min(1.0, activations / (crits_ps * every_s + waits)) if every_s else 1.0
+    fair = worth["without"] + share * (worth["full"] - worth["without"])
+    over = worth["dps"] - fair
+    if over <= 0.01 * fair:
+        return
+    typed = f", and the typed {' and '.join(worth['typed'])} takes off too little" if worth["typed"] else ""
+    fix = f". \"{worth['fix']}% reduced Critical Damage Bonus\" typed in instead takes the whole bonus off" if worth["fix"] else ""
+    out.add("mark-crit", "fail" if over > 0.03 * fair else "warn", name, f"PoB gives Sniper's Mark's Critical Damage Bonus to every critical hit, the game only to the one that activates "
+            f"the mark{typed}: about {fair / 1e6:.2f}M instead of {worth['dps'] / 1e6:.2f}M, {worth['without'] / 1e6:.2f}M with no marked hit at all{fix}", "gem/snipers-mark against the PoB result")
+
+
 def cooldown_checks(name: str, groups: list[dict], casts: list[dict], out: Findings) -> None:
     """A cooldown that a support's text gives and PoB leaves out."""
     for g in groups:
@@ -723,6 +742,17 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
         flask_check(pob, name, info, used, plan, casts, bool({"mana:life", f"mana:life@{slug(name)}"} & set(receipt.reasons(path))), out)
     play_checks(path, name, context["main_skill"], casts, row, out)
     cooldown_checks(name, pob.gem_text()["groups"], casts, out)
+    if worth := pob.mark_crit():
+        mark = "Sniper's Mark"
+        try:
+            steps = mana_fight.read_cycle(plan["cycle"], casts, context["main_skill"], 0.0) if plan.get("cycle") else []
+        except ValueError:      # the played-out fight says so already
+            steps = []
+        marks = sum(x["skill"] == mark for x in steps)
+        every = sum(x["seconds"] for x in steps) / marks if marks else 0
+        cooldown = max([c["cooldown"] or 0 for c in casts if c["name"] == mark], default=0)
+        twice = any({mark, "Eternal Mark"} <= {x["name"] for x in g["gems"]} for g in pob.gem_text()["groups"])
+        mark_checks(name, worth, base["speed"] * base["crit"] / 100, max(every, cooldown), every <= cooldown, 1 + twice, out)
     condition_checks(pob, name, info, view, out)
     had_checks(pob, name, view, receipt.reasons(path), out)
     gem_checks(name, view, out)
