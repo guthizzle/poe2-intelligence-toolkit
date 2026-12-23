@@ -1,9 +1,9 @@
 ---
 id: S-0566
 title: Crafting jewels, what sells and what liquids do
-summary: Jewel demand per modifier, liquids and Cranium on jewels, one losing recipe and two that lack a price.
+summary: Jewel demand per modifier, liquids and Craniums, one losing recipe and two that may pay.
 domain: crafting
-from: [R-0662, R-0661, R-0312, R-0374, R-0565, R-0572]
+from: [R-0663, R-0662, R-0661, R-0312, R-0374, R-0565, R-0572]
 game_version: 1.0.0c
 status: curated
 ---
@@ -20,6 +20,9 @@ status: curated
 - Rare Sapphires with Energy Shield, critical damage and Mana on Kill asked 5 to 12 Chaos, 1,061 listed. [R-0565]
 - Making that rare costs 0.4 to 0.5 divines a success (44% of tries), so it loses; buying it is cheaper. Calculated. [R-0565] [R-0662]
 - Two such modifiers come together on about 1 magic jewel in 900, yet ask 1 to 2 Chaos: rolling plain jewels can't compete with drops. Calculated. [R-0374] [R-0572]
+- Sapphires with 20%+ Energy Shield, 12%+ critical damage and Mana on Kill, nearly all with a desecrated hybrid, asked 5, 7, 7, 7, 8 divines and up; 50 listed on 23 December. [R-0663]
+- Emeralds with Attack Speed, 15%+ critical damage and Ferocity asked 4 divines with a poor second prefix, 8 to 22 with a damage or penetration one; 82 listed. Their bases asked 1 Chaos. [R-0663]
+- With one useful prefix on the base, Ferocity makes about +0.8 divines a try when all sell and loses at 70% sold. With two useful prefixes it makes about +2.3 and +0.9. Calculated at 14 and 5 divines. [R-0663] [R-0661]
 
 ## Conflicts
 
