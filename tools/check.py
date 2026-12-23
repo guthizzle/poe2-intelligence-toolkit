@@ -175,7 +175,7 @@ def check_ledgers(raw: dict, srt: dict, curated: dict) -> None:
         for own, r in [(own, r) for own in (False, True) for r in ledger.rows(name, own)]:
             for e in r.get("evidence", []) if isinstance(r.get("evidence"), list) else []:
                 ok = (e in raw or e in srt or e in curated or e in pms or e in decisions
-                      or e.split("/")[0] in ("gem", "unique", "keyword", "rune")  # game data, named as find.py does
+                      or e.split("/")[0] in ("gem", "unique", "keyword", "rune", "passive")  # game data, named as find.py does
                       or not re.fullmatch(r"(R|S|PM)-\d{4}|\d{4}|[a-z\-]+/[a-z0-9.\-]+", e))
                 if not ok:
                     (warnings if own else problems).append(f"{ledger.shown(name, own)}:{r['_line']}: evidence {e} does not resolve")

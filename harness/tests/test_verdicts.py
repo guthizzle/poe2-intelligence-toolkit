@@ -131,7 +131,7 @@ class MadeUpLedger(unittest.TestCase):
         combo = {k: v for k, v in row("C-0001").items() if k not in ("subject", "kind", "verdict", "tags", "quote", "lesson")}
         out = self.ask({"combos": [combo | {"pieces": ["Zap", "Fork"], "claim": "c", "result": "broken", "why": "w"}]}, pitch="Zap with Fork")
         self.assertEqual((out["status"], out["data"]["ids"]), ("ok", ["C-0001"]))
-        self.assertIn("No verdicts are saved", out["warnings"][0]["text"])
+        self.assertIn("No verdicts are saved", " ".join(w["text"] for w in out["warnings"]))  # a copy behind main has another warning first
 
 
 if __name__ == "__main__":
