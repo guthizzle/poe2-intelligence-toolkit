@@ -612,6 +612,7 @@ def main() -> int:
     ap.add_argument("-o", "--out", type=Path, help="save the build with the buying order applied")
     a = ap.parse_args()
     a.quick = a.no_corrupted = False
+    a.two_rings = True  # it starts from what the character wears; Kalandra's Touch is one of the uniques it tries
     a.life, a.mana = 0, "endless"  # what the build has now is the measure here, not gear_search's own goals
     if a.budget is not None:
         a.max_divines = min(a.max_divines, a.budget)

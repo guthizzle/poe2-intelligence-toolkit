@@ -125,7 +125,7 @@ class Whole(unittest.TestCase):
             folder = Path(tmp)
             start, out = folder / "start.xml", folder / "out.xml"
             make_build.make(plan(), start)
-            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep="", keep_passive=[], keep_supports=False, boss="full-juice-city", best_rolls=False, ban=[], quick=False)
+            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep="", keep_passive=[], keep_supports=False, boss="full-juice-city", best_rolls=False, ban=[], two_rings=False, quick=False)
             said = io.StringIO()
             with contextlib.redirect_stdout(said), \
                     mock.patch.object(qb, "FIRST", (("buffs", 0), ("ascendancy", 0), ("supports", 0))), mock.patch.object(qb, "ROUND", (("new tree", 8),)):
@@ -147,12 +147,18 @@ class Whole(unittest.TestCase):
             folder = Path(tmp)
             start, out = folder / "start.xml", folder / "out.xml"
             make_build.make(plan(), start)
-            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep="", keep_passive=[], keep_supports=False, boss="full-juice-city", best_rolls=False, ban=[], quick=True)
+            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep="", keep_passive=[], keep_supports=False, boss="full-juice-city", best_rolls=False, ban=[], two_rings=False, quick=True)
             with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(qb, "QUICK", (("buffs", 0), ("supports", 0), ("settings", 0))), \
                     mock.patch.object(qb.Work, "settings", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
                 qb.search(a, folder)
             self.assertTrue((folder / "out - so far.xml").exists())
             self.assertFalse(out.exists())
+
+
+class Weaker(unittest.TestCase):
+    def test_a_search_that_lost_damage_says_so(self):
+        self.assertIn("44% less damage", qb.weaker(19_400_000, 10_800_000))
+        self.assertEqual(qb.weaker(100, 99), "")
 
 
 if __name__ == "__main__":

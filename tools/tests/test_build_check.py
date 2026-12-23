@@ -343,6 +343,16 @@ class KnownMisses(unittest.TestCase):
         self.assertTrue(out[0]["what"].endswith("measurement: Count its stages."), out[0]["what"])
 
 
+class Rings(unittest.TestCase):
+    def test_two_rare_rings_are_for_a_budget(self):
+        pair = [{"slot": "Ring 1", "rarity": "RARE"}, {"slot": "Ring 2", "rarity": "RARE"}]
+        self.assertTrue(bc.two_rings("Endgame", 95, pair))
+        self.assertFalse(bc.two_rings("Endgame", 95, [pair[0], {"slot": "Ring 2", "rarity": "UNIQUE"}]))
+        self.assertFalse(bc.two_rings("Early maps", 75, pair))
+        self.assertFalse(bc.two_rings("Endgame, budget", 95, pair))
+        self.assertFalse(bc.two_rings("League start", 92, pair))
+
+
 class CountedTwice(unittest.TestCase):
     SPIRIT = {"nodes": [{"id": i, "stats": ["+30 to Spirit"]} for i in (14354, 46213)] + [{"id": 55625, "stats": ["+40 to Spirit"]}, {"id": 1, "stats": ["+50 to Spirit"]}]}
 

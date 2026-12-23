@@ -30,6 +30,8 @@ What each check looks at:
   gem-numbers                a gem whose numbers in PoB differ from the game's own files (tools/gem_fit.py compare)
   flask                      whether life and mana last the hardest boss (giga-juice) with no flask pressed: a warning, as one that
                              runs by itself (Lavianga's Spirits) is no button
+  travel-speed               metres a second between packs, from its Blink, dash and movement speed (map_speed.py): information
+  rings                      two rare rings at endgame, where one and Kalandra's Touch does: a warning (not for a budget or league start loadout)
   charges                    with a fight.json: the charges each spender really finds, and the DPS at that (charge_budget.py)
   boss-time                  time to kill the full-juice map boss (juice_boss.py): over 20 s fails an endgame loadout
   condition                  settings that change the numbers and that nothing in the build supplies
@@ -88,6 +90,7 @@ import charge_budget  # noqa: E402
 import gem_fit  # noqa: E402
 import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
+import map_speed  # noqa: E402
 import obtainable  # noqa: E402
 import receipt  # noqa: E402
 import sources  # noqa: E402
@@ -167,6 +170,13 @@ COLOUR = re.compile(r"\^x[0-9A-Fa-f]{6}|\^\d")
 
 def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "unnamed"
+
+
+def two_rings(name: str, level: int, items: list[dict]) -> bool:
+    """Whether an endgame loadout pays for two rare rings where one and Kalandra's Touch would do."""
+    if level < ENDGAME_LEVEL or re.search(r"budget|league.?start", name, re.I):
+        return False
+    return sum(i["slot"] in ("Ring 1", "Ring 2") and i.get("rarity") == "RARE" for i in items) == 2
 
 
 def stage(name: str, level: int) -> str:
@@ -611,6 +621,17 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     if base["rarity"] < RARITY_FLOOR and when != "campaign":
         out.add("rarity", "fail", name, f"{base['rarity']:.0f}% increased item rarity, the floor is {RARITY_FLOOR}%", "PoB result")
 
+    if two_rings(name, level, view["items"]):
+        out.add("rings", "warn", name, "wears two rare rings. At this level one very good ring and Kalandra's Touch, which copies it, is the rule: a second ring as good isn't worth its price. "
+                "A budget or league start loadout says so in its name", "worn items")
+
+    casts = pob.costs()
+    if when != "campaign":
+        found = map_speed.travel(base, casts, pob.gem_text()["groups"])
+        row["travel_speed"] = round(map_speed.speeds(found)[0], 1)
+        out.add("travel-speed", "info", name, f"travels at about {row['travel_speed']} m/s by calculation, stops not counted: {map_speed.said(found)}"
+                + (f". {', '.join(found['others'])} isn't counted (mechanics/map-speed)" if found["others"] else ""), "PoB result and measured times (tools/map_speed.py)")
+
     asks = {}
     for i in view["items"]:
         line = next((x for x in (COLOUR.sub("", y) for y in i["lines"]) if x.startswith("Requires ")), "")
@@ -628,7 +649,6 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
             out.add("spirit" if word == "Spirit" else "mana", "fail", name, f"reserves {-base[key]:.0f} more {word} than it has", "PoB result",
                     "" if word == "Spirit" else "reserved")
 
-    casts = pob.costs()
     pattern = mana_fix.laid(casts, mana_fix.mana_net({**base, "mana_cost_ps": 0.0}), base["mana_unreserved"])
     # When the damage comes from a triggered skill PoB charges nothing for it, so judge the dearest skill that sets it off.
     spend, using = {"mana": base["mana_cost_ps"], "life": base["life_cost_ps"]}, context["main_skill"]

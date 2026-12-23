@@ -15,6 +15,9 @@ What it takes from the game: only modifiers that roll normally at --ilvl (no ess
 middle of their range, 3 prefixes and 3 suffixes (2 and 2 on a jewel). A lower --ilvl gives cheaper gear: 75 leaves out most top
 tiers. Uniques and runes cost at most --max-divines each by saved prices; what has no saved price is allowed and named.
 
+RINGS: from level 90 it searches one ring and wears Kalandra's Touch opposite, because a second ring as good is never worth its
+price. --two-rings searches both: for a budget or league start build. So does --max-divines below what Kalandra's Touch costs.
+
 It leaves alone: jewels with a radius, flasks, charms, gems, the tree, an item whose own skill the build uses (a sceptre's aura with
 supports in it), and the slots in --keep. It sees only what PoB counts, so
 a unique you chose for something PoB doesn't show belongs in --keep. Tree first, gear first? Run this, the tree, then this again
@@ -54,6 +57,7 @@ ALWAYS = re.compile(r"Resistance|Rarity of Items|to (Strength|Dexterity|Intellig
 CARRY = re.compile(r"Resistance|Rarity of Items|to (Strength|Dexterity|Intelligence|all Attributes)", re.I)  # needs that any slot can fill
 THIN = 1.2            # how hard effective life under the least one counts, beside the 0.35 it always has
 SURE = {"fight": mana_fight.SURE, "careful": mana_fight.SURE / 2}   # the share of pool and flasks counted on
+KALANDRA, ENDGAME = "Kalandra's Touch", 90
 PLENTY = 1.3          # times the goal: effective life past this hardly counts
 RECOVERY = 0.75       # of the life the build got back a second: effective life says nothing of a build that bleeds itself dry
 WORTH = 0.003         # a smaller gain in score isn't worth a change
@@ -191,6 +195,13 @@ def limits() -> dict[str, str]:
     return {n: limit.removeprefix("1").strip() or n for n, _, limit in socketables() if limit}
 
 
+def copy_slot(items: dict[str, str], level: int | None, keep: set[str]) -> str:
+    """The ring slot that gets Kalandra's Touch, or '' when both rings are their own: {slot: item text}, the slots that stay."""
+    if (level or 0) < ENDGAME or {"Ring 1", "Ring 2"} & keep:
+        return ""
+    return "Ring 1" if KALANDRA in items.get("Ring 1", "") else "Ring 2"
+
+
 # --- the search ------------------------------------------------------------------
 class Search:
     def __init__(self, build: Path, loadout: str, a: argparse.Namespace):
@@ -219,6 +230,12 @@ class Search:
         keep |= set(self.used)
         self.open = [s for s in self.worn if s not in keep and (s in RARE or s.startswith("Jewel ") and "Radius" not in self.worn[s].raw)]
         self.illegal |= {s for s in self.open if cannot_exist(self.worn[s].raw)}
+        self.copy = "" if a.two_rings or not self.cheap_unique(KALANDRA) else copy_slot({s: x.raw for s, x in self.worn.items()}, self.w.level, keep)
+        if self.copy:
+            self.open = [s for s in self.open if s != self.copy]
+            self.illegal.discard(self.copy)
+            if KALANDRA not in self.worn.get(self.copy, Worn()).raw:
+                self.take({self.copy: Worn(self.pob.item_text(unique=KALANDRA)["raw"])})
 
     # measuring
     def text(self, x: Worn) -> str:
@@ -479,7 +496,7 @@ def write(build: Path, loadout: str, s: Search, out: Path) -> dict:
     plan = make_build.plan_of(build)
     x = next(p for p in plan["loadouts"] if p["name"] == loadout)
     for slot, w in s.worn.items():
-        if slot in s.open:
+        if slot in s.open or slot == s.copy:
             where, key = (x["jewels"], slot.split()[1]) if slot.startswith("Jewel ") else (x["items"], slot)
             new = s.text(w)
             if new.strip() != make_build.item_raw(s.pob, slot, where.get(key, ""), []).strip():
@@ -507,6 +524,7 @@ def main() -> int:
     ap.add_argument("--max-divines", type=float, default=100)
     ap.add_argument("--minutes", type=float, default=3)
     ap.add_argument("--extra-mana", type=float, default=0, help="mana a second PoB doesn't count, such as a mana flask's (mana_fight.py says if a fight lasts)")
+    ap.add_argument("--two-rings", action="store_true", help="search both rings, for a budget or league start build; without it one ring is copied with Kalandra's Touch")
     ap.add_argument("--quick", action="store_true", help="modifiers, runes and anoint only: no other bases or uniques")
     a = ap.parse_args()
     if a.average:
@@ -530,6 +548,8 @@ def main() -> int:
         return 1
     finally:
         s.w.close()
+    if s.copy:
+        print(f"- {s.copy}: {KALANDRA}, a copy of the other ring (--two-rings searches both)")
     for slot in s.open:
         x = s.worn[slot]
         lines = [y for y in s.text(x).split("\n") if y and not re.match(r"(Rarity|Item Level|Quality|Sockets|LevelReq|Implicits|Evasion|Armour|Energy Shield|Runic Ward|Unique ID|Crafted|Base Type Id|Charm Slots):", y)]

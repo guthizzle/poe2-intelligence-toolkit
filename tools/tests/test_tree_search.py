@@ -367,5 +367,12 @@ class Stages(unittest.TestCase):
             self.assertLess(spec(out, EARLY), spec(out, LATE))
 
 
+class NothingWon(unittest.TestCase):
+    def test_a_search_that_won_nothing_says_so(self):
+        self.assertIn("NOTHING BETTER", tw.beaten(True, 5, 5))
+        self.assertIn("WORSE THAN THE START", tw.beaten(False, 5, 3))
+        self.assertEqual(tw.beaten(False, 5, 6), "")
+
+
 if __name__ == "__main__":
     unittest.main()

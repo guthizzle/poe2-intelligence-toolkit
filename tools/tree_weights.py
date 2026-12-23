@@ -609,6 +609,8 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
     if base["dps"] and pct(proved["dps"], base["dps"]) < -GIVEN_UP:
         print(f"WARNING: it gave up {-pct(proved['dps'], base['dps']):.0f}% of the damage" + (" for what the start lacked. " if search.shortfall(base, search.first) else " for effective life. ")
               + "If that is too much, lower --ehp-weight or --life-goal, or name what to hold on to with --keep.")
+    if warned := beaten(tree == search.first, search.score(base, search.first), search.score(proved, tree)):
+        print(warned)
     for line in on:
         print(f"turned on in PoB for both numbers, as the build always meets it or you asked: {line}")
     if res["missing"]:
@@ -633,6 +635,17 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     return res
+
+
+def beaten(same: bool, before: float, after: float) -> str:
+    """What to say when a tree search found nothing better than the tree it began with."""
+    if same:
+        return ("NOTHING BETTER: the tree it began with is the best it found. Another search of it as it stands finds nothing either: "
+                "change the gear, a gem or what it may do (--points, --free-sockets, --ban) first, or go on with another part of the build.")
+    if after < before:
+        return (f"WORSE THAN THE START: this tree scores {before - after:.1f} less than the one it began with. Keep the old one, "
+                "unless a --points, --ban or --from-nothing you asked for is why.")
+    return ""
 
 
 def support_rows(group: dict, allowed: dict[str, str], base: dict, measure, ehp_weight: float = 0.3) -> dict:
