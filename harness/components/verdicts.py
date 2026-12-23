@@ -99,7 +99,7 @@ def get_verdicts(pitch: str | None = None, verdict: str | None = None, kind: str
     ledger_rows = {k: ledger.rows(name) for k, name in LEDGER.items()}
     warnings = []
     if ledger.none_yet("verdicts"):
-        warnings.append(warn("partial_data", "No verdicts are saved in this copy yet, so only checked combinations were searched."))
+        warnings.append(warn("partial_data", "No verdicts are saved in this copy yet, so past verdicts can't be checked. Only checked combinations were searched."))
     broken = [f"ledgers/{LEDGER[k]}.jsonl:{r['_line']}" for k, rs in ledger_rows.items() for r in rs if "_error" in r]
     if broken:
         warnings.append(warn("partial_data", f"{len(broken)} unreadable ledger row(s) were skipped: {', '.join(broken[:5])}."))

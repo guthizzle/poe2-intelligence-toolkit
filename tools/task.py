@@ -170,7 +170,7 @@ def past_verdicts(job: str) -> list[str]:
         got = registry.run("get_verdicts", {**ask, "limit": MATCHES}, log=False)
         if got["status"] == "unavailable":
             return [got["error"]["message"]]
-        out += [w["text"] for w in got["warnings"] if w["code"] == "partial_data" and w["text"] not in out]
+        out += [w["text"] for w in got.get("warnings", ()) if w["code"] == "partial_data" and w["text"] not in out]
         for m in (got["data"] or {}).get("matches", []):
             if m["id"] not in seen:
                 seen.add(m["id"])

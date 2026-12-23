@@ -54,8 +54,8 @@
 - **A helper agent** only in the background: it can block you.
 - **One in-game file per build**, level 1 or the first stage to the recommended finished
   version, no side variants. Keep a name a character has loaded.
-- **Finished build:** the PoB dev file, its `.build` file, the shopping list, and, where the owner
-  keeps a gallery, its entry in the private `build-gallery/gallery.json` (published over the same page).
+- **Finished build:** the PoB dev file, its `.build` file, the shopping list, and its entry in the owner's
+  `build-gallery/gallery.json`, if there is one (published over the same page).
 
 ## Save what you learned (in the same turn)
 
