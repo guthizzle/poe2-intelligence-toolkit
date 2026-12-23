@@ -104,7 +104,8 @@ class MadeUpLedger(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name, rows in lines.items():
                 (Path(tmp) / f"{name}.jsonl").write_text("\n".join(r if isinstance(r, str) else json.dumps(r) for r in rows), encoding="utf-8")
-            with mock.patch.object(ledger, "DIR", Path(tmp)), mock.patch.dict(os.environ, POE2_DATA_DIR=str(Path(tmp) / "own")):
+            # The private folder too, or this copy's own rows would be read beside the made-up ones.
+            with mock.patch.object(ledger, "DIR", Path(tmp)), mock.patch.object(ledger, "path", lambda name: Path(tmp) / "own" / f"{name}.jsonl"):
                 return ask(**args)
 
     def test_newest_verdict_wins_through_a_chain(self):
