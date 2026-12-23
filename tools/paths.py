@@ -99,6 +99,8 @@ def shown(path: Path) -> str:
 
 
 if __name__ == "__main__":
-    print(f"The private folder of this copy: {data_dir()}")
-    for folder, holds in FOLDERS.items():
-        print(f"  {folder + '/':<11} {holds}{'' if private(folder).is_dir() else ' (none yet)'}")
+    import toolkit
+    with toolkit.command():
+        print(f"The private folder of this copy: {data_dir()}")
+        for folder, holds in FOLDERS.items():
+            print(f"  {folder + '/':<11} {holds}{'' if private(folder).is_dir() else ' (none yet)'}")

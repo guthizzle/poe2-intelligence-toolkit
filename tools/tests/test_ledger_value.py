@@ -1,5 +1,6 @@
 """Tests for the upgrade ranking in tools/ledger.py: python3 tools/tests/test_ledger_value.py"""
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -38,7 +39,8 @@ class Value(unittest.TestCase):
                  "delta": {"dps_pct": 10}, **c} for n, c in enumerate(changes, 1)]
         path = self.root / "stat-prices.jsonl"
         path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
-        with mock.patch.object(prices, "PRICES", self.root), mock.patch.object(ledger, "DIR", self.root):
+        with mock.patch.object(prices, "PRICES", self.root), mock.patch.object(ledger, "DIR", self.root), \
+                mock.patch.dict(os.environ, POE2_DATA_DIR=str(self.root / "own")):
             return ledger.value(**kw)
 
     def one(self, change, key=None, **extra):
