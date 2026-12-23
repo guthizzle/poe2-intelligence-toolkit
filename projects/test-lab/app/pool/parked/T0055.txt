@@ -1,0 +1,23 @@
+id: T-0055
+order: 14
+title: Does Malady turn a bow's "Always Poison" craft into Bleeding?
+minutes: 4
+build: Bleeding Snipe Gemling
+why: Nine tenths of the build's 29.9M is a Bleeding that only exists if Malady swaps the bow's craft. The gem's text says it swaps the "base chance to Poison". No text says the craft counts as that.
+need: Any character that can use Snipe, with no other supports in it and nothing else that bleeds, ignites or poisons.
+need: A bow with the craft "Always Poison on Hit with Attacks", and the Malady support.
+need: A boss that stands still and takes 10 to 40 shots to kill.
+do: Snipe the boss once and wait 10 seconds, seven times.
+means: With Malady the boss loses life for about 8 seconds: the shot bleeds, and the build does its 29.9M.
+means: With Malady it loses life for 4 seconds or not at all: the craft isn't swapped, and the build is dropped.
+
+copy gem /Snipe/ | Hover Snipe and press Control C.
+copy craft /Always Poison on Hit with Attacks/ | Hover the bow and press Control C.
+do | Take Malady out of Snipe.
+repeat 3
+rec 12 control{n} boss,screen@30 | Round {n} of {of}, without Malady. After the beep, fire one Snipe at the boss, then don't attack.
+end
+do | Put Malady in Snipe.
+repeat 4
+rec 12 malady{n} boss,screen@30 | Round {n} of {of}, with Malady. After the beep, fire one Snipe at the boss, then don't attack.
+end
