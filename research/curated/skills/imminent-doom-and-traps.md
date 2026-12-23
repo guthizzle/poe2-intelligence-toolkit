@@ -6,9 +6,9 @@ domain: skills
 game_version: 1.0.0c
 confidence: likely
 status: current
-sources: [S-0257]
-updated: 2026-12-22
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0257, S-0568]
+updated: 2026-12-23
+reviewed: pending
 ---
 
 ## In short
@@ -19,7 +19,12 @@ Neither beats the project's 20M builds. Imminent Doom can carry a build at 5 to
 ## Imminent Doom
 
 - Triggers Doom Blast when a supported curse you cast is removed, so recasting
-  on the same target sets one off each time.
+  on the same target sets one off each time (two players and a 0.5 guide say so) [S-0568].
+- Spell Echo's repeat sets off a blast of its own: a 0.1 builder counted it as 1.4 times
+  the damage after its slower cast [S-0568].
+- Overlapping Spell Cascade areas also replace each other's curse. Two 0.5 guides rely on it,
+  one 0.1 builder found it inconsistent [S-0568]. Copies from Mystic Avalanche or an Offering:
+  nobody reports on them.
 - Damage is blasts a second times hit. One blast a cast is 5M on Toad
   Stormweaver gear, three is 16M. Use one as the safe figure: extra blasts need
   Spell Cascade's areas to overlap one target, which 0.5 guides report only on
