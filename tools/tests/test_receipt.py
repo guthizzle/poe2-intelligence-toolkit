@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import build_view  # noqa: E402
 import check  # noqa: E402
 import receipt  # noqa: E402
+import records  # noqa: E402
 import shopping_list  # noqa: E402
 import task  # noqa: E402
 
@@ -30,6 +31,7 @@ class Case(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.addCleanup(records.forget)  # Windows can't delete an open database
         self.dir = Path(tmp.name)
         self.file = self.dir / "made up.xml"
         self.file.write_text("<PathOfBuilding2>\n</PathOfBuilding2>\n", encoding="utf-8")
@@ -235,7 +237,7 @@ class Valid(Case):
         self.assertIn("no receipt", receipt.problem(self.file))
         self.passed()
         self.assertEqual(receipt.problem(self.file), "")
-        self.file.write_bytes(self.file.read_bytes().replace(b"\n", b"\r\n"))   # git on Windows
+        self.file.write_bytes(self.file.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))   # git on Windows
         self.assertEqual(receipt.problem(self.file), "")
         self.file.write_text("<PathOfBuilding2>changed</PathOfBuilding2>", encoding="utf-8")
         self.assertIn("changed after", receipt.problem(self.file))

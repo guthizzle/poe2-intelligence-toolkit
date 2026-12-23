@@ -20,6 +20,7 @@ import ledger  # noqa: E402
 import mods  # noqa: E402
 import own_data  # noqa: E402
 import paths  # noqa: E402
+import records  # noqa: E402
 import run  # noqa: E402
 import tree_weights as tw  # noqa: E402
 
@@ -31,6 +32,7 @@ HEAD = ["page", "name", "base", "variant", "corrupted", "divine", "listings", "v
 class PrivateLedgers(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.addCleanup(records.forget)  # Windows can't delete an open database
         (self.tmp / "git").mkdir()
         self.enterContext(mock.patch.object(ledger, "DIR", self.tmp / "git"))
         self.enterContext(mock.patch.dict(os.environ, POE2_DATA_DIR=str(self.tmp / "own")))

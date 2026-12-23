@@ -20,6 +20,7 @@ sys.path.insert(0, str(TOOLS))
 import find  # noqa: E402
 import known_by  # noqa: E402
 import ledger  # noqa: E402
+import records  # noqa: E402
 
 CAPTURES = {"R-9001": "T-9001", "R-9002": "T-9002"}
 ROW = {"id": "PV-9001", "date": "2027-01-05", "game_version": "1.0.0c", "build": "made up", "evidence": ["R-9001"], "confidence": "measured",
@@ -66,6 +67,7 @@ class MadeUp(unittest.TestCase):
                 mock.patch.dict(os.environ, POE2_DATA_DIR=str(Path(folder) / "own")):
             (Path(folder) / "predictions.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
             first, second = ledger.corrections()
+            records.forget()  # Windows can't delete an open database
         self.assertEqual([(m["id"], m["test"], m["tests"], m["game_over_pob"]) for m in first["in_game_measurements"]],
                          [("PV-9001", "T-9001", 1, 1.5), ("PV-9002", "T-9002", 1, 2.5)])
         self.assertEqual(second["in_game_measurements"], [])

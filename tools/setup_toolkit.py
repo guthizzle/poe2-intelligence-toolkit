@@ -62,7 +62,7 @@ TABLES = {
 
 def run(*args: str) -> None:
     """One of this folder's tools, its output shown only when it fails."""
-    done = subprocess.run([sys.executable, str(ROOT / "tools" / args[0]), *args[1:]], capture_output=True, text=True)
+    done = subprocess.run([sys.executable, str(ROOT / "tools" / args[0]), *args[1:]], capture_output=True, encoding="utf-8", errors="replace")
     if done.returncode:
         sys.exit(f"FAILED: tools/{args[0]}\n{(done.stdout + done.stderr).strip()[-2000:]}")
 

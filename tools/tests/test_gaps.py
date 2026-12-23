@@ -14,6 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gaps  # noqa: E402
+import records  # noqa: E402
 import runlog  # noqa: E402
 import task  # noqa: E402
 
@@ -24,6 +25,7 @@ class Case(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.addCleanup(records.forget)  # Windows can't delete an open database
         self.dir = Path(tmp.name)
         for patch in (mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir / "private"), "POE2_LOG": "1", "POE2_UPDATED": "1"}),
                       mock.patch.object(runlog, "LOCAL", self.dir / "logs"), mock.patch.object(runlog, "CURRENT", self.dir / "job.json"),

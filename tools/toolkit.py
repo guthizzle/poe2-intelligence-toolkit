@@ -169,6 +169,9 @@ def outdated(v: dict) -> list[str]:
 @contextlib.contextmanager
 def command():
     """Wrap a script's main(). Says when this copy is behind (first if this very script changed, else after its output) and logs the run."""
+    for stream in (sys.stdout, sys.stderr):  # Windows gives a pipe its own code page, and whoever reads it here expects UTF-8
+        if hasattr(stream, "reconfigure") and not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     with logged():
         if switched_off():
             yield

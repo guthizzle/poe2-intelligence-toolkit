@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ledger  # noqa: E402
 import prices  # noqa: E402
+import records  # noqa: E402
 from own_data import needs  # noqa: E402
 
 HEAD = "page\tname\tbase\tvariant\tcorrupted\tdivine\n"
@@ -28,6 +29,7 @@ class Value(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.addCleanup(records.forget)  # Windows can't delete an open database
         self.root = Path(tmp.name)
         for day, text in (("2026-12-21", PRICES.replace("7.53", "8.53")), ("2026-12-22T1440", PRICES)):
             (self.root / day).mkdir()
