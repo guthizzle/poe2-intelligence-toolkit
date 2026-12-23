@@ -318,3 +318,4 @@ full. A new capture you make yourself lands here in full; before sharing a copy,
 | R-0661 | [2026-12-23_jewel-crafting-guides.md](2026-12-23_jewel-crafting-guides.md) | community | 1.0.0c | sorted | Preserved Cranium on jewels in 1.0, and a five-line jewel route from July 2026 with its coin flips. |
 | R-0662 | [2026-12-23_jewel-liquid-emotions.md](2026-12-23_jewel-liquid-emotions.md) | wiki | 1.0.0c | sorted | Own-words summary of poe2db's Liquid Emotions page, basic and Time-Lost jewels, prefix or suffix per jewel colour. |
 | R-0663 | [2026-12-23_jewel-asks.md](2026-12-23_jewel-asks.md) | official | 1.0.0c | new | Finished Energy Shield Sapphires ask 5 divines and up, Ferocity Emeralds 4 and up, their Emerald bases 1 chaos. |
+| R-0664 | [2026-12-23_sigil-of-power-swap-guides.md](2026-12-23_sigil-of-power-swap-guides.md) | community | 0.5.0 | sorted | Guides place the Sigil from weapon set 2 and fight with set 1; Blood Magic fills its stages at once |

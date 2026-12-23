@@ -6,7 +6,7 @@ No page has been reviewed yet unless its front matter says so: give its `confide
 | Domain | Index | Pages | Covers |
 |---|---|---|---|
 | mechanics | [mechanics/INDEX.md](mechanics/INDEX.md) | 29 | Damage, ailments (poison, bleed, ignite...), defences, resistances, exposure, meta gems/Energy, charges; resources: skill costs, recovery, Spirit, flasks, charms. |
-| skills | [skills/INDEX.md](skills/INDEX.md) | 7 | Skill and support gems, how specific skills behave. |
+| skills | [skills/INDEX.md](skills/INDEX.md) | 8 | Skill and support gems, how specific skills behave. |
 | classes | [classes/INDEX.md](classes/INDEX.md) | 2 | Classes, ascendancies, passive tree. |
 | items | [items/INDEX.md](items/INDEX.md) | 9 | Bases, modifiers, uniques; item rarity sources and budgets; what makes items valuable, per slot; where uniques drop and their other names. |
 | crafting | [crafting/INDEX.md](crafting/INDEX.md) | 10 | Currency, crafting methods, crafting for profit. |
