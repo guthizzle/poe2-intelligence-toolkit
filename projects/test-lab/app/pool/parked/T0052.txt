@@ -3,13 +3,13 @@ order: 11
 title: Does each extra copy of a curse set off its own Doom Blast?
 minutes: 15
 build: Doom Blast Stormweaver
-why: The build averages over 20M only if a curse laid twice in one cast sets off two explosions. With one explosion it averages about 12M. Nobody has shown it in game.
+why: The build averages over 20M only if a curse laid twice in one cast sets off two explosions. With one explosion it averages about 15M. Nobody has shown it in game.
 need: A character with Elemental Weakness and Imminent Doom, and no other curse or fighting minion.
 need: The supports Spell Echo, Kulemak's Dominion and Spell Cascade, plus Soul Offering and Skeletal Warrior.
 need: A large boss without energy shield that stands still and loses at least 1% of its life to one cast.
 do: Curse a boss that is already cursed, ten times with each of four setups.
 means: Spell Echo and either other setup take about twice the life: the build averages over 20M.
-means: The extra setups take the same life as the plain curse: the build averages 12M and leaves the 20M list.
+means: The extra setups take the same life as the plain curse: the build averages about 15M and leaves the 20M list.
 
 do | Put only Imminent Doom on Elemental Weakness. Curse the boss once and wait two seconds.
 shot plainsheet | Open the skill panel on Doom Blast.

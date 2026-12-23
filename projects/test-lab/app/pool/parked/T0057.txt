@@ -1,0 +1,21 @@
+id: T-0057
+order: 16
+title: Do overlapping Firestorms share one hit limit on a boss?
+minutes: 10
+build: Overlapping Firestorms Stormweaver
+why: Firestorm can hit an enemy only once every 0.15 seconds. If each storm has its own limit, four storms reach about 27M. If they share it, about 10M. Nobody has published which.
+need: A Stormweaver with Firestorm and Multiplying Squalls, so three storms can be active.
+need: A Firestorm cast time of 1.6 seconds or less, and no Elemental Infusions.
+need: No other damage: no triggers and no minions.
+need: A large boss without energy shield that stands still and loses at least 0.3% of its life to one bolt.
+do: Record the boss under one Firestorm ten times, then under three storms ten times.
+means: Hits come closer together than 0.15 seconds with three storms: each storm has its own limit, and the build is worth making.
+means: Hits never come closer than that: the storms share the limit, and the build stays dropped.
+
+copy gem /Firestorm/ | Hover Firestorm and press Control C.
+repeat 10
+rec 10 one{n} boss@60 | Round {n} of {of}, one storm. After the beep, cast Firestorm on the boss once. Then do nothing.
+end
+repeat 10
+rec 13 three{n} boss@60 | Round {n} of {of}, three storms. After the beep, cast Firestorm three times on the same spot. Then do nothing.
+end

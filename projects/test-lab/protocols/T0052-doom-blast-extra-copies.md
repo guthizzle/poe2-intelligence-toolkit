@@ -5,8 +5,8 @@ summary: Boss life lost per curse cast with Imminent Doom, alone, with Spell Ech
 game_version: 1.0.0c
 status: parked
 known_by: theoretical
-answers: Doom Blast Stormweaver at 21.6M averaged (offering copies count), 22.5M (side areas count), 26.7M (both) or 12.3M (neither)
-best_answer: Yes, likely. Casting the same curse again sets off a Doom Blast each time, and the texts of Kulemak's Dominion and Mystic Avalanche say the spell also affects the extra areas.
+answers: Doom Blast Stormweaver, 29M averaged on a juiced boss if both kinds of extra copy count, about 15M if neither does, nothing at all if recasting a curse sets off no blast
+best_answer: Yes, likely. Recasting the curse sets off a Doom Blast each time (about 85% sure), and the extra areas do too (about 70% sure), but nobody has counted blasts.
 ---
 
 > Parked: run it only if the owner picks the build it decides.
@@ -16,7 +16,11 @@ best_answer: Yes, likely. Casting the same curse again sets off a Doom Blast eac
 Imminent Doom triggers Doom Blast when its curse is removed, and casting the curse again on the same target removes the first one
 [skills/imminent-doom-and-traps]. Spell Echo casts it again. Kulemak's Dominion says "Spells you cast which affect an area around you or
 a targeted location also affect an area around Supported Offerings" [gem/kulemaks-dominion]. Nobody has published whether a curse laid
-twice in one cast counts as removed. For Spell Cascade and Comet the side hits are confirmed on one boss (C-0002). Likely, not tested.
+twice in one cast counts as removed. Spell Cascade's side Comets can hit one large boss (C-0002, likely). Likely, not tested.
+
+How sure, as an estimate: about 85% that a recast sets off a blast, because the library page and several player reports describe the
+skill that way. About 70% that the extra copies do: their texts say "also affect an area", and two guides from patch 0.5 rely on
+overlapping Spell Cascade areas, but only on large bosses. On normal-sized bosses the library page counts one blast for cascades, on large ones up to three.
 
 ## Hypotheses
 
@@ -72,7 +76,7 @@ For each variable run on its own:
 - **H0** if Q is 1.3 or less and its range stays below 1.6.
 - Inconclusive otherwise: 10 more takes.
 
-Variable 1 must pass for the build to work at all. Then variable 2 or variable 3 is enough for 20M. Neither: 12.3M, off the list.
+Variable 1 must pass for the build to work at all. Then variable 2 or variable 3 is enough for 20M. Neither: about 15M, off the list.
 
 ## Result
 

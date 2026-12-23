@@ -1,0 +1,31 @@
+id: T-0058
+order: 17
+title: How many Triskelion Cascade areas hit one boss?
+minutes: 15
+build: Triskelion Cascade Comet (an idea, not built yet)
+why: Triskelion Cascade drops your next spell on you and on six areas around you. If two or more reach one boss, it is a big damage gain. If only one does, it gains nothing. Nobody has published it.
+need: A character with Comet without quality, and Triskelion Cascade with enough Runic Ward to use it.
+need: No Spell Echo, Spell Cascade, Elemental Infusions, triggers or minions.
+need: A large boss without energy shield that stands still and loses at least 1% of its life to one Comet.
+do: Cast Comet on the boss ten times plain and ten times empowered, first up close and then 3 metres away.
+means: The empowered Comet takes about twice the life or more: the idea is worth building.
+means: It takes about the same or a little less: only one area hits, and the idea is dropped for bosses.
+
+copy gem /Triskelion Cascade/ | Hover Triskelion Cascade and press Control C.
+copy comet /Comet/ | Hover Comet and press Control C.
+do | Stand right against the boss. Stay on this spot.
+repeat 10
+rec 6 nearplain{n} boss,screen@30 | Round {n} of {of}, plain. After the beep, cast Comet on the boss once. Then do nothing.
+end
+repeat 10
+wait 10 | Wait for the cooldown.
+rec 7 neartri{n} boss,screen@30 | Round {n} of {of}, empowered. After the beep, use Triskelion Cascade, then cast Comet once. Then do nothing.
+end
+do | Step back about 3 metres from the boss. Stay on this spot.
+repeat 10
+rec 6 farplain{n} boss,screen@30 | Round {n} of {of}, plain. After the beep, cast Comet on the boss once. Then do nothing.
+end
+repeat 10
+wait 10 | Wait for the cooldown.
+rec 7 fartri{n} boss,screen@30 | Round {n} of {of}, empowered. After the beep, use Triskelion Cascade, then cast Comet once. Then do nothing.
+end
