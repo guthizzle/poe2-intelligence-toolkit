@@ -464,7 +464,28 @@ local function item_lines(item, slot)
 	return lines
 end
 
+-- Skills whose hits PoB sets a fixed time between ("hit time override" in its Calcs tab), so their hit rate already holds
+-- every bolt, wave or area: {[name|part] = seconds}. Some set it while they are worked out, so the build is worked out once more.
+local function fixed_rates()
+	local calcs, found = build.calcsTab.calcs, {}
+	local offence = calcs.offence
+	calcs.offence = function(env, actor, skill, ...)
+		local got = { offence(env, actor, skill, ...) }
+		local data, name = skill.skillData, skill.activeEffect.grantedEffect.name
+		if data.hitTimeOverride and not data.triggeredOnDeath then
+			found[name .. "|" .. (skill.skillPartName or "")] = data.hitTimeOverride
+			found[name] = data.hitTimeOverride
+		end
+		return unpack(got)
+	end
+	local ok, err = pcall(function() build.calcsTab:BuildOutput() end)
+	calcs.offence = offence
+	if not ok then error(err) end
+	return found
+end
+
 local function view()
+	local fixed = fixed_rates()
 	local items, groups, nodes, sources = {}, {}, {}, {}
 	local tab, spec, env = build.itemsTab, build.spec, build.calcsTab.mainEnv
 	local oldDiff = tab.showStatDifferences
@@ -502,7 +523,8 @@ local function view()
 	end
 	for _, s in ipairs(build.calcsTab.mainOutput.SkillDPS or {}) do
 		sources[#sources + 1] = { name = s.name, dps = num(s.dps), count = s.count, part = s.skillPart,
-			trigger = s.trigger, source = s.source }
+			trigger = s.trigger, source = s.source,
+			fixed_hit_time = num(s.skillPart and fixed[s.name .. "|" .. s.skillPart] or not s.skillPart and fixed[s.name] or nil) }
 	end
 	local custom = {}
 	local set = build.configTab.configSets[build.configTab.activeConfigSetId]

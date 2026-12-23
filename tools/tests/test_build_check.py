@@ -343,5 +343,50 @@ class KnownMisses(unittest.TestCase):
         self.assertTrue(out[0]["what"].endswith("measurement: Count its stages."), out[0]["what"])
 
 
+class CountedTwice(unittest.TestCase):
+    SPIRIT = {"nodes": [{"id": i, "stats": ["+30 to Spirit"]} for i in (14354, 46213)] + [{"id": 55625, "stats": ["+40 to Spirit"]}, {"id": 1, "stats": ["+50 to Spirit"]}]}
+
+    def rewards(self, custom: list[str], nodes: list[dict], reasons: dict | None = None, left: float = 61) -> list[dict]:
+        out = bc.Findings()
+        bc.reward_checks("Late", {"nodes": nodes, "custom": custom}, reasons or {}, {"spirit_unreserved": left}, out)
+        bc.sources.weigh(out)
+        return list(out)
+
+    def test_campaign_spirit_in_the_tree_and_typed_in(self):
+        found = self.rewards(["+100 to Spirit"], self.SPIRIT["nodes"], {"custom-modifier:100-to-spirit": "campaign rewards, PV-0011"})
+        self.assertEqual([f["id"] for f in found], ["reward-twice:to-spirit@late"])
+        self.assertIn("reserves 29 Spirit more than it has", found[0]["what"])   # 200 counted, the campaign gives 110 with a boon
+
+    def test_counted_once_is_fine(self):
+        self.assertEqual(self.rewards(["+100 to Spirit"], []), [])
+        self.assertEqual(self.rewards(["-80 to Spirit"], self.SPIRIT["nodes"]), [])   # a campaign stage without its later rewards
+        self.assertEqual(self.rewards(["+100 to Spirit"], self.SPIRIT["nodes"], {"custom-modifier:100-to-spirit": "unique/something gives it"}), [])
+
+    def test_resistances_too(self):
+        nodes = [{"id": 49123, "stats": ["+10% to Fire Resistance"]}]
+        self.assertEqual(len(self.rewards(["+10% to Fire Resistance"], nodes, {"custom-modifier:10-to-fire-resistance": "quest reward"})), 1)
+
+    def test_a_fixed_hit_rate_and_a_count(self):
+        def found(count: float, every: float) -> list[str]:
+            view, out = {"sources": [{"name": "Ball Lightning", "dps": 10, "count": count, "fixed_hit_time": every}], "groups": [], "items": []}, bc.Findings()
+            with mock.patch.object(bc.ledger, "rows", lambda kind: []), mock.patch.object(bc, "supplies", lambda _: ""):
+                bc.assumption_checks("Late", {"dps": 100}, view, out)
+            return [f["id"] for f in out if f["level"] == "fail"]
+        self.assertEqual(found(5, 0.15), ["hit-rate:ball-lightning@late"])
+        self.assertEqual(found(1, 0.15), [])
+        self.assertEqual(found(5, 0), [])
+
+    def test_pob_says_which_skills_have_a_fixed_hit_rate(self):
+        with tempfile.TemporaryDirectory() as d, Pob() as pob:
+            f = Path(d) / "x.xml"
+            f.write_text(GOOD.replace("Spark", "Ball Lightning"), encoding="utf-8")
+            pob.load(f)
+            got = {s["name"]: s["fixed_hit_time"] for s in pob.view()["sources"]}
+            pob.load(HERE / "made-up-build.xml")
+            plain = {s["name"]: s["fixed_hit_time"] for s in pob.view()["sources"]}
+        self.assertEqual(plain.get("Spark"), 0)
+        self.assertGreater(got.get("Ball Lightning", 0), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
