@@ -135,7 +135,7 @@ def _graphs(cls: str, ascendancy: str | None, nodes: dict | None = None) -> tupl
 
 def options(node: dict) -> dict[int, str]:
     """{PoB's id: what a plan calls it} for each choice of a passive. Choices of one name (Goddess of Justice: life or mana) are told apart by their text."""
-    rows = list(node.get("options", {}).values()) if isinstance(node.get("options"), dict) else []
+    rows = [o for o in node["options"].values() if o.get("name")] if isinstance(node.get("options"), dict) else []
     names = [o["name"] for o in rows]
     return {o["effectId"]: o["name"] if names.count(o["name"]) == 1 else f"{o['name']}: {'; '.join(o['stats'].values())}" for o in rows if o.get("effectId")}
 

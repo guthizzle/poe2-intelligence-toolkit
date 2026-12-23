@@ -8,7 +8,7 @@ confidence: likely
 status: current
 sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0517]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -85,7 +85,7 @@ room with Hinekora, Navali and the exchange object [S-0011, S-0510, S-0513].
    the candidates, so hit each one until it reacts. The lines are "resonates strangely here", then
    "draws my hand".
 5. A secret bench opens. Put Hiltless in it ("shove it in") and take Makoto ("Two halves...
-   reunited").
+   reunited"). On console the exchange window can't be dragged into (two reports, PS5).
 
 Evidence: poe2wiki (since 2026-12-15), a poe2db player note and three video titles. Makoto has 144
 listings and 59 level-90+ wearers. It can't be chanced. The earlier guesses (Confluence, Sacred
@@ -123,7 +123,8 @@ Best chain (theory, client data plus an organised player hunt) [S-0510, S-0513, 
 6. Carry the Essence into The Fractured Lake. At the mirror: "Come... do not be afraid."
 7. Walk the causeway to its end ("Please... give it to the lake") and use the throw point.
 8. You receive "A gift... from Kalandra", probably Echo of Kalandra.
-Catch: players report Gulzal standing idle since about 1.0.0c, which may block step 3.
+Catch: players report Gulzal standing idle since about 1.0.0c, which may block step 3. A press article (18 December) says the four
+uniques together, the three swords at the Forgemaster's Bench, and a Mirror or Kalandra's Touch at the lake gave nothing [S-0513].
 In-game test: two Molten Vault runs, with and without the four uniques. Pass if a target appears
 after the kill and an exchange screen opens. If Gulzal idles, note it as the bug.
 
@@ -137,7 +138,7 @@ mods) can't be done until it returns [S-0012].
 2. Enter the crypt through the side door, which is invisible to other classes. Talk to Prospero's
    shade.
 3. As an Assassin with Prospero's Blade, return for the Offer.
-4. Pick 1 of 3 level-22 Prospero's Coins. poe2wiki adds that coins also drop from unique bosses
+4. Pick 1 of 3 level-22 Prospero's Coins. poe2db adds that coins also drop from unique bosses
    while Prospero's Blade is allocated [S-0013].
 
 In-game check: steps 1 to 2 on a Shadow. Pass if the grave opens.
@@ -176,8 +177,8 @@ Evidence: five independent forum reports [S-0015, S-0513].
 - **Blood Mage "[DNT] Risen Flesh":** not obtainable (its path leads to a node that doesn't exist)
   [S-0505]. The only quest-gated ascendancy nodes are Devotion to the King, Archon of Chayula and
   Risen Flesh; no main-tree node is gated [S-0505].
-- **Act 5 and 6:** the community has mapped the Sin lift, the Ring of Statues, the Den of Pleasure
-  bookshelf, the Cisterns stash rooms, the bells and Kaladi's waterfall gift [S-0017].
+- **Act 5 and 6:** the client places the Sin lift, the Ring of Statues, the Den of Pleasure bookshelf, the Cisterns stash
+  rooms and the bells. Players describe Kaladi's waterfall gift; their Ring of Statues solution isn't confirmed [S-0017].
 - **Easter eggs:** the Knight's Squire quotes Monty Python ("But a flesh wound!"), The Matrix and
   Lord of the Rings; Princess Bride and Star Wars lines; Albino Rhoa Feather and fishing in-jokes
   with no use [S-0517].

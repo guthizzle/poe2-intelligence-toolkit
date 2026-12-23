@@ -8,7 +8,7 @@ confidence: likely
 status: current
 sources: [S-0564]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -37,16 +37,18 @@ hit, before the target's armour. If the target is poisoned, everything within 1.
 
 ## What gives it
 
-- Inflict: Ethereal Knives, Whirling Blades, Bonestorm, Graven Stakes, Impaling Blade, the Impale support, hits with Belmund's Bane, critical hits with Dreadfist.
-- Take out more: Excision (1 more a hit), Surpassing chance to extract on passives, jewels and traps, Maligaro's Extraction (up to 50 in one use), Blade Vortex.
+- Inflict: Ethereal Knives, Whirling Blades, Bonestorm, Graven Stakes, Impaling Blade, Bonespear Field, the Impale and Crystalline Shards supports, hits with
+  Belmund's Bane, critical hits with Dreadfist, Winter's Bite on frozen enemies (5 times), Master at Arms' Empowered Attacks.
+- Take out more: Excision (1 more a hit), Surpassing chance to extract on passives, jewels and traps, Maligaro's Extraction (up to 50 in one use), Blade Vortex, Eternal Screams (up to 2 more).
 - Hold more or stronger: Vivisection (+5) and Shuriken (+2) on the tree, Penance; Impale Magnitude on passives, jewels and daggers.
-- Spectral: Infiltrator's "Impales inflicted are Spectral" (Maligaro's Workshop).
+- Spectral: Infiltrator's "Impales inflicted are Spectral" (Maligaro's Workshop). Electrocution Trap makes Impales Electrified: extra lightning damage and Electrocute when extracted.
 
 The exact lines: `python tools/ask.py get_item --name "<name>"` and `python tools/mods.py`.
 
 ## Pitfalls
 
-- The Impale support, or gloves whose critical hits Impale, stop that skill from extracting. Put the damage in the other skill.
+- The Impale support stops that skill from extracting, so put the damage in the other skill. With Dreadfist only the critical hits
+  can't extract; its other hits still can.
 - Extraction needs an attack: a spell only extracts when its own text says so.
 - A Festering Wound needs the target poisoned at the moment of extraction. At one a time, 20 of them take 2.5 extractions a second.
 

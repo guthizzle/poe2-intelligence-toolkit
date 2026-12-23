@@ -8,7 +8,7 @@ confidence: likely
 status: current
 sources: [S-0559, S-0530, S-0244, S-0255]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -24,7 +24,7 @@ usually doesn't. `data/uniques` has the text of all 517, bar five whose modifier
 | Get one | Most drop anywhere; some from one boss only: [unique-sources](unique-sources.md). An Orb of Chance on a Normal item of its base can make one |
 | Improve the numbers | Divine Orb, within the ranges |
 | Go past the range | Vaal Orb: each value x0.78 to x1.22, or an enchantment, or a socket; it can also do nothing or harm: [corruption](../crafting/corruption.md) |
-| Swap modifiers | Vaal Cultivation Orb: replaces up to two on a corrupted Vaal unique (what can come: `cultivated_mods`, on 48 uniques). Any other unique turns into a different one |
+| Swap modifiers | Vaal Cultivation Orb: replaces up to two on a corrupted Vaal unique (what can come: `cultivated_mods`, on 48 uniques). Any other unique, and a Vaal unique that isn't corrupted, turns into a different one |
 | Better base | A Runemastered version, at the Verisium Anvil; it prices above the plain one |
 | Add or remove a modifier | Not possible. Uniques take no Exalted, Chaos, Essence or desecration; corruption upgrades give them basic values only [S-0255] |
 
@@ -46,7 +46,7 @@ usually doesn't. `data/uniques` has the text of all 517, bar five whose modifier
 
 ## What 1.0 changed
 
-66 new, 49 reworked, 67 rebalanced, and 50 changed without a note [S-0559]. List: `data/uniques/changes-0_5-to-1_0.md`.
+66 new, 49 reworked, 67 rebalanced, and 50 changed without a note [S-0559]. Another 29 are named in the notes without saying what kind of change. List: `data/uniques/changes-0_5-to-1_0.md`.
 A guide older than December 2026 may describe a different item. For poison and chaos builds [S-0559]:
 
 | Unique | Now |

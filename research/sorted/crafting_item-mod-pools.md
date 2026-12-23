@@ -14,7 +14,7 @@ status: curated
   so a `default 0` entry ends the list (1.0.0, client 1.0.0.4) [R-0038]. Unverified as a rule in
   game; it reproduces poe2db's pool sizes for 71 of 87 pools [R-0039].
 - A mod's `required_level` is the minimum item level for it to roll; tiers of one family are
-  separate mods at rising levels (e.g. 12 life tiers on body armour from level 1 to 75) (1.0.0) [R-0038].
+  separate mods at rising levels (e.g. 13 life tiers on body armour from level 1 to 80) (1.0.0) [R-0038].
 - The client export only flags eligibility (weights 1 or 0); poe2db shows weights such as 1000,
   500 and 250 for about half the pools (1.0.0) [R-0038, R-0039].
 - Desecrated (Abyss) mods are their own domain and carry `ulaman_mod`, `amanamu_mod` or

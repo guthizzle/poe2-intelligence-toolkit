@@ -8,7 +8,7 @@ confidence: unverified
 status: current
 sources: [S-0250, S-0251, S-0252, S-0258, S-0565]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -31,7 +31,7 @@ boss, not 1 km with every pack. Use it to compare builds, not to predict seconds
 - Blink: 10.4 m every 0.46 to 0.53 s, no cost, so about 20 to 23 m/s before
   the running in between. That is the 0.40 s cooldown plus the 0.06 to 0.13 s
   measured in game (T-0036): the teleport comes at the start of the cast, so
-  the cast time is not added. [S-0252].
+  the cast time is not added while it is shorter than the cooldown [S-0252].
 - Lightning Warp: every cast is a jump and a 3 m explosion, 5.76 per second,
   one hit about six times a normal monster's life. It needs a target under the
   Cull threshold or a Ball Lightning, so something must start each pack [S-0252].
@@ -45,7 +45,8 @@ boss, not 1 km with every pack. Use it to compare builds, not to predict seconds
 time = packs x (run distance per pack / speed + stop per pack) + rares + boss
 
 Assumed: 1 km path, a pack every 20 m, 12 rares with a tenth of the boss's
-effective life each, boss from `tools/juice_boss.py` (full-juice-city).
+effective life each, less about 3 s already counted as pack stops. Boss from
+`tools/juice_boss.py` (full-juice-city).
 
 | Build | Travel and packs | Rares | Boss | Total |
 |---|---|---|---|---|

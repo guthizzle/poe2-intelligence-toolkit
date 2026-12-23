@@ -8,7 +8,7 @@ confidence: likely
 status: current
 sources: [S-0558, S-0018, S-0230, S-0540]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -56,6 +56,9 @@ Implicits that change a build [S-0558]:
 | Elemental hits with armour | Warlord Cuirass: 15-25% of armour applies |
 | An extra modifier of one kind | Dusk, Penumbra (prefixes); Gloam, Tenebrous (suffixes), each paid for with the other kind |
 | Another slot's modifiers | Grasping Mail rolls ring modifiers and takes catalysts |
+
+Cheaper to wear, same numbers: War Wraps (65) for Secured Wraps, Faithful Leggings (65) for Warlock Leggings. Dastard Armour (65)
+is nearly Death Mail: 303 armour, 276 evasion and +60-80 life (D-item-bases).
 
 What people wear and pay for: [rare-mods-by-slot](rare-mods-by-slot.md) (Vile Robe, Ancestral Tiara, Gold Ring lead).
 

@@ -8,7 +8,7 @@ confidence: likely
 status: current
 sources: [S-0020, S-0206, S-0207, S-0563]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -19,13 +19,14 @@ poe.ninja data; the loop is read from 1.0 game text (poe2db, PoB tree).
 Each loop joins usage with that text; none were tested in game. Full numbers
 per archetype: `data/ladder/2026-12-23/archetypes.md`; tree picks:
 `data/ladder/2026-12-23/tree/<ascendancy>.md`. [S-0020] Shares in the headings
-are of 23 December [S-0563]; the shares of pieces inside a card, and its DPS
-ceiling, are of 20 December.
+are of 23 December [S-0563]; the shares of pieces inside a card, are
+of 20 December unless it says otherwise.
 
 ## Master at Arms: Engage → Eviscerate (80% of 28.6k)
 
-- **Loop.** Engage stabs and, with Greentusk in the other weapon set, applies
-  and consumes Parried, granting a Frenzy Charge. Eviscerate spends the charges:
+- **Loop.** Greentusk in the off hand makes Engage apply Parried; in the main
+  hand it makes every hit count as consuming it. An Engage that consumes
+  Parried grants Frenzy Charges. Eviscerate spends the charges:
   3 teleporting strikes per charge at 480% more attack speed, killing blows add
   strikes. Sandblast fills Glory from hits and drops a 10 s damage disk around
   you; Infernal Cry (42%) converts to fire and makes kills Combust. [S-0020]
@@ -38,7 +39,8 @@ ceiling, are of 20 December.
   Momentum, Rageforged II, Heft, Heightened Charges, Vampirism. [S-0020]
 - **Defence.** Life ~2.9k, no ES, leech overflow; eHP ~24k. [S-0020]
 - **Tree.** Giant's Blood, Battle Trance, Ricochet, Remorseless, Tempered
-  Defences (79-91%), Ripping Blade. Ceiling: #10 DPS 10M. [S-0020]
+  Defences (79-91%), Ripping Blade. Ceiling: #10 DPS 25M on
+  23 December (10M on 20 December). [S-0020, S-0563]
 
 ## Acolyte of Chayula: Herald of Chayula daggers (58% of 17.3k)
 
@@ -123,7 +125,7 @@ ceiling, are of 20 December.
   up to 4. The toads leap at enemies and explode as Dark Consequences, a
   chaos area spell at the curse gem's level. Spell Cascade (50-95%) puts down
   more areas, with Imminent Doom beside it. Blood Mage's version lists the
-  ladder's highest median DPS (1.7M). [S-0020, S-0206]
+  ladder's highest median DPS (1.7M; all Blood Mages 2.4M on 23 December). [S-0020, S-0206]
 
 ## Assassin: Blade of Night (46% of 5.6k)
 
@@ -155,7 +157,8 @@ ceiling, are of 20 December.
 
 - **Knight**: Shield Wall, Plague Harvester companion or Raise Shield; Summon
   Squire and War Banner ~100%, Karui Standard, The Hallowed Monarch 98%.
-  Highest eHP of the big archetypes (~47k). [S-0020]
+  Among the highest eHP of the big archetypes (46k to 48k; Chayula's Ice
+  Shot bow has 50k). [S-0020]
 - **Stormweaver** staff casters (Firestorm, Spark, Snap, Ice Nova): Cast on
   Elemental Ailment 94%, Mana Remnants 97%, Storm's Recollection, Refracted
   Infusion, Strike Twice; Snap creates Infusions that Firestorm consumes. CI

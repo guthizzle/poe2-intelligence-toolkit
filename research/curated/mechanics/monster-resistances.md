@@ -8,7 +8,7 @@ confidence: likely
 status: current
 sources: [S-0562]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -26,7 +26,8 @@ hurts far more as a map boss than anywhere else: 30% in the campaign, 50% from a
 | Major weakness | -50% | -50% | -50% | -30% (fire -15%) | same | same |
 
 All of a monster's entries count, so one can resist fire and be weak to cold. An entry for all three elements at once doesn't rise
-with level: 30% on a boss. Chaos resistance is rare: as a boss, The King in the Mists reaches 60% from level 50. [S-0562]
+with level: 30% on a boss. Chaos resistance is rare: The King in the Mists reaches 60% from level 50, but the version met in
+maps has none. [S-0562]
 
 Life of a normal monster is the base for the area level times its own multiplier; a boss has 29 times that, before map modifiers,
 tablets and Delirium [S-0562]. For a juiced map boss use `tools/juice_boss.py`.

@@ -8,14 +8,14 @@ confidence: likely
 status: current
 sources: [S-0544, S-0541, S-0540, S-0265, S-0263, S-0262, S-0018]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
 
-The **physical quarterstaff** is still the best craft: about 6 to 8 divines profit a try on a 2 to 4 divine stake,
-with 30% never selling. The odds are calculated. **Prices move daily, so the figures here are only
-22 December's**: `python tools/weapon_craft.py list` and `python tools/craft_profit.py list` score every craft at the
+The **physical quarterstaff** is still the best craft: about 4 to 5 divines profit a try on a 2 to 4 divine stake
+if 30% never sell, 2 if half never do, nothing if 70% never do. The odds are calculated, and a sale is taken at 67.5% of the
+ask, a judgement. **Prices move daily, so the figures here are only those saved by 23 December**: `python tools/weapon_craft.py list` and `python tools/craft_profit.py list` score every craft at the
 newest saved prices (`data/prices/README.md`). [S-0541]
 
 ## The quarterstaff craft
@@ -31,20 +31,21 @@ newest saved prices (`data/prices/README.md`). [S-0541]
 6. Two Greater Iron Runes, then stop. **No quality needed to list it**: the trade site already shows damage at 20%
    quality, but it counts only the runes that are in the item. [S-0544]
 
-| Physical DPS | From 155%+ | From 135-154% | Ask, 22 December |
+| Physical DPS | From 155%+ | From 135-154% | Ask, saved by 23 December |
 |---|---|---|---|
 | under 700 | 17% | 27% | under 1 |
 | 700-799 | 21% | 29% | 3 to 5 |
 | 800-859 | 30% | 22% | 10 to 12 |
 | 860-899 | 10% | 6% | 30 |
 | 900-949 | 7% | 6% | 40 |
-| 950+ | 15% | 10% | 76, and 150 from 1,050 |
+| 950-999 | 6% | 5% | 30 (few listed) |
+| 1,000+ | 9% | 5% | 65 |
 
 Current asks: `python tools/prices.py show "quarterstaff pdps"`.
 
-**Bankroll (22 December prices; rerun `tools/weapon_craft.py batch`):** 5 tries from 135%+ cost 11 divines and average
-+31 / +20 / +7 if 70 / 50 / 30% sell (23 / 40 / 63% chance of a loss). 8 from 155%+ and 7 from 135%+ cost 46 and average
-+108 / +64 / +18 (5 / 18 / 46%). About half the income is the few staves at 950+.
+**Bankroll (same prices; rerun `tools/weapon_craft.py batch`):** 5 tries from 135%+ cost 11 divines and average
++20 / +12 / +3 if 70 / 50 / 30% sell (22 / 39 / 63% chance of a loss). 8 from 155%+ and 7 from 135%+ cost 45 and average
++67 / +35 / +2 (5 / 21 / 53%). About 40% of the income is the few staves at 950+.
 
 **Selling is slow.** One of 93 forged 800+ staves left the site in 47 minutes, and none of 33 at 950+ in
 18. Price at the bottom of the band, and don't start a second batch until half the first has sold. [S-0540]
@@ -64,7 +65,7 @@ Ladder characters wearing a rare one, 20 December (`python tools/wearers.py`; bo
 | Siege, Desolate or Extravagant Crossbow | 4,659 | 8,838 | about 0 (physical) |
 | Sacred Focus | 1,240 | 6,334 | even on 3.2 |
 | Trarthan Cannon | 353 | 8,838 | don't buy more |
-| Dreaming Quarterstaff | 227 | 1,206 | +7.7 on 3.8 from 155%+, +6.2 on 2.2 from 135%+ |
+| Dreaming Quarterstaff | 227 | 1,206 | +4.6 on 3.7 from 155%+, +4.2 on 2.1 from 135%+ |
 
 **Greatsword with +3 attack levels**: from 135-154%, staff steps 2 to 4, one Sanguine Iron only if exactly one added prefix is
 junk. If it reaches about 700 physical DPS, add Astrid's Creativity, Omen of Dextral Crystallisation and Perfect Essence of
@@ -134,5 +135,5 @@ Nothing uses 300 or 1,000 divines at once; the number of buyers is the limit. Sp
 
 ## Open questions
 
-None open. The share of Abyss options at the Well of Souls is unpublished; 35% is assumed, and anything
-from 10% to 60% keeps the quarterstaff profitable. The first real batch checks it.
+None open. The share of Abyss options at the Well of Souls is unpublished; the tool assumes 35%. It matters only to crafts
+that reveal a jawbone (the Cannons above); the quarterstaff doesn't. The first real batch checks the quarterstaff's odds.

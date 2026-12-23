@@ -8,7 +8,7 @@ confidence: likely
 status: current
 sources: [S-0560, S-0236]
 updated: 2026-12-23
-reviewed: pending
+reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
@@ -17,7 +17,7 @@ A waystone rolls up to three prefixes (monster damage and life) and three suffix
 recovery). Each modifier prints its own reward, and the reward is the **same at every tier** while the danger grows. So pick
 by reward for danger: the same +25% waystones or +10% pack size costs less at tier 11 than at 16 [S-0560].
 
-Values are the client's, in percent. "More Magic and Rare" also gives Rares that much more chance of a modifier.
+Values are the client's, in percent. Rewards multiply ("more"), they don't add to increased. "More Magic and Rare" also gives Rares that much more chance of a modifier.
 
 ## Prefixes
 
