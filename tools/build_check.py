@@ -600,8 +600,9 @@ def assumption_checks(name: str, base: dict, view: dict, out: Findings) -> None:
             out.add("assumption", "warn", name, f"not tested in game: {r['claim']} ({r['why']})", f"ledger {r['id']}", r["id"])
     for r in ledger.rows("predictions"):
         if r["skill"] in skills and r["basis"] != "in-game" and r["status"] == "known-miss":
+            seen = "" if None in (r["pob"], r["game"]) else f"PoB {r['pob']:g}, expected {r['game']:g} {r['unit']}. "
             out.add("assumption", "warn", name, f"PoB is known to be off for {r['skill']}, from {r['basis'].replace('-', ' ')} and not from a "
-                    f"measurement: PoB {r['pob']:g}, expected {r['game']:g} {r['unit']}. {r['correction']}", f"ledger {r['id']}", r["id"])
+                    f"measurement: {seen}{r['correction']}", f"ledger {r['id']}", r["id"])
 
 
 # --- the whole thing ---------------------------------------------------------------

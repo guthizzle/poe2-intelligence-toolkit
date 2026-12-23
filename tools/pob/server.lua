@@ -47,6 +47,61 @@ setmetatable(_G, { __newindex = function(t, k, v)
 end })
 dofile("HeadlessWrapper.lua")
 setmetatable(_G, nil)
+
+-- Abyssal Pact "Sacrifices N% of a damageable Minion's maximum life to deal that much Physical damage". PoB has no entry for that line.
+-- The life is that of the build's minion with the most of it: base life at its level, then the player's modifiers to minion life.
+-- Whether there are enough minions left to sacrifice isn't counted here.
+data.skillStatMap["skeletal_chains_aoe_%_health_dealt_as_physical_damage"] = {
+	{ name = "SkillData", type = "LIST", value = { key = "minionLifeAsPhysical" }, flags = 0, keywordFlags = 0 },
+	div = 100,
+}
+local function minion_life(skill)
+	local minion = skill.minion
+	if not (minion and minion.minionData and minion.minionData.life and minion.lifeTable) then return 0 end
+	local inc, more = 0, 1
+	for _, row in ipairs(skill.skillModList:List(skill.skillCfg, "MinionModifier")) do
+		local mod = row.mod
+		if mod and (not row.type or row.type == minion.type) and not mod[1] then
+			if mod.name == "Life" and mod.type == "INC" then inc = inc + mod.value end
+			if mod.name == "Life" and mod.type == "MORE" then more = more * (1 + mod.value / 100) end
+			if mod.name == "Gigantic" and not minion.gigantic_counted then more, minion.gigantic_counted = more * 1.2, true end
+		end
+	end
+	minion.gigantic_counted = nil
+	return math.floor(minion.lifeTable[minion.level] * minion.minionData.life) * (1 + inc / 100) * more
+end
+if data.skills.AbyssalPactPlayer then
+	data.skills.AbyssalPactPlayer.preDamageFunc = function(activeSkill, output)
+		local most = 0
+		for _, skill in ipairs(activeSkill.actor.activeSkillList or {}) do most = math.max(most, minion_life(skill)) end
+		local hit = most * (activeSkill.skillData.minionLifeAsPhysical or 0)
+		output.SacrificedMinionLife = most
+		activeSkill.skillData.PhysicalBonusMin, activeSkill.skillData.PhysicalBonusMax = hit, hit
+	end
+end
+-- Detonating Arrow's explosion gains the same fire damage per stage as its arrow (its own stats say so), but PoB maps that line and the
+-- number of stages for the arrow alone.
+if data.skills.DetonatingArrowPlayer then
+	local arrow, explosion = data.skills.DetonatingArrowPlayer.statSets[1], data.skills.DetonatingArrowPlayer.statSets[2]
+	local line = "detonating_arrow_all_damage_%_to_gain_as_fire_per_stage"
+	explosion.statMap[line] = explosion.statMap[line] or arrow.statMap[line]
+	table.insert(explosion.constantStats, { "detonating_arrow_max_number_of_stages", 4 })
+end
+-- Skills let go at full stages: PoB counts one stage unless the file says otherwise, though a full channel gives the skill's maximum.
+for id, stage in pairs({ FlameblastPlayer = "FlameblastStage", DetonatingArrowPlayer = "DetonatingArrowStage" }) do
+	local skill = data.skills[id]
+	if skill then
+		local time, most = skill.preDamageFunc, stage:gsub("Stage$", "MaxStages")
+		skill.preDamageFunc = function(activeSkill, output)
+			local list, cfg = activeSkill.skillModList, activeSkill.skillCfg
+			local left = list:Sum("BASE", cfg, "Multiplier:" .. most) - list:Sum("BASE", cfg, "Multiplier:" .. stage)
+			if left > 0 and not activeSkill.activeEffect.srcInstance.skillStageCount then
+				list:NewMod("Multiplier:" .. stage, "BASE", left, "Full channel")
+			end
+			return time(activeSkill, output)
+		end
+	end
+end
 local json = require("dkjson")
 
 local calc, base
@@ -148,7 +203,7 @@ local function metrics(o, override)
 		fire_res_total = num(o.FireResistTotal), cold_res_total = num(o.ColdResistTotal),
 		lightning_res_total = num(o.LightningResistTotal),
 		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed),
-		crit = num(o.CritChance),
+		crit = num(o.CritChance), crit_multi = num(o.CritMultiplier), ignite_s = num(o.GlobalIgniteDuration or o.IgniteDuration),
 		mana_cost_ps = num(o.ManaPerSecondCost) * held, mana_cost = num(o.ManaCost), duration = num(o.Duration), mana_regen = num(o.ManaRegenRecovery),
 		mana_leech = num(o.ManaLeechGainRate), mana_unreserved = num(o.ManaUnreserved),
 		life_cost_ps = num(o.LifePerSecondCost) * held, life_regen = num(o.LifeRegenRecovery),
