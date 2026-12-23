@@ -41,16 +41,35 @@ class PrivateLedgers(unittest.TestCase):
         self.assertIn("No verdicts saved yet", ledger.none_yet("verdicts"))
         self.assertNotIn(str(self.tmp), ledger.none_yet("verdicts"), "a private path must not be printed")
 
-    def test_a_ledger_in_git_wins(self):
-        (self.tmp / "git" / "combos.jsonl").write_text("", encoding="utf-8")
-        self.assertEqual(ledger.path("combos").parent, self.tmp / "git")
+    COMBO = {"game_version": "1.0.0c", "build": "made up", "evidence": ["T-0001"], "confidence": "unverified", "by": "test",
+             "pieces": ["A", "B"], "claim": "x", "result": "works", "why": "y"}
+
+    def git(self) -> str:
+        return (self.tmp / "git" / "combos.jsonl").read_text(encoding="utf-8")
+
+    def test_a_new_combo_stays_out_of_git_and_is_read_with_the_shipped_ones(self):
+        (self.tmp / "git" / "combos.jsonl").write_text(json.dumps(self.COMBO | {"id": "C-0004", "date": "2026-12-23"}) + "\n", encoding="utf-8")
+        before = self.git()
+        new = ledger.add("combos", self.COMBO)
+        self.assertEqual(self.git(), before)
+        self.assertEqual([r["id"] for r in ledger.rows("combos")], ["C-0004", new["id"]])
+        self.assertEqual(ledger.problems(own=True), [])
         self.assertEqual(ledger.none_yet("combos"), "")
+
+    def test_a_shared_combo_loses_the_builds_name_and_counts_once(self):
+        (self.tmp / "git" / "combos.jsonl").write_text("", encoding="utf-8")
+        new = ledger.add("combos", self.COMBO)["id"]
+        with mock.patch.object(ledger, "write_index"):
+            ledger.share([new])
+            with self.assertRaises(SystemExit):
+                ledger.share([new])
+        self.assertNotIn("made up", self.git())
+        self.assertEqual([r["id"] for r in ledger.rows("combos")], [new])
 
     def test_sessions_adding_at_once_lose_nothing_and_share_no_id(self):
         row = {"game_version": "1.0.0c", "build": "made up", "evidence": ["T-0001"], "confidence": "unverified", "by": "test",
                "change": "x", "slot": "ring", "roll": "any", "delta": {"dps_pct": 1}, "price": {"divine": 1, "source": "test"}}
         script = ("import sys, json; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import ledger; ledger.DIR = Path(sys.argv[2])\n"
-                  "ledger.write_index = lambda: None\n"
                   "for _ in range(5): ledger.add('stat-prices', json.loads(sys.argv[3]))")
         args = [sys.executable, "-c", script, str(TOOLS), str(self.tmp / "git"), json.dumps(row)]
         running = [subprocess.Popen(args) for _ in range(6)]
@@ -59,12 +78,7 @@ class PrivateLedgers(unittest.TestCase):
         self.assertEqual((len(rows), len({r["id"] for r in rows})), (30, 30))
         self.assertEqual([p for r in rows for p in ledger.row_problems("stat-prices", {k: v for k, v in r.items() if k != "_line"})], [])
         self.assertEqual(len(list((self.tmp / "own" / "ledgers").iterdir())), 6, "one file per session")
-        self.assertEqual([r["id"] for _, r in find.jsonl("", ledger.path("stat-prices"))], [r["id"] for r in rows])
-
-    def test_a_row_in_git_keeps_the_short_ids(self):
-        (self.tmp / "git" / "combos.jsonl").write_text('{"id": "C-0004"}\n', encoding="utf-8")
-        self.assertEqual(ledger.next_id("combos"), "C-0005")
-        self.assertEqual(paths.adding(ledger.path("combos")), ledger.path("combos"))
+        self.assertEqual([r["id"] for _, r in find.jsonl("", ledger.files("stat-prices"))], [r["id"] for r in rows])
 
 
 class CombinedWeights(unittest.TestCase):
@@ -159,7 +173,7 @@ class LeftOut(unittest.TestCase):
 class Search(unittest.TestCase):
     def test_empty_ledgers_are_not_missing_data(self):
         """Else a copy without verdicts could never say that something isn't in the library."""
-        with mock.patch.object(find, "ledger_file", return_value=Path("no such file")):
+        with mock.patch.object(find, "ledger_files", return_value=[]):
             self.assertEqual(find.missing_data(), "")
 
 

@@ -33,3 +33,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0025 | [0025-tools-keep-the-process.md](0025-tools-keep-the-process.md) | accepted | Every tool checks its version; one start and one finish command per job; a private log; receipts anyone can re-run. |
 | 0026 | [0026-rules-live-with-the-job.md](0026-rules-live-with-the-job.md) | accepted | CLAUDE.md keeps what always holds; build, craft, price and research rules moved to governance/jobs, shown by start. |
 | 0027 | [0027-secrets-section.md](0027-secrets-section.md) | accepted | Secrets have a library section of their own, with one page per major patch. |
+| 0028 | [0028-where-things-go.md](0028-where-things-go.md) | accepted | Git holds what helps any copy; what one copy learns, prices or builds goes to its private folder, by command. |

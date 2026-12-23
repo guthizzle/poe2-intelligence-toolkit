@@ -13,7 +13,7 @@
   {"area": "builds", "ask": "find the single fastest mapper", "answers": ["mechanics/map-speed", "V-0041", "V-0042", "V-0043"]},
   {"area": "builds", "ask": "which builds were rejected and why", "answers": ["V-"], "needs": ["records"]},
   {"area": "builds", "ask": "fully juiced map boss effective HP", "answers": ["endgame/juiced-map-boss"]},
-  {"area": "tests", "ask": "does Blink wind-up add to its cooldown", "answers": ["T-0036#result", "PV-0029", "mechanics/map-speed"]},
+  {"area": "tests", "ask": "does Blink wind-up add to its cooldown", "answers": ["T-0036#result", "PV-0029", "C-0019", "mechanics/map-speed"]},
   {"area": "tests", "ask": "how many times can Spark hit one boss per cast", "answers": ["S-0223", "C-0001", "PV-0001", "build-craft/judging-supports"]},
   {"area": "decisions", "ask": "why no memory reading", "answers": ["0011"]},
   {"area": "decisions", "ask": "PoB has things that are not in the game", "answers": ["0018"]},

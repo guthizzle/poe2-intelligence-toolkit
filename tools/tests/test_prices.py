@@ -26,7 +26,7 @@ LEAGUE = "Conquerors of Wraeclast"
 
 
 class EmptyCopy(unittest.TestCase):
-    """A checkout with the tools and no data/prices, and its own private folder."""
+    """A checkout with the tools and no prices, and its own private folder."""
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -181,9 +181,8 @@ class Refresh(EmptyCopy):
     def test_one_run_saves_builds_and_checks(self):
         done = self.run_tool("prices_refresh.py")
         self.assertEqual(done.returncode, 0, done.stderr)
-        for step in ("1 captured 1 poe.ninja prices at 2026-01-02T03:04Z", "3 built", "4 added 1 official exchange", "6 OK: checked"):
+        for step in ("1 captured 1 poe.ninja prices at 2026-01-02T03:04Z", "2 built", "3 added 1 official exchange", "4 OK: checked"):
             self.assertIn(step, done.stdout)
-        self.assertNotIn("2 landed", done.stdout)  # a private copy has no raw pages
         self.assertIn("1.5 div  currency/Made-up Orb", self.run_tool("prices.py", "show", "made-up").stdout)
 
     def test_a_stopped_run_keeps_what_it_saved_and_goes_on(self):
@@ -195,7 +194,7 @@ class Refresh(EmptyCopy):
         self.stub("exchange_feed.py", f"Path(sys.argv[3]).write_text('{self.feed}')")
         for added in (1, 0):  # a second time adds nothing twice
             done = self.run_tool("prices_refresh.py", "--from", capture)
-            self.assertIn(f"4 added {added} official", done.stdout, done.stderr)
+            self.assertIn(f"3 added {added} official", done.stdout, done.stderr)
 
     def test_a_capture_of_another_league_is_refused(self):
         path = Path(self.capture("2026-01-02T03:04Z", 1.5))

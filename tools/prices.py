@@ -24,7 +24,7 @@ blended; one that hardly trades says "thin market" instead, because its price ju
   any roll  the cheapest copy of a unique or tablet, whatever it rolled: never a price for a copy with good rolls
   wide      a search that many different items meet: the price of the cheapest ones, not of any one item Days before the first snapshot come from poe.ninja's own history and are marked backfilled.
 
-Prices live in data/prices when this copy keeps them in Git, else in the private data folder (tools/paths.py).
+Prices live in the private data folder's prices/ (tools/paths.py), written data/prices below.
 Sources read: every data/prices/<snapshot>/prices.tsv (poe.ninja) and every data/prices/<day>/trade.tsv.
 A moment is a UTC day or time; a price "as of" a moment is the newest one taken at or before it (a
 bare day means its end). Keys: <page>/<name> for poe.ninja rows ("omens/Omen of Whittling"), and the

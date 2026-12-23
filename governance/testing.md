@@ -83,4 +83,4 @@ Decision: [0011](../decisions/0011-data-driven-in-game-tests.md). Tools:
 5. Fill the protocol's Result, land it raw, update the library, close the
    status.md line.
 6. Add the PoB-vs-game row (rule 10) and, if the test belongs to a build,
-   the build post-mortem's "In game" section (ledgers/postmortems/).
+   the build post-mortem's "In game" section (the private `ledgers/postmortems/`).

@@ -8,6 +8,7 @@ The ledger rows and captures are made up; the test files are the real ones. No n
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -61,7 +62,8 @@ class MadeUp(unittest.TestCase):
     def test_measurements_are_listed_one_by_one_and_first(self):
         rows = [ROW | {"id": "PV-9003", "mechanic": "a-text-one", "basis": "game-text", "confidence": "likely"},
                 ROW, ROW | {"id": "PV-9002", "game": 5.0, "evidence": ["R-9002"]}]
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(ledger, "DIR", Path(folder)):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(ledger, "DIR", Path(folder)), \
+                mock.patch.dict(os.environ, POE2_DATA_DIR=str(Path(folder) / "own")):
             (Path(folder) / "predictions.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
             first, second = ledger.corrections()
         self.assertEqual([(m["id"], m["test"], m["tests"], m["game_over_pob"]) for m in first["in_game_measurements"]],

@@ -13,18 +13,15 @@ A report about the same tool in much the same words counts as the same gap; --sa
 a gap was closed opens it again. Reports go to the private folder (tools/paths.py), so nobody needs a commit to file one:
 name no person in them. `task.py finish` asks for them and `task.py own-method` files one.
 
-WEB LOOKUPS: every time an agent has to fetch data from the web (poe2db, poe.ninja,
-official notes...) that the harness should hold locally, it logs one row in
-gaps/lookups.md against a gap in the register (gaps/INDEX.md). `tally`
-recounts the register and puts every open gap looked up REPEAT_AT times or
-more into status.md, so repeated web trips become work items.
+WEB LOOKUPS: every time an agent fetches game data from the web (poe2db, poe.ninja, official notes...) that the toolkit
+should hold itself, it logs that against a gap:
 
-  python tools/gaps.py log G-<slug> --what "..." --source URL --had missing \
-      --by "thread or task" [--version 1.0.0] [--date YYYY-MM-DD] \
-      [--target "data/..."] [--summary "..."]      (target+summary for a new gap)
-  python tools/gaps.py tally        recount, sync status.md, print repeats
+  python tools/gaps.py log G-<slug> --what "..." --source URL --had missing \\
+      [--target "data/..." --summary "..."]     (both for a gap not in the list yet)
+  python tools/gaps.py close G-<slug> --pr 210  or --why "<why it won't be held here>"
 
-Stdlib only. tools/check.py imports problems() from here.
+A gap looked up REPEAT_AT times or more is marked in the list: build the data instead of fetching it again. A lookup after
+a gap was closed opens it again.
 """
 from __future__ import annotations
 
@@ -41,175 +38,66 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-REGISTER = ROOT / "gaps" / "INDEX.md"
-LOG = ROOT / "gaps" / "lookups.md"
-STATUS_MD = ROOT / "status.md"
-
 REPEAT_AT = 2
 HAD = {"missing", "incomplete", "stale", "not-used", "unknown"}
-GAP_STATUS = {"open", "planned", "filled", "wontfix"}
 GAP_ID = re.compile(r"^G-[a-z0-9][a-z0-9_\-]*$")
-REG_HEAD = "| Gap | Target | Lookups | Last seen | Status | Summary |"
-LOG_HEAD = "| Date | Gap | Game version | Harness had | What was looked up | Source | By |"
-STATUS_TAG = "web-gap"
 
 
-def _cells(line: str) -> list[str]:
-    return [c.strip() for c in line.strip().strip("|").split("|")]
+# --- one file per report, so sessions can't overwrite each other --------------------
+def _file(folder: str, row: dict) -> None:
+    at = dt.datetime.now(dt.timezone.utc)
+    where = paths.private(folder)
+    where.mkdir(parents=True, exist_ok=True)
+    (where / f"{at:%Y%m%d-%H%M%S-%f}-{os.getpid()}.json").write_text(
+        json.dumps({**row, "at": at.isoformat(timespec="microseconds")}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def _table(path: Path, head: str) -> tuple[list[str], int, int]:
-    """Return (lines, first_row_index, end_index) of the table under head."""
-    lines = path.read_text(encoding="utf-8").splitlines()
-    try:
-        start = lines.index(head) + 2  # skip header and separator
-    except ValueError:
-        raise SystemExit(f"{path.relative_to(ROOT)}: table header not found: {head}")
-    end = start
-    while end < len(lines) and lines[end].startswith("|"):
-        end += 1
-    return lines, start, end
+def _filed(folder: str) -> list[dict]:
+    """Every report in a private folder, the oldest first."""
+    found = []
+    for text in paths.texts(paths.private(folder).glob("*.json")).values():
+        with contextlib.suppress(ValueError):
+            found.append(json.loads(text))
+    return sorted(found, key=lambda r: r["at"])
 
 
-def read_register() -> list[dict[str, str]]:
-    lines, s, e = _table(REGISTER, REG_HEAD)
-    keys = ["gap", "target", "lookups", "last_seen", "status", "summary"]
-    return [dict(zip(keys, _cells(l))) | {"_line": str(i + 1)} for i, l in enumerate(lines[s:e], s)]
+def _closed(pr: str | None, why: str | None) -> str:
+    if bool(pr) == bool(why):
+        raise SystemExit("give --pr <the pull request that fixed it>, or --why it won't be fixed")
+    return f"fixed in PR {pr}" if pr else f"not fixed: {why}"
 
 
-def read_log() -> list[dict[str, str]]:
-    lines, s, e = _table(LOG, LOG_HEAD)
-    keys = ["date", "gap", "version", "had", "what", "source", "by"]
-    return [dict(zip(keys, _cells(l))) | {"_line": str(i + 1)} for i, l in enumerate(lines[s:e], s)]
-
-
-def counts(log: list[dict[str, str]]) -> dict[str, tuple[int, str]]:
-    out: dict[str, tuple[int, str]] = {}
-    for r in log:
-        n, last = out.get(r["gap"], (0, ""))
-        out[r["gap"]] = (n + 1, max(last, r["date"]))
+# --- data looked up on the web ------------------------------------------------------
+def web_gaps() -> dict[str, dict]:
+    """id -> the gap with its lookups, where the data belongs, and why it was closed if it was."""
+    out: dict[str, dict] = {}
+    for r in _filed("web-gaps"):
+        g = out.setdefault(r["id"], {"id": r["id"], "target": "", "summary": "", "lookups": [], "closed": None})
+        g |= {k: r[k] for k in ("target", "summary") if r.get(k)}
+        if "closed" in r:
+            g["closed"] = r["closed"]
+        else:
+            g["lookups"].append(r)
+            g["closed"] = None
     return out
 
 
-def status_lines() -> dict[str, str]:
-    """Gap id -> the status.md line that tracks it."""
-    out = {}
-    for line in STATUS_MD.read_text(encoding="utf-8").splitlines():
-        m = re.search(rf"\[{STATUS_TAG}\]\s*(G-[a-z0-9_\-]+)", line)
-        if m:
-            out[m.group(1)] = line
-    return out
-
-
-def problems() -> list[str]:
-    """Consistency problems, for tools/check.py."""
-    out: list[str] = []
-    reg, log = read_register(), read_log()
-    ids = {}
-    for r in reg:
-        where = f"gaps/INDEX.md:{r['_line']}"
-        if not GAP_ID.match(r["gap"]):
-            out.append(f"{where}: gap id must look like G-<slug>")
-        if r["gap"] in ids:
-            out.append(f"{where}: duplicate gap {r['gap']}")
-        ids[r["gap"]] = r
-        if r["status"] not in GAP_STATUS:
-            out.append(f"{where}: status must be one of {sorted(GAP_STATUS)}")
-        if len(r.get("summary", "")) > 120:
-            out.append(f"{where}: summary longer than 120 characters")
-    for r in log:
-        where = f"gaps/lookups.md:{r['_line']}"
-        if r["gap"] not in ids:
-            out.append(f"{where}: unknown gap {r['gap']} (add it to gaps/INDEX.md)")
-        if r["had"] not in HAD:
-            out.append(f"{where}: 'Harness had' must be one of {sorted(HAD)}")
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["date"]):
-            out.append(f"{where}: date must be YYYY-MM-DD")
-        if not r["version"]:
-            out.append(f"{where}: game version missing")
-    tally = counts(log)
-    tracked = status_lines()
-    for gid, r in ids.items():
-        n, last = tally.get(gid, (0, ""))
-        if r["lookups"] != str(n) or r["last_seen"] != (last or "-"):
-            out.append(f"gaps/INDEX.md: {gid} counts are out of date (run python tools/gaps.py tally)")
-        if r["status"] in ("open", "planned") and n >= REPEAT_AT and gid not in tracked:
-            out.append(f"status.md: repeated gap {gid} ({n} lookups) not listed (run python tools/gaps.py tally)")
-    return out
-
-
-def tally() -> list[tuple[str, int, str]]:
-    reg, log = read_register(), read_log()
-    tally_ = counts(log)
-    lines, s, e = _table(REGISTER, REG_HEAD)
-    rows = []
-    for r in reg:
-        n, last = tally_.get(r["gap"], (0, ""))
-        r["lookups"], r["last_seen"] = str(n), last or "-"
-        rows.append(r)
-    rows.sort(key=lambda r: r["gap"])
-    lines[s:e] = [
-        f"| {r['gap']} | {r['target']} | {r['lookups']} | {r['last_seen']} | {r['status']} | {r['summary']} |"
-        for r in rows
-    ]
-    REGISTER.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-    repeats = [(r["gap"], int(r["lookups"]), r["target"]) for r in rows
-               if r["status"] in ("open", "planned") and int(r["lookups"]) >= REPEAT_AT]
-    _sync_status(repeats, {r["gap"] for r in rows if r["status"] in ("filled", "wontfix")})
-    return sorted(repeats, key=lambda t: -t[1])
-
-
-def _sync_status(repeats: list[tuple[str, int, str]], closed: set[str]) -> None:
-    lines = STATUS_MD.read_text(encoding="utf-8").splitlines()
-    tracked = status_lines()
-    today = dt.date.today().isoformat()
-    keep = []
-    for line in lines:
-        m = re.search(rf"\[{STATUS_TAG}\]\s*(G-[a-z0-9_\-]+)", line)
-        if m and m.group(1) in closed:
-            continue  # gap closed: drop its status line
-        if m:
-            for gid, n, target in repeats:
-                if gid == m.group(1):
-                    line = re.sub(r"looked up on the web \d+ times", f"looked up on the web {n} times", line)
-        keep.append(line)
-    # append new repeat lines at the end of the status table
-    last_row = max(i for i, l in enumerate(keep) if l.startswith("|"))
-    new = [
-        f"| {today} | [{STATUS_TAG}] {gid} looked up on the web {n} times: add it locally ({target}). See gaps/INDEX.md. | Any session |"
-        for gid, n, target in repeats if gid not in tracked
-    ]
-    keep[last_row + 1:last_row + 1] = new
-    STATUS_MD.write_text("\n".join(keep) + "\n", encoding="utf-8")
-
-
-def _clean(v: str) -> str:
-    return v.replace("|", "/").replace("\n", " ").strip()
-
-
-def log(a: argparse.Namespace) -> None:
-    if not GAP_ID.match(a.gap):
+def log(gap: str, what: str, source: str, had: str, version: str, by: str | None = None, target: str | None = None,
+        summary: str | None = None) -> dict:
+    """File one web lookup and return its gap."""
+    if not GAP_ID.match(gap):
         raise SystemExit("gap id must look like G-<slug>")
-    if a.had not in HAD:
-        raise SystemExit(f"--had must be one of {sorted(HAD)}")
-    reg = {r["gap"] for r in read_register()}
-    if a.gap not in reg:
-        if not (a.target and a.summary):
-            raise SystemExit(f"{a.gap} is a new gap: pass --target and --summary (under 120 chars)")
-        lines, s, e = _table(REGISTER, REG_HEAD)
-        lines.insert(e, f"| {a.gap} | {_clean(a.target)} | 0 | - | open | {_clean(a.summary)} |")
-        REGISTER.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    lines, s, e = _table(LOG, LOG_HEAD)
-    row = (f"| {a.date} | {a.gap} | {_clean(a.version)} | {a.had} | {_clean(a.what)} | "
-           f"{_clean(a.source)} | {_clean(a.by)} |")
-    lines.insert(e, row)
-    LOG.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    for gid, n, target in tally():
-        if gid == a.gap:
-            print(f"{gid} has now been looked up {n} times; it is listed in status.md.")
-            return
-    print(f"Logged {a.gap}.")
+    if gap not in web_gaps() and not (target and summary):
+        raise SystemExit(f"{gap} is a new gap: pass --target (where the data belongs) and --summary")
+    _file("web-gaps", {"id": gap, "what": what, "source": source, "had": had, "version": version, "by": by,
+                       **({"target": target} if target else {}), **({"summary": summary} if summary else {})})
+    return web_gaps()[gap]
+
+
+def shown_web(g: dict) -> str:
+    n = len(g["lookups"])
+    state = f"closed, {g['closed']}" if g["closed"] else "BUILD IT" if n >= REPEAT_AT else "open"
+    return f"{n:>3}  {g['id']} ({state}) -> {g['target']}: {g['summary']}"
 
 
 # --- tool gaps -------------------------------------------------------------------
@@ -230,11 +118,7 @@ def tool_name(name: str) -> str:
 def tool_gaps() -> dict[str, dict]:
     """id -> the gap with its reports, count, minutes lost and state. One file per report, so sessions can't overwrite each other."""
     out: dict[str, dict] = {}
-    found = []
-    for text in paths.texts(paths.private("tool-gaps").glob("*.json")).values():
-        with contextlib.suppress(ValueError):
-            found.append(json.loads(text))
-    for r in sorted(found, key=lambda r: r["at"]):
+    for r in _filed("tool-gaps"):
         g = out.setdefault(r["id"], {"id": r["id"], "tool": r["tool"], "reports": [], "minutes": 0, "closed": None})
         if "closed" in r:
             g["closed"] = r["closed"]
@@ -257,14 +141,6 @@ def shown(g: dict) -> str:
     return f"{g['id']} ({cost}{len(g['reports'])} report{'s' if len(g['reports']) > 1 else ''}) {g['tool']}: {last['needed']}. Instead: {last['instead']}"
 
 
-def _file(row: dict) -> None:
-    at = dt.datetime.now(dt.timezone.utc)
-    folder = paths.private("tool-gaps")
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{at:%Y%m%d-%H%M%S-%f}-{os.getpid()}.json").write_text(
-        json.dumps({**row, "at": at.isoformat(timespec="microseconds")}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-
-
 def report_tool(tool: str, needed: str, instead: str, minutes: float | None = None, job: str | None = None, same: str | None = None) -> dict:
     """File one report and return its gap, joined with earlier reports of the same thing."""
     tool, known = tool_name(tool), tool_gaps()
@@ -281,17 +157,22 @@ def report_tool(tool: str, needed: str, instead: str, minutes: float | None = No
         same, n = f"T-{slug}", 2
         while same in known:
             same, n = f"T-{slug}-{n}", n + 1
-    _file({"id": same, "tool": known[same]["tool"] if same in known else tool, "needed": needed, "instead": instead, "minutes": minutes, "job": job})
+    _file("tool-gaps", {"id": same, "tool": known[same]["tool"] if same in known else tool, "needed": needed, "instead": instead, "minutes": minutes, "job": job})
     return tool_gaps()[same]
+
+
+def close(gap: str, pr: str | None, why: str | None) -> None:
+    if gap in web_gaps():
+        _file("web-gaps", {"id": gap, "closed": _closed(pr, why)})
+    else:
+        close_tool(gap, pr, why)
 
 
 def close_tool(gap: str, pr: str | None, why: str | None) -> None:
     g = tool_gaps().get(gap)
     if not g:
-        raise SystemExit(f"no tool gap {gap}: python tools/gaps.py list")
-    if bool(pr) == bool(why):
-        raise SystemExit("give --pr <the pull request that fixed it>, or --why it won't be fixed")
-    _file({"id": gap, "tool": g["tool"], "closed": f"fixed in PR {pr}" if pr else f"not fixed: {why}"})
+        raise SystemExit(f"no gap {gap}: python tools/gaps.py list")
+    _file("tool-gaps", {"id": gap, "tool": g["tool"], "closed": _closed(pr, why)})
 
 
 def main() -> int:
@@ -301,43 +182,39 @@ def main() -> int:
     lg.add_argument("gap")
     lg.add_argument("--what", required=True)
     lg.add_argument("--source", required=True)
-    lg.add_argument("--had", required=True)
-    lg.add_argument("--by", required=True)
-    lg.add_argument("--version", default="1.0.0")
-    lg.add_argument("--date", default=dt.date.today().isoformat())
-    lg.add_argument("--target")
-    lg.add_argument("--summary")
-    sub.add_parser("tally", help="recount and sync status.md")
-    sub.add_parser("list", help="print the register")
+    lg.add_argument("--had", required=True, choices=sorted(HAD), help="what the toolkit had")
+    lg.add_argument("--version", default="1.0.0", help="the game version the data is for")
+    lg.add_argument("--by", help="the job; the one in progress if left out")
+    lg.add_argument("--target", help="where the data belongs, for a new gap")
+    lg.add_argument("--summary", help="what is missing, for a new gap")
+    ls = sub.add_parser("list", help="every open gap")
+    ls.add_argument("--closed", action="store_true", help="closed web gaps too: what was built or decided")
     t = sub.add_parser("tool", help="report where a tool fell short")
     t.add_argument("tool", help="the tool, or a name for one that doesn't exist yet")
     t.add_argument("--needed", required=True, help="what the job needed from it")
     t.add_argument("--instead", required=True, help="what you did instead")
     t.add_argument("--minutes", type=float, help="time it cost")
     t.add_argument("--same", metavar="T-ID", help="the gap this belongs to")
-    c = sub.add_parser("close", help="close a tool gap")
+    c = sub.add_parser("close", help="close a gap of either kind")
     c.add_argument("gap")
     c.add_argument("--pr")
     c.add_argument("--why")
     a = p.parse_args()
-    if a.cmd == "log":
-        log(a)
-    elif a.cmd == "tool":
-        import runlog
+    import runlog
 
+    if a.cmd == "log":
+        print("Filed: " + shown_web(log(a.gap, a.what, a.source, a.had, a.version, a.by or runlog.job_name(), a.target, a.summary)).strip())
+    elif a.cmd == "tool":
         print("Filed: " + shown(report_tool(a.tool, a.needed, a.instead, a.minutes, runlog.job_name(), a.same)))
     elif a.cmd == "close":
-        close_tool(a.gap, a.pr, a.why)
+        close(a.gap, a.pr, a.why)
         print(f"Closed {a.gap}.")
-    elif a.cmd == "tally":
-        for gid, n, target in tally():
-            print(f"{n:>3}  {gid}  -> {target}")
     else:
         print("## Tools that fell short, most costly first")
         print("\n".join(shown(g) for g in open_tool_gaps()) or "none reported here")
-        print("\n## Data looked up on the web, by lookups")
-        for r in sorted(read_register(), key=lambda r: -int(r["lookups"] or 0)):
-            print(f"{r['lookups']:>3}  {r['status']:<8} {r['gap']}  -> {r['target']}")
+        print("\n## Data looked up on the web, most often first")
+        found = sorted((g for g in web_gaps().values() if a.closed or not g["closed"]), key=lambda g: (-len(g["lookups"]), g["id"]))
+        print("\n".join(shown_web(g) for g in found) or "none reported here")
     return 0
 
 

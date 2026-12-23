@@ -8,8 +8,8 @@ date: 2026-12-23
 
 ## Context
 
-The 1.0 secrets sat on one endgame page. Asked whether to leave them there, the owner said (chat, 2026-12-23): "Secrets are
-likely to be present with each major patch so have their own section".
+The 1.0 secrets sat on one endgame page. Asked whether to leave them there, the owner said (2026-12-23) that each
+major patch may bring secrets, so they get their own section.
 
 ## Decision
 

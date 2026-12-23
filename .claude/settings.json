@@ -19,6 +19,15 @@
             "command": "python \"$CLAUDE_PROJECT_DIR/tools/trade_paths.py\" hook"
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/tools/private_check.py\" hook"
+          }
+        ]
       }
     ]
   }

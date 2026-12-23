@@ -1,11 +1,11 @@
 """Build data/prices/<date>/ from a poe.ninja economy capture.
 
-Usage: python tools/prices_build.py research/raw/<date>_poeninja-economy.jsonl [--raw-id R-NNNN]
+Usage: python tools/prices_build.py <capture.jsonl from prices_capture.py>
 
 Writes INDEX.md (rates, most valuable things, category list), one page per
 poe.ninja category (sorted by value) and prices.tsv (every row, for grep).
 If that day already has a snapshot, writes data/prices/<date>T<HHMM>/ instead.
-Prices go to the private data folder when this copy doesn't keep them in Git (tools/paths.py).
+Prices go to the private data folder (tools/paths.py).
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def cell(s) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("src")
-    ap.add_argument("--raw-id", default="own capture", help="the raw entry it came from, when captures are kept in research/raw")
+    ap.add_argument("--raw-id", default="own capture", help="where the capture came from, if not from prices_capture.py")
     a = ap.parse_args()
     src = Path(a.src)
     rows = [json.loads(x) for x in src.read_text(encoding="utf-8").splitlines() if x.strip()]
