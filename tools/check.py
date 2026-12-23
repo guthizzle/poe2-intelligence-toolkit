@@ -172,12 +172,12 @@ def check_ledgers(raw: dict, srt: dict, curated: dict) -> None:
             err(Path(fm["_path"]), "archetype id must be A-<slug> and match the file name")
     decisions = {f.name[:4] for f in (ROOT / "decisions").glob("[0-9][0-9][0-9][0-9]-*.md")}
     for name in ledger.LEDGERS:
-        for r in ledger.rows(name):
+        for own, r in [(own, r) for own in (False, True) for r in ledger.rows(name, own)]:
             for e in r.get("evidence", []) if isinstance(r.get("evidence"), list) else []:
                 ok = (e in raw or e in srt or e in curated or e in pms or e in decisions
                       or not re.fullmatch(r"(R|S|PM)-\d{4}|\d{4}|[a-z\-]+/[a-z0-9.\-]+", e))
                 if not ok:
-                    err(ledger.path(name), f"line {r['_line']}: evidence {e} does not resolve")
+                    (warnings if own else problems).append(f"{ledger.shown(name, own)}:{r['_line']}: evidence {e} does not resolve")
 
 
 def check_sources() -> list[str]:
@@ -214,10 +214,7 @@ def check_receipts() -> None:
 
 
 def check_prices(raw: dict) -> None:
-    """Dated prices (decision 0017): rows valid, none changed since the last commit, craft prices exist."""
-    import json
-    import subprocess
-
+    """Dated prices (decision 0017) and craft files: every row valid."""
     import listings  # stdlib only
     import prices
 
@@ -249,40 +246,10 @@ def check_prices(raw: dict) -> None:
             looks.add((r["time"], r["id"]))
             for b in bad:
                 err(path, f"line {i}: {b}")
-    for path in sorted(prices.PRICES.glob("*/*.tsv")):
-        if path.name.split(".")[0] not in ("trade", "listings"):
-            continue
-        for ref in ("origin/main", "HEAD"):
-            if not path.is_relative_to(ROOT):
-                break
-            old = subprocess.run(["git", "show", f"{ref}:{path.relative_to(ROOT).as_posix()}"], cwd=ROOT, capture_output=True)
-            now = path.read_bytes().replace(b"\r\n", b"\n").splitlines()
-            if old.returncode == 0 and not set(old.stdout.splitlines()) <= set(now):
-                err(path, f"a row saved in {ref} was changed or removed; prices are append-only")
     import craft_rules
     for cid, bad in craft_rules.every().items():
         for b in bad:
             err(craft_rules.CRAFTS.parent, f"craft {cid}: {b}")
-    if not any(prices.PRICES.glob("20*")) or not prices.PRICES.is_relative_to(ROOT / "data"):
-        return  # a copy that ships no prices can't promise that every craft has one
-    keys = set(prices.Book(prices.when("2999-01-01")).rows)
-
-    def refs(x):
-        if isinstance(x, dict):
-            if isinstance(x.get("price"), str):
-                yield x["price"]
-            x = list(x.values())
-        if isinstance(x, list):
-            if len(x) == 3 and isinstance(x[0], (int, float)) and isinstance(x[1], str):
-                yield x[1]
-            for v in x:
-                yield from refs(v)
-
-    for name in ("crafts.json", "weapon-crafts.json", "tablets.json"):
-        f = ROOT / "projects/profit-crafting" / name
-        for key in sorted(set(refs(json.loads(f.read_text(encoding="utf-8"))))):
-            if key.lower() not in keys:
-                err(f, f"no price row for {key!r}")
 
 
 def main() -> int:
@@ -331,9 +298,10 @@ def main() -> int:
     check_folder(ROOT / "governance" / "templates", None, summary_col=False)
 
     check_folder(ROOT / "gaps", None, summary_col=False)
-    import gaps  # stdlib only
 
-    problems.extend(gaps.problems())
+    import private_check  # stdlib only
+
+    problems.extend(private_check.problems())
 
     data_rows = index_rows(ROOT / "data" / "INDEX.md")
     for sub in sorted(p for p in (ROOT / "data").iterdir() if p.is_dir()):

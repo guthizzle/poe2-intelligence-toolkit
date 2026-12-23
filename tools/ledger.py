@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build-experience ledgers: what earlier build work taught, in rows agents query.
 
-Ledgers live in ledgers/<name>.jsonl, one JSON object per line; a ledger this
-copy doesn't keep in Git lives in the private data folder instead (tools/paths.py):
-`add` creates it there, one file per process, with long ids that can't clash. Every row has
+`add` always saves to the private data folder (tools/paths.py), one JSON object per line in one file
+per process, with long ids that can't clash: a row never needs a commit. Combos this toolkit ships are
+read from ledgers/combos.jsonl as well, and `share` copies one of yours there. Every row has
 the common header (id, date, game_version, build, evidence, confidence, by)
 plus the fields of its ledger. Post-mortems and archetype templates are prose
 and live in ledgers/postmortems/ and ledgers/archetypes/ (checked by
@@ -17,6 +17,7 @@ Usage (from anywhere):
         past verdicts and broken combos that match the text (run before pitching)
   python tools/ledger.py corrections [--mechanic m]      PoB vs game, per mechanic; in-game measurements first
   python tools/ledger.py value [--build b] [--by dps|ehp|rarity] upgrades ranked by % gain per divine
+  python tools/ledger.py share C-<id> ...                put combos of yours in Git, for everyone, without the build's name
   python tools/ledger.py index                           rewrite ledgers/INDEX.md counts
 
 Stdlib only. tools/check.py imports problems() from here.
@@ -132,29 +133,44 @@ WITHOUT_ROLL = {f"SP-000{n}" for n in range(1, 7)}  # written before `roll` exis
 # ---------------------------------------------------------------- reading
 
 def path(name: str) -> Path:
-    """Where a ledger is: in Git when it is kept there, else in the private folder (it may not exist yet)."""
-    kept = DIR / f"{name}.jsonl"
-    return kept if kept.exists() else paths.private("ledgers", kept.name)
+    """Where new rows go: always the private folder (it may not exist yet). What the toolkit ships in Git is only read."""
+    return paths.private("ledgers", f"{name}.jsonl")
 
 
-def shown(name: str) -> str:
+def files(name: str) -> list[Path]:
+    """The toolkit's own rows, then yours."""
+    shipped = DIR / f"{name}.jsonl"
+    return [*([shipped] if shipped.is_file() else []), *paths.parts(path(name))]
+
+
+def shown(name: str, own: bool = True) -> str:
     """A ledger's place in words that give away no private path."""
-    return f"ledgers/{name}.jsonl" if path(name).parent == DIR else f"your private ledgers/{name}.jsonl"
+    return f"your private ledgers/{name}.jsonl" if own else f"ledgers/{name}.jsonl"
 
 
 def none_yet(name: str) -> str:
     """What to say when a ledger doesn't exist, so that an empty answer is never read as "nothing against it"."""
-    return "" if paths.parts(path(name)) else f"No {name} saved yet ({shown(name)}); add one with: python tools/ledger.py add {name}."
+    return "" if files(name) else f"No {name} saved yet ({shown(name)}); add one with: python tools/ledger.py add {name}."
 
 
-def rows(name: str) -> list[dict]:
-    out = []
-    for n, line in enumerate((x for p in paths.parts(path(name)) for x in p.read_text(encoding="utf-8").splitlines()), 1):
-        if line.strip():
-            try:
-                out.append(json.loads(line) | {"_line": n})
-            except ValueError as e:
-                out.append({"_line": n, "_error": str(e)})
+def rows(name: str, own: bool | None = None) -> list[dict]:
+    """Every row; with own, only yours (True) or only the toolkit's (False)."""
+    out, shipped = [], set()
+    for mine in (False, True):
+        if own is not None and mine != own:
+            continue
+        found = (x for p in files(name) if (p.parent != DIR) == mine for x in p.read_text(encoding="utf-8").splitlines())
+        for n, line in enumerate(found, 1):
+            if line.strip():
+                try:
+                    r = json.loads(line) | {"_line": n}
+                except ValueError as e:
+                    r = {"_line": n, "_error": str(e)}
+                if not mine:
+                    shipped.add(r.get("id"))
+                elif r.get("id") in shipped:  # a combo of yours that was shared
+                    continue
+                out.append(r)
     return out
 
 
@@ -216,11 +232,9 @@ def problems(own: bool = False) -> list[str]:
         if f.stem not in known:
             out.append(f"ledgers/{f.name}: unknown ledger (add it to LEDGERS in tools/ledger.py)")
     for name in LEDGERS:
-        if (path(name).parent != DIR) != own:
-            continue
         seen: set[str] = set()
-        for r in rows(name):
-            where = f"{shown(name)}:{r['_line']}"
+        for r in rows(name, own):
+            where = f"{shown(name, own)}:{r['_line']}"
             for p in row_problems(name, r):
                 out.append(f"{where}: {p}")
             rid = r.get("id")
@@ -239,12 +253,7 @@ def problems(own: bool = False) -> list[str]:
 # ---------------------------------------------------------------- writing
 
 def next_id(name: str) -> str:
-    spec = LEDGERS[name]
-    if path(name).parent != DIR:
-        return f"{spec['prefix']}{paths.new_number(OWN_DIGITS[name])}"
-    nums = [int(r["id"][len(spec["prefix"]):]) for r in rows(name)
-            if str(r.get("id", "")).startswith(spec["prefix"]) and r["id"][len(spec["prefix"]):].isdigit()]
-    return f"{spec['prefix']}{(max(nums) + 1 if nums else 1):0{spec['digits']}d}"
+    return f"{LEDGERS[name]['prefix']}{paths.new_number(OWN_DIGITS[name])}"
 
 
 def add(name: str, row: dict) -> dict:
@@ -260,19 +269,32 @@ def add(name: str, row: dict) -> dict:
     path(name).parent.mkdir(parents=True, exist_ok=True)
     with paths.adding(path(name)).open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(ordered, ensure_ascii=False) + "\n")
-    write_index()
     return ordered
+
+
+def share(ids: list[str]) -> list[dict]:
+    """Copy combos of yours into Git, for everyone: the same id, without the build they came from."""
+    shipped = {r.get("id") for r in rows("combos", own=False)}
+    mine = {r["id"]: r for r in rows("combos", own=True) if "_error" not in r and r["id"] not in shipped}
+    missing = [i for i in ids if i not in mine]
+    if missing:
+        raise SystemExit(f"not a combo of yours that is still to share: {', '.join(missing)}")
+    out = [{k: v for k, v in mine[i].items() if not k.startswith("_")} | {"build": "any", "by": "library"} for i in dict.fromkeys(ids)]
+    with (DIR / "combos.jsonl").open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out))
+    write_index()
+    return out
 
 
 def render_counts() -> str:
     lines = ["| Ledger | File | Rows | Last row | Summary |", "|---|---|---|---|---|"]
     for name, spec in LEDGERS.items():
-        if path(name).parent != DIR:  # rows of your own never change a file in Git
+        if not (DIR / f"{name}.jsonl").exists():  # rows of your own never change a file in Git
             lines.append(f"| {name} | {name}.jsonl in your private data folder | - | - | {spec['summary']} |")
             continue
-        rs = [r for r in rows(name) if "_error" not in r]
+        rs = [r for r in rows(name, own=False) if "_error" not in r]
         last = max((r.get("date", "") for r in rs), default="-")
-        link = f"[{name}.jsonl]({name}.jsonl)"
+        link = f"[{name}.jsonl]({name}.jsonl), and yours in your private data folder"
         lines.append(f"| {name} | {link} | {len(rs)} | {last or '-'} | {spec['summary']} |")
     return "\n".join(lines)
 
@@ -415,6 +437,7 @@ def main(argv: list[str]) -> int:
     p = sub.add_parser("pitch-check"); p.add_argument("text")
     c = sub.add_parser("corrections"); c.add_argument("--mechanic")
     v = sub.add_parser("value"); v.add_argument("--build"); v.add_argument("--by", default="dps", help="delta key without _pct: dps, ehp, rarity, res...")
+    sh = sub.add_parser("share"); sh.add_argument("ids", nargs="+")
     sub.add_parser("index")
     sub.add_parser("tags")
     args = ap.parse_args(argv)
@@ -431,6 +454,11 @@ def main(argv: list[str]) -> int:
             print(f"{t}: {d}")
     elif args.cmd == "add":
         print(_show(add(args.ledger, json.loads(args.json))))
+        print(f"Saved in {shown(args.ledger)}. Nothing to commit.")
+    elif args.cmd == "share":
+        for r in share(args.ids):
+            print(_show(r))
+        print("Copied to ledgers/combos.jsonl. Read each row for anything that names a person or their build, then commit it.")
     elif args.cmd == "show":
         for r in rows(args.ledger):
             if all(str(r.get(k)) == val or (isinstance(r.get(k), list) and val in r[k])

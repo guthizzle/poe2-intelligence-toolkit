@@ -171,7 +171,7 @@ class Finding(Case):
         self.assertEqual(self.ask("builds/none.xml")["status"], "not_found")
         self.assertEqual(self.ask("builds/" + "x" * 5000 + ".xml")["status"], "not_found")
         if os.name != "nt":
-            self.assertEqual(self.ask("C:/Users/the owner/a.xml")["status"], "unavailable")
+            self.assertEqual(self.ask("C:/Users/someone/a.xml")["status"], "unavailable")
         try:
             (good.parent / "link.xml").symlink_to(outside)
         except OSError:

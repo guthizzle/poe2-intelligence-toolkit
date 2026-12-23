@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
+import private_check  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 VENDOR = ROOT / "vendor"
@@ -211,6 +212,7 @@ def main() -> int:
         for name in PRIVATE:
             paths.private(name).mkdir(parents=True, exist_ok=True)
         print(f"ready   private data folder: {paths.data_dir()}")
+        private_check.switch_on()
         if a.engine:
             run("pob_headless.py", "setup")
             print("ready   Path of Building's calculator")

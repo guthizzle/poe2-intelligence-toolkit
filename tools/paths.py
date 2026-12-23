@@ -3,6 +3,7 @@
 Private data (prices, saved listings, ledger rows, sales, own builds, test results) stays out of Git. It lives in one
 folder: the environment variable POE2_DATA_DIR, else "data_dir" in the git-ignored local/paths.json, else the git-ignored
 workspace/ in this checkout. Set one of the first two when several machines or sessions share the data.
+`python tools/paths.py` prints it. What belongs there: CLAUDE.md, "Where things go".
 """
 from __future__ import annotations
 
@@ -35,9 +36,8 @@ def private(*parts: str) -> Path:
 
 
 def prices() -> Path:
-    """The one folder of dated prices: data/prices while this copy keeps prices in Git, else the private folder."""
-    shipped = ROOT / "data" / "prices"
-    return shipped if any(shipped.glob("20*")) else private("prices")
+    """The one folder of dated prices."""
+    return private("prices")
 
 
 def raw(name: str) -> Path:
@@ -65,6 +65,12 @@ def parts(path: Path) -> list[Path]:
     return [p for p in (path, *sorted(path.parent.glob(f"{path.stem}.*-*{path.suffix}"))) if p.is_file()]
 
 
+def ledger(name: str) -> list[Path]:
+    """Every file with rows of a ledger: the one this toolkit ships, if any, then your own in the private folder."""
+    shipped = ROOT / "ledgers" / f"{name}.jsonl"
+    return [*([shipped] if shipped.is_file() else []), *parts(private("ledgers", f"{name}.jsonl"))]
+
+
 def texts(files) -> dict[Path, str]:
     """The text of each of these files that can be read, in their order. Read side by side: a shared folder answers slowly, but many at once."""
     def one(path: Path) -> str | None:
@@ -82,6 +88,17 @@ def new_number(digits: int) -> int:
     return int(f"{time.time_ns() // 10**6}{secrets.randbelow(10**5):05d}") * 10 ** (digits - 18)
 
 
+FOLDERS = {"builds": "builds, their guides and shopping lists", "ledgers": "verdicts, combos, PoB corrections and measurements; postmortems/",
+           "prices": "dated prices and saved listings", "raw": "captures that tools read", "tests": "in-game test results", "sales": "sales",
+           "tool-gaps": "tools that fell short", "web-gaps": "data looked up on the web", "logs": "job logs", "receipts": "job receipts"}
+
+
 def shown(path: Path) -> str:
     """A path as printed: short inside the checkout, whole outside it."""
     return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
+
+
+if __name__ == "__main__":
+    print(f"The private folder of this copy: {data_dir()}")
+    for folder, holds in FOLDERS.items():
+        print(f"  {folder + '/':<11} {holds}{'' if private(folder).is_dir() else ' (none yet)'}")

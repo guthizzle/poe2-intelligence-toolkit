@@ -108,6 +108,9 @@ partial | broken), `why`. Only checked interactions: a row needs evidence
 (game text, PoB source, a test or the owner in game). An idea nobody has checked
 is not a row; check it first.
 
+New combos are saved in your private folder and read together with the ones in Git. One that would help anyone goes to Git with
+`python tools/ledger.py share C-<id>`, which leaves out the build's name; then it goes through a pull request.
+
 ## 4. Stat value per currency
 
 One row per priced upgrade: `change`, `slot`, `delta` (`dps_pct`, `ehp_pct`
@@ -129,7 +132,7 @@ ranks upgrades by that stat gained per divine. Buy from the top, after resistanc
 Measured PoB change of one passive cluster, support or gear mod
 (`change_kind`, `key`, `name`, `method`, `context`, `cost`, `baseline`,
 `delta`). Written by `tools/tree_weights.py` (passive clusters) and by any
-thread that measures a support or gear swap. Rows use 6-digit ids (PD-000001).
+thread that measures a support or gear swap. `python tools/ledger.py add` or that tool gives the id.
 
 Passive-cluster rows (`tools/tree_weights.py`, research/curated/build-craft/tree-weighting.md):
 
@@ -149,7 +152,7 @@ Passive-cluster rows (`tools/tree_weights.py`, research/curated/build-craft/tree
 ## 5. Post-mortems
 
 When a build is finished, shipped or dropped, write
-`postmortems/PM-nnnn-<slug>.md` from `governance/templates/postmortem.md`:
+`ledgers/postmortems/PM-nnnn-<slug>.md` in your private folder (`python tools/paths.py`) from `governance/templates/postmortem.md`:
 what was asked, what shipped, what was slow, what was wrong (with the
 verdict and prediction rows it produced), what saved time, and what the
 next build of this kind should do first. Then update the archetype template

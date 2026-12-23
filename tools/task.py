@@ -44,6 +44,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import gaps  # noqa: E402
 import paths  # noqa: E402
+import private_check  # noqa: E402
 import receipt  # noqa: E402
 import runlog  # noqa: E402
 import toolkit  # noqa: E402
@@ -226,6 +227,7 @@ def start(a) -> int:
     job = " ".join(a.job)
     if a.data:
         keep_in(a.data)
+    private_check.switch_on()
     if not os.environ.get("POE2_UPDATED"):
         print(update(), flush=True)  # then run the updated tools, not the ones already loaded here
         return subprocess.run([sys.executable, __file__, "start", a.kind, job], env={**os.environ, "POE2_UPDATED": "1", "POE2_LOG": "0"}).returncode

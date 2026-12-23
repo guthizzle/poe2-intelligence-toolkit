@@ -40,8 +40,8 @@ def own_builds() -> bool:
 
 HAVE = {
     "prices": lambda: any(paths.prices().glob("20*")),
-    "records": lambda: all(paths.parts(find.ledger_file(n)) for n in ("verdicts", "predictions", "stat-prices")),
-    "runs": lambda: bool(paths.parts(find.ledger_file("pob-deltas"))),
+    "records": lambda: all(find.ledger_files(n) for n in ("verdicts", "predictions", "stat-prices")),
+    "runs": lambda: bool(find.ledger_files("pob-deltas")),
     "client items": client_items,  # real modifier weights, tablets, 1.0 notes per unique
     "keywords": lambda: filled("data/keywords/keywords.jsonl"),
     "ladder": lambda: any((ROOT / "data" / "ladder").glob("20*")),

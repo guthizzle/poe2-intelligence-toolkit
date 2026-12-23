@@ -134,15 +134,15 @@ def label(m: dict[str, str | None]) -> str:
     return ", ".join(b for b in [kind, *bits, "STALE" if stale else None, version] if b)
 
 
-def ledger_file(name: str) -> Path:
-    """A ledger kept in Git, else your own one in the private folder."""
+def ledger_files(name: str) -> list[Path]:
+    """The files with a ledger's rows: the toolkit's own (ROOT is this copy, or a made-up one in a test), then yours."""
     kept = ROOT / "ledgers" / f"{name}.jsonl"
-    return kept if kept.exists() else paths.private("ledgers", kept.name)
+    return [*([kept] if kept.is_file() else []), *paths.parts(paths.private("ledgers", kept.name))]
 
 
-def jsonl(rel: str, path: Path | None = None):
+def jsonl(rel: str, files: list[Path] | None = None):
     n = 0
-    for part in paths.parts(path or ROOT / rel):  # a private ledger is one file per session that added to it
+    for part in paths.parts(ROOT / rel) if files is None else files:  # a private ledger is one file per session that added to it
         with open(part, encoding="utf-8") as f:
             for n, line in enumerate(f, n + 1):
                 if line.strip():
@@ -261,8 +261,11 @@ def data_records():
             yield ("rune", f"rune/{slug(name)}", name, sort, "\n".join(lines), rel, n, meta("rune", fm))
     names = {p.name.split(".")[0] for folder in (ROOT / "ledgers", paths.private("ledgers")) for p in folder.glob("*.jsonl")}
     for name in sorted(names - {"pob-deltas"}):  # its 38,000 measurements are for --node
-        rel = f"ledgers/{name}.jsonl"
-        for n, r in jsonl(rel, ledger_file(name)):
+        rel, seen = f"ledgers/{name}.jsonl", set()
+        for n, r in jsonl(rel, ledger_files(name)):
+            if r["id"] in seen:  # one of your combos that this toolkit now ships
+                continue
+            seen.add(r["id"])
             title = str(r.get("subject") or r.get("claim") or r.get("change") or r.get("mechanic") or r["id"])
             text = "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v}"
                              for k, v in r.items() if k not in ("id", "by", "game_version", "confidence", "watch"))
@@ -458,9 +461,9 @@ def node_text(name: str) -> str:
 
 def node_summary(name: str) -> str:
     """What the PoB runs in ledgers/pob-deltas.jsonl say about one passive, without printing the rows."""
-    own, summed = ledger_file("pob-deltas"), ROOT / "data" / "passive-weights" / "weights.jsonl"
+    own, summed = ledger_files("pob-deltas"), ROOT / "data" / "passive-weights" / "weights.jsonl"
     want, rows = name.lower(), []
-    files = [*paths.parts(own), *paths.parts(summed)]
+    files = [*own, *paths.parts(summed)]
     for path in files:
         for line in open(path, encoding="utf-8"):
             if want in line.lower():

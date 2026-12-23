@@ -6,6 +6,8 @@ status: accepted
 date: 2026-12-16
 ---
 
+Lookups are filed in the private folder since decision 0028; the register, log and `status.md` lines below are gone. The rule stands.
+
 ## Context
 
 On 2026-12-16 the owner noticed that build-idea threads leaned on poe2db and

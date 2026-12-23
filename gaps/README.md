@@ -32,11 +32,10 @@ repeated trips turn into work items instead of being repeated forever.
 
    ```
    python tools/gaps.py log G-<slug> --what "Edyrn's Tusks 1.0 mods" \
-       --source https://poe2db.tw/us/Edyrns_Tusks --had incomplete \
-       --by "Find a cool PoE2 1.0 build"
+       --source https://poe2db.tw/us/Edyrns_Tusks --had incomplete
    ```
 
-   Reuse an existing gap id from [INDEX.md](INDEX.md) where one fits. A new
+   Reuse an existing gap id from `python tools/gaps.py list` where one fits. A new
    gap also needs `--target` (where the data should live locally) and
    `--summary`. One row per kind of data per task, not per URL: ten poe2db
    unique pages in one task are one `G-unique-item-text` row naming them.
@@ -45,19 +44,12 @@ repeated trips turn into work items instead of being repeated forever.
    field), `stale` (local data is older than the game version), `not-used`
    (it was local, the agent didn't find it: fix the index or the summary that
    hid it), `unknown`.
-4. The tool recounts the register and, once an open gap reaches **2 lookups**,
-   adds a `[web-gap]` line to `status.md`. `tools/check.py` fails if counts
-   are out of date or a repeated gap is missing from `status.md`.
-5. **Closing a gap:** build the data (land raw first, per
-   `governance/pipeline.md`), then set the gap's status to `filled` and run
-   `python tools/gaps.py tally`, which drops its status line. If it is
-   looked up again later, set it back to `open`.
+4. Like tool gaps, lookups go to the private folder, not Git. A gap with **2 or more lookups** is marked `BUILD IT` in
+   `python tools/gaps.py list`.
+5. **Closing a gap:** build the data (land raw first, per `governance/pipeline.md`), then
+   `python tools/gaps.py close G-<slug> --pr <number>`, or `--why "<reason>"` when it won't be held here. A later lookup opens it
+   again. `list --closed` shows what was built or decided.
 
 Not gaps: looking up news, guides or opinions for one-off context, or
 fetching a source to land it raw (that is the pipeline working). Still log a
 guide or ladder lookup if it was standing in for data the harness should keep.
-
-### Statuses of a data gap
-
-`open` (no plan), `planned` (someone is building it), `filled` (local data
-exists), `wontfix` (deliberately not held locally; say why in the summary).

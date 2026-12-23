@@ -218,22 +218,11 @@ def combine(rows: list[dict]) -> list[dict]:
             for (v, pob, ctx, method, key), (n, d, e, p) in sorted(sums.items())]
 
 
-def next_id(rows: list[dict]) -> int:
-    if LEDGER.parent != ledger.DIR:
-        return paths.new_number(ledger.OWN_DIGITS["pob-deltas"])
-    n = 0
-    for r in rows:
-        m = re.match(r"PD-(\d+)$", str(r.get("id", "")))
-        if m:
-            n = max(n, int(m.group(1)))
-    return n + 1
-
-
 class Logger:
     def __init__(self, build_path: Path, info: dict, pob: Pob, enabled: bool = True):
         self.enabled = enabled
         self.rows: list[dict] = []
-        self.n = next_id(read_ledger())
+        self.n = paths.new_number(ledger.OWN_DIGITS["pob-deltas"])
         self.head = {
             "date": dt.date.today().isoformat(), "game_version": GAME_VERSION,
             "build": build_path.name,

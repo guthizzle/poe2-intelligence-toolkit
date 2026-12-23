@@ -181,9 +181,8 @@ def kept() -> dict[str, str]:
     """Test protocols and the ledgers of verdicts, combinations and predictions, by id."""
     out = {f"test {m[0]}": p.read_text(encoding="utf-8") for p in sorted((ROOT / "projects" / "test-lab" / "protocols").glob("T*.md")) if (m := re.match(r"T\d+", p.name))}
     for name in ("verdicts", "combos", "predictions"):
-        for folder in {ROOT / "ledgers", paths.private("ledgers")}:
-            p = folder / f"{name}.jsonl"
-            out |= {r["id"]: json.dumps(r, ensure_ascii=False) for r in (rows(p) if p.exists() else ())}
+        for p in paths.ledger(name):
+            out |= {r["id"]: json.dumps(r, ensure_ascii=False) for r in rows(p)}
     return out
 
 

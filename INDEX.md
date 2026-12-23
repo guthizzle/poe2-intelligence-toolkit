@@ -19,7 +19,7 @@ open one section index below, then one page.
 | Build experience | [ledgers/INDEX.md](ledgers/INDEX.md) | What earlier build work taught: the owner's verdicts, PoB vs the game, checked combos, upgrade prices, post-mortems, archetype shells. Query with `tools/ledger.py`. |
 | Third-party material | [THIRD_PARTY.md](THIRD_PARTY.md) | Who owns the game text, data and code in here, and what may be shared. |
 | Tools | [tools/INDEX.md](tools/INDEX.md) | Every harness tool: what it does, when to use it, the command. |
-| Gaps | [gaps/INDEX.md](gaps/INDEX.md) | Data agents had to fetch from the web, with lookup counts. Check before a web trip; log after one. |
+| Gaps | [gaps/INDEX.md](gaps/INDEX.md) | How to report a tool that fell short and data fetched from the web; `python tools/gaps.py list` shows both. Log every web trip. |
 | Open items | [status.md](status.md) | What is waiting and on whom. |
 
 Current game version tracked: **1.0.0c** (see

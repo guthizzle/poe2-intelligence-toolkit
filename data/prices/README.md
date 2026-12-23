@@ -27,7 +27,7 @@ league in `LEAGUE_STARTS` (`tools/prices.py`). `POE2_LEAGUE="<name>"` before a c
 | What moved between two moments, and which crafts changed rank | `python tools/prices.py diff 2026-12-21 2026-12-22T14:40` |
 | Which prices behind the scored crafts are too old | `python tools/prices.py age` |
 | A category, most valuable first | `<snapshot>/<category>.md` (list in `<snapshot>/INDEX.md`) |
-| Unique roll ranges as poe.ninja lists them | `grep '"name": "<Name>"' research/raw/<date>_poeninja-economy.jsonl` |
+| Unique roll ranges as poe.ninja lists them | `grep '"name": "<Name>"' <captures>/<date>_poeninja-economy.jsonl` |
 
 **Pages and craft files name a price, they don't type it in.** A craft file holds
 `"price": "omens/Omen of Whittling"`; a page names the command that prints it. Quoting one in a reply:
@@ -52,19 +52,11 @@ A price 30% or more from its recent average is flagged as unusual only where tra
 traded, or 20 listed. Between the first four snapshots one busy item in ten moved that much, but a third of the thin ones:
 those say **thin market** instead (`BUSY` in `tools/prices.py`).
 
-## Snapshots
+## Where they are
 
-| Taken (UTC) | Folder | Holds |
-|---|---|---|
-| 2026-12-23 06:47 | [2026-12-23T0647/](2026-12-23T0647/INDEX.md) | poe.ninja, 1,486 rows (R-0655), and 602 official exchange sale prices in `2026-12-23/trade.tsv` |
-| 2026-12-23 04:26 | [2026-12-23/](2026-12-23/INDEX.md) | poe.ninja, 1,488 rows, and 601 official exchange sale prices in `trade.tsv` (R-0640) |
-| 2026-12-22 14:40 | [2026-12-22T1440/](2026-12-22T1440/INDEX.md) | poe.ninja, 1,486 rows (R-0370) |
-| 2026-12-22 11:37 to 21:54 | [2026-12-22/trade.tsv](2026-12-22/trade.tsv) | trade site searches and the owner's sales, each row timed |
-| 2026-12-22 03:05 | [2026-12-22/](2026-12-22/INDEX.md) | poe.ninja, 1,488 rows (R-0344) |
-| 2026-12-21 12:55 | [2026-12-21/](2026-12-21/INDEX.md) | poe.ninja, 1,485 rows (R-0311) |
-| league start to 2026-12-21 | [backfill/](backfill/2026-12-22.tsv) | daily averages from poe.ninja's own history (R-0392), for averages only |
-
-All are Conquerors of Wraeclast (1.0.0c).
+In your private folder's `prices/` (`tools/paths.py`), never in Git: a fresh copy has none until you capture some. Pages here write
+that folder as `data/prices`. One folder per snapshot (`2026-12-22/`, `2026-12-22T1440/`), `<day>/trade.tsv` and `listings.tsv`,
+`backfill/` with daily averages from poe.ninja's own history, and `captures/`.
 
 ## Formats
 
@@ -98,15 +90,14 @@ league, source. One row per look at a listing, kept forever like the other rows;
 but no price, count or valuation uses them: what you ask is no evidence of what others pay.
 
 A listed price is the **2nd cheapest** ask unless a craft says otherwise, because the cheapest is often bait.
-`tools/check.py` rejects bad rows, a changed or deleted row, and a craft whose price has no row.
+`tools/check.py` rejects bad rows.
 
 ## Add new prices
 
-- **All that need no trade search**: `python tools/prices_refresh.py` does the first bullet below, adds the official exchange's
-  sales, lists the snapshot in the table above and runs the check.
+- **All that need no trade search**: `python tools/prices_refresh.py` captures poe.ninja, builds the snapshot, adds the
+  official exchange's sales and runs the check.
 - **poe.ninja** (currency, gems, uniques; works from the container): `python tools/prices_capture.py`
-  (`--suffix b` for a second one that day), land the raw `.md` (copy R-0370), then `python
-  tools/prices_build.py <jsonl> --raw-id R-NNNN`. A second capture gets its own folder.
-- **Trade site**: land the searches raw, write the rows to a file, `python tools/prices.py add <file>`.
+  (`--suffix b` for a second one that day), then `python tools/prices_build.py <jsonl>`. A second capture gets its own folder.
+- **Trade site**: write the rows to a file, `python tools/prices.py add <file>`.
 - **Earlier days**: `python tools/prices_backfill.py capture`, then `build`.
-- Add the snapshot to the table above. poe.ninja rows with 1 to 5 listings are noisy.
+- poe.ninja rows with 1 to 5 listings are noisy.

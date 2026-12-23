@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Tests for tools/private_check.py: private files, text, words and commits are caught, ordinary ones pass. Run: python tools/tests/test_private_check.py"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import private_check  # noqa: E402
+
+MAIL, SESSION = "jo.bloggs" + "@gmail.com", "https://claude.ai/" + "code/session_01AbC"  # in two parts, so this file passes
+
+
+class Check(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())) / "copy"
+        self.own = self.root.parent / "own"
+        self.own.mkdir()
+        self.enterContext(mock.patch.dict(os.environ, POE2_DATA_DIR=str(self.own)))
+        self.root.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "Pat Sample")
+        self.git("config", "user.email", MAIL)
+        self.write(".gitignore", "/ledgers/verdicts.jsonl\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "start")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+
+    def write(self, name: str, text: str = "x\n") -> None:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def bad(self) -> str:
+        return "\n".join(private_check.problems(self.root))
+
+    def test_private_kinds_of_file(self):
+        for name in ("ledgers/stat-prices.jsonl", "ledgers/combos.20261223-041502-9f3a1c.jsonl", "ledgers/postmortems/PM-0001-x.md", "data/prices/2026-12-23/prices.tsv",
+                     "projects/x/records.sqlite", "projects/x/My build.build", "receipts/a.json", "local/paths.json"):
+            self.write(name)
+            self.assertIn(name, self.bad())
+            (self.root / name).unlink()
+        self.write("projects/x/mine.xml", "<PathOfBuilding2>\n")
+        self.assertIn("mine.xml: a build file", self.bad())
+
+    def test_private_text(self):
+        for text in (MAIL, "C:\\Users\\" + "Jo\\a", "/home/" + "jo/a", SESSION, "ghp_" + "a" * 36, "eN" + "a" * 500):
+            self.write("page.md", f"one\n{text}\n")
+            self.assertIn("page.md:2: holds", self.bad(), text)
+
+    def test_ordinary_files_pass(self):
+        self.write("ledgers/combos.jsonl", "{}\n")
+        self.write("ledgers/verdicts.jsonl", MAIL)  # ignored by Git
+        self.write("examples/made-up.xml", "<PathOfBuilding2>\n")
+        self.write("page.md", "maintainer@example.invalid, /home/user/x, C:\\Users\\<you>\\x, https://claude.ai/code\n")
+        self.assertEqual(self.bad(), "")
+
+    def test_words_on_your_own_list_are_found_and_not_repeated(self):
+        (self.own / private_check.OWN_WORDS).write_text("# my characters\nMadeUpWitch\n", encoding="utf-8")
+        self.write("page.md", "played by madeupwitch\n")
+        self.assertIn("page.md:1: holds a word on your never-in-git.txt list", self.bad())
+        self.assertNotIn("madeupwitch", self.bad().lower())
+
+    def test_commits(self):
+        self.write("page.md")
+        self.git("add", ".")
+        self.git("commit", "-qm", "fine")
+        self.assertEqual(self.bad(), "", "a contributor may commit under their own address")
+        (self.own / private_check.OWN_WORDS).write_text(MAIL + "\n", encoding="utf-8")
+        self.assertIn("an author on your never-in-git.txt list", self.bad())
+        self.git("commit", "-q", "--amend", "-m", f"x\n\nClaude-Session: {SESSION}")
+        self.assertIn("holds a link to a private session", self.bad())
+
+    def test_the_hook_stops_only_text_for_github(self):
+        def why(command: str) -> str:
+            return private_check.hook({"tool_name": "Bash", "tool_input": {"command": command}})
+        self.assertIn("a link to a private session", why(f"gh api repos/a/b/pulls -f body='by {SESSION}'"))
+        self.assertEqual([why("gh api repos/a/b/pulls -f body='x'"), why(f"echo {SESSION}")], ["", ""])
+
+    def test_git_runs_it_before_a_push(self):
+        private_check.switch_on(self.root)
+        self.assertEqual(private_check.git(self.root, "config", "core.hooksPath").strip(), "tools/git-hooks")
+        self.assertTrue((private_check.paths.ROOT / "tools" / "git-hooks" / "pre-push").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

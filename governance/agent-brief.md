@@ -31,5 +31,7 @@ PoE2 rule (from this toolkit's governance/agent-brief.md):
    rules, and give back your result with the ids it rests on and anything you found that a later job should know.
 4. One question: `python tools/ask.py`, or `python tools/find.py "<question>"`. Give each claim its id, and pass on labels such
    as unreviewed, unverified or stale. Never invent a number.
-5. If you start another agent, paste this whole block into its prompt.
+5. Save with the toolkit's commands, which pick the place (`CLAUDE.md`, "Where things go"): what you learn, builds, prices and
+   verdicts go to the private folder and need no commit. Git takes only tools, rules and game knowledge that name nobody.
+6. If you start another agent, paste this whole block into its prompt.
 <!-- brief:end -->

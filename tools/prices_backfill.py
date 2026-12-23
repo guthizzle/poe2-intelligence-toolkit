@@ -27,7 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
 import prices  # noqa: E402
-from prices_capture import BASE, EXCHANGE, ROOT, STASH, get  # noqa: E402
+from prices_capture import BASE, EXCHANGE, STASH, get  # noqa: E402
 
 COLUMNS = ["time", "key", "divine", "volume_or_listed", "league", "source"]
 PAUSE = 1.2
@@ -35,9 +35,10 @@ PAUSE = 1.2
 
 def capture(a) -> None:
     lg, today = urllib.parse.quote_plus(a.league), dt.datetime.now(dt.timezone.utc)
-    out = ROOT / "research/raw" / f"{today:%Y-%m-%d}_poeninja-league-history.jsonl"
+    out = paths.prices() / "captures" / f"{today:%Y-%m-%d}_poeninja-league-history.jsonl"
     if out.exists():
         sys.exit(f"{out} exists; raw is immutable")
+    out.parent.mkdir(parents=True, exist_ok=True)
     rows, failed = [], []
 
     def fetch(url: str, name: str):

@@ -66,8 +66,7 @@ def main() -> None:
     ap.add_argument("--suffix", default="", help="second capture on one day, e.g. b")
     a = ap.parse_args()
     lg = urllib.parse.quote_plus(a.league)
-    # Captures are kept beside the prices built from them: in research/raw when those are in Git, else in the private folder.
-    folder = ROOT / "research" / "raw" if paths.prices().is_relative_to(ROOT / "data") else paths.private("prices", "captures")
+    folder = paths.prices() / "captures"
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{a.date}{a.suffix}_poeninja-economy.jsonl"
     if out.exists():
