@@ -111,7 +111,7 @@ def _counts(row: dict, save: str) -> dict[str, list[tuple]]:
 KINDS: dict[str, Kind] = {
     "verdicts": _ledger("verdicts", "verdict", "subject", "kind", "verdict", "lesson", "quote"),
     "combos": _ledger("combos", "combo", "claim", "result", "why", "pob_commit", shipped="ledgers/combos.jsonl"),
-    "predictions": _ledger("predictions", "prediction", "mechanic", "skill", "pob", "game", "unit", "basis", "status", "correction"),
+    "predictions": _ledger("predictions", "prediction", "mechanic", "skill", "pob", "game", "unit", "basis", "status", "correction", shipped="ledgers/predictions.jsonl"),
     "pob-deltas": _ledger("pob-deltas", "pob_delta", "pob_commit", "build_sha1", "change_kind", "key", "name", "method", more=_delta)._replace(parts=lambda row, save: {}),   # 40,000 rows with the same few notes
     "stat-prices": _ledger("stat-prices", "upgrade_price", "change", "slot", more=_upgrade),
     "prices": Kind("price", ("prices/20*/prices.tsv",), same("taken_at", "league", "page", "name", "base", "variant", "corrupted", "divine", "listings", "volume_divine",

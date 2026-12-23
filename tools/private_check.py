@@ -25,7 +25,7 @@ import paths  # noqa: E402
 
 OWN_WORDS = "never-in-git.txt"
 PLACES = {
-    re.compile(r"^ledgers/(?!combos\.jsonl$)[^/]*\.jsonl$|^ledgers/combos\..+\.jsonl$"): "ledger rows belong in the private folder: python tools/ledger.py add saves them there",
+    re.compile(r"^ledgers/(?!(combos|predictions)\.jsonl$)[^/]*\.jsonl$"): "ledger rows belong in the private folder: python tools/ledger.py add saves them there",
     re.compile(r"^ledgers/postmortems/PM-"): "a post-mortem of an own build belongs in the private folder's ledgers/postmortems/",
     re.compile(r"^data/prices/20|(^|/)(trade|sales)[^/]*\.tsv$"): "prices, searches and sales belong in the private folder",
     re.compile(r"^(workspace|tool-gaps|web-gaps|logs|receipts)/|^local/(paths|job)\.json$"): "this is private data of one copy",

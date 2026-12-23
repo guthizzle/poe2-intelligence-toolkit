@@ -2,8 +2,8 @@
 """Build-experience ledgers: what earlier build work taught, in rows agents query.
 
 `add` always saves to the private data folder (tools/paths.py), one JSON object per line in one file
-per process, with long ids that can't clash: a row never needs a commit. Combos this toolkit ships are
-read from ledgers/combos.jsonl as well, and `share` copies one of yours there. Every row has
+per process, with long ids that can't clash: a row never needs a commit. The combos and PoB corrections this
+toolkit ships are read from ledgers/ as well, and `share` copies one of yours there. Every row has
 the common header (id, date, game_version, build, evidence, confidence, by)
 plus the fields of its ledger. Post-mortems and archetype templates are prose
 and live in ledgers/postmortems/ and ledgers/archetypes/ (checked by
@@ -17,7 +17,8 @@ Usage (from anywhere):
         past verdicts and broken combos that match the text (run before pitching)
   python tools/ledger.py corrections [--mechanic m]      PoB vs game, per mechanic; in-game measurements first
   python tools/ledger.py value [--build b] [--by dps|ehp|rarity] upgrades ranked by % gain per divine
-  python tools/ledger.py share C-<id> ...                put combos of yours in Git, for everyone, without the build's name
+  python tools/ledger.py share C-<id>|PV-<id> ... [--json '{...}']   put combos or PoB corrections of yours in Git, for everyone,
+        without the build's name; --json rewords fields of one row, such as a DPS number or remark that is about your build
   python tools/ledger.py index                           rewrite ledgers/INDEX.md counts
 
 Stdlib only. tools/check.py imports problems() from here.
@@ -128,6 +129,7 @@ LEDGERS = {
 OWN_DIGITS = {n: 24 if n == "pob-deltas" else 18 for n in LEDGERS}  # ids of rows in the private folder (paths.new_number)
 
 
+SHARED = ("combos", "predictions")  # the ledgers this toolkit ships rows of; the rest are personal
 WITHOUT_ROLL = {f"SP-000{n}" for n in range(1, 7)}  # written before `roll` existed; their `change` is read instead
 
 
@@ -162,8 +164,8 @@ def rows(name: str, own: bool | None = None) -> list[dict]:
     mine = records.rows(name, own=True) if path(name) == paths.private("ledgers", f"{name}.jsonl") else _lines(paths.parts(path(name)))
     if own:
         return mine
-    ids = {r.get("id") for r in shipped}   # a combo of yours that was shared counts once
-    return shipped + [r for r in mine if r.get("id") not in ids]
+    yours = {r.get("id") for r in mine} - {None}   # a row you shared counts once: yours still names its build
+    return [r for r in shipped if r.get("id") not in yours] + mine
 
 
 def _lines(files: list[Path]) -> list[dict]:
@@ -275,16 +277,29 @@ def add(name: str, row: dict) -> dict:
     return ordered
 
 
-def share(ids: list[str]) -> list[dict]:
-    """Copy combos of yours into Git, for everyone: the same id, without the build they came from."""
-    shipped = {r.get("id") for r in rows("combos", own=False)}
-    mine = {r["id"]: r for r in rows("combos", own=True) if "_error" not in r and r["id"] not in shipped}
-    missing = [i for i in ids if i not in mine]
+def share(ids: list[str], reworded: dict | None = None) -> list[dict]:
+    """Copy combos or PoB corrections of yours into Git, for everyone: the same id, without the build they came from."""
+    if reworded and len(ids) != 1:
+        raise SystemExit("--json rewords one row: name one id")
+    out, bad = {name: [] for name in SHARED}, []
+    for name in SHARED:
+        shipped = {r.get("id") for r in rows(name, own=False)}
+        mine = {r["id"]: r for r in rows(name, own=True) if "_error" not in r and r["id"] not in shipped}
+        for i in dict.fromkeys(i for i in ids if i in mine):
+            row = {k: v for k, v in mine[i].items() if not k.startswith("_")} | (reworded or {}) | {"id": i, "build": "any", "by": "library"}
+            out[name].append(row)
+            bad += [f"{i}: {p}" for p in row_problems(name, row)]
+    found = {r["id"] for rs in out.values() for r in rs}
+    missing = [i for i in ids if i not in found]
     if missing:
-        raise SystemExit(f"not a combo of yours that is still to share: {', '.join(missing)}")
-    out = [{k: v for k, v in mine[i].items() if not k.startswith("_")} | {"build": "any", "by": "library"} for i in dict.fromkeys(ids)]
-    with (DIR / "combos.jsonl").open("a", encoding="utf-8", newline="\n") as fh:
-        fh.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out))
+        raise SystemExit(f"not a combo or PoB correction of yours that is still to share: {', '.join(missing)}")
+    if bad:
+        raise SystemExit("row rejected:\n  " + "\n  ".join(bad))
+    for name, rs in out.items():
+        if rs:
+            with (DIR / f"{name}.jsonl").open("a", encoding="utf-8", newline="\n") as fh:
+                fh.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rs))
+    out = [r for rs in out.values() for r in rs]
     write_index()
     return out
 
@@ -440,7 +455,7 @@ def main(argv: list[str]) -> int:
     p = sub.add_parser("pitch-check"); p.add_argument("text")
     c = sub.add_parser("corrections"); c.add_argument("--mechanic")
     v = sub.add_parser("value"); v.add_argument("--build"); v.add_argument("--by", default="dps", help="delta key without _pct: dps, ehp, rarity, res...")
-    sh = sub.add_parser("share"); sh.add_argument("ids", nargs="+")
+    sh = sub.add_parser("share"); sh.add_argument("ids", nargs="+"); sh.add_argument("--json", default="{}")
     sub.add_parser("index")
     sub.add_parser("tags")
     args = ap.parse_args(argv)
@@ -459,9 +474,9 @@ def main(argv: list[str]) -> int:
         print(_show(add(args.ledger, json.loads(args.json))))
         print(f"Saved in {shown(args.ledger)}. Nothing to commit.")
     elif args.cmd == "share":
-        for r in share(args.ids):
+        for r in share(args.ids, json.loads(args.json)):
             print(_show(r))
-        print("Copied to ledgers/combos.jsonl. Read each row for anything that names a person or their build, then commit it.")
+        print("Copied to ledgers/. Read each row for anything that names a person or their build, then commit it.")
     elif args.cmd == "show":
         for r in rows(args.ledger):
             if all(str(r.get(k)) == val or (isinstance(r.get(k), list) and val in r[k])

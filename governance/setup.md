@@ -62,7 +62,7 @@ private folder (`python tools/records.py`, decision 0031). `python tools/check.p
 | 9 placeholder keywords (Str, Dex, One-Handed and the like) | Nothing: the game gives them no definition either | - |
 | The modifiers a destruction rune adds to sceptres, and some liquid emotion lines | They read as "can't roll it" | `python tools/get.py weights` doesn't add them either; poe2db lists them |
 | Currency, gems, waystones and tablets in `data/trade/items.tsv` | No trade link by name for those | Add the site's own list by hand: `data/trade/README.md` |
-| Verdicts, PoB corrections, upgrade prices | `tools/ledger.py` says there are none yet | They grow in your private `ledgers/` as you add them |
+| Verdicts, upgrade prices | `tools/ledger.py` says there are none yet | They grow in your private `ledgers/` as you add them |
 | Rare item listings | `tools/listings.py` says there are none yet | The guarded trade search, off until you turn it on: `governance/trade-access.md` |
 
 Trade links are made offline and work straight away. Searching the trade site is never part of setup: Grinding Gear Games

@@ -46,7 +46,7 @@ The command picks the place, so never choose one or save these by hand. `python 
 | A job's log and receipt | `task.py start` and `finish` do it | private folder |
 | A build, its guide, post-mortem or test results | `--out` into the private `builds/`, `ledgers/postmortems/` or `tests/` | private folder |
 | Game tables | `python tools/setup_toolkit.py` | this copy; Git ignores them |
-| Game knowledge for everyone: library pages, a combo worth sharing | `python tools/land.py`, `python tools/ledger.py share C-<id>` | Git, by pull request |
+| Game knowledge for everyone: library pages, a combo or PoB correction worth sharing | `python tools/land.py`, `python tools/ledger.py share <id>` | Git, by pull request |
 | Tools, tests, rules, decisions | edit them | Git, by pull request |
 
 Nothing in the private folder needs a commit or a pull request: it is saved once the command says so. `python tools/check.py`

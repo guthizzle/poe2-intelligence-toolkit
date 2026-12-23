@@ -66,6 +66,25 @@ class PrivateLedgers(unittest.TestCase):
         self.assertNotIn("made up", self.git())
         self.assertEqual([r["id"] for r in ledger.rows("combos")], [new])
 
+    def test_a_shared_correction_can_be_reworded_and_yours_keeps_its_build(self):
+        row = {"game_version": "1.0.0c", "build": "made up", "evidence": ["T-0001"], "confidence": "likely", "by": "test", "mechanic": "m",
+               "skill": "Spark", "pob": 900000, "game": 450000, "unit": "DPS", "basis": "game-text", "status": "known-miss", "correction": "Halve it."}
+        new = ledger.add("predictions", row)["id"]
+        with mock.patch.object(ledger, "write_index"):
+            with self.assertRaises(SystemExit):
+                ledger.share([new], {"basis": "a guess"})
+            self.assertFalse((self.tmp / "git" / "predictions.jsonl").exists())
+            ledger.share([new], {"pob": 2, "game": 1, "unit": "x"})
+        shipped, = ledger.rows("predictions", own=False)
+        self.assertEqual((shipped["build"], shipped["pob"], shipped["unit"]), ("any", 2, "x"))
+        self.assertEqual([(r["id"], r["build"], r["pob"]) for r in ledger.rows("predictions")], [(new, "made up", 900000)])
+
+    def test_verdicts_are_never_shared(self):
+        new = ledger.add("verdicts", {"game_version": "1.0.0c", "build": "made up", "evidence": ["T-0001"], "confidence": "confirmed", "by": "test",
+                                      "subject": "x", "kind": "build", "verdict": "liked", "tags": ["max-power"], "quote": "x", "lesson": "x", "watch": []})["id"]
+        with self.assertRaises(SystemExit):
+            ledger.share([new])
+
     def test_sessions_adding_at_once_lose_nothing_and_share_no_id(self):
         row = {"game_version": "1.0.0c", "build": "made up", "evidence": ["T-0001"], "confidence": "unverified", "by": "test",
                "change": "x", "slot": "ring", "roll": "any", "delta": {"dps_pct": 1}, "price": {"divine": 1, "source": "test"}}

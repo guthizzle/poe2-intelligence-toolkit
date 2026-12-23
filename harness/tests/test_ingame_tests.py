@@ -95,7 +95,6 @@ class Basis(unittest.TestCase):
 
 
 class Finding(unittest.TestCase):
-    @needs("records")
     def test_ranges_are_split_and_nothing_is_lost(self):
         tests, fixes = everything()
         ids = [t["id"] for t in tests]
@@ -118,13 +117,11 @@ class Finding(unittest.TestCase):
         out = ask("T15 blink")
         self.assertNotIn("T-0015", [t["id"] for t in (out["data"] or {"tests": []})["tests"]])
 
-    @needs("records")
     def test_words_that_only_a_correction_has(self):
         out = ask("war banner aura")
         self.assertEqual((out["status"], out["data"]["tests"]), ("ok", []))
         self.assertEqual(out["data"]["pob_corrections"][0]["id"], "PV-0003")
 
-    @needs("records")
     def test_correction_keeps_its_own_confidence(self):
         out = ask("war banner aura")
         row = next(r for r in ledger.rows("predictions") if r["id"] == "PV-0003")
