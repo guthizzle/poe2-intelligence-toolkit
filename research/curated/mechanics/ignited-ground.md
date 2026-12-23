@@ -6,7 +6,7 @@ domain: mechanics
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0019, S-0219]
+sources: [S-0019, S-0219, S-0568]
 updated: 2026-12-23
 reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
@@ -30,7 +30,7 @@ Labels: **confirmed** = 1.0 game text or data says so [S-0019] [S-0219]; **likel
 | Source | Where from | 1.0 text (short) | Condition | Label |
 |---|---|---|---|---|
 | Explosive Spear | skill gem T1 | Frenzy-Charged explosion creates Ignited Ground, 2 m, 8 s, ignites "as though dealing the explosion's damage" | spend a Frenzy Charge | confirmed |
-| Concussive Trap | skill gem T3 | "Ignited targets release a cone of embers that Spread the Ignite as Ignited Ground", 1.5 m, 4 s | trap hits an already ignited enemy | confirmed |
+| Concussive Trap | skill gem T3 | since 1.0.1 it fires explosive projectiles from an ignited target, with the same Ignited Ground as the old cone of embers (1.5 m, 4 s), also where the target stands [S-0568] | trap hits an already ignited enemy | confirmed |
 | Incinerate | skill gem T9 | "Consumes a Fire Infusion if possible to also create Ignited Ground", lasts 8 s | needs a Fire Infusion | confirmed |
 | Ball Lightning | skill gem T11 | with a Fire Infusion, creates Ignited Ground every 0.35 s as it travels, 0.9 m, 4 s | needs a Fire Infusion | confirmed |
 | Spear of Solaris | skill gem T13 (Glory) | skybeam pulses and creates expanding Ignited Ground, 2 m growing to 100% more radius | max Glory (from Freeze, Shock or Ignite) | confirmed |
@@ -96,7 +96,7 @@ PoB does not model the 50% Flammability threshold, Persistent or Lasting Ground 
 ## Open questions
 None open.
 - Lasting Ground: no crafting type or tier in 1.0 data, the same as Persistent Ground III ("can no longer be obtained"); treat it as unobtainable (likely) [S-0219].
-- Zalatl's Ire has no modifiers in the 1.0 client tables or on poe2db; Requiem is a cold crossbow skill. Neither is a known source [S-0219].
+- Zalatl's Ire has no modifiers in the 1.0 client tables or on poe2db (it can drop since 1.0.1 [S-0568]); Requiem is a cold crossbow skill. Neither is a known source [S-0219].
 - In-game check (players): run an "of Flames" waystone with ignite immunity (a Dousing Charm active, or any "cannot be Ignited" source); standing on a patch should deal no damage. Without it you take only an ignite, after a short Flammability build-up.
 - In-game check (scaling): with Burning Inscription or Beira's Anguish, read the ignite DPS on a dummy, add 100% increased fire damage, and read it again. Higher = damage mods scale the base; equal = they don't.
 - In-game check (crits): with Ball Lightning infused, stack critical damage bonus and compare the ground ignite DPS on a dummy over several ignites; some ignites much larger than the rest = ground ignites crit.
