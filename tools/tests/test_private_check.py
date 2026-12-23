@@ -86,6 +86,19 @@ class Check(unittest.TestCase):
         self.assertIn("a link to a private session", why(f"gh api repos/a/b/pulls -f body='by {SESSION}'"))
         self.assertEqual([why("gh api repos/a/b/pulls -f body='x'"), why(f"echo {SESSION}")], ["", ""])
 
+    def test_a_maintainer_pushes_to_main_only_and_opens_no_pull_request(self):
+        def refused(there: str, commit: str = "a" * 40) -> bool:
+            return bool(private_check.branches(f"refs/heads/x {commit} {there} {'0' * 40}\n", self.root))
+        self.assertFalse(refused("refs/heads/idea"), "somebody else works from a fork")
+        self.git("config", "user.email", private_check.MAINTAINER)
+        self.assertEqual([refused("refs/heads/idea"), refused("refs/tags/v1"), refused("refs/heads/main"), refused("refs/heads/idea", "0" * 40)],
+                         [True, True, False, False])
+        api = "gh api repos/a/poe2-intelligence-toolkit/pulls"
+        for owns, answers in ((True, [True, True, False, False]), (False, [False] * 4)):
+            with mock.patch.object(private_check, "maintainer", return_value=owns):
+                self.assertEqual([bool(private_check.hook({"tool_name": "Bash", "tool_input": {"command": c}})) for c in
+                                  (f"{api} -f title=x -f head=y", "gh pr create --fill", f"{api}?state=all", f"{api}/1/files")], answers)
+
     def test_git_runs_it_before_a_push(self):
         private_check.switch_on(self.root)
         self.assertEqual(private_check.git(self.root, "config", "core.hooksPath").strip(), "tools/git-hooks")

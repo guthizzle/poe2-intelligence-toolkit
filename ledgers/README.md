@@ -109,7 +109,7 @@ partial | broken), `why`. Only checked interactions: a row needs evidence
 is not a row; check it first.
 
 New combos are saved in your private folder and read together with the ones in Git. One that would help anyone goes to Git with
-`python tools/ledger.py share C-<id>`, which leaves out the build's name; then it goes through a pull request. PoB corrections
+`python tools/ledger.py share C-<id>`, which leaves out the build's name; then commit it. PoB corrections
 work the same way (`share PV-<id>`). Where one gives a build's own DPS, reword it with `--json`, such as 2 against PoB's 1.
 
 ## 4. Stat value per currency
