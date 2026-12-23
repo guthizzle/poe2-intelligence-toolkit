@@ -1,0 +1,24 @@
+id: T-0048
+order: 7
+title: Does "the final bolt inflicts Bleeding" work on every Plasma Blast shot?
+minutes: 5
+build: Plasma Blast Gemling, bleeding bolt
+why: Three quarters of the build's 22.1M comes from every shot bleeding. The craft makes the final bolt bleed, and Plasma Blast loads only one. Nobody has shown that a clip of one bolt counts.
+need: Any character that can use Plasma Blast, with no supports in it and nothing else that bleeds, ignites or poisons.
+need: Two crossbows: one with the craft "The final bolt of Crossbow Attacks inflicts Bleeding on Hit", one without it. Neither may load extra bolts.
+need: A boss that stands still and takes 10 to 40 shots to kill.
+do: Shoot the boss once and wait 10 seconds, five times with each crossbow.
+means: The boss keeps losing life after the shot, only with the craft: every shot bleeds, and the build does its 22.1M.
+means: It loses nothing after the shot with either crossbow: the build does about 5M and is dropped.
+
+copy gem /Plasma Blast/ | Hover Plasma Blast and press Control C.
+copy plain /Crossbow/ | Hover the crossbow without the craft and press Control C.
+copy craft /final bolt/ | Hover the crossbow with the craft and press Control C.
+do | Equip the crossbow without the craft. Stand where your shot hits the boss and not the wall behind it.
+repeat 5
+rec 11 control{n} boss,screen@30 | Round {n} of {of}, no craft. After the beep, fire Plasma Blast once at the boss, then don't attack.
+end
+do | Equip the crossbow with the craft and stand in the same place.
+repeat 5
+rec 11 craft{n} boss,screen@30 | Round {n} of {of}, with the craft. After the beep, fire Plasma Blast once at the boss, then don't attack.
+end

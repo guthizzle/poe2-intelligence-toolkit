@@ -6,7 +6,7 @@ achievements, atlas passives, game constants): [governance/setup.md](../governan
 | Id | Folder | Game version | Rows | Summary |
 |---|---|---|---|---|
 | D-passive-tree-diff-0_5-to-1_0 | [passive-tree-diff-0_5-to-1_0/](passive-tree-diff-0_5-to-1_0/README.md) | 1.0.0 | 1962 | Every new, removed, changed and relinked passive node (main tree and ascendancies) from 0.5 to 1.0.0. |
-| D-passive-weights | [passive-weights/](passive-weights/README.md) | 1.0.0c | 17716 | What each passive node added in PoB (% DPS and % effective life) per kind of build, averaged over 36,000 runs, 1.0.0c. |
+| D-passive-weights | [passive-weights/](passive-weights/README.md) | 1.0.0c | 18254 | What each passive node added in PoB (% DPS and % effective life) per kind of build, averaged over 36,000 runs, 1.0.0c. |
 | D-prices | [prices/](prices/README.md) | 1.0.0c | 4840 | Dated prices of currency, gems, uniques, craft bases, finished rares and tablets, never overwritten; compare and average them. |
 | D-skill-gems-1_0 | [skill-gems-1_0/](skill-gems-1_0/README.md) | 1.0.0 | 1283 | Every skill, spirit, meta and support gem (plus ascendancy/item skills) with 1.0 stats at levels 1 and 20 (PoB 0.27) and 1.0 change flags. |
 | D-uniques | [uniques/](uniques/README.md) | 1.0.0 | 517 | Every 1.0.0 unique (517): base, class, level, mods with ranges, flavour, 1.0 change vs 0.5. By name, slot, mechanic. |

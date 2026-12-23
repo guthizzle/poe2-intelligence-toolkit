@@ -3,7 +3,7 @@ id: D-passive-weights
 title: Passive tree weights, summed up from Path of Building runs
 summary: What each passive node added in PoB (% DPS and % effective life) per kind of build, averaged over 36,000 runs, 1.0.0c.
 game_version: 1.0.0c
-rows: 17716
+rows: 18254
 source: tools/tree_weights.py combine
 updated: 2026-12-23
 ---

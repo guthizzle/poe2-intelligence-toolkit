@@ -27,3 +27,4 @@ How to run one: [README.md](README.md). Template: governance/templates/test-prot
 | T-0045 | [T0045-shades-echo-falling-thunder.md](T0045-shades-echo-falling-thunder.md) | ready | Boss life lost to one Falling Thunder from Stealth with one Shade, against the same slam with none. |
 | T-0046 | [T0046-earthquake-eruption-repeats.md](T0046-earthquake-eruption-repeats.md) | parked | Boss life lost by Earthquake's eruption against its impact, with a plain mace and with Hrimnor's Hymn (one guaranteed extra Aftershock). |
 | T-0047 | [T0047-sigil-after-weapon-swap.md](T0047-sigil-after-weapon-swap.md) | parked | Tooltip damage of a wand-set spell inside a Sigil placed from a Chiming Staff in weapon set 2. |
+| T-0048 | [T0048-final-bolt-one-bolt-clip.md](T0048-final-bolt-one-bolt-clip.md) | parked | Boss life lost in the 9 s after one Plasma Blast shot, with and without the final-bolt Bleeding craft on the crossbow. |
