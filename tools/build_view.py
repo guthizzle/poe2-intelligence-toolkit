@@ -157,12 +157,14 @@ def unknown(gem: dict) -> bool:
 def corrections(view: dict) -> tuple[float, list[str]]:
     """PoB gaps that change a number shown on the page (ledgers/predictions.jsonl).
 
-    PV-0024: Mageblood's Legacy of Gold gives rarity PoB leaves out, 67% for two
-    copies. Only two copies have been worked out, so other counts get a note alone.
+    PV-0024: Mageblood's Legacy of Gold gives rarity PoB leaves out: 45% for one
+    copy (keyword/legacy-of-gold), 67% for two. Other counts get a note alone.
     """
     gold = sum(line.endswith("Legacy of Gold") for i in view["items"] for line in i["lines"])
     if not gold or any("rarity" in c.lower() for c in view.get("custom") or []):
         return 0, []
+    if gold == 1:
+        return 45, ["Item rarity includes 45% from Mageblood's Legacy of Gold, which PoB leaves out."]
     if gold == 2:
         return 67, ["Item rarity includes 67% from Mageblood's two Legacies of Gold, which PoB leaves out."]
     return 0, ["Mageblood's Legacy of Gold adds item rarity that PoB leaves out."]
