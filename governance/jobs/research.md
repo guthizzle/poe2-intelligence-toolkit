@@ -7,6 +7,7 @@
 | `python tools/ask.py` | Items, mechanics, builds, prices, tests and verdicts, each with source and confidence | `unavailable` means not readable here, not that it doesn't exist |
 | `python tools/find.py "<question>"`, then `--open <n>` | The whole library, best source first | Matches words, not meaning. Prices, modifiers and listings aren't in it |
 | `python tools/find.py --uniques --for "<build>"`, `--node "<name>"` | Uniques by what they do; one passive's PoB results | A unique marked `UNEVALUATED` has no published stats |
+| `python tools/db.py sql "<select>"`, `tables` | Any question over all game tables at once, such as every monster with a resistance over some life | Only what the tables hold. Read the columns first: `tables <name>` |
 | `python tools/get.py [<kind>]` | Fetching game data this copy lacks, one kind at a time; without a name it lists them | No ladder without a browser capture, no trade search; weights only when asked for |
 | `python tools/official_notes.py list\|fetch` | Official patch notes. **On hold**: don't run it until the owner approves a source; they paste the notes | Only the official notes |
 | `python tools/land.py add <drafts>`, `index`, `merge` | Putting pages into the library: ids, file names, index rows, and ids two branches both took | Judge a claim, or sort a source for you |

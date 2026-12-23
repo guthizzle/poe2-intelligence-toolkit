@@ -35,3 +35,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0027 | [0027-secrets-section.md](0027-secrets-section.md) | accepted | Secrets have a library section of their own, with one page per major patch. |
 | 0028 | [0028-where-things-go.md](0028-where-things-go.md) | accepted | Git holds what helps any copy; what one copy learns, prices or builds goes to its private folder, by command. |
 | 0029 | [0029-one-command-per-kind-of-data.md](0029-one-command-per-kind-of-data.md) | accepted | tools/get.py has a command for each kind of data; setup runs them all; fetch_data offers them to agents. |
+| 0030 | [0030-data-in-databases.md](0030-data-in-databases.md) | accepted | Game tables are read from db/game.sqlite through tools/db.py; pages of the library, docs and code stay text. |

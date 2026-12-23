@@ -43,6 +43,9 @@ Setup sends nothing to the trade site or poe2db.
 setup simply runs them all. Agents can also call `fetch_data` (`harness/README.md`). A table that came from fuller sources, such as
 your own pack, is never built over unless you say `--replace`.
 
+Tools read all of it from one database, `db/game.sqlite`, which builds itself in about two seconds and again when a table changes
+(`python tools/db.py`, decision 0030).
+
 `python tools/get.py snapshot_meta` saves a dated snapshot of the meta: prices by itself, the ladder from a browser capture.
 
 ## What a fresh copy does not have
@@ -52,7 +55,9 @@ your own pack, is never built over unless you say `--replace`.
 | Real modifier weights | `tools/mods.py` lists what can roll, with odds unknown | `python tools/get.py weights` reads poe2db, one page a second. Its pages are CC BY-NC-SA 3.0: for your own use, not to publish |
 | Ladder statistics | No shares of builds, skills or uniques | A browser capture: `data/ladder/README.md`. poe.ninja says its builds API is not for third-party use, so read its terms first |
 | Which slot each verisium alloy modifier goes on | An alloy craft (such as cast speed on gloves) reads as "this base can't roll it" | Check the alloy in game |
-| 12 uniques Path of Building lacks, flavour text, patch notes per unique | They read as unconfirmed, or the field is blank | Look up the item |
+| 20 uniques Path of Building lacks (14 older ones, and 6 new in 1.0, five of which have no published modifiers anywhere), flavour text, patch notes, release league and some level requirements | They read as unconfirmed, or the field is blank, so `find.py --uniques --new` misses most | Look up the item |
+| 9 placeholder keywords (Str, Dex, One-Handed and the like) | Nothing: the game gives them no definition either | - |
+| The modifiers a destruction rune adds to sceptres, and some liquid emotion lines | They read as "can't roll it" | `python tools/get.py weights` doesn't add them either; poe2db lists them |
 | Currency, gems, waystones and tablets in `data/trade/items.tsv` | No trade link by name for those | Add the site's own list by hand: `data/trade/README.md` |
 | Verdicts, PoB corrections, upgrade prices | `tools/ledger.py` says there are none yet | They grow in your private `ledgers/` as you add them |
 | Rare item listings | `tools/listings.py` says there are none yet | The guarded trade search, off until you turn it on: `governance/trade-access.md` |

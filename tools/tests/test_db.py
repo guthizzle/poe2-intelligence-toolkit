@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""The game database (tools/db.py) on a small made-up copy: what goes in comes out, and a changed file is noticed. No network.
+
+  python tools/tests/test_db.py
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
+import db  # noqa: E402
+
+BASE = {"id": "Metadata/Hat", "name": "Test Hat", "item_class": "Helmet", "class_name": "Helmets", "domain": "item", "release_state": "released", "drop_level": 3,
+        "requirements": {"level": 3, "intelligence": 9}, "properties": {"ward": {"min": 1, "max": 2}}, "implicits": [{"id": "Warm", "text": "+5 to Cold"}],
+        "tags": ["helmet", "default", "helmet"], "size": [2, 2], "grants": None, "mod_pool": "helmets-int", "duplicate_name": False}
+MOD = {"id": "Life1", "affix": "Hale", "domain": "item", "generation_type": "prefix", "family": "Life", "groups": ["Life"], "ilvl": 1, "text": "+(1-9) to maximum Life",
+       "stats": [{"id": "life", "min": 1, "max": 9}], "mod_tags": ["life"], "spawn_tags": ["helmet"], "pools": ["helmets-int", "rings"],
+       "tier_in_pool": {"helmets-int": 1, "rings": 2}, "weight_in_pool": {"rings": 500}, "essences": []}
+CONSTANTS = """# Constants
+
+| Id | Value | Divisor | Effective |
+|---|---|---|---|
+| StunBase | 15 | 100 | 0.15 |
+| Odd \\| name | 1 | 1 | 1 |
+"""
+
+
+class Copy(unittest.TestCase):
+    """A toolkit copy of its own in a temporary folder."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        for name, value in {"ROOT": self.root, "DATA": self.root / "data", "FOLDER": self.root / "db", "GAME": self.root / "db" / "game.sqlite"}.items():
+            patch = mock.patch.object(db, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        patch = mock.patch.object(db, "source_files", lambda: {f: (len(p.read_bytes()), hash(p.read_bytes())) for f in db.SETS if (p := db.DATA / f).exists()})
+        patch.start()
+        self.addCleanup(patch.stop)
+        db.forget()
+        self.addCleanup(db.forget)
+        self.bases = self.put("item-bases/bases.jsonl", json.dumps(BASE) + "\n")
+        self.mods = self.put("item-mods/mods.jsonl", json.dumps(MOD) + "\n" + json.dumps(MOD | {"id": "Life2", "text": "Größe"}) + "\n")
+        self.constants = self.put("game-constants-1_0/constants.md", CONSTANTS)
+        self.monsters = self.put("monsters-1_0/monsters.tsv", "id\tname\ttype\tlife\tdamage\tattack_ms\trange\tspeed\tarmour\tevasion\tenergy_shield\tresistances\tspirit\tareas\n"
+                                 "m/rat\tRat \"Big\"\tRat\t100\t050\t\t1\t2\t0\t0\t0\tFire Cold\t\tSewer\n")
+
+    def put(self, name: str, content: str) -> Path:
+        path = db.DATA / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return path
+
+
+class Reading(Copy):
+    def test_every_row_comes_back_as_its_file_has_it(self):
+        for path in (self.bases, self.mods, self.constants, self.monsters):
+            self.assertEqual(db.rows(path), db.file_rows(path), path.name)
+        self.assertEqual(db.rows(self.monsters)[0]["damage"], "050")
+        self.assertEqual([r["Id"] for r in db.rows(self.constants)], ["StunBase", "Odd | name"])
+
+    def test_columns_and_parts_can_be_searched(self):
+        con = db.game()
+        self.assertEqual(con.execute("select level, strength, intelligence, width, obtainable from item_base").fetchall(), [(3, None, 9, 2, "listed")])
+        self.assertEqual(con.execute("select pool, tier, weight from pool_modifier where modifier_id = 'Life1' order by pool").fetchall(),
+                         [("helmets-int", 1, None), ("rings", 2, 500)], "an unknown weight must stay unknown, never 0")
+        self.assertEqual(con.execute("select resist_set from monster_resist order by 1").fetchall(), [("Cold",), ("Fire",)])
+        self.assertEqual(con.execute("select obtainable from monster").fetchall(), [("unknown",)])
+        self.assertEqual(con.execute("pragma foreign_key_check").fetchall(), [])
+
+    def test_where_finds_a_name_in_any_case(self):
+        self.assertEqual(db.where(self.bases, name="test hat"), [BASE])
+        self.assertEqual(db.where(self.bases, name="No Hat"), [])
+        self.assertEqual([m["id"] for m in db.where(self.mods, ilvl=1, id="life2")], ["Life2"])
+
+    def test_rows_with_a_part_are_found_without_reading_the_rest(self):
+        self.put("item-mods/mods.jsonl", json.dumps(MOD) + "\n" + json.dumps(MOD | {"id": "Belt1", "pools": ["belts"], "tier_in_pool": {}, "weight_in_pool": {}}) + "\n")
+        self.assertEqual([m["id"] for m in db.rows(self.mods, part=("pool_modifier", "pool", "belts"))], ["Belt1"])
+
+    def test_a_field_without_a_column_is_still_found(self):
+        self.assertEqual(db.where(self.bases, duplicate_name=False), [BASE])
+
+    def test_a_file_outside_this_copys_data_is_read_itself(self):
+        other = self.root / "mods.jsonl"
+        other.write_text('{"id": "elsewhere"}\n', encoding="utf-8")
+        self.assertEqual(db.rows(other), [{"id": "elsewhere"}])
+        self.assertEqual(db.where(other, id="elsewhere"), [{"id": "elsewhere"}])
+        self.assertFalse(db.GAME.exists())
+
+    def test_a_missing_table_is_a_missing_file(self):
+        with self.assertRaises(FileNotFoundError):
+            db.rows(db.DATA / "uniques/uniques.jsonl")
+
+
+class Building(Copy):
+    def test_a_changed_file_is_noticed(self):
+        db.rows(self.bases)
+        self.assertTrue(db.current())
+        self.put("item-bases/bases.jsonl", json.dumps(BASE | {"name": "New Hat"}) + "\n")
+        self.assertFalse(db.current())
+        db.forget()
+        self.assertEqual(db.rows(self.bases)[0]["name"], "New Hat")
+
+    def test_a_broken_table_leaves_the_old_database_alone(self):
+        db.build()
+        before = db.GAME.read_bytes()
+        self.put("item-bases/bases.jsonl", json.dumps(BASE) + "\n" + json.dumps(BASE) + "\n")
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.build()
+        self.assertEqual(db.GAME.read_bytes(), before)
+        self.assertEqual([p.name for p in db.FOLDER.iterdir()], ["game.sqlite"])
+
+    def test_without_a_working_database_the_file_answers(self):
+        said = io.StringIO()
+        with mock.patch.object(db, "build", side_effect=OSError("disk full")), contextlib.redirect_stderr(said):
+            self.assertEqual(db.rows(self.bases), [BASE])
+        self.assertIn("disk full", said.getvalue())
+
+    def test_the_database_is_read_only(self):
+        with self.assertRaises(sqlite3.OperationalError):
+            db.game().execute("delete from item_base")
+
+
+class Schema(unittest.TestCase):
+    def test_every_set_has_its_table_and_every_table_says_what_it_is(self):
+        with contextlib.closing(sqlite3.connect(":memory:")) as con:
+            con.executescript((db.SCHEMA / "game.sql").read_text(encoding="utf-8"))
+            names = [n for n, _ in db.tables(con)]
+        self.assertLessEqual({s.table for s in db.SETS.values()} | {c.table for s in db.SETS.values() for c in s.children}, set(names))
+        self.assertEqual([n for n in names if not db.about(n)], [])
+        with contextlib.closing(sqlite3.connect(":memory:")) as con:
+            con.executescript((db.SCHEMA / "game.sql").read_text(encoding="utf-8"))
+            for s in db.SETS.values():
+                for child in s.children:
+                    self.assertEqual([r[1] for r in con.execute(f"pragma table_info({child.table})")][0], db.OWNER[child.table])
+
+
+if __name__ == "__main__":
+    unittest.main()
