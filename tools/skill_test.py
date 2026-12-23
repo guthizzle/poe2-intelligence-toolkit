@@ -58,19 +58,22 @@ NOT_WORN = {"Jewels", "Charms", "Tablet", "Relics", "Mana Flasks", "Life Flasks"
 
 
 def donors() -> list[tuple[Path, str]]:
-    """(file, loadout) of every endgame loadout among the saved builds."""
+    """(file, loadout) of every endgame loadout among the saved builds; a copy with none yet starts from the examples."""
     import xml.etree.ElementTree as ET
 
     from harness.components import builds
 
-    out = []
-    for f in builds.all_files(builds.places()[0]):
-        try:
-            titles = [s.get("title") or "" for s in ET.parse(f.path).getroot().iterfind("Tree/Spec")]
-        except (ET.ParseError, OSError):
-            continue
-        out += [(f.path, t) for t in titles if (level_in(t) or 0) >= ENDGAME]
-    return out
+    def endgame(files: list[Path]) -> list[tuple[Path, str]]:
+        out = []
+        for f in files:
+            try:
+                titles = [s.get("title") or "" for s in ET.parse(f).getroot().iterfind("Tree/Spec")]
+            except (ET.ParseError, OSError):
+                continue
+            out += [(f, t) for t in titles if (level_in(t) or 0) >= ENDGAME]
+        return out
+
+    return endgame([f.path for f in builds.all_files(builds.places()[0])]) or endgame(sorted((ROOT / "examples").glob("*.xml")))
 
 
 def alone(skill: str, inside: str | None) -> str:

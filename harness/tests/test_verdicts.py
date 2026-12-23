@@ -104,7 +104,7 @@ class MadeUpLedger(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name, rows in lines.items():
                 (Path(tmp) / f"{name}.jsonl").write_text("\n".join(r if isinstance(r, str) else json.dumps(r) for r in rows), encoding="utf-8")
-            with mock.patch.object(ledger, "DIR", Path(tmp)):
+            with mock.patch.object(ledger, "DIR", Path(tmp)), mock.patch.dict(os.environ, POE2_DATA_DIR=str(Path(tmp) / "own")):
                 return ask(**args)
 
     def test_newest_verdict_wins_through_a_chain(self):
@@ -125,6 +125,12 @@ class MadeUpLedger(unittest.TestCase):
 
     def test_missing_ledger_is_not_no_clash(self):
         self.assertEqual(self.ask({"verdicts": [row("V-0001")]}, pitch="nothing")["status"], "unavailable")
+
+    def test_a_copy_without_verdicts_still_checks_combinations(self):
+        combo = {k: v for k, v in row("C-0001").items() if k not in ("subject", "kind", "verdict", "tags", "quote", "lesson")}
+        out = self.ask({"combos": [combo | {"pieces": ["Zap", "Fork"], "claim": "c", "result": "broken", "why": "w"}]}, pitch="Zap with Fork")
+        self.assertEqual((out["status"], out["data"]["ids"]), ("ok", ["C-0001"]))
+        self.assertIn("No verdicts are saved", out["warnings"][0]["text"])
 
 
 if __name__ == "__main__":

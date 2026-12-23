@@ -94,11 +94,12 @@ def get_verdicts(pitch: str | None = None, verdict: str | None = None, kind: str
     if pitch and (verdict or kind or build):
         raise Problem("invalid", "Give pitch alone, or list by verdict, kind and build. Filters would hide clashes.",
                       retry=next_call("get_verdicts", pitch=pitch) if len(pitch) <= LONGEST_ECHO else None)
-    for name in LEDGER.values():
-        if ledger.none_yet(name):  # ledger.rows would call this empty, which reads as "no clash"
-            raise Problem("unavailable", f"ledgers/{name}.jsonl is not here, so past verdicts can't be checked.")
+    if ledger.none_yet("combos"):  # every copy ships these; ledger.rows would call them empty, which reads as "no clash"
+        raise Problem("unavailable", "ledgers/combos.jsonl is not here, so past verdicts can't be checked.")
     ledger_rows = {k: ledger.rows(name) for k, name in LEDGER.items()}
     warnings = []
+    if ledger.none_yet("verdicts"):
+        warnings.append(warn("partial_data", "No verdicts are saved in this copy yet, so only checked combinations were searched."))
     broken = [f"ledgers/{LEDGER[k]}.jsonl:{r['_line']}" for k, rs in ledger_rows.items() for r in rs if "_error" in r]
     if broken:
         warnings.append(warn("partial_data", f"{len(broken)} unreadable ledger row(s) were skipped: {', '.join(broken[:5])}."))
