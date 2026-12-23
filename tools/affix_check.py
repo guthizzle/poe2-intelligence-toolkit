@@ -34,7 +34,6 @@ obtainable.py checks that each line can roll at all; this checks the item as a w
 Stdlib only.
 """
 import argparse
-import json
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -159,9 +158,8 @@ def base_sockets():
 @lru_cache(None)
 def unique_sockets():
     """Unique -> the sockets its own text gives it."""
-    with open(ob.ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
-        return {u["name"].lower(): int(m[1]) for u in map(json.loads, f) for x in [*u["implicit"], *u["explicit"], *u["hidden_lines"]]
-                if (m := re.match(r"Has (\d) (?:Augment )?Sockets", str(x)))}
+    return {u["name"].lower(): int(m[1]) for u in db.rows(ob.ROOT / "data/uniques/uniques.jsonl") for x in [*u["implicit"], *u["explicit"], *u["hidden_lines"]]
+            if (m := re.match(r"Has (\d) (?:Augment )?Sockets", str(x)))}
 
 
 def sockets(lines):
