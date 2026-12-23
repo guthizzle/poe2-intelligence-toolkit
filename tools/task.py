@@ -56,7 +56,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROOF: dict[str, dict[str, tuple[str, ...]]] = {
     "build": {},          # measured from the build file instead
     "craft": {"craft_profit.py": ("list", "ev", "risk", "tablet", "odds", "pace"), "weapon_craft.py": ("list", "show", "batch"),
-              "tablet_craft.py": ("list", "show", "risk"), "craft_plan.py": (), "craft_rules.py": (), "mods.py": ()},
+              "tablet_craft.py": ("list", "show", "risk"), "craft_plan.py": (), "craft_routes.py": (), "craft_rules.py": (), "mods.py": ()},
     "price": {"prices.py": ("show", "history", "diff", "age", "moves"), "listings.py": ("find", "value", "trends"),
               "exchange_feed.py": ("now",), "ask.py": ("get_market_history",)},
     "research": {"find.py": (), "check.py": (), "ask.py": (), "mechanic.py": ()},

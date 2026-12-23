@@ -9,6 +9,7 @@
 | `python tools/weapon_craft.py list\|show\|batch` | Weapon crafts simulated from the base up | Some sale prices come from a search that was too wide: check the row it names |
 | `python tools/tablet_craft.py list\|show\|risk\|strings` | Tablets: which to roll, and search strings for the stash | Tablets only |
 | `python tools/craft_plan.py "<base>" --ilvl 81 --start magic --has "<mod>" --do "<step>" --want "<mod>"` | Any other recipe: chance, cost, and the price of buying the item instead | No desecration or corruption. Misses count as worth nothing. An unknown weight gives "unknown" |
+| `python tools/craft_routes.py "<base>" --ilvl 82 --key "<mod>" --want "<mod>" --white <div> --magic <price> --fractured <price> --ask <price>` | The standard routes side by side at every orb tier: Chaos, fracture, Chaos; Perfect Transmute and Augment, then craft or fracture; a bought fractured base; Chaos alone | No omens, essences or desecration inside a route, and no jewels |
 | `python tools/craft_batches.py plan\|done\|sold\|show` | Real results beside the prediction, per batch, and the real share of the ask that sales bring | Knows only what the seller reports. A listing that is gone is not a sale |
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether a craft can be made at all: materials, item level, mods | No odds and no prices. An unknown limit is not refused |
 | `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Weights are estimated or unknown for many bases, and it says so |
@@ -22,6 +23,7 @@
 - Every craft tool assumes the same sale: every result sells, at 0.675 of its ask (`SOLD_AT` in `tools/sale_pace.py`, a
   judgement). Say so with any profit, and where it stops paying: `ev` prints the share of the ask at which it breaks even.
 - Give the cost of a try, the chance, the expected profit and the chance of going broke together, never profit alone.
+- Before calling a slot unprofitable, cost its best-selling item with `craft_routes.py`, all routes (owner, 2026-12-23).
 - Rank crafts with `craft_profit.py pace`, never by profit a try. A niche base is fine when its profit holds up against how
   few people buy it (owner, 2026-12-23), but no batch goes over the size `pace` gives.
 - An estimated weight or a sale price with few listings makes the whole result an estimate: say so.
