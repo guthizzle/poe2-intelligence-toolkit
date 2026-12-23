@@ -48,8 +48,12 @@ A tool's WARNING that this copy is behind main means: merge main before you rely
   `reviewed: pending`; only a separate review clears that (`governance/review.md`).
 - **Indexes** are part of the change: a file added, renamed, removed or re-summarised updates its folder's `INDEX.md`.
 - **`python tools/check.py` must pass** before you finish.
+- **Nothing here identifies the owner** (owner, 2026-12-23: anonymised and fit for public release). Commit as
+  `harness maintainer <maintainer@example.invalid>`, without session links. Their words go in reworded; their name, builds, sales, prices and verdicts never do.
 - **Merge your own pull request** (owner, 2026-12-21) once `check.py` passes on its head, GitHub's runs are green and it has no
-  conflicts, and report the merge.
+  conflicts, and report the merge. GitHub's merge button writes the account's mail address into the history, so merge by pushing the
+  checked commit to main. While GitHub's runs can't start for lack of free minutes (owner, 2026-12-23), run
+  `python tools/tests/run.py` on the newest main instead, and say in the pull request that the Windows tests didn't run.
 - **Structural or policy choices** get a record in `decisions/`: `accepted` only when the owner confirmed it (say where), `working` when
   in force without that, `proposed` when not in force (decision 0021).
 - **Sub-projects** live in `projects/<slug>/`, start from `projects/_template/`, name library ids in `refs.md` and never copy
