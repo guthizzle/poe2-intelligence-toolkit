@@ -1,0 +1,29 @@
+id: T-0056
+order: 15
+title: How fast does burning ground set off new Gas Arrow clouds?
+minutes: 5
+build: Gas Arrow Gemling
+why: All of the build's damage is gas exploding on your burning footprints. Players say it works. Nobody says if it keeps up with more than two shots a second.
+need: Any character that can use Gas Arrow with a bow, and the Birth of Fury boots.
+need: No Detonator skill, no Leave No Trace and nothing else that burns.
+need: A way to raise attack speed by at least 25%, such as a second bow.
+need: A quiet spot with no monsters.
+do: Fire Gas Arrow at one spot for 4 seconds, eight times.
+means: At least 1.7 explosions a second at 2.3 shots a second: the build holds 20M.
+means: Fewer than that: the ground is too slow, and the build is dropped.
+
+copy gem /Gas Arrow/ | Hover Gas Arrow and press Control C.
+copy bow /Bow/ | Hover the bow and press Control C.
+copy boots /Birth of Fury/ | Hover the boots and press Control C.
+do | Take Birth of Fury off.
+repeat 2
+rec 7 control{n} screen@60 | Round {n} of {of}, without the boots. After the beep, hold Gas Arrow on one spot for 4 seconds.
+end
+do | Put Birth of Fury on.
+repeat 3
+rec 9 boots{n} screen@60 | Round {n} of {of}, with the boots. After the beep, walk over one spot, then hold Gas Arrow on it for 4 seconds.
+end
+do | Raise attack speed by at least 25%.
+repeat 3
+rec 9 fast{n} screen@60 | Round {n} of {of}, faster. After the beep, walk over one spot, then hold Gas Arrow on it for 4 seconds.
+end
