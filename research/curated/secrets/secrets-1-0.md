@@ -6,7 +6,7 @@ domain: secrets
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580]
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581]
 updated: 2026-12-24
 reviewed: pending
 ---
@@ -25,7 +25,7 @@ or two or more independent player reports), **likely** (client data, no player r
 **Patch 1.0.1 (2026-12-23), checked 2026-12-24.** By then nobody had reported a new secret and GGG had said nothing
 more [S-0574]. The client changed two chains. Exchange 6 was rebuilt: in 1.0.0c it borrowed exchange 5's storage,
 which may be why it never worked; it now has its own slots, no output slot, and asks "Cast them into the fire?".
-Echo of Kalandra now has a gold price, as the three uniques 1.0.1 enabled got (section 6). A new exchange 7 takes
+Echo of Kalandra got a gold price, but GGG says it is still off until a crash bug is fixed (section 6). A new exchange 7 takes
 Elysium, probably for Requiem (section 12). Exchanges 2 and 5 are byte-identical to 1.0.0c. No quest flag was
 added [S-0572, S-0573].
 
@@ -61,12 +61,13 @@ for the damage: film ten seconds of the swarm on one boss with no flat added att
 ring that has it. No visible life loss in the first and some in the second confirms the reading.
 
 ## 2. Eye of Chayula to Eye of the Dreamer (exchange 2). Unsolved (client chain likely)
-**Probably not switched on in 1.0.1** (inference, about 75%): Eye of the Dreamer has no gold price and no
-stash slot, unlike Makoto and Hinekora's Will, and a player who did every step below on 2026-12-24 never got
-the gift line, with Keepers of the Flame completed [S-0580]. Carry the Eye in the bag: worn, the Dreamer doesn't react.
+**Probably not switched on in 1.0.1** (inference, about 65%): a player who did every step below on
+2026-12-24 never got the gift line, with Keepers of the Flame completed, and poe2db shows the item with
+flavour text and icon only, no modifiers [S-0580]. Its missing gold price is no evidence either way
+[S-0581]. Carry the Eye in the bag: worn, the Dreamer doesn't react.
 Nobody has shown Eye of the Dreamer (no listing, no ladder wearer). One player heard Chayula's extra
 lines with the amulet but got nothing, and called it bugged; they may have missed step 6. The client
-gives the full gate chain [S-0510, S-0513, S-0011, S-0578, S-0579, S-0580]:
+gives the full gate chain [S-0510, S-0513, S-0011, S-0578, S-0579, S-0580, S-0581]:
 1. Atlas Breach: kill Esh and Tul. This removes the blockers on the Monastery of the Keepers back
    door. The quest can't reach Xesht without it.
 2. Give the Breachlord Sac to the Dreamer. The **Mysterious Acolyte** in the back room talks only while
@@ -138,8 +139,9 @@ has a line for listing it [S-0505, S-0510].
 What 1.0.1 changed in the client [S-0572, S-0573]:
 - Exchange 6 has its own input slots (Redbeak, Bluetongue, Greentusk by name and class, Mageblood as a belt),
   no output slot, and a confirm prompt "Cast them into the fire?".
-- Echo's gold price went from 0 to 50,741, which is what happened to Goldshaper, Gatecrasher and Zalatl's
-  Ire when 1.0.1 enabled them. So Echo is now probably obtainable (inference, likely).
+- Echo's gold price went from 0 to 50,741, but **GGG said on 24 December that Echo is not enabled yet**:
+  its hidden condition has been met, and a crash bug holds it back until a fix [S-0581]. A gold price is
+  therefore no sign that a unique is enabled.
 - The Fractured Lake throw point is finished: a throw animation, the "Sword_Start" music, the lake goes dark.
   Kalandra has a new line: "Swear to me. Be my herald. Echo my coming across your domain. Do you accept?",
   and a new player reply event ("Yes." / "Aye.") follows it.
