@@ -1191,6 +1191,60 @@
      "factor": 0
     }
    ]
+  },
+  {
+   "id": "boots-speed-sacrifice",
+   "name": "UNPROVEN: corrupted 30% speed boots with a 3-5% movement speed enchantment: upgrade it with Kopec's Orb of Sacrifice",
+   "bankroll": "10+",
+   "not_worn": "nobody counts who wears an upgraded enchantment, and all boot wearers would overstate it: few are listed",
+   "made": {
+    "ilvl": 1,
+    "mods": []
+   },
+   "steps": [
+    "Buy rare corrupted boots with 30%+ movement speed and a 3-5% movement speed enchantment, with six modifiers",
+    "Kopec's Orb of Sacrifice: the enchantment becomes 10-15%, and one random modifier goes; with six, the movement speed goes 1 time in 6",
+    "Farrul's Rune of the Chase in the socket (5% movement speed), only on pairs that kept their speed",
+    "Test five pairs first: most asks at 10+ went up within one hour, so nothing shows yet that they sell"
+   ],
+   "costs": [
+    {
+     "item": "Corrupted boots, 30%+ speed, 3-5% speed enchantment",
+     "price": "boots corrupted, 30%+ movement speed, enchant 3-5% movement speed",
+     "basis": "measured",
+     "rank": 10
+    },
+    {
+     "item": "Kopec's Orb of Sacrifice",
+     "price": "currency/Kopec's Orb of Sacrifice",
+     "basis": "measured"
+    },
+    {
+     "item": "Farrul's Rune of the Chase",
+     "price": "runes/Farrul's Rune of the Chase",
+     "basis": "measured"
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "30%+ speed kept, 10%+ enchantment",
+     "p": 0.75,
+     "p_basis": "estimated",
+     "price": "boots corrupted, 30%+ movement speed, enchant 10%+ movement speed",
+     "price_basis": "measured",
+     "rank": 2,
+     "note": "5 in 6 keep the speed, times 0.9 that the enchantment keeps its type, a judgement"
+    },
+    {
+     "name": "speed or enchantment lost, counted as nothing",
+     "p": 0.25,
+     "p_basis": "estimated",
+     "price": "boots corrupted, 30%+ movement speed, enchant 10%+ movement speed",
+     "price_basis": "measured",
+     "rank": 1,
+     "factor": 0
+    }
+   ]
   }
  ],
  "tablet_shared": {

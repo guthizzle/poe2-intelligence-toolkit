@@ -6,9 +6,9 @@ domain: crafting
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0031, S-0238, S-0254, S-0255, S-0541]
-updated: 2026-12-23
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0031, S-0238, S-0254, S-0255, S-0541, S-0571]
+updated: 2026-12-24
+reviewed: pending
 ---
 
 ## In short
@@ -68,7 +68,8 @@ one-use corruption altar in Act 3 Jiquani's Sanctum (community text). [S-0031]
   resistance on boots, +2 to Level of all Skills on an amulet or 50% critical damage on a ring
   can't exist. [S-0255]
 - The orb should upgrade the enchantment the item already has, and never removes a fractured mod: two guides and
-  a player, not proven. Pay for +1 enchantments only as if it might fail. [S-0541]
+  a player, not proven. Pay for +1 enchantments only as if it might fail. [S-0541] Listings of 1.0.1 point the same way: it
+  keeps the type and, with two enchantments, upgrades one per orb (inference). [S-0571]
 - With all six modifiers, only the basic values fit: +25%, +1 and 20% in those examples. [S-0255]
 - Uniques can't be upgraded, so they get basic values only. [S-0255]
 - An amulet's "+20% to Maximum Quality" uses a prefix; the Breach Ring has it as an implicit. [S-0255]
