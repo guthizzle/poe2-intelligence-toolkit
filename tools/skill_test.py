@@ -49,7 +49,7 @@ SLOTS = {"Body Armours": ["Body Armour"], "Helmets": ["Helmet"], "Gloves": ["Glo
          "Belts": ["Belt"], "Amulets": ["Amulet"], "Rings": ["Ring 1", "Ring 2"],
          "Quivers": ["Weapon 2"], "Foci": ["Weapon 2"], "Bucklers": ["Weapon 2"], "Targes": ["Weapon 2"], "Crest Shields": ["Weapon 2"],
          "Tower Shields": ["Weapon 2"]}
-TWO_HANDS = {"Bow", "Crossbow", "Staff", "Warstaff", "Two Hand Mace", "Two Hand Sword", "Two Hand Axe", "Talisman",  # PoB's names
+TWO_HANDS = {"Bow", "Crossbow", "Staff", "Quarterstaff", "Warstaff", "Two Hand Mace", "Two Hand Sword", "Two Hand Axe", "Talisman",  # PoB's names
              "Bows", "Crossbows", "Staves", "Quarterstaves", "Two Hand Maces", "Two Hand Swords", "Talismans"}        # the library's
 WORTH = 1        # percent: a smaller gain isn't worth a slot
 LIFE = 0.3       # what 1% of effective life counts for beside 1% of damage, as in tools/tree_weights.py

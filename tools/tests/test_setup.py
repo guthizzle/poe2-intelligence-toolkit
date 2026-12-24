@@ -63,6 +63,13 @@ class ItemReader(unittest.TestCase):
         self.assertEqual(items.class_of(got), ("Targe", "Targes"))
         self.assertEqual(items.properties(got), {"armour": {"min": 5, "max": 5}, "block": 20})
 
+    def test_types_since_pob_0_28(self):
+        for kind, want in (("Buckler", "Bucklers"), ("Targe", "Targes"), ("Crest Shield", "Crest Shields"), ("Tower Shield", "Tower Shields"),
+                           ("Quarterstaff", "Quarterstaves"), ("Staff", "Staves")):
+            self.assertEqual(items.class_of({"type": kind, "tags": {}})[1], want)
+        self.assertEqual([items.fits(t, {"type": "Quarterstaff", "weapon": {"Range": 1}}) for t in ("caster", "weapon", "quarterstaff")], [False, True, True])
+        self.assertTrue(items.fits("shield", {"type": "Targe"}))
+
     def test_rune_targets(self):
         staff, quarterstaff, bow = {"type": "Staff", "weapon": {}}, {"type": "Staff", "subType": "Warstaff", "weapon": {"Range": 1}}, {"type": "Bow", "weapon": {"Range": 1}}
         self.assertEqual([items.fits("caster", b) for b in (staff, quarterstaff, bow)], [True, False, False])

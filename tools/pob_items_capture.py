@@ -35,6 +35,9 @@ CLASSES = {  # Path of Building type -> (client class id, plural name)
     "Staff": ("Staff", "Staves"), "Talisman": ("Talisman", "Talismans"), "Trap": ("TrapTool", "Traps"),
     "Two Hand Axe": ("Two Hand Axe", "Two Hand Axes"), "Two Hand Mace": ("Two Hand Mace", "Two Hand Maces"),
     "Two Hand Sword": ("Two Hand Sword", "Two Hand Swords"), "Wand": ("Wand", "Wands"),
+    # types of their own since Path of Building 0.28.0; before that a Shield told apart by its tags and a Staff by its subType
+    "Buckler": ("Buckler", "Bucklers"), "Targe": ("Targe", "Targes"), "Crest Shield": ("CrestShield", "Crest Shields"),
+    "Tower Shield": ("TowerShield", "Tower Shields"), "Quarterstaff": ("Warstaff", "Quarterstaves"),
 }
 SHIELDS = {"buckler": ("Buckler", "Bucklers"), "targe": ("Targe", "Targes"), "crest": ("CrestShield", "Crest Shields")}
 SPECIAL = {"Warstaff": ("Warstaff", "Quarterstaves"), "Life": ("LifeFlask", "Life Flasks"), "Mana": ("ManaFlask", "Mana Flasks")}
@@ -99,6 +102,8 @@ def fits(target: str, b: dict) -> bool:
         return b["type"] in ("Wand", "Staff") and b.get("subType") != "Warstaff"
     if target == "weapon":
         return bool(b.get("weapon")) and not fits("caster", b)
+    if target == "shield":
+        return b["type"] in ("Shield", "Buckler", "Targe", "Crest Shield", "Tower Shield")
     return target == b["type"].lower()
 
 
