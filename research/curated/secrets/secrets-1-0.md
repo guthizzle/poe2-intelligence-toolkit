@@ -63,7 +63,7 @@ ring that has it. No visible life loss in the first and some in the second confi
 ## 2. Eye of Chayula to Eye of the Dreamer (exchange 2). Unsolved (client chain likely)
 **Probably not switched on in 1.0.1** (inference, about 75%): Eye of the Dreamer has no gold price and no
 stash slot, unlike Makoto and Hinekora's Will, and a player who did every step below on 2026-12-24 never got
-the gift line [S-0580]. Carry the Eye in the bag: worn, the Dreamer doesn't react.
+the gift line, with Keepers of the Flame completed [S-0580]. Carry the Eye in the bag: worn, the Dreamer doesn't react.
 Nobody has shown Eye of the Dreamer (no listing, no ladder wearer). One player heard Chayula's extra
 lines with the amulet but got nothing, and called it bugged; they may have missed step 6. The client
 gives the full gate chain [S-0510, S-0513, S-0011, S-0578, S-0579, S-0580]:
