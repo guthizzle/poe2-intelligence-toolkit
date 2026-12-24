@@ -1245,6 +1245,84 @@
      "factor": 0
     }
    ]
+  },
+  {
+   "id": "amulet-minion-spirit-exalt",
+   "name": "+4 minion amulet with 43+ Spirit: Greater Exalts on a cheap rare, Breach essence, catalysts",
+   "bankroll": "20+",
+   "steps": [
+    "Buy a rare amulet with +3 to Level of all Minion Skills and two open prefixes, item level 54+",
+    "Greater Exalted Orb, twice; wanted: 43+ Spirit. Miss: sell it for next to nothing",
+    "Omen of Sinistral Crystallisation + Essence of the Breach: it takes one of the three prefixes, so Spirit survives about 2 times in 3; the +3 is a suffix and safe",
+    "Necrotic Catalysts to 34% quality, which shows +4"
+   ],
+   "costs": [
+    {
+     "item": "Rare +3 minion amulet, two open prefixes",
+     "price": "amulet rare +3 minion, 2 open prefixes, item level 54+",
+     "basis": "measured",
+     "rank": 10
+    },
+    {
+     "item": "Greater Exalted Orb",
+     "price": "currency/Greater Exalted Orb",
+     "basis": "measured",
+     "n": 2
+    },
+    {
+     "item": "Essence of the Breach",
+     "price": "essences/Essence of the Breach",
+     "basis": "measured",
+     "n": 0.047
+    },
+    {
+     "item": "Omen of Sinistral Crystallisation",
+     "price": "omens/Omen of Sinistral Crystallisation",
+     "basis": "measured",
+     "n": 0.047
+    },
+    {
+     "item": "Necrotic Catalyst",
+     "price": "breach-catalyst/Necrotic Catalyst",
+     "basis": "measured",
+     "n": 1.1
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "+4 minion with 43+ Spirit",
+     "p": 0.0306,
+     "p_basis": "estimated",
+     "price": "amulet +4 all minion skills, 43+ Spirit",
+     "price_basis": "measured",
+     "rank": 2
+    },
+    {
+     "name": "everything else, counted as nothing",
+     "p": 0.9694,
+     "p_basis": "estimated",
+     "price": "amulet +4 all minion skills, 43+ Spirit",
+     "price_basis": "estimated",
+     "factor": 0,
+     "note": "one quality point per catalyst is assumed"
+    }
+   ],
+   "worn": {
+    "kind": "Amulet",
+    "bases": [
+     "Jade Amulet",
+     "Lapis Amulet",
+     "Crimson Amulet",
+     "Gold Amulet"
+    ]
+   },
+   "made": {
+    "ilvl": 80,
+    "mods": [
+     "+3 to Level of all Minion Skills",
+     "+(43-46) to Spirit"
+    ]
+   }
   }
  ],
  "tablet_shared": {
