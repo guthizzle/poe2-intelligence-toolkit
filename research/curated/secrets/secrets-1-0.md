@@ -6,7 +6,7 @@ domain: secrets
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581]
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581, S-0582]
 updated: 2026-12-24
 reviewed: pending
 ---
@@ -60,16 +60,15 @@ Sprinting") probably stops the swarm's own Heavy Stun, because it only runs whil
 for the damage: film ten seconds of the swarm on one boss with no flat added attack damage on gear, then again with a
 ring that has it. No visible life loss in the first and some in the second confirms the reading.
 
-## 2. Eye of Chayula to Eye of the Dreamer (exchange 2). Unsolved (client chain likely)
-**Probably not switched on in 1.0.1** (inference, about 80%): a player who did every step below on
-2026-12-24 never got the gift line, with Keepers of the Flame completed, after several relogs and on a fresh
-Acolyte of Chayula character too, and poe2db shows the item with
-flavour text and icon only, no modifiers [S-0580]. Its missing gold price is no evidence either way
-[S-0581]. On each new patch or hotfix, recheck whether the Dreamer offers "Gift the Eye of Chayula" and whether
-GGG says the exchange is live. Carry the Eye in the bag: worn, the Dreamer doesn't react.
-Nobody has shown Eye of the Dreamer (no listing, no ladder wearer). One player heard Chayula's extra
-lines with the amulet but got nothing, and called it bugged; they may have missed step 6. The client
-gives the full gate chain [S-0510, S-0513, S-0011, S-0578, S-0579, S-0580, S-0581]:
+## 2. Eye of Chayula to Eye of the Dreamer (exchange 2). Switched off in 1.0.1 (client data)
+**Switched off in the client** (likely, about 90%): the Dreamer's "Gift the Eye of Chayula" line needs the
+flag `NEVER_SET`, the gate GGG puts on dialogue that is off in 1.0 (old endgame Expedition vendors, Navali's
+card trade), unchanged since 1.0.0 [S-0582]. A player did every step below on 2026-12-24, with Keepers of the
+Flame completed, after several relogs and on a fresh Acolyte of Chayula character, and never got the line
+[S-0580]. Gold prices say nothing either way [S-0581]. Carry the Eye in the bag: worn, the Dreamer doesn't react.
+On each new patch or hotfix, check whether NPCTalk row 2225 still lists flag 72, and whether GGG says the
+exchange is live. The chain below is what should work once it is on.
+
 1. Atlas Breach: kill Esh and Tul. This removes the blockers on the Monastery of the Keepers back
    door. The quest can't reach Xesht without it.
 2. Give the Breachlord Sac to the Dreamer. The **Mysterious Acolyte** in the back room talks only while
