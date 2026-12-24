@@ -138,3 +138,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0575 | [crafting_gold-costs-of-crafting.md](crafting_gold-costs-of-crafting.md) | crafting | R-0681, R-0680 | curated | Gold per unit on the Currency Exchange and per item bought by Instant Buyout. |
 | S-0576 | [crafting_removal-side-of-crafted-modifiers.md](crafting_removal-side-of-crafted-modifiers.md) | crafting | R-0682 | curated | The added modifier needs a free place on its side, so a full side decides what can be removed. |
 | S-0577 | [crafting_staff-buyout-gold.md](crafting_staff-buyout-gold.md) | crafting | R-0683 | curated | Rare staves about 58,000 gold each, magic about 14,000, whatever the asking price. |
+| S-0578 | [secrets_secrets-eye-of-chayula-post-xesht.md](secrets_secrets-eye-of-chayula-post-xesht.md) | secrets | R-0687 | open | After Xesht: speech, Ailith jumps, find her at her hub spot, quest ends, real Dreamer appears; acolyte is Sac-only. |

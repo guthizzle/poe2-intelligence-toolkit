@@ -6,7 +6,7 @@ domain: secrets
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574]
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578]
 updated: 2026-12-24
 reviewed: pending
 ---
@@ -62,19 +62,26 @@ ring that has it. No visible life loss in the first and some in the second confi
 
 ## 2. Eye of Chayula to Eye of the Dreamer (exchange 2). Unsolved (client chain likely)
 Nobody has shown Eye of the Dreamer (no listing, no ladder wearer). One player heard Chayula's extra
-lines with the amulet but got nothing, and called it bugged; they may have missed step 5. The client
-gives the full gate chain [S-0510, S-0513, S-0011]:
+lines with the amulet but got nothing, and called it bugged; they may have missed step 6. The client
+gives the full gate chain [S-0510, S-0513, S-0011, S-0578]:
 1. Atlas Breach: kill Esh and Tul. This removes the blockers on the Monastery of the Keepers back
-   door.
-2. Kill Xesht. The Proclamation Chayula appears in the Monastery; talk to them and watch it.
-3. Wait for the Proclamation Chayula to leave. Only then is the Dreamer in the back room usable.
-4. Carry Eye of Chayula and walk up: "What is that you have?... Return it to me".
-5. Talk to them. Only now does the back-room object beside them become targetable.
-6. Insert the amulet in that object: "Take this gift... I shall aid you", then "Our bond...
+   door. The quest can't reach Xesht without it.
+2. Give the Breachlord Sac to the Dreamer. The **Mysterious Acolyte** in the back room talks only while
+   you hold the Sac; after that it is scenery that can't be targeted.
+3. Kill Xesht. Back in the Monastery a Chayula gives a victory speech; speak to them, then to Ailith.
+4. Ailith meets you at the training area at the west end and jumps off the cliff. The step becomes
+   "Find Ailith": she is back at her usual spot by the old back-door blockers, on the minimap. Talk to
+   her; the quest ends ("the Dreamer may not be as he appears").
+5. The speech-giving Chayula is removed and the real Dreamer appears in the back room (client data; that
+   quest completion triggers it is inference).
+6. Carry Eye of Chayula and walk up: "What is that you have?... Return it to me". Talk to them. Only now
+   does the unlabelled back-room object beside them become targetable.
+7. Insert the amulet in that object: "Take this gift... I shall aid you", then "Our bond...
    strengthens". Take the output.
-In-game test: do steps 1 to 6, first carried, then worn, and keep Client.txt. Pass: an item comes out
+In-game test: do steps 3 to 7, first carried, then worn, and keep Client.txt. Pass: an item comes out
 (expected Eye of the Dreamer). Lore agrees: the PoE1 copy of the amulet was transformed by Chayula
-[S-0516].
+[S-0516]. A player reached step 4 on 2026-12-24 and saw the cliff jump and the untargetable acolyte, as
+the client predicts.
 
 ## 3. Hinekora's Sight to Hinekora's Will (exchange 3). Confirmed
 1. Carry Hinekora's Sight in your inventory. It does not need to be worn.
