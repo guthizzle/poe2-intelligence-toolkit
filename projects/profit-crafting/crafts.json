@@ -1323,6 +1323,141 @@
      "+(43-46) to Spirit"
     ]
    }
+  },
+  {
+   "id": "staff-lightning-from-magic",
+   "name": "+5 lightning staff built up from a cheap magic one: crit essence, two prefix rolls, Alloy",
+   "bankroll": "25+",
+   "steps": [
+    "Buy a magic staff with +5 to Level of all Lightning Spell Skills, item level 80+. Rolling it on white staves is about 1 in 128 each, far dearer",
+    "Greater Orb of Augmentation if the suffix is open; a magic staff with 80%+ crit sells as it is",
+    "Greater Essence of Seeking: rare, 70-79% critical hit chance for spells",
+    "Omen of Sinistral Exaltation + Greater Exalted Orb: the second prefix",
+    "Omen of Dextral Exaltation + Exalted Orb until there are three suffixes, so the bone must add the last prefix",
+    "Preserved Jawbone, reveal: take 58%+ more Spell Damage first, else a second damage as extra of 43%+",
+    "With 58%+ more Spell Damage, or with two damage as extra: a socket, Astrid's Creativity, Omen of Dextral Crystallisation + Transcendent Alloy; the crit survives 2 times in 3"
+   ],
+   "costs": [
+    {
+     "item": "Magic staff, +5 lightning levels",
+     "price": "caster staff magic, +5 lightning levels",
+     "basis": "measured",
+     "n": 1
+    },
+    {
+     "item": "Greater Orb of Augmentation",
+     "price": "currency/Greater Orb of Augmentation",
+     "basis": "measured",
+     "n": 1
+    },
+    {
+     "item": "Greater Essence of Seeking",
+     "price": "essences/Greater Essence of Seeking",
+     "basis": "measured",
+     "n": 1
+    },
+    {
+     "item": "Greater Exalted Orb",
+     "price": "currency/Greater Exalted Orb",
+     "basis": "measured",
+     "n": 1
+    },
+    {
+     "item": "Omen of Sinistral Exaltation",
+     "price": "omens/Omen of Sinistral Exaltation",
+     "basis": "measured",
+     "n": 1
+    },
+    {
+     "item": "Omen of Dextral Exaltation",
+     "price": "omens/Omen of Dextral Exaltation",
+     "basis": "measured",
+     "n": 1
+    },
+    {
+     "item": "Exalted Orb",
+     "price": "currency/Exalted Orb",
+     "basis": "measured",
+     "n": 1
+    },
+    {
+     "item": "Preserved Jawbone",
+     "price": "abyssal-bones/Preserved Jawbone",
+     "basis": "measured",
+     "n": 1
+    },
+    {
+     "item": "Astrid's Creativity",
+     "price": "runes/Astrid's Creativity",
+     "basis": "measured",
+     "n": 0.2359
+    },
+    {
+     "item": "Transcendent Alloy",
+     "price": "verisium/Transcendent Alloy",
+     "basis": "measured",
+     "n": 0.2359
+    },
+    {
+     "item": "Omen of Dextral Crystallisation",
+     "price": "omens/Omen of Dextral Crystallisation",
+     "basis": "measured",
+     "n": 0.2359
+    }
+   ],
+   "outcomes": [
+    {
+     "name": "more Spell Damage, damage as extra, crit, Alloy",
+     "p": 0.0319,
+     "p_basis": "estimated",
+     "price": "caster staff rare finished, +5 lightning, 60%+ more Spell Damage, Alloy cast, 73%+ crit, 43%+ extra",
+     "price_basis": "estimated",
+     "factor": 0.5,
+     "note": "half the saved ask: the rows are asks, and no sale of one has been seen"
+    },
+    {
+     "name": "more Spell Damage, crit, Alloy",
+     "p": 0.0501,
+     "p_basis": "estimated",
+     "price": "caster staff rare, +5 lightning, 60%+ more Spell Damage, Alloy cast, 73%+ crit",
+     "price_basis": "estimated",
+     "factor": 0.5,
+     "note": "half the saved ask: the rows are asks, and no sale of one has been seen"
+    },
+    {
+     "name": "two damage as extra, crit, Alloy",
+     "p": 0.0752,
+     "p_basis": "estimated",
+     "price": "caster staff rare, +5 lightning, 70%+ spell crit, two 43%+ damage as extra, 38%+ cast speed",
+     "price_basis": "estimated",
+     "factor": 0.5,
+     "note": "half the saved ask: the rows are asks, and no sale of one has been seen"
+    },
+    {
+     "name": "everything else, counted as nothing",
+     "p": 0.8428,
+     "p_basis": "estimated",
+     "price": "caster staff rare, +5 lightning, 70%+ spell crit, two 43%+ damage as extra, 38%+ cast speed",
+     "price_basis": "estimated",
+     "factor": 0,
+     "note": "35% of the bone's options are assumed to be Abyss modifiers"
+    }
+   ],
+   "worn": {
+    "kind": "Staff",
+    "bases": [
+     "Paralysing Staff",
+     "Voltaic Staff"
+    ]
+   },
+   "made": {
+    "ilvl": 80,
+    "mods": [
+     "+5 to Level of all Lightning Spell Skills",
+     "(58-66)% more Spell Damage",
+     "Gain (43-48)% of Damage as Extra Fire Damage"
+    ]
+   }
   }
  ],
  "tablet_shared": {
