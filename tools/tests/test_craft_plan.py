@@ -83,6 +83,32 @@ class Limits(unittest.TestCase):
             self.assertIn(line, text)
         self.assertRegex(text, r"cost of one finished item: (19|20)\.?\d* div")
 
+    def test_misses_that_sell_count(self):
+        prices = {"start": 3.0, "currency/Fracturing Orb": 2.0, "made": 30.0}
+        plan = fracture()
+        plan.worth = [([], 4.0)]
+        text = self.shown(plan, prices, "made")
+        self.assertRegex(text, r"a miss with anything else: 7[45]\.\d%, asks 4 div")
+        # 25% x 30 + 75% x 4 = 10.5 in asks, sold at SOLD_AT, less 5 for the try
+        profit = float(cp.re.search(r"profit of a try: ([+-][\d.]+) div", text)[1])
+        self.assertAlmostEqual(profit, 10.5 * cp.SOLD_AT - 5, delta=0.3)
+        self.assertIn("misses counted as worth nothing", self.shown(fracture(), prices, "made"))
+
+    def test_the_dearest_fitting_miss_counts(self):
+        plan = cp.Plan("Solar Amulet", 82, "rare", ["Fracturing Orb"], ["+3 to Level of all Melee Skills fractured"],
+                       ["+3 to Level of all Melee Skills"], 3, [([], 1.0), (["+3 to Level of all Melee Skills"], 2.0)])
+        chance, _ = plan.run()
+        self.assertEqual([ask for _, ask in plan.worth], [2.0, 1.0])
+        self.assertAlmostEqual(plan.missed[0] / plan.tries, 1 - chance)
+        self.assertEqual(plan.missed[1], 0)
+
+    def test_worth_is_read_or_refused(self):
+        self.assertEqual(cp.worth(None, "crit >= 70 and extra >= 43 = 6"), (["crit >= 70", "extra >= 43"], 6.0))
+        self.assertEqual(cp.worth(None, "= 0.1"), ([], 0.1))
+        for bad in ("crit", "crit >= 70"):
+            with self.assertRaisesRegex(cp.Refused, "--worth needs"):
+                cp.worth(None, bad)
+
     def test_a_missing_price_is_unknown(self):
         text = self.shown(fracture(), {"currency/Fracturing Orb": 2.0})
         self.assertIn("cost of a try: unknown", text)

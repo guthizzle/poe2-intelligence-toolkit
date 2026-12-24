@@ -15,10 +15,11 @@ Steps (--do), in order; "x2" repeats one:
 A mod (--has, --want, stop unless) is part of its text in tools/mods.py, then ">= 43" for its first number, "x2" for two such
 mods, "fractured" when it must be locked. --others 3: the bought item also has three mods that don't matter.
 A price is a key of tools/prices.py, "@4" for the 4th cheapest listing (default the 2nd).
+--worth "<mod> and <mod> = <price>": what a try that misses still sells for when it has these mods, "= <price>" alone for any
+other miss. A price here may also be a number in divines. The dearest one that fits counts, and the output adds the profit of a try.
 
 Limits: a roll with an unknown weight gives chance "unknown", never a guess (also in a copy without the weights). Desecration,
-corruption, bloodmarks and quality aren't planned. A miss counts as worth nothing, so crafts whose misses sell belong in
-crafts.json (tools/craft_profit.py). An alloy or Perfect essence removes a random mod whose going makes room for its own; when the
+corruption, bloodmarks and quality aren't planned. A miss counts as worth nothing unless --worth says what it sells for: price the near misses before calling a craft a loss. An alloy or Perfect essence removes a random mod whose going makes room for its own; when the
 item already has a mod of the same group, which one goes isn't published, so all count alike and the output says how often it matters.
 A craft that can't be made is refused (tools/craft_rules.py). Chances come from up to 20,000 seeded tries. Stdlib only.
 """
@@ -37,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import craft_rules  # noqa: E402
 import mods as modlib  # noqa: E402
 from prices import Book  # noqa: E402
+from sale_pace import SOLD_AT  # noqa: E402
 
 TRIES = 20_000
 ROOM = {"magic": 1, "rare": 3}
@@ -227,8 +229,11 @@ class Item:
 
 
 class Plan:
-    def __init__(self, base: str, ilvl: int, start: str, do: list[str], want_: list[str], has: list[str] = (), others: int = 0):
+    def __init__(self, base: str, ilvl: int, start: str, do: list[str], want_: list[str], has: list[str] = (), others: int = 0,
+                 worth: list[tuple[list[str], float]] = ()):
         self.ilvl, self.start, self.others = ilvl, start, others
+        self.worth = sorted((([want(t) for t in texts], ask) for texts, ask in worth), key=lambda w: -w[1])
+        self.missed: list[int] = []  # tries that missed, by the --worth row they meet
         found = craft_rules.bases().get(base)
         if not found or not found["mod_pool"]:
             raise Refused(f"no craftable base is called {base!r}")
@@ -240,6 +245,7 @@ class Plan:
         self.crafted = {s["name"]: essence_mod(self.name, s["name"]) for s in self.steps if s["kind"] == "crafted" and not wrong}
         given = " / ".join(m["text"].lower() for m in self.crafted.values())
         texts = [w["text"] for w in self.want] + [s["want"]["text"] for s in self.steps if s["kind"] == "stop"] + [w["text"] for s in self.steps for w in s.get("until", [])]
+        texts += [w["text"] for wants, _ in self.worth for w in wants]
         owned = [(w["text"], w["locked"]) for w in map(want, has)]
         wrong += craft_rules.impossible([base], ilvl, [], [t for t in texts if t not in given] + [text for text, _ in owned])
         if wrong:
@@ -277,6 +283,7 @@ class Plan:
     def run(self, tries: int = TRIES, seed: int = 1) -> tuple[float, dict[str, float]]:
         """(chance of the wanted item, average number of each material used)."""
         rng, hits, used, self.same_group, taken, self.tries = random.Random(seed), 0, Counter(), 0, 0, 0
+        self.missed = [0] * len(self.worth)
         while self.tries < tries and taken < STEPS:
             self.tries += 1
             item = Item(self, rng)
@@ -292,7 +299,13 @@ class Plan:
                     if n := item.follow(s):
                         used.update({u: n for u in s["uses"]})
             else:
-                hits += all(item.has(w) for w in self.want)
+                if all(item.has(w) for w in self.want):
+                    hits += 1
+                    continue
+            for i, (wants, _) in enumerate(self.worth):
+                if all(item.has(w) for w in wants):
+                    self.missed[i] += 1
+                    break
         return hits / self.tries, {u: used[u] / self.tries for u in self.keys}
 
 
@@ -317,6 +330,20 @@ def price(book: Book, text: str | None) -> float | None:
 
 def money(x: float | None) -> str:
     return "unknown" if x is None else f"{x:.4g} div"
+
+
+def worth(book: Book, text: str) -> tuple[list[str], float]:
+    """'<mod> and <mod> = <price>' as (mods, price)."""
+    mods, sign, ask = text.rpartition("=")
+    if not sign or mods.rstrip().endswith(">"):
+        raise Refused(f"--worth needs '= <price>' at the end: {text!r}")
+    try:
+        value = float(ask)
+    except ValueError:
+        value = price(book, ask.strip())
+    if value is None:
+        raise Refused(f"--worth has no price: {text!r}")
+    return [m.strip() for m in mods.split(" and ") if m.strip()], value
 
 
 def report(plan: Plan, book: Book, start_price: str | None, buy: str | None) -> None:
@@ -346,9 +373,17 @@ def report(plan: Plan, book: Book, start_price: str | None, buy: str | None) -> 
         elif cost is not None:
             each = cost / chance
             many = 1 if chance == 1 else math.ceil(math.log(0.1) / math.log(1 - chance))
-            print(f"cost of one finished item: {money(each)} on average, misses counted as worth nothing; {many} tries give one 9 times in 10")
+            print(f"cost of one finished item: {money(each)} on average, {'before what misses sell for' if plan.worth else 'misses counted as worth nothing'}; {many} tries give one 9 times in 10")
             if bought:
                 print(f"to buy it: {money(bought)}, so {'making it is cheaper' if each < bought else 'buying it is cheaper'} on average")
+    if plan.worth and chance is not None and cost is not None:
+        asks = 0.0
+        for (wants, ask), n in zip(plan.worth, plan.missed):
+            asks += n / plan.tries * ask
+            print(f"  a miss with {' and '.join(w['text'] for w in wants) or 'anything else'}: {n / plan.tries:.1%}, asks {money(ask)}")
+        if bought:
+            asks += chance * bought
+            print(f"profit of a try: {asks * SOLD_AT - cost:+.4g} div if everything sells at {SOLD_AT} of its ask (assumed)")
     if chance is None or cost is None or not bought:
         print(f"to buy it: {money(bought)}" + ("" if buy else " (name its price key with --buy)"))
     print(book.stamp())
@@ -365,9 +400,11 @@ def main() -> int:
     ap.add_argument("--want", action="append", required=True)
     ap.add_argument("--start-price")
     ap.add_argument("--buy")
+    ap.add_argument("--worth", action="append", default=[])
     a = ap.parse_args()
     try:
-        report(Plan(a.base, a.ilvl, a.start, a.do, a.want, a.has, a.others), Book(), a.start_price, a.buy)
+        book = Book()
+        report(Plan(a.base, a.ilvl, a.start, a.do, a.want, a.has, a.others, [worth(book, w) for w in a.worth]), book, a.start_price, a.buy)
     except Refused as e:
         print(f"REFUSED: {e}")
         return 1
