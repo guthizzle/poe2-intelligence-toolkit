@@ -26,6 +26,16 @@
 - Links: always from `trade_link.py`, with the mods the build needs and their minimum rolls. For a unique, ask for good
   rolls on the mods it is bought for, not the cheapest copy. How: `data/trade/README.md`.
 
+## Pricing an item to sell
+
+- Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
+  second), gear by the lines people search for. Leave out what any buyer adds cheaply: runes, quality on both sides alike.
+- Compare like for like: search for the item's own strongest lines. The cheapest ten of a broad search are mostly weaker
+  items, so never undercut them blindly. An unfinished item that can still be crafted isn't the match of a finished one, and a
+  sanctified or corrupted one can't be improved any more.
+- Fewer than three true matches: say "no valuation", and give a start price with steps down. Never cut a price hard on a guess.
+- Give each price with its matches and how sure it is. Asks don't show how fast something sells.
+
 ## Save what you learned
 
 Prices are dated rows, never overwritten: `python tools/prices.py add <file>`. Saved listings are kept by `listings.py`. The
