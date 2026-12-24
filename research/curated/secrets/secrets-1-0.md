@@ -6,7 +6,7 @@ domain: secrets
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581, S-0582, S-0583, S-0584, S-0585, S-0586]
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581, S-0582, S-0583, S-0584, S-0585, S-0586, S-0587]
 updated: 2026-12-24
 reviewed: pending
 ---
@@ -229,6 +229,8 @@ Evidence: five independent forum reports [S-0015, S-0513].
   chests; no flag gates it [S-0585].
 - **Prospero's Coins.** With Prospero's Blade allocated, 89 named bosses each give a coin the first time; the Act 5
   and Act 6 loot caches give coins with fixed mods (about 70%) [S-0584, S-0586].
+- **No other unique payoff:** the ten hidden collection slots are off, retired or drop normally; nine "sourceless"
+  uniques were internal names [S-0587].
 - **Off switches (1.0.1):** 226 dialogue rows need NEVER_SET, none changed by 1.0.1. Among them: the Eye gift line,
   Navali's card trade and fishing. The Hunting Grounds standing stones and the High Templar map device are off too
   [S-0582, S-0584, S-0585].
