@@ -89,7 +89,7 @@ class PatchedWeights(unittest.TestCase):
 
     def test_a_new_modifier_without_a_weight_does_not_hide_the_others_odds(self):
         for m in (m for m in mods.load("sceptres") if m["family"] in mods.NEW):
-            self.assertIn(m["weight_source"], ("assumed", "poe2db", "coe"))
+            self.assertEqual(m["weight"] is None, not any(o["weight"] for o in mods.load("sceptres")))
 
 
 class BuiltInQuality(unittest.TestCase):

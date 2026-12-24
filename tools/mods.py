@@ -130,7 +130,8 @@ def load(pool: str, source: str = "item") -> list[dict]:
     for m in out:
         if m["weight"] is None and m["family"] in NEW and source == "item":
             known = sorted(o["weight"] for o in out if o["weight"] and o["generation_type"] == m["generation_type"] and o["family"] not in NEW)
-            m["weight"], m["weight_source"] = known[len(known) // 2], "assumed"
+            if known:
+                m["weight"], m["weight_source"] = known[len(known) // 2], "assumed"
     return out
 
 
