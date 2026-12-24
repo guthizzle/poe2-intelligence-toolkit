@@ -61,10 +61,12 @@ for the damage: film ten seconds of the swarm on one boss with no flat added att
 ring that has it. No visible life loss in the first and some in the second confirms the reading.
 
 ## 2. Eye of Chayula to Eye of the Dreamer (exchange 2). Unsolved (client chain likely)
-**Probably not switched on in 1.0.1** (inference, about 65%): a player who did every step below on
-2026-12-24 never got the gift line, with Keepers of the Flame completed, and poe2db shows the item with
+**Probably not switched on in 1.0.1** (inference, about 80%): a player who did every step below on
+2026-12-24 never got the gift line, with Keepers of the Flame completed, after several relogs and on a fresh
+Acolyte of Chayula character too, and poe2db shows the item with
 flavour text and icon only, no modifiers [S-0580]. Its missing gold price is no evidence either way
-[S-0581]. Carry the Eye in the bag: worn, the Dreamer doesn't react.
+[S-0581]. On each new patch or hotfix, recheck whether the Dreamer offers "Gift the Eye of Chayula" and whether
+GGG says the exchange is live. Carry the Eye in the bag: worn, the Dreamer doesn't react.
 Nobody has shown Eye of the Dreamer (no listing, no ladder wearer). One player heard Chayula's extra
 lines with the amulet but got nothing, and called it bugged; they may have missed step 6. The client
 gives the full gate chain [S-0510, S-0513, S-0011, S-0578, S-0579, S-0580, S-0581]:
