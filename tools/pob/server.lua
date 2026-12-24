@@ -333,6 +333,19 @@ local function load_file(text, name)
 	if keep_hidden_numbers() then build.calcsTab:BuildOutput() end
 end
 
+-- Switch to a loadout. PoB fills the off-hand by the passives of the loadout it is leaving, so a second two-handed
+-- weapon (Giant's Blood) or a staff's focus fell out for good when the last tree lacked the passive. Without mainEnv
+-- PoB allows them, as it does on opening a file; with every flag on in the last state, the build pass that follows
+-- drops what the new tree really can't hold.
+local function activate(loadout)
+	local env = build.calcsTab.mainEnv
+	build.calcsTab.mainEnv = nil
+	local ok, err = pcall(build.SetActiveLoadout, build, loadout)
+	build.calcsTab.mainEnv = build.calcsTab.mainEnv or env
+	if not ok then error(err, 0) end
+	build.itemsTab.lastWeaponFlagState = { giantsBlood = true, instrumentsOfPower = true, lordOfTheWilds = true, arcaneArchery = true }
+end
+
 -- The numbers and settings PoB would write for the loadout it is on, under the names its files use.
 local function saved_form()
 	local xml, stats, inputs = {}, {}, {}
@@ -1108,7 +1121,7 @@ for line in io.lines() do
 		elseif c.cmd == "loadout" then
 			local loadout = build:GetLoadoutByName(c.name)
 			if not loadout or not loadout.specId then return out({ error = "no loadout " .. tostring(c.name) }) end
-			build:SetActiveLoadout(loadout)
+			activate(loadout)
 			if c.level then build.characterLevel = c.level build.configTab:BuildModList() end
 			build.calcsTab:BuildOutput()
 			out({ ok = true, base = rebase(), context = context() })

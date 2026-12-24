@@ -47,6 +47,28 @@ class SlamLeech(unittest.TestCase):
         self.assertGreater(m["life_leech"], 0)
 
 
+class TwoGreatclubs(unittest.TestCase):
+    """The second greatclub used to fall out when the loadout before it couldn't hold two."""
+
+    def test_switching_loadouts_keeps_the_off_hand_the_passive_allows(self):
+        club = "Rarity: RARE\nTest\nFelled Greatclub\nImplicits: 0\n"
+        worn = '<Slot name="Weapon 1" itemId="1"/><Slot name="Weapon 2" itemId="2"/>'
+        titles = ("Acts 1-2 (lvl 25)", "Endgame (lvl 90)", "Bossing")
+        text = BUILD.read_text(encoding="utf-8").replace('<ItemSet id="1" title="Default"/>', "".join(
+            [f'<Item id="{n}">{club}</Item>' for n in (1, 2)]
+            + [f'<ItemSet id="{n}" title="{t}">{worn if n > 1 else ""}</ItemSet>' for n, t in enumerate(titles, 1)]))
+        text = text.replace('<Input name="enemyLightningResist" number="35"/>', '<Input name="enemyLightningResist" number="35"/>'
+                            '<Input name="customMods" string="You can wield Two-Handed Axes, Maces and Swords in one hand"/>')
+        with tempfile.TemporaryDirectory() as folder, Pob() as pob:
+            path = Path(folder) / "clubs.xml"
+            path.write_text(text, encoding="utf-8")
+            pob.load(path)
+            for title, hands in ((titles[0], []), (titles[1], ["Weapon 1", "Weapon 2"]), (titles[2], ["Weapon 1"]), (titles[1], ["Weapon 1", "Weapon 2"])):
+                with self.subTest(title):
+                    pob.loadout(title)
+                    self.assertEqual(sorted(i["slot"] for i in pob.view()["items"]), hands)
+
+
 class BadFiles(unittest.TestCase):
     """Each used to load as a level 1 Ranger with 0.365 DPS."""
 
