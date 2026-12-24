@@ -1,12 +1,12 @@
 ---
 id: endgame/farming-for-profit
 title: What to farm for money in 1.0 maps
-summary: Logged div per map: juiced Grand Expedition 3.3, cheap Abyss 2.2 to 2.7, Ritual 1.7; castle loop; what each needs.
+summary: Logged div per map: juiced Expedition 3.3, cheap Abyss 2.2 to 2.7, Ritual 2.4, tier 1 Breach 1.25; castle loop.
 domain: endgame
 game_version: 1.0.1
 confidence: unverified
 status: current
-sources: [S-0589, S-0590]
+sources: [S-0589, S-0590, S-0591]
 updated: 2026-12-24
 reviewed: pending
 ---
@@ -19,7 +19,8 @@ the **castle loop** and sell the Signets [S-0589]. Reprice before advising: `pyt
 
 ## Numbers
 
-Net is from listed drops at the official feed's prices of 24 December 2026, after the cost of the map [S-0589] [S-0590].
+Net is from listed drops at the official feed's prices of 24 December 2026, after the cost of the map [S-0589] [S-0590]. Rows
+marked * use the creator's own prices of 22 to 24 December [S-0591].
 
 | Farm | Maps logged | Cost per map | Net per map | Needs |
 |---|---|---|---|---|
@@ -28,7 +29,10 @@ Net is from listed drops at the official feed's prices of 24 December 2026, afte
 | Abyss, Ulaman | 100 | 0.13 div | 2.6 div (1.3 without Omen of Light) | three Abyss Tablets with Depths chance; 36% item rarity was enough |
 | City Abyss, Ulaman | 30 | about 1 div | 2.7 div | fast clearing in cities |
 | Amanamu Abyss | 20 | 0.6 chaos | 2.2 div (1.5 without one Omen of Light) | three cheap Abyss Tablets; only their number counts in the Depths |
-| Ritual | 10 and 6 | 0.7 and 1.1 div | 1.7 and 1.8 div | stun protection |
+| Ritual, omen chance * | 50 | 0.2 div | 2.4 div (1.6 without unique drops) | one Freedom of Faith, two Ritual Tablets with omen chance, pack size on the waystone |
+| Breach and 200% Delirium * | 50 | 0.5 div | 2.0 div | Wraeclast Besieged, Breach and Delirium Tablets; hard maps |
+| Breach in tier 1 maps * | 43 | 0.07 div | 1.25 div | three Breach Tablets with Wombgift quantity; sells level 65 Banded and Lavish Wombgifts; no strong build |
+| Ritual, Head of the King chains and cities | 10 and 6 | 0.7 and 1.1 div | 1.7 and 1.8 div | stun protection |
 | Essences while climbing | 35 | 1.2 chaos | 0.4 div | nothing |
 
 ## The castle loop
@@ -39,13 +43,15 @@ Net is from listed drops at the official feed's prices of 24 December 2026, afte
 3. Each battle and castle costs about 3,500 Supplies, and an ordinary tier 15 map gives about 3,500, so one loop needs about six other maps.
    Claims near 20 div an hour spent a saved stock [S-0589].
 
-An army of 2,000 to 4,000 Power is enough when the player kills the enemy; 20,000 is for better battle loot [S-0590]. Battles near the start run out: travel to
+An army of 2,000 to 4,000 Power is enough when the player kills the enemy; 20,000 is for better battle loot [S-0590]. Stay near the minimum shown, since enemy Power
+follows it [S-0591]. Battles near the start run out: travel to
 faction castles. Commanders earn about 1 div per three or four maps while the player is away, at the cost of troops (claimed) [S-0590].
 
 ## Small extras
 
 - Save waystones with a high waystone drop chance for boss maps: three sources say they can give a second key, such as a Head of the King [S-0590].
-- The Fallen Skies map of Expedition is said always to give a Perfect Flux, 25.5 div on 24 December (one creator) [S-0590].
+- Always open a Fallen Stars rumour: its Expedition map lets the player pick the reward [S-0591], such as a Perfect Flux, 25.5 div on 24 December [S-0590].
+- Tablets found are income: Ritual with extra rerolls and Breach with two extra rare monsters sell best [S-0591].
 
 ## Pitfalls
 
