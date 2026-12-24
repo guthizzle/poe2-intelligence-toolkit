@@ -6,4 +6,4 @@ A new page says which data was searched (quest flags, voiced lines, exchange slo
 
 | Id | File | Game version | Confidence | Status | Summary |
 |---|---|---|---|---|---|
-| secrets/secrets-1-0 | [secrets-1-0.md](secrets-1-0.md) | 1.0.0c | likely | current | 1.0 secrets as step chains: 5 confirmed, exchanges 2/5/6 unsolved with client chains and tests; easter eggs. |
+| secrets/secrets-1-0 | [secrets-1-0.md](secrets-1-0.md) | 1.0.1 | likely | current | 1.0.1 secrets as step chains: 5 confirmed; exchanges 2, 5, 6 and new 7 unsolved, with client chains and tests. |

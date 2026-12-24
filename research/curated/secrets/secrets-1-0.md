@@ -1,14 +1,14 @@
 ---
 id: secrets/secrets-1-0
 title: Hidden content and secrets in 1.0 (activation chains)
-summary: 1.0 secrets as step chains: 5 confirmed, exchanges 2/5/6 unsolved with client chains and tests; easter eggs.
+summary: 1.0.1 secrets as step chains: 5 confirmed; exchanges 2, 5, 6 and new 7 unsolved, with client chains and tests.
 domain: secrets
-game_version: 1.0.0c
+game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0517, S-0568]
-updated: 2026-12-23
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0517, S-0568, S-0572, S-0573, S-0574]
+updated: 2026-12-24
+reviewed: pending
 ---
 
 ## In short
@@ -21,6 +21,13 @@ those: each has a client-data chain and an in-game test below. 1.0.0b and 1.0.0c
 secret flags or lines [S-0500, S-0513]. Labels: **confirmed** (official, ladder data,
 or two or more independent player reports), **likely** (client data, no player report),
 **unsolved** (best answer plus a test).
+
+**Patch 1.0.1 (2026-12-23), checked 2026-12-24.** By then nobody had reported a new secret and GGG had said nothing
+more [S-0574]. The client changed two chains. Exchange 6 was rebuilt: in 1.0.0c it borrowed exchange 5's storage,
+which may be why it never worked; it now has its own slots, no output slot, and asks "Cast them into the fire?".
+Echo of Kalandra now has a gold price, as the three uniques 1.0.1 enabled got (section 6). A new exchange 7 takes
+Elysium, probably for Requiem (section 12). Exchanges 2 and 5 are byte-identical to 1.0.0c. No quest flag was
+added [S-0572, S-0573].
 
 ## How it works
 
@@ -87,18 +94,20 @@ room with Hinekora, Navali and the exchange object [S-0011, S-0510, S-0513].
 4. Attack the statue with Hiltless. Sources say only "a certain statue". The map's Asala statues are
    the candidates, so hit each one until it reacts. The lines are "resonates strangely here", then
    "draws my hand".
-5. A secret bench opens. Put Hiltless in it ("shove it in") and take Makoto ("Two halves...
-   reunited"). On console the exchange window can't be dragged into (two reports, PS5).
+5. An exchange window opens (the client has no separate bench object; the statue opens it). Put
+   Hiltless in it ("shove it in") and take Makoto ("Two halves... reunited"). On console the window
+   can't be dragged into (reports on PS5 and Xbox, still on 1.0.1).
 
-Evidence: poe2wiki (since 2026-12-15), a poe2db player note and three video titles. Makoto has 144
-listings and 59 level-90+ wearers. It can't be chanced. The earlier guesses (Confluence, Sacred
+Evidence: poe2wiki (since 2026-12-15), a poe2db player note and three video titles. Makoto has 309
+listings and 67 ladder wearers on 2026-12-24 [S-0574]. 1.0.1 changed nothing here [S-0573]. It can't be chanced. The earlier guesses (Confluence, Sacred
 Temple, the Trial, Sacred Reservoir) were wrong [S-0005].
 
 ## 5. Sacred Flame exchange (exchange 5). Unsolved
 Sacred Flame drops from the Arbiter of Ash. The slot takes a 2x3 sceptre; the only output the client
 names, Edge of Confluence, is attached to no slot and drops normally, so the output is unproven.
-Exchanges 5 and 6 share one 8x4 input grid without overlapping, so one forge may serve both
-(inference) [S-0011, S-0505]. No report anywhere [S-0513].
+In 1.0.0c exchanges 5 and 6 shared one storage grid; 1.0.1 split them, so that is no longer a reason to look for
+one forge [S-0572]. Exchange 5's slots and every candidate area are unchanged in 1.0.1, and no new object in the
+client takes items [S-0572, S-0573]. No report anywhere [S-0513].
 Best answer: the Burning Monolith (the Arbiter's arena), theory. Its effects all use the Arbiter's
 internal name, matching exchange 5's red-claw screen art, and a room opens after the Arbiter dies.
 Lore names Orbala and Garukhan (Edge of Confluence) [S-0510, S-0516].
@@ -107,34 +116,53 @@ In-game test:
 2. Kill the Arbiter of Ash. Check the arena, then the room that opens after the kill, for a
    target or a reaction line.
 3. If nothing, try Orbala's Crossing, then Trial of the Sekhemas floor 4, then Confluence.
-4. Insert the sceptre and record the output.
+4. Insert the sceptre and record the output. Carry Elysium too: exchange 7 reuses exchange 5's screen
+   art, so one place may open both (inference).
 
-## 6. Four uniques to Coalesced Essence to Kalandra's blade (exchange 6). Unsolved
-No one has made Coalesced Essence or Echo of Kalandra (0 listings; poe2wiki marks the Essence not in
-game). Echo is a two-hand sword on Primordial Blade, level 90 (poe2db now shows its mods), and the
-Swordmaster hideout trader has a line for listing it, so it is meant to exist [S-0505, S-0510]. It
-has gold price 0, like the three uniques GGG still has disabled, so it may not be enabled yet (guess).
-Best chain (theory, client data plus an organised player hunt) [S-0510, S-0513, S-0014]:
-1. Collect Redbeak, Bluetongue, Greentusk and Mageblood. Carry them.
-2. Run a **Molten Vault map** (endgame, boss Gulzal, the Living Furnace). Not the Act 3 area: there
-   Kamasa's Crucible is only a title card.
-3. Start the lava flow and kill Gulzal. After the fight the map's unlabelled `ForgeController`
-   becomes targetable, near the arena centre on the entrance side.
-4. Insert all four: "It breaks my heart...", "Something entirely new remains...". Take Coalesced
-   Essence (2x2).
+## 6. Four uniques to Coalesced Essence to Kalandra's blade (exchange 6). Unsolved, rebuilt in 1.0.1
+No one has made Coalesced Essence or Echo of Kalandra (0 listings and 0 of 124,056 indexed characters on
+2026-12-24) [S-0574]. Echo is a two-hand sword on Primordial Blade, level 90, and the Swordmaster hideout trader
+has a line for listing it [S-0505, S-0510].
+What 1.0.1 changed in the client [S-0572, S-0573]:
+- Exchange 6 has its own input slots (Redbeak, Bluetongue, Greentusk by name and class, Mageblood as a belt),
+  no output slot, and a confirm prompt "Cast them into the fire?".
+- Echo's gold price went from 0 to 50,741, which is what happened to Goldshaper, Gatecrasher and Zalatl's
+  Ire when 1.0.1 enabled them. So Echo is now probably obtainable (inference, likely).
+- The Fractured Lake throw point is finished: a throw animation, the "Sword_Start" music, the lake goes dark.
+  Kalandra has a new line: "Swear to me. Be my herald. Echo my coming across your domain. Do you accept?",
+  and a new player reply event ("Yes." / "Aye.") follows it.
+- New "Perfect" and "Depleted" Coalesced Essence quest items, a "Throw Coalesced Essence" point beside the
+  Act 2 Well of Souls, and a hidden second reactor in the Origin Engine room that takes Coalesced Essence plus
+  an Origin Spark. What each does is unknown.
+- The forge's `ForgeController` was retimed: it becomes usable when the lava flow reaches its last stage while
+  the fight is not running, not at the moment Gulzal dies. It sits about one lift-width in front of Gulzal's
+  lift, on the entrance side.
+Best chain (theory, client data plus an organised player hunt) [S-0572, S-0573, S-0014]:
+1. Collect Redbeak, Bluetongue, Greentusk and Mageblood. Carry them. Verisium-upgraded swords keep their
+   names, so they should still count (inference).
+2. Run a **Molten Vault map** (endgame, boss Gulzal, the Living Furnace). Not the Act 3 area.
+3. Start the lava flow and kill Gulzal. Stay until the lava stops, then use the unlabelled target in front of
+   the lift.
+4. Insert all four and confirm "Cast them into the fire?" ("It breaks my heart...", "Something entirely new
+   remains..."). With no output slot, look in your inventory and on the ground for Coalesced Essence.
 5. Finish Varek's Conquerors reforging-bench step (its flag gates the lake's throw point).
 6. Carry the Essence into The Fractured Lake. At the mirror: "Come... do not be afraid."
-7. Walk the causeway to its end ("Please... give it to the lake") and use the throw point.
-8. You receive "A gift... from Kalandra", probably Echo of Kalandra.
-Catch: players report Gulzal standing idle since about 1.0.0c, which may block step 3. A press article (18 December) says the four
-uniques together, the three swords at the Forgemaster's Bench, and a Mirror or Kalandra's Touch at the lake gave nothing [S-0513].
-In-game test: two Molten Vault runs, with and without the four uniques. Pass if a target appears
-after the kill and an exchange screen opens. If Gulzal idles, note it as the bug.
+7. Walk the causeway to its end ("Please... give it to the lake") and throw it. The lake goes dark.
+8. Answer Kalandra's question (accept). You receive "A gift... from Kalandra", probably Echo of Kalandra.
+**Gulzal idle bug.** Five players reported Gulzal stopping after "I must fan the flames..." on 1.0.0c. The
+1.0.1 notes and both hotfixes don't mention him. The 1.0.1 client fixes a doubled lift area he spawns on and
+keeps the fight state through a death, which may be the fix (inference). One post-1.0.1 kill was reported
+without the idle [S-0574, S-0572].
+In-game test: two Molten Vault runs, without and with the four uniques, Client.txt kept. In each, wait 30 s at
+the lift edge before the fight and sweep the cursor in front of the lift; kill Gulzal, wait 60 s for the lava to
+stop, sweep again. Pass: a target and the fire prompt appear in the run with the uniques. Record whether Gulzal
+moves. Then throw a plain Essence at the Well of Souls and note which variant comes back.
 
 ## 7. Silver Wolves Heirloom soul tempering. Not in 1.0
 GGG, 2026-12-16: the sword was "pulled for the time being. You can stop looking for it!" The
 Soulflame chain (kill a listed boss or a Rogue Exile, use the wisp, the soul replaces the sword's
-mods) can't be done until it returns [S-0012].
+mods) can't be done until it returns [S-0012]. Still pulled in 1.0.1: gold 0, and its stash slot is now hidden
+while empty [S-0573].
 
 ## 8. Shadow crypt and Prospero's Offer. Likely
 1. As a Shadow, go near the secret grave in Act 1 Cemetery of the Eternals. It opens.
@@ -162,11 +190,9 @@ Evidence: five independent forum reports [S-0015, S-0513].
 
 ## 11. Smaller items
 - **Disabled uniques (official, 2026-12-16):** Thunderstep (fixed 1.0.0c) and Grasp of Undeath now
-  drop. Zalatl's Ire, Gatecrasher and Graveturn Bell were still off on 12-22 (0 listings, gold 0)
-  [S-0514]. 1.0.1 turned on Zalatl's Ire, Gatecrasher and Goldshaper; it doesn't name Graveturn Bell [S-0568].
-- **Requiem:** a new 1.0 unique sword (Zarokh's voice, same art as Elysium). It has no modifier rows
-  in the client and 0 listings, so it can't drop in 1.0.0c. If enabled, the lore points to Zarokh
-  (Trial of the Sekhemas): wield Elysium and kill them [S-0505, S-0516].
+  drop. 1.0.1 turned on Zalatl's Ire, Gatecrasher and Goldshaper (gold prices set, ladder wearers seen)
+  [S-0568, S-0573, S-0574]. Graveturn Bell is still off in 1.0.1: gold 0, no new mods, 0 listings [S-0573, S-0574].
+- **Requiem:** see section 12.
 - **Swordmaster hideout trader (MTX):** list Echo of Kalandra with them and the owner says "This blade... I
   have never seen its like before." [S-0500, S-0510].
 - **Qimah's Seven Pillars:** a visible choose-one boon, not a secret. Alima's Disgrace gives +5%
@@ -189,6 +215,14 @@ Evidence: five independent forum reports [S-0015, S-0513].
   (Misc_08, best candidate the Arbiter's sword) and the sword in the shield (Misc_09/10). The client
   holds only the player's line; 1.0.0b/c added no flags or lines [S-0500].
 
+## 12. Elysium to Requiem (exchange 7). Unsolved, new in 1.0.1
+1.0.1 added `UniqueExchange7`: one slot that takes only a one-hand sword named Elysium, and one output slot of
+the same size, with exchange 5's screen art. No client object opens it, so the place is server-side [S-0572].
+Requiem (one-hand sword, Elysium's art, Zarokh's voice, gold price 46,020) is the likely output (inference). It
+still has no modifier rows and 0 listings [S-0573, S-0574].
+In-game test: wield Elysium with a spare in your inventory. Clear Trial of the Sekhemas floor 4 and kill Zarokh,
+then try the Arbiter of Ash arena and the section 5 places. Pass: a one-sword exchange screen opens.
+
 ## Pitfalls
 
 - A listing shows that an item exists, not where it came from. Edge of Confluence is named in exchange
@@ -202,4 +236,4 @@ Evidence: five independent forum reports [S-0015, S-0513].
 
 ## Open questions
 
-None open. Best answers and in-game checks are in sections 2, 5, 6, 8 and 11.
+None open. Best answers and in-game checks are in sections 2, 5, 6, 8, 11 and 12.
