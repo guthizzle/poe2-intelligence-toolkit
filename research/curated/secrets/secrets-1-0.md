@@ -6,7 +6,7 @@ domain: secrets
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581, S-0582]
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581, S-0582, S-0583]
 updated: 2026-12-24
 reviewed: pending
 ---
@@ -63,7 +63,8 @@ ring that has it. No visible life loss in the first and some in the second confi
 ## 2. Eye of Chayula to Eye of the Dreamer (exchange 2). Switched off in 1.0.1 (client data)
 **Switched off in the client** (likely, about 90%): the Dreamer's "Gift the Eye of Chayula" line needs the
 flag `NEVER_SET`, the gate GGG puts on dialogue that is off in 1.0 (old endgame Expedition vendors, Navali's
-card trade), unchanged since 1.0.0 [S-0582]. A player did every step below on 2026-12-24, with Keepers of the
+card trade, the Act 4 ship helm), unchanged since 1.0.0 [S-0582, S-0583]. Echo of Kalandra is off
+without it (server-side, no dialogue), so the Eye is the only exchange switched off in the client itself. A player did every step below on 2026-12-24, with Keepers of the
 Flame completed, after several relogs and on a fresh Acolyte of Chayula character, and never got the line
 [S-0580]. Gold prices say nothing either way [S-0581]. Carry the Eye in the bag: worn, the Dreamer doesn't react.
 On each new patch or hotfix, check whether NPCTalk row 2225 still lists flag 72, and whether GGG says the
