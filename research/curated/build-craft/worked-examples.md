@@ -15,7 +15,6 @@ reviewed: 2026-12-23 by Claude (separate session, not the owner)
 
 Each of these scored well in Path of Building and was sent back within minutes. The faults repeat: passives nobody
 tested alone, a cost PoB doesn't charge, a PoB tick left off, a support judged by damage when its job was something else.
-The Lich has its own page: [worked-example-lich](worked-example-lich.md).
 
 ## Toad Stormweaver: a tree of leftovers
 

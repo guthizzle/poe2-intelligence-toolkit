@@ -16,7 +16,7 @@ major patch may bring secrets, so they get their own section.
 - New curated domain `secrets` (`research/curated/secrets/`), one page per major patch: `secrets-<patch>`.
 - `endgame/secrets-1-0` is now `secrets/secrets-1-0`, with its text unchanged. Raw files, which are never edited, and the review log keep the old id.
 - `governance/new-patch.md` has a step for it (12a).
-- Easter eggs with no reward stay on `meta/easter-eggs`.
+- Easter eggs with no reward aren't kept (changed 2026-12-24 by decision 0032; they had a page, `meta/easter-eggs`).
 
 ## Consequences
 

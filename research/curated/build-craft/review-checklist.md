@@ -12,7 +12,7 @@ reviewed: 2026-12-22 by Claude (separate session, not the owner)
 ---
 
 Every thread that reviews, scores or changes a build runs this list. The
-agent brief (governance/agent-brief.md point 10) points here. Rules marked
+build job rules (governance/jobs/build.md) point here. Rules marked
 **player** come from an experienced player (R-0100) [S-0100].
 
 ## In short

@@ -22,5 +22,10 @@ step asked whether the finding was of use. The owner questioned it and approved 
 
 ## Consequences
 
-- Pages that were in the library before this are judged by the same test. The owner sees that list before any page is cut.
+- Pages that were in the library before this are judged by the same test. The owner saw that list and approved the cuts
+  (project chat, 2026-12-24).
+- Removed: `meta/easter-eggs`, `patches/leagues`, `meta/past-leagues-0-5`; notes S-0021, S-0208, S-0517; and, as a one-time
+  exception to "raw is append only", R-0013, R-0015 to R-0019, R-0021, R-0022, R-0024 to R-0026, R-0212, R-0375, R-0376, R-0541,
+  R-0542, R-0593 and R-0604. Their ids aren't used again; Git's history has the text. Ten pages were shortened.
+- What past leagues played is for the private folder, not the library.
 - No tool can judge the test. The reviewer checks it first (`governance/review.md`).

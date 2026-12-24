@@ -6,7 +6,7 @@ domain: secrets
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0517, S-0568, S-0572, S-0573, S-0574]
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574]
 updated: 2026-12-24
 reviewed: pending
 ---
@@ -99,8 +99,7 @@ room with Hinekora, Navali and the exchange object [S-0011, S-0510, S-0513].
    can't be dragged into (reports on PS5 and Xbox, still on 1.0.1).
 
 Evidence: poe2wiki (since 2026-12-15), a poe2db player note and three video titles. Makoto has 309
-listings and 67 ladder wearers on 2026-12-24 [S-0574]. 1.0.1 changed nothing here [S-0573]. It can't be chanced. The earlier guesses (Confluence, Sacred
-Temple, the Trial, Sacred Reservoir) were wrong [S-0005].
+listings and 67 ladder wearers on 2026-12-24 [S-0574]. 1.0.1 changed nothing here [S-0573]. It can't be chanced [S-0005].
 
 ## 5. Sacred Flame exchange (exchange 5). Unsolved
 Sacred Flame drops from the Arbiter of Ash. The slot takes a 2x3 sceptre; the only output the client
@@ -193,8 +192,6 @@ Evidence: five independent forum reports [S-0015, S-0513].
   drop. 1.0.1 turned on Zalatl's Ire, Gatecrasher and Goldshaper (gold prices set, ladder wearers seen)
   [S-0568, S-0573, S-0574]. Graveturn Bell is still off in 1.0.1: gold 0, no new mods, 0 listings [S-0573, S-0574].
 - **Requiem:** see section 12.
-- **Swordmaster hideout trader (MTX):** list Echo of Kalandra with them and the owner says "This blade... I
-  have never seen its like before." [S-0500, S-0510].
 - **Qimah's Seven Pillars:** a visible choose-one boon, not a secret. Alima's Disgrace gives +5%
   experience for small penalties to everything the other six give. 1.0 location likely the
   Conquerors Act 2 Arid Reservoir mission [S-0500].
@@ -208,12 +205,6 @@ Evidence: five independent forum reports [S-0015, S-0513].
   Risen Flesh; no main-tree node is gated [S-0505].
 - **Act 5 and 6:** the client places the Sin lift, the Ring of Statues, the Den of Pleasure bookshelf, the Cisterns stash
   rooms and the bells. Players describe Kaladi's waterfall gift; their Ring of Statues solution isn't confirmed [S-0017].
-- **Easter eggs:** the Knight's Squire quotes Monty Python ("But a flesh wound!"), The Matrix and
-  Lord of the Rings; Princess Bride and Star Wars lines; Albino Rhoa Feather and fishing in-jokes
-  with no use [S-0517].
-- **Leads with no chain:** the gold ring (Misc_01-03), the tree (Misc_05), "Fiery Absolution"
-  (Misc_08, best candidate the Arbiter's sword) and the sword in the shield (Misc_09/10). The client
-  holds only the player's line; 1.0.0b/c added no flags or lines [S-0500].
 
 ## 12. Elysium to Requiem (exchange 7). Unsolved, new in 1.0.1
 1.0.1 added `UniqueExchange7`: one slot that takes only a one-hand sword named Elysium, and one output slot of
@@ -230,9 +221,6 @@ then try the Arbiter of Ash arena and the section 5 places. Pass: a one-sword ex
 - Hinekora's exchange is in the Sinkhole map, not Act 4. Makoto's is in Hushed Sanctuary, not
   Confluence [S-0005, S-0011].
 - The causeway end at the lake does not appear until Varek's bench flag is set [S-0014].
-- GGG (2026-12-16, after Makoto and Devotion were public): "a couple of secrets ... for the Full
-  Release that haven't yet been discovered" [S-0513].
-- Achievements hide no secret: all 113 are visible [S-0500].
 
 ## Open questions
 

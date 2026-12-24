@@ -40,14 +40,6 @@ Source: [S-0530]. For where each boss's key or fight comes from, see endgame/pin
 **No longer obtainable** (PoB): Blessed Bonds, Forbidden Gaze, Merit of Service, The Deepest
 Tower, The Road Warrior, The Wailing Wall, Wylund's Stake [S-0530].
 
-## League of origin
-
-PoB tags each unique with the league that added it: Dawn of the Hunt 106, Conquerors of
-Wraeclast (1.0) 61, Runes of Aldur 41, Rise of the Abyssal 13, Fate of the Vaal 10 [S-0530].
-Seven Conquerors uniques have a stash-tab row hidden in Standard: Belmund's Bane, Belmund's
-Bandolier, Reins of the Lord, Cradle of Blood, Penance, Sable Edge and Pale Sovereign's Demand.
-All seven were on trade in the league on 2026-12-22, so they drop there [S-0530].
-
 ## Patch-note name vs game name
 
 The art ids match, so these are the same items [S-0530]:
@@ -93,4 +85,3 @@ These 1.0 bases never drop on their own. Each exists only as the base of one uni
 ## Open questions
 
 - Which of the uniques without a source line are in fact restricted.
-- What the client's per-unique gold value is used for [S-0530].

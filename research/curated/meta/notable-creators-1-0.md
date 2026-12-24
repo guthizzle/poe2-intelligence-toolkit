@@ -118,9 +118,7 @@ Loops are read from the characters' gems and 1.0 gem/unique text
 
 ## Pitfalls
 
-- A creator's character can be an experiment (Empyrian_help is a level 3
-  Spark support, DPS 19): count only real mains.
+- A creator's character can be an experiment: count only real mains.
 - Creators reroll often; re-capture with each ladder snapshot and drop
   characters not seen for 7 days.
-- Zizaran's Knight showed 12/40/-20 resistances at capture: a creator's
-  current state can be mid-swap. Read builds.md, not one number.
+- A creator's current state can be mid-swap. Read builds.md, not one number.

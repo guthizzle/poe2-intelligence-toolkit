@@ -29,7 +29,6 @@ text: `D-ascendancies`.
 | Acolyte of Chayula | New Order of the Keepers (Keeper of the Flame companion), Shared Teachings (Dreamer's Path), Herald of the Dreamer (Herald of Chayula, Dreamer's Wrath). Unravelling now a 4-way choice. Chayula's Gift adds 20% phys taken as chaos. Inner Turmoil removed. |
 | Ritualist | Blood Boil reworked around Corrupted Blood. 10 Dec: Wildwood Persistence adds Corrupted Blood immunity; Mind Phylacteries costs 20% mana (was 25%). |
 | Abyssal Lich | Umbral Soul bonuses per skeleton type reassigned. |
-| Lich | Price of Power wording only. |
 | Tactician | Whoever Pays Best: store double max Glory; unlimited Banners now standard for everyone. |
 | Warbringer | Turtle Charm 15% of blocked damage (was 20%); Wooden Wall 30% to totem (was 20%); Ancestral Spirits gain extra effects; small block nodes 8%. |
 | Titan | Earthbreaker 35% Surpassing aftershock chance (was 25%). |
@@ -37,7 +36,6 @@ text: `D-ascendancies`.
 | Oracle | Harmony Within adds totem cost efficiency; Forced Outcome 50% less crit bonus per miss; First Sting 50% poison chance. |
 | Witchhunter | Sorcery Ward barrier cap 5,000 (was 32,000). |
 | Gemling Legionnaire | Advanced Thaumaturgy quality bonuses rewritten for about 80 skills, mostly to "20% more Area of Effect" style. |
-| Deadeye | Gathering Winds wording only. |
 | Pathfinder | Running Assault 40% less move penalty; Sustainable Practices 60%; concoctions buffed. 10 Dec: Acidic Concoction now turns poison into Necrotic Poison and makes a gas cloud. |
 | Spirit Walker | Tamed beast changes, two new tamable uniques (The Vermin Lord, Siro); Primal Bounty reworked; nodes renamed The Catha's Guidance, The Mórrigan's Balance. |
 | Disciple of Varashta | Kelari's Malediction scales with cooldown recovery; Ruzhan's Trap renamed Ruzhan's Gambit. |
@@ -45,7 +43,7 @@ text: `D-ascendancies`.
 | Invoker | I am the Blizzard / Thunder 15% extra (was 10%); Unbound Avatar 50% more elemental damage; ...and Protect me from Harm 25% less evasion; Elemental Expression is now an attack. |
 | Stormweaver | 10 Dec: Tempest Caller's Elemental Storm 20% more damage. |
 
-Not named in the notes: Amazon, Assassin, Infiltrator, Knight, Master at Arms,
+Only wording changed: Lich, Deadeye. Not named in the notes: Amazon, Assassin, Infiltrator, Knight, Master at Arms,
 Chronomancer, Shaman. [S-0022]
 
 ## Pitfalls

@@ -27,8 +27,8 @@ Labels: **text** = 1.0 game text; **player** = first-hand play
   constantly) and bossing (one strong target). Most bad advice optimises one
   mode and silently breaks the other. **player**, **inference**
 - Then use [review-checklist](review-checklist.md); supports are judged with
-  [judging-supports](judging-supports.md). Worked example:
-  [worked-example-lich](worked-example-lich.md).
+  [judging-supports](judging-supports.md). Worked examples:
+  [worked-examples](worked-examples.md).
 
 ## The jobs
 

@@ -27,6 +27,9 @@ status: curated
   cooldowns start when the effect begins. (1.0.0) [R-0005]
 - Crossbow ammo skills pay cost on use; new level 1/20 mana costs are listed
   in R-0005. (1.0.0) [R-0005]
+- Twister was cut: 65-171% attack damage at levels 1-20 (was 80-232%), and Twisters fired together hit the same target at
+  most once per 1 s (was 0.66 s); its quality is 20% more duration (was projectile speed). The Dance with Death keystone was
+  removed (items with it now grant Withering Disintegration) and The Taming rebalanced. (1.0.0) [R-0090]
 
 ## Conflicts
 

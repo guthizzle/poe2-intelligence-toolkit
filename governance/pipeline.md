@@ -19,9 +19,9 @@ parts that do (decision 0032).
   `retrieved`, and `game_version`.
 - `source_type: in-game` is for what the running game showed: a saved test
   run, a screenshot, copied item text. A scan of the game's files is
-  `client-files`. Eight older entries say `in-game` for file scans and keep
-  it, because landed entries don't change: R-0016 to R-0020, R-0031, R-0520
-  and R-0521. They are not in-game measurements.
+  `client-files`. Four older entries say `in-game` for file scans and keep
+  it, because landed entries don't change: R-0020, R-0031, R-0520 and
+  R-0521. They are not in-game measurements.
 - Raw files are immutable once landed. Corrections land as a new raw entry
   that names the one it supersedes. Only front matter mistakes made when
   landing (e.g. a wrong `game_version`) may be fixed in place, with a dated

@@ -58,7 +58,7 @@ armour.
   poison skills beside it.
 
 **Levelling.** Poisonburst Arrow from level 1, Plague Bearer with the first 30 Spirit (10), Toxic Growth for bosses (14), Gas
-Arrow at 22 with a level 7 Uncut Skill Gem [S-0557]. Steps: `projects/gas-arrow-leveling/plan.md`.
+Arrow at 22 with a level 7 Uncut Skill Gem [S-0557].
 
 ## Pitfalls
 

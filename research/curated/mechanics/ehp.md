@@ -82,13 +82,8 @@ cannot give it their own config [S-0205].
   moving, and "been hit recently" unless evade against the boss is 50%+, in
   which case Wind Dancer counts at max stages [S-0205].
 
-Why #1 is about 1.1M: the #1 character (Master at Arms, 3.2k life + 0.7k
-ES) has 75% evade, 95% deflect, 48% block, 89-90% damage reduction from
-armour and capped resists. Deflect, block and evade together cut the damage
-taken to 0.08x, so it takes about 228 pinnacle hits to empty 3.9k of pool: about 1.0M,
-1.09M with leech. It is a real number under these rules. It is not a config
-trick, but it says nothing about one-shots: that character's maximum physical
-hit is only 9k [S-0205].
+Capped avoidance is why the highest eHP on the ladder reaches about 1.1M on 3.9k of pool. That character's maximum
+physical hit is only 9k [S-0205].
 
 ## Pitfalls
 

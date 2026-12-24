@@ -145,8 +145,8 @@ heavy stuns with Tusks and at least 1 of 5 without; inconclusive if none happen 
 > Settled 2026-12-21 (sweep): community-solved. In Hushed Sanctuary, wield Hiltless and hit the statue; a secret bench opens; place Hiltless, take Makoto (confirmed, community) [S-0005]. Not needed.
 
 **Best answer now.** Likely: `UniqueExchange4` takes Hiltless as its only input, and the lore
-lines pair the two (S-0005). The place is unproven: the Black Sekhema shrine is ruled out
-(R-0018); the next lead is the Hushed Sanctuary atlas map (R-0020).
+lines pair the two (S-0005). The place is the Hushed Sanctuary atlas map
+(R-0020), since confirmed by players.
 
 - **H1** entering Hushed Sanctuary carrying Hiltless gives an NPC/reaction line and an exchange
   that returns Makoto.

@@ -32,8 +32,6 @@ read the curated pages in `research/curated/meta/` first.
 |---|---|---|---|
 | 2026-12-23 | Conquerors of Wraeclast (1.0.0c) | 124,044 (level 90+) | [2026-12-23/INDEX.md](2026-12-23/INDEX.md), what moved: [changes.md](2026-12-23/changes.md) |
 | 2026-12-20 | Conquerors of Wraeclast (1.0) | 124,058 (level 90+) | [2026-12-20/INDEX.md](2026-12-20/INDEX.md) |
-| 2026-12-21 | Runes of Aldur (0.5, archived) | 124,118 (level 80+) | [2026-12-21-runes-of-aldur/INDEX.md](2026-12-21-runes-of-aldur/INDEX.md) |
-| 2026-12-21 | Forbidden Rites (0.5.5, archived) | 124,083 (level 80+) | [2026-12-21-forbidden-rites/INDEX.md](2026-12-21-forbidden-rites/INDEX.md) |
 | 2026-12-21 | Notable creators, Conquerors of Wraeclast (1.0) | 32 (24 creators, streamers view) | [2026-12-21-creators/INDEX.md](2026-12-21-creators/INDEX.md) |
 
 ## Meaning of the numbers

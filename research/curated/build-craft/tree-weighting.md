@@ -63,18 +63,10 @@ and proves the result in PoB; `stages` does it for every stage at once. Every ru
 
 ## Numbers
 
-Benchmarks on 22 builds: 15 ladder characters and 7 of ours. Each test
-leaves out the tested build's own rows. [S-0246]
+On 21 other builds learned, the top 15 candidates hold 57% of the true best five and the top 30 hold 69%; random picks hold about
+3%. With 3 builds learned the top 15 hold 40% [S-0246]. So on a new kind of build, look further down the list.
 
-| What | Result |
-|---|---|
-| True best 5 candidates found in the top 15 / top 30 (21 other builds learned) | 57% / 69% (random: about 3%) |
-| Same, prior only / 3 / 7 / 14 / 21 builds learned | 30% / 40% / 47% / 52% / 57% (top 15) |
-| Optimiser, shortlist 30 vs full scan, 8 builds | 10.4x fewer PoB checks, 4.6x less time, same tree on 4, 82% of the total gain |
-
-The optimiser row is about the first version, kept for its shortlist result.
-
-The 2026-12-23 version, PoB results on 1.0.0c with four cores [S-0246]:
+What the search gains, PoB results on 1.0.0c with four cores [S-0246]:
 
 | Build | Start | Time | Full DPS | Effective life |
 |---|---|---|---|---|
@@ -85,9 +77,6 @@ The 2026-12-23 version, PoB results on 1.0.0c with four cores [S-0246]:
 
 The two "wide look first" rows came in with pull request 235 (23 December) and have no raw note: unverified. The toad tree it is compared with came from another thread's own search and
 was then improved by the owner. Without the wide look the search ended at 23.8M.
-
-The ranking improves with every build measured. That improvement is the
-whole point of the ledger.
 
 ## Interactions
 

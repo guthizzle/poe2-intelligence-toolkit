@@ -80,8 +80,6 @@ Labels: [CONFIRMED] = shown by a cited client row or file (not an in-game test);
 
 ## Conflicts
 
-- Exchange 6 art: stone smelter with gold relief [R-0031] vs "Karui-style lava forge" in sibling
-  R-0019 (open PR). Same image.
 - Coalesced Essence 2x2 [R-0030] vs 1x1 [R-0034].
 - Flag 7127 as a real gate vs a copied placeholder [R-0031]: unresolved.
 

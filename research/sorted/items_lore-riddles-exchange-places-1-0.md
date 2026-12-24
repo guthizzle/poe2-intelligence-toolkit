@@ -3,7 +3,7 @@ id: S-0516
 title: What the flavour text of the secret-chain uniques points to (lore riddles -> places)
 summary: Flavour of each exchange unique names its place; best place and in-game test per item; Requiem has no client mods.
 domain: items
-from: [R-0540, R-0542]
+from: [R-0540]
 game_version: 1.0.0c
 status: curated
 ---

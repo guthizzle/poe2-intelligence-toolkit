@@ -3,7 +3,7 @@ id: S-0548
 title: What poe2fun's sold gear shows, one base per slot
 summary: poe2fun's inferred sales count one base per slot: compare bases, not slots. What cheap sold gear looks like.
 domain: crafting
-from: [R-0591, R-0592, R-0593]
+from: [R-0591, R-0592]
 game_version: 1.0.0c
 status: curated
 ---
@@ -15,8 +15,6 @@ status: curated
 - Sold for 1 to 5: Tiaras with 360 to 500 energy shield and resistances, Sekhema Sandals with 30 to 35% speed and two resistances, +3 or +4 minion sceptres, +3 level Solar Amulets. [R-0591]
 - "Sold" means delisted and priced like similar items. The price is the last ask, and there is no time of sale. [R-0592]
 - Its terms bar bots faster than a person and copying the data, and robots.txt blocks its data address, so it is for reading by hand. [R-0592]
-- No other site found offers rare sales openly. StashSage estimates from its own collected asks. MCP servers and Fuzzy Market search the trade site live. [R-0591] [R-0592]
-- No independent site with current-league rares, no login and no trade API turned up in five languages. poe-craft-ev shows live craft prices but takes them from the trade API. [R-0593]
 
 ## Conflicts
 
