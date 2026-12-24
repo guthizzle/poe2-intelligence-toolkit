@@ -8,6 +8,7 @@ Everything runs in a made-up copy with its own git history. No network.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -96,6 +97,17 @@ class MadeUpCopy(unittest.TestCase):
         datasets.stamp("item-mods", [f"pob-poe2@{NEW}"])  # rebuilt, so the reason goes
         self.assertNotIn("keeps_older", stamp.read_text(encoding="utf-8"))
         self.assertEqual(datasets.problems(), [])
+
+    def test_a_table_kept_out_of_git_is_renewed_by_setup(self):
+        self.write(".gitignore", "data/item-mods/*\n")
+        self.git("rm", "-rq", "--cached", "data/item-mods")
+        self.assertEqual(datasets.old_tables(), [])
+        self.move_pin()
+        self.assertEqual(datasets.old_tables(), ["item-mods"])
+        with mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.root / "private")}):
+            self.assertIn("setup_toolkit.py --rebuild,", datasets.problems()[0])
+            self.write("private/tables.tar.gz", "")
+            self.assertIn("setup_toolkit.py,", datasets.problems()[0])
 
     def test_a_missing_dataset_passes_and_an_unstamped_one_does_not(self):
         (self.root / "data/item-mods/mods.jsonl").unlink()
