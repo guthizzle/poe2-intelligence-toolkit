@@ -318,7 +318,8 @@ class Pob:
         cooldown and use_time in seconds (0 where it has none),
         damage (by type, of its hit), spell, attack and curse, speed, duration, limit (how many of its areas
         can be down at once, 0 when PoB knows no limit) and areas (laid by one cast),
-        projectiles (how many it fires) and crossbow (PoB counts only one of those projectiles)."""
+        projectiles (how many it fires) and crossbow (PoB counts only one of those projectiles), group (its socket group, from 1)
+        and detail (what one use does, only what the skill has: hit, crit, crit_multi, dot, radius, duration, reload, spirit, minion...)."""
         return self._ask({"cmd": "costs"})["skills"] or []
 
     def mark_crit(self) -> dict:

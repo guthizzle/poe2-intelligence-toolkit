@@ -65,6 +65,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | [trade_page.js](trade_page.js) | Reads the listings or the owner's sales off the trade page during a booked visit. | On every visit. | Run in the page, governance/trade-access.md |
 | [listings.py](listings.py) | Answers rare prices from saved trade listings with a confidence, shows repriced and disappeared listings, and plans the few searches still needed. | Any question about what a rare is worth, before any trade search. | `python tools/listings.py find "Ancestral Tiara" --stat es:450` |
 | [tests/test_try_model.py](tests/test_try_model.py) | Tests try_model.py with a pretend model: the tool loop and what counts as a right answer. The set questions: [tests/model_questions.json](tests/model_questions.json). | After changing it, the guide or the questions. | `python tools/tests/test_try_model.py` |
+| [tests/test_build_view.py](tests/test_build_view.py) | Tests which numbers build_view.py shows under each skill, on made-up answers from PoB. | After changing it. | `python tools/tests/test_build_view.py` |
 | [tests/test_exchange_feed.py](tests/test_exchange_feed.py) | Tests the prices exchange_feed.py reads, on made-up hours. | After changing it. | `python tools/tests/test_exchange_feed.py` |
 | [tests/test_trade.py](tests/test_trade.py) | Tests the trade ledger, limits, stops and service on made-up replies. | After changing any trade_*.py. | `python tools/tests/test_trade.py` |
 | [tests/test_trade_browser.py](tests/test_trade_browser.py) | Tests the extension, a whole visit and trade_page.js in a real Chromium against a pretend site. | After changing any of them or the service. | `python tools/tests/run.py browser` |
@@ -132,7 +133,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | [tests/test_gem_names.py](tests/test_gem_names.py) | Tests that every gem name in the 1.0.0 notes leads to a gem, is removed or has its text from poe2db, and that no keyword says more about its version than was checked. | After changing gem_catalogue.py or keywords_build.py, or after a new PoB pin. |
 | [tests/test_find.py](tests/test_find.py) | Tests find.py on 31 of the owner's real questions, its labels, warnings and output limits. `--report` prints accuracy and speed. | After changing find.py, or when GitHub's `check` says a question lost its answer. | `python tools/tests/test_find.py` |
 | [trade_link.py](trade_link.py) | Makes one trade-site link with mods, rolls and price filled in. | The owner asks for a link to one item. | `python tools/trade_link.py --help` |
-| [build_view.py](build_view.py) | Turns a PoB file into a phone page of the whole build, or rebuilds the gallery, asking PoB only about builds that changed. | Showing the owner a build. | `python tools/build_view.py <build.xml> -o page.html` |
+| [build_view.py](build_view.py) | Turns a PoB file into a phone page of the whole build (gear, each skill's cast time, cooldown, hit and cost, passives), or rebuilds the gallery, asking PoB only about builds that changed. | Showing the owner a build. | `python tools/build_view.py <build.xml> -o page.html` |
 | [build_view.html](build_view.html) | The page template that build_view.py fills in. | Not run directly. | (used by build_view.py) |
 
 ## Harness workflow

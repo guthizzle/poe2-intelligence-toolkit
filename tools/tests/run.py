@@ -92,6 +92,7 @@ SUITES = [
     ("gem fit", "quick", "unittest", "tools/tests/test_gem_fit.py"),
     ("typed lines", "quick", "unittest", "tools/tests/test_sources.py"),
     ("evidence labels", "quick", "unittest", "tools/tests/test_known_by.py"),
+    ("build page", "quick", "unittest", "tools/tests/test_build_view.py"),
     ("page reviews", "quick", "unittest", "tools/tests/test_review_page.py"),
     ("rerun builds", "quick", "unittest", "tools/tests/test_rerun_builds.py"),
     ("saved results after a patch", "quick", "unittest", "tools/tests/test_weights_carry.py"),

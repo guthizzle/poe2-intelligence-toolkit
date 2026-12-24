@@ -661,10 +661,26 @@ local function prices(o, ms, db)
 	return list
 end
 
+-- What a skill does with one use, for showing the build to a person: only the numbers it has. hit and dot are after the enemy's
+-- resistances, crits counted in hit. A minion skill's hit and speed are its minion's.
+local function details(o, ms)
+	if not ms then return {} end
+	local minion = ms.minion and ms.minion.output
+	local by = minion or o
+	local hand = by.MainHand and next(by.MainHand) and by.MainHand or by
+	local d = { hit = hand.AverageHit, crit = hand.CritChance, crit_multi = hand.CritMultiplier, dot = by.TotalDotInstance, radius = o.AreaOfEffectRadiusMetres,
+		duration = o.Duration, reload = o.ReloadTime, repeats = o.Repeats, chain = o.ChainMax, spirit = ms.skillData.SpiritReservedBase,
+		base_time = ms.activeEffect.grantedEffect.castTime }
+	for k, v in pairs(d) do d[k] = num(v) ~= 0 and num(v) or nil end
+	d.channel = ms.skillTypes[SkillType.Channel] or nil
+	if minion then d.minion, d.minion_speed, d.minion_life = ms.minion.minionData and ms.minion.minionData.name or "", num(minion.Speed), num(minion.Life) end
+	return d
+end
+
 -- What each skill costs a second when it is the one being used.
 local function costs()
 	local list = {}
-	each_skill(function(name, ms)
+	each_skill(function(name, ms, group)
 		local o = build.calcsTab.mainOutput
 		local row = skill_row(o, ms)
 		row.name, row.mana_ps, row.life_ps = name, num(o.ManaPerSecondCost) * held_cost(o), num(o.LifePerSecondCost) * held_cost(o)
@@ -673,6 +689,7 @@ local function costs()
 		row.spell, row.attack = ms and ms.skillTypes[SkillType.Spell] or false, ms and ms.skillTypes[SkillType.Attack] or false
 		row.triggered = ms and (ms.skillTypes[SkillType.Triggered] or ms.triggeredBy ~= nil) and true or false
 		row.prices = prices(o, ms, build.calcsTab.mainEnv.player.modDB)
+		row.group, row.detail = group, details(o, ms)
 		list[#list + 1] = row
 	end)
 	return { ok = true, skills = list }

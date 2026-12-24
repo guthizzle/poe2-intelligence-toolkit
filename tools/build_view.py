@@ -148,6 +148,45 @@ def support_lines(row: dict) -> list[str]:
     return [s[:1].upper() + s[1:] for s in out]
 
 
+def skill_numbers(casts: list[dict], group: int, gems: list[str]) -> list[list]:
+    """What one use of each skill in a socket group does: [[skill, {number}]], in the page's short keys. PoB answers with a basic
+    attack for a skill of the weapon set that isn't in use, so only the group's own skills and what they trigger count."""
+    out: dict[str, dict] = {}
+    for c in casts:
+        d = c["detail"] or {}
+        if c["group"] != group or not (c["name"] in gems or (c["name"] and c["triggered"] and d.get("hit"))):
+            continue
+        n = {}
+        held = bool(d.get("spirit"))  # a buff that stays on: PoB still gives it a time and a cost nobody pays
+        used = not held and (c["spell"] or c["attack"] or c["cooldown"] or c["mana"])
+        wait, use = c["cooldown"], c["cast"] or c["use_time"]
+        if wait > 0.14:  # shorter is the game's own pause between triggers
+            n["cd"] = wait
+        if used and not c["triggered"] and use and abs(use - wait) > 0.01:
+            n["channel" if d.get("channel") else "attack" if c["attack"] else "cast"] = use
+        if c["triggered"]:
+            n["trig"] = 1
+        if d.get("hit"):
+            n["hit"] = d["hit"]
+            if d.get("crit"):
+                n["crit"], n["multi"] = d["crit"], d.get("crit_multi", 0)
+            by = {k: v for k, v in (c["damage"] or {}).items() if v}
+            n["types"] = [[k, round(100 * v / sum(by.values()))] for k, v in sorted(by.items(), key=lambda x: -x[1])]
+        if used and not c["triggered"]:
+            n["cost"] = [[p["resource"], round(p["cost"])] for p in c["prices"] or []]
+            if not c["mana"] and c["mana_ps"]:
+                n["cost"].append(["Mana a second", round(c["mana_ps"])])
+        n.update({k: d[k] for k in ("dot", "radius", "duration", "reload", "spirit", "minion", "minion_speed", "minion_life") if d.get(k)})
+        if d.get("repeats", 1) > 1:
+            n["repeats"] = d["repeats"] - 1
+        if c["projectiles"] > 1:
+            n["proj"] = c["projectiles"]
+        n = {k: round(v, 2) if isinstance(v, float) else v for k, v in n.items() if v}
+        # a skill can be listed twice, as the buff it reserves for and as what is pressed
+        out[c["name"]] = {**out.get(c["name"], {}), **n}
+    return [[k, v] for k, v in out.items() if v]
+
+
 def unknown(gem: dict) -> bool:
     """PoB found no gem of this name (renamed or removed), so it does nothing there."""
     return gem.get("color") is None and not gem.get("description") and not gem.get("id")
@@ -159,6 +198,7 @@ class Page:
         self.nodes: list[dict] = []
         self.gems: dict[str, dict] = {}
         self.trees: dict[str, dict] = {}
+        self.said: list[list[str]] = []
         self.on_tree: dict[str, set[int]] = {}
         self.images: dict[str, str] = {}
         self._ids: dict[str, int] = {}
@@ -217,14 +257,23 @@ class Page:
                 gear[i["slot"]] = k
         gear = {s: gear[s] for s in sorted(gear, key=lambda s: (rank.get(s, 99), s))}
         groups = []
-        for g in view["groups"]:
+        spoken = {g["index"]: {x["name"]: x for x in g["gems"]} for g in view["said"]}
+        for at, g in enumerate(view["groups"], 1):
             gems = [x for x in g["gems"] if x.get("name")]
             if not gems or (g.get("source") == "Default Attack" and not g["full_dps"]):
                 continue
             for x in gems:
                 self.gem(x)
             src = re.sub(r"^Item:\d+:", "", g["source"]) if g.get("source") else ""
+            now = {}  # each skill gem's level with everything that raises it, and its own text there
+            for x in gems:
+                said = spoken.get(at, {}).get(x["name"])
+                if said and not said["support"]:
+                    lines = list(dict.fromkeys(s.replace("\n", " ") for s in said["lines"]))
+                    now[x["name"]] = [said["level"], self.intern(self.said, lines)]
+            numbers = skill_numbers(view["casts"], at, [x["name"] for x in gems if not x["support"]])
             groups.append({
+                **({"now": now} if now else {}), **({"num": numbers} if numbers else {}),
                 "g": [[x["name"], x["level"], x["quality"], 1 if x["support"] or (k and unknown(x)) else 0,
                        0 if x["enabled"] else 1, 1 if unknown(x) else 0] for k, x in enumerate(gems)],
                 **({"f": 1} if g["full_dps"] else {}), **({"m": 1} if g.get("main") else {}),
@@ -318,6 +367,7 @@ def ask_pob(entry: dict, path: Path) -> list[tuple]:
         for title in wanted or [""]:
             base = pob.loadout(title)["base"] if title else first["base"]
             view = pob.view()
+            view["said"], view["casts"] = pob.gem_text()["groups"], pob.costs()
             tree = None if view["tree_version"] in seen else pob.tree()
             seen.add(view["tree_version"])
             out.append((title, base, view, tree))
@@ -397,7 +447,7 @@ def build_page(gallery: dict, folder: Path, art: bool = True) -> tuple[str, Page
 
     data = {"title": words("title") or (builds[0]["name"] if len(builds) == 1 else f"{len(builds)} builds"),
             "intro": words("intro"), "note": words("note"), "search": words("search"),
-            "builds": builds, "items": page.items, "nodes": page.nodes, "gems": page.gems, "trees": page.trees,
+            "builds": builds, "items": page.items, "nodes": page.nodes, "gems": page.gems, "said": page.said, "trees": page.trees,
             "img": page.images}
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")  # noqa: E731
