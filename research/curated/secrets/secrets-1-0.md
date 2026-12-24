@@ -6,7 +6,7 @@ domain: secrets
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581, S-0582, S-0583]
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581, S-0582, S-0583, S-0584, S-0585, S-0586]
 updated: 2026-12-24
 reviewed: pending
 ---
@@ -221,7 +221,17 @@ Evidence: five independent forum reports [S-0015, S-0513].
   [S-0505]. The only quest-gated ascendancy nodes are Devotion to the King, Archon of Chayula and
   Risen Flesh; no main-tree node is gated [S-0505].
 - **Act 5 and 6:** the client places the Sin lift, the Ring of Statues, the Den of Pleasure bookshelf, the Cisterns stash
-  rooms and the bells. Players describe Kaladi's waterfall gift; their Ring of Statues solution isn't confirmed [S-0017].
+  rooms and the bells. Players describe Kaladi's waterfall gift [S-0017].
+- **Ring of Statues (Act 5 Eternal Pantheon).** Confirmed by two guides: each use flips a statue and both its
+  neighbours; with three down in a row use the middle one; the sarcophagus gives gold and an item. 1.0.1 added a
+  server-spawned `Puzzle_Switch` there; its use is unknown (best guess a reset, about 50%) [S-0585].
+- **Crypt map secret rooms.** Client data, about 85%: a "Switch" pillar opens a hidden wall onto 10 to 11 magic
+  chests; no flag gates it [S-0585].
+- **Prospero's Coins.** With Prospero's Blade allocated, 89 named bosses each give a coin the first time; the Act 5
+  and Act 6 loot caches give coins with fixed mods (about 70%) [S-0584, S-0586].
+- **Off switches (1.0.1):** 226 dialogue rows need NEVER_SET, none changed by 1.0.1. Among them: the Eye gift line,
+  Navali's card trade and fishing. The Hunting Grounds standing stones and the High Templar map device are off too
+  [S-0582, S-0584, S-0585].
 
 ## 12. Elysium to Requiem (exchange 7). Unsolved, new in 1.0.1
 1.0.1 added `UniqueExchange7`: one slot that takes only a one-hand sword named Elysium, and one output slot of
