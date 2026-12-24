@@ -29,7 +29,10 @@
 ## Pricing an item to sell
 
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
-  second), gear by the lines people search for. Leave out what any buyer adds cheaply: runes, quality on both sides alike.
+  second), gear by the lines people search for. Leave out runes, which any buyer adds cheaply.
+- The trade site's damage and defence filters count every item at 20% quality, but the listing (and our saved `pdps`, `es`)
+  shows it as it is. Bring both sides to 20% before comparing (weapon physical and armour x1.2 from 0%), and never advise
+  adding quality to sell for more. Caster weapons don't change.
 - Compare like for like: search for the item's own strongest lines. The cheapest ten of a broad search are mostly weaker
   items, so never undercut them blindly. An unfinished item that can still be crafted isn't the match of a finished one, and a
   sanctified or corrupted one can't be improved any more.
