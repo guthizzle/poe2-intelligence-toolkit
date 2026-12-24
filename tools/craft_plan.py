@@ -14,6 +14,8 @@ Steps (--do), in order; "x2" repeats one:
   "stop unless <mod>": give up here, and spend nothing more, when the item doesn't have it.
 A mod (--has, --want, stop unless) is part of its text in tools/mods.py, then ">= 43" for its first number, "x2" for two such
 mods, "fractured" when it must be locked. --others 3: the bought item also has three mods that don't matter.
+An omen that chooses a side is paid for only in tries where the game had a choice: a new suffix on an item with three suffixes can
+only replace a suffix, so no Crystallisation omen; with an open suffix a prefix could go too [crafting/essences].
 A price is a key of tools/prices.py, "@4" for the 4th cheapest listing (default the 2nd).
 --worth "<mod> and <mod> = <price>": what a try that misses still sells for when it has these mods, "= <price>" alone for any
 other miss. A price here may also be a number in divines. The dearest one that fits counts, and the output adds the profit of a try.
@@ -172,6 +174,20 @@ class Item:
             self.mods = [m for m in self.mods if m is not gone]
         return bool(options)
 
+    def fits(self, gone: dict, new: dict) -> bool:
+        """Whether an alloy's or essence's modifier has room once this one is gone."""
+        return sum(m["side"] == new["generation_type"] for m in self.mods if m is not gone) < 3
+
+    def omen_matters(self, s: dict) -> bool:
+        """Whether an omen that chooses a side changes what this step can do to the item as it is now."""
+        other = "suffix" if s["side"] == "prefix" else "prefix"
+        if s["kind"] in ("Exalted Orb", "Regal Orb"):
+            return s["kind"] == "Regal Orb" or self.room(other)
+        gone = [m for m in self.mods if m["side"] == other and not m["locked"]]
+        if s["kind"] == "crafted":
+            gone = [m for m in gone if self.fits(m, self.p.crafted[s["name"]])]
+        return bool(gone)
+
     def follow(self, s: dict) -> int:
         """Do one step; how many of its materials were used."""
         kind = s["kind"]
@@ -207,10 +223,7 @@ class Item:
         if kind == "crafted":
             new = self.p.crafted[s["name"]]
             if s["on"] == ["rare"]:
-                def fits(gone: dict) -> bool:
-                    left = [m for m in self.mods if m is not gone]
-                    return sum(m["side"] == new["generation_type"] for m in left) < 3
-                if not self.remove([m for m in loose if fits(m)]):
+                if not self.remove([m for m in loose if self.fits(m, new)]):
                     return 0
                 self.p.same_group += any(m["groups"] & set(new["groups"]) for m in self.mods)
             elif any(m["groups"] & set(new["groups"]) for m in self.mods):
@@ -296,8 +309,9 @@ class Plan:
                     if "until" in s and all(item.has(w) for w in s["until"]):
                         break
                     taken += "until" in s
+                    spare = s["uses"][1:] if s.get("side") and s["kind"] != "forge" and not item.omen_matters(s) else []
                     if n := item.follow(s):
-                        used.update({u: n for u in s["uses"]})
+                        used.update({u: n for u in s["uses"] if u not in spare})
             else:
                 if all(item.has(w) for w in self.want):
                     hits += 1
@@ -352,6 +366,9 @@ def report(plan: Plan, book: Book, start_price: str | None, buy: str | None) -> 
     except Unknown as e:
         chance, used = None, {}
         print(f"chance: unknown. {e}")
+    for u in plan.keys:
+        if u.startswith("Omen") and chance is not None and not used[u]:
+            print(f"NOTE: leave out the {u}: the item is always full on the side where it matters, so the game has no other choice")
     costs = {"the item you start from": (1.0, price(book, start_price))}
     costs |= {u: (used.get(u), price(book, k)) for u, k in plan.keys.items()}
     for name, (n, each) in costs.items():

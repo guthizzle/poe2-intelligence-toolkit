@@ -625,7 +625,7 @@
     "Greater Exalted Orb + Omen of Sinistral Exaltation, once; wanted: gain 43%+ of damage as extra",
     "Exalted Orb, twice, to fill the suffixes",
     "If the added prefix is not extra damage: Sanguine Iron on it, then one reforge",
-    "Socket Astrid's Creativity (allows a second Crafted Modifier), then Omen of Dextral Crystallisation + Transcendent Alloy: it replaces one of the three suffixes, so critical chance survives 2 times in 3"
+    "Socket Astrid's Creativity (allows a second Crafted Modifier), then a Transcendent Alloy: with three suffixes on, it can only replace a suffix, so no omen, so critical chance survives 2 times in 3"
    ],
    "costs": [
     {
@@ -669,11 +669,6 @@
     {
      "item": "Transcendent Alloy",
      "price": "verisium/Transcendent Alloy",
-     "basis": "measured"
-    },
-    {
-     "item": "Omen of Dextral Crystallisation",
-     "price": "omens/Omen of Dextral Crystallisation",
      "basis": "measured"
     }
    ],
@@ -740,7 +735,7 @@
     "Greater Essence of Seeking: rare, with 70-79% critical hit chance for spells",
     "Greater Exalted Orb + Omen of Sinistral Exaltation, twice; keep it only if both are gain 43%+ of damage as extra (about 1 in 10)",
     "Exalted Orb, twice, to fill the suffixes",
-    "Socket Astrid's Creativity (allows a second Crafted Modifier), then Omen of Dextral Crystallisation + Transcendent Alloy: it replaces one of the three suffixes, so critical chance survives 2 times in 3"
+    "Socket Astrid's Creativity (allows a second Crafted Modifier), then a Transcendent Alloy: with three suffixes on, it can only replace a suffix, so no omen, so critical chance survives 2 times in 3"
    ],
    "costs": [
     {
@@ -781,12 +776,6 @@
     {
      "item": "Transcendent Alloy",
      "price": "verisium/Transcendent Alloy",
-     "basis": "measured",
-     "n": 0.095
-    },
-    {
-     "item": "Omen of Dextral Crystallisation",
-     "price": "omens/Omen of Dextral Crystallisation",
      "basis": "measured",
      "n": 0.095
     }
@@ -834,7 +823,7 @@
     "Greater Exalted Orb + Omen of Sinistral Exaltation, twice; wanted: energy shield",
     "Exalted Orb, twice, to fill the suffixes",
     "Incurable Hide on each added prefix that is not strong energy shield, then one reforge",
-    "Stop and sell cheap under 200 energy shield; otherwise socket Astrid's Creativity (allows a second Crafted Modifier), then Omen of Dextral Crystallisation + Transcendent Alloy: it replaces one of the three suffixes, so critical chance survives 2 times in 3"
+    "Stop and sell cheap under 200 energy shield; otherwise socket Astrid's Creativity (allows a second Crafted Modifier), then a Transcendent Alloy: with three suffixes on, it can only replace a suffix, so no omen, so critical chance survives 2 times in 3"
    ],
    "costs": [
     {
@@ -881,12 +870,6 @@
     {
      "item": "Transcendent Alloy",
      "price": "verisium/Transcendent Alloy",
-     "basis": "measured",
-     "n": 0.625
-    },
-    {
-     "item": "Omen of Dextral Crystallisation",
-     "price": "omens/Omen of Dextral Crystallisation",
      "basis": "measured",
      "n": 0.625
     }
@@ -1073,7 +1056,7 @@
    },
    "steps": [
     "Buy a rare belt with 155+ life, 125%+ total elemental resistance, no crafted modifier and all three prefixes filled",
-    "Omen of Sinistral Crystallisation + Sovereign Alloy: replaces one of the three prefixes, so life survives 2 times in 3",
+    "Sovereign Alloy, no omen: with three prefixes on, it can only replace a prefix, so life survives 2 times in 3",
     "At 125% even the lowest roll (20%) reaches 150%"
    ],
    "costs": [
@@ -1087,11 +1070,6 @@
     {
      "item": "Sovereign Alloy",
      "price": "verisium/Sovereign Alloy",
-     "basis": "measured"
-    },
-    {
-     "item": "Omen of Sinistral Crystallisation",
-     "price": "omens/Omen of Sinistral Crystallisation",
      "basis": "measured"
     }
    ],
@@ -1253,7 +1231,7 @@
    "steps": [
     "Buy a rare amulet with +3 to Level of all Minion Skills and two open prefixes, item level 54+",
     "Greater Exalted Orb, twice; wanted: 43+ Spirit. Miss: sell it for next to nothing",
-    "Omen of Sinistral Crystallisation + Essence of the Breach: it takes one of the three prefixes, so Spirit survives about 2 times in 3; the +3 is a suffix and safe",
+    "Essence of the Breach, with all three prefixes full: it can only replace a prefix, so no omen; Spirit survives about 2 times in 3 and the +3 is a suffix and safe",
     "Necrotic Catalysts to 34% quality, which shows +4"
    ],
    "costs": [
@@ -1272,12 +1250,6 @@
     {
      "item": "Essence of the Breach",
      "price": "essences/Essence of the Breach",
-     "basis": "measured",
-     "n": 0.047
-    },
-    {
-     "item": "Omen of Sinistral Crystallisation",
-     "price": "omens/Omen of Sinistral Crystallisation",
      "basis": "measured",
      "n": 0.047
     },
@@ -1335,7 +1307,7 @@
     "Omen of Sinistral Exaltation + Greater Exalted Orb: the second prefix",
     "Omen of Dextral Exaltation + Exalted Orb until there are three suffixes, so the bone must add the last prefix",
     "Preserved Jawbone, reveal: take 58%+ more Spell Damage first, else a second damage as extra of 43%+",
-    "With 58%+ more Spell Damage, or with two damage as extra: a socket, Astrid's Creativity, Omen of Dextral Crystallisation + Transcendent Alloy; the crit survives 2 times in 3"
+    "With 58%+ more Spell Damage, or with two damage as extra: a socket, Astrid's Creativity, then a Transcendent Alloy. All three suffixes are full, so the Alloy can only replace a suffix and needs no omen; the crit survives 2 times in 3"
    ],
    "costs": [
     {
@@ -1395,12 +1367,6 @@
     {
      "item": "Transcendent Alloy",
      "price": "verisium/Transcendent Alloy",
-     "basis": "measured",
-     "n": 0.2359
-    },
-    {
-     "item": "Omen of Dextral Crystallisation",
-     "price": "omens/Omen of Dextral Crystallisation",
      "basis": "measured",
      "n": 0.2359
     }

@@ -3,12 +3,12 @@ id: crafting/essences
 title: Essences: guaranteed mods (1.0)
 summary: Essence tiers (Lesser to Perfect), special essences and alloys, corrupting essences and its odds, 3-to-1.
 domain: crafting
-game_version: 1.0.0
+game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0031, S-0238, S-0263, S-0541]
-updated: 2026-12-22
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0031, S-0238, S-0263, S-0541, S-0576]
+updated: 2026-12-24
+reviewed: pending
 ---
 
 ## In short
@@ -29,8 +29,8 @@ Essence mods count as **Crafted Modifiers**, and an item can only have **one** (
 that got a Greater essence can't take a Perfect one unless that removes the first. The rune
 **Astrid's Creativity** (about 2 divines, limited to 1, takes a socket) allows one more on
 anything with a socket; later it can be replaced by another rune. Order: Greater essence (needs a Magic item), then
-Astrid's Creativity, then an Alloy or Perfect essence with a Crystallisation omen so it removes from the side you
-choose. A fractured mod is never the one removed. [S-0263] [S-0541]
+Astrid's Creativity, then an Alloy or Perfect essence, which removes from its own side when that side is full
+(see Steering). A fractured mod is never the one removed. [S-0263] [S-0541]
 
 Alloys also turn a spare mod into a finished one: slam a mod on the side with only locked mods, then target that side
 with the omen (one way of many). [S-0541]
@@ -68,13 +68,22 @@ with their own mod lists. [S-0031]
 
 ## Steering
 
-Omen of Sinistral / Dextral Crystallisation makes the mod an Alloy, Perfect or Corrupted
-essence removes a prefix / suffix (crafting/omens).
+**First look at the side the new mod goes on.** It needs a free place there, and the mod removed has to make one: [S-0576]
+
+| The side the new mod goes on | What can be removed | Omen of Crystallisation |
+|---|---|---|
+| full (3 mods) | only a mod of that side | not needed, don't pay for it |
+| has an open place | any mod, prefix or suffix | needed to choose: Sinistral removes a prefix, Dextral a suffix |
+
+So plan the order: fill that side first (cheap Exalted Orbs) and the other side is safe for nothing. Leave it open, with an omen for
+the other side, to turn a junk prefix into a new suffix, or the reverse. A fractured mod is never removed. Of n removable mods on a full
+side, each goes 1 time in n. `craft_plan.py` follows this and pays for an omen only when there is a choice.
+Examples: Essence of the Breach (a prefix) with three prefixes, or a Transcendent Alloy (a suffix on staves) with three suffixes, needs no omen.
 
 ## Pitfalls
 
-- A Perfect essence on a Rare with a mod you want can remove that mod; use a
-  Crystallisation omen or fracture the keeper first.
+- A Perfect essence on a Rare with a mod you want can remove that mod; fill the
+  side the new mod goes on, use a Crystallisation omen, or fracture the keeper first (Steering).
 - 1.0 made Essence of the Breach's quality mod fractured (permanent).
 
 ## Open questions

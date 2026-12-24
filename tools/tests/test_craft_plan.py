@@ -38,6 +38,22 @@ def cold(do: list[str] = FINISH) -> cp.Plan:
 
 
 @needs("client items")
+class OmenOnlyWhenThereIsAChoice(unittest.TestCase):
+    """A full side decides by itself what an alloy, essence or Exalted Orb can touch [crafting/essences]."""
+    OMEN = "Omen of Dextral Crystallisation"
+
+    def paid(self, others: list[str]) -> float:
+        has = ["+5 to Level of all Cold Spell Skills", *others]
+        return cp.Plan("Gelid Staff", 81, "rare", [f"Transcendent Alloy + {self.OMEN}"], ["increased Cast Speed"], has).run(200)[1][self.OMEN]
+
+    def test_full_suffixes_need_no_omen(self):
+        self.assertEqual(self.paid(["to Intelligence", "Critical Hit Chance for Spells", "increased Critical Spell Damage Bonus"]), 0)
+
+    def test_an_open_suffix_does(self):
+        self.assertEqual(self.paid(["to Intelligence", "increased Critical Spell Damage Bonus"]), 1)
+
+
+@needs("client items")
 class KnownCrafts(unittest.TestCase):
     def near(self, plan: cp.Plan, craft: str, material: str) -> None:
         chance, used = plan.run()

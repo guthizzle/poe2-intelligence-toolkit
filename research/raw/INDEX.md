@@ -318,3 +318,5 @@ full. A new capture you make yourself lands here in full; before sharing a copy,
 | R-0679 | [2026-12-24_web-secrets-search-1-0-1.md](2026-12-24_web-secrets-search-1-0-1.md) | community | 1.0.1 | sorted | No report of either item being obtained as of 2026-12-24. |
 | R-0680 | [2026-12-24_buyout-gold-fee.md](2026-12-24_buyout-gold-fee.md) | community | 1.0.0c | sorted | The buyer pays gold on every Instant Buyout: about 5,000 to 16,000 for an item level 76+ rare, whatever it asks. |
 | R-0681 | [2026-12-24_exchange-gold-fees.md](2026-12-24_exchange-gold-fees.md) | wiki | 1.0.1 | sorted | poe2db's Currency Exchange page: gold per unit for every tradable item; the rows used for crafting. |
+| R-0682 | [2026-12-24_crafted-mod-removal-rule.md](2026-12-24_crafted-mod-removal-rule.md) | chat | 1.0.1 | sorted | Full prefixes and a prefix essence: only a prefix can go, no omen needed. Open suffix, suffix essence: a prefix can go. |
+| R-0683 | [2026-12-24_staff-gold-fees.md](2026-12-24_staff-gold-fees.md) | community | 1.0.1 | sorted | Rare caster staves cost 36,000 to 79,000 gold each to buy, magic ones 12,000 to 19,000. |

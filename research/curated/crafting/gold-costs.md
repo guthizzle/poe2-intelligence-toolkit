@@ -6,22 +6,26 @@ domain: crafting
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0575]
+sources: [S-0575, S-0577]
 updated: 2026-12-24
 reviewed: pending
 ---
 
 ## In short
 
-Every purchase costs gold as well as currency, so count purchases, not only prices. A rare of item level 76+ bought by Instant
-Buyout charges roughly 10,000 gold, whatever it asks, so a craft that starts from 60 one-chaos rares costs about 600,000 gold.
+Every purchase costs gold as well as currency, so count purchases, not only prices. Bought by Instant Buyout, a rare
+ring charges roughly 10,000 gold, a magic staff 14,000 and a rare staff 58,000, whatever they ask, so 60 one-chaos rings cost about
+600,000 gold. [S-0575] [S-0577]
 Orbs are cheap in gold by comparison. Prefer crafts with few bought items when gold is short. [S-0575]
 
 ## Numbers
 
 | Bought | Gold each |
 |---|---|
-| Rare ring, item level 76+, Instant Buyout | 4,700 to 15,700 (middle about 10,000); other slots not published |
+| Rare ring, item level 76+, Instant Buyout | 4,700 to 15,700 (middle about 10,000) |
+| Rare caster staff, item level 81+ | 36,000 to 79,000 (middle about 58,000) [S-0577] |
+| Magic caster staff, item level 81+ | 12,000 to 19,000 [S-0577] |
+| Other slots | not published; read the fee on the listing |
 | Transmutation / Greater / Perfect | 50 / 150 / 450 |
 | Augmentation / Greater / Perfect | 20 / 60 / 180 |
 | Exalted or Regal / Greater / Perfect | 120 / 360 / 1,000 |

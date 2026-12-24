@@ -34,7 +34,7 @@ Sinistral means prefixes, Dextral means suffixes. Text below is the game's. [S-0
 | Orb of Annulment | Greater Annulment | removes two mods |
 | Orb of Annulment | Sinistral / Dextral Annulment | removes only a prefix / suffix |
 | Orb of Annulment | Light | removes only Desecrated mods |
-| Alloy, Perfect or Corrupted Essence | Sinistral / Dextral Crystallisation | the removed mod is a prefix / suffix |
+| Alloy, Perfect or Corrupted Essence | Sinistral / Dextral Crystallisation | the removed mod is a prefix / suffix; not needed when the side the new mod goes on is full (crafting/essences, Steering) |
 | Vaal Orb | Corruption | always changes the item |
 | Divine Orb | Blessed | rerolls only implicits |
 | Divine Orb (on a Rare) | Sanctification | Sanctifies: each mod x78% to x122%, then no more crafting |

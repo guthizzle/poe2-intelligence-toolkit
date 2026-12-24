@@ -97,7 +97,7 @@ worked out at 90%, beside 67.5% for the weapons. None of these uses basic Forgem
 
 **Lightning caster staff**: magic, item level 81+, +5 lightning spell levels and 70%+ spell crit (about 12 divines, only 14 listed).
 Greater Essence of Sorcery, one sinistral Greater Exalt for 43%+ of damage as extra, two Exalts, Sanguine Iron on the
-added prefix if it missed, then Astrid's Creativity, Omen of Dextral Crystallisation and a Transcendent Alloy. Crit
+added prefix if it missed, then Astrid's Creativity and a Transcendent Alloy (no omen: the suffixes are full). Crit
 survives 2 times in 3. 41% of tries make the full staff (asks from 60). [S-0541]
 
 **Sacred Focus**: magic with +1 all spell levels (about 1 divine). Greater Essence of Seeking, two sinistral Greater Exalts for

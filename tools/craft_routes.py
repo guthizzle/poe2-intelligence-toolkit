@@ -25,7 +25,8 @@ have one with 90% chance. --miss: what an item with the wrong mod fractured stil
 Rules used: an Orb of Annulment leaves a magic item magic, so Augmentation works on it even with no mods left; Transmutation
 needs a normal item. The second part is read from the orbs' own text, not tested (crafting/currency).
 Limits: the Chaos route to the key mod is worked out, not simulated (a few percent off). No omens, essences, desecration or
-Forgemarks inside the routes. A bought magic item is taken to have a second, unwanted mod. Unknown weights give "unknown".
+Forgemarks inside the routes. Finish an essence or alloy step in craft_plan.py, which
+charges for an omen only when it changes something. A bought magic item is taken to have a second, unwanted mod. Unknown weights give "unknown".
 """
 from __future__ import annotations
 

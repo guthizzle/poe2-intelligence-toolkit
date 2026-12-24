@@ -14,8 +14,8 @@ reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ## In short
 
 **These slots are unproven, not ruled out**: only one to three recipes were tried in each, mostly against middling
-finished items. Popular bases sell to far more people, so work on those first. Of the recipes below, the closest is finishing a 155+ life, 90-109% resistance belt with Omen of
-Sinistral Crystallisation and a Sovereign Alloy, which breaks even because such belts already cost 1 to 1.6 divines. For
+finished items. Popular bases sell to far more people, so work on those first. Of the recipes below, the closest is finishing a 155+ life, 90-109% resistance belt with a
+Sovereign Alloy (no omen when all three prefixes are on), which breaks even because such belts already cost 1 to 1.6 divines. For
 money within the hour, roll **tablets**, not gear. Calculated from 22 December asks, not tried in game. [S-0542]
 
 ## Recipes tried
