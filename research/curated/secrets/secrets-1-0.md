@@ -6,7 +6,7 @@ domain: secrets
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581, S-0582, S-0583, S-0584, S-0585, S-0586, S-0587]
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580, S-0581, S-0582, S-0583, S-0584, S-0585, S-0586, S-0587, S-0588]
 updated: 2026-12-24
 reviewed: pending
 ---
@@ -117,22 +117,19 @@ room with Hinekora, Navali and the exchange object [S-0011, S-0510, S-0513].
 Evidence: poe2wiki (since 2026-12-15), a poe2db player note and three video titles. Makoto has 309
 listings and 67 ladder wearers on 2026-12-24 [S-0574]. 1.0.1 changed nothing here [S-0573]. It can't be chanced [S-0005].
 
-## 5. Sacred Flame exchange (exchange 5). Unsolved
-Sacred Flame drops from the Arbiter of Ash. The slot takes a 2x3 sceptre; the only output the client
-names, Edge of Confluence, is attached to no slot and drops normally, so the output is unproven.
-In 1.0.0c exchanges 5 and 6 shared one storage grid; 1.0.1 split them, so that is no longer a reason to look for
-one forge [S-0572]. Exchange 5's slots and every candidate area are unchanged in 1.0.1, and no new object in the
-client takes items [S-0572, S-0573]. No report anywhere [S-0513].
-Best answer: the Burning Monolith (the Arbiter's arena), theory. Its effects all use the Arbiter's
-internal name, matching exchange 5's red-claw screen art, and a room opens after the Arbiter dies.
-Lore names Orbala and Garukhan (Edge of Confluence) [S-0510, S-0516].
-In-game test:
+## 5. Sacred Flame exchange (exchange 5). Unsolved, place unknown
+Sacred Flame (one-hand sceptre) drops from the Arbiter of Ash. The output the client names is Edge of Confluence, a
+two-hand sword that fits the 2x4 output slot and, like Makoto, also drops normally [S-0572, S-0588]. No off switch
+[S-0586]. The client builds no room or object for it, so it is server-placed, as Makoto's statue was [S-0588].
+"The Fourth Edict" in the Burning Monolith is only the fight starter, not an exchange [S-0588].
+Best answer, inference (about 10-15% each): the input's home, the Burning Monolith, or the output's lore, Orbala's
+Crossing or Confluence (Edge of Confluence's flavour is about Orbala) [S-0510, S-0516, S-0588].
+In-game test (cheapest first):
 1. Wield Sacred Flame, with a spare in your inventory.
-2. Kill the Arbiter of Ash. Check the arena, then the room that opens after the kill, for a
+2. Run Orbala's Crossing, then Confluence. Kill the boss, then sweep the boss room and any statue or shrine for a
    target or a reaction line.
-3. If nothing, try Orbala's Crossing, then Trial of the Sekhemas floor 4, then Confluence.
-4. Insert the sceptre and record the output. Carry Elysium too: exchange 7 reuses exchange 5's screen
-   art, so one place may open both (inference).
+3. Then the Burning Monolith: after the kill, check the arena and the room that opens.
+4. Pass: an exchange window opens. Insert the sceptre and record the output.
 
 ## 6. Four uniques to Coalesced Essence to Kalandra's blade (exchange 6). Unsolved, rebuilt in 1.0.1
 No one has made Coalesced Essence or Echo of Kalandra (0 listings and 0 of 124,056 indexed characters on
