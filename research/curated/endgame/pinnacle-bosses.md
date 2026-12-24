@@ -6,8 +6,8 @@ domain: endgame
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0045, S-0235]
-updated: 2026-12-22
+sources: [S-0045, S-0235, S-0589]
+updated: 2026-12-24
 reviewed: 2026-12-22 by Claude (separate session, not the owner)
 ---
 
@@ -25,7 +25,7 @@ gives **3 points** in that mechanic's atlas tree (was 6; Expedition unchanged). 
 |---|---|---|
 | The Arbiter of Ash | Fortress, The Burning Monolith (area level 74) | Faded, Ancient and Weathered Crisis Fragments from the Copper, Iron and Stone Citadels (T15+ maps) |
 | Arbiter of Divinity | Fortress, The Origin Tower (79) | Origin Core: Origin Spark (Phyx, Sentinel of the Spark, **Patriarch Halls**) + Origin Cradle (Phya, Sentinel of the Cradle, **Matriarch Halls**), combined in the Origin Tower |
-| Xesht, We That Are One | Breach, Twisted Domain (79) | Breachstone (grow splinters into one at the Genesis Tree); quest key Breachlord Sac goes to the Dreamer |
+| Xesht, We That Are One | Breach, Twisted Domain (79) | **Breachlord Sac**, given to the Dreamer in the Monastery of the Keepers; tradeable (the Breachstone is a different, cheaper item) [S-0589] |
 | The King in the Mists | Ritual, Crux of Nothingness (80) | An Audience with the King, via the Realmgate |
 | The Bodach | Ritual, Caer Tarth (79) | **Rite of the Nameless**: 5 Call of the Shadows on the effigy (quest: Head of the King + five quest pieces) |
 | Kosis, The Revelation | Delirium | complete a Simulacrum (Simulacrum Splinters, or a fog bank at 100% deliriousness: endgame/delirium) |
