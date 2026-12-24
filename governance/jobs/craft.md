@@ -23,6 +23,8 @@
 - Every craft tool assumes the same sale: every result sells, at 0.675 of its ask (`SOLD_AT` in `tools/sale_pace.py`, a
   judgement). Say so with any profit, and where it stops paying: `ev` prints the share of the ask at which it breaks even.
 - Give the cost of a try, the chance, the expected profit and the chance of going broke together, never profit alone.
+- Count gold (`crafting/gold-costs`): put the total for a batch in its steps, before the first purchase, and prefer few bought items
+  (owner, 2026-12-24). No craft tool counts it yet.
 - Before calling a craft a loss, price its near misses with `--worth`: an item with two of three good mods still sells
   (owner, 2026-12-24). An old "loses" verdict that counted misses as nothing has to be rerun.
 - Before calling a slot unprofitable, cost its best-selling item with `craft_routes.py`, all routes (owner, 2026-12-23).
