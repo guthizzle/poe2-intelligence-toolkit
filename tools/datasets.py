@@ -109,6 +109,28 @@ def stamp(folder: Path | str, sources: list[Path | str] | None = None, add: bool
                                 encoding="utf-8", newline="\n")
 
 
+def renew() -> str:
+    """The command that brings this copy's own game tables to the pins: your saved ones when there are any, else built here."""
+    import paths
+    return "python tools/setup_toolkit.py" + ("" if paths.private("tables.tar.gz").exists() else " --rebuild")
+
+
+def old_tables() -> list[str]:
+    """Tables Git leaves out that were built from an older pin: merging main moves the pins and not these."""
+    out, now = [], pins()
+    for folder in sorted(p for p in DATA.iterdir() if p.is_dir() and p.name not in OWN_CHECK | DATED):
+        was = read(folder) if files(folder) else {}
+        old = [s for s in was.get("built_from", []) if (m := PIN.fullmatch(s)) and now.get(m[1], m[2]) != m[2] and s not in was.get("keeps_older", {})]
+        if old and not in_git(folder):
+            out.append(folder.name)
+    return out
+
+
+def in_git(folder: Path) -> bool:
+    """False for a table this copy keeps out of Git."""
+    return subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", f"data/{folder.name}/{STAMP}"], capture_output=True).returncode != 0
+
+
 def problems() -> list[str]:
     """Datasets whose files or source don't match their stamp. One that isn't here at all is skipped."""
     out, now = [], pins()
@@ -126,15 +148,15 @@ def problems() -> list[str]:
                        f"data/{folder.name}. After new source data, {rebuild}. After a deliberate hand fix: "
                        f"python tools/datasets.py stamp data/{folder.name}")
         # A dataset you added to a copy that keeps it out of Git: its captures aren't in that copy either.
-        ignored = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", f"{where}/{STAMP}"], capture_output=True)
-        tracked = ignored.returncode != 0
+        tracked = in_git(folder)
         stays = was.get("keeps_older", {})
         for source in was["built_from"]:
             m = PIN.fullmatch(source)
             if m and m[1] not in now:
                 out.append(f"{where}: built_from names {source}, but vendor/ has no pin called {m[1]}")
             elif m and now[m[1]] != m[2] and source not in stays and folder.name not in DATED:
-                out.append(f"{where}: built from {source}, but the pin is now {now[m[1]]}; {rebuild}, or say why it stays: "
+                out.append(f"{where}: built from {source}, but the pin is now {now[m[1]]}; "
+                           f"{rebuild if tracked else 'load or build the new ones with: ' + renew()}, or say why it stays: "
                            f'"keeps_older": {{"{source}": "<reason>"}} in {where}/{STAMP}')
             elif not m and tracked and not (RAW / source.removeprefix("raw/")).is_file():
                 out.append(f"{where}: built_from names {source}, which is not in research/raw/; {rebuild}")

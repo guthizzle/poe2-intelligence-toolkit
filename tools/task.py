@@ -42,6 +42,7 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
+import datasets  # noqa: E402
 import gaps  # noqa: E402
 import paths  # noqa: E402
 import private_check  # noqa: E402
@@ -233,6 +234,8 @@ def start(a) -> int:
     if not os.environ.get("POE2_UPDATED"):
         print(update(), flush=True)  # then run the updated tools, not the ones already loaded here
         return subprocess.run([sys.executable, __file__, "start", a.kind, job], env={**os.environ, "POE2_UPDATED": "1", "POE2_LOG": "0"}).returncode
+    if old := datasets.old_tables():
+        print(f"WARNING: main moved on, but this copy's game tables are from before: {', '.join(old)}. Run now: {datasets.renew()}")
     pob = prepare_pob() if a.kind == "build" else None
     open_job = current()
     if open_job:

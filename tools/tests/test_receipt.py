@@ -212,6 +212,11 @@ class Start(Case):
         self.start("craft")
         self.assertEqual(self.run_task("finish", "build", str(self.file), "--skip", "saved=t", "--gaps", "none")[0], 2)
 
+    def test_a_start_says_when_the_game_tables_are_older_than_the_pins(self):
+        for old in (["uniques"], []):
+            with mock.patch.object(task.datasets, "old_tables", lambda: old):
+                self.assertEqual("setup_toolkit.py" in self.start(), bool(old))
+
     def test_updates_unless_git_refuses(self):
         self.version |= {"behind": 2, "rules": ["CLAUDE.md"]}
         for answer in ("", None):  # None: main changed a file edited here, or this copy has commits of its own

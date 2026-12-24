@@ -18,7 +18,8 @@ You need Python 3.11 or newer and git.
 5. Optional, to measure builds: `python tools/setup_toolkit.py --engine` (Linux or macOS with make and a C compiler).
 
 Run step 3 again at any time: it skips what is done. It never overwrites a table that is kept in Git or a file in your
-private folder. After moving the Path of Building pin (`python tools/pob_sync.py --update`), add `--rebuild`.
+private folder. Merging main can move the pins but not your tables: `task.py start` then warns, and step 3 brings them up
+to date (`--rebuild` when your private folder has no saved tables). After moving the Path of Building pin (`python tools/pob_sync.py --update`), add `--rebuild`.
 
 ## Your own fuller tables
 
