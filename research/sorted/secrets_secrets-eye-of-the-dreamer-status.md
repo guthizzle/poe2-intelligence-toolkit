@@ -1,0 +1,17 @@
+---
+id: S-0580
+title: Eye of the Dreamer, enabled or not in 1.0.1
+summary: Eye of the Dreamer lacks gold price and stash slot; the gift line didn't show in game; probably not enabled in 1.0.1.
+domain: secrets
+from: [R-0689]
+confidence: likely
+status: open
+game_version: 1.0.1
+---
+
+## Claims
+
+- Eye of the Dreamer has no gold price and no unique stash slot, unlike Makoto and Hinekora's Will. (1.0.1) [R-0689]
+- The Eye must be carried, not worn, for the Dreamer's callout. (1.0.1) [R-0689]
+- With every Breach quest step done, the gift line did not show; the book is not a gate. Best reading: the
+  exchange is not switched on in 1.0.1 (inference, about 75%). (1.0.1) [R-0689]

@@ -6,7 +6,7 @@ domain: secrets
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579]
+sources: [S-0005, S-0010, S-0011, S-0012, S-0013, S-0014, S-0015, S-0016, S-0017, S-0232, S-0500, S-0505, S-0510, S-0513, S-0514, S-0516, S-0568, S-0572, S-0573, S-0574, S-0578, S-0579, S-0580]
 updated: 2026-12-24
 reviewed: pending
 ---
@@ -61,9 +61,12 @@ for the damage: film ten seconds of the swarm on one boss with no flat added att
 ring that has it. No visible life loss in the first and some in the second confirms the reading.
 
 ## 2. Eye of Chayula to Eye of the Dreamer (exchange 2). Unsolved (client chain likely)
+**Probably not switched on in 1.0.1** (inference, about 75%): Eye of the Dreamer has no gold price and no
+stash slot, unlike Makoto and Hinekora's Will, and a player who did every step below on 2026-12-24 never got
+the gift line [S-0580]. Carry the Eye in the bag: worn, the Dreamer doesn't react.
 Nobody has shown Eye of the Dreamer (no listing, no ladder wearer). One player heard Chayula's extra
 lines with the amulet but got nothing, and called it bugged; they may have missed step 6. The client
-gives the full gate chain [S-0510, S-0513, S-0011, S-0578, S-0579]:
+gives the full gate chain [S-0510, S-0513, S-0011, S-0578, S-0579, S-0580]:
 1. Atlas Breach: kill Esh and Tul. This removes the blockers on the Monastery of the Keepers back
    door. The quest can't reach Xesht without it.
 2. Give the Breachlord Sac to the Dreamer. The **Mysterious Acolyte** in the back room talks only while
