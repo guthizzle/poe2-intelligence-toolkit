@@ -12,7 +12,8 @@ other drafts of the same call: each becomes the real number everywhere. A curate
 before either pushes, which is what `merge` is for. It needs your work committed. Landed raw entries are never changed.
 --file copies a source's data file (.jsonl, .tsv...) in beside the raw entries.
 
-It writes what you wrote: whether a claim is right, and that a sorted note covers its source, stays your job
+Only what changes what an agent would build, craft, price or play belongs here (governance/pipeline.md, step 0).
+It writes what you wrote: whether that holds, whether a claim is right, and that a sorted note covers its source, stays your job
 (governance/pipeline.md). Then run tools/check.py. Exit code 1 when a draft is refused, and then nothing is written. Stdlib only.
 """
 from __future__ import annotations

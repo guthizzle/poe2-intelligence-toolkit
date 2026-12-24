@@ -31,8 +31,10 @@ A tool's WARNING that this copy is behind main means: merge main before you rely
   `unavailable` means it can't be read here, not that it doesn't exist.
 - PoE2 changes every patch: every fact carries a `game_version`. A new patch follows `governance/new-patch.md` and
   marks its pages `stale`. Never present a stale page as current.
-- Going to the web for game data is a gap: log it in the same session with `python tools/gaps.py log` (`gaps/README.md`).
-  A missing area is work: fill a small one, report a big one as a "Library gap" with a `status.md` line.
+- **The library holds only what changes what an agent would build, craft, price or play** (decision 0032). Can't name that
+  change? Then it is no page: it stays in the log or your private notes, and that is a finished job.
+- Log every web lookup of game data in the same session: `python tools/gaps.py log` (`gaps/README.md`). Where the missing data
+  passes that test, fill a small area and report a big one as a "Library gap" with a `status.md` line.
 
 ## Where things go
 
@@ -46,7 +48,7 @@ The command picks the place, so never choose one or save these by hand. `python 
 | A job's log and receipt | `task.py start` and `finish` do it | private folder |
 | A build, its guide, post-mortem or test results | `--out` into the private `builds/`, `ledgers/postmortems/` or `tests/` | private folder |
 | Game tables | `python tools/setup_toolkit.py` | this copy; Git ignores them |
-| Game knowledge for everyone: library pages, a combo or PoB correction worth sharing | `python tools/land.py`, `python tools/ledger.py share <id>` | Git, pushed to main |
+| Game knowledge that changes a build, craft, price or play: library pages, a combo or PoB correction worth sharing | `python tools/land.py`, `python tools/ledger.py share <id>` | Git, pushed to main |
 | Tools, tests, rules, decisions | edit them | Git, pushed to main |
 
 Nothing in the private folder needs a commit: it is saved once the command says so. `python tools/check.py`
@@ -77,7 +79,7 @@ fails when private data is about to go into Git (`tools/private_check.py`, decis
 - **Structural or policy choices** get a record in `decisions/`: `accepted` only when the owner confirmed it (say where), `working` when
   in force without that, `proposed` when not in force (decision 0021).
 - **Sub-projects** live in `projects/<slug>/`, start from `projects/_template/`, name library ids in `refs.md` and never copy
-  library content. What they find out goes back through the pipeline.
+  library content. What they find out that passes the library's test goes back through the pipeline.
 - **Path of Building** is pinned in `vendor/pob-poe2.lock` (`python tools/pob_sync.py`). Its files are huge: search for the name and
   read that block. Facts from it land raw as `pob-data` with the commit. Datasets in `data/` are built by tools, not by hand.
 - `status.md` holds only work waiting on someone. Templates for every file type: `governance/templates/`.

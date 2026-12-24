@@ -81,12 +81,17 @@ class ToolGaps(Case):
         with self.assertRaises(SystemExit):
             self.call(gaps.main, *look)  # a new gap needs to say where its data belongs
         self.assertIn("1  G-made-up (open) -> data/x: y", self.call(gaps.main, *look, "--target", "data/x", "--summary", "y")[1])
-        self.assertIn("2  G-made-up (BUILD IT)", self.call(gaps.main, *look)[1])
+        self.assertIn("2  G-made-up (FILL OR CLOSE)", self.call(gaps.main, *look)[1])
         self.assertEqual(len(list((self.dir / "private" / "web-gaps").iterdir())), 2)
         self.call(gaps.main, "close", "G-made-up", "--pr", "9")
         self.assertNotIn("G-made-up", self.call(gaps.main, "list")[1])
         self.assertIn("closed, fixed in PR 9", self.call(gaps.main, "list", "--closed")[1])
-        self.assertIn("3  G-made-up (BUILD IT)", self.call(gaps.main, *look)[1])
+        self.assertIn("3  G-made-up (FILL OR CLOSE)", self.call(gaps.main, *look)[1])
+
+    def test_a_lookup_no_job_depends_on_never_turns_into_work(self):
+        look = ("log", "G-trivia", "--what", "x", "--source", "https://example.com", "--had", "missing")
+        self.call(gaps.main, *look, "--target", "private", "--summary", "y")
+        self.assertIn("2  G-trivia (open) -> private: y", self.call(gaps.main, *look)[1])
 
 
 class Finish(Case):

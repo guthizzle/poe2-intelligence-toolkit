@@ -37,3 +37,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0029 | [0029-one-command-per-kind-of-data.md](0029-one-command-per-kind-of-data.md) | accepted | tools/get.py has a command for each kind of data; setup runs them all; fetch_data offers them to agents. |
 | 0030 | [0030-data-in-databases.md](0030-data-in-databases.md) | accepted | Game tables are read from db/game.sqlite through tools/db.py; pages of the library, docs and code stay text. |
 | 0031 | [0031-saved-records-in-a-database.md](0031-saved-records-in-a-database.md) | accepted | db/records.sqlite reads in every save of the private folder; a changed or vanished row is kept and reported. |
+| 0032 | [0032-library-holds-what-changes-play.md](0032-library-holds-what-changes-play.md) | accepted | A finding goes in the library only if it changes what an agent would build, craft, price or play. |

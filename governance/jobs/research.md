@@ -18,10 +18,12 @@
 ## Rules
 
 - Library first. Then the web, only to confirm or fill a gap, and every web lookup of game data is logged in the same session
-  (`gaps/README.md`). Filling a gap that was looked up twice beats fetching it again.
+  (`gaps/README.md`).
+- **Does it change what an agent would build, craft, price or play?** Only then does it go in the library. Most answers don't
+  need a page: give the answer, leave the lookup in the log, and finish.
 - **Pipeline:** land the source raw, sort its claims, then curate (`governance/pipeline.md`, `review.md`). New pages go in as
-  `reviewed: pending`. Raw entries never change. Small gap: fill it now. Big one: a `status.md` line and a "Library gap"
-  report to whoever started you.
+  `reviewed: pending`. Raw entries never change. A gap that passes the test: fill a small one now; a big
+  one gets a `status.md` line and a "Library gap" report to whoever started you.
 - Where the library and your memory or the web disagree, the library wins until a new source is landed raw. Report it.
 - **Proof, not guesses:** a lead isn't an answer until it is shown. Mark inference, never invent a number, and write
   `unknown` only after saying where you looked.
@@ -32,4 +34,5 @@
 
 ## Save what you learned
 
-The library page is the result. Name its id, the raw entries and any gap you filled in `finish --saved`.
+The answer is the result: `finish research "<result in a line>" --run "<command>" --skip saved="changes no build, craft, price or play"`.
+Did it pass the test? Then finish with the library page, and name the raw entries and the gap it filled in `--saved`.

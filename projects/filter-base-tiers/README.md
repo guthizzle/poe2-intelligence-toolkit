@@ -21,7 +21,7 @@ of NeverSink's fixed lists, and produce a filter FilterBlade can load.
   repeated in `[[0800]]` unidentified mod tier, `[[1100]]` normal/magic crafting
   and `[[1500]]` rare gear rules, so the tool rewrites every copy.
 - Jewellery: 5 / 9 / 19 bases (j1..j3), same sections.
-- `[[0700]]` economy crafting bases are separate, hand-picked lists (not touched).
+- `[[0700]]` economy crafting bases are separate lists (not touched).
 - Runeforged (Verisium) bases are in no list.
 
 ## Usage file

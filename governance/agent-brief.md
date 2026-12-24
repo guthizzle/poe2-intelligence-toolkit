@@ -28,10 +28,12 @@ PoE2 rule (from this toolkit's governance/agent-brief.md):
 2. A new PoE2 job starts with `python tools/task.py start <build|craft|price|research> "<the job>"` and ends with
    `python tools/task.py finish <kind> ...`, whose receipt line goes beside the result. Without one, call the result unchecked.
 3. Doing one part of a job someone else started? Don't start or finish it. Read `governance/jobs/<kind>.md` for its tools and
-   rules, and give back your result with the ids it rests on and anything you found that a later job should know.
+   rules, and give back your result with the ids it rests on and anything else that would change
+   what someone builds, crafts, prices or plays.
 4. One question: `python tools/ask.py`, or `python tools/find.py "<question>"`. Give each claim its id, and pass on labels such
    as unreviewed, unverified or stale. Never invent a number.
 5. Save with the toolkit's commands, which pick the place (`CLAUDE.md`, "Where things go"): what you learn, builds, prices and
-   verdicts go to the private folder and need no commit. Git takes only tools, rules and game knowledge that name nobody.
+   verdicts go to the private folder and need no commit. Git takes only tools, rules and
+   game knowledge that changes what someone would build, craft, price or play. Nothing in it names anybody.
 6. If you start another agent, paste this whole block into its prompt.
 <!-- brief:end -->

@@ -20,9 +20,10 @@ python tools/gaps.py tool mana_fix.py --needed "count the mana a crossbow shot c
 
 ## When data is missing
 
-The harness should answer PoE2 questions from local data. Each time an agent
-has to go to the web for data, that is a gap. Gaps are logged so that
-repeated trips turn into work items instead of being repeated forever.
+Each time an agent has to go to the web for game data, it logs the lookup. The
+log is private and costs nothing. It doesn't mean the data belongs in the
+library: that takes data that changes what an agent would build, craft, price
+or play (`governance/pipeline.md`, step 0).
 
 ### Rule
 
@@ -36,17 +37,17 @@ repeated trips turn into work items instead of being repeated forever.
    ```
 
    Reuse an existing gap id from `python tools/gaps.py list` where one fits. A new
-   gap also needs `--target` (where the data should live locally) and
-   `--summary`. One row per kind of data per task, not per URL: ten poe2db
+   gap also needs `--summary` and `--target`: where the data should live locally, or
+   `private` when no build, craft, price or play depends on it. One row per kind of data per task, not per URL: ten poe2db
    unique pages in one task are one `G-unique-item-text` row naming them.
 3. **`--had`** says what the harness had:
    `missing` (nothing local), `incomplete` (local data lacks this item or
    field), `stale` (local data is older than the game version), `not-used`
    (it was local, the agent didn't find it: fix the index or the summary that
    hid it), `unknown`.
-4. Like tool gaps, lookups go to the private folder, not Git. A gap with **2 or more lookups** is marked `BUILD IT` in
-   `python tools/gaps.py list`.
-5. **Closing a gap:** build the data (land raw first, per `governance/pipeline.md`), then
+4. Like tool gaps, lookups go to the private folder, not Git. A gap with **2 or more lookups** is marked `FILL OR CLOSE` in
+   `python tools/gaps.py list`: fill it if it passes that test, close it with the reason if not. One marked `private` is left alone.
+5. **Closing a gap:** fill it (land raw first, per `governance/pipeline.md`), then
    `python tools/gaps.py close G-<slug> --pr <number>`, or `--why "<reason>"` when it won't be held here. A later lookup opens it
    again. `list --closed` shows what was built or decided.
 

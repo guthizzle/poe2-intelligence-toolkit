@@ -11,7 +11,7 @@
       also says where the job's time went (tools/runlog.py)
   python tools/task.py finish craft "<result in a line>" --run "craft_profit.py ev <id>" --saved ...
   python tools/task.py finish price "<result in a line>" --run "prices.py show <item>" --saved ...
-  python tools/task.py finish research <library page> [more pages] --saved ...   or, without a page: "<result in a line>" --run "<command>"
+  python tools/task.py finish research "<result in a line>" --run "<command>"   or, when it earned a library page: <library page> [more pages] --saved ...
       for these the proof is toolkit commands whose output can be compared later
   python tools/task.py verify <build file | receipt>
       runs a receipt again and prints every difference
@@ -62,11 +62,11 @@ PROOF: dict[str, dict[str, tuple[str, ...]]] = {
     "research": {"find.py": (), "check.py": (), "ask.py": (), "mechanic.py": ()},
 }
 FINISH = {"build": "\"<file.xml>\"", "craft": "\"<result in a line>\" --run \"<command>\"", "price": "\"<result in a line>\" --run \"<command>\"",
-          "research": "<library page>"}
+          "research": "\"<result in a line>\" --run \"<command>\""}
 JOBS = ROOT / "governance" / "jobs"      # one page of tools and rules for each kind
 CURRENT = ROOT / "local" / "job.json"   # the job this copy is on
 STEPS = {"started": "start the job, to see what is already known: python tools/task.py start {kind} \"<the job>\"",
-         "saved": "say what later jobs can reuse: --saved <ids>, or --skip saved=\"<why nothing>\"",
+         "saved": "say what would change a later build, craft, price or play: --saved <ids>, or --skip saved=\"<why nothing>\"",
          "method": "say what the shared search couldn't do, because your own scripts tried {evals:,} changes in PoB: "
                    "python tools/task.py own-method \"<tool>\" --limit \"<why>\"",
          "gaps": "say where the toolkit fell short: python tools/gaps.py tool <tool> --needed \"...\" --instead \"...\" --minutes <lost>, "
@@ -246,7 +246,7 @@ def start(a) -> int:
     CURRENT.write_text(json.dumps({"id": row["id"]}), encoding="utf-8")
     for title, rows, none in (
             ("Past verdicts and checked combinations", past_verdicts(job), "none share its words. That is not approval."),
-            ("Library (open one: python tools/find.py --open <ref>)", library(job), "nothing fits. Try the game's own terms before calling it a gap."),
+            ("Library (open one: python tools/find.py --open <ref>)", library(job), "nothing fits. Try the game's own terms first."),
             ("Earlier results", done, "none saved here."),
             ("Measured in earlier jobs (a number, not a verdict)", runlog.measured_before(words(job), words), ""),
             ("Known tool gaps (report one again if it costs you time too)", known_gaps(a.kind), "")):

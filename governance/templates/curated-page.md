@@ -13,7 +13,7 @@ reviewed: YYYY-MM-DD by <who>
 
 ## In short
 
-<the answer an agent needs, 2-5 lines>
+<the answer an agent needs, 2-5 lines, and what it changes in a build, craft, price or play>
 
 ## How it works
 

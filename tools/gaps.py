@@ -13,15 +13,16 @@ A report about the same tool in much the same words counts as the same gap; --sa
 a gap was closed opens it again. Reports go to the private folder (tools/paths.py), so nobody needs a commit to file one:
 name no person in them. `task.py finish` asks for them and `task.py own-method` files one.
 
-WEB LOOKUPS: every time an agent fetches game data from the web (poe2db, poe.ninja, official notes...) that the toolkit
-should hold itself, it logs that against a gap:
+WEB LOOKUPS: every time an agent fetches game data from the web (poe2db, poe.ninja, official notes...) it
+logs that against a gap:
 
   python tools/gaps.py log G-<slug> --what "..." --source URL --had missing \\
       [--target "data/..." --summary "..."]     (both for a gap not in the list yet)
   python tools/gaps.py close G-<slug> --pr 210  or --why "<why it won't be held here>"
 
-A gap looked up REPEAT_AT times or more is marked in the list: build the data instead of fetching it again. A lookup after
-a gap was closed opens it again.
+The log is private, and logging is all most lookups need. The library takes only data that changes what an agent would build,
+craft, price or play: --target private says a gap's data doesn't. Any other gap looked up REPEAT_AT times or more is marked
+in the list: fill it, or close it with the reason. A lookup after a gap was closed opens it again.
 """
 from __future__ import annotations
 
@@ -84,7 +85,7 @@ def log(gap: str, what: str, source: str, had: str, version: str, by: str | None
     if not GAP_ID.match(gap):
         raise SystemExit("gap id must look like G-<slug>")
     if gap not in web_gaps() and not (target and summary):
-        raise SystemExit(f"{gap} is a new gap: pass --target (where the data belongs) and --summary")
+        raise SystemExit(f"{gap} is a new gap: pass --summary, and --target: where the data belongs, or private when no build, craft, price or play depends on it")
     _file("web-gaps", {"id": gap, "what": what, "source": source, "had": had, "version": version, "by": by,
                        **({"target": target} if target else {}), **({"summary": summary} if summary else {})})
     return web_gaps()[gap]
@@ -92,7 +93,7 @@ def log(gap: str, what: str, source: str, had: str, version: str, by: str | None
 
 def shown_web(g: dict) -> str:
     n = len(g["lookups"])
-    state = f"closed, {g['closed']}" if g["closed"] else "BUILD IT" if n >= REPEAT_AT else "open"
+    state = f"closed, {g['closed']}" if g["closed"] else "FILL OR CLOSE" if n >= REPEAT_AT and g["target"] != "private" else "open"
     return f"{n:>3}  {g['id']} ({state}) -> {g['target']}: {g['summary']}"
 
 
@@ -181,7 +182,7 @@ def main() -> int:
     lg.add_argument("--had", required=True, choices=sorted(HAD), help="what the toolkit had")
     lg.add_argument("--version", default="1.0.0", help="the game version the data is for")
     lg.add_argument("--by", help="the job; the one in progress if left out")
-    lg.add_argument("--target", help="where the data belongs, for a new gap")
+    lg.add_argument("--target", help="for a new gap: where the data belongs, or private when no build, craft, price or play depends on it")
     lg.add_argument("--summary", help="what is missing, for a new gap")
     ls = sub.add_parser("list", help="every open gap")
     ls.add_argument("--closed", action="store_true", help="closed web gaps too: what was built or decided")

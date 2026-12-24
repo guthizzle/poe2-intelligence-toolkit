@@ -39,6 +39,8 @@ what was decided.
 
 ## Promotion checklist (sorted → curated)
 
+- [ ] It changes what an agent would build, craft, price or play, and the page
+      leaves out what doesn't (`pipeline.md`, step 0).
 - [ ] Every non-obvious statement cites a sorted id, and that note cites raw.
 - [ ] `game_version` matches the newest source used; older sources are flagged.
 - [ ] Conflicts in the sorted note are resolved on the page or listed under

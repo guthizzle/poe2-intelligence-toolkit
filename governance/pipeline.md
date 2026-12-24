@@ -3,6 +3,13 @@
 `python tools/land.py add <drafts>` does the filing in steps 1 to 3 (ids, file names, index rows, page counts), and
 `python tools/land.py merge` fixes ids that two branches both took. The content is yours.
 
+## 0. Does it belong?
+
+Finish this sentence first: "An agent that knows this would build, craft, price or play differently, because ...".
+If you can't, stop here: nothing is landed, and the finding stays in the lookup log or your private notes. How the
+toolkit's own sources work, history, trivia and names are the usual ones that stop. A page that passes carries only the
+parts that do (decision 0032).
+
 ## 1. Land raw (`research/raw/`)
 
 - One file per source capture: `YYYY-MM-DD_<short-slug>.md`, id `R-NNNN`.

@@ -12,7 +12,7 @@ GAME_DATA = {"keyword", "gem", "unique", "ascendancy", "passive", "base", "rune"
 TEXT = 6000             # characters of JSON one page of text may take
 NOT_CURRENT = "Not current: "
 MAIN = r"in-short$|numbers|pitfalls$|where-pob-|how-pob-"     # the sections of a mechanics page worth giving unasked
-GAP = "Try the game's own term. If the harness really lacks it, that is a library gap (gaps/README.md)."
+GAP = "Try the game's own term. If the harness really lacks it, log where you looked instead (gaps/README.md)."
 NOT_SEEN = "Something was missing from this copy, so this does not show that the harness lacks it."
 
 
