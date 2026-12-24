@@ -23,10 +23,6 @@
   "what": "where it rolls", "right": "both",
   "why": "The client marks these for every base of the jewel kind, Path of Building names jewels. That is the same set."
  },
- "ConquerorsSceptrePuppetMasterEffect1": {
-  "what": "only in Path of Building", "right": "client",
-  "why": "The client has it too, but for the tag 'scepter', which no base carries (sceptres carry 'sceptre'), so the harness leaves it out as unrollable."
- },
  "(ChaosNonAilment|Cold|Fire|Physical)DamageOverTimeMultiplierUber*": {
   "what": "only in Path of Building", "right": "client",
   "why": "Left over from the first game: no base carries the Shaper or Elder tags these need."

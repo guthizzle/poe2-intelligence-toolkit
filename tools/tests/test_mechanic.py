@@ -57,7 +57,7 @@ class Frenzy(unittest.TestCase):
 class Supports(unittest.TestCase):
     def test_spiral_volley(self):
         names = support_check.fits("Spiral Volley")
-        self.assertEqual(len(names), 237)  # Armour Break, Inexorable Critical and Frantic Rapid Attacks left in 1.0
+        self.assertEqual(len(names), 238)  # Path of Building added Break Posture in 0.28.0; Armour Break, Inexorable Critical and Frantic Rapid Attacks left in 1.0
         self.assertNotIn("Rapid Attacks I", support_check.fits("Spark"))
         with self.assertRaises(SystemExit):
             support_check.fits("Spiral Volleyball")

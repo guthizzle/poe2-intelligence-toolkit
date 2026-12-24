@@ -80,6 +80,18 @@ class NothingMatches(unittest.TestCase):
         self.assertEqual(self.ask("zzz"), "no item mod matches")
 
 
+class PatchedWeights(unittest.TestCase):
+    """1.0.1 made some modifiers more frequent and added two to sceptres, while the sites still showed the old weights."""
+    def test_a_weight_the_notes_changed_is_changed_once_and_says_so(self):
+        for (pool, family), (old, times) in mods.PATCHED.items():
+            for m in (m for m in mods.load(pool) if m["family"] == family and m["weight"] is not None):
+                self.assertEqual((m["weight"], m["weight_source"].endswith("x notes")), (old * times, True), m["id"])
+
+    def test_a_new_modifier_without_a_weight_does_not_hide_the_others_odds(self):
+        for m in (m for m in mods.load("sceptres") if m["family"] in mods.NEW):
+            self.assertIn(m["weight_source"], ("assumed", "poe2db", "coe"))
+
+
 class BuiltInQuality(unittest.TestCase):
     def fails(self, base, implicit):
         """What is wrong with a ring at 40% catalyst quality that already holds three prefixes."""

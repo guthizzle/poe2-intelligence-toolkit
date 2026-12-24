@@ -1,11 +1,11 @@
 ---
 id: D-item-bases
-title: Item bases, 1.0.0
-summary: Every 1.0.0 item base (2270): class, level, attributes, defences/damage, implicits, tags, mod pool.
-game_version: 1.0.0c
-rows: 2270
-source: R-0601 (RePoE client export 1.0.0.5.3) via tools/item_catalogue_build.py; decision 0006
-updated: 2026-12-23
+title: Item bases, 1.0.1
+summary: Every 1.0.1 item base (2300): class, level, attributes, defences/damage, implicits, tags, mod pool.
+game_version: 1.0.1
+rows: 2300
+source: R-0686 (RePoE client export 1.0.1.1.2) via tools/item_catalogue_build.py; decision 0006
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** `python tools/setup_toolkit.py` builds them on your machine from Path of Building

@@ -241,7 +241,7 @@ class Filter(unittest.TestCase):
         for args in ({"mechanics": ["poison"], "new_in_1_0": True}, {"text": "no modifier says this", "new_in_1_0": True}):
             out = uniques(**args)
             self.assertEqual(out["status"], "ok")
-            self.assertLessEqual({"Zalatl's Ire", "Gatecrasher"}, set(out["data"]["cannot_judge"]))
+            self.assertLessEqual({"Requiem", "Graveturn Bell"}, set(out["data"]["cannot_judge"]))
             self.assertIn("partial_data", codes(out))
 
     def test_bad_filters(self):

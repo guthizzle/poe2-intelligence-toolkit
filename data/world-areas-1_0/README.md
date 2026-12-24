@@ -1,11 +1,11 @@
 ---
 id: D-world-areas-1_0
-title: World areas, 1.0.0c
+title: World areas, 1.0.1
 summary: Every 1.0 client area (558): act, area level, kind, waypoint, bosses, connections, how hidden ones are reached.
-game_version: 1.0.0c
+game_version: 1.0.1
 rows: 558
-source: R-0560 (WorldAreas, dat-export 11785c7) and R-0521 (reach notes) via tools/client_tables.py
-updated: 2026-12-22
+source: R-0686 (WorldAreas, dat-export f583c80) and R-0521 (reach notes) via tools/client_tables.py
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** `python tools/setup_toolkit.py` builds them on your machine from Path of Building

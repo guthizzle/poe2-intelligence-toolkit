@@ -1,11 +1,11 @@
 ---
 id: D-passive-tree-diff-0_5-to-1_0
-title: Passive tree changes, 0.5 to 1.0.0
-summary: Every new, removed, changed and relinked passive node (main tree and ascendancies) from 0.5 to 1.0.0.
-game_version: 1.0.0
-rows: 1962
-source: tools/tree_diff.py on PoB data, vendor/pob-poe2.lock commit fe64d19f4060 (PoB 0.27.0)
-updated: 2026-12-23
+title: Passive tree changes, 0.5 to 1.0.1
+summary: Every new, removed, changed and relinked passive node (main tree and ascendancies) from 0.5 to 1.0.1.
+game_version: 1.0.1
+rows: 2013
+source: tools/tree_diff.py on PoB data, vendor/pob-poe2.lock commit b949cfcb0de8 (PoB 0.28.0)
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** First setup builds them, and `python tools/get.py tree_changes` does it again at any time.

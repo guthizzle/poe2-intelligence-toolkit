@@ -1,26 +1,26 @@
 ---
 id: D-uniques
-title: Unique items, 1.0.0
-summary: Every 1.0.0 unique (517): base, class, level, mods with ranges, flavour, 1.0 change vs 0.5. By name, slot, mechanic.
-game_version: 1.0.0
-rows: 517
-source: R-0048 (poe2db snapshot 2026-12-19; first build R-0008, 2026-12-11) via tools/uniques_build.py; 0.5 side from vendor/pob-poe2-old.lock (PoB 0.25.0); checked against vendor/pob-poe2.lock and R-0370; corrected from R-0090
-updated: 2026-12-23
+title: Unique items, 1.0.1
+summary: Every 1.0.1 unique (526): base, class, level, mods with ranges, flavour, 1.0 change vs 0.5. By name, slot, mechanic.
+game_version: 1.0.1
+rows: 526
+source: R-0685 (poe2db snapshot 2026-12-24; first build R-0008, 2026-12-11) via tools/uniques_build.py; 0.5 side from vendor/pob-poe2-old.lock (PoB 0.25.0); checked against vendor/pob-poe2.lock and R-0370; corrected from R-0090
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** `python tools/setup_toolkit.py` builds them on your machine from Path of Building
 > ([governance/setup.md](../../governance/setup.md)). Counts, sources and samples on this page describe the fuller build from client data;
 > a Path of Building build has slightly fewer rows, and mod weights are mostly unknown in it.
 
-**Sources.** The text comes from poe2db.tw (captured 2026-12-19) and every unique
+**Sources.** The text comes from poe2db.tw (captured 2026-12-24, after 1.0.1) and every unique
 was then checked against the current Path of Building, which has the 1.0 uniques.
 Where poe2db was wrong it is corrected here from the official 1.0.0 notes, or
 where Path of Building and copies listed on poe.ninja both say otherwise.
 [source-differences.md](source-differences.md) lists every correction and every
 difference left, with the reason.
 
-**Not published.** Nobody has published modifiers for Gatecrasher, Graveturn
-Bell, Requiem, Silver Wolves Heirloom and Zalatl's Ire. They are in the client,
+**Not published.** Nobody has published modifiers for Graveturn Bell, Requiem
+and Silver Wolves Heirloom. They are in the client,
 and no source, including poe.ninja's listings, shows what they do.
 
 ## Find a unique without loading the set

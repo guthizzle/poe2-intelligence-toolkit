@@ -1,11 +1,11 @@
 ---
 id: D-passives-1_0
-title: Main-tree passives, 1.0.0
+title: Main-tree passives, 1.0.1
 summary: Full text of every 1.0 main-tree passive (keystones, notables, small, quest rewards), its ids and the emotions that anoint it.
-game_version: 1.0.0
-rows: 2029
-source: tools/passives_build.py on PoB 0.27.0 (fe64d19f4060), src/TreeData/1_0/tree.lua
-updated: 2026-12-23
+game_version: 1.0.1
+rows: 2040
+source: tools/passives_build.py on PoB 0.28.0 (b949cfcb0de8), src/TreeData/1_0/tree.lua
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** `python tools/setup_toolkit.py` builds them on your machine from Path of Building

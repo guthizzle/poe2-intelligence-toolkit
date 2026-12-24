@@ -1,11 +1,11 @@
 ---
 id: D-skill-gems-1_0
-title: Skill gems, 1.0.0 (PoB data + 1.0 patch-note flags)
+title: Skill gems, 1.0.1 (PoB data + 1.0 patch-note flags)
 summary: Every skill, spirit, meta and support gem (plus ascendancy/item skills) with stats at levels 1 and 20 and 1.0 change flags.
-game_version: 1.0.0
+game_version: 1.0.1
 rows: 1283
-source: tools/gem_catalogue.py on PoB 0.27.0 (vendor/pob-poe2.lock fe64d19f4060), diffed vs PoB 0.25.0; 1.0 flags from R-0005
-updated: 2026-12-21
+source: tools/gem_catalogue.py on PoB 0.28.0 (vendor/pob-poe2.lock b949cfcb0de8), diffed vs PoB 0.25.0; 1.0 flags from R-0005
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** `python tools/setup_toolkit.py` builds them on your machine from Path of Building

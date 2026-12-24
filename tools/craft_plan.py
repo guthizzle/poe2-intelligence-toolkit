@@ -381,7 +381,7 @@ def report(plan: Plan, book: Book, start_price: str | None, buy: str | None) -> 
         error = 2 * math.sqrt(chance * (1 - chance) / plan.tries)
         print(f"chance: {chance:.1%}" + (f" (give or take {error:.1%} from {plan.tries:,} tries)" if error else ""))
         if plan.weights - {"poe2db"}:
-            print("ESTIMATE: some of the weights are Craft of Exile's" + (", equal for every mod" if "coe (equal)" in plan.weights else ""))
+            print("ESTIMATE: some of the weights are not poe2db's own (" + ", ".join(sorted(plan.weights - {"poe2db"})) + "; what each means: tools/mods.py)")
         if plan.same_group:
             print(f"NOTE: in {plan.same_group / plan.tries:.0%} of tries the item kept a mod of the same group as the alloy's or essence's. "
                   "If the game removes that one first, the chance is higher")

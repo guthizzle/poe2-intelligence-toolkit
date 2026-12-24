@@ -320,3 +320,6 @@ full. A new capture you make yourself lands here in full; before sharing a copy,
 | R-0681 | [2026-12-24_exchange-gold-fees.md](2026-12-24_exchange-gold-fees.md) | wiki | 1.0.1 | sorted | poe2db's Currency Exchange page: gold per unit for every tradable item; the rows used for crafting. |
 | R-0682 | [2026-12-24_crafted-mod-removal-rule.md](2026-12-24_crafted-mod-removal-rule.md) | chat | 1.0.1 | sorted | Full prefixes and a prefix essence: only a prefix can go, no omen needed. Open suffix, suffix essence: a prefix can go. |
 | R-0683 | [2026-12-24_staff-gold-fees.md](2026-12-24_staff-gold-fees.md) | community | 1.0.1 | sorted | Rare caster staves cost 36,000 to 79,000 gold each to buy, magic ones 12,000 to 19,000. |
+| R-0684 | [2026-12-24_poe2db-modpools-1-0-1.md](2026-12-24_poe2db-modpools-1-0-1.md) | wiki | 1.0.1 | new | 78 mod-pool pages on 2026-12-24: no weight changed since 2026-12-23, so the 1.0.1 frequency changes aren't in them. |
+| R-0685 | [2026-12-24_poe2db-uniques-1-0-1.md](2026-12-24_poe2db-uniques-1-0-1.md) | wiki | 1.0.1 | new | 537 unique pages after 1.0.1; Gatecrasher and Zalatl's Ire now show their modifiers. |
+| R-0686 | [2026-12-24_repoe-poe2-items-1-0-1.md](2026-12-24_repoe-poe2-items-1-0-1.md) | community | 1.0.1 | new | Client 1.0.1.1.2: 2300 bases, 4163 mods, 319 socketables; also areas, monsters, keywords, atlas and constants. |

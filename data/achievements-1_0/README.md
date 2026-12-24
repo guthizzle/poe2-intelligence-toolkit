@@ -1,11 +1,11 @@
 ---
 id: D-achievements-1_0
-title: Achievements and challenges, 1.0.0c
+title: Achievements and challenges, 1.0.1
 summary: All 113 achievements and league challenges: name, objective, how many sub-items, every sub-item (e.g. Liberator's 131 bosses).
-game_version: 1.0.0c
+game_version: 1.0.1
 rows: 113
-source: R-0560 (Achievements, AchievementItems, AchievementSetsDisplay; dat-export 11785c7) via tools/client_tables.py
-updated: 2026-12-22
+source: R-0686 (Achievements, AchievementItems, AchievementSetsDisplay; dat-export f583c80) via tools/client_tables.py
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** First setup builds them, and `python tools/get.py achievements` does it again at any time.

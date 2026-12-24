@@ -30,7 +30,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
 
-GAME_VERSION = "1.0.0c"     # the game version the saved results are measured for; a new patch moves it (governance/new-patch.md)
+GAME_VERSION = "1.0.1"     # the game version the saved results are measured for; a new patch moves it (governance/new-patch.md)
 RECORD = paths.ROOT / "vendor" / "pob-carried.jsonl"
 LOCK = paths.ROOT / "vendor" / "pob-poe2.lock"
 POINTS, SHARE = 0.5, 0.1     # two versions agree within half a percentage point, or a tenth of the effect

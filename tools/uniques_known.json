@@ -150,11 +150,9 @@
   ]
  },
  "not_published": {
-  "Gatecrasher": "In the client and the 1.0.0 notes; poe2db shows its base and flavour only, and Path of Building doesn't have it. The client gives it a gold price of 0 (R-0510).",
   "Graveturn Bell": "In the client and the 1.0.0 notes, with flavour text but no base or modifiers on poe2db; Path of Building doesn't have it. It grants the Dead Ringer meta gem. Gold price 0 (R-0510).",
   "Requiem": "In the client as a one-hand sword and in the 1.0.0 notes, with flavour text but no base or modifiers on poe2db; Path of Building doesn't have it (R-0510).",
-  "Silver Wolves Heirloom": "In the client and the 1.0.0 notes, with flavour text but no base or modifiers on poe2db; Path of Building doesn't have it. Gold price 0 (R-0510).",
-  "Zalatl's Ire": "In the client as a talisman, with no modifier rows, and in the 1.0.0 notes. poe2db shows flavour text only; Path of Building doesn't have it. Gold price 0 (R-0510)."
+  "Silver Wolves Heirloom": "In the client and the 1.0.0 notes, with flavour text but no base or modifiers on poe2db; Path of Building doesn't have it. Gold price 0 (R-0510)."
  },
  "fixed_text": {
   "Heart of the Well": "Its four modifiers are drawn from the desecrated pool.",

@@ -1,21 +1,21 @@
 ---
 id: D-keywords
 title: Keyword glossary
-summary: The game's own definition of all 919 keywords (Detonator Skills, Culling Strike, Bleeding...), one row each.
-game_version: 1.0.0c
-rows: 919
-source: R-0595 (poe2db Keywords page) via tools/keywords_build.py
-updated: 2026-12-22
+summary: The game's own definition of all 911 keywords (Detonator Skills, Culling Strike, Bleeding...), one row each.
+game_version: 1.0.1
+rows: 911
+source: R-0686 (client keywords, dat-export f583c80) via tools/get.py
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** First setup builds them, and `python tools/get.py keywords` does it again at any time.
-> It reads the client's own glossary (KeywordPopups in dat-export), so every row is the 1.0 client's text. That gives 910 rows:
-> the 919 below without 9 empty placeholders (`[DNT]`). The rest of this page describes the older table from poe2db.
+> It reads the client's own glossary (KeywordPopups in dat-export), so every row is the 1.0 client's text. That gives 911 rows:
+> the 919 of the older poe2db table without its empty placeholders (`[DNT]`). The rest of this page describes the older table from poe2db.
 
 The text the game shows when you hover a highlighted word. It is the best source for what a term means, and it often
 holds rules that no gem or item page repeats (Death's Chords, Bloodstained, Infusion).
 
-**Game version: 1.0.0c.** The source page states none, so it was checked against the client. Our raw notes quote 126 of these
+**Game version: 1.0.1**, from the client's own table (R-0686). The older table from poe2db stated none, so it was checked against the client. Our raw notes quote 126 of these
 definitions from the 1.0.0.5.3 client's own table, and all 126 are the same text here (`client` names the notes). No quoted
 definition differs. So the other 793 are very likely the same version too: with 126 of 126 right, fewer than about 1 in 40
 can be expected to be older. `find.py` marks those "version likely"; check one against a gem, unique or patch note before a

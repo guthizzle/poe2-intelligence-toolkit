@@ -35,7 +35,7 @@ DATA = ROOT / "data"
 REACH_TSV = RAW / "2026-12-22_dat-export-hidden-areas-reach.tsv"  # R-0521
 ATLAS_TSV = RAW / "2026-12-21_dat-export-atlas-passives-1.0.tsv"  # R-0271
 RAW_ID = "R-0560"
-VERSION = "1.0.0c"
+VERSION = "1.0.1"
 TABLES = ("areas", "constants", "achievements", "atlas")
 TODAY = "2026-12-22"
 

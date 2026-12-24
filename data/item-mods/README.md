@@ -1,11 +1,11 @@
 ---
 id: D-item-mods
-title: Item mod pools, 1.0.0
+title: Item mod pools, 1.0.1
 summary: Every mod each base can roll (99 pools): prefix/suffix tiers, ilvl, weights, corrupted, desecrated, essences, runes.
-game_version: 1.0.0c
-rows: 3023
-source: R-0601 (RePoE client export 1.0.0.5.3, essence tables from the same client) + R-0650 (poe2db prefixes, suffixes and weights) + R-0039 (poe2db essence and special lists) via tools/item_catalogue_build.py; decision 0006
-updated: 2026-12-23
+game_version: 1.0.1
+rows: 3033
+source: R-0686 (RePoE client export 1.0.1.1.2, essence tables from the same client) + R-0684 (poe2db prefixes, suffixes and weights) + R-0039 (poe2db essence and special lists) via tools/item_catalogue_build.py; decision 0006
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** `python tools/setup_toolkit.py` builds them on your machine from Path of Building
@@ -58,7 +58,10 @@ One file per set of bases that roll exactly the same mods (99 pools). Sections:
   the other six is right only 72% of the time (`confidence: likely` that it is no better for the missing ones).
 - Tiers are numbered per pool; the same mod can be T3 on one class and T2 on another.
 - `daggers-ethereal-blade` is a skill-made base with no random mods.
-- Values and essence tables are client 1.0.0.5.3 (R-0601).
+- Values and essence tables are client 1.0.1.1.2 (R-0686).
+- **1.0.1 frequencies:** the notes made some ring and amulet modifiers more or less frequent, and poe2db still showed the old weights
+  a day later (R-0684). `tools/mods.py` multiplies those by the notes' figures and guesses a weight for the two new Puppet Master
+  suffixes on sceptres; it labels both.
   Hotfixes can change them; rebuild on each patch.
 - **Path of Building** holds its own copy of these modifiers. `python tools/modifier_diff.py` lists where the two
   disagree; run it after a rebuild or a new PoB pin and explain anything new in `tools/modifier_diff_known.json`.

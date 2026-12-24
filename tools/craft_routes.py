@@ -389,7 +389,7 @@ def main() -> int:
     if "borrowed" in r.plan.weights:
         print(f"ASSUMED: the mod weights are those of {a.weights_from}")
     if r.plan.weights - {"poe2db", "borrowed"}:
-        print("ESTIMATE: some of the weights are Craft of Exile's")
+        print("ESTIMATE: some of the weights are not poe2db's own (" + ", ".join(sorted(r.plan.weights - {"poe2db", "borrowed"})) + "; what each means: tools/mods.py)")
     print(book.stamp())
     return 0
 

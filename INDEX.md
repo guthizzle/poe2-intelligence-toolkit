@@ -22,5 +22,5 @@ open one section index below, then one page.
 | Gaps | [gaps/INDEX.md](gaps/INDEX.md) | How to report a tool that fell short and data fetched from the web; `python tools/gaps.py list` shows both. Log every web trip. |
 | Open items | [status.md](status.md) | What is waiting and on whom. |
 
-Current game version tracked: **1.0.1**, with game tables and Path of Building still at 1.0.0c (see
+Current game version tracked: **1.0.1**, in the game tables and in Path of Building 0.28.0 (see
 [research/curated/patches/INDEX.md](research/curated/patches/INDEX.md)).

@@ -1,15 +1,15 @@
 ---
 id: D-game-constants-1_0
-title: Game constants, 1.0.0c
-summary: All 257 client GameConstants (stun, freeze, electrocute, ailment, culling, stealth, trap, party...).
-game_version: 1.0.0c
-rows: 257
-source: R-0560 (GameConstants, dat-export 11785c7) via tools/client_tables.py
-updated: 2026-12-22
+title: Game constants, 1.0.1
+summary: All 261 client GameConstants (stun, freeze, electrocute, ailment, culling, stealth, trap, party...).
+game_version: 1.0.1
+rows: 261
+source: R-0686 (GameConstants, dat-export f583c80) via tools/client_tables.py
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** First setup builds them, and `python tools/get.py constants` does it again at any time.
-> It gives the same 257 rows.
+> It gives 261 rows.
 
 The client's own tuning numbers. `Effective` = value / divisor. Names are the client's; the
 client does not say what each one does, so read a curated page (mechanics/buildup-and-stun,

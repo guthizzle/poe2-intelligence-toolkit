@@ -17,6 +17,8 @@ Weight sources:
   poe2db       data/item-mods weight (R-0650)
   coe          Craft of Exile (R-0374), used only where poe2db has none
   coe (equal)  Craft of Exile gives every mod of the pool the same weight: treat odds as an estimate
+  ... x notes  that weight times what the patch notes published, until the site shows a new one (PATCHED)
+  assumed      new in the patch and not weighted by either site: the middle weight of its side (NEW). A guess
   unknown      neither site has it (Craft of Exile's placeholder 1 counts as unknown); no odds shown
 Desecrated, corrupted and essence mods have no published weights.
 Stdlib only.
@@ -65,6 +67,15 @@ for _slot, _coe in {"body-armours": "Body Armour", "boots": "Boots", "gloves": "
 SOURCES = ["item", "desecrated", "conquerors", "corrupted"]
 
 
+# Patch notes that say how much more often a modifier appears, while the sites still show the older weight:
+# (pool, family) -> (the older weight, times). A site's own new weight wins. From the 1.0.1 notes (R-0665).
+PATCHED = {("rings", f): (500, 1.5) for f in ("FireDamagePercentage", "ColdDamagePercentage", "LightningDamagePercentage", "IncreasedChaosDamage")}
+PATCHED |= {("rings", "IncreasedCastSpeed"): (1000, 1.25), ("amulets", "IncreasedCastSpeed"): (800, 1.25),
+            ("rings", "LifeRegeneration"): (1000, 0.8), ("amulets", "LifeRegeneration"): (1000, 0.8)}
+
+NEW = {"MinionGainPuppetMasterOnCommand"}   # families the 1.0.1 notes added to the sceptres (R-0665); without a weight the whole side has no odds
+
+
 def shape(text: str) -> str:
     """Mod text with every number or range turned into #, for matching the two sources."""
     text = re.sub(r"\(-?[\d.]+--?[\d.]+\)|\d+(?:\.\d+)?", "#", text)
@@ -111,8 +122,15 @@ def load(pool: str, source: str = "item") -> list[dict]:
                 m["weight_source"] = "unknown"
             else:
                 m["weight"], m["weight_source"] = w, "coe (equal)" if kind[base] == "equal" else "coe"
+        old, times = PATCHED.get((pool, m["family"]), (None, 1))
+        if source == "item" and times != 1 and m["weight"] == old:
+            m["weight"], m["weight_source"] = old * times, m["weight_source"] + " x notes"
         m["tier"] = m["tier_in_pool"].get(pool, 1)
         out.append(m)
+    for m in out:
+        if m["weight"] is None and m["family"] in NEW and source == "item":
+            known = sorted(o["weight"] for o in out if o["weight"] and o["generation_type"] == m["generation_type"] and o["family"] not in NEW)
+            m["weight"], m["weight_source"] = known[len(known) // 2], "assumed"
     return out
 
 

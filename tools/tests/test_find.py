@@ -91,8 +91,8 @@ class Labels(unittest.TestCase):
     @needs("keywords")
     def test_unknown_version_and_missing_stats_are_said(self):
         self.assertIn(INDEX.open("keyword/detonator-skills")[0][7],  # from poe2db's page, or from the client itself (tools/get.py)
-                      ("keyword, game data, version likely, 1.0.0c", "keyword, game data, 1.0.0c"))
-        self.assertEqual(INDEX.open("keyword/necrotic-poison")[0][7], "keyword, game data, 1.0.0c")
+                      ("keyword, game data, version likely, 1.0.0c", "keyword, game data, 1.0.0c", "keyword, game data, 1.0.1"))
+        self.assertIn(INDEX.open("keyword/necrotic-poison")[0][7], ("keyword, game data, 1.0.0c", "keyword, game data, 1.0.1"))
         for page in ("mechanics/bleed-sources", "mechanics/culling-strike"):   # the label follows the page's own line
             pending = "\nreviewed: pending" in (find.ROOT / "research" / "curated" / f"{page}.md").read_text(encoding="utf-8")
             self.assertEqual(INDEX.open(page)[0][7].split(", ")[2], "unreviewed" if pending else "reviewed")
@@ -179,7 +179,7 @@ class Uniques(unittest.TestCase):
         self.assertEqual(set(mechs), {"poison", "chaos", "withered"})
         self.assertTrue(all(u["change_0_5_to_1_0"] == "new" for u, _, _ in rows))
         self.assertIn("The Flame of Hope", [u["name"] for u, _, _ in rows])
-        self.assertIn("Zalatl's Ire", blank)  # no published stats: reported, never dropped silently
+        self.assertIn("Requiem", blank)  # no published stats: reported, never dropped silently
 
     def test_defence_only_rows_come_last(self):
         flags = [d for _, _, d in find.filter_uniques(["chaos"], new=True)[0]]

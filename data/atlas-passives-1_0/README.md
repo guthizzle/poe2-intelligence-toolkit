@@ -1,15 +1,15 @@
 ---
 id: D-atlas-passives-1_0
-title: Atlas passive nodes, 1.0.0
-summary: All 431 1.0 atlas passive nodes: core tree and 6 league trees (Incursion = Temple), with kind and stat ids.
-game_version: 1.0.0
-rows: 431
-source: R-0271 (2026-12-21_dat-export-atlas-passives-1.0.tsv) via tools/client_tables.py
-updated: 2026-12-22
+title: Atlas passive nodes, 1.0.1
+summary: All 432 1.0 atlas passive nodes: core tree and 6 league trees (Incursion = Temple), with kind and stat ids.
+game_version: 1.0.1
+rows: 432
+source: R-0686 (dat-export f583c80) via tools/client_tables.py
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** First setup builds them, and `python tools/get.py atlas` does it again at any time.
-> It gives the same 431 nodes. 49 of them carry a more exact Kind: the older table missed some nodes with a choice.
+> It gives 432 nodes. 49 of them carry a more exact Kind: the older table missed some nodes with a choice.
 
 What each node does is in stat ids (`map_..._chance_+%=50`), not display text. For what the
 tree means and which nodes juicers pick, read research/curated/endgame/atlas-tree.md first.

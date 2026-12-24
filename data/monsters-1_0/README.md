@@ -1,11 +1,11 @@
 ---
 id: D-monsters-1_0
-title: Monsters, 1.0.0c
-summary: All 3,465 monsters of the client: life, damage, armour, evasion, energy shield, resistances by rarity and level.
-game_version: 1.0.0c
-rows: 3465
-source: R-0651 (client 1.0.0.5.3) + PoB 0.27.0 (areas, Spirit, base life) via tools/monsters.py build
-updated: 2026-12-23
+title: Monsters, 1.0.1
+summary: All 3,605 monsters of the client: life, damage, armour, evasion, energy shield, resistances by rarity and level.
+game_version: 1.0.1
+rows: 3605
+source: R-0686 (client 1.0.1.1.2, dat-export f583c80) + PoB 0.28.0 (areas, Spirit, base life) via tools/monsters.py build
+updated: 2026-12-24
 ---
 
 > **The tables are not in Git.** First setup builds them, and `python tools/get.py monsters` does it again at any time.

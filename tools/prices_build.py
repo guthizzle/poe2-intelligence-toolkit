@@ -90,7 +90,7 @@ def main() -> None:
         item = lst[0]["kind"] == "item"
         lines = ["---", f"id: D-prices/{date}/{page}", f"title: {title} prices {date}",
                  f"summary: poe.ninja prices of {len(lst)} {title.lower()} on {date}, most valuable first.",
-                 "game_version: 1.0.0c", f"snapshot: {date}", "---", "",
+                 "game_version: 1.0.1", f"snapshot: {date}", "---", "",
                  f"# {title}, {date}", "", src_note, ""]
         if item:
             lines.append("Listings = items poe.ninja saw listed (supply). A unique can appear more than once (corrupted, base variant). Roll ranges: `grep -A3 '\"name\": \"<Name>\"' " + src.as_posix() + "`.")
@@ -110,7 +110,7 @@ def main() -> None:
     liquid = sorted([r for r in rows if r["kind"] == "exchange"], key=lambda r: -(r.get("volume_divine") or 0))[:20]
     idx = ["---", f"id: D-prices/{date}", f"title: poe.ninja price snapshot {date}",
            f"summary: Every poe.ninja PoE2 price category on {date}: currency, gems, runes, omens, uniques...",
-           "game_version: 1.0.0c", f"snapshot: {date}", "---", "",
+           "game_version: 1.0.1", f"snapshot: {date}", "---", "",
            f"# Price snapshot {date} ({meta['league']})", "", src_note,
            "Prices move daily: say the snapshot date whenever you quote one. Why things cost what they do: `research/curated/items/item-value.md`.", "",
            "| Category | File | Rows | Most valuable |", "|---|---|---|---|"]
