@@ -51,7 +51,7 @@ WARNINGS = {
     "thin_market": "Too little of it is traded or listed for a jump in its price to mean much.",
     "any_roll_price": "Cheapest copy of any roll. Never quote it for a copy with particular rolls.",
     "averages_are_context": "Use the newest price. The average only says whether it is unusual.",
-    "no_valuation": "Too few saved listings match. Do not state a value.",
+    "no_valuation": "Too few saved listings match for a price from them alone.",
     "not_measured": "Answered from text or data, not tested in game.",
     "partial_data": "Part of this is missing or estimated.",
     "pob_unavailable": "Path of Building is not installed here, so its checks were skipped.",

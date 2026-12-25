@@ -2,8 +2,8 @@
 
 An item's price is taken as a start for its kind times a factor for each of its lines. The factors come from a ridge regression on the
 log of the asks: a line has one worth everywhere and may differ by slot, so a line never seen on this kind of item is still
-judged by what it does on others. Three things carry a line across kinds: how much damage it adds, how near it is to the best
-tier this base can roll, and how rare that tier is. Nothing here ships with prices: it learns from the listings in this copy.
+judged by what it does on others. Four things carry a line across kinds: how much damage it adds, how near it is to the best
+tier this base can roll, how rare that tier is, and whether it only drops from a special source. Nothing here ships with prices: it learns from the listings in this copy.
 Stdlib only.
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ import statistics
 from collections import Counter, defaultdict
 from functools import lru_cache
 
+import db
 import mods
 import price_match
 
@@ -55,6 +56,12 @@ def rarity(pool: str, text: str) -> dict | None:
     least = min(m["ilvl"] for m in reach)
     odds = [m["odds"] for m in tiers if m["ilvl"] >= least]
     return {"side": reach[0]["side"], "odds": sum(odds) if all(odds) else None, "below": max(m["top"] for m in tiers) - numbers[0]}
+
+
+@lru_cache(None)
+def special() -> set[str]:
+    """Shapes no ordinary drop, essence or alloy gives, such as skill levels on a ring from the Genesis Tree."""
+    return {mods.shape(m["text"].replace(" (Local)", "")) for m in db.rows(mods.MODS) if not m["pools"] and not m.get("essences") and m["domain"] == "item"}
 
 
 def growth(line: str) -> float:
@@ -127,6 +134,9 @@ class Model:
             if r and r["odds"]:
                 owner = k if k in f else "other lines"
                 out.append((owner, "rare levels", -math.log10(r["odds"])) if levels else (owner, "rarity", min(-math.log10(r["odds"]), 3) / 5))
+            if r is None and k in special():
+                owner = k if k in f else "other lines"
+                out += [(owner, "special source", 1.0), (owner, f"special source, {'key line' if price_match.KEY.search(k) else 'other'}", 1.0)]
         for k, size in damage(pool, f).items():
             out += [(k, "damage", 2 * size), (k, f"damage on {kind}", 1.5 * size), (k, f"damage in {pool}", size)]
         return out

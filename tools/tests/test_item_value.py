@@ -17,6 +17,7 @@ import item_value  # noqa: E402
 import listings  # noqa: E402
 import price_match  # noqa: E402
 import sold  # noqa: E402
+import value_model  # noqa: E402
 from harness import registry  # noqa: E402
 
 STAFF = test_listings.Nearest.STAFF
@@ -104,6 +105,16 @@ class Value(test_listings.Case):
         self.assertIsNone(self.factor(v, "similar")["estimate"])
         self.assertIn(v["price"] and v["price"]["because"], (None, "craft cost only"))
         self.assertIn("| Missing |", self.tool())
+
+    def test_one_search_of_its_own_kind_is_enough_to_learn_from(self):
+        self.add(*(self.staff(n, 10 + n, "+20 to Dexterity", pdps=700 + 5 * n) for n in range(12)))
+        v = self.answer()
+        self.assertTrue(self.factor(v, "similar")["used"])
+        self.assertNotEqual(v["price"]["because"], "craft cost only")
+
+    def test_lines_from_special_sources_are_known(self):
+        self.assertIn(value_model.mods.shape("+1 to Level of all Spell Skills"), value_model.special())
+        self.assertNotIn(value_model.mods.shape("+20 to Dexterity"), value_model.special())
 
     def test_agents_get_the_same_answer(self):
         self.market()

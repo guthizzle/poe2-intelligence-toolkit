@@ -26,5 +26,9 @@ from limited market data and everything else the toolkit knows (project chat, 20
 - Replaces the refusal in `task.py finish`: a price job needs this command's result, and a result with a missing line must be called an estimate.
 - Measured blind on 1,307 listings on 2026-12-25: typically 2.2 times off without a true match, against 4.1 for the five nearest
   look-alikes; 1.4 with true matches.
-- The cost to make doesn't follow the asks (correlation 0.03). It is shown but only counts when there is nothing else, so a copy without
-  saved listings can't really price a rare.
+- The cost to make doesn't follow the asks (correlation 0.03). It is shown but only counts when there is nothing else. A copy without
+  saved listings is then no better than a guess of 10 divines for everything (both about 2.7 times off). Ten listings of the item's own
+  kind bring that to 2.2 and twenty to 2.0, so one search is enough to start.
+- What each line adds to builds was measured in Path of Building on 56 builds (one more spell level: 16% more damage, a ring's cast speed
+  7%, its spell damage 3%) and tried as a demand factor. The estimates got no closer, so it isn't used. Marking lines that only drop from
+  special sources did help: +1 spell rings went from 20 times too low to 8. They still need a search.

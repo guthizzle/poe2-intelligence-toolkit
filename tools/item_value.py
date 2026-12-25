@@ -18,7 +18,7 @@ The factors:
 Shown beside them, without a number of their own: who wears the base, and what share of such prices the owner's sales fetched.
 
 True matches decide alone. Without them "similar" and "damage" do. It learns from the listings in this copy (tools/listings.py);
-with fewer than 50 it has only the craft cost, typically four times off. Asks, not sales. Nothing here goes online. Stdlib only.
+one search for the item's own kind is enough to start. With none it has only the craft cost, which is no better than a guess. Asks, not sales. Nothing here goes online. Stdlib only.
 """
 from __future__ import annotations
 
@@ -47,11 +47,12 @@ import value_model
 # The craft cost didn't follow the asks at all (correlation 0.03), so it only counts when there is nothing else.
 COUNTS = {"similar": 2.0, "damage": 1.0}
 # How far off the result was in that test: half of the prices were within this many times, 8 in 10 within the second.
-FAR = {"close matches": (1.3, 3.3), "matches": (1.4, 2.9), "no matches": (2.2, 4.8), "never seen on this kind": (3.6, 13.0), "craft cost only": (4.0, 14.0)}
+FAR = {"close matches": (1.3, 3.3), "matches": (1.4, 2.9), "no matches": (2.2, 4.8), "never seen on this kind": (3.2, 10.8), "craft cost only": (2.8, 7.6)}
 CONFIDENCE = {"close matches": "MEDIUM", "matches": "LOW", "no matches": "LOW", "never seen on this kind": "VERY LOW", "craft cost only": "VERY LOW"}
 HARD = 1 / 100       # a line rarer than this per roll gets a Fracturing Orb, which takes the right one 1 time in 4
-OWN = {"similar": 2.3, "damage": 2.4, "cost": 4.0}   # half of each factor's own prices were within this many times
-LEARN_FROM = 50      # listings, of any kind
+OWN = {"similar": 2.3, "damage": 2.4, "cost": 2.8}   # half of each factor's own prices were within this many times
+LEARN_FROM = 10, 50  # listings of the item's own kind, or of any kind. Ten of its own already gave 2.2 times off, twenty 2.0
+COST = 1.8, 0.6      # what items ask that take so much to make: 1.8 x cost^0.6. Always saying 10 divines did as well (2.7 times off)
 CLASH = 3            # factors further apart than this disagree
 SEARCH_FROM = 20     # divines from which one search is worth its requests
 NAMES = {"matches": "Direct matches", "similar": "Similar items", "damage": "Equal damage", "cost": "Cost to make"}
@@ -133,7 +134,7 @@ def from_cost(item: dict, orbs: tuple | None) -> dict:
     if chances and orbs:
         chaos, fracture, when = orbs
         cost = 2 * chaos * sum(1 / p for p in chances.values()) + 4 * fracture * (min(chances.values()) < HARD)
-        out |= {"estimate": cost, "seen": [when, when]}
+        out |= {"to_make": cost, "estimate": COST[0] * cost ** COST[1], "seen": [when, when]}
     return out
 
 
@@ -258,7 +259,8 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
     line = main_line(target)
     if hide:
         others = [o for o in others if not (alike(target, o, line) if line else o["pool"] == target["pool"])]
-    model = value_model.Model(others) if len(others) >= LEARN_FROM else None
+    own = sum(o["pool"] == target["pool"] for o in others)
+    model = value_model.Model(others) if own >= LEARN_FROM[0] or len(others) >= LEARN_FROM[1] else None
     found = factors(target, others, model, orb_prices())
     parts = lines(target, others, model)
     changed, verdict = applied(found, parts, changes(list(sets), list(why)))
@@ -283,7 +285,7 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
         out["factors"].append({"name": name, "estimate": f["estimate"], "low": f["estimate"] and f["estimate"] / half, "high": f["estimate"] and f["estimate"] * half,
                                "trust": "yours" if name in by_you else trust(name, how, found, known), "used": bool(got and name in got[1]),
                                "moved_price_by": got[1].get(name) if got else None, **{k: v for k, v in f.items() if k not in ("estimate", "apart", "better")}})
-    told = [f["estimate"] for f in found.values() if f["estimate"]]
+    told = [f["estimate"] for k, f in found.items() if f["estimate"] and k != "cost"]
     out["clash"] = len(told) > 1 and max(told) / min(told) > CLASH
     if how != "close matches":
         out["search"] = listings.search_for({**item, "features": features})
@@ -296,7 +298,8 @@ def amount(x: float) -> str:
 
 def based_on(f: dict) -> str:
     days = dict.fromkeys(x[5:16].replace("T", " ") for x in f["seen"])
-    return f["rests_on"] + (f" (seen {' to '.join(days)} UTC)" if days else "")
+    made = f"about {amount(f['to_make'])} div of orbs: " if f.get("to_make") else ""
+    return made + f["rests_on"] + (f" (seen {' to '.join(days)} UTC)" if days else "")
 
 
 def show(v: dict) -> None:
@@ -320,6 +323,9 @@ def show(v: dict) -> None:
         print(f"| Missing | nothing | {m} | none | |")
     if v["missing"]:
         print(f"\n{DECIDE}")
+    if p and p["because"] == "craft cost only":
+        print("\nNo saved listings to learn from, so this is no better than a guess. One search for this kind of item, about 20 listings, "
+              "makes it about 2 times off: governance/trade-access.md, then tools/listings.py add")
     if v["clash"]:
         print("\nThe factors disagree by more than three times, so read what each rests on before you use the estimate.")
     for c in v["changed"]:
