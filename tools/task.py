@@ -370,8 +370,8 @@ def unpriced(result: str, runs: list[dict]) -> str:
     if not valued and any(r["command"].startswith("listings.py") for r in runs):
         return ("listings.py shows listings, not what this item is worth. Save the copied item to a file and run: "
                 "python tools/item_value.py <file>. If you disagree with it, change a factor: --set <factor>=<div> --why \"<the evidence>\"")
-    if any("| Missing |" in r["output"] or "NO ESTIMATE" in r["output"] for r in valued) and "estimate" not in result.lower():
-        return "item_value.py found no true matches, so the price is your own decision: call it an estimate in the result and say what it rests on"
+    if any(w in r["output"] for r in valued for w in ("| Missing |", "NO ESTIMATE", "TOO ROUGH")) and "estimate" not in result.lower():
+        return "item_value.py has too little like it for a firm price, so it is your own decision: call it an estimate in the result and say what it rests on"
     return ""
 
 

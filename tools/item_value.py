@@ -7,18 +7,21 @@
         your own number for one factor, and the price again. Repeat both for more. --set "melee skills=x3" changes what one line
         multiplies the price by; --set price=150 is your own verdict. Saved, so sold.py show can put it beside the sale
   python tools/item_value.py <item.txt> --hide-matches     as if nobody had a listing with the item's main line
-  python tools/item_value.py test [--least 20]   how far off it is: every saved listing priced with its own matches hidden
+  python tools/item_value.py test [--least 20]   how far off it is: saved listings priced from all the others, and again with their
+        matches hidden too. One in 8, about a minute and a half; --every 1 takes them all
   python tools/item_value.py test --sales        the same against what the owner's items sold for
 
 The factors:
+  similar   all saved listings: what each of the item's lines does to the price, and what the listings nearest to it ask (tools/value_model.py)
   matches   saved listings with the same key lines
-  similar   what each of the item's lines does to the price on all saved listings, of other kinds too (tools/value_model.py)
-  damage    what listings of this kind ask for equal damage, whatever gives it
+  damage    what listings of this kind ask for equal damage, whatever gives it. A second opinion
   cost      how many rolls the lines take, at today's price of the orbs. Asks don't follow it, so it only counts when there is nothing else
 Shown beside them, without a number of their own: who wears the base, and what share of such prices the owner's sales fetched.
 
-True matches decide alone. Without them "similar" and "damage" do. It learns from the listings in this copy (tools/listings.py);
-one search for the item's own kind is enough to start. With none it has only the craft cost, which is no better than a guess. Asks, not sales. Nothing here goes online. Stdlib only.
+"similar" and "matches" decide, half each, with any factor you set yourself beside them. Each estimate says how far off ones like it were: 1.2 times with close
+listings saved, over 2 without any. Where that is too rough to list by, it says so and prints the search that settles it. It learns from
+the listings in this copy (tools/listings.py); one search for the item's own kind is enough to start. With none it has only the craft
+cost, which is no better than a guess. Asks, not sales. Nothing here goes online. Stdlib only.
 """
 from __future__ import annotations
 
@@ -29,7 +32,7 @@ import os
 import re
 import statistics
 import sys
-from collections import defaultdict
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -43,26 +46,29 @@ import prices
 import toolkit
 import value_model
 
-# How much each factor counts, from `test` on 1,307 listings, 2026-12-25. True matches decide alone: mixing the others in made it worse.
-# The craft cost didn't follow the asks at all (correlation 0.03), so it only counts when there is nothing else.
-COUNTS = {"similar": 2.0, "damage": 1.0}
-# How far off the result was in that test: half of the prices were within this many times, 8 in 10 within the second.
-FAR = {"close matches": (1.3, 3.3), "matches": (1.4, 2.9), "no matches": (2.2, 4.8), "never seen on this kind": (3.2, 10.8), "craft cost only": (2.8, 7.6)}
-CONFIDENCE = {"close matches": "MEDIUM", "matches": "LOW", "no matches": "LOW", "never seen on this kind": "VERY LOW", "craft cost only": "VERY LOW"}
+COUNTS = {"similar": 2.0, "matches": 2.0, "damage": 1.0, "cost": 1.0}   # the last two only when somebody set them by hand
+# How far off estimates were, by how unsure the model was, from 1,307 listings each priced from all the others, 2026-12-25:
+# (unsure up to, half within this many times, 8 in 10 within this many, confidence).
+MISS = ((0.4, 1.2, 1.5, "HIGH"), (0.75, 1.4, 2.3, "MEDIUM"), (1.1, 1.7, 2.9, "LOW"), (math.inf, 2.4, 4.8, "VERY LOW"))
+GUESS = 2.8, 7.6, "VERY LOW"   # the same with only the craft cost
+ROUGH = 1.5          # an estimate that is typically further off than this isn't good enough to list by
 HARD = 1 / 100       # a line rarer than this per roll gets a Fracturing Orb, which takes the right one 1 time in 4
-OWN = {"similar": 2.3, "damage": 2.4, "cost": 2.8}   # half of each factor's own prices were within this many times
+OWN = {"matches": 1.4, "damage": 2.4, "cost": 2.8}   # half of each factor's own prices were within this many times
 LEARN_FROM = 10, 50  # listings of the item's own kind, or of any kind. Ten of its own already gave 2.2 times off, twenty 2.0
 COST = 1.8, 0.6      # what items ask that take so much to make: 1.8 x cost^0.6. Always saying 10 divines did as well (2.7 times off)
 CLASH = 3            # factors further apart than this disagree
-SEARCH_FROM = 20     # divines from which one search is worth its requests
+SEARCH_FROM = 2      # divines from which one search is worth its requests
 NAMES = {"matches": "Direct matches", "similar": "Similar items", "damage": "Equal damage", "cost": "Cost to make"}
 DECIDE = toolkit.DECIDE
 
 
 # --- the item and the listings -------------------------------------------------
-def prepared(base: str, mods_: list[str], features: dict, corrupted: bool) -> dict:
+def prepared(base: str, mods_: list[str], features: dict, corrupted: bool, time: datetime | None = None) -> dict:
+    """time: when it was seen or sold; None prices it as of the newest saved listing."""
     own = listings.own_mods(mods_)
-    return {**value_model.prepared(base, listings.bases()[base], own, features, corrupted), "words": {mods.shape(m): m for m in own}}
+    marked = [(mark, line) for mark, text, _ in map(listings.split_mod, mods_) for line in text.split(" / ")]
+    enchants, fractured = ([t for m, t in marked if m == mark] for mark in "EF")
+    return {**value_model.prepared(base, listings.bases()[base], own, features, corrupted, enchants, fractured, time), "words": {mods.shape(m): m for m in own}}
 
 
 def saved(max_age: float | None) -> list[dict]:
@@ -72,8 +78,8 @@ def saved(max_age: float | None) -> list[dict]:
         pool = listings.bases().get(i["base"], "")
         if i["div"] and pool and not pool.startswith(("tablet", "jewels")):
             seen = listings.comparable(i)
-            out[listings.looks_like(i)] = {**prepared(i["base"], i["mods"].split(" | "), seen["features"], seen["corrupted"]),
-                                           "div": i["div"], "time": i["time"], "id": i["id"], "mods": i["mods"]}
+            out[listings.looks_like(i)] = {**prepared(i["base"], i["mods"].split(" | "), seen["features"], seen["corrupted"], i["time"]),
+                                           "div": i["div"], "id": i["id"], "mods": i["mods"]}
     return list(out.values())
 
 
@@ -107,7 +113,7 @@ def from_matches(item: dict, others: list[dict]) -> dict:
     kind = [o for o in others if o["pool"] == item["pool"]]
     got = price_match.match(item, kind)
     near = [] if got["nowhere"] else got["near"]
-    guess = price_match.capped(price_match.estimate(near), got["better"])
+    guess = price_match.estimate(near)
     apart = statistics.mean(o["distance"] for o in near) if near else None
     return {"estimate": guess, "rests_on": f"{len(near)} saved listings with the same key lines" + ("" if guess or not near else f"; {price_match.LEAST} are needed"),
             "seen": span(near), "apart": apart, "better": [o["div"] for o in got["better"][:2]],
@@ -138,19 +144,22 @@ def from_cost(item: dict, orbs: tuple | None) -> dict:
     return out
 
 
-def trust(name: str, how: str, found: dict[str, dict], known: bool) -> str:
+def trust(name: str, found: dict[str, dict], known: bool) -> str:
     """How far to trust one factor. known: listings of this kind have the item's main line, at another roll."""
     if not found[name]["estimate"]:
         return "none"
+    if name == "similar":
+        return {"HIGH": "high", "MEDIUM": "medium"}.get(miss(found)[2], "low")
     if name == "matches":
-        return "high" if how == "close matches" else "medium"
-    return "low" if name == "cost" or how == "never seen on this kind" or not known else "medium"
+        return "high" if found[name]["apart"] <= price_match.CLOSE else "medium"
+    return "low" if name == "cost" or not known else "medium"
 
 
 def factors(item: dict, others: list[dict], model: value_model.Model | None, orbs: tuple | None) -> dict[str, dict]:
     kind = [o for o in others if o["pool"] == item["pool"]]
     out = {"matches": from_matches(item, others)}
-    out["similar"] = {"estimate": model and model.estimate(item), "rests_on": f"{len(others):,} saved listings, {len(kind)} of this kind", "seen": span(others)}
+    out["similar"] = {"estimate": model and model.estimate(item), "unsure": model and model.spread(item), "seen": span(others),
+                      "rests_on": f"{len(others):,} saved listings, {len(kind)} of this kind"}
     by = model and model.by_damage(item)
     out["damage"] = {"estimate": by and by[0], "rests_on": f"{by[1]} saved listings of this kind" if by else "too few of this kind, or no damage lines",
                      "seen": span(kind) if by else []}
@@ -168,32 +177,32 @@ def lines(item: dict, others: list[dict], model: value_model.Model | None) -> li
     return sorted(out, key=lambda r: -abs(math.log(r["times"])))
 
 
-def combined(found: dict[str, dict]) -> tuple[float, dict[str, float]] | None:
-    """(price, {factor: what it moved the price by}). True matches decide alone, and the craft cost only when there is nothing
-    else. The second cheapest listing at least as good is the most it can be."""
+def combined(found: dict[str, dict], yours: set[str] = frozenset()) -> tuple[float, dict[str, float]] | None:
+    """(price, {factor: what it moved the price by}). "similar" and the matches decide, with whatever you set yourself; the
+    craft cost only when there is nothing else."""
     have = {k: f["estimate"] for k, f in found.items() if f["estimate"]}
-    use = {k: v for k, v in have.items() if k == "matches"} or {k: v for k, v in have.items() if k in COUNTS} or have
+    use = {k: v for k, v in have.items() if k in ("similar", "matches") or k in yours} or have
     if not use:
         return None
 
     def mean(rows: dict[str, float]) -> float:
-        by = {k: COUNTS.get(k, 1.0) for k in rows}
+        by = {k: COUNTS[k] for k in rows}
         return math.exp(sum(by[k] * math.log(v) for k, v in rows.items()) / sum(by.values()))
 
     price = mean(use)
-    moved = {k: price / mean({o: v for o, v in use.items() if o != k}) if len(use) > 1 else 1.0 for k in use}
-    return price_match.capped(price, [{"div": d} for d in found["matches"]["better"]]), moved
+    return price, {k: price / mean({o: v for o, v in use.items() if o != k}) if len(use) > 1 else 1.0 for k in use}
 
 
-def standing(item: dict, others: list[dict], found: dict[str, dict]) -> str:
-    """Which row of FAR this estimate belongs to."""
-    if found["matches"]["estimate"]:
-        return "close matches" if found["matches"]["apart"] <= price_match.CLOSE else "matches"
-    if not found["similar"]["estimate"]:
-        return "craft cost only"
-    line = main_line(item)
-    near = [k for o in others if o["pool"] == item["pool"] for k in o["features"] if k == line or price_match.LEVELS.search(line or "") and price_match.LEVELS.search(k)]
-    return "no matches" if line is None or near else "never seen on this kind"
+def miss(found: dict[str, dict]) -> tuple[float, float, str]:
+    """(half of such estimates were within this many times, 8 in 10 within this many, confidence)."""
+    unsure = found["similar"].get("unsure")
+    return GUESS if unsure is None else next(m[1:] for m in MISS if unsure <= m[0])
+
+
+def because(found: dict[str, dict]) -> str:
+    if found["similar"]["estimate"] is None:
+        return "matches only" if found["matches"]["estimate"] else "craft cost only"
+    return {"HIGH": "close listings saved", "MEDIUM": "some like it saved", "LOW": "few like it saved", "VERY LOW": "nothing like it saved"}[miss(found)[2]]
 
 
 def missing(item: dict, others: list[dict]) -> list[str]:
@@ -244,6 +253,29 @@ def applied(found: dict[str, dict], parts: list[dict], wanted: list[tuple[str, s
     return done, verdict
 
 
+def as_sold(r: dict) -> dict:
+    """One of the owner's sales as an item to price, as of the day it sold."""
+    return {**prepared(r["base"], r["mods"], r["features"], r["corrupted"], datetime.fromisoformat(r["time"].replace("Z", "+00:00"))), "div": None}
+
+
+def sold_at(pool: str, others: list[dict], model: value_model.Model | None) -> dict | None:
+    """What the owner's sales fetched as a share of what this command says for them: of this kind when there are enough, else of all
+    gear. Kinds without enough dear listings saved are left out, as nothing sensible can be said for them."""
+    import sold
+    known = Counter(o["pool"] for o in others if o["div"] >= 1)
+    rows = [r for r in _sales() if known[r["pool"]] >= LEARN_FROM[0] and not any(sold.twin(r, o) for o in others)] if model else []
+    own = [r for r in rows if r["pool"] == pool]
+    rows, of = (own, pool) if len(own) >= sold.ENOUGH else (rows, "all gear")
+    if len(rows) < sold.ENOUGH:
+        return None
+    share = []
+    for r in rows:
+        item = as_sold(r)
+        share.append(r["div"] / combined({"similar": {"estimate": model.estimate(item)}, "matches": from_matches(item, others)})[0])
+    low, middle, high = statistics.quantiles(share, n=4)
+    return {"middle_share": middle, "low_share": low, "high_share": high, "sales": len(rows), "of": of}
+
+
 def buyers(base: str) -> dict | None:
     """Ladder characters wearing this base as a rare, when this copy has that capture."""
     import wearers
@@ -264,30 +296,29 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
     found = factors(target, others, model, orb_prices())
     parts = lines(target, others, model)
     changed, verdict = applied(found, parts, changes(list(sets), list(why)))
-    got, how = combined(found), standing(target, others, found)
+    got, how = combined(found, {c["what"] for c in changed}), because(found)
     out = {"item": {"base": item["base"], "kind": target["pool"], "mods": item["mods"], "corrupted": item["corrupted"],
                     **{k: round(features[k]) for k in ("dps", *price_match.DEFENCES) if k in features}},
            "price": None, "factors": [], "lines": [{**r, "times": round(r["times"], 2)} for r in parts], "changed": changed, "verdict": verdict,
            "missing": missing(target, others), "buyers": buyers(item["base"]), "sales": None, "search": None}
     if got:
-        half, most = FAR[how]
+        half, most, confidence = miss(found)
         price, moved = got
         out["price"] = {"divine": price, "low": price / half, "high": price * half, "lowest": price / most, "highest": price * most,
-                        "confidence": CONFIDENCE[how], "because": how}
-        import sold
-        if how in ("close matches", "matches") and (share := sold.shares(target["pool"])):
-            of, whose = share
-            out["sales"] = {"middle_share": statistics.median(of), "sales": len(of), "of": whose.removeprefix("of ")}
+                        "confidence": confidence, "because": how, "typically_off_by": half, "too_rough_to_list_by": half > ROUGH,
+                        "as_good_ask": found["matches"]["better"]}
+        if (share := sold_at(target["pool"], others, model)):
+            out["sales"] = {**share, "divine": price * share["middle_share"]}
     known = bool(line) and any(o["pool"] == target["pool"] and line in o["features"] for o in others)
     by_you = {c["what"] for c in changed}
     for name, f in found.items():
-        half = OWN.get(name) or FAR[how][0]
+        half = OWN.get(name) or miss(found)[0]
         out["factors"].append({"name": name, "estimate": f["estimate"], "low": f["estimate"] and f["estimate"] / half, "high": f["estimate"] and f["estimate"] * half,
-                               "trust": "yours" if name in by_you else trust(name, how, found, known), "used": bool(got and name in got[1]),
-                               "moved_price_by": got[1].get(name) if got else None, **{k: v for k, v in f.items() if k not in ("estimate", "apart", "better")}})
+                               "trust": "yours" if name in by_you else trust(name, found, known), "used": bool(got and name in got[1]),
+                               "moved_price_by": got[1].get(name) if got else None, **{k: v for k, v in f.items() if k not in ("estimate", "apart", "better", "unsure")}})
     told = [f["estimate"] for k, f in found.items() if f["estimate"] and k != "cost"]
     out["clash"] = len(told) > 1 and max(told) / min(told) > CLASH
-    if how != "close matches":
+    if not got or out["price"]["confidence"] != "HIGH":
         out["search"] = listings.search_for({**item, "features": features})
     return out
 
@@ -308,7 +339,14 @@ def show(v: dict) -> None:
     print(f"{i['base']}{size}{', corrupted' if i['corrupted'] else ''}\n")
     if p:
         print(f"ESTIMATE {amount(p['divine'])} div, likely {amount(p['low'])} to {amount(p['high'])}, confidence {p['confidence']} ({p['because']}). "
-              f"In the blind test half of such estimates were inside that range, and 8 in 10 inside {amount(p['lowest'])} to {amount(p['highest'])}")
+              f"Such estimates are typically {p['typically_off_by']} times off, and 8 in 10 are inside {amount(p['lowest'])} to {amount(p['highest'])}")
+        if s := v["sales"]:
+            print(f"TO SELL QUICKLY, ABOUT {amount(s['divine'])} div: the owner's {s['sales']} sales of {s['of']} went at {s['middle_share']:.0%} of such estimates in the middle (half at "
+                  f"{s['low_share']:.0%} to {s['high_share']:.0%})")
+        if p["too_rough_to_list_by"]:
+            print("TOO ROUGH TO LIST BY: get listings like it first, with the search below")
+        if p["as_good_ask"] and min(p["as_good_ask"]) < p["divine"]:
+            print(f"AT LEAST AS GOOD, same base, asks {' and '.join(map(amount, p['as_good_ask']))} div: go below that to sell quickly")
     else:
         print("NO ESTIMATE: this copy has too few saved listings to learn from (tools/listings.py, governance/trade-access.md), and no craft cost: "
               "that needs `python tools/get.py prices` and `python tools/get.py weights` (the chances per roll)")
@@ -317,7 +355,7 @@ def show(v: dict) -> None:
     print("\n| Factor | Suggests | Based on | Trust | Moved the price |\n|---|---|---|---|---|")
     for f in v["factors"]:
         own = f"{amount(f['low'])} to {amount(f['high'])} div" if f["estimate"] else "nothing"
-        moved = f"x{f['moved_price_by']:.2f}" if f["used"] else "not used" if f["estimate"] else ""
+        moved = f"x{f['moved_price_by']:.2f}" if f["used"] else "not by itself" if f["estimate"] else ""
         print(f"| {NAMES[f['name']]} | {own} | {based_on(f)} | {f['trust']} | {moved} |")
     for m in v["missing"]:
         print(f"| Missing | nothing | {m} | none | |")
@@ -325,7 +363,7 @@ def show(v: dict) -> None:
         print(f"\n{DECIDE}")
     if p and p["because"] == "craft cost only":
         print("\nNo saved listings to learn from, so this is no better than a guess. One search for this kind of item, about 20 listings, "
-              "makes it about 2 times off: governance/trade-access.md, then tools/listings.py add")
+              "makes a start: governance/trade-access.md, then tools/listings.py add")
     if v["clash"]:
         print("\nThe factors disagree by more than three times, so read what each rests on before you use the estimate.")
     for c in v["changed"]:
@@ -335,16 +373,14 @@ def show(v: dict) -> None:
         for o in near:
             print(f"  {amount(o['divine']):>6} div  {o['apart']:.1f} apart  {o['base']}: {o['mods']}")
     if v["lines"]:
-        print("\nLINES: what each one does to 'similar items', against the middle listing of this kind")
+        print("\nLINES: what each one does to the price, against the middle listing of this kind")
         for r in v["lines"][:8]:
             print(f"  x{r['times']:<6.2f} {r['line']}" + (f": on {r['on_this_kind']} saved of this kind, {r['on_other_kinds']} of others" if r["size"] else ""))
     if b := v["buyers"]:
         print(f"\nBUYERS: {b['wear_it']:,} of {b['wear_a_rare_of_its_kind']:,} ladder characters with a rare of this kind wear this base ({b['seen']}). Not in the price")
     else:
         print("\nBUYERS: this copy has no ladder count for this base, and the price doesn't need one")
-    if s := v["sales"]:
-        print(f"SALES: the owner's {s['sales']} sales of {s['of']} went at {s['middle_share']:.0%} of what matches asked")
-    if v["search"] and p and p["divine"] >= SEARCH_FROM:
+    if v["search"] and p and p["highest"] >= SEARCH_FROM:
         print(f"\nTO SETTLE IT, one search (about 7 requests): {json.dumps(v['search'], ensure_ascii=False)}")
     print("\nAsking prices, not sales. Disagree? --set <factor>=<div> --why \"<the evidence>\" gives the price again")
 
@@ -372,6 +408,7 @@ def recorded() -> list[dict]:
 # --- how good it is --------------------------------------------------------------
 _rows: list[dict] = []
 _orbs: tuple | None = None
+_model: value_model.Model | None = None
 
 
 def _load() -> None:
@@ -379,53 +416,46 @@ def _load() -> None:
     _rows, _orbs = saved(None), orb_prices()
 
 
-def _group(ids: list[int]) -> list[dict]:
-    """Price listings that share a main line, with everything like it hidden."""
-    if not _rows:
+def _one(n: int) -> dict:
+    """One saved listing priced from all the others, and again with everything like it hidden."""
+    global _model
+    if _model is None:
         _load()
-    first = _rows[ids[len(ids) // 2]]
-    line = main_line(first)
-    others = [o for o in _rows if not alike(first, o, line)]
-    model, out = value_model.Model(others), []
-    for i in ids:
-        item = _rows[i]
-        found = factors(item, others, model, _orbs)
-        found["matches"]["estimate"] = None
-        open_ = [o for o in _rows if o is not item]
-        seen = from_matches(item, open_)
-        out.append({"row": i, "ask": item["div"], "line": line, "how": standing(item, others, found), "all": combined(found)[0],
-                    **{k: f["estimate"] for k, f in found.items() if k != "matches"}, "shown": seen["estimate"], "apart": seen["apart"],
-                    "lookalikes": price_match.estimate(sorted(({**o, "distance": price_match.distance(item["features"], o["features"])}
-                                                               for o in others if o["pool"] == item["pool"]), key=lambda o: o["distance"])[:5])})
-    return out
+        _model = value_model.Model(_rows)
+    item, line = _rows[n], main_line(_rows[n])
+    price, unsure = _model.blind(n)
+    hidden = _model.without({m for m, o in enumerate(_rows) if m == n or alike(item, o, line)})
+    others = [o for o in _rows if o is not item]
+    near = sorted(({**o, "distance": price_match.distance(item["features"], o["features"])} for o in others if o["pool"] == item["pool"]),
+                  key=lambda o: o["distance"])[:5]
+    by = hidden.by_damage(item)
+    matches = from_matches(item, others)
+    return {"row": n, "ask": item["div"], "line": line, "all": combined({"similar": {"estimate": price}, "matches": matches})[0], "similar": price, "unsure": unsure, "hidden": hidden.estimate(item), "lookalikes": price_match.estimate(near),
+            "damage": by and by[0], "cost": from_cost(item, _orbs)["estimate"], "matches": matches["estimate"]}
 
 
-def test(least: float) -> list[dict]:
+def test(least: float, every: int) -> list[dict]:
     _load()
-    groups = defaultdict(list)
-    for n, i in enumerate(_rows):
-        if i["div"] >= least and (line := main_line(i)):
-            size = i["features"][line]
-            groups[i["pool"], line, size if price_match.LEVELS.search(line) else round(math.log(size) / 0.25)].append(n)
-    for g in groups.values():
-        g.sort(key=lambda n: _rows[n]["features"][main_line(_rows[n])])
+    ids = [n for n, i in enumerate(_rows) if i["div"] >= least and main_line(i)]
+    ids.sort(key=lambda n: (_rows[n]["pool"], _rows[n]["div"]))
     with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
-        return [r for rows in pool.map(_group, groups.values(), chunksize=2) for r in rows]
+        return list(pool.map(_one, ids[every // 2::every], chunksize=8))
 
 
 def _sale(n: int) -> dict | None:
-    """The owner's n-th sale priced from everything but the item itself, once with its matches and once without."""
+    """The owner's n-th sale priced as of its day from everything but the item itself, once with its matches and once without."""
+    global _model
     import sold
-    if not _rows:
+    if _model is None:
         _load()
+        _model = value_model.Model(_rows)
     r = _sales()[n]
-    item = {**prepared(r["base"], r["mods"], r["features"], r["corrupted"]), "div": None}
-    shown = [o for o in _rows if not sold.twin(r, o)]
-    line, out = main_line(item), {"ask": r["div"], "name": r["name"]}
-    for name, others in (("shown", shown), ("all", [o for o in shown if not (line and alike(item, o, line))])):
-        got = combined(factors(item, others, value_model.Model(others), None))
-        out[name] = got and got[0]
-    return out
+    item = as_sold(r)
+    line, own = main_line(item), {m for m, o in enumerate(_rows) if sold.twin(r, o)}
+    model = _model.without(own)
+    found = {"similar": {"estimate": model.estimate(item)}, "matches": from_matches(item, [o for m, o in enumerate(_rows) if m not in own])}
+    return {"ask": r["div"], "name": r["name"], "kind": r["pool"], "shown": combined(found)[0], "similar": model.estimate(item), "unsure": model.spread(item),
+            "all": _model.without(own | {m for m, o in enumerate(_rows) if line and alike(item, o, line)}).estimate(item)}
 
 
 @lru_cache(None)
@@ -440,26 +470,37 @@ def cmd_test(a) -> None:
             rows = list(pool.map(_sale, range(len(_sales()))))
         for name, k in (("with everything like it hidden", "all"), ("with its matches shown", "shown")):
             pairs = [(r[k], r["ask"]) for r in rows if r[k]]
+            sure = [(r[k], r["ask"]) for r in rows if r["unsure"] <= MISS[1][0]]
             print(f"{len(pairs)} of the owner's gear sales at 1 div or more, {name}: off by {price_match.missed_by(pairs)}, "
                   f"in the middle {statistics.median(g / d for g, d in pairs):.0%} of what it sold for" if pairs else f"no gear sales, {name}")
+            for some, which in ((pairs, "all"), (sure, "with listings like them saved")):
+                if len(some) > 5:
+                    fair = [(g * statistics.median(d / g for m, (g, d) in enumerate(some) if m != n), d) for n, (g, d) in enumerate(some)]
+                    print(f"  brought down to what the other sales fetched, {which} ({len(some)}): off by {price_match.missed_by(fair)}")
         if a.out:
             Path(a.out).write_text(json.dumps(rows), encoding="utf-8")
         return
-    rows = test(a.least)
+    rows = test(a.least, a.every)
     if a.out:
         Path(a.out).write_text(json.dumps(rows), encoding="utf-8")
-    off = lambda some, k: price_match.missed_by([(r[k], r["ask"]) for r in some if r[k]]) if any(r[k] for r in some) else "none"  # noqa: E731
-    print(f"{len(rows)} saved listings asking {a.least:g} div or more, each priced with everything like it hidden. Against their asks, not sales:")
-    for name in ("all", "similar", "damage", "cost", "lookalikes"):
-        print(f"  {'the estimate' if name == 'all' else name}: off by {off(rows, name)}")
-    for how in FAR:
-        if some := [r for r in rows if r["how"] == how]:
-            print(f"  {how} ({len(some)}): off by {off(some, 'all')}")
+
+    def off(some: list[dict], k: str = "all") -> str:
+        pairs = [(r[k], r["ask"]) for r in some if r[k]]
+        return f"off by {price_match.missed_by(pairs)} ({len(pairs)})" if pairs else "none"
+    print(f"{len(rows)} saved listings asking {a.least:g} div or more, each priced from all the others. Against their asks, not sales:")
+    print(f"  the estimate: {off(rows)}")
+    low = 0.0
+    for high, half, most, name in MISS:
+        print(f"  {name}, said to be off by {half}x and {most}x: {off([r for r in rows if low < r['unsure'] <= high])}")
+        low = high
     for low, high in ((1, 20), (20, 100), (100, math.inf)):
         if some := [r for r in rows if low <= r["ask"] < high]:
-            lean = statistics.median(r["all"] / r["ask"] for r in some)
-            print(f"  asking {low} to {high:g} ({len(some)}): off by {off(some, 'all')}, in the middle {lean:.0%} of the ask")
-    print(f"  with the matches shown ({sum(bool(r['shown']) for r in rows)}): off by {off(rows, 'shown')}")
+            print(f"  asking {low} to {high:g}: {off(some)}, in the middle {statistics.median(r['all'] / r['ask'] for r in some):.0%} of the ask")
+    with_ = [r for r in rows if r["matches"]]
+    print(f"  with true matches saved: {off(with_)}; the matches alone {off(with_, 'matches')}; with them hidden {off(with_, 'hidden')}")
+    print("Everything like it hidden:")
+    for k, name in (("hidden", "the estimate"), ("damage", "equal damage"), ("cost", "cost to make"), ("lookalikes", "the five nearest look-alikes, not hidden")):
+        print(f"  {name}: {off(rows, k)}")
 
 
 def main() -> int:
@@ -471,6 +512,7 @@ def main() -> int:
     ap.add_argument("--max-age", type=float, help="hours; older listings are left out")
     ap.add_argument("--hide-matches", action="store_true")
     ap.add_argument("--least", type=float, default=1, help="test: only listings asking this much")
+    ap.add_argument("--every", type=int, default=8, help="test: one listing in this many")
     ap.add_argument("--sales", action="store_true", help="test: against what the owner's items sold for, instead of asks")
     ap.add_argument("--out", help="test: write each listing's result to this file")
     a = ap.parse_args()

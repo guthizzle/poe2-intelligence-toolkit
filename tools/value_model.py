@@ -1,18 +1,21 @@
 """What each line of a rare is worth, learned from saved listings of every kind, for `python tools/item_value.py`.
 
-An item's price is taken as a start for its kind times a factor for each of its lines. The factors come from a ridge regression on the
-log of the asks: a line has one worth everywhere and may differ by slot, so a line never seen on this kind of item is still
-judged by what it does on others. Four things carry a line across kinds: how much damage it adds, how near it is to the best
+A Gaussian process on the log of the asks. An item's price is a start for its kind, times a factor for each of its lines, times a pull
+towards what the listings nearest to it ask. A line has one worth everywhere and may differ by slot, so a line never seen on this kind
+of item is still judged by what it does on others. What a corruption added, locked lines, open slots and the day count too. The model
+also says how unsure it is of each item, and that is how far off it turned out to be. Four things carry a line across kinds: how much damage it adds, how near it is to the best
 tier this base can roll, how rare that tier is, and whether it only drops from a special source. Nothing here ships with prices: it learns from the listings in this copy.
 Stdlib only.
 """
 from __future__ import annotations
 
+import copy
 import math
 import re
 import statistics
 from collections import Counter, defaultdict
 from functools import lru_cache
+from operator import mul
 
 import db
 import mods
@@ -21,8 +24,14 @@ import price_match
 # Damage for one more skill level: Path of Building 0.28.0 (b949cfcb0de8), middle of the player skills there. Attacks: base
 # damage, level 20 to 24 (95 melee, 60 projectile). Spells: flat damage, level 20 to 26 (63 skills). Minions: not worked out.
 GROWTH = {"melee": 1.052, "projectile": 1.067, "attack": 1.057, "spell": 1.136, "minion": 1.0}
-PULL = 2.0           # how hard a factor is held at 1 until listings say otherwise
-ROUNDS = 3           # each counts far-off asks less (Huber)
+# Settings of the model, chosen on 1,956 listings, 2026-12-25; a wide range of them does as well
+PART = 0.25          # how freely one part of an item moves the price
+NEAR = 2.0           # how freely the listings nearest to an item do
+REACH = 3.0          # how far that carries
+NOISE = 0.2          # what two identical items' asks still differ by: 1.35 times in the middle
+APART = ((r"^dps$", 3.5), (r"^(es|ar|ev)$", 4), ("level of all", 2.5), (price_match.KEY.pattern, 2.3), (price_match.WANTED.pattern, 1.8),
+         ("^res$", 1.5), ("^life$", 0.8), ("increased attack speed$", 1.0))   # how much a line sets two items apart; others don't
+ROUNDS = 400         # at most, of the solver
 CASTER = ("staves", "wands", "foci", "sceptres", "amulets", "rings")
 ILVL = 82
 
@@ -83,27 +92,95 @@ def damage(pool: str, f: dict[str, float]) -> dict[str, float]:
     return out
 
 
-def prepared(base: str, pool: str, own: list[str], features: dict[str, float], corrupted: bool) -> dict:
-    """An item as the model reads it. own: its own mods as text, no runes or implicits."""
-    return {"base": base, "pool": pool, "features": features, "corrupted": corrupted, "lines": len(own),
+def prepared(base: str, pool: str, own: list[str], features: dict[str, float], corrupted: bool, enchants: list[str] = (), fractured: list[str] = (),
+             time=None) -> dict:
+    """An item as the model reads it. own: its own mods as text, no runes or implicits. enchants: what a corruption added.
+    fractured: those of its own mods that are locked. time: when it was seen, or None for now."""
+    added = {f"fractured {mods.shape(t)}": 1.0 for t in fractured}
+    for t in enchants:
+        size = re.search(r"\d+(?:\.\d+)?", t)
+        added[f"enchant {mods.shape(t)}"] = float(size[0]) if size else 1.0
+    return {"base": base, "pool": pool, "features": features, "corrupted": corrupted, "lines": len(own), "added": added, "time": time,
+            "open": 0 if corrupted else min(max(6 - len(own), 0), 5), "locked": sum(bool(price_match.KEY.search(k)) for k in added if k.startswith("fractured")),
             "rarity": {mods.shape(t): rarity(pool, t) for t in own}}
 
 
+def dot(a, b) -> float:
+    return sum(map(mul, a, b))
+
+
 class Model:
+    """A Gaussian process: the price is a weighted sum of an item's parts plus a pull towards the listings nearest to it."""
+
     def __init__(self, listings: list[dict]):
-        """listings: prepared() items that also hold "div"."""
+        """listings: prepared() items that also hold "div" and "time"."""
         self.items = [i for i in listings if i["div"]]
         seen = defaultdict(list)
         for i in self.items:
-            for k, v in i["features"].items():
+            for k, v in [*i["features"].items(), *i["added"].items()]:
                 seen[k].append(v)
         self.high = {k: sorted(v)[int(0.9 * (len(v) - 1))] or 1 for k, v in seen.items()}
-        self.count = Counter((i["pool"], k) for i in self.items for k in i["features"])
+        self.newest = max((i["time"] for i in self.items), default=None)
+        self.asks = [math.log(i["div"]) for i in self.items]
+        self.middle = statistics.median(self.asks) if self.asks else 0.0
+        self.names: dict[str, int] = {}
         rows = [self.parts(i) for i in self.items]
         use = Counter(name for r in rows for _, name, _ in r)
         self.names = {n: j for j, n in enumerate(n for n, c in use.items() if c > 1)}
-        self.solve(rows, [math.log(i["div"]) for i in self.items])
+        self.at, self.size = zip(*map(self.columns, rows)) if rows else ((), ())
+        self.columns_of: list[tuple[list[int], list[float]]] = [([], []) for _ in self.names]
+        for n, (at, size) in enumerate(zip(self.at, self.size)):
+            for j, x in zip(at, size):
+                self.columns_of[j][0].append(n)
+                self.columns_of[j][1].append(x)
+        self.places = [self.place(i) for i in self.items]
+        self.group = defaultdict(list)
+        for n, i in enumerate(self.items):
+            self.group[slot(i["pool"])].append(n)
+        self.close = {}
+        for ids in self.group.values():
+            table = [[0.0] * len(ids) for _ in ids]
+            for a, n in enumerate(ids):
+                for b in range(a + 1):
+                    table[a][b] = table[b][a] = self.nearness(self.items[n], self.places[n], self.items[ids[b]], self.places[ids[b]])
+            self.close.update({n: (ids, row) for n, row in zip(ids, table)})
+        self.scale = [PART * dot(x, x) + NEAR + NOISE for x in self.size]
+        self.pull = self.solve([y - self.middle for y in self.asks])
+        self.weigh()
         self.usual: dict[str, dict[str, float]] = {}
+
+    def columns(self, row: list[tuple[str, str, float]]) -> tuple[list[int], list[float]]:
+        merged = defaultdict(float)
+        for _, name, size in row:
+            if name in self.names:
+                merged[self.names[name]] += size
+        return list(merged), list(merged.values())
+
+    def weigh(self) -> None:
+        self.weight = [PART * dot(map(self.pull.__getitem__, at), size) for at, size in self.columns_of]
+
+    def place(self, i: dict) -> tuple[dict[str, float], float]:
+        """Where an item stands, for how far apart two are, and its squared length."""
+        out = {}
+        for k, v in i["features"].items():
+            for pattern, much in APART:
+                if re.search(pattern, k):
+                    if k == "dps" or k in price_match.DEFENCES:
+                        v = 3 * math.log(v / self.high.get(k, v))
+                    elif not price_match.LEVELS.search(k):
+                        v = min(v / self.high.get(k, v), 1.5)
+                    out[k] = math.sqrt(much) * v
+                    break
+        out |= {k: 1.14 * min(v / self.high.get(k, v), 1.5) for k, v in i["added"].items() if k.startswith("enchant")}
+        out |= {"corrupted": 0.95 * i["corrupted"], "open": 0.26 * i["open"]}
+        return out, dot(out.values(), out.values())
+
+    @staticmethod
+    def nearness(a: dict, at: tuple, b: dict, bt: tuple) -> float:
+        one, other = (at[0], bt[0]) if len(at[0]) < len(bt[0]) else (bt[0], at[0])
+        far = at[1] + bt[1] - 2 * sum(v * other[k] for k, v in one.items() if k in other)
+        same = 0.2 + 0.6 * (a["pool"] == b["pool"]) + 0.2 * (a["base"] == b["base"])
+        return NEAR * same * math.exp(-math.sqrt(max(far, 0.0)) / REACH)
 
     def parts(self, i: dict) -> list[tuple[str, str, float]]:
         """(line it belongs to, factor, size) of everything the model weighs in an item."""
@@ -111,6 +188,12 @@ class Model:
         out = [("", "start", 3.0), ("", f"pool {pool}", 1.0), ("", f"slot {kind}", 1.0), ("other lines", "lines", i["lines"] / 6)]
         if i["corrupted"]:
             out.append(("corrupted", "corrupted", 1.0))
+        out += [(k, k, 0.63 * min(v / self.high.get(k, v), 1.5)) for k, v in i["added"].items()]
+        out += [("open slots", "open slots", 0.21 * i["open"]), ("open slots", "open slots beside a fractured key line", 0.21 * i["open"] * i["locked"]),
+                ("fractured lines", "fractured key line", 0.63 * i["locked"])]
+        if i["time"] and self.newest:
+            days = (i["time"] - self.newest).total_seconds() / 86400
+            out += [("day", "day", 0.32 * days), ("day", f"day {kind}", 0.32 * days)]
         for k, v in f.items():
             if k == "dps":
                 continue   # in damage(), below
@@ -141,51 +224,75 @@ class Model:
             out += [(k, "damage", 2 * size), (k, f"damage on {kind}", 1.5 * size), (k, f"damage in {pool}", size)]
         return out
 
-    def solve(self, rows: list[list], y: list[float]) -> None:
-        """Ridge regression by conjugate gradients."""
-        X = []
-        for r in rows:
-            merged = defaultdict(float)
-            for _, name, size in r:
-                if name in self.names:
-                    merged[self.names[name]] += size
-            X.append((list(merged), list(merged.values())))
-        n, w = len(self.names), [0.0] * len(self.names)
-        trust = [1.0] * len(y)
+    def times(self, v: list[float]) -> list[float]:
+        """How every listing bears on every other one, times v."""
+        w = [PART * dot(map(v.__getitem__, at), size) for at, size in self.columns_of]
+        near = {}
+        for kind, ids in self.group.items():
+            near[kind] = list(map(v.__getitem__, ids))
+        out = []
+        for n, (at, size) in enumerate(zip(self.at, self.size)):
+            out.append(NOISE * v[n] + dot(map(w.__getitem__, at), size) + dot(self.close[n][1], near[slot(self.items[n]["pool"])]))
+        return out
 
-        def times(v: list[float]) -> list[float]:
-            out = [PULL * a for a in v]
-            for (at, size), t in zip(X, trust):
-                s = t * sum(map(lambda j, x: v[j] * x, at, size))
-                for j, x in zip(at, size):
-                    out[j] += s * x
-            return out
-
+    def solve(self, goal: list[float], hidden: set[int] = frozenset(), start: list[float] | None = None) -> list[float]:
+        """Conjugate gradients. hidden: listings to leave out, as if they weren't saved."""
+        shown = [n not in hidden for n in range(len(goal))]
+        x = [a * s for a, s in zip(start, shown)] if start else [0.0] * len(goal)
+        r = [(g - a) * s for g, a, s in zip(goal, self.times(x), shown)] if start else [g * s for g, s in zip(goal, shown)]
+        z = [a / b for a, b in zip(r, self.scale)]
+        d, rz = z, dot(r, z)
         for _ in range(ROUNDS):
-            goal = [0.0] * n
-            for (at, size), t, a in zip(X, trust, y):
-                for j, x in zip(at, size):
-                    goal[j] += t * a * x
-            r = [g - a for g, a in zip(goal, times(w))]
-            d, rr = r[:], sum(a * a for a in r)
-            for _ in range(80):
-                if rr < 1e-3 * len(y):
-                    break
-                q = times(d)
-                step = rr / sum(a * b for a, b in zip(d, q))
-                w = [a + step * b for a, b in zip(w, d)]
-                r = [a - step * b for a, b in zip(r, q)]
-                new = sum(a * a for a in r)
-                d, rr = [a + new / rr * b for a, b in zip(r, d)], new
-            trust = [1 / max(1.0, abs(a - sum(w[j] * x for j, x in zip(at, size)))) for (at, size), a in zip(X, y)]
-        self.weight = w
+            if dot(r, r) < 1e-5 * len(r):
+                break
+            q = [a * s for a, s in zip(self.times(d), shown)]
+            step = rz / dot(d, q)
+            x = [a + step * b for a, b in zip(x, d)]
+            r = [a - step * b for a, b in zip(r, q)]
+            z = [a / b for a, b in zip(r, self.scale)]
+            new = dot(r, z)
+            d, rz = [a + new / rz * b for a, b in zip(z, d)], new
+        return x
+
+    def without(self, hidden: set[int]) -> Model:
+        """The same model as if these listings weren't saved."""
+        out = copy.copy(self)
+        out.pull, out.usual = self.solve([y - self.middle for y in self.asks], hidden, self.pull), {}
+        out.weigh()
+        return out
+
+    def near(self, i: dict) -> list[tuple[int, float]]:
+        """[(listing, how near it is)] for the listings of this slot."""
+        ids, at = self.group.get(slot(i["pool"]), []), self.place(i)
+        return [(n, self.nearness(i, at, self.items[n], self.places[n])) for n in ids]
+
+    def blind(self, n: int) -> tuple[float, float]:
+        """(price, spread) of the n-th listing from all the others."""
+        v = self.solve([float(n == j) for j in range(len(self.items))])
+        return math.exp(self.asks[n] - self.pull[n] / v[n]), math.sqrt(max(1 / v[n] - NOISE, 0.0))
+
+    def spread(self, i: dict) -> float:
+        """How unsure the estimate is, before the noise in any single ask: small with listings like it, large without."""
+        at, size = self.columns(self.parts(i))
+        there = defaultdict(float)
+        for j, x in zip(at, size):
+            for n, y in zip(*self.columns_of[j]):
+                there[n] += PART * x * y
+        for n, k in self.near(i):
+            there[n] += k
+        there = [there[n] for n in range(len(self.items))]
+        own = PART * dot(size, size) + NEAR
+        return math.sqrt(max(own - dot(there, self.solve(there)), 0.0))
 
     def worth(self, i: dict) -> dict[str, float]:
-        """{line: log of what it multiplies the price by}; "" is the start for this kind of item."""
+        """{line: log of what it multiplies the price by}; "" is the start for this kind of item, "nearest" what the listings closest
+        to it add to that."""
         out = defaultdict(float)
         for owner, name, size in self.parts(i):
             if name in self.names:
                 out[owner] += self.weight[self.names[name]] * size
+        out[""] += self.middle
+        out["nearest"] = sum(k * self.pull[n] for n, k in self.near(i))
         return dict(out)
 
     def estimate(self, i: dict) -> float:

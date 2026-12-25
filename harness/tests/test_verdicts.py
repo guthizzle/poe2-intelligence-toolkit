@@ -39,7 +39,7 @@ class RealLedger(unittest.TestCase):
             with self.subTest(pitch=pitch):
                 cli = subprocess.run([sys.executable, str(core.ROOT / "tools/ledger.py"), "pitch-check", pitch],
                                      capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"})
-                want = re.findall(r"^([VC]-\d{4}) ", cli.stdout, re.M)
+                want = re.findall(r"^([VC]-\d{4,}) ", cli.stdout, re.M)
                 data = ask(pitch=pitch)["data"]
                 self.assertEqual(sorted(want), sorted(data["ids"]))
                 self.assertEqual(data["ids"], [m["id"] for m in data["matches"]])

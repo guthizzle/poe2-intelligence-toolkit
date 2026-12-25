@@ -7,7 +7,7 @@
 | `python tools/exchange_feed.py now "<item>"` | What currency and materials really sold for, from the official feed | Never rares or uniques; `check "<item>" "1.4 div"`: does it trade at that price? |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Labels each price exact, any roll or wide; the last two say nothing about a copy with particular rolls |
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved, built and checked in about a minute | No trade search, so rare items and exact rolls stay as old as they were |
-| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Asks, not sales. Without a true match half of its prices are over 2.2 times off, and a line this kind of item has never had in the data (skill levels on a ring) comes out far too low, worst on +1 spell rings (8 times). A copy without saved listings only guesses; about 20 of the item's own kind, one search, are enough to start. `test` measures it |
+| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: 1.2 times off with close listings saved, over 2 with none like it, and it says which. "To sell quickly" needs 10 of the owner's own gear sales. A copy without saved listings only guesses; about 20 of the item's own kind, one search, are enough to start. `test` measures it |
 | `python tools/listings.py find`, `value`, `trends` | The saved trade listings themselves | Only what was searched before, and true matches only. `backtest` shows how far off its estimates are |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, each a visit to the trade page in the owner's Chrome | Off unless its owner turned visits on (`governance/trade-access.md`) |
@@ -36,11 +36,11 @@
   each factor rests on, decide, and tell the owner it is an estimate and why.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
   calculation or a library id, not a feeling. The change is saved, and `sold.py show` puts it beside the sale.
-- Over 20 divines without true matches, get the one search it prints (about 7 requests) through the trade service before listing.
+- "TOO ROUGH TO LIST BY" means what it says: get the one search it prints (about 7 requests) through the trade service before listing.
   A sweep of the market leaves 30 of the 200 requests free for this.
 - After any search, `listings.py add` its file at once. Listings that aren't added can't be used by anyone.
-- An estimate is what similar items ask. Below it `item_value.py` says at what share of such estimates the owner's own items sold: list inside
-  that range, at its low end for a quick sale. Only items that sold are counted, so slow ones make it look better than it is.
+- An estimate is what similar items ask. "To sell quickly" is what the owner's own sales fetched of such estimates: list there when it
+  should go within hours. Only items that sold are counted, and many were priced low on purpose, so it leans low.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. An item sold without that: add its copied
   text with the price and time. Never add one because its listing vanished.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per

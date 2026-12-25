@@ -20,6 +20,9 @@ def get_item_value(item_text: str, changes: list[str] | None = None, without_mat
     except ValueError as e:
         raise Problem("invalid", f"{e}. A change reads \"damage=90 because <the evidence>\".", retry=next_call(NAME, item_text=item_text)) from None
     warnings = [warn("partial_data", f"Not in the data: {'; '.join(got['missing'])}. {item_value.DECIDE}")] if got["missing"] else []
+    if got["price"] and got["price"]["too_rough_to_list_by"]:
+        warnings.append(warn("partial_data", f"Such estimates are typically {got['price']['typically_off_by']} times off: too rough to list by. "
+                                             "Get listings like it first; `search` is the one that settles it."))
     if got["clash"]:
         warnings.append(warn("partial_data", "The factors disagree by more than three times: read what each rests on before you use the estimate."))
     if got["price"] is None:

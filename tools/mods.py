@@ -30,6 +30,7 @@ import csv
 import re
 import sys
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -77,6 +78,7 @@ PATCHED |= {("rings", "IncreasedCastSpeed"): (1000, 1.25), ("amulets", "Increase
 NEW = {"MinionGainPuppetMasterOnCommand"}   # families the 1.0.1 notes added to the sceptres (R-0665); without a weight the whole side has no odds
 
 
+@lru_cache(None)
 def shape(text: str) -> str:
     """Mod text with every number or range turned into #, for matching the two sources."""
     text = re.sub(r"\(-?[\d.]+--?[\d.]+\)|\d+(?:\.\d+)?", "#", text)
@@ -86,10 +88,15 @@ def shape(text: str) -> str:
 
 def coe_weights() -> tuple[dict, dict]:
     """{base: {(side, shape, item level): weight}} and {base: "ok" | "equal" | "placeholder"}."""
+    return read_coe(COE)
+
+
+@lru_cache(2)
+def read_coe(path: Path) -> tuple[dict, dict]:
     table, seen = defaultdict(dict), defaultdict(set)
-    if not COE.exists():  # a fresh copy doesn't have this capture: those weights are unknown
-        return table, {}
-    with COE.open(encoding="utf-8") as fh:
+    if not path.exists():  # a fresh copy doesn't have this capture: those weights are unknown
+        return {}, {}
+    with path.open(encoding="utf-8") as fh:
         for r in csv.DictReader(fh, delimiter="\t"):
             if r["group"] != "Base" or r["affix"] not in ("prefix", "suffix"):
                 continue
@@ -98,7 +105,7 @@ def coe_weights() -> tuple[dict, dict]:
             if w:
                 seen[r["base"]].add(w)
     kind = {b: "placeholder" if v == {1.0} else "equal" if len(v) == 1 else "ok" for b, v in seen.items()}
-    return table, kind
+    return dict(table), kind
 
 
 def load(pool: str, source: str = "item") -> list[dict]:
@@ -118,8 +125,8 @@ def load(pool: str, source: str = "item") -> list[dict]:
             continue
         m["weight"], m["weight_source"] = m["weight_in_pool"].get(pool), "poe2db"
         if m["weight"] is None:
-            w = table[base].get((side, shape(m["text"]), m["ilvl"])) if base and source == "item" else None
-            if w is None or kind[base] == "placeholder":
+            w = table.get(base, {}).get((side, shape(m["text"]), m["ilvl"])) if base and source == "item" else None
+            if w is None or kind.get(base) == "placeholder":
                 m["weight_source"] = "unknown"
             else:
                 m["weight"], m["weight_source"] = w, "coe (equal)" if kind[base] == "equal" else "coe"

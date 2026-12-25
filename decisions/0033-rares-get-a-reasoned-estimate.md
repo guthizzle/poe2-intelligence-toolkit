@@ -24,11 +24,16 @@ from limited market data and everything else the toolkit knows (project chat, 20
 ## Consequences
 
 - Replaces the refusal in `task.py finish`: a price job needs this command's result, and a result with a missing line must be called an estimate.
-- Measured blind on 1,307 listings on 2026-12-25: typically 2.2 times off without a true match, against 4.1 for the five nearest
-  look-alikes; 1.4 with true matches.
+- Measured on 1,307 listings, each priced from all the others: the first version was typically 1.66 times off, and 1 in 5 over 3.9
+  times. The second (a Gaussian process, `tools/value_model.py`) is 1.50 and 2.65. It is 1.16 where close listings are saved and 2.3
+  where none are, and it knows which before anyone sells: each estimate shows its own expected miss. True matches bring the same items
+  from 2.6 to 1.34. Two like items' asks already differ by about 1.35, so more method won't help much; more like listings will.
+- Asks aren't sales, and real sales went well below them. So the command also shows what sells quickly, from the owner's own sales in
+  the private folder. `item_value.py test --sales` measures that; the figures stay private.
+- An estimate typically over 1.5 times off is called too rough to list by, with the one search that settles it.
 - The cost to make doesn't follow the asks (correlation 0.03). It is shown but only counts when there is nothing else. A copy without
-  saved listings is then no better than a guess of 10 divines for everything (both about 2.7 times off). Ten listings of the item's own
-  kind bring that to 2.2 and twenty to 2.0, so one search is enough to start.
+  saved listings is then no better than a guess of 10 divines for everything (both about 2.7 times off). One search of 10 to 20 listings
+  of the item's own kind is enough to start.
 - What each line adds to builds was measured in Path of Building on 56 builds (one more spell level: 16% more damage, a ring's cast speed
   7%, its spell damage 3%) and tried as a demand factor. The estimates got no closer, so it isn't used. Marking lines that only drop from
   special sources did help: +1 spell rings went from 20 times too low to 8. They still need a search.

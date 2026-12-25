@@ -15,7 +15,6 @@ from test_listings import row
 sys.path[:0] = [str(test_listings.TOOLS), str(Path(test_listings.TOOLS).parent)]
 import item_value  # noqa: E402
 import listings  # noqa: E402
-import price_match  # noqa: E402
 import sold  # noqa: E402
 import value_model  # noqa: E402
 from harness import registry  # noqa: E402
@@ -71,12 +70,31 @@ class Value(test_listings.Case):
         self.assertEqual(out.count(item_value.DECIDE), 1)
         self.assertRegex(out, r"\| Similar items \| \d+ to \d+ div \| 70 saved listings, 30 of this kind \(seen .+\) \| low \| x")
 
-    def test_true_matches_decide_alone(self):
-        self.market(*(self.staff(n, 200) for n in range(90, 94)))
-        v = self.answer()
-        self.assertAlmostEqual(v["price"]["divine"], 200)
-        self.assertEqual((v["missing"], self.factor(v, "similar")["used"]), ([], False))
-        self.assertLess(self.answer("--hide-matches")["price"]["divine"], 200)
+    def test_true_matches_count_and_make_it_surer(self):
+        self.market(*(self.staff(n, 200) for n in range(90, 96)))
+        v, blind = self.answer(), self.answer("--hide-matches")
+        self.assertAlmostEqual(v["price"]["divine"], 200, delta=60)
+        self.assertEqual((v["missing"], self.factor(v, "matches")["used"]), ([], True))
+        self.assertGreater(abs(blind["price"]["divine"] - 200), abs(v["price"]["divine"] - 200))
+        self.assertLess(v["price"]["typically_off_by"], blind["price"]["typically_off_by"])
+
+    def test_a_rough_estimate_says_so_and_names_the_search(self):
+        self.market()
+        out = self.tool()
+        self.assertIn("TOO ROUGH TO LIST BY", out)
+        self.assertIn("TO SETTLE IT, one search", out)
+
+    def test_what_a_corruption_added_and_a_locked_line_count(self):
+        made = item_value.prepared("Dreaming Quarterstaff", ["F:" + MELEE, "E:12% increased Attack Speed"], {}, True)
+        self.assertEqual(sorted(made["added"].values()), [1, 12])
+        self.assertEqual((made["locked"], made["open"]), (1, 0))
+
+    def test_leaving_a_listing_out_is_the_same_as_never_having_it(self):
+        self.market()
+        rows = item_value.saved(None)
+        model = value_model.Model(rows)
+        fewer = model.without({3}).estimate(rows[3])
+        self.assertAlmostEqual(model.blind(3)[0] / fewer, 1, places=1)
 
     def test_your_own_number_needs_a_reason_and_moves_the_price(self):
         self.market()
@@ -126,10 +144,10 @@ class Value(test_listings.Case):
         self.assertEqual(changed["data"]["verdict"], {"divine": 90, "why": "one sold at 90"})
         self.assertEqual(registry.run("get_item_value", {"item_text": STAFF, "changes": ["price=90"]}, log=False)["status"], "invalid")
 
-    def test_the_cap_is_the_second_cheapest_better_item(self):
-        found = {"matches": {"estimate": None, "better": [5, 40]}, "similar": {"estimate": 100.0}, "damage": {"estimate": None}, "cost": {"estimate": 9.0}}
-        self.assertEqual(item_value.combined(found)[0], 40)
-        self.assertEqual(price_match.KEY.pattern[:12], "level of all")
+    def test_damage_and_cost_only_count_when_set_by_hand(self):
+        found = {"matches": {"estimate": 25.0}, "similar": {"estimate": 100.0}, "damage": {"estimate": 1.0}, "cost": {"estimate": 9.0}}
+        self.assertAlmostEqual(item_value.combined(found)[0], 50)
+        self.assertLess(item_value.combined(found, {"damage"})[0], 50)
 
 
 if __name__ == "__main__":
