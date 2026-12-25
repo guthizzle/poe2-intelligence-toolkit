@@ -247,11 +247,12 @@ Item Level: 80
         self.add(row(3))
         self.assertIn("confidence LOW", self.value())
 
-    def test_approximate_matches_never_make_a_valuation(self):
+    def test_approximate_matches_make_a_low_estimate_at_most(self):
         self.add(*(row(n, base="Sorcerous Tiara") for n in range(40)))
         out = self.value()
         self.assertIn("40 listings", out)
-        self.assertIn("NO VALUATION", out)
+        self.assertNotIn("MEDIAN ASK", out)
+        self.assertIn("ESTIMATE 5.00 div, confidence LOW", out)
 
     def test_wide_old_or_cut_off_asks_are_low(self):
         self.add(*(row(n, price=f"{p} divine") for n, p in enumerate([1, 1, 1, 2, 4, 6, 8, 10, 20, 20])))
@@ -299,6 +300,69 @@ Item Level: 80
     def test_old_asks_use_the_rate_of_their_time(self):
         self.add(row(1, time="2026-12-21T12:00Z", price="100 chaos"), row(2, price="100 chaos"))
         self.assertEqual(sorted(i["div"] for i in listings.saved(None)), [5, 10])
+
+
+class Nearest(Case):
+    STAFF = """Item Class: Quarterstaves
+Rarity: Rare
+Doom Pole
+Dreaming Quarterstaff
+--------
+Quality: +20% (augmented)
+Physical Damage: 400-600 (augmented)
+Fire Damage: 50-150 (fire)
+Attacks per Second: 1.50 (augmented)
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Cruel" (Tier: 3) }
+150(135-154)% increased Physical Damage
+{ Prefix Modifier "Cremating" (Tier: 2) }
+Adds 50 to 150 Fire Damage
+{ Suffix Modifier "of Battle" (Tier: 2) }
++4 to Level of all Melee Skills
+{ Crafted Suffix Modifier "of Infamy" (Tier: 2) }
+25(23-25)% increased Attack Speed
+"""
+
+    def staff(self, n, price, level="+4 to Level of all Melee Skills", pdps=750, quality=20):
+        return row(n, base="Dreaming Quarterstaff", price=f"{price} divine", stats=f"pdps={pdps} edps=150 quality={quality} corrupted=0",
+                   mods=f"{n + 100}% increased Physical Damage | Adds 40 to 160 Fire Damage | {level} | C:25% increased Attack Speed")
+
+    def value(self, *more):
+        path = self.dir / "item.txt"
+        path.write_text(self.STAFF, encoding="utf-8")
+        return self.run_tool("value", "--item", path, *more)
+
+    def test_a_missing_key_line_is_no_valuation_and_names_the_search(self):
+        self.add(*(self.staff(n, 30, "+3 to Level of all Attack Skills") for n in range(20)))
+        out = self.value("--spec", self.dir / "spec.json")
+        self.assertIn("NO SAVED LISTING HAS: # to level of all melee skills", out)
+        self.assertIn("NO VALUATION", out)
+        self.assertNotIn("ESTIMATE", out)
+        [spec] = listings.json.loads((self.dir / "spec.json").read_text(encoding="utf-8"))
+        self.assertEqual(spec["mods"], ["+4 to Level of all Melee Skills :: 4:"])
+        self.assertEqual(spec["filters"], ["dps=720:"])
+        self.assertTrue(listings.query(spec))
+
+    def test_true_matches_price_it_whatever_the_others_ask(self):
+        self.add(*(self.staff(n, 30, "+3 to Level of all Attack Skills") for n in range(20)), *(self.staff(n, 200) for n in range(20, 24)))
+        out = self.value()
+        self.assertIn("this item: 900 DPS", out)
+        self.assertIn("ESTIMATE 200.00 div, confidence LOW", out)
+
+    def test_another_level_is_not_a_match_but_a_better_item_caps_the_price(self):
+        self.add(*(self.staff(n, 200) for n in range(3)), self.staff(9, 120, "+5 to Level of all Melee Skills"))
+        self.assertIn("cheapest that is at least as good: 120.00 div", self.value())
+        self.assertIn("ESTIMATE 120.00 div", self.value())
+
+    def test_damage_is_compared_at_full_quality(self):
+        self.add(*(self.staff(n, 200, pdps=625, quality=0) for n in range(3)))
+        self.assertIn("  900 DPS  Dreaming", self.value())
+
+    def test_backtest(self):
+        self.add(*(self.staff(n, 100 + n) for n in range(6)))
+        self.assertIn("6 priced, off by 1.0", self.run_tool("backtest"))
 
 
 class Trends(Case):

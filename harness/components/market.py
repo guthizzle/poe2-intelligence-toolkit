@@ -252,6 +252,10 @@ def read_item(text: str) -> dict:
 
 def valuation(report: str) -> dict | None:
     """The result line of `listings.py value`; None at NO VALUATION. The strong matches' summary comes first."""
+    if guess := re.search(r"^ESTIMATE ([\d.]+) div, confidence (\w+)", report, re.M):
+        near = re.findall(r"^ +([\d.]+) div  [\d.]+ apart  ", report, re.M)
+        return {"estimate": float(guess[1]), "confidence": guess[2].lower(), "strong_matches": 0, "nearest": len(near),
+                "asks": [min(map(float, near)), max(map(float, near))]}
     got = re.search(r"^MEDIAN ASK ([\d.]+) div, confidence (\w+)$", report, re.M)
     if not got:
         return None
@@ -288,7 +292,7 @@ def rare(book, base: str, mods: list[str], item_text: str | None, limit: int, as
         if have:
             report = said(listings.cmd_find, text=base, mod=[], stat=[], max_age=LISTING_HOURS, show=8)
     else:
-        args = {"base": base, "mod": mods, "must": [], "max_age": LISTING_HOURS, "show": 8}
+        args = {"base": base, "mod": mods, "must": [], "max_age": LISTING_HOURS, "show": 8, "spec": None}
         if item_text:
             with tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / "item.txt"
@@ -303,7 +307,8 @@ def rare(book, base: str, mods: list[str], item_text: str | None, limit: int, as
     if worth is None:
         warnings.append(warn("no_valuation", why))
     else:
-        warnings += age_warnings(prices.when(worth["seen"][1]), book, False)
+        if "seen" in worth:
+            warnings += age_warnings(prices.when(worth["seen"][1]), book, False)
 
     rows = searches(book, base)
     sources = (listing_sources(report) if report else []) + sources_of(rows[:limit])

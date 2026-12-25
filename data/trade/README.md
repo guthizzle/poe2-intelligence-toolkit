@@ -129,6 +129,12 @@ had to match within 5, 10, 15 or 25%, and the median ask of the base did no wors
 price level a valuation needs more listings, not another tolerance. Rolled modifiers carry their tier in real replies (2,107 of
 2,111; the four without are a crafted +2 to all Attack Skills). Implicits, enchants and runes don't.
 
+Since 25 December 2026 `value` also gives an estimate from the nearest listings (`tools/price_match.py`): items reduced to damage
+or defence at 20% quality, resistance, life and key lines, where a listing without the item's key lines never counts.
+`python tools/listings.py backtest` measures it. On 1,511 listings asking 1 divine or more, its middle miss was 1.1x for near twins
+(up to 1.0 apart) and 1.3x up to 2.5 apart when that kind of item had been searched for, but 2.4x from other searches only. So an item
+worth real money gets its own search, and a broad sweep doesn't replace that. All of this is against asks, not sales.
+
 The request count is the service's ledger: `python tools/listings.py budget`.
 
 ## Files

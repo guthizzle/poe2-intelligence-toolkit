@@ -7,6 +7,10 @@
   python tools/listings.py value "Ancestral Tiara" --mod "+90 to maximum Energy Shield" --mod "18% increased Rarity of Items found"
         what an item asks, from saved listings with the same mods and rolls, and how far to trust that. item.txt is the
         text the game copies with Ctrl+C or Ctrl+Alt+C ("-" reads stdin). No valuation is given when too few listings match
+        A second estimate comes from the nearest listings that share the item's key lines. If no saved listing has them, it says so
+        and writes the one search that would answer it (--spec <file>, for plan). Never price such an item from the others
+  python tools/listings.py backtest
+        how far off that estimate is: prices every saved listing from the others and compares it with its own ask
   python tools/listings.py trends ["Ancestral Tiara"] [--mod ...]
         what repeated looks saw: repriced listings, listings that disappeared, and an estimate of the market's movement
   python tools/listings.py plan specs.json --out queries.json
@@ -40,6 +44,7 @@ from pathlib import Path
 
 import mods
 import paths
+import price_match
 import prices
 import trade_link
 import trade_service
@@ -278,6 +283,32 @@ def read_item(text: str) -> tuple[dict, list[str]]:
     return item, notes
 
 
+def shown_stats(text: str) -> dict[str, float]:
+    """Quality, damage per second and defences as the copied item shows them, under the names saved listings use."""
+    def number(name: str) -> float:
+        got = re.search(rf"^{name}: \+?([\d.,]+)", text, re.M)
+        return float(got[1].replace(",", "")) if got else 0.0
+
+    def hit(kinds: str) -> float:
+        lines = re.findall(rf"^(?:{kinds}) Damage: (.+)$", text, re.M)
+        return sum((float(a) + float(b)) / 2 for ln in lines for a, b in re.findall(r"(\d+)-(\d+)", ln.replace(",", "")))
+
+    speed = number("Attacks per Second")
+    out = {"quality": number("Quality"), "pdps": speed * hit("Physical"), "edps": speed * hit("Fire|Cold|Lightning|Elemental"),
+           "es": number("Energy Shield"), "ar": number("Armour"), "ev": number("Evasion Rating")}
+    return {k: v for k, v in out.items() if v}
+
+
+def own_mods(mods_: list[str]) -> list[str]:
+    return [text for mark, text, _ in map(split_mod, mods_) if mark not in ADDED]
+
+
+def comparable(i: dict) -> dict:
+    """A saved listing as price_match compares it."""
+    stats = stats_of(i)
+    return {**i, "corrupted": bool(stats.get("corrupted")), "features": price_match.features(own_mods(i["mods"].split(" | ")), stats)}
+
+
 def looks_like(i: dict) -> tuple:
     """What the item is, whatever its listing id, runes and tier labels. Equal for two items that can't be told apart,
     which is not proof that they are one item."""
@@ -359,6 +390,74 @@ def summary(rows: list[dict]) -> str:
     return f"{len(rows)} listings, asks {min(asks):.2f} to {max(asks):.2f} div, median ask {statistics.median(asks):.2f} div"
 
 
+def nearest(target: dict, text: str, pool: str, a) -> float | None:
+    """Print the listings a buyer would choose between, and return what they ask; None when they can't tell."""
+    item = {**target, "features": price_match.features(own_mods(target["mods"]), shown_stats(text))}
+    others = [comparable(i) for i in saved(a.max_age) if i["div"] and bases().get(i["base"]) == pool]
+    got = price_match.match(item, others)
+    print(f"\nNEAREST: same key lines, by what buyers compare ({len(others)} saved listings of this kind)")
+    if item["features"].get("dps"):
+        print(f"this item: {item['features']['dps']:,.0f} DPS at 20% quality")
+    for o in got["near"]:
+        dps = f"{o['features']['dps']:,.0f} DPS  " if "dps" in o["features"] else ""
+        print(f"{o['div']:9.2f} div  {o['distance']:.1f} apart  {o['time']:%d %b %H:%M}  {dps}{o['base']}  {o['mods']}")
+    if got["better"]:
+        best = got["better"][0]
+        print(f"cheapest that is at least as good: {best['div']:.2f} div ({len(got['better'])} saved). Ask less than that")
+    known = {mods.shape(ln.replace(" (Local)", "")) for r in trade_link.read_tsv("stats.tsv") for ln in r["text"].split("\\n")}
+    unknown = [m for m in own_mods(target["mods"]) if any(mods.shape(ln) not in known for ln in (m, *m.split(" / ")))
+               and not any(k == mods.shape(m) for o in others for k in o["features"])]
+    got["nowhere"] += [m for m in unknown if mods.shape(m) not in got["nowhere"]]
+    if got["near"] and (alone := [k for k in item["features"] if not any(k in o["features"] for o in got["near"])]):
+        print(f"on none of these, so judge it yourself: {'; '.join(alone)}")
+    guess = None if got["nowhere"] else price_match.estimate(got["near"])
+    if guess and got["better"]:
+        guess = min(guess, got["better"][0]["div"])
+    if guess is None:
+        lines = got["nowhere"] or [k for k in item["features"] if price_match.KEY.search(k)]
+        print("none" if not got["near"] else f"only {len(got['near'])}, {price_match.LEAST} are needed" if not got["nowhere"] else "")
+        if got["nowhere"]:
+            print(f"NO SAVED LISTING HAS: {'; '.join(lines)}. Listings without it say nothing about this item's price")
+        spec = search_for(item)
+        print("One search would answer it: " + json.dumps(spec, ensure_ascii=False))
+        if a.spec:
+            Path(a.spec).write_text(json.dumps([spec], ensure_ascii=False), encoding="utf-8")
+            print(f"wrote {a.spec}, for: python tools/listings.py plan {a.spec} --out queries.json")
+    return guess
+
+
+def search_for(item: dict) -> dict:
+    """The spec of the search for an item's true matches: its base, its key lines and four fifths of its damage or defence."""
+    f = item["features"]
+    keys = [m for m in own_mods(item["mods"]) if price_match.KEY.search(m.lower())]
+    levels = [m for m in keys if price_match.LEVELS.search(m.lower())]
+    least = lambda m: f"{m} :: {float(re.findall(r'[0-9.]+', m)[0]) * (1 if m in levels else 0.8):g}:"
+    return {"id": "true-matches", "decides": "the list price of one item", "item": item["base"], "category": "", "rarity": "rare",
+            "mods": [least(m) for m in (levels or keys)[:2]], "any": [], "any_min": 1,
+            "filters": [f"{k}={0.8 * f[k]:.0f}:" for k in ("dps", *price_match.DEFENCES) if k in f][:1], "sort": "cheapest", "take": 20}
+
+
+def cmd_backtest(a) -> None:
+    pools: dict[str, list[dict]] = {}
+    for i in saved(None):
+        if i["div"] and i["div"] >= a.least and i["base"] in bases():
+            pools.setdefault(bases()[i["base"]], []).append({**comparable(i), "look": looks_like(i)})
+    same, other, total = [], [], 0
+    for rows in pools.values():
+        for i in rows:
+            total += 1
+            rest = [o for o in rows if o["look"] != i["look"]]
+            for out, among in ((same, rest), (other, [o for o in rest if not o["searches"] & i["searches"]])):
+                near = price_match.match(i, among)["near"]
+                if guess := price_match.estimate(near):
+                    out.append((guess, i["div"], statistics.mean(o["distance"] for o in near)))
+    print(f"{total} saved listings asking {a.least:g} div or more. Estimates against their own asks, not against sales:")
+    for name, found in (("with a search for that kind of item", same), ("from other searches only", other)):
+        for most in (price_match.CLOSE, price_match.NEAR):
+            some = [(g, d) for g, d, apart in found if apart <= most]
+            print(f"  {name}, neighbours up to {most:g} apart: " + (f"{len(some)} priced, off by {price_match.missed_by(some)}" if some else "none"))
+
+
 def cmd_value(a) -> None:
     partial = not a.item
     if a.item:
@@ -416,7 +515,10 @@ def cmd_value(a) -> None:
     if unpriced:
         print(f"\n{unpriced} alike had no price or one in a currency without a saved rate, and are left out")
 
-    if level == "none":
+    guess = None if partial else nearest(target, text, pool, a)
+    if level == "none" and guess:
+        print(f"\nESTIMATE {guess:.2f} div, confidence LOW, from the nearest listings above. Asks run above what sells: for a quick sale go lower")
+    elif level == "none":
         print("\nNO VALUATION: not enough evidence")
     else:
         print(f"\nMEDIAN ASK {statistics.median(i['div'] for i in strong):.2f} div, confidence {level.upper()}")
@@ -620,7 +722,11 @@ def main() -> None:
     p.add_argument("--must", action="append", default=[], help="text of a mod that approximate comparisons must match too")
     p.add_argument("--max-age", type=float, default=168, help="hours (default 7 days)")
     p.add_argument("--show", type=int, default=8)
+    p.add_argument("--spec", help="file for the search that would answer it, when saved listings can't")
     p.set_defaults(run=cmd_value)
+    p = sub.add_parser("backtest")
+    p.add_argument("--least", type=float, default=1, help="lowest ask counted, in divines")
+    p.set_defaults(run=cmd_backtest)
     p = sub.add_parser("trends")
     p.add_argument("text", nargs="?", default="", help="base or search id, or part of one")
     p.add_argument("--mod", action="append", default=[], help='as in find: "Fire Resistance:30"')

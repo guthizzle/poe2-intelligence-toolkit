@@ -126,6 +126,14 @@ class Finish(Case):
         self.assertEqual(len(receipt.read(made)["runs"]), 2)
         self.assertEqual(self.run_task("verify", str(made))[0], 0)
 
+    def test_a_rare_is_never_priced_without_a_valuation(self):
+        ran = lambda command, output="": [{"command": command, "exit": 0, "output": output}]  # noqa: E731
+        self.assertIn("value --item", task.unpriced("30 div", ran("listings.py find staff")))
+        self.assertIn("NO VALUATION", task.unpriced("30 div", ran("listings.py value --item x", "NO VALUATION: not enough")))
+        self.assertEqual("", task.unpriced("No valuation yet", ran("listings.py value --item x", "NO VALUATION: not enough")))
+        self.assertEqual("", task.unpriced("5 div", ran("listings.py value --item x", "MEDIAN ASK 5.00 div, confidence LOW")))
+        self.assertEqual("", task.unpriced("5 div", ran("prices.py show x")))
+
     def test_every_craft_calculator_proves_a_craft(self):
         self.assertLessEqual({"craft_profit.py", "weapon_craft.py", "tablet_craft.py", "craft_plan.py", "craft_rules.py"}, set(task.PROOF["craft"]))
 

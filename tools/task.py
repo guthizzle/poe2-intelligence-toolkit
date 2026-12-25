@@ -360,7 +360,20 @@ def run_again(kind: str, command: str) -> dict:
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=RUN_SECONDS)
     out = done.stdout.strip()
     return {"command": shlex.join([script, *words[1:]]), "exit": done.returncode,
-            "output": out if len(out) <= KEPT else out[:KEPT] + "\n[cut here]"}
+            "output": out if len(out) <= KEPT else out[:KEPT // 2] + "\n[cut here]\n" + out[-KEPT // 2:]}
+
+
+def unpriced(result: str, runs: list[dict]) -> str:
+    """Why these commands don't show a rare's price, or blank. Saved listings that merely turned up are no valuation."""
+    asked = [r for r in runs if r["command"].startswith("listings.py")]
+    valued = [r for r in asked if r["command"].startswith("listings.py value")]
+    if asked and len(asked) == len(runs) and not valued:
+        return ("listings.py find and trends show listings, not what this item is worth. Save the copied item to a file and run: "
+                "python tools/listings.py value --item <file>")
+    if any("NO VALUATION" in r["output"] for r in valued) and "no valuation" not in result.lower():
+        return ("listings.py value says NO VALUATION, so no price can be given. Run the search it names (--spec), add its listings and "
+                "value the item again, or say \"no valuation\" in the result")
+    return ""
 
 
 # --- commands ----------------------------------------------------------------
@@ -424,6 +437,8 @@ def finish(a, argv: list[str]) -> int:
         if a.kind == "research":
             runs = ["check.py", *(f"find.py --open {p}" for p in pages), *runs]
         body |= {"subject": " ".join(a.subject), "runs": [run_again(a.kind, r) for r in runs]}
+        if a.kind == "price" and (why := unpriced(body["subject"], body["runs"])):
+            raise Missing(f"Before finishing:\n  {why}")
         body["findings"] = [{"id": f"run-{i}", "loadout": "", "level": "fail", "what": f"{r['command']} ended with {r['exit']}",
                              "evidence": r["output"][-300:]} for i, r in enumerate(body["runs"], 1) if r["exit"]]
         path = None

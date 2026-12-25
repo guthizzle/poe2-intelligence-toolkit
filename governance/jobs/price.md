@@ -7,7 +7,7 @@
 | `python tools/exchange_feed.py now "<item>"` | What currency and materials really sold for, from the official feed | Never rares or uniques; `check "<item>" "1.4 div"`: does it trade at that price? |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Labels each price exact, any roll or wide; the last two say nothing about a copy with particular rolls |
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved, built and checked in about a minute | No trade search, so rare items and exact rolls stay as old as they were |
-| `python tools/listings.py find`, `value`, `trends` | Rares, from saved trade listings, with a confidence | Only what was searched before. "NO VALUATION" means exactly that |
+| `python tools/listings.py find`, `value`, `trends` | Rares, from saved trade listings, with a confidence | Only what was searched before. "NO VALUATION" means exactly that: no price, also not by hand. `backtest` shows how far off its estimates are |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, each a visit to the trade page in the owner's Chrome | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
@@ -28,6 +28,13 @@
 
 ## Pricing an item to sell
 
+- **Start with `python tools/listings.py value --item <the copied item>`**, for every rare. Its NEAREST part compares what buyers compare and
+  only counts listings with the item's own key lines (skill levels, Spirit, movement speed, rarity, charges, spell damage).
+- **NO SAVED LISTING HAS a line: stop.** Tell the owner not to list it yet, and get the one search it prints (`--spec`, about 7 requests)
+  through the trade service. Don't price it from items without that line: one such guess was 6 times too low (2026-12-25).
+  A sweep of the market leaves 30 of the 200 requests free for this.
+- After any search, `listings.py add` its file at once. Listings that aren't added can't be used by anyone.
+- An estimate is what similar items ask. What sells within hours goes for less, so compare with the owner's own sales.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
   second), gear by the lines people search for. Leave out runes, which any buyer adds cheaply.
 - The trade site's damage and defence filters count every item at 20% quality, but the listing (and our saved `pdps`, `es`)
