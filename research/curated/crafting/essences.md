@@ -6,7 +6,7 @@ domain: crafting
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0031, S-0238, S-0263, S-0541, S-0576, S-0592]
+sources: [S-0031, S-0238, S-0263, S-0541, S-0576, S-0592, S-0598]
 updated: 2026-12-25
 reviewed: pending
 ---
@@ -27,8 +27,9 @@ section of each pool file).
 
 Essence mods count as **Crafted Modifiers**, and an item can only have **one** (game text). So an item
 that got a Greater essence can't take a Perfect one unless that removes the first. The rune
-**Astrid's Creativity** (about 2 divines, limited to 1, takes a socket) allows one more on
-anything with a socket; later it can be replaced by another rune. Order: Greater essence (needs a Magic item), then
+**Astrid's Creativity** (about 1.5 divines, limited to 1) allows one more on
+anything with a socket. It is **bound to its socket** (player knowledge; 32 of 32 two-craft listings still hold it), so the item
+loses that rune for good: count its damage without one [S-0598]. Order: Greater essence (needs a Magic item), then
 Astrid's Creativity, then an Alloy or Perfect essence, which removes from its own side when that side is full
 (see Steering). A fractured mod is never the one removed. [S-0263] [S-0541]
 

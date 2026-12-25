@@ -6,7 +6,7 @@ domain: crafting
 game_version: 1.0.0c
 confidence: likely
 status: current
-sources: [S-0544, S-0541, S-0540, S-0265, S-0263, S-0262, S-0018]
+sources: [S-0544, S-0541, S-0540, S-0265, S-0263, S-0262, S-0018, S-0598]
 updated: 2026-12-23
 reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
@@ -111,7 +111,8 @@ base damage is fire, so its physical DPS stays low whatever `data/item-bases` sa
 
 - **Basic Forgemarks on endgame bases**: they stop at item level 64. [S-0541]
 - **Adding +3 attack levels to a finished staff** with Astrid's Creativity, a Perfect Essence of Battle and Dextral
-  Crystallisation: it works, but costs 2.4 divines and loses the attack speed 1 time in 3, so it only breaks even. [S-0541]
+  Crystallisation: it works, but loses the attack speed 1 time in 3 and the rune's socket for good, about 5% damage [S-0598]. It only breaks
+  even, except on staves of about 1,050 total damage or more. [S-0541]
 - **Two extra damage prefixes on a cheap caster staff**: 1 in 10, not enough at the cheapest asks. [S-0541]
 - **Perfect Exalts, Ancient Jawbones and Perfect Forgemarks** on the quarterstaff: each adds less than it costs.
 - **A desecrated prefix** (Jawbone + Omen of Sinistral Necromancy): the omen costs far more than a second exalt and a

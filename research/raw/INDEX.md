@@ -346,3 +346,4 @@ full. A new capture you make yourself lands here in full; before sharing a copy,
 | R-0707 | [2026-12-25_genesis-tree-client.md](2026-12-25_genesis-tree-client.md) | client-files | 1.0.1 | sorted | Genesis Tree node effects, points and Hiveblood cost per wombgift level from the 1.0.1 client tables. |
 | R-0708 | [2026-12-25_genesis-tree-births.md](2026-12-25_genesis-tree-births.md) | community | 0.5.5 | sorted | Player logs of 1,316 Lavish births, a 4.3 million Hiveblood belt log and small amulet logs. |
 | R-0709 | [2026-12-25_genesis-tree-levels.md](2026-12-25_genesis-tree-levels.md) | client-files | 1.0.1 | new | Drop and modifier levels of what wombgifts can give, from the 1.0.1 client tables. |
+| R-0710 | [2026-12-25_astrid-stays-socketed.md](2026-12-25_astrid-stays-socketed.md) | community | 1.0.1 | sorted | Player: the rune is socket bound in 1.0. All 32 saved listings with two crafted modifiers still had it in. |
