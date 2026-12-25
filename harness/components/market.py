@@ -301,7 +301,7 @@ def rare(book, base: str, mods: list[str], item_text: str | None, limit: int, as
         else:
             report = said(listings.cmd_value, item=None, **args)
         worth = valuation(report)
-        why = "Do not state a value. " + " ".join(re.findall(r"^  - (.+)$", report, re.M)) + "."
+        why = "Too few true matches for a price from them alone: get_item_value reasons one out from every factor. " + " ".join(re.findall(r"^  - (.+)$", report, re.M)) + "."
     if have:
         moved = said(listings.cmd_trends, text=base, mod=[], show=5)
     if worth is None:
@@ -374,7 +374,7 @@ TOOLS = [Tool(
     NAME,
     "What something costs now and has cost: every dated price saved for one item, its recent average and whether today is unusual. "
     "Works for currency, omens, essences, runes, gems, uniques and saved trade searches. For a rare, give its base and mods to get a "
-    "valuation with a confidence, or an honest \"no valuation\". Reads saved prices only and never searches the trade site.",
+    "valuation from its true matches, or \"no valuation\"; get_item_value goes further and prices any copied rare. Reads saved prices only and never searches the trade site.",
     {"type": "object", "additionalProperties": False, "required": [], "properties": {
         "item": {"type": "string", "description": "Item name, price key such as \"currency/Fracturing Orb\", or a rare's base type."},
         "mods": {"type": "array", "items": {"type": "string"},

@@ -58,8 +58,8 @@ PROOF: dict[str, dict[str, tuple[str, ...]]] = {
     "build": {},          # measured from the build file instead
     "craft": {"craft_profit.py": ("list", "ev", "risk", "tablet", "odds", "pace"), "weapon_craft.py": ("list", "show", "batch"),
               "tablet_craft.py": ("list", "show", "risk"), "craft_plan.py": (), "craft_routes.py": (), "craft_rules.py": (), "mods.py": ()},
-    "price": {"prices.py": ("show", "history", "diff", "age", "moves"), "listings.py": ("find", "value", "trends"), "sold.py": ("show",),
-              "exchange_feed.py": ("now",), "ask.py": ("get_market_history",)},
+    "price": {"prices.py": ("show", "history", "diff", "age", "moves"), "listings.py": ("find", "value", "trends"), "sold.py": ("show",), "item_value.py": (),
+              "exchange_feed.py": ("now",), "ask.py": ("get_market_history", "get_item_value")},
     "research": {"find.py": (), "check.py": (), "ask.py": (), "mechanic.py": ()},
 }
 FINISH = {"build": "\"<file.xml>\"", "craft": "\"<result in a line>\" --run \"<command>\"", "price": "\"<result in a line>\" --run \"<command>\"",
@@ -364,15 +364,14 @@ def run_again(kind: str, command: str) -> dict:
 
 
 def unpriced(result: str, runs: list[dict]) -> str:
-    """Why these commands don't show a rare's price, or blank. Saved listings that merely turned up are no valuation."""
-    asked = [r for r in runs if r["command"].startswith("listings.py")]
-    valued = [r for r in asked if r["command"].startswith("listings.py value")]
-    if asked and len(asked) == len(runs) and not valued:
-        return ("listings.py find and trends show listings, not what this item is worth. Save the copied item to a file and run: "
-                "python tools/listings.py value --item <file>")
-    if any("NO VALUATION" in r["output"] for r in valued) and "no valuation" not in result.lower():
-        return ("listings.py value says NO VALUATION, so no price can be given. Run the search it names (--spec), add its listings and "
-                "value the item again, or say \"no valuation\" in the result")
+    """Why these commands don't show a rare's price, or blank. Listings that merely turned up are no valuation, and an estimate
+    without true matches has to be called one."""
+    valued = [r for r in runs if r["command"].startswith("item_value.py")]
+    if not valued and any(r["command"].startswith("listings.py") for r in runs):
+        return ("listings.py shows listings, not what this item is worth. Save the copied item to a file and run: "
+                "python tools/item_value.py <file>. If you disagree with it, change a factor: --set <factor>=<div> --why \"<the evidence>\"")
+    if any("| Missing |" in r["output"] or "NO ESTIMATE" in r["output"] for r in valued) and "estimate" not in result.lower():
+        return "item_value.py found no true matches, so the price is your own decision: call it an estimate in the result and say what it rests on"
     return ""
 
 

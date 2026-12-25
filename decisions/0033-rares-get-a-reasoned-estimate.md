@@ -1,0 +1,30 @@
+---
+id: "0033"
+title: A rare gets a reasoned estimate with its factors shown, not a refusal
+summary: A rare is priced from several factors; what is missing is named, and an agent may change one with evidence.
+status: accepted
+date: 2026-12-25
+---
+
+## Context
+
+A staff was priced about six times too low from staves without its main modifier. The first repair refused a price whenever no
+saved listing had that modifier. The owner pointed out that this leaves the real problem: agents should be able to infer a value
+from limited market data and everything else the toolkit knows (project chat, 2026-12-25).
+
+## Decision
+
+- One command, for any agent or user: a copied item in, an estimate, a range and a table of factors out. The owner approved that
+  table (project chat, 2026-12-25).
+- What the data lacks is named, with one line that the agent has to make its own decision.
+- An agent that disagrees changes one factor and gives its evidence. The change is kept and shown beside the later sale.
+- Listings, sales and the ladder are never shipped. The command learns from what its own copy has saved. The ladder only adds
+  who wears the base, so the price doesn't need it.
+
+## Consequences
+
+- Replaces the refusal in `task.py finish`: a price job needs this command's result, and a result with a missing line must be called an estimate.
+- Measured blind on 1,307 listings on 2026-12-25: typically 2.2 times off without a true match, against 4.1 for the five nearest
+  look-alikes; 1.4 with true matches.
+- The cost to make doesn't follow the asks (correlation 0.03). It is shown but only counts when there is nothing else, so a copy without
+  saved listings can't really price a rare.

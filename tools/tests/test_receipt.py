@@ -128,10 +128,12 @@ class Finish(Case):
 
     def test_a_rare_is_never_priced_without_a_valuation(self):
         ran = lambda command, output="": [{"command": command, "exit": 0, "output": output}]  # noqa: E731
-        self.assertIn("value --item", task.unpriced("30 div", ran("listings.py find staff")))
-        self.assertIn("NO VALUATION", task.unpriced("30 div", ran("listings.py value --item x", "NO VALUATION: not enough")))
-        self.assertEqual("", task.unpriced("No valuation yet", ran("listings.py value --item x", "NO VALUATION: not enough")))
-        self.assertEqual("", task.unpriced("5 div", ran("listings.py value --item x", "MEDIAN ASK 5.00 div, confidence LOW")))
+        for command in ("listings.py find staff", "listings.py value --item x"):
+            self.assertIn("item_value.py <file>", task.unpriced("30 div", ran(command)))
+        missing = ran("item_value.py x", "ESTIMATE 235 div\n| Missing | nothing | no +4 levels in the data | none | |")
+        self.assertIn("call it an estimate", task.unpriced("30 div", missing))
+        self.assertEqual("", task.unpriced("Estimate: 235 div, from the same line on other items", missing))
+        self.assertEqual("", task.unpriced("5 div", ran("item_value.py x", "ESTIMATE 5.0 div")))
         self.assertEqual("", task.unpriced("5 div", ran("prices.py show x")))
 
     def test_every_craft_calculator_proves_a_craft(self):

@@ -5,9 +5,10 @@
   python tools/sold.py add <item.txt> --price "18 divine" --time 2026-12-24T18:04Z [--asked "24 divine"]
         one item copied in game before it sold. Adding a sale twice is safe
   python tools/sold.py show
-        each sale beside what the nearest listings asked at the time, and the middle share by kind of item
+        each sale beside what the nearest listings asked at the time, the item_value.py answer given before it sold, and
+        the middle share by kind of item
 
-`python tools/listings.py value` uses that share to say what an item sells for quickly. A sale is never guessed from a listing that
+`python tools/item_value.py` and `listings.py value` use that share to say what an item sells for quickly. A sale is never guessed from a listing that
 vanished: only the sales page or the owner says sold. The record stays in the private folder (sales/sold.jsonl), without buyers.
 Stdlib only.
 """
@@ -164,12 +165,28 @@ def cmd_add(a) -> None:
     print(f"{len(rows)} sales added, {len(new) - len(rows)} were already saved")
 
 
+def told_before(sale: dict, values: list[dict]) -> str:
+    """The last `item_value.py` answer for this item before it sold, with what the agent changed in it and why."""
+    own = lambda m: sorted(listings.own_mods(m))  # noqa: E731
+    got = [v for v in values if v["time"] <= sale["time"] and v["base"] == sale["base"] and own(v["mods"]) == own(sale["mods"])]
+    if not got:
+        return ""
+    v = got[-1]
+    said = [f"item_value.py said {v['estimate']:.1f}"] if v["estimate"] else []
+    said += [f"{c['what']} set to {c['to']:g} ({c['why']})" for c in v["changed"]]
+    said += [f"verdict {v['verdict']['divine']:g} ({v['verdict']['why']})"] if v["verdict"] else []
+    return "; ".join(said)
+
+
 def cmd_show(a) -> None:
-    rows = compared()
+    import item_value
+    rows, values = compared(), item_value.recorded()
     for r in rows if a.all else [r for r in rows if r["ask"] or (r["div"] or 0) >= 1]:
         sold = "?" if r["div"] is None else f"{r['div']:.2f}"
         beside = f"like ones asked {r['ask']:.1f}, sold at {r['div'] / r['ask']:.0%}" if r["ask"] and r["div"] else "no like listings saved"
         print(f"{r['time'][5:16].replace('T', ' ')}  {sold:>6} div  {r['name']}, {r['base']}: {beside}")
+        if before := told_before(r, values):
+            print(f"{'':>13}{before}")
     told = [r for r in rows if r["ask"] and r["div"]]
     print(f"\n{len(rows)} rare sales, {len(told)} with like listings around then")
     for pool in sorted({r["pool"] for r in told}):

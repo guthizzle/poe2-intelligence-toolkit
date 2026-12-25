@@ -111,7 +111,7 @@ Only when the owner has asked for prices. One request reads 10 full listings.
 6. `result <visit> --out <folder>` writes one file per search. The service already counted the requests.
 7. Land the run raw, then save each file with `listings.py add <file> --source R-NNNN`. Adding a file twice is safe.
    Its first line says how many mods came with a tier: if none did, the site's tier field has moved; fix `tier` in tools/trade_rows.py.
-8. Answer with `listings.py value`.
+8. Answer with `item_value.py <the copied item>`; `listings.py value` shows only the matches.
 
 What `value` calls strong: same base, same mods, rolls within 10%, same fractured mods, corrupted alike. Confidence for the
 median ask of the strong matches (approximate ones never count):
@@ -121,7 +121,7 @@ median ask of the strong matches (approximate ones never count):
 | high | 10 or more | within 1.5x | whole item compared, prices under 24 hours old, search limits not near the asks |
 | medium | 5 or more | within 2.5x | the best possible with `--mod`, where the item's other mods weren't compared |
 | low | 3 or more | any | |
-| no valuation | under 3 | | quote the range as a hint at most |
+| no valuation | under 3 | | `item_value.py` reasons a price out from the other factors |
 
 Checked on 23 December 2026 against 380 real listings: the 10% and three-match rules stay. Among the 220 newest listings asking
 5 divine or more, the median of others with one or two of the same modifiers missed an item's own ask by about 2.2x, whether rolls

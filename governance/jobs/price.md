@@ -7,7 +7,8 @@
 | `python tools/exchange_feed.py now "<item>"` | What currency and materials really sold for, from the official feed | Never rares or uniques; `check "<item>" "1.4 div"`: does it trade at that price? |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Labels each price exact, any roll or wide; the last two say nothing about a copy with particular rolls |
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved, built and checked in about a minute | No trade search, so rare items and exact rolls stay as old as they were |
-| `python tools/listings.py find`, `value`, `trends` | Rares, from saved trade listings, with a confidence | Only what was searched before. "NO VALUATION" means exactly that: no price, also not by hand. `backtest` shows how far off its estimates are |
+| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Asks, not sales. Without a true match half of its prices are over 2.2 times off, and a line this kind of item has never had in the data (skill levels on a ring) comes out far too low, worst on rings and boots. Items over 20 divines mostly come out at half their ask. A copy with fewer than 50 saved listings has no real estimate. `test` measures it |
+| `python tools/listings.py find`, `value`, `trends` | The saved trade listings themselves | Only what was searched before, and true matches only. `backtest` shows how far off its estimates are |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, each a visit to the trade page in the owner's Chrome | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
@@ -29,13 +30,16 @@
 
 ## Pricing an item to sell
 
-- **Start with `python tools/listings.py value --item <the copied item>`**, for every rare. Its NEAREST part compares what buyers compare and
-  only counts listings with the item's own key lines (skill levels, Spirit, movement speed, rarity, charges, spell damage).
-- **NO SAVED LISTING HAS a line: stop.** Tell the owner not to list it yet, and get the one search it prints (`--spec`, about 7 requests)
-  through the trade service. Don't price it from items without that line: one such guess was 6 times too low (2026-12-25).
+- **Start with `python tools/item_value.py <the copied item>`**, for every rare; a price job doesn't finish without it. It gives one
+  estimate with a range, and a table of factors: what each suggests, what it rests on, how far to trust it.
+- **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Read what
+  each factor rests on, decide, and tell the owner it is an estimate and why.
+- **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
+  calculation or a library id, not a feeling. The change is saved, and `sold.py show` puts it beside the sale.
+- Over 20 divines without true matches, get the one search it prints (about 7 requests) through the trade service before listing.
   A sweep of the market leaves 30 of the 200 requests free for this.
 - After any search, `listings.py add` its file at once. Listings that aren't added can't be used by anyone.
-- An estimate is what similar items ask. Below it `value` says at what share of such estimates the owner's own items sold: list inside
+- An estimate is what similar items ask. Below it `item_value.py` says at what share of such estimates the owner's own items sold: list inside
   that range, at its low end for a quick sale. Only items that sold are counted, so slow ones make it look better than it is.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. An item sold without that: add its copied
   text with the price and time. Never add one because its listing vanished.
@@ -47,7 +51,7 @@
 - Compare like for like: search for the item's own strongest lines. The cheapest ten of a broad search are mostly weaker
   items, so never undercut them blindly. An unfinished item that can still be crafted isn't the match of a finished one, and a
   sanctified or corrupted one can't be improved any more.
-- Fewer than three true matches: say "no valuation", and give a start price with steps down. Never cut a price hard on a guess.
+- Fewer than three true matches: start near the top of the likely range and give steps down. Never cut a price hard on a guess.
 - Give each price with its matches and how sure it is. Asks don't show how fast something sells.
 
 ## Save what you learned
