@@ -32,6 +32,9 @@
 
 - **Start with `python tools/item_value.py <the copied item>`**, for every rare; a price job doesn't finish without it. It gives one
   estimate with a range, and a table of factors: what each suggests, what it rests on, how far to trust it.
+- **A cheap item can be worth buying for one line** (owner, 2026-12-25): crafters buy a ring, amulet or belt with a near-perfect roll of the
+  best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
+  is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search. Its estimate leaves that buyer out.
 - **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Read what
   each factor rests on, decide, and tell the owner it is an estimate and why.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a

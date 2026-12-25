@@ -74,6 +74,32 @@ def special() -> set[str]:
     return {mods.shape(m["text"].replace(" (Local)", "")) for m in db.rows(mods.MODS) if not m["pools"] and not m.get("essences") and m["domain"] == "item"}
 
 
+@lru_cache(None)
+def best_tiers() -> dict[str, tuple[float, float, int]]:
+    """{shape: (lowest, highest, level needed)} of the best tier of modifiers only the Genesis Tree gives, which no pool lists."""
+    out: dict = {}
+    for m in db.rows(mods.MODS):
+        if m["domain"] == "item" and any(t.startswith("genesis_tree") for t in m["spawn_tags"]) and (size := reach(m["text"])):
+            key = mods.shape(m["text"].replace(" (Local)", ""))
+            out[key] = max(out.get(key, (*size, 0)), (*size, m["ilvl"]))
+    return out
+
+
+def reach(text: str) -> tuple[float, float] | None:
+    """(lowest, highest) first number of a modifier as the tables write it: "(22-25)% increased ..." or "+1 to ..."."""
+    found = re.search(r"\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)|(\d+(?:\.\d+)?)", text)
+    return found and (float(found[1] or found[3]), float(found[2] or found[3]))
+
+
+def top_roll(pool: str, text: str) -> tuple[float, float] | None:
+    """(lowest, highest) of the best tier of a modifier only the Genesis Tree gives, when this roll is in the top fifth of that tier."""
+    size, number = best_tiers().get(mods.shape(text)), re.search(r"\d+(?:\.\d+)?", text)
+    if not size or not number or slot(pool) not in ("rings", "amulets", "belts") or mods.shape(text) in rollable(pool):
+        return None
+    low, high, _ = size
+    return (low, high) if low + 0.8 * (high - low) <= float(number[0]) <= high else None
+
+
 def growth(line: str) -> float:
     return next((g for kind, g in GROWTH.items() if kind in line), GROWTH["spell"])
 

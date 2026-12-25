@@ -134,6 +134,19 @@ class Value(test_listings.Case):
         self.assertIn(value_model.mods.shape("+1 to Level of all Spell Skills"), value_model.special())
         self.assertNotIn(value_model.mods.shape("+20 to Dexterity"), value_model.special())
 
+    def test_a_cheap_item_somebody_would_fracture_gets_a_warning(self):
+        mods = ["Adds 9 to 15 Cold damage to Attacks", "21% increased Spell Damage", "+149 to Evasion Rating", "I:+20% to Maximum Quality"]
+        ring = lambda line, more=mods, **k: item_value.to_fracture({"base": "Breach Ring", "mods": [*more, line], "corrupted": False, **k})  # noqa: E731
+        best = "25% increased Critical Hit Chance for Spells"
+        self.assertEqual(ring(best)["one_in"], 4)
+        self.assertEqual(ring(best)["search"]["mods"], [f"{best} :: 25:"])
+        self.assertTrue(ring("+1 to Level of all Spell Skills"))
+        self.assertIsNone(ring("22% increased Critical Hit Chance for Spells"))       # the best tier, but a poor roll
+        self.assertIsNone(ring("18% increased Rarity of Items found"))                # ordinary drops have it too
+        self.assertIsNone(ring(best, corrupted=True))
+        self.assertIsNone(ring(best, mods[1:]))                                       # a Fracturing Orb needs four
+        self.assertIsNone(ring(best, ["F:+149 to Evasion Rating", *mods]))
+
     def test_agents_get_the_same_answer(self):
         self.market()
         out = registry.run("get_item_value", {"item_text": STAFF}, log=False)

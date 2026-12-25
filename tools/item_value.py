@@ -58,6 +58,7 @@ OWN = {"matches": 1.4, "damage": 2.4, "cost": 2.8}   # half of each factor's own
 LEARN_FROM = 10, 50  # listings of the item's own kind, or of any kind. Ten of its own already gave 2.2 times off, twenty 2.0
 COST = 1.8, 0.6      # what items ask that take so much to make: 1.8 x cost^0.6. Always saying 10 divines did as well (2.7 times off)
 CLASH = 3            # factors further apart than this disagree
+FRACTURE_FROM = 4    # modifiers a rare needs for a Fracturing Orb
 SEARCH_FROM = 2      # divines from which one search is worth its requests
 NAMES = {"matches": "Direct matches", "similar": "Similar items", "damage": "Equal damage", "cost": "Cost to make"}
 DECIDE = toolkit.DECIDE
@@ -118,6 +119,24 @@ def from_matches(item: dict, others: list[dict]) -> dict:
     return {"estimate": guess, "rests_on": f"{len(near)} saved listings with the same key lines" + ("" if guess or not near else f"; {price_match.LEAST} are needed"),
             "seen": span(near), "apart": apart, "better": [o["div"] for o in got["better"][:2]],
             "listings": [{"divine": o["div"], "apart": round(o["distance"], 1), "base": o["base"], "mods": o["mods"], "seen": f"{o['time']:%Y-%m-%dT%H:%MZ}"} for o in near]}
+
+
+def to_fracture(item: dict) -> dict | None:
+    """The line somebody would buy a cheap item for, to lock it with a Fracturing Orb and craft the rest: a near-perfect roll of the best
+    tier of a modifier only the Genesis Tree gives (the owner's explanation, 2026-12-25). It is a warning without a price of its own: ordinary
+    best tiers (rarity, cast speed, +5 levels) asked no more than the estimate, 81 listings against 83 without one. Of 553 saved below
+    2 divines none had a line like this, so it warns rarely."""
+    pool, own = listings.bases()[item["base"]], [(mark, text) for mark, text, _ in map(listings.split_mod, item["mods"]) if mark not in listings.ADDED]
+    if item["corrupted"] or len(own) < FRACTURE_FROM or any(mark == "F" for mark, _ in own):
+        return None
+    best = next(((t, size) for _, t in own if (size := value_model.top_roll(pool, t))), None)
+    if not best:
+        return None
+    text, (low, high) = best
+    number = re.search(r"\d+(?:\.\d+)?", text)[0]
+    return {"line": text, "best_tier": f"{low:g} to {high:g}" if high > low else f"{high:g}", "one_in": len(own),
+            "search": {"id": "fracture-bases", "decides": "what a crafting base with this roll asks", "item": item["base"], "category": "", "rarity": "rare",
+                       "mods": [f"{text} :: {number}:"], "any": [], "any_min": 1, "filters": [], "sort": "cheapest", "take": 20}}
 
 
 def orb_prices() -> tuple[float, float, str] | None:
@@ -300,7 +319,8 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
     out = {"item": {"base": item["base"], "kind": target["pool"], "mods": item["mods"], "corrupted": item["corrupted"],
                     **{k: round(features[k]) for k in ("dps", *price_match.DEFENCES) if k in features}},
            "price": None, "factors": [], "lines": [{**r, "times": round(r["times"], 2)} for r in parts], "changed": changed, "verdict": verdict,
-           "missing": missing(target, others), "buyers": buyers(item["base"]), "sales": None, "search": None}
+           "missing": missing(target, others), "buyers": buyers(item["base"]), "sales": None, "search": None,
+           "to_fracture": to_fracture(item)}
     if got:
         half, most, confidence = miss(found)
         price, moved = got
@@ -350,6 +370,10 @@ def show(v: dict) -> None:
     else:
         print("NO ESTIMATE: this copy has too few saved listings to learn from (tools/listings.py, governance/trade-access.md), and no craft cost: "
               "that needs `python tools/get.py prices` and `python tools/get.py weights` (the chances per roll)")
+    if (b := v["to_fracture"]) and (not p or p["divine"] < SEARCH_FROM):
+        print(f"DON'T LIST IT AT THAT: {b['line']} is a near-perfect roll of the best tier ({b['best_tier']}), and only the Genesis Tree gives it. Crafters buy "
+              f"such an item to fracture that line (1 chance in {b['one_in']}), whatever the rest is. That isn't in the estimate. "
+              f"Search first: {json.dumps(b['search'], ensure_ascii=False)}")
     if v["verdict"]:
         print(f"YOUR VERDICT {amount(v['verdict']['divine'])} div: {v['verdict']['why']}")
     print("\n| Factor | Suggests | Based on | Trust | Moved the price |\n|---|---|---|---|---|")
