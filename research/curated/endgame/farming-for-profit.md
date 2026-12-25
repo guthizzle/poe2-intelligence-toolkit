@@ -6,7 +6,7 @@ domain: endgame
 game_version: 1.0.1
 confidence: unverified
 status: current
-sources: [S-0589, S-0590, S-0591, S-0593]
+sources: [S-0589, S-0590, S-0591, S-0593, S-0594]
 updated: 2026-12-25
 reviewed: pending
 ---
@@ -40,12 +40,14 @@ marked * use the creator's own prices of 22 to 24 December [S-0591].
 1. Fight war battles on tier 15 or higher maps, burning-sword icons first: those are said always to give a Beckon Warlord, plain ones half the
    time. It reopens one story castle. Lower tiers stopped giving it in 1.0.1 [S-0589] [S-0590].
 2. Clear the castles and open their vaults. 62 castles gave 60 of Sevira's Signets [S-0590]; the set of three sold for 9.1 div on 24 December [S-0589].
-3. Each battle and castle costs about 3,500 Supplies, and an ordinary tier 15 map gives about 3,500, so one loop needs about six other maps.
+3. Each battle and castle costs about 3,500 Supplies, and an ordinary tier 15 map gives about 3,500, so one loop from three burning-sword
+   battles needs about six other maps. From crossed swords alone it is nearer nine (about 32,000 Supplies).
    Claims near 20 div an hour spent a saved stock [S-0589].
 
 An army of 2,000 to 4,000 Power is enough when the player kills the enemy; 20,000 is for better battle loot [S-0590]. Stay near the minimum shown, since enemy Power
-follows it [S-0591]. Battles near the start run out: travel to
-faction castles. Commanders earn about 1 div per three or four maps while the player is away, at the cost of troops (claimed) [S-0590].
+follows it [S-0591]. Battles near the start run out, and new ones only
+spawn around player-owned castles: go to your own faction's, whose centre opens from about 10 maps away [S-0594]. A Beckon opens a closed castle, so stop fighting
+wars once all three are open; burning-sword nodes take no tablets [S-0594]. Commanders earn about 1 div per three or four maps while the player is away, at the cost of troops (claimed) [S-0590].
 
 **The army** [S-0593]: one tester's 20 battles showed the next enemy Power at half the average of the last five armies fielded; the game's floor is 1,800. If that rule
 holds, an average of 3,600 or less keeps the enemy at 1,800. A tier 15 battle, once the army is dead, can be restarted with all troops. As Ezomyte, build towards 45 Seraphs of Blind Devotion (1,800 Power, a claimed no-loss army), then up to 90 (our inference; the
