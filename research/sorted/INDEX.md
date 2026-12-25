@@ -155,3 +155,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0592 | [crafting_skill-level-quality-breakpoint.md](crafting_skill-level-quality-breakpoint.md) | crafting | R-0702 | curated | Quality lifts +3 levels to +4 only from 34%, so the amulet needs +20% to Maximum Quality first. |
 | S-0593 | [endgame_castle-army.md](endgame_castle-army.md) | endgame | R-0703 | curated | Enemy Power is half the last five armies, floor 1,800; retry restores troops; Seraphs best per Power for Ezomytes. |
 | S-0594 | [endgame_castle-rushing.md](endgame_castle-rushing.md) | endgame | R-0704 | curated | Beckon fills the closed castle first; crossed swords about halve the Beckons; war nodes only around player castles. |
+| S-0595 | [endgame_shrink-enemy-army-s.md](endgame_shrink-enemy-army-s.md) | endgame | R-0705, R-0703 | curated | Matching enemy Power on tier 1 waystones lowers it, no need for the minimum; losing lowers it too. |
