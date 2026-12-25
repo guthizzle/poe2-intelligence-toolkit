@@ -18,7 +18,7 @@ The factors:
   cost      how many rolls the lines take, at today's price of the orbs. Asks don't follow it, so it only counts when there is nothing else
 Shown beside them, without a number of their own: who wears the base, and what share of such prices the owner's sales fetched.
 
-"similar" and "matches" decide, half each, with any factor you set yourself beside them. Each estimate says how far off ones like it were: 1.2 times with close
+"similar" and "matches" decide, half each, with any factor you set yourself beside them. Each estimate says how far off ones like it were: 1.3 times with close
 listings saved, over 2 without any. Where that is too rough to list by, it says so and prints the search that settles it. It learns from
 the listings in this copy (tools/listings.py); one search for the item's own kind is enough to start. With none it has only the craft
 cost, which is no better than a guess. Asks, not sales. Nothing here goes online. Stdlib only.
@@ -47,11 +47,12 @@ import toolkit
 import value_model
 
 COUNTS = {"similar": 2.0, "matches": 2.0, "damage": 1.0, "cost": 1.0}   # the last two only when somebody set them by hand
-# How far off estimates were, by how unsure the model was, from 1,307 listings each priced from all the others, 2026-12-25:
+# How far off estimates were, by how unsure the model was, 2026-12-25: the worse of 1,307 listings each priced from all the others
+# and 101 found by searches made after the model was built. Only 2 of those 101 were HIGH, so that row is partly a guess
 # (unsure up to, half within this many times, 8 in 10 within this many, confidence).
-MISS = ((0.4, 1.2, 1.5, "HIGH"), (0.75, 1.4, 2.3, "MEDIUM"), (1.1, 1.7, 2.9, "LOW"), (math.inf, 2.4, 4.8, "VERY LOW"))
+MISS = ((0.4, 1.3, 1.8, "HIGH"), (0.75, 1.6, 3.2, "MEDIUM"), (1.1, 1.7, 3.2, "LOW"), (math.inf, 2.4, 4.8, "VERY LOW"))
 GUESS = 2.8, 7.6, "VERY LOW"   # the same with only the craft cost
-ROUGH = 1.5          # an estimate that is typically further off than this isn't good enough to list by
+ROUGH = 1.65         # an estimate that is typically further off than this isn't good enough to list by
 HARD = 1 / 100       # a line rarer than this per roll gets a Fracturing Orb, which takes the right one 1 time in 4
 OWN = {"matches": 1.4, "damage": 2.4, "cost": 2.8}   # half of each factor's own prices were within this many times
 LEARN_FROM = 10, 50  # listings of the item's own kind, or of any kind. Ten of its own already gave 2.2 times off, twenty 2.0
