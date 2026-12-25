@@ -286,9 +286,9 @@ def rare(book, base: str, mods: list[str], item_text: str | None, limit: int, as
     report = worth = moved = None
     warnings = league_warnings(book)
     if history:
-        why = "Saved listings can't be valued as of a past moment, so only the searches known then are given. Do not state a value."
+        why = "Saved listings can't be valued as of a past moment, so only the searches known then are given. Use what is given to make your own estimate and say that it is yours."
     elif not (mods or item_text):
-        why = "Without its mods a rare can't be valued: give mods or item_text. Do not state a value."
+        why = "Without its mods a rare can't be valued: give mods or item_text. get_item_value estimates one from its item text; otherwise make your own estimate and say that it is yours."
         if have:
             report = said(listings.cmd_find, text=base, mod=[], stat=[], max_age=LISTING_HOURS, show=8)
     else:
@@ -374,7 +374,7 @@ TOOLS = [Tool(
     NAME,
     "What something costs now and has cost: every dated price saved for one item, its recent average and whether today is unusual. "
     "Works for currency, omens, essences, runes, gems, uniques and saved trade searches. For a rare, give its base and mods to get a "
-    "valuation from its true matches, or \"no valuation\"; get_item_value goes further and prices any copied rare. Reads saved prices only and never searches the trade site.",
+    "valuation from its true matches, or a note that too few match; get_item_value goes further and prices any copied rare. Reads saved prices only and never searches the trade site.",
     {"type": "object", "additionalProperties": False, "required": [], "properties": {
         "item": {"type": "string", "description": "Item name, price key such as \"currency/Fracturing Orb\", or a rare's base type."},
         "mods": {"type": "array", "items": {"type": "string"},
