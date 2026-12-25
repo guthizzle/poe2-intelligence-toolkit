@@ -31,7 +31,7 @@ import trade_rows
 
 ROOT = Path(__file__).resolve().parent.parent
 AROUND = timedelta(days=2)   # listings read this close to a sale show what others asked then
-ENOUGH = 5                   # sales of one kind before it gets its own share
+ENOUGH = 10                  # sales of one kind before it gets its own share
 FEWEST = 3                   # sales before any share is given
 
 
@@ -122,9 +122,7 @@ def compared() -> list[dict]:
         item = {"base": r["base"], "corrupted": r["corrupted"], "features": price_match.features(listings.own_mods(r["mods"]), stats)}
         near = price_match.match(item, [i for i in looks if listings.bases()[i["base"]] == pool and abs(i["time"] - at) <= AROUND
                                         and not twin(r, i)])
-        ask = None if near["nowhere"] else price_match.estimate(near["near"])
-        if ask and near["better"]:
-            ask = min(ask, near["better"][0]["div"])
+        ask = None if near["nowhere"] else price_match.capped(price_match.estimate(near["near"]), near["better"])
         out.append({**r, "div": in_divines(r["price"], at, book), "pool": pool, "ask": ask, "features": item["features"]})
     return out
 
@@ -179,7 +177,8 @@ def cmd_show(a) -> None:
         print(f"  {pool}: {len(found)} sold at {min(found):.0%} to {max(found):.0%} of what like ones asked, middle {statistics.median(found):.0%}"
               + ("" if len(found) >= ENOUGH else f" (under {ENOUGH}, so not used alone)"))
     if got := shares("", rows):
-        print(f"  all gear: {len(got[0])}, middle {statistics.median(got[0]):.0%}")
+        off = price_match.missed_by([(r["ask"], r["div"]) for r in told if not r["pool"].startswith("tablet")])
+        print(f"  all gear: {len(got[0])}, middle {statistics.median(got[0]):.0%}; the estimate was off by {off}")
 
 
 def main() -> None:

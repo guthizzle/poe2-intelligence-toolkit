@@ -351,10 +351,12 @@ Adds 50 to 150 Fire Damage
         self.assertIn("this item: 900 DPS", out)
         self.assertIn("ESTIMATE 200.00 div, confidence LOW", out)
 
-    def test_another_level_is_not_a_match_but_a_better_item_caps_the_price(self):
+    def test_another_level_is_not_a_match_but_two_better_items_cap_the_price(self):
         self.add(*(self.staff(n, 200) for n in range(3)), self.staff(9, 120, "+5 to Level of all Melee Skills"))
         self.assertIn("cheapest that is at least as good: 120.00 div", self.value())
-        self.assertIn("ESTIMATE 120.00 div", self.value())
+        self.assertIn("ESTIMATE 200.00 div", self.value())  # one bargain isn't the market
+        self.add(self.staff(8, 130, "+5 to Level of all Melee Skills"))
+        self.assertIn("ESTIMATE 130.00 div", self.value())
 
     def test_damage_is_compared_at_full_quality(self):
         self.add(*(self.staff(n, 200, pdps=625, quality=0) for n in range(3)))

@@ -404,16 +404,15 @@ def nearest(target: dict, text: str, pool: str, a) -> float | None:
         print(f"{o['div']:9.2f} div  {o['distance']:.1f} apart  {o['time']:%d %b %H:%M}  {dps}{o['base']}  {o['mods']}")
     if got["better"]:
         best = got["better"][0]
-        print(f"cheapest that is at least as good: {best['div']:.2f} div ({len(got['better'])} saved). Ask less than that")
+        after = f", then {got['better'][1]['div']:.2f}" if len(got["better"]) > 1 else ""
+        print(f"cheapest that is at least as good: {best['div']:.2f} div{after} ({len(got['better'])} saved)")
     known = {mods.shape(ln.replace(" (Local)", "")) for r in trade_link.read_tsv("stats.tsv") for ln in r["text"].split("\\n")}
     unknown = [m for m in own_mods(target["mods"]) if any(mods.shape(ln) not in known for ln in (m, *m.split(" / ")))
                and not any(k == mods.shape(m) for o in others for k in o["features"])]
     got["nowhere"] += [m for m in unknown if mods.shape(m) not in got["nowhere"]]
     if got["near"] and (alone := [k for k in item["features"] if not any(k in o["features"] for o in got["near"])]):
         print(f"on none of these, so judge it yourself: {'; '.join(alone)}")
-    guess = None if got["nowhere"] else price_match.estimate(got["near"])
-    if guess and got["better"]:
-        guess = min(guess, got["better"][0]["div"])
+    guess = None if got["nowhere"] else price_match.capped(price_match.estimate(got["near"]), got["better"])
     if guess is None:
         lines = got["nowhere"] or [k for k in item["features"] if price_match.KEY.search(k)]
         print("none" if not got["near"] else f"only {len(got['near'])}, {price_match.LEAST} are needed" if not got["nowhere"] else "")

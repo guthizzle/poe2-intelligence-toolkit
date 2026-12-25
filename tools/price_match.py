@@ -115,6 +115,11 @@ def estimate(near: list[dict]) -> float | None:
     return math.exp(sum(w * math.log(o["div"]) for w, o in zip(by, near)) / sum(by))
 
 
+def capped(guess: float | None, better: list[dict]) -> float | None:
+    """Never above the second cheapest listing that is at least as good, or the only one: a single bargain isn't the market."""
+    return min(guess, better[:2][-1]["div"]) if guess and better else guess
+
+
 def missed_by(pairs: list[tuple[float, float]]) -> str:
     """How far estimates were from the asks: '1.3x in the middle, 80% within 2.2x'."""
     off = sorted(math.exp(abs(math.log(a / b))) for a, b in pairs)

@@ -71,12 +71,12 @@ class Sold(test_listings.Case):
         path = self.dir / "item.txt"
         path.write_text(STAFF, encoding="utf-8")
         self.assertIn("Too few saved sales", self.run_tool("value", "--item", path))
-        self.history(*(sale(n, 100, [f"{n + 150}% increased Physical Damage", *MODS[1:]]) for n in range(1, 6)))
+        self.history(*(sale(n, 100, [f"{n + 150}% increased Physical Damage", *MODS[1:]]) for n in range(1, 11)))
         out = self.run_tool("value", "--item", path)
         self.assertIn("ESTIMATE 200.00 div", out)
-        self.assertIn("5 sales of quarterstaves went at 50% of such an estimate", out)
+        self.assertIn("10 sales of quarterstaves went at 50% of such an estimate", out)
         self.assertIn("here 100.00 to 100.00 div", out)
-        self.assertIn("quarterstaves: 5 sold at 50% to 50%", self.tool("show"))
+        self.assertIn("quarterstaves: 10 sold at 50% to 50%", self.tool("show"))
 
 
 if __name__ == "__main__":
