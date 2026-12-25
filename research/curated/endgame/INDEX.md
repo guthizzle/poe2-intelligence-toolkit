@@ -4,6 +4,7 @@
 |---|---|---|---|---|---|
 | endgame/atlas-and-waystones | [atlas-and-waystones.md](atlas-and-waystones.md) | 1.0.0 | likely | current | 1.0 maps: waystone tiers and area levels, completing/failing maps, revives per mod count, sustain, tablets. |
 | endgame/farming-for-profit | [farming-for-profit.md](farming-for-profit.md) | 1.0.1 | unverified | current | Logged div per map: juiced Expedition 3.3, cheap Abyss 2.2 to 2.7, Ritual 2.4, tier 1 Breach 1.25; castle loop. |
+| endgame/genesis-tree | [genesis-tree.md](genesis-tree.md) | 1.0.1 | likely | current | Split Lavish points between extra items and duplicates; open low-level gifts, since Hiveblood is the limit. |
 | endgame/pinnacle-bosses | [pinnacle-bosses.md](pinnacle-bosses.md) | 1.0.0 | likely | current | Every 1.0 pinnacle boss and key (incl. Bodach, Raven Trickster, Aberration, Sevira) and where keys come from. |
 | endgame/towers-and-fortress | [towers-and-fortress.md](towers-and-fortress.md) | 1.0.0 | likely | current | Precursor Towers, Fortress sections and bosses and which maps give atlas points. |
 | endgame/juiced-map-boss | [juiced-map-boss.md](juiced-map-boss.md) | 1.0.0 | unverified | current | Full-juice city boss 56-72M eHP (low end 26-30M); giga boss, 18 map mods and 30 in all, 230M (low end 82M). |

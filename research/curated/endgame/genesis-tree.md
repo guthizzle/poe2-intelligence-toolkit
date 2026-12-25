@@ -1,0 +1,41 @@
+---
+id: endgame/genesis-tree
+title: Genesis Tree point plans
+summary: Split Lavish points between extra items and duplicates; open low-level gifts, since Hiveblood is the limit.
+domain: endgame
+game_version: 1.0.1
+confidence: likely
+status: current
+sources: [S-0597]
+updated: 2026-12-25
+reviewed: pending
+---
+
+## In short
+
+For Lavish Wombgifts, take the six points to **Complete Refinement**, three duplicate nodes and six extra-item nodes. That
+gives 2.80 x 1.90 = 5.3 catalysts a gift; the usual guide tree (all duplicates) gives 3.7. Open level 65 to 70 gifts and sell
+high-level Lavish ones: the catalysts are the same and the Hiveblood is 157 instead of 559 [S-0597].
+
+## How it works
+
+- Expected births = (1 + sum of extra-item chance) x (1 + sum of duplicate chance). Above 100% is a sure extra plus the rest as a
+  chance. 1,152 logged gifts match the multiplying rule within 2%; the 5.3 tree itself has no log [S-0597].
+- Plan: 21000, 8280, 49971, 64886, 22854, 22316, then 26189, 34992, 23188, then 61017, 34789, 42866, 16590, 2149, 42016 (node ids).
+
+## Numbers
+
+- Hiveblood a gift: Lavish 157 (level 65 to 70), 559 (79+); Banded 108 (65); Signet 325 (70), 1167 (82); Ornate 894 (75),
+  1270 (79); Revelatory 405 (65), 3411 (80) [S-0597].
+- Splash belts ("of Ravaging", Shepherd's Touch): 5% a belt, so one in about 13 gifts with five extra-item nodes [S-0597].
+- Refined Breach Ring: 10% x 5% x 1.5 rings = one in 133 gifts. Absent Amulet: about one in 60 to 80 Ornate, small sample [S-0597].
+
+## Pitfalls
+
+- Blocking cheap catalysts costs two points a group (duplicate node, then the block) and loses to extra items at the odds measured.
+- Make Revelatory gifts at a low level: the Breachstone is the same for 405 Hiveblood as for 3,411.
+
+## Open questions
+
+Test for the 5.3: open 100 level 65 Lavish gifts on the plan and count catalysts from stash screenshots before and after. About
+530 confirms it; below 420 rejects the multiplying rule.
