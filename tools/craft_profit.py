@@ -47,6 +47,7 @@ import paths  # noqa: E402
 import craft_rules  # noqa: E402
 import sale_pace  # noqa: E402
 import wearers  # noqa: E402
+import toolkit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CRAFTS = ROOT / "projects/profit-crafting/crafts.json"
@@ -341,7 +342,7 @@ def cmd_tablet(a) -> None:
 
 def cmd_odds(a) -> None:
     if not WEIGHTS.exists():
-        sys.exit("this copy has no modifier weights, so the odds are unknown")
+        sys.exit("this copy has no modifier weights, so the odds are unknown. " + toolkit.DECIDE)
     rows = [r for r in csv.DictReader(WEIGHTS.open(encoding="utf-8"), delimiter="\t")
             if r["base"].lower() == a.pool.lower() and r["group"] == "Base" and int(r["ilvl"]) <= a.ilvl
             and r["affix"] in ("prefix", "suffix")]  # corrupted mods share the list, but currency never rolls them
@@ -354,7 +355,7 @@ def cmd_odds(a) -> None:
         names = sorted({r["base"] for r in csv.DictReader(WEIGHTS.open(encoding="utf-8"), delimiter="\t")})
         sys.exit(f"no pool {a.pool!r}; have: " + ", ".join(names))
     if all(r["weight"] == "1" for r in rows):
-        sys.exit(f"{a.pool}: every weight is the placeholder 1, so the real odds are unknown")
+        sys.exit(f"{a.pool}: every weight is the placeholder 1, so the real odds are unknown. {toolkit.DECIDE}")
     # A floor never empties a mod family: its best tier stays when all tiers are below the floor.
     top: dict[str, int] = {}
     for r in rows:
@@ -365,7 +366,7 @@ def cmd_odds(a) -> None:
     want = [r for r in rows if a.text.lower() in f"{r['mod']} {r['values']}".lower()
             and (a.min is None or any(x >= a.min for x in numbers(r["values"])))]
     if not want:
-        sys.exit("no such mod at that item level and floor")
+        sys.exit(f"no such mod at that item level and floor. {toolkit.DECIDE}")
     p = 0.0
     for r in want:
         w = int(r["weight"])

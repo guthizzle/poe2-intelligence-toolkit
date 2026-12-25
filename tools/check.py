@@ -154,6 +154,24 @@ def check_agent_brief() -> None:
             err(agent, "custom agent must contain 'Brief: governance/agent-brief.md' and the current brief block")
 
 
+def check_commands(root: Path = ROOT, agent_tools: list[str] | None = None) -> None:
+    """COMMANDS.md, the page people read, names every command and agent tool, and none that is gone (owner, 2026-12-25)."""
+    page = root / "COMMANDS.md"
+    if not page.exists():
+        err(page, "missing: it lists every command agents can call")
+        return
+    if agent_tools is None:
+        sys.path.insert(0, str(ROOT))
+        from harness import registry
+        agent_tools = list(registry.tools())
+    commands = {f.name for f in (root / "tools").glob("*.py") if '__name__ == "__main__"' in f.read_text(encoding="utf-8")}
+    named = set(re.findall(r"`([a-z0-9_]+(?:\.py)?)`", page.read_text(encoding="utf-8")))
+    for name in sorted((commands | set(agent_tools)) - named):
+        err(page, f"{name} is missing: add one plain line that says what it gives you")
+    for name in sorted(named - commands - set(agent_tools)):
+        err(page, f"{name} is no command or agent tool any more: take it out")
+
+
 def check_oldest_python(root: Path = ROOT) -> None:
     """Every script compiles with the oldest Python we promise: newer ones accept lines that it can't read."""
     oldest = re.search(r"Python (3\.\d+) or newer", (ROOT / "governance" / "setup.md").read_text(encoding="utf-8"))[1]
@@ -352,6 +370,7 @@ def main() -> int:
         print(f"warning: {warning}")
     check_oldest_python()
     check_agent_brief()
+    check_commands()
     check_ledgers(raw, srt, curated)
     check_protocols()
     check_receipts()

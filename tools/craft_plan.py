@@ -41,6 +41,7 @@ import craft_rules  # noqa: E402
 import mods as modlib  # noqa: E402
 from prices import Book  # noqa: E402
 from sale_pace import SOLD_AT  # noqa: E402
+import toolkit  # noqa: E402
 
 TRIES = 20_000
 ROOM = {"magic": 1, "rare": 3}
@@ -365,7 +366,7 @@ def report(plan: Plan, book: Book, start_price: str | None, buy: str | None) -> 
         chance, used = plan.run()
     except Unknown as e:
         chance, used = None, {}
-        print(f"chance: unknown. {e}")
+        print(f"chance: unknown. {e}. {toolkit.DECIDE}")
     for u in plan.keys:
         if u.startswith("Omen") and chance is not None and not used[u]:
             print(f"NOTE: leave out the {u}: the item is always full on the side where it matters, so the game has no other choice")

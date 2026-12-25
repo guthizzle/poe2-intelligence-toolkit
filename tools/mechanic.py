@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import skill_brief  # noqa: E402
 import tree_path  # noqa: E402
+import toolkit  # noqa: E402
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 SOURCES = ("skills", "supports", "uniques", "passives", "modifiers", "bases", "runes")
@@ -139,7 +140,7 @@ def main() -> int:
         for name, line in generic:
             print(f"  {name}: {line}")
     if not total and not generic:
-        print(f"nothing in the 1.0 text names {a.term!r}. Try the game's own word (python tools/find.py \"{a.term}\")")
+        print(f"nothing in the 1.0 text names {a.term!r}. Try the game's own word (python tools/find.py \"{a.term}\"). {toolkit.DECIDE}")
         return 1
     if not tree_path.TREE.exists():
         print("NOT COMPLETE: this copy has no passive tree yet (python tools/setup_toolkit.py)")

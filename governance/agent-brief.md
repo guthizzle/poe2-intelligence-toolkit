@@ -31,7 +31,8 @@ PoE2 rule (from this toolkit's governance/agent-brief.md):
    rules, and give back your result with the ids it rests on and anything else that would change
    what someone builds, crafts, prices or plays.
 4. One question: `python tools/ask.py`, or `python tools/find.py "<question>"`. Give each claim its id, and pass on labels such
-   as unreviewed, unverified or stale. Never invent a number.
+   as unreviewed, unverified or stale. Never invent a number. Where the toolkit has no data, say what is missing, then make your
+   own decision and say that it is yours.
 5. Save with the toolkit's commands, which pick the place (`CLAUDE.md`, "Where things go"): what you learn, builds, prices and
    verdicts go to the private folder and need no commit. Git takes only tools, rules and
    game knowledge that changes what someone would build, craft, price or play. Nothing in it names anybody.

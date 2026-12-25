@@ -8,7 +8,7 @@ from __future__ import annotations
 import difflib
 import re
 
-from harness.core import ROOT, Answer, Problem, Tool, next_call, rel, source, warn, words
+from harness.core import ROOT, Answer, Problem, Tool, next_call, rel, source, toolkit, warn, words
 
 SOURCES = ("item", "desecrated", "conquerors", "corrupted")
 README = ROOT / "data/item-mods/README.md"
@@ -154,7 +154,7 @@ def warnings_for(rows: list[dict], no_chance: dict) -> list[dict]:
         (count["unknown"], "are unknown"), (count["coe (equal)"], "are estimates"),
         (count["coe"], "come from Craft of Exile because poe2db has none")) if n]
     if said or no_chance:
-        out.append(warn("partial_data", "; ".join(said + [f"no {s} chance can be given" for s in no_chance]) + "."))
+        out.append(warn("partial_data", "; ".join(said + [f"no {s} chance can be given" for s in no_chance]) + ("." if not no_chance else f". {toolkit.DECIDE}")))
     return out
 
 
@@ -162,7 +162,7 @@ TOOLS = [Tool(
     "get_item_mods",
     "The modifiers a base type can roll: side, tier, item level needed, weight and chance per roll. Use for crafting odds and to "
     "check that a modifier can be on an item. Without text it lists the best tier of each modifier; with text, every tier. "
-    "A null chance means the weights are unknown or estimated (no_chance says which): never guess one. Not for uniques.",
+    "A null chance means the weights are unknown or estimated (no_chance says which): judge it yourself, and say so. Not for uniques.",
     {"type": "object", "additionalProperties": False, "required": ["base"], "properties": {
         "base": {"type": "string", "description": "base type (\"Ancestral Tiara\"), item class (\"quarterstaff\") or pool (\"helmets-int\")"},
         "text": {"type": "string", "description": "only modifiers containing this run of words, as written on the item (\"maximum energy shield\"). Give it for any question about one stat."},

@@ -36,6 +36,7 @@ import random
 import sys
 
 import craft_plan as cp
+import toolkit
 from craft_profit import Book
 from sale_pace import SOLD_AT
 from weapon_craft import borrow
@@ -370,7 +371,7 @@ def main() -> int:
         else:
             rows = r.all(white, magic, fractured, a.miss)
     except (cp.Refused, cp.Unknown) as e:
-        print(f"{'unknown' if isinstance(e, cp.Unknown) else 'REFUSED'}: {e}")
+        print(f"{'unknown' if isinstance(e, cp.Unknown) else 'REFUSED'}: {e}" + (f". {toolkit.DECIDE}" if isinstance(e, cp.Unknown) else ""))
         return 1
     print(f"{'route':<9}{'a finished one':>15}{'9 in 10':>9}  how")
     for x in sorted(rows, key=lambda x: math.inf if x["cost"] is None else x["cost"]):

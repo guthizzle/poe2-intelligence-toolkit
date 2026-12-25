@@ -5,6 +5,7 @@ open one section index below, then one page.
 
 | Section | Index | What it holds |
 |---|---|---|
+| What agents can call | [COMMANDS.md](COMMANDS.md) | Every command and agent tool, one plain line each, for people. |
 | Agent tools | [harness/README.md](harness/README.md) | One set of read-only tools over everything below, each answer with its sources, confidence and version. Run `python tools/ask.py`. |
 | Library (curated) | [research/curated/INDEX.md](research/curated/INDEX.md) | Authoritative pages on PoE2 mechanics, by domain, and how to make builds (build-craft). Answer questions from here. |
 | Sorted research | [research/sorted/INDEX.md](research/sorted/INDEX.md) | Claims extracted from raw sources, awaiting curation. Verification only. |

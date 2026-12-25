@@ -40,6 +40,7 @@ from prices import Book  # noqa: E402
 import craft_rules  # noqa: E402
 import sale_pace  # noqa: E402
 import wearers  # noqa: E402
+import toolkit  # noqa: E402
 
 CRAFTS = modlib.ROOT / "projects/profit-crafting/weapon-crafts.json"
 FLOOR = 35  # Greater Exalted Orb
@@ -129,7 +130,7 @@ def prepare(craft: dict) -> dict:
     if craft.get("weights_from"):
         live = borrow(live, craft["weights_from"])
     if any(m["weight"] is None for m in live):
-        sys.exit(f"{craft['pool']}: some weights are unknown, so odds would be invented")
+        sys.exit(f"{craft['pool']}: some weights are unknown, so there are no odds. {toolkit.DECIDE}")
     best = {}
     for m in live:
         key = m["family"], m["generation_type"]
@@ -272,7 +273,7 @@ def main() -> None:
 
     def get(cid: str) -> dict:
         if cid in data.get("missing", {}):
-            sys.exit(f"{cid} can't be priced: {data['missing'][cid]}. Add what you know with python tools/prices.py add")
+            sys.exit(f"{cid} can't be priced: {data['missing'][cid]}. Add what you know with python tools/prices.py add. {toolkit.DECIDE}")
         if cid not in data["crafts"]:
             sys.exit(f"no craft {cid!r}; have: {', '.join(data['crafts'])}")
         c = prepare(data["crafts"][cid])

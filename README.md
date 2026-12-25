@@ -29,6 +29,7 @@ python tools/build_view.py examples/spark-sorceress.xml -o page.html --unchecked
 
 ## Find your way
 
+- What the toolkit can do, one line per command: [COMMANDS.md](COMMANDS.md).
 - Agents start at [CLAUDE.md](CLAUDE.md), then [INDEX.md](INDEX.md). The tools they can call: [harness/README.md](harness/README.md).
 - People: the layout and the reasons for it are in [decisions/0001-governing-structure.md](decisions/0001-governing-structure.md).
 - "The owner" in these files is the person a copy works for. What an owner said is recorded reworded.

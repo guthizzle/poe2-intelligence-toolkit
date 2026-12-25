@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import datasets  # noqa: E402
 import db  # noqa: E402
 import paths  # noqa: E402
+import toolkit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = datasets.DATA / "monsters-1_0"
@@ -191,7 +192,7 @@ def show(name: str, level: int) -> int:
     want = name.lower()
     hits = [r for r in rows if r["name"].lower() == want] or [r for r in rows if want in r["name"].lower()]
     if not hits:
-        print(f"No monster in the client is called {name!r}.")
+        print(f"No monster in the client is called {name!r}. {toolkit.DECIDE}")
         return 1
     if len({r["name"] for r in hits}) > 12:
         print(f"{len(hits)} monsters match; name one: " + ", ".join(sorted({r['name'] for r in hits})[:40]))

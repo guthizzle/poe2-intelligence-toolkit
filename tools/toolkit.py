@@ -38,6 +38,8 @@ SHOWN = 6             # names listed before "and N more"
 TOOLS = ("tools/", "harness/", "vendor/")
 RULES = ("CLAUDE.md", "governance/", ".claude/")
 QUIET = ("tools/tests/", "harness/tests/")
+# Printed after a line that says what is missing (owner, 2026-12-25), so that a gap in the data isn't taken for the answer.
+DECIDE = "If nothing else here answers it, make your own decision and say that it is yours."
 
 
 turns: list = []        # the open lock file, once this process has its turn
