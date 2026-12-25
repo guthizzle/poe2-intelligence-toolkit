@@ -3,7 +3,7 @@ id: S-0597
 title: Genesis Tree births
 summary: How extra items and duplicates multiply, Hiveblood cost by level, and measured birth odds.
 domain: endgame
-from: [R-0707, R-0708]
+from: [R-0707, R-0708, R-0709]
 game_version: 1.0.1
 status: curated
 ---
@@ -14,7 +14,8 @@ status: curated
 - Extra-item chance and catalyst duplicate chance multiply: 1.20 x 3.10 = 3.72 catalysts a gift predicted, 3.76 and 3.79 measured (0.5.5) [R-0707, R-0708]
 - Lavish level doesn't matter for catalysts: level 65 did no worse than 79 to 80 (0.5.5) [R-0708]
 - Shepherd's Touch gives 5% splash a belt; the 4.3 million Hiveblood log fits it (0.5.5) [R-0707, R-0708]
-- About one Absent Amulet in 60 to 80 Ornate gifts on the Absent tree, from 71 logged gifts (1.0.0) [R-0708]
+- One Absent Amulet in 71 logged Ornate gifts on the Absent tree, too few for a rate (1.0.0) [R-0708]
+- Lowest item levels: Absent Amulet 50, Lament and Portent 42, +1 to all spell skills on rings 45, +3 skill levels on amulets 75, Greater orbs 72, Perfect orbs 79, catalysts 30, refined 50 (1.0.1) [R-0709]
 
 ## Conflicts
 

@@ -28,7 +28,10 @@ high-level Lavish ones: the catalysts are the same and the Hiveblood is 157 inst
 - Hiveblood a gift: Lavish 157 (level 65 to 70), 559 (79+); Banded 108 (65); Signet 325 (70), 1167 (82); Ornate 894 (75),
   1270 (79); Revelatory 405 (65), 3411 (80) [S-0597].
 - Splash belts ("of Ravaging", Shepherd's Touch): 5% a belt, so one in about 13 gifts with five extra-item nodes [S-0597].
-- Refined Breach Ring: 10% x 5% x 1.5 rings = one in 133 gifts. Absent Amulet: about one in 60 to 80 Ornate, small sample [S-0597].
+- Refined Breach Ring: 10% x 5% x 1.5 rings = one in 133 gifts. Absent Amulet: one
+  in 71 logged Ornate, too few for a rate [S-0597].
+- Lowest gift level: Absent Amulet 50, Lament 42, +1 to all spell skills on rings 45, so level 65 gifts will do (162 Hiveblood
+  an Ornate, not 1,270). +3 skill amulets need 75, Greater orbs 72, Perfect orbs 79 [S-0597].
 
 ## Pitfalls
 
