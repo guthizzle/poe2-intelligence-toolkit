@@ -111,7 +111,7 @@ class Facts(unittest.TestCase):
 
     @needs("client items")
     def test_name_only_unique_says_so(self):
-        self.assertIn("partial_data", codes(item("Zalatl's Ire")))
+        self.assertIn("partial_data", codes(item("Graveturn Bell")))
         self.assertEqual(item("The River")["data"]["name"], "Viper's Pledge", "the notes' name for it finds the item itself")
 
     @needs("client items")
@@ -130,7 +130,7 @@ class Existence(unittest.TestCase):
     @needs("client items")
     def test_without_pob_removal_is_not_checked(self):
         with mock.patch.object(obtainable, "POB", self.pob):
-            out = item("Zalatl's Ire")
+            out = item("Graveturn Bell")
         self.assertEqual(out["data"]["obtainable"]["status"], "not checked")
         self.assertIn("pob_unavailable", codes(out))
 
