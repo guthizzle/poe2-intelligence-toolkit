@@ -2,9 +2,10 @@
 
 A Gaussian process on the log of the asks. An item's price is a start for its kind, times a factor for each of its lines, times a pull
 towards what the listings nearest to it ask. A line has one worth everywhere and may differ by slot, so a line never seen on this kind
-of item is still judged by what it does on others. What a corruption added, locked lines, open slots and the day count too. The model
-also says how unsure it is of each item, and that is how far off it turned out to be. Four things carry a line across kinds: how much damage it adds, how near it is to the best
-tier this base can roll, how rare that tier is, and whether it only drops from a special source. Nothing here ships with prices: it learns from the listings in this copy.
+of item is still judged by what it does on others. What a corruption added, locked lines and open slots count too. The day doesn't:
+a trend drawn on from two days made the prices of 55 new listings worse (2.0 times off, 1.6 without). The model also says how unsure
+it is of each item, and that is how far off it turned out to be. Four things carry a line across kinds: how much damage it adds, how
+near it is to the best tier this base can roll, how rare that tier is, and whether it only drops from a special source. Nothing here ships with prices: it learns from the listings in this copy.
 Stdlib only.
 """
 from __future__ import annotations
@@ -92,15 +93,14 @@ def damage(pool: str, f: dict[str, float]) -> dict[str, float]:
     return out
 
 
-def prepared(base: str, pool: str, own: list[str], features: dict[str, float], corrupted: bool, enchants: list[str] = (), fractured: list[str] = (),
-             time=None) -> dict:
+def prepared(base: str, pool: str, own: list[str], features: dict[str, float], corrupted: bool, enchants: list[str] = (), fractured: list[str] = ()) -> dict:
     """An item as the model reads it. own: its own mods as text, no runes or implicits. enchants: what a corruption added.
-    fractured: those of its own mods that are locked. time: when it was seen, or None for now."""
+    fractured: those of its own mods that are locked."""
     added = {f"fractured {mods.shape(t)}": 1.0 for t in fractured}
     for t in enchants:
         size = re.search(r"\d+(?:\.\d+)?", t)
         added[f"enchant {mods.shape(t)}"] = float(size[0]) if size else 1.0
-    return {"base": base, "pool": pool, "features": features, "corrupted": corrupted, "lines": len(own), "added": added, "time": time,
+    return {"base": base, "pool": pool, "features": features, "corrupted": corrupted, "lines": len(own), "added": added,
             "open": 0 if corrupted else min(max(6 - len(own), 0), 5), "locked": sum(bool(price_match.KEY.search(k)) for k in added if k.startswith("fractured")),
             "rarity": {mods.shape(t): rarity(pool, t) for t in own}}
 
@@ -113,14 +113,13 @@ class Model:
     """A Gaussian process: the price is a weighted sum of an item's parts plus a pull towards the listings nearest to it."""
 
     def __init__(self, listings: list[dict]):
-        """listings: prepared() items that also hold "div" and "time"."""
+        """listings: prepared() items that also hold "div"."""
         self.items = [i for i in listings if i["div"]]
         seen = defaultdict(list)
         for i in self.items:
             for k, v in [*i["features"].items(), *i["added"].items()]:
                 seen[k].append(v)
         self.high = {k: sorted(v)[int(0.9 * (len(v) - 1))] or 1 for k, v in seen.items()}
-        self.newest = max((i["time"] for i in self.items), default=None)
         self.asks = [math.log(i["div"]) for i in self.items]
         self.middle = statistics.median(self.asks) if self.asks else 0.0
         self.names: dict[str, int] = {}
@@ -179,7 +178,7 @@ class Model:
     def nearness(a: dict, at: tuple, b: dict, bt: tuple) -> float:
         one, other = (at[0], bt[0]) if len(at[0]) < len(bt[0]) else (bt[0], at[0])
         far = at[1] + bt[1] - 2 * sum(v * other[k] for k, v in one.items() if k in other)
-        same = 0.2 + 0.6 * (a["pool"] == b["pool"]) + 0.2 * (a["base"] == b["base"])
+        same = 0.7 + 0.1 * (a["pool"] == b["pool"]) + 0.2 * (a["base"] == b["base"])
         return NEAR * same * math.exp(-math.sqrt(max(far, 0.0)) / REACH)
 
     def parts(self, i: dict) -> list[tuple[str, str, float]]:
@@ -191,9 +190,6 @@ class Model:
         out += [(k, k, 0.63 * min(v / self.high.get(k, v), 1.5)) for k, v in i["added"].items()]
         out += [("open slots", "open slots", 0.21 * i["open"]), ("open slots", "open slots beside a fractured key line", 0.21 * i["open"] * i["locked"]),
                 ("fractured lines", "fractured key line", 0.63 * i["locked"])]
-        if i["time"] and self.newest:
-            days = (i["time"] - self.newest).total_seconds() / 86400
-            out += [("day", "day", 0.32 * days), ("day", f"day {kind}", 0.32 * days)]
         for k, v in f.items():
             if k == "dps":
                 continue   # in damage(), below

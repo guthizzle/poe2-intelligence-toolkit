@@ -8,7 +8,7 @@
         multiplies the price by; --set price=150 is your own verdict. Saved, so sold.py show can put it beside the sale
   python tools/item_value.py <item.txt> --hide-matches     as if nobody had a listing with the item's main line
   python tools/item_value.py test [--least 20]   how far off it is: saved listings priced from all the others, and again with their
-        matches hidden too. One in 8, about a minute and a half; --every 1 takes them all
+        matches hidden too. One in 8, a few minutes; --every 1 takes them all, in half an hour
   python tools/item_value.py test --sales        the same against what the owner's items sold for
 
 The factors:
@@ -63,12 +63,11 @@ DECIDE = toolkit.DECIDE
 
 
 # --- the item and the listings -------------------------------------------------
-def prepared(base: str, mods_: list[str], features: dict, corrupted: bool, time: datetime | None = None) -> dict:
-    """time: when it was seen or sold; None prices it as of the newest saved listing."""
+def prepared(base: str, mods_: list[str], features: dict, corrupted: bool) -> dict:
     own = listings.own_mods(mods_)
     marked = [(mark, line) for mark, text, _ in map(listings.split_mod, mods_) for line in text.split(" / ")]
     enchants, fractured = ([t for m, t in marked if m == mark] for mark in "EF")
-    return {**value_model.prepared(base, listings.bases()[base], own, features, corrupted, enchants, fractured, time), "words": {mods.shape(m): m for m in own}}
+    return {**value_model.prepared(base, listings.bases()[base], own, features, corrupted, enchants, fractured), "words": {mods.shape(m): m for m in own}}
 
 
 def saved(max_age: float | None) -> list[dict]:
@@ -78,8 +77,8 @@ def saved(max_age: float | None) -> list[dict]:
         pool = listings.bases().get(i["base"], "")
         if i["div"] and pool and not pool.startswith(("tablet", "jewels")):
             seen = listings.comparable(i)
-            out[listings.looks_like(i)] = {**prepared(i["base"], i["mods"].split(" | "), seen["features"], seen["corrupted"], i["time"]),
-                                           "div": i["div"], "id": i["id"], "mods": i["mods"]}
+            out[listings.looks_like(i)] = {**prepared(i["base"], i["mods"].split(" | "), seen["features"], seen["corrupted"]),
+                                           "div": i["div"], "time": i["time"], "id": i["id"], "mods": i["mods"]}
     return list(out.values())
 
 
@@ -254,8 +253,8 @@ def applied(found: dict[str, dict], parts: list[dict], wanted: list[tuple[str, s
 
 
 def as_sold(r: dict) -> dict:
-    """One of the owner's sales as an item to price, as of the day it sold."""
-    return {**prepared(r["base"], r["mods"], r["features"], r["corrupted"], datetime.fromisoformat(r["time"].replace("Z", "+00:00"))), "div": None}
+    """One of the owner's sales as an item to price."""
+    return {**prepared(r["base"], r["mods"], r["features"], r["corrupted"]), "div": None}
 
 
 def sold_at(pool: str, others: list[dict], model: value_model.Model | None) -> dict | None:
@@ -443,7 +442,7 @@ def test(least: float, every: int) -> list[dict]:
 
 
 def _sale(n: int) -> dict | None:
-    """The owner's n-th sale priced as of its day from everything but the item itself, once with its matches and once without."""
+    """The owner's n-th sale priced from everything but the item itself, once with its matches and once without."""
     global _model
     import sold
     if _model is None:

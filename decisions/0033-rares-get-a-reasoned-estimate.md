@@ -25,7 +25,8 @@ from limited market data and everything else the toolkit knows (project chat, 20
 
 - Replaces the refusal in `task.py finish`: a price job needs this command's result, and a result with a missing line must be called an estimate.
 - Measured on 1,307 listings, each priced from all the others: the first version was typically 1.66 times off, and 1 in 5 over 3.9
-  times. The second (a Gaussian process, `tools/value_model.py`) is 1.50 and 2.65. It is 1.16 where close listings are saved and 2.3
+  times. The second (a Gaussian process, `tools/value_model.py`) is 1.5 and 2.6. On 38 listings searched for
+  after it was built the first version was 1.58 and 3.1 off, the second 1.53 and 2.3: the gain is mostly fewer bad misses. It is 1.16 where close listings are saved and 2.3
   where none are, and it knows which before anyone sells: each estimate shows its own expected miss. True matches bring the same items
   from 2.6 to 1.34. Two like items' asks already differ by about 1.35, so more method won't help much; more like listings will.
 - Asks aren't sales, and real sales went well below them. So the command also shows what sells quickly, from the owner's own sales in
