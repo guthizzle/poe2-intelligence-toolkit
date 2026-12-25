@@ -338,3 +338,4 @@ full. A new capture you make yourself lands here in full; before sharing a copy,
 | R-0699 | [2026-12-24_farming-logs-1-0-1.md](2026-12-24_farming-logs-1-0-1.md) | community | 1.0.1 | sorted | Six creator farming logs with maps, cost and drops; the Conquerors castle loop; Breachlord Sac item class. |
 | R-0700 | [2026-12-24_farming-videos-1-0-1.md](2026-12-24_farming-videos-1-0-1.md) | video | 1.0.1 | sorted | Two repriced Abyss logs, 60 Signets from 62 castles, low army Power wars, commanders, second boss keys. |
 | R-0701 | [2026-12-24_farming-videos-2.md](2026-12-24_farming-videos-2.md) | video | 1.0.1 | sorted | 50 Ritual maps, 50 juiced Breach maps, 43 tier 1 Breach maps, Irradiated Tablet farming, Fallen Stars rumour. |
+| R-0702 | [2026-12-25_amulet-level-quality-breakpoint.md](2026-12-25_amulet-level-quality-breakpoint.md) | community | 1.0.0 | sorted | +3 to Level of all Spell Skills shows as +4 from 34% Caster quality; Essence of the Breach allows 40%. |

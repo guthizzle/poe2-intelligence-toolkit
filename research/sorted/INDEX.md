@@ -152,3 +152,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0589 | [endgame_farming-logs-1-0-1.md](endgame_farming-logs-1-0-1.md) | endgame | R-0699 | curated | Logged return per map of six farms, the castle loop's steps and Supplies cost, Xesht's tradeable key. |
 | S-0590 | [endgame_farming-videos.md](endgame_farming-videos.md) | endgame | R-0700 | curated | Abyss 2.6 and 2.7 div a map over 171 maps; Signet from 60 of 62 castles; small armies suffice; second boss keys. |
 | S-0591 | [endgame_farming-videos-ritual-breach.md](endgame_farming-videos-ritual-breach.md) | endgame | R-0701 | curated | Ritual 2.4 div a map over 50 maps; tier 1 Breach 1.25 over 43; juiced Breach 2.0 over 50; tablets as drops. |
+| S-0592 | [crafting_skill-level-quality-breakpoint.md](crafting_skill-level-quality-breakpoint.md) | crafting | R-0702 | curated | Quality lifts +3 levels to +4 only from 34%, so the amulet needs +20% to Maximum Quality first. |

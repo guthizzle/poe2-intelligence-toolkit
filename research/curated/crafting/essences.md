@@ -6,8 +6,8 @@ domain: crafting
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0031, S-0238, S-0263, S-0541, S-0576]
-updated: 2026-12-24
+sources: [S-0031, S-0238, S-0263, S-0541, S-0576, S-0592]
+updated: 2026-12-25
 reviewed: pending
 ---
 
@@ -48,7 +48,8 @@ such as +1 minion skills on helmets, 30% movement speed on boots), **Delirium** 
 allocates a random notable), **Horror** (60% increased effect of socketed augments on gloves
 or boots), **Insanity** (belt: on corruption the item gains two enchantments), **Abyss**
 (Mark of the Abyssal Lord), **Breach** (+20% maximum quality on jewellery, as a fractured
-mod). **Alloys** (Runic, Adaptive, Protective, Expansive, Swift, Cyclonic, Prismatic, Mystic,
+mod; a prefix on amulets. With 34% or more Sibilant quality a +3 spell levels amulet counts as +4;
+20% isn't enough [S-0592]). **Alloys** (Runic, Adaptive, Protective, Expansive, Swift, Cyclonic, Prismatic, Mystic,
 Sovereign, Celestial, Transcendent, The Runebinder's, The Runefather's) follow the same rule
 with their own mod lists. [S-0031]
 
@@ -68,7 +69,7 @@ with their own mod lists. [S-0031]
 
 ## Steering
 
-**First look at the side the new mod goes on.** It needs a free place there, and the mod removed has to make one: [S-0576]
+**First look at the side the new mod goes on.** It needs a free place there, and the mod removed has to make one: [S-0576, S-0592]
 
 | The side the new mod goes on | What can be removed | Omen of Crystallisation |
 |---|---|---|
