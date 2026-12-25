@@ -27,6 +27,8 @@
   (owner, 2026-12-24). No craft tool counts it yet.
 - Pay for an Omen of Crystallisation only when the removed modifier could be on either side: with the new modifier's own side full,
   only that side can lose one (`crafting/essences`, Steering; owner, 2026-12-24). `craft_plan.py` says when an omen is wasted.
+- Fill the side you don't care about first (owner, 2026-12-25): with three suffixes on a staff, later Exalted Orbs and bones can only
+  add prefixes, so they need no Sinistral omen. Compare both orders before posting a recipe.
 - Before calling a craft a loss, price its near misses with `--worth`: an item with two of three good mods still sells
   (owner, 2026-12-24). An old "loses" verdict that counted misses as nothing has to be rerun.
 - Before calling a slot unprofitable, cost its best-selling item with `craft_routes.py`, all routes (owner, 2026-12-23).
