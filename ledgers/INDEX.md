@@ -10,7 +10,7 @@ written by `python tools/ledger.py index`, do not edit them by hand.
 |---|---|---|---|---|
 | verdicts | verdicts.jsonl in your private data folder | - | - | The owner's verdicts on pitches, builds and advice, with reason tags; checked before every pitch. |
 | predictions | [predictions.jsonl](predictions.jsonl), and yours in your private data folder | 40 | 2026-12-24 | PoB's number vs the game's, per mechanic: measured tests and known PoB misses, with corrections. |
-| combos | [combos.jsonl](combos.jsonl), and yours in your private data folder | 113 | 2026-12-23 | Skill, support, unique and tree interactions checked to work, half-work or be broken in 1.0. |
+| combos | [combos.jsonl](combos.jsonl), and yours in your private data folder | 114 | 2026-12-25 | Skill, support, unique and tree interactions checked to work, half-work or be broken in 1.0. |
 | pob-deltas | pob-deltas.jsonl in your private data folder | - | - | PoB's DPS/eHP change from one passive cluster, support or gear mod, with its context and cost. |
 | stat-prices | stat-prices.jsonl in your private data folder | - | - | One upgrade's gain (PoB DPS/eHP %) and its price in divines, so cheap gains come first. |
 <!-- counts:end -->
