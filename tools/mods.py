@@ -35,6 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import paths  # noqa: E402
+import toolkit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 MODS = ROOT / "data/item-mods/mods.jsonl"
@@ -183,7 +184,7 @@ def nothing(base: str, pool: str, mods: list[dict], a: argparse.Namespace) -> li
         if found:
             text = f' "{a.text}"' if a.text else ""
             out.append(f'  {len(found)} {source}: python tools/mods.py "{base}"{text} --source {source}')
-    return out
+    return [*out, toolkit.DECIDE]
 
 
 def main() -> None:
@@ -223,6 +224,8 @@ def main() -> None:
         o = f"{chance[m['id']]:.2%}" if m["id"] in chance else "?"
         print(f"{m['generation_type']:7}T{m['tier']:<5}{m['ilvl']:>4}  {w:>7}  {o:>7}  {m['weight_source']:12} "
               f"{m['text'].replace(chr(10), ' / ')} ({', '.join(m['groups'])})")
+    if a.source == "item" and any(m["id"] not in chance for m in rows):
+        print(f"?: no odds, because some weights are unknown here. {toolkit.DECIDE}")
     if not rows:
         print("\n".join(nothing(a.base, pool, mods, a)))
     elif chance:

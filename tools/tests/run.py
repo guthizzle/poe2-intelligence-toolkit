@@ -46,6 +46,7 @@ SKIPPED = re.compile(r"^SKIP\b.*|\bskipped=\d+|\b\d+ (?:skipped|deselected|xfail
 SUITES = [
     ("search", "quick", "unittest", "tools/tests/test_find.py"),
     ("version check", "quick", "unittest", "tools/tests/test_toolkit.py"),
+    ("commands page", "quick", "unittest", "tools/tests/test_commands.py"),
     ("tool gaps", "quick", "unittest", "tools/tests/test_gaps.py"),
     ("skill facts", "quick", "unittest", "tools/tests/test_skill_brief.py"),
     ("private log", "quick", "unittest", "tools/tests/test_runlog.py"),

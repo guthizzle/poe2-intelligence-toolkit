@@ -22,7 +22,7 @@
 | `python tools/mana_fix.py <build.xml> --loadout "<name>"` | Mana fixes from gear, flasks, jewels | Never supports. Toads, charge spenders: `mana_fight.py` |
 | `python tools/juice_boss.py ttk --pob <build.xml> --loadout "<name>" --element <type>` | Kill time and survival on a juiced boss | A ceiling |
 | `python tools/mana_fight.py`, `charge_budget.py <build.xml>` | Mana over a giga boss fight; charges found and spent | Need `<build file>.fight.json` |
-| `python tools/obtainable.py <build.xml>`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: no data here, fill the gap |
+| `python tools/obtainable.py <build.xml>`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: no data, so decide yourself |
 | `python tools/mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends or scales it; every support that fits a skill | Not their worth |
 | `python tools/find.py --node "<passive>"`, `--uniques --new --for "<build>"` | A passive's past results; uniques that fit | Never open `ledgers/pob-deltas.jsonl` itself |
 | `python tools/build_check.py <build.xml> [--loadout "<name>"]` | All a build's faults | Judge its warnings; a kept fault needs a reason in `<build file>.reasons.json`, naming what gives a line you typed into PoB (`gem/sunder`). Unproven: say CONDITIONAL, as the receipt does |

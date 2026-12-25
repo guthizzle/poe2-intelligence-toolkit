@@ -34,9 +34,9 @@ Every call returns one JSON object with all of these keys:
 | Status | Means | Do |
 |---|---|---|
 | `ok` | `data` answers the call, perhaps in part: see `warnings` and `more` | use it |
-| `not_found` | the right place was read and has nothing | try `retry`, then look elsewhere and log it (`gaps/README.md`) |
+| `not_found` | the right place was read and has nothing | try `retry`, then look elsewhere and log it (`gaps/README.md`); if it is nowhere, make your own decision and say that it is yours |
 | `ambiguous` | several things fit; `choices` names them | call again with one |
-| `unavailable` | the place can't be read on this machine | say so; it is **not** proof that the thing doesn't exist |
+| `unavailable` | the place can't be read on this machine | say so; it is **not** proof that the thing doesn't exist. Then decide yourself, as above |
 | `invalid` | a bad argument | fix the call |
 | `error` | a fault in a tool or a file | report it |
 

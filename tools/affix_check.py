@@ -44,6 +44,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import obtainable as ob  # noqa: E402
+import toolkit  # noqa: E402
 
 SIDE = {"prefix": "prefix", "suffix": "suffix", "desecrated-prefix": "prefix",
         "desecrated-suffix": "suffix", "conquerors-suffix": "suffix"}
@@ -365,6 +366,8 @@ def main():
     for (level, name, reason), sets in sorted(hits.items()):
         fails += level == "FAIL"
         print(f"  {level} {name}: {reason} [{len(sets)} loadout{'s' * (len(sets) != 1)}: {', '.join(sorted(sets))[:200]}]")
+    if any(level == "UNCONFIRMED" for level, _, _ in hits):
+        print(f"UNCONFIRMED: there is no data on it here. {toolkit.DECIDE}")
     print("OK" if not fails else f"FAIL: {fails} item problem(s)")
     sys.exit(1 if fails else 0)
 

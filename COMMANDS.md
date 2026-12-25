@@ -1,0 +1,115 @@
+# What agents can call
+
+Everything the toolkit offers, one line each. `python tools/check.py` fails when a command is missing from this page.
+For how to run one: `python tools/<name> --help`. Longer descriptions: [tools/INDEX.md](tools/INDEX.md).
+
+## Ask a question
+
+Quick lookups that change nothing in your builds. Run as `python tools/ask.py <name>`; AI apps can also call them directly.
+
+- `get_item`: what an item, gem, unique, rune or currency does, and its latest saved price
+- `get_item_mods`: which modifiers an item base can roll, and the odds
+- `filter_uniques`: uniques by slot, level, mechanic or wording
+- `get_mechanics`: how a game mechanic works
+- `get_market_history`: what something costs now and cost before
+- `get_build`: what is in one of your builds, with its numbers
+- `get_verdicts`: what you said about past builds and ideas
+- `get_test_results`: what in-game tests showed, and where Path of Building is wrong
+- `search_knowledge`: search everything the toolkit knows
+- `read_source`: open one of those search results
+- `fetch_data`: download missing game data or fresh prices
+
+## Every job
+
+- `task.py`: starts a job with what is already known, and checks it at the end
+- `find.py`: searches the library, tests, past builds and decisions
+- `ledger.py`: your verdicts, tried combinations and known Path of Building mistakes
+- `gaps.py`: reports a tool that fell short, or data that had to come from the web
+
+## Make a build
+
+- `quick_build.py`: one endgame build, from idea to finished files
+- `make_build.py`: a build with several stages, from a short plan
+- `skill_brief.py`: one page of facts about a skill
+- `skill_test.py`: a one-minute look at how strong a skill could be
+- `mechanic.py`: everything in the game that gives, uses or scales a mechanic
+- `ingame_build.py`: the in-game planner file
+- `shopping_list.py`: trade links for every item in a build
+- `build_view.py`: the phone page and gallery of builds
+- `share_code.py`: turns a Path of Building code into a file, and back
+
+## Improve a build
+
+- `upgrades.py`: what to buy or change next, and the best set for a budget
+- `gear_search.py`: the best gear for all slots together
+- `tree_weights.py`: the best passive tree, and the best supports
+- `tree_path.py`: how many points a tree change costs
+- `try_out.py`: compares your own ideas side by side
+- `mana_fix.py`: fixes a build that runs out of mana
+- `build_settings.py`: shows or changes a build's Path of Building settings
+
+## Judge a build
+
+- `build_check.py`: the full check for faults
+- `juice_boss.py`: how fast it kills a fully juiced boss, and whether it survives
+- `mana_fight.py`: whether mana lasts a whole boss fight
+- `charge_budget.py`: whether it makes enough charges
+- `fight_average.py`: average damage over a fight instead of the peak
+- `map_speed.py`: how fast it travels
+- `build_feel.py`: how many buttons it presses while mapping
+- `build_numbers.py`: where a number comes from, or why two builds differ
+- `obtainable.py`: whether everything in it exists in 1.0
+- `affix_check.py`: whether its rare items are possible
+- `support_check.py`: whether its supports work with their skills
+- `gem_fit.py`: whether its weapons can use its gems
+- `levelling_tree.py`: whether each levelling tree only adds to the last
+- `build_order_check.py`: whether the campaign passives connect in order
+
+## Craft
+
+- `mods.py`: what a base can roll, with tiers and odds
+- `craft_profit.py`: cost, odds and profit of the known crafts, ranked
+- `craft_plan.py`: cost and odds of any other recipe
+- `craft_routes.py`: the usual ways to make one item, side by side
+- `craft_rules.py`: whether a craft is possible at all
+- `weapon_craft.py`: physical weapon crafts
+- `tablet_craft.py`: which tablets to roll
+- `craft_batches.py`: your real craft results beside the prediction
+- `wearers.py`: how many players wear a base
+
+## Prices and trade
+
+- `prices.py`: every saved price, with its date
+- `prices_refresh.py`: today's prices in one go
+- `exchange_feed.py`: what currency and materials really sold for
+- `listings.py`: what a rare is worth, from saved listings
+- `my_listings.py`: what you have for sale
+- `sold.py`: what your rares really sold for
+- `trade_link.py`: a trade site link for one item
+- `trade_service.py`: books and counts live trade searches; off unless you allow them
+
+## Game data
+
+- `get.py`: downloads any kind of game data that is missing or old
+- `db.py`: any question across all the game tables
+- `records.py`: any question across everything saved: prices, verdicts, tests
+- `monsters.py`: a monster's life, damage and resistances
+
+## Upkeep
+
+Agents run these to look after the toolkit, not to answer you.
+
+- Setup and checks: `setup_toolkit.py`, `check.py`, `private_check.py`, `trade_paths.py`, `toolkit.py`, `paths.py`
+- Library pages: `land.py`, `review_page.py`, `review_queue.py`, `datasets.py`
+- After a patch or Path of Building update: `patch_effects.py`, `official_notes.py`, `pob_sync.py`, `rerun_builds.py`, `recheck.py`,
+  `weights_carry.py`, `modifier_diff.py`, `tree_diff.py`
+- Behind other commands: `ask.py`, `mcp_server.py`, `pob_headless.py`, `agent_brief.py`, `try_model.py`
+- Collecting data: `poe2db_uniques.py`, `poe2db_modpools.py`, `poe2db_modscan.py`, `repoe_items_capture.py`, `pob_items_capture.py`,
+  `pob_uniques_capture.py`, `prices_capture.py`, `prices_backfill.py`
+- Building tables: `ascendancy_build.py`, `client_tables.py`, `creators_build.py`, `gem_catalogue.py`, `item_catalogue_build.py`,
+  `keywords_build.py`, `ladder_build.py`, `ladder_tree_build.py`, `passives_build.py`, `pob_names_build.py`, `prices_build.py`,
+  `trade_data_build.py`, `uniques_build.py`
+
+## When something isn't in the data
+
+A command names what is missing, for example "no item mod matches". The agent then makes its own decision and says that it is its own.

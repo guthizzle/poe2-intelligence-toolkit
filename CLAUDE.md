@@ -57,6 +57,7 @@ fails when private data is about to go into Git (`tools/private_check.py`, decis
 ## Honesty
 
 - Mark guesses. Never invent a number: `unknown` only for what nobody has published, saying where you looked.
+- **No data here isn't an answer** (owner, 2026-12-25): say what is missing, then make your own reasoned decision and say that it is yours.
 - Close open questions, don't park them (owner, 2026-12-21): give the best-evidenced answer and how sure you are. If only the
   game can settle it, add the exact test (`governance/testing.md`), read from hard data and never by eye.
 - Nothing may read the game's memory or touch its process (decision 0011).
@@ -83,7 +84,7 @@ fails when private data is about to go into Git (`tools/private_check.py`, decis
 - **Path of Building** is pinned in `vendor/pob-poe2.lock` (`python tools/pob_sync.py`). Its files are huge: search for the name and
   read that block. Facts from it land raw as `pob-data` with the commit. Datasets in `data/` are built by tools, not by hand.
 - `status.md` holds only work waiting on someone. Templates for every file type: `governance/templates/`.
-- A new tool: a row in `tools/INDEX.md`, its limits in `governance/jobs/`, and its last lines as `tools/toolkit.py` shows.
+- A new tool: a line in `COMMANDS.md` (plain words, for people), a row in `tools/INDEX.md`, its limits in `governance/jobs/`, and its last lines as `tools/toolkit.py` shows.
 
 ## Other agents
 

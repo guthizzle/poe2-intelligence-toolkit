@@ -19,7 +19,7 @@ Usage:
   python tools/obtainable.py --allowed supports|skills|uniques|bases|notables [--no-conditional]
 
 FAIL         not in 1.0, or the item can't roll it. Exit code 1.
-UNCONFIRMED  the harness has no data on it. Fill the gap before relying on it.
+UNCONFIRMED  the harness has no data on it. Decide yourself whether to rely on it, and say that it is your decision.
 LOOK         it exists, but works for one named skill or costs over 100 divines (saved prices, when this copy has them).
 --allowed prints the names a search or optimiser may pick from, one per line.
 --no-conditional drops supports tagged Payoff or Trigger: PoB scores them as if
@@ -44,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import pob_sync  # noqa: E402
 import prices  # noqa: E402
+import toolkit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 POB = pob_sync.folder() / "src"
@@ -548,6 +549,8 @@ def main():
                 print(f"  LOOK item: {thing}: {why} [{len(where)} loadout{'s' * (len(where) != 1)}]")
     if a.json:
         print(json.dumps(report, indent=1))
+    elif any(h["level"] == "UNCONFIRMED" for hits in report.values() for h in hits):
+        print(f"UNCONFIRMED: there is no data on it here. {toolkit.DECIDE}")
     sys.exit(1 if failed else 0)
 
 

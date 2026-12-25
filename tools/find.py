@@ -45,6 +45,7 @@ from pathlib import Path
 
 import known_by
 import paths
+import toolkit
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_OUTPUT = 6000      # characters --open prints unless --all is given
@@ -584,7 +585,7 @@ def main() -> int:
         ap.error("--open with a number needs the question it came from")
     rows = index.search(question, args.n or 5, kinds)
     if not rows:
-        print("no match. Try the game's own term; if the harness really lacks it, that is a gap (gaps/README.md).")
+        print("no match. Try the game's own term; if the harness really lacks it, that is a gap (gaps/README.md). " + toolkit.DECIDE)
         return 1
     if args.open:
         if not 1 <= int(args.open) <= len(rows):

@@ -77,7 +77,7 @@ class NothingMatches(unittest.TestCase):
         self.assertIn("--ilvl 30", self.ask("rarity", ilvl=1))
 
     def test_nothing_anywhere_says_only_that(self):
-        self.assertEqual(self.ask("zzz"), "no item mod matches")
+        self.assertEqual(self.ask("zzz"), "no item mod matches\n" + mods.toolkit.DECIDE)
 
 
 class PatchedWeights(unittest.TestCase):

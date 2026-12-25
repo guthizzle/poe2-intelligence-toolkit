@@ -303,8 +303,11 @@ def answer_envelope(tool: str, a: Answer, extra: list[dict]) -> dict:
 
 
 def problem_envelope(tool: str, p: Problem, extra: list[dict]) -> dict:
+    message = p.message
+    if p.status in ("not_found", "unavailable") and tool not in ("get_build", "fetch_data"):  # a file or a fetch isn't theirs to decide
+        message = f"{message} {toolkit.DECIDE}"
     return envelope(tool, p.status, sources=p.sources, warnings=extra + p.warnings,
-                    error={"code": p.code, "message": p.message, "choices": p.choices, "retry": p.retry})
+                    error={"code": p.code, "message": message, "choices": p.choices, "retry": p.retry})
 
 
 def copy_warnings() -> list[dict]:
