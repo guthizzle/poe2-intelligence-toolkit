@@ -6,7 +6,7 @@ domain: endgame
 game_version: 1.0.1
 confidence: unverified
 status: current
-sources: [S-0589, S-0590, S-0591, S-0593, S-0594, S-0595]
+sources: [S-0589, S-0590, S-0591, S-0593, S-0594, S-0595, S-0596]
 updated: 2026-12-25
 reviewed: pending
 ---
@@ -53,7 +53,8 @@ wars once all three are open; burning-sword nodes take no tablets [S-0594]. Comm
 holds, an average of 3,600 or less keeps the enemy at 1,800. **To bring a big enemy down** [S-0595], don't force the minimum: the smallest army that wins will do, since matching the enemy's Power already lowers it
 fight by fight, and so does losing. Use tier 1 waystones: they lower the enemy's level, not its Power. Troop buffs aren't counted in Power, so mix buffers in. A tier 15 battle, once the army is dead, can be restarted with all troops. As Ezomyte, build towards 45 Seraphs of Blind Devotion (1,800 Power, a claimed no-loss army), then up to 90 (our inference; the
 Cathedral, 41,503 Supplies): 225 Life a Power against at most 134 for the others, and stacks side by side give each other 50% more Life. Before that, Champions
-or Cleavers in front with single Adventurers behind. Sieges need a siege weapon in one of the eight stacks. A failed castle map gives no Signet on a second try.
+or Cleavers in front with single Adventurers behind. Sieges need a siege weapon in one of the eight stacks. Counts here are for ordinary troops: Veteran ones
+count 50% more Power and Elite ones 100% more, so divide the target by the Power per troop on the stack [S-0596]. A failed castle map gives no Signet on a second try.
 Maps with the war Supplies icon give 10,000 to 12,000 Supplies, so two pay for a loop.
 
 ## Small extras

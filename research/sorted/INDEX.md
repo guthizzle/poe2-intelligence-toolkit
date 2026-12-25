@@ -156,3 +156,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0593 | [endgame_castle-army.md](endgame_castle-army.md) | endgame | R-0703 | curated | Enemy Power is half the last five armies, floor 1,800; retry restores troops; Seraphs best per Power for Ezomytes. |
 | S-0594 | [endgame_castle-rushing.md](endgame_castle-rushing.md) | endgame | R-0704 | curated | Beckon fills the closed castle first; crossed swords about halve the Beckons; war nodes only around player castles. |
 | S-0595 | [endgame_shrink-enemy-army-s.md](endgame_shrink-enemy-army-s.md) | endgame | R-0705, R-0703 | curated | Matching enemy Power on tier 1 waystones lowers it, no need for the minimum; losing lowers it too. |
+| S-0596 | [endgame_army-power-count-s.md](endgame_army-power-count-s.md) | endgame | R-0706 | curated | Count = target Power divided by the Power per troop on the stack; Veteran and Elite troops need fewer. |

@@ -342,3 +342,4 @@ full. A new capture you make yourself lands here in full; before sharing a copy,
 | R-0703 | [2026-12-25_castle-army-sources.md](2026-12-25_castle-army-sources.md) | community | 1.0.1 | sorted | Troop stats, enemy Power as half the last five armies, 1,800 floor, retry button, Seraph army, supplies. |
 | R-0704 | [2026-12-25_castle-rushing-maxroll.md](2026-12-25_castle-rushing-maxroll.md) | community | 1.0.1 | sorted | Which castle a Beckon refreshes, where war nodes come from, tablets per node, castle hopping, faction switching. |
 | R-0705 | [2026-12-25_shrink-enemy-army.md](2026-12-25_shrink-enemy-army.md) | video | 1.0.1 | sorted | Matching enemy Power still lowers it, and so does losing; tier 1 lowers level, not Power; buffs aren't in Power. |
+| R-0706 | [2026-12-25_army-power-count.md](2026-12-25_army-power-count.md) | community | 1.0.1 | sorted | A stack's Power is Power per troop times count; Veteran adds 50% and Elite 100%, so counts shrink. |
