@@ -55,7 +55,7 @@ LEARN_FROM = 50      # listings, of any kind
 CLASH = 3            # factors further apart than this disagree
 SEARCH_FROM = 20     # divines from which one search is worth its requests
 NAMES = {"matches": "Direct matches", "similar": "Similar items", "damage": "Equal damage", "cost": "Cost to make"}
-DECIDE = getattr(toolkit, "DECIDE", "Make your own decision on it, and say that it is yours.")
+DECIDE = toolkit.DECIDE
 
 
 # --- the item and the listings -------------------------------------------------
@@ -129,7 +129,7 @@ def from_cost(item: dict, orbs: tuple | None) -> dict:
     chances = {k: r["odds"] for k, r in wanted.items() if r and r["odds"]}
     unknown = [called(item, k) for k, r in wanted.items() if not (r and r["odds"])]
     rolls = [f"{called(item, k)} 1 in {1 / p:,.0f} rolls" for k, p in sorted(chances.items(), key=lambda x: x[1])[:4]]
-    out = {"estimate": None, "rests_on": "; ".join(rolls) or "no odds known for its lines", "seen": [], "no_odds_for": unknown}
+    out = {"estimate": None, "rests_on": "; ".join(rolls + [f"no odds for {k}" for k in unknown]) or "no wanted lines", "seen": [], "no_odds_for": unknown}
     if chances and orbs:
         chaos, fracture, when = orbs
         cost = 2 * chaos * sum(1 / p for p in chances.values()) + 4 * fracture * (min(chances.values()) < HARD)

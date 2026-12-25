@@ -11,6 +11,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_item_mods`: which modifiers an item base can roll, and the odds
 - `filter_uniques`: uniques by slot, level, mechanic or wording
 - `get_mechanics`: how a game mechanic works
+- `get_item_value`: what a rare is worth, with every factor behind the price
 - `get_market_history`: what something costs now and cost before
 - `get_build`: what is in one of your builds, with its numbers
 - `get_verdicts`: what you said about past builds and ideas
@@ -82,7 +83,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `prices.py`: every saved price, with its date
 - `prices_refresh.py`: today's prices in one go
 - `exchange_feed.py`: what currency and materials really sold for
-- `listings.py`: what a rare is worth, from saved listings
+- `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
+- `listings.py`: the saved trade listings of rares
 - `my_listings.py`: what you have for sale
 - `sold.py`: what your rares really sold for
 - `trade_link.py`: a trade site link for one item

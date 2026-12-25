@@ -46,6 +46,7 @@ import mods
 import paths
 import price_match
 import prices
+import toolkit
 import trade_link
 import trade_service
 import trade_store
@@ -417,7 +418,7 @@ def nearest(target: dict, text: str, pool: str, a) -> float | None:
         lines = got["nowhere"] or [k for k in item["features"] if price_match.KEY.search(k)]
         print("none" if not got["near"] else f"only {len(got['near'])}, {price_match.LEAST} are needed" if not got["nowhere"] else "")
         if got["nowhere"]:
-            print(f"NO SAVED LISTING HAS: {'; '.join(lines)}. Make your own decision from the other factors: python tools/item_value.py")
+            print(f"NO SAVED LISTING HAS: {'; '.join(lines)}. {toolkit.DECIDE} The other factors: python tools/item_value.py")
         spec = search_for(item)
         print("One search would answer it: " + json.dumps(spec, ensure_ascii=False))
         if a.spec:
