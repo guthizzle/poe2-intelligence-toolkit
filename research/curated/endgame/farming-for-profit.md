@@ -6,8 +6,8 @@ domain: endgame
 game_version: 1.0.1
 confidence: unverified
 status: current
-sources: [S-0589, S-0590, S-0591]
-updated: 2026-12-24
+sources: [S-0589, S-0590, S-0591, S-0593]
+updated: 2026-12-25
 reviewed: pending
 ---
 
@@ -46,6 +46,12 @@ marked * use the creator's own prices of 22 to 24 December [S-0591].
 An army of 2,000 to 4,000 Power is enough when the player kills the enemy; 20,000 is for better battle loot [S-0590]. Stay near the minimum shown, since enemy Power
 follows it [S-0591]. Battles near the start run out: travel to
 faction castles. Commanders earn about 1 div per three or four maps while the player is away, at the cost of troops (claimed) [S-0590].
+
+**The army** [S-0593]: one tester's 20 battles showed the next enemy Power at half the average of the last five armies fielded; the game's floor is 1,800. If that rule
+holds, an average of 3,600 or less keeps the enemy at 1,800. A tier 15 battle, once the army is dead, can be restarted with all troops. As Ezomyte, build towards 45 Seraphs of Blind Devotion (1,800 Power, a claimed no-loss army), then up to 90 (our inference; the
+Cathedral, 41,503 Supplies): 225 Life a Power against at most 134 for the others, and stacks side by side give each other 50% more Life. Before that, Champions
+or Cleavers in front with single Adventurers behind. Sieges need a siege weapon in one of the eight stacks. A failed castle map gives no Signet on a second try.
+Maps with the war Supplies icon give 10,000 to 12,000 Supplies, so two pay for a loop.
 
 ## Small extras
 
