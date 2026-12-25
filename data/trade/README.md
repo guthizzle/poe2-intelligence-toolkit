@@ -107,7 +107,7 @@ Only when the owner has asked for prices. One request reads 10 full listings.
 3. `python tools/listings.py plan specs.json --out queries.json` skips what is saved.
 4. Make each search as a booked visit to the trade page: `trade.open`, `tools/trade_page.js`, `trade.read`
    ([trade-access.md](../../governance/trade-access.md)). Only while the owner has visits turned on.
-5. What sells: compare the owner's own sales (`{ history: true }`) with the asks. The page can't show the same listings again.
+5. What sells: read the owner's own sales (`{ history: true }`) and save them with `tools/sold.py add`. The page can't show the same listings again.
 6. `result <visit> --out <folder>` writes one file per search. The service already counted the requests.
 7. Land the run raw, then save each file with `listings.py add <file> --source R-NNNN`. Adding a file twice is safe.
    Its first line says how many mods came with a tier: if none did, the site's tier field has moved; fix `tier` in tools/trade_rows.py.

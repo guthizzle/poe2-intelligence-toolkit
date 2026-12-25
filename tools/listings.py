@@ -138,7 +138,8 @@ def history() -> list[dict]:
     "item" counts up when the item itself changed, so a price change can be told from a new item under an old id.
     Listings marked as your own (tools/prices.py own) are left out: what you ask is no evidence of what others pay.
     """
-    book, rates, items, mine = prices.Book(), {}, {}, prices.own_ids()
+    import sold   # it reads this module
+    book, rates, items, mine = prices.Book(), {}, {}, prices.own_ids() | sold.ids()
     rows = [(prices.when(r["time"]), r) for r in saved_rows() if r["league"] == prices.LEAGUE and r["id"] not in mine]
     for t, r in sorted(rows, key=lambda x: x[0]):
         i = items.setdefault(r["id"], {"id": r["id"], "looks": [], "version": 0})
@@ -517,7 +518,15 @@ def cmd_value(a) -> None:
 
     guess = None if partial else nearest(target, text, pool, a)
     if level == "none" and guess:
-        print(f"\nESTIMATE {guess:.2f} div, confidence LOW, from the nearest listings above. Asks run above what sells: for a quick sale go lower")
+        print(f"\nESTIMATE {guess:.2f} div, confidence LOW, from the nearest listings above")
+        import sold
+        if got := sold.shares(pool):
+            of, whose = got
+            low, middle, high = of[len(of) // 4], statistics.median(of), of[-1 - len(of) // 4]
+            print(f"The owner's {len(of)} sales {whose} went at {middle:.0%} of such an estimate, half of them at {low:.0%} to {high:.0%}: "
+                  f"here {guess * low:.2f} to {guess * high:.2f} div. Few sales, so a rough guide")
+        else:
+            print("Too few saved sales to say how that compares with what sells (tools/sold.py)")
     elif level == "none":
         print("\nNO VALUATION: not enough evidence")
     else:
