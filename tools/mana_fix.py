@@ -186,7 +186,7 @@ def best(text: str) -> str:
 class Gear:
     def __init__(self, ilvl: int):
         bases = [b for b in db.rows(ROOT / "data/item-bases/bases.jsonl")
-                 if b["domain"] == "item" and b["release_state"] == "released"]
+                 if b["domain"] == "item" and b["release_state"] == "released" and b["name"] not in obtainable.never_rare()]
         self.bases = {b["name"]: b for b in bases}
         self.ilvl = ilvl
         self.families: dict[str, list[dict]] = {}

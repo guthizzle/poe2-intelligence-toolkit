@@ -499,7 +499,7 @@ def main() -> int:
                 "implicits": [{"id": i, "text": clean(mods.get(i, {}).get("text", ""))} for i in b.get("implicits") or []],
                 "tags": b.get("tags", []), "size": [b.get("inventory_width"), b.get("inventory_height")],
                 "grants": b.get("skills_granted") or b.get("grants_buff"), "mod_pool": pool_of.get(b["id"]),
-                "duplicate_name": names[b["name"]] > 1,
+                "duplicate_name": names[b["name"]] > 1, **({"made_from": b.get("made_from", [])} if b["release_state"] == "unique_only" else {}),
             }, ensure_ascii=False) + "\n")
 
     nl = ["# Item bases by name", "", f"Game {meta['game_version']}. Grep the name; the pool file lists every mod the base can roll. "
@@ -528,7 +528,7 @@ def main() -> int:
             lines += ["| Name | Req | Base stats | Implicit | Tags | Pool | Id |", "|---|---|---|---|---|---|---|"]
             for b in bl:
                 tags = ", ".join(t for t in b.get("tags", []) if t != "default")
-                st = "" if b["release_state"] == "released" else f" ({b['release_state']})"
+                st = "" if b["release_state"] == "released" else f" ({b['release_state']}{': ' + ', '.join(b['made_from']) if b.get('made_from') else ''})"
                 lines.append(f"| {cell(b['name'])}{st} | {reqs(b)} | {cell(props(b))} | {cell(implicit_text(b))} | {cell(tags)} | "
                              f"[{pool_of[b['id']]}](../../item-mods/pools/{pool_of[b['id']]}.md) | `{b['id'].split('/')[-1]}` |")
         (OUT_B / "by-class" / f"{fn}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -7,7 +7,9 @@ open. This tool compares a build with the harness's own 1.0 data instead:
 
   gems       data/skill-gems-1_0 (flagged from the official 1.0.0 notes, R-0005)
   uniques    data/uniques, plus the ones PoB itself marks "No longer obtainable"
-  bases      data/item-bases, runes included
+  bases      data/item-bases, runes included. A rare on a base no rare can have fails: most Runeforged weapons and every
+             Runemastered base but one are made at the Verisium Anvil from one named unique, and the client still holds
+             bases that no longer drop (never_rare)
   runes      the ones PoB's own data marks "Limited to: 1", worn twice in one item set
   modifiers  data/item-mods/pools: every line on a rare or magic item must be able
              to roll on that base, at that size
@@ -194,6 +196,30 @@ def bases():
     return out
 
 
+# Ids of bases the client calls released though no rare on one exists in 1.0. Rune-made weapons and every "VerisiumUnique" need a
+# named unique (the client's table of recipes says which: tools/repoe_items_capture.py). The rest no longer drop: the old
+# Cruel-difficulty bases, those made for one unique, the four "Grand" pieces, Two-Stone Ring and Shrouded Mail. 0 of 901,000 rares
+# worn on the ladder and 0 of 3,900 saved listings have one, while 187 of 215 other plain bases of the Cruel ones' levels are worn (R-0713).
+UNSEEN = re.compile(r"/Weapons/.*Verisium|Cruel(Verisium)?$|Unique\d*(Verisium)?$|(Body|Boots|Gloves|Helmet)StrDexInt1(Verisium)?$"
+                    r"|FourRing13[abc]$|FourBodyStrDex4[abc]Endgame(Verisium)?$")
+SEEN = {"FourSceptreUnique1"}   # Shrine Sceptre: named like a unique's base, worn by 2,656
+
+
+@lru_cache(None)
+def never_rare():
+    """{base name: why} of every base that no rare or magic item can have, such as Runemastered Felled Greatclub (only from Hoghunt)."""
+    out, free = {}, set()
+    for b in db.rows(ROOT / "data/item-bases/bases.jsonl"):
+        if b["release_state"] == "unique_only":
+            made = out.setdefault(b["name"], set())
+            made.update(b.get("made_from") or [])
+        elif UNSEEN.search(b["id"]) and b["id"].rsplit("/", 1)[-1] not in SEEN:
+            out.setdefault(b["name"], set())
+        else:
+            free.add(b["name"])
+    return {n: f"it is only made from {', '.join(sorted(u))}" if u else "none is worn on the ladder or listed" for n, u in out.items() if n not in free}
+
+
 @lru_cache(None)
 def tree():
     """(node ids, notable names) of the 1.0 passive tree."""
@@ -345,6 +371,8 @@ def check_item(raw):
         if not inside:
             return out + [("FAIL" if removed_base(base) else "UNCONFIRMED", base, "base not in data/item-bases")]
         base = max(inside, key=len)
+    if base in never_rare():
+        out.append(("FAIL", base, f"no rare or magic item can have this base: {never_rare()[base]}"))
     count = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), None)
     pools = [p for p in bases()[base] if p]
     if count is None or not pools:
@@ -497,7 +525,7 @@ def allowed(kind, conditional=True):
                       and gem_known(r) and r["pob_change"] != "not in PoB")
     if kind == "uniques":
         return sorted(u["name"] for u in db.rows(ROOT / "data/uniques/uniques.jsonl") if u["stats"] != "not-published" and u["name"].lower() not in uniques()[1])
-    return sorted(bases()) if kind == "bases" else sorted(tree()[1])
+    return sorted(bases().keys() - never_rare().keys()) if kind == "bases" else sorted(tree()[1])
 
 
 def gone():
@@ -509,6 +537,8 @@ def gone():
             out.append(("base", b["name"], "removed by the 1.0.0 notes"))
         elif b["release_state"] != "released":
             out.append(("base", b["name"], "only as part of a unique" if b["release_state"] == "unique_only" else f"client says {b['release_state']}"))
+        elif b["name"] in never_rare():
+            out.append(("base", b["name"], "no rare has it: " + never_rare()[b["name"]]))
     return sorted(set(out))
 
 

@@ -22,10 +22,12 @@ import craft_profit  # noqa: E402
 import obtainable as ob  # noqa: E402
 import own_data  # noqa: E402
 import prices  # noqa: E402
+import repoe_items_capture  # noqa: E402
 import support_check as sc  # noqa: E402
 
 
 LIMITED_RUNES = ob.limited_runes  # the real one: Legality swaps it for a made-up game's
+NEVER_RARE = ob.never_rare
 
 
 def gem(name, status="", notes="", kind="active"):
@@ -47,13 +49,34 @@ GAME = {  # what the made-up game holds
     "gem_ids": lambda: {"Metadata/Items/Gems/Fine": "Fine Bolt", "Metadata/Items/Gems/Lost": "Lost Bolt"},
     "uniques": lambda: ({"made-up crown", "gone crown"}, {"gone crown"}),
     "unique_bases": lambda: {"made-up crown": "Plain Crown"},
-    "bases": lambda: {"Plain Boots": {"boots"}},
+    "bases": lambda: {"Plain Boots": {"boots"}, "Runemastered Boots": {"boots"}},
+    "never_rare": lambda: {"Runemastered Boots": "it is only made from Gone Crown"},
     "tree": lambda: ({"10", "11"}, {"Real Notable"}),
     "pool": made_up_pool,
     "mod_texts": lambda: {},
     "limited_runes": lambda: {"Lone Rune": 1},
     "shared_runes": lambda: {"Old Eye": "Ancient Thing", "Old Skull": "Ancient Thing"},
 }
+
+
+class BasesOfRares(unittest.TestCase):
+    def test_which_bases_no_rare_can_have(self):
+        made = {"release_state": "unique_only", "made_from": ["Hoghunt"]}
+        rows = [{"id": f"Metadata/Items/{i}", "name": n, "release_state": "released", **more} for i, n, more in (
+            ("Weapons/FourMace3VerisiumUnique1", "Runemastered Club", made), ("Weapons/FourBow2Verisium", "Runeforged Bow", {}),
+            ("Armours/FourGloves4Verisium", "Runeforged Gloves", {}), ("Weapons/FourMace3Cruel", "Old Maul", {}), ("Rings/FourRing13a", "Two-Stone Ring", {}),
+            ("Armours/FourBoots4Cruel", "Shared Boots", {}), ("Armours/FourBoots4", "Shared Boots", {}), ("Weapons/FourSceptreUnique1", "Shrine Sceptre", {}))]
+        NEVER_RARE.cache_clear()
+        self.addCleanup(NEVER_RARE.cache_clear)
+        with mock.patch.object(ob.db, "rows", lambda path: rows):
+            self.assertEqual(set(NEVER_RARE()), {"Runemastered Club", "Runeforged Bow", "Old Maul", "Two-Stone Ring"})
+            self.assertEqual(NEVER_RARE()["Runemastered Club"], "it is only made from Hoghunt")
+
+    def test_the_recipes_say_which_unique_a_rune_made_base_needs(self):
+        bases = [{"Id": f"Items/{i}"} for i in ("FourBow", "FourBowVerisium", "FourGlovesVerisium", "FourBowVerisiumUnique1", "GlovesAscendancyVerisium")]
+        words = [{"Text": "Void"}, {"Text": "Slivertongue"}]
+        crafts = [{"NewBaseType": "1", "UniqueName": "1"}, {"NewBaseType": "2", "UniqueName": "1"}, {"NewBaseType": "2", "UniqueName": "0"}]
+        self.assertEqual(repoe_items_capture.unique_only_bases(crafts, bases, words), {"Items/FourBowVerisium": ["Slivertongue"], "Items/FourBowVerisiumUnique1": []})
 
 
 class Legality(unittest.TestCase):
@@ -140,6 +163,10 @@ class Legality(unittest.TestCase):
         self.assertEqual(self.levels(self.boots(base=next(iter(ob.REMOVED_BASES)))), ["FAIL"])
         self.assertEqual(self.levels(self.boots("{enchant}Allocates Real Notable")), [])
         self.assertEqual(self.levels(self.boots("{enchant}Allocates No Such Notable")), ["FAIL"])
+
+    def test_a_base_no_rare_can_have_fails_on_rares_only(self):
+        self.assertEqual(self.levels("Rarity: RARE\nTest\nRunemastered Boots\nImplicits: 0\n+45 to maximum Life"), ["FAIL"])
+        self.assertEqual(self.levels("Rarity: UNIQUE\nMade-Up Crown\nRunemastered Boots\nImplicits: 0"), [])
 
     def test_an_in_game_build_file(self):
         path = self.path.with_suffix(".build")

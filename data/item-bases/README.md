@@ -30,7 +30,8 @@ Companion: [../item-mods/README.md](../item-mods/README.md) (what each pool can 
   jewellery, flasks, charms, jewels, waystones (Map), tablets, relics, fishing rod, plus 318
   socketables (runes, soul cores, idols; class `Augment`, effects in
   [../item-mods/socketables.md](../item-mods/socketables.md)).
-- Release state `released` or `unique_only` (the Golden demigod bases, Timeless Jewel).
+- Release state `released` or `unique_only` (the Golden demigod bases, Timeless Jewel, and rune-made bases that need a named unique).
+  `released` is the client's word, not proof of a drop: `python tools/obtainable.py --gone` lists the bases no rare can have.
   Currency, gems, quest items, fragments, cosmetics and hidden items are left out.
 - Some names repeat (marked `*` in names.md): e.g. two Golden Blade bases, quest or league
   variants of body armours. Each row keeps its client id.
@@ -44,6 +45,7 @@ Companion: [../item-mods/README.md](../item-mods/README.md) (what each pool can 
 | name, item_class, class_name | e.g. `Broadsword`, `One Hand Sword`, `One Hand Swords` |
 | domain | Mod domain (`item`, `flask`, `misc` jewels, `area` waystones, `tablet`, `sanctum_relic`) |
 | release_state | `released` or `unique_only` |
+| made_from | On `unique_only` rune-made bases: the uniques the Verisium Anvil makes it from |
 | drop_level | Level it starts dropping |
 | requirements | level, strength, dexterity, intelligence |
 | properties | Base stats as the client has them: armour/evasion/energy_shield/ward {min,max}, physical_damage_min/max, attack_time (ms), critical_strike_chance (1/100 %), range, block, movement_speed (1/100 %), flask charges and recovery |

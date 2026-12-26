@@ -358,14 +358,10 @@ Implicits: 0
 		<Item id="6">
 			Rarity: RARE
 Searched
-Runemastered Straw Sandals
-Energy Shield: 233
-Runic Ward: 41
+Runeforged Sekhema Sandals
 Item Level: 82
 Quality: 20
-LevelReq: 38
-Implicits: 1
-5% increased Movement Speed
+Implicits: 0
 +38% to Fire Resistance
 +38% to Lightning Resistance
 16% increased Rarity of Items found
@@ -423,12 +419,10 @@ Implicits: 1
 		<Item id="9">
 			Rarity: RARE
 Searched
-Two-Stone Ring
-Base Type Id: Metadata/Items/Rings/FourRing13b
+Prismatic Ring
 Item Level: 82
-LevelReq: 0
 Implicits: 1
-{range:0.5}+(12-16)% to Fire and Lightning Resistances
++8% to all Elemental Resistances
 +38% to Fire Resistance
 +38% to Cold Resistance
 +130 to maximum Life

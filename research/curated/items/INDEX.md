@@ -3,7 +3,7 @@
 | Id | File | Game version | Confidence | Status | Summary |
 |---|---|---|---|---|---|
 | items/gem-sources | [gem-sources.md](gem-sources.md) | 1.0.0 | likely | current | An Uncut Gem of level N makes any gem of tier N or lower; others come from uniques, ascendancies or nowhere. |
-| items/item-bases | [item-bases.md](item-bases.md) | 1.0.0c | likely | current | What a base fixes (stats, implicit, mod pool, level), the top base per armour type and slot, useful implicits, traps. |
+| items/item-bases | [item-bases.md](item-bases.md) | 1.0.1 | likely | current | What a base fixes, which bases a rare can have, the top base per armour type and slot, useful implicits, traps. |
 | items/item-value | [item-value.md](item-value.md) | 1.0.0c | likely | current | Value = demand over supply. Rares: T1-2 mods, ilvl 75+, fracture, slot mods. Uniques: enabling + scarce. Gems: lvl 20. |
 | items/item-rarity | [item-rarity.md](item-rarity.md) | 1.0.0 | likely | current | Rarity comes only from gear in 1.0: affix caps per slot, Andvarius and uniques, idol, rune; 100%/150% budgets. |
 | items/level-requirements | [level-requirements.md](level-requirements.md) | 1.0.0 | likely | current | An item asks for its base's level or 80% of its highest modifier's level, whichever is higher; item level doesn't count. |

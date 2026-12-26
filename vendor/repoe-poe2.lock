@@ -24,7 +24,8 @@
                 "current/poe2/heuristics/csv/WorldAreas.csv", "current/poe2/heuristics/csv/GameConstants.csv",
                 "current/poe2/heuristics/csv/Achievements.csv", "current/poe2/heuristics/csv/AchievementItems.csv",
                 "current/poe2/heuristics/csv/AchievementSetsDisplay.csv", "current/poe2/heuristics/csv/PassiveSkills.csv",
-                "current/poe2/heuristics/csv/AtlasPassiveSkillSubTrees.csv", "current/poe2/heuristics/csv/Stats.csv"]
+                "current/poe2/heuristics/csv/AtlasPassiveSkillSubTrees.csv", "current/poe2/heuristics/csv/Stats.csv",
+                "current/poe2/heuristics/csv/Expedition2VerisiumCrafts.csv", "current/poe2/heuristics/csv/Words.csv"]
     }
   ],
   "game_version": "1.0.1",

@@ -1,14 +1,14 @@
 ---
 id: items/item-bases
 title: Item bases: what the base decides and which to pick
-summary: What a base fixes (stats, implicit, mod pool, level), the top base per armour type and slot, useful implicits, traps.
+summary: What a base fixes, which bases a rare can have, the top base per armour type and slot, useful implicits, traps.
 domain: items
-game_version: 1.0.0c
+game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0558, S-0018, S-0230, S-0540]
-updated: 2026-12-23
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0558, S-0018, S-0230, S-0540, S-0601]
+updated: 2026-12-26
+reviewed: pending
 ---
 
 ## In short
@@ -29,6 +29,9 @@ One base: `python tools/ask.py`, or its line in `data/item-bases/names.md`. What
 - **Level.** Higher bases drop later and ask for more: [level-requirements](level-requirements.md).
 - **Rune-made bases.** Runeforged and Runemastered versions come from the Verisium Anvil and share the plain base's
   class; many add Runic Ward or a second implicit [S-0558]. The list per class: `data/item-bases/by-class/`.
+- **A rare can only have some of them.** Runeforged armour, helmets, gloves, boots, shields and foci: yes, from any rare on the plain
+  base. Runeforged weapons and Runemastered bases: no, each is made from one named unique (Runemastered Felled Greatclub only from
+  Hoghunt); Runemastered Grasping Mail is the one exception [S-0601].
 
 ## Numbers
 
@@ -49,7 +52,7 @@ Implicits that change a build [S-0558]:
 |---|---|
 | Item rarity | Gold Ring 6-15%, Gold Amulet 12-20% |
 | Spirit | Solar Amulet +10-15, Conjurer Mantle +20-30, Temple Spear +20 |
-| Resistance | Prismatic Ring 7-10% all, Two-Stone Ring 12-16% to two, Amethyst Ring 7-13% chaos, Biostatic Ring +1% to all maximums |
+| Resistance | Prismatic Ring 7-10% all, Amethyst Ring 7-13% chaos, Biostatic Ring +1% to all maximums |
 | Life or mana | Vitalic Ring 4-6% life, Mnemonic Ring 4-6% mana, Bloodstone Amulet +30-40 life |
 | Attack or cast speed | Primed Quiver 7-10% attack, Pearl Ring 7-10% cast, Invoking Belt 8-12% cast |
 | Movement on a body armour | Falconer's Jacket and Corsair Coat 5%; Exquisite Vest ignores armour movement penalties |
@@ -66,6 +69,8 @@ What people wear and pay for: [rare-mods-by-slot](rare-mods-by-slot.md) (Vile Ro
 
 - Names starting "[DNT]" (axes, flails) are in the client but look unfinished: don't plan on one [S-0558] (likely).
 - Bases named after one unique never drop on their own: [unique-sources](unique-sources.md).
+- The client and Path of Building still offer bases nobody has a rare on: the old Cruel-difficulty ones (Disintegrating Maul, Militant
+  Bow), Two-Stone Ring, Shrouded Mail and the Grand pieces [S-0601] (likely). `python tools/obtainable.py` refuses them.
 - Infernal Crossbow's row in the data is wrong; listed copies have less physical and some fire [S-0540].
 - Three bases differ between the 1.0.0 notes and the client, among them Gemini Crossbow's reload. Trust the client [S-0230].
 

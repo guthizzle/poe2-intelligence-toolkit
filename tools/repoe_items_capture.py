@@ -14,7 +14,9 @@ a second one with the same pinned date gets "-2" at the end of its name.
 Lines (one JSON object each, "kind" first):
   _meta       sources, commits, sha256 of every source file, counts
   item_class  id, name, category (RePoE item_classes.json)
-  base        one base item (kept classes only, see KEEP_CLASSES), fields as RePoE has them, nulls dropped
+  base        one base item (kept classes only, see KEEP_CLASSES), fields as RePoE has them, nulls dropped. A rune-made base that
+              the Verisium Anvil only makes from named uniques is "unique_only", with those uniques in "made_from": the client
+              calls it released, but no rare can have it
   mod         one mod that can matter for those bases: its domain is a kept base domain, "desecrated" or "conquerors"
               and it has any positive spawn weight, or a base lists it as implicit, or an essence grants it
   essence     one EssenceMods row resolved to names (essence, target category, item classes, mod id)
@@ -103,6 +105,20 @@ def int_list(text: str) -> list[int]:
     return [int(x) for x in text.split(",") if x.strip()] if text else []
 
 
+def unique_only_bases(crafts: list[dict], bases: list[dict], words: list[dict]) -> dict[str, list[str]]:
+    """{base id: the uniques it is made from} of every rune-made base that no rare can have.
+
+    One row of Expedition2VerisiumCrafts is one recipe of the Verisium Anvil: a base, the unique it must be, the new base.
+    A recipe for any item names the unique "Void", the table's word for none. An empty list: no recipe makes the base at all, and
+    no rare on one was seen on the ladder (R-0713). An ascendancy passive's own base (Fists of Stone) needs no recipe.
+    """
+    makers: dict[str, set[str]] = {}
+    for r in crafts:
+        makers.setdefault(bases[int(r["NewBaseType"])]["Id"], set()).add(words[int(r["UniqueName"])]["Text"])
+    rune_made = {b["Id"] for b in bases if "Verisium" in (i := b["Id"].rsplit("/", 1)[-1]) and "Ascendancy" not in i}
+    return {i: sorted(makers.get(i, ())) for i in sorted(rune_made) if "Void" not in makers.get(i, ())}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--no-fetch", action="store_true")
@@ -122,6 +138,9 @@ def main() -> int:
     augments = load("data/augments.json")
 
     kept = {k: v for k, v in bases.items() if v["item_class"] in KEEP_CLASSES and v["release_state"] in KEEP_STATES}
+    only = unique_only_bases(read_csv(de / "Expedition2VerisiumCrafts.csv"), read_csv(de / "BaseItemTypes.csv"), read_csv(de / "Words.csv"))
+    for i in only.keys() & kept.keys():
+        kept[i] = {**kept[i], "release_state": "unique_only", "made_from": only[i]}
     base_domains = {v["domain"] for v in kept.values()}
     implicit_ids = {i for v in kept.values() for i in v.get("implicits") or []}
 

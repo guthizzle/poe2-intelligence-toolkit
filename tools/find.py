@@ -44,6 +44,7 @@ import sys
 from pathlib import Path
 
 import known_by
+import obtainable
 import paths
 import toolkit
 
@@ -243,10 +244,11 @@ def data_records():
     fm = {"game_version": dataset_version("item-bases")}
     rel = "data/item-bases/bases.jsonl"
     for n, b in jsonl(rel):
-        if b["release_state"] != "released" or b["name"].startswith("["):
+        if b["release_state"] != "released" and not b.get("made_from") or b["name"].startswith("["):
             continue
         implicits = [i["text"] for i in b.get("implicits") or []]
-        text = "\n".join([f"{b['class_name']}, drops from level {b['drop_level']}", *implicits])
+        never = obtainable.never_rare().get(b["name"])
+        text = "\n".join([f"{b['class_name']}, " + (f"no rare can have it: {never}" if never else f"drops from level {b['drop_level']}"), *implicits])
         yield ("base", f"base/{b['id'].rsplit('/', 1)[-1]}", b["name"], b["class_name"], text, rel, n, meta("base", fm))
     fm = {"game_version": dataset_version("item-mods")}
     rel = "data/item-mods/socketables.md"
