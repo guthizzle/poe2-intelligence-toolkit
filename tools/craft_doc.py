@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The craft steps document, made from one list of crafts: shopping list, steps, prices and every trade link.
 
-  python tools/craft_doc.py build --out <folder>     craft-now.docx and old-crafts.docx, ready to import into the document
+  python tools/craft_doc.py build --out <folder>     craft-now.docx and old-crafts.docx, ready to import into the document, and
+        page.json, the links and prices for the owner's craft planner page (projects/craft-planner/README.md)
   python tools/craft_doc.py links                    every trade link and what it asks for
   python tools/craft_doc.py check <file>             do the links in a saved copy (.docx or text) match the list?
   python tools/craft_doc.py template                 an empty craft to copy
@@ -16,6 +17,8 @@ It makes no document when
   - a step uses a currency item that isn't on that craft's shopping list ("mentions" lists the ones only named)
   - a step says to buy something that is neither linked nor on the shopping list
   - a text holds a web address
+  - a craft to make or to wait with has no "priced_at", the UTC time its sale prices were last read or it last sold
+  - "next", the list of what to make now (id, count, since, note), names a craft that isn't there to make
 
 Texts may hold **bold**, `code`, {link:<id>|words} for a search of the same craft, and {price:<item> + <item>} for what
 those cost together now. "status" is make, wait or old; "old" moves a craft to the second document with its "why".
@@ -31,9 +34,11 @@ import re
 import sys
 import time
 import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import exchange_feed  # noqa: E402
 import paths  # noqa: E402
 import prices  # noqa: E402
@@ -41,6 +46,7 @@ import trade_link  # noqa: E402
 
 TEMPLATE = {
     "id": "short-name", "name": "What it makes", "status": "make", "amount": "1", "spend": "1 div", "list_at": "2 div",
+    "priced_at": "2026-12-26T18:00Z",
     "proof": "What backs the price", "summary": "Who buys it and what you do, in two sentences.", "gold": "",
     "check_first": "Open {link:finished|finished ones}. Go on if ...",
     "buy": [{"id": "base", "name": "Magic Dreaming Quarterstaff", "count": 10, "most": "5 chaos", "note": "",
@@ -53,6 +59,7 @@ TEMPLATE = {
     "sell": "Compare with {link:finished|finished ones}, then list once.",
     "tables": [], "prices": {"head": ["Result", "List at"], "rows": [["500 or more damage", "1 div"]]}, "stop": "after ten.", "wait_for": "",
 }
+BASES = trade_link.ROOT / "data" / "item-bases" / "bases.jsonl"
 SHADE = {"head": "E8EDF3", "make": "CAECC8", "wait": "F9DCA4"}
 WORDS = {"make": "Make now", "wait": "Wait"}
 FILTERS = {"ilvl": "item level {}", "es": "{} energy shield", "dps": "{} damage", "pdps": "{} physical damage", "rune_sockets": "{} sockets"}
@@ -136,6 +143,29 @@ def texts(craft: dict) -> list[str]:
                         craft.get("stop", ""), craft.get("wait_for", ""), *(b.get("note", "") for b in craft.get("buy", []))] if t]
 
 
+def at_fault(row: dict, key: str, what: str) -> list[str]:
+    try:
+        at = datetime.fromisoformat(str(row[key]).replace("Z", "+00:00"))
+        if at.tzinfo is None or at > datetime.now(timezone.utc) + timedelta(minutes=5):
+            raise ValueError
+    except (KeyError, ValueError):
+        return [f'"{key}" must be {what}, not in the future, like 2026-12-26T18:00Z']
+    return []
+
+
+def check_next(plan: dict) -> list[str]:
+    """What to make now: each row names a craft that can be made, how many, and since when it has been asked for."""
+    to_make, wrong = {c.get("id") for c in plan["crafts"] if c.get("status") == "make"}, []
+    for row in plan.get("next", []):
+        faults = at_fault(row, "since", "the UTC time it was put on the list")
+        if row.get("id") not in to_make:
+            faults.append("no craft to make has this id")
+        if type(row.get("count")) is not int or row["count"] < 1:
+            faults.append('"count" is a whole number')
+        wrong += [f'"next", {row.get("id")}: {f}' for f in faults]
+    return wrong
+
+
 def check_craft(craft: dict, sold: dict[str, float]) -> list[str]:
     wrong = []
     for key in ("id", "name", "status", "amount", "spend", "list_at", "proof", "summary", "steps", "sell", "stop"):
@@ -145,6 +175,8 @@ def check_craft(craft: dict, sold: dict[str, float]) -> list[str]:
         wrong.append('"status" is make, wait or old')
     if craft.get("status") == "wait" and not craft.get("wait_for"):
         wrong.append('a craft that waits needs "wait_for"')
+    if craft.get("status") in WORDS:
+        wrong += at_fault(craft, "priced_at", "the UTC time its sale prices were last read or it last sold")
     links = set()
     for row in craft.get("buy", []):
         links.add(row.get("id"))
@@ -172,6 +204,7 @@ def check_craft(craft: dict, sold: dict[str, float]) -> list[str]:
 def load(path: Path, sold: dict[str, float]) -> dict:
     plan = json.loads(path.read_text(encoding="utf-8"))
     wrong = [w for c in plan["crafts"] if c.get("status") != "old" for w in check_craft(c, sold)]
+    wrong += check_next(plan)
     wrong += [f"{c.get('name')}: an old craft needs \"why\"" for c in plan["crafts"] if c.get("status") == "old" and not c.get("why")]
     for craft in plan["crafts"]:
         for row in craft.get("buy", []) + craft.get("searches", []):
@@ -337,6 +370,30 @@ def old_doc(plan: dict, sold: dict[str, float], stamp: str) -> Docx:
     return doc
 
 
+# --- the planner page ---
+
+def same(value: object) -> str:
+    """A row's search as the page's JSON.stringify writes it, so the page knows whether a link still fits the row."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def page_data(plan: dict, sold: dict[str, float], end: int) -> dict:
+    """What the page can't work out itself. It reads the crafts from the list, so nothing of a craft's text is copied here."""
+    bases = db.rows(BASES)
+    kinds = {b["name"]: b["class_name"] for b in bases} | {b["item_class"].lower(): b["class_name"] for b in bases}
+    crafts = [c for c in plan["crafts"] if c["status"] in WORDS]
+    links = {f"{c['id']}/{r['id']}": {"for": same([r["search"], r.get("most", "")]), "url": r["link"], "asks": describe(r["search"])}
+             for c in crafts for r in c.get("buy", []) + c.get("searches", [])}
+    used = {m["name"] for c in crafts for m in c.get("materials", [])}
+    used |= {n.strip() for c in crafts for t in texts(c) for m in TOKEN.finditer(t) if m[5] for n in m[5].split(" + ")}
+    found = {}
+    for c in crafts:
+        search = next((r["search"] for r in c.get("buy", []) + c.get("searches", [])), {})
+        found[c["id"]] = kinds.get(search.get("item") or search.get("category")) or str(search.get("category") or "other").capitalize()
+    return {"sold_at": datetime.fromtimestamp(end, timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "sold": {n: float(f"{sold[n]:.6g}") for n in sorted(used)},
+            "margin": MARGIN, "old_hours": prices.OLD.total_seconds() / 3600, "stale_hours": prices.STALE.total_seconds() / 3600, "kinds": found, "links": links}
+
+
 # --- commands ---
 
 def all_links(plan: dict) -> list[tuple[str, str, str, str]]:
@@ -388,7 +445,8 @@ def main() -> int:
     stamp = time.strftime("%d %B, %H:%M UTC", time.gmtime(end)).lstrip("0")
     now_doc(plan, sold, stamp).save(out / "craft-now.docx")
     old_doc(plan, sold, stamp).save(out / "old-crafts.docx")
-    print(f"wrote {out / 'craft-now.docx'} ({len(all_links(plan))} trade links) and {out / 'old-crafts.docx'}")
+    (out / "page.json").write_text(json.dumps(page_data(plan, sold, end), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"wrote {out / 'page.json'}, {out / 'craft-now.docx'} ({len(all_links(plan))} trade links) and {out / 'old-crafts.docx'}")
     return 0
 
 

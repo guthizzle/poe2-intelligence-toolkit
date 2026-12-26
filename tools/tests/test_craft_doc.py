@@ -76,6 +76,27 @@ class CraftDoc(unittest.TestCase):
             self.assertEqual(craft_doc.links_in(Path(d) / "now.docx"), links)
             self.assertTrue(any("%22max%22%3A5%2C%22option%22%3A%22chaos%22" in u for u in links))   # the row's highest price is in the link
 
+    def test_a_craft_to_make_says_when_it_was_priced(self):
+        for bad in ("yesterday", "2026-12-26", "2999-01-01T00:00Z", None):
+            self.craft["priced_at"] = bad
+            self.assertIn('"priced_at" must be', self.wrong())
+
+    def test_what_to_make_now_names_a_craft_that_can_be_made(self):
+        plan = {"crafts": [self.craft], "next": [{"id": "short-name", "count": 2, "since": "2026-12-26T18:00Z"}]}
+        self.assertEqual(craft_doc.check_next(plan), [])
+        plan["next"] += [{"id": "nothing", "count": "two"}]
+        self.assertEqual(len(craft_doc.check_next(plan)), 3)
+
+    def test_the_page_gets_each_link_with_the_search_it_was_made_for(self):
+        with tempfile.TemporaryDirectory() as d:
+            listed = Path(d) / "steps.json"
+            listed.write_text(json.dumps({"crafts": [self.craft]}), encoding="utf-8")
+            page = craft_doc.page_data(craft_doc.load(listed, SOLD), SOLD, 0)
+        row = self.craft["buy"][0]
+        self.assertEqual(json.loads(page["links"]["short-name/base"]["for"]), [row["search"], row["most"]])
+        self.assertEqual((page["kinds"], page["sold_at"]), ({"short-name": "Quarterstaves"}, "1970-01-01T00:00Z"))
+        self.assertEqual(set(page["sold"]), {"Greater Exalted Orb", "Sanguine Iron"})
+
     def test_an_impossible_modifier_makes_no_document(self):
         self.craft["buy"][0]["search"]["mod"] = ["135% increased Nonsense"]
         with tempfile.TemporaryDirectory() as d:
