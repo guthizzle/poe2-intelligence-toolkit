@@ -71,6 +71,12 @@ dl.big{grid-template-columns:1fr 1fr}dl.big dd{font-size:34px}
 .item ul{padding:10px 12px;font-size:16px;line-height:1.35}.item li{padding:1px 0}
 .item hr{border:0;border-top:1px solid #40363f;margin:7px 0}
 .p{color:#aa9fae}.e{color:#b8daf1}.m{color:#a3a3ff}.x{color:#ff6673}.f{color:#cf8352;font-style:italic}.u{color:#a3a3ff}.u::after{content:" *";color:#ff9c7a}.b{color:#877c8b}
+/* the item over its slot: the browser closes it on a tap outside, Esc or Back */
+#tip{position:fixed;inset:auto;margin:0;padding:0;border:0;background:none;width:min(400px,100vw - 20px);overflow:visible}
+#tip .item{max-height:inherit;overflow:auto;overscroll-behavior:contain;box-shadow:0 0 0 2px #000,0 10px 34px #000c}
+#tip .item>header{padding-right:54px;position:sticky;top:0;background:#0f0c11}
+#tip>button{position:absolute;top:2px;right:2px;width:48px;height:48px;border:0;background:none;color:#fff;font-size:28px;line-height:1}
+.doll button[aria-expanded=true]{outline:3px solid #fff;outline-offset:-1px}
 .gem{background:#0f0c11;color:#d9d1dc;border-radius:4px;padding:12px}
 .gem.off{opacity:.6}
 .g{display:grid;grid-template-columns:34px 1fr;gap:0 10px;position:relative;padding-bottom:12px}
@@ -137,7 +143,7 @@ const pic=(n,cls='')=>D.img[n]?`<img src="${D.img[n]}" alt="" class="${cls}">`:'
 const bossDps=b=>b.boss===undefined?main(b).st.dps:typeof b.boss==='number'?b.boss:0;
 const top_=Math.max(...D.builds.map(bossDps),1);
 $('ttl').textContent=D.title;$('intro').textContent=D.intro;$('note').textContent=D.note;
-$('chart').innerHTML=M([...D.builds].sort((a,b)=>bossDps(b)-bossDps(a)),b=>`<a href="#${b.id}" style="--c:${b.c};--w:${bossDps(b)/top_*100}%"><b>${E(b.name)}</b><strong>${typeof b.boss==='string'?E(b.boss):num(bossDps(b))}</strong><i></i></a>`);
+$('chart').innerHTML=M([...D.builds].sort((a,b)=>bossDps(b)-bossDps(a)),b=>`<a href="#${b.id}" style="--c:${b.c};--w:${bossDps(b)/top_*100}%"><b>${E(b.name)}</b><strong>${b.fault||/^Not checked/.test(b.catch)?'<small>Not checked</small> ':''}${typeof b.boss==='string'?E(b.boss):num(bossDps(b))}</strong><i></i></a>`);
 $('bands').innerHTML=M(D.builds,b=>`<a href="#${b.id}" style="${vars(b)}">${picture(b)}<div class="in"><h2>${E(b.name)}</h2><p>${E(b.cls)}</p><p>${E(b.sub)}</p><p class="go">See the full build${b.v.length>1?`, ${b.v.length} versions`:''}</p></div></a>`);
 
 /* one build */
@@ -156,14 +162,14 @@ return`<div class="two"><div class="block"><dl class="big"><div><dt>Full DPS</dt
 ${btn?`<div><span class="soft">Mapping buttons</span><h3>${E(btn)}</h3></div>`:''}
 <div class="res"><span>Fire <b>${s.fire_res}%</b></span><span>Cold <b>${s.cold_res}%</b></span><span>Lightning <b>${s.lightning_res}%</b></span><span>Chaos <b>${s.chaos_res}%</b></span></div></div>
 ${loop?.length?`<div class="block"><h3>How it plays</h3><ol class="steps">${M(loop,l=>`<li>${E(l)}</li>`)}</ol></div>`:''}</div>
-${c?`<p class="catch"><strong>The catch:</strong> ${E(c)}</p>`:''}
+${B.fault?`<p class="catch"><strong>Not checked:</strong> ${E(B.fault)}.</p>`:''}${c?`<p class="catch"><strong>The catch:</strong> ${E(c)}</p>`:''}
 <div class="two">${src.length?`<div class="block"><h3>Where the damage comes from</h3>${M(src,x=>`<div class="bar" style="--w:${Math.min(100,x[1]/s.dps*100)}%"><span>${E(x[0].replace('Full DoT DPS','Damage over time').replace(/^(Best|Full) (.*) DPS$/,'$2'))}${x[2]!=1?` ×${x[2]}`:''}${x[3]?` from ${E(x[3])}`:''}</span><b>${num(x[1])}</b><i></i></div>`)}</div>`:''}
 <div class="block"><h3>Stats at level ${V.lvl}</h3><dl><div><dt>Life</dt><dd>${num(s.life)}</dd></div><div><dt>Energy shield</dt><dd>${num(s.es)}</dd></div><div><dt>Mana</dt><dd>${num(s.mana)}</dd></div><div><dt>Spirit</dt><dd>${s.spirit}</dd></div><div><dt>Move speed</dt><dd>${s.move>0?'+':''}${s.move}%</dd></div>${s.crit?`<div><dt>Crit chance</dt><dd>${Math.round(s.crit)}%</dd></div>`:''}<div><dt>Strength</dt><dd>${s.str}</dd></div><div><dt>Dexterity</dt><dd>${s.dex}</dd></div><div><dt>Intelligence</dt><dd>${s.int}</dd></div></dl></div></div>
 ${B.v.length>1?`<div class="block vers"><h3>Every version</h3><p class="soft">Full DPS, then effective life</p><div>${M(B.v,(v,)=>`<button data-v="${B.v.indexOf(v)}" aria-current="${v===V}"><span>${E(v.name)}</span><span>${num(v.st.dps)}, ${num(v.st.ehp)}</span></button>`)}</div></div>`:''}
 ${V.custom.length?`<div class="soft block"><p>Added by hand in Path of Building: ${E(V.custom.join('; '))}.</p></div>`:''}`},
 gear(){const g=V.gear,u=[...Object.values(g),...V.jewels.map(j=>j[0])],used=new Set(DOLL.map(d=>d[0])),extra=Object.keys(g).filter(s=>!used.has(s));
 const has=f=>u.some(k=>D.items[k].l.some(l=>l[0]===f));
-return`<p class="soft">Tap a slot to jump to the item.</p><div class="doll">${M(DOLL,([s,l,c])=>g[s]==null?`<div class="${c}"><small>${l}</small>empty</div>`:`<button class="${c} ${D.items[g[s]].r}" data-go="${sid(s)}">${pic(D.items[g[s]].i)||`<small>${l}</small>`}<b>${E(D.items[g[s]].n)}</b></button>`)}${M(extra,s=>`<button class="half ${D.items[g[s]].r}" data-go="${sid(s)}"><small>${E(slotName(s))}</small><b>${E(D.items[g[s]].n)}</b></button>`)}${V.jewels.length?`<button class="normal" style="grid-column:1/-1;min-height:48px" data-go="jewels"><b>Jewels: ${V.jewels.reduce((a,j)=>a+j[1].length,0)}</b></button>`:''}</div>
+return`<p class="soft">Tap a slot to see the item. Every item is also listed below.</p><div class="doll">${M(DOLL,([s,l,c])=>g[s]==null?`<div class="${c}"><small>${l}</small>empty</div>`:`<button class="${c} ${D.items[g[s]].r}" data-tip="${s}" aria-haspopup="dialog">${pic(D.items[g[s]].i)||`<small>${l}</small>`}<b>${E(D.items[g[s]].n)}</b></button>`)}${M(extra,s=>`<button class="half ${D.items[g[s]].r}" data-tip="${s}" aria-haspopup="dialog"><small>${E(slotName(s))}</small><b>${E(D.items[g[s]].n)}</b></button>`)}${V.jewels.length?`<button class="normal" style="grid-column:1/-1;min-height:48px" data-go="jewels"><b>Jewels: ${V.jewels.reduce((a,j)=>a+j[1].length,0)}</b></button>`:''}</div>
 <div class="cards">${M(Object.keys(g),s=>card(g[s],slotName(s),sid(s)))}</div>
 ${V.jewels.length?`<div class="block" id="jewels" style="scroll-margin-top:62px"><h3>Jewels in the tree</h3><div class="cards">${M(V.jewels,(j,)=>card(j[0],j[1].length>1?`${j[1].length} of these`:'Jewel','jw-'+j[0]))}</div></div>`:''}
 <div class="soft">${has('u')?'<p>* Path of Building does not count this line in its numbers.</p>':''}${has('b')?'<p>Dim Bonded lines only work for a Shaman.</p>':''}</div>`},
@@ -206,22 +212,32 @@ const middle=()=>{const b=$('box'),m=b._m;return[(b.scrollLeft+b.clientWidth/2)/
 function pick(id,scroll){sel=id;const p=V.pas.find(p=>p[1]==id);if(zoom<3)zoom=3;drawTree();for(const b of document.querySelectorAll('[data-node]'))b.setAttribute('aria-pressed',b.dataset.node==id);
 $('picked').textContent=p?`${D.nodes[p[0]].n}: ${D.nodes[p[0]].l.join('; ')}`:'';if(scroll)$('treeblock').scrollIntoView()}
 
+/* the item of the tapped slot, beside it: below, above, or over it when neither side has room */
+let tipAt=null,shut=[];
+function showTip(b){const T=$('tip'),k=V.gear[b.dataset.tip];if(!T.showPopover)return $(sid(b.dataset.tip)).scrollIntoView();
+T.innerHTML=card(k,slotName(b.dataset.tip),'tipitem')+'<button data-close aria-label="Close">×</button>';T.style.maxHeight='none';T.showPopover();tipAt=b;b.setAttribute('aria-expanded',true);
+const r=b.getBoundingClientRect(),gap=8,below=innerHeight-r.bottom-2*gap,above=r.top-2*gap,h=T.offsetHeight,room=Math.max(below,above),max=Math.min(h,room>=Math.min(h,300)?room:innerHeight-2*gap);
+T.style.maxHeight=max+'px';T.style.top=(max<=below?r.bottom+gap:max<=above?r.top-gap-max:Math.max(gap,innerHeight-gap-max))+'px';
+T.style.left=Math.max(10,Math.min(r.left+r.width/2-T.offsetWidth/2,document.documentElement.clientWidth-10-T.offsetWidth))+'px'}
 function pane(){for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',b.dataset.tab===tab);$('pane').innerHTML=views[tab]();if(tab==='tree')drawTree()}
 function setV(i){V=B.v[i];store.set(B.id,V.title||V.name);sel=null;zoom=1;const s=$('ver');s.value=i;$('prev').disabled=!i;$('next').disabled=i==B.v.length-1;$('who').textContent=`${V.cls}${V.asc?', '+V.asc:''}, level ${V.lvl}`;pane()}
 function open_(b){B=b;tab='sum';$('home').hidden=true;const m=$('build');m.hidden=false;m.style=vars(b);
-m.innerHTML=`<header class="top">${picture(b)}<div class="in">${D.builds.length>1?'<a class="back" href="#all">All builds</a>':''}<h2>${E(b.name)}</h2><p id="who"></p><p>${E(b.sub)}</p><div class="pick" ${b.v.length<2?'hidden':''}><button id="prev" aria-label="Previous version">‹</button><select id="ver" aria-label="Version of the build">${M(b.v,(v)=>`<option value="${b.v.indexOf(v)}">${E(v.name)}</option>`)}</select><button id="next" aria-label="Next version">›</button></div></div></header><nav class="tabs"><div class="in" role="tablist">${M(TABS,([k,t])=>`<button role="tab" data-tab="${k}">${t}</button>`)}</div></nav><div class="in" id="pane"></div>`;
+m.innerHTML=`<header class="top">${picture(b)}<div class="in">${D.builds.length>1?'<a class="back" href="#all">All builds</a>':''}<h2>${E(b.name)}</h2><p id="who"></p><p>${E(b.sub)}</p><div class="pick" ${b.v.length<2?'hidden':''}><button id="prev" aria-label="Previous version">‹</button><select id="ver" aria-label="Version of the build">${M(b.v,(v)=>`<option value="${b.v.indexOf(v)}">${E(v.name)}</option>`)}</select><button id="next" aria-label="Next version">›</button></div></div></header><nav class="tabs"><div class="in" role="tablist">${M(TABS,([k,t])=>`<button role="tab" data-tab="${k}">${t}</button>`)}</div></nav><div class="in" id="pane"></div><div id="tip" popover role="dialog" aria-label="Item"></div>`;$('tip').addEventListener('beforetoggle',e=>{if(e.newState==='closed'&&tipAt){tipAt.setAttribute('aria-expanded',false);shut=[tipAt,e.timeStamp];tipAt=null}});
 const last=store.get(b.id),i=b.v.findIndex(v=>(v.title||v.name)===last);setV(i<0?b.main:i);scrollTo({top:0,behavior:'instant'})}
 function route(){const b=D.builds.find(b=>'#'+b.id===location.hash)||(D.builds.length===1?D.builds[0]:null);if(b)return open_(b);$('build').hidden=true;$('build').innerHTML='';$('home').hidden=false;scrollTo({top:0,behavior:'instant'})}
 $('build').addEventListener('click',e=>{const t=e.target.closest('button,#box');if(!t)return;const d=t.dataset;
 if(d.tab){tab=d.tab;const y=$('pane').previousElementSibling;pane();if(y.getBoundingClientRect().top<=0)$('pane').scrollIntoView({behavior:'instant'})}
 else if(t.id==='prev'||t.id==='next')setV(B.v.indexOf(V)+(t.id==='next'?1:-1));
 else if(d.v){setV(+d.v);scrollTo({top:0})}
+else if(d.tip){if(!(shut[0]===t&&e.timeStamp-shut[1]<400))showTip(t)}
+else if('close' in d)$('tip').hidePopover();
 else if(d.go)$(d.go)?.scrollIntoView();
 else if(d.node)pick(+d.node,true);
 else if(d.z){const c=middle();zoom=Math.min(8,Math.max(1,zoom*(d.z>0?1.6:1/1.6)));const s=sel;sel=null;drawTree(c);sel=s}
 else if(t.id==='box'){const r=t.getBoundingClientRect(),m=t._m,x=(e.clientX-r.left+t.scrollLeft)/m.k+m.ox,y=(e.clientY-r.top+t.scrollTop)/m.k+m.oy;let best=null,bd=(26/m.k)**2;for(const p of V.pas){const i=at.get(V.tree).get(p[1]);if(i==null)continue;const q=(m.X(i)-x)**2+(m.Y(i)-y)**2;if(q<bd){bd=q;best=p[1]}}if(best!=null)pick(best)}});
 $('build').addEventListener('change',e=>{if(e.target.id==='ver')setV(+e.target.value)});
 addEventListener('hashchange',route);
+addEventListener('scroll',()=>tipAt&&$('tip').hidePopover(),{passive:true});
 let rw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;if(tab==='tree'&&$('box'))drawTree()}});
 route();
 }

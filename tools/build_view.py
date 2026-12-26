@@ -75,6 +75,7 @@ GALLERY = """
   "boss": 57200000                 for the chart, when a real fight averages less than PoB's Full DPS; or words
                                    ("being rechecked") when no number can be trusted yet
   "unchecked": "why"               only for a build shown without a receipt; the page says so
+  "fault": "why"                   a fault found after the receipt passed; shown on every version until you remove it
 }]}
 Everything but id, name and files is optional. {count} in the page's own texts becomes the number of builds."""
 
