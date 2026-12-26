@@ -29,7 +29,8 @@ import browsed  # noqa: E402
 import listings  # noqa: E402
 from test_browsed import seen  # noqa: E402
 
-PAGE = """<!doctype html><header>HEADER</header><div class="resultset"></div><script>
+HEADER = '<div id="statusBar"><div class="loggedInStatus"><span class="profile-link"><a href="/account/view-profile/{0}">{0}</a></span></div></div>'
+PAGE = """<!doctype html>HEADER<div class="resultset"></div><script>
 window.load = async (ids) => {
   const text = await (await fetch("/api/trade2/fetch/" + ids + "?query=what-the-owner-wants")).text();
   for (const r of JSON.parse(text).result.filter(Boolean)) document.querySelector(".resultset").insertAdjacentHTML("beforeend",
@@ -53,7 +54,7 @@ class Addon(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
-        self.dir, self.asked, self.price, self.header = Path(tmp.name), [], 5, '<a href="/account/view-profile/Me-1234">Me</a>'
+        self.dir, self.asked, self.price, self.header = Path(tmp.name), [], 5, HEADER.format("Me-1234")
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=www.pathofexile.com", "-addext",
                         "subjectAltName=DNS:www.pathofexile.com", "-keyout", self.dir / "key.pem", "-out", self.dir / "cert.pem"], check=True, capture_output=True)
         test = self
@@ -117,6 +118,13 @@ class Addon(unittest.TestCase):
         while not there() and time.time() < end:
             time.sleep(0.2)
         self.assertTrue(there(), (self.rows(), self.asked))
+
+    def test_an_account_shown_without_its_number(self):
+        self.header = HEADER.format("Me")
+        self.call(self.session + "/url", {"url": "https://www.pathofexile.com/trade2/search/poe2/X"})
+        self.until(lambda: len(self.rows()) == 2)
+        time.sleep(1)
+        self.assertEqual([r["id"][-1] for r in self.rows()], ["1", "2"])
 
     def test_looking_is_saving(self):
         self.call(self.session + "/url", {"url": "https://www.pathofexile.com/trade2/search/poe2/X"})

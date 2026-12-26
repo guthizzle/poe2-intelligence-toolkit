@@ -14,6 +14,8 @@ let port = null, sending = null;
 const state = { saved: 0, seen: 0, unreadable: 0, own: 0, error: "" };
 
 const same = (name) => (name || "").toLowerCase().replace(/-(\d+)$/, "#$1");
+// The page may name the account without the number that sellers' names end in.
+const own = (seller) => !!account && (account.includes("#") ? same(seller) : same(seller).split("#")[0]) === account;
 const waiting = async () => (await browser.storage.local.get({ waiting: [] })).waiting;
 const change = (edit) => (queue = queue.then(async () => browser.storage.local.set({ waiting: edit(await waiting()) })).catch((e) => problem(String(e))));
 
@@ -59,7 +61,7 @@ const send = async () => {
 };
 
 const pass = async (found) => {
-  const mine = found.filter((x) => account && same(x.seller) === account);
+  const mine = found.filter((x) => own(x.seller));
   state.own += mine.length;
   const kept = found.filter((x) => !mine.includes(x)).map(({ seller, ...x }) => x);
   if (!kept.length) return;
