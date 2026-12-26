@@ -6,9 +6,9 @@ domain: mechanics
 game_version: 1.0.0c
 confidence: unverified
 status: current
-sources: [S-0250, S-0251, S-0252, S-0258, S-0565]
-updated: 2026-12-23
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0250, S-0251, S-0252, S-0258, S-0565, S-0599]
+updated: 2026-12-26
+reviewed: pending
 ---
 
 ## In short
@@ -72,13 +72,27 @@ Spiral Volley. With little juice, Temporalis Blink wins.
 |---|---|---|---|
 | Run | 3.7 (1 + m) | 7.2 | shooting or casting slows it |
 | Sprint | 3.7 (1.5 + m + sprint mods) | 9.1 | ends when you use a skill; hits build heavy stun |
+| Dodge roll, chained | 4.6 (1 + m); 6.7 (1 + m) with three cheap items (below) | 9.0, or 13.1 | PoB's formula, no gap between rolls; untimed [S-0599] |
 | Rampage | 5.5 (1 + m) | 10.7 | cannot gain Rage while used: restarts about every 3.5 s, about 7.7 if a restart costs one 1.35 s attack |
 | Stampede, 8 m uses | 8 / (8 / (7 (1 + m)) + 0.27) | 9.3 | fixed end slam |
 | Shield Charge | 9.0 (1 + m) | 17.5 | stops on enemies |
 | Blink with -2 s cooldown, no Gemling | (4.9 + run in the gaps) per cycle | 7.5 to 11 | 50 to 100% cooldown recovery, 150% cast speed; low end is casting between blinks |
 | Blink, Gemling, level 40 (mechanics/blink-speed) | 11.0 m per 0.29 s, standing still between | 38 | cooldown and cast time both 0.2 s; calculated, untimed [S-0565] |
-| Rending Dash (swords) | 9 m per 2.1 s at 94% cooldown recovery (1.1 s with Temporalis), run between | about 10, or 13 | cooldown; its kills grant Frenzy Charges, so it feeds Eviscerate [S-0258] |
+| Rending Dash (swords) | 9 m per 2.1 s at 94% cooldown recovery (1.1 s with Temporalis), run between | about 10, or 13 | cooldown, shared with Blink [S-0599]; its kills grant Frenzy Charges, so it feeds Eviscerate [S-0258] |
 | Whirling Blades | 6 / (1 / attacks per second + 0.6) | 5.5 to 7.8 | does not use movement speed |
+
+## Dodge rolling instead of Blink
+
+The cheap way to keep up with Blink: no cooldown, Spirit, gem or Temporalis. Speed = (4.6 m + added distance) x (1 + m) x root(1 + faster roll)
+[S-0599]. Added distance: Surefooted Sigil +1 m, Rune of Liberation +0.3 m. Decree of Flight boots roll 20 to 30% faster and carry 30% movement speed.
+
+- **Without the amulet**, boots and rune give 5.6 (1 + m): the two pieces cost no damage unless the build needs its boots.
+- **An evasion build** with 30,000 Evasion Rating gets 75% from Queen of the Forest: 9.4 to 9.8 m/s with those boots, 11.3 to 11.8 with the amulet.
+- The amulet slot is dear at endgame: on three builds tried it cost 40 to 60% of the damage (PoB).
+- Blink replaces the roll, so a build has one or the other. A roll doesn't cross gaps.
+- **Shadowstep** (Nightwalker boots) is the nearest copy of Blink. It lists no Spirit, but still needs Temporalis to be fast.
+
+Untimed in game: test T-0059.
 
 ## Why Eviscerate
 

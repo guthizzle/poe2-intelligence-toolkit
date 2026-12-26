@@ -159,3 +159,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0596 | [endgame_army-power-count-s.md](endgame_army-power-count-s.md) | endgame | R-0706 | curated | Count = target Power divided by the Power per troop on the stack; Veteran and Elite troops need fewer. |
 | S-0597 | [endgame_genesis-tree.md](endgame_genesis-tree.md) | endgame | R-0707, R-0708, R-0709 | curated | How extra items and duplicates multiply, Hiveblood cost by level, and measured birth odds. |
 | S-0598 | [crafting_astrid-stays-socketed-1-0-1.md](crafting_astrid-stays-socketed-1-0-1.md) | crafting | R-0710 | curated | The rune is socket bound (player knowledge); 32 of 32 two-craft listings still hold it, so its socket is spent. |
+| S-0599 | [mechanics_dodge-roll-travel.md](mechanics_dodge-roll-travel.md) | mechanics | R-0711 | curated | Chained rolls go 24% faster than running with no gear, and about 1.9 times run speed with three cheap items. |

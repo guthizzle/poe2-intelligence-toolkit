@@ -38,3 +38,4 @@ How to run one: [README.md](README.md). Template: governance/templates/test-prot
 | T-0056 | [T0056-burning-ground-gas-clouds.md](T0056-burning-ground-gas-clouds.md) | parked | Explosions a second when Gas Arrow is fired nonstop onto the burning footprints of Birth of Fury. |
 | T-0057 | [T0057-overlapping-firestorms.md](T0057-overlapping-firestorms.md) | parked | Seconds between hits on one boss under one Firestorm and under three, read from the boss life bar. |
 | T-0058 | [T0058-triskelion-cascade-one-boss.md](T0058-triskelion-cascade-one-boss.md) | parked | Boss life lost to one Comet empowered by Triskelion Cascade, divided by a plain Comet, beside the boss and 3 metres away. |
+| T-0059 | [T0059-chained-dodge-rolls.md](T0059-chained-dodge-rolls.md) | parked | Metres a second of chained dodge rolls divided by running, over the same straight line, from a 60 fps recording. |

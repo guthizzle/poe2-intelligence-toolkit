@@ -3,20 +3,23 @@
 
   python tools/map_speed.py <build.xml> [--loadout "<name>"] [--stop 0.5]
 
-It walks 8 km: Blink and Rending Dash whenever they are ready, in the better order, running in the gaps. The first number is travel alone, the one a
+It walks 8 km: Blink or Rending Dash, whichever is faster, running in the gaps. Travel Skills share their cooldown (keyword/travel-skills),
+so a build never gets both. The first number is travel alone, the one a
 "10 m/s build" is judged by. The other two stop for every pack, one each 20 m and each 40 m, for --stop seconds: time what the build
 does to a pack and give that. The final check (build_check.py) prints the first number for maps and endgame.
 
 From Path of Building: cooldown, cast time, movement speed and the metres of one Blink, a Gemling's quality bonus included.
 Not from it: running at 3.7 m/s before movement speed, Rending Dash's 9 m, and 0.09 s lost per skill, measured on Blink alone
 (mechanics/map-speed, mechanics/blink-speed). Calculated, never timed in game: doors, corners and loot aren't in it.
+The last line is dodge rolling without a pause, for a build without Blink: PoB's own formula, which assumes no gap between rolls, with the
+distance and roll speed read from the worn items (a Gemling's Cast on Dodge quality isn't counted).
 It knows no other way to travel: for Stampede, Shield Charge, Rampage or Sprint use the table in mechanics/map-speed. It says so
 when the build has one.
 """
 from __future__ import annotations
 
 import argparse
-import itertools
+import math
 import re
 import sys
 from pathlib import Path
@@ -30,10 +33,12 @@ DASHES = {"Rending Dash": 9.0}   # metres (R-0355)
 OTHERS = {"Stampede", "Shield Charge", "Rampage", "Whirling Blades"}
 STOP, PACKS = 0.5, (20, 40)
 LENGTH = 8000
+ROLL = 4.6          # metres of one dodge roll, one second long, before movement speed (R-0711)
 
 
 def pace(move: float, jumps: list[tuple[float, float, float]], every: float = 0, stop: float = 0) -> float:
-    """Metres a second. move: PoB's movement speed multiplier. jumps: (cooldown, time to use, metres), the first one first."""
+    """Metres a second. move: PoB's movement speed multiplier. jumps: (cooldown, time to use, metres), the first one first.
+    Using one starts the cooldown of all."""
     t = x = 0.0
     pack = every or float("inf")
     ready = [0.0] * len(jumps)
@@ -44,7 +49,7 @@ def pace(move: float, jumps: list[tuple[float, float, float]], every: float = 0,
         now = next((i for i, at in enumerate(ready) if t >= at - 1e-9), None)
         if now is not None:
             cooldown, use, metres = jumps[now]
-            ready[now] = t + max(cooldown, use) + LAG
+            ready = [t + max(cooldown, use) + LAG] * len(jumps)
             t, x = t + use + LAG, x + metres
             continue
         # run until a jump is ready or a pack is reached
@@ -70,9 +75,17 @@ def travel(base: dict, skills: list[dict], groups: list[dict]) -> dict:
 
 
 def speeds(found: dict, stop: float = STOP) -> list[float]:
-    """Travel alone, then with a pack every 20 and every 40 metres, each with the jumps pressed in the better order."""
-    orders = list(itertools.permutations(j[1:] for j in found["jumps"]))
-    return [max(pace(found["move"], list(jumps), every, stop) for jumps in orders) for every in (0, *PACKS)]
+    """Travel alone, then with a pack every 20 and every 40 metres, each with the best single jump, since they share a cooldown."""
+    ways = [[j[1:]] for j in found["jumps"]] or [[]]
+    return [max(pace(found["move"], way, every, stop) for way in ways) for every in (0, *PACKS)]
+
+
+def roll(move: float, items: dict[str, str]) -> float:
+    """Metres a second from dodge rolling without a pause (PoB, CalcTriggers.lua): distance x root(move) in 1 s / root(move x roll speed)."""
+    text = "\n".join(items.values())
+    metres = ROLL + sum(float(m) for m in re.findall(r"\+([\d.]+) metres? to Dodge Roll distance$", text, re.M))
+    faster = sum(float(m) for m in re.findall(r"([\d.]+)% faster Dodge Roll", text))
+    return metres * move * math.sqrt(1 + faster / 100)
 
 
 def said(found: dict) -> str:
@@ -93,12 +106,14 @@ def main() -> int:
             if a.loadout:
                 base = pob.loadout(a.loadout)["base"]
             found = travel(base, pob.costs(), pob.gem_text()["groups"])
+            rolling = roll(base["move"], pob.describe()["items"])
     except (PobError, OSError) as e:
         print(e, file=sys.stderr)
         return 1
     alone, near, far = speeds(found, a.stop)
     print(f"{alone:.1f} m/s travelling (calculated, not timed in game): {said(found)}")
     print(f"With {a.stop:g} s for each pack: {near:.1f} m/s with a pack every {PACKS[0]} m, {far:.1f} every {PACKS[1]} m")
+    print(f"Dodge rolling without a pause: {rolling:.1f} m/s (PoB's formula, not timed in game). Blink takes the roll away")
     if found["others"]:
         print(f"Not counted: {', '.join(found['others'])}. If the build travels by it, use the table in mechanics/map-speed")
     return 0

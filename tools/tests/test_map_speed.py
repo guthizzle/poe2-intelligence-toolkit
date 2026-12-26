@@ -29,6 +29,16 @@ class Walk(unittest.TestCase):
         self.assertLess(near, far)
         self.assertLess(far, alone)
 
+    def test_travel_skills_share_a_cooldown(self):
+        blink, dash = ("Blink", .73, .3, 5.1), ("Rending Dash", 1.09, .4, 9.0)
+        one = [ms.speeds({"move": 1.4, "jumps": [j]})[0] for j in (blink, dash)]
+        self.assertAlmostEqual(ms.speeds({"move": 1.4, "jumps": [blink, dash]})[0], max(one))
+
+    def test_rolling(self):
+        self.assertAlmostEqual(ms.roll(1.2, {}), 4.6 * 1.2)
+        worn = {"Boots": "30% faster Dodge Roll\n+0.3 metres to Dodge Roll distance", "Amulet": "+1 metre to Dodge Roll distance"}
+        self.assertAlmostEqual(ms.roll(1.2, worn), 5.9 * 1.2 * 1.3 ** .5)
+
 
 class Reading(unittest.TestCase):
     def test_blink_is_read_from_the_build(self):
