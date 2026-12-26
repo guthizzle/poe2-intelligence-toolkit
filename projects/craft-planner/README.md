@@ -38,6 +38,8 @@ Keep the artifact's link outside the repository.
   listing that a check no longer shows goes to "Not on sale at the last check".
 - An item up for 8 hours that was never cut, without a price from `advise`, gets a fifth less as a suggestion.
 - "Not enough bases" cuts a craft to the bases the owner got, or puts it off and offers it again after 4 hours (a guess, not measured).
+- `outs` in a craft are its ways out, each shown at its step, beside the buying or beside the selling (`tools/craft_doc.py template`). One at a step
+  with a `worth` is also offered under "List a result".
 - Optional in a craft: `unit` (`tries` or `made`; an `amount` with "batch" or "tries" means tries) and `rounds`, the most rounds, which adds a counter.
 - Quantities are written for the number in the first `buy` row, and the page scales them to the number the owner wants.
 

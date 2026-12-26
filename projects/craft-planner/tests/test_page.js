@@ -6,7 +6,7 @@ const craft = (id, name, hours, more = {}) => ({ id, name, status: "make", amoun
   buy: [{ id: "base", name: "Magic staff", count: 3, most: "5 chaos", search }], materials: [{ name: "Greater Exalted Orb", count: 6, for: "step 1" }, { name: "Sanguine Iron", count: 1, if: "only sometimes" }],
   steps: ["Use it. A try costs {price:Greater Exalted Orb + Sanguine Iron}."], sell: "List it.", stop: "after three.", prices: { head: ["Result", "List at"], rows: [["Good", "7 div"], ["Bad", "keep it"]] }, ...more });
 const plan = { next: [{ id: "one", count: 2, since: ago(1) }, { id: "two", count: 3, since: ago(1), note: "Do it last." }],
-  crafts: [craft("one", "Pair", 30, { amount: "2 pairs", buy: [{ id: "base", name: "Gloves", count: 1, most: "5 chaos", search }] }), craft("two", "Staff", 2), craft("three", "Belt", 15), { id: "gone", name: "Gone", status: "old", why: "It lost money." }] };
+  crafts: [craft("one", "Pair", 30, { amount: "2 pairs", buy: [{ id: "base", name: "Gloves", count: 1, most: "5 chaos", search }] }), craft("two", "Staff", 2, { outs: [{ at: 1, when: "It <b>misses</b>.", do: "Sell {link:base|like these}.", worth: "2 div", sure: "estimate" }, { at: "buy", when: "Few bases", do: "Make fewer." }, { at: "sell", when: "No sale", do: "Cut it." }] }), craft("three", "Belt", 15), { id: "gone", name: "Gone", status: "old", why: "It lost money." }] };
 const divs = (amount, unit = "divine") => ({ amount, unit, text: `${amount} ${unit}` }), copied = (name, base, mods, price = "") => `Item Class: Quarterstaves\r\nRarity: Rare\r\n${name}\r\n${base}\r\n--------\r\nItem Level: 80\r\n--------\r\n${mods}${price && "\r\n--------\r\nNote: ~b/o " + price}`;
 const sale = (id, base, mods, amount, h, more) => ({ id: "live-" + id, base, ilvl: 80, stats: "", mods, price: divs(amount), first: ago(h), prices: [{ at: ago(h), text: `${amount} divine` }], ...more });
 const market = { read_at: ago(1), items: [sale("a", "Oak Staff", ["+4 to Level of all <i>Melee</i> Skills {S2}", "F:Adds 5 to 9 Fire Damage {P1}", "R:Runed"], 20, 5), sale("b", "Oak Staff", ["10% increased Attack Speed {S3}"], 10, 9), sale("c", "Ash Staff", ["1% increased Cast Speed"], 30, 2)],
@@ -85,6 +85,8 @@ function pretend(put) { // runs in the page before its own script
   await page.click('[data-do="add"]'); assert.equal(await text("#n-todo"), "To do (2)"); await page.fill("#q", ""); await page.click("#more"); await page.selectOption("#show", "all"); assert.equal(await page.locator(".rec").count(), 4);
   await page.click('.rec a:text-is("Staff")'); await page.waitForSelector("ol li"); const said = await page.innerHTML("#view");
   assert.match(said, /&#60;b&#62;|&lt;b&gt;/); assert.match(said, /A try costs 0\.87 div/); assert.ok(said.includes('href="https://example.com/two"'));
+  assert.match(await text("ol li .outs"), /It <b>misses<\/b>\. Sell like these\..*2 div, an estimate/); assert.match(await text(".side .outs"), /Make fewer/); assert.match(await text("#view"), /List it\.No sale\. Cut it/);
+  pass("every way out stands at its step, beside the buying or beside the selling");
   pass("every recipe can be found, added and opened, and its text is never markup");
   await open(""); await page.evaluate(() => scrollTo(0, 300)); const left = await page.evaluate(() => scrollY); assert.ok(left > 100);
   await page.evaluate(() => { document.querySelector('.job a.btn[href^="#craft-"]').click(); }); await page.waitForSelector("ol li"); await page.evaluate(() => scrollTo(0, 500));

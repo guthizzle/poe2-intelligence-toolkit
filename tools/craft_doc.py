@@ -18,6 +18,8 @@ It makes no document when
   - a step says to buy something that is neither linked nor on the shopping list
   - a text holds a web address
   - a craft to make or to wait with has no "priced_at", the UTC time its sale prices were last read or it last sold
+  - a way out ("outs": what to do when a craft goes wrong, turns out differently, or its bases or price change) stands at a
+    step that isn't there, or gives a worth without "sure": seen (that price was read, or one sold) or estimate
   - "next", the list of what to make now (id, count, since, note), names a craft that isn't there to make
 
 Texts may hold **bold**, `code`, {link:<id>|words} for a search of the same craft, and {price:<item> + <item>} for what
@@ -56,6 +58,9 @@ TEMPLATE = {
     "materials": [{"name": "Greater Exalted Orb", "count": 40, "for": "steps 2 and 3"},
                   {"name": "Sanguine Iron", "count": 1, "if": "only for a staff with one bad prefix"}],
     "mentions": [], "steps": ["First step.", "Second step."], "notes": ["A warning."],
+    "outs": [{"at": 1, "when": "It misses", "do": "List it as it is.", "worth": "5 chaos", "sure": "estimate"},
+             {"at": "buy", "when": "Fewer than 10 bases are for sale", "do": "Make as many as there are."},
+             {"at": "sell", "when": "It hasn’t sold after 8 hours", "do": "Cut the price by a fifth, once."}],
     "sell": "Compare with {link:finished|finished ones}, then list once.",
     "tables": [], "prices": {"head": ["Result", "List at"], "rows": [["500 or more damage", "1 div"]]}, "stop": "after ten.", "wait_for": "",
 }
@@ -66,6 +71,8 @@ FILTERS = {"ilvl": "item level {}", "es": "{} energy shield", "dps": "{} damage"
 FLAGS = {"corrupted": "corrupted", "fractured_item": "fractured", "crafted": "crafted", "desecrated": "desecrated", "mirrored": "mirrored"}
 TOKEN = re.compile(r"\*\*(.+?)\*\*|`(.+?)`|\{link:([\w-]+)\|([^}]+)\}|\{price:([^}]+)\}")
 BLUE = '<w:color w:val="0563C1"/><w:u w:val="single"/>'
+PLACES = {"buy": "While buying", "sell": "While selling"}
+OUTS_NEEDED = False  # True: a craft to make or wait with needs a way out at a step, while buying and while selling
 MARGIN = 1.15   # the most to pay for a material: this much over what it sold for
 
 
@@ -140,7 +147,7 @@ def named(text: str, items: dict[str, str]) -> set[str]:
 
 def texts(craft: dict) -> list[str]:
     return [t for t in [craft.get("summary", ""), craft.get("check_first", ""), *craft.get("steps", []), *craft.get("notes", []), craft.get("sell", ""),
-                        craft.get("stop", ""), craft.get("wait_for", ""), *(b.get("note", "") for b in craft.get("buy", []))] if t]
+                        craft.get("stop", ""), craft.get("wait_for", ""), *(b.get("note", "") for b in craft.get("buy", [])), *(o.get(k, "") for o in craft.get("outs", []) for k in ("when", "do"))] if t]
 
 
 def at_fault(row: dict, key: str, what: str) -> list[str]:
@@ -164,6 +171,30 @@ def check_next(plan: dict) -> list[str]:
             faults.append('"count" is a whole number')
         wrong += [f'"next", {row.get("id")}: {f}' for f in faults]
     return wrong
+
+
+def without_outs(craft: dict) -> list[str]:
+    """Where a craft has no way out yet."""
+    at = {"a step" if isinstance(o.get("at"), int) else o.get("at") for o in craft.get("outs", [])}
+    return [p for p in ("a step", *PLACES) if p not in at]
+
+
+def check_outs(craft: dict) -> list[str]:
+    wrong, last = [], len(craft.get("steps", []))
+    for out in craft.get("outs", []):
+        at, name = out.get("at"), f'the way out "{out.get("when", "?")}"'
+        if not (at in PLACES if isinstance(at, str) else type(at) is int and 1 <= at <= last):
+            wrong.append(f'{name}: "at" is a step from 1 to {last}, "buy" or "sell"')
+        wrong += [f'{name} has no "{k}"' for k in ("when", "do") if not out.get(k)]
+        if out.get("worth") and out.get("sure") not in ("seen", "estimate"):
+            wrong.append(f'{name}: a "worth" needs "sure", seen or estimate')
+    if OUTS_NEEDED and without_outs(craft):
+        wrong.append(f'no way out for {", ".join(without_outs(craft))}: add rows to "outs"')
+    return wrong
+
+
+def way_out(out: dict) -> str:
+    return f"**{out['when'].rstrip('.')}.** {out['do']}" + (f" Worth {out['worth']} ({'seen' if out['sure'] == 'seen' else 'an estimate'})." if out.get("worth") else "")
 
 
 def check_craft(craft: dict, sold: dict[str, float]) -> list[str]:
@@ -195,7 +226,8 @@ def check_craft(craft: dict, sold: dict[str, float]) -> list[str]:
             told = re.search(r"\bbuy\b(?! (these|this|it)\b)", re.sub(r"(don['’]t|do not|never) buy", "", sentence, flags=re.I), re.I)
             if told and "{link:" not in sentence and not named(sentence, items) & listed:
                 wrong.append(f'a purchase without a link or a row on the shopping list: "{sentence}"')
-    for text in craft.get("steps", []):
+    wrong += check_outs(craft)
+    for text in craft.get("steps", []) + [o.get("do", "") for o in craft.get("outs", [])]:
         for name in sorted(named(text, items) - listed - set(craft.get("mentions", []))):
             wrong.append(f'a step uses {name}, which is not on the shopping list: "{text[:60]}"')
     return [f"{craft.get('name', craft.get('id', '?'))}: {w}" for w in wrong]
@@ -343,8 +375,15 @@ def now_doc(plan: dict, sold: dict[str, float], stamp: str) -> Docx:
             doc.table(["Name to type", "How many", "Pay at most, each", "Used in"], rows, [210, 200, 126, 136])
             total = sum(m["count"] * sold[m["name"]] for m in c["materials"] if not m.get("if"))
             doc.para(f"Together about {money(total)} div at today's prices" + (", not counting the “only” rows." if any(m.get("if") for m in c["materials"]) else ".") + (f" Gold: {c['gold']}." if c.get("gold") else ""))
+        for out in (o for o in c.get("outs", []) if o["at"] == "buy"):
+            doc.para(way_out(out), links)
         doc.para("Make it", style="Heading3")
         doc.steps(c["steps"], links)
+        at_steps = sorted((o for o in c.get("outs", []) if o["at"] not in PLACES), key=lambda o: o["at"])
+        if at_steps:
+            doc.para("If it goes differently", style="Heading3")
+        for out in at_steps:
+            doc.para(f"Step {out['at']}: {way_out(out)}", links)
         for note in c.get("notes", []):
             doc.para(note, links)
         for extra in c.get("tables", []):
@@ -354,6 +393,8 @@ def now_doc(plan: dict, sold: dict[str, float], stamp: str) -> Docx:
         doc.para(c["sell"], links)
         if c.get("prices"):
             doc.grid(c["prices"]["head"], c["prices"]["rows"])
+        for out in (o for o in c.get("outs", []) if o["at"] == "sell"):
+            doc.para(way_out(out), links)
         doc.para(f"**Stop** {c['stop']}", links)
     doc.para("How sure these numbers are", style="Heading2")
     for line in plan.get("sure", []):
@@ -447,6 +488,9 @@ def main() -> int:
     old_doc(plan, sold, stamp).save(out / "old-crafts.docx")
     (out / "page.json").write_text(json.dumps(page_data(plan, sold, end), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {out / 'page.json'}, {out / 'craft-now.docx'} ({len(all_links(plan))} trade links) and {out / 'old-crafts.docx'}")
+    lacking = [c["name"] for c in plan["crafts"] if c["status"] in WORDS and without_outs(c)]
+    if lacking:
+        print(f"{len(lacking)} crafts lack a way out at a step, while buying or while selling: {', '.join(lacking[:5])}" + (" and more" if lacking[5:] else ""))
     return 0
 
 
