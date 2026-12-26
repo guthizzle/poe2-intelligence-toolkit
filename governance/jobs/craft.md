@@ -50,9 +50,10 @@ Never edit it by hand and never paste a link into it (owner, 2026-12-26). Change
 3. Save the document as .docx or text and run `python tools/craft_doc.py check <copy>`: every link present, no others.
 
 The craft planner page (`projects/craft-planner/README.md`) reads the same list, and step 1 makes its links. Read the list again
-right before you write it. Two fields feed the page:
+right before you write it. It needs:
 
-- `"priced_at"`: the UTC time the sale prices were last read or it last sold. The page warns from it.
+- `"priced_at"`: the UTC time the sale prices were last read or it last sold.
+- `"outs"`: ways out at a step, `buy` and `sell`.
 - `"next"`, beside `"crafts"`: what to make now, in order: `{"id", "count", "since": <now, UTC>, "note"}`. Add a row when you send
   the owner a craft, give it a new `since` to ask again, and take out what no longer holds.
 

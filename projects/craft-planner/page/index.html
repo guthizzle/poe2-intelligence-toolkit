@@ -156,7 +156,7 @@ function short(c, later) { const got = bases(c).map(b => ({ b, key: "b:" + b.id,
   lacking = ""; settled = null; save(c.id, later ? { ...now, on: false, off: true, ended: at, top: "", again: new Date(Date.now() + LATER * 36e5).toISOString() } : { ...now, count });
   offer(later ? `${c.name} comes back in ${LATER} hours` : `${c.name}: now ${count} ${unit(c) === "tries" ? "tries" : "to make"}`, () => undone(c.id, before)); }
 // Ways out of a craft: at a step (its number), while buying or while selling.
-const outs = (c, at) => { const l = (c.outs || []).filter(o => o.at === at); return l.length ? `<ul class="outs">${l.map(o => `<li><strong>${rich(c, o.when.replace(/\.$/, ""))}.</strong> ${rich(c, o.do)}${o.worth ? ` <span class="flag nb">${esc(o.worth)}${o.sure === "seen" ? ", seen" : ", an estimate"}</span>` : ""}</li>`).join("")}</ul>` : ""; };
+const outs = (c, at) => { const l = (c.outs || []).filter(o => o.at === at); return l.length ? `<ul class="outs">${l.map(o => `<li><strong>${rich(c, o.when.replace(/\.$/, ""))}.</strong> ${rich(c, o.do)}${o.worth ? ` <span class="flag">${esc(o.worth)}${o.sure === "seen" ? ", seen" : ", an estimate"}</span>` : ""}</li>`).join("")}</ul>` : ""; };
 const priceOf = t => { const m = /^\s*(?:about |try )?(\d+(?:\.\d+)?)(?: (?:to|or) [\d.]+)?\s*(div|chaos)/i.exec(t || ""); return m ? { amount: +m[1], unit: m[2].toLowerCase() === "div" ? "divine" : "chaos" } : null; };
 function resultPanel(c) { if (listing !== c.id) return ""; const at = c.prices ? c.prices.head.findIndex(h => /list at/i.test(h)) : -1;
   const rows = at < 0 ? [] : c.prices.rows.map(r => [r[0], priceOf(r[at])]);

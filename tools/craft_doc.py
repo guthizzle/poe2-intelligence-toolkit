@@ -18,6 +18,7 @@ It makes no document when
   - a step says to buy something that is neither linked nor on the shopping list
   - a text holds a web address
   - a craft to make or to wait with has no "priced_at", the UTC time its sale prices were last read or it last sold
+  - a craft has no way out at a step, none while buying or none while selling
   - a way out ("outs": what to do when a craft goes wrong, turns out differently, or its bases or price change) stands at a
     step that isn't there, or gives a worth without "sure": seen (that price was read, or one sold) or estimate
   - "next", the list of what to make now (id, count, since, note), names a craft that isn't there to make
@@ -72,7 +73,6 @@ FLAGS = {"corrupted": "corrupted", "fractured_item": "fractured", "crafted": "cr
 TOKEN = re.compile(r"\*\*(.+?)\*\*|`(.+?)`|\{link:([\w-]+)\|([^}]+)\}|\{price:([^}]+)\}")
 BLUE = '<w:color w:val="0563C1"/><w:u w:val="single"/>'
 PLACES = {"buy": "While buying", "sell": "While selling"}
-OUTS_NEEDED = False  # True: a craft to make or wait with needs a way out at a step, while buying and while selling
 MARGIN = 1.15   # the most to pay for a material: this much over what it sold for
 
 
@@ -188,7 +188,7 @@ def check_outs(craft: dict) -> list[str]:
         wrong += [f'{name} has no "{k}"' for k in ("when", "do") if not out.get(k)]
         if out.get("worth") and out.get("sure") not in ("seen", "estimate"):
             wrong.append(f'{name}: a "worth" needs "sure", seen or estimate')
-    if OUTS_NEEDED and without_outs(craft):
+    if without_outs(craft):
         wrong.append(f'no way out for {", ".join(without_outs(craft))}: add rows to "outs"')
     return wrong
 
@@ -488,9 +488,6 @@ def main() -> int:
     old_doc(plan, sold, stamp).save(out / "old-crafts.docx")
     (out / "page.json").write_text(json.dumps(page_data(plan, sold, end), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {out / 'page.json'}, {out / 'craft-now.docx'} ({len(all_links(plan))} trade links) and {out / 'old-crafts.docx'}")
-    lacking = [c["name"] for c in plan["crafts"] if c["status"] in WORDS and without_outs(c)]
-    if lacking:
-        print(f"{len(lacking)} crafts lack a way out at a step, while buying or while selling: {', '.join(lacking[:5])}" + (" and more" if lacking[5:] else ""))
     return 0
 
 

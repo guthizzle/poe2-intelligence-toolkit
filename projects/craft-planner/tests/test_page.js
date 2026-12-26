@@ -90,7 +90,8 @@ function pretend(put) { // runs in the page before its own script
   pass("every recipe can be found, added and opened, and its text is never markup");
   await open(""); await page.evaluate(() => scrollTo(0, 300)); const left = await page.evaluate(() => scrollY); assert.ok(left > 100);
   await page.evaluate(() => { document.querySelector('.job a.btn[href^="#craft-"]').click(); }); await page.waitForSelector("ol li"); await page.evaluate(() => scrollTo(0, 500));
-  assert.match(await text("#back"), /Back\sto to-do/); await page.click("#back"); await page.waitForSelector(".job"); assert.equal(await page.evaluate(() => scrollY), left); assert.equal(await page.isVisible("#back"), false);
+  assert.match(await text("#back"), /Back\sto to-do/); await page.click("#back"); await page.waitForSelector(".job"); assert.ok(Math.abs(await page.evaluate(() => scrollY) - left) < 9); // the bar is a little lower without the back button
+  assert.equal(await page.isVisible("#back"), false);
   await page.click("#n-recipes"); await page.click('.rec a:text-is("Staff")'); await page.waitForSelector("ol li"); assert.match(await text("#back"), /Back\sto recipes/);
   pass("a recipe has a way back to where it was opened, at the same place");
   await open("#craft-three"); assert.match(await text("#view"), /link on its way/); assert.match(await text(".alert"), /Getting old/);

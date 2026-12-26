@@ -11,7 +11,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import craft_doc  # noqa: E402
@@ -56,11 +55,9 @@ class CraftDoc(unittest.TestCase):
         for said in ('"a": "at" is a step from 1 to 2', 'needs "sure"', "uses Omen of Whittling", '"d" has no "do"', '"d": "at" is'):
             self.assertIn(said, self.wrong())
 
-    def test_a_craft_without_ways_out_is_refused_once_they_are_needed(self):
+    def test_a_craft_without_ways_out_is_refused(self):
         del self.craft["outs"][1:]
-        self.assertEqual(self.wrong(), "")
-        with mock.patch.object(craft_doc, "OUTS_NEEDED", True):
-            self.assertIn("no way out for buy, sell", self.wrong())
+        self.assertIn("no way out for buy, sell", self.wrong())
 
     def test_no_hand_written_address_and_no_unknown_link(self):
         self.craft["sell"] = "See https://example.com and {link:nowhere|this}."
