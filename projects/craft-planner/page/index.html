@@ -143,6 +143,7 @@ function counter(c) { const n = mine[c.id]?.made || 0, t = target(c), off = read
     + (c.rounds ? `<span class="${rounds >= c.rounds ? "over" : ""}">Rounds: ${rounds} of ${esc(c.rounds)} at most</span>${plus(1, "+1", "round")}${plus(10, "+10", "round")}` : ""); }
 // Too few bases for sale: how many there were, then a smaller craft or a later try. What was short is saved for whoever writes the crafts.
 const lacks = c => { const s = mine[c.id]?.short?.at(-1); return s && hours(s.at) < 24 ? `Only ${s.got} of ${s.wanted} bases for sale on ${esc(when(s.at))}.` : ""; };
+const undone = (id, before) => save(id, { off: false, again: "", short: [], rounds: 0, ...(before || { on: false, ended: null, log: [] }) });
 const LATER = 4; // hours until a craft without bases is offered again
 const shortButton = c => bases(c).length ? `<button data-do="lacks" data-id="${esc(c.id)}" aria-expanded="${lacking === c.id}" ${ready ? "" : "disabled"}>Not enough bases</button>` : "";
 const shortPanel = c => lacking !== c.id ? "" : `<div class="panel"><strong>How many did you get?</strong>${bases(c).map(b => `<p><label><input class="few" inputmode="numeric" id="lack-${esc(b.id)}" value="${have(c, "b:" + b.id)}"> of ${wanted(c, "b:" + b.id)}: ${esc(b.name)}</label></p>`).join("")}
@@ -153,7 +154,7 @@ function short(c, later) { const got = bases(c).map(b => ({ b, key: "b:" + b.id,
   const now = { ...m, got: { ...Object.fromEntries(Object.keys(was).map(k => [k, have(c, k)])), ...Object.fromEntries(got.map(({ key, n }) => [key, n])) },
     short: [...(mine[c.id]?.short || []), ...got.filter(({ key, n }) => n < wanted(c, key)).map(({ b, key, n }) => ({ at, base: b.id, got: n, wanted: wanted(c, key), most: b.most }))].slice(-20) };
   lacking = ""; settled = null; save(c.id, later ? { ...now, on: false, off: true, ended: at, top: "", again: new Date(Date.now() + LATER * 36e5).toISOString() } : { ...now, count });
-  offer(later ? `${c.name} comes back in ${LATER} hours` : `${c.name}: now ${count} ${unit(c) === "tries" ? "tries" : "to make"}`, () => save(c.id, before || { on: false, ended: null, log: [] })); }
+  offer(later ? `${c.name} comes back in ${LATER} hours` : `${c.name}: now ${count} ${unit(c) === "tries" ? "tries" : "to make"}`, () => undone(c.id, before)); }
 const priceOf = t => { const m = /^\s*(?:about |try )?(\d+(?:\.\d+)?)(?: (?:to|or) [\d.]+)?\s*(div|chaos)/i.exec(t || ""); return m ? { amount: +m[1], unit: m[2].toLowerCase() === "div" ? "divine" : "chaos" } : null; };
 function resultPanel(c) { if (listing !== c.id) return ""; const at = c.prices ? c.prices.head.findIndex(h => /list at/i.test(h)) : -1;
   const rows = at < 0 ? [] : c.prices.rows.map(r => [r[0], priceOf(r[at])]);
@@ -313,7 +314,7 @@ document.addEventListener("click", e => {
   if (act === "first") { save(id, { ...m, top: new Date().toISOString() }); settled = null; draw(); scrollTo(0, 0); }
   if (act === "skip" || (act === "done" && so)) { const before = structuredClone(mine[id] || null), now = new Date().toISOString(); settled = null; listing = "";
     save(id, act === "skip" ? { ...m, on: false, off: true, again: "", ended: now, top: "" } : { on: false, off: false, again: "", ended: now, top: "", made: 0, rounds: 0, got: {}, count: 0, log: [...(mine[id]?.log || []), { at: now, name: c.name, made: so, unit: unit(c) }].slice(-50) });
-    offer(`${c.name} ${act === "done" ? "is done" : "is put off"}`, () => save(id, before || { on: false, ended: null, log: [] })); }
+    offer(`${c.name} ${act === "done" ? "is done" : "is put off"}`, () => undone(id, before)); }
 });
 $("toast").addEventListener("click", e => { if (!e.target.closest("[data-undo]") || !lastDone) return; const undo = lastDone; lastDone = null; $("toast").hidden = true; undo(); });
 document.addEventListener("change", e => { const t = e.target;
