@@ -89,8 +89,8 @@ Set it up (Windows or Linux, once):
 
 1. `python tools/browsed.py setup`. With `--share <address of a private Git repository>` the listings are also pushed there every five
    minutes while Firefox is open. Other machines fetch them when a price or craft job starts, if a clone of it lies beside the checkout.
-2. Normal Firefox keeps only add-ons signed by Mozilla. The owner signs in at https://addons.mozilla.org/developers/addon/submit/unlisted
-   ("On your own" means it isn't listed publicly), uploads the zip that step 1 names and downloads the signed file; opening it installs it.
+2. Normal Firefox keeps only add-ons signed by Mozilla. The owner signs in at https://addons.mozilla.org/en-US/developers/addon/submit/agreement,
+   accepts the agreement, picks "On your own" (not listed publicly), uploads the zip that step 1 names and downloads the signed file; opening it installs it.
    To try it without signing: `about:debugging`, This Firefox, Load Temporary Add-on. That lasts until Firefox closes.
 3. Look at any trade search, then `python tools/browsed.py show`.
 
