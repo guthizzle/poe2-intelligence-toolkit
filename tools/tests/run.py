@@ -74,6 +74,7 @@ SUITES = [
     ("craft planner", "quick", "unittest", "tools/tests/test_craft_plan.py"),
     ("craft routes", "quick", "unittest", "tools/tests/test_craft_routes.py"),
     ("craft batches", "quick", "unittest", "tools/tests/test_craft_batches.py"),
+    ("craft document", "quick", "unittest", "tools/tests/test_craft_doc.py"),
     ("own listings", "quick", "unittest", "tools/tests/test_my_listings.py"),
     ("sale pace", "quick", "unittest", "tools/tests/test_sale_pace.py"),
     ("small wrong answers", "quick", "unittest", "tools/tests/test_wrong_answers.py"),

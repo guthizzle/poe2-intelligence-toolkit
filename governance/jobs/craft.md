@@ -11,6 +11,7 @@
 | `python tools/craft_plan.py "<base>" --ilvl 81 --start magic --has "<mod>" --do "<step>" --want "<mod>"` | Any other recipe: chance, cost, and the price of buying the item instead | No desecration or corruption. Misses count as worth nothing unless `--worth "<mods> = <price>"` says what they sell for. An unknown weight gives "unknown" |
 | `python tools/craft_routes.py "<base>" --ilvl 82 --key "<mod>" --want "<mod>" --white <div> --magic <price> --fractured <price> --ask <price>` | The standard routes side by side at every orb tier: Chaos, fracture, Chaos; Perfect Transmute and Augment, then craft or fracture; a bought fractured base; Chaos alone | No omens, essences or desecration inside a route. `--weights-from` borrows odds when a base has none published: say so |
 | `python tools/craft_batches.py plan\|done\|sold\|show` | Real results beside the prediction, per batch, and the real share of the ask that sales bring | Knows only what the seller reports. A listing that is gone is not a sale |
+| `python tools/craft_doc.py build --out <folder>` | The owner's craft steps document, made from `crafting/steps.json` in the private folder, with every trade link and material price | Doesn't judge a craft: put it in the list once it is checked. Doesn't import the document: see below |
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether a craft can be made at all: materials, item level, mods | No odds and no prices. An unknown limit is not refused |
 | `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Weights are estimated or unknown for many bases, and it says so |
 | `research/curated/crafting/INDEX.md` | What each orb, essence, omen and bone does | Not prices |
@@ -36,6 +37,19 @@
   few people buy it (owner, 2026-12-23), but no batch goes over the size `pace` gives.
 - An estimated weight or a sale price with few listings makes the whole result an estimate: say so.
 - A modifier must be in the base's pool, and the finished item must pass `tools/affix_check.py`.
+
+## The craft steps document
+
+Never edit it by hand and never paste a link into it (owner, 2026-12-26). Change `crafting/steps.json` in the private folder
+(`craft_doc.py template` prints an empty craft), then:
+
+1. `python tools/craft_doc.py build --out <private folder>/crafting/doc`. When it refuses, fix the list, not the document.
+2. Import each .docx over its own tab: upload it as an asset of the document, record it as a blob, make a new prose node from the
+   blob (`"as": "docx"`) and point the tab at that node. Nothing is retyped, so no link can be lost or changed. Then link each
+   craft's name in the first table to its heading: links inside the document don't survive the import.
+3. Save the document as .docx or text and run `python tools/craft_doc.py check <copy>`: every link present, no others.
+
+A craft that ends gets `"status": "old"` and a `"why"`; one that waits for a sale gets `"wait"` and a `"wait_for"`.
 
 ## Save what you learned
 
