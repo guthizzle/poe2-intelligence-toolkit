@@ -86,7 +86,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `exchange_feed.py`: what currency and materials really sold for
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares
-- `my_listings.py`: what you have for sale
+- `my_listings.py`: what you have for sale, and the listings on your craft planner page
 - `sold.py`: what your rares really sold for
 - `trade_link.py`: a trade site link for one item
 - `trade_service.py`: books and counts live trade searches; off unless you allow them

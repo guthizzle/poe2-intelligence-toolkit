@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """The seller's own items: what is being made, what is for sale at what price and for how long, and what became of the rest.
 
-  python tools/my_listings.py save <file>        keep a copy of the My listings page's list. The file: the page's `listings`
-        collection, a JSON object per line, as the artifact tool db_list writes it with as_file
-  python tools/my_listings.py show [--state listed|making|check|unseen|sold|removed|all] [--crafts]        the newest saved list,
+  python tools/my_listings.py save <file>        keep a copy of what the seller put on the page. The file: the planner page's `items` (or
+        the older page's `listings`) collection, a JSON object per line, as the artifact tool db_list writes it with as_file
+  python tools/my_listings.py show [--state listed|waiting|making|check|unseen|sold|removed|all] [--crafts]        the newest saved list,
         dearest first; --crafts: only what the seller made, in every state
+  python tools/my_listings.py check <notes.md>        after a read of the seller's own listings and sales: gives them to the Listings view of the
+        craft planner page (projects/craft-planner/README.md). The file, named <YYYYMMDD>T<HHMM>Z-....md, holds a "## Live" and a "## Sold"
+        list, a "- " line per item, whose headings name the columns: "## Live, 34: price ; listed since ; base ; item level ; stats ; mods"
+        and "## Sold: time UTC ; item ; price ; mods"
+  python tools/my_listings.py advise <id, or part of the name> "14 divine" --why "..." [--after 2026-12-27T00:00Z]        the price to
+        tell the seller, shown on the page beside the item. For an item waiting for a price: its id in the page's `items` collection
+  python tools/my_listings.py now        what the page shows from the last check: each item's id, price, advice
   python tools/my_listings.py item <number or part of the name>        one item's own text, as the game copied it. What such items ask:
         python tools/my_listings.py item 3 | python tools/listings.py value --item -
 
@@ -15,16 +22,19 @@ only the seller's own mark or their sales history says that. A cost is what the 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
+import sold  # noqa: E402
 from prices import Book  # noqa: E402
 
-STATES = ["listed", "making", "check", "unseen", "sold", "removed"]
+STATES = ["listed", "waiting", "making", "check", "unseen", "sold", "removed"]
 UNIT = {"divine": "d", "chaos": "c", "exalted": "e"}
 NEEDED = ("name", "text", "state", "first", "seen", "prices", "count")
 OLD = timedelta(hours=24)  # after this the list may no longer be what is for sale
@@ -45,10 +55,10 @@ def read(text: str) -> list[dict]:
         except (ValueError, KeyError, TypeError):
             raise SystemExit(f"line {n} isn't a document of the page (an object with id and data)") from None
         lacks = [k for k in NEEDED if k not in row]
-        if lacks or row["state"] not in STATES:
+        if lacks or row["state"] not in (*STATES, "gone"):
             raise SystemExit(f"line {n} isn't a listing: " + (f"no {', '.join(lacks)}" if lacks else f"state {row['state']!r}"))
         rows.append(row)
-    return rows
+    return [r for r in rows if r["state"] != "gone"]  # what the seller took off the page
 
 
 def newest() -> tuple[datetime, list[dict]]:
@@ -99,7 +109,7 @@ def cmd_show(a) -> None:
     picked = [x for x in ordered(rows, book) if state in ("all", x[1]["state"]) and (x[1].get("craft") or not a.crafts)]
     for n, r, d in picked:
         days = ((when(r["ended"]) if r.get("ended") else now) - when(r["first"])).total_seconds() / 86400
-        up = "           " if r["state"] in ("making", "check") or r.get("loose") else f"{days:5.1f} days "
+        up = "           " if r["state"] in ("making", "check", "waiting") or r.get("loose") else f"{days:5.1f} days "
         ask = "no price" if not r.get("price") else r["price"]["text"] + (" (typed in)" if r["price"].get("typed") else "")
         print(f"{n:3}  {'' if d is None else f'{d:.2f} div':>11}  {ask:22} {r['state']:8} {up} {r['name']}"
               + (f", {r['base']}" if r.get("base") else "") + (f"  x{r['count']}" if r["count"] > 1 else ""))
@@ -133,12 +143,167 @@ def cmd_item(a) -> None:
     print(hits[0]["text"])
 
 
+# --- what a check found, for the page ---
+
+AMOUNT = re.compile(r"^~?\s*(?:b/o\s+)?(\d+(?:\.\d+)?)\s+([a-z][a-z' -]*)$", re.I)
+KEPT_SALES, ADVICE_LASTS = 300, timedelta(days=3)
+
+
+def money(text: str) -> dict:
+    """"14 divine" as the page keeps a price."""
+    m = AMOUNT.match(text.strip())
+    if not m:
+        raise SystemExit(f"{text!r} isn't a price like 14 divine")
+    unit = m[2].strip().lower()
+    return {"text": f"{m[1]} {unit}", "amount": float(m[1]), "unit": unit}
+
+
+def stamp(at: datetime) -> str:
+    return at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def day_time(text: str, at: datetime) -> str:
+    """"12-26T15:10" of the notes with the year of the check, or of the year before for a December read in January."""
+    if re.fullmatch(r"\d\d:\d\d", text.strip()):  # a time alone is the last such time before the check
+        found = datetime.combine(at.date(), datetime.strptime(text.strip(), "%H:%M").time(), timezone.utc)
+        return stamp(found if found <= at else found - timedelta(days=1))
+    found = datetime.strptime(f"{at.year}-{text.strip().rstrip('Z')}", "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+    return stamp(found if found <= at + timedelta(days=1) else found.replace(year=at.year - 1))
+
+
+def lists_of(text: str) -> dict[str, list[dict]]:
+    """{"live": rows, "sold": rows}: each "- " line under its heading, cut at the columns the heading names."""
+    out: dict[str, list[dict]] = {}
+    name, columns = "", []
+    for line in text.splitlines():
+        if line.startswith("## "):
+            head = re.match(r"## (Live|Sold)\b[^:]*:\s*(.+;.+)$", line)
+            name, columns = (head[1].lower(), [c.split("(")[0].strip().lower() for c in head[2].split(";")]) if head else ("", [])
+            if name:
+                out.setdefault(name, [])
+        elif name and line.startswith("- "):
+            cells = [c.strip() for c in line[2:].split(" ; ", len(columns) - 1)]
+            cells = [c.rstrip(";").strip() for c in cells] + [""] * (len(columns) - len(cells))
+            out[name].append(dict(zip(columns, cells)))
+    return out
+
+
+def item_id(row: dict, taken: set[str]) -> str:
+    """The same for the same item in every check: its base, level and modifiers, without tiers, runes and price."""
+    mods = sorted(re.sub(r"\s*\{[^}]*\}", "", m).strip() for m in row["mods"].split(" | ") if not m.startswith("R:"))
+    first = "live-" + hashlib.sha256(json.dumps([row["base"], row["item level"], mods]).encode()).hexdigest()[:14]
+    n, found = 1, first
+    while found in taken:
+        n += 1
+        found = f"{first}-{n}"
+    taken.add(found)
+    return found
+
+
+def kinds(text: str) -> list[str]:
+    """"fractured: a / b | explicit: c" as ["F:a", "F:b", "c"], the way the Live list writes them."""
+    out = []
+    for part in text.split(" | "):
+        kind, _, mods = part.partition(": ")
+        letter = {"explicit": "", "rune": "R:", "implicit": "I:", "fractured": "F:", "crafted": "C:", "desecrated": "D:", "enchant": "E:"}.get(kind)
+        out += [letter + m.strip() for m in mods.split(" / ")] if letter is not None else [part] if part else []
+    return out
+
+
+def merged(before: dict, text: str, at: datetime, history: list[dict] = ()) -> dict:
+    """The page's file after one more check. An item keeps its first time and the prices it had; one that is gone is just gone.
+    history: the sales saved by tools/sold.py."""
+    now, found, taken = stamp(at), lists_of(text), set()
+    if "live" not in found:
+        raise SystemExit('no "## Live" list with its columns (price ; base ; item level ; stats ; mods) in that file')
+    if before.get("read_at", "") > now:
+        raise SystemExit(f"the page already has a newer check, of {before['read_at']}")
+    old, items = {i["id"]: i for i in before.get("items", [])}, []
+    for row in found["live"]:
+        row = {"mods": "", "stats": "", **row}
+        if not {"price", "base", "item level"} <= set(row):
+            raise SystemExit("the Live list needs the columns price, base and item level")
+        price = money(row["price"].split("(")[0])
+        key = item_id(row, taken)
+        was = old.get(key, {})
+        since = day_time(row["listed since"], at) if row.get("listed since") else was.get("first", now)
+        prices = was.get("prices", [])
+        if not prices or prices[-1]["text"] != price["text"]:
+            prices = [*prices, {"at": now if prices else since, "text": price["text"]}]
+        items.append({"id": key, "base": row["base"], "ilvl": int(row["item level"] or 0), "stats": row["stats"], "price": price, "first": min(since, was.get("first", since)),
+                      "prices": prices, "mods": [m.strip() for m in row["mods"].split(" | ") if m.strip()]})
+    sales = {s["id"]: s for s in before.get("sold", [])}
+    read = [(day_time(r["time utc" if "time utc" in r else "time"], at), r["item"], r["price"], kinds(r.get("mods", ""))) for r in found.get("sold", [])]
+    for time, name, price, mods in [*read, *((r["time"], f"{r['name']} {r['base']}".strip(), r["price"], r["mods"]) for r in history if r["time"] <= now)]:
+        if not AMOUNT.match(price or ""):
+            continue
+        key = "sale-" + hashlib.sha256(f"{time} {name} {money(price)['text']}".encode()).hexdigest()[:14]
+        sales.setdefault(key, {"id": key, "at": time, "item": name, "price": money(price), "mods": mods})
+    advice = {k: a for k, a in before.get("advice", {}).items() if at - when(a["at"]) < ADVICE_LASTS and (k in taken or not k.startswith("live-"))}
+    return {"read_at": now, "items": items, "sold": sorted(sales.values(), key=lambda x: x["at"], reverse=True)[:KEPT_SALES], "advice": advice}
+
+
+def page_file() -> Path:
+    return folder() / "page.json"
+
+
+def on_page() -> dict:
+    return json.loads(page_file().read_text(encoding="utf-8")) if page_file().exists() else {}
+
+
+def keep_page(page: dict) -> None:
+    page_file().parent.mkdir(parents=True, exist_ok=True)
+    page_file().write_text(json.dumps(page, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+
+
+def cmd_check(a) -> None:
+    file = Path(a.file)
+    try:
+        at = datetime.strptime(file.name[:14], "%Y%m%dT%H%MZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise SystemExit("name the file by the time of the read, like 20261226T1650Z-sales-and-live.md") from None
+    before = on_page()
+    page = merged(before, file.read_text(encoding="utf-8"), at, sold.saved())
+    gone = {i["id"] for i in before.get("items", [])} - {i["id"] for i in page["items"]}
+    keep_page(page)
+    print(f"the page has {len(page['items'])} items on sale and {len(page['sold'])} sales, read {page['read_at']}. {len(gone)} from the last check are no longer listed.")
+    print("Next: price what waits (db_list the page's `items`, state waiting) and tell the page with `my_listings.py advise`.")
+
+
+def cmd_advise(a) -> None:
+    page = on_page()
+    if not page:
+        raise SystemExit("no check on the page yet")
+    hits = [i["id"] for i in page["items"] if a.which == i["id"]] or [i["id"] for i in page["items"] if a.which.lower() in f"{i['base']} {i['price']['text']}".lower()]
+    if not hits and re.fullmatch(r"i[0-9a-z]{5,14}", a.which):
+        hits = [a.which]  # an item only the page knows
+    if len(hits) != 1:
+        raise SystemExit(f"{len(hits)} items match {a.which!r}: use an id from `my_listings.py now`, or from the page's `items` collection")
+    page["advice"][hits[0]] = {"price": money(a.price), "why": a.why, "at": stamp(datetime.now(timezone.utc)), **({"after": stamp(when(a.after))} if a.after else {})}
+    keep_page(page)
+    print(f"the page shows {a.price} beside {hits[0]}" + (f" from {a.after}" if a.after else ""))
+
+
+def cmd_now(a) -> None:
+    page = on_page()
+    for i in page.get("items", []):
+        said = page["advice"].get(i["id"])
+        print(f"{i['id']}  {i['price']['text']:12} {i['base']}, item level {i['ilvl']}, since {i['prices'][-1]['at']}" + (f"  ADVICE {said['price']['text']}: {said['why']}" if said else ""))
+    for k in page.get("advice", {}):
+        if not k.startswith("live-"):
+            print(f"{k}  waiting for a price  ADVICE {page['advice'][k]['price']['text']}")
+    print(f"{len(page.get('items', []))} items, {len(page.get('sold', []))} sales, read {page.get('read_at', 'never')}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("save"); p.add_argument("file"); p.set_defaults(f=cmd_save)
     p = sub.add_parser("show"); p.add_argument("--state", choices=[*STATES, "all"], help="listed, unless --crafts is given"); p.add_argument("--crafts", action="store_true"); p.set_defaults(f=cmd_show)
     p = sub.add_parser("item"); p.add_argument("which"); p.set_defaults(f=cmd_item)
+    p = sub.add_parser("check"); p.add_argument("file"); p.set_defaults(f=cmd_check)
+    p = sub.add_parser("advise"); p.add_argument("which"); p.add_argument("price"); p.add_argument("--why", required=True); p.add_argument("--after", help="show it from this time on, UTC"); p.set_defaults(f=cmd_advise)
+    p = sub.add_parser("now"); p.set_defaults(f=cmd_now)
     a = ap.parse_args()
     a.f(a)
 

@@ -41,7 +41,7 @@ class MyListings(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        for target, name, new in ((ml.paths, "data_dir", lambda: self.dir / "private"), (ml, "Book", FakeBook)):
+        for target, name, new in ((ml.paths, "data_dir", lambda: self.dir / "private"), (ml, "Book", FakeBook), (ml.sold, "saved", list)):
             p = mock.patch.object(target, name, new)
             p.start()
             self.addCleanup(p.stop)
@@ -72,6 +72,48 @@ class MyListings(unittest.TestCase):
         self.assertIn("Went Fast", sold)
         self.assertNotIn("Not There", sold)
         self.assertIn("1.0 days", sold)
+
+    def check(self, at: str, live: str, sold: str = "", columns: str = "price (before) ; base ; item level ; stats ; mods") -> str:
+        f = self.dir / f"{at}-sales-and-live.md"
+        f.write_text(f"# Read\n\n## Sold: time UTC ; item ; price ; mods\n{sold}\n\n## Live, 9: {columns}\n{live}\n\n## Told\n- 5 divine ; Not A Row ; 1 ; ;\n", encoding="utf-8")
+        return self.run_it("check", str(f))
+
+    def page(self) -> dict:
+        return json.loads(ml.page_file().read_text(encoding="utf-8"))
+
+    def test_an_item_keeps_its_id_and_prices_from_check_to_check(self):
+        self.check("20261230T1000Z", "- 30 divine ; 12-29T23:00 ; Oak Staff ; 80 ; +4 to Level of all Skills {S2} | R:A rune", columns="price ; listed since ; base ; item level ; mods")
+        out = self.check("20261231T1000Z", "- 25 divine (30 divine) ; Oak Staff ; 80 ; pdps=1 ; +4 to Level of all Skills {S1}\n- 25 divine ; Oak Staff ; 80 ; ; +4 to Level of all Skills")
+        first, twin = self.page()["items"]
+        self.assertEqual([p["text"] for p in first["prices"]], ["30 divine", "25 divine"])
+        self.assertEqual((first["first"], first["price"]["amount"], first["stats"]), ("2026-12-29T23:00Z", 25.0, "pdps=1"))
+        self.assertNotEqual(first["id"], twin["id"])
+        self.assertIn("2 items on sale and 0 sales", out)
+
+    def test_a_missing_item_is_not_a_sale_and_a_sale_counts_once(self):
+        self.check("20261230T1000Z", "- 3 chaos ; Oak Staff ; 80 ; ; a\n- 2 chaos ; Ash Staff ; 80 ; ; b", "- 09:30 ; Dire Song Elm Staff ; 4 divine ; fractured: x / y | explicit: z")
+        out = self.check("20261230T1200Z", "- 3 chaos ; Oak Staff ; 80 ; ; a", "- 12-30T09:30 ; Dire Song Elm Staff ; 4 divine ; fractured: x / y | explicit: z")
+        self.assertIn("1 from the last check are no longer listed", out)
+        self.assertEqual([(s["item"], s["at"], s["mods"]) for s in self.page()["sold"]], [("Dire Song Elm Staff", "2026-12-30T09:30Z", ["F:x", "F:y", "z"])])
+
+    def test_an_older_check_or_one_without_a_list_changes_nothing(self):
+        self.check("20261230T1000Z", "- 3 chaos ; Oak Staff ; 80 ; ; a")
+        before = self.page()
+        with self.assertRaises(SystemExit):
+            self.check("20261229T1000Z", "- 9 chaos ; Oak Staff ; 80 ; ; a")
+        with self.assertRaises(SystemExit):
+            self.check("20261231T1000Z", "- 9 chaos ; Oak Staff", columns="price ; base")
+        self.assertEqual(self.page(), before)
+
+    def test_advice_stands_beside_one_item(self):
+        self.check("20261230T1000Z", "- 3 chaos ; Oak Staff ; 80 ; ; a\n- 2 chaos ; Oak Bow ; 80 ; ; b")
+        self.run_it("advise", "oak bow", "1 chaos", "--why", "slow", "--after", "2026-12-31T00:00Z")
+        self.run_it("advise", "iabc123", "4 divine", "--why", "like ones")
+        self.assertIn("ADVICE 1 chaos: slow", self.run_it("now"))
+        self.assertEqual(self.page()["advice"]["iabc123"]["price"]["amount"], 4.0)
+        for wrong in (("oak", "1 chaos"), ("oak bow", "cheap")):
+            with self.assertRaises(SystemExit):
+                self.run_it("advise", *wrong, "--why", "x")
 
     def test_a_number_names_the_same_item_in_item(self):
         self.save(doc("Still Up", price="1 divine"), doc("Not There", "unseen", "2 divine"))

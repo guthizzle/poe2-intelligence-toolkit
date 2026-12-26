@@ -95,7 +95,7 @@ class CraftDoc(unittest.TestCase):
         row = self.craft["buy"][0]
         self.assertEqual(json.loads(page["links"]["short-name/base"]["for"]), [row["search"], row["most"]])
         self.assertEqual((page["kinds"], page["sold_at"]), ({"short-name": "Quarterstaves"}, "1970-01-01T00:00Z"))
-        self.assertEqual(set(page["sold"]), {"Greater Exalted Orb", "Sanguine Iron"})
+        self.assertEqual(set(page["sold"]), {"Greater Exalted Orb", "Sanguine Iron", "Exalted Orb"})  # the last for prices the page turns into divines
 
     def test_an_impossible_modifier_makes_no_document(self):
         self.craft["buy"][0]["search"]["mod"] = ["135% increased Nonsense"]

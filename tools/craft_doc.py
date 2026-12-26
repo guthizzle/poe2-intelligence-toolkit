@@ -384,7 +384,7 @@ def page_data(plan: dict, sold: dict[str, float], end: int) -> dict:
     crafts = [c for c in plan["crafts"] if c["status"] in WORDS]
     links = {f"{c['id']}/{r['id']}": {"for": same([r["search"], r.get("most", "")]), "url": r["link"], "asks": describe(r["search"])}
              for c in crafts for r in c.get("buy", []) + c.get("searches", [])}
-    used = {m["name"] for c in crafts for m in c.get("materials", [])}
+    used = {m["name"] for c in crafts for m in c.get("materials", [])} | ({"Chaos Orb", "Exalted Orb"} & set(sold))  # the two for prices in divines
     used |= {n.strip() for c in crafts for t in texts(c) for m in TOKEN.finditer(t) if m[5] for n in m[5].split(" + ")}
     found = {}
     for c in crafts:

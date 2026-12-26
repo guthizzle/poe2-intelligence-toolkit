@@ -57,6 +57,11 @@
 - Fewer than three true matches: start near the top of the likely range and give steps down. Never cut a price hard on a guess.
 - Give each price with its matches and how sure it is. Asks don't show how fast something sells.
 
+## After every read of the owner's own listings
+
+`python tools/my_listings.py check <notes.md>` puts it on their craft planner page (format: `--help`). Price what waits there (the page's `items`,
+state `waiting`), and give every price you tell them, also a cut, with `advise`.
+
 ## Save what you learned
 
 Prices are dated rows, never overwritten: `python tools/prices.py add <file>`. Saved listings are kept by `listings.py`. The
