@@ -560,7 +560,7 @@ def movements(items: list[dict]) -> list[dict]:
     runs: dict[str, dict[datetime, dict]] = {}
     for i in items:
         for o in i["looks"]:
-            if o["state"] == "listed" and o["div"] is not None:
+            if o["state"] == "listed" and o["search"] != "browsed" and o["div"] is not None:  # browsing is no search that ran twice
                 run = runs.setdefault(o["search"], {}).setdefault(o["time"], {"limits": o["limits"], "asks": {}})
                 run["asks"][i["id"]] = o["div"]
     out = []
@@ -698,7 +698,7 @@ def cmd_add(a) -> None:
             sys.exit(f"{a.dump} line {n}: {'; '.join(bad)}. Nothing was saved")
         key = row["time"], row["id"]
         if key in known:
-            differs = clash(known[key], row)
+            differs = known[key]["source"] != "browsed" and clash(known[key], row)  # tools/browsed.py saw it in the same minute
             if differs:
                 sys.exit(f"{a.dump} line {n}: {row['id'][:12]} at {row['time']} already has another {differs}. Nothing was saved")
             skipped += 1

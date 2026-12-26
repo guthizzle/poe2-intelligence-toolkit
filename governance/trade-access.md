@@ -74,6 +74,29 @@ Only when the owner has said yes to installing it.
 **Update:** run `init` again with the same `--db` (the ledger is kept), reload the extension, restart the service.
 **Remove:** delete the shortcut and the extension. The ledger stays until its owner deletes it.
 
+## Listings the owner looks at (Firefox add-on)
+
+The add-on in `tools/listing_addon` saves every item listing the trade page loads in the owner's own Firefox, straight into the saved
+listings that `listings.py` and `item_value.py` price from (decision 0034). It copies replies the page received anyway: it never
+searches, scrolls, clicks or refreshes, so it uses none of the site's limits and nothing of the 200. Its requests aren't in the ledger.
+
+- One listing is saved once. A new price is added to its history, and "still there" at most once a day.
+- Seller names are never stored, nor what was searched. The owner's own listings are left out while they are signed in.
+- Currency exchange offers aren't saved: the official feed covers those.
+- With the toolkit's program missing or failing, the button shows "!" and listings wait in Firefox until it works again.
+
+Set it up (Windows or Linux, once):
+
+1. `python tools/browsed.py setup`. With `--share <address of a private Git repository>` the listings are also pushed there every five
+   minutes while Firefox is open. Other machines fetch them when a price or craft job starts, if a clone of it lies beside the checkout.
+2. Normal Firefox keeps only add-ons signed by Mozilla. The owner signs in at https://addons.mozilla.org/developers/addon/submit/unlisted
+   ("On your own" means it isn't listed publicly), uploads the zip that step 1 names and downloads the signed file; opening it installs it.
+   To try it without signing: `about:debugging`, This Firefox, Load Temporary Add-on. That lasts until Firefox closes.
+3. Look at any trade search, then `python tools/browsed.py show`.
+
+A change to `tools/browsed.py` needs only a Firefox restart. A change to the add-on needs a higher version in its manifest and signing again.
+**Remove:** remove the add-on in Firefox. Saved listings stay.
+
 ## Backups and repair
 
 The service copies the ledger to `backups/` beside it at start and daily, and keeps 14. If the file is lost or damaged,
@@ -82,7 +105,7 @@ requests made since the backup are unknown. Never start an empty ledger instead.
 
 ## What it can't do
 
-- It can't see searches from another device or browser, such as an owner who trades in Firefox. The site's own count is the
+- It can't see searches from another device or browser, such as an owner who trades in Firefox (the add-on there saves listings but counts nothing). The site's own count is the
   check on that, and it is only read with a visit's first reply.
 - It can't stop someone who opens a trade page or writes their own request. `tools/check.py` refuses such code in this
   repository, and a hook (`tools/trade_paths.py`) blocks such commands where the repository's hooks are loaded.

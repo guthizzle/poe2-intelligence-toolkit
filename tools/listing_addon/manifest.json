@@ -1,0 +1,17 @@
+{
+  "manifest_version": 2,
+  "name": "PoE2 toolkit: listing saver",
+  "version": "1.0",
+  "description": "Saves the trade listings you look at to the PoE2 toolkit on this computer. It sends nothing to the trade site and keeps no seller names.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "listing-saver@poe2-toolkit.invalid",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["websiteContent"] }
+    }
+  },
+  "permissions": ["nativeMessaging", "storage", "unlimitedStorage", "webRequest", "webRequestBlocking", "https://www.pathofexile.com/*"],
+  "background": { "scripts": ["background.js"] },
+  "content_scripts": [{ "matches": ["https://www.pathofexile.com/trade2*"], "js": ["account.js"] }],
+  "browser_action": { "default_title": "Listing saver", "default_popup": "popup.html" }
+}

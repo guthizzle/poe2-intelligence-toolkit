@@ -39,3 +39,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0031 | [0031-saved-records-in-a-database.md](0031-saved-records-in-a-database.md) | accepted | db/records.sqlite reads in every save of the private folder; a changed or vanished row is kept and reported. |
 | 0032 | [0032-library-holds-what-changes-play.md](0032-library-holds-what-changes-play.md) | accepted | A finding goes in the library only if it changes what an agent would build, craft, price or play. |
 | 0033 | [0033-rares-get-a-reasoned-estimate.md](0033-rares-get-a-reasoned-estimate.md) | accepted | A rare is priced from several factors; what is missing is named, and an agent may change one with evidence. |
+| 0034 | [0034-listings-the-owner-browses.md](0034-listings-the-owner-browses.md) | working | Listings the owner sees in Firefox are saved once each, with price history and no seller names; it sends nothing. |

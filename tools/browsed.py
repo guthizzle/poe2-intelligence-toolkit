@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Saves the trade listings the owner looks at in Firefox, each once, straight into the saved listings (tools/listings.py).
+
+  python tools/browsed.py setup [--share <address of a private Git repository>]
+        once per computer: lets the Firefox add-on (tools/listing_addon) start this program, and packs the add-on for installing
+        --share also pushes the listings there every few minutes, so that other machines can `collect` them
+  python tools/browsed.py show
+        how many listings were saved, by day, and when the last one was
+  python tools/browsed.py collect
+        copies what another computer shared into this copy's private folder. `task.py start price` and `craft` do it by themselves
+  python tools/browsed.py host
+        what Firefox runs; not for people
+
+One listing is one listing: seen again with the same price and item it adds nothing, except one "still there" a day. A new price or a
+changed item is a new row under the same id, so the price history stays. Seller names never get here. How it works, and how to
+install the add-on: governance/trade-access.md. Stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import struct
+import sys
+import threading
+import time
+import zipfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import listings
+import paths
+import prices
+import toolkit
+import trade_rows
+
+NAME = "poe2_toolkit_listings"
+ADDON = Path(__file__).resolve().parent / "listing_addon"
+ADDON_ID = json.loads((ADDON / "manifest.json").read_text(encoding="utf-8"))["browser_specific_settings"]["gecko"]["id"]
+FILE = "listings.browsed.tsv"     # one a day, beside the days' other listings
+SHARED = "trade/browsed"          # where they lie in the shared repository
+SOURCE = "browsed"
+REMEMBER = 14                     # days a listing is known again; after that it is written in full once more
+STILL = timedelta(hours=24)
+PUSH_EVERY = 300                  # seconds
+ITEM = ("base", "ilvl", "stats", "mods")
+DEFENCES = {"Energy Shield": "es", "Evasion Rating": "ev", "Armour": "ar"}
+
+
+def clock(t: datetime) -> str:
+    return f"{t:%Y-%m-%dT%H:%MZ}"
+
+
+# ---------------------------------------------------------------- one listing
+def shown(item: dict) -> dict[str, float]:
+    """Defences and damage per second as the item shows them. The site's own "extended" numbers are for 20% quality, and the saved
+    listings aren't (governance/jobs/price.md)."""
+    values = {trade_rows.plain(p.get("name") or ""): [str(v[0]) for v in p.get("values") or []] for p in item.get("properties") or []}
+    first = lambda name: float(re.sub(r"[^\d.]", "", (values.get(name) or ["0"])[0]) or 0)
+    hit = lambda *names: sum((int(a) + int(b)) / 2 for n in names for v in values.get(n) or [] for a, b in re.findall(r"(\d+)-(\d+)", v.replace(",", "")))
+    out = {short: first(name) for name, short in DEFENCES.items()}
+    speed = first("Attacks per Second")
+    return out | {"pdps": speed * hit("Physical Damage"),
+                  "edps": speed * hit("Elemental Damage", "Fire Damage", "Cold Damage", "Lightning Damage")}
+
+
+def row(seen: dict) -> dict:
+    """One listing from the add-on as a row of listings.tsv. Raises when it isn't understood."""
+    item = dict(seen["item"])
+    rarity = str(item.get("rarity") or "").lower()
+    item["extended"] = {k: v for k, v in (item.get("extended") or {}).items() if k in ("mods", "hashes")} | shown(item)
+    base = item.get("baseType") or item.get("typeLine") or ""
+    if rarity == "unique" and item.get("name"):
+        base = f"{item['name']}, {base}"  # so a unique never counts as a rare of its base
+    elif rarity == "magic":
+        base = item.get("typeLine") or base  # with the names of its modifiers, as the trade page shows it
+    item["baseType"], item["ilvl"] = trade_rows.plain(base), item.get("ilvl") or 0
+    out = trade_rows.row({"id": seen["id"], "item": item, "listing": {"indexed": seen["indexed"], "price": seen.get("price")}})
+    at = datetime.fromtimestamp(seen["at"] / 1000, timezone.utc)
+    out |= {"state": "listed", "time": clock(at), "search": SOURCE, "league": item.get("league") or "unknown", "source": SOURCE}
+    if bad := listings.problems(out):
+        raise ValueError("; ".join(bad))
+    return {k: str(out[k]) for k in listings.COLUMNS}
+
+
+class Saved:
+    """The listings already saved from browsing. The day files are the only truth; this remembers the last look at each listing."""
+
+    def __init__(self, folder: Path | None = None, now=lambda: datetime.now(timezone.utc)):
+        self.folder, self.now, self.last = folder or paths.prices(), now, {}
+        for path in sorted(self.folder.glob(f"20*/{FILE}")):
+            if path.parent.name >= f"{now() - timedelta(days=REMEMBER):%Y-%m-%d}":
+                for r in listings.rows_of(path, listings.COLUMNS):
+                    self._note(r)
+
+    def _note(self, r: dict) -> None:
+        old = self.last.get(r["id"])
+        self.last[r["id"]] = {**r, **({k: old[k] for k in ITEM} if old and not r["base"] else {})}
+
+    def new(self, r: dict, gone: bool) -> dict | None:
+        """The row to write for this look, or None when it says nothing new."""
+        old = self.last.get(r["id"])
+        if not old:
+            return None if gone else r
+        if r["time"] <= old["time"]:
+            return None  # the same minute, or an older look that waited in the browser
+        blank = dict.fromkeys(ITEM, "")
+        if gone:
+            return None if old["state"] == "gone" else {**r, **blank, "state": "gone", "price": "", "listed": ""}
+        if any(r[k] != old[k] for k in ITEM):
+            return {**r, "state": "still"}
+        waited = prices.when(r["time"]) - prices.when(old["time"])
+        if r["price"] != old["price"] or old["state"] == "gone" or waited >= STILL:
+            return {**r, **blank, "state": "still"}
+        return None
+
+    def add(self, looks: list[dict]) -> dict:
+        """Writes what is new, and says what became of every look."""
+        days: dict[str, list[dict]] = {}
+        unreadable = 0
+        for seen in sorted(looks, key=lambda x: x.get("at") or 0):
+            try:
+                r = self.new(row(seen), bool(seen.get("gone")))
+            except (KeyError, TypeError, ValueError, AttributeError, IndexError) as e:
+                unreadable += 1
+                print(f"not understood: {type(e).__name__}: {e}", file=sys.stderr)
+                continue
+            if r:
+                self._note(r)
+                days.setdefault(r["time"][:10], []).append(r)
+        for day, rows in days.items():
+            (self.folder / day).mkdir(parents=True, exist_ok=True)
+            listings.append(self.folder / day / FILE, listings.COLUMNS, rows)
+        saved = sum(map(len, days.values()))
+        return {"saved": saved, "unreadable": unreadable, "seen": len(looks) - saved - unreadable}
+
+
+# ---------------------------------------------------------------- sharing between computers
+def settings() -> dict:
+    local = paths.ROOT / "local" / "paths.json"
+    return json.loads(local.read_text(encoding="utf-8")) if local.exists() else {}
+
+
+def grown(new: bytes, path: Path) -> bool:
+    """Writes `new` over a file that only ever grows, if it is the longer one. Two sessions doing so at once leave the same file."""
+    old = path.read_bytes() if path.exists() else b""
+    if len(new) <= len(old) or not new.startswith(old):
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(f"part-{os.getpid()}")
+    part.write_bytes(new)
+    part.replace(path)
+    return True
+
+
+def share(clone: Path, folder: Path | None = None) -> str:
+    """Commits and pushes the day files. "" when done or nothing is new, else what failed; the next call tries again."""
+    git = lambda *a: toolkit.git("-c", "core.autocrlf=false", *a, root=clone, timeout=120)
+    if git("fetch", "-q", "origin", "main") is None:
+        return "the shared repository can't be reached"
+    if git("reset", "-q", "--hard", "FETCH_HEAD") is None:  # setup made this clone for sharing only
+        return f"{clone} can't be brought up to date"
+    for path in sorted((folder or paths.prices()).glob(f"20*/{FILE}")):
+        there = clone / SHARED / path.parent.name / FILE
+        if not grown(path.read_bytes(), there) and there.read_bytes() != path.read_bytes():
+            return f"{there} holds other rows than {path}"
+    git("add", "-A", SHARED)
+    if git("diff", "--cached", "--quiet") is not None:
+        return ""
+    if git("-c", "user.name=harness maintainer", "-c", "user.email=maintainer@example.invalid", "commit", "-q", "-m", "Add listings seen while browsing") is None:
+        return "the listings could not be committed"
+    return "" if git("push", "-q", "origin", "HEAD:main") is not None else "the push was refused"
+
+
+def collect(folder: Path | None = None, beside: Path | None = None) -> str:
+    """Copies shared listings from a clone beside this checkout into the private folder. Reads the clone's newest main, changes nothing in it."""
+    clones = sorted({p.parent.parent for p in (beside or paths.ROOT.parent).glob("*/trade/searches")})
+    new = 0
+    for clone in clones:
+        git = lambda *a: toolkit.git(*a, root=clone, timeout=60)  # noqa: B023
+        if git("fetch", "-q", "origin", "main") is None:
+            return f"listings seen while browsing: {clone.name} can't be reached, so newer ones may be missing"
+        for name in (git("ls-tree", "-r", "--name-only", "FETCH_HEAD", SHARED) or "").splitlines():
+            text = git("show", f"FETCH_HEAD:{name}")
+            if name.endswith(FILE) and text:
+                new += grown((text + "\n").encode(), (folder or paths.prices()) / Path(name).parent.name / FILE)
+    return f"listings seen while browsing: {new} day files are new or longer" if new else ""
+
+
+# ---------------------------------------------------------------- what Firefox runs
+def read(stream) -> dict | None:
+    size = stream.read(4)
+    return json.loads(stream.read(struct.unpack("@I", size)[0])) if len(size) == 4 else None
+
+
+def write(stream, message: dict) -> None:
+    data = json.dumps(message).encode()
+    stream.write(struct.pack("@I", len(data)) + data)
+    stream.flush()
+
+
+def sharing(clone: Path, stop: threading.Event) -> None:
+    while True:
+        if why := share(clone):
+            print(f"{clock(datetime.now(timezone.utc))} not shared yet: {why}", file=sys.stderr, flush=True)
+        if stop.wait(PUSH_EVERY):
+            return
+
+
+def cmd_host(a) -> None:
+    log = paths.private("logs", "browsed.log")
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if log.exists() and log.stat().st_size > 1_000_000:
+        log.replace(log.with_suffix(".old.log"))
+    sys.stderr = log.open("a", encoding="utf-8", buffering=1)
+    out, saved = sys.stdout.buffer, None
+    sys.stdout = sys.stderr  # Firefox reads the real one
+    if clone := settings().get("listings_share"):
+        threading.Thread(target=sharing, args=(Path(clone), threading.Event()), daemon=True).start()
+    while (message := read(sys.stdin.buffer)) is not None:
+        try:
+            saved = saved or Saved()
+            write(out, saved.add(message["listings"]) | {"done": [x["key"] for x in message["listings"]]})
+        except (OSError, SystemExit) as e:
+            saved = None  # read again from the files next time
+            print(f"not saved: {e}", file=sys.stderr)
+            write(out, {"error": str(e)})
+            time.sleep(1)
+
+
+def cmd_setup(a) -> None:
+    home = paths.private("browsed")
+    home.mkdir(parents=True, exist_ok=True)
+    windows = sys.platform == "win32"
+    start = home / ("host.bat" if windows else "host.sh")
+    program = Path(__file__).resolve()
+    # No version check: its notice would land in the middle of what Firefox reads
+    start.write_text(f'@set POE2_VERSION_CHECK=0\r\n@"{sys.executable}" "{program}" host\r\n' if windows else
+                     f'#!/bin/sh\nPOE2_VERSION_CHECK=0 exec "{sys.executable}" "{program}" host\n', encoding="utf-8", newline="")
+    start.chmod(0o755)
+    about = json.dumps({"name": NAME, "description": "Saves trade listings for the PoE2 toolkit", "path": str(start), "type": "stdio",
+                        "allowed_extensions": [ADDON_ID]}, indent=1)
+    if windows:
+        import winreg
+        manifest = home / f"{NAME}.json"
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Mozilla\NativeMessagingHosts\{NAME}") as key:
+            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, str(manifest))
+    else:
+        manifest = Path.home() / ".mozilla" / "native-messaging-hosts" / f"{NAME}.json"
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(about, encoding="utf-8")
+    if a.share:
+        clone = home / "shared"
+        if not clone.exists():  # of its own, with only the shared listings in it, so it never meets work in another clone
+            ok = toolkit.git("clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", "--branch", "main", a.share, str(clone), timeout=300)
+            if ok is None or toolkit.git("sparse-checkout", "set", SHARED, root=clone, timeout=120) is None:
+                sys.exit(f"{a.share} could not be cloned to {clone}")
+        local = paths.ROOT / "local" / "paths.json"
+        local.write_text(json.dumps({**settings(), "listings_share": clone.as_posix()}, indent=2) + "\n", encoding="utf-8")
+    packed = home / "listing-saver.zip"
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as z:
+        for path in sorted(ADDON.iterdir()):
+            z.write(path, path.name)
+    print(f"Firefox can start this program now.\nadd-on, ready for Mozilla to sign: {packed}\nnext steps: governance/trade-access.md")
+
+
+def cmd_show(a) -> None:
+    total, last = 0, ""
+    for path in sorted(paths.prices().glob(f"20*/{FILE}")):
+        rows = listings.rows_of(path, listings.COLUMNS)
+        new = sum(r["state"] == "listed" for r in rows)
+        total, last = total + new, max(last, *(r["time"] for r in rows))
+        print(f"{path.parent.name}: {new} new listings, {len(rows) - new} later looks")
+    print(f"{total} listings, the last look at {last}" if total else "nothing saved from browsing yet")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("setup")
+    p.add_argument("--share", help="its address, as for git clone")
+    p.set_defaults(run=cmd_setup)
+    sub.add_parser("show").set_defaults(run=cmd_show)
+    sub.add_parser("collect").set_defaults(run=lambda a: print(collect() or "nothing new"))
+    sub.add_parser("host").set_defaults(run=cmd_host)
+    # Firefox adds the manifest's path and the add-on's id
+    a, _ = ap.parse_known_args()
+    a.run(a)
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        main()

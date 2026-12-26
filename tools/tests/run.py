@@ -61,6 +61,8 @@ SUITES = [
     ("exchange feed", "quick", "unittest", "tools/tests/test_exchange_feed.py"),
     ("trade service", "quick", "unittest", "tools/tests/test_trade.py"),
     ("trade browser", "browser", "unittest", "tools/tests/test_trade_browser.py"),
+    ("listing add-on", "browser", "unittest", "tools/tests/test_listing_addon.py"),
+    ("browsed listings", "quick", "unittest", "tools/tests/test_browsed.py"),
     ("own listings page", "browser", "lines", "projects/my-listings/tests/test_my_listings_page.py"),
     ("craft planner page", "browser", "lines", "projects/craft-planner/tests/test_craft_planner_page.py"),
     ("upgrade ranking", "quick", "unittest", "tools/tests/test_ledger_value.py"),

@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Tests for tools/browsed.py: one listing once, its price history, no sellers, and sharing between computers. Made-up listings only.
+
+  python tools/tests/test_browsed.py
+"""
+from __future__ import annotations
+
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest import mock
+
+TOOLS = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(TOOLS))
+import browsed  # noqa: E402
+import listings  # noqa: E402
+import prices  # noqa: E402
+
+NOW = datetime(2026, 12, 26, 20, 0, tzinfo=timezone.utc)
+
+
+def seen(n=1, minutes=0, price=(5, "divine"), life=100, **changes) -> dict:
+    """A listing as the add-on hands it over, `minutes` after NOW."""
+    item = {"name": "Doom Crown", "typeLine": "Ancestral Tiara", "baseType": "Ancestral Tiara", "rarity": "Rare", "ilvl": 81,
+            "league": prices.LEAGUE, "corrupted": True, "sockets": [{}, {}],
+            "properties": [{"name": "[EnergyShield|Energy Shield]", "values": [["1,300", 1]]}, {"name": "[Quality]", "values": [["+10%", 1]]}],
+            "explicitMods": [f"+{life} to maximum [Life|Life]"],
+            "extended": {"es": 1500, "mods": {"explicit": [{"tier": "P1"}]}, "hashes": {"explicit": [["explicit.x", [0]]]}}}
+    return {"key": f"k{n}-{minutes}", "at": (NOW.timestamp() + 60 * minutes) * 1000, "id": f"{n:0>64}", "gone": False,
+            "indexed": "2026-12-26T18:30:12Z", "price": {"amount": price[0], "currency": price[1]} if price else None,
+            "item": item | changes.pop("item", {})} | changes
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+
+    def saved(self) -> browsed.Saved:
+        return browsed.Saved(self.dir, now=lambda: NOW)
+
+    def rows(self) -> list[dict]:
+        return [r for p in sorted(self.dir.glob(f"*/{browsed.FILE}")) for r in listings.rows_of(p, listings.COLUMNS)]
+
+
+class Rows(Case):
+    def test_a_rare_is_kept_as_the_item_shows_it(self):
+        self.assertEqual(browsed.row(seen()), {
+            "state": "listed", "time": "2026-12-26T20:00Z", "search": "browsed", "id": f"{1:0>64}", "price": "5 divine", "listed": "2026-12-26T18:30Z",
+            "base": "Ancestral Tiara", "ilvl": "81", "stats": "es=1300 sockets=2 quality=10 corrupted=1", "mods": "+100 to maximum Life {P1}",
+            "league": prices.LEAGUE, "source": "browsed"})
+
+    def test_damage_per_second(self):
+        r = browsed.row(seen(item={"properties": [{"name": "[Physical] Damage", "values": [["100-300", 1]]}, {"name": "Attacks per Second", "values": [["1.50", 0]]},
+                                                  {"name": "[Lightning] Damage", "values": [["1-99", 6]]}]}))
+        self.assertEqual(r["stats"], "pdps=300 edps=75 sockets=2 corrupted=1")
+
+    def test_a_unique_or_magic_item_never_passes_for_a_rare_of_its_base(self):
+        self.assertEqual(browsed.row(seen(item={"rarity": "Unique", "name": "Headhunter", "baseType": "Heavy Belt"}))["base"], "Headhunter, Heavy Belt")
+        self.assertEqual(browsed.row(seen(item={"rarity": "Magic", "name": "", "typeLine": "Pope's Ancestral Tiara"}))["base"], "Pope's Ancestral Tiara")
+
+    def test_no_price_and_no_level(self):
+        r = browsed.row(seen(price=None, item={"ilvl": None}))
+        self.assertEqual((r["price"], r["ilvl"]), ("", "0"))
+
+
+class Once(Case):
+    def test_the_same_listing_again_adds_nothing_also_after_a_restart(self):
+        self.assertEqual(self.saved().add([seen(1), seen(2), seen(1, 5)]), {"saved": 2, "unreadable": 0, "seen": 1})
+        self.assertEqual(self.saved().add([seen(1, 30), seen(2, 30)]), {"saved": 0, "unreadable": 0, "seen": 2})
+        self.assertEqual(len(self.rows()), 2)
+
+    def test_a_new_price_is_history_of_the_same_listing(self):
+        s = self.saved()
+        s.add([seen()])
+        s.add([seen(minutes=10, price=(4, "divine"))])
+        s.add([seen(minutes=20, price=(4, "divine"))])
+        self.assertEqual([(r["state"], r["price"], r["base"]) for r in self.rows()], [("listed", "5 divine", "Ancestral Tiara"), ("still", "4 divine", "")])
+
+    def test_a_changed_item_is_written_in_full(self):
+        s = self.saved()
+        s.add([seen(), seen(minutes=10, life=120)])
+        self.assertEqual([r["mods"] for r in self.rows()], ["+100 to maximum Life {P1}", "+120 to maximum Life {P1}"])
+        self.assertEqual(self.saved().add([seen(minutes=20, life=120)])["saved"], 0)
+
+    def test_still_there_is_noted_once_a_day_and_midnight_starts_a_new_file(self):
+        s = self.saved()
+        for minutes in (0, 600, 1441, 1500):
+            s.add([seen(minutes=minutes)])
+        self.assertEqual([(r["state"], r["time"]) for r in self.rows()], [("listed", "2026-12-26T20:00Z"), ("still", "2026-12-27T20:01Z")])
+        self.assertEqual(len(list(self.dir.glob("*"))), 2)
+
+    def test_gone_counts_only_for_a_known_listing(self):
+        s = self.saved()
+        s.add([seen(1), seen(1, 10, gone=True), seen(1, 20, gone=True), seen(2, gone=True)])
+        self.assertEqual([r["state"] for r in self.rows()], ["listed", "gone"])
+        s.add([seen(1, 30)])
+        self.assertEqual([r["state"] for r in self.rows()], ["listed", "gone", "still"])
+
+    def test_one_bad_listing_does_not_lose_the_others(self):
+        with mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(self.saved().add([seen(1), {"key": "x", "at": 1}, seen(3, indexed=None), seen(2)]), {"saved": 2, "unreadable": 2, "seen": 0})
+
+
+class Used(Case):
+    def test_pricing_reads_them_and_sees_one_listing_with_its_history(self):
+        self.saved().add([seen(), seen(minutes=10, price=(4, "divine"))])
+        with mock.patch.object(prices, "PRICES", self.dir), mock.patch.object(listings, "saved_rows", self.rows):
+            found = listings.history()
+            self.assertEqual([(i["base"], [o["div"] for o in i["looks"]]) for i in found], [("Ancestral Tiara", [5.0, 4.0])])
+            self.assertEqual(listings.movements(found), [])
+
+
+class Shared(Case):
+    def git(self, *args, at):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=at, check=True, capture_output=True)
+
+    def test_from_one_computer_to_another(self):
+        origin, first, other = self.dir / "origin.git", self.dir / "pc" / "shared", self.dir / "cloud" / "data"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+        for clone in (first, other):
+            clone.parent.mkdir(parents=True)
+            self.git("clone", "-q", str(origin), str(clone), at=self.dir)
+            if clone is first:
+                (clone / "trade" / "searches").mkdir(parents=True)
+                (clone / "trade" / "searches" / "x.tsv").write_text("x", encoding="utf-8")
+                self.git("add", "-A", at=clone)
+                self.git("commit", "-qm", "x", at=clone)
+                self.git("push", "-q", "origin", "HEAD:main", at=clone)
+        here, there = self.dir / "here", self.dir / "there"
+        s = browsed.Saved(here, now=lambda: NOW)
+        for n in (1, 2):
+            s.add([seen(n, n)])
+            self.assertEqual(browsed.share(first, here), "")
+            self.assertIn("1 day files", browsed.collect(there, self.dir / "cloud"))
+            self.assertEqual(browsed.collect(there, self.dir / "cloud"), "")
+        name = Path("2026-12-26") / browsed.FILE
+        self.assertEqual((there / name).read_bytes(), (here / name).read_bytes())
+        self.assertEqual(browsed.share(first, here), "")
+        self.assertIn("can't be reached", browsed.share(self.dir / "pc", here))
+
+
+if __name__ == "__main__":
+    unittest.main()

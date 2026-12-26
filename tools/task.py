@@ -237,6 +237,10 @@ def start(a) -> int:
     if old := datasets.old_tables():
         print(f"WARNING: main moved on, but this copy's game tables are from before: {', '.join(old)}. Run now: {datasets.renew()}")
     pob = prepare_pob() if a.kind == "build" else None
+    if a.kind in ("price", "craft"):
+        import browsed
+        if said := browsed.collect():
+            print(said)
     open_job = current()
     if open_job:
         print(f"note: the job \"{open_job['job']}\" was never finished; this one takes its place.")

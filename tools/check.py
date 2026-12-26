@@ -265,6 +265,7 @@ def check_receipts() -> None:
 
 def check_prices(raw: dict) -> None:
     """Dated prices (decision 0017) and craft files: every row valid."""
+    import browsed  # stdlib only
     import listings  # stdlib only
     import prices
 
@@ -291,9 +292,10 @@ def check_prices(raw: dict) -> None:
                 bad.append(f"time {r['time']} belongs in another day's file")
             if re.fullmatch(r"R-\d{4}", r["source"]) and r["source"] not in raw:
                 bad.append(f"source {r['source']} does not resolve")
-            if (r["time"], r["id"]) in looks:
+            look = r["time"], r["id"], path.name == browsed.FILE  # a search and the owner's browsing can see one listing in the same minute
+            if look in looks:
                 bad.append(f"listing {r['id'][:12]} at {r['time']} appears twice")
-            looks.add((r["time"], r["id"]))
+            looks.add(look)
             for b in bad:
                 err(path, f"line {i}: {b}")
     import craft_rules
