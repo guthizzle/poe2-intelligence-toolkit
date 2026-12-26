@@ -6,9 +6,9 @@ domain: build-craft
 game_version: 1.0.0c
 confidence: likely
 status: current
-sources: [S-0100, S-0040, S-0042, S-0031, S-0223, S-0264]
-updated: 2026-12-22
-reviewed: 2026-12-22 by Claude (separate session, not the owner)
+sources: [S-0100, S-0040, S-0042, S-0031, S-0223, S-0264, S-0602]
+updated: 2026-12-26
+reviewed: pending
 ---
 
 Labels: **text** = 1.0 game text; **player** = a player's experience (R-0100);
@@ -76,6 +76,11 @@ Rule: when PoB says a support adds nothing, find out what the support is
   damage skill at once. The gate is attributes: 5 per support of its colour,
   summed over all skills (two caster skills with five each need about 40
   Intelligence and 10 Dexterity). **text**, **player** [S-0100]
+- **One copy of each skill gem** in the main sockets (skills inside persistent
+  buff gems don't count). So two weapon sets can't hold the same skill with
+  different supports: tick the one gem for both sets, and it uses the active
+  set's weapon and passives with the same supports. It never swaps sets by
+  itself; the player presses the swap key. **text**, **in game** [S-0602]
 - No two supports of the same **category** in one skill; the same support can
   go in different skills (a mana-stacking Lich runs Spell Cascade twice, Execute III
   three times). **text** [S-0100]

@@ -162,3 +162,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0599 | [mechanics_dodge-roll-travel.md](mechanics_dodge-roll-travel.md) | mechanics | R-0711 | curated | Chained rolls go 24% faster than running with no gear, and about 1.9 times run speed with three cheap items. |
 | S-0600 | [crafting_lord-omens-reveal.md](crafting_lord-omens-reveal.md) | crafting | R-0712 | curated | Likely all three options are the named lord's; homogenising omens can't be bought in 1.0. |
 | S-0601 | [items_bases-no-rare-can-have.md](items_bases-no-rare-can-have.md) | items | R-0713 | curated | Runeforged weapons and Runemastered bases need a named unique; Cruel bases and a few others have no rares. |
+| S-0602 | [build-craft_one-skill-two-weapon-sets.md](build-craft_one-skill-two-weapon-sets.md) | build-craft | R-0714 | curated | A skill gem fits once, so both weapon sets share its supports and the player presses the swap key. |
