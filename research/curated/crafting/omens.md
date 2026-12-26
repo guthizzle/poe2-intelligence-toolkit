@@ -6,8 +6,8 @@ domain: crafting
 game_version: 1.0.1
 confidence: confirmed
 status: current
-sources: [S-0031, S-0570]
-updated: 2026-12-23
+sources: [S-0031, S-0570, S-0600]
+updated: 2026-12-26
 reviewed: pending
 ---
 
@@ -26,10 +26,8 @@ Sinistral means prefixes, Dextral means suffixes. Text below is the game's. [S-0
 | Chaos Orb | Sinistral / Dextral Erasure | removes only a prefix / suffix |
 | Orb of Alchemy | Sinistral / Dextral Alchemy | maximum number of prefixes / suffixes |
 | Regal Orb | Sinistral / Dextral Coronation | adds only a prefix / suffix |
-| Regal Orb | Homogenising Coronation | adds a mod of the same type as one already on it |
 | Exalted Orb | Greater Exaltation | adds two mods |
 | Exalted Orb | Sinistral / Dextral Exaltation | adds only a prefix / suffix |
-| Exalted Orb | Homogenising Exaltation | same type as an existing mod |
 | Exalted Orb | Catalysing Exaltation | consumes all catalyst quality to favour that mod type |
 | Orb of Annulment | Greater Annulment | removes two mods |
 | Orb of Annulment | Sinistral / Dextral Annulment | removes only a prefix / suffix |
@@ -41,7 +39,7 @@ Sinistral means prefixes, Dextral means suffixes. Text below is the game's. [S-0
 | Orb of Chance | Chance | doesn't destroy the item |
 | Orb of Chance | the Ancients | random unique of the same item class |
 | Desecration | Sinistral / Dextral Necromancy | adds only a prefix / suffix |
-| Desecration (weapon, jewellery) | Sovereign / Liege / Blackblooded | guarantees an Ulaman / Amanamu / Kurgal mod |
+| Desecration (weapon, jewellery; not ribs) | Sovereign / Liege / Blackblooded | guarantees an Ulaman / Amanamu / Kurgal mod; likely all three options are that lord's (see Pitfalls) |
 | Desecration | Abyssal Echoes | reroll the revealed options once |
 | Desecration | Putrefaction | replaces all mods with up to 6 unrevealed mods and corrupts |
 
@@ -67,6 +65,11 @@ Gambling and Bartering (vendors), and Sagas for Expedition logbooks. [S-0031]
 
 ## Pitfalls
 
+- Homogenising Coronation and Exaltation (same mod type as an existing one) were removed in 0.4 and have no 1.0.1 price, though
+  the client still names them. Older craft videos lean on them: those routes are dead. [S-0600]
+- Lord omens: a creator shows and says that all three revealed options come from the named lord, so a lord with three or fewer
+  mods on the side you force always offers the one you want. Likely, not certain: the screen was seen in patch 0.3, not in 1.0. To
+  settle it, reveal one lord bone on a spare item and copy the three options. [S-0600]
 - Two omens that affect the same currency can both be in your inventory; how they combine
   is not stated in local data.
 - Omen of Recombination still exists as client data, but the Recombinator is disabled.

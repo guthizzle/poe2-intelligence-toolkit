@@ -348,3 +348,4 @@ full. A new capture you make yourself lands here in full; before sharing a copy,
 | R-0709 | [2026-12-25_genesis-tree-levels.md](2026-12-25_genesis-tree-levels.md) | client-files | 1.0.1 | new | Drop and modifier levels of what wombgifts can give, from the 1.0.1 client tables. |
 | R-0710 | [2026-12-25_astrid-stays-socketed.md](2026-12-25_astrid-stays-socketed.md) | community | 1.0.1 | sorted | Player: the rune is socket bound in 1.0. All 32 saved listings with two crafted modifiers still had it in. |
 | R-0711 | [2026-12-26_dodge-roll-travel.md](2026-12-26_dodge-roll-travel.md) | pob-data | 1.0.1 | sorted | PoB 0.28.0 roll formula (4.6 m, 1 s, both scaling with movement speed), what adds distance, shared travel cooldowns. |
+| R-0712 | [2026-12-26_lord-omens-creator.md](2026-12-26_lord-omens-creator.md) | video | 0.5.5 | sorted | After a lord omen every revealed option is that lord's; homogenising omens left the game in 0.4. |
