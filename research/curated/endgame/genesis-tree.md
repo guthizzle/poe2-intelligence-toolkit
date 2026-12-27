@@ -26,7 +26,7 @@ high-level Lavish ones: the catalysts are the same and the Hiveblood is 157 inst
   `projects/wombgift-planner/builds.json`; nodes and links: `python tools/ask.py get_wombgift_tree <gift>`, odds: endgame/wombgift-odds.
 - A minimum level takes the weaker tiers of that modifier out of the pool. On a level 70 Signet, Minion Resistance Modifier Level (60)
   leaves one of five resistance tiers, so the two sure minion lines are attack speed and critical ones more often (calculated from the
-  pools, not logged). That pays only for a ring with speed, critical chance and critical damage together; 10,000 rings with just two of them are listed.
+  pools, not logged). That pays only for a ring with speed, critical chance and critical damage together, not two of them.
 
 ## Numbers
 
