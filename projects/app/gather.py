@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SHELL = ["app/page/index.html", "app/page/app.css", "app/page/app.js", "app/page/tests.js", "app/page/tests.css"]
 VIEWS = {
     "crafts": ["my-listings/page/listing.js", "craft-planner/app/listings.js", "craft-planner/app/planner.js", "craft-planner/app/planner.css",
-               "craft-planner/app/sim.js", "craft-planner/app/sim-view.js", "craft-planner/app/sim.css"],
+               "craft-planner/app/sim.js", "craft-planner/app/sim-view.js", "craft-planner/app/sim.css",
+               "craft-planner/app/proof.js", "craft-planner/app/recipe.js", "craft-planner/app/recipe.css"],
     "builds": ["builds-page/page/builds.js", "builds-page/page/builds.css"],
 }
 

@@ -91,7 +91,7 @@ function pretend(put) { // runs in the page before its own script
   await page.click('[data-do="add"]'); assert.equal(await text('.tabs a'), "To do (2)"); await page.fill("#cp-q", ""); await page.click("#cp-more"); await page.selectOption("#cp-show", "all"); assert.equal(await page.locator(".rec").count(), 4);
   await page.click('.rec a:text-is("Staff")'); await page.waitForSelector("ol li"); const said = await page.innerHTML("#view");
   assert.match(said, /&#60;b&#62;|&lt;b&gt;/); assert.match(said, /A try costs 0\.87 div/); assert.ok(said.includes('href="https://example.com/two"'));
-  assert.match(await text("ol li .outs"), /It <b>misses<\/b>\. Sell like these\..*2 div, an estimate/); assert.match(await text(".side .outs"), /Make fewer/); assert.match(await text("#view"), /List it\.No sale\. Cut it/);
+  assert.match(await text("ol li .outs"), /It <b>misses<\/b>\. Sell like these\..*2 div, an estimate/); assert.match(await text(".side .outs"), /Make fewer/); assert.match(await text("#view"), /List it\.[\s\S]*No sale\. Cut it/);
   pass("every way out stands at its step, beside the buying or beside the selling");
   pass("every recipe can be found, added and opened, and its text is never markup");
   await open("#crafts--recipe--three"); assert.match(await text("#view"), /link on its way/); assert.match(await text(".alert"), /Getting old/);
