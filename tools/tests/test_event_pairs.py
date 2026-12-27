@@ -31,6 +31,15 @@ class Pairs(unittest.TestCase):
         self.assertGreater(own["base"], 300)
         self.assertIn("DOUBTFUL, 1 s", event_pairs.limit(own))      # level 1 has a cooldown and the later levels have none
 
+    def test_payoff_gems_are_marked(self):
+        """A Payoff gem can't put back what it uses up, so it is no loop by itself."""
+        self.assertIn("PAYOFF", event_pairs.payoff("Elemental Discharge"))
+        self.assertIn("DOUBTFUL", event_pairs.payoff("Elemental Discharge"))       # the triggered hit has no line that forbids it
+        self.assertIn("PAYOFF", event_pairs.payoff("Static Shocks (<<support_context_attack>>)"))
+        self.assertNotIn("DOUBTFUL", event_pairs.payoff("Static Shocks"))
+        for other in ("Shadow Illusion", "Ice Fragments"):      # many skills are called Ice Fragments, few of them from a Payoff gem
+            self.assertEqual(event_pairs.payoff(other), "")
+
     def test_every_event_has_both_sides(self):
         for event in event_pairs.EVENTS:
             makers, reactors = event_pairs.sides(event)

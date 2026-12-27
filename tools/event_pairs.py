@@ -9,7 +9,8 @@
 A weak skill, a downside or damage to yourself can be the maker, so nothing is left out for being weak. A skill that an
 ascendancy or unique grants and that has no page of its own is read from the library's notes; those without any are named.
 Lines are sorted by their words: read them. It is no proof that two things work together or are strong, and an event it has no
-words for isn't found. Cooldowns are PoB's; "none in PoB" is no proof that the game has none. Needs the PoB engine's files.
+words for isn't found. Cooldowns are PoB's; "none in PoB" is no proof that the game has none. {PAYOFF ...} marks a gem with the
+Payoff tag: it can't inflict the debuff it uses (keyword/payoff-skills), so it never restarts its own loop. Needs the PoB engine's files.
 """
 from __future__ import annotations
 
@@ -133,6 +134,35 @@ def cooldown(name: str) -> str:
     return " {cooldown: " + " or ".join(seen) + "}" if seen else ""
 
 
+@lru_cache(None)
+def payoffs() -> dict[str, list[str]]:
+    """Name of each gem or skill with the Payoff tag -> its triggered skills that have no line of their own forbidding a debuff."""
+    code = "\n".join(f.read_text(encoding="utf-8") for f in sorted(LUA.glob("*.lua")))
+    skills = dict(re.findall(r'\nskills\["([^"]+)"\] = \{(.*?)(?=\nskills\["|\Z)', code, re.S))
+    named = {}
+    for ident, block in skills.items():
+        if "SkillType.Triggered]" in block and (m := re.search(r'\n\tname = "([^"]+)"', block)):
+            named.setdefault(m[1], set()).add(ident)
+    out = {}
+    for gem in re.findall(r'\n\t\["[^"]+"\] = \{(.*?)\n\t\},', (LUA.parent / "Gems.lua").read_text(encoding="utf-8"), re.S):
+        if "payoff = true" not in gem:
+            continue
+        name = re.search(r'\bname = "([^"]+)"', gem)[1]
+        own = [i for i in re.findall(r'rantedEffectId\d* = "([^"]+)"', gem) if "SkillType.Triggered]" in skills.get(i, "")]
+        silent = [i for i in own if not re.search(r'"[a-z_]*(never_|cannot_(poison|cause_bleed|break_armour|electrocute|inflict))', skills[i])]
+        for n in {name, *(n for n, all_of in named.items() if all_of & set(own) and len(all_of) <= len(own))}:      # a name others share says nothing
+            out[n.lower()] = silent
+    return out
+
+
+def payoff(name: str) -> str:
+    """The warning for a Payoff gem, or for the skill it triggers."""
+    silent = payoffs().get(re.sub(r" \(.*", "", name).lower())
+    if silent is None:
+        return ""
+    return " {PAYOFF: can't inflict the debuff it uses" + (", though PoB has no such line on the hit it triggers: DOUBTFUL" if silent else "") + "}"
+
+
 def sides(event: str) -> tuple[list, list]:
     """(makers, reactors) of an event, each (source, name, line)."""
     makes, reacts = (re.compile(p, re.I) for p in EVENTS[event])
@@ -153,7 +183,7 @@ def for_piece(name: str) -> dict[str, tuple[list, list]]:
 def show(title: str, rows: list, width: int) -> None:
     print(f"\n## {title} ({len(rows)})")
     for source, name, line in rows:
-        print(f"  {source}: {name}{cooldown(name)}: {line if len(line) <= width else line[:width] + ' ...'}")
+        print(f"  {source}: {name}{cooldown(name)}{payoff(name)}: {line if len(line) <= width else line[:width] + ' ...'}")
 
 
 def main() -> int:
@@ -174,7 +204,7 @@ def main() -> int:
             print(f"\n## {title} ({len(part)})")
             for t in part:
                 print(f"  {t['name']} [{t['id']}]: {t[key] or 0:g}{unit}, cooldown {limit(t)}"
-                      + (f", {t['metres']:g} m" if t["metres"] else ""))
+                      + (f", {t['metres']:g} m" if t["metres"] else "") + payoff(t["name"]))
         print("\nWorth = that number x how often it can really go off. Under about 2.5x weapon damage has been too weak even without a cooldown.")
         return 0
     if a.piece:
