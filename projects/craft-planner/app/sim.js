@@ -25,6 +25,7 @@ const RARITY = { "Orb of Transmutation": ["normal"], "Orb of Augmentation": ["ma
 const pair = (what, more = []) => ["Omen of Sinistral " + what, "Omen of Dextral " + what, ...more];
 const WITH = { "Regal Orb": pair("Coronation"), "Exalted Orb": pair("Exaltation", ["Omen of Greater Exaltation"]), "Chaos Orb": pair("Erasure", ["Omen of Whittling"]), "Orb of Annulment": pair("Annulment", ["Omen of Greater Annulment", "Omen of Light"]),
   "Orb of Alchemy": pair("Alchemy"), crafted: pair("Crystallisation"), bone: pair("Necromancy", ["Omen of the Sovereign", "Omen of the Liege", "Omen of the Blackblooded", "Omen of Abyssal Echoes"]) };
+const RARE = new Map([["Orb of Transmutation", "magic"], ["Regal Orb", "rare"], ["Orb of Alchemy", "rare"]]); // the rarity an orb gives before its line lands
 const TOGETHER = new Set(["Omen of Greater Exaltation", "Omen of Greater Annulment", "Omen of Abyssal Echoes"]); // these may join one omen that chooses a side
 const LORDS = { "Omen of the Sovereign": "ulaman", "Omen of the Liege": "amanamu", "Omen of the Blackblooded": "kurgal" };
 const FORGE = { "Crimson Iron": [WEAPON, 0], "Sanguine Iron": [WEAPON, 35], "Sovereign Iron": [WEAPON, 50], "Scarlet Hide": [ARMOUR, 0], "Incurable Hide": [ARMOUR, 35], "Undying Hide": [ARMOUR, 50], "Vermilion Gold": [JEWELLERY, 0], "Auric Gold": [JEWELLERY, 35], "Eternal Gold": [JEWELLERY, 50] };
@@ -227,15 +228,16 @@ function best(item, s, opts) { const list = Array.isArray(s.take) ? s.take : [],
   return { at, good: !list.length && (!s.gain || worthOf(item, opts[at]) - worthOf(item, { ...opts[at], text: "" }) >= s.gain) }; }
 function look(P, item, s, rng, share) { let o = options(P, item, rng, share), b = best(item, s, o), h = item.mods.find(m => m.hidden); if (!b.good && h?.echo) { o = options(P, item, rng, share); b = best(item, s, o); } return { options: o, ...b }; }
 const names = (s, act) => [...Array(Math.max(1, s.mark ? act.marks.length : s.count || 1)).fill(s.use === "Reveal" ? null : s.use), ...(s.omens || []), ...Object.entries(s.also || {}).flatMap(([n, c]) => Array(c).fill(n))].filter(Boolean);
-/* One whole try: { how: done | stop | budget | stuck, spent, item, uses, items, rounds }. "new" starts over with another base from fresh(), at the price base. */
-function play(P, g, item, { rng = Math.random, price = () => 0, budget = g.budget || Infinity, most = 3000, fresh = null, base = 0 } = {}) {
+/* One whole try: { how: done | stop | budget | stuck, spent, item, uses, items, rounds }. "new" starts over with another base from fresh(), at the price base.
+   watch sees every step played: { s, before, item, came, good, paid, to, at, used }. */
+function play(P, g, item, { rng = Math.random, price = () => 0, budget = g.budget || Infinity, most = 3000, fresh = null, base = 0, watch = null } = {}) {
   let at = g.steps[0].id, spent = base, uses = 0, items = 1; const seen = {}; const end = how => ({ how, spent, item, uses, items, rounds: Math.max(...Object.values(seen)), at });
-  while (uses < most) { const s = stepOf(g, at); if (!s) return end("stuck"); seen[at] = (seen[at] || 0) + 1; let came = [];
+  while (uses < most) { const s = stepOf(g, at); if (!s) return end("stuck"); seen[at] = (seen[at] || 0) + 1; let came = [], paid = 0, good = false; const before = item;
     if (s.use) { const act = actOf(item, s); if (!(s.skip && holds(item, s.skip))) { const cost = names(s, act).reduce((t, n) => t + (price(n) || 0), 0); if (spent + cost > budget) return end("budget");
-        if (s.use === "Reveal") { const l = look(P, item, s, rng); if (!l.options.length) return end("stuck"); came = [l.options[l.at]]; item = choose(item, came[0]); }
+        if (s.use === "Reveal") { const l = look(P, item, s, rng); if (!l.options.length) return end("stuck"); came = [l.options[l.at]]; good = l.good; item = choose(item, came[0]); }
         else for (let i = 0; i < (s.count || 1); i++) { if (why(P, item, act)) { if (i || kindOf(s.use, P).type === "rune") break; return { ...end("stuck"), why: why(P, item, act) }; } const r = use(P, item, act, rng); item = r.item; came.push(...r.came); }
-        spent += cost; } }
-    uses++; const b = branch(g, s, item, came), to = after(g, s, b.go); if (to === "done" || to === "stop") return end(to);
+        spent += cost; paid = cost; } }
+    uses++; const b = branch(g, s, item, came), to = after(g, s, b.go); watch?.({ s, before, item, came, good, paid, to, at: b.at, used: !(s.skip && holds(before, s.skip)) }); if (to === "done" || to === "stop") return end(to);
     if (to === "new") { if (!fresh) return end("stop"); if (spent + base > budget) return end("budget"); item = fresh(); items++; spent += base; at = g.steps[0].id; } else at = to; }
   return end("stuck"); }
 
@@ -285,6 +287,6 @@ function find(g, item, was, at) { const s = at && stepOf(g, at);
   if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || holds(item, next.when, came))) return { to, say: b.say, came }; }
   const l = g.steps.filter(x => x.when && holds(item, x.when)); return l.length ? { to: l.at(-1).id, came: [] } : null; }
 
-return { norm, plain, values, rolled, prepare, line, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, after, marks, actOf, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
+return { norm, plain, values, rolled, prepare, line, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, after, marks, actOf, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;

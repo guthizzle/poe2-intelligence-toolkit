@@ -18,6 +18,7 @@ full list of lines below it and for a way to record a craft of their own (projec
 - A craft is a walkthrough: steps with what to use, and conditions that say where each result leads. Written steps for people stay beside it.
 - What an essence, bone or rune adds comes from the game tables. `craft_sim.py check` refuses a step whose essence gives something else.
 - Odds carry a label: certain, listed, estimate or not known. Bone reveals are always an estimate, since nobody publishes how often the bone's own lines come up.
+- The recipe page is made from the walkthrough too (`app/proof.js`): each step shows its target, weight, chance and currency to hit, worked out in the page, so they follow the prices.
 - The weights are poe2db's, for personal use: `craft_sim.py build` writes them to the private folder, and no page file or commit holds them.
 - What the owner records, and where a real item is in its craft, is kept in the app's store.
 

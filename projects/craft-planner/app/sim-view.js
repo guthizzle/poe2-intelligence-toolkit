@@ -294,5 +294,12 @@ function typed(e) { const t = e.target, own = t.dataset.own; if (own && editing)
   const k = { "cp-finding": () => finding = t.value, "cp-pool-q": () => pool.q = t.value, "cp-tray-q": () => tray.q = t.value, "cp-pick-q": () => pick.q = t.value, "cp-pool-src": () => pool.src = t.value, "cp-pool-now": () => pool.now = t.checked }[t.id]; if (k) { k(); draw(); } else if (t.id === "cp-base") pick.base = t.value; else if (t.id === "cp-ilvl") pick.ilvl = t.value; }
 const on = el => { el.addEventListener("click", press); el.addEventListener("input", typed); el.addEventListener("toggle", e => { const k = e.target.dataset?.line; if (!k || openLines.has(k) === e.target.open) return; e.target.open ? openLines.add(k) : openLines.delete(k); draw(); }, true); };
 const titleOf = ([at, id]) => at === "walk" ? nameOf(id) : at === "bench" ? "Bench" : at === "own" ? "Your craft" : "Simulator";
-return { view, on, enter, title: titleOf, guide, load, here: () => !!index, search: () => index ? Object.entries(all()).map(([id]) => ({ title: `Walk through: ${nameOf(id)}`, sub: "Simulator", parts: ["crafts", "walk", id] })) : [] };
+/* What an item of this craft lists for, where that goes by its lines: the walkthrough's `sells`, each [{ if, row, price }] a condition, the start of a row of
+   the craft's price table and a pattern for the price in it. Nothing at all when a price can't be found, so that a changed table never gives a wrong sum. */
+function sellsOf(id, g) { const p = craft(id)?.prices, at = p?.head.findIndex(h => /list at/i.test(h)); if (!g.sells || !p || at < 0) return null;
+  const l = g.sells.map(s => { const m = new RegExp((s.price || "([\\d.]+)") + "\\s*(chaos|div)?").exec(p.rows.find(r => r[0].startsWith(s.row))?.[at] || ""); return m && { if: s.if, div: +m[1] * (m[2] === "chaos" ? cost("Chaos Orb") || 0 : 1) }; });
+  return l.every(Boolean) ? item => l.find(s => S.holds(item, s.if))?.div || 0 : null; }
+// What the recipe page needs of a walkthrough: its data once it is here, prices, and the words used above.
+function parts(id) { const g = guide(id), base = g && baseOf(g.base); if (!base) return null; const P = lines(base); return { id, g, base, P, trouble: P ? "" : trouble, price: cost, basePrice: baseCost(id), table: table(id, g), sells: sellsOf(id, g), stamp: index.made || index.prices?.at || "" }; }
+return { parts, words, pct, tag, cost, view, on, enter, title: titleOf, guide, load, here: () => !!index, search: () => index ? Object.entries(all()).map(([id]) => ({ title: `Walk through: ${nameOf(id)}`, sub: "Simulator", parts: ["crafts", "walk", id] })) : [] };
 };

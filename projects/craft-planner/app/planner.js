@@ -152,19 +152,22 @@ const isNew = c => Array.isArray(seen) && !seen.includes(c.id);
 const pick = c => isOn(c.id) ? `<button data-do="skip" data-id="${esc(c.id)}" ${ready ? "" : "disabled"}>Not now</button>` : `<button class="btn main" data-do="add" data-id="${esc(c.id)}" ${ready ? "" : "disabled"}>${putOff(c) ? "Put back" : "Add to to-do"}</button>`;
 const grid = (c, t) => `<div class="scroll"><table><thead><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(x => `<td${x.length < 13 ? ' class="nb"' : ""}>${rich(c, x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 function craftView(id) {
-  const c = craft(id); if (!c) return `<h2>That recipe isn’t here</h2><p><a href="${to("recipes")}">See all recipes</a></p>`;
+  const c = craft(id); if (!c && sim.guide(id)) return page(null, id, { head: `<h2 class="name">${esc(sim.guide(id).name || id)}</h2><p class="lead">${esc(sim.guide(id).goal || "")}</p>`, actions: `<div class="row">${walkLinks({ id })}</div>`, buy: "", sell: () => "", notes: "" });
+  if (!c) return `<h2>That recipe isn’t here</h2><p><a href="${to("recipes")}">See all recipes</a></p>`;
   const on = isOn(id), l = level(c.priced_at), t = target(c);
   if (c.status === "old") return `<h2 class="name">${esc(c.name)}</h2>${flag(c)}<p><strong>Why it stopped.</strong> ${rich(c, c.why)}</p>${c.back ? `<p><strong>What would bring it back.</strong> ${rich(c, c.back)}</p>` : ""}${c.steps ? `<h3>Old steps</h3><ol>${c.steps.map(s => `<li>${rich(c, s)}</li>`).join("")}</ol>` : ""}`;
   const cost = parts(c).reduce((s, m) => s + scaled(c, m.count) * (made.sold[m.name] || 0), 0);
-  return `<h2 class="name">${esc(c.name)}</h2><div class="row">${flag(c)}<small>${c.priced_at ? esc(when(c.priced_at)) : ""}</small></div>
-  ${l === "fresh" ? "" : priceAlert([c])}${c.status === "wait" ? `<div class="alert old"><strong>Wait.</strong> ${rich(c, c.wait_for)}</div>` : ""}<p>${rich(c, c.summary)}</p>
-  <p class="dim">${rich(c, c.proof)}</p>${c.check_first ? `<p class="alert old"><strong>Check first.</strong> ${rich(c, c.check_first)}</p>` : ""}
-  <div class="card facts"><dl><div><dt>Spend on ${esc(c.amount)}</dt><dd>${esc(c.spend || "not known")}</dd></div><div><dt>List at</dt><dd>${esc(c.list_at)}</dd></div></dl>${on ? `<div class="row">${counter(c)}</div>` : ""}<div class="row">${on ? finish(c) + shortButton(c) : ""}${pick(c)}${walkLinks(c)}</div>${on ? shortPanel(c) + resultPanel(c) : ""}</div>
-    <div class="cols recipe"><section class="side card"><h2>Buy for ${t}</h2>${outs(c, "buy")}<ul class="ticks">${(c.buy || []).map(b => baseRow(c, b, on && b.count !== "instead", true)).join("")}</ul>
+  return page(c, id, { head: `<h2 class="name">${esc(c.name)}</h2>${l === "fresh" ? "" : priceAlert([c])}${c.status === "wait" ? `<div class="alert old"><strong>Wait.</strong> ${rich(c, c.wait_for)}</div>` : ""}${c.check_first ? `<p class="alert old"><strong>Check first.</strong> ${rich(c, c.check_first)}</p>` : ""}`,
+    about: `<p>${rich(c, c.summary)}</p><p>${rich(c, c.proof)}</p><p class="dim">Written when the craft was added or last priced. The figures above are worked out fresh from the steps.</p>`, actions: `<div class="row">${walkLinks(c)}${on ? finish(c) + shortButton(c) : ""}${pick(c)}</div>${on ? `<div class="row">${counter(c)}</div>${shortPanel(c)}${resultPanel(c)}` : ""}<p>${flag(c)}</p>`,
+    buy: `<section class="side card"><h2>Buy for ${t}</h2>${outs(c, "buy")}<ul class="ticks">${(c.buy || []).map(b => baseRow(c, b, on && b.count !== "instead", true)).join("")}</ul>
   ${(c.buy || []).map(b => `${b.note ? `<p>${rich(c, b.note)}</p>` : ""}${link(c, b.id) ? `<details><summary>What the search for ${esc(b.name)} asks for</summary><p class="dim">${esc(link(c, b.id).asks)}.</p></details>` : ""}`).join("")}
-  ${(c.materials || []).length ? `<h3>Currency Exchange</h3>${feedLine()}<ul class="ticks">${c.materials.map(m => { const n = scaled(c, m.count), key = "m:" + m.name, ticked = on && !m.if, what = matWhat(m.name, ticked ? n - have(c, key) : n, `${m.if ? ". " + esc(m.if) : ""}${m.for ? ", " + esc(m.for) : ""}`); return ticked ? tickRow([id], key, m.name, have(c, key), n, what, copyName(m.name)) : plainRow(what, copyName(m.name), "× " + n); }).join("")}</ul><p>Together about <strong>${money(cost)} div</strong>${c.materials.some(m => m.if) ? ", without the “only” rows" : ""}.${c.gold ? ` Gold: ${esc(c.gold)}.` : ""}</p>` : ""}</section>
-  <section class="make card"><h2>Make</h2><ol>${c.steps.map((s, i) => `<li>${rich(c, s)}${outs(c, i + 1)}</li>`).join("")}</ol>${(c.notes || []).map(n => `<p>${rich(c, n)}</p>`).join("")}${(c.tables || []).map(x => `<h3>${esc(x.title)}</h3>${grid(c, x)}`).join("")}<p><strong>Stop</strong> ${rich(c, c.stop)}</p></section>
-  <section class="sell card"><h2>Sell</h2><p>${rich(c, c.sell)}</p>${outs(c, "sell")}${c.prices ? grid(c, c.prices) : ""}${(c.searches || []).length ? `<p class="row">${c.searches.map(s => a(c, s.id, s.name || "Finished ones for sale", "btn")).join("")}</p>` : ""}</section></div>`; }
+  ${(c.materials || []).length ? `<h3>Currency Exchange</h3>${feedLine()}<ul class="ticks">${c.materials.map(m => { const n = scaled(c, m.count), key = "m:" + m.name, ticked = on && !m.if, what = matWhat(m.name, ticked ? n - have(c, key) : n, m.if ? ". " + esc(m.if) : ""); return ticked ? tickRow([id], key, m.name, have(c, key), n, what, copyName(m.name)) : plainRow(what, copyName(m.name), "× " + n); }).join("")}</ul><p>Together about <strong>${money(cost)} div</strong>${c.materials.some(m => m.if) ? ", without the “only” rows" : ""}.${c.gold ? ` Gold: ${esc(c.gold)}.` : ""}</p>` : ""}</section>`,
+    notes: `<section class="make card"><h2>Rules</h2><p><strong>Stop</strong> ${rich(c, c.stop)}</p>${(c.notes || []).map(n => `<p>${rich(c, n)}</p>`).join("")}${(c.tables || []).map(x => `<h3>${esc(x.title)}</h3>${grid(c, x)}`).join("")}</section>`,
+    sell: s => `<section class="sell card"><h2>Sell</h2><p>${rich(c, c.sell)}</p>${c.prices ? grid(c, s?.rows ? played(c.prices, s) : c.prices) : ""}${s?.rows ? '<p class="dim">The share is of the simulated crafts. The prices are what others ask, so expect to sell for less.</p>' : ""}${outs(c, "sell")}${(c.searches || []).length ? `<p class="row">${c.searches.map(x => a(c, x.id, x.name || "Finished ones for sale", "btn")).join("")}</p>` : ""}</section>` }); }
+// The price table with the share of simulated crafts in each row, instead of the chances written down when the craft was made.
+function played(t, s) { const at = t.head.findIndex(h => /list at/i.test(h)), first = r => +(/^\D{0,12}?([\d,]{3,6})\b/.exec(r[0])?.[1] || "").replace(/,/g, "");
+  return { head: [t.head[0], t.head[at], "Share"], rows: t.rows.map(r => { const x = /^below/i.test(r[0]) ? s.none : s.rows.find(([a]) => a === first(r))?.[2]; return [r[0], r[at], x == null ? "" : x < 0.005 ? "under 1%" : `${Math.round(100 * x)}%`]; }) }; }
+const page = (...x) => recipe.page(...x);
 
 const TABS = [["To do", []], ["Recipes", ["recipes"]], ["Simulator", ["sim"]]], SIM = ["sim", "walk", "bench", "own"]; // SIM: the addresses the simulator draws
 const tabs = at => `<nav class="tabs" aria-label="Crafts">${TABS.map(([name, parts]) => `<a href="${to(...parts)}" ${(parts[0] || "") === (SIM.includes(at) ? "sim" : at) ? 'aria-current="page"' : ""}>${name}${name === "To do" && plan ? ` (${todo().length})` : ""}</a>`).join("")}</nav>`;
@@ -191,7 +194,7 @@ async function load() {
   const get = async (path, use) => { try { use(await ctx.read(path)); return ""; } catch (e) { return e?.code || e?.name || "unknown"; } };
   let list = await get(LIST, take.plan), links = await get(MADE, take.made); await get(SALES, take.market); await sim.load();
   if (list === "not_found" && links === list && sim.here()) { plan = { crafts: [], next: [] }; list = links = ""; } // a copy of the toolkit without crafts of its own
-  told(list, links); draw(); }
+  told(list, links); if (els.crafts?.offsetParent && open.crafts?.[0] === "recipe") ctx.title(nameFor(open.crafts[1])); draw(); }
 const take = { plan: d => { if (!Array.isArray(d?.crafts)) throw { code: "changed" }; plan = d; if (!Array.isArray(seen)) keep.set("seen", seen = d.crafts.map(c => c.id)); }, made: d => { if (d?.links) made = d; }, market: d => { market = d; } };
 let said = "", reported = "";
 function told(list, links) { const at = keep.get("lists")?.at;
@@ -243,7 +246,9 @@ function change(e) { const t = e.target;
 const sales = Listings({ $, esc, money, ago, when, level, tone: l => TONE[l], draw, to: (...parts) => esc(ctx.href("listings", ...parts)), copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), save: saveItem, kind: c => made.kinds[c.id] || "", rate: u => u === "divine" ? 1 : made.sold[{ chaos: "Chaos Orb", exalted: "Exalted Orb" }[u]] || 0, state: () => ({ file: market, items, ready: itemsReady }) });
 
 const sim = Simulator({ $, esc, money, when, read: p => ctx.read(p), to, go: (...parts) => ctx.go("crafts", ...parts), copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), draw, put: saveWalk, keep, name: t => { if (els.crafts?.offsetParent && SIM.includes(open.crafts?.[0])) ctx.title(t); }, price: n => made.sold[n] ?? null, craft: id => plan?.crafts.find(c => c.id === id), plan: () => plan, walks: () => walks, ready: () => ready });
-const walkLinks = c => !sim.guide(c.id) ? "" : `<a class="btn" href="${to("walk", c.id, "real")}">Walk me through it</a><a class="btn" href="${to("walk", c.id, "practice")}">Practice</a>`;
+const recipe = Recipe({ esc, money, rich, outs, parts, copyName, draw: () => { if (open.crafts?.[0] === "recipe") draw(); }, kit: { parts: sim.parts, words: sim.words, pct: sim.pct, tag: sim.tag, price: sim.cost, to } });
+const nameFor = id => plan && craft(id)?.name || sim.guide(id)?.name || "Recipe";
+const walkLinks = c => !sim.guide(c.id) ? "" : `<a class="btn main" href="${to("walk", c.id, "real")}">Walk me through it</a><a class="btn" href="${to("walk", c.id, "practice")}">Practice</a>`;
 
 // --- what the shell calls ---
 function start(shell) { if (ctx) return; ctx = shell; const old = keep.get("lists"); if (old?.plan) { plan = old.plan; made = old.made; market = old.market || null; }
@@ -255,9 +260,9 @@ function view(name, { route, search, home, on }) { return { mount(el, shell) { s
     return { route(parts = []) { open[name] = parts[0] === name ? parts.slice(1) : [...parts]; route(open[name]); draw(); }, search, home }; } }; }
 
 Views.crafts = view("crafts", {
-  on(el) { sim.on(el); el.addEventListener("click", press); el.addEventListener("change", change);
+  on(el) { sim.on(el); recipe.on(el); el.addEventListener("click", press); el.addEventListener("change", change);
     el.addEventListener("input", e => { const k = e.target.dataset.filter; if (!k) return; filter[k] = e.target.value; keep.set("filter", { ...filter, q: "" }); $("found").innerHTML = recipesView(); }); },
-  route([at, id, ...rest]) { settled = null; if (SIM.includes(at)) { sim.enter([at, id, ...rest]); return ctx.title(sim.title([at, id])); } listing = lacking = ""; if (at === "recipe" && Array.isArray(seen) && !seen.includes(id)) keep.set("seen", seen = [...seen, id]); ctx.title(at === "recipe" ? plan && craft(id)?.name || "Recipe" : at === "recipes" ? "Recipes" : "To do"); },
+  route([at, id, ...rest]) { settled = null; if (SIM.includes(at)) { sim.enter([at, id, ...rest]); return ctx.title(sim.title([at, id])); } listing = lacking = ""; if (at === "recipe" && Array.isArray(seen) && !seen.includes(id)) keep.set("seen", seen = [...seen, id]); ctx.title(at === "recipe" ? nameFor(id) : at === "recipes" ? "Recipes" : "To do"); },
   search: () => plan ? plan.crafts.filter(c => c.status !== "old").map(c => ({ title: c.name, sub: [made.kinds[c.id], c.list_at && `list at ${c.list_at}`].filter(Boolean).join(", "), parts: ["crafts", "recipe", c.id] })).concat(sim.search()) : [],
   home() { const list = plan ? todo() : [], c = list[0], old = list.filter(x => x.status !== "old" && level(x.priced_at) !== "fresh");
     return { title: c ? c.name : "Nothing to craft", count: list.length, ids: list.map(x => x.id), parts: ["crafts"], lines: !plan ? ["Opening your crafts…"] : [c ? plain(nowLine(c)) : "Pick one from the recipes.", list.length > 1 ? `Then: ${list.slice(1, 3).map(x => x.name).join(", ")}` : "", old.length ? `Needs a new price: ${old.map(x => x.name).join(", ")}` : ""].filter(Boolean) }; } });
