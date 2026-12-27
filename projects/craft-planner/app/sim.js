@@ -96,7 +96,7 @@ function why(P, item, act) {
   if (hidden && !["reveal", "Orb of Annulment", "socket", "rune"].includes(k.type)) return "Reveal the bone’s line at the Well of Souls first.";
   if (k.type === "reveal") return hidden ? "" : "There is nothing to reveal: use a bone first.";
   if (k.type === "socket") return (item.sockets || 0) < sockets(item.kind) ? "" : "It already has every socket an orb can add.";
-  if (k.type === "rune") return (item.runes || []).length < Math.max(item.sockets || 0, sockets(item.kind)) ? "" : "Every socket is full.";
+  if (k.type === "rune") return act.over || (item.runes || []).length < Math.max(item.sockets || 0, sockets(item.kind)) ? "" : "Every socket is full.";
   if (k.none) return `${a} has no line for this base.`;
   const need = k.orb ? RARITY[k.type] : k.type === "crafted" && !k.replaces ? ["magic"] : ["rare"];
   if (!need.includes(item.rarity)) return `${a} works on a ${need.join(" or ")} item, and this one is ${item.rarity}.`;
@@ -140,7 +140,7 @@ function draws(P, item, act, rng) { // the draws of one use
     case "forge": case "blood": { const marks = act.marks.map(i => item.mods[i]);
       return [change(i => ({ ...i, mods: i.mods.filter(m => !marks.includes(m)) })), ...marks.map(m => k.type === "forge" ? add(P, m.side, k.floor, rng, { locked: true }) : put(i => P.mods.filter(b => b.src === "blood" && b.side === "suffix" && b.level <= i.ilvl && !clash(i, b)), rng, "blood", { locked: true }))]; }
     case "socket": return [change(i => ({ ...i, sockets: (i.sockets || 0) + 1 }))];
-    case "rune": return [change(i => ({ ...i, runes: [...(i.runes || []), { name: act.use, text: P.runes[act.use] }], sockets: Math.max(i.sockets || 0, (i.runes || []).length + 1), ...(act.use === "Astrid's Creativity" ? { second: true } : {}), ...(P.opens?.[act.use] ? { opens: [P.opens[act.use]] } : {}) }))];
+    case "rune": return [change(i => ({ ...i, runes: [...(i.runes || []).slice(act.over && i.runes?.length >= (i.sockets || 0) ? 1 : 0), { name: act.use, text: P.runes[act.use] }], sockets: Math.max(i.sockets || 0, (i.runes || []).length + (act.over ? 0 : 1)), ...(act.use === "Astrid's Creativity" ? { second: true } : {}), ...(P.opens?.[act.use] ? { opens: [P.opens[act.use]] } : {}) }))];
   }
   return []; }
 
@@ -189,13 +189,14 @@ function defence(item) { const b = item.stats, t = texts(item), out = []; if (!A
 function fits(m, c) { return Object.entries(c).every(([k, v]) => k === "is" ? norm(m.text) === norm(v) : k === "has" ? norm(m.text).includes(norm(v)) : k === "min" ? (values(m.text)[0] || 0) >= v : k === "sum" ? values(m.text).reduce((a, b) => a + b, 0) >= v
   : k === "tier" ? m.tier != null && m.tier <= v : k === "level" ? (m.level || 0) >= v : k === "any" ? v.some(x => fits(m, x)) : k === "all" ? v.every(x => fits(m, x)) : k === "not" ? !fits(m, v) : k === "n" ? true : k === "hidden" || k === "locked" ? !!m[k] === v : m[k] === v); }
 /* An item: open or full (a side), rarity, damage or defence (at least), count ({ prefix, suffix }: at least so many), line (a line it has, n of them), last (what just landed),
-   lowest (what Whittling would take), score ({ least, of: [a line with times] }: its numbers added up), any, all, not. Anything else is a line it has. */
-const ABOUT = new Set(["open", "full", "rarity", "damage", "defence", "count", "line", "last", "lowest", "score", "any", "all", "not"]);
+   lowest (what Whittling would take), score ({ least, of: [a line with times] }: its numbers added up, or with first: true only the first number of each), second (room for two crafted lines), any, all, not. Anything else is a line it has. */
+const points = (item, v) => v.of.reduce((s, { times, first, ...x }) => s + times * item.mods.filter(m => fits(m, x)).reduce((a, m) => a + values(m.text).slice(0, first ? 1 : 9).reduce((b, y) => b + y, 0), 0), 0);
+const ABOUT = new Set(["open", "full", "rarity", "damage", "defence", "count", "line", "last", "lowest", "score", "second", "any", "all", "not"]);
 function holds(item, c, came = []) { if (!c) return true; const rest = {};
   for (const [k, v] of Object.entries(c)) { if (!ABOUT.has(k)) { rest[k] = v; continue; }
     const ok = k === "open" ? open(item, v) : k === "full" ? !open(item, v) : k === "rarity" ? item.rarity === v : k === "damage" ? (damage(item) || 0) >= v : k === "defence" ? defence(item).reduce((s, x) => s + x[1], 0) >= v
       : k === "line" ? item.mods.filter(m => !m.hidden && fits(m, v)).length >= (v.n || 1) : k === "count" ? Object.entries(v).every(([s, n]) => on(item, s).length >= n) : k === "lowest" ? lowest(item).some(m => fits(m, v))
-      : k === "score" ? v.of.reduce((s, { times, ...x }) => s + times * item.mods.filter(m => fits(m, x)).reduce((a, m) => a + values(m.text).reduce((b, y) => b + y, 0), 0), 0) >= v.least : k === "last" ? came.some(m => fits(m, v)) : k === "any" ? v.some(x => holds(item, x, came)) : k === "all" ? v.every(x => holds(item, x, came)) : !holds(item, v, came);
+      : k === "second" ? !!item.second === v : k === "score" ? points(item, v) >= v.least : k === "last" ? came.some(m => fits(m, v)) : k === "any" ? v.some(x => holds(item, x, came)) : k === "all" ? v.every(x => holds(item, x, came)) : !holds(item, v, came);
     if (!ok) return false; }
   return !Object.keys(rest).length || item.mods.filter(m => (rest.hidden || !m.hidden || rest.made) && fits(m, rest)).length >= (rest.n || 1); }
 
@@ -219,20 +220,22 @@ function odds(P, item, act) { const all = ends(P, item, act, () => 0.5, 1), k = 
 // --- following a walkthrough by itself ---
 const stepOf = (g, id) => g.steps.find(s => s.id === id), after = (g, s, go) => go === "again" ? s.id : !go || go === "next" ? g.steps[g.steps.indexOf(s) + 1]?.id || "done" : go;
 function marks(item, s) { return s.mark ? item.mods.map((m, i) => [m, i]).filter(([m]) => !m.locked && fits(m, s.mark)).map(x => x[1]).slice(0, s.mark.n || 9) : []; }
-const actOf = (item, s) => ({ use: s.use, omens: s.omens || [], marks: marks(item, s) });
+const actOf = (item, s) => ({ use: s.use, omens: s.omens || [], marks: marks(item, s), ...(s.over ? { over: true } : {}) });
+// A step with a limit is left for limit.go once that much is spent: in all, or since the step limit.since was first reached. from: what was spent when each step was.
+const spentOut = (s, spent, from) => s?.limit && spent - (s.limit.since ? from[s.limit.since] ?? spent : 0) >= s.limit.spent;
 function branch(g, s, item, came) { const i = (s.next || [{}]).findIndex(n => holds(item, n.if, came)); return i < 0 ? { go: "stop", say: "No branch fits", at: -1 } : { ...(s.next || [{}])[i], at: i }; }
 const worthOf = (item, o) => { const with_ = choose(item, o); return damage(with_) ?? defence(with_).reduce((s, x) => s + x[1], 0); };
 /* What the walkthrough takes of the options: { at, good }. good: worth stopping the looking for. */
 function best(item, s, opts) { const list = Array.isArray(s.take) ? s.take : [], hit = list.map(c => opts.findIndex(o => fits(o, c))).find(i => i >= 0); if (hit != null) return { at: hit, good: true };
-  const by = s.else || (s.take === "damage" ? "damage" : "low"), score = o => by === "low" ? -(o.level || 0) : worthOf(item, o), at = opts.reduce((b, o, i) => score(o) > score(opts[b]) ? i : b, 0);
+  const by = s.else || (s.take === "damage" ? "damage" : "low"), score = o => by === "low" ? -(o.level || 0) : by === "high" ? o.level || 0 : worthOf(item, o), at = opts.reduce((b, o, i) => score(o) > score(opts[b]) ? i : b, 0);
   return { at, good: !list.length && (!s.gain || worthOf(item, opts[at]) - worthOf(item, { ...opts[at], text: "" }) >= s.gain) }; }
 function look(P, item, s, rng, share) { let o = options(P, item, rng, share), b = best(item, s, o), h = item.mods.find(m => m.hidden); if (!b.good && h?.echo) { o = options(P, item, rng, share); b = best(item, s, o); } return { options: o, ...b }; }
 const names = (s, act) => [...Array(Math.max(1, s.mark ? act.marks.length : s.count || 1)).fill(s.use === "Reveal" ? null : s.use), ...(s.omens || []), ...Object.entries(s.also || {}).flatMap(([n, c]) => Array(c).fill(n))].filter(Boolean);
 /* One whole try: { how: done | stop | budget | stuck, spent, item, uses, items, rounds }. "new" starts over with another base from fresh(), at the price base.
    watch sees every step played: { s, before, item, came, good, paid, to, at, used }. */
 function play(P, g, item, { rng = Math.random, price = () => 0, budget = g.budget || Infinity, most = 3000, fresh = null, base = 0, watch = null } = {}) {
-  let at = g.steps[0].id, spent = base, uses = 0, items = 1; const seen = {}; const end = how => ({ how, spent, item, uses, items, rounds: Math.max(...Object.values(seen)), at });
-  while (uses < most) { const s = stepOf(g, at); if (!s) return end("stuck"); seen[at] = (seen[at] || 0) + 1; let came = [], paid = 0, good = false; const before = item;
+  let at = g.steps[0].id, spent = base, uses = 0, items = 1; const seen = {}, from = {}; const end = how => ({ how, spent, item, uses, items, rounds: Math.max(...Object.values(seen)), at });
+  while (uses < most) { const s = stepOf(g, at); if (!s) return end("stuck"); from[at] ??= spent; if (spentOut(s, spent, from)) { at = s.limit.go; if (at === "done" || at === "stop") return end(at); continue; } seen[at] = (seen[at] || 0) + 1; let came = [], paid = 0, good = false; const before = item;
     if (s.use) { const act = actOf(item, s); if (!(s.skip && holds(item, s.skip))) { const cost = names(s, act).reduce((t, n) => t + (price(n) || 0), 0); if (spent + cost > budget) return end("budget");
         if (s.use === "Reveal") { const l = look(P, item, s, rng); if (!l.options.length) return end("stuck"); came = [l.options[l.at]]; good = l.good; item = choose(item, came[0]); }
         else for (let i = 0; i < (s.count || 1); i++) { if (why(P, item, act)) { if (i || kindOf(s.use, P).type === "rune") break; return { ...end("stuck"), why: why(P, item, act) }; } const r = use(P, item, act, rng); item = r.item; came.push(...r.came); }
@@ -269,6 +272,8 @@ function read(text, bases, P) {
     if (/^(Fractured Item|Corrupted|Mirrored|Sanctified|Note:|Unidentified)/.test(raw) || /^\(.*\)$/.test(raw)) continue;
     const tag = (/\((rune|implicit|crafted|fractured|desecrated|enchant)\)$/.exec(raw) || [])[1], t = raw.replace(/\s*\((?:rune|implicit|crafted|fractured|desecrated|enchant|augmented)\)$/, "").replace(/\s*— Unscalable Value/, "").replace(/(\d)\((-?[\d.]+)-+(-?[\d.]+)\)/g, "$1").trim();
     if (head && !tag) head.lines.push(t); else if (tag === "rune") item.runes.push({ name: "", text: t }); else if (tag !== "implicit" && tag !== "enchant" && /\d|[a-z]/.test(t) && (tag || !/:/.test(t))) rows.push({ words: tag || "", loose: true, lines: [t] }); } }
+  // The game adds up equal runes in one line: 36% on two sockets is twice the 18% rune.
+  if (item.runes.length === 1 && item.sockets > 1) { const t = item.runes[0].text, whole = x => Object.keys(P.runes).find(n => norm(P.runes[n]) === norm(x) && values(P.runes[n]).join() === values(x).join()), part = t.replace(/\d+(\.\d+)?/g, x => String(+(x / item.sockets).toFixed(2))); if (!whole(t) && whole(part)) item.runes = Array.from({ length: item.sockets }, () => ({ name: whole(part), text: part })); }
   const shape = new Map(); for (const m of P.mods) shape.set(m.norm, [...(shape.get(m.norm) || []), m]);
   const inside = (m, t) => { const r = ranges(m.text), v = values(t).map(Math.abs); return r.length === v.length && r.every(([a, b], i) => v[i] >= Math.min(Math.abs(a), Math.abs(b)) - 0.01 && v[i] <= Math.max(Math.abs(a), Math.abs(b)) + 0.01); };
   for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (/implicit|unique/.test(r.words) || !r.lines.length || (r.loose && !r.words && item.implicits.some(x => norm(x) === norm(r.lines[0])))) continue;
@@ -287,6 +292,6 @@ function find(g, item, was, at) { const s = at && stepOf(g, at);
   if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || holds(item, next.when, came))) return { to, say: b.say, came }; }
   const l = g.steps.filter(x => x.when && holds(item, x.when)); return l.length ? { to: l.at(-1).id, came: [] } : null; }
 
-return { norm, plain, values, rolled, prepare, line, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, after, marks, actOf, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
+return { norm, plain, values, rolled, prepare, line, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, spentOut, points, after, marks, actOf, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;
