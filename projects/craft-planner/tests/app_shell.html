@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test shell</title>
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="planner.css"></head><body>
+<header><a href="#crafts">Crafts</a> <b id="title"></b> <a id="n-recipes" href="#crafts--recipes">Recipes</a> <a id="n-listings" href="#listings">Listings</a></header><main><section></section><section hidden></section></main><div id="toast" hidden></div>
+<script src="listing.js"></script><script src="listings.js"></script><script src="planner.js"></script>
+<script>
+// The least a shell must do for the two views: addresses, files, store, toasts. The app's own shell lives in the private folder.
+(async () => {
+  const $ = i => document.getElementById(i), files = await claude.use("files"), watched = [];
+  const read = async path => { const r = await files.read("poe2/" + path); return JSON.parse(new TextDecoder().decode(r.bytes)); };
+  const reread = window.reread = () => Promise.all(watched.map(([p, f]) => read(p).then(f, () => {})));
+  const names = ["crafts", "listings"], boxes = document.querySelectorAll("section");
+  const ctx = { read, watch: (p, f) => { watched.push([p, f]); }, db: claude.use("db"), href: (...x) => "#" + x.join("--"), go: (...x) => { location.hash = x.join("--"); }, title: t => { $("title").textContent = t; }, copy: async (text, said) => { await navigator.clipboard.writeText(text); ctx.toast(said); },
+    toast(text, undo) { $("toast").hidden = false; $("toast").textContent = text + " "; if (undo) { const b = document.createElement("button"); b.dataset.undo = ""; b.textContent = "Undo"; b.onclick = undo; $("toast").append(b); } } };
+  const views = window.views = Object.fromEntries(names.map((n, i) => [n, Views[n].mount(boxes[i], ctx)]));
+  const route = window.route = () => { const [name, ...parts] = (location.hash.slice(1) || "crafts").split("--"); names.forEach((n, i) => { boxes[i].hidden = n !== name; boxes[i].id = n === name ? "view" : ""; }); views[name].route(parts); };
+  addEventListener("hashchange", route); document.addEventListener("visibilitychange", reread); route();
+})();
+</script></body></html>

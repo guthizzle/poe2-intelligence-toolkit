@@ -1,0 +1,67 @@
+/* The Crafts and Listings views. Colours, buttons, cards, chips and tabs come from the app's own stylesheet. */
+:is(.crafts,.listings){
+  & small,& .dim{color:var(--dim)}
+  & p{max-width:72ch}
+  & .row+.row{margin-top:10px}
+  & .nb,& .max{white-space:nowrap}
+  & .max{color:var(--go);font-weight:700}
+  & .over{color:var(--hot);font-weight:700}
+  & .chip{white-space:normal}
+  & .alert{background:var(--hot-soft);padding:12px 16px;border-radius:var(--r);margin:14px 0}
+  & .alert.old{background:var(--warn-soft)}
+  & .alert p{margin:0 0 6px}
+  & details{margin:14px 0}
+  & summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:700}
+  & .few{width:72px;text-align:center}
+  & :is(.mini,.sale){border-top:1px solid var(--line);padding:12px 0;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+  & :is(.mini,.sale)>:first-child{flex:1 1 230px;min-width:0}
+}
+.crafts{
+  & .cols{display:grid;grid-template-columns:minmax(0,1fr);gap:32px}
+  & .cols>*{min-width:0}
+  & .job .row h2{margin:0}
+  & :is(.job h2,.rec b,.mini b) a{color:inherit;text-decoration:none}
+  & :is(.job h2,.rec b,.mini b) a:hover{text-decoration:underline}
+  & .bar{height:8px;background:var(--go-soft);border-radius:4px;overflow:hidden;margin:12px 0}
+  & .bar i{display:block;height:100%;background:var(--go)}
+  & .step{display:inline-flex;align-items:center;border:1px solid var(--edge);border-radius:var(--r-s);overflow:hidden}
+  & .step button{border:0;border-radius:0;min-width:44px;justify-content:center}
+  & .step input{width:62px;border:0;border-radius:0;text-align:center;padding:0}
+  & .ask{background:var(--go-soft);border-radius:var(--r);padding:12px 16px;margin-top:12px}
+  & .outs{list-style:none;margin:8px 0;padding:0}
+  & .outs li{margin:8px 0;padding:2px 0 2px 12px;border-left:3px solid var(--go)}
+  & ol{padding-left:26px;max-width:72ch}
+  & ol>li{margin:12px 0;padding-left:6px}
+  & ol>li::marker{font-weight:700;color:var(--go)}
+  & .ticks{list-style:none;margin:0;padding:0}
+  & .ticks li{border-top:1px solid var(--line);display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;padding:10px 0}
+  & .ticks li.no{grid-template-columns:minmax(0,1fr)}
+  & .ticks li>div{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+  & .ticks .what{flex:1 1 210px;min-width:0}
+  & .ticks .end{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-left:auto}
+  & .end input{width:72px;text-align:center}
+  & .ticks input[type=checkbox]{width:24px;height:24px;min-height:0;margin:0 10px;accent-color:var(--go)}
+  & .ticks .got .what{opacity:.6}
+  & .ticks .got strong{text-decoration:line-through}
+  & .rec{border-top:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px 20px;align-items:center}
+  & .tools{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:14px 0}
+  & .tools :is(input,select){width:100%;min-width:0}
+  & #cp-shopping{scroll-margin-top:calc(var(--top) + 12px)}
+}
+.listings{
+  & textarea{width:100%;min-height:64px;resize:vertical}
+  & .sale .num{min-width:84px;text-align:right}
+  & .up{border-left:4px solid var(--go);padding-left:12px}
+}
+@media(max-width:759px){.crafts .tools:not(.open) select{display:none}}
+@media(min-width:760px){.crafts{
+  & #cp-more{display:none}
+  & .tools{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}
+  & .rec{grid-template-columns:minmax(0,2.2fr) minmax(0,1.1fr) minmax(0,1.3fr) auto}
+}}
+@media(max-width:959px){.crafts .first>.side{order:-1}}
+@media(min-width:960px){.crafts{
+  & .jump{display:none}
+  & .cols{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+  & .side{border-left:1px solid var(--line);padding-left:28px}
+}}
