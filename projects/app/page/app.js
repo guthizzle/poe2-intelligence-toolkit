@@ -38,7 +38,8 @@ async function refresh() { let failed = null;
 // The last read that failed, saved so that an agent can see why: status/app.
 function report(path, e) { console.warn(path, e); put("status/app", { at: new Date().toISOString(), path, code: String(e?.code || e?.name || "unknown"), said: String(e?.message || "").slice(0, 300) }); }
 let retry, tries = 0;
-function trouble(e) { clearTimeout(retry); $("problem").hidden = !e; if (!e) { tries = 0; return; }
+function trouble(e) { if (e?.code === "not_found" && found) e = null; // other files can be read, so this copy just doesn't have that one
+  clearTimeout(retry); $("problem").hidden = !e; if (!e) { tries = 0; return; }
   const no = e.code === "not_granted" || e.code === "not_found", olds = [MENU, ...watchers.keys()].filter(p => !seen.has(p)).map(p => keep.get("file " + p)?.at).filter(Boolean).sort();
   const why = no ? "This app isn’t allowed to read your PoE2 project’s files yet. Reload the page and allow it when asked." : `Some of your project’s files couldn’t be read just now (${esc(e.code || e.name || "unknown")}).${tries < 5 ? " The app keeps trying." : ""}`;
   $("problem").innerHTML = `<span>${why}${olds.length ? ` You’re looking at a copy from ${esc(ago(olds[0]))}.` : ""}</span><button id="retry">Try again</button>`;

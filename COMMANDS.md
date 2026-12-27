@@ -78,6 +78,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `weapon_craft.py`: physical weapon crafts
 - `tablet_craft.py`: which tablets to roll
 - `craft_batches.py`: your real craft results beside the prediction
+- `craft_sim.py`: the data behind the app's craft simulator: what every base can roll, the odds and what materials cost
 - `craft_doc.py`: your craft steps document and craft planner page, with every trade link made for you
 - `wearers.py`: how many players wear a base
 

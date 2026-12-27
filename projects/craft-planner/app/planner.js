@@ -5,7 +5,7 @@ const Views = globalThis.Views || (globalThis.Views = {});
 const $ = i => document.getElementById("cp-" + i), esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const keep = { get(k) { try { return JSON.parse(localStorage.getItem("cp-" + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("cp-" + k, JSON.stringify(v)); } catch {} } };
 const LIST = "crafting/steps.json", MADE = "crafting/doc/page.json", SALES = "sales/my-listings/page.json";
-let ctx = null, plan = null, made = { sold: {}, links: {}, kinds: {} }, mine = {}, items = {}, market = null, itemsReady = false, ready = false, db = null, problem = "", saveProblem = "", seen = keep.get("seen");
+let ctx = null, plan = null, made = { sold: {}, links: {}, kinds: {} }, mine = {}, items = {}, walks = {}, market = null, itemsReady = false, ready = false, db = null, problem = "", saveProblem = "", seen = keep.get("seen");
 let settled = null, listing = "", lacking = "", more = false; // what the open view remembers
 const filter = { q: "", kind: "", show: "now", sort: "rank", ...keep.get("filter") }, els = {}, open = {}; // open: the address of each view that was shown
 const to = (...parts) => esc(ctx.href("crafts", ...parts));
@@ -51,12 +51,13 @@ const waiting = {}, busy = {};
 async function push(path) {
   if (busy[path]) return; busy[path] = true;
   while (waiting[path]) { const doc = waiting[path]; delete waiting[path];
-    try { if (db) await db.doc(path).set(doc); else { keep.set("mine", mine); keep.set("items", items); } saveProblem = ""; }
+    try { if (db) await db.doc(path).set(doc); else { keep.set("mine", mine); keep.set("items", items); keep.set("walks", walks); } saveProblem = ""; }
     catch { if (!waiting[path]) waiting[path] = doc; saveProblem = "Your last change isn’t saved yet."; draw(); break; } }
   busy[path] = false;
 }
 const put = (path, doc) => { waiting[path] = structuredClone(doc); push(path); draw(); };
 function save(id, change) { if (!ready) return; mine[id] = { ...mine[id], ...change, at: new Date().toISOString() }; put("mine/" + id, mine[id]); }
+function saveWalk(path, doc) { if (!ready) return draw(); walks[path.split("/")[1]] = doc; put(path, doc); }
 function saveItem(id, doc) { if (!itemsReady) return; items[id] = doc; put("items/" + id, doc); }
 // What a craft starts from when it comes onto the to-do: what was put off is still there, and a finished one left nothing.
 const begin = c => mine[c.id]?.on ? {} : { on: true, count: target(c), made: mine[c.id]?.made || 0, got: mine[c.id]?.got || {}, ended: null, off: false, again: "" };
@@ -105,7 +106,7 @@ const putAway = c => `<button data-do="skip" data-id="${esc(c.id)}" ${ready ? ""
 function job(c) { const m = mine[c.id]?.made || 0, t = target(c), note = nextRow(c.id)?.note;
   return `<article class="job card"><div class="row"><h2><a href="${to("recipe", c.id)}">Now: ${esc(c.name)}</a></h2>${flag(c)}</div>${c.check_first ? `<p class="alert old"><strong>Check first.</strong> ${rich(c, c.check_first)}</p>` : ""}<p>${nowLine(c)}</p>${lacks(c) ? `<p class="dim">${lacks(c)}</p>` : ""}${need(c).every(k => got(c, k)) ? "" : `<p>${maxes(c)}</p>`}${note ? `<p class="dim">${esc(note)}</p>` : ""}
   <div class="bar" role="img" aria-label="${m} of ${t} ${esc(unit(c))}"><i style="width:${Math.min(100, 100 * m / t)}%"></i></div>
-  <div class="row">${counter(c)}</div><div class="row"><a class="btn ${m < t ? "main" : ""}" href="${to("recipe", c.id)}">Open recipe</a>${finish(c)}${shortButton(c)}${putAway(c)}</div>${shortPanel(c)}${resultPanel(c)}<p><small>${amounts(c)}</small></p></article>`; }
+  <div class="row">${counter(c)}</div><div class="row"><a class="btn ${m < t ? "main" : ""}" href="${to("recipe", c.id)}">Open recipe</a>${walkLinks(c)}${finish(c)}${shortButton(c)}${putAway(c)}</div>${shortPanel(c)}${resultPanel(c)}<p><small>${amounts(c)}</small></p></article>`; }
 const maxes = c => bases(c).map(b => `${esc(b.name)}: <strong class="max">max ${esc(b.most)}${b.count === 1 ? "" : " each"}</strong>`).join("<br>");
 const amounts = c => `Cost of ${esc(c.amount)}: ${esc(c.spend || "")}.`;
 function mini(c) { const m = mine[c.id]?.made || 0, b = need(c).filter(k => have(c, k)).length, note = nextRow(c.id)?.note;
@@ -139,7 +140,7 @@ function todoView() { const list = todo(), off = plan.crafts.filter(putOff), rul
   const rest = `${list.length > 1 ? `<section class="card"><h2>After that</h2>${list.slice(1).map(mini).join("")}</section>` : ""}${rules ? fold("rules", "Rules for this round", `<ul>${rules}</ul>`) : ""}
   ${off.length ? fold("off", `Put off (${off.length})`, off.map(c => `<div class="mini"><div><b><a href="${to("recipe", c.id)}">${esc(c.name)}</a></b><br><small>${mine[c.id].made || 0} of ${target(c)} ${esc(unit(c))}. ${lacks(c)}${mine[c.id].again ? ` Comes back ${esc(when(mine[c.id].again))}.` : ""}</small></div><button data-do="add" data-id="${esc(c.id)}">Put back</button></div>`).join("")) : ""}${done()}`;
   return list.length ? `${priceAlert(list.filter(c => c.status !== "old"))}<div class="cols todo"><div class="now">${job(list[0])}</div><section class="side card">${shopping(list)}</section><div class="rest">${rest}</div></div>`
-    : `<p class="empty">Nothing to make right now. Pick one from <a href="${to("recipes")}">the recipes</a>, or wait for the next craft to land here.</p>${rest}`; }
+    : !plan.crafts.length ? `<p class="empty">No crafts yet. They show here once <code>crafting/steps.json</code> lists some. Meanwhile, <a href="${to("sim")}">practise one in the simulator</a>.</p>` : `<p class="empty">Nothing to make right now. Pick one from <a href="${to("recipes")}">the recipes</a>, or wait for the next craft to land here.</p>${rest}`; }
 function recipesView() {
   const q = filter.q.trim().toLowerCase().split(/\s+/), { kind, show, sort } = filter;
   const hit = plan.crafts.filter(c => { const hay = JSON.stringify([c.name, made.kinds[c.id], c.summary, c.why, (c.buy || []).map(b => b.name), (c.materials || []).map(m => m.name)]).toLowerCase();
@@ -158,15 +159,15 @@ function craftView(id) {
   return `<h2 class="name">${esc(c.name)}</h2><div class="row">${flag(c)}<small>${c.priced_at ? esc(when(c.priced_at)) : ""}</small></div>
   ${l === "fresh" ? "" : priceAlert([c])}${c.status === "wait" ? `<div class="alert old"><strong>Wait.</strong> ${rich(c, c.wait_for)}</div>` : ""}<p>${rich(c, c.summary)}</p>
   <p class="dim">${rich(c, c.proof)}</p>${c.check_first ? `<p class="alert old"><strong>Check first.</strong> ${rich(c, c.check_first)}</p>` : ""}
-  <div class="card facts"><dl><div><dt>Spend on ${esc(c.amount)}</dt><dd>${esc(c.spend || "not known")}</dd></div><div><dt>List at</dt><dd>${esc(c.list_at)}</dd></div></dl>${on ? `<div class="row">${counter(c)}</div>` : ""}<div class="row">${on ? finish(c) + shortButton(c) : ""}${pick(c)}</div>${on ? shortPanel(c) + resultPanel(c) : ""}</div>
-  <div class="cols recipe"><section class="side card"><h2>Buy for ${t}</h2>${outs(c, "buy")}<ul class="ticks">${(c.buy || []).map(b => baseRow(c, b, on && b.count !== "instead", true)).join("")}</ul>
+  <div class="card facts"><dl><div><dt>Spend on ${esc(c.amount)}</dt><dd>${esc(c.spend || "not known")}</dd></div><div><dt>List at</dt><dd>${esc(c.list_at)}</dd></div></dl>${on ? `<div class="row">${counter(c)}</div>` : ""}<div class="row">${on ? finish(c) + shortButton(c) : ""}${pick(c)}${walkLinks(c)}</div>${on ? shortPanel(c) + resultPanel(c) : ""}</div>
+    <div class="cols recipe"><section class="side card"><h2>Buy for ${t}</h2>${outs(c, "buy")}<ul class="ticks">${(c.buy || []).map(b => baseRow(c, b, on && b.count !== "instead", true)).join("")}</ul>
   ${(c.buy || []).map(b => `${b.note ? `<p>${rich(c, b.note)}</p>` : ""}${link(c, b.id) ? `<details><summary>What the search for ${esc(b.name)} asks for</summary><p class="dim">${esc(link(c, b.id).asks)}.</p></details>` : ""}`).join("")}
   ${(c.materials || []).length ? `<h3>Currency Exchange</h3>${feedLine()}<ul class="ticks">${c.materials.map(m => { const n = scaled(c, m.count), key = "m:" + m.name, ticked = on && !m.if, what = matWhat(m.name, ticked ? n - have(c, key) : n, `${m.if ? ". " + esc(m.if) : ""}${m.for ? ", " + esc(m.for) : ""}`); return ticked ? tickRow([id], key, m.name, have(c, key), n, what, copyName(m.name)) : plainRow(what, copyName(m.name), "× " + n); }).join("")}</ul><p>Together about <strong>${money(cost)} div</strong>${c.materials.some(m => m.if) ? ", without the “only” rows" : ""}.${c.gold ? ` Gold: ${esc(c.gold)}.` : ""}</p>` : ""}</section>
   <section class="make card"><h2>Make</h2><ol>${c.steps.map((s, i) => `<li>${rich(c, s)}${outs(c, i + 1)}</li>`).join("")}</ol>${(c.notes || []).map(n => `<p>${rich(c, n)}</p>`).join("")}${(c.tables || []).map(x => `<h3>${esc(x.title)}</h3>${grid(c, x)}`).join("")}<p><strong>Stop</strong> ${rich(c, c.stop)}</p></section>
   <section class="sell card"><h2>Sell</h2><p>${rich(c, c.sell)}</p>${outs(c, "sell")}${c.prices ? grid(c, c.prices) : ""}${(c.searches || []).length ? `<p class="row">${c.searches.map(s => a(c, s.id, s.name || "Finished ones for sale", "btn")).join("")}</p>` : ""}</section></div>`; }
 
-const TABS = [["To do", []], ["Recipes", ["recipes"]]];
-const tabs = at => `<nav class="tabs" aria-label="Crafts">${TABS.map(([name, parts]) => `<a href="${to(...parts)}" ${(parts[0] || "") === at ? 'aria-current="page"' : ""}>${name}${name === "To do" && plan ? ` (${todo().length})` : ""}</a>`).join("")}</nav>`;
+const TABS = [["To do", []], ["Recipes", ["recipes"]], ["Simulator", ["sim"]]], SIM = ["sim", "walk", "bench", "own"]; // SIM: the addresses the simulator draws
+const tabs = at => `<nav class="tabs" aria-label="Crafts">${TABS.map(([name, parts]) => `<a href="${to(...parts)}" ${(parts[0] || "") === (SIM.includes(at) ? "sim" : at) ? 'aria-current="page"' : ""}>${name}${name === "To do" && plan ? ` (${todo().length})` : ""}</a>`).join("")}</nav>`;
 const choice = (id, label, rows) => `<select id="cp-${id}" data-filter="${id}" aria-label="${label}">${rows.map(([v, t]) => `<option value="${esc(v)}" ${filter[id] === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
 const finder = () => `<div class="tools ${more ? "open" : ""}"><input id="cp-q" data-filter="q" type="search" value="${esc(filter.q)}" placeholder="Search name, base or material" aria-label="Search recipes"><button class="btn" id="cp-more" data-do="more-filters" aria-expanded="${more}">Filter</button>
   ${choice("kind", "Item type", [["", "Every item type"], ...[...new Set(Object.values(made.kinds))].sort().map(k => [k, k])])}${choice("show", "Which recipes", [["now", "To make or waiting"], ["make", "To make"], ["stale", "Old prices"], ["old", "Stopped"], ["all", "All"]])}${choice("sort", "Order", [["rank", "Best first"], ["age", "Newest prices first"], ["name", "By name"]])}</div>`;
@@ -175,6 +176,7 @@ const skeleton = '<div class="skeleton" style="height:180px"></div>';
 
 function crafts() { const [at = "", id] = open.crafts;
   if (at === "recipe") return plan ? craftView(id) : skeleton;
+  if (SIM.includes(at)) return tabs(at) + sim.view(open.crafts);
   return tabs(at) + (!plan ? skeleton : at === "recipes" ? finder() + `<div id="cp-found">${recipesView()}</div>` : todoView()); }
 function draw() {
   for (const [name, html] of [["crafts", crafts], ["listings", () => sales.view(open.listings)]]) { const el = els[name]; if (!el || !open[name]) continue;
@@ -187,7 +189,9 @@ function draw() {
 // --- reading and saving ---
 async function load() {
   const get = async (path, use) => { try { use(await ctx.read(path)); return ""; } catch (e) { return e?.code || e?.name || "unknown"; } };
-  const list = await get(LIST, take.plan), links = await get(MADE, take.made); await get(SALES, take.market); told(list, links); draw(); }
+  let list = await get(LIST, take.plan), links = await get(MADE, take.made); await get(SALES, take.market); await sim.load();
+  if (list === "not_found" && links === list && sim.here()) { plan = { crafts: [], next: [] }; list = links = ""; } // a copy of the toolkit without crafts of its own
+  told(list, links); draw(); }
 const take = { plan: d => { if (!Array.isArray(d?.crafts)) throw { code: "changed" }; plan = d; if (!Array.isArray(seen)) keep.set("seen", seen = d.crafts.map(c => c.id)); }, made: d => { if (d?.links) made = d; }, market: d => { market = d; } };
 let said = "", reported = "";
 function told(list, links) { const at = keep.get("lists")?.at;
@@ -199,12 +203,13 @@ const report = () => { if (!db || !said || reported === said) return; reported =
 async function store() {
   const slow = setTimeout(() => { if (!ready) { saveProblem = "Your ticks are slow to load. You can read everything meanwhile."; draw(); } }, 10000);
   db = await Promise.resolve(ctx.db).catch(() => null);
-  if (!db) { clearTimeout(slow); mine = keep.get("mine") || {}; items = keep.get("items") || {}; ready = itemsReady = true; saveProblem = "Ticks are kept on this device only: the shared store isn’t available here."; return draw(); }
+  if (!db) { clearTimeout(slow); mine = keep.get("mine") || {}; items = keep.get("items") || {}; walks = keep.get("walks") || {}; ready = itemsReady = true; saveProblem = "Ticks are kept on this device only: the shared store isn’t available here."; return draw(); }
   report();
   const follow = (name, was, use, failed) => db.collection(name).onSnapshot(s => { if (s.metadata?.fromCache && !was().ready) return;
     const now = {}; for (const d of s.docs) now[d.id] = d.data(); const mineNow = was().rows; for (const id in mineNow) if (busy[`${name}/${id}`] || waiting[`${name}/${id}`]) now[id] = mineNow[id]; use(now); draw(); }, failed);
   follow("mine", () => ({ rows: mine, ready }), now => { clearTimeout(slow); mine = now; if (!ready) saveProblem = ""; ready = true; }, () => { clearTimeout(slow); saveProblem = "Your ticks couldn’t be read."; draw(); });
-  follow("items", () => ({ rows: items, ready: itemsReady }), now => { items = now; itemsReady = true; }, () => { saveProblem = "Your listings’ marks couldn’t be read."; draw(); }); }
+  follow("items", () => ({ rows: items, ready: itemsReady }), now => { items = now; itemsReady = true; }, () => { saveProblem = "Your listings’ marks couldn’t be read."; draw(); });
+  follow("walks", () => ({ rows: walks, ready: true }), now => { walks = now; }, () => {}); }
 
 // --- what is pressed ---
 const whole = (v, low) => Math.max(low, Math.min(9999, Math.floor(+v) || low));
@@ -237,6 +242,9 @@ function change(e) { const t = e.target;
 
 const sales = Listings({ $, esc, money, ago, when, level, tone: l => TONE[l], draw, to: (...parts) => esc(ctx.href("listings", ...parts)), copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), save: saveItem, kind: c => made.kinds[c.id] || "", rate: u => u === "divine" ? 1 : made.sold[{ chaos: "Chaos Orb", exalted: "Exalted Orb" }[u]] || 0, state: () => ({ file: market, items, ready: itemsReady }) });
 
+const sim = Simulator({ $, esc, money, when, read: p => ctx.read(p), to, go: (...parts) => ctx.go("crafts", ...parts), copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), draw, put: saveWalk, keep, name: t => { if (els.crafts?.offsetParent && SIM.includes(open.crafts?.[0])) ctx.title(t); }, price: n => made.sold[n] ?? null, craft: id => plan?.crafts.find(c => c.id === id), plan: () => plan, walks: () => walks, ready: () => ready });
+const walkLinks = c => !sim.guide(c.id) ? "" : `<a class="btn" href="${to("walk", c.id, "real")}">Walk me through it</a><a class="btn" href="${to("walk", c.id, "practice")}">Practice</a>`;
+
 // --- what the shell calls ---
 function start(shell) { if (ctx) return; ctx = shell; const old = keep.get("lists"); if (old?.plan) { plan = old.plan; made = old.made; market = old.market || null; }
   load(); store(); for (const [path, use] of [[LIST, take.plan], [MADE, take.made], [SALES, take.market]]) ctx.watch(path, d => { try { use(d); draw(); } catch {} })?.catch?.(() => {}); }
@@ -247,10 +255,10 @@ function view(name, { route, search, home, on }) { return { mount(el, shell) { s
     return { route(parts = []) { open[name] = parts[0] === name ? parts.slice(1) : [...parts]; route(open[name]); draw(); }, search, home }; } }; }
 
 Views.crafts = view("crafts", {
-  on(el) { el.addEventListener("click", press); el.addEventListener("change", change);
+  on(el) { sim.on(el); el.addEventListener("click", press); el.addEventListener("change", change);
     el.addEventListener("input", e => { const k = e.target.dataset.filter; if (!k) return; filter[k] = e.target.value; keep.set("filter", { ...filter, q: "" }); $("found").innerHTML = recipesView(); }); },
-  route([at, id]) { settled = null; listing = lacking = ""; if (at === "recipe" && Array.isArray(seen) && !seen.includes(id)) keep.set("seen", seen = [...seen, id]); ctx.title(at === "recipe" ? plan && craft(id)?.name || "Recipe" : at === "recipes" ? "Recipes" : "To do"); },
-  search: () => plan ? plan.crafts.filter(c => c.status !== "old").map(c => ({ title: c.name, sub: [made.kinds[c.id], c.list_at && `list at ${c.list_at}`].filter(Boolean).join(", "), parts: ["crafts", "recipe", c.id] })) : [],
+  route([at, id, ...rest]) { settled = null; if (SIM.includes(at)) { sim.enter([at, id, ...rest]); return ctx.title(sim.title([at, id])); } listing = lacking = ""; if (at === "recipe" && Array.isArray(seen) && !seen.includes(id)) keep.set("seen", seen = [...seen, id]); ctx.title(at === "recipe" ? plan && craft(id)?.name || "Recipe" : at === "recipes" ? "Recipes" : "To do"); },
+  search: () => plan ? plan.crafts.filter(c => c.status !== "old").map(c => ({ title: c.name, sub: [made.kinds[c.id], c.list_at && `list at ${c.list_at}`].filter(Boolean).join(", "), parts: ["crafts", "recipe", c.id] })).concat(sim.search()) : [],
   home() { const list = plan ? todo() : [], c = list[0], old = list.filter(x => x.status !== "old" && level(x.priced_at) !== "fresh");
     return { title: c ? c.name : "Nothing to craft", count: list.length, ids: list.map(x => x.id), parts: ["crafts"], lines: !plan ? ["Opening your crafts…"] : [c ? plain(nowLine(c)) : "Pick one from the recipes.", list.length > 1 ? `Then: ${list.slice(1, 3).map(x => x.name).join(", ")}` : "", old.length ? `Needs a new price: ${old.map(x => x.name).join(", ")}` : ""].filter(Boolean) }; } });
 Views.listings = view("listings", { on: el => sales.on(el), route: ([at]) => ctx.title(at === "history" ? "History" : "Listings"), search: () => sales.search(), home: () => sales.home() });

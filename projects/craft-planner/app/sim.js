@@ -1,0 +1,290 @@
+// The rules of the craft simulator: what each orb, omen, essence, alloy, bone, forgemark and rune does to an item, and the chances.
+// No data and no page here: tools/craft_sim.py writes the data, sim-view.js draws it. Sources: library crafting/currency, omens, essences,
+// desecration-and-forgemarks, crafting-methods. What nobody has published is marked "estimate" or "missing" and never shown as sure.
+const Sim = (() => {
+const other = s => s === "prefix" ? "suffix" : "prefix", SIDES = ["prefix", "suffix"];
+const NUM = /\((-?[\d.]+)-(-?[\d.]+)\)|\d+(?:\.\d+)?/g;
+const norm = t => String(t).toLowerCase().replace(/\r?\n/g, " / ").replace(NUM, "#").replace(/\s+/g, " ").trim();
+const plain = t => String(t).replace(/\r?\n/g, " / ").replace(NUM, "#"); // the line with # for its numbers, as a name for all its tiers
+const values = t => [...String(t).matchAll(/-?\d+(?:\.\d+)?/g)].map(m => +m[0]);
+const ranges = t => [...String(t).matchAll(NUM)].map(m => m[1] != null ? [+m[1], +m[2]].sort((a, b) => a - b) : [+m[0], +m[0]]);
+const rolled = (t, rng) => t.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (_, a, b) => { const lo = +a, hi = +b, d = Math.max(...[a, b].map(x => (x.split(".")[1] || "").length)), f = 10 ** d; return String(Math.round(lo * f + Math.floor(rng() * (Math.round((hi - lo) * f) + 1))) / f); });
+
+const MARTIAL = new Set("Bow Claw Crossbow Dagger Flail Spear Talisman Warstaff".split(" ").concat("One Hand Axe,One Hand Mace,One Hand Sword,Two Hand Axe,Two Hand Mace,Two Hand Sword".split(",")));
+const WEAPON = new Set([...MARTIAL, "Wand", "Staff", "Sceptre"]), JEWELLERY = new Set(["Amulet", "Ring"]);
+const ARMOUR = new Set(["Body Armour", "Boots", "Gloves", "Helmet", "Focus", "Buckler", "CrestShield", "Targe", "TowerShield"]);
+const TWO = new Set(["Body Armour", "Staff", "Bow", "Crossbow", "Talisman", "Warstaff", "Two Hand Axe", "Two Hand Mace", "Two Hand Sword"]);
+const sockets = kind => JEWELLERY.has(kind) || ["Belt", "Quiver", "Jewel"].includes(kind) ? 0 : TWO.has(kind) ? 2 : 1;
+const room = item => item.rarity === "normal" ? 0 : item.rarity === "magic" ? 1 : item.kind === "Jewel" ? 2 : 3;
+const on = (item, side) => item.mods.filter(m => m.side === side);
+const open = (item, side) => on(item, side).length < room(item);
+
+// --- what each material is ---
+const FLOORS = { "Orb of Transmutation": [44, 70], "Orb of Augmentation": [44, 70], "Regal Orb": [35, 50], "Exalted Orb": [35, 50], "Chaos Orb": [35, 50] };
+const RARITY = { "Orb of Transmutation": ["normal"], "Orb of Augmentation": ["magic"], "Regal Orb": ["magic"], "Exalted Orb": ["rare"], "Chaos Orb": ["rare"], "Orb of Annulment": ["magic", "rare"], "Orb of Alchemy": ["normal", "magic"], "Fracturing Orb": ["rare"], "Divine Orb": ["magic", "rare"] };
+const pair = (what, more = []) => ["Omen of Sinistral " + what, "Omen of Dextral " + what, ...more];
+const WITH = { "Regal Orb": pair("Coronation"), "Exalted Orb": pair("Exaltation", ["Omen of Greater Exaltation"]), "Chaos Orb": pair("Erasure", ["Omen of Whittling"]), "Orb of Annulment": pair("Annulment", ["Omen of Greater Annulment", "Omen of Light"]),
+  "Orb of Alchemy": pair("Alchemy"), crafted: pair("Crystallisation"), bone: pair("Necromancy", ["Omen of the Sovereign", "Omen of the Liege", "Omen of the Blackblooded", "Omen of Abyssal Echoes"]) };
+const TOGETHER = new Set(["Omen of Greater Exaltation", "Omen of Greater Annulment", "Omen of Abyssal Echoes"]); // these may join one omen that chooses a side
+const LORDS = { "Omen of the Sovereign": "ulaman", "Omen of the Liege": "amanamu", "Omen of the Blackblooded": "kurgal" };
+const FORGE = { "Crimson Iron": [WEAPON, 0], "Sanguine Iron": [WEAPON, 35], "Sovereign Iron": [WEAPON, 50], "Scarlet Hide": [ARMOUR, 0], "Incurable Hide": [ARMOUR, 35], "Undying Hide": [ARMOUR, 50], "Vermilion Gold": [JEWELLERY, 0], "Auric Gold": [JEWELLERY, 35], "Eternal Gold": [JEWELLERY, 50] };
+const BLOOD = { "Bloodvial of Komaki": WEAPON, "Bloodvial of Eldra": ARMOUR, "Bloodvial of Rithva": JEWELLERY, "Bloodvial of Sevira": new Set(["Amulet", "Belt"]) };
+const PARTS = { Jawbone: k => WEAPON.has(k) || k === "Quiver", Rib: k => ARMOUR.has(k), Collarbone: k => JEWELLERY.has(k) || k === "Belt" };
+const forgeFits = (name, kind) => FORGE[name][0].has(kind) || (kind === "Quiver" && FORGE[name][0] === WEAPON) || (kind === "Belt" && FORGE[name][0] === ARMOUR);
+const REPLACES = /^Perfect Essence|Alloy$|Essence of (the )?(Hysteria|Delirium|Horror|Insanity|Abyss|Breach)$/;
+
+function kindOf(name, P) {
+  const grade = /^(Greater|Perfect) /.exec(name)?.[1] || "", orb = grade ? name.slice(grade.length + 1) : name;
+  if (RARITY[orb] && (!grade || FLOORS[orb])) return { type: orb, orb: true, floor: grade ? FLOORS[orb][grade === "Greater" ? 0 : 1] : 0 };
+  if (FORGE[name]) return { type: "forge", floor: FORGE[name][1] };
+  if (BLOOD[name]) return { type: "blood" };
+  const bone = /^(Gnawed|Preserved|Ancient) (Jawbone|Rib|Collarbone)$/.exec(name);
+  if (bone) return { type: "bone", size: bone[1], part: bone[2], floor: bone[1] === "Ancient" ? 40 : 0 };
+  if (P?.essences[name]) return { type: "crafted", replaces: REPLACES.test(name) };
+  if (/Essence|Alloy$/.test(name)) return { type: "crafted", none: true };
+  if (name === "Artificer's Orb") return { type: "socket" };
+  if (name === "Reveal") return { type: "reveal" };
+  if (P?.runes[name]) return { type: "rune" };
+  return { type: "unknown" };
+}
+const omensFor = (name, P, item) => { const k = kindOf(name, P), list = WITH[k.type] || []; return k.type === "crafted" ? k.replaces ? list : [] : k.type === "bone" && item && ARMOUR.has(item.kind) ? list.filter(o => !LORDS[o]) : list; };
+
+// --- the lists a base rolls from ---
+function prepare(file, opens = {}) { // the pool file, made quick to use
+  const P = { ...file, opens, byId: {}, cache: new Map() }; P.mods.forEach(m => { m.norm = norm(m.text); P.byId[m.id + "/" + m.src] = m; });
+  for (const side of SIDES) { const mine = P.mods.filter(m => m.side === side && m.src === "roll"), known = mine.map(m => m.weight).filter(w => w > 0).sort((a, b) => a - b), tiers = {};
+    mine.forEach(m => tiers[m.family] = (tiers[m.family] || 0) + 1);
+    // Without a weight: that of the same line on a similar item type (`like`), else the middle one of the side, or, when the side has none at all, every kind of line as likely as the next.
+    for (const m of P.mods) if (m.side === side && m.src !== "essence" && m.src !== "abyss" && m.src !== "blood") m.w = m.weight ?? m.like ?? (known.length ? known[known.length >> 1] : 1 / (tiers[m.family] || 1)); }
+  P.odds = P.mods.some(m => m.src === "roll" && m.weight != null); return P; }
+const taken = item => new Set(item.mods.flatMap(m => m.groups || []));
+function rollable(P, item, side, floor = 0) { // what one roll on that side can give, whatever else is on the item
+  const key = [side, floor, item.ilvl, ...(item.opens || [])].join(); let hit = P.cache.get(key); if (hit) return hit;
+  const live = P.mods.filter(m => m.side === side && m.level <= item.ilvl && (m.src === "roll" || item.opens?.includes(m.src))), top = {};
+  for (const m of live) top[m.family] = Math.max(top[m.family] || 0, m.level);
+  hit = live.filter(m => (m.level >= floor || m.level === top[m.family]) && m.w > 0); P.cache.set(key, hit); return hit; } // the floor never removes a line's best tier
+const free = (P, item, side, floor) => { const t = taken(item); return rollable(P, item, side, floor).filter(m => !m.groups.some(g => t.has(g))); };
+const abyss = (P, item, side, lord) => { const t = taken(item); return P.mods.filter(m => m.src === "abyss" && m.side === side && m.level <= item.ilvl && (!lord || m.lords?.includes(lord)) && !m.groups.some(g => t.has(g))); };
+const line = (m, rng, made, more) => ({ id: m.id, src: m.src, side: m.side, level: m.level, tier: m.tier, groups: m.groups, family: m.family, range: m.text, text: rolled(m.text, rng), made, ...(m.weight == null && (m.src === "roll") ? { guess: true } : {}), ...more });
+
+// --- one use, as a row of draws ---
+// Every draw is a function of the item that lists [weight, () => [item after it, line gone, line landed]]. A use is played by picking one of each, and its
+// chances come from going through all of them.
+const without = (item, m) => ({ ...item, mods: item.mods.filter(x => x !== m) }), plus = (item, m) => ({ ...item, mods: [...item.mods, m] });
+const loose = m => !m.locked;
+const drop = pick => item => { const l = pick(item); return l.length ? l.map(m => [1, () => [without(item, m), m, null]]) : [[1, () => [item, null, null]]]; };
+const add = (P, side, floor, rng, more) => item => { const s = (side ? [side] : SIDES).filter(x => open(item, x)), l = s.flatMap(x => free(P, item, x, floor)); return l.length ? l.map(m => [m.w, () => { const n = line(m, rng, "roll", more); return [plus(item, n), null, n]; }]) : [[1, () => [item, null, null]]]; };
+const change = f => item => [[1, () => [f(item), null, null]]];
+const put = (list, rng, made, more) => item => list(item).map(m => [1, () => { const n = line(m, rng, made, more); return [plus(item, n), null, n]; }]);
+const lowest = item => { const l = item.mods.filter(m => loose(m) && m.level != null), low = Math.min(...l.map(m => m.level)); return l.filter(m => m.level === low); };
+const crafts = item => item.mods.filter(m => m.made === "craft").length, limit = item => item.second ? 2 : 1;
+const clash = (item, m) => item.mods.find(x => x.groups?.some(g => m.groups.includes(g)));
+
+// Which lines an alloy or Perfect essence can replace: going, one must leave room on the new line's side, for its group and for one more craft.
+function replaceable(item, news, side) { const can = m => loose(m) && !m.hidden && (!side || m.side === side);
+  return item.mods.filter(m => can(m) && news.some(n => { const rest = without(item, m); return open(rest, n.side) && !clash(rest, n) && crafts(rest) < limit(item) && !(n.id.startsWith("EssenceAbyss") && m.made === "abyss"); })); }
+const fitting = (item, news) => news.filter(n => open(item, n.side) && !clash(item, n));
+
+/* Why this can't be done now, in words for the page. "" when it can. act: { use, omens, marks: [indexes of lines] } */
+function why(P, item, act) {
+  const k = kindOf(act.use, P), omens = act.omens || [], a = `${act.use}`; if (k.type === "unknown") return `${a} isn’t something this bench can use on this base.`;
+  if (item.corrupted) return "The item is corrupted, so nothing more can be done to it.";
+  const wrong = omens.find(o => !omensFor(act.use, P, item).includes(o)); if (wrong) return `${wrong} does nothing with ${a}.`;
+  if (omens.filter(o => !TOGETHER.has(o) && !LORDS[o]).length > 1 || omens.filter(o => LORDS[o]).length > 1) return "Those omens don’t go together, or nobody has shown what they do together.";
+  const side = sideOf(omens), hidden = item.mods.find(m => m.hidden);
+  if (hidden && !["reveal", "Orb of Annulment", "socket", "rune"].includes(k.type)) return "Reveal the bone’s line at the Well of Souls first.";
+  if (k.type === "reveal") return hidden ? "" : "There is nothing to reveal: use a bone first.";
+  if (k.type === "socket") return (item.sockets || 0) < sockets(item.kind) ? "" : "It already has every socket an orb can add.";
+  if (k.type === "rune") return (item.runes || []).length < Math.max(item.sockets || 0, sockets(item.kind)) ? "" : "Every socket is full.";
+  if (k.none) return `${a} has no line for this base.`;
+  const need = k.orb ? RARITY[k.type] : k.type === "crafted" && !k.replaces ? ["magic"] : ["rare"];
+  if (!need.includes(item.rarity)) return `${a} works on a ${need.join(" or ")} item, and this one is ${item.rarity}.`;
+  if (k.type === "Orb of Augmentation" && !SIDES.some(s => open(item, s))) return "A magic item holds one prefix and one suffix, and both are there.";
+  if (k.type === "Exalted Orb" && !(side ? open(item, side) : SIDES.some(s => open(item, s)))) return `There is no open ${side || "place"}.`;
+  if (k.type === "Chaos Orb" || k.type === "Orb of Annulment") { const l = omens.includes("Omen of Light") ? item.mods.filter(m => m.made === "abyss") : item.mods.filter(m => loose(m) && (!side || m.side === side)); if (!l.length) return "There is nothing it could remove.";
+    if (omens.includes("Omen of Whittling") && item.mods.some(m => loose(m) && m.level == null)) return "One line has no known level, so nobody can say which one Whittling takes. Hover in the game: it marks the line."; }
+  if (k.type === "Fracturing Orb") return item.mods.some(m => m.locked) ? "It already has a fractured line." : item.mods.filter(m => m.made !== "abyss").length < 4 ? "It needs at least four lines that can be fractured. A bone’s line doesn’t count." : "";
+  if (k.type === "crafted") { const news = P.essences[act.use].map(i => P.mods[i]), stuck = news.every(n => { const c = clash(item, n); return c && (!loose(c) || !k.replaces); });
+    if (stuck) return "A line of the same kind is already there, and this can’t replace it.";
+    if (!k.replaces) return ""; if (replaceable(item, news, side).length) return "";
+    return crafts(item) >= limit(item) ? "It already has its one crafted line, and this can’t replace that one here. Astrid’s Creativity allows a second." : "Nothing it could replace makes room for the new line."; }
+  if (k.type === "bone") { if (!PARTS[k.part](item.kind)) return `A ${k.part.toLowerCase()} doesn’t work on this kind of item.`; if (k.size === "Gnawed" && item.ilvl > 64) return "A Gnawed bone stops at item level 64.";
+    if (item.mods.some(m => m.made === "abyss")) return "It already has a bone’s line. Clear that one first."; const spot = bonePlaces(item, side); return spot.length ? "" : "There is no place for the bone’s line."; }
+  if (k.type === "forge" || k.type === "blood") { if (k.type === "forge" ? !forgeFits(act.use, item.kind) : !BLOOD[act.use].has(item.kind)) return `${a} doesn’t work on this kind of item.`; if (k.floor === 0 && item.ilvl > 64) return `${a} stops at item level 64.`;
+    if (k.type === "forge" && item.mods.some(m => m.locked)) return "An item with a fractured line can’t be marked."; const marks = (act.marks || []).map(i => item.mods[i]).filter(Boolean);
+    if (!marks.length) return "Tap the lines you want to mark first."; if (k.type === "blood" && (marks.length > 1 || marks[0].side !== "suffix")) return "A Bloodvial marks one suffix."; if (marks.some(m => m.locked)) return "A fractured line can’t be marked."; }
+  return ""; }
+const sideOf = omens => (omens || []).some(o => o.includes("Sinistral")) ? "prefix" : (omens || []).some(o => o.includes("Dextral")) ? "suffix" : null;
+const markOf = item => item.mods.find(m => m.id?.startsWith("EssenceAbyss"));
+// Where a bone's line can go: [[side, the line that has to leave, or null]].
+function bonePlaces(item, side) { const mark = markOf(item); if (mark && (!side || side === mark.side)) return [[mark.side, mark]];
+  const s = side ? [side] : SIDES, there = s.filter(x => open(item, x)); return there.length ? there.map(x => [x, null]) : item.mods.filter(m => loose(m) && s.includes(m.side)).map(m => [m.side, m]); }
+
+function draws(P, item, act, rng) { // the draws of one use
+  const k = kindOf(act.use, P), omens = act.omens || [], side = sideOf(omens), has = o => omens.includes("Omen of " + o), rarity = r => change(i => ({ ...i, rarity: r }));
+  switch (k.type) {
+    case "Orb of Transmutation": return [rarity("magic"), add(P, null, k.floor, rng)];
+    case "Orb of Augmentation": return [add(P, null, k.floor, rng)];
+    case "Regal Orb": return [rarity("rare"), add(P, side, k.floor, rng)];
+    case "Orb of Alchemy": return [change(i => ({ ...i, rarity: "rare", mods: [] })), ...(side ? [side, side, side, other(side)] : [null, null, null, null]).map(s => add(P, s, 0, rng))];
+    case "Exalted Orb": return Array(has("Greater Exaltation") ? 2 : 1).fill(add(P, side, k.floor, rng));
+    case "Chaos Orb": return [drop(has("Whittling") ? lowest : i => i.mods.filter(m => loose(m) && (!side || m.side === side))), add(P, null, k.floor, rng)];
+    case "Orb of Annulment": return Array(has("Greater Annulment") ? 2 : 1).fill(drop(i => i.mods.filter(m => has("Light") ? m.made === "abyss" : loose(m) && (!side || m.side === side))));
+    case "Fracturing Orb": return [i => i.mods.filter(m => m.made !== "abyss").map(m => [1, () => { const n = { ...m, locked: true }; return [{ ...i, mods: i.mods.map(x => x === m ? n : x) }, null, n]; }])];
+    case "Divine Orb": return [change(i => ({ ...i, mods: i.mods.map(m => m.locked || !m.range ? m : { ...m, text: rolled(m.range, rng) }) }))];
+    case "crafted": { const news = P.essences[act.use].map(x => P.mods[x]), more = act.use === "Essence of the Breach" ? { locked: true } : {};
+      return k.replaces ? [drop(i => replaceable(i, news, side)), put(i => fitting(i, news), rng, "craft", more)] : [rarity("rare"), put(i => fitting(i, news), rng, "craft")]; }
+    case "bone": { const lord = LORDS[omens.find(o => LORDS[o])], echo = has("Abyssal Echoes");
+      return [i => bonePlaces(i, side).map(([s, out]) => [1, () => { const n = { side: s, made: "abyss", hidden: true, text: "Unrevealed line", groups: [], level: null, floor: out && out === markOf(i) ? 40 : k.floor, lord, echo }; return [plus(out ? without(i, out) : i, n), out, n]; }])]; }
+    case "forge": case "blood": { const marks = act.marks.map(i => item.mods[i]);
+      return [change(i => ({ ...i, mods: i.mods.filter(m => !marks.includes(m)) })), ...marks.map(m => k.type === "forge" ? add(P, m.side, k.floor, rng, { locked: true }) : put(i => P.mods.filter(b => b.src === "blood" && b.side === "suffix" && b.level <= i.ilvl && !clash(i, b)), rng, "blood", { locked: true }))]; }
+    case "socket": return [change(i => ({ ...i, sockets: (i.sockets || 0) + 1 }))];
+    case "rune": return [change(i => ({ ...i, runes: [...(i.runes || []), { name: act.use, text: P.runes[act.use] }], sockets: Math.max(i.sockets || 0, (i.runes || []).length + 1), ...(act.use === "Astrid's Creativity" ? { second: true } : {}), ...(P.opens?.[act.use] ? { opens: [P.opens[act.use]] } : {}) }))];
+  }
+  return []; }
+
+const total = l => l.reduce((s, x) => s + x[0], 0);
+function pickOne(l, rng) { let x = rng() * total(l); for (const y of l) if ((x -= y[0]) <= 0) return y; return l[l.length - 1]; }
+/* Plays one use: { item, gone, came }. Throws why() when it can't be done. */
+function use(P, item, act, rng = Math.random) { const no = why(P, item, act); if (no) throw Error(no);
+  let gone = [], came = []; const marked = (act.marks || []).map(i => item.mods[i]);
+  for (const d of draws(P, item, act, rng)) { const l = d(item); if (!l.length) continue; const [next, out, landed] = pickOne(l, rng)[1](); item = next; if (out) gone.push(out); if (landed) came.push(landed); }
+  return { item, gone: [...marked, ...gone], came }; }
+/* All the ways a use can end: [{ p, item, gone, came }]. Exact while at most one new line is random; otherwise n tries. */
+function ends(P, item, act, rng = Math.random, n = 1500) { if (why(P, item, act)) return [];
+  const list = draws(P, item, act, rng), rolls = list.filter(d => d(item).length > 1).length, many = ["Orb of Alchemy", "forge"].includes(kindOf(act.use, P).type) && list.length > 2 || (act.omens || []).some(o => /Greater/.test(o));
+  if (many || rolls > 3) return Array.from({ length: n }, () => ({ p: 1 / n, ...use(P, item, act, rng) }));
+  let out = [{ p: 1, item, gone: (act.marks || []).map(i => item.mods[i]), came: [] }];
+  for (const d of list) out = out.flatMap(o => { const l = d(o.item), all = total(l); return l.length ? l.map(([w, go]) => { const [next, off, landed] = go(); return { p: o.p * w / all, item: next, gone: off ? [...o.gone, off] : o.gone, came: landed ? [...o.came, landed] : o.came }; }) : [o]; });
+  return out; }
+
+// --- the reveal ---
+// Three options. Nobody publishes how often an option is an Abyss line instead of an ordinary one: SHARE is what practice uses, and chances are worked
+// out for both ends of what is thinkable. With a lord omen all three are that lord's (likely, crafting/omens).
+const SHARE = 0.25, SHARES = [0.15, 0.5];
+function options(P, item, rng = Math.random, share = SHARE) { const h = item.mods.find(m => m.hidden); if (!h) return [];
+  const bare = without(item, h), dark = abyss(P, bare, h.side, h.lord), out = [], seen = new Set();
+  const normal = free(P, bare, h.side, h.floor);
+  for (let i = 0; i < 40 && out.length < 3; i++) { const from = h.lord ? dark : dark.length && rng() < share ? dark : normal, l = (from.length ? from : normal).filter(m => !seen.has(m.family)); if (!l.length) { if (h.lord) break; continue; }
+    const m = pickOne(l.map(x => [from === dark ? 1 : x.w, x]), rng)[1]; seen.add(m.family); out.push(line(m, rng, "abyss")); }
+  return out; }
+const choose = (item, option) => ({ ...item, mods: item.mods.map(m => m.hidden ? option : m) });
+
+// --- what the numbers on it come to, at 20% quality ---
+const sum = (lines, re) => lines.reduce((s, t) => { const m = re.exec(t); return s + (m ? +m[1] : 0); }, 0);
+const texts = item => [...item.mods.filter(m => !m.hidden), ...(item.runes || [])].flatMap(m => String(m.text || "").split(/\n| \/ /));
+function damage(item) { const b = item.stats; if (!b?.hit?.Physical || !b.rate) return null; const t = texts(item), base = k => b.hit[k] ? (b.hit[k][0] + b.hit[k][1]) / 2 : 0;
+  const all = k => base(k) + t.reduce((s, x) => { const m = new RegExp(`^Adds ([\\d.]+) to ([\\d.]+) ${k} Damage$`, "i").exec(x); return s + (m ? (+m[1] + +m[2]) / 2 : 0); }, 0);
+  const phys = all("Physical") * (1 + sum(t, /^([\d.]+)% increased Physical Damage$/i) / 100) * 1.2;
+  return Math.round((phys + all("Fire") + all("Cold") + all("Lightning") + all("Chaos")) * (1 + (sum(t, /^([\d.]+)% increased Attack Speed$/i) - sum(t, /^([\d.]+)% reduced Attack Speed$/i)) / 100) * b.rate); }
+function defence(item) { const b = item.stats, t = texts(item), out = []; if (!ARMOUR.has(item.kind)) return out;
+  for (const [key, name] of [["armour", "Armour"], ["evasion", "Evasion Rating"], ["energy_shield", "Energy Shield"]]) { const low = b?.[key]?.max ?? b?.[key]; if (!low) continue; const word = name.split(" ")[0];
+    const more = t.reduce((s, x) => { const m = /^([\d.]+)% increased (.+)$/i.exec(x); return s + (m && !/recharge|global|from|recovery|maximum/i.test(m[2]) && new RegExp(`\\b${name === "Energy Shield" ? name : word}\\b`, "i").test(m[2]) && /^(Armour|Evasion|Energy)/i.test(m[2]) ? +m[1] : 0); }, 0);
+    out.push([name === "Evasion Rating" ? "Evasion" : name, Math.round((low + sum(t, new RegExp(`^\\+([\\d.]+) to (?:maximum )?${name}$`, "i"))) * (1 + more / 100) * 1.2)]); }
+  return out; }
+
+// --- what a walkthrough asks about an item ---
+/* A line: is (its whole text, numbers as #), has (part of it), min (its first number), sum (all its numbers), tier (at worst), level (at least), side, made (roll, craft, abyss, blood), locked, any, all, not. */
+function fits(m, c) { return Object.entries(c).every(([k, v]) => k === "is" ? norm(m.text) === norm(v) : k === "has" ? norm(m.text).includes(norm(v)) : k === "min" ? (values(m.text)[0] || 0) >= v : k === "sum" ? values(m.text).reduce((a, b) => a + b, 0) >= v
+  : k === "tier" ? m.tier != null && m.tier <= v : k === "level" ? (m.level || 0) >= v : k === "any" ? v.some(x => fits(m, x)) : k === "all" ? v.every(x => fits(m, x)) : k === "not" ? !fits(m, v) : k === "n" ? true : k === "hidden" || k === "locked" ? !!m[k] === v : m[k] === v); }
+/* An item: open or full (a side), rarity, damage or defence (at least), count ({ prefix, suffix }: at least so many), line (a line it has, n of them), last (what just landed),
+   lowest (what Whittling would take), score ({ least, of: [a line with times] }: its numbers added up), any, all, not. Anything else is a line it has. */
+const ABOUT = new Set(["open", "full", "rarity", "damage", "defence", "count", "line", "last", "lowest", "score", "any", "all", "not"]);
+function holds(item, c, came = []) { if (!c) return true; const rest = {};
+  for (const [k, v] of Object.entries(c)) { if (!ABOUT.has(k)) { rest[k] = v; continue; }
+    const ok = k === "open" ? open(item, v) : k === "full" ? !open(item, v) : k === "rarity" ? item.rarity === v : k === "damage" ? (damage(item) || 0) >= v : k === "defence" ? defence(item).reduce((s, x) => s + x[1], 0) >= v
+      : k === "line" ? item.mods.filter(m => !m.hidden && fits(m, v)).length >= (v.n || 1) : k === "count" ? Object.entries(v).every(([s, n]) => on(item, s).length >= n) : k === "lowest" ? lowest(item).some(m => fits(m, v))
+      : k === "score" ? v.of.reduce((s, { times, ...x }) => s + times * item.mods.filter(m => fits(m, x)).reduce((a, m) => a + values(m.text).reduce((b, y) => b + y, 0), 0), 0) >= v.least : k === "last" ? came.some(m => fits(m, v)) : k === "any" ? v.some(x => holds(item, x, came)) : k === "all" ? v.every(x => holds(item, x, came)) : !holds(item, v, came);
+    if (!ok) return false; }
+  return !Object.keys(rest).length || item.mods.filter(m => (rest.hidden || !m.hidden || rest.made) && fits(m, rest)).length >= (rest.n || 1); }
+
+/* The chance that a use ends in each branch: { p: [..], low, high, label }. test(end) gives the branch's number. */
+function chances(P, item, act, count, test, rng = Math.random) {
+  if (kindOf(act.use, P).type !== "reveal") { const p = Array(count).fill(0), all = ends(P, item, act, rng); for (const e of all) p[test(e)] += e.p; return { p, low: p, high: p, label: label(P, item, act), some: all.length }; }
+  const at = SHARES.map(share => { const p = Array(count).fill(0), n = 400; for (let i = 0; i < n; i++) p[test({ options: options(P, item, rng, share), again: () => options(P, item, rng, share) })] += 1 / n; return p; });
+  return { p: at[0].map((x, i) => (x + at[1][i]) / 2), low: at[0].map((x, i) => Math.min(x, at[1][i])), high: at[0].map((x, i) => Math.max(x, at[1][i])), label: P.odds ? "estimate" : "missing" }; }
+/* Where a use's chances come from: sure, listed, estimate or missing. */
+function label(P, item, act) { const k = kindOf(act.use, P); if (["crafted", "bone", "socket", "rune", "Orb of Annulment", "Fracturing Orb"].includes(k.type)) return "sure"; if (k.type === "blood") return "estimate"; if (k.type === "reveal") return P.odds ? "estimate" : "missing";
+  const blind = SIDES.some(s => rollable(P, item, s, k.floor).some(m => m.weight == null)); return blind ? "missing" : k.type === "forge" ? "estimate" : "listed"; }
+/* Which lines a use can take, with chances, and what one new roll can be: { gone: [[line, p]], lines: [{ text, side, p, tiers }], sides, label, each } */
+function odds(P, item, act) { const all = ends(P, item, act, () => 0.5, 1), k = kindOf(act.use, P), gone = new Map(), lines = new Map(), sides = { prefix: 0, suffix: 0 };
+  if (k.type === "reveal" || !all.length) return { gone: [], lines: [], sides, label: label(P, item, act) };
+  const list = draws(P, item, act, () => 0.5), multi = all.length === 1 && list.length > 2 || (act.omens || []).some(o => /Greater/.test(o));
+  let states = [{ p: 1, item, came: null }], done = false; // up to and with the first new line
+  for (const d of list) { if (done) break; states = states.flatMap(o => { const l = d(o.item), t = total(l); return l.map(([w, go]) => { const [next, off, landed] = go(); if (landed) done = true; if (off) gone.set(off, (gone.get(off) || 0) + o.p * w / t); return { p: o.p * w / t, item: next, came: landed }; }); }); }
+  for (const o of states) if (o.came) { const m = o.came, key = m.side + norm(m.text), row = lines.get(key) || { text: plain(m.range || m.text), side: m.side, p: 0, tiers: new Map(), hidden: m.hidden, src: m.src }; row.p += o.p; sides[m.side] += o.p; const t = row.tiers.get(m.id) || { tier: m.tier, level: m.level, text: m.range, p: 0, id: m.id }; t.p += o.p; row.tiers.set(m.id, t); lines.set(key, row); }
+  return { gone: [...gone].sort((a, b) => b[1] - a[1]), lines: [...lines.values()].map(r => ({ ...r, tiers: [...r.tiers.values()].sort((a, b) => b.level - a.level) })).sort((a, b) => b.p - a.p), sides, label: label(P, item, act), each: multi }; }
+
+// --- following a walkthrough by itself ---
+const stepOf = (g, id) => g.steps.find(s => s.id === id), after = (g, s, go) => go === "again" ? s.id : !go || go === "next" ? g.steps[g.steps.indexOf(s) + 1]?.id || "done" : go;
+function marks(item, s) { return s.mark ? item.mods.map((m, i) => [m, i]).filter(([m]) => !m.locked && fits(m, s.mark)).map(x => x[1]).slice(0, s.mark.n || 9) : []; }
+const actOf = (item, s) => ({ use: s.use, omens: s.omens || [], marks: marks(item, s) });
+function branch(g, s, item, came) { const i = (s.next || [{}]).findIndex(n => holds(item, n.if, came)); return i < 0 ? { go: "stop", say: "No branch fits", at: -1 } : { ...(s.next || [{}])[i], at: i }; }
+const worthOf = (item, o) => { const with_ = choose(item, o); return damage(with_) ?? defence(with_).reduce((s, x) => s + x[1], 0); };
+/* What the walkthrough takes of the options: { at, good }. good: worth stopping the looking for. */
+function best(item, s, opts) { const list = Array.isArray(s.take) ? s.take : [], hit = list.map(c => opts.findIndex(o => fits(o, c))).find(i => i >= 0); if (hit != null) return { at: hit, good: true };
+  const by = s.else || (s.take === "damage" ? "damage" : "low"), score = o => by === "low" ? -(o.level || 0) : worthOf(item, o), at = opts.reduce((b, o, i) => score(o) > score(opts[b]) ? i : b, 0);
+  return { at, good: !list.length && (!s.gain || worthOf(item, opts[at]) - worthOf(item, { ...opts[at], text: "" }) >= s.gain) }; }
+function look(P, item, s, rng, share) { let o = options(P, item, rng, share), b = best(item, s, o), h = item.mods.find(m => m.hidden); if (!b.good && h?.echo) { o = options(P, item, rng, share); b = best(item, s, o); } return { options: o, ...b }; }
+const names = (s, act) => [...Array(Math.max(1, s.mark ? act.marks.length : s.count || 1)).fill(s.use === "Reveal" ? null : s.use), ...(s.omens || []), ...Object.entries(s.also || {}).flatMap(([n, c]) => Array(c).fill(n))].filter(Boolean);
+/* One whole try: { how: done | stop | budget | stuck, spent, item, uses, items, rounds }. "new" starts over with another base from fresh(), at the price base. */
+function play(P, g, item, { rng = Math.random, price = () => 0, budget = g.budget || Infinity, most = 3000, fresh = null, base = 0 } = {}) {
+  let at = g.steps[0].id, spent = base, uses = 0, items = 1; const seen = {}; const end = how => ({ how, spent, item, uses, items, rounds: Math.max(...Object.values(seen)), at });
+  while (uses < most) { const s = stepOf(g, at); if (!s) return end("stuck"); seen[at] = (seen[at] || 0) + 1; let came = [];
+    if (s.use) { const act = actOf(item, s); if (!(s.skip && holds(item, s.skip))) { const cost = names(s, act).reduce((t, n) => t + (price(n) || 0), 0); if (spent + cost > budget) return end("budget");
+        if (s.use === "Reveal") { const l = look(P, item, s, rng); if (!l.options.length) return end("stuck"); came = [l.options[l.at]]; item = choose(item, came[0]); }
+        else for (let i = 0; i < (s.count || 1); i++) { if (why(P, item, act)) { if (i || kindOf(s.use, P).type === "rune") break; return { ...end("stuck"), why: why(P, item, act) }; } const r = use(P, item, act, rng); item = r.item; came.push(...r.came); }
+        spent += cost; } }
+    uses++; const b = branch(g, s, item, came), to = after(g, s, b.go); if (to === "done" || to === "stop") return end(to);
+    if (to === "new") { if (!fresh) return end("stop"); if (spent + base > budget) return end("budget"); item = fresh(); items++; spent += base; at = g.steps[0].id; } else at = to; }
+  return end("stuck"); }
+
+// --- an item to start from ---
+const blank = (base, ilvl, rarity = "normal") => ({ base: base.name, pool: base.pool, kind: base.kind, ilvl, rarity, mods: [], sockets: 0, runes: [], stats: base, implicits: base.implicits || [] });
+/* The start of a walkthrough: a line for each it names, as good as it asks and otherwise as luck has it, or a copied item. */
+function start(P, base, g, rng = Math.random) { if (g.start?.paste) return read(g.start.paste, [base], P).item;
+  const item = blank(base, g.ilvl || 82, g.start?.rarity || "normal");
+  const high = m => ({ ...m, text: m.text.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, "$2") });
+  for (const c of g.start?.mods || []) { const { locked, made = "roll", any, ...rest } = c, want = any ? any[Math.floor(rng() * any.length)] : rest, srcs = made === "craft" ? ["essence"] : made === "abyss" ? ["abyss", "roll"] : ["roll"];
+    const has = taken(item), l = P.mods.filter(m => srcs.includes(m.src) && m.level <= item.ilvl && open(item, m.side) && !m.groups.some(x => has.has(x)) && fits(high(m), want)); if (!l.length) throw Error(`No line of this base fits ${JSON.stringify(want)}`);
+    const m = pickOne(l.map(x => [x.w || 1, x]), rng)[1], more = locked ? { locked: true } : {}; let n = line(m, rng, made, more); for (let i = 0; i < 60 && !fits(n, want); i++) n = line(m, rng, made, more); if (!fits(n, want)) n = { ...line(m, rng, made, more), text: high(m).text }; item.mods.push(n); }
+  return item; }
+
+// --- reading a copied item ---
+/* What the game's Ctrl+C or Ctrl+Alt+C text says. bases: the list to find the base in. P: that base's lines, or nothing yet. Returns { base, item } or { problem }. */
+function read(text, bases, P) {
+  text = String(text).replace(/\r\n/g, "\n").trim(); const parts = text.split(/^-{4,}$/m).map(p => p.split("\n").map(l => l.trim()).filter(Boolean)), top = parts[0] || [];
+  const rarity = (/^Rarity: (\w+)/m.exec(text) || [])[1]?.toLowerCase(); if (!rarity) return { problem: "That doesn’t look like a copied item. Hover it in the game and press Ctrl+C." };
+  if (!["normal", "magic", "rare"].includes(rarity)) return { problem: `A ${rarity} item can’t be crafted here.` };
+  const named = top.filter(l => !/^(Item Class|Rarity):/.test(l)), title = named.at(-1) || ""; // a magic item's title holds its base
+  const clean = title.replace(/^(Superior|Exceptional) /, ""), base = bases.find(b => b.name === clean) || (rarity !== "rare" ? bases.filter(b => clean.includes(b.name)).sort((a, b) => b.name.length - a.name.length)[0] : null);
+  if (!base) return { problem: `The base “${title}” isn’t in the game data here.` };
+  const item = { ...blank(base, +(/^Item Level: (\d+)/m.exec(text) || [0, 82])[1], rarity), name: named.length > 1 ? named[0] : "", corrupted: /^(Corrupted|Mirrored|Sanctified)$/m.test(text) };
+  item.sockets = ((/^Sockets?: (.+)$/m.exec(text) || [])[1] || "").split(/\s+/).filter(Boolean).length; if (!P) return { base, item };
+  const from = parts.findIndex(p => p.some(l => /^Item Level:/.test(l))), rows = []; let head = null;
+  for (const p of parts.slice(from + 1)) { head = null; for (const raw of p) {
+    const h = /^\{\s*(.*?)\s*Modifier\b(?:\s*"([^"]*)")?(?:\s*\(Tier: (\d+)\))?/.exec(raw); if (h) { head = { words: h[1].toLowerCase(), tier: +h[3] || null, lines: [] }; rows.push(head); continue; }
+    if (/^(Fractured Item|Corrupted|Mirrored|Sanctified|Note:|Unidentified)/.test(raw) || /^\(.*\)$/.test(raw)) continue;
+    const tag = (/\((rune|implicit|crafted|fractured|desecrated|enchant)\)$/.exec(raw) || [])[1], t = raw.replace(/\s*\((?:rune|implicit|crafted|fractured|desecrated|enchant|augmented)\)$/, "").replace(/\s*— Unscalable Value/, "").replace(/(\d)\((-?[\d.]+)-+(-?[\d.]+)\)/g, "$1").trim();
+    if (head && !tag) head.lines.push(t); else if (tag === "rune") item.runes.push({ name: "", text: t }); else if (tag !== "implicit" && tag !== "enchant" && /\d|[a-z]/.test(t) && (tag || !/:/.test(t))) rows.push({ words: tag || "", loose: true, lines: [t] }); } }
+  const shape = new Map(); for (const m of P.mods) shape.set(m.norm, [...(shape.get(m.norm) || []), m]);
+  const inside = (m, t) => { const r = ranges(m.text), v = values(t).map(Math.abs); return r.length === v.length && r.every(([a, b], i) => v[i] >= Math.min(Math.abs(a), Math.abs(b)) - 0.01 && v[i] <= Math.max(Math.abs(a), Math.abs(b)) + 0.01); };
+  for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (/implicit|unique/.test(r.words) || !r.lines.length || (r.loose && !r.words && item.implicits.some(x => norm(x) === norm(r.lines[0])))) continue;
+    if (r.loose && rows[i + 1]?.loose && !shape.has(norm(r.lines[0])) | shape.has(norm(r.lines[0] + "\n" + rows[i + 1].lines[0])) && shape.has(norm(r.lines[0] + "\n" + rows[i + 1].lines[0]))) { r.lines.push(rows[i + 1].lines[0]); if (rows[i + 1].words) r.words += rows[i + 1].words; rows.splice(i + 1, 1); }
+    const t = r.lines.join("\n"), side = /prefix/.test(r.words) ? "prefix" : /suffix/.test(r.words) ? "suffix" : null, made = /desecrat/.test(r.words) ? "abyss" : /craft/.test(r.words) ? "craft" : "roll", locked = /fractur/.test(r.words);
+    if (/unrevealed/i.test(t)) { item.mods.push({ side: side || "prefix", made: "abyss", hidden: true, text: "Unrevealed line", groups: [], level: null, floor: 0 }); continue; }
+    const order = made === "craft" ? ["essence", "roll"] : made === "abyss" ? ["abyss", "roll"] : ["roll", "blood", "essence", "abyss"], rank = m => { const x = order.indexOf(m.src); return x < 0 ? 9 : x; };
+    const l = (shape.get(norm(t)) || []).filter(m => !side || m.side === side), hits = l.filter(m => inside(m, t)), pool = (hits.length ? hits : l).slice().sort((a, b) => rank(a) - rank(b) || (b.tier === r.tier) - (a.tier === r.tier) || (hits.length ? 0 : Math.abs((ranges(a.text)[0]?.[0] || 0) - (values(t)[0] || 0)) - Math.abs((ranges(b.text)[0]?.[0] || 0) - (values(t)[0] || 0))));
+    const m = pool[0]; item.mods.push(m ? { id: m.id, src: m.src, side: m.side, level: m.level, tier: m.tier, groups: m.groups, family: m.family, range: m.text, text: t, made, ...(locked ? { locked: true } : {}) }
+      : { side: side || (item.mods.filter(x => x.side === "prefix").length < 3 ? "prefix" : "suffix"), level: null, groups: [norm(t)], text: t, made, strange: true, ...(locked ? { locked: true } : {}) }); }
+  if (rarity === "magic" && item.mods.length > 2) item.mods.length = 2;
+  item.second = item.mods.filter(m => m.made === "craft").length > 1 || item.runes.some(r => /additional Crafted Modifier/.test(r.text)); return { base, item }; }
+const same = (a, b) => a && b && a.mods.map(m => m.text).sort().join() === b.mods.map(m => m.text).sort().join();
+/* Where a copied item is in a walkthrough: after the step the owner was on, or else the last step it is ready for. */
+function find(g, item, was, at) { const s = at && stepOf(g, at);
+  if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || holds(item, next.when, came))) return { to, say: b.say, came }; }
+  const l = g.steps.filter(x => x.when && holds(item, x.when)); return l.length ? { to: l.at(-1).id, came: [] } : null; }
+
+return { norm, plain, values, rolled, prepare, line, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, after, marks, actOf, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
+})();
+if (typeof module !== "undefined") module.exports = Sim;

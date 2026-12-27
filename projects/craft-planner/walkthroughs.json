@@ -1,0 +1,285 @@
+{
+ "fracture-amulet": {
+  "name": "Fracture +3 melee on an amulet",
+  "base": "Solar Amulet",
+  "ilvl": 75,
+  "goal": "Lock +3 to Level of all Melee Skills for good, so that nothing you do later can take it off",
+  "start": {
+   "rarity": "rare",
+   "mods": [
+    {
+     "is": "+# to level of all melee skills",
+     "min": 3
+    },
+    {
+     "is": "+# to maximum life"
+    },
+    {
+     "is": "+# to maximum mana"
+    },
+    {
+     "is": "+#% to cold resistance"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "id": "lock",
+    "title": "Fracture one line",
+    "use": "Fracturing Orb",
+    "when": {
+     "all": [
+      {
+       "rarity": "rare"
+      },
+      {
+       "not": {
+        "locked": true
+       }
+      }
+     ]
+    },
+    "check": "Exactly four lines, and none of them from a bone. More lines make the +3 less likely.",
+    "why": "The orb locks one line at random, so four lines give 1 in 4.",
+    "next": [
+     {
+      "if": {
+       "line": {
+        "is": "+# to level of all melee skills",
+        "locked": true
+       }
+      },
+      "say": "The +3 is locked.",
+      "go": "done"
+     },
+     {
+      "say": "Another line is locked.",
+      "go": "new"
+     }
+    ]
+   }
+  ]
+ },
+ "speed-boots": {
+  "name": "Speed boots with two resistances",
+  "base": "Sekhema Sandals",
+  "ilvl": 80,
+  "goal": "30% movement speed, two resistances and energy shield",
+  "start": {
+   "rarity": "magic",
+   "mods": [
+    {
+     "is": "#% increased movement speed",
+     "min": 30
+    },
+    {
+     "is": "+#% to cold resistance",
+     "min": 25
+    }
+   ]
+  },
+  "steps": [
+   {
+    "id": "fire",
+    "title": "Add the second resistance",
+    "use": "Greater Essence of Insulation",
+    "gives": "Fire Resistance",
+    "when": {
+     "rarity": "magic"
+    },
+    "check": "The boots have no fire resistance yet. For boots with fire, use a Greater Essence of Thawing instead.",
+    "why": "The boots turn rare and keep both lines.",
+    "next": [
+     {
+      "go": "fill"
+     }
+    ]
+   },
+   {
+    "id": "fill",
+    "title": "Fill the open places",
+    "use": "Greater Exalted Orb",
+    "when": {
+     "all": [
+      {
+       "rarity": "rare"
+      },
+      {
+       "any": [
+        {
+         "open": "prefix"
+        },
+        {
+         "open": "suffix"
+        }
+       ]
+      }
+     ]
+    },
+    "check": "Two prefixes and one suffix are open, so no omen is needed.",
+    "next": [
+     {
+      "if": {
+       "any": [
+        {
+         "open": "prefix"
+        },
+        {
+         "open": "suffix"
+        }
+       ]
+      },
+      "say": "There is still an open place.",
+      "go": "again"
+     },
+     {
+      "say": "All six lines are there.",
+      "go": "done"
+     }
+    ]
+   }
+  ]
+ },
+ "first-bow": {
+  "name": "A first rare bow from a white one",
+  "base": "Gemini Bow",
+  "ilvl": 80,
+  "goal": "Learn the orbs: transmute, augment, regal, exalt",
+  "budget": 5,
+  "start": {
+   "rarity": "normal"
+  },
+  "steps": [
+   {
+    "id": "magic",
+    "title": "Make it magic",
+    "use": "Greater Orb of Transmutation",
+    "when": {
+     "rarity": "normal"
+    },
+    "why": "One random line lands.",
+    "next": [
+     {
+      "go": "second"
+     }
+    ]
+   },
+   {
+    "id": "second",
+    "title": "Add the second line",
+    "use": "Greater Orb of Augmentation",
+    "when": {
+     "rarity": "magic"
+    },
+    "skip": {
+     "all": [
+      {
+       "count": {
+        "prefix": 1
+       }
+      },
+      {
+       "count": {
+        "suffix": 1
+       }
+      }
+     ]
+    },
+    "why": "A magic item holds one prefix and one suffix.",
+    "next": [
+     {
+      "if": {
+       "any": [
+        {
+         "line": {
+          "is": "#% increased physical damage",
+          "min": 65
+         }
+        },
+        {
+         "line": {
+          "is": "adds # to # lightning damage",
+          "tier": 4
+         }
+        },
+        {
+         "line": {
+          "is": "adds # to # fire damage",
+          "tier": 4
+         }
+        },
+        {
+         "line": {
+          "is": "adds # to # cold damage",
+          "tier": 4
+         }
+        }
+       ]
+      },
+      "say": "A big damage line. Keep it.",
+      "go": "rare"
+     },
+     {
+      "say": "Nothing strong. Take a new white bow.",
+      "go": "new"
+     }
+    ]
+   },
+   {
+    "id": "rare",
+    "title": "Make it rare",
+    "use": "Greater Regal Orb",
+    "when": {
+     "rarity": "magic"
+    },
+    "next": [
+     {
+      "go": "fill"
+     }
+    ]
+   },
+   {
+    "id": "fill",
+    "title": "Fill the rest",
+    "use": "Greater Exalted Orb",
+    "when": {
+     "all": [
+      {
+       "rarity": "rare"
+      },
+      {
+       "any": [
+        {
+         "open": "prefix"
+        },
+        {
+         "open": "suffix"
+        }
+       ]
+      }
+     ]
+    },
+    "why": "Each one adds a random line where there is room.",
+    "next": [
+     {
+      "if": {
+       "any": [
+        {
+         "open": "prefix"
+        },
+        {
+         "open": "suffix"
+        }
+       ]
+      },
+      "say": "There is still an open place.",
+      "go": "again"
+     },
+     {
+      "go": "done"
+     }
+    ]
+   }
+  ]
+ }
+}

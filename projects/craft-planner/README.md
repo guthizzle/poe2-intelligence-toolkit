@@ -14,8 +14,11 @@ page for a new craft: it reads the list of crafts itself, each time it is opened
 | `page/index.html` | The page, published as a private Claude artifact (capabilities `files`, for the project that holds the private folder, and `db`, where `mine`, `items` and `status` are read and written by the owner only) |
 | `page/listings.js` | The Listings view: `Market` puts the last check together with what the owner pasted and marked, `Listings` shows it |
 | `app/planner.js`, `app/listings.js`, `app/planner.css` | The same as two views, `Views.crafts` and `Views.listings`, for the owner's one app, whose shell gives them files, store, addresses and toasts. Load `listing.js`, `listings.js`, `planner.js` in that order. The app is live since 27 December 2026; `page/` is the page from before it, kept until the owner is settled in the app |
+| `app/sim.js` | The simulator's rules: what each material does to an item, chances, and playing a walkthrough. No data, no page; also runs in Node |
+| `app/sim-view.js`, `app/sim.css` | Its screens under Crafts: pick, walk, bench, own crafts. Load `sim.js`, `sim-view.js`, then `planner.js` |
+| `walkthroughs.json` | The examples every copy of the toolkit has |
 | `../my-listings/page/listing.js` | Reads a copied item. Published beside the page as `listing.js` |
-| `tests/` | `test_craft_planner_page.py` runs `test_page.js`, the page in Chromium with made-up crafts, and `test_app.js`, the views in the stand-in `app_shell.html` and `app_shell.css` (browser group of `tools/tests/run.py`) |
+| `tests/` | `test_craft_planner_page.py` runs `test_page.js`, the page in Chromium with made-up crafts, `test_app.js`, the views in the stand-in `app_shell.html` and `app_shell.css`, and `test_sim.js`, the simulator with a made-up item type (browser group of `tools/tests/run.py`) |
 | [refs.md](refs.md) | Library pages used |
 
 Keep the artifact's link outside the repository.
@@ -46,10 +49,40 @@ Keep the artifact's link outside the repository.
 - Optional in a craft: `unit` (`tries` or `made`; an `amount` with "batch" or "tries" means tries) and `rounds`, the most rounds, which adds a counter.
 - Quantities are written for the number in the first `buy` row, and the page scales them to the number the owner wants.
 
+## The craft simulator
+
+| Data | Source, in the private folder |
+|---|---|
+| Lines, odds, essences, runes, material prices, the examples | `crafting/sim/`, written by `python tools/craft_sim.py build`. Again after a patch, `get.py weights` or a change to the examples |
+| Walkthroughs of the owner's crafts, by craft id | `crafting/guides.json`. `craft_doc.py build` writes the usual weapon recipe (`"made_by": "recipes"`); others by hand, then `python tools/craft_sim.py check` |
+| Recorded crafts (`own-<name>`), and where a real item is (`run-<id>`) | the app's `walks` collection. Practice and the bench stay on the device |
+
+A walkthrough: `base`, `ilvl`, `goal`, `budget` (stop after so many div), `worth` (`[[least damage or defence, div]]`, best first; without it the
+craft's price table), `start` (`rarity` and `mods`, a condition for each line, or `paste`, a copied item) and `steps`. A step:
+
+| Field | Meaning |
+|---|---|
+| `id`, `title`, `check`, `why` | Its name, what to look at before the click, the reason |
+| `use`, `omens`, `count`, `also` | The material (`Reveal` for the Well of Souls), omens switched on, how many, other materials it takes |
+| `gives` | For an essence or alloy: part of the line it adds, compared with the game tables |
+| `mark` | The lines a forgemark or Bloodvial marks: a line condition, `n` at most |
+| `when`, `skip` | The item is ready for this step (used to place a pasted item); the step isn't needed |
+| `take`, `else`, `gain` | At a reveal: `"damage"`, or line conditions in order; if none fits `"low"` (lowest level) or `"damage"`; the least gain that saves the reroll |
+| `want` | Lines whose chance is shown first |
+| `next` | `[{if, say, go}]`, the first that holds. `go`: a step, `again`, `next`, `new` (another base), `done`, `stop` |
+
+A line condition: `is` (its text with # for numbers), `has`, `min`, `sum`, `tier` (at worst), `level`, `side`, `made` (`roll`, `craft`, `abyss`, `blood`), `locked`,
+`any`, `all`, `not`. An item condition: `open`, `full`, `rarity`, `damage`, `defence`, `count`, `line`, `last` (what just landed), `lowest`, `score`, `any`, `all`, `not`,
+or a line it has. `app/sim.js` says each in full above `fits` and `holds`.
+
+- Bone reveals: nobody publishes how often the bone's own lines are offered. Practice uses 1 in 4, chances show 15 to 50% as a range.
+- Types without weights (swords, axes, flails, claws, armour with three attributes) practise with those of a similar type and show no chances.
+- Not in it: corruption, sanctifying, catalysts, quality steps, recombining.
+
 ## Limits
 
 - The page can't read new prices. It copies a request that names the crafts, for the owner to paste to an agent.
 - Listings are matched by base, item level and modifiers. A result added from a recipe has no modifiers, so it is matched by its price and base.
 - Agents on this sub-project form their picture of the game from the library first and cite harness ids (`governance/agent-brief.md`).
 
-After a change under `page/`: run the tests, then publish the three files over the same artifact.
+After a change under `app/`: run the tests, then publish the app (`projects/app/README.md`). After a change under `page/`: run the tests, then publish the three files over the same artifact.

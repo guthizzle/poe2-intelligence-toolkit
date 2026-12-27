@@ -498,6 +498,12 @@ def main() -> int:
     now_doc(plan, sold, stamp).save(out / "craft-now.docx")
     old_doc(plan, sold, stamp).save(out / "old-crafts.docx")
     (out / "page.json").write_text(json.dumps(page_data(plan, sold, end), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    if not a.file:
+        import craft_sim  # reads the game tables, which the rest of this tool doesn't need
+        try:
+            print(f"{len(craft_sim.recipes())} crafts follow the usual weapon recipe and have a walkthrough on the page; any other needs one by hand (projects/craft-planner/README.md)")
+        except (Exception, SystemExit) as why:  # noqa: BLE001 the document is done: say what the page misses, and go on
+            print(f"WARNING: no walkthroughs made: {why}")
     print(f"wrote {out / 'page.json'}, {out / 'craft-now.docx'} ({len(all_links(plan))} trade links) and {out / 'old-crafts.docx'}")
     return 0
 

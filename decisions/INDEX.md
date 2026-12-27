@@ -40,3 +40,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0032 | [0032-library-holds-what-changes-play.md](0032-library-holds-what-changes-play.md) | accepted | A finding goes in the library only if it changes what an agent would build, craft, price or play. |
 | 0033 | [0033-rares-get-a-reasoned-estimate.md](0033-rares-get-a-reasoned-estimate.md) | accepted | A rare is priced from several factors; what is missing is named, and an agent may change one with evidence. |
 | 0034 | [0034-listings-the-owner-browses.md](0034-listings-the-owner-browses.md) | working | Listings and own sales the owner sees in Firefox are saved once each, with price history and no names; it sends nothing. |
+| 0035 | [0035-craft-simulator-in-the-app.md](0035-craft-simulator-in-the-app.md) | accepted | The Crafts page has a guided simulator: rules in the toolkit, odds and the owner's crafts in the private folder. |
