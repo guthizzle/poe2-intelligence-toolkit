@@ -41,6 +41,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import craft_rules  # noqa: E402
 import db  # noqa: E402
 import exchange_feed  # noqa: E402
 import paths  # noqa: E402
@@ -227,6 +228,8 @@ def check_craft(craft: dict, sold: dict[str, float]) -> list[str]:
             if told and "{link:" not in sentence and not named(sentence, items) & listed:
                 wrong.append(f'a purchase without a link or a row on the shopping list: "{sentence}"')
     wrong += check_outs(craft)
+    if craft_rules.abyss_after_bone(sorted(listed), craft.get("abyss_first", False)):
+        wrong.append(craft_rules.ABYSS_AND_BONE)
     for text in craft.get("steps", []) + [o.get("do", "") for o in craft.get("outs", [])]:
         for name in sorted(named(text, items) - listed - set(craft.get("mentions", []))):
             wrong.append(f'a step uses {name}, which is not on the shopping list: "{text[:60]}"')

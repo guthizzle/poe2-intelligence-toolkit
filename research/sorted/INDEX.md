@@ -163,3 +163,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0600 | [crafting_lord-omens-reveal.md](crafting_lord-omens-reveal.md) | crafting | R-0712 | curated | Likely all three options are the named lord's; homogenising omens can't be bought in 1.0. |
 | S-0601 | [items_bases-no-rare-can-have.md](items_bases-no-rare-can-have.md) | items | R-0713 | curated | Runeforged weapons and Runemastered bases need a named unique; Cruel bases and a few others have no rares. |
 | S-0602 | [build-craft_one-skill-two-weapon-sets.md](build-craft_one-skill-two-weapon-sets.md) | build-craft | R-0714 | curated | A skill gem fits once, so both weapon sets share its supports and the player presses the swap key. |
+| S-0603 | [crafting_bone-loop.md](crafting_bone-loop.md) | crafting | R-0715 | curated | With two fractures on a full side, an alloy or Perfect essence clears a miss; Essence of the Abyss can't. |

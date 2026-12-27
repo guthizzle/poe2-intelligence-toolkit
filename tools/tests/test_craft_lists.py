@@ -102,6 +102,12 @@ class Possible(unittest.TestCase):
         self.assertIn("2 crafted modifiers", self.bad(*two))
         self.assertEqual(self.bad(*two, craft_rules.SECOND_CRAFTED), "")
 
+    def test_essence_of_the_abyss_cannot_clear_a_missed_reveal(self):
+        both = ("abyssal-bones/Preserved Rib", craft_rules.ABYSS)
+        self.assertIn("can't replace a desecrated modifier", self.bad(*both))
+        self.assertNotIn("desecrated", self.bad(*both, abyss_first=True))
+        self.assertNotIn("desecrated", self.bad(craft_rules.ABYSS))
+
     def test_wearers_or_a_reason(self):
         for change in ({"worn": None}, {"not_worn": "a rune"}):
             self.assertIn("say who wears", self.bad(**change))

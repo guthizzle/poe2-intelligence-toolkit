@@ -7,7 +7,7 @@
 
 What it checks: the base exists; each material works on that kind of item and at that item level; an essence or alloy has a
 modifier for the base; each wanted mod is in the base's pool and its level is not above the item level; at most one crafted
-modifier, or two with Astrid's Creativity. Every craft must also say who wears the item ("worn"), or why nobody does
+modifier, or two with Astrid's Creativity; Essence of the Abyss isn't used on a desecrated modifier. Every craft must also say who wears the item ("worn"), or why nobody does
 ("not_worn"). It doesn't check odds (tools/mods.py) or prices. Limits: research/curated/crafting/desecration-and-forgemarks.md.
 Stdlib only.
 """
@@ -47,6 +47,9 @@ MATERIALS = {
     BONES + "Altered Collarbone": (JEWELLERY | {"Belt"}, None), BONES + "Preserved Cranium": ({"Jewel"}, None),
 }
 SECOND_CRAFTED = "runes/Astrid's Creativity"
+ABYSS = "essences/Essence of the Abyss"
+ABYSS_AND_BONE = ("Essence of the Abyss can't replace a desecrated modifier, so it can't clear a missed reveal: use an alloy or a Perfect essence "
+                  "[crafting/desecration-and-forgemarks]. If it is only used before the first bone, say so (--abyss-first, or \"abyss_first\": true)")
 
 
 @functools.cache
@@ -94,12 +97,20 @@ def wanted(text: str, base: dict, ilvl: int) -> str:
     return f"{text!r} needs item level {least}, and this {base['name']} is {ilvl}" if least > ilvl else ""
 
 
-def impossible(names: list[str], ilvl: int, materials: list[str], want: list[str]) -> list[str]:
+def abyss_after_bone(materials: list[str], abyss_first: bool = False) -> bool:
+    """Whether the craft may use Essence of the Abyss on what a bone made. Takes names or price keys."""
+    names = {k.split("/")[-1] for k in materials}
+    return not abyss_first and ABYSS.split("/")[1] in names and any(k.startswith(BONES) and k.split("/")[1] in names for k in MATERIALS)
+
+
+def impossible(names: list[str], ilvl: int, materials: list[str], want: list[str], abyss_first: bool = False) -> list[str]:
     """Every reason why the craft can't be made on these bases."""
     out = [f"no base is called {n!r}" for n in names if n not in bases()]
     crafted = [k for k in dict.fromkeys(materials) if k.startswith("essences/") or k.endswith(" Alloy")]
     if len(crafted) > (2 if SECOND_CRAFTED in materials else 1):
         out.append(f"{len(crafted)} crafted modifiers ({', '.join(k.split('/')[1] for k in crafted)}), and an item holds one, or two with Astrid's Creativity")
+    if abyss_after_bone(materials, abyss_first):
+        out.append(ABYSS_AND_BONE)
     for base in (bases()[n] for n in names if n in bases()):
         if not base["mod_pool"]:
             out.append(f"{base['name']} has no modifier pool")
@@ -118,7 +129,7 @@ def problems(craft: dict, materials: list[str]) -> list[str]:
     made = craft.get("made") or {}
     if not isinstance(made.get("ilvl"), int):
         return ["say the item level it is made at: made {ilvl, mods}"]
-    return impossible(worn["bases"], made["ilvl"], materials, made.get("mods", []))
+    return impossible(worn["bases"], made["ilvl"], materials, made.get("mods", []), craft.get("abyss_first", False))
 
 
 def every() -> dict[str, list[str]]:
@@ -137,12 +148,13 @@ def main() -> int:
     ap.add_argument("--ilvl", type=int, default=82)
     ap.add_argument("--use", action="append", default=[], help="a material by name")
     ap.add_argument("--want", action="append", default=[], help="a mod's text as tools/mods.py prints it, or part of it")
+    ap.add_argument("--abyss-first", action="store_true", help="Essence of the Abyss is only used before the first bone")
     a = ap.parse_args()
     if a.base:
         keys = {k.split("/")[1].lower(): k for k in MATERIALS} | {SECOND_CRAFTED.split("/")[1].lower(): SECOND_CRAFTED}
         for n in a.use:
             keys.setdefault(n.lower(), f"essences/{n}" if "essence" in n.lower() else f"verisium/{n}" if n.endswith(" Alloy") else n)
-        bad = impossible([a.base], a.ilvl, [keys[n.lower()] for n in a.use], a.want)
+        bad = impossible([a.base], a.ilvl, [keys[n.lower()] for n in a.use], a.want, a.abyss_first)
         print("\n".join(f"REFUSED: {b}" for b in bad) or "nothing known against it")
         return bool(bad)
     found = every()

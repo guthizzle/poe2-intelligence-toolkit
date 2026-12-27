@@ -6,9 +6,9 @@ domain: crafting
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0031, S-0237, S-0263, S-0541]
-updated: 2026-12-22
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0031, S-0237, S-0263, S-0541, S-0603]
+updated: 2026-12-27
+reviewed: pending
 ---
 
 ## In short
@@ -39,6 +39,10 @@ Putrefaction (crafting/omens). Desecrated mod lists per base: `D-item-mods` pool
 A desecrated mod still follows mod groups: a mace's "(110-154)% increased Physical Damage, 15% reduced
 Attack Speed" can't join an ordinary "% increased Physical Damage" prefix, and desecrated attack speed
 can't join another attack speed mod. [S-0263]
+
+**Clearing a missed reveal** without Omen of Light: with the side full and its other two modifiers fractured, a Perfect essence or
+alloy that adds a modifier on that side can only replace the revealed one, and the next bone (with the Necromancy omen for that side)
+replaces the crafted one. Essence of the Abyss can't do this: it doesn't replace a desecrated modifier (player report). [S-0603]
 
 ## Fracturing
 
