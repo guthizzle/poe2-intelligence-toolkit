@@ -21,7 +21,7 @@ Views.tests = { mount(el, ctx) {
       ${rows.join('') || `<div class="empty"><p>${tab === 'run' ? 'No test is waiting for you.' : 'No result yet. It shows here once a recording has been read.'}</p></div>`}`; }
 
   const runs = t => (t.runs || []).map((r, i) => `<div class="run"><b>${esc(r.name)}</b><div>${Array.from({ length: r.count }, (_, n) => `<button class="btn" data-run="${i}.${n}" aria-pressed="${!!mark(t.id).runs?.[`${i}.${n}`]}" aria-label="${esc(r.name)}, run ${n + 1}">${n + 1}</button>`).join('')}</div></div>`).join('');
-  function one(t) { ctx.title('Test'); const s = mark(t.id).state;
+  function one(t) { ctx.title(t.build); const s = mark(t.id).state;
     const act = t.result ? '' : `<section class="card"><h2>${t.runs?.length ? 'Runs' : 'Done?'}</h2>${t.runs?.length ? `<p class="dim">Press a number when that run is recorded.</p>${runs(t)}` : ''}<div class="row">${s ? '<button class="btn" data-state="">Put back</button>' : '<button class="btn main" data-state="recorded">I’ve recorded it</button><button class="btn" data-state="skip">Not worth my time</button>'}</div></section>`;
     return `<div class="head-in"><h2 class="big">${esc(t.title)}</h2><div class="meta">${state(t)}<span>${esc(t.build)}</span><span>About ${esc(t.minutes)} min</span></div><p class="lead">${esc(t.why)}</p></div>
       ${t.result ? `<section class="card"><h2>Result, ${esc(day(t.result.at))}</h2><p>${esc(t.result.said)}</p><p><b>What it changes:</b> ${esc(t.result.changes)}</p></section>` : ''}

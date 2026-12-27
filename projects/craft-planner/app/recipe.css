@@ -29,7 +29,7 @@
   & .phase>.inner{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);padding:4px 18px 18px}
   & .words dd{font-size:17px}
   & .count{gap:8px 14px;border-top:1px solid var(--line);padding-top:14px}
-  & .count label{display:inline;font-size:16px;color:inherit}
+  & :is(.count,.ticks) label{display:inline;font-size:16px;color:inherit}
   & .tools-row{display:flex;flex-wrap:wrap;gap:10px}
   & .steplist,& .stepcards{list-style:none;display:grid;gap:10px;max-width:none;grid-template-columns:minmax(0,1fr)}
   & .steplist>li,& .stepcards>li{margin:0;padding:0;min-width:0}
