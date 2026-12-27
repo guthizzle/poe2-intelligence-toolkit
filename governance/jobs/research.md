@@ -7,6 +7,7 @@
 | `python tools/ask.py` | Items, mechanics, builds, prices, tests and verdicts, each with source and confidence | `unavailable` means not readable here, not that it doesn't exist |
 | `python tools/find.py "<question>"`, then `--open <n>` | The whole library, best source first | Matches words, not meaning. Prices, modifiers and listings aren't in it |
 | `python tools/find.py --uniques --for "<build>"`, `--node "<name>"` | Uniques by what they do; one passive's PoB results | A unique marked `UNEVALUATED` has no published stats |
+| `python tools/event_pairs.py "<event>"`, `--for "<piece>"`, `--uncapped` | New combinations: what makes an event happen fast (also a weak skill, a downside, a hit on yourself), beside what goes off on it | Reads words only: no proof that two things work together or are strong |
 | `python tools/db.py sql "<select>"`, `tables` | Any question over all game tables at once, such as every monster with a resistance over some life | Only what the tables hold. Read the columns first: `tables <name>` |
 | `python tools/records.py sql "<select>"`, `tables`, `id <old id>` | Any question over saved prices, verdicts, combos, PoB runs, gaps and the meta; which row an old id means | Only what was saved. The ladder is as old as its last capture; job logs need `sync --logs` first |
 | `python tools/get.py [<kind>]` | Fetching game data this copy lacks, one kind at a time; without a name it lists them | No ladder without a browser capture, no trade search; weights only when asked for |
