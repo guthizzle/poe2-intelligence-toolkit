@@ -281,10 +281,10 @@ async function route(parts = []) {
   }
 }
 const best = b => b.v[b.main];
+load().catch(() => { }); // so that the app's search finds builds before this view is opened
 return {
   route,
   search: () => (index?.builds || []).filter(b => !b.dropped).map(b => ({ title: b.name, sub: `${b.cls}, ${damage(b, best(b))} damage`, parts: ['builds', b.id] })),
-  home: () => { load().catch(() => { }); return ''; },
 };
 }
 window.Views = window.Views || {};

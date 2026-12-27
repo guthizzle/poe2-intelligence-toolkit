@@ -33,7 +33,7 @@ function app(files) {
   const open = async (hash, wait) => { await page.goto("about:blank"); await page.goto("https://page.test/#builds" + hash); await page.waitForSelector(wait); };
   const names = () => page.$$eval(".b-name a", x => x.map(a => a.textContent)), wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), pass = n => console.log("PASS " + n);
 
-  await open("", ".b-row"); assert.deepEqual(await names(), ["Strong Palm", `Weak ${HOSTILE}`]); assert.ok(await wide() <= 0); pass("the list leaves out dropped builds and starts with the most damage");
+  await open("", ".b-row"); assert.deepEqual(await names(), ["Strong Palm", `Weak ${HOSTILE}`]); assert.ok(await wide() <= 0); assert.deepEqual(await page.evaluate(() => view.search().map(x => x.parts)), [["builds", "strong"], ["builds", "weak"]]); pass("the list leaves out dropped builds and starts with the most damage");
   await page.click("[data-only=meets]"); assert.deepEqual(await names(), ["Strong Palm"]); await page.click("[data-only=meets]");
   await page.click("[data-only=dropped]"); assert.deepEqual(await names(), ["Gone Palm"]); assert.match(await page.textContent(".b-row"), /Dropped.*It needs a swap/s); await page.click("[data-only=dropped]");
   await page.fill("#b-q", "nothing"); await page.click("[data-reset]"); assert.equal((await names()).length, 2); pass("filters and search");
