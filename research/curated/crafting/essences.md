@@ -86,6 +86,9 @@ Examples: Essence of the Breach (a prefix) with three prefixes, or a Transcenden
 
 - A Perfect essence on a Rare with a mod you want can remove that mod; fill the
   side the new mod goes on, use a Crystallisation omen, or fracture the keeper first (Steering).
+- A Perfect essence often gives a different modifier from its smaller versions. **Perfect Essence of Haste gives 20 to 25% chance
+  to gain Onslaught on killing hits, not attack speed**; Greater Essence of Haste gives the speed, only on a Magic item. No essence
+  adds attack speed to a Rare weapon. Look it up in `data/item-mods/essences.md`. [S-0031]
 - 1.0 made Essence of the Breach's quality mod fractured (permanent).
 
 ## Open questions

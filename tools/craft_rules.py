@@ -94,6 +94,14 @@ def material(key: str, base: dict, ilvl: int) -> str:
     return f"{name} stops at item level {top}, and this {base['name']} is {ilvl}" if top and ilvl > top else ""
 
 
+def adds(name: str, pool: str) -> list[str]:
+    """What an essence or alloy really puts on this pool: the name alone misleads (Perfect Essence of Haste gives no attack speed)."""
+    page = (ROOT / f"data/item-mods/pools/{pool}.md").read_text(encoding="utf-8")
+    part = re.search(r"^## essence.*?(?=^## |\Z)", page, re.M | re.S)
+    rows = re.findall(r"^\| ([^|]+?) \| \d+ \| `[^`]+` \| (.+?) \|$", part[0] if part else "", re.M)
+    return [text for found, text in rows if found.lower() == name.lower()]
+
+
 def groups_of(base: dict, texts: list[str]) -> list[tuple[str, set[str]]]:
     """(text, mod groups) of the mods an item already has: nothing else of those groups can join them."""
     held = [(t, set(m["groups"])) for t in texts for source in ("item", "desecrated", "conquerors") for m in pool_mods(base["mod_pool"], source)
@@ -257,6 +265,10 @@ def main() -> int:
         keys = {k.split("/")[1].lower(): k for k in MATERIALS} | {SECOND_CRAFTED.split("/")[1].lower(): SECOND_CRAFTED}
         for n in a.use:
             keys.setdefault(n.lower(), f"essences/{n}" if "essence" in n.lower() else f"verisium/{n}" if n.endswith(" Alloy") else n)
+        for n in a.use:
+            if a.base in bases() and bases()[a.base]["mod_pool"]:
+                for text in adds(n, bases()[a.base]["mod_pool"]):
+                    print(f"{n} adds: {text}")
         bad = impossible([a.base], a.ilvl, [keys[n.lower()] for n in a.use], a.want, a.abyss_first)
         print("\n".join(f"REFUSED: {b}" for b in bad) or "nothing known against it")
         return bool(bad)
