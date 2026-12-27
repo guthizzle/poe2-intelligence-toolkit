@@ -68,4 +68,6 @@ The owner's points, builds and typed prices are one document in the app's store,
 ## Using it
 
 - A click takes a node or takes it off. A node with options is taken with its best one, and the click opens the list with what each option is worth; its point comes off with the button there. Saved builds keep the options.
+- A tooltip is the node's name and the game's own text, nothing else (the owner, 27 December 2026). The value stands beside the node.
+- Save shows while the points, options or level differ from the saved build. It updates an own build and asks for a name for anything else.
 - Turning the wheel, or pinching, past the end of the zoom gives a little and then goes through: out of a tree to all four, or into the tree under the pointer (`turn()`, `squeeze()`).

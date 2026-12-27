@@ -25,7 +25,8 @@ Views.wombgifts = { mount(el, ctx) {
   const st = t => mine.trees[t] ||= blank(t), q = s => el.querySelector(s), phone = () => wide < 860;
   const found = id => game?.builds.find(b => b.id === id) || mine.builds.find(b => b.id === id), same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
   const ours = t => game.builds.filter(b => b.tree === t && b.ids.every(g => game.nodes[g])); // a patch can take nodes away
-  const edited = t => { const s = st(t), b = found(s.from); return b ? !same(b.ids, s.ids) || (b.pick && JSON.stringify(b.pick) !== JSON.stringify(s.pick)) || b.level !== s.level : s.ids.length > 0; };
+  const picks = (t, s) => { const p = E.best(t, s.ids, s.level, P, s.pick || {}); return s.ids.filter(g => E.opts[g]).sort().map(g => g + p[g]).join(); }; // the options as they count, chosen or best
+  const edited = t => { const s = st(t), b = found(s.from); return b ? !same(b.ids, s.ids) || b.level !== s.level || picks(t, b) !== picks(t, s) : s.ids.length > 0; };
   const called = t => found(st(t).from)?.name || (st(t).ids.length ? "Your own points" : "Empty tree");
 
   // --- what is kept ---
@@ -117,7 +118,7 @@ Views.wombgifts = { mount(el, ctx) {
   const whole = () => { const was = moved; moved = false; glide({ to: fit() }); if (was) drawTools(); }, loose = () => { if (!moved) { moved = true; drawTools(); } };
 
   // The end of the zoom gives a little under more turning, then lets through: out of a tree to all four, or from there into the one under the pointer. `push` is how hard it was pushed, 1 lets through.
-  let push = 0, ease = null, lastTurn = 0, lastSize = 0, since = 0, shut = 0; const NEED = 160;
+  let push = 0, ease = null, lastTurn = 0, lastSize = 0, since = 0, shut = 0; const NEED = 105;
   const bent = (way, cx, cy) => { const f = fit(); return about(f, f.k * Math.exp(way * .16 * (1 - Math.exp(-1.6 * push))), cx, cy); };
   function through(t) { push = 0; goal = null; shut = performance.now() + 700; light(null); ctx.go("wombgifts", ...(t ? [SLUG(t)] : [])); }
   function turn(e) { e.preventDefault(); if (!E || !P) return; const now = performance.now(), d = e.deltaY * (e.deltaMode ? 33 : 1) * (e.ctrlKey ? 6 : 1), b = stage.getBoundingClientRect(), cx = e.clientX - b.left, cy = e.clientY - b.top; const gap = now - lastTurn, fresh = gap > 140, fading = Math.abs(d) < lastSize && Math.abs(d) < 20; lastTurn = now; lastSize = Math.abs(d); if (!d || now < shut) return;
@@ -126,13 +127,13 @@ Views.wombgifts = { mount(el, ctx) {
     if (!tree && !t) return; if (tree && !since) since = now; if (tree && moved) whole();
     // a turn that is still running on from before the end doesn't count at first, so nobody falls out by scrolling fast
     if (tree && !fresh && !push && now - since < 250) return; if (!fresh && fading) return; // a touchpad running out
-    push += Math.min(Math.abs(d), 50, fresh ? 50 : gap * .45) / NEED; if (push >= 1) return through(t); glide({ to: bent(tree ? -1 : 1, cx, cy) }); clearTimeout(ease); ease = setTimeout(() => { if (push) { push = 0; whole(); } }, 420); }
+    push += Math.min(Math.abs(d), 50, fresh ? 50 : gap * .6) / NEED; if (push >= 1) return through(t); glide({ to: bent(tree ? -1 : 1, cx, cy) }); clearTimeout(ease); ease = setTimeout(() => { if (push) { push = 0; whole(); } }, 420); }
 
   // Two fingers do the same. `size` is where they lead without an end in the way.
   let pinch = null; function squeeze(f, cx, cy, t) { if (pinch.done) return; goal = null; hide(); pinch.size *= f; const low = pinch.size / base;
     if (tree && low >= 1) { push = 0; loose(); return place(about(view, Math.min(pinch.size, base * 5), cx, cy)); }
-    if (tree ? pinch.from > base * 1.05 && low > .5 : low <= 1 || !pinch.tree) { push = 0; if (tree) place(bent(-1, cx, cy)); return; }
-    push = Math.abs(Math.log(low)) / .36; if (push >= 1) { pinch.done = true; return through(tree ? null : pinch.tree); } place(bent(tree ? -1 : 1, cx, cy)); }
+    if (tree ? pinch.from > base * 1.05 && low > .62 : low <= 1 || !pinch.tree) { push = 0; if (tree) place(bent(-1, cx, cy)); return; }
+    push = Math.abs(Math.log(low)) / .24; if (push >= 1) { pinch.done = true; return through(tree ? null : pinch.tree); } place(bent(tree ? -1 : 1, cx, cy)); }
 
   // --- the numbers beside the nodes: plain, one per node that changes the worth. "› 3.3": nothing itself, but the way to 3.3 ---
   // Every node has one place for its number, whatever the number says, chosen once for a screen size. It hangs on its node, so it moves with it and never changes sides. Zoomed in it grows less than the node, so it stays a label.
@@ -169,7 +170,7 @@ Views.wombgifts = { mount(el, ctx) {
   const told = p => p.from === "yours" ? "Your own price" : `${p.said ? `${p.said[0].toUpperCase()}${p.said.slice(1)}, ${when(p.at)}. ` : p.gear || !("price" in p) ? "No saved listings yet. " : `From the currency exchange, ${file?.at ? when(file.at) : "no date"}. `}Press to type your own.`;
 
   function drawTools() { const t = tree, n = t && left(t), hang = t && edited(t) && found(st(t).from);
-    tools.innerHTML = t ? `<button class="b" data-do="all" aria-label="All trees">‹<span class="wide"> All trees</span></button><button class="b" data-do="menu" aria-expanded="${menu}"><span class="cut">${esc(called(t))}${hang ? ", edited" : ""}</span> ▾</button><span class="b left ${n ? "some" : ""}">${n} left<span class="wide"> of ${E.points[t]}</span></span><button class="b" data-do="undo" ${undo.length ? "" : "disabled"}>Undo</button><button class="b spare" data-do="empty" ${st(t).ids.length ? "" : "disabled"}>Reset</button>`
+    tools.innerHTML = t ? `<button class="b" data-do="all" aria-label="All trees">‹<span class="wide"> All trees</span></button><button class="b" data-do="menu" aria-expanded="${menu}"><span class="cut">${esc(called(t))}${hang ? ", edited" : ""}</span> ▾</button><span class="b left ${n ? "some" : ""}">${n} left<span class="wide"> of ${E.points[t]}</span></span><button class="b" data-do="undo" ${undo.length ? "" : "disabled"}>Undo</button><button class="b spare" data-do="empty" ${st(t).ids.length ? "" : "disabled"}>Reset</button>${edited(t) ? `<button class="b gold" data-do="save">Save</button>` : ""}`
       : `<button class="b" data-do="menu" aria-expanded="${menu}">Builds ▾</button><button class="b" data-do="undo" ${undo.length ? "" : "disabled"}>Undo</button><span class="hint">${phone() ? "Tap" : "Click"} a tree to plan it.</span>`;
     if (moved && tree) tools.insertAdjacentHTML("beforeend", `<button class="b" data-do="fit">Fit</button>`); }
 
@@ -199,11 +200,10 @@ Views.wombgifts = { mount(el, ctx) {
     bar.querySelector("input")?.focus(); }
 
   // --- one node, told in full ---
-  // Only what helps to decide: the name, what it does, what it is worth, and what stands in the way of taking it.
-  function card(g) { const n = game.nodes[g], v = values(tree)[g], s = st(tree), c = v.add / C, opt = E.opts[g], free = left(tree), touch = phone(), held = pinned === g, own = opt && v.on && optionsOf(g), sure = v.est ? "~" : "", lines = E.says(g).filter(x => x.toLowerCase() !== n.n.toLowerCase());
-    const worth = own && own.list[own.now].none ? ["", "No price yet, counts as nothing"] : Math.abs(c) >= .005 ? [c < 0 ? "bad" : "good", `${c < 0 ? v.on ? "Costs" : "Loses" : v.on ? "Worth" : "Adds"} ${sure}${ch(Math.abs(c))} a gift`] : v.blood ? null : !v.on && v.opens / C >= .05 ? ["", `Opens the way to ${sign(v.opens / C)}`] : ["", "Adds nothing"];
-    const act = v.on ? "Remove" : v.far <= free ? (v.far > 1 ? `Take ${v.far} points` : "Take point") : "", need = v.on ? "" : v.far > free ? `Needs ${points(v.far)}, you have ${free}` : v.far > 1 && !touch ? `Takes ${points(v.far)}` : "";
-    return `<h3>${esc(n.n)}</h3>${lines.map(x => `<p>${esc(x)}</p>`).join("")}${opt ? chooser(g) : ""}${worth ? `<p class="${worth[0]}">${worth[1]}</p>` : ""}${v.blood ? `<p class="good">Saves ${v.blood.toFixed(0)} Hiveblood a gift</p>` : ""}${need ? `<p class="dim">${need}</p>` : ""}${touch && act ? `<button class="b gold" data-take="${g}">${act}</button>` : held ? `<button class="b" data-take="${g}">Remove point</button>` : ""}`; }
+  // The tooltip is the node's name and the game's own text, nothing else. The box of a clicked node with options lists them and what each adds. On a phone the card has the buttons too, and the value of a node that has no room for it on the tree.
+  function card(g) { const n = game.nodes[g], v = values(tree)[g], opt = E.opts[g], free = left(tree), touch = phone(), held = pinned === g, lines = opt && (held || touch) ? E.says(g).slice(0, 1) : E.says(g), c = v.add / C, bare = touch && !places[tree]?.at[g] && Math.abs(c) >= .05;
+    const act = v.on ? "Remove" : v.far <= free ? (v.far > 1 ? `Take ${v.far} points` : "Take point") : `Needs ${points(v.far)}`;
+    return `<h3>${esc(n.n)}${bare ? ` <b class="${c < 0 ? "bad" : "good"}">${ch(c)}</b>` : ""}</h3>${lines.map(x => `<p>${esc(x)}</p>`).join("")}${opt && (held || touch) ? chooser(g) : ""}${touch ? `<button class="b gold" data-take="${g}" ${!v.on && v.far > free ? "disabled" : ""}>${act}</button>` : held ? `<button class="b" data-take="${g}">Remove point</button>` : ""}`; }
   // What each option of a node is worth to the gift: with the node taken and that option, against the gift without the node.
   function optionsOf(g) { const s = st(tree), without = s.ids.filter(x => x !== g), ids = s.ids.includes(g) ? s.ids : [...s.ids, g], pick = E.best(tree, ids, s.level, P, s.pick), bare = sums(tree, { ids: without, level: s.level, pick }), had = new Set(bare.rows.map(r => r.name));
     return { now: s.ids.includes(g) ? pick[g] : -1, list: E.opts[g].map((o, i) => { const w = sums(tree, { ids, level: s.level, pick: { ...pick, [g]: i } }), none = w.rows.some(r => r.price == null && r.key && !had.has(r.name)); return { name: E.labelOf(o), add: w.worth - bare.worth, none }; }) }; }
@@ -249,8 +249,9 @@ Views.wombgifts = { mount(el, ctx) {
     if (d.open) return ctx.go("wombgifts", SLUG(d.open)); if (d.opt) return option(d.g, +d.opt); if (d.take) { hide(); return press(tree, d.take); } if (d.type) { typing = d.type; return draw(); }
     if (d.use) { use(d.t, found(d.use)); if (!phone() || tree) menu = false; return draw(); }
     if (d.drop) { const i = mine.builds.findIndex(x => x.id === d.drop), [x] = mine.builds.splice(i, 1); save(); draw(); return ctx.toast(`Deleted “${x.name}”.`, () => { mine.builds.splice(i, 0, x); save(); draw(); }); }
-    const act = { all: () => ctx.go("wombgifts"), menu: () => { menu = !menu; naming = false; drops = false; draw(); }, undo: back, empty: () => { menu = false; change(tree, s => Object.assign(s, { ids: [], pick: {}, from: null })); }, fit: whole, drops: () => { drops = !drops; draw(); }, name: () => { naming = true; drawMenu(); },
-      over: () => { const o = found(st(tree).from), s = st(tree); Object.assign(o, { ids: [...s.ids], level: s.level, pick: { ...s.pick } }); menu = false; save(); draw(); ctx.toast(`Saved “${o.name}”.`); }, best: () => { load(); menu = false; save(); draw(); } }[d.do]; act?.(); });
+    const act = { all: () => ctx.go("wombgifts"), menu: () => { menu = !menu; naming = false; drops = false; draw(); }, undo: back, empty: () => { menu = false; change(tree, s => Object.assign(s, { ids: [], pick: {}, from: null })); }, fit: whole, drops: () => { drops = !drops; draw(); }, name: () => { naming = true; drawMenu(); }, save: () => { if (mine.builds.some(b => b.id === st(tree).from)) saveOver(); else { menu = naming = true; drops = false; draw(); } },
+      over: saveOver, best: () => { load(); menu = false; save(); draw(); } }[d.do]; act?.(); });
+  const saveOver = () => { const o = found(st(tree).from), s = st(tree); Object.assign(o, { ids: [...s.ids], level: s.level, pick: { ...s.pick } }); menu = false; save(); draw(); ctx.toast(`Saved “${o.name}”.`); };
   function load(only) { for (const t of TREES) { if (only && mine.trees[t]) continue; const b = ours(t).reduce((a, b) => { const x = sums(t, { ids: b.ids, level: b.level, pick: {} }), y = a && sums(t, { ids: a.ids, level: a.level, pick: {} }); return !a || (x.profit ?? x.worth) > (y.profit ?? y.worth) ? b : a; }, null); if (!only) undo.push(snap(t)); mine.trees[t] = b ? { ids: [...b.ids], level: b.level, pick: {}, from: b.id } : blank(t); } }
 
   function saying() { wait.hidden = !!E && !!P; if (wait.hidden) return; wait.innerHTML = lost ? `<div class="pane"><h2>The tree isn’t here yet</h2><p>${lost === "not_found" ? "This copy has no Genesis Tree data. An agent can build it with <code>python tools/get.py wombgift_rates wombgift_tree</code> and <code>python tools/wombgifts.py prices</code>." : "Its file couldn’t be read just now."}</p><button class="b" data-again>Try again</button></div>` : `<p>Loading the Genesis Tree…</p>`; const a = wait.querySelector("[data-again]"); if (a) a.onclick = () => { asked = false; lost = null; open(); }; }
