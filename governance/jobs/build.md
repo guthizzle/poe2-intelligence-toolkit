@@ -29,9 +29,8 @@
 | `python tools/affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
 | `python tools/ingame_build.py` | The in-game file | Shows no jewels |
 | `python tools/shopping_list.py`, `build_view.py` | Trade links, page | Need a receipt or `--unchecked "<why>"` |
-| `python tools/build_data.py` | Builds page data | `finish` runs it |
 
-`finish` runs the checks.
+`finish` runs the checks, then `build_data.py` (builds page).
 
 ## Rules
 
