@@ -24,7 +24,7 @@ function mount(root, ctx) {
 root.classList.add('builds');
 root.innerHTML = '<div class="stack" id="b-main"></div><div id="b-tip" popover role="dialog" aria-label="Item"></div>';
 const $ = id => root.querySelector('#' + id), main = $('b-main');
-let index = null, D = null, B = null, V = null, at_ = 0, tab = 'overview', zoom = 1, sel = null, asked = 0, trees = {}, chosen = store.get('compare') || [];
+let index = null, D = null, B = null, V = null, at_ = 0, tab = 'overview', asked = 0, tree = null, chosen = store.get('compare') || [];
 const F = { q: '', cls: '', sort: 'damage', only: [], ...store.get('list') };
 let first = null; const got = new Map(), fresh = new Map(); // build -> the mark it was read at: a newer mark means its file changed
 const load = async () => { first ||= ctx.watch(DATA + 'index.json', d => { index = d; if (view === 'list' && $('b-list')) listBody(); }).catch(e => { first = null; throw e; }); await first; };
@@ -135,21 +135,20 @@ if(n.repeats)put('Repeats',+n.repeats.toFixed(1));if(n.proj)put('Projectiles',+n
 if(n.minion_life)put('Minion life',num(n.minion_life));
 return`<dl class="use">${M(f,([l,v])=>`<div><dt>${E(l)}</dt><dd>${E(String(v))}</dd></div>`)}</dl>${n.types&&n.types.length?`<p>Hits for ${n.types.map(([k,v])=>n.types.length>1?`${v}% ${k}`:k).join(', ')} damage.</p>`:''}`};
 return`<div class="items">${M(V.groups,g=>{const nums=new Map(g.num||[]);return`<div class="gem ${g.off?'off':''}">${g.f?'<span class="chip">Counted in Full DPS</span>':''}${g.off?'<span class="chip">Switched off</span>':''}${g.s?`<span class="chip">From ${E(g.s)}</span>`:''}${g.l?`<p class="dim">${E(g.l)}</p>`:''}${M(g.g,x=>{const i=D.gems[x[0]],sup=x[3],now=!sup&&g.now&&g.now[x[0]],n=!sup&&!x[4]&&nums.get(x[0]);if(n)nums.delete(x[0]);const text=now?D.said[now[1]]:[];return`<div class="g ${sup?'':'main'} g${i.c}">${pic(x[0])||'<i></i>'}<div><b>${E(x[0])}</b>${sup?'':` <small>level ${now&&now[0]!==x[1]?`${now[0]} with bonuses (gem ${x[1]})`:x[1]}${x[2]?`, ${x[2]}% quality`:''}</small>`}${x[4]?' <small>(off)</small>':''}${x[5]?'<p>Path of Building does not know this gem.</p>':''}${n?facts(x[0],n):''}${sup&&i.l.length?`<ul>${M(i.l,l=>`<li>${E(l)}</li>`)}</ul>`:i.d?`<p>${E(i.d)}</p>`:''}${text.length?`<details><summary>Gem text at level ${now[0]}</summary><ul>${M(text,l=>`<li>${E(l)}</li>`)}</ul></details>`:''}</div></div>`})}${M([...nums],([k,n])=>`<div class="g main g0"><i></i><div><b>${E(k)}</b>${facts(k,n)}</div></div>`)}</div>`})}</div><div class="dim stack"><p>The numbers are Path of Building's for this version, with gear, passives and supports. An average hit counts crits and the boss's resistances. For a skill you hold down, or one that strikes many times, the time is for one hit or one stage. Gem text is the gem alone at its level.</p><p>Supports are listed under the skill they are linked to.</p></div>`},
-passives() { const P=k=>V.pas.filter(p=>D.nodes[p[0]].k===k),row=p=>{const n=D.nodes[p[0]];return`<button data-node="${p[1]}" aria-pressed="${sel==p[1]}"><b>${E(n.n)}</b>${p[2]?` <span class="dim">weapon set ${p[2]}</span>`:''}${p[3]?' <span class="dim">granted by an item</span>':''}${M(n.l,l=>`<small>${E(l)}</small>`)}</button>`};
-const plain=p=>{const n=D.nodes[p[0]];return`<div><b>${E(n.n)}</b>${M(n.l,l=>`<small>${E(l)}</small>`)}</div>`};
-const at=Object.entries(V.attrs),asc=P('a'),small=P('s'),key=P('k'),no=P('n');
-return`${asc.length?`<div class="stack"><h2>${E(V.asc)}</h2><div class="pas">${M(asc,plain)}${M(small,plain)}</div></div>`:''}
-<div class="stack" id="b-treeblock"><h2>Passive tree, ${V.pts} points</h2><div class="row"><button class="btn icon" data-z="-1" aria-label="Zoom out">−</button><button class="btn icon" data-z="1" aria-label="Zoom in">+</button><span class="dim" id="b-picked">Tap a passive below to find it, or tap the tree.</span></div><div class="treebox" id="b-box"></div>${at.length?`<p class="dim">Attribute passives: ${at.map(([k,v])=>`${v} ${k}`).join(', ')}.</p>`:''}</div>
-${key.length?`<div class="stack"><h2>Keystones</h2><div class="pas">${M(key,row)}</div></div>`:''}
-${no.length?`<div class="stack"><h2>Notables</h2><div class="pas">${M(no,row)}</div></div>`:''}` }
+passives() {
+  return `<div class="b-tree" id="b-tree"><div class="b-treetop"><input type="search" id="b-find" placeholder="Find a passive or a stat" aria-label="Find a passive or a stat" autocomplete="off"><button class="btn" data-tree="next" id="b-hits" hidden></button>
+<button class="btn" data-tree="plan" aria-pressed="false">Plan changes</button></div>
+<div class="b-planbar" id="b-plan" role="status" hidden></div><div class="b-stage" id="b-stage"><div class="b-treekeys">${M([['full', 'Full screen', 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'], ['in', 'Zoom in', 'M12 5v14M5 12h14'], ['out', 'Zoom out', 'M5 12h14'], ['fit', 'Show the whole build', 'M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6']], ([k, t, d]) => `<button class="btn icon" data-tree="${k}" aria-label="${t}" title="${t}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`)}</div></div><p class="b-treefoot dim" id="b-points"></p></div>
+<div class="b-taken" id="b-taken"></div>`; }
 };
 function pane() {
   for (const a of root.querySelectorAll('[data-tab]')) { a.toggleAttribute('aria-current', a.dataset.tab === tab); if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); a.href = ctx.href('builds', B.id, a.dataset.tab, at_ + 1); }
+  if (tab === 'passives' && $('b-stage')) return showTree(); // another version: the tree stays where it is and only its points change
   $('b-pane').innerHTML = views[tab]();
-  if (tab === 'passives') drawTree();
+  if (tab === 'passives') showTree();
 }
 function versionBar() {
-  V = B.v[at_]; sel = null; zoom = 1;
+  V = B.v[at_];
   const s = $('b-ver'); if (s) s.value = at_;
   const [p, n] = [root.querySelector('[data-step="-1"]'), root.querySelector('[data-step="1"]')]; if (p) { p.disabled = !at_; n.disabled = at_ === B.v.length - 1; }
   $('b-who').textContent = `${V.cls}${V.asc ? ', ' + V.asc : ''}, level ${V.lvl}`;
@@ -186,28 +185,41 @@ ${text('Buttons on maps', p => E(V_(p).buttons ?? p.b.buttons))}${text('The catc
 <tr class="sec"><th scope="rowgroup" colspan="${picks.length + 1}">Gear</th></tr>${M(DOLL.filter(([s]) => picks.some(p => V_(p).gear[s] != null)), ([s, l]) => text(l + (/^Ring/.test(s) ? s.slice(4) : ''), p => item(p, s)))}</tbody></table></div>`}`;
 }
 
-/* ---- the passive tree ---- */
-const at=new Map;/* tree version -> id -> index */
-function drawTree(center){const box=$('b-box');if(!box)return;const T=trees[V.tree],n=T.n,N=n.length/4;
-if(!at.has(V.tree)){const m=new Map;for(let i=0;i<N;i++)m.set(n[i*4],i);at.set(V.tree,m)}
-const ix=at.get(V.tree),on=new Set(V.alloc.filter(a=>ix.has(a)).map(a=>ix.get(a))),X=i=>n[i*4+1],Y=i=>n[i*4+2],K=i=>n[i*4+3];
-let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const own=new Set(V.granted.map(a=>ix.get(a)));for(const i of on){if(own.has(i))continue;x0=Math.min(x0,X(i));x1=Math.max(x1,X(i));y0=Math.min(y0,Y(i));y1=Math.max(y1,Y(i))}
-const pad=60;x0-=pad;y0-=pad;x1+=pad;y1+=pad;const w=x1-x0,h=y1-y0,fit=Math.min(box.clientWidth/w,box.clientHeight/h),k=fit*zoom,W=Math.max(box.clientWidth,w*k),H=Math.max(box.clientHeight,h*k);
-const vis=i=>X(i)>x0-w&&X(i)<x1+w&&Y(i)>y0-h&&Y(i)<y1+h;
-let dim='',lit='';for(let e=0;e<T.e.length;e+=2){const a=T.e[e],b=T.e[e+1];if(Math.hypot(X(a)-X(b),Y(a)-Y(b))>260)continue;const p=`M${X(a)} ${Y(a)}L${X(b)} ${Y(b)}`;if(on.has(a)&&on.has(b))lit+=p;else if(vis(a)&&vis(b))dim+=p}
-const R=[3.6,7.5,11,8,12],px=Math.max(1,1.1/k);let dots='',big='';for(let i=0;i<N;i++)if(!on.has(i)&&vis(i)&&K(i)!=4){const r=R[K(i)]*.8;dots+=`M${X(i)-r} ${Y(i)}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`}
-const f=Math.max(1,1.7/k/3.6);for(const i of on){const s=n[i*4]==sel;big+=`<circle cx="${X(i)}" cy="${Y(i)}" r="${R[K(i)]*Math.min(f,1.6)*(s?1.5:1)}" fill="${s?'#fff':K(i)==3?'#6fd0ff':K(i)?B.ac:'#e9b95a'}"${s?` stroke="#ff5c5c" stroke-width="${5*px}"`:''}/>`}
-const cx=(x0+x1)/2,cy=(y0+y1)/2,vw=W/k,vh=H/k;
-box.innerHTML=`<svg width="${W}" height="${H}" viewBox="${cx-vw/2} ${cy-vh/2} ${vw} ${vh}" role="img" aria-label="Passive tree with the allocated passives lit"><path d="${dim}" stroke="#3b3240" stroke-width="${1.2*px}" fill="none"/><path d="${dots}" fill="#544a5a"/><path d="${lit}" stroke="#e9b95a" stroke-width="${2.6*px}" fill="none"/>${big}</svg>`;
-box._m={k,ox:cx-vw/2,oy:cy-vh/2,on,X,Y,n};
-const c=sel!=null&&ix.has(+sel)?[X(ix.get(+sel)),Y(ix.get(+sel))]:center||[cx,cy];
-box.scrollLeft=(c[0]-box._m.ox)*k-box.clientWidth/2;box.scrollTop=(c[1]-box._m.oy)*k-box.clientHeight/2}
-const middle=()=>{const b=$('b-box'),m=b._m;return[(b.scrollLeft+b.clientWidth/2)/m.k+m.ox,(b.scrollTop+b.clientHeight/2)/m.k+m.oy]};
-function pick(id, scroll) {
-  sel = id; const p = V.pas.find(p => p[1] == id); if (zoom < 3) zoom = 3; drawTree();
-  for (const b of root.querySelectorAll('[data-node]')) b.setAttribute('aria-pressed', b.dataset.node == id);
-  $('b-picked').textContent = p ? `${D.nodes[p[0]].n}: ${D.nodes[p[0]].l.join('; ')}` : ''; if (scroll) $('b-treeblock').scrollIntoView({ block: 'center' });
+/* ---- the passive tree: tree.js draws it, this tells it what the build takes ---- */
+const every = v => v.every || v.alloc.map(id => { const p = v.pas.find(p => p[1] === id); return [id, p ? p[0] : -1, p?.[2] || 0, v.granted.includes(id) ? 1 : 0]; });
+const planKey = () => `${B.id}/${V.title}`;
+const plans = () => store.get('plans') || {};
+function savePlan(s) { const all = plans(), k = planKey(); delete all[k]; if (s.added.length || s.cut.length || Object.keys(s.picks).length) all[k] = { added: s.added, cut: s.cut, picks: s.picks }; const names = Object.keys(all); for (const old of names.slice(0, -30)) delete all[old]; store.set('plans', all); }
+const some = (n, one, more = one + 's') => `${n} ${n === 1 ? one : more}`;
+const KIND = ['Passive', 'Notable', 'Keystone', 'Jewel socket', '', 'Ascendancy', '', 'Campaign reward'], COLOURS = ['', 'red', 'green', 'blue'];
+function tellNode(n, pinned) {
+  const j = V.jewels.find(j => j[1].includes(n.id)), item = j && D.items[j[0]];
+  const from = [n.asc ? `${KIND[n.kind]}, ${n.asc}` : KIND[n.kind], n.set ? `weapon set ${n.set}` : '', n.granted ? 'given by an item' : ''].filter(Boolean).join(', ');
+  return `<header><b>${E(item ? item.n : n.name)}</b><small>${E(from)}</small></header>${M(n.lines, l => `<p>${E(l)}</p>`)}${item ? `<ul>${M(item.l.filter(l => l), l => `<li>${E(l[1])}</li>`)}</ul>` : ''}
+${n.options.length ? `<ul>${M(n.options, ([name, lines]) => `<li><b>${E(name)}</b>${lines.length ? ': ' + E(lines.join('; ')) : ''}</li>`)}</ul>` : ''}${n.oils ? `<small>Anoint: ${E(n.oils.join(', '))}</small>` : ''}
+${n.choose.length ? `<div class="row">${M(n.choose, ([name, on]) => `<button class="btn" data-choose="${E(name)}" data-of="${n.id}" aria-pressed="${on}">${E(name)}</button>`)}</div>` : ''}
+${n.plan && !n.fixed ? `<small class="b-do">${n.taken ? (n.loses > 1 ? `Press to take out ${n.loses} passives` : 'Press to take it out') : n.reach ? (n.cost ? `Press to take it: ${some(n.cost, 'point')}` : 'Press to take it') : 'It can’t be reached'}</small>` : ''}${pinned ? '<button class="b-shut" data-tree="shut" aria-label="Close">×</button>' : ''}`;
 }
+function planned(s) { // after each change of points
+  if (!B || !$('b-points')) return; const changed = s.added.length + s.cut.length, bar = $('b-plan'); savePlan(s);
+  $('b-points').innerHTML = `${some(s.points, 'point')} on the tree, ${s.asc} in ${E(V.asc || 'no ascendancy')}.${s.sets.some(Boolean) ? ' ' + s.sets.map((n, i) => n ? `<span class="b-set${i + 1}">${COLOURS[i + 1][0].toUpperCase() + COLOURS[i + 1].slice(1)}: weapon set ${i + 1}, ${some(n, 'point')}</span>` : '').filter(Boolean).join(' ') : ''}`;
+  bar.hidden = !s.plan && !changed;
+  bar.innerHTML = `<span>${changed ? `Your plan: <b>${s.added.length} added</b>, <b>${s.cut.length} taken out</b>. The build’s damage and life don’t follow it.` : 'Press a passive to take it or take it out. The shortest way to it is taken along.'}</span><span class="row"><button class="btn" data-tree="undo" ${s.undo ? '' : 'disabled'}>Undo</button><button class="btn" data-tree="reset" ${changed || Object.keys(s.picks).length ? '' : 'disabled'}>Back to the build</button></span>`;
+  root.querySelector('[data-tree=plan]').setAttribute('aria-pressed', s.plan);
+}
+function showTree() {
+  const P = k => V.pas.filter(p => D.nodes[p[0]].k === k), row = p => { const n = D.nodes[p[0]]; return `<button data-node="${p[1]}" aria-pressed="false"><b>${E(n.n)}</b>${p[2] ? ` <span class="b-set${p[2]}">weapon set ${p[2]}</span>` : ''}${p[3] ? ' <span class="dim">given by an item</span>' : ''}${M(n.l, l => `<small>${E(l)}</small>`)}</button>`; };
+  const part = (title, list) => list.length ? `<section><h2>${E(title)}</h2><div class="pas">${M(list, row)}</div></section>` : '', attrs = Object.entries(V.attrs);
+  $('b-taken').innerHTML = part('Keystones', P('k')) + part(V.asc || 'Ascendancy', [...P('a'), ...P('s')]) + part('Notables', P('n')) + (attrs.length ? `<p class="dim">Attribute passives: ${attrs.map(([k, v]) => `${v} ${k}`).join(', ')}.</p>` : '');
+  tree ||= window.PassiveTree.create({ card: tellNode, changed: planned, picked: id => { for (const b of root.querySelectorAll('[data-node]')) b.setAttribute('aria-pressed', +b.dataset.node === id); } });
+  if (tree.el.parentNode !== $('b-stage')) { $('b-stage').prepend(tree.el); tree.plan(false); tree.close(); tree.search(''); }
+  const own = every(V), jewels = new Map(V.jewels.flatMap(([k, ids]) => ids.map(id => [id, { name: D.items[k].n, base: D.items[k].b }])));
+  tree.show({ version: V.tree, cls: V.cls, asc: V.asc, taken: own.map(([id, , set, granted]) => [id, set, granted]), texts: new Map(own.filter(x => x[1] >= 0).map(([id, k]) => [id, [D.nodes[k].n, D.nodes[k].l]])), jewels, changes: plans()[planKey()] }).then(hits);
+}
+const hits = () => { const f = $('b-find'), b = $('b-hits'); if (!f) return; const n = tree.search(f.value); b.hidden = n === null; b.disabled = !n; b.textContent = n ? `${n} found, next` : 'None found'; };
+const TREE = { in: () => tree.zoom(1.5), out: () => tree.zoom(1 / 1.5), fit: () => tree.fit(), next: () => tree.next(), undo: () => tree.undo(), reset: () => tree.reset(), shut: () => tree.close(), plan: b => tree.plan(b.getAttribute('aria-pressed') !== 'true'), full: () => full(!$('b-tree').classList.contains('full')) };
+function full(on) { const t = $('b-tree'), b = root.querySelector('[data-tree=full]'); if (!t) return; t.classList.toggle('full', on); document.documentElement.classList.toggle('b-still', on); b.title = on ? 'Leave full screen' : 'Full screen'; b.setAttribute('aria-label', b.title); }
+root.addEventListener('keydown', e => { if (e.key === 'Escape' && $('b-tree')?.classList.contains('full')) full(false); else if (e.key === 'Enter' && e.target.id === 'b-find') tree.next(); });
 
 /* ---- the item of the pressed slot, beside it: below, above, or over it when neither side has room ---- */
 let tipAt = null, shut = [];
@@ -230,11 +242,10 @@ function toggle(key) {
   else chosen = [...chosen, key];
   store.set('compare', chosen);
 }
-const again = () => { if (view === 'list') listBody(); else if (view === 'build') versionBar_(); };
-const versionBar_ = () => { const z = [sel, zoom]; versionBar(); [sel, zoom] = z; };
+const again = () => { if (view === 'list') listBody(); else if (view === 'build') versionBar(); };
 let view = '';
 root.addEventListener('click', e => {
-  const t = e.target.closest('button,#b-box'); if (!t || !root.contains(t)) return; const d = t.dataset;
+  const t = e.target.closest('button'); if (!t || !root.contains(t)) return; const d = t.dataset;
   if (d.compare) { toggle(d.compare); again(); if (view === 'list') root.querySelector(`[data-compare="${CSS.escape(d.compare)}"]`)?.focus({ preventScroll: true }); }
   else if ('clear' in d) { const was = chosen; chosen = []; store.set('compare', chosen); again(); ctx.toast('Nothing chosen to compare now.', () => { chosen = was; store.set('compare', was); again(); }); }
   else if ('openCompare' in d) ctx.go('builds', 'compare', ...chosen);
@@ -248,18 +259,18 @@ root.addEventListener('click', e => {
   else if (d.tip) { if (!(shut[0] === t && e.timeStamp - shut[1] < 400)) showTip(t); }
   else if ('close' in d) tip.hidePopover();
   else if ('jewels' in d) $('b-jewels').scrollIntoView({ behavior: 'smooth' });
-  else if (d.node) pick(+d.node, true);
-  else if (d.z) { const c = middle(); zoom = Math.min(8, Math.max(1, zoom * (d.z > 0 ? 1.6 : 1 / 1.6))); const s = sel; sel = null; drawTree(c); sel = s; }
-  else if (t.id === 'b-box') { const r = t.getBoundingClientRect(), m = t._m, x = (e.clientX - r.left + t.scrollLeft) / m.k + m.ox, y = (e.clientY - r.top + t.scrollTop) / m.k + m.oy; let best = null, bd = (26 / m.k) ** 2; for (const p of V.pas) { const i = at.get(V.tree).get(p[1]); if (i == null) continue; const q = (m.X(i) - x) ** 2 + (m.Y(i) - y) ** 2; if (q < bd) { bd = q; best = p[1]; } } if (best != null) pick(best); }
+  else if (d.tree) TREE[d.tree](t);
+  else if ('treeAgain' in d) tree.again();
+  else if (d.choose) tree.choose(+d.of, d.choose);
+  else if (d.node) { tree.focus(+d.node); const r = $('b-tree').getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight + 200) $('b-stage').scrollIntoView({ block: 'center' }); }
 });
-root.addEventListener('input', e => { if (e.target.id === 'b-q') { F.q = e.target.value; listBody(); } });
+root.addEventListener('input', e => { if (e.target.id === 'b-q') { F.q = e.target.value; listBody(); } else if (e.target.id === 'b-find') hits(); });
 root.addEventListener('change', e => { const t = e.target; if (t.id === 'b-cls') F.cls = t.value; else if (t.id === 'b-sort') F.sort = t.value; else { if (t.id === 'b-ver') ctx.go('builds', B.id, tab, +t.value + 1); return; } saveList(); listBody(); });
-let wide = innerWidth; addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; if (tab === 'passives' && $('b-box')) drawTree(); } });
 
 /* ---- addresses: [], [build, tab, version] or ["compare", "build.version", ...] ---- */
 let route_ = [];
 async function route(parts = []) {
-  route_ = parts; const mine = ++asked, late = () => mine !== asked;
+  route_ = parts; full(false); const mine = ++asked, late = () => mine !== asked;
   if (tipAt) tip.hidePopover();
   try {
     if (!index) { main.innerHTML = '<div class="skeleton" style="height:320px" aria-label="Loading your builds"></div>'; }
@@ -272,11 +283,11 @@ async function route(parts = []) {
     const same = view === 'build' && B?.id === id;
     if (!same) main.innerHTML = '<div class="skeleton" style="height:320px" aria-label="Loading the build"></div>';
     const full = await whole(id); if (late()) return;
-    const next = +n >= 1 && +n <= full.build.v.length ? +n - 1 : full.build.main, wants = TABS.some(([k]) => k === t) ? t : 'overview', version = full.build.v[next].tree;
-    if (wants === 'passives' && !trees[version]) { const x = await ctx.read(`${DATA}trees/${version}.json`); if (late()) return; trees[version] = x; }
+    const next = +n >= 1 && +n <= full.build.v.length ? +n - 1 : full.build.main, wants = TABS.some(([k]) => k === t) ? t : 'overview';
     const moved = same && tab !== wants;
     D = full; B = D.build; view = 'build'; at_ = next; tab = wants; ctx.title(B.name);
     if (!same) build(); versionBar(); pane();
+    if (!same) (window.requestIdleCallback || setTimeout)(() => window.PassiveTree?.warm(V.tree, V.asc)); // so that the tree is there when its tab is pressed
     if (moved) { const bar = root.querySelector('.b-keep'), top = parseFloat(getComputedStyle(bar).top) || 0; if (bar.getBoundingClientRect().top <= top + 1) $('b-pane').scrollIntoView({ behavior: 'instant' }); }
   } catch (e) {
     if (late()) return; console.error(e); view = 'error';

@@ -30,7 +30,7 @@
 | `python tools/ingame_build.py` | The in-game file | Shows no jewels |
 | `python tools/shopping_list.py`, `build_view.py` | Trade links, page | Need a receipt or `--unchecked "<why>"` |
 
-`finish` runs the checks, then `build_data.py` (builds page).
+`finish` runs the checks, then `build_data.py` (builds page). Planning on that page's tree doesn't change damage or life: give those from PoB.
 
 ## Rules
 

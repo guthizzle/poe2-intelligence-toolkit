@@ -286,13 +286,14 @@ class Page:
                 **({"off": 1} if not g["enabled"] else {}), **({"l": stat_text(g["label"])} if g.get("label") else {}),
                 **({"s": "the passive tree" if src.startswith("Tree:") else "kills" if src == "Explode" else src}
                    if src else {})})
-        passives, alloc, attrs = [], [], {}
+        passives, alloc, attrs, every = [], [], {}, []
         for n in view["nodes"]:
             alloc.append(n["id"])
             if n["type"] in ("ClassStart", "AscendClassStart"):
                 continue
             stats = [stat_text(s) for s in n.get("stats") or []]
             asc = n.get("ascendancy")
+            every.append([n["id"], self.intern(self.nodes, {"n": n["name"], "k": "", "l": stats}), n.get("weapon_set") or 0, 1 if n.get("granted") else 0])
             if n.get("attribute"):
                 for s in stats:
                     m = re.match(r"\+(\d+) to (Strength|Dexterity|Intelligence)$", s)
@@ -317,7 +318,7 @@ class Page:
                 "jewels": [[k, v] for k, v in jewels.items()], "groups": groups,
                 "src": sorted(([s["name"], round(s["dps"] * (s.get("count") or 1)), s.get("count") or 1, s.get("source") or ""]
                                for s in view.get("sources") or []), key=lambda s: -s[1]),
-                "pas": passives, "alloc": sorted(alloc),
+                "pas": passives, "alloc": sorted(alloc), "every": sorted(every),
                 "granted": sorted(n["id"] for n in view["nodes"] if n.get("granted")), "pts": main_points, "attrs": attrs,
                 "tree": view["tree_version"], "custom": view.get("custom") or [], "facts": facts}
 

@@ -41,6 +41,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `shopping_list.py`: trade links for every item in a build
 - `build_view.py`: the phone page and gallery of builds
 - `build_data.py`: fills the builds page of the owner's app from the build files
+- `tree_art.py`: fetches the game's passive tree art and packs it for the builds page
 - `share_code.py`: turns a Path of Building code into a file, and back
 
 ## Improve a build

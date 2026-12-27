@@ -12,7 +12,7 @@ menu without a change to its code.
 | File | What it is |
 |---|---|
 | `page/index.html`, `app.js` | The shell: menu, addresses, search (Ctrl+K), pins, the start page, the guides. A private Claude artifact with the capabilities `files` (the project that holds the private folder), `db` (owner only) and `ui` |
-| `gather.py` | Collects the files to publish; `--without` leaves a view out and shows its stand-in |
+| `gather.py` | Collects the files to publish, the passive tree's art too (`tree/`, from `python tools/tree_art.py`); `--without` leaves a view out and shows its stand-in |
 | `page/tests.js`, `tests.css` | The Tests tab, `Views.tests`: in-game tests that wait for the owner, and results. It reads `tests/tests.json` in the private folder, written only by `python tools/owner_tests.py` |
 | `page/app.css` | The shared look: variables, bare elements, shared classes. Every view uses it |
 | `page/skins/` | Styles that dress a page made on its own in the app's look. `common.css` first, then one per page. Copied to `app/pages/` in the private folder, where the app reads them |
@@ -59,4 +59,4 @@ marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't 
 - The app reads files as the owner, after they allowed it once.
 - An artifact shown live needs the owner's own access, and can fall back to a link.
 
-After a change here or in a view: run the test, then `python projects/app/gather.py <folder>` puts the app's and the views' files in one folder. Publish them over the same artifact.
+After a change here or in a view: run the test, then `python projects/app/gather.py <folder>` puts the app's and the views' files in one folder, each at the path it is served at. Publish them over the same artifact.

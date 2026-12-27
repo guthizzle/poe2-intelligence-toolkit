@@ -74,6 +74,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | [tests/test_try_model.py](tests/test_try_model.py) | Tests try_model.py with a pretend model: the tool loop and what counts as a right answer. The set questions: [tests/model_questions.json](tests/model_questions.json). | After changing it, the guide or the questions. | `python tools/tests/test_try_model.py` |
 | [tests/test_build_view.py](tests/test_build_view.py) | Tests which numbers build_view.py shows under each skill, on made-up answers from PoB. | After changing it. | `python tools/tests/test_build_view.py` |
 | [tests/test_build_data.py](tests/test_build_data.py) | Tests which builds build_data.py puts on the page and what it says of their check. | After changing it. | `python tools/tests/test_build_data.py` |
+| [tests/test_tree_art.py](tests/test_tree_art.py) | Tests tree_art.py's arcs between passives, kinds and texts, without the art. | After changing it. | `python tools/tests/test_tree_art.py` |
 | [tests/test_exchange_feed.py](tests/test_exchange_feed.py) | Tests the prices exchange_feed.py reads, on made-up hours. | After changing it. | `python tools/tests/test_exchange_feed.py` |
 | [tests/test_trade.py](tests/test_trade.py) | Tests the trade ledger, limits, stops and service on made-up replies. | After changing any trade_*.py. | `python tools/tests/test_trade.py` |
 | [tests/test_trade_browser.py](tests/test_trade_browser.py) | Tests the extension, a whole visit and trade_page.js in a real Chromium against a pretend site. | After changing any of them or the service. | `python tools/tests/run.py browser` |
@@ -155,6 +156,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | [build_view.py](build_view.py) | Turns a PoB file into a phone page of the whole build (gear, each skill's cast time, cooldown, hit and cost, passives), or rebuilds the gallery, asking PoB only about builds that changed. | Showing the owner a build. | `python tools/build_view.py <build.xml> -o page.html` |
 | [build_view.html](build_view.html) | The page template that build_view.py fills in. | Not run directly. | (used by build_view.py) |
 | [build_data.py](build_data.py) | Writes the data the [builds page](../projects/builds-page/README.md) reads: a card and a full file per build that changed, with what its receipt says. | `task.py finish build` runs it; by hand after changing `gallery.json`. | `python tools/build_data.py` |
+| [tree_art.py](tree_art.py) | Fetches the passive tree's art at the pinned Path of Building commit and packs places, links, texts and pictures into the private folder, for the [builds page](../projects/builds-page/README.md). | After the pin moves, before publishing the app. Needs `pip install pillow zstandard`. | `python tools/tree_art.py` |
 
 ## Harness workflow
 

@@ -12,6 +12,7 @@ a new or changed build: it reads the data each time.
 | File | What it is |
 |---|---|
 | `page/builds.js`, `page/builds.css` | The view, `Views.builds`: mounted by the owner's app, which gives it reading, addresses, the menu, the back button and the shared look |
+| `page/tree.js` | The passive tree, `window.PassiveTree`: drawn with WebGL 2 from `tree/<version>.json` and its pictures, and only when something changes. `ground()` holds what a build doesn't change, `scene()` what it takes, `top()` the pointer, the search and the plan. Keep that split: it is what makes a press quick on a phone |
 | `tests/` | `test_builds_view.py` runs `test_view.js`, the view in Chromium with made-up builds (browser group of `tools/tests/run.py`) |
 | [refs.md](refs.md) | Library pages used |
 
@@ -22,6 +23,9 @@ Addresses: `#builds`, `#builds--<build>--<overview, gear, skills or passives>--<
 `python tools/build_data.py` writes `build-gallery/data/` in the private folder, and `python tools/task.py finish build` calls it for the build it checked.
 
 - Numbers, gear, skills and passives come from PoB. The state (Checked, Conditional, Not checked, Failed) comes from the build's receipt.
+- The tree and its art come from `python tools/tree_art.py`, which packs the pinned Path of Building's into `app/tree/` in the private folder. `projects/app/gather.py` puts them beside the page.
+  The art is the game's own, so it never goes into Git. A build opens about 4 MB of it.
+- A plan made on the tree is kept in that browser only, per build and version.
 - Words, the average on a boss, buttons and travel speed come from `build-gallery/gallery.json` (format: `python tools/build_view.py --help`).
 - A dev file nobody wrote an entry for shows with PoB's numbers only.
 - Saving a file needs the app to declare the `downloads` capability. Without it the page offers the share code only by copying.
@@ -32,6 +36,8 @@ Addresses: `#builds`, `#builds--<build>--<overview, gear, skills or passives>--<
 
 ## Limits
 
+- Planning on the tree counts points and finds the shortest way. It doesn't change the build's damage or life: only PoB can say those.
+- Radius jewels show no circle, and what a jewel grants inside one shows only where the build's own text has it.
 - The minimums in `LEAST` in `builds.js` are the owner's. Change them there when they change them.
 - "One button on maps" reads the first word of `buttons`, so start that text with the number.
 - Damage is the typed average on a boss, else PoB's Full DPS: two builds can be compared on different measures. The page says so.

@@ -7,7 +7,6 @@ build it checked. What it writes, under build-gallery/data/ in the private folde
   index.json           a card per build: name, class, numbers of each version, buttons, and whether it passed the final check
   builds/<id>.json     one build in full, with its pictures
   files/<id>.json      its files as text to copy or save: the PoB file, and the in-game .build file beside it
-  trees/<version>.json the passive tree
 
 A build comes from its entry in build-gallery/gallery.json (`python tools/build_view.py --help` prints the format). A dev file
 under builds/ that no entry names is shown too, with what PoB and its receipt say; "leave_out" in gallery.json, a file path and
@@ -201,8 +200,8 @@ def card(build: dict, checks: list[dict], measured: dict[str, dict]) -> dict:
     return out
 
 
-def make(entry: dict, home: Path, art) -> tuple[dict, dict, dict]:
-    """One build: its card, its own file, and the trees it needs."""
+def make(entry: dict, home: Path, art) -> tuple[dict, dict]:
+    """One build: its card and its own file."""
     page, versions, checks, measured = bv.Page(art), [], [], {}
     for f in entry["files"]:
         path = (home / f["path"]).resolve()
@@ -222,7 +221,7 @@ def make(entry: dict, home: Path, art) -> tuple[dict, dict, dict]:
     if shown["skill"]:
         shown["pic"] = page.images.get(page.image(shown["skill"]), "")
     full = {"format": FORMAT, "build": build, "items": page.items, "nodes": page.nodes, "gems": page.gems, "said": page.said, "img": page.images}
-    return shown, full, page.trees
+    return shown, full
 
 
 def takeaway(entry: dict, home: Path) -> list[dict]:
@@ -267,19 +266,14 @@ def refresh(file: Path | None = None, everything: bool = False, art: bool = True
         marks = dict(zip([b["id"] for b in want], pool.map(lambda b: mark(b, home), want)))
     todo = [b for b in want if everything or had.get(b["id"], {}).get("mark") != marks[b["id"]] or not (data / "builds" / f"{b['id']}.json").exists()]
     pictures = bv.Art() if art and todo else None
-    trees: dict[str, dict] = {}
     with ThreadPoolExecutor(3) as pool:  # PoB works beside itself; the game database doesn't, so the rest is one at a time
         list(pool.map(lambda f: bv.read_file(f, home), [f for b in todo for f in b["files"]]))
     for entry in todo:
-        shown, full, more = make(entry, home, pictures)
+        shown, full = make(entry, home, pictures)
         take = takeaway(entry, home)
         write(data / "files" / f"{entry['id']}.json", {"format": FORMAT, "files": take})
         write(data / "builds" / f"{entry['id']}.json", {**full, "has": [[x["kind"], x["name"]] for x in take]})
         had[entry["id"]] = {**shown, "mark": marks[entry["id"]]}
-        trees |= more
-    for version, tree in trees.items():
-        if not (data / "trees" / f"{version}.json").exists() or everything:
-            write(data / "trees" / f"{version}.json", tree)
     # read again: another session may have written its own build meanwhile
     now = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
     if now.get("format") == FORMAT:

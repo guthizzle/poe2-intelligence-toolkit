@@ -107,6 +107,7 @@ SUITES = [
     ("evidence labels", "quick", "unittest", "tools/tests/test_known_by.py"),
     ("build page", "quick", "unittest", "tools/tests/test_build_view.py"),
     ("builds page data", "quick", "unittest", "tools/tests/test_build_data.py"),
+    ("passive tree art", "quick", "unittest", "tools/tests/test_tree_art.py"),
     ("page reviews", "quick", "unittest", "tools/tests/test_review_page.py"),
     ("rerun builds", "quick", "unittest", "tools/tests/test_rerun_builds.py"),
     ("saved results after a patch", "quick", "unittest", "tools/tests/test_weights_carry.py"),

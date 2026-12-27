@@ -8,15 +8,19 @@ Prints one line per file: the name to publish it under and its path.
 """
 import argparse
 import shutil
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent / "tools"))
+import paths  # noqa: E402
+
 SHELL = ["app/page/index.html", "app/page/app.css", "app/page/app.js", "app/page/tests.js", "app/page/tests.css"]
 VIEWS = {
     "crafts": ["my-listings/page/listing.js", "craft-planner/app/listings.js", "craft-planner/app/planner.js", "craft-planner/app/planner.css",
                "craft-planner/app/sim.js", "craft-planner/app/sim-view.js", "craft-planner/app/sim.css",
                "craft-planner/app/proof.js", "craft-planner/app/recipe.js", "craft-planner/app/recipe.css"],
-    "builds": ["builds-page/page/builds.js", "builds-page/page/builds.css"],
+    "builds": ["builds-page/page/tree.js", "builds-page/page/builds.js", "builds-page/page/builds.css"],
     "wombgifts": ["wombgift-planner/app/womb-engine.js", "wombgift-planner/app/womb-map.js", "wombgift-planner/app/womb.js", "wombgift-planner/app/womb.css"],
 }
 
@@ -27,6 +31,12 @@ def gather(folder: Path, without=()) -> list[Path]:
     out = []
     for name in [*SHELL, *(f for v, files in VIEWS.items() if v not in without for f in files)]:
         out.append(Path(shutil.copy(ROOT / name, folder / Path(name).name)))
+    if "builds" not in without:  # the passive tree's art isn't in Git: tools/tree_art.py makes it
+        art = sorted((paths.private("app") / "tree").glob("*_*"))
+        (folder / "tree").mkdir(exist_ok=True)
+        out += [Path(shutil.copy(f, folder / "tree" / f.name)) for f in art]
+        if not art:
+            print("note: no tree art here, so the Tree tab stays empty: python tools/tree_art.py", file=sys.stderr)
     page = folder / "index.html"
     text = page.read_text(encoding="utf-8")
     for name in left_out:
@@ -41,4 +51,4 @@ if __name__ == "__main__":
     p.add_argument("--without", nargs="*", default=[], choices=sorted(VIEWS))
     a = p.parse_args()
     for f in gather(a.folder, a.without):
-        print(f.name, f.resolve())
+        print(f.relative_to(a.folder).as_posix(), f.resolve())
