@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import math
 import statistics
 import subprocess
 import sys
@@ -129,8 +130,49 @@ def outlines(nodes: dict, links: set, slots: dict, first: dict) -> dict[str, dic
     return out
 
 
+ROOM = {(0, 0): 275, (0, 1): 325, (1, 1): 375}  # least distance between two node centres, so rims stay apart and a number fits; 1 is a big node
+
+
+def spread(nodes: dict, links: set, slots: dict, big: dict) -> None:
+    """Move cramped nodes apart, as little as possible. The client draws some so close that their rims touch at the tab's size."""
+    ids = sorted(nodes)
+    at = {g: [float(nodes[g]["x"]), float(nodes[g]["y"])] for g in ids}
+    home = {g: tuple(at[g]) for g in ids}
+    pairs = [(a, b, ROOM[tuple(sorted((big[a], big[b])))]) for i, a in enumerate(ids) for b in ids[i + 1:] if math.dist(home[a], home[b]) < 1200]
+    lines = [(g, a, b, 210 + 40 * big[g]) for a, b in sorted(links) for g in ids if g not in (a, b) and math.dist(home[g], home[a]) < 1800]
+    for turn in range(900):
+        for g in ids:  # drawn back to the client's place, less and less
+            pull = 0.03 * max(0, 1 - turn / 600)
+            at[g] = [p + (h - p) * pull for p, h in zip(at[g], home[g])]
+        for a, b, need in pairs:
+            dx, dy = at[b][0] - at[a][0], at[b][1] - at[a][1]
+            d = math.hypot(dx, dy) or 1
+            if d < need:
+                m = (need - d) / d / 2
+                at[a] = [at[a][0] - dx * m, at[a][1] - dy * m]
+                at[b] = [at[b][0] + dx * m, at[b][1] + dy * m]
+        for g, a, b, need in lines:  # off the lines that aren't its own
+            (px, py), (ax, ay), (bx, by) = at[g], at[a], at[b]
+            t = max(0, min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / (((bx - ax) ** 2 + (by - ay) ** 2) or 1)))
+            dx, dy = px - ax - t * (bx - ax), py - ay - t * (by - ay)
+            d = math.hypot(dx, dy) or 1
+            if d < need:
+                m = (need - d) / d / 2
+                at[g] = [px + dx * m, py + dy * m]
+                at[a] = [ax - dx * m * (1 - t), ay - dy * m * (1 - t)]
+                at[b] = [bx - dx * m * t, by - dy * m * t]
+        for g in ids:  # and clear of the slot the gift lies in
+            x, y = slots[nodes[g]["t"]]
+            dx, dy = at[g][0] - x, at[g][1] - y
+            d = math.hypot(dx, dy) or 1
+            if d < 330:
+                at[g] = [x + dx * 330 / d, y + dy * 330 / d]
+    for g in ids:
+        nodes[g]["x"], nodes[g]["y"] = round(at[g][0]), round(at[g][1])
+
+
 def draw_map(a) -> None:
-    """Where the tab draws each node, taken from the client's own layout."""
+    """Where the tab draws each node: the client's own layout, with cramped nodes moved apart."""
     import wombgift_tables as tables
     place, links = tables.graph(Path(a.psg).read_bytes())
     game = page_data()["nodes"]
@@ -138,6 +180,7 @@ def draw_map(a) -> None:
     first = {n["t"]: g for g, n in game.items() if n.get("start")}
     root = {t: next(x for link in links if g in link for x in link if x not in game) for t, g in first.items()}
     slots = {t: [round(v + m) for v, m in zip(place[r], MOVED[t])] for t, r in root.items()}
+    spread(nodes, {x for x in links if x[0] in nodes and x[1] in nodes}, slots, {g: int(bool(n["big"])) for g, n in game.items()})
     shape = outlines(nodes, {x for x in links if x[0] in nodes and x[1] in nodes}, slots, first)
     spots = json.dumps({g: [n["x"], n["y"]] for g, n in nodes.items()}, separators=(",", ":"))
     MAP.write_text("/* Where the Wombgifts tab draws each Genesis Tree node, and the soft outline round each tree. Drawn by `python tools/wombgifts.py map`.\n"

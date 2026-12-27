@@ -12,7 +12,7 @@ what a gift is worth against its price and its Hiveblood. Found trees load as bu
 | File | What it is |
 |---|---|
 | `app/womb-engine.js` | The sums: what a gift is worth with a set of points, what each node adds, the way to a node. It holds no rate, level or price; also runs in Node |
-| `app/womb-map.js` | Where each node is drawn and the outline round each tree. Only the drawing. A node a patch added is put beside one it is linked to |
+| `app/womb-map.js` | Where each node is drawn and the outline round each tree. Only the drawing. The client's layout, with cramped nodes moved apart (`ROOM` in `tools/wombgifts.py`). A node a patch added is put beside one it is linked to |
 | `builds.json` | The found trees: node ids, name and gift level |
 | `sold-as.json` | Which saved trade search gives the price of each rare item and gift |
 | `app/womb.js`, `app/womb.css` | The view, `Views.wombgifts`, for the owner's [app](../app/README.md). Load `womb-engine.js` and `womb-map.js` first |
