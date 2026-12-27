@@ -79,6 +79,8 @@ def refresh(source: str | None, feed: bool) -> None:
                 tool("exchange_feed.py", "rows", "--out", str(file))
                 sales = add_new(file)
             print(f"3 added {sales} official exchange sale prices")
+            if paths.private("app", "wombgifts", "prices.json").exists():
+                tool("wombgifts.py", "prices")  # what the Wombgifts tab counts with
     except Stop as e:
         raise Stop(f"{e}\n{then}") from None
     print("4 " + tool("check.py").strip().splitlines()[-1])

@@ -7,21 +7,26 @@ game_version: 1.0.1
 confidence: likely
 status: current
 sources: [S-0597]
-updated: 2026-12-25
+updated: 2026-12-27
 reviewed: pending
 ---
 
 ## In short
 
-For Lavish Wombgifts, take the six points to **Complete Refinement**, three duplicate nodes and six extra-item nodes. That
-gives 2.80 x 1.90 = 5.3 catalysts a gift; the usual guide tree (all duplicates) gives 3.7. Open level 65 to 70 gifts and sell
+For Lavish Wombgifts, take the six points to **Complete Refinement**, three duplicate nodes, five extra-item nodes and **Wild
+Growth** (10% chance of 5 more). That gives 2.90 x 1.90 = 5.5 catalysts a gift; the usual guide tree (all duplicates) gives 3.7. Open level 65 to 70 gifts and sell
 high-level Lavish ones: the catalysts are the same and the Hiveblood is 157 instead of 559 [S-0597].
 
 ## How it works
 
 - Expected births = (1 + sum of extra-item chance) x (1 + sum of duplicate chance). Above 100% is a sure extra plus the rest as a
-  chance. 1,152 logged gifts match the multiplying rule within 2%; the 5.3 tree itself has no log [S-0597].
-- Plan: 21000, 8280, 49971, 64886, 22854, 22316, then 26189, 34992, 23188, then 61017, 34789, 42866, 16590, 2149, 42016 (node ids).
+  chance. 1,152 logged gifts match the multiplying rule within 2%; the 5.5 tree itself has no log [S-0597].
+- Plan: 21000, 8280, 49971, 64886, 22854, 22316, then 51219, 23188, 26189, then 61017, 34789, 42866, 16590, 2149, 8504 (node ids).
+- What each tree is worth at today's prices: `python tools/wombgifts.py rank`. Trees for Ornate, Signet and Banded are in `FOUND` in
+  `projects/wombgift-planner/app/womb-engine.js`.
+- A minimum level takes the weaker tiers of that modifier out of the pool. On a level 70 Signet, Minion Resistance Modifier Level (60)
+  leaves one of five resistance tiers, so the two sure minion lines are attack speed and critical ones more often (calculated from the
+  pools, not logged).
 
 ## Numbers
 
@@ -40,5 +45,5 @@ high-level Lavish ones: the catalysts are the same and the Hiveblood is 157 inst
 
 ## Open questions
 
-Test for the 5.3: open 100 level 65 Lavish gifts on the plan and count catalysts from stash screenshots before and after. About
-530 confirms it; below 420 rejects the multiplying rule.
+Test for the 5.5: open 100 level 65 Lavish gifts on the plan and count catalysts from stash screenshots before and after. About
+550 confirms it; below 435 rejects the multiplying rule.

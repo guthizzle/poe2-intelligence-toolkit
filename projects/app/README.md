@@ -42,6 +42,7 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
 
 - `ctx`: `read(path)` (JSON in the private folder, kept), `watch(path, fn)` (also read again every five minutes), `db` (a promise of the store, or
   null), `go(...parts)`, `href(...parts)`, `toast(text, undo)`, `copy(text, said)`, `title(text)`.
+- A view with `full: true` gets the whole width under the top bar and no margin.
 - `route(parts)`: the address after the section's name. Parts join with `--`, because an artifact's address holds no slash.
 - `search()`: `[{title, sub, parts}]` for the search box. `home()`: `count` for the menu, and, where the view has them, `ids` (the to-do's craft ids, first one now), `on` (listings on sale), `asked` (their total in div) and `reprice` (`called`, the name on the item, `name`, `from`, `to`, `why`) for the start page.
 - `ctx.changed()`: call it after a redraw, so the menu's counts and the start page follow. Every view is mounted out of sight at the start, so it must not need the screen to mount.
@@ -50,7 +51,7 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
 ## Store
 
 `prefs/app` holds the pins, `pages/<id>` what a page in a frame remembers, `status/app` the last file that couldn't be read. `tests/<id>` holds what the owner
-marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `mine`, `items`, `walks` and `status` belong to the
+marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `womb/mine` belongs to the [wombgift planner](../wombgift-planner/README.md). `mine`, `items`, `walks` and `status` belong to the
 [craft planner](../craft-planner/README.md).
 
 ## Limits

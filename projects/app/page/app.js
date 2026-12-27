@@ -64,8 +64,8 @@ const ctx = { read, watch, db, go, href, toast, copy, title: t => { $("title").t
 
 // --- what can be opened ---
 const page = id => menu.pages.find(p => p.id === id);
-const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["tests", "Tests", "flask"], ["guides", "Guides", "book"]];
-const there = id => Views[id] || id !== "listings"; // Listings is inside the craft page until it has a view here
+const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["wombgifts", "Wombgifts", "tree"], ["tests", "Tests", "flask"], ["guides", "Guides", "book"]];
+const there = id => Views[id] || (id !== "listings" && id !== "wombgifts"); // Listings is inside the craft page until it has a view here
 const tile = p => `<article class="card tile">${icon(p.icon)}<a href="${href("guide", p.id)}">${esc(p.title)}</a><button class="btn icon" data-pin="${esc(p.id)}" aria-pressed="${prefs.pins.includes(p.id)}" aria-label="Pin ${esc(p.title)}" title="Pin to the menu">${icon("pin")}</button><p>${esc(p.blurb)}<small>${p.updated ? "Updated " + esc(day(p.updated)) : ""}${p.note ? `. ${esc(p.note)}` : ""}</small></p></article>`;
 
 Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null }; let lost = false;
@@ -137,7 +137,7 @@ function route() { const w = where(), main = $("main"); if (current) places[curr
   for (const s of Object.values(shown)) s.el.hidden = true;
   let s = shown[w.key]; const fresh = !s || !s.seen;
   if (!s) { s = shown[w.key] = { el: document.createElement("div") }; main.append(s.el); if (w.key === "wait") s.el.innerHTML = `<div class="skeleton" style="min-height:50vh"></div>`; else if (w.page) (w.page.kind === "live" ? openLive : openPage)(s.el, w.page); else mount(w.key, s); }
-  s.el.hidden = false; s.seen = true; main.classList.toggle("full", !!w.page);
+  s.el.hidden = false; s.seen = true; main.classList.toggle("full", !!(w.page || s.view?.full));
   if (w.page) { ctx.title(w.page.title); if (w.page.id !== w.nav) { keep.set("recent", [w.page.id, ...(keep.get("recent") || []).filter(x => x !== w.page.id)].slice(0, 6)); } } else s.view?.route?.(w.parts);
   const deep = (w.parts?.length || 0) > 0 || w.nav !== w.key; $("back").hidden = !deep || w.key === "wait"; $("back").querySelector("span").textContent = NAV.find(n => n[0] === w.nav)?.[1] || "Back"; $("back").onclick = () => trail > 0 ? history.back() : go(w.nav);
   drawMenu(w.nav); const key = w.key + (w.parts?.length ? "--" + w.parts.join("--") : ""); if (current !== key) scrollTo(0, fresh ? 0 : places[key] || 0); current = key; $("palette").open && $("palette").close(); }

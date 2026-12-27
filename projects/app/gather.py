@@ -16,6 +16,7 @@ VIEWS = {
     "crafts": ["my-listings/page/listing.js", "craft-planner/app/listings.js", "craft-planner/app/planner.js", "craft-planner/app/planner.css",
                "craft-planner/app/sim.js", "craft-planner/app/sim-view.js", "craft-planner/app/sim.css"],
     "builds": ["builds-page/page/builds.js", "builds-page/page/builds.css"],
+    "wombgifts": ["wombgift-planner/app/womb-engine.js", "wombgift-planner/app/womb.js", "wombgift-planner/app/womb.css"],
 }
 
 

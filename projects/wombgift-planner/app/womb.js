@@ -1,0 +1,191 @@
+/* The Wombgifts tab: Views.wombgifts. The whole Genesis Tree, what every node adds, and what the gifts are worth with the points taken.
+   It holds no data. app/wombgifts/ in the private folder has the tree, its pictures and the prices, written by tools/wombgifts.py; the sums are in womb-engine.js.
+   The owner's own builds, points and prices are one document in the store: womb/mine = { trees, builds, prices, at }. */
+{
+const W = window.WombEngine, AT = "app/wombgifts/", esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const TREES = ["Currency", "Amulets", "Rings", "Belts"], GIFT = { Currency: "Lavish", Amulets: "Ornate", Rings: "Signet", Belts: "Banded" }, SLUG = t => GIFT[t].toLowerCase(), OF = s => TREES.find(t => SLUG(t) === s);
+const SIDE = { Currency: "right", Rings: "right", Amulets: "left", Belts: "left" }, PIC = { Currency: "cur", Amulets: "eq", Rings: "mis", Belts: "uni" }, TINT = { Currency: "#8a5cf0", Amulets: "#5aa2f0", Rings: "#e05ab4", Belts: "#f09a4a" };
+const LABEL = { Currency: [-1500, -230], Amulets: [2350, -270], Rings: [-1750, 4180], Belts: [2650, 4140] }, R = [70, 112]; // where each tree's worth stands, and how big nodes are
+const NS = "http://www.w3.org/2000/svg", keep = { get() { try { return JSON.parse(localStorage.getItem("app-womb")); } catch { return null; } }, set(v) { try { localStorage.setItem("app-womb", JSON.stringify(v)); } catch {} } };
+const one = x => { const a = Math.abs(x); return a >= 100 ? x.toFixed(0) : a >= .95 ? x.toFixed(1) : x.toFixed(2); }, ch = x => (x < 0 ? "−" : "") + one(Math.abs(x)) + "c", sign = x => (x >= 0 ? "+" : "−") + one(Math.abs(x)) + "c";
+const often = n => n >= .095 ? n.toFixed(n < .995 ? 2 : 1) : `1 in ${Math.round(1 / n).toLocaleString("en")}`, points = n => `${n} point${n === 1 ? "" : "s"}`;
+
+Views.wombgifts = { mount(el, ctx) {
+  let game = null, art = {}, file = null, E = null, P = null, C = 1, asked = false, lost = null, tree = null, over = null, focus = null, menu = false, drops = false, typing = null;
+  let view = { x: 0, y: 0, k: .1 }, base = .1, moved = false, db = null, naming = false;
+  const blank = t => ({ ids: [], level: 65, pick: {}, from: null }), undo = [];
+  const mine = { trees: {}, builds: [], prices: {}, at: "", ...keep.get() };
+  const st = t => mine.trees[t] ||= blank(t), q = s => el.querySelector(s), phone = () => el.clientWidth < 860;
+  const found = id => W.FOUND.find(b => b.id === id) || mine.builds.find(b => b.id === id), same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+  const ours = t => W.FOUND.filter(b => b.tree === t && b.ids.every(g => game.nodes[g])); // a patch can take nodes away
+  const edited = t => { const s = st(t), b = found(s.from); return b ? !same(b.ids, s.ids) || (b.pick && JSON.stringify(b.pick) !== JSON.stringify(s.pick)) || b.level !== s.level : s.ids.length > 0; };
+  const called = t => found(st(t).from)?.name || (st(t).ids.length ? "Your own points" : "Empty tree");
+
+  // --- what is kept ---
+  let saving = null, dirty = false;
+  function save() { mine.at = new Date().toISOString(); keep.set(mine); dirty = true; clearTimeout(saving); saving = setTimeout(async () => { try { const d = await db; if (d) await d.doc("womb/mine").set(JSON.parse(JSON.stringify(mine))); dirty = false; } catch { ctx.toast("That isn’t saved online. It is kept on this device."); } }, 700); }
+  async function restore() { db = ctx.db; try { const s = await (await db)?.doc("womb/mine").get(), d = s?.exists ? s.data() : null; if (d && !dirty && d.at > (mine.at || "")) { Object.assign(mine, structuredClone(d)); keep.set(mine); if (E) { price(); draw(); } } } catch {} }
+
+  // --- the sums ---
+  function price() { if (game) for (const b of [...Object.values(mine.trees), ...mine.builds]) b.ids = b.ids.filter(g => game.nodes[g]); P = W.priced(file || { items: {} }, mine.prices); if (!P["Chaos Orb"]) P["Chaos Orb"] = 1; C = P["Chaos Orb"]; memo.clear(); }
+  const memo = new Map(), once = (k, f) => { if (!memo.has(k)) { if (memo.size > 400) memo.clear(); memo.set(k, f()); } return memo.get(k); };
+  const key = (t, s) => t + s.level + s.ids.join() + JSON.stringify(s.pick);
+  const sums = (t, s = st(t)) => once("s" + key(t, s), () => W.sums(E, P, t, s.ids, s.level, s.pick));
+  const values = t => once("v" + key(t, st(t)), () => E.values(t, st(t).ids, st(t).level, P, st(t).pick));
+  const left = t => game.points[t] - st(t).ids.length;
+
+  // --- changing points ---
+  const snap = t => JSON.stringify([t, mine.trees[t]]);
+  function change(t, f) { undo.push(snap(t)); if (undo.length > 60) undo.shift(); f(st(t)); save(); draw(); }
+  function back() { const u = undo.pop(); if (!u) return; const [t, s] = JSON.parse(u); mine.trees[t] = s; save(); if (tree && tree !== t) ctx.go("wombgifts", SLUG(t)); draw(); }
+  function press(t, g) { const s = st(t);
+    if (s.ids.includes(g)) { const stay = E.linked(t, s.ids.filter(x => x !== g)), gone = s.ids.length - stay.length - 1; change(t, s => { s.ids = stay; for (const k in s.pick) if (!stay.includes(k)) delete s.pick[k]; }); if (gone) ctx.toast(`${points(gone)} behind it came off too.`, back); return; }
+    const way = E.route(t, s.ids, g); if (!way.length) return; if (way.length > left(t)) return ctx.toast(left(t) ? `That takes ${points(way.length)} and you have ${left(t)} left.` : "No points left. Take one off first.");
+    change(t, s => { s.ids = [...s.ids, ...way]; }); if (way.length > 1) ctx.toast(`Took ${points(way.length)} to get there.`, back); }
+  const use = (t, b) => change(t, s => Object.assign(s, { ids: [...b.ids], level: b.level, pick: { ...b.pick }, from: b.id }));
+
+  // --- drawing: the frame ---
+  el.innerHTML = `<div class="stage"><div class="world"></div><div class="tags"></div></div><div class="tools"></div><div class="tip" hidden></div><aside class="drops pane"></aside><section class="bar pane" aria-live="polite"></section><div class="menu pane" hidden></div><div class="wait"></div>`;
+  const stage = q(".stage"), world = q(".world"), tags = q(".tags"), tools = q(".tools"), tip = q(".tip"), side = q(".drops"), bar = q(".bar"), pop = q(".menu"), wait = q(".wait"), at = {}; // at: the drawn parts of each node
+  const make = (n, a, to) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); to?.append(e); return e; };
+  function symbols() { const s = make("svg", { width: 0, height: 0, "aria-hidden": "true" }); s.style.position = "absolute"; const has = k => art[k];
+    const pic = (id, src, h, round) => `<symbol id="wg-${id}" viewBox="0 0 100 ${h}">${round ? `<clipPath id="wg-c-${id}"><circle cx="50" cy="50" r="49"/></clipPath>` : ""}<image href="${src}" width="100" height="${h}"${round ? ` clip-path="url(#wg-c-${id})"` : ""}/></symbol>`;
+    s.innerHTML = TREES.map(t => ["N", "B"].map(z => { const k = PIC[t] + z; return has(k) ? pic(k, art[k], 100, true) : `<symbol id="wg-${k}" viewBox="0 0 100 100"><circle cx="50" cy="50" r="49" fill="#1c0f2b"/><path d="${z === "B" ? "M50 14 62 38 86 50 62 62 50 86 38 62 14 50 38 38z" : "M50 24 76 50 50 76 24 50z"}" fill="${TINT[t]}"/></symbol>`; }).join("") + (has("g" + GIFT[t]) ? pic("g" + GIFT[t], art["g" + GIFT[t]], 100) : `<symbol id="wg-g${GIFT[t]}" viewBox="0 0 100 100"><ellipse cx="50" cy="54" rx="30" ry="38" fill="${TINT[t]}"/></symbol>`)).join("")
+      + ["f0", "f1", "F0", "F1"].map(k => has(k) ? pic(k, art[k], 100) : `<symbol id="wg-${k}" viewBox="0 0 100 100"><circle cx="50" cy="50" r="33" fill="none" stroke="${k[1] === "1" ? "#e9d6ff" : "#6b4a92"}" stroke-width="5"/></symbol>`).join("") + (has("slot") ? pic("slot", art.slot, 151.6) : `<symbol id="wg-slot" viewBox="0 0 100 151.6"></symbol>`);
+    el.prepend(s); }
+  const PAD = 520, box = t => { const [a, b, c, d] = game.shape[t].box; return [a - PAD, b - PAD, c - a + 2 * PAD, d - b + 2 * PAD]; };
+  function build() { symbols(); world.innerHTML = "";
+    for (const t of TREES) { const [x, y, w, h] = box(t), s = make("svg", { viewBox: `${x} ${y} ${w} ${h}`, class: "tree", "data-tree": t }, world), N = game.nodes, slot = game.shape[t].slot, first = N[game.first[t]];
+      const glow = make("g", { class: "glow", "aria-hidden": "true" }, s); make("path", { d: game.shape[t].o, class: "g1" }, glow); make("path", { d: game.shape[t].o, class: "g2" }, glow); make("path", { d: game.shape[t].o, class: "g3" }, glow);
+      make("path", { d: game.shape[t].o, class: "hit", tabindex: 0, role: "button", "aria-label": `Open the ${GIFT[t]} tree` }, s);
+      const lines = make("g", { class: "lines" }, s); make("line", { x1: first.x, y1: first.y, x2: slot[0], y2: slot[1], class: "root", "data-first": game.first[t] }, lines);
+      for (const [a, b] of game.edges) if (N[a].t === t) make("line", { x1: N[a].x, y1: N[a].y, x2: N[b].x, y2: N[b].y, "data-a": a, "data-b": b }, lines);
+      make("use", { href: "#wg-slot", x: slot[0] - 230, y: slot[1] - 430, width: 460, height: 697 }, s); make("use", { href: "#wg-g" + GIFT[t], x: slot[0] - 110, y: slot[1] - 115, width: 220, height: 220 }, s);
+      const all = make("g", { class: "nodes" }, s), text = make("g", { class: "nums", "aria-hidden": "true" }, s); s.nums = text; s.lines = [...lines.children];
+      for (const g in N) { const n = N[g]; if (n.t !== t) continue; const r = R[n.big], f = r * 1.48, k = make("g", { class: "node", "data-g": g, role: "button" }, all);
+        make("circle", { cx: n.x, cy: n.y, r, class: "disc" }, k); make("use", { href: "#wg-" + PIC[t] + (n.big ? "B" : "N"), x: n.x - r, y: n.y - r, width: 2 * r, height: 2 * r }, k);
+        at[g] = { el: k, frame: make("use", { href: "", x: n.x - f, y: n.y - f, width: 2 * f, height: 2 * f }, k) }; make("circle", { cx: n.x, cy: n.y, r: r * 1.3, class: "ring" }, k); }
+      tags.insertAdjacentHTML("beforeend", `<button class="tag" data-open="${t}"></button>`); }
+    tags.querySelectorAll(".tag").forEach(b => at[b.dataset.open] = b); wait.hidden = true; el.classList.add("ready"); }
+
+  // --- where the picture stands ---
+  function room() { const w = stage.clientWidth, h = stage.clientHeight; if (phone()) return tree ? [8, 64, w - 16, h - 64 - bar.offsetHeight - 14] : [6, 60, w - 12, h - 60 - bar.offsetHeight - 60];
+    const s = tree ? side.offsetWidth + 24 : 0, l = tree && SIDE[tree] === "left"; return [l ? s : 0, tree ? 66 : 12, w - s, h - bar.offsetHeight - (tree ? 96 : 92)]; }
+  function fit() { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const t of tree ? [tree] : TREES) { const s = game.shape[t].box; a = Math.min(a, s[0]); b = Math.min(b, s[1]); c = Math.max(c, s[2]); d = Math.max(d, s[3]); } if (tree) { const i = 190; a += i; b += i; c -= i; d -= i; }
+    const [x, y, w, h] = room(), k = Math.min(w / (c - a), h / (d - b)); base = k; return { k, x: x + (w - (c - a) * k) / 2 - a * k, y: y + (h - (d - b) * k) / 2 - b * k }; }
+  // The trees are laid out at the size they are shown, so they are sharp and no picture is larger than the screen needs; between two sizes they are only scaled.
+  let drawn = 0; function sharpen() { if (drawn === view.k) return; drawn = view.k; for (const s of world.children) { const b = box(s.dataset.tree).map(v => v * drawn + "px"); [s.style.left, s.style.top, s.style.width, s.style.height] = b; } world.style.transform = `translate(${view.x}px,${view.y}px)`; }
+  let settle; function place(v, slow) { view = v; if (!drawn) sharpen(); stage.classList.toggle("slow", !!slow); world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k / drawn})`;
+    for (const t of TREES) { const [x, y] = LABEL[t]; at[t].style.transform = `translate(${v.x + x * v.k}px,${v.y + y * v.k}px) translate(-50%,0)`; }
+    clearTimeout(settle); if (!slow) { el.classList.remove("moving"); settle = setTimeout(() => { sharpen(); numbers(); }, moved ? 90 : 0); } else { el.classList.add("moving"); settle = setTimeout(() => { el.classList.remove("moving"); stage.classList.remove("slow"); sharpen(); numbers(); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 520); } }
+  const reset = slow => { moved = false; place(fit(), slow); };
+  function zoom(f, cx, cy) { const k = Math.min(Math.max(view.k * f, base * .8), base * 5), r = k / view.k; moved = true; tip.hidden = true; place({ k, x: cx - (cx - view.x) * r, y: cy - (cy - view.y) * r }); }
+
+  // --- the numbers beside the nodes: plain, one per node that changes the worth, never over each other or over a node. "› 3.3": nothing itself, but the way to 3.3 ---
+  function numbers() { for (const s of world.children) s.nums.replaceChildren(); if (!tree || !P || el.classList.contains("moving")) return;
+    const s = world.querySelector(`[data-tree=${tree}]`), V = values(tree), fs = (phone() ? 12 : 14) / view.k, N = game.nodes, slot = game.shape[tree].slot, taken = [[slot[0] - 170, slot[1] - 200, 340, 460]];
+    const own = Object.keys(V), size = g => R[N[g].big] * 1.12, leads = g => !V[g].on && V[g].far === 1 && left(tree) > 0 && Math.abs(V[g].add / C) < .05 && V[g].opens / C >= .05, want = own.filter(g => Math.abs(V[g].add / C) >= .05 || leads(g)).sort((a, b) => rank(b) - rank(a)); function rank(g) { return (V[g].on ? 2e3 : V[g].far === 1 ? 1e3 : 0) + Math.min(900, Math.abs(V[g].add / C)); }
+    const clash = (x, y, w, h, me) => taken.some(b => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]) || own.some(g => { if (g === me) return false; const n = N[g], r = size(g), dx = Math.max(x - n.x, 0, n.x - x - w), dy = Math.max(y - n.y, 0, n.y - y - h); return dx * dx + dy * dy < r * r; });
+    for (const g of want) { const n = N[g], v = V[g], lead = leads(g), t = lead ? "› " + (v.opens / C).toFixed(1) : (v.add < 0 ? "−" : "") + Math.abs(v.add / C).toFixed(1), w = fs * (.58 * t.length + .15), h = fs * .95, r = size(g);
+      const spot = [[n.x - w / 2, n.y + r + fs * .08], [n.x + r + fs * .1, n.y - h / 2], [n.x - r - w - fs * .1, n.y - h / 2], [n.x - w / 2, n.y - r - h - fs * .08], [n.x + r * .75, n.y + r * .6], [n.x - r * .75 - w, n.y + r * .6], [n.x + r * .75, n.y - r * .6 - h], [n.x - r * .75 - w, n.y - r * .6 - h]].find(([x, y]) => !clash(x, y, w, h, g));
+      if (!spot) continue; taken.push([spot[0], spot[1], w, h]); make("text", { x: spot[0] + w / 2, y: spot[1] + h * .82, "font-size": fs, "stroke-width": fs * .3, class: lead ? "opens" : `${v.on ? "on" : v.far === 1 && left(tree) ? "next" : "far"}${v.add < 0 ? " bad" : ""}`, "data-for": g }, s.nums).textContent = t; } }
+
+  // --- the parts that change with the points ---
+  function marks(t) { const s = st(t), on = new Set(s.ids), svg = world.querySelector(`[data-tree=${t}]`), next = new Set(on.size ? s.ids.flatMap(g => E.near[g] || []) : [game.first[t]]), open = t === tree;
+    for (const l of svg.lines) l.classList.toggle("on", l.dataset.first ? on.has(l.dataset.first) : on.has(l.dataset.a) && on.has(l.dataset.b));
+    for (const g in game.nodes) { const n = game.nodes[g]; if (n.t !== t) continue; const a = on.has(g), k = at[g].el; k.classList.toggle("on", a); k.classList.toggle("next", !a && next.has(g) && left(t) > 0); at[g].frame.setAttribute("href", `#wg-${n.big ? "F" : "f"}${a ? 1 : 0}`);
+      if (open) { k.setAttribute("tabindex", a || next.has(g) ? 0 : -1); k.setAttribute("aria-pressed", a); k.setAttribute("aria-label", `${n.n}, ${sign(values(t)[g].add / C)} a gift`); } else k.removeAttribute("tabindex"); }
+    svg.classList.toggle("open", open); svg.classList.toggle("dim", !!tree && !open); svg.querySelector(".hit").setAttribute("tabindex", tree ? -1 : 0); }
+  function tag(t) { const s = sums(t), b = at[t]; b.innerHTML = `<b>${ch(s.worth)}<i> a gift</i></b><span>${GIFT[t]}<i>, ${esc(called(t))}${edited(t) && found(st(t).from) ? ", edited" : ""}</i></span>`; b.setAttribute("aria-label", `${GIFT[t]}: ${ch(s.worth)} a gift. Open the tree`); }
+  const stale = () => file?.at && Date.now() - Date.parse(file.at) > 864e5, when = iso => new Date(iso).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const age = () => file?.at ? `<span class="${stale() ? "old" : ""}">Prices from ${esc(when(file.at))}</span>` : `<span class="old">No prices yet. Press a price to type your own.</span>`;
+  const evidence = g => g > .5 ? ["Mostly estimated", "odds or prices nobody has logged"] : g > .15 ? ["Partly estimated", `${Math.round(g * 100)}% of the value`] : ["Well backed", "logged gifts and real prices"];
+
+  function drawTools() { const t = tree, n = t && left(t), hang = t && edited(t) && found(st(t).from);
+    tools.innerHTML = t ? `<button class="b" data-do="all" aria-label="All trees">‹<span class="wide"> All trees</span></button><button class="b" data-do="menu" aria-expanded="${menu}"><span class="cut">${esc(called(t))}${hang ? ", edited" : ""}</span> ▾</button><span class="b left ${n ? "some" : ""}">${n} left<span class="wide"> of ${game.points[t]}</span></span><button class="b" data-do="undo" ${undo.length ? "" : "disabled"}>Undo</button><button class="b spare" data-do="empty" ${st(t).ids.length ? "" : "disabled"}>Reset</button>`
+      : `<button class="b" data-do="menu" aria-expanded="${menu}">Builds ▾</button><button class="b" data-do="undo" ${undo.length ? "" : "disabled"}>Undo</button><span class="hint">${phone() ? "Tap" : "Click"} a tree to plan it.</span>`;
+    if (moved && tree) tools.insertAdjacentHTML("beforeend", `<button class="b" data-do="fit">Fit</button>`); }
+
+  const row = (t, b, own) => { const s = sums(t, { ids: b.ids, level: b.level, pick: b.pick || {} }), on = st(t).from === b.id; return `<div class="pick ${on ? "on" : ""}"><button data-use="${esc(b.id)}" data-t="${t}" ${on ? 'aria-current="true"' : ""}><span>${esc(b.name)}<small>${b.about ? esc(b.about) + " " : ""}Level ${b.level} gifts.</small></span><b>${ch(s.worth)}</b></button>${own ? `<button class="x" data-drop="${esc(b.id)}" aria-label="Delete ${esc(b.name)}">×</button>` : ""}</div>`; };
+  function drawMenu() { pop.hidden = !menu; if (!menu) return; const list = tree ? [tree] : TREES, by = (a, b) => sums(b.tree, { ids: b.ids, level: b.level, pick: b.pick || {} }).worth - sums(a.tree, { ids: a.ids, level: a.level, pick: a.pick || {} }).worth;
+    const own = t => mine.builds.filter(b => b.tree === t), loaded = tree && mine.builds.find(b => b.id === st(tree).from);
+    pop.innerHTML = `<div class="scroll">${tree ? "" : `<button class="act" data-do="best">Load the best build for every tree</button>`}${list.map(t => `<h3>${tree ? "Found for you" : GIFT[t]}</h3>${ours(t).sort(by).map(b => row(t, b)).join("")}${own(t).length ? `<h3>Yours${tree ? "" : ", " + GIFT[t]}</h3>${own(t).map(b => row(t, b, true)).join("")}` : ""}`).join("")}</div>
+      ${tree ? `<div class="acts">${naming ? `<form><input name="n" maxlength="40" placeholder="Name of your build" aria-label="Name of your build" autocomplete="off" required><button class="b gold">Save</button></form>` : `${loaded && edited(tree) ? `<button class="act" data-do="over">Save changes to “${esc(loaded.name)}”</button>` : ""}<button class="act" data-do="name" ${st(tree).ids.length ? "" : "disabled"}>Save these points as a new build</button><button class="act" data-do="empty">Start from an empty tree</button>`}</div>` : ""}`;
+    pop.querySelector("input")?.focus(); }
+
+  const cost = d => d == null ? "Set price" : d / C >= 1 / C && d >= 1 ? `${+d.toPrecision(3)} div` : ch(d / C);
+  function drawDrops() { const t = tree; if (!t) return; const s = sums(t), pick = E.best(t, st(t).ids, st(t).level, P, st(t).pick), choice = st(t).ids.filter(g => E.opts[g]), top = side.querySelector(".scroll")?.scrollTop || 0;
+    const priced = r => !r.key ? `<span>${r.price == null ? "" : ch(r.price / C)}</span>` : typing === r.key ? `<input data-price="${esc(r.key)}" data-gear="${r.gear ? 1 : ""}" value="" placeholder="5c or 2 div" aria-label="Price of ${esc(r.name)}">` : `<button data-type="${esc(r.key)}" class="${r.from === "yours" || mine.prices.items?.[r.key] != null ? "mine" : ""}" title="Type your own price">${r.price != null && r.from === "guess" ? "~" : ""}${cost(r.price)}</button>`;
+    const rows = s.rows.filter(r => r.n > 1e-6);
+    side.innerHTML = `<button class="grab" data-do="drops" aria-expanded="${drops}"><b>What this tree can drop</b></button><div class="scroll"><p>${age()}. ~ marks an estimate.</p>
+      ${choice.length ? `<div class="choices">${choice.map(g => `<label>${esc(game.nodes[g].n)}<select data-pick="${g}">${E.opts[g].map((o, i) => `<option value="${i}" ${pick[g] === i ? "selected" : ""}>${esc(E.labelOf(o))}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
+      <table><thead><tr><th>Item</th><th>A gift</th><th>Price</th><th>Adds</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${r.src === "guess" ? "~" : ""}${often(r.n)}</td><td>${priced(r)}</td><td><b>${r.price == null ? "?" : ch(r.value / C)}</b></td></tr>`).join("") || `<tr><td colspan="4">Take the first node to see what it drops.</td></tr>`}</tbody>
+      ${s.gone.length ? `<tbody class="gone"><tr><th colspan="4">Not with these points</th></tr>${s.gone.map(([n, why]) => `<tr><td><s>${esc(n)}</s></td><td colspan="3">${esc(why)}</td></tr>`).join("")}</tbody>` : ""}</table></div>`;
+    side.querySelector(".scroll").scrollTop = top; side.querySelector("input[data-price]")?.focus(); }
+
+  const bestTree = () => TREES.reduce((a, t) => ((sums(t).profit ?? sums(t).worth) > (sums(a).profit ?? sums(a).worth) ? t : a), TREES[0]);
+  function drawBar() { const t = tree || over || bestTree(), s = sums(t), l = st(t).level, gift = W.giftRow(P, t, l), k = `${t} ${gift?.level ?? 65}`, [e1, e2] = evidence(s.guessed);
+    const paid = typing === k ? `<input data-gift="${k}" placeholder="2c" aria-label="Price of a ${GIFT[t]} Wombgift">` : `<button data-type="${k}" title="Type your own price" class="${gift?.from === "yours" ? "mine" : ""}">${s.cost == null ? "Set price" : ch(s.cost)}</button>`;
+    const chosen = phone() && tree && focus && game.nodes[focus]?.t === tree ? card(focus) : "";
+    bar.innerHTML = `${chosen ? `<div class="chosen">${chosen}</div>` : ""}<div class="big"><b>${ch(s.worth)}</b><span>${tree ? "expected a gift" : `${GIFT[t]}, ${over ? "expected a gift" : phone() ? "best now" : "your best tree now"}`}</span></div><div class="cost"><b>${paid}</b><span>${phone() ? "gift" : GIFT[t] + " gift"} costs</span></div><div><b class="${s.profit < 0 ? "bad" : ""}">${s.profit == null ? "?" : sign(s.profit)}</b><span>profit a gift</span></div><div class="blood"><b>${s.blood.toFixed(0)}</b><span>Hiveblood a gift</span></div><div><b class="${s.perBlood < 0 ? "bad" : ""}">${sign(s.perBlood)}</b><span>per 1,000 ${phone() ? "blood" : "Hiveblood"}</span></div><div><b class="${s.back < 0 ? "bad" : ""}">${s.back == null ? "?" : (s.back < 0 ? "−" : "") + Math.abs(Math.round(s.back * 100)).toLocaleString("en") + "%"}</b><span>return on cost</span></div>
+      <div class="level"><select data-level="${t}" aria-label="Level of the ${GIFT[t]} gift">${W.LEVELS.map(x => `<option ${x === l ? "selected" : ""}>${x}</option>`).join("")}</select><span>gift level</span></div><div class="proof"><b>${e1}</b><span>${s.unpriced ? `${s.unpriced} item${s.unpriced === 1 ? " has" : "s have"} no price` : e2}</span></div>`;
+    bar.querySelector("input")?.focus(); }
+
+  // --- one node, told in full ---
+  function card(g) { const n = game.nodes[g], v = values(tree)[g], s = st(tree), c = v.add / C, opt = E.opts[g], pick = opt && (v.on ? E.best(tree, s.ids, s.level, P, s.pick)[g] : E.best(tree, [...s.ids, g], s.level, P, s.pick)[g]), free = left(tree), touch = phone();
+    const lines = opt ? [n.d[0], ...(opt[pick] !== n.d[0] ? [`${v.on ? "Chosen" : "Best choice"}: ${E.labelOf(opt[pick])}`] : [])] : n.d, about = v.est ? "about " : "";
+    const worth = Math.abs(c) >= .005 ? `<p class="${c < 0 ? "bad" : "good"}">${v.on ? (c < 0 ? `Costs you ${about}${ch(-c)} a gift` : `Worth ${about}${ch(c)} a gift here`) : `${c < 0 ? "Loses" : "Adds"} ${about}${ch(Math.abs(c))} a gift`}</p>` : v.on ? `<p>${s.ids.length - E.linked(tree, s.ids.filter(x => x !== g)).length > 1 ? "Adds nothing itself. It holds up the nodes behind it." : "Adds nothing with these points."}</p>` : v.opens / C >= .05 ? `<p>Adds nothing itself. It opens the way to as much as ${sign(v.opens / C)}.</p>` : `<p>Adds nothing with these points.</p>`;
+    const act = v.on ? "Remove" : v.far <= free ? (v.far > 1 ? `Take ${v.far} points` : "Take point") : "";
+    return `<h3>${esc(n.n)}</h3>${lines.map(x => `<p>${esc(x)}</p>`).join("")}${worth}${v.blood ? `<p>Saves ${v.blood.toFixed(0)} Hiveblood a gift.</p>` : ""}${touch ? (act ? `<button class="b gold" data-take="${g}">${act}</button>` : `<p class="dim">Needs ${points(v.far)}, you have ${free}.</p>`) : `<p class="dim">${v.on ? "Click to remove it." : v.far > free ? `Needs ${points(v.far)}, you have ${free}.` : v.far > 1 ? `Click to take the ${v.far} points up to it.` : "Click to take it."}</p>`}`; }
+  function showTip(g) { if (!g || phone() || !tree || el.classList.contains("moving")) { tip.hidden = true; return; } const n = game.nodes[g], r = R[n.big] * 1.5 * view.k, x = view.x + n.x * view.k, y = view.y + n.y * view.k; tip.innerHTML = card(g); tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight, W0 = stage.clientWidth, H = stage.clientHeight - bar.offsetHeight - 24, fitR = x + r + 10 + w < W0 - 8; tip.style.left = (fitR ? x + r + 10 : Math.max(8, x - r - 10 - w)) + "px"; tip.style.top = Math.max(8, Math.min(y - h / 2, H - h)) + "px"; }
+  const ring = g => { el.querySelectorAll(".node.seen").forEach(x => x.classList.remove("seen")); if (g) at[g].el.classList.add("seen"); };
+
+  function draw() { if (!E || !P) return; el.classList.toggle("in", !!tree); el.dataset.side = tree ? SIDE[tree] : ""; el.classList.toggle("sheet", drops);
+    for (const t of TREES) { marks(t); tag(t); } drawTools(); drawMenu(); drawDrops(); drawBar(); numbers(); if (focus && !phone()) showTip(focus); ring(focus); }
+  const light = t => { if (over === t) return; over = t; for (const s of world.children) s.classList.toggle("lit", s.dataset.tree === t); for (const x of TREES) at[x].classList.toggle("lit", x === t); if (!tree && P) drawBar(); };
+
+  // --- pressing, dragging, pinching ---
+  const nearest = e => { if (!tree) return null; const b = stage.getBoundingClientRect(), x = (e.clientX - b.left - view.x) / view.k, y = (e.clientY - b.top - view.y) / view.k, slack = (e.pointerType === "touch" ? 20 : 4) / view.k; let hit = null, near = 1e9; for (const g in game.nodes) { const n = game.nodes[g]; if (n.t !== tree) continue; const d = Math.hypot(n.x - x, n.y - y) - R[n.big] * 1.25; if (d < slack && d < near) { near = d; hit = g; } } return hit; };
+  const under = e => e.target.closest?.(".hit")?.parentNode.dataset.tree || null, fingers = new Map(); let from = null, dragged = false;
+  stage.addEventListener("pointerdown", e => { if (e.target.closest(".tag")) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); from = { ...view }; dragged = fingers.size > 1; });
+  stage.addEventListener("pointermove", e => { const f = fingers.get(e.pointerId);
+    if (!f) { if (e.pointerType === "touch" || !E) return; if (!tree) return light(under(e) || e.target.closest(".tag")?.dataset.open || null); const g = nearest(e); stage.style.cursor = g ? "pointer" : ""; if (g !== focus) { focus = g; ring(g); showTip(g); } return; }
+    if (fingers.size === 2) { const [a, b] = [...fingers.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); fingers.set(e.pointerId, [e.clientX, e.clientY]); const [c, d] = [...fingers.values()], d1 = Math.hypot(c[0] - d[0], c[1] - d[1]), r = stage.getBoundingClientRect(); if (tree && d0 > 10) zoom(d1 / d0, (c[0] + d[0]) / 2 - r.left, (c[1] + d[1]) / 2 - r.top); return; }
+    const dx = e.clientX - f[0], dy = e.clientY - f[1]; if (!dragged && Math.hypot(dx, dy) < 7) return; if (!dragged) { dragged = true; try { stage.setPointerCapture(e.pointerId); } catch {} } if (!tree) return; tip.hidden = true; fingers.set(e.pointerId, [e.clientX, e.clientY]); if (!moved) { moved = true; drawTools(); } place({ ...view, x: view.x + dx, y: view.y + dy }); });
+  const lift = e => { fingers.delete(e.pointerId); }; stage.addEventListener("pointercancel", lift); stage.addEventListener("pointerleave", e => { if (!fingers.size) { light(null); if (!phone()) { focus = null; ring(null); tip.hidden = true; } } });
+  stage.addEventListener("pointerup", e => { const was = fingers.has(e.pointerId); lift(e); if (!was || dragged || !E) return; if (menu) { menu = naming = false; drawMenu(); return; }
+    if (!tree) { const t = under(e); if (t) ctx.go("wombgifts", SLUG(t)); return; } const g = nearest(e);
+    if (phone()) { focus = g; drops = false; draw(); if (!moved) place(fit()); return; } if (g) { focus = g; press(tree, g); } });
+  stage.addEventListener("wheel", e => { if (!tree) return; e.preventDefault(); const b = stage.getBoundingClientRect(), was = moved; zoom(Math.exp(-e.deltaY * .0016), e.clientX - b.left, e.clientY - b.top); if (!was) drawTools(); }, { passive: false });
+  stage.addEventListener("keydown", e => { if (e.key !== "Enter" && e.key !== " ") return; const n = e.target.closest(".node"), h = e.target.closest(".hit"); if (!n && !h) return; e.preventDefault(); if (h) ctx.go("wombgifts", SLUG(h.parentNode.dataset.tree)); else { focus = n.dataset.g; press(tree, focus); } });
+  stage.addEventListener("focusin", e => { const n = e.target.closest(".node"), h = e.target.closest(".hit"); if (n && n.matches(":focus-visible")) { focus = n.dataset.g; ring(focus); showTip(focus); } if (h) light(h.parentNode.dataset.tree); });
+
+  const amount = s => { const m = /^\s*([\d.,]+)\s*(c|chaos|d|div|divines?)?\s*$/i.exec(s); if (!m) return null; const n = parseFloat(m[1].replace(",", ".")); return isNaN(n) ? null : /^d/i.test(m[2] || "") ? n : n * C; };
+  function typed(i) { const k = i.dataset.price || i.dataset.gift, kind = i.dataset.gift ? "gifts" : i.dataset.gear ? "gear" : "items", text = i.value; if (typing !== k) return; typing = null; const have = mine.prices[kind]?.[k] != null;
+    if (text.trim()) { const v = amount(text); if (v == null) ctx.toast("Type a price like 5c or 2 div."); else { (mine.prices[kind] ||= {})[k] = v; save(); price(); } } else if (have && i.dataset.touched) { delete mine.prices[kind][k]; save(); price(); ctx.toast("Back to the price that was found."); } draw(); }
+  el.addEventListener("input", e => { if (e.target.matches("[data-price],[data-gift]")) e.target.dataset.touched = 1; });
+  document.addEventListener("keydown", e => { if (el.hidden || !E || document.querySelector("dialog[open]")) return; if (e.key === "Escape") { if (typing) { typing = null; draw(); } else if (menu) { menu = naming = false; draw(); q("[data-do=menu]")?.focus(); } else if (tree) ctx.go("wombgifts"); }
+    if (e.key === "Enter" && e.target.matches("[data-price],[data-gift]")) { e.target.dataset.touched = 1; typed(e.target); } if ((e.ctrlKey || e.metaKey) && e.key === "z" && !e.target.matches("input")) { e.preventDefault(); back(); } });
+  el.addEventListener("focusout", e => { if (e.target.matches("[data-price],[data-gift]")) typed(e.target); });
+  el.addEventListener("change", e => { const d = e.target.dataset; if (d.level) { const t = d.level; change(t, s => { s.level = +e.target.value; }); } if (d.pick) change(tree, s => { s.pick = { ...s.pick, [d.pick]: +e.target.value }; }); });
+  el.addEventListener("submit", e => { e.preventDefault(); const name = e.target.n.value.trim(); if (!name) return; const s = st(tree), b = { id: "own-" + Date.now().toString(36), tree, name, level: s.level, ids: [...s.ids], pick: { ...s.pick } }; mine.builds.push(b); s.from = b.id; naming = menu = false; save(); draw(); ctx.toast(`Saved “${name}”.`); });
+  el.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+    if (d.open) return ctx.go("wombgifts", SLUG(d.open)); if (d.take) return press(tree, d.take); if (d.type) { typing = d.type; return draw(); }
+    if (d.use) { use(d.t, found(d.use)); if (!phone() || tree) menu = false; return draw(); }
+    if (d.drop) { const i = mine.builds.findIndex(x => x.id === d.drop), [x] = mine.builds.splice(i, 1); save(); draw(); return ctx.toast(`Deleted “${x.name}”.`, () => { mine.builds.splice(i, 0, x); save(); draw(); }); }
+    const act = { all: () => ctx.go("wombgifts"), menu: () => { menu = !menu; naming = false; drops = false; draw(); }, undo: back, empty: () => { menu = false; change(tree, s => Object.assign(s, { ids: [], pick: {}, from: null })); }, fit: () => { reset(true); drawTools(); }, drops: () => { drops = !drops; draw(); }, name: () => { naming = true; drawMenu(); },
+      over: () => { const o = found(st(tree).from), s = st(tree); Object.assign(o, { ids: [...s.ids], level: s.level, pick: { ...s.pick } }); menu = false; save(); draw(); ctx.toast(`Saved “${o.name}”.`); }, best: () => { load(); menu = false; save(); draw(); } }[d.do]; act?.(); });
+  function load(only) { for (const t of TREES) { if (only && mine.trees[t]) continue; const b = ours(t).reduce((a, b) => { const x = sums(t, { ids: b.ids, level: b.level, pick: {} }), y = a && sums(t, { ids: a.ids, level: a.level, pick: {} }); return !a || (x.profit ?? x.worth) > (y.profit ?? y.worth) ? b : a; }, null); if (!only) undo.push(snap(t)); mine.trees[t] = b ? { ids: [...b.ids], level: b.level, pick: {}, from: b.id } : blank(t); } }
+
+  function saying() { wait.hidden = !!E && !!P; if (wait.hidden) return; wait.innerHTML = lost ? `<div class="pane"><h2>The tree isn’t here yet</h2><p>${lost === "not_found" ? "This copy has no Genesis Tree data. An agent can build it with <code>python tools/wombgifts.py tree</code>." : "Its file couldn’t be read just now."}</p><button class="b" data-again>Try again</button></div>` : `<p>Loading the Genesis Tree…</p>`; const a = wait.querySelector("[data-again]"); if (a) a.onclick = () => { asked = false; lost = null; open(); }; }
+  function begin() { if (!game || !P || E) return; E = W.make(game); price(); load(true); build(); draw(); reset(); }
+  function open() { saying(); if (asked) return; asked = true;
+    ctx.read(AT + "art.json").catch(() => ({})).then(a => { art = a; return ctx.read(AT + "game.json"); }).then(g => { game = g; begin(); saying(); }).catch(e => { console.error(e); lost = e?.code || "unread"; asked = false; saying(); });
+    ctx.watch(AT + "prices.json", d => { file = d; price(); if (!E) begin(); else if (!typing && !naming) draw(); }).catch(() => { if (!file) { price(); begin(); } saying(); }); restore(); }
+  new ResizeObserver(() => { if (E && !el.hidden && stage.clientWidth) { draw(); if (!moved) reset(); } }).observe(el);
+
+  return { full: true,
+    route(parts) { const t = OF(parts[0]) || null, was = tree, first = !el.dataset.been; el.dataset.been = 1; tree = t; if (was !== t) { focus = null; menu = naming = drops = false; typing = null; } ctx.title(t ? `${GIFT[t]} Wombgift` : "Wombgifts"); light(null); open(); if (E) { el.classList.add("moving"); draw(); reset(!first && was !== t); if (first || was === t) { el.classList.remove("moving"); numbers(); } } },
+    search: () => [...TREES.map(t => ({ title: `${GIFT[t]} Wombgift tree`, sub: "Plan its points and see what it is worth", parts: ["wombgifts", SLUG(t)] })), ...mine.builds.map(b => ({ title: b.name, sub: `Your ${GIFT[b.tree]} build`, parts: ["wombgifts", SLUG(b.tree)] }))] }; } };
+}

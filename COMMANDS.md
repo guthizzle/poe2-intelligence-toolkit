@@ -93,6 +93,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page
 - `owner_tests.py`: the in-game tests waiting for you on your app's Tests tab, and their results
 - `sold.py`: what your rares really sold for
+- `wombgifts.py`: today's prices for the Wombgifts tab, and which Genesis Tree pays best
 - `trade_link.py`: a trade site link for one item
 - `trade_service.py`: books and counts live trade searches; off unless you allow them
 
