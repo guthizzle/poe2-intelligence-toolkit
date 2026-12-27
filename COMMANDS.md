@@ -74,7 +74,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `craft_profit.py`: cost, odds and profit of the known crafts, ranked
 - `craft_plan.py`: cost and odds of any other recipe
 - `craft_routes.py`: the usual ways to make one item, side by side
-- `craft_rules.py`: whether a craft is possible at all
+- `craft_rules.py`: whether a craft is possible at all, what clears a missed bone reveal, and what a lord omen is sure to offer
 - `weapon_craft.py`: physical weapon crafts
 - `tablet_craft.py`: which tablets to roll
 - `craft_batches.py`: your real craft results beside the prediction

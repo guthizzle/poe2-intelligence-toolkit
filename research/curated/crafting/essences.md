@@ -6,7 +6,7 @@ domain: crafting
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0031, S-0238, S-0263, S-0541, S-0576, S-0592, S-0598, S-0603]
+sources: [S-0031, S-0238, S-0263, S-0541, S-0576, S-0592, S-0598, S-0603, S-0604]
 updated: 2026-12-27
 reviewed: pending
 ---
@@ -48,7 +48,7 @@ Special essences, all "remove a random mod and add": **Hysteria** (different mod
 such as +1 minion skills on helmets, 30% movement speed on boots), **Delirium** (body armour
 allocates a random notable), **Horror** (60% increased effect of socketed augments on gloves
 or boots), **Insanity** (belt: on corruption the item gains two enchantments), **Abyss**
-(Mark of the Abyssal Lord; it can't replace a desecrated modifier [S-0603]), **Breach** (+20% maximum quality on jewellery, as a fractured
+(Mark of the Abyssal Lord, which makes the next Preserved bone as good as an Ancient one [S-0604]; it can't replace a desecrated modifier [S-0603]), **Breach** (+20% maximum quality on jewellery, as a fractured
 mod; a prefix on amulets. With 34% or more Sibilant quality a +3 spell levels amulet counts as +4;
 20% isn't enough [S-0592]). **Alloys** (Runic, Adaptive, Protective, Expansive, Swift, Cyclonic, Prismatic, Mystic,
 Sovereign, Celestial, Transcendent, The Runebinder's, The Runefather's) follow the same rule

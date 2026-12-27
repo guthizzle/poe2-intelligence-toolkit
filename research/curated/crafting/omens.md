@@ -6,8 +6,8 @@ domain: crafting
 game_version: 1.0.1
 confidence: confirmed
 status: current
-sources: [S-0031, S-0570, S-0600]
-updated: 2026-12-26
+sources: [S-0031, S-0570, S-0600, S-0604]
+updated: 2026-12-27
 reviewed: pending
 ---
 
@@ -67,9 +67,9 @@ Gambling and Bartering (vendors), and Sagas for Expedition logbooks. [S-0031]
 
 - Homogenising Coronation and Exaltation (same mod type as an existing one) were removed in 0.4 and have no 1.0.1 price, though
   the client still names them. Older craft videos lean on them: those routes are dead. [S-0600]
-- Lord omens: a creator shows and says that all three revealed options come from the named lord, so a lord with three or fewer
-  mods on the side you force always offers the one you want. Likely, not certain: the screen was seen in patch 0.3, not in 1.0. To
-  settle it, reveal one lord bone on a spare item and copy the three options. [S-0600]
+- Lord omens: all three revealed options come from the named lord, so a lord with three or fewer mods on the side you force always
+  offers the one you want. Likely: shown in 0.3 and in five 1.0 videos (bows, wands, maces, rings); the omen's text promises only one.
+  What is sure on a base: `python tools/craft_rules.py "<base>" --lords`. [S-0600] [S-0604]
 - Two omens that affect the same currency can both be in your inventory; how they combine
   is not stated in local data.
 - Omen of Recombination still exists as client data, but the Recombinator is disabled.

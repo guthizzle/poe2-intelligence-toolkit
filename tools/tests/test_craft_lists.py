@@ -108,6 +108,31 @@ class Possible(unittest.TestCase):
         self.assertNotIn("desecrated", self.bad(*both, abyss_first=True))
         self.assertNotIn("desecrated", self.bad(craft_rules.ABYSS))
 
+    @needs("client items")
+    def test_what_clears_a_missed_reveal(self):
+        def names(base, side, *locked):
+            return {r["name"] for r in craft_rules.clears(craft_rules.bases()[base], list(locked)) if r["side"] == side and not r["blocked"]}
+        self.assertLessEqual({"Prismatic Alloy", "Protective Alloy", "Perfect Essence of Haste", "Perfect Essence of Battle"},
+                             names("Dreaming Quarterstaff", "suffix"))
+        self.assertIn("Prismatic Alloy", names("Suede Bracers", "prefix"))
+        self.assertIn("Perfect Essence of Haste", names("Dreaming Quarterstaff", "suffix", "increased Attack Speed"))
+        self.assertNotIn("Perfect Essence of Battle", names("Dreaming Quarterstaff", "suffix", "to Level of all Melee Skills"))
+        gold = names("Gold Amulet", "prefix")
+        self.assertIn("Perfect Essence of Enhancement", gold)
+        self.assertFalse({craft_rules.ABYSS.split("/")[1], "Essence of the Breach", "Greater Essence of the Body"} & gold)
+        with self.assertRaises(ValueError):
+            craft_rules.clears(craft_rules.bases()["Gold Amulet"], ["no such modifier"])
+
+    @needs("client items")
+    def test_what_a_lord_omen_offers(self):
+        def offered(base, omen, side, *locked):
+            return next(r["mods"] for r in craft_rules.lords(craft_rules.bases()[base], list(locked), 82) if (r["omen"], r["side"]) == (omen, side))
+        bow = offered("Guardian Bow", "Omen of the Liege", "suffix")
+        self.assertEqual((len(bow), sum("increased Attack Speed" in m for m in bow)), (3, 1))
+        self.assertEqual(len(offered("Guardian Bow", "Omen of the Liege", "suffix", "increased Attack Speed")), 2)
+        ring = offered("Prismatic Ring", "Omen of the Sovereign", "suffix")
+        self.assertIn("+(13-17)% to Lightning and Chaos Resistances", ring)
+
     def test_wearers_or_a_reason(self):
         for change in ({"worn": None}, {"not_worn": "a rune"}):
             self.assertIn("say who wears", self.bad(**change))

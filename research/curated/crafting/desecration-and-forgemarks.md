@@ -6,7 +6,7 @@ domain: crafting
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0031, S-0237, S-0263, S-0541, S-0603]
+sources: [S-0031, S-0237, S-0263, S-0541, S-0603, S-0604]
 updated: 2026-12-27
 reviewed: pending
 ---
@@ -43,6 +43,8 @@ can't join another attack speed mod. [S-0263]
 **Clearing a missed reveal** without Omen of Light: with the side full and its other two modifiers fractured, a Perfect essence or
 alloy that adds a modifier on that side can only replace the revealed one, and the next bone (with the Necromancy omen for that side)
 replaces the crafted one. Essence of the Abyss can't do this: it doesn't replace a desecrated modifier (player report). [S-0603]
+Without fractures, a Greater Forgemark material or Bloodvial on the revealed modifier frees the item for another bone. All four ways, with
+their risks: crafting/crafting-methods. What clears it on one base: `python tools/craft_rules.py "<base>" --clears`. [S-0604]
 
 ## Fracturing
 
@@ -83,7 +85,7 @@ roll any tier; a **Greater** Forgemark has a Minimum Modifier Level of **35**, a
 **50** (low tiers removed, weights otherwise unchanged). No limit on Forgemarks per item, but an
 item that already has a Fractured mod can't be Forgemarked; one Bloodmark per item. Upgrading
 Forgemarks (Sanguar Resin/Thread/Oil) raise the marked mod one tier, only in Acts 1-2 and on
-item level 35 or lower. [S-0237]
+item level 35 or lower; they also raise what an essence or bone gave. [S-0237] [S-0604]
 
 **Outside the league**: once reforged, the mods are ordinary fractured mods, so the item works
 anywhere and keeps them when the league moves to Standard (community; fracturing is a core
