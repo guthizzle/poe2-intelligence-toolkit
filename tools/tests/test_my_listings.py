@@ -90,6 +90,14 @@ class MyListings(unittest.TestCase):
         self.assertNotEqual(first["id"], twin["id"])
         self.assertIn("2 items on sale and 0 sales", out)
 
+    def test_names_are_kept_once_read(self):
+        named = "price ; name ; base ; item level ; stats ; mods"
+        self.check("20261230T1000Z", "- 3 chaos ; Dire Rod ; Oak Staff ; 80 ; ; a\n- 2 chaos ; ; Ash Staff ; 80 ; ; b\n- 1 chaos ; - ; Elm Staff ; 80 ;  ; c", columns=named)
+        self.assertEqual([(i["name"], i["base"], i["mods"]) for i in self.page()["items"]], [("Dire Rod", "Oak Staff", ["a"]), ("", "Ash Staff", ["b"]), ("", "Elm Staff", ["c"])])
+        self.check("20261230T1200Z", "- 3 chaos ; Oak Staff ; 80 ; ; a\n- 9 chaos ; Yew Staff ; 80 ; ; d")
+        self.assertEqual([i.get("name") for i in self.page()["items"]], ["Dire Rod", None])
+        self.assertIn("Dire Rod Oak Staff", self.run_it("now"))
+
     def test_a_missing_item_is_not_a_sale_and_a_sale_counts_once(self):
         self.check("20261230T1000Z", "- 3 chaos ; Oak Staff ; 80 ; ; a\n- 2 chaos ; Ash Staff ; 80 ; ; b", "- 09:30 ; Dire Song Elm Staff ; 4 divine ; fractured: x / y | explicit: z")
         out = self.check("20261230T1200Z", "- 3 chaos ; Oak Staff ; 80 ; ; a", "- 12-30T09:30 ; Dire Song Elm Staff ; 4 divine ; fractured: x / y | explicit: z")

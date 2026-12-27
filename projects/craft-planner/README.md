@@ -38,8 +38,8 @@ Keep the artifact's link outside the repository.
 - A mark the owner made after a check wins over it; the next check wins over older marks. Sold comes only from their mark or the sales history. A
   listing that a check no longer shows goes to "Not on sale at the last check".
 - An item up for 8 hours that was never cut, without a price from `advise`, gets a fifth less as a suggestion.
-- The Listings view names an item by its skill levels, base, damage and strongest lines (`Market.label`), since several share a base. "Find in stash" copies a line
-  no other listing has (`Market.find`). Sold and missing items are under History; items that read the same share a row.
+- The Listings view names an item by its skill levels, base, damage and strongest lines (`Market.label`), since several share a base, and shows the name written on it first, with a button that copies it. The
+  name comes from the check's `name` column or a pasted copy; without one the button copies a line no other listing has (`Market.find`). Sold and missing items are under History; items that read the same share a row.
 - "Not enough bases" cuts a craft to the bases the owner got, or puts it off and offers it again after 4 hours (a guess, not measured).
 - `outs` in a craft are its ways out, each shown at its step, beside the buying or beside the selling (`tools/craft_doc.py template`). One at a step
   with a `worth` is also offered under "List a result".
