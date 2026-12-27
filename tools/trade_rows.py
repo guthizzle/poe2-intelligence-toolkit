@@ -107,4 +107,5 @@ def dump(search: str, query: dict, total: int, first: tuple[str, list[dict]], ag
                 lines.append(line("still", time, now))
     mods = [m for r in rows for m in r["mods"].split(" | ") if m]
     tiers = sum(m.endswith("}") for m in mods)
-    return "\n".join([f"# {search}: {total} listed, {len(rows)} read at {at}, tiers on {tiers} of {len(mods)} mods", *lines])
+    return "\n".join([f"# {search}: {total} listed, {len(rows)} read at {at}, tiers on {tiers} of {len(mods)} mods", *lines,
+                      *(f"# name\t{k['id']}\t{k['item']['name']}" for k in first[1] if k["item"].get("name"))])  # a rare's own name, for the owner's list

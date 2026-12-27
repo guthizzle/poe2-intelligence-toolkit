@@ -7,7 +7,7 @@
         dearest first; --crafts: only what the seller made, in every state
   python tools/my_listings.py check <notes.md>        after a read of the seller's own listings and sales: gives them to the Listings view of the
         craft planner page (projects/craft-planner/README.md). The file, named <YYYYMMDD>T<HHMM>Z-....md, holds a "## Live" and a "## Sold"
-        list, a "- " line per item, whose headings name the columns: "## Live, 34: price ; listed since ; base ; item level ; stats ; mods"
+        list, a "- " line per item, whose headings name the columns: "## Live, 34: price ; name ; listed since ; base ; item level ; stats ; mods"
         and "## Sold: time UTC ; item ; price ; mods"
   python tools/my_listings.py advise <id, or part of the name> "14 divine" --why "..." [--after 2026-12-27T00:00Z]        the price to
         tell the seller, shown on the page beside the item. For an item waiting for a price: its id in the page's `items` collection
@@ -182,7 +182,7 @@ def lists_of(text: str) -> dict[str, list[dict]]:
             if name:
                 out.setdefault(name, [])
         elif name and line.startswith("- "):
-            cells = [c.strip() for c in line[2:].split(" ; ", len(columns) - 1)]
+            cells = [c.strip() for c in re.split(r" ;(?= |$)", line[2:], maxsplit=len(columns) - 1)]
             cells = [c.rstrip(";").strip() for c in cells] + [""] * (len(columns) - len(cells))
             out[name].append(dict(zip(columns, cells)))
     return out
@@ -230,7 +230,8 @@ def merged(before: dict, text: str, at: datetime, history: list[dict] = ()) -> d
         prices = was.get("prices", [])
         if not prices or prices[-1]["text"] != price["text"]:
             prices = [*prices, {"at": now if prices else since, "text": price["text"]}]
-        items.append({"id": key, "base": row["base"], "ilvl": int(row["item level"] or 0), "stats": row["stats"], "price": price, "first": min(since, was.get("first", since)),
+        name = row["name"].strip("- ") if "name" in row else was.get("name")  # None: that check did not read names
+        items.append({"id": key, **({} if name is None else {"name": name}), "base": row["base"], "ilvl": int(row["item level"] or 0), "stats": row["stats"], "price": price, "first": min(since, was.get("first", since)),
                       "prices": prices, "mods": [m.strip() for m in row["mods"].split(" | ") if m.strip()]})
     sales = {s["id"]: s for s in before.get("sold", [])}
     read = [(day_time(r["time utc" if "time utc" in r else "time"], at), r["item"], r["price"], kinds(r.get("mods", ""))) for r in found.get("sold", [])]
@@ -274,7 +275,7 @@ def cmd_advise(a) -> None:
     page = on_page()
     if not page:
         raise SystemExit("no check on the page yet")
-    hits = [i["id"] for i in page["items"] if a.which == i["id"]] or [i["id"] for i in page["items"] if a.which.lower() in f"{i['base']} {i['price']['text']}".lower()]
+    hits = [i["id"] for i in page["items"] if a.which == i["id"]] or [i["id"] for i in page["items"] if a.which.lower() in f"{i.get('name', '')} {i['base']} {i['price']['text']}".lower()]
     if not hits and re.fullmatch(r"i[0-9a-z]{5,14}", a.which):
         hits = [a.which]  # an item only the page knows
     if len(hits) != 1:
@@ -288,7 +289,7 @@ def cmd_now(a) -> None:
     page = on_page()
     for i in page.get("items", []):
         said = page["advice"].get(i["id"])
-        print(f"{i['id']}  {i['price']['text']:12} {i['base']}, item level {i['ilvl']}, since {i['prices'][-1]['at']}" + (f"  ADVICE {said['price']['text']}: {said['why']}" if said else ""))
+        print(f"{i['id']}  {i['price']['text']:12} {i.get('name', '')} {i['base']}, item level {i['ilvl']}, since {i['prices'][-1]['at']}" + (f"  ADVICE {said['price']['text']}: {said['why']}" if said else ""))
     for k in page.get("advice", {}):
         if not k.startswith("live-"):
             print(f"{k}  waiting for a price  ADVICE {page['advice'][k]['price']['text']}")

@@ -19,7 +19,7 @@ const Market = (() => {
     const byLive = new Map(), used = new Set();
     for (const [, l, id] of pairs.sort((a, b) => b[0] - a[0])) if (!byLive.has(l) && !used.has(id)) { byLive.set(l, id); used.add(id); }
     const out = live.map(l => { const id = byLive.get(l), d = items[id], mine = d && ms(d.marked) > read;
-      return { id: id || l.id, liveId: l.id, name: d?.name && d.name !== l.base ? d.name : l.base, base: d?.name && d.name !== l.base ? l.base : "", ilvl: l.ilvl, stats: l.stats, mods: l.mods, first: l.first, live: l, doc: d,
+      return { id: id || l.id, liveId: l.id, name: l.name || (d?.name && d.name !== l.base ? d.name : l.base), base: l.name || (d?.name && d.name !== l.base) ? l.base : "", ilvl: l.ilvl, stats: l.stats, mods: l.mods, first: l.first, live: l, doc: d,
         state: mine && d.state !== "waiting" && d.state !== "unseen" ? d.state : "listed", price: mine && d.price ? d.price : l.price, prices: mine && d.price && d.price.text !== l.price.text ? [...l.prices, { at: d.marked, text: d.price.text }] : l.prices, ended: d?.ended }; });
     const sold = [...(file?.sold || [])], taken = new Set();
     for (const [id, d] of docs) { if (used.has(id)) continue;
@@ -30,7 +30,7 @@ const Market = (() => {
     for (const s of sold) if (!taken.has(s.id)) out.push({ id: s.id, name: s.item, base: "", mods: s.mods || [], prices: [], price: s.price, ended: s.at, state: "sold", only: true });
     for (const r of out) { const a = file?.advice?.[r.id] || file?.advice?.[r.liveId], since = ms(r.prices.at(-1)?.at);
       r.since = r.prices.at(-1)?.at || r.first;
-      if (a && ms(a.at) >= ms(r.doc?.marked) && a.price.text !== r.price?.text) r.advice = a;
+      if (a && ms(a.at) >= ms(r.doc?.marked) && !(ms(a.at) < since) && a.price.text !== r.price?.text) r.advice = a;
       else if (!a && r.state === "listed" && r.price && r.prices.length < 2 && since && Date.now() - since > 288e5) { const x = r.price.amount * 0.8, amount = x >= 5 ? Math.round(x) : r.price.unit === "divine" ? Math.round(x * 2) / 2 : Math.round(x);
         if (amount && amount < r.price.amount) r.advice = { price: { amount, unit: r.price.unit, text: `${amount} ${r.price.unit}` }, why: "up for over 8 hours and never cut: a fifth less" }; } }
     return out; }
@@ -57,7 +57,14 @@ const Market = (() => {
   // Text for the game's own stash search that only this item shows: the line with the most distinct numbers which no other item has.
   function find(r, all) { const lines = x => x.mods.filter(m => !/^[RI]:/.test(m) && !/\+[PS]\d/.test(m)).flatMap(m => clean(m).split(" / ")), others = new Set(all.filter(x => x !== r).flatMap(lines));
     const own = lines(r).filter(m => /\d/.test(m) && !others.has(m)).sort((a, b) => b.match(/\d+/g).length - a.match(/\d+/g).length || b.length - a.length)[0]; return own ? `"${own.replace(/^[+]/, "").slice(0, 45).trim()}"` : ""; }
-  return { rows, mods, alike, label, find, damage, clean };
+  // The name written on the item, the one to type in a stash search. "": it has none, null: nobody has read it yet.
+  // A magic item (two mods or fewer) has none: its base line is its whole name (`whole`).
+  const whole = r => r.live && !r.live.name && (r.live.mods || []).filter(m => !/^[IREC]:/.test(m)).length < 3
+    && (r.live.name === "" || / of |^\S+'s? /.test(r.live.base)) ? r.live.base : "";
+  const called = r => { if (r.live?.name) return r.live.name;
+    if (r.base && !r.doc?.result) return r.name;
+    return r.live && r.live.name === undefined && !whole(r) ? null : ""; };
+  return { rows, mods, alike, label, called, whole, find, damage, clean };
 })();
 
 function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, save, kind, rate, state, to }) {
@@ -69,11 +76,11 @@ function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, sa
   const button = (act, r, words, cls = "") => `<button class="btn ${cls}" data-sale="${act}" data-id="${esc(r.id)}" ${off()}>${words}</button>`;
   // The lines that say what the item is: skill levels, then what was locked in, then the best tiers.
   const rank = m => /to Level of/.test(m) ? 0 : /^F:/.test(m) ? 1 : 2 + +(/\{[PS](\d+)/.exec(m)?.[1] || 5) / 10;
-  const label = Market.label, lines = r => r.mods.filter(m => !/^[RI]:/.test(m)).sort((a, b) => rank(a) - rank(b)).map(Market.clean);
-  const seek = (r, all) => { const t = r.doc?.result && !r.live ? "" : Market.find(r, all); return t ? `<button data-sale="find" data-text="${esc(t)}">Find in stash</button>` : ""; };
+  const label = Market.label, called = Market.called, full = r => called(r) ? `${called(r)}, ${label(r)}` : label(r), lines = r => r.mods.filter(m => !/^[RI]:/.test(m)).sort((a, b) => rank(a) - rank(b)).map(Market.clean);
+  const seek = (r, all) => { const name = called(r) || Market.whole(r), t = name || (r.doc?.result && !r.live ? "" : Market.find(r, all)); return t ? `<button data-sale="find" data-text="${esc(t)}">${name ? "Copy name" : "Copy a line to find it"}</button>` : ""; };
   // The heading tells it apart; under it its own name in the game, when that is known, and its lines.
-  const title = (r, n = 1, full) => { const named = r.base && !(r.doc?.result) ? `${r.name} ${r.base}` : "", own = r.doc?.result && !r.live ? [] : lines(r), facts = [named ? `Named ${esc(named)}` : "", r.ilvl ? `Item level ${esc(r.ilvl)}` : ""].filter(Boolean).join(" · ");
-    return `<strong class="what">${esc(label(r))}</strong>${n > 1 ? ` <span class="chip">${n} of these</span>` : ""}${facts ? `<br><small>${facts}</small>` : ""}${own.length ? full ? `<ul class="lines">${own.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : `<br><small>${own.slice(0, 4).map(esc).join(" · ")}</small>` : ""}`; };
+  const title = (r, n = 1, all) => { const own = r.doc?.result && !r.live ? [] : lines(r), name = called(r), facts = [name === null ? "Name not read yet" : "", r.ilvl ? `Item level ${esc(r.ilvl)}` : ""].filter(Boolean).join(" · ");
+    return `${name ? `<strong class="called">${esc(name)}</strong><br>` : ""}<strong class="what">${esc(label(r))}</strong>${n > 1 ? ` <span class="chip">${n} of these</span>` : ""}${facts ? `<br><small>${facts}</small>` : ""}${own.length ? all ? `<ul class="lines">${own.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : `<br><small>${own.slice(0, 4).map(esc).join(" · ")}</small>` : ""}`; };
   // Items that read the same and cost the same stand as one row; its buttons act on one of them.
   const merge = list => { const by = new Map(); for (const r of list) { const k = [label(r), r.ilvl, r.price?.text, r.doc?.result ? "" : r.name + lines(r).join()].join("|"); by.has(k) ? by.get(k).n++ : by.set(k, { r, n: 1 }); } return [...by.values()]; };
   const form = (r, words) => { const d = drafts[r.id] || {}, u = d.unit || r.price?.unit || r.advice?.price.unit || "divine";
@@ -81,7 +88,7 @@ function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, sa
   const told = r => !r.advice ? "" : due(r.advice) ? `<div class="row">${button("use", r, `Use ${esc(short(r.advice.price))}`, "main")}<small>${esc(r.advice.why)}</small></div>` : `<br><small>${esc(short(r.advice.price))} if it hasn’t sold by ${esc(when(r.advice.after))}</small>`;
   function listed({ r, n }, all) { return `<article class="sale ${due(r.advice) ? "up" : ""}"><div>${title(r, n, due(r.advice))}<small>${r.since ? `${due(r.advice) ? "" : "<br>"}At ${esc(short(r.price))} since ${esc(when(r.since))}` : ""}</small>${told(r)}</div><span class="num">${esc(short(r.price))}</span>
     <div class="row">${editing === r.id ? form(r, "Save") + button("down", r, "Taken down") + button("edit", r, "Close") : button("edit", r, "Change price") + button("sold", r, "Sold") + seek(r, all)}</div></article>`; }
-  const wait = r => `<article class="sale"><div>${title(r, 1, true)}${r.advice ? told(r) : "<br><small>No suggested price yet</small>"}</div><div class="row">${form(r, "List it")}${button("drop", r, "Remove")}</div></article>`;
+  const wait = (r, all) => `<article class="sale"><div>${title(r, 1, true)}${r.advice ? told(r) : "<br><small>No suggested price yet</small>"}</div><div class="row">${form(r, "List it")}${button("drop", r, "Remove")}${seek(r, all)}</div></article>`;
   const rest = ({ r, n }) => `<article class="sale"><div>${title(r, n)}</div><span class="num">${esc(short(r.price))}</span>${r.state === "unseen" ? `<div class="row">${button("back", r, "Still have it")}${button("sold", r, "Sold")}${button("drop", r, "Remove")}</div>` : ""}</article>`;
 
   const HISTORY = 40; let shown = HISTORY;
@@ -94,8 +101,8 @@ function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, sa
     const day = sold.filter(r => Date.now() - Date.parse(r.ended) < 864e5), sum = l => money(l.reduce((s, r) => s + worth(r.price), 0)), kept = merge(keep);
     return `${tabs}<div class="top"><div class="figures card"><p><b>${on.length}</b> on sale</p><p><b>${sum(on)} div</b> asked</p><p><b>${sum(day)} div</b> sold in 24 hours</p><div class="row"><span class="chip ${file ? tone(level(file.read_at)) : ""}">${file ? `Checked ${ago(file.read_at)}` : "Not checked yet"}</span><button class="btn" data-sale="ask">Copy a request to check</button></div></div>
     <div class="paste"><label for="cp-paste">Add a finished item</label><textarea id="cp-paste" rows="2" placeholder="Hover the item in the game, press Ctrl+C, then paste it here" ${off()}>${esc(drafts.paste || "")}</textarea></div></div>
-    <div class="cols"><div>${cut.length ? `<section class="card"><h2>To reprice (${cut.length})</h2><p class="dim">These were up at the last check, ${ago(file.read_at)}. Find in stash copies text for the search box of your stash. Change the price in the game, then press the button here.</p>${merge(cut).map(x => listed(x, on)).join("")}</section>` : ""}
-    <section class="card"><h2>Waiting for a price (${waiting.length})</h2>${waiting.length ? waiting.map(wait).join("") + (waiting.some(r => !r.advice) ? '<div class="row"><button class="btn" data-sale="value">Copy a request to price these</button></div>' : "") : '<p class="dim">Nothing waiting. A pasted item without a price lands here.</p>'}</section></div>
+    <div class="cols"><div>${cut.length ? `<section class="card"><h2>To reprice (${cut.length})</h2><p class="dim">These were up at the last check, ${ago(file.read_at)}. Copy name puts the item’s name on your clipboard for the stash search. Change the price in the game, then press the button here.</p>${merge(cut).map(x => listed(x, on)).join("")}</section>` : ""}
+    <section class="card"><h2>Waiting for a price (${waiting.length})</h2>${waiting.length ? waiting.map(r => wait(r, all)).join("") + (waiting.some(r => !r.advice) ? '<div class="row"><button class="btn" data-sale="value">Copy a request to price these</button></div>' : "") : '<p class="dim">Nothing waiting. A pasted item without a price lands here.</p>'}</section></div>
     <div><section class="card"><h2>On sale (${keep.length}${cut.length ? " more" : ""})</h2>${kept.length ? kept.map(x => listed(x, on)).join("") : `<p class="dim">Nothing${cut.length ? " else" : ""} on sale.</p>`}</section></div></div>`; }
 
   function mark(r, change, said) { const { items } = state(), before = items[r.id] ? structuredClone(items[r.id]) : null, at = now(), base = before || { name: r.live?.base || r.name, base: r.live?.base || r.base || "", text: "", cls: "", ilvl: r.ilvl || 0, mods: r.mods, first: r.first || at, count: 1, prices: r.prices, past: [] };
@@ -121,24 +128,24 @@ function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, sa
     if (act === "ask") return copy("Please check my listings: read what is still for sale and what sold, and update the prices on the craft planner page.", "Copied. Paste it in the PoE2 project chat.");
     if (act === "find") return copy(b.dataset.text, "Copied. Paste it in your stash’s search box.");
     if (act === "older") { shown += HISTORY; return draw(); }
-    if (act === "value") return copy(`Please price the items waiting for a price on the craft planner page: ${all.filter(x => x.state === "waiting" && !x.advice).map(label).join("; ")}.`, "Copied. Paste it in the PoE2 project chat.");
+    if (act === "value") return copy(`Please price the items waiting for a price on the craft planner page: ${all.filter(x => x.state === "waiting" && !x.advice).map(full).join("; ")}.`, "Copied. Paste it in the PoE2 project chat.");
     if (!r || !state().ready) return;
     if (act === "edit") { editing = editing === r.id ? "" : r.id; draw(); $("p-" + r.id)?.focus(); }
-    if (act === "use") mark(r, { price: r.advice.price, state: "listed" }, `${label(r)} is at ${short(r.advice.price)}`);
+    if (act === "use") mark(r, { price: r.advice.price, state: "listed" }, `${called(r) || label(r)} is at ${short(r.advice.price)}`);
     if (act === "price") { const amount = +String($("p-" + r.id).value).replace(",", "."), unit = $("u-" + r.id).value; if (!(amount > 0)) { toast("Type a price first."); return $("p-" + r.id).focus(); }
-      mark(r, { price: { amount, unit, text: `${amount} ${unit}` }, state: "listed" }, `${label(r)} is at ${short({ amount, unit })}`); }
-    if (act === "sold") mark(r, { state: "sold", ended: now() }, `${label(r)} is marked sold`);
-    if (act === "down") mark(r, { state: "waiting" }, `${label(r)} is back with the items waiting for a price`);
-    if (act === "back") mark(r, { state: "waiting" }, `${label(r)} is waiting for a price`);
-    if (act === "drop") mark(r, { state: "gone" }, `${label(r)} is removed`); });
+      mark(r, { price: { amount, unit, text: `${amount} ${unit}` }, state: "listed" }, `${called(r) || label(r)} is at ${short({ amount, unit })}`); }
+    if (act === "sold") mark(r, { state: "sold", ended: now() }, `${called(r) || label(r)} is marked sold`);
+    if (act === "down") mark(r, { state: "waiting" }, `${called(r) || label(r)} is back with the items waiting for a price`);
+    if (act === "back") mark(r, { state: "waiting" }, `${called(r) || label(r)} is waiting for a price`);
+    if (act === "drop") mark(r, { state: "gone" }, `${called(r) || label(r)} is removed`); });
   el.addEventListener("input", e => { const t = e.target; if (t.dataset.draft) (drafts[t.dataset.draft] ||= {}).amount = t.value; if (t.dataset.draftUnit) (drafts[t.dataset.draftUnit] ||= {}).unit = t.value;
     if (t.id === "cp-paste") { drafts.paste = t.value; if (/^Item Class:/m.test(t.value) && /^Item Level:/m.test(t.value)) add(t.value); } });
   el.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset?.draft) document.querySelector(`[data-sale="price"][data-id="${CSS.escape(e.target.dataset.draft)}"]`)?.click(); });
   el.addEventListener("paste", e => { if (e.target.id !== "cp-paste") return; const t = e.clipboardData?.getData("text"); if (t) { e.preventDefault(); add(t); } }); };
   const due_now = all => all.filter(r => r.state === "waiting" || (r.state === "listed" && due(r.advice)));
-  const search = () => rows().filter(r => r.state === "listed" || r.state === "waiting").map(r => ({ title: label(r), sub: r.state === "listed" ? `on sale at ${short(r.price)}` : "waiting for a price", parts: ["listings"] }));
+  const search = () => rows().filter(r => r.state === "listed" || r.state === "waiting").map(r => ({ title: full(r), sub: r.state === "listed" ? `on sale at ${short(r.price)}` : "waiting for a price", parts: ["listings"] }));
   function home() { const { file } = state(), all = rows(), on = all.filter(r => r.state === "listed"), wait = all.filter(r => r.state === "waiting"), cut = on.filter(r => due(r.advice)), day = all.filter(r => r.state === "sold" && Date.now() - Date.parse(r.ended) < 864e5);
-    return { title: `${on.length} on sale`, reprice: cut.map(r => ({ name: label(r), from: short(r.price), to: short(r.advice.price), why: r.advice.why })), count: due_now(all).length, on: on.length, asked: on.reduce((s, r) => s + worth(r.price), 0), parts: ["listings"], lines: [cut.length ? `Reprice: ${cut.map(r => `${label(r)} to ${short(r.advice.price)}`).join(", ")}` : "", wait.length ? `Waiting for a price: ${wait.map(label).join(", ")}` : "", `Sold in the last 24 hours: about ${money(day.reduce((s, r) => s + worth(r.price), 0))} div`, file && level(file.read_at) !== "fresh" ? `Last checked ${ago(file.read_at)}` : ""].filter(Boolean) }; }
+    return { title: `${on.length} on sale`, reprice: cut.map(r => ({ called: called(r) || "", name: label(r), from: short(r.price), to: short(r.advice.price), why: r.advice.why })), count: due_now(all).length, on: on.length, asked: on.reduce((s, r) => s + worth(r.price), 0), parts: ["listings"], lines: [cut.length ? `Reprice: ${cut.map(r => `${full(r)} to ${short(r.advice.price)}`).join(", ")}` : "", wait.length ? `Waiting for a price: ${wait.map(full).join(", ")}` : "", `Sold in the last 24 hours: about ${money(day.reduce((s, r) => s + worth(r.price), 0))} div`, file && level(file.read_at) !== "fresh" ? `Last checked ${ago(file.read_at)}` : ""].filter(Boolean) }; }
   return { view, result, on, search, home };
 }
 if (typeof module !== "undefined") module.exports = { Market };
