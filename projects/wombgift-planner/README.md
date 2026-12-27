@@ -36,7 +36,7 @@ Rates, nodes and links are tables of the game database, empty in a fresh copy. A
 `wombgifts.py` writes the tables out as `app/wombgifts/game.json` in the private folder, because the page can't open a database. After a patch: move
 the pins, run both get commands and `wombgifts.py page`. Only a tree that was rearranged needs `wombgifts.py map`.
 
-The owner's points, builds and typed prices are one document in the app's store, `womb/mine`.
+The owner's points, builds and typed prices are one document in the app's store, `prefs/womb`.
 
 ## How a gift is valued
 

@@ -51,7 +51,7 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
 ## Store
 
 `prefs/app` holds the pins, `pages/<id>` what a page in a frame remembers, `status/app` the last file that couldn't be read. `tests/<id>` holds what the owner
-marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `womb/mine` belongs to the [wombgift planner](../wombgift-planner/README.md). `mine`, `items`, `walks` and `status` belong to the
+marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `prefs/womb` belongs to the [wombgift planner](../wombgift-planner/README.md). `mine`, `items`, `walks` and `status` belong to the
 [craft planner](../craft-planner/README.md).
 
 ## Limits

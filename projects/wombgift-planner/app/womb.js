@@ -1,7 +1,7 @@
 /* The Wombgifts tab: Views.wombgifts. The whole Genesis Tree, what every node adds, and what the gifts are worth with the points taken.
    It holds no data. app/wombgifts/ in the private folder has the toolkit's wombgift tables, pictures and prices, written by tools/wombgifts.py. Where a node
    is drawn is in womb-map.js, the sums are in womb-engine.js.
-   The owner's own builds, points and prices are one document in the store: womb/mine = { trees, builds, prices, at }. */
+   The owner's own builds, points and prices are one document in the store: prefs/womb = { trees, builds, prices, at }. */
 {
 const W = window.WombEngine, M = window.WombMap, AT = "app/wombgifts/", esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const TREES = ["Currency", "Amulets", "Rings", "Belts"], GIFT = { Currency: "Lavish", Amulets: "Ornate", Rings: "Signet", Belts: "Banded" }, SLUG = t => GIFT[t].toLowerCase(), OF = s => TREES.find(t => SLUG(t) === s);
@@ -24,8 +24,8 @@ Views.wombgifts = { mount(el, ctx) {
 
   // --- what is kept ---
   let saving = null, dirty = false;
-  function save() { mine.at = new Date().toISOString(); keep.set(mine); dirty = true; clearTimeout(saving); saving = setTimeout(async () => { try { const d = await db; if (d) await d.doc("womb/mine").set(JSON.parse(JSON.stringify(mine))); dirty = false; } catch { ctx.toast("That isn’t saved online. It is kept on this device."); } }, 700); }
-  async function restore() { db = ctx.db; try { const s = await (await db)?.doc("womb/mine").get(), d = s?.exists ? s.data() : null; if (d && !dirty && d.at > (mine.at || "")) { Object.assign(mine, structuredClone(d)); keep.set(mine); if (E) { price(); draw(); } } } catch {} }
+  function save() { mine.at = new Date().toISOString(); keep.set(mine); dirty = true; clearTimeout(saving); saving = setTimeout(async () => { try { const d = await db; if (d) await d.doc("prefs/womb").set(JSON.parse(JSON.stringify(mine))); dirty = false; } catch { ctx.toast("That isn’t saved online. It is kept on this device."); } }, 700); }
+  async function restore() { db = ctx.db; try { const s = await (await db)?.doc("prefs/womb").get(), d = s?.exists ? s.data() : null; if (d && !dirty && d.at > (mine.at || "")) { Object.assign(mine, structuredClone(d)); keep.set(mine); if (E) { price(); draw(); } } } catch {} }
 
   // --- the sums ---
   function price() { if (game) for (const b of [...Object.values(mine.trees), ...mine.builds]) b.ids = b.ids.filter(g => game.nodes[g]); P = W.priced(file || { items: {} }, mine.prices); if (!P["Chaos Orb"]) P["Chaos Orb"] = 1; C = P["Chaos Orb"]; memo.clear(); }
