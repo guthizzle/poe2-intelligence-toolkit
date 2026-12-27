@@ -10,7 +10,8 @@ A weak skill, a downside or damage to yourself can be the maker, so nothing is l
 ascendancy or unique grants and that has no page of its own is read from the library's notes; those without any are named.
 Lines are sorted by their words: read them. It is no proof that two things work together or are strong, and an event it has no
 words for isn't found. Cooldowns are PoB's; "none in PoB" is no proof that the game has none. {PAYOFF ...} marks a gem with the
-Payoff tag: it can't inflict the debuff it uses (keyword/payoff-skills), so it never restarts its own loop. Needs the PoB engine's files.
+Payoff tag: it can't inflict the debuff it uses (keyword/payoff-skills), so it never restarts its own loop. A debuff that is used up
+can't come back for 1 second (keyword/effect-consumption). Needs the PoB engine's files.
 """
 from __future__ import annotations
 
@@ -186,6 +187,13 @@ def show(title: str, rows: list, width: int) -> None:
         print(f"  {source}: {name}{cooldown(name)}{payoff(name)}: {line if len(line) <= width else line[:width] + ' ...'}")
 
 
+def used_up(events) -> None:
+    """The game's own cap on loops that use a debuff up."""
+    if {"ailment used up", "armour fully broken"} & set(events):
+        print("\nCAP: a debuff that is used up can't be put back on that enemy for 1 second, from any source (keyword/effect-consumption). "
+              "So one enemy gives at most one a second, or a few where the game lets it be used up several times first.")
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("event", nargs="?", help="one of the events the plain call lists")
@@ -215,6 +223,7 @@ def main() -> int:
                     show(f"{what}: {event}", rows, a.width)
         if not found:
             print(f"{a.piece!r} has no line about any event listed here, or isn't spelled as in the game.")
+        used_up(found)
         for ident, row in ledger.pitch_check(a.piece):
             print(f"  past verdict or broken combo {row.get('id', ident)}: read it for what it says of this piece; weak alone is no reason against it as a maker")
         return 0 if found else 1
@@ -226,6 +235,7 @@ def main() -> int:
         makers, reactors = sides(event)
         show(f"makes: {event}", makers, a.width)
         show(f"goes off on: {event}", reactors, a.width)
+        used_up([event])
         print("\nNext: is there a limit on how often it can go off (text and --uncapped), does the maker pay a price that can be cut to nothing, and what does pitch-check say?")
     else:
         for event in EVENTS:
