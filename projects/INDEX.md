@@ -10,4 +10,5 @@ Each sub-project owns its folder layout. Start from [_template/](_template/READM
 | P-profit-crafting | [profit-crafting/](profit-crafting/README.md) | active | Crafts that sell for more than they cost: priced recipes, odds and how fast items sell. |
 | P-my-listings | [my-listings/](my-listings/README.md) | active | A page that saves the owner's items for sale and crafts, with prices and costs, as they copy them in game with Ctrl+C. Agents read it with `tools/my_listings.py`. |
 | P-craft-planner | [craft-planner/](craft-planner/README.md) | active | A page with the owner's crafting to-do, shopping list, every recipe and their listings, filled from the private list of crafts and each check of their listings, with old prices flagged. |
+| P-builds-page | [builds-page/](builds-page/README.md) | active | The owner's builds as a view of their app: find, compare and read a build, filled from the builds' own files and receipts. |
 | P-app | [app/](app/README.md) | active | One app with a menu for every page of the project: start page, crafts, builds, guides, tools and an archive, with search and pins. |

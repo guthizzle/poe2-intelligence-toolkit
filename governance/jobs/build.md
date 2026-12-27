@@ -30,7 +30,7 @@
 | `python tools/ingame_build.py` | The in-game file | Shows no jewels |
 | `python tools/shopping_list.py`, `build_view.py` | Trade links, page | Need a receipt or `--unchecked "<why>"` |
 
-`finish` runs the checks.
+`finish` runs the checks, then `build_data.py` (builds page).
 
 ## Rules
 
@@ -56,7 +56,7 @@
 - **A helper agent** only in the background.
 - **One in-game file per build**, first stage to finished version, no side variants. Keep a name already loaded.
 - **Finished build:** the PoB dev file, its `.build` file, the shopping list, and its entry in the owner's
-  `build-gallery/gallery.json`, if there is one (published over the same page).
+  `build-gallery/gallery.json`, if there is one.
 
 ## Save what you learned (in the same turn)
 
