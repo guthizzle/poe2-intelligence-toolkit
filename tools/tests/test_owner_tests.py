@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""The Tests tab's file, written by owner_tests.py, in an empty private folder.
+
+    python tools/tests/test_owner_tests.py
+
+Stdlib only, no network. Nothing is written to the real private folder.
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import owner_tests as ot  # noqa: E402
+
+
+class Tab(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = Path(d.name)
+        p = mock.patch.object(ot.paths, "private", lambda *x: self.dir.joinpath(*x))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def run_it(self, *args):
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["owner_tests.py", *args]), contextlib.redirect_stdout(out):
+            ot.main()
+        return out.getvalue()
+
+    def put(self, *flags, **change):
+        f = self.dir / "one.json"
+        f.write_text(json.dumps({**ot.EXAMPLE, **change}), encoding="utf-8")
+        return self.run_it("add", str(f), *flags)
+
+    def ids(self):
+        return [t["id"] for t in ot.read()["tests"]]
+
+    def test_the_example_is_a_test_that_can_be_added(self):
+        self.assertEqual(ot.faults(ot.EXAMPLE), [])
+
+    def test_order_top_and_a_change_keeps_its_place(self):
+        self.put(id="a")
+        self.put(id="b")
+        self.put("--top", id="c")
+        self.assertIn("Changed", self.put(id="a", minutes=9))
+        self.assertEqual(self.ids(), ["c", "a", "b"])
+        self.assertEqual(ot.find(ot.read(), "a")["minutes"], 9)
+
+    def test_refused_with_every_fault_named(self):
+        with self.assertRaises(SystemExit) as e:
+            self.put(id="Not An Id", steps=[], picked="", runs=[{"name": "x", "count": 0}], extra=1)
+        for word in ("id:", "steps:", "picked:", "runs:", "'extra'"):
+            self.assertIn(word, str(e.exception))
+        self.assertEqual(self.ids(), [])
+
+    def test_a_result_stays_and_the_test_cannot_be_rewritten(self):
+        self.put(id="a")
+        self.run_it("result", "a", "pass", "9 drops", "--changes", "The loop works.")
+        self.assertEqual(ot.find(ot.read(), "a")["result"]["verdict"], "pass")
+        with self.assertRaises(SystemExit):
+            self.put(id="a")
+
+    def test_a_dropped_test_is_kept_aside(self):
+        self.put(id="a")
+        self.run_it("drop", "a", "--why", "the build was dropped")
+        self.assertEqual((self.ids(), ot.read()["dropped"][0]["why_dropped"]), ([], "the build was dropped"))
+
+
+if __name__ == "__main__":
+    unittest.main()

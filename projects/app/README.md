@@ -13,6 +13,7 @@ menu without a change to its code.
 |---|---|
 | `page/index.html`, `app.js` | The shell: menu, addresses, search (Ctrl+K), pins, the start page, the guides. A private Claude artifact with the capabilities `files` (the project that holds the private folder), `db` (owner only) and `ui` |
 | `gather.py` | Collects the files to publish; `--without` leaves a view out and shows its stand-in |
+| `page/tests.js`, `tests.css` | The Tests tab, `Views.tests`: in-game tests that wait for the owner, and results. It reads `tests/tests.json` in the private folder, written only by `python tools/owner_tests.py` |
 | `page/app.css` | The shared look: variables, bare elements, shared classes. Every view uses it |
 | `page/skins/` | Styles that dress a page made on its own in the app's look. `common.css` first, then one per page. Copied to `app/pages/` in the private folder, where the app reads them |
 | `tests/` | `test_app_page.py` runs `test_page.js`: the app in Chromium with made-up files |
@@ -48,7 +49,8 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
 
 ## Store
 
-`prefs/app` holds the pins, `pages/<id>` what a page in a frame remembers. `mine`, `items` and `status` belong to the
+`prefs/app` holds the pins, `pages/<id>` what a page in a frame remembers, `status/app` the last file that couldn't be read. `tests/<id>` holds what the owner
+marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `mine`, `items` and `status` belong to the
 [craft planner](../craft-planner/README.md).
 
 ## Limits

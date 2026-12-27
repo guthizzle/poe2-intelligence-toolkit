@@ -81,6 +81,7 @@ SUITES = [
     ("craft batches", "quick", "unittest", "tools/tests/test_craft_batches.py"),
     ("craft document", "quick", "unittest", "tools/tests/test_craft_doc.py"),
     ("own listings", "quick", "unittest", "tools/tests/test_my_listings.py"),
+    ("tests tab", "quick", "unittest", "tools/tests/test_owner_tests.py"),
     ("sale pace", "quick", "unittest", "tools/tests/test_sale_pace.py"),
     ("small wrong answers", "quick", "unittest", "tools/tests/test_wrong_answers.py"),
     ("0.5 comparison pin", "quick", "unittest", "tools/tests/test_pob_sync.py"),

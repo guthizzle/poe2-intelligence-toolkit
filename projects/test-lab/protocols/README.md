@@ -15,6 +15,8 @@ replaces the F8 marker. Hypotheses, conditions and thresholds stay here.
 
 A new protocol gets its pool file in the same change.
 
+A test for a picked build also goes on the Tests tab of the owner's app, and its result too: `python tools/owner_tests.py example`.
+
 ## What goes in the pool
 
 The owner, 2026-12-22, on the first pool of 31: many were already answered, and some were not descriptive enough. So a test is in the pool only when

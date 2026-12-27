@@ -1,0 +1,24 @@
+/* The Tests tab. Colours, fonts, buttons, chips and tabs come from app.css. */
+.tests{display:grid;gap:18px;align-content:start}
+.tests>*{min-width:0}
+.tests h2,.tests h3,.tests p{margin:0}
+.tests .dim{color:var(--dim)}
+.tests .meta{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;color:var(--dim)}
+.tests .card{display:grid;gap:14px;align-content:start}
+.tests .lead{max-width:68ch;font-size:17px}
+.tests .cols{display:grid;gap:18px;align-items:start}
+.tests .side{display:grid;gap:18px}
+@media(min-width:1000px){.tests .cols{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+.tests .steps{list-style:none;counter-reset:s;margin:0;padding:0;display:grid;gap:14px}
+.tests .steps li{counter-increment:s;display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;line-height:1.5}
+.tests .steps li:before{content:counter(s);width:30px;height:30px;border-radius:50%;background:var(--go-soft);color:var(--go);font-weight:700;display:grid;place-items:center}
+.tests .need{margin:0;padding-left:20px;display:grid;gap:8px}
+.tests .run{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.tests .run div{display:flex;flex-wrap:wrap;gap:8px}
+.tests .run .btn{min-width:48px}
+.tests .run .btn[aria-pressed=true]{background:var(--go);color:var(--go-ink);border-color:var(--go)}
+.tests .means{border-left:3px solid var(--line);padding-left:14px;display:grid;gap:4px}
+.tests .means.pass{border-color:var(--ok)}
+.tests .means.fail{border-color:var(--hot)}
+.tests .head-in{display:grid;gap:10px}
+.tests .big{font-size:clamp(23px,2.4vw,30px);line-height:1.25;max-width:32ch;text-wrap:balance}
