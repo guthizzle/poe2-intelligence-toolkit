@@ -72,6 +72,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | [tests/test_commands.py](tests/test_commands.py) | Tests that COMMANDS.md must name every command, and that a tool lacking data tells the agent to decide for itself. | After changing check.py's page check or `DECIDE` in toolkit.py. | `python tools/tests/test_commands.py` |
 | [tests/test_try_model.py](tests/test_try_model.py) | Tests try_model.py with a pretend model: the tool loop and what counts as a right answer. The set questions: [tests/model_questions.json](tests/model_questions.json). | After changing it, the guide or the questions. | `python tools/tests/test_try_model.py` |
 | [tests/test_build_view.py](tests/test_build_view.py) | Tests which numbers build_view.py shows under each skill, on made-up answers from PoB. | After changing it. | `python tools/tests/test_build_view.py` |
+| [tests/test_build_data.py](tests/test_build_data.py) | Tests which builds build_data.py puts on the page and what it says of their check. | After changing it. | `python tools/tests/test_build_data.py` |
 | [tests/test_exchange_feed.py](tests/test_exchange_feed.py) | Tests the prices exchange_feed.py reads, on made-up hours. | After changing it. | `python tools/tests/test_exchange_feed.py` |
 | [tests/test_trade.py](tests/test_trade.py) | Tests the trade ledger, limits, stops and service on made-up replies. | After changing any trade_*.py. | `python tools/tests/test_trade.py` |
 | [tests/test_trade_browser.py](tests/test_trade_browser.py) | Tests the extension, a whole visit and trade_page.js in a real Chromium against a pretend site. | After changing any of them or the service. | `python tools/tests/run.py browser` |
@@ -147,6 +148,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | [craft_doc.py](craft_doc.py) | Makes the craft steps document, and the links and prices of the [craft planner page](../projects/craft-planner/README.md), from one private list of crafts: shopping lists, steps, list prices. Refuses a purchase without a link and a craft without a price time. | A craft is added, changed or ends. | `python tools/craft_doc.py build --out <folder>` |
 | [build_view.py](build_view.py) | Turns a PoB file into a phone page of the whole build (gear, each skill's cast time, cooldown, hit and cost, passives), or rebuilds the gallery, asking PoB only about builds that changed. | Showing the owner a build. | `python tools/build_view.py <build.xml> -o page.html` |
 | [build_view.html](build_view.html) | The page template that build_view.py fills in. | Not run directly. | (used by build_view.py) |
+| [build_data.py](build_data.py) | Writes the data the [builds page](../projects/builds-page/README.md) reads: a card and a full file per build that changed, with what its receipt says. | `task.py finish build` runs it; by hand after changing `gallery.json`. | `python tools/build_data.py` |
 
 ## Harness workflow
 

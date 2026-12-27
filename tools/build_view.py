@@ -75,6 +75,8 @@ GALLERY = """
   "boss": 57200000                 for the chart, when a real fight averages less than PoB's Full DPS; or words
                                    ("being rechecked") when no number can be trusted yet
   "unchecked": "why"               only for a build shown without a receipt; the page says so
+  "yours": true                    the owner picked it or plays it
+  "dropped": "why"                 withdrawn or rejected; listed apart
   "fault": "why"                   a fault found after the receipt passed; shown on every version until you remove it
 }]}
 Everything but id, name and files is optional. {count} in the page's own texts becomes the number of builds."""
@@ -424,6 +426,20 @@ class Art:
         return f.read_bytes()
 
 
+def one_build(b: dict, versions: list[dict]) -> dict:
+    """A gallery entry with everything its page shows; "main" becomes the number of the version shown first."""
+    main = b.get("main")
+    first = next((k for k, v in enumerate(versions) if main in (v["title"], v["name"])), None)
+    if main and first is None:
+        sys.exit(f"{b['id']}: no version called {main!r}; it has {[v['name'] for v in versions]}")
+    if first is None:  # the strongest one
+        first = max(range(len(versions)), key=lambda k: versions[k]["st"]["dps"])
+    v = versions[first]
+    c, d, ac = CLASS_COLOURS.get(v["cls"], ("#4d4653", "#353039", "#ddd3e4"))
+    return {"cls": f"{v['cls']}, {v['asc']}" if v["asc"] else v["cls"], "c": c, "d": d, "ac": ac,
+            **{k: x for k, x in b.items() if k != "files"}, "main": first, "v": versions}
+
+
 def build_page(gallery: dict, folder: Path, art: bool = True) -> tuple[str, Page]:
     page = Page(Art() if art else None)
     jobs = [(b, f) for b in gallery["builds"] for f in b["files"]]
@@ -433,16 +449,8 @@ def build_page(gallery: dict, folder: Path, art: bool = True) -> tuple[str, Page
     builds = []
     for b in gallery["builds"]:
         versions = [v for (owner, _), vs in zip(jobs, results) if owner is b for v in vs]
-        main = b.get("main")
-        first = next((k for k, v in enumerate(versions) if main in (v["title"], v["name"])), None)
-        if main and first is None:
-            sys.exit(f"{b['id']}: no version called {main!r}; it has {[v['name'] for v in versions]}")
-        if first is None:  # the strongest one
-            first = max(range(len(versions)), key=lambda k: versions[k]["st"]["dps"])
-        c, d, ac = CLASS_COLOURS.get(versions[first]["cls"], ("#4d4653", "#353039", "#ddd3e4"))
-        v = versions[first]
-        builds.append({"cls": f"{v['cls']}, {v['asc']}" if v["asc"] else v["cls"], "c": c, "d": d, "ac": ac,
-                       **{k: x for k, x in b.items() if k != "files"}, "main": first, "v": versions})
+        builds.append(one_build(b, versions))
+
     def words(key: str) -> str:
         return gallery.get(key, "").replace("{count}", str(len(builds)))
 

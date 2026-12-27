@@ -1,0 +1,292 @@
+/* The builds part of the owner's app: find a build, open it, put two or three side by side.
+   It holds no builds. Everything comes from build-gallery/data/ (tools/build_data.py writes it), read through ctx.read. */
+(() => {
+const DATA = 'build-gallery/data/';
+const E = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const M = (a, f) => (a || []).map((x, i) => f(x, i)).join('');
+const num = n => n >= 1e6 ? (n / 1e6).toFixed(n < 9.995e6 ? 2 : 1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(n < 1e5 ? 1 : 0) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(Math.round(n));
+const safe = s => /^data:image\/webp;base64,[\w+/=]+$/.test(s || '') ? s : '';
+const store = { get: k => { try { return JSON.parse(localStorage.getItem('builds-' + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('builds-' + k, JSON.stringify(v)); } catch { } } };
+
+/* the owner's minimums for a build, 25 December 2026; how well it clears a map has no number */
+const LEAST = [['Damage', v => dmg(v) >= 20e6, '20M'], ['Effective life', v => v.ehp >= 40e3, '40k'], ['Travel speed', v => v.speed >= 10, '10 m/s'], ['Item rarity', v => v.rarity >= 100, '100%'], ['Fire, cold and lightning resistance', v => Math.min(...v.res.slice(0, 3)) >= 75, '75%']];
+const dmg = v => v.boss ?? v.dps;
+const meets = v => LEAST.every(([, ok]) => ok(v));
+const STATES = { passed: ['ok', 'Checked'], conditional: ['warn', 'Conditional'], unchecked: ['hot', 'Not checked'], failed: ['hot', 'Failed its check'], dropped: ['hot', 'Dropped'] };
+const stateOf = (b, v) => b.dropped ? 'dropped' : b.fault ? 'unchecked' : v.state;
+const chip = s => `<span class="chip ${STATES[s][0]}">${STATES[s][1]}</span>`;
+const TABS = [['overview', 'About'], ['gear', 'Gear'], ['skills', 'Skills'], ['passives', 'Tree']];
+const DOLL = [['Weapon 1', 'Weapon', 'tall'], ['Helmet', 'Helmet', 'tall'], ['Weapon 2', 'Off hand', 'tall'], ['Ring 1', 'Ring', ''], ['Body Armour', 'Body', 'tall'], ['Ring 2', 'Ring', ''], ['Gloves', 'Gloves', ''], ['Amulet', 'Amulet', ''], ['Boots', 'Boots', ''], ['Flask 1', 'Life flask', ''], ['Belt', 'Belt', ''], ['Flask 2', 'Mana flask', '']];
+const slotName = s => s.replace('Weapon 1', 'Main hand').replace('Weapon 2', 'Off hand').replace(' Swap', ', second weapon set').replace(' Set 3', ', third weapon set');
+const sid = s => 'b-it-' + s.replace(/\W+/g, '-');
+
+function mount(root, ctx) {
+root.classList.add('builds');
+root.innerHTML = '<div class="stack" id="b-main"></div><div id="b-tip" popover role="dialog" aria-label="Item"></div>';
+const $ = id => root.querySelector('#' + id), main = $('b-main');
+let index = null, D = null, B = null, V = null, at_ = 0, tab = 'overview', zoom = 1, sel = null, asked = 0, trees = {}, chosen = store.get('compare') || [];
+const F = { q: '', cls: '', sort: 'damage', only: [], ...store.get('list') };
+let first = null; const got = new Map(), fresh = new Map(); // build -> the mark it was read at: a newer mark means its file changed
+const load = async () => { first ||= ctx.watch(DATA + 'index.json', d => { index = d; if (view === 'list' && $('b-list')) listBody(); }).catch(e => { first = null; throw e; }); await first; };
+const whole = async id => { const now = byId(id).mark, old = fresh.has(id) && fresh.get(id) !== now, d = await ctx.read(`${DATA}builds/${id}.json`, old); fresh.set(id, now); return d; };
+const byId = id => index.builds.find(b => b.id === id);
+const pic = n => { const s = D && safe(D.img[n]); return s ? `<img src="${s}" alt="">` : ''; };
+const icon = b => `<span class="b-pic">${safe(b.pic) ? `<img src="${safe(b.pic)}" alt="">` : ''}</span>`;
+const inTray = (id, v) => chosen.some(c => c === `${id}.${v}`);
+
+/* ---- the list ---- */
+const SORTS = { damage: ['Most damage', v => -dmg(v)], life: ['Most effective life', v => -v.ehp], speed: ['Fastest', v => -(v.speed || 0)], rarity: ['Most rarity', v => -v.rarity], name: ['Name', (v, b) => b.name] };
+const ONLY = { yours: ['Yours', b => b.yours], meets: ['Meets your minimums', b => b.v.some(meets)], one: ['One button on maps', b => /^one\b/i.test(b.buttons || '')], passed: ['Passed its check', b => ['passed', 'conditional'].includes(stateOf(b, b.v[b.main]))], dropped: ['Dropped', b => b.dropped] };
+const shownVersion = b => { const k = F.only.includes('meets') ? b.v.findIndex(meets) : b.main; return k < 0 ? b.main : k; };
+function found() {
+  const words = F.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = index.builds.filter(b => (!!b.dropped === F.only.includes('dropped')) && F.only.every(k => ONLY[k][1](b)) && (!F.cls || b.classes.includes(F.cls)) &&
+    words.every(w => [b.name, b.cls, b.sub, b.skill, b.buttons, ...b.classes, ...b.v.map(v => v.name)].join(' ').toLowerCase().includes(w)));
+  const by = SORTS[F.sort][1];
+  return rows.map(b => [b, shownVersion(b)]).sort(([a, i], [b, j]) => { const x = by(a.v[i], a), y = by(b.v[j], b); return x < y ? -1 : x > y ? 1 : 0; });
+}
+const pace = v => v.speed ? (+v.speed).toFixed(1).replace('.0', '') + ' m/s' : 'unknown';
+const mark = (ok, text) => ok ? `<span class="good">${text}</span>` : text;
+const damage = (b, v) => b.boss_words && v === b.v[b.main] ? E(b.boss_words) : num(dmg(v));
+function row([b, k]) {
+  const v = b.v[k], on = inTray(b.id, k), s = stateOf(b, v), more = b.v.length > 1;
+  return `<article class="card b-row ${on ? 'on' : ''}">${icon(b)}<div class="b-name"><a href="${E(ctx.href('builds', b.id, 'overview', k + 1))}">${E(b.name)}</a><small>${E(b.cls)}${more ? `, ${b.v.length} versions` : ''}</small>${chip(s)}</div>
+<dl class="b-nums"><div><dt>Damage</dt><dd>${mark(LEAST[0][1](v), damage(b, v))}</dd></div><div><dt>Eff. life</dt><dd>${mark(LEAST[1][1](v), num(v.ehp))}</dd></div><div><dt>Speed</dt><dd>${mark(v.speed && LEAST[2][1](v), pace(v))}</dd></div></dl>
+<p>${E(b.dropped || b.buttons || b.sub || '')}</p><button class="btn" data-compare="${E(b.id)}.${k}" aria-pressed="${on}">${on ? 'Chosen to compare' : 'Compare'}</button></article>`;
+}
+function tray() {
+  if (!chosen.length) return '';
+  const names = chosen.map(c => { const i = c.lastIndexOf('.'), b = byId(c.slice(0, i)); return b?.name; }).filter(Boolean);
+  return `<div class="b-tray" role="status"><span>${E(names.join(', '))}</span><span class="row"><button class="btn quiet" data-clear>Clear</button><button class="btn main" data-open-compare ${chosen.length < 2 ? 'disabled' : ''}>${chosen.length < 2 ? 'Choose one more' : `Compare ${chosen.length}`}</button></span></div>`;
+}
+function listBody() {
+  const rows = found();
+  $('b-list').innerHTML = rows.length ? M(rows, row) : `<div class="empty"><p>No build fits these filters.</p><button class="btn" data-reset>Clear the filters</button></div>`;
+  $('b-count').textContent = `${rows.length} build${rows.length === 1 ? '' : 's'}`;
+  $('b-tray').innerHTML = tray();
+  for (const p of root.querySelectorAll('[data-only]')) p.setAttribute('aria-pressed', F.only.includes(p.dataset.only));
+}
+function list() {
+  ctx.title('Builds');
+  const classes = [...new Set(index.builds.flatMap(b => b.classes))].sort();
+  main.innerHTML = `<div class="stack">
+<div class="tools"><input id="b-q" type="search" placeholder="Search builds, skills or classes" aria-label="Search builds" value="${E(F.q)}"><label>Class<select id="b-cls"><option value="">All classes</option>${M(classes, c => `<option ${c === F.cls ? 'selected' : ''}>${E(c)}</option>`)}</select></label><label>Sort by<select id="b-sort">${M(Object.entries(SORTS), ([k, [t]]) => `<option value="${k}" ${k === F.sort ? 'selected' : ''}>${t}</option>`)}</select></label></div>
+<div class="picks" role="group" aria-label="Show only">${M(Object.entries(ONLY), ([k, [t]]) => `<button data-only="${k}" aria-pressed="false">${t}</button>`)}</div>
+<p class="dim"><b id="b-count" role="status"></b>. Green numbers reach your minimum: ${LEAST.slice(0, 3).map(l => l[2]).join(', ')}. Damage is the average on a boss where we have one, else Full DPS.</p></div>
+<div class="grid b-list" id="b-list"></div><div id="b-tray" style="display:contents"></div>
+<details class="dim"><summary>What the labels mean</summary><ul class="stack"><li>${chip('passed')} It passed the final check in Path of Building. No build here has been timed in game.</li><li>${chip('conditional')} It passed, but leans on something nobody has proven. Its page says what.</li><li>${chip('unchecked')} The build changed, or was never checked.</li><li>${chip('failed')} The check found a problem that is still there.</li><li>${chip('dropped')} Withdrawn, or you rejected it. These only show under Dropped.</li></ul></details>`;
+  listBody();
+}
+
+/* ---- one build ---- */
+const called = i => i.r === 'rare' && i.b ? i.b : i.n; // a rare's own name says nothing
+const facts = v => Object.entries(v.facts || {});
+const card = (k, slot, id) => { const i = D.items[k]; return `<article class="item ${E(i.r)}" id="${id}"><header><div><small>${E(slot)}</small><b>${E(i.n)}</b><small>${E(i.b)}</small></div>${pic(i.i)}</header><ul>${M(i.l, l => l === '' ? '</ul><hr><ul>' : `<li class="${E(l[0])}">${E(l[1])}</li>`)}</ul></article>`; };
+function status() {
+  const c = D.build.checks[at_], s = stateOf(B, { state: c.state }), why = B.dropped || B.fault || c.why || '', rests = c.rests || [];
+  const say = { passed: 'It passed the final check in Path of Building.', conditional: 'It passed the final check, but leans on things nobody has proven in game.', unchecked: 'Don’t trust these numbers yet.', failed: 'The final check found a problem.', dropped: 'This build was dropped.' }[s];
+  return `<div class="b-note ${{ passed: 'fine', conditional: '' }[s] ?? 'bad'}"><div class="row">${chip(s)}<b>${say}</b></div>${why ? `<p>${E(why[0].toUpperCase() + why.slice(1))}${/[.!?]$/.test(why) ? '' : '.'}</p>` : ''}${rests.length ? `<details><summary>${s === 'conditional' ? 'What it leans on' : 'What the check found'}</summary><ul>${M(rests, r => `<li>${E(r)}</li>`)}</ul></details>` : ''}${c.receipt ? `<p class="dim">Receipt ${E(c.receipt)}, ${E(c.made)}</p>` : ''}</div>`;
+}
+const FILES = { pob: ['Path of Building', '<button class="btn main" data-get="code">Copy the code</button>'], game: ['In-game planner', ''] };
+const files = () => M(D.has || [], ([kind, name], k) => `<div class="b-file"><div><b>${FILES[kind][0]}</b><small class="dim">${E(name)}</small></div><div class="row" data-file="${k}">${FILES[kind][1]}<button class="btn" data-get="save">Save the file</button></div></div>`);
+async function getFile(k, how, button) {
+  button.disabled = true;
+  try {
+    const { code, name } = (await ctx.read(`${DATA}files/${B.id}.json`, fresh.get(B.id) !== got.get(B.id))).files[k]; got.set(B.id, fresh.get(B.id));
+    if (how === 'code') return await ctx.copy(code, 'Copied. In Path of Building: Import/Export Build, then paste it');
+    const raw = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), data = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).text();
+    const downloads = await window.claude?.use('downloads'); if (!downloads) return ctx.toast('Saving files isn’t possible here. Copy the code instead.');
+    await downloads.save({ filename: name, data }); ctx.toast('Saved');
+  } catch (e) { console.warn(e); if (!/declin|cancel|denied/i.test(e?.code || '')) ctx.toast('That file couldn’t be read. Try again.'); }
+  finally { button.disabled = false; }
+}
+const views = {
+overview() {
+  const s = V.st, b = byId(B.id), v = b.v[at_], c = V.catch ?? B.catch, loop = V.loop ?? B.loop, btn = V.buttons ?? B.buttons, src = V.src.filter(x => x[1] >= s.dps * .005), low = LEAST.filter(([, ok]) => !ok(v));
+  const bad = !['passed', 'conditional'].includes(stateOf(b, v)), box = (h, x) => x ? `<section class="card stack"><h2>${h}</h2>${x}</section>` : '';
+  return `${bad ? status() : ''}
+<div class="b-two"><div class="stack">${box('How it plays', (loop?.length ? `<ol class="b-steps">${M(loop, l => `<li><span>${E(l)}</span></li>`)}</ol>` : '') + (btn ? `<p><span class="dim">Buttons on maps</span><br><b>${E(btn)}</b></p>` : ''))}${box('The catch', c && `<p>${E(c)}</p>`)}</div>
+<div class="stack">${box('Get the files', files())}${bad ? '' : status()}<section class="card stack"><h2>Your minimums</h2><p>${low.length ? `Misses ${low.length} of ${LEAST.length}: ${low.map(([n, , least]) => `${n.toLowerCase()} (${least})`).join(', ')}.` : 'It reaches all of them: 20M damage, 40k effective life, 10 m/s, 100% rarity and capped resistances.'}</p>
+<p class="row"><span>Fire <b>${+s.fire_res}%</b></span><span>Cold <b>${+s.cold_res}%</b></span><span>Lightning <b>${+s.lightning_res}%</b></span><span>Chaos <b>${+s.chaos_res}%</b></span></p>
+${facts(V).length ? `<dl class="b-stats">${M(facts(V).filter(([k]) => !/^(Average on a boss|Travel speed)$/.test(k)), ([k, x]) => `<div><dt>${E(k)}</dt><dd>${E(x)}</dd></div>`)}</dl>` : ''}</section></div></div>
+<div class="b-two">${src.length ? `<div class="stack"><h2>Where the damage comes from</h2>${M(src, x => `<div class="b-bar" style="--w:${Math.min(100, x[1] / s.dps * 100)}%"><span>${E(x[0].replace('Full DoT DPS', 'Damage over time').replace(/^(Best|Full) (.*) DPS$/, '$2'))}${x[2] != 1 ? ` ×${E(x[2])}` : ''}${x[3] ? ` from ${E(x[3])}` : ''}</span><b class="num">${num(x[1])}</b><i></i></div>`)}</div>` : ''}
+<div class="stack"><h2>Stats at level ${+V.lvl}</h2><dl class="b-stats">${M([['Full DPS', num(s.dps)], ['Item rarity', Math.round(s.rarity) + '%'], ['Life', num(s.life)], ['Energy shield', num(s.es)], ['Mana', num(s.mana)], ['Spirit', num(s.spirit)], ['Move speed', (s.move > 0 ? '+' : '') + s.move + '%'], ...(s.crit ? [['Crit chance', Math.round(s.crit) + '%']] : []), ['Strength', num(s.str)], ['Dexterity', num(s.dex)], ['Intelligence', num(s.int)]], ([k, x]) => `<div><dt>${k}</dt><dd>${E(x)}</dd></div>`)}</dl></div></div>
+${B.v.length > 1 ? `<div class="stack b-vers"><h2>Every version</h2><p class="dim">Full DPS, then effective life</p><div>${M(B.v, (x, k) => `<button data-v="${k}" aria-current="${k === at_}"><span>${E(x.name)}</span><span>${num(x.st.dps)}, ${num(x.st.ehp)}</span></button>`)}</div></div>` : ''}
+${V.custom.length ? `<p class="dim">Added by hand in Path of Building: ${E(V.custom.join('; '))}.</p>` : ''}`;
+},
+gear() {
+  const g = V.gear, all = [...Object.values(g), ...V.jewels.map(j => j[0])], used = new Set(DOLL.map(d => d[0])), extra = Object.keys(g).filter(s => !used.has(s)), has = f => all.some(k => D.items[k].l.some(l => l[0] === f));
+  return `<p class="dim">Press a slot to see the item. Every item is also listed.</p><div class="b-gear"><div class="doll">${M(DOLL, ([s, l, c]) => g[s] == null ? `<div class="${c}"><small>${l}</small>empty</div>` : `<button class="${c} ${E(D.items[g[s]].r)}" data-tip="${s}" aria-haspopup="dialog" aria-expanded="false">${pic(D.items[g[s]].i) || `<small>${l}</small>`}<b>${E(called(D.items[g[s]]))}</b></button>`)}${M(extra, s => `<button class="half ${E(D.items[g[s]].r)}" data-tip="${E(s)}" aria-haspopup="dialog" aria-expanded="false"><small>${E(slotName(s))}</small><b>${E(called(D.items[g[s]]))}</b></button>`)}${V.jewels.length ? `<button class="normal wide" data-jewels><b>Jewels: ${V.jewels.reduce((a, j) => a + j[1].length, 0)}</b></button>` : ''}</div>
+<div class="items">${M(Object.keys(g), s => card(g[s], slotName(s), sid(s)))}</div></div>
+${V.jewels.length ? `<div class="stack" id="b-jewels" ><h2>Jewels in the tree</h2><div class="items">${M(V.jewels, j => card(j[0], j[1].length > 1 ? `${j[1].length} of these` : 'Jewel', 'b-jw-' + j[0]))}</div></div>` : ''}
+<div class="dim">${has('u') ? '<p>* Path of Building does not count this line in its numbers.</p>' : ''}${has('b') ? '<p>Dim Bonded lines only work for a Shaman.</p>' : ''}</div>`;
+},
+skills() {const sec=n=>(n<1?n.toFixed(2):n.toFixed(n<10?2:1)).replace(/\.?0+$/,'')+' s',said=new Set();
+const facts=(name,n)=>{const f=[],put=(l,v)=>f.push([l,v]),d=V.src.filter(s=>s[0]===name).reduce((a,s)=>a+s[1],0);
+if(n.trig)put('Cast','By itself');if(n.cast)put('Cast time',sec(n.cast));if(n.attack)put('Attack time',sec(n.attack));if(n.channel)put('Channel time',sec(n.channel));
+if(n.cd)put('Cooldown',sec(n.cd));if(n.reload)put('Reload',sec(n.reload));
+if(n.hit)put(n.minion?'Minion hit':'Average hit',num(n.hit));if(n.dot)put('Damage a second',num(n.dot));if(d&&!said.has(name)){said.add(name);put('In Full DPS',num(d))}
+if(n.crit){put('Crit chance',Math.round(n.crit)+'%');put('Crit damage','x'+n.multi.toFixed(1))}
+M(n.cost||[],([r,c])=>put(r[0]==='%'?'Cost':r+(r.includes('second')?'':' cost'),num(c)+(r[0]==='%'?r:'')));if(n.spirit)put('Spirit held',num(n.spirit));
+if(n.repeats)put('Repeats',+n.repeats.toFixed(1));if(n.proj)put('Projectiles',+n.proj.toFixed(1));if(n.radius)put('Radius',n.radius+' m');if(n.duration)put('Lasts',sec(n.duration));
+if(n.minion_life)put('Minion life',num(n.minion_life));
+return`<dl class="use">${M(f,([l,v])=>`<div><dt>${E(l)}</dt><dd>${E(String(v))}</dd></div>`)}</dl>${n.types&&n.types.length?`<p>Hits for ${n.types.map(([k,v])=>n.types.length>1?`${v}% ${k}`:k).join(', ')} damage.</p>`:''}`};
+return`<div class="items">${M(V.groups,g=>{const nums=new Map(g.num||[]);return`<div class="gem ${g.off?'off':''}">${g.f?'<span class="chip">Counted in Full DPS</span>':''}${g.off?'<span class="chip">Switched off</span>':''}${g.s?`<span class="chip">From ${E(g.s)}</span>`:''}${g.l?`<p class="dim">${E(g.l)}</p>`:''}${M(g.g,x=>{const i=D.gems[x[0]],sup=x[3],now=!sup&&g.now&&g.now[x[0]],n=!sup&&!x[4]&&nums.get(x[0]);if(n)nums.delete(x[0]);const text=now?D.said[now[1]]:[];return`<div class="g ${sup?'':'main'} g${i.c}">${pic(x[0])||'<i></i>'}<div><b>${E(x[0])}</b>${sup?'':` <small>level ${now&&now[0]!==x[1]?`${now[0]} with bonuses (gem ${x[1]})`:x[1]}${x[2]?`, ${x[2]}% quality`:''}</small>`}${x[4]?' <small>(off)</small>':''}${x[5]?'<p>Path of Building does not know this gem.</p>':''}${n?facts(x[0],n):''}${sup&&i.l.length?`<ul>${M(i.l,l=>`<li>${E(l)}</li>`)}</ul>`:i.d?`<p>${E(i.d)}</p>`:''}${text.length?`<details><summary>Gem text at level ${now[0]}</summary><ul>${M(text,l=>`<li>${E(l)}</li>`)}</ul></details>`:''}</div></div>`})}${M([...nums],([k,n])=>`<div class="g main g0"><i></i><div><b>${E(k)}</b>${facts(k,n)}</div></div>`)}</div>`})}</div><div class="dim stack"><p>The numbers are Path of Building's for this version, with gear, passives and supports. An average hit counts crits and the boss's resistances. For a skill you hold down, or one that strikes many times, the time is for one hit or one stage. Gem text is the gem alone at its level.</p><p>Supports are listed under the skill they are linked to.</p></div>`},
+passives() { const P=k=>V.pas.filter(p=>D.nodes[p[0]].k===k),row=p=>{const n=D.nodes[p[0]];return`<button data-node="${p[1]}" aria-pressed="${sel==p[1]}"><b>${E(n.n)}</b>${p[2]?` <span class="dim">weapon set ${p[2]}</span>`:''}${p[3]?' <span class="dim">granted by an item</span>':''}${M(n.l,l=>`<small>${E(l)}</small>`)}</button>`};
+const plain=p=>{const n=D.nodes[p[0]];return`<div><b>${E(n.n)}</b>${M(n.l,l=>`<small>${E(l)}</small>`)}</div>`};
+const at=Object.entries(V.attrs),asc=P('a'),small=P('s'),key=P('k'),no=P('n');
+return`${asc.length?`<div class="stack"><h2>${E(V.asc)}</h2><div class="pas">${M(asc,plain)}${M(small,plain)}</div></div>`:''}
+<div class="stack" id="b-treeblock"><h2>Passive tree, ${V.pts} points</h2><div class="row"><button class="btn icon" data-z="-1" aria-label="Zoom out">−</button><button class="btn icon" data-z="1" aria-label="Zoom in">+</button><span class="dim" id="b-picked">Tap a passive below to find it, or tap the tree.</span></div><div class="treebox" id="b-box"></div>${at.length?`<p class="dim">Attribute passives: ${at.map(([k,v])=>`${v} ${k}`).join(', ')}.</p>`:''}</div>
+${key.length?`<div class="stack"><h2>Keystones</h2><div class="pas">${M(key,row)}</div></div>`:''}
+${no.length?`<div class="stack"><h2>Notables</h2><div class="pas">${M(no,row)}</div></div>`:''}` }
+};
+function pane() {
+  for (const a of root.querySelectorAll('[data-tab]')) { a.toggleAttribute('aria-current', a.dataset.tab === tab); if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); a.href = ctx.href('builds', B.id, a.dataset.tab, at_ + 1); }
+  $('b-pane').innerHTML = views[tab]();
+  if (tab === 'passives') drawTree();
+}
+function versionBar() {
+  V = B.v[at_]; sel = null; zoom = 1;
+  const s = $('b-ver'); if (s) s.value = at_;
+  const [p, n] = [root.querySelector('[data-step="-1"]'), root.querySelector('[data-step="1"]')]; if (p) { p.disabled = !at_; n.disabled = at_ === B.v.length - 1; }
+  $('b-who').textContent = `${V.cls}${V.asc ? ', ' + V.asc : ''}, level ${V.lvl}`;
+  const v = byId(B.id).v[at_]; $('b-chip').innerHTML = chip(stateOf(byId(B.id), v)); $('b-big').innerHTML = `<div><dt>${v.boss ? (v.est ? 'Boss (est.)' : 'On bosses') : 'Full DPS'}</dt><dd>${num(v.boss || v.dps)}</dd></div><div><dt>Eff. life</dt><dd>${num(v.ehp)}</dd></div><div><dt>Speed</dt><dd>${pace(v)}</dd></div>`;
+  const c = $('b-add'), on = inTray(B.id, at_); c.setAttribute('aria-pressed', on); c.textContent = on ? 'Chosen to compare' : 'Compare'; c.dataset.compare = `${B.id}.${at_}`;
+  $('b-tray').innerHTML = tray();
+}
+function build() {
+  const b = byId(B.id);
+  main.innerHTML = `<div class="b-top">${icon(b)}<div><p>${E(B.sub || B.name)}</p><p class="row"><span class="dim" id="b-who"></span><span id="b-chip"></span></p></div><button class="btn" id="b-add" data-compare=""></button></div>
+<div class="b-keep">${B.v.length > 1 ? `<div class="b-ver"><button class="btn" data-step="-1" aria-label="Previous version">‹</button><select id="b-ver" aria-label="Version of the build">${M(B.v, (v, k) => `<option value="${k}">${E(v.name)}</option>`)}</select><button class="btn" data-step="1" aria-label="Next version">›</button></div>` : ''}<dl class="b-big" id="b-big"></dl>
+<nav class="tabs b-tabs" aria-label="Parts of the build">${M(TABS, ([k, t]) => `<a data-tab="${k}" href="#">${t}</a>`)}</nav></div><div class="stack" id="b-pane" style="gap:18px"></div><div id="b-tray" style="display:contents"></div>`;
+}
+
+/* ---- side by side ---- */
+async function compare(keys) {
+  const picks = [];
+  for (const key of keys.slice(0, 3)) { const i = key.lastIndexOf('.'), b = byId(key.slice(0, i)), k = +key.slice(i + 1); if (b?.v[k]) picks.push({ b, k, v: b.v[k], key, full: await whole(b.id) }); }
+  return picks;
+}
+function compared(picks) {
+  ctx.title('Compare builds');
+  const best = (vals, high = true) => { const n = vals.filter(x => typeof x === 'number'); return n.length > 1 && new Set(n).size > 1 ? (high ? Math.max : Math.min)(...n) : null; };
+  const line = (name, get, show = x => E(x)) => { const vals = picks.map(get), top = best(vals); return `<tr><th scope="row">${name}</th>${M(vals, x => `<td class="${top !== null && x === top ? 'best' : ''}">${x == null || x === '' ? '<span class="dim">unknown</span>' : show(x)}</td>`)}</tr>`; };
+  const text = (name, get) => `<tr><th scope="row">${name}</th>${M(picks, p => `<td>${get(p) || '<span class="dim">none</span>'}</td>`)}</tr>`;
+  const V_ = p => p.full.build.v[p.k], item = (p, s) => { const k = V_(p).gear[s]; if (k == null) return ''; const i = p.full.items[k]; return `${E(i.n)}${i.b && i.b !== i.n ? `<br><span class="dim">${E(i.b)}</span>` : ''}`; };
+  const main_ = p => { const g = V_(p).groups.find(g => g.f || g.m); return g ? `<b>${E(g.g[0][0])}</b><br>${g.g.slice(1).map(x => E(x[0])).join('<br>')}` : ''; };
+  main.innerHTML = `${picks.length < 2 ? '<div class="empty"><p>Choose two or three builds in the list with their Compare button.</p></div>' : `<p class="dim">The best number in each row is green.</p>
+<div class="scroll"><table class="b-cmp" style="--n:${picks.length}"><thead><tr><th><span class="dim">Build</span></th>${M(picks, p => `<th scope="col"><a href="${E(ctx.href('builds', p.b.id, 'overview', p.k + 1))}">${E(p.b.name)}</a><div class="dim">${E(p.v.name)}</div><button class="btn" data-drop="${E(p.key)}">Remove</button></th>`)}</tr></thead><tbody>
+${text('Check', p => chip(stateOf(p.b, p.v)))}${text('Class', p => E(`${V_(p).cls}${V_(p).asc ? ', ' + V_(p).asc : ''}`))}
+${line('Damage', p => dmg(p.v), num)}${line('Full DPS', p => p.v.dps, num)}${line('Effective life', p => p.v.ehp, num)}${line('Travel speed', p => p.v.speed ? +p.v.speed : null, x => x.toFixed(1) + ' m/s')}${line('Item rarity', p => Math.round(p.v.rarity), x => x + '%')}${line('Life', p => V_(p).st.life, num)}${line('Energy shield', p => V_(p).st.es, num)}${line('Lowest elemental resistance', p => Math.min(...p.v.res.slice(0, 3)), x => x + '%')}${line('Chaos resistance', p => p.v.res[3], x => x + '%')}
+${text('Your minimums', p => { const low = LEAST.filter(([, ok]) => !ok(p.v)); return low.length ? 'Misses ' + low.map(l => l[0].toLowerCase()).join(', ') : '<span class="good">Reaches all</span>'; })}
+${text('Buttons on maps', p => E(V_(p).buttons ?? p.b.buttons))}${text('The catch', p => E(V_(p).catch ?? p.full.build.catch))}${text('Main skill and supports', main_)}
+<tr class="sec"><th scope="rowgroup" colspan="${picks.length + 1}">Gear</th></tr>${M(DOLL.filter(([s]) => picks.some(p => V_(p).gear[s] != null)), ([s, l]) => text(l + (/^Ring/.test(s) ? s.slice(4) : ''), p => item(p, s)))}</tbody></table></div>`}`;
+}
+
+/* ---- the passive tree ---- */
+const at=new Map;/* tree version -> id -> index */
+function drawTree(center){const box=$('b-box');if(!box)return;const T=trees[V.tree],n=T.n,N=n.length/4;
+if(!at.has(V.tree)){const m=new Map;for(let i=0;i<N;i++)m.set(n[i*4],i);at.set(V.tree,m)}
+const ix=at.get(V.tree),on=new Set(V.alloc.filter(a=>ix.has(a)).map(a=>ix.get(a))),X=i=>n[i*4+1],Y=i=>n[i*4+2],K=i=>n[i*4+3];
+let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const own=new Set(V.granted.map(a=>ix.get(a)));for(const i of on){if(own.has(i))continue;x0=Math.min(x0,X(i));x1=Math.max(x1,X(i));y0=Math.min(y0,Y(i));y1=Math.max(y1,Y(i))}
+const pad=60;x0-=pad;y0-=pad;x1+=pad;y1+=pad;const w=x1-x0,h=y1-y0,fit=Math.min(box.clientWidth/w,box.clientHeight/h),k=fit*zoom,W=Math.max(box.clientWidth,w*k),H=Math.max(box.clientHeight,h*k);
+const vis=i=>X(i)>x0-w&&X(i)<x1+w&&Y(i)>y0-h&&Y(i)<y1+h;
+let dim='',lit='';for(let e=0;e<T.e.length;e+=2){const a=T.e[e],b=T.e[e+1];if(Math.hypot(X(a)-X(b),Y(a)-Y(b))>260)continue;const p=`M${X(a)} ${Y(a)}L${X(b)} ${Y(b)}`;if(on.has(a)&&on.has(b))lit+=p;else if(vis(a)&&vis(b))dim+=p}
+const R=[3.6,7.5,11,8,12],px=Math.max(1,1.1/k);let dots='',big='';for(let i=0;i<N;i++)if(!on.has(i)&&vis(i)&&K(i)!=4){const r=R[K(i)]*.8;dots+=`M${X(i)-r} ${Y(i)}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`}
+const f=Math.max(1,1.7/k/3.6);for(const i of on){const s=n[i*4]==sel;big+=`<circle cx="${X(i)}" cy="${Y(i)}" r="${R[K(i)]*Math.min(f,1.6)*(s?1.5:1)}" fill="${s?'#fff':K(i)==3?'#6fd0ff':K(i)?B.ac:'#e9b95a'}"${s?` stroke="#ff5c5c" stroke-width="${5*px}"`:''}/>`}
+const cx=(x0+x1)/2,cy=(y0+y1)/2,vw=W/k,vh=H/k;
+box.innerHTML=`<svg width="${W}" height="${H}" viewBox="${cx-vw/2} ${cy-vh/2} ${vw} ${vh}" role="img" aria-label="Passive tree with the allocated passives lit"><path d="${dim}" stroke="#3b3240" stroke-width="${1.2*px}" fill="none"/><path d="${dots}" fill="#544a5a"/><path d="${lit}" stroke="#e9b95a" stroke-width="${2.6*px}" fill="none"/>${big}</svg>`;
+box._m={k,ox:cx-vw/2,oy:cy-vh/2,on,X,Y,n};
+const c=sel!=null&&ix.has(+sel)?[X(ix.get(+sel)),Y(ix.get(+sel))]:center||[cx,cy];
+box.scrollLeft=(c[0]-box._m.ox)*k-box.clientWidth/2;box.scrollTop=(c[1]-box._m.oy)*k-box.clientHeight/2}
+const middle=()=>{const b=$('b-box'),m=b._m;return[(b.scrollLeft+b.clientWidth/2)/m.k+m.ox,(b.scrollTop+b.clientHeight/2)/m.k+m.oy]};
+function pick(id, scroll) {
+  sel = id; const p = V.pas.find(p => p[1] == id); if (zoom < 3) zoom = 3; drawTree();
+  for (const b of root.querySelectorAll('[data-node]')) b.setAttribute('aria-pressed', b.dataset.node == id);
+  $('b-picked').textContent = p ? `${D.nodes[p[0]].n}: ${D.nodes[p[0]].l.join('; ')}` : ''; if (scroll) $('b-treeblock').scrollIntoView({ block: 'center' });
+}
+
+/* ---- the item of the pressed slot, beside it: below, above, or over it when neither side has room ---- */
+let tipAt = null, shut = [];
+const tip = $('b-tip');
+tip.addEventListener('beforetoggle', e => { if (e.newState === 'closed' && tipAt) { tipAt.setAttribute('aria-expanded', false); shut = [tipAt, e.timeStamp]; tipAt = null; } });
+addEventListener('scroll', () => tipAt && tip.hidePopover(), { passive: true, capture: false });
+function showTip(b) {
+  if (!tip.showPopover) return $(sid(b.dataset.tip)).scrollIntoView();
+  tip.innerHTML = card(V.gear[b.dataset.tip], slotName(b.dataset.tip), 'b-tipitem') + '<button data-close aria-label="Close">×</button>'; tip.style.maxHeight = 'none'; tip.showPopover(); tipAt = b; b.setAttribute('aria-expanded', true);
+  const r = b.getBoundingClientRect(), gap = 8, below = innerHeight - r.bottom - 2 * gap, above = r.top - 2 * gap, h = tip.offsetHeight, room = Math.max(below, above), max = Math.min(h, room >= Math.min(h, 300) ? room : innerHeight - 2 * gap);
+  tip.style.maxHeight = max + 'px'; tip.style.top = (max <= below ? r.bottom + gap : max <= above ? r.top - gap - max : Math.max(gap, innerHeight - gap - max)) + 'px';
+  tip.style.left = Math.max(10, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, document.documentElement.clientWidth - 10 - tip.offsetWidth)) + 'px';
+}
+
+/* ---- what the owner presses ---- */
+const saveList = () => store.set('list', { cls: F.cls, sort: F.sort, only: F.only });
+function toggle(key) {
+  if (chosen.includes(key)) chosen = chosen.filter(c => c !== key);
+  else if (chosen.length === 3) return ctx.toast('You can compare three builds at a time. Take one off first.');
+  else chosen = [...chosen, key];
+  store.set('compare', chosen);
+}
+const again = () => { if (view === 'list') listBody(); else if (view === 'build') versionBar_(); };
+const versionBar_ = () => { const z = [sel, zoom]; versionBar(); [sel, zoom] = z; };
+let view = '';
+root.addEventListener('click', e => {
+  const t = e.target.closest('button,#b-box'); if (!t || !root.contains(t)) return; const d = t.dataset;
+  if (d.compare) { toggle(d.compare); again(); if (view === 'list') root.querySelector(`[data-compare="${CSS.escape(d.compare)}"]`)?.focus({ preventScroll: true }); }
+  else if ('clear' in d) { const was = chosen; chosen = []; store.set('compare', chosen); again(); ctx.toast('Nothing chosen to compare now.', () => { chosen = was; store.set('compare', was); again(); }); }
+  else if ('openCompare' in d) ctx.go('builds', 'compare', ...chosen);
+  else if (d.drop) { chosen = chosen.filter(c => c !== d.drop); store.set('compare', chosen); ctx.go('builds', 'compare', ...route_.slice(1).filter(k => k !== d.drop)); }
+  else if (d.only) { F.only = F.only.includes(d.only) ? F.only.filter(k => k !== d.only) : [...F.only, d.only]; saveList(); listBody(); }
+  else if ('reset' in d) { Object.assign(F, { q: '', cls: '', only: [] }); saveList(); list(); }
+  else if ('retry' in d) route(route_);
+  else if (d.get) getFile(+t.closest('[data-file]').dataset.file, d.get, t);
+  else if (d.step) ctx.go('builds', B.id, tab, at_ + 1 + +d.step);
+  else if (d.v) { ctx.go('builds', B.id, tab, +d.v + 1); scrollTo({ top: 0 }); }
+  else if (d.tip) { if (!(shut[0] === t && e.timeStamp - shut[1] < 400)) showTip(t); }
+  else if ('close' in d) tip.hidePopover();
+  else if ('jewels' in d) $('b-jewels').scrollIntoView({ behavior: 'smooth' });
+  else if (d.node) pick(+d.node, true);
+  else if (d.z) { const c = middle(); zoom = Math.min(8, Math.max(1, zoom * (d.z > 0 ? 1.6 : 1 / 1.6))); const s = sel; sel = null; drawTree(c); sel = s; }
+  else if (t.id === 'b-box') { const r = t.getBoundingClientRect(), m = t._m, x = (e.clientX - r.left + t.scrollLeft) / m.k + m.ox, y = (e.clientY - r.top + t.scrollTop) / m.k + m.oy; let best = null, bd = (26 / m.k) ** 2; for (const p of V.pas) { const i = at.get(V.tree).get(p[1]); if (i == null) continue; const q = (m.X(i) - x) ** 2 + (m.Y(i) - y) ** 2; if (q < bd) { bd = q; best = p[1]; } } if (best != null) pick(best); }
+});
+root.addEventListener('input', e => { if (e.target.id === 'b-q') { F.q = e.target.value; listBody(); } });
+root.addEventListener('change', e => { const t = e.target; if (t.id === 'b-cls') F.cls = t.value; else if (t.id === 'b-sort') F.sort = t.value; else { if (t.id === 'b-ver') ctx.go('builds', B.id, tab, +t.value + 1); return; } saveList(); listBody(); });
+let wide = innerWidth; addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; if (tab === 'passives' && $('b-box')) drawTree(); } });
+
+/* ---- addresses: [], [build, tab, version] or ["compare", "build.version", ...] ---- */
+let route_ = [];
+async function route(parts = []) {
+  route_ = parts; const mine = ++asked, late = () => mine !== asked;
+  if (tipAt) tip.hidePopover();
+  try {
+    if (!index) { main.innerHTML = '<div class="skeleton" style="height:320px" aria-label="Loading your builds"></div>'; }
+    await load(); if (late()) return;
+    const [id, t, n] = parts;
+    if (!id) { view = 'list'; B = null; return list(); }
+    if (id === 'compare') { view = 'compare'; B = null; const picks = await compare(parts.slice(1)); if (!late()) { chosen = picks.map(p => p.key); store.set('compare', chosen); compared(picks); } return; }
+    const b = byId(id);
+    if (!b) { view = 'none'; main.innerHTML = `<div class="empty"><p>There is no build at this address.</p><a class="btn main" href="${E(ctx.href('builds'))}">All builds</a></div>`; return; }
+    const same = view === 'build' && B?.id === id;
+    if (!same) main.innerHTML = '<div class="skeleton" style="height:320px" aria-label="Loading the build"></div>';
+    const full = await whole(id); if (late()) return;
+    const next = +n >= 1 && +n <= full.build.v.length ? +n - 1 : full.build.main, wants = TABS.some(([k]) => k === t) ? t : 'overview', version = full.build.v[next].tree;
+    if (wants === 'passives' && !trees[version]) { const x = await ctx.read(`${DATA}trees/${version}.json`); if (late()) return; trees[version] = x; }
+    const moved = same && tab !== wants;
+    D = full; B = D.build; view = 'build'; at_ = next; tab = wants; ctx.title(B.name);
+    if (!same) build(); versionBar(); pane();
+    if (moved) { const bar = root.querySelector('.b-keep'), top = parseFloat(getComputedStyle(bar).top) || 0; if (bar.getBoundingClientRect().top <= top + 1) $('b-pane').scrollIntoView({ behavior: 'instant' }); }
+  } catch (e) {
+    if (late()) return; console.error(e); view = 'error';
+    main.innerHTML = `<div class="empty"><p>Your builds couldn’t be read just now.</p><button class="btn main" data-retry>Try again</button></div>`;
+  }
+}
+const best = b => b.v[b.main];
+return {
+  route,
+  search: () => (index?.builds || []).filter(b => !b.dropped).map(b => ({ title: b.name, sub: `${b.cls}, ${damage(b, best(b))} damage`, parts: ['builds', b.id] })),
+  home: () => { load().catch(() => { }); return ''; },
+};
+}
+window.Views = window.Views || {};
+window.Views.builds = { mount };
+})();

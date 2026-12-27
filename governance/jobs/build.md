@@ -29,6 +29,7 @@
 | `python tools/affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
 | `python tools/ingame_build.py` | The in-game file | Shows no jewels |
 | `python tools/shopping_list.py`, `build_view.py` | Trade links, page | Need a receipt or `--unchecked "<why>"` |
+| `python tools/build_data.py` | Builds page data | `finish` runs it |
 
 `finish` runs the checks.
 
@@ -56,7 +57,7 @@
 - **A helper agent** only in the background.
 - **One in-game file per build**, first stage to finished version, no side variants. Keep a name already loaded.
 - **Finished build:** the PoB dev file, its `.build` file, the shopping list, and its entry in the owner's
-  `build-gallery/gallery.json`, if there is one (published over the same page).
+  `build-gallery/gallery.json`, if there is one.
 
 ## Save what you learned (in the same turn)
 

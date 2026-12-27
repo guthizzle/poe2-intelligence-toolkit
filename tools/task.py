@@ -460,8 +460,20 @@ def finish(a, argv: list[str]) -> int:
         print("CONDITIONAL. Say so beside the result. Without proof it rests on:")
         for f in lean:
             print(f"  {f['id'].split('@')[0]}{' [' + f['loadout'] + ']' if f['loadout'] else ''}: without it {sources.amount(f.get('rests'))}")
+    if a.kind == "build":
+        show_build(file)
     print(receipt.line(body))
     return 0 if body["ok"] else 1
+
+
+def show_build(file: Path) -> None:
+    """The owner's builds page reads what this writes. The check is done by now, so nothing here may fail it."""
+    try:
+        import build_data
+        if done := build_data.refresh(file):
+            print(f"On the builds page: {', '.join(done)}")
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        print(f"note: the builds page still shows the old numbers ({type(e).__name__}: {e}). Run: python tools/build_data.py", file=sys.stderr)
 
 
 def report(body: dict) -> None:
