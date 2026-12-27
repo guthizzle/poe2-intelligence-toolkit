@@ -194,11 +194,8 @@ const some = (n, one, more = one + 's') => `${n} ${n === 1 ? one : more}`;
 const KIND = ['Passive', 'Notable', 'Keystone', 'Jewel socket', '', 'Ascendancy', '', 'Campaign reward'], COLOURS = ['', 'red', 'green', 'blue'];
 function tellNode(n, pinned) {
   const j = V.jewels.find(j => j[1].includes(n.id)), item = j && D.items[j[0]];
-  const from = [n.asc ? `${KIND[n.kind]}, ${n.asc}` : KIND[n.kind], n.set ? `weapon set ${n.set}` : '', n.granted ? 'given by an item' : ''].filter(Boolean).join(', ');
-  return `<header><b>${E(item ? item.n : n.name)}</b><small>${E(from)}</small></header>${M(n.lines, l => `<p>${E(l)}</p>`)}${item ? `<ul>${M(item.l.filter(l => l), l => `<li>${E(l[1])}</li>`)}</ul>` : ''}
-${n.options.length ? `<ul>${M(n.options, ([name, lines]) => `<li><b>${E(name)}</b>${lines.length ? ': ' + E(lines.join('; ')) : ''}</li>`)}</ul>` : ''}${n.oils ? `<small>Anoint: ${E(n.oils.join(', '))}</small>` : ''}
-${n.choose.length ? `<div class="row">${M(n.choose, ([name, on]) => `<button class="btn" data-choose="${E(name)}" data-of="${n.id}" aria-pressed="${on}">${E(name)}</button>`)}</div>` : ''}
-${n.plan && !n.fixed ? `<small class="b-do">${n.taken ? (n.loses > 1 ? `Press to take out ${n.loses} passives` : 'Press to take it out') : n.reach ? (n.cost ? `Press to take it: ${some(n.cost, 'point')}` : 'Press to take it') : 'It can’t be reached'}</small>` : ''}${pinned ? '<button class="b-shut" data-tree="shut" aria-label="Close">×</button>' : ''}`;
+  return `<header><b>${E(item ? item.n : n.name)}</b></header>${M(n.lines, l => `<p>${E(l)}</p>`)}${item ? M(item.l.filter(l => l), l => `<p>${E(l[1])}</p>`) : ''}
+${n.choose.length ? `<div class="row">${M(n.choose, ([name, on]) => `<button class="btn" data-choose="${E(name)}" data-of="${n.id}" aria-pressed="${on}">${E(name)}</button>`)}</div>` : ''}${pinned ? '<button class="b-shut" data-tree="shut" aria-label="Close">×</button>' : ''}`;
 }
 function planned(s) { // after each change of points
   if (!B || !$('b-points')) return; const changed = s.added.length + s.cut.length, bar = $('b-plan'); savePlan(s);

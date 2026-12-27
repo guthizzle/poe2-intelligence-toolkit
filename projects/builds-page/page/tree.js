@@ -185,6 +185,14 @@ function state() { const c = [...taken.keys()].filter(counted), id = l => l.map(
 const clamp = () => { cam.s = Math.min(MAX, Math.max(least, cam.s)); const w = 24600; cam.x = Math.max(-w, Math.min(w, cam.x)); cam.y = Math.max(-w, Math.min(w, cam.y)); };
 const place = (x, y) => [(x - cam.x) * cam.s + W / 2, (y - cam.y) * cam.s + H / 2], back = (px, py) => [(px - W / 2) / cam.s + cam.x, (py - H / 2) / cam.s + cam.y];
 function zoomAt(f, px = W / 2, py = H / 2) { const [x, y] = back(px, py); cam.s *= f; clamp(); cam.x = x - (px - W / 2) / cam.s; cam.y = y - (py - H / 2) / cam.s; clamp(); moved(); }
+// the wheel: runs to its goal in about a tenth of a second round the pointer, and ends exactly there
+let goal = null;
+function glide(f, px, py) { const from = goal ? goal.left : 0, idle = !goal; goal = { left: from + Math.log(f), px, py, t: idle ? performance.now() : goal.t }; if (idle) requestAnimationFrame(slide); }
+function slide(now) {
+  if (!goal) return; const step = Math.abs(goal.left) < .004 ? goal.left : goal.left * (1 - Math.exp(-Math.max(now - goal.t, 4) / 35)), was = cam.s;
+  goal.left -= step; goal.t = now; zoomAt(Math.exp(step), goal.px, goal.py); if (goal.left && cam.s !== was) return requestAnimationFrame(slide);
+  const { px, py } = goal; goal = null; if (!down.size && base_) point(find(px, py, 3));
+}
 function moved() { if (!tip.hidden) spot(); draw(); }
 function fit() { if (!d || !W) return; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [i, t] of taken) { const n = d.nodes[i]; if (t.granted || n[ASC] || n[KIND] === REWARD) continue; x0 = Math.min(x0, n[X]); x1 = Math.max(x1, n[X]); y0 = Math.min(y0, n[Y]); y1 = Math.max(y1, n[Y]); }
   if (x0 > x1) { x0 = y0 = -4000; x1 = y1 = 4000; } if (want.home) { x0 = Math.min(x0, -1500); y0 = Math.min(y0, -1500); x1 = Math.max(x1, 1500); y1 = Math.max(y1, 1500); } const m = 500; cam = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: Math.min(W / (x1 - x0 + 2 * m), H / (y1 - y0 + 2 * m)) }; clamp(); moved(); }
@@ -204,14 +212,14 @@ function press(i, told) { sel = i; if (plan && i >= 0 && !told) toggle(i); if (P
 
 const down = new Map(); let far = 0, gap = 0, mid = null, box = null;
 const here = e => { box ||= canvas.getBoundingClientRect(); return [e.clientX - box.left, e.clientY - box.top]; };
-canvas.addEventListener('pointerdown', e => { if (e.button) return; box = null; down.set(e.pointerId, here(e)); far = down.size > 1 ? 99 : 0; gap = 0; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', e => { if (e.button) return; goal = null; box = null; down.set(e.pointerId, here(e)); far = down.size > 1 ? 99 : 0; gap = 0; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => { if (!d || !base_) return; const old = down.get(e.pointerId); if (!old) { if (e.pointerType !== 'touch') { box = null; point(find(...here(e), 3)); } return; }
   const now = here(e); down.set(e.pointerId, now);
   if (down.size === 1) { const dx = now[0] - old[0], dy = now[1] - old[1]; far += Math.hypot(dx, dy); if (far > 5) { cam.x -= dx / cam.s; cam.y -= dy / cam.s; clamp(); if (hover >= 0) point(-1); moved(); } }
   else { const [a, b] = [...down.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; if (gap) { cam.x -= (mx - mid[0]) / cam.s; cam.y -= (my - mid[1]) / cam.s; zoomAt(g / gap, mx, my); } gap = g; mid = [mx, my]; } });
 const up = e => { const at = down.get(e.pointerId); down.delete(e.pointerId); gap = 0; if (at && e.type === 'pointerup' && far <= 5 && base_) press(find(...at, e.pointerType === 'touch' ? 14 : 3)); else if (down.size) far = 99; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', () => point(-1));
-canvas.addEventListener('wheel', e => { e.preventDefault(); box = null; zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 33 : 1) * (e.ctrlKey ? .01 : .0018)), ...here(e)); if (!down.size && base_) point(find(...here(e), 3)); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); box = null; glide(Math.exp(-e.deltaY * (e.deltaMode ? 33 : 1) * (e.ctrlKey ? .01 : .0018)), ...here(e)); }, { passive: false });
 canvas.addEventListener('keydown', e => { const m = 80 / cam.s, k = { ArrowLeft: [-m, 0], ArrowRight: [m, 0], ArrowUp: [0, -m], ArrowDown: [0, m] }[e.key]; if (k) { cam.x += k[0]; cam.y += k[1]; clamp(); moved(); } else if (e.key === '+' || e.key === '=') zoomAt(1.3); else if (e.key === '-') zoomAt(1 / 1.3); else if (e.key === '0') fit(); else if (e.key === 'Escape' && sel >= 0) press(-1); else return; e.preventDefault(); e.stopPropagation(); });
 
 /* ---- what the page calls ---- */
