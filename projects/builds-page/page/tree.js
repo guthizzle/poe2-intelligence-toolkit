@@ -4,8 +4,8 @@
 const [SMALL, NOTABLE, KEYSTONE, SOCKET, START, ASC_START, PAINTING, REWARD] = [0, 1, 2, 3, 4, 5, 6, 7];
 const [ID, X, Y, KIND, ASC, ICON, NAME, LINES, MORE] = [0, 1, 2, 3, 4, 5, 6, 7, 8]; // the columns of a passive in the data
 const ICON_HALF = [37, 54, 82, 76, 0, 0, 0, 72], FRAME_HALF = [54, 80, 120, 76, 0, 50, 0, 80]; // half widths on the tree, as the game has them
-const GOLD = [255, 190, 92], WHITE = [255, 255, 255], FOUND = [96, 220, 255], NEW = [96, 200, 255], GONE = [255, 74, 60];
-const SETS = [null, [255, 112, 96], [120, 236, 120], [90, 170, 255]]; // weapon sets, in Path of Building's colours
+const WHITE = [255, 255, 255], FOUND = [96, 220, 255], NEW = [96, 200, 255], GONE = [255, 74, 60];
+const SETS = [null, [221, 0, 34], [51, 255, 119], [64, 160, 255]]; // weapon sets, in Path of Building's colours
 const MAX = 1.1, STRIPS = ['Character', 'CharacterAscendancy', 'CharacterPlanned'], STATES = ['Normal', 'Intermediate', 'Active'];
 const key = name => name.toLowerCase().replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
 
@@ -43,7 +43,7 @@ function painter(canvas, lost) {
   const program = ([v, f]) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); }
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw Error(gl.getProgramInfoLog(p)); const u = {}; for (const n of ['cam', 'view', 'zoom', 'turn', 'dim', 'least']) u[n] = gl.getUniformLocation(p, n); return { p, u }; };
   const quad = program(QUAD), line = program(LINE), art = new Map(), stores = new Map();
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(8 / 255, 11 / 255, 16 / 255, 1);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(8 / 255, 12 / 255, 17 / 255, 1);
   const texture = (name, put, mips) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); put(); for (const s of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, s, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); if (mips) gl.generateMipmap(gl.TEXTURE_2D); art.set(name, t); };
   const store = (name, bytes) => { let s = stores.get(name); if (!s) stores.set(name, s = { b: gl.createBuffer(), n: 0 }); gl.bindBuffer(gl.ARRAY_BUFFER, s.b); gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.DYNAMIC_DRAW); };
@@ -89,10 +89,10 @@ function paint() {
   dirty = false; if (!P || !d || !W || P.gl.isContextLost()) return; const t = performance.now(), quiet = hits ? .38 : 1;
   P.start(cam, canvas.width, canvas.height, ratio);
   if (base_) {
-    P.quads('middle', want.portrait, 0, 1, quiet); P.quads('middle', 'ring', 1, 1, quiet); P.quads('middle', 'ring', 2, 1, quiet, want.angle);
+    P.quads('middle', want.portrait, 0, 1, quiet); P.quads('middle', 'ring', 2, 1, quiet, want.angle); P.quads('middle', 'ring', 1, 1, quiet);
     for (const [s, from, n] of base_.back) P.quads('back', s, from, n, quiet);
     for (const [s, from, n] of glows_.runs) P.quads('glows', s, from, n, quiet);
-    P.lines('base', baseLines, 2.2, quiet * 1.5); P.lines('lit', litLines, 3.4, quiet); P.lines('over', overLines, 3.4);
+    P.lines('base', baseLines, 1.3, quiet); P.lines('lit', litLines, 2.4, quiet); P.lines('over', overLines, 3.4);
     for (const [s, from, n] of base_.runs) P.quads('nodes', s, from, n, quiet);
     for (const [s, from, n] of lit_.runs) P.quads('taken', s, from, n, quiet);
     for (const [s, from, n] of over_.runs) P.quads('top', s, from, n);
@@ -133,10 +133,10 @@ function ground() {
   on_ = on; if (same && base_) return;
   shown = []; cells = new Map(); const back = new Quads(), nodes = new Quads(), lines = [];
   for (let i = 0; i < N; i++) if (on[i]) { const n = d.nodes[i];
-    if (n[KIND] === PAINTING) { if (!n[MORE].need) glow(back, i, .16); continue; }
-    if (n[MORE].g != null && n[KIND] === KEYSTONE) glow(back, i, .12);
+    if (n[KIND] === PAINTING) { glow(back, i, .15); continue; }
+    glow(back, i, .15);
     if (n[KIND] !== ASC_START) { shown.push(i); const c = Math.floor(n[X] / 300) * 1e4 + Math.floor(n[Y] / 300); cells.has(c) ? cells.get(c).push(i) : cells.set(c, [i]); }
-    put(nodes, i, 0, { grey: .4, shade: 190 }); }
+    put(nodes, i, 0, { shade: 128 }); }
   for (const l of d.links) if (!l[2] && on[l[0]] && on[l[1]]) ribbon(lines, d, l, art(l) * 3, WHITE);
   P.store('back', back.pack()); P.store('nodes', nodes.pack()); P.store('base', packLines(lines)); base_ = { back: back.runs, runs: nodes.runs }; baseLines = lines.length / 7;
 }
@@ -144,7 +144,7 @@ const dressAll = () => { dressed = 'new'; look = d.nodes.map((n, i) => !n[ASC] |
 /* what is taken, over it */
 function scene() {
   ground(); const glows = new Quads(), lit = new Quads(), lines = [];
-  for (const [i, t] of taken) { if (!on_[i]) continue; glow(glows, i, 1); const c = SETS[t.set]; put(lit, i, 2, { halo: c || GOLD, strong: c ? .95 : .6, tint: c ? c.map(v => Math.min(255, v + 60)) : WHITE, min: 3.6 }); }
+  for (const [i, t] of taken) { if (!on_[i]) continue; glow(glows, i, 1); const c = SETS[t.set]; put(lit, i, 2, { tint: c && !d.nodes[i][ASC] ? c : WHITE, min: 3.6 }); }
   for (const l of d.links) if (!l[2] && linked(l[0], l[1]) && on_[l[0]] && on_[l[1]]) { const c = SETS[taken.get(l[0]).set || taken.get(l[1]).set]; ribbon(lines, d, l, art(l) * 3 + 2, c || WHITE); }
   P.store('glows', glows.pack()); P.store('taken', lit.pack()); P.store('lit', packLines(lines)); glows_ = glows; lit_ = lit; litLines = lines.length / 7; top();
 }
@@ -193,12 +193,13 @@ function slide(now) {
   goal.left -= step; goal.t = now; zoomAt(Math.exp(step), goal.px, goal.py); if (goal.left && cam.s !== was) return requestAnimationFrame(slide);
   const { px, py } = goal; goal = null; if (!down.size && base_) point(find(px, py, 3));
 }
-function moved() { if (!tip.hidden) spot(); draw(); }
+let whole = false; // the view still shows the whole build, so a new size shows it again
+function moved() { whole = false; if (!tip.hidden) spot(); draw(); }
 function fit() { if (!d || !W) return; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [i, t] of taken) { const n = d.nodes[i]; if (t.granted || n[ASC] || n[KIND] === REWARD) continue; x0 = Math.min(x0, n[X]); x1 = Math.max(x1, n[X]); y0 = Math.min(y0, n[Y]); y1 = Math.max(y1, n[Y]); }
-  if (x0 > x1) { x0 = y0 = -4000; x1 = y1 = 4000; } if (want.home) { x0 = Math.min(x0, -1500); y0 = Math.min(y0, -1500); x1 = Math.max(x1, 1500); y1 = Math.max(y1, 1500); } const m = 500; cam = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: Math.min(W / (x1 - x0 + 2 * m), H / (y1 - y0 + 2 * m)) }; clamp(); moved(); }
+  if (x0 > x1) { x0 = y0 = -4000; x1 = y1 = 4000; } if (want.home) { x0 = Math.min(x0, -1500); y0 = Math.min(y0, -1500); x1 = Math.max(x1, 1500); y1 = Math.max(y1, 1500); } const m = 500; cam = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: Math.min(W / (x1 - x0 + 2 * m), H / (y1 - y0 + 2 * m)) }; clamp(); moved(); whole = true; }
 function find(px, py, slack) { const [x, y] = back(px, py); let best = -1, near = 1e9; const r = Math.ceil((120 + slack / cam.s) / 300), cx = Math.floor(x / 300), cy = Math.floor(y / 300);
   if (r < 12) for (let a = cx - r; a <= cx + r; a++) for (let b = cy - r; b <= cy + r; b++) for (const i of cells.get(a * 1e4 + b) || []) { const n = d.nodes[i], far = Math.hypot(n[X] - x, n[Y] - y) - frameHalf(n) * .92; if (far * cam.s < slack && far < near) { near = far; best = i; } } return best; }
-const size = new ResizeObserver(([e]) => { const first = !W, w = e.contentRect.width, h = e.contentRect.height; if (!w || !h) return; W = w; H = h; ratio = Math.min(2, devicePixelRatio || 1); canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); least = Math.min(w, h) / 40000; if (first && base_) fit(); dirty = true; paint(); }); size.observe(el);
+const size = new ResizeObserver(([e]) => { const first = !W, w = e.contentRect.width, h = e.contentRect.height; if (!w || !h) return; W = w; H = h; ratio = Math.min(2, devicePixelRatio || 1); canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); least = Math.min(w, h) / 40000; if ((first || whole) && base_) fit(); dirty = true; paint(); }); size.observe(el);
 
 /* the tip: beside the passive, or at the foot of the tree on a touch screen */
 let tw = 0, th = 0, tipOf = -1; const docked = () => touch.matches || W < 560;

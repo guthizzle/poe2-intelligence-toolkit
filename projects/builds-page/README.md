@@ -24,6 +24,8 @@ Addresses: `#builds`, `#builds--<build>--<overview, gear, skills or passives>--<
 
 - Numbers, gear, skills and passives come from PoB. The state (Checked, Conditional, Not checked, Failed) comes from the build's receipt.
 - The tree and its art come from `python tools/tree_art.py`, which packs the pinned Path of Building's into `app/tree/` in the private folder. `projects/app/gather.py` puts them beside the page.
+  It is drawn by Path of Building's rules (`PassiveTreeView.lua`): untaken icons at half brightness, paintings at 15% until taken, weapon sets in its colours. Only lines and
+  taken passives keep a least width when zoomed out. The ascendancy sits in the middle, as in the game.
   The art is the game's own, so it never goes into Git. A build opens about 4 MB of it.
 - A plan made on the tree is kept in that browser only, per build and version.
 - Words, the average on a boss, buttons and travel speed come from `build-gallery/gallery.json` (format: `python tools/build_view.py --help`).

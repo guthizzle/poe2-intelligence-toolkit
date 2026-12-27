@@ -169,6 +169,7 @@ def text(line: str) -> str:
 
 
 def build(folder: Path, out: Path) -> dict:
+    from PIL import Image
     tree = json.loads((folder / "tree.json").read_text(encoding="utf-8"))
     sprites, version = Sprites(folder, tree), folder.name
     nodes, groups, k = list(tree["nodes"].values()), tree["groups"], tree["constants"]
@@ -267,7 +268,7 @@ def build(folder: Path, out: Path) -> dict:
     for art in ("Character", "CharacterAscendancy", "CharacterPlanned"):
         for state in ("Normal", "Intermediate", "Active"):
             image = sprites.get(f"{art}LineConnector{state}")
-            column = image.crop((image.width // 2, 0, image.width // 2 + 1, image.height))
+            column = image.resize((1, image.height), Image.BOX)  # it is the same all along, but for a grain
             strips[art + state] = [v for p in range(column.height) for v in column.getpixel((0, p))]
 
     out.mkdir(parents=True, exist_ok=True)

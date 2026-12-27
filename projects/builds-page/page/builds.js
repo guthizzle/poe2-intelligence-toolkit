@@ -215,7 +215,7 @@ function showTree() {
 }
 const hits = () => { const f = $('b-find'), b = $('b-hits'); if (!f) return; const n = tree.search(f.value); b.hidden = n === null; b.disabled = !n; b.textContent = n ? `${n} found, next` : 'None found'; };
 const TREE = { in: () => tree.zoom(1.5), out: () => tree.zoom(1 / 1.5), fit: () => tree.fit(), next: () => tree.next(), undo: () => tree.undo(), reset: () => tree.reset(), shut: () => tree.close(), plan: b => tree.plan(b.getAttribute('aria-pressed') !== 'true'), full: () => full(!$('b-tree').classList.contains('full')) };
-function full(on) { const t = $('b-tree'), b = root.querySelector('[data-tree=full]'); if (!t) return; t.classList.toggle('full', on); document.documentElement.classList.toggle('b-still', on); b.title = on ? 'Leave full screen' : 'Full screen'; b.setAttribute('aria-label', b.title); }
+function full(on) { const t = $('b-tree'), b = root.querySelector('[data-tree=full]'); if (!t) return; t.classList.toggle('full', on); document.documentElement.classList.toggle('b-still', on); b.title = on ? 'Leave full screen' : 'Full screen'; b.setAttribute('aria-label', b.title); b.querySelector('path').setAttribute('d', on ? 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5' : 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'); }
 root.addEventListener('keydown', e => { if (e.key === 'Escape' && $('b-tree')?.classList.contains('full')) full(false); else if (e.key === 'Enter' && e.target.id === 'b-find') tree.next(); });
 
 /* ---- the item of the pressed slot, beside it: below, above, or over it when neither side has room ---- */
