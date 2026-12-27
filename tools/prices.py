@@ -270,9 +270,9 @@ class Book:
     def rate(self, unit: str) -> float:
         return 1.0 if unit == "d" else self.rows[UNITS[unit].lower()]["divine"]
 
-    def rate_at(self, key: str, t: datetime) -> float:
-        """Divines for one of a currency at the saved moment nearest to t."""
-        return min(self.series(key), key=lambda o: abs(o[0] - t))[1]
+    def rate_at(self, key: str, t: datetime) -> float | None:
+        """Divines for one of a currency at the saved moment nearest to t. None when this copy has no price of it."""
+        return min(self.series(key), key=lambda o: abs(o[0] - t), default=(None, None))[1]
 
     def asks(self, row: dict) -> list[float]:
         return sorted(float(x[:-1]) * self.rate(x[-1]) for x in row["asks"])
@@ -310,6 +310,8 @@ class Book:
         rates = {"d": 1.0}
         for unit in {x[-1] for x in row["asks"]} - {"d"}:
             rates[unit] = self.rate_at(UNITS[unit], row["time"])
+        if None in rates.values():
+            return None
         asks = sorted(float(x[:-1]) * rates[x[-1]] for x in row["asks"])
         if not asks:
             return None

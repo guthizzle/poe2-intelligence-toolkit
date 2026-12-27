@@ -1,7 +1,7 @@
 ---
 id: "0034"
 title: A Firefox add-on saves the listings the owner looks at
-summary: Listings the owner sees in Firefox are saved once each, with price history and no seller names; it sends nothing.
+summary: Listings and own sales the owner sees in Firefox are saved once each, with price history and no names; it sends nothing.
 status: working
 date: 2026-12-26
 ---
@@ -15,6 +15,8 @@ asked for a Firefox add-on that saves each with its price and time listed, witho
 
 - The add-on reads the replies to the page's own requests and passes them on unchanged. It makes no request, click or scroll.
 - One entry per listing id. A new price or a changed item is history under that id; an unchanged one is noted at most once a day.
+- The owner's own sales page is saved the same way (asked for on 2026-12-27), without buyers. The same item at the same time is one sale,
+  whether browsing or a visit read it; an item sold twice is two sales.
 - Firefox starts `tools/browsed.py` itself (native messaging): no open port, no key in the add-on, nothing to start with Windows.
 - Seller names and searches are never stored. The owner's own listings are left out, since their asks are no evidence.
 - These requests stay out of the trade ledger, which would book them to an open visit. The site's own count, read on each visit, has them.

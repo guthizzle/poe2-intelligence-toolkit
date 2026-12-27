@@ -1,8 +1,9 @@
 // Copies the listings the trade page has just loaded for its reader and hands them to tools/browsed.py on this computer.
-// It makes no request of its own: it reads the replies to the page's requests and passes them on unchanged. Seller names are used
-// only to leave out the reader's own listings, in memory, and are never stored or handed on.
+// The reader's own sales page is saved the same way, without the buyers. It makes no request of its own: it reads the replies to the
+// page's requests and passes them on unchanged. Seller names are used only to leave out the reader's own listings, in memory, and are
+// never stored or handed on.
 const HOST = "poe2_toolkit_listings";
-const ITEM = ["name", "typeLine", "baseType", "rarity", "ilvl", "league", "corrupted", "sockets", "properties", "extended",
+const ITEM = ["name", "frameType", "typeLine", "baseType", "rarity", "ilvl", "league", "corrupted", "sockets", "properties", "extended",
   "fracturedMods", "explicitMods", "desecratedMods", "craftedMods", "implicitMods", "enchantMods", "runeMods",
   "bondedMods", "veiledMods", "utilityMods", "identified", "duplicated", "split", "doubleCorrupted", "sanctified", "unmodifiable", "mutated", "desecrated",
   "forgemarked", "requirements", "grantedSkills", "gemSockets", "socketedItems", "stackSize", "additionalProperties"];
@@ -13,7 +14,7 @@ let account = null;            // null: not known yet, "": signed out
 let held = [];                 // listings that wait for that answer, in memory only
 let queue = Promise.resolve(); // changes to storage, one after the other
 let port = null, sending = null;
-const state = { saved: 0, seen: 0, unreadable: 0, own: 0, error: "" };
+const state = { saved: 0, sales: 0, seen: 0, unreadable: 0, own: 0, error: "" };
 
 const same = (name) => (name || "").toLowerCase().replace(/-(\d+)$/, "#$1");
 // The page may name the account without the number that sellers' names end in.
@@ -38,6 +39,7 @@ const connect = () => {
       return;
     }
     state.saved += m.saved;
+    state.sales += m.sales || 0;
     state.seen += m.seen;
     state.unreadable += m.unreadable;
     const done = new Set(m.done);
@@ -76,13 +78,18 @@ const settle = (name) => {
   pass(held.splice(0));
 };
 
+const kept = (item) => Object.fromEntries(ITEM.filter((k) => item?.[k] !== undefined).map((k) => [k, item[k]]));
+const money = (price) => (price ? { amount: price.amount, currency: price.currency } : null);
+const sale = (r, at, league) => ({
+  key: crypto.randomUUID(), at, sale: { item_id: r.item_id, time: r.time, league, price: money(r.price), item: kept(r.item) },
+});
 const listing = (r, at) => ({
   key: crypto.randomUUID(), at, id: r.id, gone: !!r.gone, seller: r.listing?.account?.name,
-  indexed: r.listing?.indexed, price: r.listing?.price ? { amount: r.listing.price.amount, currency: r.listing.price.currency } : null,
-  item: Object.fromEntries(ITEM.filter((k) => r.item?.[k] !== undefined).map((k) => [k, r.item[k]])),
+  indexed: r.listing?.indexed, price: money(r.listing?.price), item: kept(r.item),
 });
 
-browser.webRequest.onBeforeRequest.addListener((d) => {
+// Hands every reply to such requests of the page to `use`, once the page has it.
+const watch = (urls, use) => browser.webRequest.onBeforeRequest.addListener((d) => {
   const reply = browser.webRequest.filterResponseData(d.requestId), parts = [];
   reply.ondata = (e) => {
     reply.write(e.data); // the page gets every byte first
@@ -96,12 +103,20 @@ browser.webRequest.onBeforeRequest.addListener((d) => {
     } catch {
       return; // not a list of listings, such as the site's "please wait" page
     }
-    const found = (body.result || []).filter((r) => r?.id && r.item).map((r) => listing(r, d.timeStamp));
-    if (account !== null) return pass(found);
-    held.push(...found);
-    setTimeout(() => account === null && settle(""), SIGNED_OUT_AFTER);
+    if (Array.isArray(body?.result)) use(body.result.filter((r) => r?.item), d.timeStamp, decodeURIComponent(new URL(d.url).pathname.split("/").pop()));
   };
-}, { urls: ["https://www.pathofexile.com/api/trade2/fetch/*"], types: ["xmlhttprequest"] }, ["blocking"]);
+}, { urls, types: ["xmlhttprequest"] }, ["blocking"]);
+
+watch(["https://www.pathofexile.com/api/trade2/fetch/*"], (result, at) => {
+  const found = result.filter((r) => r.id).map((r) => listing(r, at));
+  if (account !== null) return pass(found);
+  held.push(...found);
+  setTimeout(() => account === null && settle(""), SIGNED_OUT_AFTER);
+});
+watch(["https://www.pathofexile.com/api/trade2/history/*"], async (result, at, league) => {
+  await change((w) => [...w, ...result.filter((r) => r.item_id && r.time).map((r) => sale(r, at, league))]);
+  send();
+});
 
 browser.runtime.onMessage.addListener(async (m) => {
   if (m.account) settle(m.account);

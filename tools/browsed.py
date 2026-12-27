@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Saves the trade listings the owner looks at in Firefox, each once, straight into the saved listings (tools/listings.py).
+"""Saves the trade listings and own sales the owner looks at in Firefox, each once, for tools/listings.py and tools/sold.py.
 
   python tools/browsed.py setup [--share <address of a private Git repository>]
         once per computer: lets the Firefox add-on (tools/listing_addon) start this program, and packs the add-on for installing
         --share also pushes the listings there every few minutes, so that other machines can `collect` them
   python tools/browsed.py show
-        how many listings were saved, by day, and when the last one was
+        how many listings and sales were saved, by day, and when the last one was
   python tools/browsed.py collect
         copies what another computer shared into this copy's private folder. `task.py start price` and `craft` do it by themselves
   python tools/browsed.py host
         what Firefox runs; not for people
 
 One listing is one listing: seen again with the same price and item it adds nothing, except one "still there" a day. A new price or a
-changed item is a new row under the same id, so the price history stays. Seller names never get here. How it works, and how to
+changed item is a new row under the same id, so the price history stays. A sale is the same sale when item and time match. Seller names never get here. How it works, and how to
 install the add-on: governance/trade-access.md. Stdlib only.
 """
 from __future__ import annotations
@@ -43,6 +43,7 @@ ADDON = Path(__file__).resolve().parent / "listing_addon"
 MANIFEST = json.loads((ADDON / "manifest.json").read_text(encoding="utf-8"))
 ADDON_ID = MANIFEST["browser_specific_settings"]["gecko"]["id"]
 FILE = "listings.browsed.tsv"     # one a day, beside the days' other listings
+SALES = "history.browsed.jsonl"    # every sale of the owner's own, one file, in sales/ beside the prices
 SHARED = "trade/browsed"          # where they lie in the shared repository
 SOURCE = "browsed"
 REMEMBER = 14                     # days a listing is known again; after that it is written in full once more
@@ -50,6 +51,7 @@ STILL = timedelta(hours=24)
 PUSH_EVERY = 300                  # seconds
 ITEM = ("base", "ilvl", "stats", "mods")
 FLAGGED = ("fractured", "desecrated", "crafted")
+RARITIES = {0: "normal", 1: "magic", 2: "rare", 3: "unique"}  # the site's frameType
 DEFENCES = {"Energy Shield": "es", "Evasion Rating": "ev", "Armour": "ar"}
 
 
@@ -113,6 +115,53 @@ def row(seen: dict) -> dict:
     if bad := listings.problems(out):
         raise ValueError("; ".join(bad))
     return {k: str(out[k]) for k in listings.COLUMNS}
+
+
+def sale(seen: dict) -> dict:
+    """One sale from the owner's sales page, in the form of a visit's file (trade_rows.sales) with item level, tiers and stats beside it."""
+    x, item = seen["sale"], dict(seen["sale"]["item"])
+    at = datetime.fromisoformat(x["time"]).astimezone(timezone.utc)
+    if not re.fullmatch(r"\d+(\.\d+)? [a-z][a-z-]*", f"{x['price']['amount']:g} {x['price']['currency']}"):
+        raise ValueError(f"price {x['price']}")
+    r = row({"id": x["item_id"], "at": at.timestamp() * 1000, "indexed": x["time"], "price": x["price"], "item": item})
+    names = {mark: f"{kind}Mods" for kind, mark in trade_rows.MOD_KINDS}
+    mods: dict[str, list[str]] = {}
+    for mod in filter(None, r["mods"].split(" | ")):
+        mark = mod[:2] if mod[:2] in names else ""
+        mods.setdefault(names[mark], []).append(mod[len(mark):])
+    rarity = str(item.get("rarity") or RARITIES.get(item.get("frameType"), "")).lower()
+    return {"time": f"{at:%Y-%m-%dT%H:%M:%S}+00:00", "item_id": x["item_id"], "league": item.get("league") or x["league"], "price": x["price"], "item": {
+        "name": item.get("name") or "", "baseType": trade_rows.plain(item.get("baseType") or item.get("typeLine") or ""), "rarity": rarity,
+        "ilvl": item.get("ilvl") or 0, "corrupted": bool(item.get("corrupted")), "stats": r["stats"], **mods}}
+
+
+class Sales:
+    """The owner's sales saved from their sales page. The file is the only truth."""
+
+    def __init__(self, folder: Path | None = None):
+        self.path = (folder or paths.prices()).parent / "sales" / SALES
+        self.known = {(x["item_id"], x["time"]) for x in self.rows()}
+
+    def rows(self) -> list[dict]:
+        return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()] if self.path.exists() else []
+
+    def add(self, looks: list[dict]) -> dict:
+        new, unreadable = [], 0
+        for seen in looks:
+            try:
+                r = sale(seen)
+            except (KeyError, TypeError, ValueError, AttributeError, IndexError) as e:
+                unreadable += 1
+                print(f"sale not understood: {type(e).__name__}: {e}", file=sys.stderr)
+                continue
+            if (r["item_id"], r["time"]) not in self.known:
+                self.known.add((r["item_id"], r["time"]))
+                new.append(r)
+        if new:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8", newline="") as fh:
+                fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in sorted(new, key=lambda r: r["time"]))
+        return {"sales": len(new), "unreadable": unreadable}
 
 
 class Saved:
@@ -208,8 +257,11 @@ def share(clone: Path, folder: Path | None = None) -> str:
         return f"the shared repository can't be reached: {said[0]}"
     if git("reset", "-q", "--hard", "FETCH_HEAD") is None:  # setup made this clone for sharing only
         return f"{clone} can't be brought up to date: {said[0]}"
-    for path in sorted((folder or paths.prices()).glob(f"20*/{FILE}")):
-        there = clone / SHARED / path.parent.name / FILE
+    here = folder or paths.prices()
+    files = {path: clone / SHARED / path.parent.name / FILE for path in sorted(here.glob(f"20*/{FILE}"))}
+    if (sales := here.parent / "sales" / SALES).exists():
+        files[sales] = clone / SHARED / SALES
+    for path, there in files.items():
         if not grown(path.read_bytes(), there) and there.read_bytes() != path.read_bytes():
             return f"{there} holds other rows than {path}"
     git("add", "-A", SHARED)
@@ -229,10 +281,11 @@ def collect(folder: Path | None = None, beside: Path | None = None) -> str:
         if git("fetch", "-q", "origin", "main") is None:
             return f"listings seen while browsing: {clone.name} can't be reached, so newer ones may be missing"
         for name in (git("ls-tree", "-r", "--name-only", "FETCH_HEAD", SHARED) or "").splitlines():
-            text = git("show", f"FETCH_HEAD:{name}")
-            if name.endswith(FILE) and text:
-                new += grown((text + "\n").encode(), (folder or paths.prices()) / Path(name).parent.name / FILE)
-    return f"listings seen while browsing: {new} day files are new or longer" if new else ""
+            text, here = git("show", f"FETCH_HEAD:{name}"), folder or paths.prices()
+            to = here / Path(name).parent.name / FILE if name.endswith(FILE) else here.parent / "sales" / SALES if name.endswith(SALES) else None
+            if to and text:
+                new += grown((text + "\n").encode(), to)
+    return f"listings and sales seen while browsing: {new} files are new or longer" if new else ""
 
 
 # ---------------------------------------------------------------- what Firefox runs
@@ -261,16 +314,18 @@ def cmd_host(a) -> None:
     if log.exists() and log.stat().st_size > 1_000_000:
         log.replace(log.with_suffix(".old.log"))
     sys.stderr = log.open("a", encoding="utf-8", buffering=1)
-    out, saved = sys.stdout.buffer, None
+    out, saved, sales = sys.stdout.buffer, None, None
     sys.stdout = sys.stderr  # Firefox reads the real one
     if clone := settings().get("listings_share"):
         threading.Thread(target=sharing, args=(Path(clone), threading.Event()), daemon=True).start()
     while (message := read(sys.stdin.buffer)) is not None:
         try:
-            saved = saved or Saved()
-            write(out, saved.add(message["listings"]) | {"done": [x["key"] for x in message["listings"]]})
+            saved, sales = saved or Saved(), sales or Sales()
+            sold = sales.add([x for x in message["listings"] if "sale" in x])
+            said = saved.add([x for x in message["listings"] if "sale" not in x])
+            write(out, said | {"sales": sold["sales"], "unreadable": said["unreadable"] + sold["unreadable"], "done": [x["key"] for x in message["listings"]]})
         except (OSError, SystemExit) as e:
-            saved = None  # read again from the files next time
+            saved = sales = None  # read again from the files next time
             print(f"not saved: {e}", file=sys.stderr)
             write(out, {"error": str(e)})
             time.sleep(1)
@@ -320,6 +375,8 @@ def cmd_show(a) -> None:
         total, last = total + new, max(last, *(r["time"] for r in rows))
         print(f"{path.parent.name}: {new} new listings, {len(rows) - new} later looks")
     print(f"{total} listings, the last look at {last}" if total else "nothing saved from browsing yet")
+    if sales := Sales().rows():
+        print(f"{len(sales)} of your own sales, {min(x['time'] for x in sales)[:16]} to {max(x['time'] for x in sales)[:16]} UTC")
 
 
 def main() -> None:
