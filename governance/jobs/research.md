@@ -15,6 +15,7 @@
 | `python tools/land.py add <drafts>`, `index`, `merge` | Putting pages into the library: ids, file names, index rows, and ids two branches both took | Judge a claim, or sort a source for you |
 | `python tools/gaps.py log G-<slug> ...` | Recording a web lookup | Doesn't fill the gap |
 | `python tools/owner_tests.py add\|result` | Putting a test and its result on the Tests tab of the owner's app. `example` shows the format | Only for a build the owner picked, where no firm answer exists |
+| `python tools/wombgifts.py rank` | What a wombgift is worth with each found tree | "guessed" = share resting on estimated odds |
 | `projects/test-lab` | Reading an in-game test from logs, clipboard, screenshots and frames | Never reads the game's memory |
 
 ## Rules

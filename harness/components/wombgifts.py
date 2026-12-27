@@ -86,4 +86,4 @@ TOOLS = [Tool(
     {"type": "object", "additionalProperties": False, "required": ["gift"], "properties": {
         "gift": {"type": "string", "description": "whose tree", "enum": GIFTS[:4]},
         "text": {"type": "string", "description": "part of a node's id, name or text (\"Additional Item\")"}}},
-    get_wombgift_tree, ({"gift": "Banded", "text": "splash"}, {"gift": "Lavish", "text": "Catalyst"}))]
+    get_wombgift_tree, ({"gift": "Banded", "text": "Ravaging"}, {"gift": "Lavish", "text": "Catalyst"}))]

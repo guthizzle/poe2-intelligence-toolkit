@@ -27,4 +27,4 @@ Where a node is drawn isn't here: `projects/wombgift-planner/app/womb-map.js`.
 
 ## How to look things up
 
-`python tools/ask.py get_wombgift_tree Banded --text splash`.
+`python tools/ask.py get_wombgift_tree Banded --text Ravaging`.
