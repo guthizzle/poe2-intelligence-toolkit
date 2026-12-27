@@ -4,6 +4,11 @@
   & p{max-width:72ch;margin:10px 0}
   & :is(h2,h3){margin:28px 0 12px}
   & :is(h2,h3):first-child{margin-top:0}
+  & .cols{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+  & .cols>*{min-width:0}
+  & .cols>div:not(.now){display:grid;gap:18px}
+  & details{margin:0}
+  & .card :is(.mini,.sale):last-child{padding-bottom:0}
   & .row+.row{margin-top:10px}
   & .nb,& .max{white-space:nowrap}
   & .max{color:var(--go);font-weight:700}
@@ -12,15 +17,17 @@
   & .alert{background:var(--hot-soft);padding:12px 16px;border-radius:var(--r);margin:14px 0}
   & .alert.old{background:var(--warn-soft)}
   & .alert p{margin:0 0 6px}
-  & details{margin:14px 0}
   & summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:700}
   & .few{width:72px;text-align:center}
   & :is(.mini,.sale){border-top:1px solid var(--line);padding:12px 0;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
   & :is(.mini,.sale)>:first-child{flex:1 1 230px;min-width:0}
 }
 .crafts{
-  & .cols{display:grid;grid-template-columns:minmax(0,1fr);gap:32px}
-  & .cols>*{min-width:0}
+  & .facts{margin:18px 0}
+  & .facts dl{display:flex;flex-wrap:wrap;gap:10px 36px;margin:0 0 14px}
+  & .facts dt{color:var(--dim);font-size:14px}
+  & .facts dd{margin:0;font-weight:700;font-size:18px}
+  & .side details{margin:6px 0}
   & .tabs{margin-bottom:22px}
   & .job .row h2{margin:0}
   & .name{font-size:24px;margin:0 0 12px}
@@ -55,7 +62,11 @@
 .listings{
   & textarea{width:100%;min-height:64px;resize:vertical}
   & .sale .num{min-width:84px;text-align:right}
-  & .up{border-left:4px solid var(--go);padding-left:12px}
+  & .top{display:grid;gap:18px;margin-bottom:18px}
+  & .paste label{display:block;font-weight:700;margin-bottom:8px}
+  & .figures{display:flex;flex-wrap:wrap;gap:10px 32px;align-items:center;order:1}
+  & .figures p{margin:0;color:var(--dim)}
+  & .figures b{color:var(--ink);font-size:22px}
 }
 @media(max-width:759px){.crafts .tools:not(.open) select{display:none}}
 @media(min-width:860px){.crafts .name{display:none}} /* the app shows it in its top bar, which cuts it off on a phone */
@@ -64,9 +75,12 @@
   & .tools{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}
   & .rec{grid-template-columns:minmax(0,2.2fr) minmax(0,1.1fr) minmax(0,1.3fr) auto}
 }}
-@media(max-width:959px){.crafts .first>.side{order:-1}}
-@media(min-width:960px){.crafts{
-  & .jump{display:none}
-  & .cols{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
-  & .side{border-left:1px solid var(--line);padding-left:28px}
-}}
+@media(min-width:960px){
+  .crafts .cols{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+  .crafts .todo{grid-template-areas:"now side" "rest side";grid-template-rows:auto 1fr}
+  .crafts .recipe{grid-template-areas:"side make" "sell make";grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-rows:auto 1fr}
+  .crafts{& .now{grid-area:now}& .side{grid-area:side}& .rest{grid-area:rest}& .make{grid-area:make}& .sell{grid-area:sell}}
+  .listings .cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .listings .figures{order:0}
+  .listings .figures .row{margin-left:auto}
+}
