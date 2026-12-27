@@ -36,6 +36,8 @@ Addresses: `#builds`, `#builds--<build>--<overview, gear, skills or passives>--<
   rests on something untested. Lower numbers without a measured one are the headline times the share PoB's Full DPS keeps, so they are estimates.
 - `dropped` hides a build unless the owner asks for dropped ones, `fault` marks a known error, `yours` marks the builds the owner picked.
 
+The Tree tab fits the window: from 1200 pixels wide the build's top is two rows, the tree and its list take the rest and only the list scrolls; below that the list sits under the tree (`fitStage()`).
+
 ## Limits
 
 - Planning on the tree counts points and finds the shortest way. It doesn't change the build's damage or life: only PoB can say those.

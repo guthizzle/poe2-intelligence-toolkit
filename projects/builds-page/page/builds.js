@@ -145,6 +145,7 @@ function pane() {
   for (const a of root.querySelectorAll('[data-tab]')) { a.toggleAttribute('aria-current', a.dataset.tab === tab); if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); a.href = ctx.href('builds', B.id, a.dataset.tab, at_ + 1); }
   if (tab === 'passives' && $('b-stage')) return showTree(); // another version: the tree stays where it is and only its points change
   $('b-pane').innerHTML = views[tab]();
+  const sub = root.querySelector('.b-sub'); if (tab === 'overview' && sub.scrollWidth > sub.clientWidth) $('b-pane').insertAdjacentHTML('afterbegin', `<p>${E(sub.textContent)}</p>`); // the top cuts it short
   if (tab === 'passives') showTree();
 }
 function versionBar() {
@@ -158,9 +159,9 @@ function versionBar() {
 }
 function build() {
   const b = byId(B.id);
-  main.innerHTML = `<div class="b-top">${icon(b)}<div><p>${E(B.sub || B.name)}</p><p class="row"><span class="dim" id="b-who"></span><span id="b-chip"></span></p></div><button class="btn" id="b-add" data-compare=""></button></div>
+  main.innerHTML = `<div class="b-head"><div class="b-top">${icon(b)}<div><p class="b-sub" title="${E(B.sub || B.name)}">${E(B.sub || B.name)}</p><p class="row"><span class="dim" id="b-who"></span><span id="b-chip"></span></p></div><button class="btn" id="b-add" data-compare=""></button></div>
 <div class="b-keep">${B.v.length > 1 ? `<div class="b-ver"><button class="btn" data-step="-1" aria-label="Previous version">‹</button><select id="b-ver" aria-label="Version of the build">${M(B.v, (v, k) => `<option value="${k}">${E(v.name)}</option>`)}</select><button class="btn" data-step="1" aria-label="Next version">›</button></div>` : ''}<div class="b-nowrap"><dl class="b-big" id="b-big"></dl><div id="b-low"></div></div>
-<nav class="tabs b-tabs" aria-label="Parts of the build">${M(TABS, ([k, t]) => `<a data-tab="${k}" href="#">${t}</a>`)}</nav></div><div class="stack" id="b-pane" style="gap:18px"></div><div id="b-tray" style="display:contents"></div>`;
+<nav class="tabs b-tabs" aria-label="Parts of the build">${M(TABS, ([k, t]) => `<a data-tab="${k}" href="#">${t}</a>`)}</nav></div></div><div class="stack" id="b-pane" style="gap:18px"></div><div id="b-tray" style="display:contents"></div>`;
 }
 
 /* ---- side by side ---- */
@@ -202,7 +203,7 @@ function planned(s) { // after each change of points
   $('b-points').innerHTML = `${some(s.points, 'point')} on the tree, ${s.asc} in ${E(V.asc || 'no ascendancy')}.${s.sets.some(Boolean) ? ' ' + s.sets.map((n, i) => n ? `<span class="b-set${i + 1}">${COLOURS[i + 1][0].toUpperCase() + COLOURS[i + 1].slice(1)}: weapon set ${i + 1}, ${some(n, 'point')}</span>` : '').filter(Boolean).join(' ') : ''}`;
   bar.hidden = !s.plan && !changed;
   bar.innerHTML = `<span>${changed ? `Your plan: <b>${s.added.length} added</b>, <b>${s.cut.length} taken out</b>. The build’s damage and life don’t follow it.` : 'Press a passive to take it or take it out. The shortest way to it is taken along.'}</span><span class="row"><button class="btn" data-tree="undo" ${s.undo ? '' : 'disabled'}>Undo</button><button class="btn" data-tree="reset" ${changed || Object.keys(s.picks).length ? '' : 'disabled'}>Back to the build</button></span>`;
-  root.querySelector('[data-tree=plan]').setAttribute('aria-pressed', s.plan);
+  root.querySelector('[data-tree=plan]').setAttribute('aria-pressed', s.plan); if (!s.plan) fitStage();
 }
 function showTree() {
   const P = k => V.pas.filter(p => D.nodes[p[0]].k === k), row = p => { const n = D.nodes[p[0]]; return `<button data-node="${p[1]}" aria-pressed="false"><b>${E(n.n)}</b>${p[2] ? ` <span class="b-set${p[2]}">weapon set ${p[2]}</span>` : ''}${p[3] ? ' <span class="dim">given by an item</span>' : ''}${M(n.l, l => `<small>${E(l)}</small>`)}</button>`; };
@@ -211,8 +212,12 @@ function showTree() {
   tree ||= window.PassiveTree.create({ card: tellNode, changed: planned, picked: id => { for (const b of root.querySelectorAll('[data-node]')) b.setAttribute('aria-pressed', +b.dataset.node === id); } });
   if (tree.el.parentNode !== $('b-stage')) { $('b-stage').prepend(tree.el); tree.plan(false); tree.close(); tree.search(''); }
   const own = every(V), jewels = new Map(V.jewels.flatMap(([k, ids]) => ids.map(id => [id, { name: D.items[k].n, base: D.items[k].b }])));
-  tree.show({ version: V.tree, cls: V.cls, asc: V.asc, taken: own.map(([id, , set, granted]) => [id, set, granted]), texts: new Map(own.filter(x => x[1] >= 0).map(([id, k]) => [id, [D.nodes[k].n, D.nodes[k].l]])), jewels, changes: plans()[planKey()] }).then(hits);
+  fitStage(); tree.show({ version: V.tree, cls: V.cls, asc: V.asc, taken: own.map(([id, , set, granted]) => [id, set, granted]), texts: new Map(own.filter(x => x[1] >= 0).map(([id, k]) => [id, [D.nodes[k].n, D.nodes[k].l]])), jewels, changes: plans()[planKey()] }).then(hits);
 }
+// below 1200 pixels the list goes under the tree, and the tree takes what is left of the window
+function fitStage() { const s = $('b-stage'), foot = $('b-points'); if (!s || $('b-tree').classList.contains('full')) return; if (matchMedia('(min-width:1200px)').matches) { s.style.height = ''; return; }
+  const h = innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bottom')) || 0) - (s.getBoundingClientRect().top + scrollY) - Math.max(20, foot.offsetHeight) - 18; s.style.height = Math.max(300, h) + 'px'; }
+addEventListener('resize', fitStage);
 const hits = () => { const f = $('b-find'), b = $('b-hits'); if (!f) return; const n = tree.search(f.value); b.hidden = n === null; b.disabled = !n; b.textContent = n ? `${n} found, next` : 'None found'; };
 const TREE = { in: () => tree.zoom(1.5), out: () => tree.zoom(1 / 1.5), fit: () => tree.fit(), next: () => tree.next(), undo: () => tree.undo(), reset: () => tree.reset(), shut: () => tree.close(), plan: b => tree.plan(b.getAttribute('aria-pressed') !== 'true'), full: () => full(!$('b-tree').classList.contains('full')) };
 function full(on) { const t = $('b-tree'), b = root.querySelector('[data-tree=full]'); if (!t) return; t.classList.toggle('full', on); document.documentElement.classList.toggle('b-still', on); b.title = on ? 'Leave full screen' : 'Full screen'; b.setAttribute('aria-label', b.title); b.querySelector('path').setAttribute('d', on ? 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5' : 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'); }
@@ -285,7 +290,7 @@ async function route(parts = []) {
     D = full; B = D.build; view = 'build'; at_ = next; tab = wants; ctx.title(B.name);
     if (!same) build(); versionBar(); pane();
     if (!same) (window.requestIdleCallback || setTimeout)(() => window.PassiveTree?.warm(V.tree, V.asc)); // so that the tree is there when its tab is pressed
-    if (moved) { const bar = root.querySelector('.b-keep'), top = parseFloat(getComputedStyle(bar).top) || 0; if (bar.getBoundingClientRect().top <= top + 1) $('b-pane').scrollIntoView({ behavior: 'instant' }); }
+    if (moved) { const bar = [root.querySelector('.b-keep'), root.querySelector('.b-head')].find(x => getComputedStyle(x).display !== 'contents'), top = parseFloat(getComputedStyle(bar).top) || 0; if (bar.getBoundingClientRect().top <= top + 1) $('b-pane').scrollIntoView({ behavior: 'instant' }); }
   } catch (e) {
     if (late()) return; console.error(e); view = 'error';
     main.innerHTML = `<div class="empty"><p>Your builds couldn’t be read just now.</p><button class="btn main" data-retry>Try again</button></div>`;
