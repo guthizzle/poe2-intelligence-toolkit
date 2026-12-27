@@ -60,6 +60,20 @@ class Walkthroughs(unittest.TestCase):
             self.assertEqual(json.loads(Path(d, "guides.json").read_text(encoding="utf-8"))["mine"], {"steps": []})
 
 
+class WithoutTables(unittest.TestCase):
+    """What needs no game tables, so it is tested in a fresh copy too."""
+
+    def test_a_searched_line_becomes_a_condition(self) -> None:
+        self.assertEqual(craft_sim.line_of("+4 to Level of all Melee Skills"), {"is": "+# to Level of all Melee Skills", "sum": 4})
+        self.assertEqual(craft_sim.line_of("Adds 93 to 142 Fire Damage"), {"is": "Adds # to # Fire Damage", "sum": 235})
+
+    def test_a_rune_fits_only_the_items_it_names(self) -> None:
+        self.assertTrue(craft_sim.fits("Martial Weapon", "Bow", "Bow"))
+        self.assertFalse(craft_sim.fits("Martial Weapon", "Wand", "Wand"))
+        self.assertTrue(craft_sim.fits("Wand or Staff", "Wand", "Wand"))
+        self.assertFalse(craft_sim.fits("All Equipment", "Belt", "Belt"))
+
+
 Walkthroughs = needs("client items")(Walkthroughs) or unittest.TestCase
 
 if __name__ == "__main__":
