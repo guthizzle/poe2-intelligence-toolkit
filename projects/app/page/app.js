@@ -14,21 +14,35 @@ const money = d => d >= 10 ? d.toFixed(0) : d >= 1 ? d.toFixed(1).replace(/\.0$/
 
 // --- reading the project's files ---
 const MENU = "app/menu.json", CRAFTS = "crafting/steps.json", MADE = "crafting/doc/page.json", SALES = "sales/my-listings/page.json";
-const cache = new Map(), watchers = new Map(); let filesApi = null, first = null, prefix = "poe2/";
+const cache = new Map(), watchers = new Map(); let filesApi = null, found = false, prefix = "poe2/";
 const wait = ms => new Promise(r => setTimeout(r, ms));
-async function bytes(path) {
-  filesApi ||= window.claude?.use("files"); const files = await filesApi; if (!files) { filesApi = null; throw { code: "unavailable" }; }
-  const once = async () => { try { return await files.read(prefix + path); } catch (e) { if (e?.code !== "rate_limited" && e?.code !== "changed") throw e; await wait(Math.min(e.retryAfterMs || 1200, 8000)); return files.read(prefix + path); } };
-  if (first) { await first.catch(() => {}); return once(); } // the first read can ask for permission: nothing else may ask beside it
-  first = once().catch(async e => { if (e?.code !== "not_found") throw e; const folder = (await files.list()).entries.find(x => x.isDirectory && /(^|\/)poe2\/?$/.test(x.path)); if (!folder) throw e; prefix = folder.path.replace(/\/?$/, "/"); return once(); });
-  try { return await first; } catch (e) { first = null; throw e; } }
-const text = async path => new TextDecoder().decode((await bytes(path)).bytes);
-function read(path, fresh) { if (fresh || !cache.has(path)) { const p = text(path).then(JSON.parse); p.catch(() => cache.get(path) === p && cache.delete(path)); cache.set(path, p); } return cache.get(path); }
-function watch(path, fn) { if (!watchers.has(path)) watchers.set(path, new Set()); watchers.get(path).add(fn); return read(path).then(fn); }
+// One read at a time: the service refuses reads that come in a bunch, and nothing may ask beside the first one, which can ask for permission.
+let line = Promise.resolve(); const BUSY = ["rate_limited", "changed", "unavailable"];
+const inLine = job => { const p = line.then(job); line = p.catch(() => {}); return p; };
+async function again(job) { for (let i = 0; ; i++) try { return await job(); } catch (e) { if (!(BUSY.includes(e?.code) || e instanceof SyntaxError) || i >= 4) throw e; await wait(Math.min(Math.max(e.retryAfterMs || 700 * 2 ** i, 300), 15000)); } }
+async function fetched(path) {
+  filesApi ||= window.claude?.use("files"); const files = await filesApi; if (!files) { filesApi = null; throw { code: "unavailable", message: "no files service" }; }
+  try { return (await files.read(prefix + path)).bytes; } catch (e) { if (found || e?.code !== "not_found") throw e;
+    const folder = (await files.list()).entries.find(x => x.isDirectory && /(^|\/)poe2\/?$/.test(x.path)); if (!folder) throw e; prefix = folder.path.replace(/\/?$/, "/"); return (await files.read(prefix + path)).bytes; } }
+const load = (path, use) => inLine(() => again(async () => { const got = use(new TextDecoder().decode(await fetched(path))); found = true; return got; })).catch(e => { report(path, e); throw e; });
+const text = path => load(path, t => t), coming = new Map(), seen = new Map(); // seen: when each file was last read well
+function read(path, fresh) { if (coming.has(path)) return coming.get(path); if (cache.has(path) && !fresh) return Promise.resolve(cache.get(path));
+  const p = load(path, JSON.parse).then(d => { cache.set(path, d); seen.set(path, Date.now()); if (path === MENU || watchers.has(path)) keep.set("file " + path, { at: new Date().toISOString(), data: d }); return d; }).finally(() => coming.delete(path)); coming.set(path, p); return p; }
+const tell = (fn, d) => { try { fn(d); } catch (e) { console.error(e); report("a screen", e); } };
+// A file that can't be read shows its last good copy, and the promise still fails, so the caller knows.
+function watch(path, fn) { if (!watchers.has(path)) watchers.set(path, new Set()); watchers.get(path).add(fn);
+  const late = setTimeout(() => { const old = keep.get("file " + path); if (old && !cache.has(path)) tell(fn, old.data); }, 2500); // a slow read shows the copy meanwhile
+  return read(path).then(d => { clearTimeout(late); tell(fn, d); }, e => { clearTimeout(late); const old = keep.get("file " + path); if (old && !cache.has(path)) tell(fn, old.data); throw e; }); }
 async function refresh() { let failed = null;
-  await Promise.all([...watchers].map(async ([path, fns]) => { try { const now = await read(path, true); fns.forEach(f => f(now)); } catch (e) { failed ||= e; } })); return failed; }
-function trouble(e) { const why = e?.code === "not_granted" || e?.code === "not_found" ? "This app isn’t allowed to read your PoE2 project’s files yet. Reload the page and allow it when asked." : "Your project’s files couldn’t be read just now.";
-  $("problem").hidden = !e; if (e) $("problem").innerHTML = `<span>${why}</span><button id="retry">Try again</button>`; }
+  await Promise.all([...watchers].map(async ([path, fns]) => { try { const now = await read(path, true); fns.forEach(f => tell(f, now)); } catch (e) { failed ||= e; } })); return failed; }
+// The last read that failed, saved so that an agent can see why: status/app.
+function report(path, e) { console.warn(path, e); put("status/app", { at: new Date().toISOString(), path, code: String(e?.code || e?.name || "unknown"), said: String(e?.message || "").slice(0, 300) }); }
+let retry, tries = 0;
+function trouble(e) { clearTimeout(retry); $("problem").hidden = !e; if (!e) { tries = 0; return; }
+  const no = e.code === "not_granted" || e.code === "not_found", olds = [MENU, ...watchers.keys()].filter(p => !seen.has(p)).map(p => keep.get("file " + p)?.at).filter(Boolean).sort();
+  const why = no ? "This app isn’t allowed to read your PoE2 project’s files yet. Reload the page and allow it when asked." : `Some of your project’s files couldn’t be read just now (${esc(e.code || e.name || "unknown")}).${tries < 5 ? " The app keeps trying." : ""}`;
+  $("problem").innerHTML = `<span>${why}${olds.length ? ` You’re looking at a copy from ${esc(ago(olds[0]))}.` : ""}</span><button id="retry">Try again</button>`;
+  if (!no && tries < 5) retry = setTimeout(() => { tries++; start(); }, 10000 * 2 ** tries); }
 
 // --- the store: pins, and what is ticked or typed on the pages that run in a frame ---
 let store = null; const db = Promise.resolve(window.claude?.use("db")).then(d => store = d).catch(() => null);
@@ -71,7 +85,7 @@ Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null };
       ${advice.length ? `<section class="card"><div class="head"><h2>Change these prices</h2><a class="btn quiet" href="${Views.listings ? "#listings" : "#crafts"}">Open listings</a></div>${advice.map(x => `<div class="line"><div><b>${esc(x.name)}</b><small>${esc(x.why)}</small></div><span class="num">${esc(x.from)} → ${esc(x.to)}</span></div>`).join("")}</section>` : ""}`; }
   function draw() { const want = [...new Set([...prefs.pins, ...(keep.get("recent") || []), ...menu.pages.filter(p => p.first).map(p => p.id)])].map(page).filter(p => p && p.group !== "archive").slice(0, 6);
     el.innerHTML = `<div class="home">${lost && !at.crafts ? `<div class="empty"><p>Your crafts and sales show here once the app can read the project’s files.</p></div>` : `<div class="two"><div class="home">${next()}</div><div class="home">${sales()}</div></div>`}${want.length ? `<section><div class="head"><h2>Guides and tools</h2><a class="btn quiet" href="#guides">All guides</a></div><div class="grid">${want.map(tile).join("")}</div></section>` : ""}</div>`; }
-  for (const [k, path] of [["crafts", CRAFTS], ["made", MADE], ["sales", SALES]]) watch(path, d => { at[k] = d; lost = false; draw(); }).catch(e => { lost = true; trouble(e); draw(); });
+  for (const [k, path] of [["crafts", CRAFTS], ["made", MADE], ["sales", SALES]]) watch(path, d => { at[k] = d; lost = false; draw(); }).catch(e => { lost = true; draw(); });
   return { route() { ctx.title("Home"); draw(); }, draw }; } };
 
 Views.guides = { mount(el) { let words = "", old = false;
@@ -155,7 +169,11 @@ $("find").onclick = search;
 $("again").onclick = async () => { $("again").disabled = true; const e = await refresh(); $("again").disabled = false; trouble(e); if (!e) toast("Everything is up to date"); };
 document.addEventListener("click", e => { if (e.target.id === "retry") { filesApi = null; start(); } const b = e.target.closest("[data-pin]"); if (!b) return; const id = b.dataset.pin, on = prefs.pins.includes(id); prefs.pins = on ? prefs.pins.filter(x => x !== id) : [...prefs.pins, id]; savePrefs(); drawMenu(); shown.home?.view.draw(); shown.guides?.view.draw(); toast(on ? "Taken out of the menu" : "Pinned to the menu"); document.querySelector(`main>div:not([hidden]) [data-pin="${CSS.escape(id)}"]`)?.focus(); });
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search(); } else if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); search(); } });
-async function start() { trouble(null); try { menu = await read(MENU, true); if (shown.wait) { shown.wait.el.remove(); delete shown.wait; } const again = watchers.size; shown.home?.view.draw(); route(); ready(); if (again) refresh().then(trouble); } catch (e) { trouble(e); } }
+const open = () => { if (shown.wait) { shown.wait.el.remove(); delete shown.wait; } shown.home?.view.draw(); route(); ready(); };
+async function start() { let e = null; try { menu = await read(MENU, true); } catch (x) { e = x; const old = keep.get("file " + MENU); if (old && !menu.pages.length) menu = old.data; }
+  if (menu.pages.length) open(); // what was asked for already comes by itself; only what failed before is asked for again
+  const missed = [...watchers.keys()].filter(p => !seen.has(p) && !coming.has(p)); if (missed.length) e = await refresh() || e; else if (!e) e = (await Promise.allSettled([...coming.values()])).find(x => x.status === "rejected")?.reason || null;
+  trouble(e); }
 look(); route(); start(); setInterval(() => document.hidden || refresh(), 300000);
 get("prefs/app").then(p => { if (p) { prefs = { ...prefs, ...p }; keep.set("prefs", prefs); drawMenu(); shown.home?.view.draw(); shown.guides?.view.draw(); } }).catch(() => {});
 }
