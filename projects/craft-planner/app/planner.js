@@ -177,7 +177,7 @@ function crafts() { const [at = "", id] = open.crafts;
   if (at === "recipe") return plan ? craftView(id) : skeleton;
   return tabs(at) + (!plan ? skeleton : at === "recipes" ? finder() + `<div id="cp-found">${recipesView()}</div>` : todoView()); }
 function draw() {
-  for (const [name, html] of [["crafts", crafts], ["listings", () => sales.view()]]) { const el = els[name]; if (!el || !open[name]) continue;
+  for (const [name, html] of [["crafts", crafts], ["listings", () => sales.view(open.listings)]]) { const el = els[name]; if (!el || !open[name]) continue;
     const f = el.contains(document.activeElement) ? document.activeElement : null, id = f?.id, text = f?.value, at = f?.selectionStart;
     el.innerHTML = note() + html();
     const again = id && document.getElementById(id); // what is being typed stays, with its focus
@@ -235,7 +235,7 @@ function change(e) { const t = e.target;
   if (t.dataset.made) { const c = craft(t.dataset.made), v = whole(t.value, 0); t.value = v; save(c.id, { ...begin(c), made: v }); }
   if (t.dataset.count) { const c = craft(t.dataset.count), v = whole(t.value, 1); t.value = v; recount(c, v); } }
 
-const sales = Listings({ $, esc, money, ago, when, level, tone: l => TONE[l], fold, draw, copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), save: saveItem, kind: c => made.kinds[c.id] || "", rate: u => u === "divine" ? 1 : made.sold[{ chaos: "Chaos Orb", exalted: "Exalted Orb" }[u]] || 0, state: () => ({ file: market, items, ready: itemsReady }) });
+const sales = Listings({ $, esc, money, ago, when, level, tone: l => TONE[l], draw, to: (...parts) => esc(ctx.href("listings", ...parts)), copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), save: saveItem, kind: c => made.kinds[c.id] || "", rate: u => u === "divine" ? 1 : made.sold[{ chaos: "Chaos Orb", exalted: "Exalted Orb" }[u]] || 0, state: () => ({ file: market, items, ready: itemsReady }) });
 
 // --- what the shell calls ---
 function start(shell) { if (ctx) return; ctx = shell; const old = keep.get("lists"); if (old?.plan) { plan = old.plan; made = old.made; market = old.market || null; }
@@ -253,5 +253,5 @@ Views.crafts = view("crafts", {
   search: () => plan ? plan.crafts.filter(c => c.status !== "old").map(c => ({ title: c.name, sub: [made.kinds[c.id], c.list_at && `list at ${c.list_at}`].filter(Boolean).join(", "), parts: ["crafts", "recipe", c.id] })) : [],
   home() { const list = plan ? todo() : [], c = list[0], old = list.filter(x => x.status !== "old" && level(x.priced_at) !== "fresh");
     return { title: c ? c.name : "Nothing to craft", count: list.length, ids: list.map(x => x.id), parts: ["crafts"], lines: !plan ? ["Opening your crafts…"] : [c ? plain(nowLine(c)) : "Pick one from the recipes.", list.length > 1 ? `Then: ${list.slice(1, 3).map(x => x.name).join(", ")}` : "", old.length ? `Needs a new price: ${old.map(x => x.name).join(", ")}` : ""].filter(Boolean) }; } });
-Views.listings = view("listings", { on: el => sales.on(el), route: () => ctx.title("Listings"), search: () => sales.search(), home: () => sales.home() });
+Views.listings = view("listings", { on: el => sales.on(el), route: ([at]) => ctx.title(at === "history" ? "History" : "Listings"), search: () => sales.search(), home: () => sales.home() });
 })();

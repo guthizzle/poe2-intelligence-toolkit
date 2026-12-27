@@ -13,7 +13,7 @@ page for a new craft: it reads the list of crafts itself, each time it is opened
 |---|---|
 | `page/index.html` | The page, published as a private Claude artifact (capabilities `files`, for the project that holds the private folder, and `db`, where `mine`, `items` and `status` are read and written by the owner only) |
 | `page/listings.js` | The Listings view: `Market` puts the last check together with what the owner pasted and marked, `Listings` shows it |
-| `app/planner.js`, `app/listings.js`, `app/planner.css` | The same as two views, `Views.crafts` and `Views.listings`, for the owner's one app, whose shell gives them files, store, addresses and toasts. Load `listing.js`, `listings.js`, `planner.js` in that order. `page/` stays the live page, and goes, once the app has taken over |
+| `app/planner.js`, `app/listings.js`, `app/planner.css` | The same as two views, `Views.crafts` and `Views.listings`, for the owner's one app, whose shell gives them files, store, addresses and toasts. Load `listing.js`, `listings.js`, `planner.js` in that order. The app is live since 27 December 2026; `page/` is the page from before it, kept until the owner is settled in the app |
 | `../my-listings/page/listing.js` | Reads a copied item. Published beside the page as `listing.js` |
 | `tests/` | `test_craft_planner_page.py` runs `test_page.js`, the page in Chromium with made-up crafts, and `test_app.js`, the views in the stand-in `app_shell.html` and `app_shell.css` (browser group of `tools/tests/run.py`) |
 | [refs.md](refs.md) | Library pages used |
@@ -38,6 +38,8 @@ Keep the artifact's link outside the repository.
 - A mark the owner made after a check wins over it; the next check wins over older marks. Sold comes only from their mark or the sales history. A
   listing that a check no longer shows goes to "Not on sale at the last check".
 - An item up for 8 hours that was never cut, without a price from `advise`, gets a fifth less as a suggestion.
+- The Listings view names an item by its skill levels, base, damage and strongest lines (`Market.label`), since several share a base. "Find in stash" copies a line
+  no other listing has (`Market.find`). Sold and missing items are under History; items that read the same share a row.
 - "Not enough bases" cuts a craft to the bases the owner got, or puts it off and offers it again after 4 hours (a guess, not measured).
 - `outs` in a craft are its ways out, each shown at its step, beside the buying or beside the selling (`tools/craft_doc.py template`). One at a step
   with a `worth` is also offered under "List a result".

@@ -1,5 +1,6 @@
 // The Crafts and Listings views in a stand-in for the app with made-up crafts, files and store: node projects/craft-planner/tests/test_app.js [shots folder] [steps.json page.json]
 const assert = require("node:assert"), fs = require("node:fs"), path = require("node:path"), { chromium } = require("playwright");
+const { Market } = require("../app/listings.js");
 const PAGE = path.join(__dirname, "app_shell.html"), [shots, realList, realMade, realSales, realItems] = process.argv.slice(2);
 const ago = h => new Date(Date.now() - h * 36e5).toISOString(), search = { item: "Dreaming Quarterstaff" };
 const craft = (id, name, hours, more = {}) => ({ id, name, status: "make", amount: "3", spend: "1 div", list_at: "2 div", proof: "Made up", priced_at: ago(hours), summary: "**Bold** <b>tag</b> {link:base|a base}.",
@@ -70,14 +71,16 @@ function pretend(put) { // runs in the page before its own script
   const row = n => `.sale:has-text("${n}")`, paste = t => page.evaluate(x => { const d = new DataTransfer(); d.setData("text", x); document.getElementById("cp-paste").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, t);
   assert.match(await text("#view"), /4 on sale/); assert.equal(await page.locator("#view i").count(), 0); assert.match(await text(row("Melee")), /20 div/); assert.match(await text(row("Attack Speed")), /Use 8 div.*over 8 hours/s); assert.match(await text(row("Cast Speed")), /20 div if it hasn’t sold by/);
   await page.click(row("Melee") + ' [data-sale="use"]'); assert.match(await text(row("Melee")), /14 div/); assert.equal((await page.evaluate(() => D["items/live-a"])).price.text, "14 divine");
-  pass("the last check fills the listings, and a suggested price takes one press");
+  assert.match(await text(row("Melee")), /Oak Staff, 5 to 9 fire damage/); await page.click(row("Attack Speed") + ' [data-sale="find"]'); assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '"10% increased Attack Speed"');
+  const same = { base: "Vaal Axe", ilvl: 80, stats: "pdps=100 edps=200 quality=20", mods: ["Adds 5 to 9 Cold Damage {P1}", "Adds 90 to 99 Fire Damage {P1}"] }; assert.match(Market.label({ ...same, mods: ["+4 to Level of all Melee Skills {S2}"] }), /^\+4 melee Vaal Axe/); assert.equal(Market.label(same), "Vaal Axe, 300 damage, mostly fire"); assert.equal(Market.find(same, [same, { mods: ["Adds 90 to 99 Fire Damage {P3}"] }]), '"Adds 5 to 9 Cold Damage"');
+  pass("the last check fills the listings, each named by what sets it apart, and a suggested price takes one press");
   await paste(copied("Grim Song", "Oak Staff", "Adds 3(2-4) to 5(4-9) Cold Damage\r\n+9 to Dexterity")); assert.match(await text("#view"), /Waiting for a price \(1\)/); assert.match(await text(row("Grim Song")), /List it/);
   await page.fill(row("Grim Song") + " input", "6,5"); await page.click('#title').catch(() => {}); await page.evaluate(() => dispatchEvent(new Event("hashchange"))); assert.equal(await page.inputValue(row("Grim Song") + " input"), "6,5");
   await page.click(row("Grim Song") + ' [data-sale="price"]'); assert.match(await text("#view"), /Waiting for a price \(0\)/); assert.match(await text(row("Grim Song")), /6\.5 div/); await paste(copied("Pale Song", "Oak Staff", "+1 to Strength", "3 chaos")); assert.match(await text(row("Pale Song")), /3 chaos/);
   await paste("hello"); assert.match(await text("#toast"), /isn’t an item/);
   pass("a pasted item waits for a price, and is on sale once it has one");
   await page.evaluate(([now, m]) => { const p = structuredClone(m); p.read_at = now; p.items = [{ ...p.items[1], price: { amount: 9, unit: "divine", text: "9 divine" }, mods: ["Adds 3 to 5 Cold Damage {P9}", "+9 to Dexterity"], id: "live-z" }]; p.sold.push({ id: "sale-2", at: now, item: "Pale Song Oak Staff", price: { amount: 3, unit: "chaos", text: "3 chaos" }, mods: [] }); F["poe2/sales/my-listings/page.json"] = p; const real = Date.now; Date.now = () => real() + 60000; document.dispatchEvent(new Event("visibilitychange")); }, [new Date(Date.now() + 5000).toISOString(), market]);
-  await page.waitForFunction(() => /1 on sale/.test(document.querySelector("#view").textContent)); assert.match(await text(row("Grim Song")), /9 div/); assert.match(await text("#cp-sold"), /Pale Song/); assert.match(await text("#cp-unseen"), /Melee/); assert.doesNotMatch(await text("#cp-sold"), /Melee/);
+  await page.waitForFunction(() => /1 on sale/.test(document.querySelector("#view").textContent)); assert.match(await text(row("Grim Song")), /9 div/); await page.click('.tabs a:text-is("History")'); const past = n => text(`#view .card:has(h2:text("${n}"))`); assert.match(await past("Sold"), /Pale Song/); assert.match(await past("Not up"), /Melee/); assert.doesNotMatch(await past("Sold"), /Melee/);
   pass("the next check updates the prices, sales come from the history only, and what is missing isn't called sold");
   await open("");
   await page.click('[data-do="ask"]'); assert.match(await page.evaluate(() => navigator.clipboard.readText()), /new sale prices for these crafts and update the list: Pair \(priced/);
@@ -106,7 +109,7 @@ function pretend(put) { // runs in the page before its own script
   pass("the app's search and start page get the craft to do now, old prices and the listings");
   await page.addInitScript(() => { window.refuse = true; }); await open(""); assert.match(await text("#view .note"), /isn’t allowed to read.*copy from/s);
   pass("without access to the files the last copy is shown, with its time");
-  for (const w of [360, 720, 1280]) for (const at of ["#crafts", "#crafts--recipes", "#listings", "#crafts--recipe--two", "#crafts--recipe--gone"]) { await page.setViewportSize({ width: w, height: 760 }); await open(at); assert.ok(await wide() <= 0, `${at} at ${w}`); }
+  for (const w of [360, 720, 1280]) for (const at of ["#crafts", "#crafts--recipes", "#listings", "#listings--history", "#crafts--recipe--two", "#crafts--recipe--gone"]) { await page.setViewportSize({ width: w, height: 760 }); await open(at); assert.ok(await wide() <= 0, `${at} at ${w}`); }
   assert.deepEqual(errors, []); pass("nothing is wider than the screen, and no script error");
   await browser.close();
 })().catch(e => { console.error("FAIL", e); process.exit(1); });
