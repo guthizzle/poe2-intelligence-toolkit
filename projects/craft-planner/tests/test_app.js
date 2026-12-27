@@ -102,7 +102,7 @@ function pretend(put) { // runs in the page before its own script
   pass("the reading is reported");
   const found = await page.evaluate(() => ["crafts", "listings"].map(n => [views[n].search(), views[n].home()]));
   assert.deepEqual(found[0][0].find(x => x.title === "Pair").parts, ["crafts", "recipe", "one"]); assert.ok(!found[0][0].some(x => x.title === "Gone")); assert.equal(found[0][1].title, "Pair"); assert.match(found[0][1].lines.join("|"), /Needs a new price: Pair/); assert.doesNotMatch(found[0][1].lines.join(), /[<&]/);
-  assert.match(found[1][1].title, /on sale/); assert.deepEqual(found[1][1].parts, ["listings"]);
+  assert.match(found[1][1].title, /on sale/); assert.deepEqual(found[1][1].parts, ["listings"]); assert.equal(typeof found[1][1].on, "number"); assert.ok(found[1][1].asked > 0); assert.equal(found[0][1].ids[0], "one"); assert.equal(found[0][1].ids.length, found[0][1].count);
   pass("the app's search and start page get the craft to do now, old prices and the listings");
   await page.addInitScript(() => { window.refuse = true; }); await open(""); assert.match(await text("#view .note"), /isn’t allowed to read.*copy from/s);
   pass("without access to the files the last copy is shown, with its time");
