@@ -26,6 +26,7 @@ points and the game's own respec rules are not modelled. Run
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import deque
@@ -85,8 +86,19 @@ def locked(nodes: dict[int, dict], have=()) -> set[int]:
             and not have.issuperset(_vals(n["unlockConstraint"].get("nodes")))}
 
 
+SECOND_START = re.compile(r"can allocate passive skills from the (\w+)'s starting point", re.I)
+
+
+def second_starts(nodes: dict[int, dict], have=()) -> list[int]:
+    """Class starts the build may also begin from: Pathfinder's Path of the Warrior and Path of the Sorceress."""
+    names = {m.group(1).title() for i in have if isinstance(nodes.get(i), dict)
+             for m in map(SECOND_START.search, stats(nodes[i])) if m}
+    return [i for i, n in nodes.items() if isinstance(n, dict) and names & set(_vals(n.get("classesStart")))]
+
+
 def main_graph(nodes: dict[int, dict], have=()) -> dict[int, set[int]]:
-    """Undirected main-tree graph (no ascendancy or image-only nodes, and none that `have` leaves locked)."""
+    """Undirected main-tree graph (no ascendancy or image-only nodes, and none that `have` leaves locked).
+    With a second class start in `have`, that start's first passives also join the build's other starts, at no cost."""
     shut = locked(nodes, have)
     ok = {i for i, n in nodes.items() if isinstance(n, dict) and i not in shut
           and not n.get("ascendancyName") and not n.get("isOnlyImage")}
@@ -97,6 +109,11 @@ def main_graph(nodes: dict[int, dict], have=()) -> dict[int, set[int]]:
             if j in ok and j != i:
                 g[i].add(j)
                 g[j].add(i)
+    for second in second_starts(nodes, have):
+        for start in [i for i in ok if nodes[i].get("classesStart") and i != second]:
+            for i in list(g[second]):
+                g[start].add(i)
+                g[i].add(start)
     return g
 
 

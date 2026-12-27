@@ -14,6 +14,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import make_build as mb  # noqa: E402
+import tree_path  # noqa: E402
 from pob_headless import Pob  # noqa: E402
 
 NODES = mb.tree_data()["nodes"]
@@ -36,6 +37,12 @@ class Joining(unittest.TestCase):
         *_, chosen, notes = join("Clan Relics")
         self.assertEqual(chosen, {})
         self.assertIn("'Kabala Clan Relic' or 'Sun Clan Relic'", notes[0])
+
+    def test_path_of_the_warrior_opens_the_warriors_start_to_a_pathfinder(self):
+        warrior = next(i for i, n in NODES.items() if isinstance(n, dict) and "Warrior" in tree_path._vals(n.get("classesStart")))
+        first = min(i for i in tree_path.main_graph(NODES)[warrior] if not NODES[i].get("classesStart"))
+        near, far = (len(join(*wanted, cls="Ranger", ascendancy="Pathfinder")[0]) for wanted in ((first, "Path of the Warrior"), (first,)))
+        self.assertLess(near + 5, far)
 
     def test_what_the_class_cannot_take_is_refused(self):
         for wanted in ("No Such Passive", 11861, "Bolstering Implants"):  # 11861 is the Oracle's, the last a Gemling's

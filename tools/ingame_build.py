@@ -136,6 +136,29 @@ class Road:
                 end = came[end]
             self._take(way[::-1])
 
+    def costless(self, s: str) -> bool:
+        """The ascendancy's own start, and the pick of a passive that offers a choice, take no point."""
+        n = self.nodes[self.ids[s]]
+        return bool(n.get("isAscendancyStart") or n.get("isMultipleChoiceOption"))
+
+    def steps_in_ascendancy(self) -> dict[int, int]:
+        """{ascendancy passive: its place on the way out from the start}."""
+        own = {self.ids[s] for s in self.asc}
+        links: dict[int, set[int]] = {i: set() for i in own}
+        for i in own:
+            for c in tree_path._vals(self.nodes[i].get("connections")):
+                j = c.get("id") if isinstance(c, dict) else c
+                if j in own:
+                    links[i].add(j)
+                    links[j].add(i)
+        far, queue = {}, deque(sorted(i for i in own if self.nodes[i].get("isAscendancyStart")))
+        while queue:  # depth first, so that one branch is finished before the next begins
+            i = queue.popleft()
+            if i not in far:
+                far[i] = len(far)
+                queue.extendleft(sorted(links[i] - far.keys(), reverse=True))
+        return far
+
     def levels(self, starts: dict[str, int], kept: dict[str, int]) -> dict[str, int]:
         """{passive: level it shows from}. A weapon set's points are free up to the other set's count."""
         out, shared, sets = {}, 0, {1: 0, 2: 0}
@@ -149,9 +172,11 @@ class Road:
             out[names[i]] = level_for(shared + max(sets.values()))
         for s in self.free:
             out[s] = kept.get(s, starts[s])
-        waiting, taken = [s for s in self.asc if s not in kept], sum(s in kept for s in self.asc)
-        for n, s in enumerate(sorted(waiting, key=lambda s: starts[s]), taken):
-            out[s] = max(starts[s], ASCENDANCY[min(n, len(ASCENDANCY) - 1)])
+        waiting, taken = [s for s in self.asc if s not in kept], sum(s in kept and not self.costless(s) for s in self.asc)
+        far = self.steps_in_ascendancy()
+        for s in sorted(waiting, key=lambda s: (starts[s], far.get(self.ids[s], len(far)))):
+            out[s] = max(starts[s], ASCENDANCY[min(taken, len(ASCENDANCY) - 1)])
+            taken += not self.costless(s)
         out.update({s: kept[s] for s in self.asc if s in kept})
         for s in self.final:
             out.setdefault(s, 1)  # the class start

@@ -110,15 +110,15 @@ def who(tree: dict, cls: str, ascendancy: str | None) -> tuple[dict, int, dict |
     raise BadPlan(f"{c['name']} has no ascendancy {ascendancy!r}; it has {', '.join(a['name'] for a in c['ascendancies'].values() if a.get('name'))}")
 
 
-def graphs(nodes: dict, cls: str, ascendancy: str | None) -> tuple[dict, int, dict, int | None]:
-    """(main tree, class start, ascendancy tree, ascendancy start)."""
-    return _graphs(cls, ascendancy) if nodes is tree_data()["nodes"] else _graphs.__wrapped__(cls, ascendancy, nodes)
+def graphs(nodes: dict, cls: str, ascendancy: str | None, seconds: frozenset = frozenset()) -> tuple[dict, int, dict, int | None]:
+    """(main tree, class start, ascendancy tree, ascendancy start). `seconds`: taken passives that open another class's start."""
+    return _graphs(cls, ascendancy, seconds=seconds) if nodes is tree_data()["nodes"] else _graphs.__wrapped__(cls, ascendancy, nodes, seconds)
 
 
 @lru_cache(None)
-def _graphs(cls: str, ascendancy: str | None, nodes: dict | None = None) -> tuple[dict, int, dict, int | None]:
+def _graphs(cls: str, ascendancy: str | None, nodes: dict | None = None, seconds: frozenset = frozenset()) -> tuple[dict, int, dict, int | None]:
     nodes = nodes or tree_data()["nodes"]
-    main = tree_path.main_graph(nodes)
+    main = tree_path.main_graph(nodes, seconds)
     starts = {i for i, n in nodes.items() if isinstance(n, dict) and n.get("classesStart")}
     start = next(i for i in starts if cls in tree_path._vals(nodes[i]["classesStart"]))
     for other in starts - {start}:  # another class's start is no way through
@@ -179,7 +179,10 @@ def rewards(level: int) -> list[int | str]:
 
 def join(nodes: dict, wanted: list, cls: str, ascendancy: str | None, warnings: list[str]) -> tuple[list[int], set[int], dict[int, int]]:
     """(every passive to allocate, the attribute passives among them, {a passive that offers a choice: PoB's id of the pick})."""
-    main, start, asc, asc_start = graphs(nodes, cls, ascendancy)
+    said = {str(w).strip().lower() for w in wanted}
+    seconds = frozenset(i for i, n in nodes.items() if isinstance(n, dict) and n.get("ascendancyName") == ascendancy and tree_path.second_starts(nodes, {i})
+                        and said & {str(i), str(n.get("name", "")).lower()})
+    main, start, asc, asc_start = graphs(nodes, cls, ascendancy, seconds)
     have, have_asc = {start}, {asc_start} if asc_start else set()
     rewards = {i for i, n in nodes.items() if n.get("isQuestReward")}
     names: dict[str, set[int]] = {}
@@ -470,7 +473,7 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
                     node.set("variantId", own)
                     if not any(b.get("id") == monster for b in root.find("Build").iterfind(kind)):
                         ET.SubElement(root.find("Build"), kind, id=monster)
-                if first.get("from"):
+                if first.get("from") or first.get("id"):
                     node.set("skillId", g.get("id") or skill_id(gem["name"]))  # else PoB makes a second group for it and drops this one
                 if first.get("stat_set"):
                     for tag in ("StatSetIndex", "StatSetCalcsIndex"):
@@ -546,6 +549,8 @@ def plan_of(build: Path, loadout: str | None = None) -> dict:
                 g["from"] = s.get("slot") or next(k for k, v in slots.items() if v == rest.split(":")[0])
             elif kind:
                 g |= {"from": f"{s.get('slot')} attack", "id": s.find("Gem").get("skillId")}
+            elif not s.find("Gem").get("nameSpec") and s.find("Gem").get("skillId"):
+                g["id"] = s.find("Gem").get("skillId")  # a skill PoB has no name for, such as the explosion of Shadow Illusion
             return g
 
         def setting(i: ET.Element):
