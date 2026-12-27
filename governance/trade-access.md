@@ -74,7 +74,7 @@ Only when the owner has said yes to installing it.
 **Update:** run `init` again with the same `--db` (the ledger is kept), reload the extension, restart the service.
 **Remove:** delete the shortcut and the extension. The ledger stays until its owner deletes it.
 
-## Listings the owner looks at (Firefox add-on)
+## Listings and sales the owner looks at (Firefox add-on)
 
 The add-on in `tools/listing_addon` saves every item listing the trade page loads in the owner's own Firefox, straight into the saved
 listings that `listings.py` and `item_value.py` price from (decision 0034). It copies replies the page received anyway: it never
@@ -83,6 +83,8 @@ searches, scrolls, clicks or refreshes, so it uses none of the site's limits and
 - One listing is saved once. A new price is added to its history, and "still there" at most once a day.
 - The whole item of each new row stays in the private folder (`browsed/whole/`), never shared, to fill in what a row turns out to lack.
 - Seller names are never stored, nor what was searched. The owner's own listings are left out while they are signed in.
+- The owner's own sales are saved when they open their sales page: every kind of item, without buyers, in `sales/history.browsed.jsonl`.
+  Item and time together make a sale, so one that a visit read too counts once in `sold.py`.
 - Currency exchange offers aren't saved: the official feed covers those.
 - With the toolkit's program missing or failing, the button shows "!" and listings wait in Firefox until it works again.
 

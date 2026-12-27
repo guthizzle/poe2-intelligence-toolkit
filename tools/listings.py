@@ -207,6 +207,8 @@ def cmd_find(a) -> None:
             good &= float(stats.get(key, 0)) >= float(least)
         if good and i["div"] is not None:
             out.append(i)
+    if not prices.Book().rows:
+        print(f"WARNING: {prices.Book().empty()}, so only prices in divines can be read: run python tools/prices_refresh.py", file=sys.stderr)
     if not out:
         print("no saved listing matches: loosen it, or plan a search")
         return

@@ -21,6 +21,7 @@ sys.path.insert(0, str(TOOLS))
 import browsed  # noqa: E402
 import listings  # noqa: E402
 import prices  # noqa: E402
+import sold  # noqa: E402
 
 NOW = datetime(2026, 12, 26, 20, 0, tzinfo=timezone.utc)
 
@@ -35,6 +36,13 @@ def seen(n=1, minutes=0, price=(5, "divine"), life=100, **changes) -> dict:
     return {"key": f"k{n}-{minutes}", "at": (NOW.timestamp() + 60 * minutes) * 1000, "id": f"{n:0>64}", "gone": False,
             "indexed": "2026-12-26T18:30:12Z", "price": {"amount": price[0], "currency": price[1]} if price else None,
             "item": item | changes.pop("item", {})} | changes
+
+
+def sale(n=1, time="2026-12-26T15:10:43+00:00", price=(6, "chaos"), league=prices.LEAGUE, **item) -> dict:
+    """A sale of the owner's as the add-on hands it over."""
+    x = seen(n, item={"league": None, "rarity": None, "frameType": 2, **item})
+    return {"key": f"s{n}", "at": x["at"], "sale": {"item_id": x["id"], "time": time, "league": league, "item": x["item"],
+                                                     "price": {"amount": price[0], "currency": price[1]}}}
 
 
 class Case(unittest.TestCase):
@@ -147,6 +155,38 @@ class Used(Case):
             self.assertEqual(listings.movements(found), [])
 
 
+class OwnSales(Case):
+    def add(self, *looks) -> dict:
+        return browsed.Sales(self.dir).add(looks)
+
+    def rares(self) -> list[dict]:
+        with mock.patch.object(prices, "PRICES", self.dir):
+            return sold.saved()
+
+    def test_each_sale_once_also_after_a_restart_and_in_another_time_zone(self):
+        self.assertEqual(self.add(sale(), sale()), {"sales": 1, "unreadable": 0})
+        self.assertEqual(self.add(sale(time="2026-12-26T16:10:43+01:00"))["sales"], 0)
+        self.assertEqual(self.add(sale(2))["sales"], 1)
+
+    def test_an_item_bought_back_and_sold_again_is_two_sales(self):
+        self.add(sale(), sale(time="2026-12-26T19:00:00Z", price=(9, "chaos")))
+        self.assertEqual([r["price"] for r in self.rares()], ["6 chaos", "9 chaos"])
+
+    def test_a_sale_a_visit_read_too_counts_once(self):
+        self.add(sale())
+        visit = {"time": "2026-12-26T15:10:43+00:00", "item_id": f"{1:0>64}", "price": {"amount": 6, "currency": "chaos"},
+                 "item": {"name": "Doom Crown", "baseType": "Ancestral Tiara", "rarity": "rare", "explicitMods": ["+100 to maximum Life"]}}
+        (self.dir.parent / "sales" / "sold.jsonl").write_text(json.dumps(sold.from_history({"result": [visit]})[0] | {"asked": "8 chaos"}) + "\n", encoding="utf-8")
+        [r] = self.rares()
+        self.assertEqual((r["price"], r["asked"], r["mods"], r["stats"]), ("6 chaos", "8 chaos", ["+100 to maximum Life {P1}"], {"es": 1300.0, "quality": 10.0}))
+
+    def test_every_kind_of_item_is_kept_and_only_this_league_s_rares_price_rares(self):
+        self.add(sale(), sale(2, rarity="Unique", name="Headhunter", baseType="Heavy Belt"), sale(3, league="Standard"), sale(4, price=(1, "SELLER NAME")))
+        self.assertEqual([(x["item"]["name"], x["item"]["rarity"]) for x in browsed.Sales(self.dir).rows()],
+                         [("Doom Crown", "rare"), ("Headhunter", "unique"), ("Doom Crown", "rare")])
+        self.assertEqual([r["id"][-1] for r in self.rares()], ["1"])
+
+
 class Shared(Case):
     def git(self, *args, at):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=at, check=True, capture_output=True)
@@ -163,13 +203,17 @@ class Shared(Case):
                 self.git("add", "-A", at=clone)
                 self.git("commit", "-qm", "x", at=clone)
                 self.git("push", "-q", "origin", "HEAD:main", at=clone)
-        here, there = self.dir / "here", self.dir / "there"
+        here, there = self.dir / "here" / "prices", self.dir / "there" / "prices"
         s = browsed.Saved(here, now=lambda: NOW)
         for n in (1, 2):
             s.add([seen(n, n)])
             self.assertEqual(browsed.share(first, here), "")
-            self.assertIn("1 day files", browsed.collect(there, self.dir / "cloud"))
+            self.assertIn("1 files", browsed.collect(there, self.dir / "cloud"))
             self.assertEqual(browsed.collect(there, self.dir / "cloud"), "")
+        browsed.Sales(here).add([sale()])
+        self.assertEqual(browsed.share(first, here), "")
+        self.assertIn("1 files", browsed.collect(there, self.dir / "cloud"))
+        self.assertEqual(browsed.Sales(there).rows(), browsed.Sales(here).rows())
         name = Path("2026-12-26") / browsed.FILE
         self.assertEqual((there / name).read_bytes(), (here / name).read_bytes())
         self.assertEqual(browsed.share(first, here), "")

@@ -68,9 +68,10 @@ def from_history(reply: dict) -> list[dict]:
     out = []
     for x in reply["result"]:
         item = x["item"]
-        if item.get("rarity", "").lower() != "rare" or item.get("baseType") not in listings.bases():
+        if x.get("league", prices.LEAGUE) != prices.LEAGUE or item.get("rarity", "").lower() != "rare" or item.get("baseType") not in listings.bases():
             continue
-        out.append({"id": x["item_id"], "time": x["time"][:16] + "Z", "name": item.get("name", ""), "base": item["baseType"],
+        shown = {k: float(v) for k, _, v in (s.partition("=") for s in item.get("stats", "").split()) if k in ("quality", "pdps", "edps", "es", "ar", "ev")}
+        out.append({**({"stats": shown} if len(shown) > ("quality" in shown) else {}), "id": x["item_id"], "time": x["time"][:16] + "Z", "name": item.get("name", ""), "base": item["baseType"],
                     "mods": [mark + trade_rows.plain(m) for kind, mark in trade_rows.MOD_KINDS for m in item.get(f"{kind}Mods") or []],
                     "corrupted": bool(item.get("corrupted")), "price": f"{x['price']['amount']:g} {x['price']['currency']}"})
     return out
@@ -80,15 +81,24 @@ def folder() -> Path:
     return prices.PRICES.parent / "sales"   # beside the prices, in the private folder
 
 
+def every() -> list[dict]:
+    """Every sale the owner's browsing saved, of any kind of item, as the sales page gives it."""
+    path = folder() / "history.browsed.jsonl"
+    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()] if path.exists() else []
+
+
 def saved() -> list[dict]:
-    """Every sale once, oldest first. One item can come from the sales page and from a copy: the page's row is kept."""
+    """Every sale of a rare once, oldest first: the same item at the same minute is one sale, whether a visit or the owner's browsing
+    (tools/browsed.py) read it. One can also come from a copy of the item: the page's row is kept."""
     out: dict = {}
     rows = [json.loads(ln) for f in sorted(folder().glob("sold.*jsonl")) for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    rows += from_history({"result": every()})
     for r in sorted(rows, key=lambda r: bool(r["id"])):
-        same = next((k for k, o in out.items() if (o["name"], o["base"], o["price"]) == (r["name"], r["base"], r["price"])
+        same = next((k for k, o in out.items() if not o["id"] and (o["name"], o["base"], o["price"]) == (r["name"], r["base"], r["price"])
                      and abs(prices.when(o["time"]) - prices.when(r["time"])) <= timedelta(hours=1)), None)
-        old = out.pop(same, {}) if same else {}
-        out[r["id"] or (r["name"], r["time"])] = {**r, "asked": r.get("asked") or old.get("asked", "")}
+        key = r["id"] or r["name"], r["time"]
+        old = out.pop(same or key, {})
+        out[key] = {**r, "asked": r.get("asked") or old.get("asked", "")}
     return sorted(out.values(), key=lambda r: r["time"])
 
 
@@ -102,7 +112,7 @@ def in_divines(price: str, at, book: prices.Book) -> float | None:
 
 def ids() -> set[str]:
     """Listing ids of the sold items: the owner's own, so never evidence of what others ask."""
-    return {r["id"] for r in saved() if r["id"]}
+    return {r["id"] for r in saved() if r["id"]} | {x["item_id"] for x in every()}
 
 
 def twin(sale: dict, listing: dict) -> bool:

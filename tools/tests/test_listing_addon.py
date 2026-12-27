@@ -26,6 +26,7 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent
 sys.path[:0] = [str(TESTS.parent), str(TESTS)]
 import browsed  # noqa: E402
+import prices  # noqa: E402
 import listings  # noqa: E402
 from test_browsed import seen  # noqa: E402
 
@@ -37,8 +38,14 @@ window.load = async (ids) => {
     `<div class="row"><a href="/account/view-profile/${r.listing.account.name.replace("#", "-")}">seller</a></div>`);
   document.title = "bytes " + text.length;
 };
-load("1,2,3");
-</script>"""
+if (location.pathname.includes("/history")) fetch("/api/trade2/history/" + encodeURIComponent("LEAGUE")); else load("1,2,3");
+</script>""".replace("LEAGUE", prices.LEAGUE)
+
+
+def history() -> bytes:
+    return json.dumps({"result": [{"time": f"2026-12-26T15:1{n}:43+00:00", "item_id": seen(n)["id"], "price": {"amount": 6, "currency": "chaos"},
+                                   "buyer": "BUYER-NAME", "account": {"name": "BUYER-NAME#9"},
+                                   "item": {**seen(n)["item"], "league": None, "note": "BUYER-NAME"}} for n in (1, 2)]}).encode()
 
 
 def reply(ids: str, price: int) -> bytes:
@@ -62,8 +69,8 @@ class Addon(unittest.TestCase):
         class Site(BaseHTTPRequestHandler):
             def do_GET(self):
                 test.asked.append(self.path)
-                api = self.path.startswith("/api/trade2/fetch/")
-                body = reply(self.path.split("/")[4].split("?")[0], test.price) if api else PAGE.replace("HEADER", test.header).encode()
+                api = self.path.startswith("/api/trade2/")
+                body = history() if "/api/trade2/history/" in self.path else reply(self.path.split("/")[4].split("?")[0], test.price) if api else PAGE.replace("HEADER", test.header).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json" if api else "text/html")
                 self.send_header("Content-Length", str(len(body)))
@@ -142,6 +149,17 @@ class Addon(unittest.TestCase):
         kept = b"".join(p.read_bytes() for p in (self.dir / "data").rglob("*") if p.is_file())
         for never in (b"SELLER-NAME", b"Me#1234", b"what-the-owner-wants"):
             self.assertNotIn(never, kept)
+
+    def test_own_sales_are_saved_once_without_the_buyers(self):
+        page, sales = "https://www.pathofexile.com/trade2/history", lambda: browsed.Sales(self.dir / "data" / "prices").rows()
+        for _ in range(2):
+            self.call(self.session + "/url", {"url": page})
+            self.until(lambda: len(sales()) == 2)
+            time.sleep(1)
+        self.assertEqual([(x["time"], x["league"], x["price"]["amount"], x["item"]["name"]) for x in sales()],
+                         [(f"2026-12-26T15:1{n}:43+00:00", prices.LEAGUE, 6, "Doom Crown") for n in (1, 2)])
+        self.assertEqual(self.rows(), [])
+        self.assertNotIn(b"BUYER-NAME", b"".join(p.read_bytes() for p in (self.dir / "data").rglob("*") if p.is_file()))
 
     def test_signed_out_and_without_the_toolkit_nothing_is_lost(self):
         self.header = ""
