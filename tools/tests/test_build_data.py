@@ -34,7 +34,7 @@ class BuildData(unittest.TestCase):
         (self.home / "gallery.json").write_text(json.dumps({"builds": [], **more}), encoding="utf-8")
 
     def refresh(self, *a) -> list[str]:
-        made = mock.Mock(side_effect=lambda e, *_: ({"id": e["id"], "name": e["name"]}, {"build": e}, {"t": {"n": [], "e": []}}))
+        made = mock.Mock(side_effect=lambda e, *_: ({"id": e["id"], "name": e["name"]}, {"build": e}))
         with mock.patch.object(bd, "make", made), mock.patch.object(bd.bv, "read_file"):
             return bd.refresh(*a, art=False)
 
