@@ -406,8 +406,9 @@ class Rows(Case):
         query = {"query": {"type": "Ancestral Tiara", "filters": {"trade_filters": {"filters": {"price": {"min": 3}}}}}, "sort": {"indexed": "desc"}}
         v = self.visit(id="tiara", take=10, query=query)
         self.seen("search", "fetch")
-        self.store.visited(v["visit"], {"total": 3, "listings": [{**listing(1, **item), "item": {**item, "ilvl": 80, "baseType": "Pope's Ancestral Tiara of Ruin"}}]})
+        self.store.visited(v["visit"], {"total": 3, "listings": [{**listing(1, **item), "item": {**item, "ilvl": 80, "baseType": "Pope's Ancestral Tiara of Ruin", "name": "Doom Veil"}}]})
         text = self.store.results(v["visit"])["searches"][0]["dump"]
+        self.assertRegex(text, r"\n# name\t\S+\tDoom Veil$")
         self.assertIn("tiara: 3 listed, 1 read", text)
         self.assertIn("tiers on 2 of 4 mods", text)
         self.assertNotIn("SELLER", (self.dir / "trade.sqlite").read_bytes().decode("latin-1") + text)
