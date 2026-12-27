@@ -40,7 +40,8 @@ import trade_rows
 
 NAME = "poe2_toolkit_listings"
 ADDON = Path(__file__).resolve().parent / "listing_addon"
-ADDON_ID = json.loads((ADDON / "manifest.json").read_text(encoding="utf-8"))["browser_specific_settings"]["gecko"]["id"]
+MANIFEST = json.loads((ADDON / "manifest.json").read_text(encoding="utf-8"))
+ADDON_ID = MANIFEST["browser_specific_settings"]["gecko"]["id"]
 FILE = "listings.browsed.tsv"     # one a day, beside the days' other listings
 SHARED = "trade/browsed"          # where they lie in the shared repository
 SOURCE = "browsed"
@@ -304,7 +305,7 @@ def cmd_setup(a) -> None:
                 sys.exit(f"{a.share} could not be cloned to {clone}")
         local = paths.ROOT / "local" / "paths.json"
         local.write_text(json.dumps({**settings(), "listings_share": clone.as_posix()}, indent=2) + "\n", encoding="utf-8")
-    packed = home / "listing-saver.zip"
+    packed = home / f"listing-saver-{MANIFEST['version']}.zip"  # Firefox keeps the file of a temporary add-on open, so never write over one
     with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as z:
         for path in sorted(ADDON.iterdir()):
             z.write(path, path.name)

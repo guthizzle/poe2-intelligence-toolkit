@@ -92,7 +92,7 @@ class Addon(unittest.TestCase):
         options = {"prefs": prefs, "args": ["-headless"]} | ({"binary": os.environ["FIREFOX"]} if os.environ.get("FIREFOX") else {})
         self.session = "/session/" + self.call("/session", {"capabilities": {"alwaysMatch": {"acceptInsecureCerts": True, "moz:firefoxOptions": options}}})["sessionId"]
         self.addCleanup(self.call, self.session, None, "DELETE")
-        packed = base64.b64encode((self.dir / "data" / "browsed" / "listing-saver.zip").read_bytes()).decode()
+        packed = base64.b64encode(next((self.dir / "data" / "browsed").glob("listing-saver-*.zip")).read_bytes()).decode()
         self.call(self.session + "/moz/addon/install", {"addon": packed, "temporary": True})
 
     def setup_host(self):
