@@ -162,6 +162,8 @@ def problems(key: str, g: dict) -> list[str]:
     if not base or not base["mod_pool"]:
         return [f"{key}: no craftable base is called {g.get('base')!r}"]
     out, ids = [], [s.get("id") for s in g.get("steps", [])]
+    if not ids and g.get("later"):  # saved for later: the app shows its text instead of steps
+        return []
     if not ids or len(set(ids)) != len(ids) or not all(ids):
         out.append("every step needs an id of its own")
     names = {"Reveal"} | material_names({}) | {n for n, target, _ in socketables() if fits(target, base["item_class"], base["class_name"])}

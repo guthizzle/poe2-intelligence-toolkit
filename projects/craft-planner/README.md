@@ -15,9 +15,9 @@ page for a new craft: it reads the list of crafts itself, each time it is opened
 | `page/listings.js` | The Listings view: `Market` puts the last check together with what the owner pasted and marked, `Listings` shows it |
 | `app/planner.js`, `app/listings.js`, `app/planner.css` | The same as two views, `Views.crafts` and `Views.listings`, for the owner's one app, whose shell gives them files, store, addresses and toasts. Load `listing.js`, `listings.js`, `planner.js` in that order. The app is live since 27 December 2026; `page/` is the page from before it, kept until the owner is settled in the app |
 | `app/sim.js` | The simulator's rules: what each material does to an item, chances, and playing a walkthrough. No data, no page; also runs in Node |
-| `app/sim-view.js`, `app/sim.css` | Its screens under Crafts: pick, walk, bench, own crafts. Load `sim.js`, `sim-view.js`, then `planner.js` |
+| `app/sim-view.js`, `app/sim.css` | The guided run of an item on a craft’s page (`live`), the bench and own crafts. Load `sim.js`, `sim-view.js`, then `planner.js` |
 | `app/proof.js` | The numbers behind a recipe: per step the wanted line's weight in the pool, chance, tries and currency to hit. Plays the walkthrough 400 times, always with the same dice; also runs in Node |
-| `app/recipe.js`, `app/recipe.css` | The recipe page: a card per step from the walkthrough. A craft without one shows its written steps and why it has no odds. Load `proof.js`, `recipe.js` after `sim.js`, before `planner.js` |
+| `app/recipe.js`, `app/recipe.css` | A craft’s page: buy, make, sell. Making is the guided run, with the open step’s target, weight, chance and cost to hit, and every other step folded to a line. A craft without a walkthrough shows its written steps and why it has no odds. Also what each craft leaves over, for the to-do. Load `proof.js`, `recipe.js` after `sim.js`, before `planner.js` |
 | `walkthroughs.json` | The examples every copy of the toolkit has |
 | `../my-listings/page/listing.js` | Reads a copied item. Published beside the page as `listing.js` |
 | `tests/` | `test_craft_planner_page.py` runs `test_page.js`, the page in Chromium with made-up crafts, `test_app.js`, the views in the stand-in `app_shell.html` and `app_shell.css`, and `test_sim.js`, the simulator with a made-up item type (browser group of `tools/tests/run.py`) |
@@ -49,6 +49,7 @@ Keep the artifact's link outside the repository.
 - `outs` in a craft are its ways out, each shown at its step, beside the buying or beside the selling (`tools/craft_doc.py template`). One at a step
   with a `worth` is also offered under "List a result".
 - Optional in a craft: `unit` (`tries` or `made`; an `amount` with "batch" or "tries" means tries) and `rounds`, the most rounds, which adds a counter.
+- The to-do counts a base at its top price. A craft’s average cost and what it leaves over come from its walkthrough and price table; without either it says "by the hit".
 - Optional: `no_odds`, why a craft without a walkthrough shows no chances, as the end of a sentence.
 - Quantities are written for the number in the first `buy` row, and the page scales them to the number the owner wants.
 
@@ -60,9 +61,11 @@ Keep the artifact's link outside the repository.
 | Walkthroughs of the owner's crafts, by craft id | `crafting/guides.json`. `craft_doc.py build` writes the usual weapon recipe (`"made_by": "recipes"`); others by hand, then `python tools/craft_sim.py check` |
 | Recorded crafts (`own-<name>`), and where a real item is (`run-<id>`) | the app's `walks` collection. Practice and the bench stay on the device |
 
+A walkthrough with no `steps` and a `later` text is an item saved for later: the to-do lists it with that text.
+
 A walkthrough: `base`, `ilvl`, `goal`, `budget` (stop after so many div), `worth` (`[[least damage or defence, div]]`, best first; without it the
 craft's price table), `sells` (for a craft priced by its lines: `[{if, row, price}]`, the first that holds: how the row in the price table starts, and a
-pattern for the price in it when it isn't the first number), `start` (`rarity` and `mods`, a condition for each line, or `paste`, a copied item) and `steps`. A step:
+pattern for the price in it when it isn't the first number), `start` (`rarity` and `mods`, a condition for each line, or `paste`, a copied item, with `worth`, what it sells for as it is) and `steps`. A step:
 
 | Field | Meaning |
 |---|---|
@@ -71,12 +74,13 @@ pattern for the price in it when it isn't the first number), `start` (`rarity` a
 | `gives` | For an essence or alloy: part of the line it adds, compared with the game tables |
 | `mark` | The lines a forgemark or Bloodvial marks: a line condition, `n` at most |
 | `when`, `skip` | The item is ready for this step (used to place a pasted item); the step isn't needed |
-| `take`, `else`, `gain` | At a reveal: `"damage"`, or line conditions in order; if none fits `"low"` (lowest level) or `"damage"`; the least gain that saves the reroll |
-| `want` | The lines the step is after: the target on its recipe card, and the chance shown first. Without it: the lines named by its `take` or by the outcomes in `next` that go on |
+| `take`, `else`, `gain` | At a reveal: `"damage"`, or line conditions in order; if none fits `"low"` or `"high"` (lowest, highest level) or `"damage"`; the least gain that saves the reroll |
+| `over`, `limit` | A rune that goes over one that is there. `{spent, go, say}`: once that much is spent in all, or since step `since` was first reached, go there instead |
+| `want` | The lines the step is after: the target on its card, and the chance shown first. Without it: the lines named by its `take` or by the outcomes in `next` that go on |
 | `next` | `[{if, say, go}]`, the first that holds. `go`: a step, `again`, `next`, `new` (another base), `done`, `stop`. `miss: true` on an outcome that goes on but isn't what the step is after |
 
 A line condition: `is` (its text with # for numbers), `has`, `min`, `sum`, `tier` (at worst), `level`, `side`, `made` (`roll`, `craft`, `abyss`, `blood`), `locked`,
-`any`, `all`, `not`. An item condition: `open`, `full`, `rarity`, `damage`, `defence`, `count`, `line`, `last` (what just landed), `lowest`, `score`, `any`, `all`, `not`,
+`any`, `all`, `not`. An item condition: `open`, `full`, `rarity`, `damage`, `defence`, `count`, `line`, `last` (what just landed), `lowest`, `score`, `second`, `any`, `all`, `not`,
 or a line it has. `app/sim.js` says each in full above `fits` and `holds`.
 
 - Bone reveals: nobody publishes how often the bone's own lines are offered. Practice uses 1 in 4, chances show 15 to 50% as a range.

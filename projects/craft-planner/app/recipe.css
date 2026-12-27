@@ -6,7 +6,6 @@
   & .lead{font-size:17px}
   & .alert{margin:0}
   & .card{display:grid;gap:12px;align-content:start}
-  & :is(.side,.make,.sell){grid-area:auto} /* the views’ own places for these are for the to-do */
   & :is(dl,dd,ul,ol){margin:0;padding:0}
   & dt{color:var(--dim);font-size:14px}
   & dd{font-weight:700;line-height:1.2}
@@ -14,26 +13,40 @@
   & .kpi{display:grid;gap:14px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr))}
   & .kpi dd{font-size:26px}
   & .kpi dd small{font-size:14px}
-  & :is(.figures,.goes){display:grid;gap:16px;align-content:start}
-  & .side .what{flex-basis:130px}
-  & .lay,& .work,& .aside{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);align-content:start}
-  & .aside{order:0}
+  & .lay,& .work{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);align-content:start}
   & details>summary{font-weight:600}
   & .spend{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;font-size:15px}
   & .spend b{text-align:end}
   & .spend>i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--raise);margin-bottom:6px}
   & .spend>i>i{display:block;height:100%;border-radius:3px;background:var(--go)}
 
-  & .flow{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px}
-  & .flow button{display:grid;gap:0;justify-items:start;align-content:start;justify-content:start;text-align:start;flex:1 0 112px;padding:8px 12px;font-size:15px;line-height:1.25}
-  & .flow b{color:var(--go)}
-  & .flow small{margin-top:2px}
-  & .stepcards{list-style:none;display:grid;gap:16px;max-width:none}
-  & .stepcards>li{margin:0;padding:18px;scroll-margin-top:calc(var(--top) + 12px)}
-  & .stepcard header{display:flex;align-items:center;gap:12px}
-  & .stepcard header h3{flex:1;font-size:20px}
+  & .phase{scroll-margin-top:calc(var(--top) + 12px)}
+  & details.phase{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+  & .phase>summary{display:flex;align-items:center;gap:12px;padding:12px 18px;font-size:18px}
+  & .phase>summary small{margin-left:auto;text-align:end;font-weight:500;font-size:15px}
+  & .phase>summary::after,& .stepline>summary::after{content:"";flex:none;width:9px;height:9px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg)}
+  & details[open]>summary::after{transform:rotate(-135deg)}
+  & .phase>.inner{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);padding:4px 18px 18px}
+  & .words dd{font-size:17px}
+  & .count{gap:8px 14px;border-top:1px solid var(--line);padding-top:14px}
+  & .count label{display:inline;font-size:16px;color:inherit}
+  & .tools-row{display:flex;flex-wrap:wrap;gap:10px}
+  & .steplist,& .stepcards{list-style:none;display:grid;gap:10px;max-width:none;grid-template-columns:minmax(0,1fr)}
+  & .steplist>li,& .stepcards>li{margin:0;padding:0;min-width:0}
+  & .stepcards>li{padding:18px}
+  & .run{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);align-items:start}
+  & .stepline.card{display:block;padding:0}
+  & .stepline>summary{display:flex;align-items:center;gap:12px;padding:8px 14px;line-height:1.3}
+  & .stepline>summary>:nth-child(2){flex:1}
+  & .stepline[open]{padding:0 14px 14px}
+  & .stepline[open]>summary{margin:0 -14px 8px}
+  & .stepline .odd,& .stepline .odd.ok{font-size:15px;font-weight:600;color:var(--dim)}
+  & .stepline .nr{width:28px;height:28px;font-size:15px;background:var(--raise);color:var(--ink)}
+  & .stepline .nr.was{background:var(--go-soft);color:var(--go)}
+  & .stage{border:2px solid var(--go)}
+  & :is(.stepcard,.stage) header{display:flex;align-items:center;gap:12px}
+  & :is(.stepcard,.stage) header h3{flex:1;font-size:20px;margin:0}
   & .nr{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--go);color:var(--go-ink);font-weight:700}
-  & .sure .nr{background:var(--go-soft);color:var(--go)}
   & .odd{font-size:24px;font-weight:700;white-space:nowrap}
   & .odd.ok{font-size:16px;color:var(--dim)}
   & .body{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
@@ -45,8 +58,6 @@
   & .aim{display:grid;gap:12px;background:var(--raise);border-radius:var(--r-s);padding:14px 16px}
   & .aim .row{justify-content:space-between}
   & .aim .goal{font-size:19px;font-weight:700;line-height:1.3}
-  & .sure .aim{gap:4px}
-  & .sure .aim .goal{font-size:17px}
   & .weigh{height:16px;border-radius:5px;background:light-dark(#d3dedb,#31413f);overflow:hidden}
   & .weigh i{display:block;height:100%;background:var(--go)}
   & .sum-line{font-size:17px}
@@ -70,10 +81,10 @@
   & .after p b{font-size:19px}
   & .up{color:var(--ok);font-weight:700}
   & .down{color:var(--hot);font-weight:700}
-  & .stepcard footer{display:flex;flex-wrap:wrap;gap:4px 22px;border-top:1px solid var(--line);padding-top:10px;font-size:14px;color:var(--dim)}
-  & .stepcard footer b{color:var(--ink)}
+  & footer{display:flex;flex-wrap:wrap;gap:4px 22px;border-top:1px solid var(--line);padding-top:10px;font-size:14px;color:var(--dim)}
+  & footer b{color:var(--ink)}
   & .outs{margin:0}
 }
+@media(max-width:759px){.recipe-page .stage>:is(.aim,.outs,details){order:1}} /* on a phone what to press comes before the proof */
 @media(min-width:760px){.recipe-page .body:has(.after){grid-template-columns:minmax(0,1fr) 210px}}
-@media(min-width:900px){.recipe-page .hero:has(.goes){grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px 40px}.recipe-page .hero>details{grid-column:1/-1}}
-@media(min-width:1100px){.recipe-page .lay{grid-template-columns:minmax(0,1fr) 350px;align-items:start}}
+@media(min-width:1000px){.recipe-page{& .run{grid-template-columns:minmax(0,1fr) 330px}& .run>.right{position:sticky;top:calc(var(--top) + 12px)}& .lay{grid-template-columns:repeat(2,minmax(0,1fr))}}}

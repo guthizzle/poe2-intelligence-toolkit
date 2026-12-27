@@ -48,6 +48,7 @@ class RealLedger(unittest.TestCase):
     def test_long_pitch_never_loses_a_hit_silently(self):
         everything = " ".join(w for r in ledger.rows("verdicts") for w in r["watch"])
         everything += " ".join(p for r in ledger.rows("combos") for p in r["pieces"])
+        everything = everything[:19000]  # the tool takes 20,000 characters, and a grown ledger holds more
         out = ask(pitch=everything)
         self.assertEqual(sorted(out["data"]["ids"]), sorted(r["id"] for _, r in ledger.pitch_check(everything)))
         self.assertLess(len(out["data"]["matches"]), out["data"]["total"])

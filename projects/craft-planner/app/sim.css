@@ -5,9 +5,7 @@
   & :is(h2,h3,h4){margin:0}
   & h3{margin-top:4px}
   & h4{font-size:14px;color:var(--dim);font-weight:600;margin-top:8px}
-  & .name{margin:0}
   & .top{justify-content:space-between}
-  & .goal{margin:0;flex:1 1 260px}
   & .end{margin-left:auto}
   & .seg>button{min-height:42px}
   & .card{display:grid;gap:10px}
@@ -22,15 +20,7 @@
   & textarea{min-height:88px;font-size:14px}
   & .mid,& .right{display:grid;gap:16px;align-content:start}
 
-  & .path{list-style:none;margin:0;padding:0;display:flex;gap:4px;max-width:none}
-  & .path li{flex:1;margin:0;padding:0}
-  & .path button{width:100%;padding:4px;border-color:transparent;background:var(--raise);min-height:44px;text-align:start}
-  & .path .here{background:var(--go);color:var(--go-ink)}
-  & .path .was{color:var(--go)}
-  & .path span{display:none}
-
   & .stage{gap:12px}
-  & .stage h2{font-size:24px}
   & .last{background:var(--go-soft);border-radius:var(--r-s);padding:10px 14px}
   & .last.bad{background:var(--warn-soft)}
   & .do{background:var(--raise);border-radius:var(--r-s);padding:12px 14px;display:grid;gap:12px}
@@ -123,9 +113,8 @@
 }
 @media(max-width:959px){
   .sim .sheets{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
-  .sim:is(.walk,.bench):not([data-sheet=item]) .item,.sim:is(.walk,.bench):not([data-sheet=odds]) .can,.sim.walk:not([data-sheet=map]) .map{display:none}
-  .sim:not([data-sheet=""]):is(.walk,.bench) .mid>:is(.stage,.many,.rec-log){display:none}
-  .sim.walk{grid-template-areas:"name" "top" "note" "path" "mid" "right" "pool"}
+  .sim.bench:not([data-sheet=item]) .item,.sim.bench:not([data-sheet=odds]) .can{display:none}
+  .sim.bench:not([data-sheet=""]) .mid>:is(.stage,.rec-log){display:none}
   .sim .top{gap:10px}
   .sim .top>.end{margin:0;width:100%}
   .sim .top .btn{padding-inline:10px;flex:1}
@@ -138,13 +127,7 @@
 }
 @media(min-width:960px){
   .sim .sheets{display:none}
-  .sim.walk{grid-template-columns:190px minmax(0,1fr) minmax(280px,330px)}
   .sim.bench{grid-template-columns:minmax(230px,1fr) minmax(0,1.2fr) minmax(280px,330px)}
-  .sim:is(.walk,.bench)>:not(.path,.mid,.right,.trays){grid-column:1/-1}
-  .sim .path{display:grid;gap:4px}
-  .sim .path button{justify-content:flex-start;padding:8px 10px;gap:10px;line-height:1.25;background:none}
-  .sim .path .here{background:var(--go)}
-  .sim .path span{display:inline;font-weight:500}
-  .sim .path b{width:1.1em;flex:none}
+  .sim.bench>:not(.mid,.right,.trays){grid-column:1/-1}
   .sim .mats{max-height:560px}
 }

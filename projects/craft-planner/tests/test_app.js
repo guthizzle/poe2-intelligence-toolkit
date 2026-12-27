@@ -40,34 +40,33 @@ function pretend(put) { // runs in the page before its own script
       if (["#crafts", "#crafts--recipes", "#listings", "#crafts--recipe--" + real.plan.crafts[0].id].includes(at)) await page.screenshot({ path: path.join(shots, `${at.slice(1)}-${w}.png`), fullPage: at === "#listings" || at === "#crafts" }); }
     console.log("errors:", errors); return browser.close();
   }
-  const mine = id => page.evaluate(i => D["mine/" + i], id), mini = n => `.mini:has-text("${n}")`;
+  const mine = id => page.evaluate(i => D["mine/" + i], id);
   await open("");
-  assert.equal(await text('.tabs a'), "To do (2)"); assert.match(await text(".job"), /Now: Pair/); assert.match(await text(".mini"), /Staff.*Do it last/s); assert.match(await text(".alert"), /don’t act on them: Pair/); assert.doesNotMatch(await text(".alert"), /Staff/);
-  pass("the to-do fills itself, and only the craft with old prices is flagged");
-  assert.match(await text(".side"), /Max 5 chaos/); assert.match(await text(".job"), /max 5 chaos/); assert.match(await text(".mini"), /max 5 chaos a base/);
-  pass("the most to pay for a base is on the to-do, the craft and the shopping list");
-  assert.match(await text(".side"), /about 0\.24 div/); assert.match(await text(".side"), /of 12/); await page.click('[data-text="all"]');
-  assert.match(await text(".side"), /about 0\.36 div/); assert.match(await text(".side"), /of 18/); // Pair is written for one and wanted twice: 12, and 6 for the staff
-  pass("the shopping list is for the first craft or for all, for the number wanted");
-  await page.fill('[data-have="m:Greater Exalted Orb"]', "14"); await page.keyboard.press("Enter"); assert.equal((await mine("one")).got["m:Greater Exalted Orb"], 12); assert.equal((await mine("two")).got["m:Greater Exalted Orb"], 2); assert.match(await text(".side"), /about 0\.08 div/);
-  const first = () => page.locator(".side .what strong").first().textContent(); assert.equal(await first(), "Gloves"); await page.click('[data-ids="one"][data-tick="b:base"]'); assert.equal(await first(), "Gloves"); await open(""); assert.equal(await first(), "Magic staff");
+  const first = ".craft.first", row_ = n => `.craft:has-text("${n}")`, menu = async (n, act) => { await page.click(row_(n) + ' [data-do="menu"]'); await page.click(`${row_(n)} [data-do="${act}"]`); }, craftPage = (id, part) => open(`#crafts--recipe--${id}${part ? "--" + part : ""}`);
+  assert.equal(await text('.tabs a'), "To do (2)"); assert.match(await text(first), /Pair.*0 of 2 made.*Buy: 2 bases, 1 material.*Old price.*Carry on/s); assert.match(await text(row_("Staff")), /Do it last.*Open/s); assert.doesNotMatch(await text(row_("Staff")), /Old price/); assert.match(await text(".tabs-row"), /Ask for new prices/);
+  pass("the to-do fills itself, says what comes next, and only the craft with old prices is flagged");
+  assert.match(await text(".tiles-row"), /Still to spend, all 2/); await page.click('a:text("Buy everything")'); await page.waitForSelector(".cols"); assert.match(await text("#view"), /Max 5 chaos/); assert.match(await text("#view"), /about 0\.36 div/); assert.match(await text("#view"), /of 18/); // Pair is written for one and wanted twice: 12, and 6 for the staff
+  pass("one shopping list holds what every craft needs, for the number wanted");
+  await page.fill('[data-have="m:Greater Exalted Orb"]', "14"); await page.keyboard.press("Enter"); assert.equal((await mine("one")).got["m:Greater Exalted Orb"], 12); assert.equal((await mine("two")).got["m:Greater Exalted Orb"], 2); assert.match(await text("#view"), /about 0\.08 div/);
+  const top = () => page.locator(".cols .what strong").first().textContent(); assert.equal(await top(), "Gloves"); await page.click('[data-ids="one"][data-tick="b:base"]'); assert.equal(await top(), "Gloves"); await open(""); await open("#crafts--buy"); assert.equal(await top(), "Magic staff");
   pass("part of an amount can be bought, and a row stays in place until the view is opened again");
-  await page.fill("#cp-count-one", "4"); await page.keyboard.press("Enter"); assert.equal(await page.isChecked('[data-ids="one"][data-tick="b:base"]'), false); assert.equal(await page.inputValue('[data-ids="one"][data-have="b:base"]'), "2");
-  pass("a higher number needs the rest bought");
-  assert.equal(await page.isDisabled('[data-do="done"]'), true); await page.click('[data-do="more"]'); await page.click('.job [data-do="skip"]'); assert.equal(await text('.tabs a'), "To do (1)"); await page.click("#cp-off summary"); await page.click('#cp-off [data-do="add"]');
-  assert.equal(await page.inputValue("#cp-made-one"), "1"); assert.equal((await mine("one")).got["b:base"], 2); assert.equal((await mine("one")).count, 4);
+  await craftPage("one"); assert.match(await text(".phase.make[open]"), /Use it/); assert.equal(await page.locator(".phase.buy[open]").count(), 0); await page.fill("#cp-count-one", "4"); await page.keyboard.press("Enter"); await page.click(".phase.buy>summary"); assert.equal(await page.isChecked('[data-ids="one"][data-tick="b:base"]'), false); assert.equal(await page.inputValue('[data-ids="one"][data-have="b:base"]'), "2");
+  pass("a higher number needs the rest bought, and a craft opens at its next part");
+  await page.click('[data-do="more"]'); await open(""); await menu("Pair", "skip"); assert.equal(await text('.tabs a'), "To do (1)"); await page.click("#cp-off summary"); await page.click('#cp-off [data-do="add"]'); assert.match(await text(row_("Pair")), /1 of 4 made/);
+  assert.equal((await mine("one")).got["b:base"], 2); assert.equal((await mine("one")).count, 4);
   pass("a craft that was put off comes back with what was bought and made");
-  await page.click(mini("Staff") + ' [data-do="first"]'); assert.match(await text(".job"), /Now: Staff/); await page.fill("#cp-made-two", "2"); await page.keyboard.press("Enter"); await page.click('.job [data-do="done"]'); assert.equal(await text('.tabs a'), "To do (1)"); assert.match(await text("#cp-done"), /Staff.*2 made/s);
-  await page.click("[data-undo]"); assert.equal(await text('.tabs a'), "To do (2)"); assert.equal(await page.inputValue("#cp-made-two"), "2");
-  await page.click('.job [data-do="done"]'); await open(""); assert.equal(await text('.tabs a'), "To do (1)");
+  assert.match(await text(first), /Pair/); await menu("Pair", "down"); assert.match(await text(first), /Staff/); await menu("Pair", "up"); assert.match(await text(first), /Pair/); await menu("Staff", "first"); assert.match(await text(first), /Staff/);
+  pass("crafts can be moved up, down and to the top");
+  await craftPage("two", "sell"); assert.equal(await page.isDisabled('[data-do="done"]'), true); await page.fill("#cp-made-two", "2"); await page.keyboard.press("Enter"); await page.click('[data-do="done"]'); await page.click("[data-undo]"); assert.equal(await page.inputValue("#cp-made-two"), "2");
+  await page.click('[data-do="done"]'); await open(""); assert.equal(await text('.tabs a'), "To do (1)"); assert.match(await text("#cp-done"), /Staff.*2 made/s);
   pass("a finished craft counts what was made, can be undone, and stays away");
-  await page.click('.job [data-do="lacks"]'); await page.fill("#cp-lack-base", "3"); await page.click('[data-do="fewer"]'); assert.equal(await page.inputValue("#cp-count-one"), "3"); assert.match(await text(".job"), /Only 3 of 4 bases/); assert.match(await text(".job"), /[Nn]ext: make 2 more/);
-  assert.equal((await mine("one")).short[0].most, "5 chaos"); await page.click('.job [data-do="lacks"]'); await page.fill("#cp-lack-base", "0"); await page.click('[data-do="fewer"]'); assert.match(await text("#toast"), /too few/); await page.click('[data-do="later"]');
-  await page.click("[data-undo]"); assert.deepEqual([(await mine("one")).off, (await mine("one")).again, (await mine("one")).short.length], [false, "", 1]); await page.click('.job [data-do="lacks"]'); await page.fill("#cp-lack-base", "0"); await page.click('[data-do="later"]');
-  assert.equal(await text('.tabs a'), "To do (0)"); assert.match(await text("#cp-off"), /Pair.*Comes back/s); await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 5 * 36e5; dispatchEvent(new Event("hashchange")); }); assert.equal(await text('.tabs a'), "To do (1)"); await open(""); await page.click("[data-do=add]");
+  await craftPage("one", "buy"); await page.click('[data-do="lacks"]'); await page.fill("#cp-lack-base", "3"); await page.click('[data-do="fewer"]'); assert.equal(await page.inputValue("#cp-count-one"), "3"); await open(""); assert.match(await text(first), /Only 3 of 4 bases/);
+  await craftPage("one", "buy"); assert.equal((await mine("one")).short[0].most, "5 chaos"); await page.click('[data-do="lacks"]'); await page.fill("#cp-lack-base", "0"); await page.click('[data-do="fewer"]'); assert.match(await text("#toast"), /too few/); await page.click('[data-do="later"]');
+  await page.click("[data-undo]"); assert.deepEqual([(await mine("one")).off, (await mine("one")).again, (await mine("one")).short.length], [false, "", 1]); await page.click('[data-do="lacks"]'); await page.fill("#cp-lack-base", "0"); await page.click('[data-do="later"]'); await open("");
+  assert.equal(await text('.tabs a'), "To do (0)"); assert.match(await text("#cp-off"), /Pair.*Comes back/s); await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 5 * 36e5; dispatchEvent(new Event("hashchange")); }); assert.equal(await text('.tabs a'), "To do (1)"); await open(""); await page.click("#cp-off summary").catch(() => {}); if (!await page.isVisible("[data-do=add]")) await page.click("#cp-off summary"); await page.click("[data-do=add]");
   pass("too few bases makes the craft smaller or brings it back later, and is noted for the next plan");
-  await page.click('.job [data-do="results"]'); await page.click('[data-what="Good"]'); assert.match(await text("#toast"), /at 7 div/); await page.click("#n-listings"); await page.waitForSelector("#cp-paste"); assert.match(await text('.sale:has-text("Pair")'), /Good.*7 div/s);
-  pass("a result goes onto the listings at the recipe's price");
+  await craftPage("one", "sell"); await page.click('[data-do="results"]'); await page.click('[data-what="Good"]'); assert.match(await text("#toast"), /at 7 div/); await page.click("#n-listings"); await page.waitForSelector("#cp-paste"); assert.match(await text('.sale:has-text("Pair")'), /Good.*7 div/s);
+  pass("a result goes onto the listings at the craft's price");
   const row = n => `.sale:has-text("${n}")`, paste = t => page.evaluate(x => { const d = new DataTransfer(); d.setData("text", x); document.getElementById("cp-paste").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, t);
   assert.match(await text("#view"), /4 on sale/); assert.equal(await page.locator("#view i").count(), 0); assert.match(await text(row("Melee")), /20 div/); assert.match(await text(row("Attack Speed")), /Use 8 div.*over 8 hours/s); assert.match(await text(row("Cast Speed")), /20 div if it hasn’t sold by/);
   await page.click(row("Melee") + ' [data-sale="use"]'); assert.match(await text(row("Melee")), /14 div/); assert.equal((await page.evaluate(() => D["items/live-a"])).price.text, "14 divine");
@@ -91,16 +90,16 @@ function pretend(put) { // runs in the page before its own script
   await page.click('[data-do="add"]'); assert.equal(await text('.tabs a'), "To do (2)"); await page.fill("#cp-q", ""); await page.click("#cp-more"); await page.selectOption("#cp-show", "all"); assert.equal(await page.locator(".rec").count(), 4);
   await page.click('.rec a:text-is("Staff")'); await page.waitForSelector("ol li"); const said = await page.innerHTML("#view");
   assert.match(said, /&#60;b&#62;|&lt;b&gt;/); assert.match(said, /A try costs 0\.87 div/); assert.ok(said.includes('href="https://example.com/two"'));
-  assert.match(await text("ol li .outs"), /It <b>misses<\/b>\. Sell like these\..*2 div, an estimate/); assert.match(await text(".side .outs"), /Make fewer/); assert.match(await text("#view"), /List it\.[\s\S]*No sale\. Cut it/);
+  assert.match(await text(".phase.make .outs"), /It <b>misses<\/b>\. Sell like these\..*2 div, an estimate/); assert.match(await text(".phase.buy .outs"), /Make fewer/); assert.match(await text("#view"), /List it\.[\s\S]*No sale\. Cut it/);
   pass("every way out stands at its step, beside the buying or beside the selling");
   pass("every recipe can be found, added and opened, and its text is never markup");
-  await open("#crafts--recipe--three"); assert.match(await text("#view"), /link on its way/); assert.match(await text(".alert"), /Getting old/);
+  await open("#crafts--recipe--three"); assert.match(await text("#view"), /link on its way/); assert.match(await text(".hero"), /Getting old.*Ask for new prices/s);
   pass("a link made for an older search isn’t shown");
   await page.evaluate(p => { p.crafts.push({ ...p.crafts[1], id: "four", name: "Fresh craft" }); p.next.push({ id: "four", count: 1, since: new Date().toISOString() }, { id: "two", count: 1, since: new Date(Date.now() + 1000).toISOString() }); p.next.splice(1, 1); F["poe2/crafting/steps.json"] = p; }, plan);
   await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 60000; document.dispatchEvent(new Event("visibilitychange")); }); await page.waitForFunction(() => views.crafts.home().count === 4);
   await page.click("#n-recipes"); await page.waitForSelector(".rec"); assert.match(await text('.rec:has-text("Fresh craft")'), /New/);
   pass("a craft added to the list appears without a reload or a new page, and one asked for again comes back");
-  await page.evaluate(() => { window.broken = true; location.hash = "crafts"; }); await page.waitForSelector(".job"); await page.click('.job [data-do="more"]'); await page.waitForSelector('#view .note:has-text("isn’t saved yet")');
+  await page.evaluate(() => { window.broken = true; location.hash = "crafts"; }); await page.waitForSelector(".craft"); await page.evaluate(() => { location.hash = "crafts--recipe--one"; }); await page.waitForSelector(".hero"); await page.click('[data-do="more"]'); await page.waitForSelector('#view .note:has-text("isn’t saved yet")');
   await page.evaluate(() => { window.broken = false; }); await page.click('[data-do="again"]'); await page.waitForFunction(() => D["mine/one"].made === 2 && !document.querySelector("#view .note").textContent);
   pass("a change that didn’t save says so and is sent again");
   await open(""); await page.waitForFunction(() => /^read \d crafts, 2 links, 3 listings$/.test(D["status/last"]?.said)); assert.equal(await text("#view .note"), "");
@@ -111,7 +110,7 @@ function pretend(put) { // runs in the page before its own script
   pass("the app's search and start page get the craft to do now, old prices and the listings");
   await page.addInitScript(() => { window.refuse = true; }); await open(""); assert.match(await text("#view .note"), /isn’t allowed to read.*copy from/s);
   pass("without access to the files the last copy is shown, with its time");
-  for (const w of [360, 720, 1280]) for (const at of ["#crafts", "#crafts--recipes", "#listings", "#listings--history", "#crafts--recipe--two", "#crafts--recipe--gone"]) { await page.setViewportSize({ width: w, height: 760 }); await open(at); assert.ok(await wide() <= 0, `${at} at ${w}`); }
+  for (const w of [360, 720, 1280]) for (const at of ["#crafts", "#crafts--recipes", "#crafts--buy", "#listings", "#listings--history", "#crafts--recipe--two", "#crafts--recipe--gone"]) { await page.setViewportSize({ width: w, height: 760 }); await open(at); assert.ok(await wide() <= 0, `${at} at ${w}`); }
   assert.deepEqual(errors, []); pass("nothing is wider than the screen, and no script error");
   await browser.close();
 })().catch(e => { console.error("FAIL", e); process.exit(1); });
