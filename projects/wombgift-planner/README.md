@@ -62,3 +62,4 @@ The owner's points, builds and typed prices are one document in the app's store,
 - The pictures (grey copies, gold, purple and white glowing frames, the nest) are made once in `prepare()`. Raise `LOOK` when it makes other ones. CSS filters, opacity fades and `<use>` on nodes made every hover slower and moved the pictures by part of a pixel.
 - A zoom is laid out at its last size before it starts and then only scaled, so nothing shifts when it ends. Only the open tree is laid out again.
 - The last tree, pictures and prices are kept on the device (IndexedDB `app-womb`) and shown first; the files are read after that, one at a time, and the page is only rebuilt when the tree changed.
+- Each node has one fixed place for its number (`spots()`), chosen once per screen size and part of the drawing. Placing them again at every zoom made them flicker and change sides.

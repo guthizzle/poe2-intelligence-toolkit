@@ -106,18 +106,31 @@ Views.wombgifts = { mount(el, ctx) {
   let settle; function place(v, slow) { const from = slow && drawn && new DOMMatrix(getComputedStyle(world).transform), k = from && from.a * drawn; view = v; if (!drawn || slow) sharpen();
     if (from) { stage.classList.remove("slow"); world.style.transform = `translate(${from.e}px,${from.f}px) scale(${k / drawn})`; world.getBoundingClientRect(); } stage.classList.toggle("slow", !!slow); world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k / drawn})`; if (!slow) for (const x of world.getAnimations()) x.cancel(); // a move that is still under way would go on
     for (const t of TREES) { const [x, y] = LABEL[t]; at[t].style.transform = `translate(${v.x + x * v.k}px,${v.y + y * v.k}px) translate(-50%,0)`; }
-    clearTimeout(settle); if (!slow) { el.classList.remove("moving"); settle = setTimeout(() => { sharpen(); numbers(); }, moved ? 90 : 0); } else { el.classList.add("moving"); settle = setTimeout(() => { el.classList.remove("moving"); stage.classList.remove("slow"); sharpen(); numbers(); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 520); } }
-  const reset = slow => { moved = false; place(fit(), slow); };
-  function zoom(f, cx, cy) { const k = Math.min(Math.max(view.k * f, base * .8), base * 5), r = k / view.k; moved = true; tip.hidden = true; place({ k, x: cx - (cx - view.x) * r, y: cy - (cy - view.y) * r }); }
+    clearTimeout(settle); if (!slow) { el.classList.remove("moving"); if (!moved) sharpen(); } else { el.classList.add("moving"); settle = setTimeout(() => { el.classList.remove("moving"); stage.classList.remove("slow"); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 520); } }
+  const reset = slow => { moved = false; goal = null; place(fit(), slow); numbers(); };
+  const inside = k => Math.min(Math.max(k, base * .8), base * 5), at1 = (k, cx, cy) => { const r = k / view.k; return { k, x: cx - (cx - view.x) * r, y: cy - (cy - view.y) * r }; };
+  function zoom(f, cx, cy) { goal = null; moved = true; tip.hidden = true; place(at1(inside(view.k * f), cx, cy)); }
+  // The wheel turns in steps: the picture glides to where they lead.
+  let goal = null; function glide(f, cx, cy) { const idle = !goal; goal = { k: inside((goal?.k || view.k) * f), cx, cy, t: idle ? performance.now() : goal.t }; moved = true; tip.hidden = true; if (idle) requestAnimationFrame(step); }
+  function step(now) { if (!goal) return; const { k, cx, cy } = goal, part = 1 - Math.exp(-Math.min(50, Math.max(1, now - goal.t)) / 70), end = Math.abs(k / view.k - 1) < .002; goal.t = now; place(at1(end ? k : view.k * (k / view.k) ** part, cx, cy)); if (end) goal = null; else requestAnimationFrame(step); }
 
-  // --- the numbers beside the nodes: plain, one per node that changes the worth, never over each other or over a node. "› 3.3": nothing itself, but the way to 3.3 ---
-  function numbers() { for (const s of world.children) s.nums.replaceChildren(); if (!tree || !P || el.classList.contains("moving")) return;
-    const s = world.querySelector(`[data-tree=${tree}]`), V = values(tree), fs = (phone() ? 12 : 14) / view.k, N = game.nodes, slot = M.shapes[tree].slot, taken = [[slot[0] - 200, slot[1] - 180, 400, 520]];
-    const own = Object.keys(V), size = g => R[N[g].big] * 1.3, leads = g => !V[g].on && V[g].far === 1 && left(tree) > 0 && Math.abs(V[g].add / C) < .05 && V[g].opens / C >= .05, want = own.filter(g => Math.abs(V[g].add / C) >= .05 || leads(g)).sort((a, b) => rank(b) - rank(a)); function rank(g) { return (V[g].on ? 2e3 : V[g].far === 1 ? 1e3 : 0) + Math.min(900, Math.abs(V[g].add / C)); }
-    const clash = (x, y, w, h, me) => (!moved && (view.x + x * view.k < 3 || view.x + (x + w) * view.k > stage.clientWidth - 3)) || taken.some(b => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]) || own.some(g => { if (g === me) return false; const n = N[g], r = size(g), dx = Math.max(x - n.x, 0, n.x - x - w), dy = Math.max(y - n.y, 0, n.y - y - h); return dx * dx + dy * dy < r * r; });
-    for (const g of want) { const n = N[g], v = V[g], lead = leads(g), t = lead ? "› " + (v.opens / C).toFixed(1) : (v.add < 0 ? "−" : "") + Math.abs(v.add / C).toFixed(1), w = fs * (.58 * t.length + .15), h = fs * .95, r = size(g);
-      const spot = [[n.x - w / 2, n.y + r + fs * .08], [n.x + r + fs * .1, n.y - h / 2], [n.x - r - w - fs * .1, n.y - h / 2], [n.x - w / 2, n.y - r - h - fs * .08], [n.x + r * .75, n.y + r * .6], [n.x - r * .75 - w, n.y + r * .6], [n.x + r * .75, n.y - r * .6 - h], [n.x - r * .75 - w, n.y - r * .6 - h]].find(([x, y]) => !clash(x, y, w, h, g));
-      if (!spot) continue; taken.push([spot[0], spot[1], w, h]); make("text", { x: spot[0] + w / 2, y: spot[1] + h * .82, "font-size": fs, "stroke-width": fs * .3, class: lead ? "opens" : `${v.on ? "on" : v.far === 1 && left(tree) ? "next" : "far"}${v.add < 0 ? " bad" : ""}`, "data-for": g }, s.nums).textContent = t; } }
+  // --- the numbers beside the nodes: plain, one per node that changes the worth. "› 3.3": nothing itself, but the way to 3.3 ---
+  // Every node has one place for its number, whatever the number says, chosen once for a screen size. It is part of the drawing, so it moves and grows with its node and never changes sides.
+  const places = {}; function spots(t) { const full = (phone() ? 11 : 14) / base, old = places[t]; if (old && Math.abs(old.full / full - 1) < .15) return old;
+    const N = game.nodes, own = Object.keys(N).filter(g => N[g].t === t), [sx, sy] = M.shapes[t].slot, lo = M.shapes[t].box[0] + 190 - 6 / base, hi = M.shapes[t].box[2] - 190 + 6 / base, size = g => R[N[g].big] * 1.3, at = {}, over = (a, b) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
+    const lines = own.flatMap(g => N[g].l.filter(b => N[b] && g < b).flatMap(b => Array.from({ length: 13 }, (_, k) => [g + b, N[g].x + (N[b].x - N[g].x) * k / 12, N[g].y + (N[b].y - N[g].y) * k / 12])));
+    for (const part of [1, .8, .6]) { const fs = full * part, w = fs * 2.3, h = fs * .95, taken = Object.values(at).map(o => o.b); // a node without room for a full number gets a smaller one
+      const options = g => { const { x, y } = N[g], r = size(g), a = fs * .1, d = r * .74; return [["middle", x, y + r + a], ["start", x + r + a, y - h / 2], ["end", x - r - a, y - h / 2], ["middle", x, y - r - h - a], ["start", x + d, y + d * .8], ["end", x - d, y + d * .8], ["start", x + d, y - d * .8 - h], ["end", x - d, y - d * .8 - h]]
+        .map(([anchor, x, y], i) => ({ anchor, x, y, fs, i, b: [anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x, y, w, h] }))
+        .filter(({ b }) => b[0] > lo && b[0] + w < hi && !over(b, [sx - 200, sy - 180, 400, 520]) && !taken.some(o => over(o, b)) && !own.some(o => { if (o === g) return false; const n = N[o], r = size(o), dx = Math.max(b[0] - n.x, 0, n.x - b[0] - w), dy = Math.max(b[1] - n.y, 0, n.y - b[1] - h); return dx * dx + dy * dy < r * r; }))
+        .map(o => ({ ...o, cost: o.i * .3 + 2 * new Set(lines.filter(([, x, y]) => x > o.b[0] && x < o.b[0] + w && y > o.b[1] && y < o.b[1] + h).map(l => l[0])).size })); };
+      const wait = own.filter(g => !at[g]).map(g => [g, options(g)]);
+      while (wait.length) { wait.sort((a, b) => a[1].length - b[1].length); const [g, l] = wait.shift(); if (!l.length) continue; const cost = o => o.cost + wait.filter(([, l]) => l.length < 3 && l.some(x => over(x.b, o.b))).length; const best = l.map(o => [cost(o), o]).reduce((a, b) => b[0] < a[0] ? b : a)[1]; at[g] = best; for (const x of wait) x[1] = x[1].filter(y => !over(y.b, best.b)); } }
+    return places[t] = { full, at }; }
+  function numbers() { if (!tree || !P) return; const s = world.querySelector(`[data-tree=${tree}]`), V = values(tree), { at: put } = spots(tree), free = left(tree) > 0; s.texts ||= {};
+    for (const g in V) { const v = V[g], lead = !v.on && v.far === 1 && free && Math.abs(v.add / C) < .05 && v.opens / C >= .05, says = put[g] && (lead || Math.abs(v.add / C) >= .05); let e = s.texts[g]; if (!says) { if (e) e.textContent = ""; continue; }
+      e ||= s.texts[g] = make("text", { "data-for": g }, s.nums); const o = put[g]; if (e.o !== o) { e.o = o; for (const [k, x] of [["x", o.x], ["y", o.y + o.fs * .78], ["font-size", o.fs], ["stroke-width", o.fs * .3], ["text-anchor", o.anchor]]) e.setAttribute(k, x); }
+      const t = lead ? "› " + (v.opens / C).toFixed(1) : (v.add < 0 ? "−" : "") + Math.abs(v.add / C).toFixed(1), c = lead ? "opens" : `${v.on ? "on" : v.far === 1 && free ? "next" : "far"}${v.add < 0 ? " bad" : ""}`; if (e.textContent !== t) e.textContent = t; if (e.getAttribute("class") !== c) e.setAttribute("class", c); } }
 
   // --- the parts that change with the points ---
   function marks(t) { const s = st(t), on = new Set(s.ids), svg = world.querySelector(`[data-tree=${t}]`), next = new Set(on.size ? s.ids.flatMap(g => E.near[g] || []) : [E.first[t]]), open = t === tree;
@@ -173,13 +186,13 @@ Views.wombgifts = { mount(el, ctx) {
   let ringed = null; const ring = g => { if (ringed) ringed.setAttribute("width", 0); ringed = null; if (!g || !tree) return; const n = game.nodes[g], f = R[n.big] * 1.48 * GLOW; ringed = world.querySelector(`[data-tree=${n.t}]`).seen; show(ringed, n.big ? "FSeen" : "fSeen"); for (const [k, v] of [["x", n.x - f], ["y", n.y - f], ["width", 2 * f], ["height", 2 * f]]) ringed.setAttribute(k, v); };
 
   function draw() { if (!E || !P) return; el.classList.toggle("in", !!tree); el.dataset.side = tree ? SIDE[tree] : ""; el.classList.toggle("sheet", drops);
-    for (const t of TREES) { marks(t); tag(t); } drawTools(); drawMenu(); drawDrops(); drawBar(); numbers(); if (focus && !phone()) showTip(focus); ring(focus); }
+    for (const t of TREES) { marks(t); tag(t); } drawTools(); drawMenu(); drawDrops(); drawBar(); if (!el.classList.contains("moving")) numbers(); if (focus && !phone()) showTip(focus); ring(focus); }
   const light = t => { if (over === t) return; over = t; for (const s of world.children) s.classList.toggle("lit", s.dataset.tree === t); for (const x of TREES) at[x].classList.toggle("lit", x === t); if (!tree && P) drawBar(); };
 
   // --- pressing, dragging, pinching ---
   const nearest = e => { if (!tree) return null; const b = stage.getBoundingClientRect(), x = (e.clientX - b.left - view.x) / view.k, y = (e.clientY - b.top - view.y) / view.k, slack = (e.pointerType === "touch" ? 20 : 4) / view.k; let hit = null, near = 1e9; for (const g in game.nodes) { const n = game.nodes[g]; if (n.t !== tree) continue; const d = Math.hypot(n.x - x, n.y - y) - R[n.big] * 1.25; if (d < slack && d < near) { near = d; hit = g; } } return hit; };
   const under = e => e.target.closest?.(".hit")?.parentNode.dataset.tree || null, fingers = new Map(); let from = null, dragged = false;
-  stage.addEventListener("pointerdown", e => { if (e.target.closest(".tag")) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); from = { ...view }; dragged = fingers.size > 1; });
+  stage.addEventListener("pointerdown", e => { if (e.target.closest(".tag")) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); from = { ...view }; dragged = fingers.size > 1; goal = null; });
   stage.addEventListener("pointermove", e => { const f = fingers.get(e.pointerId);
     if (!f) { if (e.pointerType === "touch" || !E) return; if (!tree) return light(under(e) || e.target.closest(".tag")?.dataset.open || null); const g = nearest(e); stage.style.cursor = g ? "pointer" : ""; if (g !== focus) { focus = g; ring(g); showTip(g); } return; }
     if (fingers.size === 2) { const [a, b] = [...fingers.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); fingers.set(e.pointerId, [e.clientX, e.clientY]); const [c, d] = [...fingers.values()], d1 = Math.hypot(c[0] - d[0], c[1] - d[1]), r = stage.getBoundingClientRect(); if (tree && d0 > 10) zoom(d1 / d0, (c[0] + d[0]) / 2 - r.left, (c[1] + d[1]) / 2 - r.top); return; }
@@ -188,7 +201,7 @@ Views.wombgifts = { mount(el, ctx) {
   stage.addEventListener("pointerup", e => { const was = fingers.has(e.pointerId); lift(e); if (!was || dragged || !E) return; if (menu) { menu = naming = false; drawMenu(); return; }
     if (!tree) { const t = under(e); if (t) ctx.go("wombgifts", SLUG(t)); return; } const g = nearest(e);
     if (phone()) { focus = g; drops = false; draw(); if (!moved) place(fit()); return; } if (g) { focus = g; press(tree, g); } });
-  stage.addEventListener("wheel", e => { if (!tree) return; e.preventDefault(); const b = stage.getBoundingClientRect(), was = moved; zoom(Math.exp(-e.deltaY * .0016), e.clientX - b.left, e.clientY - b.top); if (!was) drawTools(); }, { passive: false });
+  stage.addEventListener("wheel", e => { if (!tree) return; e.preventDefault(); const b = stage.getBoundingClientRect(), was = moved; glide(Math.exp(-e.deltaY * (e.deltaMode ? 25 : 1) * .0016), e.clientX - b.left, e.clientY - b.top); if (!was) drawTools(); }, { passive: false });
   stage.addEventListener("keydown", e => { if (e.key !== "Enter" && e.key !== " ") return; const n = e.target.closest(".node"), h = e.target.closest(".hit"); if (!n && !h) return; e.preventDefault(); if (h) ctx.go("wombgifts", SLUG(h.parentNode.dataset.tree)); else { focus = n.dataset.g; press(tree, focus); } });
   stage.addEventListener("focusin", e => { const n = e.target.closest(".node"), h = e.target.closest(".hit"); if (n && n.matches(":focus-visible")) { focus = n.dataset.g; ring(focus); showTip(focus); } if (h) light(h.parentNode.dataset.tree); });
 
@@ -228,6 +241,6 @@ Views.wombgifts = { mount(el, ctx) {
   new ResizeObserver(() => { const w = el.clientWidth; if (w) wide = w; if (E && !el.hidden && stage.clientWidth) { draw(); if (!moved) reset(); } }).observe(el);
 
   return { full: true,
-    route(parts) { const t = OF(parts[0]) || null, was = tree, first = !el.dataset.been; el.dataset.been = 1; tree = t; if (was !== t) { focus = null; menu = naming = drops = false; typing = null; } wide = el.clientWidth || wide; ctx.title(t ? `${GIFT[t]} Wombgift` : "Wombgifts"); light(null); open(); if (E) { el.classList.add("moving"); draw(); reset(!first && was !== t); if (first || was === t) { el.classList.remove("moving"); numbers(); } } },
+    route(parts) { const t = OF(parts[0]) || null, was = tree, first = !el.dataset.been; el.dataset.been = 1; tree = t; if (was !== t) { focus = null; menu = naming = drops = false; typing = null; } wide = el.clientWidth || wide; ctx.title(t ? `${GIFT[t]} Wombgift` : "Wombgifts"); light(null); open(); if (E) { el.classList.add("moving"); draw(); reset(!first && was !== t); if (first || was === t) { el.classList.remove("moving"); } } },
     search: () => [...TREES.map(t => ({ title: `${GIFT[t]} Wombgift tree`, sub: "Plan its points and see what it is worth", parts: ["wombgifts", SLUG(t)] })), ...mine.builds.map(b => ({ title: b.name, sub: `Your ${GIFT[b.tree]} build`, parts: ["wombgifts", SLUG(b.tree)] }))] }; } };
 }
