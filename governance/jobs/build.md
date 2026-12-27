@@ -24,6 +24,7 @@
 | `python tools/mana_fight.py`, `charge_budget.py <build.xml>` | Mana over a giga boss fight; charges found and spent | Need `<build file>.fight.json` |
 | `python tools/obtainable.py <build.xml>`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: no data, so decide yourself |
 | `python tools/mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends or scales it; every support that fits a skill | Not their worth |
+| `python tools/event_pairs.py "<event>"`, `--for "<piece>"`, `--uncapped` | New combinations: what makes an event happen fast, beside what goes off on it | Reads words only: no proof that they work together or are strong |
 | `python tools/find.py --node "<passive>"`, `--uniques --new --for "<build>"` | A passive's past results; uniques that fit | Never open `ledgers/pob-deltas.jsonl` itself |
 | `python tools/build_check.py <build.xml> [--loadout "<name>"]` | All a build's faults | Judge its warnings; a kept fault needs a reason in `<build file>.reasons.json`, naming what gives a line you typed into PoB (`gem/sunder`). Unproven: say CONDITIONAL, as the receipt does |
 | `python tools/affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
@@ -38,6 +39,8 @@
   `ledgers/archetypes/` and that type's post-mortems. For a review or change, follow
   `research/curated/build-craft/review-checklist.md`: every gem has a job, judge supports by that job and not by
   single-target DPS, add before replacing, and never drop a gem without saying what now does its work.
+- **Build ideas start from events** (`event_pairs.py`), not from damage skills: pair what makes an event happen fast with what goes off
+  on it without a cooldown. A weak skill, a downside or a hit on yourself can be the maker, so a past "too weak" doesn't rule it out.
 - **PoB is a calculator, not proof** that something exists.
   Searches pick from `obtainable.py --allowed` and, for modifiers, the base's own pool (`tools/mods.py "<base>"`).
   Before quoting a number, apply `python tools/ledger.py corrections`.

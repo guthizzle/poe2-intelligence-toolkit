@@ -123,6 +123,7 @@ SUITES = [
     ("quick build", "pob", "unittest", "tools/tests/test_quick_build.py"),
     ("one build check", "pob", "unittest", "tools/tests/test_build_check.py"),
     ("mechanics and supports", "pob", "unittest", "tools/tests/test_mechanic.py"),
+    ("combinations by event", "pob", "unittest", "tools/tests/test_event_pairs.py"),
     ("charge budget", "pob", "unittest", "tools/tests/test_charge_budget.py"),
     ("where numbers come from", "pob", "unittest", "tools/tests/test_build_numbers.py"),
     ("build settings and share codes", "pob", "unittest", "tools/tests/test_build_settings.py"),

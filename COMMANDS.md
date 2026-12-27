@@ -34,6 +34,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `skill_brief.py`: one page of facts about a skill
 - `skill_test.py`: a one-minute look at how strong a skill could be
 - `mechanic.py`: everything in the game that gives, uses or scales a mechanic
+- `event_pairs.py`: what makes something happen often, beside what goes off each time it happens
 - `ingame_build.py`: the in-game planner file
 - `shopping_list.py`: trade links for every item in a build
 - `build_view.py`: the phone page and gallery of builds
