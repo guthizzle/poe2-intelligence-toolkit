@@ -46,7 +46,7 @@ from pob_headless import Pob, PobError, level_in  # noqa: E402
 TOP = 100
 AHEAD = 25       # points shown before the character has them
 EARLY = 7        # levels a gem that is new to the build is listed ahead
-QUEST_POINTS = ((1, 0), (16, 4), (33, 8), (46, 12), (54, 16), (61, 20), (65, 24))  # unverified
+QUEST_POINTS = ((1, 0), (14, 4), (28, 8), (40, 12), (50, 16), (60, 20), (64, 24))  # act ends the owner measured in 1.0.1, act 5 to be confirmed
 ASCENDANCY = (20, 20, 36, 36, 55, 55, 68, 68)  # the level each ascendancy point is usually had
 DEFAULT_ATTACK = "SkillGemPlayerDefault"
 
