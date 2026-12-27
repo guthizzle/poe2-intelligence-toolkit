@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Puts the app's files, from this folder and the folders of its views, in one place to publish or test.
+
+    python projects/app/gather.py <folder> [--without crafts builds]
+
+--without leaves a view out: the app then shows the page named in `stand_ins` of the private menu.json for it.
+Prints one line per file: the name to publish it under and its path.
+"""
+import argparse
+import shutil
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SHELL = ["app/page/index.html", "app/page/app.css", "app/page/app.js"]
+VIEWS = {
+    "crafts": ["my-listings/page/listing.js", "craft-planner/app/listings.js", "craft-planner/app/planner.js", "craft-planner/app/planner.css"],
+    "builds": ["builds-page/page/builds.js", "builds-page/page/builds.css"],
+}
+
+
+def gather(folder: Path, without=()) -> list[Path]:
+    folder.mkdir(parents=True, exist_ok=True)
+    left_out = [Path(f).name for v in without for f in VIEWS[v]]
+    out = []
+    for name in [*SHELL, *(f for v, files in VIEWS.items() if v not in without for f in files)]:
+        out.append(Path(shutil.copy(ROOT / name, folder / Path(name).name)))
+    page = folder / "index.html"
+    text = page.read_text(encoding="utf-8")
+    for name in left_out:
+        text = text.replace(f'<script src="{name}"></script>', "").replace(f'<link rel="stylesheet" href="{name}">', "")
+    page.write_text(text, encoding="utf-8")
+    return out
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("folder", type=Path)
+    p.add_argument("--without", nargs="*", default=[], choices=sorted(VIEWS))
+    a = p.parse_args()
+    for f in gather(a.folder, a.without):
+        print(f.name, f.resolve())

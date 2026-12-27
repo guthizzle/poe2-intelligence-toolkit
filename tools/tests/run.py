@@ -65,6 +65,7 @@ SUITES = [
     ("browsed listings", "quick", "unittest", "tools/tests/test_browsed.py"),
     ("own listings page", "browser", "lines", "projects/my-listings/tests/test_my_listings_page.py"),
     ("craft planner page", "browser", "lines", "projects/craft-planner/tests/test_craft_planner_page.py"),
+    ("companion app", "browser", "lines", "projects/app/tests/test_app_page.py"),
     ("upgrade ranking", "quick", "unittest", "tools/tests/test_ledger_value.py"),
     ("first-run setup", "quick", "unittest", "tools/tests/test_setup.py"),
     ("data commands", "quick", "unittest", "tools/tests/test_get.py"),
