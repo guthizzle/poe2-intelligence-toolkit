@@ -11,12 +11,18 @@ const NS = "http://www.w3.org/2000/svg", keep = { get() { try { return JSON.pars
 const one = x => { const a = Math.abs(x); return a >= 100 ? x.toFixed(0) : a >= .95 ? x.toFixed(1) : x.toFixed(2); }, ch = x => (x < 0 ? "−" : "") + one(Math.abs(x)) + "c", sign = x => (x >= 0 ? "+" : "−") + one(Math.abs(x)) + "c";
 const often = n => n >= .095 ? n.toFixed(n < .995 ? 2 : 1) : `1 in ${Math.round(1 / n).toLocaleString("en")}`, points = n => `${n} point${n === 1 ? "" : "s"}`;
 
+// The last tree, pictures and prices, kept on this device so that the next visit shows them at once. Without room or permission for it the tab only loads slower.
+const LOOK = 1; // one higher when prepare() makes other pictures
+const shelf = { open: () => shelf.db ||= new Promise((ok, no) => { const r = indexedDB.open("app-womb", 1); r.onupgradeneeded = () => r.result.createObjectStore("kept"); r.onsuccess = () => ok(r.result); r.onerror = no; setTimeout(no, 1500); }),
+  async get() { try { const s = (await shelf.open()).transaction("kept").objectStore("kept"), o = {}; await Promise.all(["game", "art", "prices"].map(k => new Promise((ok, no) => { const r = s.get(k); r.onsuccess = () => ok(o[k] = r.result); r.onerror = no; }))); return o; } catch { return {}; } },
+  async set(k, v) { try { (await shelf.open()).transaction("kept", "readwrite").objectStore("kept").put(v, k); } catch {} } };
+
 Views.wombgifts = { mount(el, ctx) {
   let game = null, art = {}, file = null, E = null, P = null, C = 1, asked = false, lost = null, tree = null, over = null, focus = null, menu = false, drops = false, typing = null;
-  let view = { x: 0, y: 0, k: .1 }, base = .1, moved = false, db = null, naming = false;
+  let view = { x: 0, y: 0, k: .1 }, base = .1, moved = false, wide = innerWidth, db = null, naming = false;
   const blank = t => ({ ids: [], level: E?.levels[0], pick: {}, from: null }), undo = [];
   const mine = { trees: {}, builds: [], prices: {}, at: "", ...keep.get() };
-  const st = t => mine.trees[t] ||= blank(t), q = s => el.querySelector(s), phone = () => el.clientWidth < 860;
+  const st = t => mine.trees[t] ||= blank(t), q = s => el.querySelector(s), phone = () => wide < 860;
   const found = id => game?.builds.find(b => b.id === id) || mine.builds.find(b => b.id === id), same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
   const ours = t => game.builds.filter(b => b.tree === t && b.ids.every(g => game.nodes[g])); // a patch can take nodes away
   const edited = t => { const s = st(t), b = found(s.from); return b ? !same(b.ids, s.ids) || (b.pick && JSON.stringify(b.pick) !== JSON.stringify(s.pick)) || b.level !== s.level : s.ids.length > 0; };
@@ -49,26 +55,43 @@ Views.wombgifts = { mount(el, ctx) {
   el.innerHTML = `<div class="stage"><div class="world"></div><div class="tags"></div></div><div class="tools"></div><div class="tip" hidden></div><aside class="drops pane"></aside><section class="bar pane" aria-live="polite"></section><div class="menu pane" hidden></div><div class="wait"></div>`;
   const stage = q(".stage"), world = q(".world"), tags = q(".tags"), tools = q(".tools"), tip = q(".tip"), side = q(".drops"), bar = q(".bar"), pop = q(".menu"), wait = q(".wait"), at = {}; // at: the drawn parts of each node
   const make = (n, a, to) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); to?.append(e); return e; };
-  function symbols() { const s = make("svg", { width: 0, height: 0, "aria-hidden": "true" }); s.style.position = "absolute"; const has = k => art[k];
-    const pic = (id, src, h, round) => `<symbol id="wg-${id}" viewBox="0 0 100 ${h}">${round ? `<clipPath id="wg-c-${id}"><circle cx="50" cy="50" r="49"/></clipPath>` : ""}<image href="${src}" width="100" height="${h}"${round ? ` clip-path="url(#wg-c-${id})"` : ""}/></symbol>`;
-    s.innerHTML = TREES.map(t => ["N", "B", "Ngrey", "Bgrey"].map(z => { const k = PIC[t] + z; return has(k) ? pic(k, art[k], 100, true) : `<symbol id="wg-${k}" viewBox="0 0 100 100"><circle cx="50" cy="50" r="49" fill="#1c0f2b"/><path d="${z[0] === "B" ? "M50 14 62 38 86 50 62 62 50 86 38 62 14 50 38 38z" : "M50 24 76 50 50 76 24 50z"}" fill="${z[1] ? "#6d6178" : TINT[t]}"/></symbol>`; }).join("") + (has("g" + GIFT[t]) ? pic("g" + GIFT[t], art["g" + GIFT[t]], 100) : `<symbol id="wg-g${GIFT[t]}" viewBox="0 0 100 100"><ellipse cx="50" cy="54" rx="30" ry="38" fill="${TINT[t]}"/></symbol>`)).join("")
-      + ["f0", "f1", "F0", "F1"].map(k => has(k) ? pic(k, art[k], 100) : `<symbol id="wg-${k}" viewBox="0 0 100 100"><circle cx="50" cy="50" r="33" fill="none" stroke="${k[1] === "1" ? "#e9d6ff" : "#6b4a92"}" stroke-width="5"/></symbol>`).join("") + (has("slot") ? pic("slot", art.slot, 151.6) : `<symbol id="wg-slot" viewBox="0 0 100 151.6"></symbol>`);
-    el.prepend(s); }
-  // A grey, darker copy of each tree's node pictures, for the nodes that aren't picked. Made once: a filter on every node would be redrawn with each hover.
-  const grey = a => Promise.all(TREES.flatMap(t => ["N", "B"].map(z => PIC[t] + z)).filter(k => a[k]).map(async k => { try { const i = new Image(); i.src = a[k]; await i.decode(); const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = i.naturalWidth; c.height = i.naturalHeight; x.drawImage(i, 0, 0);
-    const d = x.getImageData(0, 0, c.width, c.height), p = d.data; for (let n = 0; n < p.length; n += 4) { const l = (.3 * p[n] + .59 * p[n + 1] + .11 * p[n + 2]) * .95; p[n] = l * .84 + p[n] * .12; p[n + 1] = l * .76 + p[n + 1] * .12; p[n + 2] = l * .98 + p[n + 2] * .12; } x.putImageData(d, 0, 0); a[k + "grey"] = c.toDataURL(); } catch { a[k + "grey"] = a[k]; } })).then(() => a);
+  // The pictures as the tab shows them, made once from the game's art. Ready pictures, not filters or fades: those are redrawn with every hover, and shift.
+  const cloth = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c.getContext("2d"); }, picture = async src => { const i = new Image(); i.src = src; await i.decode(); const x = cloth(i.naturalWidth, i.naturalHeight); x.drawImage(i, 0, 0); return x; };
+  const paint = (x, f) => { const { width: w, height: h } = x.canvas, d = x.getImageData(0, 0, w, h), p = d.data, y = cloth(w, h); for (let n = 0; n < p.length; n += 4) [p[n], p[n + 1], p[n + 2]] = f((.3 * p[n] + .59 * p[n + 1] + .11 * p[n + 2]), p[n], p[n + 1], p[n + 2]); y.putImageData(d, 0, 0); return y; };
+  const solid = (x, over = 60) => { const { width: w, height: h } = x.canvas, p = x.getImageData(0, 0, w, h).data; return (a, b) => a >= 0 && b >= 0 && a < w && b < h && p[(b * w + a) * 4 + 3] > over; };
+  const hole = x => { const { width: w, height: h } = x.canvas, on = solid(x, 128), m = w >> 1, k = h >> 1, go = (a, b) => { let i = m, j = k; while (i > 0 && j > 0 && i < w && j < h && !on(i, j)) { i += a; j += b; } return a ? i : j; }; const l = go(-1, 0), r = go(1, 0); return [(l + r) / 2, (go(0, -1) + go(0, 1)) / 2, (r - l) / 2]; }; // the middle and radius of a frame's opening: the client's frames don't have it in the middle of the picture
+  const GLOW = 1.5, NEST = [57, 98, 53, 55]; // how much wider a glowing frame's picture is, and the square the client leaves open in the nest for the gift
+  // what stands in for a picture that this copy doesn't have, or that isn't read yet
+  const plain = (t, big) => { const x = cloth(96, 96); x.fillStyle = "#1c0f2b"; x.fillRect(0, 0, 96, 96); x.fillStyle = TINT[t]; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? (big ? 17 : 18) : big ? 35 : 25; x.lineTo(48 + r * Math.sin(a), 48 - r * Math.cos(a)); } x.fill(); return x; };
+  const egg = t => { const x = cloth(96, 96); x.fillStyle = TINT[t]; x.beginPath(); x.ellipse(48, 52, 29, 36, 0, 0, 7); x.fill(); return x; };
+  const drawnRing = big => { const x = cloth(96, 96); x.strokeStyle = "#7a5b9c"; x.lineWidth = big ? 9 : 7; x.beginPath(); x.arc(48, 48, 34, 0, 7); x.stroke(); return x; };
+  async function prepare(a) { const out = {}, get = async k => { try { return a[k] ? await picture(a[k]) : null; } catch { return null; } };
+    const round = x => { const { width: w, height: h } = x.canvas, y = cloth(w, h); y.beginPath(); y.arc(w / 2, h / 2, w * .49, 0, 7); y.clip(); y.drawImage(x.canvas, 0, 0); return y; };
+    for (const t of TREES) for (const z of ["N", "B"]) { const k = PIC[t] + z, x = round(await get(k) || plain(t, z === "B")); out[k] = x.canvas.toDataURL(); out[k + "grey"] = paint(x, (l, r, g, b) => [l * .8 + r * .12, l * .72 + g * .12, l * .93 + b * .12]).canvas.toDataURL(); }
+    for (const z of ["f", "F"]) { const dull = await get(z + "0") || drawnRing(z === "F"), lit = await get(z + "1") || dull, w = dull.canvas.width, [cx, cy, open] = hole(dull);
+      const frame = (x, color, blur, times) => { const y = cloth(w * GLOW, w * GLOW), at = [w * GLOW / 2 - cx, w * GLOW / 2 - cy]; if (color) { y.shadowColor = color; y.shadowBlur = w * blur; for (let i = 0; i < times; i++) y.drawImage(x.canvas, ...at); y.shadowColor = "transparent"; y.globalCompositeOperation = "destination-out"; y.beginPath(); y.arc(w * GLOW / 2, w * GLOW / 2, open, 0, 7); y.fill(); y.globalCompositeOperation = "source-over"; } y.drawImage(x.canvas, ...at); return y.canvas.toDataURL(); }, tint = (c, low, k) => paint(lit, l => c.map(v => Math.min(255, v * (low + k * l / 255))));
+      out[z] = frame(dull); out[z + "Next"] = frame(lit, "#a06be8", .07, 1); out[z + "On"] = frame(tint([255, 190, 78], .3, 1.4), "#ffb938", .13, 3); out[z + "Seen"] = frame(tint([255, 247, 232], .62, 1.3), "#fff3dc", .15, 3); }
+    const nest = await get("slot"); if (nest) { const [x, y, w, h] = NEST, c = nest.canvas, under = cloth(c.width, c.height); under.drawImage(c, x - 3, y + h, w + 6, h, x - 3, y - 2, w + 6, h + 4); under.drawImage(c, 0, 0); const mx = x + w / 2, my = y + h / 2, dark = under.createRadialGradient(mx, my, w * .45, mx, my, w * 1.05); dark.addColorStop(0, "#0b0512f0"); dark.addColorStop(.45, "#0b0512b0"); dark.addColorStop(1, "#0b051200"); under.globalCompositeOperation = "source-atop"; under.fillStyle = dark; under.fillRect(0, 0, c.width, c.height); out.nest = under.canvas.toDataURL(); }
+    for (const t of TREES) { const x = await get("g" + GIFT[t]) || egg(t), { width: w, height: h } = x.canvas, on = solid(x); let l = w, r = 0, u = h, d = 0; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (on(i, j)) { l = Math.min(l, i); r = Math.max(r, i); u = Math.min(u, j); d = Math.max(d, j); }
+      const y = cloth(w, h); y.drawImage(x.canvas, (w - l - r) / 2, (h - u - d) / 2); out["g" + GIFT[t]] = y.canvas.toDataURL(); }
+    return out; }
   const PAD = 520, box = t => { const [a, b, c, d] = M.shapes[t].box; return [a - PAD, b - PAD, c - a + 2 * PAD, d - b + 2 * PAD]; };
-  function build() { symbols(); world.innerHTML = "";
+  // Plain pictures, not <use>: for each <use> the browser builds a copy of all it points to, and again on every change.
+  const show = (e, k) => { if (e.dataset.k === k) return; e.dataset.k = k; if (art[k]) e.setAttribute("href", art[k]); else e.removeAttribute("href"); }, image = (k, x, y, w, h, to) => { const e = make("image", { x, y, width: w, height: h }, to); show(e, k); return e; };
+  function dress(a) { art = a; for (const e of world.querySelectorAll("image")) { const k = e.dataset.k; e.dataset.k = ""; show(e, k); } }
+  function build() { world.innerHTML = ""; tags.innerHTML = ""; drawn = 0;
     for (const t of TREES) { const [x, y, w, h] = box(t), s = make("svg", { viewBox: `${x} ${y} ${w} ${h}`, class: "tree", "data-tree": t }, world), N = game.nodes, slot = M.shapes[t].slot, first = N[E.first[t]];
       const glow = make("g", { class: "glow", "aria-hidden": "true" }, s); make("path", { d: M.shapes[t].o, class: "g1" }, glow); make("path", { d: M.shapes[t].o, class: "g2" }, glow); make("path", { d: M.shapes[t].o, class: "g3" }, glow);
       make("path", { d: M.shapes[t].o, class: "hit", tabindex: 0, role: "button", "aria-label": `Open the ${GIFT[t]} tree` }, s);
+      image("nest", slot[0] - 460 * .488, slot[1] - 460 * .734, 460, 697, s); // its opening lies on the slot
       const lines = make("g", { class: "lines" }, s); make("line", { x1: first.x, y1: first.y, x2: slot[0], y2: slot[1], class: "root", "data-first": E.first[t] }, lines);
       for (const a in N) for (const b of N[a].l) if (N[a].t === t && a < b) make("line", { x1: N[a].x, y1: N[a].y, x2: N[b].x, y2: N[b].y, "data-a": a, "data-b": b }, lines);
-      make("use", { href: "#wg-slot", x: slot[0] - 230, y: slot[1] - 430, width: 460, height: 697 }, s); make("use", { href: "#wg-g" + GIFT[t], x: slot[0] - 110, y: slot[1] - 115, width: 220, height: 220 }, s);
+      image("g" + GIFT[t], slot[0] - 125, slot[1] - 125, 250, 250, s);
       const all = make("g", { class: "nodes" }, s), text = make("g", { class: "nums", "aria-hidden": "true" }, s); s.nums = text; s.lines = [...lines.children];
-      for (const g in N) { const n = N[g]; if (n.t !== t) continue; const r = R[n.big], f = r * 1.48, k = make("g", { class: "node", "data-g": g, role: "button" }, all);
+      for (const g in N) { const n = N[g]; if (n.t !== t) continue; const r = R[n.big], f = r * 1.48 * GLOW, k = make("g", { class: "node", "data-g": g, role: "button" }, all);
         make("circle", { cx: n.x, cy: n.y, r, class: "disc" }, k); 
-        at[g] = { el: k, pic: make("use", { href: "", x: n.x - r, y: n.y - r, width: 2 * r, height: 2 * r }, k), frame: make("use", { href: "", x: n.x - f, y: n.y - f, width: 2 * f, height: 2 * f }, k) }; make("circle", { cx: n.x, cy: n.y, r: r * 1.3, class: "ring" }, k); }
+        at[g] = { el: k, pic: image("", n.x - r, n.y - r, 2 * r, 2 * r, k), frame: image("", n.x - f, n.y - f, 2 * f, 2 * f, k) }; }
+      s.seen = image("", 0, 0, 0, 0, all); // the one white frame, moved to the node under the pointer
       tags.insertAdjacentHTML("beforeend", `<button class="tag" data-open="${t}"></button>`); }
     tags.querySelectorAll(".tag").forEach(b => at[b.dataset.open] = b); wait.hidden = true; el.classList.add("ready"); }
 
@@ -76,10 +99,12 @@ Views.wombgifts = { mount(el, ctx) {
   function room() { const w = stage.clientWidth, h = stage.clientHeight; if (phone()) return tree ? [8, 64, w - 16, h - 64 - bar.offsetHeight - 14] : [6, 60, w - 12, h - 60 - bar.offsetHeight - 60];
     const s = tree ? side.offsetWidth + 24 : 0, l = tree && SIDE[tree] === "left"; return [l ? s : 0, tree ? 66 : 12, w - s, h - bar.offsetHeight - (tree ? 96 : 92)]; }
   function fit() { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const t of tree ? [tree] : TREES) { const s = M.shapes[t].box; a = Math.min(a, s[0]); b = Math.min(b, s[1]); c = Math.max(c, s[2]); d = Math.max(d, s[3]); } if (tree) { const i = 190; a += i; b += i; c -= i; d -= i; }
-    const [x, y, w, h] = room(), k = Math.min(w / (c - a), h / (d - b)); base = k; return { k, x: x + (w - (c - a) * k) / 2 - a * k, y: y + (h - (d - b) * k) / 2 - b * k }; }
-  // The trees are laid out at the size they are shown, so they are sharp and no picture is larger than the screen needs; between two sizes they are only scaled.
-  let drawn = 0; function sharpen() { if (drawn === view.k) return; drawn = view.k; for (const s of world.children) { const b = box(s.dataset.tree).map(v => v * drawn + "px"); [s.style.left, s.style.top, s.style.width, s.style.height] = b; } world.style.transform = `translate(${view.x}px,${view.y}px)`; }
-  let settle; function place(v, slow) { view = v; if (!drawn) sharpen(); stage.classList.toggle("slow", !!slow); world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k / drawn})`;
+    const [x, y, w, h] = room(), k = Math.min(w / (c - a), h / (d - b)); base = k; return { k, x: Math.round(x + (w - (c - a) * k) / 2 - a * k), y: Math.round(y + (h - (d - b) * k) / 2 - b * k) }; }
+  // The trees are laid out at the size they are shown, so they are sharp and no picture is larger than the screen needs; between two sizes they are only scaled. A slow move is laid out at its last size before it starts, so nothing shifts when it ends.
+  let drawn = 0; function sharpen() { if (drawn === view.k) return; drawn = view.k; for (const s of world.children) { const b = box(s.dataset.tree); if (!tree || s.dataset.tree === tree || !s.at) s.at = drawn; [s.style.left, s.style.top] = b.map(v => v * drawn + "px"); [s.style.width, s.style.height] = b.slice(2).map(v => v * s.at + "px"); s.style.transform = s.at === drawn ? "" : `scale(${drawn / s.at})`; } // a blurred tree keeps its size and is only stretched
+    world.style.transform = `translate(${view.x}px,${view.y}px) scale(1)`; }
+  let settle; function place(v, slow) { const from = slow && drawn && new DOMMatrix(getComputedStyle(world).transform), k = from && from.a * drawn; view = v; if (!drawn || slow) sharpen();
+    if (from) { stage.classList.remove("slow"); world.style.transform = `translate(${from.e}px,${from.f}px) scale(${k / drawn})`; world.getBoundingClientRect(); } stage.classList.toggle("slow", !!slow); world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k / drawn})`; if (!slow) for (const x of world.getAnimations()) x.cancel(); // a move that is still under way would go on
     for (const t of TREES) { const [x, y] = LABEL[t]; at[t].style.transform = `translate(${v.x + x * v.k}px,${v.y + y * v.k}px) translate(-50%,0)`; }
     clearTimeout(settle); if (!slow) { el.classList.remove("moving"); settle = setTimeout(() => { sharpen(); numbers(); }, moved ? 90 : 0); } else { el.classList.add("moving"); settle = setTimeout(() => { el.classList.remove("moving"); stage.classList.remove("slow"); sharpen(); numbers(); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 520); } }
   const reset = slow => { moved = false; place(fit(), slow); };
@@ -87,8 +112,8 @@ Views.wombgifts = { mount(el, ctx) {
 
   // --- the numbers beside the nodes: plain, one per node that changes the worth, never over each other or over a node. "› 3.3": nothing itself, but the way to 3.3 ---
   function numbers() { for (const s of world.children) s.nums.replaceChildren(); if (!tree || !P || el.classList.contains("moving")) return;
-    const s = world.querySelector(`[data-tree=${tree}]`), V = values(tree), fs = (phone() ? 12 : 14) / view.k, N = game.nodes, slot = M.shapes[tree].slot, taken = [[slot[0] - 170, slot[1] - 200, 340, 460]];
-    const own = Object.keys(V), size = g => R[N[g].big] * (V[g].on ? 1.42 : 1.12), leads = g => !V[g].on && V[g].far === 1 && left(tree) > 0 && Math.abs(V[g].add / C) < .05 && V[g].opens / C >= .05, want = own.filter(g => Math.abs(V[g].add / C) >= .05 || leads(g)).sort((a, b) => rank(b) - rank(a)); function rank(g) { return (V[g].on ? 2e3 : V[g].far === 1 ? 1e3 : 0) + Math.min(900, Math.abs(V[g].add / C)); }
+    const s = world.querySelector(`[data-tree=${tree}]`), V = values(tree), fs = (phone() ? 12 : 14) / view.k, N = game.nodes, slot = M.shapes[tree].slot, taken = [[slot[0] - 200, slot[1] - 180, 400, 520]];
+    const own = Object.keys(V), size = g => R[N[g].big] * 1.3, leads = g => !V[g].on && V[g].far === 1 && left(tree) > 0 && Math.abs(V[g].add / C) < .05 && V[g].opens / C >= .05, want = own.filter(g => Math.abs(V[g].add / C) >= .05 || leads(g)).sort((a, b) => rank(b) - rank(a)); function rank(g) { return (V[g].on ? 2e3 : V[g].far === 1 ? 1e3 : 0) + Math.min(900, Math.abs(V[g].add / C)); }
     const clash = (x, y, w, h, me) => (!moved && (view.x + x * view.k < 3 || view.x + (x + w) * view.k > stage.clientWidth - 3)) || taken.some(b => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]) || own.some(g => { if (g === me) return false; const n = N[g], r = size(g), dx = Math.max(x - n.x, 0, n.x - x - w), dy = Math.max(y - n.y, 0, n.y - y - h); return dx * dx + dy * dy < r * r; });
     for (const g of want) { const n = N[g], v = V[g], lead = leads(g), t = lead ? "› " + (v.opens / C).toFixed(1) : (v.add < 0 ? "−" : "") + Math.abs(v.add / C).toFixed(1), w = fs * (.58 * t.length + .15), h = fs * .95, r = size(g);
       const spot = [[n.x - w / 2, n.y + r + fs * .08], [n.x + r + fs * .1, n.y - h / 2], [n.x - r - w - fs * .1, n.y - h / 2], [n.x - w / 2, n.y - r - h - fs * .08], [n.x + r * .75, n.y + r * .6], [n.x - r * .75 - w, n.y + r * .6], [n.x + r * .75, n.y - r * .6 - h], [n.x - r * .75 - w, n.y - r * .6 - h]].find(([x, y]) => !clash(x, y, w, h, g));
@@ -97,7 +122,7 @@ Views.wombgifts = { mount(el, ctx) {
   // --- the parts that change with the points ---
   function marks(t) { const s = st(t), on = new Set(s.ids), svg = world.querySelector(`[data-tree=${t}]`), next = new Set(on.size ? s.ids.flatMap(g => E.near[g] || []) : [E.first[t]]), open = t === tree;
     for (const l of svg.lines) l.classList.toggle("on", l.dataset.first ? on.has(l.dataset.first) : on.has(l.dataset.a) && on.has(l.dataset.b));
-    for (const g in game.nodes) { const n = game.nodes[g]; if (n.t !== t) continue; const a = on.has(g), k = at[g].el; k.classList.toggle("on", a); k.classList.toggle("next", !a && next.has(g) && left(t) > 0); at[g].frame.setAttribute("href", `#wg-${n.big ? "F" : "f"}${a ? 1 : 0}`); at[g].pic.setAttribute("href", `#wg-${PIC[t]}${n.big ? "B" : "N"}${a ? "" : "grey"}`);
+    for (const g in game.nodes) { const n = game.nodes[g]; if (n.t !== t) continue; const a = on.has(g), k = at[g].el; k.classList.toggle("on", a); k.classList.toggle("next", !a && next.has(g) && left(t) > 0); show(at[g].frame, `${n.big ? "F" : "f"}${a ? "On" : open && k.classList.contains("next") ? "Next" : ""}`); show(at[g].pic, `${PIC[t]}${n.big ? "B" : "N"}${a ? "" : "grey"}`);
       if (open) { k.setAttribute("tabindex", a || next.has(g) ? 0 : -1); k.setAttribute("aria-pressed", a); k.setAttribute("aria-label", `${n.n}, ${sign(values(t)[g].add / C)} a gift`); } else k.removeAttribute("tabindex"); }
     svg.classList.toggle("open", open); svg.classList.toggle("dim", !!tree && !open); svg.querySelector(".hit").setAttribute("tabindex", tree ? -1 : 0); }
   function tag(t) { const s = sums(t), b = at[t]; b.innerHTML = `<b>${ch(s.worth)}<i> a gift</i></b><span>${GIFT[t]}<i>, ${esc(called(t))}${edited(t) && found(st(t).from) ? ", edited" : ""}</i></span>`; b.setAttribute("aria-label", `${GIFT[t]}: ${ch(s.worth)} a gift. Open the tree`); }
@@ -127,7 +152,7 @@ Views.wombgifts = { mount(el, ctx) {
       ${choice.length ? `<div class="choices">${choice.map(g => `<label>${esc(game.nodes[g].n)}<select data-pick="${g}">${E.opts[g].map((o, i) => `<option value="${i}" ${pick[g] === i ? "selected" : ""}>${esc(E.labelOf(o))}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
       <table><thead><tr><th>Item</th><th>A gift</th><th>Price</th><th>Adds</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${r.src === "guess" ? "~" : ""}${often(r.n)}</td><td>${priced(r)}</td><td><b>${r.price == null ? "?" : ch(r.value / C)}</b></td></tr>`).join("") || `<tr><td colspan="4">Take the first node to see what it drops.</td></tr>`}</tbody>
       ${s.gone.length ? `<tbody class="gone"><tr><th colspan="4">Not with these points</th></tr>${s.gone.map(([n, why]) => `<tr><td><s>${esc(n)}</s></td><td colspan="3">${esc(why)}</td></tr>`).join("")}</tbody>` : ""}</table></div>`;
-    side.querySelector(".scroll").scrollTop = top; side.querySelector("input[data-price]")?.focus(); }
+    if (top) side.querySelector(".scroll").scrollTop = top; side.querySelector("input[data-price]")?.focus(); }
 
   const bestTree = () => TREES.reduce((a, t) => ((sums(t).profit ?? sums(t).worth) > (sums(a).profit ?? sums(a).worth) ? t : a), TREES[0]);
   function drawBar() { const t = tree || over || bestTree(), s = sums(t), l = st(t).level, gift = W.giftRow(P, t, l), k = `${t} ${gift?.level ?? E.levels[0]}`, [e1, e2] = evidence(s.guessed);
@@ -145,7 +170,7 @@ Views.wombgifts = { mount(el, ctx) {
     return `<h3>${esc(n.n)}</h3>${lines.map(x => `<p>${esc(x)}</p>`).join("")}${worth}${v.blood ? `<p>Saves ${v.blood.toFixed(0)} Hiveblood a gift.</p>` : ""}${touch ? (act ? `<button class="b gold" data-take="${g}">${act}</button>` : `<p class="dim">Needs ${points(v.far)}, you have ${free}.</p>`) : `<p class="dim">${v.on ? "Click to remove it." : v.far > free ? `Needs ${points(v.far)}, you have ${free}.` : v.far > 1 ? `Click to take the ${v.far} points up to it.` : "Click to take it."}</p>`}`; }
   function showTip(g) { if (!g || phone() || !tree || el.classList.contains("moving")) { tip.hidden = true; return; } const n = game.nodes[g], r = R[n.big] * 1.5 * view.k, x = view.x + n.x * view.k, y = view.y + n.y * view.k; tip.innerHTML = card(g); tip.hidden = false;
     const w = tip.offsetWidth, h = tip.offsetHeight, W0 = stage.clientWidth, H = stage.clientHeight - bar.offsetHeight - 24, fitR = x + r + 10 + w < W0 - 8; tip.style.left = (fitR ? x + r + 10 : Math.max(8, x - r - 10 - w)) + "px"; tip.style.top = Math.max(8, Math.min(y - h / 2, H - h)) + "px"; }
-  const ring = g => { el.querySelectorAll(".node.seen").forEach(x => x.classList.remove("seen")); if (g) at[g].el.classList.add("seen"); };
+  let ringed = null; const ring = g => { if (ringed) ringed.setAttribute("width", 0); ringed = null; if (!g || !tree) return; const n = game.nodes[g], f = R[n.big] * 1.48 * GLOW; ringed = world.querySelector(`[data-tree=${n.t}]`).seen; show(ringed, n.big ? "FSeen" : "fSeen"); for (const [k, v] of [["x", n.x - f], ["y", n.y - f], ["width", 2 * f], ["height", 2 * f]]) ringed.setAttribute(k, v); };
 
   function draw() { if (!E || !P) return; el.classList.toggle("in", !!tree); el.dataset.side = tree ? SIDE[tree] : ""; el.classList.toggle("sheet", drops);
     for (const t of TREES) { marks(t); tag(t); } drawTools(); drawMenu(); drawDrops(); drawBar(); numbers(); if (focus && !phone()) showTip(focus); ring(focus); }
@@ -193,11 +218,16 @@ Views.wombgifts = { mount(el, ctx) {
     for (const g of free) delete N[g]; }
   function begin() { if (!game || !P || E) return; E = W.make(game); price(); load(true); build(); draw(); reset(); }
   function open() { saying(); if (asked) return; asked = true;
-    ctx.read(AT + "art.json").catch(() => ({})).then(grey).then(a => { art = a; return ctx.read(AT + "game.json"); }).then(g => { spot(g.nodes); game = g; begin(); saying(); }).catch(e => { console.error(e); lost = e?.code || "unread"; asked = false; saying(); });
-    ctx.watch(AT + "prices.json", d => { file = d; price(); if (!E) begin(); else if (!typing && !naming) draw(); }).catch(() => { if (!file) { price(); begin(); } saying(); }); restore(); }
-  new ResizeObserver(() => { if (E && !el.hidden && stage.clientWidth) { draw(); if (!moved) reset(); } }).observe(el);
+    // First what this device kept from the last visit, then the files, one after another: the tree, its prices, and the pictures last.
+    const kept = shelf.get(), fresh = {}, set = g => { spot(g.nodes); game = g; E = null; begin(); saying(); };
+    kept.then(k => { if (k.art && !fresh.art) { art = k.art.made; if (E) dress(art); } if (k.game && !fresh.game) { file ||= k.prices || null; if (!P) price(); set(structuredClone(k.game)); } });
+    ctx.read(AT + "game.json").then(async g => { fresh.game = true; const k = await kept, same = k.game && JSON.stringify(k.game) === JSON.stringify(g); if (!same) shelf.set("game", structuredClone(g)); if (!same || !E) set(g); }).catch(e => { console.error(e); asked = false; if (!E) { lost = e?.code || "unread"; saying(); } });
+    ctx.watch(AT + "prices.json", d => { file = d; shelf.set("prices", d); price(); if (!E) begin(); else if (!typing && !naming) draw(); saying(); }).catch(() => { if (!file) { price(); begin(); } saying(); });
+    ctx.read(AT + "art.json").catch(() => null).then(async a => { const k = await kept; if (!a && k.art || k.art?.look === LOOK && JSON.stringify(k.art.from) === JSON.stringify(a)) return; const made = await prepare(a || {}); fresh.art = true; if (a) shelf.set("art", { look: LOOK, from: a, made }); art = made; if (E) dress(art); });
+    restore(); }
+  new ResizeObserver(() => { const w = el.clientWidth; if (w) wide = w; if (E && !el.hidden && stage.clientWidth) { draw(); if (!moved) reset(); } }).observe(el);
 
   return { full: true,
-    route(parts) { const t = OF(parts[0]) || null, was = tree, first = !el.dataset.been; el.dataset.been = 1; tree = t; if (was !== t) { focus = null; menu = naming = drops = false; typing = null; } ctx.title(t ? `${GIFT[t]} Wombgift` : "Wombgifts"); light(null); open(); if (E) { el.classList.add("moving"); draw(); reset(!first && was !== t); if (first || was === t) { el.classList.remove("moving"); numbers(); } } },
+    route(parts) { const t = OF(parts[0]) || null, was = tree, first = !el.dataset.been; el.dataset.been = 1; tree = t; if (was !== t) { focus = null; menu = naming = drops = false; typing = null; } wide = el.clientWidth || wide; ctx.title(t ? `${GIFT[t]} Wombgift` : "Wombgifts"); light(null); open(); if (E) { el.classList.add("moving"); draw(); reset(!first && was !== t); if (first || was === t) { el.classList.remove("moving"); numbers(); } } },
     search: () => [...TREES.map(t => ({ title: `${GIFT[t]} Wombgift tree`, sub: "Plan its points and see what it is worth", parts: ["wombgifts", SLUG(t)] })), ...mine.builds.map(b => ({ title: b.name, sub: `Your ${GIFT[b.tree]} build`, parts: ["wombgifts", SLUG(b.tree)] }))] }; } };
 }

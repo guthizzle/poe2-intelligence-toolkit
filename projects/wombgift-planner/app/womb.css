@@ -5,15 +5,14 @@
 .wombgifts .stage{position:absolute;inset:0;overflow:hidden;touch-action:none}
 .wombgifts .world{position:absolute;left:0;top:0;transform-origin:0 0}
 .wombgifts .slow .world,.wombgifts .slow .tag{transition:transform .5s cubic-bezier(.3,0,.15,1),opacity .25s}
-.wombgifts .tree{position:absolute;overflow:visible;transition:filter .4s,opacity .4s;pointer-events:none}
-.wombgifts .tree.dim{filter:blur(9px);opacity:.2}
+.wombgifts .tree{position:absolute;overflow:visible;transform-origin:0 0;transition:filter .4s,opacity .4s;pointer-events:none}
+.wombgifts .tree.dim{filter:blur(5px);opacity:.2}
 .wombgifts .hit{fill:transparent;pointer-events:all;cursor:pointer;outline:none}.wombgifts.in .hit{pointer-events:none}
 .wombgifts .glow path{fill:#ffcf7000;stroke:#ffc65c00;stroke-linejoin:round;transition:stroke .22s,fill .22s}.wombgifts .glow .g1{stroke-width:230}.wombgifts .glow .g2{stroke-width:120}.wombgifts .glow .g3{stroke-width:12}
 .wombgifts:not(.in) .lit .g1{stroke:#ffc65c14}.wombgifts:not(.in) .lit .g2{stroke:#ffc65c24;fill:#ffcf7009}.wombgifts:not(.in) .lit .g3{stroke:#ffd98ab8}
 .wombgifts .lines line{stroke:#5a3f75;stroke-width:13;stroke-linecap:round;transition:stroke .2s,stroke-width .2s}.wombgifts .lines line.on{stroke:#e9b64f;stroke-width:26}
-/* Picked is gold and in colour, the rest is grey; the ring under the pointer is white. Nothing here may fade by opacity: the browser then draws the pictures on a layer of their own and they shift by part of a pixel, which looks like a wobble. */
-.wombgifts .node{outline:none}.wombgifts .disc{fill:#0f0816}.wombgifts .ring{fill:none;stroke:none}
-.wombgifts .node.on .ring{stroke:#ffcf70;stroke-width:20}.wombgifts .open .node.next .ring{stroke:#9d7cc4;stroke-width:8}.wombgifts .open .node.seen .ring,.wombgifts .node:focus-visible .ring{stroke:#fff;stroke-width:16}
+/* A node's own frame glows: gold when picked, purple when it can be next, white under the pointer. Nothing here may fade by opacity: the browser then draws the pictures on a layer of their own and they shift by part of a pixel, which looks like a wobble. */
+.wombgifts .node{outline:none}.wombgifts .disc{fill:#0f0816}.wombgifts image{pointer-events:none}
 .wombgifts .nums text{font-family:var(--font);font-weight:600;text-anchor:middle;paint-order:stroke;stroke:#12081bf0;stroke-linejoin:round;font-variant-numeric:lining-nums tabular-nums;animation:w-in .2s}.wombgifts .nums .on{fill:var(--w-gold)}.wombgifts .nums .next{fill:#f3eaf7}.wombgifts .nums .far{fill:#a48fb6;font-weight:500}.wombgifts .nums .opens{fill:#a48fb6;font-weight:500;font-style:italic}.wombgifts .nums .bad{fill:var(--w-bad)}.wombgifts .nums .far.bad{fill:#b5756f}@keyframes w-in{from{fill:#0000;stroke:#0000}}
 .wombgifts .tag{position:absolute;left:0;top:0;display:block;min-height:44px;padding:5px 18px 7px;text-align:center;background:var(--w-pane);border:1px solid var(--w-line);border-radius:16px;color:var(--w-dim);font-size:14px;font-weight:500;line-height:1.3;white-space:nowrap}.wombgifts .tag b{display:block;color:var(--w-gold);font-size:18px}.wombgifts .tag i{font-style:normal}.wombgifts .tag:hover:enabled,.wombgifts .tag.lit{border-color:var(--w-gold);background:#34204a}.wombgifts .tag:active:enabled{translate:none}
 .wombgifts.in .tag{opacity:0;pointer-events:none;visibility:hidden}
@@ -42,3 +41,5 @@
 .wombgifts .bar{left:0;right:0;bottom:0;border-radius:20px 20px 0 0;border-width:1px 0 0;padding:12px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 8px}.wombgifts .bar b,.wombgifts .bar .big b{font-size:19px}.wombgifts .bar span{font-size:13px;display:block}.wombgifts .bar .big{min-width:0}.wombgifts .bar .blood,.wombgifts .bar .proof{display:none}.wombgifts .bar .level{order:1;margin:0}.wombgifts .chosen{grid-column:1/-1;border-bottom:1px solid var(--w-line);padding-bottom:10px;position:relative;padding-right:150px;min-height:56px}.wombgifts .chosen .b{position:absolute;right:0;top:0}.wombgifts .chosen p{font-size:15px}
 .wombgifts .drops,.wombgifts[data-side] .drops{left:0;right:0;width:auto;top:auto;bottom:0;border-radius:20px 20px 0 0;border-width:1px 0 0;padding:0;z-index:4}.wombgifts.in:not(.sheet) .drops{all:unset;position:absolute;right:10px;top:62px;z-index:2}.wombgifts:not(.sheet) .drops .scroll{display:none}.wombgifts .grab{pointer-events:auto;cursor:pointer}.wombgifts:not(.sheet) .grab{font-size:15px;padding:10px 13px;border:1px solid #6b4a92;border-radius:12px;background:#2d1a3f}.wombgifts:not(.sheet) .grab b{font-size:0}.wombgifts:not(.sheet) .grab b::after{content:"Drops";font-size:16px}
 .wombgifts.sheet .drops{max-height:82%;background:#22122f;box-shadow:0 -20px 60px #000a}.wombgifts.sheet .grab{padding:16px 18px 6px;display:flex}.wombgifts.sheet .grab::after{content:"Close";margin-left:auto;font-size:16px;color:var(--w-gold);font-weight:600}.wombgifts.sheet .drops .scroll{padding:0 18px 18px}.wombgifts .drops table{font-size:15px}.wombgifts .drops td,.wombgifts .drops th{padding-block:8px}}
+/* A change in one of these can't make the browser lay out the rest again. */
+.wombgifts .world,.wombgifts .tip,.wombgifts .drops,.wombgifts .bar{contain:layout style}

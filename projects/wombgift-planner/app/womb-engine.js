@@ -27,10 +27,14 @@
     const nodes = D.nodes, near = Object.fromEntries(Object.entries(nodes).map(([g, n]) => [g, n.l])), first = Object.fromEntries(Object.entries(nodes).filter(([, n]) => n.start).map(([g, n]) => [n.t, g])), O = table(D.rates), LEVELS = O.levels;
     const opts = {}; for (const g in nodes) { const c = choicesOf(nodes[g]); if (c) opts[g] = c; }
 
+    // Worked out once: every value of the page asks for these thousands of times.
+    const least = {}, floors = {}; for (const g in nodes) { const o = floors[g] = []; for (const k in nodes[g].s) if (/minimum_.*modifier_level[ab]?$/.test(k)) o.push([k.replace(/(level)[ab]$/, "$1"), nodes[g].s[k]]); }
+    for (const t in D.pool) for (const m of D.pool[t]) least[t + m[0]] = asks(m);
+    const plus3 = b => D.pool.Amulets.filter(m => new RegExp(`^Global(Increase)?${b}.*Level3$`).test(m[0])), PLUS3 = D.pool.Amulets ? ["Spell", "Minion", "Melee", "Projectile"].map(b => [b, new Set(plus3(b).map(m => m[0]))]) : []; PLUS3.level = D.pool.Amulets && Math.min(...plus3("").map(m => m[2]));
     const read = (tree, ids, pick) => {
-      const s = {}, chose = [];
-      for (const g of ids) { const n = nodes[g]; for (const k in n.s) s[k] = (s[k] || 0) + n.s[k]; if (opts[g]) chose.push([g, opts[g][pick?.[g] ?? 0]]); }
-      s.min = (...ks) => Math.max(0, ...ids.flatMap(g => Object.entries(nodes[g].s).filter(([k]) => ks.includes(k.replace(/(level)[ab]$/, "$1"))).map(e => e[1])));
+      const s = {}, chose = [], floor = {};
+      for (const g of ids) { const n = nodes[g]; for (const k in n.s) s[k] = (s[k] || 0) + n.s[k]; if (opts[g]) chose.push([g, opts[g][pick?.[g] ?? 0]]); for (const [k, v] of floors[g]) if (!(floor[k] >= v)) floor[k] = v; }
+      Object.defineProperty(s, "min", { value: ks => { let v = 0; for (const k of ks) if (floor[k] > v) v = floor[k]; return v; } });
       return { s, chose };
     };
     const has = (s, k) => s[k] || 0;
@@ -87,15 +91,16 @@
       return { items, rows, gone };
     }
 
+    // the "minimum modifier level" stats that count for a modifier
+    function asks(m) { const c = new Set(m[4]), k = ["minimum_modifier_level", "minimum_suffix_modifier_level"];
+      if (c.has("minion")) { k.push("minimum_minion_modifier_level", "minimum_minion_suffix_modifier_level"); if (c.has("damage")) k.push("minimum_minion_damage_modifier_level"); if (c.has("speed")) k.push("minimum_minion_speed_modifier_level"); if (c.has("resistance")) k.push("minimum_minion_resistance_modifier_level"); }
+      else if (m[5] === "caster") { k.push("minimum_caster_modifier_level", "minimum_caster_suffix_modifier_level"); if (c.has("critical")) k.push("minimum_caster_crit_modifier_level"); if (c.has("speed")) k.push("minimum_caster_speed_modifier_level"); }
+      else for (const x of ["attribute", "resistance", "damage", "charm", "flask", "strength", "dexterity", "intelligence"]) if (c.has(x)) k.push(`minimum_${x}_modifier_level`);
+      if (!c.has("minion") && (c.has("life") || c.has("mana"))) k.push("minimum_resource_modifier_level");
+      return k; }
     // the chance that a rare's suffixes hit each set of wanted lines; `want` is a list of tests on a pool entry
     function suffixes(tree, level, s, on, ban, taken, guaranteed, want) {
-      const least = m => { const c = new Set(m[4]), k = ["minimum_modifier_level", "minimum_suffix_modifier_level"];
-        if (c.has("minion")) { k.push("minimum_minion_modifier_level", "minimum_minion_suffix_modifier_level"); if (c.has("damage")) k.push("minimum_minion_damage_modifier_level"); if (c.has("speed")) k.push("minimum_minion_speed_modifier_level"); if (c.has("resistance")) k.push("minimum_minion_resistance_modifier_level"); }
-        else if (m[5] === "caster") { k.push("minimum_caster_modifier_level", "minimum_caster_suffix_modifier_level"); if (c.has("critical")) k.push("minimum_caster_crit_modifier_level"); if (c.has("speed")) k.push("minimum_caster_speed_modifier_level"); }
-        else for (const x of ["attribute", "resistance", "damage", "charm", "flask", "strength", "dexterity", "intelligence"]) if (c.has(x)) k.push(`minimum_${x}_modifier_level`);
-        if (!c.has("minion") && (c.has("life") || c.has("mana"))) k.push("minimum_resource_modifier_level");
-        return s.min(...k); };
-      const L = D.pool[tree].filter(m => m[2] <= level && (!m[5] || on[m[5]]) && m[2] >= least(m) && !ban.some(b => b(m)));
+      const L = D.pool[tree].filter(m => m[2] <= level && (!m[5] || on[m[5]]) && m[2] >= s.min(least[tree + m[0]]) && !ban.some(b => b(m)));
       const W = m => m[3] ?? O.weight[m[0]] ?? O.weight["tree modifiers"] ?? 0;
       const share = list => { const t = list.reduce((a, m) => a + W(m), 0); return t ? want.map(f => list.reduce((a, m) => a + (f(m) ? W(m) : 0), 0) / t) : want.map(() => 0); };
       const free = share(L), forced = share(L.filter(m => m[5] === guaranteed.kind));
@@ -132,9 +137,9 @@
         const t = Object.values(w).reduce((a, b) => a + b); for (const k in w) sp ? add(k, sp * w[k] / t, k, { src: "guess" }) : gone.push([k, "needs Forms Beyond Understanding"]);
         const cor = has(s, "corona_amulet_chance_%") / 100; cor ? add("Corona Amulet", cor, "Corona Amulet") : gone.push(["Corona Amulet", "needs The Burden of Authority"]);
         const fixed = (has(s, "guarantee_resistance_modifier") || has(s, "guarantee_attribute_modifier") ? 1 : 0);
-        const plus3 = b => m => new RegExp(`^Global(Increase)?${b}.*Level3$`).test(m[0]), best = ["Spell", "Minion", "Melee", "Projectile"], lv = Math.min(...D.pool.Amulets.filter(plus3("")).map(m => m[2]));
+        const best = PLUS3.map(x => x[0]), lv = PLUS3.level;
         const plus = suffixes(tree, level, s, on, [...ban, ...(has(s, "no_attack_modifiers") ? [m => m[4].includes("attack")] : []), ...(has(s, "no_caster_modifiers") ? [m => m[4].includes("caster")] : []), ...(has(s, "no_critical_modifiers") ? [m => m[4].includes("critical")] : [])],
-          emptied(s, chose) + fixed, sure, best.map(plus3));
+          emptied(s, chose) + fixed, sure, PLUS3.map(x => m => x[1].has(m[0])));
         best.forEach((b, i) => { const x = plus(k => k & 1 << i), n = `+3 ${b.toLowerCase()} skills amulet`; x > 0 ? add(n, x * (1 - sp - cor), n) : gone.push([n, level < lv ? `needs a level ${lv} gift` : "blocked by a node"]); });
         add("Other rare amulets", 1 - sp - cor, "Other rare amulet");
       }

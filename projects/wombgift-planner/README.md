@@ -56,3 +56,9 @@ The owner's points, builds and typed prices are one document in the app's store,
 - Nodes that only improve rolls show no worth: nobody has measured what better rolls add to a price.
 - Revelatory gifts have no tree of their own, so they aren't here (library `endgame/genesis-tree`).
 - `builds.json` was searched by hand and by swapping nodes at the prices of 27 December 2026. Search again when prices move a lot.
+
+## Keeping it fast and still
+
+- The pictures (grey copies, gold, purple and white glowing frames, the nest) are made once in `prepare()`. Raise `LOOK` when it makes other ones. CSS filters, opacity fades and `<use>` on nodes made every hover slower and moved the pictures by part of a pixel.
+- A zoom is laid out at its last size before it starts and then only scaled, so nothing shifts when it ends. Only the open tree is laid out again.
+- The last tree, pictures and prices are kept on the device (IndexedDB `app-womb`) and shown first; the files are read after that, one at a time, and the page is only rebuilt when the tree changed.
