@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import craft_doc  # noqa: E402
@@ -32,6 +33,19 @@ class CraftDoc(unittest.TestCase):
         del self.craft["buy"][0]["search"], self.craft["buy"][0]["most"]
         self.assertIn('has no "search"', self.wrong())
         self.assertIn('has no "most"', self.wrong())
+
+    def test_a_fractured_start_names_the_locked_mod_and_how_many(self):
+        search = {"item": "Dreaming Quarterstaff", "mod": ["+4 to Level of all Melee Skills"], "filter": ["fractured_item=yes"]}
+        with self.assertRaises(craft_doc.Wrong):
+            craft_doc.make_link(search)
+        search = {"item": "Dreaming Quarterstaff", "mod": ["fractured: +4 to Level of all Melee Skills"]}
+        with self.assertRaises(craft_doc.Wrong):
+            craft_doc.make_link(search)
+        search["mod"].append("# Fractured Modifiers :: 1:1")
+        asks = json.loads(unquote(craft_doc.make_link(search).split("?q=")[1]))["query"]["stats"][0]["filters"]
+        self.assertEqual(asks, [{"id": "fractured.stat_9187492", "value": {"min": 4}},
+                                {"id": "pseudo.pseudo_number_of_fractured_mods", "value": {"min": 1, "max": 1}}])
+        self.assertEqual(craft_doc.describe(search), "fractured +4 to Level of all Melee Skills; Fractured Modifiers (exactly 1)")
 
     def test_buying_in_a_step_needs_a_link_or_a_row(self):
         self.craft["steps"] = ["Buy a white staff."]

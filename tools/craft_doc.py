@@ -73,6 +73,7 @@ FILTERS = {"ilvl": "item level {}", "es": "{} energy shield", "dps": "{} damage"
 FLAGS = {"corrupted": "corrupted", "fractured_item": "fractured", "crafted": "crafted", "desecrated": "desecrated", "mirrored": "mirrored"}
 TOKEN = re.compile(r"\*\*(.+?)\*\*|`(.+?)`|\{link:([\w-]+)\|([^}]+)\}|\{price:([^}]+)\}")
 BLUE = '<w:color w:val="0563C1"/><w:u w:val="single"/>'
+LOCKED = "fractured modifiers"
 PLACES = {"buy": "While buying", "sell": "While selling"}
 MARGIN = 1.15   # the most to pay for a material: this much over what it sold for
 
@@ -95,6 +96,10 @@ def asked(search: dict, most: str = "") -> argparse.Namespace:
 
 def make_link(search: dict, most: str = "") -> str:
     args = asked(search, most)
+    if any(f.lower() in ("fractured_item=yes", "fractured_item=true") for f in args.filter):
+        raise Wrong('"fractured_item=yes" finds items with any locked line: write the mod as "fractured: <mod>"')
+    if any(m.lower().startswith("fractured:") for m in args.mod) and not any(LOCKED in m.lower() for m in args.mod):
+        raise Wrong('a search for a fractured mod must say how many locked lines are fine: add the mod "# Fractured Modifiers :: 1:1"')
     try:
         return trade_link.link(trade_link.build(args)[0], args.league)
     except trade_link.NotFound as e:
@@ -103,13 +108,16 @@ def make_link(search: dict, most: str = "") -> str:
 
 def limits(value: str) -> str:
     lo, _, hi = value.partition(":")
+    if lo and lo == hi:
+        return f"exactly {lo}"
     return f"{lo} to {hi}" if lo and hi else f"up to {hi}" if hi else f"{lo}+"
 
 
 def describe(search: dict) -> str:
     """What the link filters for, in words, from the same fields the link is made of."""
     def mod(text: str) -> str:
-        words, sep, value = text.partition("::")
+        words, sep, value = text.removeprefix("# ").partition("::")
+        words = re.sub(r"^fractured:\s*", "fractured ", words, flags=re.I)
         return f"{words.strip()} ({limits(value.strip())})" if value.strip() else words.strip() + (" (any roll)" if sep else "")
     said = [mod(m) for m in search.get("mod", [])]
     if search.get("any"):

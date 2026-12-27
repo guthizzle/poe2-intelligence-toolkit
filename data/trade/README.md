@@ -80,6 +80,8 @@ must be wearable at. Attach the list it writes.
 
 - `?q=<search JSON>` opens with the search filled in and run.
 - A corruption or anoint enchantment is a separate kind: write `enchant: <text>` in `tools/trade_link.py`.
+- A fractured (locked) modifier has its own id: write `fractured: <text>`. The filter `fractured_item=yes` only asks for some locked
+  line, so it returns items whose locked lines are junk. `# Fractured Modifiers :: 1:1` keeps items with other locked lines out.
 - `explicit.` ids also match fractured, crafted and desecrated copies of the
   mod, and equal mods on one item add up. The tool uses `explicit.` when it exists.
 - "Adds # to #" mods are searched by the average of the two numbers.

@@ -11,7 +11,10 @@ Mods are written as on the item. The number in the text becomes the minimum
 roll ("Adds 10 to 18" searches the average, 14); write "text :: min:max" to set
 it yourself ("text ::" for any roll). A mod matches however the item got it
 (rolled, fractured, desecrated, crafted...). For a corruption enchantment write
-"enchant: 25% increased Rarity of Items found". If a mod or item isn't found the
+"enchant: 25% increased Rarity of Items found", and for a locked modifier
+"fractured: +4 to Level of all Melee Skills" (the filter fractured_item=yes only
+says that some line is fractured, not which). Keep other locked lines out with
+"# Fractured Modifiers :: 1:1". If a mod or item isn't found the
 tool lists the closest ones and makes no link: never guess an id.
 
 Uniques need good rolls (owner, 2026-12-21): a unique whose mods roll a range
@@ -50,6 +53,7 @@ SITE = "https://www.pathofexile.com/trade2/search/poe2/"
 NUM = re.compile(r"[+-]?\d+(?:\.\d+)?")
 RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)\s*[—–-]\s*(-?\d+(?:\.\d+)?)\)")
 OPPOSITE = {"increased": "reduced", "reduced": "increased", "more": "less", "less": "more"}
+KINDS = ("enchant", "fractured")   # written before a mod, "fractured: ...", to match only that kind of it
 
 
 class NotFound(Exception):
@@ -124,10 +128,10 @@ def pick_scope(rows: list[dict], scope: str) -> list[dict]:
 def find_stat(spec: str, stats: list[dict], scope: str) -> tuple[list[str], dict, str]:
     """Return (stat ids, value range, trade text) for one mod as written on an item."""
     text, sep, manual = spec.partition("::")
-    enchant = text.lower().startswith("enchant:")
-    if enchant:  # a corruption or anoint enchantment, not a modifier
-        text = text[len("enchant:"):]
-        stats = [{**r, "kinds": "enchant"} for r in stats if "enchant" in r["kinds"].split(",")]
+    kind = next((k for k in KINDS if text.lower().startswith(k + ":")), "")
+    if kind:  # an enchantment, or only the locked copy of a modifier
+        text = text[len(kind) + 1:]
+        stats = [{**r, "kinds": kind} for r in stats if kind in r["kinds"].split(",")]
     wanted = norm(text)
     tries = [(wanted, 1)]
     for word, other in OPPOSITE.items():
@@ -266,6 +270,7 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
             groups.append({"type": "count", "value": {"min": 1}, "filters": entries})
         else:
             target.extend(entries)
+        text = ("fractured " if ids[0].startswith("fractured.") else "") + text
         roll = " ".join(f"{k} {v}" for k, v in value.items()) or "any roll"
         label = {id(must): "must have", id(wanted_any): "one of", id(banned): "must not have"}[id(target)]
         said.append(f"{label}: {text} [{roll}]")
