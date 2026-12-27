@@ -29,6 +29,8 @@ local/tables.json
 /data/passive-tree-diff-0_5-to-1_0/*
 /data/ladder/*
 /data/prices/*
+/data/wombgift-rates/*
+/data/wombgift-tree/*
 !/data/*/README.md
 !/data/skill-gems-1_0/lineage-levels.tsv
 

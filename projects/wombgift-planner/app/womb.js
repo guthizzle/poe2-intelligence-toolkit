@@ -1,8 +1,9 @@
 /* The Wombgifts tab: Views.wombgifts. The whole Genesis Tree, what every node adds, and what the gifts are worth with the points taken.
-   It holds no data. app/wombgifts/ in the private folder has the tree, its pictures and the prices, written by tools/wombgifts.py; the sums are in womb-engine.js.
+   It holds no data. app/wombgifts/ in the private folder has the toolkit's wombgift tables, pictures and prices, written by tools/wombgifts.py. Where a node
+   is drawn is in womb-map.js, the sums are in womb-engine.js.
    The owner's own builds, points and prices are one document in the store: womb/mine = { trees, builds, prices, at }. */
 {
-const W = window.WombEngine, AT = "app/wombgifts/", esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const W = window.WombEngine, M = window.WombMap, AT = "app/wombgifts/", esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const TREES = ["Currency", "Amulets", "Rings", "Belts"], GIFT = { Currency: "Lavish", Amulets: "Ornate", Rings: "Signet", Belts: "Banded" }, SLUG = t => GIFT[t].toLowerCase(), OF = s => TREES.find(t => SLUG(t) === s);
 const SIDE = { Currency: "right", Rings: "right", Amulets: "left", Belts: "left" }, PIC = { Currency: "cur", Amulets: "eq", Rings: "mis", Belts: "uni" }, TINT = { Currency: "#8a5cf0", Amulets: "#5aa2f0", Rings: "#e05ab4", Belts: "#f09a4a" };
 const LABEL = { Currency: [-1500, -230], Amulets: [2350, -270], Rings: [-1750, 4180], Belts: [2650, 4140] }, R = [70, 112]; // where each tree's worth stands, and how big nodes are
@@ -13,11 +14,11 @@ const often = n => n >= .095 ? n.toFixed(n < .995 ? 2 : 1) : `1 in ${Math.round(
 Views.wombgifts = { mount(el, ctx) {
   let game = null, art = {}, file = null, E = null, P = null, C = 1, asked = false, lost = null, tree = null, over = null, focus = null, menu = false, drops = false, typing = null;
   let view = { x: 0, y: 0, k: .1 }, base = .1, moved = false, db = null, naming = false;
-  const blank = t => ({ ids: [], level: 65, pick: {}, from: null }), undo = [];
+  const blank = t => ({ ids: [], level: E?.levels[0], pick: {}, from: null }), undo = [];
   const mine = { trees: {}, builds: [], prices: {}, at: "", ...keep.get() };
   const st = t => mine.trees[t] ||= blank(t), q = s => el.querySelector(s), phone = () => el.clientWidth < 860;
-  const found = id => W.FOUND.find(b => b.id === id) || mine.builds.find(b => b.id === id), same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
-  const ours = t => W.FOUND.filter(b => b.tree === t && b.ids.every(g => game.nodes[g])); // a patch can take nodes away
+  const found = id => game?.builds.find(b => b.id === id) || mine.builds.find(b => b.id === id), same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+  const ours = t => game.builds.filter(b => b.tree === t && b.ids.every(g => game.nodes[g])); // a patch can take nodes away
   const edited = t => { const s = st(t), b = found(s.from); return b ? !same(b.ids, s.ids) || (b.pick && JSON.stringify(b.pick) !== JSON.stringify(s.pick)) || b.level !== s.level : s.ids.length > 0; };
   const called = t => found(st(t).from)?.name || (st(t).ids.length ? "Your own points" : "Empty tree");
 
@@ -32,7 +33,7 @@ Views.wombgifts = { mount(el, ctx) {
   const key = (t, s) => t + s.level + s.ids.join() + JSON.stringify(s.pick);
   const sums = (t, s = st(t)) => once("s" + key(t, s), () => W.sums(E, P, t, s.ids, s.level, s.pick));
   const values = t => once("v" + key(t, st(t)), () => E.values(t, st(t).ids, st(t).level, P, st(t).pick));
-  const left = t => game.points[t] - st(t).ids.length;
+  const left = t => E.points[t] - st(t).ids.length;
 
   // --- changing points ---
   const snap = t => JSON.stringify([t, mine.trees[t]]);
@@ -53,13 +54,13 @@ Views.wombgifts = { mount(el, ctx) {
     s.innerHTML = TREES.map(t => ["N", "B"].map(z => { const k = PIC[t] + z; return has(k) ? pic(k, art[k], 100, true) : `<symbol id="wg-${k}" viewBox="0 0 100 100"><circle cx="50" cy="50" r="49" fill="#1c0f2b"/><path d="${z === "B" ? "M50 14 62 38 86 50 62 62 50 86 38 62 14 50 38 38z" : "M50 24 76 50 50 76 24 50z"}" fill="${TINT[t]}"/></symbol>`; }).join("") + (has("g" + GIFT[t]) ? pic("g" + GIFT[t], art["g" + GIFT[t]], 100) : `<symbol id="wg-g${GIFT[t]}" viewBox="0 0 100 100"><ellipse cx="50" cy="54" rx="30" ry="38" fill="${TINT[t]}"/></symbol>`)).join("")
       + ["f0", "f1", "F0", "F1"].map(k => has(k) ? pic(k, art[k], 100) : `<symbol id="wg-${k}" viewBox="0 0 100 100"><circle cx="50" cy="50" r="33" fill="none" stroke="${k[1] === "1" ? "#e9d6ff" : "#6b4a92"}" stroke-width="5"/></symbol>`).join("") + (has("slot") ? pic("slot", art.slot, 151.6) : `<symbol id="wg-slot" viewBox="0 0 100 151.6"></symbol>`);
     el.prepend(s); }
-  const PAD = 520, box = t => { const [a, b, c, d] = game.shape[t].box; return [a - PAD, b - PAD, c - a + 2 * PAD, d - b + 2 * PAD]; };
+  const PAD = 520, box = t => { const [a, b, c, d] = M.shapes[t].box; return [a - PAD, b - PAD, c - a + 2 * PAD, d - b + 2 * PAD]; };
   function build() { symbols(); world.innerHTML = "";
-    for (const t of TREES) { const [x, y, w, h] = box(t), s = make("svg", { viewBox: `${x} ${y} ${w} ${h}`, class: "tree", "data-tree": t }, world), N = game.nodes, slot = game.shape[t].slot, first = N[game.first[t]];
-      const glow = make("g", { class: "glow", "aria-hidden": "true" }, s); make("path", { d: game.shape[t].o, class: "g1" }, glow); make("path", { d: game.shape[t].o, class: "g2" }, glow); make("path", { d: game.shape[t].o, class: "g3" }, glow);
-      make("path", { d: game.shape[t].o, class: "hit", tabindex: 0, role: "button", "aria-label": `Open the ${GIFT[t]} tree` }, s);
-      const lines = make("g", { class: "lines" }, s); make("line", { x1: first.x, y1: first.y, x2: slot[0], y2: slot[1], class: "root", "data-first": game.first[t] }, lines);
-      for (const [a, b] of game.edges) if (N[a].t === t) make("line", { x1: N[a].x, y1: N[a].y, x2: N[b].x, y2: N[b].y, "data-a": a, "data-b": b }, lines);
+    for (const t of TREES) { const [x, y, w, h] = box(t), s = make("svg", { viewBox: `${x} ${y} ${w} ${h}`, class: "tree", "data-tree": t }, world), N = game.nodes, slot = M.shapes[t].slot, first = N[E.first[t]];
+      const glow = make("g", { class: "glow", "aria-hidden": "true" }, s); make("path", { d: M.shapes[t].o, class: "g1" }, glow); make("path", { d: M.shapes[t].o, class: "g2" }, glow); make("path", { d: M.shapes[t].o, class: "g3" }, glow);
+      make("path", { d: M.shapes[t].o, class: "hit", tabindex: 0, role: "button", "aria-label": `Open the ${GIFT[t]} tree` }, s);
+      const lines = make("g", { class: "lines" }, s); make("line", { x1: first.x, y1: first.y, x2: slot[0], y2: slot[1], class: "root", "data-first": E.first[t] }, lines);
+      for (const a in N) for (const b of N[a].l) if (N[a].t === t && a < b) make("line", { x1: N[a].x, y1: N[a].y, x2: N[b].x, y2: N[b].y, "data-a": a, "data-b": b }, lines);
       make("use", { href: "#wg-slot", x: slot[0] - 230, y: slot[1] - 430, width: 460, height: 697 }, s); make("use", { href: "#wg-g" + GIFT[t], x: slot[0] - 110, y: slot[1] - 115, width: 220, height: 220 }, s);
       const all = make("g", { class: "nodes" }, s), text = make("g", { class: "nums", "aria-hidden": "true" }, s); s.nums = text; s.lines = [...lines.children];
       for (const g in N) { const n = N[g]; if (n.t !== t) continue; const r = R[n.big], f = r * 1.48, k = make("g", { class: "node", "data-g": g, role: "button" }, all);
@@ -71,7 +72,7 @@ Views.wombgifts = { mount(el, ctx) {
   // --- where the picture stands ---
   function room() { const w = stage.clientWidth, h = stage.clientHeight; if (phone()) return tree ? [8, 64, w - 16, h - 64 - bar.offsetHeight - 14] : [6, 60, w - 12, h - 60 - bar.offsetHeight - 60];
     const s = tree ? side.offsetWidth + 24 : 0, l = tree && SIDE[tree] === "left"; return [l ? s : 0, tree ? 66 : 12, w - s, h - bar.offsetHeight - (tree ? 96 : 92)]; }
-  function fit() { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const t of tree ? [tree] : TREES) { const s = game.shape[t].box; a = Math.min(a, s[0]); b = Math.min(b, s[1]); c = Math.max(c, s[2]); d = Math.max(d, s[3]); } if (tree) { const i = 190; a += i; b += i; c -= i; d -= i; }
+  function fit() { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const t of tree ? [tree] : TREES) { const s = M.shapes[t].box; a = Math.min(a, s[0]); b = Math.min(b, s[1]); c = Math.max(c, s[2]); d = Math.max(d, s[3]); } if (tree) { const i = 190; a += i; b += i; c -= i; d -= i; }
     const [x, y, w, h] = room(), k = Math.min(w / (c - a), h / (d - b)); base = k; return { k, x: x + (w - (c - a) * k) / 2 - a * k, y: y + (h - (d - b) * k) / 2 - b * k }; }
   // The trees are laid out at the size they are shown, so they are sharp and no picture is larger than the screen needs; between two sizes they are only scaled.
   let drawn = 0; function sharpen() { if (drawn === view.k) return; drawn = view.k; for (const s of world.children) { const b = box(s.dataset.tree).map(v => v * drawn + "px"); [s.style.left, s.style.top, s.style.width, s.style.height] = b; } world.style.transform = `translate(${view.x}px,${view.y}px)`; }
@@ -83,7 +84,7 @@ Views.wombgifts = { mount(el, ctx) {
 
   // --- the numbers beside the nodes: plain, one per node that changes the worth, never over each other or over a node. "› 3.3": nothing itself, but the way to 3.3 ---
   function numbers() { for (const s of world.children) s.nums.replaceChildren(); if (!tree || !P || el.classList.contains("moving")) return;
-    const s = world.querySelector(`[data-tree=${tree}]`), V = values(tree), fs = (phone() ? 12 : 14) / view.k, N = game.nodes, slot = game.shape[tree].slot, taken = [[slot[0] - 170, slot[1] - 200, 340, 460]];
+    const s = world.querySelector(`[data-tree=${tree}]`), V = values(tree), fs = (phone() ? 12 : 14) / view.k, N = game.nodes, slot = M.shapes[tree].slot, taken = [[slot[0] - 170, slot[1] - 200, 340, 460]];
     const own = Object.keys(V), size = g => R[N[g].big] * 1.12, leads = g => !V[g].on && V[g].far === 1 && left(tree) > 0 && Math.abs(V[g].add / C) < .05 && V[g].opens / C >= .05, want = own.filter(g => Math.abs(V[g].add / C) >= .05 || leads(g)).sort((a, b) => rank(b) - rank(a)); function rank(g) { return (V[g].on ? 2e3 : V[g].far === 1 ? 1e3 : 0) + Math.min(900, Math.abs(V[g].add / C)); }
     const clash = (x, y, w, h, me) => taken.some(b => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]) || own.some(g => { if (g === me) return false; const n = N[g], r = size(g), dx = Math.max(x - n.x, 0, n.x - x - w), dy = Math.max(y - n.y, 0, n.y - y - h); return dx * dx + dy * dy < r * r; });
     for (const g of want) { const n = N[g], v = V[g], lead = leads(g), t = lead ? "› " + (v.opens / C).toFixed(1) : (v.add < 0 ? "−" : "") + Math.abs(v.add / C).toFixed(1), w = fs * (.58 * t.length + .15), h = fs * .95, r = size(g);
@@ -91,18 +92,20 @@ Views.wombgifts = { mount(el, ctx) {
       if (!spot) continue; taken.push([spot[0], spot[1], w, h]); make("text", { x: spot[0] + w / 2, y: spot[1] + h * .82, "font-size": fs, "stroke-width": fs * .3, class: lead ? "opens" : `${v.on ? "on" : v.far === 1 && left(tree) ? "next" : "far"}${v.add < 0 ? " bad" : ""}`, "data-for": g }, s.nums).textContent = t; } }
 
   // --- the parts that change with the points ---
-  function marks(t) { const s = st(t), on = new Set(s.ids), svg = world.querySelector(`[data-tree=${t}]`), next = new Set(on.size ? s.ids.flatMap(g => E.near[g] || []) : [game.first[t]]), open = t === tree;
+  function marks(t) { const s = st(t), on = new Set(s.ids), svg = world.querySelector(`[data-tree=${t}]`), next = new Set(on.size ? s.ids.flatMap(g => E.near[g] || []) : [E.first[t]]), open = t === tree;
     for (const l of svg.lines) l.classList.toggle("on", l.dataset.first ? on.has(l.dataset.first) : on.has(l.dataset.a) && on.has(l.dataset.b));
     for (const g in game.nodes) { const n = game.nodes[g]; if (n.t !== t) continue; const a = on.has(g), k = at[g].el; k.classList.toggle("on", a); k.classList.toggle("next", !a && next.has(g) && left(t) > 0); at[g].frame.setAttribute("href", `#wg-${n.big ? "F" : "f"}${a ? 1 : 0}`);
       if (open) { k.setAttribute("tabindex", a || next.has(g) ? 0 : -1); k.setAttribute("aria-pressed", a); k.setAttribute("aria-label", `${n.n}, ${sign(values(t)[g].add / C)} a gift`); } else k.removeAttribute("tabindex"); }
     svg.classList.toggle("open", open); svg.classList.toggle("dim", !!tree && !open); svg.querySelector(".hit").setAttribute("tabindex", tree ? -1 : 0); }
   function tag(t) { const s = sums(t), b = at[t]; b.innerHTML = `<b>${ch(s.worth)}<i> a gift</i></b><span>${GIFT[t]}<i>, ${esc(called(t))}${edited(t) && found(st(t).from) ? ", edited" : ""}</i></span>`; b.setAttribute("aria-label", `${GIFT[t]}: ${ch(s.worth)} a gift. Open the tree`); }
   const stale = () => file?.at && Date.now() - Date.parse(file.at) > 864e5, when = iso => new Date(iso).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const age = () => file?.at ? `<span class="${stale() ? "old" : ""}">Prices from ${esc(when(file.at))}</span>` : `<span class="old">No prices yet. Press a price to type your own.</span>`;
+  const age = () => file?.at ? `<span class="${stale() ? "old" : ""}">Currency prices from ${esc(when(file.at))}</span>` : `<span class="old">No prices yet. Press a price to type your own.</span>`;
   const evidence = g => g > .5 ? ["Mostly estimated", "odds or prices nobody has logged"] : g > .15 ? ["Partly estimated", `${Math.round(g * 100)}% of the value`] : ["Well backed", "logged gifts and real prices"];
 
+  const told = p => p.from === "yours" ? "Your own price" : `${p.said ? `${p.said[0].toUpperCase()}${p.said.slice(1)}, ${when(p.at)}. ` : p.gear || !("price" in p) ? "No saved listings yet. " : `From the currency exchange, ${file?.at ? when(file.at) : "no date"}. `}Press to type your own.`;
+
   function drawTools() { const t = tree, n = t && left(t), hang = t && edited(t) && found(st(t).from);
-    tools.innerHTML = t ? `<button class="b" data-do="all" aria-label="All trees">‹<span class="wide"> All trees</span></button><button class="b" data-do="menu" aria-expanded="${menu}"><span class="cut">${esc(called(t))}${hang ? ", edited" : ""}</span> ▾</button><span class="b left ${n ? "some" : ""}">${n} left<span class="wide"> of ${game.points[t]}</span></span><button class="b" data-do="undo" ${undo.length ? "" : "disabled"}>Undo</button><button class="b spare" data-do="empty" ${st(t).ids.length ? "" : "disabled"}>Reset</button>`
+    tools.innerHTML = t ? `<button class="b" data-do="all" aria-label="All trees">‹<span class="wide"> All trees</span></button><button class="b" data-do="menu" aria-expanded="${menu}"><span class="cut">${esc(called(t))}${hang ? ", edited" : ""}</span> ▾</button><span class="b left ${n ? "some" : ""}">${n} left<span class="wide"> of ${E.points[t]}</span></span><button class="b" data-do="undo" ${undo.length ? "" : "disabled"}>Undo</button><button class="b spare" data-do="empty" ${st(t).ids.length ? "" : "disabled"}>Reset</button>`
       : `<button class="b" data-do="menu" aria-expanded="${menu}">Builds ▾</button><button class="b" data-do="undo" ${undo.length ? "" : "disabled"}>Undo</button><span class="hint">${phone() ? "Tap" : "Click"} a tree to plan it.</span>`;
     if (moved && tree) tools.insertAdjacentHTML("beforeend", `<button class="b" data-do="fit">Fit</button>`); }
 
@@ -115,20 +118,20 @@ Views.wombgifts = { mount(el, ctx) {
 
   const cost = d => d == null ? "Set price" : d / C >= 1 / C && d >= 1 ? `${+d.toPrecision(3)} div` : ch(d / C);
   function drawDrops() { const t = tree; if (!t) return; const s = sums(t), pick = E.best(t, st(t).ids, st(t).level, P, st(t).pick), choice = st(t).ids.filter(g => E.opts[g]), top = side.querySelector(".scroll")?.scrollTop || 0;
-    const priced = r => !r.key ? `<span>${r.price == null ? "" : ch(r.price / C)}</span>` : typing === r.key ? `<input data-price="${esc(r.key)}" data-gear="${r.gear ? 1 : ""}" value="" placeholder="5c or 2 div" aria-label="Price of ${esc(r.name)}">` : `<button data-type="${esc(r.key)}" class="${r.from === "yours" || mine.prices.items?.[r.key] != null ? "mine" : ""}" title="Type your own price">${r.price != null && r.from === "guess" ? "~" : ""}${cost(r.price)}</button>`;
+    const priced = r => !r.key ? `<span>${r.price == null ? "" : ch(r.price / C)}</span>` : typing === r.key ? `<input data-price="${esc(r.key)}" data-gear="${r.gear ? 1 : ""}" value="" placeholder="5c or 2 div" aria-label="Price of ${esc(r.name)}">` : `<button data-type="${esc(r.key)}" class="${r.from === "yours" || mine.prices.items?.[r.key] != null ? "mine" : ""}" title="${esc(told(r))}">${r.price != null && r.from === "guess" ? "~" : ""}${cost(r.price)}</button>`;
     const rows = s.rows.filter(r => r.n > 1e-6);
-    side.innerHTML = `<button class="grab" data-do="drops" aria-expanded="${drops}"><b>What this tree can drop</b></button><div class="scroll"><p>${age()}. ~ marks an estimate.</p>
+    side.innerHTML = `<button class="grab" data-do="drops" aria-expanded="${drops}"><b>What this tree can drop</b></button><div class="scroll"><p>${age()}. ~ marks an estimated chance.</p>
       ${choice.length ? `<div class="choices">${choice.map(g => `<label>${esc(game.nodes[g].n)}<select data-pick="${g}">${E.opts[g].map((o, i) => `<option value="${i}" ${pick[g] === i ? "selected" : ""}>${esc(E.labelOf(o))}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
       <table><thead><tr><th>Item</th><th>A gift</th><th>Price</th><th>Adds</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${r.src === "guess" ? "~" : ""}${often(r.n)}</td><td>${priced(r)}</td><td><b>${r.price == null ? "?" : ch(r.value / C)}</b></td></tr>`).join("") || `<tr><td colspan="4">Take the first node to see what it drops.</td></tr>`}</tbody>
       ${s.gone.length ? `<tbody class="gone"><tr><th colspan="4">Not with these points</th></tr>${s.gone.map(([n, why]) => `<tr><td><s>${esc(n)}</s></td><td colspan="3">${esc(why)}</td></tr>`).join("")}</tbody>` : ""}</table></div>`;
     side.querySelector(".scroll").scrollTop = top; side.querySelector("input[data-price]")?.focus(); }
 
   const bestTree = () => TREES.reduce((a, t) => ((sums(t).profit ?? sums(t).worth) > (sums(a).profit ?? sums(a).worth) ? t : a), TREES[0]);
-  function drawBar() { const t = tree || over || bestTree(), s = sums(t), l = st(t).level, gift = W.giftRow(P, t, l), k = `${t} ${gift?.level ?? 65}`, [e1, e2] = evidence(s.guessed);
-    const paid = typing === k ? `<input data-gift="${k}" placeholder="2c" aria-label="Price of a ${GIFT[t]} Wombgift">` : `<button data-type="${k}" title="Type your own price" class="${gift?.from === "yours" ? "mine" : ""}">${s.cost == null ? "Set price" : ch(s.cost)}</button>`;
+  function drawBar() { const t = tree || over || bestTree(), s = sums(t), l = st(t).level, gift = W.giftRow(P, t, l), k = `${t} ${gift?.level ?? E.levels[0]}`, [e1, e2] = evidence(s.guessed);
+    const paid = typing === k ? `<input data-gift="${k}" placeholder="2c" aria-label="Price of a ${GIFT[t]} Wombgift">` : `<button data-type="${k}" title="${esc(told(gift || {}))}" class="${gift?.from === "yours" ? "mine" : ""}">${s.cost == null ? "Set price" : ch(s.cost)}</button>`;
     const chosen = phone() && tree && focus && game.nodes[focus]?.t === tree ? card(focus) : "";
     bar.innerHTML = `${chosen ? `<div class="chosen">${chosen}</div>` : ""}<div class="big"><b>${ch(s.worth)}</b><span>${tree ? "expected a gift" : `${GIFT[t]}, ${over ? "expected a gift" : phone() ? "best now" : "your best tree now"}`}</span></div><div class="cost"><b>${paid}</b><span>${phone() ? "gift" : GIFT[t] + " gift"} costs</span></div><div><b class="${s.profit < 0 ? "bad" : ""}">${s.profit == null ? "?" : sign(s.profit)}</b><span>profit a gift</span></div><div class="blood"><b>${s.blood.toFixed(0)}</b><span>Hiveblood a gift</span></div><div><b class="${s.perBlood < 0 ? "bad" : ""}">${sign(s.perBlood)}</b><span>per 1,000 ${phone() ? "blood" : "Hiveblood"}</span></div><div><b class="${s.back < 0 ? "bad" : ""}">${s.back == null ? "?" : (s.back < 0 ? "−" : "") + Math.abs(Math.round(s.back * 100)).toLocaleString("en") + "%"}</b><span>return on cost</span></div>
-      <div class="level"><select data-level="${t}" aria-label="Level of the ${GIFT[t]} gift">${W.LEVELS.map(x => `<option ${x === l ? "selected" : ""}>${x}</option>`).join("")}</select><span>gift level</span></div><div class="proof"><b>${e1}</b><span>${s.unpriced ? `${s.unpriced} item${s.unpriced === 1 ? " has" : "s have"} no price` : e2}</span></div>`;
+      <div class="level"><select data-level="${t}" aria-label="Level of the ${GIFT[t]} gift">${E.levels.map(x => `<option ${x === l ? "selected" : ""}>${x}</option>`).join("")}</select><span>gift level</span></div><div class="proof"><b>${e1}</b><span>${s.unpriced ? `${s.unpriced} item${s.unpriced === 1 ? " has" : "s have"} no price` : e2}</span></div>`;
     bar.querySelector("input")?.focus(); }
 
   // --- one node, told in full ---
@@ -178,10 +181,16 @@ Views.wombgifts = { mount(el, ctx) {
       over: () => { const o = found(st(tree).from), s = st(tree); Object.assign(o, { ids: [...s.ids], level: s.level, pick: { ...s.pick } }); menu = false; save(); draw(); ctx.toast(`Saved “${o.name}”.`); }, best: () => { load(); menu = false; save(); draw(); } }[d.do]; act?.(); });
   function load(only) { for (const t of TREES) { if (only && mine.trees[t]) continue; const b = ours(t).reduce((a, b) => { const x = sums(t, { ids: b.ids, level: b.level, pick: {} }), y = a && sums(t, { ids: a.ids, level: a.level, pick: {} }); return !a || (x.profit ?? x.worth) > (y.profit ?? y.worth) ? b : a; }, null); if (!only) undo.push(snap(t)); mine.trees[t] = b ? { ids: [...b.ids], level: b.level, pick: {}, from: b.id } : blank(t); } }
 
-  function saying() { wait.hidden = !!E && !!P; if (wait.hidden) return; wait.innerHTML = lost ? `<div class="pane"><h2>The tree isn’t here yet</h2><p>${lost === "not_found" ? "This copy has no Genesis Tree data. An agent can build it with <code>python tools/wombgifts.py tree</code>." : "Its file couldn’t be read just now."}</p><button class="b" data-again>Try again</button></div>` : `<p>Loading the Genesis Tree…</p>`; const a = wait.querySelector("[data-again]"); if (a) a.onclick = () => { asked = false; lost = null; open(); }; }
+  function saying() { wait.hidden = !!E && !!P; if (wait.hidden) return; wait.innerHTML = lost ? `<div class="pane"><h2>The tree isn’t here yet</h2><p>${lost === "not_found" ? "This copy has no Genesis Tree data. An agent can build it with <code>python tools/get.py wombgift_rates wombgift_tree</code> and <code>python tools/wombgifts.py prices</code>." : "Its file couldn’t be read just now."}</p><button class="b" data-again>Try again</button></div>` : `<p>Loading the Genesis Tree…</p>`; const a = wait.querySelector("[data-again]"); if (a) a.onclick = () => { asked = false; lost = null; open(); }; }
+  // The map says where a node is drawn. One that a patch added is put beside a node it is joined to, on the side with most room.
+  function spot(N) { const free = Object.keys(N).filter(g => { const at = M.spots[g]; if (at) [N[g].x, N[g].y] = at; return !at; });
+    for (let again = true; again && free.length;) { again = false; for (const g of [...free]) { const by = N[N[g].l.find(b => N[b]?.x != null)]; if (!by) continue; const others = Object.values(N).filter(n => n.x != null); let best = -1;
+      for (let i = 0; i < 12; i++) { const x = by.x + 260 * Math.cos(i * Math.PI / 6), y = by.y + 260 * Math.sin(i * Math.PI / 6), room = Math.min(...others.map(n => Math.hypot(n.x - x, n.y - y))); if (room > best) { best = room; N[g].x = Math.round(x); N[g].y = Math.round(y); } }
+      free.splice(free.indexOf(g), 1); again = true; } }
+    for (const g of free) delete N[g]; }
   function begin() { if (!game || !P || E) return; E = W.make(game); price(); load(true); build(); draw(); reset(); }
   function open() { saying(); if (asked) return; asked = true;
-    ctx.read(AT + "art.json").catch(() => ({})).then(a => { art = a; return ctx.read(AT + "game.json"); }).then(g => { game = g; begin(); saying(); }).catch(e => { console.error(e); lost = e?.code || "unread"; asked = false; saying(); });
+    ctx.read(AT + "art.json").catch(() => ({})).then(a => { art = a; return ctx.read(AT + "game.json"); }).then(g => { spot(g.nodes); game = g; begin(); saying(); }).catch(e => { console.error(e); lost = e?.code || "unread"; asked = false; saying(); });
     ctx.watch(AT + "prices.json", d => { file = d; price(); if (!E) begin(); else if (!typing && !naming) draw(); }).catch(() => { if (!file) { price(); begin(); } saying(); }); restore(); }
   new ResizeObserver(() => { if (E && !el.hidden && stage.clientWidth) { draw(); if (!moved) reset(); } }).observe(el);
 

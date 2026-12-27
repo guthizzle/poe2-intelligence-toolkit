@@ -11,8 +11,11 @@ what a gift is worth against its price and its Hiveblood. Found trees load as bu
 
 | File | What it is |
 |---|---|
-| `app/womb-engine.js` | The sums: what a gift is worth with a set of points, what each node adds, the way to a node, the found trees (`FOUND`) and every estimate (`GUESS`). No page and no prices; also runs in Node |
-| `app/womb.js`, `app/womb.css` | The view, `Views.wombgifts`, for the owner's [app](../app/README.md). Load `womb-engine.js` first |
+| `app/womb-engine.js` | The sums: what a gift is worth with a set of points, what each node adds, the way to a node. It holds no rate, level or price; also runs in Node |
+| `app/womb-map.js` | Where each node is drawn and the outline round each tree. Only the drawing. A node a patch added is put beside one it is linked to |
+| `builds.json` | The found trees: node ids, name and gift level |
+| `sold-as.json` | Which saved trade search gives the price of each rare item and gift |
+| `app/womb.js`, `app/womb.css` | The view, `Views.wombgifts`, for the owner's [app](../app/README.md). Load `womb-engine.js` and `womb-map.js` first |
 | `tests/` | `test_wombgift_planner.py` runs `test_womb.js`: the sums, and the view in the app in Chromium, with a made-up tree (browser group of `tools/tests/run.py`) |
 | [refs.md](refs.md) | Library pages used |
 
@@ -20,13 +23,18 @@ Addresses: `#wombgifts`, `#wombgifts--<lavish, ornate, signet or banded>`.
 
 ## Where each thing comes from
 
-`python tools/wombgifts.py` writes `app/wombgifts/` in the private folder. `--help` says how to make each file.
+Rates, nodes and links are tables of the game database, empty in a fresh copy. Agents read the same rows, with `get_wombgift_rates` and
+`get_wombgift_tree` of `tools/ask.py`.
 
-| File | Holds | When to make it again |
-|---|---|---|
-| `game.json` | Nodes, links, places, outlines, point limits, Hiveblood, the suffix pools of rings, belts and amulets | A patch that changes the tree or jewellery modifiers |
-| `art.json` | Pictures of the nodes, as data. Without it the view draws plain symbols | Never, unless the art changes |
-| `prices.json` | Exchange prices, asks saved by hand, what gifts cost, each with its date | `prices` in a few seconds, also part of `tools/prices_refresh.py`; `set` and `set-gift` after a trade search |
+| Data | Table | Filled by | From |
+|---|---|---|---|
+| Points, Hiveblood, lowest levels, logged births, estimates | `wombgift_rate` | `python tools/get.py wombgift_rates` | Pinned client tables, R-0717, `endgame/wombgift-odds` |
+| Nodes, what they do, links | `wombgift_node`, `wombgift_effect`, `wombgift_link` | `python tools/get.py wombgift_tree` | The newest client, poe2db for the texts |
+| Prices of currency | `prices.json` | `python tools/wombgifts.py prices`, also part of `tools/prices_refresh.py` | The official exchange feed |
+| Prices of rares and gifts | `prices.json` | the same | The middle of the ten cheapest asks in the newest saved search named in `sold-as.json` |
+
+`wombgifts.py` writes the tables out as `app/wombgifts/game.json` in the private folder, because the page can't open a database. After a patch: move
+the pins, run both get commands and `wombgifts.py page`. Only a tree that was rearranged needs `wombgifts.py map`.
 
 The owner's points, builds and typed prices are one document in the app's store, `womb/mine`.
 
@@ -41,8 +49,10 @@ The owner's points, builds and typed prices are one document in the app's store,
 
 ## What is only an estimate
 
-- `GUESS` has them all, with what each was fitted to: the shares of ordinary orbs, of Greater and Perfect orbs, the weight of the tree's own minion and caster
-  modifiers, of the three special amulets, and what better rolls add to a price. The view marks odds and prices from there with ~ and says how much of a tree's value rests on them.
-- Prices of rares are asks, one price for a whole kind of item. Most of what a tree gives sells for less than its best roll.
+- Rows of `wombgift_rate` with evidence `estimate`: shares of ordinary orbs, of Greater and Perfect ones, of the three special amulets, and the weight of the tree's
+  own minion and caster modifiers. `endgame/wombgift-odds` says what each rests on. The view marks them with ~ and says how much of a tree's value they carry.
+- Prices of rares are asks, one price for a whole kind of item. An item nobody has searched has no price and counts as nothing until one is saved or typed:
+  `python tools/wombgifts.py missing` lists them.
+- Nodes that only improve rolls show no worth: nobody has measured what better rolls add to a price.
 - Revelatory gifts have no tree of their own, so they aren't here (library `endgame/genesis-tree`).
-- `FOUND` was searched by hand and by swapping nodes at the prices of 27 December 2026. Search again when catalysts or minion rings move a lot.
+- `builds.json` was searched by hand and by swapping nodes at the prices of 27 December 2026. Search again when prices move a lot.

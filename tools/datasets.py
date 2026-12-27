@@ -45,6 +45,8 @@ BUILD = {
     "skill-gems-1_0": "gem_catalogue.py",
     "trade": "trade_data_build.py <raw note> <saved results>",
     "uniques": "uniques_build.py <raw jsonl>",
+    "wombgift-rates": "get.py wombgift_rates --replace",
+    "wombgift-tree": "get.py wombgift_tree",
     "world-areas-1_0": "get.py areas --replace",
 }
 STAMP = "_source.json"

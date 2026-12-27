@@ -13,7 +13,7 @@
 | `python tools/trade_service.py` | Books and counts every trade search, each a visit to the trade page in the owner's Chrome | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
 | `python tools/my_listings.py show\|item` | What the owner has for sale and asks, copied in game by them. `show --crafts`: what they made, its cost and what it sold for | As old as their last check. "unseen" and "check" aren't sold, and a cost is known only if they gave it. Look-alike items count as one |
-| `python tools/wombgifts.py rank` | What a wombgift is worth with each found Genesis Tree. `prices` first when they are a day old | The odds of orbs, minion modifiers and special amulets are estimates; the "guessed" column says how much rests on them. Rares have one ask for a whole kind |
+| `python tools/wombgifts.py rank` | What a wombgift is worth with each found tree | "guessed" = share resting on estimated odds |
 | `python tools/sold.py show` | What the owner's rares really sold for, beside what like ones asked then | Only their own sales, and only kinds of item that saved listings cover. No other seller's sales |
 | `python tools/ledger.py value` | Ranking upgrades by gain per price | Only rows with a price |
 

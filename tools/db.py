@@ -181,11 +181,15 @@ SETS = {s.file: s for s in (
     Set("keywords/keywords.jsonl", "keyword", same("id", "term", "text"), source="dat-export"),
     Set("game-constants-1_0/constants.md", "game_constant", same(Id="id", Value="value", Divisor="divisor"), source="dat-export"),
     Set("achievements-1_0/achievements.md", "achievement", same(Id="id", Name="name", Objective="objective", Needs="needs", Items="parts"), source="dat-export"),
+    Set("wombgift-rates/rates.tsv", "wombgift_rate", same("kind", "gift", "item", "level", "value", "evidence", "basis"), source="dat-export"),
+    Set("wombgift-tree/nodes.jsonl", "wombgift_node", same("id", "gift", "name", "kind", "icon", "start", text="text:json"), (
+        Child("wombgift_effect", lambda r: list(r["effects"].items())), Child("wombgift_link", lambda r: [(n,) for n in r["links"]])), source="dat-export"),
     Set("trade/stats.tsv", "trade_stat", same("text", "kinds", stat="id"), source="pob-poe2"),
     Set("trade/items.tsv", "trade_item", same("type", "variant", group="group_name", unique="unique_name"), source="pob-poe2"),
 )}
 OWNER = {"modifier_stat": "modifier_id", "modifier_label": "modifier_id", "pool_modifier": "modifier_id", "base_line": "base_id", "base_tag": "base_id",
-         "unique_line": "unique_id", "gem_level": "gem_id", "passive_node": "passive_id", "monster_resist": "monster_id", "area_link": "area_id"}
+         "unique_line": "unique_id", "gem_level": "gem_id", "passive_node": "passive_id", "monster_resist": "monster_id", "area_link": "area_id",
+         "wombgift_effect": "node_id", "wombgift_link": "node_id"}
 BESIDE = ("skill-gems-1_0/gems", "ascendancies", "trade/filters.json")   # read by extras(), not as rows
 
 

@@ -447,3 +447,49 @@ CREATE INDEX "passive_name" ON "passive" ("name" COLLATE NOCASE);
 CREATE INDEX "monster_name" ON "monster" ("name" COLLATE NOCASE);
 CREATE INDEX "keyword_term" ON "keyword" ("term" COLLATE NOCASE);
 CREATE INDEX "pool_modifier_modifier" ON "pool_modifier" ("modifier_id");
+
+-- What a wombgift costs and gives, one row a rate. kind: points, hiveblood (by level), birth and refined birth (counts), lowest level of an
+-- item, and the estimates (orb share, special share, modifier weight...). evidence: game, log or estimate. Tool get_wombgift_rates reads it.
+-- Filled by: get_wombgift_rates
+CREATE TABLE "wombgift_rate" (
+  "kind" TEXT NOT NULL,
+  "gift" TEXT NOT NULL,
+  "item" TEXT NOT NULL,
+  "level" INTEGER,
+  "value" REAL NOT NULL,
+  "evidence" TEXT NOT NULL,
+  "basis" TEXT NOT NULL,
+  "source_id" INTEGER REFERENCES source(id),
+  "record" TEXT
+);
+
+-- The Genesis Tree's nodes. Where a node is drawn is not here: projects/wombgift-planner/app/womb-map.js. Tool get_wombgift_tree reads it.
+-- Filled by: get_wombgift_tree
+CREATE TABLE "wombgift_node" (
+  "id" TEXT PRIMARY KEY,
+  "gift" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
+  "kind" TEXT NOT NULL,
+  "icon" TEXT,
+  "start" INTEGER NOT NULL,
+  "text" TEXT NOT NULL,
+  "source_id" INTEGER REFERENCES source(id),
+  "record" TEXT
+);
+
+-- What a node does, in the client's own stat names.
+-- Filled by: get_wombgift_tree
+CREATE TABLE "wombgift_effect" (
+  "node_id" TEXT NOT NULL REFERENCES wombgift_node(id),
+  "stat" TEXT NOT NULL,
+  "value" INTEGER NOT NULL,
+  PRIMARY KEY ("node_id", "stat")
+);
+
+-- Which nodes are joined. Each link stands under both of its nodes.
+-- Filled by: get_wombgift_tree
+CREATE TABLE "wombgift_link" (
+  "node_id" TEXT NOT NULL REFERENCES wombgift_node(id),
+  "to_id" TEXT NOT NULL REFERENCES wombgift_node(id),
+  PRIMARY KEY ("node_id", "to_id")
+);

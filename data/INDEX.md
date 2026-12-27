@@ -21,4 +21,6 @@ achievements, atlas passives, game constants): [governance/setup.md](../governan
 | D-atlas-passives-1_0 | [atlas-passives-1_0/](atlas-passives-1_0/README.md) | 1.0.1 | 432 | All 432 1.0 atlas passive nodes: core tree and 6 league trees (Incursion = Temple), with kind and stat ids. |
 | D-game-constants-1_0 | [game-constants-1_0/](game-constants-1_0/README.md) | 1.0.1 | 261 | All 261 client GameConstants (stun, freeze, electrocute, ailment, culling, stealth, trap, party...). |
 | D-world-areas-1_0 | [world-areas-1_0/](world-areas-1_0/README.md) | 1.0.1 | 558 | Every 1.0 client area (558): act, area level, kind, waypoint, bosses, connections, how hidden ones are reached. |
+| D-wombgift-rates | [wombgift-rates/](wombgift-rates/README.md) | 1.0.1 | 627 | What each wombgift costs and gives: Hiveblood, points, logged births, lowest levels, labelled estimates. |
+| D-wombgift-tree | [wombgift-tree/](wombgift-tree/README.md) | 1.0.1 | 238 | Every Genesis Tree node of four gifts: what it does, its text and the nodes it is linked to. |
 | D-keywords | [keywords/](keywords/README.md) | 1.0.1 | 911 | The game's own definition of all 911 keywords (Detonator Skills, Culling Strike, Bleeding...), one row each. |

@@ -22,11 +22,11 @@ high-level Lavish ones: the catalysts are the same and the Hiveblood is 157 inst
 - Expected births = (1 + sum of extra-item chance) x (1 + sum of duplicate chance). Above 100% is a sure extra plus the rest as a
   chance. 1,152 logged gifts match the multiplying rule within 2%; the 5.5 tree itself has no log [S-0597].
 - Plan: 21000, 8280, 49971, 64886, 22854, 22316, then 51219, 23188, 26189, then 61017, 34789, 42866, 16590, 2149, 8504 (node ids).
-- What each tree is worth at today's prices: `python tools/wombgifts.py rank`. Trees for Ornate, Signet and Banded are in `FOUND` in
-  `projects/wombgift-planner/app/womb-engine.js`.
+- What each tree is worth at today's prices: `python tools/wombgifts.py rank`. Trees for Ornate, Signet and Banded are in
+  `projects/wombgift-planner/builds.json`; nodes and links: `python tools/ask.py get_wombgift_tree <gift>`, odds: endgame/wombgift-odds.
 - A minimum level takes the weaker tiers of that modifier out of the pool. On a level 70 Signet, Minion Resistance Modifier Level (60)
   leaves one of five resistance tiers, so the two sure minion lines are attack speed and critical ones more often (calculated from the
-  pools, not logged).
+  pools, not logged). That pays only for a ring with speed, critical chance and critical damage together; 10,000 rings with just two of them are listed.
 
 ## Numbers
 

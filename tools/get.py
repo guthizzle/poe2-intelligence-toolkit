@@ -10,6 +10,7 @@
   python tools/get.py prices               today's prices: poe.ninja's economy pages and the official exchange feed
   python tools/get.py weights              real modifier weights from poe2db into the item tables. One page a second, about two
                                            minutes. Never part of setup or of "all"
+  python tools/get.py wombgift_tree        the Genesis Tree's nodes and links from the newest client. Needs Node.js; again after a patch
   python tools/get.py listings             what the guarded trade search may do right now, and the listings already saved. It never searches
   python tools/get.py snapshot_meta        a dated snapshot of the meta: prices by itself, the ladder from a file you captured
         [--ladder <date>_poeninja-meta.jsonl] [--tree <date>_poeninja-tree.jsonl]
@@ -56,6 +57,7 @@ class Kind:
     sources: tuple[str, ...]            # the pins it is built from
     after: tuple[str, ...] = ()         # kinds it reads, built first and again when they change
     replaces: tuple[str, ...] = ()      # pins of a poorer table that an earlier setup built
+    pages: tuple[str, ...] = ()         # library pages it also reads: a later change to one makes it behind
 
 
 def tool(name: str, *args: str) -> str:
@@ -144,6 +146,11 @@ def build_keywords(tmp: Path) -> None:
     datasets.stamp("keywords", [datasets.pin("dat-export")])
 
 
+def build_wombgift_rates(tmp: Path) -> None:
+    import wombgift_tables
+    wombgift_tables.build_rates(tmp)
+
+
 def client(name: str) -> Callable[[Path], None]:
     def build(tmp: Path) -> None:
         import client_tables
@@ -172,6 +179,8 @@ KINDS: dict[str, Kind] = {   # in the order setup runs them
     "constants": Kind("the game's tuning constants (stun, freeze, culling...)", client("constants"), ("game-constants-1_0",),
                       "game-constants-1_0/constants.md", (DAT,)),
     "achievements": Kind("achievements and league challenges", client("achievements"), ("achievements-1_0",), "achievements-1_0/achievements.md", (DAT,)),
+    "wombgift_rates": Kind("what each wombgift costs and gives: Hiveblood, points, logged births, lowest levels, labelled estimates", build_wombgift_rates,
+                           ("wombgift-rates",), "wombgift-rates/rates.tsv", (DAT,), pages=("raw/2026-12-25_genesis-tree-births-tables.md", "curated/endgame/wombgift-odds.md")),
 }
 
 
@@ -191,6 +200,8 @@ def state(name: str) -> str:
         if was.get("fingerprint") != datasets.fingerprint(path):
             return "damaged"
         if {m[1]: m[2] for m in built} != {s: now[s] for s in kind.sources if s in {m[1] for m in built}} or DAT in kind.sources and DAT not in {m[1] for m in built}:
+            return "behind"
+        if any((ROOT / "research" / p).stat().st_mtime > (path / datasets.STAMP).stat().st_mtime for p in kind.pages):
             return "behind"
     return "current"
 
@@ -272,6 +283,15 @@ def get_weights(replace: bool = False) -> str:
     return f"built   items with {said.get('normal_matched', 0):,} weights from poe2db ({saved.name}); {said.get('natural_without_weight', 0):,} rolls have none"
 
 
+def get_wombgift_tree() -> str:
+    """The Genesis Tree's nodes, effects and links, from the newest client. The tab of the owner's app is written again too."""
+    import wombgift_tables
+    try:
+        return wombgift_tables.build_tree()
+    except SystemExit as e:
+        raise Failed(str(e)) from None
+
+
 def get_listings() -> str:
     """Whether a live search is allowed now, and what is saved. Reads only: a search is a booked visit (governance/trade-access.md)."""
     done = subprocess.run([sys.executable, str(ROOT / "tools" / "trade_service.py"), "status"], capture_output=True, encoding="utf-8", errors="replace")
@@ -305,6 +325,7 @@ def snapshot_meta(ladder: Path | None = None, tree: Path | None = None) -> str:
 OTHERS = {
     "prices": ("prices of currency, materials and uniques", "poe.ninja's economy API and the official exchange feed"),
     "weights": ("real modifier weights, added to the item tables", "poe2db.tw, only when you ask"),
+    "wombgift_tree": ("the Genesis Tree: every node, its effects and links", "the newest client and poe2db.tw, only when you ask"),
     "listings": ("rare items on the trade site", "the guarded trade search: off until the owner turns it on; never run from here"),
     "snapshot_meta": ("a dated snapshot of the meta", "prices by itself; the ladder from a capture made in a browser"),
 }
@@ -317,7 +338,8 @@ def status() -> list[dict]:
     newest = newest_prices()
     for n, (about, source) in OTHERS.items():
         have = {"prices": newest or "missing", "snapshot_meta": max((p.name for p in (datasets.DATA / "ladder").glob("20*") if p.is_dir()), default="no ladder"),
-                "weights": "in the item tables" if any("poe2db" in s for s in datasets.read(datasets.DATA / "item-mods").get("built_from", [])) else "missing"}.get(n, "ask")
+                "weights": "in the item tables" if any("poe2db" in s for s in datasets.read(datasets.DATA / "item-mods").get("built_from", [])) else "missing",
+                "wombgift_tree": "here" if (datasets.DATA / "wombgift-tree" / "nodes.jsonl").exists() else "missing"}.get(n, "ask")
         out.append({"name": n, "holds": about, "state": have, "source": source})
     return out
 
@@ -369,7 +391,7 @@ def run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
     bad = fetch_all(names, a.again, a.replace)
     for n in (n for n in OTHERS if n in a.names):
         try:
-            print({"prices": get_prices, "weights": lambda: get_weights(a.replace), "listings": get_listings,
+            print({"prices": get_prices, "weights": lambda: get_weights(a.replace), "wombgift_tree": get_wombgift_tree, "listings": get_listings,
                    "snapshot_meta": lambda: snapshot_meta(a.ladder, a.tree)}[n](), flush=True)
         except Failed as e:
             bad += 1

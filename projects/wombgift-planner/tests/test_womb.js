@@ -1,35 +1,42 @@
 // The Wombgifts tab in Chromium with a made-up tree, prices and store, and the sums behind it: node projects/wombgift-planner/tests/test_womb.js
 const assert = require("node:assert"), fs = require("node:fs"), path = require("node:path"), { chromium } = require("playwright");
-const ROOT = path.join(__dirname, "..", ".."), DIRS = ["wombgift-planner/app", "app/page"].map(d => path.join(ROOT, d)), W = require("../app/womb-engine.js"), pass = t => console.log("PASS " + t);
+const ROOT = path.join(__dirname, "..", ".."), DIRS = ["wombgift-planner/app", "app/page"].map(d => path.join(ROOT, d)), W = require("../app/womb-engine.js"), M = require("../app/womb-map.js"), pass = t => console.log("PASS " + t);
 const near = (a, b, said) => assert.ok(Math.abs(a - b) < 1e-9, `${said}: ${a}, not ${b}`);
 
 // Four small trees. Currency: first (extra item) - sure catalysts (big) - extra item, and a choice beside the first.
-const node = (t, x, y, n, s, big = 0, d = [n]) => ({ t, x, y, i: "x", big, n, d, s }), nodes = {
+const spots = {}, node = (t, x, y, n, s, big = 0, d = [n]) => ({ t, x, y, i: "x", big, n, d, s, l: [] }), nodes = {
   c1: node("Currency", -1000, -1000, "Extra item", { "additional_item_chance_%": 20 }), c2: node("Currency", -1500, -1600, "Only <b>catalysts</b>", { "catalyst_chance_%": 100, only_catalysts: 1 }, 1), c3: node("Currency", -2000, -2200, "Two items", { "additional_item_chance_%": 100 }),
   c4: node("Currency", -400, -1700, "Block one", { "brequel_display_cannot_be": 0, "brequel_display_item_cannot_be_base_type": 1 }, 0, ["Birthed Items cannot be of a type", "Cannot Birth Reaver Catalysts", "Cannot Birth Carapace Catalysts"]),
   a1: node("Amulets", 2000, -1000, "Amulet start", {}), r1: node("Rings", -2000, 3000, "Ring start", { "additional_item_chance_%": 10 }), b1: node("Belts", 2000, 3000, "Belt start", { "additional_item_chance_%": 10 }) };
-const square = (x, y) => ({ o: `M${x - 900} ${y - 1500}L${x + 900} ${y - 1500}L${x + 900} ${y + 600}L${x - 900} ${y + 600}Z`, box: [x - 900, y - 1500, x + 900, y + 600], slot: [x, y + 300] }), each = f => Object.fromEntries(["Currency", "Amulets", "Rings", "Belts"].map(t => [t, f(t)]));
-const GAME = { version: "made up", nodes, edges: [["c1", "c2"], ["c2", "c3"], ["c1", "c4"]], first: { Currency: "c1", Amulets: "a1", Rings: "r1", Belts: "b1" }, points: { Currency: 3, Amulets: 3, Rings: 2, Belts: 2 },
-  shape: { Currency: square(-1200, -1000), Amulets: square(2000, -1000), Rings: square(-2000, 3000), Belts: square(2000, 3000) }, pool: { Amulets: [], Rings: [["Life1", "Life", 1, 100, ["life"], ""]], Belts: [["Life1", "Life", 1, 100, ["life"], ""]] }, blood: each(() => Object.fromEntries(W.LEVELS.map(l => [l, l * 2]))) };
-GAME.shape.Currency = { o: "M-2500 -2700L200 -2700L200 -500L-2500 -500Z", box: [-2500, -2700, 200, -500], slot: [-1000, -700] };
+const square = (x, y) => ({ o: `M${x - 900} ${y - 1500}L${x + 900} ${y - 1500}L${x + 900} ${y + 600}L${x - 900} ${y + 600}Z`, box: [x - 900, y - 1500, x + 900, y + 600], slot: [x, y + 300] });
+for (const [a, b] of [["c1", "c2"], ["c2", "c3"], ["c1", "c4"]]) { nodes[a].l.push(b); nodes[b].l.push(a); }
+for (const g in nodes) { const n = nodes[g]; if (/1$/.test(g)) n.start = 1; if (g !== "c4") spots[g] = [n.x, n.y]; delete n.x; delete n.y; } // c4 is new since the map was drawn
+const LEVELS = [65, 70, 79, 80], GIFTS = { Lavish: 3, Ornate: 3, Signet: 2, Banded: 2 }, rate = (kind, gift, item, value, evidence = "game", level = null) => ({ kind, gift, item, level, value, evidence, basis: "made up" });
+const rates = [...Object.entries(GIFTS).flatMap(([g, n]) => [rate("points", g, "", n), ...Array.from({ length: 90 }, (_, i) => rate("hiveblood", g, "", 100 + LEVELS.filter(l => l <= i + 1).length, "game", i + 1))]), rate("gift level", "any", "lowest", 65, "estimate"),
+  rate("birth", "Lavish", "Reaver Catalyst", 280, "log"), rate("birth", "Lavish", "Carapace Catalyst", 4065, "log"), rate("refined birth", "Lavish", "Refined Reaver Catalyst", 1, "log"), rate("orb share", "Lavish", "Chaos Orb", 55, "estimate"), rate("orb share", "Lavish", "Divine Orb", 945, "estimate"),
+  rate("chance", "Lavish", "Greater orb", .1, "estimate"), rate("lowest level", "", "Greater Chaos Orb", 72), rate("suffix count", "any", "2", 1, "estimate"), rate("special share", "Ornate", "Absent Amulet", 1, "estimate")];
+const GAME = { nodes, rates, builds: [{ id: "b", tree: "Currency", level: 65, name: "Found one", about: "", ids: ["c1", "gone"] }], pool: { Amulets: [], Rings: [["Life1", "Life", 1, 100, ["life"], ""]], Belts: [["Life1", "Life", 1, 100, ["life"], ""]] } };
+const MAP = { spots, shapes: { Currency: { o: "M-2500 -2700L200 -2700L200 -500L-2500 -500Z", box: [-2500, -2700, 200, -500], slot: [-1000, -700] }, Amulets: square(2000, -1000), Rings: square(-2000, 3000), Belts: square(2000, 3000) } };
 const PRICES = { at: new Date(Date.now() - 36e5).toISOString(), items: { "Chaos Orb": .05, "Reaver Catalyst": .5 }, gear: { "Other rare amulet": { div: .1, from: "guess" } }, gifts: { Currency: [{ level: 65, chaos: 1 }, { level: 80, chaos: 3 }] } };
 
 // --- the sums ---
-{ const E = W.make(GAME), P = W.priced(PRICES), sum = ids => W.sums(E, P, "Currency", ids, 65), all = 4345, reaver = 280 / all; // 280 of 4,345 logged catalysts
+{ const E = W.make(GAME), P = W.priced(PRICES), sum = ids => W.sums(E, P, "Currency", ids, 65), reaver = 280 / 4345; // 280 of 4,345 logged catalysts
   near(sum(["c1", "c2"]).worth, 1.2 * reaver * 10, "extra items times the reaver's share times its 10 chaos"); near(sum(["c1", "c2", "c3"]).worth, 2.2 * reaver * 10, "extra items add up");
   const v = E.values("Currency", ["c1", "c2"], 65, P, {}); near(v.c3.add / .05, 1 * reaver * 10, "a free node: what it would add"); near(v.c1.add / .05, .2 * reaver * 10, "a taken node: what the gift loses without it"); assert.equal(v.c3.far, 1);
   near(E.values("Currency", [], 65, P, {}).c3.far, 3, "points to a far node"); assert.ok(E.values("Currency", [], 65, P, {}).c1.opens > 0, "the first node opens the way");
   assert.deepEqual(E.linked("Currency", ["c1", "c3"]), ["c1"], "a node without a way to the start falls off"); assert.deepEqual(E.route("Currency", ["c1"], "c3"), ["c2", "c3"]);
   assert.equal(E.best("Currency", ["c1", "c2", "c4"], 65, P).c4, 1, "the choice that keeps the dear one"); assert.equal(sum(["c1", "c2", "c4"]).gone.some(g => /Carapace/.test(g[0])), true, "what a choice blocks is told");
   assert.equal(W.giftRow(P, "Currency", 79).chaos, 1); assert.equal(W.giftRow(P, "Currency", 81).chaos, 3); near(W.priced(PRICES, { items: { "Reaver Catalyst": 1 } })["Reaver Catalyst"], 1, "own prices win"); assert.ok(sum(["c1"]).guessed > .9 && sum(["c1", "c2"]).guessed === 0, "ordinary orbs rest on guessed odds, catalysts on logs");
-  for (const b of W.FOUND) assert.ok(new Set(b.ids).size === b.ids.length && b.ids.length <= { Currency: 15, Amulets: 15, Rings: 10, Belts: 10 }[b.tree], `${b.id} keeps to its points`); pass("the sums follow the points, the odds and the prices"); }
+  for (const b of require("../builds.json")) assert.ok(new Set(b.ids).size === b.ids.length && b.ids.length <= { Currency: 15, Amulets: 15, Rings: 10, Belts: 10 }[b.tree] && b.ids.every(g => M.spots[g]), `${b.id} keeps to its points and its nodes are on the map`);
+  assert.deepEqual(E.levels.slice(0, 2).concat(E.levels.at(-1)), [65, 66, 80], "levels run from the lowest planned to the last that changes a price"); assert.equal(sum(["c1"]).rows.some(r => r.name === "Greater Chaos Orb"), false); assert.ok(W.sums(E, P, "Currency", ["c1"], 72).rows.some(r => r.name === "Greater Chaos Orb"), "an orb comes from its own lowest level on");
+  const text = fs.readFileSync(path.join(__dirname, "../app/womb-engine.js"), "utf8"); assert.ok(!/(Orb|Catalyst|Amulet)"?: *\d*\.?\d+ *[,}]/.test(text), "no rate or price is typed into the engine"); pass("the sums follow the points, the odds and the prices"); }
 
 function pretend(F) { const D = window.D = JSON.parse(sessionStorage.D || "{}");
   window.claude = { use: async n => ({ files: { list: async () => ({ entries: [] }), read: async p => { if (!(p in F) || sessionStorage.none) throw { code: "not_found" }; return { bytes: new TextEncoder().encode(JSON.stringify(F[p])) }; } },
     db: { doc: k => ({ get: async () => ({ exists: k in D, data: () => D[k] }), set: async v => { D[k] = structuredClone(v); sessionStorage.D = JSON.stringify(D); } }), collection: () => ({ onSnapshot() {} }) } })[n] || null }; }
 (async () => {
   const browser = await chromium.launch(), context = await browser.newContext({ viewport: { width: 1280, height: 800 } }), page = await context.newPage(), errors = []; page.setDefaultTimeout(8000); page.on("pageerror", e => errors.push(e.stack));
-  await context.route("**/*", r => { const u = new URL(r.request().url()), n = u.pathname === "/" ? "index.html" : path.basename(u.pathname), f = DIRS.map(d => path.join(d, n)).find(f => fs.existsSync(f)); u.host === "page.test" && f ? r.fulfill({ body: fs.readFileSync(f), contentType: { ".html": "text/html", ".css": "text/css", ".js": "text/javascript" }[path.extname(f)] }) : r.abort(); });
+  await context.route("**/*", r => { const u = new URL(r.request().url()), n = u.pathname === "/" ? "index.html" : path.basename(u.pathname), f = DIRS.map(d => path.join(d, n)).find(f => fs.existsSync(f)); u.host === "page.test" && f ? r.fulfill({ body: n === "womb-map.js" ? `window.WombMap = ${JSON.stringify(MAP)}` : fs.readFileSync(f), contentType: { ".html": "text/html", ".css": "text/css", ".js": "text/javascript" }[path.extname(f)] }) : r.abort(); });
   await page.addInitScript(pretend, { "poe2/app/wombgifts/game.json": GAME, "poe2/app/wombgifts/prices.json": PRICES });
   const at = "https://page.test/#wombgifts", worth = () => page.locator(".bar .big b").textContent(), still = () => page.waitForFunction(() => document.querySelector(location.hash.includes("--") ? ".wombgifts.ready.in:not(.moving)" : ".wombgifts.ready:not(.moving):not(.in)")), nums = () => page.locator(".nums text").evaluateAll(l => Object.fromEntries(l.map(t => [t.dataset.for, t.textContent])));
   const press = async g => { const b = await page.locator(`[data-g=${g}] .disc`).boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };

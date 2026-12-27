@@ -165,3 +165,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0602 | [build-craft_one-skill-two-weapon-sets.md](build-craft_one-skill-two-weapon-sets.md) | build-craft | R-0714 | curated | A skill gem fits once, so both weapon sets share its supports and the player presses the swap key. |
 | S-0603 | [crafting_bone-loop.md](crafting_bone-loop.md) | crafting | R-0715 | curated | With two fractures on a full side, an alloy or Perfect essence clears a miss; Essence of the Abyss can't. |
 | S-0604 | [crafting_methods.md](crafting_methods.md) | crafting | R-0716 | curated | Ways to clear a missed reveal, sure lord omen results, block-and-mark, three locks, low-level upgrades. |
+| S-0605 | [endgame_genesis-tree-tables.md](endgame_genesis-tree-tables.md) | endgame | R-0717, R-0709 | curated | Shares of each catalyst among 4,345 logged births and of each refined one among 567. |

@@ -17,7 +17,7 @@ VIEWS = {
                "craft-planner/app/sim.js", "craft-planner/app/sim-view.js", "craft-planner/app/sim.css",
                "craft-planner/app/proof.js", "craft-planner/app/recipe.js", "craft-planner/app/recipe.css"],
     "builds": ["builds-page/page/builds.js", "builds-page/page/builds.css"],
-    "wombgifts": ["wombgift-planner/app/womb-engine.js", "wombgift-planner/app/womb.js", "wombgift-planner/app/womb.css"],
+    "wombgifts": ["wombgift-planner/app/womb-engine.js", "wombgift-planner/app/womb-map.js", "wombgift-planner/app/womb.js", "wombgift-planner/app/womb.css"],
 }
 
 

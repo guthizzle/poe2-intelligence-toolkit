@@ -9,6 +9,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `get_item`: what an item, gem, unique, rune or currency does, and its latest saved price
 - `get_item_mods`: which modifiers an item base can roll, and the odds
+- `get_wombgift_rates`: what a wombgift costs and what comes out of it, with how sure each number is
+- `get_wombgift_tree`: every Genesis Tree node of a gift, what it does and what it is linked to
 - `filter_uniques`: uniques by slot, level, mechanic or wording
 - `get_mechanics`: how a game mechanic works
 - `get_item_value`: what a rare is worth, with every factor behind the price

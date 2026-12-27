@@ -1,49 +1,43 @@
 #!/usr/bin/env python3
-"""The Wombgifts tab of the owner's app: the Genesis Tree's data, and the prices that value each node.
+"""What a wombgift is worth: prices for the Genesis Tree tables, a ranking of trees, and the data of the app's Wombgifts tab.
 
-  python tools/wombgifts.py prices                    currency from the last 6 hours of the official exchange feed; asks saved by hand stay
-  python tools/wombgifts.py set "Absent Amulet" 17 div --from "4 asks" --how asks     an item the exchange doesn't sell (--how sales, asks or guess)
-  python tools/wombgifts.py set-gift Lavish 2 chaos --from "cheapest asks"            what a gift costs. --level 82: from that level on
-  python tools/wombgifts.py rank [--level 70]         what each found tree is worth now, per gift, per 1,000 Hiveblood and against the gift's cost
-  python tools/wombgifts.py tree --psg <file> --page <file> [--art <folder>]         the tree itself, again after a patch that changes it
+  python tools/wombgifts.py prices            currency from the last 6 hours of the official exchange feed; rare items and gifts from saved listings
+  python tools/wombgifts.py rank [--level 70] what each found tree is worth now, per gift, per 1,000 Hiveblood and against the gift's cost
+  python tools/wombgifts.py missing           which items have no price here, and the searches that would give one
+  python tools/wombgifts.py page [--art <folder of .webp>]    write the tab's data again from the tables (prices does it too)
+  python tools/wombgifts.py map --psg <file>  draw the tab's map again, only when a patch rearranges the tree. Needs the package shapely
 
-`tree` needs two downloads. The graph: tools/client_files.mjs with metadata/leagueskillgraphs/chayulatreepassiveskillgraph.psg. The
-node texts: poe2db's page The_Genesis_Tree, saved as it is. Node effects, Hiveblood and point limits come from the pinned client tables,
-modifier weights from data/item-mods. It also needs the package shapely, for the outline around each tree.
-Everything goes to app/wombgifts/ in the private folder (tools/paths.py): game.json, art.json and prices.json. Nothing goes into Git.
-How a gift is valued, and every guess in it: projects/wombgift-planner/README.md. `rank` needs node.
+Rates, nodes and links are tables: `python tools/get.py wombgift_rates` and `python tools/get.py wombgift_tree` fill them (empty in a fresh copy).
+A rare's price is the middle of the ten cheapest asks in the newest saved search for it. Which search that is stands in
+projects/wombgift-planner/sold-as.json; an item without a saved search has no price. It never searches the trade site itself.
+The tab reads app/wombgifts/ in the private folder (tools/paths.py): game.json, art.json, prices.json. Nothing goes into Git.
+How a gift is valued: projects/wombgift-planner/README.md. `rank` needs node.
 """
 from __future__ import annotations
 
 import argparse
 import base64
-import html
 import json
-import math
-import re
-import struct
+import statistics
 import subprocess
 import sys
-from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import paths  # noqa: E402
 import prices as saved_prices  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-ENGINE = ROOT / "projects" / "wombgift-planner" / "app" / "womb-engine.js"
+PLANNER = ROOT / "projects" / "wombgift-planner"
+ENGINE, MAP = PLANNER / "app" / "womb-engine.js", PLANNER / "app" / "womb-map.js"
 TREES = {"Currency": "Lavish", "Amulets": "Ornate", "Rings": "Signet", "Belts": "Banded"}
-SECTION = {"Currency": "Genesis: Currency", "Rings": "Genesis: Ring", "Amulets": "Genesis: Amulet", "Belts": "Genesis: Belt"}
-# Each tree's two unnamed roots, its first real node, and how far it is moved so that the four don't touch on the page.
-ROOTS = {"Currency": ("36599", "11051"), "Amulets": ("57086", "32459"), "Rings": ("18050", "37651"), "Belts": ("45302", "57610")}
-FIRST = {"Currency": "21000", "Amulets": "8289", "Rings": "64869", "Belts": "9827"}
-MOVED = {"Currency": (-100, -1250), "Amulets": (550, -1250), "Rings": (0, 450), "Belts": (200, 450)}
-RADIUS = (0, 82, 162, 335, 493, 662, 846, 248, 1086, 1322)  # of the orbits nodes sit on
-LEVELS = (65, 70, 75, 79, 80, 81, 82)
-CHEAPER = {"Currency": 75, "Belts": 80, "Rings": 90, "Amulets": 120}  # percent of the table's Hiveblood, from the gifts' own item text
+MOVED = {"Currency": (-100, -1250), "Amulets": (550, -1250), "Rings": (0, 450), "Belts": (200, 450)}   # so that the four don't touch on the map
 WORDS = ("attribute", "resistance", "minion", "caster", "attack", "critical", "fire", "cold", "lightning", "life", "mana", "speed", "damage", "charm", "flask")
+CHEAPEST = 10   # asks that make a price
+PAID_IN = {"vaal": "Vaal Orb", "alch": "Orb of Alchemy", "annul": "Orb of Annulment", "regal": "Regal Orb", "aug": "Orb of Augmentation", "transmute": "Orb of Transmutation",
+           "chance": "Orb of Chance"}   # the trade site's words for what an ask is in, besides those of tools/listings.py
 
 
 def folder() -> Path:
@@ -62,79 +56,9 @@ def saved(name: str) -> dict:
     return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
 
 
-def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-
-
-# --- the tree ---
-def graph(data: bytes) -> tuple[dict[str, tuple[float, float]], set[tuple[str, str]]]:
-    """({node: its place}, the links) of a .psg file."""
-    at = 0
-
-    def take(form: str):
-        nonlocal at
-        got = struct.unpack_from("<" + form, data, at)
-        at += struct.calcsize("<" + form)
-        return got
-    _, _, orbits = take("BBB")
-    per = take(f"{orbits}B")
-    take(f"{take('I')[0]}Q")
-    place, links = {}, set()
-    for _ in range(take("I")[0]):
-        x, y = take("ff9x")
-        for _ in range(take("I")[0]):
-            node, orbit, slot, n = take("IiiI")
-            turn = 2 * math.pi * slot / per[orbit]
-            place[str(node)] = (x + RADIUS[orbit] * math.sin(turn), y - RADIUS[orbit] * math.cos(turn))
-            for _ in range(n):
-                links.add(tuple(sorted((str(node), str(take("Ii")[0])))))
-    if at != len(data):
-        raise SystemExit("the graph file has another layout than in patch 1.0.1: read it again before trusting a tree")
-    return place, links
-
-
-def words(page: str) -> list[str]:
-    page = re.sub(r"(?s)<(script|style).*?</\1>", "", page)
-    page = re.sub(r"</td>", " | ", re.sub(r"<(br|/div|/tr|/li|/h\d|/p)[^>]*>", "\n", page))
-    return [x.strip() for x in html.unescape(re.sub(r"<[^>]+>", "", page)).split("\n") if x.strip()]
-
-
-def texts(lines: list[str]) -> dict[tuple[str, str], list[list[str]]]:
-    """{(tree's heading, node's name): the lines of each node of that name}."""
-    lines = lines[lines.index("The Genesis Tree"):]
-    end = next((i for i, x in enumerate(lines) if x.startswith("Otherworldly Amulet") and i > 50), len(lines))
-    heads = set(SECTION.values())
-    starts = [i for i in range(1, end) if lines[i] in heads and not lines[i - 1].startswith("BrequelTree")]
-    out = defaultdict(list)
-    for i, nxt in zip(starts, [*(s - 1 for s in starts[1:]), end]):
-        out[lines[i], lines[i - 1]].append([x for x in lines[i + 1:nxt] if not x.startswith("BrequelTree") and x not in heads])
-    return out
-
-
-def tree_nodes(tables: dict[str, list[dict]], place: dict, text: dict) -> dict[str, dict]:
-    passives, stats = ({r["rownum"]: r for r in tables[t]} for t in ("PassiveSkills", "Stats"))
-    trees, out = [r["Id"] for r in tables["BrequelPassiveSubTrees"]], {}
-    for u in sorted(tables["BrequelTreePassiveUnlocks"], key=lambda u: int(u["Passive"])):
-        p, tree = passives[u["Passive"]], trees[int(u["Tree"])]
-        gid = p["PassiveSkillGraphId"]
-        if tree not in TREES or gid not in place or p["Name"].startswith("[DNT"):
-            continue
-        has = [(stats[str(s)]["Id"], p[f"Stat{i}Value"]) for i, s in enumerate(json.loads(p["Stats"] or "[]"), 1)]
-        same = text.get((SECTION[tree], p["Name"]), [])
-        shown = [v for k, v in has if not k.startswith("brequel_display") and int(v) > 1 and v != "100"]
-        fit = [t for t in same if all(re.search(rf"(?<!\d){re.escape(v)}(?!\d)", " ".join(t)) for v in shown)] or same
-        if not fit:
-            raise SystemExit(f"the page has no text for {p['Name']} ({tree}): save it again")
-        x, y = (round(a + b) for a, b in zip(place[gid], MOVED[tree]))
-        out[gid] = {"t": tree, "x": x, "y": y, "i": p["Icon_DDSFile"].split("/")[-1][:-4].replace("Keepers", ""), "big": int(p["IsNotable"] in ("1", "True", "true")),
-                    "n": p["Name"], "d": fit[0], "s": {k.replace("brequel_reward_", "").rstrip("_="): int(v) for k, v in has}}
-    return out
-
-
-def pools(mods: list[dict], lines: list[str]) -> dict[str, list[list]]:
+# --- the tab's data, from the tables ---
+def pools(mods: list[dict]) -> dict[str, list[list]]:
     """The suffixes of each kind of jewellery: [id, family, level, weight (null for the tree's own, unpublished), what it is about, which node opens it]."""
-    never = {k: {m[1] for x in lines if (m := re.match(rf"(.+?) \| (?:Prefix|Suffix) \| .*\| {k} 0", x))} for k in ("ring", "belt")}
-
     def about(m: dict) -> list[str]:
         tags, text = set(m["mod_tags"] or []), m["text"].lower()
         out = {k for k in WORDS if k in tags} | {k for k in ("strength", "dexterity", "intelligence", "charm", "flask") if k in text}
@@ -146,20 +70,41 @@ def pools(mods: list[dict], lines: list[str]) -> dict[str, list[list]]:
             out.add("caster")
         return sorted(out)
     out = {}
-    for tree, pool, base in (("Rings", "rings", "ring"), ("Belts", "belts", "belt"), ("Amulets", "amulets", "amulet")):
+    for tree, pool in (("Rings", "rings"), ("Belts", "belts"), ("Amulets", "amulets")):
+        page = ROOT / "data" / "item-mods" / "pools" / f"{pool}.md"
+        own = {r["Mod id"].strip("`"): kind for r in db.md_rows(page) for kind in ("minion", "caster") if f"Breach: {kind}" in r["under"]} if tree != "Amulets" else {}
         rows = out[tree] = []
         for m in mods:
-            if m["generation_type"] != "suffix" or m["domain"] != "item":
-                continue
-            weight, own = m["weight_in_pool"].get(pool) if pool in m["pools"] else None, [t[13:] for t in m["spawn_tags"] if t.startswith("genesis_tree")]
-            if weight:
-                rows.append([m["id"], m["family"], m["ilvl"], weight, about(m), ""])
-            elif own and tree != "Amulets" and m["affix"] not in never[base]:
-                rows.append([m["id"], m["family"], m["ilvl"], None, about(m), own[0]])
+            weight = m["weight_in_pool"].get(pool) if pool in m["pools"] else None   # one that rolls anyway needs no node
+            if m["generation_type"] == "suffix" and m["domain"] == "item" and (weight or m["id"] in own):
+                rows.append([m["id"], m["family"], m["ilvl"], weight or None, about(m), "" if weight else own[m["id"]]])
     return out
 
 
-def outlines(nodes: dict, links: list, slots: dict) -> dict[str, dict]:
+def page_data() -> dict:
+    """The tables as the tab takes them, or {} while they are empty."""
+    import wombgift_tables as tables
+    nodes, rates = db.rows(ROOT / "data" / tables.TREE) if (ROOT / "data" / tables.TREE).exists() else [], ROOT / "data" / tables.RATES
+    if not nodes or not rates.exists():
+        return {}
+    tree = {g: t for t, g in TREES.items()}
+    return {"nodes": {n["id"]: {"t": tree[n["gift"]], "i": n["icon"], "big": int(n["kind"] == "notable"), "n": n["name"], "d": n["text"], "s": n["effects"], "l": n["links"],
+                                **({"start": 1} if n["start"] else {})} for n in nodes},
+            "rates": [{**r, "level": int(r["level"]) if r["level"] else None, "value": float(r["value"])} for r in db.rows(rates)],
+            "pool": pools(db.rows(ROOT / "data" / "item-mods" / "mods.jsonl")), "builds": json.loads((PLANNER / "builds.json").read_text(encoding="utf-8"))}
+
+
+def write_page(art: str | None = None) -> None:
+    data = page_data()
+    if not data:
+        raise SystemExit("the wombgift tables are still empty: python tools/get.py wombgift_rates wombgift_tree")
+    print(f"wrote {paths.shown(save('game.json', data))}: {len(data['nodes'])} nodes, {len(data['rates'])} rates, {len(data['builds'])} found trees")
+    if art:
+        pictures = {f.stem: "data:image/webp;base64," + base64.b64encode(f.read_bytes()).decode() for f in sorted(Path(art).glob("*.webp"))}
+        print(f"wrote {paths.shown(save('art.json', pictures))}: {len(pictures)} pictures")
+
+
+def outlines(nodes: dict, links: set, slots: dict, first: dict) -> dict[str, dict]:
     """The soft shape around each tree that glows, and its box. Shapes never overlap."""
     try:
         from shapely.geometry import LineString, Point
@@ -170,7 +115,7 @@ def outlines(nodes: dict, links: list, slots: dict) -> dict[str, dict]:
     for t in TREES:
         spot = {g: (n["x"], n["y"]) for g, n in nodes.items() if n["t"] == t}
         x, y = slots[t]
-        line[t] = unary_union([LineString([spot[a], spot[b]]) for a, b in links if a in spot] + [LineString([spot[FIRST[t]], (x, y)]), Point(x, y + 150)])
+        line[t] = unary_union([LineString([spot[a], spot[b]]) for a, b in links if a in spot] + [LineString([spot[first[t]], (x, y)]), Point(x, y + 150)])
     out = {}
     for t in TREES:
         shape = line[t].buffer(430)
@@ -184,67 +129,78 @@ def outlines(nodes: dict, links: list, slots: dict) -> dict[str, dict]:
     return out
 
 
-def build_tree(a) -> None:
-    import datasets
-    import get
-    import repoe_items_capture as capture
-    csvs = Path(a.csv) if a.csv else get.export()
-    tables = {t: capture.read_csv(csvs / f"{t}.csv") for t in ("PassiveSkills", "Stats", "BrequelTreePassiveUnlocks", "BrequelPassiveSubTrees", "BrequelItemResourceValues")}
-    place, links = graph(Path(a.psg).read_bytes())
-    lines = words(Path(a.page).read_text(encoding="utf-8", errors="replace"))
-    nodes = tree_nodes(tables, place, texts(lines))
-    links = sorted(x for x in links if x[0] in nodes and x[1] in nodes)
-    slots = {t: [round(v + m) for v, m in zip(place[ROOTS[t][1]], MOVED[t])] for t in TREES}
-    reward = {r["Id"]: r["rownum"] for r in tables["BrequelPassiveSubTrees"]}
-    cost = {(r["Reward"], int(r["FleshgraftLevel"])): int(r["GraftbloodStorage"]) for r in tables["BrequelItemResourceValues"]}
-    mods = [json.loads(x) for x in (ROOT / "data" / "item-mods" / "mods.jsonl").read_text(encoding="utf-8").splitlines()]
-    file = save("game.json", {
-        "version": datasets.pin("dat-export"), "nodes": nodes, "edges": links, "first": FIRST, "shape": outlines(nodes, links, slots), "pool": pools(mods, lines),
-        "points": {r["Id"]: int(r["MaxPoints"]) for r in tables["BrequelPassiveSubTrees"] if r["Id"] in TREES},
-        "blood": {t: {lv: cost[reward[t], lv] * CHEAPER[t] / 100 for lv in LEVELS} for t in TREES}})
-    print(f"wrote {paths.shown(file)}: " + ", ".join(f"{TREES[t]} {sum(n['t'] == t for n in nodes.values())} nodes" for t in TREES))
-    if a.art:
-        art = {f.stem: "data:image/webp;base64," + base64.b64encode(f.read_bytes()).decode() for f in sorted(Path(a.art).glob("*.webp"))}
-        print(f"wrote {paths.shown(save('art.json', art))}: {len(art)} pictures")
+def draw_map(a) -> None:
+    """Where the tab draws each node, taken from the client's own layout."""
+    import wombgift_tables as tables
+    place, links = tables.graph(Path(a.psg).read_bytes())
+    game = page_data()["nodes"]
+    nodes = {g: {"t": n["t"], "x": round(place[g][0] + MOVED[n["t"]][0]), "y": round(place[g][1] + MOVED[n["t"]][1])} for g, n in game.items() if g in place}
+    first = {n["t"]: g for g, n in game.items() if n.get("start")}
+    root = {t: next(x for link in links if g in link for x in link if x not in game) for t, g in first.items()}
+    slots = {t: [round(v + m) for v, m in zip(place[r], MOVED[t])] for t, r in root.items()}
+    shape = outlines(nodes, {x for x in links if x[0] in nodes and x[1] in nodes}, slots, first)
+    spots = json.dumps({g: [n["x"], n["y"]] for g, n in nodes.items()}, separators=(",", ":"))
+    MAP.write_text("/* Where the Wombgifts tab draws each Genesis Tree node, and the soft outline round each tree. Drawn by `python tools/wombgifts.py map`.\n"
+                   "   Only the drawing: what a node does and what it is joined to come from the tables. A node missing here is put beside one it is joined to. */\n"
+                   f"(root => {{ const map = {{ spots: {spots},\n  shapes: {json.dumps(shape, separators=(',', ':'))} }};\n"
+                   '  if (typeof module !== "undefined") module.exports = map; else root.WombMap = map; })(typeof window === "undefined" ? globalThis : window);\n', encoding="utf-8", newline="\n")
+    print(f"wrote {MAP.relative_to(ROOT).as_posix()}: {len(nodes)} nodes")
 
 
 # --- prices ---
+def sold_as() -> dict:
+    return json.loads((PLANNER / "sold-as.json").read_text(encoding="utf-8"))
+
+
+def asked(searches: list[str], rows: list[dict], items: dict[str, float], mine: set[str]) -> dict | None:
+    """What the newest saved search under one of these names says an item goes for, in div. None when nobody has searched."""
+    from listings import CURRENCY
+    found = [r for r in rows if r["search"] in searches and r["state"] != "gone" and r["id"] not in mine and r["league"] == saved_prices.LEAGUE]
+    if not found:
+        return None
+    at = max(r["time"] for r in found)
+    asks = []
+    for r in found:
+        amount, _, unit = r["price"].partition(" ")
+        rate = 1.0 if unit == "divine" else items.get(PAID_IN.get(unit) or CURRENCY.get(unit, "").removeprefix("currency/"))
+        if r["time"] == at and rate:
+            asks.append(float(amount) * rate)
+    asks = sorted(asks)[:CHEAPEST]
+    return {"div": float(f"{statistics.median(asks):.4g}"), "from": "asks", "said": f"middle of the {len(asks)} cheapest asks" if len(asks) > 1 else "the only ask", "at": at} if asks else None
+
+
+def from_listings(items: dict[str, float]) -> dict:
+    import listings
+    rows, mine, want = listings.saved_rows(), saved_prices.own_ids(), sold_as()
+    gear = {name: p for name, searches in want["gear"].items() if (p := asked(searches, rows, items, mine))}
+    tree = {g: t for t, g in TREES.items()}
+    gifts = {tree[g]: [{"level": int(level), **p} for level, searches in levels.items() if (p := asked(searches, rows, items, mine))] for g, levels in want["gifts"].items()}
+    return {"gear": gear, "gifts": gifts}
+
+
 def prices(a) -> None:
     import exchange_feed
     end, items = exchange_feed.recent(a.hours, a.league)
     if "Chaos Orb" not in items:
         raise SystemExit("the feed shows no Chaos Orb price: nothing was changed")
-    old = saved("prices.json")
-    file = save("prices.json", {"at": datetime.fromtimestamp(end, timezone.utc).isoformat().replace("+00:00", "Z"), "hours": a.hours,
-                                "items": {k: float(f"{v[0]:.5g}") for k, v in sorted(items.items())}, "gear": old.get("gear", {}), "gifts": old.get("gifts", {})})
-    print(f"wrote {paths.shown(file)}: {len(items)} exchange prices, 1 chaos is {items['Chaos Orb'][0]:.4g} div")
+    items = {k: float(f"{v[0]:.5g}") for k, v in sorted(items.items())}
+    data = {"at": datetime.fromtimestamp(end, timezone.utc).isoformat().replace("+00:00", "Z"), "hours": a.hours, "items": items, **from_listings(items)}
+    file = save("prices.json", data)
+    print(f"wrote {paths.shown(file)}: {len(items)} exchange prices, 1 chaos is {items['Chaos Orb']:.4g} div; {len(data['gear'])} rare items and "
+          f"{sum(map(len, data['gifts'].values()))} gift prices from saved listings")
+    if page_data():
+        write_page()
 
 
-def in_div(amount: float, unit: str, data: dict) -> float:
-    if unit == "div":
-        return amount
-    chaos = data.get("items", {}).get("Chaos Orb")
-    if not chaos:
-        raise SystemExit("no chaos price yet: run `python tools/wombgifts.py prices` first, or give the price in div")
-    return amount * chaos
-
-
-def set_price(a) -> None:
-    data = saved("prices.json")
-    data.setdefault("gear", {})[a.name] = {"div": float(f"{in_div(a.amount, a.unit, data):.5g}"), "from": a.how, "said": a.source, "at": now()}
-    print(f"{a.name}: {a.amount:g} {a.unit}, saved in {paths.shown(save('prices.json', data))}")
-
-
-def set_gift(a) -> None:
-    tree, data = next(t for t, g in TREES.items() if g == a.gift), saved("prices.json")
-    rows = [r for r in data.setdefault("gifts", {}).get(tree, []) if r["level"] != a.level]
-    unit = {"chaos": a.amount} if a.unit == "chaos" else {"div": a.amount}
-    data["gifts"][tree] = sorted([*rows, {"level": a.level, **unit, "said": a.source, "at": now()}], key=lambda r: r["level"])
-    print(f"{a.gift} Wombgift from level {a.level}: {a.amount:g} {a.unit}, saved in {paths.shown(save('prices.json', data))}")
+def missing(a) -> None:
+    have, want = saved("prices.json"), sold_as()
+    for name, searches in want["gear"].items():
+        p = have.get("gear", {}).get(name)
+        print(f"{name:60} " + (f"{p['div']:g} div, {p['said']}, {p['at']}" if p else f"NO PRICE. Search to save: {searches[0]}"))
 
 
 RANK = """const W=require(process.argv[1]),fs=require('fs'),R=f=>JSON.parse(fs.readFileSync(f)),D=R(process.argv[2]),P=W.priced(R(process.argv[3])),E=W.make(D),L=+process.argv[4];
-console.log(JSON.stringify(W.FOUND.map(b=>{const level=L||b.level,s=W.sums(E,P,b.tree,b.ids,level);return{...b,level,...s}}).sort((a,b)=>b.profit-a.profit)))"""
+console.log(JSON.stringify(D.builds.map(b=>{const level=L||b.level,s=W.sums(E,P,b.tree,b.ids,level);return{...b,level,...s}}).sort((a,b)=>b.profit-a.profit)))"""
 
 
 def rank(a) -> None:
@@ -264,33 +220,21 @@ def rank(a) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="do", required=True)
-    x = sub.add_parser("prices", help="currency from the exchange feed")
+    x = sub.add_parser("prices", help="currency from the exchange feed, rare items and gifts from saved listings")
     x.add_argument("--hours", type=int, default=6)
     x.add_argument("--league", default=saved_prices.LEAGUE)
     x.set_defaults(go=prices)
-    x = sub.add_parser("set", help="the price of an item the exchange doesn't sell")
-    x.add_argument("name")
-    x.add_argument("amount", type=float)
-    x.add_argument("unit", choices=["div", "chaos"])
-    x.add_argument("--from", dest="source", required=True, help="where the price comes from, in words")
-    x.add_argument("--how", required=True, choices=["asks", "sales", "guess"])
-    x.set_defaults(go=set_price)
-    x = sub.add_parser("set-gift", help="what a gift costs")
-    x.add_argument("gift", choices=list(TREES.values()))
-    x.add_argument("amount", type=float)
-    x.add_argument("unit", choices=["div", "chaos"])
-    x.add_argument("--level", type=int, default=65)
-    x.add_argument("--from", dest="source", required=True)
-    x.set_defaults(go=set_gift)
     x = sub.add_parser("rank", help="what each found tree is worth now")
-    x.add_argument("--level", type=int, choices=LEVELS)
+    x.add_argument("--level", type=int)
     x.set_defaults(go=rank)
-    x = sub.add_parser("tree", help="build the tree's data")
-    x.add_argument("--psg", required=True)
-    x.add_argument("--page", required=True)
-    x.add_argument("--csv", help="folder of client tables instead of the pinned ones")
+    x = sub.add_parser("missing", help="items without a price, and the search each needs")
+    x.set_defaults(go=missing)
+    x = sub.add_parser("page", help="write the tab's data again")
     x.add_argument("--art", help="folder of .webp pictures for the nodes")
-    x.set_defaults(go=build_tree)
+    x.set_defaults(go=lambda a: write_page(a.art))
+    x = sub.add_parser("map", help="draw the tab's map again")
+    x.add_argument("--psg", required=True, help="the client's tree file: tools/client_files.mjs")
+    x.set_defaults(go=draw_map)
     a = p.parse_args()
     a.go(a)
 

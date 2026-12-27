@@ -18,3 +18,4 @@
 | endgame/expedition | [expedition.md](expedition.md) | 1.0.0 | likely | current | Explosives, Verisium Remnants, Runic monsters, logbooks, Ocean Grand Expeditions; atlas tree; pinnacle. |
 | endgame/temple | [temple.md](temple.md) | 1.0.0 | likely | current | Vaal Beacons charge crystals; 6 open Atziri's Temple; rooms, tiers, destabilisation, medallions; temple level. |
 | endgame/waystone-modifiers | [waystone-modifiers.md](waystone-modifiers.md) | 1.0.0c | likely | current | All 32 waystone modifiers with values per tier band and the reward each prints; which hurt most; desecrated ones. |
+| endgame/wombgift-odds | [wombgift-odds.md](wombgift-odds.md) | 1.0.1 | unverified | current | Where wombgift odds come from, the table to read them in, and every estimate with what it was fitted to. |
