@@ -149,11 +149,11 @@ const isNew = c => Array.isArray(seen) && !seen.includes(c.id);
 const pick = c => isOn(c.id) ? `<button data-do="skip" data-id="${esc(c.id)}" ${ready ? "" : "disabled"}>Not now</button>` : `<button class="btn main" data-do="add" data-id="${esc(c.id)}" ${ready ? "" : "disabled"}>${putOff(c) ? "Put back" : "Add to to-do"}</button>`;
 const grid = (c, t) => `<div class="scroll"><table><thead><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(x => `<td${x.length < 13 ? ' class="nb"' : ""}>${rich(c, x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 function craftView(id) {
-  const c = craft(id); if (!c) return `<h1>That recipe isn’t here</h1><p><a href="${to("recipes")}">See all recipes</a></p>`;
+  const c = craft(id); if (!c) return `<h2>That recipe isn’t here</h2><p><a href="${to("recipes")}">See all recipes</a></p>`;
   const on = isOn(id), l = level(c.priced_at), t = target(c);
-  if (c.status === "old") return `<h1>${esc(c.name)}</h1>${flag(c)}<p><strong>Why it stopped.</strong> ${rich(c, c.why)}</p>${c.back ? `<p><strong>What would bring it back.</strong> ${rich(c, c.back)}</p>` : ""}${c.steps ? `<h3>Old steps</h3><ol>${c.steps.map(s => `<li>${rich(c, s)}</li>`).join("")}</ol>` : ""}`;
+  if (c.status === "old") return `<h2 class="name">${esc(c.name)}</h2>${flag(c)}<p><strong>Why it stopped.</strong> ${rich(c, c.why)}</p>${c.back ? `<p><strong>What would bring it back.</strong> ${rich(c, c.back)}</p>` : ""}${c.steps ? `<h3>Old steps</h3><ol>${c.steps.map(s => `<li>${rich(c, s)}</li>`).join("")}</ol>` : ""}`;
   const cost = parts(c).reduce((s, m) => s + scaled(c, m.count) * (made.sold[m.name] || 0), 0);
-  return `<h1>${esc(c.name)}</h1><div class="row">${flag(c)}<small>${c.priced_at ? esc(when(c.priced_at)) : ""}</small></div>
+  return `<h2 class="name">${esc(c.name)}</h2><div class="row">${flag(c)}<small>${c.priced_at ? esc(when(c.priced_at)) : ""}</small></div>
   ${l === "fresh" ? "" : priceAlert([c])}${c.status === "wait" ? `<div class="alert old"><strong>Wait.</strong> ${rich(c, c.wait_for)}</div>` : ""}<p>${rich(c, c.summary)}</p>
   <p>${amounts(c)} <strong>List at</strong> ${esc(c.list_at)}.</p><p class="dim">${rich(c, c.proof)}</p>
   <div class="row">${on ? counter(c) : ""}</div><div class="row">${on ? finish(c) + shortButton(c) : ""}${pick(c)}</div>${on ? shortPanel(c) + resultPanel(c) : ""}
@@ -239,7 +239,7 @@ const sales = Listings({ $, esc, money, ago, when, level, tone: l => TONE[l], fo
 
 // --- what the shell calls ---
 function start(shell) { if (ctx) return; ctx = shell; const old = keep.get("lists"); if (old?.plan) { plan = old.plan; made = old.made; market = old.market || null; }
-  load(); store(); for (const [path, use] of [[LIST, take.plan], [MADE, take.made], [SALES, take.market]]) ctx.watch(path, d => { try { use(d); draw(); } catch {} }); }
+  load(); store(); for (const [path, use] of [[LIST, take.plan], [MADE, take.made], [SALES, take.market]]) ctx.watch(path, d => { try { use(d); draw(); } catch {} })?.catch?.(() => {}); }
 const plain = html => { const d = document.createElement("template"); d.innerHTML = html.replace(/<br>/g, " "); return d.content.textContent.trim(); };
 function view(name, { route, search, home, on }) { return { mount(el, shell) { start(shell); els[name] = el; el.classList.add(name); on(el);
     el.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("[inputmode]") && !e.target.dataset.draft) e.target.blur(); });

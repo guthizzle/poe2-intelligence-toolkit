@@ -31,7 +31,7 @@ function pretend(put) { // runs in the page before its own script
   await page.route("**/*", r => new URL(r.request().url()).host === "page.test" ? r.fulfill(served(new URL(r.request().url()).pathname)) : r.abort());
   const real = realList && { plan: JSON.parse(fs.readFileSync(realList, "utf8")), made: JSON.parse(fs.readFileSync(realMade, "utf8")), market: realSales && JSON.parse(fs.readFileSync(realSales, "utf8")), items: realItems && JSON.parse(fs.readFileSync(realItems, "utf8")) };
   await page.addInitScript(pretend, real || { plan, made, market });
-  const open = async hash => { await page.goto("https://page.test/" + hash); await page.waitForFunction(() => !document.querySelector('#view [data-do]:disabled:not([data-do="done"]), #cp-paste:disabled') && document.querySelector("#view .tabs, #view h1, #view #cp-paste") && !document.querySelector("#view .skeleton")); };
+  const open = async hash => { await page.goto("https://page.test/" + hash); await page.waitForFunction(() => !document.querySelector('#view [data-do]:disabled:not([data-do="done"]), #cp-paste:disabled') && document.querySelector("#view .tabs, #view h2, #cp-paste") && !document.querySelector("#view .skeleton")); };
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), text = s => page.textContent(s), pass = name => console.log("PASS " + name);
   if (real) { // only pictures and widths, with the owner's own list
     for (const [w, h, dark] of [[380, 800, 0], [1280, 860, 1]]) for (const at of ["#crafts", "#crafts--recipes", "#listings", ...real.plan.crafts.map(c => "#crafts--recipe--" + c.id)]) {
