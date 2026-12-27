@@ -18,10 +18,13 @@ install the add-on: governance/trade-access.md. Stdlib only.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import gzip
 import json
 import os
 import re
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -45,6 +48,7 @@ REMEMBER = 14                     # days a listing is known again; after that it
 STILL = timedelta(hours=24)
 PUSH_EVERY = 300                  # seconds
 ITEM = ("base", "ilvl", "stats", "mods")
+FLAGGED = ("fractured", "desecrated", "crafted")
 DEFENCES = {"Energy Shield": "es", "Evasion Rating": "ev", "Armour": "ar"}
 
 
@@ -65,11 +69,36 @@ def shown(item: dict) -> dict[str, float]:
                   "edps": speed * hit("Elemental Damage", "Fire Damage", "Cold Damage", "Lightning Damage")}
 
 
+def by_kind(item: dict) -> dict[str, list[dict]]:
+    """The site lists fractured, desecrated and crafted modifiers among the explicit ones and flags them (its item reference, read
+    2026-12-27). Saved listings keep each kind apart."""
+    out: dict[str, list] = {f"{kind}Mods": list(item.get(f"{kind}Mods") or []) for kind in ("explicit", *FLAGGED)}
+    out["explicitMods"] = []
+    for i, mod in enumerate(item.get("explicitMods") or []):
+        flags = (mod.get("flags") or {}) if isinstance(mod, dict) else {}
+        kind = next((k for k in FLAGGED if flags.get(k)), "explicit")
+        text = mod if isinstance(mod, str) else mod.get("description") or ""
+        out[f"{kind}Mods"].append({"description": text, "tier": trade_rows.tier(item, "explicit", i, mod).strip(" {}")})
+    return out
+
+
+def totals(item: dict) -> list[str]:
+    """What a waystone adds up to (rarity, pack size, drop chance), as "itemrarity=45"."""
+    if not str(item.get("baseType")).startswith("Waystone"):
+        return []
+    found = ((re.sub(r"[^a-z]", "", trade_rows.plain(p.get("name") or "").lower()), re.search(r"\d+(\.\d+)?", str((p.get("values") or [[""]])[0][0])))
+             for p in item.get("properties") or [])
+    return [f"{name}={n[0]}" for name, n in found if name and n and name != "quality"]
+
+
 def row(seen: dict) -> dict:
     """One listing from the add-on as a row of listings.tsv. Raises when it isn't understood."""
     item = dict(seen["item"])
     rarity = str(item.get("rarity") or "").lower()
     item["extended"] = {k: v for k, v in (item.get("extended") or {}).items() if k in ("mods", "hashes")} | shown(item)
+    extra = totals(item) + [f"{word}=1" for word, true in (("mirrored", item.get("duplicated")), ("sanctified", item.get("sanctified")),
+                                                             ("unidentified", item.get("identified") is False)) if true]
+    item |= by_kind(item)
     base = item.get("baseType") or item.get("typeLine") or ""
     if rarity == "unique" and item.get("name"):
         base = f"{item['name']}, {base}"  # so a unique never counts as a rare of its base
@@ -77,6 +106,7 @@ def row(seen: dict) -> dict:
         base = item.get("typeLine") or base  # with the names of its modifiers, as the trade page shows it
     item["baseType"], item["ilvl"] = trade_rows.plain(base), item.get("ilvl") or 0
     out = trade_rows.row({"id": seen["id"], "item": item, "listing": {"indexed": seen["indexed"], "price": seen.get("price")}})
+    out["stats"] = " ".join([out["stats"], *extra])
     at = datetime.fromtimestamp(seen["at"] / 1000, timezone.utc)
     out |= {"state": "listed", "time": clock(at), "search": SOURCE, "league": item.get("league") or "unknown", "source": SOURCE}
     if bad := listings.problems(out):
@@ -89,6 +119,7 @@ class Saved:
 
     def __init__(self, folder: Path | None = None, now=lambda: datetime.now(timezone.utc)):
         self.folder, self.now, self.last = folder or paths.prices(), now, {}
+        self.whole = self.folder.parent / "browsed" / "whole"  # never shared: only for filling in what a row turns out to lack
         for path in sorted(self.folder.glob(f"20*/{FILE}")):
             if path.parent.name >= f"{now() - timedelta(days=REMEMBER):%Y-%m-%d}":
                 for r in listings.rows_of(path, listings.COLUMNS):
@@ -118,6 +149,7 @@ class Saved:
     def add(self, looks: list[dict]) -> dict:
         """Writes what is new, and says what became of every look."""
         days: dict[str, list[dict]] = {}
+        whole: dict[str, list[str]] = {}
         unreadable = 0
         for seen in sorted(looks, key=lambda x: x.get("at") or 0):
             try:
@@ -129,6 +161,11 @@ class Saved:
             if r:
                 self._note(r)
                 days.setdefault(r["time"][:10], []).append(r)
+                whole.setdefault(r["time"][:10], []).append(json.dumps(seen, ensure_ascii=False, separators=(",", ":")) + "\n")
+        for day, lines in whole.items():
+            self.whole.mkdir(parents=True, exist_ok=True)
+            with gzip.open(self.whole / f"{day}.jsonl.gz", "at", encoding="utf-8", newline="") as fh:
+                fh.writelines(lines)
         for day, rows in days.items():
             (self.folder / day).mkdir(parents=True, exist_ok=True)
             listings.append(self.folder / day / FILE, listings.COLUMNS, rows)
@@ -156,11 +193,20 @@ def grown(new: bytes, path: Path) -> bool:
 
 def share(clone: Path, folder: Path | None = None) -> str:
     """Commits and pushes the day files. "" when done or nothing is new, else what failed; the next call tries again."""
-    git = lambda *a: toolkit.git("-c", "core.autocrlf=false", *a, root=clone, timeout=120)
+    said = [""]
+
+    def git(*args: str) -> str | None:
+        r = None
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            r = subprocess.run(["git", "-c", "core.autocrlf=false", *args], cwd=clone, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               stdin=subprocess.DEVNULL, timeout=120, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"})
+        said[0] = " ".join(r.stderr.split())[-300:] if r else "no answer"
+        return r.stdout if r and r.returncode == 0 else None
+
     if git("fetch", "-q", "origin", "main") is None:
-        return "the shared repository can't be reached"
+        return f"the shared repository can't be reached: {said[0]}"
     if git("reset", "-q", "--hard", "FETCH_HEAD") is None:  # setup made this clone for sharing only
-        return f"{clone} can't be brought up to date"
+        return f"{clone} can't be brought up to date: {said[0]}"
     for path in sorted((folder or paths.prices()).glob(f"20*/{FILE}")):
         there = clone / SHARED / path.parent.name / FILE
         if not grown(path.read_bytes(), there) and there.read_bytes() != path.read_bytes():
@@ -169,8 +215,8 @@ def share(clone: Path, folder: Path | None = None) -> str:
     if git("diff", "--cached", "--quiet") is not None:
         return ""
     if git("-c", "user.name=harness maintainer", "-c", "user.email=maintainer@example.invalid", "commit", "-q", "-m", "Add listings seen while browsing") is None:
-        return "the listings could not be committed"
-    return "" if git("push", "-q", "origin", "HEAD:main") is not None else "the push was refused"
+        return f"the listings could not be committed: {said[0]}"
+    return "" if git("push", "-q", "origin", "HEAD:main") is not None else f"the push was refused: {said[0]}"
 
 
 def collect(folder: Path | None = None, beside: Path | None = None) -> str:

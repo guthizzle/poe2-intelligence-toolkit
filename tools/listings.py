@@ -131,6 +131,12 @@ def clash(a: dict, b: dict) -> str:
     return ""
 
 
+def unmarked(mods_: str) -> list[str]:
+    """The item's own modifiers whatever their marks. Browsed listings saved before 2026-12-27 01:40Z lack F:, D: and C:, and a search on one
+    base saves a magic item without the names of its modifiers: neither makes it another item."""
+    return sorted(own_mods(mods_.split(" | ")))
+
+
 def history() -> list[dict]:
     """Every listing in this league with all its looks, oldest first. Only the listing id makes two looks one listing:
     items that merely look the same stay separate (see alike).
@@ -146,7 +152,8 @@ def history() -> list[dict]:
         i = items.setdefault(r["id"], {"id": r["id"], "looks": [], "version": 0})
         if r["base"]:
             now_is = {k: r[k] for k in ("base", "ilvl", "stats", "mods")}
-            i["version"] += bool(i.get("base")) and any(i[k] != r[k] for k in ("base", "ilvl", "mods"))
+            i["version"] += bool(i.get("base")) and (
+                i["base"] not in r["base"] and r["base"] not in i["base"] or i["ilvl"] != r["ilvl"] or unmarked(i["mods"]) != unmarked(r["mods"]))
             i.update(now_is)
         amount, _, currency = r["price"].partition(" ")
         if currency in CURRENCY and (currency, t) not in rates:

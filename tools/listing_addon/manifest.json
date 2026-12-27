@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "PoE2 toolkit: listing saver",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Saves the trade listings you look at to the PoE2 toolkit on this computer. It sends nothing to the trade site and keeps no seller names.",
   "browser_specific_settings": {
     "gecko": {

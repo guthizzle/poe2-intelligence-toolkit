@@ -81,6 +81,7 @@ listings that `listings.py` and `item_value.py` price from (decision 0034). It c
 searches, scrolls, clicks or refreshes, so it uses none of the site's limits and nothing of the 200. Its requests aren't in the ledger.
 
 - One listing is saved once. A new price is added to its history, and "still there" at most once a day.
+- The whole item of each new row stays in the private folder (`browsed/whole/`), never shared, to fill in what a row turns out to lack.
 - Seller names are never stored, nor what was searched. The owner's own listings are left out while they are signed in.
 - Currency exchange offers aren't saved: the official feed covers those.
 - With the toolkit's program missing or failing, the button shows "!" and listings wait in Firefox until it works again.

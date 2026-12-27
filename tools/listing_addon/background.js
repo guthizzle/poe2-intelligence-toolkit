@@ -3,7 +3,9 @@
 // only to leave out the reader's own listings, in memory, and are never stored or handed on.
 const HOST = "poe2_toolkit_listings";
 const ITEM = ["name", "typeLine", "baseType", "rarity", "ilvl", "league", "corrupted", "sockets", "properties", "extended",
-  "fracturedMods", "explicitMods", "desecratedMods", "craftedMods", "implicitMods", "enchantMods", "runeMods"];
+  "fracturedMods", "explicitMods", "desecratedMods", "craftedMods", "implicitMods", "enchantMods", "runeMods",
+  "bondedMods", "veiledMods", "utilityMods", "identified", "duplicated", "split", "doubleCorrupted", "sanctified", "unmodifiable", "mutated", "desecrated",
+  "forgemarked", "requirements", "grantedSkills", "gemSockets", "socketedItems", "stackSize", "additionalProperties"];
 const SIGNED_OUT_AFTER = 10000; // no account name on the page by then: nobody is signed in
 const RETRY = 60000;
 

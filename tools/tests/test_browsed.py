@@ -5,7 +5,9 @@
 """
 from __future__ import annotations
 
+import gzip
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -39,7 +41,8 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.dir = Path(self.tmp.name)
+        self.dir = Path(self.tmp.name) / "prices"
+        self.dir.mkdir()
 
     def saved(self) -> browsed.Saved:
         return browsed.Saved(self.dir, now=lambda: NOW)
@@ -63,6 +66,20 @@ class Rows(Case):
     def test_a_unique_or_magic_item_never_passes_for_a_rare_of_its_base(self):
         self.assertEqual(browsed.row(seen(item={"rarity": "Unique", "name": "Headhunter", "baseType": "Heavy Belt"}))["base"], "Headhunter, Heavy Belt")
         self.assertEqual(browsed.row(seen(item={"rarity": "Magic", "name": "", "typeLine": "Pope's Ancestral Tiara"}))["base"], "Pope's Ancestral Tiara")
+
+    def test_flagged_modifiers_get_their_own_mark_and_keep_their_tier(self):
+        """The site puts every kind under explicitMods, with flags."""
+        mods = [{"description": "+3 to Level of all Attack Skills", "flags": {"crafted": True}, "mods": [{"tier": "S1"}]},
+                {"description": "+9 to Strength", "mods": [{"tier": "S8"}]},
+                {"description": "+31 to Dexterity", "flags": {"fractured": True}, "mods": [{"tier": "S2"}]},
+                {"description": "17% increased Attack Speed", "flags": {"desecrated": True}, "mods": [{"tier": "S4"}]}]
+        self.assertEqual(browsed.row(seen(item={"explicitMods": mods, "extended": {}}))["mods"],
+                         "F:+31 to Dexterity {S2} | +9 to Strength {S8} | D:17% increased Attack Speed {S4} | C:+3 to Level of all Attack Skills {S1}")
+
+    def test_waystone_totals_and_copies(self):
+        r = browsed.row(seen(item={"baseType": "Waystone (Tier 15)", "typeLine": "Waystone (Tier 15)", "corrupted": False, "sockets": [], "duplicated": True,
+                                   "properties": [{"name": "[ItemRarity|Item Rarity]", "values": [["+45%", 1]]}, {"name": "Pack Size", "values": [["+12%", 1]]}]}))
+        self.assertEqual(r["stats"], "corrupted=0 itemrarity=45 packsize=12 mirrored=1")
 
     def test_no_price_and_no_level(self):
         r = browsed.row(seen(price=None, item={"ilvl": None}))
@@ -107,7 +124,21 @@ class Once(Case):
             self.assertEqual(self.saved().add([seen(1), {"key": "x", "at": 1}, seen(3, indexed=None), seen(2)]), {"saved": 2, "unreadable": 2, "seen": 0})
 
 
+    def test_the_whole_item_is_kept_once_beside_the_rows(self):
+        self.saved().add([seen()])
+        self.saved().add([seen(minutes=5), seen(2, 6)])
+        with gzip.open(self.dir.parent / "browsed" / "whole" / "2026-12-26.jsonl.gz", "rt", encoding="utf-8") as fh:
+            self.assertEqual([json.loads(line)["id"][-1] for line in fh], ["1", "2"])
+
+
 class Used(Case):
+    def test_marks_that_came_later_do_not_break_the_price_history(self):
+        old = seen()
+        new = seen(minutes=10, price=(4, "divine"), item={"explicitMods": [{"description": "+100 to maximum Life", "flags": {"crafted": True}, "mods": [{"tier": "P1"}]}]})
+        self.saved().add([old, new])
+        with mock.patch.object(prices, "PRICES", self.dir), mock.patch.object(listings, "saved_rows", self.rows):
+            self.assertEqual([o["item"] for o in listings.history()[0]["looks"]], [0, 0])
+
     def test_pricing_reads_them_and_sees_one_listing_with_its_history(self):
         self.saved().add([seen(), seen(minutes=10, price=(4, "divine"))])
         with mock.patch.object(prices, "PRICES", self.dir), mock.patch.object(listings, "saved_rows", self.rows):
