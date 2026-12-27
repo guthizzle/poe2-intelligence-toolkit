@@ -48,10 +48,11 @@ function found() {
 const pace = v => v.speed ? (+v.speed).toFixed(1).replace('.0', '') + ' m/s' : 'unknown';
 const mark = (ok, text) => ok ? `<span class="good">${text}</span>` : text;
 const damage = (b, v) => b.boss_words && v === b.v[b.main] ? E(b.boss_words) : num(dmg(v));
+const lower = v => v.low ? `<p class="b-low"><b>${num(v.low[0])}</b> if ${E(v.low[1])}</p>` : '';
 function row([b, k]) {
   const v = b.v[k], on = inTray(b.id, k), s = stateOf(b, v), more = b.v.length > 1;
   return `<article class="card b-row ${on ? 'on' : ''}">${icon(b)}<div class="b-name"><a href="${E(ctx.href('builds', b.id, 'overview', k + 1))}">${E(b.name)}</a><small>${E(b.cls)}${more ? `, ${b.v.length} versions` : ''}</small>${chip(s)}</div>
-<dl class="b-nums"><div><dt>Damage</dt><dd>${mark(LEAST[0][1](v), damage(b, v))}</dd></div><div><dt>Eff. life</dt><dd>${mark(LEAST[1][1](v), num(v.ehp))}</dd></div><div><dt>Speed</dt><dd>${mark(v.speed && LEAST[2][1](v), pace(v))}</dd></div></dl>
+<dl class="b-nums"><div><dt>Damage</dt><dd>${mark(LEAST[0][1](v), damage(b, v))}</dd></div><div><dt>Eff. life</dt><dd>${mark(LEAST[1][1](v), num(v.ehp))}</dd></div><div><dt>Speed</dt><dd>${mark(v.speed && LEAST[2][1](v), pace(v))}</dd></div></dl>${lower(v)}
 <p>${E(b.dropped || b.buttons || b.sub || '')}</p><button class="btn" data-compare="${E(b.id)}.${k}" aria-pressed="${on}">${on ? 'Chosen to compare' : 'Compare'}</button></article>`;
 }
 function tray() {
@@ -74,7 +75,7 @@ function list() {
 <div class="picks" role="group" aria-label="Show only">${M(Object.entries(ONLY), ([k, [t]]) => `<button data-only="${k}" aria-pressed="false">${t}</button>`)}</div>
 <p class="dim"><b id="b-count" role="status"></b>. Green numbers reach your minimum: ${LEAST.slice(0, 3).map(l => l[2]).join(', ')}. Damage is the average on a boss where we have one, else Full DPS.</p></div>
 <div class="grid b-list" id="b-list"></div><div id="b-tray" style="display:contents"></div>
-<details class="dim"><summary>What the labels mean</summary><ul class="stack"><li>${chip('passed')} It passed the final check in Path of Building. No build here has been timed in game.</li><li>${chip('conditional')} It passed, but leans on something nobody has proven. Its page says what.</li><li>${chip('unchecked')} The build changed, or was never checked.</li><li>${chip('failed')} The check found a problem that is still there.</li><li>${chip('dropped')} Withdrawn, or you rejected it. These only show under Dropped.</li></ul></details>`;
+<details class="dim"><summary>What the labels mean</summary><ul class="stack"><li>${chip('passed')} It passed the final check in Path of Building. No build here has been timed in game.</li><li>${chip('conditional')} It passed, but its numbers need something to be true that isn’t proven. Its page says what, with the damage either way.</li><li>${chip('unchecked')} The build changed, or was never checked.</li><li>${chip('failed')} The check found a problem that is still there.</li><li>${chip('dropped')} Withdrawn, or you rejected it. These only show under Dropped.</li></ul></details>`;
   listBody();
 }
 
@@ -84,8 +85,10 @@ const facts = v => Object.entries(v.facts || {});
 const card = (k, slot, id) => { const i = D.items[k]; return `<article class="item ${E(i.r)}" id="${id}"><header><div><small>${E(slot)}</small><b>${E(i.n)}</b><small>${E(i.b)}</small></div>${pic(i.i)}</header><ul>${M(i.l, l => l === '' ? '</ul><hr><ul>' : `<li class="${E(l[0])}">${E(l[1])}</li>`)}</ul></article>`; };
 function status() {
   const c = D.build.checks[at_], s = stateOf(B, { state: c.state }), why = B.dropped || B.fault || c.why || '', rests = c.rests || [];
-  const say = { passed: 'It passed the final check in Path of Building.', conditional: 'It passed the final check, but leans on things nobody has proven in game.', unchecked: 'Don’t trust these numbers yet.', failed: 'The final check found a problem.', dropped: 'This build was dropped.' }[s];
-  return `<div class="b-note ${{ passed: 'fine', conditional: '' }[s] ?? 'bad'}"><div class="row">${chip(s)}<b>${say}</b></div>${why ? `<p>${E(why[0].toUpperCase() + why.slice(1))}${/[.!?]$/.test(why) ? '' : '.'}</p>` : ''}${rests.length ? `<details><summary>${s === 'conditional' ? 'What it leans on' : 'What the check found'}</summary><ul>${M(rests, r => `<li>${E(r)}</li>`)}</ul></details>` : ''}${c.receipt ? `<p class="dim">Receipt ${E(c.receipt)}, ${E(c.made)}</p>` : ''}</div>`;
+  const say = { passed: 'It passed the final check in Path of Building.', conditional: 'It passed the final check, but its numbers need these things to be true.', unchecked: 'Don’t trust these numbers yet.', failed: 'The final check found a problem.', dropped: 'This build was dropped.' }[s];
+  const KINDS = { open: ['Nobody has tested this', 'If true', 'If not'], text: ['The game’s text says so', 'If true', 'If not'], upkeep: ['Changes during the fight', 'All the time', 'Never'] };
+  const lines = M(Object.entries(KINDS), ([kind, [title, yes, no]]) => { const some = rests.filter(r => r.kind === kind); return some.length ? `<div class="b-lean"><h3>${title}</h3><ul>${M(some, r => `<li><span>${E(r.about)}</span>${r.no ? `<span class="b-if"><span>${yes} <b>${num(r.yes)}</b></span><span>${no} <b>${num(r.no)}</b></span></span>` : ''}</li>`)}</ul></div>` : ''; });
+  return `<div class="b-note ${{ passed: 'fine', conditional: '' }[s] ?? 'bad'}"><div class="row">${chip(s)}<b>${say}</b></div>${why ? `<p>${E(why[0].toUpperCase() + why.slice(1))}${/[.!?]$/.test(why) ? '' : '.'}</p>` : ''}${c.faults?.length ? `<ul class="b-faults">${M(c.faults, f => `<li>${E(f)}</li>`)}</ul>` : ''}${lines}${c.receipt ? `<p class="dim">Checked ${E(c.made)}. Receipt ${E(c.receipt)}.</p>` : ''}</div>`;
 }
 const FILES = { pob: ['Path of Building', '<button class="btn main" data-get="code">Copy the code</button>'], game: ['In-game planner', ''] };
 const files = () => M(D.has || [], ([kind, name], k) => `<div class="b-file"><div><b>${FILES[kind][0]}</b><small class="dim">${E(name)}</small></div><div class="row" data-file="${k}">${FILES[kind][1]}<button class="btn" data-get="save">Save the file</button></div></div>`);
@@ -106,13 +109,13 @@ overview() {
   const bad = !['passed', 'conditional'].includes(stateOf(b, v)), box = (h, x) => x ? `<section class="card stack"><h2>${h}</h2>${x}</section>` : '';
   return `${bad ? status() : ''}
 <div class="b-two"><div class="stack">${box('How it plays', (loop?.length ? `<ol class="b-steps">${M(loop, l => `<li><span>${E(l)}</span></li>`)}</ol>` : '') + (btn ? `<p><span class="dim">Buttons on maps</span><br><b>${E(btn)}</b></p>` : ''))}${box('The catch', c && `<p>${E(c)}</p>`)}</div>
-<div class="stack">${box('Get the files', files())}${bad ? '' : status()}<section class="card stack"><h2>Your minimums</h2><p>${low.length ? `Misses ${low.length} of ${LEAST.length}: ${low.map(([n, , least]) => `${n.toLowerCase()} (${least})`).join(', ')}.` : 'It reaches all of them: 20M damage, 40k effective life, 10 m/s, 100% rarity and capped resistances.'}</p>
+<div class="stack">${box('Get the files', files())}${bad ? '' : status()}<section class="card stack"><h2>Your minimums</h2><p>${low.length ? `Misses ${low.length} of ${LEAST.length}: ${low.map(([n, , least]) => `${n.toLowerCase()} (${least})`).join(', ')}.` : 'It reaches all of them: 20M damage, 40k effective life, 10 m/s, 100% rarity and capped resistances.'}${v.low && dmg(v) >= 2e7 && v.low[0] < 2e7 ? ` The 20M only holds if the untested part is true.` : ''}</p>
 <p class="row"><span>Fire <b>${+s.fire_res}%</b></span><span>Cold <b>${+s.cold_res}%</b></span><span>Lightning <b>${+s.lightning_res}%</b></span><span>Chaos <b>${+s.chaos_res}%</b></span></p>
 ${facts(V).length ? `<dl class="b-stats">${M(facts(V).filter(([k]) => !/^(Average on a boss|Travel speed)$/.test(k)), ([k, x]) => `<div><dt>${E(k)}</dt><dd>${E(x)}</dd></div>`)}</dl>` : ''}</section></div></div>
 <div class="b-two">${src.length ? `<div class="stack"><h2>Where the damage comes from</h2>${M(src, x => `<div class="b-bar" style="--w:${Math.min(100, x[1] / s.dps * 100)}%"><span>${E(x[0].replace('Full DoT DPS', 'Damage over time').replace(/^(Best|Full) (.*) DPS$/, '$2'))}${x[2] != 1 ? ` ×${E(x[2])}` : ''}${x[3] ? ` from ${E(x[3])}` : ''}</span><b class="num">${num(x[1])}</b><i></i></div>`)}</div>` : ''}
 <div class="stack"><h2>Stats at level ${+V.lvl}</h2><dl class="b-stats">${M([['Full DPS', num(s.dps)], ['Item rarity', Math.round(s.rarity) + '%'], ['Life', num(s.life)], ['Energy shield', num(s.es)], ['Mana', num(s.mana)], ['Spirit', num(s.spirit)], ['Move speed', (s.move > 0 ? '+' : '') + s.move + '%'], ...(s.crit ? [['Crit chance', Math.round(s.crit) + '%']] : []), ['Strength', num(s.str)], ['Dexterity', num(s.dex)], ['Intelligence', num(s.int)]], ([k, x]) => `<div><dt>${k}</dt><dd>${E(x)}</dd></div>`)}</dl></div></div>
 ${B.v.length > 1 ? `<div class="stack b-vers"><h2>Every version</h2><p class="dim">Full DPS, then effective life</p><div>${M(B.v, (x, k) => `<button data-v="${k}" aria-current="${k === at_}"><span>${E(x.name)}</span><span>${num(x.st.dps)}, ${num(x.st.ehp)}</span></button>`)}</div></div>` : ''}
-${V.custom.length ? `<p class="dim">Added by hand in Path of Building: ${E(V.custom.join('; '))}.</p>` : ''}`;
+`;
 },
 gear() {
   const g = V.gear, all = [...Object.values(g), ...V.jewels.map(j => j[0])], used = new Set(DOLL.map(d => d[0])), extra = Object.keys(g).filter(s => !used.has(s)), has = f => all.some(k => D.items[k].l.some(l => l[0] === f));
@@ -150,14 +153,14 @@ function versionBar() {
   const s = $('b-ver'); if (s) s.value = at_;
   const [p, n] = [root.querySelector('[data-step="-1"]'), root.querySelector('[data-step="1"]')]; if (p) { p.disabled = !at_; n.disabled = at_ === B.v.length - 1; }
   $('b-who').textContent = `${V.cls}${V.asc ? ', ' + V.asc : ''}, level ${V.lvl}`;
-  const v = byId(B.id).v[at_]; $('b-chip').innerHTML = chip(stateOf(byId(B.id), v)); $('b-big').innerHTML = `<div><dt>${v.boss ? (v.est ? 'Boss (est.)' : 'On bosses') : 'Full DPS'}</dt><dd>${num(v.boss || v.dps)}</dd></div><div><dt>Eff. life</dt><dd>${num(v.ehp)}</dd></div><div><dt>Speed</dt><dd>${pace(v)}</dd></div>`;
+  const v = byId(B.id).v[at_]; $('b-chip').innerHTML = chip(stateOf(byId(B.id), v)); $('b-big').innerHTML = `<div><dt>${v.boss ? (v.est ? 'Boss (est.)' : 'On bosses') : 'Full DPS'}</dt><dd>${num(v.boss || v.dps)}</dd></div><div><dt>Eff. life</dt><dd>${num(v.ehp)}</dd></div><div><dt>Speed</dt><dd>${pace(v)}</dd></div>`; $('b-low').innerHTML = lower(v);
   const c = $('b-add'), on = inTray(B.id, at_); c.setAttribute('aria-pressed', on); c.textContent = on ? 'Chosen to compare' : 'Compare'; c.dataset.compare = `${B.id}.${at_}`;
   $('b-tray').innerHTML = tray();
 }
 function build() {
   const b = byId(B.id);
   main.innerHTML = `<div class="b-top">${icon(b)}<div><p>${E(B.sub || B.name)}</p><p class="row"><span class="dim" id="b-who"></span><span id="b-chip"></span></p></div><button class="btn" id="b-add" data-compare=""></button></div>
-<div class="b-keep">${B.v.length > 1 ? `<div class="b-ver"><button class="btn" data-step="-1" aria-label="Previous version">‹</button><select id="b-ver" aria-label="Version of the build">${M(B.v, (v, k) => `<option value="${k}">${E(v.name)}</option>`)}</select><button class="btn" data-step="1" aria-label="Next version">›</button></div>` : ''}<dl class="b-big" id="b-big"></dl>
+<div class="b-keep">${B.v.length > 1 ? `<div class="b-ver"><button class="btn" data-step="-1" aria-label="Previous version">‹</button><select id="b-ver" aria-label="Version of the build">${M(B.v, (v, k) => `<option value="${k}">${E(v.name)}</option>`)}</select><button class="btn" data-step="1" aria-label="Next version">›</button></div>` : ''}<div class="b-nowrap"><dl class="b-big" id="b-big"></dl><div id="b-low"></div></div>
 <nav class="tabs b-tabs" aria-label="Parts of the build">${M(TABS, ([k, t]) => `<a data-tab="${k}" href="#">${t}</a>`)}</nav></div><div class="stack" id="b-pane" style="gap:18px"></div><div id="b-tray" style="display:contents"></div>`;
 }
 
@@ -177,7 +180,7 @@ function compared(picks) {
   main.innerHTML = `${picks.length < 2 ? '<div class="empty"><p>Choose two or three builds in the list with their Compare button.</p></div>' : `<p class="dim">The best number in each row is green.</p>
 <div class="scroll"><table class="b-cmp" style="--n:${picks.length}"><thead><tr><th><span class="dim">Build</span></th>${M(picks, p => `<th scope="col"><a href="${E(ctx.href('builds', p.b.id, 'overview', p.k + 1))}">${E(p.b.name)}</a><div class="dim">${E(p.v.name)}</div><button class="btn" data-drop="${E(p.key)}">Remove</button></th>`)}</tr></thead><tbody>
 ${text('Check', p => chip(stateOf(p.b, p.v)))}${text('Class', p => E(`${V_(p).cls}${V_(p).asc ? ', ' + V_(p).asc : ''}`))}
-${line('Damage', p => dmg(p.v), num)}${line('Full DPS', p => p.v.dps, num)}${line('Effective life', p => p.v.ehp, num)}${line('Travel speed', p => p.v.speed ? +p.v.speed : null, x => x.toFixed(1) + ' m/s')}${line('Item rarity', p => Math.round(p.v.rarity), x => x + '%')}${line('Life', p => V_(p).st.life, num)}${line('Energy shield', p => V_(p).st.es, num)}${line('Lowest elemental resistance', p => Math.min(...p.v.res.slice(0, 3)), x => x + '%')}${line('Chaos resistance', p => p.v.res[3], x => x + '%')}
+${line('Damage', p => dmg(p.v), num)}${picks.some(p => p.v.low) ? line('If the untested part fails', p => (p.v.low || [dmg(p.v)])[0], num) : ''}${line('Full DPS', p => p.v.dps, num)}${line('Effective life', p => p.v.ehp, num)}${line('Travel speed', p => p.v.speed ? +p.v.speed : null, x => x.toFixed(1) + ' m/s')}${line('Item rarity', p => Math.round(p.v.rarity), x => x + '%')}${line('Life', p => V_(p).st.life, num)}${line('Energy shield', p => V_(p).st.es, num)}${line('Lowest elemental resistance', p => Math.min(...p.v.res.slice(0, 3)), x => x + '%')}${line('Chaos resistance', p => p.v.res[3], x => x + '%')}
 ${text('Your minimums', p => { const low = LEAST.filter(([, ok]) => !ok(p.v)); return low.length ? 'Misses ' + low.map(l => l[0].toLowerCase()).join(', ') : '<span class="good">Reaches all</span>'; })}
 ${text('Buttons on maps', p => E(V_(p).buttons ?? p.b.buttons))}${text('The catch', p => E(V_(p).catch ?? p.full.build.catch))}${text('Main skill and supports', main_)}
 <tr class="sec"><th scope="rowgroup" colspan="${picks.length + 1}">Gear</th></tr>${M(DOLL.filter(([s]) => picks.some(p => V_(p).gear[s] != null)), ([s, l]) => text(l + (/^Ring/.test(s) ? s.slice(4) : ''), p => item(p, s)))}</tbody></table></div>`}`;

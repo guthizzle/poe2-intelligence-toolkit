@@ -63,6 +63,18 @@ class BuildData(unittest.TestCase):
     def test_typed_facts_become_numbers(self):
         self.assertEqual([bd.amount(t) for t in ("25.1M, estimate", "40k", "10.3 m/s", None)], [25.1e6, 40000, 10.3, None])
 
+    def test_what_a_build_leans_on_is_told_for_a_player_with_both_numbers(self):
+        typed = {"id": "custom-modifier:140-more-damage@end", "loadout": "End", "rests": {"dps": -0.5}, "what": "typed into PoB by hand, not from the build: 140% more Damage; without it DPS is -50%"}
+        shock = {"id": "condition:conditionenemyshocked@end", "loadout": "End", "rests": {"dps": -0.2}, "what": "'Is the enemy Shocked' is set to true; without it DPS is -20%"}
+        other = {**typed, "loadout": "Start"}
+        for own, about in ({}, "Path of Building leaves out"), ({"custom-modifier:140-more-damage": {"about": "Every bolt hits.", "without": 3e6}}, "Every bolt hits."):
+            check = bd.for_version({"rests": [bd.lean(f, own) for f in (shock, typed, other)]}, "End", 10e6, True)
+            self.assertEqual([r["kind"] for r in check["rests"]], ["open", "upkeep"])
+            self.assertIn(about, check["rests"][0]["about"])
+            self.assertNotRegex(json.dumps(check), r"typed|by hand|set to|DPS is")
+            self.assertEqual(bd.lowest(check, 10e6, None)[0], 3e6 if own else 5e6)
+        self.assertEqual(bd.failure({"id": "mana:life@end"}), "Life runs out during a long fight.")
+
     def test_the_files_to_take_away_unpack_to_what_they_were(self):
         path = self.dev("Palm Monk")
         path.with_name("Palm Monk.build").write_text("{}", encoding="utf-8")

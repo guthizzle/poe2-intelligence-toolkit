@@ -25,6 +25,9 @@ Addresses: `#builds`, `#builds--<build>--<overview, gear, skills or passives>--<
 - Words, the average on a boss, buttons and travel speed come from `build-gallery/gallery.json` (format: `python tools/build_view.py --help`).
 - A dev file nobody wrote an entry for shows with PoB's numbers only.
 - Saving a file needs the app to declare the `downloads` capability. Without it the page offers the share code only by copying.
+- What a build leans on is told for a player, never in the check's own words: what has to be true, the damage if it is and if it isn't. General sentences are
+  `LEANS` in `tools/build_data.py`; an entry's `leans` goes before them, and `low` is the damage shown beside the headline. Write both for a new build that
+  rests on something untested. Lower numbers without a measured one are the headline times the share PoB's Full DPS keeps, so they are estimates.
 - `dropped` hides a build unless the owner asks for dropped ones, `fault` marks a known error, `yours` marks the builds the owner picked.
 
 ## Limits

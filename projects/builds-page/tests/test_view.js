@@ -10,8 +10,8 @@ const builds = {
   gone: [{ name: "Gone Palm", dropped: "It needs a swap." }, [version("End", st(9e7, 9000, 100))], 0, "unchecked"] };
 const cards = [], files = {};
 for (const [id, [entry, v, main, state]] of Object.entries(builds)) {
-  const check = { state, receipt: "abc", made: "2026-12-26 10:00 UTC", ...(state === "conditional" ? { rests: ["typed by hand"] } : {}) };
-  cards.push({ id, cls: "Monk, Invoker", classes: ["Invoker", "Monk"], sub: "", main, skill: "Palm", check, mark: "1", ...entry, v: v.map(x => ({ name: x.name, lvl: 90, dps: x.st.dps, ehp: x.st.ehp, rarity: x.st.rarity, res: [75, 75, 75, 50], state, speed: parseFloat(x.facts["Travel speed"]) || null })) });
+  const check = { state, receipt: "abc", made: "2026-12-26 10:00 UTC", ...(state === "conditional" ? { rests: [{ kind: "open", about: "Every bolt hits.", yes: 3e6, no: 1e6 }] } : {}) };
+  cards.push({ id, cls: "Monk, Invoker", classes: ["Invoker", "Monk"], sub: "", main, skill: "Palm", check, mark: "1", ...entry, v: v.map(x => ({ name: x.name, lvl: 90, dps: x.st.dps, ehp: x.st.ehp, rarity: x.st.rarity, res: [75, 75, 75, 50], state, speed: parseFloat(x.facts["Travel speed"]) || null, ...(state === "conditional" ? { low: [1e6, "one bolt hits"] } : {}) })) });
   files[`build-gallery/data/builds/${id}.json`] = { format: 2, build: { id, cls: "Monk, Invoker", loop: ["Hold it."], catch: "", ...entry, main, v, checks: v.map(() => check) }, nodes: [{ n: "Easy Going", k: "n", l: ["10% more"] }], gems: { Palm: { c: 1, d: "Hits.", l: ["Deals 5"] }, Heft: { c: 1, d: "", l: ["30% more"] } }, said: [["Deals 6"]], has: [["pob", "Palm - dev.xml"], ["game", "Palm.build"]], img: {},
     items: [{ n: "Big Staff", b: "Oak Staff", r: "rare", t: "Staff", l: [["m", "+4 to Level"], "", ["m", HOSTILE]] }, { n: "Vertex", b: "Mask", r: "unique", t: "Helmet", l: [["m", "+1"]] }] };
 }
@@ -33,7 +33,7 @@ function app(files) {
   const open = async (hash, wait) => { await page.goto("about:blank"); await page.goto("https://page.test/#builds" + hash); await page.waitForSelector(wait); };
   const names = () => page.$$eval(".b-name a", x => x.map(a => a.textContent)), wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), pass = n => console.log("PASS " + n);
 
-  await open("", ".b-row"); assert.deepEqual(await names(), ["Strong Palm", `Weak ${HOSTILE}`]); assert.ok(await wide() <= 0); assert.deepEqual(await page.evaluate(() => view.search().map(x => x.parts)), [["builds", "strong"], ["builds", "weak"]]); pass("the list leaves out dropped builds and starts with the most damage");
+  await open("", ".b-row"); assert.deepEqual(await names(), ["Strong Palm", `Weak ${HOSTILE}`]); assert.ok(await wide() <= 0); assert.deepEqual(await page.evaluate(() => view.search().map(x => x.parts)), [["builds", "strong"], ["builds", "weak"]]); assert.match(await page.textContent(".b-row:nth-child(2)"), /3\.00M.*1\.00M if one bolt hits/s); pass("the list leaves out dropped builds and starts with the most damage");
   await page.click("[data-only=meets]"); assert.deepEqual(await names(), ["Strong Palm"]); await page.click("[data-only=meets]");
   await page.click("[data-only=dropped]"); assert.deepEqual(await names(), ["Gone Palm"]); assert.match(await page.textContent(".b-row"), /Dropped.*It needs a swap/s); await page.click("[data-only=dropped]");
   await page.fill("#b-q", "nothing"); await page.click("[data-reset]"); assert.equal((await names()).length, 2); pass("filters and search");
@@ -46,7 +46,7 @@ function app(files) {
   await page.click('#b-tip > button'); assert.equal(await page.evaluate(() => document.querySelector("#b-tip").matches(":popover-open")), false); pass("a build, its gear and an item");
   await page.locator(".b-tabs a, .b-tabs button", { hasText: "Skills" }).click(); await page.waitForSelector(".gem"); assert.match(await page.textContent(".gem"), /Palm.*Heft.*30% more/s);
   await page.locator(".b-tabs a, .b-tabs button", { hasText: "Tree" }).click(); await page.waitForSelector(".treebox svg"); assert.ok(await wide() <= 0); pass("skills and passives");
-  await open("--strong--overview--1", ".b-big"); assert.match(await page.textContent(".b-big"), /1\.00M/); await open("--weak", ".b-note"); assert.match(await page.textContent(".b-note"), /Conditional.*typed by hand/s);
+  await open("--strong--overview--1", ".b-big"); assert.match(await page.textContent(".b-big"), /1\.00M/); await open("--weak", ".b-note"); assert.match(await page.textContent(".b-note"), /Conditional.*Nobody has tested this.*Every bolt hits\..*If true 3\.00M.*If not 1\.00M/s);
   await open("--nobody", ".empty"); assert.match(await page.textContent(".empty"), /no build at this address/); pass("addresses of a version, a conditional build and a missing one");
   await open("", ".b-row"); await page.evaluate(() => { window.broken = true; location.hash = "builds--strong"; }); await page.waitForSelector("[data-retry]"); await page.evaluate(() => { window.broken = false; }); await page.click("[data-retry]"); await page.waitForSelector(".b-big"); pass("files that can't be read, then can");
   assert.equal(await page.evaluate(() => window.hurt), undefined); assert.deepEqual(errors, []); pass("names from files never run, and no errors");
