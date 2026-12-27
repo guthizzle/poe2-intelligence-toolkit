@@ -21,7 +21,16 @@
       s["brequel_display_has_modifier_of_type"] || s["brequel_display_empty_modifier"] ? t : null;
   };
   const labelOf = o => o.replace(/^Birthed Items (always have|cannot have|cannot be|have) (an? )?/, (m, v) => ({ "always have": "Always ", "cannot have": "No ", "cannot be": "No ", have: "" })[v])
-    .replace(/^Cannot Birth /, "No ").replace(/^(an? )?5% chance to (be crafted with|have a) /, "Crafted ").replace(/^(\d+)% chance to be /, "").replace(/''/g, "");
+    .replace(/ Modifier/, " modifier").replace(/^Cannot Birth /, "No ").replace(/^(an? )?5% chance to (be crafted with|have a) /, "Crafted ").replace(/^(\d+)% chance to be /, "").replace(/''/g, "");
+
+  // What a node does in short lines. The game's text is long, breaks in the middle of a sentence, and sometimes has a raw stat line in it that says the same again.
+  const SHORT = [[/^Birthed Items (cannot be|cannot have Modifiers of type)$/, "Blocks one of these"], [/^Birthed Items have a Modifier of type$/, "Always has one of these"], [/^Birthed Items have an empty Modifier of type$/, "Always leaves one empty"], [/^(.+) chance for Birthed Items to be$/, "$1 chance to be one of these"],
+    [/^Birthed Items have (?:an? )?(\S+ (?:increased )?chance) to be crafted with ''(.+)''$/, "$1 of the crafted modifier “$2”"], [/^Birthed Items have (\S+ (increased )?chance) to be /, "$1 of "], [/^Birthed Items have Minimum Modifier Level (\d+)$/, "All modifiers are at least level $1"], [/^(.+) on Birthed Items have Minimum Modifier Level (\d+)$/, "$1 are at least level $2"], [/^(.+ )?Modifiers on Birthed Items roll their values an additional (\d+) times, keeping the highest value$/, "$1Modifier values roll $2 more times, best kept"], [/ on Birthed Items have maximum values$/, " have their highest values"],
+    [/^Birthed Items can roll additional (\w+)-related Modifiers$/, "$1 modifiers can roll"], [/^Birthed Items always have /, "Always has "], [/^Birthed Items cannot have /, "No "], [/^Cannot Birth /, "No "], [/^Can only Birth /, "Only "], [/^Birthing consumes (\S+) reduced Hiveblood$/, "Uses $1 less Hiveblood"], [/ chance for Birthing to not consume Hiveblood$/, " chance to use no Hiveblood"],
+    [/^Birthed Breach Rings have (\S+) chance to instead Birth as an? /, "$1 chance for a Breach Ring to be a "], [/^All Birthed items are converted to /, "Everything turns into "], [/ chance for Birthed Currency to be an? /, " chance of a "], [/ chance for Birthed Catalysts to be /, " chance for catalysts to be "], [/ chance for Birthed Items to have a Crafted Modifier$/, " chance of a crafted modifier"],
+    [/ Surpassing chance/, " chance"], [/^Birth an additional item of the same type when Birthing /, "One more of the same with "], [/ to Birth an additional (\d+ to \d+) items of the same type/, " of $1 more of the same"], [/ additional items? of the same type/i, " more of the same"], [/ chance to Birth an additional (\d)/, " chance of $1"], [/ chance to Birth an? (\d+ to \d+) additional (.+) when Birthing .+$/, " chance of $1 more $2"], [/ chance to Birth an additional /, " chance of one more "], [/ chance to Birth /, " chance of "], [/ when Birthing Catalysts$/, ""], [/ when Birthing /, " with "], [/^Birthed /, ""], [/Birthed /g, ""], [/\b(M)odifier/g, "modifier"], [/ of a ([AEIOU])/, " of an $1"]];
+  function says(n, choice) { const out = []; for (const x of choice ? n.d.slice(0, 1) : n.d) { if (/^brequel |^Genesis: |\[[-\d.]+\]$/.test(x)) continue; if (out.length && (/^[a-z]/.test(x) || /( when|,|Items)$/.test(out.at(-1)))) out[out.length - 1] += " " + x; else out.push(x); }
+    return (out.length ? out : [n.n]).map(x => { x = SHORT.reduce((t, [a, b]) => t.replace(a, (...m) => b.replace(/\$(\d)/g, (_, i) => m[i] ?? "")), x); return x[0].toUpperCase() + x.slice(1); }); }
 
   function make(D) {
     const nodes = D.nodes, near = Object.fromEntries(Object.entries(nodes).map(([g, n]) => [g, n.l])), first = Object.fromEntries(Object.entries(nodes).filter(([, n]) => n.start).map(([g, n]) => [n.t, g])), O = table(D.rates), LEVELS = O.levels;
@@ -184,7 +193,7 @@
       for (const g in out) if (!out[g].on) out[g].opens = Math.max(0, ...Object.values(reach).filter(([w]) => w.includes(g)).map(x => x[1]));
       return out;
     }
-    return { nodes, near, opts, first, points: Object.fromEntries(Object.entries(GIFT).map(([t, g]) => [t, O.points[g]])), worth, best, values, route, linked, blood, labelOf, levels: LEVELS };
+    return { nodes, near, opts, first, points: Object.fromEntries(Object.entries(GIFT).map(([t, g]) => [t, O.points[g]])), worth, best, values, route, linked, blood, labelOf, says: g => says(nodes[g], opts[g]), levels: LEVELS };
   }
 
   // prices.json as the engine takes it. own: what the owner typed in, in div: { items: {name}, gear: {name}, gifts: {"Currency 65"} }.

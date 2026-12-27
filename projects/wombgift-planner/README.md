@@ -63,3 +63,9 @@ The owner's points, builds and typed prices are one document in the app's store,
 - A zoom is laid out at its last size before it starts and then only scaled, so nothing shifts when it ends. Only the open tree is laid out again.
 - The last tree, pictures and prices are kept on the device (IndexedDB `app-womb`) and shown first; the files are read after that, one at a time, and the page is only rebuilt when the tree changed.
 - Each node has one fixed place for its number (`spots()`), chosen once per screen size and part of the drawing. Placing them again at every zoom made them flicker and change sides.
+- Zoomed in, a number grows less than its node (`shrink()`).
+
+## Using it
+
+- A click takes a node or takes it off. A node with options is taken with its best one, and the click opens the list with what each option is worth; its point comes off with the button there. Saved builds keep the options.
+- Turning the wheel, or pinching, past the end of the zoom gives a little and then goes through: out of a tree to all four, or into the tree under the pointer (`turn()`, `squeeze()`).
