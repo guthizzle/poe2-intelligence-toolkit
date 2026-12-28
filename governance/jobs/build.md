@@ -10,6 +10,7 @@
 | `python tools/gear_search.py <build.xml> --loadout "<name>" -o <new.xml>` | All gear, runes and anoint at once, 2 minutes. `--life 12000` for a goal. Level 90+: one ring and Kalandra's Touch; `--two-rings` for budget, league start | Middle rolls, no prices. `--keep` the slots whose job PoB doesn't show |
 | `python tools/map_speed.py <build.xml>` | Travel speed | Blink, Rending Dash, running |
 | `python tools/characters.py list` | **The player's character** | Needs a browser |
+| `python tools/owned.py list` | **What the player owns: costs 0 in a build.** First take over what they recorded or marked as gone: `projects/gear-page/README.md` | As fresh as the last recording. A unique counts whatever its rolls |
 | `python tools/upgrades.py <build.xml> --loadout "<name>"` | What to improve next, priced; `--budget 20`: a 20 div plan | Same limits; no gems or passives |
 | `python tools/try_out.py <build.xml> --loadout "<name>" "gem: A > B" "item: Belt = Headhunter" ...` | Ideas side by side | Not if a support works |
 | `--average <rule.py>` on `search`, gear, tree and `try_out.py` (`fight_average.py`) | **Damage that builds up or has gaps**: ranks by the fight, not the peak | The rule is your model: say so |
