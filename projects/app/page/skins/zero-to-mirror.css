@@ -1,5 +1,5 @@
-:root:root{--bg:var(--a-bg);--ink:var(--a-ink);--soft:var(--a-dim);--line:var(--a-line);--plane:var(--a-raise);--ox:#0c2f37;--sil:#e6f5f3;--hot:var(--a-hot)}
-.in{max-width:1240px;padding-inline:max(16px,2.4vw)}header p{color:#a5c3c4}#now{border-color:#2f6470}header .in{padding-block:24px}header svg{max-height:300px;filter:hue-rotate(195deg) saturate(.7)}
+:root:root{--bg:var(--a-bg);--ink:var(--a-ink);--soft:var(--a-dim);--line:var(--a-line);--plane:var(--a-raise);--ox:#1b1c1f;--sil:#f3f3f1;--hot:var(--a-hot)}
+.in{max-width:1240px;padding-inline:max(16px,2.4vw)}header p{color:#a6a9af}#now{border-color:#45484e}header .in{padding-block:24px}header svg{max-height:300px;filter:grayscale(1)}
 :root:root main .btn,:root:root main button{background:var(--a-go)!important;color:var(--a-go-ink)!important}:root:root main .tabs button{background:var(--a-raise)!important;color:var(--a-ink)!important}:root:root main .tabs button[aria-pressed=true]{background:var(--a-go)!important;color:var(--a-go-ink)!important}
-header .btn{color:#0c2f37}.do input,.ck input{accent-color:var(--a-go)}input[type=number]{border:1px solid var(--a-edge)}.stop{border-color:var(--a-hot)}section{padding-block:32px 8px}
+header .btn{color:#121315}.do input,.ck input{accent-color:var(--a-go)}input[type=number]{border:1px solid var(--a-edge)}.stop{border-color:var(--a-hot)}section{padding-block:32px 8px}
 header h1{display:none}

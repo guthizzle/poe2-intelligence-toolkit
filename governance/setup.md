@@ -58,6 +58,7 @@ private folder (`python tools/records.py`, decision 0031). `python tools/check.p
 |---|---|---|
 | Real modifier weights | `tools/mods.py` lists what can roll, with odds unknown | `python tools/get.py weights` reads poe2db, one page a second. Its pages are CC BY-NC-SA 3.0: for your own use, not to publish |
 | Ladder statistics | No shares of builds, skills or uniques | A browser capture: `data/ladder/README.md`. poe.ninja says its builds API is not for third-party use, so read its terms first |
+| The player's own characters | Advice on them rests on what the player says | They connect their account on poe.ninja once, then `python tools/characters.py` (reading one needs a browser). Or a build saved from Path of Building |
 | Which slot each verisium alloy modifier goes on | An alloy craft (such as cast speed on gloves) reads as "this base can't roll it" | Check the alloy in game |
 | 20 uniques Path of Building lacks (14 older ones, and 6 new in 1.0, five of which have no published modifiers anywhere), flavour text, patch notes, release league and some level requirements | They read as unconfirmed, or the field is blank, so `find.py --uniques --new` misses most | Look up the item |
 | 9 placeholder keywords (Str, Dex, One-Handed and the like) | Nothing: the game gives them no definition either | - |

@@ -42,6 +42,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `build_view.py`: the phone page and gallery of builds
 - `build_data.py`: fills the builds page of the owner's app from the build files
 - `tree_art.py`: fetches the game's passive tree art and packs it for the builds page
+- `characters.py`: lists your own characters and fetches any of them as a build file
 - `share_code.py`: turns a Path of Building code into a file, and back
 
 ## Improve a build

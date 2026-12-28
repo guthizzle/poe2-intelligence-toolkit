@@ -1,8 +1,8 @@
 /* Dresses a page that was made on its own in the app's fonts and colours. Added after the page's own styles. */
 @import url("https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap");
-:root:root{color-scheme:light dark;--a-bg:light-dark(#fff,#0e1516);--a-panel:light-dark(#fff,#151e20);--a-raise:light-dark(#f1f5f3,#1c2729);--a-line:light-dark(#dbe3e0,#293638);--a-edge:light-dark(#7b908c,#6d8784);--a-ink:light-dark(#10201f,#e7efed);--a-dim:light-dark(#50625f,#9db0ac);--a-go:light-dark(#0b6473,#63c9d9);--a-go-ink:light-dark(#fff,#06252b);--a-soft:light-dark(#e0f0f1,#15343a);--a-hot:light-dark(#b92b13,#ff8c72)}
+:root:root{color-scheme:light dark;--a-bg:light-dark(#f2f2f1,#121315);--a-panel:light-dark(#fff,#1b1c1f);--a-raise:light-dark(#e6e6e5,#27292d);--a-line:light-dark(#dededc,#2f3136);--a-edge:light-dark(#b4b6ba,#45484e);--a-ink:light-dark(#17181a,#f3f3f1);--a-dim:light-dark(#55585e,#a6a9af);--a-go:light-dark(#1f2023,#f3f3f1);--a-go-ink:light-dark(#fff,#121315);--a-soft:light-dark(#dfe0e1,#303338);--a-hot:light-dark(#b3291a,#ff8e7a);--a-ok:light-dark(#1f6b36,#86d39a);--a-warn:light-dark(#7a5000,#f0bf62)}
 :root:root[data-theme=light]{color-scheme:light}:root:root[data-theme=dark]{color-scheme:dark}
 body,body button,body input,body select,body .btn,body h1,body h2,body h3,body h4{font-family:"Hanken Grotesk","Segoe UI",system-ui,sans-serif}
 body{background:var(--a-bg);color:var(--a-ink);font-size:16px;font-variant-numeric:lining-nums}
 body h1,body h2,body h3{font-weight:700;letter-spacing:-.01em;line-height:1.15}body h1{font-size:clamp(28px,4vw,36px)}body h2{font-size:clamp(23px,3vw,27px)}
-body button,body .btn,body input:not([type=checkbox]),body select{border-radius:8px}
+body button,body .btn,body input:not([type=checkbox]),body select{border-radius:10px}

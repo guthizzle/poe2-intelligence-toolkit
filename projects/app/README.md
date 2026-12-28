@@ -14,7 +14,7 @@ menu without a change to its code.
 | `page/index.html`, `app.js` | The shell: menu, addresses, search (Ctrl+K), pins, the start page, the guides. A private Claude artifact with the capabilities `files` (the project that holds the private folder), `db` (owner only) and `ui` |
 | `gather.py` | Collects the files to publish, the passive tree's art too (`tree/`, from `python tools/tree_art.py`); `--without` leaves a view out and shows its stand-in |
 | `page/tests.js`, `tests.css` | The Tests tab, `Views.tests`: in-game tests that wait for the owner, and results. It reads `tests/tests.json` in the private folder, written only by `python tools/owner_tests.py` |
-| `page/app.css` | The shared look: variables, bare elements, shared classes. Every view uses it |
+| `page/app.css` | The shared look, "plain graphite": variables for every colour, corner and font, bare elements, shared classes. A view takes its colours only from here, item rarity (`--i-rare`) and the ground behind game art (`--pit`, `--slot`, `--frame`) included. `color-scheme:dark` on a block turns the variables in it dark |
 | `page/skins/` | Styles that dress a page made on its own in the app's look. `common.css` first, then one per page. Copied to `app/pages/` in the private folder, where the app reads them |
 | `tests/` | `test_app_page.py` runs `test_page.js`: the app in Chromium with made-up files |
 | [refs.md](refs.md) | Library pages used |

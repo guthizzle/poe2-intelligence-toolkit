@@ -89,7 +89,7 @@ def new_number(digits: int) -> int:
 
 
 FOLDERS = {"builds": "builds, their guides and shopping lists", "ledgers": "verdicts, combos, PoB corrections and measurements; postmortems/",
-           "prices": "dated prices and saved listings", "raw": "captures that tools read", "tests": "in-game test results", "sales": "sales",
+           "prices": "dated prices and saved listings", "raw": "captures that tools read", "tests": "in-game test results", "sales": "sales", "characters": "the player's own characters as build files",
            "tool-gaps": "tools that fell short", "web-gaps": "data looked up on the web", "logs": "job logs", "receipts": "job receipts"}
 
 
