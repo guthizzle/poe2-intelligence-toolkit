@@ -5,13 +5,13 @@
 const FILE = "app/gear/gear.json", esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), FEW = 6;
 const ORDER = ["Weapons", "Off hands", "Helmets", "Body Armour", "Gloves", "Boots", "Amulets", "Rings", "Belts", "Flasks", "Charms", "Jewels", "Other"], LABEL = { "Body Armour": "Body armour" };
 const CLASS = [[/quiver|shield|buckler|foci|focus|targe/i, "Off hands"], [/helmet/i, "Helmets"], [/body armour/i, "Body Armour"], [/glove/i, "Gloves"], [/boot/i, "Boots"], [/amulet/i, "Amulets"], [/ring/i, "Rings"], [/belt/i, "Belts"], [/flask/i, "Flasks"], [/charm/i, "Charms"], [/jewel/i, "Jewels"],
-  [/wand|sta[fv]|bow|sword|mace|axe|spear|flail|dagger|claw|sceptre|talisman/i, "Weapons"]];
+  [/wand|sta[fv]|bow|sword|mace|axe|spear|flail|dagger|claw|sceptre|talisman|trap/i, "Weapons"]];
 // The same item gets the same id here and in owned.py: a hash of its text, line by line.
 const idOf = async text => { const t = text.trim().split(/\r?\n/).map(l => l.trim()).join("\n"); if (!crypto.subtle) return t; const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(h)].slice(0, 5).map(b => b.toString(16).padStart(2, "0")).join(""); };
 function read(text) { const parts = text.trim().split(/^-{4,}\s*$/m).map(p => p.split(/\r?\n/).map(l => l.trim()).filter(Boolean)), head = parts[0] || [], of = k => head.find(l => l.startsWith(k + ": "))?.slice(k.length + 2) || "", names = head.filter(l => !/^(Item Class|Rarity):/.test(l)); if (!of("Rarity") || !names.length) return null;
-  const top = [], mods = []; let kind = "";
-  for (const p of parts.slice(1)) { kind = ""; for (const l of p) { if (l.startsWith("{")) { kind = /implicit|enchant|rune/i.test(l.split('"')[0]) ? "top" : "mod"; continue; } if (l.startsWith("(") || l !== "Corrupted" && l !== "Mirrored" && (/^(?!Grants Skill|Bonded)[\w' ]+:( |$)/.test(l) || !/\d/.test(l) && !kind)) continue;
-    const tag = /\s*\((implicit|enchant|rune|fractured|desecrated|crafted)\)$/.exec(l), plain = l.replace(/\s*\((implicit|enchant|rune|fractured|desecrated|crafted)\)$/, "").replace(/(\d)\(-?[\d.]+--?[\d.]+\)/g, "$1").replace(/ — Unscalable Value$/, ""); (kind === "top" || tag && /implicit|enchant|rune/.test(tag[1]) ? top : mods).push(plain); } }
+  const top = [], mods = [], marked = /^\{/m.test(text); let kind = "";
+  for (const p of parts.slice(1)) { kind = ""; for (const l of p) { if (l.startsWith("{")) { kind = /implicit|enchant|enhancement|rune/i.test(l.split('"')[0]) ? "top" : "mod"; continue; } if (l.startsWith("(") || l !== "Corrupted" && l !== "Mirrored" && (/^(?!Grants Skill|Bonded)[\w' ()]+:( |$)/.test(l) || !/\d/.test(l) && !kind)) continue;
+    const tag = /\s*\((implicit|enchant|rune|fractured|desecrated|crafted)\)$/.exec(l), plain = l.replace(/\s*\((implicit|enchant|rune|fractured|desecrated|crafted)\)$/, "").replace(/(\d)\(-?[\d.]+(--?[\d.]+)?\)/g, "$1").replace(/ — Unscalable Value$/, "").replace("+-", "-"); if (marked && !kind && !tag && !/^(Grants Skill|Corrupted$|Mirrored$)/.test(l)) continue; if (kind && !tag && /^[a-z]/.test(plain)) { const to = kind === "top" ? top : mods; to.push(((to.pop() || "") + " " + plain).trim()); continue; } (kind === "top" || tag && /implicit|enchant|rune/.test(tag[1]) ? top : mods).push(plain); } }
   return { name: names[0], base: names[1] || "", rarity: of("Rarity").toLowerCase(), group: CLASS.find(([r]) => r.test(of("Item Class")))?.[1] || "Other", top, mods, copy: text, worn_by: "", class: "" }; }
 
 Views.gear = { mount(el, ctx) {

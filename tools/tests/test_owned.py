@@ -123,6 +123,21 @@ class Case(unittest.TestCase):
                          [(1, "implicit", "+#% to Lightning Resistance", 28.0), (2, "rolled", "+# to maximum Life", 100.0), (3, "rolled", "+#% to Cold Resistance", 41.0)])
         self.assertEqual(self.table("select copied_text from owned_item where name = 'Made Loop'"), [(RING.strip(),)])
 
+    def test_only_modifiers_become_rolls(self):
+        text = "\n".join(["Item Class: Amulets", "Rarity: Rare", "Made Eye", "Azure Amulet", "--------", "Quality (Speed Modifiers): +20% (augmented)", "--------", "Item Level: 9", "--------",
+                          "Grants Skill: Level 6 Glow", "--------", "{ Prefix Modifier \"A\" }", "13(10-15)% chance to gain Onslaught when you kill an", "enemy affected by Chill",
+                          "{ Suffix Modifier \"B\" }", "-12(-10)% to Fire Resistance", "Zealot's Oath \u2014 Unscalable Value", "--------", "Some said 3 words", "nobody heard."])
+        row = owned.read(text)
+        self.assertEqual([(r["kind"], r["text"]) for r in row["rolls"]],
+                         [("skill", "Grants Skill: Level 6 Glow"), ("rolled", "13% chance to gain Onslaught when you kill an enemy affected by Chill"),
+                          ("rolled", "-12% to Fire Resistance"), ("rolled", "Zealot's Oath")])
+        self.assertEqual(row["quality"], 20)
+
+    def test_the_players_word_is_the_copied_item_also_on_a_better_base(self):
+        owned.say(["Seven-League Step"], "said so")
+        self.saved(BOOTS.replace("Featherweight Boots", "Runeforged Featherweight Boots"))
+        self.assertEqual([x["source"] for x in owned.everything()], ["copied"])
+
     def test_changing_an_item_leaves_one_row_and_no_old_rolls(self):
         self.saved(BOOTS)
         owned.gone("Seven-League Step")
