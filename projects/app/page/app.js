@@ -151,13 +151,16 @@ Object.defineProperty(window,"localStorage",{configurable:true,value:{getItem:k=
 addEventListener("message",e=>{if(e.source===parent&&e.data?.theme)document.documentElement.dataset.theme=e.data.theme});
 addEventListener("click",e=>{const a=e.target.closest?.("a[href]");if(!a)return;const h=a.getAttribute("href");if(/^https:/.test(h)){e.preventDefault();say({open:a.href})}else if(h[0]==="#"){const t=document.getElementById(h.slice(1));if(t){e.preventDefault();if(t.tagName==="DETAILS")t.open=true;t.scrollIntoView()}}});
 addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();say({find:1})}})})()<\/script>`;
+// What others write for such a page (its `feed`, a document in the store), told to it when it opens and at each change. It never touches the page's own memory.
+async function feed(p, f) { const d = await db; let last = null; const tell = () => last && f.contentWindow?.postMessage({ feed: last }, "*"); f.addEventListener("load", tell);
+  const off = d?.collection("pages").onSnapshot(s => { if (frames.get(p.id) !== f) return off?.(); const x = s.docs.find(x => x.id === p.feed)?.data(); if (x) { last = structuredClone(x); tell(); } }, () => {}); }
 async function openPage(el, p) {
   el.innerHTML = Bones.page("guide");
   try { const [html, css, saved] = await Promise.all([text(p.file), Promise.all((p.css || []).map(text)).then(l => l.join("")), get("pages/" + p.id)]), local = keep.get("page-" + p.id);
     const state = local && (!saved || local.at > saved.at) ? local.state : saved?.state || {}, f = document.createElement("iframe"); // the newer of the two
     f.className = "frame"; f.title = p.title; f.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"); f.allow = "clipboard-write";
     let doc = html.replace(/<html\b/i, `<html data-theme="${isDark() ? "dark" : "light"}"`); doc = /<head[^>]*>/i.test(doc) ? doc.replace(/<head[^>]*>/i, m => m + inside(p.id, state)) : inside(p.id, state) + doc;
-    f.srcdoc = css ? doc.replace(/<\/head>/i, m => `<style>${css}</style>${m}`) : doc; frames.set(p.id, f); el.replaceChildren(f);
+    f.srcdoc = css ? doc.replace(/<\/head>/i, m => `<style>${css}</style>${m}`) : doc; frames.set(p.id, f); el.replaceChildren(f); if (p.feed) feed(p, f);
   } catch (e) { el.innerHTML = `<div class="empty" style="margin:26px 16px"><p>${esc(p.title)} couldn’t be opened just now.</p><p class="row" style="justify-content:center"><button data-retry>Try again</button>${p.link ? `<a class="btn" href="${esc(p.link)}" target="_blank" rel="noopener">Open the original page</a>` : ""}</p></div>`; el.querySelector("[data-retry]").onclick = () => openPage(el, p); } }
 addEventListener("message", e => { const m = e.data; if (!m || ![...frames.values()].some(f => f.contentWindow === e.source)) return;
   if (m.find) return search(); if (typeof m.open === "string" && m.open.startsWith("https://")) { const a = document.createElement("a"); a.href = m.open; a.target = "_blank"; a.rel = "noopener"; document.body.append(a); a.click(); a.remove(); return; }
