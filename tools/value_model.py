@@ -5,7 +5,12 @@ towards what the listings nearest to it ask. A line has one worth everywhere and
 of item is still judged by what it does on others. What a corruption added, locked lines and open slots count too. The day doesn't:
 a trend drawn on from two days made the prices of 55 new listings worse (2.0 times off, 1.6 without). The model also says how unsure
 it is of each item, and that is how far off it turned out to be. Four things carry a line across kinds: how much damage it adds, how
-near it is to the best tier this base can roll, how rare that tier is, and whether it only drops from a special source. Nothing here ships with prices: it learns from the listings in this copy.
+near it is to the best tier this base can roll, how rare that tier is, and whether it only drops from a special source.
+
+The top is steeper than the rest. A weapon at half of the damage the best natural one of its base has asked 26 divines in the middle on
+2026-12-28, at 0.7 of it 150, at 0.8 685 and at 0.9 1,050. So a weapon also counts by that share, other gear by how many wanted lines
+are near their best roll, and levels above what a base can roll (sanctified) count apart. With the dearest listings of a kind hidden,
+the ones asking 300 or more came out at 0.52 of their ask in the middle instead of 0.38: still low. Nothing here ships with prices: it learns from the listings in this copy.
 Stdlib only.
 """
 from __future__ import annotations
@@ -35,6 +40,10 @@ APART = ((r"^dps$", 3.5), (r"^(es|ar|ev)$", 4), ("level of all", 2.5), (price_ma
 ROUNDS = 400         # at most, of the solver
 CASTER = ("staves", "wands", "foci", "sceptres", "amulets", "rings")
 ILVL = 82
+WORTH = re.compile(price_match.KEY.pattern + "|" + price_match.WANTED.pattern + r"|damage$|damage to attacks$|armour|evasion|energy shield|life$|resistance"
+                   r"|attack speed|cooldown recovery|mana cost efficiency|maximum mana$")   # lines somebody pays for
+PHYS, FLAT, SPEED = "#% increased physical damage", "adds # to # physical damage", "#% increased attack speed"
+RISES = 0.5, 0.65, 0.8   # shares of the best natural damage from where the price climbs faster
 
 
 def slot(pool: str) -> str:
@@ -85,6 +94,65 @@ def best_tiers() -> dict[str, tuple[float, float, int]]:
     return out
 
 
+def numbers(text: str) -> list[float]:
+    return [float(x) for x in re.findall(r"\d+(?:\.\d+)?", text)]
+
+
+@lru_cache(None)
+def tops(pool: str) -> dict[str, float]:
+    """{shape: the numbers of its best natural roll, added up}, single lines only. PHYS + "+" is the physical line that comes with another."""
+    out: dict[str, float] = {}
+    for source in ("item", "desecrated"):
+        for m in mods.load(pool, source):
+            text = m["text"].replace(" (Local)", "")
+            high = [float(b or c) for b, c in re.findall(r"\([\d.]+-([\d.]+)\)|(\d+(?:\.\d+)?)", text)]
+            key = mods.shape(text)
+            if "|" in key and PHYS in key.split("|") and re.search(r"increased Physical Damage", text.split("\n")[0]):
+                key, high = PHYS + "+", high[:1]
+            out[key] = max(out.get(key, 0.0), sum(high))
+    return out
+
+
+@lru_cache(None)
+def weapons() -> dict[str, dict]:
+    path = mods.NAMES.parent / "bases.jsonl"
+    return {b["name"]: b["properties"] for b in db.rows(path) if (b.get("properties") or {}).get("attack_time")} if path.exists() else {}
+
+
+def natural_share(base: str, pool: str, own: list[str]) -> float | None:
+    """A weapon's damage per second as a share of the best physical one its base can be without sanctifying: 1.0 is perfect. Both at 20%
+    quality and without runes. None for what is no weapon."""
+    w, top = weapons().get(base), tops(pool)
+    if not w or FLAT not in top or PHYS not in top:
+        return None
+    start = (w["physical_damage_min"] + w["physical_damage_max"]) / 2
+    flat = element = more = speed = 0.0
+    for text in (line for mod in own for line in mod.split(" / ")):
+        low, n = text.lower(), numbers(text)
+        if re.search(r"^adds .* physical damage$", low):
+            flat += sum(n) / 2
+        elif re.search(r"^adds .* (?:fire|cold|lightning|chaos) damage$", low):
+            element += sum(n) / 2
+        elif re.search(r"^[\d.]+% increased physical damage$", low):
+            more += n[0]
+        elif re.search(r"^[\d.]+% (?:increased|reduced) attack speed$", low):
+            speed += n[0] if "increased" in low else -n[0]
+    hit = lambda flat, more: (start + flat) * (1 + more / 100) * 1.2  # noqa: E731
+    best = hit(top[FLAT] / 2, top[PHYS] + top.get(PHYS + "+", 0)) * (1 + top.get(SPEED, 0) / 100)
+    return (hit(flat, more) + element) * (1 + speed / 100) / best if best else None
+
+
+def near_perfect(pool: str, own: list[str]) -> float:
+    """How many of its lines are wanted and near the best roll this base has: 1 for a perfect one, 0 from three quarters of it down."""
+    totals, top = defaultdict(float), tops(pool)
+    for text in (line for mod in own for line in mod.split(" / ")):
+        key = mods.shape(text)
+        if WORTH.search(key) and top.get(key):
+            totals[key] += sum(numbers(text)) / top[key]
+    lines = [q for total in totals.values() for q in ([total / 2] * 2 if total > 1.25 else [total])]   # a prefix and a suffix can add up
+    return sum(min(max(0.0, q - 0.75) / 0.25, 1.2) for q in lines)
+
+
 def reach(text: str) -> tuple[float, float] | None:
     """(lowest, highest) first number of a modifier as the tables write it: "(22-25)% increased ..." or "+1 to ..."."""
     found = re.search(r"\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)|(\d+(?:\.\d+)?)", text)
@@ -128,7 +196,26 @@ def prepared(base: str, pool: str, own: list[str], features: dict[str, float], c
         added[f"enchant {mods.shape(t)}"] = float(size[0]) if size else 1.0
     return {"base": base, "pool": pool, "features": features, "corrupted": corrupted, "lines": len(own), "added": added,
             "open": 0 if corrupted else min(max(6 - len(own), 0), 5), "locked": sum(bool(price_match.KEY.search(k)) for k in added if k.startswith("fractured")),
-            "rarity": {mods.shape(t): rarity(pool, t) for t in own}}
+            "rarity": {mods.shape(t): rarity(pool, t) for t in own}, "share": natural_share(base, pool, own) if "dps" in features else None,
+            "near": near_perfect(pool, own)}
+
+
+def lacking(i: dict) -> float:
+    """Skill levels short of the most this base can roll, 3 for three or more or none at all; below 0 when it has more than that."""
+    return min([min(r["below"], 3) if r else 3 for k, r in i["rarity"].items() if price_match.LEVELS.search(k)], default=3)
+
+
+def top_parts(i: dict) -> list[tuple[str, str, float]]:
+    """What an item near the best of its kind is worth on top of its lines one by one."""
+    lack, share = lacking(i), i["share"]
+    full, name = (3 - max(lack, 0)) / 3, "how near it is to the best of its base"
+    out = [("above natural levels", "above natural levels", -2.0 * lack)] if lack < 0 else []
+    if share is None:
+        return out + [(name, f"more than {n} near-perfect lines", 0.6 * (i["near"] - n)) for n in (1, 2, 3, 4) if i["near"] > n] + [
+            (name, "near-perfect lines with full levels", 0.4 * i["near"] * full)]
+    over = max(0.0, share - 0.4)
+    return out + [(name, "weapon", 0.3), (name, "share", 2 * math.log(max(share, 0.05))), (name, "share squared", 4 * over ** 2),
+                  (name, "share with full levels", 4 * over * full)] + [(name, f"share over {x}", 6 * (share - x)) for x in RISES if share > x]
 
 
 def dot(a, b) -> float:
@@ -210,7 +297,7 @@ class Model:
     def parts(self, i: dict) -> list[tuple[str, str, float]]:
         """(line it belongs to, factor, size) of everything the model weighs in an item."""
         pool, f, kind = i["pool"], i["features"], slot(i["pool"])
-        out = [("", "start", 3.0), ("", f"pool {pool}", 1.0), ("", f"slot {kind}", 1.0), ("other lines", "lines", i["lines"] / 6)]
+        out = [("", "start", 3.0), ("", f"pool {pool}", 1.0), ("", f"slot {kind}", 1.0), ("", f"base {i['base']}", 1.0), ("other lines", "lines", i["lines"] / 6)]
         if i["corrupted"]:
             out.append(("corrupted", "corrupted", 1.0))
         out += [(k, k, 0.63 * min(v / self.high.get(k, v), 1.5)) for k, v in i["added"].items()]
@@ -242,6 +329,8 @@ class Model:
             if r is None and k in special():
                 owner = k if k in f else "other lines"
                 out += [(owner, "special source", 1.0), (owner, f"special source, {'key line' if price_match.KEY.search(k) else 'other'}", 1.0)]
+        for owner, name, size in top_parts(i):
+            out += [(owner, f"top: {name}", size), (owner, f"top: {name} on {kind}", 0.7 * size)]
         for k, size in damage(pool, f).items():
             out += [(k, "damage", 2 * size), (k, f"damage on {kind}", 1.5 * size), (k, f"damage in {pool}", size)]
         return out

@@ -18,6 +18,9 @@ The factors:
   cost      how many rolls the lines take, at today's price of the orbs. Asks don't follow it, so it only counts when there is nothing else
 Shown beside them, without a number of their own: who wears the base, and what share of such prices the owner's sales fetched.
 
+A weapon as good as its base can be made, on a base many wear, is priced as mirror tier: at least a Mirror of Kalandra, because people pay
+one, and a fee, for a copy. Nobody lists such items, so no listing can show their price.
+
 "similar" and "matches" decide, half each, with any factor you set yourself beside them. Each estimate says how far off ones like it were: 1.3 times with close
 listings saved, over 2 without any. Where that is too rough to list by, it says so and prints the search that settles it. It learns from
 the listings in this copy (tools/listings.py); one search for the item's own kind is enough to start. With none it has only the craft
@@ -51,6 +54,9 @@ COUNTS = {"similar": 2.0, "matches": 2.0, "damage": 1.0, "cost": 1.0}   # the la
 # and 101 found by searches made after the model was built. Only 2 of those 101 were HIGH, so that row is partly a guess
 # (unsure up to, half within this many times, 8 in 10 within this many, confidence).
 MISS = ((0.4, 1.3, 1.8, "HIGH"), (0.75, 1.6, 3.2, "MEDIUM"), (1.1, 1.7, 3.2, "LOW"), (math.inf, 2.4, 4.8, "VERY LOW"))
+# Its key lines never seen together on this kind: 1,490 listings with all like them hidden, 2026-12-28. Off either way, not only low. Gold
+# Amulets with +3 projectile levels, Spirit and two rarity lines came out at a fifth of their asks until the first of them were saved
+APART = 2.0, 3.7, "LOW"
 GUESS = 2.8, 7.6, "VERY LOW"   # the same with only the craft cost
 ROUGH = 1.65         # an estimate that is typically further off than this isn't good enough to list by
 HARD = 1 / 100       # a line rarer than this per roll gets a Fracturing Orb, which takes the right one 1 time in 4
@@ -62,6 +68,12 @@ FRACTURE_FROM = 4    # modifiers a rare needs for a Fracturing Orb
 SEARCH_FROM = 2      # divines from which one search is worth its requests
 NAMES = {"matches": "Direct matches", "similar": "Similar items", "damage": "Equal damage", "cost": "Cost to make"}
 DECIDE = toolkit.DECIDE
+# Mirror tier. The owner, 2026-12-28: people mirror a bow that this priced at 300 (every line at its best, 8,208 ladder characters wear its
+# base). Of the saved listings only one passes these three, and it asked 1.5 mirrors; a talisman as good, on a base 96 wear, asked 0.6 of one
+PERFECT = 0.97       # of the damage of the best natural weapon of its base
+WORN = 1000          # ladder characters with a rare of this base: between those 96 and 8,208, so partly a guess
+FANTASY = 4          # mirrors: asks above this many (one ring stood at 99) are no evidence and are left out
+MIRROR = "currency/mirror of kalandra"
 
 
 # --- the item and the listings -------------------------------------------------
@@ -72,12 +84,22 @@ def prepared(base: str, mods_: list[str], features: dict, corrupted: bool) -> di
     return {**value_model.prepared(base, listings.bases()[base], own, features, corrupted, enchants, fractured), "words": {mods.shape(m): m for m in own}}
 
 
+@lru_cache(None)
+def mirror() -> float | None:
+    """What a Mirror of Kalandra costs in divines at the newest saved price."""
+    try:
+        return prices.Book().price(MIRROR)
+    except (KeyError, SystemExit, FileNotFoundError, ValueError):
+        return None
+
+
 def saved(max_age: float | None) -> list[dict]:
     """Every saved listing with a price, once, as the model reads it."""
     out: dict = {}
+    most = FANTASY * (mirror() or math.inf)
     for i in sorted(listings.saved(max_age), key=lambda i: i["time"]):
         pool = listings.bases().get(i["base"], "")
-        if i["div"] and pool and not pool.startswith(("tablet", "jewels")):
+        if i["div"] and i["div"] <= most and pool and not pool.startswith(("tablet", "jewels")):
             seen = listings.comparable(i)
             out[listings.looks_like(i)] = {**prepared(i["base"], i["mods"].split(" | "), seen["features"], seen["corrupted"]),
                                            "div": i["div"], "time": i["time"], "id": i["id"], "mods": i["mods"]}
@@ -177,7 +199,7 @@ def trust(name: str, found: dict[str, dict], known: bool) -> str:
 def factors(item: dict, others: list[dict], model: value_model.Model | None, orbs: tuple | None) -> dict[str, dict]:
     kind = [o for o in others if o["pool"] == item["pool"]]
     out = {"matches": from_matches(item, others)}
-    out["similar"] = {"estimate": model and model.estimate(item), "unsure": model and model.spread(item), "seen": span(others),
+    out["similar"] = {"estimate": model and model.estimate(item), "unsure": model and model.spread(item), "never_together": bool(missing(item, others)), "seen": span(others),
                       "rests_on": f"{len(others):,} saved listings, {len(kind)} of this kind"}
     by = model and model.by_damage(item)
     out["damage"] = {"estimate": by and by[0], "rests_on": f"{by[1]} saved listings of this kind" if by else "too few of this kind, or no damage lines",
@@ -215,13 +237,42 @@ def combined(found: dict[str, dict], yours: set[str] = frozenset()) -> tuple[flo
 def miss(found: dict[str, dict]) -> tuple[float, float, str]:
     """(half of such estimates were within this many times, 8 in 10 within this many, confidence)."""
     unsure = found["similar"].get("unsure")
-    return GUESS if unsure is None else next(m[1:] for m in MISS if unsure <= m[0])
+    if unsure is None:
+        return GUESS
+    row = next(m[1:] for m in MISS if unsure <= m[0])
+    return max(row, APART) if found["similar"].get("never_together") else row
 
 
 def because(found: dict[str, dict]) -> str:
     if found["similar"]["estimate"] is None:
         return "matches only" if found["matches"]["estimate"] else "craft cost only"
+    if miss(found) == APART:
+        return "its best lines never seen together"
     return {"HIGH": "close listings saved", "MEDIUM": "some like it saved", "LOW": "few like it saved", "VERY LOW": "nothing like it saved"}[miss(found)[2]]
+
+
+def worth_mirroring(item: dict) -> str | None:
+    """Why people would pay a mirror for a copy of this weapon, or None. Only weapons: armour with six near-perfect lines asked 109 to 2,695."""
+    share, worn = item["share"], buyers(item["base"])
+    if not share or share < PERFECT or item["corrupted"] or value_model.lacking(item) > 0 or not worn or worn["wear_it"] < WORN:
+        return None
+    if any(not value_model.WORTH.search(k) and not re.search("accuracy|companions", k) for k in item["words"]):
+        return None   # a line nobody pays for: somebody can make a better one
+    return f"{share:.0%} of the best damage a {item['base']} can have without sanctifying, full skill levels, no wasted line, and {worn['wear_it']:,} ladder characters wear this base"
+
+
+def best_saved(item: dict, others: list[dict]) -> bool:
+    """It is near the best of its kind, and no saved listing of that kind is as good, so the estimate reaches past all evidence."""
+    by, least = ("near", 4) if item["share"] is None else ("share", 0.7)
+    good = lambda o: o[by] or 0  # noqa: E731
+    return good(item) >= least and not any(o["pool"] == item["pool"] and good(o) >= good(item) and value_model.lacking(o) <= value_model.lacking(item) for o in others)
+
+
+def quick(item: dict, others: list[dict], model: value_model.Model) -> tuple[float, bool] | None:
+    """(price, whether it is mirror tier) of a prepared item, without the rest of the answer."""
+    got = combined({"similar": {"estimate": model.estimate(item)}, "matches": from_matches(item, others)})
+    top = bool(worth_mirroring(item))
+    return got and (max(got[0], mirror() or 0) if top else got[0], top)
 
 
 def missing(item: dict, others: list[dict]) -> list[str]:
@@ -327,7 +378,13 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
         out["price"] = {"divine": price, "low": price / half, "high": price * half, "lowest": price / most, "highest": price * most,
                         "confidence": confidence, "because": how, "typically_off_by": half, "too_rough_to_list_by": half > ROUGH,
                         "as_good_ask": found["matches"]["better"]}
-        if (share := sold_at(target["pool"], others, model)):
+        if best_saved(target, others):
+            out["price"]["nothing_as_good_saved"] = True
+        if why_mirror := worth_mirroring(target):
+            floor = max(price, mirror() or 0)
+            out["price"] |= {"divine": floor, "low": floor, "high": max(floor, price * half), "lowest": floor, "highest": max(floor, price * most),
+                             "mirror_tier": {"mirror": mirror(), "why": why_mirror, "like_listings": price}}
+        elif (share := sold_at(target["pool"], others, model)):
             out["sales"] = {**share, "divine": price * share["middle_share"]}
     known = bool(line) and any(o["pool"] == target["pool"] and line in o["features"] for o in others)
     by_you = {c["what"] for c in changed}
@@ -335,7 +392,7 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
         half = OWN.get(name) or miss(found)[0]
         out["factors"].append({"name": name, "estimate": f["estimate"], "low": f["estimate"] and f["estimate"] / half, "high": f["estimate"] and f["estimate"] * half,
                                "trust": "yours" if name in by_you else trust(name, found, known), "used": bool(got and name in got[1]),
-                               "moved_price_by": got[1].get(name) if got else None, **{k: v for k, v in f.items() if k not in ("estimate", "apart", "better", "unsure")}})
+                               "moved_price_by": got[1].get(name) if got else None, **{k: v for k, v in f.items() if k not in ("estimate", "apart", "better", "unsure", "never_together")}})
     told = [f["estimate"] for k, f in found.items() if f["estimate"] and k != "cost"]
     out["clash"] = len(told) > 1 and max(told) / min(told) > CLASH
     if not got or out["price"]["confidence"] != "HIGH":
@@ -357,7 +414,11 @@ def show(v: dict) -> None:
     i, p = v["item"], v["price"]
     size = "".join(f", {i[k]:,} {name} at 20% quality" for k, name in (("dps", "DPS"), *price_match.DEFENCES.items()) if k in i)
     print(f"{i['base']}{size}{', corrupted' if i['corrupted'] else ''}\n")
-    if p:
+    if p and (top := p.get("mirror_tier")):
+        print(f"MIRROR TIER: {top['why']}. People pay a Mirror of Kalandra and a fee for a copy of an item like this, so the original is worth "
+              + (f"at least a mirror, {amount(top['mirror'])} div" if top["mirror"] else "at least a mirror (no price saved: tools/get.py prices)")
+              + f", and nobody can say how much more. Read from its lines and the ladder. Saved listings alone would say {amount(top['like_listings'])} div: ignore that, as they don't hold items like it")
+    elif p:
         print(f"ESTIMATE {amount(p['divine'])} div, likely {amount(p['low'])} to {amount(p['high'])}, confidence {p['confidence']} ({p['because']}). "
               f"Such estimates are typically {p['typically_off_by']} times off, and 8 in 10 are inside {amount(p['lowest'])} to {amount(p['highest'])}")
         if s := v["sales"]:
@@ -370,6 +431,8 @@ def show(v: dict) -> None:
     else:
         print("NO ESTIMATE: this copy has too few saved listings to learn from (tools/listings.py, governance/trade-access.md), and no craft cost: "
               "that needs `python tools/get.py prices` and `python tools/get.py weights` (the chances per roll)")
+    if p and p.get("nothing_as_good_saved") and not p.get("mirror_tier"):
+        print("NOTHING AS GOOD IS SAVED: read the estimate as a minimum. Where the best listings were hidden in a test, it came out at about half of their asks")
     if (b := v["to_fracture"]) and (not p or p["divine"] < SEARCH_FROM):
         print(f"DON'T LIST IT AT THAT: {b['line']} is a near-perfect roll of the best tier ({b['best_tier']}), and only the Genesis Tree gives it. Crafters buy "
               f"such an item to fracture that line (1 chance in {b['one_in']}), whatever the rest is. That isn't in the estimate. "
@@ -404,7 +467,7 @@ def show(v: dict) -> None:
         print(f"\nBUYERS: {b['wear_it']:,} of {b['wear_a_rare_of_its_kind']:,} ladder characters with a rare of this kind wear this base ({b['seen']}). Not in the price")
     else:
         print("\nBUYERS: this copy has no ladder count for this base, and the price doesn't need one")
-    if v["search"] and p and p["highest"] >= SEARCH_FROM:
+    if v["search"] and p and p["highest"] >= SEARCH_FROM and not p.get("mirror_tier"):
         print(f"\nTO SETTLE IT, one search (about 7 requests): {json.dumps(v['search'], ensure_ascii=False)}")
     print("\nAsking prices, not sales. Disagree? --set <factor>=<div> --why \"<the evidence>\" gives the price again")
 

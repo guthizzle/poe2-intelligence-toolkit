@@ -163,5 +163,68 @@ class Value(test_listings.Case):
         self.assertLess(item_value.combined(found, {"damage"})[0], 50)
 
 
+class Top(unittest.TestCase):
+    """Items near the best of their base. The base's numbers and the modifiers come from the game tables."""
+    BOW = ["Adds 39 to 66 Physical Damage", "179% increased Physical Damage", "79% increased Physical Damage", "+181 to Accuracy Rating",
+           "19% increased Attack Speed", "+4 to Level of all Projectile Skills", "66% increased Critical Hit Chance"]
+
+    def setUp(self):
+        self.wearers, self.price = item_value.buyers, item_value.mirror
+        item_value.buyers = lambda base: {"wear_it": 8000, "wear_a_rare_of_its_kind": 15000, "seen": "2026-12-24"}
+        item_value.mirror = lambda: 2700.0
+
+    def tearDown(self):
+        item_value.buyers, item_value.mirror = self.wearers, self.price
+
+    def bow(self, mods_=None, corrupted=False, **changed) -> dict:
+        lines = [changed.get("lines", {}).get(x, x) for x in mods_ or self.BOW]
+        return item_value.prepared("Warmonger Bow", lines, item_value.price_match.features(lines, {"pdps": 750, "quality": 20}), corrupted)
+
+    def test_a_perfect_bow_has_all_of_the_best_damage_and_is_worth_mirroring(self):
+        self.assertAlmostEqual(self.bow()["share"], 1.0, places=2)
+        self.assertIn("8,000 ladder characters", item_value.worth_mirroring(self.bow()))
+
+    def test_a_weaker_roll_a_level_short_a_wasted_line_or_corruption_is_not(self):
+        for old, new in (("179% increased Physical Damage", "150% increased Physical Damage"), ("+4 to Level of all Projectile Skills", "+3 to Level of all Projectile Skills"),
+                         ("66% increased Critical Hit Chance", "Gain 40 Life per enemy killed")):
+            self.assertIsNone(item_value.worth_mirroring(self.bow(lines={old: new})), new)
+        self.assertIsNone(item_value.worth_mirroring(self.bow(corrupted=True)))
+
+    def test_a_base_few_wear_or_without_a_count_is_not(self):
+        for worn in ({"wear_it": 96}, None):
+            item_value.buyers = lambda base, worn=worn: worn
+            self.assertIsNone(item_value.worth_mirroring(self.bow()))
+
+    def test_levels_above_the_natural_most_count_apart(self):
+        five = self.bow(lines={"+4 to Level of all Projectile Skills": "+5 to Level of all Projectile Skills"})
+        names = lambda i: {name for _, name, _ in value_model.top_parts(i)}  # noqa: E731
+        self.assertEqual((value_model.lacking(self.bow()), value_model.lacking(five)), (0, -1))
+        self.assertEqual(names(five) - names(self.bow()), {"above natural levels"})
+
+    def test_the_quick_price_is_never_below_a_mirror(self):
+        listing = {**self.bow(["150% increased Physical Damage", "+3 to Level of all Projectile Skills"]), "div": 20.0, "time": None, "mods": ""}
+        model = value_model.Model([listing] * 12)
+        self.assertEqual(item_value.quick(self.bow(), [], model), (2700.0, True))
+        self.assertFalse(item_value.quick(listing, [], model)[1])
+
+    def test_nothing_as_good_saved_is_said(self):
+        self.assertTrue(item_value.best_saved(self.bow(), [self.bow(["150% increased Physical Damage"])]))
+        self.assertFalse(item_value.best_saved(self.bow(), [self.bow()]))
+
+    def test_two_lines_that_add_up_are_two_near_perfect_ones(self):
+        both = value_model.near_perfect("amulets", ["37% increased Rarity of Items found"])
+        self.assertGreater(both, value_model.near_perfect("amulets", ["18% increased Rarity of Items found"]))
+
+    def test_lines_never_seen_together_are_at_most_low_confidence(self):
+        found = {"similar": {"estimate": 100, "unsure": 0.3, "never_together": True}, "matches": {"estimate": None}}
+        self.assertEqual((item_value.miss(found), item_value.because(found)), (item_value.APART, "its best lines never seen together"))
+        self.assertGreater(item_value.miss(found)[0], item_value.ROUGH)
+        found["similar"]["never_together"] = False
+        self.assertEqual(item_value.miss(found)[2], "HIGH")
+
+    def test_other_gear_has_no_share_of_damage(self):
+        self.assertIsNone(value_model.natural_share("Gold Amulet", "amulets", ["+3 to Level of all Projectile Skills"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -173,12 +173,10 @@ def cmd_items(a) -> None:
                 price = None
                 if a.value and item["base"] in listings.bases():
                     ready = item_value.prepared(item["base"], item["mods"], features, item["corrupted"])
-                    found = {"similar": {"estimate": model.estimate(ready)}, "matches": item_value.from_matches(ready, others)}
-                    got = item_value.combined(found)
-                    price = got and got[0]
-                rows.append((price or 0, p, x, item))
-    for price, p, x, item in sorted(rows, key=lambda r: -r[0]) if a.value else rows:
-        worth = f"about {price:,.0f} div  " if price else ""
+                    price = item_value.quick(ready, others, model)
+                rows.append((price or (0, False), p, x, item))
+    for (price, mirrored), p, x, item in sorted(rows, key=lambda r: -r[0][0]) if a.value else rows:
+        worth = f"MIRROR TIER, at least {price:,.0f} div  " if mirrored else f"about {price:,.0f} div  " if price else ""
         print(f"\n{worth}{p['creator']}, {p['cls']} {p['level']}, {p['skill']}: {called(x)}\n  " + " | ".join(item["mods"]) +
               (f"\n  sockets: {', '.join(x['ru'])}" if x.get("ru") else ""))
 

@@ -33,17 +33,18 @@
 ## Pricing an item to sell
 
 - **Start with `python tools/item_value.py <the copied item>`**, for every rare; a price job doesn't finish without it. It gives one
-  estimate with a range, and a table of factors: what each suggests, rests on and how far to trust it.
+  estimate with a range, and what each factor rests on.
 - **A cheap item can be worth buying for one line** (owner, 2026-12-25): crafters buy a ring, amulet or belt with a near-perfect roll of the
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
   is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search. Its estimate leaves that buyer out.
 - **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Read what
-  each factor rests on, decide, and tell the owner it is an estimate and why.
+  each rests on, decide, and tell the owner why.
+- **MIRROR TIER** (weapons only): people pay a mirror for a copy, so it is worth more than one. "NOTHING AS GOOD IS SAVED": a minimum.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
-  calculation or a library id, not a feeling. The change is saved, and `sold.py show` puts it beside the sale.
+  calculation or a library id. `sold.py show` puts the change beside the sale.
 - "TOO ROUGH TO LIST BY" means what it says: get the one search it prints (about 7 requests) through the trade service before listing.
   A sweep of the market leaves 30 of the 200 requests free for this.
-- After any search, `listings.py add` its file at once. Listings that aren't added can't be used by anyone.
+- After any search, `listings.py add` its file at once.
 - It is what similar ones ask. "To sell quickly" is what the owner's own sales fetched of such estimates: list there when it
   should go within hours. Only items that sold are counted, and many were priced low on purpose, so it leans low.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. An item sold without that: add its copied
