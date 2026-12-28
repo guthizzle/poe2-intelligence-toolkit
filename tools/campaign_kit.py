@@ -204,7 +204,7 @@ def plan(kit: dict, known: Known, stacks: dict[str, list]) -> dict:
         text = i.get("mods") or [*(u or {}).get("implicit", []), *(u or {}).get("explicit", [])]
         gear.append({"id": i["id"], "kind": "gear", "name": i["name"], "base": base["name"], "rarity": "unique" if i.get("unique") else i.get("rarity", "rare"), "slot": i["slot"], "level": i["level"],
                      "out": i.get("out_level"), "out_act": act_of(i["out_level"]) if i.get("out_level") else None, "act": act_of(i["level"]), "replaces": i.get("replaces"), "needs": asked, "text": text,
-                     "sure": bool(i.get("mods")), "flavour": (u or {}).get("flavour", ""), "w": base["size"][0], "h": base["size"][1], "sockets": i.get("sockets") or [], "skills": (u or {}).get("grants_skills", []),
+                     "sure": bool(i.get("mods")), "must": i.get("must") or [], "flavour": (u or {}).get("flavour", ""), "w": base["size"][0], "h": base["size"][1], "sockets": i.get("sockets") or [], "skills": (u or {}).get("grants_skills", []),
                      "owned": bool(i.get("owned")), "note": i.get("note") or "", "art": i["name"] if i.get("unique") else base["name"]})
     for n, g in enumerate(kit.get("gems", [])):
         k = known.gems.get(g["name"])
@@ -390,17 +390,18 @@ def search_for(t: dict, base: dict | None) -> list[str]:
     if t["kind"] != "gear":
         return [t["name"]]
     loose = lambda line, part: f"{line} :: " + str(trade_link.number(round(sum(n) / len(n) * part, 1))) + ":" if (n := [float(x) for x in re.findall(r"\d+(?:\.\d+)?", line)]) else line
+    need = t.get("must") or []   # what the plan can't do without, at the roll it says
     if t["rarity"] == "unique":
         rolls = {trade_link.shape(line) for line, _ in trade_link.unique_rolls(t["name"])}
         named = [m for m in t["text"] if t["sure"] and trade_link.shape(m) in rolls and trade_link.more_is_better(m) and not m.startswith("-")]
-        return [t["name"], "--base", t["base"], *(x for m in named for x in ("--mod", loose(m, .75)))]
+        return [t["name"], "--base", t["base"], *(x for m in named if m not in need for x in ("--mod", loose(m, .75))), *(x for m in need for x in ("--mod", m))]
     if t["rarity"] in ("normal", "magic") or not t["sure"]:
         return [t["base"]]
     out = ["--rarity", "rare", *(["--filter", f"lvl=:{t['level']}"] if t["level"] > 1 else [])]
     out = [t["base"], *out] if t["slot"] in WEAPONS or t["slot"] not in CATEGORY else ["--category", CATEGORY[t["slot"]], *out]
     if "--category" in out:   # the planned kind of armour: another kind asks for another attribute
         out += [x for kind, short in (("armour", "ar"), ("evasion", "ev"), ("energy_shield", "es")) if (base or {}).get("properties", {}).get(kind) for x in ("--filter", f"{short}=1:")]
-    must = [m for m in t["text"] if MUST.search(m)]
+    must = [*need, *(m for m in t["text"] if MUST.search(m) and m not in need)]
     rest = [m for m in t["text"] if m not in must]
     return out + [x for m in must for x in ("--mod", m)] + [x for m in rest for x in ("--any", loose(m, .7))] + (["--any-min", str(-(-len(rest) // 2))] if rest else [])
 
