@@ -29,9 +29,9 @@
 | `python tools/build_check.py <build.xml> [--loadout "<name>"]` | All a build's faults | Judge its warnings; a kept fault needs a reason in `<build file>.reasons.json`, naming what gives a line you typed into PoB (`gem/sunder`). Unproven: say CONDITIONAL, as the receipt does |
 | `python tools/affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
 | `python tools/ingame_build.py` | The in-game file | Shows no jewels |
-| `python tools/shopping_list.py`, `build_view.py` | Trade links, page | Need a receipt or `--unchecked "<why>"` |
+| `python tools/shopping_list.py`, `build_view.py`; `campaign_kit.py` | Links, page, stash | Kit: no receipt; rest: one, or `--unchecked` |
 
-`finish` runs the checks, then `build_data.py` (builds page).
+`finish` runs the checks and `build_data.py`.
 
 ## Rules
 
@@ -52,7 +52,7 @@
   unless a league start was asked for.
 - **Build feel:** say the mapping buttons of every loadout. `build_check.py` wants a reason for each beside the main skill.
   Life, mana (giga boss), numbers and passives never need a flask pressed. Lavianga's isn't.
-- **Files:** never edit the player's own file, and don't make a file per variant. One "`<build>` - dev" copy holds every
+- **Files:** never edit the player's own file or make one per variant. One "`<build>` - dev" copy holds every
   variant as a named loadout.
 - **A helper agent** only in the background.
 - **One in-game file per build**, first stage to finished version, no side variants. Keep a name already loaded.

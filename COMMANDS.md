@@ -105,6 +105,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `money.py`: how far you are from a mirror, and what sells fast, for your app's Money tab
 - `price_error.py`: how far off our prices are for each modifier and kind of item, measured on what you sold and what stayed unsold
 - `atlas_trees.py`: which atlas points to take first for each farm, and the data behind the Atlas tab
+- `campaign_kit.py`: lays out your stash tab for a levelling run, for your app's Campaign tab
 - `wombgifts.py`: today's prices for the Wombgifts tab, and which Genesis Tree pays best
 - `database_page.py`: fills the Database section of your app with every table; runs by itself after a job
 - `trade_link.py`: a trade site link for one item

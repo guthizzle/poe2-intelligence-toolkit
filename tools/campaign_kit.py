@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Lay out one stash tab for a levelling run: what goes where, what to carry in each act, when to put it on.
+
+    python tools/campaign_kit.py page "<folder>/kit.json"       checks the list and writes the Campaign tab's data
+    python tools/campaign_kit.py page "<folder>/kit.json" --dry  only checks it and prints the plan
+    python tools/campaign_kit.py art                             fetches and packs the pictures of the two panels
+
+kit.json (projects/campaign-stash/README.md has every field) is written by whoever plans the run: acts, items, gems and
+currency with the level each goes in. This adds what the game's own tables know: how many squares an item takes, what it asks
+for, how high it stacks, its picture and its text. Then it gives everything a place on real grids: the stash tab is 12 by 12,
+the inventory 12 by 5. It stops at a name that doesn't exist in the data, and at an item planned below the level it needs.
+
+The page reads app/campaign/run.json in the private folder, pictures included, so a new plan shows without publishing the app.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import csv
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import paths  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+STASH, BAG = (12, 12), (12, 5)   # squares across and down
+BAND = 4                         # gear lies in bands as high as the tallest item
+SLOTS = ("Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt",
+         "Life Flask", "Mana Flask", "Charm 1", "Charm 2", "Charm 3", "Jewel")
+UI = "art/textures/interface/2d/2dart/uiimages/"
+PANEL, COMMON, TAB = UI + "ingame/inventorypanel/4k/", UI + "common/4k/", UI + "ingame/stashtabwindow/4k/"
+HEADS = {"unique": "unique", "rare": "rare", "magic": "magic", "normal": "white", "gem": "gem", "currency": "currency"}
+
+
+# ---------------------------------------------------------------- what the game's tables know
+def rows(name: str) -> list[dict]:
+    file = ROOT / "data" / name
+    if not file.exists():
+        raise SystemExit(f"{file.relative_to(ROOT)} isn't here: python tools/setup_toolkit.py")
+    with file.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f)) if name.endswith(".csv") else [json.loads(line) for line in f if line.strip()]
+
+
+class Known:
+    """Bases, uniques and gems by name."""
+
+    def __init__(self) -> None:
+        self.bases = {}
+        for b in rows("item-bases/bases.jsonl"):
+            if b["name"] not in self.bases or b["release_state"] == "released":
+                self.bases[b["name"]] = b
+        self.uniques = {u["name"]: u for u in rows("uniques/uniques.jsonl")}
+        self.gems = {g["name"]: g for g in rows("skill-gems-1_0/gems.csv")}
+
+    def gem_text(self, name: str) -> list[str]:
+        file = ROOT / "data" / "skill-gems-1_0" / (self.gems[name]["file"] or "-")
+        if not file.is_file():
+            return []
+        text = file.read_text(encoding="utf-8")
+        about = re.findall(r"^> (.+)$", text, re.M)
+        first = re.search(r"^## Level 1\n((?:- .+\n?)*)", text, re.M)
+        lines = re.findall(r"^- (.+)$", first[1], re.M) if first and self.gems[name]["kind"] == "support" else []
+        return about + lines
+
+
+def needs(name: str, base: dict | None, unique: dict | None) -> int:
+    """The level an item asks for. A unique's own level counts for its plain base only."""
+    asked = int((base or {}).get("requirements", {}).get("level") or 0)
+    if unique and (not base or base["name"] == unique["base_type"]):
+        asked = max(asked, int(unique["level"] or 0))
+    return max(1, asked)
+
+
+# ---------------------------------------------------------------- places
+class Grid:
+    def __init__(self, size: tuple[int, int]) -> None:
+        self.wide, self.high = size
+        self.used: set[tuple[int, int]] = set()
+
+    def free(self, x: int, y: int, w: int, h: int) -> bool:
+        return x >= 0 and y >= 0 and x + w <= self.wide and y + h <= self.high and not any((a, b) in self.used for a in range(x, x + w) for b in range(y, y + h))
+
+    def take(self, x: int, y: int, w: int, h: int) -> list[int]:
+        self.used |= {(a, b) for a in range(x, x + w) for b in range(y, y + h)}
+        return [x, y]
+
+
+def lay_gear(grid: Grid, gear: list[dict], top: int = 0) -> int | None:
+    """Left to right in the order they go on, in bands four squares high. Gives the first row below, or None when it doesn't fit."""
+    bands = range(top, grid.high - BAND + 1, BAND)
+    for t in gear:
+        spot = next(((x, y) for b in bands for x in range(grid.wide) for y in range(b, b + BAND - t["h"] + 1) if grid.free(x, y, t["w"], t["h"])), None)
+        if not spot:
+            return None
+        t["at"] = grid.take(*spot, t["w"], t["h"])
+    return max((y for _, y in grid.used), default=top - 1) + 1
+
+
+def lay_groups(grid: Grid, groups: list[list[dict]], top: int) -> int | None:
+    """Single squares, a group (a skill and its supports) side by side, two groups to a row."""
+    half, spot = grid.wide // 2, top * 2
+    for g in groups:
+        for i in range(0, len(g), half):
+            for k, t in enumerate(g[i:i + half]):
+                x, y = spot % 2 * half + k, spot // 2
+                if not grid.free(x, y, 1, 1):
+                    return None
+                t["at"] = grid.take(x, y, 1, 1)
+            spot += 1
+    return (spot + 1) // 2
+
+
+def lay_stash(gear: list[dict], gems: list[list[dict]], money: list[dict]) -> list[str]:
+    """One tab when it all fits: gear on top, gems below by skill, currency in the last row. Else gems and currency get a second one."""
+    def lay(tabs: list[list]) -> bool:
+        for n, (g, s, m) in enumerate(tabs):
+            grid = Grid(STASH)
+            down = lay_gear(grid, g)
+            down = down if down is None else lay_groups(grid, s, down)
+            if down is None or down > STASH[1] - -(-len(m) // STASH[0]):
+                return False
+            for i, t in enumerate(m):
+                t["at"] = grid.take(i % STASH[0], STASH[1] - 1 - i // STASH[0], 1, 1)
+            for t in [*g, *(x for group in s for x in group), *m]:
+                t["tab"] = n
+        return True
+    if lay([[gear, gems, money]]):
+        return ["Campaign"]
+    if lay([[gear, [], []], [[], gems, money]]):
+        return ["Gear", "Gems"]
+    raise SystemExit("this doesn't fit into two stash tabs: take something off the list")
+
+
+def lay_bag(things: list[dict], act: int, start: int) -> int:
+    """Where an act's things lie in the inventory, from the right edge, so what drops has one block of room. A thing that
+    comes off lies where the one that replaced it was, if it fits (`off`, beside `bag` for what is still to go on). Gives how many squares stay free at the fullest moment."""
+    grid = Grid(BAG)
+    def place(t: dict, when: str = "bag") -> None:
+        spot = next(((x, y) for x in range(BAG[0] - t["w"], -1, -1) for y in range(BAG[1] - t["h"] + 1) if grid.free(x, y, t["w"], t["h"])), None)
+        if not spot:
+            raise SystemExit(f"act {act}: {t['name']} no longer fits into the inventory with everything else that goes on in this act")
+        t.setdefault(when, {})[act] = grid.take(*spot, t["w"], t["h"])
+    coming = sorted((t for t in things if t["act"] == act and t["level"] > start), key=lambda t: (-t["h"], -t["w"], t["level"]))
+    for t in coming:
+        place(t)
+    gone = [t for t in things if t["kind"] == "gear" and t["out"] and start < t["out"] and t["out_act"] == act]
+    for t in gone:
+        new = next((n for n in coming if n.get("replaces") == t["id"] or n.get("slot") == t["slot"] and n["level"] == t["out"]), None)
+        if new and (new["w"], new["h"]) == (t["w"], t["h"]):
+            t.setdefault("off", {})[act] = new["bag"][act]
+        else:
+            place(t, "off")
+    full = 0
+    for level in sorted({start, *(t["level"] for t in coming), *(t["out"] for t in gone)}):
+        full = max(full, sum(t["w"] * t["h"] for t in coming if t["level"] > level) + sum(t["w"] * t["h"] for t in gone if t["out"] <= level))
+    return BAG[0] * BAG[1] - full
+
+
+# ---------------------------------------------------------------- the plan
+def plan(kit: dict, known: Known, stacks: dict[str, list]) -> dict:
+    wrong: list[str] = []
+    acts, last = [], 1
+    for s in sorted(kit["stages"], key=lambda s: s["level"]):
+        acts.append({"act": s.get("act") or len(acts) + 1, "from": last, "to": s["level"]})
+        last = s["level"]
+    act_of = lambda level: next((a["act"] for a in acts if level <= a["to"]), acts[-1]["act"])
+    gear, gems, money = [], {}, []
+    for i in kit.get("items", []):
+        u = known.uniques.get(i["name"]) if i.get("unique") else None
+        base = known.bases.get(i.get("base") or (u or {}).get("base_type") or i["name"])
+        if i.get("unique") and not u:
+            wrong.append(f"no unique is called {i['name']}")
+        if not base:
+            wrong.append(f"{i['name']}: no base is called {i.get('base')}")
+            continue
+        if i["slot"] not in SLOTS:
+            wrong.append(f"{i['name']}: {i['slot']} is no slot; there are {', '.join(SLOTS)}")
+        asked = needs(i["name"], base, u)
+        if i["level"] < asked:
+            wrong.append(f"{i['name']} is planned for level {i['level']} but {base['name']} needs {asked}")
+        text = i.get("mods") or [*(u or {}).get("implicit", []), *(u or {}).get("explicit", [])]
+        gear.append({"id": i["id"], "kind": "gear", "name": i["name"], "base": base["name"], "rarity": "unique" if i.get("unique") else i.get("rarity", "rare"), "slot": i["slot"], "level": i["level"],
+                     "out": i.get("out_level"), "out_act": act_of(i["out_level"]) if i.get("out_level") else None, "act": act_of(i["level"]), "replaces": i.get("replaces"), "needs": asked, "text": text,
+                     "sure": bool(i.get("mods")), "flavour": (u or {}).get("flavour", ""), "w": base["size"][0], "h": base["size"][1], "sockets": i.get("sockets") or [], "skills": (u or {}).get("grants_skills", []),
+                     "owned": bool(i.get("owned")), "note": i.get("note") or "", "art": i["name"] if i.get("unique") else base["name"]})
+    for n, g in enumerate(kit.get("gems", [])):
+        k = known.gems.get(g["name"])
+        if not k and not g["name"].startswith("Uncut "):
+            wrong.append(f"no gem is called {g['name']}")
+            continue
+        for c in range(g.get("qty") or 1):
+            gems.setdefault(g.get("in_skill") or g["name"], []).append(
+                {"id": f"gem-{n}-{c}", "kind": g["kind"], "name": g["name"], "rarity": "gem", "colour": (k or {}).get("colour", ""), "level": g["level"], "act": act_of(g["level"]), "out": g.get("out_level"),
+                 "out_act": act_of(g["out_level"]) if g.get("out_level") else None, "skill": g.get("in_skill") or g["name"], "replaces": g.get("replaces"), "text": known.gem_text(g["name"]) if k else [],
+                 "w": 1, "h": 1, "owned": bool(g.get("owned")), "note": g.get("note") or "", "art": g["name"]})
+    for n, c in enumerate(kit.get("currency", [])):
+        if c["name"] not in stacks:
+            wrong.append(f"no currency is called {c['name']}")
+            continue
+        left, k = c.get("qty"), 0
+        while k == 0 or left:   # one square a stack
+            here = min(left, stacks[c["name"]][0]) if left else None
+            money.append({"id": f"money-{n}-{k}", "kind": "currency", "name": c["name"], "rarity": "currency", "qty": here, "of": c.get("qty"), "level": 1, "act": acts[0]["act"], "out": None, "text": [stacks[c["name"]][1]] if stacks[c["name"]][1] else [], "w": 1, "h": 1,
+                          "owned": bool(c.get("owned")), "note": c.get("use") or "", "art": c["name"]})
+            left, k = (left - here if left else 0), k + 1
+    ids = {t["id"] for t in gear}
+    wrong += [f"{t['name']} replaces {t['replaces']!r}, which is no item's id" for t in gear if t["replaces"] and t["replaces"] not in ids]
+    for slot in SLOTS[:-1]:
+        worn = sorted((t for t in gear if t["slot"] == slot), key=lambda t: t["level"])
+        wrong += [f"{slot}: {a['name']} is still on at level {b['level']}, when {b['name']} goes on" for a, b in zip(worn, worn[1:]) if a["out"] is None or a["out"] > b["level"]]
+    if wrong:
+        raise SystemExit("the list has faults:\n  " + "\n  ".join(wrong))
+    gear.sort(key=lambda t: (t["act"], t["level"], -t["h"] * t["w"], t["name"]))
+    groups = sorted(gems.values(), key=lambda g: min(t["level"] for t in g))
+    for g in groups:
+        g.sort(key=lambda t: (t["kind"] != "skill", t["level"], t["name"]))
+    tabs = lay_stash(gear, groups, money)
+    things = [*gear, *(t for g in groups for t in g), *money]
+    carried = [t for t in things if t["kind"] != "currency"]
+    for a in acts:
+        a["room"] = lay_bag(carried, a["act"], a["from"])
+    return {"name": kit.get("name") or "Campaign run", "updated": kit.get("updated") or "", "settled": bool(kit.get("settled")), "note": kit.get("note") or "", "tabs": tabs, "acts": acts, "things": things}
+
+
+# ---------------------------------------------------------------- pictures
+def pictures(names: set[str]) -> dict[str, str]:
+    from build_view import Art
+    art, out = Art(), {}
+    for n in sorted(names):
+        data = art.get(n)
+        if data:
+            out[n] = "data:image/webp;base64," + base64.b64encode(data).decode()
+        else:
+            print(f"note: no picture of {n}", file=sys.stderr)
+    return out
+
+
+def stack_sizes() -> dict[str, list]:
+    """{currency or rune: [how many lie on one square, its text]}, from the pinned RePoE copy of the client's table."""
+    from build_view import ART, Art
+    art = Art()
+    file = ART / "stacks.json"
+    if not file.exists():
+        lock = json.loads((ROOT / "vendor" / "repoe-poe2.lock").read_text(encoding="utf-8"))
+        src = next(x for x in lock["sources"] if x["name"] == "repoe-poe2")
+        raw = art._fetch(src["repo"].replace("https://github.com/", "https://raw.githubusercontent.com/") + f"/{src['commit']}/data/base_items.json")
+        if raw is None:
+            raise SystemExit("the stack sizes couldn't be fetched from GitHub")
+        got = {}
+        for b in json.loads(raw).values():
+            has = b.get("properties") or {}
+            if b.get("name") and has.get("stack_size"):
+                got[b["name"]] = [int(has["stack_size"]), has.get("description") or ""]
+        file.write_text(json.dumps(got), encoding="utf-8")
+    return json.loads(file.read_text(encoding="utf-8"))
+
+
+def folder() -> Path:
+    return paths.private("app", "campaign")
+
+
+def art_files() -> list[str]:
+    out = [f"{COMMON}{n}.dds" for n in ("paneltitlebar", "panelbottom")] + [f"{TAB}{n}.dds" for n in ("stashtabbg", "stashtablabeltexture")]
+    out += [f"{PANEL}{n}.dds" for n in ("inventorypanelupperbackground", "inventoryareaframe", "inventorysquare", "inventorypanelpotionlifeleft", "inventorypanelpotionmanaright", "inventorypanelcharmslots3x1")]
+    return out + [f"{UI}ingame/itemsheader{k}{side}.dds" for k in HEADS.values() for side in ("left", "middle", "right")]
+
+
+def write_art(have: Path | None) -> None:
+    """Both panels as the game draws them, empty, and the headers of the item texts."""
+    from PIL import Image
+    files = art_files()
+    with tempfile.TemporaryDirectory() as tmp:
+        where = have or Path(tmp)
+        if not have:
+            import wombgift_tables as client
+            client.client_files(where, files)
+        get = lambda name: Image.open(where / f"{name}.dds").convert("RGBA")
+        out = folder() / "art"
+        out.mkdir(parents=True, exist_ok=True)
+        wide, edge, cell, title = 1312, 22, 1268 / 12, 174   # the frame's outer width, its border, a square, the title's height
+        square = get("inventorysquare").crop((7, 7, 113, 113))   # from line to line: neighbours share one
+        frame = get("inventoryareaframe").crop((0, 0, wide, 608))
+        def panel(high: int) -> Image.Image:
+            image = Image.new("RGBA", (wide, high), (8, 8, 8, 255))
+            image.alpha_composite(get("paneltitlebar").crop((6, 0, 6 + wide, title)))
+            return image
+        def squares(image: Image.Image, top: int, down: int) -> None:
+            for y in range(down):
+                for x in range(12):
+                    image.paste(square, (round(edge + x * cell), round(top + y * cell)))
+            inner = round(down * cell)
+            image.alpha_composite(frame.crop((0, 0, wide, 300)), (0, top - 62))
+            image.alpha_composite(frame.crop((0, 300, wide, 340)).resize((wide, max(1, inner - 260 - 20 + 62 - 20))), (0, top - 62 + 300))
+            image.alpha_composite(frame.crop((0, 570, wide, 608)), (0, top + inner - 20))
+        bag = panel(1748)
+        bag.alpha_composite(get("inventorypanelupperbackground").crop((0, 0, wide, 1028)), (0, title - 42))
+        for name, x, y in (("inventorypanelpotionlifeleft", 298, 790), ("inventorypanelcharmslots3x1", 490, 846), ("inventorypanelpotionmanaright", 842, 790)):
+            bag.alpha_composite(get(name), (x, title - 42 + y))
+        squares(bag, 1200, 5)
+        stash = panel(1580)
+        stash.alpha_composite(get("stashtabbg").crop((0, 0, wide, 1580 - title)), (0, title))
+        squares(stash, 292, 12)
+        for name, image in (("bag", bag), ("stash", stash)):
+            image.convert("RGB").save(out / f"{name}.webp", "WEBP", quality=84, method=5)
+        get("stashtablabeltexture").crop((0, 0, 1237, 63)).convert("RGB").resize((618, 32), Image.LANCZOS).save(out / "tab.webp", "WEBP", quality=84)
+        for short, k in HEADS.items():
+            for side in ("left", "middle", "right"):
+                image = get(f"itemsheader{k}{side}")
+                image.crop(image.getbbox()).save(out / f"{short}-{side}.webp", "WEBP", quality=88)
+    size = sum(f.stat().st_size for f in out.glob("*.webp"))
+    print(f"wrote {len(list(out.glob('*.webp')))} pictures, {size / 1e6:.1f} MB, to {paths.shown(out)}. Publish them with the app: projects/app/gather.py")
+
+
+# ---------------------------------------------------------------- commands
+def show(run: dict) -> None:
+    for a in run["acts"]:
+        mine = [t for t in run["things"] if t["act"] == a["act"] and t["kind"] != "currency"]
+        print(f"Act {a['act']}, level {a['from']} to {a['to']}: take out {len(mine)}, at least {a['room']} of {BAG[0] * BAG[1]} inventory squares free")
+        for level in sorted({t["level"] for t in mine}):
+            print(f"  {level:>3}  " + ", ".join(t["name"] + (f" (in {t['skill']})" if t["kind"] == "support" else "") for t in mine if t["level"] == level))
+    left = [t["name"] for t in run["things"] if not t["owned"]]
+    print(f"{len(run['things'])} things on {len(run['tabs'])} tab{'s' if len(run['tabs']) > 1 else ''}, {len(left)} not marked as owned" + ("" if run["settled"] else ". The plan isn't settled yet"))
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="do", required=True)
+    page = sub.add_parser("page", help="check a list and write the tab's data")
+    page.add_argument("kit", type=Path)
+    page.add_argument("--dry", action="store_true", help="write nothing")
+    sub.add_parser("art", help="fetch and pack the pictures of the panels").add_argument("--from", dest="have", type=Path, help="a folder that has the client's files already")
+    a = p.parse_args()
+    if a.do == "art":
+        write_art(a.have)
+        return 0
+    run = plan(json.loads(a.kit.read_text(encoding="utf-8")), Known(), stack_sizes())
+    show(run)
+    if not a.dry:
+        run["pictures"] = pictures({t["art"] for t in run["things"]} | {s for t in run["things"] for s in t.get("sockets", [])})
+        file = folder() / "run.json"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps(run, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        print(f"wrote {paths.shown(file)}, {file.stat().st_size / 1e3:.0f} KB")
+    return 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())
