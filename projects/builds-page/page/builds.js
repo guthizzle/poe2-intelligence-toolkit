@@ -307,8 +307,7 @@ async function route(parts = []) {
   route_ = parts; full(false); const mine = ++asked, late = () => mine !== asked;
   if (tipAt) tip.hidePopover();
   try {
-    if (!index) { main.innerHTML = '<div class="skeleton" style="height:320px" aria-label="Loading your builds"></div>'; }
-    await load(); if (late()) return;
+    if (!index) { main.innerHTML = '<div class="skeleton" style="height:320px" aria-label="Loading your builds"></div>'; await load(); if (late()) return; } // once read, the list is drawn at once, so that Back finds its place in it
     const [id, t, n] = parts;
     if (!id) { view = 'list'; B = null; return list(); }
     if (id === 'compare') { view = 'compare'; B = null; const picks = await compare(parts.slice(1)); if (!late()) { chosen = picks.map(p => p.key); store.set('compare', chosen); compared(picks); } return; }

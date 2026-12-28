@@ -49,6 +49,7 @@ function app(files) {
   for (const i of [0, 1]) await page.locator("[data-compare]").nth(i).click();
   await page.click("[data-open-compare]"); await page.waitForSelector(".b-cmp"); assert.equal(await page.evaluate(() => location.hash), "#builds--compare--strong.1--weak.0"); assert.ok(await wide() <= 0);
   await page.goBack(); await page.waitForSelector(".b-row"); pass("two builds side by side, and back");
+  assert.ok(await page.evaluate(() => { view.route(["strong"]); view.route([]); return !!document.querySelector(".b-row"); }), "Back draws the list at once, so the app can scroll to where it was");
   await page.click("[data-clear]"); await page.click(".b-name a"); await page.waitForSelector(".b-big"); assert.match(await page.textContent(".b-big"), /25\.0M.*41\.0k.*11 m\/s/s);
   assert.match(await page.textContent(".b-play"), /Hold it\..*Palm.*HOLD/s); await page.click(".b-skill"); assert.match(await page.textContent("#b-tip"), /HOLD.*Palm.*Deals 6.*Heft.*30% more/s); await page.click("#b-tip > button"); pass("how it plays, and a skill opened from the list");
   await page.locator(".b-tabs a", { hasText: "Numbers" }).click(); await page.click("#b-pane [data-get=code]"); assert.match(await page.waitForFunction(() => window.copied).then(h => h.jsonValue()), /^[\w-]+$/); await page.locator("[data-get=save]").nth(1).click(); assert.deepEqual(await page.waitForFunction(() => window.saved).then(h => h.jsonValue()), { filename: "Palm.build", data: "{}" }); pass("a build's files, copied and saved");
