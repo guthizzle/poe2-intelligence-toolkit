@@ -15,7 +15,7 @@
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
 | `python tools/my_listings.py show\|item` | What the owner has for sale and asks, copied in game by them. `show --crafts`: what they made, its cost and what it sold for | As old as their last check. "unseen" and "check" aren't sold, and a cost is known only if they gave it. Look-alike items count as one |
 | `python tools/sold.py show` | What the owner's rares really sold for, beside what like ones asked then | Only their own sales, of kinds that saved listings cover |
-| `python tools/money.py` | How fast the owner's items sell, sales per day, the mirror's price | Sales, not profit |
+| `python tools/money.py` | How fast the owner's items sell, the mirror's price | Not profit |
 | `python tools/ledger.py value` | Ranking upgrades by gain per price | Only rows with a price |
 
 ## Rules
@@ -33,7 +33,7 @@
 ## Pricing an item to sell
 
 - **Start with `python tools/item_value.py <the copied item>`**, for every rare; a price job doesn't finish without it. It gives one
-  estimate with a range, and a table of factors: what each suggests, what it rests on, how far to trust it.
+  estimate with a range, and a table of factors: what each suggests, rests on and how far to trust it.
 - **A cheap item can be worth buying for one line** (owner, 2026-12-25): crafters buy a ring, amulet or belt with a near-perfect roll of the
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
   is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search. Its estimate leaves that buyer out.
@@ -44,7 +44,7 @@
 - "TOO ROUGH TO LIST BY" means what it says: get the one search it prints (about 7 requests) through the trade service before listing.
   A sweep of the market leaves 30 of the 200 requests free for this.
 - After any search, `listings.py add` its file at once. Listings that aren't added can't be used by anyone.
-- An estimate is what similar items ask. "To sell quickly" is what the owner's own sales fetched of such estimates: list there when it
+- It is what similar ones ask. "To sell quickly" is what the owner's own sales fetched of such estimates: list there when it
   should go within hours. Only items that sold are counted, and many were priced low on purpose, so it leans low.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. An item sold without that: add its copied
   text with the price and time. Never add one because its listing vanished.
@@ -54,9 +54,9 @@
   shows it as it is. Bring both sides to 20% before comparing (weapon physical and armour x1.2 from 0%), and never advise
   adding quality to sell for more. Caster weapons don't change.
 - Compare like for like: search for the item's own strongest lines. The cheapest ten of a broad search are mostly weaker
-  items, so never undercut them blindly. An unfinished item that can still be crafted isn't the match of a finished one, and a
-  sanctified or corrupted one can't be improved any more.
-- Fewer than three true matches: start near the top of the likely range and give steps down. Never cut a price hard on a guess.
+  items, so never undercut them blindly. An item that can still be crafted doesn't match a finished one, and a
+  sanctified or corrupted one can't be improved.
+- Under three true matches: start near the top of the likely range, with steps down. Never cut a price hard on a guess.
 - Give each price with its matches and how sure it is. Asks don't show how fast something sells.
 
 ## After every read of the owner's own listings
