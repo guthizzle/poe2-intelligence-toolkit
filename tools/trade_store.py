@@ -27,8 +27,9 @@ SCHEMA = 2  # 2: the site's counts are kept per kind of request
 HOUR = 3600
 WINDOW = 6 * HOUR
 SHARE = 200  # requests in 6 hours for the toolkit, until the owner sets another number with `limit`
-PACE = [(10, 3), (60, 8), (300, 12)]  # (seconds, our most requests)
+PACE = 12  # requests in 5 minutes, until the owner sets another number with `limit --pace`; see `_spacing`
 SITE_STOP = 0.6  # wait while the site's own long count, the owner's searches included, is over this share of its limit
+MOST_PACE = 36  # the highest pace an owner can set
 TOTAL = 360  # requests in 6 hours with the owner's own in this browser, until `limit` says otherwise
 VISIT = 600  # seconds a visit to the trade page may take before it counts as lost
 PAUSE = 1800  # seconds an allowance the owner trusted with it waits after a visit whose count is missing, then goes on
@@ -191,26 +192,34 @@ class Store:
         x = db.execute("SELECT value FROM meta WHERE key='visits_until'").fetchone()
         return float(x[0]) if x and float(x[0]) > self.now() else 0.0
 
-    def limit(self, share: int, total: int, said: str, until: float | None = None) -> None:
-        """The owner's own numbers for 6 hours: the toolkit's share, and the total with what they do themselves. With `until` they
-        hold for that long only, over the lasting ones. The pace, the site's own counts and every stop stay as they are."""
+    def limit(self, share: int, total: int, said: str, until: float | None = None, pace: int | None = None) -> None:
+        """The owner's own numbers for 6 hours: the toolkit's share, and the total with what they do themselves. `pace` is the most
+        requests in 5 minutes; without it the pace in force is kept. With `until` they hold for that long only, over the lasting
+        ones. The site's own counts and every stop stay as they are."""
         with self._write() as db:
             self._need(said, "the owner's words")
             if not 0 < share <= total:
                 raise Refused("the total can't be under the toolkit's share, and both are more than 0")
             if until is not None and until <= self.now():
                 raise Refused("that end is in the past")
-            value = json.dumps({"share": share, "total": total, "until": until, "said": f"{clock(self.now())}: {said}"})
+            if pace is not None and not 0 < pace <= MOST_PACE:
+                raise Refused(f"the pace is 1 to {MOST_PACE} requests in 5 minutes: 60% of the 60 searches the site allows")
+            value = json.dumps({"share": share, "total": total, "pace": pace or self._limits(db)[2], "until": until, "said": f"{clock(self.now())}: {said}"})
             db.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", ("limit" if until is None else "limit_for_now", value))
 
-    def _limits(self, db) -> tuple[int, int]:
-        """(the toolkit's share, the total) of 6 hours at this moment."""
+    def _limits(self, db) -> tuple[int, int, int]:
+        """(the toolkit's share of 6 hours, the total of 6 hours, the most in 5 minutes) at this moment."""
         for name in ("limit_for_now", "limit"):
             row = db.execute("SELECT value FROM meta WHERE key=?", (name,)).fetchone()
             x = json.loads(row[0]) if row else None
             if x and (x["until"] is None or x["until"] > self.now()):
-                return x["share"], x["total"]
-        return SHARE, TOTAL
+                return x["share"], x["total"], x.get("pace", PACE)
+        return SHARE, TOTAL, PACE
+
+    @staticmethod
+    def _spacing(pace: int) -> list[tuple[int, int]]:
+        """(seconds, our most requests), before another visit starts."""
+        return [(10, 3), (60, max(8, pace * 2 // 5)), (300, pace)]
 
     def allow(self, name: str, cap: int | None, said: str, locked: bool = False) -> None:
         """A new permission to search. An existing one can't be raised: that would be a new decision by the owner."""
@@ -389,8 +398,8 @@ class Store:
 
     def _pace(self, db) -> float:
         """Seconds until one more request keeps every limit; 0 if it does now."""
-        now, wait, (share, total) = self.now(), 0.0, self._limits(db)
-        for seconds, most, source in [*((s, m, "toolkit") for s, m in PACE), (WINDOW, share, "toolkit"), (WINDOW, total, None)]:
+        now, wait, (share, total, pace) = self.now(), 0.0, self._limits(db)
+        for seconds, most, source in [*((s, m, "toolkit") for s, m in self._spacing(pace)), (WINDOW, share, "toolkit"), (WINDOW, total, None)]:
             q = "SELECT at FROM request WHERE at>? AND kind!='page'" + (" AND source='toolkit'" if source else "") + " ORDER BY at DESC LIMIT 1 OFFSET ?"
             full = db.execute(q, (now - seconds, most - 1)).fetchone()
             if full:
@@ -465,13 +474,13 @@ class Store:
         """The whole budget, for people and for tools."""
         with self._write() as db:
             now, stops = self.now(), self._stops(db)
-            used, reserved, (share, total) = self._used(db), self._reserved(db), self._limits(db)
+            used, reserved, (share, total, pace) = self._used(db), self._reserved(db), self._limits(db)
             locked = [s["until"] for s in stops if s["until"] and s["until"] > now]
             free = 0 if locked else max(0, share - used - reserved)
             rows = lambda q, *a: [dict(x) for x in db.execute(q, a)]
             return {
                 "time": clock(now), "visits_until": clock(self._visits_until(db)) if self._visits_until(db) else "",
-                "limit": share, "total_limit": total, "used": used, "booked": reserved, "free": free, "free_from": clock(max(locked)) if locked else "",
+                "limit": share, "total_limit": total, "pace": pace, "used": used, "booked": reserved, "free": free, "free_from": clock(max(locked)) if locked else "",
                 "can_send": not stops, "stops": [{"at": clock(s["at"]), "why": self._say(s)} for s in stops],
                 "outside": self._used(db, source="outside"),
                 "site": [{"policy": x["policy"], "period": x["period"], "used": x["used"], "most": x["most"], "at": clock(x["at"])} for x in db.execute("SELECT * FROM site ORDER BY policy, period")],

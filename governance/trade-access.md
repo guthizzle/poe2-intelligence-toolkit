@@ -25,6 +25,7 @@ visit starts. No sign-in, cookie, seller name or buyer name is stored.
 - 200 requests in any 6 hours for all threads and runs together, and 360 with the owner's own in that browser. The owner can set
   other numbers with `limit`, for good or until a time (decision 0037); `status` shows the ones in force.
 - A visit starts only if fewer than 3 were made in 10 seconds, 8 in a minute and 12 in 5 minutes. One visit at a time.
+  `limit --pace` sets another number for 5 minutes, at most 36, and the one for a minute with it (two fifths, at least 8).
 - The site states its own limits in every reply, separately for searching, reading listings and sales (R-0646). Visits stop at
   60% of a long one. They include the owner's searches in any browser on the same connection.
 - An allowance is a purse the owner opens with `allow`: an optional lifetime cap, `--locked` until released.

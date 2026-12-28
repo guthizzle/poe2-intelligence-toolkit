@@ -15,7 +15,9 @@ owner asked to lift our limit for one run and to raise the normal one substantia
 
 - `limit <requests> --total <requests>` keeps the owner's numbers in the ledger, with their words. With `--until` they hold for that long
   and the lasting ones come back by themselves. A new installation starts at 200 and 360.
-- The pace between visits, the stop at 60% of the site's own long counts, the allowances and every other stop stay as they are.
+- `--pace` sets the most requests in 5 minutes, 12 unless the owner says otherwise and never over 36, which is 60% of the 60
+  searches the site allows. It is what decides how fast a run goes: a search costs 5 to 10 requests.
+- The stop at 60% of the site's own long counts, the allowances and every other stop stay as they are.
 
 ## Alternatives
 
