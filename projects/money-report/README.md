@@ -4,7 +4,7 @@ Id: `P-money-report` · Status: active
 
 ## Goal
 
-One page in the owner's app that says how far they are from a Mirror of Kalandra, what they sell per day, which kinds of item sell fast and whether the time of day matters.
+One page in the owner's app that says how far they are from a Mirror of Kalandra, what they sell per day, which kinds of item sell fast, how far off our own price estimates are and whether the time of day matters.
 
 ## Layout
 
@@ -26,6 +26,7 @@ owner's listings, so nothing has to be started by hand.
 | Mirror price | The official exchange feed, one hour in six |
 | Sold per day | Every sale the sales page gave, chaos and exalted at that day's rate. The start page counts them at today's |
 | What sells fast | The owner's own listings, joined to their sales by listing id, over two weeks. A listing counts once it sold or was up for a day |
+| How far off our prices are | `sales/price-error.json`, from the pricing model against the owner's own sales: sold within a day supports a price, up for longer means it was too high. Its layout is at the top of `app/money.js`. Without the file the page leaves this part out |
 | Time of day | Sales for each hour that items were on sale. A time is only named when chance alone would give such a difference less than once in a hundred |
 
 ## Limits
