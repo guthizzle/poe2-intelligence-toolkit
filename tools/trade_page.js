@@ -51,10 +51,13 @@ const search = async () => {
     await wait(3000);
     if (!listed()?.classList.contains("sorted-desc")) throw new Error("the page did not sort by newest");
   }
-  for (let n = -1; rows().length < TAKE && rows().length > n;) {
-    n = rows().length;
+  if (!rows().length && /No results found/.test(document.querySelector(".results")?.innerText)) return { total: 0, listings: [] };
+  for (let n = rows().length, idle = 0; n < TAKE && idle < 8;) { // the next ten can take seconds to appear
     window.scrollTo(0, document.body.scrollHeight);
-    await wait(2500);
+    await wait(1000);
+    idle = rows().length > n ? 0 : idle + 1;
+    n = rows().length;
+    if (idle % 3 === 2) window.scrollBy(0, -900); // the page loads more when its end comes into view again
   }
   window.scrollTo(0, 0);
   const [, some, all] = document.body.innerText.match(/Showing ([\d,+]+) results?(?: \(([\d,]+))?/) || [];
