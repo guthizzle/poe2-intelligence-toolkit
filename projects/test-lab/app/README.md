@@ -18,10 +18,11 @@ game, one light timer.
 
 ## Recording items with Ctrl+C
 
-The standard way for the owner to give us items (their request, 2026-12-28): gear, gems, currency, crafts. They press Run on the page,
+The standard way for the owner to give us items (their request, 2026-12-28): gear, gems, currency, crafts. They open Record items in the companion app
+(`page/recorder.js`, a part any view can hold: `Recorder.mount`), press Run,
 press Ctrl+C on each item in game, and press Save. No screenshots, no pasting.
 
-- **Ask for a list:** write a document `lists/<id>` in the page's store (`db_write`; id in a-z, 0-9 and dashes):
+- **Ask for a list:** write a document `lists/<id>` in the companion app's store (`db_write`; id in a-z, 0-9 and dashes):
   `{"title": "Twink gear", "why": "what to copy, in one line", "asked": "<ISO time>"}`. It shows at once, no publish needed.
 - **Read it:** `db_list` on `lists`. After Save the document also has `savedAt` and `items: [{at, text}]`, in the order copied;
   `text` is exactly what the game put on the clipboard. The owner can also start a list of their own (`own-<number>`).

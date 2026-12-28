@@ -73,6 +73,7 @@ SUITES = [
     ("wombgifts tab", "browser", "lines", "projects/wombgift-planner/tests/test_wombgift_planner.py"),
     ("database section", "browser", "lines", "projects/database-viewer/tests/test_database_viewer.py"),
     ("companion app", "browser", "lines", "projects/app/tests/test_app_page.py"),
+    ("item recorder", "browser", "lines", "projects/test-lab/tests/test_recorder_page.py"),
     ("upgrade ranking", "quick", "unittest", "tools/tests/test_ledger_value.py"),
     ("first-run setup", "quick", "unittest", "tools/tests/test_setup.py"),
     ("data commands", "quick", "unittest", "tools/tests/test_get.py"),

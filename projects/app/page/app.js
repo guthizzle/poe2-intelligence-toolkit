@@ -103,9 +103,9 @@ const lent = name => ({ ...ctx, read: (path, fresh, mark) => read(path, fresh, m
 
 // --- what can be opened ---
 const page = id => menu.pages.find(p => p.id === id);
-const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["campaign", "Campaign", "chest"], ["money", "Money", "coins"], ["wombgifts", "Wombgifts", "tree"], ["atlas", "Atlas", "map"], ["tests", "Questions", "help"], ["guides", "Guides", "book"], ["data", "Database", "data"]];
+const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["campaign", "Campaign", "chest"], ["record", "Record items", "list"], ["money", "Money", "coins"], ["wombgifts", "Wombgifts", "tree"], ["atlas", "Atlas", "map"], ["tests", "Questions", "help"], ["guides", "Guides", "book"], ["data", "Database", "data"]];
 const FEW = 4; // so many sections stand in a phone's bottom bar; the others are behind its More button
-const there = id => Views[id] || !["listings", "money", "wombgifts", "atlas", "campaign", "data"].includes(id); // Listings is inside the craft page until it has a view here
+const there = id => Views[id] || !["listings", "money", "wombgifts", "atlas", "campaign", "data", "record"].includes(id); // Listings is inside the craft page until it has a view here
 const tile = p => `<article class="card tile">${icon(p.icon)}<a href="${href("guide", p.id)}">${esc(p.title)}</a><button class="btn icon" data-pin="${esc(p.id)}" aria-pressed="${prefs.pins.includes(p.id)}" aria-label="Pin ${esc(p.title)}" title="Pin to the menu">${icon("pin")}</button><p>${esc(p.blurb)}<small>${p.updated ? "Updated " + esc(day(p.updated)) : ""}${p.note ? `. ${esc(p.note)}` : ""}</small></p></article>`;
 
 Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null }; const bad = {}; // bad: the files that couldn’t be read

@@ -5,6 +5,7 @@
 | [README.md](README.md) | Goal, data channels, the owner's one-time setup, tools, what was checked on real data |
 | [refs.md](refs.md) | Library pages relied on |
 | [app/README.md](app/README.md) | The test pool app the owner runs: keys, test file format, result folder, how to update their PC |
+| `app/page/recorder.js`, `recorder.css` | The item recorder as a part of the companion app: Run, Ctrl+C, Save |
 | `app/TestPool.cs`, `app/PoE2 Test Pool.cmd` | The app (one C# file) and its double-click launcher, which builds it |
 | `app/page/index.html`, `app/page/build.py` | The artifact version of the app (phone list, Start on the PC) and the script that packs it for publishing |
 | `app/pool/T*.txt` | One file per pending test: the steps the app gives |

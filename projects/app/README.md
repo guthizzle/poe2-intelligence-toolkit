@@ -11,12 +11,13 @@ menu without a change to its code.
 
 | File | What it is |
 |---|---|
-| `page/index.html`, `app.js` | The shell: menu, addresses, search (Ctrl+K), pins, the start page, the guides. A private Claude artifact with the capabilities `files` (the project that holds the private folder), `db` (owner only) and `ui` |
+| `page/index.html`, `app.js` | The shell: menu, addresses, search (Ctrl+K), pins, the start page, the guides. A private Claude artifact with the capabilities `files` (the project that holds the private folder), `db` (owner only), `ui`, `downloads` and `desktop` |
 | `page/first.js` | What is painted before anything else: the picked colours, the menu, and the asked page as grey shapes (`Bones`). See "While a page loads" |
 | `page/hanken.woff2` | The app's font, Hanken Grotesk (OFL, `licenses/`), so that no other site is asked for it |
 | `gather.py` | Collects the files to publish, the passive tree's art too (`tree/`, from `python tools/tree_art.py`, `atlas/`, from `python tools/atlas_trees.py`, and `campaign/`, from `python tools/campaign_kit.py art`); `--without` leaves a view out and shows its stand-in |
 | `page/tests.js`, `tests.css` | The Questions tab, `Views.tests`: what only the owner can answer, one question at a time, tests to record, and what came of both. It reads `tests/questions.json` and `tests/tests.json` in the private folder, written only by `python tools/owner_questions.py` and `python tools/owner_tests.py` |
 | `page/app.css` | The shared look, "plain graphite": variables for every colour, corner and font, bare elements, shared classes. A view takes its colours only from here, item rarity (`--i-rare`) and the ground behind game art (`--pit`, `--slot`, `--frame`) included. `color-scheme:dark` on a block turns the variables in it dark |
+| [test-lab](../test-lab/app/README.md)'s `recorder.js`, `recorder.css` | Record items, `Views.record`, and `Recorder.mount(el, ctx, {id, title, why})` for one list inside another view. It uses the capability `desktop` (installed app on the PC, permission `full-access`, asked once per published version) and `lists/<id>` in the store. A new version that loads while the owner records stops the recorder: the items are kept and it goes on, or offers to |
 | `page/skins/` | Styles that dress a page made on its own in the app's look. `common.css` first, then one per page. Copied to `app/pages/` in the private folder, where the app reads them |
 | `tests/` | `test_app_page.py` runs `test_page.js`: the app in Chromium with made-up files |
 | [refs.md](refs.md) | Library pages used |

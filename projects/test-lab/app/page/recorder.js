@@ -1,0 +1,137 @@
+/* The item recorder as a part any page of the companion app can hold: press Run, press Ctrl+C on items in the game, press Save.
+   Recorder.mount(el, ctx, { id, title, why }) draws one list in el. Without the third argument it draws every list and a field for a new one.
+   A list is a document in the app's store: lists/<id> = { title, why, asked, savedAt, items: [{ at, text }] }; savedAt and items come with Save, text is what the game copied.
+   An agent asks for a list by writing the document without them. On the PC (the app installed from the Claude desktop app) this starts TestPool.exe --items, which has
+   no window and writes lists\<id>.txt in "PoE2 recorder" in the user's folder at every copy, so nothing is lost without Save. app/README.md, "Recording items with Ctrl+C". */
+window.Recorder = (() => {
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const button = (text, cls, press) => { const b = el("button", text, "btn " + cls); b.type = "button"; b.onclick = press; return b; };
+const count = n => n === 1 ? "1 item" : n + " items", when = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+// "Item Class: Boots / Rarity: Unique / Name / Base" as "Name, Base"
+const nameOf = text => text.split(/^-{4,}\s*$/m)[0].split("\n").map(l => l.trim()).filter(l => l && !/^(Item Class|Rarity):/.test(l)).join(", ") || "Unnamed item";
+const rarity = text => ({ Magic: "i-magic", Rare: "i-rare", Unique: "i-unique" })[text.match(/^Rarity: (\w+)/m)?.[1]] || "";
+const boxes = new Set(); // where it is drawn: { el, only }
+let lists = null, drafts = {}, now = null, busy = false, note = "", desktop, db = null, home = "", offer = "", begun = false;
+
+function draw() { for (const b of boxes) paint(b); }
+function paint({ el: box, only }) {
+  const typed = box.querySelector("input")?.value || "", focused = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT", top = box.querySelector("ol")?.scrollTop;
+  box.replaceChildren();
+  if (note) { const p = el("p", note, "rec-note"); p.setAttribute("role", "status"); box.append(p); }
+  if (now && (!only || only.id === now.id)) box.append(panel());
+  if (!lists) { box.append(el("div", null, "skeleton")); return; }
+  const on = !!desktop?.fs, own = Object.fromEntries(Object.entries(drafts).filter(([id]) => !lists[id]));
+  const all = only ? [[only.id, { ...only, ...own[only.id], ...lists[only.id] }]] : Object.entries({ ...own, ...lists }).sort(([, a], [, b]) => (!!a.savedAt - !!b.savedAt) || String(b.savedAt || b.asked || "").localeCompare(String(a.savedAt || a.asked || "")));
+  for (const [id, l] of all) if (id !== now?.id) box.append(row(id, l, on));
+  if (!only && on && !now) {
+    const f = el("form", null, "rec-row"), i = el("input"), go = button("Run", "main", null); go.type = "submit"; go.disabled = busy;
+    i.maxLength = 80; i.placeholder = "Something else, e.g. my rings"; i.setAttribute("aria-label", "Name for another list of items"); i.value = typed; f.append(i, go); box.append(f); if (focused) i.focus();
+    f.onsubmit = e => { e.preventDefault(); const t = new Date(), name = i.value.replace(/["\\]/g, "").trim() || "Items, " + when(t.toISOString()); i.value = ""; record("own-" + t.getTime(), name); };
+  }
+  if (desktop !== undefined && !on) box.append(setup());
+  if (top) { const o = box.querySelector("ol"); if (o) o.scrollTop = top; }
+}
+function row(id, l, on) {
+  const r = el("div", null, "rec-row"), text = el("div"), two = el("div", null, "rec-two"), left = drafts[id]?.items.length;
+  text.append(el("b", l.title || id)); if (l.why) text.append(el("small", l.why));
+  if (l.savedAt) text.append(el("small", count(l.items?.length || 0) + " saved " + when(l.savedAt))); if (left) text.append(el("small", count(left) + " kept, not saved yet"));
+  r.append(text); if (!on) return r;
+  if (left) two.append(button("Save", "", () => saveOnly(id)));
+  two.append(button(left ? "Carry on" : l.savedAt ? "Run again" : "Run", "main", () => record(id, l.title || id)));
+  for (const b of two.children) b.disabled = busy; r.append(two); return r;
+}
+function panel() {
+  const p = el("section", null, "card rec-now"), ol = el("ol"), ends = el("div", null, "rec-two"), save = button("Save", "main", () => finish(true)), stop = button("Stop for now", "", () => finish(false));
+  for (const i of [...now.items].reverse()) { const li = el("li"), x = button("Remove", "", () => now?.p.stdin.write("drop " + i.at + "\n").catch(oops)); x.setAttribute("aria-label", "Remove " + nameOf(i.text)); li.append(el("span", nameOf(i.text), rarity(i.text)), x); ol.append(li); }
+  save.disabled = stop.disabled = !!now.end; if (!now.items.length) save.disabled = true; ends.append(stop, save);
+  p.append(el("h2", "Recording: " + now.title), el("p", count(now.items.length) + ". " + now.note, "dim"), ol, ends); return p;
+}
+// Not in the installed app: how to get there.
+function setup() {
+  const d = el("div", null, "rec-row"); const text = el("div"); d.append(text);
+  if (offer === "available") { text.append(el("b", "Install the companion on this PC to record"), el("small", "Recording has to hear Ctrl+C from the game, which only an installed app can.")); d.append(button("Install", "main", () => ask("request"))); }
+  else if (offer === "installed" && desktop.install.open) { text.append(el("b", "Recording works in the installed app")); d.append(button("Open it", "main", () => ask("open"))); }
+  else text.append(el("b", "Recording works on your PC"), el("small", "Open this page in the Claude app on your PC and choose Install as app."));
+  return d;
+}
+const ask = what => desktop.install[what]().then(s => { if (s !== "opened" && s !== "cancelled") offer = s; draw(); }, oops);
+
+// ---- on the PC
+const at = (...p) => [home, ...p].join("\\"), fs = () => desktop.fs;
+const place = async () => { home ||= (await desktop.os.homedir()) + "\\PoE2 recorder"; };
+async function build() {
+  await fs().mkdir(at("lists"), { recursive: true });
+  const got = await fetch("recorder.txt"); if (!got.ok) throw new Error("the recorder could not be loaded. Reload the page."); const source = await got.text();
+  if (await fs().readFile(at("TestPool.cs"), "utf8").catch(() => null) !== source) await fs().writeFile(at("TestPool.cs"), source, "utf8");
+  const time = p => fs().stat(p).then(s => s.mtimeMs, () => 0); if (await time(at("TestPool.exe")) > await time(at("TestPool.cs"))) return;
+  let csc = "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"; if (!await fs().exists(csc)) csc = csc.replace("Framework64", "Framework");
+  const p = desktop.childProcess.spawn(csc, ["/nologo", "/target:winexe", "/optimize+", "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/out:TestPool.exe", "TestPool.cs"], { cwd: home });
+  let out = ""; p.stdout.on("data", c => out += c); p.stderr.on("data", c => out += c);
+  if (await new Promise((ok, no) => { p.on("exit", ok); p.on("error", no); }) !== 0) throw new Error("the recorder did not build. " + out);
+}
+// A list's file (TestPool.cs, ItemList): its title, "# saved <time>" once saved, and the items.
+function readList(text) {
+  const [head, ...parts] = text.replace(/\r\n/g, "\n").split(/^=== /m);
+  return { title: head.match(/^# title (.+)$/m)?.[1].trim(), savedAt: head.match(/^# saved (.+)$/m)?.[1].trim(), items: parts.map(p => { const cut = p.indexOf("\n"); return { at: p.slice(0, cut).trim(), text: p.slice(cut + 1).trim() }; }) };
+}
+const listFile = id => fs().readFile(at("lists", id + ".txt"), "utf8").catch(e => { if (/^ENOENT/.test(e.message)) return ""; throw e; });
+// Saved lists go to the store, where agents read them. The files stay: what couldn't be sent goes when the app opens next.
+async function sendLists() {
+  const kept = {};
+  for (const f of await fs().readdir(at("lists")).catch(() => [])) {
+    const id = f.isFile && f.name.match(/^([a-z0-9-]{1,60})\.txt$/)?.[1]; if (!id) continue;
+    const { title = id, savedAt, items } = readList(await listFile(id));
+    if (!savedAt) { if (items.length) kept[id] = { title, items }; continue; }
+    if (lists?.[id]?.savedAt === savedAt) continue;
+    if (!db) throw new Error("the items are saved on this PC, but Claude can't see them yet. Open the app again when you are online.");
+    const doc = db.doc("lists/" + id), old = await doc.get(), next = { ...(old.exists ? old.data() : {}), title, items, savedAt };
+    await doc.set(next); lists = { ...lists, [id]: next };
+  }
+  drafts = kept;
+}
+async function save(id) {
+  const text = (await listFile(id)).replace(/^# saved .*\n/m, "");
+  await fs().writeFile(at("lists", id + ".txt"), text.replace(/^# title .*\n/, line => line + "# saved " + new Date().toISOString() + "\n"), "utf8");
+  await sendLists(); note = "Saved. Claude has " + count(lists[id].items.length) + ".";
+}
+function oops(e) { note = /^EPERM/.test(e.message) ? "This app needs permission to run the recorder. Allow it when Claude asks, or turn it on in the app's permissions." : "That didn't work: " + e.message; draw(); }
+async function saveOnly(id) { if (busy) return; busy = true; draw(); try { await save(id); } catch (e) { oops(e); } busy = false; draw(); }
+const running = { get() { try { return JSON.parse(sessionStorage.getItem("rec-now")); } catch { return null; } }, set(v) { try { v ? sessionStorage.setItem("rec-now", JSON.stringify(v)) : sessionStorage.removeItem("rec-now"); } catch {} } };
+async function record(id, title) {
+  if (busy) return; busy = true; note = "Getting ready."; draw();
+  try {
+    await place(); await build();
+    const p = desktop.childProcess.spawn(at("TestPool.exe"), ["--items", id, "--title", title], { cwd: home });
+    const me = { id, title, p, items: readList(await listFile(id)).items, note: "Go to the game and press Ctrl+C on each item." };
+    me.over = new Promise((ok, no) => { p.on("exit", ok); p.on("error", no); });
+    const said = { added: () => "Added " + nameOf(me.items.at(-1)?.text || "") + ".", again: () => "That one is already on the list.", removed: () => "Removed." };
+    let rest = "", turn = Promise.resolve();
+    p.stdout.on("data", chunk => { const lines = (rest + chunk).split(/\r?\n/); rest = lines.pop();
+      for (const line of lines) turn = turn.then(async () => { const trouble = line.match(/^trouble (.*)/)?.[1]; if (!trouble && !said[line]) return;
+        me.items = readList(await listFile(id)).items; me.note = trouble ? "That could not be saved: " + trouble : said[line](); if (now === me) draw(); }).catch(console.error); });
+    now = me; note = ""; running.set({ id, title }); draw();
+    const code = await me.over; await turn; now = null; running.set(null);
+    if (me.end === "save") { note = "Sending the items to Claude."; draw(); await save(id); }
+    else { await sendLists(); note = code === 2 ? "The recorder is already running in the test pool app. Close that, then press Run again." : me.end ? "Stopped. Your items are kept: press Carry on, or Save." : code === 0 || drafts[id] ? "The recorder stopped. Your items are kept: press Carry on, or Save." : "The recorder could not start."; }
+  } catch (e) { now = null; running.set(null); oops(e); }
+  busy = false; draw();
+}
+function finish(keep) { if (!now || now.end) return; now.end = keep ? "save" : "stop"; const p = now.p; draw(); p.stdin.end().catch(() => p.kill()).catch(oops); setTimeout(() => { if (now?.p === p) p.kill().catch(() => {}); }, 3000); }
+
+// ---- once per visit
+async function begin(ctx) {
+  const store = ctx.db.then(d => { db = d; if (!db) { lists ||= {}; draw(); return; }
+    return new Promise(ok => db.collection("lists").onSnapshot(s => { lists = Object.fromEntries(s.docs.map(x => [x.id, x.data()])); draw(); ok(); }, e => { console.error(e); lists ||= {}; draw(); ok(); })); });
+  desktop = await window.claude?.use("desktop").catch(() => null) || null;
+  if (!desktop?.fs) { offer = await desktop?.install?.state().catch(() => "") || ""; draw(); return; }
+  draw(); const was = running.get();
+  if (await desktop.permissions.state("full-access").catch(() => "") !== "granted") { if (was) { running.set(null); note = "The app was updated while you were recording. Your items are kept: press Run to carry on."; draw(); } return; }
+  await place(); await store; await sendLists().catch(oops); draw();
+  if (was) record(was.id, was.title); // the app loaded again while it was recording
+}
+return { mount(box, ctx, only) { box.classList.add("rec"); boxes.add({ el: box, only }); draw(); if (!begun) { begun = true; begin(ctx).catch(oops); } } };
+})();
+Views.record = { mount(el, ctx) {
+  const intro = document.createElement("p"), box = document.createElement("div"); intro.className = "dim"; intro.textContent = "Press Run, then Ctrl+C on each item in the game. Every item beeps, with a lower beep for one that is already on the list. Then press Save here.";
+  el.replaceChildren(intro, box); Recorder.mount(box, ctx);
+  return { route() { ctx.title("Record items"); }, search: () => [], home: () => ({}) }; } };
