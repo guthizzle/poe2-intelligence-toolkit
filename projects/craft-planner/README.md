@@ -74,14 +74,16 @@ pattern for the price in it when it isn't the first number), `start` (`rarity` a
 | `id`, `title`, `check`, `why` | Its name, what to look at before the click, the reason |
 | `use`, `omens`, `count`, `also` | The material (`Reveal` for the Well of Souls), omens switched on, how many, other materials it takes |
 | `gives` | For an essence or alloy: part of the line it adds, compared with the game tables |
-| `mark` | The lines a forgemark or Bloodvial marks: a line condition, `n` at most |
+| `mark` | The lines a forgemark or Bloodvial marks: a line condition, `n` at most. `more` `{if, mark}`: others too, on an item that `if` holds for |
+| `hold` | The forgemark is only put on, and the reforge comes with a later forgemark step, which turns every mark at once and pays only for new ones. A marked line reads as `made: "mark"`, and a bone can land again |
+| `first`, `past`, `leave` | `{if, go, not}`: an item that `if` holds for goes to an earlier step first, and `not` is said of the others there. Where that step is passed over to. `[{if, say, go}]`: buttons to leave a step undone |
 | `when`, `skip` | The item is ready for this step (used to place a pasted item); the step isn't needed |
 | `take`, `else`, `gain` | At a reveal: `"damage"`, or line conditions in order; if none fits `"low"` or `"high"` (lowest, highest level) or `"damage"`; the least gain that saves the reroll |
 | `over`, `limit` | A rune that goes over one that is there. `{spent, go, say}`: once that much is spent in all, or since step `since` was first reached, go there instead |
 | `want` | The lines the step is after: the target on its card, and the chance shown first. Without it: the lines named by its `take` or by the outcomes in `next` that go on |
 | `next` | `[{if, say, go}]`, the first that holds. `go`: a step, `again`, `next`, `new` (another base), `done`, `stop`. `miss: true` on an outcome that goes on but isn't what the step is after |
 
-A line condition: `is` (its text with # for numbers), `has`, `min`, `sum`, `tier` (at worst), `level`, `side`, `made` (`roll`, `craft`, `abyss`, `blood`), `locked`,
+A line condition: `is` (its text with # for numbers), `has`, `min`, `sum`, `tier` (at worst), `level`, `side`, `made` (`roll`, `craft`, `abyss`, `blood`, `mark`), `locked`,
 `any`, `all`, `not`. An item condition: `open`, `full`, `rarity`, `damage`, `defence`, `count`, `line`, `last` (what just landed), `lowest`, `score`, `second`, `any`, `all`, `not`,
 or a line it has. `app/sim.js` says each in full above `fits` and `holds`.
 
@@ -108,6 +110,8 @@ page of one item. Every item is a run of its own, so all of the above holds for 
   Where the items differ (the line to mark, sockets, a rune that can stay), the row says so.
 - A copied item finds its row by its own name once it is rare, before that by the lines that were read from it, less what the step takes away (`fits`). Lines entered
   by hand may have other numbers. An item that is none of them is refused, and a new base takes a free place or that of one that has to start over.
+- A step can be for some of them only: a weak line from the bone is marked and gets a second bone (`redo` in a craft of `steps.json`: `{physical, flat, elemental}`, the least
+  that is kept), while the others are listed under it as good enough and wait. An item that was already past that step is sent back to it when its walkthrough learns this.
 - "See it" opens one item's own card, and "Only this one" keeps it there. Undo takes the last action back on every item it changed.
 - Sell: a price for each by the table, which can be changed, and one press lists all of them; one without a price goes to the listings to be priced.
 

@@ -22,14 +22,14 @@ const bare = (item, came) => ({ ...item, mods: item.mods.filter(m => !came.inclu
 function pool(P, g, s, item) {
   const act = S.actOf(item, s), k = S.kindOf(s.use, P), a = aim(g, s), out = { lines: [], total: 0, chance: null, gone: [], fixed: null, mixed: false, side: null }; if (!s.use || S.why(P, item, act)) return out;
   const reveal = k.type === "reveal", odds = reveal ? null : S.odds(P, item, act); if (odds) out.gone = odds.gone;
-  if (FIXED.includes(k.type)) { out.fixed = k.type; out.lines = odds.lines; if (k.type !== "bone" || odds.lines.length) out.chance = 1; return out; }
-  let left = item; if (reveal) left = { ...item, mods: item.mods.filter(m => !m.hidden) }; else if (k.type === "forge") left = { ...item, mods: item.mods.filter((m, i) => !act.marks.includes(i)) };
+  if (FIXED.includes(k.type) || act.hold) { out.fixed = act.hold ? "mark" : k.type; out.lines = odds.lines; if (k.type !== "bone" || odds.lines.length) out.chance = 1; return out; }
+  let left = item; if (reveal) left = { ...item, mods: item.mods.filter(m => !m.hidden) }; else if (k.type === "forge") left = { ...item, mods: item.mods.filter((m, i) => !act.marks.includes(i) && !S.pending(m)) };
   else if (out.gone.length) { left = { ...item, mods: item.mods.filter(m => m !== out.gone[0][0]) }; out.mixed = out.gone[0][1] < 0.999; }
   if (S.RARE.has(k.type)) left = { ...left, rarity: S.RARE.get(k.type) };
   const h = reveal && item.mods.find(m => m.hidden), dark = h ? S.abyss(P, left, h.side, h.lord).map(m => ({ m, w: null, p: 0 })) : [], plain = h ? h.lord && dark.length ? [] : S.free(P, left, h.side, h.floor).map(m => ({ m, w: m.w, p: 0 }))
     : odds.lines.flatMap(l => l.tiers.map(t => ({ m: P.byId[t.id + "/" + l.src], w: P.byId[t.id + "/" + l.src]?.w, p: t.p }))).filter(x => x.m && x.w);
   out.total = plain.reduce((t, x) => t + x.w, 0); if (h) plain.forEach(x => x.p = x.w / out.total); out.side = h ? h.side : null;
-  const more = k.type === "forge" ? { locked: true } : {}, made = h ? "abyss" : "roll", now = worth(left) || 0, many = k.type === "forge" && act.marks.length > 1;
+  const more = k.type === "forge" ? { locked: true } : {}, made = h ? "abyss" : "roll", now = worth(left) || 0, many = k.type === "forge" && act.marks.length + item.mods.filter(S.pending).length > 1;
   const judge = m => { const tries = [0, 0.999999].map(x => S.line(m, () => x, made, more)), ok = l => { const item_ = { ...left, mods: [...left.mods, l] }; return hit(a, { came: [l], item: item_, bare: left }, S.branch(g, s, item_, [l])); };
     const ends = tries.map(ok); if (ends[0] === ends[1]) return +ends[0]; const rng = dice(7); let n = 0; for (let i = 0; i < 200; i++) n += ok(S.line(m, rng, made, more)); return n / 200; };
   const rows = new Map(); for (const { m, w, p } of [...plain, ...dark]) { const key = `${m.side}|${m.src}|${m.norm}`, r = rows.get(key) || { text: S.plain(m.text), side: m.side, src: m.src, tiers: [], weight: 0, p: 0 };
