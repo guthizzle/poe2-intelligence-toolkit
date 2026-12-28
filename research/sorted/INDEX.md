@@ -166,3 +166,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0603 | [crafting_bone-loop.md](crafting_bone-loop.md) | crafting | R-0715 | curated | With two fractures on a full side, an alloy or Perfect essence clears a miss; Essence of the Abyss can't. |
 | S-0604 | [crafting_methods.md](crafting_methods.md) | crafting | R-0716 | curated | Ways to clear a missed reveal, sure lord omen results, block-and-mark, three locks, low-level upgrades. |
 | S-0605 | [endgame_genesis-tree-tables.md](endgame_genesis-tree-tables.md) | endgame | R-0717, R-0709 | curated | Shares of each catalyst among 4,345 logged births and of each refined one among 567. |
+| S-0606 | [endgame_temple-crystal-runs.md](endgame_temple-crystal-runs.md) | endgame | R-0718 | curated | Kill the circle for one crystal, three a map with three tablets, area level carries over, one 20 div session. |
