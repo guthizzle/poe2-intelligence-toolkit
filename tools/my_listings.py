@@ -283,6 +283,8 @@ def cmd_check(a) -> None:
 
 
 def cmd_advise(a) -> None:
+    if money(a.price)["amount"] % 1:
+        raise SystemExit(f"{a.price!r}: the game takes only whole numbers, so give it in chaos or exalted (`exchange_feed.py now \"Chaos Orb\"`)")
     page = on_page()
     if not page:
         raise SystemExit("no check on the page yet")
