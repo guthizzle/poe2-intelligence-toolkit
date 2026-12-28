@@ -12,22 +12,24 @@ const fake = mode => {
     window.copy = t => { if (its.some(i => i[1] === t)) return say("again\r\n"); its.push(["t" + its.length + Date.now(), t]); put(); say("add"); say("ed\r\n"); };
     setTimeout(say, 20, "ready\r\n");
     return Object.assign(p, { kill: async () => h.exit(null), stdin: { write: async d => { its.splice(its.findIndex(i => i[0] === d.trim().slice(5)), 1); put(); say("removed\r\n"); }, end: async () => setTimeout(() => h.exit(0), 20) } }); };
+  let allowed = mode === "refused" ? "denied" : "granted";
   const desktop = { fs: { mkdir: async () => {}, exists: async () => true, stat: async k => { if (!(k in F)) throw Error("ENOENT: " + k); return { mtimeMs: k.endsWith("exe") ? 2 : 1 }; }, writeFile: async (k, v) => { F[k] = v; keep(); },
       readFile: async k => { if (k in F) return F[k]; throw Error("ENOENT: " + k); }, readdir: async d => Object.keys(F).filter(k => k.startsWith(d + "\\")).map(k => ({ name: k.slice(d.length + 1), isFile: true })) },
-    os: { homedir: async () => "C:\\u" }, permissions: { state: async () => "granted" }, childProcess: { spawn } };
+    os: { homedir: async () => { if (allowed !== "granted") throw Error("EPERM: no"); return "C:\\u"; } }, permissions: { state: async () => allowed, manage: async () => { allowed = "granted"; } }, childProcess: { spawn } };
   const web = { install: { state: async () => "available", request: async () => "installed" } };
   window.claude = { use: async n => n === "db" ? (mode === "offline" ? null : db) : n === "desktop" ? (mode === "phone" ? web : desktop) : null };
 };
 (async () => {
   const browser = await chromium.launch(), BOOTS = "Item Class: Boots\nRarity: Unique\nSeven-League Step\nRawhide Boots\n--------\n47% speed", JEWEL = "Item Class: Jewels\nRarity: Rare\nDoom <b>Eye</b>\nSapphire";
   try {
-    for (const mode of ["pc", "phone", "offline"]) {
+    for (const mode of ["pc", "phone", "offline", "refused"]) {
       const ctx = await browser.newContext({ viewport: mode === "phone" ? { width: 390, height: 800 } : { width: 1200, height: 800 } }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(4000); p.on("pageerror", e => errors.push(e.message));
       await p.route("**/*", r => { const f = path.join(folder, new URL(r.request().url()).pathname.slice(1) || "index.html"); return fs.existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: "" }); });
       await p.addInitScript(fake, mode); await p.goto("http://app.test/#record");
       const box = p.locator("main .rec"), says = async t => { await box.getByText(t).first().waitFor(); }, press = t => box.getByRole("button", { name: t, exact: true }).first().click();
       await box.getByText(mode === "offline" ? "Press Run" : "Twink gear").first().waitFor().catch(() => {});
       if (mode === "phone") { await says("Install the companion"); assert.equal(await box.getByRole("button", { name: "Run" }).count(), 0); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390)); }
+      else if (mode === "refused") { await press("Run"); await says("won't ask again by itself"); await press("Open permissions"); await says("Allowed. Press Run."); await press("Run"); await says("Recording:"); }
       else {
         await press("Run"); await says("Recording:"); await p.waitForTimeout(60);
         await p.evaluate(([a, b]) => { copy(a); copy(b); copy(a); }, [BOOTS, JEWEL]); await says("2 items. That one is already on the list."); await says("Doom <b>Eye</b>, Sapphire");
@@ -40,7 +42,7 @@ const fake = mode => {
           assert.equal(d.items[0].text, BOOTS); assert.ok(d.savedAt && d.why && d.asked); await says("1 item saved");
         } else { await press("Save"); await says("Claude can't see them yet"); }
       }
-      assert.deepEqual(errors, []); await ctx.close(); console.log("PASS " + { pc: "run, copy, remove, stop, carry on, reload and save", phone: "a phone shows the lists and no Run", offline: "a save without the store stays on the PC" }[mode]);
+      assert.deepEqual(errors, []); await ctx.close(); console.log("PASS " + { pc: "run, copy, remove, stop, carry on, reload and save", phone: "a phone shows the lists and no Run", offline: "a save without the store stays on the PC", refused: "an earlier Don't allow says so and opens the permissions" }[mode]);
     }
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
