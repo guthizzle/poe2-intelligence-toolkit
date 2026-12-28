@@ -49,6 +49,7 @@ function fits(id, { k, r }, item) { const old = r.item, sure = new Set(r.sure ||
 const FRESH = { normal: 0, magic: 1, rare: 2 };
 /* Where a copied item goes: { k } one of the batch, { k, fresh } a new one, or { say } why neither. */
 function whose(id, item, text) { const g = written(id), l = items(id), rd = round(id, l), twin = item.mods.length && l.find(x => x.r.text === text && S.same(x.r.item, item)); if (twin && !begun(id, l)) return { say: `That one is here already, as item ${twin.k + 1}. Copy the next one.` };
+  const ahead = l.find(x => x.r.text === text && !S.same(x.r.item, item)); if (ahead) return { k: ahead.k }; // copied again just as it was: the steps ticked since weren't done on it
   const open = l.filter(x => anew(x.r)), free = l.length < wants(id) ? Array.from({ length: MOST }, (_, k) => k).find(k => !l.some(x => x.k === k)) : null, fresh = open[0]?.k ?? free, start = FRESH[item.rarity] <= FRESH[g.start?.rarity || "normal"];
   if (!begun(id, l) && fresh != null && !l.some(x => x.r.guess && fits(id, x, item) > 0 && S.same({ ...x.r.item, mods: x.r.item.mods.map(m => ({ text: S.norm(m.text) })) }, { ...item, mods: item.mods.map(m => ({ text: S.norm(m.text) })) }))) return { k: fresh, fresh: true };
   const waits = x => rd?.ks.includes(x.k) && going(x.r) && x.r.step === rd.step ? 1 : 0, can = l.map(x => ({ ...x, n: fits(id, x, item) })).filter(x => x.n != null && (x.n > 0 || !x.r.item.mods.some(m => !m.unknown && !m.hidden))).sort((a, b) => b.n - a.n || waits(b) - waits(a) || a.k - b.k);
