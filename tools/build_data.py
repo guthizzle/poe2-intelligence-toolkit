@@ -209,6 +209,8 @@ def make(entry: dict, home: Path, art) -> tuple[dict, dict]:
         if check["state"] in ("unchecked", "failed") and entry.get("unchecked"):
             check["why"] = entry["unchecked"]
         got = page.add(f, bv.read_file(f, home))
+        for v in got:
+            v["pob"] = path.name  # the file its code is copied from
         versions += got
         checks += [check] * len(got)
         if receipt.beside(path).exists():

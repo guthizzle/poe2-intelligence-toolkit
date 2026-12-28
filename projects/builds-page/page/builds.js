@@ -15,16 +15,15 @@ const meets = v => LEAST.every(([, ok]) => ok(v));
 const STATES = { passed: ['ok', 'Checked'], conditional: ['warn', 'Conditional'], unchecked: ['hot', 'Not checked'], failed: ['hot', 'Failed its check'], dropped: ['hot', 'Dropped'] };
 const stateOf = (b, v) => b.dropped ? 'dropped' : b.fault ? 'unchecked' : v.state;
 const chip = s => `<span class="chip ${STATES[s][0]}">${STATES[s][1]}</span>`;
-const TABS = [['overview', 'About'], ['gear', 'Gear'], ['skills', 'Skills'], ['passives', 'Tree']];
+const TABS = [['overview', 'Play'], ['gear', 'Gear'], ['passives', 'Tree'], ['numbers', 'Numbers']];
 const DOLL = [['Weapon 1', 'Weapon', 'tall'], ['Helmet', 'Helmet', 'tall'], ['Weapon 2', 'Off hand', 'tall'], ['Ring 1', 'Ring', ''], ['Body Armour', 'Body', 'tall'], ['Ring 2', 'Ring', ''], ['Gloves', 'Gloves', ''], ['Amulet', 'Amulet', ''], ['Boots', 'Boots', ''], ['Flask 1', 'Life flask', ''], ['Belt', 'Belt', ''], ['Flask 2', 'Mana flask', '']];
 const slotName = s => s.replace('Weapon 1', 'Main hand').replace('Weapon 2', 'Off hand').replace(' Swap', ', second weapon set').replace(' Set 3', ', third weapon set');
-const sid = s => 'b-it-' + s.replace(/\W+/g, '-');
 
 function mount(root, ctx) {
 root.classList.add('builds');
-root.innerHTML = '<div class="stack" id="b-main"></div><div id="b-tip" popover role="dialog" aria-label="Item"></div>';
+root.innerHTML = '<div class="stack" id="b-main"></div><div id="b-tip" popover role="dialog" aria-label="Item or skill"></div>';
 const $ = id => root.querySelector('#' + id), main = $('b-main');
-let index = null, D = null, B = null, V = null, at_ = 0, tab = 'overview', asked = 0, tree = null, chosen = store.get('compare') || [];
+let index = null, D = null, B = null, V = null, at_ = 0, tab = 'overview', picked = {}, asked = 0, tree = null, chosen = store.get('compare') || [];
 const F = { q: '', cls: '', sort: 'damage', only: [], ...store.get('list') };
 let first = null; const got = new Map(), fresh = new Map(); // build -> the mark it was read at: a newer mark means its file changed
 const load = async () => { first ||= ctx.watch(DATA + 'index.json', d => { index = d; if (view === 'list' && $('b-list')) listBody(); }).catch(e => { first = null; throw e; }); await first; };
@@ -82,16 +81,17 @@ function list() {
 /* ---- one build ---- */
 const called = i => i.r === 'rare' && i.b ? i.b : i.n; // a rare's own name says nothing
 const facts = v => Object.entries(v.facts || {});
-const card = (k, slot, id) => { const i = D.items[k]; return `<article class="item ${E(i.r)}" id="${id}"><header><div><small>${E(slot)}</small><b>${E(called(i))}</b>${called(i) === i.b ? '' : `<small>${E(i.b)}</small>`}</div>${pic(i.i)}</header><ul>${M(i.l, l => l === '' ? '</ul><hr><ul>' : `<li class="${E(l[0])}">${E(l[1])}</li>`)}</ul></article>`; };
-function status() {
+const card = (k, slot) => { const i = D.items[k]; return `<article class="item ${E(i.r)}"><header><div><small>${E(slot)}</small><b>${E(called(i))}</b>${called(i) === i.b ? '' : `<small>${E(i.b)}</small>`}</div>${pic(i.i)}</header><ul>${M(i.l, l => l === '' ? '</ul><hr><ul>' : `<li class="${E(l[0])}">${E(l[1])}</li>`)}</ul></article>`; };
+function status(brief) {
   const c = D.build.checks[at_], s = stateOf(B, { state: c.state }), why = B.dropped || B.fault || c.why || '', rests = c.rests || [];
   const say = { passed: 'It passed the final check in Path of Building.', conditional: 'It passed the final check, but its numbers need these things to be true.', unchecked: 'Don’t trust these numbers yet.', failed: 'The final check found a problem.', dropped: 'This build was dropped.' }[s];
   const KINDS = { open: ['Nobody has tested this', 'If true', 'If not'], text: ['The game’s text says so', 'If true', 'If not'], upkeep: ['Changes during the fight', 'All the time', 'Never'] };
   const lines = M(Object.entries(KINDS), ([kind, [title, yes, no]]) => { const some = rests.filter(r => r.kind === kind); return some.length ? `<div class="b-lean"><h3>${title}</h3><ul>${M(some, r => `<li><span>${E(r.about)}</span>${r.no ? `<span class="b-if"><span>${yes} <b>${num(r.yes)}</b></span><span>${no} <b>${num(r.no)}</b></span></span>` : ''}</li>`)}</ul></div>` : ''; });
-  return `<div class="b-note ${{ passed: 'fine', conditional: '' }[s] ?? 'bad'}"><div class="row">${chip(s)}<b>${say}</b></div>${why ? `<p>${E(why[0].toUpperCase() + why.slice(1))}${/[.!?]$/.test(why) ? '' : '.'}</p>` : ''}${c.faults?.length ? `<ul class="b-faults">${M(c.faults, f => `<li>${E(f)}</li>`)}</ul>` : ''}${lines}${c.receipt ? `<p class="dim">Checked ${E(c.made)}. Receipt ${E(c.receipt)}.</p>` : ''}</div>`;
+  return `<div class="b-note ${{ passed: 'fine', conditional: '' }[s] ?? 'bad'}"><div class="row">${chip(s)}<b>${say}</b></div>${why ? `<p>${E(why[0].toUpperCase() + why.slice(1))}${/[.!?]$/.test(why) ? '' : '.'}</p>` : ''}${brief && (c.faults?.length || lines) ? '<p>The details are under Numbers.</p>' : ''}${!brief && c.faults?.length ? `<ul class="b-faults">${M(c.faults, f => `<li>${E(f)}</li>`)}</ul>` : ''}${brief ? '' : lines}</div>`;
 }
-const FILES = { pob: ['Path of Building', '<button class="btn main" data-get="code">Copy the code</button>'], game: ['In-game planner', ''] };
-const files = () => M(D.has || [], ([kind, name], k) => `<div class="b-file"><div><b>${FILES[kind][0]}</b><small class="dim">${E(name)}</small></div><div class="row" data-file="${k}">${FILES[kind][1]}<button class="btn" data-get="save">Save the file</button></div></div>`);
+const FILES = { pob: ['Path of Building file', '<button class="btn" data-get="code">Copy the code</button>'], game: ['In-game planner file', ''] };
+const files = () => M(D.has || [], ([kind, name], k) => `<div class="b-file"><div><b>${E(name.replace(/( - dev)?\.\w+$/, ''))}</b><small class="dim">${FILES[kind][0]}</small></div><div class="row" data-file="${k}">${FILES[kind][1]}<button class="btn" data-get="save">Save the file</button></div></div>`);
+const ownFile = () => { const pob = (D.has || []).flatMap(([kind, name], k) => kind === 'pob' ? [[name, k]] : []); return (pob.find(([name]) => name === V.pob) || (pob.length === 1 ? pob[0] : []))[1]; }; // the file this version is in
 async function getFile(k, how, button) {
   button.disabled = true;
   try {
@@ -103,38 +103,70 @@ async function getFile(k, how, button) {
   } catch (e) { console.warn(e); if (!/declin|cancel|denied/i.test(e?.code || '')) ctx.toast('That file couldn’t be read. Try again.'); }
   finally { button.disabled = false; }
 }
+/* the skills of a version in the order they are pressed: attacks, then what is turned on once, then what nobody labelled, then what is switched off */
+const once = g => /^turn on once/i.test(g.l || '');
+const skillsOf = () => V.groups.map((g, k) => ({ g, k, name: g.g[0]?.[0] || g.num?.[0]?.[0] || 'Skill' })).filter(x => x.g.g.length || x.g.num?.length)
+  .sort((a, b) => { const at = ({ g }) => g.off ? 3 : once(g) ? 1 : g.l || g.f || g.m ? 0 : 2; return at(a) - at(b) || a.k - b.k; });
+const purpose = ({ g, name }) => { const l = g.l && g.l.toLowerCase() !== 'main' ? g.l : '', at = l.toLowerCase().indexOf(': ' + name.toLowerCase()), end = at + name.length + 2; return at > 0 && !/\w/.test(l[end] || '') ? l.slice(0, at) + l.slice(end) : l.toLowerCase() === name.toLowerCase() ? '' : l; }; // the name stands above it
+const sec = n => (n < 1 ? n.toFixed(2) : n.toFixed(n < 10 ? 2 : 1)).replace(/\.?0+$/, '') + ' s';
+function figures(name, n, first) {
+  const f = [], put = (l, v) => f.push([l, v]), all = V.src.filter(s => s[0] === name).reduce((a, s) => a + s[1], 0);
+  if (n.trig) put('Cast', 'By itself');
+  for (const [k, l] of [['cast', 'Cast time'], ['attack', 'Attack time'], ['channel', 'Channel time'], ['cd', 'Cooldown'], ['reload', 'Reload']]) if (n[k]) put(l, sec(n[k]));
+  if (n.hit) put(n.minion ? 'Minion hit' : 'Average hit', num(n.hit)); if (n.dot) put('Damage a second', num(n.dot)); if (all && first) put('In Full DPS', num(all));
+  if (n.crit) { put('Crit chance', Math.round(n.crit) + '%'); put('Crit damage', 'x' + n.multi.toFixed(1)); }
+  M(n.cost, ([r, c]) => put(r[0] === '%' ? 'Cost' : r + (r.includes('second') ? '' : ' cost'), num(c) + (r[0] === '%' ? r : ''))); if (n.spirit) put('Spirit held', num(n.spirit));
+  if (n.repeats) put('Repeats', +n.repeats.toFixed(1)); if (n.proj) put('Projectiles', +n.proj.toFixed(1)); if (n.radius) put('Radius', n.radius + ' m'); if (n.duration) put('Lasts', sec(n.duration)); if (n.minion_life) put('Minion life', num(n.minion_life));
+  return `<dl class="use">${M(f, ([l, v]) => `<div><dt>${E(l)}</dt><dd>${E(v)}</dd></div>`)}</dl>${n.types?.length ? `<p>Hits for ${n.types.map(([k, v]) => n.types.length > 1 ? `${v}% ${E(k)}` : E(k)).join(', ')} damage.</p>` : ''}`;
+}
+function skillCard({ g, k, name }) {
+  const nums = new Map(g.num || []), first = V.groups.findIndex(x => x.g[0]?.[0] === name) === k, p = purpose({ g, name });
+  const gem = x => {
+    const i = D.gems[x[0]], sup = x[3], now = !sup && g.now?.[x[0]], n = !sup && !x[4] && nums.get(x[0]), text = now ? D.said[now[1]] : []; if (n) nums.delete(x[0]);
+    return `<div class="g ${sup ? '' : 'main'} g${i.c}">${pic(x[0]) || '<i></i>'}<div><b>${E(x[0])}</b>${sup ? '' : ` <small>Level ${now ? now[0] : x[1]}${now && now[0] !== x[1] ? ` (gem ${x[1]})` : ''}${x[2] ? `, quality ${x[2]}%` : ''}</small>`}${x[4] ? ' <small>(off)</small>' : ''}${x[5] ? '<p>Path of Building does not know this gem.</p>' : ''}${n ? figures(x[0], n, first) : ''}${sup && i.l.length ? `<ul>${M(i.l, l => `<li>${E(l)}</li>`)}</ul>` : i.d ? `<p>${E(i.d)}</p>` : ''}${text.length ? `<ul class="b-said">${M(text, l => `<li>${E(l)}</li>`)}</ul>` : ''}</div></div>`;
+  };
+  return `<article class="gem">${p || g.off || g.s ? `<p class="b-for">${E([p, g.off && 'Switched off', g.s && `From ${g.s}`].filter(Boolean).join('. '))}</p>` : ''}${M(g.g, gem)}${M([...nums], ([n, x]) => `<div class="g main g0"><i></i><div><b>${E(n)}</b>${figures(n, x, first)}</div></div>`)}</article>`;
+}
+/* what a press opens: beside the list where there is room, else over the page. A key is "g:<slot>", "j:<jewel>" or "s:<skill group>" */
+function told(key) {
+  const [kind, at] = [key[0], key.slice(2)];
+  if (kind === 's') return skillCard(skillsOf().find(x => x.k === +at));
+  const j = kind === 'j' && V.jewels[at], k = j ? j[0] : V.gear[at], has = f => D.items[k].l.some(l => l[0] === f);
+  return card(k, j ? (j[1].length > 1 ? `Jewel, ${j[1].length} of these` : 'Jewel') : slotName(at)) + (has('u') || has('b') ? `<div class="b-under">${has('u') ? '<p>* Path of Building does not count this line in its numbers.</p>' : ''}${has('b') ? '<p>Dim Bonded lines only work for a Shaman.</p>' : ''}</div>` : '');
+}
+const beside = matchMedia('(min-width:1000px)'), side = () => { root.classList.toggle('b-side', beside.matches); if (tipAt) tip.hidePopover(); };
+beside.addEventListener('change', side);
+const exists = key => key && (key[0] === 's' ? skillsOf().some(x => 's:' + x.k === key) : key[0] === 'j' ? V.jewels[key.slice(2)] : V.gear[key.slice(2)] != null);
+const press = key => `data-tip="${E(key)}" aria-pressed="${key === picked[tab]}"`;
+function choose(b) {
+  picked[tab] = b.dataset.tip;
+  for (const x of root.querySelectorAll('#b-pane [data-tip]')) x.setAttribute('aria-pressed', x === b);
+  const d = $('b-detail'); d.innerHTML = told(picked[tab]); d.scrollTop = 0;
+}
+const detail = keys => { if (!exists(picked[tab])) picked[tab] = keys[0]; return `<section class="b-detail" id="b-detail" aria-label="The one you chose" tabindex="0">${keys.length ? told(picked[tab]) : ''}</section>`; };
+const box = (h, x, cls = '') => x ? `<section class="card stack ${cls}"><h2>${h}</h2>${x}</section>` : '';
+const isBad = () => { const b = byId(B.id); return !['passed', 'conditional'].includes(stateOf(b, b.v[at_])); };
 const views = {
 overview() {
-  const s = V.st, b = byId(B.id), v = b.v[at_], c = V.catch ?? B.catch, loop = V.loop ?? B.loop, btn = V.buttons ?? B.buttons, src = V.src.filter(x => x[1] >= s.dps * .005), low = LEAST.filter(([, ok]) => !ok(v));
-  const bad = !['passed', 'conditional'].includes(stateOf(b, v)), box = (h, x) => x ? `<section class="card stack"><h2>${h}</h2>${x}</section>` : '';
-  return `${bad ? status() : ''}
-<div class="b-two"><div class="stack">${box('How it plays', (loop?.length ? `<ol class="b-steps">${M(loop, l => `<li><span>${E(l)}</span></li>`)}</ol>` : '') + (btn ? `<p><span class="dim">Buttons on maps</span><br><b>${E(btn)}</b></p>` : ''))}${box('The catch', c && `<p>${E(c)}</p>`)}
-${src.length ? `<section class="card stack"><h2>Where the damage comes from</h2>${M(src, x => `<div class="b-bar" style="--w:${Math.min(100, x[1] / s.dps * 100)}%"><span>${E(x[0].replace('Full DoT DPS', 'Damage over time').replace(/^(Best|Full) (.*) DPS$/, '$2'))}${x[2] != 1 ? ` ×${E(x[2])}` : ''}${x[3] ? ` from ${E(x[3])}` : ''}</span><b class="num">${num(x[1])}</b><i></i></div>`)}</section>` : ''}
-<section class="card stack"><h2>Stats at level ${+V.lvl}</h2><dl class="b-stats">${M([['Full DPS', num(s.dps)], ['Item rarity', Math.round(s.rarity) + '%'], ['Life', num(s.life)], ['Energy shield', num(s.es)], ['Mana', num(s.mana)], ['Spirit', num(s.spirit)], ['Move speed', (s.move > 0 ? '+' : '') + s.move + '%'], ...(s.crit ? [['Crit chance', Math.round(s.crit) + '%']] : []), ['Strength', num(s.str)], ['Dexterity', num(s.dex)], ['Intelligence', num(s.int)]], ([k, x]) => `<div><dt>${k}</dt><dd>${E(x)}</dd></div>`)}</dl></section></div>
-<div class="stack">${box('Get the files', files())}${bad ? '' : status()}<section class="card stack"><h2>Your minimums</h2><p>${low.length ? `Misses ${low.length} of ${LEAST.length}: ${low.map(([n, , least]) => `${n.toLowerCase()} (${least})`).join(', ')}.` : 'It reaches all of them: 20M damage, 40k effective life, 10 m/s, 100% rarity and capped resistances.'}${v.low && dmg(v) >= 2e7 && v.low[0] < 2e7 ? ` The 20M only holds if the untested part is true.` : ''}</p>
-<p class="row"><span>Fire <b>${+s.fire_res}%</b></span><span>Cold <b>${+s.cold_res}%</b></span><span>Lightning <b>${+s.lightning_res}%</b></span><span>Chaos <b>${+s.chaos_res}%</b></span></p>
-${facts(V).length ? `<dl class="b-stats">${M(facts(V).filter(([k]) => !/^(Average on a boss|Travel speed)$/.test(k)), ([k, x]) => `<div><dt>${E(k)}</dt><dd>${E(x)}</dd></div>`)}</dl>` : ''}</section></div></div>
-${B.v.length > 1 ? `<div class="stack b-vers"><h2>Every version</h2><div><p class="dim"><span>Version</span><span>Full DPS</span><span>Eff. life</span></p>${M(B.v, (x, k) => `<button data-v="${k}" aria-current="${k === at_}"><span>${E(x.name)}</span><span>${num(x.st.dps)}</span><span>${num(x.st.ehp)}</span></button>`)}</div></div>` : ''}
-`;
+  const c = V.catch ?? B.catch, loop = V.loop ?? B.loop, btn = V.buttons ?? B.buttons, skills = skillsOf(), side = detail(skills.map(x => 's:' + x.k));
+  const how = box('How it plays', (loop?.length ? `<ol class="b-steps">${M(loop, l => `<li><span>${E(l)}</span></li>`)}</ol>` : '') + (btn ? `<p><span class="dim">Buttons on maps</span><br><b>${E(btn)}</b></p>` : ''), 'b-how'), but = box('The catch', c && `<p>${E(c)}</p>`, 'b-catch');
+  return `${isBad() ? status(true) : ''}<div class="b-play ${how || but ? '' : 'bare'}">${how}${but}<section class="b-skills" aria-label="Skills"><h2>Skills</h2>${M(skills, x => `<button ${press('s:' + x.k)} class="b-skill ${x.g.off ? 'off' : ''}">${pic(x.name) || `<i class="g${D.gems[x.name]?.c ?? 0}"></i>`}<span><b>${E(x.name)}</b>${purpose(x) || x.g.off || x.g.s ? `<small>${E(purpose(x) || (x.g.off ? 'Switched off' : 'From ' + x.g.s))}</small>` : ''}</span><em>${M(x.g.g.filter(y => y[3]), y => pic(y[0]) || `<i class="g${D.gems[y[0]].c}"></i>`)}</em></button>`)}</section>${side}</div>`;
 },
 gear() {
-  const g = V.gear, all = [...Object.values(g), ...V.jewels.map(j => j[0])], used = new Set(DOLL.map(d => d[0])), extra = Object.keys(g).filter(s => !used.has(s)), has = f => all.some(k => D.items[k].l.some(l => l[0] === f));
-  return `<p class="dim">Press a slot to see the item. Every item is also listed.</p><div class="b-gear"><div class="doll">${M(DOLL, ([s, l, c]) => g[s] == null ? `<div class="${c}"><small>${l}</small>empty</div>` : `<button class="${c} ${E(D.items[g[s]].r)}" data-tip="${s}" aria-haspopup="dialog" aria-expanded="false">${pic(D.items[g[s]].i) || `<small>${l}</small>`}<b>${E(called(D.items[g[s]]))}</b></button>`)}${M(extra, s => `<button class="half ${E(D.items[g[s]].r)}" data-tip="${E(s)}" aria-haspopup="dialog" aria-expanded="false"><small>${E(slotName(s))}</small><b>${E(called(D.items[g[s]]))}</b></button>`)}${V.jewels.length ? `<button class="normal wide" data-jewels><b>Jewels: ${V.jewels.reduce((a, j) => a + j[1].length, 0)}</b></button>` : ''}</div>
-<div class="items">${M(Object.keys(g), s => card(g[s], slotName(s), sid(s)))}</div></div>
-${V.jewels.length ? `<div class="stack" id="b-jewels" ><h2>Jewels in the tree</h2><div class="items">${M(V.jewels, j => card(j[0], j[1].length > 1 ? `${j[1].length} of these` : 'Jewel', 'b-jw-' + j[0]))}</div></div>` : ''}
-<div class="dim">${has('u') ? '<p>* Path of Building does not count this line in its numbers.</p>' : ''}${has('b') ? '<p>Dim Bonded lines only work for a Shaman.</p>' : ''}</div>`;
+  const g = V.gear, used = new Set(DOLL.map(d => d[0])), extra = Object.keys(g).filter(s => !used.has(s)), order = [...DOLL.map(d => d[0]).filter(s => g[s] != null), ...extra], side = detail([...order.map(s => 'g:' + s), ...V.jewels.map((j, k) => 'j:' + k)]);
+  const slot = (s, l, c) => { const i = D.items[g[s]]; return `<button class="${c} ${E(i.r)}" ${press('g:' + s)}>${pic(i.i) || `<small>${E(l)}</small>`}<b>${E(called(i))}</b></button>`; };
+  return `<div class="b-gear"><div class="doll">${M(DOLL, ([s, l, c]) => g[s] == null ? `<div class="${c}"><small>${l}</small>empty</div>` : slot(s, l, c))}${M(extra, s => { const i = D.items[g[s]]; return `<button class="half ${E(i.r)}" ${press('g:' + s)}><small>${E(slotName(s))}</small><b>${E(called(i))}</b></button>`; })}${M(V.jewels, (j, k) => { const i = D.items[j[0]]; return `<button class="half ${E(i.r)}" ${press('j:' + k)}><small>Jewel${j[1].length > 1 ? `, ${j[1].length} of these` : ''}</small><b>${E(called(i))}</b></button>`; })}</div>${side}</div>`;
 },
-skills() {const sec=n=>(n<1?n.toFixed(2):n.toFixed(n<10?2:1)).replace(/\.?0+$/,'')+' s',said=new Set(),seen=new Map();
-const facts=(name,n)=>{const f=[],put=(l,v)=>f.push([l,v]),d=V.src.filter(s=>s[0]===name).reduce((a,s)=>a+s[1],0);
-if(n.trig)put('Cast','By itself');if(n.cast)put('Cast time',sec(n.cast));if(n.attack)put('Attack time',sec(n.attack));if(n.channel)put('Channel time',sec(n.channel));
-if(n.cd)put('Cooldown',sec(n.cd));if(n.reload)put('Reload',sec(n.reload));
-if(n.hit)put(n.minion?'Minion hit':'Average hit',num(n.hit));if(n.dot)put('Damage a second',num(n.dot));if(d&&!said.has(name)){said.add(name);put('In Full DPS',num(d))}
-if(n.crit){put('Crit chance',Math.round(n.crit)+'%');put('Crit damage','x'+n.multi.toFixed(1))}
-M(n.cost||[],([r,c])=>put(r[0]==='%'?'Cost':r+(r.includes('second')?'':' cost'),num(c)+(r[0]==='%'?r:'')));if(n.spirit)put('Spirit held',num(n.spirit));
-if(n.repeats)put('Repeats',+n.repeats.toFixed(1));if(n.proj)put('Projectiles',+n.proj.toFixed(1));if(n.radius)put('Radius',n.radius+' m');if(n.duration)put('Lasts',sec(n.duration));
-if(n.minion_life)put('Minion life',num(n.minion_life));
-return`<dl class="use">${M(f,([l,v])=>`<div><dt>${E(l)}</dt><dd>${E(String(v))}</dd></div>`)}</dl>${n.types&&n.types.length?`<p>Hits for ${n.types.map(([k,v])=>n.types.length>1?`${v}% ${k}`:k).join(', ')} damage.</p>`:''}`};
-return`<div class="items">${M(V.groups,g=>{const nums=new Map(g.num||[]),lead=g.g[0]?.[0],links=JSON.stringify(g.g.slice(1)),again=seen.get(lead)===links;seen.set(lead,links);return`<div class="gem ${g.off?'off':''}">${g.f?'<span class="chip">Counted in Full DPS</span>':''}${g.off?'<span class="chip">Switched off</span>':''}${g.s?`<span class="chip">From ${E(g.s)}</span>`:''}${g.l?`<p class="dim">${E(g.l)}</p>`:''}${M(again?g.g.slice(0,1):g.g,x=>{const i=D.gems[x[0]],sup=x[3],now=!sup&&g.now&&g.now[x[0]],n=!sup&&!x[4]&&nums.get(x[0]);if(n)nums.delete(x[0]);const text=now&&!again?D.said[now[1]]:[];return`<div class="g ${sup?'':'main'} g${i.c}">${pic(x[0])||'<i></i>'}<div><b>${E(x[0])}</b>${sup?'':` <small>level ${now&&now[0]!==x[1]?`${now[0]} with bonuses (gem ${x[1]})`:x[1]}${x[2]?`, ${x[2]}% quality`:''}</small>`}${x[4]?' <small>(off)</small>':''}${x[5]?'<p>Path of Building does not know this gem.</p>':''}${n?facts(x[0],n):''}${sup&&i.l.length?`<ul>${M(i.l,l=>`<li>${E(l)}</li>`)}</ul>`:again?`<p>The same gem and supports as the first ${E(x[0])} card.</p>`:i.d?`<p>${E(i.d)}</p>`:''}${text.length?`<details><summary>Gem text at level ${now[0]}</summary><ul>${M(text,l=>`<li>${E(l)}</li>`)}</ul></details>`:''}</div></div>`})}${M([...nums],([k,n])=>`<div class="g main g0"><i></i><div><b>${E(k)}</b>${facts(k,n)}</div></div>`)}</div>`})}</div><div class="dim stack"><p>The numbers are Path of Building's for this version, with gear, passives and supports. An average hit counts crits and the boss's resistances. For a skill you hold down, or one that strikes many times, the time is for one hit or one stage. Gem text is the gem alone at its level.</p><p>Supports are listed under the skill they are linked to.</p></div>`},
+numbers() {
+  const s = V.st, v = byId(B.id).v[at_], src = V.src.filter(x => x[1] >= s.dps * .005), low = LEAST.filter(([, ok]) => !ok(v)), counted = (n = 1) => n === 1 ? '' : n < 1 ? `, counted at ${Math.round(n * 100)}%` : `, counted ${+n.toFixed(1)} times`;
+  const own = facts(V).filter(([k]) => !/^(Average on a boss|Travel speed)$/.test(k)), stats = list => `<dl class="b-stats">${M(list, ([k, x]) => `<div><dt>${E(k)}</dt><dd>${E(x)}</dd></div>`)}</dl>`;
+  return `${isBad() ? status() : ''}<div class="b-cols"><div class="stack">${box('Where the damage comes from', M(src, x => `<div class="b-bar" style="--w:${Math.min(100, x[1] / s.dps * 100)}%"><span>${E(x[0].replace('Full DoT DPS', 'Damage over time').replace(/^(Best|Full) (.*) DPS$/, '$2'))}${counted(x[2])}${x[3] ? `, from ${E(x[3])}` : ''}</span><b class="num">${num(x[1])}</b><i></i></div>`))}
+${B.v.length > 1 ? `<section class="card stack b-vers"><h2>Every version</h2><div><p class="dim"><span>Version</span><span>Full DPS</span><span>Eff. life</span></p>${M(B.v, (x, k) => `<button data-v="${k}" aria-current="${k === at_}"><span>${E(x.name)}</span><span>${num(x.st.dps)}</span><span>${num(x.st.ehp)}</span></button>`)}</div></section>` : ''}</div>
+<div class="stack">${box('Your minimums', `<p>${low.length ? `Misses ${low.length} of ${LEAST.length}: ${low.map(([n, , least]) => `${n.toLowerCase()} (${least})`).join(', ')}.` : 'It reaches all of them: 20M damage, 40k effective life, 10 m/s, 100% rarity and capped resistances.'}${v.low && dmg(v) >= 2e7 && v.low[0] < 2e7 ? ' The 20M only holds if the untested part is true.' : ''}</p>`)}
+${box(`Stats at level ${+V.lvl}`, stats([['Fire res.', +s.fire_res + '%'], ['Cold res.', +s.cold_res + '%'], ['Lightning res.', +s.lightning_res + '%'], ['Chaos res.', +s.chaos_res + '%'], ['Full DPS', num(s.dps)], ['Item rarity', Math.round(s.rarity) + '%'], ['Life', num(s.life)], ['Energy shield', num(s.es)], ['Mana', num(s.mana)], ['Spirit', num(s.spirit)], ['Move speed', (s.move > 0 ? '+' : '') + s.move + '%'], ...(s.crit ? [['Crit chance', Math.round(s.crit) + '%']] : []), ['Strength', num(s.str)], ['Dexterity', num(s.dex)], ['Intelligence', num(s.int)]]) + (own.length ? stats(own) : ''))}</div>
+<div class="stack">${isBad() ? '' : status()}${box('Files', files())}</div></div>
+<p class="dim">The numbers are Path of Building’s for this version, with gear, passives and supports. An average hit counts crits and the boss’s resistances. For a skill you hold down, or one that strikes many times, the time is for one hit or one stage.</p>`;
+},
 passives() {
   return `<div class="b-tree" id="b-tree"><div class="b-treetop"><input type="search" id="b-find" placeholder="Find a passive or a stat" aria-label="Find a passive or a stat" autocomplete="off"><button class="btn" data-tree="next" id="b-hits" hidden></button>
 <button class="btn" data-tree="plan" aria-pressed="false">Plan changes</button></div>
@@ -145,7 +177,7 @@ function pane() {
   for (const a of root.querySelectorAll('[data-tab]')) { a.toggleAttribute('aria-current', a.dataset.tab === tab); if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); a.href = ctx.href('builds', B.id, a.dataset.tab, at_ + 1); }
   if (tab === 'passives' && $('b-stage')) return showTree(); // another version: the tree stays where it is and only its points change
   $('b-pane').innerHTML = views[tab]();
-  const sub = root.querySelector('.b-sub'); if (tab === 'overview' && sub.scrollWidth > sub.clientWidth) $('b-pane').insertAdjacentHTML('afterbegin', `<p>${E(sub.textContent)}</p>`); // the top cuts it short
+  const sub = root.querySelector('.b-sub'); if (tab === 'overview' && sub.scrollWidth > sub.clientWidth) { const p = `<p>${E(sub.textContent)}</p>`, h = root.querySelector('.b-how>h2'); if (h) h.insertAdjacentHTML('afterend', p); else $('b-pane').insertAdjacentHTML('afterbegin', p); } // the top cuts it short
   if (tab === 'passives') showTree();
 }
 function versionBar() {
@@ -155,11 +187,12 @@ function versionBar() {
   $('b-who').textContent = `${V.cls}${V.asc ? ', ' + V.asc : ''}, level ${V.lvl}`;
   const v = byId(B.id).v[at_]; $('b-chip').innerHTML = chip(stateOf(byId(B.id), v)); $('b-big').innerHTML = `<div><dt>${v.boss ? (v.est ? 'Boss (est.)' : 'On bosses') : 'Full DPS'}</dt><dd>${num(v.boss || v.dps)}</dd></div><div><dt>Eff. life</dt><dd>${num(v.ehp)}</dd></div><div><dt>Speed</dt><dd>${pace(v)}</dd></div>`; $('b-low').innerHTML = lower(v);
   const c = $('b-add'), on = inTray(B.id, at_); c.setAttribute('aria-pressed', on); c.textContent = on ? 'Chosen to compare' : 'Compare'; c.dataset.compare = `${B.id}.${at_}`;
+  const own = ownFile(), copy = $('b-copy'); copy.hidden = own === undefined; copy.dataset.file = own;
   $('b-tray').innerHTML = tray();
 }
 function build() {
   const b = byId(B.id);
-  main.innerHTML = `<div class="b-head"><div class="b-top">${icon(b)}<div><p class="b-sub" title="${E(B.sub || B.name)}">${E(B.sub || B.name)}</p><p class="row"><span class="dim" id="b-who"></span><span id="b-chip"></span></p></div><button class="btn" id="b-add" data-compare=""></button></div>
+  main.innerHTML = `<div class="b-head"><div class="b-top">${icon(b)}<div><p class="b-sub" title="${E(B.sub || B.name)}">${E(B.sub || B.name)}</p><p class="row"><span class="dim" id="b-who"></span><span id="b-chip"></span></p></div><div class="b-acts"><button class="btn" id="b-add" data-compare=""></button><button class="btn main" id="b-copy" data-get="code">Copy the code</button></div></div>
 <div class="b-keep">${B.v.length > 1 ? `<div class="b-ver"><button class="btn" data-step="-1" aria-label="Previous version">‹</button><select id="b-ver" aria-label="Version of the build">${M(B.v, (v, k) => `<option value="${k}">${E(v.name)}</option>`)}</select><button class="btn" data-step="1" aria-label="Next version">›</button></div>` : ''}<div class="b-nowrap"><dl class="b-big" id="b-big"></dl><div id="b-low"></div></div>
 <nav class="tabs b-tabs" aria-label="Parts of the build">${M(TABS, ([k, t]) => `<a data-tab="${k}" href="#">${t}</a>`)}</nav></div></div><div class="stack" id="b-pane" style="gap:18px"></div><div id="b-tray" style="display:contents"></div>`;
 }
@@ -223,14 +256,14 @@ const TREE = { in: () => tree.zoom(1.5), out: () => tree.zoom(1 / 1.5), fit: () 
 function full(on) { const t = $('b-tree'), b = root.querySelector('[data-tree=full]'); if (!t) return; t.classList.toggle('full', on); document.documentElement.classList.toggle('b-still', on); b.title = on ? 'Leave full screen' : 'Full screen'; b.setAttribute('aria-label', b.title); b.querySelector('path').setAttribute('d', on ? 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5' : 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'); }
 root.addEventListener('keydown', e => { if (e.key === 'Escape' && $('b-tree')?.classList.contains('full')) full(false); else if (e.key === 'Enter' && e.target.id === 'b-find') tree.next(); });
 
-/* ---- the item of the pressed slot, beside it: below, above, or over it when neither side has room ---- */
+/* ---- on a narrow window, the item or skill of the pressed button by it: below, above, or over it when neither side has room ---- */
 let tipAt = null, shut = [];
 const tip = $('b-tip');
-tip.addEventListener('beforetoggle', e => { if (e.newState === 'closed' && tipAt) { tipAt.setAttribute('aria-expanded', false); shut = [tipAt, e.timeStamp]; tipAt = null; } });
+tip.addEventListener('beforetoggle', e => { if (e.newState === 'closed' && tipAt) { shut = [tipAt, e.timeStamp]; tipAt = null; } });
+side();
 addEventListener('scroll', () => tipAt && tip.hidePopover(), { passive: true, capture: false });
 function showTip(b) {
-  if (!tip.showPopover) return $(sid(b.dataset.tip)).scrollIntoView();
-  tip.innerHTML = card(V.gear[b.dataset.tip], slotName(b.dataset.tip), 'b-tipitem') + '<button data-close aria-label="Close">×</button>'; tip.style.maxHeight = 'none'; tip.showPopover(); tipAt = b; b.setAttribute('aria-expanded', true);
+  tip.innerHTML = `<div>${told(b.dataset.tip)}</div><button data-close aria-label="Close">×</button>`; tip.style.maxHeight = 'none'; tip.showPopover(); tipAt = b; 
   const r = b.getBoundingClientRect(), gap = 8, below = innerHeight - r.bottom - 2 * gap, above = r.top - 2 * gap, h = tip.offsetHeight, room = Math.max(below, above), max = Math.min(h, room >= Math.min(h, 300) ? room : innerHeight - 2 * gap);
   tip.style.maxHeight = max + 'px'; tip.style.top = (max <= below ? r.bottom + gap : max <= above ? r.top - gap - max : Math.max(gap, innerHeight - gap - max)) + 'px';
   tip.style.left = Math.max(10, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, document.documentElement.clientWidth - 10 - tip.offsetWidth)) + 'px';
@@ -258,9 +291,8 @@ root.addEventListener('click', e => {
   else if (d.get) getFile(+t.closest('[data-file]').dataset.file, d.get, t);
   else if (d.step) ctx.go('builds', B.id, tab, at_ + 1 + +d.step);
   else if (d.v) { ctx.go('builds', B.id, tab, +d.v + 1); scrollTo({ top: 0 }); }
-  else if (d.tip) { if (!(shut[0] === t && e.timeStamp - shut[1] < 400)) showTip(t); }
+  else if (d.tip) { choose(t); if (!beside.matches && !(shut[0] === t && e.timeStamp - shut[1] < 400)) showTip(t); }
   else if ('close' in d) tip.hidePopover();
-  else if ('jewels' in d) $('b-jewels').scrollIntoView({ behavior: 'smooth' });
   else if (d.tree) TREE[d.tree](t);
   else if ('treeAgain' in d) tree.again();
   else if (d.choose) tree.choose(+d.of, d.choose);
@@ -285,10 +317,11 @@ async function route(parts = []) {
     const same = view === 'build' && B?.id === id;
     if (!same) main.innerHTML = '<div class="skeleton" style="height:320px" aria-label="Loading the build"></div>';
     const full = await whole(id); if (late()) return;
-    const next = +n >= 1 && +n <= full.build.v.length ? +n - 1 : full.build.main, wants = TABS.some(([k]) => k === t) ? t : 'overview';
+    const next = +n >= 1 && +n <= full.build.v.length ? +n - 1 : full.build.main, wants = TABS.some(([k]) => k === t) ? t : 'overview'; // the old Skills address too
     const moved = same && tab !== wants;
     D = full; B = D.build; view = 'build'; at_ = next; tab = wants; ctx.title(B.name);
-    if (!same) build(); versionBar(); pane();
+    if (!same) { picked = {}; build(); }
+    versionBar(); pane();
     if (!same) (window.requestIdleCallback || setTimeout)(() => window.PassiveTree?.warm(V.tree, V.asc)); // so that the tree is there when its tab is pressed
     if (moved) { const bar = [root.querySelector('.b-keep'), root.querySelector('.b-head')].find(x => getComputedStyle(x).display !== 'contents'), top = parseFloat(getComputedStyle(bar).top) || 0; if (bar.getBoundingClientRect().top <= top + 1) $('b-pane').scrollIntoView({ behavior: 'instant' }); }
   } catch (e) {

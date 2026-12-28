@@ -16,7 +16,7 @@ a new or changed build: it reads the data each time.
 | `tests/` | `test_builds_view.py` runs `test_view.js`, the view in Chromium with made-up builds (browser group of `tools/tests/run.py`) |
 | [refs.md](refs.md) | Library pages used |
 
-Addresses: `#builds`, `#builds--<build>--<overview, gear, skills or passives>--<version, from 1>`, `#builds--compare--<build>.<version, from 0>--...`
+Addresses: `#builds`, `#builds--<build>--<overview (Play), gear, passives (Tree) or numbers>--<version, from 1>`, `#builds--compare--<build>.<version, from 0>--...`
 
 ## Where each thing comes from
 
@@ -35,6 +35,9 @@ Addresses: `#builds`, `#builds--<build>--<overview, gear, skills or passives>--<
   `LEANS` in `tools/build_data.py`; an entry's `leans` goes before them, and `low` is the damage shown beside the headline. Write both for a new build that
   rests on something untested. Lower numbers without a measured one are the headline times the share PoB's Full DPS keeps, so they are estimates.
 - `dropped` hides a build unless the owner asks for dropped ones, `fault` marks a known error, `yours` marks the builds the owner picked.
+
+Play lists the steps and the skills, Gear the slots and jewels. From 1000 pixels wide the chosen one stays open beside its list (`#b-detail`); below that it opens over the page (`showTip()`).
+Copy the code takes the file the version shown is in (`pob`, written by `tools/build_data.py`).
 
 The Tree tab fits the window: from 1200 pixels wide the build's top is two rows, the tree and its list take the rest and only the list scrolls; below that the list sits under the tree (`fitStage()`).
 
