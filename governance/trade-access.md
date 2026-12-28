@@ -102,7 +102,9 @@ Set it up (Windows or Linux, once):
    To try it without signing: `about:debugging`, This Firefox, Load Temporary Add-on. That lasts until Firefox closes.
 3. Look at any trade search, then `python tools/browsed.py show`.
 
-A change to `tools/browsed.py` needs only a Firefox restart. A change to the add-on needs a higher version in its manifest and signing again.
+The same program times the owner's maps from the game's log (`tools/map_times.py`) and shares them under `trade/browsed/maps/`.
+
+A change to `tools/browsed.py` or `tools/map_times.py` needs only a Firefox restart. A change to the add-on needs a higher version in its manifest and signing again.
 **Remove:** remove the add-on in Firefox. Saved listings stay.
 
 ## Backups and repair

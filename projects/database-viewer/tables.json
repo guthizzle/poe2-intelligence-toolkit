@@ -1,6 +1,9 @@
 {
  "about": "How the Database section names and groups the tables. A table that isn't here still shows, under Other, with a name made from its own. README.md explains the fields.",
  "groups": [
+  {"name": "Your play", "tables": {
+   "map_run": {"title": "Your maps", "about": "Every map you ran, timed from the game's log. Minutes are inside the map, away is time spent in town or hideout before going back in.", "name": "area", "sub": "started_at", "value": "minutes", "newest": "started_at",
+    "add": {"minutes": "round(t.seconds / 60.0, 1)"}, "show": ["area", "minutes", "started_at", "character", "level", "deaths", "away", "kind"]}}},
   {"name": "Items", "tables": {
    "item_base": {"title": "Item bases", "name": "name", "sub": "class_name", "value": "level", "lines": "base_line.text", "show": ["name", "class_name", "level", "strength", "dexterity", "intelligence", "obtainable"]},
    "unique_item": {"title": "Uniques", "name": "name", "sub": "base", "value": "level", "lines": "unique_line.text", "show": ["name", "slot", "base", "level", "change", "obtainable"]},
@@ -80,7 +83,7 @@
   ["gem.name", "meta_count.name"], ["gem.name", "price.name"], ["gem.name", "pob_delta.name"],
   ["passive.name", "meta_count.name"], ["passive.name", "pob_delta.name"], ["passive.id", "meta_node.passive_id"],
   ["item_base.name", "listing_seen.base"], ["item_base.name", "price.name"], ["socketable.name", "price.name"], ["essence.name", "price.name"],
-  ["essence.modifier_id", "modifier.id"], ["meta_search.id", "meta_count.search_id"], ["meta_search.id", "meta_node.search_id"], ["meta_search.id", "meta_top.search_id"],
+  ["area.id", "map_run.code"], ["essence.modifier_id", "modifier.id"], ["meta_search.id", "meta_count.search_id"], ["meta_search.id", "meta_node.search_id"], ["meta_search.id", "meta_top.search_id"],
   ["verdict.id", "note_link.row_id"], ["combo.id", "note_link.row_id"], ["prediction.id", "note_link.row_id"], ["job.id", "tool_gap.job_id"], ["job.id", "data_gap.by"],
   ["price.name", "price.name", "Its price over time"], ["old_price.thing", "old_price.thing", "Its price over time"], ["listing_seen.listing_id", "listing_seen.listing_id", "This listing over time"]
  ],
@@ -88,6 +91,7 @@
   "class_name": "Class", "change": "In 1.0", "attack_ms": "Attack time, ms", "change_7d": "7 days, %", "volume_divine": "Traded, divine", "divine": "Divine", "of": "Out of", "dps": "Damage", "ehp": "Effective life",
   "dps_pct": "Damage, %", "ehp_pct": "Effective life, %", "dps_low": "Damage, low", "dps_mid": "Damage, middle", "dps_high": "Damage, high", "ehp_low": "Effective life, low", "ehp_mid": "Effective life, middle", "ehp_high": "Effective life, high",
   "es_low": "Energy shield, low", "es_mid": "Energy shield, middle", "es_high": "Energy shield, high", "pob": "PoB says", "game": "Game says", "pob_commit": "PoB version", "n": "Order", "why_not": "Why not", "id": "Id", "by": "Added by", "at": "When",
+  "seconds": "Seconds inside", "away": "Seconds away", "minutes": "Minutes", "character_level": "Character level", "ended_at": "Ended", "side_areas": "Also entered",
   "taken_at": "Taken", "time": "When", "listed_at": "Listed at", "made_at": "Made", "started_at": "Started", "finished_at": "Finished", "fetched_at": "Fetched", "url": "Link", "name_new": "Name now", "name_old": "Name before", "text_new": "Text now", "text_old": "Text before", "mods": "Modifiers"
  }
 }

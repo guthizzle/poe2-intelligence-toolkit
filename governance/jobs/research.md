@@ -17,6 +17,7 @@
 | `python tools/owner_tests.py add\|result` | Putting a test and its result on the Tests tab of the owner's app. `example` shows the format | Only for a build the owner picked, where no firm answer exists |
 | `python tools/wombgifts.py rank` | What a wombgift is worth with each found tree | "guessed" = share resting on estimated odds |
 | `python tools/atlas_trees.py plan [<farm>]` | Which atlas points to take first for a farm, and what to pick | Orders and picks are judgement unless `basis` names a guide; the game can't import a tree |
+| `python tools/map_times.py show` | How long the owner's own maps took, by character and area level, with deaths. SQL: `records.py sql` on `map_run` | Whether a map's boss died, what its waystone rolled, or what dropped. The character is empty where the log never named it |
 | `python tools/database_page.py` | Filling the Database section of the owner's app; runs by itself after a job | It only copies tables: for a question use `db.py sql` or `records.py sql` |
 | `projects/test-lab` | Reading an in-game test from logs, clipboard, screenshots and frames | Never reads the game's memory |
 
