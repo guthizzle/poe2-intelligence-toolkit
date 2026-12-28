@@ -11,13 +11,13 @@ const count = n => n === 1 ? "1 item" : n + " items", when = iso => { const d = 
 const nameOf = text => text.split(/^-{4,}\s*$/m)[0].split("\n").map(l => l.trim()).filter(l => l && !/^(Item Class|Rarity):/.test(l)).join(", ") || "Unnamed item";
 const rarity = text => ({ Magic: "i-magic", Rare: "i-rare", Unique: "i-unique" })[text.match(/^Rarity: (\w+)/m)?.[1]] || "";
 const boxes = new Set(); // where it is drawn: { el, only }
-let lists = null, drafts = {}, now = null, busy = false, note = "", desktop, db = null, home = "", offer = "", begun = false;
+let lists = null, drafts = {}, now = null, busy = false, note = "", desktop, db = null, home = "", offer = "", begun = false, blocked = false;
 
 function draw() { for (const b of boxes) paint(b); }
 function paint({ el: box, only }) {
   const typed = box.querySelector("input")?.value || "", focused = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT", top = box.querySelector("ol")?.scrollTop;
   box.replaceChildren();
-  if (note) { const p = el("p", note, "rec-note"); p.setAttribute("role", "status"); box.append(p); }
+  if (note) { const p = el("p", note, "rec-note"); p.setAttribute("role", "status"); box.append(p); if (blocked) box.append(button("Open permissions", "main", allow)); }
   if (now && (!only || only.id === now.id)) box.append(panel());
   if (!lists) { box.append(el("div", null, "skeleton")); return; }
   const on = !!desktop?.fs, own = Object.fromEntries(Object.entries(drafts).filter(([id]) => !lists[id]));
@@ -95,11 +95,21 @@ async function save(id) {
   await fs().writeFile(at("lists", id + ".txt"), text.replace(/^# title .*\n/, line => line + "# saved " + new Date().toISOString() + "\n"), "utf8");
   await sendLists(); note = "Saved. Claude has " + count(lists[id].items.length) + ".";
 }
-function oops(e) { note = /^EPERM/.test(e.message) ? "This app needs permission to run the recorder. Allow it when Claude asks, or turn it on in the app's permissions." : "That didn't work: " + e.message; draw(); }
-async function saveOnly(id) { if (busy) return; busy = true; draw(); try { await save(id); } catch (e) { oops(e); } busy = false; draw(); }
+// EPERM has several causes, and Claude asks only in one of them: an earlier "Don't allow" is kept for every version until it is changed by hand.
+async function oops(e) {
+  const state = /^EPERM/.test(e.message) && desktop?.permissions ? await desktop.permissions.state("full-access").catch(() => "") : "";
+  blocked = state === "denied";
+  note = blocked ? "The companion isn't allowed to run the recorder, and Claude won't ask again by itself. Turn on “Full access to this computer”, then press Run."
+    : state === "prompt" ? "Press Run again, and choose Allow when Claude asks."
+    : state === "unavailable" ? "Claude isn't letting the companion run programs right now. Check that you are signed in to the Claude app with your usual account, then press Run again."
+    : "That didn't work: " + e.message;
+  draw();
+}
+const allow = () => desktop.permissions.manage().then(async () => { if (await desktop.permissions.state("full-access") === "granted") { blocked = false; note = "Allowed. Press Run."; } draw(); }).catch(() => { note = "Right-click the companion's title bar, choose Permissions, turn on “Full access to this computer”, then press Run."; draw(); });
+async function saveOnly(id) { if (busy) return; busy = true; draw(); try { await save(id); } catch (e) { await oops(e); } busy = false; draw(); }
 const running = { get() { try { return JSON.parse(sessionStorage.getItem("rec-now")); } catch { return null; } }, set(v) { try { v ? sessionStorage.setItem("rec-now", JSON.stringify(v)) : sessionStorage.removeItem("rec-now"); } catch {} } };
 async function record(id, title) {
-  if (busy) return; busy = true; note = "Getting ready."; draw();
+  if (busy) return; busy = true; blocked = false; note = "Getting ready."; draw();
   try {
     await place(); await build();
     const p = desktop.childProcess.spawn(at("TestPool.exe"), ["--items", id, "--title", title], { cwd: home });
@@ -114,7 +124,7 @@ async function record(id, title) {
     const code = await me.over; await turn; now = null; running.set(null);
     if (me.end === "save") { note = "Sending the items to Claude."; draw(); await save(id); }
     else { await sendLists(); note = code === 2 ? "The recorder is already running in the test pool app. Close that, then press Run again." : me.end ? "Stopped. Your items are kept: press Carry on, or Save." : code === 0 || drafts[id] ? "The recorder stopped. Your items are kept: press Carry on, or Save." : "The recorder could not start."; }
-  } catch (e) { now = null; running.set(null); oops(e); }
+  } catch (e) { now = null; running.set(null); await oops(e); }
   busy = false; draw();
 }
 function finish(keep) { if (!now || now.end) return; now.end = keep ? "save" : "stop"; const p = now.p; draw(); p.stdin.end().catch(() => p.kill()).catch(oops); setTimeout(() => { if (now?.p === p) p.kill().catch(() => {}); }, 3000); }
