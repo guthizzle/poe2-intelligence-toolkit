@@ -12,8 +12,8 @@ The records database is the one place a setup lives in (tables setup, setup_act,
 setup_currency: `python tools/records.py tables setup`). The list you hand to `save` is only how it gets there: delete it after.
 A list (projects/campaign-stash/README.md has every field) is written by whoever plans the run: acts, items, gems and
 currency with the level each goes in. This adds what the game's own tables know: how many squares an item takes, what it asks
-for, how high it stacks, its picture and its text. Then it gives everything a place on real grids: the stash tab is 12 by 12,
-the inventory 12 by 5. It stops at a name that doesn't exist in the data, and at an item planned below the level it needs.
+for, how high it stacks, its picture and its text. Then it gives everything a place on real grids (the stash tab is 12 by 12,
+the inventory 12 by 5), and what isn't owned yet a link to its search on the trade site, made offline by trade_link.py. It stops at a name that doesn't exist in the data, and at an item planned below the level it needs.
 
 A list is one setup: a build (`build`, its id in the app's builds) and, where the run differs by class, a `start`. The page keeps
 every saved setup and switches between them. Each build has its own stash; the starts of one build
@@ -37,6 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
 import records  # noqa: E402
+import trade_link  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 STASH, BAG = (12, 12), (12, 5)   # squares across and down
@@ -376,6 +377,52 @@ def write_art(have: Path | None) -> None:
     print(f"wrote {len(list(out.glob('*.webp')))} pictures, {size / 1e6:.1f} MB, to {paths.shown(out)}. Publish them with the app: projects/app/gather.py")
 
 
+# ---------------------------------------------------------------- where to buy it
+MUST = re.compile(r"to Level of|\bDPS\b", re.I)   # the lines a stand-in can't do without
+WEAPONS = ("Weapon 1", "Weapon 2")
+CATEGORY = {"Helmet": "helmet", "Body Armour": "chest", "Gloves": "gloves", "Boots": "boots", "Amulet": "amulet", "Ring 1": "ring", "Ring 2": "ring", "Belt": "belt"}
+
+
+def search_for(t: dict, base: dict | None) -> list[str]:
+    """What to look for on the trade site, as trade_link.py's own arguments. A unique: its name on the planned base, with the
+    rolls the plan names at three quarters or better. A rare: any that can be worn at its level, with the levels it adds and half
+    the other lines at 70% or better, because a low-level rare with every line is almost never for sale. The rest: by name."""
+    if t["kind"] != "gear":
+        return [t["name"]]
+    loose = lambda line, part: f"{line} :: " + str(trade_link.number(round(sum(n) / len(n) * part, 1))) + ":" if (n := [float(x) for x in re.findall(r"\d+(?:\.\d+)?", line)]) else line
+    if t["rarity"] == "unique":
+        rolls = {trade_link.shape(line) for line, _ in trade_link.unique_rolls(t["name"])}
+        named = [m for m in t["text"] if t["sure"] and trade_link.shape(m) in rolls and trade_link.more_is_better(m) and not m.startswith("-")]
+        return [t["name"], "--base", t["base"], *(x for m in named for x in ("--mod", loose(m, .75)))]
+    if t["rarity"] in ("normal", "magic") or not t["sure"]:
+        return [t["base"]]
+    out = ["--rarity", "rare", *(["--filter", f"lvl=:{t['level']}"] if t["level"] > 1 else [])]
+    out = [t["base"], *out] if t["slot"] in WEAPONS or t["slot"] not in CATEGORY else ["--category", CATEGORY[t["slot"]], *out]
+    if "--category" in out:   # the planned kind of armour: another kind asks for another attribute
+        out += [x for kind, short in (("armour", "ar"), ("evasion", "ev"), ("energy_shield", "es")) if (base or {}).get("properties", {}).get(kind) for x in ("--filter", f"{short}=1:")]
+    must = [m for m in t["text"] if MUST.search(m)]
+    rest = [m for m in t["text"] if m not in must]
+    return out + [x for m in must for x in ("--mod", m)] + [x for m in rest for x in ("--any", loose(m, .7))] + (["--any-min", str(-(-len(rest) // 2))] if rest else [])
+
+
+def trade(t: dict, base: dict | None = None) -> str:
+    """The address of that search, made offline from the site's own lists. Nothing here opens it. Empty when the site has no such thing."""
+    args = trade_link.parser().parse_args(search_for(t, base))
+    args.league = trade_link.default_league()
+    for _ in range(12):
+        try:
+            return trade_link.link(trade_link.build(args)[0], args.league)
+        except trade_link.NotFound as e:
+            lost = next((m for m in args.mod + args.any if m.partition("::")[0].strip() in str(e)), None)
+            if not lost:
+                print(f"note: no trade link for {t['name']}: {str(e).splitlines()[0]}", file=sys.stderr)
+                return ""
+            print(f"note: {t['name']}: the trade search leaves out {lost.partition('::')[0].strip()!r}", file=sys.stderr)
+            args.mod, args.any = [m for m in args.mod if m != lost], [m for m in args.any if m != lost]
+            args.any_min = min(args.any_min, len(args.any)) or 1
+    return ""
+
+
 # ---------------------------------------------------------------- the database
 FIELDS = {part: set(fields) for part, (_, fields) in records.SETUP_PARTS.items()}
 FIELDS["items"] |= set(records.SETUP_LINES)
@@ -431,7 +478,12 @@ def write_page(kits: dict[str, dict], new: str | None = None, dry: bool = False)
     runs = [plan(k, known, stacks) for k in kits.values()]
     for build in dict.fromkeys(r["build"] for r in runs):
         together([r for r in runs if r["build"] == build])
+    found = {}
     for run in runs:
+        for t in run["things"]:
+            if not t["owned"]:   # what is owned needs no link
+                same = json.dumps([t[k] for k in ("kind", "name", "level", "text")] + [t.get("base")])
+                found[same] = t["trade"] = found[same] if same in found else trade(t, known.bases.get(t.get("base")))
         if run["id"] == new:
             show(run)
     if dry:

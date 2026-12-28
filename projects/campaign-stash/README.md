@@ -48,6 +48,8 @@ It is JSON with these fields. `save` refuses any other, because the database wou
 | `gems[]` | `name`, `kind` (`skill` or `support`), `level`, `out_level`, `in_skill` (also a skill an item grants), `qty`, `owned`, `note` |
 | `currency[]` | `name`, `level` (when it is used at one, such as an uncut gem: it is then taken out and carried like gear), `qty` (null: not decided, and the page says so), `use`, `owned` |
 
+**Trade links.** What isn't `owned` gets a link to its search on the trade site, made offline with `tools/trade_link.py` when the page is made; nothing is searched. A unique is looked for by name on the planned base, with the rolls its `mods` name at 75% or better. A rare is looked for by slot, kind of armour, highest level and its `+ to Level` lines, with half of the other `mods` at 70% or better. Gems, currency and plain items go by name. So write a rare's `mods` as on the item, and set `owned` as soon as something is bought.
+
 ## The rules of the layout
 
 - One tab of 12 by 12: gear from left to right in the order it goes on, gems below by skill, currency in the last row. What doesn't fit gives gems and currency a second tab.

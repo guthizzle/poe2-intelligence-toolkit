@@ -154,5 +154,38 @@ class Database(unittest.TestCase):
                 K.check({**self.FULL, **kit})
 
 
+@unittest.skipUnless((K.trade_link.DATA / "items.tsv").exists(), "the trade site's lists aren't in this copy")
+class Trade(unittest.TestCase):
+    """Links for a thing still to get, made offline."""
+
+    def query(self, **thing):
+        from urllib.parse import unquote
+        import json
+        base = thing.pop("known", None)
+        url = K.trade({"kind": "gear", "sure": True, "text": [], **thing}, base)
+        return json.loads(unquote(url.partition("?q=")[2]))["query"] if url else None
+
+    def test_a_unique_goes_by_name_on_its_plain_base(self):
+        q = self.query(name="Radiant Grief", base="Lace Hood", rarity="unique", slot="Helmet", level=16, sure=False)
+        self.assertEqual((q["name"], q["type"]), ("Radiant Grief", "Lace Hood"))
+        self.assertNotIn("stats", q)
+
+    def test_a_rare_goes_by_level_and_the_lines_that_matter(self):
+        q = self.query(name="Any", base="Suede Bracers", rarity="rare", slot="Gloves", level=16, known={"properties": {"evasion": {"max": 10}}},
+                       text=["+40 to maximum Life", "+15% to Fire Resistance", "+15% to Cold Resistance", "+1 to Level of all Melee Skills"])
+        self.assertEqual(q["filters"]["req_filters"]["filters"]["lvl"], {"max": 16})
+        self.assertEqual(q["filters"]["type_filters"]["filters"]["category"], {"option": "armour.gloves"})
+        self.assertIn("ev", q["filters"]["equipment_filters"]["filters"])
+        self.assertEqual([(g["type"], len(g["filters"])) for g in q["stats"]], [("and", 1), ("count", 3)])
+        self.assertEqual((q["stats"][1]["value"]["min"], q["stats"][1]["filters"][0]["value"]["min"]), (2, 28))
+
+    def test_the_rest_goes_by_name_and_an_unknown_line_or_thing_makes_no_wrong_link(self):
+        self.assertEqual(self.query(kind="support", name="Cold Attunement")["type"], "Cold Attunement")
+        self.assertEqual(self.query(kind="currency", name="Gemcutter's Prism")["type"], "Gemcutter's Prism")
+        self.assertIsNone(self.query(kind="support", name="No such gem"))
+        q = self.query(name="Any", base="Ruby Ring", rarity="rare", slot="Ring 1", level=9, text=["+20 to maximum Life", "Sings at night"])
+        self.assertEqual(len(q["stats"][0]["filters"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
