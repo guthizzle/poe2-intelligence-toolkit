@@ -3,7 +3,11 @@
  "groups": [
   {"name": "Your play", "tables": {
    "map_run": {"title": "Your maps", "about": "Every map you ran, timed from the game's log. Minutes are inside the map, away is time spent in town or hideout before going back in.", "name": "area", "sub": "started_at", "value": "minutes", "newest": "started_at",
-    "add": {"minutes": "round(t.seconds / 60.0, 1)"}, "show": ["area", "minutes", "started_at", "character", "level", "deaths", "away", "kind"]}}},
+    "add": {"minutes": "round(t.seconds / 60.0, 1)"}, "show": ["area", "minutes", "started_at", "character", "level", "deaths", "away", "kind"]},
+   "setup": {"title": "Campaign setups", "about": "Each levelling run on the Campaign tab, with its class where the run differs by class.", "name": "name", "sub": "start", "value": "updated", "newest": "saved_at", "show": ["name", "start", "settled", "updated", "note"]},
+   "setup_item": {"title": "Campaign gear", "about": "What to wear in each setup, and from which level.", "name": "name", "sub": "setup", "value": "level", "join": "left join setup s on s.id = t.setup_id", "add": {"setup": "s.name", "start": "s.start"}, "show": ["name", "setup", "start", "slot", "level", "out_level", "base", "owned", "note"]},
+   "setup_gem": {"title": "Campaign gems", "about": "Skill and support gems of each setup, and the skill they go into.", "name": "name", "sub": "setup", "value": "level", "join": "left join setup s on s.id = t.setup_id", "add": {"setup": "s.name", "start": "s.start"}, "show": ["name", "setup", "start", "skill", "kind", "level", "out_level", "copies", "owned", "note"]},
+   "setup_currency": {"title": "Campaign currency", "about": "Currency, runes and uncut gems of each setup.", "name": "name", "sub": "setup", "value": "amount", "join": "left join setup s on s.id = t.setup_id", "add": {"setup": "s.name", "start": "s.start"}, "show": ["name", "setup", "start", "amount", "level", "use", "owned"]}}},
   {"name": "Items", "tables": {
    "item_base": {"title": "Item bases", "name": "name", "sub": "class_name", "value": "level", "lines": "base_line.text", "show": ["name", "class_name", "level", "strength", "dexterity", "intelligence", "obtainable"]},
    "unique_item": {"title": "Uniques", "name": "name", "sub": "base", "value": "level", "lines": "unique_line.text", "show": ["name", "slot", "base", "level", "change", "obtainable"]},
@@ -73,6 +77,8 @@
    "trade_stat": {"title": "Trade site modifiers", "name": "text", "sub": "id", "value": "kinds"},
    "trade_item": {"title": "Trade site items", "name": "type", "sub": "unique_name", "value": "group_name"},
    "trade_filter": {"title": "Trade site filters", "name": "text", "or": "id", "sub": "group_name"},
+   "setup_act": {"title": "Campaign acts", "name": "act", "sub": "setup_id", "value": "to_level"},
+   "setup_item_line": {"title": "Campaign gear lines", "name": "text", "sub": "item", "value": "kind", "show": ["text", "item", "kind", "setup_id"]},
    "note_link": {"title": "Tags and evidence", "name": "value", "sub": "row_id", "value": "kind"},
    "old_id": {"title": "Renamed ids", "name": "old_id", "sub": "claim", "value": "row_id"},
    "save": {"title": "Saved files", "name": "id", "sub": "kind", "value": "rows", "newest": "read_at"}}}
@@ -84,6 +90,8 @@
   ["passive.name", "meta_count.name"], ["passive.name", "pob_delta.name"], ["passive.id", "meta_node.passive_id"],
   ["item_base.name", "listing_seen.base"], ["item_base.name", "price.name"], ["socketable.name", "price.name"], ["essence.name", "price.name"],
   ["area.id", "map_run.code"], ["essence.modifier_id", "modifier.id"], ["meta_search.id", "meta_count.search_id"], ["meta_search.id", "meta_node.search_id"], ["meta_search.id", "meta_top.search_id"],
+  ["setup.id", "setup_act.setup_id"], ["setup.id", "setup_item.setup_id"], ["setup.id", "setup_gem.setup_id"], ["setup.id", "setup_currency.setup_id"], ["setup.id", "setup_item_line.setup_id"],
+  ["unique_item.name", "setup_item.name"], ["item_base.name", "setup_item.base"], ["gem.name", "setup_gem.name"],
   ["verdict.id", "note_link.row_id"], ["combo.id", "note_link.row_id"], ["prediction.id", "note_link.row_id"], ["job.id", "tool_gap.job_id"], ["job.id", "data_gap.by"],
   ["price.name", "price.name", "Its price over time"], ["old_price.thing", "old_price.thing", "Its price over time"], ["listing_seen.listing_id", "listing_seen.listing_id", "This listing over time"]
  ],

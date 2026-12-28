@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
 """Lay out one stash tab for a levelling run: what goes where, what to carry in each act, when to put it on.
 
-    python tools/campaign_kit.py page "<folder>/kit.json"       checks the list and writes the Campaign tab's data
-    python tools/campaign_kit.py page "<folder>/kit.json" --dry  only checks it and prints the plan
-    python tools/campaign_kit.py drop <setup>                    takes a setup off the page (its id is printed by `page`)
-    python tools/campaign_kit.py art                             fetches and packs the pictures of the two panels
+    python tools/campaign_kit.py save <list.json>          checks a setup's list, saves it in the database and makes the page anew
+    python tools/campaign_kit.py save <list.json> --dry    only checks it and prints the plan
+    python tools/campaign_kit.py show <setup>              prints a saved list, to change and save again
+    python tools/campaign_kit.py drop <setup>              takes a setup off the page
+    python tools/campaign_kit.py page                      makes the page anew from the database
+    python tools/campaign_kit.py art                       fetches and packs the pictures of the two panels
 
-kit.json (projects/campaign-stash/README.md has every field) is written by whoever plans the run: acts, items, gems and
+The records database is the one place a setup lives in (tables setup, setup_act, setup_item, setup_item_line, setup_gem,
+setup_currency: `python tools/records.py tables setup`). The list you hand to `save` is only how it gets there: delete it after.
+A list (projects/campaign-stash/README.md has every field) is written by whoever plans the run: acts, items, gems and
 currency with the level each goes in. This adds what the game's own tables know: how many squares an item takes, what it asks
 for, how high it stacks, its picture and its text. Then it gives everything a place on real grids: the stash tab is 12 by 12,
 the inventory 12 by 5. It stops at a name that doesn't exist in the data, and at an item planned below the level it needs.
 
 A list is one setup: a build (`build`, its id in the app's builds) and, where the run differs by class, a `start`. The page keeps
-every setup loaded (kits.json beside run.json) and switches between them. Each build has its own stash; the starts of one build
-share it: the first one loaded has the best places, a thing another start uses too keeps its square, and only extras are added.
+every saved setup and switches between them. Each build has its own stash; the starts of one build
+share it: the first one saved has the best places, a thing another start uses too keeps its square, and only extras are added.
 
-The page reads app/campaign/run.json in the private folder, pictures included, so a new plan shows without publishing the app.
+The app reads app/campaign/run.json in the private folder, pictures included, because a browser can't open a database, so a new plan shows without publishing the app.
 """
 from __future__ import annotations
 
@@ -23,13 +27,16 @@ import argparse
 import base64
 import csv
 import json
+import os
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
+import records  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 STASH, BAG = (12, 12), (12, 5)   # squares across and down
@@ -369,6 +376,77 @@ def write_art(have: Path | None) -> None:
     print(f"wrote {len(list(out.glob('*.webp')))} pictures, {size / 1e6:.1f} MB, to {paths.shown(out)}. Publish them with the app: projects/app/gather.py")
 
 
+# ---------------------------------------------------------------- the database
+FIELDS = {part: set(fields) for part, (_, fields) in records.SETUP_PARTS.items()}
+FIELDS["items"] |= set(records.SETUP_LINES)
+ABOUT = {"build", "start", "name", "updated", "settled", "note", "game_version"}
+YES_NO = {"unique", "owned", "settled"}
+
+
+def check(kit: dict) -> str:
+    """Stops at a list the database couldn't give back whole. Gives the setup's id."""
+    if not re.fullmatch(r"[a-z0-9-]+", kit.get("build") or ""):
+        raise SystemExit(f"build is {kit.get('build')!r}: give the build's id, small letters and hyphens, as the app's builds have it")
+    if kit.get("start") and not kit["start"].startswith(CLASSES):
+        raise SystemExit(f"start is {kit['start']!r}: give a class ({', '.join(CLASSES)}), and an ascendancy after it where two need their own list")
+    wrong = [f"no field is called {k}" for k in kit if k not in ABOUT and k not in FIELDS]
+    wrong += [f"{part}: no field is called {k}" for part, known in FIELDS.items() for k in sorted({k for row in kit.get(part) or [] for k in row} - known)]
+    if wrong:
+        raise SystemExit("the list has faults:\n  " + "\n  ".join(wrong) + "\nprojects/campaign-stash/README.md names every field")
+    return setup(kit)
+
+
+def store(kit: dict) -> None:
+    """One file for a setup, always whole: other copies read it into their own database (decision 0031)."""
+    now, me, place = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), setup(kit), paths.private("setups")
+    first = records.connect("setups").execute("select min(first_saved) from setup where id = ?", (me,)).fetchone()[0]
+    place.mkdir(parents=True, exist_ok=True)
+    part = place / f"{me}.{os.getpid()}.part"
+    part.write_text(json.dumps({**kit, "id": me, "first_saved": first or now, "saved_at": now}, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(part, place / f"{me}.json")
+
+
+def saved() -> dict[str, dict]:
+    """Every setup's list from the database's tables, the one saved first in front: it has the best places in its build's stash."""
+    con = records.connect("setups")
+    def table(name: str, fields: dict[str, str], save: str) -> list[dict]:
+        found = con.execute(f"select {', '.join(chr(34) + c + chr(34) for c in fields.values())} from {name} where save = ? order by rowid", (save,))
+        return [{f: bool(v) if f in YES_NO else v for f, v in zip(fields, row) if v is not None} for row in found]
+    out = {}
+    for me, save in con.execute('select t.id, t.save from setup t join "save" s on s.id = t.save where s.gone = 0 and not coalesce(t.dropped, 0) order by t.first_saved, t.id').fetchall():
+        kit = table("setup", {f: f for f in ("build", "start", "name", "updated", "settled", "note")}, save)[0]
+        kit |= {part: table(name, fields, save) for part, (name, fields) in records.SETUP_PARTS.items()}
+        for i in kit["items"]:
+            for field, kind in records.SETUP_LINES.items():
+                found = [t for t, in con.execute("select text from setup_item_line where save = ? and item = ? and kind = ? order by place", (save, i["id"], kind))]
+                if found:
+                    i[field] = found
+        out[me] = kit
+    return out
+
+
+def write_page(kits: dict[str, dict], new: str | None = None, dry: bool = False) -> None:
+    """The files the app reads, made from the lists: a browser can't open the database."""
+    known, stacks = Known(), stack_sizes()
+    runs = [plan(k, known, stacks) for k in kits.values()]
+    for build in dict.fromkeys(r["build"] for r in runs):
+        together([r for r in runs if r["build"] == build])
+    for run in runs:
+        if run["id"] == new:
+            show(run)
+    if dry:
+        return
+    print("Setups: " + ", ".join(f"{r['id']}{'' if r['settled'] else ' (not settled)'}" for r in runs))
+    file, things = folder() / "run.json", [t for run in runs for t in run["things"]]
+    out = {"runs": runs, "pictures": pictures({t["art"] for t in things} | {s for t in things for s in t.get("sockets", [])})}
+    file.parent.mkdir(parents=True, exist_ok=True)
+    for name, data in ((file.name, out), ("setups.json", [{k: r[k] for k in ("id", "build", "name", "start")} for r in runs])):   # the builds page links to the second
+        part = file.with_name(f"{name}.{os.getpid()}.part")
+        part.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        os.replace(part, file.with_name(name))
+    print(f"wrote {paths.shown(file)}, {file.stat().st_size / 1e3:.0f} KB")
+
+
 # ---------------------------------------------------------------- commands
 def show(run: dict) -> None:
     for a in run["acts"]:
@@ -383,50 +461,38 @@ def show(run: dict) -> None:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="do", required=True)
-    page = sub.add_parser("page", help="check a list and write the tab's data")
-    page.add_argument("kit", type=Path)
-    page.add_argument("--dry", action="store_true", help="write nothing")
+    save = sub.add_parser("save", help="check a list, save it in the database and make the page anew")
+    save.add_argument("kit", type=Path, help="a file with the list; it isn't read again")
+    save.add_argument("--dry", action="store_true", help="only check it")
+    sub.add_parser("show", help="print a saved setup's list, to change and save again").add_argument("setup")
+    sub.add_parser("page", help="make the page anew from the database")
     sub.add_parser("drop", help="take a setup off the page").add_argument("setup")
     sub.add_parser("art", help="fetch and pack the pictures of the panels").add_argument("--from", dest="have", type=Path, help="a folder that has the client's files already")
     a = p.parse_args()
     if a.do == "art":
         write_art(a.have)
         return 0
-    file = folder() / "run.json"
-    kept = file.with_name("kits.json")
-    kits = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}   # {setup: its list}, in the order they were first loaded
-    if a.do == "drop":
-        if a.setup not in kits:
-            raise SystemExit(f"no list for {a.setup}; there are {', '.join(kits) or 'none'}")
-        if len(kits) == 1:
-            raise SystemExit(f"{a.setup} is the only list: load another one first")
-        del kits[a.setup]
-        new = None
-    else:
+    if a.do == "show":
+        kit = saved().get(a.setup)
+        if not kit:
+            raise SystemExit(f"no setup is called {a.setup}; there are {', '.join(saved()) or 'none'}")
+        print(json.dumps(kit, ensure_ascii=False, indent=1))
+        return 0
+    if a.do == "save":
         kit = json.loads(a.kit.read_text(encoding="utf-8"))
-        new = setup(kit)
-        if not re.fullmatch(r"[a-z0-9-]+", kit.get("build") or ""):
-            raise SystemExit(f"build is {kit.get('build')!r}: give the build's id, small letters and hyphens, as the app's builds have it")
-        if kit.get("start") and not kit["start"].startswith(CLASSES):
-            raise SystemExit(f"start is {kit['start']!r}: give a class ({', '.join(CLASSES)}), and an ascendancy after it where two need their own list")
-        kits[new] = kit
-    known, stacks = Known(), stack_sizes()
-    runs = [plan(k, known, stacks) for k in kits.values()]
-    for build in dict.fromkeys(r["build"] for r in runs):
-        together([r for r in runs if r["build"] == build])
-    for run in runs:
-        if run["id"] == new:
-            show(run)
-    if len(runs) > 1:
-        print("Setups: " + ", ".join(f"{r['id']}{'' if r['settled'] else ' (not settled)'}" for r in runs))
-    if a.do == "drop" or not a.dry:
-        things = [t for run in runs for t in run["things"]]
-        out = {"runs": runs, "pictures": pictures({t["art"] for t in things} | {s for t in things for s in t.get("sockets", [])})}
-        file.parent.mkdir(parents=True, exist_ok=True)
-        kept.write_text(json.dumps(kits, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        file.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-        file.with_name("setups.json").write_text(json.dumps([{k: r[k] for k in ("id", "build", "name", "start")} for r in runs], ensure_ascii=False) + "\n", encoding="utf-8")   # the builds page links to these
-        print(f"wrote {paths.shown(file)}, {file.stat().st_size / 1e3:.0f} KB")
+        me = check(kit)
+        write_page({**saved(), me: kit}, me, dry=True)   # with the others: starts of one build share a stash
+        if a.dry:
+            return 0
+        store(kit)
+        print(f"saved {me} in the records database")
+    if a.do == "drop":
+        if a.setup not in saved():
+            raise SystemExit(f"no setup is called {a.setup}; there are {', '.join(saved()) or 'none'}")
+        if len(saved()) == 1:
+            raise SystemExit(f"{a.setup} is the only setup: save another one first")
+        store({**saved()[a.setup], "dropped": True})
+    write_page(saved())
     return 0
 
 

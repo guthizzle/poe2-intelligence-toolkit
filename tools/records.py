@@ -57,7 +57,7 @@ class Kind(NamedTuple):
     fields: dict[str, str]                         # field of a saved row -> column
     key: tuple[str, ...]                           # the fields that name a row within its kind
     more: Callable[[dict, str], dict] = lambda row, save: {}          # columns that aren't one field
-    parts: Callable[[dict, str], dict[str, list[tuple]]] = lambda row, save: {}   # table -> rows beside it
+    parts: Callable[[dict, str], dict[str, list]] = lambda row, save: {}   # table -> rows beside it, by place or by column
     changes: bool = False                          # its files are rewritten as work goes on, so a change is no loss
     shipped: str = ""                              # a file of the repository with rows of this kind
     large: bool = False                            # only read in when asked for
@@ -108,6 +108,24 @@ def _counts(row: dict, save: str) -> dict[str, list[tuple]]:
     return {"meta_count": [(me, kind, name, n) for kind, found in row.get("dims", {}).items() for name, n in found if n]}
 
 
+# part of a setup's list -> its table, and each field of a row there -> its column. campaign_kit.py turns the tables back into the list.
+SETUP_PARTS: dict[str, tuple[str, dict[str, str]]] = {
+    "stages": ("setup_act", same("act", level="to_level")),
+    "items": ("setup_item", same("name", "base", "rarity", "slot", "level", "out_level", "replaces", "owned", "note", id="item", unique="is_unique")),
+    "gems": ("setup_gem", same("name", "kind", "level", "out_level", "replaces", "owned", "note", in_skill="skill", qty="copies")),
+    "currency": ("setup_currency", same("name", "level", "owned", "use", qty="amount")),
+}
+SETUP_LINES = {"mods": "modifier", "sockets": "socket"}   # lists of words of an item -> setup_item_line.kind
+
+
+def _setup(row: dict, save: str) -> dict[str, list[dict]]:
+    me = {"setup_id": row["id"]}
+    out = {table: [me | {column: _plain(r.get(field)) for field, column in fields.items()} for r in row.get(part) or []] for part, (table, fields) in SETUP_PARTS.items()}
+    out["setup_item_line"] = [me | {"item": i["id"], "kind": kind, "place": n, "text": text} for i in row.get("items") or [] for field, kind in SETUP_LINES.items()
+                              for n, text in enumerate(i.get(field) or [], 1)]
+    return out
+
+
 KINDS: dict[str, Kind] = {
     "verdicts": _ledger("verdicts", "verdict", "subject", "kind", "verdict", "lesson", "quote"),
     "combos": _ledger("combos", "combo", "claim", "result", "why", "pob_commit", shipped="ledgers/combos.jsonl"),
@@ -129,6 +147,8 @@ KINDS: dict[str, Kind] = {
     "old-ids": Kind("old_id", ("old-ids/*.tsv",), same("old_id", "named_in", "row_id", "ledger", "claim"), ("old_id", "named_in", "row_id")),
     "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths", "side_areas",
                                                     "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), changes=True),
+    "setups": Kind("setup", ("setups/*.json",), same("id", "build", "start", "name", "updated", "settled", "note", "first_saved", "saved_at", "dropped"), ("id",),
+                   parts=_setup, changes=True),
     "tool-gaps": Kind("tool_gap", ("tool-gaps/*.json",), same("id", "at", "tool", "needed", "instead", "minutes", job="job_id", closed="closed_by"), ("id", "at")),
     "web-gaps": Kind("data_gap", ("web-gaps/*.json",), same("id", "at", "had", "by", version="game_version", what="looked_up", source="found_at", target="belongs_in",
                                                             closed="closed_by"), ("id", "at", "what", "source")),
@@ -282,7 +302,7 @@ def _insert(con: sqlite3.Connection, kind: Kind, save: str, numbered: list[tuple
             more, beside = {}, {}
         values |= {c: _plain(v) for c, v in more.items()}
         for table, found in beside.items():
-            parts[table] += [(save, n, *r) for r in found]
+            parts[table] += [(save, n, r) for r in found]
         names = names or [*values]
         if [*values] != names:
             values = {c: values.get(c) for c in dict.fromkeys([*names, *values])}
@@ -290,7 +310,8 @@ def _insert(con: sqlite3.Connection, kind: Kind, save: str, numbered: list[tuple
         main.append((n, values, json.dumps(row, ensure_ascii=False)))
     db.insert(con, kind.table, ["save", "line", *names, "record"], [(save, n, *(v.get(c) for c in names), record) for n, v, record in main])
     for table, found in parts.items():
-        db.insert(con, table, [r[1] for r in con.execute(f'pragma table_info("{table}")')], found)
+        columns = [r[1] for r in con.execute(f'pragma table_info("{table}")')]
+        db.insert(con, table, columns, [(save, n, *([r.get(c) for c in columns[2:]] if isinstance(r, dict) else r)) for save, n, r in found])
 
 
 def _plain(v):
@@ -392,7 +413,7 @@ def _same(row: dict) -> str:
 
 
 def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
-    beside = {"meta": ("meta_count", "meta_node", "meta_top")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
+    beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
     for table in (kind.table, *beside):
         con.execute(f'delete from "{table}" where save = ?' + (" and line = ?" if line else ""), (save, line) if line else (save,))
 
