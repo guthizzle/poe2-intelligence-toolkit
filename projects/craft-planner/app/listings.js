@@ -9,8 +9,14 @@ const Market = (() => {
   function alike(theirs, d) { const t = theirs.filter(m => !/^[RI]:/.test(m)).flatMap(m => m.split(" / ")).map(words), mine = own(d); return t.length && mine.size ? t.filter(m => mine.has(m)).length / t.length : 0; }
   const ms = t => Date.parse(t || "") || 0;
 
+  // A fifth less than a price. The game takes only whole numbers, so what falls between two small divine prices is asked in chaos.
+  function lower({ amount, unit }, rate) {
+    const x = amount * 0.8, chaos = unit === "divine" && x < 5 && Math.abs(x - Math.round(x)) > 0.1 ? rate("chaos") : 0;
+    const to = chaos ? { amount: Math.round(x / chaos), unit: "chaos" } : { amount: x >= 5 ? Math.round(x) : Math.floor(x + 0.1), unit };
+    return to.amount > 0 && (to.unit !== unit || to.amount < amount) ? { ...to, text: `${to.amount} ${to.unit}` } : null; }
+
   // One row per item. A mark the seller made after the check wins over it; one from before gives way. Nothing is called sold because it is missing.
-  function rows(file, items) {
+  function rows(file, items, rate = () => 0) {
     const live = file?.items || [], read = ms(file?.read_at), docs = Object.entries(items).filter(([, d]) => d.state !== "gone"), pairs = [];
     for (const l of live) for (const [id, d] of docs) {
       const same = plain(l.base) === plain(d.base || d.name) && (!d.ilvl || d.ilvl === l.ilvl), found = alike(l.mods, d);
@@ -31,8 +37,8 @@ const Market = (() => {
     for (const r of out) { const a = file?.advice?.[r.id] || file?.advice?.[r.liveId], since = ms(r.prices.at(-1)?.at);
       r.since = r.prices.at(-1)?.at || r.first;
       if (a && ms(a.at) >= ms(r.doc?.marked) && !(ms(a.at) < since) && a.price.text !== r.price?.text) r.advice = a;
-      else if (!a && r.state === "listed" && r.price && r.prices.length < 2 && since && Date.now() - since > 288e5) { const x = r.price.amount * 0.8, amount = x >= 5 ? Math.round(x) : r.price.unit === "divine" ? Math.round(x * 2) / 2 : Math.round(x);
-        if (amount && amount < r.price.amount) r.advice = { price: { amount, unit: r.price.unit, text: `${amount} ${r.price.unit}` }, why: "up for over 8 hours and never cut: a fifth less" }; } }
+      else if (!a && r.state === "listed" && r.price && r.prices.length < 2 && since && Date.now() - since > 288e5) { const price = lower(r.price, rate);
+        if (price) r.advice = { price, why: "up for over 8 hours and never cut: a fifth less" }; } }
     return out; }
 
   // What to call an item, so that one of several with the same base can be told from the others: skill levels, base, then its numbers.
@@ -70,7 +76,7 @@ const Market = (() => {
 function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, save, kind, rate, state, to }) {
   const drafts = {}, now = () => new Date().toISOString(); let editing = "";
   const UNITS = ["divine", "chaos", "exalted"], short = p => p ? `${+(+p.amount).toFixed(2)} ${p.unit === "divine" ? "div" : p.unit}` : "no price", worth = p => p?.amount ? p.amount * rate(p.unit) : 0;
-  const rows = () => { const { file, items } = state(); return Market.rows(file, items); };
+  const rows = () => { const { file, items } = state(); return Market.rows(file, items, rate); };
   const due = a => a && (!a.after || Date.parse(a.after) <= Date.now());
   const off = () => state().ready ? "" : "disabled";
   const button = (act, r, words, cls = "") => `<button class="btn ${cls}" data-sale="${act}" data-id="${esc(r.id)}" ${off()}>${words}</button>`;
@@ -155,6 +161,7 @@ function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, sa
     if (act === "edit") { editing = editing === r.id ? "" : r.id; draw(); $("p-" + r.id)?.focus(); }
     if (act === "use") mark(r, { price: r.advice.price, state: "listed" }, `${called(r) || label(r)} is at ${short(r.advice.price)}`);
     if (act === "price") { const amount = +String($("p-" + r.id).value).replace(",", "."), unit = $("u-" + r.id).value; if (!(amount > 0)) { toast("Type a price first."); return $("p-" + r.id).focus(); }
+      if (amount % 1) { toast("The game takes only whole numbers. Use chaos or exalted for less than a divine."); return $("p-" + r.id).focus(); }
       mark(r, { price: { amount, unit, text: `${amount} ${unit}` }, state: "listed" }, `${called(r) || label(r)} is at ${short({ amount, unit })}`); }
     if (act === "sold") mark(r, { state: "sold", ended: now() }, `${called(r) || label(r)} is marked sold`);
     if (act === "down") mark(r, { state: "waiting", down: true }, `${called(r) || label(r)} is back with the items waiting for a price`);

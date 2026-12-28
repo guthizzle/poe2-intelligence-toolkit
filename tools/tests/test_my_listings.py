@@ -126,7 +126,7 @@ class MyListings(unittest.TestCase):
         self.run_it("advise", "iabc123", "4 divine", "--why", "like ones")
         self.assertIn("ADVICE 1 chaos: slow", self.run_it("now"))
         self.assertEqual(self.page()["advice"]["iabc123"]["price"]["amount"], 4.0)
-        for wrong in (("oak", "1 chaos"), ("oak bow", "cheap")):
+        for wrong in (("oak", "1 chaos"), ("oak bow", "cheap"), ("oak bow", "2.5 divine")):
             with self.assertRaises(SystemExit):
                 self.run_it("advise", *wrong, "--why", "x")
 

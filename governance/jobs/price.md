@@ -57,6 +57,7 @@
 - Compare like for like: search for the item's own strongest lines. The cheapest ten of a broad search are mostly weaker
   items, so never undercut them blindly. An item that can still be crafted doesn't match a finished one, and a
   sanctified or corrupted one can't be improved.
+- **Whole numbers only** (owner, 2026-12-28): the game takes no "2.5 divine". Give what lies between two divine prices in chaos or exalted.
 - Under three true matches: start near the top of the likely range, with steps down. Never cut a price hard on a guess.
 - Give each price with its matches and how sure it is. Asks don't show how fast something sells.
 
