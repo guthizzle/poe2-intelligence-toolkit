@@ -44,7 +44,7 @@ return { page, part: { topics: () => `<div class="skeleton-page" style="${beat()
 })();
 {
 let look = ""; try { look = JSON.parse(localStorage.getItem("app-look")) || ""; } catch {} if (look) document.documentElement.dataset.look = look; // before the first paint, so that the other colours never show
-const NAV = [["home", "Home"], ["crafts", "Crafts"], ["listings", "Listings"], ["builds", "Builds"], ["campaign", "Campaign"], ["record", "Record items"], ["money", "Money"], ["wombgifts", "Wombgifts"], ["atlas", "Atlas"], ["tests", "Questions"], ["guides", "Guides"], ["data", "Database"]]; // app.js draws the real one, with its icons and counts
+const NAV = [["home", "Home"], ["crafts", "Crafts"], ["listings", "Listings"], ["builds", "Builds"], ["campaign", "Campaign"], ["money", "Money"], ["wombgifts", "Wombgifts"], ["atlas", "Atlas"], ["tests", "Questions"], ["guides", "Guides"], ["data", "Database"]]; // app.js draws the real one, with its icons and counts
 const [name = "home", ...parts] = location.hash.slice(1).split("--"), at = NAV.some(([id]) => id === name) || name === "guide" ? name : "home", el = document.createElement("div");
 document.getElementById("nav").innerHTML = NAV.map(([id, t], i) => `<a class="go${i > 3 ? " late" : ""}" href="#${id}" ${id === (at === "guide" ? "guides" : at) ? 'aria-current="page"' : ""}><svg aria-hidden="true"></svg><span>${t}</span></a>`).join("") + '<button id="more" class="go"><svg aria-hidden="true"></svg><span>More</span></button>';
 document.getElementById("title").textContent = at === "guide" ? "Guides" : parts.length ? "" : NAV.find(([id]) => id === at)[1];

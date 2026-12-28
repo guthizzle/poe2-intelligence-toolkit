@@ -51,7 +51,8 @@ function setup() {
   const d = el("div", null, "rec-row"); const text = el("div"); d.append(text);
   if (offer === "available") { text.append(el("b", "Install the companion on this PC to record"), el("small", "Recording has to hear Ctrl+C from the game, which only an installed app can.")); d.append(button("Install", "main", () => ask("request"))); }
   else if (offer === "installed" && desktop.install.open) { text.append(el("b", "Recording works in the installed app")); d.append(button("Open it", "main", () => ask("open"))); }
-  else text.append(el("b", "Recording works on your PC"), el("small", "Open this page in the Claude app on your PC and choose Install as app."));
+  else { const ol = el("ol", null, "rec-how"); text.append(el("b", "To record, install the companion on your PC once"), ol, el("small", "Not in the menu? Then this is a browser or a separate window: open the companion in the main window of the Claude app. Still missing: ☰, Help, Check for Updates."));
+    for (const s of ["In the Claude app on your PC, press ··· beside “PoE2 companion” at the top left.", "Choose Install as app, then Install. It can also be under Details.", "Open the companion from your desktop or the Start menu, and press Run there."]) ol.append(el("li", s)); }
   return d;
 }
 const ask = what => desktop.install[what]().then(s => { if (s !== "opened" && s !== "cancelled") offer = s; draw(); }, oops);
@@ -131,7 +132,8 @@ async function begin(ctx) {
 }
 return { mount(box, ctx, only) { box.classList.add("rec"); boxes.add({ el: box, only }); draw(); if (!begun) { begun = true; begin(ctx).catch(oops); } } };
 })();
+// Not in the menu: the recorder stands in the Gear tab. This address stays for old links and the test.
 Views.record = { mount(el, ctx) {
   const intro = document.createElement("p"), box = document.createElement("div"); intro.className = "dim"; intro.textContent = "Press Run, then Ctrl+C on each item in the game. Every item beeps, with a lower beep for one that is already on the list. Then press Save here.";
   el.replaceChildren(intro, box); Recorder.mount(box, ctx);
-  return { route() { ctx.title("Record items"); }, search: () => [], home: () => ({}) }; } };
+  return { route() { if (Views.gear) return ctx.go("gear"); ctx.title("Record items"); }, search: () => [], home: () => ({}) }; } };

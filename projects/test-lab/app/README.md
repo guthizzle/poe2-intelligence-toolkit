@@ -18,7 +18,7 @@ game, one light timer.
 
 ## Recording items with Ctrl+C
 
-The standard way for the owner to give us items (their request, 2026-12-28): gear, gems, currency, crafts. They open Record items in the companion app
+The standard way for the owner to give us items (their request, 2026-12-28): gear, gems, currency, crafts. They open the Gear tab of the companion app
 (`page/recorder.js`, a part any view can hold: `Recorder.mount`), press Run,
 press Ctrl+C on each item in game, and press Save. No screenshots, no pasting.
 
