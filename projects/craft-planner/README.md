@@ -71,7 +71,7 @@ A walkthrough with no `steps` and a `later` text is an item saved for later: the
 
 A walkthrough: `base`, `ilvl`, `goal`, `budget` (stop after so many div), `worth` (`[[least damage or defence, div]]`, best first; without it the
 craft's price table), `sells` (for a craft priced by its lines: `[{if, row, price}]`, the first that holds: how the row in the price table starts, and a
-pattern for the price in it when it isn't the first number), `start` (`rarity` and `mods`, a condition for each line, or `paste`, a copied item, with `worth`, what it sells for as it is) and `steps`. A step:
+pattern for the price in it when it isn't the first number), `start` (`rarity` and `mods`, a condition for each line, with `made: "soul"` for one that Medved's Tending opens, or `paste`, a copied item, with `worth`, what it sells for as it is) and `steps`. A step:
 
 | Field | Meaning |
 |---|---|

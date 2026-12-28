@@ -14,6 +14,8 @@ const item = (...ids) => ({ ...S.blank(base, 80, "rare"), mods: put(...ids) }), 
 const at = (l, text) => l.find(x => x.text.includes(text))?.p || 0;
 
 // --- rules ---
+{ const Q = S.prepare({ ...structuredClone(file), mods: [...structuredClone(file.mods), mod("Soul1", "prefix", 65, 1, "SpiritPct", "(1-15)% increased Spirit", 0, { src: "soul" })] }, {}), s = S.start(Q, base, { ilvl: 80, start: { rarity: "rare", mods: [{ is: "#% increased Spirit", made: "soul" }] } });
+  assert.deepEqual(s.mods.map(m => [m.id, m.made]), [["Soul1", "roll"]]); assert.throws(() => S.start(Q, base, { ilvl: 80, start: { mods: [{ is: "#% increased Spirit" }] } })); pass("a start can hold a line that only an opened base rolls"); }
 { const whittle = { use: "Greater Chaos Orb", omens: ["Omen of Whittling"] }, x = item("Phys1", "Fire1", "Acc1", ["Skill1", { locked: true }], "Speed1"), o = S.odds(P, x, whittle);
   assert.deepEqual(o.gone.map(([m, p]) => [m.id, p]), [["Acc1", 1]]); // the lowest level goes, never the locked one
   // Greater rolls from level 35 on, but keeps a line's best tier: prefix Acc 200 and Cold 200, suffix Dex 500 and Int 300. What is on the item can't come twice.

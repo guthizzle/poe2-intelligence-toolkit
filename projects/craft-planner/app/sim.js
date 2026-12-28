@@ -283,9 +283,9 @@ const blank = (base, ilvl, rarity = "normal") => ({ base: base.name, pool: base.
 function start(P, base, g, rng = Math.random) { if (g.start?.paste) return read(g.start.paste, [base], P).item;
   const item = blank(base, g.ilvl || 82, g.start?.rarity || "normal");
   const high = m => ({ ...m, text: m.text.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, "$2") });
-  for (const c of g.start?.mods || []) { const { locked, made = "roll", any, ...rest } = c, want = any ? any[Math.floor(rng() * any.length)] : rest, srcs = made === "craft" ? ["essence"] : made === "abyss" ? ["abyss", "roll"] : ["roll"];
+  for (const c of g.start?.mods || []) { const { locked, made = "roll", any, ...rest } = c, want = any ? any[Math.floor(rng() * any.length)] : rest, srcs = made === "craft" ? ["essence"] : made === "abyss" ? ["abyss", "roll"] : made === "soul" ? ["soul"] : ["roll"], as = made === "soul" ? "roll" : made;
     const has = taken(item), l = P.mods.filter(m => srcs.includes(m.src) && m.level <= item.ilvl && open(item, m.side) && !m.groups.some(x => has.has(x)) && fits(high(m), want)); if (!l.length) throw Error(`No line of this base fits ${JSON.stringify(want)}`);
-    const m = pickOne(l.map(x => [x.w || 1, x]), rng)[1], more = locked ? { locked: true } : {}; let n = line(m, rng, made, more); for (let i = 0; i < 60 && !fits(n, want); i++) n = line(m, rng, made, more); if (!fits(n, want)) n = { ...line(m, rng, made, more), text: high(m).text }; item.mods.push(n); }
+    const m = pickOne(l.map(x => [x.w || 1, x]), rng)[1], more = locked ? { locked: true } : {}; let n = line(m, rng, as, more); for (let i = 0; i < 60 && !fits(n, want); i++) n = line(m, rng, as, more); if (!fits(n, want)) n = { ...line(m, rng, as, more), text: high(m).text }; item.mods.push(n); }
   return item; }
 
 // --- reading a copied item ---
