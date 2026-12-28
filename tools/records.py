@@ -122,7 +122,7 @@ SETUP_PARTS: dict[str, tuple[str, dict[str, str]]] = {
     "gems": ("setup_gem", same("name", "kind", "level", "out_level", "replaces", "owned", "note", in_skill="skill", qty="copies")),
     "currency": ("setup_currency", same("name", "level", "owned", "use", qty="amount")),
 }
-SETUP_LINES = {"mods": "modifier", "sockets": "socket"}   # lists of words of an item -> setup_item_line.kind
+SETUP_LINES = {"mods": "modifier", "must": "must", "sockets": "socket"}   # lists of words of an item -> setup_item_line.kind
 
 
 def _setup(row: dict, save: str) -> dict[str, list[dict]]:
