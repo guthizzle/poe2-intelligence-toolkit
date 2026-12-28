@@ -272,9 +272,14 @@ def share(clone: Path, folder: Path | None = None) -> str:
     return "" if git("push", "-q", "origin", "HEAD:main") is not None else f"the push was refused: {said[0]}"
 
 
+def clones_near(beside: Path | None = None) -> list[Path]:
+    """Clones of the shared repository beside this checkout, or one folder further up (a checkout may sit in its owner's folder)."""
+    return sorted({p.parent.parent for near in ([beside] if beside else paths.ROOT.parents[:2]) for p in near.glob("*/trade/searches")})
+
+
 def collect(folder: Path | None = None, beside: Path | None = None) -> str:
-    """Copies shared listings from a clone beside this checkout into the private folder. Reads the clone's newest main, changes nothing in it."""
-    clones = sorted({p.parent.parent for p in (beside or paths.ROOT.parent).glob("*/trade/searches")})
+    """Copies shared listings from a clone near this checkout into the private folder. Reads the clone's newest main, changes nothing in it."""
+    clones = clones_near(beside)
     new = 0
     for clone in clones:
         git = lambda *a: toolkit.git(*a, root=clone, timeout=60)  # noqa: B023
@@ -386,7 +391,7 @@ def main() -> None:
     p.add_argument("--share", help="its address, as for git clone")
     p.set_defaults(run=cmd_setup)
     sub.add_parser("show").set_defaults(run=cmd_show)
-    sub.add_parser("collect").set_defaults(run=lambda a: print(collect() or "nothing new"))
+    sub.add_parser("collect").set_defaults(run=lambda a: print(collect() or ("nothing new" if clones_near() else "no clone of the shared repository near this checkout, so nothing could be collected")))
     sub.add_parser("host").set_defaults(run=cmd_host)
     # Firefox adds the manifest's path and the add-on's id
     a, _ = ap.parse_known_args()

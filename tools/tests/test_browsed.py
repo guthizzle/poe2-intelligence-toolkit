@@ -210,6 +210,9 @@ class Shared(Case):
             self.assertEqual(browsed.share(first, here), "")
             self.assertIn("1 files", browsed.collect(there, self.dir / "cloud"))
             self.assertEqual(browsed.collect(there, self.dir / "cloud"), "")
+        for root in (self.dir / "cloud" / "toolkit", self.dir / "cloud" / "owner" / "toolkit"):  # beside the clone, and one folder deeper
+            with mock.patch.object(browsed.paths, "ROOT", root):
+                self.assertEqual([x.name for x in browsed.clones_near()], ["data"])
         browsed.Sales(here).add([sale()])
         self.assertEqual(browsed.share(first, here), "")
         self.assertIn("1 files", browsed.collect(there, self.dir / "cloud"))
