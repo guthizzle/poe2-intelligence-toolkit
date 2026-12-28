@@ -1,6 +1,5 @@
 /* The simulator's screens. Colours, buttons, cards, chips and tabs come from the app's own stylesheet. */
 .sim{
-  --mark:light-dark(#ffe9a8,#4a3a07);
   display:grid;gap:16px;grid-template-columns:minmax(0,1fr);align-items:start;
   & :is(h2,h3,h4){margin:0}
   & h3{margin-top:4px}
@@ -40,12 +39,12 @@
 
   & .item header{display:grid;gap:2px}
   & .item header b{font-size:18px}
-  & .item.rare header b{color:light-dark(#7a5a00,#f0d36a)}
-  & .item.magic header b{color:light-dark(#2c4fb0,#9db4ff)}
+  & .item.rare header b{color:var(--i-rare)}
+  & .item.magic header b{color:var(--i-magic)}
   & .item{gap:4px}
   & .m{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 8px;border-radius:6px;line-height:1.35;min-height:0;border:1px solid transparent;text-align:start;font-weight:500;width:100%}
   & .m small{text-align:end;flex:none;max-width:45%}
-  & button.m{border-color:var(--edge);min-height:44px}
+  & button.m{min-height:44px}
   & button.m.go{background:var(--mark);border-color:var(--go)}
   & .m.goes{background:var(--mark)}
   & .m.goes small{color:inherit;font-weight:600}

@@ -1,10 +1,10 @@
 /* The app's shared look: variables, bare elements, shared classes, then the shell itself. Views keep their own styles under their own class. */
 /* Plain graphite: grey surfaces told apart by tone, not by outlines, so that colour is left for items, game art and warnings.
-   --panel lies on --bg, --raise on --panel; --fill is a button, --sunk with --field an input, --go the main button and what is picked. --count: menu counts.
+   --panel lies on --bg, --raise on --panel; --fill is a button, --sunk with --field an input, --go the main button and what is picked. --count: menu counts, --mark: the line a step is about.
    --i-*: an item's rarity, in the game's colours. --pit, --slot, --frame: the ground, tiles and lines behind game art; give that block color-scheme:dark, and every variable in it turns dark. */
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f1,#121315);--panel:light-dark(#fff,#1b1c1f);--raise:light-dark(#e8e8e7,#27292d);--line:light-dark(#dededc,#2f3136);--edge:light-dark(#7c7f85,#6a6d75);--ink:light-dark(#17181a,#f3f3f1);--dim:light-dark(#55585e,#a6a9af);
 --go:light-dark(#1f2023,#f3f3f1);--go-ink:light-dark(#fff,#121315);--go-soft:light-dark(#d9dadc,#303338);--hot:light-dark(#b3291a,#ff8e7a);--hot-soft:light-dark(#fbe5e0,#3a1f1b);--warn:light-dark(#7a5000,#f0bf62);--warn-soft:light-dark(#fbeccb,#322812);--ok:light-dark(#1f6b36,#86d39a);--ok-soft:light-dark(#dff1e3,#1a2f20);
---fill:light-dark(#dddede,#2d2f34);--fill-on:light-dark(#cfd0d2,#3a3d43);--sunk:light-dark(#fff,#17181b);--field:light-dark(#b4b6ba,#45484e);--count:light-dark(#c2412d,#c9452f);--count-ink:#fff;
+--fill:light-dark(#dddede,#2d2f34);--fill-on:light-dark(#cfd0d2,#3a3d43);--sunk:light-dark(#fff,#17181b);--field:light-dark(#b4b6ba,#45484e);--count:light-dark(#c2412d,#c9452f);--count-ink:#fff;--mark:light-dark(#ffefc2,#3d3315);
 --i-normal:light-dark(#55585e,#c8c8c8);--i-magic:light-dark(#3c4fb8,#a3a3ff);--i-rare:light-dark(#735500,#f2e676);--i-unique:light-dark(#9a4a12,#e08a4c);--pit:light-dark(#e4e4e3,#0a0b0c);--slot:light-dark(#fff,#17181b);--frame:light-dark(#c9cacc,#33363b);
 --nav:light-dark(#e6e6e5,#0c0d0e);--nav-dim:light-dark(#4f5258,#a0a3a9);--nav-on:light-dark(#fff,#27292d);--r:14px;--r-s:10px;--font:"Hanken Grotesk","Segoe UI",system-ui,sans-serif;--top:56px;--bottom:0px;--shade:light-dark(0 1px 2px #17181a12,0 0 0 #0000)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -33,6 +33,7 @@ table{border-collapse:collapse;width:100%}th,td{text-align:start;padding:9px 12p
 .card{background:var(--panel);border:1px solid transparent;border-radius:var(--r);padding:18px;box-shadow:var(--shade)}
 .chip{display:inline-flex;align-items:center;border-radius:99px;padding:2px 10px;font-size:14px;font-weight:600;background:var(--raise);color:var(--dim);white-space:nowrap}
 .chip.hot{background:var(--hot-soft);color:var(--hot)}.chip.warn{background:var(--warn-soft);color:var(--warn)}.chip.ok{background:var(--ok-soft);color:var(--ok)}.chip.go{background:var(--go-soft);color:var(--go)}
+.i-magic{color:var(--i-magic)}.i-rare{color:var(--i-rare)}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}.tabs>*{flex:none;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--dim);padding:10px 12px;min-height:44px;text-decoration:none;font-weight:600}.tabs>[aria-current],.tabs>[aria-selected=true]{color:var(--ink);border-color:var(--go)}
 .seg{display:inline-flex;border:1px solid var(--field);border-radius:var(--r-s);overflow:hidden}.seg>button{border:0;border-radius:0;background:none}.seg>button+button{border-left:1px solid var(--line)}.seg>[aria-pressed=true]{background:var(--go);color:var(--go-ink)}
 .empty{border:1px dashed var(--edge);border-radius:var(--r);padding:28px 20px;text-align:center;color:var(--dim)}.empty p{margin-inline:auto}
