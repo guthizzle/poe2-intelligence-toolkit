@@ -1,21 +1,23 @@
 ---
 id: skills/hits-on-one-target
 title: How often one use hits one target, limits, and who pays for totems
-summary: Hits per target, limits, costs the gem data omits: Whirling Blades, Glacial Bolt, Pestilent Volley gas clouds, totems.
+summary: Hits per target, limits the gem data omits: Whirling Blades, Glacial Bolt, Molten Shower, Pestilent Volley gas clouds.
 domain: skills
 game_version: 1.0.0
 confidence: likely
 status: current
 sources: [S-0554]
-updated: 2026-12-23
+updated: 2026-12-28
 reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
 ## In short
 
 A skill's text says whether several of its projectiles can hit one target; if it says nothing, count one hit
-(the usual rule for one volley; likely, no game text states it). PoB often counts one hit where the game gives more, or the reverse. This
-page collects the skills somebody had to look up.
+(keyword/projectile: one
+projectile of a group can hit each target). That rule doesn't cover projectiles that explode where they land: several of
+those explosions can hit one target, seen in game for Molten Shower in 1.0.1 (C-179847487681236114). PoB often counts one
+hit where the game gives more, or the reverse. This page collects the skills somebody had to look up.
 
 ## How it works
 
@@ -27,6 +29,7 @@ page collects the skills somebody had to look up.
 | Storm Lance | A lodged spear zaps every 0.8 s for 6 s; with a Frenzy Charge every 0.2 s for 1.5 s, then a detonation [S-0554] | 3 lodged spears |
 | Glacial Bolt | Two walls per bolt, 8 s; each crystal explodes with a radius of 1.8 m [S-0554] | No limit per target is stated |
 | Flame Pillar (support) | One pillar per hit that consumes an Ignite: 25% of what the Ignite had left, unscalable, after 1.5 s [S-0554] | 10 pillars; the skill can't Ignite, so it costs more than it gives |
+| Molten Shower | Several balls of one shower hit the same boss, each as its own hit: a level 60 recording showed 9 hits from at most 5 triggers; count about 3 of 6 on a moving boss (C-179847487681236114) | Trigger chance and cooldown; all 6 at most |
 | Pestilent Volley | One gas cloud per knife lodged in a poisoned target, but clouds exploding together hit once [S-0554] | No cloud limit is stated |
 
 **Totems.** Since 1.0 you pay a skill's cost every time a totem uses it. Totems share your skill's cooldown and can
