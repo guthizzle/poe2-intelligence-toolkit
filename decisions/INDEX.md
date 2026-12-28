@@ -41,3 +41,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0033 | [0033-rares-get-a-reasoned-estimate.md](0033-rares-get-a-reasoned-estimate.md) | accepted | A rare is priced from several factors; what is missing is named, and an agent may change one with evidence. |
 | 0034 | [0034-listings-the-owner-browses.md](0034-listings-the-owner-browses.md) | working | Listings and own sales the owner sees in Firefox are saved once each, with price history and no names; it sends nothing. |
 | 0035 | [0035-craft-simulator-in-the-app.md](0035-craft-simulator-in-the-app.md) | accepted | The Crafts page has a guided simulator: rules in the toolkit, odds and the owner's crafts in the private folder. |
+| 0036 | [0036-one-allowance-restarts-after-a-missing-count.md](0036-one-allowance-restarts-after-a-missing-count.md) | accepted | A trusted allowance waits 30 minutes after a missing request count; every other stop waits for the owner. |
