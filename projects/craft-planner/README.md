@@ -15,7 +15,8 @@ page for a new craft: it reads the list of crafts itself, each time it is opened
 | `page/listings.js` | The Listings view: `Market` puts the last check together with what the owner pasted and marked, `Listings` shows it |
 | `app/planner.js`, `app/listings.js`, `app/planner.css` | The same as two views, `Views.crafts` and `Views.listings`, for the owner's one app, whose shell gives them files, store, addresses and toasts. Load `listing.js`, `listings.js`, `planner.js` in that order. The app is live since 27 December 2026; `page/` is the page from before it, kept until the owner is settled in the app |
 | `app/sim.js` | The simulator's rules: what each material does to an item, chances, and playing a walkthrough. No data, no page; also runs in Node |
-| `app/sim-view.js`, `app/sim.css` | The guided run of an item on a craft’s page (`live`), the bench and own crafts. Load `sim.js`, `sim-view.js`, then `planner.js` |
+| `app/sim-view.js`, `app/sim.css` | The guided run of an item on a craft’s page (`live`), the bench and own crafts. Load `sim.js`, `batch.js`, `sim-view.js`, then `planner.js` |
+| `app/batch.js` | Several items of one craft at once: which item a press or a copied item is about, and the card that covers them all. Load before `sim-view.js` |
 | `app/proof.js` | The numbers behind a recipe: per step the wanted line's weight in the pool, chance, tries and currency to hit. Plays the walkthrough 400 times, always with the same dice; also runs in Node |
 | `app/recipe.js`, `app/recipe.css` | A craft’s page: a track (Buy, the steps, Sell) and one card for what to do now, with the item beside it. Every step, the costs and odds, every line of the base, practice and the counter are folded under it. A step says its chance in one line; its weights and costs open from there. A craft without a walkthrough shows its written steps and why it has no odds. Also what each craft leaves over, for the to-do. Load `proof.js`, `recipe.js` after `sim.js`, before `planner.js` |
 | `walkthroughs.json` | The examples every copy of the toolkit has |
@@ -60,7 +61,7 @@ Keep the artifact's link outside the repository.
 |---|---|
 | Lines, odds, essences, runes, material prices, the examples | `crafting/sim/`, written by `python tools/craft_sim.py build`. Again after a patch, `get.py weights` or a change to the examples |
 | Walkthroughs of the owner's crafts, by craft id | `crafting/guides.json`. `craft_doc.py build` writes the usual weapon recipe (`"made_by": "recipes"`); others by hand, then `python tools/craft_sim.py check` |
-| Recorded crafts (`own-<name>`), and where a real item is (`run-<id>`) | the app's `walks` collection. Practice and the bench stay on the device |
+| Recorded crafts (`own-<name>`), and where a real item is (`run-<id>`, and `run-<id>--2`, `--3` and so on for the others of a batch; one with `example: true` and no uses is an empty place) | the app's `walks` collection. Practice and the bench stay on the device |
 
 A walkthrough with no `steps` and a `later` text is an item saved for later: the to-do lists it with that text.
 
@@ -96,6 +97,20 @@ in every socket the step says what the new one adds and lets it stay. A step the
 At the end one press lists the item, counts it as made and starts the next. Listing the last one wanted finishes the craft (`listed` in `mine`
 counts them for crafts without a walkthrough); crafts counted in tries or rounds are finished by hand on the Sell card.
 On a finished item the page works out whether one more forgemark pays by the price table, and offers it as a step of the item's own run (`extra`).
+### Several at the same time
+
+A craft with more than one item left to make covers the whole batch on one card (`app/batch.js`); with one left, or for crafts counted in tries or rounds, it is the
+page of one item. Every item is a run of its own, so all of the above holds for each of them.
+
+- Start: each item is shown once, in any order. It starts by itself when all are there, or with fewer on a press; one shown later joins in.
+- The card is about the items furthest behind, and stays until the last of them is entered. The small numbers on the track say how many wait at each step.
+- A step that ends the same way for every item is one press for all, or for some of them. Otherwise each item has a row: paste it, or press what came of it.
+  Where the items differ (the line to mark, sockets, a rune that can stay), the row says so.
+- A copied item finds its row by its own name once it is rare, before that by the lines that were read from it, less what the step takes away (`fits`). Lines entered
+  by hand may have other numbers. An item that is none of them is refused, and a new base takes a free place or that of one that has to start over.
+- "See it" opens one item's own card, and "Only this one" keeps it there. Undo takes the last action back on every item it changed.
+- Sell: a price for each by the table, which can be changed, and one press lists all of them; one without a price goes to the listings to be priced.
+
 On a PC each step asks for a paste, with entering by hand a press away; on a touch screen what is entered by hand is all it shows.
 
 - Bone reveals: nobody publishes how often the bone's own lines are offered. Practice uses 1 in 4, chances show 15 to 50% as a range.

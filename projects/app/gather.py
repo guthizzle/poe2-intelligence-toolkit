@@ -18,7 +18,7 @@ import paths  # noqa: E402
 SHELL = ["app/page/index.html", "app/page/app.css", "app/page/app.js", "app/page/tests.js", "app/page/tests.css"]
 VIEWS = {
     "crafts": ["my-listings/page/listing.js", "craft-planner/app/listings.js", "craft-planner/app/planner.js", "craft-planner/app/planner.css",
-               "craft-planner/app/sim.js", "craft-planner/app/sim-view.js", "craft-planner/app/sim.css",
+               "craft-planner/app/sim.js", "craft-planner/app/batch.js", "craft-planner/app/sim-view.js", "craft-planner/app/sim.css",
                "craft-planner/app/proof.js", "craft-planner/app/recipe.js", "craft-planner/app/recipe.css"],
     "builds": ["builds-page/page/tree.js", "builds-page/page/builds.js", "builds-page/page/builds.css"],
     "wombgifts": ["wombgift-planner/app/womb-engine.js", "wombgift-planner/app/womb-map.js", "wombgift-planner/app/womb.js", "wombgift-planner/app/womb.css"],

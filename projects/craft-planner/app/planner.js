@@ -114,7 +114,7 @@ const putAway = c => `<button data-do="skip" data-id="${esc(c.id)}" ${ready ? ""
 // What comes next for a craft: { say, more, go }, with go the part of its page to open.
 function nextStep(c) { const m = mine[c.id]?.made || 0, t = target(c), b = toBuy(c), p = sim.progress(c.id), count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
   if (c.status !== "make") return { say: c.status === "old" ? "This craft has stopped" : "Wait", more: rich(c, c.status === "old" ? c.why : c.wait_for) };
-  if (p?.end && p.end !== "new") return { say: "List what you made", go: "sell" }; if (p?.n) return { say: `Make: step ${p.n} of ${p.of}`, more: esc(p.title), go: "make" };
+  if (p?.end && p.end !== "new") return { say: p.items > 1 ? `List the ${p.items} you made` : "List what you made", go: "sell" }; if (p?.n) return { say: `Make: step ${p.n} of ${p.of}`, more: esc(p.title) + (p.items > 1 ? `, ${p.here < p.items ? `${p.here} of ${p.items}` : `all ${p.items}`} items` : ""), go: "make" };
   if (m >= t) return { say: unit(c) === "tries" ? "All tries used: list your hits" : "All made: list them", go: "sell" };
   if (b.bases || b.mats) return { say: `Buy: ${[b.bases && count(b.bases, "base"), b.mats && count(b.mats, "material")].filter(Boolean).join(", ")}`, go: "buy" };
   return { say: unit(c) === "tries" ? `Make: ${count(t - m, "more tr").replace(/tr$/, "try").replace(/trs$/, "tries")}` : `Make ${m ? t - m + " more" : count(t, "item")}`, go: "make" }; }
@@ -166,7 +166,7 @@ const grid = (c, t) => `<div class="scroll"><table><thead><tr>${t.head.map(h => 
 // Whether the page opens past the buying. Settled when the page is opened, so that a tick doesn't fold the list away under the pointer.
 function starts(c, b, m) { if (ready && buying?.id !== c.id) buying = { id: c.id, past: !b.bases || m > 0 }; return buying?.id === c.id ? buying.past || !(b.bases || b.mats) : !b.bases || m > 0; }
 // A craft's own count at the top of its page: which one this is, or how many are made where one press isn't one item.
-const which = (c, l) => { const m = mine[c.id]?.made || 0, t = target(c); return !isOn(c.id) ? pick(c) : l && unit(c) === "made" && !c.rounds && m < t ? `<b class="nb">Item ${m + 1} of ${t}</b>` : counter(c); };
+const which = (c, l) => l?.sum && isOn(c.id) ? `<b class="nb">${l.sum}</b>` : one(c, l), one = (c, l) => { const m = mine[c.id]?.made || 0, t = target(c); return !isOn(c.id) ? pick(c) : l && unit(c) === "made" && !c.rounds && m < t ? `<b class="nb">Item ${m + 1} of ${t}</b>` : counter(c); };
 function craftView(id, part) { const c = craft(id), g = sim.guide(id), l = c?.status === "old" ? null : sim.live(id), head = (name, more) => `<h2 class="name">${esc(name)}</h2>${more}`;
   if (!c && g) return !g.steps.length ? `<div class="recipe-page">${head(g.name || id, `<div class="alert old"><p><strong>Saved for later.</strong> ${esc(g.later || "It has no steps yet.")}</p></div>`)}</div>` : !l ? skeleton : recipe.page(null, id, l, { part: "make", head: head(g.name || id, `<p class="lead">${esc(g.goal || "")}</p>${g.later ? `<p class="alert old"><strong>Saved for later.</strong> ${esc(g.later)}</p>` : ""}`), top: "", count: "", state: "", buy: "", bought: { any: true }, panel: "", finish: "", sell: () => "", notes: "" });
   if (!c) return `<h2>That craft isn’t here</h2><p><a href="${to("recipes")}">See all crafts</a></p>`;
@@ -197,7 +197,9 @@ function crafts() { const [at = "", id] = open.crafts;
   if (at === "recipe") return plan ? craftView(id, open.crafts[2]) : skeleton;
   if (SIM.includes(at)) return tabs(at) + sim.view(open.crafts);
   return tabs(at) + (!plan ? skeleton : at === "recipes" ? finder() + `<div id="cp-found">${recipesView()}</div>` : at === "buy" ? buyView() : todoView()); }
-function draw() {
+let held = 0; // several changes in one go are drawn once
+const hold = f => { held++; try { return f(); } finally { held--; draw(); } };
+function draw() { if (held) return;
   for (const [name, html] of [["crafts", crafts], ["listings", () => sales.view(open.listings)]]) { const el = els[name]; if (!el || !open[name]) continue;
     const f = el.contains(document.activeElement) ? document.activeElement : null, id = f?.id, text = f?.value, at = f?.selectionStart;
     el.innerHTML = note() + html();
@@ -243,6 +245,9 @@ function press(e) {
     if (ready) save(id, last ? ended(c, n) : { ...begin(c), made: n, listed }); // the last one listed finishes the craft
     if (last) ctx.go("crafts"); else if (f) ctx.go("crafts", "recipe", id, "make");
     sales.result(c, { ...b.dataset, text: f?.text }, () => { if (ready) save(id, { on: false, made: 0, got: {}, listed: 0, log: [], ended: null, ...was }); back?.(); }, last ? `. ${c.name} is done` : ""); draw(); }
+  if (act === "listed" && c && ready && itemsReady) { const l = sim.sold(id, b.dataset.k), was = structuredClone(mine[id] || null), m = mine[id]?.made || 0, n = m + l.length, so = (mine[id]?.listed ?? m) + l.length, last = isOn(id) && n >= target(c) && so >= target(c); if (!l.length) return; // the finished items of a batch
+    hold(() => { const back = sim.gone(id, l.map(x => x.k)), off = l.map(x => sales.result(c, { ...x, unit: x.amount ? "divine" : "" }, null)); save(id, last ? ended(c, n) : { ...begin(c), made: n, listed: so }); if (last) ctx.go("crafts"); else ctx.go("crafts", "recipe", id, "make");
+      ctx.toast(`${l.length === 1 ? "On your listings" : `${l.length} are on your listings`}${last ? `. ${c.name} is done` : ""}`, () => hold(() => { off.forEach(f => f()); save(id, { on: false, made: 0, got: {}, listed: 0, log: [], ended: null, ...was }); back(); })); }); return; }
   if (act === "bought" && c && ready) { const was = structuredClone(mine[id] || null); save(id, { ...begin(c), got: Object.fromEntries(need(c).map(k => [k, wanted(c, k)])) }); ctx.go("crafts", "recipe", id, "make"); ctx.toast("All bought", () => save(id, { on: false, made: 0, got: {}, ...was })); }
   if (act === "copy") ctx.copy(text, `Copied “${text}”`);
   if (act === "ask") ctx.copy(`Please read new sale prices for these crafts and update the list: ${ids.split(" ").map(i => craft(i)).map(x => `${x.name} (priced ${x.priced_at ? when(x.priced_at) : "at an unknown time"})`).join("; ")}.`, "Copied. Paste it in the PoE2 project chat.");
@@ -267,7 +272,7 @@ function change(e) { const t = e.target;
 
 const sales = Listings({ $, esc, money, ago, when, level, tone: l => TONE[l], draw, to: (...parts) => esc(ctx.href("listings", ...parts)), copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), save: saveItem, kind: c => made.kinds[c.id] || "", rate: u => u === "divine" ? 1 : made.sold[{ chaos: "Chaos Orb", exalted: "Exalted Orb" }[u]] || 0, state: () => ({ file: market, items, ready: itemsReady }) });
 
-const sim = Simulator({ $, esc, money, when, read: p => ctx.read(p), to, go: (...parts) => ctx.go("crafts", ...parts), copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), draw, put: saveWalk, keep, name: t => { if (els.crafts?.offsetParent && SIM.includes(open.crafts?.[0])) ctx.title(t); }, price: n => made.sold[n] ?? null, craft: id => plan?.crafts.find(c => c.id === id), walks: () => walks });
+const sim = Simulator({ $, esc, money, when, read: p => ctx.read(p), to, go: (...parts) => ctx.go("crafts", ...parts), copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), draw, put: saveWalk, keep, name: t => { if (els.crafts?.offsetParent && SIM.includes(open.crafts?.[0])) ctx.title(t); }, price: n => made.sold[n] ?? null, craft: id => plan?.crafts.find(c => c.id === id), walks: () => walks, hold, tries: id => { const c = plan?.crafts.find(x => x.id === id); return !!c && isOn(id) && unit(c) === "tries" && target(c) > 1; }, left: id => { const c = plan?.crafts.find(x => x.id === id); return c && isOn(id) && unit(c) === "made" && !c.rounds ? target(c) - (mine[id]?.made || 0) : 1; } });
 const recipe = Recipe({ esc, money, rich, outs, parts, copyName, draw: () => { if (["recipe", undefined, ""].includes(open.crafts?.[0])) draw(); }, keep, kit: { parts: sim.parts, words: sim.words, pct: sim.pct, tag: sim.tag, price: sim.cost, to } });
 const ended = (c, n, at = new Date().toISOString()) => ({ on: false, off: false, again: "", ended: at, top: "", made: 0, listed: 0, rounds: 0, got: {}, count: 0, log: [...(mine[c.id]?.log || []), { at, name: c.name, made: n, unit: unit(c) }].slice(-50) });
 const nameFor = id => plan && craft(id)?.name || sim.guide(id)?.name || "Craft";
