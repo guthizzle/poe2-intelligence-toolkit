@@ -251,7 +251,7 @@ def unique(name: str, roll: str | None = None) -> dict | None:
 
 
 def says(x: dict) -> str:
-    return "owned" + (f", worn by {x['worn_by']}" if x["worn_by"] else "") + ("" if x.get("mods") else ", rolls unknown")
+    return "owned" + (f", worn by {x['worn_by']}" if x["worn_by"] else "") + (", rolls unknown" if x["source"] == "said" else "")
 
 
 def add(file: Path) -> str:
