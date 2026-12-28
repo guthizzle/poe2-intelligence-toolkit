@@ -249,6 +249,8 @@ function had(P, item, s) { const k = kindOf(s.use, P), side = sideOf(s.omens || 
     case "crafted": return item.rarity === "rare" && P.essences[s.use].some(i => item.mods.some(m => m.id === P.mods[i].id || norm(m.text) === P.mods[i].norm));
     case "Exalted Orb": return item.rarity === "rare" && !(side ? open(item, side) : SIDES.some(x => open(item, x)));
     case "Orb of Transmutation": case "Orb of Alchemy": return item.rarity !== "normal"; case "Orb of Augmentation": case "Regal Orb": return item.rarity === "rare" || k.type === "Orb of Augmentation" && item.mods.length > 1; } return false; }
+// A rune step that isn't done on an item yet: a socket still waits for the step's rune.
+const lacking = (item, s) => !!s && isRune(s) && !(s.skip && holds(item, s.skip)) && (item.runes || []).filter(r => r.name === s.use).length < (s.count || 1) && !runing(item, s).over;
 // A step that sends some items elsewhere first: where to, unless the owner said no to that for this item. kept: the steps they said no to.
 const turned = (s, item, kept) => s?.first && !kept?.[s.first.go] && holds(item, s.first.if) ? s.first.go : null;
 // A step with a limit is left for limit.go once that much is spent: in all, or since the step limit.since was first reached. from: what was spent when each step was.
@@ -329,6 +331,6 @@ function find(g, item, was, at) { const s = at && stepOf(g, at);
   if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || came.length <= (s.count || 1) || holds(item, next.when, came))) return { to, say: b.say, came }; }
   const l = g.steps.filter(x => x.when && holds(item, x.when)); const bone = item.mods.some(m => m.hidden) && l.find(x => x.use === "Reveal"); return l.length ? { to: (bone || l.at(item.rarity === "rare" ? -1 : 0)).id, came: [] } : null; }
 
-return { pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
+return { lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;
