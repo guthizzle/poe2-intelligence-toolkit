@@ -37,13 +37,13 @@
 - **A cheap item can be worth buying for one line** (owner, 2026-12-25): crafters buy a ring, amulet or belt with a near-perfect roll of the
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
   is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search.
-- **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Decide, and tell the owner why.
+- **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Decide, and say why.
 - **MIRROR TIER** (weapons only): people pay a mirror for a copy, so it is worth more than one. "NO PRICE, ONLY A MINIMUM": rings and boots asked 5 times it.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
   calculation or a library id. `sold.py show` puts the change beside the sale.
 - "TOO ROUGH TO LIST BY": get the one search it prints (about 7 requests) through the trade service first. A sweep of the market
   leaves 30 of the 200 requests for this.
-- After any search, `listings.py add` its file at once.
+- After a search, `listings.py add` its file.
 - It is what similar ones ask. "To sell quickly" rests on the owner's sales and on what stood unsold for a day (margins per
   modifier: `price_error.py`). List there to sell within hours. It leans low.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Otherwise add its copied
