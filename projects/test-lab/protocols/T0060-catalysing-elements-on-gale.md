@@ -6,7 +6,7 @@ game_version: 1.0.1
 status: done
 known_by: in-game measurement [R-0721]
 answers: Whether Catalysing Elements belongs in the Gale Tornado Invoker, and whether Berek's rings set it off without ground
-best_answer: "Every boosted twister can set it off, with one 0.5 s cooldown shared by all elements: 1.2 a second at no cooldown recovery. Berek's rings set it off without ground."
+best_answer: "Every boosted twister can set it off, with one 0.5 s cooldown shared by all elements: 1.2 a second at no cooldown recovery. Berek's rings set it off without ground. Every discharge sits on the Tornado, never on the twisters."
 ---
 
 ## Question and best answer now
@@ -73,3 +73,5 @@ with one ring and with two.
 - **S fails**: two rings give the same number, each lightning or cold. The cooldown is shared.
 - Weak spot: no take had ground without the support. The gaps fit the cooldown so closely that the flash can hardly be anything else.
 - Not measured: several Tornadoes at once, and more Cooldown Recovery Rate.
+- **Where they land** [R-0722]: all 44 discharges looked at sit on the Tornado (about 2 m), none on a twister that has moved away. So the support
+  adds damage only to what stands in the Tornado, and a plain damage support clears better.
