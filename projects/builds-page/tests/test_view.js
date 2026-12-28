@@ -34,6 +34,7 @@ function app(files) {
   window.claude = { use: async n => n === "downloads" ? { save: async f => { window.saved = f; } } : null }; // what the real app gives a view, no more
   const href = (...p) => "#" + p.filter(x => x != null && x !== "").join("--"), read = async p => { if (window.broken || !files[p]) throw Error("no"); return structuredClone(files[p]); };
   const ctx = { read, watch: async (p, f) => f(await read(p)), href, go: (...p) => { location.hash = href(...p); }, toast() {}, copy: async x => { window.copied = x; }, title: t => { document.title = t; } };
+  const at = id => files[`build-gallery/data/builds/${id}.json`].build.v[0]; window.files_ = id => at(id).groups; window.again_ = async (id, g) => { at(id).groups = g; location.hash = "builds"; await new Promise(r => setTimeout(r, 50)); location.hash = `builds--${id}`; await new Promise(r => setTimeout(r, 150)); };
   addEventListener("load", () => { const view = window.view = Views.builds.mount(document.getElementById("main"), ctx), go = () => view.route(location.hash.slice(1).split("--").slice(1)); addEventListener("hashchange", go); go(); });
 }
 
@@ -76,6 +77,7 @@ function app(files) {
   broken = true; await open("--strong--passives", ".pt-wait button"); broken = false; await page.click("[data-tree-again]"); await page.waitForFunction(() => document.querySelector(".pt-wait").hidden); pass("a tree that couldn't be read, then can");
   await open("--strong--overview--1", ".b-big"); assert.match(await page.textContent(".b-big"), /1\.00M/); await open("--weak--numbers", ".b-note"); assert.match(await page.textContent(".b-note"), /Conditional.*Nobody has tested this.*Every bolt hits\..*If true 3\.00M.*If not 1\.00M/s);
   await open("--young", ".b-skill"); assert.match(await page.textContent(".b-skill"), /^Boots' blastHOLD SPRINT\. Keep Heft in/); assert.match(await page.textContent(".b-how"), /steps and the catch aren.*written yet/); pass("supports with no skill gem, and a build with no steps yet");
+  await page.evaluate(() => { const g = structuredClone(files_("young")); g.push({ l: "Keep Heft in", g: [["Palm", 20], ["Heft", 1, 0, 1]] }); return again_("young", g); }); assert.deepEqual(await page.$$eval(".b-skill b", x => x.map(b => b.textContent)), ["Palm"]); pass("the stand-in for what a skill sets off joins that skill");
   await open("--nobody", ".empty"); assert.match(await page.textContent(".empty"), /no build at this address/); pass("addresses of a version, a conditional build and a missing one");
   await open("", ".b-row"); await page.evaluate(() => { window.broken = true; location.hash = "builds--strong"; }); await page.waitForSelector("[data-retry]"); await page.evaluate(() => { window.broken = false; }); await page.click("[data-retry]"); await page.waitForSelector(".b-big"); pass("files that can't be read, then can");
   assert.equal(await page.evaluate(() => window.hurt), undefined); assert.deepEqual(errors, []); pass("names from files never run, and no errors");

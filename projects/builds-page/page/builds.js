@@ -109,8 +109,13 @@ async function getFile(k, how, button) {
 }
 /* the skills of a version in the order they are pressed: attacks, then what is turned on once, then what nobody labelled, then what is switched off */
 const once = g => /^turn on once/i.test(g.l || '');
-const skillsOf = () => V.groups.map((g, k) => ({ g, k, ...named(g) })).filter(x => x.g.g.length || x.g.num?.length)
-  .sort((a, b) => { const at = ({ g }) => g.off ? 3 : once(g) ? 1 : g.l || g.f || g.m ? 0 : 2; return at(a) - at(b) || a.k - b.k; });
+function skillsOf() {
+  const all = V.groups.map((g, k) => ({ g, k, ...named(g) })).filter(x => x.g.g.length || x.g.num?.length), links = x => x.g.g.filter(y => y[3]).map(y => y[0]).sort().join('|');
+  for (const x of all) if (x.bare && links(x)) { const own = all.find(y => !y.bare && !y.g.off && links(y) === links(x)); if (own) { own.first = true; x.into = own.name; } } // PoB's stand-in for what that skill sets off: one line, not two
+  const at = ({ g, first }) => first ? 0 : g.off ? 3 : once(g) ? 1 : g.l || g.f || g.m ? 0 : 2;
+  return all.filter(x => !x.into).sort((a, b) => at(a) - at(b) || !!b.first - !!a.first || a.k - b.k);
+}
+const unnamed = () => { const x = skillsOf().find(y => y.first || y.bare); return x ? x.name : 'Other damage'; }; // what PoB counts without a name
 /* supports with no skill gem boost a skill an item gives: its name is what the note says after the key, "HOLD SPRINT: Gloomform's explosion. Keep Immolate in" */
 function named(g) {
   const gem = g.g.find(x => !x[3])?.[0] || g.num?.[0]?.[0]; if (gem) return { name: gem, note: g.l || '' };
@@ -170,7 +175,7 @@ gear() {
 numbers() {
   const s = V.st, v = byId(B.id).v[at_], src = V.src.filter(x => x[1] >= s.dps * .005), low = LEAST.filter(([, ok]) => !ok(v)), counted = (n = 1) => n === 1 ? '' : n < 1 ? `, counted at ${Math.round(n * 100)}%` : `, counted ${+n.toFixed(1)} times`;
   const own = facts(V).filter(([k]) => !/^(Average on a boss|Travel speed)$/.test(k)), stats = list => `<dl class="b-stats">${M(list, ([k, x]) => `<div><dt>${E(k)}</dt><dd>${E(x)}</dd></div>`)}</dl>`;
-  return `${isBad() ? status() : ''}<div class="b-cols"><div class="stack">${box('Where the damage comes from', M(src, x => `<div class="b-bar" style="--w:${Math.min(100, x[1] / s.dps * 100)}%"><span>${E((x[0] || skillsOf().find(y => y.bare)?.name || 'Other damage').replace('Full DoT DPS', 'Damage over time').replace(/^(Best|Full) (.*) DPS$/, '$2'))}${counted(x[2])}${x[3] ? `, from ${E(x[3])}` : ''}</span><b class="num">${num(x[1])}</b><i></i></div>`))}
+  return `${isBad() ? status() : ''}<div class="b-cols"><div class="stack">${box('Where the damage comes from', M(src, x => `<div class="b-bar" style="--w:${Math.min(100, x[1] / s.dps * 100)}%"><span>${E((x[0] || unnamed()).replace('Full DoT DPS', 'Damage over time').replace(/^(Best|Full) (.*) DPS$/, '$2'))}${counted(x[2])}${x[3] ? `, from ${E(x[3])}` : ''}</span><b class="num">${num(x[1])}</b><i></i></div>`))}
 ${B.v.length > 1 ? `<section class="card stack b-vers"><h2>Every version</h2><div><p class="dim"><span>Version</span><span>Full DPS</span><span>Eff. life</span></p>${M(B.v, (x, k) => `<button data-v="${k}" aria-current="${k === at_}"><span>${E(x.name)}</span><span>${num(x.st.dps)}</span><span>${num(x.st.ehp)}</span></button>`)}</div></section>` : ''}</div>
 <div class="stack">${box('Your minimums', `<p>${low.length ? `Misses ${low.length} of ${LEAST.length}: ${low.map(([n, , least]) => `${n.toLowerCase()} (${least})`).join(', ')}.` : 'It reaches all of them: 20M damage, 40k effective life, 10 m/s, 100% rarity and capped resistances.'}${v.low && dmg(v) >= 2e7 && v.low[0] < 2e7 ? ' The 20M only holds if the untested part is true.' : ''}</p>`)}
 ${box(`Stats at level ${+V.lvl}`, stats([['Fire res.', +s.fire_res + '%'], ['Cold res.', +s.cold_res + '%'], ['Lightning res.', +s.lightning_res + '%'], ['Chaos res.', +s.chaos_res + '%'], ['Full DPS', num(s.dps)], ['Item rarity', Math.round(s.rarity) + '%'], ['Life', num(s.life)], ['Energy shield', num(s.es)], ['Mana', num(s.mana)], ['Spirit', num(s.spirit)], ['Move speed', (s.move > 0 ? '+' : '') + s.move + '%'], ...(s.crit ? [['Crit chance', Math.round(s.crit) + '%']] : []), ['Strength', num(s.str)], ['Dexterity', num(s.dex)], ['Intelligence', num(s.int)]]) + (own.length ? stats(own) : ''))}</div>
