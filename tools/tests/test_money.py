@@ -1,0 +1,85 @@
+"""Tests tools/money.py on made-up sales and listings, without the network.
+
+  python tools/tests/test_money.py
+"""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import money
+
+NOW = datetime(2026, 5, 20, 12, tzinfo=timezone.utc)
+KINDS = {"Oak Staff": "Caster staves", "Gold Amulet": "Amulets"}
+
+
+def at(hours: float) -> datetime:
+    return NOW - timedelta(hours=hours)
+
+
+def item(first: float, end: float, sold: bool, kind: str = "Amulets") -> dict:
+    return {"kind": kind, "first": at(first), "end": at(end), "sold": sold}
+
+
+class Money(unittest.TestCase):
+    def test_a_kind_counts_what_sold_within_a_day_and_leaves_out_what_is_too_new(self):
+        items = [item(50, 40, True), item(50, 45, True), item(90, 50, True), item(60, 5, False), item(70, 1, False), item(5, 0, False)]
+        self.assertEqual(money.fast(items), [{"name": "Amulets", "sold": 2, "of": 5}])
+        self.assertEqual(money.fast(items[:4]), [])
+
+    def test_no_time_on_sale_counts_after_the_last_known_sale(self):
+        listed = {"a": {"base": "Gold Amulet", "first": money.stamp(at(30)), "seen": money.stamp(at(1))},
+                  "b": {"base": "Rapid Gold Amulet of Haste", "first": money.stamp(at(30)), "seen": money.stamp(at(20))},
+                  "new": {"base": "Oak Staff", "first": money.stamp(at(2)), "seen": money.stamp(at(1))},
+                  "old": {"base": "Oak Staff", "first": money.stamp(at(24 * 30)), "seen": money.stamp(at(1))}}
+        with mock.patch.object(money, "classes", lambda: KINDS):
+            got = money.spans(listed, [{"id": "b", "at": at(10), "div": 1}], NOW)
+        self.assertEqual([(x["kind"], x["end"], x["sold"]) for x in got], [("Amulets", at(10), False), ("Amulets", at(10), True)])
+
+    def test_only_a_clear_difference_names_a_time(self):
+        even = [item(24 * d + 0.5 + h, 24 * d + h, True) for d in range(1, 6) for h in range(24)]
+        self.assertFalse(money.by_hour(even)["differ"])
+        # Everything is up all day and sells from 20 to 24.
+        late = [item(24 * d + 24, 24 * d + 12 - k % 4, True) for d in range(1, 8) for k in range(8)]
+        got = money.by_hour([{**x, "end": x["end"].replace(hour=20 + i % 4)} for i, x in enumerate(late)])
+        self.assertTrue(got["differ"])
+        self.assertEqual(max(got["rows"], key=lambda r: r["chance"])["from"], 20)
+        self.assertEqual(money.by_hour([])["rows"], [])
+
+    def test_a_sale_read_twice_is_one_sale_and_one_of_another_league_none(self):
+        page = {"item_id": "x", "time": "2026-05-19T10:00:30+00:00", "price": {"amount": 3, "currency": "divine"}, "item": {}}
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "history.visits.jsonl").write_text(json.dumps(page) + "\n", encoding="utf-8")
+            Path(folder, "sold.jsonl").write_text(json.dumps({"id": "x", "time": "2026-05-19T10:00Z", "price": "3 divine"}) + "\n"
+                                                  + json.dumps({"id": "y", "time": "2026-05-19T09:00Z", "price": "2 divine"}) + "\n", encoding="utf-8")
+            with mock.patch.object(money, "folder", lambda: Path(folder)), mock.patch.object(money.sold, "every", lambda: [page, {**page, "item_id": "z", "league": "Elsewhere"}]):
+                self.assertEqual([(s["id"], s["div"]) for s in money.sales(mock.Mock())], [("y", 2.0), ("x", 3.0)])
+
+    def test_the_mirror_line_keeps_one_price_in_six_hours_and_the_newest(self):
+        hour = 1_800_000_000 // 21600 * 21600
+        line = [[money.stamp(datetime.fromtimestamp(hour + h * 3600, timezone.utc)), 100 + h] for h in (0, 1, 6, 8)]
+        with mock.patch.object(money.time, "time", lambda: hour + 9 * 3600 + 5):
+            self.assertEqual([p for _, p in money.mirror(line, True)], [100, 106, 108])
+            with mock.patch.object(money.feed, "base_items", dict), mock.patch.object(money.feed, "get", lambda url: b'{"markets": []}'), \
+                    mock.patch.object(money.feed, "sold", lambda *a: {money.MIRROR: (1000, 2)}), mock.patch.object(money.time, "sleep", lambda s: None):
+                self.assertEqual([p for _, p in money.mirror(line, False)], [100, 106, 500.0])
+
+    def test_it_writes_a_file_with_nothing_saved_and_the_feed_away(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"POE2_DATA_DIR": folder}), \
+                mock.patch.object(money, "folder", lambda: Path(folder, "sales")), mock.patch.object(money.sold, "every", list), \
+                mock.patch.object(money.browsed, "clones_near", list), mock.patch.object(money.prices, "Book", mock.Mock), \
+                mock.patch.object(money.feed, "base_items", mock.Mock(side_effect=OSError("away"))):
+            Path(folder, "sales").mkdir()
+            out = money.write()
+            saved = json.loads(Path(folder, "sales", "money.json").read_text(encoding="utf-8"))
+        self.assertIn("not refreshed", out["trouble"])
+        self.assertEqual((saved["sales"], saved["mirror"], saved["on_sale"]["count"]), ([], [], 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

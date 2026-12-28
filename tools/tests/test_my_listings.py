@@ -41,7 +41,8 @@ class MyListings(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        for target, name, new in ((ml.paths, "data_dir", lambda: self.dir / "private"), (ml, "Book", FakeBook), (ml.sold, "saved", list)):
+        for target, name, new in ((ml.paths, "data_dir", lambda: self.dir / "private"), (ml, "Book", FakeBook), (ml.sold, "saved", list),
+                                  (ml.money_tab, "write", lambda: None)):
             p = mock.patch.object(target, name, new)
             p.start()
             self.addCleanup(p.stop)
@@ -80,6 +81,12 @@ class MyListings(unittest.TestCase):
 
     def page(self) -> dict:
         return json.loads(ml.page_file().read_text(encoding="utf-8"))
+
+    def test_a_check_is_kept_when_the_money_tab_fails(self):
+        with mock.patch.object(ml.money_tab, "write", mock.Mock(side_effect=KeyError("feed"))), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.check("20261230T1000Z", "- 3 chaos ; Oak Staff ; 80 ; ; a")
+        self.assertIn("keeps its old numbers", err.getvalue())
+        self.assertEqual(len(self.page()["items"]), 1)
 
     def test_an_item_keeps_its_id_and_prices_from_check_to_check(self):
         self.check("20261230T1000Z", "- 30 divine ; 12-29T23:00 ; Oak Staff ; 80 ; +4 to Level of all Skills {S2} | R:A rune", columns="price ; listed since ; base ; item level ; mods")

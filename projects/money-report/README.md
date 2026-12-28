@@ -1,0 +1,36 @@
+# Money report: how far a mirror is, and what sells
+
+Id: `P-money-report` · Status: active
+
+## Goal
+
+One page in the owner's app that says how far they are from a Mirror of Kalandra, what they sell per day, which kinds of item sell fast and whether the time of day matters.
+
+## Layout
+
+| File | What it is |
+|---|---|
+| `app/money.js`, `app/money.css` | The view, `Views.money`, for the owner's [app](../app/README.md). Address: `#money` |
+| `tests/` | `test_money_page.py` runs `test_money.js`: the view in the app in Chromium with made-up sales (browser group of `tools/tests/run.py`) |
+| [refs.md](refs.md) | Library pages used |
+
+`python tools/money.py` works the numbers out and writes `sales/money.json` in the private folder. `my_listings.py check` runs it after every read of the
+owner's listings, so nothing has to be started by hand.
+
+## Where each number comes from
+
+| Number | From |
+|---|---|
+| Divines in the stash | Typed by the owner: no file or service we may read holds it. `prefs/money` in the app's store keeps every number typed, `{ log: [{ at, div }] }`. Sales after the last one are added. Two at least a day apart show what was spent in between |
+| On sale | The last read of their listings, at the prices asked |
+| Mirror price | The official exchange feed, one hour in six |
+| Sold per day | Every sale the sales page gave, chaos and exalted at that day's rate. The start page counts them at today's |
+| What sells fast | The owner's own listings, joined to their sales by listing id, over two weeks. A listing counts once it sold or was up for a day |
+| Time of day | Sales for each hour that items were on sale. A time is only named when chance alone would give such a difference less than once in a hundred |
+
+## Limits
+
+- Sales are what buyers paid, not profit: what crafts cost isn't recorded.
+- The sales page shows the newest 100. When nobody opens it for longer than that lasts, sales are missing and nothing here can tell. The page says from when the last one is.
+- An item listed and sold between two reads of the listings isn't in "what sells fast".
+- What is asked isn't what is paid. "Days to go" uses today's mirror price, which moves.

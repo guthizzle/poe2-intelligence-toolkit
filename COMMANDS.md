@@ -100,6 +100,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page
 - `owner_tests.py`: the in-game tests waiting for you on your app's Tests tab, and their results
 - `sold.py`: what your rares really sold for
+- `money.py`: how far you are from a mirror, and what sells fast, for your app's Money tab
 - `atlas_trees.py`: which atlas points to take first for each farm, and the data behind the Atlas tab
 - `wombgifts.py`: today's prices for the Wombgifts tab, and which Genesis Tree pays best
 - `database_page.py`: fills the Database section of your app with every table; runs by itself after a job

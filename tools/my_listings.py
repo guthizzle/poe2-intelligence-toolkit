@@ -30,6 +30,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import money as money_tab  # noqa: E402
 import paths  # noqa: E402
 import sold  # noqa: E402
 from prices import Book  # noqa: E402
@@ -257,6 +258,15 @@ def keep_page(page: dict) -> None:
     page_file().write_text(json.dumps(page, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
+def refresh_money() -> None:
+    """The Money tab of the owner's app rests on the same read. A failure there must not cost the check, which is saved by now."""
+    try:
+        money_tab.write()
+        print("the Money tab has the new numbers")
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        print(f"WARNING: the Money tab keeps its old numbers ({type(e).__name__}: {e}). Try python tools/money.py", file=sys.stderr)
+
+
 def cmd_check(a) -> None:
     file = Path(a.file)
     try:
@@ -268,6 +278,7 @@ def cmd_check(a) -> None:
     gone = {i["id"] for i in before.get("items", [])} - {i["id"] for i in page["items"]}
     keep_page(page)
     print(f"the page has {len(page['items'])} items on sale and {len(page['sold'])} sales, read {page['read_at']}. {len(gone)} from the last check are no longer listed.")
+    refresh_money()
     print("Next: price what waits (db_list the page's `items`, state waiting) and tell the page with `my_listings.py advise`.")
 
 

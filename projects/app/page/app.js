@@ -62,13 +62,13 @@ let toastTimer; function toast(words, undo) { const t = $("toast"); t.textConten
 async function copy(words, said = "Copied") { try { await navigator.clipboard.writeText(words); toast(said); } catch { toast("Copying was refused. Select the text and press Ctrl+C."); } }
 const href = (...parts) => "#" + parts.filter(p => p != null && p !== "").join("--"), go = (...parts) => { location.hash = href(...parts); };
 let menu = { groups: [], pages: [] }, changing;
-const ctx = { read, watch, db, go, href, toast, copy, title: t => { $("title").textContent = t; document.title = t; }, changed: () => { clearTimeout(changing); changing = setTimeout(() => { drawMenu(); if (current === "home") shown.home.view.draw(); }, 60); } };
+const ctx = { read, watch, db, go, href, toast, copy, fill, title: t => { $("title").textContent = t; document.title = t; }, changed: () => { clearTimeout(changing); changing = setTimeout(() => { drawMenu(); if (current === "home") shown.home.view.draw(); }, 60); } };
 
 // --- what can be opened ---
 const page = id => menu.pages.find(p => p.id === id);
-const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["wombgifts", "Wombgifts", "tree"], ["atlas", "Atlas", "map"], ["tests", "Tests", "flask"], ["guides", "Guides", "book"], ["data", "Database", "data"]];
+const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["money", "Money", "coins"], ["wombgifts", "Wombgifts", "tree"], ["atlas", "Atlas", "map"], ["tests", "Tests", "flask"], ["guides", "Guides", "book"], ["data", "Database", "data"]];
 const FEW = 4; // so many sections stand in a phone's bottom bar; the others are behind its More button
-const there = id => Views[id] || !["listings", "wombgifts", "atlas", "data"].includes(id); // Listings is inside the craft page until it has a view here
+const there = id => Views[id] || !["listings", "money", "wombgifts", "atlas", "data"].includes(id); // Listings is inside the craft page until it has a view here
 const tile = p => `<article class="card tile">${icon(p.icon)}<a href="${href("guide", p.id)}">${esc(p.title)}</a><button class="btn icon" data-pin="${esc(p.id)}" aria-pressed="${prefs.pins.includes(p.id)}" aria-label="Pin ${esc(p.title)}" title="Pin to the menu">${icon("pin")}</button><p>${esc(p.blurb)}<small>${p.updated ? "Updated " + esc(day(p.updated)) : ""}${p.note ? `. ${esc(p.note)}` : ""}</small></p></article>`;
 
 Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null }; let lost = false;
@@ -104,6 +104,9 @@ Views.guides = { mount(el) { let words = "", old = false;
 
 // A page kept in the project's files, run in a frame of its own. Its memory is this app's store, so ticks follow him from PC to phone.
 const frames = new Map(), looks = () => matchMedia("(prefers-color-scheme: dark)").matches;
+// Changes what such a page remembers before it opens: change(state) gets its localStorage. A copy that is open already is thrown away.
+async function fill(id, change) { const saved = await get("pages/" + id), local = keep.get("page-" + id), state = { ...(local && (!saved || local.at > saved.at) ? local.state : saved?.state) }; change(state);
+  const doc = { state, at: new Date().toISOString() }, open = shown["guide--" + id]; keep.set("page-" + id, doc); put("pages/" + id, doc); if (open) { open.el.remove(); frames.delete(id); delete shown["guide--" + id]; } }
 const isDark = () => { const r = document.documentElement.dataset, t = r.look || r.theme; return t ? t === "dark" : looks(); };
 const inside = (id, state) => `<script>(()=>{const s=${JSON.stringify(state).replace(/</g, "\\u003c")},say=m=>parent.postMessage(m,"*"),save=()=>say({page:"${id}",state:s});
 Object.defineProperty(window,"localStorage",{configurable:true,value:{getItem:k=>Object.hasOwn(s,k)?s[k]:null,setItem(k,v){v=String(v);if(s[k]!==v){s[k]=v;save()}},removeItem(k){delete s[k];save()},clear(){for(const k in s)delete s[k];save()},key:i=>Object.keys(s)[i]??null,get length(){return Object.keys(s).length}}});

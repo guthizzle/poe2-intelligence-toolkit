@@ -23,6 +23,7 @@ VIEWS = {
     "builds": ["builds-page/page/tree.js", "builds-page/page/builds.js", "builds-page/page/builds.css"],
     "wombgifts": ["wombgift-planner/app/womb-engine.js", "wombgift-planner/app/womb-map.js", "wombgift-planner/app/womb.js", "wombgift-planner/app/womb.css"],
     "atlas": ["atlas-trees/app/atlas.js", "atlas-trees/app/atlas.css"],
+    "money": ["money-report/app/money.js", "money-report/app/money.css"],
     "data": ["database-viewer/page/data.js", "database-viewer/page/data.css"],
 }
 
