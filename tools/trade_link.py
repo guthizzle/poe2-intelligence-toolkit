@@ -322,7 +322,11 @@ def link(search: dict, league: str) -> str:
     return SITE + quote(league, safe="") + "?q=" + quote(json.dumps(search, separators=(",", ":"), ensure_ascii=False), safe="")
 
 
-def main() -> int:
+def default_league() -> str:
+    return json.loads((DATA / "filters.json").read_text(encoding="utf-8"))["leagues"][0]
+
+
+def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("item", nargs="?", help="unique name or base type")
     p.add_argument("--mod", action="append", default=[])
@@ -339,7 +343,11 @@ def main() -> int:
     p.add_argument("--base", help="base type, for a unique that comes on several")
     p.add_argument("--any-roll", action="store_true")
     p.add_argument("--list-filters", action="store_true")
-    args = p.parse_args()
+    return p
+
+
+def main() -> int:
+    args = parser().parse_args()
     meta = json.loads((DATA / "filters.json").read_text(encoding="utf-8"))
     args.league = args.league or meta["leagues"][0]
     if args.list_filters:
