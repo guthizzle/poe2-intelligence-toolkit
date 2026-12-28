@@ -123,7 +123,7 @@ async function openLive(el, p) {
   const embed = await window.claude?.use("embed"); try { await embed?.render?.(el.firstChild, { server: "Artifacts", tool: "render_artifact", input: { slug: p.link } }); } catch {} }
 
 // --- addresses ---
-const shown = {}, places = {}; let current = "", trail = 0;
+const shown = {}, places = {}; let current = "";
 function where() { let parts = location.hash.slice(1).split("--").map(p => { try { return decodeURIComponent(p); } catch { return p; } }), [name] = parts; if (!name) parts = [name = "home"];
   if (name === "guide" && page(parts[1])) return { key: "guide--" + parts[1], page: page(parts[1]), parts: [], nav: "guides" };
   if (name === "guide" && !menu.pages.length) return { key: "wait", nav: "guides" };
@@ -139,11 +139,11 @@ function route() { const w = where(), main = $("main"); if (current) places[curr
   if (!s) { s = shown[w.key] = { el: document.createElement("div") }; main.append(s.el); if (w.key === "wait") s.el.innerHTML = `<div class="skeleton" style="min-height:50vh"></div>`; else if (w.page) (w.page.kind === "live" ? openLive : openPage)(s.el, w.page); else mount(w.key, s); }
   s.el.hidden = false; s.seen = true; main.classList.toggle("full", !!(w.page || s.view?.full));
   if (w.page) { ctx.title(w.page.title); if (w.page.id !== w.nav) { keep.set("recent", [w.page.id, ...(keep.get("recent") || []).filter(x => x !== w.page.id)].slice(0, 6)); } } else s.view?.route?.(w.parts);
-  const deep = (w.parts?.length || 0) > 0 || w.nav !== w.key; $("back").hidden = !deep || w.key === "wait"; $("back").querySelector("span").textContent = NAV.find(n => n[0] === w.nav)?.[1] || "Back"; $("back").onclick = () => trail > 0 ? history.back() : go(w.nav);
+  const deep = (w.parts?.length || 0) > 0 || w.nav !== w.key; $("back").hidden = !deep || w.key === "wait"; $("back").querySelector("span").textContent = NAV.find(n => n[0] === w.nav)?.[1] || "Back"; $("back").onclick = () => go(w.nav); // the page it names, not the last address: that may be another tab of the same build
   drawMenu(w.nav); const key = w.key + (w.parts?.length ? "--" + w.parts.join("--") : ""); if (current !== key) scrollTo(0, fresh ? 0 : places[key] || 0); current = key; $("palette").open && $("palette").close(); }
 function drawMenu(on = where().nav) { $("nav").innerHTML = NAV.filter(([id]) => there(id)).map(([id, name, i]) => { const n = shown[id]?.view?.home?.()?.count; return `<a class="go" href="#${id}" ${id === on ? 'aria-current="page"' : ""}>${icon(i)}<span>${name}</span>${n ? `<span class="n">${esc(n)}</span>` : ""}</a>`; }).join("");
   const pins = prefs.pins.map(page).filter(Boolean); $("pins-h").hidden = !pins.length; $("pins").innerHTML = pins.map(p => `<a class="go" href="${href("guide", p.id)}">${icon(p.icon)}<span>${esc(p.title)}</span></a>`).join(""); }
-addEventListener("hashchange", () => { trail++; route(); });
+addEventListener("hashchange", route);
 
 // --- search ---
 let index = [], picked = 0, hits = [];
