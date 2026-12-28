@@ -26,10 +26,10 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = 2  # 2: the site's counts are kept per kind of request
 HOUR = 3600
 WINDOW = 6 * HOUR
-SHARE = 200  # requests in 6 hours for the toolkit. The site locks the whole connection past 600 (R-0580)
+SHARE = 200  # requests in 6 hours for the toolkit, until the owner sets another number with `limit`
 PACE = [(10, 3), (60, 8), (300, 12)]  # (seconds, our most requests)
 SITE_STOP = 0.6  # wait while the site's own long count, the owner's searches included, is over this share of its limit
-SITE_LIMIT = 600
+TOTAL = 360  # requests in 6 hours with the owner's own in this browser, until `limit` says otherwise
 VISIT = 600  # seconds a visit to the trade page may take before it counts as lost
 PAUSE = 1800  # seconds an allowance the owner trusted with it waits after a visit whose count is missing, then goes on
 
@@ -191,6 +191,27 @@ class Store:
         x = db.execute("SELECT value FROM meta WHERE key='visits_until'").fetchone()
         return float(x[0]) if x and float(x[0]) > self.now() else 0.0
 
+    def limit(self, share: int, total: int, said: str, until: float | None = None) -> None:
+        """The owner's own numbers for 6 hours: the toolkit's share, and the total with what they do themselves. With `until` they
+        hold for that long only, over the lasting ones. The pace, the site's own counts and every stop stay as they are."""
+        with self._write() as db:
+            self._need(said, "the owner's words")
+            if not 0 < share <= total:
+                raise Refused("the total can't be under the toolkit's share, and both are more than 0")
+            if until is not None and until <= self.now():
+                raise Refused("that end is in the past")
+            value = json.dumps({"share": share, "total": total, "until": until, "said": f"{clock(self.now())}: {said}"})
+            db.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", ("limit" if until is None else "limit_for_now", value))
+
+    def _limits(self, db) -> tuple[int, int]:
+        """(the toolkit's share, the total) of 6 hours at this moment."""
+        for name in ("limit_for_now", "limit"):
+            row = db.execute("SELECT value FROM meta WHERE key=?", (name,)).fetchone()
+            x = json.loads(row[0]) if row else None
+            if x and (x["until"] is None or x["until"] > self.now()):
+                return x["share"], x["total"]
+        return SHARE, TOTAL
+
     def allow(self, name: str, cap: int | None, said: str, locked: bool = False) -> None:
         """A new permission to search. An existing one can't be raised: that would be a new decision by the owner."""
         with self._write() as db:
@@ -261,7 +282,7 @@ class Store:
 
     def _fits_at(self, db, n: int) -> str:
         """When n more requests would fit, if nothing else is booked."""
-        over = self._used(db) + self._reserved(db) + n - SHARE
+        over = self._used(db) + self._reserved(db) + n - self._limits(db)[0]
         rows = db.execute("SELECT at FROM request WHERE source='toolkit' AND at>? ORDER BY at", (self.now() - WINDOW,)).fetchall()
         return f"room at about {clock(rows[over - 1]['at'] + WINDOW)}" if 0 < over <= len(rows) else "too large while others are booked"
 
@@ -279,8 +300,9 @@ class Store:
             raise Refused("stopped: " + "; ".join(self._say(s) for s in stops))
         if a["cap"] is not None and self._spent(db, allowance) + n > a["cap"]:
             raise Refused(f"{n} requests, but allowance {allowance!r} has {a['cap'] - self._spent(db, allowance)} of {a['cap']} left")
-        if self._used(db) + self._reserved(db) + n > SHARE:
-            raise Refused(f"{n} requests, but {SHARE - self._used(db) - self._reserved(db)} of {SHARE} are free; {self._fits_at(db, n)}")
+        share = self._limits(db)[0]
+        if self._used(db) + self._reserved(db) + n > share:
+            raise Refused(f"{n} requests, but {max(0, share - self._used(db) - self._reserved(db))} of {share} are free; {self._fits_at(db, n)}")
 
     # --- visits to the site's own trade page ----------------------------------------------------------------------
 
@@ -352,7 +374,7 @@ class Store:
             db.execute("UPDATE search SET state=?, reserve=0, total=?, reply=?, done_at=? WHERE n=?",
                        ("failed" if found is None else "done", (found or {}).get("total"), json.dumps(trade_rows.sales(found)) if found and "result" in found else None, now, s["n"]))
             db.execute("UPDATE job SET state='done' WHERE id=?", (visit,))
-            return {"visit": visit, "sent": sent, "used": self._used(db), "free": max(0, SHARE - self._used(db) - self._reserved(db)), "stopped": why}
+            return {"visit": visit, "sent": sent, "used": self._used(db), "free": max(0, self._limits(db)[0] - self._used(db) - self._reserved(db)), "stopped": why}
 
     @staticmethod
     def _spec(s: dict, league: str) -> dict:
@@ -367,8 +389,8 @@ class Store:
 
     def _pace(self, db) -> float:
         """Seconds until one more request keeps every limit; 0 if it does now."""
-        now, wait = self.now(), 0.0
-        for seconds, most, source in [*((s, m, "toolkit") for s, m in PACE), (WINDOW, SHARE, "toolkit"), (WINDOW, int(SITE_LIMIT * SITE_STOP), None)]:
+        now, wait, (share, total) = self.now(), 0.0, self._limits(db)
+        for seconds, most, source in [*((s, m, "toolkit") for s, m in PACE), (WINDOW, share, "toolkit"), (WINDOW, total, None)]:
             q = "SELECT at FROM request WHERE at>? AND kind!='page'" + (" AND source='toolkit'" if source else "") + " ORDER BY at DESC LIMIT 1 OFFSET ?"
             full = db.execute(q, (now - seconds, most - 1)).fetchone()
             if full:
@@ -443,13 +465,13 @@ class Store:
         """The whole budget, for people and for tools."""
         with self._write() as db:
             now, stops = self.now(), self._stops(db)
-            used, reserved = self._used(db), self._reserved(db)
+            used, reserved, (share, total) = self._used(db), self._reserved(db), self._limits(db)
             locked = [s["until"] for s in stops if s["until"] and s["until"] > now]
-            free = 0 if locked else max(0, SHARE - used - reserved)
+            free = 0 if locked else max(0, share - used - reserved)
             rows = lambda q, *a: [dict(x) for x in db.execute(q, a)]
             return {
                 "time": clock(now), "visits_until": clock(self._visits_until(db)) if self._visits_until(db) else "",
-                "limit": SHARE, "used": used, "booked": reserved, "free": free, "free_from": clock(max(locked)) if locked else "",
+                "limit": share, "total_limit": total, "used": used, "booked": reserved, "free": free, "free_from": clock(max(locked)) if locked else "",
                 "can_send": not stops, "stops": [{"at": clock(s["at"]), "why": self._say(s)} for s in stops],
                 "outside": self._used(db, source="outside"),
                 "site": [{"policy": x["policy"], "period": x["period"], "used": x["used"], "most": x["most"], "at": clock(x["at"])} for x in db.execute("SELECT * FROM site ORDER BY policy, period")],

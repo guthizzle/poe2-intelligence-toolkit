@@ -21,7 +21,7 @@
 ## Rules
 
 - Saved listings first (owner: market lookups must use far fewer requests). A new search only when it was
-  asked for and changes a decision, and only through the service: at most 200 requests in 6 hours for everyone together.
+  asked for and changes a decision, and only through the service: at most 200 requests in 6 hours for everyone (or the owner's own number).
 - **Never** open a trade search page or call the trade site any other way, or test a link.
   If visits are off or stopped, no search runs: say so.
 - Use the newest price and say when it was taken. An average is context only. Pass on "old" warnings.
@@ -42,7 +42,7 @@
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
   calculation or a library id. `sold.py show` puts the change beside the sale.
 - "TOO ROUGH TO LIST BY": get the one search it prints (about 7 requests) through the trade service first. A sweep of the market
-  leaves 30 of the 200 requests for this.
+  leaves 30 of the requests for this.
 - After a search, `listings.py add` its file.
 - It is what similar ones ask. "To sell quickly" rests on the owner's sales and on what stood unsold for a day (margins per
   modifier: `price_error.py`). List there to sell within hours. It leans low.

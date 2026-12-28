@@ -22,7 +22,8 @@ visit starts. No sign-in, cookie, seller name or buyer name is stored.
 
 ## Limits
 
-- 200 requests in any 6 hours for all threads and runs together.
+- 200 requests in any 6 hours for all threads and runs together, and 360 with the owner's own in that browser. The owner can set
+  other numbers with `limit`, for good or until a time (decision 0037); `status` shows the ones in force.
 - A visit starts only if fewer than 3 were made in 10 seconds, 8 in a minute and 12 in 5 minutes. One visit at a time.
 - The site states its own limits in every reply, separately for searching, reading listings and sales (R-0646). Visits stop at
   60% of a long one. They include the owner's searches in any browser on the same connection.
@@ -83,7 +84,7 @@ Only when the owner has said yes to installing it.
 
 The add-on in `tools/listing_addon` saves every item listing the trade page loads in the owner's own Firefox, straight into the saved
 listings that `listings.py` and `item_value.py` price from (decision 0034). It copies replies the page received anyway: it never
-searches, scrolls, clicks or refreshes, so it uses none of the site's limits and nothing of the 200. Its requests aren't in the ledger.
+searches, scrolls, clicks or refreshes, so it uses none of the site's limits and nothing of our limit. Its requests aren't in the ledger.
 
 - One listing is saved once. A new price is added to its history, and "still there" at most once a day.
 - The whole item of each new row stays in the private folder (`browsed/whole/`), never shared, to fill in what a row turns out to lack.

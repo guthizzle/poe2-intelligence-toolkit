@@ -270,6 +270,27 @@ class Budget(Case):
         self.assertEqual(self.store.status()["free"], SHARE)
         self.visit()
 
+    def test_the_owner_sets_the_limit_for_good_or_for_a_while(self):
+        for wrong in ((0, 10, "x"), (600, 500, "x"), (600, 900, " "), (600, 900, "x", self.time - 1)):
+            with self.assertRaises(Refused):
+                self.store.limit(*wrong)
+        self.set_used(SHARE)
+        self.store.limit(600, 900, "raise it")
+        self.store.limit(1000, 1200, "for one run", self.time + 3600)
+        self.assertEqual([self.store.status()[k] for k in ("limit", "total_limit", "free")], [1000, 1200, 1000 - SHARE])
+        self.time += 3600
+        self.assertEqual([self.store.status()[k] for k in ("limit", "total_limit")], [600, 900])
+        self.set_used(600)
+        with self.assertRaisesRegex(Refused, "of 600 are free"):
+            self.visit()
+
+    def test_a_raised_limit_keeps_the_pace_and_the_total(self):
+        self.store.limit(600, 700, "raise it")
+        for _ in range(700):
+            self.store.observe("api", 200, {})
+        with self.assertRaisesRegex(Refused, "too soon"):
+            self.visit()
+
     def test_no_moment_ever_passes_the_limit(self):
         """Visits as often as it can for two days and checks every window of what was sent."""
         until, waits = self.time + 2 * 86400, 0

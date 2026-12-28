@@ -16,6 +16,8 @@ It sends nothing itself. A Claude session opens the site's own trade page in the
   python tools/trade_service.py visits --said "<the owner's words>" --until 2027-01-01T08:00Z
         allow counted visits to the site's own trade page, made by a Claude session in the owner's browser    (or: disable)
   python tools/trade_service.py allow <id> [--cap 60] [--locked] --said "..."    (or: lock / unlock <id> --said "...")
+  python tools/trade_service.py limit <requests in 6 hours> --total <with the owner's own> --said "..." [--until <UTC>]
+        the owner's own limit in place of 200 and 360; with --until for that long only
   python tools/trade_service.py backup | restore <backup file> | carry-over <old request log.tsv>
 
 A session uses the service through the owner's browser: open http://127.0.0.1:8377/ and call `await trade.open({...})`,
@@ -282,6 +284,7 @@ def main() -> None:
     add("lock", lambda a: store().lock(a.id, True, a.said), (["id"], {}), said)
     add("unlock", lambda a: store().lock(a.id, False, a.said), (["id"], {}), said)
     add("self-restart", lambda a: store().self_restart(a.id, not a.off, a.said), (["id"], {}), (["--off"], {"action": "store_true"}), said)
+    add("limit", lambda a: store().limit(a.share, a.total, a.said, prices.when(a.until).timestamp() if a.until else None), (["share"], {"type": int}), (["--total"], {"type": int, "required": True}), (["--until"], {}), said)
     add("backup", lambda a: print(store().backup(home(configured()) / "backups")))
     add("restore", cmd_restore, (["file"], {}))
     add("carry-over", cmd_carry, (["file"], {}))
