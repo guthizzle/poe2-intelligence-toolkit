@@ -85,7 +85,7 @@
 
 /* skills */
 .builds .gem{background:#0f0c11;color:#d9d1dc;border-radius:var(--r-s);padding:14px}
-.builds .gem.off{opacity:.65}
+.builds .gem.off{opacity:.65}.builds .gem .dim{color:#f3dfb4;font-weight:600;margin:4px 0 8px}
 .builds .g{display:grid;grid-template-columns:34px 1fr;gap:0 10px;position:relative;padding-bottom:12px}
 .builds .g:last-child{padding-bottom:0}
 .builds .g:not(:last-child)::before{content:"";position:absolute;left:15px;top:20px;bottom:-14px;width:4px;background:#6b5a45}
