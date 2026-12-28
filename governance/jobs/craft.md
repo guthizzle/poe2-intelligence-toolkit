@@ -5,17 +5,17 @@
 | Tool | For | Can't |
 |---|---|---|
 | `python tools/craft_profit.py list\|ev\|risk\|odds` | Known crafts: cost, chance, expected profit, risk of going broke | Knows only the crafts in `projects/profit-crafting/crafts.json` |
-| `python tools/craft_profit.py pace [<craft>] --bank <div>` | Every craft with known wearers, gear and weapons, ranked by profit a day, with the largest batch that should sell in two days | An estimate: sale speed comes from ladder wearers and inferred sales on seven bases. Pass the seller's own sales with `--own-sold` and `--own-days` |
-| `python tools/weapon_craft.py list\|show\|batch` | Weapon crafts simulated from the base up | Some sale prices come from a search that was too wide: check the row it names |
-| `python tools/tablet_craft.py list\|show\|risk\|strings` | Tablets: which to roll, and search strings for the stash | Tablets only |
+| `python tools/craft_profit.py pace [<craft>] --bank <div>` | Every craft with known wearers, ranked by profit a day, with the largest batch that should sell in two days | An estimate from ladder wearers and inferred sales on seven bases. The seller's own sales: `--own-sold`, `--own-days` |
+| `python tools/weapon_craft.py list\|show\|batch` | Weapon crafts simulated from the base up | Some sale prices come from too wide a search: check the row |
+| `python tools/tablet_craft.py list\|show\|risk\|strings` | Tablets: which to roll, stash search strings | Tablets only |
 | `python tools/craft_plan.py "<base>" --ilvl 81 --start magic --has "<mod>" --do "<step>" --want "<mod>"` | Any other recipe: chance, cost, and the price of buying the item instead | No desecration or corruption. Misses count as worth nothing unless `--worth "<mods> = <price>"` says what they sell for. An unknown weight gives "unknown" |
 | `python tools/craft_routes.py "<base>" --ilvl 82 --key "<mod>" --want "<mod>" --white <div> --magic <price> --fractured <price> --ask <price>` | The four standard routes side by side | No omens, essences or bones. `--weights-from` borrows odds when a base has none published: say so |
-| `python tools/top_gear.py lines "<base>"\|items <creator>\|rank` | What to make: the lines level 95+ characters have on a base, creators' exact items, wearers against listings | Counts wearers, not buyers. A line is counted at any roll, and with two weapons held the lines of both. Needs a capture in the private folder (`plan`) |
-| `python tools/craft_batches.py plan\|done\|sold\|show` | Real results beside the prediction, per batch, and the real share of the ask that sales bring | Knows only what the seller reports. A listing that is gone is not a sale |
-| `python tools/craft_doc.py build --out <folder>` | The owner's craft steps document and the links of their craft planner page, made from `crafting/steps.json` in the private folder, with every trade link and material price | Doesn't judge a craft or import the document: see below |
+| `python tools/top_gear.py lines "<base>"\|items <creator>\|rank` | What to make: lines most worn, creators' items, wearers per listing | Wearers aren't buyers; any roll counts. `plan`: new capture |
+| `python tools/craft_batches.py plan\|done\|sold\|show` | Real results beside the prediction, and the share of the ask that sales bring | Only what the seller reports. A listing gone is no sale |
+| `python tools/craft_doc.py build --out <folder>` | The owner's craft steps document and planner links, from the private `crafting/steps.json`, with material prices | Doesn't judge a craft or import the document: see below |
 | `python tools/craft_sim.py check` | Walkthroughs for the app's simulator (`projects/craft-planner/README.md`) | No profit |
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether a craft can be made at all: materials, item level, mods. `--clears`: what clears a missed reveal; `--lords`: sure lord omen results | No odds or step order: "nothing known against it" is no proof |
-| `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Weights are estimated or unknown for many bases, and it says so |
+| `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Many weights are estimated or unknown; it says so |
 | `research/curated/crafting/INDEX.md` | What each orb, omen and bone does | Not prices |
 | `python tools/exchange_feed.py now "<item>"` | What currency really sold for | Never rares or uniques |
 

@@ -90,6 +90,7 @@ SUITES = [
     ("wombgift data", "quick", "unittest", "tools/tests/test_wombgifts.py"),
     ("tests tab", "quick", "unittest", "tools/tests/test_owner_tests.py"),
     ("sale pace", "quick", "unittest", "tools/tests/test_sale_pace.py"),
+    ("top gear", "quick", "unittest", "tools/tests/test_top_gear.py"),
     ("small wrong answers", "quick", "unittest", "tools/tests/test_wrong_answers.py"),
     ("0.5 comparison pin", "quick", "unittest", "tools/tests/test_pob_sync.py"),
     ("passive tree pages", "quick", "unittest", "tools/tests/test_tree_pages.py"),
