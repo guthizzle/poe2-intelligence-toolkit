@@ -16,17 +16,34 @@ game, one light timer.
 | F9 | next step, start a recording, take the picture |
 | F10 | redo the recording that is running, or go back one step |
 
+## Recording items with Ctrl+C
+
+The standard way for the owner to give us items (their request, 2026-12-28): gear, gems, currency, crafts. They press Run on the page,
+press Ctrl+C on each item in game, and press Save. No screenshots, no pasting.
+
+- **Ask for a list:** write a document `lists/<id>` in the page's store (`db_write`; id in a-z, 0-9 and dashes):
+  `{"title": "Twink gear", "why": "what to copy, in one line", "asked": "<ISO time>"}`. It shows at once, no publish needed.
+- **Read it:** `db_list` on `lists`. After Save the document also has `savedAt` and `items: [{at, text}]`, in the order copied;
+  `text` is exactly what the game put on the clipboard. The owner can also start a list of their own (`own-<number>`).
+- **Run again** opens the same list with its items still in it, so a list can grow. The same text twice counts once.
+  Two identical items can't be told apart, so ask when the number matters. A changed item (a craft after each step) is a new entry.
+- **Remove a list:** delete its document. The file `lists\<id>.txt` stays on the PC and would be sent again if saved, so rename it there.
+
+On the PC it is `TestPool.exe --items <id> --title "<title>"`: a small window on top of the game. Every copy is written to
+`lists\<id>.txt` at once; Save marks it `# saved <time>`, and only then does the page send it. A save made offline goes the next
+time the page opens. Exit code 0 saved, 2 already open, 3 closed without Save (the items are kept), 4 a bad id.
+
 ## The artifact (2026-12-22)
 
 The page can be published as a private Claude artifact (capabilities `desktop`
-and `db`); keep its link outside the repository. On a phone it shows every test, its steps and what is done.
+and `db`, rules: `runs` and `lists` written by the owner only); keep its link outside the repository. On a phone it shows every test, its steps and what is done.
 Installed from the Claude app on Windows, it also has Start buttons: it writes
 the current `TestPool.cs` and `pool\` files into the folder below, builds the
 recorder if needed, runs `TestPool.exe --run T-0038` and saves the outcome in
 the `runs` collection (`runs/T-0038`: folder, complete, at).
 
-After any change to `TestPool.cs` or `pool/`: `python app/page/build.py <out>`,
-then publish `index.html` and `files.json` over the same artifact. That
+After any change to `TestPool.cs` or `pool/`: `python app/page/build.py <out>`
+(with `--home` as the live page has it), then publish `index.html` and `files.json` over the same artifact. That
 updates their PC the next time the owner presses Start there. The page never deletes a
 file: a test that left the list is moved to `pool\old\`.
 

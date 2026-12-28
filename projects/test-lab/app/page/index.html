@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PoE2 test pool</title>
-<meta name="claude:search" content="A list of in-game tests for Path of Exile 2. Each row opens to show what you need and the exact steps. On a phone it is for reading and checking what is done. Installed as a Windows app, a Start button runs the test with a recorder. Deep green header, white list, orange buttons. Also: test runner, test checklist, test queue.">
+<meta name="claude:search" content="A recorder for items copied in Path of Exile 2 with Ctrl+C, and a list of in-game tests. Each row opens to show what you need and the exact steps. On a phone it is for reading and checking what is done. Installed as a Windows app, a Start button runs the test with a recorder. Deep green header, white list, orange buttons. Also: test runner, test checklist, test queue.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&display=swap">
@@ -36,6 +36,10 @@ ol{margin:16px 0;padding:0;list-style:none}
 ol ol{border-left:3px solid var(--field);padding-left:12px;margin:4px 0 0}
 li{padding:8px 0;border-top:1px solid var(--line)}ol ol li:first-child{border-top:0}
 li>i{font-style:normal;font-weight:700;display:block;font-size:15px;color:var(--dim)}
+h2{font-size:26px;line-height:1.2;font-weight:800;margin:28px 0 4px}.how{margin:0 0 12px;color:var(--dim);max-width:60ch}
+.ask{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.ask b{font-size:18px;line-height:1.3;display:block;overflow-wrap:anywhere}.ask span{color:var(--dim);font-size:15px;display:block}.go{min-width:96px}
+#own{display:flex;gap:16px;padding:12px 0;border-block:1px solid var(--line)}#own input{flex:1;border:1px solid var(--line);background:var(--bg);color:inherit;padding:0 12px}
 footer{color:var(--dim);font-size:15px;padding:24px 0 40px}
 [hidden]{display:none!important}
 </style>
@@ -48,6 +52,13 @@ footer{color:var(--dim);font-size:15px;padding:24px 0 40px}
 </div></header>
 <main>
 <div id="msg" role="status" hidden></div>
+<section aria-labelledby="items-h">
+<h2 id="items-h">Record items</h2>
+<p class="how">Press Run, press Ctrl+C on each item in the game, then press Save.</p>
+<div id="lists"></div>
+<form id="own" hidden><input id="own-name" maxlength="80" placeholder="Something else, e.g. my rings" aria-label="Name for another list of items"><button class="go">Run</button></form>
+</section>
+<h2 id="tests-h">Tests</h2>
 <div id="bar"><input id="q" type="search" placeholder="Search, e.g. mana or Spark" aria-label="Search tests">
 <button id="f-all" aria-pressed="true">All</button><button id="f-todo" aria-pressed="false">To do</button><button id="f-done" aria-pressed="false">Done</button></div>
 <div id="list"></div>
@@ -58,6 +69,8 @@ footer{color:var(--dim);font-size:15px;padding:24px 0 40px}
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 let tests = [], loaded = false, files = {}, runs = {}, filter = "all", desktop = null, db = null, home = "", busy = false;
+let lists = {}; // what to record: the store's `lists` documents { title, why, asked, items: [{ at, text }], savedAt }
+const HOME = ""; // build.py --home puts another folder here
 
 // ---- test files (format: app/README.md)
 function parse(text) {
@@ -93,7 +106,8 @@ function draw() {
   const open = new Set([...document.querySelectorAll("details[open]")].map(d => d.dataset.id));
   const q = $("q").value.trim().toLowerCase();
   const show = tests.filter(t => (filter === "all" || isDone(t) === (filter === "done")) && (!q || [t.id, t.title, t.build, t.why, ...t.need].join(" ").toLowerCase().includes(q)));
-  $("list").replaceChildren(); $("bar").hidden = !tests.length;
+  drawLists();
+  $("list").replaceChildren(); $("bar").hidden = $("tests-h").hidden = !tests.length;
   const box = el("div");
   for (const t of show) {
     const d = el("details", null, "t"), s = el("summary"), b = el("div", null, "body"), r = runs[t.id];
@@ -110,6 +124,19 @@ function draw() {
   const done = tests.filter(isDone).length;
   $("lead").textContent = !tests.length ? (loaded ? "Nothing to run right now." : "") : tests.length + (tests.length === 1 ? " test, " : " tests, ") + done + " done. " + (desktop?.fs ? "Open one and press Start, then go to the game. F9 is next, F10 goes back." : "Open one to see why it matters, what you need and every step. Tests run on your PC.");
 }
+function drawLists() {
+  const on = !!desktop?.fs, all = Object.entries(lists).sort(([, a], [, b]) => (!!a.savedAt - !!b.savedAt) || String(b.savedAt || b.asked || "").localeCompare(String(a.savedAt || a.asked || "")));
+  $("lists").replaceChildren(...all.map(([id, l]) => {
+    const row = el("div", null, "ask"), text = el("div"), n = l.items?.length || 0;
+    text.append(el("b", l.title || id));
+    if (l.why) text.append(el("span", l.why));
+    if (l.savedAt) text.append(el("span", (n === 1 ? "1 item" : n + " items") + " saved " + when(l.savedAt), "done"));
+    row.append(text);
+    if (on) { const go = el("button", l.savedAt ? "Run again" : "Run", "go"); go.disabled = busy; go.onclick = () => record(id, l.title || id); row.append(go); }
+    return row;
+  }));
+  $("own").hidden = !on; $("own").querySelector("button").disabled = busy;
+}
 const when = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
 function say(text) { $("msg").hidden = !text; $("msg").textContent = text || ""; }
 for (const f of ["all", "todo", "done"]) $("f-" + f).onclick = () => { filter = f; for (const g of ["all", "todo", "done"]) $("f-" + g).setAttribute("aria-pressed", g === f); draw(); };
@@ -118,7 +145,7 @@ $("q").oninput = draw;
 // ---- on the PC: keep the recorder's files current, start it, read what is done
 const at = (...p) => [home, ...p].join("\\");
 async function place() {
-  home = (await desktop.os.homedir()) + "\\PoE2 Test Pool";
+  home = HOME || (await desktop.os.homedir()) + "\\PoE2 Test Pool";
 }
 async function sync() {
   await desktop.fs.mkdir(at("pool", "old"), { recursive: true });
@@ -154,6 +181,36 @@ async function readRuns() {
     runs[id] = run;
   }
 }
+// A saved list goes to the store, where Claude reads it. The file stays: what couldn't be sent goes when the app opens next.
+async function sendLists() {
+  const sent = {};
+  for (const f of await desktop.fs.readdir(at("lists")).catch(() => [])) {
+    const id = f.isFile && f.name.match(/^([a-z0-9-]{1,60})\.txt$/)?.[1]; if (!id) continue;
+    const [head, ...parts] = (await desktop.fs.readFile(at("lists", f.name), "utf8")).split(/^=== /m), savedAt = head.match(/^# saved (.+)$/m)?.[1].trim();
+    if (!savedAt || lists[id]?.savedAt === savedAt) continue;
+    if (!db) throw new Error("the items are saved on this PC, but Claude can't see them yet. Open this app again when you are online.");
+    const items = parts.map(p => { const cut = p.indexOf("\n"); return { at: p.slice(0, cut).trim(), text: p.slice(cut + 1).trim() }; });
+    const doc = db.doc("lists/" + id), old = await doc.get(), next = { ...(old.exists ? old.data() : {}), title: head.match(/^# title (.+)$/m)?.[1].trim() || id, items, savedAt };
+    await doc.set(next); lists[id] = next; sent[id] = items.length;
+  }
+  return sent;
+}
+const oops = e => say(/^EPERM/.test(e.message) ? "This app needs permission to run the recorder. Allow it when Claude asks, or turn it on in the app's permissions." : "That didn't work: " + e.message);
+async function record(id, title) {
+  if (busy) return; busy = true; draw();
+  try {
+    say("Getting ready.");
+    await place(); await sync(); await build();
+    const p = desktop.childProcess.spawn(at("TestPool.exe"), ["--items", id, "--title", title], { cwd: home });
+    say("Recording: " + title + ". Go to the game and press Ctrl+C on each item. Press Save in the small window when you are done.");
+    const code = await new Promise((ok, no) => { p.on("exit", ok); p.on("error", no); });
+    if (code === 0) { say("Sending the items to Claude."); const n = (await sendLists())[id] ?? lists[id]?.items?.length; say(n === 1 ? "Saved. Claude has 1 item." : "Saved. Claude has " + n + " items."); }
+    else say(code === 2 ? "The recorder is already open. Finish or close it, then press Run again." : code === 3 ? "Closed without saving. Your items are kept: press Run to carry on." : "The recorder could not start.");
+  } catch (e) { oops(e); }
+  busy = false; draw();
+}
+$("own").onsubmit = e => { e.preventDefault(); const now = new Date(), name = $("own-name").value.replace(/["\\]/g, "").trim() || "Items, " + when(now.toISOString()); $("own-name").value = ""; record("own-" + now.getTime(), name); };
+
 async function start(t) {
   if (busy) return; busy = true; draw();
   try {
@@ -165,7 +222,7 @@ async function start(t) {
     await readRuns();
     say(code === 0 ? t.id + " is done. Tell Claude and it will read the results." : code === 2 ? "PoE2 Test Pool is already open. Close it, then press Start again."
       : code === 3 ? t.id + " was stopped early. Press Start to run it again." : t.id + " could not start. Another program may be using F9 or F10.");
-  } catch (e) { say(/^EPERM/.test(e.message) ? "This app needs permission to run the recorder. Allow it when Claude asks, or turn it on in the app's permissions." : "That didn't work: " + e.message); }
+  } catch (e) { oops(e); }
   busy = false; draw();
 }
 function icon() {
@@ -183,15 +240,16 @@ try {
 } catch (e) { console.error(e); }
 draw();
 const use = name => window.claude?.use ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
-use("db").then(async d => {
+const store = use("db").then(async d => {
   db = d; if (!db) return;
+  db.collection("lists").onSnapshot(s => { lists = Object.fromEntries(s.docs.map(x => [x.id, x.data()])); draw(); }, console.error);
   db.collection("runs").onSnapshot(s => { for (const x of s.docs) runs[x.id] = x.data(); draw(); }, console.error);
 });
 use("desktop").then(async d => {
   desktop = d;
   if (desktop?.fs) {
     desktop.app.dock.setIcon(icon()).catch(console.error);
-    if (await desktop.permissions.state("full-access") === "granted") { await place(); await readRuns(); }
+    if (await desktop.permissions.state("full-access") === "granted") { await place(); await readRuns(); draw(); await store; if (db) await sendLists().catch(console.error); }
     draw(); return;
   }
   const b = $("install");
@@ -202,7 +260,7 @@ use("desktop").then(async d => {
     b.onclick = () => desktop.install[open ? "open" : "request"]().then(offer, console.error);
   };
   const state = await desktop?.install?.state(); if (state) offer(state);
-  $("foot").textContent = "To run tests, open this page in the Claude app on your PC and choose Install as app.";
+  $("foot").textContent = "To record items or run tests, open this page in the Claude app on your PC and choose Install as app.";
 }).catch(console.error);
 }
 </script>

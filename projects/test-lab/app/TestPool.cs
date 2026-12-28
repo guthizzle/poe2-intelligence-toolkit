@@ -762,6 +762,110 @@ class MainForm : Form {
   protected override void OnFormClosing(FormClosingEventArgs e) { if (run != null) run.Stop(); FreeKeys(); base.OnFormClosing(e); }
 }
 
+// ---------------------------------------------------------------- the item recorder
+
+// One list of copied items as a text file: "# title ...", "# saved <time>" once Save was pressed, then every
+// item after a line "=== <time>". The page and Claude read the same file.
+class ItemList {
+  public class Item { public string At, Text; }
+  public readonly string File, Title; public readonly List<Item> Items = new List<Item>(); public string Saved = "";
+  public ItemList(string file, string title) {
+    File = file; Title = title.Replace("\r", " ").Replace("\n", " ").Trim();
+    if (!System.IO.File.Exists(file)) return;
+    Item now = null; StringBuilder b = new StringBuilder();
+    foreach (string line in System.IO.File.ReadAllLines(file, Encoding.UTF8)) {
+      if (line.StartsWith("=== ")) { if (now != null) now.Text = b.ToString().Trim(); b.Length = 0; now = new Item { At = line.Substring(4) }; Items.Add(now); }
+      else if (now != null) b.Append(line).Append('\n');
+      else if (line.StartsWith("# saved ")) Saved = line.Substring(8);
+    }
+    if (now != null) now.Text = b.ToString().Trim();
+  }
+  static string Stamp() { return DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture); }
+  // Written after every change, so nothing is lost when the PC or the app stops.
+  void Write() {
+    StringBuilder b = new StringBuilder("# title " + Title + "\n"); if (Saved != "") b.Append("# saved " + Saved + "\n");
+    foreach (Item i in Items) b.Append("=== " + i.At + "\n" + i.Text + "\n");
+    Directory.CreateDirectory(Path.GetDirectoryName(File));
+    string part = File + ".part"; System.IO.File.WriteAllText(part, b.ToString(), new UTF8Encoding(false));
+    if (System.IO.File.Exists(File)) System.IO.File.Replace(part, File, null); else System.IO.File.Move(part, File);
+  }
+  // Where the item is in the list; added says whether it is new.
+  public int Add(string text, out bool added) {
+    text = text.Replace("\r\n", "\n").Trim(); added = false;
+    for (int i = 0; i < Items.Count; i++) if (Items[i].Text == text) return i;
+    Items.Add(new Item { At = Stamp(), Text = text }); Saved = ""; added = true; Write(); return Items.Count - 1;
+  }
+  public void Remove(int i) { Items.RemoveAt(i); Saved = ""; Write(); }
+  public void Save() { Saved = Stamp(); Write(); }
+  // "Item Class: Boots / Rarity: Unique / Name / Base" as "Name, Base".
+  public static string Name(string text) {
+    List<string> n = new List<string>();
+    foreach (string l in text.Split('\n')) {
+      string t = l.Trim(); if (t.StartsWith("----")) break;
+      if (t != "" && !t.StartsWith("Item Class:") && !t.StartsWith("Rarity:")) n.Add(t);
+    }
+    return n.Count == 0 ? "Unnamed item" : string.Join(", ", n.ToArray());
+  }
+}
+
+// --items <id> --title "Twink gear": a small window on top of the game. Ctrl+C on an item adds it, Save finishes.
+class ItemsForm : Form {
+  readonly ItemList items; readonly ListBox box = new ListBox(); readonly Label top = new Label();
+  readonly Button save = new Button(), drop = new Button(); readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+  bool listening; int retry; string seen = "", last = ""; DateTime lastAt;
+
+  public ItemsForm(string id, string title) {
+    items = new ItemList(Path.Combine(Path.Combine(Program.Home, "lists"), id + ".txt"), title);
+    Text = items.Title; Font = new Font("Segoe UI", 10f); TopMost = true; MaximizeBox = false; StartPosition = FormStartPosition.Manual;
+    Rectangle a = Screen.PrimaryScreen.WorkingArea; ClientSize = new Size(360, 380); MinimumSize = new Size(300, 240);
+    Location = new Point(a.Left + 24, a.Top + a.Height * 22 / 100);
+    top.Dock = DockStyle.Top; top.Height = 76; top.Padding = new Padding(10, 8, 10, 4);
+    box.Dock = DockStyle.Fill; box.IntegralHeight = false; box.BorderStyle = BorderStyle.None; box.HorizontalScrollbar = true;
+    Panel bar = new Panel(); bar.Dock = DockStyle.Bottom; bar.Height = 52; bar.Padding = new Padding(8);
+    save.Text = "Save"; save.Dock = DockStyle.Right; save.Width = 150; save.Font = new Font(Font, FontStyle.Bold); save.Click += delegate { Done(); };
+    drop.Text = "Remove"; drop.Dock = DockStyle.Left; drop.Width = 110; drop.Click += delegate { Drop(); };
+    bar.Controls.Add(save); bar.Controls.Add(drop); Controls.Add(box); Controls.Add(top); Controls.Add(bar);
+    box.SelectedIndexChanged += delegate { drop.Enabled = box.SelectedIndex >= 0; };
+    foreach (ItemList.Item i in items.Items) box.Items.Add(ItemList.Name(i.Text));
+    Say("Hover an item in the game and press Ctrl+C.");
+    timer.Interval = 100; timer.Tick += delegate { Tick(); };
+    Shown += delegate { seen = Read() ?? ""; listening = Native.ListenClipboard(Handle); timer.Start(); };
+  }
+  void Say(string t) {
+    int n = box.Items.Count; top.Text = (n == 1 ? "1 item" : n + " items") + "\n" + t; save.Enabled = n > 0; drop.Enabled = box.SelectedIndex >= 0;
+  }
+  static string Read() { try { return Clipboard.ContainsText() ? Clipboard.GetText() : ""; } catch { return null; } }
+  void Tick() {
+    if (!listening) { string c = Read(); if (c != null && c != seen) { seen = c; Take(c); } }
+    else if (retry > 0) TakeClip();
+  }
+  void TakeClip() { string c = Read(); if (c == null) { retry--; return; } retry = 0; Take(c); }
+  void Take(string text) {
+    if (!text.StartsWith("Item Class:")) return;                  // only text the game copied is ever read or saved
+    if (text == last && (DateTime.Now - lastAt).TotalMilliseconds < 400) return;
+    last = text; lastAt = DateTime.Now;
+    bool added; int at;
+    try { at = items.Add(text, out added); } catch (Exception e) { Sound.Beep(440, 250); Say("That could not be saved: " + e.Message); return; }
+    if (added) box.Items.Add(ItemList.Name(items.Items[at].Text));
+    box.SelectedIndex = at; Sound.Beep(added ? 1200 : 440, added ? 100 : 200);
+    Say((added ? "Added " : "Already on the list: ") + box.Items[at] + ".");
+  }
+  void Drop() {
+    int i = box.SelectedIndex; if (i < 0) return;
+    string name = (string)box.Items[i];
+    try { items.Remove(i); } catch (Exception e) { Say("That could not be removed: " + e.Message); return; }
+    box.Items.RemoveAt(i); Say("Removed " + name + ".");
+  }
+  void Done() {
+    try { items.Save(); } catch (Exception e) { Say("That could not be saved: " + e.Message); return; }
+    Program.Exit = 0; Close();
+  }
+  protected override void WndProc(ref Message m) {
+    if (m.Msg == 0x031D && listening) { retry = 5; TakeClip(); }
+    base.WndProc(ref m);
+  }
+}
+
 // ---------------------------------------------------------------- start
 
 static class Program {
@@ -786,17 +890,22 @@ static class Program {
     return null;
   }
 
+  static string Arg(string[] args, string name) { int at = Array.IndexOf(args, name); return at >= 0 && at + 1 < args.Length ? args[at + 1] : null; }
+
   [STAThread]
   static int Main(string[] args) {
     AnyWindow = Array.IndexOf(args, "--any-window") >= 0;
-    int at = Array.IndexOf(args, "--run"); if (at >= 0 && at + 1 < args.Length) RunId = args[at + 1];
+    RunId = Arg(args, "--run"); string list = Arg(args, "--items");
+    if (list != null && !Regex.IsMatch(list, "^[a-z0-9-]{1,60}$")) return 4;
     Native.DpiAware(); Application.EnableVisualStyles();
     if (Array.IndexOf(args, "--check") >= 0) return Check(false);
     if (Array.IndexOf(args, "--selftest") >= 0) { AnyWindow = true; return Check(true); }
     bool first;
     using (Mutex one = new Mutex(true, "PoE2TestPool", out first)) {
-      if (!first) return RunId == null ? 0 : 2;
-      Sound.Init(); Application.Run(new MainForm());
+      if (!first) return RunId == null && list == null ? 0 : 2;
+      Sound.Init();
+      if (list != null) { Exit = 3; Application.Run(new ItemsForm(list, Arg(args, "--title") ?? list)); }   // 3 until Save is pressed
+      else Application.Run(new MainForm());
     }
     return Exit;
   }
