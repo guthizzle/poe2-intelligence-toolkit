@@ -56,6 +56,7 @@ Keep the artifact's link outside the repository.
   guess, with a "Look it up" link: the craft's own search whose damage range holds this item (else `finished`), from just under its damage. Under half a div it is shown and listed in chaos.
 - A finished item goes back to the rune step when the walkthrough has a rune for a socket that is still free (`Sim.lacking`), and is priced with it in. "Sell it as it is" leaves it out.
 - The to-do has one line and one button for each craft, and its button opens the part of the page that comes next. It counts a base at its top price. A craft’s average cost and what it leaves over come from its walkthrough and price table; without either it says "by the hit".
+  The sentences above the list give cost and profit of the same crafts, those with worked-out figures, and name the others apart. Items already made are in neither number.
 - Optional: `no_odds`, why a craft without a walkthrough shows no chances, as the end of a sentence.
 - Quantities are written for the number in the first `buy` row, and the page scales them to the number the owner wants.
 
@@ -92,6 +93,10 @@ pattern for the price in it when it isn't the first number), `start` (`rarity` a
 A line condition: `is` (its text with # for numbers), `has`, `min`, `sum`, `tier` (at worst), `level`, `side`, `made` (`roll`, `craft`, `abyss`, `blood`, `mark`), `locked`,
 `any`, `all`, `not`. An item condition: `open`, `full`, `rarity`, `damage`, `defence`, `count`, `line`, `last` (what just landed), `lowest`, `score`, `second`, `any`, `all`, `not`,
 or a line it has. `app/sim.js` says each in full above `fits` and `holds`.
+
+What a craft starts from comes from the searches of its `buy` rows, never from the walkthrough's `base`, which only stands in for practice and averages: a search with a
+`category` and no `item` means any base of that kind, and any of them can be pasted. A `bases` text on the row says which bases work or are better. The averages then follow the base of the
+owner's first item, and the odds of a step that of the item itself.
 
 A craft asks for the owner's item first: pasted, or by hand, where only the lines that differ between bases are asked for (`start`). Made-up items are for
 practice; a walk saved with `example: true` and some uses is from before that, and its page says that the item isn't the owner's. The game always wins over
