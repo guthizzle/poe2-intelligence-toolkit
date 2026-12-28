@@ -18,7 +18,8 @@ The owner sees every item they have, by slot, with its rolls. Every build counts
 
 | Data | Where | From |
 |---|---|---|
-| Items, rolls, pictures | `app/gear/gear.json` in the private folder | `python tools/owned.py page`; `add`, `say`, `gone`, `marks` and `characters.py save` write it too |
+| Items and rolls | Tables `owned_item` and `owned_roll` of `db/records.sqlite`, one row for each item and for each roll. Saved as `gear/items/<id>.json` in the private folder | `python tools/owned.py add`, `say`, `gone`, `marks`, and `characters.py save` for what a character wears |
+| What the page reads | `app/gear/gear.json` in the private folder, a copy of those rows with pictures | `python tools/owned.py page`; every command above runs it |
 | Items just recorded | `lists/<id>` in the app's store, once it has `savedAt` | The Ctrl+C recorder (`window.Recorder`). The page reads them itself, without a picture, until an agent runs `owned.py add` on the document |
 | Items marked as gone | `prefs/gear` in the store: `{gone: {<id>: <time>}}` | The button on an opened item. An agent takes them over with `owned.py marks <file>` |
 
@@ -29,4 +30,5 @@ copied again after it was marked as gone is back.
 
 - An item's id is a hash of its text, worked out the same way in `gear.js` and `owned.py`: change both or neither.
 - What a character wears is as old as its last reading. Items on sale are left out.
+- One table holds every recorded list: `list` names the one an item came from.
 - Two items that are the same to the letter count as one.

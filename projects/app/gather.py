@@ -26,6 +26,7 @@ VIEWS = {
     "campaign": ["campaign-stash/app/campaign.js", "campaign-stash/app/campaign.css"],
     "gear": ["gear-page/app/gear.js", "gear-page/app/gear.css"],
     "money": ["money-report/app/money.js", "money-report/app/money.css"],
+    "record": ["test-lab/app/page/recorder.js", "test-lab/app/page/recorder.css"],
     "data": ["database-viewer/page/data.js", "database-viewer/page/data.css"],
 }
 
@@ -36,6 +37,8 @@ def gather(folder: Path, without=()) -> list[Path]:
     out = []
     for name in [*SHELL, *(f for v, files in VIEWS.items() if v not in without for f in files)]:
         out.append(Path(shutil.copy(ROOT / name, folder / Path(name).name)))
+    if "record" not in without:  # the recorder itself, which the page puts on the owner's PC
+        out.append(Path(shutil.copy(ROOT / "test-lab/app/TestPool.cs", folder / "recorder.txt")))
     # Art made from the game's files isn't in Git: a tool puts it in the private folder.
     for view, kept, wanted, tool in (("builds", "tree", "*_*", "tree_art.py"), ("atlas", "atlas", "*.*", "atlas_trees.py page, then art"), ("campaign", "campaign", "art/*.webp", "campaign_kit.py art")):
         if view in without:

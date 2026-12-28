@@ -331,7 +331,7 @@ class Upgrades(gs.Search):
         for x in owned.everything():
             if "pob" not in x or x["rarity"] not in ("rare", "unique") or x["name"].lower() in worn:
                 continue
-            for slot in owned.slots(x["base"], x.get("class", "")):
+            for slot in owned.slots(x["base"], x["item_class"]):
                 if slot not in self.open:
                     continue
                 kind, other = class_of(x["base"]), types.get("Weapon 2", "")

@@ -7,7 +7,7 @@ const ORDER = ["Weapons", "Off hands", "Helmets", "Body Armour", "Gloves", "Boot
 const CLASS = [[/quiver|shield|buckler|foci|focus|targe/i, "Off hands"], [/helmet/i, "Helmets"], [/body armour/i, "Body Armour"], [/glove/i, "Gloves"], [/boot/i, "Boots"], [/amulet/i, "Amulets"], [/ring/i, "Rings"], [/belt/i, "Belts"], [/flask/i, "Flasks"], [/charm/i, "Charms"], [/jewel/i, "Jewels"],
   [/wand|sta[fv]|bow|sword|mace|axe|spear|flail|dagger|claw|sceptre|talisman/i, "Weapons"]];
 // The same item gets the same id here and in owned.py: a hash of its text, line by line.
-const idOf = async text => { const t = text.trim().split(/\r?\n/).map(l => l.trim()).join("\n"), h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(h)].slice(0, 5).map(b => b.toString(16).padStart(2, "0")).join(""); };
+const idOf = async text => { const t = text.trim().split(/\r?\n/).map(l => l.trim()).join("\n"); if (!crypto.subtle) return t; const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(h)].slice(0, 5).map(b => b.toString(16).padStart(2, "0")).join(""); };
 function read(text) { const parts = text.trim().split(/^-{4,}\s*$/m).map(p => p.split(/\r?\n/).map(l => l.trim()).filter(Boolean)), head = parts[0] || [], of = k => head.find(l => l.startsWith(k + ": "))?.slice(k.length + 2) || "", names = head.filter(l => !/^(Item Class|Rarity):/.test(l)); if (!of("Rarity") || !names.length) return null;
   const top = [], mods = []; let kind = "";
   for (const p of parts.slice(1)) { kind = ""; for (const l of p) { if (l.startsWith("{")) { kind = /implicit|enchant|rune/i.test(l.split('"')[0]) ? "top" : "mod"; continue; } if (l.startsWith("(") || l !== "Corrupted" && l !== "Mirrored" && (/^(?!Grants Skill|Bonded)[\w' ]+:( |$)/.test(l) || !/\d/.test(l) && !kind)) continue;
@@ -16,7 +16,6 @@ function read(text) { const parts = text.trim().split(/^-{4,}\s*$/m).map(p => p.
 
 Views.gear = { mount(el, ctx) {
   let file = null, bad = false, fresh = [], group = "", words = "", open = "", gone = {}, dirty = false, saving = null;
-  el.innerHTML = ctx.waiting?.([]) || "";
   const all = () => { const out = (file?.items || []).map(x => ({ ...x })), ids = new Set(out.map(x => x.id)), dead = new Set(file?.gone || []);
     for (const x of fresh) { if (ids.has(x.id) || dead.has(x.id)) continue; const same = out.find(y => !y.copy && y.name === x.name && (!y.base || !x.base || y.base === x.base)); if (same) Object.assign(same, { id: x.id, copy: x.copy, top: x.top, mods: x.mods, at: x.at }); else { out.push(x); ids.add(x.id); } }
     return out.filter(x => !(gone[x.id] && gone[x.id] > (x.at || ""))).sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group) || b.mods.length - a.mods.length || a.name.localeCompare(b.name)); };
@@ -33,10 +32,11 @@ Views.gear = { mount(el, ctx) {
     const groups = ORDER.filter(g => items.some(x => x.group === g)); if (group && !groups.includes(group)) { group = ""; return list(); }
     el.querySelector(".kinds").innerHTML = ["", ...groups].map(g => `<button data-group="${esc(g)}" aria-pressed="${g === group}">${esc(LABEL[g] || g || "All")}</button>`).join("");
     el.querySelector(".lead").textContent = `${items.length} item${items.length === 1 ? "" : "s"}. A build that uses one of them counts it as free.`;
-    el.querySelector(".items").innerHTML = ORDER.filter(g => hit.some(x => x.group === g)).map(g => `<section class="card"><h2>${esc(LABEL[g] || g)}</h2>${hit.filter(x => x.group === g).map(row).join("")}</section>`).join("") || `<div class="empty"><p>${items.length ? "Nothing you own matches that." : "Nothing here yet."}</p></div>`; }
-  function draw() { if (!file) { if (bad) el.innerHTML = `<div class="empty"><p>Your gear couldn’t be read. Open the page again in a moment.</p></div>`; return; }
-    if (!el.querySelector(".items")) { el.innerHTML = `<p class="lead dim"></p><div class="rec"></div><div class="bar"><input type="search" placeholder="Search a name or modifier" aria-label="Search your gear"></div><div class="kinds" role="group" aria-label="Slot"></div><div class="items"></div>`; el.querySelector("input").value = words;
-      if (window.Recorder) window.Recorder.mount(el.querySelector(".rec"), ctx, { id: "my-gear", title: "My gear", why: "Anything you own that isn’t on this page yet." }); }
+    el.querySelector(".items").innerHTML = ORDER.filter(g => hit.some(x => x.group === g)).map(g => `<section class="card"><h2>${esc(LABEL[g] || g)}</h2>${hit.filter(x => x.group === g).map(row).join("")}</section>`).join("") || `<div class="empty"><p>${bad && !file ? "Your gear couldn’t be read. Open the page again in a moment." : items.length ? "Nothing you own matches that." : "Nothing here yet."}</p></div>`; }
+  function draw() { // The recorder stands from the start: it must work also when the gear can't be read.
+    if (!el.querySelector(".items")) { el.innerHTML = `<p class="lead dim"></p><p class="dim how">To add gear: press Run, press Ctrl+C on each item in the game, then press Save here.</p><div class="rec"></div><div class="bar"><input type="search" placeholder="Search a name or modifier" aria-label="Search your gear"></div><div class="kinds" role="group" aria-label="Slot"></div><div class="items"></div>`; el.querySelector("input").value = words;
+      if (window.Recorder) window.Recorder.mount(el.querySelector(".rec"), ctx); }
+    if (!file) { el.querySelector(".items").innerHTML = `<div class="skeleton"></div>`; if (!bad) return; }
     list(); }
 
   el.addEventListener("input", e => { if (e.target.type === "search" && !e.target.closest(".rec")) { words = e.target.value; list(); } });
@@ -50,6 +50,7 @@ Views.gear = { mount(el, ctx) {
   ctx.watch(FILE, d => { file = d; bad = false; draw(); ctx.changed?.(); }).catch(() => { bad = !file; draw(); });
   (async () => { try { const db = await ctx.db, s = await db?.doc("prefs/gear").get(); if (s?.exists && !dirty) { gone = { ...(s.data().gone || {}) }; draw(); } } catch {} })();
   (async () => { try { const db = await ctx.db; db?.collection("lists").onSnapshot(async s => { const got = []; for (const doc of s.docs) { const l = doc.data(); if (l.savedAt) for (const i of l.items || []) { const x = read(i.text || ""); if (x) got.push({ ...x, id: await idOf(i.text), at: i.at || "" }); } } fresh = got; draw(); ctx.changed?.(); }, () => {}); } catch {} })();
-  return { route() { if (file) draw(); }, home: () => ({ waiting: !file && !bad }), search: () => all().map(x => ({ title: x.name, sub: x.base, parts: ["gear"] })) };
+  draw();
+  return { route() { draw(); }, home: () => ({ waiting: !file && !bad }), search: () => all().map(x => ({ title: x.name, sub: x.base, parts: ["gear"] })) };
 } };
 }

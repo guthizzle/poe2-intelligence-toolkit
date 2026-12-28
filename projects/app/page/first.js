@@ -32,6 +32,7 @@ const PAGES = {
   guides: () => `<div class="sk-tools" style="margin:0">${l("100%", 46)}${btn(156)}</div>${topics()}`,
   guide: () => `<div style="max-width:980px;margin:auto;padding:26px 16px;display:grid;gap:18px">${l("50%", 30)}${lines("86%", "70%")}${prose}${prose}${prose}</div>`,
   wombgifts: () => full(row(btn(96) + btn(76) + l(150)), 4, 2, 24), atlas: () => full(row(btn(84) + btn(80) + btn(104) + btn(92), "overflow:hidden"), 9, 3, 16),
+  record: () => stack(l("70%") + n(3, i => card(row(stack(l(some(i, "34%", "44%"), 16) + l("60%", 12), 8) + btn(90))))),
   data: () => two(tables(), `<div style="padding:16px;display:grid;gap:14px;align-content:start">${l(180, 21)}${l("70%", 12)}${rows()}</div>`, "data") };
 const bench = () => two(card(l("70%", 17) + l("60%") + l("100%", 100) + btn(80)), card(l("50%", 17) + l("100%", 44)), "even") + `<div style="height:18px"></div>` + l(140, 18) + list(3, i => stack(l(some(i, "40%", "52%"), 16) + l("60%", 12), 8) + btn(70));
 const topics = () => [5, 2, 3].map(k => `<section style="margin-top:28px">${l(150, 21, "margin-bottom:12px")}${tiles(k)}</section>`).join("");

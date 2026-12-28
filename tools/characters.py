@@ -220,7 +220,6 @@ def save(name: str, file: Path) -> str:
     path.write_bytes(xml.encode("utf-8"))
     path.with_suffix(".json").write_text(json.dumps(about), encoding="utf-8")
     import owned
-    owned.everything.cache_clear()
     try:
         owned.page()          # what a character wears is owned: the app's Gear page follows
     except (OSError, SystemExit) as e:

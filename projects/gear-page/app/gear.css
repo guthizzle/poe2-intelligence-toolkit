@@ -1,5 +1,5 @@
 /* The Gear tab. A row is picture, name, rolls; the rolls stand in two columns, one to a line. */
-.gear{display:grid;gap:14px;align-content:start}.gear .lead{margin:0}.gear .rec:empty{display:none}.gear .bar input{width:100%}
+.gear{display:grid;gap:14px;align-content:start}.gear .lead,.gear .how{margin:0}.gear .rec:empty{display:none}.gear .rec{max-width:none}.gear .bar input{width:100%}
 .gear .kinds{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px}.gear .kinds button{flex:none;min-height:40px;padding:6px 14px;background:var(--raise);color:var(--dim)}.gear .kinds [aria-pressed=true]{background:var(--go);color:var(--go-ink)}
 .gear .items{display:grid;gap:14px}.gear .items .card{padding:14px 18px 6px}.gear .items h2{font-size:15px;color:var(--dim);font-weight:600;letter-spacing:0;margin-bottom:4px}
 .gear article{border-top:1px solid var(--line)}.gear h2+article{border-top:0}
