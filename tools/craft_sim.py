@@ -168,6 +168,7 @@ def problems(key: str, g: dict) -> list[str]:
         out.append("every step needs an id of its own")
     names = {"Reveal"} | material_names({}) | {n for n, target, _ in socketables() if fits(target, base["item_class"], base["class_name"])}
     out += ["every keep needs an if and a say" for k in g.get("keep", []) if not (k.get("if") and k.get("say"))]
+    out += ["every one of values needs an if and a worth, best first" for v in g.get("values", []) if not v.get("if") or not v.get("worth") or v["worth"] != sorted(v["worth"], reverse=True)]
     for s in g.get("steps", []):
         said = f"step {s.get('id')}"
         if not s.get("title"):
