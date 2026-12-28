@@ -14,7 +14,8 @@
 | `python tools/official_notes.py list\|fetch` | Official patch notes. **On hold**: don't run it until the owner approves a source; they paste the notes | Only the official notes |
 | `python tools/land.py add <drafts>`, `index`, `merge` | Putting pages into the library: ids, file names, index rows, and ids two branches both took | Judge a claim, or sort a source for you |
 | `python tools/gaps.py log G-<slug> ...` | Recording a web lookup | Doesn't fill the gap |
-| `python tools/owner_tests.py add\|result` | Putting a test and its result on the Tests tab of the owner's app. `example` shows the format | Only for a build the owner picked, where no firm answer exists |
+| `python tools/owner_questions.py add\|answers\|done` | Asking the owner what no source settles, on the Questions tab of their app. `now` shows what they answered | Look first and say where. Only if the answer changes a build, craft or price. "Just figure it out" means decide yourself, "I don't know" means never ask again |
+| `python tools/owner_tests.py add\|result` | Putting a test and its result on the Questions tab of the owner's app. `example` shows the format | Only for a build the owner picked, where no firm answer exists |
 | `python tools/wombgifts.py rank` | What a wombgift is worth with each found tree | "guessed" = share resting on estimated odds |
 | `python tools/atlas_trees.py plan [<farm>]` | Which atlas points to take first for a farm, and what to pick | Orders and picks are judgement unless `basis` names a guide; the game can't import a tree |
 | `python tools/map_times.py show` | How long the owner's own maps took, by character and area level, with deaths. SQL: `records.py sql` on `map_run` | Whether a map's boss died, what its waystone rolled, or what dropped. The character is empty where the log never named it |

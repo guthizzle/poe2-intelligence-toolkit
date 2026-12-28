@@ -91,6 +91,7 @@ SUITES = [
     ("own listings", "quick", "unittest", "tools/tests/test_my_listings.py"),
     ("atlas trees", "quick", "unittest", "tools/tests/test_atlas_trees.py"),
     ("wombgift data", "quick", "unittest", "tools/tests/test_wombgifts.py"),
+    ("questions tab", "quick", "unittest", "tools/tests/test_owner_questions.py"),
     ("tests tab", "quick", "unittest", "tools/tests/test_owner_tests.py"),
     ("money report", "quick", "unittest", "tools/tests/test_money.py"),
     ("sale pace", "quick", "unittest", "tools/tests/test_sale_pace.py"),

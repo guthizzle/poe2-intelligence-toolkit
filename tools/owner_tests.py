@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Tests tab of the owner's app: which in-game tests wait for them, how to run each, and what came out.
+"""Tests on the Questions tab of the owner's app: which in-game tests wait for them, how to run each, and what came out.
 
   python tools/owner_tests.py example        a filled-in test to copy: write yours to a file in the same shape
   python tools/owner_tests.py add <file.json> [--top]        put a test on the tab, or replace the one with the same id. --top: first in the list

@@ -15,7 +15,7 @@ replaces the F8 marker. Hypotheses, conditions and thresholds stay here.
 
 A new protocol gets its pool file in the same change.
 
-A test for a picked build also goes on the Tests tab of the owner's app, and its result too: `python tools/owner_tests.py example`.
+A test for a picked build also goes on the Questions tab of the owner's app, and its result too: `python tools/owner_tests.py example`.
 
 ## What goes in the pool
 

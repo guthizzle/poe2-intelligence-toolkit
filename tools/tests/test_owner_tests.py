@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Tests tab's file, written by owner_tests.py, in an empty private folder.
+"""The file behind the tests on the Questions tab, written by owner_tests.py, in an empty private folder.
 
     python tools/tests/test_owner_tests.py
 

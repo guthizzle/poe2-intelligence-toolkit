@@ -13,7 +13,7 @@ menu without a change to its code.
 |---|---|
 | `page/index.html`, `app.js` | The shell: menu, addresses, search (Ctrl+K), pins, the start page, the guides. A private Claude artifact with the capabilities `files` (the project that holds the private folder), `db` (owner only) and `ui` |
 | `gather.py` | Collects the files to publish, the passive tree's art too (`tree/`, from `python tools/tree_art.py`, and `atlas/`, from `python tools/atlas_trees.py`); `--without` leaves a view out and shows its stand-in |
-| `page/tests.js`, `tests.css` | The Tests tab, `Views.tests`: in-game tests that wait for the owner, and results. It reads `tests/tests.json` in the private folder, written only by `python tools/owner_tests.py` |
+| `page/tests.js`, `tests.css` | The Questions tab, `Views.tests`: what only the owner can answer, one question at a time, tests to record, and what came of both. It reads `tests/questions.json` and `tests/tests.json` in the private folder, written only by `python tools/owner_questions.py` and `python tools/owner_tests.py` |
 | `page/app.css` | The shared look, "plain graphite": variables for every colour, corner and font, bare elements, shared classes. A view takes its colours only from here, item rarity (`--i-rare`) and the ground behind game art (`--pit`, `--slot`, `--frame`) included. `color-scheme:dark` on a block turns the variables in it dark |
 | `page/skins/` | Styles that dress a page made on its own in the app's look. `common.css` first, then one per page. Copied to `app/pages/` in the private folder, where the app reads them |
 | `tests/` | `test_app_page.py` runs `test_page.js`: the app in Chromium with made-up files |
@@ -53,8 +53,9 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
 
 ## Store
 
-`prefs/app` holds the pins, `pages/<id>` what a page in a frame remembers, `status/app` the last file that couldn't be read. `tests/<id>` holds what the owner
-marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `prefs/money` belongs to the [money report](../money-report/README.md). `prefs/womb` belongs to the [wombgift planner](../wombgift-planner/README.md) and `prefs/atlas` to the [atlas trees](../atlas-trees/README.md). `mine`, `items`, `walks` and `status` belong to the
+`prefs/app` holds the pins, `pages/<id>` what a page in a frame remembers, `status/app` the last file that couldn't be read. `tests/q-<id>` holds the owner's answer to a question
+(`pick`: an answer's label, `figure`, `unknown` or empty, and their own words in `note`). The page can't tell an agent: save the collection with db_list and run
+`owner_questions.py answers <file>`. `tests/<id>` holds what the owner marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `prefs/money` belongs to the [money report](../money-report/README.md). `prefs/womb` belongs to the [wombgift planner](../wombgift-planner/README.md) and `prefs/atlas` to the [atlas trees](../atlas-trees/README.md). `mine`, `items`, `walks` and `status` belong to the
 [craft planner](../craft-planner/README.md).
 
 ## Limits

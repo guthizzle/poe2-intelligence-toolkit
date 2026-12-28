@@ -1,4 +1,4 @@
-/* The Tests tab. Colours, fonts, buttons, chips and tabs come from app.css. */
+/* The Questions tab. Colours, fonts, buttons, chips and tabs come from app.css. */
 .tests{display:grid;gap:18px;align-content:start}
 .tests>*{min-width:0}
 .tests h2,.tests h3,.tests p{margin:0}
@@ -22,3 +22,27 @@
 .tests .means.fail{border-color:var(--hot)}
 .tests .head-in{display:grid;gap:10px}
 .tests .big{font-size:clamp(23px,2.4vw,30px);line-height:1.25;max-width:32ch;text-wrap:balance}
+
+/* One question. .wide shows only beside the list on a PC, .slim only on a phone. */
+.tests .ends{justify-content:space-between}
+.tests .one p+p{margin-top:4px}
+.tests .answers{display:grid;gap:10px}
+.tests .answer{display:grid;gap:2px;justify-content:stretch;text-align:start;padding:12px 16px;font-weight:400}
+.tests .answer b{font-weight:700}
+.tests .answer span{color:var(--dim)}
+.tests [data-pick]{border:2px solid transparent}
+.tests [data-pick] b{font-weight:inherit}
+.tests .answer[data-pick] b{font-weight:700}
+.tests [data-pick][aria-pressed=true]{background:var(--go-soft);border-color:var(--go)}
+.tests [data-pick][aria-pressed=true] span{color:inherit}
+.tests .list a{display:grid;gap:3px;padding:12px 14px;border-radius:var(--r-s);color:inherit;text-decoration:none;line-height:1.35}
+.tests .list a+a{margin-top:2px}
+.tests .list a:hover{background:var(--raise)}
+.tests .list b{font-weight:600}
+.tests .list span{color:var(--dim);font-size:15px}
+@media(max-width:999px){.tests .wide{display:none}}
+@media(min-width:1000px){.tests .slim{display:none}
+.tests .ask{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3.2fr);gap:18px;align-items:start}
+.tests .list{position:sticky;top:calc(var(--top) + 18px);max-height:calc(100dvh - var(--top) - 36px);overflow-y:auto}
+.tests .list a[aria-current]{background:var(--go-soft)}
+.tests .one{padding:24px}}

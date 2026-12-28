@@ -99,7 +99,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `listings.py`: the saved trade listings of rares
 - `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page
-- `owner_tests.py`: the in-game tests waiting for you on your app's Tests tab, and their results
+- `owner_questions.py`: the questions waiting for you on your app's Questions tab, your answers, and what they changed
+- `owner_tests.py`: the in-game tests waiting for you on the same tab, and their results
 - `sold.py`: what your rares really sold for
 - `money.py`: how far you are from a mirror, and what sells fast, for your app's Money tab
 - `atlas_trees.py`: which atlas points to take first for each farm, and the data behind the Atlas tab
