@@ -38,7 +38,10 @@ li{padding:8px 0;border-top:1px solid var(--line)}ol ol li:first-child{border-to
 li>i{font-style:normal;font-weight:700;display:block;font-size:15px;color:var(--dim)}
 h2{font-size:26px;line-height:1.2;font-weight:800;margin:28px 0 4px}.how{margin:0 0 12px;color:var(--dim);max-width:60ch}
 .ask{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
-.ask b{font-size:18px;line-height:1.3;display:block;overflow-wrap:anywhere}.ask span{color:var(--dim);font-size:15px;display:block}.go{min-width:96px}
+.ask b{font-size:18px;line-height:1.3;display:block;overflow-wrap:anywhere}.ask span{color:var(--dim);font-size:15px;display:block}.go{min-width:96px}.ask .two{display:flex;flex-wrap:wrap;gap:8px;justify-content:end}
+.plain{background:var(--soft);color:var(--ink)}#now{border:2px solid var(--hot);border-radius:8px;padding:14px 16px;margin:0 0 16px}
+#now h3{font-size:20px;line-height:1.3;margin:0;overflow-wrap:anywhere}#now p{margin:2px 0 10px;color:var(--dim)}#now ol{margin:0 0 12px;max-height:44vh;overflow:auto}
+#now li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:4px 0}#now .ends{display:flex;gap:8px;justify-content:end}
 #own{display:flex;gap:16px;padding:12px 0;border-block:1px solid var(--line)}#own input{flex:1;border:1px solid var(--line);background:var(--bg);color:inherit;padding:0 12px}
 footer{color:var(--dim);font-size:15px;padding:24px 0 40px}
 [hidden]{display:none!important}
@@ -54,7 +57,8 @@ footer{color:var(--dim);font-size:15px;padding:24px 0 40px}
 <div id="msg" role="status" hidden></div>
 <section aria-labelledby="items-h">
 <h2 id="items-h">Record items</h2>
-<p class="how">Press Run, press Ctrl+C on each item in the game, then press Save.</p>
+<p class="how">Press Run, press Ctrl+C on each item in the game (it beeps), then come back here and press Save.</p>
+<div id="now" hidden></div>
 <div id="lists"></div>
 <form id="own" hidden><input id="own-name" maxlength="80" placeholder="Something else, e.g. my rings" aria-label="Name for another list of items"><button class="go">Run</button></form>
 </section>
@@ -69,6 +73,7 @@ footer{color:var(--dim);font-size:15px;padding:24px 0 40px}
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 let tests = [], loaded = false, files = {}, runs = {}, filter = "all", desktop = null, db = null, home = "", busy = false;
+let drafts = {}, now = null; // lists on this PC with changes that aren't saved yet: { title, items }; now: the one being recorded { id, title, items, note, p }
 let lists = {}; // what to record: the store's `lists` documents { title, why, asked, items: [{ at, text }], savedAt }
 const HOME = ""; // build.py --home puts another folder here
 
@@ -124,18 +129,37 @@ function draw() {
   const done = tests.filter(isDone).length;
   $("lead").textContent = !tests.length ? (loaded ? "Nothing to run right now." : "") : tests.length + (tests.length === 1 ? " test, " : " tests, ") + done + " done. " + (desktop?.fs ? "Open one and press Start, then go to the game. F9 is next, F10 goes back." : "Open one to see why it matters, what you need and every step. Tests run on your PC.");
 }
+const count = n => n === 1 ? "1 item" : n + " items";
+const button = (text, cls, press) => { const b = el("button", text, cls); b.type = "button"; b.onclick = press; return b; };
+// "Item Class: Boots / Rarity: Unique / Name / Base" as "Name, Base"
+const nameOf = text => text.split(/^-{4,}\s*$/m)[0].split("\n").map(l => l.trim()).filter(l => l && !/^(Item Class|Rarity):/.test(l)).join(", ") || "Unnamed item";
+function drawNow() {
+  $("now").hidden = !now; if (!now) { $("now").replaceChildren(); return; }
+  const ol = el("ol"), ends = el("div", null, "ends"), save = button("Save", "go", () => finish(true));
+  for (const i of [...now.items].reverse()) { const li = el("li", null), x = button("Remove", "plain", () => now?.p.stdin.write("drop " + i.at + "\n").catch(oops)); x.setAttribute("aria-label", "Remove " + nameOf(i.text)); li.append(el("span", nameOf(i.text)), x); ol.append(li); }
+  save.disabled = !now.items.length; ends.append(button("Stop for now", "plain", () => finish(false)), save);
+  $("now").replaceChildren(el("h3", "Recording: " + now.title), el("p", count(now.items.length) + ". " + now.note), ol, ends);
+}
 function drawLists() {
-  const on = !!desktop?.fs, all = Object.entries(lists).sort(([, a], [, b]) => (!!a.savedAt - !!b.savedAt) || String(b.savedAt || b.asked || "").localeCompare(String(a.savedAt || a.asked || "")));
-  $("lists").replaceChildren(...all.map(([id, l]) => {
-    const row = el("div", null, "ask"), text = el("div"), n = l.items?.length || 0;
+  drawNow();
+  const own = Object.fromEntries(Object.entries(drafts).filter(([id]) => !lists[id]));
+  const on = !!desktop?.fs, all = Object.entries({ ...own, ...lists }).sort(([, a], [, b]) => (!!a.savedAt - !!b.savedAt) || String(b.savedAt || b.asked || "").localeCompare(String(a.savedAt || a.asked || "")));
+  $("lists").replaceChildren(...all.filter(([id]) => id !== now?.id).map(([id, l]) => {
+    const row = el("div", null, "ask"), text = el("div"), two = el("div", null, "two"), left = drafts[id]?.items.length;
     text.append(el("b", l.title || id));
     if (l.why) text.append(el("span", l.why));
-    if (l.savedAt) text.append(el("span", (n === 1 ? "1 item" : n + " items") + " saved " + when(l.savedAt), "done"));
+    if (l.savedAt) text.append(el("span", count(l.items?.length || 0) + " saved " + when(l.savedAt), "done"));
+    if (left) text.append(el("span", count(left) + " kept, not saved yet"));
     row.append(text);
-    if (on) { const go = el("button", l.savedAt ? "Run again" : "Run", "go"); go.disabled = busy; go.onclick = () => record(id, l.title || id); row.append(go); }
+    if (on) {
+      if (left) two.append(button("Save", "plain", () => saveOnly(id)));
+      two.append(button(left ? "Carry on" : l.savedAt ? "Run again" : "Run", "go", () => record(id, l.title || id)));
+      for (const b of two.children) b.disabled = busy;
+      row.append(two);
+    }
     return row;
   }));
-  $("own").hidden = !on; $("own").querySelector("button").disabled = busy;
+  $("own").hidden = !on || !!now; $("own").querySelector("button").disabled = busy;
 }
 const when = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
 function say(text) { $("msg").hidden = !text; $("msg").textContent = text || ""; }
@@ -181,20 +205,34 @@ async function readRuns() {
     runs[id] = run;
   }
 }
-// A saved list goes to the store, where Claude reads it. The file stays: what couldn't be sent goes when the app opens next.
+// A list's file (TestPool.cs, ItemList): its title, "# saved <time>" once saved, and the items.
+function readList(text) {
+  const [head, ...parts] = text.replace(/\r\n/g, "\n").split(/^=== /m);
+  return { title: head.match(/^# title (.+)$/m)?.[1].trim(), savedAt: head.match(/^# saved (.+)$/m)?.[1].trim(),
+    items: parts.map(p => { const cut = p.indexOf("\n"); return { at: p.slice(0, cut).trim(), text: p.slice(cut + 1).trim() }; }) };
+}
+const listFile = id => desktop.fs.readFile(at("lists", id + ".txt"), "utf8").catch(e => { if (/^ENOENT/.test(e.message)) return ""; throw e; });
+// Saved lists go to the store, where Claude reads them. The files stay: what couldn't be sent goes when the app opens next.
 async function sendLists() {
-  const sent = {};
+  const kept = {};
   for (const f of await desktop.fs.readdir(at("lists")).catch(() => [])) {
     const id = f.isFile && f.name.match(/^([a-z0-9-]{1,60})\.txt$/)?.[1]; if (!id) continue;
-    const [head, ...parts] = (await desktop.fs.readFile(at("lists", f.name), "utf8")).split(/^=== /m), savedAt = head.match(/^# saved (.+)$/m)?.[1].trim();
-    if (!savedAt || lists[id]?.savedAt === savedAt) continue;
+    const { title = id, savedAt, items } = readList(await listFile(id));
+    if (!savedAt) { if (items.length) kept[id] = { title, items }; continue; }
+    if (lists[id]?.savedAt === savedAt) continue;
     if (!db) throw new Error("the items are saved on this PC, but Claude can't see them yet. Open this app again when you are online.");
-    const items = parts.map(p => { const cut = p.indexOf("\n"); return { at: p.slice(0, cut).trim(), text: p.slice(cut + 1).trim() }; });
-    const doc = db.doc("lists/" + id), old = await doc.get(), next = { ...(old.exists ? old.data() : {}), title: head.match(/^# title (.+)$/m)?.[1].trim() || id, items, savedAt };
-    await doc.set(next); lists[id] = next; sent[id] = items.length;
+    const doc = db.doc("lists/" + id), old = await doc.get(), next = { ...(old.exists ? old.data() : {}), title, items, savedAt };
+    await doc.set(next); lists[id] = next;
   }
-  return sent;
+  drafts = kept;
 }
+async function save(id) {
+  const text = (await listFile(id)).replace(/^# saved .*\n/m, "");
+  await desktop.fs.writeFile(at("lists", id + ".txt"), text.replace(/^# title .*\n/, line => line + "# saved " + new Date().toISOString() + "\n"), "utf8");
+  await sendLists();
+  say("Saved. Claude has " + count(lists[id].items.length) + ".");
+}
+async function saveOnly(id) { if (busy) return; busy = true; draw(); try { await save(id); } catch (e) { oops(e); } busy = false; draw(); }
 const oops = e => say(/^EPERM/.test(e.message) ? "This app needs permission to run the recorder. Allow it when Claude asks, or turn it on in the app's permissions." : "That didn't work: " + e.message);
 async function record(id, title) {
   if (busy) return; busy = true; draw();
@@ -202,13 +240,26 @@ async function record(id, title) {
     say("Getting ready.");
     await place(); await sync(); await build();
     const p = desktop.childProcess.spawn(at("TestPool.exe"), ["--items", id, "--title", title], { cwd: home });
-    say("Recording: " + title + ". Go to the game and press Ctrl+C on each item. Press Save in the small window when you are done.");
-    const code = await new Promise((ok, no) => { p.on("exit", ok); p.on("error", no); });
-    if (code === 0) { say("Sending the items to Claude."); const n = (await sendLists())[id] ?? lists[id]?.items?.length; say(n === 1 ? "Saved. Claude has 1 item." : "Saved. Claude has " + n + " items."); }
-    else say(code === 2 ? "The recorder is already open. Finish or close it, then press Run again." : code === 3 ? "Closed without saving. Your items are kept: press Run to carry on." : "The recorder could not start.");
-  } catch (e) { oops(e); }
+    const me = { id, title, p, items: readList(await listFile(id)).items, note: "Go to the game and press Ctrl+C on each item." };
+    me.over = new Promise((ok, no) => { p.on("exit", ok); p.on("error", no); });
+    const said = { added: () => "Added " + nameOf(me.items.at(-1)?.text || "") + ".", again: () => "That one is already on the list.", removed: () => "Removed." };
+    let rest = "", turn = Promise.resolve();
+    p.stdout.on("data", chunk => {
+      const lines = (rest + chunk).split(/\r?\n/); rest = lines.pop();
+      for (const line of lines) turn = turn.then(async () => {
+        const trouble = line.match(/^trouble (.*)/)?.[1]; if (!trouble && !said[line]) return;
+        me.items = readList(await listFile(id)).items; me.note = trouble ? "That could not be saved: " + trouble : said[line](); if (now === me) drawNow();
+      }).catch(console.error);
+    });
+    now = me; say(""); draw();
+    const code = await me.over; await turn;
+    now = null;
+    if (me.end === "save") { say("Sending the items to Claude."); await save(id); }
+    else { await sendLists(); say(code === 2 ? "The recorder is already running. Close PoE2 Test Pool, then press Run again." : me.end ? "Stopped. Your items are kept: press Carry on, or Save." : code === 0 || drafts[id] ? "The recorder stopped. Your items are kept: press Carry on, or Save." : "The recorder could not start."); }
+  } catch (e) { now = null; oops(e); }
   busy = false; draw();
 }
+function finish(keep) { if (!now || now.end) return; now.end = keep ? "save" : "stop"; const p = now.p; $("now").querySelectorAll("button").forEach(b => b.disabled = true); p.stdin.end().catch(() => p.kill()).catch(oops); setTimeout(() => { if (now?.p === p) p.kill().catch(() => {}); }, 3000); }
 $("own").onsubmit = e => { e.preventDefault(); const now = new Date(), name = $("own-name").value.replace(/["\\]/g, "").trim() || "Items, " + when(now.toISOString()); $("own-name").value = ""; record("own-" + now.getTime(), name); };
 
 async function start(t) {
@@ -249,7 +300,7 @@ use("desktop").then(async d => {
   desktop = d;
   if (desktop?.fs) {
     desktop.app.dock.setIcon(icon()).catch(console.error);
-    if (await desktop.permissions.state("full-access") === "granted") { await place(); await readRuns(); draw(); await store; if (db) await sendLists().catch(console.error); }
+    if (await desktop.permissions.state("full-access") === "granted") { await place(); await readRuns(); draw(); await store; await sendLists().catch(console.error); }
     draw(); return;
   }
   const b = $("install");

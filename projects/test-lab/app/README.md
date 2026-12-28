@@ -29,9 +29,11 @@ press Ctrl+C on each item in game, and press Save. No screenshots, no pasting.
   Two identical items can't be told apart, so ask when the number matters. A changed item (a craft after each step) is a new entry.
 - **Remove a list:** delete its document. The file `lists\<id>.txt` stays on the PC and would be sent again if saved, so rename it there.
 
-On the PC it is `TestPool.exe --items <id> --title "<title>"`: a small window on top of the game. Every copy is written to
-`lists\<id>.txt` at once; Save marks it `# saved <time>`, and only then does the page send it. A save made offline goes the next
-time the page opens. Exit code 0 saved, 2 already open, 3 closed without Save (the items are kept), 4 a bad id.
+On the PC it is `TestPool.exe --items <id> --title "<title>"`, with **no window of its own** (the owner's wish): it beeps for each
+copy (low when it is already on the list) and the page shows the list, Remove and Save. They talk over the program's pipes
+(`ItemsForm` in `TestPool.cs`); it ends when the page closes or reloads. Every copy is in `lists\<id>.txt` at once, so nothing is
+lost without Save: the page then offers "Carry on" and "Save". Save adds `# saved <time>` to the file, and only then are the items
+sent. A save made offline goes the next time the page opens. Exit code 0 ended by the page, 2 already open, 4 a bad id.
 
 ## The artifact (2026-12-22)
 

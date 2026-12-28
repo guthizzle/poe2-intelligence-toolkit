@@ -215,6 +215,7 @@ static class Sound {
       p.Play();
     } catch { }
   }
+  const double Loud = 4000;                   // of 32767; the owner asked for quieter beeps
   static Stream Wave(int hz, int ms) {
     int rate = 22050, n = rate * ms / 1000;
     MemoryStream m = new MemoryStream(); BinaryWriter w = new BinaryWriter(m);
@@ -223,7 +224,7 @@ static class Sound {
     w.Write(Encoding.ASCII.GetBytes("data")); w.Write(n * 2);
     for (int i = 0; i < n; i++) {
       double fade = Math.Min(1, Math.Min(i, n - i) / 200.0);
-      w.Write((short)(9000 * fade * Math.Sin(2 * Math.PI * hz * i / rate)));
+      w.Write((short)(Loud * fade * Math.Sin(2 * Math.PI * hz * i / rate)));
     }
     w.Flush(); m.Position = 0; return m;
   }
@@ -764,8 +765,8 @@ class MainForm : Form {
 
 // ---------------------------------------------------------------- the item recorder
 
-// One list of copied items as a text file: "# title ...", "# saved <time>" once Save was pressed, then every
-// item after a line "=== <time>". The page and Claude read the same file.
+// One list of copied items as a text file: "# title ...", "# saved <time>" once Save was pressed (the page adds it), then every
+// item after a line "=== <time>". The page shows this file and sends it.
 class ItemList {
   public class Item { public string At, Text; }
   public readonly string File, Title; public readonly List<Item> Items = new List<Item>(); public string Saved = "";
@@ -789,50 +790,41 @@ class ItemList {
     string part = File + ".part"; System.IO.File.WriteAllText(part, b.ToString(), new UTF8Encoding(false));
     if (System.IO.File.Exists(File)) System.IO.File.Replace(part, File, null); else System.IO.File.Move(part, File);
   }
-  // Where the item is in the list; added says whether it is new.
-  public int Add(string text, out bool added) {
+  public void Add(string text, out bool added) {
     text = text.Replace("\r\n", "\n").Trim(); added = false;
-    for (int i = 0; i < Items.Count; i++) if (Items[i].Text == text) return i;
-    Items.Add(new Item { At = Stamp(), Text = text }); Saved = ""; added = true; Write(); return Items.Count - 1;
+    for (int i = 0; i < Items.Count; i++) if (Items[i].Text == text) return;
+    Items.Add(new Item { At = Stamp(), Text = text }); Saved = ""; added = true; Write();
   }
-  public void Remove(int i) { Items.RemoveAt(i); Saved = ""; Write(); }
-  public void Save() { Saved = Stamp(); Write(); }
-  // "Item Class: Boots / Rarity: Unique / Name / Base" as "Name, Base".
-  public static string Name(string text) {
-    List<string> n = new List<string>();
-    foreach (string l in text.Split('\n')) {
-      string t = l.Trim(); if (t.StartsWith("----")) break;
-      if (t != "" && !t.StartsWith("Item Class:") && !t.StartsWith("Rarity:")) n.Add(t);
-    }
-    return n.Count == 0 ? "Unnamed item" : string.Join(", ", n.ToArray());
+  public bool Remove(string at) {
+    int i = Items.FindIndex(delegate(Item x) { return x.At == at; }); if (i < 0) return false;
+    Items.RemoveAt(i); Saved = ""; Write(); return true;
   }
 }
 
-// --items <id> --title "Twink gear": a small window on top of the game. Ctrl+C on an item adds it, Save finishes.
+// --items <id> --title "Twink gear": no window at all. Ctrl+C on an item beeps and adds it. The page that started this shows the
+// list and has the Save button. They talk over the pipes: out goes "ready", "added", "again" (already on the list), "removed" or
+// "trouble <why>"; in comes "drop <time>". It ends when the page closes its side, so it can't be left behind.
 class ItemsForm : Form {
-  readonly ItemList items; readonly ListBox box = new ListBox(); readonly Label top = new Label();
-  readonly Button save = new Button(), drop = new Button(); readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
-  bool listening; int retry; string seen = "", last = ""; DateTime lastAt;
+  readonly ItemList items; readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+  readonly bool listening; int retry; string seen, last = ""; DateTime lastAt;
 
   public ItemsForm(string id, string title) {
     items = new ItemList(Path.Combine(Path.Combine(Program.Home, "lists"), id + ".txt"), title);
-    Text = items.Title; Font = new Font("Segoe UI", 10f); TopMost = true; MaximizeBox = false; StartPosition = FormStartPosition.Manual;
-    Rectangle a = Screen.PrimaryScreen.WorkingArea; ClientSize = new Size(360, 380); MinimumSize = new Size(300, 240);
-    Location = new Point(a.Left + 24, a.Top + a.Height * 22 / 100);
-    top.Dock = DockStyle.Top; top.Height = 76; top.Padding = new Padding(10, 8, 10, 4);
-    box.Dock = DockStyle.Fill; box.IntegralHeight = false; box.BorderStyle = BorderStyle.None; box.HorizontalScrollbar = true;
-    Panel bar = new Panel(); bar.Dock = DockStyle.Bottom; bar.Height = 52; bar.Padding = new Padding(8);
-    save.Text = "Save"; save.Dock = DockStyle.Right; save.Width = 150; save.Font = new Font(Font, FontStyle.Bold); save.Click += delegate { Done(); };
-    drop.Text = "Remove"; drop.Dock = DockStyle.Left; drop.Width = 110; drop.Click += delegate { Drop(); };
-    bar.Controls.Add(save); bar.Controls.Add(drop); Controls.Add(box); Controls.Add(top); Controls.Add(bar);
-    box.SelectedIndexChanged += delegate { drop.Enabled = box.SelectedIndex >= 0; };
-    foreach (ItemList.Item i in items.Items) box.Items.Add(ItemList.Name(i.Text));
-    Say("Hover an item in the game and press Ctrl+C.");
-    timer.Interval = 100; timer.Tick += delegate { Tick(); };
-    Shown += delegate { seen = Read() ?? ""; listening = Native.ListenClipboard(Handle); timer.Start(); };
+    seen = Read() ?? ""; listening = Native.ListenClipboard(Handle);      // the window exists for Windows' messages and is never shown
+    timer.Interval = 100; timer.Tick += delegate { Tick(); }; timer.Start();
+    Thread ear = new Thread(Hear); ear.IsBackground = true; ear.Start(); Tell("ready");
   }
-  void Say(string t) {
-    int n = box.Items.Count; top.Text = (n == 1 ? "1 item" : n + " items") + "\n" + t; save.Enabled = n > 0; drop.Enabled = box.SelectedIndex >= 0;
+  static void Tell(string what) { try { Console.Out.WriteLine(what.Replace("\r", " ").Replace("\n", " ")); Console.Out.Flush(); } catch { } }
+  void Hear() {
+    try {
+      for (string line = Console.In.ReadLine(); line != null; line = Console.In.ReadLine()) {
+        string ask = line.Trim();
+        if (ask.StartsWith("drop ")) BeginInvoke(new MethodInvoker(delegate {
+          try { if (items.Remove(ask.Substring(5))) Tell("removed"); } catch (Exception e) { Tell("trouble " + e.Message); }
+        }));
+      }
+    } catch { }
+    try { BeginInvoke(new MethodInvoker(Application.ExitThread)); } catch { Environment.Exit(0); }
   }
   static string Read() { try { return Clipboard.ContainsText() ? Clipboard.GetText() : ""; } catch { return null; } }
   void Tick() {
@@ -844,21 +836,9 @@ class ItemsForm : Form {
     if (!text.StartsWith("Item Class:")) return;                  // only text the game copied is ever read or saved
     if (text == last && (DateTime.Now - lastAt).TotalMilliseconds < 400) return;
     last = text; lastAt = DateTime.Now;
-    bool added; int at;
-    try { at = items.Add(text, out added); } catch (Exception e) { Sound.Beep(440, 250); Say("That could not be saved: " + e.Message); return; }
-    if (added) box.Items.Add(ItemList.Name(items.Items[at].Text));
-    box.SelectedIndex = at; Sound.Beep(added ? 1200 : 440, added ? 100 : 200);
-    Say((added ? "Added " : "Already on the list: ") + box.Items[at] + ".");
-  }
-  void Drop() {
-    int i = box.SelectedIndex; if (i < 0) return;
-    string name = (string)box.Items[i];
-    try { items.Remove(i); } catch (Exception e) { Say("That could not be removed: " + e.Message); return; }
-    box.Items.RemoveAt(i); Say("Removed " + name + ".");
-  }
-  void Done() {
-    try { items.Save(); } catch (Exception e) { Say("That could not be saved: " + e.Message); return; }
-    Program.Exit = 0; Close();
+    bool added;
+    try { items.Add(text, out added); } catch (Exception e) { last = ""; Sound.Beep(440, 250); Tell("trouble " + e.Message); return; }
+    Sound.Beep(added ? 1200 : 440, added ? 100 : 200); Tell(added ? "added" : "again");
   }
   protected override void WndProc(ref Message m) {
     if (m.Msg == 0x031D && listening) { retry = 5; TakeClip(); }
@@ -903,9 +883,8 @@ static class Program {
     bool first;
     using (Mutex one = new Mutex(true, "PoE2TestPool", out first)) {
       if (!first) return RunId == null && list == null ? 0 : 2;
-      Sound.Init();
-      if (list != null) { Exit = 3; Application.Run(new ItemsForm(list, Arg(args, "--title") ?? list)); }   // 3 until Save is pressed
-      else Application.Run(new MainForm());
+      if (list != null) { using (new ItemsForm(list, Arg(args, "--title") ?? list)) Application.Run(); return 0; }
+      Sound.Init(); Application.Run(new MainForm());
     }
     return Exit;
   }
