@@ -87,6 +87,9 @@ def dump(search: str, query: dict, total: int, first: tuple[str, list[dict]], ag
     """Text for `listings.py add`. first: (time, listings). again: (time, ids asked for, listings the site still had)."""
     at, rows = first[0], [row(k) for k in first[1]]
     lim = limits(query)
+    cut = total > len(rows) and "cheapest" in lim
+    if cut:
+        lim += f" slice={total}"  # the search found more than were read, so these are only its cheapest
 
     def line(state: str, time: str, r: dict) -> str:
         stats = f"{r['stats']} {lim}".strip() if r.get("base") else ""
@@ -107,5 +110,6 @@ def dump(search: str, query: dict, total: int, first: tuple[str, list[dict]], ag
                 lines.append(line("still", time, now))
     mods = [m for r in rows for m in r["mods"].split(" | ") if m]
     tiers = sum(m.endswith("}") for m in mods)
-    return "\n".join([f"# {search}: {total} listed, {len(rows)} read at {at}, tiers on {tiers} of {len(mods)} mods", *lines,
+    return "\n".join([f"# {search}: {total} listed, {len(rows)} read at {at}, tiers on {tiers} of {len(mods)} mods"
+                      + (", CHEAPEST SLICE ONLY: no price for a good one" if cut else ""), *lines,
                       *(f"# name\t{k['id']}\t{k['item']['name']}" for k in first[1] if k["item"].get("name"))])  # a rare's own name, for the owner's list

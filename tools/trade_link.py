@@ -292,16 +292,23 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
         else:
             put(fid, bounds(value if ":" in value else f"{value}:"))
         said.append(item)
-    if args.max_price:
-        m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([a-z_]*)\s*", args.max_price.lower())
+    price, currencies = {}, set()
+    for end, text in (("min", getattr(args, "min_price", None)), ("max", args.max_price)):
+        if not text:
+            continue
+        m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([a-z_]*)\s*", text.lower())
         if not m:
-            raise NotFound('write --max-price as "5 divine" or "200 exalted"')
+            raise NotFound(f'write --{end}-price as "5 divine" or "200 exalted"')
         currency = {"div": "divine", "ex": "exalted", "": "exalted"}.get(m[2], m[2])
-        price = {"max": number(float(m[1]))}
-        if currency != "exalted":  # no option = the site converts every currency to exalted
-            price["option"] = option_id("price", specs["price"], currency)
+        currencies.add(currency)
+        price[end] = number(float(m[1]))
+        said.append(f"{end} {m[1]} {currency}" + ("" if currency != "exalted" else " equivalent"))
+    if len(currencies) > 1:
+        raise NotFound("--min-price and --max-price need the same currency")
+    if price:
+        if currencies != {"exalted"}:  # no option = the site converts every currency to exalted
+            price["option"] = option_id("price", specs["price"], *currencies)
         put("price", price)
-        said.append(f"max {m[1]} {currency}" + ("" if currency != "exalted" else " equivalent"))
     if filters:
         query["filters"] = filters
     if len(query) == 1:
@@ -325,6 +332,7 @@ def main() -> int:
     p.add_argument("--category")
     p.add_argument("--rarity")
     p.add_argument("--filter", action="append", default=[])
+    p.add_argument("--min-price", help="with --max-price: one band of a search that finds more than the page shows")
     p.add_argument("--max-price")
     p.add_argument("--status", default="securable")
     p.add_argument("--league")
@@ -354,6 +362,8 @@ def main() -> int:
             return 1
     print("Search: " + "; ".join(said) + f"; {args.status}; {args.league}")
     print(link(search, args.league))
+    print("NOTE: the page shows only the cheapest 50. If it finds more, they price the weakest, not a good one: raise the minimums, name the base, "
+          "or take one price band at a time with --min-price and --max-price.")
     if "Tablet" in str(search["query"].get("type", "")) and not any("uses remaining" in m for m in args.mod + args.any):
         print("NOTE: part-used tablets come first, because they are cheapest. For full ones add --mod \"10 uses remaining\".")
     return 0

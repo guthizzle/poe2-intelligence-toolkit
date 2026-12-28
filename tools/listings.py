@@ -54,7 +54,9 @@ import trade_store
 COLUMNS = ["state", "time", "search", "id", "price", "listed", "base", "ilvl", "stats", "mods", "league", "source"]
 STATES = {"listed", "gone", "still"}
 CURRENCY = {"chaos": "currency/Chaos Orb", "exalted": "currency/Exalted Orb", "mirror": "currency/Mirror of Kalandra"}
-LIMITS = ("floor", "cap", "cheapest")  # stats that describe the search, not the item
+LIMITS = ("floor", "cap", "cheapest", "slice")  # stats that describe the search, not the item; slice: how many it found, when only the cheapest were read
+PAGE = 50     # listings a trade page shows, however many it found
+STUCK = 15    # browsed listings in a row at one price: they stand at the search's lowest price
 ADDED = {"I": "implicit", "E": "enchant", "R": "rune"}  # mods that aren't rolled on the item
 MARKS = {"fractured": "F", "desecrated": "D", "crafted": "C", **{v: k for k, v in ADDED.items()}}
 CLOSE, NEAR = 0.9, 0.75  # smaller roll / larger roll: the same roll for pricing, and a similar one
@@ -112,7 +114,39 @@ def saved_rows() -> list[dict]:
     for path, rows in found:
         if rows and list(rows[0]) != COLUMNS:
             sys.exit(f"{path}: columns must be {', '.join(COLUMNS)}")
-    return [r for _, rows in found for r in rows]
+    return [r for _, rows in found for r in mark_cut(rows)]
+
+
+def mark_cut(rows: list[dict]) -> list[dict]:
+    """Browsed listings with what their search left out. The add-on doesn't save the search, so this reads it off the prices, which rise
+    from page top to bottom: 15 in a row at one price stand at the search's lowest price ("floor"), and a rise of exactly the page's 50
+    was cut off there ("slice"). Repeats of listings saved before are missing from a rise, so an unmarked one can still be cut off."""
+    out = [dict(r) for r in rows]
+    looks = [r for r in out if r["state"] == "listed" and r["source"] == "browsed" and r["price"]]
+    size = lambda r: float(r["price"].split()[0])
+    unit = lambda r: r["price"].split()[1]
+
+    def runs(joined) -> list[list[dict]]:
+        found = []
+        for r in looks:
+            if found and joined(found[-1][-1], r):
+                found[-1].append(r)
+            else:
+                found.append([r])
+        return found
+
+    for run in runs(lambda a, b: a["price"] == b["price"]):
+        if len(run) >= STUCK and unit(run[0]) == "divine":
+            for r in run:
+                r["stats"] += f" floor={size(r):g}"
+    # Chaos and divine prices mix, so a change between them doesn't end a rise; from mirrors down to anything else does, and so does the
+    # start of a stretch at a lowest price.
+    stuck = lambda r: "floor=" in r["stats"]
+    for run in runs(lambda a, b: stuck(a) >= stuck(b) and (size(b) >= size(a) if unit(a) == unit(b) else unit(a) != "mirror")):
+        if len(run) == PAGE:
+            for r in run:
+                r["stats"] += f" slice={PAGE}"
+    return out
 
 
 def stats_of(row: dict) -> dict[str, float]:
@@ -383,7 +417,9 @@ def confidence(strong: list[dict], partial: bool, at: datetime) -> tuple[str, li
         hold(1, "the searches had a lowest price close to these asks, so cheaper copies may be missing")
     if any(i["div"] > x["cap"] / 1.5 for i, x in zip(strong, limits) if "cap" in x):
         hold(1, "the searches had a highest price close to these asks, so dearer copies may be missing")
-    if any("cheapest" in x for x in limits):
+    if cut := [x["slice"] for x in limits if "slice" in x]:
+        hold(1, f"CHEAPEST SLICE ONLY: a search here found {max(cut):.0f} or more and only its cheapest were read, so this is what weak ones ask, not a good one")
+    elif any("cheapest" in x for x in limits):
         hold(1, "some come from a cheapest-first search, so dearer copies are missing")
     return ["none", "low", "medium", "high"][level], why
 

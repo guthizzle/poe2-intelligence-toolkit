@@ -41,21 +41,21 @@
 - **MIRROR TIER** (weapons only): people pay a mirror for a copy, so it is worth more than one. "NOTHING AS GOOD IS SAVED": a minimum.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
   calculation or a library id. `sold.py show` puts the change beside the sale.
-- "TOO ROUGH TO LIST BY" means what it says: get the one search it prints (about 7 requests) through the trade service before listing.
-  A sweep of the market leaves 30 of the 200 requests free for this.
+- "TOO ROUGH TO LIST BY": get the one search it prints (about 7 requests) through the trade service first. A sweep of the market
+  leaves 30 of the 200 requests for this.
 - After any search, `listings.py add` its file at once.
 - It is what similar ones ask. "To sell quickly" is what the owner's own sales fetched of such estimates: list there when it
   should go within hours. Only items that sold are counted, and many were priced low on purpose, so it leans low.
-- After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. An item sold without that: add its copied
+- After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Otherwise add its copied
   text with the price and time. Never add one because its listing vanished.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
   second), gear by the lines people search for. Leave out runes, which any buyer adds cheaply.
 - The trade site's damage and defence filters count every item at 20% quality, but the listing (and our saved `pdps`, `es`)
   shows it as it is. Bring both sides to 20% to compare (weapon physical and armour x1.2 from 0%). Never advise
   adding quality to sell for more. Caster weapons don't change.
-- Search for the item's own strongest lines. The cheapest ten of a broad search are mostly weaker
-  items: never undercut them blindly. An item that can still be crafted doesn't match a finished one, and a
-  sanctified or corrupted one can't be improved.
+- **A page shows only the cheapest 50** (owner, 2026-12-28). Of a search that finds more, they price the weakest and rule
+  out no craft: narrow it (exact base, own strongest lines) or split it (`trade_link.py --min-price`). Marked `CHEAPEST SLICE ONLY`.
+- An item that can still be crafted doesn't match a finished one, and a sanctified or corrupted one can't be improved.
 - **Whole numbers only** (owner, 2026-12-28): the game takes no "2.5 divine". Give what lies between two divine prices in chaos or exalted.
 - Under three true matches: start near the top of the range, with steps down. Never cut hard on a guess.
 - Give each price with its matches and how sure it is. Asks don't show how fast something sells.

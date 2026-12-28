@@ -273,6 +273,34 @@ Item Level: 80
         self.add(*(row(n, stats="corrupted=0 floor=1") for n in range(12)))
         self.assertIn("confidence HIGH", self.value())
 
+    def test_a_cut_off_search_prices_only_the_weakest(self):
+        self.add(*(row(n, stats="corrupted=0 cheapest=1 slice=1487") for n in range(12)))
+        self.assertIn("CHEAPEST SLICE ONLY: a search here found 1487", self.value())
+        self.assertIn("confidence LOW", self.value())
+
+    def test_browsed_listings_show_where_their_search_was_cut(self):
+        def look(*prices):
+            return [{"state": "listed", "source": "browsed", "price": f"{p} divine", "stats": "corrupted=0"} for p in prices]
+        def marks(rows):
+            return [r["stats"].replace("corrupted=0", "").strip() for r in listings.mark_cut(rows)]
+        self.assertEqual(marks(look(*[200] * 15)), ["floor=200"] * 15)
+        self.assertEqual(marks(look(*[200] * 14)), [""] * 14)
+        self.assertEqual(marks(look(*range(1, 51))), ["slice=50"] * 50)
+        self.assertEqual(marks(look(*range(1, 50))), [""] * 49)  # under a page: the search showed all it found
+        self.assertEqual(marks(look(*range(1, 51), 3, 4)), ["slice=50"] * 50 + [""] * 2)
+        other = [{**r, "source": "visit-1"} for r in look(*[200] * 15)]
+        self.assertEqual(marks(other), [""] * 15)
+
+    def test_a_visit_that_read_less_than_it_found_says_so(self):
+        kept = {"id": lid(1), "listing": {"indexed": "2026-12-22T10:00:00Z", "price": {"amount": 5, "currency": "divine"}},
+                "item": {"baseType": "Ancestral Tiara", "ilvl": 80, "explicitMods": [LIFE]}}
+        first = ("2026-12-22T17:00Z", [kept])
+        cut = trade_rows.dump("tiara", {"sort": {"price": "asc"}}, 30, first, [])
+        self.assertIn("slice=30", cut)
+        self.assertIn("CHEAPEST SLICE ONLY", cut)
+        for query, total in (({"sort": {"price": "asc"}}, 1), ({"sort": {"indexed": "desc"}}, 30)):
+            self.assertNotIn("slice", trade_rows.dump("tiara", query, total, first, []).lower())
+
     def test_named_mods_only_is_medium_at_most(self):
         self.add(*(row(n) for n in range(12)))
         self.assertIn("confidence MEDIUM", self.run_tool("value", "Ancestral Tiara", "--mod", LIFE))
