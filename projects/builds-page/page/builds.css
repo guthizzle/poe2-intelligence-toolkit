@@ -79,10 +79,10 @@
 .builds .item ul{padding:10px 12px;font-size:15px;line-height:1.4}.builds .item li{padding:1px 0}
 .builds .item hr{border:0;border-top:1px solid var(--frame);margin:0 12px}
 .builds .item .p{color:var(--dim)}.builds .item .e{color:#b8daf1}.builds .item .m,.builds .item .u{color:var(--i-magic)}.builds .item .x{color:#ff6673}.builds .item .f{color:#cf8352;font-style:italic}.builds .item .u::after{content:" *";color:#ff9c7a}.builds .item .b{color:var(--dim)}
-#b-tip{position:fixed;inset:auto;margin:0;padding:0;border:0;background:none;width:min(400px,100vw - 20px);overflow:visible}
-#b-tip>div{max-height:inherit;overflow:auto;overscroll-behavior:contain;border-radius:4px;background:var(--pit);box-shadow:0 0 0 2px #000,0 10px 34px #000c}
+#b-tip{position:absolute;inset:auto;margin:0;padding:0;border:0;background:none;width:min(440px,100vw - 20px);overflow:visible}
+#b-tip>div{overflow:hidden;border-radius:4px;background:var(--pit);box-shadow:0 0 0 2px #000,0 10px 34px #000c}
 #b-tip .gem{padding-right:44px}#b-tip .b-under{padding:0 12px 10px;color:var(--dim);font-size:14px}
-#b-tip .item>header{padding-right:54px;position:sticky;top:0;background:var(--pit)}
+#b-tip .item>header{padding-right:54px}
 #b-tip>button{position:absolute;top:2px;right:2px;width:48px;height:48px;border:0;background:none;color:var(--ink);font-size:28px;line-height:1;padding:0;cursor:pointer}
 
 /* skills: a list, and the chosen one */
@@ -165,8 +165,8 @@ main:has(>div:not([hidden]) .b-head){padding-top:10px}.builds .b-treefoot{font-s
 .builds .b-taken h2{margin:10px 0 4px}
 .builds .b-tray{flex-wrap:nowrap}.builds .b-tray>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.builds .b-tray .row{flex:none;flex-wrap:nowrap}
 .builds .b-gear{display:grid;gap:18px}
-/* from here up the chosen item or skill stays open beside its list, and scrolls by itself when it is longer than the window */
-@media(min-width:1000px){.builds .b-detail{--from:calc(var(--top,0px) + 190px);display:block;position:sticky;top:var(--from);max-height:calc(100dvh - var(--from) - 16px);overflow:auto;overscroll-behavior:contain;align-self:start;border-radius:var(--r-s)}
+/* from here up the chosen item or skill stays open beside its list, and moves with the page when it is longer than the window: it never has a scrollbar of its own (place() in builds.js) */
+@media(min-width:1000px){.builds .b-detail{--from:calc(var(--top,0px) + 190px);display:block;position:sticky;top:var(--from);align-self:start;border-radius:var(--r-s)}.builds :is(.b-play,.b-gear){align-content:start}
 .builds .b-gear{grid-template-columns:minmax(440px,560px) minmax(0,1fr)}.builds .b-gear .b-detail{max-width:680px}
 .builds .b-play{grid-template-columns:repeat(2,minmax(0,1fr))}.builds .b-how:nth-last-child(3),.builds .b-catch:nth-child(1){grid-column:1/-1}.builds .b-skills{grid-column:1}.builds .b-play .b-detail{grid-column:2}}
 @media(min-width:1200px){.builds .b-detail{--from:calc(var(--top,0px) + 118px)}.builds .b-cols{grid-template-columns:repeat(3,minmax(0,1fr))}

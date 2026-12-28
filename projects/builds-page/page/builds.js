@@ -141,9 +141,9 @@ const press = key => `data-tip="${E(key)}" aria-pressed="${key === picked[tab]}"
 function choose(b) {
   picked[tab] = b.dataset.tip;
   for (const x of root.querySelectorAll('#b-pane [data-tip]')) x.setAttribute('aria-pressed', x === b);
-  const d = $('b-detail'); d.innerHTML = told(picked[tab]); d.scrollTop = 0;
+  $('b-detail').innerHTML = told(picked[tab]); place(true);
 }
-const detail = keys => { if (!exists(picked[tab])) picked[tab] = keys[0]; return `<section class="b-detail" id="b-detail" aria-label="The one you chose" tabindex="0">${keys.length ? told(picked[tab]) : ''}</section>`; };
+const detail = keys => { if (!exists(picked[tab])) picked[tab] = keys[0]; return `<section class="b-detail" id="b-detail" aria-label="The one you chose">${keys.length ? told(picked[tab]) : ''}</section>`; };
 const box = (h, x, cls = '') => x ? `<section class="card stack ${cls}"><h2>${h}</h2>${x}</section>` : '';
 const isBad = () => { const b = byId(B.id); return !['passed', 'conditional'].includes(stateOf(b, b.v[at_])); };
 const views = {
@@ -178,7 +178,7 @@ function pane() {
   if (tab === 'passives' && $('b-stage')) return showTree(); // another version: the tree stays where it is and only its points change
   $('b-pane').innerHTML = views[tab]();
   const sub = root.querySelector('.b-sub'); if (tab === 'overview' && sub.scrollWidth > sub.clientWidth) { const p = `<p>${E(sub.textContent)}</p>`, h = root.querySelector('.b-how>h2'); if (h) h.insertAdjacentHTML('afterend', p); else $('b-pane').insertAdjacentHTML('afterbegin', p); } // the top cuts it short
-  if (tab === 'passives') showTree();
+  if (tab === 'passives') showTree(); else place();
 }
 function versionBar() {
   V = B.v[at_];
@@ -261,13 +261,21 @@ let tipAt = null, shut = [];
 const tip = $('b-tip');
 tip.addEventListener('beforetoggle', e => { if (e.newState === 'closed' && tipAt) { shut = [tipAt, e.timeStamp]; tipAt = null; } });
 side();
-addEventListener('scroll', () => tipAt && tip.hidePopover(), { passive: true, capture: false });
-function showTip(b) {
-  tip.innerHTML = `<div>${told(b.dataset.tip)}</div><button data-close aria-label="Close">×</button>`; tip.style.maxHeight = 'none'; tip.showPopover(); tipAt = b; 
-  const r = b.getBoundingClientRect(), gap = 8, below = innerHeight - r.bottom - 2 * gap, above = r.top - 2 * gap, h = tip.offsetHeight, room = Math.max(below, above), max = Math.min(h, room >= Math.min(h, 300) ? room : innerHeight - 2 * gap);
-  tip.style.maxHeight = max + 'px'; tip.style.top = (max <= below ? r.bottom + gap : max <= above ? r.top - gap - max : Math.max(gap, innerHeight - gap - max)) + 'px';
-  tip.style.left = Math.max(10, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, document.documentElement.clientWidth - 10 - tip.offsetWidth)) + 'px';
+function showTip(b) { // it lies on the page, so a long one is read by scrolling the page
+  tip.innerHTML = `<div>${told(b.dataset.tip)}</div><button data-close aria-label="Close">×</button>`; tip.showPopover(); tipAt = b;
+  const r = b.getBoundingClientRect(), gap = 8, h = tip.offsetHeight, wide = document.documentElement.clientWidth;
+  tip.style.top = scrollY + (r.bottom + gap + h <= innerHeight - gap ? r.bottom + gap : r.top - gap - h >= gap ? r.top - gap - h : Math.max(gap, innerHeight - gap - h)) + 'px';
+  tip.style.left = Math.max(10, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, wide - 10 - tip.offsetWidth)) + 'px';
 }
+/* the open panel beside a list: a short one stays in view, one longer than the window starts where you are and goes along with the page */
+function place(chosenNow) {
+  const d = $('b-detail'); if (!d || !beside.matches) return; d.style.top = '';
+  const from = parseFloat(getComputedStyle(d).top) || 0, all = d.parentNode, top = d.previousElementSibling.getBoundingClientRect().top, tall = d.offsetHeight > innerHeight - from - 16;
+  if (chosenNow && scrollY) all.style.minHeight = innerHeight - all.getBoundingClientRect().top + 'px'; // the page may not get shorter under the pointer
+  if (chosenNow || !tall) d.style.marginTop = tall ? Math.max(0, from - top) + 'px' : '';
+  d.style.top = Math.min(from, innerHeight - d.offsetHeight - 16) + 'px';
+}
+addEventListener('resize', () => place());
 
 /* ---- what the owner presses ---- */
 const saveList = () => store.set('list', { cls: F.cls, sort: F.sort, only: F.only });
