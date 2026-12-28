@@ -1,7 +1,7 @@
 /* The Campaign tab. Everything on a panel is placed in its picture's own pixels: --u is one of them on the screen. */
 .campaign{display:grid;gap:14px;align-content:start}
 .campaign .bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
-.campaign .bar .seg{flex:none}.campaign .bar .says{flex:1 1 300px;min-height:44px;display:flex;flex-direction:column;justify-content:center;line-height:1.3}.campaign .says b{font-size:19px}.campaign .says span{color:var(--dim)}
+.campaign .bar .seg,.campaign .start{flex:none}.campaign .bar .says{flex:1 1 300px;min-height:44px;display:flex;flex-direction:column;justify-content:center;line-height:1.3}.campaign .says b{font-size:19px}.campaign .says span{color:var(--dim)}
 .campaign .walk{display:flex;gap:8px;flex:none}
 .campaign .steps{display:flex;gap:18px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin}
 .campaign .steps section{flex:none}.campaign .steps h3{font-size:14px;color:var(--dim);font-weight:600;margin:0 0 5px}
@@ -41,6 +41,6 @@
 .campaign .tip.r-unique header{color:#e08a4c}.campaign .tip.r-rare header{color:#f2e676}.campaign .tip.r-magic header{color:#a3a3ff}.campaign .tip.r-normal header{color:#e8e8e8}.campaign .tip.r-gem header{color:#2fb8a8}.campaign .tip.r-currency header{color:#c9b48a}
 .campaign .which{display:none}
 @media(max-width:859px){.campaign .pair{grid-template-columns:minmax(0,560px)}.campaign .which{display:flex}.campaign .which button{flex:1}.campaign[data-on=stash] :is(.bag,.skills,.want),.campaign[data-on=bag] .stash{display:none}.campaign .pair>:is(.stash,.bag,.want){grid-area:auto}
-.campaign .bar .seg:not(.which){width:100%}.campaign .bar .seg button{flex:1}.campaign .bar .says{flex:1 1 0}.campaign .bar:has(.walk) .says{justify-content:flex-start;min-height:112px}.campaign .bar{align-items:flex-start}.campaign .walk .btn{padding-inline:12px}.campaign .says b{font-size:17px}
+.campaign .bar .seg:not(.which){width:100%}.campaign .bar .seg button{flex:1}.campaign .start{width:100%}.campaign .bar .says{flex:1 1 0}.campaign .bar:has(.walk) .says{justify-content:flex-start;min-height:112px}.campaign .bar{align-items:flex-start}.campaign .walk .btn{padding-inline:12px}.campaign .says b{font-size:17px}
 .campaign .tip.held{left:8px!important;right:8px;top:auto!important;bottom:calc(var(--bottom) + 8px);width:auto;max-height:calc(100dvh - var(--top) - var(--bottom) - 16px);overflow-y:auto}}
 .campaign .tip.held{pointer-events:auto}.campaign .tip .shut{position:absolute;right:0;top:0;min-height:42px;width:42px;padding:0;background:none;color:inherit;font-size:20px;display:none}.campaign .tip.held .shut{display:block}

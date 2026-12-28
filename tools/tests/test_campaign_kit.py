@@ -32,7 +32,7 @@ def item(i, slot, level, base="Ring", **more):
 
 
 def plan(**kit):
-    return K.plan({"stages": STAGES, **kit}, Known(), STACKS)
+    return K.plan({"build": "b", "stages": STAGES, **kit}, Known(), STACKS)
 
 
 class Layout(unittest.TestCase):
@@ -82,6 +82,29 @@ class Layout(unittest.TestCase):
 
     def test_amount_not_decided(self):
         self.assertEqual([t["qty"] for t in plan(currency=[{"name": "Orb", "qty": None}])["things"]], [None])
+
+    def test_starts_share_one_stash(self):
+        burn = {"name": "Burn", "kind": "support", "level": 5}
+        first = plan(start="Ranger", items=[item("coat", "Body Armour", 1, "Coat"), item("ring", "Ring 1", 3)], gems=[burn | {"in_skill": "a"}], currency=[{"name": "Orb", "qty": 5}])
+        alone = [(t["tab"], t["at"]) for t in first["things"]]
+        second = plan(start="Witch", items=[item("staff", "Weapon 1", 5, "Staff"), item("ring", "Ring 1", 9)], gems=[burn | {"in_skill": "b", "qty": 2}], currency=[{"name": "Orb", "qty": 5}])
+        K.together([first, second])
+        self.assertEqual([(t["tab"], t["at"]) for t in first["things"]], alone)   # the first class's places don't move
+        every = {t["key"]: t for run in (first, second) for t in run["things"]}
+        self.assertEqual(sorted(every), ["b:coat", "b:currency|Orb|1", "b:ring", "b:staff", "b:support|Burn|1", "b:support|Burn|2"])
+        self.overlap(every.values(), lambda t: t["at"], K.STASH)
+        for t in second["things"]:
+            self.assertEqual(t["at"], every[t["key"]]["at"])
+
+    def test_one_id_is_one_thing(self):
+        with self.assertRaisesRegex(SystemExit, "one id is one thing"):
+            K.together([plan(start="Ranger", items=[item("a", "Ring 1", 1)]), plan(start="Witch", items=[item("a", "Ring 1", 1) | {"name": "b"}])])
+
+    def test_extras_open_a_tab_when_the_first_is_full(self):
+        full = plan(start="Ranger", items=[item(f"s{n}", "Jewel", 1, "Coat") for n in range(18)])
+        more = plan(start="Witch", items=[item("extra", "Jewel", 1, "Coat")])
+        K.together([full, more])
+        self.assertEqual((full["tabs"], more["tabs"], more["things"][0]["tab"]), (["Campaign"], ["Campaign", "More"], 1))
 
 
 if __name__ == "__main__":

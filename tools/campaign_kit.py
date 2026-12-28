@@ -3,12 +3,17 @@
 
     python tools/campaign_kit.py page "<folder>/kit.json"       checks the list and writes the Campaign tab's data
     python tools/campaign_kit.py page "<folder>/kit.json" --dry  only checks it and prints the plan
+    python tools/campaign_kit.py drop <setup>                    takes a setup off the page (its id is printed by `page`)
     python tools/campaign_kit.py art                             fetches and packs the pictures of the two panels
 
 kit.json (projects/campaign-stash/README.md has every field) is written by whoever plans the run: acts, items, gems and
 currency with the level each goes in. This adds what the game's own tables know: how many squares an item takes, what it asks
 for, how high it stacks, its picture and its text. Then it gives everything a place on real grids: the stash tab is 12 by 12,
 the inventory 12 by 5. It stops at a name that doesn't exist in the data, and at an item planned below the level it needs.
+
+A list is one setup: a build (`build`, its id in the app's builds) and, where the run differs by class, a `start`. The page keeps
+every setup loaded (kits.json beside run.json) and switches between them. Each build has its own stash; the starts of one build
+share it: the first one loaded has the best places, a thing another start uses too keeps its square, and only extras are added.
 
 The page reads app/campaign/run.json in the private folder, pictures included, so a new plan shows without publishing the app.
 """
@@ -31,6 +36,7 @@ STASH, BAG = (12, 12), (12, 5)   # squares across and down
 BAND = 4                         # gear lies in bands as high as the tallest item
 SLOTS = ("Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt",
          "Life Flask", "Mana Flask", "Charm 1", "Charm 2", "Charm 3", "Jewel")
+CLASSES = ("Warrior", "Duelist", "Ranger", "Huntress", "Witch", "Sorceress", "Mercenary", "Monk", "Druid", "Shadow")
 UI = "art/textures/interface/2d/2dart/uiimages/"
 PANEL, COMMON, TAB = UI + "ingame/inventorypanel/4k/", UI + "common/4k/", UI + "ingame/stashtabwindow/4k/"
 HEADS = {"unique": "unique", "rare": "rare", "magic": "magic", "normal": "white", "gem": "gem", "currency": "currency"}
@@ -161,6 +167,11 @@ def lay_bag(things: list[dict], act: int, start: int) -> int:
 
 
 # ---------------------------------------------------------------- the plan
+def setup(kit: dict) -> str:
+    """A setup's id: its build's, and its start's where it has one. It is the page's address too."""
+    return "--".join(re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") for s in (kit.get("build") or "", kit.get("start") or "") if s)
+
+
 def plan(kit: dict, known: Known, stacks: dict[str, list]) -> dict:
     wrong: list[str] = []
     acts, last = [], 1
@@ -204,7 +215,7 @@ def plan(kit: dict, known: Known, stacks: dict[str, list]) -> dict:
         left, k = c.get("qty"), 0
         while k == 0 or left:   # one square a stack
             here = min(left, stacks[c["name"]][0]) if left else None
-            money.append({"id": f"money-{n}-{k}", "kind": "currency", "name": c["name"], "rarity": "currency", "qty": here, "of": c.get("qty"), "level": 1, "act": acts[0]["act"], "out": None, "text": [stacks[c["name"]][1]] if stacks[c["name"]][1] else [], "w": 1, "h": 1,
+            money.append({"id": f"money-{n}-{k}", "kind": "currency", "name": c["name"], "rarity": "currency", "qty": here, "of": c.get("qty"), "level": c.get("level") or 1, "act": act_of(c.get("level") or 1), "out": None, "text": [stacks[c["name"]][1]] if stacks[c["name"]][1] else [], "w": 1, "h": 1,
                           "owned": bool(c.get("owned")), "note": c.get("use") or "", "art": c["name"]})
             left, k = (left - here if left else 0), k + 1
     ids = {t["id"] for t in gear}
@@ -220,10 +231,53 @@ def plan(kit: dict, known: Known, stacks: dict[str, list]) -> dict:
         g.sort(key=lambda t: (t["kind"] != "skill", t["level"], t["name"]))
     tabs = lay_stash(gear, groups, money)
     things = [*gear, *(t for g in groups for t in g), *money]
-    carried = [t for t in things if t["kind"] != "currency"]
+    carried = [t for t in things if t["kind"] != "currency" or t["level"] > 1]   # what is used at a level comes along
     for a in acts:
         a["room"] = lay_bag(carried, a["act"], a["from"])
-    return {"name": kit.get("name") or "Campaign run", "updated": kit.get("updated") or "", "settled": bool(kit.get("settled")), "note": kit.get("note") or "", "tabs": tabs, "acts": acts, "things": things}
+    return {"id": setup(kit), "build": kit.get("build") or "", "start": kit.get("start") or "", "name": kit.get("name") or "Campaign run", "updated": kit.get("updated") or "", "settled": bool(kit.get("settled")), "note": kit.get("note") or "", "tabs": tabs, "acts": acts, "things": things}
+
+
+# ---------------------------------------------------------------- several starting classes on one stash
+def number(build: str, things: list[dict]) -> None:
+    """`key`: the same thing for every start. Gear goes by its id; the second Burn is the second Burn, whatever skill it is in."""
+    seen: dict[tuple, int] = {}
+    for t in things:
+        same = (t["kind"], t["name"])
+        seen[same] = seen.get(same, 0) + 1
+        t["key"] = build + ":" + (t["id"] if t["kind"] == "gear" else f"{t['kind']}|{t['name']}|{seen[same]}")
+
+
+def together(runs: list[dict]) -> None:
+    """Puts every run on the first one's tabs: a shared thing keeps its square, an extra one gets the first free square."""
+    tabs, grids, known = list(runs[0]["tabs"]), [], {}
+    def take(t: dict, tab: int, x: int, y: int) -> None:
+        t["tab"], t["at"] = tab, grids[tab].take(x, y, t["w"], t["h"])
+        known[t["key"]] = t
+    for run in runs:
+        number(run["build"], run["things"])
+    grids += [Grid(STASH) for _ in tabs]
+    for t in runs[0]["things"]:
+        take(t, t["tab"], *t["at"])
+    for run in runs[1:]:
+        extra = []
+        for t in run["things"]:
+            old = known.get(t["key"])
+            if old and (old["name"], old["w"], old["h"]) != (t["name"], t["w"], t["h"]):
+                raise SystemExit(f"{t['id']!r} is {t['name']} for {run['start']} but {old['name']} for another start: one id is one thing")
+            if old:
+                t["tab"], t["at"] = old["tab"], old["at"]
+            else:
+                extra.append(t)
+        for t in sorted(extra, key=lambda t: -t["h"] * t["w"]):   # stable: within a size, the order they go on
+            order = range(len(grids)) if t["kind"] == "gear" else reversed(range(len(grids)))
+            spot = next(((n, x, y) for n in order for y in range(STASH[1] - t["h"] + 1) for x in range(STASH[0] - t["w"] + 1) if grids[n].free(x, y, t["w"], t["h"])), None)
+            if not spot:
+                tabs.append("More" if "More" not in tabs else f"More {len(tabs)}")
+                grids.append(Grid(STASH))
+                spot = (len(grids) - 1, 0, 0)
+            take(t, *spot)
+    for run in runs:
+        run["tabs"] = tabs[:max((t["tab"] for t in run["things"]), default=0) + 1]
 
 
 # ---------------------------------------------------------------- pictures
@@ -318,7 +372,7 @@ def write_art(have: Path | None) -> None:
 # ---------------------------------------------------------------- commands
 def show(run: dict) -> None:
     for a in run["acts"]:
-        mine = [t for t in run["things"] if t["act"] == a["act"] and t["kind"] != "currency"]
+        mine = [t for t in run["things"] if t["act"] == a["act"] and (t["kind"] != "currency" or t["level"] > 1)]
         print(f"Act {a['act']}, level {a['from']} to {a['to']}: take out {len(mine)}, at least {a['room']} of {BAG[0] * BAG[1]} inventory squares free")
         for level in sorted({t["level"] for t in mine}):
             print(f"  {level:>3}  " + ", ".join(t["name"] + (f" (in {t['skill']})" if t["kind"] == "support" else "") for t in mine if t["level"] == level))
@@ -332,18 +386,46 @@ def main() -> int:
     page = sub.add_parser("page", help="check a list and write the tab's data")
     page.add_argument("kit", type=Path)
     page.add_argument("--dry", action="store_true", help="write nothing")
+    sub.add_parser("drop", help="take a setup off the page").add_argument("setup")
     sub.add_parser("art", help="fetch and pack the pictures of the panels").add_argument("--from", dest="have", type=Path, help="a folder that has the client's files already")
     a = p.parse_args()
     if a.do == "art":
         write_art(a.have)
         return 0
-    run = plan(json.loads(a.kit.read_text(encoding="utf-8")), Known(), stack_sizes())
-    show(run)
-    if not a.dry:
-        run["pictures"] = pictures({t["art"] for t in run["things"]} | {s for t in run["things"] for s in t.get("sockets", [])})
-        file = folder() / "run.json"
+    file = folder() / "run.json"
+    kept = file.with_name("kits.json")
+    kits = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}   # {setup: its list}, in the order they were first loaded
+    if a.do == "drop":
+        if a.setup not in kits:
+            raise SystemExit(f"no list for {a.setup}; there are {', '.join(kits) or 'none'}")
+        if len(kits) == 1:
+            raise SystemExit(f"{a.setup} is the only list: load another one first")
+        del kits[a.setup]
+        new = None
+    else:
+        kit = json.loads(a.kit.read_text(encoding="utf-8"))
+        new = setup(kit)
+        if not re.fullmatch(r"[a-z0-9-]+", kit.get("build") or ""):
+            raise SystemExit(f"build is {kit.get('build')!r}: give the build's id, small letters and hyphens, as the app's builds have it")
+        if kit.get("start") and not kit["start"].startswith(CLASSES):
+            raise SystemExit(f"start is {kit['start']!r}: give a class ({', '.join(CLASSES)}), and an ascendancy after it where two need their own list")
+        kits[new] = kit
+    known, stacks = Known(), stack_sizes()
+    runs = [plan(k, known, stacks) for k in kits.values()]
+    for build in dict.fromkeys(r["build"] for r in runs):
+        together([r for r in runs if r["build"] == build])
+    for run in runs:
+        if run["id"] == new:
+            show(run)
+    if len(runs) > 1:
+        print("Setups: " + ", ".join(f"{r['id']}{'' if r['settled'] else ' (not settled)'}" for r in runs))
+    if a.do == "drop" or not a.dry:
+        things = [t for run in runs for t in run["things"]]
+        out = {"runs": runs, "pictures": pictures({t["art"] for t in things} | {s for t in things for s in t.get("sockets", [])})}
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(json.dumps(run, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        kept.write_text(json.dumps(kits, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        file.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        file.with_name("setups.json").write_text(json.dumps([{k: r[k] for k in ("id", "build", "name", "start")} for r in runs], ensure_ascii=False) + "\n", encoding="utf-8")   # the builds page links to these
         print(f"wrote {paths.shown(file)}, {file.stat().st_size / 1e3:.0f} KB")
     return 0
 

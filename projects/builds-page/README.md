@@ -16,7 +16,7 @@ a new or changed build: it reads the data each time.
 | `tests/` | `test_builds_view.py` runs `test_view.js`, the view in Chromium with made-up builds (browser group of `tools/tests/run.py`) |
 | [refs.md](refs.md) | Library pages used |
 
-Addresses: `#builds`, `#builds--<build>--<overview (Play), gear, passives (Tree) or numbers>--<version, from 1>`, `#builds--compare--<build>.<version, from 0>--...`
+Addresses: `#builds`, `#builds--<build>--<overview (Play), gear, passives (Tree) or numbers>--<version, from 1>`, `#builds--compare--<build>.<version, from 0>--...` A build with a levelling run on the [Campaign tab](../campaign-stash/README.md) has a Stash tab that goes there.
 
 ## Where each thing comes from
 

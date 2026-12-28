@@ -209,8 +209,12 @@ function build() {
   const b = byId(B.id);
   main.innerHTML = `<div class="b-head"><div class="b-top">${icon(b)}<div><p class="b-sub" title="${E(B.sub || B.name)}">${E(B.sub || B.name)}</p><p class="row"><span class="dim" id="b-who"></span><span id="b-chip"></span></p></div><div class="b-acts"><button class="btn" id="b-add" data-compare=""></button><button class="btn main" id="b-copy" data-get="code">Copy the code</button></div></div>
 <div class="b-keep">${B.v.length > 1 ? `<div class="b-ver"><button class="btn" data-step="-1" aria-label="Previous version">‹</button><select id="b-ver" aria-label="Version of the build">${M(B.v, (v, k) => `<option value="${k}">${E(v.name)}</option>`)}</select><button class="btn" data-step="1" aria-label="Next version">›</button></div>` : ''}<div class="b-nowrap"><dl class="b-big" id="b-big"></dl><div id="b-low"></div></div>
-<nav class="tabs b-tabs" aria-label="Parts of the build">${M(TABS, ([k, t]) => `<a data-tab="${k}" href="#">${t}</a>`)}</nav></div></div><div class="stack" id="b-pane" style="gap:18px"></div><div id="b-tray" style="display:contents"></div>`;
+<nav class="tabs b-tabs" aria-label="Parts of the build">${M(TABS, ([k, t]) => `<a data-tab="${k}" href="#">${t}</a>`)}<a id="b-stash" href="${E(ctx.href('campaign', B.id))}" hidden>Stash</a></nav></div></div><div class="stack" id="b-pane" style="gap:18px"></div><div id="b-tray" style="display:contents"></div>`; stashLink();
 }
+
+/* A build whose levelling run is laid out on the Campaign tab links to it. */
+let setups; // the builds that have one, by id
+async function stashLink() { if (!window.Views.campaign) return; try { setups ||= new Set((await ctx.read('app/campaign/setups.json')).map(s => s.build)); } catch { return; } const a = $('b-stash'); if (a) a.hidden = !setups.has(B.id); }
 
 /* ---- side by side ---- */
 async function compare(keys) {
