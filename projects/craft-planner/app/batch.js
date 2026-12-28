@@ -54,7 +54,9 @@ function whose(id, item, text) { const g = written(id), l = items(id), rd = roun
   const waits = x => rd?.ks.includes(x.k) && going(x.r) && x.r.step === rd.step ? 1 : 0, can = l.map(x => ({ ...x, n: fits(id, x, item) })).filter(x => x.n != null && (x.n > 0 || !x.r.item.mods.some(m => !m.unknown && !m.hidden))).sort((a, b) => b.n - a.n || waits(b) - waits(a) || a.k - b.k);
   if (can.length && !(start && fresh != null && can[0].n < 10 && item.mods.length)) return { k: can[0].k }; if (fresh != null && (start || !l.some(x => waits(x)))) return { k: fresh, fresh: true };
   const last = l.filter(waits); if (last.length === 1 && !(last[0].r.named && item.rarity === "rare")) return { k: last[0].k }; return { say: `That isn’t one of your ${many(l.length, "item")}: ${kit.title(item)}.` }; }
-function pasted(id, text) { const found = S.read(text, kit.bases()); if (found.problem) return toast(found.problem); const P = kit.lines(found.base.name); if (!P) { setTimeout(() => pasted(id, text), 300); return; }
+// Several items copied into one text come in one after the other.
+function pasted(id, text) { const each = text.split(/(?=^Item Class:)/m).filter(x => x.trim()); each.forEach(x => entered(id, x)); }
+function entered(id, text) { const found = S.read(text, kit.bases()); if (found.problem) return toast(found.problem); const P = kit.lines(found.base.name); if (!P) { setTimeout(() => entered(id, text), 300); return; }
   const g = written(id), read_ = S.read(text, kit.bases(), P).item, twin_ = items(id).find(x => going(x.r) && x.r.named && x.r.named === read_.name), item = S.keepMarks(twin_?.r.item, read_); if (item.base !== g.base && kit.pool(g.base) !== item.pool) return toast(`This craft is for a ${g.base}, and that is a ${item.base}.`);
   const w = whose(id, item, text); if (w.say) return toast(w.say); kit.shut(); together(id, () => as(id, w.k, () => { const r = run(id); if (!r) track.push({ k: w.k, fresh: true }); kit.pasted(id, text); })); }
 
@@ -80,7 +82,7 @@ const unread = r => r.example || r.item.mods.some(m => m.unknown && m.side === "
 // --- the card ---
 const paste = words => kit.box("read") || button("paste", words, "", "main big pc");
 const things = id => written(id).base + (/s$/.test(written(id).base) ? "" : "s");
-const undoButton = id => st(id).stack.length ? button("crew-undo", "Undo") : "";
+const undoButton = id => (begun(id) && items(id).length ? button("crew-anew", "Paste them all again") : "") + (st(id).stack.length ? button("crew-undo", "Undo") : "");
 function startBox(id, l) { const n = total(id, l), free = n - l.length, blank = !written(id).start?.mods?.length;
   if (blank) return `<h2>Your ${n} ${esc(things(id))}</h2><p>They have no lines yet, so there is nothing to read.</p>${button("crew-start", `Start with ${allOf(n)}`, "", "main big")}`;
   return `<h2>Show me your ${n} ${esc(things(id))}</h2><p class="pc">Hover one in the game, press Ctrl+C, then Ctrl+V here. Then the next.</p><p class="touch">Pick the lines of each.</p>${paste("Ctrl+C each one, then Ctrl+V here")}
@@ -127,10 +129,13 @@ function live(id, one) { const l = items(id), s = st(id), f = l.some(x => x.k ==
   const rd = asks ? null : round(id, l); return { ...one, ...base, counts, sells, asks, began: l.length > 0, many: rd?.ks.length || 0, aside: "", s: rd ? S.stepOf(guide(id), rd.step) : null, over: !asks && !rd && d.length > 0,
     stage: more => `<div class="stage card">${asks ? startBox(id, l) : rd ? stepBox(id, l, more) : d.length ? sellBox(id, l) : `<h2>On to the next</h2>${paste("Ctrl+C the new base, then Ctrl+V here")}<ol class="crew rest">${gaps(id, l)}</ol><div class="row">${undoButton(id)}</div>`}</div>` }; }
 
+// An empty place where an item was. Its undo brings the item back.
+const takeOut = (id, k) => as(id, k, () => { const r = run(id); kit.stacked(r); const x = begin(id); x.stack = r.stack; save(x, id); });
 // --- what is pressed --- d: the button's data. kit.pressed does what the page of one item does, on the item named by data-k or else the leading one.
 function press(id, d) { const s = st(id), k = d.k == null ? null : +d.k, l = items(id), these = () => { const rd = round(id, l); return l.filter(x => rd.ks.includes(x.k) && going(x.r) && x.r.step === rd.step).map(x => look(id, x.k)); };
   const did = { "crew-undo": () => undo(id), undo: () => undo(id), "crew-see": () => { focus(id, k); keepIt(id); kit.draw(); }, "crew-back": () => { s.focus = null; keepIt(id); kit.draw(); }, "crew-only": () => { s.focus.stick = !s.focus.stick; keepIt(id); kit.draw(); }, "crew-apart": () => { s.apart = d.v || round(id, l).step; kit.draw(); },
-    "crew-start": () => together(id, () => { s.on = true; if (!l.length) for (let i = 0; i < wants(id); i++) as(id, i, () => { const x = begin(id); x.put = true; track.push({ k: i, fresh: true }); save(x, id); }); }), "crew-out": () => together(id, () => { track.push({ k, fresh: false }); as(id, k, () => { const r = run(id), { stack } = r; kit.stacked(r); const x = begin(id); x.stack = r.stack; save(x, id); }); }),
+    "crew-start": () => together(id, () => { s.on = true; if (!l.length) for (let i = 0; i < wants(id); i++) as(id, i, () => { const x = begin(id); x.put = true; track.push({ k: i, fresh: true }); save(x, id); }); }), "crew-out": () => together(id, () => { takeOut(id, k); }),
+    "crew-anew": () => { const n = l.length; together(id, () => { l.forEach(x => takeOut(id, x.k)); Object.assign(s, { on: false, round: null, focus: null }); }); toast(`Now paste each of your ${many(n, "item")} that is left. Undo brings the old state back.`); },
     "crew-hand": () => { const i = k ?? Array.from({ length: MOST }, (_, j) => j).find(j => !l.some(x => x.k === j)); together(id, () => as(id, i, () => { const r = run(id); if (!r) begin(id); else if (r.end) { track.push({ k: i, fresh: false }); kit.stacked(r); const x = begin(id); Object.assign(x, { stack: r.stack, spent: r.spent, tries: (r.tries || 0) + 1 }); } run(id).put = true; kit.byHand(id); focus(id, i, { hand: true }); })); },
     "crew-all": () => together(id, () => these().filter(x => x.kind === "done").forEach(x => tap(id, x.k, x.i))), "crew-tap": () => together(id, () => tap(id, k, +d.n)), "crew-skip": () => together(id, () => these().forEach(x => x.kind === "done" ? tap(id, x.k, x.i) : x.kind === "line" && as(id, x.k, () => { x.r.pick = { i: x.i, gone: null }; kit.landed(id, x.i, null); }))),
     "crew-price": () => { s.asking = k; kit.draw(); document.getElementById("cp-crew-price")?.focus(); }, read: () => pasted(id, document.getElementById("cp-paste-item").value),
