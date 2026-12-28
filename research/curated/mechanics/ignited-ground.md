@@ -6,7 +6,7 @@ domain: mechanics
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0019, S-0219, S-0568]
+sources: [S-0019, S-0219, S-0568, S-0609]
 updated: 2026-12-23
 reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
@@ -86,7 +86,7 @@ Damage to players: the waystone mod's hidden value (2000/4000/6000/6000 "ground 
 | The Taming (ring) | 25-50% chance each to count as boosted by Ignited, Shocked and Chilled Ground (1.0 nerf from always) | confirmed |
 | Tornado, Twister, Cyclone, Arctic Cyclone (Shiversting), Perfect Squall (Windripper), Eye of Winter, Lundara's Gale | take on the ground's element: about 50% of damage gained as fire; Tornado and Cyclone also apply the ground's debuff | confirmed. 1.0: wind skills can hold all three elements at once |
 | Whirling Slash, Whirlwind Lance | "Elemental Whirlwinds" gain 50% as the matching type | confirmed; both carry the skill type InteractsWithElementalGround, so ground is what makes them elemental (likely) [S-0219] |
-| Catalysing Elements support (T5) | triggers a fire Catalysing Discharge when the skill is boosted by allied Ignited Ground (0.5 s cooldown) | confirmed |
+| Catalysing Elements support (T5) | triggers a fire Catalysing Discharge when the skill is boosted by allied Ignited Ground (0.5 s cooldown). In game (1.0.1): each Lundara's Gale twister can set it off, all elements share the one cooldown, and Berek's rings count as ground [S-0609] | confirmed |
 | Bloodmark amulet suffix "of Blood" (Bloodvial of Sevira, Conquerors league craft) | "Skills which can be boosted by Elemental Ground Surfaces can also be Boosted by Blood Ground" | confirmed |
 | Oil skills | Ignited Ground lights Oil Ground (see above) | confirmed |
 
