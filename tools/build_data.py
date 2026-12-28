@@ -191,7 +191,7 @@ def card(build: dict, checks: list[dict], measured: dict[str, dict]) -> dict:
         versions.append(shown)
     main = build["v"][build["main"]]
     skill = next((g["g"][0][0] for g in main["groups"] if g.get("f") or g.get("m")), "")
-    out = {k: build[k] for k in ("id", "name", "cls", "sub", "art", "c", "d", "ac", "buttons", "yours", "dropped", "fault") if build.get(k)}
+    out = {k: build[k] for k in ("id", "name", "cls", "sub", "art", "c", "d", "ac", "buttons", "yours", "making", "dropped", "fault") if build.get(k)}
     worst = checks[build["main"]]
     out["classes"] = sorted({x for v in build["v"] for x in (v["cls"], v["asc"]) if x})
     out |= {"main": build["main"], "v": versions, "skill": skill, "check": {k: worst[k] for k in ("state", "why", "receipt", "made") if k in worst}}

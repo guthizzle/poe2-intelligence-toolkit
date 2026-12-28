@@ -34,7 +34,9 @@ Addresses: `#builds`, `#builds--<build>--<overview (Play), gear, passives (Tree)
 - What a build leans on is told for a player, never in the check's own words: what has to be true, the damage if it is and if it isn't. General sentences are
   `LEANS` in `tools/build_data.py`; an entry's `leans` goes before them, and `low` is the damage shown beside the headline. Write both for a new build that
   rests on something untested. Lower numbers without a measured one are the headline times the share PoB's Full DPS keeps, so they are estimates.
-- `dropped` hides a build unless the owner asks for dropped ones, `fault` marks a known error, `yours` marks the builds the owner picked.
+- `making` says how far an unfinished build is, `dropped` hides a build unless the owner asks for dropped ones, `fault` marks a known error, `yours` marks the builds the owner picked.
+
+The list shows builds being made on top (`making()`: no version from level 90 up yet, or the entry says how far it is), then one line for each build. Yours shows the owner's picks and what is being made for them. On a phone a line holds only the number the list is sorted by, and comparing starts inside a build.
 
 Play lists the steps and the skills, Gear the slots and jewels. From 1000 pixels wide the chosen one stays open beside its list (`#b-detail`); below that it opens over the page (`showTip()`).
 Copy the code takes the file the version shown is in (`pob`, written by `tools/build_data.py`).

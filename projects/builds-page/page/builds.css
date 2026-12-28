@@ -10,27 +10,26 @@
 .builds img{object-fit:contain}
 .builds .stack{display:grid;gap:12px;align-content:start}
 
-/* list */
-.builds .tools{display:grid;gap:10px;grid-template-columns:1fr 1fr}
-.builds .tools input{grid-column:1/-1;width:100%;min-height:44px}
-.builds .tools label{display:grid;gap:4px;font-size:13px;color:var(--dim)}
-.builds .tools select{width:100%;min-height:44px}
-.builds .picks{display:flex;flex-wrap:wrap;gap:8px}
-.builds .picks button{min-height:44px;border-radius:999px;padding:0 14px;border:1px solid transparent;background:var(--fill);color:var(--ink);cursor:pointer}
-.builds .picks button[aria-pressed=true]{background:var(--go-soft);border-color:var(--go);font-weight:600}
-.builds .b-row{position:relative;display:grid;grid-template-columns:72px 1fr;gap:12px;align-content:start;grid-auto-rows:auto}
-.builds .b-row:hover{border-color:var(--go)}.builds .b-row.on{border-color:var(--go);box-shadow:0 0 0 1px var(--go)}
+/* list: what is being made, then one line for each build */
+.builds .b-tools{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px}.builds .b-tools>input{grid-column:1/-1}.builds .b-tools [aria-pressed=true]{background:var(--go);color:var(--go-ink)}
+.builds .b-filters{position:relative}.builds .b-filters>.card{position:absolute;right:0;top:100%;margin-top:6px;z-index:5;display:grid;gap:8px;padding:10px;width:max-content;background:var(--raise);box-shadow:0 8px 28px #0005}.builds .b-filters .btn{justify-content:flex-start}
 .builds .b-pic{width:72px;height:72px;border-radius:var(--r-s);display:grid;place-items:center;background:var(--pit);overflow:hidden}.builds .b-pic img{width:64px;height:64px}
-.builds .b-name a{color:inherit;text-decoration:none;font-weight:700;font-size:18px;line-height:1.2;display:block;overflow-wrap:anywhere}
-.builds .b-name a::after{content:"";position:absolute;inset:0;border-radius:var(--r)}
-.builds .b-name a:focus-visible{outline:none}.builds .b-name a:focus-visible::after{outline:3px solid var(--go);outline-offset:2px}
-.builds .b-name small{display:block;margin:2px 0 6px}
-.builds .b-nums,.builds .b-row>p,.builds .b-row>button{grid-column:1/-1}
-.builds .b-nums,.builds .b-big{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0}
-.builds .b-nums dd,.builds .b-big dd{font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
-.builds .b-row>p{font-size:15px;color:var(--dim)}
-.builds .b-row button{position:relative;z-index:1}
-.builds .b-row button[aria-pressed=true],#b-add[aria-pressed=true]{background:var(--go);color:var(--go-ink);border-color:var(--go)}
+.builds :is(.b-row,.b-making) .b-pic{width:40px;height:40px}.builds :is(.b-row,.b-making) .b-pic img{width:38px;height:38px}
+.builds .b-makings{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}.builds .b-making{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:center;padding:12px 14px}.builds .b-making p{font-size:15px}.builds .b-making:hover{background:var(--raise)}
+.builds h2 .dim{font-weight:400;font-size:inherit}
+.builds .b-table{background:var(--panel);border-radius:var(--r);overflow:clip}.builds .b-heads{padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}.builds .b-heads>button{display:none}
+.builds .b-row{--cols:40px minmax(0,1fr) auto;position:relative;display:grid;grid-template-columns:var(--cols);gap:2px 12px;align-items:center;padding:8px 12px;min-height:58px;border-top:1px solid var(--line)}.builds .b-row:hover{background:var(--raise)}.builds .b-row.on{background:var(--go-soft)}
+.builds .b-row>p,.builds .b-row>.btn,.builds .b-cell:not(.now){display:none}
+.builds .b-name a{color:inherit;text-decoration:none;font-weight:700;font-size:17px;line-height:1.2;overflow-wrap:anywhere}.builds .b-name a::after{content:"";position:absolute;inset:0}
+.builds .b-name a:focus-visible{outline:none}.builds .b-name a:focus-visible::after{outline:3px solid var(--go);outline-offset:-3px}.builds .b-name small{display:block;line-height:1.3}.builds .b-name .chip{font-size:13px;padding:0 8px}
+.builds .b-cell{text-align:end;font-weight:700;font-size:17px;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}.builds .b-cell small{display:block;font-size:14px;font-weight:500}
+.builds .b-row .btn{position:relative;z-index:1}.builds .b-row .btn[aria-pressed=true],#b-add[aria-pressed=true]{background:var(--go);color:var(--go-ink);border-color:var(--go)}
+.builds .b-big{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0}.builds .b-big dd{font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(min-width:760px){.builds .b-tools{grid-template-columns:minmax(0,1fr) auto 200px auto}.builds .b-tools>input{grid-column:auto}
+.builds .b-row,.builds .b-heads{--cols:40px minmax(0,1fr) repeat(4,86px) 44px}.builds .b-heads{grid-template-columns:var(--cols);padding-block:6px}.builds .b-heads h2{grid-column:1/3}.builds .b-heads>select{display:none}
+.builds .b-heads>button{display:flex;justify-content:flex-end;background:none;border:0;padding:0;color:var(--dim);font-size:15px;min-height:44px}.builds .b-heads>button:hover{color:var(--ink);background:none}.builds .b-heads>button[aria-pressed=true]{color:var(--ink)}.builds .b-heads>button[aria-pressed=true]::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.builds .b-row>.btn{display:inline-flex}.builds .b-row .b-cell{display:block}}
+@media(min-width:1200px){.builds .b-row,.builds .b-heads{--cols:40px minmax(0,1.1fr) minmax(0,1fr) repeat(4,92px) 44px}.builds .b-heads h2{grid-column:1/4}.builds .b-row>p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px;line-height:1.3;color:var(--dim)}}
 .builds .b-tray{position:sticky;bottom:calc(var(--bottom,0px) + 10px);z-index:6;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--raise);border:1px solid var(--edge);border-radius:var(--r);padding:10px 12px;box-shadow:0 6px 24px #0004}
 
 /* one build */
@@ -135,11 +134,10 @@
 .builds .b-cmp .best{font-weight:700;color:var(--ok)}
 .builds .b-cmp .sec th{position:static;color:var(--ink);font-weight:650;font-size:16px;padding-top:20px}
 
-@media(max-width:759px){.builds .picks{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}.builds .picks button{flex:none}.builds .b-cmp{--first:92px}.builds .b-cmp th,.builds .b-cmp td{padding:9px 6px}}
+@media(max-width:759px){.builds .b-cmp{--first:92px}.builds .b-cmp th,.builds .b-cmp td{padding:9px 6px}}
 @media(min-width:760px){.builds .b-top{grid-template-columns:72px 1fr auto}.builds .b-acts{grid-column:auto}
 .builds .b-keep{top:var(--top,0px);grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center;padding-top:8px}.builds .b-keep:not(:has(.b-ver))>.b-nowrap,.builds .b-tabs{grid-column:1/-1}
 
-.builds .tools{grid-template-columns:minmax(0,1fr) 200px 200px;align-items:end}.builds .tools input{grid-column:auto}
 .builds .b-cols{grid-template-columns:1fr 1fr}
 .builds .pas{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}
 .builds .doll{justify-self:start}}
@@ -172,5 +170,5 @@ main:has(>div:not([hidden]) .b-head){padding-top:10px}.builds .b-treefoot{font-s
 @media(min-width:1200px){.builds .b-detail{--from:calc(var(--top,0px) + 118px)}.builds .b-cols{grid-template-columns:repeat(3,minmax(0,1fr))}
 .builds .b-play:not(.bare){grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.2fr);grid-template-rows:auto 1fr}.builds .b-play:not(.bare)>:is(.b-how,.b-catch){grid-column:1!important;align-self:start}.builds .b-play:not(.bare)>.b-skills{grid-area:1/2/3/3}.builds .b-play:not(.bare)>.b-detail{grid-area:1/3/3/4}}
 
-.builds .b-low{font-size:14px;color:var(--warn)}.builds .b-row>.b-low{color:var(--warn);font-size:14px;margin-top:-6px}.builds .b-nowrap{display:grid;gap:4px}.builds .b-low:empty{display:none}
+.builds .b-low{font-size:14px;color:var(--warn)}.builds .b-nowrap{display:grid;gap:4px}.builds .b-low:empty{display:none}
 .builds .b-lean h3{font-size:15px;margin-top:6px}.builds .b-lean li{display:grid;gap:2px;padding:6px 0}.builds .b-lean li+li,.builds .b-faults li+li{border-top:1px solid var(--line)}.builds .b-if{display:flex;flex-wrap:wrap;gap:4px 18px}

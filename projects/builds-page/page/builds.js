@@ -35,7 +35,8 @@ const inTray = (id, v) => chosen.some(c => c === `${id}.${v}`);
 
 /* ---- the list ---- */
 const SORTS = { damage: ['Most damage', v => -dmg(v)], life: ['Most effective life', v => -v.ehp], speed: ['Fastest', v => -(v.speed || 0)], rarity: ['Most rarity', v => -v.rarity], name: ['Name', (v, b) => b.name] };
-const ONLY = { yours: ['Yours', b => b.yours], meets: ['Meets your minimums', b => b.v.some(meets)], one: ['One button on maps', b => /^one\b/i.test(b.buttons || '')], passed: ['Passed its check', b => ['passed', 'conditional'].includes(stateOf(b, b.v[b.main]))], dropped: ['Dropped', b => b.dropped] };
+const making = b => !b.dropped && (b.making || Math.max(...b.v.map(v => v.lvl)) < 90); // no version for the endgame yet
+const ONLY = { yours: ['Yours', b => b.yours || making(b)], meets: ['Meets your minimums', b => b.v.some(meets)], one: ['One button on maps', b => /^one\b/i.test(b.buttons || '')], passed: ['Passed its check', b => ['passed', 'conditional'].includes(stateOf(b, b.v[b.main]))], dropped: ['Dropped builds', b => b.dropped] };
 const shownVersion = b => { const k = F.only.includes('meets') ? b.v.findIndex(meets) : b.main; return k < 0 ? b.main : k; };
 function found() {
   const words = F.q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -48,33 +49,36 @@ const pace = v => v.speed ? (+v.speed).toFixed(1).replace('.0', '') + ' m/s' : '
 const mark = (ok, text) => ok ? `<span class="good">${text}</span>` : text;
 const damage = (b, v) => b.boss_words && v === b.v[b.main] ? E(b.boss_words) : num(dmg(v));
 const lower = v => v.low ? `<p class="b-low"><b>${num(v.low[0])}</b> if ${E(v.low[1])}</p>` : '';
+const COLUMNS = [['damage', 'Damage', (v, b) => mark(LEAST[0][1](v), damage(b, v)) + (v.low ? `<small class="b-low" title="${num(v.low[0])} if ${E(v.low[1])}">or ${num(v.low[0])}</small>` : '')], ['life', 'Eff. life', v => mark(LEAST[1][1](v), num(v.ehp))], ['speed', 'Speed', v => mark(v.speed && LEAST[2][1](v), pace(v))], ['rarity', 'Rarity', v => mark(LEAST[3][1](v), Math.round(v.rarity) + '%')]];
+const link = (b, k) => `<a href="${E(ctx.href('builds', b.id, 'overview', k + 1))}">${E(b.name)}</a>`;
 function row([b, k]) {
-  const v = b.v[k], on = inTray(b.id, k), s = stateOf(b, v), more = b.v.length > 1;
-  return `<article class="card b-row ${on ? 'on' : ''}">${icon(b)}<div class="b-name"><a href="${E(ctx.href('builds', b.id, 'overview', k + 1))}">${E(b.name)}</a><small>${E(b.cls)}${more ? `, ${b.v.length} versions` : ''}</small>${chip(s)}</div>
-<dl class="b-nums"><div><dt>Damage</dt><dd>${mark(LEAST[0][1](v), damage(b, v))}</dd></div><div><dt>Eff. life</dt><dd>${mark(LEAST[1][1](v), num(v.ehp))}</dd></div><div><dt>Speed</dt><dd>${mark(v.speed && LEAST[2][1](v), pace(v))}</dd></div></dl>${lower(v)}
-<p>${E(b.dropped || b.buttons || b.sub || '')}</p><button class="btn" data-compare="${E(b.id)}.${k}" aria-pressed="${on}">${on ? 'Chosen to compare' : 'Compare'}</button></article>`;
+  const v = b.v[k], on = inTray(b.id, k), s = stateOf(b, v), sort = COLUMNS.some(([c]) => c === F.sort) ? F.sort : 'damage';
+  return `<div class="b-row ${on ? 'on' : ''}">${icon(b)}<div class="b-name">${link(b, k)}<small>${E(b.cls)}${b.v.length > 1 ? `, ${b.v.length} versions` : ''}</small>${['unchecked', 'failed', 'dropped'].includes(s) ? chip(s) : ''}</div><p>${E(b.dropped || b.buttons || b.sub || '')}</p>
+${M(COLUMNS, ([c, title, show]) => `<div class="b-cell ${c === sort ? 'now' : ''}" aria-label="${title}">${show(v, b)}</div>`)}<button class="btn icon" data-compare="${E(b.id)}.${k}" aria-pressed="${on}" aria-label="Compare ${E(b.name)}" title="${on ? 'Chosen to compare' : 'Compare'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${on ? 'M5 12l5 5 9-11' : 'M12 5v14M5 12h14'}"/></svg></button></div>`;
 }
+const underway = ([b, k]) => `<div class="card b-making">${icon(b)}<div class="b-name">${link(b, k)}<small>${E(b.cls)}</small><p>${E(b.making || `Ready up to level ${Math.max(...b.v.map(v => v.lvl))} so far`)}</p></div></div>`;
 function tray() {
   if (!chosen.length) return '';
   const names = chosen.map(c => { const i = c.lastIndexOf('.'), b = byId(c.slice(0, i)); return b?.name; }).filter(Boolean);
   return `<div class="b-tray" role="status"><span>${E(names.join(', '))}</span><span class="row"><button class="btn quiet" data-clear>Clear</button><button class="btn main" data-open-compare ${chosen.length < 2 ? 'disabled' : ''}>${chosen.length < 2 ? 'Choose one more' : `Compare ${chosen.length}`}</button></span></div>`;
 }
 function listBody() {
-  const rows = found();
-  $('b-list').innerHTML = rows.length ? M(rows, row) : `<div class="empty"><p>No build fits these filters.</p><button class="btn" data-reset>Clear the filters</button></div>`;
-  $('b-count').textContent = `${rows.length} build${rows.length === 1 ? '' : 's'}`;
-  $('b-tray').innerHTML = tray();
+  const rows = found(), top = rows.filter(([b]) => making(b)), rest = rows.filter(([b]) => !making(b)), more = F.only.filter(k => k !== 'yours').length;
+  $('b-under').innerHTML = top.length ? `<h2>Being made <span class="dim">${top.length}</span></h2><div class="b-makings">${M(top, underway)}</div>` : '';
+  $('b-list').innerHTML = rest.length ? M(rest, row) : top.length ? '' : `<div class="empty"><p>No build fits these filters.</p><button class="btn" data-reset>Clear the filters</button></div>`;
+  $('b-heads').hidden = !rest.length; $('b-what').textContent = F.only.includes('dropped') ? 'Dropped builds' : F.only.includes('yours') ? 'Your builds' : more || F.cls || F.q ? 'Builds that fit' : 'All builds'; $('b-count').textContent = rest.length;
+  $('b-tray').innerHTML = tray(); $('b-more').textContent = more ? `Filters: ${more}` : 'Filters'; $('b-sort').value = F.sort;
   for (const p of root.querySelectorAll('[data-only]')) p.setAttribute('aria-pressed', F.only.includes(p.dataset.only));
+  for (const p of root.querySelectorAll('[data-sort]')) p.setAttribute('aria-pressed', F.sort === p.dataset.sort);
 }
 function list() {
   ctx.title('Builds');
   const classes = [...new Set(index.builds.flatMap(b => b.classes))].sort();
-  main.innerHTML = `<div class="stack">
-<div class="tools"><input id="b-q" type="search" placeholder="Search builds, skills or classes" aria-label="Search builds" value="${E(F.q)}"><label>Class<select id="b-cls"><option value="">All classes</option>${M(classes, c => `<option ${c === F.cls ? 'selected' : ''}>${E(c)}</option>`)}</select></label><label>Sort by<select id="b-sort">${M(Object.entries(SORTS), ([k, [t]]) => `<option value="${k}" ${k === F.sort ? 'selected' : ''}>${t}</option>`)}</select></label></div>
-<div class="picks" role="group" aria-label="Show only">${M(Object.entries(ONLY), ([k, [t]]) => `<button data-only="${k}" aria-pressed="false">${t}</button>`)}</div>
-<p class="dim"><b id="b-count" role="status"></b>. Green numbers reach your minimum: ${LEAST.slice(0, 3).map(l => l[2]).join(', ')}. Damage is the average on a boss where we have one, else Full DPS.</p></div>
-<div class="grid b-list" id="b-list"></div><div id="b-tray" style="display:contents"></div>
-<details class="dim"><summary>What the labels mean</summary><ul class="stack"><li>${chip('passed')} It passed the final check in Path of Building. No build here has been timed in game.</li><li>${chip('conditional')} It passed, but its numbers need something to be true that isn’t proven. Its page says what, with the damage either way.</li><li>${chip('unchecked')} The build changed, or was never checked.</li><li>${chip('failed')} The check found a problem that is still there.</li><li>${chip('dropped')} Withdrawn, or you rejected it. These only show under Dropped.</li></ul></details>`;
+  main.innerHTML = `<div class="b-tools"><input id="b-q" type="search" placeholder="Search builds, skills or classes" aria-label="Search builds" value="${E(F.q)}"><button class="btn" data-only="yours" aria-pressed="false">Yours</button><select id="b-cls" aria-label="Class"><option value="">All classes</option>${M(classes, c => `<option ${c === F.cls ? 'selected' : ''}>${E(c)}</option>`)}</select>
+<details class="b-filters"><summary id="b-more">Filters</summary><div class="card">${M(Object.entries(ONLY).filter(([k]) => k !== 'yours'), ([k, [t]]) => `<button class="btn" data-only="${k}" aria-pressed="false">${t}</button>`)}</div></details></div>
+<section class="stack" id="b-under"></section>
+<section class="b-table"><div class="b-heads" id="b-heads"><h2><span id="b-what"></span> <span class="dim" id="b-count" role="status"></span></h2>${M(COLUMNS, ([k, t]) => `<button data-sort="${k}" aria-label="Sort by ${t}">${t}</button>`)}<select id="b-sort" aria-label="Sort by">${M(Object.entries(SORTS), ([k, [t]]) => `<option value="${k}">${t}</option>`)}</select></div><div id="b-list"></div></section><div id="b-tray" style="display:contents"></div>
+<p class="dim">Green reaches your minimum: ${LEAST.slice(0, 4).map(l => l[2]).join(', ')}. Damage is the average on a boss where we have one, else Full DPS. The amber number is the damage if something nobody has tested turns out false.</p>`;
   listBody();
 }
 
@@ -293,6 +297,7 @@ root.addEventListener('click', e => {
   else if ('clear' in d) { const was = chosen; chosen = []; store.set('compare', chosen); again(); ctx.toast('Nothing chosen to compare now.', () => { chosen = was; store.set('compare', was); again(); }); }
   else if ('openCompare' in d) ctx.go('builds', 'compare', ...chosen);
   else if (d.drop) { chosen = chosen.filter(c => c !== d.drop); store.set('compare', chosen); ctx.go('builds', 'compare', ...route_.slice(1).filter(k => k !== d.drop)); }
+  else if (d.sort) { F.sort = d.sort; saveList(); listBody(); }
   else if (d.only) { F.only = F.only.includes(d.only) ? F.only.filter(k => k !== d.only) : [...F.only, d.only]; saveList(); listBody(); }
   else if ('reset' in d) { Object.assign(F, { q: '', cls: '', only: [] }); saveList(); list(); }
   else if ('retry' in d) route(route_);
@@ -306,6 +311,7 @@ root.addEventListener('click', e => {
   else if (d.choose) tree.choose(+d.of, d.choose);
   else if (d.node) { tree.focus(+d.node); const r = $('b-tree').getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight + 200) $('b-stage').scrollIntoView({ block: 'center' }); }
 });
+root.addEventListener('click', e => { const f = root.querySelector('.b-filters[open]'); if (f && !f.contains(e.target)) f.open = false; });
 root.addEventListener('input', e => { if (e.target.id === 'b-q') { F.q = e.target.value; listBody(); } else if (e.target.id === 'b-find') hits(); });
 root.addEventListener('change', e => { const t = e.target; if (t.id === 'b-cls') F.cls = t.value; else if (t.id === 'b-sort') F.sort = t.value; else { if (t.id === 'b-ver') ctx.go('builds', B.id, tab, +t.value + 1); return; } saveList(); listBody(); });
 
