@@ -246,8 +246,7 @@ def weapon(craft: dict) -> dict | None:
          "when": {"all": [{"full": "prefix"}, {"full": "suffix"}, {"line": JUNK}, {"not": {"locked": True}}]}, "check": "Mark only that one prefix, then reforge once.",
          "why": "The new line is locked for good, so nothing else can follow it.", "next": [{"go": finish}]}]
     if bad:
-        bone, last, repair = steps[2], steps[4], steps[5]
-        bone["leave"] = [{"if": mark, "say": "It’s refused, exalt instead", "go": "last"}]
+        last, repair = steps[4], steps[5]
         last["first"] = {"if": {"all": [{"line": bad}, {"not": mark}, {"not": {"locked": True}}, {"open": "prefix"}]}, "go": "redo", "not": "Good enough: exalt this one."}
         last["next"].insert(0, {"if": mark, "say": "The mark can be reforged.", "go": "repair"})
         repair |= {"title": "Mark what is weak, then reforge", "more": {"if": mark, "mark": bad}, "check": "Mark only what is named here, then reforge once, at the very end.",
@@ -255,7 +254,7 @@ def weapon(craft: dict) -> dict | None:
         steps.insert(4, {"id": "redo", "title": "Redo the weak line from the bone", "use": "Sanguine Iron", "hold": True, "mark": bad, "past": "last",
                          "when": {"all": [{"rarity": "rare"}, {"full": "suffix"}, {"open": "prefix"}, {"line": bad}, {"not": mark}, {"not": {"locked": True}}]},
                          "check": "Don’t exalt or reforge it. The mark makes room for a second bone, and step 3 is next.",
-                         "why": "Not yet seen in game on this base. Try one item first: if it refuses the second bone, press “It’s refused, exalt instead” at step 3.",
+                         "why": "The line that the second bone brings is better on average than one from an exalt.",
                          "next": [{"go": "bone"}], "leave": [{"say": "Exalt instead", "go": "last"}]})
     if rune:
         n = 2 if two else 1

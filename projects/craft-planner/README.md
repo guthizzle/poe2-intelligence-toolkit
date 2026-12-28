@@ -52,8 +52,9 @@ Keep the artifact's link outside the repository.
   with a `worth` is also offered under "List a result".
 - Optional in a craft: `unit` (`tries` or `made`; an `amount` with "batch" or "tries" means tries) and `rounds`, the most rounds, which adds a counter.
 - A finished item is priced by the craft's `prices` table (or `worth`, or `sells`). Every row counts, also one in chaos and the "below" row, so nothing stays without a price. In
-  the upper half of a row the price leans towards the next row's: 599 damage is priced close to 600, not like 550. Such a price, and one from a row that says "guess", is marked as a
-  guess, with a "Look it up" link: the craft's own search for finished ones, from just under this item's damage. Under half a div it is shown and listed in chaos.
+  the top quarter of a row the price leans towards the next row's: 599 damage is priced close to 600, not like 550. Such a price, and one from a row that says "guess", is marked as a
+  guess, with a "Look it up" link: the craft's own search whose damage range holds this item (else `finished`), from just under its damage. Under half a div it is shown and listed in chaos.
+- A finished item goes back to the rune step when the walkthrough has a rune for a socket that is still free (`Sim.lacking`), and is priced with it in. "Sell it as it is" leaves it out.
 - The to-do has one line and one button for each craft, and its button opens the part of the page that comes next. It counts a base at its top price. A craft’s average cost and what it leaves over come from its walkthrough and price table; without either it says "by the hit".
 - Optional: `no_odds`, why a craft without a walkthrough shows no chances, as the end of a sentence.
 - Quantities are written for the number in the first `buy` row, and the page scales them to the number the owner wants.
