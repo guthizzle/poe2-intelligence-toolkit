@@ -65,6 +65,48 @@ def stats(n: dict) -> list[str]:
     return [str(s) for s in _vals(view(n).get("stats"))]
 
 
+CONSTANT = "applies its effect constantly"                 # Lavianga's Spirits: nobody presses it
+REVERIE = "life flasks apply their effects constantly"     # the keystone that does the same for plain life flasks
+SPENDS_CHARGES = re.compile(r"consumes? [^.\n]*flask charges", re.I)
+
+
+def needs_pressed_flask(line: str, constant: tuple[bool, bool] = (False, False), spends: bool = False) -> bool:
+    """Whether this line of a passive only pays when somebody presses a flask.
+
+    constant: whether a mana flask, and a life flask, runs by itself here. spends: something else uses up flask charges."""
+    t = line.lower()
+    if "flask" not in t or re.search(r"charm charges|no life flask uses left|companions|consuming", t):
+        return False
+    if "charge" in t:
+        return not spends
+    if re.search(r"recovery|recovered|recover ", t) and not re.search(r"\bused?\b|\busing\b", t):
+        mana, life = "mana" in t, "life" in t
+        return not (constant[0] and (mana or not life) or constant[1] and (life or not mana))
+    return True
+
+
+def flask_only(nodes: dict[int, dict], gear: str) -> dict[int, str]:
+    """The passives that give nothing unless a flask is pressed, with their text. gear: all the text of items, gems and passives taken.
+
+    The owner presses no flask, so no tree takes these, not even on the way to something else."""
+    low = gear.lower()
+    # A constant flask is one whose own text says so; which kind it is stands in its base's name.
+    constant = (CONSTANT in low, REVERIE in low)
+    out = {}
+    for i, n in nodes.items():
+        if not isinstance(i, int) or not isinstance(n, dict) or n.get("isKeystone"):
+            continue
+        lines: list[str] = []
+        for s in "\n".join(stats(n)).split("\n"):
+            if lines and s[:1].islower():   # the second half of a line the game breaks in two
+                lines[-1] += " " + s
+            elif s.strip():
+                lines.append(s)
+        if lines and all(needs_pressed_flask(s, constant, bool(SPENDS_CHARGES.search(gear))) for s in lines):
+            out[i] = "; ".join(lines)
+    return out
+
+
 def kind(n: dict) -> str:
     if n.get("isKeystone"):
         return "keystone"

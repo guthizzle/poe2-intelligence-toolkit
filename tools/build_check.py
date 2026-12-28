@@ -44,6 +44,8 @@ What each check looks at:
   points, disconnected       passive and ascendancy points spent, and passives that don't join the tree
   locked                     passives another ascendancy unlocks, which PoB lets anyone take
   idle-passive               passives whose removal changes nothing PoB works out, whichever skill is looked at
+  flask-passive              passives that only pay when a flask is pressed, also on the way to something else: the owner presses none
+  flask-pressed              a flask set as running in PoB, or a "flask active" setting, though nothing keeps it running by itself
   no-choice                  passives that offer a choice, taken with none picked
   detour                     attribute and idle travel passives where a shorter route reaches the same tree
   refund                     campaign trees that take passives back (levelling_tree.py)
@@ -152,7 +154,7 @@ SUPPLY = [(re.compile(a, re.I), re.compile(b, re.I | re.S), what) for a, b, what
     (r"combo", r"combo", "a skill that builds Combo"),
     (r"demonform|shapeshift", r"demon form|shapeshift", "a shapeshift"),
     (r"lifetap", r"lifetap", "Lifetap"),
-    (r"flask", r"flask", "a flask"),
+    (r"flask", tree_path.CONSTANT + "|" + tree_path.REVERIE, "a flask that runs without being pressed"),
     (r"charm", r"charm", "a charm"),
     (r"infusion", r"infus", "a source of Infusion"),
     (r"energyshield", r"energy shield", "Energy Shield"),
@@ -302,6 +304,10 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
             out.add("no-choice", "warn", name, f"{tree[i]['name']} is taken with no choice picked in PoB, so it gives nothing: pick "
                     + " or ".join("; ".join(o["stats"].values() if isinstance(o["stats"], dict) else o["stats"]) if alike else o["name"]
                                   for o in options), "tree data", str(i))
+    flasks = tree_path.flask_only({i: tree[i] for i in nodes if i in tree}, everything(view))
+    for i, line in sorted(flasks.items()):
+        out.add("flask-passive", "fail", name, f"{nodes[i]['name']} ({line}) only pays when a flask is pressed, and none is: take it out. If it leads to a "
+                "jewel socket, that socket has to be worth its whole path", "game text", str(i))
     idle, found = pob.inert(), {}
     text = supplies(view)
     for n in idle["nodes"]:
@@ -310,7 +316,7 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
         waits = sorted({w.split(":", 1)[1] for w in n["needs"] or [] if not re.search(r":(Using|WeaponSet)", w)})
         word = QUIET.search(lines)
         level_, why = "fail", "changes nothing in this build"
-        if n["id"] in undecided:
+        if n["id"] in undecided or n["id"] in flasks:
             continue
         if n["id"] in free:
             level_, why = "info", "a quest reward PoB shows no change for"
@@ -380,6 +386,24 @@ def supplies(view: dict) -> str:
     return COLOUR.sub("", "\n".join(parts))
 
 
+def everything(view: dict) -> str:
+    """The text of a loadout's gear, gems and passives."""
+    return supplies(view) + "\n" + "\n".join(s for n in view["nodes"] for s in n["stats"] or [])
+
+
+def runs_alone(flask: dict, text: str) -> bool:
+    """Whether a flask works without being pressed: Lavianga's Spirits, or a plain life flask with Reverie."""
+    own = COLOUR.sub("", "\n".join(flask["lines"])).lower()
+    return tree_path.CONSTANT in own or "Life Flask" in (flask["base"] or "") and flask["rarity"] != "UNIQUE" and tree_path.REVERIE in text.lower()
+
+
+def flask_settings(view: dict, name: str, out: Findings) -> None:
+    text = everything(view)
+    for i in view["items"]:
+        if i["slot"].startswith("Flask") and i.get("active") and not runs_alone(i, text):
+            out.add("flask-pressed", "fail", name, f"{i['name']} is set as running in PoB, so these numbers count a pressed flask: untick it", "PoB setting", i["slot"])
+
+
 def source_of(view: dict, want: re.Pattern) -> str | None:
     for g in view["groups"]:
         for x in g["gems"] if g["enabled"] else ():
@@ -404,6 +428,7 @@ def lost(base: dict, m: dict) -> dict:
 
 
 def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings) -> None:
+    flask_settings(view, name, out)
     base, level = info["base"], info["context"]["level"]
     for line in view["custom"] or []:
         m = pob.with_settings(without=[line])

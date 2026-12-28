@@ -93,6 +93,39 @@ class Reasons(unittest.TestCase):
                          ["campaign", "maps", "endgame", "endgame"])
 
 
+class PressedFlasks(unittest.TestCase):
+    """The owner presses no flask, so no passive and no number may need one."""
+    CONSTANT = "This Flask cannot be Used but applies its Effect constantly"
+
+    def only(self, *lines, gear=""):
+        return bool(bc.tree_path.flask_only({1: {"name": "x", "stats": list(lines)}}, gear))
+
+    def test_life_flask_passives(self):
+        for line in ("20% increased Life Recovery from Flasks", "15% increased Life Flask Charges gained", "Life Flasks gain 0.25 charges per Second",
+                     "20% increased Damage if you've used a Life Flask in the past 8 seconds", "20% increased Flask Effect Duration"):
+            self.assertTrue(self.only(line), line)
+            self.assertTrue(self.only(line, gear=self.CONSTANT), "a constant mana flask doesn't make life flasks pay: " + line)
+        self.assertFalse(self.only("20% increased Life Recovery from Flasks", gear="Non-Unique Life Flasks apply their Effects constantly"))
+
+    def test_a_flask_that_runs_by_itself(self):
+        self.assertTrue(self.only("25% increased Mana Recovery from Flasks"))
+        for line in ("25% increased Mana Recovery from Flasks", "15% increased Life and Mana Recovery from Flasks"):
+            self.assertFalse(self.only(line, gear=self.CONSTANT), line)
+
+    def test_what_still_pays_stays(self):
+        self.assertFalse(self.only("20% increased Life Flask Charges gained", "10% increased maximum Life"))
+        self.assertFalse(self.only("20% increased Attack Damage while you have no Life Flask uses left"))
+        self.assertFalse(self.only("8% increased Flask and Charm Charges gained"))
+        self.assertFalse(self.only("15% increased Life Flask Charges gained", gear="Bow Attacks consume 10% of your maximum Life Flask Charges if possible"))
+
+    def test_a_flask_ticked_in_pob_fails_unless_it_runs_by_itself(self):
+        def found(*lines, base="Ultimate Life Flask", active=True):
+            out = bc.Findings()
+            bc.flask_settings({"groups": [], "nodes": [], "items": [{"slot": "Flask 1", "name": "it", "base": base, "rarity": "UNIQUE", "lines": list(lines), "active": active}]}, "a", out)
+            return [f["level"] for f in out]
+        self.assertEqual((found(), found(active=False), found(self.CONSTANT, base="Ultimate Mana Flask")), (["fail"], [], []))
+
+
 class UnnamedSets(unittest.TestCase):
     def test_faults_of_an_unnamed_set_belong_to_the_default_loadout(self):
         """A Lich file's old tree and gems, in its unnamed first set, were once charged to all 28 loadouts."""

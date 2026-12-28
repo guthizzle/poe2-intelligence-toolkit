@@ -49,6 +49,11 @@ HEATS = (1.0, 3.0, 0.4, 6.0)   # how freely each process of a wide look wanders
 MEASURED_SMALLS = 40   # nearby small passives tried in one round
 
 
+def build_text(view: dict) -> str:
+    import build_check  # here because it imports this module's neighbours
+    return build_check.everything(view)
+
+
 def look_at_the_cost(pob: Pob, info: dict) -> dict:
     """When the damage comes from a triggered skill PoB charges nothing for it: look at the skill that is cast instead,
     so that a tree's mana cost counts. Full DPS stays the same; where it doesn't, the build is left as it was."""
@@ -153,6 +158,8 @@ class Search:
         # Passives another ascendancy unlocks aren't in the graph. A build that has them can't be played, so they go.
         self.wrong = tp.locked(self.nodes, workers.alloc) & workers.alloc - sets
         banned = {i for i in self.graph for text in ban or [] if text.lower() in " ".join([str(tp.view(self.nodes[i]).get("name", "")), *tp.stats(self.nodes[i])]).lower()} - sets
+        pressed = set(tp.flask_only({i: self.nodes[i] for i in self.graph}, build_text(workers.view))) - sets
+        banned |= pressed
         self.wrong |= banned & mine
         free -= self.wrong
         self.first = mine - sets | self.wrong  # the tree as it was
@@ -161,6 +168,14 @@ class Search:
         self.draft = len(self.first) < self.points / 2   # hardly a tree yet: then "no worse than it was" asks too little
         self.barred = {i for i, n in self.nodes.items() if isinstance(n, dict) and n.get("classesStart")} - {self.start}
         self.sockets = {i for i in self.first if tp.kind(self.nodes[i]) == "jewel socket"}
+        open_ = set(self.graph) - banned - self.barred
+        cut_off = self.sockets - tp.walk(self.graph, {self.start}, open_)
+        if cut_off:   # a socket with no way to it but flask passives isn't worth keeping
+            self.say(f"jewel sockets {sorted(cut_off)} can only be reached through passives this search doesn't take, so they go too")
+            self.wrong |= cut_off
+            self.sockets -= cut_off
+        if pressed & mine:
+            self.say("given back, as they only pay when a flask is pressed: " + ", ".join(f"{tp.view(self.nodes[i])['name']} ({i})" for i in sorted(pressed & mine)))
         self.split_sockets(free_sockets)
         self.quiet = self._quiet(seen, keep or [])
         self.unseen = {i: v for i in self.graph if (v := self._unseen(i))}

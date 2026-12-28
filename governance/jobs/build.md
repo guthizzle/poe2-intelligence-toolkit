@@ -51,7 +51,7 @@
   most one full respec, and take a mechanic only once the build can use it. Campaign gear is a twink set
   unless a league start was asked for.
 - **Build feel:** say the mapping buttons of every loadout. `build_check.py` wants a reason for each beside the main skill.
-  Life and mana should last the giga boss with no flask pressed; Lavianga's isn't pressed.
+  Life, mana (giga boss), numbers and passives never need a flask pressed. Lavianga's isn't.
 - **Files:** never edit the player's own file, and don't make a file per variant. One "`<build>` - dev" copy holds every
   variant as a named loadout.
 - **A helper agent** only in the background.

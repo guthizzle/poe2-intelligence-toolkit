@@ -517,7 +517,8 @@ local function view()
 		-- a jewel only counts while its socket is allocated
 		if item and item.base and (not slot.nodeId or spec.allocNodes[slot.nodeId]) then
 			items[#items + 1] = { slot = name, node = slot.nodeId, title = item.title, base = item.baseName,
-				name = item.name, runes = item.runes, rarity = item.rarity, type = item.base.type, lines = item_lines(item, slot) }
+				name = item.name, runes = item.runes, rarity = item.rarity, type = item.base.type, lines = item_lines(item, slot),
+				active = slot.active or false }
 		end
 	end
 	tab.showStatDifferences = oldDiff

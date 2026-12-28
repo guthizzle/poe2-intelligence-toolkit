@@ -65,6 +65,21 @@ class OnPob(unittest.TestCase):
             self.assertTrue(named & tree and named & tree <= s.wrong)
             self.assertFalse(named & s.run(0)["tree"])
 
+    def test_passives_that_need_a_pressed_flask_go_even_on_the_way_to_a_socket(self):
+        """Four life flask passives once led to a jewel socket in fifteen builds, because sockets were always kept."""
+        plain = self.search()
+        flasks = tp.flask_only(plain.nodes, "")
+        free = tp.main_graph(plain.nodes)
+        socket = next(i for i in sorted(free) if tp.kind(plain.nodes[i]) == "jewel socket" and any(v in flasks for v in free[i]))
+        door = next(v for v in sorted(free[socket]) if v in flasks)
+        way = set(tp.cheapest_path(free, {plain.start}, door)) | {socket}
+        grown = Path(self.dir.name) / "flasks.xml"
+        ts.write(self.build, grown, LATE, way, set(), {})
+        with ts.Workers(grown, LATE, n=1) as w:
+            s = ts.Search(w, self.est, reach=4, shortlist=8)
+            self.assertIn(door, s.wrong)
+            self.assertFalse(set(flasks) & s.run(0)["tree"])
+
     def test_it_spends_the_budget_on_a_joined_tree_that_helps(self):
         s = self.search()
         got = s.run(0)
