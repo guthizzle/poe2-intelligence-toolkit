@@ -85,6 +85,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `craft_sim.py`: the data behind the app's craft simulator: what every base can roll, the odds and what materials cost
 - `craft_doc.py`: your craft steps document and craft planner page, with every trade link made for you
 - `wearers.py`: how many players wear a base
+- `top_gear.py`: what creators and the ladder wear right now, line by line, and how few of each are for sale
 
 ## Prices and trade
 

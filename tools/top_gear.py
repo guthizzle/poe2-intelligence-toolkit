@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""What top builds wear, as work for a crafter: creators' exact items, the most worn lines per base, and demand against supply.
+
+  python tools/top_gear.py plan                      the calls to paste into poe.ninja after tools/gear_capture.js: this is the rerun
+  python tools/top_gear.py add <capture.jsonl> ...   save what the page returned (gear.text()) in the private folder, under today's date
+  python tools/top_gear.py lines [Boots | "Sekhema Sandals"] [--top 25]
+        which lines level 95+ characters have on that slot or base, how common each is, and what moved since the capture before
+  python tools/top_gear.py items [fubgun] [--slot Gloves] [--value]
+        the rare items creators wear now, line by line; --value adds a rough price from the saved listings
+        (for one item properly: tools/item_value.py)
+  python tools/top_gear.py rank                      every target: who wears exactly that, how many are for sale, the cheapest asks, wearers per listing
+
+Targets are kept in <private folder>/crafting/top-gear.json: {"creators": [...], "league": "...", "overview": "...", "targets": [{"id", "name", "item": "Gloves",
+"base": "" or a base, "lines": ["# to Level of all Melee Skills", ...] as `lines` prints them, "finished": "<id of the saved trade search>",
+"start": "<id of another>", "craft": "<what was decided>"}]}. A target's lines count wearers of any roll: the trade search has the rolls.
+Counts say who wears it today, so who may want a better one; nobody here is known to be buying. Asks, not sales. Stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+import listings
+import paths
+import price_match
+
+FOLDER = ("meta", "top-gear")
+RESULTS = ("profit-crafting", "market-map", "overnight", "results")
+MARKS = (("imp", "I:"), ("ench", "E:"), ("fr", "F:"), ("ex", ""), ("de", "D:"), ("cr", "C:"))
+PROPS = {"quality": "quality", "energy shield": "es", "armour": "ar", "evasion rating": "ev"}
+KINDS = ["Ring", "Boots", "Gloves", "Amulet", "Helmet", "Body Armour", "Belt", "Two Handed Sword", "Dagger", "Sceptre", "Bow", "Wand", "Quiver", "Staff", "Focus",
+         "Crossbow", "Shield", "One Handed Mace", "Two Handed Mace", "One Handed Sword", "Talisman", "Trap", "Quarterstaff", "Spear"]
+WEARS = 3000   # a base worn by at least this many at the last capture gets its own search in the next one
+
+
+def plain(text: str) -> str:
+    """poe.ninja's [Id|Words] and [Words] as words."""
+    return re.sub(r"\[(?:[^\]|]*\|)?([^\]]*)\]", r"\1", text).replace("\n", " / ")
+
+
+def captures() -> dict[str, list[dict]]:
+    """{day: rows}, oldest first."""
+    out = {}
+    for day in sorted(p for p in paths.private(*FOLDER).glob("20*") if p.is_dir()):
+        rows = [json.loads(line) for text in paths.texts(sorted(day.glob("*.jsonl"))).values() if text for line in text.splitlines() if line.strip()]
+        out[day.name] = rows
+    return out
+
+
+def newest(kind: str, days: dict[str, list[dict]]) -> tuple[str, list[dict]]:
+    """(day, rows) of the last capture that has rows of this kind."""
+    return next(((d, r) for d in reversed(days) if (r := [x for x in days[d] if x["kind"] == kind])), ("", []))
+
+
+def targets() -> dict:
+    path = paths.private("crafting", "top-gear.json")
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"creators": [], "league": "", "overview": "", "targets": []}
+
+
+# --- a creator's item as the pricing tools read one -----------------------------
+def as_item(x: dict) -> tuple[dict, dict[str, float]]:
+    base = plain(x["b"]).removeprefix("Runeforged ")
+    mods = [mark + plain(t) for key, mark in MARKS for t in x.get(key, [])]
+    stats: dict[str, float] = {}
+    speed, hits = 0.0, {"pdps": 0.0, "edps": 0.0}
+    for name, value in x.get("p", []):
+        name = plain(name).lower()
+        numbers = [float(n.replace(",", "")) for n in re.findall(r"[\d.,]*\d", value)]
+        if not numbers:
+            continue
+        if name in PROPS:
+            stats[PROPS[name]] = numbers[0]
+        elif name == "attacks per second":
+            speed = numbers[0]
+        elif name.endswith("damage"):
+            hits["pdps" if name.startswith("physical") else "edps"] += sum(numbers) / 2
+    stats |= {k: v * speed for k, v in hits.items() if v and speed}
+    return {"base": base, "mods": mods, "corrupted": bool(x.get("c"))}, price_match.features(listings.own_mods(mods), stats)
+
+
+def called(x: dict) -> str:
+    marks = "".join(f", {w}" for k, w in (("c", "corrupted"), ("s", "sanctified")) if x.get(k)) + (f", {x['so']} sockets" if x.get("so", 0) > 1 else "")
+    return f"{plain(x['t'])} (item level {x['il']}{marks})"
+
+
+# --- supply: what the saved trade searches saw ----------------------------------
+def searches() -> dict[str, dict]:
+    """{search id: its newest result}: how many were listed, when, and the asks read, in divines."""
+    rate = {}
+    for i in listings.saved(None):
+        if i["div"] and (m := re.match(r"([\d.]+) (\S+)", i["price"])) and float(m[1]):
+            rate[m[2]] = i["div"] / float(m[1])
+    found: dict[str, dict] = {}
+    for text in paths.texts(sorted(paths.private(*RESULTS).glob("*.tsv"))).values():
+        head = re.match(r"# (\S+): ([\d,]+) listed, \d+ read at (\S+?Z)", text or "")
+        if head and (head[1] not in found or found[head[1]]["seen"] < head[3]):
+            asks = [m for line in text.splitlines()[1:] if line.startswith("listed") and (m := re.match(r"([\d.]+) (\S+)", line.split("\t")[4]))]
+            found[head[1]] = {"listed": int(head[2].replace(",", "")), "seen": head[3], "asks": sorted(float(m[1]) * rate.get(m[2], 0) for m in asks if rate.get(m[2]))}
+    return found
+
+
+# --- commands -------------------------------------------------------------------
+def cmd_plan(a) -> None:
+    t, (_, last) = targets(), newest("worn", captures())
+    if not t["overview"]:
+        raise SystemExit("name the league first: \"league\" and \"overview\" in <private folder>/crafting/top-gear.json")
+    known = listings.bases()
+    own = {}   # a base belongs to the kind that wears it most: a weapon search also counts the weapon in the other set
+    for r in last:
+        for base, n in r.get("bases", []):
+            if not r["base"] and base in known and n >= WEARS and n > own.get(base, ("", 0))[1]:
+                own[base] = (r["item"], n)
+    rows = [[k, ""] for k in KINDS] + [[k, b] for b, (k, _) in own.items()] + [[x["item"], x.get("base", ""), x["lines"], x["id"]] for x in t["targets"]]
+    print(f"1. Open https://poe.ninja/poe2/builds/{t['overview'].replace('-', '')} , run tools/gear_capture.js in the page, then ({len(rows)} searches, "
+          f"about {len(rows) * 9 // 60 + 1} minutes):\n\ngear.worn({json.dumps(t['overview'])}, {json.dumps(rows, ensure_ascii=False)})\n")
+    print(f"2. Open https://poe.ninja/poe2/builds/streamers , run the same file there, then:\n\ngear.creators({json.dumps(t['creators'])}, {json.dumps(t['league'])})\n")
+    print("3. gear.state() until both say done, save each gear.text() as a file, and: python tools/top_gear.py add <file> <file>")
+
+
+def cmd_add(a) -> None:
+    folder = paths.private(*FOLDER, datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in a.files:
+        rows = [json.loads(line) for line in Path(name).read_text(encoding="utf-8").splitlines() if line.strip()]
+        if bad := [r for r in rows if r.get("kind") not in ("worn", "combo", "character")]:
+            raise SystemExit(f"{name}: {len(bad)} rows aren't from gear_capture.js")
+        for r in rows:
+            r.pop("account", None)
+        out = folder / f"{datetime.now(timezone.utc):%H%M%S}-{Path(name).stem}.jsonl"
+        out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        print(f"saved {len(rows)} rows in {out}")
+
+
+def cmd_lines(a) -> None:
+    days = captures()
+    day, rows = newest("worn", days)
+    want = (a.what or "").lower()
+    before = {}
+    for d in days:
+        if d < day:
+            before |= {(r["item"], r["base"]): r for r in days[d] if r["kind"] == "worn"}
+    hits = [r for r in rows if want in ((r["base"] or r["item"]).lower(), "")] or [r for r in rows if want in f"{r['item']} {r['base']}".lower()]
+    if not hits:
+        raise SystemExit(f"nothing called {a.what!r} in the capture of {day or 'no day'}")
+    for r in hits:
+        print(f"\n{r['base'] or 'Rare ' + r['item']}: {r['total']:,} characters of level {r['level']}+, {day}" + ("" if r["base"] or not r.get("bases") else
+              "\n  bases: " + ", ".join(f"{b} {n:,}" for b, n in r["bases"][:10])))
+        old = before.get((r["item"], r["base"]))
+        then = {k: n / old["total"] for k, n in old["lines"]} if old else {}
+        for line, n in r["lines"][:a.top]:
+            moved = f"  {100 * (n / r['total'] - then[line]):+.0f} points" if line in then and abs(n / r["total"] - then[line]) >= 0.02 else ""
+            print(f"  {n / r['total']:4.0%} {n:>7,}  {plain(line)}{moved}")
+
+
+def cmd_items(a) -> None:
+    day, people = newest("character", captures())
+    if a.value:
+        import item_value
+        import value_model
+        others = item_value.saved(None)
+        model = value_model.Model(others)   # built once: the whole answer of item_value.py for each item would take minutes
+    print(f"rare items creators wore on {day}")
+    rows = []
+    for p in people:
+        if a.creator and a.creator.lower() not in p["creator"].lower():
+            continue
+        for x in p["items"]:
+            if x.get("r") == "Rare" and (not a.slot or a.slot.lower() in f"{x['inv']} {x['b']}".lower()):
+                item, features = as_item(x)
+                price = None
+                if a.value and item["base"] in listings.bases():
+                    ready = item_value.prepared(item["base"], item["mods"], features, item["corrupted"])
+                    found = {"similar": {"estimate": model.estimate(ready)}, "matches": item_value.from_matches(ready, others)}
+                    got = item_value.combined(found)
+                    price = got and got[0]
+                rows.append((price or 0, p, x, item))
+    for price, p, x, item in sorted(rows, key=lambda r: -r[0]) if a.value else rows:
+        worth = f"about {price:,.0f} div  " if price else ""
+        print(f"\n{worth}{p['creator']}, {p['cls']} {p['level']}, {p['skill']}: {called(x)}\n  " + " | ".join(item["mods"]) +
+              (f"\n  sockets: {', '.join(x['ru'])}" if x.get("ru") else ""))
+
+
+def cmd_rank(a) -> None:
+    day, rows = newest("combo", captures())
+    count, seen, out = {r["id"]: r["total"] for r in rows}, searches(), []
+    for t in targets()["targets"]:
+        s, start = seen.get(t.get("finished", "")), seen.get(t.get("start", ""))
+        n = count.get(t["id"])
+        out.append((n / max(s["listed"], 1) if n is not None and s else -1, t, n, s, start))
+    asks = lambda s: ("none" if not s["asks"] else ", ".join(f"{x:.3g}" for x in s["asks"][:5])) + f" ({s['seen'][5:16].replace('T', ' ')})" if s else "not searched"  # noqa: E731
+    print(f"wearers: level 95+ characters on {day}, any roll. For sale: the rolls in the trade search\n")
+    print("| Item | Wear it | For sale | Wearers per listing | Cheapest finished, div | Cheapest start, div | Decided |\n|---|---|---|---|---|---|---|")
+    for per, t, n, s, start in sorted(out, key=lambda r: -r[0]):
+        print(f"| {t['name']} | {'not counted' if n is None else format(n, ',')} | {s['listed'] if s else ''} | {f'{per:.1f}' if per >= 0 else ''} | {asks(s)} | {asks(start)} | {t.get('craft', '')} |")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("plan").set_defaults(run=cmd_plan)
+    p = sub.add_parser("add")
+    p.add_argument("files", nargs="+")
+    p.set_defaults(run=cmd_add)
+    p = sub.add_parser("lines")
+    p.add_argument("what", nargs="?")
+    p.add_argument("--top", type=int, default=25)
+    p.set_defaults(run=cmd_lines)
+    p = sub.add_parser("items")
+    p.add_argument("creator", nargs="?")
+    p.add_argument("--slot")
+    p.add_argument("--value", action="store_true")
+    p.set_defaults(run=cmd_items)
+    sub.add_parser("rank").set_defaults(run=cmd_rank)
+    a = ap.parse_args()
+    a.run(a)
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        main()
