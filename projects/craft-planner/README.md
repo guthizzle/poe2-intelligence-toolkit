@@ -83,6 +83,7 @@ pattern for the price in it when it isn't the first number), `start` (`rarity` a
 | `first`, `past`, `leave` | `{if, go, not}`: an item that `if` holds for goes to an earlier step first, and `not` is said of the others there. Where that step is passed over to. `[{if, say, go}]`: buttons to leave a step undone |
 | `when`, `skip` | The item is ready for this step (used to place a pasted item); the step isn't needed |
 | `take`, `else`, `gain` | At a reveal: `"damage"`, or line conditions in order; if none fits `"low"` or `"high"` (lowest, highest level) or `"damage"`; the least gain that saves the reroll |
+| `keep` (of the whole walkthrough) | `[{if, say, worth}]`: an item worth far more as it is than the craft counts on. It stops with `say` before anything is used on it, and the rest of a batch goes on. Set it wherever a start can come with a line that sells for more by itself |
 | `over`, `limit` | A rune that goes over one that is there. `{spent, go, say}`: once that much is spent in all, or since step `since` was first reached, go there instead |
 | `want` | The lines the step is after: the target on its card, and the chance shown first. Without it: the lines named by its `take` or by the outcomes in `next` that go on |
 | `next` | `[{if, say, go}]`, the first that holds. `go`: a step, `again`, `next`, `new` (another base), `done`, `stop`. `miss: true` on an outcome that goes on but isn't what the step is after |

@@ -167,6 +167,7 @@ def problems(key: str, g: dict) -> list[str]:
     if not ids or len(set(ids)) != len(ids) or not all(ids):
         out.append("every step needs an id of its own")
     names = {"Reveal"} | material_names({}) | {n for n, target, _ in socketables() if fits(target, base["item_class"], base["class_name"])}
+    out += ["every keep needs an if and a say" for k in g.get("keep", []) if not (k.get("if") and k.get("say"))]
     for s in g.get("steps", []):
         said = f"step {s.get('id')}"
         if not s.get("title"):
