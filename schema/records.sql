@@ -119,6 +119,31 @@ CREATE TABLE "listing_seen" (
 );
 CREATE INDEX "listing_seen_listing_id" ON "listing_seen" ("listing_id" COLLATE NOCASE);
 
+-- Every map the owner ran, timed from the log file the game writes. Seconds are inside it, away is time in town or hideout before going back in.
+CREATE TABLE "map_run" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "started_at" TEXT,
+  "ended_at" TEXT,
+  "area" TEXT,
+  "code" TEXT,
+  "kind" TEXT,
+  "level" INTEGER,
+  "character" TEXT,
+  "ascendancy" TEXT,
+  "character_level" INTEGER,
+  "seconds" INTEGER,
+  "away" INTEGER,
+  "visits" INTEGER,
+  "deaths" INTEGER,
+  "side_areas" TEXT,
+  "game_version" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "map_run_id" ON "map_run" ("id" COLLATE NOCASE);
+
 -- One question asked of the ladder: everyone, one ascendancy, or one skill on one ascendancy. Low, middle and high are quartiles of the 100 rows shown.
 CREATE TABLE "meta_search" (
   "save" TEXT NOT NULL,

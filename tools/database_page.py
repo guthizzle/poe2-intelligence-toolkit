@@ -279,6 +279,9 @@ def main() -> int:
     if a.stale and before() and time.time() - index.stat().st_mtime < a.stale * 60:
         print("The Database section was filled a short while ago.")
         return 0
+    import browsed
+    with contextlib.suppress(OSError):
+        print(browsed.collect() or "Nothing new from the owner's computer.")
     did = write(a.all)
     print(f"{did['tables']} tables, {did['rows']:,} rows in {did['seconds']:.0f} s. Changed: {', '.join(did['wrote']) or 'none'}.", *did["kept"], sep="\n")
     return 0

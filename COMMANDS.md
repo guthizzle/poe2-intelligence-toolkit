@@ -64,6 +64,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `charge_budget.py`: whether it makes enough charges
 - `fight_average.py`: average damage over a fight instead of the peak
 - `map_speed.py`: how fast it travels
+- `map_times.py`: how long each of your maps took, with deaths, read from the game's log; fills itself while Firefox is open
 - `build_feel.py`: how many buttons it presses while mapping
 - `build_numbers.py`: where a number comes from, or why two builds differ
 - `obtainable.py`: whether everything in it exists in 1.0
