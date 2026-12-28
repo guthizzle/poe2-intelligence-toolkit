@@ -71,6 +71,7 @@
 .listings{
   & .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-bottom:18px}
   & .top .tabs{flex:none}
+  & .top h2{margin:0}
   & .top>.row{margin-left:auto}
   & .figures~.row{margin-left:0}
   & .figures{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin:0 0 0 auto;max-width:none;color:var(--dim)}
