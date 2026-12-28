@@ -9,6 +9,7 @@ import json
 import sys
 import tempfile
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -119,20 +120,22 @@ class Tab(unittest.TestCase):
         if (A.datasets.DATA / A.TREE).exists():   # where the real table is, every name has to be in it
             A.planned(A.table(), farms)
 
-    def test_pictures(self):
-        try:
+    def test_where_the_pictures_are(self):
+        files = A.art_files(made(), SUBTREES)
+        self.assertTrue(files["bg Breach"].endswith("atlasscreen/breachbg.dds"))
+        self.assertEqual(files["icon"], "art/icon.dds")
+
+    if find_spec("PIL"):   # packing them needs pillow, which the tool asks for only then
+        def test_pictures(self):
             from PIL import Image
-        except ImportError:
-            self.skipTest("needs pillow")
-        with tempfile.TemporaryDirectory() as tmp:
-            files = A.art_files(made(), SUBTREES)
-            self.assertTrue(files["bg Breach"].endswith("atlasscreen/breachbg.dds"))
-            for f in files.values():   # the reader goes by what is in a file, not by its name
-                Image.new("RGBA", (64, 64), (200, 80, 40, 255)).save(Path(tmp) / Path(f).name, "PNG")
-            data = A.pack(Path(tmp), files, Path(tmp) / "out")
-            self.assertLessEqual({"icon", "icon grey", "small halo", "notable active", "start Core", "start Breach"}, set(data["at"]))
-            self.assertEqual(json.loads((Path(tmp) / "out" / "icons.json").read_text())["at"], data["at"])
-            self.assertTrue((Path(tmp) / "out" / "bg-breach.webp").exists() and (Path(tmp) / "out" / "tile.webp").exists())
+            with tempfile.TemporaryDirectory() as tmp:
+                files = A.art_files(made(), SUBTREES)
+                for f in files.values():   # the reader goes by what is in a file, not by its name
+                    Image.new("RGBA", (64, 64), (200, 80, 40, 255)).save(Path(tmp) / Path(f).name, "PNG")
+                data = A.pack(Path(tmp), files, Path(tmp) / "out")
+                self.assertLessEqual({"icon", "icon grey", "small halo", "notable active", "start Core", "start Breach"}, set(data["at"]))
+                self.assertEqual(json.loads((Path(tmp) / "out" / "icons.json").read_text())["at"], data["at"])
+                self.assertTrue((Path(tmp) / "out" / "bg-breach.webp").exists() and (Path(tmp) / "out" / "tile.webp").exists())
 
 
 if __name__ == "__main__":
