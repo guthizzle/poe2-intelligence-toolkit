@@ -21,6 +21,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import characters as ch  # noqa: E402
+import records  # noqa: E402
 import share_code  # noqa: E402
 
 WORN = '<Item id="1">\nRarity: RARE\nDoom Song\nIron Ring\n</Item>'
@@ -52,6 +53,7 @@ class Characters(unittest.TestCase):
         patch = mock.patch.dict(os.environ, {"POE2_DATA_DIR": self.dir.name})
         patch.start()
         self.addCleanup(patch.stop)
+        self.addCleanup(records.forget)      # what is worn goes in the folder's database; Windows can't delete an open one
         self.file = Path(self.dir.name) / "answer.txt"
 
     def give(self, text: str) -> Path:

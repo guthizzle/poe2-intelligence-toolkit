@@ -89,7 +89,7 @@ def settle(rows: dict[str, dict]) -> None:
             x["worn_by"] = ""
         if x["state"] == "gone":
             continue
-        same = next((y for y in first if y["name"] == x["name"] and (y["base"] == x["base"] or not x["base"])), None)
+        same = next((y for y in first if y["name"] == x["name"] and (y["base"] == x["base"] or not x["base"] or x["source"] == "said")), None)
         if same and x["source"] != "copied":
             x["state"], x["same_as"] = "same item", same["id"]
             same["worn_by"] = same["worn_by"] or x["worn_by"]
@@ -115,7 +115,7 @@ def slots(base: str, item_class: str = "") -> list[str]:
     if not kind:
         return []
     found = next((v for k, v in SLOTS.items() if re.search(rf"\b{k}|{k}s?$", kind)), None)
-    return found or (["Weapon 1"] if re.search(r"wand|staff|stave|bow|sword|mace|axe|spear|flail|dagger|claw|sceptre|talisman", kind) else [])
+    return found or (["Weapon 1"] if re.search(r"wand|staff|stave|bow|sword|mace|axe|spear|flail|dagger|claw|sceptre|talisman|trap", kind) else [])
 
 
 def key(text: str) -> str:
@@ -134,6 +134,7 @@ def read(text: str) -> dict:
     if base not in bases():      # a magic item has its base inside its name
         base = max((b for b in bases() if re.search(rf"\b{re.escape(b)}\b", base)), key=len, default="")
     flavour = next((u["flavour"] for u in db.rows(ROOT / "data/uniques/uniques.jsonl") if u["name"] == name), "") or ""
+    marked = any(x.startswith("{") for p in parts for x in p)      # Ctrl+Alt+C: every line of a modifier stands under its own heading
     top, body, level, state, kind = [], [], None, [], ""
     for line in (x for p in parts[1:] for x in ["", *p]):
         if not line:
@@ -143,13 +144,18 @@ def read(text: str) -> dict:
         elif line in ("Corrupted", "Mirrored"):
             state.append(line)
         elif line.startswith("{"):
-            kind = next((k for k in ("implicit", "enchant", "rune", "fractured", "desecrated", "crafted") if k in line.split('"')[0].lower()), "rolled")
-        elif not line.startswith("(") and not re.match(r"(?!Grants Skill|Bonded)[\w' ]+:( |$)", line) and line.strip('"') not in flavour:
+            kind = "enchant" if line.startswith("{ Enhancement") else next((k for k in ("implicit", "enchant", "rune", "fractured", "desecrated", "crafted") if k in line.split('"')[0].lower()), "rolled")
+        elif not line.startswith("(") and not re.match(r"(?!Grants Skill|Bonded)[\w' ()]+:( |$)", line) and line.strip('"') not in flavour:
             tag = TAG.search(line)
-            plain = re.sub(r"(?<=\d)\(-?[\d.]+--?[\d.]+\)", "", TAG.sub("", line)).removesuffix(" \u2014 Unscalable Value")
-            what = tag[1] if tag else kind
-            if what or re.search(r"\d", line) or rarity == "unique":
-                (top if what in TOP else body).append((what, plain))
+            plain = re.sub(r"(?<=\d)\(-?[\d.]+(?:--?[\d.]+)?\)", "", TAG.sub("", line)).removesuffix(" \u2014 Unscalable Value").replace("+-", "-")
+            what = tag[1] if tag else kind or ("skill" if line.startswith("Grants Skill") else "")
+            if kind and not tag and plain[0].islower():      # the game broke one line in two
+                (top if what in TOP else body)[-1] = (what, f"{(top if what in TOP else body)[-1][1]} {plain}")
+            elif what or marked:
+                if what:
+                    (top if what in TOP else body).append((what, plain))
+            elif re.search(r"\d", line) or rarity == "unique":
+                body.append(("rolled", plain))
     quality, stack = re.search(r"^Quality.*?\+(\d+)%", text, re.M), re.search(r"^Stack Size: ([\d.,\s]+?)(?:/|$)", text, re.M)
     return new_row(key(text), "copied", name, base, rarity, item_class=head.get("Item Class", ""), item_level=level, quality=int(quality[1]) if quality else None,
                    **{x.lower(): "yes" for x in state}, count=int(re.sub(r"\D", "", stack[1])) if stack else 1,
@@ -266,7 +272,7 @@ def add(file: Path) -> str:
             continue
         old = rows.get(row["id"])
         new += not old
-        if not old or old["state"] == "gone" and later(at, old["gone_at"]):   # copied again after it was sold: it is back
+        if not old or old["state"] != "gone" or later(at, old["gone_at"]):   # read again each time, and copied again after it was sold: it is back
             rows[row["id"]] = row
     keep(rows)
     return "\n".join([f"{new} new, {len(texts) - new - len(bad)} already there, {len(bad)} not read.", *bad])

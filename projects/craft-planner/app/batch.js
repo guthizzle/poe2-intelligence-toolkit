@@ -58,7 +58,7 @@ function whose(id, item, text) { const g = written(id), l = items(id), rd = roun
 // Several items copied into one text come in one after the other.
 function pasted(id, text) { const each = text.split(/(?=^Item Class:)/m).filter(x => x.trim()); each.forEach(x => entered(id, x)); }
 function entered(id, text) { const found = S.read(text, kit.bases()); if (found.problem) return toast(found.problem); const P = kit.lines(found.base.name); if (!P) { setTimeout(() => entered(id, text), 300); return; }
-  const g = written(id), read_ = S.read(text, kit.bases(), P).item, twin_ = items(id).find(x => going(x.r) && x.r.named && x.r.named === read_.name), item = S.keepMarks(twin_?.r.item, read_); if (item.base !== g.base && kit.pool(g.base) !== item.pool) return toast(`This craft is for a ${g.base}, and that is a ${item.base}.`);
+  const g = written(id), read_ = S.read(text, kit.bases(), P).item, twin_ = items(id).find(x => going(x.r) && x.r.named && x.r.named === read_.name), item = S.keepMarks(twin_?.r.item, read_); if (!kit.suits(id, item.base)) return toast(`This craft needs ${kit.starts(id).what}, and that is: ${item.base}.`);
   const w = whose(id, item, text); if (w.say) return toast(w.say); kit.shut(); together(id, () => as(id, w.k, () => { const r = run(id); if (!r) track.push({ k: w.k, fresh: true }); kit.pasted(id, text); })); }
 
 // --- what a step asks of one item ---
@@ -82,11 +82,11 @@ const unread = r => r.example || r.item.mods.some(m => m.unknown && m.side === "
 
 // --- the card ---
 const paste = words => kit.box("read") || button("paste", words, "", "main big pc");
-const things = id => written(id).base + (/s$/.test(written(id).base) ? "" : "s");
+const things = (id, n = 2) => kit.many(id, n);
 const undoButton = id => (begun(id) && items(id).length ? button("crew-anew", "Paste them all again") : "") + (st(id).stack.length ? button("crew-undo", "Undo") : "");
 function startBox(id, l) { const n = total(id, l), free = n - l.length, blank = !written(id).start?.mods?.length;
-  if (blank) return `<h2>Your ${n} ${esc(things(id))}</h2><p>They have no lines yet, so there is nothing to read.</p>${button("crew-start", `Start with ${allOf(n)}`, "", "main big")}`;
-  return `<h2>Show me your ${n} ${esc(things(id))}</h2><p class="pc">Hover one in the game, press Ctrl+C, then Ctrl+V here. Then the next.</p><p class="touch">Pick the lines of each.</p>${paste("Ctrl+C each one, then Ctrl+V here")}
+  if (blank) return `<h2>Your ${n} ${esc(things(id, n))}</h2><p>They have no lines yet, so there is nothing to read.</p>${button("crew-start", `Start with ${allOf(n)}`, "", "main big")}`;
+  return `<h2>Show me your ${n} ${esc(things(id, n))}</h2>${kit.brief(id)}<p class="pc">Hover one in the game, press Ctrl+C, then Ctrl+V here. Then the next.</p><p class="touch">Pick the lines of each.</p>${paste("Ctrl+C each one, then Ctrl+V here")}
   <ol class="crew">${l.map(x => row(x, l, `✓ ${x.r.guess ? "entered" : "read"}`, see(x) + button("crew-out", "Take it out", `data-k="${x.k}" aria-label="Take out item ${x.k + 1}"`))).join("")}${free > 0 ? `<li class="lit"><span class="no">${l.length + 1}</span><div class="who"><b>The next one</b>${free > 1 ? `<small>${free} to go</small>` : ""}</div><div class="mid pc">waiting for it</div><div class="row">${button("crew-hand", "Pick its lines")}</div></li>` : ""}</ol>
   <div class="row">${l.length ? button("crew-start", `Start with ${l.length === 1 ? "this one" : `these ${l.length}`}`) : ""}${undoButton(id)}</div>`; }
 // What stands under the card while something of the batch isn't there: bases still to show, and ones to replace.

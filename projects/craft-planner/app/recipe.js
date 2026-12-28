@@ -8,7 +8,7 @@ const oneIn = p => p >= 0.1995 ? "" : `1 in ${n0(1 / p)}`, plural = (n, one, mor
 const saved = new Set(), fold = (id, title, body, open, cls = "") => `<details class="${cls}" data-fold="${esc(id)}" ${saved.has(id) !== !!open ? "open" : ""} data-first="${open ? 1 : ""}"><summary>${title}</summary>${body()}</details>`;
 
 // --- working the numbers out, a little at a time so that the page stays usable ---
-const keyOf = p => [p.stamp, p.basePrice, JSON.stringify(p.g).length, p.table?.join()].join();
+const keyOf = p => [p.base.name, p.stamp, p.basePrice, JSON.stringify(p.g).length, p.table?.join()].join();
 function study(id, first = true) { const p = kit.parts(id); if (!p?.P) return p ? { trouble: p.trouble } : null; const key = keyOf(p); let s = studies[id];
   if (s?.key !== key) { s = studies[id] = { key, id, ...p, out: null }; try { s.job = Proof.study(p.P, p.g, p.base, { price: p.price, basePrice: p.basePrice, sells: p.sells }); } catch (e) { s.failed = String(e.message || e); return s; } line.push(s); if (line.length === 1) setTimeout(work, 20); }
   if (first && s.job && line[0] !== s) { line.splice(line.indexOf(s), 1); line.unshift(s); } return s; }
