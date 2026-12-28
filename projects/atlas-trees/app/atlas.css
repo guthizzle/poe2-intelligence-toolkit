@@ -1,0 +1,57 @@
+/* The Atlas tab. Always the app's dark look: the game's art is made for a dark ground, and color-scheme:dark turns the app's variables dark in here. */
+.atlas{--gold:var(--warn);--wire:var(--edge);color-scheme:dark;container-type:size;position:relative;height:calc(100dvh - var(--top) - var(--bottom));min-height:250px;overflow:hidden;color:var(--ink);background:var(--pit);user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+.atlas .stage{position:absolute;inset:0;overflow:hidden;touch-action:none;outline-offset:-3px;background:var(--pit) url(atlas/tile.webp) 0 0/340px;-webkit-tap-highlight-color:transparent}
+.atlas canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.atlas .hand{cursor:pointer}.atlas .grabbing{cursor:grabbing}
+.atlas .pane{background:var(--panel);border-radius:var(--r)}
+
+/* The name under each tree. It moves with its tree and is only pressed while all of them show. */
+.atlas .tag{position:absolute;left:0;top:0;min-height:30px;padding:3px 12px;background:var(--panel);color:var(--dim);font-size:15px;white-space:nowrap;font-variant-numeric:lining-nums tabular-nums;transition:opacity .2s,background .12s}
+.atlas .tag:active:enabled{translate:none}.atlas .tag b{margin-left:4px}
+.atlas .tag.own{background:var(--gold);color:var(--go-ink)}.atlas .tag.lit,.atlas .tag:hover:enabled{background:var(--fill-on);color:var(--ink)}.atlas .tag.own.lit,.atlas .tag.own:hover:enabled{background:var(--go);color:var(--go-ink)}
+.atlas.in .tag{opacity:0;visibility:hidden;pointer-events:none}
+
+.atlas .tools{position:absolute;left:16px;top:16px;display:grid;gap:9px;justify-items:start;z-index:2;pointer-events:none}.atlas .tools>div{display:flex;gap:8px;pointer-events:auto}
+.atlas .tools button{min-height:40px;white-space:nowrap;gap:5px}.atlas .tools [aria-pressed=true]{background:var(--go);color:var(--go-ink)}
+.atlas .set{display:flex;border-radius:var(--r-s);overflow:hidden;background:var(--fill)}.atlas .set>*{border-radius:0}.atlas .set :focus-visible{outline-offset:-3px}
+.atlas .set output{background:var(--gold);color:var(--go-ink);font-weight:600;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:4px;min-width:92px;font-variant-numeric:lining-nums tabular-nums;white-space:nowrap}.atlas .set .step{width:44px;padding:0;font-size:20px}
+.atlas .short{display:none}
+
+.atlas .plan{position:absolute;right:16px;top:16px;bottom:16px;width:372px;display:flex;flex-direction:column;z-index:2;padding:18px 0 0;contain:layout style}
+.atlas .plan .top{padding:0 18px 12px;border-bottom:1px solid var(--line)}.atlas .plan .list{overflow-y:auto;overscroll-behavior:contain;padding:0 8px 14px;scrollbar-width:thin;scrollbar-color:var(--field) transparent;flex:1;position:relative}
+.atlas h2{font-size:20px}.atlas .plan p,.atlas .about p{margin:4px 0 0;color:var(--dim);font-size:15px;line-height:1.4}
+.atlas dl{display:grid;grid-template-columns:62px 1fr;gap:4px 10px;margin:10px 0 0;font-size:15px;line-height:1.4}.atlas dt{color:var(--dim)}.atlas dd{margin:0}
+.atlas .plan h3{font-size:14px;color:var(--dim);font-weight:600;padding:14px 10px 6px}
+.atlas .at{display:grid;grid-template-columns:50px 1fr;align-items:start;gap:11px;width:100%;padding:9px 10px;min-height:0;text-align:left;background:none;border:0;border-radius:var(--r-s);font-weight:400;font-size:13.5px;line-height:1.35;color:var(--dim);position:relative}
+.atlas .at+.at::before{content:"";position:absolute;left:10px;right:10px;top:0;height:1px;background:var(--line)}.atlas .at:active:enabled{transform:none}
+.atlas .at i{font-style:normal;font-weight:700;text-align:center;background:var(--raise);color:var(--ink);border-radius:8px;line-height:26px;font-size:13px;font-variant-numeric:lining-nums tabular-nums}.atlas .at b{color:var(--ink);font-size:15.5px;font-weight:700}
+.atlas .at em{font-style:normal;color:var(--gold);font-size:15px}.atlas .at .says{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-line}.atlas .at .need{color:var(--gold);display:block}
+.atlas .at.done i{background:var(--gold);color:var(--go-ink)}.atlas .at.done .need{display:none}.atlas .at.next{background:var(--raise)}.atlas .at.next i{background:var(--go);color:var(--go-ink)}.atlas button.at:hover:enabled,.atlas .at.lit{background:var(--fill)}
+.atlas .plan .list>p{padding:8px 10px 0;font-size:13.5px}
+
+.atlas .about{position:absolute;left:16px;right:16px;bottom:16px;z-index:2;padding:16px 20px;display:grid;grid-template-columns:1.15fr repeat(3,1fr);gap:8px 26px;font-size:15px;line-height:1.4;contain:layout style}.atlas .about span{display:block;color:var(--dim)}
+.atlas.in .about,.atlas:not(.in) .plan{visibility:hidden}
+
+.atlas .tip{position:absolute;left:0;top:0;width:max-content;max-width:300px;padding:12px 14px;background:var(--slot);border:1px solid var(--gold);border-radius:var(--r-s);z-index:4;pointer-events:none;font-size:14.5px;line-height:1.38}
+.atlas .tip h3{color:var(--gold);font-size:16.5px;margin-bottom:4px}.atlas .tip p{margin:4px 0 0;white-space:pre-line}.atlas .tip .need{color:var(--hot)}
+.atlas .tip ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}.atlas .tip li{background:var(--fill);border-radius:8px;padding:5px 10px;white-space:pre-line}.atlas .tip li b{display:block}.atlas .tip li.pick{background:var(--gold);color:var(--go-ink)}
+.atlas .tip.held{pointer-events:auto}.atlas .tip button{width:100%;margin-top:10px;background:var(--go);color:var(--go-ink)}
+.atlas .wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--dim);z-index:6;background:var(--bg)}
+.atlas .grip{display:none}
+
+@container(max-width:1040px){.atlas .plan{width:310px}.atlas .tools .long{display:none}.atlas .set output{min-width:52px}}
+@container(min-width:760px) and (max-height:560px){.atlas .about{padding:10px 16px}.atlas .plan .top dl{display:none}}
+@container(max-width:759px) and (min-height:431px){
+.atlas .tools{left:10px;right:10px;top:10px}.atlas .tools>div{gap:6px;max-width:100%}.atlas .tools button{min-height:44px;padding:8px 12px;font-size:15px}.atlas .tools .farms button{flex:0 1 auto}.atlas .tools .farms{width:max-content}.atlas.in .farms{display:none}
+.atlas .long{display:none}.atlas .short{display:inline}.atlas .set output{min-width:44px;padding:0 8px}.atlas .tools .step{padding:0;width:44px}
+.atlas .tag{background:none!important;padding:2px 3px;font-size:12.5px;min-height:24px;font-weight:700}.atlas .tag.own{color:var(--gold)}.atlas .tag.lit{color:var(--ink)}
+.atlas .plan{left:0;right:0;top:auto;bottom:0;width:auto;height:min(310px,44%);border-radius:18px 18px 0 0;padding:0;transition:height .22s ease-out;z-index:5}.atlas .plan.up{height:86%}.atlas .plan .top{padding:0 18px 10px;touch-action:none;cursor:pointer}.atlas .plan .top dl,.atlas .plan .top p{display:none}.atlas .plan.up .top dl{display:grid}
+.atlas .grip{display:block;width:100%;min-height:26px;padding:0;background:none!important;border-radius:0}.atlas .grip::before{content:"";width:44px;height:4px;border-radius:9px;background:var(--edge)}
+.atlas .about{left:0;right:0;bottom:0;border-radius:18px 18px 0 0;padding:16px 18px;grid-template-columns:62px 1fr;gap:4px 10px}.atlas .about>div:first-child{grid-column:1/-1;margin-bottom:4px}.atlas .about>div:not(:first-child){display:contents}
+.atlas .tip{left:0!important;right:0;width:auto;max-width:none;overflow-y:auto;overscroll-behavior:contain;border-width:1px 0 0;border-radius:18px 18px 0 0;padding:16px 18px;z-index:6}.atlas .tip[style*="top: 0"]{border-width:0 0 1px;border-radius:0 0 18px 18px}}
+/* A phone held sideways: the farms on the left, what they need on the right, the trees between them. */
+@container(max-height:430px){.atlas.in .farms{display:none}.atlas:not(.in) .farms{display:grid}.atlas .plan .top p,.atlas .plan .top dl,.atlas .about p{display:none}.atlas .plan{width:min(300px,39%);padding-top:12px}.atlas .tools button{padding:8px 11px}.atlas .set .step{width:38px}.atlas h2{font-size:17px}
+.atlas .about{left:auto;top:16px;width:min(236px,30%);padding:12px 16px;grid-template-columns:1fr;align-content:start;gap:6px;font-size:13.5px;overflow-y:auto}.atlas .tag{background:none!important;padding:0 3px;font-size:12px;min-height:16px;line-height:1.2;font-weight:700}.atlas .tag.own{color:var(--gold)}}
+@container(max-width:379px){.atlas .tools button{padding:8px 9px;font-size:14px}.atlas .tag{font-size:12px;padding:2px 3px}}
+@media(prefers-reduced-motion:reduce){.atlas .plan,.atlas .tag{transition:none}}
+@container(max-width:759px) and (max-height:430px){.atlas .tag{font-size:11px;padding:0 1px}}

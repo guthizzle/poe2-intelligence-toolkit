@@ -18,7 +18,7 @@ WAIT = 45             # seconds one call waits; clients give up at about 60
 GIVEN_UP = 900        # seconds after which a run that never said how it ended counts as broken off
 SHOWN = 1500          # characters of the command's own words passed on
 KINDS = ["items", "uniques", "ascendancies", "passives", "tree_changes", "gems", "trade_names", "monsters", "keywords", "areas", "atlas",
-         "constants", "achievements", "wombgift_rates", "all", "prices", "weights", "wombgift_tree", "listings", "snapshot_meta"]
+         "constants", "achievements", "wombgift_rates", "all", "prices", "weights", "wombgift_tree", "atlas_tree", "listings", "snapshot_meta"]
 END = "EXIT "
 
 
@@ -63,7 +63,7 @@ TOOLS = [Tool(
     "fetch_data",
     "Fetch or refresh one kind of game data or prices in this copy, whenever you need it. Use it when another tool says data is missing, or "
     "when saved prices are old. Kind list (the default) changes nothing: it shows every kind, whether it is here and where it comes from. "
-    "snapshot_meta saves today's prices and says how to add the ladder. weights reads poe2db, about two minutes. wombgift_tree reads the newest client. listings only reports: "
+    "snapshot_meta saves today's prices and says how to add the ladder. weights reads poe2db, about two minutes. wombgift_tree and atlas_tree read the newest client. listings only reports: "
     "this never searches the trade site. A fuller table that is already here is kept.",
     {"type": "object", "additionalProperties": False, "required": [], "properties": {
         "kind": {"type": "string", "description": "what to fetch", "enum": ["list", *KINDS], "default": "list"},

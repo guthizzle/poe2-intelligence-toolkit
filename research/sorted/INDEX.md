@@ -167,3 +167,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0604 | [crafting_methods.md](crafting_methods.md) | crafting | R-0716 | curated | Ways to clear a missed reveal, sure lord omen results, block-and-mark, three locks, low-level upgrades. |
 | S-0605 | [endgame_genesis-tree-tables.md](endgame_genesis-tree-tables.md) | endgame | R-0717, R-0709 | curated | Shares of each catalyst among 4,345 logged births and of each refined one among 567. |
 | S-0606 | [endgame_temple-crystal-runs.md](endgame_temple-crystal-runs.md) | endgame | R-0718 | curated | Kill the circle for one crystal, three a map with three tablets, area level carries over, one 20 div session. |
+| S-0607 | [endgame_atlas-tree-counts.md](endgame_atlas-tree-counts.md) | endgame | R-0719 | curated | Core 75 nodes for 75 points; league trees 24 to 36; an order for each farm in farms.json; Delirium's Ancient trap. |

@@ -22,6 +22,7 @@ VIEWS = {
                "craft-planner/app/proof.js", "craft-planner/app/recipe.js", "craft-planner/app/recipe.css"],
     "builds": ["builds-page/page/tree.js", "builds-page/page/builds.js", "builds-page/page/builds.css"],
     "wombgifts": ["wombgift-planner/app/womb-engine.js", "wombgift-planner/app/womb-map.js", "wombgift-planner/app/womb.js", "wombgift-planner/app/womb.css"],
+    "atlas": ["atlas-trees/app/atlas.js", "atlas-trees/app/atlas.css"],
     "data": ["database-viewer/page/data.js", "database-viewer/page/data.css"],
 }
 
@@ -32,12 +33,15 @@ def gather(folder: Path, without=()) -> list[Path]:
     out = []
     for name in [*SHELL, *(f for v, files in VIEWS.items() if v not in without for f in files)]:
         out.append(Path(shutil.copy(ROOT / name, folder / Path(name).name)))
-    if "builds" not in without:  # the passive tree's art isn't in Git: tools/tree_art.py makes it
-        art = sorted((paths.private("app") / "tree").glob("*_*"))
-        (folder / "tree").mkdir(exist_ok=True)
-        out += [Path(shutil.copy(f, folder / "tree" / f.name)) for f in art]
+    # Art made from the game's files isn't in Git: a tool puts it in the private folder.
+    for view, kept, wanted, tool in (("builds", "tree", "*_*", "tree_art.py"), ("atlas", "atlas", "*.*", "atlas_trees.py page, then art")):
+        if view in without:
+            continue
+        art = sorted((paths.private("app") / kept).glob(wanted))
+        (folder / kept).mkdir(exist_ok=True)
+        out += [Path(shutil.copy(f, folder / kept / f.name)) for f in art]
         if not art:
-            print("note: no tree art here, so the Tree tab stays empty: python tools/tree_art.py", file=sys.stderr)
+            print(f"note: no art for {view} here, so its tree stays empty: python tools/{tool}", file=sys.stderr)
     page = folder / "index.html"
     text = page.read_text(encoding="utf-8")
     for name in left_out:

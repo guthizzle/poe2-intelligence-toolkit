@@ -33,6 +33,7 @@ BUILD = {
     "achievements-1_0": "get.py achievements --replace",
     "ascendancies": "ascendancy_build.py",
     "atlas-passives-1_0": "get.py atlas --replace",
+    "atlas-tree": "get.py atlas_tree",
     "game-constants-1_0": "get.py constants --replace",
     "item-bases": "item_catalogue_build.py <repoe jsonl> <poe2db jsonl> --weights <later poe2db jsonl>",
     "item-mods": "item_catalogue_build.py <repoe jsonl> <poe2db jsonl> --weights <later poe2db jsonl>",

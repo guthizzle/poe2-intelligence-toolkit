@@ -1,0 +1,276 @@
+[
+ {
+  "id": "temple",
+  "name": "Vaal crystals and temple",
+  "short": "Temple",
+  "why": "Six crystals open Atziri’s Temple, where the money is.",
+  "tablets": "3 Temple Tablets, any rolls. A 4th in cities.",
+  "maps": "Tier 15, no modifiers needed.",
+  "master": "Any",
+  "plans": [
+   {
+    "tree": "Incursion",
+    "goals": [
+     "Expanded Designs",
+     "Training and Preparation",
+     "Transcendent Progress",
+     "Stolen Authority",
+     "Atziri's Assets",
+     "Riches of the Empire",
+     "The Lost Architect",
+     "Power Relays",
+     "Xipocado's Machinations",
+     "Royal Prerogative"
+    ],
+    "pick": {
+     "Atziri's Assets": "Wealth"
+    },
+    "basis": "Order from a temple farmer's guide for 1.0.1. The beacon nodes come last."
+   },
+   {
+    "tree": "Core",
+    "goals": [
+     "Seasonal Blessing",
+     "Divined Blessing",
+     "Eons of Contamination",
+     "Light of the Draíocht",
+     "Eons of Escalation",
+     "Eons of Domination",
+     "Grass Adept",
+     "Adaptive Biology",
+     "Nemesis Rising",
+     "Mutating Monsters",
+     "The Journey Ahead",
+     "Evolving Throngs",
+     "Overlord's Influence",
+     "Healing the Land",
+     "Civil Turmoil",
+     "History of the Precursors",
+     "History of the Vaal",
+     "Environment of the Exceptional",
+     "Matriarch's Power",
+     "Divine Power",
+     "Patriarch's Power"
+    ],
+    "pick": {
+     "Divined Blessing": "Seeking Shrine",
+     "Unseen Rivers": null,
+     "Well-equipped Opponents": null,
+     "Craftsman's Creed": null,
+     "Essence Dowsing": "Enhancement",
+     "Blood on the Stones": "Bosses",
+     "On the Wind": "Speed",
+     "The Journey Ahead": "Rarity",
+     "Nemesis Rising": "Rarity",
+     "Evolving Throngs": "Swarm",
+     "The Chosen Path": "Shrines",
+     "Crystalline Patterns": "Battle",
+     "Legendary Duels": "Renowned Jewelry",
+     "Fabled Showdown": "Favour the Villain",
+     "Overlord's Influence": "Shrine",
+     "Overlord's Domain": "Essence",
+     "Gift of the Cleansed": "Azmeri Spirits",
+     "Heart of Corruption": "Essences",
+     "Corrupted Lattices": "Duplication",
+     "Sacred Sap": "Purified",
+     "History of the Precursors": "Cartography",
+     "History of the Vaal": "Reign of the First Queen",
+     "History of the Ezomytes": "Eastern Phaaryl",
+     "History of the Faridun": "Mutewind Alliance",
+     "Grass Mastery": "Effectiveness",
+     "Water Mastery": "Currency",
+     "Mountain Mastery": "Tablets",
+     "Forest Mastery": "Rare Monsters",
+     "Swamp Mastery": "Pack Size",
+     "Desert Mastery": "Effectiveness"
+    },
+    "basis": "All 75 points take every node, so only the order matters. The order and the picks are our judgement from what the nodes say."
+   }
+  ]
+ },
+ {
+  "id": "breach",
+  "name": "Breach in tier 1 maps",
+  "short": "Breach",
+  "why": "Weak gear is enough. Sell the Wombgifts, but check their price first: they fell a lot.",
+  "tablets": "3 Breach Tablets with more Wombgifts.",
+  "maps": "Tier 1, open layouts.",
+  "master": "Jado",
+  "plans": [
+   {
+    "tree": "Breach",
+    "goals": [
+     "Breeding Program",
+     "Moment of Risk",
+     "Shape the Chains",
+     "Reality Wound",
+     "Frantic Invasion",
+     "Diverse Control",
+     "Growing Wealth",
+     "Exquisite Design"
+    ],
+    "pick": {
+     "Breeding Program": "Ornate Fruit",
+     "Shape the Chains": "Empower Rares",
+     "Tear Open the Rift": "Major Breach",
+     "Sole Purpose": "Destruction"
+    },
+    "basis": "Order partly from a Breach guide, partly our judgement: Wombgifts first, since they are what sells."
+   },
+   {
+    "tree": "Core",
+    "goals": [
+     "Light of the Draíocht",
+     "Eons of Escalation",
+     "Eons of Contamination",
+     "Grass Adept",
+     "Eons of Domination",
+     "Forest Adept",
+     "Adaptive Biology",
+     "Nemesis Rising",
+     "The Journey Ahead",
+     "Mutating Monsters",
+     "Evolving Throngs",
+     "Healing the Land",
+     "Environment of the Exceptional",
+     "Grass Mastery",
+     "Matriarch's Power",
+     "Divine Power",
+     "Patriarch's Power"
+    ],
+    "pick": {
+     "Divined Blessing": "Seeking Shrine",
+     "Unseen Rivers": null,
+     "Well-equipped Opponents": null,
+     "Craftsman's Creed": null,
+     "Essence Dowsing": "Enhancement",
+     "Blood on the Stones": "Bosses",
+     "On the Wind": "Speed",
+     "The Journey Ahead": "Effectiveness",
+     "Nemesis Rising": "Additional Rare Monster",
+     "Evolving Throngs": "Swarm",
+     "The Chosen Path": "Essences",
+     "Crystalline Patterns": "Battle",
+     "Legendary Duels": "Renowned Jewelry",
+     "Fabled Showdown": "Favour the Villain",
+     "Overlord's Influence": "Azmeri Spirit",
+     "Overlord's Domain": "Essence",
+     "Gift of the Cleansed": "Azmeri Spirits",
+     "Heart of Corruption": "Essences",
+     "Corrupted Lattices": "Duplication",
+     "Sacred Sap": "Purified",
+     "History of the Precursors": "Cartography",
+     "History of the Vaal": "Reign of the First Queen",
+     "History of the Ezomytes": "Eastern Phaaryl",
+     "History of the Faridun": "Mutewind Alliance",
+     "Grass Mastery": "Effectiveness",
+     "Water Mastery": "Currency",
+     "Mountain Mastery": "Tablets",
+     "Forest Mastery": "Rare Monsters",
+     "Swamp Mastery": "Pack Size",
+     "Desert Mastery": "Effectiveness"
+    },
+    "basis": "All 75 points take every node, so only the order matters. The order and the picks are our judgement from what the nodes say."
+   }
+  ]
+ },
+ {
+  "id": "fast",
+  "name": "Fast maps, Irradiated",
+  "short": "Fast maps",
+  "why": "Pure running, for the finished build.",
+  "tablets": "3 Irradiated: Effectiveness, then Rare Monsters.",
+  "maps": "Tier 15, 6 modifiers. Mountain maps for tablets to sell.",
+  "master": "Doryani",
+  "plans": [
+   {
+    "tree": "Core",
+    "goals": [
+     "Eons of Contamination",
+     "Divined Blessing",
+     "Light of the Draíocht",
+     "Eons of Escalation",
+     "Eons of Domination",
+     "Mountain Adept",
+     "Forest Adept",
+     "Adaptive Biology",
+     "Nemesis Rising",
+     "The Journey Ahead",
+     "Mutating Monsters",
+     "Evolving Throngs",
+     "Curious Spirits",
+     "Healing the Land",
+     "Environment of the Exceptional",
+     "Mountain Mastery",
+     "Matriarch's Power",
+     "Divine Power",
+     "Patriarch's Power"
+    ],
+    "pick": {
+     "Divined Blessing": "Seeking Shrine",
+     "Unseen Rivers": null,
+     "Well-equipped Opponents": null,
+     "Craftsman's Creed": null,
+     "Essence Dowsing": "Enhancement",
+     "Blood on the Stones": "Guardians",
+     "On the Wind": "Speed",
+     "The Journey Ahead": "Effectiveness",
+     "Nemesis Rising": "Effectiveness",
+     "Evolving Throngs": "Swarm",
+     "The Chosen Path": "Shrines",
+     "Crystalline Patterns": "Battle",
+     "Legendary Duels": "Renowned Jewelry",
+     "Fabled Showdown": "Favour the Villain",
+     "Overlord's Influence": "Shrine",
+     "Overlord's Domain": "Essence",
+     "Gift of the Cleansed": "Azmeri Spirits",
+     "Heart of Corruption": "Essences",
+     "Corrupted Lattices": "Duplication",
+     "Sacred Sap": "Purified",
+     "History of the Precursors": "Cartography",
+     "History of the Vaal": "Reign of the First Queen",
+     "History of the Ezomytes": "Eastern Phaaryl",
+     "History of the Faridun": "Mutewind Alliance",
+     "Grass Mastery": "Effectiveness",
+     "Water Mastery": "Currency",
+     "Mountain Mastery": "Tablets",
+     "Forest Mastery": "Rare Monsters",
+     "Swamp Mastery": "Pack Size",
+     "Desert Mastery": "Effectiveness"
+    },
+    "basis": "All 75 points take every node, so only the order matters. The order and the picks are our judgement from what the nodes say."
+   }
+  ]
+ },
+ {
+  "id": "delirium",
+  "name": "Delirium add-on",
+  "short": "Delirium",
+  "why": "Goes on top of another farm.",
+  "tablets": "1 Delirium Tablet with splinter stack size, plus 2 of the other farm.",
+  "maps": "Tier 11 or higher, or no splinters drop.",
+  "master": "Same as the other farm",
+  "plans": [
+   {
+    "tree": "Delirium",
+    "goals": [
+     "The mirrors... the mirrors!",
+     "There's nowhere to hide...",
+     "Is this about me... or you?",
+     "Come on! Face me!",
+     "You can't just wake up from this one.",
+     "I see your true nature now!",
+     "Is that the best you've got?!"
+    ],
+    "skip": [
+     "I know your childhood fears..."
+    ],
+    "pick": {
+     "Recurring Nightmares": "Always the Same."
+    },
+    "basis": "Order partly from a Delirium guide, partly our judgement: what leads to splinters first.",
+    "skip_why": "It turns emotions into Ancient ones, and those sell for far less."
+   }
+  ]
+ }
+]

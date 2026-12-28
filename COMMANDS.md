@@ -11,6 +11,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_item_mods`: which modifiers an item base can roll, and the odds
 - `get_wombgift_rates`: what a wombgift costs and what comes out of it, with how sure each number is
 - `get_wombgift_tree`: every Genesis Tree node of a gift, what it does and what it is linked to
+- `get_atlas_tree`: every node of an atlas tree, its options and what opens it
 - `filter_uniques`: uniques by slot, level, mechanic or wording
 - `get_mechanics`: how a game mechanic works
 - `get_item_value`: what a rare is worth, with every factor behind the price
@@ -99,6 +100,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page
 - `owner_tests.py`: the in-game tests waiting for you on your app's Tests tab, and their results
 - `sold.py`: what your rares really sold for
+- `atlas_trees.py`: which atlas points to take first for each farm, and the data behind the Atlas tab
 - `wombgifts.py`: today's prices for the Wombgifts tab, and which Genesis Tree pays best
 - `database_page.py`: fills the Database section of your app with every table; runs by itself after a job
 - `trade_link.py`: a trade site link for one item

@@ -169,16 +169,22 @@ def fetch(url: str) -> str:
         return r.read().decode("utf-8")
 
 
-def client_graph(tmp: Path) -> tuple[bytes, str]:
-    """The tree's file from the newest client, and that client's patch."""
+def client_files(tmp: Path, files: list[str]) -> str:
+    """Put files of the newest client in `tmp`, each under its last name, and say which patch they are from."""
     if not (shutil.which("npm") and shutil.which("node")):
         raise SystemExit("this needs Node.js (node and npm) to open the client's files: https://nodejs.org")
     patch = fetch(NEWEST).strip()
     for command in ([shutil.which("npm"), "install", "--ignore-scripts", "--silent", "pathofexile-dat"],
-                    [shutil.which("node"), str(ROOT / "tools" / "client_files.mjs"), patch, str(tmp), GRAPH]):
+                    [shutil.which("node"), str(ROOT / "tools" / "client_files.mjs"), patch, str(tmp), *files]):
         done = subprocess.run(command, cwd=tmp, capture_output=True, encoding="utf-8", errors="replace")
         if done.returncode:
             raise SystemExit(f"{Path(command[0]).stem} failed: {(done.stderr or done.stdout).strip()[-600:]}")
+    return patch
+
+
+def client_graph(tmp: Path) -> tuple[bytes, str]:
+    """The tree's file from the newest client, and that client's patch."""
+    patch = client_files(tmp, [GRAPH])
     return (tmp / GRAPH.rpartition("/")[2]).read_bytes(), patch
 
 

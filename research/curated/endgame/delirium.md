@@ -6,9 +6,9 @@ domain: endgame
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0239, S-0240, S-0241]
-updated: 2026-12-21
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0239, S-0240, S-0241, S-0607]
+updated: 2026-12-28
+reviewed: pending
 ---
 
 ## In short
@@ -54,10 +54,10 @@ Client constants: fog starts at 10, base max depth 100 before modifiers, Simulac
 - Pinnacle key **Raven's Reflection**, used at the Mirror in the Withered Willow
   (endgame/pinnacle-bosses). Tree points: maps near the Withered Willow + 3 per pinnacle kill.
 
-## Atlas tree (37 nodes)
+## Atlas tree (31 points)
 
-Boss-related: I'm not afraid of you! (Delirium encounter bosses +50% life, +100% splinters),
-Come on! Face me! (+25% boss chance). Rewards: 18 small Grand Mirror chance nodes, emotion
+Boss-related: Come on! Face me! (+25% boss chance); "I'm not afraid of you!" is not in the 1.0.1 tree. Leave out
+"I know your childhood fears…": it turns 20% of Liquid Emotions into cheap Ancient ones [S-0607]. Rewards: 16 small Grand Mirror chance nodes, emotion
 drops, Simulacrum splinters. Are you sure you want to do that? no longer doubles tablet effect
 (removed 0.5.3; now a Delirium Mirror in Grand Mirror maps) [S-0241].
 

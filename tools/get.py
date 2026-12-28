@@ -11,6 +11,7 @@
   python tools/get.py weights              real modifier weights from poe2db into the item tables. One page a second, about two
                                            minutes. Never part of setup or of "all"
   python tools/get.py wombgift_tree        the Genesis Tree's nodes and links from the newest client. Needs Node.js; again after a patch
+  python tools/get.py atlas_tree           the atlas trees as the game draws them: nodes, links, options, what opens a node. The same way
   python tools/get.py listings             what the guarded trade search may do right now, and the listings already saved. It never searches
   python tools/get.py snapshot_meta        a dated snapshot of the meta: prices by itself, the ladder from a file you captured
         [--ladder <date>_poeninja-meta.jsonl] [--tree <date>_poeninja-tree.jsonl]
@@ -292,6 +293,15 @@ def get_wombgift_tree() -> str:
         raise Failed(str(e)) from None
 
 
+def get_atlas_tree() -> str:
+    """The atlas trees' nodes, links and options, from the newest client."""
+    import atlas_trees
+    try:
+        return atlas_trees.build_tree()
+    except SystemExit as e:
+        raise Failed(str(e)) from None
+
+
 def get_listings() -> str:
     """Whether a live search is allowed now, and what is saved. Reads only: a search is a booked visit (governance/trade-access.md)."""
     done = subprocess.run([sys.executable, str(ROOT / "tools" / "trade_service.py"), "status"], capture_output=True, encoding="utf-8", errors="replace")
@@ -326,6 +336,7 @@ OTHERS = {
     "prices": ("prices of currency, materials and uniques", "poe.ninja's economy API and the official exchange feed"),
     "weights": ("real modifier weights, added to the item tables", "poe2db.tw, only when you ask"),
     "wombgift_tree": ("the Genesis Tree: every node, its effects and links", "the newest client and poe2db.tw, only when you ask"),
+    "atlas_tree": ("the atlas trees as the game draws them: every node, its links, options and what opens it", "the newest client and poe2db.tw, only when you ask"),
     "listings": ("rare items on the trade site", "the guarded trade search: off until the owner turns it on; never run from here"),
     "snapshot_meta": ("a dated snapshot of the meta", "prices by itself; the ladder from a capture made in a browser"),
 }
@@ -339,7 +350,8 @@ def status() -> list[dict]:
     for n, (about, source) in OTHERS.items():
         have = {"prices": newest or "missing", "snapshot_meta": max((p.name for p in (datasets.DATA / "ladder").glob("20*") if p.is_dir()), default="no ladder"),
                 "weights": "in the item tables" if any("poe2db" in s for s in datasets.read(datasets.DATA / "item-mods").get("built_from", [])) else "missing",
-                "wombgift_tree": "here" if (datasets.DATA / "wombgift-tree" / "nodes.jsonl").exists() else "missing"}.get(n, "ask")
+                "wombgift_tree": "here" if (datasets.DATA / "wombgift-tree" / "nodes.jsonl").exists() else "missing",
+                "atlas_tree": "here" if (datasets.DATA / "atlas-tree" / "nodes.jsonl").exists() else "missing"}.get(n, "ask")
         out.append({"name": n, "holds": about, "state": have, "source": source})
     return out
 
@@ -391,7 +403,7 @@ def run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
     bad = fetch_all(names, a.again, a.replace)
     for n in (n for n in OTHERS if n in a.names):
         try:
-            print({"prices": get_prices, "weights": lambda: get_weights(a.replace), "wombgift_tree": get_wombgift_tree, "listings": get_listings,
+            print({"prices": get_prices, "weights": lambda: get_weights(a.replace), "wombgift_tree": get_wombgift_tree, "atlas_tree": get_atlas_tree, "listings": get_listings,
                    "snapshot_meta": lambda: snapshot_meta(a.ladder, a.tree)}[n](), flush=True)
         except Failed as e:
             bad += 1

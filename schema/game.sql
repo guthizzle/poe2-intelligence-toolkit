@@ -493,3 +493,39 @@ CREATE TABLE "wombgift_link" (
   "to_id" TEXT NOT NULL REFERENCES wombgift_node(id),
   PRIMARY KEY ("node_id", "to_id")
 );
+
+-- The atlas trees as the game draws them: every node of the main tree and the six league trees, with the game's own words, what opens it
+-- and where it stands. tree: Core, Incursion (the Temple), Breach, Delirium, Ritual, Abyss, Expedition. Tool get_atlas_tree reads it.
+-- Filled by: get_atlas_tree
+CREATE TABLE "atlas_node" (
+  "id" TEXT PRIMARY KEY,
+  "tree" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
+  "kind" TEXT NOT NULL,
+  "free" INTEGER NOT NULL,
+  "needs" TEXT NOT NULL,
+  "x" INTEGER NOT NULL,
+  "y" INTEGER NOT NULL,
+  "icon" TEXT,
+  "text" TEXT NOT NULL,
+  "source_id" INTEGER REFERENCES source(id),
+  "record" TEXT
+);
+
+-- What can be picked on a node that offers a choice, in the game's order.
+-- Filled by: get_atlas_tree
+CREATE TABLE "atlas_option" (
+  "node_id" TEXT NOT NULL REFERENCES atlas_node(id),
+  "place" INTEGER NOT NULL,
+  "name" TEXT NOT NULL,
+  "text" TEXT NOT NULL,
+  PRIMARY KEY ("node_id", "place")
+);
+
+-- Which nodes are joined. Each link stands under both of its nodes.
+-- Filled by: get_atlas_tree
+CREATE TABLE "atlas_link" (
+  "node_id" TEXT NOT NULL REFERENCES atlas_node(id),
+  "to_id" TEXT NOT NULL REFERENCES atlas_node(id),
+  PRIMARY KEY ("node_id", "to_id")
+);

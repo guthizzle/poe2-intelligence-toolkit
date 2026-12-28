@@ -12,6 +12,7 @@
    "passive": {"title": "Passives", "name": "name", "sub": "text", "show": ["name", "kind", "ascendancy", "text", "anoint"]},
    "passive_change": {"title": "Passive changes", "name": "name_new", "or": "name_old", "sub": "what_changed", "value": "change", "show": ["name_new", "name_old", "change", "what_changed", "text_old", "text_new"]},
    "atlas_passive": {"title": "Atlas passives", "name": "name", "sub": "stats", "show": ["name", "tree", "kind", "stats"]},
+   "atlas_node": {"title": "Atlas trees", "about": "Every node of the atlas trees as the game draws them.", "name": "name", "sub": "text", "value": "tree", "lines": "atlas_option.name", "show": ["name", "tree", "kind", "text", "needs"]},
    "wombgift_node": {"title": "Genesis Tree", "about": "What each Genesis Tree node does.", "name": "name", "sub": "text", "value": "gift", "show": ["name", "gift", "kind", "text"]},
    "wombgift_rate": {"title": "Wombgift rates", "about": "What a wombgift costs and gives, and how sure each number is.", "name": "kind", "sub": "item", "value": "value", "show": ["kind", "gift", "item", "level", "value", "evidence", "basis"]}}},
   {"name": "World", "tables": {
@@ -64,6 +65,8 @@
    "area_link": {"title": "Area connections", "name": "area", "sub": "to", "join": "left join area a on a.id = t.area_id left join area b on b.id = t.to_id", "add": {"area": "a.name", "to": "b.name"}, "show": ["area", "to"]},
    "wombgift_effect": {"title": "Genesis Tree effects", "name": "stat", "sub": "node_id", "value": "value"},
    "wombgift_link": {"title": "Genesis Tree links", "name": "node_id", "sub": "to_id"},
+   "atlas_option": {"title": "Atlas options", "name": "name", "sub": "text", "value": "node", "join": "left join atlas_node n on n.id = t.node_id", "add": {"node": "n.name"}, "show": ["node", "name", "text"]},
+   "atlas_link": {"title": "Atlas links", "name": "node_id", "sub": "to_id"},
    "trade_stat": {"title": "Trade site modifiers", "name": "text", "sub": "id", "value": "kinds"},
    "trade_item": {"title": "Trade site items", "name": "type", "sub": "unique_name", "value": "group_name"},
    "trade_filter": {"title": "Trade site filters", "name": "text", "or": "id", "sub": "group_name"},

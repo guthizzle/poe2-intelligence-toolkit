@@ -1,26 +1,36 @@
 ---
 id: endgame/atlas-tree
 title: The 1.0 atlas passive tree, league trees and atlas masters
-summary: 1.0 core atlas tree (75 points), multi-choice difficulty nodes, league trees, atlas masters, juicer picks.
+summary: 75 points take the whole core tree, so farms differ in order and options; league trees, conditions, masters, no import.
 domain: endgame
-game_version: 1.0.0
+game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0235, S-0239, S-0240, S-0241]
-updated: 2026-12-21
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0235, S-0239, S-0240, S-0241, S-0607]
+updated: 2026-12-28
+reviewed: pending
 ---
 
 ## In short
 
-The 1.0 **core atlas tree** has 178 client nodes in three Fortress sections (White, Yellow, Red)
-plus five unique-map nodes; **75 points** fill it, so in practice you take everything you want
-[S-0235]. Difficulty was moved into **multi-choice nodes** (pick one option, switch freely): the
+The 1.0 **core atlas tree** draws 75 nodes that cost a point, in three Fortress sections (White, Yellow, Red),
+plus five free unique-map nodes; **75 points** take them all [S-0607]. So two farms' core trees differ only in the
+**order** and in the **options** picked. Difficulty was moved into **multi-choice nodes** (pick one option, switch freely): the
 juice choices are The Journey Ahead: Effectiveness (+25% monster Effectiveness), Nemesis Rising,
 Evolving Throngs and Blood on the Stones [S-0240]. Each league mechanic has its **own tree**
 (points from maps near its hub and 3 per pinnacle kill) [S-0235] [S-0241]. On top sit the
 **atlas masters** (Doryani, Hilda, Jado), one option per tier, which hold the biggest boss
-scalers [S-0240]. Full node dump: R-0271's `.tsv` (grep a name; don't read it whole).
+scalers [S-0240]. Every node with its text, options and links: `python tools/ask.py get_atlas_tree Main` (or Temple, Breach...).
+
+## What to take first
+
+`python tools/atlas_trees.py plan` prints an order, the options, tablets and maps for each farm (temple, Breach, fast Irradiated maps, a Delirium
+add-on). The Temple order follows a guide; the Breach and Delirium ones partly; the core orders are our own judgement from the node texts, since nobody has
+published a measured one. **The game can't import an atlas tree**: a `.build` file has no field for it [S-0607], so points are taken by hand.
+
+What has to be done before a core node opens [S-0607]: nothing for 28; the Eastern or Western Gateway for 15 (The Journey Ahead, Nemesis Rising and
+Evolving Throngs among them); the Burning Monolith for 27; an Enigma Chamber, a Hall or the Fortress boss for the last ones. A small character therefore
+fills the 28 open nodes first.
 
 ## Core tree: what each part does
 
@@ -63,12 +73,13 @@ One option per tier (1-4) from one master [S-0240]:
 
 ## League trees
 
-Delirium 37 nodes, Breach 43, Ritual 42, Abyss 47, Expedition 42, Incursion (Temple) 42. What
+Points that take a whole tree: Temple 36, Ritual 36, Abyss 35, Breach 32, Delirium 31, Expedition 24 [S-0607]. What
 each does is on the mechanic's page: endgame/delirium, endgame/breach, endgame/ritual,
 endgame/abyss, endgame/expedition, endgame/temple [S-0241]. Nodes that make monsters stronger:
 Breach Shape the Chains (rares +30% Effectiveness), Ritual Invigorated Sacrifices: Attrition
-(+20% tankiness per revive), Abyss Lord of the Pit: Agitation (+10% Effectiveness per pit),
-Delirium I'm not afraid of you! (Delirium bosses +50% life).
+(+20% tankiness per revive), Abyss Lord of the Pit: Agitation (+10% Effectiveness per pit).
+Leave out Delirium's "I know your childhood fears…": it turns 20% of Liquid Emotions into Ancient ones, 0.135 div each on 28 December
+against 3.94 div for the dearest Concentrated one [S-0607]. Options picked on the Delirium tree are said to be final (one guide) [S-0607].
 
 ## What juicers take
 
@@ -81,6 +92,7 @@ tablets. The full-juice boss model takes these (endgame/juiced-map-boss).
 
 ## Pitfalls
 
+- "I'm not afraid of you!" (Delirium bosses +50% life) is a leftover row, not a node of the 1.0.1 tree [S-0607].
 - About 1,570 pre-1.0 `Atlas*` rows are still in the client; use only the section rows in the
   R-0271 dump [S-0235].
 - Guides naming "Reverse Transcription" or "Partial Translation" as the rare-tablet nodes are

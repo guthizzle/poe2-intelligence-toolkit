@@ -31,6 +31,7 @@ local/tables.json
 /data/prices/*
 /data/wombgift-rates/*
 /data/wombgift-tree/*
+/data/atlas-tree/*
 !/data/*/README.md
 !/data/skill-gems-1_0/lineage-levels.tsv
 

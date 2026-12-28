@@ -66,9 +66,9 @@ const ctx = { read, watch, db, go, href, toast, copy, title: t => { $("title").t
 
 // --- what can be opened ---
 const page = id => menu.pages.find(p => p.id === id);
-const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["wombgifts", "Wombgifts", "tree"], ["tests", "Tests", "flask"], ["guides", "Guides", "book"], ["data", "Database", "data"]];
+const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["wombgifts", "Wombgifts", "tree"], ["atlas", "Atlas", "map"], ["tests", "Tests", "flask"], ["guides", "Guides", "book"], ["data", "Database", "data"]];
 const FEW = 4; // so many sections stand in a phone's bottom bar; the others are behind its More button
-const there = id => Views[id] || !["listings", "wombgifts", "data"].includes(id); // Listings is inside the craft page until it has a view here
+const there = id => Views[id] || !["listings", "wombgifts", "atlas", "data"].includes(id); // Listings is inside the craft page until it has a view here
 const tile = p => `<article class="card tile">${icon(p.icon)}<a href="${href("guide", p.id)}">${esc(p.title)}</a><button class="btn icon" data-pin="${esc(p.id)}" aria-pressed="${prefs.pins.includes(p.id)}" aria-label="Pin ${esc(p.title)}" title="Pin to the menu">${icon("pin")}</button><p>${esc(p.blurb)}<small>${p.updated ? "Updated " + esc(day(p.updated)) : ""}${p.note ? `. ${esc(p.note)}` : ""}</small></p></article>`;
 
 Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null }; let lost = false;
