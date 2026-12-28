@@ -76,4 +76,4 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
 - The app reads files as the owner, after they allowed it once.
 - An artifact shown live needs the owner's own access, and can fall back to a link.
 
-After a change here or in a view: run the test, then `python projects/app/gather.py <folder>` puts the app's and the views' files in one folder, each at the path it is served at. Publish them over the same artifact.
+After a change here or in a view: run the test, then `python projects/app/gather.py <folder>` puts the app's and the views' files in one folder, each at the path it is served at. Publish them over the same artifact. Take `index.html` from there too, never from a copy of your own: its `claude-artifacts-manifest` line is what lets the installed app ask for access, and `gather.py` stops when it is gone.

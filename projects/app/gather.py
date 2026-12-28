@@ -7,6 +7,7 @@
 Prints one line per file: the name to publish it under and its path.
 """
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -50,6 +51,8 @@ def gather(folder: Path, without=()) -> list[Path]:
             print(f"note: no art for {view} here, so it stays without pictures: python tools/{tool}", file=sys.stderr)
     page = folder / "index.html"
     text = page.read_text(encoding="utf-8")
+    if "record" not in without and not re.search(r'id="claude-artifacts-manifest">[^<]*"full-access"', text):
+        sys.exit('index.html lost its claude-artifacts-manifest line with "full-access": without it the installed app can never ask for access, and the recorder fails')
     for name in left_out:
         text = text.replace(f'<script src="{name}"></script>', "").replace(f'<link rel="stylesheet" href="{name}">', "")
     page.write_text(text, encoding="utf-8")
