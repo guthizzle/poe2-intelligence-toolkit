@@ -103,7 +103,7 @@ A craft with more than one item left to make covers the whole batch on one card 
 page of one item. Every item is a run of its own, so all of the above holds for each of them.
 
 - Start: each item is shown once, in any order. It starts by itself when all are there, or with fewer on a press; one shown later joins in.
-- The card is about the items furthest behind, and stays until the last of them is entered. The small numbers on the track say how many wait at each step.
+- The card is about the items furthest behind, and stays until the last of them is entered. A line under the track says how many items are at each step, and those steps are tinted.
 - A step that ends the same way for every item is one press for all, or for some of them. Otherwise each item has a row: paste it, or press what came of it.
   Where the items differ (the line to mark, sockets, a rune that can stay), the row says so.
 - A copied item finds its row by its own name once it is rare, before that by the lines that were read from it, less what the step takes away (`fits`). Lines entered
