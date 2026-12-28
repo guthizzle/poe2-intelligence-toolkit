@@ -37,10 +37,11 @@
 .campaign .tip header{--e:32px;height:42px;display:grid;place-content:center;font-weight:700;font-size:18px;line-height:1.2;padding-inline:calc(var(--e) + 4px);background:var(--l) left/auto 100% no-repeat,var(--rr) right/auto 100% no-repeat,var(--m) center/auto 100% repeat-x}
 .campaign .tip.two header{height:62px;--e:50px}.campaign .tip header span{font-weight:600;font-size:16px}
 .campaign .tip .body{padding:8px 16px 12px;display:grid;gap:5px}.campaign .tip p{margin:0;max-width:none}.campaign .tip .mod{color:#8c8cff}.campaign .tip .bad{color:#e05a4a}.campaign .tip em{color:#b5783f}.campaign .tip hr{width:80%;border:0;height:1px;background:linear-gradient(90deg,#0000,#8a7a55,#0000);margin:3px auto}
-.campaign .tip .plan{background:#1d1e22;color:#f3f3f1;padding:9px 16px;text-align:start;display:grid;gap:3px}.campaign .tip .plan .row{margin-top:6px}
+.campaign .tip .plan{background:#1d1e22;color:#f3f3f1;padding:9px 16px;text-align:start;display:grid;gap:3px}.campaign .tip .plan .row{margin-top:6px;display:flex;align-items:center;gap:8px}
 .campaign .tip.r-unique header{color:#e08a4c}.campaign .tip.r-rare header{color:#f2e676}.campaign .tip.r-magic header{color:#a3a3ff}.campaign .tip.r-normal header{color:#e8e8e8}.campaign .tip.r-gem header{color:#2fb8a8}.campaign .tip.r-currency header{color:#c9b48a}
 .campaign .which{display:none}
 @media(max-width:859px){.campaign .pair{grid-template-columns:minmax(0,560px)}.campaign .which{display:flex}.campaign .which button{flex:1}.campaign[data-on=stash] :is(.bag,.skills,.want),.campaign[data-on=bag] .stash{display:none}.campaign .pair>:is(.stash,.bag,.want){grid-area:auto}
 .campaign .bar .seg:not(.which){width:100%}.campaign .bar .seg button{flex:1}.campaign .start{width:100%}.campaign .bar .says{flex:1 1 0}.campaign .bar:has(.walk) .says{justify-content:flex-start;min-height:112px}.campaign .bar{align-items:flex-start}.campaign .walk .btn{padding-inline:12px}.campaign .says b{font-size:17px}
 .campaign .tip.held{left:8px!important;right:8px;top:auto!important;bottom:calc(var(--bottom) + 8px);width:auto;max-height:calc(100dvh - var(--top) - var(--bottom) - 16px);overflow-y:auto}}
 .campaign .tip.held{pointer-events:auto}.campaign .tip .shut{position:absolute;right:0;top:0;min-height:42px;width:42px;padding:0;background:none;color:inherit;font-size:20px;display:none}.campaign .tip.held .shut{display:block}
+@media (max-width:559px){.campaign .want .line .btn:has(+ a){display:none}}
