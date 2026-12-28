@@ -4,13 +4,14 @@
 
 | Tool | For | Can't |
 |---|---|---|
-| `python tools/exchange_feed.py now "<item>"` | What currency and materials really sold for, from the official feed | Never rares or uniques; `check "<item>" "1.4 div"`: does it trade at that price? |
+| `python tools/exchange_feed.py now "<item>"` | What currency and materials sold for (official feed) | Never rares or uniques; `check "<item>" "1.4 div"`: does it trade at that price? |
+| `python tools/flips.py` | Exchange flips | No live offers |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Labels each price exact, any roll or wide; the last two say nothing about a copy with particular rolls |
-| `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved, built and checked in about a minute | No trade search, so rare items and exact rolls stay as old as they were |
+| `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved and checked in a minute | No trade search, so rare items and exact rolls stay as old as they were |
 | `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none like it, and it says which. "To sell quickly" needs 10 of the owner's own gear sales. A copy without saved listings only guesses; about 20 of the item's own kind, one search, are enough to start. `test` measures it |
 | `python tools/listings.py find`, `value`, `trends` | The saved trade listings themselves, also those the owner browsed (`browsed.py show`) | Only what was searched before, and true matches only. `backtest` shows how far off its estimates are |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
-| `python tools/trade_service.py` | Books and counts every trade search, each a visit to the trade page in the owner's Chrome | Off unless its owner turned visits on (`governance/trade-access.md`) |
+| `python tools/trade_service.py` | Books and counts every trade search, a visit in the owner's Chrome each | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
 | `python tools/my_listings.py show\|item` | What the owner has for sale and asks, copied in game by them. `show --crafts`: what they made, its cost and what it sold for | As old as their last check. "unseen" and "check" aren't sold, and a cost is known only if they gave it. Look-alike items count as one |
 | `python tools/sold.py show` | What the owner's rares really sold for, beside what like ones asked then | Only their own sales, and only kinds of item that saved listings cover. No other seller's sales |

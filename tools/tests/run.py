@@ -59,6 +59,7 @@ SUITES = [
     ("sold items", "quick", "unittest", "tools/tests/test_sold.py"),
     ("another AI model", "quick", "unittest", "tools/tests/test_try_model.py"),
     ("exchange feed", "quick", "unittest", "tools/tests/test_exchange_feed.py"),
+    ("currency flips", "quick", "unittest", "tools/tests/test_flips.py"),
     ("trade service", "quick", "unittest", "tools/tests/test_trade.py"),
     ("trade browser", "browser", "unittest", "tools/tests/test_trade_browser.py"),
     ("listing add-on", "browser", "unittest", "tools/tests/test_listing_addon.py"),
