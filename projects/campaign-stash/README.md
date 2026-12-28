@@ -19,15 +19,24 @@ gems to socket. Everything has a place on the real grids, so the tab in the game
 
 | Data | Where | From |
 |---|---|---|
-| The run: items, gems, currency, levels | `kit.json` in the build's own private folder | Whoever plans the run. Nothing else says what to wear |
+| The run: items, gems, currency, levels | The records database: `setup`, `setup_act`, `setup_item`, `setup_item_line`, `setup_gem`, `setup_currency` (`schema/records.sql`) | Whoever plans the run, with `campaign_kit.py save`. Nothing else says what to wear |
 | Sizes, level needed, item and gem text | `data/item-bases`, `data/uniques`, `data/skill-gems-1_0` | `tools/campaign_kit.py` looks them up and stops at a name it can't find |
 | Stack sizes, item pictures | The pinned RePoE copy of the client's tables; poe2db's image host | The same tool, kept in `vendor/item-art/` |
-| What the page reads | `app/campaign/run.json` in the private folder, pictures included; `kits.json` beside it keeps the lists themselves, `setups.json` tells the builds page what exists | `python tools/campaign_kit.py page <kit.json>`. A new plan shows without publishing the app |
+| What the page reads | `app/campaign/run.json` in the private folder, pictures included; `setups.json` tells the builds page what exists. Made from the database, because a browser can't open one: never edit them | `save` and `drop` make them anew, and so does `campaign_kit.py page`. A new plan shows without publishing the app |
 | The empty panels | `app/campaign/art/` in the private folder, never in Git | `python tools/campaign_kit.py art`, from the newest client. Publish with the app |
 
 The owner's ticks are one document in the app's store, `prefs/campaign`: `have` (by item id, or kind, name and number of the copy for gems and currency), `setup`, `steps` (by setup), `mode`.
 
-## kit.json
+## Saving and changing a setup
+
+`python tools/campaign_kit.py save <list.json>` checks the list, saves it and makes the page anew. Write the list to a temporary file and delete it after. To change a
+saved setup: `show <setup> > <file>`, edit, `save`. A list replaces the setup's old one whole. Like every save it goes through one small file of its own in the private folder
+(`setups/`), from which each copy fills its database (decision 0031); nothing else reads or writes that file.
+Ask with SQL: `python tools/records.py sql "select name, level from setup_item where setup_id = '...' order by level"`.
+
+## The list
+
+It is JSON with these fields. `save` refuses any other, because the database would lose it.
 
 | Field | Meaning |
 |---|---|
