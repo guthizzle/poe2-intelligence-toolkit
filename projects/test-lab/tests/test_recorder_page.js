@@ -40,8 +40,7 @@ const fake = mode => {
           assert.equal(d.items[0].text, BOOTS); assert.ok(d.savedAt && d.why && d.asked); await says("1 item saved");
         } else { await press("Save"); await says("Claude can't see them yet"); }
       }
-      assert.deepEqual(errors, []); await ctx.close();
+      assert.deepEqual(errors, []); await ctx.close(); console.log("PASS " + { pc: "run, copy, remove, stop, carry on, reload and save", phone: "a phone shows the lists and no Run", offline: "a save without the store stays on the PC" }[mode]);
     }
-    console.log("ok: 3 scenarios");
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
