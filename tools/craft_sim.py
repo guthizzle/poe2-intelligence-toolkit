@@ -186,7 +186,8 @@ def problems(key: str, g: dict) -> list[str]:
             elif name not in names:
                 out.append(f"{said}: the simulator doesn't know {name!r}")
         out += [f"{said}: no omen is called {o!r}" for o in s.get("omens", []) if o not in names]
-        out += [f"{said} goes to {n.get('go')!r}, which isn't a step, again, next, new, done or stop" for n in s.get("next", []) if n.get("go", "next") not in {*ids, "again", "next", "new", "done", "stop"}]
+        ways = [*s.get("next", []), *s.get("leave", []), *([s["first"]] if "first" in s else []), *([{"go": s["past"]}] if "past" in s else [])]
+        out += [f"{said} goes to {n.get('go')!r}, which isn't a step, again, next, new, done or stop" for n in ways if n.get("go", "next") not in {*ids, "again", "next", "new", "done", "stop"}]
     return [f"{key}: {x}" for x in out]
 
 
@@ -198,6 +199,14 @@ DAMAGE = {"any": [{"side": "prefix", "is": t} for t in ("#% increased physical d
                                                         "adds # to # fire damage", "adds # to # cold damage", "adds # to # lightning damage")]
           + [{"side": "prefix", "has": "% increased physical damage / "}]}
 JUNK = {"side": "prefix", "not": DAMAGE}
+
+
+def weak(craft: dict) -> dict | None:
+    """The bone's lines that the craft marks and replaces before the last prefix, from its own `redo`: { physical, flat, elemental }, the least that is kept:
+    increased physical damage, and both numbers together for added physical and for added elemental damage. None when the craft doesn't say."""
+    least = craft.get("redo")
+    return least and {"made": "abyss", "not": {"any": [{"has": "% increased physical damage", "min": least["physical"]}, {"is": "adds # to # physical damage", "sum": least["flat"]},
+                                                        *({"is": f"adds # to # {kind} damage", "sum": least["elemental"]} for kind in ("fire", "cold", "lightning"))]}}
 
 
 def line_of(text: str) -> dict:
@@ -220,7 +229,7 @@ def weapon(craft: dict) -> dict | None:
     echoes, two = "Omen of Abyssal Echoes" in use, base["item_class"] not in {"Spear", "Dagger", "Claw", "Flail", "One Hand Axe", "One Hand Mace", "One Hand Sword"}
     least = re.search(r"show(?: now)? ([\d,]+) or more", " ".join(craft["steps"]))
     speed = craft_rules.adds("Greater Essence of Haste", base["mod_pool"])[0]
-    finish = "runes" if rune else "done"
+    finish, bad, mark = "runes" if rune else "done", weak(craft), {"line": {"made": "mark"}}
     steps = [
         {"id": "haste", "title": "Add attack speed", "use": "Greater Essence of Haste", "gives": speed, "when": {"rarity": "magic"}, "why": "The item turns rare and keeps both lines.",
          "check": "It is a magic item without attack speed.", "next": [{"go": "suffix"}]},
@@ -230,12 +239,24 @@ def weapon(craft: dict) -> dict | None:
          "when": {"all": [{"rarity": "rare"}, {"full": "suffix"}, {"open": "prefix"}, {"not": {"made": "abyss"}}]}, "check": "All three suffixes are full, so it can only land as a prefix.",
          "why": "You choose one of three lines in the next step." + (" This lord has so few prefixes here that the one you want is among the three." if lord else ""), "next": [{"go": "reveal"}]},
         {"id": "reveal", "title": "Reveal it at the Well of Souls", "use": "Reveal", "when": {"hidden": True}, "take": "damage", **({"gain": 90} if echoes else {}),
-         "check": "Take the option that adds the most damage." + (" If none adds much, use the omen’s one reroll." if echoes else ""), "next": [{"go": "last"}]},
+         "check": "Take the option that adds the most damage." + (" If none adds much, use the omen’s one reroll." if echoes else ""), "next": [{"if": mark, "say": "The marks can be reforged.", "go": "repair"}, {"if": {"line": bad}, "say": "It is a weak line.", "go": "redo"}, {"say": "It is good enough.", "go": "last"}] if bad else [{"go": "last"}]},
         {"id": "last", "title": "Fill the last prefix", "use": "Greater Exalted Orb", "when": {"all": [{"full": "suffix"}, {"open": "prefix"}, {"made": "abyss", "hidden": False}]},
          "why": "Only a prefix is open, so you need no omen.", "next": [{"if": {"last": DAMAGE}, "say": "It adds damage.", "go": finish}, {"say": "It adds no damage.", "go": "repair"}]},
         {"id": "repair", "title": "Swap the prefix that adds no damage", "use": "Sanguine Iron", "mark": JUNK,
          "when": {"all": [{"full": "prefix"}, {"full": "suffix"}, {"line": JUNK}, {"not": {"locked": True}}]}, "check": "Mark only that one prefix, then reforge once.",
          "why": "The new line is locked for good, so nothing else can follow it.", "next": [{"go": finish}]}]
+    if bad:
+        bone, last, repair = steps[2], steps[4], steps[5]
+        bone["leave"] = [{"if": mark, "say": "It’s refused, exalt instead", "go": "last"}]
+        last["first"] = {"if": {"all": [{"line": bad}, {"not": mark}, {"not": {"locked": True}}, {"open": "prefix"}]}, "go": "redo", "not": "Good enough: exalt this one."}
+        last["next"].insert(0, {"if": mark, "say": "The mark can be reforged.", "go": "repair"})
+        repair |= {"title": "Mark what is weak, then reforge", "more": {"if": mark, "mark": bad}, "check": "Mark only what is named here, then reforge once, at the very end.",
+                   "why": "The new lines are locked for good, and nothing on the item can be marked after that."}
+        steps.insert(4, {"id": "redo", "title": "Redo the weak line from the bone", "use": "Sanguine Iron", "hold": True, "mark": bad, "past": "last",
+                         "when": {"all": [{"rarity": "rare"}, {"full": "suffix"}, {"open": "prefix"}, {"line": bad}, {"not": mark}, {"not": {"locked": True}}]},
+                         "check": "Don’t exalt or reforge it. The mark makes room for a second bone, and step 3 is next.",
+                         "why": "Not yet seen in game on this base. Try one item first: if it refuses the second bone, press “It’s refused, exalt instead” at step 3.",
+                         "next": [{"go": "bone"}], "leave": [{"say": "Exalt instead", "go": "last"}]})
     if rune:
         n = 2 if two else 1
         steps.append({"id": "runes", "title": "Sockets and runes", "use": rune, "count": n, "also": {"Artificer's Orb": n}, **({"skip": {"not": {"damage": int(least[1].replace(",", ""))}}} if least else {}),
