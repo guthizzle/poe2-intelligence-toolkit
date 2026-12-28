@@ -38,24 +38,24 @@
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
   is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search.
 - **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Decide, and tell the owner why.
-- **MIRROR TIER** (weapons only): people pay a mirror for a copy, so it is worth more than one. "NO PRICE, ONLY A MINIMUM": the best rings and boots asked 5 times it; never quote it.
+- **MIRROR TIER** (weapons only): people pay a mirror for a copy, so it is worth more than one. "NO PRICE, ONLY A MINIMUM": rings and boots asked 5 times it.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
   calculation or a library id. `sold.py show` puts the change beside the sale.
-- "TOO ROUGH TO LIST BY" means what it says: get the one search it prints (about 7 requests) through the trade service before listing.
-  A sweep of the market leaves 30 of the 200 requests free for this.
+- "TOO ROUGH TO LIST BY": get the one search it prints (about 7 requests) through the trade service first. A sweep of the market
+  leaves 30 of the 200 requests for this.
 - After any search, `listings.py add` its file at once.
-- It is what similar ones ask. "To sell quickly" rests on the owner's sales and on what stood unsold for a day
-  (`price_error.py`: margins per modifier). List there to sell within hours. It leans low: many were priced to go fast.
-- After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. An item sold without that: add its copied
+- It is what similar ones ask. "To sell quickly" rests on the owner's sales and on what stood unsold for a day (margins per
+  modifier: `price_error.py`). List there to sell within hours. It leans low.
+- After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Otherwise add its copied
   text with the price and time. Never add one because its listing vanished.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
-  second), gear by the lines people search for. Leave out runes, which any buyer adds cheaply.
+  second), gear by the lines people search for. Leave out runes: any buyer adds them.
 - The trade site's damage and defence filters count every item at 20% quality, but the listing (and our saved `pdps`, `es`)
   shows it as it is. Bring both sides to 20% to compare (weapon physical and armour x1.2 from 0%). Never advise
   adding quality to sell for more. Caster weapons don't change.
-- Search for the item's own strongest lines. The cheapest ten of a broad search are mostly weaker
-  items: never undercut them blindly. An item that can still be crafted doesn't match a finished one, and a
-  sanctified or corrupted one can't be improved.
+- **A page shows only the cheapest 50** (owner, 2026-12-28). Of a search that finds more, they price the weakest and rule
+  out no craft: narrow it (exact base, own strongest lines) or split it (`trade_link.py --min-price`). Marked `CHEAPEST SLICE ONLY`.
+- An item that can still be crafted doesn't match a finished one, and a sanctified or corrupted one can't be improved.
 - **Whole numbers only** (owner, 2026-12-28): the game takes no "2.5 divine". Give what lies between two divine prices in chaos or exalted.
 - Under three true matches: start near the top of the range, with steps down. Never cut hard on a guess.
 - Give each price with its matches and how sure it is. Asks don't show how fast something sells.
