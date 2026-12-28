@@ -6,8 +6,8 @@ domain: endgame
 game_version: 1.0.1
 confidence: unverified
 status: current
-sources: [S-0589, S-0590, S-0591, S-0593, S-0594, S-0595, S-0596]
-updated: 2026-12-25
+sources: [S-0589, S-0590, S-0591, S-0593, S-0594, S-0595, S-0596, S-0608]
+updated: 2026-12-28
 reviewed: pending
 ---
 
@@ -29,11 +29,16 @@ marked * use the creator's own prices of 22 to 24 December [S-0591].
 | Abyss, Ulaman | 100 | 0.13 div | 2.6 div (1.3 without Omen of Light) | three Abyss Tablets with Depths chance; 36% item rarity was enough |
 | City Abyss, Ulaman | 30 | about 1 div | 2.7 div | fast clearing in cities |
 | Amanamu Abyss | 20 | 0.6 chaos | 2.2 div (1.5 without one Omen of Light) | three cheap Abyss Tablets; only their number counts in the Depths |
+| Cleansed maps * [S-0608] | 60 | 0.1 div | 1.7 div, Expedition loot included | corrupted zones cleared first, Healing the Land (needs the Burning Monolith), tablets with monster rarity and rare monsters |
 | Ritual, omen chance * | 50 | 0.2 div | 2.4 div (1.6 without unique drops) | one Freedom of Faith, two Ritual Tablets with omen chance, pack size on the waystone |
 | Breach and 200% Delirium * | 50 | 0.5 div | 2.0 div | Wraeclast Besieged, Breach and Delirium Tablets; hard maps |
 | Breach in tier 1 maps * | 43 | 0.07 div | 1.25 div | three Breach Tablets with Wombgift quantity; sells level 65 Banded and Lavish Wombgifts; no strong build |
 | Ritual, Head of the King chains and cities | 10 and 6 | 0.7 and 1.1 div | 1.7 and 1.8 div | stun protection |
 | Essences while climbing | 35 | 1.2 chaos | 0.4 div | nothing |
+
+**Cleansed maps suit a build that only runs and kills**: no altar, circle or chest to stop for. The log's 0.38 Fracturing Orbs a map, about 0.55 raw Divines from the ground and 0.1 Perfect Exalted Orbs come to about 2.3 div a map net
+at 28 December prices, Expedition loot left out (calculated) [S-0608]. Rare Temple Tablets with rare monsters and monster rarity were 1 chaos on 22 December and also bring beacons, so crystals fill up on the side (inference). The orb's
+price moves fast: 2.6 div on 24 December, 4.3 on 28 December.
 
 ## The castle loop
 
