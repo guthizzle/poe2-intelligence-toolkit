@@ -291,6 +291,20 @@ class Budget(Case):
         with self.assertRaisesRegex(Refused, "too soon"):
             self.visit()
 
+    def test_the_owner_sets_the_pace(self):
+        self.store.limit(600, 900, "raise it")
+        self.assertEqual(self.store.status()["pace"], 12)
+        with self.assertRaisesRegex(Refused, "60% of"):
+            self.store.limit(600, 900, "faster", pace=60)
+        self.store.limit(600, 900, "faster", pace=30)
+        self.store.limit(1000, 1200, "for one run", self.time + 3600)
+        self.assertEqual(self.store.status()["pace"], 30)
+        for most in (29, 30):
+            self.time += 1000
+            self.store.carry_over([(self.time - 299 + n * 7, 1, "earlier") for n in range(most)])
+            with self.store._write() as db:
+                self.assertEqual(self.store._pace(db) > 0, most == 30)
+
     def test_no_moment_ever_passes_the_limit(self):
         """Visits as often as it can for two days and checks every window of what was sent."""
         until, waits = self.time + 2 * 86400, 0
