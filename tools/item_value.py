@@ -424,6 +424,8 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
         out["price"] = {"divine": price, "low": price / half, "high": price * half, "lowest": price / most, "highest": price * most,
                         "confidence": confidence, "because": how, "typically_off_by": half, "too_rough_to_list_by": half > ROUGH,
                         "as_good_ask": found["matches"]["better"]}
+        if near := [o["divine"] for o in found["matches"]["listings"]]:   # what the closest ones ask is possible, however few they are
+            out["price"] |= {"lowest": min(price / most, *near), "highest": max(price * most, *near)}
         if best_saved(target, others):
             middle, far = beyond(target)
             out["price"] |= {"nothing_as_good_saved": True, "too_rough_to_list_by": True, "low": price, "high": max(price * middle, price * half), "highest": price * max(far, most)}
@@ -431,7 +433,7 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
             floor = max(price, mirror() or 0)
             out["price"] |= {"divine": floor, "low": floor, "high": max(floor, price * half), "lowest": floor, "highest": max(floor, price * most),
                              "mirror_tier": {"mirror": mirror(), "why": why_mirror, "like_listings": price}}
-        elif not best_saved(target, others) and (share := price_error.sells(target, price) or sold_at(target["pool"], others, model)):
+        elif not best_saved(target, others) and (share := price_error.sells(target, price) if price_error.saved().get("fit") else sold_at(target["pool"], others, model)):
             out["sales"] = {**share, "divine": price * share["middle_share"]}
     known = bool(line) and any(o["pool"] == target["pool"] and line in o["features"] for o in others)
     by_you = {c["what"] for c in changed}

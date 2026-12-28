@@ -96,6 +96,7 @@ class Fit(unittest.TestCase):
             self.assertAlmostEqual(math.log(got["middle_share"]), sum(pe.factor(d, case(15, mods=[LEVELS])) for d in draws) / len(draws), 2)
             self.assertLess(got["low_share"], got["middle_share"])
             self.assertIsNone(pe.sells(item, 0.5))
+            self.assertIsNone(pe.sells(item, 900))
         with mock.patch.object(pe, "saved", dict):
             self.assertIsNone(pe.sells(item, 15))
 

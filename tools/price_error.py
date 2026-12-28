@@ -412,9 +412,9 @@ def unsold(draws: list[dict], others: list[dict], model: value_model.Model, book
 # --- for tools/item_value.py -------------------------------------------------------
 def sells(item: dict, div: float) -> dict | None:
     """What an item we price at div sells for within a day: "middle_share", "low_share" and "high_share" of our price (half of all items lie between
-    those two), and what that rests on. None without a saved result, or under 1 divine."""
+    those two), and what that rests on. None without a saved result, under 1 divine, or above the dearest item it was measured on."""
     kept = saved().get("fit")
-    if not kept or div < 1:
+    if not kept or not 1 <= div <= kept["most"]:
         return None
     kind = money.kind(item["base"])
     log = (kept["start"] + kept["slope"] * (math.log(div) - CENTRE) + kept["kinds"].get(kind, 0.0)
@@ -430,7 +430,7 @@ def kept_fit(draws: list[dict], rows: list[dict]) -> dict:
     for kind, m in draws[0]["mod"]:
         by[kind][m] = mean(lambda d: d["mod"][kind, m])  # noqa: B023
     # A quarter of all draws of Student's t with 3 degrees of freedom lies beyond 0.765
-    return {"n": len(rows), "start": mean(lambda d: d["start"]), "slope": mean(lambda d: d["slope"]), "half": round(0.765 * statistics.fmean(d["off"] for d in draws), 4),
+    return {"n": len(rows), "most": round(max(c["said"] for c in rows)), "start": mean(lambda d: d["start"]), "slope": mean(lambda d: d["slope"]), "half": round(0.765 * statistics.fmean(d["off"] for d in draws), 4),
             "kinds": {k: mean(lambda d: d["kind"][k]) for k in draws[0]["kind"]}, "mods": by}  # noqa: B023
 
 
