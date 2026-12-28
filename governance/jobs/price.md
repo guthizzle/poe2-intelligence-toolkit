@@ -45,11 +45,11 @@
   leaves 30 of the 200 requests for this.
 - After any search, `listings.py add` its file at once.
 - It is what similar ones ask. "To sell quickly" is what the owner's own sales fetched of such estimates: list there when it
-  should go within hours. Only items that sold are counted, and many were priced low on purpose, so it leans low.
+  should go within hours. It counts only what sold, so it leans low.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Otherwise add its copied
   text with the price and time. Never add one because its listing vanished.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
-  second), gear by the lines people search for. Leave out runes, which any buyer adds cheaply.
+  second), gear by the lines people search for. Leave out runes: any buyer adds them.
 - The trade site's damage and defence filters count every item at 20% quality, but the listing (and our saved `pdps`, `es`)
   shows it as it is. Bring both sides to 20% to compare (weapon physical and armour x1.2 from 0%). Never advise
   adding quality to sell for more. Caster weapons don't change.
