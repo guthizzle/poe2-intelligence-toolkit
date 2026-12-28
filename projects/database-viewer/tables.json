@@ -1,0 +1,90 @@
+{
+ "about": "How the Database section names and groups the tables. A table that isn't here still shows, under Other, with a name made from its own. README.md explains the fields.",
+ "groups": [
+  {"name": "Items", "tables": {
+   "item_base": {"title": "Item bases", "name": "name", "sub": "class_name", "value": "level", "lines": "base_line.text", "show": ["name", "class_name", "level", "strength", "dexterity", "intelligence", "obtainable"]},
+   "unique_item": {"title": "Uniques", "name": "name", "sub": "base", "value": "level", "lines": "unique_line.text", "show": ["name", "slot", "base", "level", "change", "obtainable"]},
+   "modifier": {"title": "Modifiers", "name": "text", "sub": "affix", "value": "item_level", "show": ["text", "affix", "kind", "item_level", "domain"]},
+   "essence": {"title": "Essences and alloys", "name": "name", "sub": "text", "value": "tier", "show": ["name", "target", "text", "tier"]},
+   "socketable": {"title": "Runes and cores", "name": "name", "sub": "grants", "value": "level", "show": ["name", "target", "grants", "bonded", "level"]}}},
+  {"name": "Skills and tree", "tables": {
+   "gem": {"title": "Gems", "name": "name", "sub": "tags", "value": "tier", "lines": "gem_line.text", "zero": "From quality", "show": ["name", "kind", "colour", "tier", "tags", "weapons", "description"]},
+   "passive": {"title": "Passives", "name": "name", "sub": "text", "show": ["name", "kind", "ascendancy", "text", "anoint"]},
+   "passive_change": {"title": "Passive changes", "name": "name_new", "or": "name_old", "sub": "what_changed", "value": "change", "show": ["name_new", "name_old", "change", "what_changed", "text_old", "text_new"]},
+   "atlas_passive": {"title": "Atlas passives", "name": "name", "sub": "stats", "show": ["name", "tree", "kind", "stats"]},
+   "wombgift_node": {"title": "Genesis Tree", "about": "What each Genesis Tree node does.", "name": "name", "sub": "text", "value": "gift", "show": ["name", "gift", "kind", "text"]},
+   "wombgift_rate": {"title": "Wombgift rates", "about": "What a wombgift costs and gives, and how sure each number is.", "name": "kind", "sub": "item", "value": "value", "show": ["kind", "gift", "item", "level", "value", "evidence", "basis"]}}},
+  {"name": "World", "tables": {
+   "monster": {"title": "Monsters", "name": "name", "sub": "type", "value": "life", "lines": "monster_resist.resist_set", "show": ["name", "life", "damage", "speed", "attack_ms", "armour", "evasion", "energy_shield", "type"]},
+   "area": {"title": "Areas", "name": "name", "sub": "bosses", "value": "level", "show": ["name", "act", "level", "kind", "bosses", "reach"]},
+   "keyword": {"title": "Keywords", "name": "term", "sub": "text", "show": ["term", "text"]},
+   "achievement": {"title": "Achievements", "name": "name", "sub": "objective", "show": ["name", "objective", "needs"]},
+   "game_constant": {"title": "Game constants", "name": "id", "value": "value", "show": ["id", "value", "divisor"]}}},
+  {"name": "Prices", "tables": {
+   "price": {"title": "Prices", "name": "name", "sub": "page", "value": "divine", "newest": "taken_at", "show": ["name", "divine", "listings", "change_7d", "page", "variant", "taken_at"]},
+   "old_price": {"title": "Older daily prices", "name": "thing", "sub": "time", "value": "divine", "newest": "time", "show": ["thing", "divine", "traded", "time", "league"]},
+   "sale": {"title": "Sales and asks", "name": "thing", "sub": "time", "value": "price", "newest": "time", "show": ["thing", "price", "status", "listed", "time", "origin"]},
+   "listing_seen": {"title": "Listings seen", "name": "base", "sub": "mods", "value": "price", "newest": "time", "show": ["base", "price", "state", "item_level", "mods", "time", "search"]},
+   "own_mark": {"title": "Your own asks", "name": "thing", "or": "listing_id", "sub": "note", "value": "ask", "newest": "time", "show": ["thing", "ask", "time", "note"]}}},
+  {"name": "Ladder", "tables": {
+   "meta_count": {"title": "Ladder use", "name": "name", "sub": "ascendancy", "value": "characters", "newest": "taken_at",
+    "join": "left join meta_search s on s.id = t.search_id collate nocase", "add": {"ascendancy": "s.ascendancy", "skill": "s.skill", "of": "s.characters", "taken_at": "s.taken_at", "league": "s.league"}, "show": ["name", "kind", "characters", "of", "ascendancy", "skill", "taken_at"]},
+   "meta_node": {"title": "Ladder passives", "about": "How many characters of a ladder search take each passive.", "name": "passive", "sub": "ascendancy", "value": "characters",
+    "join": "left join game.passive_node p on p.node = t.node left join game.passive g on g.id = p.passive_id left join meta_search s on s.id = t.search_id collate nocase", "add": {"passive": "g.name", "passive_kind": "g.kind", "ascendancy": "s.ascendancy", "skill": "s.skill", "of": "s.characters", "passive_id": "p.passive_id"}, "show": ["passive", "passive_kind", "characters", "of", "ascendancy", "skill"]},
+   "meta_top": {"title": "Ladder top rows", "name": "skill", "sub": "ascendancy", "value": "dps", "show": ["skill", "ascendancy", "level", "dps", "ehp", "life", "energy_shield", "place"]},
+   "meta_search": {"title": "Ladder searches", "name": "ascendancy", "or": "what", "sub": "skill", "value": "characters", "newest": "taken_at", "show": ["ascendancy", "skill", "what", "characters", "dps_mid", "ehp_mid", "life_mid", "taken_at", "league"]},
+   "creator_build": {"title": "Creators’ builds", "about": "What well-known build makers run. Their gear and gems are in the row as it was saved.", "name": "creator", "sub": "ascendancy", "value": "level", "newest": "taken_at", "show": ["creator", "ascendancy", "level", "tier", "taken_at"]}}},
+  {"name": "Builds and lessons", "tables": {
+   "verdict": {"title": "Verdicts", "name": "subject", "sub": "lesson", "value": "verdict", "newest": "date", "show": ["subject", "verdict", "kind", "lesson", "build", "date"]},
+   "combo": {"title": "Checked combinations", "name": "claim", "sub": "why", "value": "result", "newest": "date", "show": ["claim", "result", "why", "build", "date"]},
+   "prediction": {"title": "PoB against the game", "name": "mechanic", "sub": "correction", "value": "status", "newest": "date", "show": ["mechanic", "skill", "pob", "game", "unit", "status", "correction", "date"]},
+   "pob_delta": {"title": "Changes tried in PoB", "name": "name", "sub": "build", "value": "dps_pct", "newest": "date", "show": ["name", "dps_pct", "ehp_pct", "change_kind", "points", "build", "date"]},
+   "upgrade_price": {"title": "Upgrades and prices", "name": "change", "sub": "build", "value": "dps_pct", "newest": "date", "show": ["change", "slot", "dps_pct", "price_name", "build", "date"]}}},
+  {"name": "How the toolkit works", "fold": true, "tables": {
+   "job": {"title": "Jobs", "name": "title", "sub": "kind", "value": "started_at", "newest": "started_at", "show": ["title", "kind", "started_at", "finished_at", "subject"]},
+   "receipt": {"title": "Receipts", "name": "subject", "sub": "id", "value": "kind", "newest": "made_at", "show": ["subject", "kind", "made_at", "findings", "id"]},
+   "tool_gap": {"title": "Tool faults", "name": "needed", "sub": "instead", "value": "tool", "newest": "at", "show": ["needed", "tool", "instead", "minutes", "closed_by", "at"]},
+   "data_gap": {"title": "Web lookups", "name": "looked_up", "sub": "found_at", "value": "had", "newest": "at", "show": ["looked_up", "had", "found_at", "closed_by", "at"]},
+   "run": {"title": "Commands run", "name": "tool", "sub": "args", "value": "seconds", "newest": "at"},
+   "source": {"title": "Sources", "name": "name", "sub": "url", "value": "fetched_at", "show": ["name", "version", "game_version", "fetched_at", "url"]}}},
+  {"name": "Parts of the tables above", "fold": true, "tables": {
+   "unique_line": {"title": "Unique lines", "name": "text", "sub": "unique_id"},
+   "base_line": {"title": "Base lines", "name": "text", "sub": "base_id"},
+   "base_tag": {"title": "Base tags", "name": "tag", "sub": "base_id"},
+   "modifier_stat": {"title": "Modifier numbers", "name": "stat", "sub": "modifier_id", "value": "high"},
+   "modifier_label": {"title": "Modifier groups and tags", "name": "label", "sub": "modifier_id", "value": "kind"},
+   "pool_modifier": {"title": "Modifier weights", "name": "modifier", "sub": "pool", "value": "weight", "join": "left join modifier m on m.id = t.modifier_id", "add": {"modifier": "m.text"}, "show": ["modifier", "pool", "tier", "weight", "modifier_id"]},
+   "gem_line": {"title": "Gem lines", "name": "text", "sub": "gem_id", "value": "level"},
+   "gem_level": {"title": "Gem levels", "name": "gem_id", "sub": "cost", "value": "level"},
+   "gem_fact": {"title": "Gem facts", "name": "fact", "sub": "value", "value": "gem_id"},
+   "passive_node": {"title": "Passive places", "name": "passive", "value": "node", "join": "left join passive p on p.id = t.passive_id", "add": {"passive": "p.name"}, "show": ["passive", "node", "passive_id"]},
+   "monster_resist": {"title": "Monster resistances", "name": "resist_set", "sub": "monster_id"},
+   "resist_value": {"title": "Resistance values", "name": "resist_set", "sub": "element", "value": "value"},
+   "monster_base": {"title": "Monster life by level", "name": "level", "value": "life"},
+   "area_link": {"title": "Area connections", "name": "area", "sub": "to", "join": "left join area a on a.id = t.area_id left join area b on b.id = t.to_id", "add": {"area": "a.name", "to": "b.name"}, "show": ["area", "to"]},
+   "wombgift_effect": {"title": "Genesis Tree effects", "name": "stat", "sub": "node_id", "value": "value"},
+   "wombgift_link": {"title": "Genesis Tree links", "name": "node_id", "sub": "to_id"},
+   "trade_stat": {"title": "Trade site modifiers", "name": "text", "sub": "id", "value": "kinds"},
+   "trade_item": {"title": "Trade site items", "name": "type", "sub": "unique_name", "value": "group_name"},
+   "trade_filter": {"title": "Trade site filters", "name": "text", "or": "id", "sub": "group_name"},
+   "note_link": {"title": "Tags and evidence", "name": "value", "sub": "row_id", "value": "kind"},
+   "old_id": {"title": "Renamed ids", "name": "old_id", "sub": "claim", "value": "row_id"},
+   "save": {"title": "Saved files", "name": "id", "sub": "kind", "value": "rows", "newest": "read_at"}}}
+ ],
+ "hidden": ["built_from", "filled_from", "lost"],
+ "same": [
+  ["unique_item.name", "price.name"], ["unique_item.name", "meta_count.name"], ["unique_item.base", "item_base.name"],
+  ["gem.name", "meta_count.name"], ["gem.name", "price.name"], ["gem.name", "pob_delta.name"],
+  ["passive.name", "meta_count.name"], ["passive.name", "pob_delta.name"], ["passive.id", "meta_node.passive_id"],
+  ["item_base.name", "listing_seen.base"], ["item_base.name", "price.name"], ["socketable.name", "price.name"], ["essence.name", "price.name"],
+  ["essence.modifier_id", "modifier.id"], ["meta_search.id", "meta_count.search_id"], ["meta_search.id", "meta_node.search_id"], ["meta_search.id", "meta_top.search_id"],
+  ["verdict.id", "note_link.row_id"], ["combo.id", "note_link.row_id"], ["prediction.id", "note_link.row_id"], ["job.id", "tool_gap.job_id"], ["job.id", "data_gap.by"],
+  ["price.name", "price.name", "Its price over time"], ["old_price.thing", "old_price.thing", "Its price over time"], ["listing_seen.listing_id", "listing_seen.listing_id", "This listing over time"]
+ ],
+ "labels": {
+  "class_name": "Class", "change": "In 1.0", "attack_ms": "Attack time, ms", "change_7d": "7 days, %", "volume_divine": "Traded, divine", "divine": "Divine", "of": "Out of", "dps": "Damage", "ehp": "Effective life",
+  "dps_pct": "Damage, %", "ehp_pct": "Effective life, %", "dps_low": "Damage, low", "dps_mid": "Damage, middle", "dps_high": "Damage, high", "ehp_low": "Effective life, low", "ehp_mid": "Effective life, middle", "ehp_high": "Effective life, high",
+  "es_low": "Energy shield, low", "es_mid": "Energy shield, middle", "es_high": "Energy shield, high", "pob": "PoB says", "game": "Game says", "pob_commit": "PoB version", "n": "Order", "why_not": "Why not", "id": "Id", "by": "Added by", "at": "When",
+  "taken_at": "Taken", "time": "When", "listed_at": "Listed at", "made_at": "Made", "started_at": "Started", "finished_at": "Finished", "fetched_at": "Fetched", "url": "Link", "name_new": "Name now", "name_old": "Name before", "text_new": "Text now", "text_old": "Text before", "mods": "Modifiers"
+ }
+}

@@ -40,9 +40,11 @@ Add an entry to `pages` in `app/menu.json` in the private folder. Never put a pa
 A section is a script that sets `Views.<name> = { mount(el, ctx) -> { route(parts), search(), home() } }`, loaded in `index.html` before `app.js`.
 Its container stays alive when the owner leaves it. The shell shows the title, the back button and toasts, and keeps the scroll position.
 
-- `ctx`: `read(path)` (JSON in the private folder, kept), `watch(path, fn)` (also read again every five minutes), `db` (a promise of the store, or
+- `ctx`: `read(path)` (JSON in the private folder, kept; a `.gz` file is unpacked), `watch(path, fn)` (also read again every five minutes), `db` (a promise of the store, or
   null), `go(...parts)`, `href(...parts)`, `toast(text, undo)`, `copy(text, said)`, `title(text)`.
+- On a phone the first four sections of `NAV` stand in the bottom bar and the others behind More.
 - A view with `full: true` gets the whole width under the top bar and no margin.
+- `up(parts)`, where a view has pages under pages: `{label, parts}` of the one above, for the button at the top; `null` hides the button.
 - `route(parts)`: the address after the section's name. Parts join with `--`, because an artifact's address holds no slash.
 - `search()`: `[{title, sub, parts}]` for the search box. `home()`: `count` for the menu, and, where the view has them, `ids` (the to-do's craft ids, first one now), `on` (listings on sale), `asked` (their total in div) and `reprice` (`called`, the name on the item, `name`, `from`, `to`, `why`) for the start page.
 - `ctx.changed()`: call it after a redraw, so the menu's counts and the start page follow. Every view is mounted out of sight at the start, so it must not need the screen to mount.

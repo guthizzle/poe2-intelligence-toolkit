@@ -3,7 +3,8 @@
 {
 const $ = i => document.getElementById(i), esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const LINES = { home: "M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z", craft: "M14 4 20 10M17 7 7.5 16.5M4 20l1-4 3 3zM5 5l4 4M4 8l4-4", tag: "M4 4h8l8 8-8 8-8-8zM8.5 8.5h.01", build: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 11l2.2 2.2L15.500 9", book: "M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14", search: "M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.500 15.500 20 20", back: "M15 5l-7 7 7 7", again: "M19 12a7 7 0 1 1-2-5M19 4v4h-4", look: "M12 4a8 8 0 1 0 0 16zM12 4a8 8 0 0 1 0 16", pin: "M12 4l2.400 5 5.600.7-4 3.900 1 5.400-5-2.700L7 19l1-5.400-4-3.900L9.600 9z",
-  coins: "M9 5c3 0 5 1 5 2.500S12 10 9 10 4 9 4 7.500 6 5 9 5zM4 7.500V12c0 1.500 2 2.500 5 2.500M14 7.500V10M15 10c3 0 5 1 5 2.500S18 15 15 15s-5-1-5-2.500S12 10 15 10zM10 12.500V17c0 1.500 2 2.500 5 2.500s5-1 5-2.500v-4.500", tree: "M12 20v-7M12 13 6 8M12 13l6-5M12 11V5M6 8a2 2 0 1 0-.1 0M18 8a2 2 0 1 0-.1 0M12 5a1.500 1.500 0 1 0-.1 0", map: "M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14", filter: "M4 5h16l-6 7v6l-4 2v-8z", list: "M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01", key: "M8 11a4 4 0 1 0 0 .1M11.500 12H20v3M16 12v3", flask: "M10 4h4M11 4v6l-5 8a1.500 1.500 0 0 0 1.500 2h9a1.500 1.500 0 0 0 1.500-2l-5-8V4M8.500 15h7", doc: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" };
+  coins: "M9 5c3 0 5 1 5 2.500S12 10 9 10 4 9 4 7.500 6 5 9 5zM4 7.500V12c0 1.500 2 2.500 5 2.500M14 7.500V10M15 10c3 0 5 1 5 2.500S18 15 15 15s-5-1-5-2.500S12 10 15 10zM10 12.500V17c0 1.500 2 2.500 5 2.500s5-1 5-2.500v-4.500", tree: "M12 20v-7M12 13 6 8M12 13l6-5M12 11V5M6 8a2 2 0 1 0-.1 0M18 8a2 2 0 1 0-.1 0M12 5a1.500 1.500 0 1 0-.1 0", map: "M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14", filter: "M4 5h16l-6 7v6l-4 2v-8z", list: "M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01", key: "M8 11a4 4 0 1 0 0 .1M11.500 12H20v3M16 12v3", flask: "M10 4h4M11 4v6l-5 8a1.500 1.500 0 0 0 1.500 2h9a1.500 1.500 0 0 0 1.500-2l-5-8V4M8.500 15h7", doc: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6",
+  data: "M5 6c0-1.500 3-2.500 7-2.500s7 1 7 2.500-3 2.500-7 2.500S5 7.500 5 6zM5 6v12c0 1.500 3 2.500 7 2.500s7-1 7-2.500V6M5 12c0 1.500 3 2.500 7 2.500s7-1 7-2.500", more: "M5 11a1 1 0 1 0 .1 0M12 11a1 1 0 1 0 .1 0M19 11a1 1 0 1 0 .1 0" };
 $("icons").innerHTML = Object.entries(LINES).map(([k, d]) => `<symbol id="i-${k}" viewBox="0 0 24 24"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>`).join("")
   + `<symbol id="i-orb" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="light-dark(#cfd0d1,#34373c)"/><path d="M20 2a18 18 0 0 1 0 36C27 32 29 26 29 20S27 8 20 2z" fill="light-dark(#bcbec0,#212327)"/><path d="M20 7 30 20 20 33 10 20z" fill="light-dark(#3a3c41,#d9dadb)"/><path d="M20 7 30 20 20 33z" fill="light-dark(#1f2023,#8d9198)"/><path d="M20 13 25 20 20 27 15 20z" fill="#fff"/></symbol>`;
 const icon = k => `<svg aria-hidden="true"><use href="#i-${LINES[k] ? k : "doc"}"/></svg>`;
@@ -24,7 +25,8 @@ async function fetched(path) {
   filesApi ||= window.claude?.use("files"); const files = await filesApi; if (!files) { filesApi = null; throw { code: "unavailable", message: "no files service" }; }
   try { return (await files.read(prefix + path)).bytes; } catch (e) { if (found || e?.code !== "not_found") throw e;
     const folder = (await files.list()).entries.find(x => x.isDirectory && /(^|\/)poe2\/?$/.test(x.path)); if (!folder) throw e; prefix = folder.path.replace(/\/?$/, "/"); return (await files.read(prefix + path)).bytes; } }
-const load = (path, use) => inLine(() => again(async () => { const got = use(new TextDecoder().decode(await fetched(path))); found = true; return got; })).catch(e => { report(path, e); throw e; });
+const plain = async b => b[0] === 31 && b[1] === 139 ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b; // a .gz file
+const load = (path, use) => inLine(() => again(async () => { const got = use(new TextDecoder().decode(await plain(await fetched(path)))); found = true; return got; })).catch(e => { report(path, e); throw e; });
 const text = path => load(path, t => t), coming = new Map(), seen = new Map(); // seen: when each file was last read well
 function read(path, fresh) { if (coming.has(path)) return coming.get(path); if (cache.has(path) && !fresh) return Promise.resolve(cache.get(path));
   const p = load(path, JSON.parse).then(d => { cache.set(path, d); seen.set(path, Date.now()); if (path === MENU || watchers.has(path)) keep.set("file " + path, { at: new Date().toISOString(), data: d }); return d; }).finally(() => coming.delete(path)); coming.set(path, p); return p; }
@@ -64,8 +66,9 @@ const ctx = { read, watch, db, go, href, toast, copy, title: t => { $("title").t
 
 // --- what can be opened ---
 const page = id => menu.pages.find(p => p.id === id);
-const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["wombgifts", "Wombgifts", "tree"], ["tests", "Tests", "flask"], ["guides", "Guides", "book"]];
-const there = id => Views[id] || (id !== "listings" && id !== "wombgifts"); // Listings is inside the craft page until it has a view here
+const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["wombgifts", "Wombgifts", "tree"], ["tests", "Tests", "flask"], ["guides", "Guides", "book"], ["data", "Database", "data"]];
+const FEW = 4; // so many sections stand in a phone's bottom bar; the others are behind its More button
+const there = id => Views[id] || !["listings", "wombgifts", "data"].includes(id); // Listings is inside the craft page until it has a view here
 const tile = p => `<article class="card tile">${icon(p.icon)}<a href="${href("guide", p.id)}">${esc(p.title)}</a><button class="btn icon" data-pin="${esc(p.id)}" aria-pressed="${prefs.pins.includes(p.id)}" aria-label="Pin ${esc(p.title)}" title="Pin to the menu">${icon("pin")}</button><p>${esc(p.blurb)}<small>${p.updated ? "Updated " + esc(day(p.updated)) : ""}${p.note ? `. ${esc(p.note)}` : ""}</small></p></article>`;
 
 Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null }; let lost = false;
@@ -139,9 +142,13 @@ function route() { const w = where(), main = $("main"); if (current) places[curr
   if (!s) { s = shown[w.key] = { el: document.createElement("div") }; main.append(s.el); if (w.key === "wait") s.el.innerHTML = `<div class="skeleton" style="min-height:50vh"></div>`; else if (w.page) (w.page.kind === "live" ? openLive : openPage)(s.el, w.page); else mount(w.key, s); }
   s.el.hidden = false; s.seen = true; main.classList.toggle("full", !!(w.page || s.view?.full));
   if (w.page) { ctx.title(w.page.title); if (w.page.id !== w.nav) { keep.set("recent", [w.page.id, ...(keep.get("recent") || []).filter(x => x !== w.page.id)].slice(0, 6)); } } else s.view?.route?.(w.parts);
-  const deep = (w.parts?.length || 0) > 0 || w.nav !== w.key; $("back").hidden = !deep || w.key === "wait"; $("back").querySelector("span").textContent = NAV.find(n => n[0] === w.nav)?.[1] || "Back"; $("back").onclick = () => go(w.nav); // the page it names, not the last address: that may be another tab of the same build
+  const deep = (w.parts?.length || 0) > 0 || w.nav !== w.key; $("back").hidden = !deep || w.key === "wait"; const up = s.view?.up?.(w.parts); if (up === null) $("back").hidden = true; // a view can name another page above this one, or none
+  $("back").querySelector("span").textContent = up?.label || NAV.find(n => n[0] === w.nav)?.[1] || "Back"; $("back").onclick = () => go(...(up?.parts || [w.nav])); // the page it names, not the last address: that may be another tab of the same build
   drawMenu(w.nav); const key = w.key + (w.parts?.length ? "--" + w.parts.join("--") : ""); if (current !== key) scrollTo(0, fresh ? 0 : places[key] || 0); current = key; $("palette").open && $("palette").close(); }
-function drawMenu(on = where().nav) { $("nav").innerHTML = NAV.filter(([id]) => there(id)).map(([id, name, i]) => { const n = shown[id]?.view?.home?.()?.count; return `<a class="go" href="#${id}" ${id === on ? 'aria-current="page"' : ""}>${icon(i)}<span>${name}</span>${n ? `<span class="n">${esc(n)}</span>` : ""}</a>`; }).join("");
+function drawMenu(on = where().nav) { const all = NAV.filter(([id]) => there(id)), count = id => shown[id]?.view?.home?.()?.count, badge = n => n ? `<span class="n">${esc(n)}</span>` : "", rest = all.slice(FEW);
+  const entry = ([id, name, i], late) => `<a class="go${late ? " late" : ""}" href="#${id}" ${id === on ? 'aria-current="page"' : ""}>${icon(i)}<span>${name}</span>${badge(count(id))}</a>`;
+  $("nav").innerHTML = all.map((n, i) => entry(n, i >= FEW)).join("") + `<button id="more" class="go" aria-haspopup="dialog" ${rest.some(([id]) => id === on) ? 'aria-current="page"' : ""}>${icon("more")}<span>More</span>${badge(rest.reduce((t, [id]) => t + (+count(id) || 0), 0))}</button>`;
+  $("rest").innerHTML = rest.map(n => entry(n)).join("");
   const pins = prefs.pins.map(page).filter(Boolean); $("pins-h").hidden = !pins.length; $("pins").innerHTML = pins.map(p => `<a class="go" href="${href("guide", p.id)}">${icon(p.icon)}<span>${esc(p.title)}</span></a>`).join(""); }
 addEventListener("hashchange", route);
 
@@ -167,6 +174,8 @@ function look(set) { if (set !== undefined) keep.set("look", set); const l = kee
 const turn = () => { const k = Object.keys(LOOKS); look(k[(k.indexOf(keep.get("look") || "") + 1) % 3]); }; $("look").onclick = $("look2").onclick = turn;
 new MutationObserver(() => look()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => look());
 $("find").onclick = search;
+$("nav").addEventListener("click", e => e.target.closest("#more") && $("rest").showModal());
+$("rest").addEventListener("click", e => (e.target === $("rest") || e.target.closest("a")) && $("rest").close());
 $("again").onclick = async () => { $("again").disabled = true; const e = await refresh(); $("again").disabled = false; trouble(e); if (!e) toast("Everything is up to date"); };
 document.addEventListener("click", e => { const c = e.target.closest("[data-copy]"); if (c) return copy(c.dataset.copy, `Copied “${c.dataset.copy}”`); if (e.target.id === "retry") { filesApi = null; start(); } const b = e.target.closest("[data-pin]"); if (!b) return; const id = b.dataset.pin, on = prefs.pins.includes(id); prefs.pins = on ? prefs.pins.filter(x => x !== id) : [...prefs.pins, id]; savePrefs(); drawMenu(); shown.home?.view.draw(); shown.guides?.view.draw(); toast(on ? "Taken out of the menu" : "Pinned to the menu"); document.querySelector(`main>div:not([hidden]) [data-pin="${CSS.escape(id)}"]`)?.focus(); });
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search(); } else if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); search(); } });

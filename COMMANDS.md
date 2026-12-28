@@ -98,6 +98,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `owner_tests.py`: the in-game tests waiting for you on your app's Tests tab, and their results
 - `sold.py`: what your rares really sold for
 - `wombgifts.py`: today's prices for the Wombgifts tab, and which Genesis Tree pays best
+- `database_page.py`: fills the Database section of your app with every table; runs by itself after a job
 - `trade_link.py`: a trade site link for one item
 - `trade_service.py`: books and counts live trade searches; off unless you allow them
 

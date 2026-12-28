@@ -516,6 +516,14 @@ def verify(a) -> int:
     return 1 if bad else 0
 
 
+def show_in_app() -> None:
+    """The Database section of the owner's app follows what jobs saved. It runs on by itself, so that nobody waits for it."""
+    if (paths.data_dir() / "app" / "menu.json").exists():
+        with contextlib.suppress(OSError):
+            subprocess.Popen([sys.executable, str(ROOT / "tools" / "database_page.py"), "--stale", "60"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True, env={**os.environ, "POE2_LOG": "0"})
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -555,4 +563,7 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     import toolkit
     with toolkit.command():
-        sys.exit(main(sys.argv[1:]))
+        code = main(sys.argv[1:])
+        if not code and sys.argv[1] == "finish":
+            show_in_app()
+        sys.exit(code)
