@@ -187,10 +187,11 @@ const choose = (item, option) => ({ ...item, mods: item.mods.map(m => m.hidden ?
 // --- what the numbers on it come to, at 20% quality ---
 const sum = (lines, re) => lines.reduce((s, t) => { const m = re.exec(t); return s + (m ? +m[1] : 0); }, 0);
 const texts = item => [...item.mods.filter(m => !m.hidden), ...(item.runes || [])].flatMap(m => String(m.text || "").split(/\n| \/ /));
-function damage(item) { const b = item.stats; if (!b?.hit?.Physical || !b.rate) return null; const t = texts(item), base = k => b.hit[k] ? (b.hit[k][0] + b.hit[k][1]) / 2 : 0;
+// ele: what a point of fire, cold or lightning damage counts for, where buyers pay less for it.
+function damage(item, ele = 1) { const b = item.stats; if (!b?.hit?.Physical || !b.rate) return null; const t = texts(item), base = k => b.hit[k] ? (b.hit[k][0] + b.hit[k][1]) / 2 : 0;
   const all = k => base(k) + t.reduce((s, x) => { const m = new RegExp(`^Adds ([\\d.]+) to ([\\d.]+) ${k} Damage$`, "i").exec(x); return s + (m ? (+m[1] + +m[2]) / 2 : 0); }, 0);
   const phys = all("Physical") * (1 + sum(t, /^([\d.]+)% increased Physical Damage$/i) / 100) * 1.2;
-  return Math.round((phys + all("Fire") + all("Cold") + all("Lightning") + all("Chaos")) * (1 + (sum(t, /^([\d.]+)% increased Attack Speed$/i) - sum(t, /^([\d.]+)% reduced Attack Speed$/i)) / 100) * b.rate); }
+  return Math.round((phys + ele * (all("Fire") + all("Cold") + all("Lightning")) + all("Chaos")) * (1 + (sum(t, /^([\d.]+)% increased Attack Speed$/i) - sum(t, /^([\d.]+)% reduced Attack Speed$/i)) / 100) * b.rate); }
 function defence(item) { const b = item.stats, t = texts(item), out = []; if (!ARMOUR.has(item.kind)) return out;
   for (const [key, name] of [["armour", "Armour"], ["evasion", "Evasion Rating"], ["energy_shield", "Energy Shield"]]) { const low = b?.[key]?.max ?? b?.[key]; if (!low) continue; const word = name.split(" ")[0];
     const more = t.reduce((s, x) => { const m = /^([\d.]+)% increased (.+)$/i.exec(x); return s + (m && !/recharge|global|from|recovery|maximum/i.test(m[2]) && new RegExp(`\\b${name === "Energy Shield" ? name : word}\\b`, "i").test(m[2]) && /^(Armour|Evasion|Energy)/i.test(m[2]) ? +m[1] : 0); }, 0);
@@ -256,17 +257,17 @@ const turned = (s, item, kept) => s?.first && !kept?.[s.first.go] && holds(item,
 // A step with a limit is left for limit.go once that much is spent: in all, or since the step limit.since was first reached. from: what was spent when each step was.
 const spentOut = (s, spent, from) => s?.limit && spent - (s.limit.since ? from[s.limit.since] ?? spent : 0) >= s.limit.spent;
 function branch(g, s, item, came) { const i = (s.next || [{}]).findIndex(n => holds(item, n.if, came)); return i < 0 ? { go: "stop", say: "No branch fits", at: -1 } : { ...(s.next || [{}])[i], at: i }; }
-const worthOf = (item, o) => { const with_ = choose(item, o); return damage(with_) ?? defence(with_).reduce((s, x) => s + x[1], 0); };
+const worthOf = (item, o, ele) => { const with_ = choose(item, o); return damage(with_, ele) ?? defence(with_).reduce((s, x) => s + x[1], 0); };
 /* What the walkthrough takes of the options: { at, good }. good: worth stopping the looking for. */
 function best(item, s, opts) { const list = Array.isArray(s.take) ? s.take : [], hit = list.map(c => opts.findIndex(o => fits(o, c))).find(i => i >= 0); if (hit != null) return { at: hit, good: true };
-  const by = s.else || (s.take === "damage" ? "damage" : "low"), score = o => by === "low" ? -(o.level || 0) : by === "high" ? o.level || 0 : worthOf(item, o), at = opts.reduce((b, o, i) => score(o) > score(opts[b]) ? i : b, 0);
-  return { at, good: !list.length && (!s.gain || worthOf(item, opts[at]) - worthOf(item, { ...opts[at], text: "" }) >= s.gain) }; }
+  const by = s.else || (s.take === "damage" ? "damage" : "low"), score = o => by === "low" ? -(o.level || 0) : by === "high" ? o.level || 0 : worthOf(item, o, s.ele), at = opts.reduce((b, o, i) => score(o) > score(opts[b]) ? i : b, 0);
+  return { at, good: !list.length && (!s.gain || worthOf(item, opts[at], s.ele) - worthOf(item, { ...opts[at], text: "" }, s.ele) >= s.gain) }; }
 function look(P, item, s, rng, share) { let o = options(P, item, rng, share), b = best(item, s, o), h = item.mods.find(m => m.hidden); if (!b.good && h?.echo) { o = options(P, item, rng, share); b = best(item, s, o); } return { options: o, ...b }; }
 const names = (s, act) => [...Array(s.mark && act.reforge ? act.marks.length : Math.max(1, s.mark ? act.marks.length : act.times || s.count || 1)).fill(s.use === "Reveal" ? null : s.use), ...(s.omens || []), ...Object.entries(act.also || s.also || {}).flatMap(([n, c]) => Array(c).fill(n))].filter(Boolean);
 /* One whole try: { how: done | stop | budget | stuck, spent, item, uses, items, rounds }. "new" starts over with another base from fresh(), at the price base.
    watch sees every step played: { s, before, item, came, good, paid, to, at, used }. */
-function play(P, g, item, { rng = Math.random, price = () => 0, budget = g.budget || Infinity, most = 3000, fresh = null, base = 0, watch = null } = {}) {
-  let at = g.steps[0].id, spent = base, uses = 0, items = 1; const seen = {}, from = {}; const end = how => ({ how, spent, item, uses, items, rounds: Math.max(...Object.values(seen)), at });
+function play(P, g, item, { rng = Math.random, price = () => 0, budget = g.budget || Infinity, most = 3000, fresh = null, base = 0, watch = null, from: first = g.steps[0].id } = {}) {
+  let at = first, spent = base, uses = 0, items = 1; const seen = {}, from = {}; const end = how => ({ how, spent, item, uses, items, rounds: Math.max(...Object.values(seen)), at });
   while (uses < most) { const s = stepOf(g, at); if (!s) return end("stuck"); from[at] ??= spent; if (spentOut(s, spent, from)) { at = s.limit.go; if (at === "done" || at === "stop") return end(at); continue; } seen[at] = (seen[at] || 0) + 1; let came = [], paid = 0, good = false; const before = item;
     if (s.use) { const act = actOf(item, s); if (!(s.skip && holds(item, s.skip))) { const cost = names(s, act).reduce((t, n) => t + (price(n) || 0), 0); if (spent + cost > budget) return end("budget");
         if (s.use === "Reveal") { const l = look(P, item, s, rng); if (!l.options.length) return end("stuck"); came = [l.options[l.at]]; good = l.good; item = choose(item, came[0]); }

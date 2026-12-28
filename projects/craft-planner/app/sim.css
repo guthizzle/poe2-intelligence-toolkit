@@ -31,6 +31,9 @@
   & .opt{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border:1px solid var(--line);border-radius:var(--r-s);padding:10px 12px}
   & .opt>div{flex:1 1 200px}
   & .opt small{display:block}
+  & .verdict{border:2px solid var(--go);background:var(--go-soft);border-radius:var(--r-s);padding:14px 16px}
+  & .verdict h2{font-size:1.6rem;margin:0 0 6px}
+  & .verdict .btn{margin-top:12px}
   & .opt.best{border-color:var(--go);background:var(--go-soft)}
   & .choices{display:grid;grid-auto-rows:max-content;gap:4px;max-height:440px;overflow-y:auto}
   & .choices button{justify-content:space-between;text-align:start;font-weight:500;gap:12px}

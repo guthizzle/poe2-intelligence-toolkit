@@ -82,7 +82,8 @@ pattern for the price in it when it isn't the first number), `start` (`rarity` a
 | `hold` | The forgemark is only put on, and the reforge comes with a later forgemark step, which turns every mark at once and pays only for new ones. A marked line reads as `made: "mark"`, and a bone can land again |
 | `first`, `past`, `leave` | `{if, go, not}`: an item that `if` holds for goes to an earlier step first, and `not` is said of the others there. Where that step is passed over to. `[{if, say, go}]`: buttons to leave a step undone |
 | `when`, `skip` | The item is ready for this step (used to place a pasted item); the step isn't needed |
-| `take`, `else`, `gain` | At a reveal: `"damage"`, or line conditions in order; if none fits `"low"` or `"high"` (lowest, highest level) or `"damage"`; the least gain that saves the reroll |
+| `take`, `else`, `gain` | At a reveal: `"damage"`, or line conditions in order; if none fits `"low"` or `"high"` (lowest, highest level) or `"damage"`; the least gain that saves the reroll; `ele` as above |
+| `values` (of the whole walkthrough) | `[{if, worth, ele}]`: finished items that `if` holds for sell by a table of their own, the first that fits, and the rest by the craft's. `ele`: what a point of fire, cold or lightning damage counts for in it |
 | `keep` (of the whole walkthrough) | `[{if, say, worth}]`: an item worth far more as it is than the craft counts on. It stops with `say` before anything is used on it, and the rest of a batch goes on. Set it wherever a start can come with a line that sells for more by itself |
 | `over`, `limit` | A rune that goes over one that is there. `{spent, go, say}`: once that much is spent in all, or since step `since` was first reached, go there instead |
 | `want` | The lines the step is after: the target on its card, and the chance shown first. Without it: the lines named by its `take` or by the outcomes in `next` that go on |
@@ -110,6 +111,7 @@ A craft with more than one item left to make covers the whole batch on one card 
 page of one item. Every item is a run of its own, so all of the above holds for each of them.
 
 - Start: each item is shown once, in any order. It starts by itself when all are there, or with fewer on a press; one shown later joins in.
+- At a reveal the page says "Take" or "Reroll" once all three lines are in: it plays the rest of the walkthrough with each line and with what a reroll would bring, and compares what the finished item lists for. A craft that is after one named line, or has no prices, goes by the step's `take`, `else` and `gain`.
 - When the page has lost track, "Paste them all again" empties the batch and each item left is pasted afresh, one by one or several in one text; the page finds the step of each. Undo brings the old batch back.
 - The card is about the items furthest behind, and stays until the last of them is entered. A line under the track says how many items are at each step, and those steps are tinted.
 - A step that ends the same way for every item is one press for all, or for some of them. Otherwise each item has a row: paste it, or press what came of it.
