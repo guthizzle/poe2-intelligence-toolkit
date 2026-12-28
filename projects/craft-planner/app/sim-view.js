@@ -1,8 +1,8 @@
 // The simulator's screens inside Crafts: pick a craft, follow or practise it step by step, the bench, the full list of lines, and own recorded crafts.
 // sim.js holds the rules. planner.js mounts this with what it needs: Simulator({ $, esc, money, ... }) gives back { view, on, title, guide, search, takes }.
-const Simulator = ({ $, esc, money, when, read, to, go, copy, toast, draw, put, keep, name, price, craft, walks, left = () => 1, tries = () => false, similar = () => "", hold = f => f() }) => {
+const Simulator = ({ $, esc, money, when, read, to, go, copy, toast, draw, put, keep, name, price, craft, walks, left = () => 1, tries = () => false, similar = () => "", hold = f => f(), waiting = () => '<div class="skeleton" style="height:280px"></div>' }) => {
 const S = Sim, T = "crafting/sim/";
-let index = null, guides = {}, trouble = "", asked = false, wide = 0;
+let index = null, guides = {}, trouble = "", asked = false, unread = false, wide = 0;
 const pools = {}, runs = {}, memo = new WeakMap(); // runs: what is on the bench, per craft and mode
 const pool = { q: "", side: "", src: "", now: false }, openLines = new Set(), tray = { tab: "Orbs", q: "", grade: "Greater" }, pick = { q: "", kind: "", base: "", ilvl: "82", paste: "", found: null };
 let sheet = "", pasting = false, finding = "", many = null, editing = null, route = [];
@@ -16,8 +16,9 @@ const div = d => d ? `${money(d)} div` : "free";
 
 // --- reading the data ---
 async function load() { if (asked) return; asked = true;
-  let index_ = null; try { index_ = await read(T + "index.json"); trouble = ""; } catch (e) { trouble = e?.code === "not_found" ? "none" : "failed"; asked = false; }
-  try { guides = await read("crafting/guides.json"); } catch { guides = {}; }
+  let index_ = null; const guides_ = read("crafting/guides.json").then(d => { unread = false; return d; }, e => { unread = e?.code !== "not_found"; return {}; });
+  try { index_ = await read(T + "index.json"); trouble = ""; } catch (e) { trouble = e?.code === "not_found" ? "none" : "failed"; asked = false; }
+  guides = await guides_;
   index = index_; // last: nothing is drawn, and no saved item is looked at, before its walkthrough is here
   if (route.length) name(titleOf(route)); draw(); }
 const all = () => ({ ...index?.examples, ...guides, ...Object.fromEntries(Object.entries(walks()).filter(([k, w]) => k.startsWith("own-") && w.guide).map(([k, w]) => [k, w.guide])) });
@@ -26,7 +27,7 @@ const written = id => all()[id], baseOf = name => index?.bases.find(b => b.name 
 const guide = id => { const g = written(id), x = g && (runs[keyOf(id)] || online(keyOf(id)) && walks()[docOf(id)])?.extra; return x ? { ...g, steps: [...g.steps, x] } : g; };
 const nameOf = id => guide(id)?.name || craft(id)?.name || id;
 function lines(base) { const p = base?.pool; if (!p) return null; if (pools[p]) return pools[p].mods ? pools[p] : null;
-  pools[p] = {}; read(`${T}${p}.json`).then(d => { pools[p] = S.prepare(d, index.opens); }, () => { delete pools[p]; trouble = "failed"; }).finally(draw); return null; }
+  pools[p] = {}; read(`${T}${p}.json`, false, index.made_at).then(d => { pools[p] = S.prepare(d, index.opens); }, () => { delete pools[p]; trouble = "failed"; }).finally(draw); return null; }
 const cost = n => price(n) ?? index?.prices?.div?.[n] ?? null;
 const total = l => l.reduce((s, n) => s + (cost(n) || 0), 0), blind = l => l.some(n => cost(n) == null);
 const baseCost = id => { const m = /([\d.]+)\s*(div|chaos|exalt)/i.exec(craft(id)?.buy?.[0]?.most || ""); return m ? +m[1] * (/^d/i.test(m[2]) ? 1 : cost(/^c/i.test(m[2]) ? "Chaos Orb" : "Exalted Orb") || 0) : 0; };
@@ -308,7 +309,7 @@ const progress = id => index && written(id) ? batch.progress(id) : null;
 const fresh = item => ({ id: "bench", item, moves: [], spent: 0, uses: 0, stack: [], act: { use: "", omens: [], marks: [] }, last: null });
 const ORBS = ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Chaos Orb", "Orb of Annulment", "Orb of Alchemy", "Fracturing Orb", "Divine Orb"];
 const TRAYS = { Orbs: P => ORBS.map(o => S.FLOORS[o] && tray.grade !== "Normal" ? `${tray.grade} ${o}` : o), Essences: P => Object.keys(P.essences).sort(), Bones: (P, k) => ["Preserved", "Ancient", "Gnawed"].flatMap(s => Object.keys(S.PARTS).filter(p => S.PARTS[p](k)).map(p => `${s} ${p}`)), Forgemarks: (P, k) => [...Object.keys(S.FORGE).filter(f => S.forgeFits(f, k)), ...Object.keys(S.BLOOD).filter(b => S.BLOOD[b].has(k))], Runes: P => ["Artificer's Orb", ...Object.keys(P.runes).filter(r => !/^When socketed into a Unique/.test(P.runes[r]))] };
-function benchView() { const r = run("bench"); if (!r) return `<div class="sim">${newBench("Put a base on the bench")}</div>`; const P = lines(baseOf(r.item.base)); if (!P) return '<div class="skeleton" style="height:320px"></div>';
+function benchView() { const r = run("bench"); if (!r) return `<div class="sim">${newBench("Put a base on the bench")}</div>`; const P = lines(baseOf(r.item.base)); if (!P) return waiting();
   const hidden = r.item.mods.some(m => m.hidden), a = { ...r.act }, k = a.use ? S.kindOf(a.use, P) : {}, marking = k.type === "forge" || k.type === "blood", omens = a.use ? S.omensFor(a.use, P, r.item) : [], no = a.use ? S.why(P, r.item, a) : "", names = a.use ? [...Array(marking ? Math.max(1, a.marks.length) : 1).fill(a.use), ...a.omens] : [], goes = a.use && !no ? S.odds(P, r.item, a).gone : [];
   const tabs = Object.keys(TRAYS), q = tray.q.trim().toLowerCase(), list = (TRAYS[tray.tab] || TRAYS.Orbs)(P, r.item.kind).filter(n => !q || `${n} ${P.runes[n] || (P.essences[n] || []).map(i => P.mods[i].text).join(" ")}`.toLowerCase().includes(q));
   return `<div class="sim bench" data-sheet="${sheet}"><div class="row top"><h2>Bench</h2><div class="row end">${button("paste", "Paste item")}${button("undo", "Undo", r.stack.length ? "" : "disabled")}${button("new-bench", "Another base")}</div></div>${pasting !== false ? pasteBox("Paste an item to put it on the bench", "read") : ""}${finding === "base" ? newBench("Another base") : ""}
@@ -343,8 +344,8 @@ function walkthrough(r) { const adds = /^(Greater |Perfect )?Exalted Orb$|Artifi
       return { id, title: s.use === "Reveal" ? "Reveal it at the Well of Souls" : `Use ${s.count ? s.count + " × " : ""}${s.use}`, use: s.use, ...(s.count ? { count: s.count } : {}), ...(s.omens.length ? { omens: s.omens } : {}), ...(s.mark ? { mark: s.mark } : {}), ...(s.use === "Reveal" && last ? { take: [asked_(last)], else: "low" } : {}),
         next: miss === undefined ? [{ go: go_(hit) }] : [{ if: { last: last ? asked_(last) : {} }, say: "That is the line you want.", go: go_(hit) }, { say: "Not that one.", go: go_(miss) }] }; }) }; }
 const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "craft";
-function ownView(id) { if (id !== "new" && editing?.id !== id) { const w = walks()[id]; if (!w?.guide) return ready() ? `<h2>That craft isn’t here</h2><p><a href="${to("sim")}">See all of them</a></p>` : '<div class="skeleton"></div>'; editing = { id, g: clone(w.guide) }; } if (!editing) return `<p>Nothing recorded yet. <a href="${to("bench")}">Open the bench</a> and use something first.</p>`;
-  const g = editing.g, base = baseOf(g.base), P = lines(base); if (!P) return '<div class="skeleton"></div>'; const goes = (s, i, v, n) => `<select id="cp-go-${i}-${n}" data-own="go" data-i="${i}" data-n="${n}" aria-label="Where it goes">${[["again", "do this step again"], ...g.steps.filter(x => x !== s).map(x => [x.id, `step ${g.steps.indexOf(x) + 1}: ${x.title}`]), ["done", "finished"], ["stop", "stop"]].map(([a, t]) => `<option value="${esc(a)}" ${a === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+function ownView(id) { if (id !== "new" && editing?.id !== id) { const w = walks()[id]; if (!w?.guide) return `<h2>That craft isn’t here</h2><p><a href="${to("sim")}">See all of them</a></p>`; editing = { id, g: clone(w.guide) }; } if (!editing) return `<p>Nothing recorded yet. <a href="${to("bench")}">Open the bench</a> and use something first.</p>`;
+  const g = editing.g, base = baseOf(g.base), P = lines(base); if (!P) return waiting(); const goes = (s, i, v, n) => `<select id="cp-go-${i}-${n}" data-own="go" data-i="${i}" data-n="${n}" aria-label="Where it goes">${[["again", "do this step again"], ...g.steps.filter(x => x !== s).map(x => [x.id, `step ${g.steps.indexOf(x) + 1}: ${x.title}`]), ["done", "finished"], ["stop", "stop"]].map(([a, t]) => `<option value="${esc(a)}" ${a === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
   const lands = s => { const o = [...new Map(P.mods.filter(m => m.src === "roll" || m.src === "abyss").map(m => [m.side + m.norm, m])).values()].sort((a, b) => a.text.localeCompare(b.text)); return o; };
   return `<div class="sim own"><h2>${editing.id === "new" ? "Save your craft" : "Change your craft"}</h2><p class="dim">Base: ${esc(g.base)}, item level ${g.ilvl}. It starts ${g.start.mods.length ? `with ${g.start.mods.map(c => esc(words(P, c))).join("; ")}` : `as a ${esc(g.start.rarity)} item`}.</p>
   <div class="card form"><label>Name<input id="cp-own-name" type="search" data-own="name" value="${esc(g.name || "")}" placeholder="My spirit amulet"></label><label>What it is for<input id="cp-own-goal" type="search" data-own="goal" value="${esc(g.goal || "")}" placeholder="+3 melee and Spirit"></label><label>Stop after this many div<input id="cp-own-budget" class="few" inputmode="decimal" data-own="budget" value="${esc(g.budget || "")}"></label></div>
@@ -355,7 +356,7 @@ function ownView(id) { if (id !== "new" && editing?.id !== id) { const w = walks
 function saveOwn() { const g = editing.g; if (!g.name?.trim()) return toast("Give it a name first."); if (!g.steps.length) return toast("It has no steps left."); const ids = new Set(g.steps.map(s => s.id)); for (const s of g.steps) for (const n of s.next) if (!["again", "done", "stop", "next", "new"].includes(n.go) && !ids.has(n.go)) n.go = "next";
   let id = editing.id; if (id === "new") { id = "own-" + slug(g.name); for (let n = 2; walks()[id]?.guide; n++) id = `own-${slug(g.name)}-${n}`; } g.goal ||= `Your own craft on ${g.base}`; for (const m of ["real", "practice"]) { delete runs[`${id}:${m}`]; keep.set(`run-${id}:${m}`, null); } if (walks()["run-" + id]) put("walks/run-" + id, {}); put("walks/" + id, { guide: clone(g), at: new Date().toISOString() }); editing = null; keep.set("sim-mode-" + id, "practice"); toast(`Saved: ${g.name}`); go("recipe", id); }
 
-function view(parts) { if (!trouble) load(); if (trouble === "none") return `<div class="sim">${none()}</div>`; if (!index) return trouble ? `<div class="alert old"><p>The simulator’s data couldn’t be read just now.</p>${button("reload", "Try again")}</div>` : '<div class="skeleton" style="height:280px"></div>';
+function view(parts) { if (!trouble) load(); if (trouble === "none") return `<div class="sim">${none()}</div>`; if (!index) return trouble ? `<div class="alert old"><p>The simulator’s data couldn’t be read just now.</p>${button("reload", "Try again")}</div>` : waiting();
   const [at, id] = parts; try { return at === "bench" ? benchView() : at === "own" ? ownView(id) : pickView(); }
   catch (e) { console.error(e); const n = at === "bench" ? "bench" : id; return `<div class="alert"><p><strong>This craft can’t be shown.</strong> ${esc(e.message)}</p>${button("restart", "Start over", `data-v="${esc(n || "")}"`)}</div>`; } }
 function enter(parts) { const [at, id, mode] = parts; route = parts; sheet = ""; pasting = false; finding = ""; if (at === "own" && id !== "new") editing = null; if (at === "recipe" && ["real", "practice"].includes(mode)) keep.set("sim-mode-" + id, mode); }
@@ -397,5 +398,5 @@ function sellsOf(id, g) { const p = craft(id)?.prices, at = p?.head.findIndex(h 
 const others = () => index ? Object.entries(all()).filter(([id]) => !craft(id)) : []; // the guides that no craft of the list goes with
 // What the recipe page needs of a walkthrough: its data once it is here, prices, and the words used above.
 function parts(id) { const g = written(id), base = g && baseOf(g.base); if (!base || !g.steps.length) return null; const P = lines(base); return { id, g, base, P, trouble: P ? "" : trouble, price: cost, basePrice: g.start?.worth ?? baseCost(id), table: table(id, g), sells: sellsOf(id, g), stamp: index.made || index.prices?.at || "" }; }
-return { parts, live, progress, finished, sold: batch.sold, gone: batch.gone, others, words, pct, tag, cost, view, on, enter, title: titleOf, guide, load, here: () => !!index, failed: () => trouble === "failed" || trouble === "none", search: () => others().map(([id, g]) => ({ title: nameOf(id), sub: g.later ? "Saved for later" : "Your own craft", parts: ["crafts", "recipe", id] })) };
+return { parts, live, progress, finished, sold: batch.sold, gone: batch.gone, others, words, pct, tag, cost, view, on, enter, title: titleOf, guide, load, here: () => !!index, failed: () => trouble === "failed" || trouble === "none", settled: () => !!index || !!trouble, unread: () => unread, reload: () => { asked = false; trouble = ""; return load(); }, search: () => others().map(([id, g]) => ({ title: nameOf(id), sub: g.later ? "Saved for later" : "Your own craft", parts: ["crafts", "recipe", id] })) };
 };

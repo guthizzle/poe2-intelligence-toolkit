@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PoE2 companion</title>
 <meta name="claude:search" content="A Path of Exile 2 companion app. A side menu opens crafts, builds, guides and tools in one place, with a start page that shows the next craft, sales by day and items to reprice. Search with Ctrl+K, pin pages, light and dark. Plain graphite greys, with colour kept for items, game art and warnings, a bottom bar on phones. Also called a hub, dashboard or launcher.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="preload" href="hanken.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css"><link rel="stylesheet" href="builds.css"><link rel="stylesheet" href="planner.css"><link rel="stylesheet" href="sim.css"><link rel="stylesheet" href="recipe.css"><link rel="stylesheet" href="womb.css"><link rel="stylesheet" href="atlas.css"><link rel="stylesheet" href="money.css"><link rel="stylesheet" href="tests.css"><link rel="stylesheet" href="data.css">
 </head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="icons"></defs></svg>
@@ -14,6 +14,7 @@
 <div id="app"><header id="top"><button id="back" class="btn quiet" hidden><svg aria-hidden="true"><use href="#i-back"/></svg><span></span></button><h1 id="title">PoE2 companion</h1>
 <div class="end"><button id="find" class="btn" aria-label="Search everything"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Search everything</span><kbd>Ctrl K</kbd></button><button id="again" class="btn quiet icon" aria-label="Read the newest data" title="Read the newest data"><svg aria-hidden="true"><use href="#i-again"/></svg></button><button id="look2" class="btn quiet icon phone" aria-label="Light or dark"><svg aria-hidden="true"><use href="#i-look"/></svg></button></div></header>
 <div id="problem" role="status" hidden></div><main id="main"></main></div>
+<script src="first.js"></script>
 <dialog id="palette" aria-label="Search"><input id="q" type="search" placeholder="Search crafts, builds and pages" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="hits" aria-label="Search"><div id="hits" role="listbox"></div></dialog>
 <dialog id="rest" aria-label="More sections"></dialog>
 <div id="toast" role="status" hidden></div>

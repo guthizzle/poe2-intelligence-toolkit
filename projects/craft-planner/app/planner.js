@@ -5,7 +5,7 @@ const Views = globalThis.Views || (globalThis.Views = {});
 const $ = i => document.getElementById("cp-" + i), esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const keep = { get(k) { try { return JSON.parse(localStorage.getItem("cp-" + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("cp-" + k, JSON.stringify(v)); } catch {} } };
 const LIST = "crafting/steps.json", MADE = "crafting/doc/page.json", SALES = "sales/my-listings/page.json";
-let ctx = null, plan = null, made = { sold: {}, links: {}, kinds: {} }, mine = {}, items = {}, walks = {}, market = null, itemsReady = false, ready = false, db = null, problem = "", saveProblem = "", seen = keep.get("seen");
+let ctx = null, plan = null, made = { sold: {}, links: {}, kinds: {} }, mine = {}, items = {}, walks = {}, market = null, itemsReady = false, ready = false, walksReady = false, late = false, asked = false, db = null, problem = "", saveProblem = "", seen = keep.get("seen");
 let settled = null, listing = "", lacking = "", menu = "", jump = "", more = false, buying = null; // what the open view remembers
 const filter = { q: "", kind: "", show: "now", sort: "rank", ...keep.get("filter") }, els = {}, open = {}; // open: the address of each view that was shown
 const to = (...parts) => esc(ctx.href("crafts", ...parts));
@@ -168,10 +168,10 @@ function starts(c, b, m) { if (ready && buying?.id !== c.id) buying = { id: c.id
 // A craft's own count at the top of its page: which one this is, or how many are made where one press isn't one item.
 const which = (c, l) => l?.sum && isOn(c.id) ? `<b class="nb">${l.sum}</b>` : one(c, l), one = (c, l) => { const m = mine[c.id]?.made || 0, t = target(c); return !isOn(c.id) ? pick(c) : l && unit(c) === "made" && !c.rounds && m < t ? `<b class="nb">Item ${m + 1} of ${t}</b>` : counter(c); };
 function craftView(id, part) { const c = craft(id), g = sim.guide(id), l = c?.status === "old" ? null : sim.live(id), head = (name, more) => `<h2 class="name">${esc(name)}</h2>${more}`;
-  if (!c && g) return !g.steps.length ? `<div class="recipe-page">${head(g.name || id, `<div class="alert old"><p><strong>Saved for later.</strong> ${esc(g.later || "It has no steps yet.")}</p></div>`)}</div>` : !l ? skeleton : recipe.page(null, id, l, { part: "make", head: head(g.name || id, `<p class="lead">${esc(g.goal || "")}</p>${g.later ? `<p class="alert old"><strong>Saved for later.</strong> ${esc(g.later)}</p>` : ""}`), top: "", count: "", state: "", buy: "", bought: { any: true }, panel: "", finish: "", sell: () => "", notes: "" });
+  if (!c && g) return !g.steps.length ? `<div class="recipe-page">${head(g.name || id, `<div class="alert old"><p><strong>Saved for later.</strong> ${esc(g.later || "It has no steps yet.")}</p></div>`)}</div>` : !l ? shapes("crafts", open.crafts) : recipe.page(null, id, l, { part: "make", head: head(g.name || id, `<p class="lead">${esc(g.goal || "")}</p>${g.later ? `<p class="alert old"><strong>Saved for later.</strong> ${esc(g.later)}</p>` : ""}`), top: "", count: "", state: "", buy: "", bought: { any: true }, panel: "", finish: "", sell: () => "", notes: "" });
   if (!c) return `<h2>That craft isn’t here</h2><p><a href="${to("recipes")}">See all crafts</a></p>`;
   if (c.status === "old") return `<h2 class="name">${esc(c.name)}</h2>${flag(c)}<p><strong>Why it stopped.</strong> ${rich(c, c.why)}</p>${c.back ? `<p><strong>What would bring it back.</strong> ${rich(c, c.back)}</p>` : ""}${c.steps ? `<h3>Old steps</h3><ol>${c.steps.map(s => `<li>${rich(c, s)}</li>`).join("")}</ol>` : ""}`;
-  if (g && !l && !sim.failed()) return skeleton; const on = isOn(id), t = target(c), m = mine[id]?.made || 0, b = toBuy(c), keys = need(c), has = keys.filter(k => got(c, k)).length, stale = level(c.priced_at) !== "fresh", f = leaves(c), top = which(c, l), note = nextRow(id)?.note;
+  if (g && !l && !sim.failed()) return shapes("crafts", open.crafts); const on = isOn(id), t = target(c), m = mine[id]?.made || 0, b = toBuy(c), keys = need(c), has = keys.filter(k => got(c, k)).length, stale = level(c.priced_at) !== "fresh", f = leaves(c), top = which(c, l), note = nextRow(id)?.note;
   return recipe.page(c, id, l, { part: ["buy", "make", "sell"].includes(part) ? part : "", all: on && m >= t, top, count: on ? (top.includes("cp-made-") ? "" : counter(c)) + pick(c) : "", bought: { any: !on || starts(c, b, m) },
     head: head(c.name, `${c.status === "wait" ? `<div class="alert old"><strong>Wait.</strong> ${rich(c, c.wait_for)}</div>` : ""}${c.check_first ? `<p class="alert old"><strong>Check first.</strong> ${rich(c, c.check_first)}</p>` : ""}${on && note ? `<p class="dim">${esc(note)}</p>` : ""}`),
     state: stale ? flag(c) + askButton([c]) : "", about: `<p>${flag(c)}</p><p>${rich(c, c.summary)}</p><p>${rich(c, c.proof)}</p><p class="dim">Written when the craft was added or last priced. The figures above are worked out fresh from the steps.</p>`,
@@ -191,16 +191,19 @@ const choice = (id, label, rows) => `<select id="cp-${id}" data-filter="${id}" a
 const finder = () => `<div class="tools ${more ? "open" : ""}"><input id="cp-q" data-filter="q" type="search" value="${esc(filter.q)}" placeholder="Search name, base or material" aria-label="Search crafts"><button class="btn" id="cp-more" data-do="more-filters" aria-expanded="${more}">Filter</button>
   ${choice("kind", "Item type", [["", "Every item type"], ...[...new Set(Object.values(made.kinds))].sort().map(k => [k, k])])}${choice("show", "Which crafts", [["now", "To make or waiting"], ["make", "To make"], ["stale", "Old prices"], ["old", "Stopped"], ["all", "All"]])}${choice("sort", "Order", [["rank", "Best first"], ["age", "Newest prices first"], ["name", "By name"]])}</div>`;
 const note = () => { const lines = [problem, saveProblem].filter(Boolean); return `<div role="status" class="note">${lines.length ? `<div class="alert old">${lines.map(l => `<p>${esc(l)}</p>`).join("")}<button class="btn" data-do="again">Try again</button></div>` : ""}</div>`; };
-const skeleton = '<div class="skeleton" style="height:180px"></div>';
+const shapes = (name, parts) => ctx.waiting?.([...parts], name) ?? '<div class="skeleton" style="height:180px"></div>';
+/* Nothing is drawn from half of what it needs: without the owner's marks, their saved items or the walkthroughs a page would show another state, or another layout,
+   for a moment. asked: the files have been asked for and answered, also with an error; late: the store is slow or can't be read, so the page goes on without it. */
+const marked = () => ready && itemsReady && walksReady || late, crafted = () => !!plan && marked() && sim.settled() && (asked || Object.keys(made.links || {}).length > 0), listed = () => marked() && (!!market || asked);
 
 function crafts() { const [at = "", id] = open.crafts;
-  if (at === "recipe") return plan ? craftView(id, open.crafts[2]) : skeleton;
-  if (SIM.includes(at)) return tabs(at) + sim.view(open.crafts);
-  return tabs(at) + (!plan ? skeleton : at === "recipes" ? finder() + `<div id="cp-found">${recipesView()}</div>` : at === "buy" ? buyView() : todoView()); }
+  if (at === "recipe") return crafted() ? craftView(id, open.crafts[2]) : shapes("crafts", open.crafts);
+  if (SIM.includes(at)) return marked() ? tabs(at) + sim.view(open.crafts) : shapes("crafts", open.crafts);
+  if (!crafted()) return shapes("crafts", open.crafts); return tabs(at) + (at === "recipes" ? finder() + `<div id="cp-found">${recipesView()}</div>` : at === "buy" ? buyView() : todoView()); }
 let held = 0; // several changes in one go are drawn once
 const hold = f => { held++; try { return f(); } finally { held--; draw(); } };
 function draw() { if (held) return;
-  for (const [name, html] of [["crafts", crafts], ["listings", () => sales.view(open.listings)]]) { const el = els[name]; if (!el || !open[name]) continue;
+  for (const [name, html] of [["crafts", crafts], ["listings", () => listed() ? sales.view(open.listings) : shapes("listings", open.listings)]]) { const el = els[name]; if (!el || !open[name]) continue;
     const f = el.contains(document.activeElement) ? document.activeElement : null, id = f?.id, text = f?.value, at = f?.selectionStart;
     el.innerHTML = note() + html();
     const again = id && document.getElementById(id); // what is being typed stays, with its focus
@@ -211,9 +214,9 @@ function draw() { if (held) return;
 // --- reading and saving ---
 async function load() {
   const get = async (path, use) => { try { use(await ctx.read(path)); return ""; } catch (e) { return e?.code || e?.name || "unknown"; } };
-  let list = await get(LIST, take.plan), links = await get(MADE, take.made); await get(SALES, take.market); await sim.load();
+  const rest = [get(SALES, take.market), sim.unread() ? sim.reload() : sim.load()]; let [list, links] = await Promise.all([get(LIST, take.plan), get(MADE, take.made)]); await Promise.all(rest); asked = true;
   if (list === "not_found" && links === list && sim.here()) { plan = { crafts: [], next: [] }; list = links = ""; } // a copy of the toolkit without crafts of its own
-  told(list, links); if (els.crafts?.offsetParent && open.crafts?.[0] === "recipe") ctx.title(nameFor(open.crafts[1])); draw(); }
+  told(list, links); if (!problem && sim.unread()) problem = "The steps of your crafts couldn’t be read just now."; if (els.crafts?.offsetParent && open.crafts?.[0] === "recipe") ctx.title(nameFor(open.crafts[1])); draw(); }
 const take = { plan: d => { if (!Array.isArray(d?.crafts)) throw { code: "changed" }; plan = d; if (!Array.isArray(seen)) keep.set("seen", seen = d.crafts.map(c => c.id)); }, made: d => { if (d?.links) made = d; }, market: d => { market = d; } };
 let said = "", reported = "";
 function told(list, links) { const at = keep.get("lists")?.at;
@@ -223,15 +226,15 @@ function told(list, links) { const at = keep.get("lists")?.at;
 // The last reading, saved so that an agent can see whether the view works for the owner.
 const report = () => { if (!db || !said || reported === said) return; reported = said; db.doc("status/last").set({ said, at: new Date().toISOString() }).catch(() => {}); };
 async function store() {
-  const slow = setTimeout(() => { if (!ready) { saveProblem = "Your ticks are slow to load. You can read everything meanwhile."; draw(); } }, 10000);
+  const spare = {}, slow = setTimeout(() => { if (!marked()) { late = true; for (const k in spare) spare[k](); draw(); } if (!ready) { saveProblem = "Your ticks are slow to load. You can read everything meanwhile."; draw(); } }, 10000);
   db = await Promise.resolve(ctx.db).catch(() => null);
-  if (!db) { clearTimeout(slow); mine = keep.get("mine") || {}; items = keep.get("items") || {}; walks = keep.get("walks") || {}; ready = itemsReady = true; saveProblem = "Ticks are kept on this device only: the shared store isn’t available here."; return draw(); }
+  if (!db) { clearTimeout(slow); mine = keep.get("mine") || {}; items = keep.get("items") || {}; walks = keep.get("walks") || {}; ready = itemsReady = walksReady = true; saveProblem = "Ticks are kept on this device only: the shared store isn’t available here."; return draw(); }
   report();
-  const follow = (name, was, use, failed) => db.collection(name).onSnapshot(s => { if (s.metadata?.fromCache && !was().ready) return;
-    const now = {}; for (const d of s.docs) now[d.id] = d.data(); const mineNow = was().rows; for (const id in mineNow) if (busy[`${name}/${id}`] || waiting[`${name}/${id}`]) now[id] = mineNow[id]; use(now); draw(); }, failed);
+  const follow = (name, was, use, failed, soft) => // a copy that the store kept is older than what another device saved, so it only counts when nothing newer comes (soft)
+     db.collection(name).onSnapshot(s => { const now = {}; for (const d of s.docs) now[d.id] = d.data(); const mineNow = was().rows; for (const id in mineNow) if (busy[`${name}/${id}`] || waiting[`${name}/${id}`]) now[id] = mineNow[id]; if (s.metadata?.fromCache && !was().ready && !late) { spare[name] = () => was().ready || soft?.(now); return; } delete spare[name]; use(now); draw(); }, e => { late = true; failed(e); });
   follow("mine", () => ({ rows: mine, ready }), now => { clearTimeout(slow); mine = now; if (!ready) saveProblem = ""; ready = true; }, () => { clearTimeout(slow); saveProblem = "Your ticks couldn’t be read."; draw(); });
   follow("items", () => ({ rows: items, ready: itemsReady }), now => { items = now; itemsReady = true; }, () => { saveProblem = "Your listings’ marks couldn’t be read."; draw(); });
-  follow("walks", () => ({ rows: walks, ready: true }), now => { walks = now; }, () => {}); }
+  follow("walks", () => ({ rows: walks, ready: walksReady }), now => { walks = now; walksReady = true; }, draw, now => { walks = now; }); }
 
 // --- what is pressed ---
 const whole = (v, low) => Math.max(low, Math.min(9999, Math.floor(+v) || low));
@@ -277,7 +280,7 @@ function similar(id, damage) { const c = plan?.crafts.find(x => x.id === id), re
   const all = (c?.searches || []).map(s => ({ s, l: link(c, s.id) })).filter(x => x.l).map(x => ({ ...x, ...read(x.l) })), own = damage && all.find(({ f }) => f?.max && damage >= f.min && damage <= f.max) || all.find(x => x.s.id === "finished"); if (!own) return "";
   if (damage && own.f) own.f.min = Math.max(own.f.max ? own.f.min : 0, Math.floor(damage * 0.98 / 5) * 5);
   return `<a class="btn" href="${esc(own.x ? `${own.at}?q=${encodeURIComponent(JSON.stringify(own.x))}` : own.l.url)}" target="_blank" rel="noopener">Look it up</a>`; }
-const sim = Simulator({ similar, $, esc, money, when, read: p => ctx.read(p), to, go: (...parts) => ctx.go("crafts", ...parts), copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), draw, put: saveWalk, keep, name: t => { if (els.crafts?.offsetParent && SIM.includes(open.crafts?.[0])) ctx.title(t); }, price: n => made.sold[n] ?? null, craft: id => plan?.crafts.find(c => c.id === id), walks: () => walks, hold, tries: id => { const c = plan?.crafts.find(x => x.id === id); return !!c && isOn(id) && unit(c) === "tries" && target(c) > 1; }, left: id => { const c = plan?.crafts.find(x => x.id === id); return c && isOn(id) && unit(c) === "made" && !c.rounds ? target(c) - (mine[id]?.made || 0) : 1; } });
+const sim = Simulator({ similar, $, esc, money, when, read: (...x) => ctx.read(...x), waiting: () => ctx.bones?.bench() ?? '<div class="skeleton" style="height:280px"></div>', to, go: (...parts) => ctx.go("crafts", ...parts), copy: (...x) => ctx.copy(...x), toast: (...x) => ctx.toast(...x), draw, put: saveWalk, keep, name: t => { if (els.crafts?.offsetParent && SIM.includes(open.crafts?.[0])) ctx.title(t); }, price: n => made.sold[n] ?? null, craft: id => plan?.crafts.find(c => c.id === id), walks: () => walks, hold, tries: id => { const c = plan?.crafts.find(x => x.id === id); return !!c && isOn(id) && unit(c) === "tries" && target(c) > 1; }, left: id => { const c = plan?.crafts.find(x => x.id === id); return c && isOn(id) && unit(c) === "made" && !c.rounds ? target(c) - (mine[id]?.made || 0) : 1; } });
 const recipe = Recipe({ esc, money, rich, outs, parts, copyName, draw: () => { if (["recipe", undefined, ""].includes(open.crafts?.[0])) draw(); }, keep, kit: { parts: sim.parts, words: sim.words, pct: sim.pct, tag: sim.tag, price: sim.cost, to } });
 const ended = (c, n, at = new Date().toISOString()) => ({ on: false, off: false, again: "", ended: at, top: "", made: 0, listed: 0, rounds: 0, got: {}, count: 0, log: [...(mine[c.id]?.log || []), { at, name: c.name, made: n, unit: unit(c) }].slice(-50) });
 const nameFor = id => plan && craft(id)?.name || sim.guide(id)?.name || "Craft";
@@ -296,7 +299,7 @@ Views.crafts = view("crafts", {
     el.addEventListener("input", e => { const k = e.target.dataset.filter; if (!k) return; filter[k] = e.target.value; keep.set("filter", { ...filter, q: "" }); $("found").innerHTML = recipesView(); }); },
   route([at, id, ...rest]) { if (at === "walk") open.crafts = [at = "recipe", id, ...rest]; settled = null; sim.enter([at, id, ...rest]); if (SIM.includes(at)) return ctx.title(sim.title([at, id])); listing = lacking = menu = ""; buying = null; jump = ""; if (at === "recipe" && Array.isArray(seen) && !seen.includes(id)) keep.set("seen", seen = [...seen, id]); ctx.title(at === "recipe" ? nameFor(id) : at === "recipes" ? "All crafts" : at === "buy" ? "Shopping list" : "To do"); },
   search: () => plan ? plan.crafts.filter(c => c.status !== "old").map(c => ({ title: c.name, sub: [made.kinds[c.id], c.list_at && `list at ${c.list_at}`].filter(Boolean).join(", "), parts: ["crafts", "recipe", c.id] })).concat(sim.search()) : [],
-  home() { const list = plan ? todo() : [], c = list[0], old = list.filter(x => x.status !== "old" && level(x.priced_at) !== "fresh");
+  home() { if (!plan || !marked()) return { waiting: true }; const list = plan ? todo() : [], c = list[0], old = list.filter(x => x.status !== "old" && level(x.priced_at) !== "fresh");
     return { title: c ? c.name : "Nothing to craft", count: list.length, ids: list.map(x => x.id), parts: ["crafts"], lines: !plan ? ["Opening your crafts…"] : [c ? `Next: ${nextStep(c).say}.` : "Pick one from all crafts.", list.length > 1 ? `Then: ${list.slice(1, 3).map(x => x.name).join(", ")}` : "", old.length ? `Needs a new price: ${old.map(x => x.name).join(", ")}` : ""].filter(Boolean) }; } });
-Views.listings = view("listings", { on: el => sales.on(el), route: ([at]) => ctx.title(at === "history" ? "History" : "Listings"), search: () => sales.search(), home: () => sales.home() });
+Views.listings = view("listings", { on: el => sales.on(el), route: ([at]) => ctx.title(at === "history" ? "History" : "Listings"), search: () => sales.search(), home: () => listed() ? sales.home() : { waiting: true } });
 })();

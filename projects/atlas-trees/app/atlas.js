@@ -168,7 +168,7 @@ Views.atlas = { mount(el, ctx) {
     G = d; colours(); for (const t in d.trees) { const b = document.createElement("button"); b.className = "tag"; b.dataset.open = t; stage.append(tags[t] = b); paint[t] = { a: 0, image: null }; } }
   // The paintings behind the trees come after the trees themselves, the farm's own first.
   async function paintings() { const own = farm.trees.map(p => p.tree); for (const t of Object.keys(G.trees).sort((a, b) => own.includes(b) - own.includes(a))) { try { paint[t].image = await picture(`bg-${t.toLowerCase()}.webp`); redraw(); } catch (e) { console.warn("atlas", t, e); } } }
-  function say() { wait.hidden = !!G; if (G) return; wait.innerHTML = lost ? `<div><h2>The atlas isn’t here yet</h2><p>This copy of the app has no atlas data. An agent can make it: <code>python tools/atlas_trees.py page</code> and <code>art</code>, then publish the app again.</p><button data-again>Try again</button></div>` : `<p>Loading the atlas…</p>`; wait.querySelector("[data-again]")?.addEventListener("click", load); }
+  function say() { wait.hidden = !!G; if (G) return; wait.innerHTML = lost ? `<div><h2>The atlas isn’t here yet</h2><p>This copy of the app has no atlas data. An agent can make it: <code>python tools/atlas_trees.py page</code> and <code>art</code>, then publish the app again.</p><button data-again>Try again</button></div>` : ctx.waiting?.() ?? `<p>Loading the atlas…</p>`; wait.querySelector("[data-again]")?.addEventListener("click", load); }
   restore();
   return { full: true, up: () => null, route,
     search: () => (G?.farms || []).flatMap(f => f.trees.map(p => ({ title: `${f.short}: ${p.tree === CORE ? "main atlas tree" : "atlas tree"}`, sub: f.why, parts: ["atlas", f.id, slug(p.tree)] }))) };

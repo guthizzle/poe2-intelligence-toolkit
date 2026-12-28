@@ -15,6 +15,7 @@ any of it. This is a reading of the terms, not legal advice.
 | Facts learned from wikis, guides, videos and posts | `research/`, each with its source | Their authors. Only short quotes and summaries are here, never copies. poe2db.tw wiki content is [CC BY-NC-SA 3.0](https://poe2db.tw/us/General_disclaimer) unless noted |
 | Counts and shares from poe.ninja | `research/curated/meta/`, `research/sorted/` | [API page](https://poe.ninja/docs/api). Summaries only |
 | Inferred sales of seven item bases on one day, read by hand | `projects/profit-crafting/sale-pace.json` | poe2fun.com, whose terms bar bots |
+| The app's font, Hanken Grotesk | `projects/app/page/hanken.woff2` | The Hanken Grotesk Project Authors, SIL Open Font License 1.1, [text](licenses/HankenGrotesk-OFL.txt) |
 | A few dated prices quoted as examples | `research/curated/crafting/`, `projects/profit-crafting/` | Player listings and poe.ninja; no names |
 
 **What is not, and stays on your machine**

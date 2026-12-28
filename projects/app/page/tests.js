@@ -63,7 +63,7 @@ Views.tests = { mount(el, ctx) {
   function draw() { const held = document.activeElement?.closest?.('.tests [data-run], .tests [data-pick]'), key = held && (held.dataset.run ? `[data-run="${held.dataset.run}"]` : `[data-pick="${CSS.escape(held.dataset.pick)}"]`), listed = el.querySelector('.list')?.scrollTop;
     const t = at[0] && !['q', 'all', 'answered'].includes(at[0]) && tests?.find(x => x.id === at[0]);
     onShow = at[0] === 'q' ? at[1] : !at[0] || at[0] === 'all' ? open()[0]?.id : null;
-    if (!tests || !questions || !ready) el.innerHTML = failed ? '<div class="empty"><p>The questions couldn’t be read just now. They show here as soon as the app can read them.</p></div>' : '<div class="skeleton" style="min-height:260px"></div>';
+    if (!tests || !questions || !ready) el.innerHTML = failed ? '<div class="empty"><p>The questions couldn’t be read just now. They show here as soon as the app can read them.</p></div>' : ctx.waiting?.(at) ?? '<div class="skeleton" style="min-height:260px"></div>';
     else if (at[0] === 'answered') el.innerHTML = history();
     else if (!at[0] || at[0] === 'q' || at[0] === 'all') el.innerHTML = ask();
     else if (t) el.innerHTML = one(t);

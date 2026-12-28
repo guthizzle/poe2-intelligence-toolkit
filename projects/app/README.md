@@ -12,6 +12,8 @@ menu without a change to its code.
 | File | What it is |
 |---|---|
 | `page/index.html`, `app.js` | The shell: menu, addresses, search (Ctrl+K), pins, the start page, the guides. A private Claude artifact with the capabilities `files` (the project that holds the private folder), `db` (owner only) and `ui` |
+| `page/first.js` | What is painted before anything else: the picked colours, the menu, and the asked page as grey shapes (`Bones`). See "While a page loads" |
+| `page/hanken.woff2` | The app's font, Hanken Grotesk (OFL, `licenses/`), so that no other site is asked for it |
 | `gather.py` | Collects the files to publish, the passive tree's art too (`tree/`, from `python tools/tree_art.py`, and `atlas/`, from `python tools/atlas_trees.py`); `--without` leaves a view out and shows its stand-in |
 | `page/tests.js`, `tests.css` | The Questions tab, `Views.tests`: what only the owner can answer, one question at a time, tests to record, and what came of both. It reads `tests/questions.json` and `tests/tests.json` in the private folder, written only by `python tools/owner_questions.py` and `python tools/owner_tests.py` |
 | `page/app.css` | The shared look, "plain graphite": variables for every colour, corner and font, bare elements, shared classes. A view takes its colours only from here, item rarity (`--i-rare`) and the ground behind game art (`--pit`, `--slot`, `--frame`) included. `color-scheme:dark` on a block turns the variables in it dark |
@@ -40,7 +42,7 @@ Add an entry to `pages` in `app/menu.json` in the private folder. Never put a pa
 A section is a script that sets `Views.<name> = { mount(el, ctx) -> { route(parts), search(), home() } }`, loaded in `index.html` before `app.js`.
 Its container stays alive when the owner leaves it. The shell shows the title, the back button and toasts, and keeps the scroll position.
 
-- `ctx`: `read(path)` (JSON in the private folder, kept; a `.gz` file is unpacked), `watch(path, fn)` (also read again every five minutes), `db` (a promise of the store, or
+- `ctx`: `read(path)` (JSON in the private folder, kept; a `.gz` file is unpacked), `watch(path, fn)` (also read again every five minutes), `waiting(parts)` and `bones` (grey shapes, below), `db` (a promise of the store, or
   null), `go(...parts)`, `href(...parts)`, `toast(text, undo)`, `copy(text, said)`, `title(text)`.
 - On a phone the first four sections of `NAV` stand in the bottom bar and the others behind More.
 - A view with `full: true` gets the whole width under the top bar and no margin.
@@ -48,8 +50,18 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
 - `route(parts)`: the address after the section's name. Parts join with `--`, because an artifact's address holds no slash.
 - `fill(id, change)` in `ctx` changes what a guide page remembers before it opens: the [money report](../money-report/README.md) hands its number to a guide that way.
 - `search()`: `[{title, sub, parts}]` for the search box. `home()`: `count` for the menu, and, where the view has them, `ids` (the to-do's craft ids, first one now), `on` (listings on sale), `asked` (their total in div) and `reprice` (`called`, the name on the item, `name`, `from`, `to`, `why`) for the start page.
-- `ctx.changed()`: call it after a redraw, so the menu's counts and the start page follow. Every view is mounted out of sight at the start, so it must not need the screen to mount.
+- `ctx.changed()`: call it after a redraw, so the menu's counts and the start page follow. Every view is mounted out of sight at the start, so it must not need the screen to mount. The open section comes first, the others one by one when nothing is waiting.
 - Styles go under the view's own class. `--top` and `--bottom` are the heights of the fixed bars.
+
+## While a page loads
+
+- **Grey shapes or the finished page, never a third layout.** Until a view has everything that decides its layout, it draws `ctx.waiting(parts)`, or one of `ctx.bones` for a part of the page. `null` means not
+  read yet, an empty list means there is nothing: never draw "nothing here" for the first. A page that changes its layout gets its shapes changed in `PAGES` in `first.js`, for a screen and a phone.
+- `home()` gives `waiting: true` until its figures are true, so that the start page doesn't suggest one thing and then another.
+- **Reading.** The files of the open section go first, at most four at a time. It is one at a time until the owner has allowed the app on that device, and after the files service said `rate_limited`; a failed read is tried again.
+- **Copies.** A read file is kept on the device (IndexedDB `app-files`) with its revision. `watch` tells the copy first and the file after it, if that differs. A file that carries a mark (`read(path, fresh, mark)`) isn't
+  read again while the mark is the same. Ticks, batches and listings are never taken from a copy: they come from the store.
+- **Measuring.** `status/speed-now` (`speed-now-phone` on a narrow screen) in the store holds the last visit: `opens` (per section: when it was asked, ms until nothing was waiting, ms until nothing changed any more) and `reads`.
 
 ## Store
 

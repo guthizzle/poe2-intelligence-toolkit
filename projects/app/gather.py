@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent / "tools"))
 import paths  # noqa: E402
 
-SHELL = ["app/page/index.html", "app/page/app.css", "app/page/app.js", "app/page/tests.js", "app/page/tests.css"]
+SHELL = ["app/page/index.html", "app/page/first.js", "app/page/hanken.woff2", "app/page/app.css", "app/page/app.js", "app/page/tests.js", "app/page/tests.css"]
 VIEWS = {
     "crafts": ["my-listings/page/listing.js", "craft-planner/app/listings.js", "craft-planner/app/planner.js", "craft-planner/app/planner.css",
                "craft-planner/app/sim.js", "craft-planner/app/batch.js", "craft-planner/app/sim-view.js", "craft-planner/app/sim.css",

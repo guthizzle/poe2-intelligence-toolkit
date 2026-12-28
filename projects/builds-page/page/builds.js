@@ -26,8 +26,8 @@ const $ = id => root.querySelector('#' + id), main = $('b-main');
 let index = null, D = null, B = null, V = null, at_ = 0, tab = 'overview', picked = {}, asked = 0, tree = null, chosen = store.get('compare') || [];
 const F = { q: '', cls: '', sort: 'damage', only: [], ...store.get('list') };
 let first = null; const got = new Map(), fresh = new Map(); // build -> the mark it was read at: a newer mark means its file changed
-const load = async () => { first ||= ctx.watch(DATA + 'index.json', d => { index = d; if (view === 'list' && $('b-list')) listBody(); }).catch(e => { first = null; throw e; }); await first; };
-const whole = async id => { const now = byId(id).mark, old = fresh.has(id) && fresh.get(id) !== now, d = await ctx.read(`${DATA}builds/${id}.json`, old); fresh.set(id, now); return d; };
+const load = async () => { first ||= new Promise((ok, no) => { const began = Date.now(); ctx.watch(DATA + 'index.json', d => { index = d; ok(); if (view === 'list' && $('b-list')) listBody(); if (view === 'build' && B && Date.now() - began < 15000 && byId(B.id)?.mark !== fresh.get(B.id)) { B = null; route(route_); } }).catch(e => { if (index) return; first = null; no(e); }); }); await first; }; // the list on this device first, and the build that is open again when it has changed
+const whole = async id => { const now = byId(id).mark, old = fresh.has(id) && fresh.get(id) !== now, d = await ctx.read(`${DATA}builds/${id}.json`, old, now); fresh.set(id, now); return d; };
 const byId = id => index.builds.find(b => b.id === id);
 const pic = n => { const s = D && safe(D.img[n]); return s ? `<img src="${s}" alt="">` : ''; };
 const icon = b => `<span class="b-pic">${safe(b.pic) ? `<img src="${safe(b.pic)}" alt="">` : ''}</span>`;
@@ -327,19 +327,19 @@ root.addEventListener('input', e => { if (e.target.id === 'b-q') { F.q = e.targe
 root.addEventListener('change', e => { const t = e.target; if (t.id === 'b-cls') F.cls = t.value; else if (t.id === 'b-sort') F.sort = t.value; else { if (t.id === 'b-ver') ctx.go('builds', B.id, tab, +t.value + 1); return; } saveList(); listBody(); });
 
 /* ---- addresses: [], [build, tab, version] or ["compare", "build.version", ...] ---- */
-let route_ = [];
+let route_ = []; const waits = () => ctx.waiting?.(route_) ?? '<div class="skeleton" style="height:320px" aria-label="Loading"></div>';
 async function route(parts = []) {
   route_ = parts; full(false); const mine = ++asked, late = () => mine !== asked;
   if (tipAt) tip.hidePopover();
   try {
-    if (!index) { main.innerHTML = '<div class="skeleton" style="height:320px" aria-label="Loading your builds"></div>'; await load(); if (late()) return; } // once read, the list is drawn at once, so that Back finds its place in it
+    if (!index) { main.innerHTML = waits(); await load(); if (late()) return; } // once read, the list is drawn at once, so that Back finds its place in it
     const [id, t, n] = parts;
     if (!id) { view = 'list'; B = null; return list(); }
     if (id === 'compare') { view = 'compare'; B = null; const picks = await compare(parts.slice(1)); if (!late()) { chosen = picks.map(p => p.key); store.set('compare', chosen); compared(picks); } return; }
     const b = byId(id);
     if (!b) { view = 'none'; main.innerHTML = `<div class="empty"><p>There is no build at this address.</p><a class="btn main" href="${E(ctx.href('builds'))}">All builds</a></div>`; return; }
     const same = view === 'build' && B?.id === id;
-    if (!same) main.innerHTML = '<div class="skeleton" style="height:320px" aria-label="Loading the build"></div>';
+    if (!same) main.innerHTML = waits();
     const full = await whole(id); if (late()) return;
     const next = +n >= 1 && +n <= full.build.v.length ? +n - 1 : full.build.main, wants = TABS.some(([k]) => k === t) ? t : 'overview'; // the old Skills address too
     const moved = same && tab !== wants;

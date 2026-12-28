@@ -8,7 +8,7 @@ const LINES = { help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.500 9.500a2.500 2.
 $("icons").innerHTML = Object.entries(LINES).map(([k, d]) => `<symbol id="i-${k}" viewBox="0 0 24 24"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>`).join("")
   + `<symbol id="i-orb" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="light-dark(#cfd0d1,#34373c)"/><path d="M20 2a18 18 0 0 1 0 36C27 32 29 26 29 20S27 8 20 2z" fill="light-dark(#bcbec0,#212327)"/><path d="M20 7 30 20 20 33 10 20z" fill="light-dark(#3a3c41,#d9dadb)"/><path d="M20 7 30 20 20 33z" fill="light-dark(#1f2023,#8d9198)"/><path d="M20 13 25 20 20 27 15 20z" fill="#fff"/></symbol>`;
 const icon = k => `<svg aria-hidden="true"><use href="#i-${LINES[k] ? k : "doc"}"/></svg>`;
-const keep = { get(k) { try { return JSON.parse(localStorage.getItem("app-" + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("app-" + k, JSON.stringify(v)); } catch {} } };
+const keep = { get(k) { try { return JSON.parse(localStorage.getItem("app-" + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("app-" + k, JSON.stringify(v)); } catch {} }, drop(k) { try { localStorage.removeItem("app-" + k); } catch {} } };
 const hours = iso => (Date.now() - Date.parse(iso)) / 36e5, ago = iso => { const h = hours(iso); return h < 1 ? "under an hour ago" : h < 48 ? `${Math.floor(h)} h ago` : `${Math.floor(h / 24)} days ago`; };
 const day = iso => { const [y, m, d] = iso.split("-"); return new Date(y, m - 1, d).toLocaleDateString([], { day: "numeric", month: "short" }); };
 const money = d => d >= 10 ? d.toFixed(0) : d >= 1 ? d.toFixed(1).replace(/\.0$/, "") : d ? String(+d.toPrecision(2)) : "0";
@@ -17,24 +17,49 @@ const money = d => d >= 10 ? d.toFixed(0) : d >= 1 ? d.toFixed(1).replace(/\.0$/
 const MENU = "app/menu.json", CRAFTS = "crafting/steps.json", MADE = "crafting/doc/page.json", SALES = "sales/my-listings/page.json";
 const cache = new Map(), watchers = new Map(); let filesApi = null, found = false, prefix = "poe2/";
 const wait = ms => new Promise(r => setTimeout(r, ms));
-// One read at a time: the service refuses reads that come in a bunch, and nothing may ask beside the first one, which can ask for permission.
-let line = Promise.resolve(); const BUSY = ["rate_limited", "changed", "unavailable"];
-const inLine = job => { const p = line.then(job); line = p.catch(() => {}); return p; };
-async function again(job) { for (let i = 0; ; i++) try { return await job(); } catch (e) { if (!(BUSY.includes(e?.code) || e instanceof SyntaxError) || i >= 4) throw e; await wait(Math.min(Math.max(e.retryAfterMs || 700 * 2 ** i, 300), 15000)); } }
-async function fetched(path) {
+/* The line for the files service. It refuses reads that come in a bunch, so only a few go at once, and after a refusal one at a time. Nothing may ask beside the
+   very first read of a device, which can ask for permission. What the open section waits for goes before everything else. */
+const jobs = [], kin = name => name === "listings" ? "crafts" : name; let running = 0, room = keep.get("allowed") ? 4 : 1, most = 4;
+const inLine = (job, who) => new Promise((ok, no) => { jobs.push({ job, who, ok, no }); pump(); });
+function pump() { while (running < room && jobs.length) { const open = kin(where().nav), at = Math.max(0, jobs.findIndex(j => j.who.has(open) || j.who.has("shell"))), [{ job, ok, no }] = jobs.splice(at, 1); running++; job().then(ok, no).finally(() => { running--; pump(); }); } }
+const BUSY = ["rate_limited", "changed", "unavailable"];
+async function again(job) { for (let i = 0; ; i++) try { return await job(); } catch (e) { if (e?.code === "rate_limited") room = most = 1; if (!(BUSY.includes(e?.code) || e instanceof SyntaxError) || i >= 4) throw e; await wait(Math.min(Math.max(e.retryAfterMs || 700 * 2 ** i, 300), 15000)); } }
+async function fetched(path, part) {
   filesApi ||= window.claude?.use("files"); const files = await filesApi; if (!files) { filesApi = null; throw { code: "unavailable", message: "no files service" }; }
-  try { return (await files.read(prefix + path)).bytes; } catch (e) { if (found || e?.code !== "not_found") throw e;
-    const folder = (await files.list()).entries.find(x => x.isDirectory && /(^|\/)poe2\/?$/.test(x.path)); if (!folder) throw e; prefix = folder.path.replace(/\/?$/, "/"); return (await files.read(prefix + path)).bytes; } }
+  try { return await files.read(prefix + path, part); } catch (e) { if (e?.code === "not_granted") keep.set("allowed", false); if (found || e?.code !== "not_found") throw e;
+    const folder = (await files.list()).entries.find(x => x.isDirectory && /(^|\/)poe2\/?$/.test(x.path)); if (!folder) throw e; prefix = folder.path.replace(/\/?$/, "/"); return await files.read(prefix + path, part); } }
 const plain = async b => b[0] === 31 && b[1] === 139 ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b; // a .gz file
-const load = (path, use) => inLine(() => again(async () => { const got = use(new TextDecoder().decode(await plain(await fetched(path)))); found = true; return got; })).catch(e => { report(path, e); throw e; });
-const text = path => load(path, t => t), coming = new Map(), seen = new Map(); // seen: when each file was last read well
-function read(path, fresh) { if (coming.has(path)) return coming.get(path); if (cache.has(path) && !fresh) return Promise.resolve(cache.get(path));
-  const p = load(path, JSON.parse).then(d => { cache.set(path, d); seen.set(path, Date.now()); if (path === MENU || watchers.has(path)) keep.set("file " + path, { at: new Date().toISOString(), data: d }); return d; }).finally(() => coming.delete(path)); coming.set(path, p); return p; }
+/* Every file that was read stays on this device, in the browser's own database: { bytes, rev, at, mark }. Without one (a private window) the app works as if it were new. */
+const disk = { open: () => disk.db ||= new Promise(ok => { try { const r = indexedDB.open("app-files", 1); r.onupgradeneeded = () => r.result.createObjectStore("files"); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); } setTimeout(ok, 1500, null); }),
+  async get(path) { try { const s = (await disk.open())?.transaction("files").objectStore("files"); return s && await new Promise((ok, no) => { const r = s.get(path); r.onsuccess = () => ok(r.result || null); r.onerror = no; }); } catch { return null; } },
+  async set(path, kept) { try { (await disk.open())?.transaction("files", "readwrite").objectStore("files").put(kept, path); } catch {} },
+  async tidy() { try { const r = (await disk.open())?.transaction("files", "readwrite").objectStore("files").openCursor(); if (r) r.onsuccess = () => { const c = r.result; if (!c) return; if (hours(c.value.at) > 24 * 45) c.delete(); c.continue(); }; } catch {} } };
+const BIG = 100000; // a file bigger than this is first asked whether it changed
+const read_ = async b => JSON.parse(new TextDecoder().decode(await plain(b)));
+// The copy of a file on this device: { data, rev, at }, or null. Read once per visit.
+const copies = new Map(), ages = new Map(); function copyOf(path) { if (!copies.has(path)) copies.set(path, disk.get(path).then(async k => k && ages.set(path, k.at) ? { ...k, data: await read_(k.bytes) } : null).catch(() => null)); return copies.get(path); }
+const text = path => inLine(() => again(async () => { const got = new TextDecoder().decode((await fetched(path)).bytes); found = true; return got; }), new Set(["shell"])).catch(e => { report(path, e); throw e; });
+const coming = new Map(), seen = new Map(); // seen: when each file was last read well
+/* A file as it is now. The copy on this device is used only when the service says that the file hasn't changed, or when it was kept under the same `mark`, for a
+   file whose index says which version it is. For something on the screen at once, that may be old for a moment: watch. */
+function read(path, fresh, mark, who = "shell") { if (coming.has(path)) { const c = coming.get(path); c.who.add(who); return c.p; } if (cache.has(path) && !fresh) return Promise.resolve(cache.get(path));
+  const asks = new Set([who]), asked = performance.now();
+  const p = (async () => { const kept = await copyOf(path); if (kept && mark != null && kept.mark === mark) { cache.set(path, kept.data); return kept.data; }
+    let began; try { return await inLine(() => { began = performance.now(); return again(async () => {
+      let same = false, got = null; const is = r => !!kept?.rev && r.revision === kept.rev; if (kept?.rev && kept.bytes.length > BIG) same = is(await fetched(path, { length: 1 })); if (!same) { got = await fetched(path); same = is(got); }
+      const data = same ? kept.data : await read_(got.bytes), at = new Date().toISOString();
+      if (!same || kept.mark !== mark) { const now = { bytes: got ? got.bytes : kept.bytes, rev: got ? got.revision : kept.rev, mark, at }; disk.set(path, now); copies.set(path, Promise.resolve({ ...now, data })); }
+      if (path === MENU) keep.set("file " + path, { at, data }); else keep.drop("file " + path); // where copies were kept before
+      if (!found) { found = true; keep.set("allowed", true); room = most; }
+      cache.set(path, data); seen.set(path, Date.now()); speed.reads[path] = [Math.round(asked), Math.round(began - asked), Math.round(performance.now() - began), same ? 1 : 0]; return data; }); }, asks); }
+    catch (e) { report(path, e); throw e; } })().finally(() => coming.get(path)?.p === p && coming.delete(path));
+  coming.set(path, { p, who: asks }); return p; }
 const tell = (fn, d) => { try { fn(d); } catch (e) { console.error(e); report("a screen", e); } };
-// A file that can't be read shows its last good copy, and the promise still fails, so the caller knows.
-function watch(path, fn) { if (!watchers.has(path)) watchers.set(path, new Set()); watchers.get(path).add(fn);
-  const late = setTimeout(() => { const old = keep.get("file " + path); if (old && !cache.has(path)) tell(fn, old.data); }, 2500); // a slow read shows the copy meanwhile
-  return read(path).then(d => { clearTimeout(late); tell(fn, d); }, e => { clearTimeout(late); const old = keep.get("file " + path); if (old && !cache.has(path)) tell(fn, old.data); throw e; }); }
+/* Shows the copy on this device at once and the file as it is now after it, if that is another one. A file that can't be read leaves the copy, and the promise still
+   fails, so the caller knows. */
+function watch(path, fn, who) { if (!watchers.has(path)) watchers.set(path, new Set()); watchers.get(path).add(fn); let told = null; const now = read(path, false, undefined, who);
+  copyOf(path).then(k => { if (k && !told && !cache.has(path)) tell(fn, told = k.data); });
+  return now.then(d => { if (d !== told) tell(fn, told = d); }); }
 async function refresh() { let failed = null;
   await Promise.all([...watchers].map(async ([path, fns]) => { try { const now = await read(path, true); fns.forEach(f => tell(f, now)); } catch (e) { failed ||= e; } })); return failed; }
 // The last read that failed, saved so that an agent can see why: status/app.
@@ -42,10 +67,18 @@ function report(path, e) { console.warn(path, e); put("status/app", { at: new Da
 let retry, tries = 0;
 function trouble(e) { if (e?.code === "not_found" && found) e = null; // other files can be read, so this copy just doesn't have that one
   clearTimeout(retry); $("problem").hidden = !e; if (!e) { tries = 0; return; }
-  const no = e.code === "not_granted" || e.code === "not_found", olds = [MENU, ...watchers.keys()].filter(p => !seen.has(p)).map(p => keep.get("file " + p)?.at).filter(Boolean).sort();
+  const no = e.code === "not_granted" || e.code === "not_found", olds = [MENU, ...watchers.keys()].filter(p => !seen.has(p)).map(p => ages.get(p)).filter(Boolean).sort();
   const why = no ? "This app isn’t allowed to read your PoE2 project’s files yet. Reload the page and allow it when asked." : `Some of your project’s files couldn’t be read just now (${esc(e.code || e.name || "unknown")}).${tries < 5 ? " The app keeps trying." : ""}`;
   $("problem").innerHTML = `<span>${why}${olds.length ? ` You’re looking at a copy from ${esc(ago(olds[0]))}.` : ""}</span><button id="retry">Try again</button>`;
   if (!no && tries < 5) retry = setTimeout(() => { tries++; start(); }, 10000 * 2 ** tries); }
+
+// How long each section took, for whoever makes the app faster: status/speed. shown: nothing is waiting on the screen any more; still: nothing changed after that.
+const VERSION = "now", speed = { reads: {}, opens: {} }; let timing = null;
+function timed(key) { if (timing?.key === key) return; if (timing) told(); if (speed.opens[key]) return; timing = { key, from: Object.keys(speed.opens).length ? performance.now() : 0, shown: 0, still: 0 }; speed.opens[key] = [0, 0, 0]; look_(); timing.end = setTimeout(told, 20000); }
+function look_() { const t = timing, el = t && [...$("main").children].find(x => !x.hidden); if (!el) return; const now = Math.round(performance.now() - t.from), waits = [...el.querySelectorAll(".skeleton, .skeleton-page, .wait, .pt-wait")].some(x => x.checkVisibility()) || !el.innerText.trim() && !el.querySelector("iframe"); if (waits) t.shown = 0; else t.shown ||= now; t.still = now; }
+function told() { const t = timing; if (!t) return; timing = null; clearTimeout(t.end); speed.opens[t.key] = [Math.round(t.from), t.shown, t.still]; const doc = { ...speed, version: VERSION, at: new Date().toISOString(), wide: innerWidth, agent: navigator.userAgent.slice(0, 160) }; put("status/speed-" + VERSION + (innerWidth < 760 ? "-phone" : ""), structuredClone(doc)); }
+new MutationObserver(look_).observe($("main"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+for (const e of ["pointerdown", "keydown"]) addEventListener(e, () => timing && told(), true); // what the owner's own press changes isn't loading
 
 // --- the store: pins, and what is ticked or typed on the pages that run in a frame ---
 let store = null; const db = Promise.resolve(window.claude?.use("db")).then(d => store = d).catch(() => null);
@@ -64,6 +97,9 @@ const href = (...parts) => "#" + parts.filter(p => p != null && p !== "").join("
 let menu = { groups: [], pages: [] }, changing;
 const ctx = { read, watch, db, go, href, toast, copy, fill, title: t => { $("title").textContent = t; document.title = t; }, changed: () => { clearTimeout(changing); changing = setTimeout(() => { drawMenu(); if (current === "home") shown.home.view.draw(); }, 60); } };
 
+// What one section gets: the same services, with its name on what it reads, and its own waiting page.
+const lent = name => ({ ...ctx, read: (path, fresh, mark) => read(path, fresh, mark, kin(name)), watch: (path, fn) => watch(path, fn, kin(name)), waiting: (parts, other) => Bones.page(other || name, parts), bones: Bones.part });
+
 // --- what can be opened ---
 const page = id => menu.pages.find(p => p.id === id);
 const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["money", "Money", "coins"], ["wombgifts", "Wombgifts", "tree"], ["atlas", "Atlas", "map"], ["tests", "Questions", "help"], ["guides", "Guides", "book"], ["data", "Database", "data"]];
@@ -71,15 +107,17 @@ const FEW = 4; // so many sections stand in a phone's bottom bar; the others are
 const there = id => Views[id] || !["listings", "money", "wombgifts", "atlas", "data"].includes(id); // Listings is inside the craft page until it has a view here
 const tile = p => `<article class="card tile">${icon(p.icon)}<a href="${href("guide", p.id)}">${esc(p.title)}</a><button class="btn icon" data-pin="${esc(p.id)}" aria-pressed="${prefs.pins.includes(p.id)}" aria-label="Pin ${esc(p.title)}" title="Pin to the menu">${icon("pin")}</button><p>${esc(p.blurb)}<small>${p.updated ? "Updated " + esc(day(p.updated)) : ""}${p.note ? `. ${esc(p.note)}` : ""}</small></p></article>`;
 
-Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null }; let lost = false;
+Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null }; const bad = {}; // bad: the files that couldn’t be read
   const rate = u => u === "divine" ? 1 : at.made?.sold?.[{ chaos: "Chaos Orb", exalted: "Exalted Orb" }[u]] || 0, worth = p => p?.amount ? p.amount * rate(p.unit) : 0;
   const age = iso => { const l = !iso || hours(iso) >= (at.made?.stale_hours || 24) ? "hot" : hours(iso) >= (at.made?.old_hours || 12) ? "warn" : "ok"; return `<span class="chip ${l}">${l === "hot" ? "Prices out of date: " : "Priced "}${iso ? ago(iso) : "unknown"}</span>`; };
   const craftHref = id => Views.crafts ? href("crafts", "recipe", id) : href("crafts");
-  function next() { const own = shown.crafts?.view?.home?.()?.ids, ids = own || (at.crafts?.next || []).map(n => n.id), list = !at.crafts ? [] : ids.map(id => at.crafts.crafts.find(c => c.id === id)).filter(Boolean), [c, ...rest] = list; if (!c) return at.crafts ? `<div class="empty"><p>No craft is planned right now.</p></div>` : `<div class="skeleton" style="min-height:300px"></div>`;
+  // What stands here follows the owner's own marks, so it waits for them rather than show something else first.
+  const pending = name => Views[name] && (!shown[name] || shown[name].view?.home?.()?.waiting), gone = () => Object.keys(at).some(k => !at[k] && !bad[k]) || !bad.crafts && pending("crafts") || !bad.sales && pending("listings");
+  function next() { const own = shown.crafts?.view?.home?.()?.ids, ids = own || (at.crafts?.next || []).map(n => n.id), list = !at.crafts ? [] : ids.map(id => at.crafts.crafts.find(c => c.id === id)).filter(Boolean), [c, ...rest] = list; if (!c) return at.crafts ? `<div class="empty"><p>No craft is planned right now.</p></div>` : "";
     const pay = [...new Set((c.buy || []).filter(b => b.count !== "instead" && b.most).map(b => b.most))].slice(0, 2).join(" or ");
     return `<section class="next"><p>${own ? "Craft this now" : "First in your craft plan"}</p><h2>${esc(c.name)}</h2><div>${age(c.priced_at)}</div><dl>${pay ? `<div><dt>Most to pay for a base</dt><dd>${esc(pay)}</dd></div>` : ""}<div><dt>Spend</dt><dd>${esc(c.spend)}</dd></div><div><dt>List at</dt><dd>${esc(c.list_at)}</dd></div></dl><div><a class="btn main" href="${craftHref(c.id)}">${Views.crafts ? "Open recipe" : "Open crafts"}</a></div></section>
     ${rest.length ? `<section class="card"><div class="head"><h2>After that</h2><a class="btn quiet" href="#crafts">All crafts</a></div>${rest.slice(0, 5).map(r => `<a class="line" href="${craftHref(r.id)}"><div><b>${esc(r.name)}</b><small>Spend ${esc(r.spend)}${r.list_at ? `. List at ${esc(r.list_at)}` : ""}</small></div>${hours(r.priced_at) >= 24 ? age(r.priced_at) : ""}</a>`).join("")}</section>` : ""}`; }
-  function sales() { const s = at.sales; if (!s || !at.made) return `<div class="skeleton" style="min-height:300px"></div>`;
+  function sales() { const s = at.sales; if (!s || !at.made) return "";
     const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 6 + i); return { d, sum: 0, n: 0 }; }), mine = shown.listings?.view?.home?.();
     // The Listings view also knows what was marked sold by hand, so a bar holds the same items as the day it opens.
     for (const x of mine?.sold ?? s.sold.map(x => ({ at: x.at, worth: worth(x.price) }))) { const d = new Date(x.at); d.setHours(0, 0, 0, 0); const hit = days.find(y => +y.d === +d); if (hit) { hit.sum += x.worth; hit.n++; } }
@@ -90,14 +128,14 @@ Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null };
         return `<${tag} class="${i === 6 ? "now" : ""}" ${tag === "a" ? `href="${href("listings", "history", x.d.toLocaleDateString("sv"))}" aria-label="${esc(say)}"` : ""}><b>${x.sum ? money(x.sum) : ""}</b><i style="height:${66 * x.sum / top}%"></i>${i === 6 ? "Today" : x.d.toLocaleDateString([], { weekday: "short" })}</${tag}>`; }).join("")}</div><p><small>Press a day to see what sold. Listings read ${ago(s.read_at)}. Chaos and exalted are counted at today’s exchange price.</small></p></section>
       ${advice.length ? `<section class="card"><div class="head"><h2>Change these prices</h2><a class="btn quiet" href="${Views.listings ? "#listings" : "#crafts"}">Open listings</a></div>${advice.map(x => `<div class="line ask"><div><b>${esc(x.called || x.name)}</b><small>${x.called ? `${esc(x.name)}<br>` : ""}${esc(x.why)}</small></div>${x.called ? `<button class="btn" data-copy="${esc(x.called)}" aria-label="Copy the name ${esc(x.called)}">Copy name</button>` : ""}<span class="num">${esc(x.from)} → ${esc(x.to)}</span></div>`).join("")}</section>` : ""}`; }
   function draw() { const want = [...new Set([...prefs.pins, ...(keep.get("recent") || []), ...menu.pages.filter(p => p.first).map(p => p.id)])].map(page).filter(p => p && p.group !== "archive").slice(0, 6);
-    el.innerHTML = `<div class="home">${lost && !at.crafts ? `<div class="empty"><p>Your crafts and sales show here once the app can read the project’s files.</p></div>` : `<div class="two"><div class="home">${next()}</div><div class="home">${sales()}</div></div>`}${want.length ? `<section><div class="head"><h2>Guides and tools</h2><a class="btn quiet" href="#guides">All guides</a></div><div class="grid">${want.map(tile).join("")}</div></section>` : ""}</div>`; }
-  for (const [k, path] of [["crafts", CRAFTS], ["made", MADE], ["sales", SALES]]) watch(path, d => { at[k] = d; lost = false; draw(); }).catch(e => { lost = true; draw(); });
+    if (gone()) { el.innerHTML = Bones.page("home"); return; } el.innerHTML = `<div class="home">${bad.crafts && !at.crafts ? `<div class="empty"><p>Your crafts and sales show here once the app can read the project’s files.</p></div>` : `<div class="two"><div class="home">${next()}</div><div class="home">${sales()}</div></div>`}${want.length ? `<section><div class="head"><h2>Guides and tools</h2><a class="btn quiet" href="#guides">All guides</a></div><div class="grid">${want.map(tile).join("")}</div></section>` : ""}</div>`; }
+  for (const [k, path] of [["crafts", CRAFTS], ["made", MADE], ["sales", SALES]]) watch(path, d => { at[k] = d; delete bad[k]; draw(); }).catch(() => { bad[k] = true; draw(); });
   return { route() { ctx.title("Home"); draw(); }, draw }; } };
 
 Views.guides = { mount(el) { let words = "", old = false;
   el.className = "guides"; el.innerHTML = `<div class="tools"><input id="g-q" type="search" placeholder="Filter by name or topic" aria-label="Filter guides"><div class="seg" role="group" aria-label="Which pages"><button data-old="" aria-pressed="true">Current</button><button data-old="1" aria-pressed="false">Archive</button></div></div><div id="g-list"></div>`;
   const draw = () => { const hit = p => words.toLowerCase().split(/\s+/).every(w => `${p.title} ${p.blurb}`.toLowerCase().includes(w)), groups = menu.groups.filter(g => !!g.old === old).map(g => ({ ...g, pages: menu.pages.filter(p => p.group === g.id && hit(p)) })).filter(g => g.pages.length);
-    $("g-list").innerHTML = groups.length ? groups.map(g => `<section><h2>${esc(g.name)}</h2>${g.about ? `<p class="dim" style="margin:-8px 0 12px">${esc(g.about)}</p>` : ""}<div class="grid">${g.pages.map(tile).join("")}</div></section>`).join("") : menu.pages.length ? `<section class="empty"><p>Nothing here matches “${esc(words)}”.</p></section>` : `<section class="skeleton"></section>`; };
+    $("g-list").innerHTML = groups.length ? groups.map(g => `<section><h2>${esc(g.name)}</h2>${g.about ? `<p class="dim" style="margin:-8px 0 12px">${esc(g.about)}</p>` : ""}<div class="grid">${g.pages.map(tile).join("")}</div></section>`).join("") : menu.pages.length ? `<section class="empty"><p>Nothing here matches “${esc(words)}”.</p></section>` : Bones.part.topics(); };
   el.addEventListener("input", e => { if (e.target.id === "g-q") { words = e.target.value.trim(); draw(); } });
   el.addEventListener("click", e => { const b = e.target.closest("[data-old]"); if (b) { old = !!b.dataset.old; el.querySelectorAll("[data-old]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); } });
   return { route() { ctx.title("Guides and tools"); draw(); }, draw }; } };
@@ -114,7 +152,7 @@ addEventListener("message",e=>{if(e.source===parent&&e.data?.theme)document.docu
 addEventListener("click",e=>{const a=e.target.closest?.("a[href]");if(!a)return;const h=a.getAttribute("href");if(/^https:/.test(h)){e.preventDefault();say({open:a.href})}else if(h[0]==="#"){const t=document.getElementById(h.slice(1));if(t){e.preventDefault();if(t.tagName==="DETAILS")t.open=true;t.scrollIntoView()}}});
 addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();say({find:1})}})})()<\/script>`;
 async function openPage(el, p) {
-  el.innerHTML = `<div class="skeleton frame"></div>`;
+  el.innerHTML = Bones.page("guide");
   try { const [html, css, saved] = await Promise.all([text(p.file), Promise.all((p.css || []).map(text)).then(l => l.join("")), get("pages/" + p.id)]), local = keep.get("page-" + p.id);
     const state = local && (!saved || local.at > saved.at) ? local.state : saved?.state || {}, f = document.createElement("iframe"); // the newer of the two
     f.className = "frame"; f.title = p.title; f.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"); f.allow = "clipboard-write";
@@ -138,18 +176,22 @@ function where() { let parts = location.hash.slice(1).split("--").map(p => { try
   if (Views[name]) return { key: name, parts: parts.slice(1), nav: name };
   if (menu.stand_ins?.[name]) return { key: name, page: { id: name, kind: "live", ...menu.stand_ins[name] }, parts: [], nav: name };
   return !menu.pages.length && NAV.some(n => n[0] === name) ? { key: "wait", nav: name } : { key: "home", parts: [], nav: "home" }; }
-function mount(name, s) { s.el.className = name; s.view = Views[name].mount(s.el, ctx); return s; }
+function mount(name, s) { s.el.className = name; s.view = Views[name].mount(s.el, lent(name)); return s; }
 // The sections he hasn’t opened yet are made ready out of sight, for the search box, the menu’s counts and the start page.
-function ready() { for (const name of Object.keys(Views)) if (!shown[name]) { const el = document.createElement("div"); el.hidden = true; $("main").append(el); try { mount(name, shown[name] = { el }); } catch (e) { el.remove(); delete shown[name]; console.error(e); } } drawMenu(); shown.home?.view.draw(); }
+// One after another, whenever the browser has nothing better to do: the crafts first, which the start page and the counts need.
+const mountHidden = name => { const el = document.createElement("div"); el.hidden = true; $("main").append(el); try { mount(name, shown[name] = { el }); } catch (e) { el.remove(); delete shown[name]; console.error(e); } };
+const unopened = () => ["crafts", "listings", ...Object.keys(Views)].filter(name => Views[name] && !shown[name]); let idle = false;
+function ready(now) { if (now) { unopened().forEach(mountHidden); drawMenu(); shown.home?.view.draw(); return; } if (idle) return; idle = true;
+  (window.requestIdleCallback || setTimeout)(() => { idle = false; const [name] = unopened(); if (!name) { disk.tidy(); return; } mountHidden(name); ctx.changed(); ready(); }, { timeout: 1500 }); }
 function route() { const w = where(), main = $("main"); if (current) places[current] = scrollY;
   for (const s of Object.values(shown)) s.el.hidden = true;
   let s = shown[w.key]; const fresh = !s || !s.seen;
-  if (!s) { s = shown[w.key] = { el: document.createElement("div") }; main.append(s.el); if (w.key === "wait") s.el.innerHTML = `<div class="skeleton" style="min-height:50vh"></div>`; else if (w.page) (w.page.kind === "live" ? openLive : openPage)(s.el, w.page); else mount(w.key, s); }
-  s.el.hidden = false; s.seen = true; main.classList.toggle("full", !!(w.page || s.view?.full));
+  if (!s) { s = shown[w.key] = { el: document.createElement("div") }; main.append(s.el); if (w.key === "wait") s.el.innerHTML = Bones.page(where().nav === "guides" ? "guide" : w.nav); else if (w.page) (w.page.kind === "live" ? openLive : openPage)(s.el, w.page); else mount(w.key, s); }
+  s.el.hidden = false; s.seen = true; main.classList.toggle("full", !!(w.page || s.view?.full || w.key === "wait" && w.nav === "guides")); $("first")?.remove();
   if (w.page) { ctx.title(w.page.title); if (w.page.id !== w.nav) { keep.set("recent", [w.page.id, ...(keep.get("recent") || []).filter(x => x !== w.page.id)].slice(0, 6)); } } else s.view?.route?.(w.parts);
   const deep = (w.parts?.length || 0) > 0 || w.nav !== w.key; $("back").hidden = !deep || w.key === "wait"; const up = s.view?.up?.(w.parts); if (up === null) $("back").hidden = true; // a view can name another page above this one, or none
   $("back").querySelector("span").textContent = up?.label || NAV.find(n => n[0] === w.nav)?.[1] || "Back"; $("back").onclick = () => go(...(up?.parts || [w.nav])); // the page it names, not the last address: that may be another tab of the same build
-  drawMenu(w.nav); const key = w.key + (w.parts?.length ? "--" + w.parts.join("--") : ""); if (current !== key) scrollTo(0, fresh ? 0 : places[key] || 0); current = key; $("palette").open && $("palette").close(); }
+  timed(w.key); drawMenu(w.nav); const key = w.key + (w.parts?.length ? "--" + w.parts.join("--") : ""); if (current !== key) scrollTo(0, fresh ? 0 : places[key] || 0); if (current !== key) $("palette").open && $("palette").close(); current = key; }
 function drawMenu(on = where().nav) { const all = NAV.filter(([id]) => there(id)), count = id => shown[id]?.view?.home?.()?.count, badge = n => n ? `<span class="n">${esc(n)}</span>` : "", rest = all.slice(FEW);
   const entry = ([id, name, i], late) => `<a class="go${late ? " late" : ""}" href="#${id}" ${id === on ? 'aria-current="page"' : ""}>${icon(i)}<span>${name}</span>${badge(count(id))}</a>`;
   $("nav").innerHTML = all.map((n, i) => entry(n, i >= FEW)).join("") + `<button id="more" class="go" aria-haspopup="dialog" ${rest.some(([id]) => id === on) ? 'aria-current="page"' : ""}>${icon("more")}<span>More</span>${badge(rest.reduce((t, [id]) => t + (+count(id) || 0), 0))}</button>`;
@@ -159,8 +201,8 @@ addEventListener("hashchange", route);
 
 // --- search ---
 let index = [], picked = 0, hits = [];
-async function search() { const box = $("palette"); if (box.open) return; $("q").value = ""; box.showModal(); $("q").focus();
-  ready(); index = NAV.filter(([id]) => there(id)).map(([id, title]) => ({ title, sub: "", kind: "Section", parts: [id] })).concat(menu.pages.map(p => ({ title: p.title, sub: p.blurb, kind: menu.groups.find(g => g.id === p.group)?.old ? "Archive" : "Guide", parts: ["guide", p.id] })));
+function search() { const box = $("palette"); if (box.open) return; $("q").value = ""; box.showModal(); $("q").focus(); ready(true); gatherIndex(); }
+function gatherIndex() { index = NAV.filter(([id]) => there(id)).map(([id, title]) => ({ title, sub: "", kind: "Section", parts: [id] })).concat(menu.pages.map(p => ({ title: p.title, sub: p.blurb, kind: menu.groups.find(g => g.id === p.group)?.old ? "Archive" : "Guide", parts: ["guide", p.id] })));
   for (const [id, , ] of NAV) for (const r of shown[id]?.view?.search?.() || []) index.push({ kind: NAV.find(n => n[0] === id)[1], ...r });
   results();
   if (!shown.crafts?.view?.search) read(CRAFTS).then(d => { index.push(...d.crafts.filter(c => c.status !== "old").map(c => ({ title: c.name, sub: c.list_at ? `List at ${c.list_at}` : "", kind: "Craft", parts: Views.crafts ? ["crafts", "recipe", c.id] : ["crafts"] }))); results(); }).catch(() => {});
@@ -184,10 +226,12 @@ $("rest").addEventListener("click", e => (e.target === $("rest") || e.target.clo
 $("again").onclick = async () => { $("again").disabled = true; const e = await refresh(); $("again").disabled = false; trouble(e); if (!e) toast("Everything is up to date"); };
 document.addEventListener("click", e => { const c = e.target.closest("[data-copy]"); if (c) return copy(c.dataset.copy, `Copied “${c.dataset.copy}”`); if (e.target.id === "retry") { filesApi = null; start(); } const b = e.target.closest("[data-pin]"); if (!b) return; const id = b.dataset.pin, on = prefs.pins.includes(id); prefs.pins = on ? prefs.pins.filter(x => x !== id) : [...prefs.pins, id]; savePrefs(); drawMenu(); shown.home?.view.draw(); shown.guides?.view.draw(); toast(on ? "Taken out of the menu" : "Pinned to the menu"); document.querySelector(`main>div:not([hidden]) [data-pin="${CSS.escape(id)}"]`)?.focus(); });
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search(); } else if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); search(); } });
-const open = () => { if (shown.wait) { shown.wait.el.remove(); delete shown.wait; } shown.home?.view.draw(); route(); ready(); };
-async function start() { let e = null; try { menu = await read(MENU, true); } catch (x) { e = x; const old = keep.get("file " + MENU); if (old && !menu.pages.length) menu = old.data; }
-  if (menu.pages.length) open(); // what was asked for already comes by itself; only what failed before is asked for again
-  const missed = [...watchers.keys()].filter(p => !seen.has(p) && !coming.has(p)); if (missed.length) e = await refresh() || e; else if (!e) e = (await Promise.allSettled([...coming.values()])).find(x => x.status === "rejected")?.reason || null;
+const open = () => { if (shown.wait) { shown.wait.el.remove(); delete shown.wait; } shown.home?.view.draw(); route(); if (current === "home") for (const name of ["crafts", "listings"]) if (Views[name] && !shown[name]) mountHidden(name); /* its first card is theirs */ ready(); if ($("palette").open) gatherIndex(); };
+async function start() { let e = null, shownMenu = false; // shownMenu: the page stands already, drawn from the same menu
+  const had = !menu.pages.length && keep.get("file " + MENU); if (had?.data?.pages) { menu = had.data; ages.set(MENU, had.at); open(); } // the menu as it was last time, at once
+  try { const now = await read(MENU, true); shownMenu = JSON.stringify(now) === JSON.stringify(menu) && !!shown[where().key]; menu = now; } catch (x) { e = x; }
+  if (menu.pages.length && !shownMenu) open(); // what was asked for already comes by itself; only what failed before is asked for again
+  const missed = [...watchers.keys()].filter(p => !seen.has(p) && !coming.has(p)); if (missed.length) e = await refresh() || e; else if (!e) e = (await Promise.allSettled([...coming.values()].map(c => c.p))).find(x => x.status === "rejected")?.reason || null;
   trouble(e); }
 look(); route(); start(); setInterval(() => document.hidden || refresh(), 300000);
 get("prefs/app").then(p => { if (p) { prefs = { ...prefs, ...p }; keep.set("prefs", prefs); drawMenu(); shown.home?.view.draw(); shown.guides?.view.draw(); } }).catch(() => {});

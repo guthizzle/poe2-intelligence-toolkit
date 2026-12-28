@@ -77,7 +77,7 @@ Views.money = { mount(el, ctx) {
 
   // The browser says a kind was opened only a moment later, so a redraw reads it off the page.
   function draw() { for (const d of el.querySelectorAll('details[data-kind]')) opened[d.open ? 'add' : 'delete'](d.dataset.kind); const box = el.querySelector('#m-stash'), held = box && document.activeElement === box, at = held && [box.selectionStart, box.selectionEnd];
-    el.innerHTML = data && ready ? `${top()}<div class="pair">${perDay()}${price()}${fast()}${when()}${error()}${stuck()}</div>${go()}` : failed ? '<div class="empty"><p>Your sales couldn’t be read just now. They show here as soon as the app can read them.</p></div>' : '<div class="skeleton" style="min-height:300px"></div>';
+    el.innerHTML = data && ready ? `${top()}<div class="pair">${perDay()}${price()}${fast()}${when()}${error()}${stuck()}</div>${go()}` : failed ? '<div class="empty"><p>Your sales couldn’t be read just now. They show here as soon as the app can read them.</p></div>' : ctx.waiting?.() ?? '<div class="skeleton" style="min-height:300px"></div>';
     if (held) { const now = el.querySelector('#m-stash'); now?.focus({ preventScroll: true }); now?.setSelectionRange(...at); } }
   const again = () => { if (!el.hidden) draw(); ctx.changed?.(); };
   // One write at a time, always the newest.

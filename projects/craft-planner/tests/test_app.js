@@ -20,9 +20,9 @@ const served = p => p === "/" ? { body: fs.readFileSync(PAGE), contentType: "tex
 function pretend(put) { // runs in the page before its own script
   const F = window.F = { "poe2/crafting/steps.json": put.plan, "poe2/crafting/doc/page.json": put.made, ...(put.market ? { "poe2/sales/my-listings/page.json": put.market } : {}) }, D = window.D = JSON.parse(sessionStorage.getItem("D") || "null") || Object.fromEntries(Object.entries(put.items || {}).map(([k, v]) => ["items/" + k, v])), subs = [];
   const snap = c => ({ docs: Object.entries(D).filter(([k]) => k.startsWith(c + "/")).map(([k, v]) => ({ id: k.slice(c.length + 1), data: () => v })), metadata: { fromCache: false } });
-  const files = { read: async p => { if (window.refuse) throw { code: "not_granted" };
+  const files = { read: async p => { if (window.refuse) throw { code: "not_granted" }; if (!(p in F)) throw { code: "not_found" };
     return { bytes: new TextEncoder().encode(JSON.stringify(F[p])) }; } };
-  const db = { collection: c => ({ onSnapshot: f => { subs.push([f, c]); setTimeout(() => f(snap(c)), 20); } }), doc: k => ({ set: async v => { if (window.broken) throw Error("no"); D[k] = structuredClone(v); sessionStorage.setItem("D", JSON.stringify(D)); subs.forEach(([f, c]) => f(snap(c))); } }) };
+  const db = { collection: c => ({ onSnapshot: f => { subs.push([f, c]); setTimeout(() => f(snap(c)), c === "walks" && +sessionStorage.slow || 20); } }), doc: k => ({ set: async v => { if (window.broken) throw Error("no"); D[k] = structuredClone(v); sessionStorage.setItem("D", JSON.stringify(D)); subs.forEach(([f, c]) => k.startsWith(c + "/") && f(snap(c))); } }) };
   window.claude = { use: async n => ({ db, files })[n] || null };
 }
 
@@ -114,6 +114,8 @@ function pretend(put) { // runs in the page before its own script
   pass("a change that didn’t save says so and is sent again");
   await open(""); await page.waitForFunction(() => /^read \d crafts, 2 links, 3 listings$/.test(D["status/last"]?.said)); assert.equal(await text("#view .note"), "");
   pass("the reading is reported");
+  await page.evaluate(() => { sessionStorage.slow = "900"; }); await open("#crafts--recipe--one"); await page.reload(); await page.locator(".skeleton").first().waitFor(); assert.equal(await page.locator(".where, .phase, [data-do=more]").count(), 0, "a craft isn’t drawn before its saved items are here"); await page.waitForSelector(".where"); assert.equal(await page.locator(".skeleton").count(), 0); await page.evaluate(() => { sessionStorage.slow = ""; });
+  pass("a craft waits for its saved items rather than show another layout first");
   const found = await page.evaluate(() => ["crafts", "listings"].map(n => [views[n].search(), views[n].home()]));
   assert.deepEqual(found[0][0].find(x => x.title === "Pair").parts, ["crafts", "recipe", "one"]); assert.ok(!found[0][0].some(x => x.title === "Gone")); assert.equal(found[0][1].title, "Pair"); assert.match(found[0][1].lines.join("|"), /Needs a new price: Pair/); assert.doesNotMatch(found[0][1].lines.join(), /[<&]/);
   assert.match(found[1][1].title, /on sale/); assert.deepEqual(found[1][1].parts, ["listings"]); assert.equal(typeof found[1][1].on, "number"); assert.ok(found[1][1].asked > 0); assert.equal(found[0][1].ids[0], "one"); assert.equal(found[0][1].ids.length, found[0][1].count);

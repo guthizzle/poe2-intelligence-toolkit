@@ -10,7 +10,7 @@ Views.data = { mount(el, ctx) {
   const states = {}, tables = new Map(), entry = id => index?.tables.find(t => t.id === id);
   const state = id => states[id] ||= { q: "", filters: [], sort: null, top: 0 };
 
-  el.innerHTML = `<div class="db"><aside class="db-list"><input type="search" id="db-all" placeholder="Search all tables" aria-label="Search all tables" autocomplete="off"><div id="db-tables"><div class="skeleton"></div></div></aside>
+  el.innerHTML = `<div class="db"><aside class="db-list"><input type="search" id="db-all" placeholder="Search all tables" aria-label="Search all tables" autocomplete="off"><div id="db-tables">${ctx.bones?.tables() ?? '<div class="skeleton"></div>'}</div></aside>
     <section class="db-mid" aria-label="Table"></section><aside class="db-side" aria-label="Row" tabindex="-1"></aside></div><dialog class="db-box"></dialog>`;
   const box = el.querySelector(".db"), list = el.querySelector("#db-tables"), mid = el.querySelector(".db-mid"), side = el.querySelector(".db-side"), ask = el.querySelector("dialog");
   const oops = (where, what, again) => { where.innerHTML = `<div class="empty"><p>${what}</p><button>Try again</button></div>`; where.querySelector("button").onclick = again; };
@@ -21,7 +21,7 @@ Views.data = { mount(el, ctx) {
     for (const c of t.columns) { const v = data.columns[c.id] || [], d = Array.isArray(v) ? null : v.d, ix = d && v.i; cols.set(c.id, { ...c, d, ix, v, of: d ? i => d[ix[i]] : i => v[i] }); }
     return { t, cols, name: i => cols.get(t.name)?.of(i) ?? cols.get(t.or)?.of(i) ?? cols.get(t.key)?.of(i) ?? "No name" }; }
   async function table(id, fresh) { const t = entry(id), have = tables.get(id); if (have && !fresh && have.t.sum === t.sum) return have;
-    const got = made(t, await ctx.read(`${DIR}${id}.json.gz`, fresh || !!have)); tables.set(id, got); return got; }
+    const got = made(t, await ctx.read(`${DIR}${id}.json.gz`, fresh || !!have, t.sum)); tables.set(id, got); return got; }
   const test = (col, ok) => { if (!col.d) return i => ok(col.v[i]); const yes = col.d.map(ok); return i => yes[col.ix[i]]; };
   const fits = f => f.any ? v => f.any.includes(v) : f.starts ? v => v != null && String(v).startsWith(f.is) : "is" in f ? v => v === f.is : f.has ? v => v != null && String(v).toLowerCase().includes(f.has.toLowerCase())
     : v => v != null && (f.min == null || v >= f.min) && (f.max == null || v <= (typeof f.max === "string" ? f.max + "~" : f.max));
@@ -50,7 +50,7 @@ Views.data = { mount(el, ctx) {
     list.innerHTML = index.groups.map(g => { const ts = g.tables.map(entry).filter(t => t?.rows); if (!ts.length) return ""; const mine = ts.some(t => t.id === at?.t.id);
       const lines = ts.map(t => `<a href="${ctx.href("data", t.id)}" ${t.id === at?.t.id ? 'aria-current="true"' : ""}><span>${esc(t.title)}</span><small>${count(t.rows)}</small></a>`).join("");
       return g.fold ? `<details ${mine ? "open" : ""}><summary>${esc(g.name)}</summary>${lines}</details>` : `<h2>${esc(g.name)}</h2>${lines}`; }).join("") + `<p><small>Written out ${clock.format(new Date(index.made_at))}.</small></p>`; }
-  async function drawHits(words) { const now = all; if (!names) { list.innerHTML = `<div class="skeleton"></div>`; try { names = await ctx.read(DIR + "names.json.gz"); } catch { return oops(list, "The names couldn’t be read just now.", drawList); } if (now !== all) return; }
+  async function drawHits(words) { const now = all; if (!names) { list.innerHTML = ctx.bones?.tables() ?? `<div class="skeleton"></div>`; try { names = await ctx.read(DIR + "names.json.gz"); } catch { return oops(list, "The names couldn’t be read just now.", drawList); } if (now !== all) return; }
     const found = []; asked = [];
     for (const g of index.groups) for (const id of g.tables) { const t = entry(id); if (!t || !names[id]) continue; const hits = [];
       for (const h of names[id]) { const n = h[0].toLowerCase(); if (words.every(w => n.includes(w))) hits.push([n === words.join(" ") ? 3 : n.startsWith(words[0]) ? 2 : n.includes(" " + words[0]) ? 1 : 0, h]); }
@@ -133,13 +133,13 @@ Views.data = { mount(el, ctx) {
   // --- addresses ---
   let turn = 0;
   async function route(parts) { const mine = ++turn; ctx.title("Database"); ask.open && ask.close();
-    if (!index) try { await (began ||= ctx.watch(DIR + "index.json", took)); } catch { began = null; } if (mine !== turn) return;
+    if (!index) try { await (began ||= new Promise((ok, no) => ctx.watch(DIR + "index.json", d => { took(d); ok(); }).catch(e => index || no(e)))); } catch { began = null; } if (mine !== turn) return;
     if (!index) return oops(list, "The list of tables couldn’t be read just now.", () => route(parts));
     let [id, which] = parts; if (!id && !phone()) id = entry(keep.get("last"))?.rows ? keep.get("last") : index.groups.flatMap(g => g.tables).find(x => entry(x)?.rows);
     box.dataset.at = !id ? "list" : which ? "row" : "table"; const t = entry(id);
     if (!t) { at = null; row = null; mid.innerHTML = side.innerHTML = ""; if (id) { box.dataset.at = "table"; mid.innerHTML = `<div class="empty"><p>There is no table called ${esc(id)}.</p><a class="btn" href="#data">All tables</a></div>`; } return drawList(); }
     if (phone()) ctx.title(t.title); keep.set("last", id);
-    if (at?.t !== t || !mid.querySelector(".db-grid")) { mid.innerHTML = `<header><h2>${esc(t.title)}</h2></header><div class="skeleton"></div>`; side.innerHTML = ""; row = null; at = null; let T; try { T = await table(id); } catch { return mine === turn && oops(mid, `${esc(t.title)} couldn’t be read just now.`, () => route(parts)); } if (mine !== turn) return; at = T; drawTable(); }
+    if (at?.t !== t || !mid.querySelector(".db-grid")) { mid.innerHTML = `<header><h2>${esc(t.title)}</h2></header>${ctx.bones?.rows() ?? '<div class="skeleton"></div>'}`; side.innerHTML = ""; row = null; at = null; let T; try { T = await table(id); } catch { return mine === turn && oops(mid, `${esc(t.title)} couldn’t be read just now.`, () => route(parts)); } if (mine !== turn) return; if (entry(id)?.sum !== t.sum) return route(parts); at = T; drawTable(); }
     else if (state(id).changed) drawTable(); // changed from outside: a linked row, the search over all tables
     const s = state(id), T = at; s.changed = false; if (!which && s.one && ids.length === 1) { s.one = false; return location.replace(ctx.href("data", id, place(ids[0]))); } s.one = false;
     row = null; if (which) { if (/^~\d+$/.test(which) && +which.slice(1) < t.rows) row = +which.slice(1); else { const c = T.cols.get(t.key); if (c) for (let i = 0; i < t.rows; i++) if (String(c.of(i)) === which) { row = i; break; } } }
