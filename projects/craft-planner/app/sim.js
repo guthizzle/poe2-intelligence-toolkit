@@ -68,6 +68,15 @@ const free = (P, item, side, floor) => { const t = taken(item); return rollable(
 const abyss = (P, item, side, lord) => { const t = taken(item); return P.mods.filter(m => m.src === "abyss" && m.side === side && m.level <= item.ilvl && (!lord || m.lords?.includes(lord)) && !m.groups.some(g => t.has(g))); };
 const line = (m, rng, made, more) => ({ id: m.id, src: m.src, side: m.side, level: m.level, tier: m.tier, groups: m.groups, family: m.family, range: m.text, text: rolled(m.text, rng), made, ...(m.weight == null && (m.src === "roll") ? { guess: true } : {}), ...more });
 
+/* A line as it is on the owner's item. `tune` gives a known line the numbers in some typed words, when there is one for each of its ranges and all fit.
+   `worded` makes a line of typed words: the game's own line and tier where they match one, else the words as they are, so that nothing real is ever refused. */
+const held = (t, v) => { const r = ranges(t), n = v.map(Math.abs); return r.length === n.length && r.every(([a, b], i) => n[i] >= Math.min(Math.abs(a), Math.abs(b)) - 0.01 && n[i] <= Math.max(Math.abs(a), Math.abs(b)) + 0.01); };
+const numbered = (t, v) => { let i = 0; return t.replace(NUM, () => Math.abs(v[i++])); };
+const tune = (m, words) => { const v = values(words), t = m.range || m.text; return v.length && held(t, v) ? { ...m, text: numbered(t, v) } : m; };
+function worded(P, words, side, made = "roll", more = {}) { const text = String(words).trim(), v = values(text), far = m => Math.abs((ranges(m.text)[0]?.[0] || 0) - Math.abs(v[0] || 0)), rank = m => (made === "abyss" ? ["abyss", "roll"] : made === "craft" ? ["essence", "roll"] : ["roll", "abyss"]).indexOf(m.src) >>> 0;
+  const m = P.mods.filter(x => x.side === side && x.norm === norm(text)).sort((a, b) => held(b.text, v) - held(a.text, v) || rank(a) - rank(b) || far(a) - far(b))[0];
+  return m ? { ...line(m, () => 0.5, made, more), text: numbered(m.text, v) } : { side, level: null, groups: [norm(text)], text, made, strange: true, ...more }; }
+
 // --- one use, as a row of draws ---
 // Every draw is a function of the item that lists [weight, () => [item after it, line gone, line landed]]. A use is played by picking one of each, and its
 // chances come from going through all of them.
@@ -275,7 +284,7 @@ function read(text, bases, P) {
   // The game adds up equal runes in one line: 36% on two sockets is twice the 18% rune.
   if (item.runes.length === 1 && item.sockets > 1) { const t = item.runes[0].text, whole = x => Object.keys(P.runes).find(n => norm(P.runes[n]) === norm(x) && values(P.runes[n]).join() === values(x).join()), part = t.replace(/\d+(\.\d+)?/g, x => String(+(x / item.sockets).toFixed(2))); if (!whole(t) && whole(part)) item.runes = Array.from({ length: item.sockets }, () => ({ name: whole(part), text: part })); }
   const shape = new Map(); for (const m of P.mods) shape.set(m.norm, [...(shape.get(m.norm) || []), m]);
-  const inside = (m, t) => { const r = ranges(m.text), v = values(t).map(Math.abs); return r.length === v.length && r.every(([a, b], i) => v[i] >= Math.min(Math.abs(a), Math.abs(b)) - 0.01 && v[i] <= Math.max(Math.abs(a), Math.abs(b)) + 0.01); };
+  const inside = (m, t) => held(m.text, values(t));
   for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (/implicit|unique/.test(r.words) || !r.lines.length || (r.loose && !r.words && item.implicits.some(x => norm(x) === norm(r.lines[0])))) continue;
     if (r.loose && rows[i + 1]?.loose && !shape.has(norm(r.lines[0])) | shape.has(norm(r.lines[0] + "\n" + rows[i + 1].lines[0])) && shape.has(norm(r.lines[0] + "\n" + rows[i + 1].lines[0]))) { r.lines.push(rows[i + 1].lines[0]); if (rows[i + 1].words) r.words += rows[i + 1].words; rows.splice(i + 1, 1); }
     const t = r.lines.join("\n"), side = /prefix/.test(r.words) ? "prefix" : /suffix/.test(r.words) ? "suffix" : null, made = /desecrat/.test(r.words) ? "abyss" : /craft/.test(r.words) ? "craft" : "roll", locked = /fractur/.test(r.words);
@@ -292,6 +301,6 @@ function find(g, item, was, at) { const s = at && stepOf(g, at);
   if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || holds(item, next.when, came))) return { to, say: b.say, came }; }
   const l = g.steps.filter(x => x.when && holds(item, x.when)); return l.length ? { to: l.at(-1).id, came: [] } : null; }
 
-return { norm, plain, values, rolled, prepare, line, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, spentOut, points, after, marks, actOf, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
+return { norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, spentOut, points, after, marks, actOf, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;

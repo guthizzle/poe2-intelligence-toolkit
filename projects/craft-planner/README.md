@@ -84,6 +84,9 @@ A line condition: `is` (its text with # for numbers), `has`, `min`, `sum`, `tier
 `any`, `all`, `not`. An item condition: `open`, `full`, `rarity`, `damage`, `defence`, `count`, `line`, `last` (what just landed), `lowest`, `score`, `second`, `any`, `all`, `not`,
 or a line it has. `app/sim.js` says each in full above `fits` and `holds`.
 
+A real item starts as an example until it is pasted, and the example's lines decide what the page expects to land. The game always wins over that: any
+line can be entered at a step, picked or as typed, a line of the same kind on the card is then asked for again, and each line on the card can be changed.
+
 - Bone reveals: nobody publishes how often the bone's own lines are offered. Practice uses 1 in 4, chances show 15 to 50% as a range.
 - Types without weights (swords, axes, flails, claws, armour with three attributes) practise with those of a similar type and show no chances.
 - Not in it: corruption, sanctifying, catalysts, quality steps, recombining.
