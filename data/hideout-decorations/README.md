@@ -10,8 +10,8 @@ updated: 2026-12-28
 
 > **The table is not in Git.** First setup builds it, and `python tools/get.py decorations` does it again at any time.
 
-For making or checking a hideout file. Ask it with `python tools/decorations.py list "<words>"` or `db.py sql` on the table `decoration`.
-What the owner has and how big a piece is aren't here: they are `decoration_owned` and `decoration_size` in the records database.
+For making or checking a hideout file. Ask it with `get_decorations`, `python tools/decorations.py list "<words>"` or `db.py sql` on the table `decoration`.
+What the owner has, how big a piece is and saved layouts aren't here: they are `decoration_owned`, `decoration_size` and `hideout_piece` in the records database.
 
 ## Schema (`decorations.tsv`)
 
@@ -24,5 +24,6 @@ What the owner has and how big a piece is aren't here: they are `decoration_owne
 | variations | How many looks it has; `fv` in a file counts them from 0. 0 for people and stashes |
 | hideouts | The hideouts it comes with |
 | picture | The client's icon |
+| models | The client's 3D model of each look, in order, with `;` between them |
 
 The client holds PoE1's decorations too. A PoE2 one has `bool_57` = 1, a column nobody has named: inferred, and it agreed with poe2db on the seven compared.

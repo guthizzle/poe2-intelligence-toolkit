@@ -4,6 +4,7 @@
   {"name": "Your play", "tables": {
    "map_run": {"title": "Your maps", "about": "Every map you ran, timed from the game's log. Minutes are inside the map, away is time spent in town or hideout before going back in.", "name": "area", "sub": "started_at", "value": "minutes", "newest": "started_at",
     "add": {"minutes": "round(t.seconds / 60.0, 1)"}, "show": ["area", "minutes", "started_at", "character", "level", "deaths", "away", "kind"]},
+   "hideout_piece": {"title": "Your hideout layouts", "about": "Every piece of each saved layout. The newest save of a layout counts.", "name": "name", "sub": "layout", "value": "saved_at", "newest": "saved_at", "show": ["name", "layout", "hideout", "number", "x", "y", "turn", "variation", "saved_at"]},
    "decoration_owned": {"title": "Your hideout decorations", "about": "What your decorations list showed, and what is placed. Unread means the name could not be read yet.", "name": "name", "sub": "category", "value": "status", "newest": "seen_at", "show": ["name", "category", "status", "note", "seen_at"]},
    "owned_item": {"title": "Your gear", "about": "Every item you have or had. Builds count the ones marked owned as free. An item known from two places has two rows, and the shorter one says same item.", "name": "name", "sub": "base", "value": "state", "newest": "recorded_at", "lines": "owned_roll.text",
     "show": ["name", "base", "slot", "state", "rarity", "item_level", "count", "worn_by", "source", "list", "recorded_at"]},
@@ -32,7 +33,7 @@
    "area": {"title": "Areas", "name": "name", "sub": "bosses", "value": "level", "show": ["name", "act", "level", "kind", "bosses", "reach"]},
    "keyword": {"title": "Keywords", "name": "term", "sub": "text", "show": ["term", "text"]},
    "decoration": {"title": "Hideout decorations", "name": "name", "sub": "category", "value": "variations", "show": ["name", "category", "paid", "variations", "hideouts"]},
-   "decoration_size": {"title": "Decoration sizes", "about": "Measured on the game's models. A person is about 18 high.", "name": "name", "sub": "variation", "value": "height", "show": ["name", "variation", "width", "depth", "height"]},
+   "decoration_size": {"title": "Decoration sizes", "about": "Measured on the game's models. A person is about 18 high.", "name": "name", "sub": "variation", "value": "height", "add": {"width": "round(t.right - t.left, 1)", "depth": "round(t.back - t.front, 1)"}, "show": ["name", "variation", "width", "depth", "height"]},
    "achievement": {"title": "Achievements", "name": "name", "sub": "objective", "show": ["name", "objective", "needs"]},
    "game_constant": {"title": "Game constants", "name": "id", "value": "value", "show": ["id", "value", "divisor"]}}},
   {"name": "Prices", "tables": {
@@ -97,7 +98,7 @@
   ["passive.name", "meta_count.name"], ["passive.name", "pob_delta.name"], ["passive.id", "meta_node.passive_id"],
   ["item_base.name", "listing_seen.base"], ["item_base.name", "price.name"], ["socketable.name", "price.name"], ["essence.name", "price.name"],
   ["unique_item.name", "owned_item.name"], ["item_base.name", "owned_item.base"], ["owned_item.id", "owned_roll.item_id"], ["price.name", "owned_item.name"],
-  ["area.id", "map_run.code"], ["decoration.id", "decoration_owned.decoration_id"], ["decoration.id", "decoration_size.decoration_id"], ["essence.modifier_id", "modifier.id"], ["meta_search.id", "meta_count.search_id"], ["meta_search.id", "meta_node.search_id"], ["meta_search.id", "meta_top.search_id"],
+  ["area.id", "map_run.code"], ["decoration.id", "decoration_owned.decoration_id"], ["decoration.id", "hideout_piece.decoration_id"], ["decoration.id", "decoration_size.decoration_id"], ["essence.modifier_id", "modifier.id"], ["meta_search.id", "meta_count.search_id"], ["meta_search.id", "meta_node.search_id"], ["meta_search.id", "meta_top.search_id"],
   ["setup.id", "setup_act.setup_id"], ["setup.id", "setup_item.setup_id"], ["setup.id", "setup_gem.setup_id"], ["setup.id", "setup_currency.setup_id"], ["setup.id", "setup_item_line.setup_id"],
   ["unique_item.name", "setup_item.name"], ["item_base.name", "setup_item.base"], ["gem.name", "setup_gem.name"],
   ["verdict.id", "note_link.row_id"], ["combo.id", "note_link.row_id"], ["prediction.id", "note_link.row_id"], ["job.id", "tool_gap.job_id"], ["job.id", "data_gap.by"],

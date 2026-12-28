@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Hideout decorations: the game's list, which ones the owner has, how big they are, and a check of a .hideout file before it is imported.
+"""Hideout decorations: the game's list, which ones the owner has and how big they are. Layouts and .hideout files are tools/hideout.py.
 
   python tools/decorations.py list [<words>] [--category <name>] [--owned]     names, cost, variations and sizes
   python tools/decorations.py own <file.tsv | ->                               save what the owner has. Columns: name, category, status, note
-  python tools/decorations.py sizes <file.json>                                save measured sizes: {name: [{"box": [x0, x1, y0, y1, z0, z1]}, ...]}
-  python tools/decorations.py check <file.hideout>                             names, variations, what isn't owned or in PoE2
 
+Agents ask with `python tools/ask.py get_decorations` and save with `save_decorations`.
 The game's list is the table `decoration` of the game database (python tools/get.py decorations). What is saved goes to the private folder and
 shows up in the records database: `decoration_owned` (status owned, in use, gone, or unread where a name couldn't be read) and `decoration_size`.
 The newest row of a decoration counts. Sizes are in the units of a .hideout file; a person is about 18 high.
@@ -16,6 +15,7 @@ import argparse
 import csv
 import json
 import re
+import secrets
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,9 +26,9 @@ import datasets  # noqa: E402
 import paths  # noqa: E402
 
 FILE = "hideout-decorations/decorations.tsv"
-COLUMNS = ["id", "name", "category", "paid", "variations", "hideouts", "picture"]
+COLUMNS = ["id", "name", "category", "paid", "variations", "hideouts", "picture", "models"]
 OWN = ["seen_at", "decoration_id", "name", "category", "status", "note"]
-SIZE = ["decoration_id", "name", "variation", "width", "depth", "height", "game_version"]
+SIZE = ["decoration_id", "name", "variation", "left", "right", "front", "back", "lowest", "height", "outline", "game_version"]
 STATUS = ("owned", "in use", "gone", "unread")
 IN_POE2 = "bool_57"   # nobody has named this column yet. It agrees with poe2db on every decoration compared, and PoE1's own pieces lack it
 
@@ -46,9 +46,9 @@ def from_export(folder: Path) -> list[list]:
         name = names[int(m["Type"])]["Name"]
         if d[IN_POE2] != "1" or not name or "[DNT" in name or "Test Pole" in name:
             continue
-        looks = len(json.loads(d["Variation_AOFiles"] or "[]"))
-        out.append([m["HASH32"], name, groups[int(d["Category"])]["Name"] if d["Category"] else "", int(d["IsNonMasterDoodad"] == "1"), looks,
-                    "; ".join(homes[i] for i in client_tables.keys(d["Hideout"])), m["DDSFile"]])
+        models = json.loads(d["Variation_AOFiles"] or "[]")
+        out.append([m["HASH32"], name, groups[int(d["Category"])]["Name"] if d["Category"] else "", int(d["IsNonMasterDoodad"] == "1"), len(models),
+                    "; ".join(homes[i] for i in client_tables.keys(d["Hideout"])), m["DDSFile"], ";".join(models)])
     if len({r[0] for r in out}) != len(out):
         raise SystemExit("two decorations share an id: the client's table changed, so read it again before trusting it")
     return sorted(out, key=lambda r: (r[2], r[1], r[0]))
@@ -89,7 +89,8 @@ def owned() -> dict[str, dict]:
 
 
 def save(folder: str, stem: str, header: list[str], rows: list[list]) -> Path:
-    file = paths.adding(paths.private("hideout", folder, f"{stem}.tsv"))
+    """Always a new file, so that two saves of one process are both kept."""
+    file = paths.private("hideout", folder, f"{stem}.{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{secrets.token_hex(3)}.tsv")
     file.parent.mkdir(parents=True, exist_ok=True)
     client_tables.write_tsv(file, header, rows)
     return file
@@ -103,9 +104,9 @@ def named(rows: list[dict], name: str, category: str = "") -> dict:
     return found[0]
 
 
-def own(lines: list[dict], at: str = "") -> Path:
-    """Save rows of name, category, status and note. Every name is checked before anything is written."""
-    all_, at, out = table(), at or f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%MZ}", []
+def owning(lines: list[dict], at: str = "") -> list[list]:
+    """The rows to save, from name, category, status and note. Every name is checked first, so one mistake saves nothing."""
+    all_, at, out = table(), at or f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%fZ}", []
     for r in lines:
         status = (r.get("status") or "owned").strip()
         if status not in STATUS:
@@ -114,61 +115,50 @@ def own(lines: list[dict], at: str = "") -> Path:
         out.append([r.get("seen_at") or at, d["id"], d["name"], d["category"], status, r.get("note") or ""])
     if not out:
         raise SystemExit("nothing to save")
-    return save("owned", "owned", OWN, out)
+    return out
+
+
+def own(lines: list[dict], at: str = "") -> Path:
+    return save("owned", "owned", OWN, owning(lines, at))
 
 
 def sizes(found: dict[str, list]) -> Path:
-    """Save the boxes measured on the game's models, one row for each variation."""
-    all_, out = table(), []
-    for name, looks in found.items():
-        same = [r for r in all_ if r["name"] == name]
-        if len(same) != 1:
-            print(f"left out {name}: {len(same)} decorations have that name", file=sys.stderr)
-            continue
+    """Save what was measured on the game's models, one row for each look: {decoration id: [{"box": [x0, x1, y0, y1, z0, z1], "outline": [...]}]}.
+    A model's front is its own -y and its z points down."""
+    names, out = {r["id"]: r["name"] for r in table()}, []
+    for id_, looks in found.items():
         for n, look in enumerate(looks):
             if look and (b := look.get("box")):
-                out.append([same[0]["id"], name, n, round(b[1] - b[0], 1), round(b[3] - b[2], 1), round(max(0, -b[4]), 1), client_tables.VERSION])
+                out.append([id_, names[id_], n, *b[:4], round(-b[5], 1), round(max(0, -b[4]), 1), json.dumps(look.get("outline") or [], separators=(",", ":")), client_tables.VERSION])
     return save("sizes", "sizes", SIZE, out)
 
 
-# ---------------------------------------------------------------- a file for the game
-def placed(text: str) -> tuple[str, list[tuple[str, dict]]]:
-    """(the hideout, every object) of a .hideout file. The same name comes back many times in it, so a plain dict would lose most."""
-    whole = dict(json.loads(text, object_pairs_hook=lambda pairs: pairs))
-    return whole["hideout_name"], [(n, dict(v)) for n, v in whole["doodads"]]
+def size() -> dict[tuple[str, int], dict]:
+    """{(decoration id, look): its measured size}, numbers as numbers and the outline as a list of triangles and circles."""
+    out = {}
+    for r in newest("decoration-sizes", "decoration_id", "variation").values():
+        out[r["decoration_id"], int(r["variation"])] = {**{k: float(r[k]) for k in ("left", "right", "front", "back", "lowest", "height")}, "outline": json.loads(r["outline"] or "[]")}
+    return out
 
 
-def check(text: str) -> list[str]:
-    """What the game would refuse or leave out."""
-    home, objects = placed(text)
-    known, have, out = {r["id"]: r for r in table()}, owned(), []
-    for name, o in objects:
-        d = known.get(str(o["hash"]))
-        if not d:
-            out.append(f"{name}: hash {o['hash']} is no decoration of PoE2")
-        elif d["name"] != name:
-            out.append(f"{name}: hash {o['hash']} is {d['name']}")
-        else:
-            if o.get("fv", 0) >= max(1, int(d["variations"])):
-                out.append(f"{name}: variation {o['fv']}, but it has {d['variations']}")
-            if have and d["id"] not in have:
-                out.append(f"{name}: not in what the owner has")
-    out = list(dict.fromkeys(out))
-    print(f"{home}: {len(objects)} objects, {len({n for n, _ in objects})} different{'' if have else '. Nothing is saved about what the owner has, so that was not checked'}")
+def pick(words: str = "", category: str = "", have: str = "any") -> list[dict]:
+    """The game's decorations that have all the words, each with `status` (empty when the owner doesn't have it) and `sizes`."""
+    mine, big, out = owned(), {}, []
+    for (id_, n), z in sorted(size().items()):
+        big.setdefault(id_, []).append({"look": n, "wide": round(z["right"] - z["left"]), "deep": round(z["back"] - z["front"]), "high": round(z["height"])})
+    for r in table():
+        status = mine.get(r["id"], {}).get("status", "")
+        if all(w in f"{r['name']} {r['category']}".lower() for w in words.lower().split()) and category.lower() in r["category"].lower() and have in ("any", "owned" if status else "missing"):
+            out.append({**r, "status": status, "sizes": big.get(r["id"], [])})
     return out
 
 
 def show(words: str, category: str, only_owned: bool) -> None:
-    have, size = owned(), {}
-    for (id_, *_), r in sorted(newest("decoration-sizes", "decoration_id", "variation").items(), key=lambda x: int(x[1]["variation"])):
-        size.setdefault(id_, []).append(f"{r['variation']}: {float(r['width']):.0f} x {float(r['depth']):.0f}, {float(r['height']):.0f} high")
-    n = 0
-    for r in table():
-        if all(w in f"{r['name']} {r['category']}".lower() for w in words.lower().split()) and category.lower() in r["category"].lower() and (not only_owned or r["id"] in have):
-            n += 1
-            print(f"{r['name']}  [{r['category']}]  {'paid' if r['paid'] == '1' else 'free'}, {r['variations']} looks{', ' + have[r['id']]['status'] if r['id'] in have else ''}"
-                  + (f"\n    {'; '.join(size[r['id']])}" if r["id"] in size else ""))
-    print(f"{n} decorations")
+    found = pick(words, category, "owned" if only_owned else "any")
+    for r in found:
+        print(f"{r['name']}  [{r['category']}]  {'paid' if str(r['paid']) == '1' else 'free'}, {r['variations']} looks{', ' + r['status'] if r['status'] else ''}"
+              + ("\n    " + "; ".join(f"{z['look']}: {z['wide']} x {z['deep']}, {z['high']} high" for z in r["sizes"]) if r["sizes"] else ""))
+    print(f"{len(found)} decorations")
 
 
 def main() -> int:
@@ -178,18 +168,13 @@ def main() -> int:
     p.add_argument("words", nargs="?", default="")
     p.add_argument("--category", default="")
     p.add_argument("--owned", action="store_true")
-    for name in ("own", "sizes", "check"):
-        sub.add_parser(name).add_argument("file")
+    sub.add_parser("own").add_argument("file")
     a = ap.parse_args()
     if a.cmd == "list":
         show(a.words, a.category, a.owned)
         return 0
     text = sys.stdin.read() if a.file == "-" else Path(a.file).read_text(encoding="utf-8-sig")
-    if a.cmd == "check":
-        wrong = check(text)
-        print("\n".join(wrong) or "Every name, hash and variation is right.")
-        return bool(wrong)
-    file = own(list(csv.DictReader(re.sub(r"\r\n?", "\n", text).splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE))) if a.cmd == "own" else sizes(json.loads(text))
+    file = own(list(csv.DictReader(re.sub(r"\r\n?", "\n", text).splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE)))
     print(f"saved {paths.shown(file)}")
     return 0
 

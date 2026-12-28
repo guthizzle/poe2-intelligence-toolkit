@@ -187,7 +187,7 @@ SETS = {s.file: s for s in (
     Set("atlas-tree/nodes.jsonl", "atlas_node", same("id", "tree", "name", "kind", "free", "needs", "x", "y", "icon", text="text:json"), (
         Child("atlas_option", lambda r: [(i, o["name"], json.dumps(o["text"], ensure_ascii=False)) for i, o in enumerate(r["options"], 1)]),
         Child("atlas_link", lambda r: [(n,) for n in r["links"]])), source="dat-export"),
-    Set("hideout-decorations/decorations.tsv", "decoration", same("id", "name", "category", "paid", "variations", "hideouts", "picture"), source="dat-export"),
+    Set("hideout-decorations/decorations.tsv", "decoration", same("id", "name", "category", "paid", "variations", "hideouts", "picture", "models"), source="dat-export"),
     Set("trade/stats.tsv", "trade_stat", same("text", "kinds", stat="id"), source="pob-poe2"),
     Set("trade/items.tsv", "trade_item", same("type", "variant", group="group_name", unique="unique_name"), source="pob-poe2"),
 )}

@@ -1,0 +1,36 @@
+﻿{
+  "version": 1,
+  "language": "English",
+  "hideout_name": "Alpine Plateau Hideout",
+  "hideout_hash": 60854,
+  "doodads": {
+    "Waypoint": {
+      "hash": 1224707366,
+      "x": 416,
+      "y": 384,
+      "r": 57344,
+      "fv": 0
+    },
+    "Throne of the Ruler Map Device": {
+      "hash": 609300687,
+      "x": 469,
+      "y": 437,
+      "r": 57344,
+      "fv": 0
+    },
+    "Ange": {
+      "hash": 2297799330,
+      "x": 398,
+      "y": 416,
+      "r": 57344,
+      "fv": 0
+    },
+    "Summit Brazier": {
+      "hash": 2623109233,
+      "x": 437,
+      "y": 320,
+      "r": 57344,
+      "fv": 0
+    }
+  }
+}

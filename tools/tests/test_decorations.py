@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Tests decorations.py with made-up client tables: what counts as a PoE2 decoration, saving what the owner has, and checking a file.
+"""Tests decorations.py with made-up client tables: what counts as a PoE2 decoration, saving what the owner has, and measured sizes.
 
   python tools/tests/test_decorations.py
 """
 from __future__ import annotations
 
-import contextlib
 import csv
-import io
 import json
 import os
 import sys
@@ -26,10 +24,6 @@ import records  # noqa: E402
 
 def doodad(kind: int, poe2: str = "1", category: str = "0", paid: str = "", looks: int = 1, homes: str = "[]") -> dict:
     return {"MtxTypeGameSpecific": kind, "Variation_AOFiles": json.dumps(["a.ao"] * looks), "IsNonMasterDoodad": paid, "bool_57": poe2, "Hideout": homes, "Category": category}
-
-
-def placed(*objects: tuple[str, int, int]) -> str:
-    return '{"version": 1, "hideout_name": "Alps", "doodads": {' + ", ".join(f'"{n}": {{"hash": {h}, "x": 1, "y": 1, "r": 0, "fv": {v}}}' for n, h, v in objects) + "}}"
 
 
 class Decorations(unittest.TestCase):
@@ -57,14 +51,10 @@ class Decorations(unittest.TestCase):
             out.writeheader()
             out.writerows(rows)
 
-    def quiet(self, work, *args):
-        with contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(said):
-            return work(*args), said.getvalue()
-
     def test_only_what_exists_in_poe2(self):
         self.assertEqual([tuple(r.values()) for r in decorations.table()],
-                         [("9005", "Anna", "", "0", "0", "", "5.dds"), ("9000", "Arch", "Garden", "0", "3", "Alps", "0.dds"), ("9004", "Well", "Garden", "1", "1", "", "4.dds"),
-                          ("9003", "Well", "Utility", "0", "1", "", "3.dds")])
+                         [("9005", "Anna", "", "0", "0", "", "5.dds", ""), ("9000", "Arch", "Garden", "0", "3", "Alps", "0.dds", "a.ao;a.ao;a.ao"), ("9004", "Well", "Garden", "1", "1", "", "4.dds", "a.ao"),
+                          ("9003", "Well", "Utility", "0", "1", "", "3.dds", "a.ao")])
 
     def test_a_changed_client_table_is_not_taken_for_an_empty_list(self):
         self.put("HideoutDoodads", doodad(100, poe2=""))
@@ -86,16 +76,19 @@ class Decorations(unittest.TestCase):
         self.assertFalse((self.dir / "private" / "hideout").exists())
 
     def test_sizes(self):
-        self.quiet(decorations.sizes, {"Arch": [{"box": [-12.5, 12.5, -3, 3, -56, 1]}, None], "Well": [{"box": [0, 1, 0, 1, 0, 1]}]})
-        self.assertEqual(records.connect("decoration-sizes").execute("select decoration_id, variation, width, depth, height from decoration_size").fetchall(), [("9000", 0, 25, 6, 56)])
-        self.assertIn("0: 25 x 6, 56 high", self.quiet(decorations.show, "arch", "", False)[1])
+        decorations.sizes({"9000": [{"box": [-12.5, 12.5, -3, 3, -56, 1], "outline": [[0, 0, 4]]}, None]})
+        self.assertEqual(decorations.size(), {("9000", 0): {"left": -12.5, "right": 12.5, "front": -3, "back": 3, "lowest": -1, "height": 56, "outline": [[0, 0, 4]]}})
+        self.assertEqual(decorations.pick("arch")[0]["sizes"], [{"look": 0, "wide": 25, "deep": 6, "high": 56}])
 
-    def test_a_file_with_mistakes(self):
-        good = ("Arch", 9000, 2), ("Arch", 9000, 0), ("Anna", 9005, 0)
-        self.assertEqual(self.quiet(decorations.check, placed(*good)), ([], "Alps: 3 objects, 2 different. Nothing is saved about what the owner has, so that was not checked\n"))
-        decorations.own([{"name": "Arch"}])
-        self.assertEqual(self.quiet(decorations.check, placed(*good, ("Arch", 9000, 3), ("Old Arch", 9001, 0), ("Arch", 9005, 0)))[0],
-                         ["Anna: not in what the owner has", "Arch: variation 3, but it has 3", "Old Arch: hash 9001 is no decoration of PoE2", "Arch: hash 9005 is Anna"])
+    def test_picking(self):
+        decorations.own([{"name": "Arch", "status": "in use"}])
+        self.assertEqual([(r["name"], r["status"]) for r in decorations.pick(have="owned")], [("Arch", "in use")])
+        self.assertEqual([r["id"] for r in decorations.pick("well", have="missing")], ["9004", "9003"])
+        self.assertEqual([r["id"] for r in decorations.pick(category="util")], ["9003"])
+
+    def test_two_saves_of_one_process_are_both_kept(self):
+        self.assertNotEqual(decorations.own([{"name": "Arch"}]), decorations.own([{"name": "Anna"}]))
+        self.assertEqual(sorted(decorations.owned()), ["9000", "9005"])
 
 
 if __name__ == "__main__":

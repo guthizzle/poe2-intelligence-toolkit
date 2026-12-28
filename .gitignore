@@ -64,6 +64,7 @@ local/job.json
 local/logs/
 # What tools/get.py said when an agent tool started it (harness/components/data_fetch.py)
 local/get/
+local/hideout-models/
 
 # The databases of this copy (tools/db.py): built from the game tables, and filled from the private folder
 /db/
