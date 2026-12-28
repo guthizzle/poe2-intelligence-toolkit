@@ -14,7 +14,7 @@
       "repo": "https://github.com/repoe-fork/dat-export",
       "commit": "f583c80ab5218530be4be506b54f43e26d3c1b98",
       "committed": "2026-12-24",
-      "client_version": "1.0.1.1.2 by its commit message; used for essences, monsters, keywords, areas, constants, achievements, the atlas and the Genesis Tree",
+      "client_version": "1.0.1.1.2 by its commit message; used for essences, monsters, keywords, areas, constants, achievements, the atlas, the Genesis Tree and hideout decorations",
       "paths": ["current/poe2/heuristics/csv/EssenceMods.csv", "current/poe2/heuristics/csv/Essences.csv",
                 "current/poe2/heuristics/csv/EssenceTargetItemCategories.csv",
                 "current/poe2/heuristics/csv/ItemClasses.csv", "current/poe2/heuristics/csv/Mods.csv",
@@ -27,7 +27,10 @@
                 "current/poe2/heuristics/csv/AtlasPassiveSkillSubTrees.csv", "current/poe2/heuristics/csv/Stats.csv",
                 "current/poe2/heuristics/csv/Expedition2VerisiumCrafts.csv", "current/poe2/heuristics/csv/Words.csv",
                 "current/poe2/heuristics/csv/BrequelTreePassiveUnlocks.csv", "current/poe2/heuristics/csv/BrequelPassiveSubTrees.csv",
-                "current/poe2/heuristics/csv/BrequelItemResourceValues.csv"]
+                "current/poe2/heuristics/csv/BrequelItemResourceValues.csv",
+                "current/poe2/heuristics/csv/HideoutDoodads.csv", "current/poe2/heuristics/csv/HideoutDoodadCategory.csv",
+                "current/poe2/heuristics/csv/Hideouts.csv", "current/poe2/heuristics/csv/MtxTypes.csv",
+                "current/poe2/heuristics/csv/MtxTypeGameSpecific.csv"]
     }
   ],
   "game_version": "1.0.1",

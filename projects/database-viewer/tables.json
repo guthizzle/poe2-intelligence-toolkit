@@ -4,6 +4,7 @@
   {"name": "Your play", "tables": {
    "map_run": {"title": "Your maps", "about": "Every map you ran, timed from the game's log. Minutes are inside the map, away is time spent in town or hideout before going back in.", "name": "area", "sub": "started_at", "value": "minutes", "newest": "started_at",
     "add": {"minutes": "round(t.seconds / 60.0, 1)"}, "show": ["area", "minutes", "started_at", "character", "level", "deaths", "away", "kind"]},
+   "decoration_owned": {"title": "Your hideout decorations", "about": "What your decorations list showed, and what is placed. Unread means the name could not be read yet.", "name": "name", "sub": "category", "value": "status", "newest": "seen_at", "show": ["name", "category", "status", "note", "seen_at"]},
    "setup": {"title": "Campaign setups", "about": "Each levelling run on the Campaign tab, with its class where the run differs by class.", "name": "name", "sub": "start", "value": "updated", "newest": "saved_at", "show": ["name", "start", "settled", "updated", "note"]},
    "setup_item": {"title": "Campaign gear", "about": "What to wear in each setup, and from which level.", "name": "name", "sub": "setup", "value": "level", "join": "left join setup s on s.id = t.setup_id", "add": {"setup": "s.name", "start": "s.start"}, "show": ["name", "setup", "start", "slot", "level", "out_level", "base", "owned", "note"]},
    "setup_gem": {"title": "Campaign gems", "about": "Skill and support gems of each setup, and the skill they go into.", "name": "name", "sub": "setup", "value": "level", "join": "left join setup s on s.id = t.setup_id", "add": {"setup": "s.name", "start": "s.start"}, "show": ["name", "setup", "start", "skill", "kind", "level", "out_level", "copies", "owned", "note"]},
@@ -26,6 +27,8 @@
    "monster": {"title": "Monsters", "name": "name", "sub": "type", "value": "life", "lines": "monster_resist.resist_set", "show": ["name", "life", "damage", "speed", "attack_ms", "armour", "evasion", "energy_shield", "type"]},
    "area": {"title": "Areas", "name": "name", "sub": "bosses", "value": "level", "show": ["name", "act", "level", "kind", "bosses", "reach"]},
    "keyword": {"title": "Keywords", "name": "term", "sub": "text", "show": ["term", "text"]},
+   "decoration": {"title": "Hideout decorations", "name": "name", "sub": "category", "value": "variations", "show": ["name", "category", "paid", "variations", "hideouts"]},
+   "decoration_size": {"title": "Decoration sizes", "about": "Measured on the game's models. A person is about 18 high.", "name": "name", "sub": "variation", "value": "height", "show": ["name", "variation", "width", "depth", "height"]},
    "achievement": {"title": "Achievements", "name": "name", "sub": "objective", "show": ["name", "objective", "needs"]},
    "game_constant": {"title": "Game constants", "name": "id", "value": "value", "show": ["id", "value", "divisor"]}}},
   {"name": "Prices", "tables": {
@@ -89,7 +92,7 @@
   ["gem.name", "meta_count.name"], ["gem.name", "price.name"], ["gem.name", "pob_delta.name"],
   ["passive.name", "meta_count.name"], ["passive.name", "pob_delta.name"], ["passive.id", "meta_node.passive_id"],
   ["item_base.name", "listing_seen.base"], ["item_base.name", "price.name"], ["socketable.name", "price.name"], ["essence.name", "price.name"],
-  ["area.id", "map_run.code"], ["essence.modifier_id", "modifier.id"], ["meta_search.id", "meta_count.search_id"], ["meta_search.id", "meta_node.search_id"], ["meta_search.id", "meta_top.search_id"],
+  ["area.id", "map_run.code"], ["decoration.id", "decoration_owned.decoration_id"], ["decoration.id", "decoration_size.decoration_id"], ["essence.modifier_id", "modifier.id"], ["meta_search.id", "meta_count.search_id"], ["meta_search.id", "meta_node.search_id"], ["meta_search.id", "meta_top.search_id"],
   ["setup.id", "setup_act.setup_id"], ["setup.id", "setup_item.setup_id"], ["setup.id", "setup_gem.setup_id"], ["setup.id", "setup_currency.setup_id"], ["setup.id", "setup_item_line.setup_id"],
   ["unique_item.name", "setup_item.name"], ["item_base.name", "setup_item.base"], ["gem.name", "setup_gem.name"],
   ["verdict.id", "note_link.row_id"], ["combo.id", "note_link.row_id"], ["prediction.id", "note_link.row_id"], ["job.id", "tool_gap.job_id"], ["job.id", "data_gap.by"],

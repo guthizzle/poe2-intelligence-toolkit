@@ -144,6 +144,37 @@ CREATE TABLE "map_run" (
 );
 CREATE INDEX "map_run_id" ON "map_run" ("id" COLLATE NOCASE);
 
+-- Hideout decorations the owner has: status owned, in use, gone, or unread where a name couldn't be read. The newest row of a decoration counts.
+CREATE TABLE "decoration_owned" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "seen_at" TEXT,
+  "decoration_id" TEXT,
+  "name" TEXT,
+  "category" TEXT,
+  "status" TEXT,
+  "note" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "decoration_owned_id" ON "decoration_owned" ("decoration_id");
+
+-- How big a decoration is in each of its looks, measured on the game's models, in the units of a .hideout file. A person is about 18 high.
+CREATE TABLE "decoration_size" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "decoration_id" TEXT,
+  "name" TEXT,
+  "variation" INTEGER,
+  "width" REAL,
+  "depth" REAL,
+  "height" REAL,
+  "game_version" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "decoration_size_id" ON "decoration_size" ("decoration_id");
+
 -- One question asked of the ladder: everyone, one ascendancy, or one skill on one ascendancy. Low, middle and high are quartiles of the 100 rows shown.
 CREATE TABLE "meta_search" (
   "save" TEXT NOT NULL,
