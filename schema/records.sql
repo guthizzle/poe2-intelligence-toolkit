@@ -188,6 +188,102 @@ CREATE TABLE "creator_build" (
 );
 CREATE INDEX "creator_build_creator" ON "creator_build" ("creator" COLLATE NOCASE);
 
+-- What to wear, socket and carry in a levelling run: one row for a build and, where the run differs by class, its start. Only the newest list of a
+-- setup is here. Its parts are in the setup_ tables below, and tools/campaign_kit.py makes the app's Campaign tab from them.
+CREATE TABLE "setup" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "build" TEXT,
+  "start" TEXT,
+  "name" TEXT,
+  "updated" TEXT,
+  "settled" INTEGER,
+  "note" TEXT,
+  "first_saved" TEXT,
+  "saved_at" TEXT,
+  "dropped" INTEGER,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "setup_id" ON "setup" ("id" COLLATE NOCASE);
+
+-- The acts of a setup, with the character's level at the end of each.
+CREATE TABLE "setup_act" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "setup_id" TEXT,
+  "act" INTEGER,
+  "to_level" INTEGER
+);
+CREATE INDEX "setup_act_setup_id" ON "setup_act" ("setup_id" COLLATE NOCASE);
+CREATE INDEX "setup_act_save" ON "setup_act" ("save", "line");
+
+-- Each piece of gear of a setup: its slot, the level it goes on and the level it comes off (empty: it stays). `item` names the same physical item in every start of a build.
+CREATE TABLE "setup_item" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "setup_id" TEXT,
+  "item" TEXT,
+  "name" TEXT,
+  "base" TEXT,
+  "is_unique" INTEGER,
+  "rarity" TEXT,
+  "slot" TEXT,
+  "level" INTEGER,
+  "out_level" INTEGER,
+  "replaces" TEXT,
+  "owned" INTEGER,
+  "note" TEXT
+);
+CREATE INDEX "setup_item_setup_id" ON "setup_item" ("setup_id" COLLATE NOCASE);
+CREATE INDEX "setup_item_save" ON "setup_item" ("save", "line");
+
+-- The modifiers a piece of a setup's gear should have, and what is in its sockets.
+CREATE TABLE "setup_item_line" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "setup_id" TEXT,
+  "item" TEXT,
+  "kind" TEXT,
+  "place" INTEGER,
+  "text" TEXT
+);
+CREATE INDEX "setup_item_line_setup_id" ON "setup_item_line" ("setup_id" COLLATE NOCASE);
+CREATE INDEX "setup_item_line_save" ON "setup_item_line" ("save", "line");
+
+-- Skill and support gems of a setup: the skill each goes into, when, and how many.
+CREATE TABLE "setup_gem" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "setup_id" TEXT,
+  "name" TEXT,
+  "kind" TEXT,
+  "skill" TEXT,
+  "level" INTEGER,
+  "out_level" INTEGER,
+  "copies" INTEGER,
+  "replaces" TEXT,
+  "owned" INTEGER,
+  "note" TEXT
+);
+CREATE INDEX "setup_gem_setup_id" ON "setup_gem" ("setup_id" COLLATE NOCASE);
+CREATE INDEX "setup_gem_save" ON "setup_gem" ("save", "line");
+
+-- Currency, runes and uncut gems of a setup, with the level at which they are used (empty: before the start). No amount means it isn't decided.
+CREATE TABLE "setup_currency" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "setup_id" TEXT,
+  "name" TEXT,
+  "amount" INTEGER,
+  "level" INTEGER,
+  "owned" INTEGER,
+  "use" TEXT
+);
+CREATE INDEX "setup_currency_setup_id" ON "setup_currency" ("setup_id" COLLATE NOCASE);
+CREATE INDEX "setup_currency_save" ON "setup_currency" ("save", "line");
+
 -- What was liked, rejected or dropped, and the lesson.
 CREATE TABLE "verdict" (
   "save" TEXT NOT NULL,

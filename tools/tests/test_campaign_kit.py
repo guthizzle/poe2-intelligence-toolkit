@@ -5,12 +5,16 @@
 """
 from __future__ import annotations
 
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import campaign_kit as K  # noqa: E402
+import records  # noqa: E402
 
 
 class Known:
@@ -23,6 +27,7 @@ class Known:
         return [name]
 
 
+REAL = K.time.gmtime
 STACKS = {"Orb": [20, "Changes it"]}
 STAGES = [{"act": 1, "level": 14}, {"act": 2, "level": 28}]
 
@@ -105,6 +110,48 @@ class Layout(unittest.TestCase):
         more = plan(start="Witch", items=[item("extra", "Jewel", 1, "Coat")])
         K.together([full, more])
         self.assertEqual((full["tabs"], more["tabs"], more["things"][0]["tab"]), (["Campaign"], ["Campaign", "More"], 1))
+
+
+class Database(unittest.TestCase):
+    FULL = {"build": "a-run", "start": "Witch", "name": "A run", "updated": "2026-01-02", "settled": False, "note": "Not yet", "stages": STAGES,
+            "items": [item("old", "Helmet", 1, "Hood", rarity="magic", out_level=16, mods=["b", "a"], sockets=["Emerald", "Emerald"], owned=False, note="n"), item("Grief", "Helmet", 16, unique=True, owned=True, replaces="old")],
+            "gems": [{"name": "Burn", "kind": "support", "level": 5, "in_skill": "Blast", "qty": 2, "out_level": 9}, {"name": "Blast", "kind": "skill", "level": 1, "note": "Hold it"}],
+            "currency": [{"name": "Orb", "qty": 3, "level": 4, "use": "Raises it"}]}
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.addCleanup(records.forget)
+        env = mock.patch.dict(os.environ, {"POE2_DATA_DIR": self.dir.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_a_list_comes_back_whole(self):
+        K.store(self.FULL)
+        self.assertEqual(K.saved(), {"a-run--witch": self.FULL})
+        con = records.connect("setups")
+        self.assertEqual(con.execute("select slot, level, out_level, owned from setup_item where name = 'old'").fetchall(), [("Helmet", 1, 16, 0)])
+        self.assertEqual(con.execute("select text from setup_item_line where kind = 'socket'").fetchall(), [("Emerald",), ("Emerald",)])
+
+    def test_an_amount_not_decided_stays_so(self):
+        K.store({**self.FULL, "currency": [{"name": "Orb", "qty": None}]})
+        self.assertEqual(K.saved()["a-run--witch"]["currency"], [{"name": "Orb"}])
+
+    def test_a_new_list_replaces_the_old_one_and_keeps_its_place(self):
+        with mock.patch.object(K.time, "gmtime", side_effect=(REAL(n) for n in range(100, 10**6, 100))):
+            K.store(self.FULL)
+            K.store({**self.FULL, "start": "Ranger"})
+            K.store({**self.FULL, "items": self.FULL["items"][:1]})
+            self.assertEqual([(k, len(v["items"])) for k, v in K.saved().items()], [("a-run--witch", 1), ("a-run--ranger", 2)])
+            self.assertEqual(records.connect("setups").execute("select count(*) from setup_item").fetchone()[0], 3)
+            K.store({**K.saved()["a-run--witch"], "dropped": True})
+        self.assertEqual([*K.saved()], ["a-run--ranger"])
+        self.assertEqual(records.lost(), [])
+
+    def test_a_field_the_database_does_not_have_is_refused(self):
+        for fault, kit in {"items: no field is called colour": {"items": [item("a", "Ring 1", 1, colour="red")]}, "no field is called loot": {"loot": 1}, "small letters": {"build": "A Run"}, "give a class": {"start": "Wizard"}}.items():
+            with self.subTest(fault), self.assertRaisesRegex(SystemExit, fault):
+                K.check({**self.FULL, **kit})
 
 
 if __name__ == "__main__":

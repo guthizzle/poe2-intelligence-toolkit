@@ -43,6 +43,7 @@ The command picks the place, so never choose one or save these by hand. `python 
 | You have | Command | It goes to |
 |---|---|---|
 | A verdict, checked combo, PoB correction, upgrade price | `python tools/ledger.py add <ledger>` | private folder |
+| A levelling run's gear, gems and currency by level | `python tools/campaign_kit.py save` | private folder |
 | Prices, saved listings | `python tools/prices_refresh.py`, `prices.py add`, `listings.py add` | private folder |
 | A tool that fell short, a web lookup | `python tools/gaps.py tool`, `gaps.py log` | private folder |
 | A job's log and receipt | `task.py start` and `finish` do it | private folder |
