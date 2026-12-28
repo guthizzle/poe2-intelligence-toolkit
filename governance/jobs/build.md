@@ -9,6 +9,7 @@
 | `python tools/skill_test.py "<skill>"` | First look, before you pitch or drop a skill. `skill_brief.py`: its facts | A start, never a verdict. Quote it with the line it prints |
 | `python tools/gear_search.py <build.xml> --loadout "<name>" -o <new.xml>` | All gear, runes and anoint at once, 2 minutes. `--life 12000` for a goal. Level 90+: one ring and Kalandra's Touch; `--two-rings` for budget, league start | Middle rolls, no prices. `--keep` the slots whose job PoB doesn't show |
 | `python tools/map_speed.py <build.xml>` | Travel speed | Blink, Rending Dash, running |
+| `python tools/characters.py list` | **The player's character** | Needs a browser |
 | `python tools/upgrades.py <build.xml> --loadout "<name>"` | What to improve next, priced; `--budget 20`: a 20 div plan | Same limits; no gems or passives |
 | `python tools/try_out.py <build.xml> --loadout "<name>" "gem: A > B" "item: Belt = Headhunter" ...` | Ideas side by side | Not if a support works |
 | `--average <rule.py>` on `search`, gear, tree and `try_out.py` (`fight_average.py`) | **Damage that builds up or has gaps**: ranks by the fight, not the peak | The rule is your model: say so |
@@ -52,10 +53,10 @@
 - **Build feel:** say the mapping buttons of every loadout. `build_check.py` wants a reason for each beside the main skill.
   Life and mana should last the giga boss with no flask pressed; Lavianga's isn't pressed.
 - **Files:** never edit the player's own file, and don't make a file per variant. One "`<build>` - dev" copy holds every
-  variant as a named loadout; a new file is for a new build. Files go in the private `builds/`.
+  variant as a named loadout.
 - **A helper agent** only in the background.
 - **One in-game file per build**, first stage to finished version, no side variants. Keep a name already loaded.
-- **Finished build:** the PoB dev file, its `.build` file, the shopping list, and its entry in the owner's
+- **Finished build:** the PoB dev file, its `.build` file, shopping list, and its entry in
   `build-gallery/gallery.json`, if there is one.
 
 ## Save what you learned (in the same turn)
