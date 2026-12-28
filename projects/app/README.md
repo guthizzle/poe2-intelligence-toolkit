@@ -29,7 +29,7 @@ Add an entry to `pages` in `app/menu.json` in the private folder. Never put a pa
 |---|---|
 | `id`, `title`, `blurb`, `icon`, `updated` | The address (`#guide--<id>`), the words on its tile, an icon named in `LINES` in `app.js`, the date of its content |
 | `group` | An id in `groups`. A group with `old` is in the archive |
-| `kind` `page` | `file`: an HTML page in the private folder with everything it needs inside it. `css`: its skins. It runs in a frame of its own; what it keeps in `localStorage` goes to the app's store, so ticks are the same on every device |
+| `kind` `page` | `file`: an HTML page in the private folder with everything it needs inside it. `css`: its skins. It runs in a frame of its own; what it keeps in `localStorage` goes to the app's store, so ticks are the same on every device. `feed`: a document under `pages/` that others write; the page gets it as the message `{ feed }`, when it opens and at each change |
 | `kind` `live` | `link`: another artifact, shown live inside the app, with a link where that doesn't work. For documents, and pages with their own data |
 | `first` | On the start page before the owner has opened or pinned others |
 
