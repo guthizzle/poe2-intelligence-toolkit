@@ -26,6 +26,9 @@
   & .track{display:flex;flex-wrap:wrap;gap:6px}
   & .track>*{min-width:42px;min-height:42px;padding:4px 13px;border:0;border-radius:99px;background:var(--raise);color:var(--dim);font-weight:600;display:flex;gap:0;align-items:center;justify-content:center;text-decoration:none}
   & .track>.was{color:var(--go)}
+  & .track>.has{background:var(--go-soft);color:var(--ink)}
+  & .way{min-width:0}
+  & .spread{margin:8px 0 0;max-width:none}
   & .track>[aria-current]{background:var(--go);color:var(--go-ink)}
   & .old-price{gap:10px}
   & .big{min-height:56px;font-size:18px;width:100%}
@@ -103,6 +106,6 @@
 }
 .recipe-page .pc{display:none}
 @media(hover:hover) and (pointer:fine){.recipe-page{& .pc{display:revert}& .btn.pc{display:inline-flex}& .touch,& .hand:not(.open){display:none}}} /* a PC can paste the item, a phone can't */
-@media(max-width:559px){.recipe-page .track{flex-wrap:nowrap;gap:4px;width:100%;& >*{flex:1 1 0;min-width:0;padding:4px 0}& >:is(:first-child,:last-child):not(:only-child){flex:1.6 1 0}}}
+@media(max-width:559px){.recipe-page .way{width:100%}.recipe-page .track{flex-wrap:nowrap;gap:4px;width:100%;& >*{flex:1 1 0;min-width:0;padding:4px 0}& >:is(:first-child,:last-child):not(:only-child){flex:1.6 1 0}}}
 @media(min-width:760px){.recipe-page .body:has(.after){grid-template-columns:minmax(0,1fr) 210px}}
 @media(min-width:900px){.recipe-page{& .run:not(.one){grid-template-columns:minmax(0,1fr) minmax(260px,320px)}& .run>.right{position:sticky;top:calc(var(--top) + 12px)}& .lay{grid-template-columns:repeat(2,minmax(0,1fr))}}}

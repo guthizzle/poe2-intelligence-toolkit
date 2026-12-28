@@ -146,5 +146,4 @@
   &.rest{border-bottom:0;color:var(--dim)}
 }
 .sim .crew-one{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px;& b{flex:1 1 160px}}
-.sim .track sup{font-size:12px;line-height:1;margin-left:3px}
 @media(max-width:759px){.sim .crew{grid-template-columns:24px minmax(0,1fr)}.sim .crew li{& >:is(.mid,.row){grid-column:2}& .row{justify-content:flex-start}& .mid:empty{display:none}}}
