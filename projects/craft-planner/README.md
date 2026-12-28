@@ -87,6 +87,12 @@ or a line it has. `app/sim.js` says each in full above `fits` and `holds`.
 A real item starts as an example until it is pasted, and the example's lines decide what the page expects to land. The game always wins over that: any
 line can be entered at a step, picked or as typed, a line of the same kind on the card is then asked for again, and each line on the card can be changed.
 
+A copied item (Ctrl+C in the game) can be pasted anywhere on a craft's page: it is placed at its step, and a new base after a finished item starts the
+next one. A step that goes on the same way whichever line lands says "any suffix is fine" and takes one press; the line can be entered there too.
+What the item already has is passed over (`Sim.had`): its rune or one as good, the line of an essence, a bone or a forgemark, full sides. With another rune
+in every socket the step says what the new one adds and lets it stay. A step the item doesn't fit can always be passed or the craft ended there.
+At the end one press lists the item, counts it as made and starts the next.
+
 - Bone reveals: nobody publishes how often the bone's own lines are offered. Practice uses 1 in 4, chances show 15 to 50% as a range.
 - Types without weights (swords, axes, flails, claws, armour with three attributes) practise with those of a similar type and show no chances.
 - Not in it: corruption, sanctifying, catalysts, quality steps, recombining.

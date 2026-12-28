@@ -149,7 +149,7 @@ function draws(P, item, act, rng) { // the draws of one use
     case "forge": case "blood": { const marks = act.marks.map(i => item.mods[i]);
       return [change(i => ({ ...i, mods: i.mods.filter(m => !marks.includes(m)) })), ...marks.map(m => k.type === "forge" ? add(P, m.side, k.floor, rng, { locked: true }) : put(i => P.mods.filter(b => b.src === "blood" && b.side === "suffix" && b.level <= i.ilvl && !clash(i, b)), rng, "blood", { locked: true }))]; }
     case "socket": return [change(i => ({ ...i, sockets: (i.sockets || 0) + 1 }))];
-    case "rune": return [change(i => ({ ...i, runes: [...(i.runes || []).slice(act.over && i.runes?.length >= (i.sockets || 0) ? 1 : 0), { name: act.use, text: P.runes[act.use] }], sockets: Math.max(i.sockets || 0, (i.runes || []).length + (act.over ? 0 : 1)), ...(act.use === "Astrid's Creativity" ? { second: true } : {}), ...(P.opens?.[act.use] ? { opens: [P.opens[act.use]] } : {}) }))];
+    case "rune": return [change(i => ({ ...i, runes: [...(i.runes || []).filter((_, n) => !(act.over && i.runes.length >= (i.sockets || 0) && n === Math.max(0, i.runes.findIndex(x => x.name !== act.use)))), { name: act.use, text: P.runes[act.use] }], sockets: Math.max(i.sockets || 0, (i.runes || []).length + (act.over ? 0 : 1)), ...(act.use === "Astrid's Creativity" ? { second: true } : {}), ...(P.opens?.[act.use] ? { opens: [P.opens[act.use]] } : {}) }))];
   }
   return []; }
 
@@ -229,7 +229,20 @@ function odds(P, item, act) { const all = ends(P, item, act, () => 0.5, 1), k = 
 // --- following a walkthrough by itself ---
 const stepOf = (g, id) => g.steps.find(s => s.id === id), after = (g, s, go) => go === "again" ? s.id : !go || go === "next" ? g.steps[g.steps.indexOf(s) + 1]?.id || "done" : go;
 function marks(item, s) { return s.mark ? item.mods.map((m, i) => [m, i]).filter(([m]) => !m.locked && fits(m, s.mark)).map(x => x[1]).slice(0, s.mark.n || 9) : []; }
-const actOf = (item, s) => ({ use: s.use, omens: s.omens || [], marks: marks(item, s), ...(s.over ? { over: true } : {}) });
+/* Runes on an item that may have some already: how many of the step's rune are still missing, the orbs for sockets that aren't there, and `over` when every socket
+   is taken, so that the rune goes over another one. */
+function runing(item, s) { const n = s.count || 1, have = (item.runes || []).filter(r => r.name === s.use).length, room = Math.max(item.sockets || 0, sockets(item.kind)), free_ = room - (item.runes || []).length, times = Math.max(1, Math.min(n - have, free_ || n));
+  return { times, over: !!s.over || free_ < 1, also: s.also && Object.fromEntries(Object.entries(s.also).map(([m, c]) => [m, /Artificer/.test(m) ? Math.min(c, Math.max(0, room - (item.sockets || 0))) : c]).filter(x => x[1])) }; }
+const isRune = s => /\bRune\b|^Astrid.s|^Kolr/.test(s.use || "");
+const actOf = (item, s) => ({ use: s.use, omens: s.omens || [], marks: marks(item, s), ...(isRune(s) ? runing(item, s) : s.over ? { over: true } : {}) });
+/* The item has what this step is for, so the step is passed over: its rune or a better one is in, its line is there, its places are full. */
+function had(P, item, s) { const k = kindOf(s.use, P), side = sideOf(s.omens || []), abyssal = item.mods.some(m => m.made === "abyss"), val = i => damage(i) || defence(i).reduce((a, x) => a + x[1], 0);
+  if (k.type === "rune" && !s.over) { const a = actOf(item, s); if ((item.runes || []).filter(r => r.name === s.use).length >= (s.count || 1)) return true; if (!a.over) return false; const now = val(item); return !!now && val(use(P, item, a).item) <= now; }
+  if (s.mark && !marks(item, s).length) return true; if (!why(P, item, actOf(item, s))) return false;
+  switch (k.type) { case "reveal": case "bone": return abyssal; case "socket": return true; case "forge": case "Fracturing Orb": return item.mods.some(m => m.locked);
+    case "crafted": return P.essences[s.use].some(i => item.mods.some(m => m.id === P.mods[i].id || norm(m.text) === P.mods[i].norm));
+    case "Exalted Orb": return item.rarity === "rare" && !(side ? open(item, side) : SIDES.some(x => open(item, x)));
+    case "Orb of Transmutation": case "Orb of Alchemy": return item.rarity !== "normal"; case "Orb of Augmentation": case "Regal Orb": return item.rarity === "rare" || k.type === "Orb of Augmentation" && item.mods.length > 1; } return false; }
 // A step with a limit is left for limit.go once that much is spent: in all, or since the step limit.since was first reached. from: what was spent when each step was.
 const spentOut = (s, spent, from) => s?.limit && spent - (s.limit.since ? from[s.limit.since] ?? spent : 0) >= s.limit.spent;
 function branch(g, s, item, came) { const i = (s.next || [{}]).findIndex(n => holds(item, n.if, came)); return i < 0 ? { go: "stop", say: "No branch fits", at: -1 } : { ...(s.next || [{}])[i], at: i }; }
@@ -239,7 +252,7 @@ function best(item, s, opts) { const list = Array.isArray(s.take) ? s.take : [],
   const by = s.else || (s.take === "damage" ? "damage" : "low"), score = o => by === "low" ? -(o.level || 0) : by === "high" ? o.level || 0 : worthOf(item, o), at = opts.reduce((b, o, i) => score(o) > score(opts[b]) ? i : b, 0);
   return { at, good: !list.length && (!s.gain || worthOf(item, opts[at]) - worthOf(item, { ...opts[at], text: "" }) >= s.gain) }; }
 function look(P, item, s, rng, share) { let o = options(P, item, rng, share), b = best(item, s, o), h = item.mods.find(m => m.hidden); if (!b.good && h?.echo) { o = options(P, item, rng, share); b = best(item, s, o); } return { options: o, ...b }; }
-const names = (s, act) => [...Array(Math.max(1, s.mark ? act.marks.length : s.count || 1)).fill(s.use === "Reveal" ? null : s.use), ...(s.omens || []), ...Object.entries(s.also || {}).flatMap(([n, c]) => Array(c).fill(n))].filter(Boolean);
+const names = (s, act) => [...Array(Math.max(1, s.mark ? act.marks.length : act.times || s.count || 1)).fill(s.use === "Reveal" ? null : s.use), ...(s.omens || []), ...Object.entries(act.also || s.also || {}).flatMap(([n, c]) => Array(c).fill(n))].filter(Boolean);
 /* One whole try: { how: done | stop | budget | stuck, spent, item, uses, items, rounds }. "new" starts over with another base from fresh(), at the price base.
    watch sees every step played: { s, before, item, came, good, paid, to, at, used }. */
 function play(P, g, item, { rng = Math.random, price = () => 0, budget = g.budget || Infinity, most = 3000, fresh = null, base = 0, watch = null } = {}) {
@@ -247,7 +260,7 @@ function play(P, g, item, { rng = Math.random, price = () => 0, budget = g.budge
   while (uses < most) { const s = stepOf(g, at); if (!s) return end("stuck"); from[at] ??= spent; if (spentOut(s, spent, from)) { at = s.limit.go; if (at === "done" || at === "stop") return end(at); continue; } seen[at] = (seen[at] || 0) + 1; let came = [], paid = 0, good = false; const before = item;
     if (s.use) { const act = actOf(item, s); if (!(s.skip && holds(item, s.skip))) { const cost = names(s, act).reduce((t, n) => t + (price(n) || 0), 0); if (spent + cost > budget) return end("budget");
         if (s.use === "Reveal") { const l = look(P, item, s, rng); if (!l.options.length) return end("stuck"); came = [l.options[l.at]]; good = l.good; item = choose(item, came[0]); }
-        else for (let i = 0; i < (s.count || 1); i++) { if (why(P, item, act)) { if (i || kindOf(s.use, P).type === "rune") break; return { ...end("stuck"), why: why(P, item, act) }; } const r = use(P, item, act, rng); item = r.item; came.push(...r.came); }
+        else for (let i = 0; i < (act.times || s.count || 1); i++) { if (why(P, item, act)) { if (i || kindOf(s.use, P).type === "rune") break; return { ...end("stuck"), why: why(P, item, act) }; } const r = use(P, item, act, rng); item = r.item; came.push(...r.came); }
         spent += cost; paid = cost; } }
     uses++; const b = branch(g, s, item, came), to = after(g, s, b.go); watch?.({ s, before, item, came, good, paid, to, at: b.at, used: !(s.skip && holds(before, s.skip)) }); if (to === "done" || to === "stop") return end(to);
     if (to === "new") { if (!fresh) return end("stop"); if (spent + base > budget) return end("budget"); item = fresh(); items++; spent += base; at = g.steps[0].id; } else at = to; }
@@ -282,11 +295,13 @@ function read(text, bases, P) {
     const tag = (/\((rune|implicit|crafted|fractured|desecrated|enchant)\)$/.exec(raw) || [])[1], t = raw.replace(/\s*\((?:rune|implicit|crafted|fractured|desecrated|enchant|augmented)\)$/, "").replace(/\s*— Unscalable Value/, "").replace(/(\d)\((-?[\d.]+)-+(-?[\d.]+)\)/g, "$1").trim();
     if (head && !tag) head.lines.push(t); else if (tag === "rune") item.runes.push({ name: "", text: t }); else if (tag !== "implicit" && tag !== "enchant" && /\d|[a-z]/.test(t) && (tag || !/:/.test(t))) rows.push({ words: tag || "", loose: true, lines: [t] }); } }
   // The game adds up equal runes in one line: 36% on two sockets is twice the 18% rune.
-  if (item.runes.length === 1 && item.sockets > 1) { const t = item.runes[0].text, whole = x => Object.keys(P.runes).find(n => norm(P.runes[n]) === norm(x) && values(P.runes[n]).join() === values(x).join()), part = t.replace(/\d+(\.\d+)?/g, x => String(+(x / item.sockets).toFixed(2))); if (!whole(t) && whole(part)) item.runes = Array.from({ length: item.sockets }, () => ({ name: whole(part), text: part })); }
+  const whole = x => Object.keys(P.runes).find(n => norm(P.runes[n]) === norm(x) && values(P.runes[n]).join() === values(x).join());
+  item.runes = item.runes.flatMap(r => { if (whole(r.text)) return [{ ...r, name: whole(r.text) }]; for (let k = 2; k <= item.sockets - item.runes.length + 1; k++) { const part = r.text.replace(/\d+(\.\d+)?/g, x => String(+(x / k).toFixed(2))); if (whole(part)) return Array.from({ length: k }, () => ({ name: whole(part), text: part })); } return [r]; });
   const shape = new Map(); for (const m of P.mods) shape.set(m.norm, [...(shape.get(m.norm) || []), m]);
   const inside = (m, t) => held(m.text, values(t));
   for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (/implicit|unique/.test(r.words) || !r.lines.length || (r.loose && !r.words && item.implicits.some(x => norm(x) === norm(r.lines[0])))) continue;
     if (r.loose && rows[i + 1]?.loose && !shape.has(norm(r.lines[0])) | shape.has(norm(r.lines[0] + "\n" + rows[i + 1].lines[0])) && shape.has(norm(r.lines[0] + "\n" + rows[i + 1].lines[0]))) { r.lines.push(rows[i + 1].lines[0]); if (rows[i + 1].words) r.words += rows[i + 1].words; rows.splice(i + 1, 1); }
+    if (r.lines.length > 1 && !shape.has(norm(r.lines.join("\n"))) && shape.has(norm(r.lines.slice().reverse().join("\n")))) r.lines.reverse(); // the game may show a double line the other way round
     const t = r.lines.join("\n"), side = /prefix/.test(r.words) ? "prefix" : /suffix/.test(r.words) ? "suffix" : null, made = /desecrat/.test(r.words) ? "abyss" : /craft/.test(r.words) ? "craft" : "roll", locked = /fractur/.test(r.words);
     if (/unrevealed/i.test(t)) { item.mods.push({ side: side || "prefix", made: "abyss", hidden: true, text: "Unrevealed line", groups: [], level: null, floor: 0 }); continue; }
     const order = made === "craft" ? ["essence", "roll"] : made === "abyss" ? ["abyss", "roll"] : ["roll", "blood", "essence", "abyss"], rank = m => { const x = order.indexOf(m.src); return x < 0 ? 9 : x; };
@@ -295,12 +310,13 @@ function read(text, bases, P) {
       : { side: side || (item.mods.filter(x => x.side === "prefix").length < 3 ? "prefix" : "suffix"), level: null, groups: [norm(t)], text: t, made, strange: true, ...(locked ? { locked: true } : {}) }); }
   if (rarity === "magic" && item.mods.length > 2) item.mods.length = 2;
   item.second = item.mods.filter(m => m.made === "craft").length > 1 || item.runes.some(r => /additional Crafted Modifier/.test(r.text)); return { base, item }; }
-const same = (a, b) => a && b && a.mods.map(m => m.text).sort().join() === b.mods.map(m => m.text).sort().join();
-/* Where a copied item is in a walkthrough: after the step the owner was on, or else the last step it is ready for. */
+const same = (a, b) => a && b && a.rarity === b.rarity && ["mods", "runes"].every(k => (a[k] || []).map(m => m.text).sort().join() === (b[k] || []).map(m => m.text).sort().join());
+/* Where a copied item is in a walkthrough: after the step the owner was on, or else the last step it is ready for. An item that isn't rare yet is at its first:
+   with one line on each side it reads as full, like a finished one. */
 function find(g, item, was, at) { const s = at && stepOf(g, at);
-  if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || holds(item, next.when, came))) return { to, say: b.say, came }; }
-  const l = g.steps.filter(x => x.when && holds(item, x.when)); return l.length ? { to: l.at(-1).id, came: [] } : null; }
+  if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || came.length <= (s.count || 1) || holds(item, next.when, came))) return { to, say: b.say, came }; }
+  const l = g.steps.filter(x => x.when && holds(item, x.when)); const bone = item.mods.some(m => m.hidden) && l.find(x => x.use === "Reveal"); return l.length ? { to: (bone || l.at(item.rarity === "rare" ? -1 : 0)).id, came: [] } : null; }
 
-return { norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, spentOut, points, after, marks, actOf, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
+return { norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;
