@@ -9,7 +9,7 @@
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Labels each price exact, any roll or wide; the last two say nothing about a copy with particular rolls |
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved and checked in a minute | No trade search, so rare items and exact rolls stay as old as they were |
 | `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none like it, and it says which. "To sell quickly" needs 10 of the owner's own gear sales. A copy without saved listings only guesses; about 20 of the item's own kind, one search, are enough to start. `test` measures it |
-| `python tools/listings.py find`, `value`, `trends` | The saved trade listings themselves, also those the owner browsed (`browsed.py show`) | Only what was searched before, and true matches only. `backtest` shows how far off its estimates are |
+| `python tools/listings.py find`, `value`, `trends` | The saved trade listings themselves, also those the owner browsed (`browsed.py show`) | Only what was searched before, true matches only. `backtest` shows how far off its estimates are |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, a visit in the owner's Chrome each | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
@@ -36,9 +36,8 @@
   estimate with a range, and what each factor rests on.
 - **A cheap item can be worth buying for one line** (owner, 2026-12-25): crafters buy a ring, amulet or belt with a near-perfect roll of the
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
-  is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search. Its estimate leaves that buyer out.
-- **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Read what
-  each rests on, decide, and tell the owner why.
+  is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search.
+- **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Decide, and tell the owner why.
 - **MIRROR TIER** (weapons only): people pay a mirror for a copy, so it is worth more than one. "NOTHING AS GOOD IS SAVED": a minimum.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
   calculation or a library id. `sold.py show` puts the change beside the sale.
@@ -52,13 +51,13 @@
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
   second), gear by the lines people search for. Leave out runes, which any buyer adds cheaply.
 - The trade site's damage and defence filters count every item at 20% quality, but the listing (and our saved `pdps`, `es`)
-  shows it as it is. Bring both sides to 20% before comparing (weapon physical and armour x1.2 from 0%), and never advise
+  shows it as it is. Bring both sides to 20% to compare (weapon physical and armour x1.2 from 0%). Never advise
   adding quality to sell for more. Caster weapons don't change.
-- Compare like for like: search for the item's own strongest lines. The cheapest ten of a broad search are mostly weaker
-  items, so never undercut them blindly. An item that can still be crafted doesn't match a finished one, and a
+- Search for the item's own strongest lines. The cheapest ten of a broad search are mostly weaker
+  items: never undercut them blindly. An item that can still be crafted doesn't match a finished one, and a
   sanctified or corrupted one can't be improved.
 - **Whole numbers only** (owner, 2026-12-28): the game takes no "2.5 divine". Give what lies between two divine prices in chaos or exalted.
-- Under three true matches: start near the top of the likely range, with steps down. Never cut a price hard on a guess.
+- Under three true matches: start near the top of the range, with steps down. Never cut hard on a guess.
 - Give each price with its matches and how sure it is. Asks don't show how fast something sells.
 
 ## After every read of the owner's own listings
