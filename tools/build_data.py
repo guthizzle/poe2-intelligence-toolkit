@@ -190,7 +190,9 @@ def card(build: dict, checks: list[dict], measured: dict[str, dict]) -> dict:
             shown["low"] = low
         versions.append(shown)
     main = build["v"][build["main"]]
-    skill = next((g["g"][0][0] for g in main["groups"] if g.get("f") or g.get("m")), "")
+    # supports alone boost a skill an item gives, so the picture comes from the next group with a skill gem
+    groups = sorted(main["groups"], key=lambda g: not (g.get("f") or g.get("m")))
+    skill = next((gem[0] for g in groups for gem in g["g"] if not (len(gem) > 3 and gem[3])), "")
     out = {k: build[k] for k in ("id", "name", "cls", "sub", "art", "c", "d", "ac", "buttons", "yours", "making", "dropped", "fault") if build.get(k)}
     worst = checks[build["main"]]
     out["classes"] = sorted({x for v in build["v"] for x in (v["cls"], v["asc"]) if x})

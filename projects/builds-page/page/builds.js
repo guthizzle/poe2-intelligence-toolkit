@@ -109,9 +109,15 @@ async function getFile(k, how, button) {
 }
 /* the skills of a version in the order they are pressed: attacks, then what is turned on once, then what nobody labelled, then what is switched off */
 const once = g => /^turn on once/i.test(g.l || '');
-const skillsOf = () => V.groups.map((g, k) => ({ g, k, name: g.g[0]?.[0] || g.num?.[0]?.[0] || 'Skill' })).filter(x => x.g.g.length || x.g.num?.length)
+const skillsOf = () => V.groups.map((g, k) => ({ g, k, ...named(g) })).filter(x => x.g.g.length || x.g.num?.length)
   .sort((a, b) => { const at = ({ g }) => g.off ? 3 : once(g) ? 1 : g.l || g.f || g.m ? 0 : 2; return at(a) - at(b) || a.k - b.k; });
-const purpose = ({ g, name }) => { const l = g.l && g.l.toLowerCase() !== 'main' ? g.l : '', at = l.toLowerCase().indexOf(': ' + name.toLowerCase()), end = at + name.length + 2; return at > 0 && !/\w/.test(l[end] || '') ? l.slice(0, at) + l.slice(end) : l.toLowerCase() === name.toLowerCase() ? '' : l; }; // the name stands above it
+/* supports with no skill gem boost a skill an item gives: its name is what the note says after the key, "HOLD SPRINT: Gloomform's explosion. Keep Immolate in" */
+function named(g) {
+  const gem = g.g.find(x => !x[3])?.[0] || g.num?.[0]?.[0]; if (gem) return { name: gem, note: g.l || '' };
+  const said = /^([^:.]+): ([^.]+)(?:\. ?(.*))?$/s.exec(g.l || ''); if (said) return { name: said[2], note: [said[1], said[3]].filter(Boolean).join('. '), bare: true };
+  return { name: g.s ? `Skill from ${g.s}` : 'Supports with no skill gem', note: g.l || '', bare: true };
+}
+const purpose = ({ note, name }) => { const l = note.toLowerCase() === 'main' ? '' : note, at = l.toLowerCase().indexOf(': ' + name.toLowerCase()), end = at + name.length + 2; return at > 0 && !/\w/.test(l[end] || '') ? l.slice(0, at) + l.slice(end) : l.toLowerCase() === name.toLowerCase() ? '' : l; }; // the name stands above it
 const sec = n => (n < 1 ? n.toFixed(2) : n.toFixed(n < 10 ? 2 : 1)).replace(/\.?0+$/, '') + ' s';
 function figures(name, n, first) {
   const f = [], put = (l, v) => f.push([l, v]), all = V.src.filter(s => s[0] === name).reduce((a, s) => a + s[1], 0);
@@ -123,13 +129,13 @@ function figures(name, n, first) {
   if (n.repeats) put('Repeats', +n.repeats.toFixed(1)); if (n.proj) put('Projectiles', +n.proj.toFixed(1)); if (n.radius) put('Radius', n.radius + ' m'); if (n.duration) put('Lasts', sec(n.duration)); if (n.minion_life) put('Minion life', num(n.minion_life));
   return `<dl class="use">${M(f, ([l, v]) => `<div><dt>${E(l)}</dt><dd>${E(v)}</dd></div>`)}</dl>${n.types?.length ? `<p>Hits for ${n.types.map(([k, v]) => n.types.length > 1 ? `${v}% ${E(k)}` : E(k)).join(', ')} damage.</p>` : ''}`;
 }
-function skillCard({ g, k, name }) {
-  const nums = new Map(g.num || []), first = V.groups.findIndex(x => x.g[0]?.[0] === name) === k, p = purpose({ g, name });
+function skillCard({ g, k, name, note, bare }) {
+  const nums = new Map(g.num || []), first = V.groups.findIndex(x => x.g[0]?.[0] === name) === k, p = purpose({ note, name });
   const gem = x => {
     const i = D.gems[x[0]], sup = x[3], now = !sup && g.now?.[x[0]], n = !sup && !x[4] && nums.get(x[0]), text = now ? D.said[now[1]] : []; if (n) nums.delete(x[0]);
     return `<div class="g ${sup ? '' : 'main'} g${i.c}">${pic(x[0]) || '<i></i>'}<div><b>${E(x[0])}</b>${sup ? '' : ` <small>Level ${now ? now[0] : x[1]}${now && now[0] !== x[1] ? ` (gem ${x[1]})` : ''}${x[2] ? `, quality ${x[2]}%` : ''}</small>`}${x[4] ? ' <small>(off)</small>' : ''}${x[5] ? '<p>Path of Building does not know this gem.</p>' : ''}${n ? figures(x[0], n, first) : ''}${sup && i.l.length ? `<ul>${M(i.l, l => `<li>${E(l)}</li>`)}</ul>` : i.d ? `<p>${E(i.d)}</p>` : ''}${text.length ? `<ul class="b-said">${M(text, l => `<li>${E(l)}</li>`)}</ul>` : ''}</div></div>`;
   };
-  return `<article class="gem">${p || g.off || g.s ? `<p class="b-for">${E([p, g.off && 'Switched off', g.s && `From ${g.s}`].filter(Boolean).join('. '))}</p>` : ''}${M(g.g, gem)}${M([...nums], ([n, x]) => `<div class="g main g0"><i></i><div><b>${E(n)}</b>${figures(n, x, first)}</div></div>`)}</article>`;
+  return `<article class="gem">${p || g.off || g.s ? `<p class="b-for">${E([p, g.off && 'Switched off', g.s && `From ${g.s}`].filter(Boolean).join('. '))}</p>` : ''}${bare ? `<div class="g main g0"><i></i><div><b>${E(name)}</b></div></div>` : ''}${M(g.g, gem)}${M([...nums], ([n, x]) => `<div class="g main g0"><i></i><div><b>${E(n)}</b>${figures(n, x, first)}</div></div>`)}</article>`;
 }
 /* what a press opens: beside the list where there is room, else over the page. A key is "g:<slot>", "j:<jewel>" or "s:<skill group>" */
 function told(key) {
@@ -153,8 +159,8 @@ const isBad = () => { const b = byId(B.id); return !['passed', 'conditional'].in
 const views = {
 overview() {
   const c = V.catch ?? B.catch, loop = V.loop ?? B.loop, btn = V.buttons ?? B.buttons, skills = skillsOf(), side = detail(skills.map(x => 's:' + x.k));
-  const how = box('How it plays', (loop?.length ? `<ol class="b-steps">${M(loop, l => `<li><span>${E(l)}</span></li>`)}</ol>` : '') + (btn ? `<p><span class="dim">Buttons on maps</span><br><b>${E(btn)}</b></p>` : ''), 'b-how'), but = box('The catch', c && `<p>${E(c)}</p>`, 'b-catch');
-  return `${isBad() ? status(true) : ''}<div class="b-play ${how || but ? '' : 'bare'}">${how}${but}<section class="b-skills" aria-label="Skills"><h2>Skills</h2>${M(skills, x => `<button ${press('s:' + x.k)} class="b-skill ${x.g.off ? 'off' : ''}">${pic(x.name) || `<i class="g${D.gems[x.name]?.c ?? 0}"></i>`}<span><b>${E(x.name)}</b>${purpose(x) || x.g.off || x.g.s ? `<small>${E(purpose(x) || (x.g.off ? 'Switched off' : 'From ' + x.g.s))}</small>` : ''}</span><em>${M(x.g.g.filter(y => y[3]), y => pic(y[0]) || `<i class="g${D.gems[y[0]].c}"></i>`)}</em></button>`)}</section>${side}</div>`;
+  const steps = (loop?.length ? `<ol class="b-steps">${M(loop, l => `<li><span>${E(l)}</span></li>`)}</ol>` : '') + (btn ? `<p><span class="dim">Buttons on maps</span><br><b>${E(btn)}</b></p>` : ''), how = box('How it plays', steps || `<p class="dim">The steps${c ? ' aren’t' : ' and the catch aren’t'} written yet. The list of skills says what each one is for.</p>`, 'b-how'), but = box('The catch', c ? `<p>${E(c)}</p>` : steps && '<p class="dim">Not written yet.</p>', 'b-catch');
+  return `${isBad() ? status(true) : ''}<div class="b-play">${how}${but}<section class="b-skills" aria-label="Skills"><h2>Skills</h2>${M(skills, x => `<button ${press('s:' + x.k)} class="b-skill ${x.g.off ? 'off' : ''}">${pic(x.name) || `<i class="g${D.gems[x.name]?.c ?? 0}"></i>`}<span><b>${E(x.name)}</b>${purpose(x) || x.g.off || x.g.s ? `<small>${E(purpose(x) || (x.g.off ? 'Switched off' : 'From ' + x.g.s))}</small>` : ''}</span><em>${M(x.g.g.filter(y => y[3]), y => pic(y[0]) || `<i class="g${D.gems[y[0]].c}"></i>`)}</em></button>`)}</section>${side}</div>`;
 },
 gear() {
   const g = V.gear, used = new Set(DOLL.map(d => d[0])), extra = Object.keys(g).filter(s => !used.has(s)), order = [...DOLL.map(d => d[0]).filter(s => g[s] != null), ...extra], side = detail([...order.map(s => 'g:' + s), ...V.jewels.map((j, k) => 'j:' + k)]);
@@ -164,7 +170,7 @@ gear() {
 numbers() {
   const s = V.st, v = byId(B.id).v[at_], src = V.src.filter(x => x[1] >= s.dps * .005), low = LEAST.filter(([, ok]) => !ok(v)), counted = (n = 1) => n === 1 ? '' : n < 1 ? `, counted at ${Math.round(n * 100)}%` : `, counted ${+n.toFixed(1)} times`;
   const own = facts(V).filter(([k]) => !/^(Average on a boss|Travel speed)$/.test(k)), stats = list => `<dl class="b-stats">${M(list, ([k, x]) => `<div><dt>${E(k)}</dt><dd>${E(x)}</dd></div>`)}</dl>`;
-  return `${isBad() ? status() : ''}<div class="b-cols"><div class="stack">${box('Where the damage comes from', M(src, x => `<div class="b-bar" style="--w:${Math.min(100, x[1] / s.dps * 100)}%"><span>${E(x[0].replace('Full DoT DPS', 'Damage over time').replace(/^(Best|Full) (.*) DPS$/, '$2'))}${counted(x[2])}${x[3] ? `, from ${E(x[3])}` : ''}</span><b class="num">${num(x[1])}</b><i></i></div>`))}
+  return `${isBad() ? status() : ''}<div class="b-cols"><div class="stack">${box('Where the damage comes from', M(src, x => `<div class="b-bar" style="--w:${Math.min(100, x[1] / s.dps * 100)}%"><span>${E((x[0] || skillsOf().find(y => y.bare)?.name || 'Other damage').replace('Full DoT DPS', 'Damage over time').replace(/^(Best|Full) (.*) DPS$/, '$2'))}${counted(x[2])}${x[3] ? `, from ${E(x[3])}` : ''}</span><b class="num">${num(x[1])}</b><i></i></div>`))}
 ${B.v.length > 1 ? `<section class="card stack b-vers"><h2>Every version</h2><div><p class="dim"><span>Version</span><span>Full DPS</span><span>Eff. life</span></p>${M(B.v, (x, k) => `<button data-v="${k}" aria-current="${k === at_}"><span>${E(x.name)}</span><span>${num(x.st.dps)}</span><span>${num(x.st.ehp)}</span></button>`)}</div></section>` : ''}</div>
 <div class="stack">${box('Your minimums', `<p>${low.length ? `Misses ${low.length} of ${LEAST.length}: ${low.map(([n, , least]) => `${n.toLowerCase()} (${least})`).join(', ')}.` : 'It reaches all of them: 20M damage, 40k effective life, 10 m/s, 100% rarity and capped resistances.'}${v.low && dmg(v) >= 2e7 && v.low[0] < 2e7 ? ' The 20M only holds if the untested part is true.' : ''}</p>`)}
 ${box(`Stats at level ${+V.lvl}`, stats([['Fire res.', +s.fire_res + '%'], ['Cold res.', +s.cold_res + '%'], ['Lightning res.', +s.lightning_res + '%'], ['Chaos res.', +s.chaos_res + '%'], ['Full DPS', num(s.dps)], ['Item rarity', Math.round(s.rarity) + '%'], ['Life', num(s.life)], ['Energy shield', num(s.es)], ['Mana', num(s.mana)], ['Spirit', num(s.spirit)], ['Move speed', (s.move > 0 ? '+' : '') + s.move + '%'], ...(s.crit ? [['Crit chance', Math.round(s.crit) + '%']] : []), ['Strength', num(s.str)], ['Dexterity', num(s.dex)], ['Intelligence', num(s.int)]]) + (own.length ? stats(own) : ''))}</div>
@@ -213,7 +219,7 @@ function compared(picks) {
   const line = (name, get, show = x => E(x)) => { const vals = picks.map(get), top = best(vals); return `<tr><th scope="row">${name}</th>${M(vals, x => `<td class="${top !== null && x === top ? 'best' : ''}">${x == null || x === '' ? '<span class="dim">unknown</span>' : show(x)}</td>`)}</tr>`; };
   const text = (name, get) => `<tr><th scope="row">${name}</th>${M(picks, p => `<td>${get(p) || '<span class="dim">none</span>'}</td>`)}</tr>`;
   const V_ = p => p.full.build.v[p.k], item = (p, s) => { const k = V_(p).gear[s]; if (k == null) return ''; const i = p.full.items[k]; return `${E(i.n)}${i.b && i.b !== i.n ? `<br><span class="dim">${E(i.b)}</span>` : ''}`; };
-  const main_ = p => { const g = V_(p).groups.find(g => g.f || g.m); return g ? `<b>${E(g.g[0][0])}</b><br>${g.g.slice(1).map(x => E(x[0])).join('<br>')}` : ''; };
+  const main_ = p => { const g = V_(p).groups.find(g => g.f || g.m); const n = g && named(g).name; return g ? `<b>${E(n)}</b><br>${g.g.filter(x => x[0] !== n).map(x => E(x[0])).join('<br>')}` : ''; };
   main.innerHTML = `${picks.length < 2 ? '<div class="empty"><p>Choose two or three builds in the list with their Compare button.</p></div>' : `<p class="dim">The best number in each row is green.</p>
 <div class="scroll"><table class="b-cmp" style="--n:${picks.length}"><thead><tr><th><span class="dim">Build</span></th>${M(picks, p => `<th scope="col"><a href="${E(ctx.href('builds', p.b.id, 'overview', p.k + 1))}">${E(p.b.name)}</a><div class="dim">${E(p.v.name)}</div><button class="btn" data-drop="${E(p.key)}">Remove</button></th>`)}</tr></thead><tbody>
 ${text('Check', p => chip(stateOf(p.b, p.v)))}${text('Class', p => E(`${V_(p).cls}${V_(p).asc ? ', ' + V_(p).asc : ''}`))}

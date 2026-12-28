@@ -12,6 +12,7 @@ const builds = {
   gone: [{ name: "Gone Palm", dropped: "It needs a swap." }, [version("End", st(9e7, 9000, 100))], 0, "unchecked"],
   young: [{ name: "Young Palm" }, [version("Act 4", st(5e4, 4000, 20))], 0, "passed"] };
 const cards = [], files = {};
+builds.young[1][0].groups = [{ f: 1, m: 1, l: "HOLD SPRINT: Boots' blast. Keep Heft in", g: [["Heft", 1, 0, 1]] }]; builds.young[1][0].loop = [];
 for (const [id, [entry, v, main, state]] of Object.entries(builds)) {
   const check = { state, receipt: "abc", made: "2026-12-26 10:00 UTC", ...(state === "conditional" ? { rests: [{ kind: "open", about: "Every bolt hits.", yes: 3e6, no: 1e6 }] } : {}) };
   cards.push({ id, cls: "Monk, Invoker", classes: ["Invoker", "Monk"], sub: "", main, skill: "Palm", check, mark: "1", ...entry, v: v.map(x => ({ name: x.name, lvl: id === "young" ? 54 : 90, dps: x.st.dps, ehp: x.st.ehp, rarity: x.st.rarity, res: [75, 75, 75, 50], state, speed: parseFloat(x.facts["Travel speed"]) || null, ...(state === "conditional" ? { low: [1e6, "one bolt hits"] } : {}) })) });
@@ -74,6 +75,7 @@ function app(files) {
   await tree(() => { T.close(); T.fit(); }); await page.waitForTimeout(500); await page.locator(".pt canvas").scrollIntoViewIfNeeded(); assert.ok(await green(2) > 20, "still green");   await tree(() => { window.lose = document.querySelector(".pt canvas").getContext("webgl2").getExtension("WEBGL_lose_context"); lose.loseContext(); }); await page.waitForTimeout(100); await tree(() => lose.restoreContext()); await page.waitForTimeout(500); assert.ok(await green(2) > 20, "green again"); pass("the graphics chip can drop the tree and take it up again");
   broken = true; await open("--strong--passives", ".pt-wait button"); broken = false; await page.click("[data-tree-again]"); await page.waitForFunction(() => document.querySelector(".pt-wait").hidden); pass("a tree that couldn't be read, then can");
   await open("--strong--overview--1", ".b-big"); assert.match(await page.textContent(".b-big"), /1\.00M/); await open("--weak--numbers", ".b-note"); assert.match(await page.textContent(".b-note"), /Conditional.*Nobody has tested this.*Every bolt hits\..*If true 3\.00M.*If not 1\.00M/s);
+  await open("--young", ".b-skill"); assert.match(await page.textContent(".b-skill"), /^Boots' blastHOLD SPRINT\. Keep Heft in/); assert.match(await page.textContent(".b-how"), /steps and the catch aren.*written yet/); pass("supports with no skill gem, and a build with no steps yet");
   await open("--nobody", ".empty"); assert.match(await page.textContent(".empty"), /no build at this address/); pass("addresses of a version, a conditional build and a missing one");
   await open("", ".b-row"); await page.evaluate(() => { window.broken = true; location.hash = "builds--strong"; }); await page.waitForSelector("[data-retry]"); await page.evaluate(() => { window.broken = false; }); await page.click("[data-retry]"); await page.waitForSelector(".b-big"); pass("files that can't be read, then can");
   assert.equal(await page.evaluate(() => window.hurt), undefined); assert.deepEqual(errors, []); pass("names from files never run, and no errors");
