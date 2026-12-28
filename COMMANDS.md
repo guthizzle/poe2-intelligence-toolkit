@@ -92,6 +92,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `prices.py`: every saved price, with its date
 - `prices_refresh.py`: today's prices in one go
 - `exchange_feed.py`: what currency and materials really sold for
+- `flips.py`: currency to buy with chaos and sell for divines right now, with the orders to type
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares
 - `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page

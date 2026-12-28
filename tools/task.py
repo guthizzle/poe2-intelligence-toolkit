@@ -59,7 +59,7 @@ PROOF: dict[str, dict[str, tuple[str, ...]]] = {
     "craft": {"craft_profit.py": ("list", "ev", "risk", "tablet", "odds", "pace"), "weapon_craft.py": ("list", "show", "batch"),
               "tablet_craft.py": ("list", "show", "risk"), "craft_plan.py": (), "craft_routes.py": (), "craft_rules.py": (), "mods.py": ()},
     "price": {"prices.py": ("show", "history", "diff", "age", "moves"), "listings.py": ("find", "value", "trends"), "sold.py": ("show",), "item_value.py": (),
-              "exchange_feed.py": ("now",), "ask.py": ("get_market_history", "get_item_value")},
+              "exchange_feed.py": ("now",), "flips.py": (), "ask.py": ("get_market_history", "get_item_value")},
     "research": {"find.py": (), "check.py": (), "ask.py": (), "mechanic.py": ()},
 }
 FINISH = {"build": "\"<file.xml>\"", "craft": "\"<result in a line>\" --run \"<command>\"", "price": "\"<result in a line>\" --run \"<command>\"",
