@@ -17,3 +17,4 @@
 @media(min-width:1000px){.money .top{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px}.money .pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:999px){.money form{margin-top:22px}}
 @media(max-width:480px){.money .key span:last-child{margin-left:0}.money .days{font-size:12px}}
+.money .error+.card{align-self:start}
