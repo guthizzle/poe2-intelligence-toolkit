@@ -197,7 +197,8 @@ def plan(kit: dict, known: Known, stacks: dict[str, list]) -> dict:
             continue
         if i["slot"] not in SLOTS:
             wrong.append(f"{i['name']}: {i['slot']} is no slot; there are {', '.join(SLOTS)}")
-        asked = needs(i["name"], base, u)
+        # An owned copy with its rolls was read in the game: it outranks a unique's level in the tables, which can be wrong (Horns of Brynden: 50, really 1)
+        asked = needs(i["name"], base, None if i.get("owned") and i.get("mods") else u)
         if i["level"] < asked:
             wrong.append(f"{i['name']} is planned for level {i['level']} but {base['name']} needs {asked}")
         text = i.get("mods") or [*(u or {}).get("implicit", []), *(u or {}).get("explicit", [])]

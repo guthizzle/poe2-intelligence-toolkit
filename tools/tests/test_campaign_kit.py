@@ -78,6 +78,8 @@ class Layout(unittest.TestCase):
         self.assertEqual(run["acts"][1]["room"], 60 - 8)
 
     def test_faults(self):
+        # an owned copy with its rolls goes by its base's level: the table's level for the unique can be wrong
+        plan(items=[item("Torch", "Weapon 1", 5, "Staff", unique=True, owned=True, mods=["Burns"])])
         for fault, kit in {"needs 38": {"items": [item("Grief", "Helmet", 16, "High Hood", unique=True)]}, "needs 11": {"items": [item("Torch", "Weapon 1", 8, "Staff", unique=True)]},
                            "no unique is called Nope": {"items": [item("Nope", "Ring 1", 1, unique=True)]}, "no gem is called": {"gems": [{"name": "Nope", "kind": "support", "level": 1}]},
                            "no currency": {"currency": [{"name": "Nope", "qty": 1}]}, "is no slot": {"items": [item("a", "Hat", 1)]}, "no item's id": {"items": [item("a", "Ring 1", 1, replaces="b")]},
