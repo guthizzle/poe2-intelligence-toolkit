@@ -1,0 +1,125 @@
+"""Tests tools/price_error.py on made-up listings and sales, without the network.
+
+  python tools/tests/test_price_error.py
+"""
+import json
+import math
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import price_error as pe
+
+NOW = datetime(2026, 5, 20, 12, tzinfo=timezone.utc)
+LEVELS = "# to level of all melee skills"
+
+
+def at(hours: float) -> str:
+    return (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def step(div: float, hours: float, sold: bool = False) -> dict:
+    return {"div": div, "hours": hours, "sold": sold}
+
+
+def case(said: float, sold=None, under=None, how="about", kind="Amulets", mods=()) -> dict:
+    return {"said": said, "sold": sold, "under": under, "how": how if sold else None, "kind": kind, "mods": list(mods), "item": {"words": {}}}
+
+
+class Book:
+    def __init__(self, **rates):
+        self.rates = rates
+
+    def price(self, key):
+        return self.rates[key.split("/")[1].split()[0].lower()]
+
+
+class History(unittest.TestCase):
+    def test_each_price_lasts_until_the_next_was_set_and_the_last_until_the_sale(self):
+        looks = {at(30): ["5 divine", at(31)], at(20): ["5 divine", at(31)], at(10): ["3 divine", at(14)]}
+        got = pe.steps(looks, {"at": NOW - timedelta(hours=2)})
+        self.assertEqual([(s["price"], s["hours"], s["sold"]) for s in got], [("5 divine", 17, False), ("3 divine", 12, True)])
+        self.assertEqual(pe.steps(looks, None)[-1]["hours"], 4)
+
+    def test_only_looks_where_the_price_changes_are_kept(self):
+        looks = {at(h): [p, at(50)] for h, p in ((40, "5 divine"), (30, "5 divine"), (20, "5 divine"), (10, "3 divine"), (5, "3 divine"), (1, "3 divine"))}
+        self.assertEqual(sorted(pe.shortened(looks)), sorted(map(at, (40, 20, 10, 1))))
+        self.assertEqual(pe.shortened(pe.shortened(looks)), pe.shortened(looks))
+
+    def test_unsold_for_a_day_at_a_price_or_below_is_a_limit(self):
+        self.assertEqual(pe.limit([(10, 20), (6, 5), (4, 3)]), 10)
+        self.assertEqual(pe.limit([(10, 20), (6, 25)]), 6)
+        self.assertIsNone(pe.limit([(10, 20)]))
+        self.assertIsNone(pe.limit([(150, 48)]))
+        self.assertEqual(pe.limit([(150, 80)]), 150)
+
+    def test_what_a_history_says(self):
+        sale = {"div": 4.0}
+        self.assertEqual(pe.verdict([step(9, 30), step(4, 5, True)], sale, None), {"sold": 4.0, "how": "about", "under": 9})
+        self.assertEqual(pe.verdict([step(4, 1, True)], sale, None), {"sold": 4.0, "how": "least", "under": None})
+        self.assertEqual(pe.verdict([step(4, 40, True)], sale, None), {"sold": 4.0, "how": "about", "under": 4.0})
+        self.assertEqual(pe.verdict([], sale, 3), {"sold": 4.0, "how": "about", "under": None})
+        self.assertIn("how long", pe.verdict([], sale, 30)["why"])
+        self.assertIn("not up for a day", pe.verdict([step(9, 5)], None, None)["why"])
+        self.assertIn("few can buy", pe.verdict([step(200, 30)], None, None)["why"])
+
+
+class Fit(unittest.TestCase):
+    def test_a_modifier_we_overprice_is_found_and_the_others_are_not_blamed(self):
+        rows = [case(10 + n % 5, sold=(10 + n % 5) * (0.3 if n % 2 else 1.0), mods=[LEVELS] if n % 2 else ["life"]) for n in range(40)]
+        draws = pe.fit(rows, 900, 300)
+        got = {m["name"]: m for m in pe.by_kind(draws, [c | {"item": {"words": {LEVELS: "+3 to Level of all Melee Skills"}}} for c in rows])[0]["mods"]}
+        self.assertEqual(set(got), {"+# to Level of all Melee Skills", "+# to maximum Life"})
+        self.assertLess(got["+# to Level of all Melee Skills"]["high"], 0.6)
+        self.assertEqual(got["+# to Level of all Melee Skills"]["way"], "high")
+        self.assertGreater(got["+# to maximum Life"]["high"], 0.8)
+
+    def test_unsold_items_alone_pull_the_worth_below_what_they_asked(self):
+        draws = pe.fit([case(20, under=8) for _ in range(20)], 900, 300)
+        self.assertLess(pe.said(pe.average(draws, [case(20, under=8)]))["high"], 0.5)
+
+    def test_too_few_cases_get_no_number(self):
+        rows = [case(10, sold=5, kind="Rings", mods=["life"]) for _ in range(3)] + [case(10, sold=5) for _ in range(6)]
+        rings = next(k for k in pe.by_kind(pe.fit(rows, 300, 100), rows) if k["name"] == "Rings")
+        self.assertEqual((rings["n"], rings["mods"], rings["thin"], "low" in rings), (3, [], 1, False))
+
+    def test_the_kept_middle_gives_the_same_answer_as_the_draws(self):
+        rows = [case(10 + n, sold=(10 + n) / 2, mods=[LEVELS]) for n in range(12)]
+        draws = pe.fit(rows, 300, 100)
+        item = {"base": "x", "features": {LEVELS: 3}}
+        with mock.patch.object(pe, "saved", lambda: {"fit": json.loads(json.dumps(pe.kept_fit(draws, rows)))}), mock.patch.object(pe.money, "kind", lambda _: "Amulets"):
+            got = pe.sells(item, 15)
+            self.assertAlmostEqual(math.log(got["middle_share"]), sum(pe.factor(d, case(15, mods=[LEVELS])) for d in draws) / len(draws), 2)
+            self.assertLess(got["low_share"], got["middle_share"])
+            self.assertIsNone(pe.sells(item, 0.5))
+        with mock.patch.object(pe, "saved", dict):
+            self.assertIsNone(pe.sells(item, 15))
+
+
+class Page(unittest.TestCase):
+    def test_a_price_is_a_whole_number_under_the_ask(self):
+        book = Book(chaos=0.01, exalted=0.001)
+        self.assertEqual(pe.whole(17.6, book, 25), "18 divine")
+        self.assertEqual(pe.whole(17.6, book, 18), "17 divine")
+        self.assertEqual(pe.whole(1.5, book, 25), "150 chaos")
+        self.assertEqual(pe.whole(0.004, book, 25), "4 exalted")
+
+    def test_only_what_stood_a_day_at_its_present_price_is_listed(self):
+        def listed(i, ask, first, since):
+            return {"id": i, "name": i, "base": "Gold Amulet", "price": {"amount": ask, "unit": "divine"}, "first": at(first), "prices": [{"at": at(first)}, {"at": at(since)}], "mods": [], "stats": ""}
+        page = {"read_at": at(0), "items": [listed("old", 9, 60, 30), listed("dearer", 20, 60, 30), listed("cut", 9, 60, 3), listed("new", 9, 3, 3), listed("dear", 150, 40, 40)]}
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "my-listings").mkdir()
+            Path(folder, "my-listings", "page.json").write_text(json.dumps(page), encoding="utf-8")
+            with mock.patch.object(pe.money, "folder", lambda: Path(folder)), mock.patch.object(pe.money, "kind", lambda _: "Amulets"), mock.patch.object(pe.sold, "in_divines", lambda p, *_: float(p.split()[0])):
+                got, why = pe.unsold([], [], None, None)
+        self.assertEqual([(x["id"], x["hours"], x["likely"]) for x in got], [("dearer", 30, None), ("old", 30, None)])
+        self.assertEqual(sum(why.values()), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

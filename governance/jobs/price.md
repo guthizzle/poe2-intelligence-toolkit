@@ -8,7 +8,7 @@
 | `python tools/flips.py` | Exchange flips | No live offers |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Labels each price exact, any roll or wide; the last two say nothing about a copy with particular rolls |
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved and checked in a minute | No trade search, so rare items and exact rolls stay as old as they were |
-| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none like it, and it says which. "To sell quickly" needs 10 of the owner's own gear sales. A copy without saved listings only guesses; about 20 of the item's own kind, one search, are enough to start. `test` measures it |
+| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none like it, and it says which. A copy without saved listings only guesses; about 20 of the item's own kind, one search, are enough to start. `test` measures it |
 | `python tools/listings.py find`, `value`, `trends` | The saved trade listings themselves, also those the owner browsed (`browsed.py show`) | Only what was searched before, true matches only. `backtest` shows how far off its estimates are |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, a visit in the owner's Chrome each | Off unless its owner turned visits on (`governance/trade-access.md`) |
@@ -38,14 +38,14 @@
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
   is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search.
 - **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Decide, and tell the owner why.
-- **MIRROR TIER** (weapons only): people pay a mirror for a copy, so it is worth more than one. "NOTHING AS GOOD IS SAVED": a minimum.
+- **MIRROR TIER** (weapons only): people pay a mirror for a copy, so it is worth more than one. "NO PRICE, ONLY A MINIMUM": the best rings and boots asked 5 times it; never quote it.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
   calculation or a library id. `sold.py show` puts the change beside the sale.
 - "TOO ROUGH TO LIST BY" means what it says: get the one search it prints (about 7 requests) through the trade service before listing.
   A sweep of the market leaves 30 of the 200 requests free for this.
 - After any search, `listings.py add` its file at once.
-- It is what similar ones ask. "To sell quickly" is what the owner's own sales fetched of such estimates: list there when it
-  should go within hours. Only items that sold are counted, and many were priced low on purpose, so it leans low.
+- It is what similar ones ask. "To sell quickly" rests on the owner's sales and on what stood unsold for a day
+  (`price_error.py`: margins per modifier). List there to sell within hours. It leans low: many were priced to go fast.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. An item sold without that: add its copied
   text with the price and time. Never add one because its listing vanished.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per

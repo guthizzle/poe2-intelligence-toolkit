@@ -94,6 +94,7 @@ SUITES = [
     ("questions tab", "quick", "unittest", "tools/tests/test_owner_questions.py"),
     ("tests tab", "quick", "unittest", "tools/tests/test_owner_tests.py"),
     ("money report", "quick", "unittest", "tools/tests/test_money.py"),
+    ("price error", "quick", "unittest", "tools/tests/test_price_error.py"),
     ("sale pace", "quick", "unittest", "tools/tests/test_sale_pace.py"),
     ("top gear", "quick", "unittest", "tools/tests/test_top_gear.py"),
     ("small wrong answers", "quick", "unittest", "tools/tests/test_wrong_answers.py"),

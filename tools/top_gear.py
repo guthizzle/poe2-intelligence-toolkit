@@ -170,13 +170,13 @@ def cmd_items(a) -> None:
         for x in p["items"]:
             if x.get("r") == "Rare" and (not a.slot or a.slot.lower() in f"{x['inv']} {x['b']}".lower()):
                 item, features = as_item(x)
-                price = None
+                price, least = None, False
                 if a.value and item["base"] in listings.bases():
                     ready = item_value.prepared(item["base"], item["mods"], features, item["corrupted"])
-                    price = item_value.quick(ready, others, model)
-                rows.append((price or (0, False), p, x, item))
-    for (price, mirrored), p, x, item in sorted(rows, key=lambda r: -r[0][0]) if a.value else rows:
-        worth = f"MIRROR TIER, at least {price:,.0f} div  " if mirrored else f"about {price:,.0f} div  " if price else ""
+                    price, least = item_value.quick(ready, others, model), item_value.best_saved(ready, others)
+                rows.append((price or (0, False), least, p, x, item))
+    for (price, mirrored), least, p, x, item in sorted(rows, key=lambda r: -r[0][0]) if a.value else rows:
+        worth = f"MIRROR TIER, at least {price:,.0f} div  " if mirrored else f"{'NO PRICE, a minimum of' if least else 'about'} {price:,.0f} div  " if price else ""
         print(f"\n{worth}{p['creator']}, {p['cls']} {p['level']}, {p['skill']}: {called(x)}\n  " + " | ".join(item["mods"]) +
               (f"\n  sockets: {', '.join(x['ru'])}" if x.get("ru") else ""))
 

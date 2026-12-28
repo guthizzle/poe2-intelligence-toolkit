@@ -4,7 +4,7 @@ A Gaussian process on the log of the asks. An item's price is a start for its ki
 towards what the listings nearest to it ask. A line has one worth everywhere and may differ by slot, so a line never seen on this kind
 of item is still judged by what it does on others. What a corruption added, locked lines and open slots count too. The day doesn't:
 a trend drawn on from two days made the prices of 55 new listings worse (2.0 times off, 1.6 without). The model also says how unsure
-it is of each item, and that is how far off it turned out to be. Four things carry a line across kinds: how much damage it adds, how
+it is of each item, and that is how far off it turned out to be. A listing up for over a day asks 1.18 times what fresh ones like it do (2026-12-28), as the cheap ones are gone: that is taken out. Four things carry a line across kinds: how much damage it adds, how
 near it is to the best tier this base can roll, how rare that tier is, and whether it only drops from a special source.
 
 The top is steeper than the rest. A weapon at half of the damage the best natural one of its base has asked 26 divines in the middle on
@@ -298,6 +298,8 @@ class Model:
         """(line it belongs to, factor, size) of everything the model weighs in an item."""
         pool, f, kind = i["pool"], i["features"], slot(i["pool"])
         out = [("", "start", 3.0), ("", f"pool {pool}", 1.0), ("", f"slot {kind}", 1.0), ("", f"base {i['base']}", 1.0), ("other lines", "lines", i["lines"] / 6)]
+        if i.get("aged"):
+            out.append(("", "unsold for a day", 0.63))   # only saved listings have it, so an item is priced as one just put up
         if i["corrupted"]:
             out.append(("corrupted", "corrupted", 1.0))
         out += [(k, k, 0.63 * min(v / self.high.get(k, v), 1.5)) for k, v in i["added"].items()]

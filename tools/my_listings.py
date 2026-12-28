@@ -32,6 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import money as money_tab  # noqa: E402
 import paths  # noqa: E402
+import price_error  # noqa: E402
 import sold  # noqa: E402
 from prices import Book  # noqa: E402
 
@@ -265,6 +266,13 @@ def refresh_money() -> None:
         print("the Money tab has the new numbers")
     except (Exception, SystemExit) as e:  # noqa: BLE001
         print(f"WARNING: the Money tab keeps its old numbers ({type(e).__name__}: {e}). Try python tools/money.py", file=sys.stderr)
+    try:
+        got = price_error.write()
+        print(f"and how far off our prices are, from {got['overall']['n']} of the owner's items")
+        if got["top_old"]:
+            print("the test of the top end is over a week old: python tools/price_error.py --top (4 minutes)")
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        print(f"WARNING: the Money tab keeps its old margins of error ({type(e).__name__}: {e}). Try python tools/price_error.py", file=sys.stderr)
 
 
 def cmd_check(a) -> None:

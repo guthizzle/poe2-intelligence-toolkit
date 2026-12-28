@@ -207,6 +207,29 @@ class Top(unittest.TestCase):
         self.assertEqual(item_value.quick(self.bow(), [], model), (2700.0, True))
         self.assertFalse(item_value.quick(listing, [], model)[1])
 
+    def test_gear_with_nothing_as_good_saved_gets_a_minimum_and_no_quick_price(self):
+        v = {"item": {"base": "Ring", "corrupted": False}, "sales": None, "factors": [{"name": "matches", "listings": [], "estimate": None, "rests_on": "", "seen": [], "trust": "none", "used": False}],
+             "to_fracture": None, "verdict": None, "missing": [], "clash": False, "changed": [], "lines": [], "buyers": None, "search": None,
+             "price": {"divine": 100, "low": 100, "high": 510, "highest": 2500, "nothing_as_good_saved": True, "too_rough_to_list_by": True, "as_good_ask": [], "because": ""}}
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            item_value.show(v)
+        self.assertIn("ONLY A MINIMUM: 100 div", out.getvalue())
+        self.assertNotIn("ESTIMATE 100", out.getvalue())
+
+    def test_a_unique_is_not_learned_from_and_a_rare_is(self):
+        self.assertTrue(item_value.is_unique(["+85 to maximum Life", "Require 2 fewer enemies to be Surrounded"]))
+        self.assertFalse(item_value.is_unique(["+85 to maximum Life {P5}", "F:Greater Forgemark {P1}"]))
+        self.assertFalse(item_value.is_unique(["+85 to maximum Life"]))
+
+    def test_a_page_of_equal_dear_asks_shows_where_the_search_began(self):
+        rows = lambda n, div: [{"id": f"{div}-{k}", "div": div, "time": 1, "search": "browsed", "price": f"{div} divine"} for k in range(n)]  # noqa: E731
+        self.assertEqual(item_value.at_a_floor([*rows(50, 200), *rows(19, 300), *rows(60, 1)]), {f"200-{k}" for k in range(50)})
+
+    def test_a_listing_up_for_over_a_day_counts_as_aged(self):
+        seen = item_value.prices.when("2026-12-28T12:00Z")
+        self.assertTrue(item_value.aged([{"time": seen, "listed": "2026-12-27T10:00Z"}]))
+        self.assertFalse(item_value.aged([{"time": seen, "listed": "2026-12-28T10:00Z"}, {"time": seen, "listed": ""}]))
+
     def test_nothing_as_good_saved_is_said(self):
         self.assertTrue(item_value.best_saved(self.bow(), [self.bow(["150% increased Physical Damage"])]))
         self.assertFalse(item_value.best_saved(self.bow(), [self.bow()]))
