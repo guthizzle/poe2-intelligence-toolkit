@@ -122,7 +122,7 @@ const price = d => d < 0 ? `−${money(-d)} div` : d > 0 ? `${money(d)} div` : "
 // One line and one button for each craft: the button does what comes next.
 const DOES = { buy: "Buy", make: "Carry on", sell: "List" };
 function row(c, i, n) { const m = mine[c.id]?.made || 0, x = nextStep(c), l = leaves(c), id = esc(c.id), off = ready ? "" : "disabled", stale = level(c.priced_at), href = to("recipe", c.id, ...(x.go ? [x.go] : []));
-  return `<li class="craft ${i ? "" : "first"}"><div class="who"><a href="${href}">${esc(c.name)}</a><small>${m} of ${target(c)} ${esc(unit(c))}${l.state ? "" : `, leaves ${price(l.each)}`}</small></div>
+  return `<li class="craft ${i ? "" : "first"}"><div class="who"><a href="${href}">${esc(c.name)}</a><small>${m} of ${target(c)} ${esc(unit(c))}${l.state || m >= target(c) ? "" : `, leaves ${price(l.each)}`}</small></div>
   <div class="does"><span>${x.say}</span>${x.more ? `<small>${x.more}</small>` : ""}${lacks(c) ? `<small>${lacks(c)}</small>` : ""}${stale === "fresh" || c.status === "old" ? "" : `<span class="chip ${TONE[stale]}">${stale === "stale" ? "Old price, ask first" : `Price ${ago(c.priced_at)}`}</span>`}</div>
   <div class="acts"><a class="btn ${i ? "" : "main"}" href="${href}">${DOES[x.go] || "Open"}</a><button class="btn icon" data-do="menu" data-id="${id}" aria-expanded="${menu === c.id}" aria-label="More for ${esc(c.name)}">⋯</button></div>
   ${menu === c.id ? `<div class="menu row">${i ? `<button data-do="first" data-id="${id}" ${off}>Do this first</button><button data-do="up" data-id="${id}" ${off}>Move up</button>` : ""}${i < n - 1 ? `<button data-do="down" data-id="${id}" ${off}>Move down</button>` : ""}${putAway(c)}</div>` : ""}</li>`; }
@@ -239,7 +239,7 @@ function press(e) {
   if (act === "more-filters") { more = !more; draw(); }
   if (act === "menu") { menu = menu === id ? "" : id; draw(); }
   if (act === "results") { listing = listing === id ? "" : id; if (listing) jump = "ask"; draw(); }
-  if (act === "result" && c && itemsReady) { const f = ready ? sim.finished(id) : null, was = structuredClone(mine[id] || null), back = f?.next(), n = (mine[id]?.made || 0) + (f ? 1 : 0), listed = (mine[id]?.listed || 0) + 1, last = ready && isOn(id) && unit(c) === "made" && !c.rounds && n >= target(c) && (f || listed >= target(c)); listing = "";
+  if (act === "result" && c && itemsReady) { const f = ready ? sim.finished(id) : null, was = structuredClone(mine[id] || null), back = f?.next(), so = mine[id]?.made || 0, more = f && so < target(c), n = so + (more ? 1 : 0), listed = (mine[id]?.listed ?? (more ? so : 0)) + 1, last = ready && isOn(id) && unit(c) === "made" && !c.rounds && n >= target(c) && listed >= target(c); listing = "";
     if (ready) save(id, last ? ended(c, n) : { ...begin(c), made: n, listed }); // the last one listed finishes the craft
     if (last) ctx.go("crafts"); else if (f) ctx.go("crafts", "recipe", id, "make");
     sales.result(c, { ...b.dataset, text: f?.text }, () => { if (ready) save(id, { on: false, made: 0, got: {}, listed: 0, log: [], ended: null, ...was }); back?.(); }, last ? `. ${c.name} is done` : ""); draw(); }
