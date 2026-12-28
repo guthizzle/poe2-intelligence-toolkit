@@ -33,7 +33,7 @@
   & .opt>div{flex:1 1 200px}
   & .opt small{display:block}
   & .opt.best{border-color:var(--go);background:var(--go-soft)}
-  & .choices{display:grid;gap:4px;max-height:440px;overflow-y:auto}
+  & .choices{display:grid;grid-auto-rows:max-content;gap:4px;max-height:440px;overflow-y:auto}
   & .choices button{justify-content:space-between;text-align:start;font-weight:500;gap:12px}
   & .choices span{flex:1}
   & .choices small{flex:none;text-align:end}

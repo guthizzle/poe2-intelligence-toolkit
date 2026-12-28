@@ -240,7 +240,7 @@ function had(P, item, s) { const k = kindOf(s.use, P), side = sideOf(s.omens || 
   if (k.type === "rune" && !s.over) { const a = actOf(item, s); if ((item.runes || []).filter(r => r.name === s.use).length >= (s.count || 1)) return true; if (!a.over) return false; const now = val(item); return !!now && val(use(P, item, a).item) <= now; }
   if (s.mark && !marks(item, s).length) return true; if (!why(P, item, actOf(item, s))) return false;
   switch (k.type) { case "reveal": case "bone": return abyssal; case "socket": return true; case "forge": case "Fracturing Orb": return item.mods.some(m => m.locked);
-    case "crafted": return P.essences[s.use].some(i => item.mods.some(m => m.id === P.mods[i].id || norm(m.text) === P.mods[i].norm));
+    case "crafted": return item.rarity === "rare" && P.essences[s.use].some(i => item.mods.some(m => m.id === P.mods[i].id || norm(m.text) === P.mods[i].norm));
     case "Exalted Orb": return item.rarity === "rare" && !(side ? open(item, side) : SIDES.some(x => open(item, x)));
     case "Orb of Transmutation": case "Orb of Alchemy": return item.rarity !== "normal"; case "Orb of Augmentation": case "Regal Orb": return item.rarity === "rare" || k.type === "Orb of Augmentation" && item.mods.length > 1; } return false; }
 // A step with a limit is left for limit.go once that much is spent: in all, or since the step limit.since was first reached. from: what was spent when each step was.

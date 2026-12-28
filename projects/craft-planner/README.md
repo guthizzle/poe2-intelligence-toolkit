@@ -17,7 +17,7 @@ page for a new craft: it reads the list of crafts itself, each time it is opened
 | `app/sim.js` | The simulator's rules: what each material does to an item, chances, and playing a walkthrough. No data, no page; also runs in Node |
 | `app/sim-view.js`, `app/sim.css` | The guided run of an item on a craft’s page (`live`), the bench and own crafts. Load `sim.js`, `sim-view.js`, then `planner.js` |
 | `app/proof.js` | The numbers behind a recipe: per step the wanted line's weight in the pool, chance, tries and currency to hit. Plays the walkthrough 400 times, always with the same dice; also runs in Node |
-| `app/recipe.js`, `app/recipe.css` | A craft’s page: buy, make, sell. Making is the guided run, with the open step’s target, weight, chance and cost to hit, and every other step folded to a line. A craft without a walkthrough shows its written steps and why it has no odds. Also what each craft leaves over, for the to-do. Load `proof.js`, `recipe.js` after `sim.js`, before `planner.js` |
+| `app/recipe.js`, `app/recipe.css` | A craft’s page: a track (Buy, the steps, Sell) and one card for what to do now, with the item beside it. Every step, the costs and odds, every line of the base, practice and the counter are folded under it. A step says its chance in one line; its weights and costs open from there. A craft without a walkthrough shows its written steps and why it has no odds. Also what each craft leaves over, for the to-do. Load `proof.js`, `recipe.js` after `sim.js`, before `planner.js` |
 | `walkthroughs.json` | The examples every copy of the toolkit has |
 | `../my-listings/page/listing.js` | Reads a copied item. Published beside the page as `listing.js` |
 | `tests/` | `test_craft_planner_page.py` runs `test_page.js`, the page in Chromium with made-up crafts, `test_app.js`, the views in the stand-in `app_shell.html` and `app_shell.css`, and `test_sim.js`, the simulator with a made-up item type (browser group of `tools/tests/run.py`) |
@@ -50,7 +50,7 @@ Keep the artifact's link outside the repository.
 - `outs` in a craft are its ways out, each shown at its step, beside the buying or beside the selling (`tools/craft_doc.py template`). One at a step
   with a `worth` is also offered under "List a result".
 - Optional in a craft: `unit` (`tries` or `made`; an `amount` with "batch" or "tries" means tries) and `rounds`, the most rounds, which adds a counter.
-- The to-do counts a base at its top price. A craft’s average cost and what it leaves over come from its walkthrough and price table; without either it says "by the hit".
+- The to-do has one line and one button for each craft, and its button opens the part of the page that comes next. It counts a base at its top price. A craft’s average cost and what it leaves over come from its walkthrough and price table; without either it says "by the hit".
 - Optional: `no_odds`, why a craft without a walkthrough shows no chances, as the end of a sentence.
 - Quantities are written for the number in the first `buy` row, and the page scales them to the number the owner wants.
 
@@ -84,14 +84,19 @@ A line condition: `is` (its text with # for numbers), `has`, `min`, `sum`, `tier
 `any`, `all`, `not`. An item condition: `open`, `full`, `rarity`, `damage`, `defence`, `count`, `line`, `last` (what just landed), `lowest`, `score`, `second`, `any`, `all`, `not`,
 or a line it has. `app/sim.js` says each in full above `fits` and `holds`.
 
-A real item starts as an example until it is pasted, and the example's lines decide what the page expects to land. The game always wins over that: any
-line can be entered at a step, picked or as typed, a line of the same kind on the card is then asked for again, and each line on the card can be changed.
+A craft asks for the owner's item first: pasted, or by hand, where only the lines that differ between bases are asked for (`start`). Made-up items are for
+practice; a walk saved with `example: true` and some uses is from before that, and its page says that the item isn't the owner's. The game always wins over
+what the page expects to land: any line can be entered at a step, picked or as typed, a line of the same kind on the card is then asked for again, and each
+line on the card can be changed.
 
 A copied item (Ctrl+C in the game) can be pasted anywhere on a craft's page: it is placed at its step, and a new base after a finished item starts the
 next one. A step that goes on the same way whichever line lands says "any suffix is fine" and takes one press; the line can be entered there too.
 What the item already has is passed over (`Sim.had`): its rune or one as good, the line of an essence, a bone or a forgemark, full sides. With another rune
 in every socket the step says what the new one adds and lets it stay. A step the item doesn't fit can always be passed or the craft ended there.
-At the end one press lists the item, counts it as made and starts the next.
+At the end one press lists the item, counts it as made and starts the next. Listing the last one wanted finishes the craft (`listed` in `mine`
+counts them for crafts without a walkthrough); crafts counted in tries or rounds are finished by hand on the Sell card.
+On a finished item the page works out whether one more forgemark pays by the price table, and offers it as a step of the item's own run (`extra`).
+On a PC each step asks for a paste, with entering by hand a press away; on a touch screen what is entered by hand is all it shows.
 
 - Bone reveals: nobody publishes how often the bone's own lines are offered. Practice uses 1 in 4, chances show 15 to 50% as a range.
 - Types without weights (swords, axes, flails, claws, armour with three attributes) practise with those of a similar type and show no chances.

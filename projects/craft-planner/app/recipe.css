@@ -20,16 +20,33 @@
   & .spend>i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--raise);margin-bottom:6px}
   & .spend>i>i{display:block;height:100%;border-radius:3px;background:var(--go)}
 
-  & .phase{scroll-margin-top:calc(var(--top) + 12px)}
-  & details.phase{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-width:0}
-  & .phase>summary{display:flex;align-items:center;gap:12px;padding:12px 18px;font-size:18px}
-  & .phase>summary small{margin-left:auto;text-align:end;font-weight:500;font-size:15px}
-  & .phase>summary::after,& .stepline>summary::after{content:"";flex:none;width:9px;height:9px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg)}
-  & details[open]>summary::after{transform:rotate(-135deg)}
-  & .phase>.inner{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);padding:4px 18px 18px}
+  & .where{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+  & .which{gap:8px 14px}
+  & :is(.which,.count,.ticks) label{display:inline;font-size:16px;color:inherit}
+  & .track{display:flex;flex-wrap:wrap;gap:6px}
+  & .track>*{min-width:42px;min-height:42px;padding:4px 13px;border:0;border-radius:99px;background:var(--raise);color:var(--dim);font-weight:600;display:grid;place-items:center;text-decoration:none}
+  & .track>.was{color:var(--go)}
+  & .track>[aria-current]{background:var(--go);color:var(--go-ink)}
+  & .old-price{gap:10px}
+  & .big{min-height:56px;font-size:18px;width:100%}
+  & .card .said{font-size:17px}
+  & .phase.buy header{display:grid;gap:4px}
+  & .phase.buy h3{margin-bottom:4px}
+  & .phase.buy .cols>div:not(.now){gap:8px;align-content:start}
+  & .odds-of>summary{color:var(--go);padding:6px 0;min-height:40px}
+  & .odds-of>.proof{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+  & .hand{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+  & .stage>details>summary{color:var(--go);padding:6px 0;min-height:40px}
+  & .stage .ask-item{padding:0;border:0;box-shadow:none;background:none}
+  & .folds{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}
+  & .folds>details{border-top:1px solid var(--line);min-width:0}
+  & .more>summary{display:flex;align-items:center;gap:12px;padding:12px 4px;min-height:52px}
+  & .more>.inner{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);padding:4px 0 20px}
+  & .work>.more{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:0 16px}
+  & :is(.more,.stepline)>summary::after{content:"";flex:none;margin-left:auto;width:9px;height:9px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg)}
+  & :is(.more,.stepline)[open]>summary::after{transform:rotate(-135deg)}
   & .words dd{font-size:17px}
-  & .count{gap:8px 14px;border-top:1px solid var(--line);padding-top:14px}
-  & :is(.count,.ticks) label{display:inline;font-size:16px;color:inherit}
+  & .count{gap:8px 14px}
   & .tools-row{display:flex;flex-wrap:wrap;gap:10px}
   & .steplist,& .stepcards{list-style:none;display:grid;gap:10px;max-width:none;grid-template-columns:minmax(0,1fr)}
   & .steplist>li,& .stepcards>li{margin:0;padding:0;min-width:0}
@@ -43,7 +60,7 @@
   & .stepline .odd,& .stepline .odd.ok{font-size:15px;font-weight:600;color:var(--dim)}
   & .stepline .nr{width:28px;height:28px;font-size:15px;background:var(--raise);color:var(--ink)}
   & .stepline .nr.was{background:var(--go-soft);color:var(--go)}
-  & .stage{border:2px solid var(--go)}
+  & :is(.stage,.phase.buy){border:2px solid var(--go)}
   & :is(.stepcard,.stage) header{display:flex;align-items:center;gap:12px}
   & :is(.stepcard,.stage) header h3{flex:1;font-size:20px;margin:0}
   & .nr{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--go);color:var(--go-ink);font-weight:700}
@@ -65,7 +82,7 @@
   & .tiers :is(td,th){padding:6px 12px 6px 0}
   & .tiers :is(td,th):is(:nth-child(n+3)){text-align:end}
   & .tiers td small{display:block}
-  & .tiers .num.said{white-space:normal;font-weight:400;width:5.5em}
+  & .tiers .num.untold{white-space:normal;font-weight:400;width:5.5em}
   & .tiers .want td{background:var(--go-soft);font-weight:600}
   & .tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,92px),1fr));border-top:1px solid var(--line);padding-top:12px}
   & .tiles dd{font-size:19px}
@@ -85,6 +102,8 @@
   & footer b{color:var(--ink)}
   & .outs{margin:0}
 }
-@media(max-width:759px){.recipe-page .stage>:is(.aim,.outs,details){order:1}} /* on a phone what to press comes before the proof */
+.recipe-page .pc{display:none}
+@media(hover:hover) and (pointer:fine){.recipe-page{& .pc{display:revert}& .btn.pc{display:inline-flex}& .touch,& .hand:not(.open){display:none}}} /* a PC can paste the item, a phone can't */
+@media(max-width:559px){.recipe-page .track{flex-wrap:nowrap;gap:4px;width:100%;& >*{flex:1 1 0;min-width:0;padding:4px 0}& >:is(:first-child,:last-child):not(:only-child){flex:1.6 1 0}}}
 @media(min-width:760px){.recipe-page .body:has(.after){grid-template-columns:minmax(0,1fr) 210px}}
-@media(min-width:1000px){.recipe-page{& .run{grid-template-columns:minmax(0,1fr) 330px}& .run>.right{position:sticky;top:calc(var(--top) + 12px)}& .lay{grid-template-columns:repeat(2,minmax(0,1fr))}}}
+@media(min-width:900px){.recipe-page{& .run:not(.one){grid-template-columns:minmax(0,1fr) minmax(260px,320px)}& .run>.right{position:sticky;top:calc(var(--top) + 12px)}& .lay{grid-template-columns:repeat(2,minmax(0,1fr))}}}
