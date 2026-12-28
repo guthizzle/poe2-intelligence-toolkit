@@ -68,7 +68,7 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
 
 `prefs/app` holds the pins, `pages/<id>` what a page in a frame remembers, `status/app` the last file that couldn't be read. `tests/q-<id>` holds the owner's answer to a question
 (`pick`: an answer's label, `figure`, `unknown` or empty, and their own words in `note`). The page can't tell an agent: save the collection with db_list and run
-`owner_questions.py answers <file>`. `tests/<id>` holds what the owner marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `prefs/money` belongs to the [money report](../money-report/README.md). `prefs/campaign` belongs to the [campaign stash](../campaign-stash/README.md). `prefs/womb` belongs to the [wombgift planner](../wombgift-planner/README.md) and `prefs/atlas` to the [atlas trees](../atlas-trees/README.md). `mine`, `items`, `walks` and `status` belong to the
+`owner_questions.py answers <file>`. `tests/<id>` holds what the owner marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `prefs/money` belongs to the [money report](../money-report/README.md). `prefs/gear` belongs to the [gear page](../gear-page/README.md). `prefs/campaign` belongs to the [campaign stash](../campaign-stash/README.md). `prefs/womb` belongs to the [wombgift planner](../wombgift-planner/README.md) and `prefs/atlas` to the [atlas trees](../atlas-trees/README.md). `mine`, `items`, `walks` and `status` belong to the
 [craft planner](../craft-planner/README.md).
 
 ## Limits

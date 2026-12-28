@@ -50,7 +50,7 @@ SLOTS = {"Body Armours": ["Body Armour"], "Helmets": ["Helmet"], "Gloves": ["Glo
          "Quivers": ["Weapon 2"], "Foci": ["Weapon 2"], "Bucklers": ["Weapon 2"], "Targes": ["Weapon 2"], "Crest Shields": ["Weapon 2"],
          "Tower Shields": ["Weapon 2"]}
 TWO_HANDS = {"Bow", "Crossbow", "Staff", "Quarterstaff", "Warstaff", "Two Hand Mace", "Two Hand Sword", "Two Hand Axe", "Talisman",  # PoB's names
-             "Bows", "Crossbows", "Staves", "Quarterstaves", "Two Hand Maces", "Two Hand Swords", "Talismans"}        # the library's
+             "Bows", "Crossbows", "Staves", "Quarterstaves", "Two Hand Maces", "Two Hand Swords", "Two Hand Axes", "Talismans"}        # the library's
 WORTH = 1        # percent: a smaller gain isn't worth a slot
 LIFE = 0.3       # what 1% of effective life counts for beside 1% of damage, as in tools/tree_weights.py
 PER_SLOT = 4     # uniques per slot tried together
@@ -339,7 +339,7 @@ def report(skill: str, deep: list[Draft], drafts: list[Draft], failed: list[Draf
     for d in deep:
         def priced(u: dict) -> str:
             paid = obtainable.dearest(book, u["name"])
-            return u["name"] + (f" ({paid[0]:,.0f} divines)" if paid and paid[0] >= 1 else "")
+            return u["name"] + (f" ({paid[0]:,.0f} divines)" if paid and paid[0] >= 1 else " (owned)" if paid and not paid[0] else "")
         caps = "/".join(f"{d.best[k]:.0f}" for k in ("fire_res", "cold_res", "lightning_res"))
         out += [f"## {d.name}", f"{d.base['dps']:,.0f} Full DPS in borrowed gear, {d.linked['dps']:,.0f} with supports, {d.best['dps']:,.0f} with uniques",
                 f"- supports: {', '.join(d.plan['loadouts'][0]['skills'][0]['gems'][1:]) or 'none helped'}",

@@ -5,6 +5,10 @@
    "map_run": {"title": "Your maps", "about": "Every map you ran, timed from the game's log. Minutes are inside the map, away is time spent in town or hideout before going back in.", "name": "area", "sub": "started_at", "value": "minutes", "newest": "started_at",
     "add": {"minutes": "round(t.seconds / 60.0, 1)"}, "show": ["area", "minutes", "started_at", "character", "level", "deaths", "away", "kind"]},
    "decoration_owned": {"title": "Your hideout decorations", "about": "What your decorations list showed, and what is placed. Unread means the name could not be read yet.", "name": "name", "sub": "category", "value": "status", "newest": "seen_at", "show": ["name", "category", "status", "note", "seen_at"]},
+   "owned_item": {"title": "Your gear", "about": "Every item you have or had. Builds count the ones marked owned as free. An item known from two places has two rows, and the shorter one says same item.", "name": "name", "sub": "base", "value": "state", "newest": "recorded_at", "lines": "owned_roll.text",
+    "show": ["name", "base", "slot", "state", "rarity", "item_level", "count", "worn_by", "source", "list", "recorded_at"]},
+   "owned_roll": {"title": "Your gear, roll by roll", "about": "One row for each line on an item you have or had, with its numbers.", "name": "text", "sub": "item", "value": "value",
+    "join": "left join owned_item o on o.id = t.item_id collate nocase", "add": {"item": "o.name", "slot": "o.slot", "state": "o.state"}, "show": ["text", "value", "value_2", "item", "slot", "kind", "state"]},
    "setup": {"title": "Campaign setups", "about": "Each levelling run on the Campaign tab, with its class where the run differs by class.", "name": "name", "sub": "start", "value": "updated", "newest": "saved_at", "show": ["name", "start", "settled", "updated", "note"]},
    "setup_item": {"title": "Campaign gear", "about": "What to wear in each setup, and from which level.", "name": "name", "sub": "setup", "value": "level", "join": "left join setup s on s.id = t.setup_id", "add": {"setup": "s.name", "start": "s.start"}, "show": ["name", "setup", "start", "slot", "level", "out_level", "base", "owned", "note"]},
    "setup_gem": {"title": "Campaign gems", "about": "Skill and support gems of each setup, and the skill they go into.", "name": "name", "sub": "setup", "value": "level", "join": "left join setup s on s.id = t.setup_id", "add": {"setup": "s.name", "start": "s.start"}, "show": ["name", "setup", "start", "skill", "kind", "level", "out_level", "copies", "owned", "note"]},
@@ -92,6 +96,7 @@
   ["gem.name", "meta_count.name"], ["gem.name", "price.name"], ["gem.name", "pob_delta.name"],
   ["passive.name", "meta_count.name"], ["passive.name", "pob_delta.name"], ["passive.id", "meta_node.passive_id"],
   ["item_base.name", "listing_seen.base"], ["item_base.name", "price.name"], ["socketable.name", "price.name"], ["essence.name", "price.name"],
+  ["unique_item.name", "owned_item.name"], ["item_base.name", "owned_item.base"], ["owned_item.id", "owned_roll.item_id"], ["price.name", "owned_item.name"],
   ["area.id", "map_run.code"], ["decoration.id", "decoration_owned.decoration_id"], ["decoration.id", "decoration_size.decoration_id"], ["essence.modifier_id", "modifier.id"], ["meta_search.id", "meta_count.search_id"], ["meta_search.id", "meta_node.search_id"], ["meta_search.id", "meta_top.search_id"],
   ["setup.id", "setup_act.setup_id"], ["setup.id", "setup_item.setup_id"], ["setup.id", "setup_gem.setup_id"], ["setup.id", "setup_currency.setup_id"], ["setup.id", "setup_item_line.setup_id"],
   ["unique_item.name", "setup_item.name"], ["item_base.name", "setup_item.base"], ["gem.name", "setup_gem.name"],
@@ -102,7 +107,7 @@
   "class_name": "Class", "change": "In 1.0", "attack_ms": "Attack time, ms", "change_7d": "7 days, %", "volume_divine": "Traded, divine", "divine": "Divine", "of": "Out of", "dps": "Damage", "ehp": "Effective life",
   "dps_pct": "Damage, %", "ehp_pct": "Effective life, %", "dps_low": "Damage, low", "dps_mid": "Damage, middle", "dps_high": "Damage, high", "ehp_low": "Effective life, low", "ehp_mid": "Effective life, middle", "ehp_high": "Effective life, high",
   "es_low": "Energy shield, low", "es_mid": "Energy shield, middle", "es_high": "Energy shield, high", "pob": "PoB says", "game": "Game says", "pob_commit": "PoB version", "n": "Order", "why_not": "Why not", "id": "Id", "by": "Added by", "at": "When",
-  "seconds": "Seconds inside", "away": "Seconds away", "minutes": "Minutes", "character_level": "Character level", "ended_at": "Ended", "side_areas": "Also entered",
+  "seconds": "Seconds inside", "away": "Seconds away", "minutes": "Minutes", "value_2": "Second value", "same_as": "Same item as", "worn_by": "Worn by", "recorded_at": "Recorded", "gone_at": "Gone since", "copied_text": "Copied text", "item_id": "Item id", "character_level": "Character level", "ended_at": "Ended", "side_areas": "Also entered",
   "taken_at": "Taken", "time": "When", "listed_at": "Listed at", "made_at": "Made", "started_at": "Started", "finished_at": "Finished", "fetched_at": "Fetched", "url": "Link", "name_new": "Name now", "name_old": "Name before", "text_new": "Text now", "text_old": "Text before", "mods": "Modifiers"
  }
 }

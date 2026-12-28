@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What agents saved, in one database: prices, listings, verdicts, combos, PoB measurements, gaps, jobs, receipts and the meta.
+"""What agents saved, in one database: prices, listings, owned gear, verdicts, combos, PoB measurements, gaps, jobs, receipts and the meta.
 
   python tools/records.py sync [--logs]          read in every save not seen yet, and say if a saved row was changed or vanished
   python tools/records.py tables [<table>]       the tables, or one table's columns with an example row
@@ -108,6 +108,13 @@ def _counts(row: dict, save: str) -> dict[str, list[tuple]]:
     return {"meta_count": [(me, kind, name, n) for kind, found in row.get("dims", {}).items() for name, n in found if n]}
 
 
+NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?")
+
+
+def _rolls(row: dict, save: str) -> dict[str, list[tuple]]:
+    """Each line of an item with its numbers beside it: "Adds 5 to 10 Fire Damage" is the stat "Adds # to # Fire Damage" with 5 and 10."""
+    numbers = lambda text: ([float(x) for x in NUMBER.findall(text)] + [None, None])[:2]
+    return {"owned_roll": [(row["id"], n, r["kind"], r["text"], NUMBER.sub("#", r["text"]), *numbers(r["text"])) for n, r in enumerate(row["rolls"], 1)]}
 # part of a setup's list -> its table, and each field of a row there -> its column. campaign_kit.py turns the tables back into the list.
 SETUP_PARTS: dict[str, tuple[str, dict[str, str]]] = {
     "stages": ("setup_act", same("act", level="to_level")),
@@ -147,6 +154,8 @@ KINDS: dict[str, Kind] = {
     "old-ids": Kind("old_id", ("old-ids/*.tsv",), same("old_id", "named_in", "row_id", "ledger", "claim"), ("old_id", "named_in", "row_id")),
     "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths", "side_areas",
                                                     "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), changes=True),
+    "owned": Kind("owned_item", ("gear/items/*.json",), same("id", "name", "base", "slot", "rarity", "item_class", "item_level", "quality", "corrupted", "mirrored", "count", "state", "source",
+                                                             "why", "list", "worn_by", "ascendancy", "recorded_at", "gone_at", "same_as", text="copied_text"), ("id",), parts=_rolls, changes=True),
     "setups": Kind("setup", ("setups/*.json",), same("id", "build", "start", "name", "updated", "settled", "note", "first_saved", "saved_at", "dropped"), ("id",),
                    parts=_setup, changes=True),
     "decorations-owned": Kind("decoration_owned", ("hideout/owned/*.tsv",), same("seen_at", "decoration_id", "name", "category", "status", "note"), ("seen_at", "decoration_id", "name")),
@@ -416,7 +425,8 @@ def _same(row: dict) -> str:
 
 
 def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
-    beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
+    beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line"),
+              "owned": ("owned_roll",)}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
     for table in (kind.table, *beside):
         con.execute(f'delete from "{table}" where save = ?' + (" and line = ?" if line else ""), (save, line) if line else (save,))
 

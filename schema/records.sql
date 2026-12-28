@@ -175,6 +175,54 @@ CREATE TABLE "decoration_size" (
 );
 CREATE INDEX "decoration_size_id" ON "decoration_size" ("decoration_id");
 
+-- Every item the owner has or had: copied in game, worn by a saved character, or owned by their word. Builds count each one with state "owned" as free.
+-- An item two sources know has two rows: the one that says less has state "same item" and the other's id in same_as.
+CREATE TABLE "owned_item" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "name" TEXT,
+  "base" TEXT,
+  "slot" TEXT,
+  "rarity" TEXT,
+  "item_class" TEXT,
+  "item_level" INTEGER,
+  "quality" INTEGER,
+  "corrupted" TEXT,
+  "mirrored" TEXT,
+  "count" INTEGER,
+  "state" TEXT,
+  "source" TEXT,
+  "why" TEXT,
+  "list" TEXT,
+  "worn_by" TEXT,
+  "ascendancy" TEXT,
+  "recorded_at" TEXT,
+  "gone_at" TEXT,
+  "same_as" TEXT,
+  "copied_text" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "owned_item_id" ON "owned_item" ("id" COLLATE NOCASE);
+CREATE INDEX "owned_item_name" ON "owned_item" ("name" COLLATE NOCASE);
+
+-- Each line of an owned item: implicit, enchant, rune, rolled, fractured, desecrated or crafted. `stat` is the line with # for its numbers, `value` and `value_2` the first two of them.
+CREATE TABLE "owned_roll" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "item_id" TEXT,
+  "n" INTEGER,
+  "kind" TEXT,
+  "text" TEXT,
+  "stat" TEXT,
+  "value" REAL,
+  "value_2" REAL
+);
+CREATE INDEX "owned_roll_item_id" ON "owned_roll" ("item_id" COLLATE NOCASE);
+CREATE INDEX "owned_roll_stat" ON "owned_roll" ("stat" COLLATE NOCASE);
+CREATE INDEX "owned_roll_save" ON "owned_roll" ("save", "line");
+
 -- One question asked of the ladder: everyone, one ascendancy, or one skill on one ascendancy. Low, middle and high are quartiles of the 100 rows shown.
 CREATE TABLE "meta_search" (
   "save" TEXT NOT NULL,

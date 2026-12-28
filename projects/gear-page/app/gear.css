@@ -1,0 +1,13 @@
+/* The Gear tab. A row is picture, name, rolls; the rolls stand in two columns, one to a line. */
+.gear{display:grid;gap:14px;align-content:start}.gear .lead,.gear .how{margin:0}.gear .rec:empty{display:none}.gear .rec{max-width:none}.gear .bar input{width:100%}
+.gear .kinds{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px}.gear .kinds button{flex:none;min-height:40px;padding:6px 14px;background:var(--raise);color:var(--dim)}.gear .kinds [aria-pressed=true]{background:var(--go);color:var(--go-ink)}
+.gear .items{display:grid;gap:14px}.gear .items .card{padding:14px 18px 6px}.gear .items h2{font-size:15px;color:var(--dim);font-weight:600;letter-spacing:0;margin-bottom:4px}
+.gear article{border-top:1px solid var(--line)}.gear h2+article{border-top:0}
+.gear .it{width:100%;display:grid;grid-template-columns:64px minmax(150px,230px) minmax(0,1fr);gap:18px;align-items:center;justify-content:stretch;text-align:start;font-weight:400;background:none;border:0;border-radius:var(--r-s);padding:12px 6px;line-height:1.35}.gear .it:hover:enabled{background:var(--raise)}.gear .it:active:enabled{transform:none}
+.gear .pic{width:64px;height:64px;display:grid;place-items:center}.gear .pic img{max-width:64px;max-height:64px;object-fit:contain}
+.gear .who{display:grid;gap:2px}.gear .who b{font-size:17px;font-weight:600;color:var(--i-normal)}.gear .who .r-magic{color:var(--i-magic)}.gear .who .r-rare{color:var(--i-rare)}.gear .who .r-unique{color:var(--i-unique)}.gear .bad{color:var(--hot)}
+.gear ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 28px}.gear li{color:var(--dim);font-size:15px}.gear li b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.gear .top{padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--line)}.gear .rolls>small{display:block;margin-top:3px}.gear .do{padding:0 6px 14px 88px}
+@media(max-width:859px){.gear .it{grid-template-columns:48px minmax(0,1fr);gap:8px 14px;padding:12px 0}.gear .pic{width:48px;height:48px}.gear .pic img{max-width:48px;max-height:48px}.gear .rolls{grid-column:1/-1}.gear .do{padding:0 0 14px}}
+@media(max-width:560px){.gear ul{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:860px){.gear .kinds{flex-wrap:wrap}}
