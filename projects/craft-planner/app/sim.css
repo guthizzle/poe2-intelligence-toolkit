@@ -24,6 +24,7 @@
   & .last.bad{background:var(--warn-soft)}
   & .do{background:var(--raise);border-radius:var(--r-s);padding:12px 14px;display:grid;gap:12px}
   & .do ol{margin:0;padding-left:24px}
+  & .do ul{margin:0;padding-left:20px}
   & .do ol>li{margin:4px 0;font-size:17px}
   & .do .row .btn{background:var(--panel)}
   & .land{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}

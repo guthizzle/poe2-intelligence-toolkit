@@ -233,7 +233,7 @@ CREATE TABLE "owned_item" (
 CREATE INDEX "owned_item_id" ON "owned_item" ("id" COLLATE NOCASE);
 CREATE INDEX "owned_item_name" ON "owned_item" ("name" COLLATE NOCASE);
 
--- Each line of an owned item: implicit, enchant, rune, rolled, fractured, desecrated or crafted. `stat` is the line with # for its numbers, `value` and `value_2` the first two of them.
+-- Each line of an owned item: implicit, enchant, rune, skill, rolled, fractured, desecrated or crafted. `stat` is the line with # for its numbers, `value` and `value_2` the first two of them.
 CREATE TABLE "owned_roll" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,

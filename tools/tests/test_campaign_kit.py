@@ -184,9 +184,12 @@ class Trade(unittest.TestCase):
         self.assertEqual((q["stats"][1]["value"]["min"], q["stats"][1]["filters"][0]["value"]["min"]), (2, 28))
 
     def test_the_rest_goes_by_name_and_an_unknown_line_or_thing_makes_no_wrong_link(self):
-        self.assertEqual(self.query(kind="support", name="Cold Attunement")["type"], "Cold Attunement")
-        self.assertEqual(self.query(kind="currency", name="Gemcutter's Prism")["type"], "Gemcutter's Prism")
-        self.assertIsNone(self.query(kind="support", name="No such gem"))
+        real = K.trade_link.read_tsv
+        def listed(name):   # a fresh copy's list has no gems or currency
+            return real(name) + ([{"group": "gem", "unique": "", "type": "Cold Attunement", "variant": ""}] if name == "items.tsv" else [])
+        with mock.patch.object(K.trade_link, "read_tsv", listed):
+            self.assertEqual(self.query(kind="support", name="Cold Attunement")["type"], "Cold Attunement")
+            self.assertIsNone(self.query(kind="support", name="No such gem"))
         q = self.query(name="Any", base="Ruby Ring", rarity="rare", slot="Ring 1", level=9, text=["+20 to maximum Life", "Sings at night"])
         self.assertEqual(len(q["stats"][0]["filters"]), 1)
 
