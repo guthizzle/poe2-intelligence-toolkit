@@ -1,7 +1,7 @@
 ---
 id: "0038"
 title: The hideout tools can save as well as read
-summary: Agents save owned decorations and hideout layouts with setters beside the getters; every save is a new file of rows in the private folder.
+summary: Agents save owned decorations and hideout layouts with setters; each save is new rows in the private folder.
 status: accepted
 date: 2026-12-28
 ---
