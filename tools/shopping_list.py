@@ -42,6 +42,7 @@ from urllib.parse import unquote
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import obtainable  # noqa: E402
+import owned  # noqa: E402
 import paths  # noqa: E402
 import receipt  # noqa: E402
 import trade_link as tl  # noqa: E402
@@ -879,6 +880,9 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
                 first = by_id[e["first"]]
                 if first["stage"] != s["title"]:
                     kept.append(f"{e['item']['name'] if e['item']['rarity'] == 'UNIQUE' else e['item']['base']} ({first['stage']})")
+                continue
+            if e["item"]["rarity"] == "UNIQUE" and (mine := owned.unique(e["item"]["name"])):
+                out.append(f"- {e['slot']}: {e['item']['name']}: nothing to buy, {owned.says(mine)}" + (f" ({'; '.join(mine['mods'][:4])})" if mine["mods"] else ""))
                 continue
             try:
                 if "links" not in e or "short" in e:

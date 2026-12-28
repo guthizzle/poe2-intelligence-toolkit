@@ -219,6 +219,11 @@ def save(name: str, file: Path) -> str:
         path.replace(old / f"{path.stem}.{stamp:%Y%m%d-%H%M%S}.xml")
     path.write_bytes(xml.encode("utf-8"))
     path.with_suffix(".json").write_text(json.dumps(about), encoding="utf-8")
+    import owned
+    try:
+        owned.page()          # what a character wears is owned: the app's Gear page follows
+    except (OSError, SystemExit) as e:
+        print(f"note: the Gear page wasn't updated ({e}): python tools/owned.py page", file=sys.stderr)
     return show(name)
 
 

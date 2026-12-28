@@ -24,7 +24,7 @@ loses a capped resistance, an attribute the gear or gems need, Spirit, rarity be
 below --chaos (or now) or mana that lasted, give or take 5% of what it spends. A build that already runs dry keeps what mana it gets
 back; a skill that comes to cost more is shown.
 
-A price is a saved one, with what it is for, or "unknown". It never searches the trade site. The rares are ones to look for or craft
+What the player owns (owned.py) is tried too, at a price of 0. Any other price is a saved one, with what it is for, or "unknown". It never searches the trade site. The rares are ones to look for or craft
 (craft_plan.py), not listings. It sees only what PoB counts, and it doesn't touch gems, supports, flasks, charms, jewels with a radius
 or which passives are taken (tree_weights.py does those). A unique worn for something PoB doesn't show belongs in --keep.
 """
@@ -47,6 +47,7 @@ import listings  # noqa: E402
 import make_build  # noqa: E402
 import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
+import owned  # noqa: E402
 import skill_test  # noqa: E402
 import tree_path  # noqa: E402
 from harness.components import market  # noqa: E402
@@ -84,6 +85,10 @@ def split(raw: str) -> tuple[list[str], list[str], list[str]]:
 
 def join(head: list[str], implicits: list[str], mods: list[str]) -> str:
     return "\n".join([*head, f"Implicits: {len(implicits)}", *implicits, *mods])
+
+
+def class_of(base: str) -> str:
+    return owned.bases().get(base, "")
 
 
 def base_of(raw: str) -> str:
@@ -298,6 +303,8 @@ class Upgrades(gs.Search):
         types = {i["slot"]: i["type"] for i in self.pob.view()["items"]}
         out = []
         for name, plain, kind in skill_test.uniques():
+            if (mine := owned.unique(name)) and "pob" in mine:
+                continue   # owned_steps() tries that very copy
             for slot in (plain, plain + " Swap"):
                 if slot not in self.open or name.lower() in " ".join(self.raw.values()).lower():
                     continue
@@ -314,6 +321,28 @@ class Upgrades(gs.Search):
                     lost = [r for r in re.findall(r"^Rune: (.+)$", self.raw[slot], re.M) if r != "None"]
                     says += f" (counted without runes; {', '.join(lost)} goes)" if lost else ""
                     out.append(Step("unique", slot, says, items, name=name))
+        return out
+
+    def owned_steps(self) -> list[Step]:
+        """What the player owns (owned.py), in the slots it goes in, with its own rolls and its own runes."""
+        types = {i["slot"]: i["type"] for i in self.pob.view()["items"]}
+        worn = " ".join(raw.split("\n")[1] for raw in self.raw.values() if "\n" in raw).lower()
+        out = []
+        for x in owned.everything():
+            if "pob" not in x or x["rarity"] not in ("rare", "unique") or x["name"].lower() in worn:
+                continue
+            for slot in owned.slots(x["base"], x["item_class"]):
+                if slot not in self.open:
+                    continue
+                kind, other = class_of(x["base"]), types.get("Weapon 2", "")
+                items = {slot: x["pob"]}
+                if slot == "Weapon 2" and types.get("Weapon 1") in skill_test.TWO_HANDS and not (types["Weapon 1"] == "Bow" and kind == "Quivers"):
+                    continue
+                if slot == "Weapon 1" and other and kind in skill_test.TWO_HANDS and not (kind == "Bows" and other == "Quiver"):
+                    items["Weapon 2"] = ""
+                old = self.raw[slot].strip().split("\n")
+                says = f"{x['name']}, {x['base']} (yours)" + (f" in place of {old[1].strip()}" if len(old) > 1 else "") + (", with Weapon 2 empty" if "Weapon 2" in items and slot != "Weapon 2" else "")
+                out.append(Step("owned", slot, says, items, name=owned.says(x)))
         return out
 
     def turns(self, m: dict) -> list[Step]:
@@ -341,7 +370,7 @@ class Upgrades(gs.Search):
         return Step("attributes", "Tree", turned(says), attributes=tuple(picks)) if picks else None
 
     def singles(self) -> None:
-        steps = [*self.anoints(), *self.unique_steps(), *self.turns(self.was)]
+        steps = [*self.anoints(), *self.unique_steps(), *self.owned_steps(), *self.turns(self.was)]
         for slot in self.open:
             if not self.fixed(slot):
                 steps += self.enchants(slot) + self.rune_steps(slot) + (self.swaps(slot, self.screen(slot)[:SCREEN]) if self.is_rare(slot) else [])
@@ -503,8 +532,12 @@ class Upgrades(gs.Search):
                 return x, f"{x:.3g} div (--price)"
         if s.kind == "attributes":
             return 0.0, "the gold to change them"
+        if s.kind == "owned":
+            return 0.0, "0, " + s.name
         if s.kind == "unique":
             paid = obtainable.dearest(self.book, s.name)
+            if paid and paid[1].startswith("owned"):
+                return 0.0, f"0, {paid[1]}"
             return (paid[0], f"{paid[0]:.3g} div ({paid[1]}, any roll)") if paid else (None, "unknown")
         if s.kind == "rune":
             return self.saved(next((k for k in self.book.rows if k.split("/")[0] in SOCKETED and k.endswith("/" + s.name.lower())), None))

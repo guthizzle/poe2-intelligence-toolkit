@@ -25,8 +25,8 @@ const fake = mode => {
     for (const mode of ["pc", "phone", "offline", "refused"]) {
       const ctx = await browser.newContext({ viewport: mode === "phone" ? { width: 390, height: 800 } : { width: 1200, height: 800 } }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(4000); p.on("pageerror", e => errors.push(e.message));
       await p.route("**/*", r => { const f = path.join(folder, new URL(r.request().url()).pathname.slice(1) || "index.html"); return fs.existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: "" }); });
-      await p.addInitScript(fake, mode); await p.goto("http://app.test/#record");
-      const box = p.locator("main .rec"), says = async t => { await box.getByText(t).first().waitFor(); }, press = t => box.getByRole("button", { name: t, exact: true }).first().click();
+      await p.addInitScript(fake, mode); await p.goto("http://app.test/#gear");
+      const box = p.locator("main .gear .rec"), says = async t => { await box.getByText(t).first().waitFor(); }, press = t => box.getByRole("button", { name: t, exact: true }).first().click();
       await box.getByText(mode === "offline" ? "Press Run" : "Twink gear").first().waitFor().catch(() => {});
       if (mode === "phone") { await says("Install the companion"); assert.equal(await box.getByRole("button", { name: "Run" }).count(), 0); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390)); }
       else if (mode === "refused") { await press("Run"); await says("won't ask again by itself"); await press("Open permissions"); await says("Allowed. Press Run."); await press("Run"); await says("Recording:"); }
