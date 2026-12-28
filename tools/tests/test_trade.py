@@ -198,6 +198,69 @@ class Visits(Case):
         self.assertNotIn("BUYER", json.dumps(self.store.results(v["visit"])))
 
 
+class SelfRestart(Case):
+    """After a missing count one trusted allowance waits half an hour; everything else still waits for the owner."""
+
+    def setUp(self):
+        super().setUp()
+        self.store.allow("own", None, "go ahead")
+        self.store.self_restart("own", True, "restart after false alarms")
+
+    def alarm(self, *policies, allowance="own", found=FOUND, **more):
+        v = self.visit(allowance=allowance)
+        self.seen(*policies, **more)
+        return v, self.store.visited(v["visit"], found)
+
+    def test_a_missing_count_pauses_counts_the_most_and_goes_on(self):
+        for policies in (("data", "search"), ()):  # one long limit missing, then no report at all
+            with self.subTest(policies=policies):
+                before = self.used()
+                v, r = self.alarm(*policies, x_rate_limit_ip="30:300:1800", x_rate_limit_ip_state="1:300:0")
+                self.assertTrue(r["stopped"])
+                self.assertEqual((r["sent"], self.used() - before), (v["most"], v["most"]))
+                self.time += 1790
+                with self.assertRaisesRegex(Refused, "stopped"):
+                    self.visit(allowance="own")
+                self.time += 20
+                with self.assertRaisesRegex(Refused, "stopped"):  # a craft search still waits for the owner
+                    self.visit(allowance="checks")
+                self.assertEqual(self.whole(allowance="own")["stopped"], "")
+                self.time += 600
+        self.assertEqual(self.store.resume("go on"), 2)
+        self.visit(allowance="checks")
+
+    def test_without_the_owners_word_it_waits(self):
+        self.alarm(allowance="checks")
+        self.time += 7 * 3600
+        with self.assertRaisesRegex(Refused, "visits to the trade page are off"):
+            self.visit(allowance="own")
+        with self.assertRaises(Refused):
+            self.store.self_restart("own", True, " ")
+
+    def test_every_other_stop_still_waits(self):
+        near = {"x_rate_limit_ip_state": "1:300:0,400:21600:0"}
+        cases = {"refused": lambda: self.alarm("search", status=403), "signed out": lambda: self.alarm("search", status=401),
+                 "limit": lambda: self.alarm("search", status=429), "never finished": lambda: self.alarm("data", found=None),
+                 "no listings shown": lambda: self.alarm("data", found={"total": 0, "listings": []}, x_rate_limit_ip="", x_rate_limit_ip_state=""),
+                 "over our share, other count missing": lambda: self.alarm("search", **near),
+                 "more than booked": lambda: self.alarm(*["data"] * 12)}
+        for name, act in cases.items():
+            with self.subTest(name):
+                act()
+                self.time += 7 * 3600
+                with self.assertRaisesRegex(Refused, "visits to the trade page are off"):
+                    self.visit(allowance="own")
+                self.store.resume("go on")
+                self.store.visits("yes", self.time + 86400)
+
+    def test_a_refusal_during_the_pause_ends_it(self):
+        self.alarm("data", "search")
+        self.seen("search", status=429)
+        self.time += 7 * 3600
+        with self.assertRaisesRegex(Refused, "visits to the trade page are off"):
+            self.visit(allowance="own")
+
+
 class Budget(Case):
     def test_the_window_rolls(self):
         self.set_used(SHARE)

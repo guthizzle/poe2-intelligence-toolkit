@@ -31,6 +31,7 @@ PACE = [(10, 3), (60, 8), (300, 12)]  # (seconds, our most requests)
 SITE_STOP = 0.6  # wait while the site's own long count, the owner's searches included, is over this share of its limit
 SITE_LIMIT = 600
 VISIT = 600  # seconds a visit to the trade page may take before it counts as lost
+PAUSE = 1800  # seconds an allowance the owner trusted with it waits after a visit whose count is missing, then goes on
 
 TABLES = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -204,6 +205,13 @@ class Store:
             if not db.execute("UPDATE allowance SET locked=?, said=said||' / '||? WHERE id=?", (int(locked), said, name)).rowcount:
                 raise Refused(f"no allowance {name!r}")
 
+    def self_restart(self, name: str, on: bool, said: str) -> None:
+        """Lets the visits of one allowance go on by themselves after a missing count. Every other stop still waits."""
+        with self._write() as db:
+            self._need(said, "the owner's words")
+            if not db.execute("UPDATE allowance SET auto=?, said=said||' / '||? WHERE id=?", (int(on), said, name)).rowcount:
+                raise Refused(f"no allowance {name!r}")
+
     def stop(self, why: str, until: float | None = None) -> None:
         with self._write() as db:
             self._stop(db, why, "owner", until)
@@ -214,7 +222,7 @@ class Store:
             self._need(said, "the owner's words")
             now, active = self.now(), self._stops(db)
             for s in active:
-                if s["until"] and s["until"] > now:
+                if s["until"] and s["until"] > now and s["needs"] != "pause":  # a pause is our own wait, not the site's
                     raise Refused(f"the stop lasts until {clock(s['until'])}: {s['why']}")
             for s in active:
                 db.execute("UPDATE stop SET cleared=?, cleared_by=? WHERE n=?", (now, said, s["n"]))
@@ -248,7 +256,8 @@ class Store:
 
     def _stop(self, db, why: str, needs: str, until: float | None = None) -> None:
         db.execute("INSERT INTO stop (at, why, needs, until) VALUES (?,?,?,?)", (self.now(), why, needs, until))
-        db.execute("DELETE FROM meta WHERE key='visits_until'")  # visits never go on by themselves after a stop
+        if needs != "pause":
+            db.execute("DELETE FROM meta WHERE key='visits_until'")  # visits never go on by themselves after any other stop
 
     def _fits_at(self, db, n: int) -> str:
         """When n more requests would fit, if nothing else is booked."""
@@ -265,7 +274,7 @@ class Store:
             raise Refused(f"no allowance {allowance!r}: the owner hasn't approved it")
         if a["locked"]:
             raise Refused(f"allowance {allowance!r} is locked until the owner releases it")
-        stops = self._stops(db)
+        stops = [s for s in self._stops(db) if not (a["auto"] and s["needs"] == "pause" and s["until"] <= self.now())]
         if stops:
             raise Refused("stopped: " + "; ".join(self._say(s) for s in stops))
         if a["cap"] is not None and self._spent(db, allowance) + n > a["cap"]:
@@ -309,22 +318,32 @@ class Store:
 
     def visited(self, visit: str, found: dict | None) -> dict:
         """Ends a visit with what the page showed: {"total", "listings"} or the sales {"result"}; None if it failed.
-        Visits stop for good when the count can't be trusted."""
+        Visits stop for good when the count can't be trusted. Only where the page showed its listings, nothing was refused and
+        the count is merely missing may an allowance with self_restart pause instead; the visit then counts as all it booked."""
         with self._write() as db:
-            s = db.execute("SELECT s.*, j.at began FROM search s JOIN job j ON j.id=s.job WHERE j.id=? AND j.state='visit'", (visit,)).fetchone()
+            s = db.execute("""SELECT s.*, j.at began, a.auto FROM search s JOIN job j ON j.id=s.job JOIN allowance a ON a.id=j.allowance
+                              WHERE j.id=? AND j.state='visit'""", (visit,)).fetchone()
             if not s:
                 raise Refused(f"no open visit {visit!r}")
             now, most = self.now(), s["reserve"] + db.execute("SELECT COUNT(*) FROM request WHERE job=? AND kind!='page'", (visit,)).fetchone()[0]
             sent = most - s["reserve"]
             long = [x for x in db.execute("SELECT * FROM site WHERE period>=? AND most>0 AND at>=?", (HOUR, s["began"]))]
             shut = db.execute("SELECT 1 FROM request WHERE job=? AND kind='page' AND outcome!='ok'", (visit,)).fetchone()
+            unsaid = len({x["policy"] for x in long}) < (2 if (found or {}).get("listings") else 1)
+            over = any(x["used"] >= x["most"] * SITE_STOP for x in long)
             why = ("" if shut and not sent else  # the page never opened, so there is nothing to count
                    "a visit to the trade page was never finished" if found is None else
                    "the extension reported no request of a visit, so the count can't be trusted" if not sent else
                    "a visit sent more than was booked for it" if s["reserve"] < 0 else
-                   "the site didn't say how much of its long limits is used" if len({x["policy"] for x in long}) < (2 if (found or {}).get("listings") else 1) else
-                   "the site's own count is over our share of its limit" if any(x["used"] >= x["most"] * SITE_STOP for x in long) else "")
-            if why:
+                   "the site didn't say how much of its long limits is used" if unsaid else
+                   "the site's own count is over our share of its limit" if over else "")
+            missing = (not sent or unsaid) and s["reserve"] >= 0 and not over and not shut and bool((found or {}).get("listings"))
+            if why and missing and s["auto"]:
+                db.executemany("INSERT INTO request (at, source, kind, job, search, outcome, answered) VALUES (?,'toolkit','assumed',?,?,'not reported',?)",
+                               [(now, visit, s["n"], now)] * s["reserve"])
+                sent = most
+                self._stop(db, why, "pause", now + PAUSE)
+            elif why:
                 self._stop(db, why, "owner")
             for ids in [found["listings"][i:i + 10] for i in range(0, len(found["listings"]), 10)] if found and "listings" in found else []:
                 base = json.loads(s["spec"])["query"].get("query", {}).get("type")
@@ -397,6 +416,8 @@ class Store:
         return [x for p in db.execute("SELECT listings FROM page WHERE search=? AND state='done' ORDER BY n", (search,)) for x in json.loads(p[0])]
 
     def _say(self, s) -> str:
+        if s["needs"] == "pause":
+            return f"{s['why']} (allowances with self-restart go on from {clock(s['until'])}, the others when the owner says so)"
         needs = {"time": f"until {clock(s['until'])}" if s["until"] else "", "owner": "until the owner says to go on"}.get(s["needs"], "until the owner says to go on")
         if s["needs"] != "time" and s["until"] and s["until"] > self.now():
             needs += f", and not before {clock(s['until'])}"

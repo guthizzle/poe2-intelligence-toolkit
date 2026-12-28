@@ -281,6 +281,7 @@ def main() -> None:
         (["--locked"], {"action": "store_true"}), said)
     add("lock", lambda a: store().lock(a.id, True, a.said), (["id"], {}), said)
     add("unlock", lambda a: store().lock(a.id, False, a.said), (["id"], {}), said)
+    add("self-restart", lambda a: store().self_restart(a.id, not a.off, a.said), (["id"], {}), (["--off"], {"action": "store_true"}), said)
     add("backup", lambda a: print(store().backup(home(configured()) / "backups")))
     add("restore", cmd_restore, (["file"], {}))
     add("carry-over", cmd_carry, (["file"], {}))

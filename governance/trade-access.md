@@ -39,6 +39,11 @@ first costs a second search and reading. So 20 listings cost 7, or 9 newest firs
 | A refused search or reading (401, 403), or a server error, during a visit | The owner's `resume`, and visits turned on again |
 | A visit with no request reported, more than booked, no long limit from the site, over 60% of one, or not finished in 10 minutes | The same |
 
+The owner can let one allowance go on by itself after a missing count: `python tools/trade_service.py self-restart <allowance>
+--said "<the owner's words>"` (`--off` ends it). It covers only a visit that showed its listings, with nothing refused, whose requests or
+long limits weren't reported. That visit counts as everything it booked, and the allowance waits 30 minutes. Other allowances still wait
+for `resume`, and so does every other kind of stop.
+
 A page that doesn't open is only written down and stops nothing; end that visit with `trade.read()`.
 
 ## Use it

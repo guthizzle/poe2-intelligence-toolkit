@@ -131,3 +131,21 @@
   .sim.bench>:not(.mid,.right,.trays){grid-column:1/-1}
   .sim .mats{max-height:560px}
 }
+
+/* The items of a batch, one row each. */
+.sim .crew{
+  list-style:none;margin:0;padding:0;max-width:none;display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1.3fr) auto;gap:0 14px;border-bottom:1px solid var(--line);
+  & li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;row-gap:4px;align-items:center;margin:0;padding:8px 4px;border-top:1px solid var(--line);min-height:60px}
+  & .no{color:var(--dim);font-weight:700;text-align:center}
+  & small{display:block}
+  & .mid{line-height:1.35}
+  & .out{font-weight:700;white-space:nowrap}
+  & .row{justify-content:flex-end;gap:8px}
+  & .lit{background:var(--mark)}
+  & .few{display:inline-block;width:76px}
+  & label{display:inline;font-size:16px;color:inherit}
+  &.rest{border-bottom:0;color:var(--dim)}
+}
+.sim .crew-one{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px;& b{flex:1 1 160px}}
+.sim .track sup{font-size:12px;line-height:1;margin-left:3px}
+@media(max-width:759px){.sim .crew{grid-template-columns:24px minmax(0,1fr)}.sim .crew li{& >:is(.mid,.row){grid-column:2}& .row{justify-content:flex-start}& .mid:empty{display:none}}}

@@ -1,6 +1,6 @@
 // The simulator's screens inside Crafts: pick a craft, follow or practise it step by step, the bench, the full list of lines, and own recorded crafts.
 // sim.js holds the rules. planner.js mounts this with what it needs: Simulator({ $, esc, money, ... }) gives back { view, on, title, guide, search, takes }.
-const Simulator = ({ $, esc, money, when, read, to, go, copy, toast, draw, put, keep, name, price, craft, walks }) => {
+const Simulator = ({ $, esc, money, when, read, to, go, copy, toast, draw, put, keep, name, price, craft, walks, left = () => 1, tries = () => false, hold = f => f() }) => {
 const S = Sim, T = "crafting/sim/";
 let index = null, guides = {}, trouble = "", asked = false, wide = 0;
 const pools = {}, runs = {}, memo = new WeakMap(); // runs: what is on the bench, per craft and mode
@@ -22,7 +22,7 @@ async function load() { if (asked) return; asked = true;
 const all = () => ({ ...index?.examples, ...guides, ...Object.fromEntries(Object.entries(walks()).filter(([k, w]) => k.startsWith("own-") && w.guide).map(([k, w]) => [k, w.guide])) });
 const written = id => all()[id], baseOf = name => index?.bases.find(b => b.name === name);
 // A run can carry one step of its own after the walkthrough's: the improvement offered on a finished item.
-const guide = id => { const g = written(id), x = g && (runs[keyOf(id)] || online(keyOf(id)) && walks()["run-" + id])?.extra; return x ? { ...g, steps: [...g.steps, x] } : g; };
+const guide = id => { const g = written(id), x = g && (runs[keyOf(id)] || online(keyOf(id)) && walks()[docOf(id)])?.extra; return x ? { ...g, steps: [...g.steps, x] } : g; };
 const nameOf = id => guide(id)?.name || craft(id)?.name || id;
 function lines(base) { const p = base?.pool; if (!p) return null; if (pools[p]) return pools[p].mods ? pools[p] : null;
   pools[p] = {}; read(`${T}${p}.json`).then(d => { pools[p] = S.prepare(d, index.opens); }, () => { delete pools[p]; trouble = "failed"; }).finally(draw); return null; }
@@ -30,21 +30,27 @@ const cost = n => price(n) ?? index?.prices?.div?.[n] ?? null;
 const total = l => l.reduce((s, n) => s + (cost(n) || 0), 0), blind = l => l.some(n => cost(n) == null);
 const baseCost = id => { const m = /([\d.]+)\s*(div|chaos|exalt)/i.exec(craft(id)?.buy?.[0]?.most || ""); return m ? +m[1] * (/^d/i.test(m[2]) ? 1 : cost(/^c/i.test(m[2]) ? "Chaos Orb" : "Exalted Orb") || 0) : 0; };
 
+// Several items of a craft at once: batch.js picks the item that the functions below work on.
+const batch = Batch({ S, esc, button, div, money, toast, keep, walks, hold, draw, left, craft, total, clicks, landed, answer, back, save, begin, byHand, gain: (...x) => gain(...x), run: id => run(id), written: id => written(id), guide: id => guide(id), lines: name => lines(baseOf(name)), pool: name => baseOf(name)?.pool, bases: () => index.bases,
+  real: id => modeOf(id) === "real", open: () => Object.keys(runs).map(k => "run-" + k.replace(":real", "")), rune: (P, s) => kindRune(P, s), ends: endsOf, worth: (id, item) => worthOf(id, item), title: i => title(i), stacked: r => snap(r), put: (r, id) => save(r, id), pasted, pressed, unfolded: k => openLines.has(k),
+  shut: () => { pasting = false; }, box: act_ => pasting !== false ? pasteBox("Paste your item", act_) : "", link: (id, part, words_) => `<a href="${to("recipe", id, part)}">${esc(words_)}</a>` });
+
 // --- one run: an item, where it is in its walkthrough, and what it cost ---
-const modeOf = id => kept("mode-" + id, "real"), keyOf = id => id === "bench" ? "bench" : `${id}:${modeOf(id)}`;
-const online = key => key.endsWith(":real");
-function run(id) { const key = keyOf(id); if (runs[key]) return runs[key];
-  const here = keep.get("run-" + key), there = online(key) ? walks()["run-" + id] : null, best = there && (!here || there.at > here.at) ? there : here;
+const modeOf = id => kept("mode-" + id, "real"), keyOf = id => id === "bench" ? "bench" : `${id}:${modeOf(id)}${batch.key(id)}`; // the items of a batch after the first end in --2, --3
+const docOf = id => "run-" + id + batch.key(id);
+const online = key => /:real(--\d+)?$/.test(key);
+function run(id) { const key = keyOf(id), there = online(key) ? walks()[docOf(id)] : null; if (runs[key] && !(there?.item && there.at > (runs[key].at || ""))) return runs[key]; // newer: from the phone, say
+  const here = keep.get("run-" + key), best = there && (!here || there.at > here.at) ? there : here;
   if (best?.item && baseOf(best.item.base)) return runs[key] = { ...clone(best), stack: best.stack || [] };
   return null; }
 function begin(id, item) { const g = written(id), P = lines(baseOf(g.base)); if (!P) return null; const it = item || S.start(P, baseOf(g.base), g);
   const r = runs[keyOf(id)] = { id, item: it, example: !item && !g.start?.paste && it.mods.length > 0, // an item without lines is nobody's in particular
-    step: g.steps[0].id, spent: 0, uses: 0, seen: {}, tries: runs[keyOf(id)]?.tries || 0, stack: [], end: null, last: null }; settle(g, r); return r; }
-function save(r, id) { openLines.delete("enter"); const key = keyOf(id); r.at = new Date().toISOString(); runs[key] = r; keep.set("run-" + key, { ...r, stack: r.stack.slice(-12) }); if (online(key)) put("walks/run-" + id, { ...r, stack: null }); else draw(); top(); }
+    step: g.steps[0].id, spent: 0, uses: 0, seen: {}, tries: runs[keyOf(id)]?.tries || 0, stack: [], end: null, last: null, at: new Date().toISOString() }; settle(g, r); return r; }
+function save(r, id) { openLines.delete("enter"); const key = keyOf(id); r.at = new Date().toISOString(); runs[key] = r; keep.set("run-" + key, { ...r, stack: r.stack.slice(-12) }); if (online(key)) put("walks/" + docOf(id), { ...r, stack: null }); else draw(); top(); }
 // A new step starts at its top, also after a long one.
 const top = () => { const el = document.querySelector(".sim .stage"); if (el?.offsetParent && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" }); };
-const snap = r => { const { stack, ...now } = r; if (now.pick?.here) now.pick = null; r.stack = [...stack, clone(now)].slice(-40); };
-function back(id) { const r = run(id), was = r.stack.pop(); if (!was) return; runs[keyOf(id)] = { ...was, stack: r.stack }; save(runs[keyOf(id)], id); }
+const snap = r => { const { stack, ...now } = r; if (now.pick?.here) now.pick = null; r.stack = [...stack, clone(now)].slice(-40); batch.touched(r); };
+function back(id) { const r = run(id), was = r.stack.pop(); if (!was) return; save({ ...was, stack: r.stack }, id); }
 // Steps that don't apply to this item, or whose result it already has, are passed over.
 function settle(g, r) { const P = lines(baseOf(r.item.base)), seen = new Set(); for (let i = 0; i < 20; i++) { const s = S.stepOf(g, r.step); if (s) (r.from ||= {})[s.id] ??= r.spent; if (S.spentOut(s, r.spent, r.from)) { if (!S.stepOf(g, s.limit.go)) { r.end = { how: s.limit.go, say: s.limit.say || "" }; break; } r.step = s.limit.go; if (r.last && s.limit.say) r.last.say = s.limit.say; continue; }
   if (!s || seen.has(s.id) || !(s.skip && S.holds(r.item, s.skip) || P && S.had(P, r.item, s))) break; seen.add(s.id); const b = past(g, r, s); if (b.to === s.id) break; if (!S.stepOf(g, b.to)) { r.end = { how: b.to, say: b.say || "" }; break; } r.step = b.to; } }
@@ -62,7 +68,7 @@ function play(id) { const g = guide(id), r = run(id), P = lines(baseOf(r.item.ba
 function open(id) { const r = run(id), P = lines(baseOf(r.item.base)); snap(r); r.offer = S.options(P, r.item); save(r, id); }
 function reroll(id) { const r = run(id), P = lines(baseOf(r.item.base)); snap(r); r.item = { ...r.item, mods: r.item.mods.map(m => m.hidden ? { ...m, echo: false } : m) }; r.offer = modeOf(id) === "real" && id !== "bench" ? [] : S.options(P, r.item); save(r, id); }
 function take(id, i) { const r = run(id), o = r.offer[i]; snap(r); r.item = S.choose(r.item, o); if (id === "bench") { r.moves.push({ use: "Reveal", omens: [], came: [o] }); r.offer = null; r.last = { said: `You took ${flat(o.text)}.` }; return save(r, id); }
-  const g = guide(id); move(g, r, S.branch(g, S.stepOf(g, r.step), r.item, [o]), `You took ${flat(o.text)}.`); save(r, id); }
+  const g = guide(id); move(g, r, S.branch(g, S.stepOf(g, r.step), r.item, [o]), `You took ${flat(o.text)}.`); r.last.got = flat(o.text); save(r, id); }
 
 // What the owner says landed on the real item.
 const UNKNOWN = "Not entered yet";
@@ -80,6 +86,8 @@ function sole(P, g, r, s) { if (!s || s.use === "Reveal" || (s.count || 1) > 1 |
 // Its line changes nothing for the craft: a suffix that adds no damage. The step can then be passed without entering it.
 const idle = (s, list, l) => l.length === list.length && l.every(e => e.came.every(m => m.side === "suffix")) && new Set(l.map(e => S.damage(e.item))).size === 1 && !!S.damage(l[0].item);
 const anyOf = l => { const k = new Set(l.flatMap(e => e.came.map(m => m.side))); return `Any ${k.size === 1 ? [...k][0] : "line"}`; };
+// How a step can end for an item: its ways out, whether one press is enough, and how many lines can have gone for each.
+function endsOf(P, g, r, s) { const { c, list } = results(P, r, s), can = ways(s, c, list), one = sole(P, g, r, s), easy = !one || idle(s, list, spread(g, s, list, can[0])); return { can, easy, gones: i => new Set(spread(g, s, list, i).map(e => flat(e.gone[0]?.text || ""))).size }; }
 function answer(id, i) { const g = guide(id), r = run(id), P = lines(baseOf(r.item.base)), s = S.stepOf(g, r.step), { list } = results(P, r, s), l = several(list) ? list : spread(g, s, list, i);
   if ((s.count || 1) > 1 || kindRune(P, s) || sole(P, g, r, s) && idle(s, list, l)) return landed(id, i, null); if (l.length > 1) { r.pick = { i, gone: null }; finding = ""; return save(r, id); } landed(id, i, l[0] && !several(l) ? l[0] : null); }
 const kindRune = (P, s) => ["rune", "socket"].includes(S.kindOf(s.use, P).type);
@@ -87,7 +95,7 @@ function landed(id, i, end) { const g = guide(id), r = run(id), P = lines(baseOf
   if (!end) { let item = r.item, came = [], from = r.pick ? spread(g, s, results(P, r, s).list, i).filter(e => r.pick.gone == null || flat(e.gone[0]?.text) === r.pick.gone)[0] : null;
     if (from) { item = from.item; came = from.came; } else for (let n = 0; n < (a.times || s.count || 1); n++) { if (S.why(P, item, a)) break; const u = S.use(P, item, a, () => 0.5); item = u.item; came.push(...u.came); }
     if (!kindRune(P, s)) item = { ...item, mods: item.mods.map(m => came.includes(m) && !m.hidden ? nameless(m) : m) }; end = { item, gone: [], came: [] }; }
-  r.item = end.item; move(g, r, { ...(s.next || [{}])[i], at: i }, story(end) || "Noted."); save(r, id); }
+  r.item = end.item; move(g, r, { ...(s.next || [{}])[i], at: i }, story(end) || "Noted."); r.last.got = end.came?.length === 1 && !end.came[0].hidden ? flat(end.came[0].text) : ""; save(r, id); }
 const nameless = m => ({ side: m.side, made: m.made, locked: m.locked, text: UNKNOWN, unknown: true, level: null, groups: [] });
 // What can have happened at the pick that is open: the ways the use ends that led where the owner said, and lost the line they said.
 const heres = (P, g, r, s) => { const { list } = results(P, r, s); return (r.pick.any ? list : spread(g, s, list, r.pick.i)).filter(e => r.pick.gone == null || flat(e.gone[0]?.text || "") === r.pick.gone); };
@@ -104,18 +112,20 @@ const wants = (P, c) => { const { locked, made, any, ...rest } = c, want = any ?
 // One line only, or a level of skills that the craft itself names: +3 is +3.
 const plainly = (l, c) => l.length < 2 || c.min != null && l.every(m => m.norm === l[0].norm && !/\(/.test(m.text)) && l.some(m => S.values(m.text)[0] === c.min);
 const exact = (P, c, m) => { const x = wants(P, c).find(y => S.values(y.text)[0] === c.min && !/\(/.test(y.text)); return x ? S.line(x, () => 0.5, m.made, m.locked ? { locked: true } : {}) : m; };
-function byHand(id) { const r = run(id), P = lines(baseOf(r.item.base)), l = written(id).start?.mods || []; snap(r); r.item = { ...r.item, mods: r.item.mods.map((m, i) => l[i] && !plainly(wants(P, l[i]), l[i]) ? { ...nameless(m), want: i } : l[i]?.min != null && S.values(m.text)[0] !== l[i].min ? exact(P, l[i], m) : m) }; r.example = false; r.hand = r.guess = true; /* until it is pasted, its numbers are guesses */ r.last = null; onward(r, id); }
+function byHand(id) { const r = run(id), P = lines(baseOf(r.item.base)), l = written(id).start?.mods || []; snap(r); r.item = { ...r.item, mods: r.item.mods.map((m, i) => l[i] && !plainly(wants(P, l[i]), l[i]) ? { ...nameless(m), want: i } : l[i]?.min != null && S.values(m.text)[0] !== l[i].min ? exact(P, l[i], m) : m) }; r.example = false; r.step = written(id).steps[0].id; /* the drawn example may have started further on */ r.hand = r.guess = true; /* until it is pasted, its numbers are guesses */ r.last = null; onward(r, id); }
 function onward(r, id) { if (r.hand) { const n = r.item.mods.findIndex(m => m.unknown); if (n >= 0) r.fill = n; else { r.hand = false; settle(guide(id), r); } } save(r, id); }
 function pasted(id, text) { const r = run(id), g = id === "bench" ? null : guide(id), found = S.read(text, index.bases); if (found.problem) return toast(found.problem); const P = lines(found.base); if (!P) { pasting = text; pools[found.base.pool] && setTimeout(() => pasted(id, text), 300); return; }
   const item = S.read(text, index.bases, P).item; pasting = false;
   if (!g) { runs.bench = fresh(item); save(runs.bench, "bench"); return toast(`Read: ${title(item)}`); }
-  if (r && r.item.rarity === "rare" && item.rarity !== "rare") { snap(r); const { stack, tries } = r; delete runs[keyOf(id)]; const x = begin(id, item); Object.assign(x, { stack, tries: (tries || 0) + 1, text, last: { said: `Next item: ${title(item)}.` } }); return save(x, id); } // a new base after a finished one
-  const now = r || begin(id, item); if (r) snap(r); now.text = text; const old = now.item; if (item.base !== g.base && baseOf(g.base).pool !== item.pool) return toast(`This craft is for a ${g.base}, and that is a ${item.base}.`);
-  if (r && !r.end && S.stepOf(g, r.step)?.use !== "Reveal" && !r.example && !(r.guess ? item.mods.length === old.mods.length && item.runes.length === old.runes.length : S.same(old, item))) now.spent += total(pay(r, S.stepOf(g, r.step)));
-  const f = S.find(g, item, r && !r.example && !r.guess ? old : null, r?.step); now.item = item; now.example = now.guess = false; now.end = null; now.hand = false; now.pick = now.offer = now.fill = null;
-  if (f && S.stepOf(g, f.to)) { now.step = f.to; now.last = null; settle(g, now); now.last = { said: `Read: ${title(item)}.`, say: now.end ? "" : f.say || `You are at “${S.stepOf(g, now.step).title}”.` }; }
-  else if (f) { now.end = { how: f.to, say: f.say || "" }; now.last = { said: `Read: ${title(item)}.` }; } else now.last = { said: `Read: ${title(item)}.`, say: "It doesn’t fit any step of this craft. Pick the step you are on, or stop here.", bad: true };
+  if (r && (r.end?.how === "new" || r.item.rarity === "rare" && item.rarity !== "rare")) { snap(r); const { stack, tries } = r, spent = r.end?.how === "new" ? r.spent : 0; delete runs[keyOf(id)]; const x = begin(id, item); Object.assign(x, { stack, spent, tries: (tries || 0) + 1, text, ...known(item), last: { said: `Next item: ${title(item)}.` } }); return save(x, id); } // a new base after a finished one
+  const now = r || begin(id, item); if (r) snap(r); const old = now.item, was = now.step, kinds = new Set(old.mods.map(m => S.norm(m.text))), lit = r && S.stepOf(g, was)?.use === "Reveal" ? item.mods.filter(m => m.made === "abyss") : item.mods.filter(m => !kinds.has(S.norm(m.text)) && !old.mods.some(o => o.unknown && o.side === m.side)), got = r && lit.length === 1 ? flat(lit[0].text) : ""; if (item.base !== g.base && baseOf(g.base).pool !== item.pool) return toast(`This craft is for a ${g.base}, and that is a ${item.base}.`); Object.assign(now, { text, price: null }, known(item));
+  const f = S.find(g, item, r && !r.example && !r.guess ? old : null, r?.step); if (r && !r.end && !(f?.to === was && !f.came.length) && S.stepOf(g, r.step)?.use !== "Reveal" && !r.example && !(r.guess ? item.mods.length === old.mods.length && item.runes.length === old.runes.length : S.same(old, item))) now.spent += total(pay(r, S.stepOf(g, r.step)));
+  now.item = item; now.example = now.guess = false; now.end = null; now.hand = false; now.pick = now.offer = now.fill = null;
+  if (f && S.stepOf(g, f.to)) { now.step = f.to; now.last = null; settle(g, now); now.last = { from: was, to: now.step, got, said: `Read: ${title(item)}.`, say: now.end ? "" : f.say || `You are at “${S.stepOf(g, now.step).title}”.` }; }
+  else if (f) { now.end = { how: f.to, say: f.say || "" }; now.last = { from: was, to: f.to, got, said: `Read: ${title(item)}.`, say: f.say || "" }; } else now.last = { said: `Read: ${title(item)}.`, say: "It doesn’t fit any step of this craft. Pick the step you are on, or stop here.", bad: true };
   save(now, id); }
+// What was really read from an item: its name when it has one of its own, and its lines.
+const known = item => ({ named: item.rarity === "rare" ? item.name || "" : "", sure: item.mods.filter(m => !m.hidden).map(m => m.text) });
 const title = i => [i.name || i.base, i.name ? i.base : "", S.damage(i) ? `${S.damage(i)} damage` : ""].filter(Boolean).join(", ");
 
 // --- words for what a walkthrough asks ---
@@ -160,15 +170,15 @@ const option = (m, v, more = "") => ({ v, text: flat(m.range || m.text), more: [
 
 // The rune that a full item loses to this step's.
 const over = (r, s) => { const x = (r.item.runes || []).find(x => x.name !== s.use); return x ? x.name || flat(x.text) : ""; };
-function clicks(P, r, s) { const a = act(r, s), o = s.use === "Reveal" ? null : S.odds(P, r.item, a), gone = o?.gone || [], only = gone.length === 1 && gone[0][1] > 0.999 ? gone[0][0] : null, l = [], strong = t => `<strong>${esc(t)}</strong>`, k = S.kindOf(s.use, P).type;
+function clicks(P, r, s, of = 1) { const a = act(r, s), o = s.use === "Reveal" ? null : S.odds(P, r.item, a), gone = o?.gone || [], only = gone.length === 1 && gone[0][1] > 0.999 ? gone[0][0] : null, l = [], strong = t => `<strong>${esc(t)}</strong>`, k = S.kindOf(s.use, P).type;
   (s.omens || []).filter(x => !/Echoes/.test(x) || s.use !== "Reveal").forEach(x => l.push(`Switch on ${strong(x)}`)); const n = a.times || s.count || 1;
   Object.entries(a.also || s.also || {}).forEach(([x, c]) => l.push(/Artificer/.test(x) ? `Add ${c === 1 ? "a socket" : `${c} sockets`} with ${strong(x)}` : `Use ${c} × ${strong(x)}`));
   if (s.use === "Reveal") l.push("Take it to the <strong>Well of Souls</strong>", "Compare the three lines with what this step wants");
-  else if (k === "forge" || k === "blood") l.push(`Mark ${a.marks.length ? a.marks.map(i => strong(flat(r.item.mods[i].text))).join(" and ") : "the line"} with ${a.marks.length > 1 ? `${a.marks.length} × ` : ""}${strong(s.use)}`, "Reforge once");
+  else if (k === "forge" || k === "blood") l.push(`Mark ${of > 1 ? "the line named at each item" : a.marks.length ? a.marks.map(i => strong(flat(r.item.mods[i].text))).join(" and ") : "the line"} with ${a.marks.length > 1 ? `${a.marks.length} × ` : ""}${strong(s.use)}`, "Reforge once");
   else if (k === "rune") l.push(`Put ${n === 1 ? "" : n + " × "}${strong(s.use)} ${a.over ? `over ${over(r, s) ? strong(over(r, s)) : "one of the runes"}` : "in"}`);
-  else { if (only || gone.length > 1) l.push(`Hover ${strong(s.use)} over it. ${only ? `The line that goes is ${strong(flat(only.text))}` : `One of ${gone.length} lines goes`}`); l.push(`${only || gone.length > 1 ? "Click" : `Use ${n === 1 ? "one" : n} ${strong(s.use)}`}${k === "crafted" && P.essences[s.use] ? `. It adds ${P.essences[s.use].map(i => esc(flat(P.mods[i].text))).join(" or ")}` : ""}`); }
+  else { if (only || gone.length > 1) l.push(`Hover ${strong(s.use)} over it. ${only ? of > 1 ? "The line that goes is named at each item" : `The line that goes is ${strong(flat(only.text))}` : `One of ${gone.length} lines goes`}`); l.push(`${only || gone.length > 1 ? "Click" : `Use ${n === 1 ? "one" : n} ${strong(s.use)}`}${k === "crafted" && P.essences[s.use] ? `. It adds ${P.essences[s.use].map(i => esc(flat(P.mods[i].text))).join(" or ")}` : ""}`); }
   const names = [...new Set(S.names(s, a))], c = S.names(s, a);
-  return `<div class="do"><ol>${l.map(x => `<li>${x}</li>`).join("")}</ol>${names.length ? `<div class="row">${names.map(x => button("copy", `Copy ${esc(x)}`, `data-v="${esc(x)}"`, "pc")).join("")}<b class="end">${blind(c) ? "Price not known" : `${div(total(c))} a try`}</b></div>` : ""}</div>`; }
+  return `<div class="do">${of > 1 ? "<p><strong>On each:</strong></p>" : ""}<ol>${l.map(x => `<li>${x}</li>`).join("")}</ol>${names.length ? `<div class="row">${names.map(x => button("copy", `Copy ${esc(x)}`, `data-v="${esc(x)}"`, "pc")).join("")}<b class="end">${blind(c) ? "Price not known" : `${div(total(c))} ${of > 1 ? `each, ${div(of * total(c))} for ${of === 2 ? "both" : `all ${of}`}` : "a try"}`}</b></div>` : ""}</div>`; }
 
 function stepBox(P, g, r, id, real, { line = "", proof = "" } = {}) { const s = S.stepOf(g, r.step), pick = real ? r.pick || sole(P, g, r, s) : null, a = act(r, s), no = S.why(P, r.item, a), n = g.steps.indexOf(s), out = [], round = (r.seen[s.id] || 0) + 1;
   out.push(`<header><span class="nr">${s.id === r.extra?.id ? "+" : n + 1}</span><h3>${esc(s.title)}</h3></header>${round > 1 ? `<p class="dim">Time ${round} on this step</p>` : ""}${clicks(P, r, s)}`);
@@ -254,20 +264,21 @@ const manyBox = id => { if (many?.id !== id) return `<section class="card many">
 const none = () => `<div class="empty"><p><strong>The simulator’s data isn’t here yet.</strong></p><p>Run <code>python tools/craft_sim.py build</code> once in the toolkit. It writes what every base can roll into your private folder.</p>${button("reload", "Look again")}</div>`;
 const pasteBox = (label, act_) => `<div class="card ask-item"><label for="cp-paste-item"><strong>${label}</strong></label><p class="dim">Hover the item in the game and press Ctrl+Alt+C, or Ctrl+C.</p><textarea id="cp-paste-item" rows="4" placeholder="Item Class: …"></textarea><div class="row">${button(act_, "Read it", "", "main")}${act_ === "read" ? button("paste", "Close") : ""}</div></div>`;
 /* What a craft's page needs of the item being made: the pieces of the guided run, each as text for the page. stage({ odd, proof }) is the open step. */
-function live(id) { const g = guide(id), base = g && baseOf(g.base), P = base && lines(base); if (!P || !g.steps.length) return null;
+function live(id) { const x = single(id); return x && batch.on(id) ? batch.live(id, x) : x; }
+function single(id) { const g = guide(id), base = g && baseOf(g.base), P = base && lines(base); if (!P || !g.steps.length) return null;
   const real = modeOf(id) === "real", r = run(id) || begin(id), s = r.end ? null : S.stepOf(g, r.step) || g.steps[0], a = s && act(r, s), goes = !s || S.why(P, r.item, a) ? [] : S.odds(P, r.item, a).gone.concat(a.marks.map(i => [r.item.mods[i], 1]));
   const f = r.fill != null ? r.item.mods[r.fill] : null, first = new Set(f?.want != null ? wants(P, written(id).start.mods[f.want]).map(m => m.id) : []), can = f ? S.free(P, { ...r.item, mods: r.item.mods.filter(m => m !== f) }, f.side).sort((x, y) => first.has(y.id) - first.has(x.id) || (first.has(x.id) ? y.level - x.level : y.w - x.w)) : [], fillBox = f ? `${f.unknown ? `<h3>${r.hand ? "Which line does yours have?" : "Which line do you have?"}</h3>` : `<h3>Change this line</h3><label class="find">Type its real numbers<input id="cp-line" value="${esc(flat(f.text))}"></label>${button("reword", "Save the line", "", "main")}<h3>Or pick another line</h3>`}${chooser("Type to find it", can.map(m => option(m, m.id + "/" + m.src)), "filled", first.size || 8, { sides: [f.side], list: everyLine(P, [f.side], can), doing: "filled" })}${button("unfill", r.hand ? "Go on without it" : "Back to the step")}` : "";
   const lands = s && !goes.length && !S.why(P, r.item, a) ? S.odds(P, r.item, a).sides : {}, asks = real && r.example && !r.uses && !r.end;
   const said = r.last && !r.end ? `<p class="last ${r.last.bad ? "bad" : ""}" role="status">${esc(r.last.said)} ${r.last.say ? `<strong>${esc(r.last.say)}</strong>` : ""}</p>` : "";
   return { g, P, r, s, real, asks, no: s ? S.why(P, r.item, a) : "", began: !!r.uses, tools: `<div class="seg" role="group" aria-label="What you work on">${[["real", "My item"], ["practice", "Practice"]].map(([v, t]) => `<button type="button" data-sim="mode" data-v="${v}" aria-pressed="${modeOf(id) === v}">${t}</button>`).join("")}</div>${button("paste", "Paste item")}${button("restart", "Start over")}${button("to-bench", "Try it freely on the bench")}${id.startsWith("own-") ? `<a class="btn" href="${to("own", id)}">Change the steps</a>` : ""}`,
-    stage: more => `<div class="stage card">${real ? "" : `<p class="last">Practice. Nothing here touches your own item. ${button("mode", "Back to my item", 'data-v="real"')}</p>`}${said}${r.example && real && !asks ? `<div class="alert old"><p><strong>The item shown isn’t yours yet.</strong> <span class="pc">Copy yours in the game and press Ctrl+V here, or tap</span><span class="touch">Tap</span> each line that differs.</p></div>` : ""}${pasting !== false ? pasteBox("Paste your item", "read") : ""}${asks ? askBox(g) : fillBox || (r.end ? endBox(g, r, id, real, P) : stepBox(P, g, r, id, real, more))}${r.stack?.length && (f || !r.end && !r.pick) ? button("undo", "Undo") : ""}</div>`,
+    stage: (more, head = "") => `<div class="stage card">${head}${real ? "" : `<p class="last">Practice. Nothing here touches your own item. ${button("mode", "Back to my item", 'data-v="real"')}</p>`}${said}${r.example && real && !asks ? `<div class="alert old"><p><strong>The item shown isn’t yours yet.</strong> <span class="pc">Copy yours in the game and press Ctrl+V here, or tap</span><span class="touch">Tap</span> each line that differs.</p></div>` : ""}${pasting !== false ? pasteBox("Paste your item", "read") : ""}${asks ? askBox(g, tries(id)) : fillBox || (r.end ? endBox(g, r, id, real, P) : stepBox(P, g, r, id, real, more))}${r.stack?.length && (f || !r.end && !r.pick) ? button("undo", "Undo") : ""}</div>`,
     aside: asks ? "" : card(P, r, goes, { edit: real, lands: lands.prefix > 0.999 ? "prefix" : lands.suffix > 0.999 ? "suffix" : "" }) + (real ? '<p class="dim">A line is wrong or has other numbers? Tap it.</p>' : "") + (r.uses || g.budget ? spentBar(r, g.budget) : ""), below: map(written(id), r) + manyBox(id), pool: poolTable(P, r) }; }
 // The start of a craft on the owner's own item: what the app draws stands in for nothing here.
-const askBox = g => `<h2>Show me your ${esc(g.base)}</h2><p class="pc">Hover it in the game, press Ctrl+C, then Ctrl+V here. The steps and odds then fit your item.</p><p class="touch">Tap the lines it has. The steps and odds then fit your item.</p>${pasting !== false ? "" : button("paste", "Ctrl+C the item, then Ctrl+V here", "", "main big pc")}${button("by-hand", "Enter it by hand", "", "pc")}${button("by-hand", "Pick its lines", "", "main big touch")}`;
+const askBox = (g, count) => `<h2>Show me your ${esc(g.base)}</h2><p class="pc">Hover it in the game, press Ctrl+C, then Ctrl+V here. The steps and odds then fit your item.</p><p class="touch">Tap the lines it has. The steps and odds then fit your item.</p>${count ? "<p>You don’t need to enter every try. Count them with + at the top, and show only the ones that hit.</p>" : ""}${pasting !== false ? "" : button("paste", "Ctrl+C the item, then Ctrl+V here", "", "main big pc")}${button("by-hand", "Enter it by hand", "", "pc")}${button("by-hand", "Pick its lines", "", "main big touch")}`;
 // Where the owner's real item is, for the to-do: nothing before the first use.
 // The real item that is finished and not listed yet: what was copied of it, and a start on the next one with the way back.
-function finished(id) { const r = modeOf(id) === "real" && guide(id) ? run(id) : null; if (!r?.end || r.end.how === "new") return null; return { text: r.example ? "" : r.text || "", next() { const x = begin(id); x.tries = (r.tries || 0) + 1; save(x, id); return () => { runs[keyOf(id)] = r; save(r, id); }; } }; }
-function progress(id) { const g = written(id), w = walks()["run-" + id]; if (!g || !w?.item || !w.uses) return null; if (w.extra && w.step === w.extra.id && !w.end) return { n: g.steps.length, title: w.extra.title, of: g.steps.length, spent: w.spent }; const n = g.steps.findIndex(s => s.id === w.step) + 1; return w.end ? { end: w.end.how, of: g.steps.length, spent: w.spent } : n ? { n, title: g.steps[n - 1].title, of: g.steps.length, spent: w.spent } : null; }
+function finished(id) { const r = modeOf(id) === "real" && guide(id) ? run(id) : null; if (!r?.end || r.end.how === "new") return null; return { text: r.example ? "" : r.text || "", next() { const x = begin(id); x.tries = (r.tries || 0) + 1; save(x, id); const k = batch.slot(id); return () => batch.as(id, k, () => save(r, id)); } }; }
+const progress = id => index && written(id) ? batch.progress(id) : null;
 
 const fresh = item => ({ id: "bench", item, moves: [], spent: 0, uses: 0, stack: [], act: { use: "", omens: [], marks: [] }, last: null });
 const ORBS = ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Chaos Orb", "Orb of Annulment", "Orb of Alchemy", "Fracturing Orb", "Divine Orb"];
@@ -326,7 +337,8 @@ function enter(parts) { const [at, id, mode] = parts; route = parts; sheet = "";
 
 // --- what is pressed ---
 const here = () => route[0] === "bench" ? "bench" : route[1];
-function press(e) { const b = e.target.closest("[data-sim]"); if (!b) return; const { sim: a, v, n } = b.dataset, id = here(), r = index && id && route[0] !== "own" ? run(id) : null, bench = id === "bench";
+function press(e) { const b = e.target.closest("[data-sim]"), id = here(); if (!b) return; index && id && route[0] === "recipe" && batch.on(id) ? batch.press(id, { ...b.dataset }) : pressed(id, b.dataset); }
+function pressed(id, { sim: a, v, n }) { const r = index && id && route[0] !== "own" ? run(id) : null, bench = id === "bench";
   if (id !== "bench" && r && !r.pick && !r.end && r.fill == null && modeOf(id) === "real" && ["went", "came", "other", "as-typed", "skip-line"].includes(a)) r.pick = sole(lines(baseOf(r.item.base)), guide(id), r, S.stepOf(guide(id), r.step));
   const did = { past: () => skip(id), finish: () => { snap(r); r.pick = r.offer = r.fill = null; r.last = null; r.end = { how: "done", say: "" }; save(r, id); }, reload: () => { asked = false; trouble = ""; draw(); load(); }, copy: () => copy(v, `Copied “${v}”`), paste: () => { pasting = pasting === false ? "" : false; draw(); if (pasting !== false) $("paste-item")?.focus(); }, read: () => pasted(id, $("paste-item").value), find: () => findCrafts($("paste-item").value), undo: () => r.pick ? (r.pick = null, save(r, id)) : back(id),
     restart: () => { const k = keyOf(v || id), was = runs[k]; delete runs[k]; keep.set("run-" + k, null); if ((v || id) === "bench") return draw(); const x = begin(v || id); if (x) { save(x, v || id); if (was?.uses) toast("Started over", () => { runs[k] = was; save(was, v || id); }); } },
@@ -349,8 +361,8 @@ function typed(e) { const t = e.target, own = t.dataset.own; if (own && editing)
     if (own === "tier") { const c = s.next[0].if.last; if (+v) c.tier = +v; else delete c.tier; } if (own === "line") { const [side, is] = [v.slice(0, 6), v.slice(7)]; s.next[0].if.last = { side, is, ...(s.next[0].if.last.tier ? { tier: s.next[0].if.last.tier } : {}) }; if (s.use === "Reveal") s.take = [s.next[0].if.last]; } return; }
   const k = { "cp-finding": () => finding = t.value, "cp-pool-q": () => pool.q = t.value, "cp-tray-q": () => tray.q = t.value, "cp-pool-src": () => pool.src = t.value, "cp-pool-now": () => pool.now = t.checked }[t.id]; if (k) { k(); draw(); } else if (t.id === "cp-base") pick.base = t.value; else if (t.id === "cp-ilvl") pick.ilvl = t.value; }
 // A copied item can be pasted anywhere on a craft's page or the bench, not only in the box.
-function dropped(e, el) { const t = e.clipboardData?.getData("text"), id = here(); if (!t || !/^Item Class:/m.test(t) || !el.offsetParent || !index || !(id === "bench" || route[0] === "recipe" && guide(id)?.steps.length) || (e.target.closest?.("input, textarea") && e.target.id !== "cp-paste-item")) return; e.preventDefault(); if (id !== "bench") keep.set("sim-mode-" + id, "real"); pasted(id, t); }
-const on = el => { document.addEventListener("paste", e => dropped(e, el)); el.addEventListener("click", press); el.addEventListener("input", typed); el.addEventListener("toggle", e => { const k = e.target.dataset?.line; if (!k || openLines.has(k) === e.target.open) return; e.target.open ? openLines.add(k) : openLines.delete(k); draw(); }, true); };
+function dropped(e, el) { const t = e.clipboardData?.getData("text"), id = here(); if (!t || !/^Item Class:/m.test(t) || !el.offsetParent || !index || !(id === "bench" || route[0] === "recipe" && guide(id)?.steps.length) || (e.target.closest?.("input, textarea") && e.target.id !== "cp-paste-item")) return; e.preventDefault(); if (id !== "bench") keep.set("sim-mode-" + id, "real"); id !== "bench" && batch.on(id) ? batch.pasted(id, t) : pasted(id, t); }
+const on = el => { document.addEventListener("paste", e => dropped(e, el)); el.addEventListener("click", press); el.addEventListener("input", typed); el.addEventListener("change", e => batch.change(e, here())); el.addEventListener("toggle", e => { const k = e.target.dataset?.line; if (!k || openLines.has(k) === e.target.open) return; e.target.open ? openLines.add(k) : openLines.delete(k); draw(); }, true); };
 const titleOf = ([at, id]) => at === "recipe" ? nameOf(id) : at === "own" ? "Your craft" : "Bench";
 /* What an item of this craft lists for, where that goes by its lines: the walkthrough's `sells`, each [{ if, row, price }] a condition, the start of a row of
    the craft's price table and a pattern for the price in it. Nothing at all when a price can't be found, so that a changed table never gives a wrong sum. */
@@ -360,5 +372,5 @@ function sellsOf(id, g) { const p = craft(id)?.prices, at = p?.head.findIndex(h 
 const others = () => index ? Object.entries(all()).filter(([id]) => !craft(id)) : []; // the guides that no craft of the list goes with
 // What the recipe page needs of a walkthrough: its data once it is here, prices, and the words used above.
 function parts(id) { const g = written(id), base = g && baseOf(g.base); if (!base || !g.steps.length) return null; const P = lines(base); return { id, g, base, P, trouble: P ? "" : trouble, price: cost, basePrice: g.start?.worth ?? baseCost(id), table: table(id, g), sells: sellsOf(id, g), stamp: index.made || index.prices?.at || "" }; }
-return { parts, live, progress, finished, others, words, pct, tag, cost, view, on, enter, title: titleOf, guide, load, here: () => !!index, failed: () => trouble === "failed" || trouble === "none", search: () => others().map(([id, g]) => ({ title: nameOf(id), sub: g.later ? "Saved for later" : "Your own craft", parts: ["crafts", "recipe", id] })) };
+return { parts, live, progress, finished, sold: batch.sold, gone: batch.gone, others, words, pct, tag, cost, view, on, enter, title: titleOf, guide, load, here: () => !!index, failed: () => trouble === "failed" || trouble === "none", search: () => others().map(([id, g]) => ({ title: nameOf(id), sub: g.later ? "Saved for later" : "Your own craft", parts: ["crafts", "recipe", id] })) };
 };

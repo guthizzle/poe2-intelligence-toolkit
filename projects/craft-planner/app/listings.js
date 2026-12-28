@@ -133,10 +133,11 @@ function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, sa
     drafts.paste = ""; draw(); if ($("paste")) $("paste").value = "";
     if (!last) return toast(there ? "That one is already on the page." : "Nothing to add.");
     const [key, before, f] = last; parts.length > 1 ? toast(`${parts.length - there} items added`) : toast(`${f.name} ${f.state === "listed" ? `is on sale at ${short(f.price)}` : "is waiting for a price"}`, () => save(key, before)); }
-  function result(c, { what, amount, unit, text }, back = () => {}, more = "") { const at = now(), id = "r" + Date.now().toString(36), price = amount ? { amount: +amount, unit, text: `${amount} ${unit}` } : null;
+  function result(c, { what, amount, unit, text }, back = () => {}, more = "") { const at = now(), id = "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), price = amount ? { amount: +amount, unit, text: `${amount} ${unit}` } : null;
     const doc = { name: c.name, base: c.buy?.[0]?.search?.item || "", ilvl: 0, text: "", cls: kind(c), mods: what ? [what] : [], craft: true, from: c.id, result: true, state: price ? "listed" : "waiting", price, first: at, seen: at, marked: at, count: 1, prices: price ? [{ at, text: price.text }] : [], past: [] };
     const read = text ? Listing.read(text) : null, key = read?.text ? read.key : id, had = state().items[key], { key: _, price: __, ...own } = read || {}; // a copied item is listed as itself, so that the next check finds it
-    save(key, read?.text ? { ...doc, ...own, result: false } : doc); toast((price ? `On your listings at ${short(price)}` : "On your listings, waiting for a price") + more, () => { save(key, had ? structuredClone(had) : { ...doc, ...(read?.text ? own : {}), state: "gone" }); back(); }); }
+    save(key, read?.text ? { ...doc, ...own, result: false } : doc); const off = () => { save(key, had ? structuredClone(had) : { ...doc, ...(read?.text ? own : {}), state: "gone" }); back?.(); };
+    if (back) toast((price ? `On your listings at ${short(price)}` : "On your listings, waiting for a price") + more, off); return off; } // back: nothing for one of several, which says it for all of them
 
   const on = el => {
   el.addEventListener("click", e => { const b = e.target.closest("[data-sale]"); if (!b) return; const act = b.dataset.sale, all = rows(), r = all.find(x => x.id === b.dataset.id);

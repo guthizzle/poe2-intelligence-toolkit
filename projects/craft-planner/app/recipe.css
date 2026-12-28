@@ -24,7 +24,7 @@
   & .which{gap:8px 14px}
   & :is(.which,.count,.ticks) label{display:inline;font-size:16px;color:inherit}
   & .track{display:flex;flex-wrap:wrap;gap:6px}
-  & .track>*{min-width:42px;min-height:42px;padding:4px 13px;border:0;border-radius:99px;background:var(--raise);color:var(--dim);font-weight:600;display:grid;place-items:center;text-decoration:none}
+  & .track>*{min-width:42px;min-height:42px;padding:4px 13px;border:0;border-radius:99px;background:var(--raise);color:var(--dim);font-weight:600;display:flex;gap:0;align-items:center;justify-content:center;text-decoration:none}
   & .track>.was{color:var(--go)}
   & .track>[aria-current]{background:var(--go);color:var(--go-ink)}
   & .old-price{gap:10px}
