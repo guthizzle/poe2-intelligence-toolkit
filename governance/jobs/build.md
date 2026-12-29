@@ -26,7 +26,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `tree_weights.py optimise <build.xml>` | The best tree and its picture, from its own or `--from-nothing` (`--points`) | Keeps resistances, Spirit, gear needs, mana, 90% of life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--bolts`, `--on` |
 | `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`, `--points 13,26,...` | Same. `--free-res`: campaign |
 | `tree_weights.py supports <build.xml>` | Every support, every slot | One swap at a time. Judge the old one first |
-| `tree_path.py` (`reach`: a radius jewel in every socket), `tree_picture.py` | Points; picture | Not worth |
+| `tree_path.py` (`reach`: jewels), `tree_picture.py` | Points; picture | Not worth |
 | `build_numbers.py why\|slots\|compare\|table <build.xml>` | A number's sources; what items add; your numbers for all loadouts, skills | PoB only |
 | `build_settings.py`, `share_code.py` | Settings; unread lines; codes | `unread` skips gems |
 | `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | PoB only |
@@ -59,7 +59,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 - **No blocked supports**, and never drop a support for mana.
 - **Bossing** is judged against the full-juice map boss, never PoB's boss preset (decision 0012).
 - **Stages:** campaign acts 1-6, early maps, midgame, endgame, super high investment. Levelling trees only add, with at
-  most one full respec or what `--respec "65=<passive>"` names in every stage tool, and take a mechanic once the build can use it. Campaign gear is a twink set
+  most one full respec (`--respec "65=<passive>"` plans less), and take a mechanic once the build can use it. Campaign gear is a twink set
   unless asked for a league start.
 - **Build feel:** say the mapping buttons of every loadout. `build_check.py` wants a reason for each beside the main skill.
   Life, mana (giga boss), numbers and passives never need a flask pressed. Lavianga's isn't.

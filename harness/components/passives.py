@@ -4,6 +4,8 @@ Worked out by tools/tree_path.py from the pinned Path of Building tree. It opens
 """
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
+
 from harness.components.fights import BUILD, EXAMPLE, LOADOUT, file_of, schema
 from harness.core import HARD_CAP, Answer, Problem, Tool, next_call, source, tracked_version
 
@@ -18,10 +20,12 @@ def get_jewel_reach(build: str, loadout: str = "", radius: str = "small", around
         b = tp.Build(str(file), tree["nodes"], loadout or None)
     except SystemExit as e:   # that is how the command says it
         raise Problem("invalid", str(e)) from None
+    except ET.ParseError:
+        raise Problem("invalid", f"{file.name} is no Path of Building file.") from None
     rows = tp.jewel_reach(tree, b.main, b.start, radius, around_keystones)
     return Answer({"build": file.name, "radius": radius, "around": "keystones" if around_keystones else "sockets", "total": len(rows), "reach": rows[offset:]},
                   [source("Path of Building's passive tree", "data", file.name, tracked_version(), "calculated")], cut="reach", budget=HARD_CAP,
-                  page=lambda kept: next_call("get_jewel_reach", build=build, loadout=loadout, radius=radius, around_keystones=around_keystones, offset=offset + kept))
+                  page=lambda kept: next_call("get_jewel_reach", build=build, **({"loadout": loadout} if loadout else {}), radius=radius, around_keystones=around_keystones, offset=offset + kept))
 
 
 TOOLS = [
