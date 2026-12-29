@@ -77,8 +77,8 @@ PROOF: dict[str, dict[str, tuple[str, ...]]] = {
               "exchange_feed.py": ("now",), "flips.py": (), "ask.py": ("get_market_history", "get_item_value"), "my_listings.py": ("show", "now", "item"),
               "trade_link.py": (), "trade_service.py": ("result",)},
     "research": {"find.py": (), "check.py": (), "ask.py": (), "mechanic.py": (), "hideout.py": ("check", "show", "layouts"), "skill_test.py": (),
-                 "build_numbers.py": ("why", "slots", "compare", "table"), "top_gear.py": ("items", "lines", "rank"), "wearers.py": ()},
-    "tool": {"tests/run.py": (), "check.py": (), "ask.py": ()},
+                 "blind_pick.py": ("show", "score"), "build_numbers.py": ("why", "slots", "compare", "table"), "top_gear.py": ("items", "lines", "rank"), "wearers.py": ()},
+    "tool": {"tests/run.py": (), "check.py": (), "ask.py": (), "blind_pick.py": ("show", "score")},
 }
 FINISH = {"build": "\"<file.xml>\"", "craft": "\"<result in a line>\" --run \"<command>\"", "price": "\"<result in a line>\" --run \"<command>\"",
           "research": "\"<result in a line>\" --run \"<command>\"", "tool": "\"<what changed>\" --run 'tests/run.py --suite \"<suite>\"'"}

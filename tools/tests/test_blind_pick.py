@@ -170,6 +170,20 @@ class Picked(Folder):
         with self.assertRaisesRegex(SystemExit, "picked already"):
             bp.pick(row["id"], "start", "changed my mind", "sure", "nothing")
 
+    def test_a_wrong_fault_is_taken_back_and_the_pick_stays(self):
+        row, old = self.packed()
+        with self.assertRaisesRegex(SystemExit, "isn't picked yet"):
+            bp.amend(row["id"], f"{old} idle", "it works")
+        bp.pick(row["id"], old, "tougher", "likely", "nothing", [f"{old} idle: Cheap Spells", f"{old} idle: Old Gem"])
+        with self.assertRaisesRegex(SystemExit, "fits 2 faults.*Cheap Spells"):
+            bp.amend(row["id"], f"{old} idle", "it works")
+        bp.amend(row["id"], f"{old} idle: cheap", "it lowers three costs")
+        text = bp.sheet(bp.read(row["id"]))
+        self.assertRegex(text, r"idle \(taken back\): Cheap Spells \(taken back \d{4}-\d\d-\d\d, was by judge: it lowers three costs\)")
+        self.assertEqual(bp.read(row["id"])["pick"], old)
+        self.assertRegex(bp.score("tool"), r"idle \| 0 \| 1 ")
+        self.assertEqual(records.lost(), [])
+
     def test_a_wrong_answer_opens_nothing(self):
         row, old = self.packed()
         for choice, faults in (("Z", []), (old, ["A nonsense: x"]), (old, ["no colon"])):
