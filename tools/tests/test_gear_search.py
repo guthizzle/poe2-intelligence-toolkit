@@ -178,12 +178,13 @@ class Whole(unittest.TestCase):
         return {t: re.split(r"\n\d+\. ", out.getvalue().split(t + "\n", 1)[1])[0] for t in texts}
 
     def test_groups_buffs_and_typed_lines(self):
-        texts = ["socket: Despair in Blasphemy", "skill: +Spark again, Magnified Area II", "skill: +Spark", "buff: Satiated x10", "buff: Satiated x11", "buff: Onslaught", "custom: +100% more Damage",
+        texts = ["socket: Despair in Blasphemy", "skill: +Spark again, Magnified Area II", "skill: +Spark", "skill: +Fireball", "buff: Satiated x10", "buff: Satiated x11", "buff: Onslaught", "custom: +100% more Damage",
                  "custom: +wibble", "custom: -nothing", "item: Charm 1 = Silver Charm", "item: Weapon 1 = Windripper; skill: +Lightning Arrow; gem: +Magnified Area II on Perfect Squall", "passive: -Raw Power"]
         got = self.variants(self.build, *texts, more=["--loadout", NAME])
         self.assertNotIn("can't", got[texts[0]])
         self.assertNotIn("can't", got[texts[1]])
         self.assertIn('"skill: +Spark again, SUPPORT, ..."', got["skill: +Spark"])
+        self.assertRegex(got["skill: +Fireball"], r"Fireball by itself: [\d,]+ a hit on average, .*uses a second, .*Mana a use")
         self.assertIn("Gain 20% of Damage as Extra Physical Damage; 10% increased maximum Life", got["buff: Satiated x10"])
         self.assertIn("stacks to 10", got["buff: Satiated x11"])
         self.assertIn("config: buffOnslaught = true", got["buff: Onslaught"])
@@ -191,7 +192,7 @@ class Whole(unittest.TestCase):
         self.assertIn("PoB doesn't use the typed line 'wibble'", got["custom: +wibble"])
         self.assertIn("no typed line contains 'nothing'", got["custom: -nothing"])
         self.assertIn("counts as running", got["item: Charm 1 = Silver Charm"])
-        self.assertNotIn("can't", got[texts[10]], "supports go on a skill that the new item grants")
+        self.assertNotIn("can't", got[texts[11]], "supports go on a skill that the new item grants")
 
     def test_a_passive_others_hang_on_says_so(self):
         nodes, x = make_build.tree_data()["nodes"], make_build.plan_of(self.build)["loadouts"][0]
