@@ -79,7 +79,7 @@ materials: {
   "Sanguar Thread": {"family": "sanguar", "least": 0, "most": 35, "rarity": ["rare"], "fits": ["Body Armour", "Boots", "Gloves", "Helmet", "Focus", "Buckler", "CrestShield", "Targe", "TowerShield", "Belt"]},
   "Raw Bloodstone": {"family": "bloodstone", "least": 0, "rarity": ["rare"], "fits": ["Jewel"]},
   "Altered Collarbone": {"family": "other bone", "least": 0, "rarity": ["rare"], "fits": ["Amulet", "Ring", "Belt"]},
-  "Preserved Cranium": {"family": "other bone", "least": 0, "rarity": ["rare"], "fits": ["Jewel"]}
+  "Preserved Cranium": {"family": "bone", "least": 0, "rarity": ["rare"], "fits": ["Jewel"]}
 },
 omens: {
   "Omen of Sinistral Coronation": {"changes": "Regal Orb", "side": "prefix", "joins": false, "lord": null},

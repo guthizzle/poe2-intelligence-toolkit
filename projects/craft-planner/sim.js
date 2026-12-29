@@ -19,7 +19,8 @@ const on = (item, side) => item.mods.filter(m => m.side === side);
 const ROOMY = "Serle's Triumph"; // the rune that gives a rare one more suffix
 // Some bases allow more or fewer lines of a side ("+1 Prefix Modifier allowed"), counted from what the rarity allows (keyword/changes-to-allowed-modifier-count).
 const ALLOWS = new Map(), allows = (item, side) => { const l = item.implicits; if (!l?.length || item.rarity === "normal") return 0; let a = ALLOWS.get(l); if (!a) { a = { prefix: 0, suffix: 0 }; for (const [, n, s] of l.join("\n").matchAll(/([+-]\d+) (Prefix|Suffix) Modifiers? allowed/g)) a[s.toLowerCase()] += +n; ALLOWS.set(l, a); } return a[side]; };
-const open = (item, side) => on(item, side).length < room(item) + allows(item, side) + (side === "suffix" && item.rarity === "rare" && (item.runes || []).some(r => r.name === ROOMY) ? 1 : 0);
+const GRANTS = { prefix: /^\+1 Prefix Modifier allowed$/, suffix: /^\+1 Suffix Modifier allowed$/ }, granted = (item, side) => item.kind === "Jewel" && item.rarity !== "normal" ? item.mods.filter(m => GRANTS[side].test(m.text)).length : 0; // Potent Liquid Contempt
+const open = (item, side) => on(item, side).length < room(item) + allows(item, side) + granted(item, side) + (side === "suffix" && item.rarity === "rare" && (item.runes || []).some(r => r.name === ROOMY) ? 1 : 0);
 
 // --- what each material is ---
 const family = f => MATERIALS.filter(([, m]) => m.family === f), ofFamily = (f, get) => Object.fromEntries(family(f).map(([n, m]) => [n, get(m)]));
@@ -31,23 +32,23 @@ const TOGETHER = new Set(OMENS.filter(([, o]) => o.joins && !o.lord).map(([n]) =
 const LORDS = Object.fromEntries(OMENS.filter(([, o]) => o.lord).map(([n, o]) => [n, o.lord]));
 const FORGE = ofFamily("forge", m => [new Set(m.fits), m.least]), BLOOD = ofFamily("blood", m => new Set(m.fits)), PARTS = Object.fromEntries(family("bone").map(([n, m]) => [n.split(" ").at(-1), k => m.fits.includes(k)]));
 const forgeFits = (name, kind) => FORGE[name][0].has(kind);
-const REPLACES = /^Perfect Essence|Alloy$|Essence of (the )?(Hysteria|Delirium|Horror|Insanity|Abyss|Breach)$/;
+const LIQUID = /^((Diluted|Concentrated|Potent) )?Liquid \w+$/, REPLACES = /^Perfect Essence|Alloy$|Essence of (the )?(Hysteria|Delirium|Horror|Insanity|Abyss|Breach)$/;
 
 function kindOf(name, P) {
   const grade = /^(Greater|Perfect) /.exec(name)?.[1] || "", orb = grade ? name.slice(grade.length + 1) : name;
   if (RARITY[orb] && (!grade || FLOORS[orb])) return { type: orb, orb: true, floor: grade ? FLOORS[orb][grade === "Greater" ? 0 : 1] : 0 };
   if (FORGE[name]) return { type: "forge", floor: FORGE[name][1] };
   if (BLOOD[name]) return { type: "blood" };
-  const bone = /^(Gnawed|Preserved|Ancient) (Jawbone|Rib|Collarbone)$/.exec(name);
+  const bone = /^(Gnawed|Preserved|Ancient) (Jawbone|Rib|Collarbone|Cranium)$/.exec(name);
   if (bone) return { type: "bone", size: bone[1], part: bone[2], floor: RULES.materials[name].least };
-  if (P?.essences[name]) return { type: "crafted", replaces: REPLACES.test(name) };
+  if (P?.essences[name]) return { type: "crafted", replaces: REPLACES.test(name) || LIQUID.test(name), liquid: LIQUID.test(name) };
   if (/Essence|Alloy$/.test(name)) return { type: "crafted", none: true };
   if (name === "Artificer's Orb") return { type: "socket" };
   if (name === "Reveal") return { type: "reveal" };
   if (P?.runes[name]) return { type: "rune" };
   return { type: "unknown" };
 }
-const omensFor = (name, P, item) => { const k = kindOf(name, P), list = WITH[k.type] || []; return k.type === "crafted" ? k.replaces ? list : [] : k.type === "bone" && item && ARMOUR.has(item.kind) ? list.filter(o => !LORDS[o]) : list; };
+const omensFor = (name, P, item) => { const k = kindOf(name, P), list = WITH[k.type] || []; return k.type === "crafted" ? k.replaces && !k.liquid ? list : [] : k.type === "bone" && item && ARMOUR.has(item.kind) ? list.filter(o => !LORDS[o]) : list; };
 
 // --- the lists a base rolls from ---
 function prepare(file, opens = {}, shares = SHARES) { // the pool file, made quick to use
@@ -121,7 +122,7 @@ function why(P, item, act) {
     if (!k.replaces) return ""; if (replaceable(item, news, side).length) return "";
     return crafts(item) >= limit(item) ? "It already has its one crafted line. Astrid’s Creativity allows a second." : "Nothing it could replace makes room for the new line."; }
   if (k.type === "bone") { if (!PARTS[k.part](item.kind)) return `A ${k.part.toLowerCase()} doesn’t work on this kind of item.`; if (item.ilvl > (RULES.materials[act.use].most || 100)) return "A Gnawed bone stops at item level 64.";
-    if (item.mods.some(m => m.made === "abyss")) return "It already has a bone’s line. Clear that one first."; const spot = bonePlaces(item, side); return spot.length ? "" : "There is no place for the bone’s line."; }
+    if (item.mods.some(m => m.made === "abyss")) return "It already has a bone’s line. Clear that one first."; if (item.unstable) return "A second Cranium can destroy the jewel, and nobody has published how often."; const spot = bonePlaces(item, side); return spot.length ? "" : "There is no place for the bone’s line."; }
   if (k.type === "forge" || k.type === "blood") { if (k.type === "forge" ? !forgeFits(act.use, item.kind) : !BLOOD[act.use].has(item.kind)) return `${a} doesn’t work on this kind of item.`; if (item.ilvl > (RULES.materials[act.use].most || 100)) return `${a} stops at item level 64.`;
     if (k.type === "forge" && item.mods.some(m => m.locked)) return "An item with a fractured line can’t be marked."; const marks = (act.marks || []).map(i => item.mods[i]).filter(Boolean);
     if (!marks.length && (act.hold || !item.mods.some(pending))) return "Tap the lines you want to mark first."; if (k.type === "blood" && (marks.length > 1 || marks[0].side !== "suffix")) return "A Bloodvial marks one suffix."; if (marks.some(m => m.locked)) return "A fractured line can’t be marked."; }
@@ -144,10 +145,10 @@ function draws(P, item, act, rng) { // the draws of one use
     case "Orb of Annulment": return Array(has("Greater Annulment") ? 2 : 1).fill(drop(i => i.mods.filter(m => has("Light") ? m.made === "abyss" : loose(m) && (!side || m.side === side))));
     case "Fracturing Orb": return [i => i.mods.filter(m => m.made !== "abyss").map(m => [1, () => { const n = { ...m, locked: true }; return [{ ...i, mods: i.mods.map(x => x === m ? n : x) }, null, n]; }])];
     case "Divine Orb": return [change(i => ({ ...i, mods: i.mods.map(m => m.locked || !m.range ? m : { ...m, text: rolled(m.range, rng) }) }))];
-    case "crafted": { const news = P.essences[act.use].map(x => P.mods[x]), more = act.use === "Essence of the Breach" ? { locked: true } : {};
+    case "crafted": { const news = P.essences[act.use].map(x => P.mods[x]), more = ["Essence of the Breach", "Potent Liquid Contempt"].includes(act.use) ? { locked: true } : {};
       return k.replaces ? [drop(i => replaceable(i, news, side)), put(i => fitting(i, news), rng, "craft", more)] : [rarity("rare"), put(i => fitting(i, news), rng, "craft")]; }
     case "bone": { const lord = LORDS[omens.find(o => LORDS[o])], echo = has("Abyssal Echoes");
-      return [i => bonePlaces(i, side).map(([s, out]) => [1, () => { const n = { side: s, made: "abyss", hidden: true, text: "Unrevealed line", groups: [], level: null, floor: out && out === markOf(i) ? 40 : k.floor, lord, echo }; return [plus(out ? without(i, out) : i, n), out, n]; }])]; }
+      return [i => bonePlaces(i, side).map(([s, out]) => [1, () => { const n = { side: s, made: "abyss", hidden: true, text: "Unrevealed line", groups: [], level: null, floor: out && out === markOf(i) ? 40 : k.floor, lord, echo }; return [{ ...plus(out ? without(i, out) : i, n), ...(k.part === "Cranium" ? { unstable: true } : {}) }, out, n]; }])]; }
     case "forge": case "blood": { const marks = act.marks.map(i => item.mods[i]), old = k.type === "forge" ? item.mods.filter(m => pending(m) && !marks.includes(m)) : [];
       if (act.hold) return [change(i => ({ ...i, mods: i.mods.map(m => marks.includes(m) ? marked(act.use, m.side, m.text) : m) }))];
       if (old.length) return [change(i => ({ ...i, mods: i.mods.filter(m => !marks.includes(m) && !old.includes(m)) })), ...[...old.map(m => [m.side, FORGE[m.use][1]]), ...marks.map(m => [m.side, k.floor])].map(([s, floor]) => add(P, s, floor, rng, { locked: true }))];
