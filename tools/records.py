@@ -44,6 +44,7 @@ from typing import Callable, NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import paths  # noqa: E402
+import record_keys  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "schema" / "records.sql"
@@ -72,7 +73,7 @@ def same(*names: str, **renamed: str) -> dict[str, str]:
 
 
 def _notes(**fields: str) -> Callable[[dict, str], dict[str, list[tuple]]]:
-    return lambda row, save: {"note_link": [(row.get("id"), kind, str(v)) for field, kind in fields.items() for v in row.get(field) or []]}
+    return lambda row, save: {"note_link": [(row.get("id"), kind, v) for field, kind in fields.items() for v in dict.fromkeys(map(str, row.get(field) or []))]}
 
 
 def _ledger(name: str, table: str, *fields: str, more=lambda row, save: {}, shipped: str = "", **renamed: str) -> Kind:
@@ -156,15 +157,11 @@ def _whose(row: dict, save: str) -> dict:
     return {"account": row.get("account") or "main"}   # as accounts.of
 
 
-# A table of the game database -> the table here with its ids. Rows here point at those, and tools/item_links.py finds the id behind the saved words.
-KNOWN = {"item_base": "known_base", "modifier": "known_modifier"}
-
-
 def _game() -> str:
     """The game's tables and matching rules as they are now, in a few characters."""
     import item_links
-    files = db.game().execute("select file, size from built_from where file like 'data/item-%' or file like 'data/passives-%' or file like 'schema/game%' or file like 'tools/%' order by file")
-    return hashlib.sha256(repr([item_links.RULES, *files]).encode()).hexdigest()[:16]
+    files = db.game().execute("select file, size from built_from order by file")
+    return hashlib.sha256(repr([item_links.RULES, record_keys.LINKS, *files]).encode()).hexdigest()[:16]
 
 
 @functools.lru_cache(1)
@@ -177,6 +174,21 @@ def _links():
     return _links_of(_game())
 
 
+def _base_of(words: str | None) -> str | None:
+    return _links().base(words or None)[0]
+
+
+@functools.lru_cache(None)
+def _area_of_now(game: str, words: str | None) -> str | None:
+    """The area with this id or name, when it is one alone. A map without its boss has an id of its own in the log, "MapCrypt_NoBoss"."""
+    found = {i for i, in db.game().execute("select id from area where id = ?1 union select id from area where name = ?1 and not exists (select 1 from area where id = ?1)", ((words or "").removesuffix("_NoBoss"),))}
+    return found.pop() if len(found) == 1 else None
+
+
+def _area_of(words: str | None) -> str | None:
+    return _area_of_now(_game(), words)
+
+
 def _based(row: dict, save: str) -> dict:
     """The base's id behind its name."""
     return {"base_id": _links().base(row.get("base") or None)[0]}
@@ -187,6 +199,31 @@ def _listing(row: dict, save: str) -> dict:
     amount_, _, unit = (row.get("price") or "").partition(" ")
     return {"price_amount": float(amount_) if amount_ else None, "price_unit": unit or None, "unique_name": unique, "base_id": base}
 
+
+def _seen(row: dict, save: str) -> dict[str, list]:
+    stats = dict(x.partition("=")[::2] for x in (row.get("stats") or "").split())
+    return _item_lines("listing_mod", row.get("base"), row["mods"].split(" | ") if row.get("mods") else []) | {"listing_stat": [(name, float(v) if v else None) for name, v in stats.items()]}
+
+
+def _sides(row: dict, save: str) -> dict[str, list]:
+    return {"map_side_area": [{"n": n, "area": x} for n, x in enumerate((row.get("side_areas") or "").split(", "), 1) if x]}
+
+
+def _shapes(row: dict, save: str) -> dict[str, list]:
+    names = {3: ("x", "y", "radius"), 6: ("x", "y", "x2", "y2", "x3", "y3")}
+    return {"decoration_shape": [{"n": n, **dict(zip(names[len(o)], o))} for n, o in enumerate(json.loads(row.get("outline") or "[]"), 1)]}
+
+
+def _outlook_days(row: dict, save: str) -> dict[str, list]:
+    outlook = [{"route": row["id"], "n": n, **r} for n, r in enumerate(row.get("outlook", ()), 1)]
+    days = [{"n": r["n"], "stage": stage, "day": int(day)} for r in outlook for stage, day in enumerate((r.get("stage_days") or "").split(), 1)]
+    return {"money_route_outlook": outlook, "money_route_day": days, "money_route_pick": [{"route": row["id"], **r} for r in row.get("picks", ())]}
+
+
+def _receipt_named(row: dict, save: str) -> dict:
+    """The id in a job's receipt line: "Receipt 9e85747823 (...): ..."."""
+    said = re.match(r"Receipt (\w+)", row.get("receipt") or "")
+    return {"receipt_id": said[1] if said else row.get("receipt")}
 
 def _item_lines(table: str, name: str | None, lines: list[str], unique: bool = False) -> dict[str, list]:
     """The rows beside an item: each of its lines with its modifier's id, and what couldn't be matched."""
@@ -337,11 +374,11 @@ KINDS: dict[str, Kind] = {
                                                                      "uses", "proof", "backed", "buyers_pool", "buyers_day", "sells_day", "profit_day", "priced_at", "game_version"), ("id",),
                        _based, lambda row, save: {t: [{"run": row["id"], **r} for r in row.get(f, ())] for f, t in CRAFT_PARTS.items()} | _only_base("craft_run")(row, save), apart=("places", "omens", "lines", "leads", "basis")),
     "money-routes": Kind("money_route", ("money-routes/20*.jsonl",), same("id", "at", "account", "mirror", "tries", "game_version"), ("id",),
-                         parts=lambda row, save: {t: [{"route": row["id"], **r} for r in row.get(f, ())] for f, t in (("outlook", "money_route_outlook"), ("picks", "money_route_pick"))}, apart=("outlook", "picks")),
+                         parts=_outlook_days, apart=("outlook", "picks")),
     "craft-tries": Kind("craft_try", ("crafts/tries/20*.tsv",), same("id", "craft", "run", "at", "account", "spent", "ended", "brought", "item_id", "item", "note"), ("id",)),
-    "listings": Kind("listing_seen", ("prices/*/listings.*tsv",), same("time", "state", "search", "price", "base", "stats", "mods", "league", id="listing_id",
+    "listings": Kind("listing_seen", ("prices/*/listings.*tsv",), same("time", "state", "search", "price", "base", "league", id="listing_id",
                                                                        listed="listed_at", ilvl="item_level", source="origin"), ("time", "id", "search"), _listing,
-                     lambda row, save: _item_lines("listing_mod", row.get("base"), row["mods"].split(" | ") if row.get("mods") else [])),
+                     _seen),
     "meta": Kind("meta_search", ("raw/*poeninja*-meta.jsonl", "raw/*poeninja*-tree.jsonl", "raw/*poeninja-meta.jsonl", "raw/*poeninja-tree.jsonl"),
                  same(total="characters"), ("kind", "params"), _search, _counts),
     "creators": Kind("creator_build", ("raw/*poeninja-streamer-builds.jsonl",), {"streamer": "creator", "cls": "ascendancy", "lv": "level", "up": "taken_at", "tier": "tier"},
@@ -349,8 +386,8 @@ KINDS: dict[str, Kind] = {
     "top-gear": Kind("worn_look", ("meta/top-gear/20*/*.jsonl",), same("creator", "place", "level", "skill", "item", "base", kind="what", cls="ascendancy", id="target", total="characters"),
                      ("kind", "creator", "name", "cls", "place", "item", "base", "id"), _look, _worn),
     "old-ids": Kind("old_id", ("old-ids/*.tsv",), same("old_id", "named_in", "row_id", "ledger", "claim"), ("old_id", "named_in", "row_id")),
-    "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths", "side_areas",
-                                                    "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), changes=True),
+    "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths",
+                                                    "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), parts=_sides, changes=True),
     "reveals": Kind("bone_reveal", ("reveals/20*.tsv",), same("id", "option_1", "option_2", "option_3", "item", "reads", "sure", "game_version", at="revealed_at"), ("id",)),
     "rolls": Kind("craft_roll", ("rolls/20*.tsv",), same("id", "at", "base", "item_level", "rarity_before", "currency", "currency_how", "side", "rarity_after", "sure", "source", "unread",
                                                          "attempt_id", "game_version"), ("id",), _based, _only_base("craft_roll")),
@@ -372,8 +409,8 @@ KINDS: dict[str, Kind] = {
     "blind-picks": Kind("blind_pick", ("blind/BP-*/pack.json",), same("id", "at", "job", "loadout", "life_goal", "state", "pick", "why", "sure", "knew", "blind", "picked_at"), ("id",),
                         parts=_versions, changes=True),
     "decorations-owned": Kind("decoration_owned", ("hideout/owned/*.tsv",), same("seen_at", "decoration_id", "name", "category", "status", "note"), ("seen_at", "decoration_id", "name")),
-    "decoration-sizes": Kind("decoration_size", ("hideout/sizes/*.tsv",), same("decoration_id", "name", "variation", "left", "right", "front", "back", "lowest", "height", "outline", "game_version"),
-                             ("decoration_id", "variation", "game_version")),
+    "decoration-sizes": Kind("decoration_size", ("hideout/sizes/*.tsv",), same("decoration_id", "name", "variation", "left", "right", "front", "back", "lowest", "height", "game_version"),
+                             ("decoration_id", "variation", "game_version"), parts=_shapes),
     "hideout-layouts": Kind("hideout_piece", ("hideout/layouts/*.tsv",), same("saved_at", "layout", "hideout", "hideout_hash", "number", "decoration_id", "name", "x", "y", "turn", "variation"),
                             ("layout", "saved_at", "number")),
     "builds": Kind("build", ("build-records/builds/*.jsonl",), same("id", "at", "name", "making", "unchecked", "fault", "left_out", cls="class", sub="summary", art="picture", c="colour", d="dark_colour",
@@ -397,9 +434,9 @@ KINDS: dict[str, Kind] = {
     "tool-gaps": Kind("tool_gap", ("tool-gaps/*.json",), same("id", "at", "tool", "needed", "instead", "minutes", job="job_id", closed="closed_by"), ("id", "at")),
     "web-gaps": Kind("data_gap", ("web-gaps/*.json",), same("id", "at", "had", "by", version="game_version", what="looked_up", source="found_at", target="belongs_in",
                                                             closed="closed_by"), ("id", "at", "what", "source")),
-    "jobs": Kind("job", ("jobs/*.json",), same("id", "kind", "subject", job="title", started="started_at", commit="commit_id", finished="finished_at", receipt="receipt_id",
+    "jobs": Kind("job", ("jobs/*.json",), same("id", "kind", "subject", job="title", started="started_at", commit="commit_id", finished="finished_at",
                                                ended="ended_at", outcome="outcome"),
-                 ("id",), lambda row, save: {"minutes": (row.get("time") or {}).get("minutes"), "command_minutes": (row.get("time") or {}).get("commands")}, changes=True),
+                 ("id",), lambda row, save: _receipt_named(row, save) | {"minutes": (row.get("time") or {}).get("minutes"), "command_minutes": (row.get("time") or {}).get("commands")}, changes=True),
     "receipts": Kind("receipt", ("receipts/*.json",), same("id", "kind", "subject", made="made_at", pob="pob_commit"), ("id",),
                      lambda row, save: {"commit_id": (row.get("toolkit") or {}).get("commit"), "findings": len(row.get("findings") or [])}),
     "runs": Kind("run", ("logs/*.sqlite",), same("id", "at", "tool", "args", "exit", "crash", "said", "parent", "cpu", "child_cpu", "loading", "metrics_ms", s="seconds", v="commit_id"), ("id",),
@@ -407,7 +444,7 @@ KINDS: dict[str, Kind] = {
     "old-runs": Kind("run", ("logs/*.jsonl",), same("at", "tool", "args", "exit", "crash", s="seconds", v="commit_id"), ("at", "tool", "args"),
                      lambda row, save: {"job_id": Path(save).stem}, changes=True, large=True),   # before the logs were databases: 1.3 GB
 }
-MATCHED = ("listings", "own-listings", "own-sales", "craft-runs", "my-items", "owned", "rolls")   # kinds whose rows hold ids of the game
+MATCHED = ("listings", "own-listings", "own-sales", "craft-runs", "my-items", "owned", "rolls")   # kinds whose base and lines tools/item_links.py matches
 
 
 # ---------------------------------------------------------------- the saved files
@@ -481,6 +518,8 @@ def _open(path: Path) -> sqlite3.Connection:
     con = sqlite3.connect(path, timeout=60, isolation_level=None, check_same_thread=False)
     con.execute("pragma synchronous = off")   # it can be filled again from the files
     con.execute("pragma foreign_keys = on")   # SQLite checks keys only where a connection asks for it
+    con.create_function("base_of", 1, _base_of)
+    con.create_function("area_of", 1, _area_of)
     return con
 
 
@@ -510,6 +549,7 @@ def _new(place: Path) -> None:
             Path(name).write_bytes(b"")
             with contextlib.closing(_open(Path(name))) as con:
                 con.executescript(SCHEMA.read_text(encoding="utf-8"))
+                db.index_keys(con)
                 con.execute(f"pragma user_version = {version()}")
         with contextlib.closing(_open(Path(name))) as con:
             con.execute("delete from filled_from")
@@ -523,7 +563,7 @@ def _new(place: Path) -> None:
 @functools.cache
 def version() -> int:
     """Changes with the schema and with how rows are read, so an older database is filled anew."""
-    return int(hashlib.sha256(SCHEMA.read_bytes() + repr([(n, k[:4]) for n, k in KINDS.items()]).encode()).hexdigest()[:7], 16)
+    return int(hashlib.sha256(SCHEMA.read_bytes() + repr([[(n, k[:4]) for n, k in KINDS.items()], record_keys.SAVED]).encode()).hexdigest()[:7], 16)
 
 
 _opened: dict[Path, sqlite3.Connection] = {}
@@ -570,28 +610,56 @@ def forget() -> None:
 
 
 def _insert(con: sqlite3.Connection, kind: Kind, save: str, numbered: list[tuple[int, dict]]) -> None:
+    """The rows of one save in their tables. One that doesn't fit them, as two parts under one name don't, is kept whole and as its own row, without its parts."""
     if not numbered:
         return
+    con.execute("savepoint one_save")
+    try:
+        _put(con, kind, save, numbered)
+    except sqlite3.IntegrityError:
+        con.execute("rollback to one_save")
+        for n, row in numbered:
+            con.execute("savepoint one_row")
+            try:
+                _put(con, kind, save, [(n, row)])
+            except sqlite3.IntegrityError as e:
+                con.execute("rollback to one_row")
+                print(f"records.py: line {n} of {save} is kept without its parts ({e})", file=sys.stderr)
+                _put(con, kind, save, [(n, row)], whole=False)
+            con.execute("release one_row")
+    con.execute("release one_save")
+
+
+def _put(con: sqlite3.Connection, kind: Kind, save: str, numbered: list[tuple[int, dict]], whole: bool = True) -> None:
     names, main, parts = [], [], defaultdict(list)
     for n, row in numbered:
         values = {column: _plain(row.get(field)) for field, column in kind.fields.items()}
         try:
-            more, beside = ({}, {}) if "_error" in row else (kind.more(row, save), kind.parts(row, save))
+            more, beside = ({}, {}) if "_error" in row else (kind.more(row, save), kind.parts(row, save) if whole else {})
         except (AttributeError, IndexError, KeyError, TypeError, ValueError) as e:   # a row in a shape nobody planned for is kept whole
             print(f"records.py: line {n} of {save} is kept, but only as a whole ({type(e).__name__}: {e})", file=sys.stderr)
             more, beside = {}, {}
         values |= {c: _plain(v) for c, v in more.items()}
         for table, found in beside.items():
-            parts[table] += [(save, n, r) for r in found]
+            parts[table] += [(save, n, r if isinstance(r, tuple) or "n" in r else {"n": i, **r}) for i, r in enumerate(found, 1)]
         names = names or [*values]
         if [*values] != names:
             values = {c: values.get(c) for c in dict.fromkeys([*names, *values])}
             names = [*values]
         main.append((n, values, json.dumps({k: v for k, v in row.items() if k not in kind.apart} if kind.apart else row, ensure_ascii=False)))
-    db.insert(con, kind.table, ["save", "line", *names, "record"], [(save, n, *(v.get(c) for c in names), record) for n, v, record in main])
+    db.insert(con, "saved_row", ["save", "line", "record"], [(save, n, record) for n, _, record in main])
+    db.insert(con, kind.table, ["save", "line", *names], [(save, n, *(v.get(c) for c in names)) for n, v, _ in main])
     for table, found in parts.items():
-        columns = [r[1] for r in con.execute(f'pragma table_info("{table}")')]
-        db.insert(con, table, columns, [(save, n, *([r.get(c) for c in columns[2:]] if isinstance(r, dict) else r)) for save, n, r in found])
+        columns = [r[1] for r in con.execute(f'pragma table_info("{table}")')][2:]
+        for shape, some in _by(found, lambda x: tuple(c for c in columns if c in x[2]) if isinstance(x[2], dict) else tuple(columns[:len(x[2])])).items():
+            db.insert(con, table, ["save", "line", *shape], [(s, n, *([r[c] for c in shape] if isinstance(r, dict) else r)) for s, n, r in some])
+
+
+def _by(found: list, key: Callable) -> dict:
+    out: dict = {}
+    for x in found:
+        out.setdefault(key(x), []).append(x)
+    return out
 
 
 def _plain(v):
@@ -608,7 +676,7 @@ def sync(names: list[str] | None = None, logs: bool = False) -> dict:
     if out["away"]:
         return out
     names = names or [n for n, k in KINDS.items() if logs or not k.large]
-    if any(n in MATCHED for n in names):
+    if any(record_keys.names_game(KINDS[n].table) for n in names):
         _match_again(con)
     for name in names:
         kind = KINDS[name]
@@ -638,11 +706,10 @@ def _match_again(con: sqlite3.Connection) -> None:
     con.execute("begin immediate")
     try:
         if not now():   # another process may have done it while this one waited
-            for of, here in KNOWN.items():
-                con.execute(f'update "{here}" set gone = 1')
-                con.executemany(f'insert into "{here}" (id, gone) values (?, 0) on conflict (id) do update set gone = 0', db.game().execute(f'select id from "{of}"').fetchall())
+            record_keys.take_game(con, db.game())
             for name in MATCHED:
                 _rematch(con, KINDS[name])
+            record_keys.match_game(con)
             con.execute("delete from matched_with")
             con.execute("insert into matched_with values (?)", (_game(),))
         con.execute("commit")
@@ -653,7 +720,7 @@ def _match_again(con: sqlite3.Connection) -> None:
 
 def _rematch(con: sqlite3.Connection, kind: Kind) -> None:
     beside = ("listing_mod", "own_sale_mod", "unmatched_word")
-    for save, line, record in con.execute(f'select save, line, record from "{kind.table}"').fetchall():
+    for save, line, record in con.execute(f'select save, line, record from saved_row join "{kind.table}" using (save, line)').fetchall():
         row = json.loads(record)
         if "_error" in row:
             continue
@@ -664,8 +731,9 @@ def _rematch(con: sqlite3.Connection, kind: Kind) -> None:
         con.execute(f'update "{kind.table}" set {", ".join(f"{c} = ?" for c in keys)} where save = ? and line = ?', (*keys.values(), save, line))
         for table in beside:
             if table in parts:
-                con.execute(f'delete from "{table}" where save = ? and line = ?', (save, line))
-                db.insert(con, table, [r[1] for r in con.execute(f'pragma table_info("{table}")')], [(save, line, *r) for r in parts[table]])
+                con.execute(f'delete from "{table}" where save = ? and line = ?' + (" and column_name in ('base_id', 'modifier_id')" if table == "unmatched_word" else ""), (save, line))
+                columns = [r[1] for r in con.execute(f'pragma table_info("{table}")')]
+                db.insert(con, table, columns[:2 + len(parts[table][0])] if parts[table] else columns, [(save, line, *r) for r in parts[table]])
 
 
 def _bytes(path: Path) -> bytes | None:
@@ -691,7 +759,7 @@ def _take(con: sqlite3.Connection, name: str, kind: Kind, now: dict, read: dict,
             continue
         found = _parse(name, save, data)
         if had:
-            before = [(n, json.loads(r)) for n, r in con.execute(f'select line, record from "{kind.table}" where save = ? order by line', (save,))]
+            before = [(n, json.loads(r)) for n, r in con.execute("select line, record from saved_row where save = ? order by line", (save,))]
             left = Counter(_same(r) for r in found)
             keyed = {_key(kind, r): r for r in found}
             for n, row in before:
@@ -701,23 +769,24 @@ def _take(con: sqlite3.Connection, name: str, kind: Kind, now: dict, read: dict,
                     keep[save].append(row)
                 elif not (kind.changes or save.startswith(SHIPPED)):
                     missing.append((save, n, row, keyed.get(_key(kind, row))))
-            _drop(con, kind, save)
+            _drop(con, save)
             out["new"] += max(0, len(found) - len(before))
         else:
             out["new"] += len(found)
+        con.execute("""insert into "save" values (?, ?, ?, ?, ?, ?, ?, 0) on conflict (id) do update set kind = excluded.kind, size = excluded.size, changed = excluded.changed,
+                       sha256 = excluded.sha256, rows = excluded.rows, read_at = excluded.read_at, gone = 0""", (save, name, size, changed, sha, len(found), at))
         _insert(con, kind, save, list(enumerate(found, 1)))
-        con.execute('insert or replace into "save" values (?, ?, ?, ?, ?, ?, ?, 0)', (save, name, size, changed, sha, len(found), at))
     for save in away:
         con.execute('update "save" set gone = 1 where id = ?', (save,))
         if not (kind.changes or save.startswith(SHIPPED)):
-            missing += [(save, n, json.loads(r), None) for n, r in con.execute(f'select line, record from "{kind.table}" where save = ? order by line', (save,))]
+            missing += [(save, n, json.loads(r), None) for n, r in con.execute("select line, record from saved_row where save = ? order by line", (save,))]
     elsewhere: dict[str, set[str]] = defaultdict(set)
-    for save, record in con.execute(f'select save, record from "{kind.table}"') if missing else ():
+    for save, record in con.execute('select r.save, r.record from saved_row r join "save" s on s.id = r.save where s.kind = ?', (name,)) if missing else ():
         elsewhere[_same(json.loads(record))].add(save)
     for save, n, row, after in missing:
         if elsewhere[_same(row)] - {save}:   # moved to another file, so nothing is lost
             if save in away:
-                _drop(con, kind, save, n)
+                _drop(con, save, n)
             continue
         out["lost"] += 1
         con.execute("insert into lost (save, kind, key, what, before, after, noticed_at) values (?, ?, ?, ?, ?, ?, ?)",
@@ -727,20 +796,16 @@ def _take(con: sqlite3.Connection, name: str, kind: Kind, now: dict, read: dict,
             keep[save].append(row)
     for save, rows_ in keep.items():   # a vanished row still counts, after the rows its file has now
         _insert(con, kind, save, list(enumerate(rows_, GONE)))
+    record_keys.settle(con, kind.table)
 
 
 def _same(row: dict) -> str:
     return json.dumps({k: v for k, v in row.items() if k not in ("_line", "line")}, ensure_ascii=False, sort_keys=True)
 
 
-def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
-    beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line"),
-              "runs": ("run_step", "run_number"), "craft-runs": (*CRAFT_PARTS.values(), "unmatched_word"), "owned": ("owned_roll", "unmatched_word"), "my-items": ("my_item_roll", "unmatched_word"), "top-gear": ("worn_item", "worn_roll", "worn_count"),
-              "listings": ("listing_mod", "unmatched_word"), "own-sales": ("own_sale_mod", "unmatched_word"), "rolls": ("unmatched_word",), "own-listings": ("unmatched_word",),
-              "blind-picks": ("blind_version", "blind_number", "blind_fault"), "builds": BUILD_PARTS, "owner-tests": ("owner_line",), "owner-questions": ("owner_line",), "app-menu": ("app_menu_line",),
-              "owner-settings": (), "account-says": (), "build-receipts": ("build_measure", "build_finding")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
-    for table in (kind.table, *beside):
-        con.execute(f'delete from "{table}" where save = ?' + (" and line = ?" if line else ""), (save, line) if line else (save,))
+def _drop(con: sqlite3.Connection, save: str, line: int | None = None) -> None:
+    """Takes a save's rows out, or one of them; everything that hangs on a row goes with it (on delete cascade)."""
+    con.execute("delete from saved_row where save = ?" + (" and line = ?" if line else ""), (save, line) if line else (save,))
 
 
 # ---------------------------------------------------------------- reading
@@ -767,9 +832,9 @@ def _by_save(name: str, where: str = "", args: tuple = ()) -> dict[str, list[dic
     try:
         con = connect(name)
         found: dict[str, list[str]] = {s: [] for s, in con.execute('select id from "save" where kind = ?', (name,))}
-        for save, record in con.execute(f'select save, record from "{kind.table}"{" where " + where if where else ""} order by save, line', args):
-            if save in found:   # two kinds may share a table
-                found[save].append(record)
+        some = f' and (r.save, r.line) in (select save, line from "{kind.table}" where {where})' if where else ""
+        for save, record in con.execute(f'select r.save, r.record from "save" s join saved_row r on r.save = s.id where s.kind = ?{some} order by r.save, r.line', (name, *args)):
+            found[save].append(record)
         return {s: json.loads(f"[{','.join(found[s])}]") for s in sorted(found, key=order)}
     except (sqlite3.Error, OSError) as e:
         print(f"records.py: reading {name} from the saved files, because the database can't be used ({e})", file=sys.stderr)

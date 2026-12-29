@@ -208,7 +208,8 @@ def newest() -> dict:
     r = found[0]
     return r | {"picks": craft.asked("select p.*, c.name, c.base, c.start_rarity, c.start_cost, c.spent, c.spent_bad, c.loses, c.proof, c.item_level, c.start_seen, max(c.at) from money_route_pick p "
                                      "join craft_run c on c.id = p.run_of_craft and c.craft = p.craft where p.route = ? group by p.stage, p.place order by p.stage, p.place", (r["id"],)),
-                "outlook": craft.asked("select * from money_route_outlook where route = ? order by line", (r["id"],))}
+                "outlook": craft.asked("select o.*, (select group_concat(day, ' ') from (select day from money_route_day d where d.save = o.save and d.line = o.line and d.n = o.n order by stage)) stage_days "
+                                       "from money_route_outlook o where route = ? order by n", (r["id"],))}
 
 
 def limit(p: dict) -> str:
