@@ -1,5 +1,5 @@
 -- One job's private log (tools/runlog.py): a small database per job in local/logs/, copied to the private folder's logs/.
--- tools/records.py reads the runs, steps and numbers of every job into db/records.sqlite.
+-- tools/records.py reads the runs, steps and numbers of every job into db/records.sqlite, which checks the keys. Here nothing does: a log must never refuse a line.
 
 -- Every toolkit command. A row is there from the start: no "exit" means it was cut off (or still runs).
 CREATE TABLE "run" (
@@ -12,7 +12,7 @@ CREATE TABLE "run" (
   "v" TEXT,                    -- the toolkit's commit
   "crash" TEXT,                -- the error it didn't handle
   "said" TEXT,                 -- why it refused
-  "parent" TEXT,               -- the run that started it
+  "parent" TEXT REFERENCES run(id),   -- the run that started it
   "cpu" REAL,                  -- seconds of processor time, its threads together
   "child_cpu" REAL,            -- the same of the programs it started and waited for
   "loading" REAL,              -- processor seconds before its work began: Python and its imports
@@ -21,7 +21,7 @@ CREATE TABLE "run" (
 
 -- What a run did, by function or named step. Seconds of steps side by side (threads) add up to more than the run's.
 CREATE TABLE "step" (
-  "run" TEXT NOT NULL,
+  "run" TEXT NOT NULL REFERENCES run(id),
   "worker" INTEGER NOT NULL,   -- 0: the command itself; else the number of a worker process
   "name" TEXT NOT NULL,        -- module.function, "module.function > step", or "web <host>", "program <name>"
   "called_by" TEXT,            -- the step it was first called from
@@ -39,7 +39,7 @@ CREATE TABLE "step" (
 
 -- What a tool says about its own work: work done, retries, and how good the result is.
 CREATE TABLE "number" (
-  "run" TEXT NOT NULL,
+  "run" TEXT NOT NULL REFERENCES run(id),
   "worker" INTEGER NOT NULL,
   "step" TEXT NOT NULL,        -- the step it was said in
   "kind" TEXT NOT NULL,        -- work, retry or quality

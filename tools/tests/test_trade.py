@@ -75,6 +75,19 @@ class Case(unittest.TestCase):
         self.store.carry_over([(self.time - ago, n, "earlier")])
 
 
+class Older(Case):
+    def test_a_ledger_without_keys_gets_them_and_keeps_every_request(self):
+        with closing(sqlite3.connect(self.store.path)) as con:
+            con.executescript("""DROP TABLE request; CREATE TABLE request (n INTEGER PRIMARY KEY, at REAL NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, job TEXT,
+                search INTEGER, page INTEGER, answered REAL, status INTEGER, outcome TEXT NOT NULL); CREATE INDEX request_at ON request(at);
+                INSERT INTO job VALUES ('j', 1, 'w', 'x', 'checks', 0, 'done');
+                INSERT INTO request VALUES (4, 1, 'toolkit', 'page', 'j', NULL, NULL, 2, 200, 'ok'), (5, 2, 'toolkit', 'page', 'nobody', 99, NULL, 3, 200, 'ok');""")
+        self.store.allow("more", None, "go ahead")
+        with closing(sqlite3.connect(self.store.path)) as con:
+            self.assertEqual(con.execute("SELECT n, at, job, search, status, outcome FROM request").fetchall(), [(4, 1, "j", None, 200, "ok"), (5, 2, None, None, 200, "ok")])
+            self.assertEqual((con.execute("PRAGMA foreign_key_check").fetchall(), len(con.execute("PRAGMA foreign_key_list(request)").fetchall())), ([], 3))
+
+
 class Visits(Case):
     """Searches made on the site's own trade page: the page sends its own requests and the extension only reports them."""
 

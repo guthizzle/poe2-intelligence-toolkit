@@ -40,8 +40,8 @@ class Written(unittest.TestCase):
             other.close()
         self.fill("2026-12-20T10:00Z", ["Cap", "Hood"])
         for n, (name, divine, taken) in enumerate((("Cap", 2, "2026-12-20T10:00Z"), ("Cap", 3.5, "2026-12-21T10:00Z"), ("Boot", None, "2026-12-21T10:00Z"))):
-            self.con.execute("insert into records.price (save, line, name, divine, taken_at, record) values ('p.tsv', ?, ?, ?, ?, ?)",
-                             (n, name, divine, taken, json.dumps({"name": name})))
+            self.con.execute("insert into records.price (save, line, name, divine, taken_at) values ('p.tsv', ?, ?, ?, ?)", (n, name, divine, taken))
+            self.con.execute("insert into records.saved_row values ('p.tsv', ?, ?)", (n, json.dumps({"name": name})))
         for p in (mock.patch.object(d, "folder", lambda: self.at), mock.patch.object(d, "connect", lambda: self.con)):
             p.start()
             self.addCleanup(p.stop)
@@ -81,7 +81,8 @@ class Written(unittest.TestCase):
         self.assertEqual({c["id"]: c["kind"] for c in self.entry("price")["columns"]} | {"x": 1}, self.kinds | {"x": 1})
 
     kinds = {"taken_at": "time", "league": "text", "page": "text", "name": "text", "base": "text", "variant": "text", "corrupted": "text", "divine": "number",
-             "listings": "text", "volume_divine": "text", "change_7d": "text"}
+             "listings": "text", "volume_divine": "text", "change_7d": "text",
+             "base_id": "text", "item_name": "text"}
 
     def test_rows_that_belong_together_are_counted_both_ways(self):
         d.write()
