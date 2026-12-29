@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""Works out crafting rolls from item tooltips: which orb was used on what, and what landed. Agents want tools/rolls.py, which answers from them.
+
+It has no command: tools/browsed.py runs `Watcher` while Firefox is open, on top of tools/screen_reader.py. While the inventory is open and the
+mouse rests on something, the tooltip is read once. An item seen again with one more line, or one line changed, was crafted on; the orb is the
+last one whose tooltip was seen. Lines are compared as sums ("249% increased Physical Damage" that becomes 300% gained 51%), so it doesn't
+matter that the game adds equal lines up when it shows no details.
+
+A roll is `sure` when the item level, every line before and after, and the orb are known. The item level shows only with the details open (Alt):
+once per item is enough, also after the roll. Essences, bones, forgemarks and rune sockets are no rolls. Rows go in the tables `craft_roll`,
+`craft_roll_mod` and `craft_roll_omen` of tools/records.py. Windows only for reading; stdlib only.
+"""
+from __future__ import annotations
+
+import functools
+import re
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from difflib import SequenceMatcher, get_close_matches
+
+import db
+import map_times
+import mods
+import records
+from rolls import ORBS
+from screen_reader import Look, Sign, alike, plain
+
+# The plate above the inventory, two hexadecimal digits a point, measured on a frame of patch 1.0.
+INVENTORY = Sign((1500, 56, 192, 28), bytes.fromhex(
+    "8fa6a6aa858c8b9c939da4a67e8083997b6e85a08b929e94938a718597977d7e7e9c9aa1a7b28f94a393787a7b765b72d7c3d2ccd3d9ddb4cdcfd7cdd2d7dcd5dfd7e3e1ded7e0da"
+    "d7d2d2d0c3b6c1c1c1bec0c9bdb1bbc4c1afa6b9b6bc9973e5e5eaeae4e9eb93ccbee8d8bea4e6cecdaebbc3dbd9abc2a7becbb09eaeb69baab0a8bfa7c3c1c6dabfc0bfd3c5b9bd"
+    "d8dee2eeefede693ce9690ddb6b5b8a7e687c4a286cf92ea78e6a1c7da8eb29388d08198cccacfc9d2c0b8bbcdcec4a4beceebe5e4ddd68cbda1c17fabdb6bb0df85ba9ecf817ee8"
+    "79e09eb7d68dac6c7ccaa190cac9cfc0bfb6a1a9b7cdb4afa8c5cbccc3cac3849994c6b7a4cc9bd0c186a0aac8dfa0d89dc7ca9f9caab797ab8ba197c0c0c7c9b7a79aadb4bdb387"
+    "81987e78717d78847a9b89816f7b77887799a2a7a5a19394a3a1a59b9f91858d9190958f938787978c847e7e73685d77"))
+OPEN = 0.8
+IDLE, RESTING = 1.0, 0.25             # seconds between looks: inventory closed, and open
+APART = 0.8                           # seconds between two readings, at least
+WIDE, BELOW = 1120, 150               # the tooltip stands above the item: this wide a strip round the mouse, down to this far under it
+NEAR = 70                             # the same place in the inventory
+KNOWN_FOR = 1800                      # seconds an orb counts as the one in hand
+NUMBER = re.compile(r"(?<![A-Za-z\d.])\d+(?:\.\d+)?")
+RANGE = re.compile(r"\(\s*-?\d[\d.,]*\s*[-\u2013\u2014]+\s*-?\d[\d.,]*\s*\)")
+Totals = dict[str, tuple[float, ...]]
+
+
+# ---------------------------------------------------------------- what the game's data says
+def shape(text: str) -> str:
+    return re.sub(r"[^a-z]", "", re.sub(r"\[([^\]|]*\|)?([^\]]*)\]", r"\2", text).lower())
+
+
+def spans(text: str) -> list[tuple[float, float]]:
+    """The least and most of each number in a modifier's text: "Adds (1-2) to 5" is (1, 2), (5, 5)."""
+    return [(min(a, b), max(a, b)) for x in re.finditer(r"\((-?[\d.]+)-(-?[\d.]+)\)|(\d+(?:\.\d+)?)", text)
+            for a, b in [(abs(float(x[1])), abs(float(x[2]))) if x[1] else (float(x[3]), float(x[3]))]]
+
+
+def fold(text: str) -> str:
+    """Letters a reader mixes up count as one."""
+    return plain(text).translate(str.maketrans("01l", "oii"))
+
+
+@functools.lru_cache(1)
+def folded() -> dict[str, str]:
+    return {fold(b["name"]): b["name"] for b in bases().values()}
+
+
+@functools.lru_cache(1)
+def bases() -> dict[str, dict]:
+    return {plain(b["name"]): b for b in db.rows(mods.ROOT / "data/item-bases/bases.jsonl") if b["release_state"] == "released" and b["mod_pool"]}
+
+
+@functools.lru_cache(1)
+def materials() -> dict[str, str]:
+    return {plain(r["type"]): r["type"] for r in db.rows(mods.ROOT / "data/trade/items.tsv") if r["group"] == "currency"}
+
+
+@functools.lru_cache(8)
+def pool_mods(pool: str) -> dict[str, dict]:
+    """Every line an item of this kind can have by crafting: id -> the modifier, with `lines` {shape: spans}."""
+    found = [m for source in ("item", "desecrated") for m in mods.load(pool, source)]
+    return {m["id"]: {**m, "lines": {shape(x): spans(x) for x in m["text"].split("\n")}} for m in found}
+
+
+@functools.lru_cache(32)
+def shapes(base: str) -> dict[str, int]:
+    """Each line that can stand on this base -> how many numbers it has."""
+    b = bases()[plain(base)]
+    out = {s: len(n) for m in pool_mods(b["mod_pool"]).values() for s, n in m["lines"].items()}
+    return out | {shape(x): len(spans(x)) for i in b["implicits"] for x in i["text"].split("\n")}
+
+
+# ---------------------------------------------------------------- from words to an item
+@dataclass
+class Item:
+    base: str
+    pool: str
+    rarity: str
+    name: str = ""
+    level: int | None = None
+    totals: Totals = field(default_factory=dict)
+    mods: list[str] | None = None      # modifier ids; None when they can't be told apart
+    unread: list[str] = field(default_factory=list)
+    place: tuple[int, int] = (0, 0)
+    at: float = 0.0
+    waiting: list[dict] = field(default_factory=list)   # rolls that only lack the item level
+
+
+def pieces(words: list[list]) -> list[tuple[float, float, float, str]]:
+    """Words as pieces of text (y, left, right, text) from top to bottom: a wide gap in a row starts another piece."""
+    rows: list[list] = []
+    for w in sorted(words, key=lambda w: w[2]):
+        if rows and abs(w[2] - sum(x[2] for x in rows[-1]) / len(rows[-1])) < 9:
+            rows[-1].append(w)
+        else:
+            rows.append([w])
+    out = []
+    for row in rows:
+        y, now = sum(w[2] for w in row) / len(row), None
+        for text, middle, _, _, left in sorted(row, key=lambda w: w[4]):
+            right = 2 * middle - left
+            if now and left - now[1] < 26:
+                now = [now[0], right, f"{now[2]} {text}"]
+                continue
+            if now:
+                out.append((y, *now))
+            now = [left, right, str(text)]
+        out.append((y, *now))
+    return out
+
+
+@functools.lru_cache(512)
+def base_in(text: str, near: bool = False) -> str | None:
+    """The base named in a line, the longest one; `near` forgives what a reader gets wrong."""
+    said = fold(text)
+    found = max((k for k in folded() if k in said), key=len, default=None)
+    if not found and near:
+        words = text.split()
+        for size in range(min(4, len(words)), 0, -1):
+            for i in range(len(words) - size + 1):
+                if hit := get_close_matches(fold("".join(words[i:i + size])), folded(), 1, 0.88):
+                    return folded()[hit[0]]
+    return folded()[found] if found else None
+
+
+def closest(said: str, known, least: float = 0.86) -> str | None:
+    """The known text a reading stands for; None when nothing is near or two are about equally near."""
+    if said in known:
+        return said
+    near = sorted(((SequenceMatcher(None, said, k).ratio(), k) for k in known if abs(len(k) - len(said)) <= 0.2 * len(k) + 1), reverse=True)[:2]
+    return near[0][1] if near and near[0][0] >= least and (len(near) < 2 or near[0][0] - near[1][0] >= 0.02) else None
+
+
+def material_of(words: list[list]) -> str | None:
+    """The orb or omen whose tooltip this is."""
+    found = pieces(words)
+    if not any("stacksize" in plain(p[3]) for p in found):
+        return None
+    top = min(p[0] for p in found if "stacksize" in plain(p[3]))
+    for p in sorted((p for p in found if p[0] < top), reverse=True)[:3]:
+        if hit := closest(plain(p[3]), materials(), 0.9):
+            return materials()[hit]
+    return None
+
+
+LABEL = re.compile(r"^(?:\w+ )?(prefix|suffix)\b\s*", re.IGNORECASE)
+TIER = re.compile(r"\s*\bT\s?(\d{1,2})$")
+
+
+def item_of(words: list[list]) -> Item | None:
+    """The item whose tooltip this is, with every line of it. None for anything else, and for what can't be crafted on."""
+    found = pieces(words)
+    said = " ".join(plain(p[3]) for p in found)
+    if "stacksize" in said or "unidentified" in said or "corrupted" in said or "mirrored" in said:
+        return None
+    for near in (False, True) if "requires" in said or "itemlevel" in said else (False,):
+        start = next(((n, b) for n, p in enumerate(found) if (b := base_in(p[3], near))), None)
+        if start:
+            break
+    else:
+        return None
+    n, base = start
+    y, left, right, title = found[n]
+    middle = (left + right) / 2
+    over = [p for p in found[:n] if 0 < y - p[0] < 45 and p[1] <= middle <= p[2]]
+    extra = fold(title).partition(fold(base))
+    b = bases()[plain(base)]
+    item = Item(base, b["mod_pool"], "rare" if over else "magic" if extra[0].removeprefix(fold("superior")) or extra[2] else "normal", over[-1][3] if over else title)
+
+    # The tooltip's lines are centred under its title; the side and tier of a line stand at its two ends when the details are open.
+    groups: list[list[str]] = []
+    loose: list[str] = []
+    after, last = False, y
+    for row in sorted({p[0] for p in found[n + 1:]}):
+        parts = [p for p in found if p[0] == row]
+        body = next((p[3] for p in parts if p[1] <= middle <= p[2]), "")
+        if row - last > 75:
+            break
+        ends = [p[3] for p in parts if p[3] != body]
+        labelled = LABEL.match(body) or any(LABEL.match(e) and len(e) < 25 for e in ends)
+        tiered = any(TIER.search(e) and len(e) < 5 for e in ends)
+        body = TIER.sub("", LABEL.sub("", body)).strip()
+        if not body and not labelled:
+            continue
+        last = row
+        if level := re.search(r"item\s*leve[l1I]\D{0,3}(\d{1,3})", body, re.IGNORECASE):
+            item.level = int(level[1])
+        elif "requires" in plain(body):
+            after, loose = True, []
+        elif labelled or tiered:
+            groups.append([body])
+        elif groups:
+            groups[-1].append(body)
+        elif ":" not in body and re.search(r"[A-Za-z]{3}", body):
+            loose.append(body)
+    known = shapes(base)
+    _add_up(item, loose, known, strict=after and not groups)
+    own = []
+    for g in groups:
+        one: Totals = {}
+        _add_up(item, g, known, strict=True, into=one)
+        own.append(one)
+    if groups:
+        ids = [_only(cover(item.pool, one, 1)) for one in own]
+        item.mods = [i[0] for i in ids if i] if all(ids) and not item.unread else None
+    elif item.rarity == "normal":
+        item.mods = []
+    elif item.rarity == "magic" and not item.unread:
+        item.mods = _by_name(item, extra)
+    return item
+
+
+def _add_up(item: Item, lines: list[str], known: dict[str, int], strict: bool, into: Totals | None = None) -> None:
+    """Adds lines to the item's sums. A long line may be cut in two or three. strict: a line that is nothing known is kept as unread."""
+    i = 0
+    while i < len(lines):
+        for size in (3, 2, 1):
+            text = RANGE.sub("", " ".join(lines[i:i + size]))
+            hit = closest(shape(text), known) if i + size <= len(lines) else None
+            numbers = tuple(float(x) for x in NUMBER.findall(text.replace(",", "")))
+            if hit and len(numbers) == known[hit]:
+                for totals in (item.totals, into) if into is not None else (item.totals,):
+                    had = totals.get(hit)
+                    totals[hit] = tuple(a + b for a, b in zip(had, numbers, strict=True)) if had else numbers
+                i += size
+                break
+        else:
+            if strict and not re.search(r"grants ?skill|inspect|compare|socket", lines[i], re.IGNORECASE):
+                item.unread.append(lines[i])
+            i += 1
+
+
+def _by_name(item: Item, parts: tuple[str, str, str]) -> list[str] | None:
+    """A magic item names its modifiers: "Reinforced Stocky Mitts of the Brute"."""
+    out = []
+    for side, said in (("prefix", parts[0].removeprefix(fold("superior"))), ("suffix", parts[2])):
+        if not said:
+            continue
+        fits = [m for m in pool_mods(item.pool).values() if m["generation_type"] == side and SequenceMatcher(None, fold(m["affix"] or ""), said).ratio() > 0.85
+                and all(s in item.totals and (len(item.totals) == 1 or _within(item.totals[s], n)) for s, n in m["lines"].items())]
+        if len(fits) != 1:
+            return None
+        out.append(fits[0]["id"])
+    return out or None
+
+
+# ---------------------------------------------------------------- which modifiers explain a change
+def _within(numbers: tuple[float, ...], of: list[tuple[float, float]]) -> bool:
+    return len(numbers) == len(of) and all(a - 0.01 <= x <= b + 0.01 for x, (a, b) in zip(numbers, of, strict=True))
+
+
+def cover(pool: str, change: Totals, count: int, taken: frozenset = frozenset()) -> list[tuple[str, ...]]:
+    """Every set of `count` modifiers that gives exactly these lines."""
+    if not change or not count:
+        return [()] if not change and not count else []
+    first, out = min(change), set()
+    for m in pool_mods(pool).values():
+        if first in m["lines"] and not taken & set(m["groups"]) and all(s in change and _within(change[s], n) for s, n in m["lines"].items()):
+            rest = {s: v for s, v in change.items() if s not in m["lines"]}
+            out |= {tuple(sorted((m["id"], *more))) for more in cover(pool, rest, count - 1, taken | set(m["groups"]))}
+    return sorted(out)
+
+
+def _only(found: list) -> tuple[str, ...] | None:
+    return found[0] if len(found) == 1 else None
+
+
+def difference(before: Totals, after: Totals) -> Totals:
+    out = {}
+    for s in before.keys() | after.keys():
+        a, b = before.get(s), after.get(s)
+        d = tuple(y - x for x, y in zip(a or (0,) * len(b), b or (0,) * len(a), strict=True))
+        if any(abs(v) > 0.01 for v in d) or not (a and b):
+            out[s] = d
+    return out
+
+
+@dataclass
+class Step:
+    kind: str                          # as in rolls.ORBS
+    landed: tuple[str, ...] = ()
+    removed: tuple[str, ...] = ()
+    solved: bool = False
+
+
+def step_between(a: Item, b: Item) -> Step | None:
+    """What one use of an orb did to turn `a` into `b`; None when it can't be the same item."""
+    if a.base != b.base or (a.rarity, b.rarity) not in KINDS_OF or (a.level and b.level and a.level != b.level):
+        return None
+    if a.rarity == b.rarity == "rare" and SequenceMatcher(None, plain(a.name), plain(b.name)).ratio() < 0.8:
+        return None
+    here = abs(a.place[0] - b.place[0]) < NEAR and abs(a.place[1] - b.place[1]) < NEAR
+    change = difference(a.totals, b.totals)
+    gone = any(v < -0.01 for d in change.values() for v in d)
+    if not change and a.rarity == b.rarity:
+        return Step("same", solved=True)
+    if a.unread or b.unread:
+        return Step("unread") if a.rarity == b.rarity == "rare" else None
+    kind = KINDS_OF[a.rarity, b.rarity]
+    if a.rarity == "normal":
+        if gone or not here:
+            return None
+    elif a.rarity == "magic" and gone:
+        return None                    # an annulled or another magic item: nothing landed
+    elif a.rarity == "rare":
+        kind = "chaos" if gone else "exalt"
+    if a.mods is not None and b.mods is not None:
+        landed, removed = [*b.mods], []
+        for m in a.mods:
+            if m in landed:
+                landed.remove(m)
+            else:
+                removed.append(m)
+        return Step("annul" if removed and not landed else kind, tuple(landed), tuple(removed), True)
+    pool, taken = a.pool, frozenset(g for m in a.mods or () for g in pool_mods(a.pool)[m]["groups"])
+    if kind == "chaos":
+        found = [(new, (old,)) for old in a.mods or () for back in [_without(a, old, change)] if back is not None
+                 for new in cover(pool, back, 1 if back else 0, frozenset(g for m in a.mods if m != old for g in pool_mods(pool)[m]["groups"]))]
+    else:
+        found = [(new, ()) for new in cover(pool, change, 4 if kind == "alchemy" else 1, taken)]
+        if not found and kind == "exalt":
+            found = [(new, ()) for new in cover(pool, change, 2, taken)]
+    one = found[0] if len(found) == 1 else None
+    return Step("annul" if one[1] and not one[0] else kind, *one, True) if one else Step(kind)
+
+
+KINDS_OF = {("normal", "normal"): "same", ("magic", "magic"): "augment", ("rare", "rare"): "exalt", ("normal", "magic"): "transmute",
+            ("magic", "rare"): "regal", ("normal", "rare"): "alchemy"}
+
+
+def _without(a: Item, mod: str, change: Totals) -> Totals | None:
+    """What came in place of `mod`: the change with that modifier's own numbers put back. None when another one shares its line, so they aren't known."""
+    lines = pool_mods(a.pool)[mod]["lines"]
+    if any(s not in a.totals or s in pool_mods(a.pool)[m]["lines"] for s in lines for m in a.mods or () if m != mod):
+        return None
+    back = dict(change)
+    for s in lines:
+        back[s] = tuple(x + y for x, y in zip(change.get(s, (0,) * len(a.totals[s])), a.totals[s], strict=True))
+    return {s: v for s, v in back.items() if any(abs(x) > 0.01 for x in v)}
+
+
+# ---------------------------------------------------------------- following the items on the bench
+class Bench:
+    """The items seen lately. Give it each tooltip; it saves a row when one shows that an orb was used."""
+
+    def __init__(self, version: str = "", clock=time.time) -> None:
+        self.version, self.clock = version, clock
+        self.items: list[Item] = []
+        self.orbs: list[tuple[float, str]] = []
+
+    def material(self, name: str) -> None:
+        self.orbs = [*[o for o in self.orbs if o[1] != name][-19:], (self.clock(), name)]
+
+    def item(self, new: Item) -> str:
+        """What happened to it since it was seen last: "new", "same", or the kind of roll."""
+        new.at = self.clock()
+        steps = [(old, step) for old in reversed(self.items) if (step := step_between(old, new))]
+        old, step = next((x for x in steps if x[1].kind == "same"), steps[0] if steps else (None, None))
+        if not step:
+            self.items = [*self.items[-39:], new]
+            return "new"
+        if step.kind == "unread":
+            return "unread"            # looked at again a moment later; the item as it was known stays
+        self.items.remove(old)
+        level = new.level or old.level
+        if new.mods is None and old.mods is not None and step.solved:
+            new.mods = [m for m in old.mods if m not in step.removed] + list(step.landed)
+        if step.kind != "same":
+            new.waiting = [*old.waiting, self.roll(old, new, step)]
+        else:
+            new.waiting = old.waiting
+        new.level = level
+        self.items.append(new)
+        if level:
+            self.save(new)
+        return step.kind
+
+    def orb(self, old: Item, kind: str) -> tuple[str, str]:
+        """The orb that was used, and how that is known. None when something else was looked at in between."""
+        orbs = [(t, n) for t, n in self.orbs if not n.startswith("Omen ")]
+        since = [n for t, n in orbs if t >= old.at]
+        if since:
+            return (since[-1], "seen") if all(ORBS.get(n, ("",))[0] == kind for n in since) else ("", "")
+        last = next((n for t, n in reversed(orbs) if self.clock() - t < KNOWN_FOR and ORBS.get(n, ("",))[0] == kind), "")
+        return last, "worked out" if last else ""
+
+    def roll(self, old: Item, new: Item, step: Step) -> dict:
+        now = datetime.fromtimestamp(new.at, timezone.utc)
+        orb, how = self.orb(old, step.kind)
+        side = lambda ids: [pool_mods(old.pool)[m]["generation_type"] for m in ids]
+        left = [m for m in old.mods or () if m not in step.removed]
+        full = 3 if new.rarity == "rare" else 1
+        room = [s for s in ("prefix", "suffix") if side(left).count(s) < full]
+        sure = step.solved and old.mods is not None and bool(orb) and not new.unread
+        return {"id": f"{now:%Y%m%dT%H%M%S%f}"[:18], "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "base": old.base, "item_level": "", "rarity_before": old.rarity, "currency": orb,
+                "currency_how": how, "side": room[0] if old.mods is not None and len(room) == 1 else "", "rarity_after": new.rarity, "sure": "yes" if sure else "no",
+                "source": "screen", "unread": " / ".join(new.unread) if step.solved else " / ".join(sorted(difference(old.totals, new.totals))),
+                "attempt_id": "", "game_version": self.version,
+                "mods": [("before", m) for m in old.mods or ()] + [("landed", m) for m in step.landed] + [("removed", m) for m in step.removed],
+                "omens": [n for t, n in self.orbs if n.startswith("Omen ") and t >= old.at], "pool": old.pool}
+
+    def save(self, item: Item) -> None:
+        for row in item.waiting:
+            parts, omens, pool = row.pop("mods"), row.pop("omens"), row.pop("pool")
+            records.add("rolls", row | {"item_level": item.level or "", "sure": row["sure"] if item.level else "no"})
+            records.add("roll-mods", *({"at": row["at"], "roll_id": row["id"], "part": part, "modifier_id": m, "side": pool_mods(pool)[m]["generation_type"],
+                                        "kind": "desecrated" if pool_mods(pool)[m]["domain"] == "desecrated" else "rolled"} for part, m in parts))
+            records.add("roll-omens", *({"at": row["at"], "roll_id": row["id"], "omen": o} for o in omens))
+        item.waiting = []
+
+    def close(self) -> None:
+        """Saves what still waited for an item level: not countable, but kept."""
+        for item in self.items:
+            self.save(item)
+        self.items = []
+
+
+class Watcher:
+    """What tools/browsed.py runs in the background."""
+    name = "crafting rolls"
+
+    def __init__(self) -> None:
+        self.bench: Bench | None = None
+        self.place, self.before, self.read_at, self.shut = (0, 0), b"", 0.0, 0.0
+        self.nothing = 0
+
+    def step(self, look: Look | None) -> float:
+        now = time.monotonic()
+        if not look or alike(look.grey(INVENTORY.strip, (48, 7)), INVENTORY.shape) < OPEN:
+            if self.bench and now - self.shut > KNOWN_FOR:
+                self.bench.close()
+                self.bench = None
+            return IDLE
+        self.shut = now
+        x, y = look.pointer()
+        moved = abs(x - self.place[0]) + abs(y - self.place[1]) > 6
+        self.place = x, y
+        if moved:
+            self.nothing = 0
+            return RESTING
+        if now - self.read_at < (APART if self.nothing < 3 else 4 * APART):
+            return RESTING
+        where = (max(0, min(1920 - WIDE, x - WIDE // 2)), 0, WIDE, min(1080, y + BELOW))
+        seen = look.grey(where, (56, 40))
+        if self.before and alike(seen, self.before) > 0.98:
+            return RESTING             # read already, and nothing changed
+        self.before, self.read_at = seen, now
+        self.take(look.words(where), (x, y))
+        return RESTING
+
+    def take(self, words: list[list], place: tuple[int, int]) -> str:
+        self.bench = self.bench or Bench(map_times.game_version())
+        if orb := material_of(words):
+            self.bench.material(orb)
+            return orb
+        item = item_of(words)
+        self.nothing = 0 if item else self.nothing + 1
+        if not item:
+            return ""
+        item.place = place
+        said = self.bench.item(item)
+        if said == "unread":
+            self.before = b""          # try once more
+            self.nothing += 1
+        return said

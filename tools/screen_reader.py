@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The shared part of every tool that reads the game off the screen. It knows nothing about bones, crafts or bosses.
 
-Agents want the tools built on it: tools/reveals.py (bone reveals) and tools/rolls.py (crafting rolls). To write another, make a class with
+Agents want the tools built on it: tools/reveals.py (bone reveals) and tools/rolls.py (crafting rolls). To write another, make a class with these,
 
   name = "what it reads"
   def step(self, look: Look | None) -> float      # called again after that many seconds; None: the game isn't the window in front
@@ -245,7 +245,11 @@ class Look:
 
     def grey(self, place: Place, size: tuple[int, int]) -> bytes:
         """The brightness of a place, shrunk to `size` points: cheap enough for several a second."""
-        return grey(self.screen.grab(self.on_screen(place), size)[0])
+        return grey(self.picture(place, size)[0])
+
+    def picture(self, place: Place, size: tuple[int, int] | None = None) -> tuple[bytes, int, int]:
+        """The same in colour (blue, green, red, unused), with its width and height; in the screen's own points without a size."""
+        return self.screen.grab(self.on_screen(place), size)
 
     def words(self, place: Place) -> list[list]:
         """The words there as [text, x middle, y middle, height, x left], counted from the place's corner on a 1080 screen."""

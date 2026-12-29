@@ -110,9 +110,9 @@ Set it up (Windows or Linux, once):
 The same program times the owner's maps from the game's log (`tools/map_times.py`) and shares them under `trade/browsed/maps/`. It starts at the
 first listing looked at after Firefox opens and runs until Firefox closes; the log keeps what was played in between, so nothing is lost.
 
-It also records bone reveals (`tools/reveals.py`), from the same moment, under `trade/browsed/reveals/`: while the game is the window in front it looks
-once a second at the picture on the screen for the Well of Souls and reads its three options. A reveal made before the first listing of the day
-isn't seen. The game must run at 16:9, in a window or borderless. No picture is kept.
+From the same moment it reads the screen while the game is the window in front (`tools/screen_reader.py`): bone reveals (`tools/reveals.py`) and
+crafting rolls (`tools/rolls.py`), shared under `trade/browsed/reveals/`, `rolls/`, `roll-mods/` and `roll-omens/`. What happens before the first
+listing of the day isn't seen. The game must run at 16:9, in a window or borderless. Only small text rows are kept, never a picture.
 
 A change to `tools/browsed.py`, or to a tool it runs, needs only a Firefox restart. A change to the add-on needs a higher version in its manifest and signing again.
 **Remove:** remove the add-on in Firefox. Saved listings stay.

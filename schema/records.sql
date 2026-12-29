@@ -176,6 +176,56 @@ CREATE TABLE "bone_reveal" (
 );
 CREATE INDEX "bone_reveal_id" ON "bone_reveal" ("id" COLLATE NOCASE);
 
+-- One use of an orb on an item, read off the screen while the owner crafts (tools/roll_reader.py); tools/rolls.py counts them.
+-- `sure` is yes when the item level, every line before and after, and the orb are known: only those count. `currency_how` is seen, or worked out from
+-- the last such orb looked at. `side` is filled when only one side was open. `unread` holds lines no modifier explained.
+-- `attempt_id` is for the planned craft a roll belongs to, empty until crafts are planned that way.
+CREATE TABLE "craft_roll" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "base" TEXT,
+  "item_level" INTEGER,
+  "rarity_before" TEXT,
+  "currency" TEXT,
+  "currency_how" TEXT,
+  "side" TEXT,
+  "rarity_after" TEXT,
+  "sure" TEXT,
+  "source" TEXT,
+  "unread" TEXT,
+  "attempt_id" TEXT,
+  "game_version" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "craft_roll_id" ON "craft_roll" ("id");
+
+-- The modifiers of each roll. `part`: before (all it had), landed or removed. `modifier_id` is `modifier`.`id` of the game database.
+CREATE TABLE "craft_roll_mod" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "roll_id" TEXT,
+  "part" TEXT,
+  "modifier_id" TEXT,
+  "side" TEXT,
+  "mod_kind" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "craft_roll_mod_roll" ON "craft_roll_mod" ("roll_id");
+
+-- Omens looked at just before a roll. The screen doesn't show whether one was switched on.
+CREATE TABLE "craft_roll_omen" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "roll_id" TEXT,
+  "omen" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
 -- Blind picks (tools/blind_pick.py): versions judged without knowing who made each. State waiting, picked (by a judge) or settled (by the numbers alone).
 -- `pick` is a label, start (the build as it was) or none. `blind` is 0 when the judge knew something about the makers: `knew` says what.
 CREATE TABLE "blind_pick" (
