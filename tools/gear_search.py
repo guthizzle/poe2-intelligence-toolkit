@@ -680,7 +680,7 @@ class Search:
             parts = [(paid[0] if paid else None, name)]
         else:
             # runes and the anoint have a price of their own, and the same item with others needn't be priced again
-head, implicits, body = upgrades.split(raw)
+            head, implicits, body = upgrades.split(raw)
             raw = upgrades.join([y for y in head if not y.startswith("Rune:")], [y for y in implicits if "{rune}" not in y and "}Allocates " not in y], body)
             got = upgrades.reckon(raw, tuple(self.pob.weapon_damage(raw)) if slot.startswith("Weapon") else ())
             parts = [(got["divine"], f"a rare, {got['low']:.2g} to {got['high']:.2g}") if got else (None, "a rare nobody has priced")]

@@ -1365,7 +1365,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
             if name and (many or level_in(name)):
                 info = pob.loadout(name)
             found, title = Findings(), name or "the build"
-            if name and many and name != opens_at:
+            if name and many and name != opens_at and not fight_rows.plan_of(path, name):   # a saved plan already says what is pressed (Pob.loadout)
                 info, instead = own_main(pob, info)
                 if instead:
                     found.add("main-skill", "info", title, f"judged on {info['context']['main_skill']}, its strongest skill in use: the file stands on {instead}, which this loadout doesn't count", "PoB result")
