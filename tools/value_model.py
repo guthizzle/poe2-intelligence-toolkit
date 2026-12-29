@@ -222,6 +222,9 @@ def dot(a, b) -> float:
     return sum(map(mul, a, b))
 
 
+table_dot = getattr(math, "sumprod", dot)   # the same sum over two lists in under half the time, from Python 3.12 on
+
+
 class Model:
     """A Gaussian process: the price is a weighted sum of an item's parts plus a pull towards the listings nearest to it."""
 
@@ -345,7 +348,7 @@ class Model:
             near[kind] = list(map(v.__getitem__, ids))
         out = []
         for n, (at, size) in enumerate(zip(self.at, self.size)):
-            out.append(NOISE * v[n] + dot(map(w.__getitem__, at), size) + dot(self.close[n][1], near[slot(self.items[n]["pool"])]))
+            out.append(NOISE * v[n] + dot(map(w.__getitem__, at), size) + table_dot(self.close[n][1], near[slot(self.items[n]["pool"])]))
         return out
 
     def solve(self, goal: list[float], hidden: set[int] = frozenset(), start: list[float] | None = None) -> list[float]:

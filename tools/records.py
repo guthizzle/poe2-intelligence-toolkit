@@ -121,6 +121,32 @@ def _rolls(row: dict, save: str, table: str = "owned_roll") -> dict[str, list[tu
     return {table: [(row["id"], n, r["kind"], r["text"], NUMBER.sub("#", r["text"]), *numbers(r["text"])) for n, r in enumerate(row["rolls"], 1)]}
 
 
+WORN_SLOTS = {"Helm": "Helmet", "BodyArmour": "Body Armour", "Ring2": "Ring", "Ring3": "Ring", "Weapon2": "Weapon", "Offhand2": "Offhand"}   # poe.ninja's names for a slot
+WORN_LINES = {"imp": "implicit", "ench": "enchantment", "fr": "fractured", "ex": "explicit", "de": "desecrated", "cr": "crafted", "ru": "rune"}
+
+
+def plain(text: str) -> str:
+    """poe.ninja's [Id|Words] and [Words] as words."""
+    return re.sub(r"\[(?:[^\]|]*\|)?([^\]]*)\]", r"\1", text).replace("\n", " / ")
+
+
+def _look(row: dict, save: str) -> dict:
+    return {"day": save.split("/")[-2]}
+
+
+def _worn(row: dict, save: str) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {"worn_item": [], "worn_roll": [], "worn_count": []}
+    for n, x in enumerate(row.get("items") or [], 1):
+        out["worn_item"].append({"n": n, "slot": WORN_SLOTS.get(x["inv"], x["inv"]), "name": x.get("n"), "base": plain(x["b"]).removeprefix("Runeforged "), "rarity": x.get("r"),
+                                 "item_level": x.get("il"), "corrupted": int(bool(x.get("c"))), "sanctified": int(bool(x.get("s"))), "sockets": x.get("so")})
+        lines = [{"id": n, "kind": kind, "text": plain(t)} for field, kind in WORN_LINES.items() for t in x.get(field) or []]
+        names = ("item", "n", "kind", "text", "stat", "value", "value_2")
+        out["worn_roll"] += [dict(zip(names, (n, k, *r[2:]))) for k, one in enumerate(lines, 1) for r in _rolls({"id": n, "rolls": [one]}, save)["owned_roll"]]
+    for kind, field in (("line", "lines"), ("base", "bases")):
+        out["worn_count"] += [{"kind": kind, "name": plain(name), "characters": count} for name, count in row.get(field) or []]
+    return out
+
+
 def _asked(row: dict, save: str) -> dict:
     """Its price, its cost and its sale as an amount and a currency each."""
     return {f"{what}_{part}": (row.get(what) or {}).get(part) for what in ("price", "cost", "sale") for part in ("amount", "unit")}
@@ -130,8 +156,64 @@ def _whose(row: dict, save: str) -> dict:
     return {"account": row.get("account") or "main"}   # as accounts.of
 
 
+# A table of the game database -> the table here with its ids. Rows here point at those, and tools/item_links.py finds the id behind the saved words.
+KNOWN = {"item_base": "known_base", "modifier": "known_modifier"}
+
+
+def _game() -> str:
+    """The game's tables and matching rules as they are now, in a few characters."""
+    import item_links
+    files = db.game().execute("select file, size from built_from where file like 'data/item-%' or file like 'data/passives-%' or file like 'schema/game%' or file like 'tools/%' order by file")
+    return hashlib.sha256(repr([item_links.RULES, *files]).encode()).hexdigest()[:16]
+
+
+@functools.lru_cache(1)
+def _links_of(game: str):
+    import item_links
+    return item_links.Links(db.game())
+
+
+def _links():
+    return _links_of(_game())
+
+
+def _based(row: dict, save: str) -> dict:
+    """The base's id behind its name."""
+    return {"base_id": _links().base(row.get("base") or None)[0]}
+
+
+def _listing(row: dict, save: str) -> dict:
+    base, unique, _ = _links().base(row.get("base") or None)
+    amount_, _, unit = (row.get("price") or "").partition(" ")
+    return {"price_amount": float(amount_) if amount_ else None, "price_unit": unit or None, "unique_name": unique, "base_id": base}
+
+
+def _item_lines(table: str, name: str | None, lines: list[str], unique: bool = False) -> dict[str, list]:
+    """The rows beside an item: each of its lines with its modifier's id, and what couldn't be matched."""
+    base, named, why = _links().base(name or None)
+    found = _links().lines(base, tuple(lines), unique or bool(named))
+    return {table: [x[:-1] for x in found], "unmatched_word": _unknown_base(table.removesuffix("_mod") if table != "listing_mod" else "listing_seen", name, why)
+            + [(table, "modifier_id", x.text, x.unlinked) for x in found if x.unlinked]}
+
+
+def _unknown_base(table: str, name: str | None, why: str | None) -> list[tuple]:
+    return [(table, "base_id", name, why)] if why else []
+
+
+def _only_base(table: str) -> Callable[[dict, str], dict[str, list]]:
+    return lambda row, save: {"unmatched_word": _unknown_base(table, row.get("base"), _links().base(row.get("base") or None)[2])}
+
+
+def _sold_lines(row: dict, save: str) -> dict[str, list]:
+    import trade_rows
+    item = row["item"]
+    lines = [mark + trade_rows.plain(m if isinstance(m, str) else m.get("description") or "") + trade_rows.tier(item, kind, n, m)
+             for kind, mark in trade_rows.MOD_KINDS for n, m in enumerate(item.get(f"{kind}Mods") or [])]
+    return _item_lines("own_sale_mod", item.get("baseType"), lines, (item.get("rarity") or "").lower() == "unique")
+
+
 def _sale(row: dict, save: str) -> dict:
-    return _whose(row, save) | {"name": row["item"].get("name"), "base": row["item"].get("baseType"), "rarity": (row["item"].get("rarity") or "").lower(),
+    return _whose(row, save) | {"base_id": _links().base(row["item"].get("baseType"))[0], "name": row["item"].get("name"), "base": row["item"].get("baseType"), "rarity": (row["item"].get("rarity") or "").lower(),
                                 "price_amount": row["price"]["amount"], "price_unit": row["price"]["currency"]}
 
 
@@ -245,6 +327,7 @@ KINDS: dict[str, Kind] = {
     "prices": Kind("price", ("prices/20*/prices.tsv",), same("taken_at", "league", "page", "name", "base", "variant", "corrupted", "divine", "listings", "volume_divine",
                                                              change_7d_pct="change_7d"), ("page", "name", "base", "variant", "corrupted")),
     "old-prices": Kind("old_price", ("prices/backfill/*.tsv",), same("time", "divine", "league", key="thing", volume_or_listed="traded"), ("time", "key", "league")),
+    "own-listings": Kind("own_listing", ("sales/own-looks.json",), same("base", first="first_at", seen="seen_at", id="listing_id"), ("id",), _based, _only_base("own_listing"), changes=True),
     "sales": Kind("sale", ("prices/*/trade.*tsv",), same("time", "status", "listed", "sample", "league", "note", key="thing", asks="price", source="origin"),
                   ("time", "key", "status", "asks", "sample", "source")),
     "own-marks": Kind("own_mark", ("prices/own.*tsv",), same("time", "ask", "note", key="thing", id="listing_id"), ("time", "key", "ask", "id")),
@@ -252,33 +335,39 @@ KINDS: dict[str, Kind] = {
     "craft-runs": Kind("craft_run", ("crafts/runs/20*.jsonl",), same("id", "craft", "at", "name", "base", "pool", "item_level", "account", "bank", "start", "start_rarity", "start_cost", "start_most", "start_listed",
                                                                      "start_seen", "tries", "profit", "error", "typical", "loses", "promised", "spent", "spent_bad", "spent_worst", "lost_bad", "brings",
                                                                      "uses", "proof", "backed", "buyers_pool", "buyers_day", "sells_day", "profit_day", "priced_at", "game_version", "aim"), ("id",),
-                       parts=lambda row, save: {t: [{"run": row["id"], **r} for r in row.get(f, ())] for f, t in CRAFT_PARTS.items()}, apart=("places", "omens", "lines", "leads", "basis")),
+                       _based, lambda row, save: {t: [{"run": row["id"], **r} for r in row.get(f, ())] for f, t in CRAFT_PARTS.items()} | _only_base("craft_run")(row, save), apart=("places", "omens", "lines", "leads", "basis")),
     "money-routes": Kind("money_route", ("money-routes/20*.jsonl",), same("id", "at", "account", "mirror", "tries", "game_version"), ("id",),
                          parts=lambda row, save: {t: [{"route": row["id"], **r} for r in row.get(f, ())] for f, t in (("outlook", "money_route_outlook"), ("picks", "money_route_pick"))}, apart=("outlook", "picks")),
+    "craft-withdrawn": Kind("craft_withdrawn", ("crafts/withdrawn/20*.tsv",), same("run", "at", "why"), ("run",)),
     "craft-tries": Kind("craft_try", ("crafts/tries/20*.tsv",), same("id", "craft", "run", "at", "account", "spent", "ended", "brought", "item_id", "item", "note"), ("id",)),
     "listings": Kind("listing_seen", ("prices/*/listings.*tsv",), same("time", "state", "search", "price", "base", "stats", "mods", "league", id="listing_id",
-                                                                       listed="listed_at", ilvl="item_level", source="origin"), ("time", "id", "search")),
+                                                                       listed="listed_at", ilvl="item_level", source="origin"), ("time", "id", "search"), _listing,
+                     lambda row, save: _item_lines("listing_mod", row.get("base"), row["mods"].split(" | ") if row.get("mods") else [])),
     "meta": Kind("meta_search", ("raw/*poeninja*-meta.jsonl", "raw/*poeninja*-tree.jsonl", "raw/*poeninja-meta.jsonl", "raw/*poeninja-tree.jsonl"),
                  same(total="characters"), ("kind", "params"), _search, _counts),
     "creators": Kind("creator_build", ("raw/*poeninja-streamer-builds.jsonl",), {"streamer": "creator", "cls": "ascendancy", "lv": "level", "up": "taken_at", "tier": "tier"},
                      ("streamer", "cls", "lv", "up")),
+    "top-gear": Kind("worn_look", ("meta/top-gear/20*/*.jsonl",), same("creator", "place", "level", "skill", "item", "base", kind="what", cls="ascendancy", id="target", total="characters"),
+                     ("kind", "creator", "name", "cls", "place", "item", "base", "id"), _look, _worn),
     "old-ids": Kind("old_id", ("old-ids/*.tsv",), same("old_id", "named_in", "row_id", "ledger", "claim"), ("old_id", "named_in", "row_id")),
     "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths", "side_areas",
                                                     "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), changes=True),
     "reveals": Kind("bone_reveal", ("reveals/20*.tsv",), same("id", "option_1", "option_2", "option_3", "item", "reads", "sure", "game_version", at="revealed_at"), ("id",)),
     "rolls": Kind("craft_roll", ("rolls/20*.tsv",), same("id", "at", "base", "item_level", "rarity_before", "currency", "currency_how", "side", "rarity_after", "sure", "source", "unread",
-                                                         "attempt_id", "game_version"), ("id",)),
+                                                         "attempt_id", "game_version"), ("id",), _based, _only_base("craft_roll")),
     "roll-mods": Kind("craft_roll_mod", ("roll-mods/20*.tsv",), same("roll_id", "part", "modifier_id", "side", kind="mod_kind"), ("roll_id", "part", "modifier_id")),
     "boss-fights": Kind("boss_fight", ("boss-fights/20*.tsv",), same("id", "at", "boss", "area", "area_level", "character", "seconds", "hitting", "shielded", "damage", "dps", "dps_hitting",
                                                                      "dps_best", "boss_life", "life_left", "looks", "reads", "game_version"), ("id",)),
     "boss-predictions": Kind("boss_prediction", ("boss-predictions/20*.tsv",), same("id", "at", "build", "loadout", "skill", "real_dps", "pob_dps", "game_version", fight="fight_id"), ("id",)),
     "roll-omens": Kind("craft_roll_omen", ("roll-omens/20*.tsv",), same("roll_id", "omen"), ("roll_id", "omen")),
     "owned": Kind("owned_item", ("gear/items/*.json",), same("id", "name", "base", "slot", "rarity", "item_class", "item_level", "quality", "corrupted", "mirrored", "count", "state", "source",
-                                                             "why", "list", "worn_by", "ascendancy", "recorded_at", "gone_at", "same_as", text="copied_text"), ("id",), _whose, _rolls, changes=True),
+                                                             "why", "list", "worn_by", "ascendancy", "recorded_at", "gone_at", "same_as", text="copied_text"), ("id",), lambda row, save: _whose(row, save) | _based(row, save),
+                  lambda row, save: _rolls(row, save) | _only_base("owned_item")(row, save), changes=True),
     "my-items": Kind("my_item", ("sales/my-listings/items.jsonl",), same("id", "name", "base", "rarity", "state", "count", "craft", "seen", "marked", "ended", "note", "read_at", cls="item_class",
                                                                          ilvl="item_level", text="copied_text", first="first_at", **{"from": "made_by_craft"}), ("id",),
-                     lambda row, save: _asked(row, save) | _whose(row, save), lambda row, save: _rolls(row, save, "my_item_roll"), changes=True),
-    "own-sales": Kind("own_sale", ("sales/history.*.jsonl",), same("item_id", "league", time="sold_at"), ("item_id", "time"), _sale),
+                     lambda row, save: _asked(row, save) | _whose(row, save) | _based(row, save),
+                     lambda row, save: _rolls(row, save, "my_item_roll") | _only_base("my_item")(row, save), changes=True),
+    "own-sales": Kind("own_sale", ("sales/history.*.jsonl",), same("item_id", "league", time="sold_at"), ("item_id", "time"), _sale, _sold_lines),
     "setups": Kind("setup", ("setups/*.json",), same("id", "build", "start", "name", "updated", "settled", "note", "first_saved", "saved_at", "dropped"), ("id",),
                    parts=_setup, changes=True),
     "blind-picks": Kind("blind_pick", ("blind/BP-*/pack.json",), same("id", "at", "job", "loadout", "life_goal", "state", "pick", "why", "sure", "knew", "blind", "picked_at"), ("id",),
@@ -319,6 +408,7 @@ KINDS: dict[str, Kind] = {
     "old-runs": Kind("run", ("logs/*.jsonl",), same("at", "tool", "args", "exit", "crash", s="seconds", v="commit_id"), ("at", "tool", "args"),
                      lambda row, save: {"job_id": Path(save).stem}, changes=True, large=True),   # before the logs were databases: 1.3 GB
 }
+MATCHED = ("listings", "own-listings", "own-sales", "craft-runs", "my-items", "owned", "rolls")   # kinds whose rows hold ids of the game
 
 
 # ---------------------------------------------------------------- the saved files
@@ -352,6 +442,8 @@ def _parse(name: str, save: str, data: bytes, place: Path | None = None) -> list
             return [{"_error": str(e), "_text": save}]
     words = data.decode("utf-8", errors="replace")
     if save.endswith(".json"):
+        if name == "own-listings":   # {listing id: what was seen of it}
+            return [{"id": i, **x} for i, x in _json(words).items() if isinstance(x, dict)]
         return [_json(words)]
     if save.endswith(".tsv"):
         quoting = {} if name in ("sales", "own-marks", "old-prices") else {"quoting": csv.QUOTE_NONE}   # as each tool writes its own
@@ -389,6 +481,7 @@ def _json(words: str) -> dict:
 def _open(path: Path) -> sqlite3.Connection:
     con = sqlite3.connect(path, timeout=60, isolation_level=None, check_same_thread=False)
     con.execute("pragma synchronous = off")   # it can be filled again from the files
+    con.execute("pragma foreign_keys = on")   # SQLite checks keys only where a connection asks for it
     return con
 
 
@@ -443,11 +536,23 @@ def _place() -> Path:
     return folder() / "records.sqlite" if temp in folder().resolve().parents else FILE
 
 
+@contextlib.contextmanager
+def _alone(place: Path):
+    """One process at a time makes the database new; the others wait here. Two at once swapped it under each other, and the first then couldn't write to it.
+    The lock is SQLite's own on a small file beside it, so it ends with the process, also when that crashes."""
+    place.parent.mkdir(parents=True, exist_ok=True)
+    with contextlib.closing(sqlite3.connect(place.with_name("records.lock"), timeout=600, isolation_level=None)) as lock:
+        lock.execute("begin exclusive")
+        yield
+
+
 def _con() -> sqlite3.Connection:
     place = _place()
     if place not in _opened:
         if not (place.exists() and _fits(place)):
-            _new(place)
+            with _alone(place):
+                if not (place.exists() and _fits(place)):   # another process may have made it meanwhile
+                    _new(place)
         _opened[place] = _open(place)
     return _opened[place]
 
@@ -503,7 +608,10 @@ def sync(names: list[str] | None = None, logs: bool = False) -> dict:
     con, out = _con(), {"new": 0, "lost": 0, "away": not folder().is_dir()}
     if out["away"]:
         return out
-    for name in names or [n for n, k in KINDS.items() if logs or not k.large]:
+    names = names or [n for n, k in KINDS.items() if logs or not k.large]
+    if any(n in MATCHED for n in names):
+        _match_again(con)
+    for name in names:
         kind = KINDS[name]
         now = _files(kind)
         known = {i: (size, at, gone) for i, size, at, gone in con.execute('select id, size, changed, gone from "save" where kind = ?', (name,))}
@@ -521,6 +629,44 @@ def sync(names: list[str] | None = None, logs: bool = False) -> dict:
             con.execute("rollback")
             raise
     return out
+
+
+def _match_again(con: sqlite3.Connection) -> None:
+    """When the game's tables or the matching rules changed: takes over the ids there are now, and finds every saved row's keys anew."""
+    now = lambda: [g for g, in con.execute("select game from matched_with")] == [_game()]   # noqa: E731
+    if now() or not db.game().execute("select 1 from item_base limit 1").fetchone():   # a copy without the game's tables keeps the keys it has
+        return
+    con.execute("begin immediate")
+    try:
+        if not now():   # another process may have done it while this one waited
+            for of, here in KNOWN.items():
+                con.execute(f'update "{here}" set gone = 1')
+                con.executemany(f'insert into "{here}" (id, gone) values (?, 0) on conflict (id) do update set gone = 0', db.game().execute(f'select id from "{of}"').fetchall())
+            for name in MATCHED:
+                _rematch(con, KINDS[name])
+            con.execute("delete from matched_with")
+            con.execute("insert into matched_with values (?)", (_game(),))
+        con.execute("commit")
+    except BaseException:
+        con.execute("rollback")
+        raise
+
+
+def _rematch(con: sqlite3.Connection, kind: Kind) -> None:
+    beside = ("listing_mod", "own_sale_mod", "unmatched_word")
+    for save, line, record in con.execute(f'select save, line, record from "{kind.table}"').fetchall():
+        row = json.loads(record)
+        if "_error" in row:
+            continue
+        try:
+            keys, parts = {c: v for c, v in kind.more(row, save).items() if c in ("base_id", "unique_name")}, kind.parts(row, save)
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError):   # said when it was read in
+            continue
+        con.execute(f'update "{kind.table}" set {", ".join(f"{c} = ?" for c in keys)} where save = ? and line = ?', (*keys.values(), save, line))
+        for table in beside:
+            if table in parts:
+                con.execute(f'delete from "{table}" where save = ? and line = ?', (save, line))
+                db.insert(con, table, [r[1] for r in con.execute(f'pragma table_info("{table}")')], [(save, line, *r) for r in parts[table]])
 
 
 def _bytes(path: Path) -> bytes | None:
@@ -590,7 +736,8 @@ def _same(row: dict) -> str:
 
 def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
     beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line"),
-              "runs": ("run_step", "run_number"), "craft-runs": (*CRAFT_PARTS.values(),), "owned": ("owned_roll",), "my-items": ("my_item_roll",),
+              "runs": ("run_step", "run_number"), "craft-runs": (*CRAFT_PARTS.values(), "unmatched_word"), "owned": ("owned_roll", "unmatched_word"), "my-items": ("my_item_roll", "unmatched_word"), "top-gear": ("worn_item", "worn_roll", "worn_count"),
+              "listings": ("listing_mod", "unmatched_word"), "own-sales": ("own_sale_mod", "unmatched_word"), "rolls": ("unmatched_word",), "own-listings": ("unmatched_word",),
               "blind-picks": ("blind_version", "blind_number", "blind_fault"), "builds": BUILD_PARTS, "owner-tests": ("owner_line",), "owner-questions": ("owner_line",), "app-menu": ("app_menu_line",),
               "owner-settings": (), "account-says": (), "build-receipts": ("build_measure", "build_finding")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
     for table in (kind.table, *beside):

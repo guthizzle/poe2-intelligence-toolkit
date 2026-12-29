@@ -48,6 +48,14 @@ CREATE TABLE "number" (
   PRIMARY KEY ("run", "worker", "step", "kind", "name")
 );
 
+-- What the watcher (tools/job_watch.py) saw of the job's tool calls, each thing once. No row at all: this job's calls weren't watched.
+CREATE TABLE IF NOT EXISTS "seen" (
+  "what" TEXT NOT NULL,        -- web: a page or search; archive: a refused look at archived craft files; watching: the watcher runs
+  "name" TEXT NOT NULL,        -- the host, "web search" or "an open page"; for archive the tool that tried
+  "at" REAL NOT NULL,
+  PRIMARY KEY ("what", "name")
+);
+
 -- What one Pob process measured with one loadout. "body" is the whole row as packed JSON, with the changes it tried.
 CREATE TABLE "pob" (
   "id" TEXT PRIMARY KEY,

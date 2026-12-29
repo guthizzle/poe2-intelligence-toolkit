@@ -52,9 +52,9 @@ def rules() -> str:
     fits, group = {}, lambda rows: {k: [v for a, v in rows if a == k] for k in dict.fromkeys(a for a, _ in rows)}
     kinds = {c: {"kind": k, "martial": bool(m), "sockets": n} for c, k, m, n in table("select class, kind, martial, sockets from craft_class")}
     of = group(table("select kind, class from craft_class"))
-    for name, what, value in table("select material, what, value from craft_material_fits where what != 'rarity'"):
+    for name, what, value in table("select material, what, value from craft_material_fits where what != 'rarity' order by rowid"):
         fits.setdefault(name, []).extend(of[value] if what == "kind" else [value])
-    works = group(table("select material, value from craft_material_fits where what = 'rarity'"))
+    works = group(table("select material, value from craft_material_fits where what = 'rarity' order by rowid"))
     materials = {n: {"family": f, "least": least, **({"most": most} if most else {}), "rarity": works[n], **({"fits": fits[n]} if n in fits else {})}
                  for n, f, least, most in table("select name, family, least_level, most_item_level from craft_material")}
     omens = {n: {"changes": c, "side": s, "joins": bool(j), "lord": lord} for n, c, s, j, lord in table("select name, changes, side, joins, lord from craft_omen")}

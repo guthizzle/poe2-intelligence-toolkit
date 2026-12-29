@@ -1,6 +1,7 @@
 -- The game's data, one database in every copy: db/game.sqlite, built by tools/db.py from what the get_ commands fetched.
 -- It can always be built again, so nothing is ever saved in it by hand. Decision 0030.
--- "record" keeps the source's row whole, as JSON. The other columns are for searching and joining.
+-- A fact stands once, in the table it belongs to; other tables point at it with REFERENCES, and a list is a table with a row for each entry (decision 0052).
+-- The row as its file has it is in "source_row" and nowhere else.
 
 -- The files this database was built from. When one changes, tools/db.py builds the database again.
 CREATE TABLE "built_from" (
@@ -21,28 +22,70 @@ CREATE TABLE "source" (
   "command" TEXT NOT NULL
 );
 
+-- Each row of a data file as the file has it, as JSON. "row" is the rowid of its row in "table_name". Tools get rows from here; every other table is for asking.
+CREATE TABLE "source_row" (
+  "table_name" TEXT NOT NULL,
+  "row" INTEGER NOT NULL,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("table_name", "row")
+) WITHOUT ROWID;
+
+-- What a source names that no table has: its key stays empty and the source's words are here, with the reason. "row" is the rowid of the row in "table_name".
+CREATE TABLE "unmatched" (
+  "table_name" TEXT NOT NULL,
+  "row" INTEGER NOT NULL,
+  "column_name" TEXT NOT NULL,
+  "text" TEXT NOT NULL,
+  "why" TEXT NOT NULL,
+  PRIMARY KEY ("table_name", "row", "column_name")
+);
+
+-- Every name an item can have: bases, uniques, gems, currency, runes, essences, omens. Several bases can share one, so where a name is all a source gives, this is what it points at.
+CREATE TABLE "item_name" (
+  "name" TEXT PRIMARY KEY
+);
+
+-- The kinds of item, as the game's files call them ("class") and as players read them ("name").
+CREATE TABLE "item_class" (
+  "class" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL UNIQUE
+);
+
+-- The lists of modifiers that roll together: every base has one.
+CREATE TABLE "pool" (
+  "id" TEXT PRIMARY KEY
+);
+
 -- Every weapon, armour, jewel, waystone, rune and other base.
 -- Filled by: get_items
 CREATE TABLE "item_base" (
   "id" TEXT PRIMARY KEY,
-  "name" TEXT NOT NULL,
-  "class" TEXT NOT NULL,
+  "name" TEXT NOT NULL REFERENCES item_name(name),
+  "class" TEXT NOT NULL REFERENCES item_class(class),
   "domain" TEXT NOT NULL,
   "drop_level" INTEGER,
   "level" INTEGER,
   "strength" INTEGER,
   "dexterity" INTEGER,
   "intelligence" INTEGER,
-  "properties" TEXT,
   "width" INTEGER,
   "height" INTEGER,
-  "pool" TEXT,
-  "class_name" TEXT,
+  "pool" TEXT REFERENCES pool(id),
   "release_state" TEXT,
   "obtainable" TEXT NOT NULL,
   "why_not" TEXT,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The numbers and words of a base: armour, evasion, attack time in ms, stack size. A range has a low and a high, a single number only "low".
+-- Filled by: get_items
+CREATE TABLE "base_property" (
+  "base_id" TEXT NOT NULL REFERENCES item_base(id),
+  "name" TEXT NOT NULL,
+  "low" REAL,
+  "high" REAL,
+  "text" TEXT,
+  PRIMARY KEY ("base_id", "name")
 );
 
 -- The fixed lines and granted skills on a base.
@@ -51,7 +94,7 @@ CREATE TABLE "base_line" (
   "base_id" TEXT NOT NULL REFERENCES item_base(id),
   "n" INTEGER NOT NULL,
   "kind" TEXT NOT NULL,
-  "modifier_id" TEXT,
+  "modifier_id" TEXT REFERENCES modifier(id),
   "text" TEXT NOT NULL,
   PRIMARY KEY ("base_id", "n")
 );
@@ -65,7 +108,7 @@ CREATE TABLE "base_tag" (
   PRIMARY KEY ("base_id", "n")
 );
 
--- Every modifier an item can have.
+-- Every modifier an item can have, with the fixed ones of bases (kind implicit).
 -- Filled by: get_modifiers
 CREATE TABLE "modifier" (
   "id" TEXT PRIMARY KEY,
@@ -77,8 +120,7 @@ CREATE TABLE "modifier" (
   "text" TEXT NOT NULL,
   "obtainable" TEXT NOT NULL,
   "why_not" TEXT,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
 );
 
 -- The numbers behind a modifier.
@@ -106,7 +148,7 @@ CREATE TABLE "modifier_label" (
 -- Filled by: get_modifiers
 CREATE TABLE "pool_modifier" (
   "modifier_id" TEXT NOT NULL REFERENCES modifier(id),
-  "pool" TEXT NOT NULL,
+  "pool" TEXT NOT NULL REFERENCES pool(id),
   "tier" INTEGER,
   "weight" INTEGER,
   PRIMARY KEY ("pool", "modifier_id")
@@ -115,21 +157,28 @@ CREATE TABLE "pool_modifier" (
 -- What each essence or alloy adds to each kind of item.
 -- Filled by: get_modifiers
 CREATE TABLE "essence" (
-  "name" TEXT NOT NULL,
+  "id" INTEGER PRIMARY KEY,
+  "name" TEXT NOT NULL REFERENCES item_name(name),
   "tier" INTEGER,
   "target" TEXT NOT NULL,
-  "classes" TEXT NOT NULL,
-  "modifier_id" TEXT NOT NULL,
+  "modifier_id" TEXT REFERENCES modifier(id),
   "text" TEXT,
   "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT,
-  PRIMARY KEY ("name", "target", "modifier_id")
+  UNIQUE ("name", "target", "modifier_id")
+);
+
+-- The item classes an essence or alloy works on with that modifier.
+-- Filled by: get_modifiers
+CREATE TABLE "essence_class" (
+  "essence_id" INTEGER NOT NULL REFERENCES essence(id),
+  "class" TEXT NOT NULL REFERENCES item_class(class),
+  PRIMARY KEY ("essence_id", "class")
 );
 
 -- Runes, soul cores and idols, one row per item they go in.
 -- Filled by: get_modifiers
 CREATE TABLE "socketable" (
-  "name" TEXT NOT NULL,
+  "name" TEXT NOT NULL REFERENCES item_name(name),
   "type" TEXT NOT NULL,
   "level" INTEGER,
   "wear_limit" TEXT,
@@ -139,34 +188,32 @@ CREATE TABLE "socketable" (
   "obtainable" TEXT NOT NULL,
   "why_not" TEXT,
   "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT,
   PRIMARY KEY ("name", "target", "grants")
 );
 
--- Every unique.
+-- Every unique. "base_id" is empty where several bases have the name in "base" and the source doesn't say which.
 -- Filled by: get_uniques
 CREATE TABLE "unique_item" (
   "id" TEXT PRIMARY KEY,
-  "name" TEXT NOT NULL,
+  "name" TEXT NOT NULL REFERENCES item_name(name),
   "slot" TEXT NOT NULL,
-  "class" TEXT NOT NULL,
-  "base" TEXT NOT NULL,
+  "class" TEXT REFERENCES item_class(class),
+  "base" TEXT REFERENCES item_name(name),
+  "base_id" TEXT REFERENCES item_base(id),
   "level" INTEGER,
-  "requirements" TEXT,
+  "strength" INTEGER,
+  "dexterity" INTEGER,
+  "intelligence" INTEGER,
   "stats" TEXT NOT NULL,
   "change" TEXT,
   "renamed_from" TEXT,
   "league" TEXT,
   "flavour" TEXT,
   "note" TEXT,
-  "mechanics" TEXT,
-  "notes" TEXT,
-  "corrections" TEXT,
   "url" TEXT,
   "obtainable" TEXT NOT NULL,
   "why_not" TEXT,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
 );
 
 -- Each line on a unique.
@@ -179,11 +226,21 @@ CREATE TABLE "unique_line" (
   PRIMARY KEY ("unique_id", "n")
 );
 
+-- What else is known of a unique. kind: mechanic (what it touches), patch note, correction (where sources disagreed).
+-- Filled by: get_uniques
+CREATE TABLE "unique_note" (
+  "unique_id" TEXT NOT NULL REFERENCES unique_item(id),
+  "kind" TEXT NOT NULL,
+  "n" INTEGER NOT NULL,
+  "text" TEXT NOT NULL,
+  PRIMARY KEY ("unique_id", "kind", "n")
+);
+
 -- Every skill, support, spirit and meta gem.
 -- Filled by: get_gems
 CREATE TABLE "gem" (
   "id" TEXT PRIMARY KEY,
-  "name" TEXT NOT NULL,
+  "name" TEXT NOT NULL REFERENCES item_name(name),
   "game_id" TEXT,
   "name_now" TEXT NOT NULL,
   "kind" TEXT NOT NULL,
@@ -192,8 +249,6 @@ CREATE TABLE "gem" (
   "colour" TEXT,
   "tier" INTEGER,
   "max_level" INTEGER,
-  "tags" TEXT,
-  "weapons" TEXT,
   "family" TEXT,
   "cast_time" REAL,
   "crit_chance" REAL,
@@ -205,11 +260,9 @@ CREATE TABLE "gem" (
   "patch_note_text" TEXT,
   "pob_change" TEXT,
   "data_status" TEXT,
-  "mechanics" TEXT,
   "obtainable" TEXT NOT NULL,
   "why_not" TEXT,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
 );
 
 -- Cost and requirements at a level.
@@ -222,6 +275,16 @@ CREATE TABLE "gem_level" (
   "spirit" TEXT,
   "damage" TEXT,
   PRIMARY KEY ("gem_id", "level")
+);
+
+-- A gem's words, one a row. kind: tag, weapon (what it can be used with) or mechanic.
+-- Filled by: get_gems
+CREATE TABLE "gem_label" (
+  "gem_id" TEXT NOT NULL REFERENCES gem(id),
+  "kind" TEXT NOT NULL,
+  "n" INTEGER NOT NULL,
+  "label" TEXT NOT NULL,
+  PRIMARY KEY ("gem_id", "kind", "n")
 );
 
 -- What the gem does, line by line, at a level or from quality.
@@ -244,27 +307,64 @@ CREATE TABLE "gem_fact" (
   PRIMARY KEY ("gem_id", "n")
 );
 
+-- The ascendancies.
+-- Filled by: get_ascendancies
+CREATE TABLE "ascendancy" (
+  "name" TEXT PRIMARY KEY
+);
+
 -- Main tree and ascendancy passives.
 -- Filled by: get_passives
 CREATE TABLE "passive" (
   "id" INTEGER PRIMARY KEY,
   "name" TEXT NOT NULL,
   "kind" TEXT NOT NULL,
-  "ascendancy" TEXT,
-  "text" TEXT NOT NULL,
-  "anoint" TEXT,
-  "needs" TEXT,
+  "ascendancy" TEXT REFERENCES ascendancy(name),
   "obtainable" TEXT NOT NULL,
   "why_not" TEXT,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- What a passive says, line by line.
+-- Filled by: get_passives
+CREATE TABLE "passive_line" (
+  "passive_id" INTEGER NOT NULL REFERENCES passive(id),
+  "n" INTEGER NOT NULL,
+  "text" TEXT NOT NULL,
+  PRIMARY KEY ("passive_id", "n")
+);
+
+-- The three emotions that anoint a passive, in order. The Ancient form of each does the same.
+-- Filled by: get_passives
+CREATE TABLE "passive_anoint" (
+  "passive_id" INTEGER NOT NULL REFERENCES passive(id),
+  "n" INTEGER NOT NULL,
+  "item" TEXT NOT NULL REFERENCES item_name(name),
+  PRIMARY KEY ("passive_id", "n")
+);
+
+-- What has to be taken before a passive opens: other passives, or an ascendancy.
+-- Filled by: get_passives
+CREATE TABLE "passive_need" (
+  "passive_id" INTEGER NOT NULL REFERENCES passive(id),
+  "n" INTEGER NOT NULL,
+  "needs_id" INTEGER REFERENCES passive(id),
+  "ascendancy" TEXT REFERENCES ascendancy(name),
+  PRIMARY KEY ("passive_id", "n")
+);
+
+-- Every place on the tree, also those a patch took away (now 0).
+-- Filled by: get_passives
+CREATE TABLE "tree_node" (
+  "node" INTEGER PRIMARY KEY,
+  "now" INTEGER NOT NULL
 );
 
 -- The places on the tree where a passive sits.
 -- Filled by: get_passives
 CREATE TABLE "passive_node" (
   "passive_id" INTEGER NOT NULL REFERENCES passive(id),
-  "node" INTEGER PRIMARY KEY
+  "node" INTEGER PRIMARY KEY REFERENCES tree_node(node)
 );
 
 -- What a patch did to the tree.
@@ -272,18 +372,27 @@ CREATE TABLE "passive_node" (
 CREATE TABLE "passive_change" (
   "from_version" TEXT NOT NULL,
   "to_version" TEXT NOT NULL,
-  "node" INTEGER NOT NULL,
+  "node" INTEGER NOT NULL REFERENCES tree_node(node),
   "change" TEXT NOT NULL,
   "name_old" TEXT,
   "name_new" TEXT,
-  "text_old" TEXT,
-  "text_new" TEXT,
   "kind" TEXT,
-  "ascendancy" TEXT,
-  "what_changed" TEXT,
+  "ascendancy" TEXT REFERENCES ascendancy(name),
   "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT,
   PRIMARY KEY ("from_version", "to_version", "node")
+);
+
+-- What a changed passive said before ("old") and says since ("new"), line by line.
+-- Filled by: get_passives
+CREATE TABLE "passive_change_line" (
+  "from_version" TEXT NOT NULL,
+  "to_version" TEXT NOT NULL,
+  "node" INTEGER NOT NULL,
+  "side" TEXT NOT NULL CHECK ("side" IN ('old', 'new')),
+  "n" INTEGER NOT NULL,
+  "text" TEXT NOT NULL,
+  PRIMARY KEY ("from_version", "to_version", "node", "side", "n"),
+  FOREIGN KEY ("from_version", "to_version", "node") REFERENCES passive_change("from_version", "to_version", "node")
 );
 
 -- The atlas tree.
@@ -294,16 +403,29 @@ CREATE TABLE "atlas_passive" (
   "section" TEXT,
   "name" TEXT NOT NULL,
   "kind" TEXT NOT NULL,
-  "stats" TEXT,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The numbers behind an atlas passive, in the client's own stat names.
+-- Filled by: get_atlas
+CREATE TABLE "atlas_passive_stat" (
+  "passive_id" TEXT NOT NULL REFERENCES atlas_passive(id),
+  "stat" TEXT NOT NULL,
+  "value" REAL,
+  PRIMARY KEY ("passive_id", "stat")
+);
+
+-- Every name a monster can have. A boss has several rows in "monster" under one name, so an area names its bosses by this.
+-- Filled by: get_monsters
+CREATE TABLE "monster_name" (
+  "name" TEXT PRIMARY KEY
 );
 
 -- Every monster, including bosses.
 -- Filled by: get_monsters
 CREATE TABLE "monster" (
   "id" TEXT PRIMARY KEY,
-  "name" TEXT NOT NULL,
+  "name" TEXT NOT NULL REFERENCES monster_name(name),
   "type" TEXT NOT NULL,
   "life" INTEGER,
   "damage" INTEGER,
@@ -314,31 +436,44 @@ CREATE TABLE "monster" (
   "evasion" INTEGER,
   "energy_shield" INTEGER,
   "spirit" INTEGER,
-  "areas" TEXT,
   "obtainable" TEXT NOT NULL,
   "why_not" TEXT,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The sets of resistances, by name. What each gives is in "resist_value".
+-- Filled by: get_monsters
+CREATE TABLE "resist_set" (
+  "id" TEXT PRIMARY KEY
+);
+
+-- Where a monster is said to appear. "place" is the source's word, "area_id" the area it means where only one fits.
+-- Filled by: get_monsters
+CREATE TABLE "monster_area" (
+  "monster_id" TEXT NOT NULL REFERENCES monster(id),
+  "n" INTEGER NOT NULL,
+  "place" TEXT NOT NULL,
+  "area_id" TEXT REFERENCES area(id),
+  PRIMARY KEY ("monster_id", "n")
 );
 
 -- Which resistance sets a monster has.
 -- Filled by: get_monsters
 CREATE TABLE "monster_resist" (
   "monster_id" TEXT NOT NULL REFERENCES monster(id),
-  "resist_set" TEXT NOT NULL,
+  "resist_set" TEXT NOT NULL REFERENCES resist_set(id),
   PRIMARY KEY ("monster_id", "resist_set")
 );
 
 -- What each set gives, by rarity and level.
 -- Filled by: get_monsters
 CREATE TABLE "resist_value" (
-  "resist_set" TEXT NOT NULL,
+  "resist_set" TEXT NOT NULL REFERENCES resist_set(id),
   "element" TEXT NOT NULL,
   "rarity" TEXT NOT NULL,
   "from_level" INTEGER NOT NULL,
   "value" INTEGER NOT NULL,
   "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT,
   PRIMARY KEY ("resist_set", "element", "rarity", "from_level")
 );
 
@@ -347,8 +482,7 @@ CREATE TABLE "resist_value" (
 CREATE TABLE "monster_base" (
   "level" INTEGER PRIMARY KEY,
   "life" INTEGER NOT NULL,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
 );
 
 -- Campaign areas, maps, towns and hideouts.
@@ -360,11 +494,18 @@ CREATE TABLE "area" (
   "level" INTEGER,
   "kind" TEXT NOT NULL,
   "waypoint" INTEGER NOT NULL,
-  "town" TEXT,
-  "bosses" TEXT,
+  "town" TEXT REFERENCES area(id),
   "reach" TEXT,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The bosses of an area, by name.
+-- Filled by: get_areas
+CREATE TABLE "area_boss" (
+  "area_id" TEXT NOT NULL REFERENCES area(id),
+  "n" INTEGER NOT NULL,
+  "boss" TEXT NOT NULL REFERENCES monster_name(name),
+  PRIMARY KEY ("area_id", "n")
 );
 
 -- Which areas join.
@@ -381,8 +522,7 @@ CREATE TABLE "keyword" (
   "id" TEXT PRIMARY KEY,
   "term" TEXT NOT NULL,
   "text" TEXT NOT NULL,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
 );
 
 -- The game's own tuning numbers.
@@ -391,8 +531,7 @@ CREATE TABLE "game_constant" (
   "id" TEXT PRIMARY KEY,
   "value" INTEGER NOT NULL,
   "divisor" INTEGER NOT NULL,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
 );
 
 -- Achievements and league challenges.
@@ -402,12 +541,19 @@ CREATE TABLE "achievement" (
   "name" TEXT NOT NULL,
   "objective" TEXT,
   "needs" TEXT,
-  "parts" TEXT,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
 );
 
--- Hideout decorations that exist in PoE2. The id is the hash a .hideout file uses; variations counts its looks (0 for people and stashes); hideouts names those it comes with; models are the client's files of its looks, in order.
+-- The parts of an achievement.
+-- Filled by: get_achievements
+CREATE TABLE "achievement_part" (
+  "achievement_id" TEXT NOT NULL REFERENCES achievement(id),
+  "n" INTEGER NOT NULL,
+  "part" TEXT NOT NULL,
+  PRIMARY KEY ("achievement_id", "n")
+);
+
+-- Hideout decorations that exist in PoE2. The id is the hash a .hideout file uses; variations counts its looks (0 for people and stashes).
 -- Filled by: get_decorations
 CREATE TABLE "decoration" (
   "id" TEXT PRIMARY KEY,
@@ -415,11 +561,25 @@ CREATE TABLE "decoration" (
   "category" TEXT,
   "paid" INTEGER,
   "variations" INTEGER,
-  "hideouts" TEXT,
   "picture" TEXT,
-  "models" TEXT,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The hideouts a decoration comes with.
+-- Filled by: get_decorations
+CREATE TABLE "decoration_hideout" (
+  "decoration_id" TEXT NOT NULL REFERENCES decoration(id),
+  "area_id" TEXT NOT NULL REFERENCES area(id),
+  PRIMARY KEY ("decoration_id", "area_id")
+);
+
+-- The client's file for each look of a decoration; "variation" is the number a .hideout file uses.
+-- Filled by: get_decorations
+CREATE TABLE "decoration_model" (
+  "decoration_id" TEXT NOT NULL REFERENCES decoration(id),
+  "variation" INTEGER NOT NULL,
+  "model" TEXT NOT NULL,
+  PRIMARY KEY ("decoration_id", "variation")
 );
 
 -- The site's id for each modifier, so links work.
@@ -427,10 +587,18 @@ CREATE TABLE "decoration" (
 CREATE TABLE "trade_stat" (
   "id" TEXT NOT NULL,
   "text" TEXT NOT NULL,
-  "kinds" TEXT NOT NULL,
   "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT,
   PRIMARY KEY ("id", "text")
+);
+
+-- Where a trade site modifier can come from: explicit, implicit, crafted, enchant, rune, desecrated.
+-- Filled by: get_trade_names
+CREATE TABLE "trade_stat_kind" (
+  "id" TEXT NOT NULL,
+  "text" TEXT NOT NULL,
+  "kind" TEXT NOT NULL,
+  PRIMARY KEY ("id", "text", "kind"),
+  FOREIGN KEY ("id", "text") REFERENCES trade_stat("id", "text")
 );
 
 -- The site's item names.
@@ -438,10 +606,10 @@ CREATE TABLE "trade_stat" (
 CREATE TABLE "trade_item" (
   "group_name" TEXT NOT NULL,
   "unique_name" TEXT NOT NULL,
-  "type" TEXT NOT NULL,
+  "type" TEXT NOT NULL REFERENCES item_name(name),
   "variant" TEXT NOT NULL,
   "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT,
+  "of_unique" TEXT GENERATED ALWAYS AS (NULLIF("unique_name", '')) REFERENCES item_name(name),
   PRIMARY KEY ("group_name", "unique_name", "type", "variant")
 );
 
@@ -451,15 +619,24 @@ CREATE TABLE "trade_filter" (
   "id" TEXT PRIMARY KEY,
   "group_name" TEXT NOT NULL,
   "text" TEXT,
-  "options" TEXT,
   "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The choices of a filter.
+-- Filled by: ships in Git, loaded by setup
+CREATE TABLE "trade_filter_option" (
+  "filter_id" TEXT NOT NULL REFERENCES trade_filter(id),
+  "n" INTEGER NOT NULL,
+  "id" TEXT NOT NULL,
+  "text" TEXT,
+  PRIMARY KEY ("filter_id", "n")
 );
 
 CREATE INDEX "item_base_name" ON "item_base" ("name" COLLATE NOCASE);
 CREATE INDEX "unique_item_name" ON "unique_item" ("name" COLLATE NOCASE);
 CREATE INDEX "gem_name" ON "gem" ("name" COLLATE NOCASE);
 CREATE INDEX "passive_name" ON "passive" ("name" COLLATE NOCASE);
-CREATE INDEX "monster_name" ON "monster" ("name" COLLATE NOCASE);
+CREATE INDEX "monster_by_name" ON "monster" ("name" COLLATE NOCASE);
 CREATE INDEX "keyword_term" ON "keyword" ("term" COLLATE NOCASE);
 CREATE INDEX "pool_modifier_modifier" ON "pool_modifier" ("modifier_id");
 
@@ -467,6 +644,7 @@ CREATE INDEX "pool_modifier_modifier" ON "pool_modifier" ("modifier_id");
 -- item, and the estimates (orb share, special share, modifier weight...). evidence: game, log or estimate. Tool get_wombgift_rates reads it.
 -- Filled by: get_wombgift_rates
 CREATE TABLE "wombgift_rate" (
+  "id" INTEGER PRIMARY KEY,
   "kind" TEXT NOT NULL,
   "gift" TEXT NOT NULL,
   "item" TEXT NOT NULL,
@@ -474,22 +652,29 @@ CREATE TABLE "wombgift_rate" (
   "value" REAL NOT NULL,
   "evidence" TEXT NOT NULL,
   "basis" TEXT NOT NULL,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "of_gift" TEXT GENERATED ALWAYS AS (NULLIF(NULLIF("gift", 'any'), '')) REFERENCES wombgift(name),
+  "source_id" INTEGER REFERENCES source(id)
 );
 
 -- The Genesis Tree's nodes. Where a node is drawn is not here: projects/wombgift-planner/app/womb-map.js. Tool get_wombgift_tree reads it.
 -- Filled by: get_wombgift_tree
 CREATE TABLE "wombgift_node" (
   "id" TEXT PRIMARY KEY,
-  "gift" TEXT NOT NULL,
+  "gift" TEXT NOT NULL REFERENCES wombgift(name),
   "name" TEXT NOT NULL,
   "kind" TEXT NOT NULL,
   "icon" TEXT,
   "start" INTEGER NOT NULL,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- What a node of the Genesis Tree says, line by line.
+-- Filled by: get_wombgift_tree
+CREATE TABLE "wombgift_line" (
+  "node_id" TEXT NOT NULL REFERENCES wombgift_node(id),
+  "n" INTEGER NOT NULL,
   "text" TEXT NOT NULL,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  PRIMARY KEY ("node_id", "n")
 );
 
 -- What a node does, in the client's own stat names.
@@ -509,12 +694,20 @@ CREATE TABLE "wombgift_link" (
   PRIMARY KEY ("node_id", "to_id")
 );
 
+-- The atlas trees by name. "place" is their order in the game.
+CREATE TABLE "atlas_tree" (
+  "name" TEXT PRIMARY KEY,
+  "place" INTEGER NOT NULL
+);
+
+INSERT INTO "atlas_tree" VALUES ('Core', 1), ('Incursion', 2), ('Breach', 3), ('Delirium', 4), ('Ritual', 5), ('Abyss', 6), ('Expedition', 7);
+
 -- The atlas trees as the game draws them: every node of the main tree and the six league trees, with the game's own words, what opens it
 -- and where it stands. tree: Core, Incursion (the Temple), Breach, Delirium, Ritual, Abyss, Expedition. Tool get_atlas_tree reads it.
 -- Filled by: get_atlas_tree
 CREATE TABLE "atlas_node" (
   "id" TEXT PRIMARY KEY,
-  "tree" TEXT NOT NULL,
+  "tree" TEXT NOT NULL REFERENCES atlas_tree(name),
   "name" TEXT NOT NULL,
   "kind" TEXT NOT NULL,
   "free" INTEGER NOT NULL,
@@ -522,9 +715,7 @@ CREATE TABLE "atlas_node" (
   "x" INTEGER NOT NULL,
   "y" INTEGER NOT NULL,
   "icon" TEXT,
-  "text" TEXT NOT NULL,
-  "source_id" INTEGER REFERENCES source(id),
-  "record" TEXT
+  "source_id" INTEGER REFERENCES source(id)
 );
 
 -- What can be picked on a node that offers a choice, in the game's order.
@@ -533,8 +724,20 @@ CREATE TABLE "atlas_option" (
   "node_id" TEXT NOT NULL REFERENCES atlas_node(id),
   "place" INTEGER NOT NULL,
   "name" TEXT NOT NULL,
+  PRIMARY KEY ("node_id", "place"),
+  UNIQUE ("node_id", "name")
+);
+
+-- What an atlas node says, line by line. "option" is the place of the choice that says it, 0 for the node itself.
+-- Filled by: get_atlas_tree
+CREATE TABLE "atlas_line" (
+  "node_id" TEXT NOT NULL REFERENCES atlas_node(id),
+  "option" INTEGER NOT NULL,
+  "n" INTEGER NOT NULL,
   "text" TEXT NOT NULL,
-  PRIMARY KEY ("node_id", "place")
+  "of_option" INTEGER GENERATED ALWAYS AS (NULLIF("option", 0)),
+  PRIMARY KEY ("node_id", "option", "n"),
+  FOREIGN KEY ("node_id", "of_option") REFERENCES atlas_option("node_id", "place")
 );
 
 -- Which nodes are joined. Each link stands under both of its nodes.

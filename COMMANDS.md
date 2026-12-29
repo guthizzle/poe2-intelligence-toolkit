@@ -15,7 +15,12 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `filter_uniques`: uniques by slot, level, mechanic or wording
 - `get_mechanics`: how a game mechanic works
 - `get_item_value`: what a rare is worth, with every factor behind the price
+- `get_top_player_gear`: what creators and top ladder players wear in a slot, with the rolls
 - `get_crafts`: which crafts make money with the divines you have, and the steps of one
+- `get_asking_prices`: what listings of a base with the modifiers you name ask now
+- `get_craft_asking_prices`: what listings like a craft's finished items ask now
+- `get_modifier_values`: what each modifier on a base is worth, or each combination of them
+- `get_base_values`: which bases with the modifiers you name ask the most
 - `get_market_history`: what something costs now and cost before
 - `get_build`: what is in one of your builds, with its numbers
 - `get_verdicts`: what you said about past builds and ideas
@@ -98,7 +103,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `craft_sim.py`: the data the craft finder works with: what every base can roll, the odds and what materials cost
 - `craft_page.py`: puts the saved crafts into your app again; finding a craft does it by itself
 - `wearers.py`: how many players wear a base
-- `top_gear.py`: what creators and the ladder wear right now, line by line, and how few of each are for sale
+- `top_gear.py`: what creators and top ladder players wear in a slot, line by line, and how few of each are for sale
 
 ## Prices and trade
 
@@ -108,6 +113,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `flips.py`: currency to buy with chaos and sell for divines right now, with the orders to type
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares
+- `asking_prices.py`: what listings of one base with these modifiers ask, or of what a craft makes
+- `market_report.py`: what modifiers, combinations of them and bases with them are worth, from listings and your own sales
 - `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page; `at-sign-in on` keeps the screen reading going without Firefox
 - `accounts.py`: which of your accounts a sale or a piece of gear belongs to
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page
@@ -131,6 +138,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `get.py`: downloads any kind of game data that is missing or old
 - `db.py`: any question across all the game tables
+- `table_model.py`: whether every table links to the others with real keys, and which names fit nothing
 - `records.py`: any question across everything saved: prices, verdicts, tests
 - `monsters.py`: a monster's life, damage and resistances
 
@@ -138,7 +146,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 Agents run these to look after the toolkit, not to answer you.
 
-- Setup and checks: `setup_toolkit.py`, `check.py`, `private_check.py`, `trade_paths.py`, `toolkit.py`, `paths.py`
+- Setup and checks: `setup_toolkit.py`, `check.py`, `private_check.py`, `trade_paths.py`, `job_watch.py`, `toolkit.py`, `paths.py`
 - Library pages: `land.py`, `review_page.py`, `review_queue.py`, `datasets.py`
 - After a patch or Path of Building update: `patch_effects.py`, `official_notes.py`, `pob_sync.py`, `rerun_builds.py`, `recheck.py`,
   `weights_carry.py`, `modifier_diff.py`, `tree_diff.py`

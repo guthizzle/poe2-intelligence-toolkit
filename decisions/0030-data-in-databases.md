@@ -20,8 +20,8 @@ tables and the folder structure first and approved them the same day.
   so a test can bring its own.
 - Every row says where it comes from (`source_id`), and items, gems, uniques, passives and monsters say if they can be had
   (`obtainable`: no, unknown, or listed, which means the 1.0 data has it and nothing rules it out).
-- Each main table keeps the source's row whole in `record`. Measured on the full tables: putting a row together again from its columns took two to
-  three times as long as reading the file, and `record` takes the same time as the file.
+- The source's row stays whole in `source_row` (since decision 0052; before that in a column `record`). Measured on the full tables: putting a row together again from its columns took two to
+  three times as long as reading the file, and the whole row takes the same time as the file.
 
 ## Consequences
 

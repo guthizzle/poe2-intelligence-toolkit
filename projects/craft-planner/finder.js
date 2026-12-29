@@ -162,10 +162,16 @@ const marked = (item, act) => act.marks ? act.marks.map(i => item.mods[i].text).
 /* What could be done at an item's place, best first: [use, omens, line it marks, cost, what it comes to on average after that cost]. */
 function choices({ start, plan: n_, most = 5 }) { take(n_); const k = keyOf(build(start)), x = places.get(k), v = y => worth.get(y) || 0; return (x.moves || []).map((m, i) => { const l = leads(k, i); return { use: m.act.use, omens: m.act.omens, mark: marked(x.item, m.act), cost: m.cost, worth: l.reduce((t, [y, p]) => t + p * v(y), 0) - m.cost }; }).sort((a, b) => b.worth - a.worth).slice(0, most); }
 
+/* Every way to lock a line of an item now: why it can't be done, or the chance of each line. A forgemark's lock is the line it puts there, a random one of that side. */
+function locksOf({ start }) { const item = build(start), out = [], tell = i => ({ text: item.mods[i].text, side: item.mods[i].side });
+  if (cost["Fracturing Orb"] != null) { const act = { use: "Fracturing Orb", omens: [] }, no = S.why(P, item, act), can = item.mods.map((m, i) => i).filter(i => item.mods[i].made !== "abyss"); out.push({ use: act.use, cost: cost[act.use], no, picks: false, lines: no ? [] : can.map(i => ({ ...tell(i), at: i, chance: 1 / can.length })) }); }
+  for (const f of Object.keys(S.FORGE)) if (cost[f] != null && S.forgeFits(f, item.kind)) { const why = item.mods.map((m, i) => S.why(P, item, { use: f, omens: [], marks: [i] })), can = why.map((w, i) => i).filter(i => !why[i]); out.push({ use: f, cost: cost[f], no: can.length ? "" : why[0] || "It has no line to mark.", picks: true, lines: can.map(i => ({ ...tell(i), at: i, chance: 1 })) }); }
+  return out; }
+
 // A copied item as build() takes it.
 const copied = ({ text }) => { const { item, problem } = S.read(text, [base], P); if (problem) throw Error(problem); return { rarity: item.rarity, ilvl: item.ilvl, sockets: item.sockets, runes: item.runes.map(r => r.name).filter(changes), lines: item.mods.map(m => ({ text: m.text, side: m.side, made: m.made, locked: !!m.locked, hidden: !!m.hidden })) }; };
 
 const DO = { open(t) { const read = n => JSON.parse(fs.readFileSync(path.join(t.sim, `${n}.json`), "utf8")), index = read("index"); base = index.bases.find(b => b.name === t.base); if (!base) throw Error(`no data for ${t.base}`); P = S.prepare(read(base.pool), index.opens, index.reveals || S.SHARES); ({ classes, cost, ilvl = 82, guide = 1 } = t); all = worthwhile(); shows = new Map(); wanted = new Set(guide === 1 ? [] : P.mods.filter(m => classOf(m) !== "x").flatMap(m => m.groups)); finish = P.runes[t.finish] ? { name: t.finish, text: P.runes[t.finish] } : null; runes = S.sockets(base.kind) ? Object.keys(P.runes).filter(n => changes(n) && cost[n] != null && !(n === "Astrid's Creativity" && S.sockets(base.kind) > 1 && base.hit)) : []; /* never in a big weapon: its sockets are worth more (owner) */ return { mods: P.mods.length, odds: P.odds }; },
   look: ({ items }) => items.map(x => { const item = build(x); return show(keyOf(item), item); }),
-  read: copied, explore, grow, dig, solve, play, plan, choices };
+  read: copied, locks: locksOf, explore, grow, dig, solve, play, plan, choices };
 require("readline").createInterface({ input: process.stdin }).on("line", l => { const t = JSON.parse(l); let r; try { r = { ok: DO[t.do](t) }; } catch (e) { r = { failed: String(e.stack || e).slice(0, 900) }; } process.stdout.write(JSON.stringify(r) + "\n"); });

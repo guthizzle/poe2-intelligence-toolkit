@@ -23,14 +23,13 @@ import price_match
 import prices
 import sold
 import value_model
-import wearers
 
 USUAL = 0.75   # what a sale brings of the price here on a slot without own sales: the middle of the slots that have some, 2026-12-29
 TRUST = 5      # own sales that count for as much as that
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
-PRICED_SINCE = "2026-12-29T16:35:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
+PRICED_SINCE = "2026-12-29T18:20:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
 ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something
@@ -39,7 +38,8 @@ LONELY = 0.6   # of the model's price for an item no listing is like: 7 such own
 GOLD = 2.0     # divines for a million gold (owner, 2026-12-29)
 WHITE = 0.5    # divines for a white base of a much crafted kind: ten Sekhema Sandals of item level 82 asked 0.43 to 0.51 in December 2026
 NEAR = 8       # kinds of half-finished start for each number of good lines, the cheapest
-OURS = 0.5     # the most of a day's buyers one seller gets, a judgement
+UNSOLD = 1.0   # a day, for what the owner hasn't sold enough of to know: a judgement
+FRESH = 3      # days: a start is costed from listings no older than this beside the newest of the slot, from older ones only when there are too few
 BOUGHT = {"magic": 14_000, "rare": 58_000, "normal": 10_000}   # gold to buy an item [crafting/gold-costs]; staves, the dearest slot read
 
 
@@ -261,7 +261,7 @@ def white(base: str, level: int, junk: list[float]) -> tuple[float, str]:
 def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=None, pairs: list[dict] = (), pool: list[dict] = (), most: dict | None = None, worth=None) -> list[dict]:
     """What a craft can start from: {"rarity", "lines", "runes", "sockets", "ilvl", "cost", "listed", "seen", "why"}. A white base comes first. Then half-finished
     ones: for every set of good lines a saved listing has, the second cheapest listing with at least those, as many as NEAR for each number of good lines.
-    With too few of this base, other bases of the slot tell the price, when all their lines are in this base's `pool`.
+    With too few of this base, other bases of the slot tell the price, when all their lines are in this base's `pool`. Listings of the last days (FRESH) come first.
     aim: what is wanted; a listing that already is that is no start. most: places().
     worth: what engine items sell for on this base. An ask borrowed from another base never counts for less, as some bases are dear by themselves."""
     most = most or places([])
@@ -281,6 +281,8 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
             offers.append({"shown": shown, "own": r["base"] == base, "div": r["div"], "time": r["time"], "item": item, "good": good, "like": (item["rarity"], stuck, tuple(item["runes"]), item["sockets"] > 1, band(item["ilvl"]))})
     cost, why = white(base, level, junk)
     out = [{"rarity": "normal", "lines": [], "cost": cost, "listed": 0, "seen": None, "why": why}]
+    newest = max((r["time"] for r in rows), default=None)
+    new = lambda l: [o for o in l if (newest - o["time"]).days < FRESH]  # noqa: E731
     sets = {}
     for o in sorted(offers, key=lambda o: o["div"]):
         sets.setdefault((o["good"], o["like"]), o)
@@ -288,10 +290,11 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
     for (good, like), first in sets.items():
         near = sorted((o for o in offers if o["like"] == like and o["good"] >= good), key=lambda o: o["div"])
         own = [o for o in near if o["own"]]
-        as_good = own if len(own) > 1 else near
+        as_good = next((l for l in (new(own), new(near), own, near) if len(l) > 1), [])
         if len(as_good) > 1:
+            here, old = all(o["own"] for o in as_good), "" if len(new(as_good)) > 1 else f", older than {FRESH} days: look at it first"
             found[len(good)].append({**first["item"], "cost": as_good[1]["div"], "listed": len(as_good), "seen": f"{as_good[1]['time']:%Y-%m-%dT%H:%MZ}",
-                                     **({} if len(own) > 1 else {"shown": first["shown"]}), "why": f"second cheapest of {len(as_good)} saved listings with at least these good lines" + ("" if len(own) > 1 else ", on other bases of the slot: assumed the same here")})
+                                     **({} if here else {"shown": first["shown"]}), "why": f"second cheapest of {len(as_good)} saved listings with at least these good lines" + old + ("" if here else ", on other bases of the slot: assumed the same here")})
     borrowed = [s for l in found.values() for s in l if "shown" in s]
     for s, price in zip(borrowed, worth([s.pop("shown") for s in borrowed]) if worth and borrowed else ()):
         if price > s["cost"]:
@@ -320,23 +323,14 @@ def gold() -> dict[str, float]:
     return {n: g / 1e6 * GOLD for n, g in craft_rules.tables().execute("select name, gold from craft_material where gold is not null")}
 
 
-def own_pace(rows: list[dict], base: str) -> float:
-    """The owner's sales of a base at 5 divines or more, a day, over the days from the first to the last. 0 below five sales or three days."""
-    mine = [r["time"] for r in rows if r["base"] == base and r["div"] >= 5]
-    days = (max(mine) - min(mine)).total_seconds() / 86400 if mine else 0
-    return len(mine) / days if len(mine) >= 5 and days >= 3 else 0.0
-
-
-def buyers(base: str) -> dict:
-    """Buyers a day for finished ones of this base at 5 divines or more, from ladder wearers and counted sales on seven bases: an estimate. {"day", "slow", "wear", "seen"}"""
-    seen, worn = wearers.load()
-    found = [(d["m"][base], kind) for kind, d in worn.items() if kind.startswith("Rare ") and isinstance(d, dict) and base in d.get("m", {})]
-    if not found:
-        return {"day": 0.0, "slow": 0.0, "wear": 0, "seen": seen}
-    wear, _ = max(found)
-    rates = sorted(sold5 / wearers.worn(worn, kind, [b])[0] for b, kind, sold5 in craft_rules.tables().execute("select base, kind, from_5 from sale_count"))
-    slow, middle = rates[1], statistics.median(rates)
-    return {"day": wear * middle, "slow": wear * slow, "wear": wear, "seen": seen}
+def pace(sales: list[dict], base: str) -> tuple[float, str, str]:
+    """How many a day the owner sells: (number, "sales" or "assumed", in words). Only own sales at 5 divines or more count: a listing that is gone may have been
+    taken down, so saved listings and what others count from them never say how fast a thing sells. Five sales over three days are enough, of the base or else of its slot."""
+    for mine, of in (([r["time"] for r in sales if r["base"] == base and r["div"] >= 5], base), ([r["time"] for r in sales if r["div"] >= 5], "its slot")):
+        days = (max(mine) - min(mine)).total_seconds() / 86400 if mine else 0
+        if len(mine) >= 5 and days >= 3:
+            return len(mine) / days, "sales", f"{len(mine)} own sales of {of} at 5 divines or more in {days:.0f} days"
+    return UNSOLD, "assumed", f"no pace known: too few own sales of {base} and its slot. Counted as {UNSOLD:g} a day"
 
 
 def middle(text: str) -> str:

@@ -22,9 +22,9 @@ INSERT INTO "atlas_farm" VALUES
 
 -- The atlas trees one farm spends points in. basis: what the order rests on, a guide or our own judgement.
 CREATE TABLE "atlas_farm_tree" (
-  "farm" TEXT NOT NULL REFERENCES "atlas_farm",
+  "farm" TEXT NOT NULL REFERENCES atlas_farm(farm),
   "place" INTEGER NOT NULL,
-  "tree" TEXT NOT NULL,
+  "tree" TEXT NOT NULL REFERENCES atlas_tree(name),
   "basis" TEXT NOT NULL,
   "why_skip" TEXT,
   PRIMARY KEY ("farm", "tree")
@@ -39,16 +39,19 @@ INSERT INTO "atlas_farm_tree" VALUES
   ('delirium', 1, 'Delirium', 'Order partly from a Delirium guide, partly our judgement: what leads to splinters first.', 'It turns emotions into Ancient ones, and those sell for far less.');
 
 -- The nodes to head for, most important first (goal), and those to leave out (skip). atlas_trees.py works out the way between them.
+-- "node_id" is filled from the name when db/game.sqlite is built and atlas_node has rows.
 CREATE TABLE "atlas_farm_node" (
   "farm" TEXT NOT NULL,
   "tree" TEXT NOT NULL,
   "use" TEXT NOT NULL CHECK ("use" IN ('goal', 'skip')),
   "place" INTEGER NOT NULL,
   "node" TEXT NOT NULL,
-  PRIMARY KEY ("farm", "tree", "use", "place")
+  "node_id" TEXT REFERENCES atlas_node(id),
+  PRIMARY KEY ("farm", "tree", "use", "place"),
+  FOREIGN KEY ("farm", "tree") REFERENCES atlas_farm_tree("farm", "tree")
 );
 
-INSERT INTO "atlas_farm_node" VALUES
+INSERT INTO "atlas_farm_node" ("farm", "tree", "use", "place", "node") VALUES
   ('temple', 'Incursion', 'goal', 1, 'Expanded Designs'),
   ('temple', 'Incursion', 'goal', 2, 'Training and Preparation'),
   ('temple', 'Incursion', 'goal', 3, 'Transcendent Progress'),
@@ -139,10 +142,13 @@ CREATE TABLE "atlas_farm_pick" (
   "tree" TEXT NOT NULL,
   "node" TEXT NOT NULL,
   "option" TEXT,
-  PRIMARY KEY ("farm", "tree", "node")
+  "node_id" TEXT REFERENCES atlas_node(id),
+  PRIMARY KEY ("farm", "tree", "node"),
+  FOREIGN KEY ("farm", "tree") REFERENCES atlas_farm_tree("farm", "tree"),
+  FOREIGN KEY ("node_id", "option") REFERENCES atlas_option("node_id", "name")
 );
 
-INSERT INTO "atlas_farm_pick" VALUES
+INSERT INTO "atlas_farm_pick" ("farm", "tree", "node", "option") VALUES
   ('temple', 'Incursion', 'Atziri''s Assets', 'Wealth'),
   ('temple', 'Core', 'Divined Blessing', 'Seeking Shrine'),
   ('temple', 'Core', 'Unseen Rivers', NULL),
@@ -240,6 +246,19 @@ INSERT INTO "atlas_farm_pick" VALUES
   ('fast', 'Core', 'Desert Mastery', 'Effectiveness'),
   ('delirium', 'Delirium', 'Recurring Nightmares', 'Always the Same.');
 
+-- The wombgifts. "item" is the name one is traded under, empty in a copy without the trade site's names.
+CREATE TABLE "wombgift" (
+  "name" TEXT PRIMARY KEY,
+  "item" TEXT REFERENCES item_name(name)
+);
+
+INSERT INTO "wombgift" VALUES
+  ('Lavish', 'Lavish Wombgift'),
+  ('Ornate', 'Ornate Wombgift'),
+  ('Signet', 'Signet Wombgift'),
+  ('Banded', 'Banded Wombgift'),
+  ('Revelatory', 'Revelatory Wombgift');
+
 -- Which saved trade search prices what a wombgift gives (gear), or the gift itself from an item level (gift). wombgifts.py takes the newest of them.
 CREATE TABLE "wombgift_search" (
   "kind" TEXT NOT NULL CHECK ("kind" IN ('gear', 'gift')),
@@ -247,6 +266,7 @@ CREATE TABLE "wombgift_search" (
   "level" INTEGER NOT NULL,
   "place" INTEGER NOT NULL,
   "search" TEXT NOT NULL,
+  "of_gift" TEXT GENERATED ALWAYS AS (CASE "kind" WHEN 'gift' THEN "name" END) REFERENCES wombgift(name),
   PRIMARY KEY ("kind", "name", "level", "place")
 );
 

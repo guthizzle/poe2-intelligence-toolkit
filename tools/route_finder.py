@@ -258,6 +258,21 @@ class Finder:
             self.misses[key] = asks[1] if len(asks) > 1 else math.inf
         return self.misses[key]
 
+    def named(self, lines: str, cost: float) -> dict:
+        """A rare start from its lines in words, "; " between them. The side comes from the pool: where both have such a line, the one whose tiers hold the roll."""
+        out = []
+        for part in filter(None, map(str.strip, lines.split(";"))):
+            text, held = part.removesuffix("(locked)").strip().replace(" / ", "\n"), part.endswith("(locked)")
+            fits = [m for m in self.lines if m["side"] in ("prefix", "suffix") and market.shape(m["text"]).lower() == market.shape(text).lower()]
+            if not fits:
+                raise SystemExit(f"{self.base} can't have {text!r}. Word it as the game does")
+            rolls = [a for a, _ in market.spans(text)]
+            m = next((m for m in fits if all(lo <= x <= hi for x, (lo, hi) in zip(rolls, market.spans(m["text"])))), fits[0])
+            out.append({"text": text, "side": m["side"], "made": {"abyss": "abyss", "essence": "craft"}.get(m["src"], "roll"), "locked": held})
+        if any(sum(x["side"] == s for x in out) > n for s, n in self.places.items()):
+            raise SystemExit("more lines of one side than a rare of this base holds: " + ", ".join(f"{x['text']} ({x['side']})" for x in out))
+        return {"rarity": "rare", "lines": out, "runes": [], "sockets": 0, "ilvl": self.level, "cost": cost, "listed": 0, "seen": None, "why": "the start you named, at the price you gave"}
+
     def note(self, text: str) -> None:
         self.say(f"[{time.time() - self.clock:4.0f} s] {text}")
 
@@ -354,10 +369,10 @@ class Finder:
             p.pool.shutdown(cancel_futures=True)
 
 
-def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, keep: int = 4, dears: tuple[float, ...] = (0.0,), say=print, aim: Aim | None = None) -> tuple[Finder, list[dict]]:
-    """The best plans for a base, judged, best first."""
+def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, keep: int = 4, dears: tuple[float, ...] = (0.0,), say=print, aim: Aim | None = None, own: tuple[str, float] | None = None) -> tuple[Finder, list[dict]]:
+    """The best plans for a base, judged, best first. own: a start named by its lines and its cost, instead of what saved listings offer."""
     f = Finder(base, level, say, aim=aim)
-    starts, done = market.starts(f.engine.look, f.rows, base, bank, level, aim, f.pairs, f.lines, f.places, lambda shown: [p for p, _ in f.prices(shown)]), []
+    starts, done = [f.named(*own)] if own else market.starts(f.engine.look, f.rows, base, bank, level, aim, f.pairs, f.lines, f.places, lambda shown: [p for p, _ in f.prices(shown)]), []
     if aim:
         starts = f.nearest(starts)
     f.note(f"{len(starts)} kinds of start on sale up to {bank:g} divines")
