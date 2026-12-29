@@ -424,7 +424,7 @@ class OnPob(unittest.TestCase):
         self.assertIn("no skill", s.mirages[marked])
         with mock.patch("build_check.supplies", return_value="Voltaic Mark. Mark a target"):
             self.assertNotIn(marked, self.search().mirages)
-            self.assertIn("clearing", self.search(aims=aims.Aims(goal="dps * area")).mirages[marked])
+            self.assertIn("clearing", self.search(aims=aims.Aims(goal="ehp * (1 + area)")).mirages[marked])
 
     def test_a_socket_may_go_only_when_asked_and_without_a_radius(self):
         plain, wide = 1, 2
