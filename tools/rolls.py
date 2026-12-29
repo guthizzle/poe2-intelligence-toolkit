@@ -55,7 +55,9 @@ def counts(pool: str, weights: dict[str, float] | None = None, rolls: list[dict]
                 top[m["family"]] = max(top[m["family"]], m["ilvl"])
             could = {m["id"]: weight.get(m["id"]) for m in side if m["ilvl"] >= floor or m["ilvl"] == top[m["family"]]}   # the best tier always stays
             groups |= set(every[landed]["groups"])
-            if landed not in could or None in could.values() or not sum(could.values()):
+            known = sorted(w for w in could.values() if w)
+            could = {i: (known[len(known) // 2] if known else 1) if w is None else w for i, w in could.items()}   # no weight known: an ordinary one
+            if landed not in could or not sum(could.values()):
                 continue
             out[landed]["seen"] += 1
             for i, w in could.items():
@@ -75,7 +77,7 @@ def cmd_counts(a) -> None:
     found, every = counts(pool), {m["id"]: m for m in mods.load(pool)}
     print(f"{pool}: {sum(c['seen'] for c in found.values())} own sightings in {len(sure_rolls(pool))} countable rolls. Community weights are estimates; x1.0 means own rolls agree with them.")
     if any(m["weight"] is None for m in every.values()):
-        print("Some modifiers here have no community weight, so rolls that could have brought them aren't counted.")
+        print("Some modifiers here have no community weight, so they count as ordinary ones.")
     shown = [(i, c) for i, c in found.items() if (c["seen"] or c["expected"] >= 0.5) and a.text.lower() in every[i]["text"].lower()]
     for i, c in sorted(shown, key=lambda x: (every[x[0]]["generation_type"], every[x[0]]["family"], -every[x[0]]["ilvl"])):
         m, (at, low, high) = every[i], factor(c["seen"], c["expected"])
