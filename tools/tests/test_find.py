@@ -24,6 +24,7 @@ from unittest import mock
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
 import find  # noqa: E402
+import passives_build  # noqa: E402
 from own_data import leave_out, needs  # noqa: E402
 
 QUESTIONS = json.loads((Path(__file__).parent / "find_questions.json").read_text(encoding="utf-8"))
@@ -150,6 +151,15 @@ class Output(unittest.TestCase):
         out = run("--node", "Insightfulness")[1]
         self.assertIn("PoB runs", out)
         self.assertLess(len(out), 1500)
+
+    def test_a_socket_only_an_anoint_reaches_says_what_fits_in(self):
+        node = {"name": "Far Gift", "isJewelSocket": True, "stats": {1: "Grim Jewel Socket"}, "recipe": {1: "Fear", 2: "Greed", 3: "Ire"}}
+        rows = passives_build.rows({"7": node, "8": {"name": "Plain", "isJewelSocket": True}})
+        self.assertEqual([(r["name"], r["kind"], r["anoint"]) for r in rows], [("Far Gift", "jewel socket", ["Fear", "Greed", "Ire"])])
+        words = [{"term": "Grim Jewel Sockets", "text": "No unique jewel\nfits."}, {"term": "Jewel", "text": "A gem."}]
+        with mock.patch.object(find, "jsonl", lambda rel: enumerate(rows)), mock.patch.object(find.db, "rows", lambda path: words):
+            self.assertEqual(find.node_text("far gift").splitlines(), [
+                "Far Gift (jewel socket, 1 on the tree): Grim Jewel Socket; Anoint: Fear, Greed, Ire", "    Grim Jewel Sockets: No unique jewel fits."])
 
     def test_wrong_ref_suggests_the_right_ones(self):
         code, out = run("--open", "mechanics/bleed#nope")

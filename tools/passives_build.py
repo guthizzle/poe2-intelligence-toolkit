@@ -17,7 +17,7 @@ import datasets  # noqa: E402
 import tree_diff  # noqa: E402
 
 OUT = datasets.DATA / "passives-1_0"
-KINDS = ("keystone", "notable", "small", "quest reward")
+KINDS = ("keystone", "notable", "jewel socket", "small", "quest reward")   # of the sockets only the one that says something: Zarokh's Gift
 
 
 def rows(nodes: dict) -> list[dict]:

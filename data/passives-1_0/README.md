@@ -1,9 +1,9 @@
 ---
 id: D-passives-1_0
 title: Main-tree passives, 1.0.1
-summary: Full text of every 1.0 main-tree passive (keystones, notables, small, quest rewards), its ids and the emotions that anoint it.
+summary: Full text of every 1.0 main-tree passive (keystones, notables, small, quest rewards, the anointed jewel socket), its ids and the emotions that anoint it.
 game_version: 1.0.1
-rows: 2040
+rows: 2041
 source: tools/passives_build.py on PoB 0.28.0 (b949cfcb0de8), src/TreeData/1_0/tree.lua
 updated: 2026-12-24
 ---
@@ -19,7 +19,7 @@ Ascendancy passives are in [data/ascendancies](../ascendancies/README.md); what 
 
 | Column | Meaning |
 |---|---|
-| name, kind | As in game; keystone, notable, small or quest reward |
+| name, kind | As in game; keystone, notable, jewel socket (only Zarokh's Gift, which an anoint gives), small or quest reward |
 | ids | Every passive on the tree with this name and text (the game's passive skill ids) |
 | stats | Its lines. A choice reads `Choice <name>: <text>` |
 | anoint | The three emotions that put it on an amulet, in order. Not there: it can't be anointed |
