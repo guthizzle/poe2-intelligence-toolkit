@@ -31,6 +31,12 @@ def client_items() -> bool:
     return source.exists() and mods.COE.exists() and any("repoe" in s for s in json.loads(source.read_text(encoding="utf-8"))["built_from"])
 
 
+def client_uniques() -> bool:
+    """Uniques with the lines only poe2db lists, such as cultivated ones. Not the same as client_items: a copy with an empty private folder has them."""
+    source = ROOT / "data" / "uniques" / "_source.json"
+    return source.exists() and any("poe2db" in s for s in json.loads(source.read_text(encoding="utf-8"))["built_from"])
+
+
 def own_builds() -> bool:
     """The build files harness/tests/test_real_builds.py names, not just a folder for them, which setup makes empty."""
     from harness.components import builds
@@ -43,6 +49,7 @@ HAVE = {
     "records": lambda: all(find.ledger_files(n) for n in ("verdicts", "predictions", "stat-prices")),
     "runs": lambda: bool(find.ledger_files("pob-deltas")),
     "client items": client_items,  # real modifier weights, tablets, 1.0 notes per unique
+    "client uniques": client_uniques,
     "keywords": lambda: filled("data/keywords/keywords.jsonl"),
     "ladder": lambda: any((ROOT / "data" / "ladder").glob("20*")),
     "monsters": lambda: filled("data/monsters-1_0/monsters.tsv"),
