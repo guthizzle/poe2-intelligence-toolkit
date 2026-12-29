@@ -1078,13 +1078,20 @@ CREATE TABLE "money_route" (
   PRIMARY KEY ("save", "line")
 );
 
--- How many days a route takes: farm: divines a day from farming, share: what sales bring of what was worked out. low, middle, high: 1 in 10, half and 9 in 10 are done.
+-- How many days a route takes: hours: played a day, farm: 1 when the hours left after crafting are farmed (in older routes the divines a day it brings), rise: divines the mirror
+-- gains a day, share: what sales bring of what was worked out, mirror: its price where
+-- it isn't the route's own, farmed and crafted: divines each brought, the middle. low, middle, high: 1 in 10, half and 9 in 10 are done.
 CREATE TABLE "money_route_outlook" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
   "route" TEXT,
+  "hours" REAL,
   "farm" REAL,
+  "rise" REAL,
   "share" REAL,
+  "mirror" REAL,
+  "farmed" REAL,
+  "crafted" REAL,
   "low" INTEGER,
   "middle" INTEGER,
   "high" INTEGER,

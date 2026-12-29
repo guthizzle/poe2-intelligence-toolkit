@@ -139,7 +139,7 @@ class Finder:
         self.cost = {n: p + gold.get(n, 0) for n, p in self.cost.items()}
         with metrics.step("what sales bring"):
             sales = market.own_sales(self.pool)
-            self.sales = market.brings(self.rows, sales)
+            self.sales, self.sales_made = market.brings(self.rows, sales), sales
         self.share = self.sales["share"]
         # A buyer who paid is better evidence than an ask: each sale counts as a listing at the ask it stands for.
         self.sold = {str(r["id"]) for r in sales}

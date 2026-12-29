@@ -139,13 +139,13 @@ def sold(markets: list[dict], names: dict[str, str], league: str) -> dict[str, t
     return out
 
 
-def recent(hours: int, league: str) -> tuple[int, dict[str, tuple[float, float, int]]]:
-    """(end of the last finished hour, {item: (divines each, units sold, hours with a sale)}).
+def recent(hours: int, league: str, ago: int = 0) -> tuple[int, dict[str, tuple[float, float, int]]]:
+    """(end of the last finished hour, {item: (divines each, units sold, hours with a sale)}). ago: hours before now to look from.
 
     The price is the middle one of the hourly averages: one absurd trade (15 Lesser Essences of Opulence for 41
     divines each, on 2026-12-23) would otherwise set the price of an item that is rarely traded."""
     names = {k: x.get("name", "") for k, x in base_items().items()}
-    end, seen = int(time.time()) // 3600 * 3600, {}
+    end, seen = (int(time.time()) // 3600 - ago) * 3600, {}
     for back in range(1, hours + 1):
         for name, (paid, units) in sold(json.loads(get(FEED + str(end - 3600 * back)))["markets"], names, league).items():
             seen.setdefault(name, []).append((paid / units, units))
