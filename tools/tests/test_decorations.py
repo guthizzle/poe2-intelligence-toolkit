@@ -69,6 +69,11 @@ class Decorations(unittest.TestCase):
         self.assertEqual([*decorations.owned()], ["9003"])
         self.assertEqual(records.connect("decorations-owned").execute("select name, status from decoration_owned where decoration_id is null").fetchall(), [("a pet", "unread")])
 
+    def test_a_clock_that_stands_still(self):
+        still = decorations.datetime(2026, 1, 1, tzinfo=decorations.timezone.utc)
+        with mock.patch.object(decorations, "datetime", mock.Mock(now=lambda zone: still)), mock.patch.object(decorations, "_last", ""):
+            self.assertEqual([decorations.now()[-8:] for _ in range(3)], [".000000Z", ".000001Z", ".000002Z"])
+
     def test_nothing_is_saved_when_one_name_is_wrong(self):
         for wrong in ({"name": "Arc"}, {"name": "Well"}, {"name": "Arch", "status": "maybe"}):
             with self.assertRaises(SystemExit):

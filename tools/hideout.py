@@ -28,7 +28,6 @@ import argparse
 import json
 import math
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -134,7 +133,7 @@ def read(what: str) -> Layout:
 
 
 def save(layout: Layout) -> Path:
-    at = f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%fZ}"
+    at = decorations.now()
     return decorations.save("layouts", "layout", COLUMNS, [[at, layout.name, layout.hideout, layout.hash, n, p["decoration_id"], p["name"], p["x"], p["y"], p["turn"], p["variation"]]
                                                           for n, p in enumerate(layout.pieces, 1)])
 
