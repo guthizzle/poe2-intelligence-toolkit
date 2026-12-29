@@ -9,6 +9,7 @@ on:
       - tools/pob_headless.py
       - tools/pob/**
       - tools/juice_boss.py
+      - tools/ailments.py
       - tools/build_check.py
       - tools/affix_check.py
       - tools/obtainable.py

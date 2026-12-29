@@ -37,7 +37,12 @@ What each check looks at:
   rings                      two rare rings at endgame, where one and Kalandra's Touch does: a warning (not for a budget or league start loadout)
   charges                    with a fight.json: the charges each spender really finds, and the DPS at that (charge_budget.py)
   boss-time                  time to kill the full-juice map boss (juice_boss.py): over 20 s fails an endgame loadout
-  condition                  settings that change the numbers and that nothing in the build supplies
+  condition                  settings that change the numbers and that nothing in the build supplies. "The enemy is Shocked" and the like count for
+                             the share of the boss fight the build's own hits keep it up, and fail when nothing does
+  ailment                    how often its hits put each ailment on the boss, how strong, and the share of the fight it is up (ailments.py)
+  ailment-trigger            spells triggered by Energy: a fail when nothing sets them off on the boss, a warning when PoB counts far more
+  ailment-wait               lines that wait for a Freeze, Shock or Ignite that never comes (a gem fails), or comes on packs only (a warning)
+  ailment-on-you             Freeze, Bleeding, Corrupted Blood, Ignite, Poison, Shock and Chill on the character with no answer: a warning
   assumption                 numbers that rest on something untested: a skill counted several times over, and what the ledgers
                              (combos, predictions) hold as unverified for this build's pieces
   hands                      two weapons that can only be held together with a passive the tree lacks (Giant's Blood)
@@ -84,6 +89,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import affix_check  # noqa: E402
+import ailments  # noqa: E402
 import build_feel  # noqa: E402
 import build_order_check  # noqa: E402
 import ingame_build  # noqa: E402
@@ -110,6 +116,8 @@ MAPS_LEVEL, ENDGAME_LEVEL = 65, 90
 EASY_S, SLOW_S = 10, 20
 QUEST_POINTS = ((64, 24), (60, 20), (50, 16), (40, 12), (28, 8), (14, 4), (1, 0))  # the level each act ends at, measured by the owner in 1.0.1 (act 5 to be confirmed); four points an act, as in PoB's table
 ASCENDANCY_POINTS = 8
+AILMENT_HALF = 0.5        # up for less of the fight than this, a ticked ailment that the DPS leans on is mostly not there: it fails
+AILMENT_LEAST, AILMENT_LEAN = 0.05, 0.05   # an ailment up for less of the fight than this isn't there; DPS that leans on its gaps by more than this is called out
 FELT = 0.01          # a ticked setting counts when DPS or effective life moves by more than this
 BIG = 0.20           # and is called out when DPS leans on it by more than this
 
@@ -124,6 +132,9 @@ SUPPLY = [(re.compile(a, re.I), re.compile(b, re.I | re.S), what) for a, b, what
     (r"power(?!cord).*charge", GAINS + r"power charge", "a way to gain Power Charges"),
     (r"endurance", GAINS + r"endurance charge", "a way to gain Endurance Charges"),
     (r"wither", r"wither", "a source of Withered"),
+    (r"shock\w*ground", r"shocked ground", "a source of Shocked Ground"),
+    (r"chill\w*(ground|area)", r"chill(ed|ing) (ground|area)", "a source of Chilled Ground"),
+    (r"ignit\w*ground", r"ignited ground", "a source of Ignited Ground"),
     (r"shock", r"shock", "a source of Shock"),
     (r"poison", r"poison", "a source of Poison"),
     (r"ignite|burning", r"ignit", "a source of Ignite"),
@@ -165,8 +176,6 @@ SUPPLY = [(re.compile(a, re.I), re.compile(b, re.I | re.S), what) for a, b, what
     (r"consecrated", r"consecrated", "Consecrated Ground"),
     (r"killed", r"", "kills"),
 )]
-# Damage that brings its ailment with it.
-INNATE = [(re.compile(a, re.I), e) for a, e in (("shock", "lightning"), ("chill|fr(eeze|ozen)", "cold"), ("ignite", "fire"))]
 # Words in a passive's text that name something PoB often doesn't show in its numbers.
 QUIET = re.compile(r"\b(mark|curse|charm|flask|minion|totem|companion|banner|warcry|offering|remnant|parr\w+|stun|pin\w*|blind|herald|"
                    r"knockback|presence|duration|area of effect|pickup|light radius|thorns|invocat\w+|combo)", re.I)
@@ -427,7 +436,7 @@ def lost(base: dict, m: dict) -> dict:
     return {k: round(v, 4) for k, v in got.items() if abs(v) > (1 if k == "mana" else FELT / 2)}
 
 
-def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings) -> None:
+def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, ailing: dict) -> None:
     flask_settings(view, name, out)
     base, level = info["base"], info["context"]["level"]
     for line in view["custom"] or []:
@@ -439,15 +448,7 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings)
         if m["spirit_unreserved"] < 0 <= base["spirit_unreserved"]:
             worth.append(f"it is {-m['spirit_unreserved']:.0f} Spirit short")
         out.add("custom-modifier", "fail", name, f"typed into PoB by hand, not from the build: {line}; without it {', '.join(worth)}", "the file and PoB result", line, rests)
-    # The skill PoB shows can be a curse or a crossbow's reload: the ones that deal the damage bring the ailments.
-    dealing = {s["name"] for s in view["sources"]}
-    hits = {info["context"]["main_skill"]: info["context"]["damage"]}
-    settings = pob.settings()
-    if any(want.search(s["var"]) for want, _ in INNATE for s in settings):
-        for c in pob.costs():
-            if c["name"] in dealing:
-                hits[c["name"]] = {e: v + hits.get(c["name"], {}).get(e, 0) for e, v in c["damage"].items()}
-    for s in settings:
+    for s in pob.settings():
         var, label = s["var"], s["label"].rstrip(":?")
         if var == "resistancePenalty":
             if level >= MAPS_LEVEL:
@@ -468,10 +469,10 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings)
             continue
         rule = next((r for r in SUPPLY if r[0].search(var)), None)
         found = source_of(view, rule[1]) if rule else None
-        element = next((e for want, e in INNATE if want.search(var)), None)
-        by = element and next((n for n, dmg in hits.items() if dmg[element] > 0), None)
-        if by:
-            found = f"{by}'s {element} damage"
+        if kind := ailments.setting_kind(var):
+            level, why = ailment_setting(var, s["value"], kind, ailing, dps)
+            out.add("condition", level, name, f"{said}{why}; {worth}", "PoB result and tools/ailments.py", var, rests)
+            continue
         if rule and not found:
             out.add("condition", "fail", name, f"{said}, but the build has no {rule[2].removeprefix('a ')}; {worth}", "PoB setting", var, rests)
         elif not rule:
@@ -480,6 +481,52 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings)
             lean = dps < -BIG
             out.add("condition", "warn" if lean else "info", name,
                     f"{said}, from {found}; {worth}" + ("; PoB counts it all the time, the fight may not" if lean else ""), "PoB setting", var, rests)
+
+
+def ailment_setting(var: str, value, kind: str, ailing: dict, dps: float) -> tuple[str, str]:
+    """How bad a ticked "the enemy is Shocked" is, and why. dps: the share of damage that goes away without it (minus 0.2 for 20%).
+
+    PoB counts it all the time. Here it counts for the share of the boss fight in which the build's own hits really keep it up."""
+    e, word, on = ailing["enemy"][kind], ailments.SAID[kind], "the juiced boss" if ailing["boss"] else "a boss of its level"
+    typed = e.get("magnitude") if var.endswith("Effect") else None
+    if typed is not None and e["by"] and float(value) > typed + 1:
+        return "fail", f", but the {word} its hits put on {on} is {typed:.0f}% strong"
+    if e["by"] and e["share"] >= AILMENT_LEAST:
+        lost = -dps * (1 - e["share"])
+        level = "info" if lost <= AILMENT_LEAN else "warn" if e["share"] >= AILMENT_HALF else "fail"
+        return level, f", and on {on} {e['by'][0]} keeps {word} up {e['share']:.0%} of the fight" + (f": really {lost:.0%} less DPS than PoB says" if lost > FELT else "")
+    if e["text"]:
+        return ("warn" if abs(dps) > AILMENT_LEAN else "info"), f", from {e['text']} by its text; how much of the fight isn't worked out, and hits alone keep it up {e['share']:.0%}"
+    if e["by"]:
+        return "fail", f", but on {on} it is up only {e['share']:.0%} of the fight: {ailments.said(kind, e)}"
+    return "fail", f", but nothing in the build puts {word} on an enemy"
+
+
+def ailment_checks(name: str, r: dict, late: bool, out: Findings) -> None:
+    """What waits for an ailment that doesn't come, and what ailments do to the character. Only the first can fail a build."""
+    on = "the juiced boss" if r["boss"] else "a boss of its level"
+    kept = [f"{ailments.SAID[k]} {ailments.said(k, e)}" for k, e in r["enemy"].items() if e["by"]]
+    if kept:
+        out.add("ailment", "info", name, f"on {on}: {'. '.join(kept)}", "PoB result and tools/ailments.py")
+    for t in r["triggers"]:
+        if t["off"]:
+            out.add("ailment-trigger", "fail", name, f"nothing in the build gives {t['by']} Energy, so {t['skill']} never goes off. PoB counts it as cast by hand", "PoB result and tools/ailments.py", t["skill"])
+        elif t["per_s"] * r["fight_s"] < 1:
+            out.add("ailment-trigger", "fail", name, f"{t['by']} triggers {t['skill']} less than once in a {r['fight_s']:.0f} s fight with {on} ({t['energy_ps']:.1f} Energy a second, {t['energy']:.0f} needed)", "PoB result and tools/ailments.py", t["skill"])
+        elif t["per_s"] < 0.75 * t["saved_ps"]:
+            out.add("ailment-trigger", "warn", name, f"{t['by']} triggers {t['skill']} {t['per_s']:.2f} times a second on {on}, PoB counts {t['saved_ps']:.2f}: its damage is that much lower there", "PoB result and tools/ailments.py", t["skill"])
+    for f in r["feeds"]:
+        words = " or ".join(ailments.SAID[k] for k in f["kinds"])
+        if not f["ever"]:
+            out.add("ailment-wait", "fail" if f["gem"] else "warn", name, f"{f['from']} waits for {words}, which nothing in the build can put on an enemy: \"{f['line']}\"", "tools/ailments.py", f["from"])
+        elif f["count"] < 1:
+            out.add("ailment-wait", "warn", name, f"{f['from']} waits for {words}, which doesn't come in a {r['fight_s']:.0f} s fight with {on}, so it works on packs only: \"{f['line']}\"", "tools/ailments.py", f["from"])
+    bare = {k: e for k, e in r["you"].items() if e["safe"] is False}
+    if bare:
+        worst = [f"{ailments.SAID[k]}: {bare[k]['brief']}" for k in ("freeze", "bleed", "ignite", "poison") if k in bare]
+        rest = [f"{ailments.SAID[k]} ({bare[k]['brief']})" for k in ("corrupted blood", "shock", "chill") if k in bare]
+        words = ". ".join(worst + ([("Milder: " if worst else "") + ", ".join(rest)] if rest else []))
+        out.add("ailment-on-you", "warn" if late and worst else "info", name, f"no answer to {len(bare)} of {len(r['you'])} ailments on you. {words}. In full: python tools/ailments.py", "PoB result and tools/ailments.py")
 
 
 QUEST_SPIRIT = re.compile(r": [+-]\d+ to Spirit\b")   # campaign rewards, which no item gives
@@ -561,10 +608,10 @@ def had_checks(pob: Pob, name: str, view: dict, reasons: dict[str, str], out: Fi
                 "the file and its reasons", f["id"].split("@")[0].split(":", 1)[1], f.get("rests"))
 
 
-def charge_checks(pob: Pob, name: str, info: dict, cycle: str, out: Findings) -> None:
+def charge_checks(pob: Pob, name: str, info: dict, cycle: str, out: Findings, ailing: dict | None = None) -> None:
     """Whether the skills that spend charges find any, playing the cycle that is written down for this build."""
     try:
-        charges = charge_budget.budget(pob, info, cycle, [])["charges"]
+        charges = charge_budget.budget(pob, info, cycle, [], ailing and ailing["enemy"])["charges"]
     except ValueError as e:
         out.add("charges", "fail", name, f"the charges can't be worked out: {e}", "tools/charge_budget.py", "cycle")
         return
@@ -652,6 +699,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     if info.get("level_from") == "kept":
         out.add("level", "warn", name, f"its name gives no level, so it was judged at the file's level {level}", "the file", "name")
 
+    t = None
     # PoB works out the boss's own resistances, penetration and exposure included, so no element has to be named here.
     if when != "campaign":
         t = juice_boss.live_ttk(pob, info, boss, EASY_S, SLOW_S)
@@ -682,6 +730,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
                 "A budget or league start loadout says so in its name", "worn items")
 
     casts = pob.costs()
+    ailing = ailments.measure(pob, info, boss if t else None, t and t["ttk_exact_s"], casts, plain=False)
     cost_checks(name, casts, out)
     if when != "campaign":
         found = map_speed.travel(base, casts, pob.gem_text()["groups"])
@@ -732,7 +781,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
         out.add("mana", "info" if played["lasts"] else "fail", name, f"{played['how']}: {mana_fight.said(played['clear'])}"
                 + (f"; caught in the mana drain until empty: {mana_fight.said(played['caught'])}" if played["caught"] else ""), "tools/mana_fight.py", about if not played["lasts"] else "fight")
     if plan.get("cycle"):
-        charge_checks(pob, name, info, plan["cycle"], out)
+        charge_checks(pob, name, info, plan["cycle"], out, ailing)
     if not played and not (spend["mana"] or spend["life"]) and any("Crossbow" in t for t in context["skill_types"]):
         row["mana_out"] = None
         out.add("mana", "fail", name, f"PoB shows no cost for {context['main_skill']}, but crossbow shots do cost mana, so whether it lasts is unknown: "
@@ -778,7 +827,9 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
         cooldown = max([c["cooldown"] or 0 for c in casts if c["name"] == mark], default=0)
         twice = any({mark, "Eternal Mark"} <= {x["name"] for x in g["gems"]} for g in pob.gem_text()["groups"])
         mark_checks(name, worth, base["speed"] * base["crit"] / 100, max(every, cooldown), every <= cooldown, 1 + twice, out)
-    condition_checks(pob, name, info, view, out)
+    condition_checks(pob, name, info, view, out, ailing)
+    ailment_checks(name, ailing, when != "campaign", out)
+    row["ailments"] = {"on_the_boss": {k: ailments.said(k, e) for k, e in ailing["enemy"].items() if e["by"]}, "on_you": {k: e["safe"] for k, e in ailing["you"].items()}}
     had_checks(pob, name, view, receipt.reasons(path), out)
     gem_checks(name, view, out)
     reward_checks(name, view, receipt.reasons(path), base, out)

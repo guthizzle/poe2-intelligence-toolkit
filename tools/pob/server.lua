@@ -728,6 +728,81 @@ local function costs()
 	return { ok = true, skills = list }
 end
 
+-- What each named skill does with ailments on one enemy, and how the character takes them. inputs: config settings for that enemy;
+-- threshold: how much higher its ailment and freeze thresholds are than normal for its level (1 = normal). PoB has no setting for that,
+-- so its tables are scaled for this one question. Every number is PoB's own, except cold (what chills, before the enemy's resistances):
+-- PoB calls 1% of the threshold a chill, the game ignores one under 30% (mechanics/shock-and-chill). The build is left as it was.
+local function ailments(names, inputs, threshold)
+	local tab, wanted, rows = build.configTab, {}, {}
+	for _, n in ipairs(names or {}) do wanted[n] = true end
+	local input, old = tab.configSets[tab.activeConfigSetId].input, {}
+	for k, v in pairs(inputs or {}) do old[#old + 1] = { k, input[k] } input[k] = v end
+	local normal = { monsterAilmentThresholdTable = data.monsterAilmentThresholdTable, monsterPoiseThresholdTable = data.monsterPoiseThresholdTable }
+	for key, list in pairs(normal) do
+		local high = {}
+		for i, v in ipairs(list) do high[i] = v * (threshold or 1) end
+		data[key] = high
+	end
+	local main, you = build.mainSocketGroup, nil
+	local ok, err = pcall(function()
+		tab:BuildModList()
+		for i, group in ipairs(build.skillsTab.socketGroupList) do
+			local was = group.mainActiveSkill
+			for n, name in ipairs(group.enabled and skills_of(group) or {}) do
+				if wanted[name] then
+					build.mainSocketGroup, group.mainActiveSkill = i, n
+					if pcall(function() build.calcsTab:BuildOutput() end) then
+						local o, ms = build.calcsTab.mainOutput, build.calcsTab.mainEnv.player.mainSkill
+						if ms.activeEffect.grantedEffect.name == name and not ms.minion then
+							local mods, cfg = ms.skillModList, ms.weapon1Cfg or ms.skillCfg
+							local cold, cold_crit = 0, 0
+							for _, hand in ipairs((o.MainHand and next(o.MainHand)) and { o.MainHand } or { o }) do
+								for _, d in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
+									if (d == "Cold" or mods:Flag(cfg, d .. "CanChill") or mods:Flag(cfg, "CanChill") or mods:Flag(cfg, "AllDamageContributesToElementalAilments"))
+										and not (mods:Flag(cfg, d .. "CannotChill") or mods:Flag(cfg, "CannotChill")) then
+										cold, cold_crit = cold + num(hand[d .. "HitAverage"]), cold_crit + num(hand[d .. "CritAverage"])
+									end
+								end
+							end
+							local triggered = ms.skillTypes[SkillType.Triggered] or ms.triggeredBy ~= nil
+							rows[#rows + 1] = { name = name, group = i, hits = ms.activeEffect.statSet.skillFlags.hit and true or false, triggered = triggered and true or false,
+								speed = num(o.Speed), rate = num(o.HitSpeed or o.Speed) * num(o.DpsMultiplier or 1) * num(o.HitChance or 100) / 100, crit = num(o.CritChance),
+								shock = num(o.ShockChance), shock_s = num(o.ShockDuration), shock_mult = num(o.ShockEffectMod or 1),
+								ignite = num(o.IgniteChancePerHit), ignite_dps = num(o.IgniteDPS), ignite_s = num(o.GlobalIgniteDuration or o.IgniteDuration),
+								bleed = num(o.BleedChancePerHit), bleed_dps = num(o.BleedDPS), bleed_s = num(o.GlobalBleedDuration or o.BleedDuration),
+								poison = num(o.PoisonChancePerHit), poison_dps = num(o.PoisonDPS), poison_s = num(o.GlobalPoisonDuration or o.PoisonDuration),
+								freeze = num(o.FreezeBuildupAvg), freeze_mult = num(o.FreezeDurationMod or 1), electrocute = num(o.ElectrocuteBuildupAvg),
+								cold = cold, cold_crit = cold_crit, chill_mult = calcLib.mod(mods, cfg, "EnemyChillMagnitude", "AilmentMagnitude"),
+								chill_s = data.gameConstants.BaseChillDuration * (1 + mods:Sum("INC", cfg, "EnemyChillDuration", "EnemyElementalAilmentDuration", "EnemyAilmentDuration") / 100),
+								chill_max = num(o.MaximumChill) > 0 and o.MaximumChill or data.gameConstants.ChillMaxEffect, chill_area = num(o.ChillSourceEffect),
+								threshold = num(o.EnemyAilmentThreshold), energy_ps = num(o.EnergyPerSecond), energy_max = num(o.MaxEnergy),
+								triggers_ps = num(o.SkillTriggerRate), trigger = ms.infoTrigger or "" }
+						end
+					end
+				end
+			end
+			group.mainActiveSkill = was
+		end
+	end)
+	for key, list in pairs(normal) do data[key] = list end
+	for i = #old, 1, -1 do input[old[i][1]] = old[i][2] end
+	build.mainSocketGroup = main
+	tab:BuildModList()
+	build.calcsTab:BuildOutput()
+	rebase()
+	if not ok then error(err, 0) end
+	local o, db = build.calcsTab.mainOutput, build.calcsTab.mainEnv.player.modDB
+	you = { threshold = num(o.AilmentThreshold), corrupted_blood_immune = o.CorruptedBloodImmunity and true or false, slow = calcLib.mod(db, nil, "SlowEffectOnSelf"), avoid = {}, lasts = {}, effect = {}, dot = {}, max_hit = {},
+		life = num(o.Life), es = num(o.EnergyShield) }
+	for _, a in ipairs(data.ailmentTypeList) do
+		you.avoid[a:lower()], you.lasts[a:lower()], you.effect[a:lower()] = num(o[a .. "AvoidChance"]), num(o["Self" .. a .. "Duration"]), num(o["Self" .. a .. "Effect"])
+	end
+	for _, d in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+		you.dot[d:lower()], you.max_hit[d:lower()] = num(o[d .. "TakenDotMult"]), num(o[d .. "MaximumHitTaken"])
+	end
+	return { ok = true, skills = rows, you = you }
+end
+
 -- Allocated passives whose removal changes no number PoB works out, whichever of the build's skills is looked at.
 -- Attribute passives always change one, and ascendancy, socket, keystone and class passives are left to the reader.
 local function inert()
@@ -1248,6 +1323,8 @@ for line in io.lines() do
 			out(inert())
 		elseif c.cmd == "costs" then
 			out(costs())
+		elseif c.cmd == "ailments" then
+			out(ailments(c.names, c.inputs, c.threshold))
 		elseif c.cmd == "explain" then
 			out(explain(c.name))
 		elseif c.cmd == "show" then

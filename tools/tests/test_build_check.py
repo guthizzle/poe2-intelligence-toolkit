@@ -185,7 +185,7 @@ class MadeUpBuild(unittest.TestCase):
 
     def test_settings_the_build_does_not_supply(self):
         self.assertIn("no source of Onslaught", self.fails("condition:buffonslaught"))
-        self.assertIn("Spark's lightning damage", self.found["condition:conditionenemyshocked"]["what"])
+        self.assertRegex(self.fails("condition:conditionenemyshocked"), r"up only \d+% of the fight: .*\(Spark\)")
         self.assertNotIn("condition:multiplierwitheredstackcount", self.found, "Withered raises Chaos damage only, so Spark gains nothing from it")
         self.assertRegex(self.fails("custom-modifier:50-more-damage"), r"without it DPS is -33%")
 
@@ -338,8 +338,7 @@ class WhoDealsTheDamage(unittest.TestCase):
             result = bc.check(path, "Endgame (lvl 90)")
         self.assertEqual(result["loadouts"][0]["main_skill"], "Elemental Weakness")
         said = next(f for f in result["findings"] if f["id"].startswith("condition:conditionenemyshocked"))
-        self.assertNotEqual(said["level"], "fail")
-        self.assertIn("Spark's lightning damage", said["what"])
+        self.assertIn("(Spark)", said["what"])      # weak as this Spark is, it shocks now and then
 
 
 class HiddenCooldown(unittest.TestCase):
