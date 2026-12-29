@@ -28,7 +28,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Every job
 
-- `task.py`: starts a job with what is already known, and checks it at the end
+- `task.py`: starts a job with what is already known, and checks it at the end; also shows where the hours of all jobs went
 - `find.py`: searches the library, tests, past builds and decisions
 - `ledger.py`: your verdicts, tried combinations and known Path of Building mistakes
 - `gaps.py`: reports a tool that fell short, or data that had to come from the web
@@ -54,6 +54,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `upgrades.py`: what to buy or change next, and the best set for a budget
 - `gear_search.py`: the best gear for all slots together
+- `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
 - `tree_weights.py`: the best passive tree, and the best supports
 - `tree_path.py`: how many points a tree change costs
 - `try_out.py`: compares your own ideas side by side
@@ -70,7 +71,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `map_speed.py`: how fast it travels
 - `map_times.py`: how long each of your maps took, with deaths, read from the game's log; catches up by itself whenever you look at trade in Firefox
 - `build_feel.py`: how many buttons it presses while mapping
-- `build_numbers.py`: where a number comes from, or why two builds differ
+- `build_numbers.py`: where a number comes from, why two builds differ, or a table of the numbers you choose
 - `obtainable.py`: whether everything in it exists in 1.0
 - `affix_check.py`: whether its rare items are possible
 - `support_check.py`: whether its supports work with their skills

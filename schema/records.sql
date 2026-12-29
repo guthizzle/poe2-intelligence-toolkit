@@ -563,7 +563,7 @@ CREATE TABLE "old_id" (
 );
 CREATE INDEX "old_id_old_id" ON "old_id" ("old_id" COLLATE NOCASE);
 
--- Each job an agent did.
+-- Each job an agent did. outcome: finished, check failed, stopped (nothing to finish), replaced (another job was started) or left; empty while it runs.
 CREATE TABLE "job" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
@@ -575,6 +575,10 @@ CREATE TABLE "job" (
   "finished_at" TEXT,
   "subject" TEXT,
   "receipt_id" TEXT,
+  "ended_at" TEXT,
+  "outcome" TEXT,
+  "minutes" REAL,
+  "command_minutes" REAL,
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );

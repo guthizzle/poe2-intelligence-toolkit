@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Tests of gear_tune.py on an example build: what must hold, legal results, and a written file with the same numbers.
+
+  python tools/pob_headless.py setup && python tools/tests/test_gear_tune.py
+"""
+import contextlib
+import io
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import gear_search  # noqa: E402
+import gear_tune  # noqa: E402
+from pob_headless import Pob  # noqa: E402
+
+BOW = HERE.parent.parent / "examples" / "lightning-arrow-deadeye.xml"
+
+
+def tune(*args) -> tuple[int, str]:
+    out = io.StringIO()
+    with mock.patch.object(sys, "argv", ["gear_tune.py", *map(str, args)]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = gear_tune.main()
+    return code, out.getvalue()
+
+
+def seen(build: Path) -> tuple[dict, dict]:
+    with Pob() as pob:
+        return pob.load(build)["base"], pob.describe()["items"]
+
+
+class Parts(unittest.TestCase):
+    def test_steps_add_up(self):
+        a, b = {"dps": 100, "life": 50, "skills": {"Spark": {"hit": 10}}}, {"dps": 120, "life": 60, "skills": {"Spark": {"hit": 5}}}
+        d = gear_tune.step(a, b)
+        self.assertEqual(gear_tune.after(a, d, d), {"dps": 144, "life": 70, "skills": {"Spark": {"hit": 2.5}}})
+        self.assertEqual(a["skills"]["Spark"]["hit"], 10, "the numbers it starts from stay")
+
+    def test_two_changes_of_one_thing_dont_go_together(self):
+        ring, boots = gear_tune.Move("a", {"Ring 1": "x"}), gear_tune.Move("b", {"Boots": "y"}, {(1, 2): "Scattershot"})
+        self.assertIsNone(ring.beside(gear_tune.Move("c", {"Ring 1": "z"})))
+        self.assertEqual(ring.beside(boots).change(), {"items": [{"slot": "Ring 1", "raw": "x"}, {"slot": "Boots", "raw": "y"}],
+                                                       "gems": [{"group": 1, "index": 2, "name": "Scattershot"}]})
+
+
+class Whole(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = Path(tmp.name) / "tuned.xml"
+
+    def test_better_legal_and_the_file_says_the_same(self):
+        code, said = tune(BOW, "-o", self.out, "--minutes", 0.25, "--supports", "main")
+        self.assertEqual(code, 0, said)
+        self.assertNotIn("WARNING", said)
+        (old, had), (new, has) = seen(BOW), seen(self.out)
+        self.assertGreater(new["dps"], old["dps"])
+        self.assertGreaterEqual(new["ehp"], 0.969 * old["ehp"])
+        for k in ("fire_res", "cold_res", "lightning_res"):
+            self.assertGreaterEqual(new[k], min(75, old[k]), k)
+        self.assertGreaterEqual(new["rarity"], min(100, old["rarity"]))
+        for slot, raw in has.items():
+            if raw != had.get(slot):
+                self.assertEqual(set(gear_search.cannot_exist(raw)) - set(gear_search.cannot_exist(had[slot])), set(), slot)
+
+    def test_a_goal_and_a_line_of_ones_own(self):
+        old, had = seen(BOW)
+        goal = round(old["life"] + 40)
+        code, said = tune(BOW, "-o", self.out, "--minutes", 0.25, "--goal", "[Lightning Arrow].hit", "--hold", f"life >= {goal}", "--free", "ehp", "--keep", "Boots")
+        self.assertEqual(code, 0, said)
+        new, has = seen(self.out)
+        self.assertGreaterEqual(new["life"], goal)
+        self.assertEqual(has["Boots"], had["Boots"])
+
+    def test_what_it_cant_do_is_said_at_once(self):
+        for args, why in ((("--goal", "dsp"), "no number is called"), (("--slots", "Rign 1"), "nothing is worn in Rign 1"), (("--loadout", "Nope"), "Nope"),
+                          (("--pick", "passive: x"), "a pick is"), (("--supports", "Fireball"), "no enabled skill is called")):
+            with self.subTest(args):
+                code, said = tune(BOW, *args)
+                self.assertEqual(code, 1)
+                self.assertRegex(said, re.escape(why))
+
+
+if __name__ == "__main__":
+    unittest.main()

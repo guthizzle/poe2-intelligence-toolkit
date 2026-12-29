@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import itertools
 import json
 import os
 import re
@@ -217,6 +218,39 @@ class Start(Case):
         code, said = self.run_task("finish", "build", str(other), "--skip", "saved=t", "--gaps", "none")
         self.assertEqual(code, 2)
         self.assertIn("task.py start build", said)
+
+    def test_every_way_a_job_ends_is_kept_with_its_time(self):
+        pids = mock.patch.object(task.os, "getpid", side_effect=itertools.count(1).__next__)   # an id holds the second and the process
+        pids.start()
+        self.addCleanup(pids.stop)
+        self.start(job="the failed one")
+        self.assertEqual(self.finish()[0], 1)
+        self.assertIsNotNone(task.current(), "it can still be finished")
+        self.assertIn("never finished", self.start(job="the replaced one"))
+        self.start(job="the dropped one")
+        self.assertEqual(self.run_task("stop", "the idea was dropped")[0], 0)
+        self.assertIsNone(task.current())
+        self.assertEqual(self.run_task("stop", "again")[0], 2)
+        out = self.start(job="the dropped one, second go")
+        self.assertIn("stopped, the idea was dropped", out)
+        self.assertNotIn("never finished", out)
+        running = task.current()["id"]
+        # one that nobody ended: its time runs to the last thing in its log
+        old = {"id": "20990101-000000-0001", "kind": "build", "job": "the forgotten one", "started": "2026-01-01T10:00:00+00:00", "own_methods": [], "finished": None, "receipt": None}
+        task.save_job(old)
+        began = 1767261600
+        rows = [{"kind": "run", "at": began + 60, "s": 120, "tool": "gear_search.py", "args": "", "exit": 0},
+                {"kind": "pob", "id": "1", "at": began + 240, "s": 60, "script": "mine.py", "toolkit": False, "evals": 9, "first": [], "best": [], "base": {}}]
+        (self.dir / "logs").mkdir(exist_ok=True)
+        (self.dir / "logs" / f"{old['id']}.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+        code, said = self.run_task("times", "--kind", "build")
+        self.assertEqual(code, 0)
+        for part in ("4 build jobs", "1 may still be going on", "check failed: 1,", "stopped: 1,", "replaced: 1,", "left: 1, 0.1 h, 0.1 h in commands",
+                     "own PoB scripts: 1 min", "gear_search.py: 2 min", "5 min (3 in commands), left: the forgotten one"):
+            self.assertIn(part, said)
+        kept = json.loads(task.job_file(old["id"]).read_text(encoding="utf-8"))
+        self.assertEqual((kept["ended"], kept["time"]["minutes"]), ("2026-01-01T10:05:00+00:00", 5))
+        self.assertNotIn("ended", json.loads(task.job_file(running).read_text(encoding="utf-8")))
 
     def test_a_job_of_another_kind_doesnt_count_as_started(self):
         self.start("craft")

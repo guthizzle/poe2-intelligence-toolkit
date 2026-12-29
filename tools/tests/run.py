@@ -114,6 +114,8 @@ SUITES = [
     ("dataset sources", "quick", "unittest", "tools/tests/test_datasets.py"),
     ("boss and mana fight", "quick", "unittest", "tools/tests/test_juice_boss.py"),
     ("gear search", "pob", "unittest", "tools/tests/test_gear_search.py"),
+    ("gear tuning", "pob", "unittest", "tools/tests/test_gear_tune.py"),
+    ("formulas", "quick", "unittest", "tools/tests/test_formula.py"),
     ("average over a fight", "pob", "unittest", "tools/tests/test_fight_average.py"),
     ("rerun the final check", "quick", "unittest", "tools/tests/test_recheck.py"),
     ("travel speed", "pob", "unittest", "tools/tests/test_map_speed.py"),

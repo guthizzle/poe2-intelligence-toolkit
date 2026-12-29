@@ -8,6 +8,11 @@
         the build without each worn item in turn: what that item adds now. An empty slot, not another item, is the comparison
   python tools/build_numbers.py compare "<build>::<loadout>" "<build>::<loadout>" ... | <build> --all
         the numbers of all of them in one table, then every PoB setting, skill, item and passive in which they differ
+  python tools/build_numbers.py table <build> ["<build>::<loadout>" ...] [--only "lvl 14,lvl 28"] [--skills "Radiance,Fireball" | all]
+        [--with "enemyFireResist=40; conditionEnemyShocked=true"] [--show "press = hit_dps/speed + 0.85*ignite_dps*ignite_s" "mana_cost"]
+        numbers you choose, a row for every loadout, skill and set of settings: instead of a script that opens each and prints.
+        --show takes formulas (tools/formula.py names the numbers), --with one more set of settings each time it is given.
+        "<skill>" in --skills is looked at as PoB's skill box does: hit_dps, speed and ignite are then its own.
 
 <build> is a build file, a share code, or a text file with one. Nothing is written to it. The numbers are PoB's: known errors are in
 python tools/ledger.py corrections. What an item adds isn't its value: resistances or attributes it gives may be needed.
@@ -16,14 +21,17 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import re
 import sys
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import share_code  # noqa: E402
 from build_settings import plain  # noqa: E402
+from formula import BadFormula, Formula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
 ROWS = (("dps", "Full DPS"), ("hit_dps", "main skill hit DPS"), ("dot_dps", "main skill DPS over time"), ("ehp", "effective life"),
@@ -232,6 +240,101 @@ def show_compare(builds: list[dict]) -> None:
             print(f"  [{i}] {len(extra)}: {', '.join(big[:25])}" + (f" and {len(big) - 25} more names" if len(big) > 25 else ""))
 
 
+# --- table ----------------------------------------------------------------------------
+SHOWN = ("dps", "ehp", "hit_dps", "speed", "mana_cost_ps", "life", "rarity")
+
+
+def column(text: str) -> tuple[str, Formula]:
+    """"press = hit_dps/speed" is a formula with a name; without one it is called by itself."""
+    name, eq, rest = text.partition("=")
+    named = eq and not rest.startswith("=") and not re.search(r"[<>]\s*$", name)
+    return (name.strip(), Formula(rest)) if named else (text.strip(), Formula(text))
+
+
+def settings_of(text: str) -> dict:
+    out = {}
+    for part in filter(None, (p.strip() for p in text.split(";"))):
+        name, eq, value = (t.strip() for t in part.partition("="))
+        if not eq:
+            raise Unclear(f"a setting looks like enemyFireResist=40, not {part!r} (build_settings.py lists their names)")
+        out[name] = {"true": True, "false": False}.get(value.lower(), float(value) if re.fullmatch(r"-?[\d.]+", value) else value)
+    return out
+
+
+def rows_for(build: str, names: list[str | None], skills: list[str], sets: list[dict], columns: list[tuple[str, Formula]]) -> list[tuple]:
+    """[(build, loadout, skill, which settings, the numbers or why there are none)] for some loadouts of one file."""
+    out, watched = [], sorted({s for _, f in columns for s in f.skills})
+    with Pob() as pob:
+        if watched:
+            pob.watch(watched)
+        info = pob.load(build)
+        known = {o["var"] for o in pob.settings(every=True)} if any(sets) else set()
+        for wrong_name in {k for s in sets for k in s} - known:
+            raise Unclear(f"PoB has no setting called {wrong_name!r} (build_settings.py lists their names)")
+        for name in names:
+            base = pob.loadout(name)["base"] if name else info["base"]
+            own = list(dict.fromkeys(c["name"] for c in pob.costs())) if skills == ["all"] else skills or [""]
+            for skill in own:
+                if skill:
+                    try:
+                        base = pob.show(skill)["base"]
+                    except PobError as e:
+                        out.append((build, name, skill, 0, str(e)))
+                        continue
+                for i, change in enumerate(sets):
+                    m = pob.with_settings(change) if change else base
+                    try:
+                        out.append((build, name, skill, i, [f.of(m) for _, f in columns]))
+                    except NoSkill as e:
+                        out.append((build, name, skill, i, str(e)))
+    return out
+
+
+def table(builds: list[str], only: str, skills: list[str], sets: list[dict], columns: list[tuple[str, Formula]]) -> list[tuple]:
+    """rows_for every loadout asked for, on every core."""
+    cores, jobs = min(os.cpu_count() or 1, 8), []
+    words = [w.strip().lower() for w in only.split(",") if w.strip()]
+    for given in builds:
+        build, _, one = given.partition("::")
+        if one:
+            names = [one]
+        else:
+            with Pob() as pob:
+                pob.load(build)
+                names = pob.loadouts() or [None]
+            names = [n for n in names if not words or any(w in (n or "").lower() for w in words)]
+            if not names:
+                raise Unclear(f"no loadout of {Path(build).name} has {only!r} in its name")
+        parts = max(1, min(len(names), cores))
+        size = math.ceil(len(names) / parts)
+        jobs += [(build, names[i:i + size]) for i in range(0, len(names), size)]
+    with ThreadPoolExecutor(cores) as pool:
+        return [r for rows in pool.map(lambda j: rows_for(*j, skills, sets, columns), jobs) for r in rows]
+
+
+def number(v: float) -> str:
+    return f"{v:,.0f}" if abs(v) >= 1000 or v == int(v) else f"{v:,.1f}" if abs(v) >= 100 else f"{v:.3g}"
+
+
+def show_table(rows: list[tuple], said: list[str], columns: list[tuple[str, Formula]]) -> None:
+    several = len({r[0] for r in rows}) > 1
+    heads = [*(["build"] if several else []), "loadout", *(["skill"] if any(r[2] for r in rows) else []), *(["settings"] if len(said) > 1 or said[0] else [])]
+    lines, absent = [], defaultdict(list)
+    for build, name, skill, i, got in rows:
+        if isinstance(got, str) and got.startswith("no enabled skill"):
+            absent[skill].append(name or "the only one")
+            continue
+        left = {"build": Path(build).stem[:40], "loadout": name or "the only one", "skill": skill, "settings": said[i] or "as saved"}
+        lines.append(([left[h] for h in heads], got))
+    wide = [max([len(h), *(len(x[k]) for x, _ in lines)]) for k, h in enumerate(heads)]
+    each = [max([len(c), *(len(number(g[k])) for _, g in lines if not isinstance(g, str))]) for k, (c, _) in enumerate(columns)]
+    print("  ".join([*(h.ljust(w) for h, w in zip(heads, wide)), *(c.rjust(w) for (c, _), w in zip(columns, each))]))
+    for left, got in lines:
+        print("  ".join([*(x.ljust(w) for x, w in zip(left, wide)), *([got] if isinstance(got, str) else [number(v).rjust(w) for v, w in zip(got, each)])]))
+    for skill, where in absent.items():
+        print(f"{skill} isn't an enabled skill of {', '.join(dict.fromkeys(where))}")
+
+
 # --- commands -----------------------------------------------------------------------
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -246,8 +349,19 @@ def main() -> int:
     s = sub.add_parser("compare")
     s.add_argument("builds", nargs="+")
     s.add_argument("--all", action="store_true", help="every loadout of the one build")
+    s = sub.add_parser("table")
+    s.add_argument("builds", nargs="+")
+    s.add_argument("--only", default="", help="loadouts with one of these words in their name, with commas between")
+    s.add_argument("--skills", default="", help="look at these skills in turn, with commas between, or all")
+    s.add_argument("--with", dest="sets", action="append", default=[], metavar="\"name=value; ...\"")
+    s.add_argument("--show", nargs="+", default=list(SHOWN), metavar="FORMULA")
     a = p.parse_args()
     try:
+        if a.cmd == "table":
+            columns, sets = [column(t) for t in a.show], ["", *a.sets]
+            rows = table(a.builds, a.only, [x.strip() for x in a.skills.split(",") if x.strip()], [settings_of(t) for t in sets], columns)
+            show_table(rows, sets, columns)
+            return 0
         if a.cmd == "compare":
             targets = [(b, name or None) for b, _, name in (x.partition("::") for x in a.builds)]
             if a.all:
@@ -268,7 +382,7 @@ def main() -> int:
             if a.skill:
                 pob.show(a.skill)
             why(pob, a.number)
-    except (PobError, share_code.CodeError, Unclear) as e:
+    except (PobError, share_code.CodeError, Unclear, BadFormula) as e:
         sys.exit(str(e))
     return 0
 

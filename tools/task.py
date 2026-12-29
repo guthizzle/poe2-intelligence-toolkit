@@ -13,6 +13,10 @@
   python tools/task.py finish price "<result in a line>" --run "prices.py show <item>" --saved ...
   python tools/task.py finish research "<result in a line>" --run "<command>"   or, when it earned a library page: <library page> [more pages] --saved ...
       for these the proof is toolkit commands whose output can be compared later
+  python tools/task.py stop "<why there is nothing to finish>"
+      ends a job that made nothing to check, such as an idea that was dropped or handed to another job. Its time still counts.
+  python tools/task.py times [--kind build] [--days 7]
+      where the time of all jobs went, also of those nobody finished: their time runs to the last thing in their log
   python tools/task.py verify <build file | receipt>
       runs a receipt again and prints every difference
 
@@ -39,6 +43,7 @@ import shlex
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
@@ -72,6 +77,7 @@ STEPS = {"started": "start the job, to see what is already known: python tools/t
                    "python tools/task.py own-method \"<tool>\" --limit \"<why>\"",
          "gaps": "say where the toolkit fell short: python tools/gaps.py tool <tool> --needed \"...\" --instead \"...\" --minutes <lost>, "
                  "or --gaps none if it never did"}
+LEFT = 6 * 3600       # seconds without a command after which a job nobody ended counts as left
 RUN_SECONDS = 600
 KEPT = 4000           # characters of a command's output kept in a receipt
 MATCHES = 5           # matches start prints per list
@@ -134,6 +140,8 @@ def current(subject: str | None = None) -> dict | None:
         job = json.loads(job_file(json.loads(CURRENT.read_text(encoding="utf-8"))["id"]).read_text(encoding="utf-8"))
     except (OSError, ValueError, KeyError):
         return None
+    if job.get("outcome") == "stopped":
+        return None
     return None if job.get("finished") and (subject is None or job.get("subject") != subject) else job
 
 
@@ -141,6 +149,14 @@ def save_job(job: dict) -> None:
     path = job_file(job["id"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(job, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def ended(job: dict, outcome: str, end: float | None = None, why: str = "") -> dict:
+    """The job with how it ended and where its time went. Without an end, that is the last thing in its log."""
+    began = dt.datetime.fromisoformat(job["started"]).timestamp()
+    end = max(began, end or runlog.last(job["id"]) or began)
+    return {**job, "ended": dt.datetime.fromtimestamp(end, dt.timezone.utc).isoformat(timespec="seconds"), "outcome": outcome,
+            "time": runlog.summary(job["id"], began, end), **({"why": why} if why else {})}
 
 
 # --- start --------------------------------------------------------------------
@@ -198,7 +214,7 @@ def earlier(job: str) -> list[str]:
         with contextlib.suppress(ValueError, KeyError):
             old = json.loads(text)
             if len(want & words(old["job"])) > 1:
-                done.append(f"{old['started'][:10]} {old['job']}: " + (old.get("receipt") or "not finished"))
+                done.append(f"{old['started'][:10]} {old['job']}: " + (old.get("receipt") or (f"stopped, {old['why']}" if old.get("why") else "not finished")))
     beside = [receipt.beside(f.path) for f in builds.all_files(builds.places()[0])]
     for path in [*sorted(paths.private("receipts").glob("*.json"), reverse=True), *beside]:
         with contextlib.suppress(OSError, ValueError, KeyError):
@@ -243,7 +259,10 @@ def start(a) -> int:
             print(said)
     open_job = current()
     if open_job:
-        print(f"note: the job \"{open_job['job']}\" was never finished; this one takes its place.")
+        print(f"note: the job \"{open_job['job']}\" was never finished; this one takes its place. A job with nothing to finish ends with "
+              "python tools/task.py stop \"<why>\".")
+        if not open_job.get("outcome"):
+            save_job(ended(open_job, "replaced"))
     began = dt.datetime.now(dt.timezone.utc)
     row = {"id": f"{began:%Y%m%d-%H%M%S}-{os.getpid() % 10000:04d}", "kind": a.kind, "job": job, "started": began.isoformat(timespec="seconds"),
            "commit": toolkit.git("rev-parse", "--short", "HEAD"), "own_methods": [], "finished": None, "receipt": None}
@@ -450,7 +469,8 @@ def finish(a, argv: list[str]) -> int:
         path = paths.private("receipts", f"{dt.date.today()}-{receipt.seal(body)}.json")
     receipt.save(path, body)
     if job:
-        save_job({**job, "subject": subject, "finished": body["made"] if body["ok"] else None, "receipt": receipt.line(body)})
+        save_job({**job, "subject": subject, "finished": body["made"] if body["ok"] else None, "receipt": receipt.line(body),
+                  "ended": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "outcome": "finished" if body["ok"] else "check failed", "time": spent})
         runlog.copy(job["id"], force=True)
     report(body)
     if spent:
@@ -464,6 +484,62 @@ def finish(a, argv: list[str]) -> int:
         show_build(file)
     print(receipt.line(body))
     return 0 if body["ok"] else 1
+
+
+def stop(a) -> int:
+    job = current()
+    if not job:
+        raise Missing("no job is open here")
+    job = ended(job, "stopped", time.time(), " ".join(a.why))
+    save_job(job)
+    runlog.copy(job["id"], force=True)
+    print(f"Stopped job {job['id']}. Time: {runlog.told(job['time'])}\nIt has no receipt: what came of it is unchecked.")
+    return 0
+
+
+def timed(text: str) -> dict | None:
+    """A saved job with its time, worked out from its log and kept when nobody ended it; None while it may still be going on."""
+    job = json.loads(text)
+    if job.get("time"):
+        return job
+    end = None
+    if job.get("finished"):
+        end = dt.datetime.strptime(job["finished"], "%Y-%m-%d %H:%M UTC").replace(tzinfo=dt.timezone.utc).timestamp() + 59
+    elif time.time() - (runlog.last(job["id"]) or dt.datetime.fromisoformat(job["started"]).timestamp()) < LEFT:
+        return None
+    job = ended(job, "finished" if end else "check failed" if job.get("receipt") else "left", end)
+    save_job(job)
+    return job
+
+
+def times(a) -> int:
+    since = f"{dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=a.days):%Y%m%d-%H%M%S}"
+    files = [f for f in paths.private("jobs").glob("*.json") if f.name >= since]
+    texts = [t for t in paths.texts(files).values() if not a.kind or f'"kind": "{a.kind}"' in t]
+    with ThreadPoolExecutor(8) as pool:
+        jobs = list(pool.map(timed, texts))
+    done = [j for j in jobs if j]
+    if not done:
+        print(f"No {a.kind + ' ' if a.kind else ''}job ended in the last {a.days:g} days.")
+        return 0
+    hours = lambda rows, key="minutes": sum(j["time"].get(key) or 0 for j in rows) / 60
+    print(f"{len(done)} {a.kind + ' ' if a.kind else ''}jobs in {a.days:g} days, {hours(done):.1f} h from start to end, {hours(done, 'commands'):.1f} h of it in commands"
+          + (f". {len(jobs) - len(done)} may still be going on and are left out." if len(done) < len(jobs) else "."))
+    for how in ("finished", "check failed", "stopped", "replaced", "left"):
+        if rows := [j for j in done if j["outcome"] == how]:
+            print(f"  {how}: {len(rows)}, {hours(rows):.1f} h, {hours(rows, 'commands'):.1f} h in commands")
+    tools: dict[str, float] = {"own PoB scripts": 60 * sum(j["time"].get("own_minutes") or 0 for j in done)}
+    for j in done:
+        for name, seconds in j["time"]["tools"].items():
+            tools[name] = tools.get(name, 0) + seconds
+    print("Most time in (each counted in full, also side by side):")
+    for name, seconds in sorted(tools.items(), key=lambda x: -x[1])[:a.top]:
+        if seconds >= 60:
+            print(f"  {name}: {seconds / 60:,.0f} min")
+    print("Longest jobs:")
+    for j in sorted(done, key=lambda j: -j["time"]["minutes"])[:a.top]:
+        print(f"  {j['time']['minutes']:,.0f} min ({j['time']['commands']:,.0f} in commands), {j['outcome']}: {shorten(j['job'], 100)}")
+    return 0
 
 
 def show_build(file: Path) -> None:
@@ -549,6 +625,14 @@ def main(argv: list[str]) -> int:
     f.add_argument("--gaps", choices=["none"], help="no tool fell short in this job")
     f.add_argument("--no-gap", action="append", default=[], metavar="TOOL=WHY", help="why a tool the log points at was fine")
     f.set_defaults(do=lambda a: finish(a, argv))
+    q = sub.add_parser("stop", help="end a job that made nothing to check")
+    q.add_argument("why", nargs="+")
+    q.set_defaults(do=stop)
+    t = sub.add_parser("times", help="where the time of all jobs went")
+    t.add_argument("--kind", choices=PROOF)
+    t.add_argument("--days", type=float, default=7)
+    t.add_argument("--top", type=int, default=8, help="rows in each list")
+    t.set_defaults(do=times)
     v = sub.add_parser("verify", help="run a receipt again")
     v.add_argument("file")
     v.set_defaults(do=verify)

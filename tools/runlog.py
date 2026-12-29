@@ -180,7 +180,12 @@ def summary(job: str, started: float, ended: float) -> dict:
     return {"minutes": round((ended - started) / 60, 1), "commands": round(busy / 60, 1), "runs": len(runs),
             "failed": sum(1 for r in runs if r["exit"]), "tools": {k: round(v) for k, v in sorted(tools.items(), key=lambda x: -x[1])[:6]},
             "pob_evals": sum(r["evals"] for r in pob), "own_evals": sum(r["evals"] for r in own),
-            "own_scripts": sorted({r["script"] for r in own})}
+            "own_scripts": sorted({r["script"] for r in own}), "own_minutes": round(sum(r["s"] for r in own) / 60, 1)}
+
+
+def last(job: str) -> float | None:
+    """When the job's last command or measurement ended, or None without a log."""
+    return max((r["at"] + r.get("s", 0) for r in rows(job) if r.get("at")), default=None)
 
 
 NEEDS_A_RECEIPT = {"shopping_list.py", "build_view.py"}   # they run after finish, so not having run yet says nothing
