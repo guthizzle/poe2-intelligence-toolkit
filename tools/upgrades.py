@@ -32,6 +32,9 @@ back; a skill that comes to cost more is shown.
 A unique is not offered away when it has a line that PoB can't read or that moves no number: PoB can't say what it is worn for. Those are
 listed with the line; --replace "Ring 1" tries them anyway.
 
+--corruptions "Weapon 1" compares every enchantment a corruption can put on the item worn there, a unique too, corrupted already or not: what each does,
+the best first, and what the one it has now is worth. Corrupting is a gamble: this says which outcome to buy, not what a Vaal Orb brings.
+
 --target finished.xml [--target-loadout "..."] doesn't search: it puts everything that build has and this one lacks (items, jewels, gems,
 passives) in the order to get it, so that no step loses what the build must keep.
 
@@ -583,6 +586,19 @@ class Upgrades(gs.Search):
         self.all_runes = [s for s in steps if s.kind == "rune"]
         self.found = self.measure([[s] for s in steps])
 
+    def outcomes(self, slot: str) -> tuple[list[Found], Found | None]:
+        """(every other corruption enchantment on this item, the best first; the item without the one it has, or None). Not for one that can't have any."""
+        raw = self.raw[slot]
+        lines = gs.other_corruptions(raw, True)
+        steps = [[Step("corruption", slot, line, {slot: gs.with_corruption(raw, line)})] for line in lines]
+        found = sorted(self.measure(steps), key=lambda f: -f.worth) if steps else []
+        if not (at := gs.enchanted(raw)):
+            return found, None
+        rows = [x.strip() for x in raw.strip().split("\n")]
+        rows[at[0]:at[0] + 1] = []
+        rows = [f"Implicits: {int(x.split(':')[1]) - 1}" if x.startswith("Implicits:") else x for x in rows]
+        return found, next(iter(self.measure([[Step("corruption", slot, "none", {slot: "\n".join(rows)})]])), None)
+
     # changes that need others
     def repair(self, lead: Found, priced: bool = False) -> Found | None:
         """Other changes that give back what the lead breaks: attribute passives first, then one modifier at a time where it costs least.
@@ -786,28 +802,33 @@ def rare_price(raw: str) -> tuple[float | None, str]:
     return (got["median_ask"], f"about {got['median_ask']:.3g} div ({got['confidence']} confidence, {got['strong_matches']} saved listings)") if got else (None, "unknown")
 
 
-def as_copied(raw: str) -> str:
-    """An item as the game copies it, without its runes, which the price tools leave out."""
+def as_copied(raw: str, damage: tuple[str, ...] = ()) -> str:
+    """An item as the game copies it, without its runes, which the price tools leave out. damage: a weapon's own lines (Pob.weapon_damage)."""
     head, implicits, body = split(raw)
     marks = [plain(x) + (" (enchant)" if "{enchant}" in x else " (implicit)") for x in implicits if "{rune}" not in x]
     shown = [re.sub(r"^Quality: (\d+)$", r"Quality: +\1%", x.replace("Evasion:", "Evasion Rating:")) for x in raw.split("\n") if re.match(r"(?:Evasion|Armour|Energy Shield|Quality):", x)]
-    parts = [[head[0].replace("RARE", "Rare"), *head[1:3]], shown, marks, [plain(x) for x in body]]
+    parts = [[head[0].replace("RARE", "Rare"), *head[1:3]], [*shown, *damage], marks, [plain(x) for x in body]]
     return "\n--------\n".join("\n".join(p) for p in parts if p)
 
 
 @lru_cache(None)
-def reckoned(raw: str) -> str:
-    """What item_value.py makes of a rare with no saved listing like it, said as the rough thing it is. None for a weapon, whose damage this text lacks."""
+def reckon(raw: str, damage: tuple[str, ...] = ()) -> dict | None:
+    """item_value.py's price of a rare: {"divine", "low", "high", "confidence"...}. None for a weapon without its damage lines, or what can't be read."""
     import item_value
     import price_match
-    if (db.where(gs.ROOT / "data/item-bases/bases.jsonl", name=base_of(raw)) or [{}])[0].get("item_class") in gs.MARTIAL:
-        return "unknown"
-    text = as_copied(raw)
+    if not damage and (db.where(gs.ROOT / "data/item-bases/bases.jsonl", name=base_of(raw)) or [{}])[0].get("item_class") in gs.MARTIAL:
+        return None
+    text = as_copied(raw, damage)
     try:
         item = market.read_item(text)
-        got = item_value.value(item, price_match.features(listings.own_mods(item["mods"]), listings.shown_stats(text)))["price"]
+        return item_value.value(item, price_match.features(listings.own_mods(item["mods"]), listings.shown_stats(text)))["price"]
     except (Problem, ValueError, SystemExit, KeyError):
-        return "unknown"
+        return None
+
+
+def reckoned(raw: str) -> str:
+    """What item_value.py makes of a rare with no saved listing like it, said as the rough thing it is."""
+    got = reckon(raw)
     return f"unknown, reckoned {got['low']:.2g} to {got['high']:.2g} div (item_value.py)" if got else "unknown"
 
 
@@ -1034,6 +1055,21 @@ def tell_way(a: argparse.Namespace) -> int:
     return 0
 
 
+def tell_outcomes(u: Upgrades, slot: str) -> None:
+    raw = u.raw[slot]
+    found, without = u.outcomes(slot)
+    if not found:
+        print(f"{called(raw)} ({slot}) can't get a corruption enchantment")
+        return
+    now = f"has {gs.untagged(raw.strip().split(chr(10))[gs.enchanted(raw)[0]])}" if without else "has none"
+    print(f"{called(raw)} ({slot}) {now}. Every enchantment a corruption can give it, instead of that, at middle rolls:")
+    for f in found:
+        print(f"  {f.steps[0].says}: DPS {percent(f.m['dps'], u.was['dps'])}, effective life {percent(f.m['ehp'], u.was['ehp'])}" + (f"; breaks {', '.join(f.breaks)}" if f.breaks else ""))
+    if without:
+        print(f"  without any: DPS {percent(without.m['dps'], u.was['dps'])}, effective life {percent(without.m['ehp'], u.was['ehp'])}")
+    print("Not in it: a corruption that rolls the item's own values again, or adds a socket.")
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build", type=Path)
@@ -1044,6 +1080,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--kinds", metavar="KIND,..", help="only these kinds of change: " + ", ".join(KINDS))
     ap.add_argument("--reckon", action="store_true", help="say what item_value.py makes of each rare in the buying order without a saved price; the first takes a minute")
     ap.add_argument("--replace", metavar="SLOTS", help="offer other items here too, though PoB can't count what the unique there does")
+    ap.add_argument("--corruptions", metavar="SLOT", help="compare every corruption enchantment of the item worn here, and nothing else")
     ap.add_argument("--target", type=Path, metavar="FILE", help="a finished build: put what it has and this one lacks in the order to get it")
     ap.add_argument("--target-loadout", metavar="NAME")
     ap.add_argument("--steps", type=int, default=5, help="how long the buying order may get")
@@ -1078,6 +1115,8 @@ def main() -> int:
     if odd := {k.strip() for k in (a.kinds or KINDS[0]).split(",")} - set(KINDS):
         ap.error(f"--kinds: no {', '.join(sorted(odd))}; there are {', '.join(KINDS)}")
     settled(a)
+    if a.corruptions:
+        a.slot = a.corruptions
     if any(not re.fullmatch(r".+=\s*\d+(\.\d+)?\s*", p) for p in a.price or []):
         print('--price takes words of the change, "=" and divines: "Amulet: +3 to Level=12"', file=sys.stderr)
         return 2
@@ -1093,6 +1132,15 @@ def main() -> int:
         print(e, file=sys.stderr)
         return 1
     try:
+        if a.corruptions:
+            slot = next(s for s in u.raw if s.lower() == a.corruptions.strip().lower())
+            if a.json:
+                found, without = u.outcomes(slot)
+                print(json.dumps({"slot": slot, "outcomes": [{"line": f.steps[0].says, "dps": f.m["dps"], "ehp": f.m["ehp"], "breaks": f.breaks} for f in found],
+                                  "now": {"dps": u.was["dps"], "ehp": u.was["ehp"]}, "without": without and {"dps": without.m["dps"], "ehp": without.m["ehp"]}}, indent=1))
+            else:
+                tell_outcomes(u, slot)
+            return 0
         u.singles()
         ranked, groups = u.ranked(), u.groups()
         simple, options = None, []

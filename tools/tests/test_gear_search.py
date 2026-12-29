@@ -111,6 +111,101 @@ class Judging(unittest.TestCase):
         self.assertEqual(s.start("Weapon 2").runes[0], "Fenumus' Rune of Agony")
 
 
+MAGEBLOOD = """Rarity: UNIQUE
+Mageblood
+Utility Belt
+Variant: Legacy of Amethyst
+Variant: Legacy of Basalt
+Variant: Legacy of Jade
+Selected Variant: 1
+Has Alt Variant: true
+Selected Alt Variant: 2
+Has Alt Variant Two: true
+Selected Alt Variant Two: 3
+Selected Alt Variant Three: 3
+Allow Duplicate Variants: true
+Implicits: 1
+20% of Flask Recovery applied Instantly
+All Mage's Legacies have 50% increased effect per duplicate Mage's Legacy you have
+{variant:1}Legacy of Amethyst
+{variant:2}Legacy of Basalt
+{variant:3}Legacy of Jade"""
+AXE = "Rarity: UNIQUE\nThe Example\nGreatsword\nImplicits: 0\n100% increased Physical Damage"
+
+
+class Choices(unittest.TestCase):
+    def test_a_first_corruption_and_another_one(self):
+        self.assertEqual(gs.other_corruptions(AXE), (), "nothing on it to change")
+        lines = gs.other_corruptions(AXE, True)
+        self.assertGreater(len(lines), 5)
+        one = gs.with_corruption(AXE, lines[0])
+        self.assertEqual(one.split("\n")[3:], ["Implicits: 1", "{enchant}" + lines[0], "100% increased Physical Damage", "Corrupted"])
+        two = gs.with_corruption(one, lines[1])
+        self.assertEqual((two.count("Corrupted"), two.count("{enchant}"), lines[1] in two), (1, 1, True))
+        self.assertEqual(set(gs.other_corruptions(one)), set(lines) - {lines[0]})
+        self.assertEqual(gs.other_corruptions(AXE + "\nMirrored", True), ())
+
+    def test_the_legacies_of_a_mageblood(self):
+        now = gs.legacies(MAGEBLOOD)
+        self.assertEqual(now, ("Legacy of Amethyst", "Legacy of Basalt", "Legacy of Jade", "Legacy of Jade"))
+        self.assertEqual(gs.legacies(AXE), ())
+        self.assertEqual(gs.other_legacies(AXE), [])
+        sets = gs.other_legacies(MAGEBLOOD)
+        jade = ("Legacy of Jade",) * 4
+        self.assertIn(jade, sets, "two changes at a time")
+        self.assertNotIn(now, sets)
+        new = gs.with_legacies(MAGEBLOOD + "\nCorrupted", jade)
+        self.assertEqual((gs.legacies(new), "ariant" in new, new.split("\n")[-1]), (jade, False, "Corrupted"))
+
+    def test_what_a_slot_may_have(self):
+        self.assertEqual(gs.slot_caps("boots=35, Ring 1 = 20"), {"Boots": 35, "Ring 1": 20})
+        with self.assertRaises(gs.BadFormula):
+            gs.slot_caps("Shoes=35")
+        def mod(group):
+            return {"generation_type": "prefix", "groups": [group]}
+        few = gs.Worn(base={"item_class": "Ring"}, mods=(mod("a"), mod("b")), most=2)
+        self.assertFalse(few.but().room(mod("c")))
+        self.assertTrue(few.room(mod("c"), without=0))
+
+    def test_life_pob_leaves_out(self):
+        drained = {**FINE, "life_regen": -4}
+        self.assertTrue(gs.lacks(drained, NEED))
+        with mock.patch.dict(gs.mana_fix.EXTRA, life=20.0):
+            self.assertEqual(gs.lacks(drained, NEED), [])
+        with mock.patch.dict(gs.mana_fix.EXTRA, life=-50.0):
+            self.assertIn("life -40 a second", gs.lacks(FINE, NEED))
+
+
+class Budget(unittest.TestCase):
+    def test_it_gives_up_what_does_least_for_its_price(self):
+        s = gs.Search.__new__(gs.Search)
+        dear, cheap, old = gs.Worn("dear"), gs.Worn("cheap"), gs.Worn("old")
+        ring = gs.Worn("ring")
+        points = {"dear": 5.0, "cheap": 4.9, "old": 1.0, "ring": 0.5, "none": 0.4}
+        money = {"dear": 50.0, "cheap": 5.0, "old": 0.0, "ring": 8.0, "none": 0.0}
+        s.a, s.end, s.open, s.copy, s.had = mock.Mock(budget=20), 0, ["Boots", "Ring 1"], "", {"Boots": "old"}
+        s.worn = {"Boots": dear, "Ring 1": ring}
+        s.bill = lambda slot, x: (money[x.raw], x.raw)
+        s.cheaper = lambda slot: [old, cheap] if slot == "Boots" else [gs.Worn("none")]
+        def total(change):
+            return sum(points[x.raw] for x in {**s.worn, **change}.values())
+        s.tries = lambda changes: [total(c) for c in changes]
+        def take(change):
+            s.worn.update(change)
+            s.best = total({})
+        s.take, s.best = take, total({})
+        s.afford()
+        self.assertEqual({k: x.raw for k, x in s.worn.items()}, {"Boots": "cheap", "Ring 1": "ring"})
+
+    def test_campaign_defaults(self):
+        def said(**k):
+            return gs.settled(mock.Mock(**{"rarity": None, "chaos": None, "max_divines": None, "max_mods": None, "budget": None, "campaign": False, **k}))
+        self.assertEqual((said().rarity, said().max_mods, said().max_divines), (100, 6, 100))
+        early = said(campaign=True, chaos=30)
+        self.assertEqual((early.rarity, early.chaos, early.max_mods, early.max_divines), (0, 30, 4, gs.TRIFLE))
+        self.assertEqual(said(budget=20).max_divines, 20)
+
+
 class Whole(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -154,6 +249,15 @@ class Whole(unittest.TestCase):
         self.assertNotIn("WARNING", said, "the written file has to show the numbers the search saw")
         self.assertEqual([x for raw in made["items"].values() for x in affix_check.check_item(raw)], [])
         self.assertEqual(self.run_tool(gs, "-o", new)[0], 2, "it never writes over a build")
+
+    def test_a_set_for_the_campaign(self):
+        new = self.folder / "early.xml"
+        code, said = self.run_tool(gs, "-o", new, "--quick", "--campaign", "--slot-ilvl", "Boots=20", "--minutes", "0.5", "--two-rings")
+        self.assertEqual(code, 0, said)
+        items = make_build.plan_of(new)["loadouts"][0]["items"]
+        self.assertLessEqual(len(gs.worn_mods(items["Boots"])[2]), 4)
+        speed = [int(x) for x in re.findall(r"(\d+)% increased Movement Speed", items["Boots"])]
+        self.assertLessEqual(max(speed, default=0), 20, "item level 20 has no better")
 
     def test_changes_side_by_side(self):
         best = self.folder / "best.xml"
@@ -246,6 +350,13 @@ class Words(unittest.TestCase):
         self.assertEqual(try_out.parted("+Rage III on Cast on Critical", " on "), ("+Rage III", "Cast on Critical"))
         self.assertEqual(try_out.parted("Cast on Critical > Cast on Block", " on "), ("Cast on Critical > Cast on Block", ""))
         self.assertEqual(try_out.parted("+Nonsense on Spark", " on "), ("+Nonsense", "Spark"))
+
+    def test_a_gem_at_another_level(self):
+        y = {"items": {}, "skills": [{"gems": ["Sunder", "Rage III"], "level": 20}, {"gems": ["Sunder", "Rage III"], "level": 20}]}
+        try_out.change_level(y, "Sunder = 21")
+        self.assertEqual([g["gems"] for g in y["skills"]], [[{"name": "Sunder", "level": 21}, "Rage III"]] * 2)
+        with self.assertRaises(try_out.BadChange):
+            try_out.change_level(y, "Sunder = high")
 
     def test_skill_groups(self):
         def x(*groups):

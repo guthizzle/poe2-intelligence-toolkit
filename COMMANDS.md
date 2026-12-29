@@ -76,7 +76,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `upgrades.py`: what to buy or change next, the best set for a budget, or the order to get a finished build
 - `spirit_setups.py`: which auras and curses fit your Spirit, and the cheapest way to get more
-- `gear_search.py`: the best gear for all slots together
+- `gear_search.py`: the best gear for all slots together, also for a set amount of divines or for levelling
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
 - `tree_weights.py`: the best passive tree, also for every stage with passives kept only until a level, and the best supports
 - `tree_sets.py`: separate passives for two weapon sets, such as one for maps and one for bosses

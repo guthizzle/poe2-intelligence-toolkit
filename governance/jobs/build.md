@@ -10,15 +10,15 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick` to compare). Repair its list only | Has no ideas: add yours first. No stages |
 | `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one plan, the `.build` file; a changed copy | Chooses nothing |
 | `skill_test.py "<skill>"` | First look before you pitch or drop one. `skill_brief.py`: its facts | A start, no verdict |
-| `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. Level 90+: one ring and Kalandra's Touch; `--two-rings`| No prices |
-| `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions` | Same rolls |
+| `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings` | Rough rare prices |
+| `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions all`, `--legacies` | Same rolls |
 | **Every search** (`aims.py`): `--keep "tree: Act 4"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest||
 | `tree_sets.py <build.xml>` | Map, boss tree||
 | `map_speed.py <build.xml>` | Travel speed | Blink, Rending Dash |
 | `pack_clear.py` | Clearing packs | |
 | `owned.py list` | **Gear they own: free** | Sync: P-gear-page |
 | `characters.py list` | **Their character** | |
-| `upgrades.py <build.xml>` | Next upgrades; `--budget 20`; `--target`: a build | No keystones, radius jewels |
+| `upgrades.py <build.xml>` | Next upgrades; `--budget 20`; `--target`: a build; `--corruptions Belt` | No keystones, radius jewels |
 | `spirit_setups.py <build.xml> --want "<aura>"` | What the Spirit fits, paid how | PoB only |
 | `try_out.py <build.xml> "gem: A > B" ...` | Ideas side by side; `--apply` keeps one | Whether supports work |
 | `blind_pick.py`; `situations.py` | **Final choice: trees, gear, builds**; standing still | Swaps |

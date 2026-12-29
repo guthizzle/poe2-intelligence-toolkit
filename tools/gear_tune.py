@@ -18,7 +18,9 @@ it can't throw a good set away, and changes only what helps.
   --supports the skills whose supports may change, or "main". One with a job PoB doesn't show: --keep "support: <name>"
   --runes    try other runes too, and fill empty sockets, in uniques as well
   --bases    try other bases too, with the same modifiers
-  --desecrated, --corruptions   try desecrated modifiers (one on an item at most) and other corruptions on corrupted items
+  --desecrated   try desecrated modifiers too (one on an item at most)
+  --corruptions  try other corruptions on corrupted items, uniques too; "--corruptions all": a first one on every other item as well
+  --legacies     try the Legacies of a worn Mageblood, two at a time
   --pick     choices of yours, "a | b | c", in try_out.py's words for item, rune and gem. What is worn stays unless one is better
 
 What it keeps without being told: elemental resistances at 75, attributes, Spirit, mana that lasts a juiced boss, and what the loadout has now of
@@ -35,13 +37,13 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import affix_check  # noqa: E402
 import aims  # noqa: E402
-import db  # noqa: E402
 import fight_average  # noqa: E402
 import gear_search  # noqa: E402
 import juice_boss  # noqa: E402
@@ -198,6 +200,9 @@ class Tune:
         self.open = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and worn_mods(raw)
                      and (s in gear_search.RARE or s.startswith("Jewel ") and "Radius" not in raw)]
         self.socketed = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and s in gear_search.RARE and self.sockets(raw)] if a.runes else []
+        anything = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and (s in gear_search.RARE or s.startswith("Jewel "))]
+        self.corruptible = [s for s in anything if gear_search.other_corruptions(self.items[s], a.corruptions == "all")] if a.corruptions else []
+        self.legacied = [s for s in anything if gear_search.legacies(self.items[s])] if a.legacies else []
         self.supported = self._skills(seen["groups"])
         self.picks = [self._pick(p) for text in a.pick for p in text.split("|") if p.strip()]
         self.faults = {s: set(gear_search.cannot_exist(self.items[s], self.gear.turned)) for s in self.items}
@@ -251,20 +256,21 @@ class Tune:
         return (slot, mod["text"]) in self.held or any(self.aims.line_stays(slot, re.sub(r"\{[^}]*\}", "", lines[i])) for i in mod["lines"])
 
     def corruptions(self, slot: str) -> list[Move]:
-        """Another corruption in the place of the one it has: an upgraded one only where that is upgraded too."""
-        lines, base, _ = worn_mods(self.items[slot])
-        row, pools = self.gear.bases.get(base), [p for p in obtainable.bases()[base] if p]
-        known = {k for p in pools for k in affix_check.enchantments().get(p, {})}
-        at = [i for i, x in enumerate(lines) if "{enchant}" in x and "{rune}" not in x and "Allocates " not in x and affix_check.ob.shape(re.sub(r"\{[^}]*\}", "", x))[0] in known]
-        if not row or "Corrupted" not in lines or len(at) != 1 or self.aims.line_stays(slot, old := re.sub(r"\{[^}]*\}", "", lines[at[0]])):
+        """Another corruption in the place of the one it has, or with --corruptions all a first one."""
+        raw, at = self.items[slot], gear_search.enchanted(self.items[slot])
+        old = gear_search.untagged(raw.strip().split("\n")[at[0]]) if at else ""
+        if old and self.aims.line_stays(slot, old):
             return []
-        upgraded = bool(affix_check.upgraded_corruption([lines[at[0]]], pools))
-        out = []
-        for m in corruption_mods():
-            text = self.rolls(m["text"])
-            up = "upgraded_corruption_mod" in m["mod_tags"]
-            if set(pools) & set(m["pools"] or []) and len(text) == 1 and up <= upgraded and text[0] != old and not self.aims.no("modifier", text[0], slot):
-                out.append(Move(f"{slot}: corruption {old} > {text[0]}", {slot: replaced(lines, at, ("{enchant}" + text[0],))}))
+        return [Move(f"{slot}: corruption {old + ' > ' if old else ''}{line}", {slot: gear_search.with_corruption(raw, line)})
+                for line in gear_search.other_corruptions(raw, self.a.corruptions == "all", self.a.best_rolls) if not self.aims.no("modifier", line, slot)]
+
+    def legacies(self, slot: str) -> list[Move]:
+        """Other Legacies on the Mageblood, one or two at a time: a second of one kind raises them all."""
+        raw, out = self.items[slot], []
+        now = Counter(gear_search.legacies(raw))
+        for picks in gear_search.other_legacies(raw):
+            gone, come = now - Counter(picks), Counter(picks) - now
+            out.append(Move(f"{slot}: {', '.join(gone.elements())} > {', '.join(come.elements())}", {slot: gear_search.with_legacies(raw, picks)}))
         return out
 
     def bases(self, slot: str) -> list[Move]:
@@ -372,8 +378,8 @@ class Tune:
         return Move(text, items, gems) if items or gems else None
 
     def moves(self) -> list[Move]:
-        out = [m for s in self.open if worn_mods(self.items.get(s, "")) for m in (*self.modifiers(s), *(self.corruptions(s) if self.a.corruptions else ()),
-                                                                                  *(self.bases(s) if self.a.bases and not self.aims.base_stays(s) else ()))]
+        out = [m for s in self.open if worn_mods(self.items.get(s, "")) for m in (*self.modifiers(s), *(self.bases(s) if self.a.bases and not self.aims.base_stays(s) else ()))]
+        out += [m for s in self.corruptible if s in self.items for m in self.corruptions(s)] + [m for s in self.legacied if s in self.items for m in self.legacies(s)]
         out += [m for s in self.socketed if s in self.items and not self.aims.runes_stay(s) for m in self.runes(s)]
         out += [m for g in self.supported for m in self.supports(g)]
         for p in self.picks:
@@ -549,11 +555,6 @@ class Tune:
 
 
 @lru_cache(None)
-def corruption_mods() -> list[dict]:
-    return [m for m in db.rows(obtainable.ROOT / "data/item-mods/mods.jsonl") if m["generation_type"] == "corrupted" or "upgraded_corruption_mod" in m["mod_tags"]]
-
-
-@lru_cache(None)
 def support_names(lineage: bool, payoff: bool = True) -> dict[str, str]:
     sure = set(obtainable.allowed("supports", conditional=payoff))
     return {n: f for n, f in mana_fix.support_gems(5, lineage, False).items() if n in sure}
@@ -578,7 +579,9 @@ def main() -> int:
     ap.add_argument("--payoff", action="store_true", help="supports that need something first too, such as fully broken armour: PoB takes it as given")
     ap.add_argument("--runes", action="store_true")
     ap.add_argument("--desecrated", action="store_true", help="desecrated modifiers too, one on an item at most")
-    ap.add_argument("--corruptions", action="store_true", help="on corrupted items: another corruption in the place of the one they have")
+    ap.add_argument("--corruptions", nargs="?", const="worn", default="", choices=("worn", "all"), help="another corruption in the place of the one an item has, uniques too; all: a first one on the others as well")
+    ap.add_argument("--legacies", action="store_true", help="the Legacies of a worn Mageblood")
+    ap.add_argument("--extra-life", type=float, default=0, help="life a second PoB doesn't count, such as a life flask's; below 0 for a cost it leaves out")
     ap.add_argument("--bases", action="store_true", help="other bases too, with the same modifiers")
     ap.add_argument("--pick", action="append", default=[], metavar="\"A | B\"")
     ap.add_argument("--life", type=float, default=0, help="the least effective life (default: 97%% of what it has)")
@@ -600,6 +603,7 @@ def main() -> int:
         return 2
     import toolkit
     toolkit.turn("gear_tune.py")
+    mana_fix.EXTRA["life"] = a.extra_life
     try:
         if not a.loadout:
             names = [x["name"] for x in make_build.plan_of(a.build)["loadouts"]]
