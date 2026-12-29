@@ -184,7 +184,8 @@ class Trade(unittest.TestCase):
         self.assertNotIn("stats", q)
 
     def test_a_line_that_must_be_there_keeps_its_roll(self):
-        q = self.query(name="Agnar", base="Vampiric Longsword", rarity="unique", slot="Weapon 1", level=9, text=["+7% to Critical Hit Chance", "75% increased Immobilisation Buildup"], must=["+7% to Critical Hit Chance"])
+        q = self.query(name="Agnar", base="Vampiric Longsword", rarity="unique", slot="Weapon 1", level=9, text=["+7% to Critical Hit Chance", "75% increased Immobilisation Buildup"], must=["+7% to Critical Hit Chance"], ilvl=78)
+        self.assertEqual(q["filters"]["type_filters"]["filters"]["ilvl"], {"min": 78})
         self.assertEqual(sorted(f["value"]["min"] for f in q["stats"][0]["filters"]), [7, 56.2])
 
     def test_a_rare_goes_by_level_and_the_lines_that_matter(self):

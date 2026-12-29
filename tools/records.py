@@ -125,7 +125,7 @@ def _asked(row: dict, save: str) -> dict:
 # part of a setup's list -> its table, and each field of a row there -> its column. campaign_kit.py turns the tables back into the list.
 SETUP_PARTS: dict[str, tuple[str, dict[str, str]]] = {
     "stages": ("setup_act", same("act", level="to_level")),
-    "items": ("setup_item", same("name", "base", "rarity", "slot", "level", "out_level", "replaces", "owned", "note", id="item", unique="is_unique", second_set="second_set_level")),
+    "items": ("setup_item", same("name", "base", "rarity", "slot", "level", "out_level", "replaces", "owned", "note", id="item", unique="is_unique", second_set="second_set_level", item_level="least_item_level")),
     "gems": ("setup_gem", same("name", "kind", "level", "out_level", "replaces", "owned", "note", in_skill="skill", qty="copies")),
     "currency": ("setup_currency", same("name", "level", "owned", "use", qty="amount")),
 }

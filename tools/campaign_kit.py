@@ -207,9 +207,9 @@ def plan(kit: dict, known: Known, stacks: dict[str, list]) -> dict:
             wrong.append(f"{i['name']} is planned for level {i['level']} but {base['name']} needs {asked}")
         text = i.get("mods") or [*(u or {}).get("implicit", []), *(u or {}).get("explicit", [])]
         gear.append({"id": i["id"], "kind": "gear", "name": i["name"], "base": base["name"], "rarity": "unique" if i.get("unique") else i.get("rarity", "rare"), "slot": i["slot"], "level": i["level"],
-                     "out": i.get("out_level"), "out_act": act_of(i["out_level"]) if i.get("out_level") else None, "act": act_of(i["level"]), "second": i.get("second_set"), "replaces": i.get("replaces"), "needs": asked, "text": text,
+                     "out": i.get("out_level"), "out_act": act_of(i["out_level"]) if i.get("out_level") else None, "act": act_of(i["level"]), "second": i.get("second_set"), "ilvl": i.get("item_level"), "replaces": i.get("replaces"), "needs": asked, "text": text,
                      "sure": bool(i.get("mods")), "must": i.get("must") or [], "flavour": (u or {}).get("flavour", ""), "w": base["size"][0], "h": base["size"][1], "sockets": i.get("sockets") or [], "skills": (u or {}).get("grants_skills", []),
-                     "owned": bool(i.get("owned")), "note": i.get("note") or "", "art": i["name"] if i.get("unique") else base["name"]})
+                     "owned": bool(i.get("owned")), "note": " ".join(filter(None, (i.get("note"), f"Buy one of item level {i['item_level']} or higher." if i.get("item_level") and not i.get("owned") else ""))), "art": i["name"] if i.get("unique") else base["name"]})
     for n, g in enumerate(kit.get("gems", [])):
         k = known.gems.get(g["name"])
         if not k and not g["name"].startswith("Uncut "):
@@ -416,6 +416,7 @@ def trade(t: dict, base: dict | None = None) -> str:
     """The address of that search, made offline from the site's own lists. Nothing here opens it. Empty when the site has no such thing."""
     args = trade_link.parser().parse_args(search_for(t, base))
     args.league = trade_link.default_league()
+    args.filter += [f"ilvl={t['ilvl']}:"] if t.get("ilvl") else []
     for _ in range(12):
         try:
             return trade_link.link(trade_link.build(args)[0], args.league)
