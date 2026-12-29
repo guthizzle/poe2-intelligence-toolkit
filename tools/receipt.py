@@ -133,11 +133,12 @@ def line(body: dict) -> str:
         state += ", with tools changed here"
     excused = sum(1 for f in body["findings"] if f["level"] == "fail" and f.get("reason"))
     failed = len(open_failures(body))
-    parts = [f"{len(body['loadouts'])} loadouts measured"] if body["loadouts"] else [f"{len(body['runs'])} commands can be run again"]
+    parts = [f"{len(body['loadouts'])} loadouts measured"] if body["loadouts"] else ["in-game file checked, no numbers in it"] if body["kind"] == "build" else [f"{len(body['runs'])} commands can be run again"]
     lean = {f["id"].split("@")[0] for f in sources.leans_on(body["findings"])}
     parts.append(f"{failed} checks FAILED" if failed else f"CONDITIONAL on {len(lean)} unproven {'line or setting' if len(lean) == 1 else 'lines or settings'}" if lean else "no failed checks")
     if body.get("unproven"):
         parts[-1:] = ([parts[-1]] if failed or lean else []) + ["NUMBERS UNCHECKED: the odds or profit aren't craft.py's"]
+    parts += ["names no price"] if body.get("no_price") else []
     web = body.get("web")
     parts += [f"{len(web['logged'])} web lookups logged"] if web and web["logged"] else ["no web visits by the agent's own word"] if web and not web["watched"] else []
     parts += [f"{excused} accepted with a reason"] if excused else []

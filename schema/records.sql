@@ -689,7 +689,9 @@ CREATE TABLE "worn_item" (
   "item_level" INTEGER,
   "corrupted" INTEGER,
   "sanctified" INTEGER,
-  "sockets" INTEGER
+  "sockets" INTEGER,
+  "quality" INTEGER,
+  "quality_of" TEXT
 );
 CREATE INDEX "worn_item_save" ON "worn_item" ("save", "line", "n");
 

@@ -8,7 +8,7 @@ Sub-projects live inside it and lean on its curated library instead of re-resear
 
 ## Every job, also a follow-up in an old thread
 
-1. **Start:** `python tools/task.py start <build|craft|price|research> "<the job, naming the build, skill or item>"`. It updates
+1. **Start:** `python tools/task.py start <build|craft|price|research|tool> "<the job, naming the build, skill or item>"`. It updates
    this copy and prints past verdicts, library matches, earlier results, and the tools and rules for that kind of job
    (`governance/jobs/`). Those rules bind like these.
 2. **Work.** If a tool there doesn't fit, use what does and record why: `python tools/task.py own-method "<tool>" --limit "<why>"`.
@@ -82,7 +82,7 @@ fails when private data is about to go into Git (`tools/private_check.py`, decis
   in force without that, `proposed` when not in force (decision 0021).
 - **Sub-projects** live in `projects/<slug>/`, start from `projects/_template/`, name library ids in `refs.md` and never copy
   library content. What they find out that passes the library's test goes back through the pipeline.
-- **Path of Building** is pinned in `vendor/pob-poe2.lock` (`python tools/pob_sync.py`). Its files are huge: search for the name and
+- **Path of Building** is pinned in `vendor/pob-poe2.lock` (`python tools/pob_sync.py`). Its files are huge: search the name,
   read that block. Facts from it land raw as `pob-data` with the commit. Datasets in `data/` are built by tools, not by hand.
 - `status.md` holds only work waiting on someone. Templates for every file type: `governance/templates/`.
 - A new tool: a line in `COMMANDS.md` (plain words), a row in `tools/INDEX.md`, its limits in `governance/jobs/`, last lines as `tools/toolkit.py` shows.
