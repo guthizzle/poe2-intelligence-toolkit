@@ -16,7 +16,7 @@ it can't throw a good set away, and changes only what helps.
   --free     needs to let go of, by name: fire, cold, lightning, chaos, rarity, attributes, spirit, mana, life-cost, recovery, ehp, move
   --slots    only these; without it every rare that isn't Kalandra's Touch, and plain jewels
   --supports the skills whose supports may change, or "main". One with a job PoB doesn't show: --keep "support: <name>"
-  --runes    try other runes too
+  --runes    try other runes too, and fill empty sockets, in uniques as well
   --bases    try other bases too, with the same modifiers
   --desecrated, --corruptions   try desecrated modifiers (one on an item at most) and other corruptions on corrupted items
   --pick     choices of yours, "a | b | c", in try_out.py's words for item, rune and gem. What is worn stays unless one is better
@@ -197,6 +197,7 @@ class Tune:
             raise BadFormula(f"nothing is worn in {', '.join(sorted(unknown))}; there are {', '.join(sorted(self.items))}")
         self.open = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and worn_mods(raw)
                      and (s in gear_search.RARE or s.startswith("Jewel ") and "Radius" not in raw)]
+        self.socketed = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and s in gear_search.RARE and self.sockets(raw)] if a.runes else []
         self.supported = self._skills(seen["groups"])
         self.picks = [self._pick(p) for text in a.pick for p in text.split("|") if p.strip()]
         self.faults = {s: set(gear_search.cannot_exist(self.items[s], self.gear.turned)) for s in self.items}
@@ -305,25 +306,45 @@ class Tune:
                     and not support_check.blocked_by(n, bodies.get(n, ""), active.get(gems[0]) or set())]
         return out
 
+    @staticmethod
+    def sockets(raw: str) -> list[str]:
+        """The rune in each socket of a rare or unique, "None" in an empty one. One the file leaves out counts as empty, unless the item is
+        corrupted: then no socket can be added. None at all when a rune's line is typed in without its name: which it is can't be told."""
+        lines = [x.strip() for x in raw.strip().split("\n")]
+        if len(lines) < 3 or lines[0] not in ("Rarity: RARE", "Rarity: UNIQUE") or affix_check.no_runes(lines):
+            return []
+        mine = [x[6:] for x in lines if x.startswith("Rune: ")]
+        if not mine and any("{rune}" in x for x in lines):
+            return []
+        most = max((x[9:].count("S") for x in lines if x.startswith("Sockets: ")), default=0)
+        if "Corrupted" not in lines and lines[2] in affix_check.base_sockets():
+            most = max(most, affix_check.unique_sockets().get(lines[1].lower()) or affix_check.base_sockets()[lines[2]])
+        return mine + ["None"] * (most - len(mine))
+
     def runes(self, slot: str) -> list[Move]:
-        lines, base, _ = worn_mods(self.items[slot])
-        row, mine = self.gear.bases.get(base), [x[6:] for x in lines if x.startswith("Rune: ")]
+        """Another rune in each socket, and one in the first that is empty."""
+        base, mine = self.items[slot].strip().split("\n")[2].strip(), self.sockets(self.items[slot])
+        row = self.gear.bases.get(base)
         elsewhere = {gear_search.limits()[r] for s, raw in self.items.items() if s != slot for r in re.findall(r"^Rune: (.+)$", raw, re.M) if r in gear_search.limits()}
         out = []
         for i, old in enumerate(mine if row else [], 1):
+            if old == "None" and "None" in mine[:i - 1]:
+                continue
             once = elsewhere | {gear_search.limits()[r] for k, r in enumerate(mine, 1) if k != i and r in gear_search.limits()}
-            for n in gear_search.rune_names(slot, row):
+            for n in gear_search.rune_names(slot, row, self.w.level or 100):
                 if n != old and not self.aims.no("rune", n) and gear_search.limits().get(n) not in once and (raw := self._runed(slot, self.items[slot], i, n)):
                     out.append(Move(f"{slot}: rune {old} > {n}", {slot: raw}))
         return out
 
     @lru_cache(None)
     def _runed(self, slot: str, raw: str, i: int, rune: str) -> str | None:
-        x = {"items": {slot: raw}}
+        runes = self.sockets(raw)
         try:
-            try_out.change_rune(x, f"{slot} {i} = {rune}", self.pob)
-            return x["items"][slot]
-        except (PobError, try_out.BadChange, make_build.BadPlan, StopIteration, IndexError):
+            if not self.pob.socket_item(raw, [rune])["lines"]:
+                return None
+            runes[i - 1] = rune
+            return self.pob.socket_item(raw, runes)["raw"]
+        except PobError:
             return None
 
     def _pick(self, text: str) -> str:
@@ -351,8 +372,9 @@ class Tune:
         return Move(text, items, gems) if items or gems else None
 
     def moves(self) -> list[Move]:
-        out = [m for s in self.open if worn_mods(self.items.get(s, "")) for m in (*self.modifiers(s), *(self.runes(s) if self.a.runes and not self.aims.runes_stay(s) else ()),
-                                                                                    *(self.corruptions(s) if self.a.corruptions else ()), *(self.bases(s) if self.a.bases and not self.aims.base_stays(s) else ()))]
+        out = [m for s in self.open if worn_mods(self.items.get(s, "")) for m in (*self.modifiers(s), *(self.corruptions(s) if self.a.corruptions else ()),
+                                                                                  *(self.bases(s) if self.a.bases and not self.aims.base_stays(s) else ()))]
+        out += [m for s in self.socketed if s in self.items and not self.aims.runes_stay(s) for m in self.runes(s)]
         out += [m for g in self.supported for m in self.supports(g)]
         for p in self.picks:
             try:
