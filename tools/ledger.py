@@ -17,6 +17,8 @@ Usage (from anywhere):
         past verdicts and broken combos that match the text (run before pitching)
   python tools/ledger.py corrections [--mechanic m]      PoB vs game, per mechanic; in-game measurements first
   python tools/ledger.py value [--build b] [--by dps|ehp|rarity] upgrades ranked by % gain per divine
+  python tools/ledger.py correct PV-<id> --json '{...}'   a saved row is wrong or out of date: saves a copy with these fields changed that
+        points at the old one, in the private folder. Every query then shows the new row only; the old one stays saved
   python tools/ledger.py share C-<id>|PV-<id> ... [--json '{...}']   put combos or PoB corrections of yours in Git, for everyone,
         without the build's name; --json rewords fields of one row, such as a DPS number or remark that is about your build
   python tools/ledger.py index                           rewrite ledgers/INDEX.md counts
@@ -43,7 +45,7 @@ DIR = ROOT / "ledgers"
 INDEX = DIR / "INDEX.md"
 
 COMMON = ["id", "date", "game_version", "build", "evidence", "confidence", "by"]
-OPTIONAL_COMMON = ["build_sha1", "pob_commit", "notes"]
+OPTIONAL_COMMON = ["build_sha1", "pob_commit", "notes", "corrects"]
 CONFIDENCE = {"measured", "pob-result", "confirmed", "likely", "unverified"}
 EVIDENCE = re.compile(r"^(R-\d{4}|S-\d{4}|T-\d{4}|PM-\d{4}|(V|PV|C|SP)-(\d{4}|\d{18})|PD-(\d{6}|\d{24})|"
                       r"\d{4}|[a-z\-]+/[a-z0-9.\-]+|.+\.(md|xml|jsonl|tsv|csv|png|py))$")
@@ -156,8 +158,9 @@ def none_yet(name: str) -> str:
     return "" if files(name) else f"No {name} saved yet ({shown(name)}); add one with: python tools/ledger.py add {name}."
 
 
-def rows(name: str, own: bool | None = None) -> list[dict]:
-    """Every row; with own, only yours (True) or only the toolkit's (False). Yours come from the database (tools/records.py)."""
+def rows(name: str, own: bool | None = None, old: bool = False) -> list[dict]:
+    """Every row that counts; with own, only yours (True) or only the toolkit's (False). Yours come from the database (tools/records.py).
+    A row that a later one corrects is left out, unless `old` or `own` asks for the rows as they are saved."""
     shipped = _lines([DIR / f"{name}.jsonl"])
     if own is False:
         return shipped
@@ -165,7 +168,9 @@ def rows(name: str, own: bool | None = None) -> list[dict]:
     if own:
         return mine
     yours = {r.get("id") for r in mine} - {None}   # a row you shared counts once: yours still names its build
-    return [r for r in shipped if r.get("id") not in yours] + mine
+    found = [r for r in shipped if r.get("id") not in yours] + mine
+    corrected = set() if old else {r["corrects"] for r in found if r.get("corrects")}
+    return [r for r in found if r.get("id") not in corrected]
 
 
 def _lines(files: list[Path]) -> list[dict]:
@@ -266,7 +271,7 @@ def add(name: str, row: dict) -> dict:
     row.setdefault("id", next_id(name))
     row.setdefault("date", dt.date.today().isoformat())
     bad = row_problems(name, row)
-    if any(r.get("id") == row["id"] for r in rows(name)):
+    if any(r.get("id") == row["id"] for r in rows(name, old=True)):
         bad.append(f"id {row['id']} already used")
     if bad:
         raise SystemExit(f"{name}: row rejected:\n  " + "\n  ".join(bad))
@@ -275,6 +280,22 @@ def add(name: str, row: dict) -> dict:
     with paths.adding(path(name)).open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(ordered, ensure_ascii=False) + "\n")
     return ordered
+
+
+def correct(ident: str, changed: dict) -> dict:
+    """Save a corrected copy of a row beside it, pointing at the old one. The old row stays as it is."""
+    name = next((n for n, spec in LEDGERS.items() if ident.startswith(spec["prefix"])), None)
+    everything = {r.get("id"): r for r in rows(name, old=True)} if name else {}
+    if ident not in everything:
+        raise SystemExit(f"no saved row has the id {ident!r}")
+    if newer := next((r["id"] for r in everything.values() if r.get("corrects") == ident), None):
+        raise SystemExit(f"{ident} is corrected already, by {newer}: correct that one")
+    was = {k: v for k, v in everything[ident].items() if not k.startswith("_")}
+    if fixed := {"id", "corrects"} & set(changed):
+        raise SystemExit(f"{', '.join(sorted(fixed))} can't be given: the command sets it")
+    if not {k for k, v in changed.items() if was.get(k) != v}:
+        raise SystemExit("nothing in --json differs from the saved row")
+    return add(name, {k: v for k, v in was.items() if k not in ("id", "date")} | changed | {"corrects": ident})
 
 
 def share(ids: list[str], reworded: dict | None = None) -> list[dict]:
@@ -456,6 +477,7 @@ def main(argv: list[str]) -> int:
     c = sub.add_parser("corrections"); c.add_argument("--mechanic")
     v = sub.add_parser("value"); v.add_argument("--build"); v.add_argument("--by", default="dps", help="delta key without _pct: dps, ehp, rarity, res...")
     sh = sub.add_parser("share"); sh.add_argument("ids", nargs="+"); sh.add_argument("--json", default="{}")
+    co = sub.add_parser("correct"); co.add_argument("id"); co.add_argument("--json", required=True)
     sub.add_parser("index")
     sub.add_parser("tags")
     args = ap.parse_args(argv)
@@ -473,6 +495,9 @@ def main(argv: list[str]) -> int:
     elif args.cmd == "add":
         print(_show(add(args.ledger, json.loads(args.json))))
         print(f"Saved in {shown(args.ledger)}. Nothing to commit.")
+    elif args.cmd == "correct":
+        print(_show(correct(args.id, json.loads(args.json))))
+        print(f"Saved beside {args.id}, which no query shows any more. Nothing to commit.")
     elif args.cmd == "share":
         for r in share(args.ids, json.loads(args.json)):
             print(_show(r))

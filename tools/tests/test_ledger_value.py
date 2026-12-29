@@ -48,6 +48,18 @@ class Value(unittest.TestCase):
     def one(self, change, key=None, **extra):
         return self.value({"change": change, **({"price_key": key} if key else {}), **extra})[0]
 
+    def test_a_corrected_row_stands_in_for_the_old_one(self):
+        """T-ledger-correct-pv-0007-flameblast-stages-are-count."""
+        with mock.patch.dict(os.environ, POE2_DATA_DIR=str(self.root / "own")):
+            new = ledger.correct("PV-0007", {"correction": "The tool counts the stages now", "by": "test"})
+            self.assertEqual((new["corrects"], new["skill"]), ("PV-0007", "Flameblast"))
+            now, saved = ({r["id"] for r in ledger.rows("predictions", old=old)} for old in (False, True))
+            self.assertEqual((saved - now, new["id"] in now), ({"PV-0007"}, True))
+            self.assertIn(["The tool counts the stages now"], [g["corrections"] for g in ledger.corrections("flameblast-stages")])
+            for ident, change in (("PV-0007", {"unit": "x"}), (new["id"], {"by": "test"}), (new["id"], {"id": "PV-1"}), ("PV-9999", {"unit": "x"})):
+                with self.subTest(ident=ident, change=change), self.assertRaises(SystemExit):
+                    ledger.correct(ident, change)
+
     def test_plain_unique_uses_its_cheapest_base_in_the_newest_snapshot(self):
         x = self.one("The Vertex (helmet)", VERTEX)
         self.assertEqual((x["divine"], x["price_source"]), (7.53, "data/prices/2026-12-22T1440 (Tribal Mask)"))
