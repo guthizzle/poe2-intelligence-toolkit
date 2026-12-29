@@ -19,6 +19,10 @@ on:
       - tools/tree_path.py
       - tools/tree_rough.py
       - tools/build_numbers.py
+      - tools/formula.py
+      - tools/gear_tune.py
+      - tools/gear_search.py
+      - tools/try_out.py
       - tools/charge_budget.py
       - tools/mechanic.py
       - tools/build_settings.py
@@ -33,6 +37,8 @@ on:
       - tools/tests/test_mechanic.py
       - tools/tests/test_build_settings.py
       - tools/tests/test_examples.py
+      - tools/tests/test_gear_search.py
+      - tools/tests/test_gear_tune.py
       - tools/tests/test_pob.py
       - tools/tests/test_quick_build.py
       - tools/tests/test_tree_search.py

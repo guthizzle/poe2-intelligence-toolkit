@@ -12,8 +12,13 @@ local exp, log, random, floor, ceil, max, min, clock = math.exp, math.log, math.
 
 local sums = {}
 for k = 1, dims do sums[k] = num() end
-local least, costs, attribute = {}, {}, {}   -- for places FIRST and up
-for k = FIRST, dims do least[k], costs[k], attribute[k] = num(), num(), num() == 1 end
+local least, costs, attribute, counted = {}, {}, {}, {}   -- for places FIRST and up; a counted one is scored like damage
+for k = FIRST, dims do
+	least[k], costs[k] = num(), num()
+	local kind = num()
+	attribute[k], counted[k] = kind == 1, kind == 2
+	if counted[k] then least[k] = -math.huge end
+end
 local lives = {}
 for i = 1, num() do lives[i] = { log(num()), num() } end
 
@@ -67,6 +72,7 @@ local function score(tree)
 	end
 	for _, l in ipairs(lives) do out = out - 100 * l[2] * max(0, l[1] - life) end
 	for k = FIRST, dims do
+		if counted[k] then out = out + 100 * costs[k] * log(max(total[k], LEAST)) end
 		local lack = least[k] - total[k]
 		if lack > 0 then
 			if attribute[k] then
@@ -139,6 +145,8 @@ local function fill(tree, size, noise)
 				total[k] = was + step
 				w = 100 * log(dps(total) / now) / step
 				total[k] = was
+			elseif counted[k] then
+				w = 100 * costs[k] / max(total[k], LEAST)
 			else
 				w = total[k] < least[k] and costs[k] * (attribute[k] and 0.3 or 1) or costs[k]
 			end

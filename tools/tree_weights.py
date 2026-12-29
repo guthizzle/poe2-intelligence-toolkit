@@ -67,6 +67,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import fight_average  # noqa: E402
 import tree_path as tp  # noqa: E402
+import tree_picture  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 import ledger  # noqa: E402
 import paths  # noqa: E402
@@ -391,6 +392,7 @@ class Tree:
         Tree._nodes = self.nodes
         self.g = tp.main_graph(self.nodes, info["alloc"])
         cls = info["context"]["class"]
+        tp.seen_as(cls, info["context"].get("ascendancy"))
         starts = [i for i, n in self.nodes.items() if isinstance(n, dict) and cls in tp._vals(n.get("classesStart"))]
         self.start = starts[0]
         self.base_alloc = {int(x) for x in info["alloc"]}
@@ -591,13 +593,13 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
                       nodes=None if len(p) == 1 else p)
 
         search = ts.Search(w, est, points=a.points, reach=a.reach, ehp_weight=a.ehp_weight, shortlist=a.shortlist, keep=a.keep,
-                           value=values(a.value), from_nothing=a.from_nothing, life_floor=a.life_floor, life_goal=a.life_goal, extra_mana=a.extra_mana, bolts=a.bolts, ban=a.ban, also=values(a.also), free_res=a.free_res, free_sockets=a.free_sockets, seed=a.seed, say=lambda line: print(line, file=sys.stderr), log=log)
+                           value=values(a.value), from_nothing=a.from_nothing, life_floor=a.life_floor, life_goal=a.life_goal, extra_mana=a.extra_mana, bolts=a.bolts, ban=a.ban, also=values(a.also), free_res=a.free_res, skills=values(a.skill), allow=a.allow, free_sockets=a.free_sockets, seed=a.seed, say=lambda line: print(line, file=sys.stderr), log=log)
         got = search.run(max(1.0, a.minutes * 60 - (time.time() - t0) - PROOF))  # the time asked for covers opening and proving too
         proved = ts.prove(search, ticked, a.loadout, got, Path(a.write) if a.write else None)
         waiting = search.waiting(got["tree"])
         rows = L.flush()
     work.cleanup()
-    base, tree, nodes = search.base, got["tree"], search.nodes
+    base, tree, nodes, base_level = search.base, got["tree"], search.nodes, info["context"]["level"]
     say = lambda ids: [f"{tp.describe(nodes, i)}" for i in sorted(ids, key=lambda i: (tp.kind(nodes[i]) != "keystone", tp.kind(nodes[i]) != "notable", i))]
     res = {"build": path.name, "loadout": a.loadout, "points": len(tree), "budget": search.points, "score": round(got["score"], 2),
            "dps": [round(base["dps"]), round(proved["dps"])], "ehp": [round(base["ehp"]), round(proved["ehp"])],
@@ -626,6 +628,19 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
         print(f"{len(search.sockets)} jewel sockets stayed as they are. --free-sockets lets it give one back when its path costs more than the jewel gives.")
     for i, line in search.quiet.items():
         print(f"kept, PoB can't judge it: {line} ({i})")
+    if search.mirages:
+        for why in dict.fromkeys(search.mirages.values()):
+            names = sorted({tp.view(nodes[i]).get("name", "?") for i, w in search.mirages.items() if w == why and i not in tree})
+            if names:
+                print(f"not taken, as {why}: {', '.join(names)}. --allow takes them.")
+    for line in got["unread"]:
+        print(f"TAKEN with a line PoB can't read, so judge it yourself: {line}")
+    if len(base_ways := search.first & search.travel_kind) + 5 < len(ways := tree & search.travel_kind):
+        print(f"{len(ways)} attribute passives, {len(ways) - len(base_ways)} more than before.")
+    if (lost := len(search.first - tree)) > 10 and base_level < 65:
+        print(f"WARNING: it gives back {lost} passives. In a campaign that is a respec: use `stages`, where every stage only adds.")
+    if base["ehp"] > proved["ehp"] and not a.life_goal:
+        print("Effective life fell. If the build has a least it must keep, search again with --life-goal <N>.")
     for line in search.uncounted(search.first - tree):
         print(f"given back, and PoB doesn't count all it does: {line}")
     for i in sorted(i for i in tree - search.first if tp.kind(nodes[i]) == "keystone"):
@@ -639,9 +654,16 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
         print(f"  {setting} {', '.join(names)}")
     if a.write:
         print(f"Written to {a.write}. Run tools/build_check.py on it.")
+        picture(a, tree_picture.compared(search.first | search.fixed_sets, tree | search.fixed_sets), a.loadout or path.stem)
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     return res
+
+
+def picture(a: argparse.Namespace, what: tuple, title: str = "") -> None:
+    """The new tree drawn beside the file it was written to."""
+    if not a.no_picture:
+        print(tree_picture.told(tree_picture.save(Path(a.write).with_suffix(""), *what, title)))
 
 
 def beaten(same: bool, before: float, after: float) -> str:
@@ -743,7 +765,7 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
         with ts.Workers(source, name) as w:
             est = Estimator(w.info["context"])
             inside = trees[later] if later and later != a.respec_at else None
-            search = ts.Search(w, est, points=points[n], reach=a.reach, ehp_weight=a.ehp_weight, value=values(a.value), keep=a.keep, inside=inside, must=before, life_floor=a.life_floor, life_goal=a.life_goal, extra_mana=a.extra_mana, bolts=a.bolts, ban=a.ban, also=values(a.also), free_res=a.free_res,
+            search = ts.Search(w, est, points=points[n], reach=a.reach, ehp_weight=a.ehp_weight, value=values(a.value), keep=a.keep, inside=inside, must=before, life_floor=a.life_floor, life_goal=a.life_goal, extra_mana=a.extra_mana, bolts=a.bolts, ban=a.ban, also=values(a.also), free_res=a.free_res, skills=values(a.skill), allow=a.allow,
                                from_nothing=bool(inside is not None or before or a.from_nothing), seed=a.seed)
             got = search.run(a.minutes * 60)
             written = Path(work.name) / f"{len(rows)}.xml"  # each stage goes on top of the one before
@@ -780,6 +802,7 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
             print(f"  {plan['name']}: DPS {m['dps']:,.0f}, effective life {m['ehp']:,.0f}" + (f"; SHORT of {short}" if short else ""))
     if a.write:
         shutil.copyfile(source, a.write)
+        picture(a, tree_picture.staged([(name, trees[name]) for name in order]))
     work.cleanup()
     print("Every stage only adds to the one before" + (f", except one respec into '{a.respec_at}'" if a.respec_at else "") + ". "
           + (f"Written to {a.write}. Run tools/build_check.py on it." if a.write else "Nothing was written: use --write copy.xml to keep it."))
@@ -826,6 +849,9 @@ def main() -> int:
     for name in ("optimise", "stages"):
         sub.choices[name].add_argument("--also", action="append", metavar="NUMBER=SCORE", help="count another number too: what 1%% more of it is worth in %% of damage, such as move=1 or area=0.25; may repeat. Without it they are only shown. "
                                       "Any of: move, area, speed, duration, crit, life, es, armour, evasion, phys_max_hit, stun_threshold, ailment_threshold, mana_unreserved, mana_regen, life_regen, rarity")
+        sub.choices[name].add_argument("--skill", action="append", metavar='"NAME=SCORE"', help="what 1%% more damage of a skill outside Full DPS is worth (default 0.5 for each that has supports and hits hard; 0 leaves it out); may repeat")
+        sub.choices[name].add_argument("--allow", action="append", metavar="TEXT", help="may take passives with these words although PoB may count more than they do in play: damage taken from mana, no mana at all, 'within 2 metres' for a wide skill, knockback on a melee skill; may repeat")
+        sub.choices[name].add_argument("--no-picture", action="store_true", help="don't draw the tree beside the file --write names")
         sub.choices[name].add_argument("--free-res", action="store_true", help="resistances may fall: only for campaign stages that don't cap them")
         sub.choices[name].add_argument("--ban", action="append", metavar="TEXT", help="never take passives whose name or text holds this, such as one PoB values and the game doesn't; may repeat")
         sub.choices[name].add_argument("--life-floor", type=float, default=0.9, help="the least effective life to end with, as a share of today's (default 0.9)")

@@ -55,6 +55,54 @@ class OnPob(unittest.TestCase):
     def search(self, **more) -> ts.Search:
         return ts.Search(self.workers, self.est, **{"points": 12, "reach": 4, "shortlist": 8, "from_nothing": True, **more})
 
+    def test_a_class_gets_its_own_passives(self):
+        """Some passives differ by class. Names, lines and scores must be the class's own: 56910 is Untouchable on a Duelist."""
+        own = Path(self.dir.name) / "duelist.xml"
+        own.write_text(MADE_UP.replace('className="Sorceress"', 'className="Duelist"').replace('classId="7"', 'classId="3"'), encoding="utf-8")
+        self.addCleanup(self.search)   # the other tests see the Sorceress's again
+        with ts.Workers(own, LATE, n=1) as w:
+            s = ts.Search(w, tw.Estimator(w.info["context"], rows=[]), points=12, from_nothing=True)
+            different = sorted(i for i in s.graph if "Duelist" in (s.nodes[i].get("options") or {}))
+            self.assertIn(56910, different)
+            self.assertEqual(tp.view(s.nodes[56910])["name"], "Untouchable")
+            scored = w.pobs[0].eval(add=[56910])
+            ts.write(own, own.with_name("with it.xml"), LATE, {56910}, set(), {})
+        with Pob() as pob:   # what PoB scores for a passive is what a tree that has it shows
+            pob.load(own.with_name("with it.xml"))
+            worn = pob.loadout(LATE)
+            shown = {n["id"]: n for n in pob.view()["nodes"]}
+        if 56910 in shown:
+            self.assertEqual((shown[56910]["name"], shown[56910]["stats"]), ("Untouchable", tp.stats(s.nodes[56910])))
+        self.assertEqual({k: scored[k] for k in ("armour", "dps")}, {k: worn["base"][k] for k in ("armour", "dps")})
+
+    def test_passives_that_only_look_good_are_left_alone(self):
+        s = self.search()
+        mana = next(i for i in s.nodes if tp.view(s.nodes[i]).get("name") == "Mind Over Matter")
+        blood = next(i for i in s.nodes if tp.view(s.nodes[i]).get("name") == "Blood Magic")
+        close = next(i for i in s.nodes if tp.view(s.nodes[i]).get("name") == "In Your Face")
+        self.assertTrue({mana, blood} <= set(s.mirages))
+        self.assertFalse({mana, blood} & set(s.graph))
+        self.assertIn(mana, self.search(allow=["Mind Over Matter"]).graph)
+        reach = self.workers.reach_m
+        for metres, there in ((1.9, False), (6.5, True)):
+            s.w.reach_m = metres
+            self.assertEqual(close in s._mirages([]), there and close in s.graph)
+        s.w.reach_m = reach
+
+    def test_a_longer_way_costs_a_little(self):
+        s = self.search()
+        way = min(s.travel_kind)
+        self.assertAlmostEqual(s.unseen[way], -ts.TRAVEL)
+
+    def test_a_second_skill_counts_beside_full_dps(self):
+        s = self.search()
+        m = {**s.base, "damage of Other": 200.0}
+        s.base, s.skills = {**s.base, "damage of Other": 100.0}, {"Other": 0.5}
+        self.assertAlmostEqual(s.score(m, s.first) - s.score({**m, "damage of Other": 100.0}, s.first), 50 * math.log(2))
+        self.assertIn("Other, which Full DPS leaves out, 100 to 200 (+100%)", s.compare(m))
+        with self.assertRaises(PobError):
+            self.search(skills={"No Such Skill": 1.0})
+
     def test_a_banned_passive_leaves_the_tree_and_is_never_taken(self):
         plain = self.search()
         tree = plain.grow(plain.anchor)
@@ -416,6 +464,12 @@ class Rough(unittest.TestCase):
 
     def test_effective_life_short_of_its_goal_costs_score(self):
         self.assertAlmostEqual(self.model(life=[(2.0, 1.2)]).score(set()), -120 * math.log(2))
+
+    def test_another_counted_number_scores_like_damage(self):
+        m = self.model(effects=self.effects({2: {tree_rough.FIRST: 0.5}}), sums=self.build(FIRST=1.0), limits=[(0.0, 0.5)], counted={tree_rough.FIRST}, keep=[])
+        self.assertAlmostEqual(m.score({2}), 50 * math.log(1.5))
+        found = tree_rough.search(m, [(set(), 1, 3.0)], 0.1)[0]
+        self.assertAlmostEqual(found[0][0], m.score(found[0][1]), places=6)
 
     def test_a_shortage_costs_score(self):
         self.assertAlmostEqual(self.model().score({1}), 100 * math.log(1.1) - 3 * 5)

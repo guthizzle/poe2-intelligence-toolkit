@@ -28,12 +28,13 @@ class Model:
     amount per limit. Within a place the effects add up, as "increased" lines of one sum do; the places multiply as in `dps`, so
     critical chance is worth more beside critical damage, and accuracy nothing past a sure hit. half: the accuracy that hits 62.5% of
     the time, 0 when every hit lands. sums: the same for an empty tree. limits: (least allowed, points of score a missing unit costs). any_attribute: what a new
-    attribute passive gives to whichever attribute is short; attributes: the places in `effects` that hold attributes.
+    attribute passive gives to whichever attribute is short; attributes: the places in `effects` that hold attributes. counted: the places
+    that hold another number as a share of the build's own, scored like damage; the limit there is (unused, weight).
     life: (least share of effective life, points of score a missing percent costs), any number of them."""
 
-    def __init__(self, near, effects, sums, limits, points, ehp_weight, keep, fresh, attributes, any_attribute, extra, life=(), half=0.0):
+    def __init__(self, near, effects, sums, limits, points, ehp_weight, keep, fresh, attributes, any_attribute, extra, life=(), half=0.0, counted=frozenset()):
         self.near, self.effects, self.sums, self.limits, self.points = near, effects, sums, limits, points
-        self.ehp_weight, self.keep, self.fresh, self.attributes, self.any_attribute, self.extra, self.life, self.half = ehp_weight, set(keep), set(fresh), attributes, any_attribute, extra, life, half
+        self.ehp_weight, self.keep, self.fresh, self.attributes, self.any_attribute, self.extra, self.life, self.half, self.counted = ehp_weight, set(keep), set(fresh), attributes, any_attribute, extra, life, half, set(counted)
 
     def dps(self, total: list[float]) -> float:
         hit = min(1.0, 1.25 * max(total[ACCURACY], 0) / (max(total[ACCURACY], 0) + self.half)) if self.half else 1.0
@@ -46,6 +47,9 @@ class Model:
         out -= sum(100 * costs * max(0.0, math.log(least) - life) for least, costs in self.life)
         spare = self.any_attribute * len(tree & self.fresh)
         for k, (least, costs) in enumerate(self.limits, FIRST):
+            if k in self.counted:
+                out += 100 * costs * math.log(max(total[k], LEAST))
+                continue
             lack = least - total[k]
             if lack <= 0:
                 continue
@@ -60,7 +64,7 @@ class Model:
         """The model as tree_rough.lua reads it: plain numbers, passives counted from 1."""
         out = [len(self.near), len(self.sums), self.points, self.any_attribute, seconds, seed, heat, APART, keepers, self.ehp_weight, self.half, *self.sums]
         for k, (least, costs) in enumerate(self.limits, FIRST):
-            out += [least, costs, int(k in self.attributes)]
+            out += [least, costs, 2 if k in self.counted else int(k in self.attributes)]
         out.append(len(self.life))
         for pair in self.life:
             out += pair

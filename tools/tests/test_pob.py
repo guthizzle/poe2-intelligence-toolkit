@@ -10,12 +10,15 @@ import re
 import signal
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import juice_boss  # noqa: E402
+import pob_headless  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
 BUILD = HERE / "made-up-build.xml"
@@ -235,6 +238,50 @@ class Trouble(unittest.TestCase):
         self.pob.p.kill()
         with self.assertRaisesRegex(PobError, "exited during 'describe': luajit: something broke"):
             self.pob.describe()
+
+
+class Waiting(unittest.TestCase):
+    """On Linux one PoB waits, and each Pob is a copy of it."""
+
+    def numbers(self) -> dict:
+        with Pob() as pob:
+            return pob.load(BUILD)["base"]
+
+    def test_a_copy_gives_the_same_numbers_as_a_pob_of_its_own(self):
+        copied = self.numbers()
+        with mock.patch.dict(os.environ, {"POE2_POB_WAIT": "0"}):
+            with Pob() as pob:
+                self.assertNotIsInstance(pob.p, pob_headless.Copied)
+            self.assertEqual(self.numbers(), copied)
+
+    @unittest.skipUnless(sys.platform == "linux", "only there")
+    def test_copies_dont_touch_each_other_and_end_when_closed(self):
+        with Pob() as a, Pob() as b:
+            self.assertIsInstance(b.p, pob_headless.Copied)
+            before = a.load(BUILD)["base"]
+            b.load(BUILD)
+            b.loadout("Endgame (lvl 90)", 90)
+            self.assertEqual(a.eval(), before)
+            pid = b.p.pid
+        until = time.monotonic() + 5
+        with contextlib.suppress(ProcessLookupError):
+            while time.monotonic() < until:
+                os.kill(pid, 0)
+                time.sleep(0.02)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
+    @unittest.skipUnless(sys.platform == "linux", "only there")
+    def test_a_changed_pob_has_a_place_of_its_own_and_none_can_wait_in_anothers_folder(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, "gettempdir", lambda: tmp):
+            home = Path(tmp) / "pob"
+            (home / "src").mkdir(parents=True)
+            (home / "src" / "a.lua").write_text("x = 1")
+            first = pob_headless._waiting_place(home, "abc")
+            (home / "src" / "a.lua").write_text("x = 12")
+            self.assertNotEqual(pob_headless._waiting_place(home, "abc"), first)
+            first.parent.chmod(0o777)
+            self.assertIsNone(pob_headless._waiting_place(home, "abc"))
 
 
 class BossCheck(unittest.TestCase):

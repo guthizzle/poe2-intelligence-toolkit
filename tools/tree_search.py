@@ -56,6 +56,15 @@ CLUSTER_REACH = 18     # the most points one cluster and the way to it may cost
 BEAM = 6               # clusters after which a second one is tried
 LOOK = 1.0             # seconds that whole trees are compared in one wide look
 SOON = 8.0             # seconds below which no look around fits
+TRAVEL = 0.15           # points of score an attribute passive costs: of two trees as good, the one with shorter ways
+OTHER_SKILL = 0.5      # what 1% more damage of a skill outside Full DPS is worth, when the build links supports to it
+WORTH_A_LOOK = 0.25    # such a skill counts from this share of the main skill's hit or damage a second
+CLOSE = 2.5            # metres of reach from which a skill also hits what isn't close
+# What PoB counts in full although the build may not get it. Such passives aren't taken unless they are allowed by name.
+FROM_MANA = re.compile(r"damage is taken from mana before life", re.I)
+WITHIN = re.compile(r"on targets within 2 metres", re.I)
+NO_MANA = re.compile(r"you have no mana", re.I)
+KNOCKS = re.compile(r"chance to knock (?:back|enemies back)|^knocks back", re.I)
 LAST = 1.0             # seconds kept to mend a shortfall
 MEASURED_SMALLS = 40   # nearby small passives tried in one round
 
@@ -99,6 +108,7 @@ class Workers:
             self.free.put(p)
         self.view = self.pobs[0].view()
         self.alloc = {n["id"] for n in self.view["nodes"] if not n.get("granted")}
+        self.skills: list[str] = []           # other skills whose damage is in every answer
         self.seen: dict[tuple, dict] = {}
         self.pace = 0.0                       # seconds one new tree takes, all processes together
 
@@ -106,9 +116,36 @@ class Workers:
         tree, picks = asked
         pob, new = self.free.get(), dict(picks)
         try:
-            return pob.eval(add=sorted(tree - self.alloc - set(new)), remove=sorted(self.scope - tree), picks=[{"id": i, "to": NAMES[a]} for i, a in picks])
+            return self._with_skills(pob.eval(add=sorted(tree - self.alloc - set(new)), remove=sorted(self.scope - tree), picks=[{"id": i, "to": NAMES[a]} for i, a in picks]))
         finally:
             self.free.put(pob)
+
+    def _with_skills(self, m: dict) -> dict:
+        rows = m.get("skills") or {}
+        return {**m, **{f"damage of {name}": hurts(rows.get(name)) for name in self.skills}}
+
+    def other_skills(self) -> dict[str, float]:
+        """The skills PoB's Full DPS leaves out although the build links supports to them and they hit hard: {name: damage}."""
+        pob = self.pobs[0]
+        counted = {s["name"] for s in self.view["sources"]} | {self.info["context"]["main_skill"]}
+        linked = {g["name"] for group in pob.describe()["groups"] if group["enabled"] and any(x.get("support") for x in group["gems"])
+                  for g in group["gems"] if not g.get("support")}
+        names = [c["name"] for c in pob.costs() if not c["triggered"] and c["name"] in linked - counted]
+        main = self.info["context"]["main_skill"]
+        pob.watch([*names, main])
+        rows = pob.eval().get("skills") or {}
+        self.reach_m = (rows.get(main) or {}).get("radius", 0.0)
+        least = WORTH_A_LOOK * hurts(rows.get(main))
+        return {n: d for n in dict.fromkeys(names) if (d := hurts(rows.get(n))) > max(least, 0)}
+
+    def watch(self, names: list[str]) -> dict:
+        """From here on every answer has "damage of <name>" for these skills too. The build's own numbers with them."""
+        self.skills, self.seen = list(names), {}
+        for pob in self.pobs:
+            pob.watch(names)
+        if names:
+            self.info = {**self.info, "base": {**self.info["base"], **{k: v for k, v in self._with_skills(self.pobs[0].eval()).items() if k.startswith("damage of ")}}}
+        return self.info["base"]
 
     def measure(self, trees: list[set[int]], scope: set[int], picks=lambda tree: {}) -> list[dict]:
         """picks: what the new attribute passives of a tree give, {passive: "str"}. PoB's numbers with these passives taken, and those of `scope` (the build's own) that aren't among them given back."""
@@ -133,6 +170,11 @@ class Workers:
         self.close()
 
 
+def hurts(row: dict | None) -> float:
+    """A skill's damage a second, or that of one hit where PoB shows no rate."""
+    return (row["hit_dps"] + row["dot_dps"] or row["hit"]) if row else 0.0
+
+
 def pct(new: float, old: float) -> float:
     return 100 * (new / old - 1) if old else 0.0
 
@@ -143,10 +185,13 @@ class Search:
                  log=None, value: dict[str, float] | None = None, inside: set[int] | None = None,
                  life_floor: float = LIFE_FLOOR, bolts: bool = False, life_goal: float = 0.0, extra_mana: float = 0.0,
                  ban: list[str] | None = None, free_sockets: bool = False, must: set[int] = frozenset(),
-                 also: dict[str, float] | None = None, free_res: bool = False):
+                 also: dict[str, float] | None = None, free_res: bool = False,
+                 skills: dict[str, float] | None = None, allow: list[str] | None = None):
         """value: what 1% more of an effect PoB doesn't count is worth in points of score, by the effect's words.
         inside: use only these passives (a stage of a bigger tree).
         life_floor: the least effective life a tree may have, as a share of what the build has now.
+        skills: what 1% more damage of a skill outside Full DPS is worth, {name: score}; None finds them and counts OTHER_SKILL for each.
+        allow: take passives with these words although PoB may count more than they do (see `_mirages`).
         life_goal: the effective life to aim for: until there each percent counts GOAL_WEIGHT more, past it no more than ehp_weight.
         extra_mana: mana a second it may count on that PoB doesn't show, such as a flask's.
         must: passives the tree has to hold, such as those of the stage before it.
@@ -162,11 +207,17 @@ class Search:
                 raise PobError("this loadout fires no crossbow bolts, so there are none to count")
         self.w, self.est, self.reach, self.ehp_weight, self.shortlist, self.say, self.log = workers, estimator, reach, ehp_weight, shortlist, say, log
         self.rng, self.value = random.Random(seed), {k.lower(): v for k, v in (value or {}).items()}
-        self.base, self.free_res = workers.info["base"], free_res
+        self.free_res = free_res
+        found = workers.other_skills()
+        for name in set(skills or {}) - set(found):
+            raise PobError(f"no skill {name!r} with supports deals damage outside Full DPS here" + (f"; there is {', '.join(found)}" if found else ""))
+        self.skills = {name: worth for name in found if (worth := (skills or {}).get(name, OTHER_SKILL))}
+        self.base = workers.watch(list(self.skills))
         self.also = dict(also or {})
         if unknown := set(also or {}) - set(ALSO):
             raise PobError(f"can't weigh {sorted(unknown)}; it can weigh {', '.join(ALSO)}")
         self.nodes = tp.load_tree()
+        tp.seen_as(workers.info["context"]["class"], workers.info["context"].get("ascendancy"))
         self.graph = tp.main_graph(self.nodes, workers.alloc)
         self.cls = workers.info["context"]["class"]
         self.start = next(i for i, n in self.nodes.items() if isinstance(n, dict) and self.cls in tp._vals(n.get("classesStart")))
@@ -179,6 +230,8 @@ class Search:
         banned = {i for i in self.graph for text in ban or [] if text.lower() in " ".join([str(tp.view(self.nodes[i]).get("name", "")), *tp.stats(self.nodes[i])]).lower()} - sets
         pressed = set(tp.flask_only({i: self.nodes[i] for i in self.graph}, build_text(workers.view))) - sets
         banned |= pressed
+        self.mirages = self._mirages(allow or [])
+        banned |= set(self.mirages) - workers.alloc   # what the player wears stays the player's choice
         self.wrong |= banned & mine
         free -= self.wrong
         self.first = mine - sets | self.wrong  # the tree as it was
@@ -199,7 +252,7 @@ class Search:
         self.split_sockets(free_sockets)
         self._attributes(seen)
         self.quiet = self._quiet(seen, keep or [])
-        self.unseen = {i: v for i in self.graph if (v := self._unseen(i))}
+        self.unseen = {i: v for i in self.graph if (v := self._unseen(i) - TRAVEL * (tp.kind(self.nodes[i]) == "attribute"))}
         self.unseen_now = sum(self.unseen.get(i, 0.0) for i in self.first)
         self.quiet = {i: line for i, line in self.quiet.items() if i not in self.wrong}
         self.keep = self.sockets | set(self.quiet)
@@ -229,6 +282,24 @@ class Search:
         self.flat: set[int] = set()           # passives a wide look found to change nothing; later looks don't ask again
         self.idle: set[int] = set()
         self.strict = 1                       # how hard a shortfall counts: lightly while looking around, hard at the end
+
+    def _mirages(self, allow: list[str]) -> dict[int, str]:
+        """Passives that look better in PoB than they play in this build: why they aren't taken."""
+        melee = "Melee" in self.w.info["context"]["skill_types"]
+        out = {}
+        for i in self.graph:
+            text = "\n".join([str(tp.view(self.nodes[i]).get("name", "")), *tp.stats(self.nodes[i])])
+            if any(a.lower() in text.lower() for a in allow):
+                continue
+            if FROM_MANA.search(text.replace("\n", " ")):
+                out[i] = "PoB counts mana as life, and the skills spend it"
+            elif NO_MANA.search(text):
+                out[i] = "every skill would then cost life, and PoB only shows the main skill's"
+            elif self.w.reach_m > CLOSE and WITHIN.search(text):
+                out[i] = f"PoB puts the enemy within 2 metres, and the main skill reaches {self.w.reach_m:.3g}"
+            elif melee and any(KNOCKS.search(x) for x in tp.stats(self.nodes[i])):
+                out[i] = "it knocks enemies out of a melee skill"
+        return out
 
     def _grips(self, room: set[int]) -> set[int]:
         """Passives the tree lacks and has to take because the worn weapons can't be held without them."""
@@ -370,10 +441,13 @@ class Search:
     def score(self, m: dict, tree: set[int]) -> float:
         """DPS % + weight x effective life %, less a point for every percent, attribute or mana a second it lacks (3 for effective life)."""
         unseen = sum(self.unseen.get(i, 0.0) for i in tree) - self.unseen_now
-        unseen += self.beside(m)
+        unseen += self.beside(m) + sum(worth * self.gain(max(m[k], self.base[k] / 100), self.base[k]) for k, worth in self._damages())
         if self.life_goal:
             unseen += GOAL_WEIGHT * self.gain(min(m["ehp"], self.life_goal), min(self.base["ehp"], self.life_goal))
         return self.gain(m["dps"], self.base["dps"]) + self.ehp_weight * self.gain(m["ehp"], self.base["ehp"]) + unseen - self.strict * sum((3 if k == "effective life %" else 1) * v for k, v in self.shortfall(m, tree).items())
+
+    def _damages(self) -> list[tuple[str, float]]:
+        return [(f"damage of {name}", worth) for name, worth in self.skills.items() if self.base[f"damage of {name}"] > 0]
 
     def beside(self, m: dict) -> float:
         """The score of the numbers in ALSO that were asked for."""
@@ -381,7 +455,8 @@ class Search:
 
     def compare(self, m: dict) -> list[str]:
         """Every other number that moved, so nothing is lost without being seen."""
-        return [f"{what} {self.base[k]:,.4g} to {m[k]:,.4g} ({pct(m[k], self.base[k]):+.0f}%)" for k, what in ALSO.items() if abs(m[k] - self.base[k]) > 0.005 * abs(self.base[k]) + 1e-9]
+        moved = [f"{name}, which Full DPS leaves out, {self.base[k]:,.0f} to {m[k]:,.0f} ({pct(m[k], self.base[k]):+.0f}%)" for name in self.skills if (k := f"damage of {name}")]
+        return moved + [f"{what} {self.base[k]:,.4g} to {m[k]:,.4g} ({pct(m[k], self.base[k]):+.0f}%)" for k, what in ALSO.items() if abs(m[k] - self.base[k]) > 0.005 * abs(self.base[k]) + 1e-9]
 
     def scores(self, trees: list[set[int]]) -> list[float]:
         return [self.score(m, t) for m, t in zip(self.measure(trees), trees)]
@@ -539,21 +614,22 @@ class Search:
         halves = sorted(m["accuracy"] * (125 / m["hit"] - 1) for m in (now, bare, *alone) if 5 < m["hit"] < 100 and m["accuracy"] > 0)
         half = halves[len(halves) // 2] if halves else 0.0
 
+        counted = [(k, w) for k, w in [*self.also.items(), *self._damages()] if self.base[k] > 0]
+
         def amounts(m: dict) -> list[float]:
             opening = -self._opening(m) / 10 if self.laid else 0.0
             hit = m["hit"] / 100 if half and m["hit"] else 1.0
             crit, multi, speed = min(1.0, m["crit"] / 100 / hit), max(m["crit_multi"], 1.0), m["speed"] or 1.0
             rest = m["dps"] / max(self.base["dps"], 1) / (hit * (1 + crit * hit * (multi - 1)) * speed)
             return [rest, m["ehp"] / max(self.base["ehp"], 1), m["accuracy"], crit, multi, speed, *(float(m[k]) for k in RES),
-                    float(m["chaos_res"]), float(m["spirit_unreserved"]), self.mana(m), opening, -self._bled(m), *(float(m[a] - m["req_" + a]) for a in ATTRIBUTES)]
+                    float(m["chaos_res"]), float(m["spirit_unreserved"]), self.mana(m), opening, -self._bled(m), *(float(m[a] - m["req_" + a]) for a in ATTRIBUTES), *(m[k] / self.base[k] for k, _ in counted)]
 
         b, here = self.base, amounts(now)
         kinds = {i: [x - y for x, y in zip(amounts(m), here)] for i, m in zip(one, alone)}
-        aside = {i: self.beside(m) - self.beside(now) for i, m in zip(one, alone)}
         change = {i: kinds[like[self._same(i, best)]] for i in asked}
-        self.flat |= {i for i, c in change.items() if i not in best and not any(c) and not aside[like[self._same(i, best)]]}
+        self.flat |= {i for i, c in change.items() if i not in best and not any(c)}
         effects = [[(-x if i in best else x) for x in change[i]] if i in change else [0.0] * len(here) for i in ids]
-        fresh, places = [i for i in ids[1:] if i in self.travel_kind and i not in self.w.alloc], range(len(here) - 3, len(here))
+        fresh, places = [i for i in ids[1:] if i in self.travel_kind and i not in self.w.alloc], range(len(here) - 3 - len(counted), len(here) - len(counted))
         for i in fresh:                       # the model gives these to whichever attribute is short
             for k in places:
                 effects[at[i]][k] = 0.0
@@ -565,11 +641,12 @@ class Search:
                   (min(0.0, self.mana(b)), 3.0), (-max(0.0, self._opening(b)) / 10 if self.laid else 0.0, 3.0), (-max(0.0, self._bled(b)), 3.0), *((float(min(0, b[a] - b["req_" + a])), 3.0) for a in ATTRIBUTES)]
         if self.draft:
             limits[5:] = [(0.0, 3.0)] * 6
+        limits += [(0.0, w) for _, w in counted]
         life = [(self.life_floor, 3.0)] if self.life_floor > 0 else []
         if self.life_goal:
             life.append((self.life_goal / max(self.base["ehp"], 1), GOAL_WEIGHT))
         model = tree_rough.Model([[at[j] for j in sorted(self.graph[i]) if j in at] for i in ids], effects, empty, limits, self.points, self.ehp_weight, [at[i] for i in self.keep],
-                                 [at[i] for i in fresh], set(places), ATTRIBUTE_GAIN, [self.unseen.get(i, 0.0) + (0.0 if i not in change else (-1 if i in best else 1) * aside[like[self._same(i, best)]]) for i in ids], life, half)
+                                 [at[i] for i in fresh], set(places), ATTRIBUTE_GAIN, [self.unseen.get(i, 0.0) for i in ids], life, half, range(len(here) - len(counted), len(here)))
         n, mine = len(self.w.pobs), {at[i] for i in best}
         found, tried = tree_rough.search(model, [(mine if j % 2 == 0 else set(), seed + j, HEATS[j % len(HEATS)]) for j in range(n)], seconds)
         trees = {frozenset(t): s for s, t in found if t != mine}
@@ -852,6 +929,12 @@ def shared_picks(stages: list[dict]) -> dict[int, str]:
     return out
 
 
+def _watched(pob: Pob, names: list[str]) -> dict:
+    if names:
+        pob.watch(names)
+    return pob.eval() if names else {}
+
+
 def prove(search: Search, src: Path, loadout: str | None, result: dict, dst: Path | None = None) -> dict:
     """Write the result to a copy, load that in PoB and return what PoB makes of it. Raises when PoB disagrees."""
     tree = result["tree"]
@@ -865,7 +948,10 @@ def prove(search: Search, src: Path, loadout: str | None, result: dict, dst: Pat
             if loadout:
                 info = pob.loadout(loadout)
             info = look_at_the_cost(pob, info)
+            info["base"] = {**info["base"], **search.w._with_skills(_watched(pob, search.w.skills))}
             kept = {n["id"] for n in pob.view()["nodes"] if not n.get("granted")}
+            said = {f"{x['where']}: {x['line']}": int(x["where"].rpartition("(")[2][:-1]) for x in pob.unread() if x["kind"] == "passive"}
+            result["unread"] = [line for line, i in said.items() if i in add]
     want = (search.w.alloc - remove) | add
     if kept != want:
         lost, extra = want - kept, kept - want

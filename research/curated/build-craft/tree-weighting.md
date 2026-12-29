@@ -93,6 +93,9 @@ session that wrote it, no raw note: unverified). Score is % DPS plus the weighte
 | Two-hander endgame draft, level 100, 122 points, its own tree | 1.5 min | 6.5 | 8.8 |
 | Cyclone Gemling, level 95, 118 points, its own tree | 1.5 min | 4.7 | 8.1 |
 
+Another agent judged unmarked trees of the two versions (2026-12-29) and would have played the old one's in three of four
+builds: a higher score hid the faults that the first four pitfalls describe. They are mended since; the table is from before that.
+
 ## Interactions
 
 - Use it inside `review-checklist`, step C. `rank` and `optimise` suggest
@@ -116,9 +119,20 @@ session that wrote it, no raw note: unverified). Score is % DPS plus the weighte
   will happily drop them: the banner bomber result "+155% DPS" is that
   trap. Check every dropped node against the job map before proposing it.
   [S-0246]
-- **Mind Over Matter** reads as a big gain in effective life. PoB doesn't show
-  that every hit then drains the mana skills are paid with. Ban it
-  (`--ban "Mind Over Matter"`) in a build that casts for mana in a fight.
+- **Numbers PoB counts in full and the fight doesn't.** Since 2026-12-29 the
+  search leaves these passives alone and names them; `--allow "<words>"` takes them:
+  damage taken from mana before life (Mind Over Matter, Lucidity: the skills
+  spend that mana), Blood Magic (PoB shows only the main skill's life cost),
+  "within 2 metres" when the main skill reaches further than 2.5 metres, and
+  knockback on a melee skill.
+- **A second skill outside Full DPS** used to pay for the first: a boss skill
+  lost 18 to 23% while the ticked slam gained. Each one with supports that hits
+  at least a quarter as hard now counts half (`--skill "<name>=1"`).
+- **A class has its own passives.** 175 of them differ by class or ascendancy
+  (56910 is Untouchable on a Duelist, Battle-hardened on others). PoB scores the
+  right one; the tools show the class's names since 2026-12-29.
+- **Stated goals.** 90% of the effective life may still be under a goal. Give it
+  with `--life-goal`.
 - **Defence trades.** With eHP weighted 0.3, the first version bought DPS
   with eHP: Titan lost 19.6% and the banner bomber 11.2%. Now 10% is the
   most it may cost; `--life-floor 1` allows none. [S-0246]

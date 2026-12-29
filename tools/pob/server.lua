@@ -102,6 +102,8 @@ for id, stage in pairs({ FlameblastPlayer = "FlameblastStage", DetonatingArrowPl
 		end
 	end
 end
+-- The way from every free passive to the tree and its drawing are for the mouse. They took a quarter of each file's load.
+if common.classes.PassiveSpec then common.classes.PassiveSpec.BuildNodePathsToRootNodes = function() end end
 local json = require("dkjson")
 
 local calc, base
@@ -180,7 +182,14 @@ local function watch(override)
 					env.triggerSourceCache = {}
 					build.calcsTab.calcs.perform(env, true)
 					local ms = env.player.mainSkill
-					if ms.activeEffect.grantedEffect.name == name then rows[name] = skill_row(env.player.output, ms) end
+					if ms.activeEffect.grantedEffect.name == name then
+						local o = env.player.output
+						local hand = o.MainHand and next(o.MainHand) and o.MainHand or o
+						local row = skill_row(o, ms)
+						row.hit, row.crit, row.hit_dps, row.dot_dps = num(hand.AverageHit), num(hand.CritChance), num(o.TotalDPS), num(o.TotalDotDPS)
+						row.ignite_dps, row.ignite_s, row.radius = num(o.IgniteDPS), num(o.GlobalIgniteDuration or o.IgniteDuration), num(o.AreaOfEffectRadiusMetres)
+						rows[name] = row
+					end
 				end)
 				build.mainSocketGroup, group.mainActiveSkill = main, was
 			end
@@ -1132,6 +1141,48 @@ local function planner(name)
 		end
 	end
 	error("no loadout " .. tostring(name), 0)
+end
+
+-- With a socket's path in POE2_POB_WAITS this process never answers: it waits with PoB started, and gives every caller a copy of
+-- itself (fork), which takes milliseconds where a start takes seconds. It ends when nobody has called for POE2_POB_IDLE seconds.
+-- Linux only: tools/pob_headless.py starts it, and starts PoB the plain way elsewhere.
+local waits = os.getenv("POE2_POB_WAITS")
+if waits and waits ~= "" then
+	local ffi = require("ffi")
+	ffi.cdef[[
+		struct sockaddr_un { unsigned short sun_family; char sun_path[108]; };
+		struct pollfd { int fd; short events; short revents; };
+		int socket(int, int, int); int bind(int, const struct sockaddr_un *, unsigned int); int listen(int, int);
+		int accept(int, void *, void *); int poll(struct pollfd *, unsigned long, int); int fork(void); int dup2(int, int);
+		int close(int); int getpid(void); int unlink(const char *); int rename(const char *, const char *); void (*signal(int, void (*)(int)))(int); void _exit(int);
+	]]
+	local C = ffi.C
+	local address = ffi.new("struct sockaddr_un", { sun_family = 1 })
+	ffi.copy(address.sun_path, waits .. ".new")
+	local door = C.socket(1, 1, 0)
+	if door < 0 or C.bind(door, address, ffi.sizeof(address)) ~= 0 or C.listen(door, 128) ~= 0 then os.exit(1) end
+	C.signal(17, ffi.cast("void (*)(int)", 1)) -- children that end leave nothing behind
+	io.flush() -- or every copy would say again what PoB said while it started
+	collectgarbage() collectgarbage()
+	C.rename(waits .. ".new", waits) -- only now can anyone find it, so nobody meets a door that isn't open
+	local watch, idle = ffi.new("struct pollfd[1]"), (tonumber(os.getenv("POE2_POB_IDLE")) or 600) * 1000
+	while true do
+		watch[0].fd, watch[0].events = door, 1
+		local got = C.poll(watch, 1, idle)
+		if got == 0 then C.unlink(waits) os.exit(0) end
+		local caller = got > 0 and C.accept(door, nil, nil) or -1
+		if caller >= 0 then
+			local child = C.fork()
+			if child == 0 then
+				C.signal(17, nil)
+				for fd = 0, 2 do C.dup2(caller, fd) end
+				C.close(caller) C.close(door)
+				out({ pid = C.getpid() })
+				break
+			end
+			C.close(caller)
+		end
+	end
 end
 
 for line in io.lines() do
