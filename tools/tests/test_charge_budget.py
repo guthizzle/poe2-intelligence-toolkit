@@ -47,6 +47,17 @@ class Charges(unittest.TestCase):
         self.assertEqual(r["at_use"]["Volley"], {6: 1.0})
         self.assertAlmostEqual(r["wasted"], 2 / 3, places=3)
 
+    def test_eternal_mark_gives_a_marks_charges_twice(self):
+        mark = gem("Sniper's Mark", "Normal monsters grant 1 Frenzy Charge, Rare monsters grant 2 Frenzy Charges, and Unique monsters grant 2 Frenzy Charges")
+        steps = [{"skill": "Sniper's Mark", "seconds": 0.5, "set": 1}, STEPS[1]]
+        eternal = gem("Eternal Mark", "Marks from Supported Skills are not Consumed the first time they Activate", "Sniper's Mark", True)
+        got = []
+        for rows in ([mark], [mark, eternal]):
+            found = cb.read_charges(rows, "Frenzy", ["Sniper's Mark", "Volley"], [], {**TRAITS, "Sniper's Mark": ["Mark"]})
+            got.append([x["n"] for x in found["per_use"]])
+        self.assertEqual(got, [[2.0], [4.0]])
+        self.assertEqual(cb.play(found, steps, 6, False)["at_use"]["Volley"], {4: 1.0})
+
     def test_extra_charges(self):
         half = "50% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge"
         both = [ENGAGE, other("Sword", half, 1), other("Avidity", half)]

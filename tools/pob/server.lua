@@ -29,12 +29,28 @@
 
 -- "Slam Skills you use yourself" don't include a slam that a totem uses, but PoB gives it their Aftershock chance too.
 -- PoB reads its modifier lines while it starts, so its reader is wrapped as soon as it exists.
+local corrected = {}   -- a PoB module -> what is set right in it once it is loaded
 setmetatable(_G, { __newindex = function(t, k, v)
+	if k == "LoadModule" then
+		return rawset(t, k, function(name, ...)
+			local found = { v(name, ...) }
+			if corrected[name] then corrected[name](found[1]) end
+			return unpack(found)
+		end)
+	end
 	rawset(t, k, v)
 	if k ~= "modLib" then return end
 	setmetatable(v, { __newindex = function(lib, name, f)
 		if name ~= "parseMod" then return rawset(lib, name, f) end
 		rawset(lib, name, function(line, ...)
+			-- Queen of the Forest: PoB can't read "Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%"
+			if type(line) == "string" then
+				local base, each, div, most = line:match("^Increases Movement Speed by (%d+)%%, plus (%d+)%% per (%d+) Evasion Rating, up to a maximum of (%d+)%%$")
+				if base then
+					return { modLib.createMod("MovementSpeed", "INC", tonumber(base), ""),
+						modLib.createMod("MovementSpeed", "INC", tonumber(each), "", { type = "PerStat", stat = "Evasion", div = tonumber(div), limit = most - base, limitTotal = true }) }
+				end
+			end
 			local mods, extra = f(line, ...)
 			if mods and type(line) == "string" and line:lower():find("slam skills you use yourself", 1, true) then
 				for _, mod in ipairs(mods) do
@@ -45,8 +61,33 @@ setmetatable(_G, { __newindex = function(t, k, v)
 		end)
 	end })
 end })
+-- A skill with its own attack time ("This Skill has its own Attack time", such as Worldcutter): PoB gives it to the off hand and leaves the
+-- main hand the speed of the weapon.
+corrected["Modules/Calcs"] = function(calcs)
+	local offence = calcs.offence
+	calcs.offence = function(env, actor, activeSkill)
+		local time, hand = activeSkill.skillData.attackTime, actor.weaponData1
+		if not (time and hand and hand.AttackRate) then return offence(env, actor, activeSkill) end
+		actor.weaponData1 = copyTable(hand, true)
+		actor.weaponData1.AttackRate = 1000 / time
+		offence(env, actor, activeSkill)
+		actor.weaponData1 = hand
+	end
+end
+-- No Sacrificial Flames is a count too: PoB takes an entered 0 for "not said" and fills in 3.
+corrected["Modules/ConfigOptions"] = function(options)
+	for _, option in ipairs(options) do
+		if option.var == "multiplierSacrificialFlame" then option.type = "countAllowZero" end
+	end
+end
 dofile("HeadlessWrapper.lua")
 setmetatable(_G, nil)
+
+-- Overwhelming Presence: 1.0's gem names its two stats with "_final" at the end, which PoB has no entry for.
+for _, what in ipairs({ "ailment", "stun" }) do
+	local stat = "skill_overwhelming_pressure_aura_enemy_" .. what .. "_threshold_+%"
+	data.skillStatMap[stat .. "_final"] = data.skillStatMap[stat .. "_final"] or data.skillStatMap[stat]
+end
 
 -- Abyssal Pact "Sacrifices N% of a damageable Minion's maximum life to deal that much Physical damage". PoB has no entry for that line.
 -- The life is that of the build's minion with the most of it: base life at its level, then the player's modifiers to minion life.
