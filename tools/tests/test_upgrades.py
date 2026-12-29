@@ -122,6 +122,33 @@ class Budget(unittest.TestCase):
         self.assertIsNone(u.cost(up.Step("corruption", "Amulet", "corrupted"))[0])
 
 
+class Gems(unittest.TestCase):
+    def test_steps_that_go_together_and_those_that_dont(self):
+        a = up.Step("support", "Spark", "", gems={(1, 2): "Rage II"}, name="Rage II")
+        self.assertTrue(a.clashes(up.Step("support", "Spark", "", gems={(1, 2): "Heft"}, name="Heft")), "one place")
+        self.assertTrue(a.clashes(up.Step("support", "Spark", "", gems={(1, 3): "Rage III"}, name="Rage III")), "one kind of support")
+        self.assertFalse(a.clashes(up.Step("support", "Spark", "", gems={(1, 3): "Heft"}, name="Heft")))
+
+    def test_what_is_given_back_leaves_the_tree_in_one_piece(self):
+        #  1 - 2 - 3 - 4   and   2 - 5,   with 6 to take behind 4 and 7 behind 5
+        graph = {1: {2}, 2: {1, 3, 5}, 3: {2, 4}, 4: {3, 6}, 5: {2, 7}, 6: {4}, 7: {5}}
+        tree = up.Leaves(graph, 1, {1, 2, 3, 4, 5}, [4, 5, 3])
+        self.assertEqual(tree.given_back({6}), [5], "6 hangs on 4")
+        self.assertEqual(tree.given_back({7}), [4])
+        steps = [up.Step("passive", "Tree", "", take=(7,), tree=tree)]
+        self.assertEqual(up.changes(steps), {"add": [7], "remove": [4]})
+        self.assertIsNone(tree.given_back({6, 7}))
+
+    def test_an_item_as_the_game_copies_it(self):
+        text = up.as_copied(up.corrupted(RING, "10% increased Damage") + "\n")
+        self.assertIn("Rarity: Rare\nMade Up\nSapphire Ring\n--------\n10% increased Damage (enchant)\n+25% to Cold Resistance (implicit)\n--------\n+100 to maximum Life", text)
+        self.assertEqual(up.market.read_item(text)["base"], "Sapphire Ring")
+
+
+def up_lines(said):
+    return [x for lines in json.loads(said)["not_offered_away"].values() for x in lines]
+
+
 class Whole(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -176,6 +203,51 @@ class Whole(unittest.TestCase):
         self.assertLessEqual(got["spent"], 3)
         self.assertGreaterEqual(got["order"][-1]["worth"], got["one_at_a_time"]["worth"])
         self.assertEqual(self.run_tool("--budget", "3", "--price", "Ring")[0], 2)
+
+    def test_supports_and_passives_are_offered_and_written(self):
+        new = self.folder / "gems.xml"
+        code, said = self.run_tool("--json", "--kinds", "support,passive", "--steps", "2", "-o", new)
+        self.assertEqual(code, 0, said)
+        got = json.loads(said)
+        kinds = {c["kind"] for f in got["singles"] for c in f["changes"]}
+        self.assertIn("support", kinds)
+        self.assertLessEqual(kinds, {"support", "passive"})
+        gems = [n for f in got["order"] for c in f["changes"] for _, _, n in c.get("gems", [])]
+        x, was = make_build.plan_of(new)["loadouts"][0], make_build.plan_of(self.build)["loadouts"][0]
+        self.assertTrue(gems)
+        self.assertTrue(set(gems) <= {g["name"] for s in x["skills"] for g in s["gems"]})
+        self.assertEqual(len(x["passives"]), len(was["passives"]), "a passive taken is a passive given back")
+        with Pob() as pob:
+            pob.load(new)
+            self.assertAlmostEqual(pob.loadout(NAME)["base"]["dps"] / got["order"][-1]["dps"], 1, places=2)
+
+    def test_a_unique_worn_for_what_pob_cant_count_is_not_offered_away(self):
+        for more, there in (((), {"Belt"}), (("--replace", "Belt"), set())):
+            code, said = self.run_tool("--json", "--kinds", "unique", "--slot", "Belt", "--steps", "0", *more)
+            self.assertEqual(code, 0, said)
+            got = json.loads(said)
+            self.assertEqual(set(got["not_offered_away"]), there)
+        self.assertTrue(any("Rare monster" in x for x in up_lines(self.run_tool("--json", "--kinds", "unique", "--slot", "Belt", "--steps", "0")[1])))
+
+    def test_the_way_to_a_finished_build(self):
+        p = plan()
+        x = p["loadouts"][0]
+        x["items"]["Ring 1"] = RING
+        x["items"]["Boots"] = "Rarity: RARE\nMade Up\nRawhide Boots\nItem Level: 82\nImplicits: 0\n+100 to maximum Life"
+        x["skills"][0]["gems"] = ["Spark", "Elemental Focus"]
+        x["skills"].append({"gems": ["Fireball"], "level": 9})
+        x["passives"] = [*x["passives"], "Lightning Rod"]
+        done = self.folder / "done.xml"
+        make_build.make(p, done)
+        code, said = self.run_tool("--json", "--target", done)
+        self.assertEqual(code, 0, said)
+        got = json.loads(said)
+        words = [o["what"] for o in got["order"]]
+        self.assertEqual(len(words), 5, words)
+        for w in ("Ring 1: Made Up, Sapphire Ring", "Spark: Elemental Focus in place of Controlled Destruction", "Fireball: a new skill", "The tree: "):
+            self.assertTrue(any(x.startswith(w) for x in words), (w, words))
+        self.assertAlmostEqual(got["order"][-1]["dps"], got["finished"], places=3)
+        self.assertEqual(json.loads(self.run_tool("--json", "--target", self.build)[1])["order"], [])
 
     def test_an_unknown_slot_is_named(self):
         self.assertEqual(self.run_tool("--slot", "Nose")[0], 1)

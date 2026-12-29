@@ -171,6 +171,9 @@ def code() -> str:
     return hashlib.sha256(text + repr([tuple(r) for r in tables]).encode()).hexdigest()
 
 
+_learned: list = []   # which saved listings, and learned() of them, for a program that asks for several items
+
+
 def learned() -> tuple[list[dict], value_model.Model | None]:
     """(every saved listing as the model reads it, the model learned from them all; None with too few). Learned once for each state of the saved listings,
     a minute or two, and kept in the private folder's price-model/, so that any other process or copy has it in a second. What it says is what a model built anew says."""
@@ -178,7 +181,10 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
     if prices.PRICES != paths.prices() or not paths.data_dir().is_dir():
         others = saved(None)
         return others, value_model.Model(others) if len(others) >= LEARN_FROM[1] else None
-    known = folder / f"listings-{stamp()}.json"
+    now = stamp()
+    if _learned and _learned[0] == (folder, now):
+        return _learned[1]
+    known = folder / f"listings-{now}.json"
     try:
         others = [{**i, "time": datetime.fromisoformat(i["time"])} for i in json.loads(known.read_text(encoding="utf-8"))]
     except (OSError, ValueError):
@@ -197,6 +203,7 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
         for pattern in ("listings-*.json", "model-*.zip"):   # made from the saved listings, so an old one is of no use
             for old in sorted(folder.glob(pattern), key=lambda p: p.stat().st_mtime)[:-KEEP]:
                 old.unlink(missing_ok=True)
+    _learned[:] = [(folder, now), (others, model)]
     return others, model
 
 
@@ -452,6 +459,15 @@ def buyers(base: str) -> dict | None:
     return {"wear_it": max(of)[0], "wear_a_rare_of_its_kind": max(of)[1], "seen": day} if of else None
 
 
+_fitted: list = []   # the saved listings of the last model, and the model: fitting takes most of a minute, and a program may ask for several items
+
+
+def fitted(others: list[dict]) -> value_model.Model:
+    if not _fitted or _fitted[0] != others:
+        _fitted[:] = [others, value_model.Model(others)]
+    return _fitted[1]
+
+
 def value(item: dict, features: dict, max_age: float | None = None, sets: list[str] = (), why: list[str] = (), hide: bool = False) -> dict:
     """The whole answer. item: base, mods and corrupted, as listings.read_item gives them."""
     import price_error   # it reads this module
@@ -462,7 +478,7 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
         others, model = [o for o in others if not (alike(target, o, line) if line else o["pool"] == target["pool"])], None
     own = sum(o["pool"] == target["pool"] for o in others)
     if not model and (own >= LEARN_FROM[0] or len(others) >= LEARN_FROM[1]):
-        model = value_model.Model(others)
+        model = fitted(others)
     found = factors(target, others, model, orb_prices())
     parts = lines(target, others, model)
     changed, verdict = applied(found, parts, changes(list(sets), list(why)))
