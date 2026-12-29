@@ -41,6 +41,7 @@ CLOSE = 3          # starts followed to an aim for each number of lines they sti
 DIG = 100          # places opened that way a round
 DOUBT = 0.35       # how far a price from one example is lowered; from n examples by this over the root of n. A plan picks what looks dear, so what few examples show is mostly luck
 GUIDE = 4.0        # with an aim, how much sooner places with one more of its lines are looked at
+TWICE = 2          # a start worked out at more than so many times its ask shows a price that is wrong, not a bargain
 LONG = 3000        # uses after which a play is given up
 PLAIN = 8          # examples an old price of a place is worth beside those a round brings
 
@@ -157,6 +158,11 @@ class Aim:
         return "; ".join(self.must + ([f"{self.least} of: " + ", ".join(self.of)] if self.of else []))
 
 
+def good_of(shown: dict) -> Counter:
+    """The lines of an item that count, by class."""
+    return Counter(line[4] for line in shown["lines"] if line[4] != "x")
+
+
 def words(shown: dict, most: dict | None = None) -> str:
     """A place in words: its good lines, and how much else is on it."""
     good, junk = [], Counter()
@@ -216,7 +222,7 @@ class Finder:
             if aim:
                 self.found = aimed([m for m in self.lines if m["level"] <= level], aim.must + aim.of, self.found)
         self.open(self.found["classes"])
-        self.near, self.misses, self.wins = [], {}, []
+        self.near, self.misses, self.wins, self.asks = [], {}, [], []
         self.priciest = statistics.median(sorted(r["div"] for r in self.rows)[-20:])   # for an aim nobody has on sale: what the dear ones of the slot ask
         self.prices, self.judge = market.Pool(base, self.learn, not aim), market.Pool(base, market.half(self.known, 1, 1) if honest else self.known, market=self.known)
         self.note(f"{self.own} listings of {base}, {len(self.rows)} of its slot; {self.sales['sales']} own sales bring {self.share:.2f} of the price; lines that count: "
@@ -289,11 +295,15 @@ class Finder:
             for i, s in enumerate(shown):
                 if not self.aim.met(s):
                     found[i] = min(found[i], self.miss(self.aim.has(s)) * self.share)
+        for i, own in enumerate(map(good_of, shown)):   # what has no more good lines than an item on sale brings no more than that item asks: a worthless line swapped is no gain
+            if own and (asks := [ask for lines, ask in self.asks if not own - lines]):
+                found[i] = min(found[i], min(asks) * self.share)
         return [self.aim.sells if self.aim.met(s) else min(v, self.aim.sells) for s, v in zip(shown, found)] if self.aim and self.aim.sells else found
 
     def look_around(self, starts: list[dict], places: int, dear: float = 0.0, keep: int = 4) -> list[int]:
         """Explore from these starts, solve, play, correct the prices and odds, and again. Returns the starts that promise most, best first."""
         self.starts, prior = starts, defaultdict(list)
+        self.asks = [(good_of(shown), s["cost"]) for s, shown in zip(starts, self.engine.look(starts)) if s["listed"]]
         with metrics.step("explore"):
             seen = self.engine("explore", starts=starts, most=EXPLORE if self.aim else places, seconds=60 if self.aim else 25)
         self.keys, best = seen["from"], []
@@ -395,6 +405,11 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
     starts, done = [f.named(*own)] if own else market.starts(f.engine.look, f.rows, base, bank, level, aim, f.pairs, f.lines, f.places, lambda shown: [p for p, _ in f.prices(shown)]), []
     if aim:
         starts = f.nearest(starts)
+    if not own:   # the model gives some items far more than they are offered for: then it is wrong about that kind, and any small change to one would look like a profit
+        told = [max(a, b) for a, b in zip(*(f.value(pool, f.engine.look(starts)) for pool in (f.prices, f.judge)))]
+        kept = [s for s, v in zip(starts, told) if v <= TWICE * s["cost"] + 1]
+        f.note(f"{len(starts) - len(kept)} kinds of start left out: the prices worked out for them are over {TWICE} times what they are on sale for")
+        starts = kept or starts[:1]
     f.note(f"{len(starts)} kinds of start on sale up to {bank:g} divines")
     for dear in dears:
         for i in f.look_around(starts, places, dear, keep)[:keep]:

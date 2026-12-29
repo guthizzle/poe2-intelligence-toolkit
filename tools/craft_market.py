@@ -29,7 +29,7 @@ TRUST = 5      # own sales that count for as much as that
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
-PRICED_SINCE = "2026-12-29T18:10:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
+PRICED_SINCE = "2026-12-29T19:02:30"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
 ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something
@@ -260,7 +260,8 @@ def white(base: str, level: int, junk: list[float]) -> tuple[float, str]:
 
 def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=None, pairs: list[dict] = (), pool: list[dict] = (), most: dict | None = None, worth=None) -> list[dict]:
     """What a craft can start from: {"rarity", "lines", "runes", "sockets", "ilvl", "cost", "listed", "seen", "why"}. A white base comes first. Then half-finished
-    ones: for every set of good lines a saved listing has, the second cheapest listing with at least those, as many as NEAR for each number of good lines.
+    ones: for every set of good lines a saved listing has, the second cheapest listing with at least those, that very item at its own ask, as many as NEAR for each
+    number of good lines. (A better roll at the price of a worse one made a spear of 600 damage cost what one of 500 did, and swapping a worthless line "earned" 50 divines.)
     With too few of this base, other bases of the slot tell the price, when all their lines are in this base's `pool`. Listings of the last days (FRESH) come first.
     aim: what is wanted; a listing that already is that is no start. most: places().
     worth: what engine items sell for on this base. An ask borrowed from another base never counts for less, as some bases are dear by themselves."""
@@ -283,18 +284,17 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
     out = [{"rarity": "normal", "lines": [], "cost": cost, "listed": 0, "seen": None, "why": why}]
     newest = max((r["time"] for r in rows), default=None)
     new = lambda l: [o for o in l if (newest - o["time"]).days < FRESH]  # noqa: E731
-    sets = {}
-    for o in sorted(offers, key=lambda o: o["div"]):
-        sets.setdefault((o["good"], o["like"]), o)
-    found = defaultdict(list)
-    for (good, like), first in sets.items():
+    found, taken = defaultdict(list), set()
+    for good, like in dict.fromkeys((o["good"], o["like"]) for o in sorted(offers, key=lambda o: o["div"])):
         near = sorted((o for o in offers if o["like"] == like and o["good"] >= good), key=lambda o: o["div"])
         own = [o for o in near if o["own"]]
         as_good = next((l for l in (new(own), new(near), own, near) if len(l) > 1), [])
-        if len(as_good) > 1:
+        if len(as_good) > 1 and id(as_good[1]) not in taken:
+            pick = as_good[1]
+            taken.add(id(pick))
             here, old = all(o["own"] for o in as_good), "" if len(new(as_good)) > 1 else f", older than {FRESH} days: look at it first"
-            found[len(good)].append({**first["item"], "cost": as_good[1]["div"], "listed": len(as_good), "seen": f"{as_good[1]['time']:%Y-%m-%dT%H:%MZ}",
-                                     **({} if here else {"shown": first["shown"]}), "why": f"second cheapest of {len(as_good)} saved listings with at least these good lines" + old + ("" if here else ", on other bases of the slot: assumed the same here")})
+            found[len(pick["good"])].append({**pick["item"], "cost": pick["div"], "listed": len(as_good), "seen": f"{pick['time']:%Y-%m-%dT%H:%MZ}",
+                                     **({} if here else {"shown": pick["shown"]}), "why": f"second cheapest of {len(as_good)} saved listings with at least these good lines" + old + ("" if here else ", on other bases of the slot: assumed the same here")})
     borrowed = [s for l in found.values() for s in l if "shown" in s]
     for s, price in zip(borrowed, worth([s.pop("shown") for s in borrowed]) if worth and borrowed else ()):
         if price > s["cost"]:
