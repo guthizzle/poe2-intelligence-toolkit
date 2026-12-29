@@ -321,6 +321,21 @@ class Making(unittest.TestCase):
         self.assertEqual(mb.own_attack({"from": "Weapon 1 Swap attack"}), "Weapon 1 Swap")
         self.assertIsNone(mb.own_attack({"from": "Weapon 1"}))
 
+    def test_charms_the_gear_has_no_slot_for_are_left_out(self):
+        plan = copy.deepcopy(mb.EXAMPLE)
+        x = plan["loadouts"][0]
+        charms = [f"Charm {i}" for i in range(1, 5)]
+        x["items"] |= {c: {"base": "Silver Charm"} for c in charms} | {"Belt": {"base": "Utility Belt", "mods": []}}
+        x["active"] = charms
+        rows, warned = mb.make(plan, self.dir / "charms.xml")
+        said, = mb.no_charm_slot(warned)
+        self.assertIn("Charm 4", said)
+        self.assertEqual(len(rows), len(plan["loadouts"]))
+        kept = mb.plan_of(self.dir / "charms.xml")["loadouts"][0]
+        self.assertNotIn("Charm 4", kept["items"])
+        self.assertNotIn("Charm 4", kept["active"])
+        self.assertIn("Charm 1", kept["items"])
+
     def test_it_never_writes_over_a_file(self):
         plan, out = self.dir / "plan.json", self.dir / "mine.xml"
         plan.write_text(json.dumps(mb.EXAMPLE), encoding="utf-8")

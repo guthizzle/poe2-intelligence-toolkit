@@ -542,7 +542,9 @@ class Tune:
                 for g in x["skills"]:
                     if [try_out.name_of(n) for n in g["gems"]] == old:
                         g["gems"] = [{**n, "name": m} if isinstance(n, dict) else m for n, m in zip(g["gems"], gems)]
-        rows, _ = make_build.make(plan, out)
+        rows, warned = make_build.make(plan, out)
+        for line in make_build.no_charm_slot(warned):
+            print(f"NOTE: {line}")
         return next(r for r in rows if r["loadout"] == self.a.loadout)
 
 

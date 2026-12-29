@@ -883,7 +883,9 @@ def write(build: Path, loadout: str, steps: list[Step], out: Path, groups: dict[
     """The build with these steps in this loadout, and PoB's numbers for the written file."""
     plan = make_build.plan_of(build)
     put_in(next(p for p in plan["loadouts"] if p["name"] == loadout), steps, groups or {})
-    rows, _ = make_build.make(plan, out)
+    rows, warned = make_build.make(plan, out)
+    for line in make_build.no_charm_slot(warned):
+        print(f"NOTE: {line}")
     return next(r for r in rows if r["loadout"] == loadout)
 
 

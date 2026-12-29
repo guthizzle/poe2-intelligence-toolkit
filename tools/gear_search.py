@@ -585,7 +585,9 @@ def write(build: Path, loadout: str, s: Search, out: Path) -> dict:
             if new.strip() != make_build.item_raw(s.pob, slot, where.get(key, ""), []).strip():
                 x["skills"] = [g for g in x["skills"] if g.get("from") != slot]  # what the old item granted; PoB adds what the new one does
             where[key] = new
-    rows, _ = make_build.make(plan, out)
+    rows, warned = make_build.make(plan, out)
+    for line in make_build.no_charm_slot(warned):
+        print(f"NOTE: {line}")
     return next(r for r in rows if r["loadout"] == loadout)
 
 
