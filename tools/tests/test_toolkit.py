@@ -90,6 +90,21 @@ class Repos(unittest.TestCase):
         v = toolkit.version(self.copy)
         self.assertFalse(v["checked"])
         self.assertIn("not checked", toolkit.notice(v))
+        self.assertIn(v["why"], toolkit.notice(v))
+        self.assertRegex(v["why"], r"(?i)repository|remote")   # git's own words
+
+    def test_a_forced_check_waits_longer_and_says_when_nobody_answered(self):
+        waited = []
+
+        def hang(cmd, timeout, **_):
+            waited.append(timeout)
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        with mock.patch.object(toolkit.subprocess, "run", hang):
+            for force in (False, True):
+                why = []
+                self.assertIsNone(toolkit.fetch(self.copy, force, time.time() + 9999 * (1 + force), why))
+        self.assertEqual(waited, [toolkit.FETCH_TIMEOUT, toolkit.FORCED_TIMEOUT])
+        self.assertEqual(why, ["no answer in 30 seconds"])
 
     def test_no_clone(self):
         with tempfile.TemporaryDirectory() as plain:

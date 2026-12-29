@@ -6,6 +6,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import sources  # noqa: E402
@@ -33,6 +34,12 @@ class Standing(unittest.TestCase):
     def test_an_item_base_id_is_read_with_its_capitals(self):
         self.assertEqual(sources.judge("Its base says so (base/FourTwoHandSwordVerisium3b)."), (["base/FourTwoHandSwordVerisium3b"], PROVEN))
         self.assertEqual(sources.judge("base/NoSuchBase"), ([], None))
+
+    def test_a_ledger_row_of_now_has_a_long_id(self):
+        row = {"C-179804914214504355": ("combos", {"id": "C-179804914214504355", "confidence": "confirmed"}), "PD-179804914214504355012345": ("pob-deltas", {"confidence": "measured"})}
+        with mock.patch.object(sources, "_rows", lambda: row):
+            self.assertEqual(sources.judge("Tried in a map (C-179804914214504355).")[0], ["C-179804914214504355"])
+            self.assertEqual(sources.judge("Measured, PD-179804914214504355012345")[0], ["PD-179804914214504355012345"])
 
     def test_the_weakest_source_and_a_guess_decide(self):
         self.assertEqual(sources.judge("Sunder gives it (gem/sunder)."), (["gem/sunder"], PROVEN))
