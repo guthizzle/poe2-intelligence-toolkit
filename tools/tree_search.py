@@ -32,6 +32,7 @@ from queue import SimpleQueue
 
 import build_xml
 import mana_fix
+import metrics
 import tree_path as tp
 import tree_rough
 from pob_headless import Pob, PobError
@@ -154,6 +155,7 @@ class Workers:
         new = [k for k in dict.fromkeys(keys) if k not in self.seen]
         began = time.time()
         self.seen.update(zip(new, self.pool.map(self._one, new)))
+        metrics.count(trees=len(new))
         if len(new) >= 20:
             self.pace = (time.time() - began) / len(new)
         return [self.seen[k] for k in keys]
@@ -648,7 +650,9 @@ class Search:
         model = tree_rough.Model([[at[j] for j in sorted(self.graph[i]) if j in at] for i in ids], effects, empty, limits, self.points, self.ehp_weight, [at[i] for i in self.keep],
                                  [at[i] for i in fresh], set(places), ATTRIBUTE_GAIN, [self.unseen.get(i, 0.0) for i in ids], life, half, range(len(here) - len(counted), len(here)))
         n, mine = len(self.w.pobs), {at[i] for i in best}
-        found, tried = tree_rough.search(model, [(mine if j % 2 == 0 else set(), seed + j, HEATS[j % len(HEATS)]) for j in range(n)], seconds)
+        with metrics.step("rough search"):
+            found, tried = tree_rough.search(model, [(mine if j % 2 == 0 else set(), seed + j, HEATS[j % len(HEATS)]) for j in range(n)], seconds)
+        metrics.count(rough_trees=tried)
         trees = {frozenset(t): s for s, t in found if t != mine}
         self.model = model
         self.say(f"wide look: {tried} rough trees, best {found[0][0] if found else 0:+.1f} by adding up, from {model.score(mine):+.1f}")
@@ -812,6 +816,7 @@ class Search:
             while bites():
                 pass
         m = self.measure([best])[0]
+        metrics.quality(score=round(top, 2), stopped_on_time=int(stopped == "time"))
         return {"tree": best, "score": top, "m": m, "shortfall": self.shortfall(m, best), "checks": len(self.w.seen), "looks": rounds, "progress": progress, "stopped": stopped}
 
     def _scored(self, tree: set[int]) -> float:

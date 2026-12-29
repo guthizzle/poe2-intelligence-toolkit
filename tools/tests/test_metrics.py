@@ -245,7 +245,7 @@ class Default(unittest.TestCase):
     def test_every_worker_process_is_measured(self):
         for path in (ROOT / "tools").glob("*.py"):
             for line in path.read_text(encoding="utf-8").splitlines():
-                if re.match(r"\s*with ProcessPoolExecutor\(", line) and path.name != "tree_search.py":   # that one is being replaced by threads
+                if re.match(r"\s*with ProcessPoolExecutor\(", line):
                     with self.subTest(path.name):
                         self.assertIn("initializer=metrics.worker", line)
 
