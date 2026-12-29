@@ -50,3 +50,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0042 | [0042-two-accounts.md](0042-two-accounts.md) | accepted | A label (main, crafting-alt, unknown) on every sale and owned item, by Firefox profile; prices come from all. |
 | 0043 | [0043-crafts-are-judged-by-real-sales.md](0043-crafts-are-judged-by-real-sales.md) | working | A craft's price counts for what the owner's sales of that base brought; without them its profit is unproven. |
 | 0044 | [0044-ailments-both-ways.md](0044-ailments-both-ways.md) | working | A ticked ailment counts for the share of the boss fight it is really up; what ailments do to you only warns. |
+| 0045 | [0045-try-a-route-that-is-not-on-the-list.md](0045-try-a-route-that-is-not-on-the-list.md) | proposed | Each craft job tests one new route, and no route is recommended before a retest on fresh rolls. |
