@@ -557,6 +557,8 @@ def ttk(boss: dict, a, pob: dict | None) -> dict:
                 r_after = min(r, 75 + boss["player_max_res"])
                 ratio = (1 - r_after / 100) / (1 - r / 100)
             juiced_max_hit = mh / ratio
+            if taken := (getattr(a, "taken", None) or {}).get(t_):   # PoB worked it out against this boss, damage taken as another type included
+                juiced_max_hit, ratio = taken, mh / taken
             # juice multiplier on a boss hit of this type: increased damage (waystone + delirium)
             # and, for elements, the extra-as-that-element share. Crits add the crit bonus.
             mult = (1 + boss["damage_inc_pct"] / 100) * boss["damage_final_mult"]
@@ -601,7 +603,11 @@ def live_ttk(pob: Pob, info: dict, boss: dict, easy_s: float = 10, slow_s: float
             saved["stats"] = {**saved["stats"], **{k: stats.get(k, 0) for k in ("CritChance", "CritMultiplier")}}
         finally:
             pob.show(main)
-    args = argparse.Namespace(dps=fight["dps"], burst_dps=None, burst_seconds=None, element="physical", pen=0, pob_enemy_res=None,
+    # A physical hit partly taken as fire meets the boss's penetration too, so PoB works out the biggest hits with it and with the lowered maximum.
+    hurt = pob.with_settings({**{f"enemy{e}Pen": boss["ele_pen_pct"] for e in ("Fire", "Cold", "Lightning")},
+                              **({"customMods": f"{boss['player_max_res']:+g}% to all maximum Resistances"} if boss["player_max_res"] else {})})
+    taken = {t: hurt.get(f"{'phys' if t == 'Physical' else t.lower()}_max_hit") for t in ("Physical", "Fire", "Cold", "Lightning", "Chaos")}
+    args = argparse.Namespace(taken=taken, dps=fight["dps"], burst_dps=None, burst_seconds=None, element="physical", pen=0, pob_enemy_res=None,
                               boss_base_res=0, easy_s=easy_s, slow_s=slow_s)
     return {**ttk(boss, args, {**saved, "from": "live"}), "damage_skill": top}
 

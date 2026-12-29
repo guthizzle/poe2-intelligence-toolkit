@@ -85,7 +85,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `build_check.py`: the full check for faults
 - `juice_boss.py`: how fast it kills a fully juiced boss, and whether it survives
-- `fights.py`: plays a boss fight hit by hit for what Path of Building can't count, such as triggers, afterimages, bleeds, poison and explosions, and gives the average damage
+- `fights.py`: plays a boss fight hit by hit for what Path of Building can't count, such as triggers, afterimages, bleeds, buffs that build up, poison and explosions, and gives the average damage
 - `mana_fight.py`: whether mana lasts a whole boss fight
 - `charge_budget.py`: whether it makes enough charges
 - `ailments.py`: how often it really shocks, freezes, ignites or bleeds a boss, and what those do to you

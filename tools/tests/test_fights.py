@@ -40,6 +40,42 @@ def sim(*parts, m=BASE, seconds=20, n=20, **more):
     return fights.simulate(list(parts), told(**more), m, seconds=seconds, n=n)
 
 
+SIGIL = {"name": "Sigil", "grows": "mana spent", "mana_share": 0.5, "every_s": 1, "lasts": 10.0, "factors": [0.5, 0.75, 1.0], "basis": "game text", "why": "why", "source": "page"}
+
+
+class Stages(unittest.TestCase):
+    def line(self, presses, spent, grows="mana spent", lasts=10.0, seconds=20):
+        return fp.stage_times(presses, spent, skill="sigil", grows=grows, step=50, every=1, lasts=lasts, factors=[1, 2, 3], seconds=seconds)
+
+    def test_a_stage_comes_with_the_mana_spent_and_never_faster_than_one_a_second(self):
+        self.assertEqual(self.line(every(5), {"x": 25})[:3], [(0.0, 1), (1.0, 2), (3.0, 3)])
+        fast = self.line(every(3, 0.5), {"x": 500})
+        self.assertEqual(fast[:3], [(0.0, 1), (1.0, 2), (2.0, 3)])
+
+    def test_it_starts_again_when_it_ends_or_is_pressed(self):
+        self.assertIn((10.0, 1), self.line(every(20), {"x": 50}))   # placed again by itself
+        pressed = [*every(4), (4.0, 1.0, "sigil"), (5.0, 1.0, "x"), (30.0, 1.0, "x")]
+        line = self.line(pressed, {"x": 50}, seconds=40)
+        self.assertIn((4.0, 1), line)
+        self.assertEqual(line[-1], (14.0, 1))   # nobody placed it again
+        self.assertEqual(self.line([], {}, grows="time", lasts=0.0), [(0.0, 1), (1.0, 2), (2.0, 3)])
+
+    def test_the_damage_follows_the_stages(self):
+        r = fp.fight([Blow("a", "x", 100, each=1, speed=1)], [], every(4), seconds=4, power=[(0.0, 0.5), (2.0, 1.0)])
+        self.assertAlmostEqual(r["damage"], 100 * (0.5 + 1 + 1 + 1))   # a hit lands as its use ends
+
+    def test_a_loadout_says_how_often_it_has_all_of_them(self):
+        m = {**BASE, "mana": 100, "mana_unreserved": 1e6}
+        r = sim(part(mana=50, cast=1.0, speed=1.0, hits_ps=1.0), m=m, stages=[SIGIL])
+        steady = sim(part(mana=50, cast=1.0, speed=1.0, hits_ps=1.0), m=m)
+        self.assertLess(r["cases"]["likely"]["dps"], steady["cases"]["likely"]["dps"])
+        self.assertTrue(any("has them all" in t and "placed again" in t for t in r["assumed"]))
+
+    def test_a_triggered_main_skill_without_a_cycle_keeps_pobs_stages(self):
+        r = sim(part(triggered=True), m={**BASE, "mana": 100}, stages=[SIGIL])
+        self.assertTrue(any("save it with plan --cycle" in t for t in r["assumed"]))
+
+
 class Play(unittest.TestCase):
     def test_hits_and_crits_are_what_pob_would_say(self):
         r = fp.fights([Blow("a", "x", 100, 300, 0.25, 0.5, 1.5, each=2, speed=1)], [], every(50), n=200, seconds=50)
