@@ -65,6 +65,17 @@ class Saving(Folder):
         records.sync()   # the other kinds, with what this toolkit ships
         self.assertEqual(records.sync(), {"new": 0, "lost": 0, "away": False})
 
+    def test_a_save_that_another_session_adds_while_reading_is_no_crash(self):
+        """A run on Windows failed on it: the save wasn't in the list of saves yet when its rows were read."""
+        self.save("ledgers/combos.jsonl", combo(1))
+        real = records.connect("combos")
+
+        class Between:
+            def execute(self, sql, args=()):
+                return [] if sql.startswith('select id from "save"') else real.execute(sql, args)
+        with mock.patch.object(records, "connect", lambda *names: Between()):
+            self.assertEqual(self.ids(), [1])
+
     def test_rows_added_to_a_file_later_are_read_in(self):
         path = self.save("ledgers/combos.20261223-120000-aaaaaa.jsonl", combo(1))
         self.assertEqual(self.ids(), [1])
