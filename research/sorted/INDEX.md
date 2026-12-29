@@ -173,3 +173,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0610 | [crafting_desecration-reveal-odds.md](crafting_desecration-reveal-odds.md) | crafting | R-0725, R-0724 | curated | One of three options is always a bone-only line, each other one about 9% of the time (4 to 19%), counted on 32 sets. |
 | S-0611 | [endgame_boss-life-from-damage-number.md](endgame_boss-life-from-damage-number.md) | endgame | R-0726, R-0727 | curated | The tables' boss life holds within 2%; a Powerful Map Boss from tier 11 has about twice it. |
 | S-0612 | [mechanics_maximum-charges.md](mechanics_maximum-charges.md) | mechanics | R-0728, R-0308 | curated | All lines that raise maximum charges in 1.0, by slot; Frenzy reaches 8 with one Grip of Kulemak, not 6-7. |
+| S-0613 | [skills_herald-of-ash.md](skills_herald-of-ash.md) | skills | R-0729, R-0730 | curated | What the small tooltip hit is made of, whether it lands, and what the supports touch. |
