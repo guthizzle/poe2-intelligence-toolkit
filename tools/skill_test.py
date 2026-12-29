@@ -100,14 +100,14 @@ def held(gems: list) -> int:
     return next((i for i, n in enumerate(names) if i and (obtainable.gem_index().get(n.lower()) or {}).get("kind") == "support"), len(names))
 
 
-def drafted(plan: dict, skill: str, part: int, level: int, quality: int, inside: str | None = None) -> dict:
+def drafted(plan: dict, skill: str, part: int, level: int, quality: int, inside: str | None = None, stat_set: int = 0) -> dict:
     """The donor's plan with this skill in place of its own damage skills, and no hand-typed modifiers."""
     plan = copy.deepcopy(plan)
     x = plan["loadouts"][0]
     x["custom"] = {}
     x["config"].pop("customMods", None)
     kept = [{**g, "full_dps": False} for g in x["skills"][1:] if not g["full_dps"] or g.get("from")]
-    x["skills"] = [{"gems": [skill, *([{"name": inside, "level": level, "quality": quality}] if inside else [])], "level": level, "quality": quality, "part": part, "full_dps": True}, *kept]
+    x["skills"] = [{"gems": [skill, *([{"name": inside, "level": level, "quality": quality}] if inside else [])], "level": level, "quality": quality, "part": part, "full_dps": True, **({"stat_set": stat_set} if stat_set else {})}, *kept]
     return plan
 
 
@@ -115,7 +115,7 @@ class Draft:
     """One donor with the skill in it."""
 
     def __init__(self, donor: tuple[Path, str], a: argparse.Namespace, pob: Pob, folder: Path):
-        self.donor, self.tries, self.part, self.why = donor, 0, 1, ""
+        self.donor, self.tries, self.part, self.stat_set, self.why = donor, 0, 1, "", ""
         self.base: dict = {"dps": 0.0}
         self.asc = self.plan = self.file = None
         self.found: list[dict] = []    # uniques that help on their own
@@ -136,8 +136,27 @@ class Draft:
                     same = got["dps"] == self.base["dps"]
                 if same:
                     break  # no more parts, or none that this weapon can use
+            self.other_damage(a, pob, folder, lent)
         except (make_build.BadPlan, PobError, KeyError, ValueError) as e:
             self.why = str(e)
+
+    def other_damage(self, a: argparse.Namespace, pob: Pob, folder: Path, lent: dict) -> None:
+        """A skill can keep its damage in another of PoB's stat sets, such as an explosion or an infused hit, and show nothing or half without it."""
+        self.open(pob)
+        deals = lambda r: r["plain"] * (1 - r["crit"] / 100) * r["hits_ps"] + r["crit_hit"] * r["crit"] / 100 * r["hits_ps"] + r["dot_dps"]  # noqa: E731
+        sets = [r for r in pob.parts([a.skill], every=True) if r["name"] == a.skill]
+        now = max((deals(r) for r in sets if r["picked"]), default=0.0)
+        best = max((r for r in sets if not r["picked"]), key=deals, default=None)
+        if not best or deals(best) <= now:
+            return
+        plan = drafted(lent, a.skill, self.part, a.level, a.quality, getattr(a, "inside", None), best["set"])
+        file = folder / f"{time.time_ns()}.xml"
+        file.write_text(make_build.compose(plan, pob, []), encoding="utf-8")
+        pob.load(file)
+        got = pob.loadout(self.donor[1])["base"]
+        self.tries += 1
+        if got["dps"] > self.base["dps"]:
+            self.base, self.plan, self.file, self.stat_set = got, plan, file, best["part"]
 
     def open(self, pob: Pob) -> dict:
         pob.load(self.file)
@@ -346,7 +365,7 @@ def report(skill: str, deep: list[Draft], drafts: list[Draft], failed: list[Draf
                 f"- supports: {', '.join(d.plan['loadouts'][0]['skills'][0]['gems'][1:]) or 'none helped'}",
                 f"- uniques: {', '.join(priced(u) for u in d.worn) or 'none helped'}",
                 f"- after that: fire, cold and lightning resistance {caps}, effective life {d.best['ehp']:,.0f}"
-                + (f", skill part {d.part}" if d.part > 1 else "")]
+                + (f", skill part {d.part}" if d.part > 1 else "") + (f", its {d.stat_set} damage" if d.stat_set else "")]
         for w in d.waiting:
             lines = "; ".join(build_view.support_lines(texts[w["new"]]))[:160] if w["new"] in texts else ""
             out.append(f"- could add: {w['new']} for {w['old']}, {w['dps_pct']:+.0f}% if its condition always holds: {lines}")

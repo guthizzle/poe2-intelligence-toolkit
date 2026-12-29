@@ -261,6 +261,8 @@ class MadeUpBuild(unittest.TestCase):
             base = pob.loadout("Endgame (lvl 90)")["base"]
             self.assertLess(pob.with_settings(without=["50% more Damage"])["dps"], base["dps"])
             self.assertLess(pob.with_settings({"enemyLightningResist": 75})["dps"], base["dps"])
+            self.assertGreater(pob.with_settings({"customMods": "50% more Damage"})["dps"], base["dps"] * 1.2)
+            self.assertAlmostEqual(pob.eval()["dps"], base["dps"])
             pob.inert()
             self.assertEqual(pob.costs()[0]["name"], "Spark")
             self.assertEqual(pob.eval(), base)

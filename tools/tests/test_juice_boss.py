@@ -93,18 +93,18 @@ class Fight(unittest.TestCase):
         self.assertEqual(r["flask_uses"], 0)                     # 20 charges are gone after 20 s, before the flask fits
 
     def test_caught_in_the_drain_costs_the_whole_pool(self):
-        free, caught = (mf.play(mf.Pool(100, 20, caught_s=s), [press(0.5, cost=10)], 5) for s in (0, 2.5))
+        free, caught = (mf.play(mf.Pool(100, 20, caught=(1.0, 1.0 + s)), [press(0.5, cost=10)], 5) for s in (0, 2.5))
         self.assertIsNone(free["first_dry_s"])
         self.assertGreater(caught["time_s"], free["time_s"] + 2)
         self.assertEqual(caught["lowest_mana"], 0)
 
     def test_areas_take_time_to_lay(self):
         main = {"name": "area", "limit": 6, "areas": 1, "mana": 50, "speed": 2, "duration": 20}
-        r = mf.play_areas(mf.Pool(1000, 0), main, [], 10)
+        r = mf.play_areas(mf.Pool(1000, 0), main, [], 10, 1.5, 0.1137)
         self.assertGreater(r["time_s"], 12)
         self.assertLess(r["time_s"], 15)
         self.assertIsNone(r["first_dry_s"])
-        self.assertIsNotNone(mf.play_areas(mf.Pool(120, 10), main, [], 10)["first_dry_s"])
+        self.assertIsNotNone(mf.play_areas(mf.Pool(120, 10), main, [], 10, 1.5, 0.1137)["first_dry_s"])
 
 
 CASTS = [{"name": "Engage", "mana": 100, "speed": 4, "crossbow": False}, {"name": "Slam", "mana": 300, "speed": 2, "crossbow": False},
@@ -152,6 +152,7 @@ class Cycle(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no cost"):
             mf.read_cycle("Shot", CASTS, "Shot", 0)
         self.assertEqual(mf.read_cycle("Shot=24.2+38", CASTS, "Shot", 0)[0]["cost"], 24.2)
+        self.assertEqual(mf.read_cycle("Slam@0.0", CASTS, "Slam", 0)[0]["seconds"], 0)   # sent off with another use
 
     def test_an_unknown_skill_is_refused(self):
         with self.assertRaisesRegex(ValueError, "has no skill"):
