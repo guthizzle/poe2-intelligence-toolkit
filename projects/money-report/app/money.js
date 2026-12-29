@@ -15,7 +15,7 @@ const start = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d; },
 const ALT = 'crafting-alt', WHO = { main: 'Main', [ALT]: 'Crafting alt', both: 'Both' }, DOC = { main: 'prefs/money', [ALT]: 'prefs/money-crafting-alt' }, RUN = 'Zero to mirror', SEEN = 'money-account';
 const RIGHT = 14, LEFT = 46, LOW = 26, HIGH = 180;
 Views.money = { mount(el, ctx) {
-  let data = null, failed = false, lost = false, docs = { main: { log: [] }, [ALT]: { log: [] } }, who = 'main', db = null, ready = false, typed = null, plan = null, crafts = null, path = '', stages = new Map(), busy = false, next = {}, wrong = null, more = false, asks = new Map(); const opened = new Set();
+  let data = null, failed = false, lost = false, docs = { main: { log: [] }, [ALT]: { log: [] } }, who = 'main', db = null, ready = false, typed = null, plan = null, path = '', stages = new Map(), busy = false, next = {}, wrong = null, more = false, asks = new Map(); const opened = new Set();
   try { if (WHO[localStorage[SEEN]]) who = localStorage[SEEN]; } catch {}
   const all = () => data?.sales || [], has = w => ([, , a]) => w === 'both' || (a || 'main') === w, sales = (w = who) => all().filter(has(w)), log = (w = who) => docs[w]?.log || [], run = () => docs[ALT].runs?.findLast(r => !r.end);
   const between = (a, b = Infinity, w = who) => sales(w).reduce((t, [at, div]) => { const x = Date.parse(at); return x > a && x <= b ? t + div : t; }, 0);
@@ -86,8 +86,8 @@ Views.money = { mount(el, ctx) {
   function unsure() { const x = sales('unknown'); return x.length ? `<p><small>${x.length === 1 ? 'One sale' : `${num(x.length)} sales`} for ${num(x.reduce((t, s) => t + s[1], 0))} div can’t be told to an account, so only Both counts ${x.length === 1 ? 'it' : 'them'}. Tell Claude whose ${x.length === 1 ? 'it was' : 'they were'}.</small></p>` : ''; }
   const go = () => { if (who === 'main' || !plan) return ''; const at = Route.at(plan, one(ALT)), s = plan.stages[at]; return `<section class="card go"><div><b>Next on the crafting alt: ${esc(ctx.off?.('crafts') && s.plain?.now || s.now)}</b><small>Stage ${at + 1} of ${plan.stages.length} on the way to a mirror, ${esc(s.name)}</small></div><a class="btn" href="${ctx.href('money', 'route')}">Open the route</a></section>`; };
   // 0 to mirror (route.js): always the alt's, whatever account is picked on the report.
-  function route() { const r = run(), have = one(ALT); if (!data || !ready || !plan || !crafts) return lost ? '<div class="empty"><p>The route couldn’t be read just now. It shows here as soon as the app can read it.</p></div>' : ctx.waiting?.(['route']) ?? '<div class="skeleton" style="min-height:300px"></div>';
-    return Route.html({ plan, crafts, have, mirror: mirror(), href: ctx.href, opened: stages, away: ctx.off?.('crafts'), form: form(have, have === null ? 'What the crafting alt has now. The stage follows it.' : 'The alt’s sales are added by themselves. Type a new number after you spend.'), run: r ? '' : `<p><button class="btn" data-run="start">Start a ${RUN.toLowerCase()} run</button></p>` }); }
+  function route() { const r = run(), have = one(ALT); if (!data || !ready || !plan) return lost ? '<div class="empty"><p>The route couldn’t be read just now. It shows here as soon as the app can read it.</p></div>' : ctx.waiting?.(['route']) ?? '<div class="skeleton" style="min-height:300px"></div>';
+    return Route.html({ plan, have, mirror: mirror(), href: ctx.href, opened: stages, away: ctx.off?.('crafts'), form: form(have, have === null ? 'What the crafting alt has now. The stage follows it.' : 'The alt’s sales are added by themselves. Type a new number after you spend.'), run: r ? '' : `<p><button class="btn" data-run="start">Start a ${RUN.toLowerCase()} run</button></p>` }); }
 
   // The browser says a kind was opened only a moment later, so a redraw reads it off the page.
   const mine = () => path === 'route' ? ALT : who;
@@ -114,7 +114,6 @@ Views.money = { mount(el, ctx) {
   ctx.watch('sales/price-error.json', d => { wrong = d; again(); }).catch(() => {}); // no such file yet: the page does without
   ctx.watch('sales/my-listings/page.json', d => { asks = new Map(d.items.map(i => [i.id, i.price?.text])); again(); }).catch(() => {}); // the price as they typed it
   ctx.watch(Route.file, d => { plan = d; again(); }).catch(() => { lost = !plan; again(); });
-  ctx.watch(Route.crafts, d => { crafts = d.crafts; again(); }).catch(() => { lost = !crafts; again(); });
   Promise.resolve(ctx.db).catch(() => null).then(async d => { db = d; try { for (const w of ['main', ALT]) { const s = await db?.doc(DOC[w]).get(); docs[w] = s?.exists && Array.isArray(s.data().log) ? structuredClone(s.data()) : { log: [] }; } ready = true; } catch { failed = true; } again(); });
   return { route([to] = []) { path = to === 'route' ? to : ''; typed = null; ctx.title(path ? '0 to mirror' : 'Money'); draw(); }, search: () => [{ title: 'Mirror progress and sales report', sub: 'Money', parts: ['money'] }] }; } };
 }
