@@ -60,13 +60,13 @@ class ToolGaps(Case):
         gaps.report_tool("mana_fix.py", "search the whole tree", "by hand")
         self.assertEqual([(g["tool"], g["minutes"]) for g in gaps.open_tool_gaps()], [("tree_weights.py", 5), ("tree_weights.py", 1), ("mana_fix.py", 0)])
 
-    def test_closing_needs_a_pull_request_or_a_reason_and_a_new_report_reopens(self):
+    def test_closing_needs_what_fixed_it_or_a_reason_and_a_new_report_reopens(self):
         gap = gaps.report_tool("mana_fix.py", "count crossbow mana", "by hand", 3)["id"]
-        for args in ((), ("--pr", "9", "--why", "no")):
+        for args in ((), ("--fixed", "x", "--why", "no")):
             with self.assertRaises(SystemExit):
                 self.call(gaps.main, "close", gap, *args)
-        self.call(gaps.main, "close", gap, "--pr", "210")
-        self.assertEqual((gaps.open_tool_gaps(), gaps.tool_gaps()[gap]["closed"]), ([], "fixed in PR 210"))
+        self.call(gaps.main, "close", gap, "--fixed", "mana_fix.py shots")
+        self.assertEqual((gaps.open_tool_gaps(), gaps.tool_gaps()[gap]["closed"]), ([], "fixed: mana_fix.py shots"))
         self.assertEqual(gaps.report_tool("mana_fix.py", "count crossbow mana", "by hand")["id"], gap)
         self.assertEqual(len(gaps.open_tool_gaps()), 1)
 
@@ -83,9 +83,9 @@ class ToolGaps(Case):
         self.assertIn("1  G-made-up (open) -> data/x: y", self.call(gaps.main, *look, "--target", "data/x", "--summary", "y")[1])
         self.assertIn("2  G-made-up (FILL OR CLOSE)", self.call(gaps.main, *look)[1])
         self.assertEqual(len(list((self.dir / "private" / "web-gaps").iterdir())), 2)
-        self.call(gaps.main, "close", "G-made-up", "--pr", "9")
+        self.call(gaps.main, "close", "G-made-up", "--fixed", "data/x")
         self.assertNotIn("G-made-up", self.call(gaps.main, "list")[1])
-        self.assertIn("closed, fixed in PR 9", self.call(gaps.main, "list", "--closed")[1])
+        self.assertIn("closed, fixed: data/x", self.call(gaps.main, "list", "--closed")[1])
         self.assertIn("3  G-made-up (FILL OR CLOSE)", self.call(gaps.main, *look)[1])
 
     def test_a_lookup_no_job_depends_on_never_turns_into_work(self):
