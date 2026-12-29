@@ -212,7 +212,7 @@ const hold = f => { held++; try { return f(); } finally { held--; draw(); } };
 function draw() { if (held) return;
   for (const [name, html] of [["crafts", crafts], ["listings", () => listed() ? sales.view(open.listings) : shapes("listings", open.listings)]]) { const el = els[name]; if (!el || !open[name]) continue;
     const f = el.contains(document.activeElement) ? document.activeElement : null, id = f?.id, text = f?.value, at = f?.selectionStart;
-    el.innerHTML = note() + html();
+    el.innerHTML = note() + html(); const rec = el.querySelector("[data-rec]"); if (rec) window.Recorder.mount(rec, ctx, CRAFTED);
     const again = id && document.getElementById(id); // what is being typed stays, with its focus
     if (again) { if (again.matches("[inputmode], textarea, input[type=search]")) { again.value = text; } again.focus({ preventScroll: true }); try { again.setSelectionRange(at, at); } catch {} } }
   if (jump && els.crafts?.offsetParent) { const el = els.crafts.querySelector(".ask"); if (el) { jump = ""; setTimeout(() => el.scrollIntoView({ block: "nearest" })); } }
@@ -240,8 +240,13 @@ async function store() {
   const follow = (name, was, use, failed, soft) => // a copy that the store kept is older than what another device saved, so it only counts when nothing newer comes (soft)
      db.collection(name).onSnapshot(s => { const now = {}; for (const d of s.docs) now[d.id] = d.data(); const mineNow = was().rows; for (const id in mineNow) if (busy[`${name}/${id}`] || waiting[`${name}/${id}`]) now[id] = mineNow[id]; if (s.metadata?.fromCache && !was().ready && !late) { spare[name] = () => was().ready || soft?.(now); return; } delete spare[name]; use(now); draw(); }, e => { late = true; failed(e); });
   follow("mine", () => ({ rows: mine, ready }), now => { clearTimeout(slow); mine = now; if (!ready) saveProblem = ""; ready = true; }, () => { clearTimeout(slow); saveProblem = "Your ticks couldn’t be read."; draw(); });
-  follow("items", () => ({ rows: items, ready: itemsReady }), now => { items = now; itemsReady = true; }, () => { saveProblem = "Your listings’ marks couldn’t be read."; draw(); });
-  follow("walks", () => ({ rows: walks, ready: walksReady }), now => { walks = now; walksReady = true; }, draw, now => { walks = now; }); }
+  follow("items", () => ({ rows: items, ready: itemsReady }), now => { items = now; itemsReady = true; takeCrafts(); }, () => { saveProblem = "Your listings’ marks couldn’t be read."; draw(); });
+  follow("walks", () => ({ rows: walks, ready: walksReady }), now => { walks = now; walksReady = true; }, draw, now => { walks = now; });
+  db.collection("lists").onSnapshot(s => { recorded = s.docs.find(d => d.id === CRAFTED.id)?.data() || null; takeCrafts(); }, () => {}); }
+let recorded = null, taken = "";
+function takeCrafts() { const l = recorded; if (!itemsReady || !l?.savedAt || l.savedAt === l.taken || l.savedAt === taken) return; taken = l.savedAt;
+  const texts = (l.items || []).filter(i => !(i.at <= l.taken)).map(i => i.text); if (texts.length) hold(() => sales.add(texts.join("\n"), { craft: true }));
+  const { id, ...about } = CRAFTED; db.doc("lists/" + id).set({ ...about, ...l, taken }).catch(() => { taken = ""; }); }
 
 // --- what is pressed ---
 const whole = (v, low) => Math.max(low, Math.min(9999, Math.floor(+v) || low));

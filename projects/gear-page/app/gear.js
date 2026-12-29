@@ -49,7 +49,7 @@ Views.gear = { mount(el, ctx) {
 
   ctx.watch(FILE, d => { file = d; bad = false; draw(); ctx.changed?.(); }).catch(() => { bad = !file; draw(); });
   (async () => { try { const db = await ctx.db, s = await db?.doc("prefs/gear").get(); if (s?.exists && !dirty) { gone = { ...(s.data().gone || {}) }; draw(); } } catch {} })();
-  (async () => { try { const db = await ctx.db; db?.collection("lists").onSnapshot(async s => { const got = []; for (const doc of s.docs) { const l = doc.data(); if (l.savedAt) for (const i of l.items || []) { const x = read(i.text || ""); if (x) got.push({ ...x, id: await idOf(i.text), at: i.at || "" }); } } fresh = got; draw(); ctx.changed?.(); }, () => {}); } catch {} })();
+  (async () => { try { const db = await ctx.db; db?.collection("lists").onSnapshot(async s => { const got = []; for (const doc of s.docs) { const l = doc.data(); if (l.savedAt && l.kind !== "craft") for (const i of l.items || []) { const x = read(i.text || ""); if (x) got.push({ ...x, id: await idOf(i.text), at: i.at || "" }); } } fresh = got; draw(); ctx.changed?.(); }, () => {}); } catch {} })();
   draw();
   return { route() { draw(); }, home: () => ({ waiting: !file && !bad }), search: () => all().map(x => ({ title: x.name, sub: x.base, parts: ["gear"] })) };
 } };

@@ -1,6 +1,7 @@
 /* The item recorder as a part any page of the companion app can hold: press Run, press Ctrl+C on items in the game, press Save.
    Recorder.mount(el, ctx, { id, title, why }) draws one list in el. Without the third argument it draws every list and a field for a new one.
    A list is a document in the app's store: lists/<id> = { title, why, asked, savedAt, items: [{ at, text }] }; savedAt and items come with Save, text is what the game copied.
+   A page that takes a saved list over for good (Listings does, with finished crafts) writes its savedAt as "taken" in the document. The next Run then starts an empty list.
    An agent asks for a list by writing the document without them. On the PC (the app installed from the Claude desktop app) this starts TestPool.exe --items, which has
    no window and writes lists\<id>.txt in "PoE2 recorder" in the user's folder at every copy, so nothing is lost without Save. app/README.md, "Recording items with Ctrl+C". */
 window.Recorder = (() => {
@@ -86,7 +87,7 @@ async function sendLists() {
     if (lists?.[id]?.savedAt === savedAt) continue;
     if (!db) throw new Error("the items are saved on this PC, but Claude can't see them yet. Open the app again when you are online.");
     const doc = db.doc("lists/" + id), old = await doc.get(), next = { ...(old.exists ? old.data() : {}), title, items, savedAt };
-    await doc.set(next); lists = { ...lists, [id]: next };
+    await doc.set(next); if (lists?.[id]?.savedAt !== savedAt) lists = { ...lists, [id]: next }; // the store may have told us already, with "taken" in it
   }
   drafts = kept;
 }
@@ -112,6 +113,7 @@ async function record(id, title) {
   if (busy) return; busy = true; blocked = false; note = "Getting ready."; draw();
   try {
     await place(); await build();
+    const done = readList(await listFile(id)).savedAt; if (done && lists?.[id]?.taken === done) await fs().rm(at("lists", id + ".txt")); // another page has taken these over, so the next ones start a new list
     const p = desktop.childProcess.spawn(at("TestPool.exe"), ["--items", id, "--title", title], { cwd: home });
     const me = { id, title, p, items: readList(await listFile(id)).items, note: "Go to the game and press Ctrl+C on each item." };
     me.over = new Promise((ok, no) => { p.on("exit", ok); p.on("error", no); });
@@ -140,7 +142,7 @@ async function begin(ctx) {
   await place(); await store; await sendLists().catch(oops); draw();
   if (was) record(was.id, was.title); // the app loaded again while it was recording
 }
-return { mount(box, ctx, only) { box.classList.add("rec"); boxes.add({ el: box, only }); draw(); if (!begun) { begun = true; begin(ctx).catch(oops); } } };
+return { on: id => now?.id === id, mount(box, ctx, only) { for (const b of boxes) if (b.el === box || !b.el.isConnected) boxes.delete(b); box.classList.add("rec"); boxes.add({ el: box, only }); draw(); if (!begun) { begun = true; begin(ctx).catch(oops); } } };
 })();
 // Not in the menu: the recorder stands in the Gear tab. This address stays for old links and the test.
 Views.record = { mount(el, ctx) {
