@@ -129,8 +129,15 @@ class Market(unittest.TestCase):
         rows = [{"base": b, "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, 1), "mods": f"+4 to Level of all Melee Skills {{S1}} | +{20 + div} to Strength {{S3}}"} for b, div in rows]
         look = lambda items: [{"lines": [[x["text"], x["side"], x["made"], x["locked"], "S0.1" if "Level" in x["text"] else "x"] for x in i["lines"]]} for i in items]  # noqa: E731
         pool = [{**self.ROLL, "side": "suffix", "text": t} for t in ("+4 to Level of all Melee Skills", "+(10-30) to Strength")]
-        with mock.patch.object(market, "white", lambda *a: (0.5, "assumed")):
+        with mock.patch.object(market, "white", lambda *a: (0.5, "assumed", 82)):
             return market.starts(look, rows, base, 50, pool=pool, **how)[1:]
+
+    def test_a_white_start_of_a_lower_level_counts_when_the_best_level_has_none(self):
+        row = lambda level, div: {"base": "Oak Stick", "div": div, "ilvl": str(level), "stats": "", "mods": ""}  # noqa: E731
+        with mock.patch.object(market.listings, "saved", lambda *a: [row(80, 0.1), row(79, 0.08), row(80, 0.2), row(60, 0.01), row(82, 0.9)]):
+            self.assertEqual(market.white("Oak Stick", 82, []), (0.1, "second cheapest of 4 saved white ones", 75))
+        with mock.patch.object(market.listings, "saved", lambda *a: []):
+            self.assertEqual((market.white("Oak Stick", 82, [])[0], market.white("Oak Stick", 82, [])[2]), (market.WHITE, 82))
 
     def test_a_start_costs_the_second_cheapest_listing_with_its_lines(self):
         own, = self.starts("Oak Stick", [("Oak Stick", 2), ("Oak Stick", 5), ("Oak Stick", 9)])
