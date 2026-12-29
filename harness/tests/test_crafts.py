@@ -30,7 +30,7 @@ def ask(rows: list[dict], *calls: dict) -> list[dict]:
 
 class Crafts(unittest.TestCase):
     def test_the_list_and_one_craft(self):
-        every, poor, one, missing = ask([run("stick--magic", "2026-01-01T00:00:00Z")], {}, {"money": 3}, {"craft": "stick--magic"}, {"craft": "nope"})
+        every, poor, one, missing = ask([run("stick--magic", "2099-01-01T00:00:00Z")], {}, {"money": 3}, {"craft": "stick--magic"}, {"craft": "nope"})
         self.assertEqual([c["craft"] for c in every["data"]["crafts"]], ["stick--magic"])
         self.assertIn("unproven", " ".join(w["text"] for w in every["warnings"]))
         self.assertEqual(poor["status"], "not_found")          # bad luck costs more than this money
@@ -39,12 +39,16 @@ class Crafts(unittest.TestCase):
         self.assertEqual((missing["status"], missing["error"]["choices"]), ("not_found", ["stick--magic"]))
 
     def test_what_a_newer_search_did_not_find_again_is_out(self):
-        rows = [run("stick--old", "2026-01-01T00:00:00Z", profit=90.0, promised=90.0, profit_day=90.0), run("stick--new", "2026-01-02T00:00:00Z"), run("stick--cheap", "2026-01-01T00:00:00Z", bank=6.0)]
+        rows = [run("stick--old", "2099-01-01T00:00:00Z", profit=90.0, promised=90.0, profit_day=90.0), run("stick--new", "2099-01-02T00:00:00Z"), run("stick--cheap", "2099-01-01T00:00:00Z", bank=6.0)]
         self.assertEqual({c["craft"] for c in ask(rows, {})[0]["data"]["crafts"]}, {"stick--new", "stick--cheap"})
 
+    def test_a_run_from_before_the_last_pricing_change_is_out(self):
+        rows = [run("old--1", "2026-01-01T00:00:00Z", base="A"), run("new--1", "2099-01-01T00:00:00Z", base="B")]
+        self.assertEqual([c["craft"] for c in ask(rows, {})[0]["data"]["crafts"]], ["new--1"])
+
     def test_the_lower_number_ranks_and_a_guess_comes_last(self):
-        rows = [run("a--1", "2026-01-01T00:00:00Z", base="A", profit=50.0, promised=1.0, profit_day=50.0), run("b--1", "2026-01-01T00:00:00Z", base="B", profit_day=20.0),
-                run("c--1", "2026-01-01T00:00:00Z", base="C", proof="guess", profit_day=500.0), run("d--1", "2026-01-01T00:00:00Z", base="D", promised=-1.0)]
+        rows = [run("a--1", "2099-01-01T00:00:00Z", base="A", profit=50.0, promised=1.0, profit_day=50.0), run("b--1", "2099-01-01T00:00:00Z", base="B", profit_day=20.0),
+                run("c--1", "2099-01-01T00:00:00Z", base="C", proof="guess", profit_day=500.0), run("d--1", "2099-01-01T00:00:00Z", base="D", promised=-1.0)]
         self.assertEqual([c["craft"] for c in ask(rows, {})[0]["data"]["crafts"]], ["b--1", "a--1", "c--1"])
 
     def test_nothing_saved(self):
