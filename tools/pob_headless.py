@@ -433,6 +433,14 @@ class Pob:
         r = self._ask({"cmd": "planner", "name": name})
         return {"plan": r["plan"], "inside": r["inside"] or [], "granted": r["granted"] or []}
 
+    def gem_groups(self, name: str) -> list[dict]:
+        """A loadout's socket groups without their supports: [{"label", "gems": [{"id", "name", "holds": a meta gem that others go in}]}]."""
+        return self._ask({"cmd": "gem_groups", "name": name})["groups"] or []
+
+    def granted_skills(self, raw: str) -> list[dict]:
+        """The skills this item grants: [{"id": PoB's exact id, "name", "level", "only": no gem of it can be socketed}]."""
+        return self._ask({"cmd": "granted_skills", "raw": raw})["skills"] or []
+
     def view(self) -> dict:
         """The loaded loadout as PoB shows it: item tooltip lines, socket groups, allocated passives, damage sources."""
         return self._ask({"cmd": "view"})

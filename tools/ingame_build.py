@@ -13,7 +13,10 @@ Usage:
                side variants out. Each stage's passives must contain the stage's before it, or nothing is written.
                A build without levelling stages is one stage: --stage "1=<loadout>".
   --gear-only  a loadout whose gems and gear are used, but whose tree leaves the road to the finished version. The road's own
-               passives are shown, and PoB measures the gear on them: a resistance under 75% or a missing attribute is an error.
+               passives are shown, also when it is the first stage, and PoB measures the gear on them: a resistance under 75% or a missing attribute is an error.
+  --respec     passives given back when the stage of this level starts, as you planned it: --respec "65=Blackflame Covenant,12345" names each
+               one (id or name), --respec 85 alone lets that stage have any other tree. They end at the level before. Without this a
+               stage that gives passives back is refused, with the line that would allow it.
   --keep       take everything below the first listed level from this file as it is: hand-written notes, levels and order.
                List only the stages after it then. Passives keep their order, and their levels unless the points moved.
   --attribute  the choice for an attribute passive of the finished tree that the PoB file leaves open. It says which are.
@@ -42,6 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_order_check  # noqa: E402
+import levelling_tree  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
@@ -226,36 +230,68 @@ def clip(entries: list[dict], end: int) -> list[dict]:
 
 
 def stage_gems(exported: dict) -> list[dict]:
-    """A loadout's gems to socket, each once; a gem inside another says so."""
-    held = {g["id"]: g for g in exported["inside"] if g["id"] != g["group"]}
-    holders = {}
-    for g in held.values():
-        holders.setdefault(g["group"], []).append(g["name"])
+    """A loadout's gems to socket: every copy of a gem that is linked differently, and what goes inside a meta gem says so.
+
+    exported["groups"] are the skill gems of each socket group; the one that `holds` others (a totem, a trigger) is the meta gem,
+    also when the build lists it after the skill that goes in it."""
     out, seen = [], set()
+
+    def add(entry: dict, label: str) -> None:
+        links = tuple(sorted(s["id"] for s in supports(entry)))
+        key = (entry["id"], links, links == () and entry.get("additional_text", "").startswith("Goes in"))
+        if key not in seen:
+            seen.add(key)
+            out.append({**entry, "label": label})
+
+    groups = list(exported["groups"])   # in the same order as the plan's skills, with the groups that have nothing to show in between
     for s in exported["plan"]["skills"]:
-        name = gem_name(s["id"])
-        if s["id"] in seen or (not s.get("support_skills") and (name.startswith(DEFAULT_ATTACK) or s["id"] in exported["granted"])):
+        at = next((n for n, g in enumerate(groups) if g["gems"][0]["id"] == s["id"]), None)
+        group = {"gems": [{"id": s["id"]}]} if at is None else groups[at]
+        groups = groups if at is None else groups[at + 1:]
+        name, gems, label = gem_name(s["id"]), group["gems"], group.get("label") or ""
+        if len(gems) == 1:
+            if s.get("support_skills") or not (name.startswith(DEFAULT_ATTACK) or s["id"] in exported["granted"]):
+                add(s, label)
             continue
-        seen.add(s["id"])
-        s = dict(s)
-        if s["id"] in holders:
-            s["additional_text"] = f"Socket {' and '.join(holders[s['id']])} and these supports into {next(g['holder'] for g in held.values() if g['group'] == s['id'])}"
-        out.append(s)
-        for g in held.values():
-            if g["group"] == s["id"] and g["id"] not in seen:
-                seen.add(g["id"])
-                out.append({"id": g["id"], "additional_text": f"Goes in {g['holder']}, not its own socket"})
+        holder = next((g for g in gems if g.get("holds")), gems[0])
+        inside = [g for g in gems if g is not holder]
+        add({**s, "id": holder["id"], "additional_text": f"Socket {' and '.join(g['name'] for g in inside)} and these supports into {holder['name']}"}, label)
+        for g in inside:
+            add({"id": g["id"], "additional_text": f"Goes in {holder['name']}, not its own socket"}, label)
+    ids = [e["id"] for e in out]
+    for e in out:   # two copies of one gem: the build's own label tells them apart
+        label = e.pop("label")
+        if label and ids.count(e["id"]) > 1 and label not in e.get("additional_text", ""):
+            e["additional_text"] = f"{e['additional_text']} ({label})" if e.get("additional_text") else label
     return out
 
 
+def same_copies(out: list[dict], gems: list[dict], start: int) -> dict[int, dict]:
+    """{place in gems: the entry that carries on into this stage}: of several copies of a gem, the one with most of the same links."""
+    pairs = []
+    for i, g in enumerate(gems):
+        links = {s["id"] for s in supports(g)}
+        for j, e in enumerate(out):
+            if e["id"] == g["id"] and e["level_interval"][1] == start - 1:
+                had = {s["id"] for s in e.get("support_skills", []) if s["level_interval"][1] == start - 1}
+                pairs.append((-len(links & had), len(links ^ had), i, j))
+    got, used = {}, set()
+    for _, _, i, j in sorted(pairs):
+        if i not in got and j not in used:
+            got[i] = out[j]
+            used.add(j)
+    return got
+
+
 def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: int) -> list[dict]:
-    """One entry a gem, with the levels it and each support are used. `kept` ends just before `first`."""
+    """One entry for each copy of a gem, with the levels it and each support are used. `kept` ends just before `first`."""
     out = clip(kept, first)
     known = {e["id"] for e in out}
     for n, (start, gems) in enumerate(stages):
         end = stages[n + 1][0] - 1 if n + 1 < len(stages) else TOP
-        for g in gems:
-            now = next((e for e in out if e["id"] == g["id"] and e["level_interval"][1] == start - 1), None)
+        carried = same_copies(out, gems, start)
+        for place, g in enumerate(gems):
+            now = carried.get(place)
             text = g.get("additional_text", "")
             said = f"level {start}: {text}" if start > 1 and re.match(r"Level \d", text) else text
             if now is None:
@@ -322,11 +358,11 @@ def merge_items(kept: list[dict], stages: list[tuple[int, list[dict]]], first: i
 
 
 # --- the file ------------------------------------------------------------------------
-def on_the_road(dev: Path, borrow: list[str], final: str, picks: dict[int, str], out: Path) -> None:
-    """A copy of the dev file with these attribute choices, where the borrowing loadouts have the finished tree and their own jewels."""
+def on_the_road(dev: Path, borrow: dict[str, str], final: str, picks: dict[int, str], out: Path) -> None:
+    """A copy of the dev file with these attribute choices, where the borrowing loadouts have the tree they lead to and their own jewels."""
     tree = ET.parse(dev)
     specs = {s.get("title"): s for s in tree.getroot().iter("Spec")}
-    missing = [t for t in (*borrow, final) if t not in specs]
+    missing = [t for t in (*borrow, *borrow.values(), final) if t not in specs]
     if missing:
         raise BadPlan("no tree has the title of the loadout " + ", ".join(missing))
     chosen = specs[final].find(".//AttributeOverride")
@@ -335,11 +371,11 @@ def on_the_road(dev: Path, borrow: list[str], final: str, picks: dict[int, str],
     for node, word in picks.items():
         key = ATTRIBUTES[word] + "Nodes"
         chosen.set(key, ",".join(x for x in (chosen.get(key), str(node)) if x))
-    for title in borrow:
+    for title, tree_of in borrow.items():
         spec = specs[title]
         jewels = spec.find("Sockets")
-        spec.attrib = {**specs[final].attrib, "title": title}
-        spec[:] = [copy.deepcopy(e) for e in specs[final] if e.tag != "Sockets"] + ([jewels] if jewels is not None else [])
+        spec.attrib = {**specs[tree_of].attrib, "title": title}
+        spec[:] = [copy.deepcopy(e) for e in specs[tree_of] if e.tag != "Sockets"] + ([jewels] if jewels is not None else [])
     tree.write(out, encoding="utf-8", xml_declaration=True)
 
 
@@ -360,6 +396,80 @@ def attribute_texts(stages: list[tuple[int, dict[str, dict]]], kept: dict[str, d
     return said
 
 
+def parts_of(stages: list[tuple[int, str, bool]], trees: dict[str, set[str]], respecs: dict[int, list[str] | None], nodes: dict[str, dict],
+             kept: bool = False) -> tuple[list[list], list[str]]:
+    """(the stages cut into parts at each planned respec, what each respec gives back). A tree only grows inside a part.
+
+    trees: {loadout: its passives by stringId}. respecs: {level: the passives given back there, or None for any}. kept: a file goes before the
+    first stage, so a respec may come there too."""
+    with_tree = [(start, title) for start, title, gear in stages if not gear]
+    known, parts, told = {s for s, _ in with_tree}, [[]], []
+    known -= set() if kept else {with_tree[0][0]}
+    if odd := sorted(set(respecs) - known):
+        raise BadPlan(f"a respec comes where a stage with a tree of its own follows another ({', '.join(map(str, sorted(known))) or 'there is none'}), not at {odd[0]}")
+    before, was = set(), ""
+    for start, title, gear in stages:
+        if not gear:
+            back = before - trees[title]
+            left = levelling_tree.not_planned(back, respecs[start], nodes) if start in respecs else back
+            if left:
+                raise BadPlan(f"'{title}' has not all passives of '{was}', so {len(left)} would be given back that no respec plans: "
+                              + ", ".join(nodes[s].get("name", s) for s in sorted(left)[:8]) + ". Fix its tree, or use --gear-only if only its gems and gear "
+                              f"belong here. If the respec is meant, say so: --respec \"{start}={','.join(str(nodes[s]['id']) for s in sorted(back))}\"")
+            if start in respecs and before:
+                parts.append([])
+                told.append(f"level {start}: the respec gives back {len(back)} passives" + (": " + ", ".join(big) if (big := sorted(nodes[s]["name"] for s in back if nodes[s]["big"])) else ""))
+            before, was = trees[title], title
+        parts[-1].append((start, title, gear))
+    return parts, told
+
+
+def tree_of(part: list[tuple[int, str, bool]]) -> str:
+    """The loadout whose tree a part of the stages leads to."""
+    return next(title for _, title, gear in reversed(part) if not gear)
+
+
+def over_time(parts: list[list], trees: dict[str, set[str]], passives: dict[str, dict[str, dict]], nodes: dict, cls: str,
+              kept: dict[str, dict], ascended: int) -> tuple[list[tuple[str, dict, int, int]], list[tuple]]:
+    """([(passive, its entry, first level, last level)], [(road, starts, stage)] for measuring each stage).
+
+    Each part has a road of its own. What a respec keeps stays shown from the level it had, what it brings shows from the respec on."""
+    first, rows, roads = parts[0][0][0], [], []
+    shown = {s: window(p)[0] for s, p in kept.items() if window(p)[1] >= first - 1}
+    rows += [(s, {k: v for k, v in p.items() if k != "level_interval"}, *window(p)) for s, p in kept.items() if s not in shown]  # ended in the kept file
+    ended = {s for s, _, _, _ in rows}
+    here = trees[tree_of(parts[0])]
+    rows += [(s, {k: v for k, v in kept[s].items() if k != "level_interval"}, lo, first - 1) for s, lo in shown.items() if s not in here and lo < first]
+    for n, part in enumerate(parts):
+        last = n == len(parts) - 1
+        begin, until = part[0][0], TOP if last else parts[n + 1][0][0] - 1
+        here = passives[tree_of(part)]
+        road, starts, with_tree = Road(nodes, cls, here), {}, False
+        for start, title, gear in part:
+            with_tree = with_tree or not gear
+            for s in trees[title] if not gear else () if with_tree else here:   # gear only before any tree: worn on the way to this one
+                starts.setdefault(s, start)
+        before, groups = {s: lo for s, lo in shown.items() if s in here}, {}
+        for s, lo in before.items():
+            groups.setdefault(lo, []).append(road.ids[s])
+            starts[s] = min(lo, starts.get(s, lo))
+        road.follow([groups[lo] for lo in sorted(groups)])
+        for _, title, gear in part:
+            if not gear:
+                road.reach({road.ids[s] for s in trees[title]})
+        levels = road.levels(starts, before, ascended)
+        for s, lo in levels.items():
+            if n:
+                levels[s] = before.get(s, max(lo, begin))
+            elif s in ended:
+                levels[s] = max(lo, begin)
+        stay = set() if last else trees[tree_of(parts[n + 1])]
+        rows += [(s, here[s], lo, until) for s, lo in levels.items() if lo <= until and s not in stay]
+        shown = {s: lo for s, lo in levels.items() if lo <= until}
+        roads += [(road, starts, stage) for stage in part]
+    return sorted(rows, key=lambda x: (x[2], x[0])), roads
+
+
 def measure(pob: Pob, road: Road, starts: dict[str, int], level: int, loadout: str) -> tuple[dict, list[str]]:
     """This loadout's gems and gear on the road's passives at a level, and what is wrong with that."""
     pob.loadout(loadout, level)
@@ -374,16 +484,15 @@ def measure(pob: Pob, road: Road, starts: dict[str, int], level: int, loadout: s
 
 
 def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict | None = None, description: str | None = None,
-         add: str | None = None, picks: dict[int, str] | None = None, ascended: int = TOP) -> tuple[dict, list[str]]:
-    """The planner file and what to tell. stages: (first level, loadout, gear only), any order."""
+         add: str | None = None, picks: dict[int, str] | None = None, ascended: int = TOP,
+         respecs: dict[int, list[str] | None] | None = None) -> tuple[dict, list[str]]:
+    """The planner file and what to tell. stages: (first level, loadout, gear only), any order. respecs: {level: passives given back then, None for any}."""
     stages = sorted(stages)
     first = stages[0][0]
     if stages[-1][2]:
         raise BadPlan("the last stage is the finished version, so its tree can't be gear only")
     if len({s[0] for s in stages}) < len(stages):
         raise BadPlan("two stages start at the same level")
-    if keep is None and stages[0][2]:
-        raise BadPlan("the first stage needs a tree")
     if keep is None and first > 1:
         print(f"note: nothing is shown below level {first}: this build has no earlier stage listed", file=sys.stderr)
     told = []
@@ -392,7 +501,7 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
         got = {}
         for _, title, _ in stages:
             pob.loadout(title)
-            got[title] = pob.planner(title)
+            got[title] = {**pob.planner(title), "groups": pob.gem_groups(title)}
         nodes = tree_path.load_tree()
         joined = {n["stringId"] for n in nodes.values() if isinstance(n, dict) and n.get("stringId")
                   and (tree_path._vals(n.get("connections")) or n.get("ascendancyName") or n.get("isFreeAllocate"))}
@@ -403,53 +512,37 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
         plan = got[stages[-1][1]]["plan"]
         final = {p["id"]: p for p in plan["passives"]}
         cls = next((c for c in build_order_check.CLASS_OF if str(plan.get("ascendancy", "")).startswith(c)), None) or pob.load(dev)["context"]["class"]
-        road = Road(nodes, cls, final)
-        starts, before = {}, None
-        for start, title, gear_only in stages:
-            if gear_only:
-                continue
-            here = {p["id"] for p in got[title]["plan"]["passives"]}
-            for lost, said in ((sorted((before or (here, ""))[0] - here), f"'{title}' gives back passives of '{(before or ('', ''))[1]}'"),
-                               (sorted(here - set(final)), f"'{title}' has passives the finished version doesn't")):
-                if lost:
-                    raise BadPlan(f"{said}: " + ", ".join(road.nodes[road.ids[s]].get("name", s) for s in lost[:8])
-                                  + ". Fix its tree, or use --gear-only if only its gems and gear belong here")
-            before = (here, title)
-            for s in here:
-                starts.setdefault(s, start)
+        by_id = {n["stringId"]: {"id": i, "name": n.get("name", str(i)), "big": tree_path.kind(n) in ("notable", "keystone")} for i, n in nodes.items() if isinstance(n, dict) and n.get("stringId")}
+        trees = {title: {p["id"] for p in got[title]["plan"]["passives"]} for _, title, gear in stages if not gear}
+        parts, given_back = parts_of(stages, trees, respecs or {}, by_id, keep is not None)
+        told += given_back
         for node, word in (picks or {}).items():
             p = final.get((nodes.get(node) or {}).get("stringId"))
             if not p or not nodes[node].get("isAttribute") or p.get("additional_text"):
                 raise BadPlan(f"passive {node} is not an attribute passive of the finished tree without a choice")
             p["additional_text"] = f"Allocate {word}"
-        unset = [i for s, p in final.items() if nodes[i := road.ids[s]].get("isAttribute") and not p.get("additional_text")]
+        unset = [i for s, p in final.items() if nodes[i := by_id[s]["id"]].get("isAttribute") and not p.get("additional_text")]
         if unset:
             told.append(f"{len(unset)} attribute passives have no attribute picked in the PoB file, so they give nothing there: "
                         f"pick with --attribute (ids {', '.join(map(str, sorted(unset)))})")
         old = {p["id"]: window(p) for p in (keep or {}).get("passives", [])}
-        dropped = [s for s in old if s not in final and old[s][0] < first]
-        if dropped:
-            told.append("passives of the kept file that the finished tree lacks, left out: " + ", ".join(road.nodes[road.ids[s]].get("name", s) for s in dropped))
-        groups: dict[int, list[int]] = {}
-        for s, (lo, _) in old.items():
-            if s in final:
-                groups.setdefault(lo, []).append(road.ids[s])
-                starts[s] = min(lo, starts.get(s, lo))
-        road.follow([groups[lo] for lo in sorted(groups)])
-        for _, title, gear_only in stages:
-            if not gear_only:
-                road.reach({road.ids[p["id"]] for p in got[title]["plan"]["passives"]})
+        lost = {s for s, (lo, hi) in old.items() if s not in trees[tree_of(parts[0])] and lo < first and hi >= first - 1}
+        if first in (respecs or {}):
+            lost = levelling_tree.not_planned(lost, respecs[first], by_id)
+        if lost:
+            told.append("passives of the kept file that the finished tree lacks, left out: " + ", ".join(sorted(by_id.get(s, {}).get("name", s) for s in lost)))
+        passives, roads = over_time(parts, trees, {t: {p["id"]: p for p in g["plan"]["passives"]} for t, g in got.items()}, nodes, cls,
+                                    {p["id"]: p for p in (keep or {}).get("passives", []) if p["id"] not in lost}, ascended)
         for start, title, _ in stages:
             late = [i for i in got[title]["plan"]["inventory_slots"] if needs(i) > start]
             if late and len(stages) > 1:
                 told.append(f"'{title}' starts at {start}, but {len(late)} of its items need up to level {max(map(needs, late))}: until then they are mixed with the "
                             "older set, which nothing here measures. Start it at that level unless the mix is fine")
-        shown = road.levels(starts, {s: lo for s, (lo, _) in old.items()}, ascended)
         wrong = []
         with tempfile.TemporaryDirectory() as tmp:
-            on_the_road(dev, [t for _, t, gear in stages if gear], stages[-1][1], picks or {}, Path(tmp) / dev.name)
+            on_the_road(dev, {title: tree_of(part) for part in parts for _, title, gear in part if gear}, stages[-1][1], picks or {}, Path(tmp) / dev.name)
             pob.load(Path(tmp) / dev.name)
-        for start, title, gear_only in stages:
+        for road, starts, (start, title, gear_only) in roads:
             level = level_in(title) or start
             m, bad = measure(pob, road, starts, level, title)
             told.append(f"level {start} {title}{' (gear only)' if gear_only else ''}, on the planner's tree at {level}: {m['dps']:,.0f} DPS, {m['ehp']:,.0f} effective life, "
@@ -463,10 +556,12 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
     texts = attribute_texts([(s, {p["id"]: p for p in got[t]["plan"]["passives"]}) for s, t, gear in stages if not gear],
                             {p["id"]: p for p in kept.get("passives", [])})
     build = {"name": name, "ascendancy": plan.get("ascendancy"), "author": "Claude", "description": " ".join(x for x in (text, add) if x),
-             "passives": [{**p, **({"additional_text": texts[s]} if s in texts else {}), "level_interval": [shown[s], TOP]} for s, p in sorted(final.items(), key=lambda x: (shown[x[0]], x[0]))],
+             "passives": [{**p, **({"additional_text": texts[s]} if s in texts else {}), "level_interval": [lo, hi]} for s, p, lo, hi in passives],
              "skills": merge_gems(kept.get("skills", []), [(s, stage_gems(got[t])) for s, t, _ in stages], first),
              "inventory_slots": merge_items(kept.get("inventory_slots", []), [(s, got[t]["plan"]["inventory_slots"]) for s, t, _ in stages], first)}
     _, loose, _ = build_order_check.check(build, cls)
+    if cut := build_order_check.cut_off(build, cls):
+        raise BadPlan("passives that nothing joins any more after a respec: " + ", ".join(f"{name} at level {level}" for level, name, _ in cut[:5]))
     if loose:
         raise BadPlan("passives that unlock before anything joins them: " + ", ".join(str(x[1]) for x in loose[:5]))
     return build, told
@@ -479,6 +574,7 @@ def main() -> int:
     ap.add_argument("--stage", action="append", default=[], metavar="LEVEL=LOADOUT")
     ap.add_argument("--gear-only", action="append", default=[], metavar="LEVEL=LOADOUT")
     ap.add_argument("--attribute", action="append", default=[], metavar="ID=Dexterity")
+    ap.add_argument("--respec", action="append", default=[], metavar="LEVEL[=PASSIVE,PASSIVE]")
     ap.add_argument("--keep", type=Path)
     ap.add_argument("--name")
     ap.add_argument("--description")
@@ -507,8 +603,9 @@ def main() -> int:
         others = [p for p in rivals(a.out.parent, base_name(a.dev), a.out) if not a.keep or p.resolve() != a.keep.resolve()]
         if others:
             raise BadPlan("a build has one planner file. Move these out first: " + ", ".join(p.name for p in others))
-        build, told = make(a.dev, stages, name, json.loads(a.keep.read_text(encoding="utf-8")) if a.keep else None, a.description, a.add, picks, a.ascended)
-    except (BadPlan, PobError, OSError, json.JSONDecodeError) as e:
+        build, told = make(a.dev, stages, name, json.loads(a.keep.read_text(encoding="utf-8")) if a.keep else None, a.description, a.add, picks, a.ascended,
+                           levelling_tree.planned(a.respec))
+    except (BadPlan, PobError, OSError, json.JSONDecodeError, levelling_tree.BadRespec) as e:
         print(f"not written: {e}", file=sys.stderr)
         return 1
     a.out.write_text(json.dumps(build, indent=1, ensure_ascii=False), encoding="utf-8")
