@@ -48,6 +48,7 @@ import gear_search  # noqa: E402
 import juice_boss  # noqa: E402
 import make_build  # noqa: E402
 import mana_fight  # noqa: E402
+import metrics  # noqa: E402
 import obtainable  # noqa: E402
 import skill_brief  # noqa: E402
 import skill_test  # noqa: E402
@@ -692,6 +693,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         w.plan, w.now = w.best
         make_build.make(w.plan, a.out)
         w.so_far.unlink(missing_ok=True)
+        w.so_far = None   # the build itself is there now, also while a search for mana goes on
         if a.quick:
             print(weaker(began_at, w.now["dps"]), end="")
             print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes: a quick search, to compare ideas with. It is no finished build and wasn't checked.\n"
@@ -710,6 +712,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     r = build_check.check(a.out, preset=a.boss)
     print()
     build_check.show(r, False)
+    metrics.quality(dps_against_start=round(w.now["dps"] / began_at, 3) if began_at else 0, check_failures=sum(f["level"] == "fail" for f in r["findings"]))
     print(weaker(began_at, w.now["dps"]), end="")
     for line in w.notes:
         print(line)

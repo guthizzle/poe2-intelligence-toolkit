@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import metrics  # noqa: E402
 import paths  # noqa: E402
 import prices  # noqa: E402
 
@@ -69,6 +70,7 @@ def refresh(source: str | None, feed: bool) -> None:
     if meta["league"] != prices.LEAGUE:
         raise Stop(f"{capture} is from {meta['league']}, and the prices in use are {prices.LEAGUE}'s (LEAGUE_STARTS in tools/prices.py)")
     print(f"1 captured {len(rows):,} poe.ninja prices at {meta['retrieved']}: {paths.shown(capture)}")
+    metrics.count(prices=len(rows))
     then = f"The capture is saved. Fix the cause, then: python tools/prices_refresh.py --from {paths.shown(capture)}"
     try:
         built = Path(re.search(r"^wrote (.+) \(\d+ rows, \d+ pages\)$", tool("prices_build.py", str(capture)), re.M)[1])
@@ -78,6 +80,7 @@ def refresh(source: str | None, feed: bool) -> None:
                 file = Path(tmp) / "rows.tsv"
                 tool("exchange_feed.py", "rows", "--out", str(file))
                 sales = add_new(file)
+                metrics.count(exchange_rows=sales)
             print(f"3 added {sales} official exchange sale prices")
             if paths.private("app", "wombgifts", "prices.json").exists():
                 tool("wombgifts.py", "prices")  # what the Wombgifts tab counts with

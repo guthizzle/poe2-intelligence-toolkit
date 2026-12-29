@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_check  # noqa: E402
+import metrics  # noqa: E402
 import paths  # noqa: E402
 import receipt  # noqa: E402
 import sources  # noqa: E402
@@ -81,7 +82,7 @@ def main() -> int:
         print("no finished build matches: only files with a receipt beside them count", file=sys.stderr)
         return 2
     rows = []
-    with ProcessPoolExecutor(max(1, a.at_once)) as pool:
+    with ProcessPoolExecutor(max(1, a.at_once), initializer=metrics.worker) as pool:
         for job in as_completed([pool.submit(one, f) for f in files]):
             rows.append(job.result())
             print(f"{len(rows)} of {len(files)}: {rows[-1]['build']}: {rows[-1]['now']}", file=sys.stderr, flush=True)

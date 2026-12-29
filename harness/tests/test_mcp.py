@@ -101,9 +101,9 @@ class Case(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix="harness copy é ")  # a space and an accent, as a Windows user folder may have
         cls.addClassCleanup(tmp.cleanup)
         cls.root = Path(tmp.name)
-        for d in ("tools", "harness/components"):
+        for d in ("tools", "schema", "harness/components"):
             (cls.root / d).mkdir(parents=True)
-        for f in ("tools/ask.py", "tools/toolkit.py", "tools/mcp_server.py", "harness/__init__.py", "harness/core.py", "harness/registry.py",
+        for f in ("tools/ask.py", "tools/toolkit.py", "tools/metrics.py", "tools/runlog.py", "tools/paths.py", "schema/log.sql", "tools/mcp_server.py", "harness/__init__.py", "harness/core.py", "harness/registry.py",
                   "harness/components/__init__.py", "INDEX.md", ".mcp.json"):
             shutil.copy(REPO / f, cls.root / f)
         (cls.root / "harness/components/fake.py").write_text(COMPONENT, encoding="utf-8")

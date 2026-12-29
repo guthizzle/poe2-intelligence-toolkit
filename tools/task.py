@@ -249,7 +249,7 @@ def start(a) -> int:
     private_check.switch_on()
     if not os.environ.get("POE2_UPDATED"):
         print(update(), flush=True)  # then run the updated tools, not the ones already loaded here
-        return subprocess.run([sys.executable, __file__, "start", a.kind, job], env={**os.environ, "POE2_UPDATED": "1", "POE2_LOG": "0"}).returncode
+        return subprocess.run([sys.executable, __file__, "start", a.kind, job], env={**os.environ, "POE2_UPDATED": "1"}).returncode
     if old := datasets.old_tables():
         print(f"WARNING: main moved on, but this copy's game tables are from before: {', '.join(old)}. Run now: {datasets.renew()}")
     pob = prepare_pob() if a.kind == "build" else None
@@ -402,7 +402,7 @@ def unpriced(result: str, runs: list[dict]) -> str:
 def finish(a, argv: list[str]) -> int:
     if not os.environ.get("POE2_UPDATED") and toolkit.outdated(toolkit.version(force=True)):
         print(update(), flush=True)  # main moves many times a day; when nothing here can be lost, don't make the agent merge
-        return subprocess.run([sys.executable, __file__, *argv], env={**os.environ, "POE2_UPDATED": "1", "POE2_LOG": "0"}).returncode
+        return subprocess.run([sys.executable, __file__, *argv], env={**os.environ, "POE2_UPDATED": "1"}).returncode
     skipped = pairs(a.skip, "--skip")
     unknown = set(skipped) - set(STEPS)
     if unknown:
@@ -597,7 +597,7 @@ def show_in_app() -> None:
     if (paths.data_dir() / "app" / "menu.json").exists():
         with contextlib.suppress(OSError):
             subprocess.Popen([sys.executable, str(ROOT / "tools" / "database_page.py"), "--stale", "60"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True, env={**os.environ, "POE2_LOG": "0"})
+                             stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def main(argv: list[str]) -> int:

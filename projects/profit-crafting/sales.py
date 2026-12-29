@@ -137,11 +137,13 @@ def trends(path: Path) -> None:
 OLDEST = min(prices.captured(p) for p in prices.PRICES.glob("20*") if (p / "prices.tsv").exists())
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "merge":
-        merge(Path(sys.argv[2]), Path(sys.argv[3]))
-    elif len(sys.argv) == 3 and sys.argv[1] == "summary":
-        summary(Path(sys.argv[2]))
-    elif len(sys.argv) == 3 and sys.argv[1] == "trends":
-        trends(Path(sys.argv[2]))
-    else:
-        sys.exit(__doc__)
+    import toolkit
+    with toolkit.logged():
+        if len(sys.argv) == 4 and sys.argv[1] == "merge":
+            merge(Path(sys.argv[2]), Path(sys.argv[3]))
+        elif len(sys.argv) == 3 and sys.argv[1] == "summary":
+            summary(Path(sys.argv[2]))
+        elif len(sys.argv) == 3 and sys.argv[1] == "trends":
+            trends(Path(sys.argv[2]))
+        else:
+            sys.exit(__doc__)

@@ -33,6 +33,7 @@ import build_view  # noqa: E402
 import db  # noqa: E402
 import make_build  # noqa: E402
 import mana_fix  # noqa: E402
+import metrics  # noqa: E402
 import obtainable  # noqa: E402
 import prices  # noqa: E402
 import tree_weights  # noqa: E402
@@ -388,6 +389,7 @@ def main() -> int:
         print(f"no starting build could take {a.skill}: " + ("; ".join(d.why for d in failed[:3]) or "there are no saved endgame builds here, so give --donor"),
               file=sys.stderr)
         return 1
+    metrics.count(starts_tried=len(drafts), starts_failed=len(failed))
     print(report(a.skill, deep, drafts, failed, time.time() - began))
     if a.keep:
         plan, x = deep[0].plan, deep[0].plan["loadouts"][0]
