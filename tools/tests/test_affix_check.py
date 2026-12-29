@@ -55,13 +55,17 @@ class RealItems(unittest.TestCase):
         self.assertTrue(any("4 prefixes" in r for r in fails(ring)), fails(ring))
 
     def test_jewel_sockets_of_an_item_and_what_is_in_them(self):
-        tabula, sword = "Rarity: UNIQUE\nTabula Rasa\nGarment\nImplicits: 0", "Rarity: RARE\nEdge\nOrnate Longsword\nImplicits: 1\n{enchant}Bejewelled"
+        tabula, sword = "Rarity: UNIQUE\nTabula Rasa\nGarment\nSockets: J J J J J J\nImplicits: 0", "Rarity: RARE\nEdge\nOrnate Longsword\nImplicits: 1\n{enchant}Bejewelled"
         self.assertEqual([affix_check.jewel_sockets(t) for t in (tabula, sword, ITEMS["Storm Barrier"])], [6, 1, 0])
         texts = {"1": tabula, "2": sword, "3": ITEMS["Storm Barrier"], "9": "a jewel"}
         said = dict(affix_check.jewels_worn({"Body Armour": "1", "Body Armour Jewel Socket 1": "9", "Weapon 1": "2", "Weapon 1 Jewel Socket 1": "0", "Weapon 2": "3", "Weapon 2 Jewel Socket 1": "9"}, texts))
         self.assertIn("5 of its 6 jewel sockets hold no jewel", said["Body Armour"])
         self.assertIn("its jewel socket holds no jewel", said["Weapon 1"])
         self.assertIn("no jewel sockets, so the jewel", said["Weapon 2"])
+
+    @unittest.skipUnless(affix_check.unique_jewel_sockets(), "needs PoB's files: tools/pob_headless.py setup")
+    def test_the_jewel_sockets_of_a_unique_are_known_without_its_sockets_line(self):
+        self.assertEqual(affix_check.jewel_sockets("Rarity: UNIQUE\nTabula Rasa\nGarment\nImplicits: 0"), 6)
 
     def test_a_catalyst_that_no_line_counts_is_pointed_out_and_its_tags_can_be_added(self):
         ring = "Rarity: RARE\nLoop\nAmethyst Ring\nCatalyst: Flesh\nCatalystQuality: 20\nItem Level: 80\nImplicits: 1\n+10% to Chaos Resistance\n+60 to maximum Life\n+30 to Strength"
