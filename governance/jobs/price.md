@@ -7,15 +7,15 @@
 | `python tools/exchange_feed.py now "<item>"` | What currency and materials sold for (official feed) | Never rares or uniques. `check "<item>" "1.4 div"`: does it trade at that; `history`: by day; `moves`: risers |
 | `python tools/flips.py` | Exchange flips | No live offers |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Only a price labelled exact holds for particular rolls |
-| `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved and checked in a minute | No rares or exact rolls |
-| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none, and it says which. Without saved listings it guesses; about 20 of the kind start it |
-| `python tools/listings.py find "<base>" --stat dps:600`, `value`, `trends`, `turnover` | Saved listings, and an estimate from them, also browsed ones (`browsed.py show`). `turnover`: how many were gone at the next look | True matches only. Gone isn't sold |
+| `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved | No rares or exact rolls |
+| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none, and it says which. Without saved listings it guesses |
+| `python tools/listings.py find "<base>" --stat dps:600`, `value`, `trends`, `turnover` | Saved listings, and an estimate from them, also browsed ones (`browsed.py show`); how many were gone at the next look | True matches only. Gone isn't sold |
 | `python tools/asking_prices.py "<base>" --mod "<words>:<least>"`, `--craft <id>` | What listings of a base with these modifiers ask | Asks. Go by the second cheapest: the middle is too low |
 | `python tools/market_report.py mods\|tiers\|combos\|bases\|source` | Worth of modifiers, tiers, sets, bases; affix names by source | `times` needs 3 listings with and 3 without |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
-| `python tools/trade_service.py` | Books and counts every trade search, a visit in the owner's Chrome each | Off unless its owner turned visits on (`governance/trade-access.md`) |
+| `python tools/trade_service.py` | Books and counts every trade search | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in; `"desecrated: ..."` matches only that kind | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
-| `python tools/my_listings.py show\|item\|values` | What the owner has for sale and asks. `values`: every ask beside our estimate and their like sales. `show --crafts`: what they made, cost and sold for | As old as their last check. "unseen" and "check" aren't sold. Look-alikes count as one |
+| `python tools/my_listings.py show\|item\|values` | What the owner has for sale; `values`: each ask beside our estimate and their like sales; `show --crafts`: what they made, cost and sold for | As old as their last check. "unseen" and "check" aren't sold. Look-alikes count as one |
 | `python tools/sold.py show` | What the owner's rares really sold for, beside what like ones asked then | Only their own sales |
 | `python tools/money.py`, `money.py sells` | The mirror's price; hours until half of a kind sold | Not profit; not how fast others' items sell |
 | `python tools/ledger.py value` | Ranking upgrades by gain per price | Only rows with a price |
@@ -23,10 +23,10 @@
 ## Rules
 
 - Saved listings first (owner: market lookups must use far fewer requests). A new search only when it was
-  asked for and changes a decision, and only through the service: at most 200 requests in 6 hours for everyone (or the owner's own number).
+  asked for and changes a decision, and only through the service: at most 200 requests in 6 hours for everyone.
 - **Never** open a trade search page or call the trade site any other way, or test a link.
   If visits are off or stopped, no search runs: say so.
-- Use the newest price and say when it was taken. An average is context only. Pass on "old" warnings.
+- Use the newest price, with its date. An average is context only. Pass on "old" warnings.
 - Quote a valuation with its confidence and sample size. A listing that disappeared is never "sold".
 - Never quote an any-roll price where the roll matters: say the price is unknown and give the value per roll.
 - Links: always from `trade_link.py`, with the mods the build needs and their minimum rolls. For a unique, ask for good
@@ -38,16 +38,16 @@
   estimate with a range, and what each factor rests on.
 - **A cheap item can be worth buying for one line** (owner, 2026-12-25): crafters buy a ring, amulet or belt with a near-perfect roll of the
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
-  is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search; `market_report.py tiers "<ring>" "<line>"` shows what such lines ask.
+  is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search; what such lines ask: `market_report.py tiers`.
 - **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Decide, and say why.
 - **MIRROR TIER** (weapons only): people pay a mirror for a copy, so it is worth more than one. "NO PRICE, ONLY A MINIMUM": rings and boots asked 5 times it.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
   calculation or a library id. `sold.py show` puts the change beside the sale.
 - "TOO ROUGH TO LIST BY": get the one search it prints (about 7 requests) through the trade service first. A sweep of the market
   leaves 30 of the requests for this.
-- After a search: `listings.py add`. An item somebody read off the page: `listings.py seen`.
-- It is what similar ones ask. "To sell quickly" rests on the owner's sales and on what stood unsold for a day (margins per
-  modifier: `price_error.py`). List there to sell within hours. It leans low.
+- After a search: `listings.py add`; an item read off the page: `listings.py seen`.
+- It is what similar ones ask. "To sell quickly" rests on the owner's sales and what stood unsold for a day (`price_error.py`):
+  list there to sell within hours. It leans low.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Otherwise add its copied
   text with the price and time. Never add one because its listing vanished.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
@@ -59,7 +59,6 @@
 - An item that can still be crafted doesn't match a finished one, and a sanctified or corrupted one can't be improved.
 - **Whole numbers only** (owner, 2026-12-28): the game takes no "2.5 divine". Give what lies between two divine prices in chaos or exalted.
 - Under three true matches: start near the top of the range, with steps down. Never cut hard on a guess.
-- Give each price with its matches and how sure it is.
 
 ## After every read of the owner's own listings
 
