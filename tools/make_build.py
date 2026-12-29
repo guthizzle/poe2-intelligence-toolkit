@@ -129,7 +129,7 @@ def _graphs(cls: str, ascendancy: str | None, nodes: dict | None = None, seconds
     for other in starts - {start}:  # another class's start is no way through
         main.pop(other, None)
     main = {i: links & main.keys() for i, links in main.items()}
-    own = {i for i, n in nodes.items() if isinstance(n, dict) and ascendancy and n.get("ascendancyName") == ascendancy and not n.get("isOnlyImage")}
+    own = tree_path.ascendancy_nodes(nodes, ascendancy).keys()
     asc: dict[int, set[int]] = {i: set() for i in own}
     for i in own:
         for c in tree_path._vals(nodes[i].get("connections")):
@@ -185,7 +185,7 @@ def rewards(level: int) -> list[int | str]:
 def join(nodes: dict, wanted: list, cls: str, ascendancy: str | None, warnings: list[str]) -> tuple[list[int], set[int], dict[int, int]]:
     """(every passive to allocate, the attribute passives among them, {a passive that offers a choice: PoB's id of the pick})."""
     said = {str(w).strip().lower() for w in wanted}
-    seconds = frozenset(i for i, n in nodes.items() if ascendancy and isinstance(n, dict) and n.get("ascendancyName") == ascendancy and tree_path.second_starts(nodes, {i})
+    seconds = frozenset(i for i, n in tree_path.ascendancy_nodes(nodes, ascendancy).items() if tree_path.second_starts(nodes, {i})
                         and said & {str(i), str(n.get("name", "")).lower()})
     main, start, asc, asc_start = graphs(nodes, cls, ascendancy, seconds)
     have, have_asc = {start}, {asc_start} if asc_start else set()
@@ -193,7 +193,7 @@ def join(nodes: dict, wanted: list, cls: str, ascendancy: str | None, warnings: 
     names: dict[str, set[int]] = {}
     picks: dict[tuple[int, str], int] = {}
     for i in [*main, *asc, *rewards]:
-        names.setdefault(str(tree_path.view(nodes[i]).get("name", "")).lower(), set()).add(i)
+        names.setdefault(str(tree_path.view(nodes[i], cls, ascendancy or "").get("name", "")).lower(), set()).add(i)
         if nodes[i].get("isMultipleChoiceVariant"):
             for effect, name in options(nodes[i]).items():
                 for said in {name.lower(), name.split(':')[0].lower()}:
@@ -449,7 +449,7 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
     plan = full(plan, warnings)
     tree = tree_data()
     cls, asc_number, asc = who(tree, plan.get("class", ""), plan.get("ascendancy"))
-    tree_path.CLASS = cls["name"]
+    tree_path.seen_as(cls["name"], asc["name"] if asc else "")
     loadouts = plan.get("loadouts")
     if not loadouts:
         raise BadPlan("a plan needs at least one loadout")
@@ -571,6 +571,7 @@ def plan_of(build: Path, loadout: str | None = None) -> dict:
     items = {i.get("id"): item_text_of(i) for i in root.iterfind("Items/Item")}
     asc = root.find("Build").get("ascendClassName")
     plan = {"class": root.find("Build").get("className"), "ascendancy": None if asc in (None, "None") else asc, "loadouts": []}
+    tree_path.seen_as(plan["class"], plan["ascendancy"])
 
     def titled(path: str, title: str) -> ET.Element:
         sets = root.findall(path)
@@ -657,6 +658,7 @@ def shorten(plan: dict) -> dict:
     rest follow from. full() of it gives the same passives, gems, items and settings."""
     cls, asc = plan["class"], plan.get("ascendancy")
     nodes, out, before = tree_data()["nodes"], [], []
+    tree_path.seen_as(cls, asc)
 
     def size(x) -> int:
         return len(json.dumps(x))
@@ -680,7 +682,7 @@ def shorten(plan: dict) -> dict:
                     at += step
             step //= 2
         for n, i in enumerate(named):
-            name = nodes[i]["name"] if isinstance(i, int) else None
+            name = tree_path.view(nodes[i])["name"] if isinstance(i, int) else None
             if name and nodes[i].get("isNotable") and same(renamed := [*named[:n], name, *named[n + 1:]]):
                 named = renamed
         return named
@@ -758,11 +760,11 @@ def missing(pob: Pob, x: dict) -> list[str]:
 
 def ascendancy_costs(x: dict, cls: str, ascendancy: str) -> str:
     """What each ascendancy passive this loadout names costs, with the way to it, in the order they are named."""
-    nodes, had, out = tree_data()["nodes"], 0, []
+    nodes, had, out = tree_path.ascendancy_nodes(tree_data()["nodes"], ascendancy), 0, []
     names = [w for w in x.get("passives", [])]
     for n, name in enumerate(names, 1):
-        taken = join(nodes, names[:n], cls, ascendancy, [])[0]
-        spent = sum(nodes[i].get("ascendancyName") == ascendancy and not nodes[i].get("isAscendancyStart") and not nodes[i].get("isMultipleChoiceOption") for i in taken)
+        taken = join(tree_data()["nodes"], names[:n], cls, ascendancy, [])[0]
+        spent = sum(i in nodes and not nodes[i].get("isAscendancyStart") and not nodes[i].get("isMultipleChoiceOption") for i in taken)
         if spent > had:
             out.append(f"{nodes[name]['name'] if isinstance(name, int) else name} {spent - had}")
             had = spent

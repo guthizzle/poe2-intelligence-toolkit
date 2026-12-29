@@ -117,7 +117,7 @@ def with_loadout(plan: dict, **changes) -> dict:
 # --- ascendancies ------------------------------------------------------------
 def routes(nodes: dict, asc: str) -> dict[int, list[int]]:
     """Each notable of an ascendancy -> the passives on the way to it, itself last."""
-    mine = {i for i, n in nodes.items() if isinstance(n, dict) and n.get("ascendancyName") == asc}
+    mine = tree_path.ascendancy_nodes(nodes, asc)
     near: dict[int, set[int]] = {i: set() for i in mine}
     for i in mine:
         for c in nodes[i].get("connections", {}).values():
@@ -393,25 +393,26 @@ class Work:
     def ascendancy(self, share: float) -> str:
         """The ascendancy's passives again, on the tree as it is now."""
         nodes, x, asc = make_build.tree_data()["nodes"], self.plan["loadouts"][0], self.plan["ascendancy"]
+        mine = tree_path.ascendancy_nodes(nodes, asc)
         if not asc:
             return "none chosen"
-        if "" in self.aims.trees() or any(self.aims.names_passive(i, "\n".join([str(nodes[i].get("name")), *tree_path.stats(nodes[i])]))
-                                            for i in x["passives"] if isinstance(i, int) and nodes[i].get("ascendancyName") == asc):
+        if "" in self.aims.trees() or any(self.aims.names_passive(i, "\n".join([str(tree_path.view(nodes[i]).get("name")), *tree_path.stats(nodes[i])]))
+                                            for i in x["passives"] if isinstance(i, int) and i in mine):
             return "kept yours"
         gifts = rewarded(x["passives"], level_in(self.title))
         named = [i for i in x["passives"] if not isinstance(i, int) and i not in gifts]  # a passive that offers a choice, by the choice's name
-        drop = [i for i in x["passives"] if isinstance(i, int) and nodes[i].get("ascendancyName") == asc and not nodes[i].get("isAscendancyStart")]
+        drop = [i for i in x["passives"] if isinstance(i, int) and i in mine and not nodes[i].get("isAscendancyStart")]
         if named:
             return "kept, because one of them is a choice you made"
         pob, f = self.crew.pobs[0], self.file()
         make_build.make(self.plan, f)
         pob.load(f)
         have, m = ascend(pob, routes(nodes, asc), self.numbers(pob), self.score, drop)
-        gone = {str(nodes[i]["name"]) for i in set(drop) - set(have)}
+        gone = {str(tree_path.view(nodes[i])["name"]) for i in set(drop) - set(have)}
         plan = with_loadout(self.plan, passives=[*(i for i in x["passives"] if i not in drop), *have], skills=[g for g in x["skills"] if g.get("from") not in gone])
         if set(have) == set(drop) or not self.take(plan, self.measure([plan])[0]):
             return "as it was"
-        return "now " + ", ".join(nodes[i]["name"] for i in have if nodes[i].get("isNotable"))
+        return "now " + ", ".join(tree_path.view(nodes[i])["name"] for i in have if nodes[i].get("isNotable"))
 
     def settings(self, share: float) -> str:
         """Turn off what nothing in the build supplies any more, such as Power Charges after their source went: their damage isn't there."""

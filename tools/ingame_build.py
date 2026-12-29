@@ -512,7 +512,8 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
         plan = got[stages[-1][1]]["plan"]
         final = {p["id"]: p for p in plan["passives"]}
         cls = next((c for c in build_order_check.CLASS_OF if str(plan.get("ascendancy", "")).startswith(c)), None) or pob.load(dev)["context"]["class"]
-        by_id = {n["stringId"]: {"id": i, "name": n.get("name", str(i)), "big": tree_path.kind(n) in ("notable", "keystone")} for i, n in nodes.items() if isinstance(n, dict) and n.get("stringId")}
+        tree_path.seen_as(cls, plan.get("ascendancy") or "")
+        by_id = {n["stringId"]: {"id": i, "name": tree_path.view(n).get("name", str(i)), "big": tree_path.kind(n) in ("notable", "keystone")} for i, n in nodes.items() if isinstance(n, dict) and n.get("stringId")}
         trees = {title: {p["id"] for p in got[title]["plan"]["passives"]} for _, title, gear in stages if not gear}
         parts, given_back = parts_of(stages, trees, respecs or {}, by_id, keep is not None)
         told += given_back

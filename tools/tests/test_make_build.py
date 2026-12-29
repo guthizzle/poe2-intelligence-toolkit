@@ -49,6 +49,13 @@ class Joining(unittest.TestCase):
             with self.assertRaisesRegex(mb.BadPlan, "can take"):
                 join(wanted)
 
+    def test_an_alternate_ascendancy_takes_shared_passives_and_its_own_by_name(self):
+        taken, *_ = join("Umbral Well", "Eternal Life", cls="Witch", ascendancy="Abyssal Lich")
+        self.assertLessEqual({26085, 28431, 23710}, set(taken))
+        with self.assertRaisesRegex(mb.BadPlan, "can take"):
+            join("Necromantic Conduit", cls="Witch", ascendancy="Abyssal Lich")
+        self.assertIn(26085, join("Necromantic Conduit", cls="Witch", ascendancy="Lich")[0])
+
     def test_attributes_by_number_and_by_id(self):
         self.assertEqual(mb.attribute_picks({"str": 1, "dex": [3]}, {1, 2, 3, 4}, "int"), {"str": [1], "dex": [3], "int": [2, 4]})
         for wrong in ({"str": 5}, {"str": [9]}, {"str": [1], "dex": [1]}, {"luck": 1}):
