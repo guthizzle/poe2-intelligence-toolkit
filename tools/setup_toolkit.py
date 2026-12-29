@@ -136,6 +136,15 @@ def unpack_tables() -> bool:
     return True
 
 
+def add_own_damage() -> None:
+    """Saved tables from before 2026-12-29 lack the fire, cold, lightning and chaos damage bases have of their own."""
+    import datasets
+    file = datasets.DATA / "item-bases" / "bases.jsonl"
+    if file.exists() and not datasets.in_git(file.parent) and '"own_physical_max"' not in file.read_text(encoding="utf-8"):
+        run("pob_items_capture.py", "--base-damage")
+        print("added   bases' own elemental damage")
+
+
 def save_tables() -> None:
     """Pack the tables here into the private folder. The one before is kept beside it."""
     saved, files = paths.private("tables.tar.gz"), own_tables()
@@ -231,6 +240,7 @@ def main() -> int:
             unpack_tables()
         make_private()
         failed = build(a.rebuild)
+        add_own_damage()
         first_prices()
         run("records.py", "sync")
         if a.engine:
