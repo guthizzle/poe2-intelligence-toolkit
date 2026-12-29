@@ -7,8 +7,8 @@ game_version: 1.0.0c
 confidence: likely
 status: current
 sources: [S-0246]
-updated: 2026-12-23
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+updated: 2026-12-29
+reviewed: pending
 ---
 
 ## In short
@@ -44,19 +44,25 @@ and proves the result in PoB; `stages` does it for every stage at once. Every ru
    outranks a measurement, so trees don't drift toward the meta.
 4. **Rank.** Score per point = the summed estimate of the target and its
    travel nodes, plus 0.3 x eHP, divided by the points it costs.
-5. **Optimise.** (`tools/tree_search.py`, rebuilt 2026-12-23.)
-   - Idle passives go first, and travel takes the shortest route.
-   - Then it gives back 3 to 18 points of the weakest branches at a time,
-     reroutes, and grows again from the best-ranked candidates.
+5. **Optimise.** (`tools/tree_search.py`, rebuilt 2026-12-23 and 2026-12-29.)
+   - **Whole trees, not next steps.** PoB measures what every passive does
+     alone. `tools/tree_rough.py` then compares about 5,000 whole trees a second
+     on those numbers, PoB judges the best few, and the winner is measured anew
+     until nothing better comes out. So a cluster behind a long way counts with
+     its way, and small passives count only for what they add to the whole.
+   - Accuracy, critical chance, critical damage, speed and the rest of the
+     damage add up apart and then multiply. That is how passives that only pay
+     together (critical chance and critical damage) find each other.
+   - Then it gives back the weakest 3 to 12 points and grows again, and tries
+     whole clusters, one or two at a time, paid for with the weakest branches.
    - It keeps a change only if PoB says the score rose. Losing resistance,
      chaos resistance, Spirit, gear requirements or mana costs score, and so
      does going under 90% of the effective life (`--life-floor`).
+   - New attribute passives first fill what gear and gems need, then give the
+     attribute worth most to the build.
    - Oracle-only passives are never offered. Passives PoB can't judge stay
      and are listed; `--value "Curse Duration=0.2"` gives such an effect a
      worth, `--bolts` counts extra crossbow bolts.
-   - First, and whenever that stalls, it takes a wide look (`tools/tree_rough.py`): PoB
-     measures every passive alone, thousands of whole trees are compared by
-     adding those effects up, and PoB judges the best few.
    - A passive that lets the worn weapons be held (Giant's Blood) stays.
    - The result is written to a copy and loaded again. It is refused if PoB
      drops a passive or shows less.
@@ -77,6 +83,15 @@ What the search gains, PoB results on 1.0.0c with four cores [S-0246]:
 
 The two "wide look first" rows came in with pull request 235 (23 December) and have no raw note: unverified. The toad tree it is compared with came from another thread's own search and
 was then improved by the owner. Without the wide look the search ended at 23.8M.
+
+The rebuild of 2026-12-29 against the version before it, the same build, points and time on four cores (measured by the
+session that wrote it, no raw note: unverified). Score is % DPS plus the weighted % of effective life:
+
+| Build | Time each | Old score | New score |
+|---|---|---|---|
+| Two-hander levelling build, level 62, 80 points, from nothing | 1.5 to 2 min | 16.4 | 68.5 |
+| Two-hander endgame draft, level 100, 122 points, its own tree | 1.5 min | 6.5 | 8.8 |
+| Cyclone Gemling, level 95, 118 points, its own tree | 1.5 min | 4.7 | 8.1 |
 
 ## Interactions
 
@@ -101,6 +116,9 @@ was then improved by the owner. Without the wide look the search ended at 23.8M.
   will happily drop them: the banner bomber result "+155% DPS" is that
   trap. Check every dropped node against the job map before proposing it.
   [S-0246]
+- **Mind Over Matter** reads as a big gain in effective life. PoB doesn't show
+  that every hit then drains the mana skills are paid with. Ban it
+  (`--ban "Mind Over Matter"`) in a build that casts for mana in a fight.
 - **Defence trades.** With eHP weighted 0.3, the first version bought DPS
   with eHP: Titan lost 19.6% and the banner bomber 11.2%. Now 10% is the
   most it may cost; `--life-floor 1` allows none. [S-0246]

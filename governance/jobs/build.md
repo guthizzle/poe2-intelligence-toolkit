@@ -14,8 +14,8 @@
 | `python tools/upgrades.py <build.xml> --loadout "<name>"` | What to improve next, priced; `--budget 20` | Same limits; no gems or passives |
 | `python tools/try_out.py <build.xml> --loadout "<name>" "gem: A > B" "item: Belt = Headhunter" ...` | Ideas side by side | Not if a support works |
 | `--average <rule.py>` on `search`, gear, tree and `try_out.py` (`fight_average.py`) | **Damage that builds up or has gaps**: ranks by the fight, not the peak | The rule is your model: say so |
-| `python tools/tree_weights.py optimise <build.xml> --loadout "<name>"` | The best tree, from its own or `--from-nothing` (`--points`), in `--minutes 2` to 4 | Keeps resistances, Spirit, gear needs, mana, 90% of life. Read its "kept" and "given back" lines: PoB doesn't count all. `--value` for what it leaves out, `--bolts` for crossbows, `--on` for settings |
-| `python tools/tree_weights.py stages <build.xml>` | All stages' trees, only adding | Same limits. Keeps each stage's gear |
+| `python tools/tree_weights.py optimise <build.xml> --loadout "<name>"` | The best tree, from its own or `--from-nothing` (`--points`), in `--minutes 1.5`; it stops sooner when nothing helps | Keeps resistances, Spirit, gear needs, mana, 90% of life. Read its "kept" and "given back" lines: PoB doesn't count all. `--value` for what it leaves out, `--bolts` for crossbows, `--on` for settings, `--ban "Mind Over Matter"` when the build pays with mana, `--also move=1` when speed, area, stun or another number counts too (its "Also" line shows them all) |
+| `python tools/tree_weights.py stages <build.xml>` | All stages' trees, only adding. `--best-at` a middle stage, `--from-nothing`, `--points 13,26,...`, `--free-res` for a campaign | Same limits. Keeps each stage's gear |
 | `python tools/tree_weights.py supports <build.xml> --loadout "<name>"` | Every support, every slot | One swap at a time, one target. Judge the old one first |
 | `python tools/tree_path.py node\|swap\|list` | Cost in points | Not its worth |
 | `python tools/build_numbers.py why\|slots\|compare <build.xml>` | A number's sources; what each item adds | PoB only |

@@ -44,11 +44,12 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | Tool | What it does | When to use it | Command |
 |---|---|---|---|
 | [pob_headless.py](pob_headless.py) | Runs PoB headless: loads builds and swaps gear or supports fast. | Scoring or testing any build. | `python tools/pob_headless.py setup` |
+| [pob/tree_rough.lua](pob/tree_rough.lua) | Tries whole passive trees on plain numbers, without PoB. | Not run directly. | (started by tree_rough.py) |
 | [pob/server.lua](pob/server.lua) | The headless PoB server that pob_headless.py starts. | Not run directly. | (started by pob_headless.py) |
 | [mana_fix.py](mana_fix.py) | Makes a loadout sustain its main skill's mana with gear, flasks and jewels. | A loadout runs out of mana. | `python tools/mana_fix.py <build.xml> --loadout "<name>"` |
 | [tree_path.py](tree_path.py) | Reads a build's tree and prices tree changes in points. | Before suggesting a tree change. | `python tools/tree_path.py node <name>` |
 | [tree_search.py](tree_search.py) | The passive tree search behind `tree_weights.py optimise` and `stages`: budget, limits, scoring, and the proof in PoB. | Only when changing the search. | used by `tree_weights.py` |
-| [tree_rough.py](tree_rough.py) | Tries thousands of whole trees on added-up effects, for the wide look in `tree_search.py`. | Only when changing the search. | used by `tree_search.py` |
+| [tree_rough.py](tree_rough.py) | Compares thousands of whole trees a second on added-up effects, for the wide look in `tree_search.py`; `pob/tree_rough.lua` does the trying. | Only when changing the search. | used by `tree_search.py` |
 | [build_numbers.py](build_numbers.py) | Lists every source of a build's number and checks that they add up, shows what each worn item adds, and puts builds or loadouts side by side with every setting, item and passive that differs. Needs the PoB engine. | "Why is it that high?", "which item matters?", "what is different?" | `python tools/build_numbers.py why build.xml "life"` |
 | [build_settings.py](build_settings.py) | Lists PoB's settings in a build, changes them in a copy, and lists lines PoB can't read. | A ticked condition or enemy setting has to change; numbers look too low. | `python tools/build_settings.py list\|set\|unread <build>` |
 | [characters.py](characters.py) | Lists the player's own characters from their poe.ninja profile and keeps any of them, with gear, gems and passives, as a build file in the private folder. | A question about a character the player really has. | `python tools/characters.py list\|open\|save\|show` |
