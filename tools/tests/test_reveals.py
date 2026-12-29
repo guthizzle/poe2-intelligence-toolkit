@@ -47,6 +47,7 @@ class Private(unittest.TestCase):
         patch = mock.patch.dict(os.environ, {"POE2_DATA_DIR": self.tmp.name})
         patch.start()
         self.addCleanup(patch.stop)
+        self.addCleanup(records.forget)
 
 
 class Looking(unittest.TestCase):

@@ -48,7 +48,7 @@ SIGN_ROWS = 9
 LOOK = (370, -60, 1130, 620)          # the window and, right of it, the item's tooltip; the second number is counted from the title
 OPTIONS = (370, 291, 520, 243)        # three options of equal height; counted from the title
 TIP = (900, -60)                      # the tooltip starts right of here
-ALIKE = 0.8                           # the same title compares at 0.99, everything else seen so far under 0.53
+ALIKE = 0.8                           # the same title compares at 0.99, everything else seen so far under 0.6
 # The brightness of the title at that size, two hexadecimal digits a point. A shape to compare with, not a picture.
 SIGN = bytes.fromhex(
     "0c120b0f22443631295f7a4b3f605e591b2d513b0a2d483b1f4c552544355040474138221958442146572f194f4e2c3a192b3a2c494b5882566d72584f75463e39273e54361a3b59"
