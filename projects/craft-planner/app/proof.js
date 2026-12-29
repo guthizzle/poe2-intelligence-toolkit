@@ -66,6 +66,25 @@ function study(P, g, base, { price = () => 0, basePrice = 0, sells = null, runs 
   return { more(ms = 30) { const until = Date.now() + ms; do one(); while (n < runs && Date.now() < until); return n >= runs; }, get share() { return n / runs; }, result }; }
 const within = (p, share) => p >= 1 ? 1 : Math.ceil(Math.log(1 - share) / Math.log(1 - p)); // tries until that share of people has hit
 
-return { aim, pool, study, reveal, within, worth, dice };
+/* What an item of a craft lists for: item => { div, guess, row }, nothing for one no price fits, and nothing at all when the craft has no prices that can be read.
+   c: the craft of the list, for its price table. By its lines where the walkthrough has `sells`: each [{ if, row, price }] a condition, the start of a row of the table and a
+   pattern for the price in it; a changed table so never gives a wrong sum. Else by its damage or defence. In the top quarter of a row the price leans towards the
+   next one, so that 599 isn't priced like 550. guess: the table says so, or it stands between two rows. row: the row's words, or its lower edge. */
+const listAt = c => c?.prices ? c.prices.head.findIndex(h => /list at/i.test(h)) : -1;
+function byLines(c, g, cost) { const at = listAt(c); if (!g.sells || at < 0) return null;
+  const l = g.sells.map(s => { const row = c.prices.rows.find(r => r[0].startsWith(s.row)), m = new RegExp((s.price || "([\\d.]+)") + "\\s*(chaos|div)?").exec(row?.[at] || ""); return m && { if: s.if, row: row[0], div: +m[1] * (m[2] === "chaos" ? cost("Chaos Orb") || 0 : 1) }; });
+  return l.every(Boolean) ? item => l.find(s => S.holds(item, s.if)) : null; }
+/* By damage or defence: the walkthrough's own table, or the craft's: [[least, div, guess]], best first, and floor: [div, guess] for what is under all of them. */
+function table(c, g, cost) { if (g.worth) return g.worth; const at = listAt(c); if (at < 0) return [];
+  const read_ = r => { const m = /([\d.]+) (div|chaos)/.exec(r[at] || ""), d = m && +m[1] * (m[2] === "chaos" ? cost("Chaos Orb") || 0 : 1); return d > 0 ? [d, /guess/i.test(r[at])] : null; }, low = c.prices.rows.find(r => /^(below|under) /i.test(r[0]));
+  const l = c.prices.rows.filter(r => r !== low).map(r => [+(/^\D{0,12}?([\d,]{3,6})\b/.exec(r[0])?.[1] || "").replace(/,/g, ""), ...(read_(r) || [0])]).filter(([a, b]) => a >= 300 && b > 0); if (l.length + !!low !== c.prices.rows.length && l.length < 3) return [];
+  l.sort((a, b) => b[0] - a[0]); l.floor = low && read_(low); return l; }
+function asks(c, g, cost) { const by = byLines(c, g, cost); if (by) return item => { const x = by(item); return x?.div ? { div: x.div, guess: false, row: x.row } : null; };
+  const all = table(c, g, cost); if (!all.length && !g.values?.length) return null;
+  return item => { const own = g.values?.find(x => S.holds(item, x.if)), t = own?.worth || all, v = S.damage(item, own?.ele) ?? S.defence(item)[0]?.[1]; if (!t.length || v == null) return null;
+    const rows = [...t, ...(t.floor ? [[0, ...t.floor]] : [])], i = rows.findIndex(([a]) => v >= a); if (i < 0) return null; const [low, d, unsure] = rows[i], [top, more] = rows[i - 1] || [], wide = Math.min(top - low, ...(rows[i - 2] ? [rows[i - 2][0] - top] : [])) / 4, lean = top && more > d ? Math.max(0, 1 - (top - v) / wide) : 0;
+    return { div: d + (more - d || 0) * lean, guess: !!unsure || lean > 0, row: (own ? "special " : "") + low }; }; }
+
+return { aim, pool, study, reveal, within, worth, dice, asks, table };
 })();
 if (typeof module !== "undefined") module.exports = Proof;

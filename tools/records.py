@@ -180,6 +180,7 @@ KINDS: dict[str, Kind] = {
     "sales": Kind("sale", ("prices/*/trade.*tsv",), same("time", "status", "listed", "sample", "league", "note", key="thing", asks="price", source="origin"),
                   ("time", "key", "status", "asks", "sample", "source")),
     "own-marks": Kind("own_mark", ("prices/own.*tsv",), same("time", "ask", "note", key="thing", id="listing_id"), ("time", "key", "ask", "id")),
+    "craft-said": Kind("craft_said", ("crafting/said*.jsonl",), same("id", "at", "craft", "base", "row", list="list_div"), ("id", "at")),
     "listings": Kind("listing_seen", ("prices/*/listings.*tsv",), same("time", "state", "search", "price", "base", "stats", "mods", "league", id="listing_id",
                                                                        listed="listed_at", ilvl="item_level", source="origin"), ("time", "id", "search")),
     "meta": Kind("meta_search", ("raw/*poeninja*-meta.jsonl", "raw/*poeninja*-tree.jsonl", "raw/*poeninja-meta.jsonl", "raw/*poeninja-tree.jsonl"),

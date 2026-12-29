@@ -47,7 +47,8 @@
    "old_price": {"title": "Older daily prices", "name": "thing", "sub": "time", "value": "divine", "newest": "time", "show": ["thing", "divine", "traded", "time", "league"]},
    "sale": {"title": "Sales and asks", "name": "thing", "sub": "time", "value": "price", "newest": "time", "show": ["thing", "price", "status", "listed", "time", "origin"]},
    "listing_seen": {"title": "Listings seen", "name": "base", "sub": "mods", "value": "price", "newest": "time", "show": ["base", "price", "state", "item_level", "mods", "time", "search"]},
-   "own_mark": {"title": "Your own asks", "name": "thing", "or": "listing_id", "sub": "note", "value": "ask", "newest": "time", "show": ["thing", "ask", "time", "note"]}}},
+   "own_mark": {"title": "Your own asks", "name": "thing", "or": "listing_id", "sub": "note", "value": "ask", "newest": "time", "show": ["thing", "ask", "time", "note"]},
+   "craft_said": {"title": "What crafts said an item lists for", "name": "base", "sub": "craft", "value": "list_div", "newest": "at", "show": ["base", "craft", "row", "list_div", "at"]}}},
   {"name": "Ladder", "tables": {
    "meta_count": {"title": "Ladder use", "name": "name", "sub": "ascendancy", "value": "characters", "newest": "taken_at",
     "join": "left join meta_search s on s.id = t.search_id collate nocase", "add": {"ascendancy": "s.ascendancy", "skill": "s.skill", "of": "s.characters", "taken_at": "s.taken_at", "league": "s.league"}, "show": ["name", "kind", "characters", "of", "ascendancy", "skill", "taken_at"]},
