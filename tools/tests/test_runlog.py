@@ -181,6 +181,17 @@ class Use(Case):
                 runlog.write({"kind": "run", "at": n, "s": 1, "tool": "x.py", "args": "", "exit": 0})
         self.assertEqual(len(runlog.rows(job)), 3)
 
+    def test_the_last_rows_of_a_job_reach_the_private_folder_once_the_next_job_goes_on(self):
+        row = {"kind": "run", "at": 1, "s": 1, "tool": "x.py", "args": "", "exit": 0}
+        runlog.write(row, "one")
+        os.utime(runlog.LOCAL / "one.copied", (1, 1))
+        with mock.patch.object(runlog.time, "time", return_value=2):   # too soon after the last copy
+            runlog.write(row, "one")
+        there = runlog.paths.private("logs", "one.sqlite")
+        self.assertEqual(len(runlog.unpacked(there.read_bytes())), 1)
+        runlog.write(row, "two")
+        self.assertEqual(len(runlog.unpacked(there.read_bytes())), 2)
+
     def test_a_tool_that_crashed_or_was_never_run_needs_a_gap_or_a_reason(self):
         job = self.job()
         for tool, args, crash in (("mana_fix.py", "x.xml", "KeyError: 'y'"), ("tree_weights.py", "optimise --help", ""),

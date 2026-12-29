@@ -144,6 +144,65 @@ CREATE TABLE "map_run" (
 );
 CREATE INDEX "map_run_id" ON "map_run" ("id" COLLATE NOCASE);
 
+-- Blind picks (tools/blind_pick.py): versions judged without knowing who made each. State waiting, picked (by a judge) or settled (by the numbers alone).
+-- `pick` is a label, start (the build as it was) or none. `blind` is 0 when the judge knew something about the makers: `knew` says what.
+CREATE TABLE "blind_pick" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "job" TEXT,
+  "loadout" TEXT,
+  "life_goal" REAL,
+  "state" TEXT,
+  "pick" TEXT,
+  "why" TEXT,
+  "sure" TEXT,
+  "knew" TEXT,
+  "blind" INTEGER,
+  "picked_at" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- Each version of a round. `source` is the tool and its version that made it, empty until the pick is made.
+CREATE TABLE "blind_version" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "pick_id" TEXT,
+  "label" TEXT,
+  "source" TEXT,
+  "picked" INTEGER,
+  "passives" INTEGER
+);
+CREATE INDEX "blind_version_pick_id" ON "blind_version" ("pick_id" COLLATE NOCASE);
+CREATE INDEX "blind_version_save" ON "blind_version" ("save", "line");
+
+-- What was measured about a version: damage in each situation, life, speed, each skill.
+CREATE TABLE "blind_number" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "pick_id" TEXT,
+  "label" TEXT,
+  "name" TEXT,
+  "value" REAL
+);
+CREATE INDEX "blind_number_pick_id" ON "blind_number" ("pick_id" COLLATE NOCASE);
+CREATE INDEX "blind_number_save" ON "blind_number" ("save", "line");
+
+-- Faults of a version, found by the tool itself (by = pack) or by the judge.
+CREATE TABLE "blind_fault" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "pick_id" TEXT,
+  "label" TEXT,
+  "kind" TEXT,
+  "text" TEXT,
+  "by" TEXT
+);
+CREATE INDEX "blind_fault_pick_id" ON "blind_fault" ("pick_id" COLLATE NOCASE);
+CREATE INDEX "blind_fault_save" ON "blind_fault" ("save", "line");
+
 -- Hideout decorations the owner has: status owned, in use, gone, or unread where a name couldn't be read. The newest row of a decoration counts.
 CREATE TABLE "decoration_owned" (
   "save" TEXT NOT NULL,

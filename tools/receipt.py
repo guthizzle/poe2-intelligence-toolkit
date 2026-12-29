@@ -66,7 +66,11 @@ def save(path: Path, body: dict) -> dict:
 
 def read(path: Path) -> dict:
     """A receipt's content. ValueError says what is wrong with it."""
-    body = json.loads(path.read_text(encoding="utf-8"))
+    return parse(path.read_text(encoding="utf-8"))
+
+
+def parse(text: str) -> dict:
+    body = json.loads(text)
     if not isinstance(body, dict) or body.get("format") != FORMAT:
         raise ValueError("it is in another format")
     if body.get("id") != seal(body):

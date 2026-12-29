@@ -36,6 +36,7 @@ Not searched: item modifiers (tools/mods.py), prices (tools/prices.py), rare lis
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import sqlite3
@@ -144,11 +145,11 @@ def ledger_files(name: str) -> list[Path]:
 
 def jsonl(rel: str, files: list[Path] | None = None):
     n = 0
-    for part in paths.parts(ROOT / rel) if files is None else files:  # a private ledger is one file per session that added to it
-        with open(part, encoding="utf-8") as f:
-            for n, line in enumerate(f, n + 1):
-                if line.strip():
-                    yield n, json.loads(line)
+    # A private ledger is one file per session that added to it, so hundreds: read side by side, since a shared folder answers slowly.
+    for text in paths.read_all(paths.parts(ROOT / rel) if files is None else files):
+        for n, line in enumerate(io.StringIO(text), n + 1):
+            if line.strip():
+                yield n, json.loads(line)
 
 
 def dataset_version(name: str) -> str:

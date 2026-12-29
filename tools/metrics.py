@@ -349,6 +349,7 @@ def _con():
     import runlog
 
     runlog.copy(runlog.job_name(), force=True)
+    runlog.copy_rest(runlog.job_name())
     records.connect("runs")
     con = sqlite3.connect(records._place())   # of its own, because the views below would stand in the way of saving
     # Reports leave out this very command, which hasn't ended yet.

@@ -85,9 +85,9 @@ fails when private data is about to go into Git (`tools/private_check.py`, decis
 - **Path of Building** is pinned in `vendor/pob-poe2.lock` (`python tools/pob_sync.py`). Its files are huge: search for the name and
   read that block. Facts from it land raw as `pob-data` with the commit. Datasets in `data/` are built by tools, not by hand.
 - `status.md` holds only work waiting on someone. Templates for every file type: `governance/templates/`.
-- A new tool: a line in `COMMANDS.md` (plain words, for people), a row in `tools/INDEX.md`, its limits in `governance/jobs/`, and its last lines as `tools/toolkit.py` shows.
-  Then its steps are measured by themselves; name parts, work and quality with `tools/metrics.py` where a function's name can't. Changing a tool for speed or
-  quality: `python tools/metrics.py tool <name>` first, `changes <name>` after.
+- A new tool: a line in `COMMANDS.md` (plain words), a row in `tools/INDEX.md`, its limits in `governance/jobs/`, last lines as `tools/toolkit.py` shows.
+  Its steps are then measured (owner: every tool); name parts, work and quality with `tools/metrics.py`. Changing a tool: `python tools/metrics.py tool <name>`
+  first, `changes <name>` after. Recommends other builds now? `tools/blind_pick.py`, old against new.
 
 ## Other agents
 
