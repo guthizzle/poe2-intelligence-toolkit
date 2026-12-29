@@ -17,6 +17,7 @@ from __future__ import annotations
 import atexit
 import contextlib
 import datetime as dt
+import itertools
 import json
 import os
 import socket
@@ -38,6 +39,14 @@ FLUSH_AFTER = 10    # seconds a Pob process holds its measurements, so a killed 
 FIRST, BEST = 40, 10  # changes kept per Pob process: the first ones tried, and the best by DPS
 SEARCH = 500        # evaluations from which an own script counts as a search of its own
 NUMBERS = ("dps", "ehp", "chaos_res", "rarity")
+
+
+_nth = itertools.count()
+
+
+def new_id() -> str:
+    """Counted too: Windows' clock stands still for up to 16 ms, and a second row with an id would replace the first."""
+    return f"{os.getpid()}-{time.time_ns()}-{next(_nth)}"
 
 
 def on() -> bool:
@@ -87,7 +96,7 @@ def write(row: dict, job: str | None = None, share: bool = True) -> None:
     if not on():
         return
     job = job or job_name()
-    row = {**row, "id": row.get("id") or f"{os.getpid()}-{time.time_ns()}"}
+    row = {**row, "id": row.get("id") or new_id()}
     with contextlib.suppress(OSError, sqlite3.Error):
         with opened(job) as con:
             if row["kind"] == "run":
@@ -182,7 +191,7 @@ def script() -> tuple[str, bool]:
 
 def began() -> dict:
     """A toolkit command that starts. Its row is there from now on, so one that is cut off is seen too."""
-    row = {"kind": "run", "id": f"{os.getpid()}-{time.time_ns()}", "at": round(time.time(), 2), "s": 0.0, "tool": script()[0], "args": " ".join(sys.argv[1:])[:200], "exit": None,
+    row = {"kind": "run", "id": new_id(), "at": round(time.time(), 2), "s": 0.0, "tool": script()[0], "args": " ".join(sys.argv[1:])[:200], "exit": None,
            "parent": os.environ.get("POE2_RUN"), "loading": round(time.process_time(), 2)}
     write(row, share=False)   # the copy would only say that it isn't over
     return row
@@ -200,7 +209,7 @@ class Measured:
 
     def __init__(self) -> None:
         self.job = job_name() if on() else ""
-        self.id = f"{os.getpid()}-{time.time_ns() % 10**9}"
+        self.id = new_id()
         self.n = 0
         self.row: dict | None = None
         self.flushed = time.time()

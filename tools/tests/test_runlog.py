@@ -174,6 +174,13 @@ class Use(Case):
         self.assertEqual(code, 0, out)
         self.assertIn("500 PoB evaluations, 500 from own scripts", out)
 
+    def test_rows_written_while_the_clock_stands_still_are_all_kept(self):
+        job = self.job()
+        with mock.patch.object(runlog.time, "time_ns", return_value=1):   # as on Windows, where it ticks every 16 ms
+            for n in range(3):
+                runlog.write({"kind": "run", "at": n, "s": 1, "tool": "x.py", "args": "", "exit": 0})
+        self.assertEqual(len(runlog.rows(job)), 3)
+
     def test_a_tool_that_crashed_or_was_never_run_needs_a_gap_or_a_reason(self):
         job = self.job()
         for tool, args, crash in (("mana_fix.py", "x.xml", "KeyError: 'y'"), ("tree_weights.py", "optimise --help", ""),
