@@ -11,19 +11,21 @@ Use it where you would write a script around Pob.swap: a build that is good alre
 choices of your own mixed with modifiers. gear_search.py is for gear from nothing: it rebuilds every rare. This one starts from what is worn, so
 it can't throw a good set away, and changes only what helps.
 
-  --goal     what to raise, a formula over PoB's numbers (tools/formula.py names them). Default: dps, the Full DPS
-  --hold     a line that must stay true, or become true. Several work
+  --goal, --hold, --keep, --ban   what to raise, lines that must hold, what stays and what it never takes, a single modifier or support
+             too: tools/aims.py has the words, the same for every search
   --free     needs to let go of, by name: fire, cold, lightning, chaos, rarity, attributes, spirit, mana, life-cost, recovery, ehp, move
   --slots    only these; without it every rare that isn't Kalandra's Touch, and plain jewels
-  --supports the skills whose supports may change, or "main". Those with a job PoB doesn't show: name them in --keep-gems
+  --supports the skills whose supports may change, or "main". One with a job PoB doesn't show: --keep "support: <name>"
   --runes    try other runes too
+  --bases    try other bases too, with the same modifiers
+  --desecrated, --corruptions   try desecrated modifiers (one on an item at most) and other corruptions on corrupted items
   --pick     choices of yours, "a | b | c", in try_out.py's words for item, rune and gem. What is worn stays unless one is better
 
 What it keeps without being told: elemental resistances at 75, attributes, Spirit, mana that lasts a juiced boss, and what the loadout has now of
 chaos resistance (to 75), rarity (to 100), effective life (97%) and movement speed. New modifiers are ones that roll normally at
 --ilvl, at the middle of their range, or the top with --best-rolls: use that when the worn gear is at the top, or nothing will look better.
 A modifier it can't place (corrupted, a line PoB alone knows) stays. When no single change helps it tries two at once, such as a
-resistance moved to another slot. It prints every step. It sees only what the goal counts: check with tools/build_check.py.
+resistance moved to another slot, then takes a big gain that breaks a need and mends the rest round it. It prints every step. It sees only what the goal counts: check with tools/build_check.py.
 """
 from __future__ import annotations
 
@@ -38,6 +40,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import affix_check  # noqa: E402
+import aims  # noqa: E402
+import db  # noqa: E402
 import fight_average  # noqa: E402
 import gear_search  # noqa: E402
 import juice_boss  # noqa: E402
@@ -48,6 +52,7 @@ import obtainable  # noqa: E402
 import support_check  # noqa: E402
 import try_out  # noqa: E402
 from formula import BadFormula, Formula, Hold  # noqa: E402
+from gear_search import worn_mods  # noqa: E402
 from pob_headless import PobError  # noqa: E402
 
 WORTH = 0.002      # a smaller gain in score isn't worth a change
@@ -56,6 +61,7 @@ FELL = 0.15        # and for falling short at all: more than most single changes
 FACTORS = {"dps", "hit_dps", "dot_dps", "ehp"}
 PART = 40          # of the changes that look best, how many each PoB measures before the best is taken
 HOPE = 0.04        # a change that looks this much worse than what is worn isn't measured
+KICKS = 4          # when nothing helps any more: how many times it takes a big gain that breaks a need and mends the rest round it
 AT_ONCE = 8        # changes of one round that may be made together
 GAINS = 25         # gains that fall short of a need which are tried beside another change
 FREE = ("fire", "cold", "lightning", "chaos", "rarity", "attributes", "spirit", "mana", "life-cost", "recovery", "ehp", "move")
@@ -145,39 +151,6 @@ def after(now: dict, *steps: dict) -> dict:
 
 
 # --- an item as it is worn --------------------------------------------------------
-def groups_of(ids: set[str]) -> frozenset[str]:
-    rules = affix_check.mod_rules()
-    return frozenset(g for i in ids if i in rules for g in rules[i][0])
-
-
-@lru_cache(None)
-def worn_mods(raw: str) -> tuple[list[str], str, list[dict]] | None:
-    """(the item's lines, its base, its modifiers: {"lines": which, "side", "groups", "text"}), None for one this can't change."""
-    lines = [x.strip() for x in raw.strip().split("\n") if x.strip()]
-    if len(lines) < 4 or lines[0] != "Rarity: RARE" or lines[2] not in obtainable.bases():
-        return None
-    pools = [p for p in obtainable.bases()[lines[2]] if p]
-    at = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), None)
-    if at is None or not pools:
-        return None
-    start = at + 1 + int(lines[at].split(":")[1])
-    body = affix_check.body_of(lines[start:])
-    # body_of leaves lines out, so find each one's place again
-    places, k = [], start
-    for tagged, _ in body:
-        while lines[k] != tagged:
-            k += 1
-        places.append(k)
-        k += 1
-    mods = []
-    for rows, kind, side, text, _ in affix_check.affixes(body, pools, raw):
-        ids = set()
-        for i in rows:
-            ids |= affix_check.classify(body[i][1], pools, raw)[2]
-        mods.append({"lines": [places[i] for i in rows], "kind": kind, "side": side, "text": text, "groups": groups_of(ids)})
-    return lines, lines[2], mods
-
-
 def replaced(lines: list[str], out: list[int], new: tuple[str, ...]) -> str:
     """The item with the lines at these places taken out and the new ones in the first one's place."""
     at = min(out) if out else len(lines)
@@ -202,25 +175,23 @@ class Tune:
 
     def _open(self) -> None:
         a = self.a
-        goal, holds = Formula(a.goal), [Hold(h) for h in a.hold]
+        self.aims = aims.of(a)
+        goal, holds = self.aims.formula, self.aims.holds
         self.end = self.began + 60 * a.minutes
         self.pob = self.w.pobs[0]
-        if named := sorted({s for f in (goal, *holds) for s in f.skills}):
-            for p in self.w.pobs:
-                p.watch(named)
-            self.w.base = self.pob.swap()
+        self.w.watch(self.aims.skills)
         self.first = self.now = self.w.base
         fight = mana_fight.outlook(self.pob, {**self.w.info, "base": self.first}, mana_fight.SURE, a.boss) if "mana" not in a.free else None
         self.judge = Judge(goal, Needs(self.first, holds, a.free, a.life, a.rarity, fight))
-        if goal.of(self.first) <= 0:
-            raise BadFormula(f"the goal is {goal.of(self.first):g} for the build as it is, so nothing can be compared with it")
+        self.aims.check(self.first)
         self.best = self.judge.score(self.first)
         seen = self.pob.describe()
         self.items, self.groups = dict(seen["items"]), {g["index"]: [x["name"] for x in g["gems"]] for g in seen["groups"]}
         self.first_worn, self.first_gems = dict(self.items), {k: list(v) for k, v in self.groups.items()}
         self.asked_for = {(g["index"], i) for g in seen["groups"] for i, x in enumerate(g["gems"], 1) if x["support"]}
-        self.gear = gear_search.Rares(a.ilvl, obtainable.turned_in(a.build, a.loadout))
-        keep = {x.strip() for x in (a.keep or "").split(",") if x.strip()}
+        self.gear = gear_search.Rares(a.ilvl, obtainable.turned_in(a.build, a.loadout), a.desecrated)
+        self.aims.refuse_missing(items=self.items, supports=[(x[0], n) for x in self.groups.values() if x for n in x[1:]])
+        keep = self.aims.slots(self.items)
         wanted = [x.strip() for x in (a.slots or "").split(",") if x.strip()]
         if unknown := set(wanted) - set(self.items):
             raise BadFormula(f"nothing is worn in {', '.join(sorted(unknown))}; there are {', '.join(sorted(self.items))}")
@@ -231,6 +202,8 @@ class Tune:
         self.faults = {s: set(gear_search.cannot_exist(self.items[s], self.gear.turned)) for s in self.items}
         self.done: list[str] = []
         self.barred: set[str] = set()
+        self.held: set[tuple[str, str]] = set()    # modifiers that stay for now: see shake
+        self.seen: list[tuple[float, Move, dict]] = []
         self.steps: dict[str, dict | None] = {}    # {a probe's name: what it did}
 
     def _skills(self, groups: list[dict]) -> list[int]:
@@ -260,16 +233,55 @@ class Tune:
         out = []
         for new in self.gear.families.get(row["mod_pool"], []):
             side, groups = new["generation_type"], set(new["groups"])
-            if any(groups & m["groups"] for m in mods):
+            if any(groups & m["groups"] for m in mods) or self.aims.no("modifier", new["text"], slot):
                 continue   # one of a kind is all an item can have, and a better roll of the same line isn't another choice
+            dark = [m for m in mods if m["kind"] == "desecrated"] if new["domain"] == "desecrated" else []   # an item has one at most
             added = self._line(slot, lines, [], "", new, "Jewel" if row["item_class"] == "Jewel" else slot)
             for m in mods:
-                if m["side"] == side:
+                if m["side"] == side and not self.stays(slot, lines, m) and (not dark or dark == [m]):
                     gone = Move(f"{slot}: -{m['text']}", {slot: replaced(lines, m["lines"], ())})
                     out.append(self._line(slot, lines, m["lines"], m["text"], new))
                     out[-1].parts = (gone, added)
-            if sure and count[side] < most:
+            if sure and count[side] < most and not dark:
                 out.append(self._line(slot, lines, [], "", new))
+        return out
+
+    def stays(self, slot: str, lines: list[str], mod: dict) -> bool:
+        return (slot, mod["text"]) in self.held or any(self.aims.line_stays(slot, re.sub(r"\{[^}]*\}", "", lines[i])) for i in mod["lines"])
+
+    def corruptions(self, slot: str) -> list[Move]:
+        """Another corruption in the place of the one it has: an upgraded one only where that is upgraded too."""
+        lines, base, _ = worn_mods(self.items[slot])
+        row, pools = self.gear.bases.get(base), [p for p in obtainable.bases()[base] if p]
+        known = {k for p in pools for k in affix_check.enchantments().get(p, {})}
+        at = [i for i, x in enumerate(lines) if "{enchant}" in x and "{rune}" not in x and "Allocates " not in x and affix_check.ob.shape(re.sub(r"\{[^}]*\}", "", x))[0] in known]
+        if not row or "Corrupted" not in lines or len(at) != 1 or self.aims.line_stays(slot, old := re.sub(r"\{[^}]*\}", "", lines[at[0]])):
+            return []
+        upgraded = bool(affix_check.upgraded_corruption([lines[at[0]]], pools))
+        out = []
+        for m in corruption_mods():
+            text = self.rolls(m["text"])
+            up = "upgraded_corruption_mod" in m["mod_tags"]
+            if set(pools) & set(m["pools"] or []) and len(text) == 1 and up <= upgraded and text[0] != old and not self.aims.no("modifier", text[0], slot):
+                out.append(Move(f"{slot}: corruption {old} > {text[0]}", {slot: replaced(lines, at, ("{enchant}" + text[0],))}))
+        return out
+
+    def bases(self, slot: str) -> list[Move]:
+        """The same modifiers and runes on each other base of its kind that can have them."""
+        lines, base, mods = worn_mods(self.items[slot])
+        row = self.gear.bases.get(base)
+        if not row or row["item_class"] == "Jewel" or "Corrupted" in lines:
+            return []
+        runes = tuple(x[6:] for x in lines if x.startswith("Rune: ") and x != "Rune: None")
+        anoint = next((m[1] for x in lines if (m := re.search(r"\}Allocates (.+)$", x))), "")
+        out = []
+        for b in self.gear.bases.values():
+            if b["item_class"] == row["item_class"] and b is not row and b["drop_level"] <= self.w.level and self.gear.families.get(b["mod_pool"]):
+                try:
+                    raw = "\n".join([gear_search.shell(self.pob, b["name"], runes, anoint), *(lines[i] for m in mods for i in m["lines"])])
+                except PobError:
+                    continue   # PoB lacks the base, or a rune doesn't work on it
+                out.append(Move(f"{slot}: base {base} > {b['name']}", {slot: raw}))
         return out
 
     def _line(self, slot, lines, places, old, new, name="") -> Move:
@@ -284,12 +296,12 @@ class Tune:
         family = [names.get(g, re.sub(r" (I|II|III|IV|V)$", "", g)) for g in gems]
         out = []
         for i, old in enumerate(gems, 1):
-            if (group, i) not in self.asked_for or old in self.a.keep_gems:
+            if (group, i) not in self.asked_for or old in self.a.keep_gems or self.aims.support_stays(gems[0], old):
                 continue
             others = {f for k, f in enumerate(family, 1) if k != i}
             gone, last = Move(f"{gems[0]}: -{old}", gems={(g, i): "" for g in same}), len(gems) + 1
             out += [Move(f"{gems[0]}: {old} > {n}", gems={(g, i): n for g in same}, parts=(gone, Move(f"{gems[0]}: +{n}", gems={(g, last): n for g in same}))) for n, f in names.items()
-                    if n != old and f not in others and not (n in lineage_only() and n in once) and not mana_fix.WAITS.search(bodies.get(n, ""))
+                    if n != old and not self.aims.no("support", n, gems[0]) and f not in others and not (n in lineage_only() and n in once) and not mana_fix.WAITS.search(bodies.get(n, ""))
                     and not support_check.blocked_by(n, bodies.get(n, ""), active.get(gems[0]) or set())]
         return out
 
@@ -301,7 +313,7 @@ class Tune:
         for i, old in enumerate(mine if row else [], 1):
             once = elsewhere | {gear_search.limits()[r] for k, r in enumerate(mine, 1) if k != i and r in gear_search.limits()}
             for n in gear_search.rune_names(slot, row):
-                if n != old and gear_search.limits().get(n) not in once and (raw := self._runed(slot, self.items[slot], i, n)):
+                if n != old and not self.aims.no("rune", n) and gear_search.limits().get(n) not in once and (raw := self._runed(slot, self.items[slot], i, n)):
                     out.append(Move(f"{slot}: rune {old} > {n}", {slot: raw}))
         return out
 
@@ -339,7 +351,8 @@ class Tune:
         return Move(text, items, gems) if items or gems else None
 
     def moves(self) -> list[Move]:
-        out = [m for s in self.open if worn_mods(self.items.get(s, "")) for m in (*self.modifiers(s), *(self.runes(s) if self.a.runes else ()))]
+        out = [m for s in self.open if worn_mods(self.items.get(s, "")) for m in (*self.modifiers(s), *(self.runes(s) if self.a.runes and not self.aims.runes_stay(s) else ()),
+                                                                                    *(self.corruptions(s) if self.a.corruptions else ()), *(self.bases(s) if self.a.bases and not self.aims.base_stays(s) else ()))]
         out += [m for g in self.supported for m in self.supports(g)]
         for p in self.picks:
             try:
@@ -430,6 +443,7 @@ class Tune:
         self.probe(moves)
         looks = [(m, n) for m in moves if (n := self.looks(m))]
         seen = sorted(((self.judge.score(n), m, n) for m, n in looks), key=lambda x: -x[0])
+        self.seen = seen
         likely = [m for s, m, _ in seen if s > self.best - HOPE]
         each = PART * len(self.w.pobs)
         for i in range(0, min(len(likely), 2 * each), each):
@@ -440,9 +454,48 @@ class Tune:
         self.steps.clear()
         return not fresh   # once more with probes on the gear as it is now, then that's all
 
+    def climb(self) -> None:
+        while not self.late and self.round():
+            pass
+
+    def shake(self) -> bool:
+        """Where no change helps alone: take a modifier that raises the goal most although a need breaks, hold it, and let the rest mend
+        that. Kept when it ends better. False when none of a few such tries does."""
+        value, tried = self.judge.goal.of, set()
+        kicks = [m for _, m, n in sorted(self.seen, key=lambda x: -value(x[2])) if value(n) > value(self.now) * (1 + 5 * WORTH) and len(m.items) == 1 and not m.gems and self.legal(m)]
+        for m in kicks:
+            (slot, raw), = m.items.items()
+            if self.late or len(tried) == KICKS:
+                break
+            old, new = worn_mods(self.items[slot]), worn_mods(raw)
+            fresh = {x["text"] for x in new[2]} - {x["text"] for x in old[2]} if old and new else set()
+            if not fresh or (slot, *fresh) in tried:
+                continue
+            tried.add((slot, *fresh))
+            before = dict(self.items), {k: list(v) for k, v in self.groups.items()}, self.best, list(self.done)
+            self.now, self.items[slot] = self.w.apply(m.change()), raw
+            self.best, self.held = self.judge.score(self.now), {(slot, t) for t in fresh}
+            self.done.append(m.said)
+            self.steps.clear()
+            self.climb()
+            self.held = set()
+            self.steps.clear()
+            self.climb()
+            if self.best > before[2] + WORTH:
+                self.say(f"{time.time() - self.began:4.0f} s  {self.told(self.now)}  better than before {m.said}")
+                return True
+            back = Move("back", {s: before[0].get(s, "") for s in before[0].keys() | self.items.keys() if before[0].get(s) != self.items.get(s)},
+                        {(g, i): n for g, gems in before[1].items() for i, n in enumerate(gems, 1) if self.groups[g][i - 1] != n})
+            self.now = self.w.apply(back.change())
+            self.items, self.groups, _, self.done = before
+            self.best = self.judge.score(self.now)
+            self.steps.clear()
+        return False
+
     def run(self) -> None:
         self.say(f"   0 s  {self.told(self.now)}  as it is")
-        while not self.late and self.round():
+        self.climb()
+        while not self.late and self.shake():
             pass
         self.say(f"{time.time() - self.began:4.0f} s  {'out of time' if self.late else 'nothing better is left'} after {self.w.checks:,} tries")
 
@@ -472,6 +525,11 @@ class Tune:
 
 
 @lru_cache(None)
+def corruption_mods() -> list[dict]:
+    return [m for m in db.rows(obtainable.ROOT / "data/item-mods/mods.jsonl") if m["generation_type"] == "corrupted" or "upgraded_corruption_mod" in m["mod_tags"]]
+
+
+@lru_cache(None)
 def support_names(lineage: bool, payoff: bool = True) -> dict[str, str]:
     sure = set(obtainable.allowed("supports", conditional=payoff))
     return {n: f for n, f in mana_fix.support_gems(5, lineage, False).items() if n in sure}
@@ -487,16 +545,17 @@ def main() -> int:
     ap.add_argument("build", type=Path)
     ap.add_argument("--loadout", help="which one, where the file has several")
     ap.add_argument("-o", "--out", type=Path, help="the new file; without it the steps are only shown")
-    ap.add_argument("--goal", default="dps")
-    ap.add_argument("--hold", action="append", default=[], metavar="\"A >= B\"")
+    aims.option(ap)
     ap.add_argument("--free", default="", help=f"needs to let go of, with commas between: {', '.join(FREE)}")
     ap.add_argument("--slots")
-    ap.add_argument("--keep", help="slots to leave as they are, with commas between")
     ap.add_argument("--supports", help="skills whose supports may change, with commas between, or main")
-    ap.add_argument("--keep-gems", default="", help="supports that stay, with commas between")
+    ap.add_argument("--keep-gems", default="", help=argparse.SUPPRESS)
     ap.add_argument("--lineage", action="store_true", help="lineage supports too")
     ap.add_argument("--payoff", action="store_true", help="supports that need something first too, such as fully broken armour: PoB takes it as given")
     ap.add_argument("--runes", action="store_true")
+    ap.add_argument("--desecrated", action="store_true", help="desecrated modifiers too, one on an item at most")
+    ap.add_argument("--corruptions", action="store_true", help="on corrupted items: another corruption in the place of the one they have")
+    ap.add_argument("--bases", action="store_true", help="other bases too, with the same modifiers")
     ap.add_argument("--pick", action="append", default=[], metavar="\"A | B\"")
     ap.add_argument("--life", type=float, default=0, help="the least effective life (default: 97%% of what it has)")
     ap.add_argument("--rarity", type=float, help="the least item rarity (default: what it has, to 100)")
@@ -524,9 +583,11 @@ def main() -> int:
                 raise BadFormula(f"say which loadout with --loadout: {', '.join(names)}")
             a.loadout = names[0]
         t = Tune(a)
-    except (BadFormula, PobError, try_out.BadChange, make_build.BadPlan) as e:
+    except (BadFormula, PobError, OSError, try_out.BadChange, make_build.BadPlan) as e:
         print(e, file=sys.stderr)
         return 1
+    if away := t.aims.others("item", "base", "modifier", "rune", "support"):
+        print(f"Not for tuning gear, so it had no part in it: {'; '.join(away)}")
     try:
         t.run()
         if not t.done:

@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import tree_path as tp  # noqa: E402
 import tree_rough  # noqa: E402
+import aims  # noqa: E402
 import tree_search as ts  # noqa: E402
 import tree_weights as tw  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
@@ -327,6 +328,20 @@ class OnPob(unittest.TestCase):
             with self.assertRaisesRegex(PobError, "weapon set 1 passives"):
                 ts.Search(w, self.est, points=10, inside=set(own))
 
+    def test_a_goal_and_a_line_to_hold_steer_the_tree(self):
+        plain = self.search().run(0)
+        least = round(plain["m"]["str"] + 15)
+        s = self.search(aims=aims.Aims(goal="dps * area ** 2", hold=[f"str >= {least}"]))
+        got = s.run(0)
+        self.assertGreaterEqual(got["m"]["str"], least)
+        self.assertAlmostEqual(got["m"]["goal"], got["m"]["dps"] * got["m"]["area"] ** 2, delta=1)
+        self.assertGreater(s.score({**s.base, "area": 1.2 * s.base["area"]}, set()), s.score(s.base, set()))
+
+    def test_kept_and_banned_passives_are_said_in_one_way(self):
+        near = next(i for i in sorted(self.search().graph) if self.search().start in self.search().graph[i])
+        self.assertNotIn(near, self.search(aims=aims.Aims(ban=[f"passive: {near}"])).run(0)["tree"])
+        self.assertIn(near, self.search(must={near}, ban=[str(near)]).run(0)["tree"], "what must stay wins")
+
     def test_a_stage_stays_inside_the_next_ones_tree(self):
         whole = self.search().run(0)["tree"]
         part = self.search(points=5, inside=whole).run(0)["tree"]
@@ -570,6 +585,10 @@ class Stages(unittest.TestCase):
             self.assertIn("Every stage only adds", said)
             self.assertTrue(spec(out, EARLY))
             self.assertLess(spec(out, EARLY), spec(out, LATE))
+            frozen = Path(d) / "frozen.xml"
+            quietly(["stages", str(build), "--minutes", "0.02", "--reach", "3", "--keep", f"tree: {EARLY}", "--write", str(frozen)])
+            self.assertEqual(spec(frozen, EARLY), spec(build, EARLY))
+            self.assertLess(spec(frozen, EARLY), spec(frozen, LATE))
 
 
 class NothingWon(unittest.TestCase):

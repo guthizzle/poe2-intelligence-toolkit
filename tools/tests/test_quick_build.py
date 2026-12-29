@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import aims  # noqa: E402
 import make_build  # noqa: E402
 import quick_build as qb  # noqa: E402
 import try_out  # noqa: E402
@@ -34,7 +35,7 @@ class Parts(unittest.TestCase):
     def test_what_the_game_no_longer_has_stops_a_search_that_would_keep_it(self):
         plan = {"loadouts": [{"items": {"Helmet": "Rarity: RARE\nX\nIron Crown\nRune: Perfect Vision Rune", "Belt": {"unique": "Headhunter"}}}]}
         with mock.patch.object(qb.obtainable, "check_xml", return_value={}):
-            self.assertEqual([qb.not_in_game(Path("x"), plan, k) for k in ("", "Belt, Helmet")], [[], ["Perfect Vision Rune"]])
+            self.assertEqual([qb.not_in_game(Path("x"), plan, k) for k in (set(), {"Belt", "Helmet"})], [[], ["Perfect Vision Rune"]])
 
     def test_a_mount_needs_its_weapon(self):
         fits = lambda held, buff: qb.Work.fits_weapon(SimpleNamespace(weapons=held), buff)
@@ -119,7 +120,7 @@ class Parts(unittest.TestCase):
         held = {"id": 7, "name": "Instruments of Power", "stats": ["You can equip a Focus while wielding a Staff"]}
         pob = mock.Mock(**{"inert.return_value": {"nodes": [{"id": 7}, {"id": 8}]},
                            "view.return_value": {"nodes": [held], "items": [{"slot": "Weapon 1", "name": "A", "type": "Staff"}, {"slot": "Weapon 2", "name": "B", "type": "Focus"}]}})
-        w = mock.Mock(title=NAME, plan={"loadouts": [{"jewels": {}}]}, keep_passives=[], minutes=1, crew=mock.Mock(pobs=[pob]))
+        w = mock.Mock(title=NAME, plan={"loadouts": [{"jewels": {}}]}, aims=aims.Aims(), minutes=1, crew=mock.Mock(pobs=[pob]))
         w.tree.return_value, w.poor_sockets.return_value, w.optimise.return_value = {7, 8}, 0, ""
         nodes = {7: {"isNotable": True, "name": "Instruments of Power"}, 8: {"name": "Nothing"}}
         with mock.patch.object(qb.make_build, "tree_data", return_value={"nodes": nodes}), mock.patch.object(qb.make_build, "make"), mock.patch.object(qb.tree_path, "stats", return_value=[]):
@@ -142,7 +143,7 @@ class Whole(unittest.TestCase):
             folder = Path(tmp)
             start, out = folder / "start.xml", folder / "out.xml"
             make_build.make(plan(), start)
-            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep="", keep_passive=[], keep_supports=False, boss="full-juice-city", best_rolls=False, ban=[], two_rings=False, quick=False)
+            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, quick=False)
             said = io.StringIO()
             with contextlib.redirect_stdout(said), \
                     mock.patch.object(qb, "FIRST", (("buffs", 0), ("ascendancy", 0), ("supports", 0))), mock.patch.object(qb, "ROUND", (("new tree", 8),)):
@@ -164,7 +165,7 @@ class Whole(unittest.TestCase):
             folder = Path(tmp)
             start, out = folder / "start.xml", folder / "out.xml"
             make_build.make(plan(), start)
-            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep="", keep_passive=[], keep_supports=False, boss="full-juice-city", best_rolls=False, ban=[], two_rings=False, quick=True)
+            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, quick=True)
             with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(qb, "QUICK", (("buffs", 0), ("supports", 0), ("settings", 0))), \
                     mock.patch.object(qb.Work, "settings", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
                 qb.search(a, folder)
