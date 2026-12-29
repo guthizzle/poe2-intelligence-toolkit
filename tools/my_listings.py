@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The seller's own items: what is being made, what is for sale at what price and for how long, and what became of the rest.
 
-  python tools/my_listings.py save <file>        keep a copy of what the seller put on the page. The file: the planner page's `items` (or
+  python tools/my_listings.py save <file>        keep what the seller put on the page: each item a row of my_item in db/records.sqlite, each of its
+        rolls one of my_item_roll. The file: the planner page's `items` (or
         the older page's `listings`) collection, a JSON object per line, as the artifact tool db_list writes it with as_file
   python tools/my_listings.py show [--state listed|waiting|making|check|unseen|sold|removed|all] [--crafts]        the newest saved list,
         dearest first; --crafts: only what the seller made, in every state
@@ -24,15 +25,19 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
+import secrets
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import money as money_tab  # noqa: E402
+import owned  # noqa: E402
 import paths  # noqa: E402
 import price_error  # noqa: E402
+import records  # noqa: E402
 import sold  # noqa: E402
 from prices import Book  # noqa: E402
 
@@ -46,7 +51,8 @@ def folder() -> Path:
     return paths.private("sales", "my-listings")
 
 
-def read(text: str) -> list[dict]:
+def read(text: str, gone: bool = False) -> list[dict]:
+    """The page's documents as rows. gone: also what the seller took off the page."""
     rows = []
     for n, line in enumerate(text.splitlines(), 1):
         if not line.strip():
@@ -60,15 +66,25 @@ def read(text: str) -> list[dict]:
         if lacks or row["state"] not in (*STATES, "gone"):
             raise SystemExit(f"line {n} isn't a listing: " + (f"no {', '.join(lacks)}" if lacks else f"state {row['state']!r}"))
         rows.append(row)
-    return [r for r in rows if r["state"] != "gone"]  # what the seller took off the page
+    return [r for r in rows if gone or r["state"] != "gone"]
 
 
 def newest() -> tuple[datetime, list[dict]]:
-    files = sorted(folder().glob("*.jsonl"))
+    if rows := records.rows("my-items"):
+        return max(when(r["read_at"]) for r in rows), [r for r in rows if r["state"] != "gone"]
+    files = sorted(folder().glob("2*.jsonl"))     # saved before the items were rows of the records database
     if not files:
-        raise SystemExit("no list saved yet: read the page's `listings` collection into a file, then `my_listings.py save <file>`")
+        raise SystemExit("no list saved yet: read the page's `items` collection into a file, then `my_listings.py save <file>`")
     at = datetime.strptime(files[-1].stem, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
     return at, read(files[-1].read_text(encoding="utf-8"))
+
+
+def rolls(text: str) -> list[dict]:
+    """Each line of the copied item, read as owned.py reads the gear. An item without a copy has none."""
+    try:
+        return owned.read(text)["rolls"]
+    except (ValueError, IndexError):
+        return []
 
 
 def when(iso: str) -> datetime:
@@ -94,14 +110,18 @@ def ordered(rows: list[dict], book: Book) -> list[tuple[int, dict, float | None]
 
 
 def cmd_save(a) -> None:
-    text = Path(a.file).read_text(encoding="utf-8-sig")
-    rows = read(text)
+    rows = read(Path(a.file).read_text(encoding="utf-8-sig"), gone=True)
     if not rows:
         raise SystemExit("the file holds no listing, so nothing was saved")
+    at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    before = {r["id"]: r for r in records.rows("my-items")}
+    now = {r["id"]: {**{k: v for k, v in r.items() if k != "notice"}, "read_at": at, "rolls": rolls(r["text"])} for r in rows}
     folder().mkdir(parents=True, exist_ok=True)
-    path = folder() / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.jsonl"
-    path.write_text(text, encoding="utf-8", newline="\n")
-    print(f"saved {len(rows)} items, {sum(r['state'] == 'listed' for r in rows)} of them listed, in {paths.shown(path)}")
+    path, part = folder() / "items.jsonl", folder() / f"items.{secrets.token_hex(3)}.part"
+    part.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in {**before, **now}.values()), encoding="utf-8", newline="\n")
+    os.replace(part, path)
+    here = [r for r in rows if r["state"] != "gone"]
+    print(f"saved {len(here)} items, {sum(r['state'] == 'listed' for r in here)} of them listed, as rows of my_item in the records database ({paths.shown(path)})")
 
 
 def cmd_show(a) -> None:

@@ -18,6 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import my_listings as ml  # noqa: E402
+import records  # noqa: E402
 
 
 class FakeBook:
@@ -46,6 +47,18 @@ class MyListings(unittest.TestCase):
             p = mock.patch.object(target, name, new)
             p.start()
             self.addCleanup(p.stop)
+        records.forget()
+        self.addCleanup(records.forget)
+
+    def test_each_item_and_each_roll_is_a_row(self):
+        text = "Item Class: Rings\nRarity: Rare\nDire Loop\nTopaz Ring\n--------\nItem Level: 80\n--------\n+25% to Lightning Resistance (implicit)\n--------\nAdds 5 to 10 Fire Damage to Attacks\n"
+        self.save(doc("Dire Loop", "waiting", text=text, craft=True, base="Topaz Ring"), doc("Off Page", "gone"))
+        self.save(doc("Dire Loop", "sold", "4 divine", text=text, craft=True, base="Topaz Ring", sale={"text": "4 divine", "amount": 4, "unit": "divine"}))
+        con = records.connect("my-items")
+        self.assertEqual(con.execute("select name, state, craft, sale_amount, copied_text from my_item order by name").fetchall(), [("Dire Loop", "sold", 1, 4.0, text), ("Off Page", "gone", None, None, "Item Class: Helmets\nOff Page\n~ 88% more")])
+        self.assertEqual(con.execute("select stat, value, value_2 from my_item_roll order by n").fetchall(), [("+#% to Lightning Resistance", 25, None), ("Adds # to # Fire Damage to Attacks", 5, 10)])
+        self.assertEqual(records.lost(), [])
+        self.assertNotIn("Off Page", self.run_it("show", "--state", "all"))
 
     def run_it(self, *args) -> str:
         out = io.StringIO()

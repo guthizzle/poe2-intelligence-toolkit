@@ -13,22 +13,28 @@ const fake = mode => {
     setTimeout(say, 20, "ready\r\n");
     return Object.assign(p, { kill: async () => h.exit(null), stdin: { write: async d => { its.splice(its.findIndex(i => i[0] === d.trim().slice(5)), 1); put(); say("removed\r\n"); }, end: async () => setTimeout(() => h.exit(0), 20) } }); };
   let allowed = mode === "refused" ? "denied" : "granted";
-  const desktop = { fs: { mkdir: async () => {}, exists: async () => true, stat: async k => { if (!(k in F)) throw Error("ENOENT: " + k); return { mtimeMs: k.endsWith("exe") ? 2 : 1 }; }, writeFile: async (k, v) => { F[k] = v; keep(); },
+  const desktop = { fs: { mkdir: async () => {}, rm: async k => { delete F[k]; keep(); }, exists: async () => true, stat: async k => { if (!(k in F)) throw Error("ENOENT: " + k); return { mtimeMs: k.endsWith("exe") ? 2 : 1 }; }, writeFile: async (k, v) => { F[k] = v; keep(); },
       readFile: async k => { if (k in F) return F[k]; throw Error("ENOENT: " + k); }, readdir: async d => Object.keys(F).filter(k => k.startsWith(d + "\\")).map(k => ({ name: k.slice(d.length + 1), isFile: true })) },
     os: { homedir: async () => { if (allowed !== "granted") throw Error("EPERM: no"); return "C:\\u"; } }, permissions: { state: async () => allowed, manage: async () => { allowed = "granted"; } }, childProcess: { spawn } };
   const web = { install: { state: async () => "available", request: async () => "installed" } };
-  window.claude = { use: async n => n === "db" ? (mode === "offline" ? null : db) : n === "desktop" ? (mode === "phone" ? web : desktop) : null };
+  window.claude = { use: async n => n === "db" ? (mode === "offline" ? null : db) : n === "desktop" ? (mode === "phone" ? web : desktop) : n === "files" && mode === "crafts" ? { read: async () => { throw { code: "not_found" }; } } : null };
 };
 (async () => {
   const browser = await chromium.launch(), BOOTS = "Item Class: Boots\nRarity: Unique\nSeven-League Step\nRawhide Boots\n--------\n47% speed", JEWEL = "Item Class: Jewels\nRarity: Rare\nDoom <b>Eye</b>\nSapphire";
   try {
-    for (const mode of ["pc", "phone", "offline", "refused"]) {
+    for (const mode of process.env.ONLY?.split(",") || ["pc", "phone", "offline", "refused", "crafts"]) {
       const ctx = await browser.newContext({ viewport: mode === "phone" ? { width: 390, height: 800 } : { width: 1200, height: 800 } }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(4000); p.on("pageerror", e => errors.push(e.message));
       await p.route("**/*", r => { const f = path.join(folder, new URL(r.request().url()).pathname.slice(1) || "index.html"); return fs.existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: "" }); });
-      await p.addInitScript(fake, mode); await p.goto("http://app.test/#gear");
-      const box = p.locator("main .gear .rec"), says = async t => { await box.getByText(t).first().waitFor(); }, press = t => box.getByRole("button", { name: t, exact: true }).first().click();
-      await box.getByText(mode === "offline" ? "Press Run" : "Twink gear").first().waitFor().catch(() => {});
+      await p.addInitScript(fake, mode); await p.goto("http://app.test/#" + (mode === "crafts" ? "listings" : "gear"));
+      const box = p.locator(mode === "crafts" ? "main .listings [data-rec]" : "main .gear .rec"), says = async t => { await box.getByText(t).first().waitFor(); }, press = t => box.getByRole("button", { name: t, exact: true }).first().click();
+      if (mode === "crafts") await p.getByRole("button", { name: "Add item", exact: true }).click();
+      await box.getByText(mode === "crafts" ? "Finished crafts" : mode === "offline" ? "Press Run" : "Twink gear").first().waitFor().catch(() => {});
       if (mode === "phone") { await says("Install the companion"); assert.equal(await box.getByRole("button", { name: "Run" }).count(), 0); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390)); }
+      else if (mode === "crafts") {
+        const D_ = () => p.evaluate(() => D), one = async (t, n) => { await press("Run" + n); await says("Recording:"); await p.waitForTimeout(60); await p.evaluate(x => copy(x), t); await says("1 item. Added"); await press("Save"); await p.waitForFunction(() => D["lists/finished-crafts"]?.taken === D["lists/finished-crafts"]?.savedAt && D["lists/finished-crafts"]?.taken); };
+        await one(BOOTS, ""); const first = (await D_())["lists/finished-crafts"].taken; if (process.env.SHOT_CRAFTS) await p.screenshot({ path: process.env.SHOT_CRAFTS });
+        await press("Run again"); await says("Recording:"); await p.waitForTimeout(60); await says("0 items."); await p.evaluate(x => copy(x), JEWEL); await says("1 item. Added"); await press("Save"); await p.waitForFunction(t => D["lists/finished-crafts"].taken !== t, first);
+        const rows = Object.entries(await D_()).filter(([k]) => k.startsWith("items/")).map(([, v]) => v); assert.deepEqual(rows.map(r => [r.name, r.state, r.craft]).sort(), [["Doom <b>Eye</b>", "waiting", true], ["Seven-League Step", "waiting", true]]); assert.equal((await D_())["lists/finished-crafts"].kind, "craft"); }
       else if (mode === "refused") { await press("Run"); await says("won't ask again by itself"); await press("Open permissions"); await says("Allowed. Press Run."); await press("Run"); await says("Recording:"); }
       else {
         await press("Run"); await says("Recording:"); await p.waitForTimeout(60);
@@ -42,7 +48,7 @@ const fake = mode => {
           assert.equal(d.items[0].text, BOOTS); assert.ok(d.savedAt && d.why && d.asked); await says("1 item saved");
         } else { await press("Save"); await says("Claude can't see them yet"); }
       }
-      assert.deepEqual(errors, []); await ctx.close(); console.log("PASS " + { pc: "run, copy, remove, stop, carry on, reload and save", phone: "a phone shows the lists and no Run", offline: "a save without the store stays on the PC", refused: "an earlier Don't allow says so and opens the permissions" }[mode]);
+      assert.deepEqual(errors, []); await ctx.close(); console.log("PASS " + { pc: "run, copy, remove, stop, carry on, reload and save", phone: "a phone shows the lists and no Run", offline: "a save without the store stays on the PC", refused: "an earlier Don't allow says so and opens the permissions", crafts: "finished crafts go to the listings, and the next Run starts an empty list" }[mode]);
     }
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
