@@ -135,6 +135,9 @@ def lords(base: dict, locked: list[str], ilvl: int) -> list[dict]:
     return sorted(out, key=lambda r: len(r["mods"]))
 
 
+ARMOUR = {"Body Armour", "Boots", "Gloves", "Helmet", "Focus", "Buckler", "CrestShield", "Targe", "TowerShield"}
+
+
 def print_lords(base: dict, locked: list[str], ilvl: int) -> None:
     if base["item_class"] in ARMOUR:
         print(f"lord omens don't work with ribs, so not on a {base['name']} [crafting/omens]")
