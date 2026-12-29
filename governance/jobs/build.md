@@ -6,9 +6,9 @@ Run each as `python tools/<tool> ...`.
 
 | Tool | For | Can't |
 |---|---|---|
-| `builds.py list`, `show <build>` | **Every build made here**: numbers that hold, in-game results. Save `status`, `withdraw`, `tested` | PoB only |
+| `builds.py list`, `show <build>` | **Every build made here**, numbers that hold. Save `status`, `withdraw`, `tested` | PoB only |
 | `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick` to compare). Repair its list only | Has no ideas: add yours first. No stages |
-| `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one short plan, the `.build` file; a changed copy | Chooses nothing |
+| `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one plan, the `.build` file; a changed copy | Chooses nothing |
 | `skill_test.py "<skill>"` | First look before you pitch or drop one. `skill_brief.py`: its facts | A start, no verdict |
 | `gear_search.py <build.xml> --loadout "<name>" -o <new.xml>` | All gear from nothing. Level 90+: one ring and Kalandra's Touch; `--two-rings`| No prices |
 | `gear_tune.py <build.xml> --loadout "<name>" -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions` | Same rolls |
@@ -20,7 +20,8 @@ Run each as `python tools/<tool> ...`.
 | `upgrades.py <build.xml> --loadout "<name>"` | What to improve next; `--budget 20` | No gems or passives |
 | `try_out.py <build.xml> --loadout "<name>" "gem: A > B" "item: Belt = Headhunter" ...` | Ideas side by side | Whether supports work |
 | `blind_pick.py`; `situations.py` | **Final choice: trees, gear, builds**; standing still | Swaps |
-| `--average <rule.py>` on `search`, gear, tree and `try_out.py` (`fight_average.py`) | **Damage that builds up or has gaps**: ranks by the fight | Your own model: say so |
+| `fights.py play <build.xml>` | **What PoB can't count**: triggers, explosions, bleed, hits a cast. No own script | A model |
+| `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
 | `tree_weights.py optimise <build.xml> --loadout "<name>"` | The best tree and its picture, from its own or `--from-nothing` (`--points`) | Keeps resistances, Spirit, gear needs, mana, 90% of life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--bolts`, `--on` |
 | `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`, `--points 13,26,...` | Same. `--free-res`: campaign |
 | `tree_weights.py supports <build.xml> --loadout "<name>"` | Every support, every slot | One swap at a time. Judge the old one first |
@@ -30,15 +31,15 @@ Run each as `python tools/<tool> ...`.
 | `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | PoB only |
 | `mana_fix.py <build.xml> --loadout "<name>"` | Mana fixes | Toads, charge spenders: `mana_fight.py` |
 | `juice_boss.py ttk --pob <build.xml> --loadout "<name>" --element <type>` | Juiced boss kill time, survival | A ceiling |
-| `boss_kills.py show`, `gap` | **Real boss damage** against PoB | Only fights they played |
-| `mana_fight.py`, `charge_budget.py`, `ailments.py <build.xml>` | Giga boss mana, charges; ailments **both ways** | First two: `<build>.fight.json` |
+| `boss_kills.py show`, `gap` | **Real boss damage** | Only their fights |
+| `mana_fight.py`, `charge_budget.py`, `ailments.py <build.xml>` | Mana, charges; ailments **both ways** | Plan: `fights.py plan` |
 | `obtainable.py <build.xml>`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: decide yourself |
 | `mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends, scales it; what fits | Not their worth |
 | `find.py --node "<passive>"`, `--uniques --new --for "<build>"` | A passive's past results; uniques that fit | |
 | `build_check.py <build.xml> [--loadout "<name>"]` | Its faults. **What the class, level or tree can't use fails for good** | Any other needs a reason in `<build file>.reasons.json`, naming what gives a typed line (`gem/sunder`). Unproven: say CONDITIONAL |
 | `affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
 | `ingame_build.py` | The in-game file | Shows no jewels |
-| `shopping_list.py`, `build_view.py`; `campaign_kit.py`, `loot_filter.py` | Links, page; stash, filter | Last two: no receipt; rest: one, or `--unchecked` |
+| `shopping_list.py`, `build_view.py`; `campaign_kit.py`, `loot_filter.py` | Links, page; stash, filter | Last two: no receipt |
 
 `finish` runs the checks. Nothing to finish: `task.py stop "<why>"`.
 

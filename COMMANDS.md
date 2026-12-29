@@ -23,6 +23,11 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_base_values`: which bases with the modifiers you name ask the most
 - `get_market_history`: what something costs now and cost before
 - `get_build`: what is in one of your builds, with its numbers
+- `simulate_fight`: average damage over a boss fight, with the triggers, explosions, bleeds and poison Path of Building can't count
+- `simulate_mana`: whether mana, and life where skills cost life, last that fight
+- `simulate_charges`: whether a build makes enough charges for what spends them
+- `get_fight_rules`: the hit rates and assumptions those three use, and where each comes from
+- `get_fight_plan`, `save_fight_plan`: look up or save what you press in a boss fight with a build
 - `get_verdicts`: what you said about past builds and ideas
 - `get_test_results`: what in-game tests showed, and where Path of Building is wrong
 - `search_knowledge`: search everything the toolkit knows
@@ -77,6 +82,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `build_check.py`: the full check for faults
 - `juice_boss.py`: how fast it kills a fully juiced boss, and whether it survives
+- `fights.py`: plays a boss fight hit by hit for what Path of Building can't count, such as triggers, bleeds, poison and explosions, and gives the average damage
 - `mana_fight.py`: whether mana lasts a whole boss fight
 - `charge_budget.py`: whether it makes enough charges
 - `ailments.py`: how often it really shocks, freezes, ignites or bleeds a boss, and what those do to you

@@ -181,7 +181,7 @@ class Tune:
         self.pob = self.w.pobs[0]
         self.w.watch(self.aims.skills)
         self.first = self.now = self.w.base
-        fight = mana_fight.outlook(self.pob, {**self.w.info, "base": self.first}, mana_fight.SURE, a.boss) if "mana" not in a.free else None
+        fight = mana_fight.outlook(self.pob, {**self.w.info, "base": self.first}, 1, a.boss) if "mana" not in a.free else None
         self.judge = Judge(goal, Needs(self.first, holds, a.free, a.life, a.rarity, fight))
         self.aims.check(self.first)
         self.best = self.judge.score(self.first)

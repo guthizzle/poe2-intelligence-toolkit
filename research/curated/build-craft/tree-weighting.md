@@ -134,7 +134,7 @@ proves nothing useful in a minute or more, but searches with eight times the tim
 sums miss a tree's damage by about 0.6% and its effective life by 1 to 2.5%, and two runs end up to about 2 points apart where the best
 trees lie far apart. On such a build, two or three runs with another `--seed` are worth more than one longer run. The time left is PoB's own: 4 to 18 ms a tree.
 
-**Keeping and aiming** (2026-12-29, decision 0054). `--goal "dps * area ^ 0.5"`, `--hold "move >= 2.17"`, `--hold "str >= 460"` and `--keep "passive: ..."` steer `optimise`; attribute
+**Keeping and aiming** (2026-12-29, decision 0055). `--goal "dps * area ^ 0.5"`, `--hold "move >= 2.17"`, `--hold "str >= 460"` and `--keep "passive: ..."` steer `optimise`; attribute
 passives are picked anew when a line asks for an attribute. `stages --keep "tree: <stage>"` leaves that stage and the ones before it alone. `tree_sets.py` searches
 separate passives for the two weapon sets. One minute a tree on four cores, against the trees agents had made with scripts of their own (measured by the session
 that wrote it, no raw note: unverified):

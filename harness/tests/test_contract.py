@@ -39,7 +39,13 @@ class Contract(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.before = tree_state()
-        cls.no_net = mock.patch.object(socket.socket, "connect", side_effect=AssertionError("a tool opened the network"))
+        real = socket.socket.connect
+
+        def connect(sock, address):   # Path of Building waits behind a local socket, which is no network
+            if sock.family != getattr(socket, "AF_UNIX", None):
+                raise AssertionError("a tool opened the network")
+            return real(sock, address)
+        cls.no_net = mock.patch.object(socket.socket, "connect", connect)
         cls.no_net.start()
 
     @classmethod

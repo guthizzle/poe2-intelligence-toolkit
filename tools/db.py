@@ -465,7 +465,7 @@ def weights(con: sqlite3.Connection) -> None:
             (pool, m["id"], None, "none", None, version) for m in loaded[pool] if m["id"] in known])
 
 
-GAME_SQL = ("game.sql", "craft.sql", "farming.sql")   # the last two carry their own rows
+GAME_SQL = ("game.sql", "craft.sql", "farming.sql", "fights.sql")   # all but the first carry their own rows
 
 
 def source_files() -> dict[str, tuple[int, int]]:
