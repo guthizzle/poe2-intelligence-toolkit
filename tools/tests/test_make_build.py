@@ -32,6 +32,11 @@ class Joining(unittest.TestCase):
         for order in (taken, taken[::-1]):
             self.assertEqual(join(*order)[0], taken)
 
+    def test_a_spell_a_trigger_gem_hides_is_named(self):
+        self.assertEqual(mb.inside({"gems": ["Spellslinger", "Frost Wall", "Rapid Casting I"]}), "Frost Wall")
+        for g in ({"gems": ["Spellslinger", "Frost Wall"], "part": 2}, {"gems": ["Spellslinger"]}, {"gems": ["Frost Wall", "Spellslinger"]}, {"gems": ["Ancestral Warrior Totem", "Boneshatter"]}):
+            self.assertEqual(mb.inside(g), "")
+
     def test_a_choice_is_named_and_an_open_one_is_pointed_out(self):
         self.assertEqual(join("Sun Clan Relic")[2], {22820: 53229})
         *_, chosen, notes = join("Clan Relics")

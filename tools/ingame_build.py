@@ -21,6 +21,8 @@ Usage:
                List only the stages after it then. Passives keep their order, and their levels unless the points moved.
   --attribute  the choice for an attribute passive of the finished tree that the PoB file leaves open. It says which are.
   --add        text put after the kept file's description.
+  --show-all-from  from this level the whole finished tree, its gems and its gear show at once, and each passive still to come says which
+               it is in the order and the level its point comes. A gear piece still waits until it can be worn.
   --ascended   the level by which all ascendancy points are had, for a run that gets boosted through the trials.
                Without it they are shown at levels 20, 36, 55 and 68, two at a time.
 
@@ -165,8 +167,8 @@ class Road:
                 queue.extendleft(sorted(links[i] - far.keys(), reverse=True))
         return far
 
-    def levels(self, starts: dict[str, int], kept: dict[str, int], ascended: int = TOP) -> dict[str, int]:
-        """{passive: level it shows from}. A weapon set's points are free up to the other set's count."""
+    def levels(self, starts: dict[str, int], kept: dict[str, int], ascended: int = TOP, ahead: int = AHEAD) -> dict[str, int]:
+        """{passive: level it shows from}, `ahead` points before its own. A weapon set's points are free up to the other set's count."""
         out, shared, sets = {}, 0, {1: 0, 2: 0}
         names = {i: s for s, i in self.ids.items() if s in self.final}
         for i in self.order:
@@ -175,7 +177,7 @@ class Road:
                 sets[which] += 1
             else:
                 shared += 1
-            out[names[i]] = level_for(shared + max(sets.values()))
+            out[names[i]] = level_for(shared + max(sets.values()), ahead)
         for s in self.free:
             out[s] = kept.get(s, starts[s])
         waiting, taken = [s for s in self.asc if s not in kept], sum(s in kept and not self.costless(s) for s in self.asc)
@@ -470,6 +472,26 @@ def over_time(parts: list[list], trees: dict[str, set[str]], passives: dict[str,
     return sorted(rows, key=lambda x: (x[2], x[0])), roads
 
 
+def earlier_finish(stages: list[tuple[int, str, bool]], respecs: dict[int, list[str] | None], level: int) -> tuple[list, dict]:
+    """The stages and respecs with the finished version from this level on, where it starts later."""
+    *others, (start, title, gear) = stages
+    if late := [t for s, t, _ in others if s >= level] or ([title] if level < stages[0][0] else []):
+        raise BadPlan(f"the finished build can't show from level {level}, where '{late[0]}' has not begun: leave that stage out or name a later level")
+    if start <= level:
+        return stages, respecs
+    return [*others, (level, title, gear)], {level if at == start else at: names for at, names in respecs.items()}
+
+
+def all_at_once(rows: list[tuple[str, dict, int, int]], road: Road, starts: dict[str, int], level: int, ascended: int) -> tuple[list[tuple[str, dict, int, int]], dict[str, str]]:
+    """(the rows with every passive of the finished tree shown from this level, {passive still to come then: its place in the order and its level})."""
+    comes = road.levels(starts, {}, ascended, ahead=0)
+    names = {i: s for s, i in road.ids.items() if s in road.final}
+    later = [names[i] for i in road.order if comes[names[i]] > level]
+    said = {s: f"Next points, number {n} of {len(later)}: level {comes[s]}" for n, s in enumerate(later, 1)}
+    said |= {s: f"Ascendancy point: about level {comes[s]}" for s in road.asc if comes[s] > level}
+    return [(s, p, min(lo, level) if hi == TOP else lo, hi) for s, p, lo, hi in rows], said
+
+
 def measure(pob: Pob, road: Road, starts: dict[str, int], level: int, loadout: str) -> tuple[dict, list[str]]:
     """This loadout's gems and gear on the road's passives at a level, and what is wrong with that."""
     pob.loadout(loadout, level)
@@ -485,9 +507,12 @@ def measure(pob: Pob, road: Road, starts: dict[str, int], level: int, loadout: s
 
 def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict | None = None, description: str | None = None,
          add: str | None = None, picks: dict[int, str] | None = None, ascended: int = TOP,
-         respecs: dict[int, list[str] | None] | None = None) -> tuple[dict, list[str]]:
-    """The planner file and what to tell. stages: (first level, loadout, gear only), any order. respecs: {level: passives given back then, None for any}."""
+         respecs: dict[int, list[str] | None] | None = None, show_all_from: int = 0) -> tuple[dict, list[str]]:
+    """The planner file and what to tell. stages: (first level, loadout, gear only), any order. respecs: {level: passives given back then, None for any}.
+    show_all_from: the level from which the whole finished build shows (0: passives AHEAD points before their own)."""
     stages = sorted(stages)
+    if show_all_from:
+        stages, respecs = earlier_finish(stages, respecs or {}, show_all_from)
     first = stages[0][0]
     if stages[-1][2]:
         raise BadPlan("the last stage is the finished version, so its tree can't be gear only")
@@ -534,6 +559,10 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
             told.append("passives of the kept file that the finished tree lacks, left out: " + ", ".join(sorted(by_id.get(s, {}).get("name", s) for s in lost)))
         passives, roads = over_time(parts, trees, {t: {p["id"]: p for p in g["plan"]["passives"]} for t, g in got.items()}, nodes, cls,
                                     {p["id"]: p for p in (keep or {}).get("passives", []) if p["id"] not in lost}, ascended)
+        still = {}
+        if show_all_from:
+            passives, still = all_at_once(passives, roads[-1][0], roads[-1][1], show_all_from, ascended)
+            told.append(f"from level {show_all_from} the whole finished build shows; {len(still)} of its passives come later and say when")
         for start, title, _ in stages:
             late = [i for i in got[title]["plan"]["inventory_slots"] if needs(i) > start]
             if late and len(stages) > 1:
@@ -556,6 +585,8 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
         f"{name}, level {first} to finished: {stages[-1][1]}." if len(stages) > 1 else f"{name}: {stages[0][1]}. It has no levelling stages.")
     texts = attribute_texts([(s, {p["id"]: p for p in got[t]["plan"]["passives"]}) for s, t, gear in stages if not gear],
                             {p["id"]: p for p in kept.get("passives", [])})
+    for s, words in still.items():
+        texts[s] = ". ".join(x for x in (texts.get(s) or final[s].get("additional_text"), words) if x)
     build = {"name": name, "ascendancy": plan.get("ascendancy"), "author": "Claude", "description": " ".join(x for x in (text, add) if x),
              "passives": [{**p, **({"additional_text": texts[s]} if s in texts else {}), "level_interval": [lo, hi]} for s, p, lo, hi in passives],
              "skills": merge_gems(kept.get("skills", []), [(s, stage_gems(got[t])) for s, t, _ in stages], first),
@@ -580,6 +611,7 @@ def main() -> int:
     ap.add_argument("--name")
     ap.add_argument("--description")
     ap.add_argument("--add")
+    ap.add_argument("--show-all-from", type=int, default=0, metavar="LEVEL")
     ap.add_argument("--ascended", type=int, default=TOP, metavar="LEVEL")
     a = ap.parse_args()
     name = a.name or base_name(a.dev)
@@ -605,7 +637,7 @@ def main() -> int:
         if others:
             raise BadPlan("a build has one planner file. Move these out first: " + ", ".join(p.name for p in others))
         build, told = make(a.dev, stages, name, json.loads(a.keep.read_text(encoding="utf-8")) if a.keep else None, a.description, a.add, picks, a.ascended,
-                           levelling_tree.planned(a.respec))
+                           levelling_tree.planned(a.respec), a.show_all_from)
     except (BadPlan, PobError, OSError, json.JSONDecodeError, levelling_tree.BadRespec) as e:
         print(f"not written: {e}", file=sys.stderr)
         return 1

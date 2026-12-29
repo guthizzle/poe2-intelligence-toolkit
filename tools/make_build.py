@@ -29,6 +29,9 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
              "weapon_set": 1 or 2 ties a group to that set.
              "gems" can be one line too: "Galvanic Rounds 20/20 + Rapid Attacks II" (level, then quality).
              A gem can be {"name", "level", "quality", "corrupted": true, "corrupt_level": 1} too.
+             A spell inside a gem or a weapon's skill that sets it off: {"gems": ["Spellslinger", "Frost Wall", <supports>], "from": "Weapon 1",
+             "part": 2} counts the spell; without "part" PoB shows the first, which deals nothing. PoB lets it go off at its cooldown:
+             tools/fights.py counts the Energy your casts give.
              "stages": 10 is the stage a channelled skill is let go at: PoB's own window counts one without it.
              A spectre is {"name": "Spectre: {0}", "minion": "Blood Elemental"}, a tamed beast "Companion: {0}" with its "minion".
              A skill that a passive or an item gives needs "from": the passive's name or the item's slot (left out, it is found for a
@@ -49,7 +52,7 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
   custom     {"<why>": "<modifier line>"} for what PoB doesn't count
 
 "in_game": {"stages": {"1": "Acts 1-2 (lvl 25)", "96": "Endgame (lvl 96)"}, "gear_only": {"73": "Early maps (lvl 74)"},
-            "description": "...", "keep": "<older .build>", "ascended": 20, "respec": {"65": ["Blackflame Covenant", 12345], "85": "any"}}
+            "description": "...", "keep": "<older .build>", "ascended": 20, "respec": {"65": ["Blackflame Covenant", 12345], "85": "any"}, "show_all_from": 80}
              writes the one .build file for the game's planner beside the PoB file. The words mean what they do in ingame_build.py.
 
 It joins passives, it doesn't choose them: tools/tree_weights.py does.
@@ -411,6 +414,15 @@ def wearable_level(pob: Pob, where: str, item: dict, level: int, warnings: list[
     return most
 
 
+def inside(g: dict) -> str:
+    """The skill in a group whose first gem only sets others off (Spellslinger, Cast on Critical), when the group doesn't say which part PoB counts."""
+    known, gems = obtainable.gem_index(), gems_of(g)
+    first = known.get(gems[0]["name"].lower()) or {}
+    if "part" in g or len(gems) < 2 or first.get("kind") != "meta" or "Trigger" not in first.get("tags", ""):
+        return ""
+    return gems[1]["name"] if (known.get(gems[1]["name"].lower()) or {}).get("kind") != "support" else ""
+
+
 def with_levels(raw: str, where: str, warnings: list[str]) -> str:
     """The item with level 20 on each modifier that grants a skill and names no level: PoB takes such a line as level 1, the game goes by the
     character, and PoB lowers a level the character can't use yet."""
@@ -562,6 +574,8 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
         for g in x.get("skills", []):
             g = granted_group(title, g, {slot: grants[number] for slot, number in worn.items()})
             part = str(g.get("part", 1))
+            if held := inside(g):
+                warnings.append(f"{title}: {gems_of(g)[0]['name']} sets off {held}, and PoB shows {gems_of(g)[0]['name']} itself, which deals nothing: \"part\": 2 on the skill counts {held}")
             group = ET.SubElement(skill_set, "Skill", enabled="true", includeInFullDPS=str(bool(g.get("full_dps"))).lower(), label=g.get("label", ""),
                                   mainActiveSkill=part, mainActiveSkillCalcs=part,
                                   **{f"set{s}": str(s == 3 or g.get("weapon_set", s) == s).lower() for s in (1, 2, 3)})
@@ -902,7 +916,7 @@ def in_game(plan: dict, dev: Path, folder: Path) -> tuple[Path, list[str]]:
     import ingame_build  # it needs this file's loader
 
     x = plan["in_game"]
-    if odd := set(x) - {"stages", "gear_only", "description", "add", "keep", "name", "ascended", "respec"}:
+    if odd := set(x) - {"stages", "gear_only", "description", "add", "keep", "name", "ascended", "respec", "show_all_from"}:
         raise BadPlan(f"in_game has no {', '.join(sorted(odd))}")
     if not x.get("stages"):
         raise BadPlan("in_game needs its stages: {\"1\": \"<loadout>\"}")
@@ -916,7 +930,8 @@ def in_game(plan: dict, dev: Path, folder: Path) -> tuple[Path, list[str]]:
     try:
         build, told = ingame_build.make(dev, stages, name, json.loads(kept.read_text(encoding="utf-8")) if kept else None, x.get("description"), x.get("add"),
                                         ascended=x.get("ascended", ingame_build.TOP),
-                                        respecs={int(level): None if names == "any" else names for level, names in x.get("respec", {}).items()})
+                                        respecs={int(level): None if names == "any" else names for level, names in x.get("respec", {}).items()},
+                                        show_all_from=int(x.get("show_all_from") or 0))
     except (ingame_build.BadPlan, PobError) as e:
         raise BadPlan(f"in_game: {e}") from None
     out.write_text(json.dumps(build, indent=1, ensure_ascii=False), encoding="utf-8")

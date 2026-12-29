@@ -59,7 +59,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 - **No blocked supports**, and never drop a support for mana.
 - **Bossing** is judged against the full-juice map boss, never PoB's boss preset (decision 0012).
 - **Stages:** campaign acts 1-6, early maps, midgame, endgame, super high investment. Levelling trees only add, with at
-  most one full respec, and take a mechanic once the build can use it. Campaign gear is a twink set
+  most one full respec or what `--respec "65=<passive>"` names in every stage tool, and take a mechanic once the build can use it. Campaign gear is a twink set
   unless asked for a league start.
 - **Build feel:** say the mapping buttons of every loadout. `build_check.py` wants a reason for each beside the main skill.
   Life, mana (giga boss), numbers and passives never need a flask pressed. Lavianga's isn't.
