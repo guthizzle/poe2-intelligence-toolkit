@@ -9,20 +9,18 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
    of what the plan promised and what its test made, and for a base without own sales what stays when the items sell for a third less.
    A "guess" (priced beyond anything listed) comes last. Older than 3 days: find them again. Agents: `get_crafts`.
 2. `python tools/craft.py find "<base>" --bank <divines>` for each base worth a look (2 minutes). It needs 12 saved listings of the base:
-   if they are missing, one booked search is the way (`price.md`). Bases to try: what top players wear (`python tools/top_gear.py items Gloves`, a
-   second, with rolls and wearers), `wearers.py`, and what sells. Look players up on the web only when the date it
-   prints is too old for the job, and log it.
+   if they are missing, one booked search is the way (`price.md`). Bases to try: what top players wear (`python tools/top_gear.py items Gloves`),
+   `wearers.py`, and what sells. Look players up on the web only when its date is too old for the job, and log it.
    **You know the finished item** (what the best players wear, a dear listing)? Name it: `find "<base>" --want "<line it must have>" --any "<line>" --any
-   "<line>" --least 2`. Each number is the least that will do. It then follows long loops that a plain search gives up on. Name only what a buyer pays for.
+   "<line>" --least 2`. Each number is the least that will do. Name only what a buyer pays for.
    For +4 on a weapon or staff want the line itself (`--want "+4 to Level of all Melee Skills"`). On an amulet +4 is `--want "+3 to Level of all Spell Skills"
    --want "+20% to Maximum Quality"`: the catalysts lift it, and the price counts them. Your own start: `--start "<line>;
    <line> (locked)" --start-cost <div>`.
-   **A total, not single lines?** `find "<base>" --total "400 Energy Shield" --total "60 Elemental Resistance"` (evasion, armour and damage per second too), at 20% quality with iron runes.
-   **A jewel, or a base without 12 listings?** `find "Emerald" --want ... --sells 8 --start white --start-cost 0.01`: Liquid Emotions and one Preserved Cranium are in it. You say what a
-   finished one sells for, so say where that comes from; a miss counts as nothing.
+   **A total?** `find "<base>" --total "400 Energy Shield"` (resistance, damage per second... too), at 20% quality with iron runes.
+   **A jewel, or a base without 12 listings?** `find "Emerald" --want ... --sells 8 [--start white --start-cost 0.01]`, Liquid Emotions included. Say where your price comes from.
    **Fracture it or not?** `python tools/craft.py fracture <copied item> [--want ...]` (3 to 4 minutes): what works, the odds, and whether it pays.
 3. `python tools/craft.py show <craft id>`: what to buy, each point the item can be at, what to do there, and what every number rests on.
-   **Corrupt it or not?** `python tools/craft.py vaal <copied item> [--omen] [--sacrifice]`: every result with its chance and price, and what an Orb of Sacrifice then makes of it.
+   **Corrupt it or not?** `python tools/craft.py vaal <copied item> [--sacrifice]`: each result, its chance and price.
 4. At every real result: `python tools/craft.py next <copied item>`. It says go on, change course or sell, from the item as it really is.
 5. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares.
 
