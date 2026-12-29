@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fight_rows  # noqa: E402
-from fight_play import Ailment, Blow, Change, Echo, Pool, Trigger, fights, press_times  # noqa: E402
+from fight_play import Ailment, Blow, Change, Echo, Pool, Trigger, fights, press_times, stage_times  # noqa: E402
 
 CASES = ("low", "likely", "high")
 MOVES = 0.02     # a range smaller than this share isn't worth three numbers
@@ -155,6 +155,7 @@ def leaves_out(rows: list[dict], told: dict) -> list[str]:
             out.append(rule["name"])
     by_energy = {(f["group"], f["id"]): f for f in fed(rows, told)}
     out += [f"that {by_energy[at]['by']} needs Energy for each {r['name']}, which goes off at its cooldown in it" for r in counted if (at := (r["group"], r["id"])) in by_energy]
+    out += [f"how {e['name']}'s stages build up" for e in fight_rows.stages({r["id"] for r in rows if r["picked"]}) if told["plan"].get("ramp") != e["setting"]]
     if any(c["does"] == "return" for c in told["changes"]) and any("poison" in r["ailments"] for r in counted):
         out.append("Poison that comes back as Necrotic Poison")
     return list(dict.fromkeys(out))
@@ -240,7 +241,10 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
             said.append(f"{name}: goes off by itself every {rule['cooldown_s']:g} s ({rule['basis']}): {rule['why']} [{rule['source']}]")
         elif rule and chance and not rule["bleed_share"]:
             wait = max(r["cooldown"] or rule["cooldown_s"], fight_rows.setting("shortest_cooldown"))
-            triggers.append(Trigger(name, rule["event"], frozenset(), min(1.0, chance / 100), wait, max(r["stored"], rule["stored"]), rule["delay_s"], len(blows), r["mult"] * count))
+            sets_off = frozenset(n for x, n in zip(rows, names) if rule["linked"] in x["supports"]) if rule["linked"] else frozenset()   # none named: any other skill
+            if rule["linked"] and not sets_off:
+                continue
+            triggers.append(Trigger(name, rule["event"], sets_off, min(1.0, chance / 100), wait, max(r["stored"], rule["stored"]), rule["delay_s"], len(blows), r["mult"] * count))
             said.append(f"{name}: goes off on {_event(rule)} ({min(100, chance):g}%), every {wait:.2g} s with {max(r['stored'], rule['stored'])} stored ({rule['basis']}): {rule['why']} [{rule['source']}]")
         elif r["triggered"] and (f := by_energy.get((r["group"], r["id"]))):
             wait = max(r["cooldown"], next((x["cooldown"] for x in everything if x["group"] == r["group"] and x["name"] == f["by"]), 0.0))
@@ -292,6 +296,11 @@ def _event(rule: dict) -> str:
     who = "the linked skill" if rule["by"] == "linked" else "other skills"
     return {"use": f"each use of {who}", "hit": f"hits of {who}", "crit": f"critical hits of {who}", "poison": f"poisons of {who}", "ignite": f"ignites of {who}",
             "hit bleeding": f"hits of {who} while it bleeds"}[rule["event"]]
+
+
+def at(line: list[tuple[float, float]], t: float) -> float:
+    """The factor of a line of (from when, factor) at this moment."""
+    return next((f for a, f in reversed(line) if a <= t), 1.0)
 
 
 def lucky_share(lo: float, hi: float) -> float:
@@ -349,6 +358,17 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
     if plan.get("ramp_seconds") and told.get("ramp_share"):
         ramp = (told["ramp_share"], float(plan["ramp_seconds"]))
         said.append(f"starts at {ramp[0]:.0%} of the damage and reaches all of it after {ramp[1]:g} s ({plan.get('ramp')})")
+    power = []
+    for e in told.get("stages") or []:
+        if e["grows"] == "mana spent" and not plan.get("cycle") and any(r["name"] == told["main"] and r["triggered"] for r in rows):
+            said.append(f"{e['name']}: keeps the stages PoB is set to all the time, because {told['main']} is triggered and nothing says what you press to spend Mana: save it with plan --cycle")
+            continue
+        costs = {s["skill"]: s["cost"] for s in steps}
+        line = stage_times(presses, costs, skill=e["name"], grows=e["grows"], step=(e["mana_share"] or 0) * m["mana"], every=e["every_s"], lasts=e["lasts"], factors=e["factors"], seconds=longest)
+        power = [(t, at(line, t) * at(power, t)) for t in sorted({t for t, _ in (*line, *power)})]
+        full = sum(b - a for (a, f), (b, _) in zip(line, [*line[1:], (longest, 0)]) if f == e["factors"][-1]) / longest
+        said.append(f"{e['name']}: builds up to {len(e['factors']) - 1} stages again and again and has them all {full:.0%} of {longest:g} s; without stages the damage is {e['factors'][0] / e['factors'][-1]:.0%} of that with all"
+                    + ("" if e["name"] in pressed or not e["lasts"] else "; it isn't in the cycle, so it is placed again as it ends, taking no time") + f" ({e['basis']}): {e['why']} [{e['source']}]")
     out, assumed = {}, []
     strikes, awake = frozenset(r["name"] for r in playing if r.get("strike") and not r["sustained"] and r["name"] in pressed), told.get("echoes") or []
     for e in awake:
@@ -361,7 +381,7 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
         blows, triggers, changes, assumed = compose(playing, told, case, rows)
         key = repr((blows, triggers, echoes))
         same = next((c for c in out if out[c]["key"] == key), None)
-        out[case] = out[same] if same else {**fights(blows, triggers, presses, changes, n=n, seed=seed, life=life, seconds=longest, ramp=ramp, echoes=echoes, double=fight_rows.setting("aggravated") if any(
+        out[case] = out[same] if same else {**fights(blows, triggers, presses, changes, n=n, seed=seed, life=life, seconds=longest, ramp=ramp, echoes=echoes, power=power, double=fight_rows.setting("aggravated") if any(
             c.event != "bleed" and c.does == "aggravate" for c in changes) and not any(c.event == "bleed" for c in changes) else 1.0), "key": key}
     for r in out.values():
         r.pop("key", None)
@@ -372,7 +392,7 @@ def against(pob, info: dict, plan: dict | None = None, preset: str = "giga-juice
     """Simulate the loadout PoB is on, against a boss preset of juice_boss.py or for so many seconds. What agents get."""
     import juice_boss
     told, rows = facts(pob, info, plan), pob.parts(every=True)
-    told["ramp_share"] = ramp_share(pob, info["base"]["dps"], told["plan"])
+    told |= {"ramp_share": ramp_share(pob, info["base"]["dps"], told["plan"]), "stages": stages(pob, info["base"], told, rows)}
     told = add_echoes(pob, info, told, rows)
     life, recovery = 0.0, 1.0
     if not seconds:
@@ -394,7 +414,7 @@ def quote(pob, info: dict, plan: dict | None = None) -> dict:
     told, rows = facts(pob, info, plan), pob.parts(every=bool((plan or {}).get("counts")))
     out["leaves_out"] = leaves_out(rows, told)
     if out["leaves_out"]:
-        told["ramp_share"] = ramp_share(pob, info["base"]["dps"], told["plan"])
+        told |= {"ramp_share": ramp_share(pob, info["base"]["dps"], told["plan"]), "stages": stages(pob, info["base"], told, rows)}
         told = add_echoes(pob, info, told, rows)
         r = simulate(rows, told, info["base"], seconds=fight_rows.setting("search_length"), n=int(fight_rows.setting("fights_in_check")))
         out |= {c: round(r["cases"][c]["dps"]) for c in CASES}
@@ -417,6 +437,24 @@ def ramp_share(pob, dps: float, plan: dict) -> float:
     return pob.with_settings({plan["ramp"]: float(plan.get("ramp_from") or 0)})["dps"] / pob.with_settings({plan["ramp"]: float(plan["ramp_to"])})["dps"]
 
 
+def stages(pob, base: dict, told: dict, rows: list[dict]) -> list[dict]:
+    """The rows of fight_stage this loadout has, with "factors": the damage at 0, 1, 2 ... stages against PoB's number as it is set, and how long it lasts."""
+    have, out = {r["id"]: r for r in rows if r["picked"]}, []
+    for e in fight_rows.stages(set(have)):
+        if base["dps"] <= 0 or told["plan"].get("ramp") == e["setting"]:   # the plan says already how it builds up
+            continue
+        top = max(e["most"], int(float(pob.saved_form()["inputs"].get(e["setting"]) or 0)))
+        factors = [pob.with_settings({e["setting"]: n})["dps"] / base["dps"] for n in range(top + 1)]
+        if factors[-1] > factors[0] * 1.001:   # the skills that count do gain from it
+            out.append({**e, "factors": factors, "lasts": pob_lasts(pob, have[e["pob_id"]])})
+    return out
+
+
+def pob_lasts(pob, row: dict) -> float:
+    """Seconds the skill of this row stays, 0 without an end."""
+    return next((c["duration"] for c in pob.costs() if c["name"] == row["name"]), 0.0)
+
+
 # ---------------------------------------------------------------- as the score of a search
 class Score:
     """What --average sim works with: judges PoB's numbers by the simulated average. fight_average.py starts it."""
@@ -432,7 +470,7 @@ class Score:
         info = pob.load(build)
         info = pob.loadout(loadout) if loadout else info
         told, rows = facts(pob, info, fight_rows.plan_of(build, loadout)), pob.parts()
-        told["ramp_share"] = ramp_share(pob, info["base"]["dps"], told["plan"])
+        told |= {"ramp_share": ramp_share(pob, info["base"]["dps"], told["plan"]), "stages": stages(pob, info["base"], told, rows)}
         told = add_echoes(pob, info, told, rows)
         playing, pressed, _ = in_play(rows, told)
         keep = {(r["group"], r["nth"]) for r in rows if r["name"] in pressed or r["id"] in fight_rows.triggers() or any(r is p for p in playing)}
@@ -499,7 +537,7 @@ def main() -> int:
     q.add_argument("--drop", action="store_true", help="take the saved plan back")
     a = ap.parse_args()
     if a.do == "rows":
-        for t in ("fight_hit", "fight_trigger", "fight_echo", "fight_line", "fight_setting"):
+        for t in ("fight_hit", "fight_trigger", "fight_echo", "fight_stage", "fight_line", "fight_setting"):
             print(f"{t}:")
             for r in fight_rows._table(t):
                 print("  " + "; ".join(f"{k} {v}" for k, v in r.items() if v not in (None, "")))

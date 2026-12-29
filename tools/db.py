@@ -199,6 +199,7 @@ SETS = {s.file: s for s in (
         (Child("gem_level", _gem_levels), Child("gem_label", _parts(",", tags="tag", weapons="weapon", mechanics="mechanic"))), source="pob-poe2", judge=_gem_judge, more=lambda r: {"id": Path(r["file"]).stem}),
     Set("passives-1_0/passives.jsonl", "passive", same("name", "kind"),
         (Child("passive_line", _parts(stats="")), Child("passive_node", lambda r: [(i,) for i in r["ids"]])), source="pob-poe2", judge=listed),
+    Set("passives-1_0/nodes.tsv", "tree_node", same("node", "name", "kind", "ascendancy"), source="pob-poe2", more=lambda r: {"now": 1}),
     Set("passive-tree-diff-0_5-to-1_0/changes.csv", "passive_change",
         same("change", "kind", "ascendancy", "name_old", "name_new", id="node"),
         (Child("passive_change_line", _parts(" | ", stats_old="old", stats_new="new"), ("from_version", "to_version", "node")),), source="pob-poe2", more=lambda r: {"from_version": "0.5", "to_version": "1.0.0"}),
@@ -223,6 +224,13 @@ SETS = {s.file: s for s in (
         Child("atlas_line", lambda r: [(i, n, t) for i, said in enumerate((r["text"], *(o["text"] for o in r["options"]))) for n, t in enumerate(said, 1)]),
         Child("atlas_link", lambda r: [(n,) for n in r["links"]])), source="dat-export"),
     Set("hideout-decorations/decorations.tsv", "decoration", same("id", "name", "category", "paid", "variations", "picture"), (Child("decoration_model", lambda r: list(enumerate(filter(None, r["models"].split(";"))))),), source="dat-export"),
+    Set("client-stats/stats.tsv", "client_stat", same("id", "semantic", "local", "weapon_local", "virtual", "not_for_minions"), source="dat-export"),
+    Set("buffs/buffs.jsonl", "buff", same("id", "name", "text", "hidden", "ends_on_death", "merge_mode", "most", "category", "works_by", "from_skill", "count_stat", "most_stat"),
+        (Child("buff_stat", lambda r: [(kind, n, s) for kind, found in r["stats"].items() for n, s in enumerate(found, 1)]),), source="dat-export"),
+    Set("npc-dialogue/flags.tsv", "quest_flag", same("id"), source="dat-export"),
+    Set("npc-dialogue/npcs.tsv", "npc", same("id", "name", "flag"), source="dat-export"),
+    Set("npc-dialogue/lines.jsonl", "npc_line", same("id", "text", "script", npc="npc_id"),
+        (Child("npc_line_flag", lambda r: [(kind, n, f) for kind, found in r["flags"].items() for n, f in enumerate(found, 1)]),), source="dat-export"),
     Set("trade/stats.tsv", "trade_stat", same("text", stat="id"), (Child("trade_stat_kind", _words("kinds", ","), ("id", "text")),), source="pob-poe2"),
     Set("trade/items.tsv", "trade_item", same("type", "variant", group="group_name", unique="unique_name"), source="pob-poe2"),
 )}
@@ -358,7 +366,7 @@ NAMES = {   # tables that hold nothing but what others may point at -> the table
     "pool": (("item_base", "pool_modifier"), "select pool from item_base where pool is not null union select pool from pool_modifier"),
     "resist_set": (("resist_value",), "select resist_set from resist_value"),
     "monster_name": (("monster",), "select name from monster"),
-    "tree_node": (("passive_node", "passive_change"), "select node, max(now) from (select node, 1 now from passive_node union all select node, 0 from passive_change) group by node"),
+    "tree_node": (("passive_node", "passive_change"), "(node, now) select node, max(now) from (select node, 1 now from passive_node union all select node, 0 from passive_change) group by node"),
 }
 
 
@@ -632,10 +640,11 @@ def tables(con: sqlite3.Connection) -> list[tuple[str, int]]:
     return [(n, con.execute(f'select count(*) from "{n}"').fetchone()[0]) for n in names]
 
 
-def about(table: str, schema: Path | None = None) -> str:
-    """The sentence above a table in its schema."""
+def about(table: str, schema: Path | None = None, whole: bool = False) -> str:
+    """The first line above a table in its schema, or all that is said there."""
     m = re.search(rf'((?:^-- .*\n)+)CREATE TABLE "{re.escape(table)}"', (schema or SCHEMA / "game.sql").read_text(encoding="utf-8"), re.M)
-    return m[1].splitlines()[0][3:] if m else ""
+    said = [line[3:] for line in m[1].splitlines()] if m else [""]
+    return "\n".join(said) if whole else said[0]
 
 
 def show_query(con: sqlite3.Connection, query: str, limit: int) -> None:
@@ -671,7 +680,7 @@ def show_tables(con: sqlite3.Connection, schema: Path, table: str | None) -> Non
     if not columns:
         raise SystemExit(f"no table {table}. The tables: {', '.join(n for n, _ in tables(con))}")
     example = con.execute(f'select * from "{table}" limit 1').fetchone() or [None] * len(columns)
-    print(about(table, schema), *(f"  {c[1]:<16} {c[2]:<8} {text(v)[:90]!r}" for c, v in zip(columns, example)), *links(con, table), sep="\n")
+    print(about(table, schema, whole=True), *(f"  {c[1]:<16} {c[2]:<8} {text(v)[:90]!r}" for c, v in zip(columns, example)), *links(con, table), sep="\n")
 
 
 def main() -> int:

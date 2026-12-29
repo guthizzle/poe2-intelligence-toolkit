@@ -26,3 +26,6 @@ achievements, atlas passives, game constants): [governance/setup.md](../governan
 | D-wombgift-rates | [wombgift-rates/](wombgift-rates/README.md) | 1.0.1 | 627 | What each wombgift costs and gives: Hiveblood, points, logged births, lowest levels, labelled estimates. |
 | D-wombgift-tree | [wombgift-tree/](wombgift-tree/README.md) | 1.0.1 | 238 | Every Genesis Tree node of four gifts: what it does, its text and the nodes it is linked to. |
 | D-keywords | [keywords/](keywords/README.md) | 1.0.1 | 911 | The game's own definition of all 911 keywords (Detonator Skills, Culling Strike, Bleeding...), one row each. |
+| D-client-stats | [client-stats/](client-stats/README.md) | 1.0.1 | 30201 | All 30,201 stats of the client, the pieces that modifiers, passives and buffs are made of, by the client's own names. |
+| D-buffs | [buffs/](buffs/README.md) | 1.0.1 | 3677 | All 3,677 buffs and debuffs of the client with the stats each gives, its limit, and the number for what a second one does. |
+| D-npc-dialogue | [npc-dialogue/](npc-dialogue/README.md) | 1.0.1 | 2650 | All 2,650 dialogue options of the client with their NPC, script and the quest flags that open, close or switch them off. |

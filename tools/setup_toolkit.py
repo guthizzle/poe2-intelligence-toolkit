@@ -47,6 +47,7 @@ TABLES = {
     "uniques": ("data/uniques/uniques.jsonl", 450),
     "ascendancies": ("data/ascendancies/README.md", 25),
     "passives": ("data/passives-1_0/passives.jsonl", 1800),
+    "passive tree nodes": ("data/passives-1_0/nodes.tsv", 5000),
     "gems": ("data/skill-gems-1_0/gems.csv", 1200),
     "trade mod ids": ("data/trade/stats.tsv", 4000),
     "trade item names": ("data/trade/items.tsv", 2000),
@@ -59,6 +60,9 @@ TABLES = {
     "passive tree changes": ("data/passive-tree-diff-0_5-to-1_0/changes.csv", 1500),
     "wombgift rates": ("data/wombgift-rates/rates.tsv", 500),
     "hideout decorations": ("data/hideout-decorations/decorations.tsv", 600),
+    "client stats": ("data/client-stats/stats.tsv", 25000),
+    "buffs": ("data/buffs/buffs.jsonl", 3000),
+    "NPC dialogue": ("data/npc-dialogue/lines.jsonl", 2000),
 }
 
 

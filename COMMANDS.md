@@ -23,6 +23,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_exchange_moves`: which materials rose and fell against the market, and how much each kind traded
 - `get_modifier_values`: what each modifier on a base is worth, or each combination of them
 - `get_base_values`: which bases with the modifiers you name ask the most
+- `get_source_values`: every modifier the Genesis Tree, an essence, a bone or a rune gives, with its affix name for a loot filter and what items with it ask
 - `get_market_history`: what something costs now and cost before
 - `get_build`: what is in one of your builds, with its numbers
 - `simulate_fight`: average damage over a boss fight, with the triggers, explosions, afterimages, bleeds and poison Path of Building can't count
@@ -86,7 +87,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `build_check.py`: the full check for faults
 - `juice_boss.py`: how fast it kills a fully juiced boss, and whether it survives
-- `fights.py`: plays a boss fight hit by hit for what Path of Building can't count, such as triggers, afterimages, bleeds, poison and explosions, and gives the average damage
+- `fights.py`: plays a boss fight hit by hit for what Path of Building can't count, such as triggers, afterimages, bleeds, buffs that build up, poison and explosions, and gives the average damage
 - `mana_fight.py`: whether mana lasts a whole boss fight
 - `charge_budget.py`: whether it makes enough charges
 - `ailments.py`: how often it really shocks, freezes, ignites or bleeds a boss, and what those do to you
@@ -127,7 +128,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares
 - `asking_prices.py`: what listings of one base with these modifiers ask, or of what a craft makes
-- `market_report.py`: what modifiers, combinations of them and bases with them are worth, from listings and your own sales
+- `market_report.py`: what modifiers, combinations of them and bases with them are worth, from listings and your own sales, and every modifier of the Genesis Tree, essences and the like with its affix name
 - `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page; `at-sign-in on` keeps the screen reading going without Firefox
 - `accounts.py`: which of your accounts a sale or a piece of gear belongs to
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page

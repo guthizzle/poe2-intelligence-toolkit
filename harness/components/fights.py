@@ -101,7 +101,7 @@ def get_fight_rules(skill: str = "") -> Answer:
     import fight_rows
     named = lambda r: skill.lower() in f"{r.get('name', '')} {r.get('gem', '')} {r.get('line', '')}".lower().replace("-", " ")  # noqa: E731
     keep = lambda t: [{k: v for k, v in r.items() if v not in (None, "")} for r in fight_rows._table(t) if not skill or named(r)]  # noqa: E731
-    found = {"hits_on_one_target": keep("fight_hit"), "triggers": keep("fight_trigger"), "echoes": keep("fight_echo"), "lines": keep("fight_line"), "assumptions": keep("fight_setting") if not skill else []}
+    found = {"hits_on_one_target": keep("fight_hit"), "triggers": keep("fight_trigger"), "echoes": keep("fight_echo"), "stages": keep("fight_stage"), "lines": keep("fight_line"), "assumptions": keep("fight_setting") if not skill else []}
     if not any(found.values()):
         raise Problem("not_found", f"No rule names '{skill}': a simulation counts its hits as PoB does, once each.", retry=next_call("get_fight_rules"))
     return Answer(found, [RULES()], budget=16000)

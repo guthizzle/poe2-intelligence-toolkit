@@ -161,6 +161,10 @@ class Output(unittest.TestCase):
             self.assertEqual(find.node_text("far gift").splitlines(), [
                 "Far Gift (jewel socket, 1 on the tree): Grim Jewel Socket; Anoint: Fear, Greed, Ire", "    Grim Jewel Sockets: No unique jewel fits."])
 
+    def test_the_list_of_nodes_has_those_without_words_too(self):
+        tree = {9: {"name": "Attribute", "isAttribute": True}, 3: {"name": "Fire Mastery", "isOnlyImage": True}, 5: {"name": "Seer", "ascendancyName": "Oracle", "isAscendancyStart": True}}
+        self.assertEqual(passives_build.nodes(tree), [[3, "Fire Mastery", "picture", ""], [5, "Seer", "ascendancy start", "Oracle"], [9, "Attribute", "attribute", ""]])
+
     def test_wrong_ref_suggests_the_right_ones(self):
         code, out = run("--open", "mechanics/bleed#nope")
         self.assertEqual(code, 1)

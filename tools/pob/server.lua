@@ -441,6 +441,7 @@ local function metrics(o, override)
 		dps = dps, hit_dps = num(o.TotalDPS), dot_dps = num(o.TotalDotDPS),
 		ehp = num(o.TotalEHP), life = num(o.Life), es = num(o.EnergyShield),
 		phys_max_hit = num(o.PhysicalMaximumHitTaken), fire_max_hit = num(o.FireMaximumHitTaken),
+		cold_max_hit = num(o.ColdMaximumHitTaken), lightning_max_hit = num(o.LightningMaximumHitTaken), chaos_max_hit = num(o.ChaosMaximumHitTaken),
 		armour = num(o.Armour), evasion = num(o.Evasion),
 		mana = num(o.Mana), spirit = num(o.Spirit),
 		fire_res = num(o.FireResist), cold_res = num(o.ColdResist),
