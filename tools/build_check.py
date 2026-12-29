@@ -943,7 +943,10 @@ def check_planner(path: Path) -> dict:
     cls = next((c for c in build_order_check.CLASS_OF if str(data.get("ascendancy", "")).startswith(c)), None)
     not_run = ["everything that needs a PoB file: resistances, mana, boss time, idle passives and the rest"]
     if cls and data.get("passives"):
-        for level, name, sid in build_order_check.check(data, cls)[1]:
+        _, late, unknown = build_order_check.check(data, cls)
+        for sid in unknown:
+            out.add("unknown-passive", "fail", None, f"passive {sid} isn't in the pinned tree", "tree data (tools/build_order_check.py)", sid)
+        for level, name, sid in late:
             out.add("disconnected", "fail", None, f"{name} unlocks at level {level} before anything joins it to the tree",
                     "tree data (tools/build_order_check.py)", sid)
     else:

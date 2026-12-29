@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Start a job with what is already known, and finish it so that anyone can check the result (decision 0025).
 
-  python tools/task.py start <build|craft|price|research> "<the job, naming the build, skill or item>"
+  python tools/task.py start <build|craft|price|research|tool> "<the job, naming the build, skill or item>"
       updates this copy when that is safe, then prints past verdicts, library matches, earlier results, and the tools and
       rules for this kind of job (governance/jobs/). Run it for every new job, also in a thread that did others before.
   python tools/task.py own-method "<tool you looked at>" --limit "<what it can't do here>" [--mine <result> --tool <its result>]
@@ -9,9 +9,11 @@
   python tools/task.py finish build "<file.xml>" --saved V-0041,PM-0003
       measures every loadout with PoB, runs the build checks and writes <file.xml>.receipt.json
       also says where the job's time went (tools/runlog.py)
+        the same for an in-game file: finish build "<file.build>" checks its ids, items and passive order, and that its PoB file has a receipt
   python tools/task.py finish craft "<result in a line>" --run "craft.py show <id>" --saved ...
   python tools/task.py finish price "<result in a line>" --run "prices.py show <item>" --saved ...
   python tools/task.py finish research "<result in a line>" --run "<command>"   or, when it earned a library page: <library page> [more pages] --saved ...
+  python tools/task.py finish tool "<what changed>" --run 'tests/run.py --suite "<suite>"' --saved ...        a change to the toolkit or a page
       for these the proof is toolkit commands whose output can be compared later
   python tools/task.py stop "<why there is nothing to finish>"
       ends a job that made nothing to check, such as an idea that was dropped or handed to another job. Its time still counts.
@@ -25,6 +27,8 @@ apply is skipped with its reason, which the receipt shows: --skip saved="no new 
 Every finish says where the toolkit fell short. File each gap when you meet it: python tools/gaps.py tool <tool> --needed ...
 --instead ... (own-method files one for you). If there was none: --gaps none. Where the log shows a tool that crashed, or
 that you looked at and never ran, it needs a gap or a reason: --no-gap <tool>="<why it's not the tool's fault>".
+A price job that names no price (a link, a list, listings as they were read) says so: --no-price. A job started as build ends as research when
+its proof is build_numbers.py compare: judging someone else's build.
 When your own scripts tried many changes in PoB, record why with own-method first.
 A craft's odds and profits must be in the output of craft.py (find, best, show, next) or money_route.py show. Where they aren't, the receipt says NUMBERS
 UNCHECKED: say so beside the result.
@@ -70,11 +74,17 @@ PROOF: dict[str, dict[str, tuple[str, ...]]] = {
     "build": {},          # measured from the build file instead
     "craft": {"craft.py": ("find", "best", "show", "next"), "craft_rules.py": (), "mods.py": (), "money_route.py": ("show",)},
     "price": {"prices.py": ("show", "history", "diff", "age", "moves"), "listings.py": ("find", "value", "trends"), "sold.py": ("show",), "item_value.py": (),
-              "exchange_feed.py": ("now",), "flips.py": (), "ask.py": ("get_market_history", "get_item_value")},
-    "research": {"find.py": (), "check.py": (), "ask.py": (), "mechanic.py": ()},
+              "exchange_feed.py": ("now",), "flips.py": (), "ask.py": ("get_market_history", "get_item_value"), "my_listings.py": ("show", "now", "item"),
+              "trade_link.py": (), "trade_service.py": ("result",)},
+    "research": {"find.py": (), "check.py": (), "ask.py": (), "mechanic.py": (), "hideout.py": ("check", "show", "layouts"), "skill_test.py": (),
+                 "build_numbers.py": ("why", "slots", "compare", "table"), "top_gear.py": ("items", "lines", "rank"), "wearers.py": ()},
+    "tool": {"tests/run.py": (), "check.py": (), "ask.py": ()},
 }
 FINISH = {"build": "\"<file.xml>\"", "craft": "\"<result in a line>\" --run \"<command>\"", "price": "\"<result in a line>\" --run \"<command>\"",
-          "research": "\"<result in a line>\" --run \"<command>\""}
+          "research": "\"<result in a line>\" --run \"<command>\"", "tool": "\"<what changed>\" --run 'tests/run.py --suite \"<suite>\"'"}
+WRITES = ("--out", "-o", "--keep")      # options with which a command that otherwise reads writes a file
+UNVALUED = ("listings.py", "trade_link.py", "trade_service.py")   # they show listings or a link, not what an item is worth
+TOOK = re.compile(r"\b\d+(?:\.\d+)? s\b")   # how long a test run took differs every time
 JOBS = ROOT / "governance" / "jobs"      # one page of tools and rules for each kind
 CURRENT = ROOT / "local" / "job.json"   # the job this copy is on
 STEPS = {"started": "start the job, to see what is already known: python tools/task.py start {kind} \"<the job>\"",
@@ -126,8 +136,10 @@ def known_ids(text: str) -> list[str]:
 
     ids = [x for x in re.split(r"[\s,]+", text) if x]
     rows = {str(r.get("id")) for name in ledger.LEDGERS for r in ledger.rows(name)}
-    marks = {m for d in ("research/raw", "research/sorted", "ledgers/postmortems", "ledgers/archetypes", "decisions", "projects/test-lab/protocols")
-             for f in (ROOT / d).glob("*.md") for m in re.findall(r'^id:\s*"?([^"\s]+)', f.read_text(encoding="utf-8")[:300], re.M)}
+    from check import front_matter
+
+    marks = {(front_matter(f) or {}).get("id") for d in ("research/raw", "research/sorted", "ledgers/postmortems", "ledgers/archetypes", "decisions", "projects/test-lab/protocols")
+             for f in (ROOT / d).glob("*.md")}
     unknown = [x for x in ids if x not in rows and x not in marks and not (ROOT / "research" / "curated" / f"{x}.md").exists()]
     if unknown:
         raise Missing(f"--saved names what isn't in this copy: {', '.join(unknown)}")
@@ -355,8 +367,33 @@ def own_method(a) -> int:
 
 
 # --- proof ------------------------------------------------------------------
+def is_build(text: str) -> bool:
+    """Whether this names a build file that exists. A result in a line is too long for a file name, which some systems call an error."""
+    try:
+        return text.lower().endswith((".xml", ".build")) and Path(text).expanduser().is_file()
+    except OSError:
+        return False
+
+
+def planner_source(file: Path) -> list[dict]:
+    """What is wrong with the PoB file an in-game file was made from: its numbers are only on that one's receipt."""
+    import ingame_build
+
+    name = ingame_build.base_name(file).lower()
+    beside = [f for f in sorted(file.parent.glob("*.xml")) if ingame_build.base_name(f).lower() == name]
+    found = {"id": "pob-file", "loadout": "", "level": "fail", "evidence": "the files beside it"}
+    if not beside:
+        return [{**found, "level": "warn", "what": f"no PoB file of {name} beside it, so its damage and defences are unchecked"}]
+    bad = [f"{f.name}: {why}" for f in beside if (why := receipt.problem(f))]
+    return [] if len(bad) < len(beside) else [{**found, "what": f"no PoB file beside it has a valid receipt ({'; '.join(bad)})"}]
+
+
 def check_build(file: Path) -> dict:
     """{"loadouts": [...], "findings": [...]} for a build: its numbers and what is wrong with it."""
+    if file.suffix.lower() == ".build":
+        import build_check
+        got, why = build_check.check(file), receipt.reasons(file)
+        return {**got, "findings": got["findings"] + [{**f, "reason": why.get(f["id"], "")} for f in planner_source(file)]}
     try:
         import build_check
     except ImportError:
@@ -401,11 +438,13 @@ def run_again(kind: str, command: str) -> dict:
     words = shlex.split(command)
     while words and words[0] in ("python", "python3"):
         words = words[1:]
-    script = Path(words[0]).name if words else ""
+    script = "" if not words else "tests/run.py" if Path(words[0]).as_posix().removeprefix("tools/") == "tests/run.py" else Path(words[0]).name
     allowed = PROOF[kind]
     if script not in allowed or allowed[script] and words[1:2] and words[1] not in allowed[script] or allowed.get(script) and not words[1:]:
         shown = "; ".join(f"{s} {'|'.join(v)}".strip() for s, v in allowed.items())
         raise Missing(f"--run {command!r} can't prove a {kind} result. These can: {shown}")
+    if writes := [w for w in words[1:] if w.split("=")[0] in WRITES]:
+        raise Missing(f"--run {command!r} would write a file ({writes[0]}). Leave that out: a proof only reads")
     done = subprocess.run([sys.executable, str(ROOT / "tools" / script), *words[1:]], cwd=ROOT, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=RUN_SECONDS)
     out = done.stdout.strip()
@@ -413,18 +452,21 @@ def run_again(kind: str, command: str) -> dict:
             "output": out if len(out) <= KEPT else out[:KEPT // 2] + "\n[cut here]\n" + out[-KEPT // 2:]}
 
 
-def unpriced(result: str, runs: list[dict]) -> str:
-    """Why these commands don't show a rare's price, or blank. Listings that merely turned up are no valuation, and an estimate
+def unpriced(result: str, runs: list[dict], no_price: bool = False) -> str:
+    """Why these commands don't show a rare's price, or blank. no_price: the agent says the result names none. Listings that merely turned up are no valuation, and an estimate
     without true matches has to be called one."""
     valued = [r for r in runs if r["command"].startswith("item_value.py")]
-    if not valued and any(r["command"].startswith("listings.py") for r in runs):
-        return ("listings.py shows listings, not what this item is worth. Save the copied item to a file and run: "
+    if no_price:
+        return "the result names a price, so --no-price doesn't fit" if PRICE.search(result) else ""
+    if not valued and (what := next((s for r in runs for s in UNVALUED if r["command"].startswith(s)), "")):
+        return (f"{what} shows no worth. If the result names no price: --no-price. Otherwise save the copied item to a file and run: "
                 "python tools/item_value.py <file>. If you disagree with it, change a factor: --set <factor>=<div> --why \"<the evidence>\"")
     if any(w in r["output"] for r in valued for w in ("| Missing |", "NO ESTIMATE", "TOO ROUGH")) and "estimate" not in result.lower():
         return "item_value.py has too little like it for a firm price, so it is your own decision: call it an estimate in the result and say what it rests on"
     return ""
 
 
+PRICE = re.compile(r"\d\s*(?:div\b|divines?\b|chaos\b|exalt)", re.I)
 MEASURED = re.compile(r"(\d[\d,]*(?:\.\d+)?)(?:\s*(?:to|-|and|or)\s*\+?(\d[\d,]*(?:\.\d+)?))?\s*(?:div\b|divines?\b|%|days?\b|chaos\b)|\b1 in (\d+)")
 NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
 
@@ -489,13 +531,18 @@ def finish(a, argv: list[str]) -> int:
             saved = saved or (known if ids == a.saved else [])
         except Missing as e:
             wrong.append(str(e) if ids == a.saved else f"no library page is called {ids!r}. For a result without a page: finish research \"<result in a line>\" --run \"<command that shows it>\"")
-    if a.kind == "build" and not (Path(text).expanduser().is_file() and text.lower().endswith(".xml")):
-        wrong.append(f"{text} is not a PoB build file (.xml)")
+    if a.kind == "build" and not is_build(text):
+        wrong.append(f"{shorten(text, 100)} is not a PoB build file (.xml) or an in-game file (.build)")
     if a.kind not in ("build", "research") and not a.run:
         wrong.append(f"a {a.kind} result needs the command that shows it: --run \"<command>\"")
+    if a.kind == "tool" and a.run and not any("tests/run.py" in r for r in a.run):
+        wrong.append("a tool result needs the tests of what changed: --run 'tests/run.py --suite \"<suite>\"' (names: tests/run.py --list)")
+    if a.no_price and a.kind != "price":
+        wrong.append("--no-price is for price jobs")
     subject = Path(" ".join(a.subject)).name if a.kind == "build" else " ".join(a.subject)
     job = current(subject)
-    if job and job["kind"] != a.kind:
+    judged = a.kind == "research" and any("build_numbers.py compare" in r for r in a.run)
+    if job and job["kind"] != a.kind and not (judged and job["kind"] == "build"):
         job = None
     spent = runlog.summary(job["id"], dt.datetime.fromisoformat(job["started"]).timestamp(), time.time()) if job else None
     evals = spent["own_evals"] if spent else 0
@@ -531,13 +578,17 @@ def finish(a, argv: list[str]) -> int:
         runs = list(a.run)
         if a.kind == "research":
             runs = ["check.py", *(f"find.py --open {p}" for p in pages), *runs]
+        if a.kind == "tool":
+            runs = ["check.py", *(r for r in runs if Path(r.split()[-1]).name != "check.py")]
         body |= {"subject": " ".join(a.subject), "runs": [run_again(a.kind, r) for r in runs]}
         if a.kind == "craft":
             body["unproven"] = unproven(body["subject"], body["runs"], job["own_methods"] if job else [])
         for r in body["runs"]:
             del r["whole"]
-        if a.kind == "price" and (why := unpriced(body["subject"], body["runs"])):
+        if a.kind == "price" and (why := unpriced(body["subject"], body["runs"], a.no_price)):
             raise Missing(f"Before finishing:\n  {why}")
+        if a.no_price:
+            body["no_price"] = True
         body["findings"] = [{"id": f"run-{i}", "loadout": "", "level": "fail", "what": f"{r['command']} ended with {r['exit']}",
                              "evidence": r["output"][-300:]} for i, r in enumerate(body["runs"], 1) if r["exit"]]
         path = None
@@ -557,7 +608,7 @@ def finish(a, argv: list[str]) -> int:
         print("CONDITIONAL. Say so beside the result. Without proof it rests on:")
         for f in lean:
             print(f"  {f['id'].split('@')[0]}{' [' + f['loadout'] + ']' if f['loadout'] else ''}: without it {sources.amount(f.get('rests'))}")
-    if a.kind == "build":
+    if a.kind == "build" and file.suffix.lower() == ".xml":
         show_build(file, body)
     if body.get("unproven"):
         print(f"NUMBERS UNCHECKED: {body['unproven']}. Say so beside the result. To check them, name craft.py's own run of this craft: --run \"craft.py show <id>\".")
@@ -665,8 +716,9 @@ def verify(a) -> int:
     else:
         for r in body["runs"]:
             again = run_again(body["kind"], r["command"])
-            if (again["exit"], again["output"]) != (r["exit"], r["output"]):
-                before, after = r["output"].splitlines(), again["output"].splitlines()
+            was, is_now = (TOOK.sub("", x["output"]) for x in (r, again))
+            if (again["exit"], is_now) != (r["exit"], was):
+                before, after = was.splitlines(), is_now.splitlines()
                 moved = [f"    was: {x}" for x in before if x not in after][:3] + [f"    now: {x}" for x in after if x not in before][:3]
                 bad.append("\n".join([f"{r['command']} answers differently now (newer prices or data can do that):", *moved]))
     print(receipt.line(body))
@@ -709,6 +761,7 @@ def main(argv: list[str]) -> int:
     f.add_argument("--no-gap", action="append", default=[], metavar="TOOL=WHY", help="why a tool the log points at was fine")
     f.add_argument("--web", choices=["none"], help="this job visited no web page or search for game data")
     f.add_argument("--no-visit", action="append", default=[], metavar="HOST=WHY", help="an address the watcher noted that was no lookup of game data")
+    f.add_argument("--no-price", action="store_true", help="price: the result is a link, a list or listings, and names no price")
     f.set_defaults(do=lambda a: finish(a, argv))
     q = sub.add_parser("stop", help="end a job that made nothing to check")
     q.add_argument("why", nargs="+")

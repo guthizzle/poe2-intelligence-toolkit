@@ -5,7 +5,7 @@ description: Start or finish any Path of Exile 2 job in this toolkit - a build, 
 
 # PoE2 job
 
-1. `python tools/task.py start <build|craft|price|research> "<the job, naming the build, skill or item>"`. It brings up past
+1. `python tools/task.py start <build|craft|price|research|tool> "<the job, naming the build, skill or item>"`. It brings up past
    verdicts, library matches, earlier results, and the tools for this kind of job with their limits. Read what it prints.
    Do this for every new job, also in a thread that has done PoE2 work before.
 2. Work with the tools it names. If none fits, use what does and record why:

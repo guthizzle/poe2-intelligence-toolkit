@@ -137,8 +137,11 @@ def _look(row: dict, save: str) -> dict:
 def _worn(row: dict, save: str) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {"worn_item": [], "worn_roll": [], "worn_count": []}
     for n, x in enumerate(row.get("items") or [], 1):
+        quality = next(((int(m[0]), q[1] if (q := re.search(r"\((\w+) Modifiers\)", plain(name))) else None) for name, value in x.get("p") or []
+                        if plain(name).startswith("Quality") and (m := re.search(r"\d+", value))), (None, None))   # jewellery says which modifiers its quality raises
         out["worn_item"].append({"n": n, "slot": WORN_SLOTS.get(x["inv"], x["inv"]), "name": x.get("n"), "base": plain(x["b"]).removeprefix("Runeforged "), "rarity": x.get("r"),
-                                 "item_level": x.get("il"), "corrupted": int(bool(x.get("c"))), "sanctified": int(bool(x.get("s"))), "sockets": x.get("so")})
+                                 "item_level": x.get("il"), "corrupted": int(bool(x.get("c"))), "sanctified": int(bool(x.get("s"))), "sockets": x.get("so"),
+                                 "quality": quality[0], "quality_of": quality[1]})
         lines = [{"id": n, "kind": kind, "text": plain(t)} for field, kind in WORN_LINES.items() for t in x.get(field) or []]
         names = ("item", "n", "kind", "text", "stat", "value", "value_2")
         out["worn_roll"] += [dict(zip(names, (n, k, *r[2:]))) for k, one in enumerate(lines, 1) for r in _rolls({"id": n, "rolls": [one]}, save)["owned_roll"]]
@@ -395,6 +398,8 @@ KINDS: dict[str, Kind] = {
     "owner-questions": Kind("owner_question", ("owner-records/questions/*.jsonl",), same("id", "at", "place", "title", "build", "worth", "why", "until", "looked", "why_dropped",
                                                                                          added="added_at", dropped="dropped_at"), ("id", "at"), _reply, _lines("owner_line", answers="answer")),
     "owner-settings": Kind("owner_setting", ("owner-records/settings/*.jsonl",), same("id", "at", "value"), ("id", "at")),
+    "search-aims": Kind("search_aim", ("search-aims/*.jsonl",), same("id", "at", "goal", "note", dropped="dropped_at"), ("id", "at"), lambda row, save: {},
+                        _lines("search_aim_line", keep="keep", ban="ban", hold="hold")),
     "account-says": Kind("account_says", ("owner-records/account-says/*.jsonl",), same("at", "account", "why", to="until", **{"from": "since"}), ("at",)),
     "app-menu": Kind("app_menu", ("app-records/menu/*.jsonl",), same("id", "at", "place", "what", "title", "blurb", "kind", "icon", "file", "feed", "link", "first", "updated", "old", "hidden",
                                                                      "why_dropped", group="group_id", dropped="dropped_at"), ("what", "id", "at"), lambda row, save: {},

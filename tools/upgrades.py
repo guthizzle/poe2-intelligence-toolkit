@@ -214,7 +214,7 @@ class Found:
 # --- the search -------------------------------------------------------------------
 class Upgrades(gs.Search):
     def __init__(self, build: Path, loadout: str, a: argparse.Namespace):
-        super().__init__(build, loadout, a)
+        super().__init__(build, loadout, argparse.Namespace(**{**vars(a), "keep": [f"item: {a.keep}"] if a.keep else [], "ban": [], "goal": None, "hold": [], "aims": None}))
         self.was = self.first
         self.need |= {"rarity": min(a.rarity, self.was["rarity"]), "chaos": min(a.chaos, self.was["chaos_res"])}
         self.raw = {s: w.raw for s, w in self.worn.items()}

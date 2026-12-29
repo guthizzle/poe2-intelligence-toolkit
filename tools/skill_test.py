@@ -283,19 +283,21 @@ def eats_flask(support: str) -> bool:
     return bool(re.search(r"consumes? .{0,40}flask charges", gem_text(obtainable.gem_index()[support.lower()]), re.I))
 
 
-def find_supports(crew: Crew, d: Draft, skill: str, lineage: bool, own: int = 1) -> list[str]:
+def find_supports(crew: Crew, d: Draft, skill: str, lineage: bool, own: int = 1, stay: list[str] = (), banned=lambda name: False) -> list[str]:
     """Fills the skill's support slots one after another, each with the best of all supports beside those already in.
+    stay: supports the opened draft has already, which nothing replaces.
 
     Then d.waiting gets those that would do more, but only while something holds that PoB takes for granted (armour broken,
     a bleed to consume, flask charges): they are where a skill's interactions are, and need someone to say how the build supplies it.
     """
     every, picks = mana_fix.support_gems(3, lineage, False), []
     sure = {n for n in obtainable.allowed("supports", conditional=False) if not eats_flask(n)}
-    allowed = {n: f for n, f in every.items() if n in sure}
+    taken = {every.get(n, n) for n in stay}
+    allowed = {n: f for n, f in every.items() if n in sure and f not in taken and not banned(n)}
     base = crew.all(lambda p: d.open(p))[0]
     # own: skill gems in the group. A second one, such as a totem, takes a socket of its own.
-    first = [{"name": skill}, *({"name": f"skill gem {i}"} for i in range(2, own + 1))]
-    for slot in range(own + 1, LINKS + 2):
+    first = [{"name": skill}, *({"name": f"skill gem {i}"} for i in range(2, own + 1)), *({"name": n} for n in stay)]
+    for slot in range(own + len(stay) + 1, LINKS + 2):
         def measure(changes: list[dict]) -> list:
             return crew.swaps([{"gems": [{**c["gems"][0], "index": slot}]} for c in changes])
 
@@ -308,7 +310,7 @@ def find_supports(crew: Crew, d: Draft, skill: str, lineage: bool, own: int = 1)
         allowed = {n: f for n, f in allowed.items() if f != allowed[best["new"]]}
         base = crew.all(lambda p: p.apply(gems=[{"group": 1, "index": slot, "name": best["new"]}]))[0]
     picked = [{"name": n, "support": True} for n in picks]
-    got = tree_weights.support_rows({"index": 1, "gems": [*first, *picked]}, {n: f for n, f in every.items() if n not in sure}, base, crew.swaps)
+    got = tree_weights.support_rows({"index": 1, "gems": [*first, *picked]}, {n: f for n, f in every.items() if n not in sure and not banned(n)}, base, crew.swaps)
     d.tries += got["tried"]
     for x in got["swaps"]:
         if x["dps_pct"] > WORTH and every[x["new"]] not in [every[w["new"]] for w in d.waiting] and len(d.waiting) < SHOWN:

@@ -13,9 +13,11 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mods  # noqa: E402
 import records  # noqa: E402
 import top_gear  # noqa: E402
 
+top_gear_shape = mods.shape
 LIFE, FIRE = "# to maximum [Life|Life]", "#% to [Fire] Resistance"
 BOW = {"inv": "Weapon", "r": "Rare", "b": "Runeforged Warmonger Bow", "t": "Runeforged Warmonger Bow", "il": 82, "so": 2, "ru": ["Greater Iron Rune"],
        "p": [["[Quality]", "+20%"], ["[Physical] Damage", "100-200"], ["Fire Damage", "10-30"], ["Attacks per Second", "1.50"]],
@@ -96,6 +98,42 @@ class TopGear(unittest.TestCase):
         self.assertEqual([line.split(" | ")[0] for line in table], ["| few", "| many", "| new"])
         self.assertIn("| 10 | 50.0 |", table[0])
         self.assertIn("not searched", table[2])
+
+    def test_rank_warns_of_a_cut_off_search_and_names_a_route(self):
+        (self.root / "crafting").mkdir()
+        target = {"id": "t", "name": "Bow", "item": "Bow", "base": "Warmonger Bow", "lines": ["# to Level of all Attack Skills"], "finished": "s"}
+        (self.root / "crafting/top-gear.json").write_text(json.dumps({"creators": [], "league": "L", "overview": "o", "targets": [target]}), encoding="utf-8")
+        found = {"s": {"listed": 1632, "seen": "2026-01-01T10:00Z", "asks": [1.0, 2.0]}}
+        with mock.patch.object(top_gear, "searches", lambda: found):
+            out = self.run_it("rank")
+            self.assertIn("ONLY THE CHEAPEST 2 OF 1,632", out)
+            self.assertIn('none saved that pays: python tools/craft.py find "Warmonger Bow"', out)
+            found["s"]["listed"] = 2
+            self.assertNotIn("ONLY THE CHEAPEST", self.run_it("rank"))
+        run = {"id": "r1", "craft": "warmonger--magic", "base": "Warmonger Bow", "pool": "bows", "sure": 6.3, "proof": "market"}
+        sold = {"r1": {3: {"# to Level of all Attack Skills", "#% increased Attack Speed"}}}
+        self.assertIn("warmonger--magic: 6.3 div", top_gear.route(target, [run], sold, "Warmonger Bow"))
+        self.assertIn("none saved", top_gear.route({**target, "lines": ["# to Spirit"]}, [run], sold, "Warmonger Bow"))
+
+    def test_a_line_no_natural_roll_reaches_says_what_raised_it(self):
+        import value_model
+        item = {"base": "Gold Ring", "rarity": "Rare", "quality": 20, "quality_of": "Attack", "sanctified": 0, "corrupted": 0, "lines": [("explicit", "+4 to Level of all Melee Skills"), ("explicit", "+9 to Spirit")]}
+        with mock.patch.object(top_gear.listings, "bases", lambda: {"Gold Ring": "rings"}), \
+                mock.patch.object(value_model, "natural_most", lambda pool: {top_gear_shape("+3 to Level of all Melee Skills"): 3.0, top_gear_shape("+9 to Spirit"): 40.0}):
+            self.assertEqual(list(top_gear.above_natural(item)), ["+4 to Level of all Melee Skills"])
+            self.assertIn("20% quality for attack", *top_gear.above_natural(item).values())
+            self.assertIn("sanctified", *top_gear.above_natural({**item, "sanctified": 1}).values())
+            self.assertIn("no reason shown", *top_gear.above_natural({**item, "quality": None, "quality_of": None}).values())
+
+    def test_jewels_are_counted_on_the_characters_read(self):
+        with self.assertRaises(SystemExit):
+            self.run_it("lines", "jewels")
+        jewel = lambda text: {"inv": "Jewel", "r": "Rare", "b": "Ruby", "il": 80, "ex": [text], "p": [["Quality (Attack Modifiers)", "+20%"]]}  # noqa: E731
+        self.save("2026-01-01", {"kind": "ladder", "place": 1, "cls": "Titan", "level": 99, "skill": "Slam", "items": [jewel("12% increased Damage"), jewel("9% increased Damage")]})
+        out = self.run_it("lines", "Jewel")
+        self.assertIn("Ruby 2", out)
+        self.assertRegex(out, r"100%\s+2\s+#% increased Damage")
+        self.assertEqual((top_gear.top_player_gear("Jewel")[0]["quality"], top_gear.top_player_gear("Jewel")[0]["quality_of"]), (20, "Attack"))
 
     def test_add_drops_account_names_and_refuses_other_files(self):
         file = self.root / "capture.jsonl"
