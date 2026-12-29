@@ -93,6 +93,16 @@ class Reading(unittest.TestCase):
         item = roll_reader.item_of(tip)
         self.assertEqual((item.base, item.rarity, item.level, len(item.mods or ()), item.unread), ("Warmonger Bow", "rare", 82, 5, []))
 
+    def test_a_rare_spear_from_a_video_with_and_without_details(self) -> None:
+        top = ("Doom Edge", "Swift Spear")   # the video, older than 1.0.1, says Sword Spear, a name no current list has
+        a = roll_reader.item_of(tooltip(*top, "Spear: Item Level 64", "Physical Damage: 49-91", "Requires: Level 52, 29 Str, 72 Dex", "Grants Skill: Spear Throw", "63(50-64)% increased Physical Damage",
+                                        "Adds 1(1-2) to 5(3-5) Fire Damage", "Adds 1(1-2) to 4(3-4) Cold Damage", "Grants 5 Life per Enemy Hit", "Leeches 6.15(6-6.9)% of Physical Damage as Life",
+                                        "22(20-22)% increased Attack Speed"))
+        self.assertEqual((a.rarity, a.level, len(a.mods or ()), a.unread), ("rare", 64, 6, []))
+        b = roll_reader.item_of(tooltip(*top, "Spear", "Physical Damage: 49-91", "Requires: Level 52, 29 Str, 72 Dex", "Grants Skill: Spear Throw", "63% increased Physical Damage",
+                                        "Adds 1 to 5 Fire Damage", "Adds 1 to 4 Cold Damage", "22% increased Attack Speed", "Leeches 6.15% of Physical Damage as Life", "Grants 5 Life per Enemy Hit"))
+        self.assertEqual((b.level, b.mods, roll_reader.step_between(a, b).kind), (None, None, "same"))
+
     def test_what_is_no_item(self) -> None:
         self.assertEqual(roll_reader.material_of(orb("Orb of Augmentation")), "Orb of Augmentation")
         self.assertIsNone(roll_reader.item_of(orb("Orb of Augmentation")))
