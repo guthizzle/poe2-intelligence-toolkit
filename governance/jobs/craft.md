@@ -31,6 +31,7 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 | `python tools/top_gear.py items <slot or base> [--who <creator>] [--line "<words>"]` (agents: `get_top_player_gear`) | The exact items creators and top ladder characters wear, with rolls, wearer and date | Wearers aren't buyers. `--value` takes a minute more. About 70 characters: for how common a line is, use `lines` |
 | `python tools/top_gear.py lines "<base>"` | How many level 95+ characters have each line on a slot or popular base | No rolls |
 | `python tools/exchange_feed.py now "<item>"` | What currency really sold for | Never rares or uniques |
+| `python tools/asking_prices.py --craft <id>` | What listings like the craft's finished items ask now | Asks, not sales; says how old the newest one is |
 | `python tools/craft_sim.py build` | New weights, prices or patch data for the finder | Run it after each of those changes |
 
 The rules behind them are rows in `schema/craft.sql`: change a row there with its library page, then `python tools/craft_sim.py rules`.

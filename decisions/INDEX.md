@@ -58,3 +58,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0050 | [0050-what-the-app-shows-comes-from-tables.md](0050-what-the-app-shows-comes-from-tables.md) | accepted | Menu, tests, questions, atlas farms, wombgift searches and account settings are rows; a file is only what a page reads. |
 | 0051 | [0051-receipts-say-whose-numbers.md](0051-receipts-say-whose-numbers.md) | accepted | Own sums read NUMBERS UNCHECKED, archived craft files stay shut, web visits are logged, top gear is a tool. |
 | 0052 | [0052-one-relational-model.md](0052-one-relational-model.md) | accepted | A fact stands once, a link is a key SQLite checks, a list is rows; what matches nothing goes to `unmatched`. |
+| 0053 | [0053-saved-items-point-at-the-games-tables.md](0053-saved-items-point-at-the-games-tables.md) | accepted | Listings, crafts, sales and gear hold a base id, each line a modifier id; key tables make the keys real. |
