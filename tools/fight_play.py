@@ -12,6 +12,7 @@ and the same arguments with the same seed always give the same answer. tools/fig
 """
 from __future__ import annotations
 
+import bisect
 import heapq
 import math
 import random
@@ -150,9 +151,11 @@ def _count(x: float, rng: random.Random) -> int:
 
 
 def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float, float, str]], changes: list[Change] = (), *, life: float = 0.0,
-          seconds: float = 0.0, double: float = 2.0, ramp: tuple[float, float] | None = None, seed: int | str = 1, echoes: list[Echo] = ()) -> dict:
+          seconds: float = 0.0, double: float = 2.0, ramp: tuple[float, float] | None = None, seed: int | str = 1, echoes: list[Echo] = (),
+          power: list[tuple[float, float]] = ()) -> dict:
     """One fight, until the boss's `life` is dealt or `seconds` have passed. presses: (start, how long the use lasts, skill).
-    ramp: (share of the damage at the start, seconds until all of it), for what builds up. Returns the time, the damage, and what dealt it."""
+    ramp: (share of the damage at the start, seconds until all of it), for what builds up. power: (from when, times the damage) one after
+    another, as stage_times gives it. Returns the time, the damage, and what dealt it."""
     rng = random.Random(seed)
     always = any(c.does == "aggravate" and c.event == "bleed" for c in changes)
     on_hit = [c for c in changes if c.does == "aggravate" and c.event == "hit"]
@@ -189,7 +192,8 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
             push(1 / b.rate, "clock", i)
 
     def grown(t: float) -> float:
-        return 1.0 if not ramp or t >= ramp[1] else ramp[0] + (1 - ramp[0]) * t / ramp[1]
+        now_at = power[max(0, bisect.bisect_right(power, (t, math.inf)) - 1)][1] if power else 1.0
+        return now_at * (1.0 if not ramp or t >= ramp[1] else ramp[0] + (1 - ramp[0]) * t / ramp[1])
 
     def drift(until: float) -> bool:
         """Damage over time up to then. True when it kills the boss, with `now` at that moment."""
@@ -349,6 +353,32 @@ def fights(*args, n: int, seed: int = 1, **how) -> dict:
     rate = lambda what: {k: sum(f[what].get(k, 0) for f in all_) / time for k in all_[0][what]}  # noqa: E731
     return {"dps": total / time, "low_luck": spread(0.1), "high_luck": spread(0.9), "time_s": time / n, "killed": sum(f["killed"] for f in all_) / n,
             "dps_by": rate("dealt"), "hits_ps": rate("hits"), "uses_ps": rate("uses"), "up": {k: sum(f["up"][k] * f["time_s"] for f in all_) / time for k in all_[0]["up"]}}
+
+
+def stage_times(presses: list[tuple[float, float, str]], spent: dict[str, float], *, skill: str, grows: str, step: float, every: float, lasts: float, factors: list[float],
+                seconds: float) -> list[tuple[float, float]]:
+    """(from when, times the damage) of a buff that gains stages: "time": one each `every` seconds; "mana spent": one for each `step` mana spent, at most one each
+    `every` seconds. spent: mana of one use. It starts without stages at every press of `skill`; when that isn't pressed it is placed again as it ends."""
+    pressed, top = any(p[2] == skill for p in presses), len(factors) - 1
+    out, stage, begun, last, mana = [(0.0, factors[0])], 0, 0.0, 0.0, 0.0
+    events = [(t, name) for t, _, name in presses] if grows == "mana spent" else [(k * every, "") for k in range(1, int(seconds / every) + 1)]
+    if grows == "time":
+        events = sorted([*events, *((t, name) for t, _, name in presses if name == skill)])
+    for t, name in events:
+        over = lasts and t - begun >= lasts
+        if name == skill or over and not pressed:
+            stage, mana, begun, last = 0, 0.0, t if name == skill else begun + lasts * int((t - begun) / lasts), t
+            out.append((begun, factors[0]))
+        elif over:
+            if stage:
+                out.append((begun + lasts, factors[0]))
+            stage, mana = 0, 0.0
+            continue
+        mana += spent.get(name, 0.0) if name != skill else 0.0
+        if stage < top and (grows == "time" and not name or grows == "mana spent" and mana >= step and t - last >= every):
+            stage, last, mana = stage + 1, t, max(0.0, mana - step) if grows == "mana spent" else 0.0
+            out.append((t, factors[stage]))
+    return sorted(out, key=lambda x: x[0])
 
 
 def press_times(cycle: list[dict], seconds: float, pool: "Pool | None" = None, life: "Pool | None" = None) -> list[tuple[float, float, str]]:
