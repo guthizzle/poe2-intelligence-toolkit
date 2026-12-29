@@ -55,7 +55,7 @@ page. Never write down what pays: the next run works it out from that day's pric
 - Missing data doesn't stop a craft (owner, 2026-12-29): take the safe assumption the tables give, call it assumed, and prefer what players wear.
 - Every route shown has its ways out: what a miss is worth, and what it can become (owner, 2026-12-26). A route without them isn't finished.
 - Give the average, the middle try, how often it loses, what it spends and what 1 in 10 spends. Never the average alone.
-- Several crafts for the same buyers share them: spread over slots and methods (owner, 2026-12-26). One batch goes step by step together.
+- Crafts for the same buyers share them: spread over slots (owner). A batch goes step by step together: `craft.py batch <id>:3 ...`
 - Prices are whole numbers of one currency, priced to sell within 4 to 8 hours (owner). Name an item by the name written on it and what it is.
 - Boots need movement speed. No Astrid's Creativity in a big weapon (owner, 2026-12-27).
 - Bought items cost gold (`crafting/gold-costs`): the finder counts it: say it when a craft needs many.

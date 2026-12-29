@@ -271,6 +271,9 @@ def main() -> int:
         if a.base in bases() and bases()[a.base]["mod_pool"]:
             for text in adds(n, bases()[a.base]["mod_pool"]):
                 print(f"{n} adds: {text}")
+    for name, least in tables().execute("select name, least_level from craft_material where least_level > 0"):
+        if name in a.use:
+            print(f"{name} brings lines of level {least} or higher; of a line that has no such tier its best one stays possible")
     bad = impossible([a.base], a.ilvl, [key_of(n) for n in a.use], a.want, a.abyss_first)
     print("\n".join(f"REFUSED: {b}" for b in bad) or "nothing known against it")
     return bool(bad)
