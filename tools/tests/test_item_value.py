@@ -104,7 +104,9 @@ class Value(test_listings.Case):
         built = value_model.Model(item_value.saved(None))
         with mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir)}):
             self.addCleanup(item_value.records.forget)
+            self.addCleanup(item_value._learned.clear)
             first = self.answer()
+            item_value._learned.clear()   # as in another process, which reads the kept file
             with mock.patch.object(value_model.Model, "solve", side_effect=AssertionError("it was learned again")):
                 second, (rows, kept) = self.answer(), item_value.learned()
                 exact = kept.spread(target)
