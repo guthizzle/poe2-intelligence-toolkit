@@ -403,6 +403,10 @@ class OnPob(unittest.TestCase):
         self.assertEqual(self.search()._unseen(node), 0)
         self.assertGreater(self.search(value={"Curse Duration": 0.2})._unseen(node), 0)
 
+    def test_from_nothing_never_ends_below_the_tree_it_came_with(self):
+        s = self.search(from_nothing=True)
+        self.assertGreaterEqual(s.run(0)["score"], s.score(s.base, s.first) - 0.05)
+
     def test_a_socket_may_go_only_when_asked_and_without_a_radius(self):
         plain, wide = 1, 2
         with mock.patch.object(ts.Search, "_jewels", return_value={plain: "Ruby", wide: "Time-Lost Ruby\nRadius: Large"}):
@@ -411,6 +415,10 @@ class OnPob(unittest.TestCase):
                 s.sockets = {plain, wide}
                 s.split_sockets(free)
                 self.assertEqual((s.loose, s.sockets), (loose, {plain, wide} - loose))
+            s.aims = ts.wishes.Aims(["item: Ruby"])
+            s.sockets = {plain, wide}
+            s.split_sockets(True)
+            self.assertFalse(s.loose, "a jewel named by --keep stays")
 
     def test_bolts_need_a_crossbow_skill(self):
         with self.assertRaisesRegex(PobError, "no crossbow bolts"):

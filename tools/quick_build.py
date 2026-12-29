@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import itertools
 import re
 import subprocess
 import sys
@@ -133,20 +134,28 @@ def routes(nodes: dict, asc: str) -> dict[int, list[int]]:
 
 
 def ascend(pob: Pob, ways: dict[int, list[int]], base: dict, rate, drop: list[int] = ()) -> tuple[list[int], dict]:
-    """The passives that do most for their points, one notable after another. drop: the ones it has now."""
+    """The passives that do most for their points, one notable after another, two at once when none helps alone.
+    drop: the ones it has now. Points nothing measured wants go back to those: PoB may not see what they do."""
     have: list[int] = []
     now = pob.eval(remove=drop) if drop else base
-    while True:
+
+    def best(groups) -> tuple:
         rows = []
-        for way in ways.values():
-            new = [i for i in way if i not in have]
+        for new in {tuple(sorted({i for way in g for i in way if i not in have})) for g in groups}:
             if new and len(have) + len(new) <= ASCENDANCY:
                 keep = {*have, *new}
                 m = pob.eval(add=[i for i in keep if i not in drop], remove=[i for i in drop if i not in keep])
                 rows.append(((rate(m) - rate(now)) / len(new), new, m))
-        gain, new, m = max(rows, key=lambda r: r[0], default=(0, None, None))
+        return max(rows, key=lambda r: r[0], default=(-1, (), None))
+
+    while True:
+        gain, new, m = best([w] for w in ways.values())
         if gain <= 0.001:
-            return have, now
+            gain, new, m = best(itertools.combinations(ways.values(), 2))
+        if gain <= 0.001:   # nothing helps: rather its own than an empty point, unless it does harm
+            gain, new, m = best([w] for w in ways.values() if set(w) <= {*drop, *have})
+            if gain < -0.001:
+                return have, now
         have, now = [*have, *new], m
 
 
@@ -771,7 +780,12 @@ def search(a: argparse.Namespace, folder: Path) -> int:
 def files(a: argparse.Namespace, folder: Path) -> int:
     """What goes with a finished build. Needs its receipt."""
     build = a.build.resolve()
-    title = a.loadout or make_build.plan_of(build)["loadouts"][0]["name"]
+    names = [x["name"] for x in make_build.plan_of(build)["loadouts"]]
+    if not a.loadout and len(names) > 1:
+        print(f"This build has {len(names)} loadouts. Name the finished one with --loadout: {'; '.join(names)}. "
+              "All of them as stages: shopping_list.py and ingame_build.py --stage.", file=sys.stderr)
+        return 2
+    title = a.loadout or names[0]
     name = build.stem.removesuffix(" - dev")
     ingame = build.with_name(f"{name}.build")
     level = str(level_in(title))

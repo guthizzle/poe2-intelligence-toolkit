@@ -42,6 +42,8 @@ class Formula:
         plain = re.sub(r"\[([^\]]+)\]\.(\w+)", own, self.text).replace("^", "**")
         try:
             tree = ast.parse(plain.strip(), mode="eval").body
+        except (MemoryError, RecursionError, ValueError):
+            raise BadFormula(f"{self.text[:80]!r}... is too long to read") from None
         except SyntaxError as e:
             raise BadFormula(f"{self.text!r} can't be read: {e.msg}. Write it like: dps + [Living Bomb].hit * 2") from None
         self.own = names

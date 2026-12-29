@@ -76,6 +76,8 @@ CLOSE = 2.5            # metres of reach from which a skill also hits what isn't
 # What PoB counts in full although the build may not get it. Such passives aren't taken unless they are allowed by name.
 FROM_MANA = re.compile(r"damage is taken from mana before life", re.I)
 WITHIN = re.compile(r"on targets within 2 metres", re.I)
+STRONGER = re.compile(r"\d+% (increased|reduced|more|less)")
+SUMMONED = {"companion", "minion", "totem", "banner", "warcry", "offering", "herald"}   # there only when a gem or an item brings it
 NO_DOT = re.compile(r"you deal no damage over time", re.I)
 NO_MANA = re.compile(r"you have no mana", re.I)
 KNOCKS = re.compile(r"chance to knock (?:back|enemies back)|^knocks back", re.I)
@@ -370,6 +372,7 @@ class Search:
         self.bleeds = self.base["mana_cost_ps"] or self.pressed or 0.0
         self.anchor = self._joined(self.keep) if from_nothing else self._joined(self.first - self.wrong | lacking) if self.wrong or lacking else self.first
         self.bare = self._joined(self.keep)
+        self.own = self.first if from_nothing and inside is None and not self.wrong and self.keep | lacking <= self.first else None
         self.end = math.inf                   # when growing and shrinking stop halfway: a half-done try is thrown away
         self.flat: set[int] = set()           # passives a wide look found to change nothing; later looks don't ask again
         self.hints = self._idle_before()
@@ -427,12 +430,13 @@ class Search:
         """Passives PoB shows no number for although they may do something: they are the reader's call, not the search's."""
         import build_check  # here because it imports this module's neighbours
         text, out, self.inert = build_check.supplies(self.w.view), {}, self.w.inert()
+        summoned = "\n".join(line for line in text.split("\n") if not STRONGER.search(line))   # "Companions deal 15% increased Damage" brings no companion
         for n in self.inert:
             line = "; ".join(n["stats"] or [])
             word = build_check.QUIET.search(line)
             if any(k in line.lower() for k in self.value):
                 continue  # given a value, so the search can weigh it
-            used = re.search(rf"\b{re.escape(word[1])}", text, re.I) if word else n["unread"]  # a mechanic the build doesn't have is no loss
+            used = re.search(rf"\b{re.escape(word[1])}", summoned if word[1].lower() in SUMMONED else text, re.I) if word else n["unread"]  # a mechanic the build doesn't have is no loss
             if n["id"] in self.first and used:
                 out[n["id"]] = f"{n['name']}: {line}"
         for pair, passive in build_check.hands(self.w.view):
@@ -634,7 +638,8 @@ class Search:
     def split_sockets(self, free: bool) -> None:
         """Which jewel sockets may go (`loose`) and which stay (`sockets`)."""
         jewels = self._jewels() if free else {}
-        self.loose = {i for i in self.sockets if "Radius:" not in jewels.get(i, "")} if free else set()
+        held = self.aims.slots({f"Jewel {i}": raw for i, raw in jewels.items()})
+        self.loose = {i for i in self.sockets if "Radius:" not in jewels.get(i, "") and f"Jewel {i}" not in held} if free else set()
         self.sockets -= self.loose
 
     def _joined(self, wanted: set[int]) -> set[int]:
@@ -1073,8 +1078,12 @@ class Search:
         while time_for(0):
             wide()
             if not bites() and not hops() and not clusters():
+                if self.own and better(self.own, "its own tree"):   # stuck below the tree it came with: go on from there
+                    continue
                 stopped = "nothing better found"
                 break
+        if self.own:
+            better(self.own, "its own tree")
         if self.shortfall(self.measure([best])[0], best):   # something is still missing: from here on that weighs more than any gain
             self.strict, self.end = 10, max(self.end, time.time() + LAST)
             best = max((best, *map(set, self.runners)), key=self._scored)

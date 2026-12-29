@@ -645,7 +645,7 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
           f"effective life {base['ehp']:,.0f} to {proved['ehp']:,.0f} ({pct(proved['ehp'], base['ehp']):+.1f}%), {len(tree)} of {search.points} points")
     for line in want.told(base, proved):
         print(line[0].upper() + line[1:])
-    if other := want.others("passive", "tree"):
+    if other := want.others("passive", "tree", *["item"] * a.free_sockets):
         print(f"Not about passives, so this search has no part in it: {'; '.join(other)}")
     print("Also: " + ("; ".join(search.compare(proved)) or "no other number moved") + ".")
     print(f"Proved: PoB loads this tree with every passive connected and shows these numbers. {got['checks']} trees measured in {res['seconds']} s; stopped: {got['stopped']}.")

@@ -564,10 +564,10 @@ def cautions(path, book=None):
     return dict(out)
 
 
-def dearest(book, title, roll=None):
-    """(divines, which price) from the saved prices, or None; 0 for one the player owns (owned.py). A unique with its own roll is priced by that roll."""
-    if mine := owned.unique(title, roll):
-        return 0.0, owned.says(mine)
+def dearest(book, title, roll=None, mine=True):
+    """(divines, which price) from the saved prices, or None; 0 for one the player owns (owned.py), unless mine is off. A unique with its own roll is priced by that roll."""
+    if mine and (have := owned.unique(title, roll)):
+        return 0.0, owned.says(have)
     if roll:
         rows = [k for k in book.rows if k.startswith(f"{title} +{roll} ".lower())]
         if rows:

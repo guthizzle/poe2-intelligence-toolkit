@@ -504,7 +504,7 @@ class Search:
         self.best = score(self.now, self.need)
 
     def cheap_unique(self, name: str) -> bool:
-        paid = obtainable.dearest(self.book, name)
+        paid = obtainable.dearest(self.book, name, mine=not getattr(self.a, "not_owned", False))
         if not paid:
             self.unpriced.add(name)
         return not paid or paid[0] <= self.a.max_divines
@@ -595,6 +595,7 @@ def main() -> int:
     ap.add_argument("--best-rolls", action="store_true", help="rares at the top of their range, to compare builds at their very best; the default is the middle")
     ap.add_argument("--boss", default="full-juice-city", choices=sorted(juice_boss.PRESETS), help="the boss the mana must last")
     ap.add_argument("--max-divines", type=float, default=100)
+    ap.add_argument("--not-owned", action="store_true", help="uniques the player owns count at their market price, for a build meant for others")
     ap.add_argument("--minutes", type=float, default=3)
     ap.add_argument("--extra-mana", type=float, default=0, help="mana a second PoB doesn't count, such as a mana flask's (mana_fight.py says if a fight lasts)")
     ap.add_argument("--two-rings", action="store_true", help="search both rings, for a budget or league start build; without it one ring is copied with Kalandra's Touch")

@@ -63,6 +63,18 @@ class Parts(unittest.TestCase):
         have, m = qb.ascend(pob, {2: [1, 2], 4: [1, 3, 4], 6: [5, 6], 9: [7, 8, 9]}, {"v": 0}, lambda m: m["v"])
         self.assertEqual((sorted(have), m["v"]), ([1, 2, 3, 4, 5, 6], 15))
 
+    def test_ascending_tries_pairs_and_leaves_no_point_empty(self):
+        pob = mock.Mock()
+        worth = lambda on: 7.0 * ({2, 4} <= on)
+        pob.eval = lambda add=(), remove=(): {"v": worth({1, 8, 9} - set(remove) | set(add))}
+        have, m = qb.ascend(pob, {2: [1, 2], 4: [3, 4], 9: [8, 9], 11: [10, 11]}, {"v": 0}, lambda m: m["v"], drop=[1, 8, 9])
+        self.assertEqual((sorted(have), m["v"]), ([1, 2, 3, 4, 8, 9], 7), "the pair, then its own two that PoB sees nothing in; never a new one worth nothing")
+
+    def test_files_asks_which_loadout(self):
+        with mock.patch.object(qb.make_build, "plan_of", return_value={"loadouts": [{"name": "Act 1"}, {"name": "Endgame"}]}), mock.patch.object(qb.subprocess, "run") as run:
+            self.assertEqual(qb.files(SimpleNamespace(build=Path("x.xml"), loadout=None), Path(".")), 2)
+        run.assert_not_called()
+
     def test_idle_passives_go_unless_they_carry_others(self):
         graph = {0: {1, 4}, 1: {0, 2}, 2: {1, 3}, 3: {2}, 4: {0, 5}, 5: {4}}
         self.assertEqual(qb.loose(graph, 0, {1, 2, 3, 4, 5}, {1, 2, 4, 5}), {4, 5})
