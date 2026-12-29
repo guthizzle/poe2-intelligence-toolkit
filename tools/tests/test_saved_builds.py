@@ -67,7 +67,7 @@ class Saved(unittest.TestCase):
     def test_a_number_that_no_longer_holds_says_so(self):
         builds.save_entry(ENTRY)
         self.check(9e6, "2026-12-28 10:00 UTC")
-        self.check(4e6, "2026-12-29 10:00 UTC")
+        self.check(4e6, "2026-12-28 11:00 UTC")
         self.assertEqual([(m["dps"], m["holds"]) for m in builds.numbers(ENTRY, all_=True)], [(4e6, ""), (9e6, "an older check")])
         self.assertNotIn("9.0M", run("show", "palm"))
         self.file.write_text("<y/>", encoding="utf-8")
@@ -78,6 +78,14 @@ class Saved(unittest.TestCase):
         self.assertIn("WITHDRAWN: counted twice", said)
         self.assertNotIn("4.0M", said)
         self.assertNotIn("4.0M", run("list"))
+
+    def test_a_check_after_the_withdrawal_counts_on_the_same_day_too(self):
+        builds.save_entry(ENTRY)
+        self.check(9e6, "2026-12-28 10:00 UTC")
+        builds._save("build-withdrawn", builds.row("BW", at="2026-12-28T10:30:00Z", build="palm", loadout="End", why="wrong gloves"))
+        self.assertEqual([m["holds"] for m in builds.numbers(ENTRY)], ["WITHDRAWN: wrong gloves"])
+        self.check(4e6, "2026-12-28 11:00 UTC")
+        self.assertEqual([(m["dps"], m["holds"]) for m in builds.numbers(ENTRY)], [(4e6, "")])
 
     def test_the_owners_words_go_to_the_verdicts_and_the_status_names_them(self):
         builds.save_entry(ENTRY)
