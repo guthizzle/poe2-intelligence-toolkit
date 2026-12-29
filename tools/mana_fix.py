@@ -113,7 +113,7 @@ class Workers:
 
 # ---------- what counts as better
 
-EXTRA = {"flat": 0.0, "per_pool": 0.0}  # mana per second PoB does not count, set from the command line
+EXTRA = {"flat": 0.0, "per_pool": 0.0, "life": 0.0}  # mana and life per second PoB does not count, set from the command line; life below 0 is spent
 
 
 def mana_net(m: dict) -> float:
@@ -122,8 +122,8 @@ def mana_net(m: dict) -> float:
 
 
 def life_net(m: dict) -> float:
-    """Only counts when the skill costs life (Lifetap)."""
-    return m["life_regen"] + m["life_leech"] - m["life_cost_ps"] if m["life_cost_ps"] > 0 else 0.0
+    """Only counts when the skill costs life (Lifetap), or something PoB doesn't know of does."""
+    return m["life_regen"] + m["life_leech"] + EXTRA["life"] - m["life_cost_ps"] if m["life_cost_ps"] > 0 or EXTRA["life"] < 0 else 0.0
 
 
 def laid(casts: list[dict], gain: float, pool: float) -> dict | None:

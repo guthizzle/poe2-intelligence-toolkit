@@ -47,6 +47,21 @@ class Parts(unittest.TestCase):
                                                        "gems": [{"group": 1, "index": 2, "name": "Scattershot"}]})
 
 
+    def test_corruptions_and_legacies_as_moves(self):
+        belt = "Rarity: UNIQUE\nMageblood\nUtility Belt\nImplicits: 0\nLegacy of Jade\nLegacy of Jade\nLegacy of Ruby\nLegacy of Topaz"
+        t = gear_tune.Tune.__new__(gear_tune.Tune)
+        t.items, t.aims = {"Belt": belt}, mock.Mock(**{"no.return_value": False, "line_stays.return_value": False})
+        t.a = mock.Mock(corruptions="worn", best_rolls=False)
+        self.assertEqual(t.corruptions("Belt"), [], "it isn't corrupted")
+        t.a.corruptions = "all"
+        first = t.corruptions("Belt")
+        self.assertTrue(first)
+        t.items["Belt"] = first[0].items["Belt"]
+        self.assertIn(" > ", t.corruptions("Belt")[0].said)
+        said = {m.said for m in t.legacies("Belt")}
+        self.assertIn("Belt: Legacy of Ruby, Legacy of Topaz > Legacy of Jade, Legacy of Jade", said)
+        self.assertIn("Belt: Legacy of Ruby > Legacy of Gold", said)
+
     def test_which_sockets_are_empty(self):
         sockets = gear_tune.Tune.sockets
         rare = "Rarity: RARE\nX\nCorsair Coat\n{}Implicits: 0"

@@ -17,6 +17,7 @@ Each quoted text is one variant. Parts of a variant are separated by "; ":
   socket: SKILL in META      into that meta gem (a curse into Blasphemy), out of its own place with its supports; adds what isn't there yet
   also: SKILL, form 3, times 2   count another form of the skill beside it (Cyclone's blood waves), or the same hit more than once
   times: SKILL = 2           how often its damage counts, such as 2 for two waves that both hit (PoB counts both weapons itself)
+  level: GEM = 21            a gem at another level, as a corruption gives it
   item: SLOT = UNIQUE        put it on, middle rolls;          item: SLOT =  empties the slot
   item: SLOT = BASE          a plain one, such as a Silver Charm (magic) or a base without modifiers
   item: Weapon 2 = copy of Weapon 1
@@ -215,6 +216,16 @@ def change_times(x: dict, what: str) -> None:
     if not re.fullmatch(r"[\d.]+", n):
         raise BadChange("a count looks like times: Cyclone = 2")
     find_skill(x, name)["count"] = float(n)
+
+
+def change_level(x: dict, what: str) -> None:
+    name, _, n = (t.strip() for t in what.partition("="))
+    if not re.fullmatch(r"\d+", n):
+        raise BadChange("a gem's level looks like level: Cyclone = 21")
+    gems, i = find_gem(x, name)
+    gone = name_of(gems[i])
+    for each in same_skill(x, gems):
+        each[:] = [g if name_of(g) != gone else {**(g if isinstance(g, dict) else {"name": g}), "level": int(n)} for g in each]
 
 
 def wear(x: dict, slot: str, raw: str) -> str:
@@ -427,7 +438,7 @@ def change_config(x: dict, what: str) -> None:
     x["config"][name] = {"true": True, "false": False}.get(value.lower(), float(value) if re.fullmatch(r"-?[\d.]+", value) else value)
 
 
-KINDS = {"gem": change_gem, "skill": change_skill, "socket": change_socket, "also": change_also, "times": change_times, "item": change_item, "base": change_base, "rune": change_rune,
+KINDS = {"gem": change_gem, "skill": change_skill, "socket": change_socket, "also": change_also, "times": change_times, "level": change_level, "item": change_item, "base": change_base, "rune": change_rune,
          "passive": change_passive, "attributes": change_attributes, "config": change_config, "custom": change_custom, "buff": change_buff}
 WITH_POB = ("item", "base", "rune")
 

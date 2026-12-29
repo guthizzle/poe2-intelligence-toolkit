@@ -61,6 +61,7 @@ It checks nothing about the game: `python tools/task.py finish build` does.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import re
 import sys
@@ -877,18 +878,44 @@ def weaker(pob: Pob) -> list[str]:
     return out
 
 
+class NoCharmSlot(BadPlan):
+    """Charms beyond the slots that this loadout's belt and other gear give: where is {loadout's name: [slots]}."""
+
+    def __init__(self, where: dict[str, list[str]]):
+        super().__init__("; ".join(f"{name}: no charm slot for {', '.join(slots)}" for name, slots in where.items()))
+        self.where = where
+
+
 def make(plan: dict, out: Path) -> tuple[list[dict], list[str]]:
-    """Write the build. Returns ([{"loadout", "points", "ascendancy_points", and PoB's numbers}], warnings)."""
+    """Write the build. Returns ([{"loadout", "points", "ascendancy_points", and PoB's numbers}], warnings). Charms the belt has no slot for
+    are left out, with a warning: another belt can have fewer slots than the one before."""
     warnings: list[str] = []
     known_parts(plan)
     plan = full(plan, warnings)
+    try:
+        return written(copy.deepcopy(plan), out, list(warnings))
+    except NoCharmSlot as e:
+        for x in plan["loadouts"]:
+            for slot in e.where.get(x["name"], []):
+                del x["items"][slot]
+                x["active"] = [s for s in x.get("active", []) if s != slot]
+        return written(plan, out, warnings + [f"{name}: {', '.join(slots)} left out: the gear gives no slot for {'it' if len(slots) == 1 else 'them'}" for name, slots in e.where.items()])
+
+
+def no_charm_slot(warnings: list[str]) -> list[str]:
+    """Of make()'s warnings, those about charms it left out: for a tool that keeps the others to itself."""
+    return [w for w in warnings if "left out: the gear gives no slot" in w]
+
+
+def written(plan: dict, out: Path, warnings: list[str]) -> tuple[list[dict], list[str]]:
+    """make() for a plan whose loadouts are written out in full."""
     with Pob() as pob:
         text = compose(plan, pob, warnings)
         draft = out.with_name(f"{out.stem}.part.xml")
         draft.write_text(text, encoding="utf-8")
         try:
             pob.load(draft)
-            rows = []
+            rows, charms = [], {}
             for x in reversed(plan["loadouts"]):  # the first loadout stays the open one
                 m = pob.loadout(x["name"])["base"]
                 points = pob.view()["points"]
@@ -898,9 +925,14 @@ def make(plan: dict, out: Path) -> tuple[list[dict], list[str]]:
                     warnings.append(f"{x['name']}: {points['ascendancy']} ascendancy points, and a character has {ASCENDANCY_POINTS}: "
                                     + ascendancy_costs(x, *(w["name"] for w in who(tree_data(), plan["class"], plan["ascendancy"])[::2])))
                 lost = missing(pob, x)
+                if spare := [c for c in x.get("items", {}) if f"nothing could be put in {c!r}" in lost and re.fullmatch(r"Charm \d+", c)]:
+                    charms[x["name"]] = spare
+                    lost = [w for w in lost if w not in {f"nothing could be put in {c!r}" for c in spare}]
                 if lost:
                     raise BadPlan(f"{x['name']}: " + "; ".join(lost))
                 warnings += [f"{x['name']}: {line}" for line in weaker(pob)]
+            if charms:
+                raise NoCharmSlot(charms)
             text = pob.text()
             warnings += not_taken(text, plan)
             out.write_text(text, encoding="utf-8")

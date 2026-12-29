@@ -464,6 +464,12 @@ class Pob:
         r = self._ask({"cmd": "read_item", "raw": raw})
         return {"raw": r["raw"], "skills": r["skills"] or []}
 
+    def weapon_damage(self, raw: str) -> list[str]:
+        """The damage lines the game shows on this weapon, with its local modifiers and quality in them; [] for an item that is none."""
+        r = self._ask({"cmd": "weapon_damage", "raw": raw})
+        rows = [f"{kind} Damage: {x[0]:.0f}-{x[1]:.0f}" for kind, x in sorted((r["damage"] or {}).items())]
+        return rows and [*rows, f"Attacks per Second: {r['attacks']:.2f}"]
+
     def view(self) -> dict:
         """The loaded loadout as PoB shows it: item tooltip lines, socket groups, allocated passives, damage sources."""
         return self._ask({"cmd": "view"})

@@ -9,6 +9,7 @@
 --   {"cmd":"item_text","unique":"<name>"} or {...,"base":"<name>","mods":[..],"runes":[..]} -> the item's text (no build needed)
 --   {"cmd":"text"}                             -> the loaded build as the text PoB would save
 --   {"cmd":"loadouts"}                         -> names of the file's loadouts
+--   {"cmd":"weapon_damage","raw":...}         -> a weapon's damage by type and attacks a second, as the item shows them
 --   {"cmd":"view"}                             -> the loadout as PoB shows it: item tooltips, gems, passives, damage sources
 --   {"cmd":"skill_use"}                        -> weapon sets each group is ticked for, damage part each skill counts, who can't break Armour
 --   {"cmd":"show","name":"<skill>"}            -> look at this skill, so that costs are its own; metrics
@@ -1730,6 +1731,16 @@ local function read_item(raw)
 	return { ok = true, raw = item:BuildRaw(), skills = rows }
 end
 
+-- A weapon's own damage as the game shows it on the item: {type = {least, most}} and attacks a second. Empty for anything else.
+local function weapon_damage(raw)
+	local own, found = (parse_item(raw).weaponData or {})[1], {}
+	if not own or not own.AttackRate then return { ok = true, damage = found } end
+	for _, kind in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+		if (own[kind .. "Max"] or 0) > 0 then found[kind] = { own[kind .. "Min"], own[kind .. "Max"] } end
+	end
+	return { ok = true, damage = found, attacks = own.AttackRate }
+end
+
 -- With a socket's path in POE2_POB_WAITS this process never answers: it waits with PoB started, and gives every caller a copy of
 -- itself (fork), which takes milliseconds where a start takes seconds. It ends when nobody has called for POE2_POB_IDLE seconds.
 -- Linux only: tools/pob_headless.py starts it, and starts PoB the plain way elsewhere.
@@ -1826,6 +1837,8 @@ for line in io.lines() do
 			out(item_text(c))
 		elseif c.cmd == "read_item" then
 			out(read_item(c.raw))
+		elseif c.cmd == "weapon_damage" then
+			out(weapon_damage(c.raw))
 		elseif c.cmd == "socket_item" then
 			out(socket_item(c))
 		elseif not calc and c.cmd ~= "quit" then

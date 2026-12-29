@@ -249,6 +249,16 @@ class Whole(unittest.TestCase):
         self.assertAlmostEqual(got["order"][-1]["dps"], got["finished"], places=3)
         self.assertEqual(json.loads(self.run_tool("--json", "--target", self.build)[1])["order"], [])
 
+    def test_every_corruption_of_one_unique(self):
+        code, said = self.run_tool("--json", "--corruptions", "Belt")
+        self.assertEqual(code, 0, said)
+        got = json.loads(said)
+        self.assertGreater(len(got["outcomes"]), 5)
+        self.assertIsNone(got["without"], "this Headhunter isn't corrupted")
+        self.assertIn("+35 to maximum Life", {x["line"] for x in got["outcomes"]})
+        life = next(x for x in got["outcomes"] if x["line"] == "+35 to maximum Life")
+        self.assertGreater(life["ehp"], got["now"]["ehp"])
+
     def test_an_unknown_slot_is_named(self):
         self.assertEqual(self.run_tool("--slot", "Nose")[0], 1)
 

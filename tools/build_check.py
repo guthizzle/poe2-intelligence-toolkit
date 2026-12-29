@@ -41,6 +41,7 @@ What each check looks at:
   gem-numbers                a gem whose numbers in PoB differ from the game's own files (tools/gem_fit.py compare)
   flask                      whether life and mana last the hardest boss (giga-juice) with no flask pressed: a warning, as one that
                              runs by itself (Lavianga's Spirits) is no button
+  aura-radius                how far each curse in Blasphemy really reaches, which PoB shows too small: information
   travel-speed               metres a second between packs, from its Blink, dash and movement speed (map_speed.py): information
   rings                      two rare rings at endgame, where one and Kalandra's Touch does: a warning (not for a budget or league start loadout)
   charges                    with a saved fight plan: the charges each spender really finds, and the DPS at that (charge_budget.py)
@@ -86,7 +87,8 @@ A fail can be kept on purpose. Put the reason in "<full file name>.reasons.json"
   {"chaos-resistance@endgame-lvl-96": "why this is fine", "idle-passive:4313": "for every loadout"}
 The key is the finding's id, or the part before "@" to cover every loadout. An id names the check and
 its subject, never a number that moves, so it stays the same between runs. The build passes when every
-fail is fixed or excused.
+fail is fixed or excused. Two faults of one item share an id: a reason that keeps several gets a warning that lists them (kept-several).
+A file with several loadouts remembers one main skill for all. Where a loadout doesn't count that one, it is judged on its own (--all says so).
 
 Needs PoB: python tools/pob_headless.py setup. About 10 seconds a loadout.
 Exit code: 0 passes, 1 has unexcused fails, 2 could not be checked.
@@ -232,6 +234,7 @@ class Findings(list):
             taken = [f for f in self if f["id"] == ident]
             if taken:  # two facts about one subject share its id, and the worst of them sets the level
                 f = taken[0]
+                f["faults"] = [*f.get("faults", [f["what"]]), what]
                 f["what"] += f"; {what}"
                 f["level"] = min(f["level"], level, key=("fail", "warn", "info").index)
                 f.update(more)
@@ -1276,6 +1279,15 @@ def excuse(findings: list[dict], why: dict[str, str]) -> list[str]:
             f["reason"] = why[key]
             used.add(key)
     sources.weigh(findings)
+    # One reason is one id, and an id can hold several faults (two of one item): name them all, so that no reason written for the first hides the second.
+    for f in [f for f in findings if f["reason"] and f["level"] != "info" and len(f.get("faults", ())) > 1]:
+        ident, _, where = f["id"].partition("@")
+        mine = f"kept-several:{ident.replace(':', '-')}" + (f"@{where}" if where else "")
+        findings.append({"id": mine, "loadout": f["loadout"], "level": "warn", "evidence": "the reasons file", "reason": None,
+                         "what": f"one reason keeps {len(f['faults'])} faults of {ident}. Does it hold for each? " + " ".join(f"({i}) {x}" for i, x in enumerate(f["faults"], 1))})
+        for key in {mine, mine.split("@")[0]} & set(why):
+            findings[-1]["reason"] = why[key]
+            used.add(key)
     return sorted(set(why) - used)
 
 
@@ -1312,6 +1324,36 @@ def check_planner(path: Path) -> dict:
     return finish(path, [], out, not_run)
 
 
+BLASPHEMY_M = 1.0   # metres its support part adds to the base radius of each curse in it: in the gem's data at every level, and PoB leaves it out
+
+
+def aura_radius(shown: float, area: float) -> float:
+    """The real radius of a Blasphemy aura, from what PoB shows for the curse and its area of effect modifier."""
+    return shown + BLASPHEMY_M * area ** 0.5
+
+
+def aura_checks(pob: Pob, name: str, view: dict, out: Findings) -> None:
+    """How far each curse in Blasphemy reaches. Leaves PoB on another skill, so it comes last."""
+    inside = {g["name"] for group in view["groups"] if group["enabled"] and group["gems"] and group["gems"][0]["name"] == "Blasphemy" for g in group["gems"][1:] if not g["support"]}
+    for c in [c for c in pob.costs() if c["curse"] and c["name"] in inside and (c["detail"] or {}).get("radius")] if inside else ():
+        real = aura_radius(c["detail"]["radius"], pob.show(c["name"])["base"]["area"])
+        out.add("aura-radius", "info", name, f"{c['name']} in Blasphemy reaches about {real:.1f} m by calculation, not the {c['detail']['radius']:.1f} m PoB shows: it leaves out Blasphemy's 1 metre of base radius", "gem data and PoB result", c["name"])
+
+
+def own_main(pob: Pob, info: dict) -> tuple[dict, str]:
+    """(the loadout's numbers seen from its own main skill, the skill PoB stood on before or ""). A file remembers one main skill group by its number for
+    all its loadouts, so in another loadout that number can be a skill that isn't even counted there. Then the pressed skill that deals the most is it."""
+    counted = sorted(pob.view()["sources"], key=lambda s: -s["dps"] * (s.get("count") or 1))
+    was = info["context"]["main_skill"]
+    if not counted or was in {s["name"] for s in counted}:
+        return info, ""
+    top, casts = counted[0]["name"], pob.costs()
+    if top == was or not any(c["name"] == top and not c["triggered"] for c in casts) or info["context"].get("minion"):
+        return info, ""
+    seen = pob.show(top)
+    return {**info, "base": seen["base"], "context": seen["context"]}, was
+
+
 def check(path: str | Path, loadout: str | None = None, preset: str = "full-juice-city") -> dict:
     """{"build", "ok", "loadouts": measured rows, "findings", "unused_reasons", "not_run"}. Raises PobError or ValueError."""
     path = Path(path)
@@ -1323,7 +1365,10 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
     tree = tree_path.load_tree()
     boss = {**juice_boss.build_boss(juice_boss.PRESETS[preset], "expected"), "preset": preset}
 
-    specs = list(ET.parse(path).getroot().iter("Spec"))
+    root = ET.parse(path).getroot()
+    specs = list(root.iter("Spec"))
+    active = next((t.get("activeSpec") for t in root.iter("Tree")), None)
+    opens_at = specs[int(active) - 1].get("title") if active and active.isdigit() and 0 < int(active) <= len(specs) else None   # the loadout whose main skill was chosen
     claims = {s.get("title"): {int(x) for x in (s.get("nodes") or "").split(",") if x.strip().isdigit()} for s in specs}
 
     def after(level: float) -> list[set[int]]:
@@ -1337,9 +1382,15 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
             if name and (many or level_in(name)):
                 info = pob.loadout(name)
             found, title = Findings(), name or "the build"
+            if name and many and name != opens_at and not fight_rows.plan_of(path, name):   # a saved plan already says what is pressed (Pob.loadout)
+                info, instead = own_main(pob, info)
+                if instead:
+                    found.add("main-skill", "info", title, f"judged on {info['context']['main_skill']}, its strongest skill in use: the file stands on {instead}, which this loadout doesn't count", "PoB result")
             row = loadout_checks(pob, title, info, boss, found, path)
             claimed = next(iter(claims.values())) if len(claims) == 1 else claims.get(name, set())
-            tree_checks(pob, title, info, row.pop("_view"), found, tree, claimed, after(info["context"]["level"]))
+            view = row.pop("_view")
+            tree_checks(pob, title, info, view, found, tree, claimed, after(info["context"]["level"]))
+            aura_checks(pob, title, view, found)
             done.append((row, found))
         return done
 
