@@ -156,6 +156,8 @@ class RealItems(unittest.TestCase):
         self.assertEqual(fails(crown % "Rune: Raven-Touched Shard\n"), [])
         self.assertEqual(fails((crown % "").replace("Cryptic Crown", "Solar Amulet")), [])
         self.assertEqual(fails("Rarity: UNIQUE\nMegalomaniac\nDiamond\nImplicits: 1\n{enchant}Allocates Goring"), [])
+        with mock.patch.object(affix_check, "unique_facts", dict), mock.patch.object(affix_check, "unique_sockets", lambda: {"megalomaniac": None}):   # a copy with PoB's text only
+            self.assertEqual(fails("Rarity: UNIQUE\nMegalomaniac\nDiamond\nImplicits: 1\n{enchant}Allocates Goring"), [])
 
     @needs("client items")
     def test_an_implicit_the_base_does_not_have(self):

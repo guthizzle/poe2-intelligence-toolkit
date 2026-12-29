@@ -236,7 +236,9 @@ def allocates(lines):
         return []
     if any("Raven-Touched" in x for x in lines):
         return []
-    return [("FAIL", f"{x}: only an amulet, or a helmet with a Raven-Touched Shard in it, can be given a passive") for x in given]
+    # Path of Building's own text of a unique leaves lines out (Megalomaniac's), so there it proves nothing.
+    level = "UNCONFIRMED" if lines[1].lower() in unique_sockets() and unique_sockets()[lines[1].lower()] is None else "FAIL"
+    return [(level, f"{x}: only an amulet, or a helmet with a Raven-Touched Shard in it, can be given a passive") for x in given]
 
 
 def implicits(lines):
