@@ -4,7 +4,6 @@ get_wombgift_rates has what a gift costs and gives, each number with its evidenc
 """
 from __future__ import annotations
 
-import json
 
 from harness.core import Answer, Problem, Tool, next_call, source, tracked_version, warn, words
 
@@ -56,8 +55,11 @@ def get_wombgift_tree(gift: str, text: str | None = None) -> Answer:
     links: dict[str, list[str]] = {}
     for a, b in con.execute("select node_id, to_id from wombgift_link"):
         links.setdefault(a, []).append(b)
-    nodes = [{"id": i, "name": n, "kind": k, "start": bool(s), "text": json.loads(t), "links": links.get(i, [])}
-             for i, n, k, s, t in con.execute("select id, name, kind, start, text from wombgift_node where gift = ? order by start desc, rowid", (gift,))]
+    said: dict[str, list[str]] = {}
+    for a, line in con.execute("select node_id, text from wombgift_line order by node_id, n"):
+        said.setdefault(a, []).append(line)
+    nodes = [{"id": i, "name": n, "kind": k, "start": bool(s), "text": said.get(i, []), "links": links.get(i, [])}
+             for i, n, k, s in con.execute("select id, name, kind, start from wombgift_node where gift = ? order by start desc, rowid", (gift,))]
     if not nodes:
         raise Problem("not_found", f"{gift} gifts have no tree of their own.", choices=GIFTS[:4])
     found = [n for n in nodes if (text or "").lower() in " ".join([n["id"], n["name"], *n["text"]]).lower()]

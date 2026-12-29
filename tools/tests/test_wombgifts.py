@@ -142,10 +142,11 @@ class AgentTools(unittest.TestCase):
             for name, args, kind in (("get_wombgift_rates", {}, "wombgift_rates"), ("get_wombgift_tree", {"gift": "Lavish"}, "wombgift_tree")):
                 out = registry.run(name, args, log=False)
                 self.assertEqual((out["status"], out["error"]["retry"]["args"]["kind"]), ("unavailable", kind))
-            con.execute("insert into wombgift_rate values ('birth', 'Lavish', 'Reaver Catalyst', null, 1, 'log', 'x', null, null), ('birth', 'Lavish', 'Flesh Catalyst', null, 3, 'log', 'x', null, null)")
+            con.execute("insert into wombgift_rate (kind, gift, item, level, value, evidence, basis) values ('birth', 'Lavish', 'Reaver Catalyst', null, 1, 'log', 'x'), ('birth', 'Lavish', 'Flesh Catalyst', null, 3, 'log', 'x')")
             got = registry.run("get_wombgift_rates", {"item": "reaver"}, log=False)["data"]["rates"]
             self.assertEqual([(r["value"], r["share"]) for r in got], [(1, .25)])
-            con.execute("insert into wombgift_node values ('1', 'Lavish', 'More', 'small', 'x', 1, ?, null, null)", (json.dumps(["20% more"]),))
+            con.execute("insert into wombgift_node values ('1', 'Lavish', 'More', 'small', 'x', 1, null)")
+            con.execute("insert into wombgift_line values ('1', 1, '20% more')")
             got = registry.run("get_wombgift_tree", {"gift": "Lavish", "text": "MORE"}, log=False)["data"]
             self.assertEqual((got["nodes"][0]["text"], got["nodes"][0]["links"]), (["20% more"], []))
 

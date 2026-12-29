@@ -11,8 +11,8 @@ For tools:
   db.where(path, name="...")   only the rows with that value in a column's field, without reading the rest
   db.game()                    a read-only connection for a query of your own
 
-db/game.sqlite holds the game's data (schema/game.sql, decision 0030). Its columns are for searching, and `record` keeps each
-source row whole. A path outside this copy's data/ (a test's own folder) is read from the file.
+db/game.sqlite holds the game's data (schema/game.sql, decisions 0030 and 0052): a fact stands once, and what one table says of another is a key that
+has to exist. `source_row` keeps each row as its file has it. A path outside this copy's data/ (a test's own folder) is read from the file.
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+from collections import defaultdict
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -38,11 +39,12 @@ GAME = FOLDER / "game.sqlite"
 class Child(NamedTuple):
     """A table with several rows for each row of the set."""
     table: str
-    split: Callable[[dict], list[tuple]]   # row -> its rows there, without the first column, which names the row they belong to
+    split: Callable[[dict], list[tuple]]   # row -> its rows there, without the first columns, which name the row they belong to
+    key: tuple[str, ...] = ("id",)         # the columns of the main row that name it
 
 
 class Set(NamedTuple):
-    """One data file and the table its rows go in. The table's `record` column keeps each row whole; the others are for searching."""
+    """One data file and the table its rows go in. `source_row` keeps each row whole."""
     file: str
     table: str
     fields: dict[str, str]         # field in the file -> column; "field:json" for a value kept as JSON
@@ -89,6 +91,34 @@ def _lists(**fields: str) -> Callable[[dict], list[tuple]]:
 
 def _words(field: str, sep: str) -> Callable[[dict], list[tuple]]:
     return lambda row: [(w,) for w in dict.fromkeys(row[field].split(sep)) if w]
+
+
+def _parts(sep: str = "", **fields: str) -> Callable[[dict], list[tuple]]:
+    """Lists as (kind, n, text), of fields that hold a list or words with `sep` between them. A field given as "" has no kind: (n, text)."""
+    def split(row: dict) -> list[tuple]:
+        out = []
+        for field, kind in fields.items():
+            found = row.get(field) or []
+            words = [w.strip() for w in found.split(sep)] if isinstance(found, str) else found
+            out += [(*([kind] if kind else []), n, text(w)) for n, w in enumerate(filter(None, words), 1)]
+        return out
+    return split
+
+
+def _properties(row: dict) -> list[tuple]:
+    return [(k, *((v.get("min"), v.get("max"), None) if isinstance(v, dict) else (None, None, v) if isinstance(v, str) else (v, None, None)))
+            for k, v in row["properties"].items() if v not in ("", None)]
+
+
+def _requirements(row: dict) -> dict:
+    """"Level 65, 34 Str, Dex 12" as a column each."""
+    said = row["requirements"] or ""
+    return {column: float(m[1] or m[2]) if (m := re.search(rf"([\d.]+) {short}|{short} ([\d.]+)", said)) else None
+            for column, short in (("strength", "Str"), ("dexterity", "Dex"), ("intelligence", "Int"))}
+
+
+def _stats(row: dict) -> list[tuple]:
+    return [(name, value) for name, _, value in (x.strip().rpartition("=") for x in row["Stats"].split(";")) if name]
 
 
 def _base_lines(row: dict) -> list[tuple]:
@@ -148,52 +178,75 @@ SETS = {s.file: s for s in (
         Child("pool_modifier", lambda r: [(p, r["tier_in_pool"].get(p), r["weight_in_pool"].get(p)) for p in r["pools"]])),
         source="repoe-poe2", judge=listed),
     Set("item-bases/bases.jsonl", "item_base",
-        same("id", "name", "class_name", "domain", "release_state", "drop_level", item_class="class", mod_pool="pool", properties="properties:json"), (
-        Child("base_line", _base_lines), Child("base_tag", lambda r: list(enumerate(r["tags"], 1)))), source="repoe-poe2", judge=_base_judge,
+        same("id", "name", "domain", "release_state", "drop_level", item_class="class", mod_pool="pool"), (
+        Child("base_property", _properties), Child("base_line", _base_lines), Child("base_tag", lambda r: list(enumerate(r["tags"], 1)))), source="repoe-poe2", judge=_base_judge,
         more=lambda r: {k: r["requirements"].get(k) for k in ("level", "strength", "dexterity", "intelligence")} | dict(zip(("width", "height"), r["size"]))),
-    Set("item-mods/essences.md", "essence", same(Essence="name", Tier="tier", Target="target", Classes="classes", Mod="modifier_id", Text="text"),
-        source="dat-export", more=lambda r: {"modifier_id": r["Mod"].strip("`")}),
+    Set("item-mods/essences.md", "essence", same(Essence="name", Tier="tier", Target="target", Text="text"), (Child("essence_class", lambda r: [(c,) for c in r["Classes"].split(", ")]),),
+        source="dat-export", more=lambda r: {"modifier_id": r["Mod"].strip("`") or None}),
     Set("item-mods/socketables.md", "socketable", same(Socketable="name", Type="type", Level="level", Limit="wear_limit", Target="target",
                                                        Grants="grants", Bonded="bonded"), source="repoe-poe2", judge=listed),
     Set("uniques/uniques.jsonl", "unique_item",
-        same("name", "slot", "level", "requirements", "stats", "renamed_from", "flavour", "note", slug="id", item_class="class", base_type="base",
-             change_0_5_to_1_0="change", released_in="league", source="url", mechanics="mechanics:json", patch_notes_1_0="notes:json",
-             corrections="corrections:json"), (Child("unique_line", _unique_lines),), source="pob-poe2", judge=_unique_judge),
+        same("name", "slot", "level", "stats", "renamed_from", "flavour", "note", slug="id", base_type="base",
+             change_0_5_to_1_0="change", released_in="league", source="url"),
+        (Child("unique_line", _unique_lines), Child("unique_note", _parts(mechanics="mechanic", patch_notes_1_0="patch note", corrections="correction"))),
+        source="pob-poe2", judge=_unique_judge, more=lambda r: {"class": r["item_class"], **_requirements(r)}),
     Set("skill-gems-1_0/gems.csv", "gem",
-        same("name", "kind", "colour", "tier", "max_level", "tags", "weapons", "family", "cast_time", "crit_chance", "cooldown", "uses", "pob_change",
-             "data_status", "mechanics", name_1_0="name_now", id="game_id", gem_type="type", source="comes_from", attack_speed_mult="attack_speed",
+        same("name", "kind", "colour", "tier", "max_level", "family", "cast_time", "crit_chance", "cooldown", "uses", "pob_change",
+             "data_status", name_1_0="name_now", id="game_id", gem_type="type", source="comes_from", attack_speed_mult="attack_speed",
              notes_1_0="patch_note", notes_detail="patch_note_text"),
-        (Child("gem_level", _gem_levels),), source="pob-poe2", judge=_gem_judge, more=lambda r: {"id": Path(r["file"]).stem}),
-    Set("passives-1_0/passives.jsonl", "passive", same("name", "kind", "needs", stats="text:json", anoint="anoint:json"),
-        (Child("passive_node", lambda r: [(i,) for i in r["ids"]]),), source="pob-poe2", judge=listed),
+        (Child("gem_level", _gem_levels), Child("gem_label", _parts(",", tags="tag", weapons="weapon", mechanics="mechanic"))), source="pob-poe2", judge=_gem_judge, more=lambda r: {"id": Path(r["file"]).stem}),
+    Set("passives-1_0/passives.jsonl", "passive", same("name", "kind"),
+        (Child("passive_line", _parts(stats="")), Child("passive_node", lambda r: [(i,) for i in r["ids"]])), source="pob-poe2", judge=listed),
     Set("passive-tree-diff-0_5-to-1_0/changes.csv", "passive_change",
-        same("change", "what_changed", "kind", "ascendancy", "name_old", "name_new", id="node", stats_old="text_old", stats_new="text_new"),
-        source="pob-poe2", more=lambda r: {"from_version": "0.5", "to_version": "1.0.0"}),
-    Set("atlas-passives-1_0/nodes.md", "atlas_passive", same(Id="id", Section="section", Name="name", Kind="kind", Stats="stats"),
+        same("change", "kind", "ascendancy", "name_old", "name_new", id="node"),
+        (Child("passive_change_line", _parts(" | ", stats_old="old", stats_new="new"), ("from_version", "to_version", "node")),), source="pob-poe2", more=lambda r: {"from_version": "0.5", "to_version": "1.0.0"}),
+    Set("atlas-passives-1_0/nodes.md", "atlas_passive", same(Id="id", Section="section", Name="name", Kind="kind"), (Child("atlas_passive_stat", _stats),),
         source="dat-export", more=lambda r: {"tree": re.sub(r" \(\d+ nodes?\)$", "", r["under"])}),
     Set("monsters-1_0/monsters.tsv", "monster",
-        same("id", "name", "type", "life", "damage", "attack_ms", "speed", "armour", "evasion", "energy_shield", "spirit", "areas", range="reach"),
+        same("id", "name", "type", "life", "damage", "attack_ms", "speed", "armour", "evasion", "energy_shield", "spirit", range="reach"),
         (Child("monster_resist", _words("resistances", " ")),), source="dat-export", judge=unknown),
     Set("monsters-1_0/resistances.tsv", "resist_value", same("element", "rarity", "from_level", "value", resistance="resist_set"), source="dat-export"),
     Set("monsters-1_0/base-life.tsv", "monster_base", same("level", "life"), source="pob-poe2"),
-    Set("world-areas-1_0/areas.tsv", "area", same("id", "name", "act", "level", "kind", "waypoint", "bosses", "reach", parent_town="town"),
-        (Child("area_link", _words("connections", ";")),), source="dat-export"),
+    Set("world-areas-1_0/areas.tsv", "area", same("id", "name", "act", "level", "kind", "waypoint", "reach", parent_town="town"),
+        (Child("area_link", _words("connections", ";")), Child("area_boss", _parts(";", bosses=""))), source="dat-export"),
     Set("keywords/keywords.jsonl", "keyword", same("id", "term", "text"), source="dat-export"),
     Set("game-constants-1_0/constants.md", "game_constant", same(Id="id", Value="value", Divisor="divisor"), source="dat-export"),
-    Set("achievements-1_0/achievements.md", "achievement", same(Id="id", Name="name", Objective="objective", Needs="needs", Items="parts"), source="dat-export"),
+    Set("achievements-1_0/achievements.md", "achievement", same(Id="id", Name="name", Objective="objective", Needs="needs"), (Child("achievement_part", _parts(";", Items="")),), source="dat-export"),
     Set("wombgift-rates/rates.tsv", "wombgift_rate", same("kind", "gift", "item", "level", "value", "evidence", "basis"), source="dat-export"),
-    Set("wombgift-tree/nodes.jsonl", "wombgift_node", same("id", "gift", "name", "kind", "icon", "start", text="text:json"), (
+    Set("wombgift-tree/nodes.jsonl", "wombgift_node", same("id", "gift", "name", "kind", "icon", "start"), (
+        Child("wombgift_line", _parts(text="")),
         Child("wombgift_effect", lambda r: list(r["effects"].items())), Child("wombgift_link", lambda r: [(n,) for n in r["links"]])), source="dat-export"),
-    Set("atlas-tree/nodes.jsonl", "atlas_node", same("id", "tree", "name", "kind", "free", "needs", "x", "y", "icon", text="text:json"), (
-        Child("atlas_option", lambda r: [(i, o["name"], json.dumps(o["text"], ensure_ascii=False)) for i, o in enumerate(r["options"], 1)]),
+    Set("atlas-tree/nodes.jsonl", "atlas_node", same("id", "tree", "name", "kind", "free", "needs", "x", "y", "icon"), (
+        Child("atlas_option", lambda r: [(i, o["name"]) for i, o in enumerate(r["options"], 1)]),
+        Child("atlas_line", lambda r: [(i, n, t) for i, said in enumerate((r["text"], *(o["text"] for o in r["options"]))) for n, t in enumerate(said, 1)]),
         Child("atlas_link", lambda r: [(n,) for n in r["links"]])), source="dat-export"),
-    Set("hideout-decorations/decorations.tsv", "decoration", same("id", "name", "category", "paid", "variations", "hideouts", "picture", "models"), source="dat-export"),
-    Set("trade/stats.tsv", "trade_stat", same("text", "kinds", stat="id"), source="pob-poe2"),
+    Set("hideout-decorations/decorations.tsv", "decoration", same("id", "name", "category", "paid", "variations", "picture"), (Child("decoration_model", lambda r: list(enumerate(filter(None, r["models"].split(";"))))),), source="dat-export"),
+    Set("trade/stats.tsv", "trade_stat", same("text", stat="id"), (Child("trade_stat_kind", _words("kinds", ","), ("id", "text")),), source="pob-poe2"),
     Set("trade/items.tsv", "trade_item", same("type", "variant", group="group_name", unique="unique_name"), source="pob-poe2"),
 )}
-OWNER = {"modifier_stat": "modifier_id", "modifier_label": "modifier_id", "pool_modifier": "modifier_id", "base_line": "base_id", "base_tag": "base_id",
-         "unique_line": "unique_id", "gem_level": "gem_id", "passive_node": "passive_id", "monster_resist": "monster_id", "area_link": "area_id",
-         "wombgift_effect": "node_id", "wombgift_link": "node_id", "atlas_option": "node_id", "atlas_link": "node_id"}
+def keys(con: sqlite3.Connection, table: str) -> list[tuple[tuple[str, ...], str, tuple[str, ...]]]:
+    """(columns, the table they point at, its columns) of each key of a table."""
+    found: dict[int, list] = {}
+    for r in con.execute(f'pragma foreign_key_list("{table}")'):
+        found.setdefault(r[0], []).append(r)
+    own = lambda t: tuple(r[1] for r in sorted(con.execute(f'pragma table_info("{t}")'), key=lambda r: r[5]) if r[5])  # noqa: E731
+    return [(tuple(r[3] for r in rows), rows[0][2], tuple(r[4] for r in rows) if rows[0][4] else own(rows[0][2])) for _, rows in sorted(found.items())]
+
+
+def indexed(con: sqlite3.Connection, table: str) -> list[tuple[str, ...]]:
+    """The columns each index of a table starts with, the primary key among them."""
+    out = [tuple(r[2] for r in con.execute(f'pragma index_info("{name}")')) for _, name, *_ in con.execute(f'pragma index_list("{table}")')]
+    return out + [(r[1],) for r in con.execute(f'pragma table_info("{table}")') if r[5] == 1]
+
+
+def index_keys(con: sqlite3.Connection) -> None:
+    """An index on every key that has none, so that a row's rows elsewhere are found without reading that table."""
+    for t, in con.execute("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'").fetchall():
+        for cols, to, _ in sorted(keys(con, t), key=lambda k: -len(k[0])):
+            if to != "source" and not any(set(i[:len(cols)]) == set(cols) for i in indexed(con, t)):
+                con.execute(f'create index "{t}_by_{"_".join(cols)}" on "{t}" ({", ".join(f"{chr(34)}{c}{chr(34)}" for c in cols)})')
+
+
 BESIDE = ("skill-gems-1_0/gems", "ascendancies", "trade/filters.json")   # read by extras(), not as rows
 
 
@@ -206,29 +259,31 @@ def insert(con: sqlite3.Connection, table: str, columns: list[str], found: list)
 
 
 def load(con: sqlite3.Connection, s: Set, found: list[dict], source: int) -> None:
-    """Put a file's rows in their table, each kept whole in `record`, and their parts in the tables beside it."""
+    """Put a file's rows in their table, each kept whole in `source_row`, and their parts in the tables beside it."""
     types = {r[1]: r[2] for r in con.execute(f'pragma table_info("{s.table}")')}
-    fields = [(f, *c.partition(":")[::2]) for f, c in s.fields.items()]
-    main, parts, plain = [], [[] for _ in s.children], not s.file.endswith(".jsonl")
+    keys = {r[3] for r in con.execute(f'pragma foreign_key_list("{s.table}")')}
+    fields, main, parts, plain = [*s.fields.items()], [], [[] for _ in s.children], not s.file.endswith(".jsonl")
     for n, row in enumerate(found, 1):
-        values = {c: None if (v := row.get(f)) is None or plain and v == "" and types[c] != "TEXT" else json.dumps(v, ensure_ascii=False) if kind else v
-                  for f, c, kind in fields} | s.more(row)
+        values = {c: None if (v := row.get(f)) is None or v == "" and (plain and types[c] != "TEXT" or c in keys) else v for f, c in fields} | s.more(row)
         if types.get("id") == "INTEGER":
             values["id"] = n
         if s.judge:
             values["obtainable"], values["why_not"] = s.judge(row)
-        main.append([*values.values(), source, json.dumps(row, ensure_ascii=False)])
+        main.append([n, *values.values(), source])
         for mine, child in zip(parts, s.children):
-            mine += [(values["id"], *r) for r in child.split(row)]
+            me = tuple(values[k] for k in child.key)
+            mine += [(*me, *r) for r in child.split(row)]
     if main:
-        insert(con, s.table, [*values, "source_id", "record"], main)
+        insert(con, s.table, ["rowid", *values, "source_id"], main)
+        insert(con, "source_row", ["table_name", "row", "record"], [(s.table, n, json.dumps(row, ensure_ascii=False)) for n, row in enumerate(found, 1)])
     for mine, child in zip(parts, s.children):
         insert(con, child.table, [r[1] for r in con.execute(f'pragma table_info("{child.table}")')], mine)
 
 
 def unload(con: sqlite3.Connection, s: Set, where: str = "", args: tuple = ()) -> list[dict]:
-    """Rows as the file holds them, all or those a condition picks. An ascendancy's passives have no row in the file."""
-    found = con.execute(f'select record from "{s.table}" where record is not null{" and " + where if where else ""} order by rowid', args)
+    """Rows as the file holds them, all or those a condition picks. What other sources add to a table has no row in the file."""
+    picked = f' and "row" in (select rowid from "{s.table}" where {where})' if where else ""
+    found = con.execute(f'select record from source_row where table_name = ?{picked} order by "row"', (s.table, *args))
     return json.loads(f"[{','.join(r for r, in found)}]")
 
 
@@ -281,14 +336,117 @@ def extras(con: sqlite3.Connection, ids: dict[str, dict[str, int]]) -> None:
             continue
         body = page.read_text(encoding="utf-8")
         title = re.search(r"^# (.+)$", body, re.M)[1]
+        con.execute("insert into ascendancy values (?)", (title,))
         for part in re.split(r"^## ", body, flags=re.M)[1:]:
             name, _, rest = part.partition("\n")
-            con.execute("insert into passive (name, kind, ascendancy, text, obtainable, source_id) values (?, 'notable', ?, ?, 'listed', ?)",
-                        (name.strip(), title, json.dumps(re.findall(r"^- (.+)$", rest, re.M), ensure_ascii=False), ids.get("ascendancies", {}).get("pob-poe2")))
+            i = con.execute("insert into passive (name, kind, ascendancy, obtainable, source_id) values (?, 'notable', ?, 'listed', ?)",
+                            (name.strip(), title, ids.get("ascendancies", {}).get("pob-poe2"))).lastrowid
+            con.executemany("insert into passive_line values (?, ?, ?)", [(i, n, t) for n, t in enumerate(re.findall(r"^- (.+)$", rest, re.M), 1)])
     filters = DATA / "trade" / "filters.json"
     if filters.exists():
         for name, f in json.loads(filters.read_text(encoding="utf-8"))["filters"].items():
-            con.execute("insert into trade_filter values (?, ?, ?, ?, NULL)", (name, f["group"], f.get("text"), json.dumps(f.get("options"), ensure_ascii=False)))
+            con.execute("insert into trade_filter values (?, ?, ?, NULL)", (name, f["group"], f.get("text")))
+            con.executemany("insert into trade_filter_option values (?, ?, ?, ?)", [(name, n, *o) for n, o in enumerate((f.get("options") or {}).items(), 1)])
+
+
+NAMES = {   # tables that hold nothing but what others may point at -> the tables that comes from, and how
+    "item_class": (("item_base",), "select distinct record ->> 'item_class', record ->> 'class_name' from source_row where table_name = 'item_base'"),
+    "item_name": (("item_base", "unique_item", "gem", "essence", "trade_item"), "select name from item_base union select name from unique_item union select name from gem "
+                  "union select name from essence union select type from trade_item union select unique_name from trade_item where unique_name != ''"),
+    "pool": (("item_base", "pool_modifier"), "select pool from item_base where pool is not null union select pool from pool_modifier"),
+    "resist_set": (("resist_value",), "select resist_set from resist_value"),
+    "monster_name": (("monster",), "select name from monster"),
+    "tree_node": (("passive_node", "passive_change"), "select node, max(now) from (select node, 1 now from passive_node union all select node, 0 from passive_change) group by node"),
+    "wombgift": (("trade_item",), "select replace(type, ' Wombgift', ''), type from trade_item where type like '% Wombgift'"),
+}
+
+
+def link(con: sqlite3.Connection) -> None:
+    """Turn the names a source uses for rows of other tables into keys. What fits nothing, or more than one, is written down in `unmatched`."""
+    missed: list[tuple] = []
+    said = lambda table, field: [(row, v) for row, v in con.execute(f"select \"row\", record ->> ? from source_row where table_name = ?", (f'$."{field}"', table)) if v]  # noqa: E731
+    con.execute("insert into modifier (id, domain, kind, text, obtainable, source_id) select modifier_id, 'item', 'implicit', min(l.text), 'listed', min(source_id) "
+                "from base_line l join item_base b on b.id = l.base_id where modifier_id is not null and modifier_id not in (select id from modifier) group by modifier_id")
+    for table, (_, query) in NAMES.items():
+        con.execute(f'insert or ignore into "{table}" {query}')
+
+    con.execute("update essence_class set class = coalesce((select i.class from item_class i where i.name = essence_class.class), class)")
+    bases = defaultdict(list)
+    for name, i in con.execute("select name, id from item_base"):
+        bases[name].append(i)
+    for row, base in con.execute("select rowid, base from unique_item where base is not null").fetchall():
+        if len(bases[base]) == 1:
+            con.execute("update unique_item set base_id = ? where rowid = ?", (bases[base][0], row))
+        else:
+            missed.append(("unique_item", row, "base_id", base, f"{len(bases[base])} bases have this name"))
+    con.execute("update unique_item set class = coalesce((select i.class from item_class i where i.name = unique_item.class), (select b.class from item_base b where b.id = base_id), "
+                "nullif(class, ''))")
+
+    emotion = {name.rpartition("Liquid ")[2]: name for name, in con.execute("select name from item_name where name like '%Liquid %' and name not like 'Ancient%'")}
+    passives = defaultdict(list)
+    for i, name in con.execute("select id, name from passive"):
+        passives[name].append(i)
+    ascendancies = {a for a, in con.execute("select name from ascendancy")}
+    for i, words in said("passive", "anoint"):
+        con.executemany("insert into passive_anoint values (?, ?, ?)", [(i, n, emotion.get(w, w)) for n, w in enumerate(json.loads(words), 1)])
+    for i, words in said("passive", "needs"):
+        for n, w in enumerate(words.split(", "), 1):
+            row = con.execute("insert into passive_need values (?, ?, ?, ?)", (i, n, passives[w][0] if len(passives[w]) == 1 else None, w if w in ascendancies else None)).lastrowid
+            if len(passives[w]) != 1 and w not in ascendancies:
+                missed.append(("passive_need", row, "needs_id", w, f"{len(passives[w])} passives have this name"))
+
+    areas = defaultdict(list)
+    for i, name, act, kind in con.execute("select id, name, act, kind from area"):
+        areas[name].append((i, f"Act {act}", "Map" if kind == "map" else ""))
+    for row, words in said("monster", "areas"):
+        monster, = con.execute("select id from monster where rowid = ?", (row,)).fetchone()
+        for n, place in enumerate(words.split("; "), 1):
+            name, where = re.fullmatch(r"(.*?)(?: \((.*)\))?", place).groups()
+            fits = [a for a in areas[place] or areas[name] if where is None or place in areas or where in a[1:]]
+            at = con.execute("insert into monster_area values (?, ?, ?, ?)", (monster, n, place, fits[0][0] if len(fits) == 1 else None)).lastrowid
+            if len(fits) != 1 and place != "Found in Maps":
+                missed.append(("monster_area", at, "area_id", place, f"{len(fits)} areas fit"))
+    for row, words in said("decoration", "hideouts"):
+        for name in words.split("; "):
+            if len(areas[name]) == 1:
+                con.execute("insert into decoration_hideout select id, ? from decoration where rowid = ?", (areas[name][0][0], row))
+            else:
+                missed.append(("decoration", row, "hideouts", name, f"{len(areas[name])} areas have this name"))
+    if con.execute("select 1 from atlas_node limit 1").fetchone():   # only fetched when asked for
+        for table in ("atlas_farm_node", "atlas_farm_pick"):
+            con.execute(f"update {table} set node_id = (select id from atlas_node a where a.tree = {table}.tree and a.name = {table}.node "
+                        f"and (select count(*) from atlas_node b where b.tree = a.tree and b.name = a.name) = 1)")
+            missed += [(table, row, "node_id", node, f"the {tree} tree has no node of this name, or several")
+                       for row, tree, node in con.execute(f"select rowid, tree, node from {table} where node_id is null")]
+    con.executemany("insert into unmatched values (?, ?, ?, ?, ?)", missed)
+
+
+def filled(con: sqlite3.Connection, table: str, base: str = "main") -> bool:
+    """Whether a table has rows from everything it comes from. If not, a key to it proves nothing: this copy hasn't fetched that data."""
+    return all(con.execute(f'select 1 from {base}."{t}" limit 1').fetchone() for t in NAMES.get(table, ((table,),))[0])
+
+
+def fit(con: sqlite3.Connection) -> None:
+    """Every key names a row that exists. One that doesn't is emptied, or its row left out where the key may not be empty; `unmatched` says which and why.
+    A table that hasn't been fetched, or not from all it comes from, is no reason."""
+    left_out, looked = [], set()
+    while broken := {v for v in con.execute("pragma foreign_key_check").fetchall() if filled(con, v[2])} - looked:
+        looked |= broken   # leaving a row out can leave others without theirs, so look again
+        for table, row, parent, n in sorted(broken):
+            columns = [r[3] for r in con.execute(f'pragma foreign_key_list("{table}")') if r[0] == n]
+            may_be_empty = {r[1] for r in con.execute(f'pragma table_info("{table}")') if not r[3] and not r[5]}
+            found = con.execute(f'select {", ".join(f"{chr(34)}{c}{chr(34)}" for c in columns)} from "{table}" where rowid = ?', (row,)).fetchone()
+            if not found:
+                continue
+            said = " / ".join(map(text, found))
+            if columns[-1] in may_be_empty:
+                con.execute(f'update "{table}" set "{columns[-1]}" = null where rowid = ?', (row,))
+            else:
+                con.execute(f'delete from "{table}" where rowid = ?', (row,))
+                left_out.append(f"{table}.{columns[-1]} {said!r} is not in {parent}")
+            con.execute("insert or replace into unmatched values (?, ?, ?, ?, ?)", (table, row, columns[-1], said, f"not in {parent}" + ("" if columns[-1] in may_be_empty else ", so the row was left out")))
+    if left_out:
+        print(f"db.py: {len(left_out)} rows name something the game's data doesn't have and were left out: {'; '.join(left_out[:5])}", file=sys.stderr)
 
 
 def weights(con: sqlite3.Connection) -> None:
@@ -353,7 +511,10 @@ def build() -> Path:
             if (DATA / "ascendancies").is_dir():
                 ids["ascendancies"] = sources(con, DATA / "ascendancies")
             extras(con, ids)
+            link(con)
             weights(con)
+            fit(con)
+            index_keys(con)
             con.executemany("insert into built_from values (?, ?, ?)", [(f, *v) for f, v in was.items()])
             con.execute("commit")
         forget()
@@ -413,12 +574,20 @@ def _read(path: Path, where: str = "", args: tuple = ()) -> list[dict] | None:
         return None
 
 
+@functools.cache
+def _owner(table: str) -> str:
+    """The first column of a table beside another, which names the row it belongs to."""
+    with contextlib.closing(sqlite3.connect(":memory:")) as con:
+        con.executescript((SCHEMA / "game.sql").read_text(encoding="utf-8"))
+        return con.execute("select name from pragma_table_info(?) where cid = 0", (table,)).fetchone()[0]
+
+
 def rows(path: Path | str, part: tuple[str, str, str] | None = None) -> list[dict]:
     """Every row of a data file, as the file holds it. `part` (table, column, value) spares the database the rows without such a row in
     a table beside it, such as the modifiers of one pool. The file ignores it, so the caller still checks."""
     if part:
         table, column, value = part
-        found = _read(Path(path), f'id in (select "{OWNER[table]}" from "{table}" where "{column}" = ?)', (value,))
+        found = _read(Path(path), f'id in (select "{_owner(table)}" from "{table}" where "{column}" = ?)', (value,))
     else:
         found = _read(Path(path))
     return file_rows(Path(path)) if found is None else found

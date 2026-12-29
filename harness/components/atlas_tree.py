@@ -17,11 +17,14 @@ def get_atlas_tree(tree: str, text: str | None = None) -> Answer:
     options: dict[str, list[dict]] = {}
     for a, b in con.execute("select node_id, to_id from atlas_link"):
         links.setdefault(a, []).append(b)
-    for a, name, said in con.execute("select node_id, name, text from atlas_option order by node_id, place"):
-        options.setdefault(a, []).append({"name": name, "text": json.loads(said)})
+    said: dict[tuple[str, int], list[str]] = {}
+    for a, option, line in con.execute("select node_id, option, text from atlas_line order by node_id, option, n"):
+        said.setdefault((a, option), []).append(line)
+    for a, place, name in con.execute("select node_id, place, name from atlas_option order by node_id, place"):
+        options.setdefault(a, []).append({"name": name, "text": said.get((a, place), [])})
     nodes = []
-    for i, name, kind, free, needs, said in con.execute("select id, name, kind, free, needs, text from atlas_node where tree = ? order by kind = 'start' desc, rowid", (TREES[tree],)):
-        nodes.append({"id": i, "name": name, "kind": kind, "text": json.loads(said), "links": links.get(i, []), **({"free": True} if free else {}),
+    for i, name, kind, free, needs in con.execute("select id, name, kind, free, needs from atlas_node where tree = ? order by kind = 'start' desc, rowid", (TREES[tree],)):
+        nodes.append({"id": i, "name": name, "kind": kind, "text": said.get((i, 0), []), "links": links.get(i, []), **({"free": True} if free else {}),
                       **({"needs": needs} if needs else {}), **({"options": options[i]} if i in options else {})})
     want = (text or "").lower()
     found = [n for n in nodes if want in json.dumps(n, ensure_ascii=False).lower()]
