@@ -9,7 +9,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `builds.py list`, `show <build>` | **Every build made here**, numbers that hold. Save `status`, `withdraw`, `tested` | PoB only |
 | `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick` to compare). Repair its list only | Has no ideas: add yours first. No stages |
 | `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one plan, the `.build` file; a changed copy | Chooses nothing |
-| `skill_test.py "<skill>"` | First look before you pitch or drop one. `skill_brief.py`: its facts | A start, no verdict |
+| `skill_test.py "<skill>"` | First look; `--at 45`: levelling. `skill_brief.py`: its facts | A start, no verdict |
 | `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. Level 90+: one ring and Kalandra's Touch; `--two-rings`| No prices |
 | `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions` | Same rolls |
 | **Every search** (`aims.py`): `--keep "tree: Act 4"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest||

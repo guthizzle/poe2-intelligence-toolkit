@@ -621,7 +621,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     if a.without:
         skill_test.donors = lambda: [d for d in lend() if a.without.lower() not in str(d[0]).lower()]
     try:
-        deep, _ = skill_test.run(SimpleNamespace(skill=a.skill, inside=a.inside, donor=a.donor, loadout=a.loadout, level=20, quality=20, lineage=False, long=False), folder)
+        deep, _ = skill_test.run(SimpleNamespace(skill=a.skill, inside=a.inside, donor=a.donor, loadout=a.loadout, at=0, uniques=True, level=20, quality=20, lineage=False, long=False), folder)
     finally:
         skill_test.donors = lend
     if not deep:
