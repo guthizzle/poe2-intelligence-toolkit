@@ -41,6 +41,7 @@ What each check looks at:
   gem-numbers                a gem whose numbers in PoB differ from the game's own files (tools/gem_fit.py compare)
   flask                      whether life and mana last the hardest boss (giga-juice) with no flask pressed: a warning, as one that
                              runs by itself (Lavianga's Spirits) is no button
+  aura-radius                how far each curse in Blasphemy really reaches, which PoB shows too small: information
   travel-speed               metres a second between packs, from its Blink, dash and movement speed (map_speed.py): information
   rings                      two rare rings at endgame, where one and Kalandra's Touch does: a warning (not for a budget or league start loadout)
   charges                    with a saved fight plan: the charges each spender really finds, and the DPS at that (charge_budget.py)
@@ -1323,6 +1324,22 @@ def check_planner(path: Path) -> dict:
     return finish(path, [], out, not_run)
 
 
+BLASPHEMY_M = 1.0   # metres its support part adds to the base radius of each curse in it: in the gem's data at every level, and PoB leaves it out
+
+
+def aura_radius(shown: float, area: float) -> float:
+    """The real radius of a Blasphemy aura, from what PoB shows for the curse and its area of effect modifier."""
+    return shown + BLASPHEMY_M * area ** 0.5
+
+
+def aura_checks(pob: Pob, name: str, view: dict, out: Findings) -> None:
+    """How far each curse in Blasphemy reaches. Leaves PoB on another skill, so it comes last."""
+    inside = {g["name"] for group in view["groups"] if group["enabled"] and group["gems"] and group["gems"][0]["name"] == "Blasphemy" for g in group["gems"][1:] if not g["support"]}
+    for c in [c for c in pob.costs() if c["curse"] and c["name"] in inside and (c["detail"] or {}).get("radius")] if inside else ():
+        real = aura_radius(c["detail"]["radius"], pob.show(c["name"])["base"]["area"])
+        out.add("aura-radius", "info", name, f"{c['name']} in Blasphemy reaches about {real:.1f} m by calculation, not the {c['detail']['radius']:.1f} m PoB shows: it leaves out Blasphemy's 1 metre of base radius", "gem data and PoB result", c["name"])
+
+
 def own_main(pob: Pob, info: dict) -> tuple[dict, str]:
     """(the loadout's numbers seen from its own main skill, the skill PoB stood on before or ""). A file remembers one main skill group by its number for
     all its loadouts, so in another loadout that number can be a skill that isn't even counted there. Then the pressed skill that deals the most is it."""
@@ -1371,7 +1388,9 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
                     found.add("main-skill", "info", title, f"judged on {info['context']['main_skill']}, its strongest skill in use: the file stands on {instead}, which this loadout doesn't count", "PoB result")
             row = loadout_checks(pob, title, info, boss, found, path)
             claimed = next(iter(claims.values())) if len(claims) == 1 else claims.get(name, set())
-            tree_checks(pob, title, info, row.pop("_view"), found, tree, claimed, after(info["context"]["level"]))
+            view = row.pop("_view")
+            tree_checks(pob, title, info, view, found, tree, claimed, after(info["context"]["level"]))
+            aura_checks(pob, title, view, found)
             done.append((row, found))
         return done
 

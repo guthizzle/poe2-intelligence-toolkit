@@ -360,6 +360,18 @@ class HeldSkills(unittest.TestCase):
         self.assertEqual(bc.excuse(bc.Findings(found[:1]), {**reasons, "kept-several:item-boots": "both looked at"}), ["rarity"])
 
 
+class Auras(unittest.TestCase):
+    def test_a_curse_in_blasphemy_reaches_further_than_pob_shows(self):
+        pob = mock.Mock()
+        pob.costs.return_value = [{"name": n, "curse": True, "detail": {"radius": 3.0}} for n in ("Enfeeble", "Despair")]
+        pob.show.return_value = {"base": {"area": 4.0}}
+        gems = [{"name": "Blasphemy", "support": False}, {"name": "Enfeeble", "support": False}]
+        found = bc.Findings()
+        bc.aura_checks(pob, "Late", {"groups": [{"enabled": True, "gems": gems}, {"enabled": True, "gems": [{"name": "Despair", "support": False}]}]}, found)
+        self.assertEqual([(f["id"], f["level"]) for f in found], [("aura-radius:enfeeble@late", "info")])
+        self.assertIn("5.0 m", found[0]["what"])
+
+
 class OwnMain(unittest.TestCase):
     def test_a_loadout_is_judged_on_the_skill_it_counts(self):
         class Fake:
