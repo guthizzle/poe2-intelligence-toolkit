@@ -191,6 +191,7 @@ KINDS: dict[str, Kind] = {
     "old-ids": Kind("old_id", ("old-ids/*.tsv",), same("old_id", "named_in", "row_id", "ledger", "claim"), ("old_id", "named_in", "row_id")),
     "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths", "side_areas",
                                                     "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), changes=True),
+    "reveals": Kind("bone_reveal", ("reveals/20*.tsv",), same("id", "option_1", "option_2", "option_3", "item", "reads", "sure", "game_version", at="revealed_at"), ("id",)),
     "owned": Kind("owned_item", ("gear/items/*.json",), same("id", "name", "base", "slot", "rarity", "item_class", "item_level", "quality", "corrupted", "mirrored", "count", "state", "source",
                                                              "why", "list", "worn_by", "ascendancy", "recorded_at", "gone_at", "same_as", text="copied_text"), ("id",), _whose, _rolls, changes=True),
     "my-items": Kind("my_item", ("sales/my-listings/items.jsonl",), same("id", "name", "base", "rarity", "state", "count", "craft", "seen", "marked", "ended", "note", "read_at", cls="item_class",

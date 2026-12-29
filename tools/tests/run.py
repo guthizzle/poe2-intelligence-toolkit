@@ -126,6 +126,7 @@ SUITES = [
     ("rerun the final check", "quick", "unittest", "tools/tests/test_recheck.py"),
     ("travel speed", "pob", "unittest", "tools/tests/test_map_speed.py"),
     ("map times", "quick", "unittest", "tools/tests/test_map_times.py"),
+    ("bone reveals", "quick", "unittest", "tools/tests/test_reveals.py"),
     ("upgrades", "pob", "unittest", "tools/tests/test_upgrades.py"),
     ("landing pages", "quick", "unittest", "tools/tests/test_land.py"),
     ("prices", "quick", "unittest", "tools/tests/test_prices.py"),

@@ -17,8 +17,8 @@ since an item with a fractured mod can't be marked again; fill the suffixes firs
 forge-half-done does it only when one of the exalted prefixes is already useful. Basic Forgemarks (Crimson Iron)
 stop at item level 64, below every base here, so they are never used.
 The model rolls real weights (tools/mods.py), Greater Exalts with a floor of 35, and a Well of Souls
-reveal as the best of three options. Which options appear is unpublished, so abyss_share and
-attack_speed_reveal are estimates, as is any craft with "weights_from" (its own pool has no known weights): change them in the JSON to see how much they matter. Physical DPS is
+reveal as the best of its ordinary options: one of the three is always a bone-only line (counted as worth nothing here), each
+other one with the chance abyss_share, counted on real reveals (crafting/desecration-and-forgemarks). attack_speed_reveal is an estimate, as is any craft with "weights_from" (its own pool has no known weights): change them in the JSON to see how much they matter. Physical DPS is
 (base + added) x (1 + (% physical + runes) / 100) x 1.2 quality x attacks per second, checked against
 listed items. The trade site shows every weapon at 20% quality (R-0586), so quality is not a cost here; runes are. Asks are not sales. Prices come from the newest snapshot in data/prices (tools/prices.py);
 the JSON only names which price to use, and an old one prints a warning.
@@ -169,7 +169,7 @@ def make(craft: dict, prices: dict, rng: random.Random) -> tuple[float, float, i
             cost += it.forge(need=step == "forge-half-done") * prices["greater-forgemark"]
         elif step == "desecrate-prefix":
             cost += prices["jawbone"] + prices["sinistral-necromancy"]
-            options = [m for m in (it.roll("prefix", 0) for _ in range(3)) if rng.random() >= craft["abyss_share"]]
+            options = [m for m in (it.roll("prefix", 0) for _ in range(2)) if rng.random() >= craft["abyss_share"]]
             rolled = [(m, it.values(m)) for m in options]
             if rolled:
                 it.add(*max(rolled, key=lambda o: it.dps(o[1][0], o[1][1])))
