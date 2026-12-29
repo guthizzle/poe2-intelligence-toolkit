@@ -25,6 +25,9 @@ Ascendancy passives are in [data/ascendancies](../ascendancies/README.md); what 
 | anoint | The three emotions that put it on an amulet, in order. Not there: it can't be anointed |
 | needs | The ascendancy or passive you need first (the Oracle-only ones name Oracle) |
 
+`nodes.tsv` has every node of the tree (5,459): node, name, kind, ascendancy. It also holds what says nothing or stands elsewhere: attribute
+nodes, sockets, starts, ascendancy passives and the pictures of a mastery. In the database it is the table `tree_node`.
+
 ## How to look things up
 
 `python tools/find.py --open passive/coagulation`, or `python tools/find.py --node "Attack Speed"`, which also has the small ones and

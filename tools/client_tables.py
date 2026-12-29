@@ -13,6 +13,9 @@ Usage:
       R-0271's atlas node dump).
   python tools/get.py areas | constants | achievements | atlas
       The same datasets straight from the pinned dat-export, without a capture.
+  python tools/get.py client_stats | buffs | dialogue
+      data/client-stats/, data/buffs/ and data/npc-dialogue/, always from the pinned dat-export:
+      the tables client_stat, buff and npc_line of the game database.
 
 Stdlib only. Run Python with -I when the csv folder is an untrusted download.
 """
@@ -21,6 +24,7 @@ from __future__ import annotations
 import argparse
 import ast
 import csv
+import json
 import re
 import sys
 from collections import Counter, defaultdict
@@ -146,6 +150,69 @@ def atlas_nodes(folder: Path) -> list[list]:
         rows.append([trees[p["AtlasSubTree"]] if p["AtlasSubTree"] else "Core", "" if p["AtlasSubTree"] else core[1] or "UniqueMap", p["Id"],
                      p["Name"], kind, "; ".join(f"{stats[i]}={v}" for i, v in zip(ids, values))])
     return sorted(rows, key=lambda r: (r[0] != "Core", r[0], r[2]))
+
+
+# ---------------------------------------------------------------- stats, buffs and dialogue
+def yes(cell: str) -> int:
+    return int(cell == "1")
+
+
+def write_stats(folder: Path, out: Path) -> None:
+    """Every stat of the client: what modifiers, passives and buffs are made of."""
+    write_tsv(out / "stats.tsv", ["id", "semantic", "local", "weapon_local", "virtual", "not_for_minions"],
+              [[s["Id"], s["Semantic"], *(yes(s[c]) for c in ("IsLocal", "IsWeaponLocal", "IsVirtual", "CannotGrantToMinion"))] for s in read_csv(folder, "Stats")])
+
+
+BUFF_STATS = {"gives": "Stats", "gives fixed": "Stats2", "flag": "GrantedFlags", "on you": "ConditionStats"}
+
+
+def write_buffs(folder: Path, out: Path) -> None:
+    """Every buff and debuff with the stats it gives. The client doesn't hold how strong each is: what applies it says so."""
+    stats = [s["Id"] for s in read_csv(folder, "Stats")]
+    named = lambda i: stats[int(i)] if i else None  # noqa: E731
+    rows = [{"id": b["Id"], "name": plain(b["Name"]), "text": plain(b["Description"]), "hidden": yes(b["Invisible"]), "ends_on_death": yes(b["CancelOnDeath"]),
+             "merge_mode": int(b["MergeMode"]), "most": int(b["BuffLimit"]) or None, "category": int(b["BuffCategory"]), "works_by": b["Implementation"], "from_skill": yes(b["IsSkillBuff"]),
+             "count_stat": named(b["Current_Stat"]), "most_stat": named(b["Maximum_Stat"]),
+             "stats": {kind: [stats[i] for i in keys(b[column])] for kind, column in BUFF_STATS.items() if keys(b[column])}} for b in read_csv(folder, "BuffDefinitions")]
+    write_jsonl(out / "buffs.jsonl", rows)
+
+
+# Nobody has named these columns yet. R-0691 and R-0693 read what they do from the lines that need each other's flags.
+LINE_FLAGS = {"needs": "[rid]_28", "blocked by": "[rid]_44", "sets": "[rid]_60"}
+
+
+def write_dialogue(folder: Path, out: Path) -> None:
+    """Every line a player can pick at an NPC, with the quest flags that open and close it. NEVER_SET is the game's own off switch."""
+    flags = [f["Id"] for f in read_csv(folder, "QuestFlags")]
+    npcs, lines = read_csv(folder, "NPCs"), read_csv(folder, "NPCTalk")
+    if gone := set(LINE_FLAGS.values()) - set(lines[0]):
+        raise SystemExit(f"NPCTalk has no {', '.join(sorted(gone))} any more: the client's table changed, so read again which columns hold the flags")
+    if not any(flags[i] == "NEVER_SET" for r in lines for i in keys(r[LINE_FLAGS["needs"]])):
+        raise SystemExit("no dialogue line needs NEVER_SET: the client's table changed, so read again which columns hold the flags")
+    write_tsv(out / "flags.tsv", ["id"], [[f] for f in flags])
+    write_tsv(out / "npcs.tsv", ["id", "name", "flag"], [[n["Id"], n["Name"], flags[int(n["QuestFlags"])] if n["QuestFlags"] else ""] for n in npcs])
+    write_jsonl(out / "lines.jsonl", [{"id": int(r["rownum"]), "npc": npcs[int(r["NPCKey"])]["Id"], "text": plain(r["DialogueOption"]), "script": r["Script"],
+                                      "flags": {kind: [flags[i] for i in keys(r[column])] for kind, column in LINE_FLAGS.items() if keys(r[column])}} for r in lines])
+
+
+def plain(text: str) -> str:
+    """Client text as the player reads it: [Fire|Burning] and [Fire] are links."""
+    return re.sub(r"\[(?:[^\]|]*\|)?([^\]|]*)\]", r"\1", text).replace("\\r\\n", "\n").replace("\r\n", "\n").strip()
+
+
+def write_jsonl(path: Path, rows: list[dict]) -> None:
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8", newline="\n")
+
+
+STRAIGHT = {"client_stats": ("client-stats", write_stats), "buffs": ("buffs", write_buffs), "dialogue": ("npc-dialogue", write_dialogue)}
+
+
+def build_straight(name: str, folder: Path) -> None:
+    """One of STRAIGHT from the export's tables. Nothing is written when the client's table no longer fits."""
+    dataset, write = STRAIGHT[name]
+    (DATA / dataset).mkdir(parents=True, exist_ok=True)
+    write(folder, DATA / dataset)
+    datasets.stamp(dataset, [datasets.pin("dat-export")])
 
 
 # ---------------------------------------------------------------- build helpers

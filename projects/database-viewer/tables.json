@@ -65,6 +65,7 @@
    "passive_change": {"title": "Passive changes", "name": "name_new", "or": "name_old", "sub": "kind", "value": "change",
     "add": {"text_old": "(select group_concat(text, char(10)) from (select text from game.passive_change_line where from_version = t.from_version and to_version = t.to_version and node = t.node and side = 'old' order by n))", "text_new": "(select group_concat(text, char(10)) from (select text from game.passive_change_line where from_version = t.from_version and to_version = t.to_version and node = t.node and side = 'new' order by n))"},
     "show": ["name_new", "name_old", "change", "text_old", "text_new"]},
+   "buff": {"title": "Buffs and debuffs", "name": "name", "sub": "text", "join": "", "add": {"stats": "(select group_concat(s.stat, ', ') from game.buff_stat s where s.buff_id = t.id)"}, "show": ["name", "text", "stats"]},
    "atlas_passive": {"title": "Atlas passives", "name": "name", "sub": "stats",
     "add": {"stats": "(select group_concat(stat || ' = ' || value, char(10)) from game.atlas_passive_stat where passive_id = t.id)"},
     "show": ["name", "tree", "kind", "stats"]},
@@ -82,6 +83,8 @@
     "add": {"bosses": "(select group_concat(boss, char(10)) from (select boss from game.area_boss where area_id = t.id order by n))"},
     "show": ["name", "act", "level", "kind", "bosses", "reach"]},
    "keyword": {"title": "Keywords", "name": "term", "sub": "text", "show": ["term", "text"]},
+   "npc_line": {"title": "Dialogue options", "name": "text", "sub": "npc", "join": "left join npc n on n.id = t.npc_id",
+    "add": {"npc": "n.name", "needs": "(select group_concat(f.flag, ', ') from game.npc_line_flag f where f.line_id = t.id and f.kind = 'needs')"}, "show": ["npc", "text", "needs"]},
    "decoration": {"title": "Hideout decorations", "name": "name", "sub": "category", "value": "variations",
     "add": {"hideouts": "(select group_concat(a.name, ', ') from game.decoration_hideout h join game.area a on a.id = h.area_id where h.decoration_id = t.id)"},
     "show": ["name", "category", "paid", "variations", "hideouts"]},
@@ -194,7 +197,7 @@
    "old_id": {"title": "Renamed ids", "name": "old_id", "sub": "claim", "value": "row_id"},
    "save": {"title": "Saved files", "name": "id", "sub": "kind", "value": "rows", "newest": "read_at"}}}
  ],
- "hidden": ["craft_opener_weight", "craft_quality", "fight_line", "fight_setting", "fight_plan_count", "saved_row", "known_base", "known_modifier", "known_item", "known_passive", "known_node", "known_ascendancy", "known_area", "known_monster", "known_decoration", "known_pool", "known_stage", "known_build", "known_note", "known_job", "known_receipt", "known_craft", "known_craft_run", "known_roll", "known_try", "known_fight", "known_trade_item", "known_owned", "known_page", "known_file", "decoration_shape", "money_route_day", "matched_with", "atlas_farm_tree", "atlas_farm_node", "atlas_farm_pick", "wombgift_search", "owner_line", "search_aim", "search_aim_line", "owner_setting", "account_says", "app_menu", "app_menu_line", "build_file", "build_version", "build_text", "build_fact", "build_lean", "build_receipt", "build_finding", "craft_place_omen", "craft_place_line", "craft_lead", "craft_class", "craft_material_fits", "craft_opener", "craft_borrow", "worn_count", "built_from", "source_row", "item_name", "pool", "tree_node", "resist_set", "monster_name", "wombgift", "atlas_tree", "trade_stat_kind", "craft_kind", "craft_family", "filled_from", "lost", "run", "run_step", "run_number"],
+ "hidden": ["craft_opener_weight", "craft_quality", "fight_line", "fight_setting", "fight_plan_count", "saved_row", "known_base", "known_modifier", "known_item", "known_passive", "known_node", "known_ascendancy", "known_area", "known_monster", "known_decoration", "known_pool", "known_stage", "known_build", "known_note", "known_job", "known_receipt", "known_craft", "known_craft_run", "known_roll", "known_try", "known_fight", "known_trade_item", "known_owned", "known_page", "known_file", "decoration_shape", "money_route_day", "matched_with", "atlas_farm_tree", "atlas_farm_node", "atlas_farm_pick", "wombgift_search", "owner_line", "search_aim", "search_aim_line", "owner_setting", "account_says", "app_menu", "app_menu_line", "build_file", "build_version", "build_text", "build_fact", "build_lean", "build_receipt", "build_finding", "craft_place_omen", "craft_place_line", "craft_lead", "craft_class", "craft_material_fits", "craft_opener", "craft_borrow", "worn_count", "built_from", "source_row", "item_name", "pool", "tree_node", "client_stat", "buff_stat", "quest_flag", "npc", "npc_line_flag", "resist_set", "monster_name", "wombgift", "atlas_tree", "trade_stat_kind", "craft_kind", "craft_family", "filled_from", "lost", "run", "run_step", "run_number"],
  "same": [
   ["unique_item.name", "price.name"], ["unique_item.name", "meta_count.name"],
   ["gem.name", "meta_count.name"], ["gem.name", "price.name"], ["gem.name", "pob_delta.name"],

@@ -128,7 +128,7 @@ CREATE TABLE "modifier" (
 CREATE TABLE "modifier_stat" (
   "modifier_id" TEXT NOT NULL REFERENCES modifier(id),
   "n" INTEGER NOT NULL,
-  "stat" TEXT NOT NULL,
+  "stat" TEXT NOT NULL REFERENCES client_stat(id),
   "low" REAL,
   "high" REAL,
   PRIMARY KEY ("modifier_id", "n")
@@ -353,11 +353,16 @@ CREATE TABLE "passive_need" (
   PRIMARY KEY ("passive_id", "n")
 );
 
--- Every place on the tree, also those a patch took away (now 0).
+-- Every place on the tree, by the id builds and the ladder use, also those a patch took away (now 0): attribute nodes, sockets, starts and the pictures of a mastery too.
+-- kind: small, notable, keystone, attribute, jewel socket, quest reward, ascendancy start, class start or picture. What a node says is in "passive_line", by "passive_node".
 -- Filled by: get_passives
 CREATE TABLE "tree_node" (
-  "node" INTEGER PRIMARY KEY,
-  "now" INTEGER NOT NULL
+  "node" INT PRIMARY KEY,
+  "now" INTEGER NOT NULL,
+  "name" TEXT,
+  "kind" TEXT,
+  "ascendancy" TEXT REFERENCES ascendancy(name),
+  "source_id" INTEGER REFERENCES source(id)
 );
 
 -- The places on the tree where a passive sits.
@@ -410,7 +415,7 @@ CREATE TABLE "atlas_passive" (
 -- Filled by: get_atlas
 CREATE TABLE "atlas_passive_stat" (
   "passive_id" TEXT NOT NULL REFERENCES atlas_passive(id),
-  "stat" TEXT NOT NULL,
+  "stat" TEXT NOT NULL REFERENCES client_stat(id),
   "value" REAL,
   PRIMARY KEY ("passive_id", "stat")
 );
@@ -681,7 +686,7 @@ CREATE TABLE "wombgift_line" (
 -- Filled by: get_wombgift_tree
 CREATE TABLE "wombgift_effect" (
   "node_id" TEXT NOT NULL REFERENCES wombgift_node(id),
-  "stat" TEXT NOT NULL,
+  "stat" TEXT NOT NULL REFERENCES client_stat(id),
   "value" INTEGER NOT NULL,
   PRIMARY KEY ("node_id", "stat")
 );
@@ -746,4 +751,84 @@ CREATE TABLE "atlas_link" (
   "node_id" TEXT NOT NULL REFERENCES atlas_node(id),
   "to_id" TEXT NOT NULL REFERENCES atlas_node(id),
   PRIMARY KEY ("node_id", "to_id")
+);
+
+-- Every stat of the client: the pieces that modifiers, passives and buffs are made of. In a name, "+%" adds to others of its kind and "+%_final" multiplies.
+-- semantic is the client's number for what is measured: mostly 1 a percentage, 3 a number, 4 yes or no (read from the names). virtual: worked out from other stats.
+-- Filled by: get_client_stats
+CREATE TABLE "client_stat" (
+  "id" TEXT PRIMARY KEY,
+  "semantic" INTEGER,
+  "local" INTEGER NOT NULL,
+  "weapon_local" INTEGER NOT NULL,
+  "virtual" INTEGER NOT NULL,
+  "not_for_minions" INTEGER NOT NULL,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- Every buff and debuff of the client. Which stats it gives is in "buff_stat"; how strong it is, only the skill or item that applies it says.
+-- merge_mode is the client's number for what a second one does; it has no names there. Seen: 13 ignite, chill, shock, Onslaught; 11 poison; 4 charges; 6 curses; 14 marks.
+-- most: how many at once, where the client has a limit. count_stat and most_stat: the stats that hold the count and its limit.
+-- Filled by: get_buffs
+CREATE TABLE "buff" (
+  "id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "text" TEXT NOT NULL,
+  "hidden" INTEGER NOT NULL,
+  "ends_on_death" INTEGER NOT NULL,
+  "merge_mode" INTEGER NOT NULL,
+  "most" INTEGER,
+  "category" INTEGER NOT NULL,
+  "works_by" TEXT NOT NULL,
+  "from_skill" INTEGER NOT NULL,
+  "count_stat" TEXT REFERENCES client_stat(id),
+  "most_stat" TEXT REFERENCES client_stat(id),
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The stats of a buff. kind: gives (its value comes from what applies it), gives fixed, flag (switched on while it lasts), on you (what modifiers check to know you have it).
+-- Filled by: get_buffs
+CREATE TABLE "buff_stat" (
+  "buff_id" TEXT NOT NULL REFERENCES buff(id),
+  "kind" TEXT NOT NULL,
+  "n" INTEGER NOT NULL,
+  "stat" TEXT NOT NULL REFERENCES client_stat(id),
+  PRIMARY KEY ("buff_id", "kind", "n")
+);
+
+-- Every quest flag of the client. NEVER_SET is the game's own off switch: nothing sets it.
+-- Filled by: get_dialogue
+CREATE TABLE "quest_flag" (
+  "id" TEXT PRIMARY KEY,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The people and things a player can talk to. "flag" is the quest flag the client keeps with one.
+-- Filled by: get_dialogue
+CREATE TABLE "npc" (
+  "id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "flag" TEXT REFERENCES quest_flag(id),
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- Every dialogue option, by its row number in the client. Switched off: select l.id, n.name, l.text from npc_line l join npc n on n.id = l.npc_id join npc_line_flag f on f.line_id = l.id where f.kind = 'needs' and f.flag = 'NEVER_SET'.
+-- Objects the same flag switches off are in no table of the client: the few there are stand in R-0692.
+-- Filled by: get_dialogue
+CREATE TABLE "npc_line" (
+  "id" INT PRIMARY KEY,
+  "npc_id" TEXT NOT NULL REFERENCES npc(id),
+  "text" TEXT NOT NULL,
+  "script" TEXT NOT NULL,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The quest flags of a dialogue option. kind: needs (all of them, or it doesn't show), blocked by (any of them hides it), sets (once it was picked).
+-- Filled by: get_dialogue
+CREATE TABLE "npc_line_flag" (
+  "line_id" INT NOT NULL REFERENCES npc_line(id),
+  "kind" TEXT NOT NULL,
+  "n" INTEGER NOT NULL,
+  "flag" TEXT NOT NULL REFERENCES quest_flag(id),
+  PRIMARY KEY ("line_id", "kind", "n")
 );
