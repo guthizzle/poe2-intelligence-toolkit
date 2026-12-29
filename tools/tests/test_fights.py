@@ -127,6 +127,26 @@ class Play(unittest.TestCase):
         r = fp.fight([Blow("a", "x", 100, each=1, speed=1)], [], every(11), ramp=(0.5, 10), seconds=10)
         self.assertAlmostEqual(r["damage"], sum(50 + 5 * t for t in range(1, 11)))
 
+    def test_the_next_use_echoes_and_only_that_one(self):
+        a, copies = Blow("a", "x", 100, each=1, speed=1), fp.Echo("copies", frozenset({"x"}), 3, 0.5, after="wake", lasts=5)
+        presses = [(0, 1, "x"), (1, 1, "wake"), (2, 1, "x"), (3, 1, "x"), (4, 1, "wake"), (10, 1, "x")]     # the last one comes too late
+        r = fp.fight([a], [], presses, seconds=20, echoes=[copies])
+        self.assertEqual((r["hits"]["a"], r["hits"]["copies"], r["dealt"]["copies"]), (4, 3, 150))
+
+    def test_every_use_echoes_while_what_it_needs_is_up(self):
+        a = Blow("a", "x", 100, each=1, speed=1)
+        r = fp.fight([a], [], [(0, 1, "forge"), *((t, 1, "x") for t in range(1, 9))], seconds=20, echoes=[fp.Echo("m", frozenset({"x"}), 1, 0.5, needs="forge", needs_s=5)])
+        self.assertEqual(r["hits"]["m"], 5)
+        slow = fp.fight([a], [], [(0, 1, "forge"), *((t, 1, "x") for t in range(1, 9))], seconds=20, echoes=[fp.Echo("m", frozenset({"x"}), 1, 0.5, needs="forge", needs_s=5, wait=2)])
+        self.assertEqual(slow["hits"]["m"], 3)
+
+    def test_lucky_hits_keep_pobs_average(self):
+        import fights
+        self.assertAlmostEqual(fights.lucky_share(0.5, 1.5), 0)
+        self.assertAlmostEqual(fights.lucky_share(0.4, 1.3), 1)      # a third of the way down from the biggest is the average
+        a = Blow("a", "x", 100, lo=0.4, hi=1.3, lucky=1, each=1, speed=1)
+        self.assertAlmostEqual(fp.fights([a], [], every(60), seconds=60, n=100)["dps"] * 60 / 59, 100, delta=2)
+
     def test_life_is_a_cost_too(self):
         step = {"skill": "x", "seconds": 1.0, "cost": 0.0, "life": 40.0, "gain": 0.0, "leech": 0.0, "deals": True}
         r = fp.play_cycle(fp.Pool(10, 0), [step], 5, fp.Pool(100, 10))

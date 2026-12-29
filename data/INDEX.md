@@ -13,7 +13,7 @@ achievements, atlas passives, game constants): [governance/setup.md](../governan
 | D-item-bases | [item-bases/](item-bases/README.md) | 1.0.1 | 2300 | Every 1.0.1 item base (2300): class, level, attributes, defences/damage, implicits, tags, mod pool. |
 | D-item-mods | [item-mods/](item-mods/README.md) | 1.0.1 | 3033 | Every mod each base can roll (99 pools): prefix/suffix tiers, ilvl, weights, corrupted, desecrated, essences, runes. |
 | D-monsters-1_0 | [monsters-1_0/](monsters-1_0/README.md) | 1.0.1 | 3605 | All 3,605 monsters of the client: life, damage, armour, evasion, energy shield, resistances by rarity and level. |
-| D-passives-1_0 | [passives-1_0/](passives-1_0/README.md) | 1.0.1 | 2040 | Full text of every 1.0 main-tree passive (keystones, notables, small, quest rewards), its ids and the emotions that anoint it. |
+| D-passives-1_0 | [passives-1_0/](passives-1_0/README.md) | 1.0.1 | 2041 | Full text of every 1.0 main-tree passive (keystones, notables, small, quest rewards, the anointed jewel socket), its ids and the emotions that anoint it. |
 | D-ascendancies | [ascendancies/](ascendancies/README.md) | 1.0.1 | 268 | Full text of every 1.0 ascendancy notable and choice option, one page per ascendancy (27). |
 | D-ladder | [ladder/](ladder/README.md) | 1.0.0c | 124044 | Dated poe.ninja snapshots: ascendancy shares, archetypes with supports/uniques/keystones, defences, passive tree heatmaps. |
 | D-trade | [trade/](trade/README.md) | 1.0.0c | 9106 | Official trade site mod ids, item names and filters; tools/trade_link.py turns item text into a working trade link. |

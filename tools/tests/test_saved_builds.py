@@ -40,9 +40,9 @@ class Saved(unittest.TestCase):
         self.file.parent.mkdir(parents=True)
         self.file.write_text("<x/>", encoding="utf-8")
 
-    def check(self, dps: float, made: str, **more) -> None:
+    def check(self, dps: float, made: str, played: dict | None = None, **more) -> None:
         load = {"loadout": "End", "level": 98, "stage": "endgame", "main_skill": "Palm", "dps": dps, "effective_life": 40000, "rarity": 100, "boss_time_s": 3,
-                "resistances": {"fire": 75, "cold": 75, "lightning": 75, "chaos": 50}, "travel_speed": 10, "buttons": [{}]}
+                "resistances": {"fire": 75, "cold": 75, "lightning": 75, "chaos": 50}, "travel_speed": 10, "buttons": [{}], **({"played_out": played} if played else {})}
         lean = {"id": "condition:x@end", "loadout": "End", "level": "warn", "what": "the boss is Shocked", "known": "unproven", "rests": {"dps": -0.5}}
         body = {"id": f"r{dps:.0f}", "made": made, "pob": receipt.pob_pin(), "ok": True, "fingerprint": receipt.fingerprint(self.file), "loadouts": [load], "findings": [lean], "job": None}
         builds.keep(self.file, body | more)
@@ -61,8 +61,16 @@ class Saved(unittest.TestCase):
     def test_a_final_check_saves_the_numbers_and_a_new_build_waits(self):
         self.check(9e6, "2026-12-28 10:00 UTC")
         said = run("show", "palm monk")
-        for words in ("WAITING", "9.0M PoB damage, 40k effective life, 10 m/s, rarity 100%, resistances 75/75/75/50", "CONDITIONAL [End]: the boss is Shocked", "Not tested in game"):
+        for words in ("WAITING", "9.0M PoB damage (whether it leaves something out wasn't checked: fights.py play), 40k effective life, 10 m/s, rarity 100%, resistances 75/75/75/50", "CONDITIONAL [End]: the boss is Shocked", "Not tested in game"):
             self.assertIn(words, said)
+
+    def test_a_quoted_number_says_what_it_leaves_out(self):
+        self.check(9e6, "2026-12-28 10:00 UTC", {"leaves_out": ["the Afterimages", "the Forged Mirage"], "low": 10e6, "likely": 12e6, "high": 15e6})
+        words = "(leaves out the Afterimages; the Forged Mirage. With them 12.0M on average, 10.0M to 15.0M)"
+        self.assertIn(f"9.0M PoB damage {words}, 40k", run("show", "palm monk"))
+        self.assertIn(f"9.0M PoB {words}, 40k", run("list"))
+        self.check(8e6, "2026-12-28 11:00 UTC", {"leaves_out": [], "low": None, "likely": None, "high": None})
+        self.assertIn("8.0M PoB damage, 40k", run("show", "palm monk"))
 
     def test_a_number_that_no_longer_holds_says_so(self):
         builds.save_entry(ENTRY)

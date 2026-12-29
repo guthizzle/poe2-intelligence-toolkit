@@ -322,6 +322,9 @@ class FakePob:
     def view(self):
         return {"sources": self.sources}
 
+    def parts(self):
+        return []
+
 
 class LiveNumbers(Case):
     def live(self, text=None, **patch):
@@ -329,7 +332,7 @@ class LiveNumbers(Case):
         fake = type("Pob", (FakePob,), patch)
 
         def ask(**args):
-            with mock.patch("pob_headless.Pob", fake):
+            with mock.patch("pob_headless.Pob", fake), mock.patch("fights.facts", return_value={}), mock.patch("fights.leaves_out", return_value=["the Mirage"]):
                 return self.ok("test build", numbers_from="live", **args)
         return ask
 
@@ -339,6 +342,7 @@ class LiveNumbers(Case):
         self.assertEqual((d["level"], d["class"], d["ascendancy"]), (20, "Witch", None))
         self.assertEqual(d["numbers"]["full_dps_from"], [{"skill": "Comet", "dps": 9, "count": 3}, {"skill": "Snap", "dps": 1}])
         self.assertIn("abc123", d["numbers"]["source"])
+        self.assertEqual(d["numbers"]["full_dps_leaves_out"], ["the Mirage"])
 
     def test_a_loadout_without_a_level_says_which_was_used(self):
         out = self.live(pob(titles=("No level", "High (lvl 90)")))(loadout="no level")
