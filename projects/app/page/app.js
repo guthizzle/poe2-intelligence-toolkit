@@ -99,7 +99,7 @@ let toastTimer; function toast(words, undo, stay = 3500) { const t = $("toast");
 async function copy(words, said = "Copied") { try { await navigator.clipboard.writeText(words); toast(said); } catch { toast("Copying was refused. Select the text and press Ctrl+C."); } }
 const href = (...parts) => "#" + parts.filter(p => p != null && p !== "").join("--"), go = (...parts) => { location.hash = href(...parts); };
 let menu = { groups: [], pages: [] }, changing;
-const ctx = { read, watch, db, go, href, toast, copy, fill, title: t => { $("title").textContent = t; document.title = t; }, changed: () => { clearTimeout(changing); changing = setTimeout(() => { drawMenu(); if (current === "home") shown.home.view.draw(); }, 60); } };
+const ctx = { read, watch, db, go, href, toast, copy, title: t => { $("title").textContent = t; document.title = t; }, changed: () => { clearTimeout(changing); changing = setTimeout(() => { drawMenu(); if (current === "home") shown.home.view.draw(); }, 60); } };
 
 // What one section gets: the same services, with its name on what it reads, and its own waiting page.
 const lent = name => ({ ...ctx, read: (path, fresh, mark) => read(path, fresh, mark, kin(name)), watch: (path, fn) => watch(path, fn, kin(name)), waiting: (parts, other) => Bones.page(other || name, parts), bones: Bones.part });
@@ -146,9 +146,6 @@ Views.guides = { mount(el) { let words = "", old = false;
 
 // A page kept in the project's files, run in a frame of its own. Its memory is this app's store, so ticks follow him from PC to phone.
 const frames = new Map(), looks = () => matchMedia("(prefers-color-scheme: dark)").matches;
-// Changes what such a page remembers before it opens: change(state) gets its localStorage. A copy that is open already is thrown away.
-async function fill(id, change) { const saved = await get("pages/" + id), local = keep.get("page-" + id), state = { ...(local && (!saved || local.at > saved.at) ? local.state : saved?.state) }; change(state);
-  const doc = { state, at: new Date().toISOString() }, open = shown["guide--" + id]; keep.set("page-" + id, doc); put("pages/" + id, doc); if (open) { open.el.remove(); frames.delete(id); delete shown["guide--" + id]; } }
 const isDark = () => { const r = document.documentElement.dataset, t = r.look || r.theme; return t ? t === "dark" : looks(); };
 const inside = (id, state) => `<script>(()=>{const s=${JSON.stringify(state).replace(/</g, "\\u003c")},say=m=>parent.postMessage(m,"*"),save=()=>say({page:"${id}",state:s});
 Object.defineProperty(window,"localStorage",{configurable:true,value:{getItem:k=>Object.hasOwn(s,k)?s[k]:null,setItem(k,v){v=String(v);if(s[k]!==v){s[k]=v;save()}},removeItem(k){delete s[k];save()},clear(){for(const k in s)delete s[k];save()},key:i=>Object.keys(s)[i]??null,get length(){return Object.keys(s).length}}});
@@ -178,6 +175,7 @@ async function openLive(el, p) {
 // --- addresses ---
 const shown = {}, places = {}; let current = "";
 function where() { let parts = location.hash.slice(1).split("--").map(p => { try { return decodeURIComponent(p); } catch { return p; } }), [name] = parts; if (!name) parts = [name = "home"];
+  const to = name === "guide" && page(parts[1])?.to; if (to && Views[to[0]]) return { key: to[0], parts: to.slice(1), nav: to[0] }; // a page that became part of a section
   if (name === "guide" && page(parts[1])) return { key: "guide--" + parts[1], page: page(parts[1]), parts: [], nav: "guides" };
   if (name === "guide" && !menu.pages.length) return { key: "wait", nav: "guides" };
   if (Views[name]) return { key: name, parts: parts.slice(1), nav: name };

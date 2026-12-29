@@ -26,7 +26,7 @@ VIEWS = {
     "atlas": ["atlas-trees/app/atlas.js", "atlas-trees/app/atlas.css"],
     "campaign": ["campaign-stash/app/campaign.js", "campaign-stash/app/campaign.css"],
     "gear": ["gear-page/app/gear.js", "gear-page/app/gear.css"],
-    "money": ["money-report/app/money.js", "money-report/app/money.css"],
+    "money": ["money-report/app/route.js", "money-report/app/money.js", "money-report/app/money.css"],
     "record": ["test-lab/app/page/recorder.js", "test-lab/app/page/recorder.css"],
     "data": ["database-viewer/page/data.js", "database-viewer/page/data.css"],
 }
