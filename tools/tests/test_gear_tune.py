@@ -47,6 +47,17 @@ class Parts(unittest.TestCase):
                                                        "gems": [{"group": 1, "index": 2, "name": "Scattershot"}]})
 
 
+    def test_which_sockets_are_empty(self):
+        sockets = gear_tune.Tune.sockets
+        rare = "Rarity: RARE\nX\nCorsair Coat\n{}Implicits: 0"
+        self.assertEqual(sockets(rare.format("")), ["None", "None"])
+        self.assertEqual(sockets(rare.format("Sockets: S S\nRune: Body Rune\n")), ["Body Rune", "None"])
+        self.assertEqual(sockets(rare.format("Corrupted\n")), [], "a corrupted item gets no new socket")
+        self.assertEqual(sockets(rare.format("{enchant}{rune}+6% to all Elemental Resistances\n")), [], "a rune without its name is not an empty socket")
+        self.assertEqual(sockets("Rarity: UNIQUE\nThrillsteel\nSpired Greathelm\nImplicits: 0"), ["None"])
+        self.assertEqual(sockets("Rarity: MAGIC\nX\nCorsair Coat\nImplicits: 0"), [])
+
+
 class Whole(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
