@@ -33,12 +33,13 @@ price. --two-rings searches both: for a budget or league start build. So does --
 It leaves alone: jewels with a radius, flasks, charms, gems, the tree, an item whose own skill the build uses (a sceptre's aura with
 supports in it), and whatever you --keep: an item, its base, one of its
 modifiers, runes or the anoint (tools/aims.py; --ban, --goal and --hold work here too). It sees only what PoB counts, so a unique you chose
-for something PoB doesn't show belongs in --keep. Life or a cost PoB leaves out, such as a life flask's: --extra-life, below 0 for a cost. A good set is improved from where it stands by tools/gear_tune.py. Tree first, gear first? Run this, the tree, then this again
+for something PoB doesn't show belongs in --keep. Life or a cost PoB leaves out, such as a life flask's: --extra-life, below 0 for a cost. A good set is improved from where it stands by tools/gear_tune.py, which often adds a little to a set found from a weak start too. Tree first, gear first? Run this, the tree, then this again
 with --quick.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import re
 import sys
@@ -378,6 +379,18 @@ def slot_caps(text: str) -> dict[str, int]:
     return out
 
 
+@contextlib.contextmanager
+def prices_read_once():
+    """While this is open, item_value.value() doesn't look for newly saved prices at every item: a search prices a hundred of them."""
+    import item_value
+    was, seen, orbs = (item_value.learned, item_value.orb_prices), item_value.learned(), item_value.orb_prices()
+    item_value.learned, item_value.orb_prices = lambda: seen, lambda: orbs
+    try:
+        yield
+    finally:
+        item_value.learned, item_value.orb_prices = was
+
+
 # --- the search ------------------------------------------------------------------
 LATER = {"corruptions": "", "legacies": False, "budget": None, "campaign": False, "slot_ilvl": "", "max_mods": 6}   # options that tools built on Search needn't know
 TRIFLE = 0.05     # divines: what a campaign character can pay for a unique or a rune
@@ -564,7 +577,7 @@ class Search:
         return self.better(changes)
 
     def cheap(self, key: str, name: str) -> bool:
-        paid = self.book.rows.get(f"{key}/{name}".lower())
+        paid = self.socketed(name) if key == "runes" else self.book.rows.get(f"{key}/{name}".lower())
         if not paid and (self.a.campaign or self.a.budget is not None):
             return False
         if not paid:
@@ -686,7 +699,7 @@ class Search:
             parts = [(got["divine"], f"a rare, {got['low']:.2g} to {got['high']:.2g}") if got else (None, "a rare nobody has priced")]
         old = re.findall(r"^Rune: (.+)$", self.had.get(slot, ""), re.M) if raw.startswith("Rarity: UNIQUE") else []
         for rune in x.runes or [r for r in re.findall(r"^Rune: (.+)$", raw, re.M) if r != "None" and r not in old]:
-            row = self.book.rows.get(f"runes/{rune}".lower())
+            row = self.socketed(rune)
             parts.append((self.book.price(row["key"]) if row else None, rune))
         if x.anoint and "Allocates " + x.anoint not in self.had.get(slot, ""):
             keys = [next((k for k in self.book.rows if upgrades.EMOTION.fullmatch(k) and k.endswith(" " + e.lower())), None) for e in upgrades.recipes().get(x.anoint, [])]
@@ -698,6 +711,28 @@ class Search:
         rows = [self.bill(s, x)[0] for s, x in {**self.worn, **(change or {})}.items()]
         return float("inf") if None in rows else sum(rows)
 
+    def lower(self, slot: str, x: Worn) -> list[Worn]:
+        """The same item with the tiers of lower item levels."""
+        out = []
+        for ilvl in CHEAPER:
+            if ilvl < self.level_of(slot):
+                rows = {(m["generation_type"], m["family"]): m for m in self.rares(ilvl).families.get(x.base["mod_pool"], [])}
+                low = tuple(m if "as_is" in m else rows.get((m["generation_type"], m["family"])) for m in x.mods)
+                out.append(x.but(mods=tuple(m for m in low if m)))
+        return out
+
+    def rebuilt_at(self, slot: str, x: Worn, ilvl: int) -> list[Worn]:
+        """The best item from nothing at this item level, and the same with only its first 3, 4 and 5 modifiers: fewer cost less."""
+        if ilvl >= self.level_of(slot):
+            return []
+        was = self.caps.get(slot)
+        self.caps[slot] = ilvl
+        _, x = self.rebuild(slot, x)
+        del self.caps[slot]
+        if was is not None:
+            self.caps[slot] = was
+        return [x.but(mods=x.mods[:n]) for n in (3, 4, 5) if n < len(x.mods)] + [x]
+
     def cheaper(self, slot: str) -> list[Worn]:
         """What this slot could wear for less: the item of now, lower tiers, a cheaper rune, no anoint."""
         x, out = self.worn[slot], []
@@ -705,13 +740,13 @@ class Search:
             out.append(Worn(self.had[slot]))
         if x.raw:
             return out
-        for ilvl in CHEAPER:
-            if ilvl < self.level_of(slot):
-                rows = {(m["generation_type"], m["family"]): m for m in self.rares(ilvl).families.get(x.base["mod_pool"], [])}
-                low = tuple(m if "as_is" in m else rows.get((m["generation_type"], m["family"])) for m in x.mods)
-                out.append(x.but(mods=tuple(m for m in low if m)))
-        out += [x.but(mods=(*x.mods[:i], *x.mods[i + 1:])) for i, m in enumerate(x.mods) if "as_is" not in m]
+        unknown = [i for i, r in enumerate(x.runes) if self.bill_of_rune(r) == float("inf")]
+        if not unknown:   # a rune nobody has priced goes first: with it no version of the item has a price
+            out += self.lower(slot, x)
+            out += [x.but(mods=(*x.mods[:i], *x.mods[i + 1:])) for i, m in enumerate(x.mods) if "as_is" not in m]
         for i, r in enumerate(x.runes):
+            if unknown and i != unknown[0]:
+                continue
             price = self.bill_of_rune(r)
             new = sorted((n for n in rune_names(slot, x.base, self.w.level or 100) if n not in limits() and self.bill_of_rune(n) < price / 2 and not self.aims.no("rune", n)), key=self.bill_of_rune)[:6]
             for n in new if price > 0 else ():
@@ -722,13 +757,18 @@ class Search:
                     continue
         return out + ([x.but(anoint="")] if x.anoint else [])
 
+    def socketed(self, name: str) -> dict | None:
+        """The saved price of a rune, idol, soul core or eye."""
+        return next((x for kind in ("runes", "soul-cores", "idols", "abyssal-bones") if (x := self.book.rows.get(f"{kind}/{name}".lower()))), None)
+
     def bill_of_rune(self, name: str) -> float:
-        row = self.book.rows.get(f"runes/{name}".lower())
+        row = self.socketed(name)
         return self.book.price(row["key"]) if row else float("inf")
 
     def afford(self) -> None:
         """Give up what does least for its price until the set costs no more than --budget, then mend what fits in the money."""
         self.end = max(self.end, time.time()) + AFFORD
+        made = {s: x for s, x in self.worn.items() if s in self.open and not x.raw}
         while (now := self.cost()) > self.a.budget:
             prices = {s: self.bill(s, x)[0] for s, x in self.worn.items()}
             tried = [(slot, x) for slot, paid in prices.items() if paid != 0 and (slot in self.open or slot == self.copy) for x in self.cheaper(slot)]
@@ -745,8 +785,10 @@ class Search:
             # what has no price goes first; of the rest, the least score lost for a divine saved
             slot, x, *_ = max(rows, key=lambda r: (r[2] is None, r[3] if r[2] is None else min(r[2], over) / max(0.001, self.best - r[3])))
             self.take({slot: x})
+        # A slot that went back to the item of now may do with a cheaper rare than the one it lost: made anew from low tiers, beside the set as it is
+        poor = {s: [y for ilvl in (*CHEAPER, 30) for y in self.rebuilt_at(s, x.but(runes=(), anoint=""), ilvl)] for s, x in made.items() if self.worn[s].raw}
         while not self.late:
-            changes = []
+            changes = [{s: y} for s, rows in poor.items() if self.worn[s].raw for y in rows]
             for slot in (s for s in self.open if not self.worn[s].raw):
                 x = self.worn[slot]
                 tiers = [m for ilvl in (*CHEAPER, self.level_of(slot)) if ilvl <= self.level_of(slot) for m in self.rares(ilvl).families.get(x.base["mod_pool"], []) if not self.aims.no("modifier", m["text"], slot)]
@@ -833,7 +875,8 @@ class Search:
         self.round()
         if self.a.budget is not None:
             self.tell("before the budget")
-            self.afford()
+            with prices_read_once():
+                self.afford()
         self.tell("done" if not self.late else "out of time")
 
 

@@ -30,7 +30,7 @@ crafts and no note is a source (decision 0047).
 | Tool | For | Can't |
 |---|---|---|
 | `python tools/craft.py` | All of the above | Look whether a half-finished start is still on sale. The odds of lines that only a rune opens (+2 projectile on gloves) are assumed: `craft_opener_weight` says from what. Catalyst quality counts only where it lifts +3 levels to +4. Tablets: nobody has weights, so use `by-hand`. Two runs that differ by less than their error are equal. How fast it sells comes only from own sales; without them it counts one a day. `withdraw <id> --why` hides a wrong craft |
-| `python tools/money_route.py plan`, then `show`, `page` | What to craft at which amount of money, from nothing to a mirror | It only knows saved crafts: run `find` first. Its hours, and what farming brings, are judgements |
+| `python tools/money_route.py plan`, then `show`, `page`, `drop` | What to craft at which amount of money, from nothing to a mirror | It only knows saved crafts: run `find` first. Its hours, and what farming brings, are judgements |
 | `python tools/craft.py by-hand "<base>" ...` | Saving a craft the finder can't work out yet | A wrong order gets through. You vouch for chances and prices: say where they come from in `--says`, and report the gap |
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether something can be made. `--clears`: what clears a missed reveal; `--lords`: what a lord omen offers | No odds or order |
 | `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Weights are community estimates; it says where they are missing |
