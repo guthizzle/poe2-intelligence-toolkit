@@ -121,6 +121,32 @@ def _rolls(row: dict, save: str, table: str = "owned_roll") -> dict[str, list[tu
     return {table: [(row["id"], n, r["kind"], r["text"], NUMBER.sub("#", r["text"]), *numbers(r["text"])) for n, r in enumerate(row["rolls"], 1)]}
 
 
+WORN_SLOTS = {"Helm": "Helmet", "BodyArmour": "Body Armour", "Ring2": "Ring", "Ring3": "Ring", "Weapon2": "Weapon", "Offhand2": "Offhand"}   # poe.ninja's names for a slot
+WORN_LINES = {"imp": "implicit", "ench": "enchantment", "fr": "fractured", "ex": "explicit", "de": "desecrated", "cr": "crafted", "ru": "rune"}
+
+
+def plain(text: str) -> str:
+    """poe.ninja's [Id|Words] and [Words] as words."""
+    return re.sub(r"\[(?:[^\]|]*\|)?([^\]]*)\]", r"\1", text).replace("\n", " / ")
+
+
+def _look(row: dict, save: str) -> dict:
+    return {"day": save.split("/")[-2]}
+
+
+def _worn(row: dict, save: str) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {"worn_item": [], "worn_roll": [], "worn_count": []}
+    for n, x in enumerate(row.get("items") or [], 1):
+        out["worn_item"].append({"n": n, "slot": WORN_SLOTS.get(x["inv"], x["inv"]), "name": x.get("n"), "base": plain(x["b"]).removeprefix("Runeforged "), "rarity": x.get("r"),
+                                 "item_level": x.get("il"), "corrupted": int(bool(x.get("c"))), "sanctified": int(bool(x.get("s"))), "sockets": x.get("so")})
+        lines = [{"id": n, "kind": kind, "text": plain(t)} for field, kind in WORN_LINES.items() for t in x.get(field) or []]
+        names = ("item", "n", "kind", "text", "stat", "value", "value_2")
+        out["worn_roll"] += [dict(zip(names, (n, k, *r[2:]))) for k, one in enumerate(lines, 1) for r in _rolls({"id": n, "rolls": [one]}, save)["owned_roll"]]
+    for kind, field in (("line", "lines"), ("base", "bases")):
+        out["worn_count"] += [{"kind": kind, "name": plain(name), "characters": count} for name, count in row.get(field) or []]
+    return out
+
+
 def _asked(row: dict, save: str) -> dict:
     """Its price, its cost and its sale as an amount and a currency each."""
     return {f"{what}_{part}": (row.get(what) or {}).get(part) for what in ("price", "cost", "sale") for part in ("amount", "unit")}
@@ -320,6 +346,8 @@ KINDS: dict[str, Kind] = {
                  same(total="characters"), ("kind", "params"), _search, _counts),
     "creators": Kind("creator_build", ("raw/*poeninja-streamer-builds.jsonl",), {"streamer": "creator", "cls": "ascendancy", "lv": "level", "up": "taken_at", "tier": "tier"},
                      ("streamer", "cls", "lv", "up")),
+    "top-gear": Kind("worn_look", ("meta/top-gear/20*/*.jsonl",), same("creator", "place", "level", "skill", "item", "base", kind="what", cls="ascendancy", id="target", total="characters"),
+                     ("kind", "creator", "name", "cls", "place", "item", "base", "id"), _look, _worn),
     "old-ids": Kind("old_id", ("old-ids/*.tsv",), same("old_id", "named_in", "row_id", "ledger", "claim"), ("old_id", "named_in", "row_id")),
     "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths", "side_areas",
                                                     "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), changes=True),
@@ -707,7 +735,7 @@ def _same(row: dict) -> str:
 
 def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
     beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line"),
-              "runs": ("run_step", "run_number"), "craft-runs": (*CRAFT_PARTS.values(), "unmatched"), "owned": ("owned_roll", "unmatched"), "my-items": ("my_item_roll", "unmatched"),
+              "runs": ("run_step", "run_number"), "craft-runs": (*CRAFT_PARTS.values(), "unmatched"), "owned": ("owned_roll", "unmatched"), "my-items": ("my_item_roll", "unmatched"), "top-gear": ("worn_item", "worn_roll", "worn_count"),
               "listings": ("listing_mod", "unmatched"), "own-sales": ("own_sale_mod", "unmatched"), "rolls": ("unmatched",), "own-listings": ("unmatched",),
               "blind-picks": ("blind_version", "blind_number", "blind_fault"), "builds": BUILD_PARTS, "owner-tests": ("owner_line",), "owner-questions": ("owner_line",), "app-menu": ("app_menu_line",),
               "owner-settings": (), "account-says": (), "build-receipts": ("build_measure", "build_finding")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))

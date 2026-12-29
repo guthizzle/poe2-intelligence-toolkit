@@ -176,6 +176,10 @@ def command():
         if hasattr(stream, "reconfigure") and not stream.isatty():
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     with logged():
+        import job_watch
+
+        if job_watch.archived([a for a in sys.argv[1:] if " " not in a]):   # a path, not words about one; also where no hook runs
+            raise SystemExit(job_watch.WHY)
         if switched_off():
             yield
         else:

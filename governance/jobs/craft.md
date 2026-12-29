@@ -11,7 +11,9 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
    account has now. Older than 3 days: find them again. `get_crafts` in
    `tools/ask.py` gives agents the same rows.
 2. `python tools/craft.py find "<base>" --bank <divines>` for each base worth a look (about 100 seconds). It needs 12 saved listings of the base:
-   if they are missing, one booked search is the way (`price.md`). Bases to try: `wearers.py`, `top_gear.py`, and what sells.
+   if they are missing, one booked search is the way (`price.md`). Bases to try: what top players wear (`python tools/top_gear.py items Gloves`, under a
+   second, with rolls and wearers), `wearers.py`, and what sells. No need to look players up on poe.ninja or YouTube: do that only when the date it
+   prints is too old for the job, and log it.
 3. `python tools/craft.py show <craft id>`: what to buy, each point the item can be at, what to do there, and what every number rests on.
 4. At every real result: `python tools/craft.py next <copied item>`. It says go on, change course or sell, from the item as it really is.
 5. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares.
@@ -26,7 +28,8 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether something can be made. `--clears`: what clears a missed reveal; `--lords`: what a lord omen offers | No odds or order |
 | `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Weights are community estimates; it says where they are missing |
 | `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own counts of reveals and rolls | Few: give the range |
-| `python tools/top_gear.py lines "<base>"\|items <creator>` | What players wear | Wearers aren't buyers |
+| `python tools/top_gear.py items <slot or base> [--who <creator>] [--line "<words>"]` (agents: `get_top_player_gear`) | The exact items creators and top ladder characters wear, with rolls, wearer and date | Wearers aren't buyers. `--value` takes a minute more. About 70 characters: for how common a line is, use `lines` |
+| `python tools/top_gear.py lines "<base>"` | How many level 95+ characters have each line on a slot or popular base | No rolls |
 | `python tools/exchange_feed.py now "<item>"` | What currency really sold for | Never rares or uniques |
 | `python tools/asking_prices.py --craft <id>` | What listings like the craft's finished items ask now | Asks, not sales; says how old the newest one is |
 | `python tools/craft_sim.py build` | New weights, prices or patch data for the finder | Run it after each of those changes |
@@ -40,6 +43,9 @@ page. Never write down what pays: the next run works it out from that day's pric
 
 ## Rules for the answer
 
+- The odds and profit you give are the ones `craft.py` or `money_route.py` prints: finish with `--run "craft.py show <craft id>"`. A rules check only shows
+  that a craft can be made. With sums of your own the receipt says NUMBERS UNCHECKED, and so do you (owner, 2026-12-29).
+- The archived craft files (`archive/crafting-...` in the private folder) stay closed in a craft job: they are wrong in places.
 - Say what each number rests on, as `show` prints it. Without own sales of the base a craft is "unproven", never "a gamble" (owner, 2026-12-29).
 - Missing data doesn't stop a craft (owner, 2026-12-29): take the safe assumption the tables give, call it assumed, and prefer what players wear.
 - Every route shown has its ways out: what a miss is worth, and what it can become (owner, 2026-12-26). A route without them isn't finished.

@@ -4,9 +4,11 @@
 //   gear.worn("<overview slug>", [...])      how many level 95+ characters wear a rare kind, base or combination of lines, 8 s apart
 //   gear.creators([...], "<league name>")    on https://poe.ninja/poe2/builds/streamers: creators' current characters, 20 s apart
 //                                            `python tools/top_gear.py plan` prints both calls, filled in
+//   gear.ladder("<overview slug>", 14, 3)    the exact items of the 3 highest characters of each of the 14 most played ascendancies, 20 s apart
 //   gear.state()                       how far it is; it stops at the first answer that isn't 200
 //   gear.text()                        the rows as jsonl, for tools/top_gear.py
-// Counts name no player. Creators' characters are public ones they show on stream; keep that file in the private folder.
+// Counts name no player, and neither do ladder characters: they are kept as class, level, skill and place. Creators' characters are public
+// ones they show on stream; keep that file in the private folder.
 window.gear = (() => {
   const GAP = 8200, SLOW = 20000, td = new TextDecoder(), dicts = {}, out = [], log = [];
   let status = "not started", plan = 0;
@@ -119,14 +121,32 @@ window.gear = (() => {
       });
       await sleep(GAP);
     }
+    await wear(found, "streamers", f => ({kind: "character", creator: f.creator, name: f.name}));
+  });
+
+  async function wear(found, overview, who) {
     plan += found.length;
     for (const f of found) {
       const r = await (await get(`/api/protected/characters/poe2/builds/${hash()}/character?account=${encodeURIComponent(f.account)}&name=${
-        encodeURIComponent(f.name)}&overview=streamers`)).json();
-      out.push({kind: "character", creator: f.creator, name: f.name, cls: f.cls, level: f.level, skill: f.skill, items: r.items.map(slim)});
+        encodeURIComponent(f.name)}&overview=${overview}`)).json();
+      out.push({...who(f), cls: f.cls, level: f.level, skill: f.skill, items: r.items.map(slim)});
       await sleep(SLOW);
     }
+  }
+
+  // The site lists each ascendancy's characters highest level first. Damage isn't used to choose: some players inflate it (data/ladder/README.md).
+  const ladder = (overview, classes = 14, each = 3) => guard(async () => {
+    const all = (await search(overview, {})).dims.class.slice(0, classes), found = [];
+    plan = 1 + all.length;
+    await sleep(GAP);
+    for (const [cls] of all) {
+      const {cols: c} = await search(overview, {class: cls});
+      for (let i = 0; i < Math.min(each, (c.name || []).length); i++)
+        found.push({name: c.name[i], account: c.account[i], cls, level: c.level[i], skill: (c["dps.skill"] || [])[i], place: i + 1});
+      await sleep(GAP);
+    }
+    await wear(found, overview, f => ({kind: "ladder", place: f.place}));
   });
-  return {worn, creators, search, get, out, state: () => ({status, done: log.length, plan, rows: out.length, last: log[log.length - 1]}),
+  return {worn, creators, ladder, search, get, out, state: () => ({status, done: log.length, plan, rows: out.length, last: log[log.length - 1]}),
     text: () => out.map(r => JSON.stringify(r)).join("\n") + "\n"};
 })();

@@ -12,6 +12,15 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "Bash|PowerShell|Read|Grep|Glob|WebFetch|WebSearch|.*[Cc]hrome.*|.*[Bb]rowser.*|.*[Pp]laywright.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/tools/job_watch.py\""
+          }
+        ]
+      },
+      {
         "matcher": "Bash|PowerShell|WebFetch|.*[Cc]hrome.*|.*[Bb]rowser.*|.*[Pp]laywright.*",
         "hooks": [
           {

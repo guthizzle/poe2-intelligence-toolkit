@@ -8,10 +8,10 @@
 | `python tools/flips.py` | Exchange flips | No live offers |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Labels each price exact, any roll or wide; the last two say nothing about a copy with particular rolls |
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved and checked in a minute | No trade search, so rare items and exact rolls stay as old as they were |
-| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none like it, and it says which. A copy without saved listings only guesses; about 20 of the item's own kind, one search, are enough to start. `test` measures it |
-| `python tools/listings.py find`, `value`, `trends` | The saved trade listings themselves, also those the owner browsed (`browsed.py show`) | Only what was searched before, true matches only. `backtest` shows how far off its estimates are |
-| `python tools/asking_prices.py "<base>" --mod "<part of a line>:<least>"` (`get_asking_prices`; `--craft <id>`) | What listings of a base with these modifiers ask, in a tenth of a second | Asks only. Go by the second cheapest: most searches read only the cheapest, so the middle is too low. No similar items: `item_value.py` for that |
-| `python tools/market_report.py mods\|combos\|bases` (`get_modifier_values`, `get_base_values`) | What modifiers, combinations and bases with them are worth | A dear line often stands beside other good ones. `times` compares within one search and is empty without 3 of each |
+| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none, and it says which. Without saved listings it guesses; about 20 of the kind are enough to start |
+| `python tools/listings.py value`, `trends` | An estimate from saved listings, also browsed ones (`browsed.py show`) | True matches only. `backtest`: how far off |
+| `python tools/asking_prices.py "<base>" --mod "<words>:<least>"`, `--craft <id>` | What listings of a base with these modifiers ask | Asks. Go by the second cheapest: the middle is too low |
+| `python tools/market_report.py mods\|combos\|bases` | What modifiers, sets of them and bases are worth | `times` needs 3 listings with and without in one search |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, a visit in the owner's Chrome each | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in | Can't know what is listed. For a whole build: `tools/shopping_list.py` |

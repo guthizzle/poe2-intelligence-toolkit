@@ -40,6 +40,8 @@ or play (`governance/pipeline.md`, step 0).
    gap also needs `--summary` and `--target`: where the data should live locally, or
    `private` when no build, craft, price or play depends on it. One row per kind of data per task, not per URL: ten poe2db
    unique pages in one task are one `G-unique-item-text` row naming them.
+   `task.py finish` holds a job until its visits are logged. `tools/job_watch.py` notes them where Claude Code runs this repository's hooks. Elsewhere
+   nothing sees a browser, so `finish` asks: log them, or say `--web none`, and the receipt says that this is the agent's word.
 3. **`--had`** says what the harness had:
    `missing` (nothing local), `incomplete` (local data lacks this item or
    field), `stale` (local data is older than the game version), `not-used`

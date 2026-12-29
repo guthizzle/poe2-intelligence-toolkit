@@ -26,6 +26,10 @@ Every finish says where the toolkit fell short. File each gap when you meet it: 
 --instead ... (own-method files one for you). If there was none: --gaps none. Where the log shows a tool that crashed, or
 that you looked at and never ran, it needs a gap or a reason: --no-gap <tool>="<why it's not the tool's fault>".
 When your own scripts tried many changes in PoB, record why with own-method first.
+A craft's odds and profits must be in the output of craft.py (find, best, show, next) or money_route.py show. Where they aren't, the receipt says NUMBERS
+UNCHECKED: say so beside the result.
+Web visits for game data are logged first: python tools/gaps.py log. Where nothing watched the job's calls (tools/job_watch.py), say --web none if there
+were none. An address that was no visit, or not for game data: --no-visit <host>="<why>".
 A failed check that is acceptable needs a reason too: --accept <finding id>="<why>".
 Finishing stops while this copy is behind main in a tool or a rule. The last line printed is the receipt line: put it
 beside the result. A result without one must be called unchecked.
@@ -51,6 +55,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 import accounts  # noqa: E402
 import datasets  # noqa: E402
 import gaps  # noqa: E402
+import job_watch  # noqa: E402
 import paths  # noqa: E402
 import private_check  # noqa: E402
 import receipt  # noqa: E402
@@ -63,7 +68,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # A new capability is a new row, or a new script in one.
 PROOF: dict[str, dict[str, tuple[str, ...]]] = {
     "build": {},          # measured from the build file instead
-    "craft": {"craft.py": ("find", "best", "show", "next"), "craft_rules.py": (), "mods.py": ()},
+    "craft": {"craft.py": ("find", "best", "show", "next"), "craft_rules.py": (), "mods.py": (), "money_route.py": ("show",)},
     "price": {"prices.py": ("show", "history", "diff", "age", "moves"), "listings.py": ("find", "value", "trends"), "sold.py": ("show",), "item_value.py": (),
               "exchange_feed.py": ("now",), "flips.py": (), "ask.py": ("get_market_history", "get_item_value")},
     "research": {"find.py": (), "check.py": (), "ask.py": (), "mechanic.py": ()},
@@ -287,7 +292,7 @@ def start(a) -> int:
     done = done.result()   # before this job is saved, or it finds itself
     save_job(row)
     CURRENT.parent.mkdir(exist_ok=True)
-    CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account}), encoding="utf-8")
+    CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
     for title, rows, none in (
             ("Past verdicts and checked combinations", verdicts, "none share its words. That is not approval."),
             ("Library (open one: python tools/find.py --open <ref>)", found.result(), "nothing fits. Try the game's own terms first."),
@@ -316,7 +321,7 @@ def start(a) -> int:
     print(f"\nStarted job {row['id']}.\nAs you work, file each tool that is wrong, slow, missing or crashes, when it happens: "
           "python tools/gaps.py tool <tool> --needed \"...\" --instead \"...\" --minutes <lost>\n"
           f"Before you give the result: python tools/task.py finish {a.kind} {FINISH[a.kind]} --saved <ids, or --skip saved=\"<why nothing>\">"
-          " [--gaps none, only if no tool fell short]")
+          " [--gaps none, only if no tool fell short] [--web none, only if no web page or search was visited; else gaps.py log first]")
     return 0
 
 
@@ -404,7 +409,7 @@ def run_again(kind: str, command: str) -> dict:
     done = subprocess.run([sys.executable, str(ROOT / "tools" / script), *words[1:]], cwd=ROOT, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=RUN_SECONDS)
     out = done.stdout.strip()
-    return {"command": shlex.join([script, *words[1:]]), "exit": done.returncode,
+    return {"command": shlex.join([script, *words[1:]]), "exit": done.returncode, "whole": out,
             "output": out if len(out) <= KEPT else out[:KEPT // 2] + "\n[cut here]\n" + out[-KEPT // 2:]}
 
 
@@ -418,6 +423,50 @@ def unpriced(result: str, runs: list[dict]) -> str:
     if any(w in r["output"] for r in valued for w in ("| Missing |", "NO ESTIMATE", "TOO ROUGH")) and "estimate" not in result.lower():
         return "item_value.py has too little like it for a firm price, so it is your own decision: call it an estimate in the result and say what it rests on"
     return ""
+
+
+MEASURED = re.compile(r"(\d[\d,]*(?:\.\d+)?)(?:\s*(?:to|-|and|or)\s*\+?(\d[\d,]*(?:\.\d+)?))?\s*(?:div\b|divines?\b|%|days?\b|chaos\b)|\b1 in (\d+)")
+NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
+
+
+def unproven(result: str, runs: list[dict], own_methods: list[dict]) -> str:
+    """Why a craft's odds and profit aren't shown by the tools that work them out, or blank. Rules and modifier lists only show that it can be made."""
+    shown = []
+    for r in runs:
+        script, _, rest = r["command"].partition(" ")
+        if script == "craft.py" and rest.startswith("best"):   # a craft with chances typed in proves nothing about the others, nor they about it
+            shown += [b for b in re.split(r"\n(?=\S)", r["whole"]) if "--by-hand" not in b]
+        elif script in ("craft.py", "money_route.py"):
+            if "--by-hand" in r["whole"] or "worked out by hand" in r["whole"]:
+                return "it rests on chances an agent typed in (craft.py by-hand)"
+            shown.append(r["whole"])
+    if not shown:
+        return "no run of craft.py shows the odds or profit"
+    if own := next((m["tool"] for m in own_methods if gaps.tool_name(m["tool"].split()[0]) in ("craft.py", "money_route.py")), ""):
+        return f"the agent worked with its own method instead of {own}"
+    value = lambda text: float(text.replace(",", ""))  # noqa: E731
+    known = [value(n) for n in NUMBER.findall(" ".join(shown))]
+    said = [n for m in MEASURED.finditer(result) for n in m.groups() if n]
+    near = lambda n: any(abs(value(n) - k) <= max(0.5 * 10 ** -len(n.partition(".")[2]), 0.02 * k) for k in known)  # noqa: E731
+    missing = list(dict.fromkeys(n for n in said if not near(n)))
+    return f"craft.py's output doesn't have {', '.join(missing[:5])}" if missing else ""
+
+
+def web_visits(job: dict | None, none: bool, excused: dict[str, str]) -> tuple[dict | None, str]:
+    """(what the receipt says about the job's web visits, what is missing before it can finish)."""
+    if not job:
+        return None, ""
+    seen = runlog.seen(job["id"])
+    logs = [r for g in gaps.web_gaps().values() for r in g["lookups"] if r.get("by") == job["id"]]
+    kept = {"watched": "watching" in seen, "seen": job_watch.lookups(seen.get("web", [])), "logged": sorted({r["id"] for r in logs}), "excused": excused,
+            "archive": len(seen.get("archive", []))}
+    how = "python tools/gaps.py log G-<slug> --what \"...\" --source <address> --had <missing|incomplete|stale|not-used>"
+    left = [n for n in job_watch.unlogged(seen.get("web", []), [f"{r['source']} {r['what']}" for r in logs]) if n not in excused]
+    if left:
+        return kept, f"log the web visits to {', '.join(left)}: {how}. No visit, or not for game data? --no-visit <name>=\"<why>\""
+    if not kept["watched"] and not logs and not none:
+        return kept, f"nothing watched this job's calls, so log its web visits (browser and searches too): {how}. If there were none: --web none"
+    return kept, ""
 
 
 # --- commands ----------------------------------------------------------------
@@ -458,11 +507,13 @@ def finish(a, argv: list[str]) -> int:
     covered = {g["tool"] for g in filed} | {gaps.tool_name(t) for t in fine}
     missing += [f"{tool}: {why}. File a gap for it (python tools/gaps.py tool {tool} ...), or --no-gap {tool}=\"<why it was fine>\""
                 for tool, why in (runlog.fell_short(job["id"]) if job and "gaps" not in skipped else {}).items() if tool not in covered]
+    web, unlogged = web_visits(job, a.web == "none", pairs(a.no_visit, "--no-visit"))
+    missing += [unlogged] if unlogged else []
     if missing:
         raise Missing("Before finishing:\n  " + "\n  ".join(missing))
     body = {"format": receipt.FORMAT, "id": "", "kind": a.kind, "subject": "", "made": now(), "toolkit": version(),
             "pob": receipt.pob_pin(), "loadouts": [], "findings": [], "runs": [], "saved": saved, "skipped": skipped, "ok": False,
-            "gaps": [g["id"] for g in filed], "no_gap": fine,
+            "gaps": [g["id"] for g in filed], "no_gap": fine, "web": web,
             "job": {k: job[k] for k in ("id", "job", "started", "own_methods")} | {"time": spent} if job else None}
     if a.kind == "build":
         file = Path(" ".join(a.subject)).expanduser()
@@ -481,6 +532,10 @@ def finish(a, argv: list[str]) -> int:
         if a.kind == "research":
             runs = ["check.py", *(f"find.py --open {p}" for p in pages), *runs]
         body |= {"subject": " ".join(a.subject), "runs": [run_again(a.kind, r) for r in runs]}
+        if a.kind == "craft":
+            body["unproven"] = unproven(body["subject"], body["runs"], job["own_methods"] if job else [])
+        for r in body["runs"]:
+            del r["whole"]
         if a.kind == "price" and (why := unpriced(body["subject"], body["runs"])):
             raise Missing(f"Before finishing:\n  {why}")
         body["findings"] = [{"id": f"run-{i}", "loadout": "", "level": "fail", "what": f"{r['command']} ended with {r['exit']}",
@@ -504,6 +559,8 @@ def finish(a, argv: list[str]) -> int:
             print(f"  {f['id'].split('@')[0]}{' [' + f['loadout'] + ']' if f['loadout'] else ''}: without it {sources.amount(f.get('rests'))}")
     if a.kind == "build":
         show_build(file, body)
+    if body.get("unproven"):
+        print(f"NUMBERS UNCHECKED: {body['unproven']}. Say so beside the result. To check them, name craft.py's own run of this craft: --run \"craft.py show <id>\".")
     print(receipt.line(body))
     return 0 if body["ok"] else 1
 
@@ -650,6 +707,8 @@ def main(argv: list[str]) -> int:
     f.add_argument("--accept", action="append", default=[], metavar="FINDING=WHY")
     f.add_argument("--gaps", choices=["none"], help="no tool fell short in this job")
     f.add_argument("--no-gap", action="append", default=[], metavar="TOOL=WHY", help="why a tool the log points at was fine")
+    f.add_argument("--web", choices=["none"], help="this job visited no web page or search for game data")
+    f.add_argument("--no-visit", action="append", default=[], metavar="HOST=WHY", help="an address the watcher noted that was no lookup of game data")
     f.set_defaults(do=lambda a: finish(a, argv))
     q = sub.add_parser("stop", help="end a job that made nothing to check")
     q.add_argument("why", nargs="+")
