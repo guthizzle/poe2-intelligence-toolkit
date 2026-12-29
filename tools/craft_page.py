@@ -22,10 +22,11 @@ import craft  # noqa: E402
 import metrics  # noqa: E402
 import paths  # noqa: E402
 import prices  # noqa: E402
+import records  # noqa: E402
 import trade_link  # noqa: E402
 
 FILE = "app", "crafts.json.gz"
-MOST = 60          # crafts in the file
+MOST = 60          # crafts in the file, beside those on the way to a mirror (tools/money_route.py), whose page links to them
 SAFE = 0.5         # the most to pay leaves this much of the profit
 KEEP = {"id": "craft", "name": "name", "base": "base", "rarity": "start_rarity", "level": "item_level", "cost": "start_cost", "listed": "start_listed", "seen": "start_seen", "profit": "profit", "sure": "sure", "middle": "typical",
         "loses": "loses", "spent": "spent", "bad": "spent_bad", "pool": "buyers_pool", "sells": "sells_day", "day": "sure_day", "proof": "proof", "priced": "priced_at", "at": "at"}
@@ -75,9 +76,16 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
     return {"made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
 
 
+def shown() -> list[dict]:
+    rows = craft.best(most=10000)
+    records.connect("money-routes")
+    way = {r["craft"] for r in craft.asked("select craft from money_route_pick where route = (select id from money_route order by at desc limit 1)")}
+    return rows[:MOST] + [r for r in rows[MOST:] if r["craft"] in way]
+
+
 def write() -> Path:
     with metrics.step("write the app's crafts"):
-        made = page(craft.best(most=MOST), craft.tries(), prices.Book().rate("c"))
+        made = page(shown(), craft.tries(), prices.Book().rate("c"))
         path = paths.private(*FILE)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(gzip.compress(json.dumps(made, ensure_ascii=False, separators=(",", ":")).encode(), mtime=0))

@@ -228,6 +228,7 @@ def cmd_page(a) -> int:
     for p in r["picks"]:   # only the lines that matter, as the craft's own page asks for them
         p["want"] = craft_page.buy(craft.route(p["craft"]) | {"sure": p["sure"]}, prices.Book().rate("c"))["want"]
     path.write_text(json.dumps(page(r, tables("route_stage"), tables("route_tip"), feed()), ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    craft_page.write()   # the page links to these crafts
     print(f"wrote {path}")
     return 0
 
