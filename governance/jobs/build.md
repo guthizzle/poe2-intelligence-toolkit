@@ -51,7 +51,7 @@ Run each as `python tools/<tool> ...`.
 - **Every loadout:** fire, cold and lightning resistance capped, always. At least 100% item rarity, ideally 150%. Endgame
   needs chaos resistance too, and mana for a whole fight. Tick "Include in Full DPS" on every damage source the
   build really uses and nothing else, and report Full DPS.
-- **No blocked supports**, and mana is never fixed by dropping a support.
+- **No blocked supports**, and never drop a support for mana.
 - **Bossing** is judged against the full-juice map boss, never PoB's boss preset (decision 0012).
 - **Stages:** campaign acts 1-6, early maps, midgame, endgame, super high investment. Levelling trees only add, with at
   most one full respec, and take a mechanic once the build can use it. Campaign gear is a twink set
@@ -61,8 +61,8 @@ Run each as `python tools/<tool> ...`.
 - **Files:** never edit the player's own file or make one per variant. One "`<build>` - dev" copy holds every
   variant as a named loadout.
 - **A helper agent** only in the background.
-- **One in-game file per build**, first stage to finished version, no side variants. Keep a name already loaded.
-- **Finished build:** the PoB dev file, its `.build` file, shopping list, and its entry in
+- **One in-game file per build**, first stage to finished, no side variants. Keep a name already loaded.
+- **Finished build:** the PoB dev file, its `.build` file, shopping list, its entry in
   `build-gallery/gallery.json`, if there is one.
 
 ## Save what you learned (in the same turn)
