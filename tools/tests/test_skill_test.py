@@ -75,6 +75,54 @@ class Hands(unittest.TestCase):
         self.assertIsNone(try_out("Boneshatter", "Chiming Staff"))                   # no hand can hold two
 
 
+class Fitting(unittest.TestCase):
+    RAW = "Rarity: RARE\nTry\n{}\nImplicits: 0"
+
+    def test_the_weapon_a_skill_needs(self):
+        self.assertEqual([st.weapons_for(s) for s in ("Viper Strike", "Fireball", "Raise Zombie")], [["Dagger"], [], ["Sceptre"]])
+        self.assertIn("Warstaff", st.weapons_for("Hollow Resonance"))
+
+    def test_a_skill_goes_with_the_item_that_gave_it(self):
+        plan = {"loadouts": [{"items": {"Weapon 1": "a", "Weapon 2": "buckler"}, "skills": [{"gems": ["Toxic Domain"]}, {"gems": ["Parry"], "from": "Weapon 2"}, {"gems": ["Berserk"]}]}]}
+        x = st.wear(plan, [{"slot": "Weapon 1", "raw": "bow"}, {"slot": "Weapon 2", "raw": ""}])["loadouts"][0]
+        self.assertEqual((x["items"], [g["gems"][0] for g in x["skills"]]), ({"Weapon 1": "bow"}, ["Toxic Domain", "Berserk"]))
+        self.assertEqual(len(plan["loadouts"][0]["skills"]), 3, "the plan it came from stays")
+
+    def test_a_weapon_is_lent_with_what_the_other_hand_held(self):
+        def plan(level, first, second):
+            return {"loadouts": [{"name": f"E (lvl {level})", "items": {"Weapon 1": self.RAW.format(first), "Weapon 2": self.RAW.format(second)}}]}
+        got = st.lent_weapons([plan(90, "Hardwood Spear", "Leather Buckler"), plan(95, "Massive Greathammer", "Massive Greathammer")], ["Spear", "Two Hand Mace"])
+        self.assertEqual({k: [bool(c["raw"]) for c in v] for k, v in got.items()}, {"Spear": [True, True], "Two Hand Mace": [True, False]})
+
+    def test_a_skill_an_ascendancy_grants_brings_its_passive(self):
+        self.assertEqual(st.giver_of("Hollow Resonance"), ("Hollow Resonance Technique", "Martial Artist"))
+        self.assertIsNone(st.giver_of("Fireball"))
+        plan = copy.deepcopy(make_build.EXAMPLE)
+        plan["loadouts"][0] |= {"name": NAME, "custom": {}, "config": {}}
+        got = st.with_giver(plan, st.giver_of("Hollow Resonance"))
+        self.assertEqual((got["class"], got["ascendancy"]), ("Monk", "Martial Artist"))
+        x = st.drafted(got, "Hollow Resonance", 1, 20, 20)["loadouts"][0]
+        self.assertEqual(x["skills"][0]["from"], "Hollow Resonance Technique")
+        self.assertIn("Hollow Resonance Technique", x["passives"])
+
+    def test_stages_go_on_the_gem(self):
+        plan = {"loadouts": [{"custom": {}, "config": {}, "skills": [{"gems": ["Cyclone"], "full_dps": True}]}]}
+        self.assertEqual(st.drafted(plan, "Worldcutter", 1, 20, 20, stages=3)["loadouts"][0]["skills"][0]["gems"][0]["stages"], 3)
+        self.assertEqual([bool(st.staged(*x)) for x in (("Worldcutter", 0), ("Worldcutter", 3), ("Fireball", 0))], [True, False, False])
+
+    def test_a_rare_is_made_up_when_no_build_holds_the_weapon(self):
+        plan = copy.deepcopy(make_build.EXAMPLE)
+        plan["loadouts"][0] |= {"name": NAME, "custom": {}, "config": {}}
+        crew = st.Crew()
+        try:
+            with tempfile.TemporaryDirectory() as tmp, mock.patch.object(st, "BASES", 2):
+                raw = st.made_weapon(crew, st.drafted(plan, "Whirling Slash", 1, 20, 20), Path(tmp) / "w.xml", "Spear")
+        finally:
+            crew.close()
+        self.assertEqual(st.weapon_kind(raw), "Spear")
+        self.assertGreaterEqual(len(raw.split("Implicits:")[1].splitlines()), 4)
+
+
 class Whole(unittest.TestCase):
     def test_a_skill_in_borrowed_gear(self):
         plan = copy.deepcopy(make_build.EXAMPLE)

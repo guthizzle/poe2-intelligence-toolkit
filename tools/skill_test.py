@@ -10,7 +10,8 @@
   python tools/skill_test.py "Ice Strike" --keep start.xml      also writes the best one as a build file to go on from
 
 Each saved endgame loadout lends its gear, tree and buffs, with its own main skill taken out and its hand-typed modifiers left
-off. The skill goes into each, the best few get their supports searched, then every unique is tried in its slot, one at a time
+off. When fewer than three hold a weapon the skill can use, the others get one: a saved build's, or a rare made up in PoB (a Sceptre for a
+minion skill). A skill that an ascendancy grants (Hollow Resonance) is tried on that ascendancy, with only the points to it. The skill goes into each, the best few get their supports searched, then every unique is tried in its slot, one at a time
 and then together. A minute or two a skill. Several in one call share the machine properly; calls beside each other only wait for one another.
 To rate a skill beside a build you have, such as a map skill, use tools/try_out.py "skill: +<skill>, <supports>".
 
@@ -41,6 +42,7 @@ import mana_fix  # noqa: E402
 import metrics  # noqa: E402
 import obtainable  # noqa: E402
 import prices  # noqa: E402
+import tree_path  # noqa: E402
 import tree_weights  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
@@ -60,6 +62,9 @@ TWO_HANDS = {"Bow", "Crossbow", "Staff", "Quarterstaff", "Warstaff", "Two Hand M
              "Bows", "Crossbows", "Staves", "Quarterstaves", "Two Hand Maces", "Two Hand Swords", "Two Hand Axes", "Traps", "Talismans"}        # the library's
 WORTH = 1        # percent: a smaller gain isn't worth a slot
 LIFE = 0.3       # what 1% of effective life counts for beside 1% of damage, as in tools/tree_weights.py
+TREE = "the tree"   # the name of typed lines that stand for a tree another class can't take
+GIANT = "Giant's Blood"   # holds a two-handed weapon in one hand
+BASES = 8        # of a weapon tried when a rare has to be made up
 PER_SLOT = 4     # uniques per slot tried together
 NOT_WORN = {"Jewels", "Charms", "Tablet", "Relics", "Mana Flasks", "Life Flasks", ""}  # everything else is a weapon
 
@@ -108,6 +113,112 @@ def gem_text(row: dict) -> str:
         return ""
 
 
+def weapon_kind(raw) -> str:
+    """The game's name for what kind of weapon this item text is ("Two Hand Mace"), '' for no item or one it can't read."""
+    return affix_check.base_facts().get(affix_check.base_name(raw.strip().splitlines()) or "", ("",))[0] if isinstance(raw, str) and raw.strip() else ""
+
+
+def two_in_one_hand(x: dict) -> bool:
+    """Whether this loadout has Giant's Blood, from a passive or from an item such as Treefingers."""
+    return GIANT in [make_build.tree_data()["nodes"][i].get("name") if isinstance(i, int) else i for i in x["passives"]] \
+        or any(re.search(r"^(?:\{[^}]*\})*Giant's Blood$", i if isinstance(i, str) else "", re.M) for i in x["items"].values())
+
+
+def wear(plan: dict, change: list[dict]) -> dict:
+    """The plan with these items on: [{"slot", "raw"}], "" for an empty slot. The skills an item that went had granted go too, all but the main one."""
+    plan = copy.deepcopy(plan)
+    x = plan["loadouts"][0]
+    for c in change:
+        x["items"].pop(c["slot"], None)
+        if c["raw"]:
+            x["items"][c["slot"]] = c["raw"]
+    slots = {c["slot"] for c in change}
+    x["skills"] = [g for i, g in enumerate(x["skills"]) if not i or (g.get("from") or "").removesuffix(" attack") not in slots]
+    return plan
+
+
+def weapons_for(skill: str) -> list[str]:
+    """The kinds of weapon a skill needs, as the game names them; [] when any will do. A minion skill is given a Sceptre to be tried with."""
+    row = obtainable.gem_index().get(skill.lower()) or {}
+    named = [{"Quarterstaff": "Warstaff"}.get(w.strip(), w.strip()) for w in (row.get("weapons") or "").split(",") if w.strip()]
+    if named and named[0].startswith("Any"):
+        named = ["Warstaff", "Two Hand Mace", "Two Hand Sword", "Two Hand Axe", "Spear", "Dagger", "Claw", "Flail", "One Hand Mace", "One Hand Sword", "One Hand Axe"]
+    return named or (["Sceptre"] if row.get("gem_type") == "Minion" else [])
+
+
+def lent_weapons(plans: list[dict], kinds: list[str]) -> dict[str, list[dict]]:
+    """{kind: the change that puts on what a saved build holds of it}, from the builds of the highest level first."""
+    out: dict[str, list[dict]] = {}
+    for plan in sorted(plans, key=lambda p: -(level_in(p["loadouts"][0]["name"]) or 0)):
+        items = plan["loadouts"][0]["items"]
+        kind, other = weapon_kind(items.get("Weapon 1")), items.get("Weapon 2", "")
+        if kind in kinds and kind not in out:
+            pair = other if not (kind in TWO_HANDS and weapon_kind(other) in TWO_HANDS) else ""   # two big ones need Giant's Blood, which the taker may lack
+            out[kind] = [{"slot": "Weapon 1", "raw": items["Weapon 1"]}, {"slot": "Weapon 2", "raw": pair}]
+    return out
+
+
+def made_weapon(crew: Crew, plan: dict, file: Path, kind: str, level: int = 0) -> str:
+    """A rare of this kind for the build, when no saved one holds such a weapon: the base and the modifiers that do most for the skill in
+    PoB, one at a time, middle rolls, for a character of the plan's level or the one given. '' when nothing of the kind helps the skill."""
+    import gear_search
+
+    title = plan["loadouts"][0]["name"]
+    level = level or level_in(title) or ENDGAME
+    pool = gear_search.Rares(min(82, level + 1))
+    file.write_text(make_build.compose(wear(plan, [{"slot": s, "raw": ""} for s in ("Weapon 1", "Weapon 2")]), crew.pobs[0], []), encoding="utf-8")
+    base = crew.all(lambda p: (p.load(file), p.loadout(title, level))[1]["base"])[0]
+    tops = sorted((b for b in pool.bases.values() if b["item_class"] == kind and b["drop_level"] <= level and pool.families.get(b["mod_pool"])), key=lambda b: -b["drop_level"])[:BASES]
+    shells = []
+    for b in tops:
+        try:
+            shells.append((b, gear_search.shell(crew.pobs[0], b["name"], (), "")))
+        except PobError:
+            continue
+
+    def best(texts: list[str]) -> tuple[float, int]:
+        got = crew.swaps([{"items": [{"slot": "Weapon 1", "raw": t}]} for t in texts])
+        return max(((m["dps"] + m["ehp"] / 1e6 if m else -1.0), -i) for i, m in enumerate(got))
+    if not shells:
+        return ""
+    now, at = best([t for _, t in shells])
+    (b, text), mods = shells[-at], []
+    while True:
+        fits = [m for m in pool.families[b["mod_pool"]] if sum(x["generation_type"] == m["generation_type"] for x in mods) < 3 and not {g for x in mods for g in x["groups"]} & set(m["groups"])]
+        worth, at = best([text + "\n" + "\n".join(gear_search.rolled(m["text"])) for m in fits]) if fits else (0, 0)
+        if worth <= now:
+            return text if now > base["dps"] + base["ehp"] / 1e6 else ""
+        now, text, mods = worth, text + "\n" + "\n".join(gear_search.rolled(fits[-at]["text"])), [*mods, fits[-at]]
+
+
+def giver_of(skill: str) -> tuple[str, str] | None:
+    """(the passive, its ascendancy or '') that grants this skill, for one no gem gives."""
+    if (obtainable.gem_index().get(skill.lower()) or {}).get("source") == "gem":
+        return None
+    line = f"grants skill: {skill.lower()}"
+    return next(((str(n["name"]), n.get("ascendancyName") or "") for n in make_build.tree_data()["nodes"].values()
+                 if isinstance(n, dict) and n.get("name") and any(re.sub(r"level \S+ ", "", s.lower()) == line for s in tree_path.stats(n))), None)
+
+
+def with_giver(plan: dict, giver: tuple[str, str]) -> dict:
+    """The plan with the passive that grants the skill, and of its ascendancy only the way there. A build of another ascendancy lends its gear, and
+    its tree as typed lines: nothing says yet which way this class would take."""
+    name, asc = giver
+    nodes = make_build.tree_data()["nodes"]
+    if asc and plan["ascendancy"] != asc:
+        import quick_build
+        cls = next(c["name"] for c in make_build.tree_data()["classes"].values() for a in c["ascendancies"].values() if isinstance(a, dict) and a.get("name") == asc)
+        plan = {**quick_build.without_tree(plan), "class": cls, "ascendancy": asc}
+    plan = copy.deepcopy(plan)
+    x = plan["loadouts"][0]
+    if asc:
+        gone = {n.get("name") for n in nodes.values() if isinstance(n, dict) and n.get("ascendancyName") == asc}
+        x["passives"] = [i for i in x["passives"] if not (isinstance(i, int) and nodes[i].get("ascendancyName"))]
+        x["skills"] = [g for g in x["skills"] if g.get("from") not in gone]
+    x["passives"] = [*x["passives"], name]
+    return plan
+
+
 def second_weapon(plan: dict, skill: str) -> tuple[dict, str] | None:
     """(the plan with a copy of its weapon in the other hand, what holds it there), for a skill whose text says what it does with two.
     None when it says nothing, a weapon is there already, or no hand can hold it. Whatever else the other hand held goes."""
@@ -115,17 +226,23 @@ def second_weapon(plan: dict, skill: str) -> tuple[dict, str] | None:
     raw, other = x["items"].get("Weapon 1"), x["items"].get("Weapon 2")
     if not isinstance(raw, str) or "Dual Wield" not in gem_text(obtainable.gem_index().get(skill.lower()) or {}):
         return None
-    first, second = (affix_check.base_facts().get(affix_check.base_name(t.strip().splitlines()) or "", ("",))[0] if isinstance(t, str) and t.strip() else "" for t in (raw, other))
+    first, second = weapon_kind(raw), weapon_kind(other)
     if not re.match("(One|Two) Hand (Sword|Mace|Axe)|Dagger|Claw", first) or re.match("One Hand|Two Hand|Dagger|Claw", second):
         return None
     plan, by = copy.deepcopy(plan), ""
     x = plan["loadouts"][0]
     if first in TWO_HANDS:
-        by = "Giant's Blood"
-        if by not in [make_build.tree_data()["nodes"][i].get("name") if isinstance(i, int) else i for i in x["passives"]]:
+        by = GIANT
+        if not two_in_one_hand(x):
             x["passives"] = [*x["passives"], by]
     x["items"]["Weapon 2"] = raw
     return plan, by
+
+
+def staged(skill: str, stages: int) -> str:
+    """What to say when a skill has stages and nobody said how many count."""
+    tags = (obtainable.gem_index().get(skill.lower()) or {}).get("tags", "")
+    return f"{skill} has stages, and PoB may count only one of them: --stages <n> counts more." if "Staged" in tags and not stages else ""
 
 
 def held(gems: list) -> int:
@@ -134,32 +251,47 @@ def held(gems: list) -> int:
     return next((i for i, n in enumerate(names) if i and (obtainable.gem_index().get(n.lower()) or {}).get("kind") == "support"), len(names))
 
 
-def drafted(plan: dict, skill: str, part: int, level: int, quality: int, inside: str | None = None, stat_set: int = 0) -> dict:
-    """The donor's plan with this skill in place of its own damage skills, and no hand-typed modifiers."""
-    plan = copy.deepcopy(plan)
+def drafted(plan: dict, skill: str, part: int, level: int, quality: int, inside: str | None = None, stat_set: int = 0, stages: int = 0) -> dict:
+    """The donor's plan with this skill in place of its own damage skills, and no hand-typed modifiers. stages: how many of its stages count."""
+    plan, giver = copy.deepcopy(plan), giver_of(skill)
     x = plan["loadouts"][0]
-    x["custom"] = {}
+    x["custom"] = {k: v for k, v in x["custom"].items() if k == TREE}
     x["config"].pop("customMods", None)
-    kept = [{**g, "full_dps": False} for g in x["skills"][1:] if not g["full_dps"] or g.get("from")]
-    x["skills"] = [{"gems": [skill, *([{"name": inside, "level": level, "quality": quality}] if inside else [])], "level": level, "quality": quality, "part": part, "full_dps": True, **({"stat_set": stat_set} if stat_set else {})}, *kept]
+    kept = [{**g, "full_dps": False} for g in x["skills"][1:] if (not g.get("full_dps") or g.get("from")) and not (giver and g.get("from") == giver[0])]
+    x["skills"] = [{"gems": [{"name": skill, "level": level, "quality": quality, "stages": stages} if stages else skill, *([{"name": inside, "level": level, "quality": quality}] if inside else [])], "level": level, "quality": quality, "part": part, "full_dps": True, **({"from": giver[0]} if giver else {}), **({"stat_set": stat_set} if stat_set else {})}, *kept]
     return plan
+
+
+def deals(r: dict) -> float:
+    """Damage a second of one row of Pob.parts, hits and what lasts."""
+    return r["plain"] * (1 - r["crit"] / 100) * r["hits_ps"] + r["crit_hit"] * r["crit"] / 100 * r["hits_ps"] + r["dot_dps"]
+
+
+def stronger_set(pob: Pob, skill: str) -> dict | None:
+    """The stat set of this skill that deals more than the one PoB counts now (a row of Pob.parts), None when that is the strongest."""
+    sets = [r for r in pob.parts([skill], every=True) if r["name"] == skill]
+    now = max((deals(r) for r in sets if r["picked"]), default=0.0)
+    best = max((r for r in sets if not r["picked"]), key=deals, default=None)
+    return best if best and deals(best) > now else None
 
 
 class Draft:
     """One donor with the skill in it."""
 
-    def __init__(self, donor: tuple[Path, str], a: argparse.Namespace, pob: Pob, folder: Path):
+    def __init__(self, donor: tuple[Path, str], a: argparse.Namespace, pob: Pob, folder: Path, lent: dict | None = None, armed: str = ""):
+        """lent: the donor's plan when it was changed first; armed: what weapon it was given."""
         self.at = getattr(a, "at", 0) or None    # the character level it is judged at, else the one in its title
-        self.donor, self.tries, self.part, self.stat_set, self.hands, self.why = donor, 0, 1, "", "", ""
+        self.donor, self.tries, self.part, self.stat_set, self.hands, self.why = donor, 0, 1, "", armed, ""
         self.base: dict = {"dps": 0.0}
         self.asc = self.plan = self.file = None
         self.found: list[dict] = []    # uniques that help on their own
+        self.worn: list[dict] = []     # those worn together
         self.waiting: list[dict] = []  # supports that would do more if their condition held
         try:
-            lent = make_build.plan_of(donor[0], donor[1])
+            lent = lent or make_build.plan_of(donor[0], donor[1])
             self.asc = lent["ascendancy"] or lent["class"]
             for part in range(1, PARTS + 1):
-                plan = drafted(lent, a.skill, part, a.level, a.quality, getattr(a, "inside", None))
+                plan = drafted(lent, a.skill, part, a.level, a.quality, getattr(a, "inside", None), stages=getattr(a, "stages", 0))
                 file = folder / f"{time.time_ns()}.xml"
                 file.write_text(make_build.compose(plan, pob, []), encoding="utf-8")
                 pob.load(file)
@@ -187,18 +319,15 @@ class Draft:
         self.tries += 1
         if got["dps"] > self.base["dps"]:
             self.base, self.plan, self.file = got, two[0], file
-            self.hands = "a second weapon like the first" + (f", held with {two[1]}" if two[1] else "")
+            self.hands = " and ".join([*[self.hands] * bool(self.hands), "a second weapon like the first" + (f", held with {two[1]}" if two[1] else "")])
 
     def other_damage(self, a: argparse.Namespace, pob: Pob, folder: Path, lent: dict) -> None:
         """A skill can keep its damage in another of PoB's stat sets, such as an explosion or an infused hit, and show nothing or half without it."""
         self.open(pob)
-        deals = lambda r: r["plain"] * (1 - r["crit"] / 100) * r["hits_ps"] + r["crit_hit"] * r["crit"] / 100 * r["hits_ps"] + r["dot_dps"]  # noqa: E731
-        sets = [r for r in pob.parts([a.skill], every=True) if r["name"] == a.skill]
-        now = max((deals(r) for r in sets if r["picked"]), default=0.0)
-        best = max((r for r in sets if not r["picked"]), key=deals, default=None)
-        if not best or deals(best) <= now:
+        best = stronger_set(pob, a.skill)
+        if not best:
             return
-        plan = drafted(lent, a.skill, self.part, a.level, a.quality, getattr(a, "inside", None), best["set"])
+        plan = drafted(lent, a.skill, self.part, a.level, a.quality, getattr(a, "inside", None), best["set"], getattr(a, "stages", 0))
         file = folder / f"{time.time_ns()}.xml"
         file.write_text(make_build.compose(plan, pob, []), encoding="utf-8")
         pob.load(file)
@@ -206,6 +335,10 @@ class Draft:
         self.tries += 1
         if got["dps"] > self.base["dps"]:
             self.base, self.plan, self.file, self.stat_set = got, plan, file, best["part"]
+
+    def wearing(self) -> dict:
+        """The draft's plan with the uniques that helped."""
+        return wear(self.plan, [c for u in self.worn for c in u["change"]])
 
     def open(self, pob: Pob) -> dict:
         pob.load(self.file)
@@ -376,12 +509,55 @@ def redraft(pob: Pob, d: Draft, supports: list[str]) -> None:
     d.tries += 1
 
 
+def saved_plans(at: int = 0) -> list[dict]:
+    """The plans of the endgame loadouts that can be read, or of those near this level."""
+    out = []
+    for d in donors(at):
+        try:
+            out.append(make_build.plan_of(*d))
+        except (make_build.BadPlan, KeyError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def ready(crew: Crew, a: argparse.Namespace, lend: list[tuple[Path, str]], folder: Path) -> tuple[dict, dict]:
+    """({donor: its plan, ready for the skill}, {donor: the weapon it was given}): the passive that grants the skill where one does, and a weapon the
+    skill can use where too few saved builds hold one. Donors that can't be read are left out."""
+    giver, kinds, plans = giver_of(a.skill), weapons_for(a.skill), {}
+    for d in lend:
+        try:
+            plan = make_build.plan_of(d[0], d[1])
+            plans[d] = with_giver(plan, giver) if giver else plan
+        except (make_build.BadPlan, KeyError, ValueError, StopIteration, AttributeError):
+            continue
+    fit = [d for d, p in plans.items() if weapon_kind(p["loadouts"][0]["items"].get("Weapon 1")) in kinds]
+    rest = [d for d in plans if d not in fit]
+    if not kinds or len({f for f, _ in fit}) >= DEEP or not rest:
+        return plans, {}
+    change = next(iter(lent_weapons([plans[d] for d in fit] or (saved_plans(a.at) if a.donor else []), kinds).values()), None)
+    said = "a saved build's"
+    if not change:
+        for kind in kinds:
+            try:
+                raw = made_weapon(crew, drafted(plans[rest[0]], a.skill, 1, a.level, a.quality, getattr(a, "inside", None), stages=getattr(a, "stages", 0)), folder / "weapon.xml", kind, a.at)
+            except (make_build.BadPlan, PobError, KeyError, ValueError):
+                raw = ""
+            if raw:
+                change, said = [{"slot": "Weapon 1", "raw": raw}, {"slot": "Weapon 2", "raw": ""}], "a made-up rare"
+                break
+    if not change:
+        return plans, {}
+    what = f"{said} {weapon_kind(change[0]['raw'])}, because {'too few saved builds hold' if fit else 'the lending build does not hold' if a.donor else 'no saved build holds'} a weapon it can use"
+    return {**plans, **{d: wear(plans[d], change) for d in rest}}, {d: what for d in rest}
+
+
 def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
     """(the drafts that got the full search, best first; all of them)."""
     crew = Crew()
     try:
         lend = [(a.donor, a.loadout)] if a.donor else donors(a.at)
-        drafts = sorted(crew.each(lambda p, d: Draft(d, a, p, folder), lend), key=lambda d: -d.base["dps"])
+        plans, armed = ready(crew, a, lend, folder)
+        drafts = sorted(crew.each(lambda p, d: Draft(d, a, p, folder, plans.get(d), armed.get(d, "")), lend), key=lambda d: -d.base["dps"])
         deep: list[Draft] = []
         for d in drafts:  # loadouts of one file are much alike, so take one from each
             if d.file and len(deep) < DEEP and d.donor[0] not in [x.donor[0] for x in deep]:
@@ -440,6 +616,7 @@ def main() -> int:
     ap.add_argument("--level", type=int, help="of the gem; else 20, or the highest that --at allows")
     ap.add_argument("--quality", type=int, help="of the gem; else 20, or 0 below level 65")
     ap.add_argument("--inside", metavar="META", help="the gem the skill sits in, such as a totem or a Cast on ... gem")
+    ap.add_argument("--stages", type=int, default=0, help="how many stages of the skill count, such as 3 for Worldcutter; PoB counts one of most staged skills")
     ap.add_argument("--lineage", action="store_true", help="try lineage supports too; they can be very dear")
     ap.add_argument("--long", action="store_true", help="search the supports of every starting build on its own")
     ap.add_argument("--keep", type=Path, metavar="FILE", help="write the best one as a build file")
@@ -494,13 +671,10 @@ def one(a: argparse.Namespace) -> tuple[int, Draft | None]:
     if a.at:
         print(f"For a character around level {a.at}: gear of loadouts at level {a.at - NEAR} to {a.at + NEAR}, gem level {a.level}, quality {a.quality}, uniques up to level {a.at}. All judged at that level; a tree from a few levels up has a few passives more.\n")
     print(report(a.skill, deep, drafts, failed, time.time() - began))
+    if why := staged(a.skill, a.stages):
+        print(why)
     if a.keep:
-        plan, x = deep[0].plan, deep[0].plan["loadouts"][0]
-        for c in (c for u in deep[0].worn for c in u["change"]):
-            x["items"].pop(c["slot"], None)
-            if c["raw"]:
-                x["items"][c["slot"]] = c["raw"]
-        rows, _ = make_build.make(plan, a.keep)
+        rows, _ = make_build.make(deep[0].wearing(), a.keep)
         print(f"Wrote {a.keep}: {rows[0]['dps']:,.0f} Full DPS")
     return 0, deep[0]
 
