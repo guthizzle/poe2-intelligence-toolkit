@@ -21,6 +21,7 @@ It makes no document when
   - a craft has no way out at a step, none while buying or none while selling
   - a way out ("outs": what to do when a craft goes wrong, turns out differently, or its bases or price change) stands at a
     step that isn't there, or gives a worth without "sure": seen (that price was read, or one sold) or estimate
+  - a search asks for a modifier its base can't have (tools/craft_search.py check, which also warns about prices that rest on asks or a mix of bases)
   - "next", the list of what to make now (id, count, since, note), names a craft that isn't there to make
 
 Texts may hold **bold**, `code`, {link:<id>|words} for a search of the same craft, and {price:<item> + <item>} for what
@@ -42,6 +43,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import craft_rules  # noqa: E402
+import craft_search  # noqa: E402
 import db  # noqa: E402
 import exchange_feed  # noqa: E402
 import paths  # noqa: E402
@@ -248,6 +250,13 @@ def load(path: Path, sold: dict[str, float]) -> dict:
     plan = json.loads(path.read_text(encoding="utf-8"))
     wrong = [w for c in plan["crafts"] if c.get("status") != "old" for w in check_craft(c, sold)]
     wrong += check_next(plan)
+    try:
+        bad, unsure = craft_search.mistakes(plan)
+    except (OSError, ValueError, KeyError) as e:
+        bad, unsure = [], [f"the known mistakes weren't looked for ({type(e).__name__}: {e})"]
+    wrong += bad
+    for x in unsure:
+        print(f"WARNING: {x}", file=sys.stderr)
     wrong += [f"{c.get('name')}: an old craft needs \"why\"" for c in plan["crafts"] if c.get("status") == "old" and not c.get("why")]
     for craft in plan["crafts"]:
         for row in craft.get("buy", []) + craft.get("searches", []):

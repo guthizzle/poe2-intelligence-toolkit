@@ -18,6 +18,7 @@ page for a new craft: it reads the list of crafts itself, each time it is opened
 | `app/sim-view.js`, `app/sim.css` | The guided run of an item on a craft’s page (`live`), the bench and own crafts. Load `sim.js`, `batch.js`, `sim-view.js`, then `planner.js` |
 | `app/batch.js` | Several items of one craft at once: which item a press or a copied item is about, and the card that covers them all. Load before `sim-view.js` |
 | `app/proof.js` | The numbers behind a recipe: per step the wanted line's weight in the pool, chance, tries and currency to hit. Plays the walkthrough 400 times, always with the same dice; also runs in Node |
+| `play.js` | Plays whole crafts for `tools/craft_search.py`, in Node, with the rules of `sim.js` and the prices of `proof.js`. Not part of the page |
 | `app/recipe.js`, `app/recipe.css` | A craft’s page: a track (Buy, the steps, Sell) and one card for what to do now, with the item beside it. Every step, the costs and odds, every line of the base, practice and the counter are folded under it. A step says its chance in one line; its weights and costs open from there. A craft without a walkthrough shows its written steps and why it has no odds. Also what each craft leaves over, for the to-do. Load `proof.js`, `recipe.js` after `sim.js`, before `planner.js` |
 | `walkthroughs.json` | The examples every copy of the toolkit has |
 | `../my-listings/page/listing.js` | Reads a copied item. Published beside the page as `listing.js` |

@@ -1,5 +1,5 @@
 ---
-id: "0043"
+id: "0044"
 title: Ailments are checked both ways in the build check
 summary: A ticked ailment counts for the share of the boss fight it is really up; what ailments do to you only warns.
 status: working
