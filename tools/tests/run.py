@@ -91,6 +91,7 @@ SUITES = [
     ("craft batches", "quick", "unittest", "tools/tests/test_craft_batches.py"),
     ("craft document", "quick", "unittest", "tools/tests/test_craft_doc.py"),
     ("craft simulator data", "quick", "unittest", "tools/tests/test_craft_sim.py"),
+    ("two accounts", "quick", "unittest", "tools/tests/test_accounts.py"),
     ("owned gear", "quick", "unittest", "tools/tests/test_owned.py"),
     ("own characters", "quick", "unittest", "tools/tests/test_characters.py"),
     ("own listings", "quick", "unittest", "tools/tests/test_my_listings.py"),

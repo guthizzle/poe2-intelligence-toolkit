@@ -4,7 +4,7 @@
   python tools/characters.py account "<poe.ninja profile link>"    once: whose characters. Kept in the private folder
   python tools/characters.py list            every character with class, level and league, and which ones are saved here
   python tools/characters.py open <name>     the page to open in a browser and the script to run there; its answer goes to `save`
-  python tools/characters.py save <name> <file>    what the script returned, a PoB share code, or a build file saved by PoB
+  python tools/characters.py save <name> <file> [--account crafting-alt]    what the script returned, a PoB share code, or a build file saved by PoB
   python tools/characters.py show <name>     level, passives, gear and gems of the saved one, how old it is, and its path
 
 `list` works from anywhere. One character needs a browser: poe.ninja shows its character pages to people and stops programs with a
@@ -28,6 +28,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import accounts  # noqa: E402
 import build_xml  # noqa: E402
 import paths  # noqa: E402
 import share_code  # noqa: E402
@@ -191,7 +192,7 @@ def unpack(text: str) -> tuple[str, dict]:
     return share_code.decode(code), about
 
 
-def save(name: str, file: Path) -> str:
+def save(name: str, file: Path, account: str | None = None) -> str:
     path = saved(name)
     try:
         text = file.read_bytes().decode("utf-8")
@@ -211,6 +212,10 @@ def save(name: str, file: Path) -> str:
         ascended = build.get("ascendClassName")
         about = {"name": name, "level": int(build.get("level", 0)), "class": ascended if ascended not in (None, "None") else build.get("className"),
                  "updated": datetime.fromtimestamp(file.stat().st_mtime, timezone.utc).isoformat(timespec="seconds"), "from": "Path of Building"}
+    known = path.with_suffix(".json").exists()
+    about["account"] = account or (accounts.of(json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))) if known else accounts.new())
+    if about["account"] == accounts.UNKNOWN:
+        print("note: no build counts this character's gear as owned until it is saved with --account main or crafting-alt", file=sys.stderr)
     folder().mkdir(parents=True, exist_ok=True)
     if path.exists() and path.read_bytes() != xml.encode("utf-8"):   # an earlier state may still be wanted, to compare
         old = folder() / "earlier"
@@ -282,11 +287,12 @@ def main() -> int:
     p = sub.add_parser("save")
     p.add_argument("name")
     p.add_argument("file", type=Path)
+    p.add_argument("--account", choices=accounts.NAMES, help="whose it is; a character saved before keeps its account")
     sub.add_parser("show").add_argument("name")
     a = ap.parse_args()
     try:
         print({"account": lambda: set_account(a.link), "list": list_all, "open": lambda: open_page(a.name, a.league),
-               "save": lambda: save(a.name, a.file), "show": lambda: show(a.name)}[a.do]())
+               "save": lambda: save(a.name, a.file, a.account), "show": lambda: show(a.name)}[a.do]())
     except Problem as e:
         print(f"FAILED: {e}", file=sys.stderr)
         return 1

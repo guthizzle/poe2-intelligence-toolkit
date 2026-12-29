@@ -286,6 +286,7 @@ CREATE TABLE "owned_item" (
   "gone_at" TEXT,
   "same_as" TEXT,
   "copied_text" TEXT,
+  "account" TEXT,
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
@@ -335,11 +336,32 @@ CREATE TABLE "my_item" (
   "cost_unit" TEXT,
   "sale_amount" REAL,
   "sale_unit" TEXT,
+  "account" TEXT,
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
 CREATE INDEX "my_item_id" ON "my_item" ("id" COLLATE NOCASE);
 CREATE INDEX "my_item_name" ON "my_item" ("name" COLLATE NOCASE);
+
+-- Every sale the owner's sales page gave, of any kind of item, and which of their accounts sold it: main, crafting-alt or unknown (tools/accounts.py).
+-- A sale can stand here twice, when two reads gave it or a later one could tell the account: count item_id with sold_at once, and prefer the known account.
+CREATE TABLE "own_sale" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "item_id" TEXT,
+  "sold_at" TEXT,
+  "account" TEXT,
+  "name" TEXT,
+  "base" TEXT,
+  "rarity" TEXT,
+  "price_amount" REAL,
+  "price_unit" TEXT,
+  "league" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "own_sale_item_id" ON "own_sale" ("item_id");
+CREATE INDEX "own_sale_name" ON "own_sale" ("name" COLLATE NOCASE);
 
 -- Each line of such an item, as in owned_roll.
 CREATE TABLE "my_item_roll" (

@@ -107,6 +107,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares
 - `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page
+- `accounts.py`: which of your accounts a sale or a piece of gear belongs to
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page
 - `owner_questions.py`: the questions waiting for you on your app's Questions tab, your answers, and what they changed
 - `owner_tests.py`: the in-game tests waiting for you on the same tab, and their results

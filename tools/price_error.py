@@ -166,7 +166,7 @@ def cases(book: prices.Book) -> tuple[list[dict], Counter]:
     """(every item of the owner's that says something about our prices, why the others don't)."""
     done, looks, out, why = {x["id"]: x for x in money.sales(book)}, own_looks(), [], Counter()
     reads = sorted({t for x in looks.values() for t in x["looks"]})
-    info = {x["item_id"]: x["item"] for x in [*money.rows(money.folder() / "history.visits.jsonl"), *sold.every()]}
+    info = {x["item_id"]: x["item"] for x in sold.every(visits=True)}
     for i in {**looks, **{k: 0 for k in done if k in info}}:
         sale, seen = done.get(i), looks.get(i)
         if seen:

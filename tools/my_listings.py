@@ -33,6 +33,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import accounts  # noqa: E402
 import money as money_tab  # noqa: E402
 import owned  # noqa: E402
 import metrics  # noqa: E402
@@ -116,7 +117,7 @@ def cmd_save(a) -> None:
         raise SystemExit("the file holds no listing, so nothing was saved")
     at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     before = {r["id"]: r for r in records.rows("my-items")}
-    now = {r["id"]: {**{k: v for k, v in r.items() if k != "notice"}, "read_at": at, "rolls": rolls(r["text"])} for r in rows}
+    now = {r["id"]: {**{k: v for k, v in r.items() if k != "notice"}, "read_at": at, "rolls": rolls(r["text"]), "account": r.get("account") or before.get(r["id"], {}).get("account") or accounts.new(r["first"])} for r in rows}
     folder().mkdir(parents=True, exist_ok=True)
     path, part = folder() / "items.jsonl", folder() / f"items.{secrets.token_hex(3)}.part"
     part.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in {**before, **now}.values()), encoding="utf-8", newline="\n")
@@ -258,11 +259,11 @@ def merged(before: dict, text: str, at: datetime, history: list[dict] = ()) -> d
                       "prices": prices, "mods": [m.strip() for m in row["mods"].split(" | ") if m.strip()]})
     sales = {s["id"]: s for s in before.get("sold", [])}
     read = [(day_time(r["time utc" if "time utc" in r else "time"], at), r["item"], r["price"], kinds(r.get("mods", ""))) for r in found.get("sold", [])]
-    for time, name, price, mods in [*read, *((r["time"], f"{r['name']} {r['base']}".strip(), r["price"], r["mods"]) for r in history if r["time"] <= now)]:
+    for time, name, price, mods, account in [*((*r, accounts.MAIN) for r in read), *((r["time"], f"{r['name']} {r['base']}".strip(), r["price"], r["mods"], accounts.of(r)) for r in history if r["time"] <= now)]:
         if not AMOUNT.match(price or ""):
             continue
         key = "sale-" + hashlib.sha256(f"{time} {name} {money(price)['text']}".encode()).hexdigest()[:14]
-        sales.setdefault(key, {"id": key, "at": time, "item": name, "price": money(price), "mods": mods})
+        sales.setdefault(key, {"id": key, "at": time, "item": name, "price": money(price), "mods": mods, **({"account": account} if account != accounts.MAIN else {})})
     advice = {k: a for k, a in before.get("advice", {}).items() if at - when(a["at"]) < ADVICE_LASTS and (k in taken or not k.startswith("live-"))}
     return {"read_at": now, "items": items, "sold": sorted(sales.values(), key=lambda x: x["at"], reverse=True)[:KEPT_SALES], "advice": advice}
 
