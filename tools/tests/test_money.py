@@ -54,11 +54,12 @@ class Money(unittest.TestCase):
     def test_a_sale_read_twice_is_one_sale_and_one_of_another_league_none(self):
         page = {"item_id": "x", "time": "2026-05-19T10:00:30+00:00", "price": {"amount": 3, "currency": "divine"}, "item": {}}
         with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "history.visits.jsonl").write_text(json.dumps(page) + "\n", encoding="utf-8")
+            for name, found in (("visits", [page]), ("browsed", [{**page, "account": "main"}, {**page, "item_id": "z", "league": "Elsewhere"}, {**page, "item_id": "a", "time": "2026-05-19T11:00:00+00:00", "account": "crafting-alt"}])):
+                Path(folder, f"history.{name}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in found), encoding="utf-8")
             Path(folder, "sold.jsonl").write_text(json.dumps({"id": "x", "time": "2026-05-19T10:00Z", "price": "3 divine"}) + "\n"
                                                   + json.dumps({"id": "y", "time": "2026-05-19T09:00Z", "price": "2 divine"}) + "\n", encoding="utf-8")
-            with mock.patch.object(money, "folder", lambda: Path(folder)), mock.patch.object(money.sold, "every", lambda: [page, {**page, "item_id": "z", "league": "Elsewhere"}]):
-                self.assertEqual([(s["id"], s["div"]) for s in money.sales(mock.Mock())], [("y", 2.0), ("x", 3.0)])
+            with mock.patch.object(money, "folder", lambda: Path(folder)), mock.patch.object(money.sold, "folder", lambda: Path(folder)):
+                self.assertEqual([(s["id"], s["div"], s["account"]) for s in money.sales(mock.Mock())], [("y", 2.0, "main"), ("x", 3.0, "main"), ("a", 3.0, "crafting-alt")])
 
     def test_the_mirror_line_keeps_one_price_in_six_hours_and_the_newest(self):
         hour = 1_800_000_000 // 21600 * 21600
@@ -71,7 +72,7 @@ class Money(unittest.TestCase):
 
     def test_it_writes_a_file_with_nothing_saved_and_the_feed_away(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"POE2_DATA_DIR": folder}), \
-                mock.patch.object(money, "folder", lambda: Path(folder, "sales")), mock.patch.object(money.sold, "every", list), \
+                mock.patch.object(money, "folder", lambda: Path(folder, "sales")), mock.patch.object(money.sold, "every", lambda visits=False: []), \
                 mock.patch.object(money.browsed, "clones_near", list), mock.patch.object(money.prices, "Book", mock.Mock), \
                 mock.patch.object(money.feed, "base_items", mock.Mock(side_effect=OSError("away"))):
             Path(folder, "sales").mkdir()

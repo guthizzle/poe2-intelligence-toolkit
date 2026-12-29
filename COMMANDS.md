@@ -107,6 +107,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares
 - `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page
+- `accounts.py`: which of your accounts a sale or a piece of gear belongs to
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page
 - `owner_questions.py`: the questions waiting for you on your app's Questions tab, your answers, and what they changed
 - `owner_tests.py`: the in-game tests waiting for you on the same tab, and their results
@@ -117,6 +118,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `decorations.py`: every hideout decoration, which ones you have and how big they are
 - `hideout.py`: your hideout layouts: change a piece, check that nothing clips, draw it in 3D, write the file you import
 - `campaign_kit.py`: lays out your stash tab for a levelling run, for your app's Campaign tab
+- `loot_filter.py`: one loot filter for a build from level 1 to your own endgame filter: big weapon jumps lit up, outgrown things hidden
 - `wombgifts.py`: today's prices for the Wombgifts tab, and which Genesis Tree pays best
 - `database_page.py`: fills the Database section of your app with every table; runs by itself after a job
 - `trade_link.py`: a trade site link for one item

@@ -93,6 +93,8 @@ searches, scrolls, clicks or refreshes, so it uses none of the site's limits and
 - The owner's own sales are saved when they open their sales page: every kind of item, without buyers, in `sales/history.browsed.jsonl`.
   Item and time together make a sale, so one that a visit read too counts once in `sold.py`.
 - Currency exchange offers aren't saved: the official feed covers those.
+- With two game accounts, each has a Firefox profile of its own, and every sale is labelled by it: `main`, `crafting-alt`, or `unknown` when that isn't certain
+  (`tools/accounts.py`, decision 0042). Both can be open at once. The add-on goes into each profile; `python tools/accounts.py` shows them.
 - The refresh button of the companion app shows the owner new rows at once, read from this folder (`projects/app/README.md`, "What Firefox saved"). It only reads.
 - With the toolkit's program missing or failing, the button shows "!" and listings wait in Firefox until it works again.
 
