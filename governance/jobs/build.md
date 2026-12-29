@@ -26,8 +26,8 @@ Run each as `python tools/<tool> ...`.
 | `build_settings.py`, `share_code.py` | PoB settings; unread lines; share codes | `unread` skips gems |
 | `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | PoB only |
 | `mana_fix.py <build.xml> --loadout "<name>"` | Mana fixes from gear, flasks, jewels | Never supports. Toads, charge spenders: `mana_fight.py` |
-| `juice_boss.py ttk --pob <build.xml> --loadout "<name>" --element <type>` | Kill time, survival, juiced boss | A ceiling |
-| `mana_fight.py`, `charge_budget.py`, `ailments.py <build.xml>` | Mana over a giga boss fight; charges; **ailments, both ways** | First two: `<build file>.fight.json` |
+| `juice_boss.py ttk --pob <build.xml> --loadout "<name>" --element <type>` | Juiced boss kill time, survival | A ceiling |
+| `mana_fight.py`, `charge_budget.py`, `ailments.py <build.xml>` | Giga boss mana, charges; ailments **both ways** | First two: `<build>.fight.json` |
 | `obtainable.py <build.xml>`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: decide yourself |
 | `mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends, scales it; what fits | Not their worth |
 | `find.py --node "<passive>"`, `--uniques --new --for "<build>"` | A passive's past results; uniques that fit | Never open `ledgers/pob-deltas.jsonl` itself |
