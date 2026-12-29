@@ -53,6 +53,7 @@
    "atlas_passive": {"title": "Atlas passives", "name": "name", "sub": "stats", "show": ["name", "tree", "kind", "stats"]},
    "atlas_node": {"title": "Atlas trees", "about": "Every node of the atlas trees as the game draws them.", "name": "name", "sub": "text", "value": "tree", "lines": "atlas_option.name", "show": ["name", "tree", "kind", "text", "needs"]},
    "wombgift_node": {"title": "Genesis Tree", "about": "What each Genesis Tree node does.", "name": "name", "sub": "text", "value": "gift", "show": ["name", "gift", "kind", "text"]},
+   "atlas_farm": {"title": "Farms with an atlas tree", "about": "What each farm is for, and the tablets, maps and master it wants.", "name": "name", "sub": "why", "value": "master", "show": ["name", "why", "tablets", "maps", "master"]},
    "wombgift_rate": {"title": "Wombgift rates", "about": "What a wombgift costs and gives, and how sure each number is.", "name": "kind", "sub": "item", "value": "value", "show": ["kind", "gift", "item", "level", "value", "evidence", "basis"]}}},
   {"name": "World", "tables": {
    "monster": {"title": "Monsters", "name": "name", "sub": "type", "value": "life", "lines": "monster_resist.resist_set", "show": ["name", "life", "damage", "speed", "attack_ms", "armour", "evasion", "energy_shield", "type"]},
@@ -84,6 +85,8 @@
    "build_withdrawn": {"title": "Withdrawn numbers", "name": "build", "sub": "why", "value": "number", "newest": "at", "show": ["build", "loadout", "number", "why", "at"]},
    "build_game": {"title": "Builds tested in game", "name": "build", "sub": "what", "value": "result", "newest": "at", "show": ["build", "what", "result", "value", "at", "source"]},
    "owner_bar": {"title": "Your minimums", "name": "what", "sub": "gear", "value": "least", "newest": "at", "show": ["what", "gear", "least", "unit", "at"]},
+   "owner_question": {"title": "Questions for you", "about": "What only you could answer, your answer and what it changed. The newest row of a question counts.", "name": "title", "sub": "build", "value": "answer", "newest": "at", "show": ["title", "build", "answer", "note", "did", "worth", "until", "dropped_at"]},
+   "owner_test": {"title": "Tests in the game", "about": "Tests for you to run, and what came out. The newest row of a test counts.", "name": "title", "sub": "build", "value": "result", "newest": "at", "show": ["title", "build", "minutes", "result", "showed", "changes", "until", "dropped_at"]},
    "verdict": {"title": "Verdicts", "name": "subject", "sub": "lesson", "value": "verdict", "newest": "date", "show": ["subject", "verdict", "kind", "lesson", "build", "date"]},
    "combo": {"title": "Checked combinations", "name": "claim", "sub": "why", "value": "result", "newest": "date", "show": ["claim", "result", "why", "build", "date"]},
    "prediction": {"title": "PoB against the game", "name": "mechanic", "sub": "correction", "value": "status", "newest": "date", "show": ["mechanic", "skill", "pob", "game", "unit", "status", "correction", "date"]},
@@ -127,7 +130,7 @@
    "old_id": {"title": "Renamed ids", "name": "old_id", "sub": "claim", "value": "row_id"},
    "save": {"title": "Saved files", "name": "id", "sub": "kind", "value": "rows", "newest": "read_at"}}}
  ],
- "hidden": ["build_file", "build_version", "build_text", "build_fact", "build_lean", "build_receipt", "build_finding", "craft_place_omen", "craft_place_line", "craft_lead", "craft_class", "craft_material_fits", "craft_opener", "craft_borrow", "built_from", "filled_from", "lost", "run", "run_step", "run_number"],
+ "hidden": ["atlas_farm_tree", "atlas_farm_node", "atlas_farm_pick", "wombgift_search", "owner_line", "owner_setting", "account_says", "app_menu", "app_menu_line", "build_file", "build_version", "build_text", "build_fact", "build_lean", "build_receipt", "build_finding", "craft_place_omen", "craft_place_line", "craft_lead", "craft_class", "craft_material_fits", "craft_opener", "craft_borrow", "built_from", "filled_from", "lost", "run", "run_step", "run_number"],
  "same": [
   ["unique_item.name", "price.name"], ["unique_item.name", "meta_count.name"], ["unique_item.base", "item_base.name"],
   ["gem.name", "meta_count.name"], ["gem.name", "price.name"], ["gem.name", "pob_delta.name"],

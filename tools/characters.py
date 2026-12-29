@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accounts  # noqa: E402
 import build_xml  # noqa: E402
 import paths  # noqa: E402
+import records  # noqa: E402
 import share_code  # noqa: E402
 
 SITE = "https://poe.ninja"
@@ -66,10 +67,14 @@ def ago(then: datetime | None) -> str:
 
 
 def account() -> dict:
-    file = folder() / "account.json"
-    if not file.exists():
+    said, old = records.newest_setting("account"), folder() / "account.json"   # the file is from before settings were rows
+    if not said and old.exists():
+        was = json.loads(old.read_text(encoding="utf-8"))
+        records.set_setting("account", was["account"], was["connected"])
+        said = records.newest_setting("account")
+    if not said:
         raise Problem(f'no account is set. The player connects it on {CONNECT}, then: python tools/characters.py account "<profile link>"')
-    return json.loads(file.read_text(encoding="utf-8"))
+    return {"account": said["value"], "connected": said["at"]}
 
 
 def access(own: dict) -> str:
@@ -88,9 +93,7 @@ def set_account(link: str) -> str:
     name = found[1] if found else link.strip().replace("#", "-")
     if not re.fullmatch(r"[^\s/?#]+-\d{3,6}", name):
         raise Problem("that is no poe.ninja profile link: it looks like https://poe.ninja/poe2/profile/<account>-<number>")
-    folder().mkdir(parents=True, exist_ok=True)
-    row = {"account": name, "connected": now().isoformat(timespec="seconds")}
-    (folder() / "account.json").write_text(json.dumps(row), encoding="utf-8")
+    records.set_setting("account", name, now().isoformat(timespec="seconds"))
     return "Saved. poe.ninja's 90 days are counted from now."
 
 

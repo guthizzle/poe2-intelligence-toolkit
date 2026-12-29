@@ -2,12 +2,12 @@
 """The atlas trees: which points to take first for each farm, and the data and pictures of the app's Atlas tab.
 
   python tools/atlas_trees.py plan [temple]     the order to take points in, with what each node says, needs and which option to pick
-  python tools/atlas_trees.py page              write the tab's data again: after a change to farms.json or the tables
+  python tools/atlas_trees.py page              write the tab's data again: after a change to the tables
   python tools/atlas_trees.py art               fetch the game's pictures and pack them, once and after a patch. Needs Node.js and the package pillow
 
 Nodes, links, options and what opens a node are tables: `python tools/get.py atlas_tree` fills them from the newest client and poe2db (empty in a
-fresh copy), `python tools/ask.py get_atlas_tree` reads them. The farms stand in projects/atlas-trees/farms.json: the nodes to head for, in order, and
-the option to pick. The way there is worked out here: always the fewest points to the next goal, then the rest, open nodes before locked ones.
+fresh copy), `python tools/ask.py get_atlas_tree` reads them. The farms are the tables atlas_farm to atlas_farm_pick (schema/farming.sql): the nodes to head
+for, in order, and the option to pick. The way there is worked out here: always the fewest points to the next goal, then the rest, open nodes before locked ones.
 The tab reads app/atlas/ in the private folder (tools/paths.py), which projects/app/gather.py publishes with the app. Pictures are the game
 maker's: they never go into Git. The game can't import an atlas tree (library page endgame/atlas-tree), so points are taken by hand.
 """
@@ -27,7 +27,6 @@ import db  # noqa: E402
 import paths  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-PROJECT = ROOT / "projects" / "atlas-trees"
 TREE = "atlas-tree/nodes.jsonl"
 GRAPH = "metadata/atlasskillgraphs/atlasskillgraph.psg"
 STRINGS = "data/balance/clientstrings.datc64"
@@ -142,7 +141,16 @@ def table() -> dict[str, dict]:
 
 
 def farms() -> list[dict]:
-    return json.loads((PROJECT / "farms.json").read_text(encoding="utf-8"))
+    """Each farm with its trees: the nodes to head for, those to skip, and the option to pick on a node (None: any)."""
+    ask = db.game().execute
+    out = []
+    for f, *words in ask("select farm, name, short, why, tablets, maps, master from atlas_farm order by place"):
+        out.append({"id": f, **dict(zip(("name", "short", "why", "tablets", "maps", "master"), words)), "plans": [
+            {"tree": t, **{key: [n for n, in ask("select node from atlas_farm_node where farm = ? and tree = ? and use = ? order by place", (f, t, use))]
+                           for key, use in (("goals", "goal"), ("skip", "skip"))},
+             "pick": dict(ask("select node, option from atlas_farm_pick where farm = ? and tree = ? order by rowid", (f, t)).fetchall()), "basis": basis, "skip_why": why or ""}
+            for t, basis, why in ask("select tree, basis, why_skip from atlas_farm_tree where farm = ? order by place", (f,)).fetchall()]})
+    return out
 
 
 def order(all_nodes: dict[str, dict], tree: str, goals: list[str], skip: list[str] = ()) -> tuple[list[str], int]:
@@ -152,7 +160,7 @@ def order(all_nodes: dict[str, dict], tree: str, goals: list[str], skip: list[st
     for g, n in own.items():
         named.setdefault(n["name"], g)
     if missing := [x for x in (*goals, *skip) if x not in named]:
-        raise SystemExit(f"farms.json names nodes the {tree} tree doesn't have: {', '.join(missing)}")
+        raise SystemExit(f"a farm names nodes the {tree} tree doesn't have: {', '.join(missing)}")
     got = [next(g for g, n in own.items() if n["kind"] == "start")]
     never = {named[x] for x in skip}
 
@@ -170,7 +178,7 @@ def order(all_nodes: dict[str, dict], tree: str, goals: list[str], skip: list[st
         if named[x] not in got:
             step = way({named[x]}, never)
             if not step:
-                raise SystemExit(f"nothing leads to {x} without a node farms.json skips")
+                raise SystemExit(f"nothing leads to {x} without a node the farm skips")
             got += step
     main = len(got) - 1
     for closed in (never | {g for g, n in own.items() if n["needs"]}, never):   # open nodes first, then those that need something done
@@ -194,10 +202,10 @@ def planned(all_nodes: dict[str, dict], all_farms: list[dict]) -> list[dict]:
                     continue
                 have = [o["name"] for o in all_nodes[named[name]]["options"]] if name in named else []
                 if option not in have:
-                    raise SystemExit(f"farms.json picks {option!r} on {name!r}, which offers {have}")
+                    raise SystemExit(f"a farm picks {option!r} on {name!r}, which offers {have}")
                 pick[named[name]] = have.index(option)
             if open_:
-                raise SystemExit(f"farms.json says no pick for {', '.join(sorted(all_nodes[g]['name'] for g in open_))} ({f['id']}); null means any")
+                raise SystemExit(f"no pick for {', '.join(sorted(all_nodes[g]['name'] for g in open_))} ({f['id']}); an empty option means any")
             skipped = [next(g for g, n in all_nodes.items() if n["tree"] == t["tree"] and n["name"] == x) for x in t.get("skip", [])]
             f["trees"].append({"tree": t["tree"], "order": ids, "main": main, "pick": pick, "skip": skipped, "basis": t["basis"], "why_skip": t.get("skip_why", "")})
         out.append(f)

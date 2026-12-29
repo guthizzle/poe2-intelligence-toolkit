@@ -156,7 +156,7 @@ def numbers(build: dict, all_: bool = False) -> list[dict]:
         checks = asked("select * from build_receipt where path = ? order by made_at desc", (f["path"],))
         for n, r in enumerate(checks if all_ else checks[:1]):
             for m in asked("select * from build_measure where save = ? order by rowid", (r["save"],)):
-                gone = next((w for w in void if w["loadout"] in (None, m["loadout"]) and w["at"] > r["made_at"]), None)
+                gone = next((w for w in void if w["loadout"] in (None, m["loadout"]) and w["at"][:16] > r["made_at"][:16].replace(" ", "T")), None)   # a check of the same minute is the newer one
                 holds = (f"WITHDRAWN: {gone['why']}" if gone else "an older check" if n else "its file is gone" if not (now := _file_now(f["path"]))
                          else "the file changed since" if now != r["fingerprint"] else f"measured with another Path of Building ({r['game_version']})" if r["pob_commit"] != receipt.pob_pin() else "")
                 out.append({**m, "path": f["path"], "made_at": r["made_at"], "game_version": r["game_version"], "ok": r["ok"], "holds": holds})

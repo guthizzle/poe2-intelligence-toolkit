@@ -14,7 +14,7 @@ what a gift is worth against its price and its Hiveblood. Found trees load as bu
 | `app/womb-engine.js` | The sums: what a gift is worth with a set of points, what each node adds, the way to a node. It holds no rate, level or price; also runs in Node |
 | `app/womb-map.js` | Where each node is drawn and the outline round each tree. Only the drawing. The client's layout, with cramped nodes moved apart (`ROOM` in `tools/wombgifts.py`). A node a patch added is put beside one it is linked to |
 | `builds.json` | The found trees: node ids, name and gift level |
-| `sold-as.json` | Which saved trade search gives the price of each rare item and gift |
+| [`farming.sql`](../../schema/farming.sql) | The table `wombgift_search`: which saved trade search gives the price of each rare item and gift |
 | `app/womb.js`, `app/womb.css` | The view, `Views.wombgifts`, for the owner's [app](../app/README.md). Load `womb-engine.js` and `womb-map.js` first |
 | `tests/` | `test_wombgift_planner.py` runs `test_womb.js`: the sums, and the view in the app in Chromium, with a made-up tree (browser group of `tools/tests/run.py`) |
 | [refs.md](refs.md) | Library pages used |
@@ -31,7 +31,7 @@ Rates, nodes and links are tables of the game database, empty in a fresh copy. A
 | Points, Hiveblood, lowest levels, logged births, estimates | `wombgift_rate` | `python tools/get.py wombgift_rates` | Pinned client tables, R-0717, `endgame/wombgift-odds` |
 | Nodes, what they do, links | `wombgift_node`, `wombgift_effect`, `wombgift_link` | `python tools/get.py wombgift_tree` | The newest client, poe2db for the texts |
 | Prices of currency | `prices.json` | `python tools/wombgifts.py prices`, also part of `tools/prices_refresh.py` | The official exchange feed |
-| Prices of rares and gifts | `prices.json` | the same | The middle of the ten cheapest asks in the newest saved search named in `sold-as.json` |
+| Prices of rares and gifts | `prices.json` | the same | The middle of the ten cheapest asks in the newest saved search named in `wombgift_search` |
 
 `wombgifts.py` writes the tables out as `app/wombgifts/game.json` in the private folder, because the page can't open a database. After a patch: move
 the pins, run both get commands and `wombgifts.py page`. Only a tree that was rearranged needs `wombgifts.py map`.

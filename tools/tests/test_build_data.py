@@ -59,6 +59,22 @@ class BuildData(unittest.TestCase):
         got = bd.state(self.dev("Palm Monk"))
         self.assertEqual((got["state"], got["why"]), ("unchecked", "it hasn't been through the final check"))
 
+    def test_numbers_taken_back_show_as_unchecked_and_the_owners_minimums_reach_the_page(self):
+        self.dev("Palm Monk")
+        records.save("owner-bars", {"id": "1", "at": "2026-01-01T00:00:00Z", "what": "damage", "gear": "best gear", "least": 2e7}, {"id": "2", "at": "2026-01-02T00:00:00Z", "what": "damage", "gear": "best gear", "least": 3e7})
+        entry = {"id": "palm", "name": "Palm", "files": [{"path": "builds/Monk/Palm Monk/Palm Monk - dev.xml"}], "withdrawn": {"End": "The gloves were wrong."}}
+        got = [{"title": "End"}, {"title": "Start"}]
+        seen = {}
+        with mock.patch.object(bd.bv, "Page") as page, mock.patch.object(bd.bv, "read_file"), mock.patch.object(bd.bv, "one_build", lambda e, v: {**e, "v": v}), \
+                mock.patch.object(bd, "state", lambda *_: {"state": "passed"}), mock.patch.object(bd, "card", lambda b, c, m: seen.update(checks=c) or {"skill": ""}):
+            page.return_value.add.return_value = got
+            bd.make(entry, self.home, None)
+        self.assertEqual([c["state"] for c in seen["checks"]], ["unchecked", "passed"])
+        self.assertIn("The gloves were wrong.", seen["checks"][0]["why"])
+        self.refresh()
+        index = json.loads((self.home / "build-gallery" / "data" / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(index["least"], {"damage": 3e7})
+
     def test_typed_facts_become_numbers(self):
         self.assertEqual([bd.amount(t) for t in ("25.1M, estimate", "40k", "10.3 m/s", None)], [25.1e6, 40000, 10.3, None])
 

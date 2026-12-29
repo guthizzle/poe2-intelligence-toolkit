@@ -99,6 +99,7 @@ SUITES = [
     ("loot filter", "quick", "unittest", "tools/tests/test_loot_filter.py"),
     ("wombgift data", "quick", "unittest", "tools/tests/test_wombgifts.py"),
     ("questions tab", "quick", "unittest", "tools/tests/test_owner_questions.py"),
+    ("app menu", "quick", "unittest", "tools/tests/test_app_menu.py"),
     ("tests tab", "quick", "unittest", "tools/tests/test_owner_tests.py"),
     ("money report", "quick", "unittest", "tools/tests/test_money.py"),
     ("price error", "quick", "unittest", "tools/tests/test_price_error.py"),

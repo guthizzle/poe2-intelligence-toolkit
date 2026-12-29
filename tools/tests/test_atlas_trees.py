@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests atlas_trees.py with a made-up tree: the nodes from client tables, the order of points, what farms.json may say, the tab's data and pictures.
+"""Tests atlas_trees.py with a made-up tree: the nodes from client tables, the order of points, what a farm may say, the tab's data and pictures.
 
   python tools/tests/test_atlas_trees.py
 """
@@ -110,13 +110,13 @@ class Tab(unittest.TestCase):
         self.assertEqual(len(d["links"]), 7, "each link once")
         self.assertIsNone(A.planned(made(), farm(pick={"Choice": None}))[0]["trees"][0]["pick"].get("5"))
 
-    def test_the_farms_file(self):
+    def test_the_farm_tables(self):
         farms = A.farms()
         self.assertEqual(len({f["id"] for f in farms}), len(farms))
         for f in farms:
             self.assertTrue(all(f[k] for k in ("name", "short", "why", "tablets", "maps", "master")), f["id"])
             self.assertTrue(all(p["basis"] and len(set(p["goals"])) == len(p["goals"]) for p in f["plans"]), f["id"])
-            self.assertFalse(any("skip" in p and not p.get("skip_why") for p in f["plans"]), "say why a node is left out")
+            self.assertFalse(any(p.get("skip") and not p.get("skip_why") for p in f["plans"]), "say why a node is left out")
         if (A.datasets.DATA / A.TREE).exists():   # where the real table is, every name has to be in it
             A.planned(A.table(), farms)
 

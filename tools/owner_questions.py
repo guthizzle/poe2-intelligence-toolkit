@@ -11,7 +11,8 @@
 Ask only what the game's data, the library and earlier answers can't settle, and only if the answer changes a build, a craft or a price:
 `looked` says where you looked. Most valuable first. The owner may also answer "just figure it out" (settle it yourself and say what you
 chose), "I don't know" (keep the best guess, don't ask again) or in their own words. A question that needs a recording is a test:
-owner_tests.py. Stdlib only.
+owner_tests.py. Questions are rows of the table owner_question: every change is a new row. The app reads tests/questions.json,
+made from them here. Stdlib only.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
+import owner_tests  # noqa: E402
 from owner_tests import now  # noqa: E402
 
 EXAMPLE = {
@@ -44,15 +46,11 @@ def file() -> Path:
 
 
 def read() -> dict:
-    return json.loads(file().read_text(encoding="utf-8")) if file().exists() else {"questions": []}
+    return owner_tests.read("owner-questions", "questions")
 
 
 def write(data: dict) -> None:
-    data["updated"] = now()
-    file().parent.mkdir(parents=True, exist_ok=True)
-    part = file().with_suffix(".part")
-    part.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    part.replace(file())
+    owner_tests.write(data, "owner-questions", "questions", file())
 
 
 def faults(q: object) -> list[str]:
@@ -94,7 +92,7 @@ def add(a: argparse.Namespace) -> None:
         raise SystemExit("Not added:\n  " + "\n  ".join(bad))
     data = read()
     asked = data["questions"]
-    if any(d["id"] == q["id"] for d in data.get("dropped", [])):
+    if any(d["id"] == q["id"] for d in data["dropped"]):
         raise SystemExit(f"{q['id']} was dropped earlier. A new question needs a new id.")
     at = next((i for i, x in enumerate(asked) if x["id"] == q["id"]), None)
     if at is not None and asked[at].get("answer"):
@@ -181,9 +179,9 @@ def drop(a: argparse.Namespace) -> None:
     data = read()
     q = find(data, a.id)
     data["questions"].remove(q)
-    data.setdefault("dropped", []).append({**q, "why_dropped": a.why, "dropped": now()})
+    data["dropped"].append({**q, "why_dropped": a.why, "dropped": now()})
     write(data)
-    print(f"{a.id} is off the tab. It is kept under `dropped` in the file.")
+    print(f"{a.id} is off the tab. Its row stays.")
 
 
 def show(_: argparse.Namespace) -> None:

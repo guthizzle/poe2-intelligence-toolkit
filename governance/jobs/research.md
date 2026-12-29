@@ -18,6 +18,7 @@
 | `python tools/gaps.py log G-<slug> ...` | Recording a web lookup | Doesn't fill the gap |
 | `python tools/owner_questions.py add\|answers\|done` | Asking the owner what no source settles, on the Questions tab of their app. `now` shows what they answered | Look first and say where. Only if the answer changes a build, craft or price. "Just figure it out" means decide yourself, "I don't know" means never ask again |
 | `python tools/owner_tests.py add\|result` | Putting a test and its result on the Questions tab of the owner's app. `example` shows the format | Only for a build the owner picked, where no firm answer exists |
+| `python tools/app_menu.py save\|set\|hide` | Putting a page on the menu of the owner's app | A new page needs no publishing; a view of its own does |
 | `python tools/wombgifts.py rank` | What a wombgift is worth with each found tree | "guessed" = share resting on estimated odds |
 | `python tools/atlas_trees.py plan [<farm>]` | Which atlas points to take first for a farm, and what to pick | Orders and picks are judgement unless `basis` names a guide; the game can't import a tree |
 | The item recorder (`projects/test-lab/app/README.md`, "Recording items with Ctrl+C") | Getting items from the owner: gear, gems, crafts. Put up a list, they press Run, Ctrl+C on each item, Save | Only what the game copies: no stash place, no worth. Two identical items count once |

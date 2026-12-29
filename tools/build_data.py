@@ -100,6 +100,8 @@ def entries() -> list[dict]:
             b["yours"] = True
         if s.get("status") in builds.OVER:
             b["dropped"] = s["why"]
+        if gone := {m["loadout"]: m["holds"].partition(": ")[2] for m in builds.numbers(b) if m["holds"].startswith("WITHDRAWN")}:
+            b["withdrawn"] = gone
         shown.append(b)
     for path in sorted((home() / "builds").glob("*/*/*dev.xml")):
         name, at = re.sub(r"\s*-\s*dev$", "", path.stem), path.relative_to(home()).as_posix()
@@ -227,13 +229,14 @@ def make(entry: dict, home: Path, art) -> tuple[dict, dict]:
         for v in got:
             v["pob"] = path.name  # the file its code is copied from
         versions += got
-        checks += [check] * len(got)
+        gone = entry.get("withdrawn", {})
+        checks += [{**check, "state": "unchecked", "why": f"these numbers were taken back. {gone[v['title']]}"} if v["title"] in gone else check for v in got]
         if receipt.beside(path).exists():
             body = json.loads(receipt.beside(path).read_text(encoding="utf-8"))
             measured |= {x["loadout"]: x for x in body.get("loadouts", [])} if check["state"] != "unchecked" else {}
     build = {**bv.one_build(entry, versions), "checks": checks}
     shown = card(build, checks, measured)
-    for k in ("unchecked", "leans", "low"):
+    for k in ("unchecked", "leans", "low", "withdrawn"):
         build.pop(k, None)
     if shown["skill"]:
         shown["pic"] = page.images.get(page.image(shown["skill"]), "")
@@ -261,6 +264,13 @@ def mark(entry: dict, home: Path) -> str:
         for p in (path, receipt.beside(path), *sorted(path.parent.glob("*.build")), *bv.ASKS, Path(bv.__file__), Path(__file__)):
             h.update(p.read_bytes() if p.exists() else b"none")
     return h.hexdigest()[:16]
+
+
+def least() -> dict[str, float]:
+    """The owner's minimums for a best-gear build, by the page's names for them. The newest row of each counts."""
+    names = {"damage": "damage", "effective life": "life", "travel speed": "speed", "item rarity": "rarity", "fire, cold and lightning resistance": "resistance"}
+    found = builds.asked("select what, least from owner_bar where gear is null or gear = 'best gear' order by at, save, line")
+    return {names[r["what"]]: r["least"] for r in found if r["what"] in names}
 
 
 def refresh(file: Path | None = None, everything: bool = False, art: bool = True, only: str | None = None) -> list[str]:
@@ -291,8 +301,8 @@ def refresh(file: Path | None = None, everything: bool = False, art: bool = True
     if now.get("format") == FORMAT:
         had = {**{b["id"]: b for b in now["builds"]}, **{b["id"]: had[b["id"]] for b in todo}}
     order = [b["id"] for b in listed]
-    if todo or [b["id"] for b in now.get("builds", [])] != order or now.get("note") != NOTE:
-        write(index, {"format": FORMAT, "note": NOTE, "builds": [had[i] for i in order if i in had]})
+    if todo or [b["id"] for b in now.get("builds", [])] != order or now.get("note") != NOTE or now.get("least") != least():
+        write(index, {"format": FORMAT, "note": NOTE, "least": least(), "builds": [had[i] for i in order if i in had]})
     return [b["id"] for b in todo]
 
 

@@ -46,6 +46,15 @@ def raw(name: str) -> Path:
     return kept if kept.exists() else private("raw", name)
 
 
+def write_json(path: Path, data: object, indent: int | None = 1) -> Path:
+    """A file for a page that can only read files. It is put in place at once, so that nobody reads half of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(f"{path.name}.{secrets.token_hex(3)}.part")
+    part.write_text(json.dumps(data, ensure_ascii=False, indent=indent) + "\n", encoding="utf-8", newline="\n")
+    part.replace(path)
+    return path
+
+
 _mine: dict[tuple[int, Path], Path] = {}  # the files this process adds to
 
 

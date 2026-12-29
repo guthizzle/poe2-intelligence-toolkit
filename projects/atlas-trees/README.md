@@ -11,7 +11,7 @@ pick, its tablets and its maps. The game can't import an atlas tree (`endgame/at
 
 | File | What it is |
 |---|---|
-| `farms.json` | The farms: name, why, tablets, maps, master, and for each tree the nodes to head for in order, what to leave out, the option to pick (`null`: any) and what the order rests on (`basis`). Nothing else says what to take |
+| [`farming.sql`](../../schema/farming.sql) | The farms, as tables: name, why, tablets, maps, master, and for each tree the nodes to head for in order, what to leave out, the option to pick (`null`: any) and what the order rests on (`basis`). Nothing else says what to take |
 | `app/atlas.js`, `app/atlas.css` | The view, `Views.atlas`, for the owner's [app](../app/README.md) |
 | `tests/` | `test_atlas_trees_page.py` runs `test_atlas.js`: the view in the app in Chromium with a made-up tree (browser group of `tools/tests/run.py`) |
 | [refs.md](refs.md) | Library pages used |
@@ -23,7 +23,7 @@ Addresses: `#atlas`, `#atlas--<farm>`, `#atlas--<farm>--<main, temple, breach, d
 | Data | Where | Filled by | From |
 |---|---|---|---|
 | Nodes, options, links, conditions, places | Tables `atlas_node`, `atlas_option`, `atlas_link`, empty in a fresh copy | `python tools/get.py atlas_tree` | The newest client's tree and texts, pinned client tables, poe2db for the node texts |
-| Farms | `farms.json` | By hand | The library; orders without a guide behind them are judgement, and `basis` says so |
+| Farms | `atlas_farm`, `atlas_farm_tree`, `atlas_farm_node`, `atlas_farm_pick` | By hand, in `schema/farming.sql` | The library; orders without a guide behind them are judgement, and `basis` says so |
 | What the page reads | `app/atlas/atlas.json` in the private folder | `python tools/atlas_trees.py page` | Both of the above. The way between two goals is worked out: the fewest points, open nodes before locked ones |
 | Pictures | `app/atlas/*.webp`, `icons.json` in the private folder | `python tools/atlas_trees.py art` | The newest client. The game maker's: never in Git |
 

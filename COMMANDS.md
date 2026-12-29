@@ -113,6 +113,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page
 - `owner_questions.py`: the questions waiting for you on your app's Questions tab, your answers, and what they changed
 - `owner_tests.py`: the in-game tests waiting for you on the same tab, and their results
+- `app_menu.py`: the pages on your app's menu: add one, change it, or put it away
 - `sold.py`: what your rares really sold for
 - `money.py`: how far you are from a mirror, and what sells fast, for your app's Money tab
 - `price_error.py`: how far off our prices are for each modifier and kind of item, measured on what you sold and what stayed unsold

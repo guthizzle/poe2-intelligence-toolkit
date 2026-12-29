@@ -9,7 +9,7 @@
 
 Rates, nodes and links are tables: `python tools/get.py wombgift_rates` and `python tools/get.py wombgift_tree` fill them (empty in a fresh copy).
 A rare's price is the middle of the ten cheapest asks in the newest saved search for it. Which search that is stands in
-projects/wombgift-planner/sold-as.json; an item without a saved search has no price. It never searches the trade site itself.
+the table wombgift_search (schema/farming.sql); an item without a saved search has no price. It never searches the trade site itself.
 The tab reads app/wombgifts/ in the private folder (tools/paths.py): game.json, art.json, prices.json. Nothing goes into Git.
 How a gift is valued: projects/wombgift-planner/README.md. `rank` needs node.
 """
@@ -192,7 +192,12 @@ def draw_map(a) -> None:
 
 # --- prices ---
 def sold_as() -> dict:
-    return json.loads((PLANNER / "sold-as.json").read_text(encoding="utf-8"))
+    """The saved searches that price each rare item, and each gift by item level."""
+    out: dict = {"gear": {}, "gifts": {}}
+    for kind, name, level, search in db.game().execute("select kind, name, level, search from wombgift_search order by rowid"):
+        found = out["gear"] if kind == "gear" else out["gifts"].setdefault(name, {})
+        found.setdefault(name if kind == "gear" else str(level), []).append(search)
+    return out
 
 
 def asked(searches: list[str], rows: list[dict], items: dict[str, float], mine: set[str]) -> dict | None:

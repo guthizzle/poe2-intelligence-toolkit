@@ -16,7 +16,7 @@ menu without a change to its code.
 | `page/saved.js` | What the Firefox add-on saved on the owner's PC, brought in by the refresh button. See "What Firefox saved" |
 | `page/hanken.woff2` | The app's font, Hanken Grotesk (OFL, `licenses/`), so that no other site is asked for it |
 | `gather.py` | Collects the files to publish, the passive tree's art too (`tree/`, from `python tools/tree_art.py`, `atlas/`, from `python tools/atlas_trees.py`, and `campaign/`, from `python tools/campaign_kit.py art`); `--without` leaves a view out and shows its stand-in |
-| `page/tests.js`, `tests.css` | The Questions tab, `Views.tests`: what only the owner can answer, one question at a time, tests to record, and what came of both. It reads `tests/questions.json` and `tests/tests.json` in the private folder, written only by `python tools/owner_questions.py` and `python tools/owner_tests.py` |
+| `page/tests.js`, `tests.css` | The Questions tab, `Views.tests`: what only the owner can answer, one question at a time, tests to record, and what came of both. It reads `tests/questions.json` and `tests/tests.json` in the private folder, made from the tables `owner_question` and `owner_test` by `python tools/owner_questions.py` and `python tools/owner_tests.py` |
 | `page/app.css` | The shared look, "plain graphite": variables for every colour, corner and font, bare elements, shared classes. A view takes its colours only from here, item rarity (`--i-rare`) and the ground behind game art (`--pit`, `--slot`, `--frame`) included. `color-scheme:dark` on a block turns the variables in it dark |
 | [test-lab](../test-lab/app/README.md)'s `recorder.js`, `recorder.css` | The item recorder, `Recorder.mount(el, ctx)`: every list and a field for a new one, in the Gear tab; with `{id, title, why}` only that list. It uses the capability `desktop` (installed app on the PC, permission `full-access`, asked once per published version) and `lists/<id>` in the store. A new version that loads while the owner records stops the recorder: the items are kept and it goes on, or offers to |
 | `page/skins/` | Styles that dress a page made on its own in the app's look. `common.css` first, then one per page. Copied to `app/pages/` in the private folder, where the app reads them |
@@ -27,7 +27,8 @@ Keep the artifact's link outside the repository.
 
 ## Adding a page
 
-Add an entry to `pages` in `app/menu.json` in the private folder. Never put a page in the app's code.
+`python tools/app_menu.py example` shows a page to fill in, `save <file>` puts it on the menu, and `set`, `drop`, `hide` and `unhide` change it. The menu is the table `app_menu`; the app reads
+`app/menu.json`, which that command makes from it, so nobody edits the file. Never put a page in the app's code.
 
 | Field | Meaning |
 |---|---|
@@ -39,7 +40,7 @@ Add an entry to `pages` in `app/menu.json` in the private folder. Never put a pa
 | `first` | On the start page before the owner has opened or pinned others |
 
 `stand_ins` names the artifact shown for a section that has no view of its own yet. `hidden` puts a section or page away for now, `{"crafts": "why, in the owner's words"}`: it leaves the menu, the
-search and the start page, its address shows why, and `ctx.off(name)` tells other views. Nothing is deleted, and taking the line out brings it back at the next opening, without publishing.
+search and the start page, its address shows why, and `ctx.off(name)` tells other views. Nothing is deleted, and `unhide` brings it back at the next opening, without publishing.
 
 ## Views
 

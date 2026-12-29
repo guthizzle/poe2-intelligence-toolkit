@@ -18,16 +18,18 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import owner_tests as ot  # noqa: E402
+import records  # noqa: E402
 
 
 class Tab(unittest.TestCase):
     def setUp(self):
-        d = tempfile.TemporaryDirectory()
+        d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(d.cleanup)
         self.dir = Path(d.name)
-        p = mock.patch.object(ot.paths, "private", lambda *x: self.dir.joinpath(*x))
+        p = mock.patch.object(ot.paths, "data_dir", lambda: self.dir)
         p.start()
         self.addCleanup(p.stop)
+        self.addCleanup(records.forget)
 
     def run_it(self, *args):
         out = io.StringIO()
@@ -72,6 +74,9 @@ class Tab(unittest.TestCase):
         self.put(id="a")
         self.run_it("drop", "a", "--why", "the build was dropped")
         self.assertEqual((self.ids(), ot.read()["dropped"][0]["why_dropped"]), ([], "the build was dropped"))
+        self.put(id="a")
+        self.assertEqual((self.ids(), ot.read()["dropped"], json.loads(ot.file().read_text(encoding="utf-8"))["dropped"]), (["a"], [], []))
+        self.assertEqual(records.connect("owner-tests").execute("select count(*) from owner_test where why_dropped is not null").fetchone(), (1,))
 
 
 if __name__ == "__main__":
