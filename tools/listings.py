@@ -14,6 +14,10 @@
         how far off that estimate is: prices every saved listing from the others and compares it with its own ask
   python tools/listings.py trends ["Ancestral Tiara"] [--mod ...]
         what repeated looks saw: repriced listings, listings that disappeared, and an estimate of the market's movement
+  python tools/listings.py turnover [<search id, or part of it>]
+        how many of the cheapest listings of a search were gone when the same search ran again, from the saved looks. Gone, not sold
+  python tools/listings.py seen item.txt "14 divine" [--at 2026-12-28T10:00Z]
+        save an item somebody read or copied off the trade page, with what it asks. item.txt is its text as the game copies it
   python tools/listings.py plan specs.json --out queries.json
         drops searches that saved listings already answer and prices the rest in requests. Each is one visit to the trade page, booked with the trade service
   python tools/listings.py budget
@@ -35,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 import statistics
@@ -675,6 +680,7 @@ def cmd_trends(a) -> None:
               f"{', an identical-looking item is now up under another id, perhaps relisted' if twin else ''}  {i['base']}  {i['mods']}")
     back = sum(any(o["state"] == "gone" for o in i["looks"]) and i["looks"][-1]["state"] != "gone" for i in again)
     print(f"{len(gone)} of {len(again)} listings looked at again" + (f"; {back} others were missing once and came back" if back else ""))
+    print("Only a look at the listing itself says so here. What a search no longer shows when it runs again: python tools/listings.py turnover")
 
     print("\nESTIMATED MARKET MOVEMENT: medians of different listings from two runs of one search, so an estimate")
     rows = movements(items)
@@ -687,6 +693,54 @@ def cmd_trends(a) -> None:
                   f"{m['n'][0]} and {m['n'][1]} listings){'; ' + m['why'] if m['why'] else ''}")
     if not rows:
         print("  none: no search has been run twice yet")
+
+
+def get_listing_turnover(search: str = "") -> list[dict]:
+    """For every search whose id holds `search` and that ran more than once, each run against the next:
+    {"search", "from", "to", "hours", "watched", "still_up", "repriced", "gone", "gone_asks", "new"}. asks are in divines at the later run's rates.
+
+    A run reads the cheapest first and stops, so only listings that asked less than the dearest one the later run read are watched: were they still up at that
+    price, it would have shown them. One seen anywhere later isn't gone. Gone can mean sold, taken down, moved or its owner away: never call it sold."""
+    import asking_prices as asking
+    import records
+    import sold
+    con, mine = records.connect(*asking.KINDS), prices.own_ids() | sold.ids()
+    runs: dict[str, dict[str, dict[str, tuple]]] = {}
+    limits: dict[tuple[str, str], tuple] = {}
+    for name, at, i, amount, unit, limit in con.execute(f"""
+            select s.search, s.time, s.listing_id, s.price_amount, s.price_unit,
+                   (select group_concat(name || '=' || value) from (select name, value from listing_stat x where x.save = s.save and x.line = s.line and name in ('floor', 'cap') order by name))
+            from listing_seen s where s.league = ? and s.search like ? and s.search != 'browsed' and s.state = 'listed' and s.price_amount is not null
+              and exists (select 1 from listing_stat x where x.save = s.save and x.line = s.line and x.name = 'cheapest')""", (prices.LEAGUE, f"%{search}%")):
+        if i not in mine:
+            runs.setdefault(name, {}).setdefault(at, {})[i] = amount, unit
+            limits[name, at] = (limit,)
+    last = dict(con.execute("select listing_id, max(time) from listing_seen where state != 'gone' group by 1"))
+    out = []
+    for name, by_time in sorted(runs.items()):
+        times = sorted(by_time)
+        for t0, t1 in zip(times, times[1:]):
+            if limits[name, t0] != limits[name, t1]:
+                continue   # another lowest or highest price: another search
+            old, new = by_time[t0], by_time[t1]
+            top = max((d for a, u in new.values() if (d := asking.in_divines(a, u, t1)) is not None), default=0)
+            asked = {i: asking.in_divines(a, u, t1) for i, (a, u) in old.items()}
+            watched = {i: d for i, d in asked.items() if d is not None and (i in new or d < top)}
+            gone = {i: d for i, d in watched.items() if i not in new and last[i] < t1}
+            out.append({"search": name, "from": t0, "to": t1, "hours": round((prices.when(t1) - prices.when(t0)).total_seconds() / 3600, 1), "watched": len(watched), "still_up": len(watched) - len(gone),
+                        "repriced": sum(i in new and new[i] != old[i] for i in old), "gone": len(gone), "gone_asks": sorted(round(d, 2) for d in gone.values()), "new": len(set(new) - set(old))})
+    return out
+
+
+def cmd_turnover(a) -> None:
+    rows = get_listing_turnover(a.search)
+    if not rows:
+        print("no such search ran twice from the cheapest on, so nothing says how long such listings stay up")
+        return
+    for r in rows:
+        asks = f", asking {r['gone_asks'][0]:g} to {r['gone_asks'][-1]:g} div" if r["gone"] else ""
+        print(f"{r['search']}: {r['gone']} of the {r['watched']} cheapest gone after {r['hours']:g} hours{asks}; {r['repriced']} repriced, {r['new']} new  ({r['from']} to {r['to']})")
+    print("Gone from the search: sold, taken down, moved or the seller away. Nothing here can tell, so never report one as sold. Your own: python tools/money.py sells")
 
 
 def cmd_budget(a) -> None:
@@ -737,9 +791,52 @@ def cmd_plan(a) -> None:
         sys.exit(f"over {trade_store.SHARE}, the most for everyone together in 6 hours: cut searches")
 
 
+def add_seen_listing(text: str, price: str, at: str = "", by: str = "a person") -> dict:
+    """Save one item read off the trade page, in the text the game copies, with what it asks ("14 divine"). It has no listing id, so it gets one made
+    from the item and the price: the same one read twice is one listing. Its source says that a person read it. Returns the saved row."""
+    item, notes = read_item(text)
+    stats, level = shown_stats(text), re.search(r"^Item Level: (\d+)", text, re.M)
+    names = [ln.strip() for ln in re.split(r"^-{4,}\s*$", text, flags=re.M)[0].splitlines() if ln.strip() and ":" not in ln]
+    unique = re.search(r"^Rarity: Unique", text, re.M | re.I) and names and names[0] != item["base"]
+    row = {"state": "listed", "time": at or f"{now():%Y-%m-%dT%H:%MZ}", "search": "read-by-hand", "price": price.strip().lower(), "listed": "",
+           "base": f"{names[0]}, {item['base']}" if unique else item["base"], "ilvl": level[1] if level else "",
+           "stats": " ".join(f"{k}={round(v, 1):g}" for k, v in (stats | ({"corrupted": 1} if item["corrupted"] else {})).items()),
+           "mods": " | ".join(item["mods"]), "league": prices.LEAGUE, "source": f"read by {by}"}
+    row["id"] = "seen-" + hashlib.sha256("\t".join(row[k] for k in ("price", "base", "ilvl", "mods")).encode()).hexdigest()[:40]
+    if bad := problems(row) + ([] if row["price"] else ["no price"]) + ([] if item["mods"] else ["no modifiers in that text"]):
+        raise ValueError("; ".join(bad))
+    if not any((r["time"], r["id"]) == (row["time"], row["id"]) for r in saved_rows()):
+        save_rows([row])
+    return row | {"notes": notes}
+
+
+def cmd_seen(a) -> None:
+    text = sys.stdin.read() if a.item == "-" else Path(a.item).read_text(encoding="utf-8-sig")
+    try:
+        row = add_seen_listing(text, a.price, a.at)
+    except ValueError as e:
+        sys.exit(f"nothing was saved: {e}")
+    print(f"saved as {row['id'][:12]}: {row['base']} asking {row['price']}, seen {row['time']}, {row['source']}")
+    for note in row["notes"]:
+        print(f"  {note}")
+
+
+def save_rows(rows: list[dict]) -> None:
+    """Adds rows to the listings of their day; nothing is overwritten."""
+    days: dict[str, list[dict]] = {}
+    for r in rows:
+        days.setdefault(r["time"][:10], []).append(r)
+    for day, own in days.items():
+        folder = prices.PRICES / day
+        folder.mkdir(parents=True, exist_ok=True)
+        file = paths.adding(folder / "listings.tsv")
+        append(file, COLUMNS, own)
+        print(f"{len(own)} rows added to {paths.shown(file)}")
+
+
 def cmd_add(a) -> None:
     known = {(r["time"], r["id"]): r for r in saved_rows()}
-    days: dict[str, list[dict]] = {}
+    fresh: list[dict] = []
     skipped = 0
     for n, line in enumerate(Path(a.dump).read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
@@ -757,13 +854,8 @@ def cmd_add(a) -> None:
             skipped += 1
             continue
         known[key] = row
-        days.setdefault(row["time"][:10], []).append(row)
-    for day, rows in days.items():
-        folder = prices.PRICES / day
-        folder.mkdir(parents=True, exist_ok=True)
-        file = paths.adding(folder / "listings.tsv")
-        append(file, COLUMNS, rows)
-        print(f"{len(rows)} rows added to {paths.shown(file)}")
+        fresh.append(row)
+    save_rows(fresh)
     print(f"{skipped} rows were already saved")
 
 
@@ -795,6 +887,14 @@ def main() -> None:
     p.add_argument("--mod", action="append", default=[], help='as in find: "Fire Resistance:30"')
     p.add_argument("--show", type=int, default=15)
     p.set_defaults(run=cmd_trends)
+    p = sub.add_parser("turnover")
+    p.add_argument("search", nargs="?", default="", help="search id, or part of one")
+    p.set_defaults(run=cmd_turnover)
+    p = sub.add_parser("seen")
+    p.add_argument("item", help="file with the item's text as the game copies it, or - for stdin")
+    p.add_argument("price", help='what it asks: "14 divine"')
+    p.add_argument("--at", default="", help="when it was read, like 2026-12-28T10:00Z (default now)")
+    p.set_defaults(run=cmd_seen)
     p = sub.add_parser("plan")
     p.add_argument("specs")
     p.add_argument("--out", required=True)

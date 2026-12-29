@@ -20,7 +20,7 @@ league in `LEAGUE_STARTS` (`tools/prices.py`). `POE2_LEAGUE="<name>"` before a c
 | You want | Run |
 |---|---|
 | What a rare is worth, and how sure that is | `python tools/listings.py value --item item.txt` (text copied in game), or `value "<base>" --mod "..."` |
-| Repriced and disappeared rares, estimated movement | `python tools/listings.py trends "<base>"` |
+| Repriced and disappeared rares, estimated movement | `python tools/listings.py trends "<base>"`, `turnover "<search>"` |
 | A price now, with its age and source | `python tools/prices.py show "sinistral necromancy"` |
 | The same at an earlier moment | add `--as-of 2026-12-22T04:00` |
 | Its dated prices, recent average, trend, and whether it is unusual | `python tools/prices.py history "Fracturing Orb"` |

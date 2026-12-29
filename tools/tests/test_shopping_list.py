@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Tests for the shopping list's check of the poorest copies: Kalandra's Touch, items kept for a later stage, jewels, and rares that
+one resistance each can't cap. Path of Building is stood in for by a small adder.
+
+  python tools/tests/test_shopping_list.py
+"""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import shopping_list as sl  # noqa: E402
+
+PLANNER = sl.Planner()
+NEEDED = {"req_str": 0, "req_dex": 0, "req_int": 0, "spirit_unreserved": 0}
+
+
+class Adder:
+    """Adds up what the worn items give, on top of `start`. Kalandra's Touch gives what the other ring gives."""
+
+    def __init__(self, **start: float) -> None:
+        self.start = start
+
+    def loadout(self, title, level):
+        pass
+
+    def swap(self, items, remove):
+        given = {x["slot"]: sl.gives([sl.resolve(ln) for ln in x["raw"].splitlines()]) for x in items}
+        for x in items:
+            if "Kalandra's Touch" in x["raw"]:
+                given[x["slot"]] = given["Ring 2" if x["slot"] == "Ring 1" else "Ring 1"]
+        total = {k: self.start.get(k, 0) + sum(g[k] for g in given.values()) for k in sl.NEEDS}
+        return {**total, **{k + "_total": total[k] for k in sl.RES}, **NEEDED}
+
+
+def entry(slot: str, raw: str, stages: list[int], stage: str = "one", cap: int = 80, **more) -> dict:
+    return {"stage": stage, "slot": slot, "item": sl.parse(raw, PLANNER.bases), "raw": raw, "cap": cap, "warn": [], "floor": {}, "runes": {}, "stages": stages, **more}
+
+
+def rare(base: str, *lines: str) -> str:
+    return "\n".join(["Rarity: RARE", "Made Up", base, "Implicits: 0", *lines])
+
+
+def unique(name: str, base: str, *lines: str, runes: tuple[str, ...] = ()) -> str:
+    return "\n".join(["Rarity: UNIQUE", name, base, f"Implicits: {len(runes)}", *("{enchant}{rune}" + r for r in runes), *lines])
+
+
+def stages(*names: str) -> list[dict]:
+    return [{"title": n, "level": 90 + i, "start": 85, "alloc": [], "penalty": -60} for i, n in enumerate(names)]
+
+
+def proved(start: dict, todo: list[dict], entries: list[dict]) -> list[dict]:
+    """The rares of the set with their minimums, after the check."""
+    rares = [e for e in entries if e["item"]["rarity"] == "RARE" and e["slot"] in sl.GEAR]
+    sl.prove(sl.Checks(Adder(**start), todo, entries, {}), rares, PLANNER)
+    return rares
+
+
+class PoorestCopies(unittest.TestCase):
+    def test_a_ring_beside_kalandras_touch_counts_twice(self):
+        todo = stages("one")
+        entries = [entry("Ring 1", rare("Sapphire Ring", "+40% to Cold Resistance"), [0]), entry("Ring 2", unique("Kalandra's Touch", "Ring", "Reflects opposite Ring"), [0])]
+        ring = proved({"fire_res": 75, "cold_res": 15, "lightning_res": 75}, todo, entries)[0]
+        self.assertEqual(ring["floor"], {"cold_res": 30})   # 15 + 2 x 30
+        self.assertFalse(todo[0]["short"])
+
+    def test_a_kept_unique_wears_the_runes_of_its_stage(self):
+        todo = stages("one", "two")
+        plain, runed = unique("Temporalis", "Silk Robe", "+10% to all Elemental Resistances"), unique("Temporalis", "Silk Robe", "+10% to all Elemental Resistances", runes=("+30% to Cold Resistance",))
+        robe = entry("Body Armour", plain, [0, 1], later=[{"stages": [1], "raw": runed}])
+        ring = entry("Ring 1", rare("Sapphire Ring", "+30% to Cold Resistance"), [0])
+        proved({"fire_res": 75, "cold_res": 35, "lightning_res": 75}, todo, [robe, ring])
+        self.assertEqual((todo[0]["weak"], todo[1]["weak"]), ([], []))   # without its rune the second stage would look 30% short
+        again = {**robe, "item": sl.parse(runed, PLANNER.bases), "stage": "two", "first": id(robe)}
+        self.assertEqual(sl.new_runes(again, [robe, ring, again]), "give it +30% to Cold Resistance")
+
+    def test_a_ring_kept_over_stages_is_asked_for_all_it_has_when_one_resistance_is_too_little(self):
+        todo = stages("one", "two")
+        ring = entry("Ring 1", rare("Sapphire Ring", "+40% to Cold Resistance", "+40% to Lightning Resistance", "+40% to Fire Resistance"), [0, 1])
+        other = entry("Ring 2", rare("Topaz Ring", "+40% to Lightning Resistance", "+40% to Cold Resistance", "+20 to Strength"), [0, 1])
+        proved({"fire_res": 35, "cold_res": -5, "lightning_res": -5}, todo, [ring, other])
+        self.assertFalse(todo[0]["short"] or todo[1]["short"])
+        self.assertEqual(sum(e["floor"].get("cold_res", 0) for e in (ring, other)), 80)
+
+    def test_most_fire_resistance_is_no_fire_resistance(self):
+        self.assertEqual(sl.gives(["+1% to Maximum Fire Resistance"])["fire_res"], 0)
+        self.assertEqual(sl.gives(["+12% to Fire Resistance"])["fire_res"], 12)
+
+
+class Jewels(unittest.TestCase):
+    def link(self, raw: str) -> tuple[dict, str]:
+        e = entry("Jewel 1", raw, [0], kind="rare")
+        e |= PLANNER.rare(None, "Jewel 1", e["item"], 80)
+        e |= {"last": 90, "counted": PLANNER.counted_on(e["item"])}
+        sl.rare_links(e, PLANNER)
+        for _, q in e["links"]:
+            sl.check(q, PLANNER, "Standard")
+        return e, sl.say(e, PLANNER, e["links"][1][1])
+
+    def test_the_resistance_of_a_corrupted_jewel_is_asked_for_in_every_link(self):
+        raw = "\n".join(["Rarity: RARE", "Made Up", "Sapphire", "Implicits: 1", "{enchant}+10% to Cold Resistance", "12% increased Spell Damage", "4% increased Cast Speed", "Corrupted"])
+        e, said = self.link(raw)
+        for _, q in e["links"]:
+            self.assertIn({"id": "enchant.stat_4220027924", "value": {"min": 10}}, [f for g in q["query"]["stats"] if g["type"] == "and" for f in g["filters"]])
+        self.assertIn("10%+ to cold resistance as an enchantment", said)
+
+    def test_a_jewel_that_gives_none_is_asked_as_before(self):
+        self.assertEqual(self.link(rare("Sapphire", "12% increased Spell Damage", "4% increased Cast Speed"))[0]["counted"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -478,7 +478,7 @@ class Store:
                 x = {"id": s["name"], "kind": s["kind"], "state": s["state"], "note": s["note"]}
                 if s["reply"]:
                     x["reply"] = json.loads(s["reply"])
-                if s["kind"] == "search" and self._listings(db, s["n"]):
+                if s["kind"] == "search" and (self._listings(db, s["n"]) or s["state"] == "done" and s["total"] == 0):   # none listed is an answer too
                     x["dump"] = trade_rows.dump(s["name"], json.loads(s["spec"])["query"], s["total"], (minute(s["done_at"]), self._listings(db, s["n"])), [])
                 out.append(x)
             return {"job": job, "state": j["state"], "stopped": [self._say(s) for s in self._stops(db)], "searches": out}

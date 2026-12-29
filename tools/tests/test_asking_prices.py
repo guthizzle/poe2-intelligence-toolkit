@@ -8,6 +8,7 @@ import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import small_game  # noqa: E402
@@ -103,6 +104,15 @@ class Reports(Market):
         self.assertAlmostEqual(stick["times"], 5)
         self.assertEqual(market_report.base_values(["increased Attack Speed:99"]), [])
 
+    def test_every_tier_is_shown_also_one_without_a_listing(self):
+        with mock.patch.object(market_report, "_good", lambda pool, text: "Attack Speed" in text):
+            best, low = market_report.tier_values("Oak Stick", "maximum life")
+            speed, = market_report.tier_values("sticks", "Attack Speed")
+        self.assertEqual((best["id"], best["tier"], best["listings"], best["alone"]["second"], best["newest"]), ("Life1", 1, 0, None, None))
+        self.assertEqual((low["id"], low["tier"], low["listings"], low["newest"]), ("Life2", 2, 6, NEW))
+        self.assertEqual((low["alone"], low["beside"]), ({"listings": 3, "second": 2}, {"listings": 3, "second": 10}))   # beside a good attack speed it asks more
+        self.assertEqual((speed["alone"]["listings"], speed["beside"]["listings"], speed["sold"], speed["sold_middle"]), (3, 0, 1, 6))
+
     def test_every_modifier_of_a_source_has_its_affix_name_and_asks(self):
         small_game.db.game().execute("update modifier set affix = 'of Haste' where id = 'Taint1'")
         small_game.listings(self.folder, *(listing(NEW, f"taint{n}", f"{x} divine", "Oak Stick", f"{LIFE} | E:+1 to Level of all Sticks") for n, x in enumerate((20, 30, 40))),
@@ -114,6 +124,25 @@ class Reports(Market):
         self.assertEqual((bone["id"], bone["listings"], bone["on"]), ("Bone1", 0, None), "one nobody lists is still named")
         with self.assertRaises(asking.Unknown):
             market_report.source_values("luck")
+
+
+class Turnover(Market):
+    def looks(self, at: str, asks: dict[str, str], stats: str = "cheapest=1") -> list[str]:
+        return [listing(at, i, ask, "Oak Stick", LIFE, stats=stats) for i, ask in asks.items()]
+
+    def test_only_what_the_later_run_would_have_shown_can_be_gone(self):
+        import listings
+        early, late = ago(2), ago(1)
+        small_game.listings(self.folder, *self.looks(early, {"a": "1 divine", "b": "2 divine", "c": "3 divine", "d": "9 divine", "e": "1 divine"}), *self.looks(late, {"a": "1 divine", "c": "4 divine", "f": "5 divine"}),
+                            listing(late, "e", "8 divine", "Oak Stick", LIFE, search="another"))
+        found, = listings.get_listing_turnover("s1")
+        # b is gone; d asks more than the later run read, so nobody knows; e was seen elsewhere at another price
+        self.assertEqual((found["watched"], found["still_up"], found["gone"], found["gone_asks"], found["repriced"], found["new"], found["hours"]), (4, 3, 1, [2], 1, 1, 24))
+
+    def test_runs_with_other_price_limits_are_no_two_looks(self):
+        import listings
+        small_game.listings(self.folder, *self.looks(OLD, {"a": "1 divine"}), *self.looks(NEW, {"b": "5 divine"}, "cheapest=1 floor=3"))
+        self.assertEqual(listings.get_listing_turnover(), [])
 
 
 if __name__ == "__main__":

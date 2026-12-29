@@ -470,5 +470,41 @@ class Imported(Case):
         self.assertEqual([o["state"] for o in three["looks"]], ["listed", "gone"])
 
 
+
+ITEM = """Item Class: Helmets
+Rarity: Rare
+Made Up
+Ancestral Tiara
+--------
+Quality: +20% (augmented)
+Energy Shield: 300 (augmented)
+--------
+Item Level: 81
+--------
++100 to maximum Life
+18% increased Rarity of Items found
+--------
+Corrupted
+"""
+
+
+class ReadByAPerson(Case):
+    def test_a_copied_item_is_saved_with_its_modifiers_and_says_who_read_it(self):
+        file = self.dir / "item.txt"
+        file.write_text(ITEM, encoding="utf-8")
+        with mock.patch("sold.ids", return_value=set()):
+            for _ in range(2):   # read twice in the same minute, it is saved once
+                self.assertIn("read by a person", self.run_tool("seen", file, "14 divine"))
+            found, = listings.saved(None)
+        self.assertEqual((found["base"], found["ilvl"], found["div"], found["mods"]), ("Ancestral Tiara", "81", 14.0, f"{LIFE} | {RARITY}"))
+        self.assertEqual(listings.stats_of(found), {"quality": 20, "es": 300, "corrupted": 1})
+        self.assertEqual({r["source"] for r in listings.saved_rows()}, {"read by a person"})
+
+    def test_without_a_price_nothing_is_saved(self):
+        with self.assertRaisesRegex(ValueError, "isn't|is not|no price"):
+            listings.add_seen_listing(ITEM, "about 14")
+        self.assertEqual(listings.saved_rows(), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -66,6 +66,35 @@ def get_base_values(lines: list[str], days: int = 7) -> Answer:
     return _report(_do(lambda: market_report.base_values(lines, days)))
 
 
+def get_tier_values(base: str, line: str, days: int = 7) -> Answer:
+    import market_report
+    rows = _do(lambda: market_report.tier_values(base, line, days))
+    if not rows:
+        raise Problem("not_found", f"No modifier with {line!r} in its text on this kind of item, in the tables or on a saved listing.")
+    warnings = [warn("averages_are_context", ASKS)]
+    if bare := sum(not r["listings"] for r in rows):
+        warnings.append(warn("partial_data", f"{bare} of {len(rows)} tiers have no saved listing: nothing here prices those."))
+    return Answer({"rows": rows, "unit": "divine"}, _source(max((r["newest"] for r in rows if r["newest"]), default=None)), warnings, cut="rows")
+
+
+def get_listing_turnover(search: str) -> Answer:
+    import listings
+    rows = listings.get_listing_turnover(search)
+    if not rows:
+        raise Problem("not_found", f"No search with {search!r} in its id ran twice from the cheapest on.")
+    return Answer({"rows": rows[-MANY:], "unit": "divine"}, _source(max(r["to"] for r in rows)), [warn("averages_are_context", "Gone from the search: sold, taken down, moved or the seller away. Never call it sold.")],
+                  {"reason": f"the last {MANY} of {len(rows)} are shown", "next": None} if len(rows) > MANY else None, cut="rows")
+
+
+def get_own_listing_values(item: str = "") -> Answer:
+    import my_listings
+    rows = my_listings.get_own_listing_values(item)
+    if not rows:
+        raise Problem("not_found", "No such item in the last read of the owner's listings.")
+    at = my_listings.on_page()["read_at"]
+    return Answer({"rows": rows, "read_at": at, "unit": "divine"}, _source(at), [warn("averages_are_context", "The estimates rest on asks. These are facts to judge a price by, no advice to change one.")], cut="rows")
+
+
 def get_source_values(source: str, on: str = "", days: int = 7, limit: int = 40) -> Answer:
     import market_report
     rows = _do(lambda: market_report.source_values(source, days))
@@ -97,6 +126,14 @@ TOOLS = [
     Tool("get_modifier_values", "What each modifier on one base is worth, or each combination of `size` modifiers, the dearest first. " + COLUMNS,
          _schema(["base"], base=BASE, size={"type": "integer", "description": "Modifiers in a combination; 1 for each by itself.", "default": 1, "minimum": 1, "maximum": 4},
                  tiers={"type": "boolean", "description": "Each tier apart instead of a modifier's tiers together.", "default": False}, days=DAYS), get_modifier_values, ({"base": "Gold Amulet", "days": 60},)),
+    Tool("get_listing_turnover", "How many of the cheapest listings of a saved search were gone when the same search ran again, what those asked, and how many were repriced or new. Only from looks already saved.",
+         _schema(["search"], search={"type": "string", "description": "The search's id, or part of it."}), get_listing_turnover, ({"search": "dreaming"},)),
+    Tool("get_own_listing_values", "Every item the owner has for sale: its ask, hours at that price, our estimate with its range, what such an item sells for within a day, and what the owner's like ones sold for.",
+         _schema([], item={"type": "string", "description": "Part of an item's name or base; without it, every item (up to a minute).", "default": ""}), get_own_listing_values, ({"item": "Chiming Staff"},)),
+    Tool("get_tier_values", "What every tier of one modifier asks on a base or a kind of item, also the tiers no saved listing has and those only the Genesis Tree gives. `alone`: listings without another "
+         "good line; `beside`: with one; each with how many and the second cheapest ask.",
+         _schema(["base", "line"], base={"type": "string", "description": "The base's name or id, or a kind: rings, amulets, belts."}, line={"type": "string", "description": "Part of the modifier's text, such as increased Cast Speed."}, days=DAYS),
+         get_tier_values, ({"base": "Gold Ring", "line": "increased Cast Speed", "days": 60},)),
     Tool("get_source_values", "Every modifier that comes one way (the Genesis Tree, an essence, a bone, a bloodvial, corrupting, a rune), each tier with its affix name for a loot filter, on each kind of item, "
          "with what listings that have it ask, the dearest first. One that no saved listing has comes last.",
          _schema(["source"], source={"type": "string", "enum": ["breach", "essence", "desecrated", "blood", "corrupted", "unlocked"], "description": "breach: the Genesis Tree. unlocked: by a rune that lets items roll it."},

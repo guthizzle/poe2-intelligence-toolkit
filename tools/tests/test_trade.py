@@ -75,6 +75,20 @@ class Case(unittest.TestCase):
         self.store.carry_over([(self.time - ago, n, "earlier")])
 
 
+class NothingListed(Case):
+    def finish(self, found):
+        v = self.visit()
+        self.seen("data", "data", "data", "data", "search", "fetch")
+        self.store.visited(v["visit"], found)
+        return self.store.results(v["visit"])["searches"][0]
+
+    def test_a_search_that_finds_nothing_has_a_file_that_says_0(self):
+        self.assertRegex(self.finish({"total": 0, "listings": []})["dump"], r"^# a: 0 listed, 0 read at \S+Z")
+
+    def test_a_visit_that_failed_has_none(self):
+        self.assertNotIn("dump", self.finish(None))
+
+
 class Older(Case):
     def test_a_ledger_without_keys_gets_them_and_keeps_every_request(self):
         with closing(sqlite3.connect(self.store.path)) as con:

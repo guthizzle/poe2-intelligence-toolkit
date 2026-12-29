@@ -149,6 +149,25 @@ class MyListings(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.run_it("advise", *wrong, "--why", "x")
 
+    def test_every_item_for_sale_stands_beside_our_estimate_and_the_like_sales(self):
+        mods = ["+100 to maximum Life", "+30% to Fire Resistance", "+32% to Cold Resistance"]
+        item = lambda i, base, mods: {"id": i, "name": i, "base": base, "stats": "es=300", "mods": mods, "price": {"text": "40 chaos", "amount": 40.0, "unit": "chaos"}, "first": "2026-12-20T10:00Z",   # noqa: E731
+                                      "prices": [{"at": "2026-12-20T10:00Z", "text": "1 divine"}, {"at": "2026-12-22T04:00Z", "text": "40 chaos"}]}
+        ml.keep_page({"read_at": "2026-12-22T10:00Z", "items": [item("Gem", "Ruby", []), item("Hat", "Ancestral Tiara", mods)], "advice": {}, "sold": []})
+        before = ml.page_file().read_text(encoding="utf-8")
+        sale = {"base": "Ancestral Tiara", "name": "Old Hat", "mods": mods, "stats": {"es": 300.0}, "corrupted": False, "price": "3 divine", "time": "2026-12-21T08:00Z"}
+        said = {"price": {"divine": 5.0, "low": 4.0, "high": 6.0, "confidence": "HIGH"}, "sales": {"divine": 2.5}}
+        with mock.patch.object(ml.sold, "saved", lambda: [sale]), mock.patch("item_value.value", lambda item, features: said):
+            rows = {r["name"]: r for r in ml.get_own_listing_values()}
+            printed = self.run_it("values", "hat")
+        hat = rows["Hat"]
+        self.assertEqual((hat["ask"], hat["ask_div"], hat["hours_at_price"], hat["days_up"]), ("40 chaos", 2.0, 6, 2.0))
+        self.assertEqual((hat["estimate"], hat["within_a_day"], hat["like_sold"]), (5.0, 2.5, [{"div": 3.0, "at": "2026-12-21T08:00Z", "name": "Old Hat"}]))
+        self.assertEqual((rows["Gem"]["estimate"], bool(rows["Gem"]["not_priced"])), (None, True))
+        self.assertIn("3.00 on 2026-12-21", printed)
+        self.assertNotIn("Gem", printed)
+        self.assertEqual(ml.page_file().read_text(encoding="utf-8"), before)   # it changes nothing
+
     def test_a_number_names_the_same_item_in_item(self):
         self.save(doc("Still Up", price="1 divine"), doc("Not There", "unseen", "2 divine"))
         number = self.run_it("show").split()[0]
