@@ -131,6 +131,17 @@ class EveryTool(unittest.TestCase):
             self.assertFalse(toolkit.switched_off())
 
 
+class MissingFile(unittest.TestCase):
+    def test_a_file_the_command_names_is_said_to_be_missing_and_any_other_still_crashes(self):
+        gone = str(Path(tempfile.gettempdir()) / "no-such-build.xml")
+        with mock.patch.object(sys, "argv", ["tool", gone]), self.assertRaisesRegex(SystemExit, "there is no .*no-such-build.xml$"):
+            with toolkit.missing_file():
+                open(gone, encoding="utf-8")
+        with mock.patch.object(sys, "argv", ["tool"]), self.assertRaises(FileNotFoundError):
+            with toolkit.missing_file():
+                open(gone, encoding="utf-8")
+
+
 class Reading(unittest.TestCase):
     def test_files_are_read_together_in_their_order_and_a_missing_one_is_left_out(self):
         import paths
