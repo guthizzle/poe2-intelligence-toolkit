@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import copy
 import itertools
+import math
 import re
 import subprocess
 import sys
@@ -64,6 +65,7 @@ from pob_headless import Pob, PobError, level_in  # noqa: E402
 TOOLS = Path(__file__).resolve().parent
 NEED = {"rarity": 100, "chaos": 50, "recovery": 0, "life": 12000}   # life: the least effective life to aim for; the simple builds that passed have 13,000 to 16,500
 BUFFS = 4           # reserving gems added at most
+DEAR = 0.05         # of the score: a buff that does this much and lacks the Spirit is said
 BUFF_WORTH = 0.01   # of the score: less isn't worth a gem slot
 OTHER_CLASS = 0.05  # an ascendancy has to beat the lending build's own by this much of the score
 SOCKET_WORTH = 0.006  # of the score for each passive a jewel socket costs: a good notable path gives more
@@ -347,19 +349,21 @@ class Work:
         skills = self.plan["loadouts"][0]["skills"]
         have = {skill_of(g).lower() for g in skills}
         pool = [n for n in obtainable.allowed("skills") if is_buff(n) and n.lower() not in have and self.fits_weapon(n) and obtainable.gem_index()[n.lower()]["source"] == "gem"]
-        added = []
+        added, too_dear = [], ""
         while len(added) < BUFFS and pool:
             plans = [with_loadout(self.plan, skills=[*skills, {"gems": [n], "level": 20, "quality": 20, "full_dps": False}]) for n in pool]
             got = self.measure(plans)
             fits = [(self.score(m), n, p, m) for n, p, m in zip(pool, plans, got) if m and m["spirit_unreserved"] >= 0]
             best = max(fits, key=lambda r: r[0], default=None)
+            if (dear := max(((self.power(m), n, m) for n, m in zip(pool, got) if m and m["spirit_unreserved"] < 0), key=lambda r: r[0], default=None)) and dear[0] > self.power(self.now) + DEAR:
+                too_dear = f"{dear[1]} would add {math.expm1(dear[0] - self.power(self.now)):.0%} but lacks {-dear[2]['spirit_unreserved']:.0f} Spirit: python tools/spirit_setups.py <the file> --want \"{dear[1]}\" finds what can pay for it"
             if not best or best[0] < self.score(self.now) + BUFF_WORTH:
                 break
             _, n, self.plan, self.now = best
             skills = self.plan["loadouts"][0]["skills"]
             added.append(n)
             pool = [f[1] for f in fits if f[1] != n]
-        said = [f"dropped {', '.join(dropped)} for lack of Spirit"] * bool(dropped) + ["added " + ", ".join(added)] * bool(added)
+        said = [f"dropped {', '.join(dropped)} for lack of Spirit"] * bool(dropped) + ["added " + ", ".join(added)] * bool(added) + [too_dear] * bool(too_dear)
         return "; ".join(said) or "none worth its Spirit"
 
     def supports(self, share: float) -> str:
