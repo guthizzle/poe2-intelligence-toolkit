@@ -598,7 +598,7 @@ GIVEN_UP = 10       # % of damage lost that is worth saying
 def knobs(a: argparse.Namespace) -> dict:
     """What the command line says about the search itself, for tree_search.Search."""
     return {"reach": a.reach, "ehp_weight": a.ehp_weight, "seed": a.seed, "value": values(a.value), "also": values(a.also), "skills": values(a.skill), "allow": a.allow, "life_floor": a.life_floor,
-            "life_goal": a.life_goal, "extra_mana": a.extra_mana, "bolts": a.bolts, "free_res": a.free_res}
+            "life_goal": a.life_goal, "extra_mana": a.extra_mana, "extra_life": a.extra_life, "bolts": a.bolts, "free_res": a.free_res}
 
 
 def trees_of(path: Path, loadouts: list[str]) -> set[int]:
@@ -975,6 +975,7 @@ def search_options(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--life-floor", type=float, default=0.9, help="the least effective life to end with, as a share of today's (default 0.9)")
     ap.add_argument("--life-goal", type=float, default=0, metavar="N", help="effective life to aim for: worth much more until there than past it (a high --ehp-weight has no such end)")
     ap.add_argument("--extra-mana", type=float, default=0, metavar="N", help="mana a second it may count on that PoB doesn't show, such as a flask's (quick_build.py works it out)")
+    ap.add_argument("--extra-life", type=float, default=0, metavar="N", help="life a second it may count on that PoB doesn't show, such as a life flask's")
     ap.add_argument("--on", action="append", metavar="SETTING", help="also turn on this PoB setting, by its label; may repeat")
     ap.add_argument("--bolts", action="store_true", help="value extra crossbow bolts as if all hit one enemy; PoB counts one (T-0038 not run)")
     ap.add_argument("--value", action="append", metavar='"EFFECT=SCORE"', help="score for 1%% more of an effect PoB doesn't count, such as "

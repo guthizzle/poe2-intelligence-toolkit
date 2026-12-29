@@ -294,7 +294,7 @@ class Search:
     def __init__(self, workers: Workers, estimator, points: int | None = None, reach: int = 7, ehp_weight: float = 0.3,
                  shortlist: int = 40, keep: list[str] | None = None, from_nothing: bool = False, seed: int = 1, say=lambda line: None,
                  log=None, value: dict[str, float] | None = None, inside: set[int] | None = None,
-                 life_floor: float = LIFE_FLOOR, bolts: bool = False, life_goal: float = 0.0, extra_mana: float = 0.0,
+                 life_floor: float = LIFE_FLOOR, bolts: bool = False, life_goal: float = 0.0, extra_mana: float = 0.0, extra_life: float = 0.0,
                  ban: list[str] | None = None, free_sockets: bool = False, must: set[int] = frozenset(),
                  also: dict[str, float] | None = None, free_res: bool = False,
                  skills: dict[str, float] | None = None, allow: list[str] | None = None, aims: wishes.Aims | None = None,
@@ -310,14 +310,14 @@ class Search:
         allow: take passives with these words although PoB may count more than they do (see `_mirages`).
         life_goal: the effective life to aim for: until there each percent counts GOAL_WEIGHT more, past it no more than ehp_weight.
                    Without one, a percent less than the build has now costs LOSS_WEIGHT.
-        extra_mana: mana a second it may count on that PoB doesn't show, such as a flask's.
+        extra_mana, extra_life: mana and life a second it may count on that PoB doesn't show, such as a flask's.
         must: passives the tree has to hold, such as those of the stage before it.
         also: what 1% more of a number in ALSO is worth in points of score; those left out don't count.
         free_res: resistances may fall, for a campaign that doesn't cap them; what that costs in effective life still counts.
         ban: never take a passive whose name or text holds one of these.
         free_sockets: a jewel socket may go too, jewel and path, when its points are worth more elsewhere. One whose jewel has a radius stays.
         bolts: every bolt of a crossbow shot hits the same enemy. PoB counts one, so extra ones are valued here."""
-        self.life_floor, self.bolts, self.life_goal, self.extra_mana = life_floor, 0.0, life_goal, extra_mana
+        self.life_floor, self.bolts, self.life_goal, self.extra_mana, self.extra_life = life_floor, 0.0, life_goal, extra_mana, extra_life
         if bolts:
             self.bolts = max((c["projectiles"] for c in workers.casts() if c["crossbow"]), default=0.0)
             if not self.bolts:
@@ -582,7 +582,7 @@ class Search:
 
     def _bled(self, m: dict) -> float:
         """Life a second that skills cost beyond what comes back: Blood Magic turns a mana cost into this."""
-        return (m["life_cost_ps"] or max(0.0, self.bleeds if not m["mana"] else 0.0)) - m["life_regen"] - m["life_leech"]
+        return (m["life_cost_ps"] or max(0.0, self.bleeds if not m["mana"] else 0.0)) - m["life_regen"] - m["life_leech"] - self.extra_life
 
     def _dearer(self, m: dict) -> float:
         """How many times the build's own cost its skills cost with this tree, as far as PoB's main skill shows it."""

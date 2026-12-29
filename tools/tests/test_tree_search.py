@@ -247,6 +247,8 @@ class OnPob(unittest.TestCase):
         s = self.search()
         bled = {**s.base, "mana": 0, "life_cost_ps": s.base["life_regen"] + s.base["life_leech"] + 50}
         self.assertAlmostEqual(s.shortfall(bled, s.first)["life paid for skills"], 50 - max(0.0, s._bled(s.base)))
+        s.extra_life = 50     # a life flask that gives it back
+        self.assertAlmostEqual(s._bled(bled), 0.0)
 
     def test_an_old_attribute_choice_gives_way_to_the_new_one(self):
         s = self.search()

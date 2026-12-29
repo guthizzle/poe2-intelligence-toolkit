@@ -6,6 +6,7 @@
   python tools/quick_build.py search idea.xml -o "<build> - dev.xml"    10 to 11 minutes: gear, tree, ascendancy, supports, buffs, build check
   python tools/task.py finish build "<build> - dev.xml" ...
   python tools/quick_build.py files "<build> - dev.xml"                 the in-game file and the shopping list
+  python tools/quick_build.py beside "<build> - dev.xml" "<skill>" "<skill>"    a skill to clear maps with, beside the finished one
 
 DRAFT puts the skill into every saved endgame loadout (tools/skill_test.py), takes the best, and leaves the skill alone on the
 bar: other buttons, hand-typed modifiers and settings the build can't supply go. Every ascendancy is then tried with the same
@@ -26,15 +27,20 @@ build that do nothing here go, unless you name them with --keep "passive: ...", 
 It keeps resistances, rarity, chaos resistance, attributes and Spirit as tools/gear_search.py does, aims for 12,000 effective life,
 and asks of mana that pool and flask last a juiced boss fight. It adds the campaign rewards a character has by then, turns off
 settings nothing supplies any more, and ends with the build check. What that still reports is yours to fix or give a reason for.
+--extra-life flask counts the worn life flask against a skill that costs life; --corruptions keeps and tries corrupted lines; --budget says
+what the set may cost. Gear whose mana lasts the fight is left out when it costs 30% of the damage: a short fight ends before the pool does.
 It plans one loadout, not campaign stages. While it runs, the best build so far stands beside the output as "... - so far.xml", so a search
 that is stopped isn't lost.
+
+BESIDE leaves a finished build as it is and tries other skills in it: each on its weapon, or on the second weapon set when it needs another
+(its own, a saved build's, or a rare made up in PoB), with the supports that do most for it without costing the finished skill anything. It
+ranks them by how fast they clear a screen of packs. -o writes the build with one of them.
 
 Long searches on one machine take turns, because each uses every core. For several builds at once use a machine for each.
 """
 from __future__ import annotations
 
 import argparse
-import copy
 import itertools
 import math
 import re
@@ -50,10 +56,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aims  # noqa: E402
 import build_check  # noqa: E402
 import fight_average  # noqa: E402
+import fight_rows  # noqa: E402
 import gear_search  # noqa: E402
 import juice_boss  # noqa: E402
 import make_build  # noqa: E402
 import mana_fight  # noqa: E402
+import mana_fix  # noqa: E402
 import metrics  # noqa: E402
 import obtainable  # noqa: E402
 import skill_brief  # noqa: E402
@@ -71,12 +79,15 @@ OTHER_CLASS = 0.05  # an ascendancy has to beat the lending build's own by this 
 SOCKET_WORTH = 0.006  # of the score for each passive a jewel socket costs: a good notable path gives more
 SOCKETS = 5         # jewel sockets taken for a new class, the nearest ones
 ASCENDANCY = 8      # points
+NO_SETS = {key: [] for key in make_build.SETS.values()}   # another class's tree has no passives of one weapon set yet
 NOT_A_BUFF = re.compile("Meta|Travel|Invocation|Conditional|Trigger", re.I)
 # Minutes each long step gets, for a search of eight; the short ones take 5 to 20 seconds each.
 FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("supports", 0), ("buffs", 0), ("settings", 0))
 QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
 ROUND = (("gear", 1.3), ("new tree", 1.1), ("ascendancy", 0), ("supports", 0), ("settings", 0))   # again and again while it helps
 PLANNED = 8
+MANA_PRICE = 0.3    # of the damage: more than this isn't given up for gear whose mana lasts the fight
+KEPT = 0.005        # of the finished skill's damage: what a skill beside it may cost it
 HELPS = 0.04        # of the score a round must add to be worth another one
 
 
@@ -180,9 +191,10 @@ def with_rewards(plan: dict) -> dict:
 def without_tree(plan: dict) -> dict:
     """The plan with its passives' text typed in, so that any class can wear the same tree."""
     x, nodes = plan["loadouts"][0], make_build.tree_data()["nodes"]
-    lines = [s for i in x["passives"] if isinstance(i, int) and not nodes[i].get("ascendancyName") and not nodes[i].get("isQuestReward") for s in tree_path.stats(nodes[i]) if "to any Attribute" not in s]
+    mine = [*x["passives"], *x.get(make_build.SETS[x.get("active_weapon_set", 1)], [])]
+    lines = [s for i in mine if isinstance(i, int) and not nodes[i].get("ascendancyName") and not nodes[i].get("isQuestReward") for s in tree_path.stats(nodes[i]) if "to any Attribute" not in s]
     lines += [f"+{5 * len(v)} to {k.capitalize()}" for k, v in x["attributes"].items() if isinstance(v, list) and v]
-    return with_loadout(plan, passives=rewarded(x["passives"], level_in(x["name"])), attributes={}, jewels={}, custom={**x["custom"], "the tree": "\n".join(lines)},
+    return with_loadout(plan, passives=rewarded(x["passives"], level_in(x["name"])), **NO_SETS, attributes={}, jewels={}, custom={**x["custom"], skill_test.TREE: "\n".join(lines)},
                         skills=[g for g in x["skills"] if g.get("from") in (None, *x["items"])])
 
 
@@ -210,7 +222,8 @@ class Work:
     """One loadout under way: its plan, its numbers, and a PoB for each core while nothing else uses them."""
 
     def __init__(self, folder: Path, plan: dict, minutes: float = 6, want: aims.Aims | None = None,
-                 boss: str = "full-juice-city", best_rolls: bool = False, two_rings: bool = False, from_worn: bool = False):
+                 boss: str = "full-juice-city", best_rolls: bool = False, two_rings: bool = False, from_worn: bool = False, gear_words: tuple = ()):
+        self.gear_words = [str(w) for w in gear_words]   # said to gear_search.py or gear_tune.py as they are
         self.two_rings, self.from_worn, self.aims = two_rings, from_worn, want or aims.Aims()
         self.boss, self.best_rolls = boss, best_rolls
         self.folder, self.plan, self.minutes = folder, plan, minutes
@@ -450,18 +463,26 @@ class Work:
             self.settled = False
         return done.stdout
 
+    def life_words(self) -> list[str]:
+        """The life a second the caller counts on, for the searches this one runs."""
+        return ["--extra-life", f"{mana_fix.EXTRA['life']:.0f}"] if mana_fix.EXTRA["life"] else []
+
     def gear(self, share: float) -> str:
         self.geared = True
         if self.from_worn:
             said = self.tool("gear_tune.py", "IN", "-o", "OUT", "--life", self.need["life"], "--rarity", self.need["rarity"], "--boss", self.boss, "--runes", "--bases",
-                             *["--best-rolls"] * self.best_rolls, *self.aims.words(), minutes=share * self.minutes / PLANNED)
+                             *["--best-rolls"] * self.best_rolls, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
             return re.search(r"(\d+ changes|Nothing better found)", said)[1]
-        said = self.tool("gear_search.py", "IN", "-o", "OUT", "--life", self.need["life"], "--mana", self.mana, "--no-corrupted", "--boss", self.boss, *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *self.aims.words(), minutes=share * self.minutes / PLANNED)
+        said = self.tool("gear_search.py", "IN", "-o", "OUT", "--life", self.need["life"], "--mana", self.mana, *["--no-corrupted"] * ("--corruptions" not in self.gear_words), "--boss", self.boss,
+                         *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
         return re.search(r"([\d,]+ tries)", said)[1]
 
     def optimise(self, *more, minutes: float) -> str:
+        x, nodes = self.plan["loadouts"][0], make_build.tree_data()["nodes"]
+        if x["items"].get("Weapon 2") and any(i == skill_test.GIANT or isinstance(i, int) and nodes[i].get("name") == skill_test.GIANT for i in x["passives"]):
+            more = (*more, "--keep", f"passive: {skill_test.GIANT}")   # without it the second weapon falls, and with it the build
         said = self.tool("tree_weights.py", "optimise", "IN", "--write", "OUT", "--no-log", "--ehp-weight", "0.1", "--life-goal", self.need["life"],
-                         "--extra-mana", f"{mana_fight.spare(self.now, self.need['fight']):.0f}", "--points", self.points(), *more,
+                         "--extra-mana", f"{mana_fight.spare(self.now, self.need['fight']):.0f}", "--points", self.points(), *self.life_words(), *more,
                          *self.aims.words(), minutes=minutes, patient=True)
         self.notes = [line for line in said.splitlines() if line.startswith(("given back, and PoB", "NOT FINISHED"))]
         return re.search(r"(\d+) trees measured", said)[1] + " trees"
@@ -570,6 +591,7 @@ def classes(w: Work, only: str | None = None) -> list[tuple[float, str, str, lis
 def change_class(plan: dict, cls: str, asc: str, passives: list[int]) -> dict:
     """The plan for another class: its ascendancy, and the lending build's plain jewels in the nearest sockets. The tree comes later."""
     nodes, x = make_build.tree_data()["nodes"], plan["loadouts"][0]
+    givers = [None, *x["items"], *(nodes[i]["name"] for i in passives)]
     main, start, _, _ = make_build.graphs(nodes, cls, asc)
     far, edge = {start: 0}, [start]
     for u in edge:
@@ -580,8 +602,20 @@ def change_class(plan: dict, cls: str, asc: str, passives: list[int]) -> dict:
     sockets = [i for i in edge if nodes[i].get("isJewelSocket")]
     jewels = [j for j in x["jewels"].values() if "Radius" not in (j if isinstance(j, str) else "")][:SOCKETS]
     placed = dict(zip(map(str, sockets), jewels))
-    return {**with_loadout(plan, passives=[*rewarded(x["passives"], level_in(x["name"])), *passives, *map(int, placed)], attributes={}, jewels=placed,
-                           skills=[g for g in x["skills"] if g.get("from") in (None, *x["items"])]), "class": cls, "ascendancy": asc}
+    return {**with_loadout(plan, passives=[*rewarded(x["passives"], level_in(x["name"])), *passives, *map(int, placed)], **NO_SETS, attributes={}, jewels=placed,
+                           skills=[g for g in x["skills"] if g.get("from") in givers]), "class": cls, "ascendancy": asc}
+
+
+def in_hand(plan: dict) -> list[dict]:
+    """The ways a plan whose tree is new can go on holding its weapons: as it is, or, when the passive that held the pair stayed behind, without
+    the second weapon, and for a two-handed one also with the way to Giant's Blood."""
+    x, nodes = plan["loadouts"][0], make_build.tree_data()["nodes"]
+    one, two = (skill_test.weapon_kind(x["items"].get(s)) for s in ("Weapon 1", "Weapon 2"))
+    words = next((words for first, second, words in build_check.HANDS if first.search(one) and second.search(two)), None) if two else None
+    big = one in skill_test.TWO_HANDS and "Two Hand" in one
+    if not words or big and skill_test.two_in_one_hand(x) or any(words.search(s) for i in x["passives"] if isinstance(i, int) for s in tree_path.stats(nodes[i])):
+        return [plan]
+    return [*[with_loadout(plan, passives=[*x["passives"], skill_test.GIANT])] * big, skill_test.wear(plan, [{"slot": "Weapon 2", "raw": ""}])]
 
 
 def parts(w: Work) -> list[tuple[int, dict]]:
@@ -617,36 +651,44 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
         raise CantBuild(f"{a.skill}: {bad[1]}")
     if why := skill_test.alone(a.skill, a.inside):
         raise CantBuild(why)
+    giver = skill_test.giver_of(a.skill)
+    giver = giver if giver and giver[1] else None
+    if giver and a.ascendancy and a.ascendancy.lower() != giver[1].lower():
+        raise CantBuild(f"only {giver[1]} has {a.skill}, from {giver[0]}")
     lend = skill_test.donors
     if a.without:
         skill_test.donors = lambda: [d for d in lend() if a.without.lower() not in str(d[0]).lower()]
     try:
-        deep, _ = skill_test.run(SimpleNamespace(skill=a.skill, inside=a.inside, donor=a.donor, loadout=a.loadout, at=0, uniques=True, level=20, quality=20, lineage=False, long=False), folder)
+        deep, _ = skill_test.run(SimpleNamespace(skill=a.skill, inside=a.inside, donor=a.donor, loadout=a.loadout, at=0, uniques=True, level=20, quality=20, stages=a.stages, lineage=False, long=False), folder)
     finally:
         skill_test.donors = lend
     if not deep:
         raise CantBuild(f"no saved endgame build could take {a.skill}: give --donor and --loadout, or start with tools/make_build.py")
     d = deep[0]
-    plan = copy.deepcopy(d.plan)
+    plan = d.wearing()
     x = plan["loadouts"][0]
-    for c in (c for u in d.worn for c in u["change"]):
-        x["items"].pop(c["slot"], None)
-        if c["raw"]:
-            x["items"][c["slot"]] = c["raw"]
-    x["name"] = f"Endgame (lvl {level_in(x['name'])})"
+    x["name"], hands = f"Endgame (lvl {level_in(x['name'])})", ""
+    if giver and skill_test.TREE in x["custom"]:   # another ascendancy's build lent only its gear
+        ids = {n["name"]: i for i, n in make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("ascendancyName") == giver[1]}
+        plan = in_hand(change_class(plan, plan["class"], giver[1], routes(make_build.tree_data()["nodes"], giver[1])[ids[giver[0]]]))[0]
     w = Work(folder, with_rewards(bare(plan)))
     try:
         w.drop_buffs()
         settled = w.settings(0)
-        ranked = classes(w, a.ascendancy)
+        ranked = [] if giver else classes(w, a.ascendancy)   # only one ascendancy grants it
         own = next((r for r in ranked if r[2] == w.plan["ascendancy"]), None)
         pick = next((r for r in ranked if r[2].lower() == a.ascendancy.lower()), None) if a.ascendancy else ranked[0] if ranked else None
-        if a.ascendancy and not pick:
+        if a.ascendancy and not pick and not giver:
             raise CantBuild(f"no ascendancy {a.ascendancy!r}; there are {', '.join(sorted(r[2] for r in ranked))}")
         lent = w.plan["ascendancy"] or w.plan["class"]
         if pick and pick[2] != w.plan["ascendancy"] and (a.ascendancy or not own or pick[0] > own[0] + OTHER_CLASS):
-            plan = change_class(w.plan, *pick[1:4])
-            w.plan, w.now = plan, w.measure([plan])[0] or w.fail(plan)
+            ways = in_hand(change_class(w.plan, *pick[1:4]))
+            m, plan = max(((power(m), -i), m, p) for i, (m, p) in enumerate(zip(w.measure(ways), ways)))[1:]
+            w.plan, w.now = plan, m or w.fail(plan)
+            if len(ways) > 1:
+                hands = "Giant's Blood is on the new tree, to hold both weapons" if skill_test.two_in_one_hand(plan["loadouts"][0]) else "one two-handed weapon: the way to Giant's Blood isn't worth the second"
+            elif not plan["loadouts"][0]["items"].get("Weapon 2") and x["items"].get("Weapon 2"):
+                hands = "the other hand is empty: the passive that let the lending build hold something there isn't on the new tree"
         found, second, hidden = parts(w), two_weapons(w), skill_brief.unread_lines(w.crew.pobs[0], w.skill)
         make_build.make(w.plan, a.out)
     finally:
@@ -656,12 +698,16 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     w.say("draft")
     if settled != "all supplied":
         print(f"{settled[0].upper()}{settled[1:]}")
-    print("\nAscendancies on the same gear and passives (damage, effective life):")
+    if d.hands or hands:
+        print(f"Weapons: {'; '.join(t for t in (d.hands, hands) if t)}")
+    print("\nAscendancies on the same gear and passives (damage, effective life):" if ranked else f"\n{giver[1]} only: {giver[0]} grants {a.skill}")
     for r in ranked[:6]:
         print(f"- {r[2]}: {r[4]['dps']:,.0f}, {r[4]['ehp']:,.0f} with {', '.join(nodes[i]['name'] for i in r[3] if nodes[i].get('isNotable'))}" + (" (taken)" if r[2] == w.plan["ascendancy"] else ""))
     if len(found) > 1:
         print(f"\n{a.skill} has {len(found)} forms. Now it counts the first only. One that really hits as well goes in with: \"also: {a.skill}, form <n>\"")
         print("\n".join(f"- form {k}: {m['dps']:,.0f}" for k, m in found))
+    if why := skill_test.staged(a.skill, a.stages):
+        print(f"\n{why}")
     if second:
         print("\n" + second)
     if d.waiting:
@@ -720,6 +766,26 @@ def wanted(a: argparse.Namespace, plan: dict, folder: Path) -> tuple[aims.Aims, 
     return want, want.slots(items)
 
 
+def flask_life(items: dict[str, str], seconds: float) -> float:
+    """Life a second over a fight this long from the life flask worn, pressed as often as it is full enough: PoB counts none. 0 without a flask."""
+    table = (mana_fix.POB / "src/Data/Bases/flask.lua").read_text(encoding="utf-8")
+    rows = re.findall(r'name = "([^"]+ Life Flask)".*?flask = \{ life = (\d+), duration = ([\d.]+), chargesUsed = (\d+), chargesMax = (\d+)', table, re.S)
+    for slot, raw in items.items():
+        for name, life, lasts, used, most in rows if slot.startswith("Flask") else ():
+            if name in raw:
+                return min(float(life) / float(lasts), int(most) // int(used) * float(life) / max(seconds, float(lasts)))
+    return 0.0
+
+
+def checked(build: Path, boss: str) -> dict:
+    """The build check, which counts no life the caller only said: a build has to live without a flask, or name its reason."""
+    said, mana_fix.EXTRA["life"] = mana_fix.EXTRA["life"], 0.0
+    try:
+        return build_check.check(build, preset=boss)
+    finally:
+        mana_fix.EXTRA["life"] = said
+
+
 def weaker(before: float, after: float) -> str:
     """The warning for a search that ended with less damage than the build it was given, or ''."""
     if after >= 0.97 * before:
@@ -741,7 +807,14 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         raise CantBuild(f"1.0 doesn't have {'; '.join(gone)}, and the search would keep it. Put something else there first")
     if not a.two_rings:
         one_ring(plan["loadouts"][0], stay)
-    w = Work(folder, with_rewards(plan), a.minutes, want, a.boss, a.best_rolls, a.two_rings, a.from_worn)
+    words = [*(("--corruptions", a.corruptions) if a.corruptions else ()), *(("--budget", a.budget) if a.budget and not a.from_worn else ())]
+    w = Work(folder, with_rewards(plan), a.minutes, want, a.boss, a.best_rolls, a.two_rings, a.from_worn, words)
+    if a.extra_life:
+        fight = min(fight_rows.setting("longest"), max(fight_rows.setting("short_fight"), w.need["fight"]["work"] / w.now["dps"]))
+        mana_fix.EXTRA["life"] = flask_life(plan["loadouts"][0]["items"], fight) if a.extra_life == "flask" else float(a.extra_life)
+        if not mana_fix.EXTRA["life"]:
+            raise CantBuild("--extra-life flask: this loadout wears no life flask")
+        print(f"Counting on {mana_fix.EXTRA['life']:,.0f} life a second that PoB doesn't show" + (f": the life flask, pressed whenever it can be over a fight of {fight:.0f} s" if a.extra_life == "flask" else "") + ". The final check doesn't.")
     w.need["recovery"] = max(0.0, gear_search.RECOVERY * gear_search.recovery(w.now))
     w.say("start")
     began_at, first = w.now["dps"], w.now
@@ -769,16 +842,22 @@ def search(a: argparse.Namespace, folder: Path) -> int:
                   f"Go on from the best one: python tools/quick_build.py search \"{a.out}\" -o \"<build> - dev.xml\"")
             return 0
         for w.mana in ("careful", "endless"):
-            if not any(f["id"].partition("@")[0].partition(":")[0] == "mana" and f["level"] == "fail" for f in build_check.check(a.out, preset=a.boss)["findings"]):
+            if not any(f["id"].partition("@")[0].partition(":")[0] == "mana" and f["level"] == "fail" for f in checked(a.out, a.boss)["findings"]):
                 break
             print(f"The boss fight runs out of mana, so the gear is searched again, more careful with it ({w.mana}).", flush=True)
+            before = w.plan, w.now
             w.look()
             w.steps((("gear", 1.0),))
+            if w.now["dps"] < (1 - MANA_PRICE) * before[1]["dps"]:
+                print(f"Mana that lasts would cost {1 - w.now['dps'] / before[1]['dps']:.0%} of the damage, so the build stays as it was: close the gap with python tools/mana_fight.py and your own idea "
+                      "(a cost support, a mana flask, fewer casts), or see what the average over the fight says with --average sim", flush=True)
+                w.plan, w.now = before
+                break
             a.out.unlink()
             make_build.make(w.plan, a.out)
     finally:
         w.rest()
-    r = build_check.check(a.out, preset=a.boss)
+    r = checked(a.out, a.boss)
     print()
     build_check.show(r, False)
     metrics.quality(dps_against_start=round(w.now["dps"] / began_at, 3) if began_at else 0, check_failures=sum(f["level"] == "fail" for f in r["findings"]))
@@ -789,6 +868,103 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         print(f"{s['new']} would do {s['dps_pct']:+.0f}% if the build met its condition")
     print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes. Rares are {'best' if a.best_rolls else 'middle'} rolls of their top tiers.\n"
           "Fix what the check says above, or give its reason when you run tools/task.py finish build. Then: python tools/quick_build.py files")
+    return 0
+
+
+# --- a second skill beside a finished one ---------------------------------------------
+def armed_beside(crew: skill_test.Crew, plan: dict, skill: str, file: Path) -> tuple[dict, int, str]:
+    """(the plan with a weapon this skill can use, the weapon set it goes on, 0 for both; what was put there). The gear of the finished skill stays."""
+    kinds, x = skill_test.weapons_for(skill), plan["loadouts"][0]
+    if (obtainable.gem_index().get(skill.lower()) or {}).get("gem_type") == "Minion" or not kinds or skill_test.weapon_kind(x["items"].get("Weapon 1")) in kinds:
+        return plan, 0, ""
+    if skill_test.weapon_kind(x["items"].get("Weapon 1 Swap")) in kinds:
+        return plan, 2, "on the second weapon set it has"
+    level = level_in(x["name"]) or skill_test.ENDGAME
+    change, said = next(iter(skill_test.lent_weapons(skill_test.saved_plans(0 if level >= skill_test.ENDGAME else level), kinds).values()), None), "from a saved build"
+    if not change:
+        alone = with_loadout(plan, skills=[{"gems": [skill], "level": 20, "quality": 20, "full_dps": True}])
+        raw = next((r for k in kinds if (r := skill_test.made_weapon(crew, alone, file, k))), "")
+        change, said = [{"slot": "Weapon 1", "raw": raw}, {"slot": "Weapon 2", "raw": ""}], "a rare made up in PoB"
+    if not change[0]["raw"]:
+        raise CantBuild(f"{skill} needs a {' or '.join(kinds)}, and none could be put on the second weapon set")
+    return (skill_test.wear(plan, [{"slot": f"{c['slot']} Swap", "raw": c["raw"]} for c in change]), 2,
+            f"on the second weapon set, with a {skill_test.weapon_kind(change[0]['raw'])} {said}")
+
+
+def beside(a: argparse.Namespace, folder: Path) -> int:
+    """Skills tried beside a finished build's own, such as one to clear maps with: its supports searched, on its weapon or the second set."""
+    import pack_clear
+    if a.out and (a.out.exists() or len(a.skills) > 1):
+        raise CantBuild(f"{a.out} exists already" if a.out.exists() else "-o takes one skill: compare several first, then write the best")
+    plan = make_build.plan_of(a.build, a.loadout)
+    if len(plan["loadouts"]) > 1:
+        raise CantBuild(f"name the loadout with --loadout: {', '.join(x['name'] for x in plan['loadouts'])}")
+    for skill in a.skills:
+        if bad := obtainable.check_gem(skill) or ("", skill_test.alone(skill, None)):
+            if bad[1]:
+                raise CantBuild(f"{skill}: {bad[1]}")
+    title, rows, crew = plan["loadouts"][0]["name"], [], skill_test.Crew()
+    level = level_in(title) or skill_test.ENDGAME
+    try:
+        for skill in dict.fromkeys(a.skills):
+            with_weapon, hand, said = armed_beside(crew, plan, skill, folder / "weapon.xml")
+            have = with_weapon["loadouts"][0]["skills"]
+            goal = aims.Aims(goal=a.goal.replace("SKILL", skill))
+
+            def linked(picks: list[str], form: int = 0) -> dict:
+                return with_loadout(with_weapon, skills=[*have, {"gems": [skill, *picks], "level": skill_test.gem_level_at(skill, level) if level < skill_test.ENDGAME else 20, "quality": 20 if level >= 65 else 0, "full_dps": False,
+                                                                 **({"weapon_set": hand} if hand else {}), **({"stat_set": form} if form else {})}])
+
+            def opened(pob: Pob, file: Path) -> dict:
+                pob.load(file)
+                info = pob.loadout(title)
+                pob.watch(goal.skills)
+                return {**pob.eval(), "info": info}
+            f = folder / f"{uuid.uuid4().hex}.xml"
+            make_build.make(linked([]), f)
+            first = opened(crew.pobs[0], f)
+            better = skill_test.stronger_set(crew.pobs[0], skill)   # an explosion or a second slam may be most of it
+            form = better["set"] if better else 0
+            if form:
+                make_build.make(linked([], form), f)
+                first = opened(crew.pobs[0], f)
+            at = next(g["index"] for g in reversed(crew.pobs[0].describe()["groups"]) if g["gems"] and g["gems"][0]["name"] == skill and not g.get("source"))
+            boss = first["dps"]
+
+            def seen(m: dict) -> dict:   # the finished skill, and the Spirit it lives on, must stay as they are
+                return {**m, "dps": goal.value(m) if m["dps"] >= (1 - KEPT) * boss and m["spirit_unreserved"] >= min(0, first["spirit_unreserved"]) else 0.0}
+            pobs = crew.pobs
+            crew.pobs = [Twins(p, [at], seen) for p in pobs]
+            d = SimpleNamespace(tries=0, waiting=[], open=lambda pob: seen(opened(pob, f)))
+            try:
+                picks = skill_test.find_supports(crew, d, skill, False)
+            finally:
+                crew.pobs = pobs
+            done = linked(picks, form)
+            f = folder / f"{uuid.uuid4().hex}.xml"
+            make_build.make(done, f)
+            m = opened(crew.pobs[0], f)
+            try:
+                clear = pack_clear.measure(crew.pobs[0], m["info"], skill)
+            except (ValueError, KeyError, PobError) as e:
+                clear = {"why": str(e)}
+            rows.append((skill, m, picks, clear, "; ".join(t for t in (said, f"its {better['part']} damage" if better else "") if t), done, boss, d.waiting))
+    finally:
+        crew.close()
+    rows.sort(key=lambda r: -(r[3].get("packs_ps") or 0))
+    print(f"Beside {plan['loadouts'][0]['skills'][0]['gems'][0]['name']} in {title}, whose gear, tree and supports stay:\n")
+    for skill, m, picks, clear, said, _, boss, waiting in rows:
+        own = m["skills"].get(skill) or {}
+        print(f"- {skill}{f' ({said})' if said else ''}: {own.get('hit_dps', 0) + own.get('dot_dps', 0):,.0f} DPS" + (f", radius {own['radius']:g} m" if own.get("radius") else "")
+              + (f", {clear['packs_ps']:.2f} packs a second, a screen busy {clear['busy']:.1f} s and dead after {clear['seconds']:.1f} s" if "packs_ps" in clear else f"; its clear couldn't be played: {clear['why']}"))
+        short = gear_search.lacks(m, {"rarity": 0, "chaos": -99, "recovery": -1e9})
+        print(f"  supports: {', '.join(picks) or 'none helped'}; the finished skill {m['dps'] / boss - 1 if boss else 0:+.1%}" + (f"; short of {', '.join(short)}" if short else ""))
+        for s in waiting[:2]:
+            print(f"  {s['new']} would do {s['dps_pct']:+.0f}% if the build met its condition")
+    print("\nThe screen of packs is the toolkit's own and the same for all (tools/pack_clear.py): compare with it, don't quote its seconds. Passives of the second weapon set weren't searched.")
+    if a.out:
+        make_build.make(rows[0][5], a.out)
+        print(f"Wrote {a.out}")
     return 0
 
 
@@ -824,6 +1000,7 @@ def main() -> int:
     p.add_argument("--donor", type=Path, help="start from this build")
     p.add_argument("--loadout", help="the donor's loadout")
     p.add_argument("--inside", metavar="META", help="the gem the skill sits in, such as \"Ancestral Warrior Totem\"")
+    p.add_argument("--stages", type=int, default=0, help="how many stages of the skill count, such as 3 for Worldcutter")
     p.add_argument("--without", metavar="TEXT", help="don't start from builds with this in their path")
     p = sub.add_parser("search")
     p.add_argument("build", type=Path)
@@ -837,8 +1014,17 @@ def main() -> int:
     p.add_argument("--from-worn", action="store_true", help="improve the gear it wears one modifier at a time (tools/gear_tune.py) and don't search a new set")
     p.add_argument("--boss", default="full-juice-city", choices=sorted(set(juice_boss.PRESETS) - {"no-juice"}), help="the boss the mana must last and the check judges against; the hardest is giga-juice")
     fight_average.option(p)
+    p.add_argument("--extra-life", metavar="N|flask", help="life a second it may count on that PoB doesn't show, against what Blood Magic or Berserk drains: a number, or flask for the life flask worn, pressed")
+    p.add_argument("--corruptions", choices=("worn", "all"), help="corrupted lines too: other enchantments on what is corrupted now, or a first corruption on everything. Without it corrupted rares are replaced")
+    p.add_argument("--budget", type=float, metavar="DIVINES", help="what the whole set may cost (tools/gear_search.py)")
     p.add_argument("--two-rings", action="store_true", help="search both rings, for a budget or league start build; without it one ring is copied with Kalandra's Touch")
     p.add_argument("--best-rolls", action="store_true", help="rares at the top of their range, to compare builds at their very best")
+    p = sub.add_parser("beside", help="a second skill for a finished build, such as one to clear maps with")
+    p.add_argument("build", type=Path)
+    p.add_argument("skills", nargs="+", metavar="skill")
+    p.add_argument("--loadout")
+    p.add_argument("-o", "--out", type=Path, help="write the build with this skill in it (one skill)")
+    p.add_argument("--goal", default="([SKILL].hit_dps + [SKILL].dot_dps) * max([SKILL].radius, 1)", help="what its supports are picked for; SKILL is the skill's name (default: damage times radius)")
     p = sub.add_parser("files")
     p.add_argument("build", type=Path)
     p.add_argument("--loadout")
@@ -852,7 +1038,7 @@ def main() -> int:
         toolkit.turn(f"quick_build.py {a.cmd} {getattr(a, 'skill', None) or a.build.name}")
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            return {"draft": draft, "search": search, "files": files}[a.cmd](a, Path(tmp))
+            return {"draft": draft, "search": search, "beside": beside, "files": files}[a.cmd](a, Path(tmp))
     except (CantBuild, BadFormula, make_build.BadPlan, PobError, OSError, ValueError) as e:
         print(e, file=sys.stderr)
         return 1
