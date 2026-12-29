@@ -5,19 +5,24 @@ built-in item quality, items worn twice.
   python tools/tests/test_wrong_answers.py
 """
 import argparse
+import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import affix_check  # noqa: E402
+import build_feel  # noqa: E402
 import gem_catalogue as gems  # noqa: E402
 import item_catalogue_build as items  # noqa: E402
 import mods  # noqa: E402
+import obtainable  # noqa: E402
 import shopping_list  # noqa: E402
+import support_check  # noqa: E402
 
 
 def mod(text, side="suffix", ilvl=1):
@@ -163,6 +168,38 @@ class Gallery(unittest.TestCase):
             for kept in (Path(tmp) / "build-views").iterdir():
                 kept.write_bytes(b"cut short")
             self.assertEqual((both(), asked.call_count), (again, 5))
+
+
+class Names(unittest.TestCase):
+    def test_a_name_without_a_build_file(self):
+        self.assertEqual([(k, lv) for k, _, lv, _ in obtainable.check_name("comet")], [("gem", "OK")])
+        gone = next(r["name"] for r in obtainable.gem_rows() if obtainable.gem_gone(r))
+        self.assertIn("FAIL", [lv for _, _, lv, _ in obtainable.check_name(gone)])
+        self.assertEqual(obtainable.check_name("No Such Thing"), [])
+        r = subprocess.run([sys.executable, str(Path(obtainable.__file__)), "Comett"], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((r.returncode, "Close: Comet" in r.stdout, "Traceback" in r.stderr), (1, True, False), r.stdout + r.stderr)
+
+    def test_notables_only_one_ascendancy_can_have(self):
+        plain, oracle = set(obtainable.allowed("notables")), set(obtainable.allowed("notables", ascendancy="Oracle"))
+        self.assertNotIn("Hidden Forms", plain)
+        self.assertIn("Hidden Forms", oracle)
+        self.assertEqual(plain - oracle, set())
+        self.assertIn("Thaumaturgic Generator", plain)
+        with self.assertRaises(ValueError):
+            obtainable.allowed("notables", ascendancy="Orcle")
+
+
+class Gems(unittest.TestCase):
+    def test_a_support_that_ignores_what_the_minions_do(self):
+        support = {"excludeSkillTypes": ["Attack"], "ignoreMinionTypes": True}
+        skill = {"skillTypes": {"Minion"}, "minionSkillTypes": {"Attack"}}
+        self.assertTrue(support_check.can_support(support, skill))
+        self.assertFalse(support_check.can_support({**support, "ignoreMinionTypes": None}, skill))
+        self.assertTrue(support_check.types("ignoreMinionTypes = true,").get("ignoreMinionTypes"))
+
+    def test_a_ticked_explosion_without_a_name_counts_for_full_dps(self):
+        group = ET.fromstring('<Skill enabled="true" includeInFullDPS="true"><Gem enabled="true" nameSpec="" skillId="ExplodeShadowIllusionPlayer"/></Skill>')
+        self.assertEqual(build_feel.full_dps(group, build_feel.gem_table()), (True, ["Explode Shadow Illusion"]))
 
 
 if __name__ == "__main__":

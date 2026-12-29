@@ -3,10 +3,13 @@
 
   python tools/tests/test_patch_effects.py
 """
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -65,6 +68,21 @@ class Missing(unittest.TestCase):
     def test_a_table_this_copy_lacks_has_no_rows(self):
         self.assertEqual(pe.rows(ROOT / "data" / "not-here.jsonl"), [])
         self.assertIn("Explosive Shot", pe.known())  # and the names from the other tables still come
+
+    def test_it_says_which_table_is_missing_and_how_to_fetch_it(self):
+        with tempfile.TemporaryDirectory() as t:
+            notes = Path(t) / "notes.txt"
+            notes.write_text("- Comet is changed", encoding="utf-8")
+            said = io.StringIO()
+            pe.known.cache_clear()
+            pe.finder.cache_clear()
+            self.addCleanup(pe.known.cache_clear)
+            self.addCleanup(pe.finder.cache_clear)
+            with mock.patch.object(pe, "ROOT", Path(t)), mock.patch.object(pe, "pages", dict), mock.patch.object(pe, "described", lambda text: []), \
+                    mock.patch.object(sys, "argv", ["patch_effects.py", str(notes), "--builds", "none"]), contextlib.redirect_stdout(said):
+                self.assertEqual(pe.main(), 0)
+        self.assertIn("NOT COMPLETE", said.getvalue())
+        self.assertRegex(said.getvalue(), r"tools/get\.py items uniques gems")
 
 
 if __name__ == "__main__":

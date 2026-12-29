@@ -7,6 +7,7 @@ import random
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -55,6 +56,7 @@ class Page(unittest.TestCase):
     PICK = {"stage": 2, "craft": "oak--magic", "base": "Oak Stick", "want": ["+1 to Level", "5 Fire"], "start_rarity": "magic", "start_cost": 1.0, "start_seen": "2026-05-02T10:00Z", "item_level": 82, "spent": 2.0, "spent_bad": 4.0, "loses": 0.2,
             "proof": "market", "sure": 9.0, "value": 3.0}
 
+    @mock.patch.object(mr.prices, "Book", lambda: mock.Mock(rate=lambda unit: 0.02))   # a copy without saved prices has no rate
     def test_what_the_app_reads(self):
         route = {"id": "r", "at": "2026-05-03T10:00:00Z", "mirror": 100.0, "tries": 5, "picks": [self.PICK], "outlook": [WAY | {"middle": 20, "high": mr.DAYS + 1}, WAY | {"share": 0.7, "middle": mr.DAYS + 1, "high": mr.DAYS + 1}]}
         tips = [{"stage": 1, "note": "", "text": "A gem is {Gem}, a rune {Rune}."}, {"stage": 0, "note": "Gold", "text": "Buy it."}]

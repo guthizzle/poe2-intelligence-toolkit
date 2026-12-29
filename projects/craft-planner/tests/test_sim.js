@@ -23,7 +23,7 @@ const at = (l, text) => l.find(x => x.text.includes(text))?.p || 0;
   assert.match(S.why(P, item("Phys1"), { use: "Greater Essence of Haste" }), /works on a magic item/); assert.match(S.why(P, x, { use: "Exalted Orb", omens: ["Omen of Whittling"] }), /does nothing/);
   pass("Whittling takes the lowest line that isn't locked, and the odds follow the weights, the floor and what is already there"); }
 { const x = item("Phys1", "Fire1", "Acc1", "Dex1", "Int1", ["Skill1", { locked: true }]), a = { use: "Perfect Essence of Haste", omens: ["Omen of Dextral Crystallisation"] };
-  assert.deepEqual(S.odds(P, x, a).gone.map(([m]) => m.id).sort(), ["Dex1", "Int1"]); const y = S.use(P, x, a).item; assert.equal(y.mods.filter(m => m.made === "craft").length, 1); assert.equal(S.use(P, y, a).item.mods.filter(m => m.made === "craft").length, 1);
+  assert.deepEqual(S.odds(P, x, a).gone.map(([m]) => m.id).sort(), ["Dex1", "Int1"]); const y = S.use(P, x, a).item; assert.equal(y.mods.filter(m => m.made === "craft").length, 1); assert.match(S.why(P, y, a), /one crafted line/);
   const magic = { ...S.blank(base, 80, "magic"), mods: put("Phys1") }, z = S.use(P, magic, { use: "Greater Essence of Haste" }).item; assert.equal(z.rarity, "rare"); assert.match(z.mods[1].text, /Attack Speed/);
   pass("a Perfect essence replaces a line on the omen's side, a Greater one needs a magic item"); }
 { const x = item("Phys1", "Fire1", "Dex1", "Int1", "Speed1"), b = S.use(P, x, { use: "Preserved Jawbone", omens: ["Omen of Abyssal Echoes"] }).item; assert.ok(b.mods.at(-1).hidden && b.mods.at(-1).side === "prefix" && b.mods.at(-1).echo);

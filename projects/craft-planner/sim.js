@@ -16,7 +16,10 @@ const classesOf = f => new Set(CLASSES.filter(([, c]) => f(c)).map(([k]) => k)),
 const sockets = kind => RULES.classes[kind]?.sockets ?? 1;
 const room = item => item.rarity === "normal" ? 0 : item.rarity === "magic" ? 1 : item.kind === "Jewel" ? 2 : 3;
 const on = (item, side) => item.mods.filter(m => m.side === side);
-const open = (item, side) => on(item, side).length < room(item);
+const ROOMY = "Serle's Triumph"; // the rune that gives a rare one more suffix
+// Some bases allow more or fewer lines of a side ("+1 Prefix Modifier allowed"), counted from what the rarity allows (keyword/changes-to-allowed-modifier-count).
+const ALLOWS = new Map(), allows = (item, side) => { const l = item.implicits; if (!l?.length || item.rarity === "normal") return 0; let a = ALLOWS.get(l); if (!a) { a = { prefix: 0, suffix: 0 }; for (const [, n, s] of l.join("\n").matchAll(/([+-]\d+) (Prefix|Suffix) Modifiers? allowed/g)) a[s.toLowerCase()] += +n; ALLOWS.set(l, a); } return a[side]; };
+const open = (item, side) => on(item, side).length < room(item) + allows(item, side) + (side === "suffix" && item.rarity === "rare" && (item.runes || []).some(r => r.name === ROOMY) ? 1 : 0);
 
 // --- what each material is ---
 const family = f => MATERIALS.filter(([, m]) => m.family === f), ofFamily = (f, get) => Object.fromEntries(family(f).map(([n, m]) => [n, get(m)]));
@@ -90,6 +93,7 @@ const clash = (item, m) => item.mods.find(x => x.groups?.some(g => m.groups.incl
 
 // Which lines an alloy or Perfect essence can replace: going, one must leave room on the new line's side, for its group and for one more craft.
 function replaceable(item, news, side) { const can = m => loose(m) && !m.hidden && (!side || m.side === side);
+  if (crafts(item) >= limit(item)) return [];   // at the limit nothing more is crafted: putting one crafted line in place of another was only ever shown with Astrid's Creativity (crafting/crafting-methods)
   return item.mods.filter(m => can(m) && news.some(n => { const rest = without(item, m); return open(rest, n.side) && !clash(rest, n) && crafts(rest) < limit(item) && !(n.id.startsWith("EssenceAbyss") && m.made === "abyss"); })); }
 const fitting = (item, news) => news.filter(n => open(item, n.side) && !clash(item, n));
 
@@ -115,7 +119,7 @@ function why(P, item, act) {
   if (k.type === "crafted") { const news = P.essences[act.use].map(i => P.mods[i]), stuck = news.every(n => { const c = clash(item, n); return c && (!loose(c) || !k.replaces); });
     if (stuck) return "A line of the same kind is already there, and this can’t replace it.";
     if (!k.replaces) return ""; if (replaceable(item, news, side).length) return "";
-    return crafts(item) >= limit(item) ? "It already has its one crafted line, and this can’t replace that one here. Astrid’s Creativity allows a second." : "Nothing it could replace makes room for the new line."; }
+    return crafts(item) >= limit(item) ? "It already has its one crafted line. Astrid’s Creativity allows a second." : "Nothing it could replace makes room for the new line."; }
   if (k.type === "bone") { if (!PARTS[k.part](item.kind)) return `A ${k.part.toLowerCase()} doesn’t work on this kind of item.`; if (item.ilvl > (RULES.materials[act.use].most || 100)) return "A Gnawed bone stops at item level 64.";
     if (item.mods.some(m => m.made === "abyss")) return "It already has a bone’s line. Clear that one first."; const spot = bonePlaces(item, side); return spot.length ? "" : "There is no place for the bone’s line."; }
   if (k.type === "forge" || k.type === "blood") { if (k.type === "forge" ? !forgeFits(act.use, item.kind) : !BLOOD[act.use].has(item.kind)) return `${a} doesn’t work on this kind of item.`; if (item.ilvl > (RULES.materials[act.use].most || 100)) return `${a} stops at item level 64.`;
@@ -317,7 +321,7 @@ function read(text, bases, P) {
     const m = pool[0]; item.mods.push(m ? { id: m.id, src: m.src, side: m.side, level: m.level, tier: m.tier, groups: m.groups, family: m.family, range: m.text, text: t, made, ...(locked ? { locked: true } : {}) }
       : { side: side || (item.mods.filter(x => x.side === "prefix").length < 3 ? "prefix" : "suffix"), level: null, groups: [norm(t)], text: t, made, strange: true, ...(locked ? { locked: true } : {}) }); }
   if (rarity === "magic" && item.mods.length > 2) item.mods.length = 2;
-  item.second = item.mods.filter(m => m.made === "craft").length > 1 || item.runes.some(r => /additional Crafted Modifier/.test(r.text)); return { base, item }; }
+  item.second = item.mods.filter(m => m.made === "craft").length > 1 || item.runes.some(r => /additional Crafted Modifier/.test(r.text)); const opened = item.runes.map(r => P.opens?.[r.name]).filter(Boolean); if (opened.length) item.opens = opened; return { base, item }; }
 /* A copied item whose marked line isn't told as one: nobody has shown how the game writes it. The mark stays, in place of a line that is new here or the old one. */
 function keepMarks(was, item) { const l = was?.mods.filter(pending) || []; if (!l.length || item.rarity !== "rare" || item.mods.some(m => m.locked || pending(m))) return item; const mods = item.mods.slice();
   for (const k of l) { const i = mods.findIndex(m => m.side === k.side && !pending(m) && (m.strange || k.was && m.text === k.was)); if (i >= 0) mods[i] = k; else if (mods.filter(m => m.side === k.side).length < 3) mods.push(k); } return { ...item, mods }; }
@@ -328,6 +332,6 @@ function find(g, item, was, at) { const s = at && stepOf(g, at);
   if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || came.length <= (s.count || 1) || holds(item, next.when, came))) return { to, say: b.say, came }; }
   const l = g.steps.filter(x => x.when && holds(item, x.when)); const bone = item.mods.some(m => m.hidden) && l.find(x => x.use === "Reveal"); return l.length ? { to: (bone || l.at(item.rarity === "rare" ? -1 : 0)).id, came: [] } : null; }
 
-return { lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
+return { ROOMY, sockets, lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;

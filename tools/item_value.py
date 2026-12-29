@@ -144,7 +144,7 @@ def saved(max_age: float | None) -> list[dict]:
         if i["div"] and i["div"] <= most and pool and not pool.startswith(("tablet", "jewels")) and not is_unique(i["mods"].split(" | ")):
             seen = listings.comparable(i)
             out[listings.looks_like(i)] = {**prepared(i["base"], i["mods"].split(" | "), seen["features"], seen["corrupted"]),
-                                           "div": i["div"], "time": i["time"], "id": i["id"], "mods": i["mods"], "aged": aged(i["looks"])}
+                                           "div": i["div"], "time": i["time"], "id": i["id"], "ilvl": i["ilvl"], "mods": i["mods"], "aged": aged(i["looks"])}
     return list(out.values())
 
 

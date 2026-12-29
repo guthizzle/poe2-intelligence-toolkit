@@ -1411,6 +1411,7 @@ CREATE TABLE "craft_run" (
   "profit_day" REAL,
   "priced_at" TEXT,
   "game_version" TEXT,
+  "aim" TEXT,
   "base_id" TEXT REFERENCES known_base(id),
   "pool_id" TEXT REFERENCES known_pool(id),
   PRIMARY KEY ("save", "line"),
@@ -1585,6 +1586,17 @@ CREATE TABLE "craft_try" (
   "item" TEXT,
   "note" TEXT,
   "craft_id" TEXT REFERENCES known_craft(id),
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- Saved runs that turned out to rest on something wrong: craft.py withdraw. No list shows a withdrawn run, and no older run of the craft takes its place.
+CREATE TABLE "craft_withdrawn" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "run" TEXT REFERENCES known_craft_run(id) DEFERRABLE INITIALLY DEFERRED,
+  "at" TEXT,
+  "why" TEXT,
   PRIMARY KEY ("save", "line"),
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );

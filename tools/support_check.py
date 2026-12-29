@@ -102,6 +102,9 @@ def types(body):
             out[key] = set(re.findall(r"\[SkillType\.(\w+)\] = true", inner))
         else:
             out[key] = re.findall(r"SkillType\.(\w+)", inner)
+    if re.search(r"\bignoreMinionTypes = true", body):
+        out.pop("minionSkillTypes", None)
+        out["ignoreMinionTypes"] = True
     return out
 
 
@@ -121,7 +124,9 @@ def matches(expr, have):
 
 
 def can_support(sup_types, act_types, added=()):
-    have = set(act_types.get("skillTypes", set())) | set(act_types.get("minionSkillTypes", set())) | set(added)
+    """PoB's rule. A support that ignores minion types (Zarokh's Refrain) looks at what the skill itself is, not at what its minions do."""
+    minions = set() if sup_types.get("ignoreMinionTypes") else set(act_types.get("minionSkillTypes", set()))
+    have = set(act_types.get("skillTypes", set())) | minions | set(added)
     req, exc = sup_types.get("requireSkillTypes") or [], sup_types.get("excludeSkillTypes") or []
     if req and not matches(req, have):
         return False
