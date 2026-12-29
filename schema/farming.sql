@@ -246,6 +246,19 @@ INSERT INTO "atlas_farm_pick" ("farm", "tree", "node", "option") VALUES
   ('fast', 'Core', 'Desert Mastery', 'Effectiveness'),
   ('delirium', 'Delirium', 'Recurring Nightmares', 'Always the Same.');
 
+-- The wombgifts. "item" is the name one is traded under, empty in a copy without the trade site's names.
+CREATE TABLE "wombgift" (
+  "name" TEXT PRIMARY KEY,
+  "item" TEXT REFERENCES item_name(name)
+);
+
+INSERT INTO "wombgift" VALUES
+  ('Lavish', 'Lavish Wombgift'),
+  ('Ornate', 'Ornate Wombgift'),
+  ('Signet', 'Signet Wombgift'),
+  ('Banded', 'Banded Wombgift'),
+  ('Revelatory', 'Revelatory Wombgift');
+
 -- Which saved trade search prices what a wombgift gives (gear), or the gift itself from an item level (gift). wombgifts.py takes the newest of them.
 CREATE TABLE "wombgift_search" (
   "kind" TEXT NOT NULL CHECK ("kind" IN ('gear', 'gift')),
