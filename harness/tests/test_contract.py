@@ -117,8 +117,8 @@ class Contract(unittest.TestCase):
                     if ((out["error"] or {}).get("retry") or {}).get("tool") == "fetch_data" and os.environ.get("POE2_ALL_TESTS") != "1":
                         left_out.append(f"LEFT OUT {name} (needs {out['error']['retry']['args']['kind']})")   # a table each copy fetches when asked
                         continue
-                    if not args and out["status"] == "not_found":
-                        continue   # it asks about the newest record, and nothing need fit whatever somebody saved last
+                    if name == "get_craft_asking_prices" and (out["error"] or {}).get("code") == "no_match":
+                        continue   # it takes the newest saved craft, and nobody may have listed what that one makes
                     self.assertEqual(out["status"], "ok", out["error"])
                     self.assertTrue(out["sources"], "an answer without a source")
                     nxt = (out["more"] or {}).get("next")

@@ -182,7 +182,7 @@ def command():
     for stream in (sys.stdout, sys.stderr):  # Windows gives a pipe its own code page, and whoever reads it here expects UTF-8
         if hasattr(stream, "reconfigure") and not stream.isatty():
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
-    with logged():
+    with logged(), missing_file():
         import job_watch
 
         if job_watch.archived([a for a in sys.argv[1:] if " " not in a]):   # a path, not words about one; also where no hook runs
@@ -192,6 +192,17 @@ def command():
         else:
             with checked():
                 yield
+
+
+@contextlib.contextmanager
+def missing_file():
+    """A file named in the command that isn't there is said in words, not as a crash."""
+    try:
+        yield
+    except FileNotFoundError as e:
+        if not e.filename or Path(e.filename) not in {Path(a) for a in sys.argv[1:]}:
+            raise
+        raise SystemExit(f"there is no {e.filename}" + ("" if Path(e.filename).parent.is_dir() else ": its folder isn't there either")) from None
 
 
 @contextlib.contextmanager
