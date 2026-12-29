@@ -27,14 +27,18 @@ import wearers
 
 USUAL = 0.75   # what a sale brings of the price here on a slot without own sales: the middle of the slots that have some, 2026-12-29
 TRUST = 5      # own sales that count for as much as that
+CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
-PRICED_SINCE = "2026-12-29T07:24:21"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
+PRICED_SINCE = "2026-12-29T15:15:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
 ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something
+THIN = 25      # listings of a base below which being better than all of them says nothing: such own sales were 3.3 times off with that cap, 1.5 without
 LONELY = 0.6   # of the model's price for an item no listing is like: 7 such own sales brought 0.53 of it in the middle, 2026-12-29
 GOLD = 2.0     # divines for a million gold (owner, 2026-12-29)
+WHITE = 0.5    # divines for a white base of a much crafted kind: ten Sekhema Sandals of item level 82 asked 0.43 to 0.51 in December 2026
+NEAR = 8       # kinds of half-finished start for each number of good lines, the cheapest
 OURS = 0.5     # the most of a day's buyers one seller gets, a judgement
 BOUGHT = {"magic": 14_000, "rare": 58_000, "normal": 10_000}   # gold to buy an item [crafting/gold-costs]; staves, the dearest slot read
 
@@ -83,7 +87,7 @@ class Pricer:
         if better := self._second(self.same, lambda o: price_match.as_good(features, o)):
             return min(estimate, better), better
         worse = self._second(self.same[::-1], lambda o: price_match.as_good(o, features))
-        return min(estimate, worse) if worse else LONELY * estimate, None
+        return min(estimate, worse) if worse and len(self.same) >= THIN else LONELY * estimate, None
 
     @staticmethod
     def _second(rows: list[dict], fits) -> float | None:
@@ -154,13 +158,88 @@ def brings(rows: list[dict], sales: list[dict]) -> dict:
     return {"share": min(share, 1.0), "sales": len(found), "low": low, "high": high}
 
 
-def lines(row: dict) -> list[dict]:
-    """A saved listing's own lines as the engine takes them."""
+NUMBERS = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)|(?<![\d.(-])(\d+(?:\.\d+)?)")
+
+
+def spans(text: str) -> list[tuple[float, float]]:
+    return [(float(a), float(b)) if a else (float(c), float(c)) for a, b, c in NUMBERS.findall(text)]
+
+
+def doubles(pool: list[dict]) -> list[dict]:
+    """The pool's modifiers of two lines, as whole() needs them: the shape and range of each line. The best tier first."""
+    out = []
+    for m in pool:
+        if m["src"] in ("roll", "essence", "abyss") and m["text"].count("\n") == 1:
+            a, b = m["text"].split("\n")
+            if len(spans(a)) == len(spans(b)) == 1:
+                singles = [spans(x["text"])[0] for x in pool if x["side"] == m["side"] and "\n" not in x["text"] and shape(x["text"]) == shape(a) and len(spans(x["text"])) == 1]
+                out.append({"side": m["side"], "level": m["level"], "a": (shape(a), *spans(a)[0]), "b": (shape(b), *spans(b)[0]), "singles": singles})
+    return sorted(out, key=lambda m: -m["level"])
+
+
+def places(base_lines: list[str]) -> dict[str, int]:
+    """How many lines of each side a rare can have, from its base's implicit lines ("-1 Prefix Modifier allowed")."""
+    out = {"prefix": 3, "suffix": 3}
+    for n, side in re.findall(r"([+-]\d+) (Prefix|Suffix) Modifiers? allowed", "\n".join(base_lines)):
+        out[side.lower()] += int(n)
+    return out
+
+
+def polished(shown: dict, cost: dict[str, float]) -> tuple[dict, dict | None]:
+    """A finished item as it would be sold, and the catalysts that takes: {"use", "times", "quality", "cost"} or None. Quality can lift "+3 to Level of all Spell Skills" to +4."""
+    texts = {line[0] for line in shown["lines"]}
+    for catalyst, old, new, needs, quality, uses in craft_rules.tables().execute("select catalyst, line, becomes, needs, quality, uses from craft_quality"):
+        if old in texts and needs in texts and catalyst in cost:
+            return {**shown, "lines": [[new if line[0] == old else line[0], *line[1:]] for line in shown["lines"]]}, {"use": catalyst, "times": uses, "quality": quality, "cost": uses * cost[catalyst]}
+    return shown, None
+
+
+def whole(own: list[dict], pairs: list[dict]) -> list[dict]:
+    """The trade site shows a modifier of two lines as two, and adds its first number to a line of the same words ("many": more than one tier there).
+    Put back as the modifiers they are."""
+    own = [dict(x) for x in own]
+    value = lambda x: spans(x["text"])[0][0]  # noqa: E731
+    for b in list(own):
+        fits = [(m, a) for m in pairs if m["side"] == b["side"] and m["b"][0] == shape(b["text"]) and m["b"][1] <= value(b) <= m["b"][2]
+                for a in own if a is not b and a["side"] == b["side"] and shape(a["text"]) == m["a"][0]]
+        if alone := next((a for m, a in fits if not a.get("many") and m["a"][1] <= value(a) <= m["a"][2]), None):
+            own.remove(alone)
+            b["text"] = alone["text"] + "\n" + b["text"]
+            continue
+        for m, a in fits:
+            rest = next(((lo, hi) for lo, hi in m["singles"] if lo + m["a"][1] <= value(a) <= hi + m["a"][2]), None)
+            if a.get("many") and rest:
+                both, words = value(a), a["text"]
+                part = round(min(max((m["a"][1] + m["a"][2]) / 2, both - rest[1]), both - rest[0]))
+                a["text"] = words.replace(f"{both:g}", f"{both - part:g}", 1)
+                b["text"] = words.replace(f"{both:g}", f"{part:g}", 1) + "\n" + b["text"]
+                break
+    return [{k: v for k, v in x.items() if k != "many"} for x in own]
+
+
+def lines(row: dict, pairs: list[dict] = ()) -> list[dict]:
+    """A saved listing's own lines as the engine takes them. pairs: doubles() of its pool."""
     out = []
     for mark, text, tier in map(listings.split_mod, row["mods"].split(" | ")):
         if mark not in listings.ADDED:
-            out.append({"text": text.replace(" / ", "\n"), "side": "prefix" if tier.startswith("P") else "suffix", "made": MARKS.get(mark, "roll"), "locked": mark == "F"})
-    return out
+            out.append({"text": text.replace(" / ", "\n"), "side": "prefix" if tier.startswith("P") else "suffix", "made": MARKS.get(mark, "roll"), "locked": mark == "F", "many": "+" in tier})
+    return whole(out, pairs)
+
+
+IRON = 20   # percent the best iron rune gives: more than that takes two sockets
+
+
+def socketed(row: dict) -> dict:
+    """What a saved listing shows of its sockets: {"runes": the ones that change what can be crafted, "sockets": how many it has at least}."""
+    opens = dict(craft_rules.tables().execute("select opens, rune from craft_opener"))
+    runes, used = [], 0
+    for mark, text, _ in map(listings.split_mod, row["mods"].split(" | ")):
+        if mark == "R" and not text.startswith("Bonded"):
+            name = opens.get((re.match(r"Can roll (\w+) modifiers", text) or ["", ""])[1].lower()) or next((n for words, n in CHANGES.items() if words in text), None)
+            iron = re.match(r"(\d+)% increased (Armour, Evasion and Energy Shield|Physical Damage)$", text)
+            runes += [name] if name else []
+            used += math.ceil(int(iron[1]) / IRON) if iron else 1
+    return {"runes": sorted(set(runes)), "sockets": used}
 
 
 def rarity(own: list[dict]) -> str:
@@ -168,26 +247,67 @@ def rarity(own: list[dict]) -> str:
     return "magic" if len(own) <= 2 and len({x["side"] for x in own}) == len(own) else "rare"
 
 
-def starts(look, rows: list[dict], base: str, bank: float, least: int = 3) -> list[dict]:
-    """Every kind of start that at least three saved listings offer, at the second cheapest ask: {"rarity", "lines", "cost", "listed", "seen", "why"}.
-    A white base comes first; nobody saves white listings, so its price is assumed from the cheapest magic ones."""
-    mine = [r for r in rows if r["base"] == base and not r["corrupted"] and r["div"] <= bank]
-    asked = [{"rarity": rarity(own), "lines": own} for own in map(lines, mine)]
-    kinds = defaultdict(list)
-    for r, item, shown in zip(mine, asked, look(asked)):
-        kinds[shown["key"]].append((r["div"], r["time"], item))
-    magic = sorted(r["div"] for r, i in zip(mine, asked) if i["rarity"] == "magic")
-    white = magic[len(magic) // 10] if magic else min(0.05, bank)
-    out = [{"rarity": "normal", "lines": [], "cost": white, "listed": 0, "seen": None, "why": "assumed: as dear as the cheapest magic ones" if magic else "assumed"}]
-    for found in kinds.values():
-        if len(found) >= least:
-            found.sort(key=lambda x: x[0])
-            cost, seen, item = found[1]
-            out.append({**item, "cost": cost, "listed": len(found), "seen": f"{seen:%Y-%m-%dT%H:%MZ}", "why": f"second cheapest of {len(found)} saved listings like it"})
+def white(base: str, level: int, junk: list[float]) -> tuple[float, str]:
+    """What a white base costs and how that is known. junk: asks for ones with nothing good on them; a white one can't be dearer. Without any, the usual price."""
+    asks = sorted(i["div"] for i in listings.saved(None) if i["base"] == base and i["div"] and int(i["ilvl"] or 0) >= level and "corrupted" not in i["stats"]
+                  and all(listings.split_mod(m)[0] in listings.ADDED for m in i["mods"].split(" | ") if m))
+    if len(asks) >= 3:
+        return asks[1], f"second cheapest of {len(asks)} saved white ones"
+    if len(junk) > 1 and sorted(junk)[1] > WHITE and min(junk) > WHITE:
+        return sorted(junk)[1], "assumed: as dear as the cheapest with nothing good on them"
+    return WHITE, "assumed: what a white Sekhema Sandals of item level 82 asks, the one much crafted base with saved white listings"
+
+
+def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=None, pairs: list[dict] = (), pool: list[dict] = (), most: dict | None = None, worth=None) -> list[dict]:
+    """What a craft can start from: {"rarity", "lines", "runes", "sockets", "ilvl", "cost", "listed", "seen", "why"}. A white base comes first. Then half-finished
+    ones: for every set of good lines a saved listing has, the second cheapest listing with at least those, as many as NEAR for each number of good lines.
+    With too few of this base, other bases of the slot tell the price, when all their lines are in this base's `pool`.
+    aim: what is wanted; a listing that already is that is no start. most: places().
+    worth: what engine items sell for on this base. An ask borrowed from another base never counts for less, as some bases are dear by themselves."""
+    most = most or places([])
+    rolls = {shape(m["text"]) for m in pool}
+    mine = [r for r in rows if (r["base"] == base or rolls) and not r["corrupted"] and r["div"] <= bank]
+    asked = [{"rarity": rarity(own), "lines": own, **socketed(r), "ilvl": int(r.get("ilvl") or level)} for r, own in ((r, lines(r, pairs)) for r in mine)]
+    fits = lambda i: all(sum(x["side"] == s for x in i["lines"]) <= most[s] + (s == "suffix" and "Serle's Triumph" in i["runes"]) for s in ("prefix", "suffix"))  # noqa: E731
+    offers, junk = [], []
+    usable = [(r, i) for r, i in zip(mine, asked) if fits(i) and (r["base"] == base or all(shape(x["text"]) in rolls for x in i["lines"]))]   # the others: what the site showed can't be told apart
+    for (r, item), shown in zip(usable, look([i for _, i in usable])):
+        good = frozenset((x[4], x[3]) for x in shown["lines"] if x[4] != "x")
+        if not good:
+            if r["base"] == base:
+                junk.append(r["div"])
+        elif not (aim and aim.met(shown)):
+            stuck = sum(x[3] and x[4] == "x" for x in shown["lines"])   # worthless lines nothing can remove
+            offers.append({"shown": shown, "own": r["base"] == base, "div": r["div"], "time": r["time"], "item": item, "good": good, "like": (item["rarity"], stuck, tuple(item["runes"]), item["sockets"] > 1, band(item["ilvl"]))})
+    cost, why = white(base, level, junk)
+    out = [{"rarity": "normal", "lines": [], "cost": cost, "listed": 0, "seen": None, "why": why}]
+    sets = {}
+    for o in sorted(offers, key=lambda o: o["div"]):
+        sets.setdefault((o["good"], o["like"]), o)
+    found = defaultdict(list)
+    for (good, like), first in sets.items():
+        near = sorted((o for o in offers if o["like"] == like and o["good"] >= good), key=lambda o: o["div"])
+        own = [o for o in near if o["own"]]
+        as_good = own if len(own) > 1 else near
+        if len(as_good) > 1:
+            found[len(good)].append({**first["item"], "cost": as_good[1]["div"], "listed": len(as_good), "seen": f"{as_good[1]['time']:%Y-%m-%dT%H:%MZ}",
+                                     **({} if len(own) > 1 else {"shown": first["shown"]}), "why": f"second cheapest of {len(as_good)} saved listings with at least these good lines" + ("" if len(own) > 1 else ", on other bases of the slot: assumed the same here")})
+    borrowed = [s for l in found.values() for s in l if "shown" in s]
+    for s, price in zip(borrowed, worth([s.pop("shown") for s in borrowed]) if worth and borrowed else ()):
+        if price > s["cost"]:
+            s["cost"], s["why"] = price, s["why"].replace(": assumed the same here", f" from {s['cost']:.3g}; counted at what one of this base is worth")
+    for s in borrowed:
+        s.pop("shown", None)
+    out += [s for l in found.values() for s in sorted(l, key=lambda s: s["cost"])[:NEAR]]
     for s in out:
         s["gold"] = BOUGHT[s["rarity"]]
         s["cost"] += s["gold"] / 1e6 * GOLD
     return out
+
+
+def band(level: int) -> int:
+    """Item levels between which the same lines can roll, nearly: the best tiers come at 65, 75 and 82 (finder.js has the same)."""
+    return sum(level >= x for x in (65, 75, 82))
 
 
 def gold() -> dict[str, float]:

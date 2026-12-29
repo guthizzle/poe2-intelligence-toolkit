@@ -16,7 +16,10 @@ const classesOf = f => new Set(CLASSES.filter(([, c]) => f(c)).map(([k]) => k)),
 const sockets = kind => RULES.classes[kind]?.sockets ?? 1;
 const room = item => item.rarity === "normal" ? 0 : item.rarity === "magic" ? 1 : item.kind === "Jewel" ? 2 : 3;
 const on = (item, side) => item.mods.filter(m => m.side === side);
-const open = (item, side) => on(item, side).length < room(item);
+const ROOMY = "Serle's Triumph"; // the rune that gives a rare one more suffix
+// Some bases allow more or fewer lines of a side ("+1 Prefix Modifier allowed"), counted from what the rarity allows (keyword/changes-to-allowed-modifier-count).
+const ALLOWS = new Map(), allows = (item, side) => { const l = item.implicits; if (!l?.length || item.rarity === "normal") return 0; let a = ALLOWS.get(l); if (!a) { a = { prefix: 0, suffix: 0 }; for (const [, n, s] of l.join("\n").matchAll(/([+-]\d+) (Prefix|Suffix) Modifiers? allowed/g)) a[s.toLowerCase()] += +n; ALLOWS.set(l, a); } return a[side]; };
+const open = (item, side) => on(item, side).length < room(item) + allows(item, side) + (side === "suffix" && item.rarity === "rare" && (item.runes || []).some(r => r.name === ROOMY) ? 1 : 0);
 
 // --- what each material is ---
 const family = f => MATERIALS.filter(([, m]) => m.family === f), ofFamily = (f, get) => Object.fromEntries(family(f).map(([n, m]) => [n, get(m)]));
@@ -317,7 +320,7 @@ function read(text, bases, P) {
     const m = pool[0]; item.mods.push(m ? { id: m.id, src: m.src, side: m.side, level: m.level, tier: m.tier, groups: m.groups, family: m.family, range: m.text, text: t, made, ...(locked ? { locked: true } : {}) }
       : { side: side || (item.mods.filter(x => x.side === "prefix").length < 3 ? "prefix" : "suffix"), level: null, groups: [norm(t)], text: t, made, strange: true, ...(locked ? { locked: true } : {}) }); }
   if (rarity === "magic" && item.mods.length > 2) item.mods.length = 2;
-  item.second = item.mods.filter(m => m.made === "craft").length > 1 || item.runes.some(r => /additional Crafted Modifier/.test(r.text)); return { base, item }; }
+  item.second = item.mods.filter(m => m.made === "craft").length > 1 || item.runes.some(r => /additional Crafted Modifier/.test(r.text)); const opened = item.runes.map(r => P.opens?.[r.name]).filter(Boolean); if (opened.length) item.opens = opened; return { base, item }; }
 /* A copied item whose marked line isn't told as one: nobody has shown how the game writes it. The mark stays, in place of a line that is new here or the old one. */
 function keepMarks(was, item) { const l = was?.mods.filter(pending) || []; if (!l.length || item.rarity !== "rare" || item.mods.some(m => m.locked || pending(m))) return item; const mods = item.mods.slice();
   for (const k of l) { const i = mods.findIndex(m => m.side === k.side && !pending(m) && (m.strange || k.was && m.text === k.was)); if (i >= 0) mods[i] = k; else if (mods.filter(m => m.side === k.side).length < 3) mods.push(k); } return { ...item, mods }; }
@@ -328,6 +331,6 @@ function find(g, item, was, at) { const s = at && stepOf(g, at);
   if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || came.length <= (s.count || 1) || holds(item, next.when, came))) return { to, say: b.say, came }; }
   const l = g.steps.filter(x => x.when && holds(item, x.when)); const bone = item.mods.some(m => m.hidden) && l.find(x => x.use === "Reveal"); return l.length ? { to: (bone || l.at(item.rarity === "rare" ? -1 : 0)).id, came: [] } : null; }
 
-return { lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
+return { ROOMY, sockets, lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;

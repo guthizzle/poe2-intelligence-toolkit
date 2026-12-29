@@ -32,7 +32,7 @@ def engine(folder: str) -> route_finder.Engine:
     Path(folder, "sticks.json").write_text(json.dumps(file), encoding="utf-8")
     Path(folder, "index.json").write_text(json.dumps(index), encoding="utf-8")
     e = route_finder.Engine()
-    e("open", sim=folder, base="Oak Stick", cost=COST, classes={"Phys1/roll": "P02"}, ilvl=82, finish=[])
+    e("open", sim=folder, base="Oak Stick", cost=COST, classes={"Phys1/roll": "P02"}, ilvl=82, finish="")
     return e
 
 

@@ -279,6 +279,39 @@ INSERT INTO "craft_borrow" VALUES
   ('gloves-str-dex-int', 'gloves-str-dex', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have'),
   ('helmets-str-dex-int', 'helmets-str-dex', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have');
 
+-- What the lines a rune opens weigh. Nobody has published any, so a line much like one with a known weight takes that; the others count as the middle one of their side.
+CREATE TABLE "craft_opener_weight" (
+  "modifier_id" TEXT PRIMARY KEY,
+  "weight" REAL NOT NULL,
+  "why" TEXT NOT NULL
+);
+
+INSERT INTO "craft_opener_weight" VALUES
+  ('MarksmanInfluenceProjectileSkills1', 500, 'one crafter counted a +2 on gloves in 1 of 60 Perfect Orbs of Augmentation and 1 of 300 Chaos Orbs (December 2026); this weight gives 1 in 50 and 1 in 320. The same crafter''s 1 in 55 to 60 bone reveals would need about 900'),
+  ('MarksmanInfluenceProjectileSkills2', 500, 'one crafter counted a +2 on gloves in 1 of 60 Perfect Orbs of Augmentation and 1 of 300 Chaos Orbs (December 2026); this weight gives 1 in 50 and 1 in 320. The same crafter''s 1 in 55 to 60 bone reveals would need about 900'),
+  ('MarksmanInfluenceCriticalHitChance1', 1000, 'gloves'' own critical hit chance, lower tiers'),
+  ('MarksmanInfluenceCriticalHitChance2', 500, 'gloves'' own critical hit chance, second tier'),
+  ('MarksmanInfluenceCriticalHitChance3', 250, 'gloves'' own critical hit chance, best tier'),
+  ('SoulInfluenceIncreasedLifePercent', 300, 'amulets'' increased maximum life'),
+  ('SoulInfluenceIncreasedManaPercent', 300, 'amulets'' increased maximum mana'),
+  ('SoulInfluenceIncreasedSpiritPercent', 300, 'amulets'' increased maximum life, the nearest line');
+
+-- Catalyst quality that lifts a "+levels" line of a finished amulet by one: 3 x 1.34 counts as 4, 20% quality isn't enough (S-0592), so the amulet needs the line `needs`.
+-- uses: catalysts of 5% each to reach `quality`.
+CREATE TABLE "craft_quality" (
+  "catalyst" TEXT PRIMARY KEY,
+  "line" TEXT NOT NULL,
+  "becomes" TEXT NOT NULL,
+  "needs" TEXT NOT NULL,
+  "quality" INTEGER NOT NULL,
+  "uses" INTEGER NOT NULL
+);
+
+INSERT INTO "craft_quality" VALUES
+  ('Sibilant Catalyst', '+3 to Level of all Spell Skills', '+4 to Level of all Spell Skills', '+20% to Maximum Quality', 34, 7),
+  ('Reaver Catalyst', '+3 to Level of all Melee Skills', '+4 to Level of all Melee Skills', '+20% to Maximum Quality', 34, 7),
+  ('Necrotic Catalyst', '+3 to Level of all Minion Skills', '+4 to Level of all Minion Skills', '+20% to Maximum Quality', 34, 7);
+
 -- How likely each modifier is in each pool, one row per modifier and where its weight comes from. The game's files hold no weights (every line there is 0 or 1):
 -- "community" is the Prohibited Library's estimate from recombinators and trade listings (poe2db.tw, craftofexile.com), "assumed" takes an ordinary weight of the
 -- same pool, "borrowed" is craft_borrow, "none" is unknown.

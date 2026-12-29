@@ -61,7 +61,7 @@ def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: date
     sells = market.OURS * demand["slow"]
     offered = s["listed"] / 7 if s["listed"] else math.inf   # a week of saved listings
     number = {p["key"]: n for n, p in enumerate(r["plan"], 1)}
-    out = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": named(f.base, s), "base": f.base, "pool": f.pool, "item_level": f.level, "account": account, "bank": bank,
+    out = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": named(f.base, s), "base": f.base, "pool": f.pool, "item_level": s.get("ilvl") or f.level, "account": account, "bank": bank,
            "start": "; ".join(x["text"].replace("\n", " / ") + (" (locked)" if x.get("locked") else "") for x in s["lines"]), "start_rarity": s["rarity"], "start_cost": s["cost"],
            "start_most": s["cost"] + r["profit"], "start_listed": s["listed"], "start_seen": s["seen"], "tries": sum(r["ends"].values()), "profit": r["profit"], "error": r["error"], "typical": r["typical"], "loses": r["loses"],
            "promised": r["promised"], "spent": r["spent"], "spent_bad": r["spent_bad"], "spent_worst": r["spent_worst"], "lost_bad": r["lost_bad"], "brings": r["brings"], "uses": r["uses"],
