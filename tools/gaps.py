@@ -7,7 +7,7 @@ in the middle of a job:
   python tools/gaps.py tool tree_weights.py --needed "search the whole tree at once" \\
       --instead "wrote my own search" [--minutes 9]
   python tools/gaps.py list                     every open gap, the most costly tool gaps first
-  python tools/gaps.py close T-<id> --pr 210    or --why "<why it won't be fixed>"
+  python tools/gaps.py close T-<id> --fixed "<what does it now>"    or --why "<why it won't be fixed>"
 
 A report about the same tool in much the same words counts as the same gap; --same T-<id> says so yourself. A report after
 a gap was closed opens it again. Reports go to the private folder (tools/paths.py), so nobody needs a commit to file one:
@@ -18,7 +18,7 @@ logs that against a gap:
 
   python tools/gaps.py log G-<slug> --what "..." --source URL --had missing \\
       [--target "data/..." --summary "..."]     (both for a gap not in the list yet)
-  python tools/gaps.py close G-<slug> --pr 210  or --why "<why it won't be held here>"
+  python tools/gaps.py close G-<slug> --fixed "<where it is now>"  or --why "<why it won't be held here>"
 
 The log is private, and logging is all most lookups need. The library takes only data that changes what an agent would build,
 craft, price or play: --target private says a gap's data doesn't. Any other gap looked up REPEAT_AT times or more is marked
@@ -58,10 +58,10 @@ def _filed(folder: str) -> list[dict]:
     return sorted((r for r in records.rows(folder) if "_error" not in r), key=lambda r: r["at"])
 
 
-def _closed(pr: str | None, why: str | None) -> str:
-    if bool(pr) == bool(why):
-        raise SystemExit("give --pr <the pull request that fixed it>, or --why it won't be fixed")
-    return f"fixed in PR {pr}" if pr else f"not fixed: {why}"
+def _closed(fixed: str | None, why: str | None) -> str:
+    if bool(fixed) == bool(why):
+        raise SystemExit("give --fixed <the command or function that does it now>, or --why it won't be fixed")
+    return f"fixed: {fixed}" if fixed else f"not fixed: {why}"
 
 
 # --- data looked up on the web ------------------------------------------------------
@@ -158,18 +158,18 @@ def report_tool(tool: str, needed: str, instead: str, minutes: float | None = No
     return tool_gaps()[same]
 
 
-def close(gap: str, pr: str | None, why: str | None) -> None:
+def close(gap: str, fixed: str | None, why: str | None) -> None:
     if gap in web_gaps():
-        _file("web-gaps", {"id": gap, "closed": _closed(pr, why)})
+        _file("web-gaps", {"id": gap, "closed": _closed(fixed, why)})
     else:
-        close_tool(gap, pr, why)
+        close_tool(gap, fixed, why)
 
 
-def close_tool(gap: str, pr: str | None, why: str | None) -> None:
+def close_tool(gap: str, fixed: str | None, why: str | None) -> None:
     g = tool_gaps().get(gap)
     if not g:
         raise SystemExit(f"no gap {gap}: python tools/gaps.py list")
-    _file("tool-gaps", {"id": gap, "tool": g["tool"], "closed": _closed(pr, why)})
+    _file("tool-gaps", {"id": gap, "tool": g["tool"], "closed": _closed(fixed, why)})
 
 
 def main() -> int:
@@ -194,7 +194,7 @@ def main() -> int:
     t.add_argument("--same", metavar="T-ID", help="the gap this belongs to")
     c = sub.add_parser("close", help="close a gap of either kind")
     c.add_argument("gap")
-    c.add_argument("--pr")
+    c.add_argument("--fixed", help="the command or function that does it now")
     c.add_argument("--why")
     a = p.parse_args()
     import runlog
@@ -204,7 +204,7 @@ def main() -> int:
     elif a.cmd == "tool":
         print("Filed: " + shown(report_tool(a.tool, a.needed, a.instead, a.minutes, runlog.job_name(), a.same)))
     elif a.cmd == "close":
-        close(a.gap, a.pr, a.why)
+        close(a.gap, a.fixed, a.why)
         print(f"Closed {a.gap}.")
     else:
         print("## Tools that fell short, most costly first")

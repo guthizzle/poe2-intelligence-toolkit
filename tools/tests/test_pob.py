@@ -150,6 +150,45 @@ class Loadouts(unittest.TestCase):
                 call()
 
 
+class Corrected(unittest.TestCase):
+    """What server.lua sets right in PoB."""
+    @classmethod
+    def setUpClass(cls):
+        cls.pob = Pob()
+        cls.addClassCleanup(cls.pob.close)
+        cls.pob.load(BUILD)
+        cls.pob.loadout("Endgame (lvl 90)")
+
+    def test_queen_of_the_forest_gives_speed_for_evasion(self):
+        line = "Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%"
+        speed = lambda lines: self.pob.with_settings({"customMods": lines})["move"]  # noqa: E731
+        none, plain, much = speed(""), speed(line), speed(line + "\n+90000 to Evasion Rating")
+        self.assertGreater(plain, none)
+        self.assertGreater(much, plain)
+        self.assertAlmostEqual(much, speed("75% increased Movement Speed"))
+
+    def test_overwhelming_presence_lowers_the_thresholds(self):
+        raw, got = BUILD.read_text(encoding="utf-8"), []
+        with tempfile.TemporaryDirectory() as folder, Pob() as pob:
+            for n, more in enumerate(("", '<Gem nameSpec="Overwhelming Presence" level="20" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1"/>')):
+                file = Path(folder) / f"{n}.xml"
+                file.write_text(re.sub(r'<Gem nameSpec="Spark"[^>]*/>', lambda m: m[0] + more, raw), encoding="utf-8")
+                pob.load(file)
+                pob.loadout("Endgame (lvl 90)")
+                got.append(pob.ailments(["Spark"])["skills"][0]["threshold"])
+        self.assertLess(got[1], got[0] * 0.85)
+
+    def test_a_skill_with_its_own_attack_time_ignores_the_weapons_speed(self):
+        sword = {"slot": "Weapon 1", "raw": "Rarity: RARE\nTry\nGreatsword\nImplicits: 0\n"}
+        cutter = {**SPARK, "name": "Worldcutter"}
+        with contextlib.redirect_stderr(io.StringIO()):
+            slow, fast = (self.pob.swap(gems=[cutter], items=[{**sword, "raw": sword["raw"] + more}, {"slot": "Weapon 2", "raw": ""}])["speed"]
+                          for more in ("", "25% increased Attack Speed"))
+        self.assertGreater(slow, 0)
+        self.assertLess(slow, 0.8)
+        self.assertGreater(fast, 0)
+
+
 class FullChannel(unittest.TestCase):
     def test_flameblast_is_counted_at_all_its_stages_unless_the_file_says_how_many(self):
         raw = BUILD.read_text(encoding="utf-8")

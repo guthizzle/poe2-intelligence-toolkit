@@ -119,7 +119,9 @@ def read_charges(rows: list[dict], kind: str, cycle: list[str], count: list[str]
             gain = {**r, "n": 1.0, "every": float(m[1])}
             out["timed" if r["from"].lower() in chosen else "waiting"].append({**gain, "why": "waits for: " + (re.search(r"when you ([^,]+)", s) or [s, s])[1]})
         elif m := re.search(rf"Unique monsters grant {N} {k}", s, re.I):
-            gain = {**r, "n": number(m[1])}
+            # Eternal Mark: "Marks from Supported Skills are not Consumed the first time they Activate", so each gives its charges twice
+            twice = any(x["support"] and x["skill"] == skill and "not Consumed the first time they Activate" in x["line"] for x in rows if x["gem"])
+            gain = {**r, "n": number(m[1]) * (1 + twice)}
             again = reapplied(rows, skill)
             if "Mark" not in skill:
                 out["waiting"].append({**gain, "every": None, "why": "only for the kill"})

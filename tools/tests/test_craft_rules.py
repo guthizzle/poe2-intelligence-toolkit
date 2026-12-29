@@ -3,6 +3,8 @@
 
   python tools/tests/test_craft_rules.py
 """
+import io
+import contextlib
 import sys
 import unittest
 from pathlib import Path
@@ -54,6 +56,13 @@ class Possible(unittest.TestCase):
         self.assertEqual(self.bad(ilvl=30),
                          "'+1 to Level of all Spell Skills' needs item level 33, and this Sacred Focus is 30")
         self.assertIn("no base is called", self.bad(base="Sacred Fokus"))
+
+    def test_lord_omens_are_listed_for_jewellery_and_refused_for_armour(self):
+        for name, said in (("Sapphire Ring", "offered"), ("Sacred Focus", "don't work with ribs")):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                craft_rules.print_lords(next(b for b in craft_rules.db.rows(craft_rules.db.DATA / "item-bases" / "bases.jsonl") if b["name"] == name), [], 82)
+            self.assertIn(said, out.getvalue())
 
     def test_two_crafted_modifiers_need_astrids(self):
         two = ("essences/Greater Essence of Seeking", "verisium/Transcendent Alloy")
