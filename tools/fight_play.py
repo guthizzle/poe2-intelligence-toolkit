@@ -51,6 +51,7 @@ class Blow:
     each: float = 0.0                 # hits of one use
     speed: float = 0.0                # uses a second
     rate: float = 0.0                 # hits a second of a skill nobody presses
+    up: list = field(default_factory=list)   # with rate: (from when, share of it that lies there), as `lying` gives it. Empty: always all
     most: int = 0                     # uses that can lie there for `delay` at once: one beyond them does nothing (0: no limit)
     steady: float = 0.0               # damage over time PoB gives beside hits and ailments, all the time
     ailments: dict[str, Ailment] = field(default_factory=dict)
@@ -358,6 +359,8 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
                 dead = dead or strike(i, t)
         elif what == "clock":
             push(t + 1 / blows[i].rate, "clock", i)
+            if blows[i].up and rng.random() >= blows[i].up[bisect.bisect_right(blows[i].up, (t, math.inf)) - 1][1]:
+                continue
             for m in range(_count(blows[i].lands, rng)):
                 push(t + blows[i].delay + m * blows[i].again, "hit", i)
         elif what == "burst":
@@ -415,10 +418,9 @@ def stage_times(presses: list[tuple[float, float, str]], spent: dict[str, float]
 
 def press_times(cycle: list[dict], seconds: float, pool: "Pool | None" = None, life: "Pool | None" = None) -> list[tuple[float, float, str]]:
     """The uses of a cycle one after another, up to `seconds`, each waiting until its cost is there. cycle: as play_cycle takes it, with "skill"."""
-    out, t, i, ready = [], 0.0, 0, {}
+    out, t, ready, presses = [], 0.0, {}, Presses(cycle)
     while t < seconds and cycle:
-        step = cycle[i % len(cycle)]
-        i += 1
+        step = presses.next(t, ready)
         if (gap := cooled(step, t, ready)) > 0:
             spend_time(gap, pool, life)
             t += gap
@@ -429,7 +431,9 @@ def press_times(cycle: list[dict], seconds: float, pool: "Pool | None" = None, l
                 break
             t = (pool or life).t
             spend_time(step["seconds"], pool, life, (step["gain"] + step["leech"] * step["seconds"]))
-        out.append((t, step["seconds"], step["skill"]))
+        presses.used(step, t)
+        if step["skill"]:
+            out.append((t, step["seconds"], step["skill"]))
         t += step["seconds"]
     return out
 
@@ -489,6 +493,64 @@ class Pool:
                 "waited_s": round(self.waited, 1), "lowest_mana": round(self.low), "mana_left": round(self.mana), "flask_uses": self.uses}
 
 
+class Presses:
+    """What is pressed next. Steps follow one another, over and over; one with "keep": n is pressed only when fewer than n of it still lie there (each "lasts"
+    seconds), and before anything else. With nothing to do it waits, which is a step without a skill."""
+
+    def __init__(self, cycle: list[dict]):
+        self.kept, self.free, self.i = [s for s in cycle if s.get("keep")], [s for s in cycle if not s.get("keep")], 0
+        self.ends: dict[str, list[float]] = {s["skill"]: [] for s in self.kept}
+
+    def due(self, s: dict) -> float:
+        """From when this kept skill has to be pressed so that no moment is without it."""
+        ends = sorted(self.ends[s["skill"]], reverse=True)
+        return ends[s["keep"] - 1] - s["seconds"] if len(ends) >= s["keep"] else 0.0
+
+    def next(self, t: float, ready: dict[str, list[float]]) -> dict:
+        if self.kept:
+            back = lambda s: r[-s["stored"]] if s.get("cooldown") and len(r := ready.get(s["skill"], [])) >= s["stored"] else 0.0  # noqa: E731
+            when = [max(self.due(s), back(s)) for s in self.kept]
+            for s, at in zip(self.kept, when):
+                if at <= t + 1e-9:
+                    return s
+            if not self.free:
+                return {"skill": "", "seconds": max(STEP, min(when) - t), "cost": 0.0, "life": 0.0, "gain": 0.0, "leech": 0.0, "deals": False}
+        self.i += 1
+        return self.free[(self.i - 1) % len(self.free)]
+
+    def used(self, s: dict, t: float) -> None:
+        if s.get("keep"):
+            self.ends[s["skill"]] = [e for e in self.ends[s["skill"]] if e > t] + [t + s["seconds"] + s["lasts"]]
+
+    def deals(self, s: dict, t: float) -> bool:
+        """Whether PoB's damage counts while this step runs: a kept damage skill deals it whatever is pressed, once all of it lies there."""
+        own = [k for k in self.kept if k["deals"]]
+        return all(sum(e > t for e in self.ends[k["skill"]]) >= k["keep"] for k in own) if own else s["deals"]
+
+
+def unrolled(cycle: list[dict], seconds: float) -> list[dict]:
+    """The steps as they are pressed over so long, for what only reads a plain list. A cycle that keeps nothing up stays as it is."""
+    if not any(s.get("keep") for s in cycle):
+        return cycle
+    out, t, ready, presses = [], 0.0, {}, Presses(cycle)
+    while t < seconds:
+        s = presses.next(t, ready)
+        t += cooled(s, t, ready)
+        presses.used(s, t)
+        t += s["seconds"]
+        if s["skill"]:
+            out.append(dict(s))
+        elif out:
+            out[-1]["seconds"] += s["seconds"]
+    return out
+
+
+def lying(presses: list[tuple[float, float, str]], skill: str, lasts: float, keep: int) -> list[tuple[float, float]]:
+    """(from when, share of `keep` that lie there) of a skill that is kept up."""
+    puts = [t + s for t, s, name in presses if name == skill]
+    return [(0.0, 0.0), *((t, min(1.0, sum(p <= t < p + lasts for p in puts) / keep)) for t in sorted({*puts, *(p + lasts for p in puts)}))]
+
+
 def cooled(step: dict, t: float, ready: dict[str, list[float]]) -> float:
     """How long a use still waits for its cooldown at t, and notes the use. ready: skill -> when each of its last uses came back."""
     if not step.get("cooldown"):
@@ -523,22 +585,22 @@ def pay(step: dict, pool: Pool | None, life: Pool | None, longest: float) -> boo
 
 def play_cycle(pool: Pool, cycle: list[dict], need_s: float, life: Pool | None = None) -> dict:
     """cycle: {"seconds", "cost", "life", "gain", "leech" (mana a second), "deals"}. need_s: seconds of PoB's full damage the boss takes."""
-    done, i, ready = 0.0, 0, {}
+    done, ready, presses = 0.0, {}, Presses(cycle)
 
     def end(killed: bool) -> dict:
         return {**pool.result(killed), **({"life_waited_s": round(life.waited, 1), "lowest_life": round(life.low)} if life else {})}
     while pool.t < pool.longest:
-        step = cycle[i % len(cycle)]
-        i += 1
+        step = presses.next(pool.t, ready)
         if (gap := cooled(step, pool.t, ready)) > 0:
             spend_time(gap, pool, life)
         if not pay(step, pool, life, pool.longest):
             return end(False)
-        part = 1.0
-        if step["deals"] and done + step["seconds"] >= need_s:
+        presses.used(step, pool.t)
+        part, deals = 1.0, presses.deals(step, pool.t)
+        if deals and done + step["seconds"] >= need_s:
             part = (need_s - done) / step["seconds"]
         spend_time(step["seconds"] * part, pool, life, (step["gain"] + step["leech"] * step["seconds"]) * part)
-        done += step["seconds"] * part if step["deals"] else 0
+        done += step["seconds"] * part if deals else 0
         if part < 1 or done >= need_s:
             return end(True)
     return end(False)

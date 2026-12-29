@@ -115,6 +115,7 @@ import levelling_tree  # noqa: E402
 import make_build  # noqa: E402
 import monsters  # noqa: E402
 import charge_budget  # noqa: E402
+import fight_play  # noqa: E402
 import fight_rows  # noqa: E402
 import fights  # noqa: E402
 import gem_fit  # noqa: E402
@@ -1154,7 +1155,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     if worth := pob.mark_crit():
         mark = "Sniper's Mark"
         try:
-            steps = mana_fight.read_cycle(plan["cycle"], casts, context["main_skill"], 0.0) if plan.get("cycle") else []
+            steps = fight_play.unrolled(mana_fight.read_cycle(plan["cycle"], casts, context["main_skill"], 0.0), fight_rows.setting("longest")) if plan.get("cycle") else []
         except ValueError:      # the played-out fight says so already
             steps = []
         marks = sum(x["skill"] == mark for x in steps)

@@ -2019,6 +2019,7 @@ CREATE TABLE "fight_plan_count" (
   "line" INTEGER NOT NULL,
   "n" INTEGER NOT NULL,
   "part" TEXT NOT NULL,
+  "hits_ps" REAL,
   PRIMARY KEY ("save", "line", "n"),
   FOREIGN KEY ("save", "line") REFERENCES fight_plan("save", "line") ON DELETE CASCADE
 );

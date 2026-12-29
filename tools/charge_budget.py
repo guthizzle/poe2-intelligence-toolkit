@@ -216,7 +216,7 @@ def budget(pob: Pob, info: dict, cycle: str, count: list[str], enemy: dict | Non
     rows, facts = lines_of(pob)
     gems = build_view.gem_catalogue()
     casts = pob.costs()
-    steps = mana_fight.read_cycle(cycle, casts, main, 0.0)
+    steps = fight_play.unrolled(mana_fight.read_cycle(cycle, casts, main, 0.0), fight_rows.setting("longest"))
     cooldowns = {c["name"]: c["cooldown"] for c in casts}
     chalices = chalice(rows, steps, cooldowns)
     for s in steps:
@@ -262,7 +262,7 @@ def finder(pob: Pob, main: str, kind: str, spender: str) -> tuple[list[str], obj
         return known
 
     def finds(steps: list[dict]) -> tuple[dict[int, float], dict[int, float]]:
-        steps = [{**s, "set": set_of(s["skill"], facts["types"], gems)} for s in steps]
+        steps = [{**s, "set": set_of(s["skill"], facts["types"], gems)} for s in fight_play.unrolled(steps, fight_rows.setting("longest"))]
         names = [s["skill"] for s in steps]
         found = read_charges(rows, kind, names, [], traits(dict.fromkeys(names)))
         return tuple(play(found, steps, most, each)["at_use"].get(spender, {}) for each in (False, True))

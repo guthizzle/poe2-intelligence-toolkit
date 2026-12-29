@@ -13,10 +13,12 @@ a mana flask is drunk when its mana fits. The fight ends when the damage done is
   @<seconds>  how long one use lasts, when that isn't one over PoB's speed (Eviscerate@1.68: 36 strikes at 21.42 a second)
   =<mana>     what one use costs, when PoB shows none (crossbow shots)
   +<mana>     mana one use gives back (Well of Power)
+"keep <skill>*<times>" is pressed only when fewer than so many of it still lie there, and before anything else: "keep Despair, keep Tornado*3, Spark".
 Only the skill that deals the most damage counts as damage; the others take time and mana. (When you never press that skill,
 because another sets it off, every press counts.) Without --cycle the main skill is used all the
 time, and a skill whose areas have a limit (toads) is laid out and then renewed. Save a build's cycle once, and every tool reads it:
   python tools/fights.py plan <build.xml> --loadout "<name>" --cycle "Engage*2, Falling Thunder+234" --why "..."
+Mana and Life Remnants count as one every so many seconds, half of them picked up (`remnants_found` in schema/fights.sql).
 extra mana is mana a second PoB leaves out, such as a mana flask whose effect is always on. A cost in life is played out the same way,
 against the life that comes back at the boss's reduced recovery; what the boss's hits take is not in it.
 
@@ -43,7 +45,7 @@ import mana_fix  # noqa: E402
 from pob_headless import POB, Pob, PobError  # noqa: E402
 
 Pool, play, play_areas = fight_play.Pool, fight_play.play_cycle, fight_play.play_areas
-STEP = re.compile(r"^(?P<skill>[^*@=+]+?)\s*(?:\*(?P<n>\d+))?\s*(?:@(?P<s>[\d.]+))?\s*(?:=(?P<cost>[\d.]+))?\s*(?:\+(?P<gain>[\d.]+))?$")
+STEP = re.compile(r"^(?:keep\s+(?=\S))?(?P<skill>[^*@=+]+?)\s*(?:\*(?P<n>\d+))?\s*(?:@(?P<s>[\d.]+))?\s*(?:=(?P<cost>[\d.]+))?\s*(?:\+(?P<gain>[\d.]+))?$")
 
 
 def flask_of(items: dict, texts: str) -> dict | None:
@@ -82,6 +84,46 @@ def runs_itself(items: dict, texts: str, halved: bool = False) -> dict:
     return out
 
 
+REMNANT = re.compile(r"Spawn a Remnant on (Critically )?Hitting a target( affected by an Elemental Ailment)?, no more than once every ([\d.]+) seconds?")
+
+
+def remnants(groups: list[dict], lines: list[str], hits_ps: float, crits_ps: float, ailing: float, pools: dict[str, float]) -> dict:
+    """{"mana", "life": a second, "said"} from Mana and Life Remnants, which PoB leaves out, on a boss. groups: Pob.gem_text's, at their real level. lines: the
+    passives' and items'. ailing: share of the fight the boss has an elemental ailment. pools: {"mana", "life"}, for what gives a share of them."""
+    out: dict = {"mana": 0.0, "life": 0.0, "said": []}
+    add = lambda what, texts: sum(float(m[1]) for t in texts if (m := re.search(what, t, re.I))) / 100  # noqa: E731
+    for g in groups:
+        helped = [*lines, *(t for x in g["gems"] if x["support"] for t in x["lines"])]
+        for gem in g["gems"]:
+            text = "\n".join(gem["lines"])
+            when, gives = REMNANT.search(text), re.search(r"Each Remnant grants ([\d.]+) (Mana|Life)", text)
+            if gem["support"] or not when or not gives:
+                continue
+            rate = (crits_ps if when[1] else hits_ps) * (ailing if when[2] else 1)
+            if rate <= 0:
+                continue
+            kind = gives[2].lower()
+            each = float(gives[1]) * (1 + add(r"^(?:Remnants (?:you create )?have|Remnants from Supported Skills have\s+)\s*([\d.]+)% increased effect", helped)) * (
+                1 + add(r"([\d.]+)% chance for Remnants you create to grant their effects twice", helped)) + pools[kind] * add(rf"Recover ([\d.]+)% of Maximum {kind} when you collect a Remnant", helped)
+            many = (1 + add(r"([\d.]+)% chance (?:for Supported Skills )?to create an additional Remnant", helped)) * (2 if any("Remnants you create reappear once" in t for t in helped) else 1)
+            ps = each * many * fight_rows.setting("remnants_found") / (float(when[3]) + 1 / rate)
+            out[kind] += ps
+            out["said"].append(f"{gem['name']}: about {ps:.0f} {gives[2]} a second, {fight_rows.setting('remnants_found'):.0%} of the Remnants picked up (our estimate)")
+    return out
+
+
+def remnants_of(pob: Pob, info: dict, lines: list[dict]) -> dict:
+    """What Remnants give the loadout PoB is on, against the juiced boss. lines: charge_budget.lines_of's rows."""
+    groups = [g for g in pob.gem_text()["groups"] if any(REMNANT.search("\n".join(x["lines"])) for x in g["gems"])]
+    if not groups:
+        return {"mana": 0.0, "life": 0.0, "said": []}
+    import ailments
+    rows = [r for r in pob.parts() if r["picked"] and r["plain"] > 0 and (r.get("counted") or r.get("main"))]
+    enemy = ailments.on_boss(pob, info)["enemy"]
+    return remnants(groups, [r["line"] for r in lines if not r["gem"]], sum(r["hits_ps"] for r in rows), sum(r["hits_ps"] * r["crit"] / 100 for r in rows),
+                    max(enemy[k]["share"] for k in ("ignite", "shock", "chill", "freeze", "electrocute")), {"mana": info["base"]["mana"], "life": info["base"]["life"]})
+
+
 def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[dict]:
     """The steps of --cycle, priced by PoB. Raises ValueError on a skill the loadout doesn't have or a cost nobody knows."""
     by = {}
@@ -94,6 +136,9 @@ def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[di
         if not m:
             raise ValueError(f"can't read '{part}' in the cycle")
         c = by.get(m["skill"])
+        keep = part.startswith("keep ")
+        if c and keep and not c.get("duration"):
+            raise ValueError(f"PoB shows no duration for {c['name']}, so it can't be kept up")
         if not c:
             raise ValueError(f"the loadout has no skill '{m['skill']}'; it has {', '.join(sorted(by))}")
         # PoB's speed of a skill with a cooldown is how often that lets it go off: the use itself is over sooner, and the cooldown runs on beside other skills
@@ -106,7 +151,7 @@ def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[di
             raise ValueError(f"PoB shows no speed for {c['name']}: give it as {c['name']}@<seconds>")
         deals = c["name"] == main or main not in text     # damage a pressed skill sets off counts as its own
         out += [{"skill": c["name"], "seconds": seconds, "cooldown": 0.0 if m["s"] else c.get("cooldown", 0.0), "stored": max(1, int(c.get("stored") or 1)), "cost": cost, "life": price(next((x["cost"] for x in c.get("prices") or () if x["resource"] == "Life"), 0.0), c.get("life_ps", 0.0)), "gain": float(m["gain"] or 0),
-                 "leech": leech if deals else 0.0, "deals": deals}] * int(m["n"] or 1)
+                 "leech": leech if deals else 0.0, "deals": deals and not (keep and c["name"] != main), **({"keep": int(m["n"] or 1), "lasts": c["duration"]} if keep else {})}] * (1 if keep else int(m["n"] or 1))
     return out
 
 
@@ -118,12 +163,14 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
 
     {"how", "flask", "free": with endless mana, "clear", "unpressed": without a flask you press, "caught": None when the boss drains nothing, "lasts"}"""
     need_s = scored["ttk_exact_s"]     # seconds of PoB's full damage the boss takes
+    import charge_budget    # it reads cycles with this module
     plan, base, casts = plan or {}, info["base"], pob.costs()
     items = pob.describe()["items"] or {}
     flask = flask_of(items, "\n".join(items.values()))
     seen = pob.view()
     alone = runs_itself(items, "\n".join(items.values()), any(n["name"] == "Mind Over Matter" for n in seen["nodes"]))
-    gain = base["mana_regen"] + (float(plan["extra_mana"]) if plan.get("extra_mana") else alone["mana"])
+    found = remnants_of(pob, info, charge_budget.lines_of(pob)[0])
+    gain = base["mana_regen"] + (float(plan["extra_mana"]) if plan.get("extra_mana") else alone["mana"] + found["mana"])
     size, drain = base["mana_unreserved"], boss["mana"]
     longest, bleeds = fight_rows.setting("longest"), False
     pattern = None if plan.get("cycle") else mana_fix.laid(casts, gain, size)
@@ -145,10 +192,10 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
     siphon, fits = drain["flask_siphon"], fight_rows.setting("flask_fits")
     mana = lambda flask=None, **how: Pool(size, gain, flask, siphon=siphon and bool(flask), refill_at=fits, longest=longest, **how)  # noqa: E731
     lost = min(0.0, base["life_regen"])     # a build that loses life by itself loses all of it: only what comes back is cut
-    back = lost + (base["life_regen"] - lost + base["life_leech"]) * (1 - boss.get("life_recovery_less_pct", 0) / 100)
+    back = lost + (base["life_regen"] - lost + base["life_leech"] + found["life"]) * (1 - boss.get("life_recovery_less_pct", 0) / 100)
     blood = lambda: Pool(base["life"], back, longest=longest) if bleeds else None  # noqa: E731
     out = {"how": how, "pool": round(size), "mana_back_ps": round(gain, 1), "flask": flask and flask["name"],
-           "runs_itself": alone["flasks"], "life_back_ps": round(back, 1) if bleeds else None,
+           "runs_itself": alone["flasks"], "remnants": [] if plan.get("extra_mana") else found["said"], "life_back_ps": round(back, 1) if bleeds else None,
            "free": run(Pool(1e9, 0, longest=longest)), "clear": run(mana(flask), blood()), "unpressed": run(mana(), blood()), "caught": None}
     rate = max(drain["ring_drain_pct_s"], drain["ground_drain_pct_s"])
     if rate:
@@ -222,6 +269,8 @@ def main() -> int:
         return 0 if r["lasts"] else 1
     print(f"{a.build.name}{', ' + a.loadout if a.loadout else ''} against {a.preset}{' (low end)' if a.low_end else ''}, {boss['effective_hp']:,} effective HP")
     print(f"  {r['how']}; {r['pool']} mana, {r['mana_back_ps']} back a second, {r['flask'] or 'no mana flask to drink'}")
+    for line in r["remnants"]:
+        print(f"  {line}")
     print(f"  at PoB's full DPS:      {r['seconds_at_full_dps']} s")
     print(f"  with endless mana:      {r['free']['time_s']} s")
     print(f"  clear of the drain:     {said(r['clear'])}" if r["caught"] else f"  the fight:              {said(r['clear'])}")

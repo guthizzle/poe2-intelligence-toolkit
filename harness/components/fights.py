@@ -136,14 +136,14 @@ def schema(required: list[str], **props) -> dict:
 BUILD = {"type": "string", "description": "path of the PoB build file, or its path from the private folder on"}
 LOADOUT = {"type": "string", "description": "the loadout's name. Leave out for the one the file opens at"}
 BOSS = {"type": "string", "description": "how juiced the boss is; giga-juice is the hardest", "enum": BOSSES, "default": "giga-juice"}
-CYCLE = {"type": "string", "description": "what is pressed, over and over, such as \"Perforate, Cyclone@4\": <skill>*<times>@<seconds one use lasts>=<mana it costs>+<mana it gives back>. "
+CYCLE = {"type": "string", "description": "what is pressed, over and over, such as \"Perforate, Cyclone@4\": <skill>*<times>@<seconds one use lasts>=<mana it costs>+<mana it gives back>; \"keep Tornado*3\" is pressed only when fewer than 3 still lie there. "
                                           "Leave out for the saved plan, or else the main skill all the time"}
 
 TOOLS = [
     Tool("simulate_fight", "Average damage of a build over a boss fight, played hit by hit for what PoB can't count: triggers, explosions, bleeds, poisons, Haemocrystals, afterimages and other echoes of a Strike, delayed hits and several hits on one target. "
                            "Same build, same answer. Gives a range where a hit rate isn't known, and everything it assumed.",
          schema(["build"], build=BUILD, loadout=LOADOUT, boss=BOSS, seconds={"type": "integer", "description": "judge a fight of this length instead of a boss's life", "minimum": 0, "maximum": 300, "default": 0}, cycle=CYCLE,
-                counts={"type": "string", "description": "parts of skills to count that PoB hasn't picked, such as \"Comet: Fire-Infused\"; left_out names them"}),
+                counts={"type": "string", "description": "parts of skills to count that PoB hasn't picked, such as \"Comet: Fire-Infused\"; left_out names them. \"Vivid Stampede@2.5\" gives the hits a second of a triggered skill PoB has no rate for"}),
          simulate_fight, ({"build": EXAMPLE, "loadout": "Endgame (lvl 90)", "seconds": 10},)),
     Tool("simulate_mana", "Whether mana, and life paid as a cost, lasts a whole boss fight, use by use, with and without a flask you press and when caught in a mana drain.",
          schema(["build"], build=BUILD, loadout=LOADOUT, boss=BOSS, cycle=CYCLE, extra_mana={"type": "integer", "description": "mana a second PoB leaves out", "default": 0}),
@@ -159,6 +159,6 @@ TOOLS = [
                 loadout={"type": "string", "description": "the loadout it is for, * for all of them", "default": "*"}, extra_mana={"type": "integer", "description": "mana a second PoB leaves out", "default": 0},
                 ramp={"type": "string", "description": "a PoB setting that builds up in the fight, such as multiplierRage"}, ramp_from={"type": "integer", "description": "its value at the start", "default": 0},
                 ramp_to={"type": "integer", "description": "its value in the end", "default": 0}, ramp_seconds={"type": "integer", "description": "how long that takes", "minimum": 0, "default": 0},
-                counts={"type": "string", "description": "parts of skills to count that PoB hasn't picked"}, check_only={"type": "boolean", "description": "say what would be saved and save nothing", "default": False}),
+                counts={"type": "string", "description": "parts of skills to count that PoB hasn't picked, with @ the hits a second of what PoB has no rate for"}, check_only={"type": "boolean", "description": "say what would be saved and save nothing", "default": False}),
          save_fight_plan, ({"build": EXAMPLE, "cycle": "Spark", "why": "an example", "check_only": True},)),
 ]

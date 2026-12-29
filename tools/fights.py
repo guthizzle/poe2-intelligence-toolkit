@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fight_rows  # noqa: E402
-from fight_play import Ailment, Blow, Change, Echo, Pool, Trigger, fights, press_times, stage_times  # noqa: E402
+from fight_play import Ailment, Blow, Change, Echo, Pool, Trigger, fights, lying, press_times, stage_times, unrolled  # noqa: E402
 
 CASES = ("low", "likely", "high")
 MOVES = 0.02     # a range smaller than this share isn't worth three numbers
@@ -40,15 +40,17 @@ def facts(pob, info: dict, plan: dict | None = None) -> dict:
     import charge_budget
     import mana_fight
     plan, base = plan or {}, info["base"]
-    lines, items = list(dict.fromkeys(r["line"] for r in charge_budget.lines_of(pob)[0])), pob.describe()["items"] or {}
+    said_by = charge_budget.lines_of(pob)[0]
+    lines, items = list(dict.fromkeys(r["line"] for r in said_by)), pob.describe()["items"] or {}
     said = fight_rows.changes(lines)
     alone = mana_fight.runs_itself(items, "\n".join(items.values()), any(n["name"] == "Mind Over Matter" for n in pob.view()["nodes"]))
+    picked_up = mana_fight.remnants_of(pob, info, said_by)
     chances = {}
     for ident, row in fight_rows.triggers().items():
         if row["chance"] is None:
             found = [m for t in lines if (m := re.search(rf"([\d.]+)% chance to Trigger {re.escape(row['name'])}(?: per (\d+) (Strength|Dexterity|Intelligence))?", t, re.I))]
             chances[ident] = sum(float(m[1]) * (int(base[m[3][:3].lower()] // int(m[2])) if m[2] else 1) for m in found)
-    return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": alone["mana"], "lines": lines, "energy": pob.energy(),
+    return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": alone["mana"] + picked_up["mana"], "life_found": picked_up["life"], "remnants": picked_up["said"], "lines": lines, "energy": pob.energy(),
             "changes": [{k: r[k] for k in ("does", "event", "chance", "age", "seconds", "text", "keeps_low", "keeps_likely", "keeps_high") if k in r} for r in said]}
 
 
@@ -80,8 +82,9 @@ def with_triggered_mana(steps: list[dict], rows: list[dict], told: dict) -> list
         if not r or not r["mana"]:
             continue
         given = [f["gains"].get(s["skill"], (0.0, 0.0)) for s in steps]
-        got = sum(g * max(1, int(v * s["seconds"] + 0.25)) for (g, v), s in zip(given, steps))
-        length = sum(s["seconds"] for s in steps)
+        played = unrolled(steps, fight_rows.setting("longest"))
+        got = sum(g * max(1, int(v * s["seconds"] + 0.25)) for s in played for g, v in [f["gains"].get(s["skill"], (0.0, 0.0))])
+        length = sum(s["seconds"] for s in played)
         often = min(got / f["cost"], length / r["cooldown"] if r["cooldown"] else math.inf) if f["cost"] else 0.0
         for s, (g, v) in zip(out, given):
             if got:
@@ -176,8 +179,8 @@ def in_play(rows: list[dict], told: dict) -> tuple[list[dict], list[str], list[s
     """Which rows deal damage in this fight, the skills that are pressed, and what is left out."""
     cycle, triggers = told["plan"].get("cycle"), fight_rows.triggers()
     skills = {r["name"] for r in rows}
-    pressed = [s for s in skills if cycle and re.search(rf"(?:^|,)\s*{re.escape(s)}\s*(?:[*@=+,]|$)", cycle)] or [told["main"]]
-    wanted = {w.strip().lower() for w in re.split(r"[;\n]", told["plan"].get("counts") or "") if w.strip()}
+    pressed = [s for s in skills if cycle and re.search(rf"(?:^|,)\s*(?:keep\s+)?{re.escape(s)}\s*(?:[*@=+,]|$)", cycle)] or [told["main"]]
+    wanted = fight_rows.wanted(told["plan"].get("counts"))
     named = {(r["name"], r["part"]) for r in fight_rows._table("fight_hit") if r["part"]}
     by_energy = {(f["group"], f["id"]) for f in fed(rows, told)}
     any_counted = any(r.get("counted") for r in rows)
@@ -200,7 +203,7 @@ def in_play(rows: list[dict], told: dict) -> tuple[list[dict], list[str], list[s
 def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | None = None) -> tuple[list[Blow], list[Trigger], list[Change], list[str]]:
     """The blows, triggers and changes of a fight, and what was assumed. rows: from Pob.parts, those in play. case: which reading of the hit rates."""
     everything, rules, said = everything or rows, fight_rows.triggers(), []
-    pressed, names = told["pressed"], labels(rows)
+    pressed, names, typed = told["pressed"], labels(rows), fight_rows.wanted(told["plan"].get("counts"))
     faster = max(1.0, told.get("poison_rate") or 1.0)
     changes = [Change(c["does"], c["event"], c.get("chance", 100) / 100, c.get("age", 0), c.get("seconds", 0), (1 + (faster - 1) * c.get(f"keeps_{case}", 1)) / faster) for c in told["changes"]]
     doubled = any(r["ailments"].get("bleed", {}).get("doubled") for r in rows)
@@ -236,7 +239,11 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
             blow.ailments[kind] = Ailment(a["plain"] * k, a["crit"] * k, a["on_hit"] / 100, a["on_crit"] / 100, a["seconds"], a["most"])
         rule = rules.get(r["id"])
         chance = None if not rule else rule["chance"] if rule["chance"] is not None else told["chances"].get(r["id"]) or None
-        if rule and rule["event"] == "time":
+        hits = typed.get(f"{r['name']}: {r['part']}".lower()) or typed.get(r["name"].lower())
+        if hits:
+            blow.rate = hits
+            said.append(f"{name}: hits {hits:g} times a second, as the plan says" + (f" ({told['plan']['why']})" if told["plan"].get("why") else ""))
+        elif rule and rule["event"] == "time":
             blow.rate = r["mult"] * count / rule["cooldown_s"]
             said.append(f"{name}: goes off by itself every {rule['cooldown_s']:g} s ({rule['basis']}): {rule['why']} [{rule['source']}]")
         elif rule and chance and not rule["bleed_share"]:
@@ -255,6 +262,8 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
                         "which costs no time here, and the triggered spell pays its mana [mechanics/meta-gems-energy, mechanics/skill-costs]")
         elif rule and rule["bleed_share"]:
             pass   # its balls deal a share of the bleed, below
+        elif r["name"] in told.get("kept", ()) and not r["detonation"]:
+            blow.rate, blow.up = r["hits_ps"] * count, told["kept"][r["name"]]
         elif r["name"] in pressed and not r["minion"] and not r["triggered"]:
             blow.skill = r["name"]
             if r["limit"] > 0 and r["detonation"] > 0:
@@ -344,8 +353,10 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
         if any(s["cost"] for s in steps):
             pool = Pool(m["mana_unreserved"], m["mana_regen"] + m["mana_leech"] + (float(plan["extra_mana"]) if plan.get("extra_mana") else told["runs_itself"]), longest=longest)
         if any(s["life"] for s in steps):
-            blood = Pool(m["life"], (m["life_regen"] + m["life_leech"]) * recovery, longest=longest)
+            blood = Pool(m["life"], (m["life_regen"] + m["life_leech"] + told.get("life_found", 0.0)) * recovery, longest=longest)
         presses = press_times(steps, longest, pool, blood)
+        if pool and not plan.get("extra_mana") or blood:
+            said += told.get("remnants") or []
         how = plan.get("cycle") or f"{told['main']} all the time"
         if told.get("own_cycle") and plan.get("cycle"):
             said.append("no plan is saved, so this is the best of the simple cycles that keep the echoes going")
@@ -354,6 +365,12 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
                 said.append(f"waits {p.waited:.1f} of {longest:g} s for {word}, with no flask pressed")
     else:
         presses, how = [], "nothing to press: everything runs by itself"
+    told["kept"] = {s["skill"]: lying(presses, s["skill"], s["lasts"], s["keep"]) for s in steps if s.get("keep")}
+    for s in steps:
+        if s.get("keep"):
+            up = told["kept"][s["skill"]]
+            share = sum(f * (min(b, longest) - a) for (a, f), (b, _) in zip(up, [*up[1:], (longest, 0)]) if a < longest) / longest
+            said.append(f"keeps {s['keep']} {s['skill']} up, {s['lasts']:.1f} s each: {share:.0%} of them lie there on average; its hits are PoB's for as many as Full DPS counts")
     ramp = None
     if plan.get("ramp_seconds") and told.get("ramp_share"):
         ramp = (told["ramp_share"], float(plan["ramp_seconds"]))
@@ -526,7 +543,7 @@ def main() -> int:
         x.add_argument("--ramp-from", type=float)
         x.add_argument("--ramp-to", type=float)
         x.add_argument("--ramp-seconds", type=float)
-        x.add_argument("--counts", help='parts of skills to count that PoB has not picked: "Comet: Fire-Infused; Snap"')
+        x.add_argument("--counts", help='parts of skills to count that PoB has not picked, or with @ the hits a second of what PoB has no rate for: "Comet: Fire-Infused; Vivid Stampede@2.5"')
     p.add_argument("--preset", default="giga-juice", help="the boss (juice_boss.py list)")
     p.add_argument("--seconds", type=float, default=0.0, help="judge this long a fight instead of a boss's life")
     p.add_argument("--fights", type=int)

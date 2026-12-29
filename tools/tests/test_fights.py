@@ -76,6 +76,58 @@ class Stages(unittest.TestCase):
         self.assertTrue(any("save it with plan --cycle" in t for t in r["assumed"]))
 
 
+def step(skill, seconds=1.0, **more):
+    return {"skill": skill, "seconds": seconds, "cost": 0.0, "life": 0.0, "gain": 0.0, "leech": 0.0, "deals": True, "cooldown": 0.0, "stored": 1, **more}
+
+
+class Typed(unittest.TestCase):
+    def test_a_triggered_skill_without_a_rate_hits_as_often_as_the_plan_says(self):
+        zero = part(name="Stampede", id="StampedePlayer", part="Stampede", triggered=True, speed=0, hits_ps=0, main=False, counted=False, plain=1000.0)
+        self.assertAlmostEqual(sim(part(), zero)["cases"]["likely"]["dps"], sim(part())["cases"]["likely"]["dps"], delta=1)
+        r = sim(part(), zero, plan={"counts": "Stampede@2.5", "why": "counted by hand"}, seconds=60, n=40)
+        self.assertAlmostEqual(r["cases"]["likely"]["dps"] - 200, 2500, delta=80)
+        self.assertTrue(any("2.5 times a second, as the plan says (counted by hand)" in t for t in r["assumed"]))
+
+    def test_the_names_and_rates_are_kept_apart(self):
+        self.assertEqual(records.counts_of("Comet: Fire-Infused; Vivid Stampede@2.5"), [("Comet: Fire-Infused", None), ("Vivid Stampede", 2.5)])
+        self.assertEqual(records.counts_of(None), [])
+
+
+class KeptUp(unittest.TestCase):
+    def test_it_is_pressed_again_only_as_one_runs_out(self):
+        presses = fp.press_times([step("curse", keep=1, lasts=5.0, deals=False), step("x")], 13)
+        self.assertEqual([t for t, _, s in presses if s == "curse"], [0.0, 5.0, 10.0])
+        self.assertEqual(len(presses), 13)
+        self.assertEqual(fp.lying(presses, "curse", 5.0, 1)[:2], [(0.0, 0.0), (1.0, 1.0)])
+
+    def test_with_nothing_else_to_press_it_waits_and_mana_comes_back(self):
+        cycle = [step("tornado", keep=2, lasts=10.0, cost=50.0)]
+        self.assertEqual([t for t, _, _ in fp.press_times(cycle, 15)], [0.0, 1.0, 10.0, 11.0])
+        pool = fp.Pool(100, 10, longest=60)
+        r = fp.play_cycle(pool, cycle, 20)
+        self.assertTrue(r["killed"])
+        self.assertIsNone(r["first_dry_s"])
+        self.assertAlmostEqual(pool.t, 21, delta=0.1)   # full damage from the second one on
+
+    def test_a_kept_skill_on_cooldown_leaves_room_for_the_others(self):
+        presses = fp.press_times([step("wall", keep=1, lasts=2.0, cooldown=6.0), step("x")], 12)
+        self.assertEqual([t for t, _, s in presses if s == "wall"], [0.0, 6.0])
+
+    def test_unrolled_gives_every_press_and_the_whole_time(self):
+        got = fp.unrolled([step("a", keep=1, lasts=4.0)], 20)
+        self.assertEqual((len(got), sum(s["seconds"] for s in got)), (5, 20.0))
+        plain = [step("a")]
+        self.assertIs(fp.unrolled(plain, 20), plain)
+
+    def test_the_damage_counts_only_while_it_lies_there(self):
+        more = {"name": "Tornado", "duration": 5.0, "speed": 1.0, "cast": 1.0, "hits_ps": 4.0}
+        r = sim(part(**more), main="Tornado", plan={"cycle": "keep Tornado*2"}, seconds=60, n=30)
+        self.assertAlmostEqual(r["cases"]["likely"]["dps"], 400, delta=25)
+        poor = sim(part(**{**more, "mana": 100}), m={**BASE, "mana_regen": 10}, main="Tornado", plan={"cycle": "keep Tornado*2"}, seconds=60, n=30)
+        self.assertLess(poor["cases"]["likely"]["dps"], 200)
+        self.assertTrue(any("keeps 2 Tornado up" in t for t in poor["assumed"]))
+
+
 class Play(unittest.TestCase):
     def test_hits_and_crits_are_what_pob_would_say(self):
         r = fp.fights([Blow("a", "x", 100, 300, 0.25, 0.5, 1.5, each=2, speed=1)], [], every(50), n=200, seconds=50)

@@ -103,6 +103,11 @@ def plan_of(build: str | Path, loadout: str | None) -> dict:
     return {k: r[k] for k in (*PLAN, "why") if r.get(k) not in (None, "")}
 
 
+def wanted(counts: str | None) -> dict[str, float | None]:
+    """A plan's "counts" by name in small letters: the hits a second it says ("Vivid Stampede@2.5"), or None where PoB's own rate holds."""
+    return {part.lower(): hits for part, hits in records.counts_of(counts)}
+
+
 def save_plan(build: str | Path, loadout: str, plan: dict, why: str) -> dict:
     """Saves how a loadout ('*': every one) is played. An empty plan takes the saved one back."""
     if unknown := set(plan) - set(PLAN):

@@ -158,7 +158,39 @@ itemBases["Ultimate Life Flask"] = { name = "Ultimate Life Flask", flask = { lif
         self.assertGreater(mf.runs_itself({"Flask 1": self.LIFE}, reverie)["life"], 0)
 
 
+class Remnants(unittest.TestCase):
+    MANA = {"name": "Mana Remnants", "support": False, "lines": ["Spawn a Remnant on Critically Hitting a target affected by an Elemental Ailment, no more than once every 2 seconds", "Each Remnant grants 300 Mana"]}
+    LIFE = {"name": "Life Remnants", "support": False, "lines": ["Spawn a Remnant on Hitting a target, no more than once every 3 seconds", "Each Remnant grants 400 Life"]}
+    POTENCY = {"name": "Remnant Potency", "support": True, "lines": ["Remnants from Supported Skills have\n25% increased effect"]}
+
+    def found(self, *gems, lines=(), crits=1.0, ailing=1.0):
+        return mf.remnants([{"gems": list(gems)}], list(lines), 5.0, crits, ailing, {"mana": 1000, "life": 2000})
+
+    def setUp(self):
+        self.half = mf.fight_rows.setting("remnants_found")
+
+    def test_one_every_so_many_seconds_after_the_next_crit(self):
+        self.assertAlmostEqual(self.found(self.MANA)["mana"], 300 / 3 * self.half)
+        self.assertAlmostEqual(self.found(self.LIFE)["life"], 400 / 3.2 * self.half)   # a hit will do
+
+    def test_none_without_crits_or_ailments(self):
+        self.assertEqual(self.found(self.MANA, crits=0)["mana"], 0)
+        self.assertEqual(self.found(self.MANA, ailing=0), {"mana": 0.0, "life": 0.0, "said": []})
+
+    def test_supports_and_passives_help(self):
+        lines = ["Remnants you create have 50% increased effect", "10% chance to create an additional Remnant", "Recover 3% of Maximum Mana when you collect a Remnant"]
+        self.assertAlmostEqual(self.found(self.MANA, self.POTENCY, lines=lines)["mana"], (300 * 1.75 + 30) * 1.1 / 3 * self.half)
+
+
 class Cycle(unittest.TestCase):
+    def test_a_step_can_be_kept_up(self):
+        casts = [{"name": n, "mana": 10, "speed": 2.0, "duration": d, "crossbow": False} for n, d in (("Despair", 8.0), ("Spark", 0))]
+        a, b = mf.read_cycle("keep Despair*2, Spark*3", casts, "Spark", 0.0)[:2]
+        self.assertEqual((a["skill"], a["keep"], a["lasts"], a["deals"]), ("Despair", 2, 8.0, False))
+        self.assertNotIn("keep", b)
+        with self.assertRaises(ValueError):
+            mf.read_cycle("keep Spark", casts, "Spark", 0.0)
+
     def test_a_cycle_is_priced_by_pob(self):
         c = mf.read_cycle("Engage*2, Slam@1.5+40", CASTS, "Slam", 0)
         self.assertEqual([(s["seconds"], s["cost"], s["gain"], s["deals"]) for s in c], [(0.25, 100, 0, False)] * 2 + [(1.5, 300, 40, True)])

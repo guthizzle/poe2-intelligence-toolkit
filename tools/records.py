@@ -217,8 +217,14 @@ def _shapes(row: dict, save: str) -> dict[str, list]:
     return {"decoration_shape": [{"n": n, **dict(zip(names[len(o)], o))} for n, o in enumerate(json.loads(row.get("outline") or "[]"), 1)]}
 
 
+def counts_of(text: str | None) -> list[tuple[str, float | None]]:
+    """A plan's "counts" taken apart: "Comet: Fire-Infused; Vivid Stampede@2.5" is [("Comet: Fire-Infused", None), ("Vivid Stampede", 2.5)]."""
+    found = (re.fullmatch(r"(.+?)\s*(?:@\s*([\d.]+))?", p.strip()) for p in re.split(r"[;\n]", text or "") if p.strip())
+    return [(m[1], float(m[2]) if m[2] else None) for m in found]
+
+
 def _counted(row: dict, save: str) -> dict[str, list]:
-    return {"fight_plan_count": [{"n": n, "part": p.strip()} for n, p in enumerate(re.split(r"[;\n]", row.get("counts") or ""), 1) if p.strip()]}
+    return {"fight_plan_count": [{"n": n, "part": part, "hits_ps": hits} for n, (part, hits) in enumerate(counts_of(row.get("counts")), 1)]}
 
 
 def _outlook_days(row: dict, save: str) -> dict[str, list]:
