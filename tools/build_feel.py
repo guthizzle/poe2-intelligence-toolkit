@@ -44,6 +44,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -100,6 +101,11 @@ def classify(group: ET.Element, table: dict[str, dict]) -> list[tuple[str, str]]
     return out
 
 
+def readable(ident: str) -> str:
+    """ExplodeShadowIllusionPlayer -> Explode Shadow Illusion"""
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", ident.removesuffix("Player"))
+
+
 DAMAGE_TYPES = {"Attack", "Spell", "Minion", "Totem", "Trap", "Channelling", "Warcry", "Trigger"}
 
 
@@ -115,8 +121,8 @@ def full_dps(group: ET.Element, table: dict[str, dict]) -> tuple[bool, list[str]
         info = table.get(name.lower()) or table.get((g.get("skillId") or "").lower())
         if info and info["kind"] != "support" and (info["type"] in DAMAGE_TYPES or "Herald" in info["tags"]) and "Curse" not in info["tags"]:
             names.append(name)
-        elif info and info["kind"] != "support":
-            other.append(name)
+        elif info and info["kind"] != "support" or not info and "Support" not in (g.get("gemId") or "") + (g.get("skillId") or ""):
+            other.append(name if info else readable(name))   # a triggered explosion has an id and no name
     return on, names or (other if on else [])
 
 

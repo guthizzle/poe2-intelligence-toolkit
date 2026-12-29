@@ -131,6 +131,58 @@ class RealItems(unittest.TestCase):
         for text in (wand.format(id="", sockets="Sockets: S S\n"), wand.format(id="Unique ID: 0\n", sockets="")):
             self.assertTrue(any("2 crafted" in r for r in fails(text)))
 
+    @needs("client items")
+    def test_a_line_no_list_has_fills_a_place(self):
+        boots = "\n".join(["Rarity: RARE", "Made Up", "Sekhema Sandals", "Item Level: 82", "Implicits: 0", "35% increased Movement Speed", "+90 to maximum Life",
+                           "+60 to maximum Mana", "+40% to Fire Resistance", "+40% to Cold Resistance"])
+        extra = "\n12% increased Something Nobody Lists"
+        self.assertEqual(fails(boots + extra), [])     # the sixth
+        self.assertTrue(any("7 modifiers, limit 6" in r for r in fails(boots + "\n+40% to Lightning Resistance" + extra)))
+        real = boots.replace("Item Level", "Unique ID: 0\nItem Level") + "\n+40% to Lightning Resistance" + extra
+        self.assertEqual(fails(real), [])              # out of the game: then our list is what falls short
+
+    @needs("client items")
+    def test_no_rune_without_a_socket(self):
+        step = "Rarity: UNIQUE\nSeven-League Step\nFeatherweight Boots\n%sImplicits: 0\n40%% increased Movement Speed"
+        self.assertTrue(any("no socket" in r for r in fails(step % "Rune: Iron Rune\n")))
+        self.assertEqual(fails(step % ""), [])
+        sword = "Rarity: RARE\nMade Up\nMontante\nSockets: S\nRune: Iron Rune\nImplicits: 1\n"
+        self.assertTrue(any("Bejewelled" in r for r in fails(sword + "Bejewelled")))
+        self.assertEqual(fails(sword + "15% increased Area of Effect for Attacks"), [])
+
+    def test_a_passive_needs_an_amulet_or_the_shard(self):
+        crown = "Rarity: RARE\nMade Up\nCryptic Crown\n%sImplicits: 1\n{enchant}Allocates A Thirst for More"
+        self.assertTrue(any("Raven-Touched" in r for r in fails(crown % "")))
+        self.assertEqual(fails(crown % "Rune: Raven-Touched Shard\n"), [])
+        self.assertEqual(fails((crown % "").replace("Cryptic Crown", "Solar Amulet")), [])
+        self.assertEqual(fails("Rarity: UNIQUE\nMegalomaniac\nDiamond\nImplicits: 1\n{enchant}Allocates Goring"), [])
+
+    @needs("client items")
+    def test_an_implicit_the_base_does_not_have(self):
+        wraps = "Rarity: RARE\nMade Up\nSecured Wraps\nImplicits: 1\n%s\n+40%% to Fire Resistance"
+        self.assertTrue(any("no such implicit" in r for r in fails(wraps % "+900 to maximum Life")))
+        found = affix_check.check_item(wraps % "+149 to maximum Life")   # it can roll that, so it counts as a modifier
+        self.assertEqual([lv for lv, r in found if "no such implicit" in r], ["UNCONFIRMED"])
+        full = (wraps % "+149 to maximum Life") + "\n+60 to maximum Mana\nAdds 19 to 32 Physical Damage to Attacks\n+100 to Accuracy Rating"
+        self.assertTrue(any("4 prefixes" in r for r in fails(full)), affix_check.check_item(full))
+
+    def test_the_base_s_own_implicit_and_one_from_a_corruption(self):
+        ring = "Rarity: RARE\nMade Up\nRuby Ring\nImplicits: 1\n%s\n+90 to maximum Life"
+        self.assertEqual(affix_check.check_item(ring % "+(20-30)% to Fire Resistance"), [])
+        self.assertTrue(any("above the highest roll" in r for r in fails(ring % "+80% to Fire Resistance")))
+        added = (ring % "+25% to Fire Resistance").replace("Implicits: 1", "Implicits: 2\n+15% to Chaos Resistance")
+        self.assertEqual(affix_check.check_item(added + "\nCorrupted"), [])        # what the corruption gave, without its tag
+        self.assertTrue(affix_check.check_item(added))
+
+    @needs("client items")
+    def test_a_corruption_the_slot_of_a_unique_cannot_get(self):
+        mask = "Rarity: UNIQUE\nThe Vertex\nTribal Mask\n%sImplicits: 1\n{enchant}%s\nCorrupted"
+        self.assertTrue(any("no corruption gives this" in r for r in fails(mask % ("", "+35 to maximum Mana"))))
+        self.assertEqual(fails(mask % ("Unique ID: 0\n", "+35 to maximum Mana")), [])
+        line = next(m["text"] for m in affix_check.db.rows(affix_check.ob.ROOT / "data/item-mods/mods.jsonl")
+                    if m["generation_type"] == "corrupted" and "helmets-dex-int" in (m["pools"] or []) and "\n" not in m["text"])
+        self.assertEqual(fails(mask % ("", line)), [])
+
 
 if __name__ == "__main__":
     unittest.main()
