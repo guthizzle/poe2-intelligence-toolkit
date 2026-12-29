@@ -18,7 +18,7 @@ Run each as `python tools/<tool> ...`.
 | `owned.py list` | **Gear they own: free** | Sync: P-gear-page |
 | `characters.py list` | **Their character** | |
 | `upgrades.py <build.xml> --loadout "<name>"` | What to improve next; `--budget 20` | No gems or passives |
-| `try_out.py <build.xml> --loadout "<name>" "gem: A > B" "item: Belt = Headhunter" ...` | Ideas side by side | Whether supports work |
+| `try_out.py <build.xml> --loadout "<name>" "gem: A > B" "item: Belt = Headhunter" ...` | Ideas side by side, also bases, meta gems, buffs. `--apply` makes one in all loadouts | Whether supports work |
 | `blind_pick.py`; `situations.py` | **Final choice: trees, gear, builds**; standing still | Swaps |
 | `fights.py play <build.xml>` | **What PoB can't count**: triggers, explosions, bleed, hits a cast. No own script | A model |
 | `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
