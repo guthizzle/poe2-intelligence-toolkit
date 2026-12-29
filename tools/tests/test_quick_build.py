@@ -239,6 +239,22 @@ class Whole(unittest.TestCase):
             with self.assertRaises(qb.CantBuild):
                 qb.search(a, folder)  # never over a file
 
+    def test_mana_that_costs_too_much_damage_is_not_bought(self):
+        for left, kept in ((0.5, True), (0.9, False)):
+            with self.subTest(left=left), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                start, out = folder / "start.xml", folder / "out.xml"
+                make_build.make(plan(), start)
+                a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, extra_life=None, corruptions=None, budget=None, quick=False)
+
+                def steps(w, which):
+                    if w.mana == "careful":   # gear whose mana lasts, at this much of the damage
+                        w.now = {**w.now, "dps": w.now["dps"] * left}
+                said, dry = io.StringIO(), {"findings": [{"id": "mana", "level": "fail"}]}
+                with contextlib.redirect_stdout(said), mock.patch.object(qb.Work, "steps", steps), mock.patch.object(qb, "checked", return_value=dry), mock.patch.object(qb.build_check, "show"):
+                    qb.search(a, folder)
+                self.assertEqual("the build stays as it was" in said.getvalue(), kept)
+
     def test_a_stopped_search_leaves_its_best_build(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
