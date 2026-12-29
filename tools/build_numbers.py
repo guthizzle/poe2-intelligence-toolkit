@@ -8,6 +8,8 @@
         the build without each worn item in turn: what that item adds now. An empty slot, not another item, is the comparison
   python tools/build_numbers.py compare "<build>::<loadout>" "<build>::<loadout>" ... | <build> --all
         the numbers of all of them in one table, then every PoB setting, skill, item and passive in which they differ
+  python tools/build_numbers.py trees "<build>::<loadout>" "<build>::<loadout>"
+        two trees by cluster: which passives only one has, what each such cluster is worth in its own tree, and the settings that differ
   python tools/build_numbers.py table <build> ["<build>::<loadout>" ...] [--only "lvl 14,lvl 28"] [--skills "Radiance,Fireball" | all]
         [--with "enemyFireResist=40; conditionEnemyShocked=true"] [--show "press = hit_dps/speed + 0.85*ignite_dps*ignite_s" "mana_cost"]
         numbers you choose, a row for every loadout, skill and set of settings: instead of a script that opens each and prints.
@@ -240,6 +242,65 @@ def show_compare(builds: list[dict]) -> None:
             print(f"  [{i}] {len(extra)}: {', '.join(big[:25])}" + (f" and {len(big) - 25} more names" if len(big) > 25 else ""))
 
 
+# --- trees --------------------------------------------------------------------------
+def clusters(nodes: list[dict], tree: dict[int, dict]) -> list[tuple[str, list[int]]]:
+    """These passives by the cluster they stand in, named after its notables; single travel passives together as "travel"."""
+    groups, travel = defaultdict(list), []
+    for n in nodes:
+        t = tree.get(n["id"], {})
+        if n.get("attribute") or not t.get("group"):
+            travel.append(n["id"])
+        else:
+            groups[t["group"]].append(n)
+    out = []
+    for some in groups.values():
+        big = [n["name"] for n in some if tree[n["id"]].get("isNotable") or tree[n["id"]].get("isKeystone")]
+        if not big and len(some) == 1 and not tree[some[0]["id"]].get("isJewelSocket"):
+            travel.append(some[0]["id"])      # a small passive by itself on the way
+        else:
+            out.append((" + ".join(sorted(big)) or f"{some[0]['name']} (small ones only)", sorted(n["id"] for n in some)))
+    return sorted(out) + ([("travel", sorted(travel))] if travel else [])
+
+
+def compare_trees(a: tuple[str, str | None], b: tuple[str, str | None]) -> dict:
+    """{"trees": for each of the two its title, points, numbers and `only`: clusters the other tree lacks, dearest first, with what its own
+    tree loses without them; "other_choice": passives both have with another choice in each; "settings": [(setting, a, b)]}.
+
+    Each cluster is taken out by itself, travel left standing, so the shares don't add up."""
+    import tree_path
+    tree, seen = tree_path.load_tree(), []
+    with Pob() as pob:
+        for build, loadout in (a, b):
+            info = pob.load(build)
+            info = pob.loadout(loadout) if loadout else info
+            seen.append({"at": (build, loadout), "snap": snapshot(pob, info["base"], info["context"]), "nodes": {n["id"]: n for n in pob.view()["nodes"] if not n.get("granted")}})
+        trees = []
+        for me, other in (seen, seen[::-1]):
+            info = pob.load(me["at"][0])
+            base = (pob.loadout(me["at"][1]) if me["at"][1] else info)["base"]
+            only = []
+            for name, ids in clusters([n for i, n in me["nodes"].items() if i not in other["nodes"]], tree):
+                m = pob.eval(remove=ids)
+                only.append({"cluster": name, "passives": ids, **{k: 1 - m[k] / base[k] if base[k] else 0.0 for k in ("dps", "ehp")}})
+            trees.append({"title": me["at"][1] or Path(me["at"][0]).stem[:60], "points": len(me["nodes"]), "dps": base["dps"], "ehp": base["ehp"], "only": sorted(only, key=lambda c: -c["dps"] - c["ehp"])})
+    one, two = seen
+    choice = [(n["name"], n["stats"], two["nodes"][i]["stats"]) for i, n in one["nodes"].items() if i in two["nodes"] and n["stats"] != two["nodes"][i]["stats"]]
+    return {"trees": trees, "other_choice": choice, "settings": [(k, *v) for k, v in differs([one["snap"], two["snap"]], "settings")]}
+
+
+def show_trees(r: dict) -> None:
+    for t in r["trees"]:
+        print(f"{t['title']}: {t['points']} passives, Full DPS {t['dps']:,.0f}, effective life {t['ehp']:,.0f}")
+        print("  only here:" if t["only"] else "  nothing the other lacks")
+        for c in t["only"]:
+            print(f"    {c['cluster']}: {len(c['passives'])} points, worth {c['dps']:.1%} of its DPS and {c['ehp']:.1%} of its effective life"
+                  + (f", {(c['dps'] + c['ehp']) / len(c['passives']):.2%} a point" if len(c["passives"]) > 1 else ""))
+    for name, a, b in r["other_choice"]:
+        print(f"both have {name}, with another choice: {'; '.join(a or ['nothing'])} against {'; '.join(b or ['nothing'])}")
+    print("Settings: " + ("the same" if not r["settings"] else "; ".join(f"{k}: {'not set' if a is None else a} against {'not set' if b is None else b}" for k, a, b in r["settings"])))
+    print("Each cluster was taken out by itself with its path left standing, so the shares don't add up.")
+
+
 # --- table ----------------------------------------------------------------------------
 SHOWN = ("dps", "ehp", "hit_dps", "speed", "mana_cost_ps", "life", "rarity")
 
@@ -349,6 +410,8 @@ def main() -> int:
     s = sub.add_parser("compare")
     s.add_argument("builds", nargs="+")
     s.add_argument("--all", action="store_true", help="every loadout of the one build")
+    s = sub.add_parser("trees")
+    s.add_argument("builds", nargs=2)
     s = sub.add_parser("table")
     s.add_argument("builds", nargs="+")
     s.add_argument("--only", default="", help="loadouts with one of these words in their name, with commas between")
@@ -361,6 +424,10 @@ def main() -> int:
             columns, sets = [column(t) for t in a.show], ["", *a.sets]
             rows = table(a.builds, a.only, [x.strip() for x in a.skills.split(",") if x.strip()], [settings_of(t) for t in sets], columns)
             show_table(rows, sets, columns)
+            return 0
+        if a.cmd == "trees":
+            one, two = ((b, name or None) for b, _, name in (x.partition("::") for x in a.builds))
+            show_trees(compare_trees(one, two))
             return 0
         if a.cmd == "compare":
             targets = [(b, name or None) for b, _, name in (x.partition("::") for x in a.builds)]
