@@ -54,6 +54,12 @@ class Model(unittest.TestCase):
             self.assertIn("listing_by_base_id", str(con.execute("explain query plan select * from listing where base_id = 'a'").fetchall()))
             self.assertEqual(con.execute("select count(*) from sqlite_master where name like 'listing_line_by%'").fetchone(), (0,), "its primary key does already")
 
+    def test_a_shipped_row_that_was_left_out_is_found(self):
+        with contextlib.closing(sqlite3.connect(":memory:")) as con:
+            con.executescript("""create table unmatched (table_name, "row", column_name, text, why);
+                insert into unmatched values ('craft_omen', 1, 'name', 'Omen', 'not in item_name, so the row was left out'), ('gem', 1, 'name', 'x', 'so the row was left out'), ('craft_omen', 2, 'name', 'y', 'not in z');""")
+            self.assertEqual(table_model.left_out(con, ["craft_omen"]), ["craft_omen: 1 shipped rows are left out, such as 'Omen' (not in item_name, so the row was left out)"])
+
 
 class Ours(unittest.TestCase):
     def test_our_tables_keep_to_the_model(self):

@@ -640,13 +640,6 @@ CREATE INDEX "monster_by_name" ON "monster" ("name" COLLATE NOCASE);
 CREATE INDEX "keyword_term" ON "keyword" ("term" COLLATE NOCASE);
 CREATE INDEX "pool_modifier_modifier" ON "pool_modifier" ("modifier_id");
 
--- The gifts. "item" is the name one is traded under.
--- Filled by: tools/db.py
-CREATE TABLE "wombgift" (
-  "name" TEXT PRIMARY KEY,
-  "item" TEXT NOT NULL REFERENCES item_name(name)
-);
-
 -- What a wombgift costs and gives, one row a rate. kind: points, hiveblood (by level), birth and refined birth (counts), lowest level of an
 -- item, and the estimates (orb share, special share, modifier weight...). evidence: game, log or estimate. Tool get_wombgift_rates reads it.
 -- Filled by: get_wombgift_rates
