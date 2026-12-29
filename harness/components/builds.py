@@ -11,6 +11,7 @@ import json
 import os
 import re
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
@@ -93,9 +94,13 @@ def project_files(root: Path) -> list[File]:
     except OSError:
         index = ""
     state = {m[1].strip(): m[2].strip() for m in re.finditer(r"^\|[^|\n]*\|([^|\n]*)\|([^|\n]*)\|[ \t]*$", index, re.M)}
-    homes = [(b, c.name, b.name) for c in folders(root / "builds") for b in folders(c)]
+    classes = folders(root / "builds")
+    pool = ThreadPoolExecutor(16)   # a shared folder answers slowly, but many at once
+    homes = [(b, c.name, b.name) for c, builds in zip(classes, pool.map(folders, classes)) for b in builds]
     homes += [(root / sub, group, name) for sub, (group, name) in EXTRA.items()]
-    return [File(x, root, name, group, state.get(name)) for home, group, name in homes for x in xmls(home)]
+    files = list(zip(homes, pool.map(xmls, [h[0] for h in homes])))
+    pool.shutdown()
+    return [File(x, root, name, group, state.get(name)) for (_, group, name), found in files for x in found]
 
 
 def pc_files(root: Path) -> list[File]:

@@ -261,6 +261,21 @@ class Start(Case):
             with mock.patch.object(task.datasets, "old_tables", lambda: old):
                 self.assertEqual("setup_toolkit.py" in self.start(), bool(old))
 
+    def test_earlier_results_come_newest_first_and_the_rest_is_not_read(self):
+        """The shared folder answers slowly: reading every job and receipt made a first start take two minutes."""
+        own = self.dir / "own"
+        (own / "jobs").mkdir(parents=True)
+        for n in range(200):
+            (own / "jobs" / f"20260101-{n:06d}-0001.json").write_text(json.dumps({"job": f"big sunder {n}", "started": "2026-01-01"}), encoding="utf-8")
+        read, texts = [], task.paths.texts
+        with mock.patch.object(task.paths, "private", lambda *parts: own.joinpath(*parts)), \
+                mock.patch.object(task.paths, "texts", lambda files: read.extend(files) or texts(files)):
+            self.assertEqual(task.earlier("a big sunder build"), [f"2026-01-01 big sunder {n}: not finished" for n in range(199, 194, -1)])
+            self.assertLess(len(read), 100)
+            read.clear()
+            self.assertEqual(task.earlier("nothing like it"), [])
+            self.assertEqual(len(read), 200)   # without a match every one is looked at
+
     def test_updates_unless_git_refuses(self):
         self.version |= {"behind": 2, "rules": ["CLAUDE.md"]}
         for answer in ("", None):  # None: main changed a file edited here, or this copy has commits of its own
