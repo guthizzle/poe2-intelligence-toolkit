@@ -14,6 +14,7 @@ Usage:
                A build without levelling stages is one stage: --stage "1=<loadout>".
   --gear-only  a loadout whose gems and gear are used, but whose tree leaves the road to the finished version. The road's own
                passives are shown, also when it is the first stage, and PoB measures the gear on them: a resistance under 75% or a missing attribute is an error.
+               Below level 65 a low resistance passes where the build's reasons file gives the reason build_check.py asks for (resistance:fire).
   --respec     passives given back when the stage of this level starts, as you planned it: --respec "65=Blackflame Covenant,12345" names each
                one (id or name), --respec 85 alone lets that stage have any other tree. They end at the level before. Without this a
                stage that gives passives back is refused, with the line that would allow it.
@@ -48,10 +49,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_order_check  # noqa: E402
 import levelling_tree  # noqa: E402
+import receipt  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
 TOP = 100
+CAMPAIGN_DONE = 65   # maps begin, and no stage from there on may be under the resistance cap
 AHEAD = 25       # points shown before the character has them
 EARLY = 7        # levels a gem that is new to the build is listed ahead
 QUEST_POINTS = ((1, 0), (14, 4), (28, 8), (40, 12), (50, 16), (60, 20), (64, 24))  # act ends the owner measured in 1.0.1, act 5 to be confirmed
@@ -505,6 +508,12 @@ def measure(pob: Pob, road: Road, starts: dict[str, int], level: int, loadout: s
     return m, bad
 
 
+def reason_for(why: dict[str, str], ident: str, loadout: str) -> str:
+    """The reason written beside the build for this finding, for this loadout or for all, read as build_check.py reads it."""
+    from build_check import slug   # here because that file needs PoB's data to load
+    return why.get(f"{ident}@{slug(loadout)}") or why.get(ident) or ""
+
+
 def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict | None = None, description: str | None = None,
          add: str | None = None, picks: dict[int, str] | None = None, ascended: int = TOP,
          respecs: dict[int, list[str] | None] | None = None, show_all_from: int = 0) -> tuple[dict, list[str]]:
@@ -568,17 +577,22 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
             if late and len(stages) > 1:
                 told.append(f"'{title}' starts at {start}, but {len(late)} of its items need up to level {max(map(needs, late))}: until then they are mixed with the "
                             "older set, which nothing here measures. Start it at that level unless the mix is fine")
-        wrong = []
+        wrong, why = [], receipt.reasons(dev)
         with tempfile.TemporaryDirectory() as tmp:
             on_the_road(dev, {title: tree_of(part) for part in parts for _, title, gear in part if gear}, stages[-1][1], picks or {}, Path(tmp) / dev.name)
             pob.load(Path(tmp) / dev.name)
         for road, starts, (start, title, gear_only) in roads:
             level = level_in(title) or start
             m, bad = measure(pob, road, starts, level, title)
+            allowed = [b for b in bad if (e := re.match(r"(\w+) resistance", b)) and level < CAMPAIGN_DONE and reason_for(why, f"resistance:{e[1]}", title)]
             told.append(f"level {start} {title}{' (gear only)' if gear_only else ''}, on the planner's tree at {level}: {m['dps']:,.0f} DPS, {m['ehp']:,.0f} effective life, "
                         f"resistances {m['fire_res']:.0f}/{m['cold_res']:.0f}/{m['lightning_res']:.0f}, chaos {m['chaos_res']:.0f}" + (f": {', '.join(bad)}" if bad else ""))
-            wrong += [f"{title}: {b}" for b in bad]
+            if allowed:
+                told.append(f"'{title}' keeps {', '.join(allowed)}: the build's reasons file says why")
+            wrong += [f"{title}: {b}" for b in bad if b not in allowed]
         if wrong:
+            if any(" resistance " in w for w in wrong) and stages[0][0] < CAMPAIGN_DONE:
+                wrong.append(f"(a stage below level {CAMPAIGN_DONE} may stay under 75% where {receipt.reasons_file(dev).name} gives the reason for it, as for build_check.py: resistance:fire and so on)")
             raise BadPlan("on the passives the planner shows then, " + "; ".join(wrong))
     kept = keep or {}
     text = description if description is not None else kept.get("description") or (
