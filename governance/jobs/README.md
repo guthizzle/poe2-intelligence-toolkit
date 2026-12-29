@@ -9,6 +9,7 @@ in a thread that is days old. Don't copy these rules into CLAUDE.md or a prompt.
 | craft | [craft.md](craft.md) |
 | price | [price.md](price.md) |
 | research | [research.md](research.md) |
+| tool | [tool.md](tool.md) |
 
 A new kind of job is a page here plus a row in `PROOF` in `tools/task.py`, which says what proves its result. Each page
 opens with a table of tools and what each one **can't** do: when a tool gains or loses a limit, change it here, in the

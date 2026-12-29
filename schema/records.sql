@@ -1,7 +1,7 @@
 -- What this copy and its agents saved: db/records.sqlite, one in every copy, filled by tools/records.py from the files in the
 -- private folder (tools/paths.py). The saved files stay the proof; this is for asking questions over all of them. Decision 0031.
 -- Every row names the file it was saved in ("save") and its place there ("line"); saved_row holds it whole, as it was saved.
--- One model for every table (decision 0055): what names something elsewhere is a key, a list is a table with a row for each entry, a part hangs on its row. A saved row that looks odd is
+-- One model for every table (decision 0056): what names something elsewhere is a key, a list is a table with a row for each entry, a part hangs on its row. A saved row that looks odd is
 -- still kept: a word that names nothing stays beside an empty key, an id nobody knows goes to unmatched_word, and only a row whose parts contradict each other goes without them.
 
 -- The files already read in, so none is skipped or counted twice.
@@ -893,6 +893,8 @@ CREATE TABLE "worn_item" (
   "corrupted" INTEGER,
   "sanctified" INTEGER,
   "sockets" INTEGER,
+  "quality" INTEGER,
+  "quality_of" TEXT,
   "base_id" TEXT REFERENCES known_base(id),
   "unique_name" TEXT REFERENCES known_item(id),
   PRIMARY KEY ("save", "line", "n"),

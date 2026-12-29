@@ -34,7 +34,7 @@
 
 ## Pricing an item to sell
 
-- **Start with `python tools/item_value.py <the copied item>`**, for every rare; a price job doesn't finish without it. It gives one
+- **Start with `python tools/item_value.py <the copied item>`**, for every rare; no finish without it, or `--no-price`. It gives one
   estimate with a range, and what each factor rests on.
 - **A cheap item can be worth buying for one line** (owner, 2026-12-25): crafters buy a ring, amulet or belt with a near-perfect roll of the
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else

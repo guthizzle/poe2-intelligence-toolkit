@@ -114,6 +114,25 @@ def tops(pool: str) -> dict[str, float]:
 
 
 @lru_cache(None)
+def natural_most(pool: str) -> dict[str, float]:
+    """{shape of one line: the numbers of the most this base can show on it without sanctifying, added up}. One line can be several modifiers
+    added together, so each family that has it counts with its best roll. That is generous on purpose: a line above it can't be natural."""
+    best: dict[tuple[str, str], float] = {}
+    made = slot(pool) in ("rings", "amulets", "belts")   # what only the Genesis Tree gives goes on these
+    for m in db.rows(mods.MODS):
+        if m["generation_type"] not in ("prefix", "suffix") or not (pool in m["pools"] or not m["pools"] and m["domain"] == "item" and (m.get("essences") or made)):
+            continue
+        for text in m["text"].replace(" (Local)", "").split("\n"):
+            high = [float(b or c) for b, c in re.findall(r"\([\d.]+-([\d.]+)\)|(\d+(?:\.\d+)?)", text)]
+            key = m["family"], mods.shape(text)
+            best[key] = max(best.get(key, 0.0), sum(high))
+    out: dict[str, float] = {}
+    for (_, key), most in best.items():
+        out[key] = out.get(key, 0.0) + most
+    return out
+
+
+@lru_cache(None)
 def weapons() -> dict[str, dict]:
     path = mods.NAMES.parent / "bases.jsonl"
     return {b["name"]: b["properties"] for b in db.rows(path) if (b.get("properties") or {}).get("attack_time")} if path.exists() else {}

@@ -24,6 +24,7 @@ import shopping_list  # noqa: E402
 import task  # noqa: E402
 
 GOOD = {"commit": "abc1234", "behind": 0, "tools": [], "rules": [], "other": 0, "checked": True}
+CHECK_BUILD = task.check_build
 CHECKED = {"loadouts": [{"loadout": "Maps (lvl 80)", "level": 80, "dps": 1000.0, "chaos_res": 60}],
            "findings": [{"id": "mana@maps", "loadout": "Maps (lvl 80)", "level": "fail", "what": "mana runs out", "evidence": "-5 a second"}]}
 
@@ -171,6 +172,73 @@ class Finish(Case):
         self.assertEqual((code, "log the web visits to poe.ninja" in out), (2, True))
         task.gaps.log("G-x", "gear", "https://poe.ninja/poe2", "stale", "1.0", job["id"], "private", "gear")
         self.assertIn("1 web lookups logged", asked()[1].splitlines()[-1])
+
+    def test_a_price_job_that_names_no_price_says_so(self):
+        ran = [{"command": "trade_link.py x", "exit": 0, "output": "https://..."}]
+        self.assertIn("--no-price", task.unpriced("a link to the belt", ran))
+        self.assertEqual("", task.unpriced("a link to the belt", ran, True))
+        self.assertIn("names a price", task.unpriced("the belt costs 5 div", ran, True))
+        code, out = self.run_task("finish", "price", "saved listings of staves", "--run", "listings.py find staff", "--no-price", "--skip", "saved=t", "--skip", "started=t", "--gaps", "none")
+        self.assertIn("names no price", out.splitlines()[-1], out)
+
+    def test_a_proof_only_reads(self):
+        for command in ("skill_test.py \"Ice Strike\" --keep x.xml", "hideout.py write x", "hideout.py move x 1"):
+            with self.subTest(command), self.assertRaises(task.Missing):
+                task.run_again("research", command)
+        with self.assertRaises(task.Missing):
+            task.run_again("price", "trade_service.py result 1 --out=x")
+        with self.assertRaises(task.Missing):
+            task.run_again("price", "trade_service.py visits")
+
+    def test_judging_another_build_ends_a_build_job(self):
+        started = {"id": "20260101-000000-0002", "kind": "build", "job": "x", "started": "2026-01-01T00:00:00+00:00", "own_methods": []}
+        done = {"command": "x", "exit": 0, "output": "", "whole": ""}
+        for command, code in (("mechanic.py x", 2), ("build_numbers.py compare a.xml b.xml", 0)):
+            task.save_job(started)
+            task.CURRENT.write_text(json.dumps({"id": started["id"]}), encoding="utf-8")
+            with mock.patch.object(task, "run_again", lambda kind, command: dict(done)):
+                got, out = self.run_task("finish", "research", "their build is weaker", "--run", command, "--skip", "saved=t", "--gaps", "none", "--web", "none")
+            self.assertEqual(got, code, out)
+
+    def test_a_tool_job_is_proven_by_its_tests(self):
+        said = ("--skip", "saved=t", "--skip", "started=t", "--gaps", "none")
+        self.assertIn("tests/run.py --suite", self.run_task("finish", "tool", "x", "--run", "ask.py", *said)[1])
+        got = task.run_again("tool", "python tools/tests/run.py --suite \"page formats that no suite has\"")
+        self.assertEqual((got["exit"], got["command"].startswith("tests/run.py")), (2, True))
+        with mock.patch.object(task, "run_again", lambda kind, command: {"command": command, "exit": 0, "output": "ok   receipts  5 tests  1.2 s", "whole": ""}):
+            self.assertEqual(self.run_task("finish", "tool", "x", "--run", "tests/run.py --suite receipts", *said)[0], 0)
+        made = next((self.dir / "private" / "receipts").glob("*.json"))
+        self.assertEqual([r["command"] for r in receipt.read(made)["runs"]], ["check.py", "tests/run.py --suite receipts"])
+        with mock.patch.object(task, "run_again", lambda kind, command: {"command": command, "exit": 0, "output": "ok   receipts  5 tests  9.9 s", "whole": ""}):
+            self.assertEqual(self.run_task("verify", str(made))[0], 0)   # only the time differs
+
+    def test_an_in_game_file_gets_a_receipt_when_its_pob_file_has_one(self):
+        planner = self.file.with_name("made up.build")
+        planner.write_text("{}", encoding="utf-8")
+        said = ("--skip", "saved=t", "--skip", "started=t", "--gaps", "none")
+        import build_check
+        with mock.patch.object(task, "check_build", CHECK_BUILD), \
+                mock.patch.object(build_check, "check", lambda f: {"loadouts": [], "findings": []}):
+            code, out = self.run_task("finish", "build", str(planner), *said)
+            self.assertEqual((code, "it has no receipt" in out), (1, True), out)
+        self.passed()
+        with mock.patch.object(task, "check_build", CHECK_BUILD), \
+                mock.patch.object(build_check, "check", lambda f: {"loadouts": [], "findings": []}):
+            code, out = self.run_task("finish", "build", str(planner), *said)
+            self.assertEqual(code, 0, out)
+            self.assertIn("in-game file checked", out.splitlines()[-1])
+            self.file.unlink()
+            self.assertIn("WARN pob-file", self.run_task("finish", "build", str(planner), *said)[1])
+
+    def test_a_long_result_is_refused_in_words(self):
+        code, out = self.run_task("finish", "build", "a very long result " * 40, "--skip", "saved=t", "--skip", "started=t", "--gaps", "none")
+        self.assertEqual((code, "is not a PoB build file" in out), (2, True), out)
+
+    def test_an_id_after_a_long_title_is_found(self):
+        with mock.patch.object(task, "ROOT", self.dir):
+            (self.dir / "decisions").mkdir()
+            (self.dir / "decisions/x.md").write_text(f"---\ntitle: {'long ' * 90}\nid: 9998\n---\n", encoding="utf-8")
+            self.assertEqual(task.known_ids("9998"), ["9998"])
 
     def test_every_craft_calculator_proves_a_craft(self):
         self.assertLessEqual({"craft.py", "craft_rules.py", "mods.py"}, set(task.PROOF["craft"]))

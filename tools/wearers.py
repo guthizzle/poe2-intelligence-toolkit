@@ -51,6 +51,8 @@ def main() -> None:
     kinds = [k[5:] for k in data if k.startswith("Rare ")]
     print(f"rare items worn by ladder characters, {day}")
     if a.kind:
+        if a.kind.lower().startswith("jewel"):
+            raise SystemExit("jewels aren't in these counts: python tools/top_gear.py lines Jewel counts them on the top characters read")
         if a.kind not in kinds:
             ap.error(f"no kind {a.kind!r}; have: {', '.join(kinds)}")
         d = data[f"Rare {a.kind}"]
