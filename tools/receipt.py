@@ -136,6 +136,10 @@ def line(body: dict) -> str:
     parts = [f"{len(body['loadouts'])} loadouts measured"] if body["loadouts"] else [f"{len(body['runs'])} commands can be run again"]
     lean = {f["id"].split("@")[0] for f in sources.leans_on(body["findings"])}
     parts.append(f"{failed} checks FAILED" if failed else f"CONDITIONAL on {len(lean)} unproven {'line or setting' if len(lean) == 1 else 'lines or settings'}" if lean else "no failed checks")
+    if body.get("unproven"):
+        parts[-1:] = ([parts[-1]] if failed or lean else []) + ["NUMBERS UNCHECKED: the odds or profit aren't craft.py's"]
+    web = body.get("web")
+    parts += [f"{len(web['logged'])} web lookups logged"] if web and web["logged"] else ["no web visits by the agent's own word"] if web and not web["watched"] else []
     parts += [f"{excused} accepted with a reason"] if excused else []
     parts += [f"skipped: {', '.join(body['skipped'])}"] if body["skipped"] else []
     return f"Receipt {body['id']} ({body['subject']}): {', '.join(parts)}; {body['made']}, toolkit {toolkit['commit']} ({state})."

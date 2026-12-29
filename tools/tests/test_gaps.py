@@ -45,7 +45,7 @@ class Case(unittest.TestCase):
         return code, out.getvalue()
 
     def finish(self, *more: str) -> tuple[int, str]:
-        return self.call(task.main, "finish", "build", str(self.file), "--skip", "saved=a test", *more)
+        return self.call(task.main, "finish", "build", str(self.file), "--skip", "saved=a test", "--web", "none", *more)
 
 
 class ToolGaps(Case):

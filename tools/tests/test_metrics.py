@@ -237,8 +237,8 @@ class Report(Case):
 
 class Default(unittest.TestCase):
     """Nobody has to remember to measure a new tool: these fail when one isn't."""
-    # The hook and the server answer another program and hold no work of their own; the other is asked by git and by check.py.
-    WITHOUT = {"agent_brief.py", "mcp_server.py", "trade_paths.py"}
+    # The hooks and the server answer another program and hold no work of their own; the other is asked by git and by check.py.
+    WITHOUT = {"agent_brief.py", "job_watch.py", "mcp_server.py", "trade_paths.py"}
 
     def test_every_command_is_measured(self):
         scripts = [*(ROOT / "tools").glob("*.py"), *(ROOT / "harness").rglob("*.py"), *(ROOT / "projects").rglob("*.py")]

@@ -15,6 +15,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `filter_uniques`: uniques by slot, level, mechanic or wording
 - `get_mechanics`: how a game mechanic works
 - `get_item_value`: what a rare is worth, with every factor behind the price
+- `get_top_player_gear`: what creators and top ladder players wear in a slot, with the rolls
 - `get_crafts`: which crafts make money with the divines you have, and the steps of one
 - `get_market_history`: what something costs now and cost before
 - `get_build`: what is in one of your builds, with its numbers
@@ -98,7 +99,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `craft_sim.py`: the data the craft finder works with: what every base can roll, the odds and what materials cost
 - `craft_page.py`: puts the saved crafts into your app again; finding a craft does it by itself
 - `wearers.py`: how many players wear a base
-- `top_gear.py`: what creators and the ladder wear right now, line by line, and how few of each are for sale
+- `top_gear.py`: what creators and top ladder players wear in a slot, line by line, and how few of each are for sale
 
 ## Prices and trade
 
@@ -138,7 +139,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 Agents run these to look after the toolkit, not to answer you.
 
-- Setup and checks: `setup_toolkit.py`, `check.py`, `private_check.py`, `trade_paths.py`, `toolkit.py`, `paths.py`
+- Setup and checks: `setup_toolkit.py`, `check.py`, `private_check.py`, `trade_paths.py`, `job_watch.py`, `toolkit.py`, `paths.py`
 - Library pages: `land.py`, `review_page.py`, `review_queue.py`, `datasets.py`
 - After a patch or Path of Building update: `patch_effects.py`, `official_notes.py`, `pob_sync.py`, `rerun_builds.py`, `recheck.py`,
   `weights_carry.py`, `modifier_diff.py`, `tree_diff.py`

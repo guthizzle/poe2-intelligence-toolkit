@@ -81,6 +81,7 @@ SUITES = [
     ("game database", "quick", "unittest", "tools/tests/test_db.py"),
     ("records database", "quick", "unittest", "tools/tests/test_records.py"),
     ("database page", "quick", "unittest", "tools/tests/test_database_page.py"),
+    ("job watch", "quick", "unittest", "tools/tests/test_job_watch.py"),
     ("private data check", "quick", "unittest", "tools/tests/test_private_check.py"),
     ("empty copy", "quick", "unittest", "tools/tests/test_fresh_copy.py"),
     ("craft planner page", "browser", "lines", "projects/craft-planner/tests/test_craft_planner_page.py"),
@@ -142,7 +143,7 @@ SUITES = [
     ("what a patch touches", "quick", "unittest", "tools/tests/test_patch_effects.py"),
     ("test runner", "quick", "unittest", "tools/tests/test_run.py"),
     *((f"agent tools: {part}", "quick", "unittest", f"harness/tests/test_{part}.py") for part in (
-        "core", "contract", "market", "builds", "verdicts", "item_mods", "knowledge", "items", "ingame_tests", "crafts", "mcp", "review")),
+        "core", "contract", "market", "builds", "verdicts", "item_mods", "knowledge", "items", "ingame_tests", "crafts", "worn_gear", "mcp", "review")),
     ("test-lab test files", "quick", "files", "projects/test-lab/tests/test_pool.py"),
     ("test-lab", "video", "lines", "projects/test-lab/tests/test_testlab.py"),
     ("sprint timing", "video", "pytest", "projects/test-lab/tests/test_sprint_speed.py"),
