@@ -6,16 +6,17 @@ Run each as `python tools/<tool> ...`.
 
 | Tool | For | Can't |
 |---|---|---|
-| `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick` to compare). Repair its list only | Has no ideas: yours go in before `search`. No stages |
-| `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one short plan, the `.build` file; a changed copy. Write no XML | Chooses nothing. Not checked |
+| `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick` to compare). Repair its list only | Has no ideas: add yours first. No stages |
+| `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one short plan, the `.build` file; a changed copy | Chooses nothing. Not checked |
 | `skill_test.py "<skill>"` | First look, before you pitch or drop a skill. `skill_brief.py`: its facts | A start, never a verdict. Quote it with the line it prints |
-| `gear_search.py <build.xml> --loadout "<name>" -o <new.xml>` | All gear from nothing, 2 minutes. `--life 12000`: a goal. Level 90+: one ring and Kalandra's Touch; `--two-rings` for budget, league start | Middle rolls, no prices. `--keep` the slots whose job PoB doesn't show |
+| `gear_search.py <build.xml> --loadout "<name>" -o <new.xml>` | All gear from nothing, 2 minutes. `--life 12000`: a goal. Level 90+: one ring and Kalandra's Touch; `--two-rings` for budget, league start | No prices. `--keep` slots whose job PoB doesn't show |
 | `gear_tune.py <build.xml> --loadout "<name>" -o <new.xml>` | **Improve worn gear**, supports: your `--goal`, `--hold "speed <= 2"`. Not your own script | Same rolls. No new bases |
 | `map_speed.py <build.xml>` | Travel speed | Blink, Rending Dash |
 | `owned.py list` | **Gear they own: free** | Sync: P-gear-page |
 | `characters.py list` | **The player's character** | Needs a browser |
 | `upgrades.py <build.xml> --loadout "<name>"` | What to improve next, priced; `--budget 20` | Same limits; no gems or passives |
 | `try_out.py <build.xml> --loadout "<name>" "gem: A > B" "item: Belt = Headhunter" ...` | Ideas side by side | Not if a support works |
+| `blind_pick.py`; `situations.py` | **Last choice between whole trees, gear sets, builds**; gains lost standing still, at 5 m | Not single swaps |
 | `--average <rule.py>` on `search`, gear, tree and `try_out.py` (`fight_average.py`) | **Damage that builds up or has gaps**: ranks by the fight, not the peak | The rule is your model: say so |
 | `tree_weights.py optimise <build.xml> --loadout "<name>"` | The best tree and its picture, from its own or `--from-nothing` (`--points`) | Keeps resistances, Spirit, gear needs, mana, 90% of life (`--life-goal N`). Read "kept", "given back", "TAKEN", "not taken" (`--allow`). `--value`, `--also move=1`, `--skill`, `--bolts`, `--on`, `--ban` |
 | `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`, `--points 13,26,...` | Same. `--free-res`: campaign |

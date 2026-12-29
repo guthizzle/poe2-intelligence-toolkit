@@ -148,6 +148,17 @@ def _steps(row: dict, save: str) -> dict[str, list[dict]]:
             "run_number": [{"run_id": row["id"], **n} for n in row.get("numbers") or []]}
 
 
+def _versions(row: dict, save: str) -> dict[str, list[dict]]:
+    """Each version of a blind pick with its numbers, and each fault found in it. `source` stays empty until the pick is made."""
+    out: dict[str, list[dict]] = {"blind_version": [], "blind_number": [], "blind_fault": []}
+    for v in row["versions"]:
+        me = {"pick_id": row["id"], "label": v["label"]}
+        out["blind_version"].append(me | {"source": v.get("source"), "picked": int(v["label"] == row.get("pick")), "passives": v.get("passives")})
+        out["blind_number"] += [me | {"name": n, "value": x} for n, x in {**v["numbers"], **v["skills"]}.items()]
+        out["blind_fault"] += [me | f for f in v["faults"]]
+    return out
+
+
 KINDS: dict[str, Kind] = {
     "verdicts": _ledger("verdicts", "verdict", "subject", "kind", "verdict", "lesson", "quote"),
     "combos": _ledger("combos", "combo", "claim", "result", "why", "pob_commit", shipped="ledgers/combos.jsonl"),
@@ -176,6 +187,8 @@ KINDS: dict[str, Kind] = {
                      _asked, lambda row, save: _rolls(row, save, "my_item_roll"), changes=True),
     "setups": Kind("setup", ("setups/*.json",), same("id", "build", "start", "name", "updated", "settled", "note", "first_saved", "saved_at", "dropped"), ("id",),
                    parts=_setup, changes=True),
+    "blind-picks": Kind("blind_pick", ("blind/BP-*/pack.json",), same("id", "at", "job", "loadout", "life_goal", "state", "pick", "why", "sure", "knew", "blind", "picked_at"), ("id",),
+                        parts=_versions, changes=True),
     "decorations-owned": Kind("decoration_owned", ("hideout/owned/*.tsv",), same("seen_at", "decoration_id", "name", "category", "status", "note"), ("seen_at", "decoration_id", "name")),
     "decoration-sizes": Kind("decoration_size", ("hideout/sizes/*.tsv",), same("decoration_id", "name", "variation", "left", "right", "front", "back", "lowest", "height", "outline", "game_version"),
                              ("decoration_id", "variation", "game_version")),
@@ -455,7 +468,8 @@ def _same(row: dict) -> str:
 
 def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
     beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line"),
-              "runs": ("run_step", "run_number"), "owned": ("owned_roll",), "my-items": ("my_item_roll",)}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
+              "runs": ("run_step", "run_number"), "owned": ("owned_roll",), "my-items": ("my_item_roll",),
+              "blind-picks": ("blind_version", "blind_number", "blind_fault")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
     for table in (kind.table, *beside):
         con.execute(f'delete from "{table}" where save = ?' + (" and line = ?" if line else ""), (save, line) if line else (save,))
 

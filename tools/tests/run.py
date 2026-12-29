@@ -108,6 +108,7 @@ SUITES = [
     ("small wrong answers", "quick", "unittest", "tools/tests/test_wrong_answers.py"),
     ("0.5 comparison pin", "quick", "unittest", "tools/tests/test_pob_sync.py"),
     ("passive tree picture", "quick", "unittest", "tools/tests/test_tree_picture.py"),
+    ("blind picks", "quick", "unittest", "tools/tests/test_blind_pick.py"),
     ("passive tree pages", "quick", "unittest", "tools/tests/test_tree_pages.py"),
     ("uniques", "quick", "unittest", "tools/tests/test_uniques.py"),
     ("monsters", "quick", "unittest", "tools/tests/test_monsters.py"),
