@@ -72,7 +72,9 @@ def bases() -> dict[str, dict]:
 
 @functools.lru_cache(1)
 def materials() -> dict[str, str]:
-    return {plain(r["type"]): r["type"] for r in db.rows(mods.ROOT / "data/trade/items.tsv") if r["group"] == "currency"}
+    """Every orb and omen by its name on the exchange. A copy without that list still knows the orbs that count."""
+    listed = mods.ROOT / "data/trade/items.tsv"
+    return {plain(n): n for n in ORBS} | {plain(r["type"]): r["type"] for r in (db.rows(listed) if listed.exists() else ()) if r["group"] == "currency"}
 
 
 @functools.lru_cache(8)
@@ -157,10 +159,9 @@ def material_of(words: list[list]) -> str | None:
     if not any("stacksize" in plain(p[3]) for p in found):
         return None
     top = min(p[0] for p in found if "stacksize" in plain(p[3]))
-    for p in sorted((p for p in found if p[0] < top), reverse=True)[:3]:
-        if hit := closest(plain(p[3]), materials(), 0.9):
-            return materials()[hit]
-    return None
+    over = [p[3] for p in sorted((p for p in found if p[0] < top), reverse=True)[:3]]
+    named = next((materials()[hit] for text in over if (hit := closest(plain(text), materials(), 0.9))), None)
+    return named or (over[0].title() if over else None)   # a name not known is still another thing than the orb looked at before
 
 
 LABEL = re.compile(r"^(?:\w+ )?(prefix|suffix)\b\s*", re.IGNORECASE)
