@@ -7,6 +7,7 @@ import contextlib
 import io
 import math
 import random
+import re
 import sys
 import tempfile
 import time
@@ -665,6 +666,16 @@ class Stages(unittest.TestCase):
             quietly(["stages", str(build), "--minutes", "0.02", "--reach", "3", "--keep", f"tree: {EARLY}", "--write", str(frozen)])
             self.assertEqual(spec(frozen, EARLY), spec(build, EARLY))
             self.assertLess(spec(frozen, EARLY), spec(frozen, LATE))
+            # What the early stage has already bought stays, in it and after it, beside a bigger budget and a goal of its own.
+            own = Path(d) / "own.xml"
+            said = quietly(["stages", str(build), "--minutes", "0.02", "--reach", "3", "--at", EARLY, "--keep tree --points 10 --goal ehp --hold 'dps >= 1'", "--write", str(own)])
+            self.assertLessEqual(spec(build, EARLY), spec(own, EARLY))
+            self.assertLessEqual(spec(own, EARLY), spec(own, LATE))
+            self.assertRegex(said, rf"{re.escape(EARLY)}: \d+ of 10 points")
+            self.assertRegex(said, rf"{re.escape(EARLY)}: [^\n]*ehp")
+            self.assertNotRegex(said, rf"{re.escape(LATE)}: [^\n]*ehp")
+            with self.assertRaises(SystemExit):
+                quietly(["stages", str(build), "--at", "No such stage", "--points 3", "--write", str(own)])
             # A passive kept only until the later stage: the early one may have it, the later one doesn't.
             only = max(spec(build, EARLY), key=lambda i: sum(1 for j in tp.main_graph(tp.load_tree(), spec(build, EARLY))[i] if j in spec(build, EARLY)) * -1)
             kept = Path(d) / "kept.xml"
