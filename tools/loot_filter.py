@@ -5,6 +5,8 @@
             --armour ev,eves [--also "Amber Amulet:8-45"] [--chance "Bastard Sword"] [--unique "Bastard Sword"] [--sell "Utility Belt"] [--charm Thawing] -o <file.filter>
     python tools/loot_filter.py jumps "Two Hand Swords:14-78"            only the weapon bases that are a big jump, and until when each shows
     python tools/loot_filter.py show <file.filter> --at 30 "Arced Blade" [--rarity Rare] [--class "Two Hand Swords"]    shown or hidden, and by which rule
+    python tools/loot_filter.py values <file.filter> [--at 82] [--over 0.05]    every item with a saved price: shown or hidden, by which rule, what it is worth
+    python tools/loot_filter.py diff <old.filter> <new.filter> [--at 82]        what the new one newly shows and hides: priced items and every plain base
     python tools/loot_filter.py check <file.filter>                    words, names and colours the game would refuse or never match
 
 How it is put together, by area level:
@@ -18,6 +20,8 @@ at least 1.25 times the last and pay for the bother of changing. Weapons get the
 filter has it, and every other style is taken from there too, volume included.
 
 NeverSink's files come from github.com/NeverSinkDev/NeverSink-Filter-for-PoE2 (--neversink <folder> to use a copy).
+`values` and `diff` drop plain items at one area level: no modifiers, quality, sockets or stacks, so what a rule on those does isn't in them.
+Prices are the newest saved ones (tools/prices.py); of a unique the cheapest copy, and a filter can't tell two uniques on one base apart.
 The game reads the file from "My Games/Path of Exile 2" once it is picked under Options, Game, Item Filter.
 """
 from __future__ import annotations
@@ -62,12 +66,13 @@ RESISTS = ("Ruby Ring", "Sapphire Ring", "Topaz Ring")
 
 
 # ---------------------------------------------------------------- what the game's tables know
-def bases() -> list[dict]:
+def bases(every: bool = False) -> list[dict]:
+    """The bases that drop for sale; every one with `every`, also those only a rune makes."""
     file = ROOT / "data/item-bases/bases.jsonl"
     if not file.exists():
         raise SystemExit("data/item-bases isn't here: python tools/setup_toolkit.py")
     rows = [json.loads(line) for line in file.open(encoding="utf-8")]
-    return [b for b in rows if b["release_state"] == "released" and not {"not_for_sale", "runeforged"} & set(b["tags"])]
+    return [b for b in rows if every or b["release_state"] == "released" and not {"not_for_sale", "runeforged"} & set(b["tags"])]
 
 
 def middle(value) -> float:
@@ -361,6 +366,113 @@ def show(a) -> int:
     return 0
 
 
+PAGE_CLASS = {"omens": "Omen", "lineage-support-gems": "Support Gems", "uncut-gems": "Skill Gems"}   # what poe.ninja's other pages hold that is no base: currency
+
+
+def class_named(blocks: list[Block], name: str, usual: str) -> str:
+    """The class a filter's own rule asks for beside this name: the usual one where that is among them or no rule names it. Neither the client's tables nor poe.ninja say it for fragments, keys and coins."""
+    for b in blocks:
+        asked = {key: (op, values) for key, op, values in map(fr.split, b.lines) if key in fr.NAMES}
+        if len(asked) == 2 and fr.holds("BaseType " + asked["BaseType"][0] + " ".join(f' "{v}"' for v in asked["BaseType"][1]), {"BaseType": name}):
+            return usual if usual in asked["Class"][1] else asked["Class"][1][0]
+    return usual
+
+
+def priced_items(blocks: list[Block], book: list[dict], prices, area: int) -> list[dict]:
+    """Every item poe.ninja has a saved price of, as it drops: {"name", "div", "item"}, dearest first."""
+    base_class, out = {b["name"]: b["class_name"] for b in book}, []
+    for key, row in prices.rows.items():
+        page, _, name = row["key"].partition("/")
+        if row["status"] != "poe.ninja":
+            continue
+        base = (row["note"] or name) if page.startswith("unique-") else name
+        level = re.search(r" \(Level (\d+)\)$", base)
+        base = base[:level.start()] if level else base
+        item = item_at(book, base, area, "Unique" if page.startswith("unique-") else "Normal", base_class.get(base) or class_named(blocks, base, PAGE_CLASS.get(page, "Stackable Currency")),
+                       **({"GemLevel": int(level[1])} if level else {}))
+        out.append({"name": name + (f" ({base})" if page.startswith("unique-") else ""), "div": row["divine"], "item": item})
+    return sorted(out, key=lambda x: -x["div"])
+
+
+def filter_verdicts(blocks: list[Block], items: list[dict]) -> list[dict]:
+    """The items with "shown" and "rule", the first that decides. "shown" is None where a rule asks something this can't read, and "rule" says what."""
+    out = []
+    for x in items:
+        try:
+            shown, block, _ = fr.decide(blocks, x["item"])
+            out.append({**x, "shown": shown, "rule": block.tag if block else "no rule"})
+        except fr.Unknown as e:
+            out.append({**x, "shown": None, "rule": str(e)})
+    return out
+
+
+def filter_diff(old: list[Block], new: list[Block], items: list[dict]) -> list[dict]:
+    """The items one filter shows and the other hides: each with "shown" and "rule" of the new one and "was", the old one's rule."""
+    return [{**b, "was": a["rule"]} for a, b in zip(filter_verdicts(old, items), filter_verdicts(new, items)) if a["shown"] != b["shown"]]
+
+
+def changed_rules(old: list[Block], new: list[Block]) -> list[str]:
+    """Names of the rules only one of them has in this wording."""
+    a, b = ({(x.show, x.tag, tuple(line for line in x.lines if line.split()[0] not in fr.LOOK)) for x in blocks} for blocks in (old, new))
+    return sorted({tag for _, tag, _ in a ^ b})
+
+
+def saved_prices():
+    import prices
+    book = prices.Book()
+    if not book.rows:
+        raise SystemExit(book.empty())
+    return book
+
+
+def money(div: float) -> str:
+    return f"{div:,.0f} div" if div >= 10 else f"{div:.3g} div"
+
+
+def values(a) -> int:
+    blocks, prices = read(a.file), saved_prices()
+    found = filter_verdicts(blocks, [x for x in priced_items(blocks, bases(every=True), prices, a.at) if x["div"] >= a.over])
+    newest = max(r["time"] for r in prices.rows.values() if r["status"] == "poe.ninja")
+    print(f"{a.file} at area level {a.at}, prices of {newest:%Y-%m-%d %H:%M} UTC, items worth {money(a.over)} or more:")
+    for title, state in (("HIDDEN although it has a price", False), ("NOT READ", None), ("Shown", True)):
+        rows = [x for x in found if x["shown"] is state]
+        print(f"\n## {title} ({len(rows)})")
+        for x in rows[:a.limit]:
+            print(f"  {money(x['div']):>10}  {x['name']} [{x['item']['Class']}], by {x['rule']}")
+        if len(rows) > a.limit:
+            print(f"  ... {len(rows) - a.limit} more: --limit")
+    return 0
+
+
+def diff(a) -> int:
+    old, new, book = read(a.old), read(a.new), bases()
+    try:
+        items = priced_items(new, bases(every=True), saved_prices(), a.at)
+    except SystemExit as e:
+        print(f"Without prices: {e}")
+        items = []
+    plain = [{"name": b["name"], "div": None, "item": item_at(book, b["name"], a.at, rarity)} for b in book for rarity in ("Normal", "Magic", "Rare")
+             if b["class_name"] in {*WEAPONS, *ARMOUR, *JEWELLERY, "Jewels", "Charms", "Life Flasks", "Mana Flasks", "Relics"}]
+    found = filter_diff(old, new, items + plain)
+    for title, state in (("Newly shown", True), ("Newly hidden", False), ("Not read", None)):
+        rows = [x for x in found if x["shown"] is state]
+        print(f"## {title} at area level {a.at} ({len(rows)})")
+        for x in rows:
+            if x["div"] is not None:
+                print(f"  {money(x['div']):>10}  {x['name']}: {x['was']} -> {x['rule']}")
+        groups: dict[tuple, list[str]] = {}
+        for x in rows:
+            if x["div"] is None:
+                groups.setdefault((x["item"]["Rarity"], x["item"]["Class"], x["was"], x["rule"]), []).append(x["name"])
+        for (rarity, cls, was, rule), names_ in groups.items():
+            print(f"  {rarity} {cls} ({len(names_)}): {', '.join(names_[:a.limit])}{' ...' if len(names_) > a.limit else ''}: {was} -> {rule}")
+        print()
+    other = [t for t in changed_rules(old, new) if t not in {x[k] for x in found for k in ("was", "rule")}]
+    if other:
+        print(f"Rules worded differently that change nothing above, such as those on modifiers, quality or another area level ({len(other)}): {', '.join(other)}")
+    return 0
+
+
 def check(a) -> int:
     blocks = read(a.file)
     wrong = fr.problems(blocks, {})
@@ -396,6 +508,18 @@ def main(argv: list[str]) -> int:
     s.add_argument("--rarity", default="Normal", choices=list(fr.RARITY))
     s.add_argument("--class", dest="cls")
     s.set_defaults(run=show)
+    v = sub.add_parser("values")
+    v.add_argument("file")
+    v.add_argument("--at", type=int, default=82, help="area level (default 82)")
+    v.add_argument("--over", type=float, default=0.0, help="only items worth so many divines or more")
+    v.add_argument("--limit", type=int, default=60, help="rows of each kind (default 60)")
+    v.set_defaults(run=values)
+    d = sub.add_parser("diff")
+    d.add_argument("old")
+    d.add_argument("new")
+    d.add_argument("--at", type=int, default=82, help="area level (default 82)")
+    d.add_argument("--limit", type=int, default=12, help="names of a group of bases (default 12)")
+    d.set_defaults(run=diff)
     c = sub.add_parser("check")
     c.add_argument("file")
     c.set_defaults(run=check)

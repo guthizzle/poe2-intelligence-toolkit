@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import filter_rules as fr  # noqa: E402
@@ -61,6 +62,38 @@ class Rules(unittest.TestCase):
     def test_limit_keeps_the_tighter_range_and_drops_what_cannot_happen(self):
         blocks = fr.parse("Show\n\tAreaLevel >= 60\nShow\n\tAreaLevel > 70\nShow\n\tRarity Rare\n")
         self.assertEqual([b.lines for b in fr.limit(blocks, 1, 64)], [["AreaLevel >= 60", "AreaLevel <= 64"], ["AreaLevel <= 64", "Rarity Rare"]])
+
+
+class Priced(unittest.TestCase):
+    """What a filter does with everything that has a price, and what a change to it moves."""
+    TEXT = "\n".join(["Show # $type->currency $tier->a\n\tClass == \"Incubators\" \"Stackable Currency\"\n\tBaseType == \"Chaos Orb\"\n",
+                      "Hide # $type->keys $tier->low\n\tClass == \"Vault Keys\"\n\tBaseType \"Old Key\"\n",
+                      "Show # $type->gems $tier->high\n\tGemLevel >= 19\n\tBaseType \"Uncut Skill Gem\"\n",
+                      "Hide # $type->uniques $tier->t3\n\tRarity Unique\n\tBaseType == \"Blade\"\n",
+                      "Hide # $type->rest $tier->x\n\tClass == \"Skill Gems\" \"Two Hand Swords\"\n"])
+    ROWS = {"currency/Chaos Orb": (0.03, ""), "fragments/Old Key": (9, ""), "uncut-gems/Uncut Skill Gem (Level 19)": (0.5, ""), "uncut-gems/Uncut Skill Gem (Level 3)": (0.001, ""),
+            "unique-weapons/Good Sword": (4, "Blade")}
+
+    def items(self, blocks):
+        rows = {k.lower(): {"key": k, "divine": d, "note": base, "status": "poe.ninja"} for k, (d, base) in self.ROWS.items()} | {"wand with cast speed": {"key": "wand with cast speed", "status": "listed"}}
+        return lf.priced_items(blocks, BOOK, mock.Mock(rows=rows), 82)
+
+    def test_each_priced_item_gets_its_class_from_the_base_or_the_filters_own_rule(self):
+        blocks = fr.parse(self.TEXT)
+        self.assertEqual([(x["name"], x["item"]["Class"], x["shown"], x["rule"]) for x in lf.filter_verdicts(blocks, self.items(blocks))], [
+            ("Old Key", "Vault Keys", False, "keys low"), ("Good Sword (Blade)", "Two Hand Swords", False, "uniques t3"),
+            ("Uncut Skill Gem (Level 19)", "Skill Gems", True, "gems high"), ("Chaos Orb", "Stackable Currency", True, "currency a"),
+            ("Uncut Skill Gem (Level 3)", "Skill Gems", False, "rest x")])
+
+    def test_a_changed_filter_names_what_it_moves_and_what_it_leaves_open(self):
+        new = self.TEXT.replace("GemLevel >= 19", "GemLevel >= 20").replace("Hide # $type->uniques", "Show # $type->uniques") + "Show # $type->crafted $tier->y\n\tHasExplicitMod \"Hale\"\n"
+        old, new = fr.parse(self.TEXT), fr.parse(new)
+        self.assertEqual([(x["name"], x["shown"], x["was"], x["rule"]) for x in lf.filter_diff(old, new, self.items(new))],
+                         [("Good Sword (Blade)", True, "uniques t3", "uniques t3"), ("Uncut Skill Gem (Level 19)", False, "gems high", "rest x")])
+        self.assertEqual(lf.changed_rules(old, new), ["crafted y", "gems high", "uniques t3"])
+
+    def test_a_rule_it_cannot_read_is_said_and_not_guessed(self):
+        self.assertIsNone(lf.filter_verdicts(fr.parse("Show\n\tShiny True\n"), self.items([]))[0]["shown"])
 
 
 class Jumps(unittest.TestCase):
