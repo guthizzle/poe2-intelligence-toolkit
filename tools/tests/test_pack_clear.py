@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pack_clear as pc  # noqa: E402
-from pack_play import Burst, Monster, Skill, clear, clears, doomed  # noqa: E402
+from pack_play import Burst, Monster, Skill, Store, clear, clears, doomed  # noqa: E402
 
 HIT = {"seconds": 1.0, "hit": 100.0, "crit_hit": 100.0, "crit": 0.0}
 
@@ -15,8 +15,8 @@ def row(n, gap=1.0, life=100.0):
     return [Monster(1 + i * gap, 7.0, life, life, 0) for i in range(n)]
 
 
-def go(skill, bursts=(), monsters=None, seed=1):
-    return clear(skill, list(bursts), monsters or row(5), speed=5.0, high=14.0, seed=seed)
+def go(skill, bursts=(), monsters=None, seed=1, store=None):
+    return clear(skill, list(bursts), monsters or row(5), speed=5.0, high=14.0, seed=seed, store=store)
 
 
 class Play(unittest.TestCase):
@@ -57,6 +57,14 @@ class Play(unittest.TestCase):
         serpent = {**HIT, "radius": 1.0, "reach": 6.0, "first": 1, "poison_s": 9.0}
         near = lambda: row(5, 0.8)  # noqa: E731
         self.assertLess(go(Skill(**serpent, splash=1.5), (), near())["uses"], go(Skill(**serpent), (), near())["uses"])
+
+    def test_a_store_fills_from_poison_and_is_let_go_when_full(self):
+        slow = {**HIT, "hit": 1.0, "poison": 10.0, "poison_chance": 1.0, "poison_s": 60.0, "seconds": 2.0}
+        full = lambda most: Store("Plague Bearer", 0.5, most, 1000.0, 9.0, 0.5)  # noqa: E731
+        without, with_it, never = go(Skill(**slow)), go(Skill(**slow), store=full(15.0)), go(Skill(**slow), store=full(1e9))
+        self.assertGreater(with_it["let_go"], 0)
+        self.assertLess(with_it["busy"], without["busy"])
+        self.assertEqual({**never, "held": 0.0}, without)
 
     def test_a_limit_of_poisons_holds(self):
         m = Monster(0, 0, 100, 100, 0, [[10, 9, True], [10, 9, True]])

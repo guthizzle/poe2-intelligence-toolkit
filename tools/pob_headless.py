@@ -400,10 +400,26 @@ class Pob:
         if level is not None:
             cmd["level"] = level
         r = self._ask(cmd)
+        if other := self._played(name, r["context"]["main_skill"]):
+            with contextlib.suppress(PobError):   # PoB can't look at every skill by itself
+                r |= self.show(other)
         r["level_from"] = source if level is not None else "kept"
         if level is None:
             print(f"note: loadout '{name}' names no level, so PoB stays at level {r['context']['level']}", file=sys.stderr)
         return r
+
+    def _played(self, loadout: str, main: str) -> str | None:
+        """The skill to look at instead of the file's main one. A file has one main skill for all its loadouts, so another loadout's costs would be
+        those of a skill it may never press. Where the saved plan (fights.py plan) says what is pressed and the damage is what is ticked for Full DPS, it is the
+        first skill of its cycle."""
+        import fight_rows
+        import mana_fight
+        cycle = fight_rows.plan_of(self.file, loadout).get("cycle")
+        steps = mana_fight.presses(cycle) if cycle else []
+        if not steps or main in steps:
+            return None
+        have = self.view()
+        return next((s for s in steps if any(g["enabled"] and any(x["enabled"] and x["name"] == s for x in g["gems"]) for g in have["groups"])), None) if have["sources"] else None
 
     def saved_form(self) -> dict:
         """What PoB would save for the loadout it is on: {"stats": PlayerStat values, "inputs": its config settings}."""

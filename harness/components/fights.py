@@ -17,7 +17,7 @@ BOSSES = ["giga-juice", "full-juice-city", "full-juice-6mod", "citadel-pinnacle"
 def file_of(build: str) -> Path:
     import paths
     try:
-        path = next((p for p in (Path(build), ROOT / build, paths.data_dir() / build) if p.is_file()), None)
+        path = next((p for p in (Path(build), ROOT / build, paths.data_dir() / build) if p.is_file() and b"<PathOfBuilding" in p.open("rb").read(1000)), None)
     except (OSError, ValueError):   # no name a file can have
         path = None
     if not path:
@@ -55,11 +55,11 @@ def plan_with(file: Path, loadout: str | None, **asked) -> dict:
     return {**fight_rows.plan_of(file, loadout), **{k: v for k, v in asked.items() if v not in (None, "")}}
 
 
-def simulate_fight(build: str, loadout: str = "", boss: str = "giga-juice", seconds: float = 0, cycle: str = "", counts: str = "") -> Answer:
+def simulate_fight(build: str, loadout: str = "", boss: str = "giga-juice", seconds: float = 0, cycle: str = "", counts: str = "", monster: str = "", level: int = 0) -> Answer:
     import fights
 
     def work(pob, info, file, name):
-        return fights.against(pob, info, plan_with(file, name, cycle=cycle, counts=counts), boss, seconds), file
+        return fights.against(pob, info, plan_with(file, name, cycle=cycle, counts=counts), boss, seconds, monster=monster, level=level), file
     r, file = played(build, loadout, work)
     rounded = lambda d: {k: round(v, 2) if abs(v) < 1000 else round(v) for k, v in d.items() if v}  # noqa: E731
     likely = r["cases"]["likely"]
@@ -153,6 +153,7 @@ TOOLS = [
     Tool("simulate_fight", "Average damage of a build over a boss fight, played hit by hit for what PoB can't count: triggers, explosions, bleeds, poisons, Haemocrystals, afterimages and other echoes of a Strike, delayed hits and several hits on one target. "
                            "Same build, same answer. Gives a range where a hit rate isn't known, and everything it assumed.",
          schema(["build"], build=BUILD, loadout=LOADOUT, boss=BOSS, seconds={"type": "integer", "description": "judge a fight of this length instead of a boss's life", "minimum": 0, "maximum": 300, "default": 0}, cycle=CYCLE,
+                monster={"type": "string", "description": "a boss of the game by name instead, without map modifiers: for a campaign stage"}, level={"type": "integer", "description": "the level to fight that monster at. Leave out for where you first meet it", "minimum": 0, "maximum": 100, "default": 0},
                 counts={"type": "string", "description": "parts of skills to count that PoB hasn't picked, such as \"Comet: Fire-Infused\"; left_out names them. \"Vivid Stampede@2.5\" gives the hits a second of a triggered skill PoB has no rate for"}),
          simulate_fight, ({"build": EXAMPLE, "loadout": "Endgame (lvl 90)", "seconds": 10},)),
     Tool("simulate_mana", "Whether mana, and life paid as a cost, lasts a whole boss fight, use by use, with and without a flask you press and when caught in a mana drain.",
