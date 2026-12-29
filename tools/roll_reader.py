@@ -165,7 +165,7 @@ def material_of(words: list[list]) -> str | None:
 
 
 LABEL = re.compile(r"^(?:\w+ )?(prefix|suffix)\b\s*", re.IGNORECASE)
-TIER = re.compile(r"\s*\bT\s?(\d{1,2})$")
+TIER = re.compile(r"\s+[T7]\s?[\dIOl]{1,2}$")      # T4, or 74 as it is read
 
 
 def item_of(words: list[list]) -> Item | None:
@@ -174,8 +174,9 @@ def item_of(words: list[list]) -> Item | None:
     said = " ".join(plain(p[3]) for p in found)
     if "stacksize" in said or "unidentified" in said or "corrupted" in said or "mirrored" in said:
         return None
+    head = next((n for n, p in enumerate(found) if "requires" in plain(p[3]) or ":" in p[3]), len(found))   # the title stands above these
     for near in (False, True) if "requires" in said or "itemlevel" in said else (False,):
-        start = next(((n, b) for n, p in enumerate(found) if (b := base_in(p[3], near))), None)
+        start = next(((n, b) for n, p in enumerate(found[:head]) if (b := base_in(p[3], near))), None)
         if start:
             break
     else:
@@ -239,9 +240,9 @@ def _lines(item: Item, lines: list[str], strict: bool) -> list[Said]:
 
 def _by_range(item: Item, said: list[Said]) -> list[str] | None:
     """With the details open a line shows its range, "79(75-79)% increased Physical Damage", which tells the modifier and its tier. A line without
-    one is a modifier only when it never varies; else it comes from a rune."""
+    one is a modifier only when it never varies; else it comes from a rune. The value itself may be misread, as the pointer can cover a digit."""
     def fits(line: Said, shape_: str, of: list[tuple[float, float]]) -> bool:
-        return line[0] == shape_ and all(v == low if low == high else seen is not None and _within((v,), [(low, high)]) and (seen[0] == low or seen[1] == high)
+        return line[0] == shape_ and all(v == low if low == high else seen is not None and (seen == (low, high) or low <= v <= high and (seen[0] == low or seen[1] == high))
                                          for (v, seen), (low, high) in zip(line[1], of, strict=True))
     out, i = [], 0
     own = [(shape(x), spans(x)) for m in bases()[plain(item.base)]["implicits"] for x in m["text"].split("\n")]
@@ -341,6 +342,8 @@ def step_between(a: Item, b: Item) -> Step | None:
                 landed.remove(m)
             else:
                 removed.append(m)
+        if not landed and not removed and a.rarity == b.rarity:
+            return Step("same", solved=True)
         return Step("annul" if removed and not landed else kind, tuple(landed), tuple(removed), True)
     pool, taken = a.pool, frozenset(g for m in a.mods or () for g in pool_mods(a.pool)[m]["groups"])
     if kind == "chaos":

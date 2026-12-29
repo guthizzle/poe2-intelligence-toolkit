@@ -93,15 +93,16 @@ class Reading(unittest.TestCase):
         item = roll_reader.item_of(tip)
         self.assertEqual((item.base, item.rarity, item.level, len(item.mods or ()), item.unread), ("Warmonger Bow", "rare", 82, 5, []))
 
-    def test_a_rare_spear_from_a_video_with_and_without_details(self) -> None:
-        top = ("Doom Edge", "Swift Spear")   # the video, older than 1.0.1, says Sword Spear, a name no current list has
-        a = roll_reader.item_of(tooltip(*top, "Spear: Item Level 64", "Physical Damage: 49-91", "Requires: Level 52, 29 Str, 72 Dex", "Grants Skill: Spear Throw", "63(50-64)% increased Physical Damage",
-                                        "Adds 1(1-2) to 5(3-5) Fire Damage", "Adds 1(1-2) to 4(3-4) Cold Damage", "Grants 5 Life per Enemy Hit", "Leeches 6.15(6-6.9)% of Physical Damage as Life",
-                                        "22(20-22)% increased Attack Speed"))
+    def test_a_rare_spear_as_windows_read_it(self) -> None:
+        top = ("DOOM EDGE", "SWIFT SPEAR")   # the video, older than 1.0.1, says Sword Spear, a name no current list has
+        a = roll_reader.item_of(tooltip(*top, "SPEAR: ITEM LEVEL 64", "PHYSICAL DAMAGE: 49-91", "ELEMEVTAL DAMAGE:", "REQUIRES: LEVEL 52. 29 SIE. 72 DEX", "GRANTS SKILL: SPEAR THROW",
+                                        "• P'Rtnx 63(50-64)% INCREASED PHYSICAL DAMAGE", "ADDS 1(1-2) TO 5(3-5) FIRE DAMAGE TIO", "ADDS 1(1-2) TO 4(3-4) COLD DAMAGE", "Svrvr• GRANTS 5 LIFE PER ENEMY HIT",
+                                        "LEECHES 6.15(6-6.9)% OF PHYSICAL DAMAGE AS LIFE 74", "2(20-22)% INCREASED ATTACK SPEED"))
         self.assertEqual((a.rarity, a.level, len(a.mods or ()), a.unread), ("rare", 64, 6, []))
-        b = roll_reader.item_of(tooltip(*top, "Spear", "Physical Damage: 49-91", "Requires: Level 52, 29 Str, 72 Dex", "Grants Skill: Spear Throw", "63% increased Physical Damage",
-                                        "Adds 1 to 5 Fire Damage", "Adds 1 to 4 Cold Damage", "22% increased Attack Speed", "Leeches 6.15% of Physical Damage as Life", "Grants 5 Life per Enemy Hit"))
+        b = roll_reader.item_of(tooltip(*top, "SPEAR", "PHYSICAL DAMAGE: 49-91", "REQUIRES: LEVEL 52. 29 72 DEX", "GRANTS SKILL: SPEAR THROW", "63% INCREASED PHYSICAL DAMAGE",
+                                        "ADDS 1 TO 5 FIRE DAMACE", "ADDS 1 TO 4 COLD DAMAGE", "2% INCREASED ATTACK SPEED", "LEECHES 6.15% OF PHYSICAL DAMAGE AS LIFE", "GRANTS 5 LiFE PER ENEMY HIT"))
         self.assertEqual((b.level, b.mods, roll_reader.step_between(a, b).kind), (None, None, "same"))
+        self.assertIsNone(roll_reader.item_of(tooltip("DOOM EDGE", "SWORD SPEAR", "SPEAR", "REQUIRES: LEVEL 52", "ADDS 1 TO 5 FIRE DAMACE")))
 
     def test_what_is_no_item(self) -> None:
         self.assertEqual(roll_reader.material_of(orb("Orb of Augmentation")), "Orb of Augmentation")
@@ -153,6 +154,28 @@ class Following(Private):
         self.assertEqual(self.see(BEFORE, place=(1700, 700)), ["new"])
         self.assertEqual(self.see(BEFORE, place=(1500, 700)), ["same"])
         self.assertEqual(self.rolled(), [])
+
+
+class Watching(Private):
+    def test_it_reads_only_when_the_mouse_rests_on_something_new(self) -> None:
+        plate, tip, spot = [roll_reader.INVENTORY.shape], [bytes(range(224)) * 10], [(1500, 700)]
+        look = mock.Mock(pointer=lambda: spot[0])
+        look.grey.side_effect = lambda place, size: plate[0] if size == (48, 7) else tip[0]
+        look.words.return_value = BEFORE
+        with mock.patch.object(roll_reader.time, "monotonic", lambda: self.now):
+            def run(times: int) -> int:
+                for _ in range(times):
+                    self.now += 0.5
+                    self.watcher.step(look)
+                return look.words.call_count
+            self.assertEqual(run(1), 0)                       # the mouse has only just arrived
+            self.assertEqual(run(9), 1)
+            plate[0], tip[0] = bytes(range(168)) * 2, bytes(reversed(tip[0]))   # a tall tooltip now hides the inventory's plate
+            self.assertEqual(run(5), 2)
+            self.assertEqual(run(20), 2)
+            tip[0] = bytes(range(224)) * 10                 # the inventory has been closed since
+            self.assertEqual(self.watcher.step(look), roll_reader.IDLE)
+            self.assertEqual(run(5), 2)
 
 
 class Counting(Private):
