@@ -74,7 +74,7 @@ class Log(Case):
         got = runlog.latest(runlog.rows(job))[0]
         self.assertEqual((got["script"], got["toolkit"], got["skill"], got["file"]), ("mine.py", False, "Ice Strike", "made up.xml"))
         self.assertEqual((got["evals"], [x["dps"] for x in got["first"]], got["base"]), (2, [3.0, 5.0], {"dps": 1000.0, "ehp": 500.0}))
-        self.assertTrue((self.dir / "private" / "logs" / f"{job}.jsonl").exists(), "the shared copy must be there when PoB closes")
+        self.assertTrue((self.dir / "private" / "logs" / f"{job}.sqlite").exists(), "the shared copy must be there when PoB closes")
 
     def test_a_script_that_ends_or_crashes_without_closing_pob_is_kept(self):
         for end in ("", "raise SystemExit(3)", "raise ValueError"):
@@ -93,18 +93,26 @@ class Log(Case):
         got = runlog.latest(runlog.rows(job))[0]
         self.assertEqual((got["evals"], len(got["first"]), [x["dps"] for x in got["best"]][:2]), (1000, runlog.FIRST, [1999.0, 1998.0]))
 
-    def test_totals_written_twice_count_once_and_a_cut_line_is_skipped(self):
+    def test_a_measurement_saved_again_replaces_the_last_one(self):
         job = self.job()
         with mock.patch.object(runlog, "FLUSH_AFTER", -1):
-            self.measure([1, 2])
-        with open(runlog.LOCAL / f"{job}.jsonl", "a", encoding="utf-8") as f:
-            f.write('{"kind": "pob", "id"')
-        self.assertGreater(len(runlog.rows(job)), 1)
-        self.assertEqual(runlog.summary(job, 0, time.time())["pob_evals"], 2)
+            self.measure([1, 2, 3, 4])
+        self.assertEqual(len(runlog.rows(job)), 1)
+        self.assertEqual(runlog.summary(job, 0, time.time())["pob_evals"], 4)
+
+    def test_a_log_from_before_the_databases_still_counts_each_measurement_once(self):
+        job = self.job()
+        self.measure([1])
+        old = {"kind": "pob", "id": "7-1", "at": time.time(), "s": 1, "script": "mine.py", "toolkit": False, "file": "old.xml", "skill": "Ice Strike",
+               "ascendancy": "Invoker", "base": BASE, "first": [], "best": []}
+        text = "".join(json.dumps({**old, "evals": n}) + "\n" for n in (1, 5)) + '{"kind": "pob", "id"'
+        (self.dir / "private" / "logs" / f"{job}.jsonl").write_text(text, encoding="utf-8")
+        self.assertEqual(runlog.summary(job, 0, time.time())["pob_evals"], 1 + 5)
+        self.assertEqual(len(runlog.measured_before(task.words("a simple ice strike build"), task.words)), 1)
 
     def test_work_without_a_started_job_is_logged_too(self):
         self.measure([1])
-        self.assertEqual(len(list((self.dir / "private" / "logs").glob("*-no-job-*.jsonl"))), 1)
+        self.assertEqual(len(list((self.dir / "private" / "logs").glob("*-no-job-*.sqlite"))), 1)
 
     def test_it_can_be_turned_off_and_a_full_disk_costs_nothing(self):
         with mock.patch.dict(os.environ, {"POE2_LOG": "0"}):
@@ -122,9 +130,9 @@ class Log(Case):
 
     def test_a_real_command_logs_itself(self):
         env = {**os.environ, "POE2_LOG": "1"}
-        before = {p: p.stat().st_size for p in (self.dir / "private").rglob("*.jsonl")}
+        before = {p: p.stat().st_size for p in (self.dir / "private").rglob("*.sqlite")}
         subprocess.run([sys.executable, str(toolkit.ROOT / "tools" / "task.py"), "--help"], env=env, capture_output=True, check=True)
-        self.assertNotEqual(before, {p: p.stat().st_size for p in (self.dir / "private").rglob("*.jsonl")})
+        self.assertNotEqual(before, {p: p.stat().st_size for p in (self.dir / "private").rglob("*.sqlite")})
 
 
 class Use(Case):

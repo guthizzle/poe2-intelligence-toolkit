@@ -60,9 +60,11 @@ def gather(folder: Path, without=()) -> list[Path]:
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("folder", type=Path)
-    p.add_argument("--without", nargs="*", default=[], choices=sorted(VIEWS))
-    a = p.parse_args()
-    for f in gather(a.folder, a.without):
-        print(f.relative_to(a.folder).as_posix(), f.resolve())
+    import toolkit
+    with toolkit.logged():
+        p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+        p.add_argument("folder", type=Path)
+        p.add_argument("--without", nargs="*", default=[], choices=sorted(VIEWS))
+        a = p.parse_args()
+        for f in gather(a.folder, a.without):
+            print(f.relative_to(a.folder).as_posix(), f.resolve())

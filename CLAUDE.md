@@ -86,6 +86,8 @@ fails when private data is about to go into Git (`tools/private_check.py`, decis
   read that block. Facts from it land raw as `pob-data` with the commit. Datasets in `data/` are built by tools, not by hand.
 - `status.md` holds only work waiting on someone. Templates for every file type: `governance/templates/`.
 - A new tool: a line in `COMMANDS.md` (plain words, for people), a row in `tools/INDEX.md`, its limits in `governance/jobs/`, and its last lines as `tools/toolkit.py` shows.
+  Then its steps are measured by themselves; name parts, work and quality with `tools/metrics.py` where a function's name can't. Changing a tool for speed or
+  quality: `python tools/metrics.py tool <name>` first, `changes <name>` after.
 
 ## Other agents
 

@@ -31,6 +31,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `task.py`: starts a job with what is already known, and checks it at the end; also shows where the hours of all jobs went
 - `find.py`: searches the library, tests, past builds and decisions
 - `ledger.py`: your verdicts, tried combinations and known Path of Building mistakes
+- `metrics.py`: which steps of the tools are slow or fail, and what a change to a tool did
 - `gaps.py`: reports a tool that fell short, or data that had to come from the web
 
 ## Make a build

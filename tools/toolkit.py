@@ -9,7 +9,8 @@ A script's last lines are
 
 so nobody has to remember the check. It fetches main when the last fetch is over 10 minutes old, changes no file of yours
 and never merges. The notice goes to stderr, so a command's own output stays as it was.
-It also adds the run to the job's private log (tools/runlog.py).
+It also adds the run, with what each of its steps took, to the job's private log (tools/runlog.py, tools/metrics.py).
+A command that isn't in tools/ or answers a program can use `toolkit.logged()`: the same without the version check.
 Offline it says the version was not checked. POE2_VERSION_CHECK=0 turns it off (GitHub's runs and the tests do that).
 Stdlib only.
 """
@@ -184,10 +185,19 @@ def command():
 
 @contextlib.contextmanager
 def logged():
-    """Add this run to the private log when it ends, whatever way it ends."""
+    """Add this run to the private log, with what each of its steps took (tools/metrics.py), whatever way it ends."""
+    import metrics
     import runlog
 
-    started, code, crash, said = time.time(), 1, "", ""
+    if not runlog.on():
+        yield
+        return
+    began = time.perf_counter()
+    run, job, code, crash, said = runlog.began(), runlog.job_name(), 1, "", ""
+    outer = {k: os.environ.get(k) for k in ("POE2_RUN", "POE2_RUN_JOB")}
+    os.environ.update(POE2_RUN=run["id"], POE2_RUN_JOB=job)
+    measuring = metrics.begin(run["id"], job)
+    measuring.cost = time.perf_counter() - began
     try:
         yield
         code = 0
@@ -200,8 +210,10 @@ def logged():
             crash = f"{type(e).__name__}: {e}"
         raise
     finally:
-        if runlog.on():
-            runlog.ran(started, code, git("rev-parse", "--short", "HEAD"), crash, said)
+        metrics.finish()
+        for k, v in outer.items():
+            os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+        runlog.ran(run, code, git("rev-parse", "--short", "HEAD"), crash, said, job, measuring.cost * 1000)
 
 
 @contextlib.contextmanager

@@ -49,6 +49,7 @@ SUITES = [
     ("commands page", "quick", "unittest", "tools/tests/test_commands.py"),
     ("tool gaps", "quick", "unittest", "tools/tests/test_gaps.py"),
     ("skill facts", "quick", "unittest", "tools/tests/test_skill_brief.py"),
+    ("step timer", "quick", "unittest", "tools/tests/test_metrics.py"),
     ("private log", "quick", "unittest", "tools/tests/test_runlog.py"),
     ("receipts", "quick", "unittest", "tools/tests/test_receipt.py"),
     ("modifier differences", "quick", "unittest", "tools/tests/test_modifier_diff.py"),

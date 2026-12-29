@@ -35,6 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import money as money_tab  # noqa: E402
 import owned  # noqa: E402
+import metrics  # noqa: E402
 import paths  # noqa: E402
 import price_error  # noqa: E402
 import records  # noqa: E402
@@ -305,6 +306,7 @@ def cmd_check(a) -> None:
     page = merged(before, file.read_text(encoding="utf-8"), at, sold.saved())
     gone = {i["id"] for i in before.get("items", [])} - {i["id"] for i in page["items"]}
     keep_page(page)
+    metrics.count(on_sale=len(page["items"]), sales=len(page["sold"]), gone=len(gone))
     print(f"the page has {len(page['items'])} items on sale and {len(page['sold'])} sales, read {page['read_at']}. {len(gone)} from the last check are no longer listed.")
     refresh_money()
     print("Next: price what waits (db_list the page's `items`, state waiting) and tell the page with `my_listings.py advise`.")

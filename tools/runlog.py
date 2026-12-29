@@ -4,12 +4,13 @@ tools/toolkit.py and `Pob` in tools/pob_headless.py write it by themselves, so n
 your own that uses `Pob` is logged too. `task.py finish` reads the job's time from it; `task.py start` shows what an earlier
 job already measured.
 
-Rows go to local/logs/<job>.jsonl. A copy goes to the private folder (tools/paths.py) at most once a minute and when a job
-finishes, because appending from several processes to a shared network folder can lose rows. Never in Git, never sent
-anywhere. POE2_LOG=0 turns it off. Stdlib only.
+Rows go to a small database per job, local/logs/<job>.sqlite (schema/log.sql). A copy goes to the private folder (tools/paths.py) at most
+every 20 seconds and when a job finishes, because several processes writing to one database in a shared network folder can break it. Never in
+Git, never sent anywhere. POE2_LOG=0 turns it off. Stdlib only.
 
-A running Pob process writes its row again as it goes, with the same id and higher totals. Only the last row of an id counts, so
-read the log with latest(rows(job)), which drops the others. Adding up the raw file counts work twice.
+A run also holds what each of its steps took (tools/metrics.py). A running Pob process saves its row again as it goes, over the last one.
+Jobs before 29 December 2026 are in <job>.jsonl files, where every such save is a row of its own: read them with latest(rows(job)), which
+keeps only the last.
 """
 from __future__ import annotations
 
@@ -18,19 +19,21 @@ import contextlib
 import datetime as dt
 import json
 import os
-import shutil
 import socket
+import sqlite3
 import sys
 import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import paths
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = ROOT / "local" / "logs"
+SCHEMA = ROOT / "schema" / "log.sql"
 CURRENT = ROOT / "local" / "job.json"  # the job this copy is on (tools/task.py)
-COPY_AFTER = 60     # seconds between copies to the private folder
+COPY_AFTER = 20     # seconds between copies to the private folder
 FLUSH_AFTER = 10    # seconds a Pob process holds its measurements, so a killed script loses little
 FIRST, BEST = 40, 10  # changes kept per Pob process: the first ones tried, and the best by DPS
 SEARCH = 500        # evaluations from which an own script counts as a search of its own
@@ -49,35 +52,115 @@ def job_name() -> str:
     return f"{dt.date.today():%Y%m%d}-no-job-{here:04x}"
 
 
-def write(row: dict, job: str | None = None) -> None:
-    """Add one row. Never raises for a full disk or a read-only copy: the answer matters more than the log."""
+@contextlib.contextmanager
+def opened(job: str):
+    """The job's log, open for one change. Raises sqlite3.Error or OSError when it can't be written."""
+    path = LOCAL / f"{job}.sqlite"
+    new = not path.exists()
+    if new:
+        LOCAL.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path, timeout=5, isolation_level=None)
+    try:
+        con.execute("pragma synchronous = off")
+        con.execute("pragma journal_mode = memory")   # no file beside it to make and delete for every command
+        con.execute("begin immediate")
+        if new and not con.execute("select 1 from sqlite_master").fetchone():
+            for one in SCHEMA.read_text(encoding="utf-8").split(";\n"):
+                con.execute(one)
+        yield con
+        con.execute("commit")
+    finally:
+        con.close()
+
+
+RUN = ("id", "at", "s", "tool", "args", "exit", "v", "crash", "said", "parent", "cpu", "child_cpu", "loading", "metrics_ms")
+STEP = ("name", "called_by", "calls", "s", "own_s", "slowest_s", "failed", "error", "running", "partly", "code")
+NUMBER = ("step", "kind", "name", "value")
+
+
+def _put(con: sqlite3.Connection, table: str, columns: tuple, rows_: list[tuple]) -> None:
+    con.executemany(f'insert or replace into "{table}" ({", ".join(columns)}) values ({", ".join("?" * len(columns))})', rows_)
+
+
+def write(row: dict, job: str | None = None, share: bool = True) -> None:
+    """Save one row, over an older one with its id. Never raises for a full disk or a read-only copy: the answer matters more than the log."""
     if not on():
         return
     job = job or job_name()
-    with contextlib.suppress(OSError):
-        LOCAL.mkdir(parents=True, exist_ok=True)
-        with open(LOCAL / f"{job}.jsonl", "a", encoding="utf-8", errors="replace") as f:
-            f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
-        copy(job)
+    row = {**row, "id": row.get("id") or f"{os.getpid()}-{time.time_ns()}"}
+    with contextlib.suppress(OSError, sqlite3.Error):
+        with opened(job) as con:
+            if row["kind"] == "run":
+                _put(con, "run", RUN, [tuple(row.get(c) for c in RUN)])
+            else:
+                most = max([row["base"].get("dps", 0), *(t.get("dps", 0) for t in [*row["first"], *row["best"]])])
+                names = ("id", "at", "s", "script", "toolkit", "file", "loadout", "skill", "ascendancy", "evals")
+                body = zlib.compress(json.dumps(row, ensure_ascii=False, default=str).encode("utf-8", "replace"), 6)
+                _put(con, "pob", (*names, "dps", "body"), [(*(row.get(n) for n in names), most, body)])
+        if share:
+            copy(job)
+
+
+def measured(run: str, job: str, worker: int, steps: list[tuple], numbers: list[tuple], at: float | None = None) -> None:
+    """What a run's steps took until now, over what was saved before. at: also how long the run took until then."""
+    with opened(job) as con:
+        _put(con, "step", ("run", "worker", *STEP), [(run, worker, *s) for s in steps])
+        _put(con, "number", ("run", "worker", *NUMBER), [(run, worker, *n) for n in numbers])
+        if at:
+            con.execute("update run set s = round(? - at, 2) where id = ?", (at, run))
 
 
 def copy(job: str, force: bool = False) -> None:
     """Bring the private folder's copy of a job's log up to date."""
-    there, here = paths.private("logs", f"{job}.jsonl"), LOCAL / f"{job}.jsonl"
-    with contextlib.suppress(OSError):
-        if not here.exists() or not force and there.exists() and time.time() - there.stat().st_mtime < COPY_AFTER:
+    here, done = LOCAL / f"{job}.sqlite", LOCAL / f"{job}.copied"   # says where to and, by its time, when; asking the shared folder costs more
+    there = paths.private("logs", here.name)
+    with contextlib.suppress(OSError, sqlite3.Error):
+        if not here.exists() or not force and done.exists() and time.time() - done.stat().st_mtime < COPY_AFTER and done.read_text(encoding="utf-8") == str(there):
             return
+        done.write_text(str(there), encoding="utf-8")
+        with contextlib.closing(sqlite3.connect(here, timeout=5)) as con:
+            whole = con.serialize()
         there.parent.mkdir(parents=True, exist_ok=True)
         part = there.with_name(f"{there.name}.{os.getpid()}.part")
-        shutil.copyfile(here, part)
+        part.write_bytes(whole)
         os.replace(part, there)
 
 
+def unpacked(data: bytes, want: str = "", args: tuple = ()) -> list[dict]:
+    """The rows of a log, in the order things began. want: a condition on the columns of its Pob rows; then only those."""
+    out = []
+    with contextlib.closing(sqlite3.connect(":memory:")) as con:
+        con.deserialize(data)
+        con.row_factory = sqlite3.Row
+        if not want:
+            steps: dict[str, dict[str, list]] = {}
+            for table, key in (("step", "steps"), ("number", "numbers")):
+                for r in con.execute(f'select * from "{table}" order by rowid'):
+                    r = dict(r)
+                    steps.setdefault(r.pop("run"), {"steps": [], "numbers": []})[key].append(r)
+            for r in con.execute("select * from run"):
+                out.append({"kind": "run", **{k: r[k] for k in r.keys() if r[k] is not None or k == "exit"}, **steps.get(r["id"], {})})
+        for body, in con.execute(f"select body from pob {'where ' + want if want else ''}", args).fetchall():
+            out.append(json.loads(zlib.decompress(body)))
+    return sorted(out, key=lambda r: r["at"])
+
+
 def rows(job: str) -> list[dict]:
-    for path in (LOCAL / f"{job}.jsonl", paths.private("logs", f"{job}.jsonl")):
-        with contextlib.suppress(OSError):
-            return parse(path.read_text(encoding="utf-8"))
-    return []
+    """Everything a job logged. A job that was open when the logs became databases has both kinds of file."""
+    out = []
+    for name, read in ((f"{job}.jsonl", lambda p: parse(p.read_text(encoding="utf-8"))), (f"{job}.sqlite", lambda p: unpacked(_bytes(p)))):
+        for path in (LOCAL / name, paths.private("logs", name)):
+            with contextlib.suppress(OSError, sqlite3.Error):
+                out += read(path)
+                break
+    return out
+
+
+def _bytes(path: Path) -> bytes:
+    if path.parent != LOCAL:
+        return path.read_bytes()
+    with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", timeout=5, uri=True)) as con:   # another command may be writing
+        return con.serialize()
 
 
 def parse(text: str) -> list[dict]:
@@ -97,10 +180,19 @@ def script() -> tuple[str, bool]:
     return (path.name if path else "typed in the shell"), False
 
 
-def ran(started: float, code: int, version: str | None, crash: str = "", said: str = "") -> None:
-    """One toolkit command that ended. crash: the error, when it ended in one it didn't handle. said: why it refused, when it did."""
-    write({"kind": "run", "at": round(started, 1), "s": round(time.time() - started, 1), "tool": script()[0],
-           "args": " ".join(sys.argv[1:])[:200], "exit": code, "v": version, **({"crash": crash[:200]} if crash else {}), **({"said": said[:300]} if said else {})})
+def began() -> dict:
+    """A toolkit command that starts. Its row is there from now on, so one that is cut off is seen too."""
+    row = {"kind": "run", "id": f"{os.getpid()}-{time.time_ns()}", "at": round(time.time(), 2), "s": 0.0, "tool": script()[0], "args": " ".join(sys.argv[1:])[:200], "exit": None,
+           "parent": os.environ.get("POE2_RUN"), "loading": round(time.process_time(), 2)}
+    write(row, share=False)   # the copy would only say that it isn't over
+    return row
+
+
+def ran(row: dict, code: int, version: str | None, crash: str = "", said: str = "", job: str | None = None, metrics_ms: float = 0) -> None:
+    """The same command when it ended. crash: the error, when it ended in one it didn't handle. said: why it refused, when it did."""
+    t = os.times()
+    write({**row, "s": round(time.time() - row["at"], 2), "exit": code, "v": version, "crash": crash[:200] or None, "said": said[:300] or None,
+           "cpu": round(t.user + t.system, 2), "child_cpu": round(t.children_user + t.children_system, 2), "metrics_ms": round(metrics_ms, 1)}, job)
 
 
 class Measured:
@@ -168,7 +260,7 @@ def latest(found: list[dict]) -> list[dict]:
 def summary(job: str, started: float, ended: float) -> dict:
     """Where a job's time went. Commands that ran side by side count once in "commands", but each in full in "tools"."""
     found = [r for r in latest(rows(job)) if r.get("at", 0) >= started - 1]
-    runs, pob = [r for r in found if r["kind"] == "run"], [r for r in found if r["kind"] == "pob"]
+    runs, pob = [r for r in found if r["kind"] == "run" and not again(r, found)], [r for r in found if r["kind"] == "pob"]
     own = [r for r in pob if not r["toolkit"]]
     busy, end = 0.0, 0.0
     for a, b in sorted((r["at"], r["at"] + r["s"]) for r in [*runs, *own]):
@@ -186,6 +278,11 @@ def summary(job: str, started: float, ended: float) -> dict:
 def last(job: str) -> float | None:
     """When the job's last command or measurement ended, or None without a log."""
     return max((r["at"] + r.get("s", 0) for r in rows(job) if r.get("at")), default=None)
+
+
+def again(run: dict, found: list[dict]) -> bool:
+    """Whether a command only ran itself anew, as task.py does after an update: its time is in the first one."""
+    return bool(run.get("parent")) and any(r.get("id") == run["parent"] and r.get("tool") == run["tool"] for r in found)
 
 
 NEEDS_A_RECEIPT = {"shopping_list.py", "build_view.py"}   # they run after finish, so not having run yet says nothing
@@ -222,10 +319,21 @@ def measured_before(want: set[str], words, most: int = 5, files: int = 80) -> li
     """Skills named in a new job that earlier jobs measured, with how hard each was tried."""
     folder = paths.private("logs")  # this copy's own rows are newer than the copy there
     found: dict[tuple, dict] = {}
-    newest = sorted({p.name: p for d in (folder, LOCAL) for p in d.glob("*.jsonl")}.values(), key=lambda p: p.name, reverse=True)[:files]
-    for path, text in paths.texts(newest).items():
-        # only the lines that name a word of the job: the logs are too long to read whole
-        for r in latest(parse("\n".join(x for x in text.splitlines() if any(w in x.lower() for w in want)))):
+    newest = sorted({p.name: p for d in (folder, LOCAL) for kind in ("*.jsonl", "*.sqlite") for p in d.glob(kind)}.values(), key=lambda p: p.name, reverse=True)[:files]
+    spoken = [w for w in want if w]
+
+    def those(path: Path) -> list[dict]:
+        with contextlib.suppress(OSError, sqlite3.Error, ValueError):
+            if path.suffix == ".sqlite":
+                return unpacked(_bytes(path), " or ".join(["skill like ?"] * len(spoken)) or "0", tuple(f"%{w}%" for w in spoken))
+            # only the lines that name a word of the job: the older logs are too long to read whole
+            return latest(parse("\n".join(x for x in path.read_text(encoding="utf-8").splitlines() if any(w in x.lower() for w in want))))
+        return []
+
+    with ThreadPoolExecutor(16) as pool:   # a shared folder answers slowly, but many at once
+        each = list(zip(newest, pool.map(those, newest)))
+    for path, got in each:
+        for r in got:
             skill = str(r.get("skill") or "")
             if r.get("kind") != "pob" or not words(skill) or not words(skill) - {"load"} <= want:
                 continue

@@ -40,4 +40,4 @@ A `fold` group starts closed and is left out of the search over all tables. A ne
 
 - The page only reads. Nothing can be changed or run as SQL there: use `tools/db.py sql` and `tools/records.py sql`.
 - The search over all tables looks through names. A table's own search looks through all its columns.
-- The job logs (`run`) are empty unless `tools/records.py sync --logs` was run in the copy that wrote the files; empty tables aren't listed.
+- What the tools measure about themselves (`run`, `run_step`, `run_number`) isn't shown here: `tools/metrics.py` reports on it.

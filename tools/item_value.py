@@ -45,6 +45,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import listings
+import metrics
 import mods
 import paths
 import price_match
@@ -577,7 +578,7 @@ def test(least: float, every: int) -> list[dict]:
     _load()
     ids = [n for n, i in enumerate(_rows) if i["div"] >= least and main_line(i)]
     ids.sort(key=lambda n: (_rows[n]["pool"], _rows[n]["div"]))
-    with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1), initializer=metrics.worker) as pool:
         return list(pool.map(_one, ids[every // 2::every], chunksize=8))
 
 
@@ -605,7 +606,7 @@ def _sales() -> list[dict]:
 
 def cmd_test(a) -> None:
     if a.sales:
-        with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        with ProcessPoolExecutor(min(4, os.cpu_count() or 1), initializer=metrics.worker) as pool:
             rows = list(pool.map(_sale, range(len(_sales()))))
         for name, k in (("with everything like it hidden", "all"), ("with its matches shown", "shown")):
             pairs = [(r[k], r["ask"]) for r in rows if r[k]]
@@ -673,6 +674,9 @@ def main() -> int:
     else:
         for n in notes:
             print(f"note: {n}")
+        if (v.get("price") or {}).get("low") and v["price"].get("high"):
+            metrics.quality(high_over_low=round(v["price"]["high"] / v["price"]["low"], 2))
+        metrics.quality(factors_missing=len(v["missing"]))
         show(v)
     return 0
 

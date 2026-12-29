@@ -101,7 +101,7 @@ class Repos(unittest.TestCase):
         """Run a made-up tool in the copy, with the real toolkit.py and what it imports beside it."""
         folder = self.copy / "tools"
         folder.mkdir(exist_ok=True)
-        for name in ("toolkit.py", "runlog.py", "paths.py"):
+        for name in ("toolkit.py", "runlog.py", "metrics.py", "paths.py"):
             (folder / name).write_bytes(Path(toolkit.__file__).with_name(name).read_bytes())
         (folder / "x.py").write_text(f"import sys\nimport toolkit\nwith toolkit.command():\n    {body}\n", encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if k not in ("CI", "POE2_VERSION_CHECK")} | {"POE2_LOG": "0"}

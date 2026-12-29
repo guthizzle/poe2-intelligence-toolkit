@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 import exchange_feed as feed
+import metrics
 import paths
 import prices
 
@@ -261,6 +262,7 @@ def main() -> int:
         replay(load(24 * a.days + 49, a.league), fees(), a.days, a.cap)
         return 0
     p = plan(load(49, a.league), fees(), a.bank, a.count, a.cap)
+    metrics.quality(flips=len(p["flips"]), profit_div=round(sum(f["profit"] for f in p["flips"]), 2), prices_hours_old=round((time.time() - p["until"]) / 3600, 1))
     show(p)
     if a.page:
         folder = paths.private("flips")
