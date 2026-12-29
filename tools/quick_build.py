@@ -693,6 +693,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         w.plan, w.now = w.best
         make_build.make(w.plan, a.out)
         w.so_far.unlink(missing_ok=True)
+        w.so_far = None   # the build itself is there now, also while a search for mana goes on
         if a.quick:
             print(weaker(began_at, w.now["dps"]), end="")
             print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes: a quick search, to compare ideas with. It is no finished build and wasn't checked.\n"
