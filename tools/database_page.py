@@ -286,6 +286,7 @@ def main() -> int:
     did = write(a.all)
     metrics.count(tables=did["tables"], rows=did["rows"], tables_changed=len(did["wrote"]))
     print(f"{did['tables']} tables, {did['rows']:,} rows in {did['seconds']:.0f} s. Changed: {', '.join(did['wrote']) or 'none'}.", *did["kept"], sep="\n")
+    records.snapshot()   # once a day, or after a change to the tables: without one that fits, a new copy starts by reading every save
     return 0
 
 

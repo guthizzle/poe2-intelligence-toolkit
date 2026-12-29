@@ -280,17 +280,27 @@ def _open(path: Path) -> sqlite3.Connection:
     return con
 
 
+def _fitting_snapshots() -> list[Path]:
+    """The dated copies of this version, oldest first. The version is in a database's first 100 bytes, so none of 200 MB is fetched to be refused."""
+    out = []
+    for path in sorted((folder() / "records" / "snapshots").glob("*.sqlite")):
+        with contextlib.suppress(OSError), open(path, "rb", buffering=0) as f:
+            if int.from_bytes(f.read(100)[60:64], "big") == version():
+                out.append(path)
+    return out
+
+
 def _new(place: Path) -> None:
     """A database to start from: the newest dated copy that fits this version, or an empty one."""
     place.parent.mkdir(parents=True, exist_ok=True)
     handle, name = tempfile.mkstemp(prefix="records.", suffix=".part", dir=place.parent)
     os.close(handle)
     try:
-        for old in sorted((folder() / "records" / "snapshots").glob("*.sqlite"), reverse=True):
+        for old in reversed(_fitting_snapshots()):
             with contextlib.suppress(sqlite3.Error, OSError):
                 shutil.copyfile(old, name)
                 with contextlib.closing(_open(Path(name))) as con:
-                    if con.execute("pragma user_version").fetchone()[0] == version() and con.execute("pragma quick_check").fetchone()[0] == "ok":
+                    if con.execute("pragma quick_check").fetchone()[0] == "ok":
                         break
         else:
             Path(name).write_bytes(b"")
@@ -536,9 +546,9 @@ def named(old: str) -> list[tuple[str, str, str]]:
 
 
 def snapshot(force: bool = False) -> Path | None:
-    """A dated copy of the database beside the saves, when the newest is a day old. Only the newest few stay: each holds all there is."""
+    """A dated copy of the database beside the saves, when the newest of this version is a day old. Only the newest few stay: each holds all there is."""
     place = folder() / "records" / "snapshots"
-    have = sorted(place.glob("*.sqlite"))
+    have = _fitting_snapshots()   # after a change to the tables there is none, and every new copy would read all saves one by one
     if not folder().is_dir() or have and not force and time.time() - have[-1].stat().st_mtime < SNAPSHOT_AFTER:
         return None
     place.mkdir(parents=True, exist_ok=True)
