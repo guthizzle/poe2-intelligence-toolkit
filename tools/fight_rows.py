@@ -63,6 +63,16 @@ def stages(skills: set[str]) -> list[dict]:
     return [r for r in _table("fight_stage") if r["pob_id"] in skills]
 
 
+def bursts() -> list[dict]:
+    """Every known spread or explosion of a dying enemy."""
+    return _table("pack_burst")
+
+
+def pack_skill(pob_id: str) -> dict:
+    """What PoB doesn't say of how this skill clears, {} for most."""
+    return next((r for r in _table("pack_skill") if r["pob_id"] == pob_id), {})
+
+
 def changes(lines: list[str]) -> list[dict]:
     """The lines of a build that change its Bleeding or Poison: the rows of fight_line with their numbers and `text`. Each line counts once however often it is there."""
     out = []

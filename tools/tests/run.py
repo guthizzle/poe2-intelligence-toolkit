@@ -123,6 +123,7 @@ SUITES = [
     ("ladder snapshots", "quick", "unittest", "tools/tests/test_ladder.py"),
     ("dataset sources", "quick", "unittest", "tools/tests/test_datasets.py"),
     ("fight simulation", "quick", "unittest", "tools/tests/test_fights.py"),
+    ("pack clearing", "quick", "unittest", "tools/tests/test_pack_clear.py"),
     ("boss and mana fight", "quick", "unittest", "tools/tests/test_juice_boss.py"),
     ("gear search", "pob", "unittest", "tools/tests/test_gear_search.py"),
     ("gear tuning", "pob", "unittest", "tools/tests/test_gear_tune.py"),

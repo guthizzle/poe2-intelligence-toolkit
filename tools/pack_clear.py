@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""How fast a build clears a screen of packs, and what a spread or explosion adds to it.
+
+  python tools/pack_clear.py <build.xml> [--loadout "<name>"] [--skill "Viper's Bite"]
+  python tools/pack_clear.py <build.xml> --with "Bursting Plague" --with "Herald of Plague"     as if the build had these too
+  python tools/pack_clear.py <build.xml> --without "Bursting Plague"
+  python tools/pack_clear.py bursts                                                             the spreads and explosions it knows
+
+You walk from pack to pack at the build's speed and use one skill. Its hits, crits, area and poison are PoB's, against a normal monster instead of a
+boss and without the debuffs typed into the settings. Poison goes on killing after you leave; Necrotic Poison is never spread.
+"busy" is until nothing on the screen needs another use, "dead" until the last one dies. The packs, their monsters and the screen are the same for every
+build and mostly our own estimates (rows pack_* in schema/fights.sql): trust the comparison more than the seconds.
+Not in it: Plague Bearer, other skills beside the one, freezing, mana, monsters that move or resist, curses put on by hand, and ailments other than poison.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
+import fight_rows  # noqa: E402
+from pack_play import Burst, Skill, clears  # noqa: E402
+
+SERPENT = re.compile(r"([\d.]+)% chance to create an additional serpent to attack a different target at least ([\d.]+) metres")
+DEBUFFS = re.compile(r"^(conditionEnemy|multiplier.*(Enemy|Wither)|.*OnEnemy)", re.I)
+
+
+def field_of(level: int) -> dict:
+    """The screen every build is judged on, for a character of this level."""
+    s = fight_rows.setting
+    area = min(level, int(s("pack_level")))
+    life = db.game().execute("select life from monster_base where level = ?", (area,)).fetchone()[0]
+    return {"area_level": area, "life": life * (s("pack_life_more") if area >= 65 else 1), "packs": int(s("pack_packs")), "size": int(s("pack_size")), "spread": s("pack_spread"), "magic": s("pack_magic"),
+            "magic_life": s("pack_magic_life"), "wide": s("screen_wide"), "high": s("screen_high")}
+
+
+def bursts_of(lines: list[str], more=(), less=()) -> list[dict]:
+    """The rows of pack_burst whose words stand on something the build has, with those named in `more` and without those in `less`."""
+    rows, text = fight_rows.bursts(), "\n".join(lines)
+    known = {r["name"].lower(): r for r in rows}
+    if unknown := [n for n in (*more, *less) if n.lower() not in known]:
+        raise ValueError(f"no spread or explosion called {', '.join(unknown)}; there is {', '.join(r['name'] for r in rows)}")
+    has = lambda r: re.search(re.escape(r["line"]).replace(r"\#", r"[\d.]+").replace("#", r"[\d.]+").replace(r"\ ", r"\s+"), text, re.I)  # noqa: E731
+    out = [r for r in rows if has(r) or r["name"].lower() in {n.lower() for n in more}]
+    return [dict(r) for r in out if r["name"].lower() not in {n.lower() for n in less}]
+
+
+def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = None) -> dict:
+    """The clear of the loadout PoB is on, with one skill (else the main skill)."""
+    import charge_budget
+    name = skill or info["context"]["main_skill"]
+    rows = [r for r in pob.parts([name] if skill else ()) if r["name"] == name and (r["plain"] > 0 or r["ailments"])]
+    if not rows:
+        raise ValueError(f"PoB has no damage for a skill called {name} in this loadout")
+    r = max(rows, key=lambda r: (r["picked"], bool(r.get("counted")), r["hits_ps"]))
+    said = [x for x in charge_budget.lines_of(pob)[0]]
+    mine = "\n".join(x["line"] for x in said if x.get("skill") == name)
+    lines = [x["line"] for x in said if not x["gem"] or not x.get("support") or name in (x.get("inside") or ()) or x.get("skill") == name]
+    known, level = fight_rows.pack_skill(r["id"]), info["context"]["level"]
+    field = field_of(level)
+    types = pob.show(name)["context"]
+    pob.watch([name])
+    radius = ((pob.eval().get("skills") or {}).get(name) or {}).get("radius") or 0.0
+    debuffs = [k for k in pob.saved_form()["inputs"] if DEBUFFS.search(k)]
+    shown = pob.with_settings()["dps"]
+    fresh = pob.with_settings({"enemyIsBoss": "None", "enemyLevel": field["area_level"]}, defaults=debuffs)["dps"]
+    pob.show(info["context"]["main_skill"])
+    k = fresh / shown if shown else 1.0
+    poison = r["ailments"].get("poison") or {}
+    each = r["hits_ps"] / r["speed"] if r["speed"] else r["mult"]
+    extra = SERPENT.search(mine)
+    melee = "Melee" in types["skill_types"]
+    s = Skill(seconds=max(r["cast"] or 0, 1 / r["speed"] if r["speed"] else 0) or 1.0, hit=r["plain"] * k, crit_hit=r["crit_hit"] * k, crit=r["crit"] / 100, hits=each, radius=radius, targets=max(1, int(r["projectiles"] or 1)),
+              reach=known.get("reach_m") or fight_rows.setting("strike_reach" if melee else "far_reach"), lo=r["lo"], hi=r["hi"], poison=poison.get("plain", 0) * k, poison_crit=poison.get("crit", 0) * k,
+              poison_chance=poison.get("on_hit", 0) / 100, poison_crit_chance=poison.get("on_crit", 0) / 100, poison_s=poison.get("seconds", 0), poison_most=int(poison.get("most") or 0),
+              necrotic="Poison inflicted is Necrotic" in mine, first=known.get("first") or 0, extra=float(extra[1]) / 100 if extra else 0.0, extra_gap=float(extra[2]) if extra else 2.0,
+              grows=known.get("grows") or 0.0, grows_most=known.get("grows_most") or 0.0)
+    found = bursts_of(lines, more, less)
+    for b in found:
+        if m := re.search(rf"{re.escape(b['line'])}\s*(\d+) enemies within ([\d.]+) metres", "\n".join(lines)):
+            b["most"], b["radius_m"] = int(m[1]), float(m[2])    # at the gem's own level
+    bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0) for b in found]
+    speed = 3.7 * info["base"]["move"]
+    got = clears(s, bursts, n=n or int(fight_rows.setting("pack_screens")), seed=int(fight_rows.setting("seed")), speed=speed, **{a: b for a, b in field.items() if a != "area_level"})
+    assumed = [f"{b['name']}: {b['why']} [{b['source']}]" + ("; its radius is our estimate" if b["radius_basis"] == "estimate" else "") for b in found]
+    if known:
+        assumed.append(f"{name}: {known['why']} [{known['source']}]")
+    if not radius:
+        assumed.append(f"PoB gives {name} no area, so one use hits {s.targets} at most: splash and piercing aren't in it")
+    others = [a for a in r["ailments"] if a != "poison"]
+    if others:
+        assumed.append(f"{', '.join(others)} isn't in it, so this is too slow if that does the killing")
+    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": radius, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.seconds, **got,
+            "bursts": [b["name"] for b in found], "assumed": assumed}
+
+
+def report(r: dict) -> str:
+    out = [f"{r['skill']} on a screen of packs, area level {r['area_level']}, {r['life']:,} life for a normal monster:",
+           f"  {r['packs_ps']:.2f} packs a second: busy {r['busy']:.1f} s with {r['uses']:.0f} uses, all dead after {r['seconds']:.1f} s" + (f", {r['left']:.1f} still alive" if r["left"] else ""),
+           f"  {r['first']:.0%} of the screen is dead or dying after the first real hit, {(r['packs'] * r['size'] - r['left']) / max(r['uses'], 1):.1f} monsters die for each use; one use covers {r['radius_m']:g} m around the target, from {r['reach_m']:g} m away",
+           "  killed by: " + ", ".join(f"{k} {v:.0%}" for k, v in r["by"].items()) + (" (its poison is Necrotic and never spreads)" if r["necrotic"] else ""),
+           f"  spreads and explosions counted: {', '.join(r['bursts']) or 'none'}", "Assumed:"]
+    out += [f"  - {t}" for t in r["assumed"]]
+    out.append(f"  - PoB's damage times {r['against_normal']:.2f}, for a normal monster without the debuffs typed into the settings")
+    out.append("The screen is our estimate and the same for every build: compare builds with it, don't quote the seconds as measured")
+    return "\n".join(out)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("build", help="a PoB file, or bursts")
+    ap.add_argument("--loadout")
+    ap.add_argument("--skill", default="")
+    ap.add_argument("--with", dest="more", action="append", default=[], metavar="NAME", help="count this spread or explosion too")
+    ap.add_argument("--without", dest="less", action="append", default=[], metavar="NAME")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    if a.build == "bursts":
+        for b in fight_rows.bursts():
+            print(f"{b['name']}: {b['does']}, {b['chance']:.0%}, {b['radius_m']:g} m ({b['radius_basis']})" + (f", needs {b['needs']}" if b["needs"] else "") + f". {b['why']} [{b['source']}]")
+        return 0
+    from pob_headless import Pob, PobError
+    try:
+        with Pob() as pob:
+            info = pob.load(Path(a.build))
+            info = pob.loadout(a.loadout) if a.loadout else info
+            r = measure(pob, info, a.skill, a.more, a.less)
+    except (PobError, OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(json.dumps(r, ensure_ascii=False, indent=1) if a.json else report(r))
+    return 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())
