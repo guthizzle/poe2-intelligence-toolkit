@@ -4,6 +4,7 @@
   python tools/land.py add <draft.md> [...] [--file <data file> ...]   land drafts, together when they cite each other
   python tools/land.py index                                          after editing landed pages: make the indexes match them
   python tools/land.py merge                                          bring main in; give your pages new ids where main took them
+  python tools/land.py cites <id> [...]                               what names these pages, in Git and in your private folder; changes nothing
 
 A draft is a filled-in template (governance/templates/raw-entry.md, sorted-note.md, curated-page.md) saved outside research/,
 named by its slug: "life-recoup.md". Give it a placeholder id, such as R-new or S-recoup, and cite that placeholder in the
@@ -313,6 +314,47 @@ def raw_status(index: str) -> dict[str, str]:
     return {c[0]: c[4] for line in index.splitlines() if line.startswith("| R-") and len(c := check_cells(line)) > 5}
 
 
+# --- cites ---------------------------------------------------------------------
+PRIVATE = ("ledgers/**/*.jsonl", "ledgers/**/*.md", "builds/**/*.reasons.json", "builds/**/*.md")   # where private work names a page
+
+
+def cites(ids: list[str], root: Path = ROOT, private: Path | None = None) -> dict[str, dict]:
+    """{id: {"page": its own file or None, "git": {file: [line numbers]}, "private": {file: [...]}}}: what a page that goes would leave pointing at nothing."""
+    import paths
+    private = private or paths.private()
+    word = re.compile(rf"(?<![\w/-])(?:{'|'.join(re.escape(i) for i in sorted(ids, key=len, reverse=True))})(?![\w-]|/\w)")
+    out = {i: {"page": None, "git": {}, "private": {}} for i in ids}
+    listed = git("grep", "-lIF", *(x for i in ids for x in ("-e", i)), root=root, ok=False).splitlines()
+    for where, base, files in (("git", root, (root / f for f in listed)), ("private", private, (f for g in PRIVATE for f in private.glob(g)))):
+        for file in files:
+            try:
+                text = file.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            name = file.relative_to(base).as_posix()
+            for n, line in enumerate(text.splitlines(), 1):
+                for i in dict.fromkeys(word.findall(line)):
+                    if where == "git" and name.startswith("research/") and line.strip() == f"id: {i}":
+                        out[i]["page"] = name
+                    else:
+                        out[i][where].setdefault(name, []).append(n)
+    for found in out.values():
+        found["git"].pop(found["page"], None)   # a page may name itself
+    return out
+
+
+def told_cites(found: dict[str, dict]) -> list[str]:
+    lines = []
+    for i, x in found.items():
+        own = {f: n for f, n in x["git"].items() if is_index(f)}
+        lines.append(f"{i}: {x['page'] or 'no page has this id'}" + (f"; its index row in {', '.join(own)}" if own else ""))
+        for where, words in (("git", ""), ("private", " (private folder)")):
+            lines += [f"  {f}:{','.join(map(str, n[:8]))}{'...' if len(n) > 8 else ''}{words}" for f, n in sorted(x[where].items()) if not (where == "git" and f in own)]
+        if not (x["git"].keys() - own.keys() or x["private"]):
+            lines.append("  nothing else names it")
+    return lines + ["Taking a landed page away is the owner's to allow; a raw entry is never changed."]
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
@@ -323,10 +365,14 @@ def main() -> int:
     a.add_argument("--file", action="append", default=[], type=Path, help="a source's data file, copied in beside the raw entries")
     sub.add_parser("index", help="make the indexes match the pages")
     sub.add_parser("merge", help="bring main in and fix clashing ids")
+    c = sub.add_parser("cites", help="list what names these pages")
+    c.add_argument("ids", nargs="+", metavar="id")
     args = ap.parse_args()
     try:
         if args.do == "add":
             print("\n".join(add(args.drafts, args.file)) + "\nNow run: python tools/check.py")
+        elif args.do == "cites":
+            print("\n".join(told_cites(cites(args.ids))))
         elif args.do == "index":
             print(f"{fill_all(ROOT)} index row(s) written.")
         else:
