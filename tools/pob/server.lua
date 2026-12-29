@@ -1438,6 +1438,23 @@ local function item_text(c)
 	return { ok = true, raw = item:BuildRaw(), unread = unread }
 end
 
+-- The item text c.raw with these runes in its sockets instead, uniques too: what each gives is worked out as PoB does it for that item.
+local function socket_item(c)
+	local item = new("Item"):Item(c.raw)
+	if not item.base then error("item text not understood: " .. tostring(c.raw):sub(1, 80), 0) end
+	item.sockets, item.runes = {}, {}
+	for i, name in ipairs(c.runes) do
+		if name ~= "None" and not data.itemMods.Runes[name] then error("no rune or soul core called " .. name, 0) end
+		item.sockets[i], item.runes[i] = { group = 0 }, name
+	end
+	item.itemSocketCount = #c.runes
+	item:UpdateRunes()
+	local fresh = {}
+	for i, line in ipairs(item.runeModLines) do fresh[i] = line.line end
+	item:BuildAndParseRaw()
+	return { ok = true, raw = item:BuildRaw(), lines = fresh }
+end
+
 -- One loadout in the in-game planner's own format, from PoB's exporter. Things its file leaves out are added:
 -- the level each item needs, and skill gems that share a group with the one PoB shows (a gem socketed in a meta gem).
 -- granted: skills an item or passive gives and nothing is socketed in, so there is no gem to show.
@@ -1579,6 +1596,8 @@ for line in io.lines() do
 			out({ ok = true })
 		elseif c.cmd == "item_text" then
 			out(item_text(c))
+		elseif c.cmd == "socket_item" then
+			out(socket_item(c))
 		elseif not calc and c.cmd ~= "quit" then
 			out({ error = "no build loaded" })
 		elseif c.cmd == "loadout" then
