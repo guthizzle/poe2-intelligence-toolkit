@@ -54,6 +54,12 @@ Objective = DPS % change + ehp_weight x eHP % change (PoB FullDPS, else the
 main skill's CombinedDPS; PoB TotalEHP); optimise and stages take each percent of what
 it adds to, so halving the damage costs as much as doubling it gains. PoB can't model juice, re-hits or
 clear: final bossing calls still go through tools/juice_boss.py.
+Where PoB's DPS isn't what the build does, say what is, with optimise, supports or stages (gear_search.py takes the same words):
+  a boss with 80% less from critical hits   --goal "hit_dps * (1 + crit/100 * (crit_multi - 1) * 0.2) / (1 + crit/100 * (crit_multi - 1)) + dot_dps"
+  more hits from slow, wide projectiles     --goal "dps * area ** 0.5" --value "projectile speed=-0.3"     (area: the main skill's, never a curse's)
+  duration PoB counts but a boss doesn't    --goal "dps / duration"
+  leech has to pay a cost PoB leaves out    --hold "life_leech + life_regen >= 800"
+  triggers, stages, mana refilled press by press, a timed window    --average sim, or --average <rule.py> (fight_average.py; not with stages)
 Needs `python tools/pob_headless.py setup`. No third-party packages.
 """
 from __future__ import annotations

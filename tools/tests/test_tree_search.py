@@ -535,6 +535,15 @@ class OnPob(unittest.TestCase):
         self.assertTrue(got["swaps"])
         self.assertEqual({x["old"] for x in got["swaps"]}, {"Considered Casting"})
 
+    def test_the_goals_the_help_offers_can_be_worked_out(self):
+        """T-tree-weights-an-average-that-counts-crit-resistant, a-search-that-knows-hits-per-projecti, disk-duration-not-counted-as-boss-dam."""
+        m = {"dps": 120.0, "hit_dps": 100.0, "dot_dps": 20.0, "crit": 50.0, "crit_multi": 3.0, "area": 4.0, "duration": 2.0, "life_leech": 500, "life_regen": 200}
+        goals = re.findall(r'--goal "([^"]+)"', tw.__doc__.partition("Where PoB's DPS")[2])
+        self.assertEqual([round(aims.Aims(goal=g).value(m), 2) for g in goals], [80.0, 240.0, 60.0])
+        hold = re.search(r'--hold "(life_leech[^"]+)"', tw.__doc__)[1]
+        self.assertTrue(aims.Aims(hold=[hold]).short(m))
+        self.assertEqual(tw.values(["projectile speed=-0.3"]), {"projectile speed": -0.3})
+
     def test_values_are_read_or_refused(self):
         self.assertEqual(tw.values(["Curse Duration=0.2"]), {"Curse Duration": 0.2})
         with self.assertRaises(SystemExit):

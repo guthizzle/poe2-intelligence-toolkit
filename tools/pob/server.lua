@@ -1041,7 +1041,7 @@ local function details(o, ms)
 	local by = minion or o
 	local hand = by.MainHand and next(by.MainHand) and by.MainHand or by
 	local d = { hit = hand.AverageHit, hit_no_crit = hand.AverageHit and hand.AverageHit / (1 + num(hand.CritChance) / 100 * (math.max(1, num(hand.CritMultiplier)) - 1)), crit = hand.CritChance, crit_multi = hand.CritMultiplier, dot = by.TotalDotInstance, radius = o.AreaOfEffectRadiusMetres,
-		duration = o.Duration, reload = o.ReloadTime, repeats = o.Repeats, chain = o.ChainMax, spirit = ms.skillData.SpiritReservedBase,
+		range = o.WeaponRangeMetre or hand.WeaponRangeMetre, duration = o.Duration, reload = o.ReloadTime, repeats = o.Repeats, chain = o.ChainMax, spirit = ms.skillData.SpiritReservedBase,
 		base_time = ms.activeEffect.grantedEffect.castTime }
 	for k, v in pairs(d) do d[k] = num(v) ~= 0 and num(v) or nil end
 	d.channel = ms.skillTypes[SkillType.Channel] or nil

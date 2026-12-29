@@ -3,6 +3,8 @@
 
   python tools/skill_test.py "Ice Strike"                       starts from the saved endgame builds that suit it best
   python tools/skill_test.py "Ice Strike" "Boneshatter" "Sunder"  one after another, with a table of them at the end
+  python tools/skill_test.py "Ice Strike" "Sunder" --at 45       in the gear saved builds wear around level 45, for the campaign or early maps
+  python tools/skill_test.py "Ice Strike" "Sunder" --at 80 --no-uniques      ranks many skills faster
   python tools/skill_test.py "Ice Strike" --donor build.xml --loadout "Endgame (lvl 95)"
   python tools/skill_test.py "Sunder" --inside "Ancestral Warrior Totem"          a skill something else uses
   python tools/skill_test.py "Ice Strike" --keep start.xml      also writes the best one as a build file to go on from
@@ -45,6 +47,7 @@ from pob_headless import Pob, PobError, level_in  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 CORES = min(os.cpu_count() or 2, 6)
 ENDGAME = 90
+NEAR = 6         # levels a loadout may be away from --at
 PARTS = 3        # a skill's parts tried, such as a projectile and its explosion
 SHOWN = 5        # rows of a list
 LINKS = 5        # support slots
@@ -61,8 +64,8 @@ PER_SLOT = 4     # uniques per slot tried together
 NOT_WORN = {"Jewels", "Charms", "Tablet", "Relics", "Mana Flasks", "Life Flasks", ""}  # everything else is a weapon
 
 
-def donors() -> list[tuple[Path, str]]:
-    """(file, loadout) of every endgame loadout among the saved builds; a copy with none yet starts from the examples."""
+def donors(at: int = 0) -> list[tuple[Path, str]]:
+    """(file, loadout) of every endgame loadout among the saved builds, or of every one near level `at`; a copy with none yet starts from the examples."""
     import xml.etree.ElementTree as ET
 
     from harness.components import builds
@@ -74,10 +77,18 @@ def donors() -> list[tuple[Path, str]]:
                 titles = [s.get("title") or "" for s in ET.parse(f).getroot().iterfind("Tree/Spec")]
             except (ET.ParseError, OSError):
                 continue
-            out += [(f, t) for t in titles if (level_in(t) or 0) >= ENDGAME]
+            out += [(f, t) for t in titles if ((level_in(t) or 0) >= ENDGAME if not at else abs((level_in(t) or -99) - at) <= NEAR)]
         return out
 
     return endgame([f.path for f in builds.all_files(builds.places()[0])]) or endgame(sorted((ROOT / "examples").glob("*.xml")))
+
+
+@lru_cache(None)
+def gem_level_at(skill: str, level: int) -> int:
+    """The highest gem level a character of this level can use, from PoB's table of the gem."""
+    file = next((t for f in sorted((mana_fix.POB / "src" / "Data" / "Skills").glob("*.lua")) if f'name = "{skill}"' in (t := f.read_text(encoding="utf-8"))), "")
+    table = file.partition(f'name = "{skill}"')[2].partition("levels = {")[2].partition("statSets")[0]
+    return max((int(n) for n, need in re.findall(r"\[(\d+)\] = \{[^\n]*?levelRequirement = (\d+)", table) if int(n) <= 20 and int(need) <= level), default=1)
 
 
 def alone(skill: str, inside: str | None) -> str:
@@ -138,6 +149,7 @@ class Draft:
     """One donor with the skill in it."""
 
     def __init__(self, donor: tuple[Path, str], a: argparse.Namespace, pob: Pob, folder: Path):
+        self.at = getattr(a, "at", 0) or None    # the character level it is judged at, else the one in its title
         self.donor, self.tries, self.part, self.stat_set, self.hands, self.why = donor, 0, 1, "", "", ""
         self.base: dict = {"dps": 0.0}
         self.asc = self.plan = self.file = None
@@ -151,7 +163,7 @@ class Draft:
                 file = folder / f"{time.time_ns()}.xml"
                 file.write_text(make_build.compose(plan, pob, []), encoding="utf-8")
                 pob.load(file)
-                got = pob.loadout(donor[1])["base"]
+                got = pob.loadout(donor[1], self.at)["base"]
                 self.tries += 1
                 if self.file is None or got["dps"] > self.base["dps"]:
                     same, self.base, self.part, self.plan, self.file = False, got, part, plan, file
@@ -171,7 +183,7 @@ class Draft:
         file = folder / f"{time.time_ns()}.xml"
         file.write_text(make_build.compose(two[0], pob, []), encoding="utf-8")
         pob.load(file)
-        got = pob.loadout(self.donor[1])["base"]
+        got = pob.loadout(self.donor[1], self.at)["base"]
         self.tries += 1
         if got["dps"] > self.base["dps"]:
             self.base, self.plan, self.file = got, two[0], file
@@ -190,25 +202,25 @@ class Draft:
         file = folder / f"{time.time_ns()}.xml"
         file.write_text(make_build.compose(plan, pob, []), encoding="utf-8")
         pob.load(file)
-        got = pob.loadout(self.donor[1])["base"]
+        got = pob.loadout(self.donor[1], self.at)["base"]
         self.tries += 1
         if got["dps"] > self.base["dps"]:
             self.base, self.plan, self.file, self.stat_set = got, plan, file, best["part"]
 
     def open(self, pob: Pob) -> dict:
         pob.load(self.file)
-        return pob.loadout(self.donor[1])["base"]
+        return pob.loadout(self.donor[1], self.at)["base"]
 
     @property
     def name(self) -> str:
         return f"{self.asc}, from {self.donor[0].stem.removesuffix(' - dev')} / {self.donor[1]}"
 
 
-def uniques() -> list[tuple[str, str, str]]:
-    """(name, slot, item class) for every unique in 1.0 that can be worn, once per slot it fits."""
+def uniques(at: int = 0) -> list[tuple[str, str, str]]:
+    """(name, slot, item class) for every unique in 1.0 that can be worn (at level `at`), once per slot it fits."""
     gone = obtainable.uniques()[1]
     return [(r["name"], slot, r["item_class"]) for r in db.rows(ROOT / "data" / "uniques" / "uniques.jsonl")
-            if r["item_class"] not in NOT_WORN and r["stats"] != "not-published" and r["name"].lower() not in gone
+            if r["item_class"] not in NOT_WORN and r["stats"] != "not-published" and r["name"].lower() not in gone and (not at or (r["level"] or 0) <= at)
             for slot in SLOTS.get(r["item_class"], ["Weapon 1"])]
 
 
@@ -368,7 +380,7 @@ def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
     """(the drafts that got the full search, best first; all of them)."""
     crew = Crew()
     try:
-        lend = [(a.donor, a.loadout)] if a.donor else donors()
+        lend = [(a.donor, a.loadout)] if a.donor else donors(a.at)
         drafts = sorted(crew.each(lambda p, d: Draft(d, a, p, folder), lend), key=lambda d: -d.base["dps"])
         deep: list[Draft] = []
         for d in drafts:  # loadouts of one file are much alike, so take one from each
@@ -380,7 +392,7 @@ def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
         first = find_supports(crew, deep[0], a.skill, a.lineage, own)
         each = [first, *(find_supports(crew, d, a.skill, a.lineage, own) if a.long else first for d in deep[1:])]
         crew.each(lambda p, job: redraft(p, *job), list(zip(deep, each)))
-        rows = uniques()
+        rows = uniques(a.at) if a.uniques else []
         jobs = [(d, rows[k::CORES]) for d in deep for k in range(CORES)]
         for (d, _), (found, n) in zip(jobs, crew.each(lambda p, j: try_uniques(p, *j), jobs)):
             d.found += found
@@ -423,20 +435,26 @@ def main() -> int:
     ap.add_argument("skills", nargs="+", metavar="skill")
     ap.add_argument("--donor", type=Path, help="start from this build only")
     ap.add_argument("--loadout", help="the donor's loadout")
-    ap.add_argument("--level", type=int, default=20)
-    ap.add_argument("--quality", type=int, default=20)
+    ap.add_argument("--at", type=int, default=0, metavar="LEVEL", help="for a character of about this level: gear, gem level and uniques they can use")
+    ap.add_argument("--no-uniques", dest="uniques", action="store_false", help="only what the loadouts wear: faster, to rank many skills")
+    ap.add_argument("--level", type=int, help="of the gem; else 20, or the highest that --at allows")
+    ap.add_argument("--quality", type=int, help="of the gem; else 20, or 0 below level 65")
     ap.add_argument("--inside", metavar="META", help="the gem the skill sits in, such as a totem or a Cast on ... gem")
     ap.add_argument("--lineage", action="store_true", help="try lineage supports too; they can be very dear")
     ap.add_argument("--long", action="store_true", help="search the supports of every starting build on its own")
     ap.add_argument("--keep", type=Path, metavar="FILE", help="write the best one as a build file")
     a = ap.parse_args()
+    told = a.level
+    a.quality = a.quality if a.quality is not None else 0 if 0 < a.at < 65 else 20
     if len(a.skills) == 1:
         a.skill = a.skills[0]
+        a.level = told or (gem_level_at(a.skill, a.at) if a.at else 20)
         return one(a)[0]
     if a.keep:
         ap.error("--keep takes one skill")
     ends = []
     for a.skill in dict.fromkeys(a.skills):
+        a.level = told or (gem_level_at(a.skill, a.at) if a.at else 20)
         print(f"# {a.skill}\n", flush=True)
         ends.append((a.skill, *one(a)))
         print(flush=True)
@@ -469,10 +487,12 @@ def one(a: argparse.Namespace) -> tuple[int, Draft | None]:
         deep, drafts = run(a, Path(tmp))
     failed = [d for d in drafts if not d.file]
     if not deep:
-        print(f"no starting build could take {a.skill}: " + ("; ".join(d.why for d in failed[:3]) or "there are no saved endgame builds here, so give --donor"),
+        print(f"no starting build could take {a.skill}: " + ("; ".join(d.why for d in failed[:3]) or ("no saved loadout is near that level" if a.at else "there are no saved endgame builds here") + ", so give --donor"),
               file=sys.stderr)
         return 1, None
     metrics.count(starts_tried=len(drafts), starts_failed=len(failed))
+    if a.at:
+        print(f"For a character around level {a.at}: gear of loadouts at level {a.at - NEAR} to {a.at + NEAR}, gem level {a.level}, quality {a.quality}, uniques up to level {a.at}. All judged at that level; a tree from a few levels up has a few passives more.\n")
     print(report(a.skill, deep, drafts, failed, time.time() - began))
     if a.keep:
         plan, x = deep[0].plan, deep[0].plan["loadouts"][0]

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -64,6 +65,27 @@ def store_of(pob, k: float) -> Store | None:
     return Store(r["name"], float(line[1]) / 100, most, min(most, r["plain"] * k), radius, r["cast"] or 1.0, poison.get("plain", 0.0) * k, poison.get("seconds", 0.0))
 
 
+def shape(s: Skill, row: dict, weapon: float) -> None:
+    """Gives the skill the shape its row of pack_skill tells, with the area this build has. weapon: how far the weapon reaches, metres."""
+    if row.get("shape") == "line":
+        k = s.radius / row["base_m"] if s.radius else 1.0
+        s.line, s.half, s.splash, s.radius = row["length_m"] * k, row["half_m"] * k, (row["beside_m"] or 0) * k, 0.0
+    elif row.get("shape") == "around":
+        s.walking, s.radius = True, s.radius or weapon
+
+
+def on_one(s: Skill, field: dict) -> dict:
+    """Uses it takes to kill a single monster by average hits alone, without its poison or anything around it."""
+    use = s.hits * (s.hit * (1 - s.crit) + s.crit_hit * s.crit)
+    uses = lambda life: math.ceil(life / use - 1e-9) if use else None  # noqa: E731
+    return {"normal": uses(field["life"]), "magic": uses(field["life"] * field["magic_life"])}
+
+
+def freeze_bar(pob, name: str, level: int) -> float:
+    """How much of a normal monster's Freeze bar one hit fills, in percent."""
+    return max((r["freeze"] for r in pob.ailments([name], {"enemyIsBoss": "None", "enemyLevel": level})["skills"]), default=0.0)
+
+
 def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = None) -> dict:
     """The clear of the loadout PoB is on, with one skill (else the main skill)."""
     import charge_budget
@@ -83,6 +105,7 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     debuffs = [k for k in pob.saved_form()["inputs"] if DEBUFFS.search(k)]
     shown = pob.with_settings()["dps"]
     fresh = pob.with_settings({"enemyIsBoss": "None", "enemyLevel": field["area_level"]}, defaults=debuffs)["dps"]
+    bar = freeze_bar(pob, name, field["area_level"])
     pob.show(info["context"]["main_skill"])
     k = fresh / shown if shown else 1.0
     poison = r["ailments"].get("poison") or {}
@@ -107,6 +130,8 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     splash = next((b for b in found if b["does"] == "splash" and r["strike"]), None)
     found = [b for b in found if b["does"] != "splash" or b is splash]
     s.splash = splash["radius_m"] if splash else 0.0
+    if known.get("shape"):
+        shape(s, known, max((c["detail"].get("range") or 0.0 for c in pob.costs() if c["name"] == name), default=0.0) or fight_rows.setting("strike_reach"))
     bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0) for b in found if b is not splash]
     speed = 3.7 * info["base"]["move"]
     got = clears(s, bursts, n=n or int(fight_rows.setting("pack_screens")), seed=int(fight_rows.setting("seed")), speed=speed, store=store, **{a: b for a, b in field.items() if a != "area_level"})
@@ -115,19 +140,29 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
         assumed.append(f"{store.name}: PoB's store of {store.most:,.0f}, filled by {store.share:.0%} of the poison damage a second, what is left goes on to the next screen, let go once full over {store.radius:g} m around you [skills/plague-bearer]")
     if known:
         assumed.append(f"{name}: {known['why']} [{known['source']}]")
-    if not radius and not splash:
+    if not radius and not splash and not known.get("shape"):
         assumed.append(f"PoB gives {name} no area, so one use hits {s.targets} at most: piercing isn't in it")
     others = [a for a in r["ailments"] if a != "poison"]
     if others:
         assumed.append(f"{', '.join(others)} isn't in it, so this is too slow if that does the killing")
-    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": radius, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.seconds, **got,
+    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.seconds, **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
             "bursts": [b["name"] for b in found] + ([store.name] if store else []), "assumed": assumed}
+
+
+def covers(r: dict) -> str:
+    beside = f", and {r['beside_m']:.1f} m around each it hits" if r["beside_m"] else ""
+    if r["walking"]:
+        return f"{r['radius_m']:.1f} m around you while you walk{beside}"
+    return (f"a line of {r['line_m']:.1f} m" if r["line_m"] else f"{r['radius_m']:g} m around the target") + f"{beside}, from {r['reach_m']:g} m away"
 
 
 def report(r: dict) -> str:
     out = [f"{r['skill']} on a screen of packs, area level {r['area_level']}, {r['life']:,} life for a normal monster:",
            f"  {r['packs_ps']:.2f} packs a second: busy {r['busy']:.1f} s with {r['uses']:.0f} uses, all dead after {r['seconds']:.1f} s" + (f", {r['let_go']:.1f} of the uses let go of Plague Bearer" if r["let_go"] else "") + (f", {r['left']:.1f} still alive" if r["left"] else ""),
-           f"  {r['first']:.0%} of the screen is dead or dying after the first real hit, {(r['packs'] * r['size'] - r['left']) / max(r['uses'], 1):.1f} monsters die for each use; one use covers {r['radius_m']:g} m around the target, from {r['reach_m']:g} m away",
+           f"  {r['first']:.0%} of the screen is dead or dying after the first real hit, {(r['packs'] * r['size'] - r['left']) / max(r['uses'], 1):.1f} monsters die for each use; one use covers " + covers(r),
+           "  one monster by hits alone: " + ", ".join(f"{k} {n} use{'s' * (n != 1)}" for k, n in r["uses_to_kill_one"].items() if n)
+           + (f"; a normal one is Frozen after {r['hits_to_freeze_a_normal_one']} hit{'s' * (r['hits_to_freeze_a_normal_one'] != 1)}" if r["hits_to_freeze_a_normal_one"] else "")
+           + ". Rare monsters: no table gives their life",
            "  killed by: " + ", ".join(f"{k} {v:.0%}" for k, v in r["by"].items()) + (" (its poison is Necrotic and never spreads)" if r["necrotic"] else ""),
            f"  spreads and explosions counted: {', '.join(r['bursts']) or 'none'}", "Assumed:"]
     out += [f"  - {t}" for t in r["assumed"]]
