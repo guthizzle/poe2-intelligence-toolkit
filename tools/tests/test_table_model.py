@@ -66,6 +66,12 @@ class Ours(unittest.TestCase):
         with contextlib.closing(table_model.schema([db.SCHEMA / f for f in db.GAME_SQL])) as con:
             self.assertEqual(table_model.shape(con), [])
 
+    def test_the_records_keep_to_it_too(self):
+        with contextlib.closing(table_model.schema([table_model.records.SCHEMA])) as con:
+            self.assertEqual(table_model.shape(con, table_model.RECORDS_NO_KEY, table_model.RECORDS_ALONE) + table_model.one_way(con), [])
+            con.executescript("alter table verdict drop column build_id")
+            self.assertEqual(table_model.one_way(con), ["verdict.build_id has a line in record_keys.LINKS and is no key"])
+
 
 if __name__ == "__main__":
     unittest.main()

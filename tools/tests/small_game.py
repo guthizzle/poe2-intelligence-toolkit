@@ -25,7 +25,8 @@ MODIFIERS = [  # id, domain, kind, family, level, text, {pool: tier}
 
 def game() -> sqlite3.Connection:
     con = sqlite3.connect(":memory:", isolation_level=None, check_same_thread=False)
-    con.executescript((ROOT / "schema" / "game.sql").read_text(encoding="utf-8"))
+    for f in db.GAME_SQL:
+        con.executescript((ROOT / "schema" / f).read_text(encoding="utf-8"))
     put = lambda table, **row: con.execute(f'insert into "{table}" ({", ".join(row)}) values ({", ".join("?" * len(row))})', list(row.values()))   # noqa: E731
     put("built_from", file="data/item-mods/made-up", size=1, changed=1)
     for i, name, kind, pool, state in BASES:

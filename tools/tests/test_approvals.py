@@ -274,7 +274,7 @@ class RealGame(unittest.TestCase):
         self.assertEqual(said("150% increased Evasion and Energy Shield", "+17% to Chaos Resistance"), [])
         self.assertEqual(said("+30% to Chaos Resistance"), ["FAIL"])
         self.assertEqual(said("+20% to Chaos Resistance", end=["Corrupted"]), [])  # a corruption goes to x1.22
-        cultivated = [] if own_data.HAVE["client items"]() else ["UNCONFIRMED"]  # PoB doesn't list these modifiers
+        cultivated = [] if own_data.HAVE["client uniques"]() else ["UNCONFIRMED"]  # PoB doesn't list these modifiers
         self.assertEqual(said("+5 to Level of all Curse Skills", end=["Corrupted"]), cultivated)
         self.assertEqual(said("+100 to maximum Life"), ["UNCONFIRMED"])
         old = "Rarity: UNIQUE\nHeadhunter\nHeavy Belt\nVersion: Pre 1.0.0\nVersion: Current\nImplicits: 0\n{version:1}+(20-40) to Strength\n{version:2}+(10-20) to Strength"
