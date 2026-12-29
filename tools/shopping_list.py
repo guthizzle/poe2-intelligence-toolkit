@@ -17,6 +17,9 @@ which mods and rolls the build really uses. Then, per item:
   copies the links allow still cap fire, cold and lightning together with cheap
   resistance runes. PoB checks that with those copies on.
 - Other mods: some of them, at 70% of the best roll; the "looser" link asks less.
+  Kalandra's Touch counts the other ring twice, and an item kept for a later stage
+  gets that stage's runes, which the list then names. What a jewel's corruption
+  gives has to be on the one you buy.
 - Uniques: a good roll on the mod that matters most, fair rolls on the rest;
   the second link takes any roll.
 
@@ -35,6 +38,7 @@ import os
 import re
 import sys
 import xml.etree.ElementTree as ET
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote
@@ -315,6 +319,16 @@ class Planner:
         return {"job": spec, "want": [" / ".join(r["text"]) for r in rows], "texts": [(r["text"][0], r["ids"][0]) for r in rows], "lost": lost,
                 "ignored": [x for x in item["explicit"] if x not in used] if len(used) >= 2 else []}
 
+    def counted_on(self, item: dict) -> list[list]:
+        """What the check of the set takes from an item it doesn't put its poorest copy on for (a jewel, a unique): resistances, attributes and
+        Spirit from its corruption, and on a rare from its own modifiers. The link has to ask for all of it, as [ids, least]."""
+        own = {tl.shape(x["text"]) for x in self.bases.get(item["base"], {}).get("implicits") or []}
+        lines = [("enchant:" + x, x) for x in item["implicit"] + item["rune_lines"] if tl.shape(x) not in own] if item["corrupted"] and not item["runes"] else []
+        lines += [(x, x) for x in item["explicit"]] if item["rarity"] == "RARE" else []
+        hits = [stat(asked, "jewel" if item["base"] in self.bases and CATEGORY[self.bases[item["base"]]["item_class"]] == "jewel" else "", self.stats)
+                for asked, x in lines if any(v > 0 for k, v in gives([x]).items() if k != "rarity")]
+        return [[ids, tl.number(value)] for ids, value in filter(None, hits)]
+
     def base_level(self, base: str) -> int:
         return self.bases.get(base, {}).get("requirements", {}).get("level", 0) or 0
 
@@ -484,7 +498,7 @@ def gives(lines: list[str]) -> dict[str, float]:
         if m := re.fullmatch(r"([\d.]+)% increased Rarity of Items found", line, re.I):
             out["rarity"] += float(m[1])
         m = re.fullmatch(r"\+?(-?[\d.]+)%? to (.*)", line)
-        if not m:
+        if not m or m[2].lower().startswith("maximum "):  # "+1% to Maximum Fire Resistance" is no fire resistance
             continue
         what = m[2].lower()
         for key, words in WORDS.items():
@@ -514,6 +528,11 @@ def worn(e: dict, point: tuple[int, int]) -> bool:
     return point[0] in e["stages"] if "stages" in e else any(a <= point[1] <= b for a, b in e["windows"])
 
 
+def text_at(e: dict, point: tuple[int, int]) -> str:
+    """The planned item as worn at that point: a copy kept for a later stage may have other runes there."""
+    return next((x["raw"] for x in e.get("later", ()) if worn(x, point)), e["raw"])
+
+
 class Checks:
     """Totals of the set worn at a character level, measured in PoB with that level's items and passives."""
 
@@ -527,13 +546,19 @@ class Checks:
             first = max(e["windows"][0][0] for e in self.entries if e["slot"] in SOCKETS and e["windows"] and e["windows"][0][0] <= todo[0]["level"])
             self.points = [(i, n) for i, s in enumerate(todo) for n in range(max(first, s["start"] if i else 0), s["level"] + 1)]
 
+    def counts(self, e: dict, point: tuple[int, int]) -> int:
+        """How often its modifiers count there: twice for a ring beside Kalandra's Touch, which copies it."""
+        other = {"Ring 1": "Ring 2", "Ring 2": "Ring 1"}.get(e["slot"])
+        return 1 + any(x["slot"] == other and x["item"]["name"] == "Kalandra's Touch" and worn(x, point) for x in self.entries if other)
+
     def all(self, text) -> dict[tuple[int, int], dict]:
+        """text(entry, point): what each entry looks like there."""
         out = {}
         slots = {e["slot"] for e in self.entries}
         for i, s in enumerate(self.todo):  # a loadout switch is the slow part, so level by level inside each stage
             self.pob.loadout(s["title"], level=s["level"])
             for p in (p for p in self.points if p[0] == i):
-                on = {e["slot"]: text(e) for e in self.entries if worn(e, p)}
+                on = {e["slot"]: text(e, p) for e in self.entries if worn(e, p)}
                 items = [{"slot": x, "raw": on.get(x, "")} for x in sorted(slots)] if self.late else [{"slot": k, "raw": v} for k, v in on.items()]
                 m = self.pob.swap(items=items, remove=[x for x in s["alloc"] if self.late.get(x, 0) > p[1]])
                 # The loadout has one penalty for the whole stage; earlier levels are in earlier acts.
@@ -553,6 +578,7 @@ def share_out(check: Checks, rares: list[dict], plan: dict[int, dict], bare: dic
     for e in rares:
         e["floor"], e["runes"] = {}, {}
     have = {id(e): gives(e["item"]["explicit"] + e["item"]["implicit"]) for e in rares}
+    times = {(id(e), n): check.counts(e, n) for e in rares for n in plan}
     # Requirements are judged at each stage's end, or an item's last level if it is gone by then
     gone = {next(p for p in reversed(check.points) if worn(e, p)) for e in rares
             if not any(worn(e, p) for p in check.ends) and any(worn(e, p) for p in check.points)}
@@ -562,11 +588,11 @@ def share_out(check: Checks, rares: list[dict], plan: dict[int, dict], bare: dic
             total = plan[n][key]
             goal = min(total, plan[n]["req_" + key] if key in ATTR else total - max(0, plan[n]["spirit_unreserved"]) if key == "spirit"
                        else 100 if n[1] > 65 else 0)
-            left = goal - (total - sum(have[id(e)][key] for e in on)) + extra.get((n, key), 0)
+            left = goal - (total - sum(have[id(e)][key] * times[id(e), n] for e in on)) + extra.get((n, key), 0)
             givers = sorted((e for e in on if have[id(e)][key] > 0), key=lambda e: have[id(e)][key])
-            while len(givers) > 1 and 0 < left <= 0.8 * sum(have[id(e)][key] for e in givers[1:]) and have[id(givers[0])][key] < 10:
+            while len(givers) > 1 and 0 < left <= 0.8 * sum(have[id(e)][key] * times[id(e), n] for e in givers[1:]) and have[id(givers[0])][key] < 10:
                 givers.pop(0)  # a small roll isn't worth a filter
-            total = sum(have[id(e)][key] for e in givers)
+            total = sum(have[id(e)][key] * times[id(e), n] for e in givers)
             for e in givers if left > 0 else []:
                 floor = min(math.ceil(have[id(e)][key]), math.ceil(have[id(e)][key] * left / total))
                 e["floor"][key] = max(floor, e["floor"].get(key, 0))
@@ -575,7 +601,7 @@ def share_out(check: Checks, rares: list[dict], plan: dict[int, dict], bare: dic
     def give(e: dict, key: str, amount: float) -> None:
         for n in plan:
             if worn(e, n):
-                lack[n, key] -= amount
+                lack[n, key] -= amount * times[id(e), n]
     while max(lack.values()) > 0:  # runes first, where the items would have to work hardest
         n, key = max(((n, k) for n, k in lack if lack[n, k] > 0 and any(free(e) and worn(e, n) for e in rares)), key=lack.get, default=(0, ""))
         if not key:
@@ -601,14 +627,35 @@ def share_out(check: Checks, rares: list[dict], plan: dict[int, dict], bare: dic
             give(e, key, e["floor"][key])
         if not stuck:
             break
+    for e in rares:  # still not enough: ask for what the plan's own copy has, as far as an item of its first stage can
+        if any(worn(e, n) for n, _ in stuck):
+            for key in RES:
+                most = min(planned(e, key), planner.reach(e["item"], key, last_level(e, check.todo)) + (0 if e["slot"] in SOCKETS else gives(e["item"]["implicit"])[key]))
+                more = math.floor(most) - e["floor"].get(key, 0)
+                if more > 0:
+                    e["floor"][key] = math.floor(most)
+                    give(e, key, more)
     busy = True
     while busy:  # take back what is more than needed, a point at a time from the highest
         busy = False
         for e, key in sorted(((e, k) for e in rares for k in RES if k in e["floor"]), key=lambda x: -x[0]["floor"][x[1]]):
-            if e["floor"][key] > 1 and all(lack[n, key] <= -1 for n in plan if worn(e, n)):
+            if all(lack[n, key] <= -times[id(e), n] for n in plan if worn(e, n)):
                 e["floor"][key] -= 1
                 give(e, key, -1)
                 busy = True
+                if not e["floor"][key]:
+                    del e["floor"][key]
+
+
+def planned(e: dict, key: str) -> float:
+    """What the planned copy has of a resistance, as its link counts it: on armour only the modifier for that one element."""
+    lines = e["item"]["explicit"]
+    return gives([x for x in lines if "to all " not in x.lower()] if e["slot"] in SOCKETS else lines + e["item"]["implicit"])[key]
+
+
+def last_level(e: dict, todo: list[dict]) -> int:
+    """The last character level of the stage, or stretch of levels, it is bought for."""
+    return e["windows"][0][1] if "windows" in e else next(s["level"] for s in todo if s["title"] == e["stage"])
 
 
 def free(e: dict) -> bool:
@@ -618,11 +665,11 @@ def free(e: dict) -> bool:
 
 def prove(check: Checks, rares: list[dict], planner: Planner) -> None:
     """Put the poorest allowed copies on together in PoB, level by level; tighten until the set holds."""
-    plan = check.all(lambda e: e["raw"])
+    plan = check.all(text_at)
     for e in rares:
         e["floor"], e["runes"] = {}, {}
     mine = {id(e) for e in rares}
-    poor = lambda e: worst_copy(e) if id(e) in mine else e["raw"]  # noqa: E731
+    poor = lambda e, p: worst_copy(e) if id(e) in mine else text_at(e, p)  # noqa: E731
     bare = check.all(poor)
     extra: dict = {}
     for _ in range(4):
@@ -727,8 +774,12 @@ def rare_links(e: dict, planner: Planner) -> None:
     pool = planner.bases[e["item"]["base"]].get("mod_pool") or ""
     socketed = e["slot"] in SOCKETS  # armour: a rune in the listed item must not count, ours replaces it
     must = [[[EXPLICIT[k] if socketed and k in EXPLICIT else PSEUDO[k]], v] for k, v in e["floor"].items()]
+    must += e.get("counted", [])
+    asked = {i for ids, _ in must for i in ids}
     some, kinds = [], []
     for ids, value in job["m"]:
+        if asked & {ids[0], "explicit.stat_" + ids[0]}:
+            continue
         if SINGLE.get(ids[0]) in (*RES, *e["floor"]) or ids[0] in ALL_RES or (ids[0] in ALL_ATTR and e["floor"]):  # dealt with by the minimums
             continue
         some.append([ids, value[0] if value else None])
@@ -762,7 +813,7 @@ def item_links(e: dict, planner: Planner) -> None:
     # All good rolls at once are rare past two mods, so only the most important one keeps the high bar.
     good = [[ids, (v[0] if i == 0 or len(mods) <= 2 else v[-1]) if v else None] for i, (ids, v) in enumerate(mods)]
     loose = [[ids, None] for ids, _ in mods] if job["how"] == "named" else []
-    e["links"] = [(label, search(job, planner.filters, defence=1, must=m, some=[], at_least=0, base=True))
+    e["links"] = [(label, search(job, planner.filters, defence=1, must=m + e.get("counted", []), some=[], at_least=0, base=True))
                   for label, m in (("", good), ("any roll", loose))]
 
 
@@ -811,7 +862,7 @@ def say(e: dict, planner: Planner, query: dict) -> str:
             if value and low < 0:  # a reduction is searched as a negative increase
                 text, low, bound = text.replace("increased", "reduced"), -low, " or less" if "min" in value else "+"
             said = text.replace("#%", f"{low}%{bound}" if value else "any", 1).replace("#", f"{low}{bound}" if value else "any", 1).lstrip("+")
-            names.append(re.sub(r"^adds (\S+) to # (.*)$", r"adds \1 \2 on average", said))
+            names.append(re.sub(r"^adds (\S+) to # (.*)$", r"adds \1 \2 on average", said) + " as an enchantment" * x["id"].startswith("enchant."))
         names = list(dict.fromkeys(names))
         out.append(", ".join(names) if group["type"] == "and" or len(names) == 1 else f"{group['value']['min']} of: " + ", ".join(names))
     return "; ".join(out)
@@ -819,6 +870,21 @@ def say(e: dict, planner: Planner, query: dict) -> str:
 
 def rune_names(e: dict) -> dict[str, int]:
     return {rune(e["cap"])[1].replace("*", RUNE_NAMES[k]): n for k, n in e.get("runes", {}).items()}
+
+
+def new_runes(e: dict, entries: list[dict]) -> str:
+    """What to do to a kept item in this stage, when its runes or enchantments aren't the ones it had; blank without a change."""
+    earlier = [x for x in entries[:next(n for n, x in enumerate(entries) if x is e)] if id(x) == e["first"] or x.get("first") == e["first"]]
+    before, now = ([x for x in earlier if x["slot"] == e["slot"]] or earlier)[-1]["item"], e["item"]
+    if sorted(now["runes"]) != sorted(before["runes"]) and now["runes"]:
+        return "put in " + in_it(now)
+    if sorted(now["rune_lines"]) != sorted(before["rune_lines"]) and now["rune_lines"] and not now["runes"]:
+        return "give it " + "; ".join(now["rune_lines"])
+    return ""
+
+
+def in_it(item: dict) -> str:
+    return " and ".join(f"{n}x {r}" for r, n in Counter(item["runes"]).items())
 
 
 def when(e: dict) -> str:
@@ -848,7 +914,7 @@ def entry_line(e: dict, planner: Planner, league: str) -> str:
             links.append(f"[{text or label}]({tl.link(query, league)})")
             seen.append(query)
     return f"**{links[0]}**" + (f" ({', '.join(links[1:])})" if links[1:] else "") + f": {when(e)}{say(e, planner, seen[0])}" \
-        + (". Socket " + " and ".join(f"{n}x {r}" for r, n in rune_names(e).items()) if e.get("runes") else "") + "".join(f". Note: {w}" for w in e["warn"])
+        + (". Socket " + " and ".join(f"{n}x {r}" for r, n in rune_names(e).items()) if e.get("runes") else f". Runes the plan has in it: {in_it(item)}" if item["runes"] else "") + "".join(f". Note: {w}" for w in e["warn"])
 
 
 def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: list[dict], planner: Planner,
@@ -880,6 +946,8 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
                 continue
             if "first" in e:
                 first = by_id[e["first"]]
+                if put := new_runes(e, entries):
+                    out.append(f"- {e['slot']}: {e['item']['name'] if e['item']['rarity'] == 'UNIQUE' else e['item']['base']}: keep it, and {put}")
                 if first["stage"] != s["title"]:
                     kept.append(f"{e['item']['name'] if e['item']['rarity'] == 'UNIQUE' else e['item']['base']} ({first['stage']})")
                 continue
@@ -958,6 +1026,7 @@ def main() -> int:
             entry["first"] = id(first)
             for k in ("stages", "windows"):  # worn again later: the first one carries it
                 if k in more and first["slot"] == slot:
+                    first.setdefault("later", []).append({k: more[k], "raw": raw})
                     first[k] = sorted([*first[k], *more[k]])
                     entry[k] = []
         else:
@@ -1012,8 +1081,11 @@ def main() -> int:
         with Pob() as pob:
             pob.load(build)
             prove(Checks(pob, todo, entries, late), rares, planner)
+    checked = {id(e) for e in rares}
     for e in made:
-        e["last"] = e["windows"][0][1] if "windows" in e else next(s["level"] for s in todo if s["title"] == e["stage"])
+        e["last"] = last_level(e, todo)
+        if id(e) not in checked and not e["slot"].startswith("Weapon"):
+            e["counted"] = planner.counted_on(e["item"])
         e["job"]["socket"] = bool(e["runes"])
         (rare_links if e["kind"] == "rare" else item_links)(e, planner)
     league = args.league or planner.leagues[0]
