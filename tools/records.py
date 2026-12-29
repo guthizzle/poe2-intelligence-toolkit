@@ -251,7 +251,7 @@ KINDS: dict[str, Kind] = {
     "craft-said": Kind("craft_said", ("crafting/said*.jsonl",), same("id", "at", "craft", "base", "row", list="list_div"), ("id", "at")),
     "craft-runs": Kind("craft_run", ("crafts/runs/20*.jsonl",), same("id", "craft", "at", "name", "base", "pool", "item_level", "account", "bank", "start", "start_rarity", "start_cost", "start_most", "start_listed",
                                                                      "start_seen", "tries", "profit", "error", "typical", "loses", "promised", "spent", "spent_bad", "spent_worst", "lost_bad", "brings",
-                                                                     "uses", "proof", "backed", "buyers_pool", "buyers_day", "sells_day", "profit_day", "priced_at", "game_version"), ("id",),
+                                                                     "uses", "proof", "backed", "buyers_pool", "buyers_day", "sells_day", "profit_day", "priced_at", "game_version", "aim"), ("id",),
                        parts=lambda row, save: {t: [{"run": row["id"], **r} for r in row.get(f, ())] for f, t in CRAFT_PARTS.items()}, apart=("places", "omens", "lines", "leads", "basis")),
     "money-routes": Kind("money_route", ("money-routes/20*.jsonl",), same("id", "at", "account", "mirror", "tries", "game_version"), ("id",),
                          parts=lambda row, save: {t: [{"route": row["id"], **r} for r in row.get(f, ())] for f, t in (("outlook", "money_route_outlook"), ("picks", "money_route_pick"))}, apart=("outlook", "picks")),

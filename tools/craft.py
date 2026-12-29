@@ -2,6 +2,7 @@
 """What to craft, how, and what to do with the item in front of you. Worked out from the game's rules, weights and saved prices; no list of crafts is read.
 
   python tools/craft.py find "<base>" [--bank 50]        invent routes for this base, test them on prices they never saw, save the best
+  python tools/craft.py find "<base>" --want "+2 to Level of all Projectile Skills" --any "Adds 13 to 20 Fire Damage" --any ... --least 2      the way to an item you name
   python tools/craft.py best [--bank 50] [--slot staff]  the newest saved routes that this money can carry through bad luck, best profit a day first
   python tools/craft.py show <craft id>                  one route: what to buy, each step, what to do after every miss, what it rests on
   python tools/craft.py next <item.txt> [--paid 12]      an item copied in game (or - for stdin): go on, change course or sell it now
@@ -24,6 +25,7 @@ import secrets
 import statistics
 import sys
 import time
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -46,28 +48,35 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", re.sub(r"\d+% (?=increased)|(?<!\+)\b\d+(?:\.\d+)?\b", "", text.lower())).strip("-")
 
 
-def craft_id(base: str, start: dict) -> str:
-    """The lasting id: base, rarity and the start's lines without their rolls. Skill levels keep their number."""
+def craft_id(base: str, start: dict, aim: str = "") -> str:
+    """The lasting id: base, rarity and the start's lines without their rolls, and what is aimed at. Skill levels keep their number."""
     own = sorted(re.sub(r"\s+", " ", x["text"].replace("\n", " ")) + (" locked" if x.get("locked") else "") for x in start["lines"])
-    return "--".join([slug(base), start["rarity"], *(slug(t.replace("+", "plus ") if "to Level of" not in t else t.replace("+", "p")) for t in own)])[:150]
+    word = lambda t: slug(t.replace("+", "plus ") if "to Level of" not in t else t.replace("+", "p"))  # noqa: E731
+    return "--".join([slug(base), start["rarity"], *map(word, own)])[:150] + (f"--for-{word(aim.split('; ')[0]).strip('-')[:60]}-{zlib.crc32(aim.encode()) % 65536:04x}" if aim else "")
 
 
-def named(base: str, start: dict) -> str:
+def named(base: str, start: dict, aim: str = "") -> str:
     own = " and ".join(market.shape(x["text"]).replace("|", "/").replace("# to level", x["text"].split(" to ")[0] + " to level") + (" (locked)" if x.get("locked") else "") for x in start["lines"])
-    return f"{base} from a {'white' if start['rarity'] == 'normal' else start['rarity']} one" + (f" with {own}" if own else "")
+    return f"{base} from a {'white' if start['rarity'] == 'normal' else start['rarity']} one" + (f" with {own}" if own else "") + (f", aiming at {aim.partition(': ')[0].removesuffix(' of') + ' more' if ' of: ' in aim else aim}" if aim else "")
+
+
+def bought(start: dict) -> str:
+    """The start's lines in words, with the runes in it that open more ways."""
+    return "; ".join([x["text"].replace("\n", " / ") + (" (locked)" if x.get("locked") else "") for x in start["lines"]] + ([f"socketed: {', '.join(start['runes'])}"] if start.get("runes") else []))
 
 
 def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: datetime) -> dict:
     """One judged plan as a row of craft_run and the rows beside it."""
     s, demand = r["start"], market.buyers(f.base)
-    craft = craft_id(f.base, s)
+    aim = str(f.aim) if f.aim else ""
+    craft = craft_id(f.base, s, aim)
     run = f"{craft}@{now:%Y%m%dT%H%M%S}"
     mine = sum(1 for x in f.known if str(x["id"]) in f.sold and x["base"] == f.base)
     sells = max(market.OURS * demand["slow"], pace := market.own_pace(f.sales_made, f.base))   # what one seller really sold beats an estimate
     offered = s["listed"] / 7 if s["listed"] else math.inf   # a week of saved listings
     number = {p["key"]: n for n, p in enumerate(r["plan"], 1)}
-    out = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": named(f.base, s), "base": f.base, "pool": f.pool, "item_level": s.get("ilvl") or f.level, "account": account, "bank": bank,
-           "start": "; ".join(x["text"].replace("\n", " / ") + (" (locked)" if x.get("locked") else "") for x in s["lines"]), "start_rarity": s["rarity"], "start_cost": s["cost"],
+    out = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": named(f.base, s, aim), "aim": aim, "base": f.base, "pool": f.pool, "item_level": market.least_level(s.get("ilvl") or f.level), "account": account, "bank": bank,
+           "start": bought(s), "start_rarity": s["rarity"], "start_cost": s["cost"],
            "start_most": s["cost"] + r["profit"], "start_listed": s["listed"], "start_seen": s["seen"], "tries": sum(r["ends"].values()), "profit": r["profit"], "error": r["error"], "typical": r["typical"], "loses": r["loses"],
            "promised": r["promised"], "spent": r["spent"], "spent_bad": r["spent_bad"], "spent_worst": r["spent_worst"], "lost_bad": r["lost_bad"], "brings": r["brings"], "uses": r["uses"],
            "proof": "sales" if mine >= 5 else "market" if r["backed"] >= 0.5 else "guess", "backed": r["backed"], "buyers_pool": {"one": "one-hand weapons"}.get(value_model.slot(f.pool), value_model.slot(f.pool)), "buyers_day": demand["day"], "sells_day": sells,
@@ -115,7 +124,7 @@ def asked(query: str, args: tuple = ()) -> list[dict]:
 
 
 NEWEST = f"select * from craft_run r where at >= '{market.PRICED_SINCE}' and at = (select max(at) from craft_run where craft = r.craft)"
-CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base and bank is r.bank)"   # what the last search of the base didn't find again is out
+CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim)"   # what the last search of the base didn't find again is out
 
 
 def best(bank: float = math.inf, slot: str = "", most: int = 15) -> list[dict]:
@@ -178,10 +187,11 @@ def steps(r: dict, least: float = 0.02) -> list[str]:
 
 # --- commands -----------------------------------------------------------------------
 def cmd_find(a) -> int:
-    f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, say=lambda t: print(t, file=sys.stderr, flush=True))
+    aim = route_finder.Aim(a.want, a.any, a.least if a.least is not None else len(a.any), a.sells) if a.want or a.any else None
+    f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True))
     pays = [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
     now = datetime.now(timezone.utc)   # one time for the whole search: a newer search of the base replaces all of it
-    rows = [row_of(f, r, a.bank, a.account, now) for r in {craft_id(f.base, r["start"]): r for r in reversed(pays)}.values()][::-1][:SAVED]   # two starts can share an id: the better one
+    rows = [row_of(f, r, a.bank, a.account, now) for r in {craft_id(f.base, r["start"], str(aim or "")): r for r in reversed(pays)}.values()][::-1][:SAVED]   # two starts can share an id: the better one
     f.close()
     if not a.dry:
         save(rows)
@@ -333,6 +343,10 @@ def main() -> int:
     f.add_argument("--bank", type=float, default=300.0)
     f.add_argument("--ilvl", type=int, default=82)
     f.add_argument("--places", type=int, default=1500, help="how many places to look at; more takes longer and finds longer routes")
+    f.add_argument("--want", action="append", default=[], metavar="LINE", help="with this you name the finished item: a line it must have, with the least number (repeat it)")
+    f.add_argument("--any", action="append", default=[], metavar="LINE", help="more lines, of which it needs --least (left out: all of them)")
+    f.add_argument("--least", type=int)
+    f.add_argument("--sells", type=float, help="what a finished one really sells for, when you know better than the saved listings")
     f.add_argument("--account", default="crafting-alt")
     f.add_argument("--dry", action="store_true", help="don't save")
     b = sub.add_parser("best")

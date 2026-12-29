@@ -995,6 +995,7 @@ CREATE TABLE "craft_run" (
   "profit_day" REAL,
   "priced_at" TEXT,
   "game_version" TEXT,
+  "aim" TEXT,
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );

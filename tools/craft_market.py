@@ -30,7 +30,7 @@ TRUST = 5      # own sales that count for as much as that
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
-PRICED_SINCE = "2026-12-29T15:15:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
+PRICED_SINCE = "2026-12-29T16:35:00"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
 ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something
@@ -265,7 +265,7 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
     aim: what is wanted; a listing that already is that is no start. most: places().
     worth: what engine items sell for on this base. An ask borrowed from another base never counts for less, as some bases are dear by themselves."""
     most = most or places([])
-    rolls = {shape(m["text"]) for m in pool}
+    rolls = {shape(m["text"]) for m in pool} if most == places([]) else set()   # a base that holds more or fewer lines is a market of its own
     mine = [r for r in rows if (r["base"] == base or rolls) and not r["corrupted"] and r["div"] <= bank]
     asked = [{"rarity": rarity(own), "lines": own, **socketed(r), "ilvl": int(r.get("ilvl") or level)} for r, own in ((r, lines(r, pairs)) for r in mine)]
     fits = lambda i: all(sum(x["side"] == s for x in i["lines"]) <= most[s] + (s == "suffix" and "Serle's Triumph" in i["runes"]) for s in ("prefix", "suffix"))  # noqa: E731
@@ -303,6 +303,11 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
         s["gold"] = BOUGHT[s["rarity"]]
         s["cost"] += s["gold"] / 1e6 * GOLD
     return out
+
+
+def least_level(level: int) -> int:
+    """The lowest item level that rolls the same as this one, as band() tells them apart."""
+    return max([x for x in (65, 75, 82) if x <= level], default=level)
 
 
 def band(level: int) -> int:
