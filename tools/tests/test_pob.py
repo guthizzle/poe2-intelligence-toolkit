@@ -286,6 +286,23 @@ class Waiting(unittest.TestCase):
             os.kill(pid, 0)
 
     @unittest.skipUnless(sys.platform == "linux", "only there")
+    def test_a_twin_has_the_same_build_open_and_shares_the_work(self):
+        with Pob() as a:
+            a.load(BUILD)
+            a.loadout("Endgame (lvl 90)", 90)
+            b = a.twin()
+            with b:
+                self.assertEqual(b.eval(), a.eval())
+                self.assertEqual(a.costs([b]), a.costs())
+                key = lambda r: sorted((n["id"], n["name"], sorted(n["unread"] or [])) for n in r["nodes"])
+                self.assertEqual(key(a.inert([b])), key(a.inert()))
+                b.load(BUILD)
+                self.assertNotEqual(b.eval(), a.eval())
+        with mock.patch.dict(os.environ, {"POE2_POB_WAIT": "0"}), Pob() as own:
+            with self.assertRaises(PobError):
+                own.twin()
+
+    @unittest.skipUnless(sys.platform == "linux", "only there")
     def test_a_changed_pob_has_a_place_of_its_own_and_none_can_wait_in_anothers_folder(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, "gettempdir", lambda: tmp):
             home = Path(tmp) / "pob"

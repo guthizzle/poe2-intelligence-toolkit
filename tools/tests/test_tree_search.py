@@ -101,6 +101,41 @@ class OnPob(unittest.TestCase):
         self.assertNotIn(idle, left)
         self.assertGreater(s.scores([left])[0], worth - 0.1)
 
+    def test_the_first_look_finds_the_same_with_and_without_what_it_remembers(self):
+        """Passives expected to do nothing are asked about many at once; a wrong expectation may cost time, never a result."""
+        def look(hints: set[str]) -> dict:
+            s = self.search()
+            s.hints, s._remember_idle = hints, lambda lines: None
+            s.look_wide(s.grow(s.anchor), 0.1, 1)
+            return s.known
+        plain = look(set())
+        s = self.search()
+        for hints in ({s._lines(i) for i, c in plain.items() if not any(c)}, {s._lines(i) for i in plain}):
+            packed = look(hints)
+            self.assertEqual(plain.keys(), packed.keys())
+            for i, c in plain.items():
+                for x, y in zip(c, packed[i]):
+                    self.assertAlmostEqual(x, y, places=9, msg=str(i))
+
+    def test_lessons_put_the_error_on_what_the_wrong_trees_share(self):
+        off = ts.lessons([({1: 1, 2: 1}, -8.0), ({1: 1, 3: 1}, -8.0), ({2: 1, 3: 1}, 0.0), ({2: 1}, 0.0), ({3: 1}, 0.0)], shy=0.1)
+        self.assertLess(off[1], -6)
+        self.assertLess(abs(off[2]) + abs(off[3]), 2)
+
+    def test_a_gem_that_starts_to_work_is_counted_once(self):
+        s = self.search()
+        pure = next(i for i in s.graph if i in s.travel_kind)
+        both = next(i for i in s.graph if i not in s.travel_kind and i != s.start)
+        now = {**s.base, "str": 9, "req_str": 10}
+        alone = {i: {**now, "str": 14} for i in (pure, both)}
+        kinds = {i: [0.0] * (tree_rough.FIRST + 1) for i in alone}
+        kinds[pure][tree_rough.REST], kinds[both][tree_rough.REST], kinds[both][tree_rough.EHP] = 0.06, 0.16, 0.1
+        s.rest_now = 1.0
+        steps = s._gem_steps(set(), now, alone, kinds)
+        self.assertAlmostEqual(steps[both][tree_rough.REST], 0.06)
+        self.assertEqual(steps[both][tree_rough.EHP], 0.0)
+        self.assertEqual(s.jumps, {("str", True): 0.06})
+
     def test_a_longer_way_costs_a_little(self):
         s = self.search()
         way = min(s.travel_kind)

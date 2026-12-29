@@ -56,6 +56,7 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -273,19 +274,45 @@ class Pob:
         env["LUA_PATH"] = ";".join([f"{SHIM}/?.lua", f"{home}/runtime/lua/?.lua",
                                      f"{home}/runtime/lua/?/init.lua", "./?.lua"])
         self._stderr = tempfile.TemporaryFile()
-        self.p = _copy(home, head, env) or subprocess.Popen(
+        self._begin(_copy(home, head, env) or subprocess.Popen(
             [str(LUAJIT), str(SERVER)], cwd=home / "src", env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=self._stderr, text=True, encoding="utf-8", errors="replace", bufsize=1)
+            stderr=self._stderr, text=True, encoding="utf-8", errors="replace", bufsize=1))
+        self.file, self.log_of = "", {}       # the file that is open, and what PoB said about it
+        self.rule = fight_average.current()
+        if self.rule and self.rule.skills:
+            self.watch()
+
+    def twin(self) -> Pob:
+        """Another PoB with the same build open as it is here, in milliseconds. Only where this one is itself a copy (Linux)."""
+        if not isinstance(self.p, Copied):
+            raise PobError("this PoB can't be copied: open the build again")
+        with tempfile.TemporaryDirectory(prefix="poe2-twin-") as folder, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as desk:
+            desk.bind(f"{folder}/desk")
+            desk.listen(1)
+            desk.settimeout(STARTS_IN)
+            self._answer({"cmd": "twin", "path": f"{folder}/desk"})
+            try:
+                door, _ = desk.accept()
+                door.setblocking(True)
+                copied = Copied(door)
+            except (OSError, ValueError):
+                raise PobError("the copy of PoB did not call") from None
+        other = object.__new__(Pob)
+        other.commit, other.timeout, other.file, other.rule = self.commit, self.timeout, self.file, self.rule
+        other._begin(copied)
+        other.log.loaded(self.file, self.log_of)
+        return other
+
+    def _begin(self, p) -> None:
+        """Listen to this process from here on."""
+        self._stderr = getattr(self, "_stderr", None) or tempfile.TemporaryFile()
+        self.p = p
         self._answers: queue.Queue[str | None] = queue.Queue()
         self._chatter: deque[str] = deque(maxlen=5)  # PoB prints its own errors between the answers
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
         self.evals = 0
         self.log = runlog.Measured()
-        self.file = ""
-        self.rule = fight_average.current()
-        if self.rule and self.rule.skills:
-            self.watch()
 
     def _read(self) -> None:
         with contextlib.suppress(OSError, ValueError):   # a copy that was killed resets its connection
@@ -309,7 +336,8 @@ class Pob:
         r = self._answer(cmd)
         if cmd["cmd"] in ("load", "loadout"):
             self.file = cmd.get("path") or self.file
-            self.log.loaded(self.file, {**r, "name": cmd.get("name")})
+            self.log_of = {**r, "name": cmd.get("name")}
+            self.log.loaded(self.file, self.log_of)
         change = {k: v for k, v in cmd.items() if k != "cmd"} if cmd["cmd"] in ("eval", "swap", "apply") else None
         for key in ("m", "base") if self.rule else ():
             if key in r:
@@ -418,23 +446,37 @@ class Pob:
         """Main-tree node positions and connections of the loaded build's tree version."""
         return self._ask({"cmd": "tree"})
 
-    def inert(self) -> dict:
+    def inert(self, others: list[Pob] = ()) -> dict:
         """Allocated passives whose removal changes nothing PoB works out: {"tested": how many, "nodes": [...]}.
 
         Every skill of the build is tried, not only the main one. "needs" names the conditions the passive waits
-        for, "unread" its lines PoB can't read. Takes a second or more for a full tree.
+        for, "unread" its lines PoB can't read. Takes a second or more for a full tree. others: PoBs with the same build open, which then share the work.
         """
-        r = self._ask({"cmd": "inert"})
-        return {"tested": r["tested"], "nodes": r["nodes"] or []}
+        if not others:
+            r = self._ask({"cmd": "inert"})
+            return {"tested": r["tested"], "nodes": r["nodes"] or []}
+        here = self._share(others, {"cmd": "inert"})
+        nodes = {n["id"]: n for r in here for n in r["nodes"] or []}
+        if nodes:                             # left on the skill at hand: now on every skill
+            left = [{n["id"] for n in r["nodes"] or []} for r in self._share(others, {"cmd": "inert", "ids": sorted(nodes)})]
+            nodes = {i: n for i, n in nodes.items() if all(i in ids for ids in left)}
+        return {"tested": here[0]["tested"], "nodes": [nodes[i] for i in sorted(nodes)]}
 
-    def costs(self) -> list[dict]:
+    def _share(self, others: list[Pob], cmd: dict) -> list[dict]:
+        """The same question to this PoB and others, each for its share."""
+        pobs = [self, *others]
+        with ThreadPoolExecutor(len(pobs)) as pool:
+            return list(pool.map(lambda k: pobs[k]._ask({**cmd, "part": k, "of": len(pobs)}), range(len(pobs))))
+
+    def costs(self, others: list[Pob] = ()) -> list[dict]:
         """Every enabled skill with what it costs a second while it is the one used: name, mana_ps, life_ps, mana, triggered,
         cooldown and use_time in seconds (0 where it has none),
         damage (by type, of its hit), spell, attack and curse, speed, duration, limit (how many of its areas
         can be down at once, 0 when PoB knows no limit) and areas (laid by one cast),
         projectiles (how many it fires) and crossbow (PoB counts only one of those projectiles), group (its socket group, from 1)
-        and detail (what one use does, only what the skill has: hit, crit, crit_multi, dot, radius, duration, reload, spirit, minion...)."""
-        return self._ask({"cmd": "costs"})["skills"] or []
+        and detail (others: PoBs with the same build open, to share the work; what one use does, only what the skill has: hit, crit, crit_multi, dot, radius, duration, reload, spirit, minion...)."""
+        rows = [row for r in (self._share(others, {"cmd": "costs"}) if others else [self._ask({"cmd": "costs"})]) for row in r["skills"] or []]
+        return [{k: v for k, v in row.items() if k != "nth"} for row in sorted(rows, key=lambda row: row["nth"])]
 
     def mark_crit(self) -> dict:
         """What Sniper's Mark's bonus on every critical hit is worth here: dps, without (no hit gets it), full (every one does),

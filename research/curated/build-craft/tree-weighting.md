@@ -114,10 +114,25 @@ a percent of damage, so life is no budget to spend. One minute each on four core
 | Toad Stormweaver, level 96 | +13.5% damage, -9% life | +12.8% damage, -1.6% life |
 | Two-hander levelling build, level 62, from nothing | +74% damage in 60 s | the same in 20 s |
 
-How close this is to the best tree there is: on the Cyclone build's added-up numbers an exact solver (HiGHS, 40 s) proves that no tree
-scores more than 11.4. The comparison finds 10.8 from an empty tree in 1.5 s, 0.6% damage short; the one before found 6 at best. In PoB
-itself the solver's tree scores 16.4, less than what the whole search ends with, as PoB doesn't add up exactly. For the levelling build
-the solver proved nothing useful in 80 s (74.7 at most, 64.8 found), so how close that one is stays unknown.
+The same night it was made to learn while it looks (same session, unverified). PoB scores about a hundred trees of each look; where it
+disagrees with the sums, the passives those trees share carry the error in the next try. A gem that starts or stops working at an attribute
+it needs is counted once for the tree, not for every passive with that attribute. Passives that did nothing the last time are asked about 16
+at a time, and the build is opened once and copied to every core. From the start of the search, four cores:
+
+| Build | First tree near the best | Ends, over several seeds |
+|---|---|---|
+| Cyclone Gemling, level 95 | 8 s, was 14 to 20 s | the same tree each time |
+| Toad Stormweaver, level 96 | 8 s | the same tree each time |
+| Two-hander, level 62, from nothing | 16 to 21 s | the same tree each time |
+| Two-hander, level 33, from nothing | 5 s | the same tree each time; before, half the time one 3.3 points worse |
+| Two-hander endgame draft, level 100 | 5 to 20 s | 4.7 to 6.1 points: its best trees lie far apart |
+| Spark Chronomancer, level 100 | 7 s | 28.5 to 30.3 points; before, always 28.5 |
+
+**The limit** (as of 2026-12-29). Added up without PoB, an exact solver (HiGHS) proves the best score for three of these builds: Cyclone 11.4, where
+the comparison finds 10.8 from an empty tree in 1.5 s; Toad 7.6, which it finds; Spark 24.36, which it finds. For the other three the solver
+proves nothing useful in a minute or more, but searches with eight times the time never beat the tree the tool ended with. In PoB itself no proof is possible: the
+sums miss a tree's damage by about 0.6% and its effective life by 1 to 2.5%, and two runs end up to about 2 points apart where the best
+trees lie far apart. On such a build, two or three runs with another `--seed` are worth more than one longer run. The time left is PoB's own: 4 to 18 ms a tree.
 
 ## Interactions
 

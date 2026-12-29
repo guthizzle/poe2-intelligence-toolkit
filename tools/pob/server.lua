@@ -703,18 +703,21 @@ local function same(a, b, depth)
 end
 
 -- Look at every enabled skill in turn as the main one: visit(skill name) runs with PoB's numbers worked out for it.
-local function each_skill(visit)
-	local main = build.mainSocketGroup
+-- part, of: only every so-many-th skill, for several copies of PoB that share the work. The visitor hears its number last, and
+-- ends the round by answering "enough".
+local function each_skill(visit, part, of)
+	local main, nth, enough = build.mainSocketGroup, 0, false
 	for i, group in ipairs(build.skillsTab.socketGroupList) do
-		if group.enabled then
+		if group.enabled and not enough then
 			local skill = group.mainActiveSkill
 			build.mainSocketGroup = i
 			for n = 1, math.max(1, #(group.displaySkillList or {})) do
 				group.mainActiveSkill = n
+				nth = nth + 1
 				-- PoB can't work out every skill on its own; one it can't adds nothing to what the others show
-				if pcall(function() build.calcsTab:BuildOutput() end) then
+				if not enough and (not of or nth % of == part) and pcall(function() build.calcsTab:BuildOutput() end) then
 					local ms = build.calcsTab.mainEnv.player.mainSkill
-					visit(ms and ms.activeEffect and ms.activeEffect.grantedEffect.name or "", ms, i, n)
+					enough = visit(ms and ms.activeEffect and ms.activeEffect.grantedEffect.name or "", ms, i, n, nth) == "enough"
 				end
 			end
 			group.mainActiveSkill = skill
@@ -729,7 +732,7 @@ end
 local function show(name)
 	local found
 	each_skill(function(seen, _, group, n)
-		if not found and seen == name then found = { group, n } end
+		if seen == name then found = { group, n } return "enough" end
 	end)
 	if not found then error("no enabled skill called " .. tostring(name), 0) end
 	build.mainSocketGroup = found[1]
@@ -770,9 +773,9 @@ local function details(o, ms)
 end
 
 -- What each skill costs a second when it is the one being used.
-local function costs()
+local function costs(part, of)
 	local list = {}
-	each_skill(function(name, ms, group)
+	each_skill(function(name, ms, group, _, nth)
 		local o = build.calcsTab.mainOutput
 		local row = skill_row(o, ms)
 		row.name, row.mana_ps, row.life_ps = name, num(o.ManaPerSecondCost) * held_cost(o), num(o.LifePerSecondCost) * held_cost(o)
@@ -781,19 +784,24 @@ local function costs()
 		row.spell, row.attack = ms and ms.skillTypes[SkillType.Spell] or false, ms and ms.skillTypes[SkillType.Attack] or false
 		row.triggered = ms and (ms.skillTypes[SkillType.Triggered] or ms.triggeredBy ~= nil) and true or false
 		row.prices = prices(o, ms, build.calcsTab.mainEnv.player.modDB)
-		row.group, row.detail = group, details(o, ms)
+		row.group, row.detail, row.nth = group, details(o, ms), nth
 		list[#list + 1] = row
-	end)
+	end, part, of)
 	return { ok = true, skills = list }
 end
 
 -- Allocated passives whose removal changes no number PoB works out, whichever of the build's skills is looked at.
 -- Attribute passives always change one, and ascendancy, socket, keystone and class passives are left to the reader.
-local function inert()
+-- part, of: a share of the work, for several copies of PoB: without `ids` of the passives, which are then tried on the skill at hand only;
+-- with `ids`, of the skills, on which these passives are tried.
+local function inert(part, of, ids)
+	local asked = ids and {}
+	for _, id in ipairs(ids or {}) do asked[id] = true end
 	local left, tested = {}, 0
 	for id, node in pairs(build.spec.allocNodes) do
 		if (node.type == "Normal" or node.type == "Notable") and not node.ascendancyName and not node.isAttribute then
-			left[id], tested = node, tested + 1
+			tested = tested + 1
+			if asked and asked[id] or not asked and (not of or id % of == part) then left[id] = node end
 		end
 	end
 	local function sieve()
@@ -803,8 +811,8 @@ local function inert()
 			if not same(all, calcOne({ removeNodes = { [node] = true } }), 3) then left[id] = nil end
 		end
 	end
-	sieve()
-	if next(left) then each_skill(function() pcall(sieve) end) end
+	if not asked then sieve() end
+	if next(left) and (asked or not of) then each_skill(function() pcall(sieve) end, part, of) end
 	local found = {}
 	for id, node in pairs(left) do
 		local needs, unread = {}, {}
@@ -1206,16 +1214,22 @@ end
 -- itself (fork), which takes milliseconds where a start takes seconds. It ends when nobody has called for POE2_POB_IDLE seconds.
 -- Linux only: tools/pob_headless.py starts it, and starts PoB the plain way elsewhere.
 local waits = os.getenv("POE2_POB_WAITS")
-if waits and waits ~= "" then
+local C
+local function system()   -- what the system itself offers for that, on Linux
 	local ffi = require("ffi")
+	if C then return ffi end
 	ffi.cdef[[
 		struct sockaddr_un { unsigned short sun_family; char sun_path[108]; };
 		struct pollfd { int fd; short events; short revents; };
 		int socket(int, int, int); int bind(int, const struct sockaddr_un *, unsigned int); int listen(int, int);
-		int accept(int, void *, void *); int poll(struct pollfd *, unsigned long, int); int fork(void); int dup2(int, int);
+		int accept(int, void *, void *); int connect(int, const struct sockaddr_un *, unsigned int); int poll(struct pollfd *, unsigned long, int); int fork(void); int dup2(int, int);
 		int close(int); int getpid(void); int unlink(const char *); int rename(const char *, const char *); void (*signal(int, void (*)(int)))(int); void _exit(int);
 	]]
-	local C = ffi.C
+	C = ffi.C
+	return ffi
+end
+if waits and waits ~= "" then
+	local ffi = system()
 	local address = ffi.new("struct sockaddr_un", { sun_family = 1 })
 	ffi.copy(address.sun_path, waits .. ".new")
 	local door = C.socket(1, 1, 0)
@@ -1242,6 +1256,22 @@ if waits and waits ~= "" then
 			C.close(caller)
 		end
 	end
+end
+
+-- A copy of this PoB with its build open, which calls at the socket with this path. Returns true in the PoB that was asked.
+local function twin(path)
+	local ffi = system()
+	io.flush()
+	local child = C.fork()
+	if child < 0 then error("no copy could be made", 0) end
+	if child > 0 then return true end
+	local address = ffi.new("struct sockaddr_un", { sun_family = 1 })
+	ffi.copy(address.sun_path, path)
+	local caller = C.socket(1, 1, 0)
+	if caller < 0 or C.connect(caller, address, ffi.sizeof(address)) ~= 0 then C._exit(1) end
+	for fd = 0, 2 do C.dup2(caller, fd) end
+	C.close(caller)
+	out({ pid = C.getpid() })
 end
 
 for line in io.lines() do
@@ -1276,6 +1306,8 @@ for line in io.lines() do
 			if c.level then build.characterLevel = c.level build.configTab:BuildModList() end
 			build.calcsTab:BuildOutput()
 			out({ ok = true, base = rebase(), context = context() })
+		elseif c.cmd == "twin" then
+			if twin(c.path) then out({ ok = true }) end
 		elseif c.cmd == "saved_form" then
 			out(saved_form())
 		elseif c.cmd == "describe" then
@@ -1304,9 +1336,9 @@ for line in io.lines() do
 		elseif c.cmd == "tree" then
 			out(tree())
 		elseif c.cmd == "inert" then
-			out(inert())
+			out(inert(c.part, c.of, c.ids))
 		elseif c.cmd == "costs" then
-			out(costs())
+			out(costs(c.part, c.of))
 		elseif c.cmd == "explain" then
 			out(explain(c.name))
 		elseif c.cmd == "show" then

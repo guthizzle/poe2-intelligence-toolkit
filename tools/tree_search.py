@@ -19,6 +19,9 @@ numbers than the search did.
 """
 from __future__ import annotations
 
+import getpass
+import hashlib
+import json
 import math
 import os
 import random
@@ -58,6 +61,10 @@ HEATS = (1.0, 3.0, 0.4, 6.0)   # how freely each process of a wide look wanders
 CLUSTER_REACH = 18     # the most points one cluster and the way to it may cost
 BEAM = 6               # clusters after which a second one is tried
 HOPS, FAR_ENOUGH = 8, 8   # how many runners-up are looked from, and in how many passives they must differ
+LESSONS = 1             # how often one look tries again with what PoB said about its first trees
+BIG_STEP = 3.0          # points of score
+ONLY_ATTRIBUTES = re.compile(r"[+-]?\d+%?(?: (?:increased|reduced))? (?:to )?(?:any Attribute|all Attributes|Strength|Dexterity|Intelligence|Attributes)(?: and (?:Strength|Dexterity|Intelligence))?", re.I)
+PACK = 16               # passives expected to do nothing that PoB is asked about at once
 IDLE = 0.02            # points of score below which a passive at the end of a branch does nothing
 LOOK = 1.0             # seconds that whole trees are compared in one wide look
 SOON = 8.0             # seconds below which no look around fits
@@ -80,19 +87,38 @@ def build_text(view: dict) -> str:
     return build_check.everything(view)
 
 
-def look_at_the_cost(pob: Pob, info: dict) -> dict:
+def look_at_the_cost(pob: Pob, info: dict, others: list[Pob] = ()) -> dict:
     """When the damage comes from a triggered skill PoB charges nothing for it: look at the skill that is cast instead,
-    so that a tree's mana cost counts. Full DPS stays the same; where it doesn't, the build is left as it was."""
+    so that a tree's mana cost counts. Full DPS stays the same; where it doesn't, the build is left as it was.
+    others: PoBs with the same build open, which help."""
     if info["base"]["mana_cost_ps"] or info["base"]["life_cost_ps"]:
         return info
-    casts = [c for c in pob.costs() if not c["triggered"] and c["mana_ps"]]
+    casts = [c for c in pob.costs(others) if not c["triggered"] and c["mana_ps"]]
     if not casts:
         return info
-    seen = pob.show(max(casts, key=lambda c: (c["limit"], c["mana_ps"]))["name"])
+    skill = max(casts, key=lambda c: (c["limit"], c["mana_ps"]))["name"]
+    seen = pob.show(skill)
     if abs(seen["base"]["dps"] - info["base"]["dps"]) <= 0.001 * info["base"]["dps"]:
         return {**info, "base": seen["base"]}
     pob.show(info["context"]["main_skill"])
     return info
+
+
+def lessons(said: list[tuple[dict[int, int], float]], shy: float = 1.0) -> dict[int, float]:
+    """What each passive is worth beyond the sums, from trees that PoB scored differently: least squares, held near nothing by `shy`.
+    said: (passives a tree has more, 1, or less, -1, than the one looked from; by how much PoB scored it higher than the sums did)."""
+    where: dict[int, list[tuple[int, int]]] = {}
+    for row, (change, _) in enumerate(said):
+        for i, sign in change.items():
+            where.setdefault(i, []).append((row, sign))
+    left, out = [d for _, d in said], dict.fromkeys(where, 0.0)
+    for _ in range(30):
+        for i, rows in where.items():
+            old = out[i]
+            out[i] = sum(sign * (left[row] + sign * old) for row, sign in rows) / (len(rows) + shy)
+            for row, sign in rows:
+                left[row] -= sign * (out[i] - old)
+    return out
 
 
 class Workers:
@@ -101,14 +127,27 @@ class Workers:
     def __init__(self, path: Path, loadout: str | None, level: int | None = None, n: int | None = None):
         n = n or min(os.cpu_count() or 1, 8)
 
-        def start(_):
+        def start(_=0):
             pob = Pob()
             info = pob.load(path)
-            return pob, look_at_the_cost(pob, pob.loadout(loadout, level) if loadout else info)
+            return pob, pob.loadout(loadout, level) if loadout else info
 
-        self.pool = ThreadPoolExecutor(n)
-        started = list(self.pool.map(start, range(n)))
-        self.pobs, self.info = [p for p, _ in started], started[0][1]
+        self.pool = ThreadPoolExecutor(n + 1)
+        self._tree = self.pool.submit(tp.load_tree)   # read while PoB opens the build
+        first, self.info = start()
+        helpers: list[Pob] = []
+        try:
+            helpers = [first.twin() for _ in range(n - 1)]
+            self.info = look_at_the_cost(first, self.info, helpers)
+            self.pobs = [first, *(first.twin() for _ in range(n - 1))]   # new ones, which look at that skill too
+        except PobError:                      # not on this system: open the build in each
+            others = self.pool.map(start, range(n - 1))
+            self.info = look_at_the_cost(first, self.info)
+            self.pobs = [first, *(p for p, info in others if look_at_the_cost(p, info))]
+        finally:
+            for p in helpers:
+                p.close()
+        self._casts: list[dict] | None = None
         self.free = SimpleQueue()
         for p in self.pobs:
             self.free.put(p)
@@ -130,13 +169,27 @@ class Workers:
         rows = m.get("skills") or {}
         return {**m, **{f"damage of {name}": hurts(rows.get(name)) for name in self.skills}}
 
+    def tree(self) -> dict[int, dict]:
+        """The passive tree's data, a fresh one each time."""
+        read, self._tree = self._tree, None
+        return read.result() if read else tp.load_tree()
+
+    def casts(self) -> list[dict]:
+        """What each skill costs on the tree as it was opened (Pob.costs), asked once."""
+        if self._casts is None:
+            self._casts = self.pobs[0].costs(self.pobs[1:])
+        return self._casts
+
+    def inert(self) -> list[dict]:
+        return self.pobs[0].inert(self.pobs[1:])["nodes"]
+
     def other_skills(self) -> dict[str, float]:
         """The skills PoB's Full DPS leaves out although the build links supports to them and they hit hard: {name: damage}."""
         pob = self.pobs[0]
         counted = {s["name"] for s in self.view["sources"]} | {self.info["context"]["main_skill"]}
         linked = {g["name"] for group in pob.describe()["groups"] if group["enabled"] and any(x.get("support") for x in group["gems"])
                   for g in group["gems"] if not g.get("support")}
-        names = [c["name"] for c in pob.costs() if not c["triggered"] and c["name"] in linked - counted]
+        names = [c["name"] for c in self.casts() if not c["triggered"] and c["name"] in linked - counted]
         main = self.info["context"]["main_skill"]
         pob.watch([*names, main])
         rows = pob.eval().get("skills") or {}
@@ -210,7 +263,7 @@ class Search:
         bolts: every bolt of a crossbow shot hits the same enemy. PoB counts one, so extra ones are valued here."""
         self.life_floor, self.bolts, self.life_goal, self.extra_mana = life_floor, 0.0, life_goal, extra_mana
         if bolts:
-            self.bolts = max((c["projectiles"] for c in workers.pobs[0].costs() if c["crossbow"]), default=0.0)
+            self.bolts = max((c["projectiles"] for c in workers.casts() if c["crossbow"]), default=0.0)
             if not self.bolts:
                 raise PobError("this loadout fires no crossbow bolts, so there are none to count")
         self.w, self.est, self.reach, self.ehp_weight, self.shortlist, self.say, self.log = workers, estimator, reach, ehp_weight, shortlist, say, log
@@ -224,7 +277,7 @@ class Search:
         self.also = dict(also or {})
         if unknown := set(also or {}) - set(ALSO):
             raise PobError(f"can't weigh {sorted(unknown)}; it can weigh {', '.join(ALSO)}")
-        self.nodes = tp.load_tree()
+        self.nodes = workers.tree()
         tp.seen_as(workers.info["context"]["class"], workers.info["context"].get("ascendancy"))
         self.graph = tp.main_graph(self.nodes, workers.alloc)
         self.cls = workers.info["context"]["class"]
@@ -277,7 +330,7 @@ class Search:
         self.graph = {i: near & room for i, near in self.graph.items() if i in room}
         self.travel_kind = {i for i in self.graph if tp.kind(self.nodes[i]) == "attribute"}
         self._groups = self._clusters()
-        casts = workers.pobs[0].costs()
+        casts = workers.casts()
         self.pressed = None                   # what is spent a second, when the main skill is triggered and shows no cost
         self.laid = mana_fix.laid(casts, self.base["mana_regen"] + self.base["mana_leech"], self.base["mana_unreserved"])
         if not self.base["mana_cost_ps"] and not self.base["life_cost_ps"]:
@@ -288,8 +341,10 @@ class Search:
         self.bare = self._joined(self.keep)
         self.end = math.inf                   # when growing and shrinking stop halfway: a half-done try is thrown away
         self.flat: set[int] = set()           # passives a wide look found to change nothing; later looks don't ask again
+        self.hints = self._idle_before()
         self.known: dict[int, list[float]] = {}   # what each passive adds, as last measured
         self.runners: list[frozenset[int]] = []    # good trees that lost, the best first
+        self.climbing = from_nothing          # whether the last step up was a big one
         self.liked: set[int] = set()          # the passives of the trees the last wide look found
         self.idle: set[int] = set()
         self.strict = 1                       # how hard a shortfall counts: lightly while looking around, hard at the end
@@ -338,7 +393,7 @@ class Search:
     def _quiet(self, seen: dict[int, dict], keep: list[str]) -> dict[int, str]:
         """Passives PoB shows no number for although they may do something: they are the reader's call, not the search's."""
         import build_check  # here because it imports this module's neighbours
-        text, out, self.inert = build_check.supplies(self.w.view), {}, self.w.pobs[0].inert()["nodes"]
+        text, out, self.inert = build_check.supplies(self.w.view), {}, self.w.inert()
         for n in self.inert:
             line = "; ".join(n["stats"] or [])
             word = build_check.QUIET.search(line)
@@ -609,6 +664,56 @@ class Search:
             now = self.scores([tree])[0]
         return tree
 
+    def _gem_steps(self, best: set[int], now: dict, alone: dict[int, dict], kinds: dict[int, list[float]]) -> dict[int, list[float]]:
+        """The part of a passive's effect that is only a gem starting or ceasing to work, as an attribute it needs is met or not any more.
+        Every passive with that attribute shows it, but a tree gets it once, so it may not add up. Read from passives that give nothing else."""
+        damage = [k for k in range(tree_rough.FIRST) if k != tree_rough.EHP]
+        crossed: dict[int, tuple] = {}
+        for i, m in alone.items():
+            for a in ATTRIBUTES:
+                short, was = m[a] < m["req_" + a], now[a] < now["req_" + a]
+                if short != was:
+                    crossed[i] = (a, was)
+        out, self.jumps, known = {}, {}, {}
+        for i, how in crossed.items():
+            if all(ONLY_ATTRIBUTES.fullmatch(line) for line in tp.stats(self.nodes[i])):
+                known.setdefault(how, [kinds[i][k] if k in damage else 0.0 for k in range(len(kinds[i]))])
+        for how, step in known.items():
+            self.jumps[how] = step[tree_rough.REST] / max(self.rest_now, tree_rough.LEAST)
+        for i, how in crossed.items():
+            if how in known:
+                out[i] = known[how]
+        return out
+
+    def _lines(self, i: int) -> str:
+        return "\n".join(sorted(tp.stats(self.nodes[i])))
+
+    def _hint_file(self) -> Path | None:
+        """Where the lines that do nothing for this main skill are noted, in the computer's own temporary folder. Only an order to ask in: PoB is
+        asked about all of them each time, so an old or lost note costs time and no result."""
+        folder = Path(tempfile.gettempdir()) / f"poe2-idle-passives-{getpass.getuser()}"
+        try:
+            folder.mkdir(mode=0o700, exist_ok=True)
+        except OSError:
+            return None
+        return folder / (hashlib.sha256(self.w.info["context"]["main_skill"].encode()).hexdigest()[:16] + ".json")
+
+    def _idle_before(self) -> set[str]:
+        try:
+            return set(json.loads(self._hint_file().read_text(encoding="utf-8")))
+        except (OSError, ValueError, AttributeError, TypeError):
+            return set()
+
+    def _remember_idle(self, lines: set[str]) -> None:
+        self.hints = lines
+        try:
+            place = self._hint_file()
+            new = place.with_suffix(f".{os.getpid()}")
+            new.write_text(json.dumps(sorted(lines)), encoding="utf-8")
+            new.replace(place)
+        except (OSError, AttributeError):
+            pass
+
     def _same(self, i: int, tree: set[int]) -> tuple:
         """What tells passives apart for PoB: their lines, whether they are taken, and with a radius jewel in the build which one it is."""
         return (i in tree, i in self.w.alloc and i in self.travel_kind and i, *((i,) if self.radius else sorted(tp.stats(self.nodes[i]))))
@@ -627,7 +732,11 @@ class Search:
         for i in asked:
             like.setdefault(self._same(i, best), i)
         one = list(like.values())
-        now, bare, *alone = self.measure([best, self.bare, *(best ^ {i} for i in one)])
+        # Those that did nothing the last time this skill was looked at are tried many at once: if all of them change nothing, none does.
+        idle = sorted((i for i in one if i not in best and tp.kind(self.nodes[i]) != "keystone" and self._lines(i) in self.hints), key=self._lines) if anew else []
+        packs, one = [idle[k:k + PACK] for k in range(0, len(idle), PACK)], [i for i in one if i not in set(idle)]
+        now, bare, *alone = self.measure([best, self.bare, *(best ^ {i} for i in one), *(best | set(p) for p in packs)])
+        alone, packed = alone[:len(one)], alone[len(one):]
         # The accuracy at which PoB's hit chance is 62.5%, from any tree that doesn't always hit.
         halves = sorted(m["accuracy"] * (125 / m["hit"] - 1) for m in (now, bare, *alone) if 5 < m["hit"] < 100 and m["accuracy"] > 0)
         half = halves[len(halves) // 2] if halves else 0.0
@@ -643,14 +752,28 @@ class Search:
                     float(m["chaos_res"]), float(m["spirit_unreserved"]), self.mana(m), opening, -self._bled(m), *(float(m[a] - m["req_" + a]) for a in ATTRIBUTES), *(m[k] / self.base[k] for k, _ in counted)]
 
         b, here = self.base, amounts(now)
+        while packs:
+            split = []
+            for p, m in zip(packs, packed):
+                if len(p) == 1 or amounts(m) == here:
+                    one += p
+                    alone += [m if len(p) == 1 else now] * len(p)
+                else:
+                    split += [p[k:k + max(1, len(p) // 4)] for k in range(0, len(p), max(1, len(p) // 4))]
+            packs, packed = split, self.measure([best | set(p) for p in split])
+        self.rest_now = here[tree_rough.REST]
         kinds = {i: [x - y for x, y in zip(amounts(m), here)] for i, m in zip(one, alone)}
         change = {i: kinds[like[self._same(i, best)]] for i in asked}
+        steps = self._gem_steps(best, now, dict(zip(one, alone)), kinds)
+        change = {i: [x - y for x, y in zip(c, steps[like[self._same(i, best)]])] if like[self._same(i, best)] in steps else c for i, c in change.items()}
         for i, c in change.items():          # what multiplies the "increased" lines gets a place of its own
             if c[tree_rough.REST] and here[tree_rough.REST] and not INCREASED.search("\n".join(tp.stats(self.nodes[i]))):
                 c = change[i] = [*c]
                 c[tree_rough.APARTLY], c[tree_rough.REST] = c[tree_rough.REST] / here[tree_rough.REST], 0.0
         if anew:
             self.flat |= {i for i, c in change.items() if i not in best and not any(c)}
+            if len(self.flat) > len(self.graph) / 4:
+                self._remember_idle({self._lines(i) for i in self.flat})
         self.known |= {i: [-x if i in best else x for x in c] for i, c in change.items()}
         effects = [list(self.known[i]) if i in self.known else [0.0] * len(here) for i in ids]
         fresh, places = [i for i in ids[1:] if i in self.travel_kind and i not in self.w.alloc], range(len(here) - 3 - len(counted), len(here) - len(counted))
@@ -666,16 +789,34 @@ class Search:
         if self.draft:
             limits[5:] = [(0.0, 3.0)] * 6
         limits += [(0.0, w) for _, w in counted]
+        for n, a in enumerate(ATTRIBUTES):    # a gem that is short of it now would work with more: that is worth its damage once, to the whole tree
+            jump = max((abs(self.jumps[a, up]) for up in (True, False) if (a, up) in self.jumps), default=0.0)
+            if jump and limits[len(limits) - 3 - len(counted) + n][0] < 0:
+                limits[len(limits) - 3 - len(counted) + n] = (0.0, min(3.0, 100 * jump / max(5.0, -(now[a] - now["req_" + a]))))
         life = [(self.life_floor, 3.0)] if self.life_floor > 0 else []
         goal, costs = self.life_wanted()
         life.append((goal / max(self.base["ehp"], 1), costs))
         model = tree_rough.Model([[at[j] for j in sorted(self.graph[i]) if j in at] for i in ids], effects, empty, limits, self.points, self.ehp_weight, [at[i] for i in self.keep],
                                  [at[i] for i in fresh], set(places), ATTRIBUTE_GAIN, [self.unseen.get(i, 0.0) for i in ids], life, half, range(len(here) - len(counted), len(here)))
         n, mine = len(self.w.pobs), {at[i] for i in best}
-        with metrics.step("rough search"):
-            found, tried = tree_rough.search(model, [(mine if j % 2 == 0 else set(), seed + j, HEATS[j % len(HEATS)]) for j in range(n)], seconds)
+        plain, trees, real, tried = model.extra, {}, {}, 0
+        lessons_left = 0 if self.climbing else LESSONS   # far from the top any better tree will do
+        for again in range(1 + lessons_left):
+            with metrics.step("rough search"):
+                found, more = tree_rough.search(model, [(mine if j % 2 == 0 else set(), seed + 10 * again + j, HEATS[j % len(HEATS)]) for j in range(n)], seconds)
+            tried += more
+            new = [t for t in {frozenset(t): 0 for _, t in found} if t != mine and t not in trees]
+            trees |= {t: s for s, t in ((s, frozenset(t)) for s, t in found) if t in set(new)}
+            if again == lessons_left or not new:
+                break
+            # PoB judges them, and where it disagrees with adding up, the passives those trees share pay for it in the next try.
+            model.extra = plain
+            real |= dict(zip(new, self.scores([{ids[i] for i in t} for t in new])))
+            offset = self._scored(best) - model.score(mine)
+            off = lessons([({i: 1 for i in t - mine} | {i: -1 for i in mine - t}, s - model.score(set(t)) - offset) for t, s in real.items()])
+            model.extra = [x + off.get(i, 0.0) for i, x in enumerate(plain)]
+        model.extra = plain
         metrics.count(rough_trees=tried)
-        trees = {frozenset(t): s for s, t in found if t != mine}
         self.model = model
         self.liked = {ids[x] for t in trees for x in t}
         self.say(f"{len(self.w.seen)} trees, wide look: {tried} rough trees, best {found[0][0] if found else 0:+.1f} by adding up, from {model.score(mine):+.1f}")
@@ -797,6 +938,7 @@ class Search:
             if got <= top + 0.05 or not self._whole(trial):
                 return False
             self.say(f"{time.time() - began:5.1f} s, {len(self.w.seen)} trees, {what}: {top:+.1f} to {got:+.1f}")
+            self.climbing = got - top > BIG_STEP
             best, top = trial, got
             progress.append([round(time.time() - began, 1), round(top, 2)])
             return True
@@ -820,6 +962,7 @@ class Search:
                         better(best, "attributes") if top_now > top + 0.05 else None
                 elif measured:           # a look on older numbers that finds nothing proves nothing
                     dry += 1
+                    self.climbing = False
             return won
 
         def hops() -> bool:
