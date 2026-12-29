@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Tests of clearing packs on made-up screens (pack_play.py) and of what a build's words stand for (pack_clear.py). No PoB needed."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import pack_clear as pc  # noqa: E402
+from pack_play import Burst, Monster, Skill, clear, clears, doomed  # noqa: E402
+
+HIT = {"seconds": 1.0, "hit": 100.0, "crit_hit": 100.0, "crit": 0.0}
+
+
+def row(n, gap=1.0, life=100.0):
+    return [Monster(1 + i * gap, 7.0, life, life, 0) for i in range(n)]
+
+
+def go(skill, bursts=(), monsters=None, seed=1):
+    return clear(skill, list(bursts), monsters or row(5), speed=5.0, high=14.0, seed=seed)
+
+
+class Play(unittest.TestCase):
+    def test_one_target_needs_a_use_each_and_an_area_one_for_all(self):
+        self.assertEqual(go(Skill(**HIT))["uses"], 5)
+        self.assertEqual(go(Skill(**HIT, radius=4.0, reach=6.0))["uses"], 1)
+
+    def test_poison_kills_after_you_are_done(self):
+        r = go(Skill(**{**HIT, "hit": 1.0}, radius=4.0, reach=6.0, poison=30.0, poison_chance=1.0, poison_s=5.0))
+        self.assertEqual((r["uses"], r["left"]), (1, 0))
+        self.assertAlmostEqual(r["seconds"] - r["busy"], 3.3 - 1, delta=0.15)   # 99 life at 30 a second; busy until the use is over
+        self.assertEqual(r["by"], {"poison": 5})
+
+    def test_regular_poison_spreads_and_necrotic_poison_does_not(self):
+        spread = Burst("Herald", "spread", 1.0, 1.8, most=5, needs="regular poison")
+        one = {**HIT, "hit": 1.0, "poison": 60.0, "poison_chance": 1.0, "poison_s": 8.0}
+        plain, regular, necrotic = go(Skill(**one)), go(Skill(**one), [spread]), go(Skill(**one, necrotic=True), [spread])
+        self.assertLess(regular["uses"], plain["uses"])
+        self.assertEqual(necrotic["uses"], plain["uses"])
+
+    def test_a_plague_burst_needs_poison_of_any_kind_and_grows_with_it(self):
+        burst = Burst("Plague", "plague", 1.0, 1.0, share=1.0, needs="poison", grows=1.0)
+        one = {**HIT, "hit": 1.0, "poison": 60.0, "poison_chance": 1.0, "poison_s": 8.0, "necrotic": True}
+        self.assertIn("Plague", go(Skill(**one), [burst])["by"])
+        self.assertNotIn("Plague", go(Skill(**HIT), [burst])["by"])
+
+    def test_an_explosion_that_needs_a_hit_is_not_set_off_by_poison(self):
+        boom = Burst("Boom", "explode", 1.0, 1.5, share=1.0, needs="hit")
+        self.assertEqual(go(Skill(**HIT), [boom])["uses"], 3)    # each kill takes the next one along, and what an explosion kills doesn't explode
+        self.assertEqual(go(Skill(**HIT), [Burst("Any", "explode", 1.0, 1.5, share=1.0)])["uses"], 1)    # one after another, the whole row
+        self.assertNotIn("Boom", go(Skill(**{**HIT, "hit": 1.0}, poison=60.0, poison_chance=1.0, poison_s=8.0), [boom])["by"])
+
+    def test_a_skill_that_has_to_poison_first_needs_one_more_use(self):
+        self.assertEqual(go(Skill(**HIT, radius=4.0, reach=6.0, first=1, poison_s=5.0))["uses"], 2)
+
+    def test_splash_hits_those_beside_the_target_and_poisons_them_first(self):
+        self.assertEqual(go(Skill(**HIT, splash=1.0))["uses"], 2)
+        serpent = {**HIT, "radius": 1.0, "reach": 6.0, "first": 1, "poison_s": 9.0}
+        near = lambda: row(5, 0.8)  # noqa: E731
+        self.assertLess(go(Skill(**serpent, splash=1.5), (), near())["uses"], go(Skill(**serpent), (), near())["uses"])
+
+    def test_a_limit_of_poisons_holds(self):
+        m = Monster(0, 0, 100, 100, 0, [[10, 9, True], [10, 9, True]])
+        self.assertTrue(doomed(m, 0, 0))
+        self.assertFalse(doomed(m, 0, 1))
+
+    def test_the_same_screens_for_every_skill(self):
+        field = {"packs": 2, "size": 5, "spread": 1.0, "magic": 0.0, "magic_life": 1.0, "life": 100.0, "wide": 24.0, "high": 14.0}
+        a, b = (clears(Skill(**HIT, radius=2.0), [], n=4, seed=1, speed=5.0, **field) for _ in range(2))
+        self.assertEqual(a, b)
+        self.assertEqual(a["left"], 0)
+
+
+class Words(unittest.TestCase):
+    def test_what_the_build_wears_is_found_by_its_words(self):
+        lines = ["Each Poison affecting enemies you kill is Spread to 5 enemies within 1.8 metres", "Enemies you kill have a 7% chance to explode, dealing a quarter of their maximum Life as Chaos damage"]
+        self.assertEqual({r["name"] for r in pc.bursts_of(lines)}, {"Herald of Plague", "Kulemak explosion"})
+        self.assertEqual([r["name"] for r in pc.bursts_of(lines, ["bursting plague"], ["Herald of Plague", "Kulemak explosion"])], ["Bursting Plague"])
+        with self.assertRaises(ValueError):
+            pc.bursts_of([], ["Nothing"])
+
+    def test_the_screen_follows_the_level(self):
+        self.assertEqual(pc.field_of(100)["area_level"], 80)
+        self.assertLess(pc.field_of(33)["life"], pc.field_of(80)["life"] / 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """How fast a build travels, in metres a second, read from its own Blink, dash and movement speed.
 
-  python tools/map_speed.py <build.xml> [--loadout "<name>"] [--stop 0.5]
+  python tools/map_speed.py <build.xml> [--loadout "<name>"] [--stop 0.5] [--skill "Spark"]
 
 It walks 8 km: Blink or Rending Dash, whichever is faster, running in the gaps. Travel Skills share their cooldown (keyword/travel-skills),
 so a build never gets both. The first number is travel alone the fastest way it has, dodge rolling included when it has no Blink: the
-one a "10 m/s build" is judged by. The next two run and use the travel skill, and stop for every pack, one each 20 m and each 40 m, for --stop seconds: time what the build
-does to a pack and give that. The final check (build_check.py) prints the first number for maps and endgame.
+one a "10 m/s build" is judged by. The next two run and use the travel skill, and stop for every pack, one each 20 m and each 40 m, for as long as
+tools/pack_clear.py says its main skill needs there (--skill for another, --stop for a time of your own). The final check (build_check.py) prints the first number for maps and endgame.
 
 From Path of Building: cooldown, cast time, movement speed and the metres of one Blink, a Gemling's quality bonus included.
 Not from it: running at 3.7 m/s before movement speed, Rending Dash's 9 m, and 0.09 s lost per skill, measured on Blink alone
@@ -112,28 +112,42 @@ def said(found: dict) -> str:
     return ", ".join([*ways, f"{'running' if not ways else 'running between'} at {RUN * found['move']:.1f} m/s"])
 
 
+def stop_of(pob, info: dict, skill: str = "") -> tuple[float, str]:
+    """(seconds you stand at a pack, how that is known): the presses pack_clear.py needs for one, walking left out."""
+    import pack_clear
+    try:
+        r = pack_clear.measure(pob, info, skill)
+    except ValueError:
+        return STOP, "a guess: PoB has no damage for the skill"
+    if r["left"] > 0.5:
+        return STOP, f"a guess: {r['skill']} alone doesn't clear the test screen"
+    return r["uses"] * r["use_s"] / r["packs"], f"{r['uses'] / r['packs']:.1f} uses of {r['skill']}, from tools/pack_clear.py on our own test screen"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build", type=Path)
     ap.add_argument("--loadout")
-    ap.add_argument("--stop", type=float, default=STOP, help="seconds spent on each pack (default 0.5, a guess)")
+    ap.add_argument("--stop", type=float, help="seconds spent on each pack. Left out: what tools/pack_clear.py works out for the main skill")
+    ap.add_argument("--skill", default="", help="the skill you clear with, for --stop")
     a = ap.parse_args()
     try:
         with Pob() as pob:
-            base = pob.load(a.build)["base"]
-            if a.loadout:
-                base = pob.loadout(a.loadout)["base"]
+            info = pob.load(a.build)
+            info = pob.loadout(a.loadout) if a.loadout else info
+            base = info["base"]
             found = travel(base, pob.costs(), pob.gem_text()["groups"])
             items = pob.describe()["items"]
+            stop, whence = (a.stop, "as you said") if a.stop is not None else stop_of(pob, info, a.skill)
     except (PobError, OSError) as e:
         print(e, file=sys.stderr)
         return 1
-    alone, near, far = speeds(found, a.stop)
+    alone, near, far = speeds(found, stop)
     best, how = fastest(found, items)
     print(f"{best:.1f} m/s travelling the fastest way it has (calculated, not timed in game): {how}")
     if best > alone:
         print(f"Without rolling: {alone:.1f} m/s, {said(found)}")
-    print(f"With {a.stop:g} s for each pack: {near:.1f} m/s with a pack every {PACKS[0]} m, {far:.1f} every {PACKS[1]} m")
+    print(f"With {stop:.2g} s for each pack ({whence}): {near:.1f} m/s with a pack every {PACKS[0]} m, {far:.1f} every {PACKS[1]} m")
     if best <= alone:
         print(f"Dodge rolling without a pause: {roll(base['move'], items):.1f} m/s (PoB's formula, not timed in game). Blink takes the roll away")
     print(f"Sprinting: {sprint(base['move']):.1f} m/s, until a skill is used; a hit builds up Heavy Stun (mechanics/map-speed, not timed in game)")

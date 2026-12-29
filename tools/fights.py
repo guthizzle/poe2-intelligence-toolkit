@@ -554,7 +554,7 @@ def main() -> int:
     q.add_argument("--drop", action="store_true", help="take the saved plan back")
     a = ap.parse_args()
     if a.do == "rows":
-        for t in ("fight_hit", "fight_trigger", "fight_echo", "fight_stage", "fight_line", "fight_setting"):
+        for t in ("fight_hit", "fight_trigger", "fight_echo", "fight_stage", "pack_burst", "pack_skill", "fight_line", "fight_setting"):
             print(f"{t}:")
             for r in fight_rows._table(t):
                 print("  " + "; ".join(f"{k} {v}" for k, v in r.items() if v not in (None, "")))

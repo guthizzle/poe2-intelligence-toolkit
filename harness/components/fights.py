@@ -97,11 +97,21 @@ def simulate_charges(build: str, loadout: str = "", cycle: str = "", count: list
     return Answer({"enough": fine, "a_round_takes_seconds": round(r["seconds"], 2), "report": [x for x in text.splitlines() if x.strip()]}, sources(file), [A_MODEL])
 
 
+def simulate_pack_clear(build: str, loadout: str = "", skill: str = "", add: list[str] | None = None, leave_out: list[str] | None = None) -> Answer:
+    import pack_clear
+
+    def work(pob, info, file, name):
+        return pack_clear.measure(pob, info, skill, add or (), leave_out or ()), file
+    r, file = played(build, loadout, work)
+    short = lambda v: round(v, 2) if isinstance(v, float) else {k: round(x, 2) for k, x in v.items()} if isinstance(v, dict) else v  # noqa: E731
+    return Answer({"compare_only": "the screen of packs is our estimate, the same for every build", **{k: short(v) for k, v in r.items()}}, sources(file), [A_MODEL])
+
+
 def get_fight_rules(skill: str = "") -> Answer:
     import fight_rows
     named = lambda r: skill.lower() in f"{r.get('name', '')} {r.get('gem', '')} {r.get('line', '')}".lower().replace("-", " ")  # noqa: E731
     keep = lambda t: [{k: v for k, v in r.items() if v not in (None, "")} for r in fight_rows._table(t) if not skill or named(r)]  # noqa: E731
-    found = {"hits_on_one_target": keep("fight_hit"), "triggers": keep("fight_trigger"), "echoes": keep("fight_echo"), "stages": keep("fight_stage"), "lines": keep("fight_line"), "assumptions": keep("fight_setting") if not skill else []}
+    found = {"hits_on_one_target": keep("fight_hit"), "triggers": keep("fight_trigger"), "echoes": keep("fight_echo"), "stages": keep("fight_stage"), "bursts": keep("pack_burst"), "lines": keep("fight_line"), "assumptions": keep("fight_setting") if not skill else []}
     if not any(found.values()):
         raise Problem("not_found", f"No rule names '{skill}': a simulation counts its hits as PoB does, once each.", retry=next_call("get_fight_rules"))
     return Answer(found, [RULES()], budget=16000)
@@ -151,6 +161,11 @@ TOOLS = [
     Tool("simulate_charges", "How many Power, Frenzy, Endurance and flask charges each use of a cycle finds on a boss, and whether every spender gets what it wants.",
          schema(["build"], build=BUILD, loadout=LOADOUT, cycle=CYCLE, count={"type": "array", "description": "sources to count although they wait for something the cycle doesn't show", "items": {"type": "string", "description": "name of the gem, item or passive"}}),
          simulate_charges, ({"build": EXAMPLE, "loadout": "Endgame (lvl 90)"},)),
+    Tool("simulate_pack_clear", "How fast a build clears a screen of packs with one skill: packs a second, uses, how many monsters die for each use, and what kills them. Counts area, poison that kills on its own, and what spreads or explodes on a kill (get_fight_rules lists them under bursts).",
+         schema(["build"], build=BUILD, loadout=LOADOUT, skill={"type": "string", "description": "the skill pressed. Leave out for the main skill"},
+                add={"type": "array", "description": "spreads or explosions to count although the build doesn't have them, such as \"Bursting Plague\"", "items": {"type": "string", "description": "its name"}},
+                leave_out={"type": "array", "description": "those of the build to leave out", "items": {"type": "string", "description": "its name"}}),
+         simulate_pack_clear, ({"build": EXAMPLE, "loadout": "Endgame (lvl 90)"},)),
     Tool("get_fight_rules", "What the simulations assume beside PoB: how often a skill hits one target, what sets off a triggered skill and how often, what echoes a Strike, which lines change Bleeding and Poison, each with its basis and source.",
          schema([], skill={"type": "string", "description": "part of a skill's or line's name. Leave out for everything"}), get_fight_rules, ({"skill": "haemocrystals"}, {})),
     Tool("get_fight_plan", "How a saved build is played on a boss: what is pressed over and over, mana PoB leaves out, and what builds up.", schema(["build"], build=BUILD), get_fight_plan, ({"build": EXAMPLE},)),

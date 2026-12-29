@@ -13,20 +13,21 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. Level 90+: one ring and Kalandra's Touch; `--two-rings`| No prices |
 | `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions` | Same rolls |
 | **Every search** (`aims.py`): `--keep "tree: Act 4"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest||
-| `tree_sets.py <build.xml>` | Map, boss passives||
+| `tree_sets.py <build.xml>` | Map, boss tree||
 | `map_speed.py <build.xml>` | Travel speed | Blink, Rending Dash |
+| `pack_clear.py` | Clearing packs | |
 | `owned.py list` | **Gear they own: free** | Sync: P-gear-page |
 | `characters.py list` | **Their character** | |
 | `upgrades.py <build.xml>` | Next upgrades; `--budget 20`; `--target`: a build | No keystones, radius jewels |
 | `spirit_setups.py <build.xml> --want "<aura>"` | What the Spirit fits, paid how | PoB only |
 | `try_out.py <build.xml> "gem: A > B" ...` | Ideas side by side; `--apply` keeps one | Whether supports work |
 | `blind_pick.py`; `situations.py` | **Final choice: trees, gear, builds**; standing still | Swaps |
-| `fights.py play <build.xml>` | **What PoB can't count**: triggers, bleed, echoes, hits a cast. No own script | A model |
+| `fights.py play <build.xml>` | **What PoB can't count**: triggers, bleed, echoes, hits a cast. | A model |
 | `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
 | `tree_weights.py optimise <build.xml>` | The best tree, from its own or `--from-nothing` (`--points`) | Whole clusters only. Keeps resistances, Spirit, gear needs, mana, 90% of life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--bolts`, `--on` |
 | `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`, `--points 13,26,...` | Same. `--free-res`: campaign |
 | `tree_weights.py supports <build.xml>` | Every support, every slot | One swap at a time. Judge the old one first |
-| `tree_path.py` (`reach`), `tree_picture.py` | Points; picture | Not worth |
+| `tree_path.py` (`reach`), `tree_picture.py` | Points; picture | |
 | `build_numbers.py why\|slots\|compare\|table\|trees <build.xml>` | A number's sources; what items add; your numbers; two trees | PoB only |
 | `build_settings.py`, `share_code.py` | Settings; unread lines; codes | `unread` skips gems |
 | `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | PoB only |

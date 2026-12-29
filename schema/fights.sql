@@ -139,6 +139,55 @@ INSERT INTO "fight_echo" VALUES
   ('Forged Mirage', NULL, NULL, 'Consuming Redblade-Forged causes a Forged Mirage to Echo the Strike', 'every use', 'RedbladeForgePlayer', 10, 0.6, 1, 0, NULL, 0.5, 1, 1, 1, 'game text',
    'Each Strike near the molten sphere consumes one Redblade-Forged, and a new one comes every 0.6 s', 'D-ascendancies', '1.0.0');
 
+-- What an enemy does to those around it when it dies. line: the words on the gem, passive or item (# is any number). does: explode (share of its maximum Life), plague (the
+-- poison damage it took, up to that share) spread (its poisons, to `most` enemies), or splash (not on a death: a Strike hits those around its target too). needs: poison, regular poison, or hit (the hit itself kills). radius_basis: estimate where the game names none.
+CREATE TABLE "pack_burst" (
+  "name" TEXT PRIMARY KEY,
+  "gem" TEXT REFERENCES "gem"("id"),
+  "line" TEXT NOT NULL,
+  "does" TEXT NOT NULL CHECK ("does" IN ('explode', 'plague', 'spread', 'splash')),
+  "needs" TEXT CHECK ("needs" IN ('poison', 'regular poison', 'hit')),
+  "chance" REAL NOT NULL,
+  "life_share" REAL,
+  "most" INTEGER,
+  "radius_m" REAL NOT NULL,
+  "area_more" REAL,
+  "radius_basis" TEXT NOT NULL CHECK ("radius_basis" IN ('game text', 'client', 'estimate')),
+  "why" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "game_version" TEXT NOT NULL
+);
+
+INSERT INTO "pack_burst" VALUES
+  ('Herald of Plague', 'herald-of-plague', 'Each Poison affecting enemies you kill is Spread to', 'spread', 'regular poison', 1, NULL, 5, 1.8, NULL, 'game text', 'Level 20 numbers. Necrotic Poison cannot be Spread [keyword/necrotic-poison]', 'gem/herald-of-plague', '1.0.1'),
+  ('Contagion', 'contagion', 'Spreads Poison to # enemies', 'spread', 'regular poison', 1, NULL, 5, 1.7, NULL, 'game text', 'As if every enemy that dies has Contagion on it. Necrotic Poison cannot be Spread', 'gem/contagion', '1.0.1'),
+  ('Bursting Plague', 'bursting-plague', 'Poison from Supported Skills also adds #% of Damage per Second to Enemy as Plague', 'plague', 'poison', 1, 0.2, NULL, 1.8, 1, 'client', 'Plague is the poison damage it took, up to 20% of its maximum Life, and the burst is up to twice as large in area (both PoB data). Necrotic Poison behaves like regular Poison but for its limit and spreading [keyword/necrotic-poison], so it counts; not tested in game', 'gem/bursting-plague', '1.0.1'),
+  ('Harbinger of Madness', 'harbinger-of-madness', 'Unstable Apparitions spawned from slain enemies deal #% of that enemy''s Life', 'explode', 'hit', 1, 0.08, NULL, 2, NULL, 'game text', 'Only kills with Melee Hits, not kills by poison; its own base damage is left out', 'gem/harbinger-of-madness', '1.0.1'),
+  ('Explosive Empowerment', NULL, 'Enemies you kill with Empowered Attacks have a #% chance to Explode', 'explode', 'hit', 0.1, 0.1, NULL, 2, NULL, 'estimate', 'As if every attack is Empowered', 'passive/explosive-empowerment', '1.0.1'),
+  ('Explosive Impact', NULL, 'Burning Enemies you kill have a #% chance to Explode', 'explode', NULL, 0.05, 0.1, NULL, 2, NULL, 'estimate', 'As if every enemy burns', 'passive/explosive-impact', '1.0.1'),
+  ('Rivers of Blood', NULL, 'Enemies you kill on Blood Ground have a #% chance to explode', 'explode', NULL, 0.1, 0.1, NULL, 2, NULL, 'estimate', 'As if every enemy stands on Blood Ground', 'passive/rivers-of-blood', '1.0.1'),
+  ('Cursed enemies explode', NULL, 'Cursed Enemies killed by you, or by Allies in your Presence, have a #% chance to explode', 'explode', NULL, 0.33, 0.25, NULL, 2, NULL, 'estimate', 'A Lich passive; as if every enemy is Cursed', 'D-ascendancies/lich', '1.0.1'),
+  ('Splash Damage', NULL, 'Strikes deal Splash Damage', 'splash', NULL, 1, NULL, NULL, 1.5, NULL, 'game text', 'One more Hit on each enemy around the one a Strike hits, taken as strong as the Strike and able to poison like it: the words say Hit, nobody tested the poison. Base radius, more area isn''t in it', 'keyword/splash-damage', '1.0.1'),
+  ('Kulemak explosion', NULL, 'Enemies you kill have a #% chance to explode, dealing a quarter of their maximum Life as Chaos', 'explode', NULL, 0.1, 0.25, NULL, 2, NULL, 'estimate', 'A desecrated modifier with 5% to 10%, taken at its best roll', 'PoB''s unique and desecrated modifier data', '1.0.1');
+
+-- How a skill clears apart from what PoB says. first: uses on an enemy without your poison that only poison it. reach_m: how far away it can be used. grows: more area for each kill.
+CREATE TABLE "pack_skill" (
+  "pob_id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "gem" TEXT NOT NULL REFERENCES "gem"("id"),
+  "first" INTEGER NOT NULL,
+  "reach_m" REAL NOT NULL,
+  "grows" REAL,
+  "grows_most" REAL,
+  "why" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "game_version" TEXT NOT NULL
+);
+
+INSERT INTO "pack_skill" VALUES
+  ('VipersBitePlayer', 'Viper''s Bite', 'vipers-bite', 1, 6.8, 0.05, 0.5, 'The serpent comes only to an enemy that is already heavily Poisoned: the first stab on a fresh one poisons it, taken as enough. Dash range is the client''s 68 units', 'gem/vipers-bite', '1.0.1'),
+  ('ViperStrikePlayer', 'Viper Strike', 'viper-strike', 0, 6.8, NULL, NULL, 'Dash range is the client''s 68 units', 'gem/viper-strike', '1.0.1');
+
 -- Buffs that gain stages through the fight; PoB counts the number of stages that its setting names, all the time. setting: that setting. grows: mana spent (a
 -- stage for each mana_share of maximum Mana spent) or time. every_s: the shortest time between two stages. most: where PoB's setting doesn't say more.
 CREATE TABLE "fight_stage" (
@@ -177,6 +226,18 @@ INSERT INTO "fight_setting" VALUES
   ('seed', 1, '', 'The same input always gives the same answer'),
   ('longest', 90, 's', 'A fight longer than this is called unwinnable'),
   ('search_length', 30, 's', 'A search judges the average over a fight of this length when no boss is given'),
+  ('pack_packs', 4, 'packs', 'Packs on one screen in a clearing test. Our estimate'),
+  ('pack_size', 10, 'monsters', 'Monsters in a pack. Our estimate; the same for every build, so builds compare'),
+  ('pack_spread', 1.4, 'm', 'How far a monster stands from the middle of its pack (one standard deviation). Our estimate'),
+  ('pack_magic', 0.3, 'of the monsters', 'Share of magic monsters. Our estimate'),
+  ('pack_magic_life', 2, 'times', 'Life of a magic monster against a normal one: not in the client tables, our estimate'),
+  ('pack_life_more', 1.3, 'times', 'More monster life in maps, as the strongest tier of that waystone modifier gives [endgame/waystone-modifiers]'),
+  ('pack_level', 80, 'area level', 'Maps are cleared at this level at most; before that at the level of the character'),
+  ('pack_screens', 24, 'screens', 'How many are cleared for an answer'),
+  ('screen_wide', 24, 'm', 'What one screen shows from left to right. Our estimate'),
+  ('screen_high', 14, 'm', 'What one screen shows from top to bottom. Our estimate'),
+  ('strike_reach', 2, 'm', 'How near you go for a melee skill without a dash of its own. Our estimate'),
+  ('far_reach', 12, 'm', 'How far a skill reaches that is no melee skill: half a screen. Our estimate'),
   ('shotgun_share', 0.5, 'of the projectiles', 'Our estimate where the game lets several hit one target and nobody measured how many: Molten Shower gave 3 of 6'),
   ('shortest_cooldown', 0.1, 's', 'No trigger goes off faster than this, however far its cooldown is cut'),
   ('drain_catches_at', 1, 's', 'When a mana draining aura catches you in the fight that tests it'),
