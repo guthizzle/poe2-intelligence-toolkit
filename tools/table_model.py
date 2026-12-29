@@ -26,7 +26,7 @@ import records  # noqa: E402
 
 NO_KEY = {   # "table.column" or "*.column" -> why it needs no key
     "gem.game_id": "the client's name for the gem itself",
-    "sale_count.source": "a page of the library, not a row", "fight_hit.source": "the same, or a ledger id", "fight_trigger.source": "the same, or a ledger id",
+    "fight_hit.source": "a page of the library, or a ledger id", "fight_trigger.source": "a page of the library, or a ledger id",
     "fight_line.source": "a page of the library, not a row",
     "trade_filter_option.id": "the trade site's word for the choice",
 }
