@@ -48,8 +48,45 @@ def facts(pob, info: dict, plan: dict | None = None) -> dict:
         if row["chance"] is None:
             found = [m for t in lines if (m := re.search(rf"([\d.]+)% chance to Trigger {re.escape(row['name'])}(?: per (\d+) (Strength|Dexterity|Intelligence))?", t, re.I))]
             chances[ident] = sum(float(m[1]) * (int(base[m[3][:3].lower()] // int(m[2])) if m[2] else 1) for m in found)
-    return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": alone["mana"], "lines": lines,
+    return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": alone["mana"], "lines": lines, "energy": pob.energy(),
             "changes": [{k: r[k] for k in ("does", "event", "chance", "age", "seconds", "text", "keeps_low", "keeps_likely", "keeps_high") if k in r} for r in said]}
+
+
+def fed(rows: list[dict], told: dict) -> list[dict]:
+    """The spells Energy sets off in this loadout (Spellslinger), each with what feeds it: {"id", "group", "by" (the Invocation), "gains": {skill you
+    cast: (Energy of one use, uses a second)}, "cost" (of one trigger of the whole Invocation, on average), "most"}."""
+    energy, out = told.get("energy") or {}, []
+    speeds = {(r["name"], r["id"]): one_use(r)[1] for r in rows if r["picked"] and not r["triggered"]}
+    for v in energy.get("invocations") or ():
+        gains = {c["name"]: (v["per_second"] * c["base_cast"] * c["share"], speeds[c["name"], c["id"]]) for c in energy["casts"] if speeds.get((c["name"], c["id"]))}
+        out += [{"id": s["id"], "name": s["name"], "group": v["group"], "by": v["name"], "gains": gains, "cost": v["cost"] * v["half"], "most": v["most"]} for s in v["spells"]]
+    return out
+
+
+def feeding(rows: list[dict], told: dict) -> dict:
+    """`told` with something to press where the main skill is itself set off by Energy and no plan says what you cast: the spell that gives the most Energy a second."""
+    mine = next((f for f in fed(rows, told) if f["name"] == told["main"]), None)
+    if told["plan"].get("cycle") or not mine or not mine["gains"]:
+        return told
+    best = max(mine["gains"], key=lambda s: mine["gains"][s][0] * mine["gains"][s][1])
+    return {**told, "plan": {**told["plan"], "cycle": best}, "own_feed": f"no plan is saved, and {told['main']} is set off by {mine['by']}, so you cast {best} all the time: of your spells it gives the most Energy"}
+
+
+def with_triggered_mana(steps: list[dict], rows: list[dict], told: dict) -> list[dict]:
+    """The steps, each with the mana of what its Energy sets off in its cost: a triggered spell pays its cost (mechanics/skill-costs)."""
+    out = [dict(s) for s in steps]
+    for f in fed(rows, told):
+        r = next((r for r in rows if r["picked"] and (r["group"], r["id"]) == (f["group"], f["id"])), None)
+        if not r or not r["mana"]:
+            continue
+        given = [f["gains"].get(s["skill"], (0.0, 0.0)) for s in steps]
+        got = sum(g * max(1, int(v * s["seconds"] + 0.25)) for (g, v), s in zip(given, steps))
+        length = sum(s["seconds"] for s in steps)
+        often = min(got / f["cost"], length / r["cooldown"] if r["cooldown"] else math.inf) if f["cost"] else 0.0
+        for s, (g, v) in zip(out, given):
+            if got:
+                s["cost"] += r["mana"] * often * g * max(1, int(v * s["seconds"] + 0.25)) / got
+    return out
 
 
 def echoing(rows: list[dict], told: dict) -> list[dict]:
@@ -60,8 +97,9 @@ def echoing(rows: list[dict], told: dict) -> list[dict]:
 
 def add_echoes(pob, info: dict, told: dict, rows: list[dict]) -> dict:
     """`told` with what repeats the Strikes of this build. "echoes": the rows of fight_echo the cycle sets off, with how many copies each
-    reading counts. Where one needs a press and nobody saved how the build is played, the plan gets the best of the simple cycles (own_cycle)."""
+    reading counts. Where Energy sets off the main skill, what you cast for it (feeding). Where an echo needs a press and nobody saved how the build is played, the plan gets the best of the simple cycles (own_cycle)."""
     import charge_budget
+    told = feeding(rows, told)
     have, found = {r["id"]: r for r in rows if r["picked"]}, echoing(rows, told)
     main = max((r for r in have.values() if r["name"] == told["main"]), key=lambda r: bool(r.get("main")), default=None)
     presses = told["plan"].get("cycle") or told["main"]
@@ -115,6 +153,8 @@ def leaves_out(rows: list[dict], told: dict) -> list[str]:
         linked = any(rule["linked"] in r["supports"] for r in counted) if rule["linked"] else any(r["id"] == ident and r["picked"] for r in rows)
         if linked and not any(r["id"] == ident for r in counted) and (rule["chance"] or told["chances"].get(ident)):
             out.append(rule["name"])
+    by_energy = {(f["group"], f["id"]): f for f in fed(rows, told)}
+    out += [f"that {by_energy[at]['by']} needs Energy for each {r['name']}, which goes off at its cooldown in it" for r in counted if (at := (r["group"], r["id"])) in by_energy]
     if any(c["does"] == "return" for c in told["changes"]) and any("poison" in r["ailments"] for r in counted):
         out.append("Poison that comes back as Necrotic Poison")
     return list(dict.fromkeys(out))
@@ -138,12 +178,13 @@ def in_play(rows: list[dict], told: dict) -> tuple[list[dict], list[str], list[s
     pressed = [s for s in skills if cycle and re.search(rf"(?:^|,)\s*{re.escape(s)}\s*(?:[*@=+,]|$)", cycle)] or [told["main"]]
     wanted = {w.strip().lower() for w in re.split(r"[;\n]", told["plan"].get("counts") or "") if w.strip()}
     named = {(r["name"], r["part"]) for r in fight_rows._table("fight_hit") if r["part"]}
+    by_energy = {(f["group"], f["id"]) for f in fed(rows, told)}
     any_counted = any(r.get("counted") for r in rows)
     out, seen, left = [], set(), []
     for r in sorted(rows, key=lambda r: (not r["picked"], not r.get("counted"), not r.get("main"))):
         hurts, me = r["plain"] > 0 or r["dot_dps"] > 0 or r["ailments"], (r["id"], r["part"], r["skill_part"])
         asked = f"{r['name']}: {r['part']}".lower() in wanted or r["name"].lower() in wanted
-        use = (r.get("counted") or r.get("main") and not any_counted or asked or r["id"] in triggers or cycle and r["name"] in pressed) if r["picked"] else (
+        use = (r.get("counted") or (r["group"], r["id"]) in by_energy or r.get("main") and not any_counted or asked or r["id"] in triggers or cycle and r["name"] in pressed) if r["picked"] else (
             asked or (r["id"], r["part"]) in named)
         if not hurts or me in seen and not r.get("counted"):
             continue
@@ -178,6 +219,7 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
         said.append("a Poison that runs out can come back as Necrotic Poison; low and likely: without what makes Poison deal its damage faster, high: with it")
     blows, triggers, waits = [], [], {r["id"] for r in rows if r["limit"] > 0}
     first = {r["name"]: one_use(max((x for x in rows if x["name"] == r["name"]), key=lambda x: (bool(x.get("main")), one_use(x)[1])))[1] for r in rows}   # uses a second of a skill whose parts hit at different rates
+    by_energy = {(f["group"], f["id"]): f for f in fed(everything, told)}
     for r, name in zip(rows, names):
         times, delay, again = 1.0, 0.0, 0.0
         for h in fight_rows.hits_on(r["id"], r["part"], r["supports"], {k for k in ("crossbow", "shotgun") if r[k] and r["projectiles"] > 1}):
@@ -200,6 +242,13 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
             wait = max(r["cooldown"] or rule["cooldown_s"], fight_rows.setting("shortest_cooldown"))
             triggers.append(Trigger(name, rule["event"], frozenset(), min(1.0, chance / 100), wait, max(r["stored"], rule["stored"]), rule["delay_s"], len(blows), r["mult"] * count))
             said.append(f"{name}: goes off on {_event(rule)} ({min(100, chance):g}%), every {wait:.2g} s with {max(r['stored'], rule['stored'])} stored ({rule['basis']}): {rule['why']} [{rule['source']}]")
+        elif r["triggered"] and (f := by_energy.get((r["group"], r["id"]))):
+            wait = max(r["cooldown"], next((x["cooldown"] for x in everything if x["group"] == r["group"] and x["name"] == f["by"]), 0.0))
+            gains = {s: g for s, g in f["gains"].items() if s in pressed}
+            triggers.append(Trigger(name, "energy", frozenset(), 1.0, wait, max(1, int(r["stored"])), 0.0, len(blows), r["mult"] * count, gains=gains, cost=f["cost"], most_energy=f["most"]))
+            told_gains = ", ".join(f"{g:.3g} from each {s}" for s, (g, _) in gains.items()) or "none, because nothing you press here gives any"
+            said.append(f"{name}: {f['by']} sets it off for {f['cost']:.3g} Energy, every {wait:.2g} s at most. Energy: {told_gains}. {f['by']} is pressed the moment it can, "
+                        "which costs no time here, and the triggered spell pays its mana [mechanics/meta-gems-energy, mechanics/skill-costs]")
         elif rule and rule["bleed_share"]:
             pass   # its balls deal a share of the bleed, below
         elif r["name"] in pressed and not r["minion"] and not r["triggered"]:
@@ -232,7 +281,7 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
         said.append(f"{rule['name']}: {rule['balls']} every {wait:.2g} s on {_event(rule)}, each {rule['bleed_share']:g}% of the bleed damage still to come after {rule['delay_s']:g} s; "
                     f"{rule['low']:.0%} to {rule['high']:.0%} of them hit, likely {rule['likely']:.0%} ({rule['basis']}): {rule['why']} [{rule['source']}]")
     for t in triggers:
-        if not t.by:
+        if not t.by and t.event != "energy":
             t.by = frozenset(n for n in names if n != t.name)
     if any(b.steady for b in blows):
         said.append("damage over time from the ground or the skill itself counts all the time, as in PoB")
@@ -279,7 +328,9 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
     told = {**told, "pressed": pressed, "poison_rate": m.get("poison_rate")}
     n, seed = n or int(fight_rows.setting("fights")), seed if seed is not None else int(fight_rows.setting("seed"))
     longest, plan = seconds or fight_rows.setting("longest"), told["plan"]
-    steps, said, pool, blood = cycle_of(rows, told), [], None, None
+    steps, said, pool, blood = with_triggered_mana(cycle_of(rows, told), rows, told), [], None, None
+    if told.get("own_feed"):
+        said.append(told["own_feed"])
     if steps:
         if any(s["cost"] for s in steps):
             pool = Pool(m["mana_unreserved"], m["mana_regen"] + m["mana_leech"] + (float(plan["extra_mana"]) if plan.get("extra_mana") else told["runs_itself"]), longest=longest)

@@ -104,6 +104,15 @@ class Play(unittest.TestCase):
         r = fp.fight([a, b, c], t, [(0, 1, "x")], seconds=20)
         self.assertLess(r["hits"]["b"], 3)      # the cooldown breaks a chain that is faster than it
 
+    def test_energy_pays_for_each_trigger_and_what_is_left_stays(self):
+        spell, bolt = Blow("Wall", None, 100.0), Blow("Bolt", "Bolt", 0.0, each=1, speed=1)
+        x = Trigger("Wall", "energy", frozenset(), 1.0, 0.2, blow=0, gains={"Bolt": (30.0, 1.0)}, cost=100.0, most_energy=500.0)
+        self.assertEqual(fp.fight([spell, bolt], [x], every(20, skill="Bolt"), seconds=20)["uses"]["Wall"], 6)      # 20 casts give 600
+        self.assertEqual(fp.fight([spell, bolt], [x], every(20, skill="Other"), seconds=20)["uses"]["Wall"], 0)
+        x = Trigger("Wall", "energy", frozenset(), 1.0, 4.0, blow=0, gains={"Bolt": (100.0, 1.0)}, cost=100.0, most_energy=200.0)
+        self.assertEqual(fp.fight([spell, bolt], [x], every(20, skill="Bolt"), seconds=20)["uses"]["Wall"], 5)      # at 1, 5, 9, 13, 17 s
+        self.assertEqual(fp.fight([spell, bolt], [x], every(2, skill="Bolt") + [(18.0, 1.0, "Other")], seconds=20)["uses"]["Wall"], 2)   # the second waits for the cooldown
+
     def test_crystals_read_the_bleed_that_is_left(self):
         bleed, hit = Blow("a", "x", 0, each=1, speed=1, ailments={"bleed": Ailment(100, 100, 1, 1, 10)}), Blow("h", "y", 0, each=1, speed=1)
         crystals = Trigger("c", "hit bleeding", frozenset({"h"}), 1, 0.5, 1, 1.5, share=0.08, balls=4, balls_aggravated=2)
@@ -188,6 +197,20 @@ class Compose(unittest.TestCase):
         self.assertAlmostEqual(r["cases"]["likely"]["hits_ps"]["Slam"], 0.75, delta=0.03)
         r = sim(part(held=True, speed=1.0, hits_ps=0.75), seconds=40, n=1, plan={"cycle": "Slam@1"})
         self.assertAlmostEqual(r["cases"]["likely"]["hits_ps"]["Slam"], 1, delta=0.03)
+
+    def test_a_spell_set_off_by_energy_is_as_often_as_what_you_cast_pays_for(self):
+        wall = part(name="Wall", strike=False, id="WallPlayer", group=1, triggered=True, speed=5.0, hits_ps=5.0, cooldown=0.2, stored=1, mana=10)
+        bolt = part(name="Bolt", strike=False, id="BoltPlayer", group=2, plain=1.0, crit_hit=1.0, counted=False, main=False, speed=2.0, hits_ps=2.0, mana=1)
+        energy = {"invocations": [{"id": "S", "name": "Slinger", "group": 1, "per_second": 40.0, "most": 500, "cost": 100.0, "half": 1.0, "spells": [{"id": "WallPlayer", "name": "Wall", "cost": 100}]}],
+                  "casts": [{"id": "BoltPlayer", "name": "Bolt", "base_cast": 0.5, "share": 1}]}
+        rows, rich = [wall, bolt], {**BASE, "mana_unreserved": 1e6}
+        know = fights.feeding(rows, told(main="Wall", energy=energy))
+        self.assertEqual(know["plan"]["cycle"], "Bolt")
+        r = fights.simulate(rows, know, rich, seconds=50, n=2)
+        self.assertAlmostEqual(r["cases"]["likely"]["uses_ps"]["Wall"], 0.4, delta=0.021)            # 20 Energy a cast, two casts a second, 100 a trigger
+        self.assertEqual([s["cost"] for s in fights.with_triggered_mana(fights.cycle_of(rows, know), rows, know)], [3.0])   # its own mana and a fifth of the wall's
+        self.assertTrue(any("Slinger needs Energy" in x for x in fights.leaves_out(rows, know)))
+        self.assertTrue(any("sets it off for 100 Energy" in x for x in r["assumed"]))
 
     def test_an_unknown_hit_rate_is_a_range(self):
         r = sim(part(shotgun=True, projectiles=6), seconds=20)
