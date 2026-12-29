@@ -74,7 +74,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `aims.py`: what every search must keep, never take and aim for, saved under a name
 - `tree_path.py`: how many points a tree change costs
 - `tree_picture.py`: draws a tree, or all stages of a build in one picture, each in its own colour
-- `try_out.py`: compares your own ideas side by side
+- `try_out.py`: compares your own ideas side by side, or makes one change (another base, a support) in every loadout
 - `mana_fix.py`: fixes a build that runs out of mana
 - `build_settings.py`: shows or changes a build's Path of Building settings
 
