@@ -8,8 +8,8 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 1. `python tools/craft.py best --bank <divines>`: saved routes this money carries through bad luck, best profit a day first. It counts the lower
    of what the plan promised and what its test made, and for a base without own sales what stays when the items sell for a third less.
    A "guess" (priced beyond anything listed) comes last. Older than 3 days: find them again. Agents: `get_crafts`.
-2. `python tools/craft.py find "<base>" --bank <divines>` for each base worth a look (about 100 seconds). It needs 12 saved listings of the base:
-   if they are missing, one booked search is the way (`price.md`). Bases to try: what top players wear (`python tools/top_gear.py items Gloves`, under a
+2. `python tools/craft.py find "<base>" --bank <divines>` for each base worth a look (2 minutes). It needs 12 saved listings of the base:
+   if they are missing, one booked search is the way (`price.md`). Bases to try: what top players wear (`python tools/top_gear.py items Gloves`, a
    second, with rolls and wearers), `wearers.py`, and what sells. Look players up on the web only when the date it
    prints is too old for the job, and log it.
    **You know the finished item** (what the best players wear, a dear listing)? Name it: `find "<base>" --want "<line it must have>" --any "<line>" --any
@@ -26,7 +26,7 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 
 | Tool | For | Can't |
 |---|---|---|
-| `python tools/craft.py` | All of the above | Look whether a half-finished start is still on sale. The odds of lines that only a rune opens (+2 projectile on gloves) are assumed: `craft_opener_weight` says from what. Catalyst quality counts only where it lifts +3 levels to +4. A run varies: two that differ by less than their error are equal. How fast it sells comes only from own sales; without them it counts one a day. `withdraw <id> --why` hides a wrong craft |
+| `python tools/craft.py` | All of the above | Look whether a half-finished start is still on sale. The odds of lines that only a rune opens (+2 projectile on gloves) are assumed: `craft_opener_weight` says from what. Catalyst quality counts only where it lifts +3 levels to +4. Two runs that differ by less than their error are equal. How fast it sells comes only from own sales; without them it counts one a day. `withdraw <id> --why` hides a wrong craft |
 | `python tools/money_route.py plan`, then `show`, `page` | What to craft at which amount of money, from nothing to a mirror | It only knows saved crafts: run `find` first. Hours for the campaign and for one item, and what farming brings an hour, are judgements. |
 | `python tools/craft.py by-hand "<base>" ...` | Saving a craft the finder can't work out yet | A wrong order gets through. You vouch for chances and prices: say where they come from in `--says`, and report the gap |
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether something can be made. `--clears`: what clears a missed reveal; `--lords`: what a lord omen offers | No odds or order |
@@ -43,7 +43,7 @@ The rules behind them are rows in `schema/craft.sql`: change a row there with it
 
 ## Save what you learned
 
-`find` and `tried` save by themselves and refresh the app (`python tools/craft_page.py`); that is all a craft job has to keep. How a material works, when the tables were wrong, is a changed row with its
+`find` and `tried` save by themselves and refresh the app (`python tools/craft_page.py`); that's all a craft job keeps. How a material works, when the tables were wrong, is a changed row with its
 page. Never write down what pays: the next run works it out from that day's prices.
 
 ## Rules for the answer
@@ -58,5 +58,5 @@ page. Never write down what pays: the next run works it out from that day's pric
 - Several crafts for the same buyers share them: spread over slots and methods (owner, 2026-12-26). One batch goes step by step together.
 - Prices are whole numbers of one currency, priced to sell within 4 to 8 hours (owner). Name an item by the name written on it and what it is.
 - Boots need movement speed. No Astrid's Creativity in a big weapon (owner, 2026-12-27).
-- Bought items cost gold (`crafting/gold-costs`): the finder counts it, so say it when a craft needs many.
+- Bought items cost gold (`crafting/gold-costs`): the finder counts it: say it when a craft needs many.
 - The finished item must pass `tools/affix_check.py`.
