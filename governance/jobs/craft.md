@@ -1,74 +1,40 @@
-# Craft jobs: what to make, odds, cost, profit
+# Craft jobs: what to make, how, and what to do after a miss
+
+A craft is worked out from the tables each time: the game's rules, modifier weights, saved listings, own sales, material prices. No list of
+crafts and no note is a source (decision 0047). Old recipes may explain a method; they never say what pays.
+
+## Workflow
+
+1. `python tools/craft.py best --bank <divines>`: saved routes this money carries through bad luck, best profit a day first. The bank is what the
+   account has now. Older than 3 days: find them again.
+2. `python tools/craft.py find "<base>" --bank <divines>` for each base worth a look (about 80 seconds). It needs 12 saved listings of the base:
+   if they are missing, one booked search is the way (`price.md`). Bases to try: `wearers.py`, `top_gear.py`, and what sells.
+3. `python tools/craft.py show <craft id>`: what to buy, each point the item can be at, what to do there, and what every number rests on.
+4. At every real result: `python tools/craft.py next <copied item>`. It says go on, change course or sell, from the item as it really is.
+5. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares.
 
 ## Tools, and what each can't do
 
 | Tool | For | Can't |
 |---|---|---|
-| `python tools/craft_profit.py list\|ev\|risk\|odds` | Known crafts: cost, chance, profit, risk of ruin | Only the crafts in `projects/profit-crafting/crafts.json` |
-| `python tools/craft_profit.py pace [<craft>] --bank <div>` | Every craft with known wearers, ranked by profit a day, with the largest batch to sell in two days | An estimate from ladder wearers and inferred sales. Own sales: `--own-sold`, `--own-days` |
-| `python tools/weapon_craft.py list\|show\|batch` | Weapon crafts simulated from the base up | Some sale prices come from too wide a search: check the row |
-| `python tools/tablet_craft.py list\|show\|risk\|strings` | Tablets: which to roll, stash search strings | Tablets only |
-| `python tools/craft_plan.py "<base>" --ilvl 81 --start magic --has "<mod>" --do "<step>" --want "<mod>"` | Any other recipe: chance, cost, and the price of buying the item instead | No desecration or corruption. Misses count as worth nothing unless `--worth "<mods> = <price>"` says what they sell for. An unknown weight gives "unknown" |
-| `python tools/craft_routes.py "<base>" --ilvl 82 --key "<mod>" --want "<mod>" --white <div> --magic <price> --fractured <price> --ask <price>` | The four standard routes side by side | No omens, essences or bones. `--weights-from` borrows odds when a base has none published: say so |
-| `python tools/top_gear.py lines "<base>"\|items <creator>\|rank` | What to make: lines most worn, creators' items, wearers per listing | Wearers aren't buyers; any roll counts. `plan`: new capture |
-| `python tools/craft_search.py routes\|better\|score\|check` | The planner's crafts from base to sale: profit after what own sales brought, better versions, known mistakes | Needs a walkthrough. No gold or number of buyers |
-| `python tools/craft_batches.py plan\|done\|sold\|show` | Real results beside the prediction, and the share of the ask that sales bring | Only what the seller reports. A listing gone is no sale |
-| `python tools/craft_doc.py build --out <folder>` | The owner's craft steps document and planner links, from the private `crafting/steps.json` | Doesn't judge a craft: see below |
-| `python tools/craft_sim.py check` | Walkthroughs for the app's simulator (`projects/craft-planner/README.md`) | No profit |
-| `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own counts | Few: give the range |
-| `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether a craft can be made at all: materials, item level, mods. `--clears`: what clears a missed reveal; `--lords`: sure lord omen results | No odds or order: "nothing known against it" is no proof |
-| `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Many weights are estimated or unknown; it says so |
-| `research/curated/crafting/INDEX.md` | What each orb, omen and bone does | Not prices |
+| `python tools/craft.py` | All of the above | Implicits that change how many lines fit (Dusk, Gemini) and the runes' price aren't counted. A run varies: two that differ by less than their error are equal |
+| `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether something can be made. `--clears`: what clears a missed reveal; `--lords`: what a lord omen offers | No odds or order |
+| `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Weights are community estimates; it says where they are missing |
+| `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own counts of reveals and rolls | Few: give the range |
+| `python tools/top_gear.py lines "<base>"\|items <creator>` | What players wear | Wearers aren't buyers |
 | `python tools/exchange_feed.py now "<item>"` | What currency really sold for | Never rares or uniques |
+| `python tools/craft_sim.py build` | New weights, prices or patch data for the finder and the app | Run it after each of those changes |
 
-## Rules
+The rules behind them are rows in `schema/craft.sql`: change a row there with its library page, then `python tools/craft_sim.py rules`.
 
-- Pick the method and its way out of a miss first: `crafting/crafting-methods`.
-- Prices come from the newest saved row, and the answer says when it was taken. Never type a price into a craft file: name
-  the price row. Rules for prices: `governance/jobs/price.md`.
-- Start with `craft_search.py routes`, then `better` for the craft you pick. Say which are unproven. A start's price is the list's "most"; "pays to" only breaks even (decision 0043).
-- Every other craft tool takes every result to sell at 0.675 of its ask, a judgement: say so with its profit, and the break-even share (`ev`).
-- Give the cost of a try, the chance, the expected profit and the chance of going broke together.
-- Count gold (`crafting/gold-costs`), as no tool does: a batch's total goes in its steps before the first purchase. Prefer few bought items (owner, 2026-12-24).
-- Pay for an Omen of Crystallisation only when the removed modifier could be on either side: with the new modifier's own side full,
-  only that side can lose one (`crafting/essences`, Steering; owner, 2026-12-24).
-- Fill the side you don't care about first (owner, 2026-12-25): with three suffixes on a staff, later Exalted Orbs and bones can only
-  add prefixes, so they need no Sinistral omen. Compare both.
-- Before calling a craft a loss, price its near misses with `--worth`: an item with two of three good mods still sells
-  (owner, 2026-12-24).
-- Before calling a slot unprofitable, cost its best-selling item with `craft_routes.py`, all routes (owner, 2026-12-23).
-- Rank crafts with `craft_profit.py pace`, never by profit a try. A niche base is fine when its profit holds up against how
-  few people buy it (owner, 2026-12-23), but no batch goes over the size `pace` gives.
-- An estimated weight, or a price with few listings, makes the result an estimate: say so.
-- A modifier must be in the base's pool, and the finished item must pass `tools/affix_check.py`.
+## Rules for the answer
 
-## The craft steps document
-
-Never edit it by hand (owner, 2026-12-26). Change `crafting/steps.json` in the private folder
-(`craft_doc.py template` prints an empty craft), then:
-
-1. `python tools/craft_doc.py build --out <private folder>/crafting/doc`. When it refuses, fix the list, not the document.
-2. Import each .docx over its own tab: upload it as an asset of the document, record it as a blob, make a new prose node from the
-   blob (`"as": "docx"`) and point the tab at that node. Then link each
-   craft's name in the first table to its heading, as the import loses those links.
-3. Save it as .docx or text and run `python tools/craft_doc.py check <copy>`: every link present.
-
-The craft planner page (`projects/craft-planner/README.md`) reads the same list, and step 1 makes its links. Read it again
-before you write it. It needs:
-
-- `"priced_at"`: the UTC time the sale prices were last read or it last sold.
-- `"outs"`: ways out at a step, `buy` and `sell`.
-- `"next"`, beside `"crafts"`: what to make now, in order: `{"id", "count", "since": <now, UTC>, "note"}`. Add a row when you send
-  the owner a craft, give it a new `since` to ask again, and take out what no longer holds.
-
-A craft that ends gets `"status": "old"` and a `"why"`; one that waits for a sale gets `"wait"` and a `"wait_for"`.
-
-## Save what you learned
-
-What the owner has made, still holds or sold: `python tools/my_listings.py show --crafts`. Read it before the next batch.
-Before a batch, save the prediction (`craft_batches.py plan`); when results come, `done` it.
-
-A new craft goes into `crafts.json` or `weapon-crafts.json` with its price rows, the item level and mods it needs (`made`)
-and who wears it (`worn`) or why nobody does (`not_worn`), a new price through `prices.py add`, how a
-currency works through the research pipeline, and a craft that turned out not to pay as a combo row
-(`python tools/ledger.py add combos`), so nobody works it out again.
+- Say what each number rests on, as `show` prints it. Without own sales of the base a craft is "unproven", never "a gamble" (owner, 2026-12-29).
+- Missing data doesn't stop a craft (owner, 2026-12-29): take the safe assumption the tables give, call it assumed, and prefer what players wear.
+- Every route shown has its ways out: what a miss is worth, and what it can become (owner, 2026-12-26). A route without them isn't finished.
+- Give the average, the middle try, how often it loses, what it spends and what 1 in 10 spends. Never the average alone.
+- Several crafts for the same buyers share them: spread over slots and methods (owner, 2026-12-26). One batch goes step by step together.
+- Prices are whole numbers of one currency, priced to sell within 4 to 8 hours (owner). Name an item by the name written on it and what it is.
+- Boots need movement speed. No Astrid's Creativity in a big weapon (owner, 2026-12-27).
+- Bought items cost gold (`crafting/gold-costs`): the finder counts it, so say it when a craft needs many.
+- The finished item must pass `tools/affix_check.py`.

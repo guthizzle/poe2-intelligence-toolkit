@@ -6,6 +6,7 @@
         essence give what its step says? Without a file: the shipped examples and crafting/guides.json in the private folder
   python tools/craft_sim.py recipes                       walkthroughs for every craft in crafting/steps.json that follows the usual
         weapon recipe, into crafting/guides.json; tools/craft_doc.py build does this too. Other recipes are written by hand there
+  python tools/craft_sim.py rules                         app/rules.js from the crafting tables (schema/craft.sql), after a change there
 
 The simulator (projects/craft-planner/app/sim.js) holds the rules and no data. The data is written to the private folder, because the
 weights are poe2db's, for personal use only: they never go into Git or into a page's own files. `python tools/get.py weights` loads
@@ -34,20 +35,38 @@ import reveals  # noqa: E402
 
 ROOT = modlib.ROOT
 EXAMPLES = ROOT / "projects/craft-planner/walkthroughs.json"
-KINDS = craft_rules.WEAPON | craft_rules.ARMOUR | craft_rules.JEWELLERY | {"Belt", "Quiver", "Jewel"}
-MARTIAL = craft_rules.WEAPON - {"Wand", "Staff", "Sceptre"}
-# A rune that opens an extra list of modifiers, and the name of that list on the pool pages [crafting/currency]
-OPENS = {"Uhtred's Sidereus": "chronomancy", "Kolr's Hunt": "marksman", "Katla's Gloom": "decay", "Vorana's Carnage": "berserking",
-         "Thrud's Might": "destruction", "Medved's Tending": "soul"}
-# Item types nobody has published weights for, and a type with much the same lines to borrow from in practice. Never shown as odds.
-LIKE = {"two-hand-swords": "two-hand-maces", "two-hand-axes": "two-hand-maces", "one-hand-swords": "one-hand-maces", "one-hand-axes": "one-hand-maces", "flails": "one-hand-maces",
-        "claws": "daggers-plain", "crossbows-cannon": "crossbows-plain", **{f"{s}-str-dex-int": f"{s}-str-dex" for s in ("body-armours", "boots", "gloves", "helmets")}}
+RULES = ROOT / "projects/craft-planner/app/rules.js"
 SOURCES = {"item": "roll", "desecrated": "abyss", "conquerors": "blood"}
 ORBS = ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Chaos Orb"]
 OTHERS = ["Orb of Alchemy", "Orb of Annulment", "Fracturing Orb", "Divine Orb", "Artificer's Orb", "Vaal Orb", "Orb of Chance"]
 OMENS = ["Whittling", "Light", "Abyssal Echoes", "the Sovereign", "the Liege", "the Blackblooded", "Chance", "Greater Exaltation", "Greater Annulment",
          *(f"{side} {what}" for side in ("Sinistral", "Dextral") for what in
            ("Erasure", "Alchemy", "Coronation", "Exaltation", "Annulment", "Crystallisation", "Necromancy"))]
+
+
+def table(query: str) -> list[tuple]:
+    return craft_rules.tables().execute(query).fetchall()
+
+
+def martial() -> set[str]:
+    return {c for c, in table("select class from craft_class where martial")}
+
+
+def rules() -> str:
+    """app/rules.js: what the crafting tables say, as the simulator's code reads it."""
+    fits, group = {}, lambda rows: {k: [v for a, v in rows if a == k] for k in dict.fromkeys(a for a, _ in rows)}
+    kinds = {c: {"kind": k, "martial": bool(m), "sockets": n} for c, k, m, n in table("select class, kind, martial, sockets from craft_class")}
+    of = group(table("select kind, class from craft_class"))
+    for name, what, value in table("select material, what, value from craft_material_fits where what != 'rarity'"):
+        fits.setdefault(name, []).extend(of[value] if what == "kind" else [value])
+    works = group(table("select material, value from craft_material_fits where what = 'rarity'"))
+    materials = {n: {"family": f, "least": least, **({"most": most} if most else {}), "rarity": works[n], **({"fits": fits[n]} if n in fits else {})}
+                 for n, f, least, most in table("select name, family, least_level, most_item_level from craft_material")}
+    omens = {n: {"changes": c, "side": s, "joins": bool(j), "lord": lord} for n, c, s, j, lord in table("select name, changes, side, joins, lord from craft_omen")}
+    lines = lambda d: "{\n" + ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in d.items()) + "\n}"  # noqa: E731
+    return ("// Made from the crafting tables in schema/craft.sql by python tools/craft_sim.py rules. Never edit it: change the tables.\n"
+            f"const CraftRules = {{ classes: {lines(kinds)},\nmaterials: {lines(materials)},\nomens: {lines(omens)} }};\n"
+            'if (typeof module !== "undefined") module.exports = CraftRules;\n')
 
 
 def rows_of(page: str, title: str) -> list[list[str]]:
@@ -63,8 +82,8 @@ def socketables() -> list[tuple[str, str, str]]:
 
 
 def fits(target: str, kind: str, class_name: str) -> bool:
-    return target == "All Equipment" and kind not in craft_rules.JEWELLERY | {"Belt", "Quiver", "Jewel"} or class_name in target.split(", ") \
-        or target == "Armour" and kind in craft_rules.ARMOUR or target == "Martial Weapon" and kind in MARTIAL \
+    return target == "All Equipment" and kind in craft_rules.classes("weapon") | craft_rules.classes("armour") or class_name in target.split(", ") \
+        or target == "Armour" and kind in craft_rules.classes("armour") or target == "Martial Weapon" and kind in martial() \
         or target == "Wand or Staff" and kind in {"Wand", "Staff"}
 
 
@@ -82,13 +101,13 @@ def pool_file(pool: str, kind: str, class_name: str, by_id: dict[str, dict], run
             out.append(row | ({"from": weight_from} if weight_from not in ("", "poe2db", "unknown") else {}) | ({"lords": lords} if lords else {}))
         return at[m["id"], src]
 
-    like = {(m["generation_type"], m["family"], m["ilvl"]): m["weight"] for m in modlib.load(LIKE[pool])} if pool in LIKE else {}
+    lent = {i: (w, near) for i, w, near in db.game().execute("select modifier_id, weight, from_pool from craft_weight where pool = ? and basis = 'borrowed'", (pool,))}
     for source, src in SOURCES.items():
         for m in modlib.load(pool, source):
-            if source == "item" and m["weight"] is None and (near := like.get((m["generation_type"], m["family"], m["ilvl"]))):
-                m["like"] = near
+            if source == "item" and m["id"] in lent:
+                m["like"] = lent[m["id"]][0]
             add(m, src, weight=m["weight"], weight_from=m["weight_source"] if source == "item" else "")
-    for tag in OPENS.values():
+    for tag, in table("select opens from craft_opener"):
         for r in rows_of(page, f"special: {tag} tag"):
             if (m := by_id.get(r[-1].strip("`"))) and m["generation_type"] in ("prefix", "suffix"):
                 add(m, tag, weight=int(r[5]) if r[5].isdigit() else None)
@@ -96,7 +115,7 @@ def pool_file(pool: str, kind: str, class_name: str, by_id: dict[str, dict], run
     for name, level, mod, *_ in rows_of(page, "essence"):
         if (m := by_id.get(mod.strip("`"))) and m["generation_type"] in ("prefix", "suffix"):
             essences.setdefault(name, []).append(add(m, "essence", int(level) if level.isdigit() else None))
-    return {"pool": pool, **({"like": LIKE[pool]} if like else {}), "kind": kind, "class": class_name, "mods": out, "essences": essences,
+    return {"pool": pool, **({"like": near[1]} if (near := next(iter(lent.values()), None)) else {}), "kind": kind, "class": class_name, "mods": out, "essences": essences,
             "runes": {name: text for name, target, text in runes if fits(target, kind, class_name)}}
 
 
@@ -112,12 +131,13 @@ def hits() -> dict[str, dict]:
 
 
 def usable() -> list[dict]:
-    return [b for b in db.rows(ROOT / "data/item-bases/bases.jsonl") if b["item_class"] in KINDS and b["release_state"] == "released" and b["mod_pool"]]
+    gone = {c for c, in table("select class from craft_class where not in_play")}   # the game's files list them, but nobody can get one
+    return [b for b in db.rows(ROOT / "data/item-bases/bases.jsonl") if b["item_class"] in craft_rules.classes() - gone and b["release_state"] == "released" and b["mod_pool"]]
 
 
 def material_names(pools: dict[str, dict]) -> set[str]:
     return {*ORBS, *OTHERS, *(f"{g} {o}" for g in ("Greater", "Perfect") for o in ORBS), *(f"Omen of {o}" for o in OMENS),
-            *(k.partition("/")[2] for k in craft_rules.MATERIALS), *(n for p in pools.values() for n in [*p["essences"], *p["runes"]])}
+            *(k.partition("/")[2] for k in craft_rules.materials()), *(n for p in pools.values() for n in [*p["essences"], *p["runes"]])}
 
 
 def costs(names: set[str]) -> dict:
@@ -142,8 +162,8 @@ def build(folder: Path) -> None:
     keep, hit = ("armour", "evasion", "energy_shield"), hits()
     index = {"made_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "game_version": game_version(),
              "weights": sum("weight" in m for m in rolls), "reveals": reveals.shares(), "rolls": len(rolls), "prices": costs(material_names(pools)), "examples": json.loads(EXAMPLES.read_text(encoding="utf-8")),
-             "opens": OPENS, "bases": [{"name": b["name"], "pool": b["mod_pool"], "kind": b["item_class"], "level": b["drop_level"], "implicits": [i["text"] for i in b["implicits"]],
-                                        **{k: b["properties"][k] for k in keep if b["properties"].get(k)}, **(hit.get(b["name"], {}) if b["item_class"] in MARTIAL else {})} for b in {b["name"]: b for b in bases}.values()]}
+             "opens": dict(table("select rune, opens from craft_opener")), "bases": [{"name": b["name"], "pool": b["mod_pool"], "kind": b["item_class"], "level": b["drop_level"], "implicits": [i["text"] for i in b["implicits"]],
+                                        **{k: b["properties"][k] for k in keep if b["properties"].get(k)}, **(hit.get(b["name"], {}) if b["item_class"] in martial() else {})} for b in {b["name"]: b for b in bases}.values()]}
     for name, data in [("index", index), *pools.items()]:
         (folder / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(pools)} item types, {len(index['bases'])} bases, {index['weights']} of {index['rolls']} rolls with a weight, {len(index['prices']['div'])} material prices: {folder}")
@@ -176,7 +196,7 @@ def problems(key: str, g: dict) -> list[str]:
             out.append(f"{said} has no title")
         name = s.get("use", "")
         if name:
-            page = "essences/" if "Essence" in name else "verisium/" if name.endswith(" Alloy") else next((k.partition("/")[0] + "/" for k in craft_rules.MATERIALS if k.partition("/")[2] == name), "")
+            page = "essences/" if "Essence" in name else "verisium/" if name.endswith(" Alloy") else next((k.partition("/")[0] + "/" for k in craft_rules.materials() if k.partition("/")[2] == name), "")
             if page:
                 bad = craft_rules.material(page + name, base, g.get("ilvl", 82))
                 out += [f"{said}: {bad}"] if bad else []
@@ -291,10 +311,15 @@ def main() -> int:
     c = sub.add_parser("check")
     c.add_argument("files", nargs="*", type=Path)
     sub.add_parser("recipes")
+    sub.add_parser("rules")
     a = p.parse_args()
     mine = paths.private("crafting", "guides.json")
     if a.cmd == "build":
         build(a.out or paths.private("crafting", "sim"))
+        return 0
+    if a.cmd == "rules":
+        RULES.write_text(rules(), encoding="utf-8", newline="\n")
+        print(f"the crafting tables are in {RULES.relative_to(ROOT)}")
         return 0
     if a.cmd == "check":
         bad = check(a.files or [EXAMPLES, mine])

@@ -291,10 +291,27 @@ def extras(con: sqlite3.Connection, ids: dict[str, dict[str, int]]) -> None:
             con.execute("insert into trade_filter values (?, ?, ?, ?, NULL)", (name, f["group"], f.get("text"), json.dumps(f.get("options"), ensure_ascii=False)))
 
 
+def weights(con: sqlite3.Connection) -> None:
+    """craft_weight: every ordinary modifier of every pool that is in play, with its weight and where that comes from."""
+    if not (DATA / "item-mods/mods.jsonl").exists():
+        return
+    import mods   # it reads this module
+    version = (con.execute("select game_version from source where name = 'repoe-poe2'").fetchone() or [None])[0]
+    lend = dict(con.execute("select pool, from_pool from craft_borrow"))
+    pools = [p for p, in con.execute("select distinct pool from item_base join craft_class on craft_class.class = item_base.class where pool is not null and in_play")]
+    loaded = {p: mods.load(p) for p in {*pools, *lend.values()}}
+    for pool in pools:
+        near = {(m["generation_type"], m["family"], m["ilvl"]): m["weight"] for m in loaded.get(lend.get(pool, ""), ())}
+        con.executemany("insert or ignore into craft_weight values (?, ?, ?, ?, ?, ?)", [
+            (pool, m["id"], m["weight"], "assumed" if "assumed" in m["weight_source"] or "equal" in m["weight_source"] else "community", None, version) if m["weight"] is not None else
+            (pool, m["id"], w, "borrowed", lend[pool], version) if (w := near.get((m["generation_type"], m["family"], m["ilvl"]))) else
+            (pool, m["id"], None, "none", None, version) for m in loaded[pool]])
+
+
 def source_files() -> dict[str, tuple[int, int]]:
     """Every file the game database is built from, with its size and time of change. This tool and the schema count too."""
     out = {}
-    for path in [DATA / f for f in (*SETS, *BESIDE)] + [DATA / f.partition("/")[0] / "_source.json" for f in SETS] + [SCHEMA / "game.sql", Path(__file__)]:
+    for path in [DATA / f for f in (*SETS, *BESIDE)] + [DATA / f.partition("/")[0] / "_source.json" for f in SETS] + [SCHEMA / "game.sql", SCHEMA / "craft.sql", Path(__file__)]:
         with contextlib.suppress(OSError):
             stats = [e.stat() for e in os.scandir(path)] if path.is_dir() else [path.stat()]
             out[path.relative_to(ROOT).as_posix()] = (sum(s.st_size for s in stats), max((s.st_mtime_ns for s in stats), default=0))
@@ -316,7 +333,8 @@ def build() -> Path:
         with contextlib.closing(sqlite3.connect(name, isolation_level=None)) as con:
             con.execute("pragma journal_mode = off")
             con.execute("pragma synchronous = off")
-            con.executescript((SCHEMA / "game.sql").read_text(encoding="utf-8"))
+            for name_ in ("game.sql", "craft.sql"):
+                con.executescript((SCHEMA / name_).read_text(encoding="utf-8"))
             con.execute("begin")
             ids: dict[str, dict[str, int]] = {}
             for s in SETS.values():
@@ -332,6 +350,7 @@ def build() -> Path:
             if (DATA / "ascendancies").is_dir():
                 ids["ascendancies"] = sources(con, DATA / "ascendancies")
             extras(con, ids)
+            weights(con)
             con.executemany("insert into built_from values (?, ?, ?)", [(f, *v) for f, v in was.items()])
             con.execute("commit")
         forget()

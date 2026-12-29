@@ -7,7 +7,6 @@ Each sub-project owns its folder layout. Start from [_template/](_template/READM
 | P-burst-meter | [burst-meter/](burst-meter/README.md) | active | Measures a hit and its poison from a screen recording of an enemy life bar (no DPS meter in PoE2). |
 | P-filter-base-tiers | [filter-base-tiers/](filter-base-tiers/README.md) | active | Tiers every gear base in the owner's Endgame FilterBlade filter from poe.ninja usage; writes a patched filter copy. |
 | P-test-lab | [test-lab/](test-lab/README.md) | active | In-game test protocols and ToS-safe capture (log, clipboard, OCR, frames) that Claude reads; the owner only plays the steps. |
-| P-profit-crafting | [profit-crafting/](profit-crafting/README.md) | active | Crafts that sell for more than they cost: priced recipes, odds and how fast items sell. |
 | P-my-listings | [my-listings/](my-listings/README.md) | active | A page that saves the owner's items for sale and crafts, with prices and costs, as they copy them in game with Ctrl+C. Agents read it with `tools/my_listings.py`. |
 | P-craft-planner | [craft-planner/](craft-planner/README.md) | active | A page with the owner's crafting to-do, shopping list, every recipe and their listings, filled from the private list of crafts and each check of their listings, with old prices flagged. Its craft simulator walks through a craft, practises it and records new ones. |
 | P-builds-page | [builds-page/](builds-page/README.md) | active | The owner's builds as a view of their app: find, compare and read a build, filled from the builds' own files and receipts. |

@@ -33,7 +33,7 @@ class EmptyCopy(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir)
         self.copy, self.data = self.dir / "copy", self.dir / "private"
         shutil.copytree(ROOT / "tools", self.copy / "tools", ignore=shutil.ignore_patterns("__pycache__", "tests"))
-        shutil.copytree(ROOT / "projects" / "profit-crafting", self.copy / "projects" / "profit-crafting")
+        shutil.copytree(ROOT / "schema", self.copy / "schema")
 
     def run_tool(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, str(self.copy / "tools" / args[0]), *args[1:]], capture_output=True, text=True,
@@ -47,8 +47,7 @@ class EmptyCopy(unittest.TestCase):
         return str(path)
 
     def test_every_price_tool_says_there_are_none(self):
-        for args in (["prices.py", "show", "orb"], ["prices.py", "age"], ["prices.py", "moves"], ["prices.py", "history", "orb"],
-                     ["weapon_craft.py", "list"], ["craft_profit.py", "list"]):
+        for args in (["prices.py", "show", "orb"], ["prices.py", "age"], ["prices.py", "moves"], ["prices.py", "history", "orb"]):
             done = self.run_tool(*args)
             self.assertEqual(done.returncode, 1, args)
             self.assertIn("no prices saved yet", done.stderr, args)

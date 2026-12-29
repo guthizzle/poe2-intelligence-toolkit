@@ -10,28 +10,24 @@ const values = t => [...String(t).matchAll(/-?\d+(?:\.\d+)?/g)].map(m => +m[0]);
 const ranges = t => [...String(t).matchAll(NUM)].map(m => m[1] != null ? [+m[1], +m[2]].sort((a, b) => a - b) : [+m[0], +m[0]]);
 const rolled = (t, rng) => t.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (_, a, b) => { const lo = +a, hi = +b, d = Math.max(...[a, b].map(x => (x.split(".")[1] || "").length)), f = 10 ** d; return String(Math.round(lo * f + Math.floor(rng() * (Math.round((hi - lo) * f) + 1))) / f); });
 
-const MARTIAL = new Set("Bow Claw Crossbow Dagger Flail Spear Talisman Warstaff".split(" ").concat("One Hand Axe,One Hand Mace,One Hand Sword,Two Hand Axe,Two Hand Mace,Two Hand Sword".split(",")));
-const WEAPON = new Set([...MARTIAL, "Wand", "Staff", "Sceptre"]), JEWELLERY = new Set(["Amulet", "Ring"]);
-const ARMOUR = new Set(["Body Armour", "Boots", "Gloves", "Helmet", "Focus", "Buckler", "CrestShield", "Targe", "TowerShield"]);
-const TWO = new Set(["Body Armour", "Staff", "Bow", "Crossbow", "Talisman", "Warstaff", "Two Hand Axe", "Two Hand Mace", "Two Hand Sword"]);
-const sockets = kind => JEWELLERY.has(kind) || ["Belt", "Quiver", "Jewel"].includes(kind) ? 0 : TWO.has(kind) ? 2 : 1;
+// What exists and what works with what comes from the crafting tables (schema/craft.sql), through rules.js. This file says how a use plays out.
+const RULES = typeof CraftRules !== "undefined" ? CraftRules : require("./rules.js"), CLASSES = Object.entries(RULES.classes), MATERIALS = Object.entries(RULES.materials), OMENS = Object.entries(RULES.omens);
+const classesOf = f => new Set(CLASSES.filter(([, c]) => f(c)).map(([k]) => k)), MARTIAL = classesOf(c => c.martial), WEAPON = classesOf(c => c.kind === "weapon"), JEWELLERY = classesOf(c => c.kind === "jewellery"), ARMOUR = classesOf(c => c.kind === "armour");
+const sockets = kind => RULES.classes[kind]?.sockets ?? 1;
 const room = item => item.rarity === "normal" ? 0 : item.rarity === "magic" ? 1 : item.kind === "Jewel" ? 2 : 3;
 const on = (item, side) => item.mods.filter(m => m.side === side);
 const open = (item, side) => on(item, side).length < room(item);
 
 // --- what each material is ---
-const FLOORS = { "Orb of Transmutation": [44, 70], "Orb of Augmentation": [44, 70], "Regal Orb": [35, 50], "Exalted Orb": [35, 50], "Chaos Orb": [35, 50] };
-const RARITY = { "Orb of Transmutation": ["normal"], "Orb of Augmentation": ["magic"], "Regal Orb": ["magic"], "Exalted Orb": ["rare"], "Chaos Orb": ["rare"], "Orb of Annulment": ["magic", "rare"], "Orb of Alchemy": ["normal", "magic"], "Fracturing Orb": ["rare"], "Divine Orb": ["magic", "rare"] };
-const pair = (what, more = []) => ["Omen of Sinistral " + what, "Omen of Dextral " + what, ...more];
-const WITH = { "Regal Orb": pair("Coronation"), "Exalted Orb": pair("Exaltation", ["Omen of Greater Exaltation"]), "Chaos Orb": pair("Erasure", ["Omen of Whittling"]), "Orb of Annulment": pair("Annulment", ["Omen of Greater Annulment", "Omen of Light"]),
-  "Orb of Alchemy": pair("Alchemy"), crafted: pair("Crystallisation"), bone: pair("Necromancy", ["Omen of the Sovereign", "Omen of the Liege", "Omen of the Blackblooded", "Omen of Abyssal Echoes"]) };
+const family = f => MATERIALS.filter(([, m]) => m.family === f), ofFamily = (f, get) => Object.fromEntries(family(f).map(([n, m]) => [n, get(m)]));
+const ORBS = MATERIALS.filter(([n, m]) => n === m.family), RARITY = Object.fromEntries(ORBS.map(([n, m]) => [n, m.rarity]));
+const FLOORS = Object.fromEntries(ORBS.filter(([n]) => RULES.materials["Greater " + n]).map(([n]) => [n, [RULES.materials["Greater " + n].least, RULES.materials["Perfect " + n].least]]));
+const WITH = {}; for (const [n, o] of OMENS) (WITH[o.changes] ||= []).push(n);
 const RARE = new Map([["Orb of Transmutation", "magic"], ["Regal Orb", "rare"], ["Orb of Alchemy", "rare"]]); // the rarity an orb gives before its line lands
-const TOGETHER = new Set(["Omen of Greater Exaltation", "Omen of Greater Annulment", "Omen of Abyssal Echoes"]); // these may join one omen that chooses a side
-const LORDS = { "Omen of the Sovereign": "ulaman", "Omen of the Liege": "amanamu", "Omen of the Blackblooded": "kurgal" };
-const FORGE = { "Crimson Iron": [WEAPON, 0], "Sanguine Iron": [WEAPON, 35], "Sovereign Iron": [WEAPON, 50], "Scarlet Hide": [ARMOUR, 0], "Incurable Hide": [ARMOUR, 35], "Undying Hide": [ARMOUR, 50], "Vermilion Gold": [JEWELLERY, 0], "Auric Gold": [JEWELLERY, 35], "Eternal Gold": [JEWELLERY, 50] };
-const BLOOD = { "Bloodvial of Komaki": WEAPON, "Bloodvial of Eldra": ARMOUR, "Bloodvial of Rithva": JEWELLERY, "Bloodvial of Sevira": new Set(["Amulet", "Belt"]) };
-const PARTS = { Jawbone: k => WEAPON.has(k) || k === "Quiver", Rib: k => ARMOUR.has(k), Collarbone: k => JEWELLERY.has(k) || k === "Belt" };
-const forgeFits = (name, kind) => FORGE[name][0].has(kind) || (kind === "Quiver" && FORGE[name][0] === WEAPON) || (kind === "Belt" && FORGE[name][0] === ARMOUR);
+const TOGETHER = new Set(OMENS.filter(([, o]) => o.joins && !o.lord).map(([n]) => n)); // these may join one omen that chooses a side
+const LORDS = Object.fromEntries(OMENS.filter(([, o]) => o.lord).map(([n, o]) => [n, o.lord]));
+const FORGE = ofFamily("forge", m => [new Set(m.fits), m.least]), BLOOD = ofFamily("blood", m => new Set(m.fits)), PARTS = Object.fromEntries(family("bone").map(([n, m]) => [n.split(" ").at(-1), k => m.fits.includes(k)]));
+const forgeFits = (name, kind) => FORGE[name][0].has(kind);
 const REPLACES = /^Perfect Essence|Alloy$|Essence of (the )?(Hysteria|Delirium|Horror|Insanity|Abyss|Breach)$/;
 
 function kindOf(name, P) {
@@ -40,7 +36,7 @@ function kindOf(name, P) {
   if (FORGE[name]) return { type: "forge", floor: FORGE[name][1] };
   if (BLOOD[name]) return { type: "blood" };
   const bone = /^(Gnawed|Preserved|Ancient) (Jawbone|Rib|Collarbone)$/.exec(name);
-  if (bone) return { type: "bone", size: bone[1], part: bone[2], floor: bone[1] === "Ancient" ? 40 : 0 };
+  if (bone) return { type: "bone", size: bone[1], part: bone[2], floor: RULES.materials[name].least };
   if (P?.essences[name]) return { type: "crafted", replaces: REPLACES.test(name) };
   if (/Essence|Alloy$/.test(name)) return { type: "crafted", none: true };
   if (name === "Artificer's Orb") return { type: "socket" };
@@ -120,9 +116,9 @@ function why(P, item, act) {
     if (stuck) return "A line of the same kind is already there, and this can’t replace it.";
     if (!k.replaces) return ""; if (replaceable(item, news, side).length) return "";
     return crafts(item) >= limit(item) ? "It already has its one crafted line, and this can’t replace that one here. Astrid’s Creativity allows a second." : "Nothing it could replace makes room for the new line."; }
-  if (k.type === "bone") { if (!PARTS[k.part](item.kind)) return `A ${k.part.toLowerCase()} doesn’t work on this kind of item.`; if (k.size === "Gnawed" && item.ilvl > 64) return "A Gnawed bone stops at item level 64.";
+  if (k.type === "bone") { if (!PARTS[k.part](item.kind)) return `A ${k.part.toLowerCase()} doesn’t work on this kind of item.`; if (item.ilvl > (RULES.materials[act.use].most || 100)) return "A Gnawed bone stops at item level 64.";
     if (item.mods.some(m => m.made === "abyss")) return "It already has a bone’s line. Clear that one first."; const spot = bonePlaces(item, side); return spot.length ? "" : "There is no place for the bone’s line."; }
-  if (k.type === "forge" || k.type === "blood") { if (k.type === "forge" ? !forgeFits(act.use, item.kind) : !BLOOD[act.use].has(item.kind)) return `${a} doesn’t work on this kind of item.`; if (k.floor === 0 && item.ilvl > 64) return `${a} stops at item level 64.`;
+  if (k.type === "forge" || k.type === "blood") { if (k.type === "forge" ? !forgeFits(act.use, item.kind) : !BLOOD[act.use].has(item.kind)) return `${a} doesn’t work on this kind of item.`; if (item.ilvl > (RULES.materials[act.use].most || 100)) return `${a} stops at item level 64.`;
     if (k.type === "forge" && item.mods.some(m => m.locked)) return "An item with a fractured line can’t be marked."; const marks = (act.marks || []).map(i => item.mods[i]).filter(Boolean);
     if (!marks.length && (act.hold || !item.mods.some(pending))) return "Tap the lines you want to mark first."; if (k.type === "blood" && (marks.length > 1 || marks[0].side !== "suffix")) return "A Bloodvial marks one suffix."; if (marks.some(m => m.locked)) return "A fractured line can’t be marked."; }
   return ""; }

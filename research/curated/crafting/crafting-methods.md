@@ -1,7 +1,7 @@
 ---
 id: crafting/crafting-methods
-title: Crafting methods: which one to use, and what to do with a miss
-summary: Which 1.0 method fits the item, and the way out of a miss: bone loops, sure lord omens, marks, ladders, low-level gear.
+title: Crafting methods: how they work, and what each does after a miss
+summary: How 1.0 methods work, and after a miss: bone loops, sure lord omens, marks, ladders, low-level gear. No profits.
 domain: crafting
 game_version: 1.0.1
 confidence: likely
@@ -13,7 +13,7 @@ reviewed: pending
 
 ## In short
 
-Pick the method by what is already on the item, then plan the way out of each miss before buying anything. Two lookups do the
+This page explains methods; which one pays on an item is worked out by `python tools/craft.py find "<base>"`, never read from here. Two lookups do the
 item-specific part: `python tools/craft_rules.py "<base>" --clears --locked "<mod>"` (what clears a missed reveal, with prices) and
 `--lords` (what each lord omen is sure to offer). "Shown" = done on screen in a 1.0 video. [S-0604]
 
@@ -79,7 +79,7 @@ Several mace and dagger modifiers carry two lords' tags; `--lords` lists both. A
 - **Catalyst by its type's other members**: one whose type holds only good modifiers. With a Perfect Exalt fire resistance has a higher floor
   than cold. [S-0604]
 - **Four routes to compare on every item**: Chaos then fracture then Chaos; Perfect Transmute and Augment then craft; buy the fracture; Chaos
-  alone (`craft_routes.py`).
+  alone (`craft.py find` weighs them).
 
 ## 6. Low-level gear (item level 35 or less)
 

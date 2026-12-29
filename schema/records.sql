@@ -908,3 +908,132 @@ CREATE TABLE "meta_top" (
 );
 CREATE INDEX "meta_top_search_id" ON "meta_top" ("search_id" COLLATE NOCASE);
 CREATE INDEX "meta_top_save" ON "meta_top" ("save", "line");
+
+-- Craft routes the route finder worked out (tools/craft.py), one row per run. `craft` is the lasting id: the same start on the same base keeps it, so a page can ask
+-- for the newest run. Every number is a calculation from prices of that moment; craft_basis says what each rests on, craft_try what really happened.
+CREATE TABLE "craft_run" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "craft" TEXT,
+  "at" TEXT,
+  "name" TEXT,
+  "base" TEXT,
+  "pool" TEXT,
+  "item_level" INTEGER,
+  "account" TEXT,
+  "bank" REAL,
+  "start" TEXT,
+  "start_rarity" TEXT,
+  "start_cost" REAL,
+  "start_most" REAL,
+  "start_listed" INTEGER,
+  "start_seen" TEXT,
+  "tries" INTEGER,
+  "profit" REAL,
+  "error" REAL,
+  "typical" REAL,
+  "loses" REAL,
+  "promised" REAL,
+  "spent" REAL,
+  "spent_bad" REAL,
+  "spent_worst" REAL,
+  "lost_bad" REAL,
+  "brings" REAL,
+  "uses" REAL,
+  "proof" TEXT,
+  "backed" REAL,
+  "buyers_pool" TEXT,
+  "buyers_day" REAL,
+  "sells_day" REAL,
+  "profit_day" REAL,
+  "priced_at" TEXT,
+  "game_version" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "craft_run_craft" ON "craft_run" ("craft", "at");
+
+-- The places of a run's plan: what the item is like there, what to do, what it is worth. role: go on, sell (for more than was paid) or salvage (for less).
+CREATE TABLE "craft_place" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "run" TEXT,
+  "n" INTEGER,
+  "looks" TEXT,
+  "role" TEXT,
+  "use" TEXT,
+  "marks" TEXT,
+  "cost" REAL,
+  "met" REAL,
+  "worth" REAL,
+  "sells" REAL,
+  "why" TEXT
+);
+CREATE INDEX "craft_place_run" ON "craft_place" ("run", "n");
+
+-- The omens to have active at a place.
+CREATE TABLE "craft_place_omen" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "run" TEXT,
+  "n" INTEGER,
+  "omen" TEXT
+);
+
+-- An example item at a place, line by line. good: what the line is counted as, empty for one that adds nothing.
+CREATE TABLE "craft_place_line" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "run" TEXT,
+  "n" INTEGER,
+  "at_line" INTEGER,
+  "text" TEXT,
+  "side" TEXT,
+  "made" TEXT,
+  "locked" INTEGER,
+  "good" TEXT
+);
+
+-- Where a place leads, and how often. to_n is empty when the place is met too rarely to be written down.
+CREATE TABLE "craft_lead" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "run" TEXT,
+  "n" INTEGER,
+  "to_n" INTEGER,
+  "chance" REAL
+);
+
+-- What a run rests on. basis: sales (own sales), market (saved listings, exchange), community (estimated weights), counted (own rolls or reveals), assumed (our judgement).
+-- ref: the table and rows it comes from.
+CREATE TABLE "craft_basis" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "run" TEXT,
+  "what" TEXT,
+  "basis" TEXT,
+  "says" TEXT,
+  "ref" TEXT,
+  "seen" TEXT
+);
+
+-- Real tries at a craft, as the owner reported them or the recorder saw them. Its currency uses are the rows of craft_roll with this id as attempt_id, its sale the row
+-- of own_sale with item_id.
+CREATE TABLE "craft_try" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "craft" TEXT,
+  "run" TEXT,
+  "at" TEXT,
+  "account" TEXT,
+  "spent" REAL,
+  "ended" TEXT,
+  "brought" REAL,
+  "item_id" TEXT,
+  "item" TEXT,
+  "note" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);

@@ -2,7 +2,8 @@
 id: "0045"
 title: A craft job also tries a route that isn't on the list
 summary: Each craft job tests one new route, and no route is recommended before a retest on fresh rolls.
-status: proposed
+status: superseded
+superseded_by: "0047"
 date: 2026-12-29
 ---
 

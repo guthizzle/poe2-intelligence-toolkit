@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests of the tools that approve builds and prices, on made-up examples only: each good one passes, each bad one is refused.
 
-Legality (obtainable.py), supports (support_check.py), saved prices (prices.py) and craft profit (craft_profit.py). Item
+Legality (obtainable.py), supports (support_check.py) and saved prices (prices.py). Item
 legality as a whole is in test_affix_check.py and craft odds are in test_craft_odds.py. Needs no game data and no prices.
 
   python tools/tests/test_approvals.py
@@ -18,7 +18,6 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-import craft_profit  # noqa: E402
 import gear_search  # noqa: E402
 import mana_fix  # noqa: E402
 import obtainable as ob  # noqa: E402
@@ -333,35 +332,6 @@ class SavedPrices(unittest.TestCase):
         book = prices.Book(prices.when("2026-01-02T04:00"))
         book.price("made-up bow")
         return book.stamp()
-
-
-class CraftProfit(unittest.TestCase):
-    def crafts(self, **change):
-        craft = {"id": "bow", "name": "Made-up bow", "not_worn": "made up", "costs": [{"item": "base", "price": "base", "n": 2, "basis": "measured"}],
-                 "outcomes": [{"name": "hit", "p": 0.25, "p_basis": "sourced", "price": "good bow", "price_basis": "measured"},
-                              {"name": "miss", "p": 0.75, "p_basis": "sourced", "price": "bad bow", "price_basis": "estimated"}], **change}
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "crafts.json"
-            path.write_text(json.dumps({"crafts": [craft], "tablet_shared": {"prices": {}}}), encoding="utf-8")
-            book = mock.Mock(ref=lambda x: {"base": 1.0, "good bow": 20.0, "bad bow": 0.0}[x["price"]])
-            with mock.patch.object(craft_profit, "CRAFTS", path):
-                return craft_profit.load(book)
-
-    def test_cost_value_and_chance(self):
-        craft, = self.crafts()["crafts"]
-        self.assertEqual((craft_profit.cost(craft), craft_profit.value(craft, 0.9), craft_profit.hit_chance(craft)), (2.0, 4.5, 0.25))
-
-    def test_chances_must_add_up(self):
-        with self.assertRaisesRegex(SystemExit, "add up to 0.5"):
-            self.crafts(outcomes=[{"name": "hit", "p": 0.5, "p_basis": "sourced", "price": "good bow", "price_basis": "measured"}])
-
-    def test_every_number_says_how_it_is_known(self):
-        with self.assertRaisesRegex(SystemExit, "unknown basis 'felt right'"):
-            self.crafts(costs=[{"item": "base", "price": "base", "basis": "felt right"}])
-
-    def test_a_craft_with_a_missing_price_is_left_out_and_named(self):
-        data = self.crafts(costs=[{"item": "base", "price": "no such base", "basis": "measured"}])
-        self.assertEqual((data["crafts"], data["missing"]), ([], [("bow", "no such base")]))
 
 
 if __name__ == "__main__":

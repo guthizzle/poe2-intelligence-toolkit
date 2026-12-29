@@ -1,0 +1,315 @@
+-- What crafting is made of: which items can be crafted, what every material and omen does, and which modifier weights are known.
+-- Part of db/game.sqlite (tools/db.py). These rows are the source: change them here, with the library page that shows it, and nowhere else.
+-- projects/craft-planner/app/rules.js is made from them (python tools/craft_sim.py rules), so the app, the simulator and the route finder read the same rules.
+-- Essences, alloys and runes have tables of their own in schema/game.sql: what they add comes from the game's files.
+
+-- Every item class that can carry modifiers. in_play 0: the game's files have it, but nobody can get one, so it is no gap in any data.
+CREATE TABLE "craft_class" (
+  "class" TEXT PRIMARY KEY,
+  "kind" TEXT NOT NULL,
+  "martial" INTEGER NOT NULL,
+  "sockets" INTEGER NOT NULL,
+  "in_play" INTEGER NOT NULL,
+  "evidence" TEXT
+);
+
+INSERT INTO "craft_class" VALUES
+  ('Bow', 'weapon', 1, 2, 1, NULL),
+  ('Claw', 'weapon', 1, 1, 0, 'The game''s files list 13 bases as released, but no saved listing and no ladder character has one (1.0.1, 2026-12-29); the owner confirms they don''t exist'),
+  ('Crossbow', 'weapon', 1, 2, 1, NULL),
+  ('Dagger', 'weapon', 1, 1, 1, NULL),
+  ('Flail', 'weapon', 1, 1, 0, 'The game''s files list 21 bases as released, but no saved listing and no ladder character has one (1.0.1, 2026-12-29); the owner confirms they don''t exist'),
+  ('Spear', 'weapon', 1, 1, 1, NULL),
+  ('Talisman', 'weapon', 1, 2, 1, NULL),
+  ('Warstaff', 'weapon', 1, 2, 1, NULL),
+  ('One Hand Axe', 'weapon', 1, 1, 0, 'The game''s files list 21 bases as released, but no saved listing and no ladder character has one (1.0.1, 2026-12-29); the owner confirms they don''t exist'),
+  ('One Hand Mace', 'weapon', 1, 1, 1, NULL),
+  ('One Hand Sword', 'weapon', 1, 1, 1, NULL),
+  ('Two Hand Axe', 'weapon', 1, 2, 0, 'The game''s files list 21 bases as released, but no saved listing and no ladder character has one (1.0.1, 2026-12-29); the owner confirms they don''t exist'),
+  ('Two Hand Mace', 'weapon', 1, 2, 1, NULL),
+  ('Two Hand Sword', 'weapon', 1, 2, 1, NULL),
+  ('Wand', 'weapon', 0, 1, 1, NULL),
+  ('Staff', 'weapon', 0, 2, 1, NULL),
+  ('Sceptre', 'weapon', 0, 1, 1, NULL),
+  ('Body Armour', 'armour', 0, 2, 1, NULL),
+  ('Boots', 'armour', 0, 1, 1, NULL),
+  ('Gloves', 'armour', 0, 1, 1, NULL),
+  ('Helmet', 'armour', 0, 1, 1, NULL),
+  ('Focus', 'armour', 0, 1, 1, NULL),
+  ('Buckler', 'armour', 0, 1, 1, NULL),
+  ('CrestShield', 'armour', 0, 1, 1, NULL),
+  ('Targe', 'armour', 0, 1, 1, NULL),
+  ('TowerShield', 'armour', 0, 1, 1, NULL),
+  ('Amulet', 'jewellery', 0, 0, 1, NULL),
+  ('Ring', 'jewellery', 0, 0, 1, NULL),
+  ('Belt', 'belt', 0, 0, 1, NULL),
+  ('Quiver', 'quiver', 0, 0, 1, NULL),
+  ('Jewel', 'jewel', 0, 0, 1, NULL);
+
+-- Every orb, bone, forgemark and bloodvial. least_level: the lowest modifier level it can bring (a line's best tier always stays possible).
+-- most_item_level: it stops working above that item level. gold: the exchange's fee for one; empty when nobody has read it.
+CREATE TABLE "craft_material" (
+  "name" TEXT PRIMARY KEY,
+  "family" TEXT NOT NULL,
+  "least_level" INTEGER NOT NULL,
+  "most_item_level" INTEGER,
+  "gold" INTEGER,
+  "effect" TEXT NOT NULL,
+  "page" TEXT NOT NULL
+);
+
+INSERT INTO "craft_material" VALUES
+  ('Orb of Transmutation', 'Orb of Transmutation', 0, NULL, 50, 'Makes a normal item magic with one random line', 'crafting/currency'),
+  ('Greater Orb of Transmutation', 'Orb of Transmutation', 44, NULL, 150, 'Makes a normal item magic with one random line', 'crafting/currency'),
+  ('Perfect Orb of Transmutation', 'Orb of Transmutation', 70, NULL, 450, 'Makes a normal item magic with one random line', 'crafting/currency'),
+  ('Orb of Augmentation', 'Orb of Augmentation', 0, NULL, 20, 'Adds a random line to a magic item with an open side', 'crafting/currency'),
+  ('Greater Orb of Augmentation', 'Orb of Augmentation', 44, NULL, 60, 'Adds a random line to a magic item with an open side', 'crafting/currency'),
+  ('Perfect Orb of Augmentation', 'Orb of Augmentation', 70, NULL, 180, 'Adds a random line to a magic item with an open side', 'crafting/currency'),
+  ('Regal Orb', 'Regal Orb', 0, NULL, 120, 'Makes a magic item rare and adds one random line', 'crafting/currency'),
+  ('Greater Regal Orb', 'Regal Orb', 35, NULL, 360, 'Makes a magic item rare and adds one random line', 'crafting/currency'),
+  ('Perfect Regal Orb', 'Regal Orb', 50, NULL, 1000, 'Makes a magic item rare and adds one random line', 'crafting/currency'),
+  ('Exalted Orb', 'Exalted Orb', 0, NULL, 120, 'Adds one random line to a rare item with an open place', 'crafting/currency'),
+  ('Greater Exalted Orb', 'Exalted Orb', 35, NULL, 360, 'Adds one random line to a rare item with an open place', 'crafting/currency'),
+  ('Perfect Exalted Orb', 'Exalted Orb', 50, NULL, 1000, 'Adds one random line to a rare item with an open place', 'crafting/currency'),
+  ('Chaos Orb', 'Chaos Orb', 0, NULL, 160, 'Removes one random line of a rare item and adds one random line', 'crafting/currency'),
+  ('Greater Chaos Orb', 'Chaos Orb', 35, NULL, 500, 'Removes one random line of a rare item and adds one random line', 'crafting/currency'),
+  ('Perfect Chaos Orb', 'Chaos Orb', 50, NULL, 1500, 'Removes one random line of a rare item and adds one random line', 'crafting/currency'),
+  ('Orb of Annulment', 'Orb of Annulment', 0, NULL, 1000, 'Removes one random line', 'crafting/currency'),
+  ('Orb of Alchemy', 'Orb of Alchemy', 0, NULL, 200, 'Makes a normal or magic item rare with four random lines', 'crafting/currency'),
+  ('Fracturing Orb', 'Fracturing Orb', 0, NULL, 1000, 'Locks one random line of a rare item with four or more; a bone''s line is never the one', 'crafting/currency'),
+  ('Divine Orb', 'Divine Orb', 0, NULL, 800, 'Rolls the numbers of every line that isn''t locked again', 'crafting/currency'),
+  ('Artificer''s Orb', 'socket', 0, NULL, NULL, 'Adds a rune socket', 'crafting/currency'),
+  ('Gnawed Jawbone', 'bone', 0, 64, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
+  ('Preserved Jawbone', 'bone', 0, NULL, 540, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
+  ('Ancient Jawbone', 'bone', 40, NULL, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
+  ('Gnawed Rib', 'bone', 0, 64, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
+  ('Preserved Rib', 'bone', 0, NULL, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
+  ('Ancient Rib', 'bone', 40, NULL, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
+  ('Gnawed Collarbone', 'bone', 0, 64, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
+  ('Preserved Collarbone', 'bone', 0, NULL, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
+  ('Ancient Collarbone', 'bone', 40, NULL, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
+  ('Crimson Iron', 'forge', 0, 64, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
+  ('Sanguine Iron', 'forge', 35, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
+  ('Sovereign Iron', 'forge', 50, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
+  ('Scarlet Hide', 'forge', 0, 64, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
+  ('Incurable Hide', 'forge', 35, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
+  ('Undying Hide', 'forge', 50, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
+  ('Vermilion Gold', 'forge', 0, 64, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
+  ('Auric Gold', 'forge', 35, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
+  ('Eternal Gold', 'forge', 50, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
+  ('Bloodvial of Komaki', 'blood', 0, NULL, NULL, 'Marks one suffix; the reforge replaces it with a random blood line, locked', 'crafting/desecration-and-forgemarks'),
+  ('Bloodvial of Eldra', 'blood', 0, NULL, NULL, 'Marks one suffix; the reforge replaces it with a random blood line, locked', 'crafting/desecration-and-forgemarks'),
+  ('Bloodvial of Rithva', 'blood', 0, NULL, NULL, 'Marks one suffix; the reforge replaces it with a random blood line, locked', 'crafting/desecration-and-forgemarks'),
+  ('Bloodvial of Sevira', 'blood', 0, NULL, NULL, 'Marks one suffix; the reforge replaces it with a random blood line, locked', 'crafting/desecration-and-forgemarks'),
+  ('Sanguar Resin', 'sanguar', 0, 35, NULL, 'Raises one line a tier and locks it', 'crafting/desecration-and-forgemarks'),
+  ('Sanguar Thread', 'sanguar', 0, 35, NULL, 'Raises one line a tier and locks it', 'crafting/desecration-and-forgemarks'),
+  ('Raw Bloodstone', 'bloodstone', 0, NULL, NULL, 'Marks a jewel', 'crafting/desecration-and-forgemarks'),
+  ('Altered Collarbone', 'other bone', 0, NULL, NULL, 'Adds a hidden line to a rare item, from Breach modifiers', 'crafting/desecration-and-forgemarks'),
+  ('Preserved Cranium', 'other bone', 0, NULL, NULL, 'Adds a hidden line to a rare jewel', 'crafting/desecration-and-forgemarks');
+
+-- What a material works on. what: "rarity" (the item's rarity), "kind" (craft_class.kind) or "class" (craft_class.class).
+CREATE TABLE "craft_material_fits" (
+  "material" TEXT NOT NULL REFERENCES craft_material(name),
+  "what" TEXT NOT NULL,
+  "value" TEXT NOT NULL,
+  PRIMARY KEY ("material", "what", "value")
+);
+
+INSERT INTO "craft_material_fits" VALUES
+  ('Orb of Transmutation', 'rarity', 'normal'),
+  ('Greater Orb of Transmutation', 'rarity', 'normal'),
+  ('Perfect Orb of Transmutation', 'rarity', 'normal'),
+  ('Orb of Augmentation', 'rarity', 'magic'),
+  ('Greater Orb of Augmentation', 'rarity', 'magic'),
+  ('Perfect Orb of Augmentation', 'rarity', 'magic'),
+  ('Regal Orb', 'rarity', 'magic'),
+  ('Greater Regal Orb', 'rarity', 'magic'),
+  ('Perfect Regal Orb', 'rarity', 'magic'),
+  ('Exalted Orb', 'rarity', 'rare'),
+  ('Greater Exalted Orb', 'rarity', 'rare'),
+  ('Perfect Exalted Orb', 'rarity', 'rare'),
+  ('Chaos Orb', 'rarity', 'rare'),
+  ('Greater Chaos Orb', 'rarity', 'rare'),
+  ('Perfect Chaos Orb', 'rarity', 'rare'),
+  ('Orb of Annulment', 'rarity', 'magic'),
+  ('Orb of Annulment', 'rarity', 'rare'),
+  ('Orb of Alchemy', 'rarity', 'normal'),
+  ('Orb of Alchemy', 'rarity', 'magic'),
+  ('Fracturing Orb', 'rarity', 'rare'),
+  ('Divine Orb', 'rarity', 'magic'),
+  ('Divine Orb', 'rarity', 'rare'),
+  ('Artificer''s Orb', 'rarity', 'normal'),
+  ('Artificer''s Orb', 'rarity', 'magic'),
+  ('Artificer''s Orb', 'rarity', 'rare'),
+  ('Gnawed Jawbone', 'rarity', 'rare'),
+  ('Gnawed Jawbone', 'kind', 'weapon'),
+  ('Gnawed Jawbone', 'kind', 'quiver'),
+  ('Preserved Jawbone', 'rarity', 'rare'),
+  ('Preserved Jawbone', 'kind', 'weapon'),
+  ('Preserved Jawbone', 'kind', 'quiver'),
+  ('Ancient Jawbone', 'rarity', 'rare'),
+  ('Ancient Jawbone', 'kind', 'weapon'),
+  ('Ancient Jawbone', 'kind', 'quiver'),
+  ('Gnawed Rib', 'rarity', 'rare'),
+  ('Gnawed Rib', 'kind', 'armour'),
+  ('Preserved Rib', 'rarity', 'rare'),
+  ('Preserved Rib', 'kind', 'armour'),
+  ('Ancient Rib', 'rarity', 'rare'),
+  ('Ancient Rib', 'kind', 'armour'),
+  ('Gnawed Collarbone', 'rarity', 'rare'),
+  ('Gnawed Collarbone', 'kind', 'jewellery'),
+  ('Gnawed Collarbone', 'kind', 'belt'),
+  ('Preserved Collarbone', 'rarity', 'rare'),
+  ('Preserved Collarbone', 'kind', 'jewellery'),
+  ('Preserved Collarbone', 'kind', 'belt'),
+  ('Ancient Collarbone', 'rarity', 'rare'),
+  ('Ancient Collarbone', 'kind', 'jewellery'),
+  ('Ancient Collarbone', 'kind', 'belt'),
+  ('Crimson Iron', 'rarity', 'rare'),
+  ('Crimson Iron', 'kind', 'weapon'),
+  ('Crimson Iron', 'kind', 'quiver'),
+  ('Sanguine Iron', 'rarity', 'rare'),
+  ('Sanguine Iron', 'kind', 'weapon'),
+  ('Sanguine Iron', 'kind', 'quiver'),
+  ('Sovereign Iron', 'rarity', 'rare'),
+  ('Sovereign Iron', 'kind', 'weapon'),
+  ('Sovereign Iron', 'kind', 'quiver'),
+  ('Scarlet Hide', 'rarity', 'rare'),
+  ('Scarlet Hide', 'kind', 'armour'),
+  ('Scarlet Hide', 'kind', 'belt'),
+  ('Incurable Hide', 'rarity', 'rare'),
+  ('Incurable Hide', 'kind', 'armour'),
+  ('Incurable Hide', 'kind', 'belt'),
+  ('Undying Hide', 'rarity', 'rare'),
+  ('Undying Hide', 'kind', 'armour'),
+  ('Undying Hide', 'kind', 'belt'),
+  ('Vermilion Gold', 'rarity', 'rare'),
+  ('Vermilion Gold', 'kind', 'jewellery'),
+  ('Auric Gold', 'rarity', 'rare'),
+  ('Auric Gold', 'kind', 'jewellery'),
+  ('Eternal Gold', 'rarity', 'rare'),
+  ('Eternal Gold', 'kind', 'jewellery'),
+  ('Bloodvial of Komaki', 'rarity', 'rare'),
+  ('Bloodvial of Komaki', 'kind', 'weapon'),
+  ('Bloodvial of Eldra', 'rarity', 'rare'),
+  ('Bloodvial of Eldra', 'kind', 'armour'),
+  ('Bloodvial of Rithva', 'rarity', 'rare'),
+  ('Bloodvial of Rithva', 'kind', 'jewellery'),
+  ('Bloodvial of Sevira', 'rarity', 'rare'),
+  ('Bloodvial of Sevira', 'class', 'Amulet'),
+  ('Bloodvial of Sevira', 'class', 'Belt'),
+  ('Sanguar Resin', 'rarity', 'rare'),
+  ('Sanguar Thread', 'rarity', 'rare'),
+  ('Raw Bloodstone', 'rarity', 'rare'),
+  ('Altered Collarbone', 'rarity', 'rare'),
+  ('Preserved Cranium', 'rarity', 'rare'),
+  ('Sanguar Resin', 'kind', 'weapon'),
+  ('Sanguar Resin', 'class', 'Quiver'),
+  ('Sanguar Thread', 'kind', 'armour'),
+  ('Sanguar Thread', 'class', 'Belt'),
+  ('Raw Bloodstone', 'class', 'Jewel'),
+  ('Altered Collarbone', 'kind', 'jewellery'),
+  ('Altered Collarbone', 'class', 'Belt'),
+  ('Preserved Cranium', 'class', 'Jewel');
+
+-- What each omen changes. changes: the material family it works with (craft_material.family; "crafted" is Perfect and special essences and alloys).
+-- side: the side it limits the use to. joins: 1 when it may be used together with an omen that chooses a side. lord: the Abyssal lord a reveal is sure to be from.
+CREATE TABLE "craft_omen" (
+  "name" TEXT PRIMARY KEY,
+  "changes" TEXT NOT NULL,
+  "side" TEXT,
+  "joins" INTEGER NOT NULL,
+  "lord" TEXT,
+  "effect" TEXT NOT NULL,
+  "page" TEXT NOT NULL
+);
+
+INSERT INTO "craft_omen" VALUES
+  ('Omen of Sinistral Coronation', 'Regal Orb', 'prefix', 0, NULL, 'The added line is a prefix', 'crafting/omens'),
+  ('Omen of Dextral Coronation', 'Regal Orb', 'suffix', 0, NULL, 'The added line is a suffix', 'crafting/omens'),
+  ('Omen of Sinistral Exaltation', 'Exalted Orb', 'prefix', 0, NULL, 'The added line is a prefix', 'crafting/omens'),
+  ('Omen of Dextral Exaltation', 'Exalted Orb', 'suffix', 0, NULL, 'The added line is a suffix', 'crafting/omens'),
+  ('Omen of Sinistral Erasure', 'Chaos Orb', 'prefix', 0, NULL, 'Only a prefix is removed', 'crafting/omens'),
+  ('Omen of Dextral Erasure', 'Chaos Orb', 'suffix', 0, NULL, 'Only a suffix is removed', 'crafting/omens'),
+  ('Omen of Sinistral Annulment', 'Orb of Annulment', 'prefix', 0, NULL, 'Only a prefix is removed', 'crafting/omens'),
+  ('Omen of Dextral Annulment', 'Orb of Annulment', 'suffix', 0, NULL, 'Only a suffix is removed', 'crafting/omens'),
+  ('Omen of Sinistral Alchemy', 'Orb of Alchemy', 'prefix', 0, NULL, 'Three of the four lines are of the prefix side', 'crafting/omens'),
+  ('Omen of Dextral Alchemy', 'Orb of Alchemy', 'suffix', 0, NULL, 'Three of the four lines are of the suffix side', 'crafting/omens'),
+  ('Omen of Sinistral Crystallisation', 'crafted', 'prefix', 0, NULL, 'Only a prefix is removed', 'crafting/omens'),
+  ('Omen of Dextral Crystallisation', 'crafted', 'suffix', 0, NULL, 'Only a suffix is removed', 'crafting/omens'),
+  ('Omen of Sinistral Necromancy', 'bone', 'prefix', 0, NULL, 'The bone''s line is a prefix', 'crafting/omens'),
+  ('Omen of Dextral Necromancy', 'bone', 'suffix', 0, NULL, 'The bone''s line is a suffix', 'crafting/omens'),
+  ('Omen of Greater Exaltation', 'Exalted Orb', NULL, 1, NULL, 'Adds two lines instead of one', 'crafting/omens'),
+  ('Omen of Whittling', 'Chaos Orb', NULL, 0, NULL, 'Removes the line with the lowest modifier level', 'crafting/omens'),
+  ('Omen of Greater Annulment', 'Orb of Annulment', NULL, 1, NULL, 'Removes two lines instead of one', 'crafting/omens'),
+  ('Omen of Light', 'Orb of Annulment', NULL, 0, NULL, 'Removes only a bone''s line', 'crafting/omens'),
+  ('Omen of Abyssal Echoes', 'bone', NULL, 1, NULL, 'The three choices can be rolled again once', 'crafting/omens'),
+  ('Omen of the Sovereign', 'bone', NULL, 1, 'ulaman', 'A bone''s line of Ulaman is sure to be offered; weapons and jewellery only', 'crafting/omens'),
+  ('Omen of the Liege', 'bone', NULL, 1, 'amanamu', 'A bone''s line of Amanamu is sure to be offered; weapons and jewellery only', 'crafting/omens'),
+  ('Omen of the Blackblooded', 'bone', NULL, 1, 'kurgal', 'A bone''s line of Kurgal is sure to be offered; weapons and jewellery only', 'crafting/omens');
+
+-- Runes that let an extra list of modifiers roll, by the list's name on the pool pages.
+CREATE TABLE "craft_opener" (
+  "rune" TEXT PRIMARY KEY,
+  "opens" TEXT NOT NULL,
+  "page" TEXT NOT NULL
+);
+
+INSERT INTO "craft_opener" VALUES
+  ('Uhtred''s Sidereus', 'chronomancy', 'crafting/currency'),
+  ('Kolr''s Hunt', 'marksman', 'crafting/currency'),
+  ('Katla''s Gloom', 'decay', 'crafting/currency'),
+  ('Vorana''s Carnage', 'berserking', 'crafting/currency'),
+  ('Thrud''s Might', 'destruction', 'crafting/currency'),
+  ('Medved''s Tending', 'soul', 'crafting/currency');
+
+-- Item types whose modifiers nobody has published weights for, and the type with much the same lines that lends its own. An assumption, always shown as one.
+CREATE TABLE "craft_borrow" (
+  "pool" TEXT PRIMARY KEY,
+  "from_pool" TEXT NOT NULL,
+  "why" TEXT NOT NULL
+);
+
+INSERT INTO "craft_borrow" VALUES
+  ('two-hand-swords', 'two-hand-maces', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have'),
+  ('one-hand-swords', 'one-hand-maces', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have'),
+  ('crossbows-cannon', 'crossbows-plain', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have'),
+  ('body-armours-str-dex-int', 'body-armours-str-dex', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have'),
+  ('boots-str-dex-int', 'boots-str-dex', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have'),
+  ('gloves-str-dex-int', 'gloves-str-dex', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have'),
+  ('helmets-str-dex-int', 'helmets-str-dex', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have');
+
+-- How likely each modifier is in each pool, one row per modifier and where its weight comes from. The game's files hold no weights (every line there is 0 or 1):
+-- "community" is the Prohibited Library's estimate from recombinators and trade listings (poe2db.tw, craftofexile.com), "assumed" takes an ordinary weight of the
+-- same pool, "borrowed" is craft_borrow, "none" is unknown.
+-- Own rolls are never stored here: tools/rolls.py counts them. Filled by tools/db.py.
+CREATE TABLE "craft_weight" (
+  "pool" TEXT NOT NULL,
+  "modifier_id" TEXT NOT NULL REFERENCES modifier(id),
+  "weight" REAL,
+  "basis" TEXT NOT NULL,
+  "from_pool" TEXT,
+  "game_version" TEXT,
+  PRIMARY KEY ("pool", "modifier_id")
+);
+
+-- How fast finished rares sell: sales a day somebody else inferred from listings that disappeared (S-0548, poe2fun.com, read 2026-12-22), on the seven bases it
+-- counts. An estimate, never proven sales. from_1: 1 to 5 divines, from_5: over 5. Divided by the base's ladder wearers it gives the pace of bases nobody counts.
+CREATE TABLE "sale_count" (
+  "base" TEXT PRIMARY KEY,
+  "kind" TEXT NOT NULL,
+  "from_1" INTEGER NOT NULL,
+  "from_5" INTEGER NOT NULL,
+  "from_20" INTEGER NOT NULL,
+  "read" TEXT NOT NULL,
+  "source" TEXT NOT NULL
+);
+
+INSERT INTO "sale_count" VALUES
+  ('Solar Amulet', 'Amulet', 72, 470, 250, '2026-12-22', 'S-0548'),
+  ('Ancestral Tiara', 'Helmet', 70, 260, 119, '2026-12-22', 'S-0548'),
+  ('Sekhema Sandals', 'Boots', 95, 259, 103, '2026-12-22', 'S-0548'),
+  ('Rattling Sceptre', 'Sceptre', 51, 151, 77, '2026-12-22', 'S-0548'),
+  ('Sirenscale Gloves', 'Gloves', 45, 121, 37, '2026-12-22', 'S-0548'),
+  ('Sleek Jacket', 'Body Armour', 32, 21, 2, '2026-12-22', 'S-0548'),
+  ('Gemini Bow', 'Bow', 18, 15, 5, '2026-12-22', 'S-0548');

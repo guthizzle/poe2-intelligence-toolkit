@@ -399,11 +399,11 @@ def age(t: datetime, now: datetime) -> str:
     return f"{hours:.0f} h old" if hours < 48 else f"{hours / 24:.0f} days old"
 
 
-def scores(book: Book) -> dict[str, float]:
-    """Profit a try for every scored craft at these prices; crafts with a missing price are left out."""
-    import craft_profit
-    import weapon_craft
-    return {**craft_profit.profits(book), **weapon_craft.profits(book)}
+def crafting(book: Book) -> list[tuple[str, str]]:
+    """(page, name) of every crafting material and omen the book has a price of."""
+    import craft_rules
+    names = {n for t in ("craft_material", "craft_omen") for n, in craft_rules.tables().execute(f"select name from {t}")}
+    return [(page, name) for page, _, name in (r["key"].partition("/") for r in book.rows.values()) if name in names]
 
 
 def some(a) -> Book:
@@ -470,8 +470,7 @@ def cmd_own(a) -> None:
 def cmd_diff(a) -> None:
     old, new = Book(when(a.before, end=True)), Book(when(a.after, end=True))
     print(f"{old.as_of:%Y-%m-%d %H:%M} against {new.as_of:%Y-%m-%d %H:%M} UTC")
-    s_old, s_new = scores(old), scores(new)
-    wanted = {k.lower() for b in (old, new) for k in b.used}
+    wanted = {f'{page}/{name}'.lower() for page, name in crafting(new)}
     moved = []
     for key in old.rows.keys() & new.rows.keys():
         o, n = old.rows[key], new.rows[key]
@@ -481,17 +480,11 @@ def cmd_diff(a) -> None:
         change = 100 * (q / p - 1) if p else 0
         if abs(change) >= a.min and (key in wanted or n.get("volume", 0) >= 1000 or n["asks"] or key in ("currency/chaos orb", "currency/exalted orb")):
             moved.append((key not in wanted, -abs(change), n["key"], p, q, change))
-    print(f"\nmoved {a.min:g}% or more (* = used by a scored craft; others trade 1,000+ div or come from the trade site)")
+    print(f"\nmoved {a.min:g}% or more (* = a crafting material; others trade 1,000+ div or come from the trade site)")
     for free, _, key, p, q, change in sorted(moved)[:a.limit]:
         print(f"{' ' if free else '*'} {change:+6.0f}%  {p:.4g} to {q:.4g}  {key}")
     if len(moved) > a.limit:
         print(f"  and {len(moved) - a.limit} more (--limit)")
-    rank = lambda s: {c: i for i, (c, _) in enumerate(sorted(s.items(), key=lambda x: -x[1]), 1)}
-    r_old, r_new = rank(s_old), rank(s_new)
-    print("\nscored crafts, best first (divines a try)")
-    for c, i in r_new.items():
-        was = f"was {s_old[c]:+.2f}, rank {r_old[c]}" if c in s_old else "not priced before"
-        print(f"{i:3} {c:32}{s_new[c]:+7.2f}  {was}{'  MOVED' if c in s_old and r_old[c] != i else ''}")
 
 
 def cmd_history(a) -> None:
@@ -519,7 +512,8 @@ def cmd_history(a) -> None:
 
 def cmd_age(a) -> None:
     book = some(a)
-    scores(book)
+    for page, name in crafting(book):
+        book.price(f'{page}/{name}')
     for key, r in sorted(book.used.items(), key=lambda x: x[1]["time"]):
         gap = book.as_of - r["time"]
         flag = "TOO OLD" if gap > STALE else "old" if gap > OLD else "ok"

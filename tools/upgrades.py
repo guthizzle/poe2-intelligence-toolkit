@@ -25,7 +25,7 @@ below --chaos (or now) or mana that lasted, give or take 5% of what it spends. A
 back; a skill that comes to cost more is shown.
 
 What the player owns (owned.py) is tried too, at a price of 0. Any other price is a saved one, with what it is for, or "unknown". It never searches the trade site. The rares are ones to look for or craft
-(craft_plan.py), not listings. It sees only what PoB counts, and it doesn't touch gems, supports, flasks, charms, jewels with a radius
+(craft.py), not listings. It sees only what PoB counts, and it doesn't touch gems, supports, flasks, charms, jewels with a radius
 or which passives are taken (tree_weights.py does those). A unique worn for something PoB doesn't show belongs in --keep.
 """
 from __future__ import annotations

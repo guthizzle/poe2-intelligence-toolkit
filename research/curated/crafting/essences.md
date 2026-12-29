@@ -79,7 +79,7 @@ with their own mod lists. [S-0031]
 
 So plan the order: fill that side first (cheap Exalted Orbs) and the other side is safe for nothing. Leave it open, with an omen for
 the other side, to turn a junk prefix into a new suffix, or the reverse. A fractured mod is never removed. Of n removable mods on a full
-side, each goes 1 time in n. `craft_plan.py` follows this and pays for an omen only when there is a choice.
+side, each goes 1 time in n. The route finder (`craft.py`) follows this.
 Examples: Essence of the Breach (a prefix) with three prefixes, or a Transcendent Alloy (a suffix on staves) with three suffixes, needs no omen.
 
 ## Pitfalls
@@ -97,7 +97,7 @@ None open.
 
 - **Same group (likely).** When an Alloy, Perfect or Corrupted essence is used on a rare that already has a modifier of its
   own group, that modifier must be the one removed, because an item can't hold two of one group. No source states it, and
-  `craft_plan.py` counts every removable modifier alike and says how often it matters. Test: 12 equal rares with a cast
+  The route finder counts every removable modifier alike. Test: 12 equal rares with a cast
   speed suffix and two others, a Transcendent Alloy with an Omen of Dextral Crystallisation on each, item text copied before
   and after. Cast speed goes all 12 times: confirmed. It stays even once: not so.
 

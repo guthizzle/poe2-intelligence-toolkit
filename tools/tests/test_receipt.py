@@ -138,7 +138,7 @@ class Finish(Case):
         self.assertEqual("", task.unpriced("5 div", ran("prices.py show x")))
 
     def test_every_craft_calculator_proves_a_craft(self):
-        self.assertLessEqual({"craft_profit.py", "weapon_craft.py", "tablet_craft.py", "craft_plan.py", "craft_rules.py"}, set(task.PROOF["craft"]))
+        self.assertLessEqual({"craft.py", "craft_rules.py", "mods.py"}, set(task.PROOF["craft"]))
 
     def test_every_proof_names_a_real_tool(self):
         for scripts in task.PROOF.values():

@@ -2,7 +2,8 @@
 id: "0043"
 title: Crafts are judged by what real sales brought
 summary: A craft's price counts for what the owner's sales of that base brought; without them its profit is unproven.
-status: working
+status: superseded
+superseded_by: "0047"
 date: 2026-12-29
 ---
 

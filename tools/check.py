@@ -298,10 +298,6 @@ def check_prices(raw: dict) -> None:
             looks.add(look)
             for b in bad:
                 err(path, f"line {i}: {b}")
-    import craft_rules
-    for cid, bad in craft_rules.every().items():
-        for b in bad:
-            err(craft_rules.CRAFTS.parent, f"craft {cid}: {b}")
 
 
 def main() -> int:

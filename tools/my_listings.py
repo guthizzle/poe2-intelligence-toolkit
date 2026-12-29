@@ -310,11 +310,6 @@ def cmd_check(a) -> None:
     metrics.count(on_sale=len(page["items"]), sales=len(page["sold"]), gone=len(gone))
     print(f"the page has {len(page['items'])} items on sale and {len(page['sold'])} sales, read {page['read_at']}. {len(gone)} from the last check are no longer listed.")
     refresh_money()
-    try:
-        import craft_search  # only here: it needs the crafts and Node
-        print(f"saved what the crafts' prices say about {craft_search.note()} new items")
-    except (Exception, SystemExit) as e:  # noqa: BLE001 the listings are saved: this only feeds the score of the crafts
-        print(f"WARNING: nothing saved for the score of the crafts ({type(e).__name__}: {e}). Try python tools/craft_search.py note", file=sys.stderr)
     print("Next: price what waits (db_list the page's `items`, state waiting) and tell the page with `my_listings.py advise`.")
 
 

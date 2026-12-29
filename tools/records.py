@@ -170,6 +170,8 @@ def _versions(row: dict, save: str) -> dict[str, list[dict]]:
     return out
 
 
+CRAFT_PARTS = {"places": "craft_place", "omens": "craft_place_omen", "lines": "craft_place_line", "leads": "craft_lead", "basis": "craft_basis"}   # a run's list -> its table
+
 KINDS: dict[str, Kind] = {
     "verdicts": _ledger("verdicts", "verdict", "subject", "kind", "verdict", "lesson", "quote"),
     "combos": _ledger("combos", "combo", "claim", "result", "why", "pob_commit", shipped="ledgers/combos.jsonl"),
@@ -183,6 +185,11 @@ KINDS: dict[str, Kind] = {
                   ("time", "key", "status", "asks", "sample", "source")),
     "own-marks": Kind("own_mark", ("prices/own.*tsv",), same("time", "ask", "note", key="thing", id="listing_id"), ("time", "key", "ask", "id")),
     "craft-said": Kind("craft_said", ("crafting/said*.jsonl",), same("id", "at", "craft", "base", "row", list="list_div"), ("id", "at")),
+    "craft-runs": Kind("craft_run", ("crafts/runs/20*.jsonl",), same("id", "craft", "at", "name", "base", "pool", "item_level", "account", "bank", "start", "start_rarity", "start_cost", "start_most", "start_listed",
+                                                                     "start_seen", "tries", "profit", "error", "typical", "loses", "promised", "spent", "spent_bad", "spent_worst", "lost_bad", "brings",
+                                                                     "uses", "proof", "backed", "buyers_pool", "buyers_day", "sells_day", "profit_day", "priced_at", "game_version"), ("id",),
+                       parts=lambda row, save: {t: [{"run": row["id"], **r} for r in row.get(f, ())] for f, t in CRAFT_PARTS.items()}, apart=("places", "omens", "lines", "leads", "basis")),
+    "craft-tries": Kind("craft_try", ("crafts/tries/20*.tsv",), same("id", "craft", "run", "at", "account", "spent", "ended", "brought", "item_id", "item", "note"), ("id",)),
     "listings": Kind("listing_seen", ("prices/*/listings.*tsv",), same("time", "state", "search", "price", "base", "stats", "mods", "league", id="listing_id",
                                                                        listed="listed_at", ilvl="item_level", source="origin"), ("time", "id", "search")),
     "meta": Kind("meta_search", ("raw/*poeninja*-meta.jsonl", "raw/*poeninja*-tree.jsonl", "raw/*poeninja-meta.jsonl", "raw/*poeninja-tree.jsonl"),
@@ -496,7 +503,7 @@ def _same(row: dict) -> str:
 
 def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
     beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line"),
-              "runs": ("run_step", "run_number"), "owned": ("owned_roll",), "my-items": ("my_item_roll",),
+              "runs": ("run_step", "run_number"), "craft-runs": (*CRAFT_PARTS.values(),), "owned": ("owned_roll",), "my-items": ("my_item_roll",),
               "blind-picks": ("blind_version", "blind_number", "blind_fault")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
     for table in (kind.table, *beside):
         con.execute(f'delete from "{table}" where save = ?' + (" and line = ?" if line else ""), (save, line) if line else (save,))

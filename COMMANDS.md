@@ -88,15 +88,9 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Craft
 
+- `craft.py`: finds new ways to craft an item, ranks them, shows each step with what to do after a miss, and says what to do with an item you have
 - `mods.py`: what a base can roll, with tiers and odds
-- `craft_profit.py`: cost, odds and profit of the known crafts, ranked
-- `craft_plan.py`: cost and odds of any other recipe
-- `craft_routes.py`: the usual ways to make one item, side by side
 - `craft_rules.py`: whether a craft is possible at all, what clears a missed bone reveal, and what a lord omen is sure to offer
-- `weapon_craft.py`: physical weapon crafts
-- `tablet_craft.py`: which tablets to roll
-- `craft_search.py`: every craft played from base to sale and ranked by what your own sales really brought, better versions of one, and the known mistakes
-- `craft_batches.py`: your real craft results beside the prediction
 - `craft_sim.py`: the data behind the app's craft simulator: what every base can roll, the odds and what materials cost
 - `craft_doc.py`: your craft steps document and craft planner page, with every trade link made for you
 - `wearers.py`: how many players wear a base
