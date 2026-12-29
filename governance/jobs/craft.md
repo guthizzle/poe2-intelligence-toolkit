@@ -15,13 +15,11 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
    second, with rolls and wearers), `wearers.py`, and what sells. No need to look players up on poe.ninja or YouTube: do that only when the date it
    prints is too old for the job, and log it.
    **You know the finished item** (what the best players wear, a dear listing)? Name it: `find "<base>" --want "<line it must have>" --any "<line>" --any
-   "<line>" --least 2`. Each number is the least that will do. It then follows long loops (a reveal cleared and repeated fifty times) that a plain search
-   gives up on. Name only what a buyer pays for: every line more makes it rarer. A miss counts for what the second cheapest listing like it asks.
+   "<line>" --least 2`. Each number is the least that will do. It then follows long loops that a plain search gives up on. Name only what a buyer pays for.
    For +4 on a weapon or staff want the line itself (`--want "+4 to Level of all Melee Skills"`). On an amulet +4 is `--want "+3 to Level of all Spell Skills"
-   --want "+20% to Maximum Quality"`: the catalysts lift it, and the price counts them. A start you have in mind instead of what is listed: `--start "<line>;
+   --want "+20% to Maximum Quality"`: the catalysts lift it, and the price counts them. Your own start: `--start "<line>;
    <line> (locked)" --start-cost <div>`.
-   **Fracture it or not?** `python tools/craft.py fracture <copied item> [--want ...]` (3 to 4 minutes): which ways to lock a line work on it, the odds of each line, what it is
-   worth with each one locked, and whether that beats leaving it.
+   **Fracture it or not?** `python tools/craft.py fracture <copied item> [--want ...]` (3 to 4 minutes): what works, the odds, the worth with each line locked, and whether it pays.
 3. `python tools/craft.py show <craft id>`: what to buy, each point the item can be at, what to do there, and what every number rests on.
 4. At every real result: `python tools/craft.py next <copied item>`. It says go on, change course or sell, from the item as it really is.
 5. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares.
