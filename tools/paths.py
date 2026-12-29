@@ -83,6 +83,15 @@ def texts(files) -> dict[Path, str]:
         return {p: t for p, t in zip(files, pool.map(one, files)) if t is not None}
 
 
+def read_all(files) -> list[str]:
+    """Like texts(), for files that must all be there: one that can't be read is an error."""
+    files = list(files)
+    if len(files) < 2:
+        return [p.read_text(encoding="utf-8") for p in files]
+    with ThreadPoolExecutor(16) as pool:
+        return list(pool.map(lambda p: p.read_text(encoding="utf-8"), files))
+
+
 def new_number(digits: int) -> int:
     """A number for a new row's id that no other session picks too: the millisecond, five random digits, then zeros to count up in."""
     return int(f"{time.time_ns() // 10**6}{secrets.randbelow(10**5):05d}") * 10 ** (digits - 18)

@@ -43,6 +43,7 @@ import shlex
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -207,21 +208,35 @@ def library(job: str) -> list[str]:
 
 def earlier(job: str) -> list[str]:
     """Receipts and jobs that share words with this one, newest first."""
+    out: dict[str, None] = {}
+    for one in _earlier(job):
+        out[one] = None
+        if len(out) == MATCHES:   # the rest needn't be read: there are thousands of files, in a slow shared folder
+            break
+    return list(out)
+
+
+def _earlier(job: str) -> Iterator[str]:
     from harness.components import builds
 
-    want, done = words(job), []
-    for text in paths.texts(sorted(paths.private("jobs").glob("*.json"), reverse=True)).values():
+    want = words(job)
+    for text in in_batches(sorted(paths.private("jobs").glob("*.json"), reverse=True)):
         with contextlib.suppress(ValueError, KeyError):
             old = json.loads(text)
             if len(want & words(old["job"])) > 1:
-                done.append(f"{old['started'][:10]} {old['job']}: " + (old.get("receipt") or (f"stopped, {old['why']}" if old.get("why") else "not finished")))
-    beside = [receipt.beside(f.path) for f in builds.all_files(builds.places()[0])]
-    for path in [*sorted(paths.private("receipts").glob("*.json"), reverse=True), *beside]:
-        with contextlib.suppress(OSError, ValueError, KeyError):
-            body = receipt.read(path)
-            if len(want & words(body["subject"])) > 1:
-                done.append(receipt.line(body))
-    return list(dict.fromkeys(done))[:MATCHES]
+                yield f"{old['started'][:10]} {old['job']}: " + (old.get("receipt") or (f"stopped, {old['why']}" if old.get("why") else "not finished"))
+    for files in (lambda: sorted(paths.private("receipts").glob("*.json"), reverse=True),
+                  lambda: [receipt.beside(f.path) for f in builds.all_files(builds.places()[0])]):   # only listed when it comes to that
+        for text in in_batches(files()):
+            with contextlib.suppress(ValueError, KeyError):
+                body = receipt.parse(text)
+                if len(want & words(body["subject"])) > 1:
+                    yield receipt.line(body)
+
+
+def in_batches(files: list[Path], size: int = 64) -> Iterator[str]:
+    for i in range(0, len(files), size):
+        yield from paths.texts(files[i:i + size]).values()
 
 
 def known_gaps(kind: str) -> list[str]:
@@ -266,16 +281,19 @@ def start(a) -> int:
     began = dt.datetime.now(dt.timezone.utc)
     row = {"id": f"{began:%Y%m%d-%H%M%S}-{os.getpid() % 10000:04d}", "kind": a.kind, "job": job, "started": began.isoformat(timespec="seconds"),
            "commit": toolkit.git("rev-parse", "--short", "HEAD"), "own_methods": [], "finished": None, "receipt": None}
-    done = earlier(job)
+    beside = ThreadPoolExecutor(3)   # these mostly wait for the shared folder, so they wait together
+    done, found, before = beside.submit(earlier, job), beside.submit(library, job), beside.submit(runlog.measured_before, words(job), words)
+    verdicts, gaps_known = past_verdicts(job), known_gaps(a.kind)   # both read the records database: one after the other
+    done = done.result()   # before this job is saved, or it finds itself
     save_job(row)
     CURRENT.parent.mkdir(exist_ok=True)
     CURRENT.write_text(json.dumps({"id": row["id"]}), encoding="utf-8")
     for title, rows, none in (
-            ("Past verdicts and checked combinations", past_verdicts(job), "none share its words. That is not approval."),
-            ("Library (open one: python tools/find.py --open <ref>)", library(job), "nothing fits. Try the game's own terms first."),
+            ("Past verdicts and checked combinations", verdicts, "none share its words. That is not approval."),
+            ("Library (open one: python tools/find.py --open <ref>)", found.result(), "nothing fits. Try the game's own terms first."),
             ("Earlier results", done, "none saved here."),
-            ("Measured in earlier jobs (a number, not a verdict)", runlog.measured_before(words(job), words), ""),
-            ("Known tool gaps (report one again if it costs you time too)", known_gaps(a.kind), "")):
+            ("Measured in earlier jobs (a number, not a verdict)", before.result(), ""),
+            ("Known tool gaps (report one again if it costs you time too)", gaps_known, "")):
         if rows or none:
             print(f"\n## {title}\n" + ("\n".join(f"- {shorten(r)}" for r in rows) or none))
     if a.kind == "build":
