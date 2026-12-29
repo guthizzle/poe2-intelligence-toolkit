@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""loot_filter.py and filter_rules.py on made-up filters: what a rule matches, limits by area level, the big jumps, the whole make."""
+from __future__ import annotations
+
+import io
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import filter_rules as fr  # noqa: E402
+import loot_filter as lf  # noqa: E402
+
+LOOK = "\tSetFontSize 42\n\tSetTextColor 0 0 0 255\n\tSetBackgroundColor {} 105 90 255\n\tPlayAlertSound 2 {}\n"
+NEVERSINK = "# VERSION:  9.9\n" + "\n".join([
+    "Show # %H7 $type->currency $tier->b !currency_b\n\tClass == \"Stackable Currency\"\n\tBaseType == \"Chaos Orb\"\n" + LOOK.format(1, 300),
+    "Show # $type->leveling->rare->remaining $tier->any\n\tRarity Rare\n\tAreaLevel <= 64\n",
+    "Hide # $type->hidelayer $tier->final\n\tClass == \"Two Hand Swords\" \"Bows\" \"Boots\" \"Rings\"\n",
+    "Show # $type->anyremaining $tier->restex\n\tSetFontSize 45\n"])
+OWN = "\n".join([
+    "Show # $type->currency $tier->b !currency_b\nClass == \"Stackable Currency\"\nBaseType == \"Chaos Orb\"\n" + LOOK.format(245, 89),
+    "Show # $type->uniques $tier->t1 !u\n\tRarity Unique\n\tSetFontSize 45\n",
+    "Show # $type->chancing $tier->chancea !c\n\tRarity Normal\n\tBaseType == \"Heavy Belt\"\n\tSetFontSize 45\n",
+    "#Show # commented out\n#\tRarity Rare\n", "Hide\n\tClass == \"Two Hand Swords\" \"Bows\" \"Boots\" \"Rings\"\n"])
+
+
+def sword(name, level, dps, cls="Two Hand Swords"):
+    return {"name": name, "class_name": cls, "drop_level": level, "size": [2, 4], "tags": [], "release_state": "released", "requirements": {},
+            "properties": {"physical_damage_min": dps, "physical_damage_max": dps, "attack_time": 1000}}
+
+
+BOOK = [sword("Stick", 1, 10), sword("Twig", 5, 11), sword("Blade", 10, 20), sword("Late Blade", 12, 20.5), sword("Big Blade", 40, 40),
+        sword("Bow", 1, 10, "Bows")]
+BOOK += [{"name": f"Plain {cls}", "class_name": cls, "drop_level": 1, "size": [1, 1], "properties": {}} for cls in (*lf.ARMOUR, *lf.JEWELLERY)]
+BOOK += [{"name": name, "class_name": "Rings", "drop_level": 1, "size": [1, 1], "properties": {}} for name in lf.RESISTS]
+
+
+class Rules(unittest.TestCase):
+    def test_every_line_must_hold_and_values_are_any_of(self):
+        item = lf.item_at(BOOK, "Blade", 20, "Magic")
+        self.assertTrue(fr.holds('BaseType == "Stick" "Blade"', item))
+        self.assertFalse(fr.holds('BaseType == "Lade"', item))
+        self.assertTrue(fr.holds('BaseType "lade"', item))
+        self.assertTrue(fr.holds("Rarity Normal Magic", item))
+        self.assertFalse(fr.holds("Rarity >= Rare", item))
+        self.assertTrue(fr.holds("HasExplicitMod >=1 \"of X\"", {**item, "HasExplicitMod": ["of X"]}))
+
+    def test_an_unknown_condition_stops_instead_of_passing(self):
+        with self.assertRaises(fr.Unknown):
+            fr.holds("Shiny True", lf.item_at(BOOK, "Blade", 20))
+        self.assertTrue(fr.problems(fr.parse("Show\n\tShiny True\n"), {}))
+
+    def test_continue_adds_its_look_and_goes_on(self):
+        blocks = fr.parse("Show\n\tSetFontSize 20\n\tSetTextColor 1 1 1\n\tContinue\nHide\n\tSetFontSize 30\n")
+        shown, _, look = fr.decide(blocks, lf.item_at(BOOK, "Blade", 20))
+        self.assertFalse(shown)
+        self.assertEqual(look, {"SetFontSize": "30", "SetTextColor": "1 1 1"})
+
+    def test_limit_keeps_the_tighter_range_and_drops_what_cannot_happen(self):
+        blocks = fr.parse("Show\n\tAreaLevel >= 60\nShow\n\tAreaLevel > 70\nShow\n\tRarity Rare\n")
+        self.assertEqual([b.lines for b in fr.limit(blocks, 1, 64)], [["AreaLevel >= 60", "AreaLevel <= 64"], ["AreaLevel <= 64", "Rarity Rare"]])
+
+
+class Jumps(unittest.TestCase):
+    def test_small_steps_are_skipped_and_the_old_base_stays_a_little(self):
+        found = lf.jumps([b for b in BOOK if b["class_name"] == "Two Hand Swords"], 1, 60, lf.damage)
+        self.assertEqual([(b["name"], a, z) for b, a, z in found], [("Stick", 1, 12), ("Blade", 10, 42), ("Big Blade", 40, 60)])
+
+
+class Make(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        folder = Path(self.dir.name)
+        for level in ("1-REGULAR", "2-SEMI-STRICT", "4-VERY-STRICT"):
+            (folder / lf.FILE.format(level)).write_text(NEVERSINK, encoding="utf-8")
+        (folder / "own").write_text(OWN, encoding="utf-8")
+        self.out = folder / "new.filter"
+        self.argv = ["make", "Test", "--endgame", str(folder / "own"), "--neversink", str(folder), "--weapon", "Two Hand Swords:5-70",
+                     "--sell", "Bow", "-o", str(self.out)]
+        old = lf.bases
+        lf.bases = lambda: BOOK
+        self.addCleanup(setattr, lf, "bases", old)
+
+    def make(self):
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(lf.main(self.argv), 0)
+        return lf.read(str(self.out))
+
+    def shown(self, blocks, name, area, rarity="Normal", **more):
+        return fr.decide(blocks, lf.item_at(BOOK, name, area, rarity, **more))
+
+    def test_weapons_come_and_go_in_the_owners_currency_look(self):
+        blocks = self.make()
+        self.assertEqual([self.shown(blocks, "Blade", a)[0] for a in (9, 10, 42, 43)], [False, True, True, False])
+        self.assertEqual([self.shown(blocks, "Big Blade", a)[0] for a in (39, 40, 70, 71)], [False, True, True, False])
+        look = self.shown(blocks, "Blade", 10)[2]
+        self.assertEqual((look["SetBackgroundColor"], look["PlayAlertSound"]), ("245 105 90 255", "2 89"))
+        self.assertEqual(self.shown(blocks, "Chaos Orb", 30, None, Class="Stackable Currency")[2], look)
+
+    def test_bases_to_sell_show_magic_in_early_maps_only(self):
+        blocks = self.make()
+        self.assertEqual([self.shown(blocks, "Bow", a, r)[0] for a, r in ((74, "Magic"), (75, "Magic"), (78, "Magic"), (79, "Magic"), (75, "Normal"))],
+                         [False, True, True, False, False])
+
+    def test_other_weapons_only_as_salvage(self):
+        blocks = self.make()
+        self.assertEqual([self.shown(blocks, "Bow", a, r)[0] for a, r in ((20, "Rare"), (46, "Rare"), (15, "Magic"), (16, "Magic"), (20, "Normal"))],
+                         [True, False, True, False, False])
+
+    def test_never_writes_over_a_filter_it_did_not_make(self):
+        self.out.write_text("Show\n", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            self.make()
+        self.assertEqual(self.out.read_text(encoding="utf-8"), "Show\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

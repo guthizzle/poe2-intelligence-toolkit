@@ -99,6 +99,7 @@ SUITES = [
     ("hideout layouts", "quick", "unittest", "tools/tests/test_hideout.py"),
     ("atlas trees", "quick", "unittest", "tools/tests/test_atlas_trees.py"),
     ("campaign stash", "quick", "unittest", "tools/tests/test_campaign_kit.py"),
+    ("loot filter", "quick", "unittest", "tools/tests/test_loot_filter.py"),
     ("wombgift data", "quick", "unittest", "tools/tests/test_wombgifts.py"),
     ("questions tab", "quick", "unittest", "tools/tests/test_owner_questions.py"),
     ("tests tab", "quick", "unittest", "tools/tests/test_owner_tests.py"),

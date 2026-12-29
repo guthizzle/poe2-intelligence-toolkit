@@ -118,6 +118,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `decorations.py`: every hideout decoration, which ones you have and how big they are
 - `hideout.py`: your hideout layouts: change a piece, check that nothing clips, draw it in 3D, write the file you import
 - `campaign_kit.py`: lays out your stash tab for a levelling run, for your app's Campaign tab
+- `loot_filter.py`: one loot filter for a build from level 1 to your own endgame filter: big weapon jumps lit up, outgrown things hidden
 - `wombgifts.py`: today's prices for the Wombgifts tab, and which Genesis Tree pays best
 - `database_page.py`: fills the Database section of your app with every table; runs by itself after a job
 - `trade_link.py`: a trade site link for one item
