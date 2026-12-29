@@ -3,6 +3,8 @@
 
 Run: python -m unittest tools/tests/test_monsters.py
 """
+import contextlib
+import io
 import struct
 import sys
 import tempfile
@@ -57,6 +59,15 @@ class Known(unittest.TestCase):
             self.assertEqual(int(ours[i]["life"]), round(float(p["life"]) * 100), i)
             if " " not in ours[i]["resistances"]:
                 self.assertEqual(monsters.resist(ours[i], self.res, "normal", 80), p["resistances"], i)
+
+
+    def test_an_attack_time_nobody_published_is_no_zero(self):
+        self.assertIsNone(monsters.attack_time("Riptide")["seconds"])
+        self.assertEqual(monsters.attack_time("Blood Elemental")["seconds"], 1.5)
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            monsters.show("Riptide", 80)
+        self.assertIn("attack time not published", said.getvalue())
 
 
 class Reader(unittest.TestCase):

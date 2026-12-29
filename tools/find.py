@@ -547,6 +547,25 @@ def hint(question: str) -> str:
     return f"A list of uniques is a filter, not a text search: python tools/find.py --uniques {new}--mech {','.join(mechs)}"
 
 
+SOURCES_OF = re.compile(r"\b(?:(?:every|all|any|what|which)?\s*sources? (?:of|for)|(?:what|which \w+|everything|anything) (?:that )?(?:gives?|grants?|causes?|raises?)(?: you)?) (.+)", re.I)
+
+
+def sources_hint(question: str) -> str:
+    """What mechanic.py finds, when the question asks for every source of something: a search shows a few texts, not all of them."""
+    asked = SOURCES_OF.search(question)
+    if not asked:
+        return ""
+    import mechanic
+    term = asked[1].strip(" ?.\"'")
+    try:
+        found = list(dict.fromkeys(name for _, name, _ in mechanic.every_source(term)))
+    except (OSError, SystemExit):     # no game tables in this copy
+        return ""
+    if not found:
+        return f"Every source of something is a list, not a search: python tools/mechanic.py \"{term}\" (it finds none in these words; use the game's own)"
+    return (f"Every source of something is a list, not a search. python tools/mechanic.py \"{term}\" finds {len(found)}: {'; '.join(found[:12])}" + (" ..." if len(found) > 12 else ""))
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):  # Windows consoles default to a code page without the game's dashes
         if hasattr(stream, "reconfigure"):
@@ -593,6 +612,8 @@ def main() -> int:
         ap.error("--open with a number needs the question it came from")
     rows = index.search(question, args.n or 5, kinds)
     if not rows:
+        if more := sources_hint(question):
+            print(more)
         print("no match. Try the game's own term; if the harness really lacks it, that is a gap (gaps/README.md). " + toolkit.DECIDE)
         return 1
     if args.open:
@@ -602,8 +623,8 @@ def main() -> int:
         print_open(rows[int(args.open) - 1:int(args.open)], args.all)
         return 0
     print("\n".join(show(i, r, question) for i, r in enumerate(rows, 1)))
-    if hint(question):
-        print(hint(question))
+    for more in filter(None, (hint(question), sources_hint(question))):
+        print(more)
     return 0
 
 

@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import find  # noqa: E402
 import mechanic  # noqa: E402
 import obtainable  # noqa: E402
 import support_check  # noqa: E402
@@ -52,6 +53,17 @@ class Frenzy(unittest.TestCase):
         self.assertIn("Perpetual Charge", self.names("spends"))  # "Power, Frenzy or Endurance Charges"
         self.assertIn("Charge Profusion II", {name for name, _ in mechanic.any_kind("Frenzy Charge")})
         self.assertEqual(mechanic.any_kind("Tailwind"), [])
+
+
+class OtherWords(unittest.TestCase):
+    def test_all_the_words_in_any_order_and_form(self):
+        for asked in ("life reserved on enemies", "reserve enemies' life", "enemy life reservation"):
+            self.assertLessEqual({"Blood Price", "Whispers of the Flesh"}, {name.split(" (")[0] for _, name, _ in mechanic.loosely(asked)}, asked)
+        self.assertEqual(mechanic.loosely("Tailwind"), [], "one word has no other order")
+
+    def test_find_names_them_when_asked_for_sources(self):
+        self.assertIn("Blood Price", find.sources_hint("sources of life reserved on enemies"))
+        self.assertEqual(find.sources_hint("how does rage work"), "")
 
 
 class Supports(unittest.TestCase):

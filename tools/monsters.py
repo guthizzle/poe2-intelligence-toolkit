@@ -187,6 +187,20 @@ def life(monster: dict, base: dict[int, int], level: int, unique: bool = False) 
     return (base[level] * int(monster["life"]) * (UNIQUE_LIFE if unique else 1) + 50) // 100
 
 
+def has_table() -> bool:
+    return (OUT / "monsters.tsv").exists()
+
+
+def attack_time(name: str) -> dict:
+    """{"seconds", "why"} of one attack of the monster of this name. seconds is None when the client's own table says 0, as for five that can be
+    Spectres (Riptide, Firebreather): it is published nowhere, so damage a second worked out from it means nothing. Several monsters of one name: the first with a time."""
+    found = [int(r["attack_ms"]) for r in tables()[0] if r["name"].lower() == name.lower()]
+    if not found:
+        return {"seconds": None, "why": f"no monster is called {name!r}"}
+    ms = next((x for x in found if x), 0)
+    return {"seconds": ms / 1000 if ms else None, "why": "data/monsters-1_0" if ms else "not published: the client's own table says 0. Only a measurement in game settles it"}
+
+
 def show(name: str, level: int) -> int:
     rows, res, base = tables()
     want = name.lower()
@@ -204,7 +218,8 @@ def show(name: str, level: int) -> int:
         r = group[0]
         areas = "; ".join(dict.fromkeys(a for g in group for a in g["areas"].split("; ") if a))
         print(f"{r['name']} at level {level}: life {life(r, base, level):,} as a normal monster, {life(r, base, level, True):,} as a boss; "
-              f"damage {r['damage']}% of a usual monster's, one attack every {int(r['attack_ms']) / 1000:g} s")
+              f"damage {r['damage']}% of a usual monster's, "
+              + (f"one attack every {int(r['attack_ms']) / 1000:g} s" if int(r["attack_ms"]) else "attack time not published (the client's table says 0), so don't trust a damage a second for it, PoB's as a Spectre included"))
         print("  resistances (fire/cold/lightning/chaos): " + ", ".join(
             f"{q} {'/'.join(str(v) for v in resist(r, res, q, level).values())}" for q in RARITIES))
         print(f"  armour {r['armour']}%, evasion {r['evasion']}% of the usual, energy shield {r['energy_shield']}% of life"
