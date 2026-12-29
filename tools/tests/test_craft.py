@@ -150,7 +150,7 @@ class Market(unittest.TestCase):
             return market.starts(look, rows, base, 50, pool=pool, **how)[1:]
 
     def test_a_white_start_of_a_lower_level_counts_when_the_best_level_has_none(self):
-        row = lambda level, div: {"base": "Oak Stick", "div": div, "ilvl": str(level), "stats": "", "mods": ""}  # noqa: E731
+        row = lambda level, div: {"base": "Oak Stick", "div": div, "ilvl": str(level), "stats": f"corrupted={int(level == 60)} cheapest=1", "mods": ""}  # noqa: E731
         with mock.patch.object(market.listings, "saved", lambda *a: [row(80, 0.1), row(79, 0.08), row(80, 0.2), row(60, 0.01), row(82, 0.9)]):
             self.assertEqual(market.white("Oak Stick", 82, []), (0.1, "second cheapest of 4 saved white ones", 75))
         with mock.patch.object(market.listings, "saved", lambda *a: []):

@@ -274,7 +274,7 @@ def rarity(own: list[dict]) -> str:
 def white(base: str, level: int, junk: list[float]) -> tuple[float, str, int]:
     """What a white base costs, how that is known, and its item level. junk: asks for ones with nothing good on them; a white one can't be dearer. Without any, the usual price.
     With no white ones of this level saved, those of 75 or more count: only a few of the best tiers need more, and the craft is worked out at 75 then."""
-    plain = [i for i in listings.saved(None) if i["base"] == base and i["div"] and "corrupted" not in i["stats"] and all(listings.split_mod(m)[0] in listings.ADDED for m in i["mods"].split(" | ") if m)]
+    plain = [i for i in listings.saved(None) if i["base"] == base and i["div"] and not listings.stats_of(i).get("corrupted") and all(listings.split_mod(m)[0] in listings.ADDED for m in i["mods"].split(" | ") if m)]
     for least in dict.fromkeys((level, min(level, 75))):
         asks = sorted(i["div"] for i in plain if int(i["ilvl"] or 0) >= least)
         if len(asks) >= 3:
