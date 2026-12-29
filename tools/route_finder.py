@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 import re
 import statistics
 import subprocess
@@ -31,6 +32,7 @@ FINER = 1.4        # the same with an aim, which has fewer lines to tell apart
 NAMED = 4          # so many kinds of line a side are told apart; other good ones count by how good they are
 SEEN = 3           # saved listings of the slot with a line before its worth is believed: the model guesses high for a line it hardly met
 RUNE = "Greater Iron Rune"   # what a finished weapon or armour gets in its free sockets
+SANCTIFY, SPREAD = "Omen of Sanctification", (0.78, 1.22)   # what it multiplies each line by [crafting/omens]
 LEARN = 14         # rounds of playing the plan and correcting the prices and odds of the places it really comes to
 TRIES = 100        # plays of each start a round
 GROW = 8           # rounds after which new places are looked at too, where the plan could lead
@@ -362,6 +364,24 @@ class Finder:
             p["role"] = "go on" if p["do"] else "sell" if p["sells"] >= paid else "salvage"
         first = out[0]["key"] if out else ""
         return sorted(out, key=lambda p: (p["key"] != first, -p["met"]))
+
+    def sanctified(self, start: dict, tries: int = 300) -> dict | None:
+        """The last step an item can take: the Omen of Sanctification with a Divine Orb. What it brings then on average, what that costs, and how often a line of
+        +levels goes up or down. Priced like an item that isn't sanctified; None while a line is still to reveal. [crafting/omens]"""
+        if any(x.get("hidden") for x in start["lines"]) or SANCTIFY not in self.cost:
+            return None
+        dice, rolled, up, down = random.Random(5), [], 0, 0
+        for _ in range(tries):
+            own = []
+            for x in start["lines"]:
+                times = dice.uniform(*SPREAD)
+                own.append(x | {"text": re.sub(r"\d+(?:\.\d+)?", lambda n: f"{round(float(n[0]) * times, 2 if '.' in n[0] else None):g}", x["text"])})  # noqa: B023
+                if "to Level of" in x["text"]:
+                    was, now = (float(re.search(r"\d+", t["text"])[0]) for t in (x, own[-1]))
+                    up, down = up + (now > was), down + (now < was)
+            rolled.append(start | {"lines": own})
+        brings = self.value(self.prices, self.engine.look(rolled))
+        return {"brings": statistics.fmean(brings), "typical": statistics.median(brings), "all": brings, "cost": self.cost[SANCTIFY] + self.cost.get("Divine Orb", 1.0), "up": up / tries, "down": down / tries}
 
     def close(self) -> None:
         self.engine.run.kill()

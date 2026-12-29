@@ -12,13 +12,17 @@ their titles (or by --order), and for each step lists the nodes refunded.
 
   ok        nothing refunded: the new stage is a superset of the last
   refunds   some nodes refunded: a violation unless it is the one respec
+  planned   exactly passives that --respec names for a level between the two stages: accepted
   respec    at least --respec-share (default 50%) of the last stage's nodes
             refunded: counts as the run's one full respec; a second is a
             violation
 
 Usage:
   python tools/levelling_tree.py <build.xml> [--order "Acts 1-2 (lvl 25),Acts 3-4 (lvl 45),..."]
-      [--respec-share 0.5] [--json]
+      [--respec "65=Blackflame Covenant,12345"] [--respec-share 0.5] [--json]
+
+  --respec   a small respec you planned: a level, and each passive given back there by id or name ("65" alone: any). It counts for the
+             step whose two stages' levels it lies between. ingame_build.py takes the same words.
 
 Exit code 1 if any step breaks the rule. Ascendancy nodes are included
 (ascendancy points are never refunded in practice either). Stdlib only;
@@ -34,6 +38,30 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+class BadRespec(ValueError):
+    pass
+
+
+def planned(words: list[str]) -> dict[int, list[str] | None]:
+    """{level: the passives given back there, None for any} from "65=Blackflame Covenant,12345" and "85"."""
+    out: dict[int, list[str] | None] = {}
+    for w in words:
+        level, named, rest = w.partition("=")
+        names = [x.strip() for x in rest.split(",") if x.strip()]
+        if not level.strip().isdigit() or named and not names or int(level) in out:
+            raise BadRespec(f"--respec {w!r}: say LEVEL, or LEVEL=passive,passive, once a level")
+        out[int(level)] = names if named else None
+    return out
+
+
+def not_planned(back: set, names: list[str] | None, nodes: dict) -> set:
+    """Which of the passives given back no planned respec names. nodes: {the key used in back: the passive, with its "id"}."""
+    if names is None:
+        return set()
+    said = {str(n).lower() for n in names}
+    return {i for i in back if not said & {str(x).lower() for x in (i, nodes.get(i, {}).get("id", i), nodes.get(i, {}).get("name", ""))}}
 
 
 def node_names() -> dict[int, str]:
@@ -73,18 +101,25 @@ def stages(xml_path: Path, order: list[str] | None) -> list[tuple[str, set[int]]
     return [(t, a) for _, t, a in sorted(lvl, key=lambda x: x[0])]
 
 
-def check(seq: list[tuple[str, set[int]]], share: float) -> list[dict]:
+def check(seq: list[tuple[str, set[int]]], share: float, respecs: dict[int, list[str] | None] | None = None) -> list[dict]:
     names = node_names()
+    level = {t: int(m[1]) if (m := re.search(r"lvl\s*(\d+)", t, re.I)) else None for t, _ in seq}
+    for at in respecs or {}:
+        if not any(None not in (level[a], level[b]) and level[a] <= at <= level[b] for (a, _), (b, _) in zip(seq, seq[1:])):
+            raise BadRespec(f"--respec {at}: no two stages in a row have their levels around {at}")
     out = []
-    respecs = 0
+    full = 0
     for (pt, prev), (t, cur) in zip(seq, seq[1:]):
         refunded = prev - cur
         frac = len(refunded) / len(prev) if prev else 0.0
+        here = [w for at, w in (respecs or {}).items() if None not in (level[pt], level[t]) and level[pt] <= at <= level[t]]
         if not refunded:
             verdict = "ok"
+        elif any(not not_planned(refunded, w, {i: {"name": names.get(i, "")} for i in refunded}) for w in here):
+            verdict = "planned respec"
         elif frac >= share:
-            respecs += 1
-            verdict = "respec" if respecs == 1 else "second respec (violation)"
+            full += 1
+            verdict = "respec" if full == 1 else "second respec (violation)"
         else:
             verdict = "refunds (violation)"
         out.append({
@@ -100,10 +135,15 @@ def main(argv: list[str]) -> int:
     ap.add_argument("build", type=Path)
     ap.add_argument("--order", help="comma-separated spec titles, first stage first")
     ap.add_argument("--respec-share", type=float, default=0.5)
+    ap.add_argument("--respec", action="append", default=[], metavar="LEVEL[=PASSIVE,PASSIVE]")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     order = [x.strip() for x in a.order.split(",")] if a.order else None
-    rows = check(stages(a.build, order), a.respec_share)
+    try:
+        rows = check(stages(a.build, order), a.respec_share, planned(a.respec))
+    except BadRespec as e:
+        print(e, file=sys.stderr)
+        return 2
     bad = any("violation" in r["verdict"] for r in rows)
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=1))
@@ -113,7 +153,7 @@ def main(argv: list[str]) -> int:
             print(line)
             if r["refunded"] and r["verdict"] != "respec":
                 print("    refunded: " + ", ".join(r["refunded_nodes"]))
-        print("FAIL: stages refund nodes outside one full respec" if bad else "OK: stages only add (or one full respec)")
+        print("FAIL: stages refund nodes outside one full respec" if bad else "OK: stages only add, but for a planned respec or one full one")
     return 1 if bad else 0
 
 

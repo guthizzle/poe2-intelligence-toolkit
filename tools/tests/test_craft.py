@@ -5,9 +5,11 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -198,19 +200,35 @@ class Prices(unittest.TestCase):
         self.assertEqual(self.price(40, [(2, 4), (1, 3), *strong])[0], 1)
 
 
+class LastStep(unittest.TestCase):
+    def finder(self, price):
+        look = lambda starts: [{"level": int(re.search(r"\d+", s["lines"][0]["text"])[0])} for s in starts]  # noqa: E731
+        return types.SimpleNamespace(cost={route_finder.SANCTIFY: 0.6}, prices=None, engine=types.SimpleNamespace(look=look), value=lambda _, shown: [price[s["level"]] for s in shown])
+
+    def test_sanctifying_moves_a_level_line_up_or_down_and_is_told_only_when_nothing_is_hidden(self):
+        start = {"rarity": "rare", "lines": [{"text": "+4 to Level of all Melee Skills", "side": "suffix"}]}
+        s = route_finder.Finder.sanctified(self.finder({3: 20, 4: 100, 5: 700}), start, 2000)
+        self.assertAlmostEqual(s["up"], 0.22, delta=0.03)   # above 1.125 times, of 0.78 to 1.22
+        self.assertAlmostEqual(s["cost"], 1.6)
+        self.assertGreater(s["brings"], 150)
+        self.assertIsNone(route_finder.Finder.sanctified(self.finder({}), {"rarity": "rare", "lines": [{"hidden": True, "text": ""}]}))
+
+
 class Saved(unittest.TestCase):
     def test_a_run_and_a_try_read_back_whole(self):
         run = {"id": "stick--magic@1", "craft": "stick--magic", "at": "2099-01-01T00:00:00Z", "name": "Oak Stick from a magic one", "base": "Oak Stick", "pool": "sticks", "start": "+4 to X", "start_rarity": "magic", "item_level": 82,
                "start_cost": 1.0, "start_most": 6.0, "start_listed": 3, "profit": 5.0, "promised": 4.0, "error": 0.5, "typical": 4.0, "loses": 0.1, "spent": 2.0, "spent_bad": 4.0, "sells_day": 9.0, "buyers_pool": "sticks", "proof": "market", "profit_day": 20.0,
-               "priced_at": "2026-01-01T00:00Z", "places": [{"n": 1, "looks": "a", "role": "go on", "use": "Regal Orb", "marks": None, "cost": 0.1, "met": 1, "worth": 6, "sells": 1}, {"n": 2, "looks": "b", "role": "sell", "use": None, "met": 0.9, "worth": 7, "sells": 7}],
+               "priced_at": "2026-01-01T00:00Z", "tries": 400, "places": [{"n": 1, "looks": "a", "role": "go on", "use": "Regal Orb", "marks": None, "cost": 0.1, "met": 1, "worth": 6, "sells": 1}, {"n": 2, "looks": "b", "role": "sell", "use": None, "met": 0.9, "worth": 7, "sells": 7}],
                "omens": [{"n": 1, "omen": "Omen of Dextral Coronation"}], "lines": [{"n": 1, "at_line": 1, "text": "+4 to X", "side": "suffix", "made": "roll", "locked": 0, "good": "+4 to X"}],
                "leads": [{"n": 1, "to_n": 2, "chance": 0.9}, {"n": 1, "to_n": None, "chance": 0.1}], "basis": [{"what": "odds", "basis": "community", "says": "x", "ref": "craft_weight", "seen": None}]}
         code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import craft; craft.save([json.loads(sys.argv[2])]); r = craft.route('stick--magic'); "
-                "print(json.dumps([len(craft.best()), len(craft.best(bank=3)), r['places'][0]['omens'], r['places'][0]['to'], len(r['basis']), craft.steps(r), craft.headline(r)]))")
+                "print(json.dumps([len(craft.best()), len(craft.best(bank=3)), r['places'][0]['omens'], r['places'][0]['to'], len(r['basis']), craft.steps(r), craft.headline(r)])); import types; craft.cmd_batch(types.SimpleNamespace(crafts=['stick--magic:3']))")
         with tempfile.TemporaryDirectory() as folder:
             done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
         self.assertEqual(done.returncode, 0, done.stderr)
-        every, small, omens, to, basis, steps, head = json.loads(done.stdout.strip().splitlines()[-1])
+        every, small, omens, to, basis, steps, head = json.loads(done.stdout.splitlines()[0])
+        self.assertIn("   3 Regal Orb", done.stdout)
+        self.assertIn("spends 6.0 div on average, starts included, and makes 12.0", done.stdout)
         self.assertEqual((every, small, omens, to, basis), (1, 0, ["Omen of Dextral Coronation"], [[2, 0.9], [None, 0.1]], 1))
         self.assertIn("Use Regal Orb with Omen of Dextral Coronation", steps[1])
         self.assertIn("unproven", head)
@@ -232,7 +250,9 @@ class Saved(unittest.TestCase):
     def test_an_aim_is_a_craft_of_its_own_with_a_short_name(self):
         start, aim = {"rarity": "magic", "lines": []}, str(route_finder.Aim(["+2 to Level of all Projectile Skills"], ["Adds 12 Fire Damage", "Adds 13 Cold Damage"], 1))
         self.assertNotEqual(craft.craft_id("Oak Stick", start), craft.craft_id("Oak Stick", start, aim))
-        self.assertEqual(craft.named("Oak Stick", start, aim), "Oak Stick from a magic one, aiming at +2 to Level of all Projectile Skills; 1 more")
+        self.assertEqual(craft.named("Oak Stick", start, aim), "Oak Stick for +2 projectile skills, from a magic one")
+        rare = {"rarity": "rare", "lines": [{"text": "20% increased Attack Speed"}, {"text": "+4 to Level of all Melee Skills"}, {"text": "Adds 3 to 9 Cold Damage"}]}
+        self.assertEqual(craft.named("Oak Stick", rare), "Oak Stick, from a rare one with +4 melee skills and 2 more")
 
 
 class ForTheApp(unittest.TestCase):
