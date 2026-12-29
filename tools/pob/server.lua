@@ -144,6 +144,22 @@ end
 dofile("HeadlessWrapper.lua")
 setmetatable(_G, nil)
 
+-- Giant's Blood from an item (Treefingers) holds a second two-handed weapon as the passive does. PoB adds an item's keystone only after it has
+-- emptied the hand, so the hand is judged with the worn items' keystones as well. The caller goes on with the same table.
+do
+	local tab = common.classes.ItemsTab
+	local judge = tab.ValidateWeaponSlots
+	function tab:ValidateWeaponSlots(flags)
+		for name, slot in pairs(flags and self.slots or {}) do
+			local item = not name:match("Swap") and not slot.nodeId and self.items[slot.selItemId]
+			for _, mod in ipairs(item and item.modList or {}) do
+				if mod.name == "Keystone" and mod.value == "Giant's Blood" and not mod[1] then flags.giantsBlood = true end
+			end
+		end
+		return judge(self, flags)
+	end
+end
+
 -- Overwhelming Presence: 1.0's gem names its two stats with "_final" at the end, which PoB has no entry for.
 for _, what in ipairs({ "ailment", "stun" }) do
 	local stat = "skill_overwhelming_pressure_aura_enemy_" .. what .. "_threshold_+%"
@@ -1857,7 +1873,7 @@ for line in io.lines() do
 		elseif c.cmd == "saved_form" then
 			out(saved_form())
 		elseif c.cmd == "describe" then
-			local groups, items = {}, {}
+			local groups, items, flasks, db = {}, {}, {}, build.calcsTab.mainEnv.player.modDB
 			for i, g in ipairs(build.skillsTab.socketGroupList) do
 				local gems = {}
 				for j, gem in ipairs(g.gemList) do
@@ -1870,8 +1886,13 @@ for line in io.lines() do
 			for name, slot in pairs(build.itemsTab.slots) do
 				local item = build.itemsTab.items[slot.selItemId]
 				if item then items[name] = item:BuildRaw() end
+				local f = item and item.flaskData
+				if f and f.manaBase and f.manaBase > 0 then -- its own modifiers and those of the character
+					flasks[name] = { mana = f.manaBase * calcLib.mod(db, nil, "FlaskManaRecovery"), seconds = f.duration / calcLib.mod(db, nil, "FlaskRecoveryRate", "FlaskManaRecoveryRate"),
+						per_use = f.chargesUsed, charges = f.chargesMax, instant = f.instantPerc / 100 }
+				end
 			end
-			out({ ok = true, groups = groups, items = items })
+			out({ ok = true, groups = groups, items = items, flasks = flasks })
 		elseif c.cmd == "text" then
 			out({ ok = true, text = build:SaveDB("build") })
 		elseif c.cmd == "view" then

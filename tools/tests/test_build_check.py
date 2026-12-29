@@ -692,6 +692,18 @@ class NewWarnings(unittest.TestCase):
         self.assertEqual(found(row("War Banner"), row("Dread Banner", enabled=False)), [])
         self.assertEqual(found(row("War Banner"), row("Dread Banner"), placed="conditionMoving"), [])
 
+    def test_moderate_liturgys_limit_needs_three_curse_items(self):
+        item = "Rarity: RARE\nName\nBase\n{}"
+        worn = {"Ring 1": item.format("10% increased Curse Magnitudes"), "Amulet": item.format("You can apply an additional Curse"), "Jewel 5": item.format("Grants Moderate Liturgy Affinity\nCurse"), "Belt": item.format("+50 to maximum Life")}
+        def found(items, custom=("Skills have +1 to Limit",)):
+            out = bc.Findings()
+            bc.liturgy_checks("Late", {"custom": list(custom)}, items, out)
+            return [f["level"] for f in out]
+        self.assertEqual(found(worn), ["warn"])
+        self.assertEqual(found({**worn, "Weapon 2": item.format("20% faster Curse Activation")}), [])
+        self.assertEqual(found(worn, ()), [])
+        self.assertEqual(found({k: v for k, v in worn.items() if k != "Jewel 5"}), [])
+
     def test_a_hazard_that_lies_there_gets_no_attack_speed(self):
         parts = [{"name": "Runemark", "group": 1, "counted": True, "triggered": True, "plain": 9.0, "count": 7}]
         def found(quick):

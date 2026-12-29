@@ -33,8 +33,8 @@ ROOT = modlib.ROOT
 RULES = ROOT / "projects/craft-planner/rules.js"
 SOURCES = {"item": "roll", "desecrated": "abyss", "conquerors": "blood"}
 ORBS = ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Chaos Orb"]
-OTHERS = ["Orb of Alchemy", "Orb of Annulment", "Fracturing Orb", "Divine Orb", "Artificer's Orb", "Vaal Orb", "Orb of Chance"]
-OMENS = ["Sanctification", "Whittling", "Light", "Abyssal Echoes", "the Sovereign", "the Liege", "the Blackblooded", "Chance", "Greater Exaltation", "Greater Annulment",
+OTHERS = ["Orb of Alchemy", "Orb of Annulment", "Fracturing Orb", "Divine Orb", "Artificer's Orb", "Vaal Orb", "Orb of Chance", "Yaomac's Orb of Sacrifice", "Kopec's Orb of Sacrifice", "Kamasa's Orb of Sacrifice", "Yugul's Orb of Sacrifice"]
+OMENS = ["Sanctification", "Corruption", "Whittling", "Light", "Abyssal Echoes", "the Sovereign", "the Liege", "the Blackblooded", "Chance", "Greater Exaltation", "Greater Annulment",
          *(f"{side} {what}" for side in ("Sinistral", "Dextral") for what in
            ("Erasure", "Alchemy", "Coronation", "Exaltation", "Annulment", "Crystallisation", "Necromancy"))]
 
@@ -111,6 +111,13 @@ def pool_file(pool: str, kind: str, class_name: str, by_id: dict[str, dict], run
     for name, level, mod, *_ in rows_of(page, "essence"):
         if (m := by_id.get(mod.strip("`"))) and m["generation_type"] in ("prefix", "suffix"):
             essences.setdefault(name, []).append(add(m, "essence", int(level) if level.isdigit() else None))
+    plain_jewel, listed = kind == "Jewel" and "time-lost" not in pool, {r[-1].strip("`") for r in rows_of(page, "special: liquid")}
+    for liquid, mod, line, side, only in table("select liquid, modifier_id, line, side, pool from craft_liquid order by liquid, n"):
+        if mod in listed:
+            essences.setdefault(liquid, []).append(add(by_id[mod], "essence"))
+        elif line and plain_jewel and only in (None, pool):
+            name = f"{liquid} {side}"
+            essences.setdefault(liquid, []).append(add({"id": name, "generation_type": side, "ilvl": 1, "tier_in_pool": {}, "family": name, "groups": [name], "text": line, "mod_tags": [], "spawn_tags": []}, "essence"))
     return {"pool": pool, **({"like": near[1]} if (near := next(iter(lent.values()), None)) else {}), "kind": kind, "class": class_name, "mods": out, "essences": essences,
             "runes": {name: text for name, target, text in runes if fits(target, kind, class_name)}}
 

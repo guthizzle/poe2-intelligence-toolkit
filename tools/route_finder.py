@@ -18,6 +18,7 @@ import statistics
 import subprocess
 import time
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 
 import craft_market as market
 import listings
@@ -35,11 +36,15 @@ RUNE = "Greater Iron Rune"   # what a finished weapon or armour gets in its free
 SANCTIFY, SPREAD = "Omen of Sanctification", (0.78, 1.22)   # what it multiplies each line by [crafting/omens]
 LEARN = 14         # rounds of playing the plan and correcting the prices and odds of the places it really comes to
 TRIES = 100        # plays of each start a round
+ENOUGH = 12        # saved listings of a base that are needed to price what comes out
 GROW = 8           # rounds after which new places are looked at too, where the plan could lead
 EXPLORE = 400      # places looked at first when there is an aim: the digging then does the work. Counted, not timed, so that a search finds the same again
 CLOSE = 3          # starts followed to an aim for each number of lines they still miss
 DIG = 100          # places opened that way a round
 DOUBT = 0.35       # how far a price from one example is lowered; from n examples by this over the root of n. A plan picks what looks dear, so what few examples show is mostly luck
+TOTALS = {   # what an aim can ask as a total -> its name in finder.js, and the lines that add to it
+    "energy shield": ("Energy Shield", r"(^|/ )(\+#|#% increased) .*energy shield( /|$)"), "evasion": ("Evasion", r"(^|/ )(\+#|#% increased) .*evasion( rating| and energy shield)?( /|$)"), "armour": ("Armour", r"(^|/ )(\+#|#% increased) .*armour(,? and .*)?( /|$)"),
+    "elemental resistance": ("Elemental Resistance", r"to (all Elemental|Fire|Cold|Lightning)\b.* Resistance"), "damage per second": ("Damage per second", r"^adds # to # .*damage$|#% increased (physical damage|attack speed)")}
 GUIDE = 4.0        # with an aim, how much sooner places with one more of its lines are looked at
 TWICE = 2          # a start worked out at more than so many times its ask shows a price that is wrong, not a bargain
 LONG = 3000        # uses after which a play is given up
@@ -62,7 +67,12 @@ class Engine:
         return self("look", items=items)
 
 
-def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict], pool: list[dict], level: int, pairs: list[dict], room: dict[str, int]) -> dict:
+def odd_key(text: str) -> str:
+    """How finder.js names a line the base can't roll: sim.js norm()."""
+    return "~" + re.sub(r"\s+", " ", re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)|\d+(?:\.\d+)?", "#", text.lower().replace("\n", " / "))).strip()
+
+
+def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict], pool: list[dict], level: int, pairs: list[dict], room: dict[str, int], odd: tuple[str, ...] = ()) -> dict:
     """Which of the pool's modifiers matter: {"classes": {modifier: class}, "names": {class: words}}. Each one is put on up to six good listings in place of
     their worst line on that side, or of the line of the same kind."""
     good = sorted((r for r in rows if r["base"] == base and not r["corrupted"]), key=lambda r: -r["div"])
@@ -109,10 +119,13 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
             code = named.get((m["side"], m["family"]), "v") + str(size)
             classes[f"{m['id']}/{m['src']}"] = code
             names.setdefault(code, m["text"].replace("\n", " / ") + " or better" if code[0] != "v" else "another good line")
+    rolls = {market.shape(m["text"]) for m in pool}
+    for n, text in enumerate(t for t in odd if market.shape(t) not in rolls):   # the item has it though its base can't roll it: nothing brings it back, so it is told apart, and the prices of items with and without it say whether it stays
+        classes[odd_key(text)], names[f"K{n}"] = f"K{n}", text.replace("\n", " / ")
     return {"classes": classes, "names": names, "effect": {k: round(v, 2) for k, v in effect.items() if v >= WORTH}}
 
 
-def aimed(pool: list[dict], wants: list[str], found: dict) -> dict:
+def aimed(pool: list[dict], wants: list[str], found: dict, totals: list[tuple[str, float]] = ()) -> dict:
     """The lines an aim asks for, told apart as worthwhile() does. A want is words of the line with the least roll it may have, "42% increased
     maximum Energy Shield" or "Adds 20 to 33 Fire damage to Attacks" (their average counts), or a line without a number. found: from worthwhile(), so that tiers
     worth far more than others stay apart. Every other line is alike: a miss is judged by what such an item usually brings (look_around)."""
@@ -129,6 +142,19 @@ def aimed(pool: list[dict], wants: list[str], found: dict) -> dict:
             code = f"A{n}." + str(int(math.log(effect.get((m["side"], m["text"]), 1)) / math.log(FINER)))
             classes[f"{m['id']}/{m['src']}"] = code
             names[code] = market.shape(m["text"]).replace("|", "/") + f", {least:g} or more"
+    for name, _ in totals:   # every kind of line that adds to a total, and its larger rolls apart
+        kinds = defaultdict(list)
+        for m in pool:
+            if re.search(next(r for n, r in TOTALS.values() if n == name), odd_key(m["text"])[1:], re.I):
+                kinds[m["side"], m["family"]].append(m)
+        if not kinds:
+            missing.append(name)
+        for n, mine in enumerate(kinds.values()):
+            size = {m["id"]: max(statistics.fmean([a for a, _ in market.spans(m["text"].split("\n")[0])] or [1]), 0.1) for m in mine}
+            for m in mine:
+                code = f"T{name[0]}{n}.{int(math.log(size[m['id']] / min(size.values())) / math.log(FINER))}"
+                if classes.setdefault(f"{m['id']}/{m['src']}", code) == code:
+                    names[code] = "towards " + name
     if missing:
         raise SystemExit("this base can't roll: " + "; ".join(missing) + ". Word it as the game does")
     return {"classes": classes, "names": names, "effect": effect}
@@ -136,26 +162,30 @@ def aimed(pool: list[dict], wants: list[str], found: dict) -> dict:
 
 class Aim:
     """A finished item somebody wants made. must: lines it has to have. of: more lines, at least `least` of them. sells: what a finished one really sells for;
-    without it the saved listings say. Anything unfinished is priced by the listings, and never above that."""
+    without it the saved listings say. totals: [(name, least)], what its lines have to come to together at 20% quality with iron runes in its free sockets. Anything unfinished is priced by the listings, and never above that."""
 
-    def __init__(self, must: list[str], of: list[str] = (), least: int = 0, sells: float | None = None):
-        self.must, self.of, self.least, self.sells = list(must), list(of), least, sells
+    def __init__(self, must: list[str], of: list[str] = (), least: int = 0, sells: float | None = None, totals: list[tuple[str, float]] = ()):
+        self.must, self.of, self.least, self.sells, self.totals = list(must), list(of), least, sells, list(totals)
 
     def has(self, shown: dict) -> dict[str, int]:
         """Which of its lines an item has, and how large."""
-        return {line[4].partition(".")[0]: int(line[4].partition(".")[2]) for line in shown["lines"] if line[4] != "x"}
+        return {line[4].partition(".")[0]: int(line[4].partition(".")[2] or 0) for line in shown["lines"] if line[4] != "x"}
+
+    def short(self, shown: dict) -> int:
+        """How many of its totals an item doesn't reach."""
+        return sum(shown["totals"][name] < least for name, least in self.totals)
 
     def met(self, shown: dict) -> bool:
         have = self.has(shown)
-        return shown["ready"] and all(f"A{n}" in have for n in range(len(self.must))) and sum(f"A{n}" in have for n in range(len(self.must), len(self.must) + len(self.of))) >= self.least
+        return shown["ready"] and not self.short(shown) and all(f"A{n}" in have for n in range(len(self.must))) and sum(f"A{n}" in have for n in range(len(self.must), len(self.must) + len(self.of))) >= self.least
 
     def lacks(self, shown: dict) -> int:
         """How many of its lines an item still needs."""
         have = self.has(shown)
-        return sum(f"A{n}" not in have for n in range(len(self.must))) + max(0, self.least - sum(f"A{n}" in have for n in range(len(self.must), len(self.must) + len(self.of))))
+        return sum(f"A{n}" not in have for n in range(len(self.must))) + self.short(shown) + max(0, self.least - sum(f"A{n}" in have for n in range(len(self.must), len(self.must) + len(self.of))))
 
     def __str__(self) -> str:
-        return "; ".join(self.must + ([f"{self.least} of: " + ", ".join(self.of)] if self.of else []))
+        return "; ".join([f"{least:g} {name}" for name, least in self.totals] + self.must + ([f"{self.least} of: " + ", ".join(self.of)] if self.of else []))
 
 
 def good_of(shown: dict) -> Counter:
@@ -163,7 +193,7 @@ def good_of(shown: dict) -> Counter:
     return Counter(line[4] for line in shown["lines"] if line[4] != "x")
 
 
-def words(shown: dict, most: dict | None = None) -> str:
+def words(shown: dict, most: market.Places | None = None) -> str:
     """A place in words: its good lines, and how much else is on it."""
     good, junk = [], Counter()
     for text, side, _, locked, code in shown["lines"]:
@@ -172,19 +202,20 @@ def words(shown: dict, most: dict | None = None) -> str:
             good.append(text.replace("\n", " / ") + mark)
         else:
             junk[side] += 1
-    more = {"normal": None, "magic": -2, "rare": 0}[shown["rarity"]]
+    most = most or market.places([])
+    more = {"normal": None, "magic": 1 - most.each, "rare": 0}[shown["rarity"]]
     runes = shown.get("runes", [])
     sides = Counter(line[1] for line in shown["lines"])
-    places = {s: 0 if more is None else max(0, n + more) + (s == "suffix" and more == 0 and "Serle's Triumph" in runes) for s, n in (most or market.places([])).items()}
+    places = {s: 0 if more is None else max(0, n + more) + (s == "suffix" and more == 0 and "Serle's Triumph" in runes) for s, n in most.items()}
     free = [f"{n - sides[s]} open {s}{'es' if n - sides[s] > 1 else ''}" for s, n in places.items() if n > sides[s]]
     return "; ".join(filter(None, [", ".join(good) or "nothing good", f"{sum(junk.values())} other line{'s' if sum(junk.values()) > 1 else ''}" if junk else "", " and ".join(free), ("socketed: " + ", ".join(runes)) if runes else "",
                                    "" if shown["ready"] else "a bone's line to reveal"]))
 
 
 class Finder:
-    """Everything loaded for one base. say: gets a line of progress."""
+    """Everything loaded for one base. say: gets a line of progress. held: the copied item in hand, which may have lines this base can't roll by itself."""
 
-    def __init__(self, base: str, level: int = 82, say=lambda text: None, honest: bool = True, aim: Aim | None = None):
+    def __init__(self, base: str, level: int = 82, say=lambda text: None, honest: bool = True, aim: Aim | None = None, held: str = ""):
         self.aim, self.guide = aim, GUIDE if aim else 1.0
         self.base, self.level, self.say, self.clock = base, level, say, time.time()
         self.pool = listings.bases().get(base) or ""
@@ -193,24 +224,28 @@ class Finder:
         self.kind = next((b["kind"] for b in index["bases"] if b["name"] == base), None)
         if not self.kind:
             raise SystemExit(f"{base} isn't a base this finder knows")
-        self.places = market.places(next(b.get("implicits") or [] for b in index["bases"] if b["name"] == base))
+        self.places = market.places(next(b.get("implicits") or [] for b in index["bases"] if b["name"] == base), 2 if self.kind == "Jewel" else 3)
         self.lines = json.loads((self.sim / f"{self.pool}.json").read_text(encoding="utf-8"))["mods"]
         self.pairs = market.doubles(self.lines)
         self.rows = market.saved(self.pool)
         self.own = sum(r["base"] == base for r in self.rows)
-        if self.own < 12:
-            raise SystemExit(f"only {self.own} saved listings of {base}: too few to price what comes out. Save one search for it first (governance/jobs/price.md)")
-        self.priced_at = max(r["time"] for r in self.rows)
+        self.stated = bool(aim and aim.sells) and self.own < ENOUGH   # nothing here prices such an item: only the finished one counts, at the price the caller gave, and a miss as nothing
+        if self.stated:
+            self.rows = market.plain(base)
+            self.own = len(self.rows)
+        elif self.own < ENOUGH:
+            raise SystemExit(f"only {self.own} saved listings of {base}: too few to price what comes out. Save one search for it first (governance/jobs/price.md), or name the finished item and its price (--want, --total, --sells)")
+        self.priced_at = max((r["time"] for r in self.rows), default=datetime.now(timezone.utc))
         self.cost, self.cost_at = index["prices"]["div"], index["prices"]["at"]
         gold = market.gold()
         self.cost = {n: p + gold.get(n, 0) for n, p in self.cost.items()}
         with metrics.step("what sales bring"):
             sales = market.own_sales(self.pool)
-            self.sales, self.sales_made = market.brings(self.rows, sales), sales
+            self.sales, self.sales_made = market.brings(self.rows, [] if self.stated else sales), sales
         self.share = self.sales["share"]
         # A buyer who paid is better evidence than an ask: each sale counts as a listing at the ask it stands for.
         self.sold = {str(r["id"]) for r in sales}
-        self.known = self.rows + [{**r, "div": r["div"] / self.share} for r in sales]
+        self.known = self.rows + [{**r, "div": r["div"] / self.share} for r in sales if not self.stated]
         self.engine = Engine()
         self.open({})
         # The halves guard against a search that picks items for their luckily high prices. A named item isn't picked for its price, and the lower of two halves
@@ -218,13 +253,17 @@ class Finder:
         honest = honest and not aim
         self.learn = market.half(self.known, 0, 1) if honest else self.known
         with metrics.step("which lines are worth something"):
-            self.found = worthwhile(self.engine, market.Pricer(base, self.learn), base, self.learn, self.lines, level, self.pairs, self.places)
+            odd = tuple(x["text"] for x in self.engine("read", text=held)["lines"] if not x["hidden"]) if held else ()
+            self.found = {"classes": {}, "names": {}, "effect": {}} if self.stated else worthwhile(self.engine, market.Pricer(base, self.learn), base, self.learn, self.lines, level, self.pairs, self.places, odd)
             if aim:
-                self.found = aimed([m for m in self.lines if m["level"] <= level], aim.must + aim.of, self.found)
+                kept = {k: v for k, v in self.found["classes"].items() if k[0] == "~"}
+                self.found = aimed([m for m in self.lines if m["level"] <= level], aim.must + aim.of, self.found, aim.totals)
+                self.found["classes"] |= kept
+                self.found["names"] |= {code: "a line of its own" for code in kept.values()}
         self.open(self.found["classes"])
         self.near, self.misses, self.wins, self.asks = [], {}, [], []
-        self.priciest = statistics.median(sorted(r["div"] for r in self.rows)[-20:])   # for an aim nobody has on sale: what the dear ones of the slot ask
-        self.prices, self.judge = market.Pool(base, self.learn, not aim), market.Pool(base, market.half(self.known, 1, 1) if honest else self.known, market=self.known)
+        self.priciest = statistics.median(sorted(r["div"] for r in self.rows)[-20:] or [0.0])   # for an aim nobody has on sale: what the dear ones of the slot ask
+        self.prices, self.judge = (market.Unpriced(), market.Unpriced()) if self.stated else (market.Pool(base, self.learn, not aim), market.Pool(base, market.half(self.known, 1, 1) if honest else self.known, market=self.known))
         self.note(f"{self.own} listings of {base}, {len(self.rows)} of its slot; {self.sales['sales']} own sales bring {self.share:.2f} of the price; lines that count: "
                   + ", ".join(dict.fromkeys(n for c, n in self.found["names"].items() if c[0] != "v")))
 
@@ -240,6 +279,13 @@ class Finder:
             self.note(f"{len(asks)} saved listings already are what is aimed at, from {asks[0]:g} divines: counted at {asks[1]:g} instead of {self.aim.sells:g}")
             self.aim.sells = asks[1]
         return asks
+
+    def sold_like_it(self) -> list[tuple[str, float]]:
+        """(base, divines) of the owner's sales in this slot that had every line of the aim, on any base. A total is left out of it, as it needs the item's own base."""
+        if self.aim.totals or not self.sales_made:
+            return []
+        shown = self.engine.look([{"rarity": "rare", "lines": market.lines(r, self.pairs)} for r in self.sales_made])
+        return [(r["base"], r["div"]) for r, s in zip(self.sales_made, shown) if self.aim.met(s)]
 
     def prize(self) -> dict | None:
         """What an item that is the aim brings, before any is priced: the middle of those priced so far, or else the second cheapest saved one."""
@@ -267,9 +313,10 @@ class Finder:
         return self.misses[key]
 
     def named(self, lines: str, cost: float) -> dict:
-        """A rare start from its lines in words, "; " between them. The side comes from the pool: where both have such a line, the one whose tiers hold the roll."""
-        out = []
-        for part in filter(None, map(str.strip, lines.split(";"))):
+        """A start from its lines in words, "; " between them: a rare one, "magic: <lines>" or "white". The side comes from the pool: where both have such a line, the one whose tiers hold the roll."""
+        out, (rarity, _, rest) = [], lines.partition(":")
+        rarity = {"white": "normal", "magic": "magic"}.get(rarity.strip().lower(), "rare")
+        for part in filter(None, map(str.strip, (rest if rarity != "rare" else lines).split(";"))):
             text, held = part.removesuffix("(locked)").strip().replace(" / ", "\n"), part.endswith("(locked)")
             fits = [m for m in self.lines if m["side"] in ("prefix", "suffix") and market.shape(m["text"]).lower() == market.shape(text).lower()]
             if not fits:
@@ -277,15 +324,15 @@ class Finder:
             rolls = [a for a, _ in market.spans(text)]
             m = next((m for m in fits if all(lo <= x <= hi for x, (lo, hi) in zip(rolls, market.spans(m["text"])))), fits[0])
             out.append({"text": text, "side": m["side"], "made": {"abyss": "abyss", "essence": "craft"}.get(m["src"], "roll"), "locked": held})
-        if any(sum(x["side"] == s for x in out) > n for s, n in self.places.items()):
-            raise SystemExit("more lines of one side than a rare of this base holds: " + ", ".join(f"{x['text']} ({x['side']})" for x in out))
-        return {"rarity": "rare", "lines": out, "runes": [], "sockets": 0, "ilvl": self.level, "cost": cost, "listed": 0, "seen": None, "why": "the start you named, at the price you gave"}
+        if any(sum(x["side"] == s for x in out) > (n if rarity == "rare" else rarity == "magic") for s, n in self.places.items()):
+            raise SystemExit(f"more lines of one side than a {rarity} item of this base holds: " + ", ".join(f"{x['text']} ({x['side']})" for x in out))
+        return {"rarity": rarity, "lines": out, "runes": [], "sockets": 0, "ilvl": self.level, "cost": cost, "listed": 0, "seen": None, "why": "the start you named, at the price you gave"}
 
     def note(self, text: str) -> None:
         self.say(f"[{time.time() - self.clock:4.0f} s] {text}")
 
     def open(self, classes: dict) -> None:
-        self.engine("open", sim=str(self.sim), base=self.base, cost=self.cost, classes=classes, ilvl=self.level, finish=RUNE, guide=self.guide)
+        self.engine("open", sim=str(self.sim), base=self.base, cost=self.cost, classes=classes, ilvl=self.level, finish=RUNE, guide=self.guide, goals=self.aim.totals if self.aim else [])
 
     def value(self, pool: market.Pool, shown: list[dict]) -> list[float]:
         """What each would really sell for."""
@@ -299,6 +346,10 @@ class Finder:
             if own and (asks := [ask for lines, ask in self.asks if not own - lines]):
                 found[i] = min(found[i], min(asks) * self.share)
         return [self.aim.sells if self.aim.met(s) else min(v, self.aim.sells) for s, v in zip(shown, found)] if self.aim and self.aim.sells else found
+
+    def resold(self, start: dict, price: float) -> float:
+        """What a start sells for as it is: nobody pays more for it than what one like it is for sale at. An item in hand costs nothing, and its own price stands."""
+        return min(price, start["cost"] * self.share) if start["cost"] else price
 
     def look_around(self, starts: list[dict], places: int, dear: float = 0.0, keep: int = 4) -> list[int]:
         """Explore from these starts, solve, play, correct the prices and odds, and again. Returns the starts that promise most, best first."""
@@ -324,9 +375,9 @@ class Finder:
             self.sell = {}
             for k, v in prior.items():
                 r, few = real.get(k, []), min(len(v), PLAIN)
-                self.sell[k] = (statistics.median(v + r) if k in missed else (statistics.fmean(v) * few + sum(r)) / (few + len(r))) * (1 - DOUBT / math.sqrt(few + len(r)))
-            for k, s in zip(self.keys, starts):   # nobody pays more for an item than what one like it is for sale at
-                self.sell[k] = min(self.sell[k], s["cost"] * self.share)
+                self.sell[k] = (statistics.median(v + r) if k in missed else (statistics.fmean(v) * few + sum(r)) / (few + len(r))) * (1 if self.stated else 1 - DOUBT / math.sqrt(few + len(r)))
+            for k, s in zip(self.keys, starts):
+                self.sell[k] = self.resold(s, self.sell[k])
             with metrics.step("solve"):
                 solved = self.engine("solve", sell=self.sell, starts=self.keys, dear=dear)
             worth = solved["worth"]
@@ -407,7 +458,7 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
         starts = f.nearest(starts)
     if not own:   # the model gives some items far more than they are offered for: then it is wrong about that kind, and any small change to one would look like a profit
         told = [max(a, b) for a, b in zip(*(f.value(pool, f.engine.look(starts)) for pool in (f.prices, f.judge)))]
-        kept = [s for s, v in zip(starts, told) if v <= TWICE * s["cost"] + 1]
+        kept = starts if f.stated else [s for s, v in zip(starts, told) if v <= TWICE * s["cost"] + 1]
         f.note(f"{len(starts) - len(kept)} kinds of start left out: the prices worked out for them are over {TWICE} times what they are on sale for")
         starts = kept or starts[:1]
     f.note(f"{len(starts)} kinds of start on sale up to {bank:g} divines")

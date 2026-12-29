@@ -79,6 +79,7 @@ import obtainable  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
+AFFINITY = re.compile(r"Grants (?:Lesser |Moderate |Greater )?\w+ Affinity|Pale Sovereign's Demand")
 ASCENDANCY_POINTS = 8  # the most a character has
 CAMPAIGN_DONE = 65     # level by which every quest reward is in
 REWARD_PICKS = ("Fire Tattoo of Ngamahu", "Cold Tattoo of Tasalio", "Lightning Tattoo of Tawhoa", "Kaom's Lesson", "Venom Draught of Stone", "Kabala Clan Relic")
@@ -536,8 +537,10 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
     known: dict[str, str] = {}
     grants: dict[str, list[dict]] = {}   # by the item's number
 
-    def item_id(where: str, item, level: int | None) -> str:
+    def item_id(where: str, item, level: int | None, affine: bool = False) -> str:
         raw = item_raw(pob, where, item, warnings, level)
+        if affine and "\nCatalyst: " not in raw:   # an affinity counts the worn items by the tags of their modifiers, which a typed item lacks
+            raw = affix_check.add_modifier_tags(raw)
         if raw not in known:
             known[raw] = str(len(known) + 1)
             node = ET.Element("Item", id=known[raw])
@@ -550,6 +553,7 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
         if level_in(title) is None and not plan.get("level"):
             raise BadPlan(f"loadout {n} needs its level in its name, such as \"Endgame (lvl 95)\"")
         at_level = level_in(title) or plan.get("level")
+        affine = any(AFFINITY.search(str(i)) for i in (*x.get("items", {}).values(), *x.get("jewels", {}).values()))
         taken, sets, attributes, chosen = joined(x, cls["name"], asc["name"] if asc else None, warnings)
         spec = ET.SubElement(specs, "Spec", title=title, treeVersion="1_0", nodes=",".join(map(str, taken)), masteryEffects="",
                              classInternalId=str(cls["integerId"]), ascendClassId=str(asc_number),
@@ -568,7 +572,7 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
             ET.SubElement(overrides, "VariantOverride", nodeId=str(node), effectId=str(option))
         ET.SubElement(overrides, "AttributeOverride", {ATTRIBUTES[k]: ",".join(map(str, v)) for k, v in picks.items()})
         skill_set = ET.SubElement(skills, "SkillSet", id=str(n), title=title)
-        worn = {slot: item_id(f"{title}, {slot}", item, at_level) for slot, item in x.get("items", {}).items()}
+        worn = {slot: item_id(f"{title}, {slot}", item, at_level, affine) for slot, item in x.get("items", {}).items()}
         for raw, number in known.items():
             if number not in grants:
                 grants[number] = pob.read_item(raw)["skills"] if "Grants Skill" in raw else []
@@ -878,6 +882,19 @@ def weaker(pob: Pob) -> list[str]:
     return out
 
 
+def stronger_shock(pob: Pob, x: dict) -> list[str]:
+    """The Shock typed in the settings that PoB leaves out because the build's own is stronger, with the line that makes it count."""
+    typed = x.get("config", {}).get("conditionShockEffect")
+    if not isinstance(typed, (int, float)) or isinstance(typed, bool):
+        return []
+    shown = next((f["shown"] for f in pob.explain("Non-Damaging Ailments: Current Shock")["found"]), "")
+    now = float(shown.rstrip("%")) if re.fullmatch(r"\d+(?:\.\d+)?%", shown) else 0.0
+    if now <= typed or re.search(r"Nearby Enemies take [\d.]+% reduced Damage", "\n".join(x.get("custom", {}).values())):
+        return []
+    return [f"the Shock typed in the settings ({typed:g}%) does nothing: PoB counts the strongest, and this build's own hits give {now:g}%. To count {typed:g}% type in, "
+            f"under \"custom\", \"Nearby Enemies take {now - typed:g}% reduced Damage\""]
+
+
 class NoCharmSlot(BadPlan):
     """Charms beyond the slots that this loadout's belt and other gear give: where is {loadout's name: [slots]}."""
 
@@ -930,7 +947,7 @@ def written(plan: dict, out: Path, warnings: list[str]) -> tuple[list[dict], lis
                     lost = [w for w in lost if w not in {f"nothing could be put in {c!r}" for c in spare}]
                 if lost:
                     raise BadPlan(f"{x['name']}: " + "; ".join(lost))
-                warnings += [f"{x['name']}: {line}" for line in weaker(pob)]
+                warnings += [f"{x['name']}: {line}" for line in [*weaker(pob), *stronger_shock(pob, x)]]
             if charms:
                 raise NoCharmSlot(charms)
             text = pob.text()

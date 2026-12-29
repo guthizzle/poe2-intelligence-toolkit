@@ -3,6 +3,7 @@
 
   python tools/money_route.py plan [--hours 7] [--runs 300]   play the route with today's saved crafts and mirror price, and save it
   python tools/money_route.py show                                  the newest saved route: stages, crafts, days
+  python tools/money_route.py drop --why "<why>"                    the newest route is wrong or not wanted: nothing shows it again
   python tools/money_route.py page                                  zero-to-mirror/route.json for the owner's app, made from the newest route
 
 Crafts come from craft_run (tools/craft.py find), stages and tips from schema/craft.sql (route_stage, route_tip), prices in tips from the exchange. Each day the money
@@ -200,12 +201,25 @@ def cmd_plan(a) -> int:
     return cmd_show(a)
 
 
+DROPPED = "money route dropped"   # the setting that holds the id of a dropped route and why
+
+
+def cmd_drop(a) -> int:
+    """The newest route is wrong or not wanted: nothing shows it again. It stays saved."""
+    r = newest()
+    records.set_setting(DROPPED, f"{r['id']} {a.why}")
+    print(f"dropped the route of {r['at']}. Its crafts stay; a wrong one goes with craft.py withdraw")
+    return 0
+
+
 def newest() -> dict:
     records.connect("money-routes")
     found = craft.asked("select * from money_route order by at desc limit 1")
     if not found:
         raise SystemExit("no route saved yet: python tools/money_route.py plan")
-    r = found[0]
+    r, (gone, _, why) = found[0], (records.setting(DROPPED) or "").partition(" ")
+    if gone == r["id"]:   # an older one doesn't take its place
+        raise SystemExit(f"the newest route was dropped: {why}. python tools/money_route.py plan works out a new one")
     return r | {"picks": craft.asked("select p.*, c.name, c.base, c.start_rarity, c.start_cost, c.spent, c.spent_bad, c.loses, c.proof, c.item_level, c.start_seen, max(c.at) from money_route_pick p "
                                      "join craft_run c on c.id = p.run_of_craft and c.craft = p.craft where p.route = ? group by p.stage, p.place order by p.stage, p.place", (r["id"],)),
                 "outlook": craft.asked("select o.*, (select group_concat(day, ' ') from (select day from money_route_day d where d.save = o.save and d.line = o.line and d.n = o.n order by stage)) stage_days "
@@ -291,6 +305,9 @@ def main() -> int:
     s.add_argument("--mirror", type=float, help="its price in divines, read from the exchange when left out")
     s.add_argument("--account", default="main")
     s.set_defaults(run=cmd_plan)
+    d = sub.add_parser("drop", help="the newest route is wrong or not wanted: show and page refuse it, until plan saves a new one")
+    d.add_argument("--why", required=True)
+    d.set_defaults(run=cmd_drop)
     sub.add_parser("show").set_defaults(run=cmd_show)
     sub.add_parser("page").set_defaults(run=cmd_page)
     a = p.parse_args()

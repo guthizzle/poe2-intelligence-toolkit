@@ -163,8 +163,12 @@ def _whose(row: dict, save: str) -> dict:
 def _game() -> str:
     """The game's tables and matching rules as they are now, in a few characters."""
     import item_links
-    files = db.game().execute("select file, size from built_from order by file")
-    return hashlib.sha256(repr([item_links.RULES, record_keys.LINKS, *files]).encode()).hexdigest()[:16]
+    return _game_of(tuple(db.game().execute("select file, size from built_from order by file")), item_links.RULES)
+
+
+@functools.lru_cache(4)
+def _game_of(files: tuple, rules: int) -> str:
+    return hashlib.sha256(repr([rules, record_keys.LINKS, *files]).encode()).hexdigest()[:16]
 
 
 @functools.lru_cache(1)
@@ -644,6 +648,7 @@ def forget() -> None:
     for con in _opened.values():
         con.close()
     _opened.clear()
+    _agreed.clear()
 
 
 def _insert(con: sqlite3.Connection, kind: Kind, save: str, numbered: list[tuple[int, dict]]) -> None:
@@ -735,42 +740,76 @@ def sync(names: list[str] | None = None, logs: bool = False) -> dict:
     return out
 
 
+_agreed: dict[Path, set[str]] = {}   # database file -> the game tables this process has seen it matched with
+
+
 def _match_again(con: sqlite3.Connection) -> None:
-    """When the game's tables or the matching rules changed: takes over the ids there are now, and finds every saved row's keys anew."""
-    now = lambda: [g for g, in con.execute("select game from matched_with")] == [_game()]   # noqa: E731
-    if now() or not db.game().execute("select 1 from item_base limit 1").fetchone():   # a copy without the game's tables keeps the keys it has
+    """When the game's tables or the matching rules changed: takes over the ids there are now, and finds every saved row's keys anew.
+    The words are matched before the database is taken, and only what comes out different is written, so other processes hardly wait. Once for each
+    version of the tables: a process that still has the tables from before a merge open doesn't turn it back, which had two of them undo each other for minutes."""
+    game, seen = _game(), _agreed.setdefault(_place(), set())
+    now = lambda: [g for g, in con.execute("select game from matched_with")] == [game]   # noqa: E731
+    if game in seen or not db.game().execute("select 1 from item_base limit 1").fetchone():   # a copy without the game's tables keeps the keys it has
         return
-    con.execute("begin immediate")
-    try:
-        if not now():   # another process may have done it while this one waited
-            record_keys.take_game(con, db.game())
-            for name in MATCHED:
-                _rematch(con, KINDS[name])
-            record_keys.match_game(con)
-            con.execute("delete from matched_with")
-            con.execute("insert into matched_with values (?)", (_game(),))
-        con.execute("commit")
-    except BaseException:
-        con.execute("rollback")
-        raise
+    if not now():
+        saves = lambda: dict(con.execute(f'select id, sha256 from "save" where kind in ({", ".join("?" * len(MATCHED))})', MATCHED))   # noqa: E731
+        before = saves()
+        found = {name: _rematched(con, KINDS[name]) for name in MATCHED}
+        con.execute("begin immediate")
+        try:
+            if not now():   # another process may have done it while this one worked or waited
+                late = {s for s, sha in saves().items() if before.get(s) != sha}   # read in meanwhile
+                record_keys.take_game(con, db.game())
+                for name, rows_ in found.items():
+                    _put_keys(con, KINDS[name], [r for r in rows_ if r[0] not in late] + (_rematched(con, KINDS[name], late) if late else []))
+                record_keys.match_game(con)
+                con.execute("delete from matched_with")
+                con.execute("insert into matched_with values (?)", (game,))
+            con.execute("commit")
+        except BaseException:
+            con.execute("rollback")
+            raise
+    seen.add(game)
 
 
-def _rematch(con: sqlite3.Connection, kind: Kind) -> None:
-    beside = ("listing_mod", "own_sale_mod", "unmatched_word")
-    for save, line, record in con.execute(f'select save, line, record from saved_row join "{kind.table}" using (save, line)').fetchall():
+BESIDE = {"listing_mod": "", "own_sale_mod": "", "unmatched_word": " and column_name in ('base_id', 'modifier_id')"}   # what item_links fills beside a row
+
+
+def _rematched(con: sqlite3.Connection, kind: Kind, only: set[str] | None = None) -> list[tuple[str, int, dict, dict]]:
+    """The rows whose keys come out different with the game's tables of now: (save, line, its columns, table -> the rows beside it). only: in these saves."""
+    out, had = [], {}
+    keyed = [c for c in ("base_id", "unique_name") if c in {r[1] for r in con.execute(f'pragma table_info("{kind.table}")')}]
+    stands = {(s, n): v for s, n, *v in con.execute(f'select save, line{"".join(", " + c for c in keyed)} from "{kind.table}"')}
+    for table, where in BESIDE.items():
+        had[table] = defaultdict(list)
+        for s, n, *v in con.execute(f'select t.* from "{table}" t join "{kind.table}" k using (save, line) where 1{where}'):
+            had[table][s, n].append(tuple(v))
+    for save, line, record in con.execute(f'select save, line, record from saved_row join "{kind.table}" using (save, line)'):
+        if only is not None and save not in only:
+            continue
         row = json.loads(record)
         if "_error" in row:
             continue
         try:
-            keys, parts = {c: v for c, v in kind.more(row, save).items() if c in ("base_id", "unique_name")}, kind.parts(row, save)
+            more, parts = kind.more(row, save), kind.parts(row, save)
         except (AttributeError, IndexError, KeyError, TypeError, ValueError):   # said when it was read in
             continue
-        con.execute(f'update "{kind.table}" set {", ".join(f"{c} = ?" for c in keys)} where save = ? and line = ?', (*keys.values(), save, line))
-        for table in beside:
-            if table in parts:
-                con.execute(f'delete from "{table}" where save = ? and line = ?' + (" and column_name in ('base_id', 'modifier_id')" if table == "unmatched_word" else ""), (save, line))
+        keys = {c: more[c] for c, old in zip(keyed, stands[save, line]) if c in more and more[c] != old}
+        beside = {t: parts[t] for t in BESIDE if t in parts and Counter(map(tuple, parts[t])) != Counter(h[:len(parts[t][0])] if parts[t] else h for h in had[t][save, line])}
+        if keys or beside:
+            out.append((save, line, keys, beside))
+    return out
+
+
+def _put_keys(con: sqlite3.Connection, kind: Kind, found: list[tuple[str, int, dict, dict]]) -> None:
+    for save, line, keys, beside in found:
+        if keys:
+            con.execute(f'update "{kind.table}" set {", ".join(f"{c} = ?" for c in keys)} where save = ? and line = ?', (*keys.values(), save, line))
+        for table, rows_ in beside.items():
+            con.execute(f'delete from "{table}" where save = ? and line = ?{BESIDE[table]}', (save, line))
+            if rows_:
                 columns = [r[1] for r in con.execute(f'pragma table_info("{table}")')]
-                db.insert(con, table, columns[:2 + len(parts[table][0])] if parts[table] else columns, [(save, line, *r) for r in parts[table]])
+                db.insert(con, table, columns[:2 + len(rows_[0])], [(save, line, *r) for r in rows_])
 
 
 def _bytes(path: Path) -> bytes | None:
@@ -871,7 +910,7 @@ def _by_save(name: str, where: str = "", args: tuple = ()) -> dict[str, list[dic
         found: dict[str, list[str]] = {s: [] for s, in con.execute('select id from "save" where kind = ?', (name,))}
         some = f' and (r.save, r.line) in (select save, line from "{kind.table}" where {where})' if where else ""
         for save, record in con.execute(f'select r.save, r.record from "save" s join saved_row r on r.save = s.id where s.kind = ?{some} order by r.save, r.line', (name, *args)):
-            found[save].append(record)
+            found.setdefault(save, []).append(record)   # another session can save between the two questions
         return {s: json.loads(f"[{','.join(found[s])}]") for s in sorted(found, key=order)}
     except (sqlite3.Error, OSError) as e:
         print(f"records.py: reading {name} from the saved files, because the database can't be used ({e})", file=sys.stderr)

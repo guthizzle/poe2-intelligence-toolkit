@@ -120,7 +120,7 @@ INSERT INTO "craft_material" VALUES
   ('Sanguar Thread', 'sanguar', 0, 35, NULL, 'Raises one line a tier and locks it', 'crafting/desecration-and-forgemarks'),
   ('Raw Bloodstone', 'bloodstone', 0, NULL, NULL, 'Marks a jewel', 'crafting/desecration-and-forgemarks'),
   ('Altered Collarbone', 'other bone', 0, NULL, NULL, 'Adds a hidden line to a rare item, from Breach modifiers', 'crafting/desecration-and-forgemarks'),
-  ('Preserved Cranium', 'other bone', 0, NULL, NULL, 'Adds a hidden line to a rare jewel', 'crafting/desecration-and-forgemarks');
+  ('Preserved Cranium', 'bone', 0, NULL, NULL, 'Adds a hidden line to a rare jewel; each further one is likelier to destroy it, how likely nobody has published', 'crafting/desecration-and-forgemarks');
 
 -- What a material works on. what: "rarity" (the item's rarity), "kind" (craft_class.kind) or "class" (craft_class.class).
 CREATE TABLE "craft_material_fits" (
@@ -313,6 +313,57 @@ INSERT INTO "craft_opener_weight" VALUES
   ('SoulInfluenceIncreasedLifePercent', 300, 'amulets'' increased maximum life'),
   ('SoulInfluenceIncreasedManaPercent', 300, 'amulets'' increased maximum mana'),
   ('SoulInfluenceIncreasedSpiritPercent', 300, 'amulets'' increased maximum life, the nearest line');
+
+-- What each Liquid Emotion puts on a rare jewel: it removes a random line and adds this one, crafted (S-0566). A jewel gets the line that its colour can have; of two that
+-- fit, either as likely (one guide). "line" and "side" only where the game's files give the modifier no id; "pool" where
+-- such a line is for one colour only. The Ancient ones, for Time-Lost jewels, aren't here.
+CREATE TABLE "craft_liquid" (
+  "liquid" TEXT NOT NULL REFERENCES item_name(name),
+  "n" INTEGER NOT NULL,
+  "modifier_id" TEXT REFERENCES modifier(id),
+  "line" TEXT,
+  "side" TEXT,
+  "pool" TEXT REFERENCES pool(id),
+  PRIMARY KEY ("liquid", "n")
+);
+
+INSERT INTO "craft_liquid" VALUES
+  ('Diluted Liquid Ire', 1, 'JewelArmour', NULL, NULL, NULL),
+  ('Diluted Liquid Ire', 2, 'JewelEnergyShield', NULL, NULL, NULL),
+  ('Diluted Liquid Ire', 3, 'JewelEvasion', NULL, NULL, NULL),
+  ('Diluted Liquid Guilt', 1, 'JewelFireDamage', NULL, NULL, NULL),
+  ('Diluted Liquid Guilt', 2, 'JewelColdDamage', NULL, NULL, NULL),
+  ('Diluted Liquid Guilt', 3, 'JewelLightningDamage', NULL, NULL, NULL),
+  ('Diluted Liquid Greed', 1, 'JewelPhysicalDamage', NULL, NULL, NULL),
+  ('Diluted Liquid Greed', 2, 'JewelChaosDamage', NULL, NULL, NULL),
+  ('Diluted Liquid Greed', 3, 'JewelElementalDamage', NULL, NULL, NULL),
+  ('Liquid Paranoia', 1, 'JewelAttackDamage', NULL, NULL, NULL),
+  ('Liquid Paranoia', 2, 'JewelCastSpeed', NULL, NULL, NULL),
+  ('Liquid Paranoia', 3, 'JewelAttackSpeed', NULL, NULL, NULL),
+  ('Liquid Envy', 1, 'JewelLifeCost', NULL, NULL, NULL),
+  ('Liquid Envy', 2, 'JewelSpellDamage', NULL, NULL, NULL),
+  ('Liquid Envy', 3, 'JewelCooldownSpeed', NULL, NULL, NULL),
+  ('Liquid Disgust', 1, 'JewelLifeRegeneration', NULL, NULL, NULL),
+  ('Liquid Disgust', 2, 'JewelManaonKill', NULL, NULL, NULL),
+  ('Liquid Disgust', 3, 'JewelLifeonKill', NULL, NULL, NULL),
+  ('Liquid Despair', 1, 'JewelRageonHit', NULL, NULL, NULL),
+  ('Liquid Despair', 2, 'JewelIncreasedDuration', NULL, NULL, NULL),
+  ('Liquid Despair', 3, 'JewelAilmentEffect', NULL, NULL, NULL),
+  ('Concentrated Liquid Fear', 1, 'JewelCriticalDamage', NULL, NULL, NULL),
+  ('Concentrated Liquid Suffering', 1, 'JewelMaximumRage', NULL, NULL, NULL),
+  ('Concentrated Liquid Suffering', 2, 'JewelAreaofEffect', NULL, NULL, NULL),
+  ('Concentrated Liquid Suffering', 3, 'JewelMovementSpeed', NULL, NULL, NULL),
+  ('Concentrated Liquid Isolation', 1, 'JewelMaximumFireResistance', NULL, NULL, NULL),
+  ('Concentrated Liquid Isolation', 2, 'JewelMaximumColdResistance', NULL, NULL, NULL),
+  ('Concentrated Liquid Isolation', 3, 'JewelMaximumLightningResistance', NULL, NULL, NULL),
+  ('Concentrated Liquid Isolation', 4, NULL, '+1% to Maximum Chaos Resistance', 'suffix', 'jewels-dexjewel-intjewel-strjewel'),
+  ('Potent Liquid Melancholy', 1, NULL, 'Debilitate Enemies on Hit while you have an Emerald and a Sapphire socketed in your tree', 'suffix', 'jewels-ruby'),
+  ('Potent Liquid Melancholy', 2, NULL, 'Inflict Elemental Exposure on Hit while you have a Ruby and an Emerald socketed in your tree', 'suffix', 'jewels-sapphire'),
+  ('Potent Liquid Melancholy', 3, NULL, 'Blind Enemies on Hit while you have a Ruby and a Sapphire socketed in your tree', 'suffix', 'jewels-emerald'),
+  ('Potent Liquid Ferocity', 1, NULL, '(40-60)% increased Effect of Suffixes', 'prefix', NULL),
+  ('Potent Liquid Ferocity', 2, NULL, '(40-60)% increased Effect of Prefixes', 'suffix', NULL),
+  ('Potent Liquid Contempt', 1, NULL, '+1 Suffix Modifier allowed', 'prefix', NULL),
+  ('Potent Liquid Contempt', 2, NULL, '+1 Prefix Modifier allowed', 'suffix', NULL);
 
 -- Catalyst quality that lifts a "+levels" line of a finished amulet by one: 3 x 1.34 counts as 4, 20% quality isn't enough (S-0592), so the amulet needs the line `needs`.
 -- uses: catalysts of 5% each to reach `quality`.

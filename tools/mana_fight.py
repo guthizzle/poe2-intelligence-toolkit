@@ -26,8 +26,8 @@ A boss with a mana draining aura is fought twice: kept clear of the drain (stand
 which empties the whole pool. Exit code 0 when it lasts without waiting for mana while clear of the drain, 1 when it doesn't.
 
 A flask that runs by itself (Lavianga's Spirits) counts as mana that comes back, unless extra_mana says it already.
-What it leaves out: mana on kill (a boss has no kills), flask charges gained in the fight, increased flask recovery, and how
-well you play. A mana flask starts full.
+What it leaves out: mana on kill (a boss has no kills), flask charges gained in the fight, and how well you play. A mana flask
+starts full, with its own modifiers and those of the character for recovery.
 """
 from __future__ import annotations
 
@@ -48,17 +48,20 @@ Pool, play, play_areas = fight_play.Pool, fight_play.play_cycle, fight_play.play
 STEP = re.compile(r"^(?:keep\s+(?=\S))?(?P<skill>[^*@=+]+?)\s*(?:\*(?P<n>\d+))?\s*(?:@(?P<s>[\d.]+))?\s*(?:=(?P<cost>[\d.]+))?\s*(?:\+(?P<gain>[\d.]+))?$")
 
 
-def flask_of(items: dict, texts: str) -> dict | None:
-    """The mana flask worn, from PoB's base table: {"name", "mana", "seconds", "per_use", "charges", "instant"}. None without one you can drink."""
+def flask_of(items: dict, texts: str, known: dict | None = None) -> dict | None:
+    """The mana flask worn, with PoB's numbers for its slot (known) or else from PoB's base table: {"name", "mana", "seconds", "per_use", "charges", "instant"}. None without one you can drink."""
     bases = (POB / "src/Data/Bases/flask.lua").read_text(encoding="utf-8")
     for slot, raw in items.items():
         if "Flask" not in slot or "cannot be Used" in raw:
             continue
         for name, amount, secs, per, most in re.findall(r'name = "([^"]+ Mana Flask)".*?flask = \{ mana = (\d+), duration = ([\d.]+), chargesUsed = (\d+), chargesMax = (\d+)', bases, re.S):
             if name in raw:
+                fast = 0.2 if "Mageblood" in texts else 0.0   # [R-0621]
+                if has := (known or {}).get(slot):
+                    return {"name": name, **has, "per_use": max(1, has["per_use"]), "instant": min(1.0, has["instant"] + fast)}
                 q = re.search(r"Quality: (\d+)", raw)
                 return {"name": name, "mana": float(amount) * (1 + int(q[1] if q else 0) / 100), "seconds": float(secs), "per_use": int(per),
-                        "charges": int(most), "instant": 0.2 if "Mageblood" in texts else 0.0}   # Mageblood [R-0621]
+                        "charges": int(most), "instant": fast}
     return None
 
 
@@ -172,7 +175,7 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
     import charge_budget    # it reads cycles with this module
     plan, base, casts = plan or {}, info["base"], pob.costs()
     items = pob.describe()["items"] or {}
-    flask = flask_of(items, "\n".join(items.values()))
+    flask = flask_of(items, "\n".join(items.values()), pob.describe().get("flasks"))
     seen = pob.view()
     alone = runs_itself(items, "\n".join(items.values()), any(n["name"] == "Mind Over Matter" for n in seen["nodes"]))
     found = remnants_of(pob, info, charge_budget.lines_of(pob)[0])
@@ -214,7 +217,7 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
 def outlook(pob: Pob, info: dict, share: float = 1.0, preset: str = "full-juice-city") -> dict:
     """What `spare` needs to know of the loadout PoB is on: {"flask", "work": the damage in PoB's numbers that kills this boss, "sure"}."""
     items = pob.describe()["items"] or {}
-    flask = flask_of(items, "\n".join(items.values()))
+    flask = flask_of(items, "\n".join(items.values()), pob.describe().get("flasks"))
     t = juice_boss.live_ttk(pob, info, juice_boss.build_boss(juice_boss.PRESETS[preset], "expected"))
     return {"flask": flask, "work": t["ttk_exact_s"] * info["base"]["dps"] if t else 0.0, "sure": share * fight_rows.setting("counted_on")}
 
