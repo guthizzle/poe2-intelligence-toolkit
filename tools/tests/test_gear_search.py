@@ -125,7 +125,7 @@ class Whole(unittest.TestCase):
         p["loadouts"][0]["skills"].append({"gems": ["Malice", "Clarity I"], "from": "Weapon 1"})
         build = self.folder / "sceptre.xml"
         make_build.make(p, build)
-        args = mock.Mock(rarity=0, chaos=0, minutes=1, ilvl=82, keep=None, life=0)
+        args = mock.Mock(rarity=0, chaos=0, minutes=1, ilvl=82, keep=[], ban=[], goal="", hold=[], aims=None, life=0)
         s = gs.Search(build, NAME, args)
         self.addCleanup(s.w.close)
         self.assertEqual(list(s.used), ["Weapon 1"])

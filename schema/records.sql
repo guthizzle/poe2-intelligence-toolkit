@@ -1570,6 +1570,30 @@ CREATE TABLE "owner_setting" (
   PRIMARY KEY ("save", "line")
 );
 
+-- What a build search keeps, never takes and aims for, saved under a name (tools/aims.py). The newest row of a name counts.
+CREATE TABLE "search_aim" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "goal" TEXT,
+  "note" TEXT,
+  "dropped_at" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- Its lines. kind: keep, ban or hold.
+CREATE TABLE "search_aim_line" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "kind" TEXT NOT NULL,
+  "place" INTEGER NOT NULL,
+  "text" TEXT,
+  "more" TEXT
+);
+CREATE INDEX "search_aim_line_row" ON "search_aim_line" ("save", "line");
+
 -- Which account was playing in a stretch of time, as the owner said it. Sales nobody could tell apart take their account from here.
 CREATE TABLE "account_says" (
   "save" TEXT NOT NULL,

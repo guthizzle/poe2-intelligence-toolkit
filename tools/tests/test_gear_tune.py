@@ -76,9 +76,21 @@ class Whole(unittest.TestCase):
         self.assertGreaterEqual(new["life"], goal)
         self.assertEqual(has["Boots"], had["Boots"])
 
+    def test_a_modifier_that_stays_and_one_that_is_banned(self):
+        _, had = seen(BOW)
+        line = gear_search.worn_mods(had["Gloves"])[2][0]["text"].split(" / ")[0]
+        words = re.sub(r"[-+\d.%() ]*", "", line, count=1)
+        code, said = tune(BOW, "-o", self.out, "--minutes", 0.25, "--slots", "Gloves", "--best-rolls", "--desecrated", "--bases", "--keep", f"modifier: Gloves = {words}", "--ban", "modifier: Attack Speed")
+        self.assertEqual(code, 0, said)
+        self.assertNotRegex(said, r"> .*Attack Speed")
+        if self.out.exists():
+            _, has = seen(self.out)
+            self.assertIn(words, has["Gloves"])
+            self.assertEqual(set(gear_search.cannot_exist(has["Gloves"])) - set(gear_search.cannot_exist(had["Gloves"])), set())
+
     def test_what_it_cant_do_is_said_at_once(self):
         for args, why in ((("--goal", "dsp"), "no number is called"), (("--slots", "Rign 1"), "nothing is worn in Rign 1"), (("--loadout", "Nope"), "Nope"),
-                          (("--pick", "passive: x"), "a pick is"), (("--supports", "Fireball"), "no enabled skill is called")):
+                          (("--pick", "passive: x"), "a pick is"), (("--keep", "item: Goldrim"), "nothing in this loadout fits"), (("--supports", "Fireball"), "no enabled skill is called")):
             with self.subTest(args):
                 code, said = tune(BOW, *args)
                 self.assertEqual(code, 1)

@@ -54,6 +54,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -65,9 +66,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import aims  # noqa: E402
 import fight_average  # noqa: E402
 import tree_path as tp  # noqa: E402
 import tree_picture  # noqa: E402
+import build_xml  # noqa: E402
+from formula import BadFormula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 import ledger  # noqa: E402
 import paths  # noqa: E402
@@ -569,6 +573,31 @@ SITUATION_GAP = 2   # % less gain standing still, moving or from afar that is wo
 GIVEN_UP = 10       # % of damage lost that is worth saying
 
 
+def knobs(a: argparse.Namespace) -> dict:
+    """What the command line says about the search itself, for tree_search.Search."""
+    return {"reach": a.reach, "ehp_weight": a.ehp_weight, "seed": a.seed, "value": values(a.value), "also": values(a.also), "skills": values(a.skill), "allow": a.allow, "life_floor": a.life_floor,
+            "life_goal": a.life_goal, "extra_mana": a.extra_mana, "bolts": a.bolts, "free_res": a.free_res}
+
+
+def trees_of(path: Path, loadouts: list[str]) -> set[int]:
+    """The shared passives of these loadouts of a file."""
+    out: set[int] = set()
+    specs = {s.get("title"): s for s in build_xml.parse(path).getroot().iter("Spec")}
+    for name in loadouts:
+        if name not in specs:
+            sys.exit(f"--keep \"tree: {name}\": {path.name} has no such loadout; it has {', '.join(map(str, specs))}")
+        alone = {i for w in specs[name] if w.tag.startswith("WeaponSet") for i in (w.get("nodes") or "").split(",")}
+        out |= {int(i) for i in (specs[name].get("nodes") or "").split(",") if i.strip() and i not in alone}
+    return out
+
+
+def spent(level: int, points: int, extra: float) -> str:
+    """The warning for more points than the level gives, or ''."""
+    import build_check
+    most = level - 1 + next(q for at, q in build_check.QUEST_POINTS if level >= at) + int(extra or 0)
+    return f"WARNING: {points} passive points, but level {level} gives {most:.0f} with every quest point. build_check.py refuses such a tree: use --points {most:.0f}." if points > most else ""
+
+
 def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
     """Search a whole tree on every core (tools/tree_search.py) and prove the result in PoB before showing it."""
     import tree_search as ts
@@ -577,7 +606,8 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
         sys.exit("the result goes in a copy, never over the build itself")
     work = tempfile.TemporaryDirectory()
     ticked, on = with_conditions(path, a.loadout, a.level, a.on, work.name)
-    with ts.Workers(ticked, a.loadout, a.level) as w:
+    want = aims.of(a)
+    with ts.Workers(ticked, a.loadout, a.level, skill=want.only_skill) as w:
         info, sha = w.info, hashlib.sha1(path.read_bytes()).hexdigest()[:12]
         L = Logger(path, info, w.pobs[0], not a.no_log and not w.pobs[0].rule)
         est = Estimator(info["context"], exclude_sha=sha if a.holdout else None)
@@ -593,8 +623,12 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
                 L.add(p[-1], tp.view(search.nodes[p[-1]]).get("name", "?"), "add-node" if len(p) == 1 else "add-path", len(p), before, m,
                       nodes=None if len(p) == 1 else p)
 
-        search = ts.Search(w, est, points=a.points, reach=a.reach, ehp_weight=a.ehp_weight, shortlist=a.shortlist, keep=a.keep,
-                           value=values(a.value), from_nothing=a.from_nothing, life_floor=a.life_floor, life_goal=a.life_goal, extra_mana=a.extra_mana, bolts=a.bolts, ban=a.ban, also=values(a.also), free_res=a.free_res, skills=values(a.skill), allow=a.allow, free_sockets=a.free_sockets, seed=a.seed, say=lambda line: print(line, file=sys.stderr), log=log)
+        search = ts.Search(w, est, points=a.points, shortlist=a.shortlist, from_nothing=a.from_nothing, free_sockets=a.free_sockets, aims=want, must=trees_of(path, [t for t in want.trees() if t]),
+                           say=lambda line: print(line, file=sys.stderr), log=log, **knobs(a))
+        if gone := want.missing(passives={n["id"]: f"{n['name']} {' '.join(n['stats'] or [])}" for n in w.view["nodes"]}):
+            sys.exit(f"nothing in this loadout fits --keep {'; '.join(map(repr, gone))}")
+        if said := spent(info["context"]["level"], search.points + len(search.fixed_sets), w.view["points"]["extra"]):
+            print(said)
         got = search.run(max(1.0, a.minutes * 60 - (time.time() - t0) - PROOF))  # the time asked for covers opening and proving too
         proved = ts.prove(search, ticked, a.loadout, got, Path(a.write) if a.write else None)
         waiting = search.waiting(got["tree"])
@@ -609,9 +643,13 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
            "turned_on": on, "waiting_for_a_setting": waiting, "kept_for_you_to_judge": search.quiet, "checks": got["checks"], "progress": got["progress"], "seconds": round(time.time() - t0), "stopped": got["stopped"], "ledger_rows": rows}
     print(f"{path.name}, {a.loadout or 'its active loadout'}: DPS {base['dps']:,.0f} to {proved['dps']:,.0f} ({pct(proved['dps'], base['dps']):+.1f}%), "
           f"effective life {base['ehp']:,.0f} to {proved['ehp']:,.0f} ({pct(proved['ehp'], base['ehp']):+.1f}%), {len(tree)} of {search.points} points")
+    for line in want.told(base, proved):
+        print(line[0].upper() + line[1:])
+    if other := want.others("passive", "tree", *["item"] * a.free_sockets):
+        print(f"Not about passives, so this search has no part in it: {'; '.join(other)}")
     print("Also: " + ("; ".join(search.compare(proved)) or "no other number moved") + ".")
     print(f"Proved: PoB loads this tree with every passive connected and shows these numbers. {got['checks']} trees measured in {res['seconds']} s; stopped: {got['stopped']}.")
-    if base["dps"] and pct(proved["dps"], base["dps"]) < -GIVEN_UP:
+    if not want.own_goal and base["dps"] and pct(proved["dps"], base["dps"]) < -GIVEN_UP:
         print(f"WARNING: it gave up {-pct(proved['dps'], base['dps']):.0f}% of the damage" + (" for what the start lacked. " if search.shortfall(base, search.first) else " for effective life. ")
               + "If that is too much, lower --ehp-weight or --life-goal, or name what to hold on to with --keep.")
     if warned := beaten(tree == search.first, search.score(base, search.first), search.score(proved, tree)):
@@ -636,7 +674,7 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
                 print(f"not taken, as {why}: {', '.join(names)}. --allow takes them.")
     for name, (was, now) in got["situations"].items():
         gain = pct(now, was) if was else 0.0
-        if gain < pct(proved["dps"], base["dps"]) - SITUATION_GAP:
+        if not want.own_goal and gain < pct(proved["dps"], base["dps"]) - SITUATION_GAP:
             print(f"{'WARNING: ' if gain < 0 else ''}{name} the damage goes {was:,.0f} to {now:,.0f} ({gain:+.1f}%): part of the gain needs another situation. "
                   "If that is how the build fights, set it so in PoB's configuration and search again.")
     if "culls" in got:
@@ -722,21 +760,34 @@ def supports_on(pob: Pob, group: int, allowed: dict[str, str], base: dict, ehp_w
     return support_rows(next(g for g in pob.describe()["groups"] if g["index"] == group), allowed, base, measure, ehp_weight)
 
 
-def try_supports(path: Path, loadout: str | None = None, level: int | None = None, ehp_weight: float = 0.3, lineage: bool = False) -> dict:
+def try_supports(path: Path, loadout: str | None = None, level: int | None = None, ehp_weight: float = 0.3, lineage: bool = False, want: aims.Aims | None = None) -> dict:
     """support_rows for every skill that counts for Full DPS, with every support 1.0 has, on every core: {"base": metrics, "skills": [rows]}."""
     import mana_fix as mf
-    w = mf.Workers(min(os.cpu_count() or 1, 8), str(path), loadout, level)
+    w, want = mf.Workers(min(os.cpu_count() or 1, 8), str(path), loadout, level), want or aims.Aims()
+
+    def seen(m: dict | None) -> dict | None:   # with the caller's own goal as its DPS, less what falling short of a line costs
+        return {**m, "dps": want.value(m) * math.exp(-want.cost(m))} if m and (want.own_goal or want.holds) else m
     try:
-        allowed = mf.support_gems(3, lineage, False)
+        w.watch(want.skills)
+        want.check(w.base)
+        allowed, base = mf.support_gems(3, lineage, False), seen(w.base)
         groups = [g for g in w.pobs[0].describe()["groups"] if g["enabled"] and (g["full_dps"] or g["main"])
                   and any(not x.get("support") and x.get("enabled", True) for x in g["gems"])]
-        return {"base": w.base, "skills": [support_rows(g, allowed, w.base, w.map, ehp_weight) for g in groups]}
+        want.refuse_missing(supports=[(g["gems"][0]["name"], x["name"]) for g in groups for x in g["gems"][1:]])
+        rows = []
+        for g in groups:
+            skill = g["gems"][0]["name"]
+            loose = {**g, "gems": [{**x, "support": x.get("support") and not want.support_stays(skill, x["name"])} for x in g["gems"]]}
+            rows.append(support_rows(loose, {n: f for n, f in allowed.items() if not want.no("support", n, skill)}, base, lambda changes: [seen(m) for m in w.map(changes)], ehp_weight))
+        return {"base": w.base, "skills": rows}
     finally:
         w.close()
 
 
 def cmd_supports(path: Path, a: argparse.Namespace) -> None:
-    got = try_supports(path, a.loadout, a.level, a.ehp_weight, a.lineage)
+    got = try_supports(path, a.loadout, a.level, a.ehp_weight, a.lineage, want := aims.of(a))
+    if want.own_goal or want.holds:
+        print(f"DPS below is your goal {want.formula.text}" + (", less where a line you hold falls short" if want.holds else ""))
     for skill in got["skills"]:
         print(f"{skill['skill']}: {skill['tried']} swaps tried")
         for x in skill["swaps"][:a.top]:
@@ -768,8 +819,22 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
     points = [int(x) for x in a.points.split(",")] if a.points else [None] * len(order)
     if len(points) != len(order):
         sys.exit(f"--points needs {len(order)} numbers, one for each of: {', '.join(order)}")
+    want = aims.of(a)
+    settled = -1                              # the last stage that stays as it is, with those before it
+    for t in want.trees():
+        if t not in order:
+            sys.exit(f"--keep \"tree: {t}\" has to name one of the stages ({', '.join(order)}): it and those before it stay as they are")
+        settled = max(settled, order.index(t))
+    held, fixed = trees_of(path, order[:settled + 1]), ts.picks_in(path, order[:settled + 1])
+    if settled == len(order) - 1:
+        sys.exit(f"--keep \"tree: {order[-1]}\" leaves no stage to work on")
     pivot = order.index(a.best_at) if a.best_at else len(order) - 1
-    for name in [*reversed(order[:pivot + 1]), *order[pivot + 1:]]:
+    if pivot <= settled:
+        sys.exit(f"--best-at {a.best_at!r} is a stage that has to stay as it is")
+    want = aims.Aims([w for w in want.said["keep"] if not w.lower().startswith("tree")], want.said["ban"], want.said["goal"], want.said["hold"])
+    for name in order[:settled + 1]:
+        print(f"{name}: stays as it is")
+    for name in [*reversed(order[settled + 1:pivot + 1]), *order[pivot + 1:]]:
         n = order.index(name)
         later = order[n + 1] if n < pivot else None
         before = trees[order[n - 1]] if n > pivot else frozenset()
@@ -777,8 +842,14 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
         with ts.Workers(source, name) as w:
             est = Estimator(w.info["context"])
             inside = trees[later] if later and later != a.respec_at else None
-            search = ts.Search(w, est, points=points[n], reach=a.reach, ehp_weight=a.ehp_weight, value=values(a.value), keep=a.keep, inside=inside, must=before, life_floor=a.life_floor, life_goal=a.life_goal, extra_mana=a.extra_mana, bolts=a.bolts, ban=a.ban, also=values(a.also), free_res=a.free_res, skills=values(a.skill), allow=a.allow,
-                               from_nothing=bool(inside is not None or before or a.from_nothing), seed=a.seed)
+            how = {"points": points[n], "inside": inside, "from_nothing": bool(inside is not None or before or a.from_nothing), "strict_skills": False, **knobs(a)}
+            how |= {"must": before | held, "given": fixed}
+            try:
+                search = ts.Search(w, est, aims=want, **how)
+            except NoSkill as e:
+                plain = aims.Aims(want.said["keep"], want.said["ban"])
+                print(f"{name}: {e}, so this stage aims at Full DPS and holds none of your lines")
+                search = ts.Search(w, est, aims=plain, **how)
             got = search.run(a.minutes * 60)
             written = Path(work.name) / f"{len(rows)}.xml"  # each stage goes on top of the one before
             m = ts.prove(search, source, name, got, written)
@@ -791,6 +862,10 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
             plans.append({"name": name, "travel": travel, "has": has, "needs": {x: m["req_" + x] for x in ts.ATTRIBUTES}, "main": search.main})
             for line in on:
                 print(f"{name}: turned on in PoB for both numbers, as the build always meets it or you asked: {line}")
+            for line in search.aims.told(search.base, m):
+                print(f"{name}: {line}")
+            if said := spent(w.info["context"]["level"], search.points + len(search.fixed_sets), w.view["points"]["extra"]):
+                print(f"{name}: {said}")
             print(f"{name}: " + ("; ".join(search.compare(m)) or "no other number moved"))
             print(f"{name}: {len(after)} of {search.points} points, DPS {search.base['dps']:,.0f} to {m['dps']:,.0f} ({pct(m['dps'], search.base['dps']):+.0f}%), "
                   f"effective life {pct(m['ehp'], search.base['ehp']):+.0f}%" + (f"; still lacks {rows[-1]['missing']}" if rows[-1]["missing"] else ""), flush=True)
@@ -799,7 +874,7 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
     rows.sort(key=lambda r: order.index(r["loadout"]))
     cuts = [0, *(n for n, p in enumerate(plans) if n and p["name"] == a.respec_at), len(plans)]
     for start, stop in zip(cuts, cuts[1:]):
-        picks = ts.shared_picks(plans[start:stop])
+        picks = ts.shared_picks(plans[start:stop], fixed)
         for plan in plans[start:stop]:
             written = Path(work.name) / f"picks {plan['name'][:20].replace('/', ' ')} {len(list(Path(work.name).iterdir()))}.xml"
             ts.write(source, written, plan["name"], set(), set(), {i: picks[i] for i in plan["travel"]})
@@ -814,11 +889,31 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
             print(f"  {plan['name']}: DPS {m['dps']:,.0f}, effective life {m['ehp']:,.0f}" + (f"; SHORT of {short}" if short else ""))
     if a.write:
         shutil.copyfile(source, a.write)
-        picture(a, tree_picture.staged([(name, trees[name]) for name in order]))
+        picture(a, tree_picture.staged([(name, trees.get(name) or trees_of(path, [name])) for name in order]))
     work.cleanup()
     print("Every stage only adds to the one before" + (f", except one respec into '{a.respec_at}'" if a.respec_at else "") + ". "
           + (f"Written to {a.write}. Run tools/build_check.py on it." if a.write else "Nothing was written: use --write copy.xml to keep it."))
     return rows
+
+
+def search_options(ap: argparse.ArgumentParser) -> None:
+    """The options every whole-tree search has (`knobs` reads them)."""
+    aims.option(ap)
+    ap.add_argument("--also", action="append", metavar="NUMBER=SCORE", help="count another number too: what 1%% more of it is worth in %% of damage, such as move=1 or area=0.25; may repeat. Without it they are only shown. "
+                               "Any of: move, area, speed, duration, crit, life, es, armour, evasion, phys_max_hit, stun_threshold, ailment_threshold, mana_unreserved, mana_regen, life_regen, rarity")
+    ap.add_argument("--skill", action="append", metavar='"NAME=SCORE"', help="what 1%% more damage of a skill outside Full DPS is worth (default 0.5 for each that has supports and hits hard; 0 leaves it out); may repeat")
+    ap.add_argument("--allow", action="append", metavar="TEXT", help="may take passives with these words although PoB may count more than they do in play: damage taken from mana, no mana at all, 'within 2 metres' for a wide skill, knockback on a melee skill; may repeat")
+    ap.add_argument("--free-res", action="store_true", help="resistances may fall: only for campaign stages that don't cap them")
+    ap.add_argument("--life-floor", type=float, default=0.9, help="the least effective life to end with, as a share of today's (default 0.9)")
+    ap.add_argument("--life-goal", type=float, default=0, metavar="N", help="effective life to aim for: worth much more until there than past it (a high --ehp-weight has no such end)")
+    ap.add_argument("--extra-mana", type=float, default=0, metavar="N", help="mana a second it may count on that PoB doesn't show, such as a flask's (quick_build.py works it out)")
+    ap.add_argument("--on", action="append", metavar="SETTING", help="also turn on this PoB setting, by its label; may repeat")
+    ap.add_argument("--bolts", action="store_true", help="value extra crossbow bolts as if all hit one enemy; PoB counts one (T-0038 not run)")
+    ap.add_argument("--value", action="append", metavar='"EFFECT=SCORE"', help="score for 1%% more of an effect PoB doesn't count, such as "
+                    '"Curse Duration=0.2" (1 point is worth 1%% DPS); may repeat')
+    ap.add_argument("--reach", type=int, default=7)
+    ap.add_argument("--ehp-weight", type=float, default=LIFE_WEIGHT, help="what 1%% more effective life is worth in %% of damage (default %(default)s)")
+    ap.add_argument("--seed", type=int, default=1)
 
 
 def main() -> int:
@@ -836,18 +931,15 @@ def main() -> int:
     p.add_argument("--from-nothing", action="store_true", help="build the tree anew; only jewel sockets and passives PoB can't judge stay")
     p.add_argument("--minutes", type=float, default=5, help="how long the whole command may take; it stops sooner when nothing helps")
     p.add_argument("--free-sockets", action="store_true", help="jewel sockets may go too, when their path is worth more elsewhere (never one whose jewel has a radius)")
-    p.add_argument("--keep", action="append", metavar="TEXT", help="never give back passives whose name or text holds this; may repeat")
     fight_average.option(p)
-    p.add_argument("--value", action="append", metavar='"EFFECT=SCORE"', help="score for 1%% more of an effect PoB doesn't count, such as "
-                   '"Curse Duration=0.2" (1 point is worth 1%% DPS); may repeat')
     p.add_argument("--write", metavar="COPY.xml", help="write the build with the new tree here; the build itself is never changed")
-    p.add_argument("--shortlist", type=int, default=40); p.add_argument("--reach", type=int, default=7)
-    p.add_argument("--ehp-weight", type=float, default=LIFE_WEIGHT, help="what 1%% more effective life is worth in %% of damage (default %(default)s)"); p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--shortlist", type=int, default=40)
     p.add_argument("--no-log", action="store_true"); p.add_argument("--out", help="also save the result as JSON")
     p.add_argument("--holdout", action="store_true", help="ignore ledger rows from this same build (benchmarks)")
     p = sub.add_parser("supports"); p.add_argument("build"); p.add_argument("--top", type=int, default=8)
     p.add_argument("--ehp-weight", type=float, default=0.3); p.add_argument("--lineage", action="store_true", help="try lineage supports too")
     fight_average.option(p)
+    aims.option(p)
     p = sub.add_parser("stages"); p.add_argument("build")
     p.add_argument("--stage", action="append", metavar="LOADOUT", help="a loadout that is a stage; may repeat (default: every one with a level in its name)")
     p.add_argument("--respec-at", metavar="LOADOUT", help="this stage may start from a whole new tree: the one full respec a campaign may have")
@@ -856,21 +948,10 @@ def main() -> int:
                    "one in the middle of a campaign often serves all stages better than the last")
     p.add_argument("--points", metavar="N,N,...", help="passive points of every stage, first to last (default: as many as each spends now)")
     p.add_argument("--from-nothing", action="store_true", help="build the last stage's tree anew too; without it that one starts from its own")
-    p.add_argument("--write", metavar="COPY.xml"); p.add_argument("--keep", action="append"); p.add_argument("--value", action="append")
-    p.add_argument("--reach", type=int, default=7); p.add_argument("--ehp-weight", type=float, default=LIFE_WEIGHT, help="what 1%% more effective life is worth in %% of damage (default %(default)s)"); p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--write", metavar="COPY.xml")
     for name in ("optimise", "stages"):
-        sub.choices[name].add_argument("--also", action="append", metavar="NUMBER=SCORE", help="count another number too: what 1%% more of it is worth in %% of damage, such as move=1 or area=0.25; may repeat. Without it they are only shown. "
-                                      "Any of: move, area, speed, duration, crit, life, es, armour, evasion, phys_max_hit, stun_threshold, ailment_threshold, mana_unreserved, mana_regen, life_regen, rarity")
-        sub.choices[name].add_argument("--skill", action="append", metavar='"NAME=SCORE"', help="what 1%% more damage of a skill outside Full DPS is worth (default 0.5 for each that has supports and hits hard; 0 leaves it out); may repeat")
-        sub.choices[name].add_argument("--allow", action="append", metavar="TEXT", help="may take passives with these words although PoB may count more than they do in play: damage taken from mana, no mana at all, 'within 2 metres' for a wide skill, knockback on a melee skill; may repeat")
+        search_options(sub.choices[name])
         sub.choices[name].add_argument("--no-picture", action="store_true", help="don't draw the tree beside the file --write names")
-        sub.choices[name].add_argument("--free-res", action="store_true", help="resistances may fall: only for campaign stages that don't cap them")
-        sub.choices[name].add_argument("--ban", action="append", metavar="TEXT", help="never take passives whose name or text holds this, such as one PoB values and the game doesn't; may repeat")
-        sub.choices[name].add_argument("--life-floor", type=float, default=0.9, help="the least effective life to end with, as a share of today's (default 0.9)")
-        sub.choices[name].add_argument("--life-goal", type=float, default=0, metavar="N", help="effective life to aim for: worth much more until there than past it (a high --ehp-weight has no such end)")
-        sub.choices[name].add_argument("--extra-mana", type=float, default=0, metavar="N", help="mana a second it may count on that PoB doesn't show, such as a flask's (quick_build.py works it out)")
-        sub.choices[name].add_argument("--on", action="append", metavar="SETTING", help="also turn on this PoB setting, by its label; may repeat")
-        sub.choices[name].add_argument("--bolts", action="store_true", help="value extra crossbow bolts as if all hit one enemy; PoB counts one (T-0038 not run)")
     for name in ("measure", "rank", "check-rank", "optimise", "supports"):
         sub.choices[name].add_argument("--loadout", help="the loadout to work on, by its name in PoB")
         sub.choices[name].add_argument("--level", type=int, help="character level, when the loadout's name gives none")
@@ -905,7 +986,7 @@ def main() -> int:
             elif a.cmd == "check-rank":
                 for b in a.build:
                     cmd_check_rank(pob, build_file(b), a.reach, a.top, a.ehp_weight, a.loadout)
-    except PobError as e:
+    except (PobError, BadFormula) as e:
         sys.exit(str(e))
     return 0
 

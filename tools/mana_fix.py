@@ -98,6 +98,13 @@ class Workers:
         self.base = list(self.pool.map(lambda p: p.apply(**change), self.pobs))[0]
         return self.base
 
+    def watch(self, skills: list[str]) -> None:
+        """From now on every answer has these skills' own numbers too, under "skills"."""
+        if skills:
+            for p in self.pobs:
+                p.watch(skills)
+            self.base = self.pobs[0].swap()
+
     def close(self):
         for p in self.pobs:
             p.close()

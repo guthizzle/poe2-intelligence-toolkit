@@ -2,7 +2,7 @@
 """Find better gear for a loadout: rare modifiers, bases, runes, plain jewels, the amulet's passive and uniques, all at once.
 
   python tools/gear_search.py build.xml --loadout "Endgame (lvl 95)" -o better.xml
-  python tools/gear_search.py build.xml --loadout "..." -o better.xml --keep "Weapon 1,Belt" --ilvl 75 --max-divines 20
+  python tools/gear_search.py build.xml --loadout "..." -o better.xml --keep "item: Weapon 1, Belt" --keep "modifier: Boots = movement speed" --ilvl 75 --max-divines 20
 
 It rebuilds every rare from its base's own modifier pool, then swaps one modifier at a time, over all slots, until nothing helps.
 A resistance can move from a ring to the boots when that frees a better modifier. PoB measures every try, on every core. It takes
@@ -19,8 +19,9 @@ RINGS: from level 90 it searches one ring and wears Kalandra's Touch opposite, b
 price. --two-rings searches both: for a budget or league start build. So does --max-divines below what Kalandra's Touch costs.
 
 It leaves alone: jewels with a radius, flasks, charms, gems, the tree, an item whose own skill the build uses (a sceptre's aura with
-supports in it), and the slots in --keep. It sees only what PoB counts, so
-a unique you chose for something PoB doesn't show belongs in --keep. Tree first, gear first? Run this, the tree, then this again
+supports in it), and whatever you --keep: an item, its base, one of its
+modifiers, runes or the anoint (tools/aims.py; --ban, --goal and --hold work here too). It sees only what PoB counts, so a unique you chose
+for something PoB doesn't show belongs in --keep. A good set is improved from where it stands by tools/gear_tune.py. Tree first, gear first? Run this, the tree, then this again
 with --quick.
 """
 from __future__ import annotations
@@ -36,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import affix_check  # noqa: E402
+import aims  # noqa: E402
 import db  # noqa: E402
 import fight_average  # noqa: E402
 import juice_boss  # noqa: E402
@@ -47,6 +49,7 @@ import obtainable  # noqa: E402
 import prices  # noqa: E402
 import skill_test  # noqa: E402
 import tree_path  # noqa: E402
+from formula import BadFormula  # noqa: E402
 from pob_headless import PobError  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -81,8 +84,14 @@ def toughness(m: dict, need: dict) -> float:
     return -THIN * mana_fix.math.log(max(1.0, goal / m["ehp"])) - 0.3 * mana_fix.math.log(max(1.0, m["ehp"] / (PLENTY * goal)))
 
 
+def aimed(m: dict | None, need: dict) -> dict | None:
+    """The numbers with the caller's own goal in the place of Full DPS (need["aims"]: tools/aims.py)."""
+    return {**m, "dps": need["aims"].value(m)} if m and need.get("aims") and need["aims"].own_goal else m
+
+
 def power(m: dict | None, need: dict) -> float:
     """The score without what other gear can still supply."""
+    m = aimed(m, need)
     if not m or m["dps"] <= 0:
         return -1e9
     return mana_fix.math.log(m["dps"]) + 0.5 * mana_fix.math.log(max(m["move"], 0.1)) + 0.35 * mana_fix.math.log(max(m["ehp"], 1)) + toughness(m, need)
@@ -95,10 +104,11 @@ def lasting(m: dict, need: dict) -> dict:
 
 def score(m: dict | None, need: dict) -> float:
     """mana_fix's score (damage, movement speed, effective life, and what a loadout must keep), with chaos resistance and Spirit."""
+    m = aimed(m, need)
     if not m:
         return -1e9
     s = mana_fix.score(lasting(m, need), {"spirit": 0, "rarity": need["rarity"]})
-    s += toughness(m, need)
+    s += toughness(m, need) - (need["aims"].cost(m) if need.get("aims") else 0)
     s -= 0.02 * max(0, need["chaos"] - m["chaos_res"])
     s -= 0.002 * max(0, need["recovery"] - recovery(m))
     if any(m[a] < m[f"req_{a}"] for a in ("str", "dex", "int")):
@@ -117,10 +127,59 @@ def lacks(m: dict, need: dict) -> list[str]:
     out += [f"effective life {m['ehp']:,.0f} of {need['life']:,.0f}"] if m["ehp"] < 0.98 * need.get("life", 0) else []
     full = lasting(m, need)
     out += [f"mana {mana_fix.mana_net(full):.0f} a second"] if mana_fix.mana_net(full) < 0 else []
-    return out + ([f"life {mana_fix.life_net(m):.0f} a second"] if mana_fix.life_net(m) < 0 else [])
+    out += [f"life {mana_fix.life_net(m):.0f} a second"] if mana_fix.life_net(m) < 0 else []
+    return out + (list(need["aims"].short(m)) if need.get("aims") else [])
 
 
 # --- an item -------------------------------------------------------------------
+def groups_of(ids: set[str]) -> frozenset[str]:
+    rules = affix_check.mod_rules()
+    return frozenset(g for i in ids if i in rules for g in rules[i][0])
+
+
+@lru_cache(None)
+def worn_mods(raw: str) -> tuple[list[str], str, list[dict]] | None:
+    """(the item's lines, its base, its modifiers: {"lines": which, "side", "groups", "text"}), None for one this can't change."""
+    lines = [x.strip() for x in raw.strip().split("\n") if x.strip()]
+    if len(lines) < 4 or lines[0] != "Rarity: RARE" or lines[2] not in obtainable.bases():
+        return None
+    pools = [p for p in obtainable.bases()[lines[2]] if p]
+    at = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), None)
+    if at is None or not pools:
+        return None
+    start = at + 1 + int(lines[at].split(":")[1])
+    body = affix_check.body_of(lines[start:])
+    # body_of leaves lines out, so find each one's place again
+    places, k = [], start
+    for tagged, _ in body:
+        while lines[k] != tagged:
+            k += 1
+        places.append(k)
+        k += 1
+    mods = []
+    for rows, kind, side, text, _ in affix_check.affixes(body, pools, raw):
+        ids = set()
+        for i in rows:
+            ids |= affix_check.classify(body[i][1], pools, raw)[2]
+        mods.append({"lines": [places[i] for i in rows], "kind": kind, "side": side, "text": text, "groups": groups_of(ids)})
+    return lines, lines[2], mods
+
+
+def fixed(raw: str, slot: str, want: aims.Aims) -> tuple | None:
+    """The modifiers of this item that stay, as they are worn. None when the whole item has to: one of them can't be put on another."""
+    if not any(w.kind in ("modifier", "base") for w in want.keep):
+        return ()
+    names = [re.sub(r"\{[^}]*\}", "", x) for x in raw.split("\n")]
+    said = any(want.line_stays(slot, x) for x in names)
+    made = worn_mods(raw)
+    if not made:
+        return None if said or want.base_stays(slot) else ()
+    lines, _, mods = made
+    stay = tuple({"text": m["text"], "as_is": tuple(lines[i] for i in m["lines"]), "generation_type": m["side"], "groups": list(m["groups"]), "family": "", "ilvl": 1}
+                 for m in mods if any(want.line_stays(slot, re.sub(r"\{[^}]*\}", "", lines[i])) for i in m["lines"]))
+    return stay if stay or not said else None
+
+
 class Worn:
     """An item in a slot. One that can change has its base, runes, anoint and modifiers apart; any other is only its text."""
 
@@ -140,9 +199,12 @@ class Worn:
 class Rares(mana_fix.Gear):
     """mana_fix's modifier families, with jewels."""
 
-    def __init__(self, ilvl: int, turned: set[str] = frozenset()):
+    def __init__(self, ilvl: int, turned: set[str] = frozenset(), desecrated: bool = False):
         super().__init__(ilvl, turned)
         for m in db.rows(ROOT / "data/item-mods/mods.jsonl"):
+            if desecrated and m["domain"] == "desecrated" and m["generation_type"] in ("prefix", "suffix") and m["ilvl"] <= ilvl:
+                for pool in m["pools"] or []:
+                    self.families.setdefault(pool, []).append(m)
             if m["domain"] != "misc" or m["generation_type"] not in ("prefix", "suffix") or m["ilvl"] > ilvl:
                 continue
             for pool in m["pools"] or []:
@@ -207,23 +269,30 @@ def copy_slot(items: dict[str, str], level: int | None, keep: set[str]) -> str:
 class Search:
     def __init__(self, build: Path, loadout: str, a: argparse.Namespace):
         self.build, self.loadout = build, loadout
-        self.a, self.need = a, {"rarity": a.rarity, "chaos": a.chaos, "life": a.life}
+        self.aims = aims.of(a)
+        self.a, self.need = a, {"rarity": a.rarity, "chaos": a.chaos, "life": a.life, "aims": self.aims}
         self.end = time.time() + 60 * a.minutes
         self.w = mana_fix.Workers(min(os.cpu_count() or 2, 8), str(build), loadout, None)
         self.pob, self.gear, self.book = self.w.pobs[0], Rares(a.ilvl, obtainable.turned_in(build, loadout)), prices.Book()
+        self.w.watch(self.aims.skills)
         self.first = self.now = self.w.base
+        self.aims.check(self.first)
         self.need["recovery"] = max(0.0, RECOVERY * recovery(self.now))
         self.need["fight"] = mana_fight.outlook(self.pob, self.w.info, SURE[a.mana], a.boss) if a.mana in SURE else None
         self.best, self.said, self.unpriced = score(self.now, self.need), [], set()
         self.worn: dict[str, Worn] = {}
         self.short: dict[str, list[dict]] = {}
         self.illegal: set[str] = set()  # slots that can't stay as they are
-        keep = {x.strip() for x in (a.keep or "").split(",") if x.strip()}
         for i in self.pob.view()["items"]:
             slot, raw = i["slot"], self.pob.describe()["items"][i["slot"]] if not self.worn else self.texts[i["slot"]]
             if not self.worn:
                 self.texts = self.pob.describe()["items"]
             self.worn[slot] = Worn(raw)
+        have = {s: x.raw for s, x in self.worn.items()}
+        self.aims.refuse_missing(items=have)
+        keep = self.aims.slots(have)
+        self.stay = {s: fixed(raw, s, self.aims) for s, raw in have.items()}   # {slot: its modifiers that stay}
+        keep |= {s for s, x in self.stay.items() if x is None}
         self.used = {}  # {slot: the skill the build uses that this item grants}: another item there would take the skill away
         for g in self.pob.describe()["groups"]:
             if g.get("slot") in RARE and g.get("source", "").startswith("Item:") and g["enabled"] and g["gems"] and (g["main"] or g["full_dps"] or len(g["gems"]) > 1):
@@ -231,7 +300,7 @@ class Search:
         keep |= set(self.used)
         self.open = [s for s in self.worn if s not in keep and (s in RARE or s.startswith("Jewel ") and "Radius" not in self.worn[s].raw)]
         self.illegal |= {s for s in self.open if cannot_exist(self.worn[s].raw, self.gear.turned)}
-        self.copy = "" if a.two_rings or not self.cheap_unique(KALANDRA) else copy_slot({s: x.raw for s, x in self.worn.items()}, self.w.level, keep)
+        self.copy = "" if a.two_rings or not self.cheap_unique(KALANDRA) else copy_slot({s: x.raw for s, x in self.worn.items()}, self.w.level, keep | {s for s in have if self.stay[s] or self.aims.base_stays(s)})
         if self.copy:
             self.open = [s for s in self.open if s != self.copy]
             self.illegal.discard(self.copy)
@@ -240,7 +309,7 @@ class Search:
 
     # measuring
     def text(self, x: Worn) -> str:
-        return x.raw or "\n".join([shell(self.pob, x.base["name"], x.runes, x.anoint), *(line for m in x.mods for line in rolled(m["text"], self.a.best_rolls))])
+        return x.raw or "\n".join([shell(self.pob, x.base["name"], x.runes, x.anoint), *(line for m in x.mods for line in m.get("as_is") or rolled(m["text"], self.a.best_rolls))])
 
     def tries(self, changes: list[dict[str, Worn]]) -> list[float]:
         def items(c):
@@ -266,16 +335,17 @@ class Search:
         return time.time() > self.end
 
     # one slot
-    def families(self, x: Worn) -> list[dict]:
-        return self.gear.families.get(x.base["mod_pool"], [])
+    def families(self, slot: str, x: Worn) -> list[dict]:
+        return [m for m in self.gear.families.get(x.base["mod_pool"], []) if not self.aims.no("modifier", m["text"], slot)]
 
     def rebuild(self, slot: str, x: Worn) -> tuple[float, Worn]:
         """The item from nothing: the best modifier beside those already on it, six times over. Sets the slot's shortlist."""
-        rows = self.families(x)
-        alone = self.tries([{slot: x.but(mods=(m,))} for m in rows])
+        x = x.but(mods=self.stay.get(slot) or ())
+        rows = [m for m in self.families(slot, x) if x.room(m)]
+        alone = self.tries([{slot: x.but(mods=(*x.mods, m))} for m in rows])
         order = [m for _, m in sorted(zip(alone, rows), key=lambda p: -p[0])]
         short = order[:SHORTLIST] + [m for m in order[SHORTLIST:] if ALWAYS.search(m["text"])]
-        x, best = x.but(mods=()), -1e9
+        best = -1e9 if rows else self.tries([{slot: x}])[0]
         while True:
             fits = [m for m in short if x.room(m)]
             if not fits:
@@ -313,7 +383,7 @@ class Search:
     def bases(self, slot: str, x: Worn) -> list[Worn]:
         """The item on its own base, and on the two other bases of its kind that do most for the build."""
         level = self.w.level
-        others = [b for b in self.gear.bases.values() if b["item_class"] == x.base["item_class"] and b is not x.base and b["drop_level"] <= level
+        others = [] if self.aims.base_stays(slot) else [b for b in self.gear.bases.values() if b["item_class"] == x.base["item_class"] and b is not x.base and (not self.stay.get(slot) or b["mod_pool"] == x.base["mod_pool"]) and b["drop_level"] <= level
                   and self.gear.families.get(b["mod_pool"])]
         tried = []
         for b in others:
@@ -331,7 +401,7 @@ class Search:
         while not x.raw and not self.late:
             rows = self.short[slot, x.base["mod_pool"]]
             if not self.better([{slot: x.but(mods=tuple(m if j == i else y for j, y in enumerate(x.mods)))}
-                                for i in range(len(x.mods)) for m in rows if m not in x.mods and x.room(m, i)]):
+                                for i in range(len(x.mods)) if "as_is" not in x.mods[i] for m in rows if m not in x.mods and x.room(m, i)]):
                 return
             x = self.worn[slot]
 
@@ -342,7 +412,7 @@ class Search:
         for a in live:
             x = self.worn[a]
             for i, need in enumerate(x.mods):
-                if not CARRY.search(need["text"]):
+                if "as_is" in need or not CARRY.search(need["text"]):
                     continue
                 into = [m for m in self.short[a, x.base["mod_pool"]] if m not in x.mods and x.room(m, i)][:3]
                 for b in (s for s in live if s != a):
@@ -352,7 +422,7 @@ class Search:
                         continue
                     changes += [{a: x.but(mods=tuple(m if j == i else z for j, z in enumerate(x.mods))),
                                  b: y.but(mods=tuple(same if j == k else z for j, z in enumerate(y.mods)))}
-                                for m in into for k in range(len(y.mods)) if not CARRY.search(y.mods[k]["text"]) and y.room(same, k)]
+                                for m in into for k in range(len(y.mods)) if "as_is" not in y.mods[k] and not CARRY.search(y.mods[k]["text"]) and y.room(same, k)]
         return self.better(changes)
 
     def cheap(self, key: str, name: str) -> bool:
@@ -364,11 +434,11 @@ class Search:
 
     def runes(self, slot: str) -> None:
         x = self.worn[slot]
-        for i in range(len(x.runes)):
+        for i in range(0 if self.aims.runes_stay(slot) else len(x.runes)):
             once = self.once(slot, i)
             options = []
             for n in rune_names(slot, x.base):
-                if limits().get(n) in once or n == x.runes[i] or not self.cheap("runes", n):
+                if limits().get(n) in once or n == x.runes[i] or self.aims.no("rune", n) or not self.cheap("runes", n):
                     continue
                 new = x.but(runes=(*x.runes[:i], n, *x.runes[i + 1:]))
                 try:
@@ -381,9 +451,10 @@ class Search:
 
     def anoint(self) -> None:
         x = self.worn.get("Amulet")
-        if x and not x.raw and "Amulet" in self.open:
+        if x and not x.raw and "Amulet" in self.open and not self.aims.anoint_stays():
             nodes, taken = make_build.tree_data()["nodes"], {n["name"] for n in self.pob.view()["nodes"]}
-            names = {n["name"] for i, n in tree_path.main_graph(nodes).items() for n in [nodes[i]] if n.get("isNotable")}
+            names = {n["name"] for i in tree_path.main_graph(nodes) for n in [nodes[i]] if n.get("isNotable")
+                     and not self.aims.names_passive(i, "\n".join([n["name"], *tree_path.stats(n)]), ban=True)}
             self.better([{"Amulet": x.but(anoint=n)} for n in sorted(names & set(obtainable.allowed("notables")) - taken)])
 
     def uniques(self) -> None:
@@ -391,7 +462,7 @@ class Search:
         hands = {"Weapon 1": "", "Weapon 2": "", **{i["slot"]: i["type"] for i in self.pob.view()["items"]}}
         rows = []
         for name, slot, kind in skill_test.uniques():
-            if slot in self.open and slot in self.worn and name.lower() not in self.worn[slot].raw.lower():
+            if slot in self.open and slot in self.worn and not self.stay.get(slot) and not self.aims.base_stays(slot) and not self.aims.no("item", name) and name.lower() not in self.worn[slot].raw.lower():
                 try:
                     change = skill_test.put_on(self.pob, name, slot, kind, hands)
                 except PobError:
@@ -428,11 +499,12 @@ class Search:
             checks = self.w.checks
             self.w.close()
             self.w = mana_fix.Workers(len(self.w.pobs), str(file), self.loadout, None)
+        self.w.watch(self.aims.skills)
         self.w.checks, self.pob, self.now = checks, self.w.pobs[0], self.w.base
         self.best = score(self.now, self.need)
 
     def cheap_unique(self, name: str) -> bool:
-        paid = obtainable.dearest(self.book, name)
+        paid = obtainable.dearest(self.book, name, mine=not getattr(self.a, "not_owned", False))
         if not paid:
             self.unpriced.add(name)
         return not paid or paid[0] <= self.a.max_divines
@@ -466,7 +538,7 @@ class Search:
             x = self.start(slot)
             if not x:
                 continue
-            options = self.bases(slot, x) if not slot.startswith("Jewel") else [Worn(base=b) for n in ("Ruby", "Emerald", "Sapphire") if (b := self.gear.bases.get(n))]
+            options = self.bases(slot, x) if not slot.startswith("Jewel") or self.stay.get(slot) or self.aims.base_stays(slot) else [Worn(base=b) for n in ("Ruby", "Emerald", "Sapphire") if (b := self.gear.bases.get(n))]
             made = [self.rebuild(slot, o) for o in options]
             got, new = max(made, key=lambda r: r[0])
             # An item of the game's own may beat it by a line this can't roll. It stays then, but only if the build keeps what it must.
@@ -512,7 +584,7 @@ def main() -> int:
     ap.add_argument("build", type=Path)
     ap.add_argument("--loadout", required=True)
     ap.add_argument("-o", "--out", type=Path, required=True)
-    ap.add_argument("--keep", help="slots to leave as they are, with commas between: \"Weapon 1,Belt\"")
+    aims.option(ap)
     ap.add_argument("--ilvl", type=int, default=82)
     ap.add_argument("--rarity", type=int, default=100)
     ap.add_argument("--chaos", type=int, default=50)
@@ -523,6 +595,7 @@ def main() -> int:
     ap.add_argument("--best-rolls", action="store_true", help="rares at the top of their range, to compare builds at their very best; the default is the middle")
     ap.add_argument("--boss", default="full-juice-city", choices=sorted(juice_boss.PRESETS), help="the boss the mana must last")
     ap.add_argument("--max-divines", type=float, default=100)
+    ap.add_argument("--not-owned", action="store_true", help="uniques the player owns count at their market price, for a build meant for others")
     ap.add_argument("--minutes", type=float, default=3)
     ap.add_argument("--extra-mana", type=float, default=0, help="mana a second PoB doesn't count, such as a mana flask's (mana_fight.py says if a fight lasts)")
     ap.add_argument("--two-rings", action="store_true", help="search both rings, for a budget or league start build; without it one ring is copied with Kalandra's Touch")
@@ -538,9 +611,11 @@ def main() -> int:
     mana_fix.EXTRA["flat"] = a.extra_mana
     try:
         s = Search(a.build, a.loadout, a)
-    except (PobError, OSError) as e:
+    except (PobError, BadFormula, OSError) as e:
         print(e, file=sys.stderr)
         return 1
+    if away := s.aims.others("item", "base", "modifier", "rune", "anoint", "passive"):
+        print(f"Not for a gear search, so it had no part in it: {'; '.join(away)}")
     try:
         s.run()
         made = write(a.build, a.loadout, s, a.out)
@@ -561,6 +636,8 @@ def main() -> int:
     b, m = s.first, s.now
     print(f"\nFull DPS {b['dps']:,.0f} to {m['dps']:,.0f}, effective life {b['ehp']:,.0f} to {m['ehp']:,.0f}, movement speed {100 * b['move'] - 100:.0f}% to {100 * m['move'] - 100:.0f}%, "
           f"rarity {m['rarity']:.0f}%, resistances {m['fire_res']:.0f}/{m['cold_res']:.0f}/{m['lightning_res']:.0f}/{m['chaos_res']:.0f}")
+    for line in s.aims.told(b, m):
+        print(line)
     metrics.count(tries=s.w.checks)
     metrics.quality(dps_gain_pct=round(100 * (m["dps"] / b["dps"] - 1), 1) if b["dps"] else 0, ehp_gain_pct=round(100 * (m["ehp"] / b["ehp"] - 1), 1) if b["ehp"] else 0,
                     goals_missed=len(lacks(m, s.need)))

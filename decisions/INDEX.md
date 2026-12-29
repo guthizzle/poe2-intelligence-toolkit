@@ -61,3 +61,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0053 | [0053-saved-items-point-at-the-games-tables.md](0053-saved-items-point-at-the-games-tables.md) | accepted | Listings, crafts, sales and gear hold a base id, each line a modifier id; key tables make the keys real. |
 | 0054 | [0054-one-set-of-fight-simulations.md](0054-one-set-of-fight-simulations.md) | accepted | One engine plays every fight; hit rates, triggers and assumptions are rows; agents call named functions. |
 | 0055 | [0055-every-kind-of-job-has-a-proof.md](0055-every-kind-of-job-has-a-proof.md) | working | A new job kind, tool, is proven by check.py and named tests; .build files and results without a price get receipts. |
+| 0056 | [0056-one-way-to-aim-a-search.md](0056-one-way-to-aim-a-search.md) | working | Every build search obeys the same words for what to keep, ban, raise and hold, given as arguments or saved under a name. |

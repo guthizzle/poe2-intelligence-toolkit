@@ -1,9 +1,10 @@
-"""Formulas over PoB's numbers, for tools where the caller says what counts (gear_tune.py, build_numbers.py table).
+"""Formulas over PoB's numbers, for tools where the caller says what counts (tools/aims.py, build_numbers.py table).
 
     dps * 0.5 + [Living Bomb].hit * 1.4 + [Living Bomb].ignite_dps * [Living Bomb].ignite_s
     min(life_leech - life_cost_ps, 800)
 
 A plain word is a number of the loadout, as `Pob` gives it (NUMBERS lists the usual ones); [Skill].word is that skill's own (SKILL).
+speed, area and crit are the main skill's: area 1.2 is 20% more area, move 1.3 is 30% more movement speed.
 Only + - * / **, comparisons, and the functions in CALLS: a formula can't do anything else. Stdlib only.
 """
 from __future__ import annotations
@@ -15,8 +16,9 @@ import re
 
 NUMBERS = ("dps", "hit_dps", "dot_dps", "ehp", "life", "es", "phys_max_hit", "fire_max_hit", "armour", "evasion", "mana", "mana_cost", "mana_cost_ps", "mana_regen",
            "mana_leech", "mana_unreserved", "life_cost_ps", "life_regen", "life_leech", "spirit_unreserved", "fire_res", "cold_res", "lightning_res",
-           "chaos_res", "rarity", "move", "speed", "crit", "crit_multi", "duration", "ignite_dps", "ignite_s", "poison_one", "poison_s", "str", "dex", "int")
-SKILL = ("hit", "crit", "hit_dps", "dot_dps", "ignite_dps", "ignite_s", "radius", "speed", "cast", "use_time", "cooldown", "duration", "mana", "limit", "areas")
+           "chaos_res", "rarity", "move", "area", "speed", "crit", "crit_multi", "duration", "ignite_dps", "ignite_s", "poison_one", "poison_s", "str", "dex", "int",
+           "accuracy", "spirit", "stun_threshold", "ailment_threshold")
+SKILL = ("dps", "hit", "crit", "hit_dps", "dot_dps", "ignite_dps", "ignite_s", "radius", "speed", "cast", "use_time", "cooldown", "duration", "mana", "limit", "areas")
 CALLS = {"min": min, "max": max, "abs": abs, "sqrt": math.sqrt, "log": math.log, "floor": math.floor, "ceil": math.ceil}
 DO = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow,
       ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Lt: operator.lt, ast.LtE: operator.le, ast.USub: operator.neg, ast.UAdd: operator.pos}
@@ -37,9 +39,11 @@ class Formula:
         def own(m: re.Match) -> str:
             names.append((m[1].strip(), m[2]))
             return f" skill_{len(names) - 1}_ "
-        plain = re.sub(r"\[([^\]]+)\]\.(\w+)", own, self.text)
+        plain = re.sub(r"\[([^\]]+)\]\.(\w+)", own, self.text).replace("^", "**")
         try:
             tree = ast.parse(plain.strip(), mode="eval").body
+        except (MemoryError, RecursionError, ValueError):
+            raise BadFormula(f"{self.text[:80]!r}... is too long to read") from None
         except SyntaxError as e:
             raise BadFormula(f"{self.text!r} can't be read: {e.msg}. Write it like: dps + [Living Bomb].hit * 2") from None
         self.own = names
@@ -72,6 +76,8 @@ class Formula:
     def _get(row, key, name, known):
         if row is None:
             raise NoSkill(f"this loadout has no enabled skill for {name}")
+        if key == "dps" and key not in row and "hit_dps" in row:   # of one skill: its hits and its damage over time together
+            return row["hit_dps"] + row["dot_dps"]
         if not isinstance(row.get(key), (int, float)):
             raise BadFormula(f"no number is called {name!r}. There are {', '.join(known)}")
         return row[key]

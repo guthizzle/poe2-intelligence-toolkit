@@ -34,6 +34,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `read_source`: open one of those search results
 - `get_decorations`, `save_decorations`: look up hideout decorations, and save which ones you have
 - `get_hideout`, `save_hideout`, `set_hideout_piece`: read, save or change a hideout layout
+- `get_search_aims`, `save_search_aims`: read or save what every build search must keep and aim for
 - `check_hideout`, `make_hideout_file`: check a layout, and write the file you import
 - `fetch_data`: download missing game data or fresh prices
 
@@ -69,6 +70,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `gear_search.py`: the best gear for all slots together
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
 - `tree_weights.py`: the best passive tree, and the best supports
+- `tree_sets.py`: separate passives for two weapon sets, such as one for maps and one for bosses
+- `aims.py`: what every search must keep, never take and aim for, saved under a name
 - `tree_path.py`: how many points a tree change costs
 - `tree_picture.py`: draws a tree, or all stages of a build in one picture, each in its own colour
 - `try_out.py`: compares your own ideas side by side
