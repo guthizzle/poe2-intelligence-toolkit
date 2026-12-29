@@ -20,6 +20,8 @@ could list which builds were picked, waiting or dead. The owner approved moving 
   each time it is asked, so no agent has to remember it.
 - `tools/builds.py` is the only way in. `task.py finish build` saves the check's numbers, and lists a build nobody has saved yet as waiting.
 - The builds page still reads files, because a page can only read files. `tools/build_data.py` makes them from the tables.
+- A build whose class or level can't use one of its items, gems or passives gets no receipt, and no written reason excuses it (`build_check.py`: class, level,
+  attribute, hands, locked, disconnected). `obtainable.py` is the one judge of what a class can have; the gear search asks it too.
 - Path of Building and planner files stay files: they are the build itself.
 
 ## Consequences

@@ -95,6 +95,55 @@ class BasesOfRares(unittest.TestCase):
         self.assertEqual(repoe_items_capture.unique_only_bases(crafts, bases, words), {"Items/FourBowVerisium": ["Slivertongue"], "Items/FourBowVerisiumUnique1": []})
 
 
+class UsableByTheClass(unittest.TestCase):
+    """What another class or ascendancy has: made-up passives and skills, the real Fists of Stone."""
+
+    def setUp(self):
+        made = {"ascendancies": {"Monk1": "Martial Artist", "Monk2": "Invoker", "Witch3": "Lich", "Witch3b": "Abyssal Lich"},
+                "ascendancy_nodes": {"39595": ("Martial Artist", "Way of the Stonefist", "MA9", ""), "7": ("Invoker", "Storm Form", "IN1", ""), "8": ("Lich", "Bone Form", "LI1", "")},
+                "ascendancy_skills": {"storm skill": {"7": "Invoker"}}, "gem_ids": {"Gem/Storm": "Storm Skill"}}
+        for name, value in made.items():
+            patch = mock.patch.object(ob, name, lambda v=value: v)
+            patch.start()
+            self.addCleanup(patch.stop)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    GLOVES = "Rarity: RARE\nNew\nFists of Stone\nImplicits: 0"
+
+    def things(self, own, passives=(), skills=(), items=()):
+        return [thing for thing, _ in ob.not_for(own, passives, skills, items)]
+
+    def test_fists_of_stone_are_for_the_martial_artist_who_makes_them(self):
+        self.assertEqual(self.things("Monk2", items=[self.GLOVES]), ["Fists of Stone"])
+        self.assertEqual(self.things("Monk1", items=[self.GLOVES]), ["Fists of Stone"])   # without the passive
+        self.assertEqual(self.things("Monk1", ["39595"], items=[self.GLOVES]), [])
+
+    def test_passives_and_skills_of_another_ascendancy(self):
+        self.assertEqual(self.things("Monk1", ["7"]), ["Storm Form"])
+        self.assertEqual(self.things("Monk2", ["7"], ["Storm Skill"]), [])
+        self.assertEqual(self.things("Monk2", [], ["Storm Skill"]), ["Storm Skill"])
+        self.assertEqual(self.things("Witch3b", ["8"]), [])   # the Abyssal Lich is a Lich
+        self.assertEqual(self.things(None, ["7"]), ["Storm Form"])
+
+    def test_an_item_that_names_its_class(self):
+        item = "Rarity: UNIQUE\nOdd Hat\nPlain Crown\nRequires Class Witch\nImplicits: 0"
+        self.assertEqual(self.things("Monk2", items=[item]), ["Odd Hat"])
+        self.assertEqual(self.things("Witch3", items=[item]), [])
+
+    def test_a_pob_file_and_a_planner_file(self):
+        path = self.folder / "made up.xml"
+        path.write_text(f'''<PathOfBuilding2><Skills><SkillSet title="Late"><Skill source="Tree:7"><Gem nameSpec="Storm Skill"/></Skill></SkillSet></Skills><Items><Item id="1">{self.GLOVES}</Item>
+            <ItemSet title="Late"><Slot name="Gloves" itemId="1"/></ItemSet><ItemSet title="Early"/></Items>
+            <Tree><Spec title="Late" ascendancyInternalId="Monk2" nodes="1"/><Spec title="Early" ascendancyInternalId="Monk2" nodes="7"/></Tree></PathOfBuilding2>''', encoding="utf-8")
+        self.assertEqual({(t, *w) for (t, _), w in ob.wrong_class(path).items()}, {("Fists of Stone", "Late")})
+        plan = self.folder / "made up.build"
+        plan.write_text(json.dumps({"ascendancy": "Monk2", "passives": [{"id": "LI1"}], "skills": [{"id": "Gem/Storm"}],
+                                    "inventory_slots": [{"additional_text": "<rgb(1, 1, 1)>{<b>{New\nFists of Stone}}"}]}), encoding="utf-8")
+        self.assertEqual({t for t, _ in ob.wrong_class(plan)}, {"Bone Form", "Storm Skill", "Fists of Stone"})
+
+
 class Legality(unittest.TestCase):
     def setUp(self):
         for name, value in GAME.items():

@@ -96,11 +96,15 @@ def explain(findings: list[dict], why: dict[str, str]) -> set[str]:
     return used
 
 
+# What no reason makes up for: what isn't there, and what this class, level or tree can't wear, use or take.
+FINAL = ("not-in-build", "reward-twice", "class", "level", "attribute", "hands", "locked", "disconnected")
+
+
 def weigh(findings: list[dict]) -> None:
     """After the reasons are filled in: a typed line whose reason names no source goes back to failing, and each finding a build
     leans on says how well that is known (`known`)."""
     for f in findings:
-        if f["id"].startswith(("not-in-build", "reward-twice")):   # no reason makes up for what isn't there
+        if f["id"].split("@")[0].split(":")[0] in FINAL and f["level"] == "fail":
             f["reason"] = None
             continue
         if not (f["id"].split(":")[0] in TYPED or f["id"].startswith("assumption:count-")) or not f.get("reason") and f["level"] != "warn":

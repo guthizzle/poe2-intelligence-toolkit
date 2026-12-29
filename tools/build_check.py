@@ -9,8 +9,11 @@
 
 It asks the existing checkers and PoB itself, and judges the answers by the owner's standing rules
 (CLAUDE.md 8 and 8b). It only reads: nothing is logged, fetched or saved, and the build isn't changed.
+A reason in the reasons file can keep most faults. None can keep class, level, attribute, hands, locked, disconnected, not-in-build
+or reward-twice: the character can't have that, so the build gets no receipt.
 
 What each check looks at:
+  class                      gear, skills and passives only another class or ascendancy has, such as Fists of Stone on an Invoker (obtainable.py)
   not-in-game, unconfirmed   gems, items and passives 1.0 has (obtainable.py)
   costly-or-narrow           items that work for one named skill, or cost over 100 divines (obtainable.py)
   item                       affix counts, crafted modifiers, modifier groups, item level (affix_check.py)
@@ -23,7 +26,7 @@ What each check looks at:
   mana                       recovery covers spending, or the pool lasts the loadout's own boss fight. With a
                              "<full file name>.fight.json" beside the build, or --boss giga-juice, the fight is played out
                              use by use instead (tools/mana_fight.py)
-  not-in-build               a typed line or a setting whose reason names something this loadout doesn't have; no reason excuses it
+  not-in-build               a typed line or a setting whose reason names something this loadout doesn't have
   weapon                     a gem the worn weapons can't use, buffs and Spirit gems too; a warning when only one weapon set fits
   cost                       a skill whose one use costs more than the build's whole pool of mana, life, Energy Shield, Runic Ward or
                              Rage, supports included, so it can never be used (mechanics/skill-costs)
@@ -218,7 +221,12 @@ class Findings(list):
 # --- from the file itself ----------------------------------------------------
 def file_checks(path: Path, out: Findings, wanted) -> None:
     """The checks that read the file: `wanted(title)` says whether a set of that title is asked for."""
+    for (thing, why), where in sorted(obtainable.wrong_class(path).items()):
+        for title in filter(wanted, sorted(where)):
+            out.add("class", "fail", title, f"{thing}: {why}", "tree, gem and base data (tools/obtainable.py)", thing)
     for (level, kind, thing, why), where in sorted(obtainable.check_xml(path).items()):
+        if thing in obtainable.turned_names():
+            continue   # said above
         for title in filter(wanted, sorted(where)):
             out.add("not-in-game" if level == "FAIL" else "unconfirmed", "fail" if level == "FAIL" else "warn", title,
                     f"{kind} {thing}: {why}", "harness 1.0 data (tools/obtainable.py)", thing)
@@ -746,6 +754,9 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
             out.add("level", "fail", name, f"{i['name']} needs level {lv[1]}, the loadout is level {level}", "PoB result", i["name"])
         for n, a in re.findall(r"(\d+) (Str|Dex|Int)", line):
             asks.setdefault(a.lower(), []).append((int(n), i["name"]))
+    for g in {g["name"]: g for group in view["groups"] if group["enabled"] and not group.get("source") for g in group["gems"] if g["enabled"] and not g["support"]}.values():
+        if (g.get("needs_level") or 0) > level:   # supports: tools/support_check.py
+            out.add("level", "fail", name, f"{g['name']} at gem level {g['level']} needs level {g['needs_level']}, the loadout is level {level}", "PoB skill data", g["name"])
     for a, word in (("str", "Strength"), ("dex", "Dexterity"), ("int", "Intelligence")):
         if base[a] < base["req_" + a]:
             who = [f"{n} ({v})" for v, n in sorted(asks.get(a, []), reverse=True) if v > base[a]] or ["its gems"]
@@ -918,6 +929,8 @@ def finish(path: Path, rows: list[dict], out: Findings, not_run: list[str], part
 
 def check_planner(path: Path) -> dict:
     out = Findings()
+    for thing, why in sorted(obtainable.wrong_class(path)):
+        out.add("class", "fail", None, f"{thing}: {why}", "tree, gem and base data (tools/obtainable.py)", thing)
     for (level, kind, thing, why), _ in sorted(obtainable.check_ingame(path).items()):
         out.add("not-in-game" if level == "FAIL" else "unconfirmed", "fail" if level == "FAIL" else "warn", None, f"{kind} {thing}: {why}",
                 "harness 1.0 data (tools/obtainable.py)", thing)

@@ -28,7 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tree_path as tp  # noqa: E402
 
 CLASS_OF = {"Ranger": "Ranger", "Warrior": "Warrior", "Witch": "Witch", "Sorceress": "Sorceress",
-            "Monk": "Monk", "Mercenary": "Mercenary", "Huntress": "Huntress", "Druid": "Druid"}
+            "Monk": "Monk", "Mercenary": "Mercenary", "Huntress": "Huntress", "Druid": "Druid",
+            "Duelist": "Duelist", "Shadow": "Shadow"}
 
 
 def check(build: dict, cls: str):

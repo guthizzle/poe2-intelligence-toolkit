@@ -33,7 +33,7 @@ Run each as `python tools/<tool> ...`.
 | `obtainable.py <build.xml>`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: decide yourself |
 | `mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends, scales it; what fits | Not their worth |
 | `find.py --node "<passive>"`, `--uniques --new --for "<build>"` | A passive's past results; uniques that fit | |
-| `build_check.py <build.xml> [--loadout "<name>"]` | Its faults | A kept fault needs a reason in `<build file>.reasons.json`, naming what gives a line you typed into PoB (`gem/sunder`). Unproven: say CONDITIONAL, as the receipt does |
+| `build_check.py <build.xml> [--loadout "<name>"]` | Its faults. **What the class, level or tree can't use fails for good** | Any other needs a reason in `<build file>.reasons.json`, naming what gives a typed line (`gem/sunder`). Unproven: say CONDITIONAL |
 | `affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
 | `ingame_build.py` | The in-game file | Shows no jewels |
 | `shopping_list.py`, `build_view.py`; `campaign_kit.py`, `loot_filter.py` | Links, page; stash, filter | Last two: no receipt; rest: one, or `--unchecked` |

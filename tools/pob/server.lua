@@ -620,7 +620,7 @@ local function view()
 			gems[j] = { name = gem.gemData and gem.gemData.name or ge and ge.name or gem.nameSpec, level = gem.level, quality = gem.quality,
 				enabled = gem.enabled, corrupted = gem.corrupted or false, count = gem.count,
 				support = ge and ge.support or false, color = ge and ge.color, id = gem.gemId,
-				description = ge and ge.description,
+				description = ge and ge.description, needs_level = ge and ge.levels and ge.levels[gem.level] and ge.levels[gem.level].levelRequirement,
 				error = gem.errMsg }
 		end
 		groups[i] = { slot = g.slot, source = g.source, label = g.label, enabled = g.enabled, count = g.groupCount,

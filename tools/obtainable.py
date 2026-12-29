@@ -14,6 +14,7 @@ open. This tool compares a build with the harness's own 1.0 data instead:
   modifiers  data/item-mods/pools: every line on a rare or magic item must be able
              to roll on that base, at that size
   passives   the 1.0 tree: every allocated node, and every anointed notable
+  class      gear, skills and passives that another class or ascendancy has and this character doesn't (wrong_class)
 
 Usage:
   python tools/obtainable.py <build.xml | in-game.build> [...] [--json]
@@ -448,6 +449,88 @@ def check_xml(path, gems_only=False):
     for title, rune, why in too_many_runes(root):
         add("rune", title, ("FAIL", rune, why))
     return hits
+
+
+# --- what the character's class can use ----------------------------------------
+@lru_cache(None)
+def ascendancies():
+    """{id in a build file: name}, such as Monk2: Invoker."""
+    return dict(re.findall(r'internalId="([^"]+)",\s*name="([^"]+)"', (POB / "TreeData" / "1_0" / "tree.lua").read_text(encoding="utf-8")))
+
+
+@lru_cache(None)
+def ascendancy_nodes():
+    """{passive's number: (ascendancy, its name, its id in a planner file, all its text)}"""
+    import tree_path
+    return {str(i): (n["ascendancyName"], n.get("name") or str(i), n.get("stringId"), json.dumps(n, ensure_ascii=False, default=str))
+            for i, n in tree_path.load_tree().items() if isinstance(n, dict) and n.get("ascendancyName")}
+
+
+@lru_cache(None)
+def ascendancy_skills():
+    """{skill: {number of a passive that gives it: ascendancy}} of the skills no gem gives."""
+    out = {}
+    for row in gem_rows():
+        if row["source"] == "ascendancy":
+            word = re.compile(rf"(?<![A-Za-z]){re.escape(row['name'])}(?![A-Za-z])")
+            if givers := {i: n[0] for i, n in ascendancy_nodes().items() if word.search(n[3])}:
+                out[row["name"].lower()] = givers
+    return out
+
+
+def turned_names():
+    """{base that only a passive makes of worn gear: what to say}"""
+    return {b["name"]: t[1] for b in db.rows(ROOT / "data/item-bases/bases.jsonl") if (t := TURNED.get(b["id"].rsplit("/", 1)[-1]))}
+
+
+def not_for(own, passives, skills, items):
+    """[(thing, why)] a character can't use. own: the id of its ascendancy (Monk2); passives: numbers; skills: names of those it takes from
+    a gem, not from gear or the tree; items: PoB texts."""
+    name, taken, out = ascendancies().get(own), {str(p) for p in passives}, []
+    same = {n for i, n in ascendancies().items() if own and i[:len(own.rstrip("b"))] == own.rstrip("b")}   # Lich and Abyssal Lich are one
+    who = f"this build is {'an' if name[0] in 'AEIO' else 'a'} {name}" if name else "this build has no ascendancy yet"
+    for i in sorted(taken & ascendancy_nodes().keys()):
+        if ascendancy_nodes()[i][0] not in same:
+            out.append((ascendancy_nodes()[i][1], f"a passive of the {ascendancy_nodes()[i][0]}, and {who}"))
+    for skill in sorted(set(skills)):
+        givers = ascendancy_skills().get(skill.lower(), {})
+        if givers and not taken & givers.keys():
+            whose = sorted(set(givers.values()))[0]
+            out.append((skill, f"no gem gives it, only a passive of the {whose}: " + ("this tree doesn't take it" if whose in same else who)))
+    made = turned_names().keys() - turned_bases(taken)
+    for raw in items:
+        lines = [x.strip() for x in raw.strip().splitlines() if x.strip()]
+        out += [(base, turned_names()[base]) for base in sorted(made & set(lines[:4]))]
+        need = next((m[1] for x in lines if (m := re.match(r"(?:\{[^}]*\})*Requires Class:? (\w[\w ]*)", x))), None)
+        if need and need not in same | {(own or "").rstrip("0123456789b")}:
+            out.append((lines[1] if len(lines) > 1 else need, f"only a {need} can wear it, and {who}"))
+    return out
+
+
+def wrong_class(path):
+    """{(thing, why): loadouts} for what the class of a build can't wear, use or take. No reason makes up for one: build_check.py fails it for good."""
+    if str(path).endswith(".build"):
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        numbers = {n[2]: i for i, n in ascendancy_nodes().items()}
+        texts = [re.sub(r"<[^>]*>|[{}]", "", s.get("additional_text", "")) for s in data.get("inventory_slots", [])]
+        skills = [gem_ids().get(g.get("id"), "") for g in data.get("skills", [])]
+        # The planner lists what the tree gives as plain passives, so its skills are all gems.
+        found = not_for(data.get("ascendancy"), [numbers[p["id"]] for p in data.get("passives", []) if p.get("id") in numbers], skills, ["Rarity: RARE\n" + t for t in texts])
+        return {f: {"build"} for f in found}
+    root, out = ET.parse(path).getroot(), defaultdict(set)
+    skill_sets, item_sets = ({s.get("title") or "Default": s for s in root.iter(kind)} for kind in ("SkillSet", "ItemSet"))
+    texts = {i.get("id"): i.text or "" for i in root.iter("Item")}
+    for spec in root.iter("Spec"):
+        if spec.get("ascendancyInternalId") is None and spec.get("ascendClassId") not in (None, "0"):
+            continue   # an old file that names the ascendancy by its place only: PoB writes both now
+        title = spec.get("title") or "Default"
+        skills = [gem_ids().get(g.get("gemId")) or g.get("nameSpec") or "" for s in (skill_sets[title].iter("Skill") if title in skill_sets else ())
+                  if (s.get("source") or "nil") == "nil" and s.get("enabled") != "false" for g in s.iter("Gem") if g.get("enabled") != "false"]
+        worn = [texts.get(s.get("itemId"), "") for s in [*(item_sets[title].iter("Slot") if title in item_sets else ()), *spec.iter("Socket")]]
+        own = spec.get("ascendancyInternalId")
+        for found in not_for(own if own in ascendancies() else None, filter(None, (spec.get("nodes") or "").split(",")), skills, worn):
+            out[found].add(title)
+    return dict(out)
 
 
 def cautions(path, book=None):

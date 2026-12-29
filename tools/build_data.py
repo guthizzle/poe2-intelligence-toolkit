@@ -64,7 +64,8 @@ FAILS = {"mana:life": "Life runs out during a long fight.", "mana": "Mana runs o
          "button": "It needs a button whose job isn't settled.", "custom-modifier": "Part of the numbers couldn't be traced to anything in the build.",
          "not-in-build": "Part of the numbers couldn't be traced to anything in the build.", "reward-twice": "A campaign reward is counted twice.",
          "detour": "The passive tree spends points on a detour.", "idle-passive": "Some passives do nothing for the build.",
-         "points": "The passive tree uses more points than the level gives.", "level": "Some gear needs a higher level.",
+         "points": "The passive tree uses more points than the level gives.", "level": "Some gear or a skill needs a higher level.",
+         "class": "Something in it can't be used by this class.", "attribute": "Some gear or skills need more Strength, Dexterity or Intelligence.",
          "blocked-support": "A support gem doesn't work with its skill.", "full-dps": "Its damage isn't counted properly.",
          "chaos-resistance": "Chaos resistance is too low."}
 

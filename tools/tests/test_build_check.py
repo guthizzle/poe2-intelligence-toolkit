@@ -82,6 +82,11 @@ class Reasons(unittest.TestCase):
                          {"rarity@midgame": "a", "idle-passive:4313@midgame": "b", "rarity@endgame": None, "idle-passive:4313@endgame": "b"})
         self.assertEqual(unused, ["mana"])
 
+    def test_no_reason_makes_up_for_what_the_character_cant_use(self):
+        found = [{"id": i, "level": "fail", "loadout": "Late", "what": "x", "evidence": "", "reason": None} for i in ("class:fists-of-stone@late", "level:big-axe@late", "rings@late")]
+        bc.excuse(found, {"class:fists-of-stone": "it looks nice", "level:big-axe@late": "soon", "rings": "a budget"})
+        self.assertEqual([f["reason"] for f in found], [None, None, "a budget"])
+
     def test_two_facts_about_one_subject_share_an_id(self):
         found = bc.Findings()
         found.add("item", "warn", "Midgame", "one", "made up", "Boots")
@@ -221,7 +226,10 @@ class MadeUpBuild(unittest.TestCase):
             why = {f["id"]: "made up, as gem/spark says" for f in self.result["findings"] if f["level"] == "fail"}
             note = Path(d) / "kept.xml.reasons.json"
             note.write_text(json.dumps(why), encoding="utf-8")
-            self.assertTrue(bc.check(path, "Endgame (lvl 90)")["ok"])
+            left = lambda: {f["id"].split("@")[0].split(":")[0] for f in bc.check(path, "Endgame (lvl 90)")["findings"]  # noqa: E731
+                            if f["level"] == "fail" and not f.get("reason")}
+            final = {"attribute", "locked", "disconnected"}   # what this character can't have at all, so no reason keeps it
+            self.assertEqual(left(), final)
             typed = next(k for k in why if k.startswith("custom-modifier:"))
             note.write_text(json.dumps({**why, typed: "made up, as gem/sunder says"}), encoding="utf-8")   # a gem it doesn't have
             self.assertIn(typed.replace("custom-modifier:", "not-in-build:"), [f["id"] for f in bc.check(path, "Endgame (lvl 90)")["findings"]])
@@ -231,7 +239,7 @@ class MadeUpBuild(unittest.TestCase):
             self.assertIsNone(again["reason"])
             why.pop("rarity@endgame-lvl-90")
             note.write_text(json.dumps(why), encoding="utf-8")
-            self.assertFalse(bc.check(path, "Endgame (lvl 90)")["ok"])
+            self.assertEqual(left(), final | {"rarity"})
             note.write_text('{"rarity": ""}', encoding="utf-8")
             with self.assertRaisesRegex(SystemExit, "must hold"):
                 bc.check(path, "Endgame (lvl 90)")
