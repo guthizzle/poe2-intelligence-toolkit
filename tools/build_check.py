@@ -24,7 +24,7 @@ What each check looks at:
   rarity                     100% increased item rarity from maps on
   attribute, spirit, level   what gear and gems ask for against what the character has
   mana                       recovery covers spending, or the pool lasts the loadout's own boss fight. With a
-                             "<full file name>.fight.json" beside the build, or --boss giga-juice, the fight is played out
+                             saved fight plan (fights.py plan), or --boss giga-juice, the fight is played out
                              use by use instead (tools/mana_fight.py)
   not-in-build               a typed line or a setting whose reason names something this loadout doesn't have
   weapon                     a gem the worn weapons can't use, buffs and Spirit gems too; a warning when only one weapon set fits
@@ -38,7 +38,7 @@ What each check looks at:
                              runs by itself (Lavianga's Spirits) is no button
   travel-speed               metres a second between packs, from its Blink, dash and movement speed (map_speed.py): information
   rings                      two rare rings at endgame, where one and Kalandra's Touch does: a warning (not for a budget or league start loadout)
-  charges                    with a fight.json: the charges each spender really finds, and the DPS at that (charge_budget.py)
+  charges                    with a saved fight plan: the charges each spender really finds, and the DPS at that (charge_budget.py)
   boss-time                  time to kill the full-juice map boss (juice_boss.py): over 20 s fails an endgame loadout
   condition                  settings that change the numbers and that nothing in the build supplies. "The enemy is Shocked" and the like count for
                              the share of the boss fight the build's own hits keep it up, and fail when nothing does
@@ -788,6 +788,8 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     if played:
         # an excuse written for the usual boss must not cover a harder one, so that one's findings have their own id
         about = boss["preset"] if boss["preset"] != "full-juice-city" else ""
+        if played["clear"]["killed"] and played["clear"]["first_dry_s"] is None and not played["lasts"]:
+            about = about or "life"     # mana lasts, life doesn't: a reason given for life covers it
         row["fight"] = played
         out.add("mana", "info" if played["lasts"] else "fail", name, f"{played['how']}: {mana_fight.said(played['clear'])}"
                 + (f"; caught in the mana drain until empty: {mana_fight.said(played['caught'])}" if played["caught"] else ""), "tools/mana_fight.py", about if not played["lasts"] else "fight")
@@ -800,7 +802,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     used = {**base, "mana_cost_ps": spend["mana"], "life_cost_ps": spend["life"]}
     fight_s = row["boss_time_s"]
     for what, rate, pool, about in (("mana", mana_fix.mana_net(used), base["mana_unreserved"], ""), ("life", mana_fix.life_net(used), base["life"], "life")):
-        if rate >= 0 or (played and what == "mana"):
+        if rate >= 0 or (played and (what == "mana" or played["life_back_ps"] is not None)):
             continue
         lasts = (pattern["left"] if pattern and what == "mana" else max(0.0, pool)) / -rate
         if what == "mana":
@@ -859,12 +861,15 @@ def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, casts: 
     items = pob.describe()["items"] or {}
     alone = mana_fight.runs_itself(items, "\n".join(items.values()))
     by_itself = f" ({' and '.join(alone['flasks'])} counted, it runs by itself)" if alone["flasks"] else ""
-    short, seconds = [], t["ttk_exact_s"]
+    short, seconds, life_played = [], t["ttk_exact_s"], False
     try:
         r = mana_fight.fight(pob, info, boss, t, plan)["unpressed"]
         seconds = max(seconds, r["time_s"]) if r["killed"] else seconds
         if r["first_dry_s"] is not None:   # still alive when the simulation stops is no lack of mana
             short.append(f"mana runs dry after {r['first_dry_s']:.1f} s")
+        life_played = "life_waited_s" in r and not alone["life"]      # played out use by use, so PoB's plain sum has nothing to add
+        if life_played and r["life_waited_s"] and not life_argued:
+            short.append(f"it waits {r['life_waited_s']:.1f} s for life to pay its skills")
     except ValueError:
         pass  # what a skill costs isn't known: the mana check says so
     left = 1 - boss["life_recovery_less_pct"] / 100     # the map slows what comes back, not what drains
@@ -874,7 +879,7 @@ def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, casts: 
     if renewed and used["life_cost_ps"] > 0:
         used = {**used, "life_cost_ps": renewed["upkeep_ps"]}
     rate = mana_fix.life_net(used) + (alone["life"] * left if used["life_cost_ps"] > 0 else 0.0)
-    if rate < 0 and not life_argued and used["life"] / -rate < seconds:
+    if rate < 0 and not life_played and not life_argued and used["life"] / -rate < seconds:
         short.append(f"life runs out after {used['life'] / -rate:.1f} s, {-rate:,.0f} a second more spent than comes back")
     if short:
         out.add("flask", "warn", name, f"needs a flask pressed on the hardest boss ({seconds:.0f} s){by_itself}: {'; '.join(short)}. Ideally no build does", "tools/mana_fight.py")

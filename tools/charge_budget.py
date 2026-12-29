@@ -6,7 +6,7 @@
 
 PoB gives a skill that spends charges the full number on every use. This plays the cycle out instead, from the lines the build
 really has (gems at their level, worn items, allocated passives), says how many charges each use finds, and asks PoB for the
-damage at each number. --cycle is written as for mana_fight.py, and read from "<full file name>.fight.json" when left out.
+damage at each number. --cycle is written as for mana_fight.py, and read from the saved plan (fights.py plan) when left out.
 
 A line that waits for a Freeze, Shock or other ailment counts as often as the build's hits put it on the juiced boss (tools/ailments.py).
 One that waits for something else the cycle doesn't show (a kill) counts as nothing unless --count names it. Every
@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import random
 import re
 import sys
 from pathlib import Path
@@ -25,15 +24,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ailments  # noqa: E402
 import build_view  # noqa: E402
+import fight_play  # noqa: E402
+import fight_rows  # noqa: E402
 import mana_fight  # noqa: E402
 import mechanic  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
 KINDS = ("Frenzy", "Power", "Endurance")
-BASE_SECONDS = 15           # how long charges last [keyword/charges]
-CYCLES = 4000               # how many rounds are played
-WARM_UP = 50
-CHALICE = 2                 # charges a second that Overflowing Chalice gives life and mana flasks [keyword/overflowing-chalice, R-0333]
 WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "eight": 8, "ten": 10}
 N = r"(a|an|one|\d+)"
 
@@ -118,7 +115,7 @@ def read_charges(rows: list[dict], kind: str, cycle: list[str], count: list[str]
             out["extra"].append({**r, "chance": float(m[1]) / 100, "only": None, "random": False})
         elif m := re.search(r"Consumes one of each Charge every ([\d.]+) seconds", s):
             out["drain"].append({**r, "every": float(m[1])})
-        elif m := re.search(rf"no more than once every ([\d.]+) seconds", s):
+        elif m := re.search(r"no more than once every ([\d.]+) seconds", s):
             gain = {**r, "n": 1.0, "every": float(m[1])}
             out["timed" if r["from"].lower() in chosen else "waiting"].append({**gain, "why": "waits for: " + (re.search(r"when you ([^,]+)", s) or [s, s])[1]})
         elif m := re.search(rf"Unique monsters grant {N} {k}", s, re.I):
@@ -153,56 +150,13 @@ def read_charges(rows: list[dict], kind: str, cycle: list[str], count: list[str]
     return out
 
 
-def play(found: dict, steps: list[dict], most: int, every_charge: bool, seed: int = 1) -> dict:
-    """The cycle, round after round. every_charge: an extra chance is rolled for each charge gained, not once for each gain."""
-    rng = random.Random(seed)
-    held, t, lasts = 0.0, 0.0, BASE_SECONDS * (1 + found["longer"])
-    due = {id(x): x["every"] for x in found["timed"] + found["drain"]}
-    got: dict[str, float] = {}
-    at_use: dict[str, dict[int, int]] = {s: {} for s in found["spend"]}
-    wasted = spent = drained = ran_out = 0.0
-    last, start = 0.0, 0.0
+def lasting(found: dict) -> float:
+    """How long charges last with what this build adds."""
+    return fight_rows.setting("charges_last") * (1 + found["longer"])
 
-    def gain(n: float, source: str, skill: str, which: int) -> None:
-        nonlocal held, wasted, last
-        chance = sum(x["chance"] for x in found["extra"] if x["only"] in (None, skill) and x["set"] in (0, which))
-        more = 0
-        for _ in range(int(n) if every_charge else 1):
-            more += int(chance) + (rng.random() < chance % 1)
-        got[source] = got.get(source, 0) + n + more
-        wasted += max(0.0, held + n + more - most)
-        held, last = min(most, held + n + more), t
 
-    for i in range(CYCLES + WARM_UP):
-        if i == WARM_UP:
-            got.clear()
-            wasted = spent = drained = ran_out = 0.0
-            start = t
-            for uses in at_use.values():
-                uses.clear()
-        for step in steps:
-            if step["skill"] in at_use:
-                uses = at_use[step["skill"]]
-                uses[int(held)] = uses.get(int(held), 0) + 1
-                spent, held = spent + held, 0.0
-            end = t + step["seconds"]
-            for x in found["timed"]:
-                while due[id(x)] <= end:
-                    gain(x["n"], x["from"], x.get("skill", ""), step["set"])
-                    due[id(x)] += x["every"]
-            for x in found["drain"]:
-                while due[id(x)] <= end:
-                    drained, held = drained + min(1, held), max(0.0, held - 1)
-                    due[id(x)] += x["every"]
-            t = end
-            if held and t - last > lasts:
-                ran_out, held = ran_out + held, 0.0
-            for x in found["per_use"]:
-                if x["skill"] == step["skill"]:
-                    gain(x["n"], x["from"], step["skill"], step["set"])
-    secs = t - start
-    return {"gained": {s: n / secs for s, n in got.items()}, "wasted": wasted / secs, "spent": spent / secs, "drained": drained / secs, "ran_out": ran_out / secs,
-            "at_use": {s: {n: c / sum(u.values()) for n, c in sorted(u.items())} for s, u in at_use.items()}}
+def play(found: dict, steps: list[dict], most: int, every_charge: bool) -> dict:
+    return fight_play.play_charges(found, steps, most, every_charge, lasting(found), int(fight_rows.setting("charge_rounds")))
 
 
 def damage(pob: Pob, kind: str, shares: dict[int, float]) -> tuple[float, dict[int, float]]:
@@ -226,7 +180,7 @@ def flasks(rows: list[dict], steps: list[dict], traits: dict[str, list[str]], ch
         more += sum(float(m[1]) for r in others if (m := re.fullmatch(rf"(\d+)% increased (?:{kind} )?Flask Charges gained", r["line"], re.I)))
         income = [(r["from"], float(m[1])) for r in own + others
                   if (m := re.fullmatch(rf"(?:{kind} Flasks gain|Flasks gain|Gains?|Grants you) ([\d.]+) (?:Flask )?charges per Second", r["line"], re.I))]
-        income += [(c["from"], CHALICE * c["share"]) for c in chalices]
+        income += [(c["from"], fight_rows.setting("chalice_charges") * c["share"]) for c in chalices]
         takes = []
         for r in others:
             m = re.search(rf"Bow Attacks consume (\d+)% of your maximum {kind} Flask Charges", r["line"], re.I)
@@ -331,7 +285,7 @@ def report(b: dict) -> tuple[str, bool]:
         if max(low["wasted"], high["wasted"]) > 0.005:
             out.append(f"  - {span(low['wasted'], high['wasted'])}  lost, already at the maximum")
         if max(low["ran_out"], high["ran_out"]) > 0.005:
-            out.append(f"  - {span(low['ran_out'], high['ran_out'])}  ran out after {BASE_SECONDS * (1 + f['longer']):g} s")
+            out.append(f"  - {span(low['ran_out'], high['ran_out'])}  ran out after {lasting(f):g} s")
         if not f["per_use"] and not f["timed"]:
             out.append("  + 0  nothing that this cycle sets off")
         if e["dps"]:
@@ -365,7 +319,7 @@ def report(b: dict) -> tuple[str, bool]:
         if need:
             short = need - f["gain"]
             fine &= short <= 1e-9
-            out.append(f"  pays for every use" if short <= 1e-9 else f"  full, it lasts {f['holds'] / short:.0f} s; after that {f['gain'] / need:.0%} of the uses are paid for")
+            out.append("  pays for every use" if short <= 1e-9 else f"  full, it lasts {f['holds'] / short:.0f} s; after that {f['gain'] / need:.0%} of the uses are paid for")
         if not f["never_used"]:
             left = f["gain"] - need
             when = "drinking it" if f["by_hand"] else "setting it off"
@@ -397,7 +351,7 @@ def main() -> int:
                 if a.loadout not in pob.loadouts():
                     ap.error(f"no loadout '{a.loadout}'; it has {', '.join(pob.loadouts()) or 'none'}")
                 info = pob.loadout(a.loadout)
-            told = a.cycle or mana_fight.plan_of(a.build, a.loadout).get("cycle")
+            told = a.cycle or fight_rows.plan_of(a.build, a.loadout).get("cycle")
             b = budget(pob, info, told or info["context"]["main_skill"], a.count, ailments.on_boss(pob, info)["enemy"])
     except (PobError, ValueError, OSError) as e:
         print(f"could not work out the charges of {a.build.name}: {e}", file=sys.stderr)

@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Tests the fight simulation on made-up numbers worked out by hand (fight_play.py), its rows and saved plans (fight_rows.py), and how rows and PoB's
+numbers become a fight (fights.py). No PoB needed: test_fights_pob.py has that part."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import db  # noqa: E402
+import fight_play as fp  # noqa: E402
+import fight_rows as rows  # noqa: E402
+import fights  # noqa: E402
+import records  # noqa: E402
+from fight_play import Ailment, Blow, Change, Trigger  # noqa: E402
+
+
+def every(seconds, gap=1.0, skill="x"):
+    return [(i * gap, gap, skill) for i in range(int(seconds / gap))]
+
+
+def part(**more):
+    """A row as Pob.parts gives it."""
+    return {"name": "Slam", "id": "SlamPlayer", "set": 1, "part": "Slam", "skill_part": None, "plain": 100.0, "crit_hit": 200.0, "crit": 0.0, "lo": 1.0, "hi": 1.0, "speed": 2.0, "hits_ps": 2.0, "mult": 1.0,
+            "dot_dps": 0.0, "cooldown": 0.0, "stored": 0, "duration": 0, "projectiles": 0, "shotgun": False, "crossbow": False, "triggered": False, "triggers_ps": 0, "minion": False, "held": False,
+            "detonation": 0.0, "limit": 0, "cast": 0.5, "mana": 0, "life": 0, "mana_ps": 0, "life_ps": 0, "supports": [], "ailments": {}, "group": 1, "nth": 1, "picked": True, "counted": True, "count": 1, "main": True, **more}
+
+
+BASE = {"mana_unreserved": 100, "mana_regen": 0, "mana_leech": 0, "life": 1000, "life_regen": 0, "life_leech": 0, "poison_rate": 1.0}
+
+
+def told(**more):
+    return {"main": "Slam", "plan": {}, "chances": {}, "runs_itself": 0.0, "changes": [], **more}
+
+
+def sim(*parts, m=BASE, seconds=20, n=20, **more):
+    return fights.simulate(list(parts), told(**more), m, seconds=seconds, n=n)
+
+
+class Play(unittest.TestCase):
+    def test_hits_and_crits_are_what_pob_would_say(self):
+        r = fp.fights([Blow("a", "x", 100, 300, 0.25, 0.5, 1.5, each=2, speed=1)], [], every(50), n=200, seconds=50)
+        self.assertAlmostEqual(r["dps"], 2 * 150, delta=3)
+        self.assertAlmostEqual(r["hits_ps"]["a"], 2, delta=0.01)
+
+    def test_the_same_seed_gives_the_same_fight(self):
+        a, b, c = (fp.fight([Blow("a", "x", 100, 300, 0.25, each=1, speed=1)], [], every(50), seconds=50, seed=s)["damage"] for s in (1, 1, 2))
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+
+    def test_a_boss_dies_when_its_life_is_dealt(self):
+        r = fp.fight([Blow("a", "x", 100, each=1, speed=1)], [], every(50), life=350, seconds=50)
+        self.assertEqual((r["killed"], r["time_s"]), (True, 4))
+        slow = fp.fight([Blow("a", "x", 0, each=1, speed=1, ailments={"bleed": Ailment(100, 100, 1, 1, 8)})], [], every(50), life=250, seconds=50)
+        self.assertAlmostEqual(slow["time_s"], 3.5)   # from the first hit at 1 s
+
+    def test_only_the_strongest_bleed_counts_and_all_necrotic_poisons_do(self):
+        one = lambda kind, most: fp.fight([Blow("a", "x", 0, each=1, speed=1, ailments={kind: Ailment(10, 10, 1, 1, 5, most)})], [], every(21), seconds=20)["damage"]
+        self.assertAlmostEqual(one("bleed", 1), 190)
+        self.assertAlmostEqual(one("poison", 3), 10 + 20 + 30 * 17)
+        self.assertAlmostEqual(one("poison", 0), 10 + 20 + 30 + 40 + 50 * 15)
+
+    def test_a_weaker_bleed_takes_over_when_the_strong_one_ends(self):
+        s = fp.Stack(1)
+        s.add([10, 5, False, 0])
+        s.add([4, 8, False, 3])
+        self.assertEqual((s.rate, s.left(3)), (10, 20))
+        s.expire(5)
+        self.assertEqual(s.rate, 4)
+
+    def test_aggravated_from_the_next_hit_on(self):
+        hit = Blow("a", "x", 0, each=1, speed=0.25, ailments={"bleed": Ailment(10, 10, 1, 1, 3.5)})
+        hit2 = Blow("b", "y", 0, each=1, speed=1)
+        presses = [(0, 1, "x"), (1, 1, "y")]
+        plain = fp.fight([hit, hit2], [], presses, seconds=10)["damage"]
+        self.assertAlmostEqual(plain, 35)
+        doubled = fp.fight([hit, hit2], [], presses, [Change("aggravate", "hit")], seconds=10)["damage"]
+        self.assertAlmostEqual(doubled, 10 + 50)
+        young = fp.fight([hit, hit2], [], presses, [Change("aggravate", "hit", age=4)], seconds=10)["damage"]
+        self.assertAlmostEqual(young, 35)
+        self.assertAlmostEqual(fp.fight([hit, hit2], [], presses, [Change("aggravate", "bleed")], seconds=10)["damage"], 70)
+
+    def test_a_poison_comes_back(self):
+        a = Blow("a", "x", 0, each=1, speed=1, ailments={"poison": Ailment(10, 10, 1, 1, 2)})
+        r = fp.fight([a], [], [(0, 1, "x"), (1, 1, "x")], [Change("one at a time", "poison"), Change("return", "poison ends", 1, seconds=16, size=0.5)], seconds=30)
+        self.assertAlmostEqual(r["dealt"]["poison"], 20)     # the second hit finds one there
+        self.assertAlmostEqual(r["dealt"]["necrotic"], 80)
+
+    def test_a_trigger_waits_for_its_cooldown_and_keeps_uses(self):
+        a, t = Blow("a", "x", 0, each=10, speed=1), Blow("t", None, 100)
+        r = fp.fight([a, t], [Trigger("t", "hit", frozenset({"a"}), 1, 1, 1, blow=1)], every(20), seconds=20)
+        self.assertAlmostEqual(r["uses"]["t"], 20, delta=1)
+        kept = fp.fight([a, t], [Trigger("t", "hit", frozenset({"a"}), 1, 1, 5, blow=1)], [(0, 1, "x")], seconds=20)
+        self.assertEqual(kept["uses"]["t"], 5)
+        none = fp.fight([a, t], [Trigger("t", "crit", frozenset({"a"}), 1, 1, 5, blow=1)], every(20), seconds=20)
+        self.assertEqual(none["uses"]["t"], 0)
+
+    def test_two_that_set_each_other_off_go_on_by_themselves(self):
+        a, b, c = Blow("a", "x", 1, each=1, speed=1), Blow("b", None, 1, delay=0.1), Blow("c", None, 1, delay=0.1)
+        t = [Trigger("b", "hit", frozenset({"a", "c"}), 1, 0.5, 1, blow=1), Trigger("c", "hit", frozenset({"b"}), 1, 0.5, 1, blow=2)]
+        r = fp.fight([a, b, c], t, [(0, 1, "x")], seconds=20)
+        self.assertLess(r["hits"]["b"], 3)      # the cooldown breaks a chain that is faster than it
+
+    def test_crystals_read_the_bleed_that_is_left(self):
+        bleed, hit = Blow("a", "x", 0, each=1, speed=1, ailments={"bleed": Ailment(100, 100, 1, 1, 10)}), Blow("h", "y", 0, each=1, speed=1)
+        crystals = Trigger("c", "hit bleeding", frozenset({"h"}), 1, 0.5, 1, 1.5, share=0.08, balls=4, balls_aggravated=2)
+        r = fp.fight([bleed, hit], [crystals], [(0, 1, "x"), (1, 1, "y")], seconds=20)
+        self.assertAlmostEqual(r["dealt"]["c"], 4 * 0.08 * 100 * 7.5)     # hit at 2 s, burst at 3.5 s, the bleed ends at 11 s
+        more = fp.fight([bleed, hit], [crystals], [(0, 1, "x"), (1, 1, "y")], [Change("aggravate", "bleed")], seconds=20)
+        self.assertAlmostEqual(more["dealt"]["c"], 6 * 0.08 * 200 * 7.5)
+        full = fp.fight([bleed, hit], [Trigger("c", "hit bleeding", frozenset({"h"}), 1, 0.5, 1, 1.5, share=0.08, balls=4, most=3)], [(0, 1, "x"), (1, 1, "y")], seconds=20)
+        self.assertEqual(full["hits"]["c"], 3)
+
+    def test_what_lies_there_waits_and_has_a_limit(self):
+        a = Blow("a", "x", 100, each=2, delay=4, most=2)
+        r = fp.fight([a], [], every(6), seconds=30)
+        self.assertEqual(r["hits"]["a"], 4 + 4)     # uses 1, 2, then 5 and 6 once those erupted
+
+    def test_several_hits_of_one_use_a_second_apart(self):
+        r = fp.fight([Blow("a", "x", 100, each=1, speed=1, lands=2, again=1)], [], [(0, 1, "x")], seconds=1.5)
+        self.assertEqual(r["hits"]["a"], 1)
+
+    def test_a_build_up_starts_low(self):
+        r = fp.fight([Blow("a", "x", 100, each=1, speed=1)], [], every(11), ramp=(0.5, 10), seconds=10)
+        self.assertAlmostEqual(r["damage"], sum(50 + 5 * t for t in range(1, 11)))
+
+    def test_life_is_a_cost_too(self):
+        step = {"skill": "x", "seconds": 1.0, "cost": 0.0, "life": 40.0, "gain": 0.0, "leech": 0.0, "deals": True}
+        r = fp.play_cycle(fp.Pool(10, 0), [step], 5, fp.Pool(100, 10))
+        self.assertGreater(r["life_waited_s"], 0)
+        self.assertGreater(r["lowest_life"], 0)
+        self.assertEqual(fp.play_cycle(fp.Pool(10, 0), [step], 5, fp.Pool(100, 40))["life_waited_s"], 0)
+
+    def test_a_cooldown_runs_on_beside_other_skills(self):
+        step = lambda name, **k: {"skill": name, "seconds": 1.0, "cost": 0.0, "gain": 0.0, "leech": 0.0, "deals": True, **k}
+        times = [t for t, _, s in fp.press_times([step("a", cooldown=3, stored=1), step("b")], 9) if s == "a"]
+        self.assertEqual(times, [0, 3, 6])
+
+
+class Rules(unittest.TestCase):
+    def test_every_rule_names_a_gem_that_exists_and_says_why(self):
+        con = db.game()
+        if con.execute("select count(*) from gem").fetchone()[0]:
+            for table in ("fight_hit", "fight_trigger"):
+                self.assertEqual(con.execute(f"select name from {table} where gem is not null and gem not in (select id from gem)").fetchall(), [])
+        for table in ("fight_hit", "fight_trigger"):
+            for r in rows._table(table):
+                self.assertTrue(r["why"] and r["source"], r["name"])
+                lows = [r[k] for k in ("low", "likely", "high") if r[k] is not None]
+                self.assertEqual(lows, sorted(lows), r["name"])
+
+    def test_lines_are_read_with_their_numbers(self):
+        got = rows.changes(["50% chance to Aggravate Bleeding on targets you Critically Hit with Attacks", "Bleeding you inflict is Aggravated on Tuesdays"])
+        self.assertEqual([(r["does"], r["event"], r["chance"]) for r in got], [("aggravate", "crit", 50.0)])
+
+
+class Compose(unittest.TestCase):
+    def test_without_rules_or_ailments_it_is_pobs_number(self):
+        r = sim(part(crit=50.0, hits_ps=3.0, mult=1.5), seconds=100, n=100)
+        self.assertAlmostEqual(r["cases"]["likely"]["dps"], 3 * 150, delta=6)
+        self.assertEqual(r["cases"]["low"], r["cases"]["high"])
+
+    def test_a_skill_that_lets_go_once_hits_once_a_use(self):
+        r = sim(part(held=True, speed=1.0, hits_ps=0.75), seconds=40, n=1)
+        self.assertAlmostEqual(r["cases"]["likely"]["hits_ps"]["Slam"], 0.75, delta=0.03)
+        r = sim(part(held=True, speed=1.0, hits_ps=0.75), seconds=40, n=1, plan={"cycle": "Slam@1"})
+        self.assertAlmostEqual(r["cases"]["likely"]["hits_ps"]["Slam"], 1, delta=0.03)
+
+    def test_an_unknown_hit_rate_is_a_range(self):
+        r = sim(part(shotgun=True, projectiles=6), seconds=20)
+        self.assertEqual([round(r["cases"][c]["hits_ps"]["Slam"] / 2) for c in fights.CASES], [1, 3, 6])
+        self.assertTrue(any("1 to 6" in a for a in r["assumed"]))
+
+    def test_doubled_bleeding_is_earned_where_a_line_says_how(self):
+        bleed = {"bleed": {"plain": 200.0, "crit": 200.0, "lo": 1, "hi": 1, "on_hit": 100, "on_crit": 100, "seconds": 8, "most": 1, "doubled": True}}
+        always = sim(part(plain=0.001, ailments=bleed))["cases"]["likely"]["dps"]
+        earned = sim(part(plain=0.001, ailments=bleed), changes=[{"does": "aggravate", "event": "crit", "text": "a"}])["cases"]["likely"]["dps"]
+        self.assertAlmostEqual(always, 2 * earned, delta=1)      # it never crits, so nothing aggravates
+
+    def test_a_support_that_sets_off_crystals(self):
+        big = part(ailments={"bleed": {"plain": 100.0, "crit": 100.0, "lo": 1, "hi": 1, "on_hit": 100, "on_crit": 100, "seconds": 8, "most": 1}})
+        r = sim(big, part(name="Spin", id="SpinPlayer", part="Spin", group=2, main=False, supports=["SupportHaemocrystalsPlayer"], plain=1.0), plan={"cycle": "Slam, Spin@4"})
+        low, high = (r["cases"][c]["dps_by"]["Haemocrystals"] for c in ("low", "high"))
+        self.assertTrue(0 < low < high)
+
+    def test_a_cost_nobody_can_pay_slows_it_down(self):
+        self.assertLess(sim(part(mana=50, cast=0.5), m={**BASE, "mana_regen": 10})["cases"]["likely"]["dps"], 100)
+        self.assertLess(sim(part(life=500))["cases"]["likely"]["dps"], 100)
+
+    def test_a_part_pob_has_not_picked_counts_only_when_asked(self):
+        both = [part(), part(part="Blast", set=2, picked=False, counted=False, main=False, plain=1000.0)]
+        r = sim(*both)
+        self.assertEqual(r["left_out"], ["Slam: Blast"])
+        self.assertAlmostEqual(sim(*both, plan={"counts": "Slam: Blast"})["cases"]["likely"]["dps"] / r["cases"]["likely"]["dps"], 11, delta=0.1)
+
+
+class Plans(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(records.forget)
+        self.folder = Path(folder.name)
+        for p in (mock.patch.dict(os.environ, {"POE2_DATA_DIR": folder.name}), mock.patch.object(records, "FILE", self.folder / "records.sqlite")):
+            p.start()
+            self.addCleanup(p.stop)
+        records.forget()
+        self.build = self.folder / "builds" / "a.xml"
+        self.build.parent.mkdir()
+        self.build.write_text("<x/>", encoding="utf-8")
+
+    def test_the_newest_plan_counts_and_an_empty_one_takes_it_back(self):
+        self.assertEqual(rows.plan_of(self.build, "End"), {})
+        rows.save_plan(self.build, "*", {"cycle": "A"}, "first")
+        rows.save_plan(self.build, "*", {"cycle": "B*2", "extra_mana": 5}, "second")
+        self.assertEqual(rows.plan_of(self.build, "End"), {"cycle": "B*2", "extra_mana": 5, "why": "second"})
+        rows.save_plan(self.build, "End", {"cycle": "C"}, "for this one")
+        self.assertEqual((rows.plan_of(self.build, "End")["cycle"], rows.plan_of(self.build, None)["cycle"]), ("C", "B*2"))
+        rows.copy_plans(self.build, self.folder / "copy.xml")
+        self.assertEqual(rows.plan_of(self.folder / "copy.xml", "End")["cycle"], "C")
+        rows.save_plan(self.build, "End", {}, "wrong")
+        self.assertEqual(rows.plan_of(self.build, "End")["cycle"], "B*2")
+        with self.assertRaises(ValueError):
+            rows.save_plan(self.build, "*", {"cicle": "A"}, "typo")
+
+    def test_a_plan_from_before_the_rows_is_taken_in(self):
+        old = Path(f"{self.build}.fight.json")
+        old.write_text(json.dumps({"*": {"cycle": "Old", "extra_mana": 0, "why": "w"}}), encoding="utf-8")
+        self.assertEqual(rows.plan_of(self.build, "End")["cycle"], "Old")
+        old.unlink()
+        self.assertEqual(rows.plan_of(self.build, "End")["cycle"], "Old")
+
+
+if __name__ == "__main__":
+    unittest.main()

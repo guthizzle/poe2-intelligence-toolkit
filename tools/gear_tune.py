@@ -210,7 +210,7 @@ class Tune:
                 p.watch(named)
             self.w.base = self.pob.swap()
         self.first = self.now = self.w.base
-        fight = mana_fight.outlook(self.pob, {**self.w.info, "base": self.first}, mana_fight.SURE, a.boss) if "mana" not in a.free else None
+        fight = mana_fight.outlook(self.pob, {**self.w.info, "base": self.first}, 1, a.boss) if "mana" not in a.free else None
         self.judge = Judge(goal, Needs(self.first, holds, a.free, a.life, a.rarity, fight))
         if goal.of(self.first) <= 0:
             raise BadFormula(f"the goal is {goal.of(self.first):g} for the build as it is, so nothing can be compared with it")

@@ -1634,3 +1634,47 @@ CREATE TABLE "owner_bar" (
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
+
+-- How a build is played on a boss: what is pressed, over and over, and what PoB leaves out. The newest row of a build and loadout counts ('*': every loadout).
+-- tools/fights.py saves and reads them. cycle is written as tools/mana_fight.py says; extra_mana is mana a second. ramp: a PoB setting that climbs from
+-- ramp_from to ramp_to in ramp_seconds, such as Rage. counts: parts of skills to count that PoB hasn't picked, as "Skill: Part".
+CREATE TABLE "fight_plan" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "at" TEXT,
+  "build" TEXT,
+  "loadout" TEXT,
+  "cycle" TEXT,
+  "extra_mana" REAL,
+  "ramp" TEXT,
+  "ramp_from" REAL,
+  "ramp_to" REAL,
+  "ramp_seconds" REAL,
+  "counts" TEXT,
+  "why" TEXT,
+  "dropped_at" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- Simulated fights somebody saved: the average damage a second over the fight at the low, likely and high reading of what isn't known, beside PoB's number.
+CREATE TABLE "fight_run" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "build" TEXT,
+  "loadout" TEXT,
+  "boss" TEXT,
+  "cycle" TEXT,
+  "pob_dps" REAL,
+  "low" REAL,
+  "likely" REAL,
+  "high" REAL,
+  "seconds" REAL,
+  "fights" INTEGER,
+  "seed" INTEGER,
+  "game_version" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);

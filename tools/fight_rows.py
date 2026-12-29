@@ -1,0 +1,118 @@
+"""What the fight simulations read and save (storage). The rules of a fight are rows of the game database (schema/fights.sql), how a build is
+played and the fights somebody saved are rows of the records database (fight_plan, fight_run in schema/records.sql). No command of its own:
+tools/fights.py is the one to run."""
+from __future__ import annotations
+
+import contextlib
+import functools
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+import db
+import paths
+import records
+
+PLAN = ("cycle", "extra_mana", "ramp", "ramp_from", "ramp_to", "ramp_seconds", "counts")   # what a plan can say
+
+
+@functools.cache
+def _table(name: str) -> tuple[dict, ...]:
+    con = db.game()
+    cursor = con.execute(f'select * from "{name}"')
+    names = [d[0] for d in cursor.description]
+    return tuple(dict(zip(names, r)) for r in cursor)
+
+
+@functools.cache
+def settings() -> dict[str, float]:
+    return {r["name"]: r["value"] for r in _table("fight_setting")}
+
+
+def setting(name: str) -> float:
+    return settings()[name]
+
+
+def said(name: str) -> dict:
+    """A setting with its unit and reason."""
+    return next(r for r in _table("fight_setting") if r["name"] == name)
+
+
+def hits_on(pob_id: str, part: str, supports: list[str], kinds: set[str]) -> list[dict]:
+    """The rows that say how often this skill hits one target: its own (the part's before the skill's), or else its type's, and its supports'."""
+    rows = _table("fight_hit")
+    own = [r for r in rows if r["covers"] == "skill" and r["name"] == pob_id and r["part"] in ("", part)]
+    own = sorted(own, key=lambda r: not r["part"])[:1] or [r for r in rows if r["covers"] == "type" and r["name"] in kinds][:1]
+    return own + [r for r in rows if r["covers"] == "support" and r["name"] in supports]
+
+
+def triggers() -> dict[str, dict]:
+    """PoB skill id -> its row of fight_trigger."""
+    return {r["pob_id"]: r for r in _table("fight_trigger")}
+
+
+def changes(lines: list[str]) -> list[dict]:
+    """The lines of a build that change its Bleeding or Poison: the rows of fight_line with their numbers and `text`. Each line counts once however often it is there."""
+    out = []
+    for row in _table("fight_line"):
+        want = re.compile(re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[\\d.]+)", re.escape(row["line"])), re.I)
+        out += [{**row, "text": t, **{k: float(v) for k, v in m.groupdict().items()}} for t in dict.fromkeys(lines) if (m := want.fullmatch(t.strip()))]
+    return out
+
+
+# ---------------------------------------------------------------- how a build is played
+def key(build: str | Path) -> str:
+    """How a build file is named in the rows: from the private folder on, or its whole path when it lies elsewhere."""
+    path = Path(build).resolve()
+    with contextlib.suppress(ValueError, SystemExit):
+        return path.relative_to(paths.data_dir().resolve()).as_posix()
+    return path.as_posix()
+
+
+def plans(build: str | Path) -> dict[str, dict]:
+    """loadout ('*': every one) -> the plan that counts now."""
+    me = key(build)
+    now: dict[str, dict] = {}
+    for r in sorted(records.rows("fight-plans", build=me), key=lambda r: r["at"]):
+        now[r["loadout"]] = r
+    old = Path(f"{build}.fight.json")   # how plans were kept before they were rows: a file nobody took in yet still counts, and is taken in
+    if old.exists() and not now:
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            now = {name: {"at": _now(), "build": me, "loadout": name, **{k: p[k] for k in (*PLAN, "why") if p.get(k) not in (None, "")}} for name, p in json.loads(old.read_text(encoding="utf-8")).items()}
+            with contextlib.suppress(OSError):
+                records.save("fight-plans", *now.values())
+    return {k: r for k, r in now.items() if not r.get("dropped")}
+
+
+def plan_of(build: str | Path, loadout: str | None) -> dict:
+    """How this loadout is played on a boss, {} when nobody said."""
+    found = plans(build)
+    r = found.get(loadout or "", found.get("*", {}))
+    return {k: r[k] for k in (*PLAN, "why") if r.get(k) not in (None, "")}
+
+
+def save_plan(build: str | Path, loadout: str, plan: dict, why: str) -> dict:
+    """Saves how a loadout ('*': every one) is played. An empty plan takes the saved one back."""
+    if unknown := set(plan) - set(PLAN):
+        raise ValueError(f"a plan has no {', '.join(sorted(unknown))}; it has {', '.join(PLAN)}")
+    row = {"at": _now(), "build": key(build), "loadout": loadout or "*", **{k: v for k, v in plan.items() if v not in (None, "")}, "why": why, **({} if plan else {"dropped": _now()})}
+    records.save("fight-plans", row)
+    return row
+
+
+def copy_plans(build: str | Path, copy: str | Path) -> None:
+    """The copy of a build is played as the build is."""
+    if rows := [{**{k: v for k, v in r.items() if k not in ("line", "_line")}, "at": _now(), "build": key(copy)} for r in plans(build).values()]:
+        records.save("fight-plans", *rows)
+
+
+def save_run(row: dict) -> str:
+    """Saves the outcome of a simulated fight."""
+    ident = f"FR-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S%f')}"
+    records.save("fight-runs", {"id": ident, "at": _now(), **row})
+    return ident
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
