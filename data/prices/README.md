@@ -95,7 +95,7 @@ A listed price is the **2nd cheapest** ask unless a craft says otherwise, becaus
 ## Add new prices
 
 - **All that need no trade search**: `python tools/prices_refresh.py` captures poe.ninja, builds the snapshot, adds the
-  official exchange's sales and runs the check.
+  official exchange's sales and reads them back.
 - **poe.ninja** (currency, gems, uniques; works from the container): `python tools/prices_capture.py`
   (`--suffix b` for a second one that day), then `python tools/prices_build.py <jsonl>`. A second capture gets its own folder.
 - **Trade site**: write the rows to a file, `python tools/prices.py add <file>`.

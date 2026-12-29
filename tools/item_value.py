@@ -27,17 +27,20 @@ one, and a fee, for a copy. Nobody lists such items, so no listing can show thei
 "similar" and "matches" decide, half each, with any factor you set yourself beside them. Each estimate says how far off ones like it were: 1.3 times with close
 listings saved, over 2 without any. Where that is too rough to list by, it says so and prints the search that settles it. It learns from
 the listings in this copy (tools/listings.py); one search for the item's own kind is enough to start. With none it has only the craft
-cost, which is no better than a guess. Asks, not sales. Nothing here goes online. Stdlib only.
+cost, which is no better than a guess. What it learned is kept in the private folder (price-model/): the first estimate after new
+listings were saved takes a minute or two, the next ones a few seconds. Asks, not sales. Nothing here goes online. Stdlib only.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
 import re
 import statistics
 import sys
+import zipfile
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
@@ -50,6 +53,7 @@ import mods
 import paths
 import price_match
 import prices
+import records
 import toolkit
 import value_model
 
@@ -82,6 +86,7 @@ WORN = 1000          # ladder characters with a rare of this base: between those
 # helmet that dear is saved, and one belt. tools/price_error.py --top tests it again
 BEYOND = {"rings": (4.5, 25), "amulets": (2.4, 7), "body": (1.9, 20), "gloves": (2.1, 10), "boots": (5.0, 28), "weapon": (1.8, 5), "": (3, 15)}
 FANTASY = 4          # mirrors: asks above this many (one ring stood at 99) are no evidence and are left out
+KEEP = 4             # learned models that stay, as copies of the toolkit at different versions share the folder
 MIRROR = "currency/mirror of kalandra"
 
 
@@ -146,6 +151,53 @@ def saved(max_age: float | None) -> list[dict]:
             out[listings.looks_like(i)] = {**prepared(i["base"], i["mods"].split(" | "), seen["features"], seen["corrupted"]),
                                            "div": i["div"], "time": i["time"], "id": i["id"], "mods": i["mods"], "aged": aged(i["looks"])}
     return list(out.values())
+
+
+def stamp() -> str:
+    """Changes with everything saved() reads: the saves in the database, the owner's sales, the game's tables and the code itself."""
+    kinds = "listings", "prices", "sales", "own-marks", "old-prices"
+    saves = records.connect(*kinds).execute(f"select id, sha256, gone from save where kind in ({','.join('?' * len(kinds))}) order by id", kinds).fetchall()
+    files = [p for pattern in ("sales/sold.*jsonl", "sales/history.*", "sales/own-looks.json", "prices/20*/INDEX.md") for p in sorted(paths.data_dir().glob(pattern))]
+    beside = [(p.name, p.parent.name, (s := p.stat()).st_size, s.st_mtime_ns) for p in files]
+    return hashlib.sha256(json.dumps([saves, beside, prices.LEAGUE, code()]).encode()).hexdigest()[:20]
+
+
+@lru_cache(None)
+def code() -> str:
+    """Changes with the game's tables and the tools an estimate is worked out by."""
+    here = Path(__file__).resolve().parent
+    text = b"".join((here / f"{n}.py").read_bytes() for n in ("item_value", "listings", "mods", "price_match", "prices", "sold", "value_model"))
+    tables = value_model.db.game().execute("select file, size from built_from order by file").fetchall()
+    return hashlib.sha256(text + repr([tuple(r) for r in tables]).encode()).hexdigest()
+
+
+def learned() -> tuple[list[dict], value_model.Model | None]:
+    """(every saved listing as the model reads it, the model learned from them all; None with too few). Learned once for each state of the saved listings,
+    a minute or two, and kept in the private folder's price-model/, so that any other process or copy has it in a second. What it says is what a model built anew says."""
+    folder = paths.data_dir() / "price-model"
+    if prices.PRICES != paths.prices() or not paths.data_dir().is_dir():
+        others = saved(None)
+        return others, value_model.Model(others) if len(others) >= LEARN_FROM[1] else None
+    known = folder / f"listings-{stamp()}.json"
+    try:
+        others = [{**i, "time": datetime.fromisoformat(i["time"])} for i in json.loads(known.read_text(encoding="utf-8"))]
+    except (OSError, ValueError):
+        others = saved(None)
+        paths.write_json(known, [{**i, "time": i["time"].isoformat()} for i in others], None)
+    if len(others) < LEARN_FROM[1]:
+        return others, None
+    text = json.dumps([[i["id"] for i in others], [{k: v for k, v in i.items() if k not in ("time", "id", "mods", "words")} for i in others], code()])
+    file = folder / f"model-{hashlib.sha256(text.encode()).hexdigest()[:20]}.zip"
+    try:
+        model = value_model.Model.opened(file, others)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        print("item_value.py: learning the prices from the saved listings anew, which takes a minute or two; the next answers take seconds", file=sys.stderr)
+        model = value_model.Model(others)
+        model.save(file)
+        for pattern in ("listings-*.json", "model-*.zip"):   # made from the saved listings, so an old one is of no use
+            for old in sorted(folder.glob(pattern), key=lambda p: p.stat().st_mtime)[:-KEEP]:
+                old.unlink(missing_ok=True)
+    return others, model
 
 
 def main_line(item: dict) -> str | None:
@@ -404,12 +456,13 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
     """The whole answer. item: base, mods and corrupted, as listings.read_item gives them."""
     import price_error   # it reads this module
     target = prepared(item["base"], item["mods"], features, item["corrupted"])
-    others = saved(max_age)
+    others, model = learned() if max_age is None else (saved(max_age), None)
     line = main_line(target)
     if hide:
-        others = [o for o in others if not (alike(target, o, line) if line else o["pool"] == target["pool"])]
+        others, model = [o for o in others if not (alike(target, o, line) if line else o["pool"] == target["pool"])], None
     own = sum(o["pool"] == target["pool"] for o in others)
-    model = value_model.Model(others) if own >= LEARN_FROM[0] or len(others) >= LEARN_FROM[1] else None
+    if not model and (own >= LEARN_FROM[0] or len(others) >= LEARN_FROM[1]):
+        model = value_model.Model(others)
     found = factors(target, others, model, orb_prices())
     parts = lines(target, others, model)
     changed, verdict = applied(found, parts, changes(list(sets), list(why)))

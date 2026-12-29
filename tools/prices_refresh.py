@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Refresh every price that needs no trade search: one command, from capture to a passed check.
+"""Refresh every price that needs no trade search: one command, from capture to prices that were read back.
 
   python tools/prices_refresh.py                      poe.ninja's economy pages and the last 6 hours of the official exchange feed
   python tools/prices_refresh.py --from <capture.jsonl>   go on from a poe.ninja capture that was already saved
   python tools/prices_refresh.py --no-feed            poe.ninja only
 
-Steps: 1 save the capture, 2 build the dated snapshot, 3 add the exchange's completed sales as `sold` rows, 4 run tools/check.py.
+Steps: 1 save the capture, 2 build the dated snapshot, 3 add the exchange's completed sales as `sold` rows, 4 read back what was saved.
 Everything goes to the private folder (tools/paths.py), so there is nothing to commit.
 Then it prints which prices behind the scored crafts are still old: those come from trade searches, which this never sends.
+The rest of the copy isn't checked (tools/check.py does that), so a fault elsewhere never makes a refresh fail.
 A failed step stops the run, keeps what was saved, and says how to go on. Nothing saved is ever overwritten. About a minute.
 Stdlib only.
 """
@@ -58,6 +59,14 @@ def add_new(file: Path) -> int:
     return len(new)
 
 
+def read_back(built: Path, captured: int) -> int:
+    """How many prices of the new snapshot every tool now sees. The exchange's rows were checked one by one when prices.py added them."""
+    got = [r for file, rows in prices.saved("prices").items() if file.parent.name == built.name for r in rows if float(r["divine"] or 0) > 0]
+    if not got or prices.leagues(prices.PRICES / built.name) != {prices.LEAGUE}:
+        raise Stop(f"{paths.shown(built)} was built from {captured} prices, but {len(got)} of {prices.LEAGUE}'s can be read back")
+    return len(got)
+
+
 def refresh(source: str | None, feed: bool) -> None:
     if source:
         capture = Path(source)
@@ -84,9 +93,9 @@ def refresh(source: str | None, feed: bool) -> None:
             print(f"3 added {sales} official exchange sale prices")
             if paths.private("app", "wombgifts", "prices.json").exists():
                 tool("wombgifts.py", "prices")  # what the Wombgifts tab counts with
+        print(f"4 read back {read_back(built, len(rows))} prices")
     except Stop as e:
         raise Stop(f"{e}\n{then}") from None
-    print("4 " + tool("check.py").strip().splitlines()[-1])
 
 
 def main() -> None:

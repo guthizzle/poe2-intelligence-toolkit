@@ -5,9 +5,11 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import test_listings
 from test_listings import row
@@ -95,6 +97,25 @@ class Value(test_listings.Case):
         model = value_model.Model(rows)
         fewer = model.without({3}).estimate(rows[3])
         self.assertAlmostEqual(model.blind(3)[0] / fewer, 1, places=1)
+
+    def test_a_kept_model_says_what_a_new_one_says(self):
+        self.market()
+        fresh, target = self.answer(), item_value.saved(None)[3]
+        built = value_model.Model(item_value.saved(None))
+        with mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir)}):
+            self.addCleanup(item_value.records.forget)
+            first = self.answer()
+            with mock.patch.object(value_model.Model, "solve", side_effect=AssertionError("it was learned again")):
+                second, (rows, kept) = self.answer(), item_value.learned()
+                exact = kept.spread(target)
+            self.add(self.staff(99, 500))
+            after = item_value.learned()[0]
+        self.assertEqual((first["price"], first["lines"]), (fresh["price"], fresh["lines"]))
+        self.assertEqual(second, first)
+        self.assertEqual((len(rows), len(after)), (70, 71))
+        self.assertEqual(kept.estimate(target), built.estimate(target))
+        self.assertAlmostEqual(kept.without({3}).estimate(target), built.without({3}).estimate(target), places=9)
+        self.assertAlmostEqual(exact ** 2 - value_model.REST, built.spread(target) ** 2, places=2)
 
     def test_your_own_number_needs_a_reason_and_moves_the_price(self):
         self.market()

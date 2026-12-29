@@ -522,7 +522,7 @@ def cmd_age(a) -> None:
 
 
 def cmd_moves(_) -> None:
-    snaps = [(captured(p), p) for p in snapshots()]
+    snaps, rows = [(captured(p), p) for p in snapshots()], {file.parent: r for file, r in saved("prices").items()}
     print(f"{'from':17}{'to':17}{'hours':>6}  {'what':28}{'items':>6}{'half moved':>12}{'1 in 10 moved':>15}")
     for i, (t0, p0) in enumerate(snaps):
         for t1, p1 in snaps[i + 1:]:
@@ -530,7 +530,7 @@ def cmd_moves(_) -> None:
             for t, p in ((t0, p0), (t1, p1)):
                 b = Book.__new__(Book)
                 b.as_of, b.rows, b.used, b.seen = t, {}, {}, {}
-                b._ninja(p, t)
+                b._ninja(p, rows.get(p, []), t)
                 books.append(b)
             for label, ok in (("traded 100+ div", lambda r: r["volume"] >= 100),
                               ("uniques, 20+ listed", lambda r: int(r["listed"] or 0) >= 20 and r["divine"] >= 0.5)):

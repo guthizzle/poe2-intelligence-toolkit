@@ -53,6 +53,14 @@ class EmptyCopy(unittest.TestCase):
             self.assertIn("no prices saved yet", done.stderr, args)
             self.assertNotIn("Traceback", done.stderr, args)
 
+    def test_moves_compares_two_snapshots(self):
+        for at, divine in (("2026-01-02T03:04Z", 1.5), ("2026-01-02T09:04Z", 3)):
+            path = Path(self.capture(at, divine))
+            path.write_text(path.read_text(encoding="utf-8").replace('"volume_divine": 5', '"volume_divine": 500'), encoding="utf-8")
+            self.assertEqual(self.run_tool("prices_build.py", str(path)).returncode, 0)
+        done = self.run_tool("prices.py", "moves")
+        self.assertRegex(done.stdout, r"6  traded 100\+ div +1 +100% +100%", done.stderr)
+
     def test_snapshots_go_to_the_private_folder_and_stay(self):
         for at, divine in (("2026-01-02T03:04Z", 1.5), ("2026-01-02T09:00Z", 2.5)):
             self.assertEqual(self.run_tool("prices_build.py", self.capture(at, divine)).returncode, 0)
@@ -175,12 +183,12 @@ class Refresh(EmptyCopy):
         self.stub("prices_capture.py", f"print('wrote ' + {self.capture('2026-01-02T03:04Z', 1.5)!r} + ' (1 rows)')")
         self.feed = "\\n".join(["\\t".join(prices.COLUMNS), f"2026-01-02T03:00Z\\tcurrency/Made-up Orb\\tsold\\t1.4d\\t\\t\\t{LEAGUE}\\tfeed\\tx"]) + "\\n"
         self.stub("exchange_feed.py", f"Path(sys.argv[3]).write_text('{self.feed}')")
-        self.stub("check.py", "DOMAINS = REQUIRED = ENUMS = {}\nif __name__ == '__main__': print('OK: checked')")
+        self.stub("check.py", "DOMAINS = REQUIRED = ENUMS = {}\nif __name__ == '__main__': sys.exit('a fault in some other file')")
 
-    def test_one_run_saves_builds_and_checks(self):
+    def test_one_run_saves_builds_and_reads_back_whatever_else_is_wrong_here(self):
         done = self.run_tool("prices_refresh.py")
         self.assertEqual(done.returncode, 0, done.stderr)
-        for step in ("1 captured 1 poe.ninja prices at 2026-01-02T03:04Z", "2 built", "3 added 1 official exchange", "4 OK: checked"):
+        for step in ("1 captured 1 poe.ninja prices at 2026-01-02T03:04Z", "2 built", "3 added 1 official exchange", "4 read back 1 prices"):
             self.assertIn(step, done.stdout)
         self.assertIn("1.5 div  currency/Made-up Orb", self.run_tool("prices.py", "show", "made-up").stdout)
 
