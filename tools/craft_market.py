@@ -127,6 +127,24 @@ class Pool:
         return list(self.pool.map(_one, shown, chunksize=40))
 
 
+class Unpriced:
+    """Stands for a Pool where nothing here says what an item sells for: everything counts as worth nothing."""
+
+    def __init__(self):
+        self.pool = self
+
+    def __call__(self, shown: list[dict]) -> list[tuple[float, None]]:
+        return [(0.0, None)] * len(shown)
+
+    def shutdown(self, **_) -> None:
+        pass
+
+
+def plain(base: str) -> list[dict]:
+    """The saved listings of one base with their asks, also of jewels, which the price model leaves out: what a craft can start from."""
+    return [{**{k: i[k] for k in ("id", "base", "div", "time", "ilvl", "mods")}, "corrupted": bool(listings.stats_of(i).get("corrupted"))} for i in listings.saved(None) if i["base"] == base and i["div"] and i["mods"]]
+
+
 def saved(pool: str) -> list[dict]:
     """Every saved listing of the slot."""
     slot = value_model.slot(pool)
@@ -177,9 +195,15 @@ def doubles(pool: list[dict]) -> list[dict]:
     return sorted(out, key=lambda m: -m["level"])
 
 
-def places(base_lines: list[str]) -> dict[str, int]:
-    """How many lines of each side a rare can have, from its base's implicit lines ("-1 Prefix Modifier allowed")."""
-    out = {"prefix": 3, "suffix": 3}
+class Places(dict):
+    """How many lines of each side a rare holds. each: what its kind of item allows before the base's own rules; a magic one holds one a side."""
+    each = 3
+
+
+def places(base_lines: list[str], each: int = 3) -> Places:
+    """How many lines of each side a rare can have, from its base's implicit lines ("-1 Prefix Modifier allowed"). each: what the kind of item allows, 2 on a jewel."""
+    out = Places(prefix=each, suffix=each)
+    out.each = each
     for n, side in re.findall(r"([+-]\d+) (Prefix|Suffix) Modifiers? allowed", "\n".join(base_lines)):
         out[side.lower()] += int(n)
     return out
@@ -325,13 +349,14 @@ def gold() -> dict[str, float]:
     return {n: g / 1e6 * GOLD for n, g in craft_rules.tables().execute("select name, gold from craft_material where gold is not null")}
 
 
-def pace(sales: list[dict], base: str) -> tuple[float, str, str]:
+def pace(sales: list[dict], base: str, least: float = 5) -> tuple[float, str, str]:
     """How many a day the owner sells: (number, "sales" or "assumed", in words). Only own sales at 5 divines or more count: a listing that is gone may have been
-    taken down, so saved listings and what others count from them never say how fast a thing sells. Five sales over three days are enough, of the base or else of its slot."""
-    for mine, of in (([r["time"] for r in sales if r["base"] == base and r["div"] >= 5], base), ([r["time"] for r in sales if r["div"] >= 5], "its slot")):
+    taken down, so saved listings and what others count from them never say how fast a thing sells. Five sales over three days are enough, of the base or else of its slot.
+    least: count own sales from this price on instead, for a craft that sells for less, as tablets and jewels do."""
+    for mine, of in (([r["time"] for r in sales if r["base"] == base and r["div"] >= least], base), ([r["time"] for r in sales if r["div"] >= least], "its slot")):
         days = (max(mine) - min(mine)).total_seconds() / 86400 if mine else 0
         if len(mine) >= 5 and days >= 3:
-            return len(mine) / days, "sales", f"{len(mine)} own sales of {of} at 5 divines or more in {days:.0f} days"
+            return len(mine) / days, "sales", f"{len(mine)} own sales of {of} at {least:g} divines or more in {days:.0f} days"
     return UNSOLD, "assumed", f"no pace known: too few own sales of {base} and its slot. Counted as {UNSOLD:g} a day"
 
 

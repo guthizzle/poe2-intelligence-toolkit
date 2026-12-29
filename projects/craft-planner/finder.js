@@ -12,12 +12,17 @@ let P, base, classes, cost, all, marks, finish, ilvl, runes, guide;
 const changes = n => !!(P.opens[n] || n === "Astrid's Creativity" || n === S.ROOMY), used = item => (item.runes || []).map(r => r.name).filter(changes).sort();
 const holes = item => Math.max(item.sockets || 0, S.sockets(item.kind));
 
-const classOf = m => m.hidden ? "h" + (m.lord ? m.lord[0] : "") + (m.echo ? "e" : "") + (m.floor || "") : S.pending(m) ? "m" : classes[m.id + "/" + m.src] || classes[m.id] || "x";
+const classOf = m => m.hidden ? "h" + (m.lord ? m.lord[0] : "") + (m.echo ? "e" : "") + (m.floor || "") : S.pending(m) ? "m" : classes[m.id + "/" + m.src] || classes[m.id] || m.strange && classes["~" + S.norm(m.text)] || "x";
 const band = item => ["d", "c", "b", ""][[65, 75, 82].filter(l => (item.ilvl || 82) >= l).length]; // item levels between which nearly the same lines can roll (craft_market.band)
+// What an item's lines come to as it is sold: 20% quality and iron runes in the free sockets. An aim can ask for such a total, and an item that has it is a place of its own.
+let goals = []; const finished = item => { const own = (item.runes || []).filter(r => changes(r.name)); return { ...item, runes: [...own, ...Array(Math.max(0, holes(item) - own.length)).fill(finish)].filter(Boolean) }; };
+const RESISTS = /^\+?([\d.]+)% to (all Elemental|Fire|Cold|Lightning)(?: and (Fire|Cold|Lightning|Chaos))? Resistances?$/;
+const totals = full => ({ ...Object.fromEntries(S.defence(full)), "Damage per second": S.damage(full, 1) || 0, "Elemental Resistance": full.mods.filter(m => !m.hidden).flatMap(m => String(m.text).split("\n")).reduce((t, x) => { const m = RESISTS.exec(x); return t + (m ? +m[1] * (m[2] === "all Elemental" ? 3 : m[3] && m[3] !== "Chaos" ? 2 : 1) : 0); }, 0) });
+const reached = item => { if (!goals.length) return ""; const has = totals(finished(item)); return "=" + goals.map(([name, least]) => +(has[name] >= least)).join(""); };
 // With an aim: a worthless line of the same group as a line it wants keeps that line out, so a loop would go on for ever. Such an item is a place of its own.
 let wanted = new Set(); const shuts = m => wanted.size && classOf(m) === "x" && m.groups.some(g => wanted.has(g)) ? "z" : "";
 const keyOf = item => { const low = item.rarity === "rare" ? S.lowest(item)[0] : null;
-  return item.rarity[0] + band(item) + "s".repeat(holes(item) - S.sockets(item.kind)) + used(item).map(n => n.slice(0, 2)).join("") + "|" + SIDES.map(s => S.on(item, s).map(m => (m === low && classOf(m) !== "x" ? "_" : "") + classOf(m) + shuts(m) + (m.locked ? "!" : "") + (m.made === "abyss" && !m.hidden ? "~" : m.made === "craft" ? "+" + (classOf(m) === "x" ? m.id : "") : "")).sort().join(",")).join("|"); };
+  return item.rarity[0] + band(item) + (item.unstable ? "u" : "") + "s".repeat(holes(item) - S.sockets(item.kind)) + used(item).map(n => n.slice(0, 2)).join("") + "|" + SIDES.map(s => S.on(item, s).map(m => (m === low && classOf(m) !== "x" ? "_" : "") + classOf(m) + shuts(m) + (m.locked ? "!" : "") + (m.made === "abyss" && !m.hidden ? "~" : m.made === "craft" ? "+" + (classOf(m) === "x" ? m.id : "") : "")).sort().join(",")).join("|") + reached(item); };
 
 // Every use worth trying here, one for each class of line where a choice of line matters.
 function actions(item) { const out = [], r = item.rarity, hidden = item.mods.some(m => m.hidden), push = (use, omens = [], marks) => { const names = [use, ...omens].filter(n => n !== "Reveal"); if (names.some(n => cost[n] == null)) return; const act = { use, omens, ...(marks ? { marks } : {}) }; if (!S.why(P, item, act)) out.push({ act, cost: names.reduce((t, n) => t + cost[n], 0) + cost[use] * ((marks?.length || 1) - 1) }); };
@@ -30,7 +35,7 @@ function actions(item) { const out = [], r = item.rarity, hidden = item.mods.som
     graded("Exalted Orb").forEach(u => { push(u); if (both) sided("Exaltation").forEach(o => push(u, [o])); push(u, ["Omen of Greater Exaltation"]); });
     graded("Chaos Orb").forEach(u => { push(u); [...sided("Erasure"), "Omen of Whittling"].forEach(o => push(u, [o])); });
     push("Orb of Annulment"); [...sided("Annulment"), "Omen of Light"].forEach(o => push("Orb of Annulment", [o])); push("Fracturing Orb");
-    const bones = Object.keys(S.PARTS).filter(p => S.PARTS[p](item.kind)).flatMap(p => [`Preserved ${p}`, `Ancient ${p}`]);
+    const bones = Object.keys(S.PARTS).filter(p => S.PARTS[p](item.kind)).flatMap(p => [`Preserved ${p}`, `Ancient ${p}`]).filter(b => cost[b] != null);
     for (const b of bones) for (const side of [null, ...(both || !SIDES.some(s => S.open(item, s)) ? sided("Necromancy") : [])]) for (const lord of [null, ...(S.omensFor(b, P, item).filter(o => S.LORDS[o]))]) for (const echo of [false, true]) push(b, [side, lord, echo ? "Omen of Abyssal Echoes" : null].filter(Boolean));
     for (const f of Object.keys(S.FORGE)) if (S.forgeFits(f, item.kind)) { const seen = new Set(); item.mods.forEach((m, i) => { const k = m.side + classOf(m) + shuts(m); if (!m.locked && !seen.has(k)) { seen.add(k); push(f, [], [i]); } });
       for (const s of SIDES) { const l = item.mods.map((m, i) => i).filter(i => { const m = item.mods[i]; return m.side === s && !m.locked && !m.hidden && classOf(m) === "x"; }); if (l.length > 1) push(f, [], l.slice(0, 2)); } }   /* two worthless lines in one go: an item with a locked line can't be marked again */ }
@@ -38,8 +43,8 @@ function actions(item) { const out = [], r = item.rarity, hidden = item.mods.som
   return out; }
 
 const clean = item => ({ ...item, mods: item.mods.map(m => ({ ...m })) });
-const show = (key, item) => { const own = (item.runes || []).filter(r => changes(r.name)), full = { ...item, runes: [...own, ...Array(Math.max(0, holes(item) - own.length)).fill(finish)].filter(Boolean) };
-  return { key, rarity: item.rarity, ready: !item.mods.some(m => m.hidden || S.pending(m)), lines: item.mods.filter(m => !m.hidden && !S.pending(m)).map(m => [m.text, m.side, m.made, !!m.locked, classOf(m)]), dps: [S.damage(full, 0), S.damage(full, 1)], def: S.defence(full), runes: own.map(r => r.name), sockets: holes(item), odd: item.mods.filter(m => m.guess).length }; };
+const show = (key, item) => { const own = (item.runes || []).filter(r => changes(r.name)), full = finished(item);
+  return { key, rarity: item.rarity, ready: !item.mods.some(m => m.hidden || S.pending(m)), lines: item.mods.filter(m => !m.hidden && !S.pending(m)).map(m => [m.text, m.side, m.made, !!m.locked, classOf(m)]), dps: [S.damage(full, 0), S.damage(full, 1)], def: S.defence(full), ...(goals.length ? { totals: totals(full) } : {}), runes: own.map(r => r.name), sockets: holes(item), odd: item.mods.filter(m => m.guess).length }; };
 
 const SHOWN = 3, PRICED = 7000; // examples kept of a place: its price is their average, as lines of one class still differ
 const places = new Map(); // key -> { item, reach, moves: null | [{ act, cost, to: [[key, p]] } | { act, cost, sets, how, echo }] }: the places a reveal offers together, and how often
@@ -85,7 +90,7 @@ const pull = k => { const x = places.get(k); return x.reach * (x.near ||= near(x
 function grow({ most, seconds = 60 }) { const end = Date.now() + seconds * 1000; let opened = 0; queue = [...new Set(queue)].filter(k => !places.get(k).moves);
   while (queue.length && opened < most && Date.now() < end) { let best = 0; for (let i = 1; i < queue.length; i++) if (pull(queue[i]) > pull(queue[best])) best = i; const [k] = queue.splice(best, 1), x = places.get(k); if (x.moves) continue; open(x, queue); opened++; }
   return { opened, places: places.size, items: fresh() }; }
-function build(s) { let item = { ...S.blank(base, s.ilvl || ilvl, s.rarity), sockets: s.sockets || 0 }; for (const n of s.runes || []) if (P.runes[n]) item = S.use(P, item, { use: n, omens: [], over: false }).item; for (const l of s.lines || []) item.mods.push(l.hidden ? { side: l.side, made: "abyss", hidden: true, text: "Unrevealed line", groups: [], level: null, floor: 0 } : S.worded(P, l.text, l.side, l.made || "roll", l.locked ? { locked: true } : {})); if (s.lines) item.mods = item.mods.map(m => ({ ...m })); return item; }
+function build(s) { let item = { ...S.blank(base, s.ilvl || ilvl, s.rarity), sockets: s.sockets || 0 }; for (const n of s.runes || []) if (P.runes[n]) item = S.use(P, item, { use: n, omens: [], over: false }).item; for (const l of s.lines || []) item.mods.push(l.hidden ? { side: l.side, made: "abyss", hidden: true, text: "Unrevealed line", groups: [], level: null, floor: 0 } : S.worded(P, l.text, l.side, l.made || "roll", l.locked ? { locked: true } : {})); if (s.lines) item.mods = item.mods.map(m => ({ ...m })); if (item.kind === "Jewel" && item.mods.some(m => m.made === "abyss")) item.unstable = true; return item; }
 
 /* The value of every place, and the best thing to do there. sell: what the item brings now. dear: a coin spent counts for so much more, for a purse that can't take
    bad luck. A step is taken only when it beats selling by a little, so that noise in the prices doesn't keep a craft going. */
@@ -107,7 +112,7 @@ function solve({ sell, starts, dear, least }) { let rounds; ({ rounds, worth, ch
   return { rounds, plan: plans.length - 1, worth: Object.fromEntries(starts.map(k => [k, worth.get(k)])) }; }
 const OTHERS = 4, OFTEN = 0.01; // starts looked at in turn; how often a place is met for it to matter
 /* An item is what the aim wants: every line of `must` (codes A0, A1...) and `least` of the `of` after them. */
-const met = (item, { must, of, least }) => { if (item.mods.some(m => m.hidden || S.pending(m))) return false; const have = new Set(item.mods.map(m => +(/^A(\d+)/.exec(classOf(m)) || [])[1])); let n = 0; for (let i = 0; i < must + of; i++) if (have.has(i)) n += i >= must; else if (i < must) return false; return n >= least; };
+const met = (item, { must, of, least }) => { if (item.mods.some(m => m.hidden || S.pending(m)) || reached(item).includes("0")) return false; const have = new Set(item.mods.map(m => +(/^A(\d+)/.exec(classOf(m)) || [])[1])); let n = 0; for (let i = 0; i < must + of; i++) if (have.has(i)) n += i >= must; else if (i < must) return false; return n >= least; };
 const BOLD = 0.3; // of the way to the dearest place: how much better than those like it a place nobody opened may be
 /* The locked variants of a start where only one place is left on the side a missing line of the aim comes on: every miss there can go round again. The cheap uses
    lead to so many other places that such a loop is never closed by looking at the cheapest first, so each use there that mostly does one thing is looked at at once. */
@@ -171,7 +176,7 @@ function locksOf({ start }) { const item = build(start), out = [], tell = i => (
 // A copied item as build() takes it.
 const copied = ({ text }) => { const { item, problem } = S.read(text, [base], P); if (problem) throw Error(problem); return { rarity: item.rarity, ilvl: item.ilvl, sockets: item.sockets, runes: item.runes.map(r => r.name).filter(changes), lines: item.mods.map(m => ({ text: m.text, side: m.side, made: m.made, locked: !!m.locked, hidden: !!m.hidden })) }; };
 
-const DO = { open(t) { const read = n => JSON.parse(fs.readFileSync(path.join(t.sim, `${n}.json`), "utf8")), index = read("index"); base = index.bases.find(b => b.name === t.base); if (!base) throw Error(`no data for ${t.base}`); P = S.prepare(read(base.pool), index.opens, index.reveals || S.SHARES); ({ classes, cost, ilvl = 82, guide = 1 } = t); all = worthwhile(); shows = new Map(); wanted = new Set(guide === 1 ? [] : P.mods.filter(m => classOf(m) !== "x").flatMap(m => m.groups)); finish = P.runes[t.finish] ? { name: t.finish, text: P.runes[t.finish] } : null; runes = S.sockets(base.kind) ? Object.keys(P.runes).filter(n => changes(n) && cost[n] != null && !(n === "Astrid's Creativity" && S.sockets(base.kind) > 1 && base.hit)) : []; /* never in a big weapon: its sockets are worth more (owner) */ return { mods: P.mods.length, odds: P.odds }; },
+const DO = { open(t) { const read = n => JSON.parse(fs.readFileSync(path.join(t.sim, `${n}.json`), "utf8")), index = read("index"); base = index.bases.find(b => b.name === t.base); if (!base) throw Error(`no data for ${t.base}`); P = S.prepare(read(base.pool), index.opens, index.reveals || S.SHARES); ({ classes, cost, ilvl = 82, guide = 1, goals = [] } = t); all = worthwhile(); shows = new Map(); wanted = new Set(guide === 1 ? [] : P.mods.filter(m => classOf(m) !== "x").flatMap(m => m.groups)); finish = P.runes[t.finish] ? { name: t.finish, text: P.runes[t.finish] } : null; runes = S.sockets(base.kind) ? Object.keys(P.runes).filter(n => changes(n) && cost[n] != null && !(n === "Astrid's Creativity" && S.sockets(base.kind) > 1 && base.hit)) : []; /* never in a big weapon: its sockets are worth more (owner) */ return { mods: P.mods.length, odds: P.odds }; },
   look: ({ items }) => items.map(x => { const item = build(x); return show(keyOf(item), item); }),
   read: copied, locks: locksOf, explore, grow, dig, solve, play, plan, choices };
 require("readline").createInterface({ input: process.stdin }).on("line", l => { const t = JSON.parse(l); let r; try { r = { ok: DO[t.do](t) }; } catch (e) { r = { failed: String(e.stack || e).slice(0, 900) }; } process.stdout.write(JSON.stringify(r) + "\n"); });

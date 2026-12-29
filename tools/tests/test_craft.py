@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import craft  # noqa: E402
 import craft_page  # noqa: E402
+import craft_vaal  # noqa: E402
 import craft_market as market  # noqa: E402
 import price_match  # noqa: E402
 import route_finder  # noqa: E402
@@ -81,6 +82,22 @@ class Engine(unittest.TestCase):
         first = self.e("choices", start=found, most=9)
         self.assertTrue(first and all(x["use"] == "Orb of Transmutation" for x in first), first)
 
+
+    def test_an_aim_can_ask_for_a_total(self):
+        """Neither line alone says whether the item is good enough: what they come to does."""
+        e = self.opened(goals=[["Damage per second", 145]])
+        items = [{"rarity": "rare", "lines": [{"text": t, "side": s} for t, s in lines]} for lines in ([("55% increased Physical Damage", "prefix")], [("55% increased Physical Damage", "prefix"), ("20% increased Attack Speed", "suffix")])]
+        one, both = e("look", items=items)
+        self.assertEqual([one["totals"]["Damage per second"], both["totals"]["Damage per second"]], [140, 167])
+        self.assertEqual([one["key"][-2:], both["key"][-2:]], ["=0", "=1"], "an item that reaches it is a place of its own")
+        aim = route_finder.Aim([], totals=[("Damage per second", 145)])
+        self.assertEqual([aim.met(one), aim.met(both), aim.lacks(one), aim.lacks(both)], [False, True, 1, 0])
+
+    def test_a_line_the_base_cannot_roll_is_told_apart(self):
+        text = "9% increased Mana Cost Efficiency"
+        e = self.opened(classes={route_finder.odd_key(text): "K0"})
+        shown, = e("look", items=[{"rarity": "rare", "lines": [{"text": text, "side": "prefix"}]}])
+        self.assertEqual(shown["lines"][0][4], "K0")
 
     def test_two_worthless_lines_are_marked_in_one_go(self):
         """An item with a locked line can't be marked again, so a loop that needs two locks is only found that way."""
@@ -156,6 +173,7 @@ class Pace(unittest.TestCase):
         self.assertEqual(market.pace(staff, "Ash Stick")[:2], (1.25, "sales"), "its slot sells, so it does too")
         self.assertEqual(market.pace(staff[:4], "Oak Stick")[1], "assumed")
         self.assertEqual(market.pace([sale("Oak Stick", 1 + n, 2) for n in range(5)], "Oak Stick")[1], "assumed", "cheap sales say nothing about dear ones")
+        self.assertEqual(market.pace([sale("Oak Stick", 1 + n, 2) for n in range(5)], "Oak Stick", 1)[:2], (1.25, "sales"), "for a cheap craft they do")
 
 
 class Aim(unittest.TestCase):
@@ -280,6 +298,52 @@ class ForTheApp(unittest.TestCase):
         for text, good, want in (("24% increased Attack Speed", "(20-22)% increased Attack Speed or better", "20% increased Attack Speed"), ("Adds 101 to 181 Fire Damage", "another good line", "Adds 90 to 162 Fire Damage"),
                                  ("+4 to Level of all Melee Skills", "+3 to Level of all Melee Skills or better", "+4 to Level of all Melee Skills")):
             self.assertEqual(craft_page.least({"text": text, "good": good}), want)
+
+
+class Totals(unittest.TestCase):
+    def test_every_line_that_adds_to_a_total_counts_and_no_other(self):
+        pool = [{"id": f"L{n}", "src": "roll", "side": "prefix", "family": f, "text": t} for n, (f, t) in enumerate((("Flat", "+(10-20) to maximum Energy Shield"), ("Flat", "+(70-80) to maximum Energy Shield"), ("Part", "(10-20)% increased Energy Shield"),
+                ("Fast", "(10-20)% faster start of Energy Shield Recharge"), ("Mix", "(6-13)% increased Energy Shield\n+(8-12) to maximum Mana"), ("Ar", "(10-20)% increased Armour")))]
+        found = route_finder.aimed(pool, [], {"effect": {}}, [("Energy Shield", 400)])["classes"]
+        self.assertEqual(set(found), {"L0/roll", "L1/roll", "L2/roll", "L4/roll"})
+        self.assertNotEqual(found["L0/roll"], found["L1/roll"], "a large roll is told from a small one")
+        self.assertRaises(SystemExit, route_finder.aimed, pool, [], {"effect": {}}, [("Evasion", 400)])
+
+
+class Vaal(unittest.TestCase):
+    """A stick worth 10 that is worth 20 with one enchantment, and more with the better form of it."""
+    ITEM = {"base": "Oak Stick", "mods": ["+15 to maximum Life", "F:+20 to Dexterity"], "corrupted": False}
+
+    def setUp(self):
+        for name, new in (("enchantments", lambda base: [("+1 to Sticks", "+2 to Sticks"), ("Cannot be Blinded", None)]), ("kind_of", lambda base: "weapon"), ("rerolled", lambda item, *_: item | {"mods": []})):
+            patch = mock.patch.object(craft_vaal, name, new)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    @staticmethod
+    def price(item: dict) -> float:
+        return (len(item["mods"]) and 10.0) + 10 * ("E:+1 to Sticks" in item["mods"]) + 50 * ("E:+2 to Sticks" in item["mods"])
+
+    def test_every_result_has_its_chance_and_price(self):
+        found = craft_vaal.results(self.ITEM, 82, False, self.price)
+        self.assertAlmostEqual(sum(r.chance for r in found), 1)
+        self.assertEqual({r.line or r.kind: (r.chance, r.price) for r in found}, {craft_vaal.SAME: (0.25, 10), craft_vaal.REROLLED: (0.25, 0), "+1 to Sticks": (0.125, 20), "Cannot be Blinded": (0.125, 10), craft_vaal.SOCKET: (0.25, 10)})
+        self.assertNotIn(craft_vaal.SAME, [r.kind for r in craft_vaal.results(self.ITEM, 82, True, self.price)], "the omen always changes something")
+
+    def test_an_orb_of_sacrifice_upgrades_the_enchantment_and_never_takes_a_fractured_line(self):
+        seen = []
+        self.assertEqual(craft_vaal.sacrificed(self.ITEM, "+1 to Sticks", lambda i: seen.append(i["mods"]) or 60.0), ("+2 to Sticks", 60))
+        self.assertEqual(seen, [["F:+20 to Dexterity", "E:+2 to Sticks"]])
+        self.assertIsNone(craft_vaal.sacrificed(self.ITEM, "Cannot be Blinded", self.price))
+
+    def test_corrupting_alone_never_makes_an_item_dearer(self):
+        worth = craft_vaal.beside(self.ITEM, lambda i: self.price(i) * (3 if i["corrupted"] else 1))
+        self.assertEqual([worth(self.ITEM | {"corrupted": True}), worth(self.ITEM | {"corrupted": True, "mods": [*self.ITEM["mods"], "E:+1 to Sticks"]})], [10, 20])
+
+
+class Unsold(unittest.TestCase):
+    def test_what_is_left_when_only_part_of_them_sells(self):
+        self.assertEqual(craft.unsold({"profit": 6.0, "brings": 10.0, "profit_day": 12.0}), "If only part of them ever sell: 70% 3.0 a try (6.0 a day), 50% 1.0 a try (2.0 a day), 30% -1.0 a try (-2.0 a day). All of them: 12.0 a day")
 
 
 class ByHand(unittest.TestCase):

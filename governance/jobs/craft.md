@@ -17,8 +17,12 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
    For +4 on a weapon or staff want the line itself (`--want "+4 to Level of all Melee Skills"`). On an amulet +4 is `--want "+3 to Level of all Spell Skills"
    --want "+20% to Maximum Quality"`: the catalysts lift it, and the price counts them. Your own start: `--start "<line>;
    <line> (locked)" --start-cost <div>`.
+   **A total, not single lines?** `find "<base>" --total "400 Energy Shield" --total "60 Elemental Resistance"` (evasion, armour and damage per second too), at 20% quality with iron runes.
+   **A jewel, or a base without 12 listings?** `find "Emerald" --want ... --sells 8 --start white --start-cost 0.01`: Liquid Emotions and one Preserved Cranium are in it. You say what a
+   finished one sells for, so say where that comes from; a miss counts as nothing.
    **Fracture it or not?** `python tools/craft.py fracture <copied item> [--want ...]` (3 to 4 minutes): what works, the odds, and whether it pays.
 3. `python tools/craft.py show <craft id>`: what to buy, each point the item can be at, what to do there, and what every number rests on.
+   **Corrupt it or not?** `python tools/craft.py vaal <copied item> [--omen] [--sacrifice]`: every result with its chance and price, and what an Orb of Sacrifice then makes of it.
 4. At every real result: `python tools/craft.py next <copied item>`. It says go on, change course or sell, from the item as it really is.
 5. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares.
 
@@ -26,7 +30,7 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 
 | Tool | For | Can't |
 |---|---|---|
-| `python tools/craft.py` | All of the above | Look whether a half-finished start is still on sale. The odds of lines that only a rune opens (+2 projectile on gloves) are assumed: `craft_opener_weight` says from what. Catalyst quality counts only where it lifts +3 levels to +4. Two runs that differ by less than their error are equal. How fast it sells comes only from own sales; without them it counts one a day. `withdraw <id> --why` hides a wrong craft |
+| `python tools/craft.py` | All of the above | Look whether a half-finished start is still on sale. The odds of lines that only a rune opens (+2 projectile on gloves) are assumed: `craft_opener_weight` says from what. Catalyst quality counts only where it lifts +3 levels to +4. Tablets: nobody has weights, so use `by-hand`. Two runs that differ by less than their error are equal. How fast it sells comes only from own sales; without them it counts one a day. `withdraw <id> --why` hides a wrong craft |
 | `python tools/money_route.py plan`, then `show`, `page` | What to craft at which amount of money, from nothing to a mirror | It only knows saved crafts: run `find` first. Hours for the campaign and for one item, and what farming brings an hour, are judgements. |
 | `python tools/craft.py by-hand "<base>" ...` | Saving a craft the finder can't work out yet | A wrong order gets through. You vouch for chances and prices: say where they come from in `--says`, and report the gap |
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether something can be made. `--clears`: what clears a missed reveal; `--lords`: what a lord omen offers | No odds or order |
