@@ -11,7 +11,7 @@
 | `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none, and it says which. Without saved listings it guesses; about 20 of the kind start it |
 | `python tools/listings.py find "<base>" --stat dps:600`, `value`, `trends` | Saved listings, and an estimate from them, also browsed ones (`browsed.py show`) | True matches only. `backtest`: how far off |
 | `python tools/asking_prices.py "<base>" --mod "<words>:<least>"`, `--craft <id>` | What listings of a base with these modifiers ask | Asks. Go by the second cheapest: the middle is too low |
-| `python tools/market_report.py mods\|combos\|bases\|source` | What modifiers, sets of them and bases are worth; every modifier of one source (`breach`: the Genesis Tree) with affix name | `times` needs 3 listings with and without in one search |
+| `python tools/market_report.py mods\|combos\|bases\|source` | Worth of modifiers, sets, bases; a source's modifiers by affix name | `times` needs 3 listings with and without in one search |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, a visit in the owner's Chrome each | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in; `"desecrated: ..."` matches only that kind | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
