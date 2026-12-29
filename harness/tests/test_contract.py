@@ -143,7 +143,7 @@ class Contract(unittest.TestCase):
         for name, t in registry.tools().items():
             props = t.schema["properties"]
             texts = [k for k, s in props.items() if s["type"] == "string" and "enum" not in s]
-            base = {k: "x" for k in t.schema.get("required", [])}
+            base = {**{k: "x" for k in t.schema.get("required", [])}, **({"check_only": True} if "check_only" in props else {})}   # nothing made up goes into the owner's records
             for key in texts:
                 for value in hard_values(next(fields)):
                     with self.subTest(tool=name, key=key, value=value[:20]):

@@ -47,6 +47,14 @@ class Parts(unittest.TestCase):
         self.assertEqual(a["cases"], b["cases"])
         self.assertIn("Spark", fights.report(a))
 
+    def test_a_boss_of_the_game_by_name(self):
+        weak, strong = (fights.named_boss(self.pob, self.info["base"], "The Rust King", level) for level in (0, 60))
+        self.assertEqual((weak["level"], strong["level"]), (5, 60))
+        self.assertGreater(strong["takes"], 50 * weak["takes"])
+        self.assertIn("The Rust King, level 5", fights.against(self.pob, self.info, monster="the rust king")["against"])
+        with self.assertRaises(ValueError):
+            fights.named_boss(self.pob, self.info["base"], "Nobody Atall")
+
     def test_what_pobs_number_leaves_out_stands_beside_it(self):
         q = fights.quote(self.pob, self.info)
         self.assertEqual(q["leaves_out"], ["that several hits of one Spark can land on one target"])
