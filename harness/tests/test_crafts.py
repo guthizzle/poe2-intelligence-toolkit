@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 
 def run(craft: str, at: str, **over) -> dict:
     return {"id": f"{craft}@{at}", "craft": craft, "at": at, "name": craft, "base": "Oak Stick", "pool": "sticks", "bank": 300.0, "start": "", "start_rarity": "magic", "item_level": 82, "start_cost": 1.0, "start_most": 6.0,
-            "start_listed": 3, "profit": 5.0, "error": 0.5, "typical": 4.0, "loses": 0.1, "spent": 2.0, "spent_bad": 4.0, "sells_day": 9.0, "buyers_pool": "sticks", "proof": "market", "profit_day": 20.0, "priced_at": at[:16] + "Z",
+            "start_listed": 3, "profit": 5.0, "promised": 4.0, "error": 0.5, "typical": 4.0, "loses": 0.1, "spent": 2.0, "spent_bad": 4.0, "sells_day": 9.0, "buyers_pool": "sticks", "proof": "market", "profit_day": 20.0, "priced_at": at[:16] + "Z",
             "places": [{"n": 1, "looks": "a", "role": "sell", "use": None, "met": 1, "worth": 7, "sells": 7}], "omens": [], "lines": [], "leads": [], "basis": [{"what": "odds", "basis": "community", "says": "x", "ref": "craft_weight", "seen": None}]} | over
 
 
@@ -39,8 +39,13 @@ class Crafts(unittest.TestCase):
         self.assertEqual((missing["status"], missing["error"]["choices"]), ("not_found", ["stick--magic"]))
 
     def test_what_a_newer_search_did_not_find_again_is_out(self):
-        rows = [run("stick--old", "2026-01-01T00:00:00Z", profit=90.0, profit_day=90.0), run("stick--new", "2026-01-02T00:00:00Z"), run("stick--cheap", "2026-01-01T00:00:00Z", bank=6.0)]
+        rows = [run("stick--old", "2026-01-01T00:00:00Z", profit=90.0, promised=90.0, profit_day=90.0), run("stick--new", "2026-01-02T00:00:00Z"), run("stick--cheap", "2026-01-01T00:00:00Z", bank=6.0)]
         self.assertEqual({c["craft"] for c in ask(rows, {})[0]["data"]["crafts"]}, {"stick--new", "stick--cheap"})
+
+    def test_the_lower_number_ranks_and_a_guess_comes_last(self):
+        rows = [run("a--1", "2026-01-01T00:00:00Z", base="A", profit=50.0, promised=1.0, profit_day=50.0), run("b--1", "2026-01-01T00:00:00Z", base="B", profit_day=20.0),
+                run("c--1", "2026-01-01T00:00:00Z", base="C", proof="guess", profit_day=500.0), run("d--1", "2026-01-01T00:00:00Z", base="D", promised=-1.0)]
+        self.assertEqual([c["craft"] for c in ask(rows, {})[0]["data"]["crafts"]], ["b--1", "a--1", "c--1"])
 
     def test_nothing_saved(self):
         self.assertEqual(ask([], {})[0]["status"], "not_found")

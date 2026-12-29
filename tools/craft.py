@@ -65,7 +65,7 @@ def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: date
            "start": "; ".join(x["text"].replace("\n", " / ") + (" (locked)" if x.get("locked") else "") for x in s["lines"]), "start_rarity": s["rarity"], "start_cost": s["cost"],
            "start_most": s["cost"] + r["profit"], "start_listed": s["listed"], "start_seen": s["seen"], "tries": sum(r["ends"].values()), "profit": r["profit"], "error": r["error"], "typical": r["typical"], "loses": r["loses"],
            "promised": r["promised"], "spent": r["spent"], "spent_bad": r["spent_bad"], "spent_worst": r["spent_worst"], "lost_bad": r["lost_bad"], "brings": r["brings"], "uses": r["uses"],
-           "proof": "sales" if mine >= 5 else "market" if r["backed"] >= 0.5 else "guess", "backed": r["backed"], "buyers_pool": value_model.slot(f.pool), "buyers_day": demand["day"], "sells_day": sells,
+           "proof": "sales" if mine >= 5 else "market" if r["backed"] >= 0.5 else "guess", "backed": r["backed"], "buyers_pool": {"one": "one-hand weapons"}.get(value_model.slot(f.pool), value_model.slot(f.pool)), "buyers_day": demand["day"], "sells_day": sells,
            "profit_day": r["profit"] * min(sells, offered, PLENTY), "priced_at": f"{f.priced_at:%Y-%m-%dT%H:%MZ}", "game_version": "1.0.1",
            "places": [], "omens": [], "lines": [], "leads": [], "basis": basis(f, r, demand, mine)}
     out = {k: round(v, 4) if isinstance(v, float) and math.isfinite(v) else v for k, v in out.items()}
@@ -113,9 +113,11 @@ CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base
 
 
 def best(bank: float = math.inf, slot: str = "", most: int = 15) -> list[dict]:
-    """The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take."""
-    rows = [r for r in asked(CURRENT + " and profit > 2 * error") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
-    return sorted(rows, key=lambda r: -r["profit_day"])[:most]
+    """The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take. Ranked by the lower of what the plan promised and
+    what its test made, "sure", because where they are far apart the higher one is mostly a price without proof. Priced beyond anything listed: last."""
+    rows = [r | {"sure": min(r["profit"], r["promised"] or 0)} for r in asked(CURRENT + " and profit > 2 * error") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
+    rows = [r | {"sure_day": r["profit_day"] * r["sure"] / r["profit"]} for r in rows if r["sure"] > 0]
+    return sorted(rows, key=lambda r: (r["proof"] == "guess", -r["sure_day"]))[:most]
 
 
 def route(craft: str) -> dict:
@@ -144,7 +146,7 @@ def pace(r: dict) -> str:
 
 
 def headline(r: dict) -> str:
-    return (f"{r['name']}\n    {r['craft']}\n    {money(r['profit'])} div a try on average, {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
+    return (f"{r['name']}\n    {r['craft']}\n    {money(r['profit'])} div a try on average (the plan promised {money(r['promised'])}), {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
             f"Spends {money(r['spent'])}, 1 in 10 over {money(r['spent_bad'])}. {pace(r)}. {PROOF[r['proof']]}")
 
 

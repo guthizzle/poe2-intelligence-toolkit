@@ -82,12 +82,12 @@ class Prices(unittest.TestCase):
     def pricer(self, model: float, listed: list[tuple[float, float]]) -> market.Pricer:
         p = object.__new__(market.Pricer)
         p.models = [mock.Mock(estimate=lambda item: model)]
-        p.same = [{"div": div, "features": good} for div, good in sorted(listed)]
+        p.same = [{"div": div, "features": {"es": good}} for div, good in sorted(listed)]
         return p
 
     def price(self, *a):
-        with mock.patch.object(price_match, "as_good", lambda mine, other: other >= mine):
-            return self.pricer(*a).item({"features": 5})
+        with mock.patch.object(price_match, "as_good", lambda mine, other: other["es"] >= mine["es"]):
+            return self.pricer(*a).item({"features": {"es": 5}})
 
     def test_the_second_cheapest_as_good_is_the_most_it_brings(self):
         self.assertEqual(self.price(40, [(3, 9), (10, 6), (20, 7), (1, 2)]), (10, 10))
@@ -95,13 +95,20 @@ class Prices(unittest.TestCase):
 
     def test_better_than_anything_listed(self):
         self.assertEqual(self.price(40, [(10, 3), (30, 4), (60, 2)]), (30, None))
-        self.assertEqual(self.price(40, []), (30, None))
+        self.assertEqual(self.price(40, []), (24, None))
+
+
+    def test_a_weak_item_never_costs_what_only_strong_ones_ask(self):
+        """All saved listings came from a search for strong ones: nothing shows that anybody pays for a weak one."""
+        strong = [(15 + n, 20) for n in range(12)]
+        self.assertEqual(self.price(40, strong)[0], 0.0)
+        self.assertEqual(self.price(40, [(2, 4), (1, 3), *strong])[0], 1)
 
 
 class Saved(unittest.TestCase):
     def test_a_run_and_a_try_read_back_whole(self):
         run = {"id": "stick--magic@1", "craft": "stick--magic", "at": "2026-01-01T00:00:00Z", "name": "Oak Stick from a magic one", "base": "Oak Stick", "pool": "sticks", "start": "+4 to X", "start_rarity": "magic", "item_level": 82,
-               "start_cost": 1.0, "start_most": 6.0, "start_listed": 3, "profit": 5.0, "error": 0.5, "typical": 4.0, "loses": 0.1, "spent": 2.0, "spent_bad": 4.0, "sells_day": 9.0, "buyers_pool": "sticks", "proof": "market", "profit_day": 20.0,
+               "start_cost": 1.0, "start_most": 6.0, "start_listed": 3, "profit": 5.0, "promised": 4.0, "error": 0.5, "typical": 4.0, "loses": 0.1, "spent": 2.0, "spent_bad": 4.0, "sells_day": 9.0, "buyers_pool": "sticks", "proof": "market", "profit_day": 20.0,
                "priced_at": "2026-01-01T00:00Z", "places": [{"n": 1, "looks": "a", "role": "go on", "use": "Regal Orb", "marks": None, "cost": 0.1, "met": 1, "worth": 6, "sells": 1}, {"n": 2, "looks": "b", "role": "sell", "use": None, "met": 0.9, "worth": 7, "sells": 7}],
                "omens": [{"n": 1, "omen": "Omen of Dextral Coronation"}], "lines": [{"n": 1, "at_line": 1, "text": "+4 to X", "side": "suffix", "made": "roll", "locked": 0, "good": "+4 to X"}],
                "leads": [{"n": 1, "to_n": 2, "chance": 0.9}, {"n": 1, "to_n": None, "chance": 0.1}], "basis": [{"what": "odds", "basis": "community", "says": "x", "ref": "craft_weight", "seen": None}]}
