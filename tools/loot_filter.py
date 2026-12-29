@@ -2,7 +2,7 @@
 """One loot filter for a character's whole life: what it wears while levelling, what sells in early maps, then the owner's own filter.
 
     python tools/loot_filter.py make "<name>" --endgame <their filter> --weapon "Quarterstaves:1-22" --weapon "Two Hand Swords:14-78"
-            --armour ev,eves [--chance "Bastard Sword"] [--unique "Bastard Sword"] [--sell "Utility Belt"] [--charm Thawing] -o <file.filter>
+            --armour ev,eves [--also "Amber Amulet:8-45"] [--chance "Bastard Sword"] [--unique "Bastard Sword"] [--sell "Utility Belt"] [--charm Thawing] -o <file.filter>
     python tools/loot_filter.py jumps "Two Hand Swords:14-78"            only the weapon bases that are a big jump, and until when each shows
     python tools/loot_filter.py show <file.filter> --at 30 "Arced Blade" [--rarity Rare] [--class "Two Hand Swords"]    shown or hidden, and by which rule
     python tools/loot_filter.py check <file.filter>                    words, names and colours the game would refuse or never match
@@ -180,12 +180,19 @@ def first_rules(a, book: list[dict], own: list[Block]) -> list[Block]:
     out = []
     for base in a.unique:
         out.append(rule(True, f"build: unique on {base}", 1, OWN_FROM - 1, "Rarity Unique", names("BaseType", [base]), *look(by_tag(own, "uniques t1"))))
-    if a.chance:
-        out.append(rule(True, "build: bases for an Orb of Chance", 1, CAMPAIGN[1], "Rarity Normal", "Corrupted False", names("BaseType", a.chance),
-                        *look(by_tag(own, "chancing chancea"))))
     for b, low, high in weapon_jumps(a.weapon, book):
         out.append(rule(True, f"build: weapon jump {b['name']}, {damage(b):.0f} damage a second", low, high, "Rarity Normal Magic Rare",
                         "Corrupted False", names("BaseType", [b["name"]]), *loud))
+    for text in a.also:
+        found = re.match(r"(.+):(\d+)-(\d+)$", text.strip())
+        base = next((b for b in book if found and b["name"] == found.group(1)), None)
+        if not base:
+            raise SystemExit(f"--also '{text}': write a base and its levels, such as \"Amber Amulet:8-45\"")
+        out.append(rule(True, f"build: asked for {base['name']}", int(found.group(2)), int(found.group(3)), "Rarity Normal Magic Rare", "Corrupted False",
+                        names("BaseType", [base["name"]]), *(loud if base["class_name"] in WEAPONS else JEWEL_LOOK)))
+    if a.chance:
+        out.append(rule(True, "build: bases for an Orb of Chance", 1, CAMPAIGN[1], "Rarity Normal", "Corrupted False", names("BaseType", a.chance),
+                        *look(by_tag(own, "chancing chancea"))))
     if a.sell:
         out.append(rule(True, "build: magic bases to sell or craft on", STAGES[0][0], OWN_FROM - 1, "Rarity Magic", "ItemLevel >= 75", "Corrupted False",
                         names("BaseType", a.sell), *JEWEL_LOOK))
@@ -372,6 +379,7 @@ def main(argv: list[str]) -> int:
     m.add_argument("--weapon", action="append", required=True, help='"<class>:<from>-<to>"; repeat it')
     m.add_argument("--armour", default="", help="kinds worn: ar, ev, es or mixes such as eves, with commas")
     m.add_argument("--chance", action="append", default=[], help="a white base worth an Orb of Chance in the campaign; repeat it")
+    m.add_argument("--also", action="append", default=[], help='a base shown although it is no big jump, "<base>:<from>-<to>"; repeat it')
     m.add_argument("--unique", action="append", default=[], help="base of a unique the build wants, always shown; repeat it")
     m.add_argument("--sell", action="append", default=[], help="base whose magic copies of item level 75 sell or make a craft, shown in early maps; repeat it")
     m.add_argument("--charm", default="", help="charms it uses: Thawing,Staunching")

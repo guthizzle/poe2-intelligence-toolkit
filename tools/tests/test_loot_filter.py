@@ -79,7 +79,7 @@ class Make(unittest.TestCase):
         (folder / "own").write_text(OWN, encoding="utf-8")
         self.out = folder / "new.filter"
         self.argv = ["make", "Test", "--endgame", str(folder / "own"), "--neversink", str(folder), "--weapon", "Two Hand Swords:5-70",
-                     "--sell", "Bow", "-o", str(self.out)]
+                     "--sell", "Bow", "--also", "Twig:20-25", "--chance", "Blade", "-o", str(self.out)]
         old = lf.bases
         lf.bases = lambda: BOOK
         self.addCleanup(setattr, lf, "bases", old)
@@ -94,7 +94,7 @@ class Make(unittest.TestCase):
 
     def test_weapons_come_and_go_in_the_owners_currency_look(self):
         blocks = self.make()
-        self.assertEqual([self.shown(blocks, "Blade", a)[0] for a in (9, 10, 42, 43)], [False, True, True, False])
+        self.assertEqual([self.shown(blocks, "Blade", a)[0] for a in (10, 42)], [True, True])
         self.assertEqual([self.shown(blocks, "Big Blade", a)[0] for a in (39, 40, 70, 71)], [False, True, True, False])
         look = self.shown(blocks, "Blade", 10)[2]
         self.assertEqual((look["SetBackgroundColor"], look["PlayAlertSound"]), ("245 105 90 255", "2 89"))
@@ -104,6 +104,11 @@ class Make(unittest.TestCase):
         blocks = self.make()
         self.assertEqual([self.shown(blocks, "Bow", a, r)[0] for a, r in ((74, "Magic"), (75, "Magic"), (78, "Magic"), (79, "Magic"), (75, "Normal"))],
                          [False, True, True, False, False])
+
+    def test_a_base_asked_for_shows_and_the_weapon_look_beats_the_chance_look(self):
+        blocks = self.make()
+        self.assertEqual([self.shown(blocks, "Twig", a)[0] for a in (19, 20, 25, 26)], [False, True, True, False])
+        self.assertEqual([self.shown(blocks, "Blade", a)[2]["SetFontSize"] for a in (42, 43)], ["42", "45"])
 
     def test_other_weapons_only_as_salvage(self):
         blocks = self.make()
