@@ -4,7 +4,7 @@
 
 | Tool | For | Can't |
 |---|---|---|
-| `python tools/exchange_feed.py now "<item>"` | What currency and materials sold for (official feed) | Never rares or uniques; `check "<item>" "1.4 div"`: does it trade at that price? |
+| `python tools/exchange_feed.py now "<item>"` | What currency and materials sold for (official feed) | Never rares or uniques; `check "<item>" "1.4 div"`: does it trade at that price? `history "<item>"`: day by day. `moves --days 7 [--group omens]`: against the market, and trade per group |
 | `python tools/flips.py` | Exchange flips | No live offers |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Only a price labelled exact holds for particular rolls |
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved and checked in a minute | No rares or exact rolls |

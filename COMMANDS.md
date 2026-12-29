@@ -19,6 +19,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_crafts`: which crafts make money with the divines you have, and the steps of one
 - `get_asking_prices`: what listings of a base with the modifiers you name ask now
 - `get_craft_asking_prices`: what listings like a craft's finished items ask now
+- `get_exchange_prices`: what currency and materials sold for in the last hours, many at once
+- `get_exchange_moves`: which materials rose and fell against the market, and how much each kind traded
 - `get_modifier_values`: what each modifier on a base is worth, or each combination of them
 - `get_base_values`: which bases with the modifiers you name ask the most
 - `get_market_history`: what something costs now and cost before
@@ -118,7 +120,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `prices.py`: every saved price, with its date
 - `prices_refresh.py`: today's prices in one go
-- `exchange_feed.py`: what currency and materials really sold for
+- `exchange_feed.py`: what currency and materials really sold for, day by day too, and what rose or fell against the market
 - `flips.py`: currency to buy with chaos and sell for divines right now, with the orders to type
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares
