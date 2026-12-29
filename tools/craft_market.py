@@ -29,6 +29,7 @@ USUAL = 0.75   # what a sale brings of the price here on a slot without own sale
 TRUST = 5      # own sales that count for as much as that
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
+PRICED_SINCE = "2026-12-29T07:24:21"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
 ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something

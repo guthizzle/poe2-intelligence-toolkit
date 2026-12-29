@@ -40,7 +40,6 @@ KINDS_DAY = 5      # different crafts in a day
 ITEMS_DAY = 8      # items made in a day
 GUESS_FROM = 300   # a craft whose price is mostly beyond what is listed waits for this much money, one a day
 WORTH = 0.1        # a craft that makes less than this in a day isn't worth the clicks
-SINCE = "2026-12-29T07:24:21"   # runs before this priced weak items like strong ones (commit 2574ab9)
 DAYS = 150
 MIRROR = "Mirror of Kalandra"
 SHOWN = 5          # crafts listed for a stage
@@ -50,7 +49,7 @@ def crafts() -> list[dict]:
     """The newest run of each craft worth making, with `value`, what one try counts for: craft.careful, so without own sales its items sell for a third less."""
     newest: dict[str, dict] = {}
     for r in craft.best(most=10000):   # a craft found with two sizes of bank: the newer one
-        if r["at"] >= SINCE and (r["craft"] not in newest or r["at"] > newest[r["craft"]]["at"]):
+        if r["craft"] not in newest or r["at"] > newest[r["craft"]]["at"]:
             newest[r["craft"]] = r | {"value": r["careful"], "a_day": min(r["sells_day"], POOL_DAY, r["start_listed"] / 7 if r["start_listed"] else POOL_DAY)}
     return sorted((r for r in newest.values() if r["value"] * r["a_day"] >= WORTH), key=lambda r: -r["value"])
 

@@ -226,6 +226,7 @@ class Finder:
         out, paid = self.engine("plan", start=self.starts[i], plan=self.plans[i][1], least=least), self.starts[i]["cost"]
         for p in out:
             p["sells"], p["looks"] = self.sell.get(p["key"], 0.0), words(p["item"])
+            p.setdefault("worth", p["sells"])   # met only after the plan was made
             p["role"] = "go on" if p["do"] else "sell" if p["sells"] >= paid else "salvage"
         first = out[0]["key"] if out else ""
         return sorted(out, key=lambda p: (p["key"] != first, -p["met"]))

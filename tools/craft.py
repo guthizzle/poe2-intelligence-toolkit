@@ -108,7 +108,7 @@ def asked(query: str, args: tuple = ()) -> list[dict]:
     return [dict(zip(names, r)) for r in cur]
 
 
-NEWEST = "select * from craft_run r where at = (select max(at) from craft_run where craft = r.craft)"
+NEWEST = f"select * from craft_run r where at >= '{market.PRICED_SINCE}' and at = (select max(at) from craft_run where craft = r.craft)"
 CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base and bank is r.bank)"   # what the last search of the base didn't find again is out
 
 
