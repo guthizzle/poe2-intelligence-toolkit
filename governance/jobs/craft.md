@@ -27,6 +27,11 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 
 The rules behind them are rows in `schema/craft.sql`: change a row there with its library page, then `python tools/craft_sim.py rules`.
 
+## Save what you learned
+
+`find` and `tried` save by themselves; that is all a craft job has to keep. How a material works, when the tables were wrong, is a changed row with its
+page. Never write down what pays: the next run works it out from that day's prices.
+
 ## Rules for the answer
 
 - Say what each number rests on, as `show` prints it. Without own sales of the base a craft is "unproven", never "a gamble" (owner, 2026-12-29).

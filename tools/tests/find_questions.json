@@ -28,7 +28,6 @@
   {"from": "message", "ask": "is the flask unused for much of this tree?", "answers": ["V-0034", "V-0040", "T-0033", "T-0037"]},
   {"from": "message", "ask": "get ahead of the meta by buying into Dark Consequences", "answers": ["skills/dark-consequences", "dark-consequences"]},
   {"from": "message", "ask": "Invoker Eye of Winter build, which supports", "answers": ["eye-of-winter"]},
-  {"from": "title", "ask": "Find which other tablets profit", "answers": ["crafting/tablets-for-profit"]},
   {"from": "title", "ask": "Find every PoE2 1.0 secret", "answers": ["secrets/secrets-1-0"]},
   {"from": "title", "ask": "Weight streamer builds in meta data", "answers": ["meta/notable-creators-1-0", "0013"]},
   {"from": "title", "ask": "Pick ascendancy for Ashcaller Fireball Living Bomb", "answers": ["V-0015"], "needs": ["records"]},

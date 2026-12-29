@@ -33,7 +33,7 @@ Keep the artifact's link outside the repository.
 | On the page | Source, in the private folder |
 |---|---|
 | Recipes, steps, list prices | `crafting/steps.json`, read as it is |
-| Trade links, what they ask for, material prices, item types, age limits | `crafting/doc/page.json`, written by `python tools/craft_doc.py build --out <private folder>/crafting/doc` |
+| Trade links, what they ask for, material prices, item types, age limits | `crafting/doc/page.json`, kept from 29 December 2026: nothing writes it any more |
 | The to-do | `next` in `steps.json` (`id`, `count`, `since`, optional `note`), plus what the owner added. A row they finished or put off comes back only with a newer `since` |
 | Links to other pages, at the top | `pages` in `steps.json`: a name and an address |
 | Listings, sales, prices to tell | `sales/my-listings/page.json`, written by `python tools/my_listings.py check` and `advise` after a read of their listings |
@@ -52,7 +52,7 @@ Keep the artifact's link outside the repository.
   writes the save it took as `taken`, so that nothing comes in twice and the next Run starts an empty list. `my_listings.py save` makes every item, and each roll, a row of the records database (`my_item`, `my_item_roll`).
 - Listings is a list with the opened item beside it, or over it on a phone. "Do now" above it holds prices to change and items without a price, and is gone when there is nothing to do. An item can be pasted anywhere on the page. "Taken down" saves `down`, so that an item the last check still showed waits for a price at once.
 - "Not enough bases" cuts a craft to the bases the owner got, or puts it off and offers it again after 4 hours (a guess, not measured).
-- `outs` in a craft are its ways out, each shown at its step, beside the buying or beside the selling (`tools/craft_doc.py template`). One at a step
+- `outs` in a craft are its ways out, each shown at its step, beside the buying or beside the selling (an old field). One at a step
   with a `worth` is also offered under "List a result".
 - Optional in a craft: `unit` (`tries` or `made`; an `amount` with "batch" or "tries" means tries) and `rounds`, the most rounds, which adds a counter.
 - A finished item is priced by the craft's `prices` table (or `worth`, or `sells`). Every row counts, also one in chaos and the "below" row, so nothing stays without a price. In
@@ -69,7 +69,7 @@ Keep the artifact's link outside the repository.
 | Data | Source, in the private folder |
 |---|---|
 | Lines, odds, essences, runes, material prices, the examples | `crafting/sim/`, written by `python tools/craft_sim.py build`. Again after a patch, `get.py weights` or a change to the examples |
-| Walkthroughs of the owner's crafts, by craft id | `crafting/guides.json`. `craft_doc.py build` writes the usual weapon recipe (`"made_by": "recipes"`); others by hand, then `python tools/craft_sim.py check` |
+| Walkthroughs of the owner's crafts, by craft id | `crafting/guides.json`. Not written any more (decision 0047); the hidden pages still read it |
 | Recorded crafts (`own-<name>`), and where a real item is (`run-<id>`, and `run-<id>--2`, `--3` and so on for the others of a batch; one with `example: true` and no uses is an empty place) | the app's `walks` collection. Practice and the bench stay on the device |
 
 A walkthrough with no `steps` and a `later` text is an item saved for later: the to-do lists it with that text.

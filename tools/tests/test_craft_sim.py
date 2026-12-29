@@ -45,37 +45,9 @@ class Walkthroughs(unittest.TestCase):
         self.assertIn("doesn't know", self.bad(use="Orb of Luck"))
         self.assertIn("no craftable base", craft_sim.problems("x", {"base": "Oak Stick", "steps": []})[0])
 
-    def test_the_weapon_recipe_becomes_a_walkthrough_and_another_does_not(self) -> None:
-        g = craft_sim.weapon(CRAFT)
-        self.assertEqual(craft_sim.problems("x", g), [])
-        self.assertEqual(g["start"]["mods"][0], {"is": "+# to Level of all Melee Skills", "min": 4.0})
-        self.assertEqual(g["steps"][-1]["skip"], {"not": {"damage": 700}})
-        self.assertIsNone(craft_sim.weapon({**CRAFT, "materials": []}))
-
-    def test_a_craft_that_redoes_a_weak_bone_line_gets_the_step_for_it(self) -> None:
-        g = craft_sim.weapon({**CRAFT, "redo": {"physical": 50, "flat": 60, "elemental": 100}})
-        self.assertEqual(craft_sim.problems("x", g), [])
-        steps = {s["id"]: s for s in g["steps"]}
-        self.assertEqual([s["id"] for s in g["steps"]][3:7], ["reveal", "redo", "last", "repair"])
-        self.assertTrue(steps["redo"]["hold"])
-        self.assertEqual(steps["redo"]["mark"]["not"]["any"][0]["min"], 50)
-        self.assertEqual(steps["last"]["first"]["go"], "redo")
-        self.assertNotIn("redo", [s["id"] for s in craft_sim.weapon(CRAFT)["steps"]])
-
-    def test_a_walkthrough_written_by_hand_is_left_alone(self) -> None:
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(craft_sim.paths, "private", lambda *p: Path(d, p[-1])):
-            Path(d, "steps.json").write_text(json.dumps({"crafts": [CRAFT, {**CRAFT, "id": "mine"}]}), encoding="utf-8")
-            Path(d, "guides.json").write_text(json.dumps({"mine": {"steps": []}}), encoding="utf-8")
-            self.assertEqual(craft_sim.recipes(), ["x"])
-            self.assertEqual(json.loads(Path(d, "guides.json").read_text(encoding="utf-8"))["mine"], {"steps": []})
-
 
 class WithoutTables(unittest.TestCase):
     """What needs no game tables, so it is tested in a fresh copy too."""
-
-    def test_a_searched_line_becomes_a_condition(self) -> None:
-        self.assertEqual(craft_sim.line_of("+4 to Level of all Melee Skills"), {"is": "+# to Level of all Melee Skills", "sum": 4})
-        self.assertEqual(craft_sim.line_of("Adds 93 to 142 Fire Damage"), {"is": "Adds # to # Fire Damage", "sum": 235})
 
     def test_a_rune_fits_only_the_items_it_names(self) -> None:
         self.assertTrue(craft_sim.fits("Martial Weapon", "Bow", "Bow"))

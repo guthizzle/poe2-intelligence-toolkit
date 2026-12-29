@@ -123,7 +123,7 @@ class Plan(unittest.TestCase):
     def test_every_name_in_the_plan_is_a_column(self):
         p = d.plan()
         con = sqlite3.connect(":memory:")
-        con.executescript((db.SCHEMA / "game.sql").read_text(encoding="utf-8") + records.SCHEMA.read_text(encoding="utf-8"))
+        con.executescript((db.SCHEMA / "game.sql").read_text(encoding="utf-8") + (db.SCHEMA / "craft.sql").read_text(encoding="utf-8") + records.SCHEMA.read_text(encoding="utf-8"))
         have = {t: {r[1] for r in con.execute(f'pragma table_info("{t}")')} | set(p["tables"].get(t, {}).get("add", {}))
                 for t, in con.execute("select name from sqlite_master where type = 'table'")}
         for t, spec in p["tables"].items():

@@ -93,7 +93,6 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `mods.py`: what a base can roll, with tiers and odds
 - `craft_rules.py`: whether a craft is possible at all, what clears a missed bone reveal, and what a lord omen is sure to offer
 - `craft_sim.py`: the data behind the app's craft simulator: what every base can roll, the odds and what materials cost
-- `craft_doc.py`: your craft steps document and craft planner page, with every trade link made for you
 - `wearers.py`: how many players wear a base
 - `top_gear.py`: what creators and the ladder wear right now, line by line, and how few of each are for sale
 

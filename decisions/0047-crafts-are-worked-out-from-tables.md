@@ -23,7 +23,7 @@ count. Missing data doesn't stop a craft: a safe assumption or what players use 
 
 ## Consequences
 
-- The craft lists, their seven tools and the five "for profit" library pages are gone from this copy. They remain in Git before this change (`ef9beae`).
+- The craft lists, their eight tools and the five "for profit" library pages are gone from this copy. They remain in Git before this change (`ef9beae`).
 - Tablet rolling has no tool for now: its odds were typed by hand. It comes back when there are counted rolls.
 - Weights are community estimates, so are the odds. Own counts (`rolls.py`) correct them as they grow.
 - The app still shows the old craft pages from the old files until its new pages are approved; they are hidden there.

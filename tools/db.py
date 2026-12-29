@@ -299,13 +299,13 @@ def weights(con: sqlite3.Connection) -> None:
     version = (con.execute("select game_version from source where name = 'repoe-poe2'").fetchone() or [None])[0]
     lend = dict(con.execute("select pool, from_pool from craft_borrow"))
     pools = [p for p, in con.execute("select distinct pool from item_base join craft_class on craft_class.class = item_base.class where pool is not null and in_play")]
-    loaded = {p: mods.load(p) for p in {*pools, *lend.values()}}
+    loaded, known = {p: mods.load(p) for p in {*pools, *lend.values()}}, {i for i, in con.execute("select id from modifier")}
     for pool in pools:
         near = {(m["generation_type"], m["family"], m["ilvl"]): m["weight"] for m in loaded.get(lend.get(pool, ""), ())}
         con.executemany("insert or ignore into craft_weight values (?, ?, ?, ?, ?, ?)", [
             (pool, m["id"], m["weight"], "assumed" if "assumed" in m["weight_source"] or "equal" in m["weight_source"] else "community", None, version) if m["weight"] is not None else
             (pool, m["id"], w, "borrowed", lend[pool], version) if (w := near.get((m["generation_type"], m["family"], m["ilvl"]))) else
-            (pool, m["id"], None, "none", None, version) for m in loaded[pool]])
+            (pool, m["id"], None, "none", None, version) for m in loaded[pool] if m["id"] in known])
 
 
 def source_files() -> dict[str, tuple[int, int]]:

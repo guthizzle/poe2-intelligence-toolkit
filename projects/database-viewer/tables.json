@@ -26,6 +26,15 @@
    "setup_item": {"title": "Campaign gear", "about": "What to wear in each setup, and from which level.", "name": "name", "sub": "setup", "value": "level", "join": "left join setup s on s.id = t.setup_id", "add": {"setup": "s.name", "start": "s.start"}, "show": ["name", "setup", "start", "slot", "level", "out_level", "second_set_level", "least_item_level", "base", "owned", "note"]},
    "setup_gem": {"title": "Campaign gems", "about": "Skill and support gems of each setup, and the skill they go into.", "name": "name", "sub": "setup", "value": "level", "join": "left join setup s on s.id = t.setup_id", "add": {"setup": "s.name", "start": "s.start"}, "show": ["name", "setup", "start", "skill", "kind", "level", "out_level", "copies", "owned", "note"]},
    "setup_currency": {"title": "Campaign currency", "about": "Currency, runes and uncut gems of each setup.", "name": "name", "sub": "setup", "value": "amount", "join": "left join setup s on s.id = t.setup_id", "add": {"setup": "s.name", "start": "s.start"}, "show": ["name", "setup", "start", "amount", "level", "use", "owned"]}}},
+  {"name": "Crafting", "tables": {
+   "craft_run": {"title": "Craft routes", "about": "Routes the route finder worked out, with what a try is expected to cost and bring at that day's prices.", "name": "name", "sub": "proof", "value": "profit", "newest": "at", "show": ["name", "profit", "typical", "loses", "start_cost", "spent", "spent_bad", "profit_day", "proof", "at"]},
+   "craft_place": {"title": "Steps of a route", "about": "Every point an item can be at on a route, and what to do there.", "name": "looks", "sub": "use", "value": "worth", "show": ["looks", "role", "use", "marks", "cost", "met", "worth", "sells", "run"]},
+   "craft_basis": {"title": "What a route rests on", "name": "what", "sub": "says", "value": "basis", "show": ["what", "basis", "says", "ref", "seen", "run"]},
+   "craft_try": {"title": "Your tries of a route", "about": "What each real try cost and brought.", "name": "craft", "sub": "ended", "value": "brought", "newest": "at", "show": ["craft", "spent", "ended", "brought", "account", "at", "note"]},
+   "craft_material": {"title": "Crafting materials", "name": "name", "sub": "effect", "value": "gold", "lines": "craft_material_fits.value", "show": ["name", "effect", "least_level", "most_item_level", "gold", "page"]},
+   "craft_omen": {"title": "Crafting omens", "name": "name", "sub": "effect", "value": "changes", "show": ["name", "effect", "changes", "side", "lord", "page"]},
+   "craft_weight": {"title": "Modifier weights", "about": "Where each weight comes from. The game's files hold no real ones: these are community estimates.", "name": "modifier_id", "sub": "pool", "value": "weight", "show": ["modifier_id", "pool", "weight", "basis", "from_pool"]},
+   "sale_count": {"title": "Counted sales", "about": "Sales a day somebody inferred from listings that disappeared.", "name": "base", "value": "from_5", "show": ["base", "from_1", "from_5", "from_20", "read", "source"]}}},
   {"name": "Items", "tables": {
    "item_base": {"title": "Item bases", "name": "name", "sub": "class_name", "value": "level", "lines": "base_line.text", "show": ["name", "class_name", "level", "strength", "dexterity", "intelligence", "obtainable"]},
    "unique_item": {"title": "Uniques", "name": "name", "sub": "base", "value": "level", "lines": "unique_line.text", "show": ["name", "slot", "base", "level", "change", "obtainable"]},
@@ -107,7 +116,7 @@
    "old_id": {"title": "Renamed ids", "name": "old_id", "sub": "claim", "value": "row_id"},
    "save": {"title": "Saved files", "name": "id", "sub": "kind", "value": "rows", "newest": "read_at"}}}
  ],
- "hidden": ["built_from", "filled_from", "lost", "run", "run_step", "run_number"],
+ "hidden": ["craft_place_omen", "craft_place_line", "craft_lead", "craft_class", "craft_material_fits", "craft_opener", "craft_borrow", "built_from", "filled_from", "lost", "run", "run_step", "run_number"],
  "same": [
   ["unique_item.name", "price.name"], ["unique_item.name", "meta_count.name"], ["unique_item.base", "item_base.name"],
   ["gem.name", "meta_count.name"], ["gem.name", "price.name"], ["gem.name", "pob_delta.name"],

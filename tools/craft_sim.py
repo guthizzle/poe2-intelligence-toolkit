@@ -3,9 +3,7 @@
 
   python tools/craft_sim.py build [--out <folder>]        write it for this copy: crafting/sim/ in the private folder
   python tools/craft_sim.py check [file ...]              do the walkthroughs name real bases, materials and steps, and does each
-        essence give what its step says? Without a file: the shipped examples and crafting/guides.json in the private folder
-  python tools/craft_sim.py recipes                       walkthroughs for every craft in crafting/steps.json that follows the usual
-        weapon recipe, into crafting/guides.json; tools/craft_doc.py build does this too. Other recipes are written by hand there
+        essence give what its step says? Without a file: the shipped examples
   python tools/craft_sim.py rules                         app/rules.js from the crafting tables (schema/craft.sql), after a change there
 
 The simulator (projects/craft-planner/app/sim.js) holds the rules and no data. The data is written to the private folder, because the
@@ -218,91 +216,6 @@ def check(files: list[Path]) -> list[str]:
     return [p for f in files if f.exists() for key, g in json.loads(f.read_text(encoding="utf-8")).items() for p in problems(key, g)]
 
 
-DAMAGE = {"any": [{"side": "prefix", "is": t} for t in ("#% increased physical damage", "adds # to # physical damage", "#% increased physical damage / +# to accuracy rating",
-                                                        "adds # to # fire damage", "adds # to # cold damage", "adds # to # lightning damage")]
-          + [{"side": "prefix", "has": "% increased physical damage / "}]}
-JUNK = {"side": "prefix", "not": DAMAGE}
-
-
-def weak(craft: dict) -> dict | None:
-    """The bone's lines that the craft marks and replaces before the last prefix, from its own `redo`: { physical, flat, elemental }, the least that is kept:
-    increased physical damage, and both numbers together for added physical and for added elemental damage. None when the craft doesn't say."""
-    least = craft.get("redo")
-    return least and {"made": "abyss", "not": {"any": [{"has": "% increased physical damage", "min": least["physical"]}, {"is": "adds # to # physical damage", "sum": least["flat"]},
-                                                        *({"is": f"adds # to # {kind} damage", "sum": least["elemental"]} for kind in ("fire", "cold", "lightning"))]}}
-
-
-def line_of(text: str) -> dict:
-    """What a trade search asks for, as the walkthrough's own condition: the text with # for its numbers, and the least they add up to."""
-    return {"is": re.sub(r"\d+(?:\.\d+)?", "#", text), "sum": sum(float(x) for x in re.findall(r"\d+(?:\.\d+)?", text))}
-
-
-def weapon(craft: dict) -> dict | None:
-    """The recipe most weapon crafts share, as a walkthrough: magic start with +levels, Greater Essence of Haste, a full suffix side, a
-    bone, the last prefix. None when the craft is another recipe."""
-    use = {m["name"]: m for m in craft.get("materials", [])}
-    search = (craft.get("buy") or [{}])[0].get("search") or {}
-    levels = next((m for m in search.get("mod") or [] if re.fullmatch(r"\+\d to Level of all \w+ Skills", m)), "")
-    base = craft_rules.bases().get(search.get("item", ""))
-    if not (base and levels and search.get("rarity") == "magic" and search.get("any") and {"Greater Essence of Haste", "Omen of Dextral Exaltation", "Preserved Jawbone"} <= set(use)):
-        return None
-    plus, lord = line_of(levels), next((o for o in craft_rules.LORDS if o in use), "")
-    skills = {"is": plus["is"], "min": plus["sum"]}
-    rune = next((n for n in use if n.endswith(" Rune")), "")
-    echoes, two = "Omen of Abyssal Echoes" in use, base["item_class"] not in {"Spear", "Dagger", "Claw", "Flail", "One Hand Axe", "One Hand Mace", "One Hand Sword"}
-    least = re.search(r"show(?: now)? ([\d,]+) or more", " ".join(craft["steps"]))
-    speed = craft_rules.adds("Greater Essence of Haste", base["mod_pool"])[0]
-    finish, bad, mark = "runes" if rune else "done", weak(craft), {"line": {"made": "mark"}}
-    steps = [
-        {"id": "haste", "title": "Add attack speed", "use": "Greater Essence of Haste", "gives": speed, "when": {"rarity": "magic"}, "why": "The item turns rare and keeps both lines.",
-         "check": "It is a magic item without attack speed.", "next": [{"go": "suffix"}]},
-        {"id": "suffix", "title": "Fill the third suffix", "use": "Greater Exalted Orb", "omens": ["Omen of Dextral Exaltation"], "when": {"all": [{"rarity": "rare"}, {"open": "suffix"}]},
-         "why": "It doesn’t matter which line it is. With the suffixes full, everything after this lands as a prefix.", "next": [{"if": {"open": "suffix"}, "say": "A suffix is still open.", "go": "again"}, {"go": "bone"}]},
-        {"id": "bone", "title": "Add the bone", "use": "Preserved Jawbone", "omens": [o for o in (lord, "Omen of Abyssal Echoes" if echoes else "") if o],
-         "when": {"all": [{"rarity": "rare"}, {"full": "suffix"}, {"open": "prefix"}, {"not": {"made": "abyss"}}]}, "check": "All three suffixes are full, so it can only land as a prefix.",
-         "why": "You choose one of three lines in the next step." + (" This lord has so few prefixes here that the one you want is among the three." if lord else ""), "next": [{"go": "reveal"}]},
-        {"id": "reveal", "title": "Reveal it at the Well of Souls", "use": "Reveal", "when": {"hidden": True}, "take": "damage", **({"gain": 90} if echoes else {}),
-         "check": "Take the option that adds the most damage." + (" If none adds much, use the omen’s one reroll." if echoes else ""), "next": [{"if": mark, "say": "The marks can be reforged.", "go": "repair"}, {"if": {"line": bad}, "say": "It is a weak line.", "go": "redo"}, {"say": "It is good enough.", "go": "last"}] if bad else [{"go": "last"}]},
-        {"id": "last", "title": "Fill the last prefix", "use": "Greater Exalted Orb", "when": {"all": [{"full": "suffix"}, {"open": "prefix"}, {"made": "abyss", "hidden": False}]},
-         "why": "Only a prefix is open, so you need no omen.", "next": [{"if": {"last": DAMAGE}, "say": "It adds damage.", "go": finish}, {"say": "It adds no damage.", "go": "repair"}]},
-        {"id": "repair", "title": "Swap the prefix that adds no damage", "use": "Sanguine Iron", "mark": JUNK,
-         "when": {"all": [{"full": "prefix"}, {"full": "suffix"}, {"line": JUNK}, {"not": {"locked": True}}]}, "check": "Mark only that one prefix, then reforge once.",
-         "why": "The new line is locked for good, so nothing else can follow it.", "next": [{"go": finish}]}]
-    if bad:
-        last, repair = steps[4], steps[5]
-        last["first"] = {"if": {"all": [{"line": bad}, {"not": mark}, {"not": {"locked": True}}, {"open": "prefix"}]}, "go": "redo", "not": "Good enough: exalt this one."}
-        last["next"].insert(0, {"if": mark, "say": "The mark can be reforged.", "go": "repair"})
-        repair |= {"title": "Mark what is weak, then reforge", "more": {"if": mark, "mark": bad}, "check": "Mark only what is named here, then reforge once, at the very end.",
-                   "why": "The new lines are locked for good, and nothing on the item can be marked after that."}
-        steps.insert(4, {"id": "redo", "title": "Redo the weak line from the bone", "use": "Sanguine Iron", "hold": True, "mark": bad, "past": "last",
-                         "when": {"all": [{"rarity": "rare"}, {"full": "suffix"}, {"open": "prefix"}, {"line": bad}, {"not": mark}, {"not": {"locked": True}}]},
-                         "check": "Don’t exalt or reforge it. The mark makes room for a second bone, and step 3 is next.",
-                         "why": "The line that the second bone brings is better on average than one from an exalt.",
-                         "next": [{"go": "bone"}], "leave": [{"say": "Exalt instead", "go": "last"}]})
-    if rune:
-        n = 2 if two else 1
-        steps.append({"id": "runes", "title": "Sockets and runes", "use": rune, "count": n, "also": {"Artificer's Orb": n}, **({"skip": {"not": {"damage": int(least[1].replace(",", ""))}}} if least else {}),
-                      "when": {"all": [{"full": "prefix"}, {"full": "suffix"}, {"any": [{"not": {"line": JUNK}}, {"locked": True}]}]},
-                      "check": (f"Only when it shows {least[1]} or more damage. " if least else "") + "Skip quality: the trade site already counts it.", "next": [{"go": "done"}]})
-    return {"base": search["item"], "ilvl": 81, "made_by": "recipes", "goal": f"{levels}, attack speed and three damage lines",
-            "start": {"rarity": "magic", "mods": [skills, {"any": [line_of(x) for x in search["any"]]}]}, "steps": steps}
-
-
-def recipes() -> list[str]:
-    """Walkthroughs for every craft on the owner's list that follows the usual weapon recipe. One written by hand is left alone."""
-    listed, mine = paths.private("crafting", "steps.json"), paths.private("crafting", "guides.json")
-    if not listed.exists():
-        return []
-    have = json.loads(mine.read_text(encoding="utf-8")) if mine.exists() else {}
-    made = {c["id"]: g for c in json.loads(listed.read_text(encoding="utf-8"))["crafts"] if c["status"] != "old" and (c["id"] not in have or have[c["id"]].get("made_by") == "recipes") and (g := weapon(c))}
-    bad = [p for k, g in made.items() for p in problems(k, g)]
-    if bad:
-        raise SystemExit("\n".join(bad))
-    if have | made != have:
-        mine.write_text(json.dumps(have | made, ensure_ascii=False, indent=1), encoding="utf-8")
-    return list(made)
-
-
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -310,10 +223,8 @@ def main() -> int:
     b.add_argument("--out", type=Path)
     c = sub.add_parser("check")
     c.add_argument("files", nargs="*", type=Path)
-    sub.add_parser("recipes")
     sub.add_parser("rules")
     a = p.parse_args()
-    mine = paths.private("crafting", "guides.json")
     if a.cmd == "build":
         build(a.out or paths.private("crafting", "sim"))
         return 0
@@ -321,12 +232,9 @@ def main() -> int:
         RULES.write_text(rules(), encoding="utf-8", newline="\n")
         print(f"the crafting tables are in {RULES.relative_to(ROOT)}")
         return 0
-    if a.cmd == "check":
-        bad = check(a.files or [EXAMPLES, mine])
-        print("\n".join(bad) or "every walkthrough can be played")
-        return int(bool(bad))
-    print(f"walkthroughs for {len(recipes())} weapon crafts are in {mine}")
-    return 0
+    bad = check(a.files or [EXAMPLES])
+    print("\n".join(bad) or "every walkthrough can be played")
+    return int(bool(bad))
 
 
 if __name__ == "__main__":
