@@ -6,6 +6,7 @@ It starts from a build's own tree, or from nothing, and spends a point budget on
               (`tree_rough.py`), PoB judges the best few, and the winner is measured anew until nothing better comes out
   bites       give back the weakest 3 to 12 points and grow again, PoB judging every step
   clusters    buy a whole cluster, or two that may pay together, with the way there, and pay with the weakest branches
+  tidy        at the end, small passives that lead to no notable give way to whole clusters, unless that costs more than next to nothing
 
 It ends when none of the three helps or the time is up. A change stays only when PoB scores it better. PoB measures on every core.
 
@@ -66,6 +67,9 @@ LESSONS = 1             # how often one look tries again with what PoB said abou
 BIG_STEP = 3.0          # points of score
 ONLY_ATTRIBUTES = re.compile(r"[+-]?\d+%?(?: (?:increased|reduced))? (?:to )?(?:any Attribute|all Attributes|Strength|Dexterity|Intelligence|Attributes)(?: and (?:Strength|Dexterity|Intelligence))?", re.I)
 PACK = 16               # passives expected to do nothing that PoB is asked about at once
+LOOSE = 0.3            # points of score a small passive that leads to no notable has to be worth more than a whole cluster in its place
+TIDY = 6.0             # most seconds for swapping such passives for whole clusters, once a tree is found
+LIKELY = 120           # purchases measured a round then
 IDLE = 0.02            # points of score below which a passive at the end of a branch does nothing
 LOOK = 1.0             # seconds that whole trees are compared in one wide look
 SOON = 8.0             # seconds below which no look around fits
@@ -78,6 +82,7 @@ FROM_MANA = re.compile(r"damage is taken from mana before life", re.I)
 WITHIN = re.compile(r"on targets within 2 metres", re.I)
 STRONGER = re.compile(r"\d+% (increased|reduced|more|less)")
 SUMMONED = {"companion", "minion", "totem", "banner", "warcry", "offering", "herald"}   # there only when a gem or an item brings it
+MARKED = re.compile(r"enemies you mark|marked enem|your mark skills|\bmark skills have|consuming a mark|of marks\b", re.I)
 NO_DOT = re.compile(r"you deal no damage over time", re.I)
 NO_MANA = re.compile(r"you have no mana", re.I)
 KNOCKS = re.compile(r"chance to knock (?:back|enemies back)|^knocks back", re.I)
@@ -386,6 +391,11 @@ class Search:
     def _mirages(self, allow: list[str]) -> dict[int, str]:
         """Passives that look better in PoB than they play in this build: why they aren't taken."""
         melee, burns = "Melee" in self.w.info["context"]["skill_types"], self.base["dot_dps"] > 0.5 * self.base["dps"]
+        import build_check
+        text = "\n".join([line for line in build_check.supplies(self.w.view).split("\n") if not STRONGER.search(line)]
+                         + [line for n in self.w.view["nodes"] for line in n["stats"] or [] if "Grants Skill" in line])
+        no_mark = not re.search(r"\bmarks?\b", text, re.I)
+        many = self.aims.own_goal and bool(re.search(r"\barea\b", self.aims.said["goal"]))
         out = {}
         for i in self.graph:
             text = "\n".join([str(tp.view(self.nodes[i]).get("name", "")), *tp.stats(self.nodes[i])])
@@ -395,6 +405,8 @@ class Search:
                 out[i] = "PoB counts mana as life, and the skills spend it"
             elif NO_MANA.search(text):
                 out[i] = "every skill would then cost life, and PoB only shows the main skill's"
+            elif (no_mark or many) and all(MARKED.search(x) or GIVES.match(x.strip()) for x in tp.stats(self.nodes[i]) or [""]):
+                out[i] = "no skill of this build marks an enemy" if no_mark else "a mark is on one enemy, and this goal is about clearing many"
             elif burns and NO_DOT.search(text):
                 out[i] = "most of this build's damage is damage over time"
             elif self.w.reach_m > CLOSE and WITHIN.search(text):
@@ -974,6 +986,62 @@ class Search:
                 break
         return out
 
+    def loose_smalls(self, tree: set[int]) -> set[int]:
+        """The small passives of clusters this tree has no notable, keystone or jewel socket of, except those that are the way to
+        something else. What has to stay doesn't count."""
+        out = set()
+        for group in tp.pieces(self.graph, tree - self.travel_kind - {self.start}):
+            if all(tp.kind(self.nodes[i]) == "small" for i in group):
+                out |= {i for i in group - self.keep if not (self.branch(tree, i) - self.travel_kind - group or self.branch(tree, i) & self.keep)}
+        return out
+
+    def look_tidy(self, best: set[int], end: float) -> list[set[int]]:
+        """Trees with whole clusters for the points of the small passives that lead to no notable, up to three clusters one after another."""
+        loose = self.loose_smalls(best)
+        bare = self.prune(best - loose) if loose else best
+        if not loose or not self._whole(bare):
+            return []
+        cheap = sorted((i for i in bare - self.keep - self.travel_kind if not self.branch(bare, i) & self.keep), key=lambda i: (self._guess(i), i))
+        beam, found = [(bare, set())], []
+        for _ in range(3):
+            offers = []
+            for tree, held in beam:
+                room = self.points - len(tree)
+                for sets in self.cluster_sets(tree, min(CLUSTER_REACH, room + 6)):   # more points than there are: its weakest pay for them
+                    offers += [(sum(map(self._guess, new)) / len(new), tree, held | new) for new in sets]
+            got: dict[frozenset, set[int]] = {}
+            for _, tree, new in sorted(offers, key=lambda x: (-x[0], sorted(x[2])))[:LIKELY]:   # PoB measures the likeliest
+                if (t := self._pay(tree, new, cheap)) is not None:
+                    got.setdefault(frozenset(t), new)
+            if not got or time.time() > end:
+                break
+            trees = [set(t) for t in got]
+            ranked = sorted(zip(self.scores(trees), trees, got.values()), key=lambda x: (-x[0], sorted(x[1])))
+            beam = [(t, held) for _, t, held in ranked[:BEAM]]
+            found += beam[:3]
+        out = []
+        for tree, _ in found:                 # points left over go where they give most
+            if time.time() > end:
+                break
+            out.append(self.grow(tree) if len(tree) < self.points else tree)
+        return out
+
+    def tidy(self, best: set[int], seconds: float) -> set[int]:
+        """The tree with whole clusters in place of small passives that lead nowhere, where that costs next to nothing or gives more."""
+        worth = lambda t: self._scored(t) - LOOSE * len(self.loose_smalls(t))  # noqa: E731
+        kept, self.end = self.end, time.time() + seconds
+        try:
+            while time.time() < self.end:
+                found = [t for t in self.look_tidy(best, self.end) if self._whole(t)]
+                top = max(found, key=worth, default=best)
+                if worth(top) <= worth(best) + 0.05:
+                    break
+                self.say(f"whole clusters for {len(self.loose_smalls(best))} loose small passives: {self._scored(best):+.1f} to {self._scored(top):+.1f}")
+                best = top
+        finally:
+            self.end = kept
+        return best
+
     def prune(self, tree: set[int]) -> set[int]:
         """Travel that leads nowhere goes, and what is left takes the shortest route."""
         travel = {i for i in tree if (i in self.travel_kind or i in self.idle) and i not in self.keep}
@@ -1090,13 +1158,15 @@ class Search:
             top = self._scored(best)
             while bites():
                 pass
+        if seconds and self.loose_smalls(best):
+            best = self.tidy(best, min(TIDY, seconds / 4))
         spent = len(best)
         best = self.without_idle(best)
         metrics.count(idle_given_back=spent - len(best))
         top = self._scored(best)
         m = self.measure([best])[0]
         metrics.quality(score=round(top, 2), stopped_on_time=int(stopped == "time"))
-        return {"tree": best, "score": top, "m": m, "shortfall": self.shortfall(m, best), "checks": len(self.w.seen), "looks": rounds, "progress": progress, "stopped": stopped}
+        return {"tree": best, "loose": self.loose_smalls(best), "score": top, "m": m, "shortfall": self.shortfall(m, best), "checks": len(self.w.seen), "looks": rounds, "progress": progress, "stopped": stopped}
 
     def _scored(self, tree: set[int]) -> float:
         return self.scores([tree])[0]

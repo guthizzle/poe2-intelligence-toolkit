@@ -2,12 +2,13 @@
 """The owner's real damage on bosses, read off the screen while they play, beside what Path of Building says.
 
   python tools/boss_kills.py show [--days 30]         the fights: boss, seconds, damage a second while hitting and over the whole fight
-  python tools/boss_kills.py compare <fight> <build.xml> [--loadout "<name>"] [--skill "<main skill>"]
-                                                      PoB's damage on that boss for the character as it was then; saved beside the fight
+  python tools/boss_kills.py compare <fight> <build.xml> [--loadout "<name>"] [--skill "<main skill>"] [--as-played]
+                                                      PoB's damage on that boss. Only with --as-played, when the file is the character as it
+                                                      was then, does it count for `gap`: a planned stage has other gear
   python tools/boss_kills.py gap [--skill "<skill>"]  how far the game is from PoB by skill and patch, and whether enough fights agree to use it
 
 The game prints the damage dealt so far above a boss's life bar. tools/boss_reader.py reads that number and the bar four times a second in a fight
-(Windows, by itself while Firefox is open) and saves one row a fight, no pictures. Only the picture on the screen is looked at, never the
+(Windows, by itself) and saves one row a fight, no pictures. Only the picture on the screen is looked at, never the
 game's memory (decision 0011). Tables boss_fight and boss_prediction. Energy shield isn't in the game's number, so time with it up isn't counted.
 What map modifiers did to resistances isn't on the bar: `compare` says so. Stdlib only.
 """
@@ -22,6 +23,9 @@ from pathlib import Path
 import records
 
 ENOUGH, SPREAD = 5, 0.25              # fights before a gap is used, and how far the middle half may lie from the middle
+
+
+FITS = 0.1                            # how far the measured life may lie from the tables' (once or twice) before the damage read isn't trusted
 
 
 # ---------------------------------------------------------------- beside Path of Building
@@ -98,13 +102,19 @@ def cmd_compare(a) -> int:
     dps, skill = predicted(a.build, a.loadout, a.skill, boss, level)
     if dps <= 0:
         sys.exit("PoB gives this loadout no damage: name the skill with --skill.")
-    records.add("boss-predictions", {"id": f"BP-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}", "at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}", "fight": a.fight,
-                                     "build": a.build.stem, "loadout": a.loadout or "", "skill": skill, "real_dps": real, "pob_dps": round(dps),
-                                     "game_version": fight["game_version"]})
+    whole = boss["times"] is not None and min(abs(boss["times"] / k - 1) for k in (1, 2)) <= FITS
+    if a.as_played and whole:
+        records.add("boss-predictions", {"id": f"BP-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}", "at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}", "fight": a.fight,
+                                         "build": a.build.stem, "loadout": a.loadout or "", "skill": skill, "real_dps": real, "pob_dps": round(dps),
+                                         "game_version": fight["game_version"]})
     print(f"{boss['name']} at level {level}, resistances {'/'.join(str(v) for v in boss['resist'].values())} (fire/cold/lightning/chaos).")
     if boss["times"]:
         print(f"Its measured life is {boss['times']:.2f} times the {boss['life']:,} of the game's tables"
-              + (": a Powerful boss or modifiers for more life." if boss["times"] > 1.1 else "."))
+              + ("." if boss["times"] <= 1 + FITS else ": a Powerful boss or modifiers for more life."))
+    if not whole:
+        print("UNSURE: that life fits neither once nor twice the tables', so part of the damage may have gone unread. Not counted.")
+    elif not a.as_played:
+        print("Not counted for `gap`: a planned stage unless you say --as-played.")
     print(f"{skill}: {real:,} a second in the game while hitting, {dps:,.0f} in PoB: {real / dps:.0%}.")
     print("Not known: what the map's modifiers did to its resistances, and whether the build file is the character as it was then.")
     return 0
@@ -131,6 +141,7 @@ def main() -> int:
     c.add_argument("build", type=Path)
     c.add_argument("--loadout")
     c.add_argument("--skill")
+    c.add_argument("--as-played", action="store_true", help="the build file is the character as it was in this fight")
     c.set_defaults(run=cmd_compare)
     g = sub.add_parser("gap")
     g.add_argument("--skill", default="")
