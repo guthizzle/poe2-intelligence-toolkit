@@ -15,7 +15,7 @@ rules and odds of the app's simulator. A craft without a walkthrough can't be pl
 
 What a sale brings, as a share of the price in a craft's table: learned from the owner's items that sold, or stood unsold for a day, against what the table said before
 that. Each base has its own share, pulled towards the share of all bases, and that one towards 0.675: few cases move it little. "sold" behind a craft: three or more
-of these items are of its base. "asks": fewer, so its profit is a gamble whatever it says.
+of these items are of its base. "asks": fewer, so its profit is unproven whatever it says.
 
 Can't: say whether the odds were right (nobody records the tries that failed: craft_batches.py), count gold, or know how many buyers there are (craft_profit.py pace).
 A start costs what the list allows at most. Stdlib only, and Node.
@@ -270,9 +270,9 @@ def claims_sale(proof: str) -> bool:
 
 
 def backed(craft: dict, note_: str = "") -> bool:
-    """Whether its text claims sales or calls it a gamble."""
+    """Whether its text claims sales or calls it unproven. "Gamble" is for the game's own gambling, such as identifying rares."""
     return bool(re.search(r"\bsold\b", craft.get("proof") or "")) and not re.search(r"^(asks only|nobody|no sale)", craft.get("proof") or "", re.I) \
-        or "gamble" in " ".join([note_, craft.get("summary") or "", *map(str, craft.get("notes") or [])]).lower()
+        or "unproven" in " ".join([note_, craft.get("summary") or "", *map(str, craft.get("notes") or [])]).lower()
 
 
 def mistakes(plan: dict) -> tuple[list[str], list[str]]:
@@ -292,7 +292,7 @@ def mistakes(plan: dict) -> tuple[list[str], list[str]]:
             if base and any(f.startswith("pdps=") for f in s.get("filter", [])) and any("Physical" not in k and v for k, v in hits().get(base["name"], {}).items()):
                 unsure.append(f"{c['id']}, {r.get('id')}: a {base['name']} has elemental damage of its own, which pdps leaves out")
         if c["id"] in notes and not backed(c, notes[c["id"]]):
-            unsure.append(f"{c['id']}: its price rests on asks and nothing calls it a gamble")
+            unsure.append(f"{c['id']}: its price rests on asks and nothing calls it unproven")
     return wrong, unsure
 
 
@@ -326,7 +326,7 @@ def cmd_routes(a) -> None:
     if a.json:
         print(json.dumps(fine))
         return
-    for title, some in (("Backed by the owner's own sales", True), ("Gambles: the price rests on asks", False)):
+    for title, some in (("Backed by the owner's own sales", True), ("Unproven: the price rests on asks", False)):
         print(f"{title}\n  {'craft':15} {'base':22} {'profit':>7} {'+-':>4} {'old':>6} {'loses':>5} {'start':>6} {'pays to':>7} {'orbs':>5}  sale brings")
         for x in sorted((x for x in fine if x["sold"] == some), key=lambda x: -x["net"]):
             s = said[x["id"]]["sale"]

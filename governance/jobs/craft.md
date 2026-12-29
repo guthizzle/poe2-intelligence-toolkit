@@ -25,7 +25,7 @@
 - Pick the method and its way out of a miss first: `crafting/crafting-methods`.
 - Prices come from the newest saved row, and the answer says when it was taken. Never type a price into a craft file: name
   the price row. Rules for prices: `governance/jobs/price.md`.
-- Start with `craft_search.py routes`, then `better` for the craft you pick. Call its gambles that. A start's price is the list's "most"; "pays to" only breaks even (decision 0043).
+- Start with `craft_search.py routes`, then `better` for the craft you pick. Say which are unproven. A start's price is the list's "most"; "pays to" only breaks even (decision 0043).
 - Every other craft tool takes every result to sell at 0.675 of its ask, a judgement: say so with its profit, and the break-even share (`ev`).
 - Give the cost of a try, the chance, the expected profit and the chance of going broke together.
 - Count gold (`crafting/gold-costs`), as no tool does: a batch's total goes in its steps before the first purchase. Prefer few bought items (owner, 2026-12-24).
