@@ -121,10 +121,15 @@ class RealBuilds(unittest.TestCase):
 
     @unittest.skipUnless(pob_headless.LUAJIT.exists(), "Path of Building is not set up on this machine")
     def test_live_numbers_of_frenzy_spiral(self):
-        """The figures the approved Phase 1 plan (E1) names, worked out by PoB, each at its loadout's own level."""
-        for title, level, dps in (("High investment (lvl 96)", 96, 21971945), ("Acts 5-6 (lvl 62)", 62, 148928)):
+        """The same figures as asking PoB for each loadout directly, each at its loadout's own level. Typed numbers would go stale with the owner's next edit."""
+        file = next(f.path for f in self.files if f.name == "Frenzy Spiral Deadeye")
+        for title, level in (("High investment (lvl 96)", 96), ("Acts 5-6 (lvl 62)", 62)):
+            with pob_headless.Pob() as pob:
+                pob.load(file)
+                want = pob.loadout(title)["base"]
             d = self.ask("Frenzy Spiral Deadeye", loadout=title, numbers_from="live")["data"]
-            self.assertEqual((d["level"], round(d["numbers"]["full_dps"])), (level, dps))
+            self.assertEqual((d["level"], round(d["numbers"]["full_dps"])), (level, round(want["dps"])))
+            self.assertGreater(want["dps"], 100_000)
 
     def test_names_people_use(self):
         for asked, name in (("lich-mana-stacker", "Mana Stacking Lich"), ("frenzy-spiral-deadeye", "Frenzy Spiral Deadeye"),
