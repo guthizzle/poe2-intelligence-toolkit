@@ -338,11 +338,46 @@ class HeldSkills(unittest.TestCase):
         self.assertAlmostEqual(cost[50] / cost[0], 1.5, delta=0.03)
 
 
+    def test_a_reason_that_keeps_two_faults_says_so(self):
+        found = bc.Findings()
+        found.add("item", "fail", "Endgame", "a Chronomancy modifier on boots", "made up", "Boots")
+        found.add("rarity", "fail", "Endgame", "low", "made up")
+        bc.excuse(found, reasons := {"item:boots": "the rune gives it", "rarity": "soon"})
+        self.assertEqual(len(found), 2, "one fault, one reason")
+        found = bc.Findings(found[:1])
+        found.add("item", "fail", "Endgame", "7 modifiers", "made up", "Boots")
+        bc.excuse(found, reasons)
+        warned = found[-1]
+        self.assertEqual((warned["id"], warned["level"]), ("kept-several:item-boots@endgame", "warn"))
+        self.assertIn("(2) 7 modifiers", warned["what"])
+        self.assertEqual(bc.excuse(bc.Findings(found[:1]), {**reasons, "kept-several:item-boots": "both looked at"}), ["rarity"])
+
+
+class OwnMain(unittest.TestCase):
+    def test_a_loadout_is_judged_on_the_skill_it_counts(self):
+        class Fake:
+            def __init__(self, *sources, triggered=()):
+                self.sources, self.triggered = sources, triggered
+            def view(self):
+                return {"sources": [{"name": n, "dps": d} for n, d in self.sources]}
+            def costs(self):
+                return [{"name": n, "triggered": n in self.triggered} for n in ("Spark", "Comet", "Living Bomb")]
+            def show(self, name):
+                return {"base": {"dps": 5}, "context": {"main_skill": name}}
+        info = {"base": {"dps": 5}, "context": {"main_skill": "Spark"}, "level_from": "title"}
+        got, was = bc.own_main(Fake(("Living Bomb", 1), ("Comet", 9)), info)
+        self.assertEqual((got["context"]["main_skill"], was, got["level_from"]), ("Comet", "Spark", "title"))
+        for name, pob in (("it is counted", Fake(("Comet", 9), ("Spark", 1))), ("nothing is", Fake()), ("the damage is triggered", Fake(("Living Bomb", 9), triggered=("Living Bomb",)))):
+            with self.subTest(name):
+                self.assertEqual(bc.own_main(pob, info), (info, ""))
+
+
 class WhoDealsTheDamage(unittest.TestCase):
     def test_a_curse_in_front_does_not_hide_the_shocking_skill(self):
         curse = '<Skill enabled="true" mainActiveSkill="1" slot=""><Gem nameSpec="Elemental Weakness" level="10" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1"/></Skill>'
         text = GOOD.replace('<SkillSet id="2" title="Endgame (lvl 90)">', '<SkillSet id="2" title="Endgame (lvl 90)">' + curse)
         text = text.replace('<Input name="enemyLightningResist" number="35"/>', '<Input name="conditionEnemyShocked" boolean="true"/>')
+        text = text.replace('activeSpec="1"', 'activeSpec="2"')   # the loadout the main skill was chosen in
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "curse first.xml"
             path.write_text(text, encoding="utf-8")

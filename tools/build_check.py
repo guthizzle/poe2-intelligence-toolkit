@@ -86,7 +86,8 @@ A fail can be kept on purpose. Put the reason in "<full file name>.reasons.json"
   {"chaos-resistance@endgame-lvl-96": "why this is fine", "idle-passive:4313": "for every loadout"}
 The key is the finding's id, or the part before "@" to cover every loadout. An id names the check and
 its subject, never a number that moves, so it stays the same between runs. The build passes when every
-fail is fixed or excused.
+fail is fixed or excused. Two faults of one item share an id: a reason that keeps several gets a warning that lists them (kept-several).
+A file with several loadouts remembers one main skill for all. Where a loadout doesn't count that one, it is judged on its own (--all says so).
 
 Needs PoB: python tools/pob_headless.py setup. About 10 seconds a loadout.
 Exit code: 0 passes, 1 has unexcused fails, 2 could not be checked.
@@ -232,6 +233,7 @@ class Findings(list):
             taken = [f for f in self if f["id"] == ident]
             if taken:  # two facts about one subject share its id, and the worst of them sets the level
                 f = taken[0]
+                f["faults"] = [*f.get("faults", [f["what"]]), what]
                 f["what"] += f"; {what}"
                 f["level"] = min(f["level"], level, key=("fail", "warn", "info").index)
                 f.update(more)
@@ -1272,6 +1274,15 @@ def excuse(findings: list[dict], why: dict[str, str]) -> list[str]:
             f["reason"] = why[key]
             used.add(key)
     sources.weigh(findings)
+    # One reason is one id, and an id can hold several faults (two of one item): name them all, so that no reason written for the first hides the second.
+    for f in [f for f in findings if f["reason"] and f["level"] != "info" and len(f.get("faults", ())) > 1]:
+        ident, _, where = f["id"].partition("@")
+        mine = f"kept-several:{ident.replace(':', '-')}" + (f"@{where}" if where else "")
+        findings.append({"id": mine, "loadout": f["loadout"], "level": "warn", "evidence": "the reasons file", "reason": None,
+                         "what": f"one reason keeps {len(f['faults'])} faults of {ident}. Does it hold for each? " + " ".join(f"({i}) {x}" for i, x in enumerate(f["faults"], 1))})
+        for key in {mine, mine.split("@")[0]} & set(why):
+            findings[-1]["reason"] = why[key]
+            used.add(key)
     return sorted(set(why) - used)
 
 
@@ -1308,6 +1319,20 @@ def check_planner(path: Path) -> dict:
     return finish(path, [], out, not_run)
 
 
+def own_main(pob: Pob, info: dict) -> tuple[dict, str]:
+    """(the loadout's numbers seen from its own main skill, the skill PoB stood on before or ""). A file remembers one main skill group by its number for
+    all its loadouts, so in another loadout that number can be a skill that isn't even counted there. Then the pressed skill that deals the most is it."""
+    counted = sorted(pob.view()["sources"], key=lambda s: -s["dps"] * (s.get("count") or 1))
+    was = info["context"]["main_skill"]
+    if not counted or was in {s["name"] for s in counted}:
+        return info, ""
+    top, casts = counted[0]["name"], pob.costs()
+    if top == was or not any(c["name"] == top and not c["triggered"] for c in casts) or info["context"].get("minion"):
+        return info, ""
+    seen = pob.show(top)
+    return {**info, "base": seen["base"], "context": seen["context"]}, was
+
+
 def check(path: str | Path, loadout: str | None = None, preset: str = "full-juice-city") -> dict:
     """{"build", "ok", "loadouts": measured rows, "findings", "unused_reasons", "not_run"}. Raises PobError or ValueError."""
     path = Path(path)
@@ -1319,7 +1344,10 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
     tree = tree_path.load_tree()
     boss = {**juice_boss.build_boss(juice_boss.PRESETS[preset], "expected"), "preset": preset}
 
-    specs = list(ET.parse(path).getroot().iter("Spec"))
+    root = ET.parse(path).getroot()
+    specs = list(root.iter("Spec"))
+    active = next((t.get("activeSpec") for t in root.iter("Tree")), None)
+    opens_at = specs[int(active) - 1].get("title") if active and active.isdigit() and 0 < int(active) <= len(specs) else None   # the loadout whose main skill was chosen
     claims = {s.get("title"): {int(x) for x in (s.get("nodes") or "").split(",") if x.strip().isdigit()} for s in specs}
 
     def after(level: float) -> list[set[int]]:
@@ -1333,6 +1361,10 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
             if name and (many or level_in(name)):
                 info = pob.loadout(name)
             found, title = Findings(), name or "the build"
+            if name and many and name != opens_at:
+                info, instead = own_main(pob, info)
+                if instead:
+                    found.add("main-skill", "info", title, f"judged on {info['context']['main_skill']}, its strongest skill in use: the file stands on {instead}, which this loadout doesn't count", "PoB result")
             row = loadout_checks(pob, title, info, boss, found, path)
             claimed = next(iter(claims.values())) if len(claims) == 1 else claims.get(name, set())
             tree_checks(pob, title, info, row.pop("_view"), found, tree, claimed, after(info["context"]["level"]))
