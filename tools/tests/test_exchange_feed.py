@@ -67,6 +67,10 @@ class Prices(unittest.TestCase):
                 feed.get_exchange_moves(1, 24, "farms", league="L")
             with mock.patch.object(feed, "get", side_effect=AssertionError("fetched")):
                 self.assertEqual(feed.get_exchange_prices(["Rune X"], fetch=False, league="L")["hours_read"], 6)
+                with mock.patch.object(feed.time, "time", return_value=now + 5 * 3600):   # five hours that nobody read yet
+                    self.assertEqual(feed.get_exchange_moves(1, 12, fetch=False, league="L")["until"], feed.stamp(now + 3 * 3600))
+                with mock.patch.object(feed.time, "time", return_value=now + 60 * 3600), self.assertRaises(feed.Unknown):
+                    feed.get_exchange_moves(1, 12, fetch=False, league="L")
         self.assertAlmostEqual(m["market"], 0.1)
         self.assertEqual((m["items"][0]["item"], m["items"][0]["change"], round(m["items"][0]["against_market"], 3)), ("Omen of Testing", 1, 0.818))
         self.assertEqual(next((g["traded_before"], g["traded"]) for g in m["groups"] if g["group"] == "omens"), (480, 960))

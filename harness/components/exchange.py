@@ -1,10 +1,12 @@
 """What currency and materials sold for on the Currency Exchange: tools/exchange_feed.py. Reads the hours already saved and fetches none."""
 from __future__ import annotations
 
+import time
+
 from harness.core import Answer, Problem, Tool, next_call, source, tracked_version, warn
 
 SHOWN = 25
-FETCH = "Not saved yet. `python tools/exchange_feed.py {}` reads the official feed, a second for each hour, and keeps it."
+FETCH = "`python tools/exchange_feed.py {}` reads the official feed, a second for each hour, and keeps it."
 
 
 def _source(at: str) -> list[dict]:
@@ -28,9 +30,10 @@ def get_exchange_moves(days: int = 1, hours: int = 6, group: str = "", least: in
     try:
         got = feed.get_exchange_moves(days, hours, group, least, fetch=False)
     except feed.Unknown as e:
-        raise Problem("not_found", f"{e}. {FETCH.format(f'moves --days {days} --hours {hours}')}") from None
-    many = len(got["items"])
-    return Answer(got | {"items": got["items"][:SHOWN]}, _source(got["until"]), [], {"reason": f"the {SHOWN} biggest of {many} moves are shown", "next": None} if many > SHOWN else None, cut="items")
+        raise Problem("not_found", f"{e}. Not saved yet. {FETCH.format(f'moves --days {days} --hours {hours}')}") from None
+    many, now = len(got["items"]), feed.stamp(int(time.time()) // feed.HOUR * feed.HOUR)
+    old = [warn("partial_data", f"The hours since {got['until']} aren't saved, so this ends there. {FETCH.format(f'moves --days {days} --hours {hours}')}")] if got["until"] < now else []
+    return Answer(got | {"items": got["items"][:SHOWN]}, _source(got["until"]), old, {"reason": f"the {SHOWN} biggest of {many} moves are shown", "next": None} if many > SHOWN else None, cut="items")
 
 
 def _number(text: str, default: int, most: int) -> dict:

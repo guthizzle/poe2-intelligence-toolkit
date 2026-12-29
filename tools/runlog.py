@@ -211,12 +211,22 @@ def parse(text: str) -> list[dict]:
 
 
 def script() -> tuple[str, bool]:
-    """(the running script's name, whether it belongs to the toolkit)."""
+    """(the running script's name, whether it belongs to the toolkit).
+
+    A test run counts as the toolkit's, also one that puts a tool's name in sys.argv, and so does what a command started."""
     given = sys.argv[0] if sys.argv else ""
     path = Path(given).resolve() if given not in ("", "-", "-c") else None
-    if path and any(path.is_relative_to(ROOT / d) for d in ("tools", "harness")):
-        return path.name, True
-    return (path.name if path else "typed in the shell"), False
+    main = main_file()
+    ours = any(p and any(p.is_relative_to(ROOT / d) for d in ("tools", "harness")) for p in (path, main))
+    tested = bool(main) and (main.name == "pytest" or main.name == "__main__.py" and main.parent.name in ("unittest", "pytest"))
+    called = path is not None and path != main and not path.exists() and given == path.name and (ROOT / "tools" / given).is_file()   # its main(), called with its name
+    return path.name if path else "typed in the shell", ours or tested or called or bool(os.environ.get("POE2_RUN"))
+
+
+def main_file() -> Path | None:
+    """The file Python was started with, whatever sys.argv says now."""
+    file = getattr(sys.modules.get("__main__"), "__file__", None)
+    return Path(file).resolve() if file else None
 
 
 def began() -> dict:
