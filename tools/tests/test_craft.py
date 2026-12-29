@@ -138,7 +138,22 @@ class Market(unittest.TestCase):
         self.assertEqual(self.starts("Oak Stick", [("Ash Stick", 2), ("Ash Stick", 5)], most={"prefix": 2, "suffix": 2}), [], "a base with fewer places is a market of its own")
 
 
+class Pace(unittest.TestCase):
+    def test_only_own_sales_say_how_fast_a_thing_sells(self):
+        sale = lambda base, day, div=20: {"base": base, "div": div, "time": datetime(2026, 1, day)}  # noqa: E731
+        staff = [sale("Oak Stick", 1 + n) for n in range(5)]
+        self.assertEqual(market.pace(staff, "Oak Stick")[:2], (1.25, "sales"))
+        self.assertEqual(market.pace(staff, "Ash Stick")[:2], (1.25, "sales"), "its slot sells, so it does too")
+        self.assertEqual(market.pace(staff[:4], "Oak Stick")[1], "assumed")
+        self.assertEqual(market.pace([sale("Oak Stick", 1 + n, 2) for n in range(5)], "Oak Stick")[1], "assumed", "cheap sales say nothing about dear ones")
+
+
 class Aim(unittest.TestCase):
+    def test_a_line_of_two_numbers_counts_by_their_average(self):
+        pool = [{"id": f"L{n}", "src": "roll", "side": "prefix", "text": t} for n, t in enumerate(("Adds 1 to (4-6) Lightning damage", "Adds (1-3) to (48-59) Lightning damage"))]
+        found = route_finder.aimed(pool, ["Adds 1 to 48 Lightning damage"], {"effect": {}})
+        self.assertEqual(list(found["classes"]), ["L1/roll"], "the first number alone would let the weakest in")
+
     def test_an_aim_is_met_by_all_it_must_have_and_enough_of_the_rest(self):
         aim = route_finder.Aim(["+2 to Level of all Projectile Skills"], ["a", "b", "c"], 2)
         shown = lambda *codes: {"ready": True, "lines": [["", "prefix", "roll", False, c] for c in codes]}  # noqa: E731
@@ -199,6 +214,15 @@ class Saved(unittest.TestCase):
         self.assertEqual((every, small, omens, to, basis), (1, 0, ["Omen of Dextral Coronation"], [[2, 0.9], [None, 0.1]], 1))
         self.assertIn("Use Regal Orb with Omen of Dextral Coronation", steps[1])
         self.assertIn("unproven", head)
+
+    def test_a_withdrawn_run_is_gone_and_no_older_one_takes_its_place(self):
+        run = {"craft": "stick", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0, "profit_day": 5.0, "brings": 7.0, "proof": "market"}
+        code = ("import sys, json, types; sys.path.insert(0, sys.argv[1]); import craft; run = json.loads(sys.argv[2]); craft.to_app = lambda: None; "
+                "craft.save([run | {'id': f'stick@{n}', 'at': f'2099-01-0{n}T00:00:00Z'} for n in (1, 2)]); craft.cmd_withdraw(types.SimpleNamespace(run='stick@2', why='wrong rule')); print(len(craft.best()))")
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip().splitlines()[-1], "0")
 
     def test_the_id_of_a_craft_never_holds_a_roll(self):
         ids = {craft.craft_id("Oak Stick", {"rarity": "magic", "lines": [{"text": t}, {"text": "+4 to Level of all Melee Skills"}]}) for t in ("12% increased Physical Damage", "15% increased Physical Damage")}

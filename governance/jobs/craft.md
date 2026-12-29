@@ -17,6 +17,11 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
    **You know the finished item** (what the best players wear, a dear listing)? Name it: `find "<base>" --want "<line it must have>" --any "<line>" --any
    "<line>" --least 2`. Each number is the least that will do. It then follows long loops (a reveal cleared and repeated fifty times) that a plain search
    gives up on. Name only what a buyer pays for: every line more makes it rarer. A miss counts for what the second cheapest listing like it asks.
+   For +4 on a weapon or staff want the line itself (`--want "+4 to Level of all Melee Skills"`). On an amulet +4 is `--want "+3 to Level of all Spell Skills"
+   --want "+20% to Maximum Quality"`: the catalysts lift it, and the price counts them. A start you have in mind instead of what is listed: `--start "<line>;
+   <line> (locked)" --start-cost <div>`.
+   **Fracture it or not?** `python tools/craft.py fracture <copied item> [--want ...]` (3 to 4 minutes): which ways to lock a line work on it, the odds of each line, what it is
+   worth with each one locked, and whether that beats leaving it.
 3. `python tools/craft.py show <craft id>`: what to buy, each point the item can be at, what to do there, and what every number rests on.
 4. At every real result: `python tools/craft.py next <copied item>`. It says go on, change course or sell, from the item as it really is.
 5. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares.
@@ -25,9 +30,9 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 
 | Tool | For | Can't |
 |---|---|---|
-| `python tools/craft.py` | All of the above | A half-finished start is one saved listing's kind: look whether it is still on sale. The odds of lines that only a rune opens (+2 projectile on gloves) are assumed: `craft_opener_weight` says from what. Catalyst quality counts only where it lifts +3 levels to +4. A run varies: two that differ by less than their error are equal |
+| `python tools/craft.py` | All of the above | A half-finished start is one saved listing's kind: look whether it is still on sale. The odds of lines that only a rune opens (+2 projectile on gloves) are assumed: `craft_opener_weight` says from what. Catalyst quality counts only where it lifts +3 levels to +4. A run varies: two that differ by less than their error are equal. How fast it sells comes only from own sales; without enough it says so and counts one a day. `withdraw <id> --why` hides a saved craft that rests on something wrong |
 | `python tools/money_route.py plan`, then `show`, `page` | What to craft at which amount of money, from nothing to a mirror | It only knows saved crafts: run `find` first. Hours for the campaign and for one item, and what farming brings an hour, are judgements. A rising mirror is one of its lines, not the headline |
-| `python tools/craft.py by-hand "<base>" ...` | Saving a craft the finder can't work out yet | You vouch for the chances and the sale prices. Say where they come from in `--says`, and report the gap |
+| `python tools/craft.py by-hand "<base>" ...` | Saving a craft the finder can't work out yet | It refuses materials that don't work on the base or two crafted lines, not a wrong order. You vouch for the chances and the sale prices. Say where they come from in `--says`, and report the gap |
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether something can be made. `--clears`: what clears a missed reveal; `--lords`: what a lord omen offers | No odds or order |
 | `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Weights are community estimates; it says where they are missing |
 | `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own counts of reveals and rolls | Few: give the range |

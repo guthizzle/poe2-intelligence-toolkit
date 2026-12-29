@@ -163,7 +163,7 @@ PROOF = {"sales": "backed by own sales", "market": "unproven: listings only", "g
 
 
 def pace(r: dict) -> str:
-    known = next((b for b in asked("select basis, says from craft_basis where run = ? and what = 'how fast it sells'", (r["id"],))), None)
+    known = next((b for b in r.get("basis") or asked("select what, basis, says from craft_basis where run = ?", (r["id"],)) if b["what"] == "how fast it sells"), None)
     return f"Sells about {r['sells_day']:.1f} a day, from {known['says']}" if known and known["basis"] == "sales" else f"How fast it sells isn't known: no own sales to go by, counted as {r['sells_day']:.1f} a day"
 
 

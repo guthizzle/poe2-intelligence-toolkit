@@ -298,7 +298,7 @@ INSERT INTO "craft_borrow" VALUES
 
 -- What the lines a rune opens weigh. Nobody has published any, so a line much like one with a known weight takes that; the others count as the middle one of their side.
 CREATE TABLE "craft_opener_weight" (
-  "modifier_id" TEXT PRIMARY KEY,
+  "modifier_id" TEXT PRIMARY KEY REFERENCES modifier(id),
   "weight" REAL NOT NULL,
   "why" TEXT NOT NULL
 );
@@ -316,7 +316,7 @@ INSERT INTO "craft_opener_weight" VALUES
 -- Catalyst quality that lifts a "+levels" line of a finished amulet by one: 3 x 1.34 counts as 4, 20% quality isn't enough (S-0592), so the amulet needs the line `needs`.
 -- uses: catalysts of 5% each to reach `quality`.
 CREATE TABLE "craft_quality" (
-  "catalyst" TEXT PRIMARY KEY,
+  "catalyst" TEXT PRIMARY KEY REFERENCES item_name(name),
   "line" TEXT NOT NULL,
   "becomes" TEXT NOT NULL,
   "needs" TEXT NOT NULL,
