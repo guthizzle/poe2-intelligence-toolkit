@@ -201,10 +201,11 @@ _FULL = {
     "deliriousness": 200,          # fog bank cap 200% [R-0304, R-0305]; map bosses "always 100%" [R-0304]
     "delirium_toughness_per_100_full": 1.0,  # upper bound: player's x2 at 100% is pre-0.5.0, before an unstated cut [R-0289, R-0301]; unverified
     "delirium_damage_inc_per_100_full": 30,  # PoB's pre-1.0 30% [R-0290]; unverified
-    "powerful_boss_bonus": "unknown",   # Overseer / Powerful Map Boss: no client numbers [R-0292]
+    "powerful": False,             # Overseer / Powerful Map Boss: POWERFUL_LIFE times the life, no client numbers [R-0292]
     "desecrated": [],              # e.g. ["of Cycling"] (replaces a mod: desecration never adds one [R-0292])
     "players": 1,                  # MonsterUnique10: +85% life per extra player [R-0286]
 }
+POWERFUL_LIFE = 2.0                # one Powerful boss, measured in a tier 13 map [S-0611]
 # What only a harder juice than the default has. Empty in every other preset.
 _NONE = {
     "added_mods": [],              # the random extra map mods by name, instead of an average (they use up undertaking + extra_random_mods)
@@ -310,6 +311,8 @@ def build_boss(p: dict, case: str = "expected") -> dict:
     life_more = 1 + tot("monster_life_more") / 100
     players = 1 + 0.85 * (p["players"] - 1)
     life = MONSTER_LIFE[lvl] * (1 + UNIQUE_LIFE_MORE) * life_mult * life_more * players
+    if p["powerful"]:
+        life *= POWERFUL_LIFE
     for m in area:
         life *= 1 + m.get("monster_life_final", 0) / 100
     es = life * tot("es_of_life") / 100 * p["buffering_share"]   # "gain X% of maximum Life as Extra maximum ES"
@@ -442,7 +445,8 @@ def build_boss(p: dict, case: str = "expected") -> dict:
         "no_damage_uptime": max([m.get("no_damage_uptime", 0) for m in mods] + [0]),
         "mana": mana,
         "debuffs": debuffs,
-        "unknowns": ["Overseer tablet / Powerful Map Boss combat bonus (no client numbers)",
+        "unknowns": [f"a Powerful Map Boss counts as {POWERFUL_LIFE:g} times the life, measured on one boss [S-0611]" if p["powerful"] else
+                     "Overseer tablet / Powerful Map Boss combat bonus: not in here; --powerful counts the one that was measured",
                      "delirium toughness and damage per % deliriousness (server side; best evidence used), "
                      "and the 2-tablet scaling step (linear inference)",
                      "whether the map boss is at 200% or 100% deliriousness in Trial of Madness fog",
@@ -510,12 +514,8 @@ def ttk(boss: dict, a, pob: dict | None) -> dict:
         rj = min(cap, base + by["added"])
         # penetration stops at 0 and never touches negative res (PoB calcPenResist)
         f = lambda r: 1 - (max(0.0, r - pen) if r > 0 else r) / 100
-        inv = a.invert_share
-        # PoB 0.27 scores Rakiata's Flow as 0, so PoB's number is never inverted [R-0378]
-        res_mult = ((1 - inv) * f(rj) + inv * f(-rj)) / f(rp)
+        res_mult = f(rj) / f(rp)
         res_note = f"boss {el} res {rj:.0f}% vs PoB's {rp:.0f}% (pen {pen:.0f}%)"
-        if inv:
-            res_note += f"; {inv:.0%} of hits invert it to {-rj:.0f}% (Rakiata's Flow)"
     crit_mult = 1.0
     cc, cm = st.get("CritChance", 0) / 100, st.get("CritMultiplier", 1)
     if cc and cm > 1 and boss["crit_damage_taken_less_pct"]:
@@ -602,7 +602,7 @@ def live_ttk(pob: Pob, info: dict, boss: dict, easy_s: float = 10, slow_s: float
         finally:
             pob.show(main)
     args = argparse.Namespace(dps=fight["dps"], burst_dps=None, burst_seconds=None, element="physical", pen=0, pob_enemy_res=None,
-                              boss_base_res=0, invert_share=0, easy_s=easy_s, slow_s=slow_s)
+                              boss_base_res=0, easy_s=easy_s, slow_s=slow_s)
     return {**ttk(boss, args, {**saved, "from": "live"}), "damage_skill": top}
 
 
@@ -697,6 +697,7 @@ def main(argv=None):
         s = sub.add_parser(name)
         s.add_argument("--preset", default="full-juice-city", choices=sorted(PRESETS))
         s.add_argument("--set", action="append", help="override a preset key, e.g. deliriousness=100")
+        s.add_argument("--powerful", action="store_true", help=f"a Powerful map boss (Overseer): {POWERFUL_LIFE:g} times the life, measured on one [S-0611]")
         s.add_argument("--case", choices=("expected", "worst", "both"), default="both")
         s.add_argument("--json", action="store_true")
     t = sub.choices["ttk"]
@@ -711,14 +712,11 @@ def main(argv=None):
     t.add_argument("--pob-enemy-res", type=float, help="enemy res PoB used (default: from the export)")
     t.add_argument("--boss-base-res", type=float, default=0,
                    help="the boss's own res to your element (most map bosses 0; 45 or 90 if resistant)")
-    t.add_argument("--invert-share", type=float, default=0,
-                   help="share of the damage whose hits treat elemental res as inverted (0-1): Rakiata's Flow "
-                        "on Empowered hits, e.g. 1 for spells cast inside Mana Tempest. PoB counts it as 0 [R-0378]")
     t.add_argument("--easy-s", type=float, default=10, help="TTK counted as easy (s)")
     t.add_argument("--slow-s", type=float, default=20, help="TTK counted as slow but OK (s)")
     a = ap.parse_args(argv)
 
-    p = apply_sets(PRESETS[a.preset], a.set)
+    p = apply_sets({**PRESETS[a.preset], "powerful": a.powerful}, a.set)
     cases = ("expected", "worst") if a.case == "both" else (a.case,)
     if len(p["added_mods"]) >= min(p["undertaking"], len(p["tablet_list"])) + p["extra_random_mods"]:
         cases = cases[:1]     # every modifier is named, so nothing is left to roll

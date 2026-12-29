@@ -204,8 +204,11 @@ def add(drafts: list[Path], files: list[Path], root: Path = ROOT) -> list[str]:
                      if key in check.REQUIRED[kind] and front.get(key) and front[key] not in allowed]
         if kind in check.STATUS and front.get("status") and front["status"] not in check.STATUS[kind]:
             problems.append(f"{where.name}: 'status' must be one of {', '.join(sorted(check.STATUS[kind]))}")
-        if len(front.get("summary", "")) > 120 or "|" in front.get("summary", ""):
-            problems.append(f"{where.name}: the summary must be at most 120 characters, without |")
+        summary = front.get("summary", "")
+        if len(summary) > 120:
+            problems.append(f"{where.name}: the summary has {len(summary)} characters and may have 120: cut {len(summary) - 120}. It fits up to \"...{summary[90:120]}\"")
+        if "|" in summary:
+            problems.append(f"{where.name}: the summary must be without |")
         if kind == "raw" and not re.fullmatch(r"\d{4}-\d\d-\d\d", front.get("retrieved", "")):
             problems.append(f"{where.name}: 'retrieved' must be a date, YYYY-MM-DD")
         for key, known in (("from", raw_ids), ("sources", sorted_ids)):

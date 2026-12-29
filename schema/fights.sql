@@ -100,6 +100,37 @@ INSERT INTO "fight_line" VALUES
   ('Non-Necrotic Poison you inflict has {chance}% chance to be re-inflicted as Necrotic Poison after expiring, with an unscalable duration of {seconds} seconds', 'return', 'poison ends', 0, 0, 1, 'D-passives-1_0', '1.0.0'),
   ('Cannot inflict non-Necrotic Poison on targets already inflicted with non-Necrotic Poison', 'one at a time', 'poison', 1, 1, 1, 'D-passives-1_0', '1.0.0');
 
+-- What repeats a Strike: an Echo is another hit of the same use that deals less, and PoB counts none of them. A build has the row when it uses the skill
+-- pob_id or has the line. wakes: next use (pressing that skill makes the next Strike echo, for as long as its buff lasts) or every use. needs: a skill whose
+-- effect must be up. lasts_s: how long what is pressed lasts, where PoB shows no duration. wait_s: the shortest time between two that echo. echoes and per_charge: how many copies, and how many more for each charge
+-- spent on it. damage: of a copy, against the hit itself. low, likely, high: the share of the copies per charge that reach one large target; the others all do.
+CREATE TABLE "fight_echo" (
+  "name" TEXT PRIMARY KEY,
+  "gem" TEXT REFERENCES "gem"("id"),
+  "pob_id" TEXT,
+  "line" TEXT,
+  "wakes" TEXT NOT NULL CHECK ("wakes" IN ('next use', 'every use')),
+  "needs" TEXT,
+  "lasts_s" REAL,
+  "wait_s" REAL NOT NULL DEFAULT 0,
+  "echoes" REAL NOT NULL,
+  "per_charge" REAL NOT NULL DEFAULT 0,
+  "charge" TEXT CHECK ("charge" IN ('Frenzy', 'Power', 'Endurance')),
+  "damage" REAL NOT NULL,
+  "low" REAL NOT NULL, "likely" REAL NOT NULL, "high" REAL NOT NULL,
+  "basis" TEXT NOT NULL CHECK ("basis" IN ('measured', 'game text', 'estimate')),
+  "why" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "game_version" TEXT NOT NULL,
+  CHECK (("pob_id" IS NULL) <> ("line" IS NULL))
+);
+
+INSERT INTO "fight_echo" VALUES
+  ('Afterimages', 'echoing-strikes', 'EchoingStrikesPlayer', NULL, 'next use', NULL, 10, 0, 1, 1, 'Frenzy', 0.5, 0, 0.5, 1, 'estimate',
+   'Echoing Strikes gives one afterimage and one more for each Frenzy Charge it consumes. They strike in other places, so how many reach one boss is not measured: the first one always, and none, half or all of the rest', 'keyword/echoing-skills', '1.0.1'),
+  ('Forged Mirage', NULL, NULL, 'Consuming Redblade-Forged causes a Forged Mirage to Echo the Strike', 'every use', 'RedbladeForgePlayer', 10, 0.6, 1, 0, NULL, 0.5, 1, 1, 1, 'game text',
+   'Each Strike near the molten sphere consumes one Redblade-Forged, and a new one comes every 0.6 s', 'D-ascendancies', '1.0.0');
+
 -- What every simulation assumes unless it is told otherwise.
 CREATE TABLE "fight_setting" (
   "name" TEXT PRIMARY KEY,
@@ -111,6 +142,7 @@ CREATE TABLE "fight_setting" (
 INSERT INTO "fight_setting" VALUES
   ('fights', 200, 'fights', 'How many are played for an answer. The average then moves by about 1% with another seed'),
   ('fights_in_search', 12, 'fights', 'How many a search plays for each try: the same luck every time, so two versions differ only by the build'),
+  ('fights_in_check', 60, 'fights', 'How many the final check plays for the number it puts beside the one of Path of Building'),
   ('seed', 1, '', 'The same input always gives the same answer'),
   ('longest', 90, 's', 'A fight longer than this is called unwinnable'),
   ('search_length', 30, 's', 'A search judges the average over a fight of this length when no boss is given'),
@@ -125,4 +157,5 @@ INSERT INTO "fight_setting" VALUES
   ('charges_last', 15, 's', 'How long charges last [keyword/charges]'),
   ('chalice_charges', 2, 'flask charges a second', 'What Overflowing Chalice gives life and mana flasks [keyword/overflowing-chalice, R-0333]'),
   ('charge_rounds', 4000, 'rounds', 'How many rounds of a cycle are played for charges, after 50 to warm up'),
+  ('most_uses', 6, 'uses', 'With no plan saved, a skill that empowers the next Strike is pressed again after 1 to this many uses of the main skill, whichever deals most'),
   ('aggravated', 2, 'times', 'Aggravated Bleeding, or Bleeding on a moving enemy, deals 100% more [S-0029]');

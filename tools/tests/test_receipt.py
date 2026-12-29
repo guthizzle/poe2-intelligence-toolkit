@@ -20,6 +20,7 @@ import build_view  # noqa: E402
 import check  # noqa: E402
 import receipt  # noqa: E402
 import records  # noqa: E402
+import setup_toolkit  # noqa: E402
 import shopping_list  # noqa: E402
 import task  # noqa: E402
 
@@ -363,6 +364,17 @@ class Start(Case):
         for old in (["uniques"], []):
             with mock.patch.object(task.datasets, "old_tables", lambda: old):
                 self.assertEqual("setup_toolkit.py" in self.start(), bool(old))
+
+    def test_a_copy_without_game_tables_says_so_in_one_line(self):
+        with mock.patch.object(setup_toolkit, "ROOT", self.dir), mock.patch.object(setup_toolkit, "ensure_tables", lambda: setup_toolkit.missing_tables(self.dir)):
+            code, out = self.run_task("start", "build", "made up witch")
+        self.assertEqual(code, 2)
+        self.assertIn("no game tables yet", out)
+        self.assertIn("python tools/setup_toolkit.py, then start again", out)
+        said = io.StringIO()
+        with mock.patch.object(setup_toolkit, "missing_tables", lambda: "This copy has no game tables yet"), contextlib.redirect_stdout(said):
+            self.assertEqual(check.main(), 1)
+        self.assertEqual(said.getvalue().strip(), "This copy has no game tables yet")
 
     def test_earlier_results_come_newest_first_and_the_rest_is_not_read(self):
         """The shared folder answers slowly: reading every job and receipt made a first start take two minutes."""

@@ -88,6 +88,11 @@ class ToolGaps(Case):
         self.assertIn("closed, fixed: data/x", self.call(gaps.main, "list", "--closed")[1])
         self.assertIn("3  G-made-up (FILL OR CLOSE)", self.call(gaps.main, *look)[1])
 
+    def test_many_pages_of_one_lookup_go_in_one_call(self):
+        _, out = self.call(gaps.main, "log", "G-many", "--what", "x", "--source", "https://a.example", "https://b.example", "--had", "missing", "--target", "private", "--summary", "y")
+        self.assertIn("1  G-many", out)
+        self.assertEqual(gaps.web_gaps()["G-many"]["lookups"][0]["source"], "https://a.example https://b.example")
+
     def test_a_lookup_no_job_depends_on_never_turns_into_work(self):
         look = ("log", "G-trivia", "--what", "x", "--source", "https://example.com", "--had", "missing")
         self.call(gaps.main, *look, "--target", "private", "--summary", "y")

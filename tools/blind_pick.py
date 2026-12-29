@@ -7,6 +7,8 @@
   python tools/blind_pick.py show <id>            the judge's sheet: files, numbers, automatic warnings, what to look at
   python tools/blind_pick.py pick <id> <A|B|start|none> --why "..." --sure sure|likely|close --knew nothing
         [--fault "B other-skill: Worldcutter loses 22%"] ...       saves the pick for good, then opens the key
+  python tools/blind_pick.py amend <id> "B idle" --why "it lowers three mana costs"
+        takes back one wrong fault after the pick: the pick stays, the fault stays readable and no longer counts
   python tools/blind_pick.py score [<tool>]       who wins, version by version, and which faults keep coming back
   python tools/blind_pick.py list                 rounds waiting for a pick
   python tools/blind_pick.py faults               the kinds of fault, and which of them `pack` finds by itself
@@ -380,7 +382,7 @@ def sheet(row: dict) -> str:
         out.append("Percent is against the current build (start).")
     for v in vs:
         if v["faults"]:
-            out += ["", f"{v['label']}:", *(f"  {f['kind']}{'' if f['by'] == 'pack' else ' (judge)'}: {f['text']}" for f in v["faults"])]
+            out += ["", f"{v['label']}:", *(f"  {f['kind']}{'' if f['by'] == 'pack' else ' (' + f['by'] + ')'}: {f['text']}" for f in v["faults"])]
     if first and not row["checked"]:
         out += ["", "build_check.py was left out (--quick): run it on a version before you pick it."]
     return "\n".join(out)
@@ -417,6 +419,28 @@ def pick(ident: str, choice: str, why: str, sure: str, knew: str, faults: list[s
     return row
 
 
+TAKEN_BACK = "taken back"   # who a fault is by, once it turned out wrong
+
+
+def amend(ident: str, fault: str, why: str) -> dict:
+    """Take back one fault of a round that was picked. The pick never changes; the fault stays with the date and the reason, and score() leaves it out."""
+    row = read(ident)
+    if row["state"] == "waiting":
+        raise SystemExit(f"{ident} isn't picked yet: give the right faults with the pick")
+    if not why.strip():
+        raise SystemExit("--why needs words: what is wrong with that fault")
+    label, _, rest = fault.strip().partition(" ")
+    kind, _, words = rest.partition(":")
+    label = START if label.lower() == START else label.upper()
+    there = [f for v in row["versions"] if v["label"] == label for f in v["faults"] if f["by"] != TAKEN_BACK]
+    fits = [f for f in there if f["kind"] == kind.strip() and words.strip().lower() in f["text"].lower()]
+    if len(fits) != 1:
+        raise SystemExit(f'"{fault}" fits {len(fits)} faults. Name one as "<version> <kind>: <some of its words>": ' + ("; ".join(f"{label} {f['kind']}: {f['text']}" for f in there) or f"{label} has none"))
+    fits[0].update(text=f"{fits[0]['text']} (taken back {time.strftime('%Y-%m-%d', time.gmtime())}, was by {fits[0]['by']}: {why.strip()})", by=TAKEN_BACK)
+    write(row)
+    return row
+
+
 def rounds() -> list[dict]:
     return sorted((r for r in records.rows("blind-picks") if "_error" not in r), key=lambda r: r["at"])
 
@@ -437,7 +461,7 @@ def score(tool: str | None = None) -> str:
             c["numbers"] += won and r["state"] == "settled"
             c["start"] += r["pick"] == START
             c["last"] = r["at"][:10]
-            for f in v["faults"]:
+            for f in (f for f in v["faults"] if f["by"] != TAKEN_BACK):
                 seen.setdefault(f["kind"], {}).setdefault(f["by"], set()).add((r["id"], v["label"]))
     if not count:
         return f"No blind pick {'of ' + tool + ' ' if tool else ''}has been made yet."
@@ -479,6 +503,10 @@ def main() -> int:
     k.add_argument("--sure", required=True, choices=SURE)
     k.add_argument("--knew", required=True, help="nothing, or what you knew about who made which")
     k.add_argument("--fault", action="append", default=[])
+    m = sub.add_parser("amend")
+    m.add_argument("id")
+    m.add_argument("fault", help='the wrong one, as "<version> <kind>: <some of its words>"')
+    m.add_argument("--why", required=True, help="what is wrong with it")
     c = sub.add_parser("score")
     c.add_argument("tool", nargs="?")
     sub.add_parser("list")
@@ -498,6 +526,9 @@ def main() -> int:
         made = {v["label"]: v["source"] for v in row["versions"]}
         print(f"Saved. You picked {row['pick']}" + (f", made by {made[row['pick']]}" if row["pick"] in made and row["pick"] != START else "") + ". "
               + "; ".join(f"{x} = {s}" for x, s in made.items() if x != START) + ("" if row["blind"] else ". Counted as not fully blind") + ".")
+    elif a.cmd == "amend":
+        amend(a.id, a.fault, a.why)
+        print("Taken back. The pick stays; the score no longer counts this fault.")
     elif a.cmd == "score":
         print(score(a.tool))
     elif a.cmd == "list":

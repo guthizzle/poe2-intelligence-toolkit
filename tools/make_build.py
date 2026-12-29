@@ -31,18 +31,22 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
              A gem can be {"name", "level", "quality", "corrupted": true, "corrupt_level": 1} too.
              "stages": 10 is the stage a channelled skill is let go at: PoB's own window counts one without it.
              A spectre is {"name": "Spectre: {0}", "minion": "Blood Elemental"}, a tamed beast "Companion: {0}" with its "minion".
-             A skill that a passive or an item gives needs "from": the passive's name or the item's slot. The weapon's own attack
+             A skill that a passive or an item gives needs "from": the passive's name or the item's slot (left out, it is found for a
+             skill that only an item gives). It can be the main skill. Its level is the item's, or what the character can use. The weapon's own attack
              (Parry, Bow Shot) with supports in it: "from": "Weapon 1 attack", and PoB's "id" for it where weapons share the name.
   items      {"Helmet": {"base": "Soaring Mask", "mods": ["+150 to maximum Life"], "runes": ["..."]},
               "Belt": {"unique": "Headhunter"}, "Ring 1": "<the item's whole text>"}
              Uniques get their current modifiers in the middle of their range; "roll": 1 for the best, 0 for the worst.
+             A typed item takes its runes' lines from its "Rune:" names. A rare without its own "level" gets the highest item level that
+             the loadout's level can wear, so the planner file shows it in its stage.
+  active_weapon_set   2: the weapon set in hand, the one PoB shows (1 when left out)
   active     ["Flask 1", "Charm 1"]: flasks and charms that PoB counts as running
   jewels     {"<socket's id>": <an item as above>}
   config     PoB's own setting names: {"enemyDistance": 50}. Say in the build's notes what you assumed.
   custom     {"<why>": "<modifier line>"} for what PoB doesn't count
 
 "in_game": {"stages": {"1": "Acts 1-2 (lvl 25)", "96": "Endgame (lvl 96)"}, "gear_only": {"73": "Early maps (lvl 74)"},
-            "description": "...", "keep": "<older .build>", "ascended": 20}
+            "description": "...", "keep": "<older .build>", "ascended": 20, "respec": {"65": ["Blackflame Covenant", 12345], "85": "any"}}
              writes the one .build file for the game's planner beside the PoB file. The words mean what they do in ingame_build.py.
 
 It joins passives, it doesn't choose them: tools/tree_weights.py does.
@@ -68,12 +72,13 @@ import obtainable  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
+ASCENDANCY_POINTS = 8  # the most a character has
 CAMPAIGN_DONE = 65     # level by which every quest reward is in
 REWARD_PICKS = ("Fire Tattoo of Ngamahu", "Cold Tattoo of Tasalio", "Lightning Tattoo of Tawhoa", "Kaom's Lesson", "Venom Draught of Stone", "Kabala Clan Relic")
 ATTRIBUTES = {"str": "strNodes", "dex": "dexNodes", "int": "intNodes"}
 GEM_KEYS = {"name", "level", "quality", "corrupted", "corrupt_level", "minion", "stages"}
 SETS = {1: "weapon_set_1", 2: "weapon_set_2"}
-KEYS = {"name", "like", "without", "passives", *SETS.values(), "attributes", "skills", "items", "active", "jewels", "config", "custom"}
+KEYS = {"name", "like", "without", "passives", *SETS.values(), "attributes", "skills", "items", "active", "jewels", "config", "custom", "active_weapon_set"}
 GEM = re.compile(r"(?P<name>.+?)(?: (?P<level>\d+)(?:/(?P<quality>\d+))?)?")   # "Spiral Volley 20/20"
 EXAMPLE = {
     "class": "Sorceress", "ascendancy": "Stormweaver", "notes": "An example for trying the tool, not a tested or recommended build.",
@@ -260,8 +265,13 @@ def known_parts(plan: dict) -> None:
             raise BadPlan(f"{x.get('name') or n}: a loadout has no {', '.join(sorted(set(x) - KEYS))}; it has {', '.join(sorted(KEYS))}")
 
 
-def full(plan: dict) -> dict:
-    """The plan with every loadout spelled out: what one takes over from the loadout it is "like" filled in."""
+def full(plan: dict, warnings: list[str] | None = None) -> dict:
+    """The plan with every loadout spelled out: what one takes over from the loadout it is "like" filled in. Skill groups without gems go."""
+    empty = [x.get("name", "") for x in plan.get("loadouts") or [] if any(not g.get("gems") for g in x.get("skills", []))]
+    if empty:
+        plan = {**plan, "loadouts": [{**x, "skills": [g for g in x.get("skills", []) if g.get("gems")]} for x in plan["loadouts"]]}
+        if warnings is not None:
+            warnings += [f"{title}: a skill group without gems is left out" for title in empty]
     if not any("like" in x or "without" in x or any(isinstance(g["gems"], str) for g in x.get("skills", [])) for x in plan.get("loadouts") or []):
         return plan
     tree = tree_data()
@@ -303,6 +313,7 @@ def full(plan: dict) -> dict:
                 groups[len(groups) if at is None else at:len(groups) if at is None else at + 1] = [g]
             x["skills"] = groups
             x["active"] = x.get("active", base.get("active", []))
+            x["active_weapon_set"] = x.get("active_weapon_set", base.get("active_weapon_set", 1))
             for part in ("items", "jewels", "config", "custom"):
                 x[part] = {k: v for k, v in {**base.get(part, {}), **x.get(part, {})}.items() if v is not None}
             x["jewels"] = {k: v for k, v in x["jewels"].items() if int(k) not in gone}
@@ -375,9 +386,39 @@ def source(giver: str, nodes: dict, taken: list[int], worn: dict[str, str], know
     raise BadPlan(f"\"from\": {giver!r} is neither an item slot nor a passive in this loadout")
 
 
-def item_raw(pob: Pob, where: str, item, warnings: list[str]) -> str:
+def rune_lines(raw: str) -> list[str]:
+    """What the runes in an item's text give, without PoB's marks."""
+    return [re.sub(r"\{[^}]*\}", "", line).strip() for line in raw.splitlines() if "{rune}" in line]
+
+
+def wearable_level(pob: Pob, where: str, item: dict, level: int, warnings: list[str]) -> int:
+    """The highest item level a rare can have and be worn at this level (it asks for 80% of its level), if its modifiers exist there."""
+    most = min(82, -(-5 * (level + 1) // 4) - 1)
+    if most == 82:
+        return most
+    def wrong(at: int) -> set[str]:
+        return {why for kind, why in affix_check.check_item(pob.item_text(**item, level=at)["raw"]) if kind == "FAIL"}
+    if wrong(most) - wrong(82):
+        warnings.append(f"{where}: its modifiers need a higher item level than the {most} that level {level} can wear, so it stays at 82 "
+                        "and the planner file shows it later")
+        return 82
+    return most
+
+
+def item_raw(pob: Pob, where: str, item, warnings: list[str], level: int | None = None) -> str:
+    """The item as PoB's text. level: the loadout's, for a rare that names no item level of its own."""
     if isinstance(item, str):
+        if typed := rune_lines(item):
+            used = rune_lines(pob.read_item(item.strip())["raw"])
+            if other := [line for line in typed if line not in used]:
+                warnings.append(f"{where}: PoB takes a rune's lines from its \"Rune:\" name, so {'; '.join(other)} counts as {'; '.join(used) or 'nothing'}. "
+                                "Change the name to change the rune")
         return item.strip()
+    if level and item.get("base") and not item.get("level") and item.get("rarity", "RARE") == "RARE":
+        try:
+            item = {**item, "level": wearable_level(pob, where, item, level, warnings)}
+        except PobError as e:
+            raise BadPlan(f"{where}: {e}") from None
     try:
         got = pob.item_text(**item)
     except PobError as e:
@@ -386,10 +427,26 @@ def item_raw(pob: Pob, where: str, item, warnings: list[str]) -> str:
     return got["raw"].strip()
 
 
+def granted_group(title: str, g: dict, grants: dict[str, list[dict]]) -> dict:
+    """A plan's skill group with "from" and PoB's exact "id" filled in when a worn item grants it. grants: {slot: what its item grants}."""
+    if g.get("id") or own_attack(g):
+        return g
+    name, giver = gems_of(g)[0]["name"].lower(), g.get("from")
+    if not giver:
+        found = {slot: s for slot, skills in grants.items() for s in skills if s["only"] and s["name"].lower() == name}
+        return {**g, "from": next(iter(found)), "id": next(iter(found.values()))["id"]} if len(found) == 1 else g
+    if not grants.get(giver):
+        return g
+    found = next((s for s in grants[giver] if s["name"].lower() == name), None)
+    if not found:
+        raise BadPlan(f"{title}: {giver} gives no skill called {gems_of(g)[0]['name']!r}; it gives {', '.join(s['name'] for s in grants[giver])}")
+    return {**g, "id": found["id"]}
+
+
 def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
     """The plan as a build file's text, before PoB has worked anything out."""
     known_parts(plan)
-    plan = full(plan)
+    plan = full(plan, warnings)
     tree = tree_data()
     cls, asc_number, asc = who(tree, plan.get("class", ""), plan.get("ascendancy"))
     tree_path.CLASS = cls["name"]
@@ -407,9 +464,10 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
     if plan.get("notes"):
         ET.SubElement(root, "Notes").text = f"\n{plan['notes']}\n"
     known: dict[str, str] = {}
+    grants: dict[str, list[dict]] = {}   # by the item's number
 
-    def item_id(where: str, item) -> str:
-        raw = item_raw(pob, where, item, warnings)
+    def item_id(where: str, item, level: int | None) -> str:
+        raw = item_raw(pob, where, item, warnings, level)
         if raw not in known:
             known[raw] = str(len(known) + 1)
             node = ET.Element("Item", id=known[raw])
@@ -421,6 +479,7 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
         title = x.get("name", "")
         if level_in(title) is None and not plan.get("level"):
             raise BadPlan(f"loadout {n} needs its level in its name, such as \"Endgame (lvl 95)\"")
+        at_level = level_in(title) or plan.get("level")
         taken, sets, attributes, chosen = joined(x, cls["name"], asc["name"] if asc else None, warnings)
         spec = ET.SubElement(specs, "Spec", title=title, treeVersion="1_0", nodes=",".join(map(str, taken)), masteryEffects="",
                              classInternalId=str(cls["integerId"]), ascendClassId=str(asc_number),
@@ -432,15 +491,19 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
         for node, jewel in x.get("jewels", {}).items():
             if int(node) not in taken and not from_an_item(int(node)):
                 raise BadPlan(f"{title}: the jewel socket {node} isn't on the tree; add it to passives")
-            ET.SubElement(sockets, "Socket", nodeId=str(node), itemId=item_id(f"{title}, jewel {node}", jewel))
+            ET.SubElement(sockets, "Socket", nodeId=str(node), itemId=item_id(f"{title}, jewel {node}", jewel, at_level))
         picks = attribute_picks(x.get("attributes", {}), attributes, most)
         overrides = ET.SubElement(spec, "Overrides")
         for node, option in chosen.items():
             ET.SubElement(overrides, "VariantOverride", nodeId=str(node), effectId=str(option))
         ET.SubElement(overrides, "AttributeOverride", {ATTRIBUTES[k]: ",".join(map(str, v)) for k, v in picks.items()})
         skill_set = ET.SubElement(skills, "SkillSet", id=str(n), title=title)
-        worn = {slot: item_id(f"{title}, {slot}", item) for slot, item in x.get("items", {}).items()}
+        worn = {slot: item_id(f"{title}, {slot}", item, at_level) for slot, item in x.get("items", {}).items()}
+        for raw, number in known.items():
+            if number not in grants:
+                grants[number] = pob.read_item(raw)["skills"] if "Grants Skill" in raw else []
         for g in x.get("skills", []):
+            g = granted_group(title, g, {slot: grants[number] for slot, number in worn.items()})
             part = str(g.get("part", 1))
             group = ET.SubElement(skill_set, "Skill", enabled="true", includeInFullDPS=str(bool(g.get("full_dps"))).lower(), label=g.get("label", ""),
                                   mainActiveSkill=part, mainActiveSkillCalcs=part,
@@ -477,8 +540,8 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
                     node.set("skillId", g.get("id") or skill_id(gem["name"]))  # else PoB makes a second group for it and drops this one
                 if first.get("stat_set"):
                     for tag in ("StatSetIndex", "StatSetCalcsIndex"):
-                        ET.SubElement(node, tag, grantedEffect=skill_id(gem["name"], int(part)), index=str(first["stat_set"]))
-        item_set = ET.SubElement(items, "ItemSet", id=str(n), title=title, useSecondWeaponSet="false")
+                        ET.SubElement(node, tag, grantedEffect=g["id"] if g.get("id") and part == "1" else skill_id(gem["name"], int(part)), index=str(first["stat_set"]))
+        item_set = ET.SubElement(items, "ItemSet", id=str(n), title=title, weaponSet=str(x.get("active_weapon_set", 1)))
         for slot, number in worn.items():
             ET.SubElement(item_set, "Slot", name=slot, itemId=number, **({"active": "true"} if slot in x.get("active", []) else {}))
         config = ET.SubElement(configs, "ConfigSet", id=str(n), title=title)
@@ -557,7 +620,7 @@ def plan_of(build: Path, loadout: str | None = None) -> dict:
             return i.get("boolean") == "true" if i.get("boolean") else float(i.get("number")) if i.get("number") else i.get("string")
 
         groups = [group(s) for s in titled("Skills/SkillSet", title).iterfind("Skill")
-                  if s.get("enabled") == "true" and any(g.get("enabled") == "true" for g in s.iterfind("Gem")) and ((s.get("source") or "Tree:").startswith(("Tree:", "Item:"))
+                  if s.get("enabled") == "true" and not of_another_choice(s, chosen) and any(g.get("enabled") == "true" for g in s.iterfind("Gem")) and ((s.get("source") or "Tree:").startswith(("Tree:", "Item:"))
                                                      or s.get("source") == "Default Attack" and s.get("slot") and len(s.findall("Gem")) > 1)]
         plan["loadouts"].append({
             "name": title, "passives": wanted([int(i) for i in spec.get("nodes").split(",") if i and int(i) not in once], chosen),
@@ -566,6 +629,7 @@ def plan_of(build: Path, loadout: str | None = None) -> dict:
             "skills": sorted(groups, key=lambda g: own_attack(g) is not None),   # the first one is the main skill
             "items": {slot: items[i] for slot, i in slots.items()},
             "active": [s.get("name") for s in gear.iterfind("Slot") if s.get("active") == "true" and s.get("name") in slots],
+            **({"active_weapon_set": hand} if (hand := int(gear.get("weaponSet") or (2 if gear.get("useSecondWeaponSet") == "true" else 1))) != 1 else {}),
             "jewels": {s.get("nodeId"): items[s.get("itemId")] for s in spec.iterfind("Sockets/Socket")
                        if s.get("itemId") in items and (s.get("nodeId") in on_tree or from_an_item(int(s.get("nodeId"))))},  # one in a socket not taken does nothing
             "config": {i.get("name"): setting(i) for i in config.iterfind("Input")},
@@ -576,6 +640,16 @@ def plan_of(build: Path, loadout: str | None = None) -> dict:
     if not plan["loadouts"]:
         raise BadPlan(f"{build.name} has no loadout {loadout!r}")
     return plan
+
+
+def of_another_choice(group: ET.Element, chosen: dict[int, int]) -> bool:
+    """Whether a saved skill group belongs to a choice of a passive that isn't the one made (Formative Years: older files hold all three)."""
+    kind, _, node = (group.get("source") or "").partition(":")
+    if kind != "Tree" or not node.isdigit() or int(node) not in chosen or group.find("Gem") is None:
+        return False
+    gives = {o.get("effectId"): " ".join(map(str, o["stats"].values())).lower() for o in tree_data()["nodes"][int(node)]["options"].values() if o.get("stats")}
+    line = f"grants skill: {(group.find('Gem').get('nameSpec') or '').lower()}"
+    return line not in gives.get(chosen[int(node)], line) and any(line in text for text in gives.values())
 
 
 def shorten(plan: dict) -> dict:
@@ -630,6 +704,8 @@ def shorten(plan: dict) -> dict:
                  **{SETS[n]: wanted([i for i in v if i not in had or i in gone], chosen) for n, v in sets.items()}, "attributes": {k: v for k, v in picks.items() if v}}
             for part in ("items", "jewels", "config", "custom"):
                 z[part] = {k: v for k, v in x[part].items() if y[part].get(k) != v} | {k: None for k in y[part] if k not in x[part]}
+            if x.get("active_weapon_set", 1) != y.get("active_weapon_set", 1):
+                z["active_weapon_set"] = x.get("active_weapon_set", 1)
             if x["active"] != y["active"]:
                 z["active"] = x["active"]
             first = [g["gems"][0]["name"] for g in x["skills"]]
@@ -672,7 +748,7 @@ def missing(pob: Pob, x: dict) -> list[str]:
             continue
         groups.remove(group)
         if i == 0 and not group["main"]:
-            out.append(f"PoB doesn't take {asked[0]!r} as the main skill: it must be a gem, not a skill something gives")
+            out.append(f"PoB doesn't take {asked[0]!r} as the main skill")
         got = {plain(gem["name"]) for gem in group["gems"] if not gem.get("error")}
         out += [f"no gem called {name!r}, or it needs \"from\" because a passive or an item gives it" for name in asked if name not in got]
     slots = {i["slot"] for i in seen["items"] or []}
@@ -680,11 +756,57 @@ def missing(pob: Pob, x: dict) -> list[str]:
     return out
 
 
+def ascendancy_costs(x: dict, cls: str, ascendancy: str) -> str:
+    """What each ascendancy passive this loadout names costs, with the way to it, in the order they are named."""
+    nodes, had, out = tree_data()["nodes"], 0, []
+    names = [w for w in x.get("passives", [])]
+    for n, name in enumerate(names, 1):
+        taken = join(nodes, names[:n], cls, ascendancy, [])[0]
+        spent = sum(nodes[i].get("ascendancyName") == ascendancy and not nodes[i].get("isAscendancyStart") and not nodes[i].get("isMultipleChoiceOption") for i in taken)
+        if spent > had:
+            out.append(f"{nodes[name]['name'] if isinstance(name, int) else name} {spent - had}")
+            had = spent
+    return ", ".join(out)
+
+
+def not_taken(text: str, plan: dict) -> list[str]:
+    """Stages and stat sets the plan asks for that PoB dropped, read from the build as it saves it."""
+    root, out = ET.fromstring(text), []
+    for x, skills in zip(plan["loadouts"], root.iterfind("Skills/SkillSet")):
+        saved = list(skills.iterfind("Skill"))
+        for g in x.get("skills", []):
+            gems = gems_of(g)
+            group = next((s for s in saved if (s.find("Gem").get("nameSpec") if s.find("Gem") is not None else None) == gems[0]["name"] and (s.get("label") or "") == g.get("label", "")), None)
+            if group is None:
+                continue
+            saved.remove(group)
+            for gem, node in zip(gems, group.iterfind("Gem")):
+                if gem.get("stages", 1) != 1 and node.get("skillStageCount") != str(gem["stages"]):
+                    out.append(f"{x['name']}: PoB counts no stages for {gem['name']}, so what they add is missing from its numbers. Add it under \"custom\"")
+            got = {s.get("index") for s in group.iterfind("Gem/StatSetIndex")}
+            if g.get("stat_set") and str(g["stat_set"]) not in got:
+                out.append(f"{x['name']}: PoB didn't take stat_set {g['stat_set']} of {gems[0]['name']}: it shows {', '.join(sorted(map(str, got))) or 'its first'}")
+    return out
+
+
+def weaker(pob: Pob) -> list[str]:
+    """Skills of worn items that have a lower level here than the item gives."""
+    seen, out = pob.view(), []
+    given = [g for g in seen["groups"] if (g.get("source") or "").startswith("Item:") and g.get("slot") and g["gems"]]
+    texts = pob.describe()["items"] if given else {}
+    for g in given:
+        first, raw = g["gems"][0], texts.get(g["slot"], "")
+        full_level = next((s["level"] for s in (pob.read_item(raw)["skills"] if raw else []) if s["name"] == first["name"]), None)
+        if full_level and first["level"] < full_level:
+            out.append(f"{first['name']} from {g['slot']} is level {first['level']} here, not the {full_level} its item gives: the character's level or attributes are too low for more")
+    return out
+
+
 def make(plan: dict, out: Path) -> tuple[list[dict], list[str]]:
     """Write the build. Returns ([{"loadout", "points", "ascendancy_points", and PoB's numbers}], warnings)."""
     warnings: list[str] = []
     known_parts(plan)
-    plan = full(plan)
+    plan = full(plan, warnings)
     with Pob() as pob:
         text = compose(plan, pob, warnings)
         draft = out.with_name(f"{out.stem}.part.xml")
@@ -697,10 +819,16 @@ def make(plan: dict, out: Path) -> tuple[list[dict], list[str]]:
                 points = pob.view()["points"]
                 rows.insert(0, {"loadout": x["name"], "points": points["used"], "ascendancy_points": points["ascendancy"], **m})
                 warnings += [f"{x['name']}: PoB doesn't use the typed line {u['line']!r} ({u['where']})" for u in pob.unread() if u["kind"] == "custom modifier"]
+                if points["ascendancy"] > ASCENDANCY_POINTS:
+                    warnings.append(f"{x['name']}: {points['ascendancy']} ascendancy points, and a character has {ASCENDANCY_POINTS}: "
+                                    + ascendancy_costs(x, *(w["name"] for w in who(tree_data(), plan["class"], plan["ascendancy"])[::2])))
                 lost = missing(pob, x)
                 if lost:
                     raise BadPlan(f"{x['name']}: " + "; ".join(lost))
-            out.write_text(pob.text(), encoding="utf-8")
+                warnings += [f"{x['name']}: {line}" for line in weaker(pob)]
+            text = pob.text()
+            warnings += not_taken(text, plan)
+            out.write_text(text, encoding="utf-8")
         except PobError as e:
             raise BadPlan(str(e)) from None
         finally:
@@ -713,7 +841,7 @@ def in_game(plan: dict, dev: Path, folder: Path) -> tuple[Path, list[str]]:
     import ingame_build  # it needs this file's loader
 
     x = plan["in_game"]
-    if odd := set(x) - {"stages", "gear_only", "description", "add", "keep", "name", "ascended"}:
+    if odd := set(x) - {"stages", "gear_only", "description", "add", "keep", "name", "ascended", "respec"}:
         raise BadPlan(f"in_game has no {', '.join(sorted(odd))}")
     if not x.get("stages"):
         raise BadPlan("in_game needs its stages: {\"1\": \"<loadout>\"}")
@@ -726,7 +854,8 @@ def in_game(plan: dict, dev: Path, folder: Path) -> tuple[Path, list[str]]:
     stages = [(int(level), title, part == "gear_only") for part in ("stages", "gear_only") for level, title in x.get(part, {}).items()]
     try:
         build, told = ingame_build.make(dev, stages, name, json.loads(kept.read_text(encoding="utf-8")) if kept else None, x.get("description"), x.get("add"),
-                                        ascended=x.get("ascended", ingame_build.TOP))
+                                        ascended=x.get("ascended", ingame_build.TOP),
+                                        respecs={int(level): None if names == "any" else names for level, names in x.get("respec", {}).items()})
     except (ingame_build.BadPlan, PobError) as e:
         raise BadPlan(f"in_game: {e}") from None
     out.write_text(json.dumps(build, indent=1, ensure_ascii=False), encoding="utf-8")

@@ -438,6 +438,16 @@ class Pob:
         r = self._ask({"cmd": "planner", "name": name})
         return {"plan": r["plan"], "inside": r["inside"] or [], "granted": r["granted"] or []}
 
+    def gem_groups(self, name: str) -> list[dict]:
+        """A loadout's socket groups without their supports: [{"label", "gems": [{"id", "name", "holds": a meta gem that others go in}]}]."""
+        return self._ask({"cmd": "gem_groups", "name": name})["groups"] or []
+
+    def read_item(self, raw: str) -> dict:
+        """An item as PoB understands it: {"raw": its text, "skills": what it grants, as [{"id": PoB's exact id, "name", "level",
+        "only": there is no gem of that name to socket}]}."""
+        r = self._ask({"cmd": "read_item", "raw": raw})
+        return {"raw": r["raw"], "skills": r["skills"] or []}
+
     def view(self) -> dict:
         """The loaded loadout as PoB shows it: item tooltip lines, socket groups, allocated passives, damage sources."""
         return self._ask({"cmd": "view"})
@@ -487,7 +497,7 @@ class Pob:
         can be down at once, 0 when PoB knows no limit) and areas (laid by one cast),
         projectiles (how many it fires) and crossbow (PoB counts only one of those projectiles), group (its socket group, from 1)
         and detail (others: PoBs with the same build open, to share the work; what one use does, only what the skill has: hit (the AVERAGE of plain and
-        critical hits, crits already in it: parts() has the two apart), crit, crit_multi, dot, radius, duration, reload, spirit, minion...)."""
+        critical hits, crits already in it), hit_no_crit (a plain hit), crit, crit_multi, dot, radius, duration, reload, spirit, minion...)."""
         rows = [row for r in (self._share(others, {"cmd": "costs"}) if others else [self._ask({"cmd": "costs"})]) for row in r["skills"] or []]
         return [{k: v for k, v in row.items() if k != "nth"} for row in sorted(rows, key=lambda row: row["nth"])]
 

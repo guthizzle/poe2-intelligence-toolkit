@@ -272,7 +272,7 @@ local function fight_part(o, ms, env)
 	row.mana, row.life, row.mana_ps, row.life_ps = num(o.ManaCost), num(o.LifeCost), num(o.ManaPerSecondCost) * held, num(o.LifePerSecondCost) * held
 	local cast = num(o.CastRate or (o.MainHand or {}).CastRate)
 	row.cast = cast > 0 and 1 / cast or 0
-	row.crossbow, row.supports = ms.skillTypes[SkillType.CrossbowSkill] and true or false, {}
+	row.crossbow, row.strike, row.sustained, row.supports = ms.skillTypes[SkillType.CrossbowSkill] and true or false, ms.skillTypes[SkillType.Strike] and true or false, ms.skillTypes[SkillType.Sustained] and true or false, {}
 	for _, linked in ipairs(ms.effectList or {}) do
 		if linked.grantedEffect.support then row.supports[#row.supports + 1] = linked.grantedEffect.id end
 	end
@@ -919,7 +919,7 @@ local function details(o, ms)
 	local minion = ms.minion and ms.minion.output
 	local by = minion or o
 	local hand = by.MainHand and next(by.MainHand) and by.MainHand or by
-	local d = { hit = hand.AverageHit, crit = hand.CritChance, crit_multi = hand.CritMultiplier, dot = by.TotalDotInstance, radius = o.AreaOfEffectRadiusMetres,
+	local d = { hit = hand.AverageHit, hit_no_crit = hand.AverageHit and hand.AverageHit / (1 + num(hand.CritChance) / 100 * (math.max(1, num(hand.CritMultiplier)) - 1)), crit = hand.CritChance, crit_multi = hand.CritMultiplier, dot = by.TotalDotInstance, radius = o.AreaOfEffectRadiusMetres,
 		duration = o.Duration, reload = o.ReloadTime, repeats = o.Repeats, chain = o.ChainMax, spirit = ms.skillData.SpiritReservedBase,
 		base_time = ms.activeEffect.grantedEffect.castTime }
 	for k, v in pairs(d) do d[k] = num(v) ~= 0 and num(v) or nil end
@@ -1508,6 +1508,46 @@ local function planner(name)
 	error("no loadout " .. tostring(name), 0)
 end
 
+-- The skill gems of each socket group of a loadout, in its order: supports are left out. holds: a meta gem, which the others go inside.
+local function gem_groups(name)
+	local export = LoadModule("Modules/BuildExportPoE2")
+	for _, loadout in ipairs(export.GetLoadouts(build)) do
+		if loadout.name == name or loadout.fileName == name then
+			local groups = {}
+			local _, set = export.ResolveSelection(build, loadout)
+			for _, group in ipairs(set.socketGroupList) do
+				local gems = {}
+				for _, gem in ipairs(group.enabled ~= false and group.gemList or {}) do
+					local data = gem.enabled ~= false and gem.gemData
+					if data and not data.grantedEffect.support then
+						gems[#gems + 1] = { id = data.gameId, name = data.name, holds = data.tags and data.tags.meta or false }
+					end
+				end
+				if gems[1] then groups[#groups + 1] = { label = group.label or "", gems = gems } end
+			end
+			return { ok = true, groups = groups }
+		end
+	end
+	error("no loadout " .. tostring(name), 0)
+end
+
+-- An item's text as PoB understands it (its runes' lines come from their names), and the skills it grants by PoB's exact id: two gems
+-- can share a name (Byrnabas's Storm Caster). only: there is no gem of that name to socket, so the item is the one way to have it.
+local function read_item(raw)
+	local item, rows = parse_item(raw), {}
+	for i, skill in ipairs(item.grantedSkills or {}) do
+		local effect = data.skills[skill.skillId]
+		local gem = effect and data.gems[data.gemForSkill[effect]]
+		local name, only = gem and gem.name or effect and effect.name or skill.skillId, true
+		for _, other in pairs(data.gems) do
+			local own = other.name == name and other.grantedEffect
+			if own and not own.fromItem and not own.fromTree then only = false end
+		end
+		rows[i] = { id = skill.skillId, name = name, level = skill.level, only = only }
+	end
+	return { ok = true, raw = item:BuildRaw(), skills = rows }
+end
+
 -- With a socket's path in POE2_POB_WAITS this process never answers: it waits with PoB started, and gives every caller a copy of
 -- itself (fork), which takes milliseconds where a start takes seconds. It ends when nobody has called for POE2_POB_IDLE seconds.
 -- Linux only: tools/pob_headless.py starts it, and starts PoB the plain way elsewhere.
@@ -1596,6 +1636,8 @@ for line in io.lines() do
 			out({ ok = true })
 		elseif c.cmd == "item_text" then
 			out(item_text(c))
+		elseif c.cmd == "read_item" then
+			out(read_item(c.raw))
 		elseif c.cmd == "socket_item" then
 			out(socket_item(c))
 		elseif not calc and c.cmd ~= "quit" then
@@ -1683,6 +1725,8 @@ for line in io.lines() do
 			out({ ok = true, base = rebase() })
 		elseif c.cmd == "planner" then
 			out(planner(c.name))
+		elseif c.cmd == "gem_groups" then
+			out(gem_groups(c.name))
 		elseif c.cmd == "quit" then
 			out({ ok = true }) os.exit(0)
 		else

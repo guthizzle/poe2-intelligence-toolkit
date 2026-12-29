@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MAIN = "origin/main"
 FETCH_AFTER = 600     # seconds a fetch counts as fresh
 FETCH_TIMEOUT = 5     # seconds a command may wait for one
+FORCED_TIMEOUT = 30   # the same where the answer rests on it: task.py start and finish
 SHOWN = 6             # names listed before "and N more"
 # A change to these can make an answer or a finished result wrong; library pages and data are only counted.
 TOOLS = ("tools/", "harness/", "vendor/")
@@ -72,14 +73,18 @@ def turn(what: str) -> float:
     return time.time() - began
 
 
-def git(*args: str, root: Path | None = None, timeout: float = 10) -> str | None:
-    """Git's answer, or None when it fails, hangs or isn't there. Never asks for a password."""
+def git(*args: str, root: Path | None = None, timeout: float = 10, why: list[str] | None = None) -> str | None:
+    """Git's answer, or None when it fails, hangs or isn't there; `why` then gets the reason. Never asks for a password."""
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
     try:
         r = subprocess.run(["git", *args], cwd=root or ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            stdin=subprocess.DEVNULL, timeout=timeout, env=env)
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as e:
+        if why is not None:
+            why.append(f"no answer in {timeout:g} seconds" if isinstance(e, subprocess.TimeoutExpired) else str(e))
         return None
+    if r.returncode and why is not None:
+        why.append((r.stderr.strip().splitlines() or [f"git ended with code {r.returncode}"])[-1])
     return r.stdout.strip() if r.returncode == 0 else None
 
 
@@ -87,8 +92,8 @@ def switched_off() -> bool:
     return os.environ.get("POE2_VERSION_CHECK") == "0" or bool(os.environ.get("CI"))
 
 
-def fetch(root: Path, force: bool, now: float) -> float | None:
-    """Fetch main when due. Returns when main was last fetched successfully, or None if never by this check."""
+def fetch(root: Path, force: bool, now: float, why: list[str] | None = None) -> float | None:
+    """Fetch main when due. Returns when main was last fetched successfully, or None if never by this check. `why` gets git's reason when it fails."""
     stamp = root / "local" / "version-check.json"
     try:
         seen = json.loads(stamp.read_text(encoding="utf-8"))
@@ -106,7 +111,7 @@ def fetch(root: Path, force: bool, now: float) -> float | None:
     save(good)  # first, so commands started together don't all fetch
     # Leaves FETCH_HEAD alone: someone may be about to merge from it.
     done = git("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", "+refs/heads/main:refs/remotes/origin/main",
-               root=root, timeout=FETCH_TIMEOUT)
+               root=root, timeout=FORCED_TIMEOUT if force else FETCH_TIMEOUT, why=why)
     if done is not None:
         good = now
         save(good)
@@ -117,14 +122,16 @@ def version(root: Path | None = None, force: bool = False, now: float | None = N
     """How this copy compares with main.
 
     commit: this copy's commit. behind: commits on main it lacks, None if unknown. tools, rules: files among those that
-    can change a result. other: how many more files changed. checked: main was fetched within the last 10 minutes.
+    can change a result. other: how many more files changed. checked: main was fetched within the last 10 minutes. why: what git said when it wasn't.
     """
     root, now = root or ROOT, now or time.time()
-    out = {"commit": git("rev-parse", "--short", "HEAD", root=root), "behind": None, "tools": [], "rules": [], "other": 0, "checked": False}
+    out = {"commit": git("rev-parse", "--short", "HEAD", root=root), "behind": None, "tools": [], "rules": [], "other": 0, "checked": False, "why": ""}
     if out["commit"] is None or git("rev-parse", "--show-prefix", root=root):  # not a clone, or a folder inside another one
         out["commit"] = None
         return out
-    good = fetch(root, force, now)
+    why: list[str] = []
+    good = fetch(root, force, now, why)
+    out["why"] = " ".join(why)
     out["checked"] = good is not None and 0 <= now - good < FETCH_AFTER
     behind = git("rev-list", "--count", f"HEAD..{MAIN}", root=root)
     if behind is None:
@@ -160,7 +167,7 @@ def notice(v: dict) -> str:
         return (f"WARNING: this copy is {v['behind']} commit(s) behind main ({'; '.join(parts)}). "
                 f"Update before relying on it: git merge {MAIN}.{read}")
     if not v["checked"]:
-        return "WARNING: version not checked: main could not be fetched, so this copy may be behind."
+        return "WARNING: version not checked: main could not be fetched" + (f" ({v['why']})" if v.get("why") else "") + ", so this copy may be behind."
     return ""
 
 
@@ -175,7 +182,7 @@ def command():
     for stream in (sys.stdout, sys.stderr):  # Windows gives a pipe its own code page, and whoever reads it here expects UTF-8
         if hasattr(stream, "reconfigure") and not stream.isatty():
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
-    with logged():
+    with logged(), missing_file():
         import job_watch
 
         if job_watch.archived([a for a in sys.argv[1:] if " " not in a]):   # a path, not words about one; also where no hook runs
@@ -185,6 +192,17 @@ def command():
         else:
             with checked():
                 yield
+
+
+@contextlib.contextmanager
+def missing_file():
+    """A file named in the command that isn't there is said in words, not as a crash."""
+    try:
+        yield
+    except FileNotFoundError as e:
+        if not e.filename or Path(e.filename) not in {Path(a) for a in sys.argv[1:]}:
+            raise
+        raise SystemExit(f"there is no {e.filename}" + ("" if Path(e.filename).parent.is_dir() else ": its folder isn't there either")) from None
 
 
 @contextlib.contextmanager

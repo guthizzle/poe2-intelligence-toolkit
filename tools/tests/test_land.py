@@ -82,6 +82,10 @@ class Library(unittest.TestCase):
                 land.add([good, note, page, bad], [], self.root)
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_a_long_summary_is_told_how_much_to_cut(self):
+        with self.assertRaisesRegex(land.Refused, r'has 140 characters and may have 120: cut 20\. It fits up to "\.\.\.D{30}"'):
+            land.add([self.draft("d.md", RAW.format(id="R-new", title="D" * 131, body="x"))], [], self.root)
+
     def test_a_number_on_another_branch_is_not_taken_again(self):
         self.git("checkout", "-qb", "other")
         land.add(self.set_of("leech")[:1], [], self.root)

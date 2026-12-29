@@ -66,6 +66,21 @@ def check(build: dict, cls: str):
     return len(passives), bad, unknown
 
 
+def cut_off(build: dict, cls: str) -> list[tuple[int, str, str]]:
+    """Passives that a respec leaves on their own: (level, name, stringId) for each still shown when the ones that joined it have ended."""
+    nodes = tp.load_tree()
+    by_sid = {n["stringId"]: i for i, n in nodes.items() if isinstance(n, dict) and n.get("stringId")}
+    rows = [(by_sid[p["id"]], *(p.get("level_interval") or (0, 100))) for p in build["passives"] if p["id"] in by_sid]
+    rows = [r for r in rows if not nodes[r[0]].get("ascendancyName") and not nodes[r[0]].get("isFreeAllocate")]
+    start = {i for i, n in nodes.items() if isinstance(n, dict) and cls in tp._vals(n.get("classesStart"))}
+    out = []
+    for level in sorted({hi + 1 for _, _, hi in rows if hi < 100}):
+        shown = {i for i, lo, hi in rows if lo <= level <= hi}
+        joined = tp.walk(tp.main_graph(nodes, shown | {by_sid.get(p["id"]) for p in build["passives"]}), start, shown)
+        out += [(level, nodes[i].get("name", "?"), nodes[i]["stringId"]) for i in sorted(shown - joined)]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("build")
@@ -81,6 +96,8 @@ def main():
         print(f"level {level}: {name} ({sid}) unlocks before anything joins it to the tree")
     if unknown:
         print(f"note: {len(unknown)} passive id(s) not in the pinned tree: {', '.join(unknown[:5])}")
+    for level, name, sid in cut_off(b, cls):
+        print(f"WARNING: level {level}: {name} ({sid}) loses the passives that joined it to the tree, by a respec")
     print(f"OK: all {n} passives connect when they unlock" if not bad else f"FAIL: {len(bad)} disconnected")
     sys.exit(1 if bad else 0)
 

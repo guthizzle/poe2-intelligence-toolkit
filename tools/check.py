@@ -8,9 +8,13 @@ No third-party dependencies.
 """
 from __future__ import annotations
 
+import ast
+import builtins
+import contextlib
 import re
 import shutil
 import subprocess
+import symtable
 import sys
 from pathlib import Path
 
@@ -196,6 +200,30 @@ def check_oldest_python(root: Path = ROOT) -> None:
         problems.append(f"the check with Python {oldest} itself failed: {done.stderr.strip()[-300:]}")
 
 
+def undefined_names(code: str, file: str) -> list[tuple[int, str]]:
+    """(line, name) for each name a script reads that nothing in it defines or imports, as a merge leaves behind."""
+    tree = ast.parse(code, file)
+    if any(isinstance(n, ast.ImportFrom) and n.names[0].name == "*" for n in ast.walk(tree)):
+        return []   # what a star brings can't be seen from here
+    scopes = [symtable.symtable(code, file, "exec")]
+    for scope in scopes:
+        scopes += scope.get_children()   # the list grows while it is read, so every scope is reached
+    top, *inner = scopes
+    known = {s.get_name() for s in top.get_symbols() if s.is_assigned() or s.is_imported() or s.is_namespace()}
+    known |= {s.get_name() for scope in inner for s in scope.get_symbols() if s.is_declared_global() and s.is_assigned()}
+    known |= {*dir(builtins), "__file__", "__builtins__", "__annotations__", "__conditional_annotations__"}
+    read = {s.get_name() for s in top.get_symbols() if s.is_referenced()} | {s.get_name() for scope in inner for s in scope.get_symbols() if s.is_global() and not s.is_local() and s.is_referenced()}
+    lines = {n.id: n.lineno for n in reversed([n for n in ast.walk(tree) if isinstance(n, ast.Name)])}
+    return sorted((lines.get(name, 1), name) for name in read - known)
+
+
+def check_names(root: Path = ROOT) -> None:
+    for file in sorted(f for d in ("harness", "tools", "projects", "examples") for f in (root / d).rglob("*.py")):
+        with contextlib.suppress(SyntaxError):   # check_oldest_python() reports those
+            for line, name in undefined_names(file.read_text(encoding="utf-8"), str(file)):
+                err(file, f"line {line} uses {name}, which nothing there defines or imports")
+
+
 def check_ledgers(raw: dict, srt: dict, curated: dict) -> None:
     """Build-experience ledgers (decision 0014): rows valid, evidence ids resolve."""
     import ledger  # stdlib only
@@ -301,6 +329,10 @@ def check_prices(raw: dict) -> None:
 
 
 def main() -> int:
+    import setup_toolkit
+    if none := setup_toolkit.missing_tables():
+        print(none)
+        return 1
     research = ROOT / "research"
 
     raw = check_folder(research / "raw", "raw")
@@ -367,6 +399,7 @@ def main() -> int:
     for warning in check_sources():
         print(f"warning: {warning}")
     check_oldest_python()
+    check_names()
     check_agent_brief()
     check_commands()
     check_ledgers(raw, srt, curated)

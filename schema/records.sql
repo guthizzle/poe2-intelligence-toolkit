@@ -1714,7 +1714,9 @@ CREATE TABLE "build_receipt" (
 );
 CREATE INDEX "build_receipt_path" ON "build_receipt" ("path", "made_at");
 
--- What PoB and the boss model gave for each loadout at a final check. The conditions are in build_finding, the patch and PoB version in build_receipt.
+-- What PoB and the boss model gave for each loadout at a final check. "dps" is PoB's. Where the build does more than PoB counts, build_left_out names it and
+-- "sim_low", "sim_likely" and "sim_high" are the average with it, played out by tools/fights.py. "looked" 0: a check from
+-- before that was asked, so what PoB leaves out isn't known. The conditions are in build_finding, the patch and PoB version in build_receipt.
 CREATE TABLE "build_measure" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
@@ -1724,6 +1726,10 @@ CREATE TABLE "build_measure" (
   "stage" TEXT,
   "main_skill" TEXT,
   "dps" REAL,
+  "sim_low" REAL,
+  "sim_likely" REAL,
+  "sim_high" REAL,
+  "looked" INTEGER,
   "boss_dps" REAL,
   "boss_seconds" REAL,
   "effective_life" REAL,
@@ -1742,6 +1748,17 @@ CREATE TABLE "build_measure" (
   FOREIGN KEY ("save", "line", "receipt_id") REFERENCES build_receipt("save", "line", "id") ON DELETE CASCADE
 );
 CREATE INDEX "build_measure_receipt" ON "build_measure" ("receipt_id");
+
+-- What a build does that PoB's damage in build_measure doesn't have in it, a row for each thing.
+CREATE TABLE "build_left_out" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "receipt_id" TEXT NOT NULL,
+  "loadout" TEXT NOT NULL,
+  "what" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line", "loadout", "what"),
+  FOREIGN KEY ("save", "line", "receipt_id") REFERENCES build_receipt("save", "line", "id") ON DELETE CASCADE
+);
 
 -- What a final check found: failures with the reason they were accepted for, and the lines and settings the numbers rest on.
 -- "unproven" 1: the numbers stand on it without proof; "dps_without" is the change in damage if it isn't true (-0.5 is half).
