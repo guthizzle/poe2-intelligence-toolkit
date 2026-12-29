@@ -69,6 +69,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `juice_boss.py`: how fast it kills a fully juiced boss, and whether it survives
 - `mana_fight.py`: whether mana lasts a whole boss fight
 - `charge_budget.py`: whether it makes enough charges
+- `ailments.py`: how often it really shocks, freezes, ignites or bleeds a boss, and what those do to you
 - `fight_average.py`: average damage over a fight instead of the peak
 - `map_speed.py`: how fast it travels
 - `map_times.py`: how long each of your maps took, with deaths, read from the game's log; catches up by itself whenever you look at trade in Firefox

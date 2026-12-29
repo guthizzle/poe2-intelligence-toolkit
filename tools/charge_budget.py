@@ -8,7 +8,8 @@ PoB gives a skill that spends charges the full number on every use. This plays t
 really has (gems at their level, worn items, allocated passives), says how many charges each use finds, and asks PoB for the
 damage at each number. --cycle is written as for mana_fight.py, and read from "<full file name>.fight.json" when left out.
 
-A line that waits for something the cycle doesn't show (a Freeze, a kill) counts as nothing unless --count names it. Every
+A line that waits for a Freeze, Shock or other ailment counts as often as the build's hits put it on the juiced boss (tools/ailments.py).
+One that waits for something else the cycle doesn't show (a kill) counts as nothing unless --count names it. Every
 line about charges that isn't counted is listed, and so is every assumption. A boss gives no flask charges for kills.
 Exit code 0 when every spender finds the charges it wants on each use, 1 when some don't, 2 when it can't be worked out.
 """
@@ -22,6 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ailments  # noqa: E402
 import build_view  # noqa: E402
 import mana_fight  # noqa: E402
 import mechanic  # noqa: E402
@@ -241,8 +243,19 @@ def flasks(rows: list[dict], steps: list[dict], traits: dict[str, list[str]], ch
     return out
 
 
-def budget(pob: Pob, info: dict, cycle: str, count: list[str]) -> dict:
-    """Everything the page prints, for the loadout PoB is on. Raises ValueError when the cycle can't be read."""
+def landed(found: dict, enemy: dict) -> None:
+    """Moves lines that wait for a Freeze, Shock or other ailment to the timed ones when the build's hits put it on (ailments.on_enemy)."""
+    for x in list(found["waiting"]):
+        m = ailments.WAITS.search(x["line"])
+        per_s = sum(enemy[k]["per_s"] for k in ailments.kinds_in(m[1])) if m else 0
+        if x["every"] and per_s > 0:
+            found["waiting"].remove(x)
+            found["timed"].append({**x, "every": max(x["every"], 1 / per_s), "why": f"its hits put {m[1].strip()} on the boss every {1 / per_s:.1f} s (tools/ailments.py)"})
+
+
+def budget(pob: Pob, info: dict, cycle: str, count: list[str], enemy: dict | None = None) -> dict:
+    """Everything the page prints, for the loadout PoB is on. Raises ValueError when the cycle can't be read.
+    enemy: how often each ailment lands on the boss (ailments.measure), so lines that wait for one count."""
     main = info["context"]["main_skill"]
     rows, facts = lines_of(pob)
     gems = build_view.gem_catalogue()
@@ -265,6 +278,8 @@ def budget(pob: Pob, info: dict, cycle: str, count: list[str]) -> dict:
            "flasks": flasks(rows, steps, traits, chalices)}
     for kind in KINDS:
         found = read_charges(rows, kind, names, count, traits)
+        if enemy:
+            landed(found, enemy)
         most = int(facts["maximum"][kind] or 0)
         if not (found["per_use"] or found["timed"] or found["spend"] or found["waiting"]):
             continue
@@ -383,7 +398,7 @@ def main() -> int:
                     ap.error(f"no loadout '{a.loadout}'; it has {', '.join(pob.loadouts()) or 'none'}")
                 info = pob.loadout(a.loadout)
             told = a.cycle or mana_fight.plan_of(a.build, a.loadout).get("cycle")
-            b = budget(pob, info, told or info["context"]["main_skill"], a.count)
+            b = budget(pob, info, told or info["context"]["main_skill"], a.count, ailments.on_boss(pob, info)["enemy"])
     except (PobError, ValueError, OSError) as e:
         print(f"could not work out the charges of {a.build.name}: {e}", file=sys.stderr)
         return 2

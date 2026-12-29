@@ -296,7 +296,7 @@ def build_boss(p: dict, case: str = "expected") -> dict:
         pool = [k for k, v in WAYSTONE_MODS.items() if v["slot"] in ("prefix", "suffix") and k not in chosen]
         for key in ("eff_more", "monster_life_more", "monster_damage_inc", "ele_res", "es_of_life",
                     "extra_fire", "extra_cold", "extra_lightning", "extra_chaos", "monster_speed_inc",
-                    "crit_taken_less"):
+                    "crit_taken_less", "ailment_threshold_inc"):
             exp_mod[key] = sum(WAYSTONE_MODS[k].get(key, 0) * mod_mult(k) for k in pool) / len(pool) * n_random
 
     def tot(key):
@@ -429,6 +429,7 @@ def build_boss(p: dict, case: str = "expected") -> dict:
         "added_ele_res": round(added_res, 1),
         "res_examples": {"0 base": boss_res(0), "45 base": boss_res(45), "90 base": boss_res(90)},
         "res_by_element": res_by,
+        "ailment_threshold_mult": round(1 + tot("ailment_threshold_inc") / 100, 3),
         "crit_damage_taken_less_pct": round(min(100, tot("crit_taken_less")), 1),
         "base_hit_reference": round(base_hit), "juiced_hit_reference": round(juiced_hit),
         "damage_inc_pct": round(inc, 1), "damage_final_mult": round(dmg_final, 3), "physical_damage_inc_pct": round(phys_inc, 1),
