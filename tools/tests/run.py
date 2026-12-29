@@ -136,6 +136,7 @@ SUITES = [
     ("crafting rolls", "quick", "unittest", "tools/tests/test_rolls.py"),
     ("screen reader", "quick", "unittest", "tools/tests/test_screen_reader.py"),
     ("upgrades", "pob", "unittest", "tools/tests/test_upgrades.py"),
+    ("spirit setups", "pob", "unittest", "tools/tests/test_spirit_setups.py"),
     ("landing pages", "quick", "unittest", "tools/tests/test_land.py"),
     ("prices", "quick", "unittest", "tools/tests/test_prices.py"),
     ("gem fit", "quick", "unittest", "tools/tests/test_gem_fit.py"),

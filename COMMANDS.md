@@ -66,7 +66,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Improve a build
 
-- `upgrades.py`: what to buy or change next, and the best set for a budget
+- `upgrades.py`: what to buy or change next, the best set for a budget, or the order to get a finished build
+- `spirit_setups.py`: which auras and curses fit your Spirit, and the cheapest way to get more
 - `gear_search.py`: the best gear for all slots together
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
 - `tree_weights.py`: the best passive tree, and the best supports
