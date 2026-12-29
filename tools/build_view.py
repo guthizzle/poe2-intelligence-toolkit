@@ -14,20 +14,20 @@ passives and numbers, so the page shows what PoB shows.
 Usage:
   python tools/pob_headless.py setup            once per container
   python tools/build_view.py <build.xml> [more.xml ...] -o page.html
-  python tools/build_view.py --gallery gallery.json -o page.html
+  python tools/build_view.py --build <build> -o page.html
 
---gallery adds what a PoB file can't hold: the loop in plain words, mapping
-buttons, the main catch, a picture and colours, and which files belong to one
-build. --help prints the format (GALLERY below); the live file is
-workspace/build-gallery/gallery.json in the workspace. What PoB said about each file is kept in the private folder
-(build-views/), so adding or changing one build reads only that one again.
+--build shows a saved build with what a PoB file can't hold: the loop in plain
+words, buttons, the main catch and which files belong to it (tools/builds.py).
+The app's builds page has every build, so nothing here lists them all. What PoB
+said about each file is kept in the private folder (build-views/), so showing it
+again is quick.
 
 Pictures of items and gems come from poe2db's image host (cdn.poe2db.tw), by
 the art path in the pinned RePoE files, and are cached in vendor/item-art/.
 Without network the page still builds and shows names only (--no-art skips it).
 
 Every build needs a receipt (python tools/task.py finish build "<file>"). One that is only being talked about can be shown
-with --unchecked "<why>", or "unchecked" in its gallery entry; its page then opens with "Not checked".
+with --unchecked "<why>", or with "unchecked" saved on the build; its page then opens with "Not checked".
 
 Level: a loadout title with "(lvl 25)" or "level 25" is measured at that level,
 any other at the level saved in the file. Standard library only.
@@ -59,37 +59,11 @@ ART = ROOT / "vendor" / "item-art"  # git-ignored cache
 ASKS = (ROOT / "tools" / "pob_headless.py", ROOT / "tools" / "pob" / "server.lua", ROOT / "vendor" / "pob-poe2.lock")  # what a kept answer depends on
 ART_HOST = "https://cdn.poe2db.tw/image/"
 
-GALLERY = """
-{"title": "{count} builds, in full", "intro": "...", "note": "...", "builds": [{
-  "id": "storm-bell",              used in the link: letters, digits, hyphens
-  "name": "Storm Bell", "cls": "Monk, Invoker", "sub": "one line",
-  "art": "bell", "c": "#4a3f9f", "d": "#322a75", "ac": "#b9c8ff",
-  "loop": ["step", "step"], "buttons": "One attack, plus Blink", "catch": "...",
-  "files": [{"path": "Storm Bell Invoker - dev.xml",   relative to gallery.json
-             "label": "",                    put before the loadout name
-             "loadouts": ["..."],            optional: only these, in this order
-             "names": {"loadout": "shorter name"},
-             "facts": {"loadout": {"Blink every": "0.73 s"}},   "*" means every loadout in the file
-             "own": {"loadout": {"loop": [], "buttons": "", "catch": ""}}}],   where one loadout plays differently
-  "main": "loadout or label"       the version shown first and on the chart
-  "boss": 57200000                 for the chart, when a real fight averages less than PoB's Full DPS; or words
-                                   ("being rechecked") when no number can be trusted yet
-  "unchecked": "why"               only for a build shown without a receipt; the page says so
-  "yours": true                    the owner picked it or plays it
-  "making": "Midgame is next"      still being made, and how far it is; without it a build with no version from level 90 up counts as being made
-  "low": [6900000, "only one bolt hits"]   the first version's damage when what nobody has tested is false, and what that is
-  "leans": {"custom-modifier:140-more-damage": {"kind": "open", "about": "What has to be true.", "without": 6900000}}
-                                   a line of the final check in a player's words, by its id up to the @ (tools/build_data.py LEANS)
-  "dropped": "why"                 withdrawn or rejected; listed apart
-  "fault": "why"                   a fault found after the receipt passed; shown on every version until you remove it
-}]}
-Everything but id, name and files is optional. {count} in the page's own texts becomes the number of builds."""
-
 SLOTS = ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3",
          "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt",
          "Flask 1", "Flask 2"]
 PLAIN_TYPES = {"Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring", "Belt", "Jewel", "Flask", "Charm"}
-CLASS_COLOURS = {  # band, darker band, accent, when no gallery entry sets them
+CLASS_COLOURS = {  # band, darker band, accent, when the build doesn't set them
     "Warrior": ("#8c3a1c", "#5f2610", "#ffc09a"), "Marauder": ("#8c3a1c", "#5f2610", "#ffc09a"),
     "Ranger": ("#3f6a2a", "#2a491b", "#c9eba0"), "Huntress": ("#3f6a2a", "#2a491b", "#c9eba0"),
     "Witch": ("#5a3a78", "#3e2656", "#dcc0ff"), "Sorceress": ("#2f55a0", "#1f3a72", "#bcd4ff"),
@@ -341,7 +315,7 @@ class Page:
 
 def read_file(entry: dict, folder: Path) -> list[tuple]:
     """Every loadout of one file: (title, numbers, view, tree when new). PoB is asked again only when the file, PoB or
-    the way it is asked changed, so adding one build to a gallery takes one build's time."""
+    the way it is asked changed, so showing one more build takes one build's time."""
     path = Path(entry["path"])
     path = path if path.is_absolute() else folder / path
     h = hashlib.sha256(json.dumps(entry.get("loadouts") or []).encode())
@@ -432,7 +406,7 @@ class Art:
 
 
 def one_build(b: dict, versions: list[dict]) -> dict:
-    """A gallery entry with everything its page shows; "main" becomes the number of the version shown first."""
+    """A build's saved words with everything its page shows; "main" becomes the number of the version shown first."""
     main = b.get("main")
     first = next((k for k, v in enumerate(versions) if main in (v["title"], v["name"])), None)
     if main and first is None:
@@ -445,52 +419,42 @@ def one_build(b: dict, versions: list[dict]) -> dict:
             **{k: x for k, x in b.items() if k != "files"}, "main": first, "v": versions}
 
 
-def build_page(gallery: dict, folder: Path, art: bool = True) -> tuple[str, Page]:
+def build_page(entries: list[dict], folder: Path, art: bool = True) -> tuple[str, Page]:
     page = Page(Art() if art else None)
-    jobs = [(b, f) for b in gallery["builds"] for f in b["files"]]
+    jobs = [(b, f) for b in entries for f in b["files"]]
     with ThreadPoolExecutor(3) as pool:
         raw = list(pool.map(lambda j: read_file(j[1], folder), jobs))
     results = [page.add(entry, r) for (_, entry), r in zip(jobs, raw)]
-    builds = []
-    for b in gallery["builds"]:
-        versions = [v for (owner, _), vs in zip(jobs, results) if owner is b for v in vs]
-        builds.append(one_build(b, versions))
-
-    def words(key: str) -> str:
-        return gallery.get(key, "").replace("{count}", str(len(builds)))
-
-    data = {"title": words("title") or (builds[0]["name"] if len(builds) == 1 else f"{len(builds)} builds"),
-            "intro": words("intro"), "note": words("note"), "search": words("search"),
-            "builds": builds, "items": page.items, "nodes": page.nodes, "gems": page.gems, "said": page.said, "trees": page.trees,
+    shown = [one_build(b, [v for (owner, _), vs in zip(jobs, results) if owner is b for v in vs]) for b in entries]
+    title = shown[0]["name"] if len(shown) == 1 else f"{len(shown)} builds"
+    data = {"title": title, "intro": "", "note": "", "search": "", "builds": shown, "items": page.items, "nodes": page.nodes, "gems": page.gems, "said": page.said, "trees": page.trees,
             "img": page.images}
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")  # noqa: E731
-    search = data["search"] or ("Path of Exile 2 build viewer: gear with every mod, skills with their linked supports, "
-                                "jewels, ascendancy and passive tree for each version of a build.")
-    html = (TEMPLATE.read_text(encoding="utf-8").replace("{{TITLE}}", esc(words("page_title") or data["title"]))
-            .replace("{{SEARCH}}", esc(search)).replace("{{DATA}}", text))
+    search = ("Path of Exile 2 build viewer: gear with every mod, skills with their linked supports, "
+              "jewels, ascendancy and passive tree for each version of a build.")
+    html = (TEMPLATE.read_text(encoding="utf-8").replace("{{TITLE}}", esc(title)).replace("{{SEARCH}}", esc(search)).replace("{{DATA}}", text))
     return html, page
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], epilog="Gallery file: " + GALLERY,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("files", nargs="*", help="PoB build XML files")
-    ap.add_argument("--gallery", help="JSON file describing several builds")
+    ap.add_argument("--build", help="a saved build, by its id or words of its name (tools/builds.py list)")
     ap.add_argument("--no-art", action="store_true", help="leave out item and gem pictures")
     ap.add_argument("--unchecked", metavar="WHY", help="show the build without a receipt; the page says it is not checked")
     ap.add_argument("-o", "--out", required=True, type=Path)
     a = ap.parse_args()
-    if bool(a.files) == bool(a.gallery):
-        ap.error("give build files or --gallery, not both")
-    if a.gallery:
-        gallery, folder = json.loads(Path(a.gallery).read_text(encoding="utf-8")), Path(a.gallery).resolve().parent
+    if bool(a.files) == bool(a.build):
+        ap.error("give build files or --build, not both")
+    if a.build:
+        import builds
+        entries, folder = [builds.find(a.build)], paths.data_dir()
     else:
         folder = Path.cwd()
-        gallery = {"builds": [{"id": slug(re.sub(r" - dev$", "", Path(f).stem)), "name": re.sub(r" - dev$", "", Path(f).stem),
-                               "files": [{"path": str(Path(f).resolve())}]} for f in a.files]}
+        entries = [{"id": slug(re.sub(r" - dev$", "", Path(f).stem)), "name": re.sub(r" - dev$", "", Path(f).stem), "files": [{"path": str(Path(f).resolve())}]} for f in a.files]
     need = []
-    for entry in gallery["builds"]:
+    for entry in entries:
         files = [folder / file["path"] for file in entry["files"]]
         for path in files:
             obtainable.warn(path)
@@ -502,9 +466,9 @@ def main() -> int:
         else:
             need += bad
     receipt.require(need)
-    html, page = build_page(gallery, folder, not a.no_art)
+    html, page = build_page(entries, folder, not a.no_art)
     a.out.write_text(html, encoding="utf-8")
-    print(f"{a.out}: {len(gallery['builds'])} build(s), {len(html) // 1024} KB, {len(page.items)} items, "
+    print(f"{a.out}: {len(entries)} build(s), {len(html) // 1024} KB, {len(page.items)} items, "
           f"{len(page.gems)} gems, {len(page.images)} pictures")
     if page.art and page.art.failed:
         print("no picture for:", ", ".join(sorted(page.art.failed)))

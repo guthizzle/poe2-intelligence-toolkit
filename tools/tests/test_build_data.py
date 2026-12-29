@@ -4,6 +4,7 @@ import base64
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -13,6 +14,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_data as bd  # noqa: E402
+import builds  # noqa: E402
+import records  # noqa: E402
 import task  # noqa: E402
 
 
@@ -20,18 +23,15 @@ class BuildData(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name) / "build-gallery"
-        self.home.mkdir()
-        self.enterContext(mock.patch.object(bd, "folder", lambda: self.home))
+        self.home = Path(tmp.name)
+        self.enterContext(mock.patch.dict(os.environ, {"POE2_DATA_DIR": tmp.name}))
+        self.addCleanup(records.forget)
 
     def dev(self, name: str) -> Path:
-        path = self.home.parent / "builds" / "Monk" / name / f"{name} - dev.xml"
+        path = self.home / "builds" / "Monk" / name / f"{name} - dev.xml"
         path.parent.mkdir(parents=True)
         path.write_text("<x/>", encoding="utf-8")
         return path
-
-    def gallery(self, **more) -> None:
-        (self.home / "gallery.json").write_text(json.dumps({"builds": [], **more}), encoding="utf-8")
 
     def refresh(self, *a) -> list[str]:
         made = mock.Mock(side_effect=lambda e, *_: ({"id": e["id"], "name": e["name"]}, {"build": e}))
@@ -39,21 +39,20 @@ class BuildData(unittest.TestCase):
             return bd.refresh(*a, art=False)
 
     def index(self) -> list[str]:
-        return [b["id"] for b in json.loads((self.home / "data" / "index.json").read_text(encoding="utf-8"))["builds"]]
+        return [b["id"] for b in json.loads((self.home / "build-gallery" / "data" / "index.json").read_text(encoding="utf-8"))["builds"]]
 
     def test_a_new_dev_file_shows_by_itself_and_only_changes_are_written_again(self):
         first, _ = self.dev("Palm Monk"), self.dev("Kick Monk")
-        self.gallery()
         self.assertEqual(self.refresh(), ["kick-monk", "palm-monk"])
         self.assertEqual(self.refresh(), [])
         first.write_text("<y/>", encoding="utf-8")
         self.assertEqual(self.refresh(first), ["palm-monk"])
         self.assertEqual(self.index(), ["kick-monk", "palm-monk"])
 
-    def test_a_file_an_entry_names_or_leaves_out_isnt_added_twice(self):
+    def test_a_file_a_build_names_or_leaves_out_isnt_added_twice(self):
         self.dev("Palm Monk"), self.dev("Kick Monk")
-        named = {"id": "palm", "name": "Palm", "files": [{"path": "../builds/Monk/Palm Monk/Palm Monk - dev.xml"}]}
-        self.gallery(builds=[named], leave_out={"../builds/Monk/Kick Monk/Kick Monk - dev.xml": "only a test"})
+        builds.save_entry({"id": "palm", "name": "Palm", "files": [{"path": "builds/Monk/Palm Monk/Palm Monk - dev.xml"}]})
+        builds.save_entry({"id": "kick", "name": "Kick", "left_out": "only a test", "files": [{"path": "builds/Monk/Kick Monk/Kick Monk - dev.xml"}]})
         self.assertEqual(self.refresh(), ["palm"])
 
     def test_a_build_without_a_check_is_shown_as_unchecked(self):
@@ -87,8 +86,8 @@ class BuildData(unittest.TestCase):
     def test_a_page_that_cant_be_written_never_fails_the_final_check(self):
         said = io.StringIO()
         with mock.patch.object(bd, "refresh", side_effect=RuntimeError("full")), contextlib.redirect_stderr(said):
-            task.show_build(Path("x.xml"))
-        self.assertIn("old numbers", said.getvalue())
+            task.show_build(Path("x.xml"), {})
+        self.assertIn("still be the old ones", said.getvalue())
 
 
 if __name__ == "__main__":

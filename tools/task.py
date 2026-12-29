@@ -503,7 +503,7 @@ def finish(a, argv: list[str]) -> int:
         for f in lean:
             print(f"  {f['id'].split('@')[0]}{' [' + f['loadout'] + ']' if f['loadout'] else ''}: without it {sources.amount(f.get('rests'))}")
     if a.kind == "build":
-        show_build(file)
+        show_build(file, body)
     print(receipt.line(body))
     return 0 if body["ok"] else 1
 
@@ -564,14 +564,17 @@ def times(a) -> int:
     return 0
 
 
-def show_build(file: Path) -> None:
-    """The owner's builds page reads what this writes. The check is done by now, so nothing here may fail it."""
+def show_build(file: Path, body: dict) -> None:
+    """Saves the check's numbers and writes the owner's builds page. The check is done by now, so nothing here may fail it."""
     try:
+        import builds
+        if kept := builds.keep(file, body):
+            print(f"Numbers saved on the build {kept}: python tools/builds.py show {kept}")
         import build_data
         if done := build_data.refresh(file):
             print(f"On the builds page: {', '.join(done)}")
     except (Exception, SystemExit) as e:  # noqa: BLE001
-        print(f"note: the builds page still shows the old numbers ({type(e).__name__}: {e}). Run: python tools/build_data.py", file=sys.stderr)
+        print(f"note: the numbers or the builds page may still be the old ones ({type(e).__name__}: {e}). Run: python tools/build_data.py", file=sys.stderr)
 
 
 def report(body: dict) -> None:

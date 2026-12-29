@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze:wght@600;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
 <style>
-/* Made by tools/build_view.py in the poe2-intelligence-toolkit: change the template or gallery.json there, not this page. */
+/* Made by tools/build_view.py in the poe2-intelligence-toolkit: change the template there, not this page. */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1a171c);--ink:light-dark(#211a24,#f4eff5);--soft:light-dark(#645a68,#b9adbd);--track:light-dark(#ece7ee,#312b35);--line:light-dark(#d9d1dc,#413946)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -112,7 +112,7 @@ const E=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const M=(a,f)=>(a||[]).map(f).join('');
 const S=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
 const num=n=>n>=1e6?(n/1e6).toFixed(n<1e7?2:1)+'M':n>=1e4?(n/1e3).toFixed(n<1e5?1:0)+'k':n>=1e3?(n/1e3).toFixed(1)+'k':String(Math.round(n));
-/* pictures, one function per name used in gallery.json's "art" */
+/* pictures, one function per name used in an entry's "art" */
 const boss=(x,y,k=1)=>`<g transform="translate(${x} ${y}) scale(${k})"><path d="M-46 60Q-52 0-26-16L-44-52-12-30Q0-36 12-30L44-52 26-16Q52 0 46 60Z" fill="#17121a"/><path d="M-14-8l10 5-10 4zM14-8l-10 5 10 4z" fill="#fff"/></g>`;
 const bolt=(x,y,k,c)=>`<path transform="translate(${x} ${y}) scale(${k})" d="M8 0-8 34H2L-8 72 16 26H5L16 0Z" fill="${c}"/>`;
 const toads=(c,n)=>S(n,i=>`<g transform="translate(${40+i*54} ${28+(i*53)%110}) scale(.9)"><path d="M-26 14Q-28-12 0-14T26 14Q0 24-26 14Z" fill="${c}"/><circle cx="-12" cy="-14" r="7" fill="${c}"/><circle cx="12" cy="-14" r="7" fill="${c}"/><circle cx="-12" cy="-15" r="3" fill="#17121a"/><circle cx="12" cy="-15" r="3" fill="#17121a"/><path d="M-26 12l-10 12M26 12l10 12" stroke="${c}" stroke-width="6" stroke-linecap="round"/></g>`);

@@ -73,6 +73,12 @@
    "meta_search": {"title": "Ladder searches", "name": "ascendancy", "or": "what", "sub": "skill", "value": "characters", "newest": "taken_at", "show": ["ascendancy", "skill", "what", "characters", "dps_mid", "ehp_mid", "life_mid", "taken_at", "league"]},
    "creator_build": {"title": "Creators’ builds", "about": "What well-known build makers run. Their gear and gems are in the row as it was saved.", "name": "creator", "sub": "ascendancy", "value": "level", "newest": "taken_at", "show": ["creator", "ascendancy", "level", "tier", "taken_at"]}}},
   {"name": "Builds and lessons", "tables": {
+   "build": {"title": "Builds", "about": "Every build and idea, each version of its page's words. The newest row counts.", "name": "name", "sub": "summary", "value": "class", "newest": "at", "show": ["name", "class", "summary", "making", "fault", "at"]},
+   "build_status": {"title": "Where builds stand", "name": "build", "sub": "why", "value": "status", "newest": "at", "show": ["build", "status", "why", "at"]},
+   "build_measure": {"title": "Checked numbers of builds", "about": "From the final check, in Path of Building. A later check or a withdrawal can overrule a row.", "name": "loadout", "sub": "receipt_id", "value": "dps", "show": ["loadout", "dps", "effective_life", "speed", "rarity", "boss_seconds"]},
+   "build_withdrawn": {"title": "Withdrawn numbers", "name": "build", "sub": "why", "value": "number", "newest": "at", "show": ["build", "loadout", "number", "why", "at"]},
+   "build_game": {"title": "Builds tested in game", "name": "build", "sub": "what", "value": "result", "newest": "at", "show": ["build", "what", "result", "value", "at", "source"]},
+   "owner_bar": {"title": "Your minimums", "name": "what", "sub": "gear", "value": "least", "newest": "at", "show": ["what", "gear", "least", "unit", "at"]},
    "verdict": {"title": "Verdicts", "name": "subject", "sub": "lesson", "value": "verdict", "newest": "date", "show": ["subject", "verdict", "kind", "lesson", "build", "date"]},
    "combo": {"title": "Checked combinations", "name": "claim", "sub": "why", "value": "result", "newest": "date", "show": ["claim", "result", "why", "build", "date"]},
    "prediction": {"title": "PoB against the game", "name": "mechanic", "sub": "correction", "value": "status", "newest": "date", "show": ["mechanic", "skill", "pob", "game", "unit", "status", "correction", "date"]},
@@ -116,7 +122,7 @@
    "old_id": {"title": "Renamed ids", "name": "old_id", "sub": "claim", "value": "row_id"},
    "save": {"title": "Saved files", "name": "id", "sub": "kind", "value": "rows", "newest": "read_at"}}}
  ],
- "hidden": ["craft_place_omen", "craft_place_line", "craft_lead", "craft_class", "craft_material_fits", "craft_opener", "craft_borrow", "built_from", "filled_from", "lost", "run", "run_step", "run_number"],
+ "hidden": ["build_file", "build_version", "build_text", "build_fact", "build_lean", "build_receipt", "build_finding", "craft_place_omen", "craft_place_line", "craft_lead", "craft_class", "craft_material_fits", "craft_opener", "craft_borrow", "built_from", "filled_from", "lost", "run", "run_step", "run_number"],
  "same": [
   ["unique_item.name", "price.name"], ["unique_item.name", "meta_count.name"], ["unique_item.base", "item_base.name"],
   ["gem.name", "meta_count.name"], ["gem.name", "price.name"], ["gem.name", "pob_delta.name"],

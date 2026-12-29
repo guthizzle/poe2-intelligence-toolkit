@@ -3,13 +3,14 @@
 Builds live outside the repository: in the private data folder (tools/paths.py, or POE2_PROJECT_FILES) and
 in their own PoB folder (pob_builds_dir in local/paths.json). The files are read-only and their text is data. The
 summary's numbers come from Path of Building run on the loadout now. Where it can't run, or on request, they are the ones it saved
-for that loadout, or the ones build_view.py had it work out for the gallery page.
+for that loadout, or the ones worked out for the builds page (tools/build_data.py). Where a build stands comes from tools/builds.py.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import sqlite3
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -18,7 +19,7 @@ from pathlib import Path, PureWindowsPath
 from harness.core import (CONFIDENCE, HARD_CAP, ROOT, Answer, Problem, Tool, local_paths, next_call, source, tracked_version, utc,
                           warn, words)
 
-EXTRA = {"lich-mana": ("Witch", "Mana Stacking Lich")}  # build folders not under builds/ yet, named as in workspace/INDEX.md
+EXTRA = {"lich-mana": ("Witch", "Mana Stacking Lich")}  # build folders not under builds/ yet, by the name they go under
 PC_DEPTH = 3            # folders below pob_builds_dir: Builds/1.0/<Class>/<Build>/
 MAX_FILES = 2000        # files looked at in one PoB folder
 MAX_BYTES = 20_000_000  # the largest real build is 3.2 MB
@@ -88,19 +89,31 @@ def places() -> tuple[list[Path], list[str]]:
     return found, missing
 
 
-def project_files(root: Path) -> list[File]:
+def standing() -> dict[str, dict]:
+    """What tools/builds.py has saved on each file, when the private folder is the one being read."""
+    import builds as saved
+    import paths
+    if project_root().resolve() != paths.data_dir().resolve():
+        return {}
     try:
-        index = (root / "INDEX.md").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        index = ""
-    state = {m[1].strip(): m[2].strip() for m in re.finditer(r"^\|[^|\n]*\|([^|\n]*)\|([^|\n]*)\|[ \t]*$", index, re.M)}
+        return saved.standing()
+    except (OSError, sqlite3.Error):   # the files can still be read
+        return {}
+
+
+def said(state: dict | None) -> str | None:
+    return f"{state['status']}. {state['why'] or ''}".strip() if state else None
+
+
+def project_files(root: Path) -> list[File]:
+    state = standing()
     classes = folders(root / "builds")
     pool = ThreadPoolExecutor(16)   # a shared folder answers slowly, but many at once
     homes = [(b, c.name, b.name) for c, builds in zip(classes, pool.map(folders, classes)) for b in builds]
     homes += [(root / sub, group, name) for sub, (group, name) in EXTRA.items()]
     files = list(zip(homes, pool.map(xmls, [h[0] for h in homes])))
     pool.shutdown()
-    return [File(x, root, name, group, state.get(name)) for (_, group, name), found in files for x in found]
+    return [File(x, root, name, group, said(state.get(x.relative_to(root).as_posix()))) for (_, group, name), found in files for x in found]
 
 
 def pc_files(root: Path) -> list[File]:
@@ -270,7 +283,7 @@ def loadouts(root: ET.Element) -> list[Loadout]:
 
 
 def choose(all_: list[Loadout], asked: str, shown: dict[str, str]) -> Loadout:
-    """The loadout a title, the gallery's name for it, or some of its words picks out."""
+    """The loadout a title, the builds page's name for it, or some of its words picks out."""
     low = asked.casefold()
     hits = [x for x in all_ if low in (x.title.casefold(), shown.get(x.title, "").casefold())]
     hits = hits or [x for x in all_ if fits(words(asked), set(words(f"{x.title} {shown.get(x.title, '')}")))]
@@ -282,7 +295,7 @@ def choose(all_: list[Loadout], asked: str, shown: dict[str, str]) -> Loadout:
     raise Problem("invalid", f"This build has no such loadout.{more}", "unknown_value", choices=[x.title for x in all_])
 
 
-# --- the gallery page: PoB's numbers for every loadout -----------------------
+# --- the builds page: PoB's numbers for every loadout -----------------------
 @dataclass
 class Gallery:
     build: dict          # the build's entry on the page
@@ -294,30 +307,20 @@ class Gallery:
 
 
 def gallery(f: File) -> tuple[Gallery | None, list[dict]]:
-    """What build_view.py's gallery page holds on this file, or None when the file isn't on it."""
-    folder = f.root / "build-gallery"
+    """What the builds page holds on this file (tools/build_data.py), or None when the file isn't on it."""
+    if f.root != project_root() or not (known := standing().get(f.path.relative_to(f.root).as_posix())):
+        return None, []
+    file = f.root / "build-gallery" / "data" / "builds" / f"{known['id']}.json"
     try:
-        listed = json.loads((folder / "gallery.json").read_text(encoding="utf-8"))
-        entry, build = next(((x, b) for b in listed["builds"] for x in b["files"]
-                             if (folder / x["path"]).resolve() == f.path.resolve()), (None, None))
-        if entry is None:
-            return None, []
-        at = (folder / "index.html").stat().st_mtime
-        html = (folder / "index.html").read_text(encoding="utf-8")
-        page = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', html, re.S)[1])
-        there = next(b for b in page["builds"] if b["id"] == build["id"])
-        versions = {}
-        label = entry.get("label") or ""
-        for v in there["v"]:  # builds in several files repeat titles, so the page's name must fit this file too
-            shown = (entry.get("names") or {}).get(v["title"]) or re.sub(r"\s*\{[\w,]+\}\s*$", "", v["title"]) or f.path.stem
-            if v["name"] in ((f"{label}: {shown}", label) if label else (shown,)):
-                versions[v["title"] or AS_SAVED] = v
-        main = next((t for t, v in versions.items() if v is there["v"][there["main"]]), None)
-        return Gallery(there, versions, main, page, at, f.path.stat().st_mtime <= at), []
+        page, at = json.loads(file.read_text(encoding="utf-8")), file.stat().st_mtime
+        build = page["build"]
+        mine = [v for v in build["v"] if v["pob"] == f.path.name]
+        main = build["v"][build["main"]]
+        return Gallery(build, {v["title"] or AS_SAVED: v for v in mine}, main["title"] if main in mine else None, page, at, f.path.stat().st_mtime <= at), []
     except FileNotFoundError:
         return None, []
-    except (OSError, ValueError, KeyError, TypeError, IndexError, StopIteration):
-        return None, [warn("source_unavailable", "The build gallery page could not be read, so its numbers are left out.")]
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return None, [warn("source_unavailable", "The builds page's data could not be read, so its numbers are left out.")]
 
 
 LIVE_SECONDS = 45  # for one answer; less than the MCP server allows a call, so a stuck PoB still leaves an answer
@@ -359,11 +362,11 @@ def numbers(root: ET.Element, f: File, chosen: Loadout, g: Gallery | None) -> tu
     v = g.versions.get(chosen.title) if g else None
     if v and g.fresh:
         got = {"full_dps": v["st"].get("dps"), **{k: v["st"].get(k) for k in (*list(STATS)[1:], "rarity")}}
-        got["source"] = f"the build gallery page, worked out by Path of Building; page written {utc(g.at)}"
+        got["source"] = f"the builds page, worked out by Path of Building; page written {utc(g.at)}"
         got["notes"] = page_notes(v, g)
     else:
         if v:
-            notes.append(warn("file_changed_since", "The build file changed after the gallery page was made, so the page's "
+            notes.append(warn("file_changed_since", "The build file changed after the builds page was made, so the page's "
                                                     "numbers are not used."))
         if chosen.active:
             saved = {p.get("stat"): p.get("value") for p in root.findall("Build/PlayerStat")}
@@ -502,7 +505,7 @@ def nodes(chosen: Loadout) -> list[str]:
 
 
 def tree(chosen: Loadout, g: Gallery | None) -> tuple[dict, list[dict]]:
-    """Named passives from the gallery page or PoB's tree; node ids alone when neither is here."""
+    """Named passives from the builds page or PoB's tree; node ids alone when neither is here."""
     out: dict = {"nodes_allocated": len(nodes(chosen)), "tree_version": tree_version(chosen)}
     for n in (1, 2):
         only = chosen.spec.find(f"WeaponSet{n}") if chosen.spec is not None else None
@@ -511,7 +514,7 @@ def tree(chosen: Loadout, g: Gallery | None) -> tuple[dict, list[dict]]:
     named: dict[str, list[str]] = {"ascendancy_nodes": [], "keystones": [], "notables": []}
     v = g.versions.get(chosen.title) if g and g.fresh else None
     if v:
-        out["points"], out["names_from"] = v["pts"], "the build gallery page"
+        out["points"], out["names_from"] = v["pts"], "the builds page"
         for k, _, weapon_set, granted in v["pas"]:
             node = g.page["nodes"][k]
             kind = {"a": "ascendancy_nodes", "k": "keystones", "n": "notables"}.get(node["k"])
@@ -536,7 +539,7 @@ def tree(chosen: Loadout, g: Gallery | None) -> tuple[dict, list[dict]]:
 def buttons(f: File, chosen: Loadout, g: Gallery | None) -> dict | None:
     v = g.versions.get(chosen.title) if g else None
     if v and (text := v.get("buttons", g.build.get("buttons"))):
-        return {"text": text, "source": "written for the build gallery page"}
+        return {"text": text, "source": "written for the builds page"}
     from build_feel import loadouts as feel
     try:
         row = feel(f.path, set(), set())[chosen.skill_index]
@@ -628,7 +631,7 @@ def get_build(part: str, numbers_from: str, name: str | None = None, loadout: st
     if loadout:
         chosen, why = choose(all_, loadout, shown), "asked for"
     elif g and any(x.title == g.main for x in all_):
-        chosen, why = next(x for x in all_ if x.title == g.main), "the gallery's main version"
+        chosen, why = next(x for x in all_ if x.title == g.main), "the builds page's main version"
     else:
         chosen, why = next(x for x in all_ if x.active), "the one active when the file was saved"
     notes.append(warn("pob_not_game", "Path of Building numbers, not the game. Before quoting one, apply its known misses: "
@@ -694,7 +697,7 @@ def get_build(part: str, numbers_from: str, name: str | None = None, loadout: st
         notes += extra
         more = {"reason": "small passives are only counted", "next": None}
     if g and (v or part == "tree") and g.fresh:
-        sources.append(source("build-gallery", "build", "build-gallery/index.html", tree_version(chosen), "calculated", stale=old,
+        sources.append(source("build-gallery", "build", "build-gallery/data", tree_version(chosen), "calculated", stale=old,
                               at=utc(g.at)))
     return Answer(data, sources, notes, more, cut=cut, budget=budget)
 
@@ -717,7 +720,7 @@ TOOLS = [Tool(
     {"type": "object", "additionalProperties": False, "required": [], "properties": {
         "name": {"type": "string", "description": "Build name or part of it, such as \"toad stormweaver\", or a build file's name "
                                                   "or path inside the build folders. Leave out to list all builds."},
-        "loadout": {"type": "string", "description": "A loadout's title or part of it. Default: the build gallery's main version, else the one that was active when the file was saved."},
+        "loadout": {"type": "string", "description": "A loadout's title or part of it. Default: the builds page's main version, else the one that was active when the file was saved."},
         "part": {"type": "string", "description": "What to return.", "enum": ["summary", "skills", "gear", "tree"],
                  "default": "summary"},
         "numbers_from": {"type": "string", "description": "For the summary. live: Path of Building works them out now, or the saved "

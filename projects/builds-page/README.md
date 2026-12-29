@@ -28,13 +28,14 @@ Addresses: `#builds`, `#builds--<build>--<overview (Play), gear, passives (Tree)
   taken passives keep a least width when zoomed out. The ascendancy sits in the middle, as in the game.
   The art is the game's own, so it never goes into Git. A build opens about 4 MB of it.
 - A plan made on the tree is kept in that browser only, per build and version.
-- Words, the average on a boss, buttons and travel speed come from `build-gallery/gallery.json` (format: `python tools/build_view.py --help`).
-- A dev file nobody wrote an entry for shows with PoB's numbers only.
+- Words, the average on a boss, buttons and travel speed come from the build's rows: `python tools/builds.py entry <build>` prints them, `save` stores a changed copy (format in `tools/builds.py`).
+- Which builds are the owner's and which are dropped comes from their status: `python tools/builds.py status <build> <status> --why "..."`. The reason of a dropped build is shown on the page, so write it to the owner.
+- A dev file without an entry shows with PoB's numbers only.
 - Saving a file needs the app to declare the `downloads` capability. Without it the page offers the share code only by copying.
 - What a build leans on is told for a player, never in the check's own words: what has to be true, the damage if it is and if it isn't. General sentences are
   `LEANS` in `tools/build_data.py`; an entry's `leans` goes before them, and `low` is the damage shown beside the headline. Write both for a new build that
   rests on something untested. Lower numbers without a measured one are the headline times the share PoB's Full DPS keeps, so they are estimates.
-- `making` says how far an unfinished build is, `dropped` hides a build unless the owner asks for dropped ones, `fault` marks a known error, `yours` marks the builds the owner picked.
+- `making` says how far an unfinished build is, `fault` marks a known error.
 
 The list shows builds being made on top (`making()`: no version from level 90 up yet, or the entry says how far it is), then one line for each build. Yours shows the owner's picks and what is being made for them. On a phone a line holds only the number the list is sorted by, and comparing starts inside a build.
 

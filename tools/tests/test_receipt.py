@@ -333,26 +333,26 @@ class Valid(Case):
 class Delivery(Case):
     """What gives a build to someone asks for the receipt first."""
 
-    def gallery(self, *more: str, **entry) -> str:
+    def shown(self, *more: str, **entry) -> str:
         """The build's catch as the page would get it."""
-        path = self.dir / "gallery.json"
-        path.write_text(json.dumps({"builds": [{"id": "x", "name": "x", "files": [{"path": self.file.name}], **entry}]}), encoding="utf-8")
-        seen = {}
+        saved = {"id": "x", "name": "x", "files": [{"path": self.file.name}], **entry}
+        seen = []
         page = mock.Mock(items=[], gems={}, images={}, art=None)
-        with mock.patch.object(sys, "argv", ["build_view.py", "--gallery", str(path), "-o", str(self.dir / "p.html"), *more]), \
+        with mock.patch.object(sys, "argv", ["build_view.py", "--build", "x", "-o", str(self.dir / "p.html"), *more]), \
+                mock.patch("builds.find", lambda _: saved), mock.patch.object(build_view.paths, "data_dir", lambda: self.dir), \
                 mock.patch.object(build_view.obtainable, "warn"), contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()), \
-                mock.patch.object(build_view, "build_page", lambda g, *_: seen.update(g) or ("", page)):
+                mock.patch.object(build_view, "build_page", lambda g, *_: seen.extend(g) or ("", page)):
             build_view.main()
-        return seen["builds"][0].get("catch", "")
+        return seen[0].get("catch", "")
 
-    def test_gallery(self):
+    def test_a_saved_build_on_a_page(self):
         with self.assertRaisesRegex(SystemExit, "needs a receipt"):
-            self.gallery()
-        self.assertEqual(self.gallery(unchecked="an old idea", catch="Slow."), "Not checked: an old idea. Slow.")
-        self.assertEqual(self.gallery("--unchecked", "a sketch"), "Not checked: a sketch.")
+            self.shown()
+        self.assertEqual(self.shown(unchecked="an old idea", catch="Slow."), "Not checked: an old idea. Slow.")
+        self.assertEqual(self.shown("--unchecked", "a sketch"), "Not checked: a sketch.")
         self.passed()
-        self.assertEqual(self.gallery(unchecked="an old idea", catch="Slow."), "Slow.")
+        self.assertEqual(self.shown(unchecked="an old idea", catch="Slow."), "Slow.")
 
     def test_shopping_list(self):
         with mock.patch.object(sys, "argv", ["shopping_list.py", str(self.file), "--out", str(self.dir / "l.md")]), \

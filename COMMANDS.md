@@ -44,7 +44,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `event_pairs.py`: what makes something happen often, beside what goes off each time it happens
 - `ingame_build.py`: the in-game planner file
 - `shopping_list.py`: trade links for every item in a build
-- `build_view.py`: the phone page and gallery of builds
+- `builds.py`: every build made here: its status, its numbers and if they still hold, and what happened in game
+- `build_view.py`: one build as a phone page
 - `build_data.py`: fills the builds page of the owner's app from the build files
 - `tree_art.py`: fetches the game's passive tree art and packs it for the builds page
 - `characters.py`: lists your own characters and fetches any of them as a build file

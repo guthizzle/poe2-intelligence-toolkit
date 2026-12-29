@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "tests")]
 from harness import core  # noqa: E402
 from harness.components import builds  # noqa: E402
+import builds as saved  # noqa: E402
 import pob_headless  # noqa: E402
+import records  # noqa: E402
 from own_data import needs  # noqa: E402
 
 TOOL = builds.TOOLS[0]
@@ -79,10 +81,11 @@ class Case(unittest.TestCase):
         self.root = self.top / "poe2"
         self.pc = self.top / "pc"
         self.paths = {}
-        for patch in (mock.patch.dict(os.environ, {"POE2_PROJECT_FILES": f"{self.root}/"}),
+        for patch in (mock.patch.dict(os.environ, {"POE2_PROJECT_FILES": f"{self.root}/", "POE2_DATA_DIR": str(self.root)}),
                       mock.patch.object(builds, "local_paths", lambda: self.paths)):
             patch.start()
             self.addCleanup(patch.stop)
+        self.addCleanup(records.forget)
 
     def put(self, where, text=None):
         path = self.root / where if not isinstance(where, Path) else where
@@ -118,9 +121,10 @@ class Finding(Case):
         self.put("builds/Witch/Toad One/Toad One - dev.xml")
         self.put("builds/Witch/Toad One/deep/not listed.xml")
         self.put("lich-mana/Lich - dev.xml")
-        self.put("INDEX.md", "| Class | Build | State |\n|---|---|---|\n| Witch | Toad One | Full set |\n")
+        saved.save_entry({"id": "toad-one", "name": "Toad One", "files": [{"path": "builds/Witch/Toad One/Toad One - dev.xml"}]})
+        saved._save("build-status", saved.row("BS", build="toad-one", status="picked", why="It clears."))
         got = self.ok()["data"]["builds"]
-        self.assertEqual(got, [{"name": "Toad One", "class": "Witch", "state": "Full set", "files": ["Toad One - dev.xml"]},
+        self.assertEqual(got, [{"name": "Toad One", "class": "Witch", "state": "picked. It clears.", "files": ["Toad One - dev.xml"]},
                                {"name": "Mana Stacking Lich", "class": "Witch", "files": ["Lich - dev.xml"]}])
 
     def test_names(self):
@@ -368,13 +372,11 @@ class GalleryPage(Case):
         version = lambda t, name, dps: {"title": t, "name": name, "cls": "Monk", "asc": "Invoker", "lvl": 33, "st": st | {"dps": dps},  # noqa: E731
                                         "notes": [], "pts": 12, "pas": [[0, 5, 0, 0], [1, 6, 2, 1]]}
         titles = ("Low (lvl 20)", "High (lvl 90)")
-        page = {"nodes": [{"n": "Big", "k": "k"}, {"n": "Good", "k": "n"}], "builds": [
-            {"id": "pair", "main": 0, "buttons": "One", "catch": "All curses up.",
-             "v": [version(t, f"{who}: {t}", dps + n) for who, dps in (("A", 100), ("B", 200)) for n, t in enumerate(titles)]}]}
-        self.put("build-gallery/gallery.json", json.dumps({"builds": [{"id": "pair", "files": [
-            {"path": "../builds/Monk/Pair One/a.xml", "label": "A"}, {"path": "../builds/Monk/Pair Two/b.xml", "label": "B"}]}]}))
-        self.page = self.put("build-gallery/index.html",
-                             f'<script type="application/json" id="data">{json.dumps(page)}</script>')
+        page = {"nodes": [{"n": "Big", "k": "k"}, {"n": "Good", "k": "n"}], "build": {
+            "id": "pair", "main": 0, "buttons": "One", "catch": "All curses up.",
+            "v": [version(t, f"{who}: {t}", dps + n) | {"pob": pob} for who, dps, pob in (("A", 100, "a.xml"), ("B", 200, "b.xml")) for n, t in enumerate(titles)]}}
+        saved.save_entry({"id": "pair", "name": "Pair", "files": [{"path": "builds/Monk/Pair One/a.xml", "label": "A"}, {"path": "builds/Monk/Pair Two/b.xml", "label": "B"}]})
+        self.page = self.put("build-gallery/data/builds/pair.json", json.dumps(page))
         self.when(self.page, 100)
 
     def when(self, path, later):
@@ -385,7 +387,7 @@ class GalleryPage(Case):
         d = self.ok("pair one")["data"]
         self.assertEqual((d["loadout"], d["numbers"]["full_dps"], d["buttons"]["text"]), ("Low (lvl 20)", 100, "One"))
         self.assertEqual(d["numbers"]["notes"], ["All curses up."])
-        self.assertIn("gallery page", d["numbers"]["source"])
+        self.assertIn("builds page", d["numbers"]["source"])
         self.assertEqual(self.ok("pair one", loadout="high")["data"]["numbers"]["full_dps"], 101)
         d = self.ok("pair two")["data"]  # the main version is in the other file
         self.assertEqual((d["loadout"], d["numbers"]["full_dps"]), ("High (lvl 90)", 201))

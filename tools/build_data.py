@@ -8,9 +8,9 @@ build it checked. What it writes, under build-gallery/data/ in the private folde
   builds/<id>.json     one build in full, with its pictures
   files/<id>.json      its files as text to copy or save: the PoB file, and the in-game .build file beside it
 
-A build comes from its entry in build-gallery/gallery.json (`python tools/build_view.py --help` prints the format). A dev file
-under builds/ that no entry names is shown too, with what PoB and its receipt say; "leave_out" in gallery.json, a file path and
-a reason each, keeps one off the page. Unlike the page build_view.py makes, a build without a valid receipt is written, marked.
+A build's words, status and files come from the records database (tools/builds.py). A dev file under builds/ that no build names is
+shown too, with what PoB and its receipt say. Unlike the page build_view.py makes, a build without a valid receipt is written, marked.
+These files are only for the page: nothing else may take them for the source.
 
 Usage:
   python tools/build_data.py                 every build whose file, entry or receipt changed
@@ -30,19 +30,23 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_view as bv  # noqa: E402
+import builds  # noqa: E402
 import paths  # noqa: E402
 import receipt  # noqa: E402
+import records  # noqa: E402
 import share_code  # noqa: E402
 import sources  # noqa: E402
 
 FORMAT = 4
+NOTE = "Each build's main version: Path of Building's Full DPS, or the average over a whole boss fight where that differs. About 7 million kills a fully juiced map boss in 10 seconds."
+amount = records.amount
 PLAIN = (("it has no receipt", "it hasn't been through the final check"),
          ("the file changed", "the build changed after its final check"),
          ("its receipt was made with another PoB version", "it was last checked with an older version of Path of Building"),
          ("its receipt can't be used", "its final check can't be read"))
 # What the owner reads for a line the final check leaves unproven, by the start of its id: how sure it is, and a sentence.
 # "open": nobody has tested it. "text": the game's text says so and PoB can't read it. "upkeep": true for part of the fight.
-# An entry's own "leans" in gallery.json goes before these. No wording of the check itself may reach the page.
+# A build's own "leans" goes before these. No wording of the check itself may reach the page.
 LEANS = {
     "condition:conditionenemyshocked": ("upkeep", "The boss is Shocked."),
     "condition:conditionenemyignited": ("upkeep", "The boss is Ignited."),
@@ -77,16 +81,30 @@ def write(path: Path, data: dict) -> None:
     os.replace(new, path)
 
 
-def entries(gallery: dict, home: Path) -> list[dict]:
-    """The gallery's entries, then one for every dev file none of them names."""
-    named = {os.path.normpath(home / f["path"]) for b in gallery["builds"] for f in b["files"]}
-    named |= {os.path.normpath(home / f) for f in gallery.get("leave_out", {})}
-    taken, more = {b["id"] for b in gallery["builds"]}, []
-    for path in sorted((home.parent / "builds").glob("*/*/*dev.xml")):
-        name = re.sub(r"\s*-\s*dev$", "", path.stem)
-        if os.path.normpath(path) not in named and bv.slug(name) not in taken:
-            more.append({"id": bv.slug(name), "name": name, "files": [{"path": os.path.relpath(path, home)}]})
-    return [*gallery["builds"], *more]
+def home() -> Path:
+    """The private folder, which the paths of a build's files start from."""
+    return paths.data_dir()
+
+
+def entries() -> list[dict]:
+    """Every build with a file, as its page wants it, then one for every dev file no build names."""
+    known, states = builds.entries(), builds.newest("build_status")
+    named, more, shown = {f["path"] for b in known for f in b["files"]}, [], []
+    taken = {b["id"] for b in known}
+    for b in known:
+        if not b["files"] or b.get("left_out"):
+            continue
+        s = states.get(b["id"]) or {}
+        if s.get("status") in ("playing", "picked"):
+            b["yours"] = True
+        if s.get("status") in builds.OVER:
+            b["dropped"] = s["why"]
+        shown.append(b)
+    for path in sorted((home() / "builds").glob("*/*/*dev.xml")):
+        name, at = re.sub(r"\s*-\s*dev$", "", path.stem), path.relative_to(home()).as_posix()
+        if at not in named and bv.slug(name) not in taken:
+            more.append({"id": bv.slug(name), "name": name, "files": [{"path": at}]})
+    return [*shown, *more]
 
 
 def lean(finding: dict, own: dict) -> dict:
@@ -159,12 +177,6 @@ def lowest(check: dict, headline: float, typed) -> list | None:
     if not untested or left > 0.97:
         return None
     return [headline * left, "the untested part fails" if len(untested) == 1 else "every untested part fails"]
-
-
-def amount(text) -> float | None:
-    """The first number in a typed fact: '25.1M, estimate' is 25,100,000 and '10.3 m/s' is 10.3."""
-    m = re.search(r"(\d+(?:\.\d+)?)\s*([Mk]?)", str(text or ""))
-    return float(m[1]) * {"M": 1e6, "k": 1e3, "": 1}[m[2]] if m else None
 
 
 def card(build: dict, checks: list[dict], measured: dict[str, dict]) -> dict:
@@ -250,31 +262,26 @@ def mark(entry: dict, home: Path) -> str:
     return h.hexdigest()[:16]
 
 
-def refresh(file: Path | None = None, everything: bool = False, art: bool = True) -> list[str]:
-    """Write what changed, or the build of one file. Returns the ids written."""
-    home = folder()
-    source = home / "gallery.json"
-    if not source.exists():
+def refresh(file: Path | None = None, everything: bool = False, art: bool = True, only: str | None = None) -> list[str]:
+    """Write what changed, or the build of one file or with one id. Returns the ids written."""
+    listed, data = entries(), folder() / "data"
+    if not listed:
         return []
-    gallery, data = json.loads(source.read_text(encoding="utf-8")), home / "data"
-    listed = entries(gallery, home)
     index = data / "index.json"
     old = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
     if old.get("format") != FORMAT:
         old = {}
     had = {b["id"]: b for b in old.get("builds", [])}
-    want = listed
-    if file:
-        want = [b for b in listed if any((home / f["path"]).resolve() == file.resolve() for f in b["files"])]
+    want = [b for b in listed if (not file or any((home() / f["path"]).resolve() == file.resolve() for f in b["files"])) and only in (None, b["id"])]
     with ThreadPoolExecutor(8) as pool:
-        marks = dict(zip([b["id"] for b in want], pool.map(lambda b: mark(b, home), want)))
+        marks = dict(zip([b["id"] for b in want], pool.map(lambda b: mark(b, home()), want)))
     todo = [b for b in want if everything or had.get(b["id"], {}).get("mark") != marks[b["id"]] or not (data / "builds" / f"{b['id']}.json").exists()]
     pictures = bv.Art() if art and todo else None
     with ThreadPoolExecutor(3) as pool:  # PoB works beside itself; the game database doesn't, so the rest is one at a time
-        list(pool.map(lambda f: bv.read_file(f, home), [f for b in todo for f in b["files"]]))
+        list(pool.map(lambda f: bv.read_file(f, home()), [f for b in todo for f in b["files"]]))
     for entry in todo:
-        shown, full = make(entry, home, pictures)
-        take = takeaway(entry, home)
+        shown, full = make(entry, home(), pictures)
+        take = takeaway(entry, home())
         write(data / "files" / f"{entry['id']}.json", {"format": FORMAT, "files": take})
         write(data / "builds" / f"{entry['id']}.json", {**full, "has": [[x["kind"], x["name"]] for x in take]})
         had[entry["id"]] = {**shown, "mark": marks[entry["id"]]}
@@ -283,8 +290,8 @@ def refresh(file: Path | None = None, everything: bool = False, art: bool = True
     if now.get("format") == FORMAT:
         had = {**{b["id"]: b for b in now["builds"]}, **{b["id"]: had[b["id"]] for b in todo}}
     order = [b["id"] for b in listed]
-    if todo or [b["id"] for b in now.get("builds", [])] != order or now.get("note") != gallery.get("note"):
-        write(index, {"format": FORMAT, "note": gallery.get("note", ""), "builds": [had[i] for i in order if i in had]})
+    if todo or [b["id"] for b in now.get("builds", [])] != order or now.get("note") != NOTE:
+        write(index, {"format": FORMAT, "note": NOTE, "builds": [had[i] for i in order if i in had]})
     return [b["id"] for b in todo]
 
 
@@ -293,8 +300,6 @@ def main() -> int:
     ap.add_argument("file", nargs="?", type=Path, help="only the build of this PoB file")
     ap.add_argument("--all", action="store_true", help="write every build again")
     a = ap.parse_args()
-    if not (folder() / "gallery.json").exists():
-        raise SystemExit(f"no builds page here: {paths.shown(folder() / 'gallery.json')} doesn't exist (python tools/build_view.py --help prints its format)")
     done = refresh(a.file, a.all)
     print(f"{len(done)} build(s) written" + (": " + ", ".join(done) if done else ", nothing had changed"))
     return 0

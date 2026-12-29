@@ -172,6 +172,51 @@ def _versions(row: dict, save: str) -> dict[str, list[dict]]:
 
 CRAFT_PARTS = {"places": "craft_place", "omens": "craft_place_omen", "lines": "craft_place_line", "leads": "craft_lead", "basis": "craft_basis"}   # a run's list -> its table
 
+BUILD_PARTS = ("build_file", "build_version", "build_text", "build_fact", "build_lean")
+AMOUNT = re.compile(r"(\d+(?:\.\d+)?)\s*([Mk]?)")
+
+
+def amount(text) -> float | None:
+    """The first number in words: '25.1M, estimate' is 25,100,000 and '10.3 m/s' is 10.3."""
+    m = AMOUNT.search(str(text or ""))
+    return float(m[1]) * {"M": 1e6, "k": 1e3, "": 1}[m[2]] if m else None
+
+
+def _build(row: dict, save: str) -> dict:
+    boss, low = row.get("boss"), row.get("low") or (None, None)
+    return {"boss_dps": None if isinstance(boss, str) else boss, "boss_words": boss if isinstance(boss, str) else None, "low_dps": low[0], "low_when": low[1]}
+
+
+def _build_parts(row: dict, save: str) -> dict[str, list[dict]]:
+    """A build's files, versions, words, facts and what it leans on. builds.py turns the tables back into the entry."""
+    out: dict[str, list[dict]] = {t: [] for t in BUILD_PARTS}
+
+    def words(of: dict, path: str | None = None, loadout: str | None = None) -> None:
+        for kind in ("loop", "buttons", "catch"):
+            said = of.get(kind) or []
+            out["build_text"] += [{"path": path, "loadout": loadout, "kind": kind, "place": n, "text": t} for n, t in enumerate([said] if isinstance(said, str) else said, 1)]
+    words(row)
+    for n, f in enumerate(row.get("files") or [], 1):
+        path, order, names = f["path"], f.get("loadouts") or [], f.get("names") or {}
+        out["build_file"].append({"n": n, "path": path, "label": f.get("label")})
+        out["build_version"] += [{"path": path, "loadout": x, "place": order.index(x) + 1 if x in order else None, "name": names.get(x)} for x in dict.fromkeys([*order, *names])]
+        out["build_fact"] += [{"path": path, "loadout": x, "name": k, "text": str(v), "amount": amount(v), "estimate": int("estimate" in str(v))}
+                              for x, facts in (f.get("facts") or {}).items() for k, v in facts.items()]
+        for loadout, own in (f.get("own") or {}).items():
+            words(own, path, loadout)
+    out["build_lean"] = [{"finding": k, "kind": v.get("kind"), "about": v.get("about"), "without_dps": v.get("without")} for k, v in (row.get("leans") or {}).items()]
+    return out
+
+
+def _measures(row: dict, save: str) -> dict[str, list[dict]]:
+    import sources
+    me, unproven = {"receipt_id": row["id"]}, {id(f) for f in sources.leans_on(row["findings"])}
+    return {"build_measure": [me | {k: x.get(k) for k in ("loadout", "level", "stage", "main_skill", "dps", "boss_dps", "effective_life", "rarity", "mana_in", "mana_out")} | (x.get("resistances") or {})
+                              | {"boss_seconds": x.get("boss_time_s"), "chaos_hit": x.get("chaos_hit_survived"), "speed": x.get("travel_speed"), "buttons": len(x["buttons"]) if "buttons" in x else None}
+                              for x in row["loadouts"]],
+            "build_finding": [me | {"finding": f["id"], **{k: f.get(k) for k in ("loadout", "level", "what", "reason")}, "unproven": int(id(f) in unproven), "dps_without": (f.get("rests") or {}).get("dps")} for f in row["findings"]]}
+
+
 KINDS: dict[str, Kind] = {
     "verdicts": _ledger("verdicts", "verdict", "subject", "kind", "verdict", "lesson", "quote"),
     "combos": _ledger("combos", "combo", "claim", "result", "why", "pob_commit", shipped="ledgers/combos.jsonl"),
@@ -222,6 +267,14 @@ KINDS: dict[str, Kind] = {
                              ("decoration_id", "variation", "game_version")),
     "hideout-layouts": Kind("hideout_piece", ("hideout/layouts/*.tsv",), same("saved_at", "layout", "hideout", "hideout_hash", "number", "decoration_id", "name", "x", "y", "turn", "variation"),
                             ("layout", "saved_at", "number")),
+    "builds": Kind("build", ("build-records/builds/*.jsonl",), same("id", "at", "name", "making", "unchecked", "fault", "left_out", cls="class", sub="summary", art="picture", c="colour", d="dark_colour",
+                                                                    ac="accent", main="main_version"), ("id", "at"), _build, _build_parts),
+    "build-receipts": Kind("build_receipt", ("build-records/receipts/*.json",), same("id", "path", "ok", "fingerprint", "game_version", made="made_at", pob="pob_commit"), ("id",),
+                           lambda row, save: {"job_id": (row.get("job") or {}).get("id")}, _measures, apart=("loadouts", "findings")),
+    "build-status": Kind("build_status", ("build-records/status/*.jsonl",), same("id", "at", "build", "status", "why", "verdict_id", "source"), ("id",)),
+    "build-withdrawn": Kind("build_withdrawn", ("build-records/withdrawn/*.jsonl",), same("id", "at", "build", "loadout", "number", "why", "source"), ("id",)),
+    "build-game": Kind("build_game", ("build-records/game/*.jsonl",), same("id", "at", "build", "what", "result", "value", "source"), ("id",)),
+    "owner-bars": Kind("owner_bar", ("build-records/bars/*.jsonl",), same("id", "at", "what", "gear", "least", "unit", "said"), ("id",)),
     "tool-gaps": Kind("tool_gap", ("tool-gaps/*.json",), same("id", "at", "tool", "needed", "instead", "minutes", job="job_id", closed="closed_by"), ("id", "at")),
     "web-gaps": Kind("data_gap", ("web-gaps/*.json",), same("id", "at", "had", "by", version="game_version", what="looked_up", source="found_at", target="belongs_in",
                                                             closed="closed_by"), ("id", "at", "what", "source")),
@@ -507,7 +560,7 @@ def _same(row: dict) -> str:
 def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
     beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line"),
               "runs": ("run_step", "run_number"), "craft-runs": (*CRAFT_PARTS.values(),), "owned": ("owned_roll",), "my-items": ("my_item_roll",),
-              "blind-picks": ("blind_version", "blind_number", "blind_fault")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
+              "blind-picks": ("blind_version", "blind_number", "blind_fault"), "builds": BUILD_PARTS, "build-receipts": ("build_measure", "build_finding")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
     for table in (kind.table, *beside):
         con.execute(f'delete from "{table}" where save = ?' + (" and line = ?" if line else ""), (save, line) if line else (save,))
 

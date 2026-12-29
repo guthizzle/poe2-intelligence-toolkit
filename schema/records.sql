@@ -1083,3 +1083,210 @@ CREATE TABLE "craft_try" (
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
+
+-- A build in words: its name, buttons, main catch and the version shown first. The row with the newest "at" counts; older ones are its history.
+-- Its status is in build_status, its numbers in build_measure. Saved by tools/builds.py.
+CREATE TABLE "build" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "name" TEXT,
+  "class" TEXT,
+  "summary" TEXT,
+  "picture" TEXT,
+  "colour" TEXT,
+  "dark_colour" TEXT,
+  "accent" TEXT,
+  "main_version" TEXT,
+  "boss_dps" REAL,
+  "boss_words" TEXT,
+  "low_dps" REAL,
+  "low_when" TEXT,
+  "making" TEXT,
+  "unchecked" TEXT,
+  "fault" TEXT,
+  "left_out" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "build_id" ON "build" ("id", "at");
+
+-- The PoB files of a build, by their path in the private folder.
+CREATE TABLE "build_file" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "n" INTEGER NOT NULL,
+  "path" TEXT NOT NULL,
+  "label" TEXT
+);
+CREATE INDEX "build_file_row" ON "build_file" ("save", "line");
+
+-- Loadouts of a build's file that are shown in this order or under a shorter name. A file without a "place" shows every loadout.
+CREATE TABLE "build_version" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "path" TEXT NOT NULL,
+  "loadout" TEXT NOT NULL,
+  "place" INTEGER,
+  "name" TEXT
+);
+CREATE INDEX "build_version_row" ON "build_version" ("save", "line");
+
+-- How a build is played, in plain words: steps of its loop, its buttons, its catch. Without a path it holds for the whole build, else for one loadout.
+CREATE TABLE "build_text" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "path" TEXT,
+  "loadout" TEXT,
+  "kind" TEXT NOT NULL,
+  "place" INTEGER NOT NULL,
+  "text" TEXT NOT NULL
+);
+CREATE INDEX "build_text_row" ON "build_text" ("save", "line");
+
+-- Numbers of a build that PoB doesn't give, as they were written down: average on a boss, time between two Blinks, travel speed. "*" is every loadout.
+CREATE TABLE "build_fact" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "path" TEXT NOT NULL,
+  "loadout" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
+  "text" TEXT NOT NULL,
+  "amount" REAL,
+  "estimate" INTEGER NOT NULL
+);
+CREATE INDEX "build_fact_row" ON "build_fact" ("save", "line");
+
+-- What a build's damage rests on, in a player's words, by the line of the final check it explains.
+CREATE TABLE "build_lean" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "finding" TEXT NOT NULL,
+  "kind" TEXT,
+  "about" TEXT,
+  "without_dps" REAL
+);
+CREATE INDEX "build_lean_row" ON "build_lean" ("save", "line");
+
+-- Every final check a build went through, also ones a later check replaced. "ok" 0: a check failed without a reason.
+CREATE TABLE "build_receipt" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "made_at" TEXT,
+  "path" TEXT,
+  "ok" INTEGER,
+  "fingerprint" TEXT,
+  "pob_commit" TEXT,
+  "game_version" TEXT,
+  "job_id" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "build_receipt_path" ON "build_receipt" ("path", "made_at");
+
+-- What PoB and the boss model gave for each loadout at a final check. The conditions are in build_finding, the patch and PoB version in build_receipt.
+CREATE TABLE "build_measure" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "receipt_id" TEXT NOT NULL,
+  "loadout" TEXT NOT NULL,
+  "level" INTEGER,
+  "stage" TEXT,
+  "main_skill" TEXT,
+  "dps" REAL,
+  "boss_dps" REAL,
+  "boss_seconds" REAL,
+  "effective_life" REAL,
+  "chaos_hit" REAL,
+  "speed" REAL,
+  "rarity" REAL,
+  "fire" REAL,
+  "cold" REAL,
+  "lightning" REAL,
+  "chaos" REAL,
+  "mana_in" REAL,
+  "mana_out" REAL,
+  "buttons" INTEGER
+);
+CREATE INDEX "build_measure_row" ON "build_measure" ("save", "line");
+CREATE INDEX "build_measure_receipt" ON "build_measure" ("receipt_id");
+
+-- What a final check found: failures with the reason they were accepted for, and the lines and settings the numbers rest on.
+-- "unproven" 1: the numbers stand on it without proof; "dps_without" is the change in damage if it isn't true (-0.5 is half).
+CREATE TABLE "build_finding" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "receipt_id" TEXT NOT NULL,
+  "finding" TEXT NOT NULL,
+  "loadout" TEXT,
+  "level" TEXT,
+  "what" TEXT,
+  "reason" TEXT,
+  "unproven" INTEGER NOT NULL,
+  "dps_without" REAL
+);
+CREATE INDEX "build_finding_row" ON "build_finding" ("save", "line");
+CREATE INDEX "build_finding_receipt" ON "build_finding" ("receipt_id");
+
+-- Where a build stands: playing, picked, waiting, paused, rejected or withdrawn. The newest row of a build counts. The owner's words are in "verdict".
+CREATE TABLE "build_status" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "build" TEXT,
+  "status" TEXT,
+  "why" TEXT,
+  "verdict_id" TEXT,
+  "source" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "build_status_build" ON "build_status" ("build", "at");
+
+-- Numbers of a build that no longer hold: everything measured before "at" (of one loadout, or of all when empty), or one "number" that was written down.
+CREATE TABLE "build_withdrawn" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "build" TEXT,
+  "loadout" TEXT,
+  "number" TEXT,
+  "why" TEXT,
+  "source" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- What a build did in the game itself. A build without a row here is untested, whatever PoB says.
+CREATE TABLE "build_game" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "build" TEXT,
+  "what" TEXT,
+  "result" TEXT,
+  "value" TEXT,
+  "source" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- The least a build must reach before it is worth showing, as the owner said it. The newest row for one "what" and "gear" counts.
+CREATE TABLE "owner_bar" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "what" TEXT,
+  "gear" TEXT,
+  "least" REAL,
+  "unit" TEXT,
+  "said" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);

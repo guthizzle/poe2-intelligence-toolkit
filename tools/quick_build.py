@@ -736,7 +736,7 @@ def files(a: argparse.Namespace, folder: Path) -> int:
         print((done.stdout + done.stderr).strip())
         if done.returncode:
             return done.returncode
-    print("Left: its entry in the gallery (workspace/build-gallery/gallery.json, then tools/build_view.py --gallery).")
+    print("Left: the words of its page (python tools/builds.py entry <build>, then save).")
     return 0
 
 
