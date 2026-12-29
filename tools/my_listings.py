@@ -12,6 +12,8 @@
         and "## Sold: time UTC ; item ; price ; mods"
   python tools/my_listings.py advise <id, or part of the name> "14 divine" --why "..." [--after 2026-12-27T00:00Z]        the price to
         tell the seller, shown on the page beside the item. For an item waiting for a price: its id in the page's `items` collection
+  python tools/my_listings.py values [part of a name] [--json]        every item for sale: what it asks and for how long, our estimate, what
+        such an item sells for within a day, and what the owner's like ones sold for. Facts to judge a price by: it changes and advises nothing
   python tools/my_listings.py now        what the page shows from the last check: each item's id, price, advice
   python tools/my_listings.py item <number or part of the name>        one item's own text, as the game copied it. What such items ask:
         python tools/my_listings.py item 3 | python tools/listings.py value --item -
@@ -341,6 +343,67 @@ def cmd_advise(a) -> None:
     print(f"the page shows {a.price} beside {hits[0]}" + (f" from {a.after}" if a.after else ""))
 
 
+def own_sales() -> list[dict]:
+    """The owner's rare sales as price_match compares items, each with "div", "at" and "name"."""
+    book, out = Book(), []
+    for r in sold.saved():
+        item = price_error.item_of(r["base"], r["mods"], {**(r.get("stats") or sold.worked_out(r["base"], r["mods"])), "corrupted": float(bool(r["corrupted"]))})
+        div = sold.in_divines(r["price"], when(r["time"]), book)
+        if item and div:
+            out.append({**item, "div": div, "at": r["time"][:16] + "Z", "name": r["name"]})
+    return out
+
+
+def get_own_listing_values(which: str = "") -> list[dict]:
+    """Every item of the last read of the owner's listings (or those with `which` in their name or base), the dearest ask first: {"id", "name", "base", "kind", "ask", "ask_div",
+    "hours_at_price", "days_up", "estimate", "low", "high", "confidence" (item_value.py's own answer), "within_a_day": what such an item sells for within a day, "like_sold":
+    the owner's nearest sales with the same key lines [{"div", "at", "name"}], "not_priced": why there is no estimate}. All in divines. It only sets facts side by side."""
+    import item_value
+    import listings
+    import price_match
+    page, book, out = on_page(), Book(), []
+    read, sales = when(page["read_at"]) if page else None, None
+    for i in page.get("items", []):
+        if which.lower() not in f"{i.get('name', '')} {i['base']}".lower():
+            continue
+        row = {"id": i["id"], "name": i.get("name") or "", "base": i["base"], "kind": money_tab.kind(i["base"]), "ask": i["price"]["text"], "ask_div": divines(i, book),
+               "hours_at_price": round((read - when(i["prices"][-1]["at"])).total_seconds() / 3600), "days_up": round((read - when(i["first"])).total_seconds() / 86400, 1),
+               "estimate": None, "low": None, "high": None, "confidence": "", "within_a_day": None, "like_sold": [], "not_priced": ""}
+        out.append(row)
+        stats = price_error.numbers(i.get("stats") or "")
+        item = price_error.item_of(i["base"], i["mods"], stats)
+        if not item:
+            row["not_priced"] = "tablets, jewels, uniques and plain items aren't priced this way"
+            continue
+        said = item_value.value({"base": item["base"], "mods": i["mods"], "corrupted": bool(stats.get("corrupted"))}, price_match.features(listings.own_mods(i["mods"]), stats))
+        if said["price"]:
+            row |= {"estimate": said["price"]["divine"], "low": said["price"]["low"], "high": said["price"]["high"], "confidence": said["price"]["confidence"]}
+        else:
+            row["not_priced"] = "too few saved listings like it"
+        row["within_a_day"] = said["sales"] and said["sales"]["divine"]
+        sales = own_sales() if sales is None else sales
+        near = price_match.match(item, [s for s in sales if s["pool"] == item["pool"]])["near"]
+        row["like_sold"] = [{k: s[k] for k in ("div", "at", "name")} for s in near[:3]]
+    return sorted(out, key=lambda r: -(r["ask_div"] or 0))
+
+
+def cmd_values(a) -> None:
+    rows = get_own_listing_values(a.which)
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+        return
+    if not rows:
+        print("no such item in the last read of the listings")
+        return
+    n = lambda x: "-" if x is None else f"{x:,.2f}" if x < 10 else f"{x:,.0f}"   # noqa: E731
+    print(f"{'asks':>8} {'hours':>6} {'days':>5}  {'as typed':>12} {'estimate':>8} {'range':>15} {'sure':>9} {'in a day':>9}   item; what the owner's like ones sold for")
+    for r in rows:
+        like = ", ".join(f"{n(s['div'])} on {s['at'][:10]}" for s in r["like_sold"]) or ("" if r["not_priced"] else "none like it sold")
+        span = f"{n(r['low'])} to {n(r['high'])}" if r["estimate"] else ""
+        print(f"{n(r['ask_div']):>8} {r['hours_at_price']:>6} {r['days_up']:>5}  {r['ask']:>12} {n(r['estimate']):>8} {span:>15} {r['confidence']:>9} {n(r['within_a_day']):>9}   {r['name']} {r['base']}; {r['not_priced'] or like}")
+    print(f"Divines. hours: at this price; days: for sale. As read {on_page()['read_at']}. The estimate is item_value.py's, from asks; \"in a day\" is what our prices came to on the owner's own sales.")
+
+
 def cmd_now(a) -> None:
     page = on_page()
     for i in page.get("items", []):
@@ -360,6 +423,7 @@ def main() -> None:
     p = sub.add_parser("item"); p.add_argument("which"); p.set_defaults(f=cmd_item)
     p = sub.add_parser("check"); p.add_argument("file"); p.set_defaults(f=cmd_check)
     p = sub.add_parser("advise"); p.add_argument("which"); p.add_argument("price"); p.add_argument("--why", required=True); p.add_argument("--after", help="show it from this time on, UTC"); p.set_defaults(f=cmd_advise)
+    p = sub.add_parser("values"); p.add_argument("which", nargs="?", default="", help="part of a name or base"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_values)
     p = sub.add_parser("now"); p.set_defaults(f=cmd_now)
     a = ap.parse_args()
     a.f(a)

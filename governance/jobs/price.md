@@ -9,13 +9,13 @@
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Only a price labelled exact holds for particular rolls |
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved and checked in a minute | No rares or exact rolls |
 | `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none, and it says which. Without saved listings it guesses; about 20 of the kind start it |
-| `python tools/listings.py find "<base>" --stat dps:600`, `value`, `trends` | Saved listings, and an estimate from them, also browsed ones (`browsed.py show`) | True matches only. `backtest`: how far off |
+| `python tools/listings.py find "<base>" --stat dps:600`, `value`, `trends`, `turnover` | Saved listings, and an estimate from them, also browsed ones (`browsed.py show`). `turnover`: how many were gone at the next look | True matches only. Gone isn't sold |
 | `python tools/asking_prices.py "<base>" --mod "<words>:<least>"`, `--craft <id>` | What listings of a base with these modifiers ask | Asks. Go by the second cheapest: the middle is too low |
 | `python tools/market_report.py mods\|tiers\|combos\|bases` | What modifiers, their tiers, sets of them and bases are worth | `times` needs 3 listings with and without in one search |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, a visit in the owner's Chrome each | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in; `"desecrated: ..."` matches only that kind | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
-| `python tools/my_listings.py show\|item` | What the owner has for sale and asks, copied in game by them. `show --crafts`: what they made, cost and sold for | As old as their last check. "unseen" and "check" aren't sold. Look-alikes count as one |
+| `python tools/my_listings.py show\|item\|values` | What the owner has for sale and asks. `values`: every ask beside our estimate and their like sales. `show --crafts`: what they made, cost and sold for | As old as their last check. "unseen" and "check" aren't sold. Look-alikes count as one |
 | `python tools/sold.py show` | What the owner's rares really sold for, beside what like ones asked then | Only their own sales |
 | `python tools/money.py`, `money.py sells` | The mirror's price; hours until half of a kind sold | Not profit; not how fast others' items sell |
 | `python tools/ledger.py value` | Ranking upgrades by gain per price | Only rows with a price |
@@ -45,7 +45,7 @@
   calculation or a library id. `sold.py show` puts the change beside the sale.
 - "TOO ROUGH TO LIST BY": get the one search it prints (about 7 requests) through the trade service first. A sweep of the market
   leaves 30 of the requests for this.
-- After a search: `listings.py add`.
+- After a search: `listings.py add`. An item somebody read off the page: `listings.py seen`.
 - It is what similar ones ask. "To sell quickly" rests on the owner's sales and on what stood unsold for a day (margins per
   modifier: `price_error.py`). List there to sell within hours. It leans low.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Otherwise add its copied

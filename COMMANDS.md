@@ -125,12 +125,12 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `exchange_feed.py`: what currency and materials really sold for, day by day too, and what rose or fell against the market
 - `flips.py`: currency to buy with chaos and sell for divines right now, with the orders to type
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
-- `listings.py`: the saved trade listings of rares
+- `listings.py`: the saved trade listings of rares, and how many of the cheapest were gone when a search ran again
 - `asking_prices.py`: what listings of one base with these modifiers ask, or of what a craft makes
 - `market_report.py`: what modifiers, each of their tiers, combinations of them and bases with them are worth, from listings and your own sales
 - `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page; `at-sign-in on` keeps the screen reading going without Firefox
 - `accounts.py`: which of your accounts a sale or a piece of gear belongs to
-- `my_listings.py`: what you have for sale, and the listings on your craft planner page
+- `my_listings.py`: what you have for sale, each ask beside our estimate and your own like sales, and the listings on your craft planner page
 - `owner_questions.py`: the questions waiting for you on your app's Questions tab, your answers, and what they changed
 - `owner_tests.py`: the in-game tests waiting for you on the same tab, and their results
 - `app_menu.py`: the pages on your app's menu: add one, change it, or put it away
