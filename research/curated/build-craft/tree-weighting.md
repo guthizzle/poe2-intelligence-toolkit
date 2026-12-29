@@ -58,7 +58,8 @@ and proves the result in PoB; `stages` does it for every stage at once. Every ru
      whole clusters, one or two at a time, paid for with the weakest branches.
    - It keeps a change only if PoB says the score rose. Losing resistance,
      chaos resistance, Spirit, gear requirements or mana costs score, and so
-     does going under 90% of the effective life (`--life-floor`).
+     does losing effective life (half a percent of damage for each percent,
+     and far more under 90%, `--life-floor`).
    - New attribute passives first fill what gear and gems need, then give the
      attribute worth most to the build.
    - Oracle-only passives are never offered. Passives PoB can't judge stay
@@ -102,14 +103,15 @@ builds: a higher score hid the faults that the first four pitfalls describe. The
 A second round on the mended version went to the new trees in three of four builds.
 
 The whole-tree comparison was then replaced (2026-12-29, later the same night; same session, unverified). It now adds more than
-fits and gives back the weakest branches, where it used to cut first. One minute each on four cores, start tree = 0:
+fits and gives back the weakest branches, where it used to cut first. And a percent of the effective life the build has now costs half
+a percent of damage, so life is no budget to spend. One minute each on four cores, against the start tree:
 
-| Build | Score before | Score now | Damage and effective life now |
-|---|---|---|---|
-| Cyclone Gemling, level 95 | 10.8 | 16.7 to 17.2 | +19%, -3% |
-| Two-hander endgame draft, level 100 | 0 (found nothing) | 8.5 to 8.8 | +10%, -10% |
-| Toad Stormweaver, level 96 | 12.3 | 13.6 to 13.8 | 15.8M, 14,800 |
-| Two-hander levelling build, level 62, from nothing | 68 in 60 s | 68 in 20 s | the same |
+| Build | Version before | Now |
+|---|---|---|
+| Cyclone Gemling, level 95 | +11% damage | +17% damage, the same life (+6% standing still: part is for damage while moving) |
+| Two-hander endgame draft, level 100, 40,000 life wanted | nothing better found | +3.4% damage, -0.5% life; +10% damage for 9% life without the goal |
+| Toad Stormweaver, level 96 | +13.5% damage, -9% life | +12.8% damage, -1.6% life |
+| Two-hander levelling build, level 62, from nothing | +74% damage in 60 s | the same in 20 s |
 
 How close this is to the best tree there is: on the Cyclone build's added-up numbers an exact solver (HiGHS, 40 s) proves that no tree
 scores more than 11.4. The comparison finds 10.8 from an empty tree in 1.5 s, 0.6% damage short; the one before found 6 at best. In PoB
