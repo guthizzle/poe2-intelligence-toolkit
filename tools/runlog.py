@@ -108,6 +108,7 @@ def write(row: dict, job: str | None = None, share: bool = True) -> None:
                 _put(con, "pob", (*names, "dps", "body"), [(*(row.get(n) for n in names), most, body)])
         if share:
             copy(job)
+            copy_rest(job)
 
 
 def measured(run: str, job: str, worker: int, steps: list[tuple], numbers: list[tuple], at: float | None = None) -> None:
@@ -133,6 +134,15 @@ def copy(job: str, force: bool = False) -> None:
         part = there.with_name(f"{there.name}.{os.getpid()}.part")
         part.write_bytes(whole)
         os.replace(part, there)
+
+
+def copy_rest(job: str) -> None:
+    """Bring over what earlier jobs of this copy logged after their last copy: the command that starts a job is the last one of the job before."""
+    for done in LOCAL.glob("*.copied"):
+        with contextlib.suppress(OSError):
+            here = done.with_suffix(".sqlite")
+            if done.stem != job and here.stat().st_mtime > done.stat().st_mtime and done.read_text(encoding="utf-8") == str(paths.private("logs", here.name)):
+                copy(done.stem, force=True)
 
 
 def unpacked(data: bytes, want: str = "", args: tuple = ()) -> list[dict]:
