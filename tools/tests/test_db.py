@@ -105,6 +105,13 @@ class Reading(Copy):
             db.rows(db.DATA / "uniques/uniques.jsonl")
 
 
+    def test_every_node_of_the_tree_is_known_and_a_removed_one_marked(self):
+        change = {"id": 7, "change": "removed", "kind": "small", "ascendancy": "", "name_old": "Old", "name_new": "", "stats_old": "x", "stats_new": ""}
+        self.put("passive-tree-diff-0_5-to-1_0/changes.csv", ",".join(change) + "\n" + ",".join(map(str, change.values())) + "\n")
+        self.put("passives-1_0/nodes.tsv", "node\tname\tkind\tascendancy\n16\tAttribute\tattribute\t\n")
+        self.assertEqual(db.game().execute("select node, now, kind from tree_node order by node").fetchall(), [(7, 0, None), (16, 1, "attribute")])
+
+
 class Building(Copy):
     def test_a_changed_file_is_noticed(self):
         db.rows(self.bases)
@@ -179,6 +186,10 @@ class Schema(unittest.TestCase):
             names = [n for n, _ in db.tables(con)]
         self.assertLessEqual({s.table for s in db.SETS.values()} | {c.table for s in db.SETS.values() for c in s.children}, set(names))
         self.assertEqual([n for n in names if not db.about(n)], [])
+
+    def test_a_table_shows_all_that_is_said_of_it(self):
+        self.assertIn("NEVER_SET", db.about("npc_line", whole=True))
+        self.assertNotIn("\n", db.about("npc_line"))
 
     def test_a_table_says_what_it_connects_to(self):
         with contextlib.closing(sqlite3.connect(":memory:")) as con:

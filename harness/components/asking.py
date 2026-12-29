@@ -95,6 +95,18 @@ def get_own_listing_values(item: str = "") -> Answer:
     return Answer({"rows": rows, "read_at": at, "unit": "divine"}, _source(at), [warn("averages_are_context", "The estimates rest on asks. These are facts to judge a price by, no advice to change one.")], cut="rows")
 
 
+def get_source_values(source: str, on: str = "", days: int = 7, limit: int = 40) -> Answer:
+    import market_report
+    rows = _do(lambda: market_report.source_values(source, days))
+    rows = [r for r in rows if on.lower() in (r["on"] or "").lower()]
+    if not rows:
+        raise _none(next_call("get_source_values", source=source))
+    priced = [r for r in rows if r["listings"]]
+    keep = ("id", "affix", "side", "item_level", "text", "on", "listings", "second", "middle", "times", "newest", "sold", "sold_middle")
+    return Answer({"rows": [{k: r[k] for k in keep} for r in rows[:limit]], "total": len(rows), "on_no_listing": len(rows) - len(priced), "unit": "divine"}, _source(max((r["newest"] for r in priced), default=None)),
+                  _warnings(sum(r["cheapest_only"] for r in priced), sum(r["listings"] for r in priced)), {"reason": f"the first {limit} of {len(rows)} are shown", "next": None} if len(rows) > limit else None, cut="rows")
+
+
 BASE = {"type": "string", "description": "The base's name, such as Gold Amulet, or its id."}
 DAYS = {"type": "integer", "description": "Leave out listings last seen longer ago.", "default": 7, "minimum": 1, "maximum": 60}
 LINES = {"type": "array", "items": {"type": "string"}, "description": LINE}
@@ -122,5 +134,10 @@ TOOLS = [
          "good line; `beside`: with one; each with how many and the second cheapest ask.",
          _schema(["base", "line"], base={"type": "string", "description": "The base's name or id, or a kind: rings, amulets, belts."}, line={"type": "string", "description": "Part of the modifier's text, such as increased Cast Speed."}, days=DAYS),
          get_tier_values, ({"base": "Gold Ring", "line": "increased Cast Speed", "days": 60},)),
+    Tool("get_source_values", "Every modifier that comes one way (the Genesis Tree, an essence, a bone, a bloodvial, corrupting, a rune), each tier with its affix name for a loot filter, on each kind of item, "
+         "with what listings that have it ask, the dearest first. One that no saved listing has comes last.",
+         _schema(["source"], source={"type": "string", "enum": ["breach", "essence", "desecrated", "blood", "corrupted", "unlocked"], "description": "breach: the Genesis Tree. unlocked: by a rune that lets items roll it."},
+                 on={"type": "string", "description": "Only this kind of item, such as Rings.", "default": ""}, days=DAYS,
+                 limit={"type": "integer", "description": "Rows shown.", "default": 40, "minimum": 1, "maximum": 100}), get_source_values, ({"source": "breach", "days": 60},)),
     Tool("get_base_values", "Which bases with these modifiers ask the most. " + COLUMNS, _schema(["lines"], lines=LINES, days=DAYS), get_base_values, ({"lines": ["to Spirit:40"], "days": 60},)),
 ]

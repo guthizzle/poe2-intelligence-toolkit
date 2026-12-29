@@ -35,7 +35,7 @@ class Asking(Market):
         small_game.listings(self.folder, *(listing(at, i, ask, "Oak Stick", LIFE) for at, i, ask in ((OLD, "a", "1 divine"), (OLD, "b", "2 divine"), (NEW, "b", "2 divine"))))
         got = self.ask("get_listing_turnover", search="s1")
         self.assertEqual((got["status"], got["data"]["rows"][0]["gone"]), ("ok", 1), got)
-        self.assertIn("Never call it sold", got["warnings"][0]["text"])
+        self.assertTrue(any("Never call it sold" in w["text"] for w in got["warnings"]))
         self.assertEqual(self.ask("get_own_listing_values")["status"], "not_found")
 
     def test_nothing_found_and_unknown_names(self):

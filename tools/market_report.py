@@ -5,8 +5,10 @@
   python tools/market_report.py combos "Gold Amulet" [--size 3]       every combination of so many modifiers on this base
   python tools/market_report.py bases "Level of all Melee:5" "increased Attack Speed:20"      every base with these lines (written as in asking_prices.py)
   python tools/market_report.py tiers "Gold Ring" ["increased Attack Speed"]       every tier such an item can have, also those no saved listing has. A kind works too: rings
+  python tools/market_report.py source breach                         every modifier the Genesis Tree gives, with its affix name for a loot filter, on each kind of item.
+                                                                      Other sources: essence, desecrated, blood, corrupted, unlocked (by a rune)
 
-For tools: `modifier_values(base)`, `combination_values(base, size)`, `base_values(lines)`, `tier_values(base, line)`.
+For tools: `modifier_values(base)`, `combination_values(base, size)`, `base_values(lines)`, `tier_values(base, line)`, `source_values(source)`.
 
 What the columns say. "second" is the second cheapest ask, which holds: the saved searches read the cheapest first. "middle" is too low for the same reason, and `cheapest_only`
 counts the listings it is about. "times" is the fair comparison: within one search, what listings with the modifiers ask against those without, so what the search itself
@@ -27,6 +29,7 @@ from collections import defaultdict
 
 import asking_prices as asking
 import db
+import item_links
 import mods
 import prices
 import records
@@ -163,7 +166,7 @@ def tier_values(base: str, line: str = "", days: float = asking.DAYS) -> list[di
     marks = ", ".join("?" * len(ids))
     pools = [x for x, in game.execute(f"select distinct pool from item_base where id in ({marks})", ids)]
     in_pool = f"exists (select 1 from pool_modifier p where p.modifier_id = m.id and p.pool in ({', '.join('?' * len(pools))}))"
-    tree = "exists (select 1 from modifier_label l where l.modifier_id = m.id and l.kind = 'rolls_on' and l.label like 'genesis_tree%')"
+    tree = _labelled(item_links.BREACH)
     born = int(bool({"rings", "amulets", "belts"} & set(pools)))   # the Genesis Tree makes only these
     con = records.connect(*asking.KINDS)
     listed, sold = _listed(f"s.base_id in ({marks})", ids, days), _sold(f"s.base_id in ({marks})", ids)
@@ -175,7 +178,7 @@ def tier_values(base: str, line: str = "", days: float = asking.DAYS) -> list[di
             for i in {i for i, _ in own if i}:
                 into[i].append((r, any(g != i for g in good)))
     able = game.execute(f"""select m.id, m.text, m.family, m.item_level, {tree} and not {in_pool} from modifier m where m.kind in ('prefix', 'suffix')
-                            and (m.domain in ('item', 'desecrated') and {in_pool} or m.domain = 'item' and {born} and {tree}
+                            and (m.domain in ('item', 'desecrated') and {in_pool} or {born} and {tree}
                                  or m.id in ({', '.join('?' * len(having))}))""", [*pools, *pools, *having]).fetchall()   # seen on one: from an essence or an alloy, which no pool lists
     out, tiers = [], defaultdict(int)
     second = lambda rows: {"listings": len(rows), "second": sorted(r["div"] for r in rows)[min(1, len(rows) - 1)] if rows else None}   # noqa: E731
@@ -190,6 +193,43 @@ def tier_values(base: str, line: str = "", days: float = asking.DAYS) -> list[di
     return out
 
 
+def _labelled(labels: set[str]) -> str:
+    words = ", ".join(f"'{x}'" for x in sorted(labels))
+    return f"id in (select modifier_id from modifier_label where kind = 'rolls_on' and label in ({words}))"
+
+
+SOURCES = {   # a way of item_links.WAYS -> the modifiers of the game that come that way
+    "breach": _labelled(item_links.BREACH), "essence": "id in (select modifier_id from essence)", "desecrated": f"domain = 'desecrated' and not {_labelled(item_links.BREACH)}",
+    "blood": "domain = 'conquerors'", "corrupted": "domain = 'item' and kind = 'corrupted'", "unlocked": _labelled(item_links.UNLOCKED)}
+
+
+def source_values(source: str, days: float = asking.DAYS) -> list[dict]:
+    """Every modifier that comes one way (a key of SOURCES), each tier apart, on each kind of item it was seen on, the dearest middle ask first: the numbers of modifier_values with
+    "id", "affix" (the name a loot filter's HasExplicitMod matches), "side", "item_level" (its lowest) and "on" (the kind of item). One that no saved listing has comes last, with 0 listings."""
+    if source not in SOURCES:
+        raise asking.Unknown(f"no source {source!r}. Sources: {', '.join(f'{s} ({item_links.WAYS[s]})' for s in SOURCES)}")
+    game, con = db.game(), records.connect("listings", "own-sales", *asking.KINDS)
+    known = {r[0]: dict(zip(("id", "affix", "side", "item_level", "text"), r)) for r in game.execute(f"select id, affix, kind, item_level, text from modifier where {SOURCES[source]}")}
+    ids = [i for i, in con.execute("select distinct s.base_id from listing_seen s join listing_mod m on m.save = s.save and m.line = s.line where m.came_from = ? and s.base_id is not null", (source,))]
+    marks = ", ".join("?" * len(ids))
+    kinds = dict(game.execute(f"select b.id, coalesce(c.name, b.class) from item_base b left join item_class c on c.class = b.class where b.id in ({marks})", ids))
+    where_base = dict(con.execute(f"select listing_id, base_id from listing_seen where base_id in ({marks})", ids))
+    listed, sold = _listed(f"s.base_id in ({marks})", ids, days), _sold(f"s.base_id in ({marks})", ids)
+    seen: dict[tuple[str, str], tuple[list, list]] = defaultdict(lambda: ([], []))
+    of_kind = defaultdict(list)
+    for side, (table, rows) in enumerate((("listing_mod", listed), ("own_sale_mod", sold))):
+        for r in rows:
+            r["on"] = kinds[r["base_id"] if side else where_base[r["id"]]]
+            r["mods"] = {i for i, in con.execute(f"select distinct modifier_id from {table} where save = ? and line = ? and came_from = ? and modifier_id is not null", (r["save"], r["line"], source))}
+            for i in r["mods"] & set(known):
+                seen[i, r["on"]][side].append(r)
+            if not side:
+                of_kind[r["on"]].append(r)
+    out = [{**known[i], "on": on, "modifiers": [known[i]["text"]], **_row(having, [r for r in of_kind[on] if i not in r["mods"]], own)} for (i, on), (having, own) in seen.items()]
+    out += [{**m, "on": None, "modifiers": [m["text"]], **_row([], [], [])} for i, m in known.items() if not any(i == j for j, _ in seen)]
+    return sorted(out, key=lambda r: (-(r["middle"] or 0), r["listings"] == 0, r["affix"] or "", r["id"]))
+
+
 # ---------------------------------------------------------------- the command
 def show_tiers(rows: list[dict]) -> None:
     if not rows:
@@ -201,6 +241,21 @@ def show_tiers(rows: list[dict]) -> None:
         brought = f"{r['sold_middle']:,.2f} ({r['sold']})" if r["sold"] else ""
         print(f"{n(r['alone']):>16} {n(r['beside']):>16} {brought:>12}  {r['tier']}  {r['modifier']}{'  (Genesis Tree only)' if r['genesis_tree'] else ''}")
     print(f"Divines: the second cheapest ask, and on how many listings. Asks, not sales. {sum(not r['listings'] for r in rows)} of {len(rows)} tiers have no saved listing: nothing here prices those.")
+
+
+def show_source(rows: list[dict], most: int) -> None:
+    n = lambda x: "" if x is None else f"{x:,.2f}" if x < 100 else f"{x:,.0f}"   # noqa: E731
+    priced = [r for r in rows if r["listings"]]
+    print(f"{'listings':>8} {'second':>8} {'middle':>8} {'times':>6}  {'on':<14} {'affix':<24} {'level':>5}  what")
+    for r in rows[:most]:
+        print(f"{r['listings'] or '':>8} {n(r['second']):>8} {n(r['middle']):>8} {n(r['times']):>6}  {r['on'] or '':<14} {r['affix'] or '':<24} {r['item_level'] or '':>5}  {r['text'].replace(chr(10), ' / ')}")
+    if len(rows) > most:
+        print(f"... and {len(rows) - most} more (--show)")
+    if priced:
+        cheap = sum(r["cheapest_only"] for r in priced) / sum(r["listings"] for r in priced)
+        print(f"{cheap:.0%} come from searches that read only the cheapest: go by \"second\"; \"middle\" is too low.")
+        print(f"Asks in divines, never sales, seen {min(r['oldest'] for r in priced)} to {max(r['newest'] for r in priced)}. An item's other lines are in its price too; \"times\" compares with listings without the modifier in the same search.")
+    print(f"{sum(not r['listings'] for r in rows)} modifiers are on no saved listing, which says nothing about their price.")
 
 
 def show(rows: list[dict], most: int) -> None:
@@ -238,9 +293,15 @@ def main() -> int:
     s.add_argument("line", nargs="?", default="", help="part of the modifier's text")
     s.add_argument("--days", type=float, default=asking.DAYS, help=f"leave out looks older than this (default {asking.DAYS})")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("source", help="every modifier that comes one way, with its affix name")
+    s.add_argument("source", choices=sorted(SOURCES))
+    s.add_argument("--days", type=float, default=asking.DAYS, help=f"leave out looks older than this (default {asking.DAYS})")
+    s.add_argument("--show", type=int, default=60, help="rows shown (default 60)")
+    s.add_argument("--json", action="store_true")
     a = p.parse_args()
     try:
-        rows = tier_values(a.base, a.line, a.days) if a.cmd == "tiers" else (base_values(a.lines, a.days, a.least) if a.cmd == "bases" else modifier_values(a.base, a.tiers, a.days, a.least) if a.cmd == "mods"
+        rows = tier_values(a.base, a.line, a.days) if a.cmd == "tiers" else source_values(a.source, a.days) if a.cmd == "source" else (
+                base_values(a.lines, a.days, a.least) if a.cmd == "bases" else modifier_values(a.base, a.tiers, a.days, a.least) if a.cmd == "mods"
                 else combination_values(a.base, a.size, a.tiers, a.days, a.least))
     except asking.Unknown as e:
         raise SystemExit(str(e)) from None
@@ -249,7 +310,7 @@ def main() -> int:
     elif a.cmd == "tiers":
         show_tiers(rows)
     else:
-        show(rows, a.show)
+        (show_source if a.cmd == "source" else show)(rows, a.show)
     return 0
 
 

@@ -26,6 +26,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_listing_turnover`: how many of a search's cheapest listings were gone when it ran again
 - `get_own_listing_values`: each item you have for sale beside our estimate and what your like ones sold for
 - `get_tier_values`: what every tier of one modifier asks on a base or a kind of item, and which tiers nobody lists
+- `get_source_values`: every modifier the Genesis Tree, an essence, a bone or a rune gives, with its affix name for a loot filter and what items with it ask
 - `get_market_history`: what something costs now and cost before
 - `get_build`: what is in one of your builds, with its numbers
 - `simulate_fight`: average damage over a boss fight, with the triggers, explosions, afterimages, bleeds and poison Path of Building can't count
@@ -129,7 +130,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares, and how many of the cheapest were gone when a search ran again
 - `asking_prices.py`: what listings of one base with these modifiers ask, or of what a craft makes
-- `market_report.py`: what modifiers, each of their tiers, combinations of them and bases with them are worth, from listings and your own sales
+- `market_report.py`: what modifiers, each of their tiers, combinations of them and bases with them are worth, from listings and your own sales, and every modifier of the Genesis Tree, essences and the like with its affix name
 - `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page; `at-sign-in on` keeps the screen reading going without Firefox
 - `accounts.py`: which of your accounts a sale or a piece of gear belongs to
 - `my_listings.py`: what you have for sale, each ask beside our estimate and your own like sales, and the listings on your craft planner page
