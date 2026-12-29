@@ -32,6 +32,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -503,7 +504,15 @@ def connect(*names: str) -> sqlite3.Connection:
     return _con()
 
 
+ONE_AT_A_TIME = threading.RLock()   # build_check.py reads from several threads, and one connection can't answer two at once
+
+
 def by_save(name: str, where: str = "", args: tuple = ()) -> dict[str, list[dict]]:
+    with ONE_AT_A_TIME:
+        return _by_save(name, where, args)
+
+
+def _by_save(name: str, where: str = "", args: tuple = ()) -> dict[str, list[dict]]:
     """Every save of a kind with its rows as they were saved: the toolkit's own file first, then yours, oldest first. `where` is a condition
     on the table's columns. When the database can't be used (a full disk), the files answer and a condition is ignored, so the caller still checks."""
     kind = KINDS[name]
