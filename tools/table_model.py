@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -80,7 +81,14 @@ def rows(con: sqlite3.Connection, base: str = "main", raw: tuple[str, ...] = ("s
 def problems() -> list[str]:
     with contextlib.closing(schema([db.SCHEMA / f for f in db.GAME_SQL])) as con:
         out = shape(con)
-    return out + rows(db.game())
+    shipped = [t for f in db.GAME_SQL[1:] for t in re.findall(r'CREATE TABLE "(\w+)"', (db.SCHEMA / f).read_text(encoding="utf-8"))]
+    return out + rows(db.game()) + left_out(db.game(), shipped)
+
+
+def left_out(con: sqlite3.Connection, shipped: list[str]) -> list[str]:
+    """Rows this repository ships (craft.sql, farming.sql) that name something the game's tables in this copy lack. Seen on GitHub, whose copy has the smaller tables of Path of Building."""
+    return [f"{t}: {n} shipped rows are left out, such as {said!r} ({why})" for t, why, n, said in
+            con.execute("select table_name, why, count(*), min(text) from unmatched where why like '%left out' group by 1, 2") if t in shipped]
 
 
 def main() -> int:

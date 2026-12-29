@@ -349,15 +349,14 @@ def extras(con: sqlite3.Connection, ids: dict[str, dict[str, int]]) -> None:
             con.executemany("insert into trade_filter_option values (?, ?, ?, ?)", [(name, n, *o) for n, o in enumerate((f.get("options") or {}).items(), 1)])
 
 
-NAMES = {   # tables that hold nothing but what others may point at -> the tables that comes from, and how
+NAMES = {   # tables that hold nothing but what others may point at -> the tables that comes from (with what a full one holds), and how
     "item_class": (("item_base",), "select distinct record ->> 'item_class', record ->> 'class_name' from source_row where table_name = 'item_base'"),
-    "item_name": (("item_base", "unique_item", "gem", "essence", "trade_item"), "select name from item_base union select name from unique_item union select name from gem "
+    "item_name": (("item_base", "unique_item", "gem", "essence", "trade_item where group_name = 'currency'"), "select name from item_base union select name from unique_item union select name from gem "
                   "union select name from essence union select type from trade_item union select unique_name from trade_item where unique_name != ''"),
     "pool": (("item_base", "pool_modifier"), "select pool from item_base where pool is not null union select pool from pool_modifier"),
     "resist_set": (("resist_value",), "select resist_set from resist_value"),
     "monster_name": (("monster",), "select name from monster"),
     "tree_node": (("passive_node", "passive_change"), "select node, max(now) from (select node, 1 now from passive_node union all select node, 0 from passive_change) group by node"),
-    "wombgift": (("trade_item",), "select replace(type, ' Wombgift', ''), type from trade_item where type like '% Wombgift'"),
 }
 
 
@@ -422,8 +421,8 @@ def link(con: sqlite3.Connection) -> None:
 
 
 def filled(con: sqlite3.Connection, table: str, base: str = "main") -> bool:
-    """Whether a table has rows from everything it comes from. If not, a key to it proves nothing: this copy hasn't fetched that data."""
-    return all(con.execute(f'select 1 from {base}."{t}" limit 1').fetchone() for t in NAMES.get(table, ((table,),))[0])
+    """Whether a table has rows from everything it comes from. If not, a key to it proves nothing: this copy hasn't fetched that data, or a smaller set of it."""
+    return all(con.execute(f'select 1 from {base}.{t} limit 1').fetchone() for t in NAMES.get(table, ((table,),))[0])
 
 
 def fit(con: sqlite3.Connection) -> None:
