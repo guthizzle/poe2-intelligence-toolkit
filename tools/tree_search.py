@@ -1016,6 +1016,9 @@ def prove(search: Search, src: Path, loadout: str | None, result: dict, dst: Pat
             said = {f"{x['where']}: {x['line']}": int(x["where"].rpartition("(")[2][:-1]) for x in pob.unread() if x["kind"] == "passive"}
             result["situations"] = {name: (search.w.pobs[0].with_settings(inputs)["dps"], pob.with_settings(inputs)["dps"]) for name, inputs in SITUATIONS.items()}
             result["unread"] = [line for line, i in said.items() if i in add]
+    culls = {i for i in add if any("Culling" in line for line in tp.stats(search.nodes[i]))}
+    if culls:   # PoB counts a cull as more damage all the time: say what is left where nothing is culled
+        result["culls"] = (sorted(tp.view(search.nodes[i]).get("name", "?") for i in culls), search.measure([tree - culls])[0]["dps"])
     want = (search.w.alloc - remove) | add
     if kept != want:
         lost, extra = want - kept, kept - want

@@ -100,7 +100,8 @@ session that wrote it, no raw note: unverified). Score is % DPS plus the weighte
 
 Another agent judged unmarked trees of the two versions (2026-12-29) and would have played the old one's in three of four
 builds: a higher score hid the faults that the first four pitfalls describe. They are mended since; the table is from before that.
-A second round on the mended version went to the new trees in three of four builds.
+A second round on the mended version went to the new trees in three of four builds, a third one (below) in three of three; on the endgame
+draft the judge kept the tree it had, as the gain was all culling. The tool now says how much of a gain is culling.
 
 The whole-tree comparison was then replaced (2026-12-29, later the same night; same session, unverified). It now adds more than
 fits and gives back the weakest branches, where it used to cut first. And a percent of the effective life the build has now costs half

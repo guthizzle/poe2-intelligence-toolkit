@@ -639,6 +639,10 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
         if gain < pct(proved["dps"], base["dps"]) - SITUATION_GAP:
             print(f"{'WARNING: ' if gain < 0 else ''}{name} the damage goes {was:,.0f} to {now:,.0f} ({gain:+.1f}%): part of the gain needs another situation. "
                   "If that is how the build fights, set it so in PoB's configuration and search again.")
+    if "culls" in got:
+        names, without = got["culls"]
+        print(f"{'WARNING: ' if without <= base['dps'] else ''}culling is part of the damage: without {', '.join(names)} this tree does {without:,.0f}, {pct(without, base['dps']):+.1f}% against the start. "
+              "A cull only ends a fight sooner, and with a mark only for the one marked enemy. --ban \"Culling\" searches without it.")
     if (free := search.points - len(tree)) > 0:
         print(f"{free} points left over: nothing in reach adds to what was asked for, so spend them on what you like.")
     for line in got["unread"]:
