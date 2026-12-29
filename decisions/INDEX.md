@@ -46,4 +46,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0038 | [0038-agent-tools-may-save-hideouts.md](0038-agent-tools-may-save-hideouts.md) | accepted | Agents save owned decorations and hideout layouts with setters; each save is new rows in the private folder. |
 | 0039 | [0039-one-waiting-path-of-building.md](0039-one-waiting-path-of-building.md) | working | On Linux the first Pob starts a PoB that waits, and each later one is a copy of it, in 0.02 seconds instead of 3 to 4. |
 | 0040 | [0040-every-tool-measures-itself.md](0040-every-tool-measures-itself.md) | accepted | Each command logs time, errors and stated quality per step in a small database, without being switched on. |
-| 0041 | [0041-blind-picks.md](0041-blind-picks.md) | working | Versions that trade one thing for another are judged by somebody who doesn't know who made which; the tool measures and counts. |
+| 0041 | [0041-blind-picks.md](0041-blind-picks.md) | working | Versions that trade one thing for another go to a judge who doesn't know who made which; the tool measures. |

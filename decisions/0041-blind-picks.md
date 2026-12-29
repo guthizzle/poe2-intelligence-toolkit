@@ -1,7 +1,7 @@
 ---
 id: "0041"
 title: Versions are picked blind when numbers don't settle it
-summary: Versions that trade one thing for another are judged by somebody who doesn't know who made which; the tool measures and counts.
+summary: Versions that trade one thing for another go to a judge who doesn't know who made which; the tool measures.
 status: working
 date: 2026-12-29
 ---
