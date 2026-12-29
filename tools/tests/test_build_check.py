@@ -505,5 +505,89 @@ class CountedTwice(unittest.TestCase):
         self.assertGreater(got.get("Ball Lightning", 0), 0)
 
 
+def row(*gems: str, **more) -> dict:
+    """A socket group: the names that start with + are supports."""
+    return {"enabled": True, "source": None, "label": "", **more, "gems": [{"name": g.lstrip("+"), "support": g.startswith("+"), "enabled": True} for g in gems]}
+
+
+class SocketedSkills(unittest.TestCase):
+    def found(self, check, groups: list[dict], *more, items=(), sources=()) -> dict[str, dict]:
+        out = bc.Findings()
+        check("Late", {"groups": groups, "items": list(items), "sources": list(sources)}, *more, out)
+        return {f["id"].removesuffix("@late"): f for f in out}
+
+    def test_one_gem_twice_with_other_supports_fails(self):
+        two = self.found(bc.doubled_gems, [row("Cyclone", "+Heft"), row("Cyclone", "+Momentum")])
+        self.assertEqual(two["doubled-gem:cyclone"]["level"], "fail")
+
+    def test_copies_that_are_fine(self):
+        for groups in ([row("Cyclone", "+Heft", "+Momentum"), row("Cyclone", "+Momentum", "+Heft")],         # a second row counts another part
+                       [row("Spark", "+Pierce I"), row("Cast on Critical", "Spark", "+Heft")],                # inside a persistent buff
+                       [row("Cyclone", "+Heft"), row("Cyclone", source="Item:3:Something")],
+                       [row("Cyclone", "+Heft"), row("Cyclone", enabled=False)],
+                       [row("Spectre: One", "+Heft"), row("Spectre: Two")]):
+            self.assertEqual(self.found(bc.doubled_gems, groups), {}, groups)
+
+    def test_a_copy_inside_a_totem_only_warns(self):
+        got = self.found(bc.doubled_gems, [row("Leap Slam", "+Heft"), row("Leap Slam", "Ancestral Warrior Totem")])
+        self.assertEqual(got["doubled-gem:leap-slam"]["level"], "warn")
+
+    @staticmethod
+    def ticks(*sets: tuple) -> dict:
+        return {"groups": [{"set1": 1 in s, "set2": 2 in s} for s in sets], "skills": []}
+
+    def test_a_banner_in_the_set_nothing_swaps_to(self):
+        groups = [row("War Banner"), row("Comet"), row("Spark")]
+        got = lambda *sets: {k: f["level"] for k, f in self.found(bc.banner_sets, groups, self.ticks(*sets)).items()}  # noqa: E731
+        self.assertEqual(got((2,), (1,), (1, 2)), {"banner-set:war-banner": "fail"})
+        self.assertEqual(got((2,), (1,), (2,)), {"banner-set:war-banner": "warn"})     # Spark swaps back first
+        self.assertEqual(got((1, 2), (1,), (2,)), {})
+        self.assertEqual(got((1,), (1,), (1, 2)), {})
+
+    def test_a_banner_attack_swaps_like_any_attack(self):
+        groups = [row("Liberator's Chariot"), row("Lightning Bolt")]
+        self.assertEqual(self.found(bc.banner_sets, groups, self.ticks((1,), (2,))), {})
+        got = self.found(bc.banner_sets, [row("War Banner"), row("Liberator's Chariot")], self.ticks((2,), (1,)))
+        self.assertEqual(got["banner-set:war-banner"]["level"], "fail")
+
+    def test_room_for_supports(self):
+        full = ["+Heft", "+Momentum", "+Pierce I", "+Fork", "+Chain I"]
+        got = self.found(bc.empty_supports, [row("Cyclone", *full), row("Blink", "+Heft"), row("Comet", label="no more sockets on it"), row("Mace Strike", source="Default Attack")])
+        self.assertEqual(got["empty-support"]["level"], "warn")
+        self.assertIn("Blink (1 of 5)", got["empty-support"]["what"])
+        self.assertNotRegex(got["empty-support"]["what"], "Cyclone|Comet|Mace")
+
+    def test_a_landing_counted_many_times(self):
+        use = lambda part: {"skills": [{"name": "Tempest Bell", "part": part, "parts": ["Impact", "Shockwave"], "main": True, "no_break": False, "group": 1}]}  # noqa: E731
+        got = lambda part, n: self.found(bc.counted_parts, [], use(part), sources=[{"name": "Tempest Bell", "count": n}])  # noqa: E731
+        self.assertIn("'Shockwave'", got("Impact", 9)["one-off-part:tempest-bell"]["what"])
+        self.assertEqual((got("Shockwave", 9), got("Impact", 1)), ({}, {}))
+
+    def test_broken_armour_with_a_main_skill_that_cannot_break_it(self):
+        words = next(b for a, b, _ in bc.SUPPLY if a.search("conditionEnemyArmourBroken"))
+        use = {"skills": [{"name": "Sunder", "main": True, "no_break": True, "group": 1}]}
+        view = {"groups": [row("Sunder", "+Armour Break I")]}
+        self.assertIn("can't break Armour", bc.cannot_break(view, use, words))
+        breaker = row("Armour Breaker")
+        breaker["gems"][0]["description"] = "Slams break Armour."
+        self.assertIsNone(bc.cannot_break({"groups": [*view["groups"], breaker]}, use, words))
+        use["skills"][0]["no_break"] = False
+        self.assertIsNone(bc.cannot_break(view, use, words))
+
+    def test_pob_says_what_view_leaves_out(self):
+        with tempfile.TemporaryDirectory() as d, Pob() as pob:
+            f = Path(d) / "x.xml"
+            hammer = '<Item id="1">Rarity: NORMAL\nLeaden Greathammer\nImplicits: 0</Item><ItemSet id="1" title="Default"><Slot name="Weapon 1" itemId="1"/></ItemSet>'
+            text = GOOD.replace("Spark", "Sunder").replace('<ItemSet id="1" title="Default"/>', hammer)
+            f.write_text(text.replace("<Skill ", '<Skill set2="false" set1="true" '), encoding="utf-8")
+            pob.load(f)
+            use = pob.skill_use()
+        skill = next(s for s in use["skills"] if s["name"] == "Sunder")
+        self.assertTrue(skill["no_break"])
+        self.assertEqual(skill["part"], "Wave")
+        self.assertIn("Shockwave", skill["parts"])
+        self.assertEqual(use["groups"][skill["group"] - 1], {"set1": True, "set2": False})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -452,6 +452,12 @@ class Pob:
         """The loaded loadout as PoB shows it: item tooltip lines, socket groups, allocated passives, damage sources."""
         return self._ask({"cmd": "view"})
 
+    def skill_use(self) -> dict:
+        """What view() leaves out: {"groups": per socket group {"set1", "set2": ticked for that weapon set}, "skills": [{"name", "group" (from 1),
+        "main", "part": the damage part PoB counts, "parts": all that deal damage, "no_break": its hits can't break Armour}]}."""
+        r = self._ask({"cmd": "skill_use"})
+        return {"groups": r["groups"] or [], "skills": [{**s, "parts": s["parts"] or []} for s in r["skills"] or []]}
+
     def gem_text(self) -> dict:
         """What the gems say at their level: {"groups": every enabled socket group as {"index", "gems": [{"name", "level" with the
         extra ones, "support", "description", "lines"}]}, "maximum": how many Power, Frenzy and Endurance Charges the build can hold}."""

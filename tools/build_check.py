@@ -30,6 +30,11 @@ What each check looks at:
   weapon                     a gem the worn weapons can't use, buffs and Spirit gems too; a warning when only one weapon set fits
   cost                       a skill whose one use costs more than the build's whole pool of mana, life, Energy Shield, Runic Ward or
                              Rage, supports included, so it can never be used (mechanics/skill-costs)
+  doubled-gem                one skill gem socketed twice with different supports: the game takes one copy (build-craft/judging-supports). A second
+                             row with the same supports, which counts another part of the damage, is fine; a copy inside a totem's gem warns
+  banner-set                 a banner tied to one weapon set while what is pressed keeps the other out: placing a banner doesn't swap sets
+  empty-support              a skill, buff or item's skill with fewer than five supports and no word about it in its label: a warning
+  one-off-part               a skill counted several times with a part that happens once a use (Tempest Bell's Impact): a warning
   mark-crit                  Sniper's Mark's crit bonus, which PoB gives to every critical hit and the game to one per mark
   reward-twice               a campaign reward typed in that the tree already gives, such as 100 Spirit
   hit-rate                   a skill counted several times that PoB already gives a fixed hit rate
@@ -41,7 +46,8 @@ What each check looks at:
   charges                    with a saved fight plan: the charges each spender really finds, and the DPS at that (charge_budget.py)
   boss-time                  time to kill the full-juice map boss (juice_boss.py): over 20 s fails an endgame loadout
   condition                  settings that change the numbers and that nothing in the build supplies. "The enemy is Shocked" and the like count for
-                             the share of the boss fight the build's own hits keep it up, and fail when nothing does
+                             the share of the boss fight the build's own hits keep it up, and fail when nothing does. "Armour Broken" warns when the
+                             main skill can't break Armour and no other skill does
   ailment                    how often its hits put each ailment on the boss, how strong, and the share of the fight it is up (ailments.py)
   ailment-trigger            spells triggered by Energy: a fail when nothing sets them off on the boss, a warning when PoB counts far more
   ailment-wait               lines that wait for a Freeze, Shock or Ignite that never comes (a gem fails), or comes on packs only (a warning)
@@ -444,7 +450,7 @@ def lost(base: dict, m: dict) -> dict:
     return {k: round(v, 4) for k, v in got.items() if abs(v) > (1 if k == "mana" else FELT / 2)}
 
 
-def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, ailing: dict) -> None:
+def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, ailing: dict, use: dict) -> None:
     flask_settings(view, name, out)
     base, level = info["base"], info["context"]["level"]
     for line in view["custom"] or []:
@@ -481,6 +487,9 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
             level, why = ailment_setting(var, s["value"], kind, ailing, dps)
             out.add("condition", level, name, f"{said}{why}; {worth}", "PoB result and tools/ailments.py", var, rests)
             continue
+        if found and var == "conditionEnemyArmourBroken" and (why := cannot_break(view, use, rule[1])):
+            out.add("condition", "warn", name, f"{said}, {why}; {worth}", "PoB skill data", var, rests)
+            continue
         if rule and not found:
             out.add("condition", "fail", name, f"{said}, but the build has no {rule[2].removeprefix('a ')}; {worth}", "PoB setting", var, rests)
         elif not rule:
@@ -489,6 +498,16 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
             lean = dps < -BIG
             out.add("condition", "warn" if lean else "info", name,
                     f"{said}, from {found}; {worth}" + ("; PoB counts it all the time, the fight may not" if lean else ""), "PoB setting", var, rests)
+
+
+def cannot_break(view: dict, use: dict, words: re.Pattern) -> str | None:
+    """Why the enemy's Armour isn't broken though the build has text about it: the main skill's hits can't, and no other skill does."""
+    main = next((s for s in use["skills"] if s["main"]), None)
+    if not main or not main["no_break"]:
+        return None
+    other = next((x["name"] for n, g in enumerate(view["groups"], 1) if g["enabled"] and n != main["group"] and g.get("source") not in NO_BUTTON
+                  for x in g["gems"] if x.get("enabled") and words.search(f"{x['name']}. {x.get('description') or ''}")), None)
+    return None if other else f"but {main['name']} can't break Armour (cannot_break_armour), and no other skill here does it"
 
 
 def ailment_setting(var: str, value, kind: str, ailing: dict, dps: float) -> tuple[str, str]:
@@ -578,6 +597,100 @@ def campaign() -> tuple[dict[int, dict], dict[str, float]]:
 def amount_in(line: str) -> float:
     got = NUMBER.search(line)
     return float(got[0]) if got else 0.0
+
+
+SUPPORT_SOCKETS = 5
+NO_BUTTON = ("Default Attack", "Explode", "Thorns")     # rows PoB adds by itself
+ONE_OFF = re.compile(r"\b(impact|landing|initial)\b", re.I)
+
+
+def gem_row(name: str) -> dict:
+    """The gem's row in the catalogue, {} for a skill no gem gives."""
+    return obtainable.gem_index().get(re.sub(r"^(Companion|Spectre): .*", r"\1: {0}", name).lower(), {})
+
+
+def tags(name: str) -> set[str]:
+    row = gem_row(name)
+    return {t.strip() for t in [*(row.get("tags") or "").split(","), row.get("gem_type") or ""]} - {""}
+
+
+def in_use(group: dict) -> tuple[list[str], list[str]]:
+    """(the skills, the supports) of a socket group that are switched on."""
+    gems = [g for g in group["gems"] if g.get("enabled") and g.get("name")] if group["enabled"] else []
+    return [g["name"] for g in gems if not g["support"]], [g["name"] for g in gems if g["support"]]
+
+
+def doubled_gems(name: str, view: dict, out: Findings) -> None:
+    """The main sockets take one copy of a skill gem (S-0602). Skills inside a persistent buff's gem don't count, nor does what an item gives."""
+    copies: dict[str, dict[frozenset, bool]] = defaultdict(dict)    # skill -> its different sets of supports -> whether another gem holds that copy
+    for g in view["groups"]:
+        skills, supports = in_use(g)
+        holders = [s for s in skills if gem_row(s).get("kind") == "meta"]
+        if g.get("source") or any("Persistent" in tags(s) for s in holders):
+            continue
+        for s in skills:
+            if not s.startswith(("Spectre: ", "Companion: ")):   # one of each kind of monster
+                held = bool(holders) and s not in holders
+                copies[s][frozenset(supports)] = held and copies[s].get(frozenset(supports), True)
+    for s, sets in copies.items():
+        if len(sets) < 2:
+            continue
+        loose = sum(not held for held in sets.values())
+        shown = " and ".join("with " + (", ".join(sorted(x)) or "nothing") for x in sets)
+        if loose > 1:
+            out.add("doubled-gem", "fail", name, f"{s} is socketed {loose} times with different supports ({shown}). The game takes one copy of a skill gem, so it has one set of "
+                    "supports, in both weapon sets too: keep one", "library (build-craft/judging-supports, S-0602)", s)
+        else:
+            out.add("doubled-gem", "warn", name, f"{s} is in a socket of its own and also inside another gem ({shown}): the game takes one copy of a skill gem, and nothing here says whether "
+                    "the inner one counts", "library (build-craft/judging-supports, S-0602)", s)
+
+
+def banner_sets(name: str, view: dict, use: dict, out: Findings) -> None:
+    """Placing a banner doesn't swap weapon sets (in game, ledger C-179824513943109618), so one tied to a set needs that set to be the active one."""
+    hold = [gem_fit.held([i["base"] for i in view["items"] if i["slot"] in slots]) for slots in (("Weapon 1", "Weapon 2"), ("Weapon 1 Swap", "Weapon 2 Swap"))]
+    banners, pressed = {}, {}
+    for g, ticked in zip(view["groups"], use["groups"]):
+        for s in in_use(g)[0] if g.get("source") not in NO_BUTTON else ():
+            works = {n for n in (1, 2) if ticked[f"set{n}"] and gem_fit.fits(gem_fit.weapons(s), hold[n - 1])}
+            if {"Banner", "Persistent"} <= tags(s):   # not Liberator's Chariot, which is an attack
+                banners[s] = works
+            elif "Persistent" not in tags(s) and gem_row(s).get("kind") != "meta":
+                pressed[s] = works
+    for s, works in banners.items():
+        if len(works) != 1:
+            continue
+        away = sorted(p for p, w in pressed.items() if w and not w & works)
+        back = sorted(p for p, w in pressed.items() if w == works)
+        if away and not back:
+            out.add("banner-set", "fail", name, f"{s} works in weapon set {min(works)} only, and {', '.join(away)} only in the other. Placing a banner doesn't swap sets, and nothing pressed swaps back "
+                    "to it: tick the banner for both sets, or tie an ordinary skill to its set", "seen in game (ledger C-179824513943109618)", s)
+        elif away:
+            out.add("banner-set", "warn", name, f"{s} works in weapon set {min(works)} only and doesn't swap to it: after {', '.join(away)}, press {' or '.join(back)} first",
+                    "seen in game (ledger C-179824513943109618)", s)
+
+
+def empty_supports(name: str, view: dict, out: Findings) -> None:
+    """Skills with room for more supports. PoB files don't hold how many sockets a gem has, so this only warns."""
+    most: dict[str, int] = {}
+    for g in view["groups"]:
+        skills, supports = in_use(g)
+        if skills and g.get("source") not in NO_BUTTON and not re.search(r"socket|support", g.get("label") or "", re.I):
+            head = next((s for s in skills if gem_row(s).get("kind") == "meta"), skills[0])
+            most[head] = max(most.get(head, 0), len(supports) + len(skills) - 1)
+    short = {s: n for s, n in most.items() if n < SUPPORT_SOCKETS}
+    if short:
+        out.add("empty-support", "warn", name, "room for more supports: " + ", ".join(f"{s} ({n} of {SUPPORT_SOCKETS})" for s, n in sorted(short.items(), key=lambda x: (x[1], x[0])))
+                + ". Fill them, or say why not in the skill's label", "the file; a gem takes up to five supports (build-craft/judging-supports)")
+
+
+def counted_parts(name: str, view: dict, use: dict, out: Findings) -> None:
+    """A skill counted several times has to count the part that repeats."""
+    for s in view["sources"]:
+        found = next((x for x in use["skills"] if x["name"] == s["name"] and x["part"]), None)
+        others = [p for p in found["parts"] if p != found["part"]] if found else []
+        if (s.get("count") or 1) > 1 and others and ONE_OFF.search(found["part"]):
+            out.add("one-off-part", "warn", name, f"{s['name']} is counted {s['count']:g} times with its part '{found['part']}', which happens once a use. Pick the part that repeats in PoB: "
+                    + " or ".join(f"'{p}'" for p in others), "PoB skill data", s["name"])
 
 
 def reward_checks(name: str, view: dict, reasons: dict[str, str], base: dict, out: Findings) -> None:
@@ -840,11 +953,17 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
         cooldown = max([c["cooldown"] or 0 for c in casts if c["name"] == mark], default=0)
         twice = any({mark, "Eternal Mark"} <= {x["name"] for x in g["gems"]} for g in pob.gem_text()["groups"])
         mark_checks(name, worth, base["speed"] * base["crit"] / 100, max(every, cooldown), every <= cooldown, 1 + twice, out)
-    condition_checks(pob, name, info, view, out, ailing)
+    use = pob.skill_use()
+    condition_checks(pob, name, info, view, out, ailing, use)
     ailment_checks(name, ailing, when != "campaign", out)
     row["ailments"] = {"on_the_boss": {k: ailments.said(k, e) for k, e in ailing["enemy"].items() if e["by"]}, "on_you": {k: e["safe"] for k, e in ailing["you"].items()}}
     had_checks(pob, name, view, receipt.reasons(path), out)
     gem_checks(name, view, out)
+    doubled_gems(name, view, out)
+    banner_sets(name, view, use, out)
+    counted_parts(name, view, use, out)
+    if when != "campaign":
+        empty_supports(name, view, out)
     reward_checks(name, view, receipt.reasons(path), base, out)
     assumption_checks(name, base, view, out)
     return {**row, "_view": view}
