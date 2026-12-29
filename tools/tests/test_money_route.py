@@ -52,6 +52,18 @@ class Played(unittest.TestCase):
         self.assertAlmostEqual(sum(b - s for s, b in tries) / len(tries), r["value"], delta=0.3)
 
 
+class Dropped(unittest.TestCase):
+    def test_a_dropped_route_is_never_shown_and_the_next_plan_is(self):
+        saved, routes = {}, [{"id": "route-1", "at": "2026-05-03"}]
+        with mock.patch.object(mr.records, "connect"), mock.patch.object(mr.craft, "asked", lambda query, args=(): routes[-1:] if "from money_route " in query else []), \
+                mock.patch.object(mr.records, "setting", saved.get), mock.patch.object(mr.records, "set_setting", saved.__setitem__), mock.patch("builtins.print"):
+            mr.cmd_drop(mock.Mock(why="a price was wrong"))
+            with self.assertRaisesRegex(SystemExit, "a price was wrong"):
+                mr.newest()
+            routes.append({"id": "route-2", "at": "2026-05-04"})
+            self.assertEqual(mr.newest()["id"], "route-2")
+
+
 class Page(unittest.TestCase):
     PICK = {"stage": 2, "craft": "oak--magic", "base": "Oak Stick", "want": ["+1 to Level", "5 Fire"], "start_rarity": "magic", "start_cost": 1.0, "start_seen": "2026-05-02T10:00Z", "item_level": 82, "spent": 2.0, "spent_bad": 4.0, "loses": 0.2,
             "proof": "market", "sure": 9.0, "value": 3.0}
