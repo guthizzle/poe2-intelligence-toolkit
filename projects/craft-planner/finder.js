@@ -48,7 +48,7 @@ function visit(key, item, reach, queue) { let x = places.get(key); if (x) { x.me
 /* What a reveal offers, counted over SHOWS of them: { some: [lines of one kind, up to SHOWN examples], sets: [[which kinds came together, how often]] }. A loop lives off a chance
    of one in fifty: from a hundred reveals a plan would pick the place that happened to look best. Places where the same can come share one count. */
 const SHOWS = 6000; let shows = new Map();
-function reveals(item) { const h = item.mods.find(m => m.hidden), bare = { ...item, mods: item.mods.filter(m => m !== h) }, low = S.lowest(bare)[0]?.level ?? 99, key = [h.side, h.floor, h.lord, item.ilvl, low, [...S.taken(bare)].sort()].join("|"); if (shows.has(key)) return shows.get(key);
+function reveals(item) { const h = item.mods.find(m => m.hidden), bare = { ...item, mods: item.mods.filter(m => m !== h) }, low = S.lowest(bare)[0]?.level ?? 99, key = [h.side, h.floor, h.lord, item.ilvl, (item.opens || []).join(), low, [...S.taken(bare)].sort()].join("|"); if (shows.has(key)) return shows.get(key);
   const rng = dice(7), kind = new Map(), some = [], sets = new Map(), tell = o => { const c = classOf(o) + shuts(o) + (o.level < low ? "-" : ""); let i = kind.get(c); if (i == null) { kind.set(c, i = some.length); some.push([]); } if (some[i].length < SHOWN) some[i].push(o); return i; };
   for (let n = 0; n < SHOWS; n++) { const l = [...new Set(S.options(P, item, rng).map(tell))].sort((a, b) => a - b), k = l.join(); if (!l.length) break; const x = sets.get(k); if (x) x[1]++; else sets.set(k, [l, 1]); }
   const found = { some, sets: [...sets.values()].map(([l, n]) => [l, n / SHOWS]) }; shows.set(key, found); return found; }
@@ -62,13 +62,19 @@ function open(place, queue) { const { item, reach } = place, rng = dice(7); plac
     for (const [k, t] of to) visit(k, t.item, dim * Math.sqrt(t.p), queue);
     place.moves.push({ act, cost: c, to: [...to].map(([k, t]) => [k, t.p]) }); } }
 
+/* Opens a place, and with it the bones waiting there that could show a line that counts. A reveal leaves nothing to choose, and until it is looked at a loop of bones promises nothing. */
+const hopeful = item => { const h = item.mods.find(m => m.hidden); if (!h || h.echo || h.lord) return false; const bare = { ...item, mods: item.mods.filter(m => m !== h) }, taken = S.taken(bare); return P.mods.some(m => m.side === h.side && classOf(m) !== "x" && (m.src === "roll" || m.src === "abyss" || item.opens?.includes(m.src)) && !m.groups.some(g => taken.has(g))); };
+function unveil(place) { open(place, queue); for (const m of place.moves) for (const [k] of m.to || []) { const x = places.get(k); if (!x.moves && (x.hopeful ??= hopeful(x.item))) open(x, queue); } }
+
 let queue = [], told = new Set();
 // The new places worth a price: those likeliest to be met. The rest count as worth nothing.
 const fresh = () => [...places].filter(([k]) => !told.has(k)).sort((a, b) => b[1].reach - a[1].reach).slice(0, PRICED).flatMap(([k, x]) => { told.add(k); return [x.item, ...x.more].map(i => show(k, i)); });
 /* What a start can be made into by forgemarks and a Fracturing Orb, where the long loops live: one side's worthless lines locked but for one place, or one good line
    locked. Looked at from the first moment, as so many other uses lead elsewhere that they would be found too late; how to get there the search still has to find. */
-const SEED = 0.4; let seeded = new Map(); // start: its locked variants
-function seeds(item) { if (item.rarity !== "rare") return []; const lock = pick => ({ ...item, mods: item.mods.map(m => pick.includes(m) ? { ...m, locked: true } : m) }), junk = s => S.on(item, s).filter(m => classOf(m) === "x" && m.made === "roll");
+const SEED = 0.4; let seeded = new Map(), turn = 0; // start: its locked variants
+function seeds(item) { const keys = item.rarity !== "rare" || item.opens?.length ? [] : runes.filter(n => P.opens[n] && P.mods.some(m => m.src === P.opens[n] && classOf(m) !== "x")).map(n => ({ use: n, omens: [] })).filter(a => !S.why(P, item, a));   // the rune a wanted line needs is in, too
+  return [item, ...keys.map(a => S.use(P, item, a).item)].flatMap((x, n) => [...(n ? [x] : []), ...locks(x)]); }
+function locks(item) { if (item.rarity !== "rare") return []; const lock = pick => ({ ...item, mods: item.mods.map(m => pick.includes(m) ? { ...m, locked: true } : m) }), junk = s => S.on(item, s).filter(m => classOf(m) === "x" && m.made === "roll");
   const sides = SIDES.map(s => junk(s).slice(0, 2)).filter(l => l.length), good = item.mods.filter(m => classOf(m) !== "x" && !m.hidden && !m.locked && m.made === "roll");
   return [...sides.map(lock), ...(sides.length > 1 ? [lock(sides.flat())] : []), ...good.flatMap(m => [lock([m]), ...sides.map(l => lock([m, ...l]))])]; }
 function explore({ starts, most, seconds = 60 }) { queue = []; told = new Set(); places.clear(); worth = null; const from = starts.map(s => { const item = build(s), k = keyOf(item); visit(k, item, 1, queue); return k; }); seeded = new Map(); if (guide !== 1) starts.forEach((s, i) => seeded.set(from[i], seeds(build(s)).map(item => { const k = keyOf(item); visit(k, item, SEED, queue); return k; }))); return { from, ...grow({ most, seconds }) }; }
@@ -99,20 +105,30 @@ function settle(sell, last, dear = 0, least = 0.02) { const keys = [...places.ke
   return { rounds, worth: new Map(keys.map((k, i) => [k, v[i]])), choice: new Map(keys.map((k, i) => [k, pick[i]])) }; }
 function solve({ sell, starts, dear, least }) { let rounds; ({ rounds, worth, choice } = settle(k => sell[k], worth, dear, least)); plans.push({ worth, choice });
   return { rounds, plan: plans.length - 1, worth: Object.fromEntries(starts.map(k => [k, worth.get(k)])) }; }
+const OTHERS = 4, OFTEN = 0.01; // starts looked at in turn; how often a place is met for it to matter
+/* An item is what the aim wants: every line of `must` (codes A0, A1...) and `least` of the `of` after them. */
+const met = (item, { must, of, least }) => { if (item.mods.some(m => m.hidden || S.pending(m))) return false; const have = new Set(item.mods.map(m => +(/^A(\d+)/.exec(classOf(m)) || [])[1])); let n = 0; for (let i = 0; i < must + of; i++) if (have.has(i)) n += i >= must; else if (i < must) return false; return n >= least; };
 const BOLD = 0.3; // of the way to the dearest place: how much better than those like it a place nobody opened may be
+/* The locked variants of a start where only one place is left on the side a missing line of the aim comes on: every miss there can go round again. The cheap uses
+   lead to so many other places that such a loop is never closed by looking at the cheapest first, so each use there that mostly does one thing is looked at at once. */
+function loops(k0, { must }) { let n = 0; for (const k of seeded.get(k0) || []) { const x = places.get(k), item = x.item, have = new Set(item.mods.map(classOf).map(c => c.split(".")[0])), taken = S.taken(item);
+    const side = SIDES.find(s => S.on(item, s).filter(m => m.locked).length === S.open(item, s) + S.on(item, s).length - 1 && P.mods.some(m => m.side === s && /^A\d/.test(classOf(m)) && +classOf(m).slice(1).split(".")[0] < must && !have.has(classOf(m).split(".")[0]) && (m.src === "roll" || m.src === "abyss" || item.opens?.includes(m.src)) && !m.groups.some(g => taken.has(g))));
+    if (!side) continue; if (!x.moves) { unveil(x); n++; } for (const m of x.moves) for (const [y, p] of m.to || []) if (p >= 0.5 && !places.get(y).moves) { unveil(places.get(y)); n++; } } return n; }
 /* Looks further where it may pay. A place nobody opened counts as much as the best opened one with the same good lines; what the plan then wants to walk through is
    opened, until it leads through open places only. Without this a loop of four uses is never closed: each of its places alone looks like a miss. */
 const core = item => item.rarity[0] + used(item).join() + "|" + SIDES.map(s => S.on(item, s).map(m => [classOf(m), !!m.locked]).filter(([c]) => c !== "x").map(([c, l]) => c + (l ? "!" : "")).sort().join()).join("|");
-function dig({ sell, starts, costs, dear, seconds = 5, wide = 3, batch = 40 }) { const end = Date.now() + seconds * 1000, best = new Map(), hope = k => { const x = places.get(k); return x.moves ? sell[k] || 0 : Math.max(sell[k] || 0, bold(best.get(x.core ||= core(x.item)) || 0)); }; let opened = 0, top_ = 0; const bold = x => x && x + BOLD * Math.max(0, top_ - x);
+function dig({ sell, prize, starts, only, costs, dear, seconds = 30, most = 100, wide = 3, batch = 40 }) { turn += 1; const end = Date.now() + seconds * 1000, best = new Map(), hope = k => { const x = places.get(k); return x.moves ? sell[k] || 0 : Math.max(sell[k] || 0, bold(best.get(x.core ||= core(x.item)) || 0)); }; let opened = 0, top_ = 0; const bold = x => x && x + BOLD * Math.max(0, top_ - x);
   for (const [k, x] of places) if (x.moves) { const c = x.core ||= core(x.item), w = worth.get(k) || 0; if (w > (best.get(c) || 0)) best.set(c, w); if (w > top_) top_ = w; }
-  /* By turns: the places where the plan as it stands ends only because nobody opened them (a miss that could go round again), and those a hopeful plan walks through. */
-  const known = k => sell[k] || 0, say = [{ says: known, last: worth }, { says: hope, last: worth }]; let idle = 0;
-  for (let n = 0; Date.now() < end && idle < 2; n++) { const w = say[n % 2], s = settle(w.says, w.last, dear), flow = new Map(), top = starts.map((k, i) => [s.worth.get(k) - costs[i], k]).sort((a, b) => b[0] - a[0]).slice(0, wide).map(x => x[1]); w.last = s.worth;
+  /* First the places where the plan as it stands ends only because nobody opened them (a miss that could go round again), until there are none, then those a hopeful plan walks through. */
+  const won = k => prize && sell[k] == null && (places.get(k).won ??= met(places.get(k).item, prize)) ? prize.brings : 0;   // a finished item nobody priced yet
+  const known = k => sell[k] || won(k), say = [{ says: known, last: worth }, { says: k => Math.max(hope(k), won(k)), last: worth }]; let idle = 0, now = 0; if (only && prize) opened = Math.min(loops(only, prize), most / 2);
+  for (let n = 0; Date.now() < end && opened < most && idle < 2; n++) { const w = say[now], s = settle(w.says, w.last, dear), flow = new Map(), top = starts.map((k, i) => [Math.max(s.worth.get(k), ...(seeded.get(k) || []).map(x => s.worth.get(x) / 2)) - costs[i], k]).sort((a, b) => b[0] - a[0]).slice(0, wide).map(x => x[1]); w.last = s.worth;
+    if (only) top.splice(0, top.length, only); else for (let i = 0; i < OTHERS; i++) { const k = starts[(OTHERS * turn + i) % starts.length]; if (!top.includes(k)) top.push(k); }   // and some others in turn, so that no start is left out for looking poor at first
     /* the locked variants of the best starts too: a loop found from there is what the starts then lead to */
     for (const k of [...top]) top.push(...seeded.get(k) || []);
     for (const k0 of top) walk(k0, s.worth, s.choice, 200, (k, p) => { if (!places.get(k).moves) flow.set(k, (flow.get(k) || 0) + p); });
-    const next = [...flow].sort((a, b) => b[1] - a[1]).slice(0, batch); idle = next.length ? 0 : idle + 1;
-    for (const [k] of next) { if (Date.now() > end) break; open(places.get(k), queue); opened++; } }
+    const next = [...flow].filter(x => x[1] >= OFTEN).sort((a, b) => b[1] - a[1]).slice(0, batch); if (next.length) idle = 0; else { idle++; now = 1 - now; continue; } if (now) now = 0;
+    for (const [k] of next) { if (Date.now() > end || opened >= most) break; unveil(places.get(k)); opened++; } }
   return { opened, places: places.size, items: fresh() }; }
 /* Follows a plan from a place and tells `each` how often every place is met, until nothing much moves. */
 function walk(k0, worth, choice, steps, each) { let now = new Map([[k0, 1]]); for (let i = 0; i < steps && now.size; i++) { const next = new Map(); for (const [k, p] of now) { each(k, p); const c = choice.get(k) ?? -1; if (c < 0) continue; for (const [x, q] of leads(k, c, worth)) if (p * q > 1e-5) next.set(x, (next.get(x) || 0) + p * q); } now = next; } }

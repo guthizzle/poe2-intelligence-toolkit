@@ -93,6 +93,7 @@ const clash = (item, m) => item.mods.find(x => x.groups?.some(g => m.groups.incl
 
 // Which lines an alloy or Perfect essence can replace: going, one must leave room on the new line's side, for its group and for one more craft.
 function replaceable(item, news, side) { const can = m => loose(m) && !m.hidden && (!side || m.side === side);
+  if (crafts(item) >= limit(item)) return [];   // at the limit nothing more is crafted: putting one crafted line in place of another was only ever shown with Astrid's Creativity (crafting/crafting-methods)
   return item.mods.filter(m => can(m) && news.some(n => { const rest = without(item, m); return open(rest, n.side) && !clash(rest, n) && crafts(rest) < limit(item) && !(n.id.startsWith("EssenceAbyss") && m.made === "abyss"); })); }
 const fitting = (item, news) => news.filter(n => open(item, n.side) && !clash(item, n));
 
@@ -118,7 +119,7 @@ function why(P, item, act) {
   if (k.type === "crafted") { const news = P.essences[act.use].map(i => P.mods[i]), stuck = news.every(n => { const c = clash(item, n); return c && (!loose(c) || !k.replaces); });
     if (stuck) return "A line of the same kind is already there, and this can’t replace it.";
     if (!k.replaces) return ""; if (replaceable(item, news, side).length) return "";
-    return crafts(item) >= limit(item) ? "It already has its one crafted line, and this can’t replace that one here. Astrid’s Creativity allows a second." : "Nothing it could replace makes room for the new line."; }
+    return crafts(item) >= limit(item) ? "It already has its one crafted line. Astrid’s Creativity allows a second." : "Nothing it could replace makes room for the new line."; }
   if (k.type === "bone") { if (!PARTS[k.part](item.kind)) return `A ${k.part.toLowerCase()} doesn’t work on this kind of item.`; if (item.ilvl > (RULES.materials[act.use].most || 100)) return "A Gnawed bone stops at item level 64.";
     if (item.mods.some(m => m.made === "abyss")) return "It already has a bone’s line. Clear that one first."; const spot = bonePlaces(item, side); return spot.length ? "" : "There is no place for the bone’s line."; }
   if (k.type === "forge" || k.type === "blood") { if (k.type === "forge" ? !forgeFits(act.use, item.kind) : !BLOOD[act.use].has(item.kind)) return `${a} doesn’t work on this kind of item.`; if (item.ilvl > (RULES.materials[act.use].most || 100)) return `${a} stops at item level 64.`;

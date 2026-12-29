@@ -34,8 +34,9 @@ RUNE = "Greater Iron Rune"   # what a finished weapon or armour gets in its free
 LEARN = 14         # rounds of playing the plan and correcting the prices and odds of the places it really comes to
 TRIES = 100        # plays of each start a round
 GROW = 8           # rounds after which new places are looked at too, where the plan could lead
-EXPLORE = 12       # seconds of looking around first when there is an aim: the digging then does the work
-DIG = 4            # seconds of that a round
+EXPLORE = 400      # places looked at first when there is an aim: the digging then does the work. Counted, not timed, so that a search finds the same again
+CLOSE = 3          # starts followed to an aim for each number of lines they still miss
+DIG = 100          # places opened that way a round
 DOUBT = 0.35       # how far a price from one example is lowered; from n examples by this over the root of n. A plan picks what looks dear, so what few examples show is mostly luck
 GUIDE = 4.0        # with an aim, how much sooner places with one more of its lines are looked at
 LONG = 3000        # uses after which a play is given up
@@ -109,16 +110,16 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
 
 
 def aimed(pool: list[dict], wants: list[str], found: dict) -> dict:
-    """The lines an aim asks for, told apart as worthwhile() does. A want is words of the line with the least first number it may have, "42% increased
-    maximum Energy Shield", or a line without a number. found: from worthwhile(), so that tiers
+    """The lines an aim asks for, told apart as worthwhile() does. A want is words of the line with the least roll it may have, "42% increased
+    maximum Energy Shield" or "Adds 20 to 33 Fire damage to Attacks" (their average counts), or a line without a number. found: from worthwhile(), so that tiers
     worth far more than others stay apart. Every other line is alike: a miss is judged by what such an item usually brings (look_around)."""
     effect, missing = found["effect"], []
     classes, names = {}, {}
     for n, want in enumerate(wants):
-        least, words_ = float((re.search(r"\d+(?:\.\d+)?", want) or ["0"])[0]), market.shape(want).lower()
+        low = lambda text: statistics.fmean([a for a, _ in market.spans(text)] or [0])  # noqa: E731
+        least, words_ = low(want), market.shape(want).lower()
         fits = [m for m in pool if market.shape(m["text"]).lower() == words_] or [m for m in pool if words_ in market.shape(m["text"]).lower()]
-        low = lambda m: float((re.search(r"\d+(?:\.\d+)?", m["text"]) or ["0"])[0])  # noqa: E731
-        tiers = [m for m in fits if low(m) >= least] or [m for m in fits if low(m) == max(map(low, fits))]
+        tiers = [m for m in fits if low(m["text"]) >= least] or [m for m in fits if low(m["text"]) == max(low(x["text"]) for x in fits)]
         if not tiers:
             missing.append(want)
         for m in tiers:
@@ -144,6 +145,11 @@ class Aim:
     def met(self, shown: dict) -> bool:
         have = self.has(shown)
         return shown["ready"] and all(f"A{n}" in have for n in range(len(self.must))) and sum(f"A{n}" in have for n in range(len(self.must), len(self.must) + len(self.of))) >= self.least
+
+    def lacks(self, shown: dict) -> int:
+        """How many of its lines an item still needs."""
+        have = self.has(shown)
+        return sum(f"A{n}" not in have for n in range(len(self.must))) + max(0, self.least - sum(f"A{n}" in have for n in range(len(self.must), len(self.must) + len(self.of))))
 
     def __str__(self) -> str:
         return "; ".join(self.must + ([f"{self.least} of: " + ", ".join(self.of)] if self.of else []))
@@ -199,14 +205,18 @@ class Finder:
         self.known = self.rows + [{**r, "div": r["div"] / self.share} for r in sales]
         self.engine = Engine()
         self.open({})
+        # The halves guard against a search that picks items for their luckily high prices. A named item isn't picked for its price, and the lower of two halves
+        # put the six +2 projectile gloves the owner sold for 40 on average at 23; all listings together say 37.
+        honest = honest and not aim
         self.learn = market.half(self.known, 0, 1) if honest else self.known
         with metrics.step("which lines are worth something"):
             self.found = worthwhile(self.engine, market.Pricer(base, self.learn), base, self.learn, self.lines, level, self.pairs, self.places)
             if aim:
                 self.found = aimed([m for m in self.lines if m["level"] <= level], aim.must + aim.of, self.found)
         self.open(self.found["classes"])
-        self.near, self.misses = [], {}
-        self.prices, self.judge = market.Pool(base, self.learn, True), market.Pool(base, market.half(self.known, 1, 1) if honest else self.known, market=self.known)
+        self.near, self.misses, self.wins = [], {}, []
+        self.priciest = statistics.median(sorted(r["div"] for r in self.rows)[-20:])   # for an aim nobody has on sale: what the dear ones of the slot ask
+        self.prices, self.judge = market.Pool(base, self.learn, not aim), market.Pool(base, market.half(self.known, 1, 1) if honest else self.known, market=self.known)
         self.note(f"{self.own} listings of {base}, {len(self.rows)} of its slot; {self.sales['sales']} own sales bring {self.share:.2f} of the price; lines that count: "
                   + ", ".join(dict.fromkeys(n for c, n in self.found["names"].items() if c[0] != "v")))
 
@@ -222,6 +232,22 @@ class Finder:
             self.note(f"{len(asks)} saved listings already are what is aimed at, from {asks[0]:g} divines: counted at {asks[1]:g} instead of {self.aim.sells:g}")
             self.aim.sells = asks[1]
         return asks
+
+    def prize(self) -> dict | None:
+        """What an item that is the aim brings, before any is priced: the middle of those priced so far, or else the second cheapest saved one."""
+        if not self.aim:
+            return None
+        brings = self.aim.sells or (statistics.median(self.wins) if self.wins else self.rivals[min(1, len(self.rivals) - 1)] * self.share if self.rivals else self.priciest)
+        return {"must": len(self.aim.must), "of": len(self.aim.of), "least": self.aim.least, "brings": brings}
+
+    def nearest(self, starts: list[dict]) -> list[dict]:
+        """The starts worth following to an aim: cheaper than what it brings, and for each number of lines still missing the cheapest few.
+        Followed all together, a loop of fifty rounds is never worked through for any of them."""
+        kinds, most = defaultdict(list), self.prize()["brings"]
+        for s, shown in zip(starts, self.engine.look(starts)):
+            if s["cost"] < most:
+                kinds[self.aim.lacks(shown)].append(s)
+        return [s for n in sorted(kinds)[:3] for s in sorted(kinds[n], key=lambda s: s["cost"])[:CLOSE]] or starts
 
     def miss(self, have: dict[str, int]) -> float:
         """What the second cheapest saved listing with at least these lines of the aim asks, on any base of the slot: those saved of one
@@ -252,7 +278,7 @@ class Finder:
         """Explore from these starts, solve, play, correct the prices and odds, and again. Returns the starts that promise most, best first."""
         self.starts, prior = starts, defaultdict(list)
         with metrics.step("explore"):
-            seen = self.engine("explore", starts=starts, most=places, seconds=EXPLORE if self.aim else 25)
+            seen = self.engine("explore", starts=starts, most=EXPLORE if self.aim else places, seconds=60 if self.aim else 25)
         self.keys, best = seen["from"], []
         real: dict[str, list[float]] = defaultdict(list)
 
@@ -260,11 +286,12 @@ class Finder:
 
         def learn(items: list[dict]) -> None:
             for s, v in zip(items, self.value(self.prices, items)):
-                if self.aim and not self.aim.met(s):
-                    missed.add(s["key"])
+                if self.aim:
+                    (self.wins.append(v) if self.aim.met(s) else missed.add(s["key"]))
                 prior[s["key"]].append(v)
         learn(seen["items"])
         self.note(f"{seen['opened']} places looked at, {seen['places']} seen")
+        near = [k for _, k in sorted(zip((self.aim.lacks(s) for s in self.engine.look(starts)), self.keys), key=lambda x: x[0])] if self.aim else []   # each start gets a round of digging of its own first: together, none gets far enough to close its loop
         tried: dict[int, list[tuple[float, int, float]]] = defaultdict(list)   # start: (what its plays made, plan, what that plan promised)
         for turn in range(LEARN):
             self.sell = {}
@@ -285,7 +312,7 @@ class Finder:
                         real[s["key"]].append(v)
                     tried[i].append((statistics.fmean(v - o["spent"] for v, o in zip(values, out)) - starts[i]["cost"], solved["plan"], worth[self.keys[i]]))
             if turn < (LEARN - 1 if self.aim else GROW):
-                learn(self.engine("dig", sell=self.sell, starts=self.keys, costs=[s["cost"] for s in starts], dear=dear, seconds=DIG)["items"])
+                learn(self.engine("dig", sell=self.sell, prize=self.prize(), starts=self.keys, only=near[turn] if turn < len(near) else None, costs=[s["cost"] for s in starts], dear=dear, most=DIG)["items"])
         # Of each start's plans, the one that made most in play. Its few plays flatter it, so it is judged on fresh dice later.
         self.plans = {i: max(found) for i, found in tried.items()}
         best = sorted(self.plans, key=lambda i: -self.plans[i][0])
@@ -331,6 +358,8 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
     """The best plans for a base, judged, best first."""
     f = Finder(base, level, say, aim=aim)
     starts, done = market.starts(f.engine.look, f.rows, base, bank, level, aim, f.pairs, f.lines, f.places, lambda shown: [p for p, _ in f.prices(shown)]), []
+    if aim:
+        starts = f.nearest(starts)
     f.note(f"{len(starts)} kinds of start on sale up to {bank:g} divines")
     for dear in dears:
         for i in f.look_around(starts, places, dear, keep)[:keep]:
