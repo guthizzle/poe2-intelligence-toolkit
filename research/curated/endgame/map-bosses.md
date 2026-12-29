@@ -1,13 +1,13 @@
 ---
 id: endgame/map-bosses
 title: Map bosses, Powerful and Deadly Map Bosses, and Citadel bosses (1.0)
-summary: Map boss 250% life; Powerful/Deadly: no client combat numbers; Citadel bosses 297-608%, Pinnacle of Power x2.
+summary: Map boss 250% life; Powerful: about twice that from tier 11; Citadel bosses 297-608%, Pinnacle of Power x2.
 domain: endgame
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0239, S-0240]
-updated: 2026-12-23
+sources: [S-0239, S-0240, S-0611]
+updated: 2026-12-29
 reviewed: 2026-12-23 by Claude (separate session, not the owner)
 ---
 
@@ -19,7 +19,8 @@ median **250% life and 250% damage** multiplier over the 125 regular atlas bosse
 Gateways) are "even more difficult" and often drop a waystone one tier higher; **Deadly Map
 Bosses** are specific Powerful bosses in specific maps with special drops (uniques, Lineage
 Supports, pinnacle access). **No client table gives Powerful or Deadly bosses any life, damage
-or Effectiveness number** [S-0240]. **Citadel bosses** are much bigger: up to 608% life [S-0240].
+or Effectiveness number** [S-0240], but plan for **about double life from tier 11**: Geonor and his wolf
+measured 2.0 times the tables' life in a tier 13 map, and one site says so of Powerful bosses [S-0611]. **Citadel bosses** are much bigger: up to 608% life [S-0240].
 
 ## Citadel bosses (area level 80, T15+ waystone)
 
@@ -55,6 +56,6 @@ boss (Civil Contentment 20% when invaded, Lord of the Runes 5% from circles) [S-
 
 ## Open questions
 
-None open. Powerful-boss combat bonus: best answer is none beyond being a map boss (no stat
-anywhere in client data; only loot mods); in-game test T-0032 part B compares a normal and an
+None open. Powerful-boss combat bonus: best answer is double life from tier 11, fairly sure (that Geonor was marked
+Powerful isn't shown) [S-0611]; `python tools/boss_kills.py show` measures more bosses. In-game test T-0032 part B compares a normal and an
 Overseer boss of the same map.

@@ -127,6 +127,7 @@ SUITES = [
     ("travel speed", "pob", "unittest", "tools/tests/test_map_speed.py"),
     ("map times", "quick", "unittest", "tools/tests/test_map_times.py"),
     ("bone reveals", "quick", "unittest", "tools/tests/test_reveals.py"),
+    ("boss kills", "quick", "unittest", "tools/tests/test_boss_kills.py"),
     ("crafting rolls", "quick", "unittest", "tools/tests/test_rolls.py"),
     ("screen reader", "quick", "unittest", "tools/tests/test_screen_reader.py"),
     ("upgrades", "pob", "unittest", "tools/tests/test_upgrades.py"),

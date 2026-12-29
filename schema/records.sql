@@ -226,6 +226,52 @@ CREATE TABLE "craft_roll_omen" (
   PRIMARY KEY ("save", "line")
 );
 
+-- A boss fight of the owner's, read off the screen (tools/boss_reader.py). `hitting`: seconds with at least a fifth of the best damage; `shielded`: seconds left
+-- out because the boss had energy shield. `dps` is over the rest, `dps_best` the best five seconds. `boss_life` is worked out from damage and bar.
+CREATE TABLE "boss_fight" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "boss" TEXT,
+  "area" TEXT,
+  "area_level" INTEGER,
+  "character" TEXT,
+  "seconds" INTEGER,
+  "hitting" INTEGER,
+  "shielded" INTEGER,
+  "damage" INTEGER,
+  "dps" INTEGER,
+  "dps_hitting" INTEGER,
+  "dps_best" INTEGER,
+  "boss_life" INTEGER,
+  "life_left" REAL,
+  "looks" INTEGER,
+  "reads" INTEGER,
+  "game_version" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "boss_fight_id" ON "boss_fight" ("id");
+
+-- What Path of Building said about a fight (tools/boss_kills.py compare): `pob_dps` on that boss's resistances, `real_dps` the game's while hitting.
+CREATE TABLE "boss_prediction" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "fight_id" TEXT,
+  "build" TEXT,
+  "loadout" TEXT,
+  "skill" TEXT,
+  "real_dps" INTEGER,
+  "pob_dps" INTEGER,
+  "game_version" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "boss_prediction_fight" ON "boss_prediction" ("fight_id");
+
 -- Blind picks (tools/blind_pick.py): versions judged without knowing who made each. State waiting, picked (by a judge) or settled (by the numbers alone).
 -- `pick` is a label, start (the build as it was) or none. `blind` is 0 when the judge knew something about the makers: `knew` says what.
 CREATE TABLE "blind_pick" (

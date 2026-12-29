@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The shared part of every tool that reads the game off the screen. It knows nothing about bones, crafts or bosses.
 
-Agents want the tools built on it: tools/reveals.py (bone reveals) and tools/rolls.py (crafting rolls). To write another, make a class with these,
+Agents want the tools built on it: tools/reveals.py (bone reveals), tools/rolls.py (crafting rolls), tools/boss_kills.py (damage on bosses). To write another, make a class with these,
 
   name = "what it reads"
   def step(self, look: Look | None) -> float      # called again after that many seconds; None: the game isn't the window in front

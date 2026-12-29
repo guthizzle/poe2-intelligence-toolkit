@@ -13,7 +13,7 @@
 
 One listing is one listing: seen again with the same price and item it adds nothing, except one "still there" a day. A new price or a
 changed item is a new row under the same id, so the price history stays. While Firefox is open this program also times the owner's maps
-from the game's log (tools/map_times.py), records bone reveals (tools/reveals.py) and crafting rolls (tools/rolls.py) off the screen, and shares
+from the game's log (tools/map_times.py), records bone reveals (tools/reveals.py), crafting rolls (tools/rolls.py) and boss fights (tools/boss_kills.py) off the screen, and shares
 them all the same way. A sale is the same sale when item and time match.
 Which of the owner's accounts sold it comes from the Firefox profile (tools/accounts.py). Two profiles may be open at once. Seller names never get here. How it works, and how to
 install the add-on: governance/trade-access.md. Stdlib only.
@@ -36,6 +36,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import accounts
+import boss_reader
 import listings
 import map_times
 import paths
@@ -54,7 +55,7 @@ FILE = "listings.browsed.tsv"     # one a day, beside the days' other listings
 SALES = "history.browsed.jsonl"    # every sale of the owner's own, one file, in sales/ beside the prices
 SHARED = "trade/browsed"          # where they lie in the shared repository
 MAPS = "maps"                     # the owner's timed maps (tools/map_times.py), one file a month, in the private folder and under SHARED
-MONTHLY = (MAPS, "reveals", "rolls", "roll-mods", "roll-omens")   # and what is read off the screen, kept the same way
+MONTHLY = (MAPS, "reveals", "rolls", "roll-mods", "roll-omens", "boss-fights")   # and what is read off the screen, kept the same way
 SOURCE = "browsed"
 REMEMBER = 14                     # days a listing is known again; after that it is written in full once more
 STILL = timedelta(hours=24)
@@ -334,7 +335,7 @@ def collect(folder: Path | None = None, beside: Path | None = None) -> str:
                 if not to.exists() or to.read_text(encoding="utf-8") != text + "\n":
                     map_times.whole(to, text + "\n")
                     new += 1
-    return f"listings, sales, maps, bone reveals and crafting rolls from the owner's computer: {new} files are new or longer" if new else ""
+    return f"listings, sales, maps, bone reveals, crafting rolls and boss fights from the owner's computer: {new} files are new or longer" if new else ""
 
 
 # ---------------------------------------------------------------- what Firefox runs
@@ -398,7 +399,7 @@ def cmd_host(a) -> None:
     sys.stdout = sys.stderr  # Firefox reads the real one
     clone = settings().get("listings_share")
     threading.Thread(target=sharing, args=(Path(clone) if clone else None, threading.Event()), daemon=True).start()
-    readers = [reveals.Watcher(), roll_reader.Watcher()]   # what is read off the screen while the game is played (tools/screen_reader.py)
+    readers = [reveals.Watcher(), roll_reader.Watcher(), boss_reader.Watcher()]   # what is read off the screen while the game is played (tools/screen_reader.py)
     threading.Thread(target=screen_reader.keep_watching, args=(readers, threading.Event(), lambda why: print(f"{clock(datetime.now(timezone.utc))} {why}", file=sys.stderr, flush=True)),
                      daemon=True).start()
     while (message := read(sys.stdin.buffer)) is not None:
