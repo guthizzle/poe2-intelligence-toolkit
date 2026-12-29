@@ -152,6 +152,14 @@ itemBases["Ultimate Life Flask"] = { name = "Ultimate Life Flask", flask = { lif
         self.assertAlmostEqual(mf.runs_itself({"Flask 2": self.LAVIANGA}, "", halved=True)["mana"], r["mana"] / 2)
         self.assertIsNone(mf.flask_of({"Flask 2": self.LAVIANGA}, self.LAVIANGA))
 
+    def test_a_flask_with_modifiers_has_pobs_numbers(self):
+        flask = {"Flask 2": "Rarity: MAGIC\nUltimate Mana Flask\nUltimate Mana Flask\nQuality: 20\n50% increased Amount Recovered"}
+        known = {"Flask 2": {"mana": 558.0, "seconds": 3.0, "per_use": 10, "charges": 75, "instant": 0.9}}
+        self.assertAlmostEqual(mf.flask_of(flask, "")["mana"], 372)
+        got = mf.flask_of(flask, "Mageblood", known)
+        self.assertEqual((got["mana"], got["instant"], got["name"]), (558.0, 1.0, "Ultimate Mana Flask"))
+        self.assertIsNone(mf.flask_of({"Flask 2": self.LAVIANGA}, self.LAVIANGA, {"Flask 2": known["Flask 2"]}))
+
     def test_a_life_flask_only_with_reverie(self):
         self.assertEqual(mf.runs_itself({"Flask 1": self.LIFE}, self.LIFE)["flasks"], [])
         reverie = "Non-Unique Life Flasks apply their Effects constantly"

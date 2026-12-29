@@ -910,7 +910,7 @@ def _by_save(name: str, where: str = "", args: tuple = ()) -> dict[str, list[dic
         found: dict[str, list[str]] = {s: [] for s, in con.execute('select id from "save" where kind = ?', (name,))}
         some = f' and (r.save, r.line) in (select save, line from "{kind.table}" where {where})' if where else ""
         for save, record in con.execute(f'select r.save, r.record from "save" s join saved_row r on r.save = s.id where s.kind = ?{some} order by r.save, r.line', (name, *args)):
-            found[save].append(record)
+            found.setdefault(save, []).append(record)   # another session can save between the two questions
         return {s: json.loads(f"[{','.join(found[s])}]") for s in sorted(found, key=order)}
     except (sqlite3.Error, OSError) as e:
         print(f"records.py: reading {name} from the saved files, because the database can't be used ({e})", file=sys.stderr)

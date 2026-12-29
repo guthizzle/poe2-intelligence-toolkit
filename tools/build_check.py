@@ -73,6 +73,7 @@ What each check looks at:
   uncounted                  "per Undead Minion" lines, which PoB can't read: the line to type in for the minions the build has out, and what it adds
   rage                       how long hits take to fill the Rage that is set (one hit every 0.5 s counts), and the average over the boss fight while it climbs
   hazard-rate                a hazard you don't lay with an attack, whose damage PoB still raises with attack speed: a warning
+  liturgy                    Moderate Liturgy's +1 to Limit typed in with fewer than three worn curse items: a warning
   banners                    several banners counted as placed at once, where the game allows one: a warning
   spectre-attack             a Spectre with no published attack time, so PoB's damage for it means nothing: a warning (tools/monsters.py)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
@@ -646,6 +647,16 @@ def hazard_checks(pob: Pob, name: str, view: dict, parts: list[dict], out: Findi
                     "and don't take attack speed for it", "PoB result with and without attack speed, keyword/hazards", skill)
 
 
+def liturgy_checks(name: str, view: dict, items: dict[str, str], out: Findings) -> None:
+    """Moderate Liturgy gives +1 to Limit only with three worn items that have a curse modifier (skills/dark-consequences). PoB can't read that line, so it is typed in."""
+    if not any("Moderate Liturgy" in raw for raw in items.values()) or not any(re.search(r"\+\d+ to limit", line, re.I) for line in view["custom"] or []):
+        return
+    with_curse = [slot for slot, raw in items.items() if "Jewel" not in slot and any(re.search(r"\bcurse", line, re.I) and not line.startswith("Grants Skill") for line in raw.splitlines()[2:])]
+    if len(with_curse) < 3:
+        out.add("liturgy", "warn", name, f"+1 to Limit is typed in, and Moderate Liturgy gives it only with three worn items that have a curse modifier: here {', '.join(with_curse) or 'none'}. "
+                "Without it the damage is up to a quarter lower", "the file and skills/dark-consequences", "Moderate Liturgy")
+
+
 def banner_checks(name: str, view: dict, settings: list[dict], out: Findings) -> None:
     """The game allows one placed banner (keyword/banner-skills); PoB applies every banner that is switched on."""
     placed = {o["var"] for o in settings} & {"bannerPlanted", "bannerValour"}
@@ -1188,6 +1199,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     uncounted_checks(pob, name, base, view["custom"] or [], out)
     hazard_checks(pob, name, view, pob.parts(), out)
     banner_checks(name, view, pob.settings(), out)
+    liturgy_checks(name, view, pob.describe()["items"] or {}, out)
     spectre_checks(name, view, out)
     if when != "campaign":
         rage_checks(pob, name, info, plan, boss["preset"], out)
