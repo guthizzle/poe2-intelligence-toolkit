@@ -331,14 +331,15 @@ class OnPob(unittest.TestCase):
     def test_a_goal_and_a_line_to_hold_steer_the_tree(self):
         plain = self.search().run(0)
         least = round(plain["m"]["str"] + 15)
-        s = self.search(aims=aims.Aims(goal="dps * area ** 2", hold=[f"str >= {least}"]))
+        s = self.search(aims=aims.Aims(goal="dps * move ** 2", hold=[f"str >= {least}"]))
         got = s.run(0)
         self.assertGreaterEqual(got["m"]["str"], least)
-        self.assertAlmostEqual(got["m"]["goal"], got["m"]["dps"] * got["m"]["area"] ** 2, delta=1)
-        self.assertGreater(s.score({**s.base, "area": 1.2 * s.base["area"]}, set()), s.score(s.base, set()))
+        self.assertAlmostEqual(got["m"]["goal"], got["m"]["dps"] * got["m"]["move"] ** 2, delta=1)
+        self.assertGreater(s.score({**s.base, "move": 1.2 * s.base["move"]}, set()), s.score(s.base, set()))
 
     def test_kept_and_banned_passives_are_said_in_one_way(self):
-        near = next(i for i in sorted(self.search().graph) if self.search().start in self.search().graph[i])
+        plain = self.search()
+        near = min(plain.graph[plain.start])
         self.assertNotIn(near, self.search(aims=aims.Aims(ban=[f"passive: {near}"])).run(0)["tree"])
         self.assertIn(near, self.search(must={near}, ban=[str(near)]).run(0)["tree"], "what must stay wins")
 

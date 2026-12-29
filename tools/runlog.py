@@ -33,6 +33,7 @@ import paths
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = ROOT / "local" / "logs"
 SCHEMA = ROOT / "schema" / "log.sql"
+SEEN = 'create table if not exists "seen" ("what" text not null, "name" text not null, "at" real not null, primary key ("what", "name"))'   # as in the schema
 CURRENT = ROOT / "local" / "job.json"  # the job this copy is on (tools/task.py)
 COPY_AFTER = 20     # seconds between copies to the private folder
 FLUSH_AFTER = 10    # seconds a Pob process holds its measurements, so a killed script loses little
@@ -118,6 +119,25 @@ def measured(run: str, job: str, worker: int, steps: list[tuple], numbers: list[
         _put(con, "number", ("run", "worker", *NUMBER), [(run, worker, *n) for n in numbers])
         if at:
             con.execute("update run set s = round(? - at, 2) where id = ?", (at, run))
+
+
+def saw(what: str, name: str) -> None:
+    """The watcher (tools/job_watch.py) saw this in the open job. Never raises: the job matters more than the log."""
+    with contextlib.suppress(OSError, sqlite3.Error):
+        with opened(job_name()) as con:
+            con.execute(SEEN)   # a log begun before the watcher lacks the table
+            con.execute('insert or ignore into "seen" values (?, ?, ?)', (what, name, round(time.time(), 2)))
+
+
+def seen(job: str) -> dict[str, list[str]]:
+    """{web, archive or watching: names, in the order they were first seen}. Empty when nothing watched the job."""
+    out: dict[str, list[str]] = {}
+    path = LOCAL / f"{job}.sqlite"
+    if path.exists():
+        with contextlib.suppress(sqlite3.Error), contextlib.closing(sqlite3.connect(path, timeout=5)) as con:
+            for what, name in con.execute('select what, name from "seen" order by at'):
+                out.setdefault(what, []).append(name)
+    return out
 
 
 def copy(job: str, force: bool = False) -> None:

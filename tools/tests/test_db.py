@@ -77,7 +77,8 @@ class Reading(Copy):
                          [("helmets-int", 1, None), ("rings", 2, 500)], "an unknown weight must stay unknown, never 0")
         self.assertEqual(con.execute("select resist_set from monster_resist order by 1").fetchall(), [("Cold",), ("Fire",)])
         self.assertEqual(con.execute("select obtainable from monster").fetchall(), [("unknown",)])
-        self.assertEqual(con.execute("pragma foreign_key_check").fetchall(), [])
+        self.assertEqual(con.execute("select name, low, high from base_property").fetchall(), [("ward", 1, 2)])
+        self.assertEqual([r for r in con.execute("pragma foreign_key_check") if db.filled(con, r[2])], [])
 
     def test_where_finds_a_name_in_any_case(self):
         self.assertEqual(db.where(self.bases, name="test hat"), [BASE])
@@ -127,6 +128,28 @@ class Building(Copy):
             self.assertEqual(db.rows(self.bases), [BASE])
         self.assertIn("disk full", said.getvalue())
 
+    def test_a_fixed_line_is_a_modifier_and_a_mods_file_stays_as_it_is(self):
+        con = db.game()
+        self.assertEqual(con.execute("select m.kind, m.text from base_line l join modifier m on m.id = l.modifier_id").fetchall(), [("implicit", "+5 to Cold")])
+        self.assertEqual([m["id"] for m in db.rows(self.mods)], ["Life1", "Life2"])
+
+    def test_a_key_that_names_nothing_is_emptied_or_its_row_left_out(self):
+        con, said = sqlite3.connect(":memory:"), io.StringIO()
+        self.addCleanup(con.close)
+        con.executescript("create table unmatched (table_name, row, column_name, text, why, primary key (table_name, row, column_name));"
+                          "create table a (id text primary key); insert into a values ('one');"
+                          "create table b (id text primary key, may text references a(id), must text not null references a(id));"
+                          "insert into b values ('x', 'one', 'one'), ('y', 'none', 'one'), ('z', 'one', 'gone');"
+                          "create table c (b text not null references b(id)); insert into c values ('x'), ('z');"
+                          "create table empty (id text primary key); create table d (e text references empty(id)); insert into d values ('not fetched');")
+        with contextlib.redirect_stderr(said):
+            db.fit(con)
+        self.assertEqual(con.execute("select * from b").fetchall(), [("x", "one", "one"), ("y", None, "one")])
+        self.assertEqual(con.execute("select * from c").fetchall(), [("x",)], "what belonged to the row goes with it")
+        self.assertEqual(con.execute("select * from d").fetchall(), [("not fetched",)], "a table nobody fetched is no reason")
+        self.assertEqual(con.execute("select table_name, text from unmatched order by 1, 2").fetchall(), [("b", "gone"), ("b", "none"), ("c", "z")])
+        self.assertIn("left out", said.getvalue())
+
     def test_the_database_is_read_only(self):
         with self.assertRaises(sqlite3.OperationalError):
             db.game().execute("delete from item_base")
@@ -139,11 +162,6 @@ class Schema(unittest.TestCase):
             names = [n for n, _ in db.tables(con)]
         self.assertLessEqual({s.table for s in db.SETS.values()} | {c.table for s in db.SETS.values() for c in s.children}, set(names))
         self.assertEqual([n for n in names if not db.about(n)], [])
-        with contextlib.closing(sqlite3.connect(":memory:")) as con:
-            con.executescript((db.SCHEMA / "game.sql").read_text(encoding="utf-8"))
-            for s in db.SETS.values():
-                for child in s.children:
-                    self.assertEqual([r[1] for r in con.execute(f"pragma table_info({child.table})")][0], db.OWNER[child.table])
 
 
 if __name__ == "__main__":

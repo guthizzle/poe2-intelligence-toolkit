@@ -3,10 +3,25 @@
 -- projects/craft-planner/rules.js is made from them (python tools/craft_sim.py rules), so the simulator and the route finder read the same rules.
 -- Essences, alloys and runes have tables of their own in schema/game.sql: what they add comes from the game's files.
 
+-- The kinds of item a material can be for.
+CREATE TABLE "craft_kind" (
+  "kind" TEXT PRIMARY KEY
+);
+
+INSERT INTO "craft_kind" VALUES ('weapon'), ('armour'), ('jewellery'), ('belt'), ('quiver'), ('jewel');
+
+-- What an omen can work with: a family of materials that do the same at different strengths, or "crafted", the essences and alloys.
+CREATE TABLE "craft_family" (
+  "family" TEXT PRIMARY KEY
+);
+
+INSERT INTO "craft_family" VALUES ('Orb of Transmutation'), ('Orb of Augmentation'), ('Regal Orb'), ('Exalted Orb'), ('Chaos Orb'), ('Orb of Annulment'), ('Orb of Alchemy'),
+  ('Fracturing Orb'), ('Divine Orb'), ('socket'), ('bone'), ('forge'), ('blood'), ('sanguar'), ('bloodstone'), ('other bone'), ('crafted');
+
 -- Every item class that can carry modifiers. in_play 0: the game's files have it, but nobody can get one, so it is no gap in any data.
 CREATE TABLE "craft_class" (
-  "class" TEXT PRIMARY KEY,
-  "kind" TEXT NOT NULL,
+  "class" TEXT PRIMARY KEY REFERENCES item_class(class),
+  "kind" TEXT NOT NULL REFERENCES craft_kind(kind),
   "martial" INTEGER NOT NULL,
   "sockets" INTEGER NOT NULL,
   "in_play" INTEGER NOT NULL,
@@ -49,8 +64,8 @@ INSERT INTO "craft_class" VALUES
 -- Every orb, bone, forgemark and bloodvial. least_level: the lowest modifier level it can bring (a line's best tier always stays possible).
 -- most_item_level: it stops working above that item level. gold: the exchange's fee for one; empty when nobody has read it.
 CREATE TABLE "craft_material" (
-  "name" TEXT PRIMARY KEY,
-  "family" TEXT NOT NULL,
+  "name" TEXT PRIMARY KEY REFERENCES item_name(name),
+  "family" TEXT NOT NULL REFERENCES craft_family(family),
   "least_level" INTEGER NOT NULL,
   "most_item_level" INTEGER,
   "gold" INTEGER,
@@ -110,8 +125,10 @@ INSERT INTO "craft_material" VALUES
 -- What a material works on. what: "rarity" (the item's rarity), "kind" (craft_class.kind) or "class" (craft_class.class).
 CREATE TABLE "craft_material_fits" (
   "material" TEXT NOT NULL REFERENCES craft_material(name),
-  "what" TEXT NOT NULL,
-  "value" TEXT NOT NULL,
+  "what" TEXT NOT NULL CHECK ("what" IN ('rarity', 'kind', 'class')),
+  "value" TEXT NOT NULL CHECK ("what" != 'rarity' OR "value" IN ('normal', 'magic', 'rare')),
+  "of_kind" TEXT GENERATED ALWAYS AS (CASE "what" WHEN 'kind' THEN "value" END) REFERENCES craft_kind(kind),
+  "of_class" TEXT GENERATED ALWAYS AS (CASE "what" WHEN 'class' THEN "value" END) REFERENCES craft_class(class),
   PRIMARY KEY ("material", "what", "value")
 );
 
@@ -215,9 +232,9 @@ INSERT INTO "craft_material_fits" VALUES
 -- What each omen changes. changes: the material family it works with (craft_material.family; "crafted" is Perfect and special essences and alloys).
 -- side: the side it limits the use to. joins: 1 when it may be used together with an omen that chooses a side. lord: the Abyssal lord a reveal is sure to be from.
 CREATE TABLE "craft_omen" (
-  "name" TEXT PRIMARY KEY,
-  "changes" TEXT NOT NULL,
-  "side" TEXT,
+  "name" TEXT PRIMARY KEY REFERENCES item_name(name),
+  "changes" TEXT NOT NULL REFERENCES craft_family(family),
+  "side" TEXT CHECK ("side" IN ('prefix', 'suffix')),
   "joins" INTEGER NOT NULL,
   "lord" TEXT,
   "effect" TEXT NOT NULL,
@@ -250,7 +267,7 @@ INSERT INTO "craft_omen" VALUES
 
 -- Runes that let an extra list of modifiers roll, by the list's name on the pool pages.
 CREATE TABLE "craft_opener" (
-  "rune" TEXT PRIMARY KEY,
+  "rune" TEXT PRIMARY KEY REFERENCES item_name(name),
   "opens" TEXT NOT NULL,
   "page" TEXT NOT NULL
 );
@@ -265,8 +282,8 @@ INSERT INTO "craft_opener" VALUES
 
 -- Item types whose modifiers nobody has published weights for, and the type with much the same lines that lends its own. An assumption, always shown as one.
 CREATE TABLE "craft_borrow" (
-  "pool" TEXT PRIMARY KEY,
-  "from_pool" TEXT NOT NULL,
+  "pool" TEXT PRIMARY KEY REFERENCES pool(id),
+  "from_pool" TEXT NOT NULL REFERENCES pool(id),
   "why" TEXT NOT NULL
 );
 
@@ -284,20 +301,21 @@ INSERT INTO "craft_borrow" VALUES
 -- same pool, "borrowed" is craft_borrow, "none" is unknown.
 -- Own rolls are never stored here: tools/rolls.py counts them. Filled by tools/db.py.
 CREATE TABLE "craft_weight" (
-  "pool" TEXT NOT NULL,
+  "pool" TEXT NOT NULL REFERENCES pool(id),
   "modifier_id" TEXT NOT NULL REFERENCES modifier(id),
   "weight" REAL,
   "basis" TEXT NOT NULL,
-  "from_pool" TEXT,
+  "from_pool" TEXT REFERENCES pool(id),
   "game_version" TEXT,
-  PRIMARY KEY ("pool", "modifier_id")
+  PRIMARY KEY ("pool", "modifier_id"),
+  FOREIGN KEY ("pool", "modifier_id") REFERENCES pool_modifier("pool", "modifier_id")
 );
 
 -- How fast finished rares sell: sales a day somebody else inferred from listings that disappeared (S-0548, poe2fun.com, read 2026-12-22), on the seven bases it
 -- counts. An estimate, never proven sales. from_1: 1 to 5 divines, from_5: over 5. Divided by the base's ladder wearers it gives the pace of bases nobody counts.
 CREATE TABLE "sale_count" (
-  "base" TEXT PRIMARY KEY,
-  "kind" TEXT NOT NULL,
+  "base" TEXT PRIMARY KEY REFERENCES item_name(name),
+  "kind" TEXT NOT NULL REFERENCES craft_class(class),
   "from_1" INTEGER NOT NULL,
   "from_5" INTEGER NOT NULL,
   "from_20" INTEGER NOT NULL,
@@ -340,6 +358,7 @@ CREATE TABLE "route_tip" (
   "note" TEXT NOT NULL,
   "text" TEXT NOT NULL,
   "rests_on" TEXT NOT NULL,
+  "of_stage" INTEGER GENERATED ALWAYS AS (NULLIF("stage", 0)) REFERENCES route_stage(n),
   PRIMARY KEY ("stage", "note", "place")
 );
 

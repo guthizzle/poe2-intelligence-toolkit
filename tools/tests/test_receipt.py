@@ -53,7 +53,7 @@ class Case(unittest.TestCase):
         return code, out.getvalue()
 
     def finish(self, *more: str) -> tuple[int, str]:
-        return self.run_task("finish", "build", str(self.file), "--skip", "saved=a test", "--skip", "started=a test", "--gaps", "none", *more)
+        return self.run_task("finish", "build", str(self.file), "--skip", "saved=a test", "--skip", "started=a test", "--gaps", "none", "--web", "none", *more)
 
     def passed(self) -> None:
         self.found["findings"] = []
@@ -137,6 +137,41 @@ class Finish(Case):
         self.assertEqual("", task.unpriced("5 div", ran("item_value.py x", "ESTIMATE 5.0 div")))
         self.assertEqual("", task.unpriced("5 div", ran("prices.py show x")))
 
+    def test_a_crafts_numbers_come_from_the_route_finder_or_are_called_unchecked(self):
+        ran = lambda command, whole: [{"command": command, "exit": 0, "whole": whole}]  # noqa: E731
+        best = "Good Bow\n    good-bow\n    19.2 div a try, loses 6% of the time\nGloves\n    gloves--by-hand\n    21 div a try"
+        self.assertIn("no run", task.unproven("19 div a try", ran("craft_rules.py x", "19 div"), []))
+        self.assertEqual("", task.unproven("+19 div a try, loses 6%", ran("craft.py best --bank 50", best), []))
+        self.assertIn("57", task.unproven("19 div a try, 1 in 57", ran("craft.py best", best), []))
+        self.assertIn("40, 60", task.unproven("sells for 40 to 60 div", ran("craft.py best", best), []))
+        self.assertIn("21", task.unproven("gloves: 21 div a try", ran("craft.py best", best), []))   # chances typed in by an agent
+        self.assertIn("typed in", task.unproven("21 div", ran("craft.py show gloves", best), []))
+        self.assertIn("own method", task.unproven("19 div", ran("craft.py best", best), [{"tool": "craft.py find"}]))
+        self.assertEqual("", task.unproven("19 div", ran("craft.py best", best), [{"tool": "mods.py"}]))
+
+    def test_a_craft_receipt_says_so(self):
+        code, out = self.run_task("finish", "craft", "gloves make 21 div", "--run", "craft_rules.py \"No Such Base\" --clears", "--skip", "saved=t", "--skip", "started=t", "--gaps", "none")
+        self.assertIn("NUMBERS UNCHECKED", out.splitlines()[-1])
+        self.assertNotIn("no failed checks", out.splitlines()[-1])
+        self.assertNotIn("whole", next((self.dir / "private" / "receipts").glob("*.json")).read_text(encoding="utf-8"))
+
+    def test_web_visits_are_logged_before_a_job_ends(self):
+        job = {"id": "20260101-000000-0001", "kind": "price", "job": "x", "started": "2026-01-01T00:00:00+00:00", "own_methods": []}
+        task.save_job(job)
+        task.CURRENT.write_text(json.dumps({"id": job["id"]}), encoding="utf-8")
+        asked = lambda *more: self.run_task("finish", "price", "x", "--run", "prices.py age", "--skip", "saved=t", "--gaps", "none", *more)  # noqa: E731
+        self.assertIn("--web none", asked()[1])                       # nothing watched it
+        self.assertIn("own word", asked("--web", "none")[1].splitlines()[-1])
+        task.save_job(job)
+        task.runlog.saw("watching", "yes")
+        self.assertNotIn("own word", asked()[1].splitlines()[-1])     # watched, and nothing seen: nothing to say
+        task.save_job(job)
+        task.runlog.saw("web", "poe.ninja")
+        code, out = asked("--web", "none")
+        self.assertEqual((code, "log the web visits to poe.ninja" in out), (2, True))
+        task.gaps.log("G-x", "gear", "https://poe.ninja/poe2", "stale", "1.0", job["id"], "private", "gear")
+        self.assertIn("1 web lookups logged", asked()[1].splitlines()[-1])
+
     def test_every_craft_calculator_proves_a_craft(self):
         self.assertLessEqual({"craft.py", "craft_rules.py", "mods.py"}, set(task.PROOF["craft"]))
 
@@ -184,7 +219,7 @@ class Start(Case):
         self.assertEqual(self.run_task("own-method", "tree_weights.py", "--limit", "one branch at a time", "--mine", "9")[0], 2)
         self.assertEqual(self.run_task("own-method", "tree_weights.py", "--limit", "one branch at a time", "--mine", "9", "--tool", "8")[0], 0)
         self.found["findings"] = []
-        self.assertEqual(self.run_task("finish", "build", str(self.file), "--skip", "saved=t", "--gaps", "none")[0], 0)
+        self.assertEqual(self.run_task("finish", "build", str(self.file), "--skip", "saved=t", "--gaps", "none", "--web", "none")[0], 0)
         body = receipt.read(receipt.beside(self.file))
         self.assertEqual((body["job"]["own_methods"][0]["mine"], body["job"]["time"]["minutes"] < 1), ("9", True))
         self.assertIsNone(task.current())
@@ -215,7 +250,7 @@ class Start(Case):
         self.assertEqual(task.receipt.read(task.receipt.beside(self.file))["job"]["id"], first)
         other = self.file.with_name("another.xml")
         other.write_text("<PathOfBuilding2/>", encoding="utf-8")
-        code, said = self.run_task("finish", "build", str(other), "--skip", "saved=t", "--gaps", "none")
+        code, said = self.run_task("finish", "build", str(other), "--skip", "saved=t", "--gaps", "none", "--web", "none")
         self.assertEqual(code, 2)
         self.assertIn("task.py start build", said)
 

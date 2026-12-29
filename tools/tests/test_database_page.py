@@ -51,7 +51,7 @@ class Written(unittest.TestCase):
             self.con.execute(f"delete from game.{t}")
         self.con.execute("insert into game.source values (1, 'pob', 'https://example.com', 'abc', '1.0.1', ?, 'x')", (fetched,))
         for u in uniques:
-            self.con.execute("insert into game.unique_item (id, name, slot, class, base, stats, mechanics, note, obtainable, source_id, record) values (?, ?, 'helmet', 'H', 'B', 's', ?, ?, 'listed', 1, '{}')",
+            self.con.execute("insert into game.unique_item (id, name, slot, class, base, stats, change, note, obtainable, source_id) values (?, ?, 'helmet', 'H', 'B', 's', ?, ?, 'listed', 1)",
                              (u.lower(), u, '["armour", "life"]', "[Critical|Critical Hits] and [Life], not [DNT]"))
             self.con.execute("insert into game.unique_line values (?, 1, 'explicit', '+1 to Life')", (u.lower(),))
 
@@ -67,7 +67,7 @@ class Written(unittest.TestCase):
         columns = self.read("unique_item.json.gz")["columns"]
         self.assertEqual(columns["name"], ["Cap", "Hood"])
         self.assertEqual(columns["slot"], {"d": ["helmet"], "i": [0, 0]})
-        self.assertEqual(columns["mechanics"]["d"], ["armour\nlife"])
+        self.assertEqual(columns["change"]["d"], ["armour\nlife"])
         self.assertEqual(columns["note"]["d"], ["Critical Hits and Life, not [DNT]"])
         self.assertNotIn("record", columns)
         e = self.entry("unique_item")
