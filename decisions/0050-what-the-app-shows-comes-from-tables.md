@@ -1,5 +1,5 @@
 ---
-id: "0049"
+id: "0050"
 title: What the app shows comes from tables, and files are made from them
 summary: Menu, tests, questions, atlas farms, wombgift searches and account settings are rows; a file is only what a page reads.
 status: accepted

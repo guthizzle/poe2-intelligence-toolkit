@@ -253,6 +253,8 @@ KINDS: dict[str, Kind] = {
                                                                      "start_seen", "tries", "profit", "error", "typical", "loses", "promised", "spent", "spent_bad", "spent_worst", "lost_bad", "brings",
                                                                      "uses", "proof", "backed", "buyers_pool", "buyers_day", "sells_day", "profit_day", "priced_at", "game_version"), ("id",),
                        parts=lambda row, save: {t: [{"run": row["id"], **r} for r in row.get(f, ())] for f, t in CRAFT_PARTS.items()}, apart=("places", "omens", "lines", "leads", "basis")),
+    "money-routes": Kind("money_route", ("money-routes/20*.jsonl",), same("id", "at", "account", "mirror", "tries", "game_version"), ("id",),
+                         parts=lambda row, save: {t: [{"route": row["id"], **r} for r in row.get(f, ())] for f, t in (("outlook", "money_route_outlook"), ("picks", "money_route_pick"))}, apart=("outlook", "picks")),
     "craft-tries": Kind("craft_try", ("crafts/tries/20*.tsv",), same("id", "craft", "run", "at", "account", "spent", "ended", "brought", "item_id", "item", "note"), ("id",)),
     "listings": Kind("listing_seen", ("prices/*/listings.*tsv",), same("time", "state", "search", "price", "base", "stats", "mods", "league", id="listing_id",
                                                                        listed="listed_at", ilvl="item_level", source="origin"), ("time", "id", "search")),

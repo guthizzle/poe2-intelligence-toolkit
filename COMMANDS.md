@@ -92,6 +92,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 ## Craft
 
 - `craft.py`: finds new ways to craft an item, ranks them, shows each step with what to do after a miss, and says what to do with an item you have
+- `money_route.py`: the way from nothing to a mirror: which saved crafts to make at which amount of money, and how many days it takes
 - `mods.py`: what a base can roll, with tiers and odds
 - `craft_rules.py`: whether a craft is possible at all, what clears a missed bone reveal, and what a lord omen is sure to offer
 - `craft_sim.py`: the data the craft finder works with: what every base can roll, the odds and what materials cost
