@@ -1286,6 +1286,46 @@ local function settings(all)
 	return list
 end
 
+-- The Invocations that gain Energy from the spells you cast yourself (Spellslinger), which PoB doesn't count: it shows what they trigger at its
+-- cooldown. per_second: Energy for a second of a spell's base cast time. A trigger takes the cost of every spell in it: 100 a second of base cast
+-- time, 200 of added cast time. half: how much of the cost is left on average, with the chances to spend half or get half back.
+local function energy()
+	local list, casts = {}, {}
+	for _, ms in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
+		local effect = ms.activeEffect.grantedEffect
+		local gain
+		for _, set in ipairs(effect.statSets or {}) do
+			for _, stat in ipairs(set.constantStats or {}) do
+				if stat[1] == "spellslinger_invocation_gain_X_centienergy_per_10ms_base_cast_time" then gain = stat[2] end
+			end
+		end
+		if gain and ms.skillTypes[SkillType.Invocation] then
+			local mods, cfg = ms.skillModList, ms.skillCfg
+			local spells, cost = {}, 0
+			for _, s in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
+				if s.socketGroup == ms.socketGroup and s.skillData.energyPerCastTimeMs then
+					local a_second = 1000 / s.skillData.energyPerCastTimeMs
+					local own = (s.activeEffect.grantedEffect.castTime or 0) * a_second + s.skillModList:Sum("BASE", s.skillCfg, "TotalCastTime") * a_second * 2
+					spells[#spells + 1] = { id = s.activeEffect.grantedEffect.id, name = s.activeEffect.grantedEffect.name, cost = num(own) }
+					cost = cost + own
+				end
+			end
+			local halves = math.min(mods:Sum("BASE", cfg, "EnergyConsumeHalfChance"), 100) / 100
+			local back = math.min(mods:Sum("BASE", cfg, "EnergyRefundChance"), 100) / 100
+			local index
+			for i, group in ipairs(build.skillsTab.socketGroupList) do if group == ms.socketGroup then index = i end end
+			if #spells > 0 and index then
+				list[#list + 1] = { id = effect.id, name = effect.name, group = index, per_second = num(gain * calcLib.mod(mods, cfg, "EnergyGenerated")),
+					most = num(math.floor((ms.skillData.maxEnergy or 0) * calcLib.mod(mods, cfg, "MaximumEnergy") + 0.5)), cost = num(cost),
+					half = num((1 - halves / 2) * (1 - back / 2)), spells = spells }
+			end
+		elseif ms.skillTypes[SkillType.Spell] and not ms.skillTypes[SkillType.Triggered] and not ms.triggeredBy and (effect.castTime or 0) > 0 then
+			casts[#casts + 1] = { id = effect.id, name = effect.name, base_cast = num(effect.castTime), share = num(ms.skillModList:More(ms.skillCfg, "EnergyGeneratedFromSkill")) }
+		end
+	end
+	return { ok = true, invocations = list, casts = casts }
+end
+
 -- What the loadout has written on it that PoB can't read, or reads only in part, so its numbers leave it out.
 local function unread()
 	local found = {}
@@ -1802,6 +1842,8 @@ for line in io.lines() do
 			out({ ok = true, base = base, context = context() })
 		elseif c.cmd == "settings" then
 			out({ ok = true, settings = settings(c.all) })
+		elseif c.cmd == "energy" then
+			out(energy())
 		elseif c.cmd == "unread" then
 			out({ ok = true, lines = unread() })
 		elseif c.cmd == "conditions" then

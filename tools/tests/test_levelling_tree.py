@@ -24,6 +24,13 @@ class Refunds(unittest.TestCase):
         self.assertEqual(self.verdict("65=Blackflame Covenant,2"), "planned respec")
         self.assertEqual(self.verdict("65"), "planned respec")
 
+    def test_what_a_respec_gives_back_is_the_same_for_every_tool(self):
+        nodes = {1: {"name": "Big"}, 2: {"name": "Small"}, 3: {"name": "Small"}}
+        self.assertEqual(lt.given_back([20, 60, 90], lt.planned(["50=big,3", "61"]), nodes), ({1: {1, 3}}, {2}))
+        for words, why in ((["10=Big"], "no stage"), (["99=Big"], "no stage"), (["50=Small"], "give the id"), (["50=Nope"], "no passive")):
+            with self.assertRaisesRegex(lt.BadRespec, why):
+                lt.given_back([20, 60, 90], lt.planned(words), nodes)
+
     def test_a_respec_outside_the_stages_or_badly_said_is_refused(self):
         for wrong in ("85", "65=", "soon", "=1"):
             with self.subTest(wrong), self.assertRaises(lt.BadRespec):

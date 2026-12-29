@@ -621,6 +621,14 @@ class Stages(unittest.TestCase):
             quietly(["stages", str(build), "--minutes", "0.02", "--reach", "3", "--keep", f"tree: {EARLY}", "--write", str(frozen)])
             self.assertEqual(spec(frozen, EARLY), spec(build, EARLY))
             self.assertLess(spec(frozen, EARLY), spec(frozen, LATE))
+            # A passive kept only until the later stage: the early one may have it, the later one doesn't.
+            only = max(spec(build, EARLY), key=lambda i: sum(1 for j in tp.main_graph(tp.load_tree(), spec(build, EARLY))[i] if j in spec(build, EARLY)) * -1)
+            kept = Path(d) / "kept.xml"
+            said = quietly(["stages", str(build), "--minutes", "0.02", "--reach", "3", "--respec", f"90={only}", "--write", str(kept)])
+            self.assertIn(f"({only})", said)
+            self.assertIn(only, spec(kept, EARLY))
+            self.assertNotIn(only, spec(kept, LATE))
+            self.assertLess(spec(kept, EARLY) - {only}, spec(kept, LATE))
 
 
 class NothingWon(unittest.TestCase):

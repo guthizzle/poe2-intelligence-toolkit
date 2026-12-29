@@ -33,6 +33,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `simulate_mana`: whether mana, and life where skills cost life, last that fight
 - `simulate_charges`: whether a build makes enough charges for what spends them
 - `get_fight_rules`: the hit rates and assumptions those three use, and where each comes from
+- `get_jewel_reach`: which passives a radius jewel reaches in every socket of a build's tree, and what they cost in points
 - `get_fight_plan`, `save_fight_plan`: look up or save what you press in a boss fight with a build
 - `get_verdicts`: what you said about past builds and ideas
 - `get_test_results`: what in-game tests showed, and where Path of Building is wrong
@@ -60,7 +61,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `skill_test.py`: a one-minute look at how strong a skill could be
 - `mechanic.py`: everything in the game that gives, uses or scales a mechanic
 - `event_pairs.py`: what makes something happen often, beside what goes off each time it happens
-- `ingame_build.py`: the in-game planner file
+- `ingame_build.py`: the in-game planner file, also with the whole finished build shown from a level you name
 - `shopping_list.py`: trade links for every item in a build
 - `builds.py`: every build made here: its status, its numbers and if they still hold, and what happened in game
 - `build_view.py`: one build as a phone page
@@ -76,10 +77,10 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `spirit_setups.py`: which auras and curses fit your Spirit, and the cheapest way to get more
 - `gear_search.py`: the best gear for all slots together
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
-- `tree_weights.py`: the best passive tree, and the best supports
+- `tree_weights.py`: the best passive tree, also for every stage with passives kept only until a level, and the best supports
 - `tree_sets.py`: separate passives for two weapon sets, such as one for maps and one for bosses
 - `aims.py`: what every search must keep, never take and aim for, saved under a name
-- `tree_path.py`: how many points a tree change costs
+- `tree_path.py`: how many points a tree change costs, and what a radius jewel reaches in every socket
 - `tree_picture.py`: draws a tree, or all stages of a build in one picture, each in its own colour
 - `try_out.py`: compares your own ideas side by side, or makes one change (another base, a support) in every loadout
 - `mana_fix.py`: fixes a build that runs out of mana

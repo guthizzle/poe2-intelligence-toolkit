@@ -534,6 +534,13 @@ class Pob:
         numbers leave them out: kind, where, line. Skill gems aren't covered."""
         return self._ask({"cmd": "unread"})["lines"] or []
 
+    def energy(self) -> dict:
+        """What triggers spells with the Energy of the spells you cast yourself (Spellslinger, also one a wand gives), which PoB shows at the
+        cooldown. {"invocations": [{"id", "name", "group", "per_second" (Energy for a second of base cast time), "most", "cost" (of one
+        trigger), "half" (share of it spent on average), "spells": [{"id", "name", "cost"}]}], "casts": [{"id", "name", "base_cast", "share"}]}."""
+        got = self._ask({"cmd": "energy"})
+        return {k: got[k] or [] for k in ("invocations", "casts")}
+
     def counts(self) -> dict:
         """What lines count that PoB leaves to you: "rage" now, "rage_max", "rage_ps" regenerated, and "minions": [{"skill", "count" out at once, "undead"}]."""
         r = self._ask({"cmd": "counts"})

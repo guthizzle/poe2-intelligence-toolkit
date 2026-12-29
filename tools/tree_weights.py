@@ -30,11 +30,15 @@ Usage:
       if PoB drops a passive. Its picks are PoB-only: run them through
       tools/build_check.py and the review checklist before proposing any.
   python tools/tree_weights.py stages <build> [--stage "<name>" ...] [--best-at "<name>"] [--points N,N,...] [--from-nothing]
-                               [--respec-at "<name>"] [--write copy.xml]
+                               [--respec-at "<name>"] [--respec "65=<passive>,<passive>"] [--write copy.xml]
       the best tree of every stage at once: the last stage first (or --best-at),
       then each earlier one only from the passives of the one after it, and each
       later one only adding, so a stage never gives a passive back. An attribute
       passive gives the same attribute in every stage.
+      --respec keeps passives only until a level: the stages before it may take them
+      although the finished tree lacks them, the ones from it on never do. The stage right
+      before keeps those it has now. Name every passive that goes, also the way to a keystone.
+      levelling_tree.py and ingame_build.py accept the same words.
   python tools/tree_weights.py supports <build> --loadout "<name>" [--top 8] [--lineage]
       try every support 1.0 has in each support slot of the skills that count
       for Full DPS, one swap at a time. Changes nothing.
@@ -74,6 +78,7 @@ import build_xml  # noqa: E402
 from formula import BadFormula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 import ledger  # noqa: E402
+import levelling_tree  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
 import share_code  # noqa: E402
@@ -832,6 +837,13 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
     if pivot <= settled:
         sys.exit(f"--best-at {a.best_at!r} is a stage that has to stay as it is")
     want = aims.Aims([w for w in want.said["keep"] if not w.lower().startswith("tree")], want.said["ban"], want.said["goal"], want.said["hold"])
+    try:
+        back, anew = levelling_tree.given_back([level_in(n) for n in order], levelling_tree.planned(a.respec or []), tp.load_tree())
+    except levelling_tree.BadRespec as e:
+        sys.exit(str(e))
+    if anew and a.best_at:
+        sys.exit("--best-at and a respec into any tree don't go together: name the passives that are given back")
+    fresh = {order[n] for n in anew} | ({a.respec_at} if a.respec_at else set())
     for name in order[:settled + 1]:
         print(f"{name}: stays as it is")
     for name in [*reversed(order[settled + 1:pivot + 1]), *order[pivot + 1:]]:
@@ -841,16 +853,21 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
         source, on = with_conditions(source, name, None, a.on, tempfile.mkdtemp(dir=work.name))
         with ts.Workers(source, name) as w:
             est = Estimator(w.info["context"])
-            inside = trees[later] if later and later != a.respec_at else None
+            soon = back.get(n + 1, set()) if n + 1 < len(order) else set()        # given back when the next stage begins
+            gone = set().union(*(ids for at, ids in back.items() if at <= n))    # given back by now
+            inside = (trees[later] | soon) - gone if later and later not in fresh else None
             how = {"points": points[n], "inside": inside, "from_nothing": bool(inside is not None or before or a.from_nothing), "strict_skills": False, **knobs(a)}
-            how |= {"must": before | held, "given": fixed}
+            how |= {"must": (before | held | soon & trees_of(path, [name])) - gone, "given": fixed, "ban": [str(i) for i in sorted(gone)]}
             try:
                 search = ts.Search(w, est, aims=want, **how)
             except NoSkill as e:
                 plain = aims.Aims(want.said["keep"], want.said["ban"])
                 print(f"{name}: {e}, so this stage aims at Full DPS and holds none of your lines")
                 search = ts.Search(w, est, aims=plain, **how)
-            got = search.run(a.minutes * 60)
+            try:
+                got = search.run(a.minutes * 60)
+            except PobError as e:
+                sys.exit(f"{name}: {e}" + (". Name every passive the respec gives back, also those that join a keystone to the rest" if soon else ""))
             written = Path(work.name) / f"{len(rows)}.xml"  # each stage goes on top of the one before
             m = ts.prove(search, source, name, got, written)
             source = written
@@ -872,7 +889,7 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
     # Each stage picked its attributes by itself; a passive has to give the same in all of them.
     plans.sort(key=lambda p: order.index(p["name"]))
     rows.sort(key=lambda r: order.index(r["loadout"]))
-    cuts = [0, *(n for n, p in enumerate(plans) if n and p["name"] == a.respec_at), len(plans)]
+    cuts = [0, *(n for n, p in enumerate(plans) if n and p["name"] in fresh), len(plans)]
     for start, stop in zip(cuts, cuts[1:]):
         picks = ts.shared_picks(plans[start:stop], fixed)
         for plan in plans[start:stop]:
@@ -891,7 +908,11 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
         shutil.copyfile(source, a.write)
         picture(a, tree_picture.staged([(name, trees.get(name) or trees_of(path, [name])) for name in order]))
     work.cleanup()
-    print("Every stage only adds to the one before" + (f", except one respec into '{a.respec_at}'" if a.respec_at else "") + ". "
+    nodes = tp.load_tree()
+    for n, ids in sorted(back.items()):
+        had = sorted(ids & (trees.get(order[n - 1]) or trees_of(path, [order[n - 1]])))
+        print(f"given back when '{order[n]}' begins: " + (", ".join(f"{nodes[i].get('name')} ({i})" for i in had) or "nothing, no stage before it took them"))
+    print("Every stage only adds to the one before" + (f", except one respec into {', '.join(repr(n) for n in order if n in fresh)}" if fresh else "") + (", except for what --respec names" if back else "") + ". "
           + (f"Written to {a.write}. Run tools/build_check.py on it." if a.write else "Nothing was written: use --write copy.xml to keep it."))
     return rows
 
@@ -943,6 +964,7 @@ def main() -> int:
     p = sub.add_parser("stages"); p.add_argument("build")
     p.add_argument("--stage", action="append", metavar="LOADOUT", help="a loadout that is a stage; may repeat (default: every one with a level in its name)")
     p.add_argument("--respec-at", metavar="LOADOUT", help="this stage may start from a whole new tree: the one full respec a campaign may have")
+    p.add_argument("--respec", action="append", metavar="LEVEL[=PASSIVE,PASSIVE]", help="passives kept only until this level, by name or id; may repeat. A level alone lets that stage have any other tree")
     p.add_argument("--minutes", type=float, default=1, help="for each stage")
     p.add_argument("--best-at", metavar="LOADOUT", help="this stage gets the best tree, the ones before it a part of that and the ones after it more: "
                    "one in the middle of a campaign often serves all stages better than the last")

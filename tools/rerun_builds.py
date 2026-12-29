@@ -4,10 +4,13 @@
   python tools/rerun_builds.py                          the builds in examples/, and yours in your private folder's builds/
   python tools/rerun_builds.py --mine "<folder>"        your builds are in this folder instead (--mine none: only the examples)
   python tools/rerun_builds.py --only "toad"            only builds whose path holds these words
+  python tools/rerun_builds.py --before <commit>        compare with this version of Path of Building, run now, instead of the kept numbers
   python tools/rerun_builds.py --save                   also keep today's numbers as the ones to compare with next time
 
 Use it after a new PoB version, a patch or a change to tools/pob/server.lua. A number that moved in a file nobody touched means
 PoB or our tools changed. A file that was saved again since is told apart, because its author may have meant it.
+
+Each skill in Full DPS is kept too, with its count, so a loadout that moved says which skill did it.
 
 Kept numbers: examples/numbers.jsonl for the examples; for your builds build-numbers.jsonl beside your builds folder, never in
 Git, where --save only adds rows, so older numbers stay. Builds are only read. Folders called archive are left out.
@@ -26,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
+import pob_headless  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
 EXAMPLES = paths.ROOT / "examples"
@@ -34,15 +38,37 @@ AMOUNTS = ("fire_res", "cold_res", "lightning_res", "chaos_res")   # in percent 
 MOST = 1.0
 
 
-def measure(path: Path) -> dict[str, dict]:
-    """Every loadout's numbers, by its name ("" when the build has one without a name)."""
-    with Pob() as pob:
+def skills_of(pob: Pob) -> dict[str, dict]:
+    """{skill, with its part: {"dps" of one of them, "count"}} of everything in the open loadout's Full DPS."""
+    out: dict[str, dict] = {}
+    for s in pob.view()["sources"]:
+        name = f"{s['name']}: {s['part']}" if s.get("part") else s["name"]
+        n = 1 + sum(k == name or k.startswith(f"{name} #") for k in out)
+        out[name if n == 1 else f"{name} #{n}"] = {"dps": round(s["dps"], 1), "count": s.get("count") or 1}
+    return out
+
+
+def measure(path: Path, version: Path | None = None) -> dict[str, dict]:
+    """Every loadout's numbers, by its name ("" when the build has one without a name). version: another PoB's folder."""
+    with Pob(folder=version) as pob:
         first, commit, names = pob.load(path), pob.commit[:12], pob.loadouts()
         out = {}
         for name in names or [""]:
             base = (pob.loadout(name) if name and len(names) > 1 else first)["base"]
-            out[name] = {"pob": commit, "numbers": {k: round(base[k], 4) for k in SHARES + AMOUNTS}}
+            out[name] = {"pob": commit, "numbers": {k: round(base[k], 4) for k in SHARES + AMOUNTS}, "skills": skills_of(pob)}
         return out
+
+
+def skills_moved(old: dict[str, dict], new: dict[str, dict]) -> list[str]:
+    """Which skills came, went, changed their count or deal over 1% more or less. What moves a number here is one skill, once."""
+    out = [f"{k} is no longer counted ({v['dps']:,.0f} DPS)" for k, v in old.items() if k not in new] + [f"{k} is counted now ({v['dps']:,.0f} DPS)" for k, v in new.items() if k not in old]
+    for k in old.keys() & new.keys():
+        (a, m), (b, n) = ((x[k]["dps"], x[k]["count"]) for x in (old, new))
+        if m != n:
+            out.append(f"{k} is counted {n:g} times, not {m:g}")
+        if a and 100 * abs(b / a - 1) > MOST or b and not a:
+            out.append(f"{k} {a:,.0f} to {b:,.0f}" + (f" ({100 * (b / a - 1):+.1f}%)" if a else ""))
+    return sorted(out)
 
 
 def moved(old: dict, new: dict) -> list[str]:
@@ -66,13 +92,16 @@ def kept(path: Path) -> dict[tuple[str, str], dict]:
     return {(r["file"], r["loadout"]): r for r in sorted(rows, key=lambda r: r["at"])}
 
 
-def rerun(folder: Path, store: Path, files: list[Path]) -> tuple[list[dict], list[dict], list[str]]:
-    """Today's rows, what moved, and the files that couldn't be opened."""
-    old, now = kept(store), dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+def rerun(folder: Path, store: Path, files: list[Path], before: Path | None = None) -> tuple[list[dict], list[dict], list[str]]:
+    """Today's rows, what moved, and the files that couldn't be opened. before: compare with this PoB's numbers instead of the kept ones."""
+    old, now = {} if before else kept(store), dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     rows, changes, broken = [], [], []
 
     def one(path: Path):
         try:
+            if before:
+                name, sha = path.relative_to(folder).as_posix(), hashlib.sha1(path.read_bytes()).hexdigest()[:12]
+                old.update({(name, loadout): {"at": now, "sha1": sha, **got} for loadout, got in measure(path, before).items()})
             return measure(path)
         except (PobError, OSError, ValueError) as e:
             return f"{path.relative_to(folder).as_posix()}: {e}"
@@ -86,10 +115,10 @@ def rerun(folder: Path, store: Path, files: list[Path]) -> tuple[list[dict], lis
             for loadout, got in found.items():
                 was = old.get((name, loadout))
                 rows.append({"at": now, "file": name, "loadout": loadout, "sha1": sha, **got})
-                diff = moved(was["numbers"], got["numbers"]) if was else []
+                diff = [*moved(was["numbers"], got["numbers"]), *(skills_moved(was["skills"], got["skills"]) if "skills" in was and "skills" in got else [])] if was else []
                 changes.append({"file": name, "loadout": loadout, "state": "new" if not was else "same" if not diff else "moved" if was["sha1"] == sha else "saved again",
                                 "what": diff, "pob": [was["pob"], got["pob"]] if was else None, "since": was["at"][:10] if was else None})
-            for (file, loadout) in old:
+            for (file, loadout) in list(old):
                 if file == name and loadout not in found:
                     changes.append({"file": name, "loadout": loadout, "state": "gone", "what": [], "pob": None, "since": old[file, loadout]["at"][:10]})
     return rows, changes, broken
@@ -112,7 +141,11 @@ def main() -> int:
     p.add_argument("--mine", metavar="FOLDER", help="where your own builds are (default: builds/ in your private folder)")
     p.add_argument("--only", metavar="WORDS")
     p.add_argument("--save", action="store_true")
+    p.add_argument("--before", metavar="COMMIT", help="a version of Path of Building to compare with, in place of the kept numbers")
     a = p.parse_args()
+    if a.before and a.save:
+        p.error("--before only compares: save with a run of its own")
+    before = pob_headless.checkout(a.before) if a.before else None
     mine = None if a.mine == "none" else Path(a.mine) if a.mine else paths.private("builds")
     if a.mine and mine and not mine.is_dir():
         p.error(f"there is no folder {mine}")
@@ -125,7 +158,7 @@ def main() -> int:
         if not files:
             print(f"{title}: none here" + (f" that match '{a.only}'" if a.only else "") + ".")
             continue
-        rows, changes, broken = rerun(folder, store, files)
+        rows, changes, broken = rerun(folder, store, files, before)
         report(title, changes, broken)
         bad += len(broken) + sum(c["state"] == "moved" for c in changes)
         if a.save:

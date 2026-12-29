@@ -18,7 +18,12 @@ Usage:
       to the class start.
   python tools/tree_path.py swap <build.xml> --drop "<node>" --add "<node>"
       refund the drop, then path the add from what is left; net points.
+  python tools/tree_path.py reach <build.xml> [--radius small|medium|large|"very large"] [--keystones]
+      what a radius jewel (Time-Lost and the like) reaches in every socket: notables taken and not, small passives, and the points
+      to get there and to take them. Small unless the jewel says otherwise.
+      --keystones: what From Nothing reaches around every keystone, whichever socket holds it.
 
+Every command that reads a build takes --loadout "<name>"; without it the last tree in the file counts.
 Ascendancy nodes are left out of main-tree point counts. Weapon-set passive
 points and the game's own respec rules are not modelled. Run
 `python tools/pob_sync.py` first. No third-party dependencies.
@@ -26,6 +31,8 @@ points and the game's own respec rules are not modelled. Run
 from __future__ import annotations
 
 import argparse
+import json
+import math
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -40,10 +47,15 @@ import obtainable  # noqa: E402
 TREE = obtainable.POB / "TreeData" / "1_0" / "tree.lua"  # whichever PoB copy is here
 
 
-def load_tree() -> dict[int, dict]:
+def load_all() -> dict:
+    """The whole tree file: nodes, groups, orbits and classes."""
     if not TREE.exists():
         sys.exit(f"{TREE} missing: run python tools/pob_sync.py")
-    return lua_table.loads(TREE.read_text(encoding="utf-8"))["nodes"]
+    return lua_table.loads(TREE.read_text(encoding="utf-8"))
+
+
+def load_tree() -> dict[int, dict]:
+    return load_all()["nodes"]
 
 
 def _vals(x) -> list:
@@ -62,12 +74,19 @@ def seen_as(cls: str, ascendancy: str = "") -> None:
     CLASS, ASCENDANCY = cls or "", ascendancy or ""
 
 
-def view(n: dict) -> dict:
-    """The node as the build's class sees it (switchable nodes have per-class options)."""
+def view(n: dict, cls: str | None = None, ascendancy: str | None = None) -> dict:
+    """The node as this class and ascendancy see it, or as the build's do when none is named (switchable nodes have an option for each)."""
     options = n.get("options")
     options = options if isinstance(options, dict) else {}
-    opt = options.get(CLASS) or options.get(ASCENDANCY)
+    opt = options.get(CLASS if cls is None else cls) or options.get(ASCENDANCY if ascendancy is None else ascendancy)
     return {**n, **opt} if isinstance(opt, dict) else n
+
+
+def ascendancy_nodes(nodes: dict[int, dict], ascendancy: str | None) -> dict[int, dict]:
+    """{id: passive} of everything this ascendancy can take, as it sees them. An Abyssal Lich uses the Lich's passives by the same ids, with
+    its own in place of some: Umbral Well is 26085, a Lich's Necromantic Conduit."""
+    seen = {i: view(n, "", ascendancy) for i, n in nodes.items() if isinstance(n, dict) and ascendancy and n.get("ascendancyName") and not n.get("isOnlyImage")}
+    return {i: n for i, n in seen.items() if n["ascendancyName"] == ascendancy}
 
 
 def stats(n: dict) -> list[str]:
@@ -184,13 +203,15 @@ def find(nodes: dict[int, dict], key: str) -> list[int]:
 
 
 class Build:
-    def __init__(self, path: str, nodes: dict[int, dict]):
+    def __init__(self, path: str, nodes: dict[int, dict], loadout: str | None = None):
         root = ET.parse(path).getroot()
         self.cls = root.find("Build").attrib.get("className", "")
         spec = [s for s in root.iter("Spec") if s.attrib.get("treeVersion") == "1_0"]
         if not spec:
             sys.exit("no 1_0 tree spec in this build (old trees are not supported)")
-        spec = spec[-1]
+        spec = next((s for s in spec if s.get("title") == loadout), None) if loadout else spec[-1]
+        if spec is None:
+            sys.exit(f"no loadout {loadout!r}; there are: {', '.join(s.get('title') or 'one without a name' for s in root.iter('Spec'))}")
         self.alloc = {int(x) for x in spec.attrib.get("nodes", "").split(",") if x.strip()}
         self.attr: dict[int, str] = {}
         for o in spec.iter("AttributeOverride"):
@@ -227,6 +248,67 @@ def connected(g: dict[int, set[int]], start: int, have: set[int]) -> set[int]:
                 seen.add(v)
                 q.append(v)
     return seen
+
+
+RADIUS = {"small": 1000, "medium": 1150, "large": 1300, "very large": 1500}   # what a jewel says; PoB's data.jewelRadii
+SHRINK = 0.84   # PoB's PassiveTreeJewelDistanceMultiplier
+
+
+def positions(tree: dict) -> dict[int, tuple[float, float]]:
+    """Where each passive lies. tree: the whole file, with its groups and orbits. The choices of a passive aren't part of it."""
+    orbits = tree["constants"]
+    radii, angles, at = _vals(orbits["orbitRadii"]), [_vals(a) for a in _vals(orbits["orbitAnglesByOrbit"])], {}
+    for i, n in tree["nodes"].items():
+        if isinstance(n, dict) and n.get("group") and not n.get("isOnlyImage"):
+            group, orbit = tree["groups"][n["group"]], n.get("orbit", 0)
+            angle = angles[orbit][n.get("orbitIndex", 0)]
+            at[i] = group["x"] + math.sin(angle) * radii[orbit], group["y"] - math.cos(angle) * radii[orbit]
+    return at
+
+
+def in_radius(tree: dict, centre: int, radius: str = "small") -> list[int]:
+    """The main-tree passives within a jewel's radius of a socket or a keystone, as PoB counts them. radius: a key of RADIUS."""
+    at, nodes = positions(tree), tree["nodes"]
+    far = (RADIUS[radius.lower()] * SHRINK) ** 2
+    x, y = at[centre]
+    return sorted(i for i, (a, b) in at.items() if i != centre and (a - x) ** 2 + (b - y) ** 2 <= far
+                  and not nodes[i].get("ascendancyName") and nodes[i].get("connections") and kind(nodes[i]) != "class start")
+
+
+def jewel_reach(tree: dict, have: set[int], start: int, radius: str = "small", keystones: bool = False) -> list[dict]:
+    """What a radius jewel reaches in every socket, cheapest first; or, with keystones, what From Nothing reaches around every keystone.
+
+    A row: {"id", "name", "points" (to reach the socket), "notables": [{"id", "name", "taken", "points"}], "small", "small_taken", "all_points"}.
+    points of a notable: from the tree with the socket in it. all_points: socket and every notable together, one after another by the
+    cheapest way, so a cleverer route may cost a little less. Around a keystone each passive costs its own point only, and the socket is up to you."""
+    nodes, rows = tree["nodes"], []
+    have = set(have) | {start}
+    graph = main_graph(nodes, have)
+    joined = connected(graph, start, have)   # what From Nothing gave without a way there leads nowhere
+    new = lambda way: len(set(way) - have)  # noqa: E731
+    for i in graph:
+        if kind(nodes[i]) != ("keystone" if keystones else "jewel socket"):
+            continue
+        near = [j for j in in_radius(tree, i, radius) if j in graph]
+        big = [j for j in near if kind(nodes[j]) == "notable"]
+        way = [] if keystones else cheapest_path(graph, joined, i)
+        if way is None:
+            continue
+        own, notables = joined | set(way), []
+        for j in big:
+            alone = [] if j in own | have else [j] if keystones else cheapest_path(graph, own, j)
+            if alone is not None:
+                notables.append({"id": j, "name": view(nodes[j])["name"], "taken": j in have, "points": new(alone)})
+        if keystones:
+            total = sum(n["points"] for n in notables)
+        else:
+            taken, left = set(own), {n["id"] for n in notables} - have
+            while left := left - taken:
+                taken |= set(min((cheapest_path(graph, taken, j) for j in left), key=len))
+            total = len(taken - have)
+        small = [j for j in near if kind(nodes[j]) == "small"]
+        rows.append({"id": i, "name": view(nodes[i]).get("name"), "points": new(way), "notables": notables, "small": len(small), "small_taken": len(have & set(small)), "all_points": total})
+    return sorted(rows, key=lambda r: (r["points"], -len(r["notables"]), r["id"]))
 
 
 def cheapest_path(g: dict[int, set[int]], have: set[int], target: int) -> list[int] | None:
@@ -368,9 +450,13 @@ def main() -> int:
     p = sub.add_parser("add"); p.add_argument("build"); p.add_argument("name")
     p = sub.add_parser("remove"); p.add_argument("build"); p.add_argument("name")
     p = sub.add_parser("swap"); p.add_argument("build"); p.add_argument("--drop", required=True); p.add_argument("--add", required=True)
+    p = sub.add_parser("reach"); p.add_argument("build"); p.add_argument("--radius", choices=RADIUS); p.add_argument("--keystones", action="store_true"); p.add_argument("--json", action="store_true")
+    for name in ("list", "add", "remove", "swap", "reach"):
+        sub.choices[name].add_argument("--loadout", help="this loadout's tree; the file's last one when left out")
     a = ap.parse_args()
 
-    nodes = load_tree()
+    tree = load_all()
+    nodes = tree["nodes"]
     if a.cmd == "node":
         ids = find(nodes, a.name)
         if not ids:
@@ -383,7 +469,21 @@ def main() -> int:
                     print(f"    as {cls}: {o.get('name')}: " + "; ".join(map(str, _vals(o.get('stats')))))
         return 0
 
-    b = Build(a.build, nodes)
+    b = Build(a.build, nodes, a.loadout)
+    if a.cmd == "reach":
+        size = a.radius or "small"
+        rows = jewel_reach(tree, b.main, b.start, size, a.keystones)
+        if a.json:
+            print(json.dumps(rows, ensure_ascii=False))
+            return 0
+        print(f"{size} radius, from this build's {len(b.main)} passives" + ("; each passive around a keystone costs one point, the socket for the jewel comes on top" if a.keystones else ""))
+        for r in rows:
+            got = [n["name"] for n in r["notables"] if n["taken"]]
+            more = [f"{n['name']} +{n['points']}" for n in r["notables"] if not n["taken"]]
+            print(f"- {r['name']} {r['id']}" + ("" if a.keystones else f", {r['points']} points away" if r["points"] else ", taken") + f": {len(r['notables'])} notables"
+                  + (f", all of them for {r['all_points']} points" if r["notables"] else "") + f", {r['small']} small ({r['small_taken']} taken)"
+                  + (f". Taken: {', '.join(got)}" if got else "") + (f". Not yet: {', '.join(more)}" if more else ""))
+        return 0
     g = main_graph(nodes, b.alloc)
     b.loose = b.main - connected(g, b.start, b.main | {b.start})
     if b.loose:

@@ -175,6 +175,19 @@ class WholeFile(unittest.TestCase):
         self.assertTrue(gone)
         self.assertEqual({s: now[s][0] for s in gone}, {s: was[s][0] for s in gone})
 
+    def test_the_whole_finished_build_shows_from_a_level_on(self):
+        plain, build = self.make(), self.make(show_all_from=3)
+        late = {p["id"]: p["level_interval"][0] for p in plain["passives"] if p["level_interval"][0] > 3}
+        now = {p["id"]: p for p in build["passives"]}
+        self.assertTrue(late)
+        self.assertEqual({now[s]["level_interval"][0] for s in late}, {3})
+        order = [now[s]["additional_text"] for s in now if "Next points" in now[s].get("additional_text", "")]
+        self.assertTrue(any("number 1 of" in x for x in order))
+        self.assertEqual(len({x.split("number ")[1].split(" ")[0] for x in order}), len(order))
+        self.assertEqual({i["level_interval"][0] for i in build["inventory_slots"]}, {max(3, i["level_interval"][0] if i["level_interval"][0] != 40 else 0) for i in plain["inventory_slots"]})
+        with self.assertRaisesRegex(ib.BadPlan, "has not begun"):
+            self.make([(1, "Campaign (lvl 20)", False), (30, "Endgame (lvl 90)", True), (40, "Endgame (lvl 90)", False)], show_all_from=25)
+
     def test_a_first_stage_can_be_gear_only(self):
         build = self.make([(1, "Campaign (lvl 20)", True), (40, "Endgame (lvl 90)", False)])
         plain = self.make([(1, "Endgame (lvl 90)", False)])

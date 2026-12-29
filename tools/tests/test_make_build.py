@@ -32,6 +32,11 @@ class Joining(unittest.TestCase):
         for order in (taken, taken[::-1]):
             self.assertEqual(join(*order)[0], taken)
 
+    def test_a_spell_a_trigger_gem_hides_is_named(self):
+        self.assertEqual(mb.inside({"gems": ["Spellslinger", "Frost Wall", "Rapid Casting I"]}), "Frost Wall")
+        for g in ({"gems": ["Spellslinger", "Frost Wall"], "part": 2}, {"gems": ["Spellslinger"]}, {"gems": ["Frost Wall", "Spellslinger"]}, {"gems": ["Ancestral Warrior Totem", "Boneshatter"]}):
+            self.assertEqual(mb.inside(g), "")
+
     def test_a_choice_is_named_and_an_open_one_is_pointed_out(self):
         self.assertEqual(join("Sun Clan Relic")[2], {22820: 53229})
         *_, chosen, notes = join("Clan Relics")
@@ -48,6 +53,13 @@ class Joining(unittest.TestCase):
         for wanted in ("No Such Passive", 11861, "Bolstering Implants"):  # 11861 is the Oracle's, the last a Gemling's
             with self.assertRaisesRegex(mb.BadPlan, "can take"):
                 join(wanted)
+
+    def test_an_alternate_ascendancy_takes_shared_passives_and_its_own_by_name(self):
+        taken, *_ = join("Umbral Well", "Eternal Life", cls="Witch", ascendancy="Abyssal Lich")
+        self.assertLessEqual({26085, 28431, 23710}, set(taken))
+        with self.assertRaisesRegex(mb.BadPlan, "can take"):
+            join("Necromantic Conduit", cls="Witch", ascendancy="Abyssal Lich")
+        self.assertIn(26085, join("Necromantic Conduit", cls="Witch", ascendancy="Lich")[0])
 
     def test_attributes_by_number_and_by_id(self):
         self.assertEqual(mb.attribute_picks({"str": 1, "dex": [3]}, {1, 2, 3, 4}, "int"), {"str": [1], "dex": [3], "int": [2, 4]})
@@ -78,6 +90,29 @@ class Making(unittest.TestCase):
         self.assertTrue(storm["source"].startswith("Tree:"))
         again, _ = mb.make(mb.plan_of(first), second)
         self.assertEqual(again, rows)
+
+    def test_an_item_s_own_jewels_a_granted_skill_and_a_catalyst(self):
+        ruby = {"base": "Ruby", "mods": ["10% increased Fire Damage"]}
+        plan = {"class": "Druid", "ascendancy": "Shaman", "loadouts": [
+            {"name": "Maps (lvl 90)", "passives": [], "skills": [{"gems": ["Volcanic Fissure"], "level": 15}],
+             "items": {"Weapon 1": {"unique": "Oro's Sacrifice", "jewels": [ruby]}, "Body Armour": {"unique": "Tabula Rasa", "jewels": [ruby, None, ruby]},
+                       "Amulet": {"base": "Gold Amulet", "mods": ["Grants Skill: Sigil of Power", "+100 to maximum Life"], "catalyst": "Flesh"}}},
+            {"name": "Late (lvl 95)", "like": "Maps (lvl 90)", "items": {"Body Armour": {"base": "Vile Robe"}, "Amulet": {"base": "Gold Amulet", "mods": ["+100 to maximum Life"]}}}]}
+        file = self.dir / "jewels.xml"
+        _, notes = mb.make(plan, file)
+        with Pob() as pob:
+            pob.load(file)
+            pob.loadout("Maps (lvl 90)")
+            slots = {i["slot"] for i in pob.view()["items"] if "Jewel" in i["slot"]}
+            groups = {g["gems"][0]["name"]: g["gems"][0]["level"] for g in pob.view()["groups"] if g["gems"]}
+            amulet = pob.describe()["items"]["Amulet"]
+        self.assertEqual(slots, {"Weapon 1 Jewel Socket 1", "Body Armour Jewel Socket 1", "Body Armour Jewel Socket 3"})
+        self.assertGreater(groups["Sigil of Power"], 1)
+        self.assertIn("{tags:resource,life}+100 to maximum Life", amulet)
+        said = "\n".join(notes)
+        self.assertIn("names no level", said)
+        self.assertIn("Body Armour: 4 of its 6 jewel sockets hold no jewel", said)
+        self.assertEqual({i.split(" Jewel")[0] for i in mb.full(plan)["loadouts"][1]["items"] if "Jewel" in i}, {"Weapon 1"})
 
     def test_a_build_made_in_pob_comes_back_with_the_same_numbers(self):
         source = HERE / "made-up-build.xml"

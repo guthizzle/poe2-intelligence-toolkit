@@ -28,13 +28,13 @@ class Rerun(unittest.TestCase):
         for f in (self.examples / "a.xml", self.mine / "Witch" / "b.xml", self.mine / "archive" / "old.xml"):
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(f.name, encoding="utf-8")
-        self.now = {}
+        self.now, self.skills = {}, {"Rend": {"dps": 50.0, "count": 1}, "Comet": {"dps": 9.0, "count": 1}}
 
     def run_it(self, *argv: str) -> tuple[int, str]:
-        def measure(path):
+        def measure(path, version=None):
             if self.now.get(path.name) == "broken":
                 raise rb.PobError("not a Path of Building file")
-            return {"Endgame": {"pob": "abc", "numbers": {**BASE, **self.now.get(path.name, {})}}}
+            return {"Endgame": {"pob": "abc", "numbers": {**BASE, **self.now.get(path.name, {})}, "skills": self.skills}}
         said = io.StringIO()
         with mock.patch.object(rb, "measure", measure), mock.patch.object(rb, "EXAMPLES", self.examples), contextlib.redirect_stdout(said), \
                 mock.patch.object(sys, "argv", ["rerun_builds.py", "--mine", str(self.mine), *argv]):
@@ -56,6 +56,20 @@ class Rerun(unittest.TestCase):
         self.assertIn("Examples: 1 loadouts. 1 within 1%", out)
         self.assertIn("MOVED: Witch/b.xml, Endgame", out)
         self.assertIn("dps 100 to 97 (-3.0%); cold_res 75 to 73", out)
+
+    def test_the_skill_that_moved_is_named_also_when_the_total_hides_it(self):
+        self.run_it("--save")
+        self.skills = {"Rend": {"dps": 100.0, "count": 2}, "Shards": {"dps": 9.0, "count": 1}}
+        code, out = self.run_it()
+        self.assertEqual(code, 1)
+        for said in ("Rend 50 to 100 (+100.0%)", "Rend is counted 2 times, not 1", "Comet is no longer counted", "Shards is counted now"):
+            self.assertIn(said, out)
+
+    def test_an_older_pob_takes_the_place_of_the_kept_numbers(self):
+        old, new = {"Rend": {"dps": 50.0, "count": 1}}, {"Rend": {"dps": 100.0, "count": 1}}
+        with mock.patch.object(rb, "measure", lambda path, version=None: {"Endgame": {"pob": "old" if version else "new", "numbers": BASE, "skills": old if version else new}}):
+            _, changes, _ = rb.rerun(self.examples, self.examples / "numbers.jsonl", [self.examples / "a.xml"], Path("older"))
+        self.assertEqual([(c["pob"], c["what"]) for c in changes], [(["old", "new"], ["Rend 50 to 100 (+100.0%)"])])
 
     def test_a_file_saved_again_is_told_apart(self):
         self.run_it("--save")

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import html
-import math
 import re
 import shutil
 import subprocess
@@ -40,8 +39,7 @@ await p.goto(u); await p.screenshot({path: o}); await b.close(); })().catch(e =>
 def places() -> tuple[dict[int, dict], dict[int, set[int]], dict[int, tuple[float, float]]]:
     """The passives of the main tree, what they are linked to and where they lie."""
     tree = lua_table.loads(tp.TREE.read_text(encoding="utf-8"))
-    nodes, groups, orbits = tree["nodes"], tree["groups"], tree["constants"]
-    radii, angles = tp._vals(orbits["orbitRadii"]), [tp._vals(a) for a in tp._vals(orbits["orbitAnglesByOrbit"])]
+    nodes = tree["nodes"]
     # The choices of a multiple choice passive lie about as dots without a link: they aren't part of the tree.
     linked = {i: {c["id"] for c in tp._vals(n.get("connections"))} for i, n in nodes.items() if isinstance(n, dict) and not n.get("ascendancyName") and not n.get("isOnlyImage") and n.get("group")}
     near: dict[int, set[int]] = {}
@@ -49,11 +47,7 @@ def places() -> tuple[dict[int, dict], dict[int, set[int]], dict[int, tuple[floa
         for j in others & linked.keys():
             near.setdefault(i, set()).add(j)
             near.setdefault(j, set()).add(i)
-    at = {}
-    for i in near:
-        n, orbit = nodes[i], nodes[i].get("orbit", 0)
-        group, angle = groups[n["group"]], angles[orbit][n.get("orbitIndex", 0)]
-        at[i] = group["x"] + math.sin(angle) * radii[orbit], group["y"] - math.cos(angle) * radii[orbit]
+    at = {i: xy for i, xy in tp.positions(tree).items() if i in near}
     return nodes, near, at
 
 

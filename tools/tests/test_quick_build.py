@@ -108,6 +108,14 @@ class Parts(unittest.TestCase):
         try_out.change_gem(x, "-Heft")
         self.assertEqual(x["skills"][1]["gems"], ["Cyclone", "Brutality III"])
 
+    def test_a_main_skill_an_item_gives_takes_supports_and_keeps_its_ring(self):
+        groups = [{"gems": ["Spark"], "from": "Ring 2"}, {"gems": ["Spark"]}, {"gems": ["Spark"], "from": "Helmet"}, {"gems": ["Comet"]}]
+        self.assertEqual(qb.twins_of(groups, "Spark"), [1, 2])
+        x = {"name": NAME, "items": {"Ring 1": "a", "Ring 2": "b"}, "skills": groups}
+        with mock.patch.object(qb.gear_search, "copy_slot", return_value="Ring 2"):
+            qb.one_ring(x, set())
+        self.assertEqual(x["items"], {"Ring 1": "a", "Ring 2": "b"})
+
     def test_a_strong_buff_that_lacks_only_spirit_is_said(self):
         work = SimpleNamespace(geared=False, plan={"loadouts": [{"skills": [{"gems": ["Comet"]}]}]}, now={"power": 1.0, "spirit_unreserved": 10}, fits_weapon=lambda n: True,
                                score=lambda m: m["power"], power=lambda m: m["power"], measure=lambda plans: [{"power": 1.2, "spirit_unreserved": -30} for _ in plans])

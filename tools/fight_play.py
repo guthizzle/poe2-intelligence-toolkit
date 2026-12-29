@@ -60,7 +60,7 @@ class Blow:
 class Trigger:
     """A skill that others set off."""
     name: str
-    event: str                        # use, hit, crit, poison, ignite, hit bleeding
+    event: str                        # use, hit, crit, poison, ignite, hit bleeding, energy
     by: frozenset[str]                # names of the blows that can
     chance: float
     cooldown: float
@@ -73,6 +73,9 @@ class Trigger:
     balls_aggravated: int = 0
     most: int = 0                     # balls that can lie there at once
     lands: float = 1.0                # share of the balls that hit
+    gains: dict[str, tuple[float, float]] = field(default_factory=dict)   # event "energy": what one use of each skill you press gives, and its uses a second
+    cost: float = 0.0                 # Energy one trigger spends
+    most_energy: float = 0.0          # Energy it can hold
 
 
 @dataclass(slots=True)
@@ -176,6 +179,7 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
     woken, up, again = [[-math.inf] * len(echoes) for _ in range(3)]   # until when the next use echoes, until when what it needs is up, when it can again
     lying = [0] * len(blows)
     balls = [0] * len(triggers)
+    energy, asked = [0.0] * len(triggers), [False] * len(triggers)   # held, and whether one already waits for the cooldown
     queue: list[tuple] = []
     n = total = now = 0.0
     n = 0
@@ -220,21 +224,41 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
                                 stacks["necrotic"].add([r[0] * c.size, now + c.seconds, False, now])
         return False
 
+    def spend_use(i: int, t: float) -> bool:
+        """Take a use of this trigger, when one is at hand."""
+        x, have = triggers[i], ready[i]
+        if x.cooldown <= 0:
+            return True
+        if have[0] < x.stored:
+            back_now = min(x.stored - have[0], int((t - have[1]) / x.cooldown + 1e-9))
+            have[0] += back_now
+            have[1] += back_now * x.cooldown
+        if have[0] <= 0:
+            return False
+        if have[0] == x.stored:
+            have[1] = t
+        have[0] -= 1
+        return True
+
+    def feed(i: int, t: float, gain: float) -> None:
+        """Energy comes in, and whatever it pays for goes off as soon as the cooldown lets it."""
+        x, b = triggers[i], blows[triggers[i].blow]
+        energy[i] = min(x.most_energy, energy[i] + gain)
+        while energy[i] >= x.cost - 1e-9:
+            if not spend_use(i, t):
+                if not asked[i]:
+                    asked[i] = True
+                    push(ready[i][1] + x.cooldown, "again", i)
+                return
+            energy[i] -= x.cost
+            uses[x.name] += 1
+            for k in range(_count(x.hits * b.lands, rng)):
+                push(t + x.delay + b.delay + k * b.again, "hit", x.blow)
+
     def set_off(event: str, name: str, t: float) -> None:
         for i, x in enumerate(triggers):
-            if x.event != event or name not in x.by or (x.chance < 1 and rng.random() >= x.chance):
+            if x.event != event or name not in x.by or (x.chance < 1 and rng.random() >= x.chance) or not spend_use(i, t):
                 continue
-            have = ready[i]
-            if x.cooldown > 0 and have[0] < x.stored:
-                back_now = min(x.stored - have[0], int((t - have[1]) / x.cooldown + 1e-9))
-                have[0] += back_now
-                have[1] += back_now * x.cooldown
-            if x.cooldown > 0:
-                if have[0] <= 0:
-                    continue
-                if have[0] == x.stored:
-                    have[1] = t
-                have[0] -= 1
             uses[x.name] += 1
             if x.share:
                 fly = x.balls + (x.balls_aggravated if bleed and any(r[2] for r in bleed.rows) else 0)
@@ -303,6 +327,9 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
         elif what == "press":
             lasts, skill = data
             copies = copies_of(skill, t) if echoes else ()
+            for j, x in enumerate(triggers):
+                if skill in x.gains:
+                    push(t + lasts, "feed", j, x.gains[skill][0] * max(1, int(x.gains[skill][1] * lasts + 0.25)))
             for j, b in enumerate(blows):
                 if b.skill != skill:
                     continue
@@ -316,6 +343,11 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
                             for e in copies:
                                 push(t + lasts * (k + 1) / many + b.delay + m * b.again, "hit", j, e)
                 set_off("use", b.name, t)
+        elif what == "feed":
+            feed(i, t, data)
+        elif what == "again":
+            asked[i] = False
+            feed(i, t, 0.0)
         elif what == "lay":
             if lying[i] < blows[i].most:
                 lying[i] += 1

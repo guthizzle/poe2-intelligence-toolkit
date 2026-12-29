@@ -22,7 +22,7 @@ Usage:
       [--respec "65=Blackflame Covenant,12345"] [--respec-share 0.5] [--json]
 
   --respec   a small respec you planned: a level, and each passive given back there by id or name ("65" alone: any). It counts for the
-             step whose two stages' levels it lies between. ingame_build.py takes the same words.
+             step whose two stages' levels it lies between. ingame_build.py and `tree_weights.py stages` take the same words.
 
 Exit code 1 if any step breaks the rule. Ascendancy nodes are included
 (ascendancy points are never refunded in practice either). Stdlib only;
@@ -54,6 +54,33 @@ def planned(words: list[str]) -> dict[int, list[str] | None]:
             raise BadRespec(f"--respec {w!r}: say LEVEL, or LEVEL=passive,passive, once a level")
         out[int(level)] = names if named else None
     return out
+
+
+def ids_of(names: list[str], nodes: dict) -> set[int]:
+    """The passives a respec names, by id or name, out of the whole tree. A name several passives have is refused: give the ids."""
+    out = set()
+    for word in map(str, names):
+        found = {int(word)} & set(nodes) if word.isdigit() else {i for i, n in nodes.items() if isinstance(n, dict) and (n.get("name") or "").lower() == word.lower()}
+        if len(found) != 1:
+            raise BadRespec(f"no passive is called {word!r}" if not found else f"{len(found)} passives are called {word!r}: give the id, one of {', '.join(map(str, sorted(found)[:8]))}")
+        out |= found
+    return out
+
+
+def given_back(levels: list[int | None], respecs: dict[int, list[str] | None], nodes: dict) -> tuple[dict[int, set[int]], set[int]]:
+    """({place of a stage: passives given back as it begins}, places that begin with any tree) for stages of these levels, first to last.
+
+    A respec counts for the first stage of its level or above."""
+    back, anew = {}, set()
+    for at, names in sorted(respecs.items()):
+        n = next((n for n, level in enumerate(levels) if level and level >= at), 0)
+        if not n:
+            raise BadRespec(f"--respec {at}: no stage with a level under {at} comes before one of {at} or more")
+        if names is None:
+            anew.add(n)
+        else:
+            back[n] = back.get(n, set()) | ids_of(names, nodes)
+    return back, anew
 
 
 def not_planned(back: set, names: list[str] | None, nodes: dict) -> set:
