@@ -20,7 +20,7 @@ The game's tables and the saved records are two SQLite files, and SQLite can't e
   the game's tables change. Real `REFERENCES` point at them and every connection has them enforced. An id that leaves the game stays with `gone` = 1, so saved rows keep their key.
 - `base_id` stands on listings, crafts, sales, items for sale, owned gear and crafting rolls. Each line of a listing or a sale is a row (`listing_mod`, `own_sale_mod`) with its number, tier, kind and modifier.
 - `tools/item_links.py` finds the ids. A modifier is linked only when that base can have it, and the row says by which way: its pool, a bone, an essence, a rune, the Genesis Tree, corruption.
-- What can't be linked keeps its words, and `unmatched` says why. Nothing is put on a near match. Lines of uniques, and of implicits, runes and anointments without a modifier row, have no id.
+- What can't be linked keeps its words, and `unmatched_word` says why. Nothing is put on a near match. Lines of uniques, runes and anointments have no id, as the game's tables have no modifier for them.
 - `base` stays beside `base_id`: it is what the site said, and the proof for the id.
 - Tools on top do one job each: `asking_prices.py` looks prices up, `market_report.py` compares. Only they know about searches that read just the cheapest.
 

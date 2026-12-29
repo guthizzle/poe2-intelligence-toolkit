@@ -401,6 +401,10 @@ def main() -> int:
             if rel not in tool_rows:
                 err(f, "tool not listed in tools/INDEX.md")
 
+    import table_model
+    for problem in table_model.problems():
+        err(ROOT / "schema", f"{problem} (python tools/table_model.py, decision 0052)")
+
     for warning in warnings:
         print(f"warning: {warning}")
     if problems:

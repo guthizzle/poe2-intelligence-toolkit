@@ -192,7 +192,7 @@ def _item_lines(table: str, name: str | None, lines: list[str], unique: bool = F
     """The rows beside an item: each of its lines with its modifier's id, and what couldn't be matched."""
     base, named, why = _links().base(name or None)
     found = _links().lines(base, tuple(lines), unique or bool(named))
-    return {table: [x[:-1] for x in found], "unmatched": _unknown_base(table.removesuffix("_mod") if table != "listing_mod" else "listing_seen", name, why)
+    return {table: [x[:-1] for x in found], "unmatched_word": _unknown_base(table.removesuffix("_mod") if table != "listing_mod" else "listing_seen", name, why)
             + [(table, "modifier_id", x.text, x.unlinked) for x in found if x.unlinked]}
 
 
@@ -201,7 +201,7 @@ def _unknown_base(table: str, name: str | None, why: str | None) -> list[tuple]:
 
 
 def _only_base(table: str) -> Callable[[dict, str], dict[str, list]]:
-    return lambda row, save: {"unmatched": _unknown_base(table, row.get("base"), _links().base(row.get("base") or None)[2])}
+    return lambda row, save: {"unmatched_word": _unknown_base(table, row.get("base"), _links().base(row.get("base") or None)[2])}
 
 
 def _sold_lines(row: dict, save: str) -> dict[str, list]:
@@ -652,7 +652,7 @@ def _match_again(con: sqlite3.Connection) -> None:
 
 
 def _rematch(con: sqlite3.Connection, kind: Kind) -> None:
-    beside = ("listing_mod", "own_sale_mod", "unmatched")
+    beside = ("listing_mod", "own_sale_mod", "unmatched_word")
     for save, line, record in con.execute(f'select save, line, record from "{kind.table}"').fetchall():
         row = json.loads(record)
         if "_error" in row:
@@ -735,8 +735,8 @@ def _same(row: dict) -> str:
 
 def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
     beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line"),
-              "runs": ("run_step", "run_number"), "craft-runs": (*CRAFT_PARTS.values(), "unmatched"), "owned": ("owned_roll", "unmatched"), "my-items": ("my_item_roll", "unmatched"), "top-gear": ("worn_item", "worn_roll", "worn_count"),
-              "listings": ("listing_mod", "unmatched"), "own-sales": ("own_sale_mod", "unmatched"), "rolls": ("unmatched",), "own-listings": ("unmatched",),
+              "runs": ("run_step", "run_number"), "craft-runs": (*CRAFT_PARTS.values(), "unmatched_word"), "owned": ("owned_roll", "unmatched_word"), "my-items": ("my_item_roll", "unmatched_word"), "top-gear": ("worn_item", "worn_roll", "worn_count"),
+              "listings": ("listing_mod", "unmatched_word"), "own-sales": ("own_sale_mod", "unmatched_word"), "rolls": ("unmatched_word",), "own-listings": ("unmatched_word",),
               "blind-picks": ("blind_version", "blind_number", "blind_fault"), "builds": BUILD_PARTS, "owner-tests": ("owner_line",), "owner-questions": ("owner_line",), "app-menu": ("app_menu_line",),
               "owner-settings": (), "account-says": (), "build-receipts": ("build_measure", "build_finding")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
     for table in (kind.table, *beside):

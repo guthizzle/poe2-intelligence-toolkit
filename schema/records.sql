@@ -35,7 +35,7 @@ CREATE TABLE "matched_with" (
 );
 
 -- Words that should name something of the game and couldn't be matched, and why. The row they stand in is kept, with an empty key. Nothing is put on a near match.
-CREATE TABLE "unmatched" (
+CREATE TABLE "unmatched_word" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
   "table_name" TEXT NOT NULL,
@@ -43,8 +43,8 @@ CREATE TABLE "unmatched" (
   "text" TEXT NOT NULL,
   "why" TEXT NOT NULL
 );
-CREATE INDEX "unmatched_save" ON "unmatched" ("save", "line");
-CREATE INDEX "unmatched_table" ON "unmatched" ("table_name", "column_name", "why");
+CREATE INDEX "unmatched_word_save" ON "unmatched_word" ("save", "line");
+CREATE INDEX "unmatched_word_table" ON "unmatched_word" ("table_name", "column_name", "why");
 
 -- Saved rows that were changed or vanished after they were read in. A row that vanished stays in its table.
 CREATE TABLE "lost" (
@@ -189,7 +189,7 @@ CREATE INDEX "listing_seen_base" ON "listing_seen" ("base" COLLATE NOCASE) WHERE
 -- Each line of a look at a listing, with the modifier of the game behind it.
 -- kind: own, fractured, desecrated, crafted, implicit, enchant or rune. side and tier are the trade site's (tier 1 is the best). stat: the words with # for numbers, value and
 -- value_2 its numbers. came_from: how this base can have it (tools/item_links.py, WAYS). in_range 0: the number is above what the tier gives, raised by a catalyst or sanctifying.
--- Lines of one modifier share its id. No modifier_id: a rune's or an unknown line; `unmatched` says why for the second.
+-- Lines of one modifier share its id. No modifier_id: a rune's or an unknown line; `unmatched_word` says why for the second.
 CREATE TABLE "listing_mod" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
@@ -575,7 +575,7 @@ CREATE INDEX "own_sale_base_id" ON "own_sale" ("base_id", "sold_at");
 -- Each line of an item the owner sold, as listing_mod has them for listings.
 -- kind: own, fractured, desecrated, crafted, implicit, enchant or rune. side and tier are the trade site's (tier 1 is the best). stat: the words with # for numbers, value and
 -- value_2 its numbers. came_from: how this base can have it (tools/item_links.py, WAYS). in_range 0: the number is above what the tier gives, raised by a catalyst or sanctifying.
--- Lines of one modifier share its id. No modifier_id: a rune's or an unknown line; `unmatched` says why for the second.
+-- Lines of one modifier share its id. No modifier_id: a rune's or an unknown line; `unmatched_word` says why for the second.
 CREATE TABLE "own_sale_mod" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,

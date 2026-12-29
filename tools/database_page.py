@@ -132,14 +132,20 @@ class Table:
         keys = [r[1] for r in info if r[5]]
         self.key = next((c for c in (keys if len(keys) == 1 else []) + ["id"] if c in own and c not in ASIDE and None not in self.raw[c]
                          and len(set(self.raw[c])) == self.rows), None)
-        self.parents = {r[3]: (KEYS_OF.get(r[2], r[2]), r[4]) for r in con.execute(f'pragma {base}.foreign_key_list("{name}")')}
+        self.parents = {r[3]: (KEYS_OF.get(r[2], r[2]), r[4]) for r in con.execute(f'pragma {base}.foreign_key_list("{name}")') if r[3] in own}
         self.saved = [c for c in ("record", "save", "line") if c in own]
+        if base == "game" and con.execute("select 1 from game.source_row where table_name = ? limit 1", (name,)).fetchone():
+            self.saved = ["record"]
 
     def whole(self, con: sqlite3.Connection) -> list:
         """Each row as it was saved, in this table's order, with the file and line it stands in."""
         if "record" not in self.saved:
             return []
-        at = {r[0]: r[1:] for r in con.execute(f'select rowid, {", ".join(self.saved)} from {self.base}."{self.name}"')}
+        if self.base == "game":
+            at = {n: (r,) for n, r in con.execute('select "row", record from game.source_row where table_name = ?', (self.name,))}
+        else:
+            at = {r[0]: r[1:] for r in con.execute(f'select rowid, {", ".join(self.saved)} from records."{self.name}"')}
+        at = {i: at.get(i, (None,)) for i in self.rowids}
         return [json.loads(at[i][0]) if at[i][0] and len(at[i]) == 1 else [json.loads(at[i][0] or "null"), *at[i][1:]] if at[i][0] else None for i in self.rowids]
 
 

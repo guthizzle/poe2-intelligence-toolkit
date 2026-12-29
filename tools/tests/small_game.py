@@ -13,8 +13,8 @@ import db  # noqa: E402
 import records  # noqa: E402
 
 BASES = [  # id, name, class, pool, release state
-    ("B/stick", "Oak Stick", "Bows", "sticks", "released"), ("B/ring", "Tin Ring", "Rings", "rings", "released"),
-    ("B/twin1", "Twin Belt", "Belts", "belts", "released"), ("B/twin2", "Twin Belt", "Belts", "belts", "released"), ("B/old", "Old Ring", "Rings", "rings", "legacy")]
+    ("B/stick", "Oak Stick", "Bow", "sticks", "released"), ("B/ring", "Tin Ring", "Ring", "rings", "released"),
+    ("B/twin1", "Twin Belt", "Belt", "belts", "released"), ("B/twin2", "Twin Belt", "Belt", "belts", "released"), ("B/old", "Old Ring", "Ring", "rings", "legacy")]
 MODIFIERS = [  # id, domain, kind, family, level, text, {pool: tier}
     ("Life2", "item", "prefix", "Life", 1, "+(10-19) to maximum Life", {"sticks": 2, "rings": 2}), ("Life1", "item", "prefix", "Life", 60, "+(20-29) to maximum Life", {"sticks": 1, "rings": 1}),
     ("Speed1", "item", "suffix", "Speed", 1, "(10-20)% increased Attack Speed", {"sticks": 1}), ("Mana1", "item", "prefix", "Mana", 1, "+(5-9) to maximum Mana", {"rings": 1}),
@@ -29,13 +29,15 @@ def game() -> sqlite3.Connection:
     put = lambda table, **row: con.execute(f'insert into "{table}" ({", ".join(row)}) values ({", ".join("?" * len(row))})', list(row.values()))   # noqa: E731
     put("built_from", file="data/item-mods/made-up", size=1, changed=1)
     for i, name, kind, pool, state in BASES:
-        put("item_base", **{"id": i, "name": name, '"class"': kind, "domain": "item", "pool": pool, "class_name": kind, "release_state": state, "obtainable": "yes"})
+        put("item_base", **{"id": i, "name": name, '"class"': kind, "domain": "item", "pool": pool, "release_state": state, "obtainable": "yes"})
     for i, domain, kind, family, level, text, pools in MODIFIERS:
         put("modifier", id=i, domain=domain, kind=kind, family=family, item_level=level, text=text, obtainable="yes")
         for pool, tier in pools.items():
             put("pool_modifier", modifier_id=i, pool=pool, tier=tier, weight=100)
-    put("essence", name="Essence of Spite", target="Ring", classes="Rings", modifier_id="Spite1")
-    put("base_line", base_id="B/ring", n=1, kind="implicit", text="+(1-3) to Tin")
+    put("essence", name="Essence of Spite", target="Ring", modifier_id="Spite1", id=1)
+    put("essence_class", **{"essence_id": 1, '"class"': "Ring"})
+    put("modifier", id="Tin1", domain="item", kind="implicit", text="+(1-3) to Tin", obtainable="yes")
+    put("base_line", base_id="B/ring", n=1, kind="implicit", modifier_id="Tin1", text="+(1-3) to Tin")
     put("socketable", name="Rune", type="Rune", target="Bow", grants="+5 to Sharpness", obtainable="yes")
     return con
 

@@ -58,7 +58,7 @@ class Words(unittest.TestCase):
         for line, base, way in (("D:4% increased Bone Size {S1}", "B/stick", "desecrated"), ("C:3% increased Spite", "B/ring", "essence"), ("E:+1 to Level of all Sticks", "B/stick", "corrupted"),
                                 ("I:+2 to Tin", "B/ring", "base"), ("R:+5 to Sharpness", "B/stick", "rune")):
             found = self.one(line, base)
-            self.assertEqual((found.came_from, found.unlinked), (way, None), line)
+            self.assertEqual((found.came_from, found.unlinked, found.modifier_id is None), (way, None, way == "rune"), line)
         self.assertIsNone(self.one("3% increased Spite").modifier_id)              # the essence isn't for sticks
         self.assertIsNone(self.one("+1 to Level of all Sticks").modifier_id)       # only corrupting gives it, and this isn't a corrupted line
 
@@ -76,7 +76,7 @@ class Keys(Folder):
         con = records.connect("listings")
         self.assertEqual(con.execute("select listing_id, base_id, price_amount, price_unit from listing_seen order by 1").fetchall(), [("a", "B/stick", 3, "divine"), ("b", None, 1, "divine")])
         self.assertEqual(con.execute("select line, n, tier, value, modifier_id from listing_mod order by 1, 2").fetchall(), [(1, 1, 2, 15, "Life2"), (1, 2, 1, 9, None), (2, 1, 2, 15, None)])
-        self.assertEqual(sorted(con.execute("select line, column_name, text, why from unmatched")),
+        self.assertEqual(sorted(con.execute("select line, column_name, text, why from unmatched_word")),
                          [(1, "modifier_id", "9% increased Nonsense", "no such line in the game's tables"), (2, "base_id", "Lost Stick", "no such base in the game's tables"),
                           (2, "modifier_id", "+15 to maximum Life", "the base isn't known")])
         self.assertEqual(con.execute("pragma foreign_key_check").fetchall(), [])
@@ -94,7 +94,7 @@ class Keys(Folder):
         self.assertEqual(read(), [("B/stick", "Life2"), ("B/new", "Life2")])
         con = records.connect("listings")
         self.assertEqual(con.execute("select gone from known_base where id = 'B/old'").fetchall(), [(1,)])
-        self.assertEqual(con.execute("select count(*) from unmatched").fetchone(), (0,))
+        self.assertEqual(con.execute("select count(*) from unmatched_word").fetchone(), (0,))
         self.assertEqual(records.lost(), [])
 
     def test_two_that_start_at_once_make_one_database(self):

@@ -13,11 +13,11 @@ from typing import NamedTuple
 
 import mods
 
-RULES = 2   # raise it with every change to how words are matched: each copy then matches its saved rows again
+RULES = 3   # raise it with every change to how words are matched: each copy then matches its saved rows again
 KINDS = {"": "own", "F": "fractured", "D": "desecrated", "C": "crafted", "I": "implicit", "E": "enchant", "R": "rune"}   # the mark of a saved line -> what it is
 UNLOCKED = {"berserking", "marksman", "soul", "decay", "chronomancy"}   # what a socketed rune's "Can roll ... modifiers" allows
 BREACH = {"genesis_tree_caster", "genesis_tree_minion", "breach_desecration"}   # only what the Genesis Tree gives birth to: rings, amulets and belts
-BORN = {"Rings", "Amulets", "Belts"}
+BORN = {"Ring", "Amulet", "Belt"}
 WAYS = {"pool": "an ordinary modifier of this base", "desecrated": "from a bone, on this base", "blood": "from a bloodvial, on this base", "essence": "an essence or alloy gives it",
         "unlocked": "a rune lets items roll it", "breach": "from the Genesis Tree", "corrupted": "from corrupting this base", "base": "the base's own line", "rune": "a rune, core or idol gives it",
         "anointed": "a passive the amulet allocates"}
@@ -76,29 +76,28 @@ class Links:
     def __init__(self, con: sqlite3.Connection):
         self.by_name: dict[str, list[tuple]] = defaultdict(list)
         self.bases = {}
-        for row in con.execute("select id, name, class_name, pool, release_state from item_base"):
+        for row in con.execute("select id, name, class, pool, release_state from item_base"):
             self.bases[row[0]] = row
             self.by_name[row[1].lower()].append(row)
         self.longest = sorted(self.by_name, key=len, reverse=True)
-        self.unplaced = {i for i, in con.execute("select modifier_id from modifier_label where kind = 'essence' and modifier_id not in (select modifier_id from essence)")}   # an essence's, with no word on which items
+        self.unplaced = {i for i, in con.execute("select modifier_id from modifier_label where kind = 'essence' and modifier_id not in (select modifier_id from essence where modifier_id is not null)")}   # an essence's, with no word on which items
         labels, self.pools = defaultdict(set), defaultdict(dict)
         for i, label in con.execute("select modifier_id, label from modifier_label where kind = 'rolls_on'"):
             labels[i].add(label)
         for i, pool, tier in con.execute("select modifier_id, pool, tier from pool_modifier"):
             self.pools[pool][i] = tier
         self.given: dict[str, set[str]] = defaultdict(set)
-        for i, classes in con.execute("select modifier_id, classes from essence"):
-            self.given[i] |= {c.strip() for c in classes.split(",")}
+        for i, kind in con.execute("select e.modifier_id, c.class from essence e join essence_class c on c.essence_id = e.id where e.modifier_id is not null"):
+            self.given[i].add(kind)
         self.with_line: dict[str, list[Mod]] = defaultdict(list)
-        for i, domain, kind, text in con.execute("select id, domain, kind, text from modifier"):
+        for i, domain, kind, text in con.execute("select id, domain, kind, text from modifier where kind != 'implicit'"):
             m = Mod(i, domain, kind, tuple(_part(x) for x in text.replace(" (Local)", "").split("\n")), frozenset(labels[i]))
             for s in {p.shape for p in m.parts}:
                 self.with_line[s].append(m)
         self.passives = {n.lower() for n, in con.execute("select name from passive")}
-        known = {m.id for ms in self.with_line.values() for m in ms}
-        self.implicits: dict[str, dict[str, str | None]] = defaultdict(dict)   # base -> its own lines -> the modifier behind each, where the table has it
+        self.implicits: dict[str, dict[str, str | None]] = defaultdict(dict)   # base -> its own lines -> the modifier behind each
         for i, m, text in con.execute("select base_id, modifier_id, text from base_line where kind = 'implicit'"):
-            self.implicits[i] |= {mods.shape(x).rstrip("s"): m if m in known else None for x in text.replace(" (Local)", "").split("\n")}   # "Has 1 Charm Slot", "Has 2 Charm Slots"
+            self.implicits[i] |= {mods.shape(x).rstrip("s"): m for x in text.replace(" (Local)", "").split("\n")}   # "Has 1 Charm Slot", "Has 2 Charm Slots"
         self.runes = {mods.shape(x) for grants, bonded in con.execute("select grants, bonded from socketable") for t in (grants, bonded and f"Bonded: {bonded}", bonded) if t for x in t.split(" / ")}
 
     # ------------------------------------------------------------ the base

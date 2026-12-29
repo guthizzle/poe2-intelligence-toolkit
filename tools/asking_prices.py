@@ -94,7 +94,7 @@ def newest_looks(con: sqlite3.Connection, where: str, args: list) -> list[dict]:
     found = con.execute(f"""
         with fits as (select s.*, row_number() over (partition by listing_id order by time desc, save desc, line desc) as nth from listing_seen s
                       where {where} and s.league = ? and s.base is not null and s.unique_name is null
-                        and not exists (select 1 from unmatched u where u.save = s.save and u.line = s.line and u.why = 'a unique''s own line'))
+                        and not exists (select 1 from unmatched_word u where u.save = s.save and u.line = s.line and u.why = 'a unique''s own line'))
         select f.save, f.line, f.listing_id, f.base, f.item_level, f.stats, f.search, l.state, coalesce(l.time, f.time), coalesce(l.price_amount, f.price_amount), coalesce(l.price_unit, f.price_unit)
         from fits f left join listing_seen l on l.rowid = (select rowid from listing_seen where listing_id = f.listing_id order by time desc, save desc, line desc limit 1)
         where nth = 1 and not exists (select 1 from own_sale where item_id = f.listing_id) and not exists (select 1 from own_mark where listing_id = f.listing_id)
