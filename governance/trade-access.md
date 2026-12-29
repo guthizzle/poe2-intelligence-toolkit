@@ -93,6 +93,7 @@ searches, scrolls, clicks or refreshes, so it uses none of the site's limits and
 - The owner's own sales are saved when they open their sales page: every kind of item, without buyers, in `sales/history.browsed.jsonl`.
   Item and time together make a sale, so one that a visit read too counts once in `sold.py`.
 - Currency exchange offers aren't saved: the official feed covers those.
+- The refresh button of the companion app shows the owner new rows at once, read from this folder (`projects/app/README.md`, "What Firefox saved"). It only reads.
 - With the toolkit's program missing or failing, the button shows "!" and listings wait in Firefox until it works again.
 
 Set it up (Windows or Linux, once):

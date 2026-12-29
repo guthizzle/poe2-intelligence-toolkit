@@ -44,7 +44,7 @@ const text = path => inLine(() => again(async () => { const got = new TextDecode
 const coming = new Map(), seen = new Map(); // seen: when each file was last read well
 /* A file as it is now. The copy on this device is used only when the service says that the file hasn't changed, or when it was kept under the same `mark`, for a
    file whose index says which version it is. For something on the screen at once, that may be old for a moment: watch. */
-function read(path, fresh, mark, who = "shell") { if (coming.has(path)) { const c = coming.get(path); c.who.add(who); return c.p; } if (cache.has(path) && !fresh) return Promise.resolve(cache.get(path));
+function raw(path, fresh, mark, who = "shell") { if (coming.has(path)) { const c = coming.get(path); c.who.add(who); return c.p; } if (cache.has(path) && !fresh) return Promise.resolve(cache.get(path));
   const asks = new Set([who]), asked = performance.now();
   const p = (async () => { const kept = await copyOf(path); if (kept && mark != null && kept.mark === mark) { cache.set(path, kept.data); return kept.data; }
     let began; try { return await inLine(() => { began = performance.now(); return again(async () => {
@@ -56,11 +56,13 @@ function read(path, fresh, mark, who = "shell") { if (coming.has(path)) { const 
       cache.set(path, data); seen.set(path, Date.now()); speed.reads[path] = [Math.round(asked), Math.round(began - asked), Math.round(performance.now() - began), same ? 1 : 0]; return data; }); }, asks); }
     catch (e) { report(path, e); throw e; } })().finally(() => coming.get(path)?.p === p && coming.delete(path));
   coming.set(path, { p, who: asks }); return p; }
+// The same with what Firefox saved on top (saved.js).
+const read = async (path, fresh, mark, who) => Saved.over(path, await raw(path, fresh, Saved.plain(mark), who), mark);
 const tell = (fn, d) => { try { fn(d); } catch (e) { console.error(e); report("a screen", e); } };
 /* Shows the copy on this device at once and the file as it is now after it, if that is another one. A file that can't be read leaves the copy, and the promise still
    fails, so the caller knows. */
 function watch(path, fn, who) { if (!watchers.has(path)) watchers.set(path, new Set()); watchers.get(path).add(fn); let told = null; const now = read(path, false, undefined, who);
-  copyOf(path).then(k => { if (k && !told && !cache.has(path)) tell(fn, told = k.data); });
+  copyOf(path).then(k => { if (k && !told && !cache.has(path)) tell(fn, told = Saved.over(path, k.data)); });
   return now.then(d => { if (d !== told) tell(fn, told = d); }); }
 async function refresh() { let failed = null;
   await Promise.all([...watchers].map(async ([path, fns]) => { try { const now = await read(path, true); fns.forEach(f => tell(f, now)); } catch (e) { failed ||= e; } })); return failed; }
@@ -93,7 +95,7 @@ async function put(path, doc) { const q = queue[path] ||= {}; q.next = doc; if (
 function savePrefs() { keep.set("prefs", prefs); put("prefs/app", prefs); }
 
 // --- small services for the views ---
-let toastTimer; function toast(words, undo) { const t = $("toast"); t.textContent = words; if (undo) { const b = document.createElement("button"); b.textContent = "Undo"; b.onclick = () => { t.hidden = true; undo(); }; t.append(b); } t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, undo ? 9000 : 3500); }
+let toastTimer; function toast(words, undo, stay = 3500) { const t = $("toast"); t.textContent = words; if (undo) { const b = document.createElement("button"); b.textContent = "Undo"; b.onclick = () => { t.hidden = true; undo(); }; t.append(b); } t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, undo ? 9000 : stay); }
 async function copy(words, said = "Copied") { try { await navigator.clipboard.writeText(words); toast(said); } catch { toast("Copying was refused. Select the text and press Ctrl+C."); } }
 const href = (...parts) => "#" + parts.filter(p => p != null && p !== "").join("--"), go = (...parts) => { location.hash = href(...parts); };
 let menu = { groups: [], pages: [] }, changing;
@@ -228,7 +230,24 @@ new MutationObserver(() => look()).observe(document.documentElement, { attribute
 $("find").onclick = search;
 $("nav").addEventListener("click", e => e.target.closest("#more") && $("rest").showModal());
 $("rest").addEventListener("click", e => (e.target === $("rest") || e.target.closest("a")) && $("rest").close());
-$("again").onclick = async () => { $("again").disabled = true; const e = await refresh(); $("again").disabled = false; trouble(e); if (!e) toast("Everything is up to date"); };
+/* The refresh button reads the project's files, and in the installed app also what Firefox saved on this PC. That is in at most once a minute: the add-on writes a listing the moment
+   it is looked at, reading takes about a second, and each time is one write to the store. The files are read on every press. */
+const clock = iso => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), some = (n, one) => `${n} new ${one}${n === 1 ? "" : "s"}`;
+let calm; function drawSaved() { const left = Saved.left(), at = Saved.at, day_ = at && hours(at) > 12 ? day(new Date(at).toLocaleDateString("sv")) + ", " : ""; clearTimeout(calm); $("saved").hidden = !at; if (!at) return;
+  $("saved").textContent = `Firefox ${day_}${clock(at)}${left ? `, again at ${new Date(Date.parse(at) + Saved.COOLDOWN).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : ""}`; if (left) calm = setTimeout(drawSaved, left + 50); }
+const retell = () => { for (const path of Saved.paths) if (cache.has(path)) watchers.get(path)?.forEach(f => tell(f, Saved.over(path, cache.get(path)))); };
+const HAD = "saved listings"; // their name among the copies on this device
+async function restore() { const was = Saved.at, [doc, here] = await Promise.all([get("status/fresh"), disk.get(HAD).then(k => k && read_(k.bytes)).catch(() => null)]); Saved.put(doc, here); if (Saved.at !== was) retell(); drawSaved(); }
+$("again").onclick = async () => { $("again").disabled = true; let words = "Everything is up to date.", bad = "";
+  try { const desktop = await Promise.resolve(window.claude?.use("desktop")).catch(() => null), pc = !!desktop?.fs, left = Saved.left(), found = pc && !left ? Saved.look(desktop).catch(e => ({ e })) : null, e = await refresh(); trouble(e);
+    if (!pc) { await restore(); words += `${Saved.at ? ` Firefox was last read at ${clock(Saved.at)}.` : ""} To read it again, press this in the installed app on your PC.`; }
+    else if (left) words += ` Firefox can be read again in ${Math.ceil(Saved.left() / 1000)} seconds.`;
+    else { const got = await found; if (got.e) throw got.e; const n = await Saved.take(got, (path, mark) => raw(path, mark != null || !(Date.now() - seen.get(path) < 30000), mark));
+      put("status/fresh", Saved.doc); disk.set(HAD, { bytes: new TextEncoder().encode(JSON.stringify(Saved.listings)), at: Saved.at }); retell(); drawSaved();
+      words = n.sales || n.listings ? `From Firefox: ${[n.sales && some(n.sales, "sale"), n.listings && some(n.listings, "listing")].filter(Boolean).join(" and ")}.` : "Everything is up to date. Nothing new from Firefox."; }
+    if (!$("problem").hidden) words = words.replace(/^Everything is up to date\. ?/, ""); }
+  catch (e) { console.warn(e); const m = String(e?.message || e?.code || e); bad = /^EPERM/.test(m) ? "The app isn’t allowed to read what Firefox saved. Right-click its title bar, choose Permissions, and turn on full access." : /add-on isn't set up/.test(m) ? "The Firefox add-on isn’t set up on this PC." : `What Firefox saved couldn’t be read: ${m.slice(0, 120)}`; }
+  $("again").disabled = false; if (bad || words) toast(bad || words, null, bad || words.length > 60 ? 8000 : 3500); };
 document.addEventListener("click", e => { const c = e.target.closest("[data-copy]"); if (c) return copy(c.dataset.copy, `Copied “${c.dataset.copy}”`); if (e.target.id === "retry") { filesApi = null; start(); } const b = e.target.closest("[data-pin]"); if (!b) return; const id = b.dataset.pin, on = prefs.pins.includes(id); prefs.pins = on ? prefs.pins.filter(x => x !== id) : [...prefs.pins, id]; savePrefs(); drawMenu(); shown.home?.view.draw(); shown.guides?.view.draw(); toast(on ? "Taken out of the menu" : "Pinned to the menu"); document.querySelector(`main>div:not([hidden]) [data-pin="${CSS.escape(id)}"]`)?.focus(); });
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search(); } else if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); search(); } });
 const open = () => { if (shown.wait) { shown.wait.el.remove(); delete shown.wait; } shown.home?.view.draw(); route(); if (current === "home") for (const name of ["crafts", "listings"]) if (Views[name] && !shown[name]) mountHidden(name); /* its first card is theirs */ ready(); if ($("palette").open) gatherIndex(); };
@@ -238,6 +257,6 @@ async function start() { let e = null, shownMenu = false; // shownMenu: the page
   if (menu.pages.length && !shownMenu) open(); // what was asked for already comes by itself; only what failed before is asked for again
   const missed = [...watchers.keys()].filter(p => !seen.has(p) && !coming.has(p)); if (missed.length) e = await refresh() || e; else if (!e) e = (await Promise.allSettled([...coming.values()].map(c => c.p))).find(x => x.status === "rejected")?.reason || null;
   trouble(e); }
-look(); route(); start(); setInterval(() => document.hidden || refresh(), 300000);
+look(); route(); start(); restore(); setInterval(() => document.hidden || refresh(), 300000);
 get("prefs/app").then(p => { if (p) { prefs = { ...prefs, ...p }; keep.set("prefs", prefs); drawMenu(); shown.home?.view.draw(); shown.guides?.view.draw(); } }).catch(() => {});
 }

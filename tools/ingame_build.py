@@ -18,6 +18,8 @@ Usage:
                List only the stages after it then. Passives keep their order, and their levels unless the points moved.
   --attribute  the choice for an attribute passive of the finished tree that the PoB file leaves open. It says which are.
   --add        text put after the kept file's description.
+  --ascended   the level by which all ascendancy points are had, for a run that gets boosted through the trials.
+               Without it they are shown at levels 20, 36, 55 and 68, two at a time.
 
 Passives unlock 25 points ahead of the character, because the planner seems to read the level only when it loads (R-0359).
 New ones are ordered by the shortest way to the next notable or jewel socket, not by what is worth most.
@@ -159,7 +161,7 @@ class Road:
                 queue.extendleft(sorted(links[i] - far.keys(), reverse=True))
         return far
 
-    def levels(self, starts: dict[str, int], kept: dict[str, int]) -> dict[str, int]:
+    def levels(self, starts: dict[str, int], kept: dict[str, int], ascended: int = TOP) -> dict[str, int]:
         """{passive: level it shows from}. A weapon set's points are free up to the other set's count."""
         out, shared, sets = {}, 0, {1: 0, 2: 0}
         names = {i: s for s, i in self.ids.items() if s in self.final}
@@ -175,7 +177,7 @@ class Road:
         waiting, taken = [s for s in self.asc if s not in kept], sum(s in kept and not self.costless(s) for s in self.asc)
         far = self.steps_in_ascendancy()
         for s in sorted(waiting, key=lambda s: (starts[s], far.get(self.ids[s], len(far)))):
-            out[s] = max(starts[s], ASCENDANCY[min(taken, len(ASCENDANCY) - 1)])
+            out[s] = max(starts[s], min(ascended, ASCENDANCY[min(taken, len(ASCENDANCY) - 1)]))
             taken += not self.costless(s)
         out.update({s: kept[s] for s in self.asc if s in kept})
         for s in self.final:
@@ -372,7 +374,7 @@ def measure(pob: Pob, road: Road, starts: dict[str, int], level: int, loadout: s
 
 
 def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict | None = None, description: str | None = None,
-         add: str | None = None, picks: dict[int, str] | None = None) -> tuple[dict, list[str]]:
+         add: str | None = None, picks: dict[int, str] | None = None, ascended: int = TOP) -> tuple[dict, list[str]]:
     """The planner file and what to tell. stages: (first level, loadout, gear only), any order."""
     stages = sorted(stages)
     first = stages[0][0]
@@ -442,7 +444,7 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
             if late and len(stages) > 1:
                 told.append(f"'{title}' starts at {start}, but {len(late)} of its items need up to level {max(map(needs, late))}: until then they are mixed with the "
                             "older set, which nothing here measures. Start it at that level unless the mix is fine")
-        shown = road.levels(starts, {s: lo for s, (lo, _) in old.items()})
+        shown = road.levels(starts, {s: lo for s, (lo, _) in old.items()}, ascended)
         wrong = []
         with tempfile.TemporaryDirectory() as tmp:
             on_the_road(dev, [t for _, t, gear in stages if gear], stages[-1][1], picks or {}, Path(tmp) / dev.name)
@@ -481,6 +483,7 @@ def main() -> int:
     ap.add_argument("--name")
     ap.add_argument("--description")
     ap.add_argument("--add")
+    ap.add_argument("--ascended", type=int, default=TOP, metavar="LEVEL")
     a = ap.parse_args()
     name = a.name or base_name(a.dev)
     try:
@@ -504,7 +507,7 @@ def main() -> int:
         others = [p for p in rivals(a.out.parent, base_name(a.dev), a.out) if not a.keep or p.resolve() != a.keep.resolve()]
         if others:
             raise BadPlan("a build has one planner file. Move these out first: " + ", ".join(p.name for p in others))
-        build, told = make(a.dev, stages, name, json.loads(a.keep.read_text(encoding="utf-8")) if a.keep else None, a.description, a.add, picks)
+        build, told = make(a.dev, stages, name, json.loads(a.keep.read_text(encoding="utf-8")) if a.keep else None, a.description, a.add, picks, a.ascended)
     except (BadPlan, PobError, OSError, json.JSONDecodeError) as e:
         print(f"not written: {e}", file=sys.stderr)
         return 1

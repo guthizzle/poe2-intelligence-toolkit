@@ -58,6 +58,23 @@ class Gems(unittest.TestCase):
         self.assertTrue(out[0]["additional_text"].startswith("by hand\n"))
 
 
+class Ascendancy(unittest.TestCase):
+    """A made-up road: no main tree, three pairs of ascendancy points."""
+
+    def levels(self, **more):
+        road = ib.Road.__new__(ib.Road)
+        ids = {f"A{n}": n for n in range(6)}
+        road.ids, road.final, road.order, road.free, road.asc = ids, {s: {} for s in ids}, [], [], list(ids)
+        road.steps_in_ascendancy, road.costless = lambda: {n: n for n in range(6)}, lambda s: False
+        return [road.levels(dict.fromkeys(ids, 15), {}, **more)[s] for s in ids]
+
+    def test_points_come_two_at_a_time(self):
+        self.assertEqual(self.levels(), [20, 20, 36, 36, 55, 55])
+
+    def test_a_boosted_run_has_them_all_at_once(self):
+        self.assertEqual(self.levels(ascended=20), [20] * 6)
+
+
 class Gear(unittest.TestCase):
     def test_an_item_waits_until_it_can_be_worn(self):
         out = ib.merge_items([], [(1, [item("Helm1", "cap")]), (30, [item("Helm1", "crown", 40)]), (60, [item("Helm1", "crown", 40)])], 1)
