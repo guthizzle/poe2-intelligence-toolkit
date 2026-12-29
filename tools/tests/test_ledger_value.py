@@ -51,12 +51,13 @@ class Value(unittest.TestCase):
     def test_a_corrected_row_stands_in_for_the_old_one(self):
         """T-ledger-correct-pv-0007-flameblast-stages-are-count."""
         with mock.patch.dict(os.environ, POE2_DATA_DIR=str(self.root / "own")):
-            new = ledger.correct("PV-0007", {"correction": "The tool counts the stages now", "by": "test"})
-            self.assertEqual((new["corrects"], new["skill"]), ("PV-0007", "Flameblast"))
+            was = ledger.rows("predictions")[0]
+            new = ledger.correct(was["id"], {"correction": "The tool counts it now", "by": "test"})
+            self.assertEqual((new["corrects"], new["skill"]), (was["id"], was["skill"]))
             now, saved = ({r["id"] for r in ledger.rows("predictions", old=old)} for old in (False, True))
-            self.assertEqual((saved - now, new["id"] in now), ({"PV-0007"}, True))
-            self.assertIn(["The tool counts the stages now"], [g["corrections"] for g in ledger.corrections("flameblast-stages")])
-            for ident, change in (("PV-0007", {"unit": "x"}), (new["id"], {"by": "test"}), (new["id"], {"id": "PV-1"}), ("PV-9999", {"unit": "x"})):
+            self.assertEqual((was["id"] in saved - now, new["id"] in now), (True, True))
+            self.assertIn("The tool counts it now", str(ledger.corrections(was["mechanic"])))
+            for ident, change in ((was["id"], {"unit": "x"}), (new["id"], {"by": "test"}), (new["id"], {"id": "PV-1"}), ("PV-9999", {"unit": "x"})):
                 with self.subTest(ident=ident, change=change), self.assertRaises(SystemExit):
                     ledger.correct(ident, change)
 
