@@ -52,9 +52,9 @@ def named(base: str, start: dict) -> str:
     return f"{base} from a {'white' if start['rarity'] == 'normal' else start['rarity']} one" + (f" with {own}" if own else "")
 
 
-def row_of(f: route_finder.Finder, r: dict, bank: float, account: str) -> dict:
+def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: datetime) -> dict:
     """One judged plan as a row of craft_run and the rows beside it."""
-    s, now, demand = r["start"], datetime.now(timezone.utc), market.buyers(f.base)
+    s, demand = r["start"], market.buyers(f.base)
     craft = craft_id(f.base, s)
     run = f"{craft}@{now:%Y%m%dT%H%M%S}"
     mine = sum(1 for x in f.known if str(x["id"]) in f.sold and x["base"] == f.base)
@@ -109,11 +109,12 @@ def asked(query: str, args: tuple = ()) -> list[dict]:
 
 
 NEWEST = "select * from craft_run r where at = (select max(at) from craft_run where craft = r.craft)"
+CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base and bank is r.bank)"   # what the last search of the base didn't find again is out
 
 
 def best(bank: float = math.inf, slot: str = "", most: int = 15) -> list[dict]:
     """The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take."""
-    rows = [r for r in asked(NEWEST + " and profit > 2 * error") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
+    rows = [r for r in asked(CURRENT + " and profit > 2 * error") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
     return sorted(rows, key=lambda r: -r["profit_day"])[:most]
 
 
@@ -165,7 +166,8 @@ def steps(r: dict, least: float = 0.02) -> list[str]:
 def cmd_find(a) -> int:
     f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, say=lambda t: print(t, file=sys.stderr, flush=True))
     pays = [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
-    rows = [row_of(f, r, a.bank, a.account) for r in pays[:SAVED]]
+    now = datetime.now(timezone.utc)   # one time for the whole search: a newer search of the base replaces all of it
+    rows = [row_of(f, r, a.bank, a.account, now) for r in pays[:SAVED]]
     f.close()
     if not a.dry:
         save(rows)

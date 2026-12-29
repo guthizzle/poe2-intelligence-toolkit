@@ -15,6 +15,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `filter_uniques`: uniques by slot, level, mechanic or wording
 - `get_mechanics`: how a game mechanic works
 - `get_item_value`: what a rare is worth, with every factor behind the price
+- `get_crafts`: which crafts make money with the divines you have, and the steps of one
 - `get_market_history`: what something costs now and cost before
 - `get_build`: what is in one of your builds, with its numbers
 - `get_verdicts`: what you said about past builds and ideas

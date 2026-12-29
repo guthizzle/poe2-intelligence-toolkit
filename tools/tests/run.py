@@ -139,7 +139,7 @@ SUITES = [
     ("what a patch touches", "quick", "unittest", "tools/tests/test_patch_effects.py"),
     ("test runner", "quick", "unittest", "tools/tests/test_run.py"),
     *((f"agent tools: {part}", "quick", "unittest", f"harness/tests/test_{part}.py") for part in (
-        "core", "contract", "market", "builds", "verdicts", "item_mods", "knowledge", "items", "ingame_tests", "mcp", "review")),
+        "core", "contract", "market", "builds", "verdicts", "item_mods", "knowledge", "items", "ingame_tests", "crafts", "mcp", "review")),
     ("test-lab test files", "quick", "files", "projects/test-lab/tests/test_pool.py"),
     ("test-lab", "video", "lines", "projects/test-lab/tests/test_testlab.py"),
     ("sprint timing", "video", "pytest", "projects/test-lab/tests/test_sprint_speed.py"),

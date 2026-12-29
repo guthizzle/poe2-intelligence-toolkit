@@ -6,7 +6,8 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 ## Workflow
 
 1. `python tools/craft.py best --bank <divines>`: saved routes this money carries through bad luck, best profit a day first. The bank is what the
-   account has now. Older than 3 days: find them again.
+   account has now. Older than 3 days: find them again. `get_crafts` in
+   `tools/ask.py` gives agents the same rows.
 2. `python tools/craft.py find "<base>" --bank <divines>` for each base worth a look (about 100 seconds). It needs 12 saved listings of the base:
    if they are missing, one booked search is the way (`price.md`). Bases to try: `wearers.py`, `top_gear.py`, and what sells.
 3. `python tools/craft.py show <craft id>`: what to buy, each point the item can be at, what to do there, and what every number rests on.
