@@ -15,17 +15,18 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-REST, EHP, ACCURACY, CRIT, MULTI, SPEED = range(6)   # places in a passive's effects; the ones after these are plain amounts
-FIRST = 6              # the first place that is only a limit
+REST, EHP, ACCURACY, CRIT, MULTI, SPEED, APARTLY = range(7)   # places in a passive's effects; the ones after these are plain amounts
+FIRST = 7              # the first place that is only a limit
 LEAST = 0.02           # adding up can fall below nothing, which no tree does
-APART = 12             # passives taken plus given back that make a tree a different one
+APART = 5              # passives taken plus given back that make a tree a different one
 LUA = Path(__file__).resolve().parent / "pob" / "tree_rough.lua"
 
 
 class Model:
     """near: the neighbours of each passive (0 is the start). effects: what each passive adds to accuracy, critical hit chance (0 to 1),
-    the critical damage factor, speed, the rest of the damage and effective life (the last two as shares of the build's own), then one
-    amount per limit. Within a place the effects add up, as "increased" lines of one sum do; the places multiply as in `dps`, so
+    the critical damage factor, speed, the rest of the damage and effective life (the last two as shares of the build's own), what
+    multiplies that rest instead of adding to its "increased" lines (penetration, damage gained as extra: 1 for the tree at hand), then
+    one amount per limit. Within a place the effects add up, as "increased" lines of one sum do; the places multiply as in `dps`, so
     critical chance is worth more beside critical damage, and accuracy nothing past a sure hit. half: the accuracy that hits 62.5% of
     the time, 0 when every hit lands. sums: the same for an empty tree. limits: (least allowed, points of score a missing unit costs). any_attribute: what a new
     attribute passive gives to whichever attribute is short; attributes: the places in `effects` that hold attributes. counted: the places
@@ -38,7 +39,7 @@ class Model:
 
     def dps(self, total: list[float]) -> float:
         hit = min(1.0, 1.25 * max(total[ACCURACY], 0) / (max(total[ACCURACY], 0) + self.half)) if self.half else 1.0
-        return total[REST] * max(total[SPEED], LEAST) * hit * (1 + min(max(total[CRIT], 0), 1) * hit * max(total[MULTI] - 1, 0))
+        return total[REST] * max(total[APARTLY], LEAST) * max(total[SPEED], LEAST) * hit * (1 + min(max(total[CRIT], 0), 1) * hit * max(total[MULTI] - 1, 0))
 
     def score(self, tree: set[int]) -> float:
         total = [a + sum(c) for a, c in zip(self.sums, zip(*(self.effects[i] for i in tree)))] if tree else self.sums
@@ -78,7 +79,7 @@ class Model:
         return " ".join(map(repr, [*out, len(tree), *(i + 1 for i in sorted(tree))]))
 
 
-def search(model: Model, starts: list[tuple[set[int], int, float]], seconds: float, keepers: int = 4) -> tuple[list[tuple[float, set[int]]], int]:
+def search(model: Model, starts: list[tuple[set[int], int, float]], seconds: float, keepers: int = 24) -> tuple[list[tuple[float, set[int]]], int]:
     """The best trees found from these starts, one process each, and how many were tried. A start: (tree, seed, heat), the heat
     being the loss in score still taken now and then at first. An empty tree starts from nothing. The trees of one process
     differ in at least APART passives, because the sums are off by more than close trees differ."""

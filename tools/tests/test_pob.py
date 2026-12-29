@@ -240,6 +240,20 @@ class Trouble(unittest.TestCase):
             self.pob.describe()
 
 
+class OneCalculation(unittest.TestCase):
+    def test_it_shows_what_pobs_two_calculations_show(self):
+        """Full DPS takes over the main skill's calculation instead of making it again (tools/pob/server.lua, once_only)."""
+        def numbers(plain: str) -> list[dict]:
+            with mock.patch.dict(os.environ, {"POE2_POB_WAIT": "0", "POE2_POB_PLAIN": plain}), Pob() as pob:
+                pob.load(BUILD)
+                near = [n["id"] for n in pob.view()["nodes"] if not n.get("granted")][:6]
+                return [pob.eval(), *(pob.eval(remove=[i]) for i in near)]
+        for one, two in zip(numbers("0"), numbers("1")):
+            self.assertEqual(one.keys(), two.keys())
+            for k, v in one.items():
+                (self.assertAlmostEqual if isinstance(v, float) else self.assertEqual)(v, two[k], msg=k)
+
+
 class Waiting(unittest.TestCase):
     """On Linux one PoB waits, and each Pob is a copy of it."""
 

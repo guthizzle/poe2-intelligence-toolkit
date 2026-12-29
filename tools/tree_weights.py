@@ -565,6 +565,7 @@ def with_conditions(path: Path, loadout: str | None, level: int | None, wanted: 
 
 PROOF = 6   # seconds kept back for loading the result in PoB
 LIFE_WEIGHT = 0.1   # for a tree search: at 0.3 it traded away damage for life nobody asked for
+SITUATION_GAP = 2   # % less gain standing still, moving or from afar that is worth saying
 GIVEN_UP = 10       # % of damage lost that is worth saying
 
 
@@ -633,6 +634,17 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
             names = sorted({tp.view(nodes[i]).get("name", "?") for i, w in search.mirages.items() if w == why and i not in tree})
             if names:
                 print(f"not taken, as {why}: {', '.join(names)}. --allow takes them.")
+    for name, (was, now) in got["situations"].items():
+        gain = pct(now, was) if was else 0.0
+        if gain < pct(proved["dps"], base["dps"]) - SITUATION_GAP:
+            print(f"{'WARNING: ' if gain < 0 else ''}{name} the damage goes {was:,.0f} to {now:,.0f} ({gain:+.1f}%): part of the gain needs another situation. "
+                  "If that is how the build fights, set it so in PoB's configuration and search again.")
+    if "culls" in got:
+        names, without = got["culls"]
+        print(f"{'WARNING: ' if without <= base['dps'] else ''}culling is part of the damage: without {', '.join(names)} this tree does {without:,.0f}, {pct(without, base['dps']):+.1f}% against the start. "
+              "A cull only ends a fight sooner, and with a mark only for the one marked enemy. --ban \"Culling\" searches without it.")
+    if (free := search.points - len(tree)) > 0:
+        print(f"{free} points left over: nothing in reach adds to what was asked for, so spend them on what you like.")
     for line in got["unread"]:
         print(f"TAKEN with a line PoB can't read, so judge it yourself: {line}")
     if len(base_ways := search.first & search.travel_kind) + 5 < len(ways := tree & search.travel_kind):

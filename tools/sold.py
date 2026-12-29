@@ -23,6 +23,7 @@ from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
 
+import accounts
 import db
 import listings
 import paths
@@ -73,7 +74,7 @@ def from_history(reply: dict) -> list[dict]:
         shown = {k: float(v) for k, _, v in (s.partition("=") for s in item.get("stats", "").split()) if k in ("quality", "pdps", "edps", "es", "ar", "ev")}
         out.append({**({"stats": shown} if len(shown) > ("quality" in shown) else {}), "id": x["item_id"], "time": x["time"][:16] + "Z", "name": item.get("name", ""), "base": item["baseType"],
                     "mods": [mark + trade_rows.plain(m) for kind, mark in trade_rows.MOD_KINDS for m in item.get(f"{kind}Mods") or []],
-                    "corrupted": bool(item.get("corrupted")), "price": f"{x['price']['amount']:g} {x['price']['currency']}"})
+                    "corrupted": bool(item.get("corrupted")), "account": accounts.of(x), "price": f"{x['price']['amount']:g} {x['price']['currency']}"})
     return out
 
 
@@ -81,10 +82,12 @@ def folder() -> Path:
     return prices.PRICES.parent / "sales"   # beside the prices, in the private folder
 
 
-def every() -> list[dict]:
-    """Every sale the owner's browsing saved, of any kind of item, as the sales page gives it."""
-    path = folder() / "history.browsed.jsonl"
-    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()] if path.exists() else []
+def every(visits: bool = False) -> list[dict]:
+    """Every sale the owner's browsing saved, of any kind of item, as the sales page gives it, with its "account" (tools/accounts.py).
+    visits: also those that booked visits read."""
+    files = [folder() / f"history.{n}.jsonl" for n in (("visits",) if visits else ()) + ("browsed",)]
+    rows = [json.loads(ln) for p in files if p.exists() for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    return sorted(accounts.settled(rows), key=lambda x: x["time"])
 
 
 def saved() -> list[dict]:
@@ -98,7 +101,7 @@ def saved() -> list[dict]:
                      and abs(prices.when(o["time"]) - prices.when(r["time"])) <= timedelta(hours=1)), None)
         key = r["id"] or r["name"], r["time"]
         old = out.pop(same or key, {})
-        out[key] = {**r, "asked": r.get("asked") or old.get("asked", "")}
+        out[key] = {**r, "account": accounts.of(r), "asked": r.get("asked") or old.get("asked", "")}
     return sorted(out.values(), key=lambda r: r["time"])
 
 
@@ -111,8 +114,9 @@ def in_divines(price: str, at, book: prices.Book) -> float | None:
 
 
 def ids() -> set[str]:
-    """Listing ids of the sold items: the owner's own, so never evidence of what others ask."""
-    return {r["id"] for r in saved() if r["id"]} | {x["item_id"] for x in every()}
+    """Listing ids of the items the owner sold or has for sale, on any account: never evidence of what others ask."""
+    looks = folder() / "own-looks.json"
+    return set(json.loads(looks.read_text(encoding="utf-8")) if looks.exists() else ()) | {r["id"] for r in saved() if r["id"]} | {x["item_id"] for x in every()}
 
 
 def twin(sale: dict, listing: dict) -> bool:

@@ -325,8 +325,67 @@ local function with_picks(set, picks)
 	return set
 end
 
+-- PoB's calculator works the main skill out twice: once for its own page and once more as the first skill of Full DPS, from the same
+-- passives and gear. This one hands the first pass on to Full DPS, which halves the time for a build with one skill in it. It gives
+-- the same numbers (tools/tests/test_pob.py compares them); where the main skill doesn't come first, it is PoB's own.
+local function may_hurt(skill)
+	local types = skill.skillTypes or {}
+	return types[SkillType.Damage] or types[SkillType.DamageOverTime] or types[SkillType.Attack] or skill.minion or not types[SkillType.AppliesCurse]
+end
+
+local function once_only(plain)
+	local calcs = build.calcsTab.calcs
+	return function(override, full, ...)
+		if full ~= nil or select("#", ...) > 0 then return plain(override, full, ...) end
+		local env, player_db, enemy_db, minion_db = calcs.initEnv(build, "CALCULATOR", override)
+		local main, list = env.player.mainSkill, env.player.activeSkillList
+		if not (main and main.socketGroup and main.socketGroup.includeInFullDPS and main.socketGroup.usingSkillSet == env.weaponSet) then return plain(override) end
+		-- The main skill first, so that its pass can be used, and then the others that can deal damage: a curse adds nothing.
+		local counted = { main }
+		for _, skill in ipairs(list) do
+			if skill ~= main and skill.socketGroup and skill.socketGroup.includeInFullDPS and may_hurt(skill) then counted[#counted + 1] = skill end
+		end
+		env.triggerSourceCache = {}
+		calcs.perform(env)
+		local out = env.player.output
+		local init, perform, given, used = calcs.initEnv, calcs.perform, false, false
+		calcs.initEnv = function(...)
+			if given then return init(...) end
+			given, env.player.activeSkillList = true, counted
+			return env, player_db, enemy_db, minion_db
+		end
+		calcs.perform = function(e, ...)
+			if not used and e == env and e.player.mainSkill == main then
+				used, env.player.activeSkillList = true, list
+				return
+			end
+			return perform(e, ...)
+		end
+		local ok, all = pcall(calcs.calcFullDPS, build, "CALCULATOR", override, { triggerSourceCache = env.triggerSourceCache })
+		calcs.initEnv, calcs.perform, env.player.activeSkillList = init, perform, list
+		if not ok then error(all, 0) end
+		out.SkillDPS, out.FullDPS, out.FullDotDPS = all.skills, all.combinedDPS, all.TotalDotDPS
+		return out
+	end
+end
+
+-- The quick way for as long as it gives PoB's own numbers. In 4 of 56 saved builds, with Poison or merged Bleeding, PoB's second pass
+-- differs from its first by up to 0.5%: those keep the slow way. Asked only when the first number is wanted, as most loads want none.
+local function proved(plain, quick)
+	local use
+	return function(override, ...)
+		if not use then
+			local a = plain({}).FullDPS
+			local ok, b = pcall(quick, {})
+			use = ok and math.abs(num(a) - num(b.FullDPS)) <= 1e-9 * math.abs(num(a)) and quick or plain
+		end
+		return use(override, ...)
+	end
+end
+
 local function rebase()
 	calc = build.calcsTab:GetMiscCalculator()
+	if os.getenv("POE2_POB_PLAIN") ~= "1" then calc = proved(calc, once_only(calc)) end
 	base = metrics(build.calcsTab.mainOutput)
 	return base
 end

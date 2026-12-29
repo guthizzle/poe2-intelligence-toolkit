@@ -48,6 +48,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
+import accounts  # noqa: E402
 import datasets  # noqa: E402
 import gaps  # noqa: E402
 import paths  # noqa: E402
@@ -264,7 +265,7 @@ def start(a) -> int:
     private_check.switch_on()
     if not os.environ.get("POE2_UPDATED"):
         print(update(), flush=True)  # then run the updated tools, not the ones already loaded here
-        return subprocess.run([sys.executable, __file__, "start", a.kind, job], env={**os.environ, "POE2_UPDATED": "1"}).returncode
+        return subprocess.run([sys.executable, __file__, "start", a.kind, job, "--account", a.account], env={**os.environ, "POE2_UPDATED": "1"}).returncode
     if old := datasets.old_tables():
         print(f"WARNING: main moved on, but this copy's game tables are from before: {', '.join(old)}. Run now: {datasets.renew()}")
     pob = prepare_pob() if a.kind == "build" else None
@@ -280,14 +281,14 @@ def start(a) -> int:
             save_job(ended(open_job, "replaced"))
     began = dt.datetime.now(dt.timezone.utc)
     row = {"id": f"{began:%Y%m%d-%H%M%S}-{os.getpid() % 10000:04d}", "kind": a.kind, "job": job, "started": began.isoformat(timespec="seconds"),
-           "commit": toolkit.git("rev-parse", "--short", "HEAD"), "own_methods": [], "finished": None, "receipt": None}
+           "commit": toolkit.git("rev-parse", "--short", "HEAD"), "account": a.account, "own_methods": [], "finished": None, "receipt": None}
     beside = ThreadPoolExecutor(3)   # these mostly wait for the shared folder, so they wait together
     done, found, before = beside.submit(earlier, job), beside.submit(library, job), beside.submit(runlog.measured_before, words(job), words)
     verdicts, gaps_known = past_verdicts(job), known_gaps(a.kind)   # both read the records database: one after the other
     done = done.result()   # before this job is saved, or it finds itself
     save_job(row)
     CURRENT.parent.mkdir(exist_ok=True)
-    CURRENT.write_text(json.dumps({"id": row["id"]}), encoding="utf-8")
+    CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account}), encoding="utf-8")
     for title, rows, none in (
             ("Past verdicts and checked combinations", verdicts, "none share its words. That is not approval."),
             ("Library (open one: python tools/find.py --open <ref>)", found.result(), "nothing fits. Try the game's own terms first."),
@@ -309,6 +310,10 @@ def start(a) -> int:
     if paths.data_dir() == ROOT / "workspace":
         print("\nnote: this job's log, gaps and result stay in this copy's workspace/ folder, and are gone when the copy is. To keep them "
               "for later jobs, start with --data <a folder that lasts> once (governance/setup.md).")
+    if a.account == accounts.MAIN and accounts.second():
+        print("\nThe owner has two accounts. This job counts main's gear as owned; one for the other starts with --account crafting-alt (tools/accounts.py).")
+    if a.account != accounts.MAIN:
+        print(f"\nThis job is for the owner's {a.account}: only that account's own gear counts as owned (tools/accounts.py).")
     print(f"\nStarted job {row['id']}.\nAs you work, file each tool that is wrong, slow, missing or crashes, when it happens: "
           "python tools/gaps.py tool <tool> --needed \"...\" --instead \"...\" --minutes <lost>\n"
           f"Before you give the result: python tools/task.py finish {a.kind} {FINISH[a.kind]} --saved <ids, or --skip saved=\"<why nothing>\">"
@@ -624,6 +629,7 @@ def main(argv: list[str]) -> int:
     s = sub.add_parser("start", help="see what is known, and the tools and rules for the job")
     s.add_argument("kind", choices=PROOF)
     s.add_argument("job", nargs="+", help="the job in a line, naming the build, skill or item")
+    s.add_argument("--account", choices=accounts.NAMES, default=accounts.MAIN, help="whose gear counts as owned")
     s.add_argument("--data", metavar="FOLDER", help="where private data is kept (log, gaps, results); this copy remembers it")
     s.set_defaults(do=start)
     o = sub.add_parser("own-method", help="record why a standard tool didn't fit")

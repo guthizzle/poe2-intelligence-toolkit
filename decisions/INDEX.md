@@ -47,4 +47,5 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0039 | [0039-one-waiting-path-of-building.md](0039-one-waiting-path-of-building.md) | working | On Linux the first Pob starts a PoB that waits, and each later one is a copy of it, in 0.02 seconds instead of 3 to 4. |
 | 0040 | [0040-every-tool-measures-itself.md](0040-every-tool-measures-itself.md) | accepted | Each command logs time, errors and stated quality per step in a small database, without being switched on. |
 | 0041 | [0041-blind-picks.md](0041-blind-picks.md) | working | Versions that trade one thing for another go to a judge who doesn't know who made which; the tool measures. |
+| 0042 | [0042-two-accounts.md](0042-two-accounts.md) | accepted | A label (main, crafting-alt, unknown) on every sale and owned item, by Firefox profile; prices come from all. |
 | 0043 | [0043-ailments-both-ways.md](0043-ailments-both-ways.md) | working | A ticked ailment counts for the share of the boss fight it is really up; what ailments do to you only warns. |

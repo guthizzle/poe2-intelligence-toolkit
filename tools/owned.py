@@ -2,7 +2,7 @@
 """The gear the player already owns, so that a build counts it as free.
 
   python tools/owned.py list [words]            what is owned, by slot; words narrow it by name, base or modifier
-  python tools/owned.py add <file>              items copied in game: the recorder's saved list (its document as JSON) or their plain texts
+  python tools/owned.py add <file> [--account crafting-alt]        items copied in game: the recorder's saved list (its document as JSON) or their plain texts
   python tools/owned.py say "Radiant Grief" --why "said so on 28 Dec"    owned by the player's word, rolls unknown until it is copied
   python tools/owned.py gone <id or name>       sold, given away or used up
   python tools/owned.py marks <file>            what the owner marked as gone on the page (its store's document prefs/gear, as JSON)
@@ -14,6 +14,10 @@ copied in game, from what the saved characters wear (characters.py), and from th
 the one that says less has the other's id in `same_as` and state "same item". Items the player has on sale aren't in it: they are meant to go.
 upgrades.py, gear_search.py, skill_test.py, obtainable.py and shopping_list.py ask here, and price an owned unique at 0. upgrades.py
 also tries every owned piece whose rolls are known in its slot, rares too.
+
+Every item belongs to one of the owner's accounts (tools/accounts.py): "main", "crafting-alt", or "unknown" when nobody said, which counts for
+neither. Only the gear of the account that the open job is for counts as owned: main's, unless the job was started with --account.
+An `add`, `say` or characters.py `save` without --account keeps an item's account, or takes the recorded list's own "account".
 
 Limits: a character is as old as its last reading, and something worn by one character is taken as free for another. An owned unique
 counts whatever its rolls are, so look at them when the build needs a high one. Two copies that are the same to the letter are one.
@@ -33,6 +37,7 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import accounts  # noqa: E402
 import db  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
@@ -84,12 +89,13 @@ def settle(rows: dict[str, dict]) -> None:
     """A copied item says more than the same one read off a character, and that more than the player's word. Two copied ones are two items."""
     first: list[dict] = []
     for x in sorted(rows.values(), key=lambda x: ("copied", "worn", "said").index(x["source"])):
+        x["account"] = accounts.of(x)
         x["same_as"] = ""
         if x["source"] != "worn":
             x["worn_by"] = ""
         if x["state"] == "gone":
             continue
-        same = next((y for y in first if y["name"] == x["name"] and (y["base"] == x["base"] or not x["base"] or x["source"] == "said")), None)
+        same = next((y for y in first if y["name"] == x["name"] and y["account"] == x["account"] and (y["base"] == x["base"] or not x["base"] or x["source"] == "said")), None)
         if same and x["source"] != "copied":
             x["state"], x["same_as"] = "same item", same["id"]
             same["worn_by"] = same["worn_by"] or x["worn_by"]
@@ -101,7 +107,7 @@ def settle(rows: dict[str, dict]) -> None:
 def new_row(i: str, source: str, name: str, base: str, rarity: str, **more) -> dict:
     return {"id": i, "name": name, "base": base, "slot": (slots(base, more.get("item_class", "")) or [""])[0], "rarity": rarity, "item_class": "", "item_level": None, "quality": None,
             "corrupted": "", "mirrored": "", "count": 1, "state": "owned", "source": source, "why": "", "list": "", "worn_by": "", "ascendancy": "", "recorded_at": now(),
-            "gone_at": "", "same_as": "", "rolls": [], "text": ""} | more
+            "gone_at": "", "same_as": "", "account": accounts.new(), "rolls": [], "text": ""} | more
 
 
 @lru_cache(None)
@@ -210,7 +216,7 @@ def worn() -> dict[str, dict]:
             number = lambda word: next((int(m[1]) for x in raw[:at] if (m := re.fullmatch(rf"{word}: \+?(\d+)%?", x))), None)
             out[key(item.text)] = new_row(key(item.text), "worn", raw[1], base, rarity, item_level=number("Item Level"), quality=number("Quality"), rolls=rolls, text=item.text.strip(),
                                           **{x.lower(): "yes" for x in ("Corrupted", "Mirrored") if x in raw}, worn_by=about.get("name", file.stem),
-                                          ascendancy=about.get("class", "") or "", recorded_at=about.get("updated", ""))
+                                          ascendancy=about.get("class", "") or "", account=accounts.of(about), recorded_at=about.get("updated", ""))
     return out
 
 
@@ -228,11 +234,11 @@ def wear() -> None:
 
 
 @lru_cache(None)
-def everything() -> list[dict]:
-    """Every owned item once, with `mods` (its rolls as text, the first `top` of them not rolled) and `pob` where its rolls are known."""
-    rows, out = kept(), []
+def everything(account: str | None = None) -> list[dict]:
+    """Every item the job's account (or this one, or "all") owns, once, with `mods` (its rolls as text, the first `top` of them not rolled) and `pob` where its rolls are known."""
+    rows, out, account = kept(), [], account or accounts.job()
     for x in rows.values():
-        if x["state"] != "owned":
+        if x["state"] != "owned" or account not in ("all", accounts.of(x)):
             continue
         rolls = sorted(x["rolls"], key=lambda r: r["kind"] not in TOP)
         same = next((y for y in rows.values() if y["same_as"] == x["id"] and y["source"] == "worn"), None)
@@ -254,13 +260,14 @@ def says(x: dict) -> str:
     return "owned" + (f", worn by {x['worn_by']}" if x["worn_by"] else "") + (", rolls unknown" if x["source"] == "said" else "")
 
 
-def add(file: Path) -> str:
+def add(file: Path, account: str | None = None) -> str:
     """Take in copied items. Which list they are for is kept, so one table holds gear, crafts and anything else that is recorded."""
     raw = file.read_text(encoding="utf-8")
     try:
         doc = json.loads(raw)
         doc = doc.get("data") or doc
         texts, title = [(i["text"], str(i.get("at") or now())) for i in doc["items"]], str(doc.get("title") or "")
+        account = account or (doc.get("account") if doc.get("account") in accounts.NAMES else None)
     except json.JSONDecodeError:
         texts, title = [(t, now()) for t in split_texts(raw)], ""
     rows, new, bad = kept(), 0, []
@@ -271,23 +278,27 @@ def add(file: Path) -> str:
             bad.append(str(e))
             continue
         old = rows.get(row["id"])
+        row["account"] = account or (accounts.of(old) if old else accounts.new(at))
         new += not old
         if not old or old["state"] != "gone" or later(at, old["gone_at"]):   # read again each time, and copied again after it was sold: it is back
             rows[row["id"]] = row
     keep(rows)
-    return "\n".join([f"{new} new, {len(texts) - new - len(bad)} already there, {len(bad)} not read.", *bad])
+    unsure = sum(accounts.of(x) == accounts.UNKNOWN and x["state"] == "owned" for x in rows.values())
+    note = [f"{unsure} items belong to no account yet, so no build counts them: add their list again with --account main or crafting-alt"] if unsure else []
+    return "\n".join([f"{new} new, {len(texts) - new - len(bad)} already there, {len(bad)} not read.", *bad, *note])
 
 
-def say(names: list[str], why: str) -> str:
+def say(names: list[str], why: str, account: str = accounts.MAIN) -> str:
     known = {u["name"].lower(): u for u in db.rows(ROOT / "data/uniques/uniques.jsonl")}
     if odd := [n for n in names if n.lower() not in known]:
         raise SystemExit(f"no unique called {', '.join(odd)}. A rare has to be copied: its rolls are what it is")
     rows = kept()
     for n in names:
         u = known[n.lower()]
-        old = rows.get(key(u["name"]))
-        if not unique(n) and not (old and old["state"] != "gone"):
-            rows[key(u["name"])] = new_row(key(u["name"]), "said", u["name"], u["base_type"], "unique", why=why)
+        i = key(u["name"] + ("" if account == accounts.MAIN else account))
+        old = rows.get(i)
+        if not any(x["rarity"] == "unique" and x["name"] == u["name"] for x in everything(account)) and not (old and old["state"] != "gone"):
+            rows[i] = new_row(i, "said", u["name"], u["base_type"], "unique", why=why, account=account)
     keep(rows)
     return f"{len(names)} noted."
 
@@ -300,7 +311,7 @@ def leave(rows: dict[str, dict], i: str, at: str, why: str) -> None:
 
 
 def gone(what: str) -> str:
-    hits = [x for x in everything() if x["id"] == what or x["name"].lower() == what.lower()]
+    hits = [x for x in everything("all") if x["id"] == what or x["name"].lower() == what.lower()]
     if len(hits) != 1:
         raise SystemExit("nothing owned is called that" if not hits else "several are: give an id. " + ", ".join(f"{x['id']} {x['base']}" for x in hits))
     rows = kept()
@@ -337,11 +348,11 @@ def page() -> str:
     from campaign_kit import pictures
     wear()
     rows = []
-    for x in everything():
+    for x in everything("all"):
         n = x.get("top", 0)
         rows.append({"id": x["id"], "name": x["name"], "base": "" if x["base"] == x["name"] else x["base"], "rarity": x["rarity"], "group": GROUPS.get(x["slot"], x["slot"] or "Other"),
                      "top": x["mods"][:n], "mods": x["mods"][n:] + [s.title() for s in ("corrupted", "mirrored") if x[s]],
-                     "worn_by": x["worn_by"], "class": x["ascendancy"], "at": x["recorded_at"], "copy": x["text"] if x["source"] == "copied" else "", "art": x["name"] if x["rarity"] == "unique" else x["base"]})
+                     "worn_by": x["worn_by"], **({"account": accounts.NAMES.get(accounts.of(x), "Account unknown")} if accounts.of(x) != accounts.MAIN else {}), "class": x["ascendancy"], "at": x["recorded_at"], "copy": x["text"] if x["source"] == "copied" else "", "art": x["name"] if x["rarity"] == "unique" else x["base"]})
     out = paths.private("app") / "gear"
     out.mkdir(parents=True, exist_ok=True)
     art = pictures({r["art"] for r in rows if r["art"]})
@@ -355,13 +366,16 @@ def main() -> int:
     sub.add_parser("page")
     sub.add_parser("marks").add_argument("file", type=Path)
     sub.add_parser("list").add_argument("words", nargs="*")
-    sub.add_parser("add").add_argument("file", type=Path)
+    p = sub.add_parser("add")
+    p.add_argument("file", type=Path)
+    p.add_argument("--account", choices=accounts.NAMES)
     p = sub.add_parser("say")
     p.add_argument("names", nargs="+")
     p.add_argument("--why", required=True)
+    p.add_argument("--account", choices=accounts.NAMES, default=accounts.job())
     sub.add_parser("gone").add_argument("what")
     a = ap.parse_args()
-    print({"list": lambda: show(" ".join(a.words)), "add": lambda: add(a.file), "say": lambda: say(a.names, a.why), "gone": lambda: gone(a.what), "marks": lambda: marks(a.file), "page": page}[a.do]())
+    print({"list": lambda: show(" ".join(a.words)), "add": lambda: add(a.file, a.account), "say": lambda: say(a.names, a.why, a.account), "gone": lambda: gone(a.what), "marks": lambda: marks(a.file), "page": page}[a.do]())
     if a.do in ("add", "say", "gone", "marks"):
         print(page())
     return 0

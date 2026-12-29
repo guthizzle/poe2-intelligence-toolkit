@@ -72,6 +72,7 @@ it reads the rows on the PC itself (`page/saved.js`), finds the folder through t
 
 - **It only reads.** It writes nothing on the PC, starts no program of the toolkit and opens no trade page, so it never touches the trade limits or the regular check.
 - **Once a minute at most.** A row is on disk the moment it was looked at and reading takes about a second; the minute saves needless reads and writes to the store. The project's files are read on every press.
+- **A sale of another account than main** carries `account`; one that was written twice, because a later look could tell the account, counts once.
 - **Sales** show in Listings, on the start page and in Money, and are kept in `status/fresh`, so a phone has them too. An item sold after the last check leaves "on sale".
 - **Listings** show in the Database section under "Listings seen", on that PC only. Agents price from the shared rows, as before.
 - **Nothing twice.** `over()` leaves out what a file has by now, so each addition goes by itself after the next check. Chaos and exalted count at today's rate until then. No seller, buyer or item id is kept in the store.

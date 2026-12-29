@@ -1,5 +1,6 @@
 /* The Money tab. Colours come from the app's variables only. */
 .money{display:grid;gap:18px}.money h2{font-size:clamp(26px,3vw,34px);margin-bottom:14px}.money h4{margin:18px 0 0;font-size:15px}.money .card p{color:var(--dim)}
+.money .seg{justify-self:start}.money .run{margin:0 0 6px}.money .run b{color:var(--ink)}
 .money .pair{display:grid;gap:18px}.money form{display:grid;gap:8px;align-content:start}.money label{font-weight:600}.money form .row{flex-wrap:nowrap}.money #m-stash{width:140px;font-size:20px;font-weight:700}
 .money .to{display:flex;gap:2px;height:22px;background:var(--raise);border-radius:6px;overflow:hidden}.money .to i{background:var(--go)}.money .ask,.money .to .ask{background:var(--i-unique)}
 .money .key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--dim);margin:8px 0 20px}.money .key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--go)}.money .key i.ask{background:var(--i-unique)}.money .key span:last-child{margin-left:auto}
