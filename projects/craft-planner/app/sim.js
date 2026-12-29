@@ -51,8 +51,8 @@ function kindOf(name, P) {
 const omensFor = (name, P, item) => { const k = kindOf(name, P), list = WITH[k.type] || []; return k.type === "crafted" ? k.replaces ? list : [] : k.type === "bone" && item && ARMOUR.has(item.kind) ? list.filter(o => !LORDS[o]) : list; };
 
 // --- the lists a base rolls from ---
-function prepare(file, opens = {}) { // the pool file, made quick to use
-  const P = { ...file, opens, byId: {}, cache: new Map() }; P.mods.forEach(m => { m.norm = norm(m.text); P.byId[m.id + "/" + m.src] = m; });
+function prepare(file, opens = {}, shares = SHARES) { // the pool file, made quick to use
+  const P = { ...file, opens, shares, byId: {}, cache: new Map() }; P.mods.forEach(m => { m.norm = norm(m.text); P.byId[m.id + "/" + m.src] = m; });
   for (const side of SIDES) { const mine = P.mods.filter(m => m.side === side && m.src === "roll"), known = mine.map(m => m.weight).filter(w => w > 0).sort((a, b) => a - b), tiers = {};
     mine.forEach(m => tiers[m.family] = (tiers[m.family] || 0) + 1);
     // Without a weight: that of the same line on a similar item type (`like`), else the middle one of the side, or, when the side has none at all, every kind of line as likely as the next.
@@ -173,14 +173,14 @@ function ends(P, item, act, rng = Math.random, n = 1500) { if (why(P, item, act)
   return out; }
 
 // --- the reveal ---
-// Three options. Nobody publishes how often an option is an Abyss line instead of an ordinary one: SHARE is what practice uses, and chances are worked
-// out for both ends of what is thinkable. With a lord omen all three are that lord's (likely, crafting/omens).
-const SHARE = 0.25, SHARES = [0.15, 0.5];
-function options(P, item, rng = Math.random, share = SHARE) { const h = item.mods.find(m => m.hidden); if (!h) return [];
+// Three options, and one of them is always an Abyss line when any can come (crafting/desecration-and-forgemarks). SHARES is how often each of the other
+// two is one as well, counted on real reveals: the least that count allows, what it came to, the most. The index brings newer ones (tools/reveals.py). With a lord omen all three are that lord's (likely, crafting/omens).
+const SHARES = [0.05, 0.1, 0.2];
+function options(P, item, rng = Math.random, share = P.shares[1]) { const h = item.mods.find(m => m.hidden); if (!h) return [];
   const bare = without(item, h), dark = abyss(P, bare, h.side, h.lord), out = [], seen = new Set();
-  const normal = free(P, bare, h.side, h.floor);
-  for (let i = 0; i < 40 && out.length < 3; i++) { const from = h.lord ? dark : dark.length && rng() < share ? dark : normal, l = (from.length ? from : normal).filter(m => !seen.has(m.family)); if (!l.length) { if (h.lord) break; continue; }
-    const m = pickOne(l.map(x => [from === dark ? 1 : x.w, x]), rng)[1]; seen.add(m.family); out.push(line(m, rng, "abyss")); }
+  const normal = free(P, bare, h.side, h.floor), left = l => l.filter(m => !seen.has(m.family)), sure = Math.floor(rng() * 3);
+  while (out.length < 3) { let l = left(dark.length && (h.lord || out.length === sure || rng() < share) ? dark : normal); if (!l.length && !(h.lord && dark.length)) l = left([...normal, ...dark]); if (!l.length) break;
+    const m = pickOne(l.map(x => [x.src === "abyss" ? 1 : x.w, x]), rng)[1]; seen.add(m.family); out.push(line(m, rng, "abyss")); }
   return out; }
 const choose = (item, option) => ({ ...item, mods: item.mods.map(m => m.hidden ? option : m) });
 
@@ -217,7 +217,7 @@ function holds(item, c, came = []) { if (!c) return true; const rest = {};
 /* The chance that a use ends in each branch: { p: [..], low, high, label }. test(end) gives the branch's number. */
 function chances(P, item, act, count, test, rng = Math.random) {
   if (kindOf(act.use, P).type !== "reveal") { const p = Array(count).fill(0), all = ends(P, item, act, rng); for (const e of all) p[test(e)] += e.p; return { p, low: p, high: p, label: label(P, item, act), some: all.length }; }
-  const at = SHARES.map(share => { const p = Array(count).fill(0), n = 400; for (let i = 0; i < n; i++) p[test({ options: options(P, item, rng, share), again: () => options(P, item, rng, share) })] += 1 / n; return p; });
+  const at = [P.shares[0], P.shares[2]].map(share => { const p = Array(count).fill(0), n = 400; for (let i = 0; i < n; i++) p[test({ options: options(P, item, rng, share), again: () => options(P, item, rng, share) })] += 1 / n; return p; });
   return { p: at[0].map((x, i) => (x + at[1][i]) / 2), low: at[0].map((x, i) => Math.min(x, at[1][i])), high: at[0].map((x, i) => Math.max(x, at[1][i])), label: P.odds ? "estimate" : "missing" }; }
 /* Where a use's chances come from: sure, listed, estimate or missing. */
 function label(P, item, act) { const k = kindOf(act.use, P); if (["crafted", "bone", "socket", "rune", "Orb of Annulment", "Fracturing Orb"].includes(k.type) || act.hold) return "sure"; if (k.type === "blood") return "estimate"; if (k.type === "reveal") return P.odds ? "estimate" : "missing";
@@ -332,6 +332,6 @@ function find(g, item, was, at) { const s = at && stepOf(g, at);
   if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || came.length <= (s.count || 1) || holds(item, next.when, came))) return { to, say: b.say, came }; }
   const l = g.steps.filter(x => x.when && holds(item, x.when)); const bone = item.mods.some(m => m.hidden) && l.find(x => x.use === "Reveal"); return l.length ? { to: (bone || l.at(item.rarity === "rare" ? -1 : 0)).id, came: [] } : null; }
 
-return { lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARE, forgeFits, PARTS };
+return { lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;

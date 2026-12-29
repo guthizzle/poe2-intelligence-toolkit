@@ -29,6 +29,8 @@ const at = (l, text) => l.find(x => x.text.includes(text))?.p || 0;
 { const x = item("Phys1", "Fire1", "Dex1", "Int1", "Speed1"), b = S.use(P, x, { use: "Preserved Jawbone", omens: ["Omen of Abyssal Echoes"] }).item; assert.ok(b.mods.at(-1).hidden && b.mods.at(-1).side === "prefix" && b.mods.at(-1).echo);
   assert.match(S.why(P, b, { use: "Exalted Orb" }), /Reveal/); const l = S.options(P, b); assert.ok(l.length === 3 && l.every(m => m.side === "prefix") && !l.some(m => ["Phys", "Fire"].includes(m.family)));
   const z = S.choose(b, l[0]); assert.match(S.why(P, z, { use: "Preserved Jawbone" }), /already has a bone/); const odds = S.chances(P, b, { use: "Reveal" }, 2, e => e.options.some(o => o.family === "Pen") ? 0 : 1); assert.equal(odds.label, "estimate");
+  assert.ok(Math.abs(Proof.reveal({ lines: [{ tiers: [{ weight: 10, good: 0 }] }, { tiers: [{ weight: 30, good: 0 }] }, { tiers: [{ weight: null, good: 1 }] }] }, 0, false) - 1) < 1e-9); // one is always a bone line
+  assert.ok(odds.low[0] > 0.3);  const other = Array.from({ length: 300 }, () => S.options(P, b, undefined, 0).filter(m => m.src === "abyss").length); assert.ok(other.every(n => n === 1));
   pass("a bone's line lands on the open side, waits for its reveal, and there is only one"); }
 { const x = item("Phys1", "Acc1", "Dex1"), y = S.use(P, x, { use: "Sanguine Iron", marks: [1] }).item; assert.ok(y.mods.some(m => m.locked && m.side === "prefix")); assert.equal(y.mods.length, 3); assert.match(S.why(P, y, { use: "Sanguine Iron", marks: [0] }), /fractured line can’t be marked/);
   assert.equal(S.damage({ ...S.blank(base, 80, "rare"), mods: put("Phys1", "Fire1") }), Math.round((50 * 1.5 * 1.2 + 15) * 1.5)); pass("a forgemark locks the new line, and damage counts quality once"); }

@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Tests for tools/reveals.py: the title found at any height, words put into the three options, one row per offer, and the odds.
+
+  python tools/tests/test_reveals.py
+"""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest import mock
+
+TOOLS = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(TOOLS))
+import browsed  # noqa: E402
+import records  # noqa: E402
+import reveals  # noqa: E402
+
+# Real offers on a bow, patch 1.0, as a reader gave them: one bone-only line, then two.
+ONE = ["33% increased Immobilisation Buildup", "Gain 64 Life per enemy killed", "Leeches 7.84% of Physical Damage as Life"]
+TWO = ["20% of Skill Mana Costs Converted to Life Costs", "Gain 67 Life per enemy killed", "7% increased Spirit Reservation Efficiency of Skills"]
+LORD = ["Projectile Attacks have a 12% chance to fire two / additional Projectiles while moving",
+        "12% increased Attack Speed / 10% increased Attack Speed while your Companion is / in your Presence", "17% of Skill Mana Costs Converted to Life Costs"]
+NOW = datetime(2026, 12, 29, 5, 0, tzinfo=timezone.utc)
+
+
+def row(options: list[str]) -> dict:
+    return dict(zip(("option_1", "option_2", "option_3"), options, strict=True))
+
+
+def words(text: str, x: float, y: float) -> list[list]:
+    """A line as the text reader gives it, on a 1080 screen counted from the corner of LOOK."""
+    out = []
+    for w in text.split():
+        out.append([w, x + 5 * len(w), y, 14.0, x])
+        x += 10 * len(w) + 8
+    return out
+
+
+class Private(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        patch = mock.patch.dict(os.environ, {"POE2_DATA_DIR": self.tmp.name})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+
+class Looking(unittest.TestCase):
+    def test_the_title_is_found_at_any_height_and_brightness(self) -> None:
+        wide, rows = reveals.SHRUNK
+        for at in (0, 15, rows - reveals.SIGN_ROWS):
+            strip = bytearray((7 * i) % 40 for i in range(wide * rows))
+            strip[at * wide:(at + reveals.SIGN_ROWS) * wide] = bytes(20 + v // 2 for v in reveals.SIGN)
+            sure, top = reveals.title(bytes(strip))
+            self.assertGreater(sure, 0.99)
+            self.assertEqual(top, reveals.STRIP[1] + 4 * at)
+
+    def test_other_pictures_are_no_title(self) -> None:
+        n = reveals.SHRUNK[0] * reveals.SHRUNK[1]
+        for strip in (bytes(n), bytes((i * i) % 251 for i in range(n)), bytes(255 if i // 48 % 9 in (3, 4) else 0 for i in range(n))):
+            self.assertLess(reveals.title(strip)[0], reveals.ALIKE)
+
+    def test_words_go_to_their_option(self) -> None:
+        y = reveals.OPTIONS[1] - reveals.LOOK[1]
+        seen = words("in your Presence", 200, y + 145) + words("Take this item", 700, 20) + words("Gain 64 Life", 200, y + 200) + words("10% increased Attack Speed", 150, y + 125) \
+            + words("+13 to Dexterity", 180, y + 40) + words("Confirm", 220, y + 270) + words("Mind Stinger Requires: Level 77", 600, 60)
+        options, item = reveals.options_of(seen)
+        self.assertEqual(options, ["+13 to Dexterity", "10% increased Attack Speed / in your Presence", "Gain 64 Life"])
+        self.assertIn("Mind Stinger", item)
+        self.assertEqual(reveals.options_of(words("Lurking Creature Waypoint", 700, 20))[1], "")
+
+
+class Saving(Private):
+    def test_one_row_for_an_offer_however_often_it_is_read(self) -> None:
+        visit = reveals.Visit(reveals.Book())
+        visit.take(["33% increased Immobilisation Buildup", "", ""], "")            # still opening
+        for text in (ONE, [ONE[0].replace("Imm", "lmm"), *ONE[1:]], ONE):
+            visit.take(text, "")
+        visit.take(TWO, "")                                                         # rerolled, then closed after one reading
+        visit.end()
+        again = reveals.Visit(reveals.Book())
+        again.take(ONE, "")                                                         # the window opened again
+        again.end()
+        got = reveals.saved()
+        self.assertEqual([(r["option_1"], r["sure"]) for r in got], [(ONE[0], "yes"), (TWO[0], "no")])
+
+    def test_another_roll_of_the_same_lines_is_another_offer(self) -> None:
+        book = reveals.Book()
+        self.assertTrue(book.add(ONE, "", 2, now=NOW))
+        self.assertTrue(book.add(["29% increased Immobilisation Buildup", "Gain 71 Life per enemy killed", "Leeches 6.12% of Physical Damage as Life"], "", 2, now=NOW))
+        self.assertFalse(book.add(list(ONE), "", 2, now=NOW))
+
+    def test_the_rows_reach_the_database_and_the_shared_folder(self) -> None:
+        reveals.Book().add(ONE, "Mind Stinger", 2, now=NOW)
+        self.assertEqual(records.rows("reveals")[0]["option_2"], ONE[1])
+        self.assertIn("reveals", browsed.MONTHLY)
+
+    def test_the_background_program_does_nothing_elsewhere(self) -> None:
+        with mock.patch.object(sys, "platform", "linux"):
+            reveals.keep_watching(mock.Mock())
+
+
+class Odds(unittest.TestCase):
+    def test_bone_only_lines_are_told_from_ordinary_ones(self) -> None:
+        got = reveals.judged([row(ONE), row(TWO), row(LORD), row(["nothing like it here", *ONE[1:]])])
+        self.assertEqual([g["kinds"] for g in got], [["only", "plain", "plain"], ["only", "plain", "only"], ["only"] * 3, ["unread", "plain", "plain"]])
+        self.assertEqual([g["lord"] for g in got], ["", "", "ulaman", ""])
+        self.assertEqual(got[0]["side"], "suffix")
+
+    def test_what_the_reader_of_windows_made_of_real_frames(self) -> None:
+        lines = reveals.catalogue()
+        for said, wanted in (("+22% TO CRITICAL DAMAGE BONUS", "to Critical Damage Bonus"), ("LEECHES 7.83% OF PHYSICAL DAMAGE AS MANA", "of Physical Damage as Mana"),
+                             ("+50% SURPASSING CHANCE TO PIERCE A TARGET", "Surpassing chance to Pierce")):
+            self.assertIn(wanted, (reveals.match(said, lines) or {"text": said})["text"])
+        for said in ("HAVE A 12% CHANCE TO FIRE nvo / ADDITIONAL _P_EQJ! ILES WHILE MOVING", "CONFIRM", "Place an item with an Unrevealed Desecrated", "Fire Damage", "increased Damage"):
+            self.assertIsNone(reveals.match(said, lines))
+
+    def test_the_share_leaves_out_lord_omens_and_what_was_not_read(self) -> None:
+        o = reveals.odds([row(ONE), row(TWO), row(LORD), row(["nothing like it here", *ONE[1:]])])
+        self.assertEqual((o["sets"], o["read"], o["lord"], o["free"], o["extra"]), (4, 3, 1, 2, 0.25))
+        self.assertTrue(o["low"] < 0.25 < o["high"])
+
+
+if __name__ == "__main__":
+    unittest.main()

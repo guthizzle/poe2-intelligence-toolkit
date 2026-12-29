@@ -6,8 +6,8 @@ domain: crafting
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0031, S-0237, S-0263, S-0541, S-0603, S-0604]
-updated: 2026-12-27
+sources: [S-0031, S-0237, S-0263, S-0541, S-0603, S-0604, S-0610]
+updated: 2026-12-29
 reviewed: pending
 ---
 
@@ -39,6 +39,11 @@ Putrefaction (crafting/omens). Desecrated mod lists per base: `D-item-mods` pool
 A desecrated mod still follows mod groups: a mace's "(110-154)% increased Physical Damage, 15% reduced
 Attack Speed" can't join an ordinary "% increased Physical Damage" prefix, and desecrated attack speed
 can't join another attack speed mod. [S-0263]
+
+**What a reveal offers** (without a lord omen): one of the three options is always a bone-only modifier, when the item level allows one (mostly 65+) and its
+group is free. Each of the other two is one as well in about 9% of cases (4 to 19%, counted on 32 real sets, bows and daggers); the rest are ordinary
+modifiers by their usual weights. So the ordinary line you hope for has about two draws, not three. No site has weights for the bone-only ones; 35 seen on
+bows fit even odds without proving them. Armour has no bone-only prefixes, sceptres no bone-only modifiers. The owner's own reveals: `python tools/reveals.py odds`. [S-0610]
 
 **Clearing a missed reveal** without Omen of Light: with the side full and its other two modifiers fractured, a Perfect essence or
 alloy that adds a modifier on that side can only replace the revealed one, and the next bone (with the Necromancy omen for that side)

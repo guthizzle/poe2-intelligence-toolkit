@@ -136,5 +136,6 @@ Nothing uses 300 or 1,000 divines at once; the number of buyers is the limit. Sp
 
 ## Open questions
 
-None open. The share of Abyss options at the Well of Souls is unpublished; the tool assumes 35%. It matters only to crafts
+None open. At the Well of Souls one of three options is always a bone-only line and each other one in about 9% of cases
+(crafting/desecration-and-forgemarks); the tool uses that since 2026-12-29, almost the same as the 35% for every option before. It matters only to crafts
 that reveal a jawbone (the Cannons above); the quarterstaff doesn't. The first real batch checks the quarterstaff's odds.
