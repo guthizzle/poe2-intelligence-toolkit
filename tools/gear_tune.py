@@ -219,7 +219,7 @@ class Tune:
         self.items, self.groups = dict(seen["items"]), {g["index"]: [x["name"] for x in g["gems"]] for g in seen["groups"]}
         self.first_worn, self.first_gems = dict(self.items), {k: list(v) for k, v in self.groups.items()}
         self.asked_for = {(g["index"], i) for g in seen["groups"] for i, x in enumerate(g["gems"], 1) if x["support"]}
-        self.gear = gear_search.Rares(a.ilvl)
+        self.gear = gear_search.Rares(a.ilvl, obtainable.turned_in(a.build, a.loadout))
         keep = {x.strip() for x in (a.keep or "").split(",") if x.strip()}
         wanted = [x.strip() for x in (a.slots or "").split(",") if x.strip()]
         if unknown := set(wanted) - set(self.items):
@@ -228,7 +228,7 @@ class Tune:
                      and (s in gear_search.RARE or s.startswith("Jewel ") and "Radius" not in raw)]
         self.supported = self._skills(seen["groups"])
         self.picks = [self._pick(p) for text in a.pick for p in text.split("|") if p.strip()]
-        self.faults = {s: set(gear_search.cannot_exist(self.items[s])) for s in self.items}
+        self.faults = {s: set(gear_search.cannot_exist(self.items[s], self.gear.turned)) for s in self.items}
         self.done: list[str] = []
         self.barred: set[str] = set()
         self.steps: dict[str, dict | None] = {}    # {a probe's name: what it did}
@@ -355,7 +355,7 @@ class Tune:
         return time.time() > self.end
 
     def legal(self, m: Move) -> bool:
-        return all(not raw or not set(gear_search.cannot_exist(raw)) - self.faults.get(s, set()) for s, raw in m.items.items())
+        return all(not raw or not set(gear_search.cannot_exist(raw, self.gear.turned)) - self.faults.get(s, set()) for s, raw in m.items.items())
 
     def probe(self, moves: list[Move]) -> None:
         """Measure what each modifier or support gives and what each worn one is worth, alone. A swap is about the two together,

@@ -19,6 +19,8 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import craft_profit  # noqa: E402
+import gear_search  # noqa: E402
+import mana_fix  # noqa: E402
 import obtainable as ob  # noqa: E402
 import own_data  # noqa: E402
 import prices  # noqa: E402
@@ -65,12 +67,27 @@ class BasesOfRares(unittest.TestCase):
         rows = [{"id": f"Metadata/Items/{i}", "name": n, "release_state": "released", **more} for i, n, more in (
             ("Weapons/FourMace3VerisiumUnique1", "Runemastered Club", made), ("Weapons/FourBow2Verisium", "Runeforged Bow", {}),
             ("Armours/FourGloves4Verisium", "Runeforged Gloves", {}), ("Weapons/FourMace3Cruel", "Old Maul", {}), ("Rings/FourRing13a", "Two-Stone Ring", {}),
+            ("Helmets/FourHelmetDemigod", "Golden Hat", {}), ("Gloves/FourGlovesDexIntAscendancy", "Stone Hands", {}),
             ("Armours/FourBoots4Cruel", "Shared Boots", {}), ("Armours/FourBoots4", "Shared Boots", {}), ("Weapons/FourSceptreUnique1", "Shrine Sceptre", {}))]
         NEVER_RARE.cache_clear()
         self.addCleanup(NEVER_RARE.cache_clear)
         with mock.patch.object(ob.db, "rows", lambda path: rows):
-            self.assertEqual(set(NEVER_RARE()), {"Runemastered Club", "Runeforged Bow", "Old Maul", "Two-Stone Ring"})
+            self.assertEqual(set(NEVER_RARE()), {"Runemastered Club", "Runeforged Bow", "Old Maul", "Two-Stone Ring", "Golden Hat", "Stone Hands"})
             self.assertEqual(NEVER_RARE()["Runemastered Club"], "it is only made from Hoghunt")
+            self.assertIn("Martial Artist", NEVER_RARE()["Stone Hands"])
+            self.assertEqual(ob.turned_bases(["1", "39595"]), {"Stone Hands"})   # with the passive the character does wear them
+            self.assertEqual(ob.turned_bases(["1"]), set())
+
+    def test_no_search_offers_gloves_that_only_a_passive_makes(self):
+        """An Invoker was planned in Fists of Stone (29 December 2026), and a rare Golden Visage."""
+        NEVER_RARE.cache_clear()
+        text = "Rarity: RARE\nNew\nFists of Stone\nImplicits: 0\n+20 to maximum Life"
+        with mock.patch.object(ob, "never_rare", NEVER_RARE):
+            plain, artist = mana_fix.Gear(60), mana_fix.Gear(60, ob.turned_bases(["39595"]))
+            self.assertFalse({"Fists of Stone", "Runeforged Fists of Stone", "Golden Visage"} & set(plain.bases))
+            self.assertIn("Fists of Stone", artist.bases)
+            self.assertTrue(gear_search.cannot_exist(text))
+            self.assertFalse(gear_search.cannot_exist(text, artist.turned))
 
     def test_the_recipes_say_which_unique_a_rune_made_base_needs(self):
         bases = [{"Id": f"Items/{i}"} for i in ("FourBow", "FourBowVerisium", "FourGlovesVerisium", "FourBowVerisiumUnique1", "GlovesAscendancyVerisium")]
