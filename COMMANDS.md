@@ -96,7 +96,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `blind_pick.py`: lets somebody pick between versions without knowing who made which, and counts who wins
 - `build_feel.py`: how many buttons it presses while mapping
 - `build_numbers.py`: where a number comes from, why two builds differ, or a table of the numbers you choose
-- `obtainable.py`: whether everything in it exists in 1.0
+- `obtainable.py`: whether everything in it, or one named thing, exists in 1.0
 - `affix_check.py`: whether its rare items are possible
 - `support_check.py`: whether its supports work with their skills
 - `gem_fit.py`: whether its weapons can use its gems
