@@ -2,13 +2,15 @@
 """A quick look at what a skill can do in 1.0: real gear from saved builds, every support, and every unique, side by side.
 
   python tools/skill_test.py "Ice Strike"                       starts from the saved endgame builds that suit it best
+  python tools/skill_test.py "Ice Strike" "Boneshatter" "Sunder"  one after another, with a table of them at the end
   python tools/skill_test.py "Ice Strike" --donor build.xml --loadout "Endgame (lvl 95)"
   python tools/skill_test.py "Sunder" --inside "Ancestral Warrior Totem"          a skill something else uses
   python tools/skill_test.py "Ice Strike" --keep start.xml      also writes the best one as a build file to go on from
 
 Each saved endgame loadout lends its gear, tree and buffs, with its own main skill taken out and its hand-typed modifiers left
 off. The skill goes into each, the best few get their supports searched, then every unique is tried in its slot, one at a time
-and then together. About a minute.
+and then together. A minute or two a skill. Several in one call share the machine properly; calls beside each other only wait for one another.
+To rate a skill beside a build you have, such as a map skill, use tools/try_out.py "skill: +<skill>, <supports>".
 
 It never says a skill is bad. The tree and the rare items still belong to another skill, and combinations with other skills,
 passives and jewels aren't tried, so the number is a start and not what the skill can reach. Quote it only with the line the
@@ -418,7 +420,7 @@ def report(skill: str, deep: list[Draft], drafts: list[Draft], failed: list[Draf
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("skill")
+    ap.add_argument("skills", nargs="+", metavar="skill")
     ap.add_argument("--donor", type=Path, help="start from this build only")
     ap.add_argument("--loadout", help="the donor's loadout")
     ap.add_argument("--level", type=int, default=20)
@@ -428,13 +430,38 @@ def main() -> int:
     ap.add_argument("--long", action="store_true", help="search the supports of every starting build on its own")
     ap.add_argument("--keep", type=Path, metavar="FILE", help="write the best one as a build file")
     a = ap.parse_args()
+    if len(a.skills) == 1:
+        a.skill = a.skills[0]
+        return one(a)[0]
+    if a.keep:
+        ap.error("--keep takes one skill")
+    ends = []
+    for a.skill in dict.fromkeys(a.skills):
+        print(f"# {a.skill}\n", flush=True)
+        ends.append((a.skill, *one(a)))
+        print(flush=True)
+    print(table([(skill, best) for skill, _, best in ends]))
+    return max(code for _, code, _ in ends)
+
+
+def table(ends: list[tuple[str, Draft | None]]) -> str:
+    """The skills beside each other, most damage first."""
+    done = sorted(((s, d) for s, d in ends if d), key=lambda e: -e[1].best["dps"])
+    out = ["| Skill | Borrowed gear | With supports | With uniques | Gear from |", "|---|---|---|---|---|"]
+    out += [f"| {s} | {d.base['dps']:,.0f} | {d.linked['dps']:,.0f} | {d.best['dps']:,.0f} | {d.name} |" for s, d in done]
+    out += [f"| {s} | couldn't be tried | | | |" for s, d in ends if not d]
+    return "\n".join([*out, "", "Quick tests in other builds' gear: starts, not limits, so the order can change once a skill has a tree of its own."])
+
+
+def one(a: argparse.Namespace) -> tuple[int, Draft | None]:
+    """One skill tested and printed: (the exit code, its best draft)."""
     bad = obtainable.check_gem(a.skill)
     if not bad and (why := alone(a.skill, a.inside)):
         print(why, file=sys.stderr)
-        return 2
+        return 2, None
     if bad or a.keep and a.keep.exists() or a.donor and not a.loadout:
         print(f"{a.skill}: {bad[1]}" if bad else f"{a.keep} exists already" if not a.donor or a.loadout else "--donor needs --loadout", file=sys.stderr)
-        return 2
+        return 2, None
     import toolkit
     toolkit.turn(f"skill_test.py {a.skill}")
     began = time.time()
@@ -444,7 +471,7 @@ def main() -> int:
     if not deep:
         print(f"no starting build could take {a.skill}: " + ("; ".join(d.why for d in failed[:3]) or "there are no saved endgame builds here, so give --donor"),
               file=sys.stderr)
-        return 1
+        return 1, None
     metrics.count(starts_tried=len(drafts), starts_failed=len(failed))
     print(report(a.skill, deep, drafts, failed, time.time() - began))
     if a.keep:
@@ -455,7 +482,7 @@ def main() -> int:
                 x["items"][c["slot"]] = c["raw"]
         rows, _ = make_build.make(plan, a.keep)
         print(f"Wrote {a.keep}: {rows[0]['dps']:,.0f} Full DPS")
-    return 0
+    return 0, deep[0]
 
 
 if __name__ == "__main__":

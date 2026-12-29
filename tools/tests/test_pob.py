@@ -221,6 +221,15 @@ class Corrected(unittest.TestCase):
                 told.append({s["name"]: s["both_weapons"] for s in self.pob.view()["sources"]}.get("Boneshatter"))
         self.assertEqual(told, [False, True])
 
+    def test_a_perfect_strike_takes_a_whole_attack(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.with_groups(("Perfect Strike",))
+            self.pob.apply(items=[{"slot": "Weapon 1", "raw": "Rarity: RARE\nTry\nWooden Club\nImplicits: 0"}, {"slot": "Weapon 2", "raw": ""}])
+            row = next(r for r in self.pob.parts(["Perfect Strike"]))
+            used = next(c for c in self.pob.costs() if c["name"] == "Perfect Strike")
+        self.assertGreater(row["hits_ps"], 0)
+        self.assertLessEqual(row["hits_ps"], 1 / used["cast"] + 1e-6)
+
     def test_a_crossbow_pays_for_every_shot(self):
         bow = {"slot": "Weapon 1", "raw": "Rarity: RARE\nTry\nMakeshift Crossbow\nImplicits: 0"}
         with contextlib.redirect_stderr(io.StringIO()):
