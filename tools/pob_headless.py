@@ -497,7 +497,7 @@ class Pob:
         can be down at once, 0 when PoB knows no limit) and areas (laid by one cast),
         projectiles (how many it fires) and crossbow (PoB counts only one of those projectiles), group (its socket group, from 1)
         and detail (others: PoBs with the same build open, to share the work; what one use does, only what the skill has: hit (the AVERAGE of plain and
-        critical hits, crits already in it: parts() has the two apart), crit, crit_multi, dot, radius, duration, reload, spirit, minion...)."""
+        critical hits, crits already in it), hit_no_crit (a plain hit), crit, crit_multi, dot, radius, duration, reload, spirit, minion...)."""
         rows = [row for r in (self._share(others, {"cmd": "costs"}) if others else [self._ask({"cmd": "costs"})]) for row in r["skills"] or []]
         return [{k: v for k, v in row.items() if k != "nth"} for row in sorted(rows, key=lambda row: row["nth"])]
 

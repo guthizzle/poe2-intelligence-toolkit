@@ -34,6 +34,16 @@ class Walk(unittest.TestCase):
         one = [ms.speeds({"move": 1.4, "jumps": [j]})[0] for j in (blink, dash)]
         self.assertAlmostEqual(ms.speeds({"move": 1.4, "jumps": [blink, dash]})[0], max(one))
 
+    def test_stored_uses_help_after_a_stop(self):
+        one, two = ({"move": 1.3, "jumps": [("Blink", 1.5, .3, 5.0, n)]} for n in (1, 2))
+        a, b = ms.speeds(one), ms.speeds(two)
+        self.assertAlmostEqual(a[0], b[0], delta=0.05)      # in the long run the cooldown decides
+        self.assertGreater(ms.pace(1.3, [(1.5, .3, 5.0, 2)], 20, 2), ms.pace(1.3, [(1.5, .3, 5.0)], 20, 2) + 0.05)
+        self.assertIn("2 stored", ms.said(two))
+
+    def test_sprinting(self):
+        self.assertAlmostEqual(ms.sprint(1.3), 3.7 * 1.8)
+
     def test_rolling(self):
         self.assertAlmostEqual(ms.roll(1.2, {}), 4.6 * 1.2)
         worn = {"Boots": "30% faster Dodge Roll\n+0.3 metres to Dodge Roll distance", "Amulet": "+1 metre to Dodge Roll distance"}
@@ -49,8 +59,8 @@ class Reading(unittest.TestCase):
             make_build.make(plan, file)
             base = pob.load(file)["base"]
             found = ms.travel(base, pob.costs(), pob.gem_text()["groups"])
-        (name, cooldown, use, metres), = found["jumps"]
-        self.assertEqual(name, "Blink")
+        (name, cooldown, use, metres, stored), = found["jumps"]
+        self.assertEqual((name, stored), ("Blink", 1))
         self.assertTrue(4 <= metres <= 5.5, metres)
         self.assertTrue(2 <= cooldown <= 4.6, cooldown)
         self.assertTrue(0.3 <= use <= 0.7, use)

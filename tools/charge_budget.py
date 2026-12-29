@@ -249,6 +249,27 @@ def budget(pob: Pob, info: dict, cycle: str, count: list[str], enemy: dict | Non
     return out
 
 
+def finder(pob: Pob, main: str, kind: str, spender: str) -> tuple[list[str], object]:
+    """For fights.py: the skills that would give this kind of charge when pressed, best first, and a function that says for the steps of a cycle how many
+    charges `spender` finds: (rolled once a gain, once a charge), each {charges: share of its uses}. Lines that wait for something don't count."""
+    rows, facts = lines_of(pob)
+    gems, most, known = build_view.gem_catalogue(), int(facts["maximum"][kind] or 0), {}
+
+    def traits(names) -> dict[str, list[str]]:
+        if new := [n for n in names if n not in known]:
+            known.update((n, pob.show(n)["context"]["skill_types"]) for n in new)
+            pob.show(main)
+        return known
+
+    def finds(steps: list[dict]) -> tuple[dict[int, float], dict[int, float]]:
+        steps = [{**s, "set": set_of(s["skill"], facts["types"], gems)} for s in steps]
+        names = [s["skill"] for s in steps]
+        found = read_charges(rows, kind, names, [], traits(dict.fromkeys(names)))
+        return tuple(play(found, steps, most, each)["at_use"].get(spender, {}) for each in (False, True))
+    gives = [x for x in read_charges(rows, kind, [spender], [], traits([spender]))["waiting"] if x["why"].endswith("isn't in the cycle")]
+    return list(dict.fromkeys(x["skill"] for x in sorted(gives, key=lambda x: -x["n"]))), finds
+
+
 def span(a: float, b: float, form: str = "{:.2f}") -> str:
     a, b = form.format(a), form.format(b)
     return a if a == b else f"{a} to {b}"

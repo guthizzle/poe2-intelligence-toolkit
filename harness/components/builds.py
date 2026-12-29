@@ -343,6 +343,9 @@ def live_numbers(f: File, chosen: Loadout) -> tuple[dict | None, dict, list[dict
             elif chosen.title != AS_SAVED:
                 raise PobError(f"it has no loadout called {chosen.title!r}")
             hits = [x for x in pob.view()["sources"] or [] if x["dps"] > 0]
+            import fight_rows
+            import fights
+            missing = fights.leaves_out(pob.parts(), fights.facts(pob, got, fight_rows.plan_of(f.path, chosen.title))) if hits else []
             commit = pob.commit[:12]
     except (PobError, OSError, ValueError, KeyError, TypeError) as e:
         return None, {}, [warn("pob_unavailable", f"No live numbers: {e}")]
@@ -352,6 +355,9 @@ def live_numbers(f: File, chosen: Loadout) -> tuple[dict | None, dict, list[dict
         hits.sort(key=lambda x: -x["dps"])
         out["full_dps_from"] = [{"skill": x["name"], "dps": number(x["dps"]), **({"count": x["count"]} if (x.get("count") or 1) != 1 else {})}
                                 for x in hits[:8]]
+        out["full_dps_leaves_out"] = missing or "nothing that is known of"
+        if missing:
+            notes.append(warn("pob_not_game", "The build does more than this Full DPS counts: say what it leaves out when you quote it. simulate_fight gives the average with it."))
     out["source"] = f"worked out just now by Path of Building {commit}, from the build file"
     return out, got["context"], notes
 

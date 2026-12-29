@@ -143,4 +143,6 @@ def line(body: dict) -> str:
     parts += [f"{len(web['logged'])} web lookups logged"] if web and web["logged"] else ["no web visits by the agent's own word"] if web and not web["watched"] else []
     parts += [f"{excused} accepted with a reason"] if excused else []
     parts += [f"skipped: {', '.join(body['skipped'])}"] if body["skipped"] else []
+    missing = list(dict.fromkeys(w for x in body["loadouts"] for w in (x.get("played_out") or {}).get("leaves_out", ())))
+    parts += [f"PoB's damage LEAVES OUT {'; '.join(missing)}"] if missing else []
     return f"Receipt {body['id']} ({body['subject']}): {', '.join(parts)}; {body['made']}, toolkit {toolkit['commit']} ({state})."

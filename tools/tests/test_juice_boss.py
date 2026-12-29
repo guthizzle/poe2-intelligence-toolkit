@@ -45,6 +45,11 @@ class Boss(unittest.TestCase):
         self.assertAlmostEqual(jb.build_boss(jb.PRESETS["giga-juice"], "expected")["life_recovery_less_pct"], 45, delta=1)
         self.assertEqual(jb.build_boss(jb.PRESETS["full-juice-city"], "expected")["life_recovery_less_pct"], 0)
 
+    def test_a_powerful_boss_has_twice_the_life(self):
+        plain, powerful = (jb.build_boss({**jb.PRESETS["no-juice"], "powerful": p}, "expected") for p in (False, True))
+        self.assertAlmostEqual(powerful["life"] / plain["life"], 2, places=5)
+        self.assertIn("S-0611", powerful["unknowns"][0])
+
     def test_only_one_aura(self):
         with self.assertRaises(SystemExit):
             jb.apply_sets(jb.PRESETS["giga-juice"], ["boss_mods=Haste Aura,Siphons Flask Charges"])

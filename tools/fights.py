@@ -8,6 +8,7 @@
   python tools/fights.py plan <build.xml>                                         show what is saved
   python tools/fights.py rows                                                     the hit rates, triggers, lines and assumptions it uses
 
+No plan saved? Then the main skill is used all the time, and where something makes the next Strike echo (Echoing Strikes), a cycle that keeps it going.
 PoB gives each hit, critical hit, Bleeding and Poison on this enemy, and how often a skill hits; the database (schema/fights.sql) gives what
 PoB leaves out. Many fights are played with the same luck every time, so the same build always gives the same answer, and every assumption is
 printed. Where a hit rate isn't known you get a range: low, likely and high reading of the same rows.
@@ -20,13 +21,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fight_rows  # noqa: E402
-from fight_play import Ailment, Blow, Change, Pool, Trigger, fights, press_times  # noqa: E402
+from fight_play import Ailment, Blow, Change, Echo, Pool, Trigger, fights, press_times  # noqa: E402
 
 CASES = ("low", "likely", "high")
 MOVES = 0.02     # a range smaller than this share isn't worth three numbers
@@ -46,8 +48,76 @@ def facts(pob, info: dict, plan: dict | None = None) -> dict:
         if row["chance"] is None:
             found = [m for t in lines if (m := re.search(rf"([\d.]+)% chance to Trigger {re.escape(row['name'])}(?: per (\d+) (Strength|Dexterity|Intelligence))?", t, re.I))]
             chances[ident] = sum(float(m[1]) * (int(base[m[3][:3].lower()] // int(m[2])) if m[2] else 1) for m in found)
-    return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": alone["mana"],
+    return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": alone["mana"], "lines": lines,
             "changes": [{k: r[k] for k in ("does", "event", "chance", "age", "seconds", "text", "keeps_low", "keeps_likely", "keeps_high") if k in r} for r in said]}
+
+
+def echoing(rows: list[dict], told: dict) -> list[dict]:
+    """The rows of fight_echo this loadout has, when it uses a Strike for them."""
+    have, presses = {r["id"]: r for r in rows if r["picked"]}, told["plan"].get("cycle") or told["main"]
+    return fight_rows.echoes(set(have), told["lines"]) if any(r["strike"] and r["name"] in presses for r in have.values()) else []
+
+
+def add_echoes(pob, info: dict, told: dict, rows: list[dict]) -> dict:
+    """`told` with what repeats the Strikes of this build. "echoes": the rows of fight_echo the cycle sets off, with how many copies each
+    reading counts. Where one needs a press and nobody saved how the build is played, the plan gets the best of the simple cycles (own_cycle)."""
+    import charge_budget
+    have, found = {r["id"]: r for r in rows if r["picked"]}, echoing(rows, told)
+    main = max((r for r in have.values() if r["name"] == told["main"]), key=lambda r: bool(r.get("main")), default=None)
+    presses = told["plan"].get("cycle") or told["main"]
+    told = {**told, "echoes": [], "asleep": []}
+    if not found or not main:
+        return told
+    if all(r["sustained"] for r in have.values() if r["strike"] and r["name"] in presses):
+        return {**told, "asleep": [f"{e['name']}: not counted, because no text says how often a Strike that is held, such as {main['name']}, is echoed" for e in found]}
+    fed = next((e for e in found if e["per_charge"]), None)
+    givers, finds = charge_budget.finder(pob, main["name"], fed["charge"], have[fed["pob_id"]]["name"]) if fed else ([], None)
+
+    def with_cycle(cycle: str | None) -> dict:
+        now = {**told, "plan": {**told["plan"], **({"cycle": cycle} if cycle else {})}, "echoes": [], "asleep": []}
+        steps = cycle_of(rows, now)
+        pressed = {s["skill"] for s in steps}
+        for e in found:
+            after, needs = have.get(e["pob_id"]), have.get(e["needs"])
+            if e["needs"] and not needs or any(r and r["name"] not in pressed for r in (after, needs)):
+                now["asleep"].append(f"{e['name']}: nothing in this cycle sets it off (" + ", ".join(r["name"] if r else e["needs"] for r in (after, needs) if r or e["needs"] and r is needs) + " isn't pressed)")
+                continue
+            uses = finds(steps) if e["per_charge"] else ({}, {})
+            some, mean = [1 - u.get(0, 0) for u in uses], [sum(n * p for n, p in u.items()) for u in uses]
+            of = {"low": (some[0], mean[0]), "likely": (sum(some) / 2, sum(mean) / 2), "high": (some[1], mean[1])}
+            now["echoes"].append({"name": e["name"], "damage": e["damage"], "wait": e["wait_s"], "after": after and after["name"], "lasts": after and (after["duration"] or e["lasts_s"]) or 0,
+                                  "needs": needs and needs["name"], "needs_s": needs and (needs["duration"] or e["lasts_s"]) or 0, "finds": of["likely"][1], "charge": e["charge"],
+                                  "why": e["why"], "source": e["source"], "basis": e["basis"], **{c: e["echoes"] * of[c][0] + e["per_charge"] * e[c] * of[c][1] for c in CASES}})
+        return now
+    if told["plan"].get("cycle") or not main["strike"]:
+        return with_cycle(None)
+    wake, needs = [have[e["pob_id"]] for e in found if e["pob_id"]], [have[e["needs"]] for e in found if e["needs"] in have]
+    tries = []
+    for first in ([], givers[:1]) if givers else ([],):
+        for n in range(1, int(fight_rows.setting("most_uses")) + 1) if wake else (1,):
+            each = [*first, *(r["name"] for r in wake), f"{main['name']}*{n}"]
+            lasts = max([sum(s["seconds"] for s in cycle_of(rows, {**told, "plan": {"cycle": ", ".join(each)}})), *(r["cooldown"] for r in wake)])
+            again = max(1, math.ceil(min(r["duration"] or 10 for r in needs) / lasts)) if needs else 1   # used again while it lies there, it is called back
+            tries.append(with_cycle(", ".join([*(r["name"] for r in needs), *each * again])))
+    judged = lambda t: simulate(rows, t, info["base"], seconds=fight_rows.setting("search_length"), n=int(fight_rows.setting("fights_in_search")), cases=("likely",))["cases"]["likely"]["dps"]  # noqa: E731
+    return {**max([told, *tries], key=judged), "own_cycle": True}
+
+
+def leaves_out(rows: list[dict], told: dict) -> list[str]:
+    """What PoB's number for this loadout doesn't have in it although the build does it, in a few words each."""
+    out = [f"the {e['name']}" for e in echoing(rows, told)]
+    rules, counted = fight_rows.triggers(), [r for r in rows if r["picked"] and r.get("counted")]
+    for r in counted:
+        for h in fight_rows.hits_on(r["id"], r["part"], r["supports"], {k for k in ("crossbow", "shotgun") if r[k] and r["projectiles"] > 1}):
+            if h["likely"] is None or h["likely"] > 1:
+                out.append(f"that several hits of one {r['name']} can land on one target")
+    for ident, rule in rules.items():
+        linked = any(rule["linked"] in r["supports"] for r in counted) if rule["linked"] else any(r["id"] == ident and r["picked"] for r in rows)
+        if linked and not any(r["id"] == ident for r in counted) and (rule["chance"] or told["chances"].get(ident)):
+            out.append(rule["name"])
+    if any(c["does"] == "return" for c in told["changes"]) and any("poison" in r["ailments"] for r in counted):
+        out.append("Poison that comes back as Necrotic Poison")
+    return list(dict.fromkeys(out))
 
 
 def labels(rows: list[dict]) -> list[str]:
@@ -107,6 +177,7 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
     if any(c["does"] == "return" for c in told["changes"]) and any("poison" in r["ailments"] for r in rows):
         said.append("a Poison that runs out can come back as Necrotic Poison; low and likely: without what makes Poison deal its damage faster, high: with it")
     blows, triggers, waits = [], [], {r["id"] for r in rows if r["limit"] > 0}
+    first = {r["name"]: one_use(max((x for x in rows if x["name"] == r["name"]), key=lambda x: (bool(x.get("main")), one_use(x)[1])))[1] for r in rows}   # uses a second of a skill whose parts hit at different rates
     for r, name in zip(rows, names):
         times, delay, again = 1.0, 0.0, 0.0
         for h in fight_rows.hits_on(r["id"], r["part"], r["supports"], {k for k in ("crossbow", "shotgun") if r[k] and r["projectiles"] > 1}):
@@ -116,7 +187,7 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
             span = f"{n['low']:g} to {n['high']:g}, likely {n['likely']:g}" if n["low"] != n["high"] else f"{n['likely']:g}"
             said.append(f"{name}: {span} hits on the boss for each one PoB counts ({h['basis']}): {h['why']} [{h['source']}]")
         count = r.get("count") or 1
-        blow = Blow(name, None, r["plain"], r["crit_hit"], r["crit"] / 100, r["lo"], r["hi"], times, delay, again, steady=r["dot_dps"] * count)
+        blow = Blow(name, None, r["plain"], r["crit_hit"], r["crit"] / 100, r["lo"], r["hi"], lucky_share(r["lo"], r["hi"]), times, delay, again, steady=r["dot_dps"] * count)
         for kind, a in r["ailments"].items():
             k = half if kind == "bleed" else 1.0
             blow.ailments[kind] = Ailment(a["plain"] * k, a["crit"] * k, a["on_hit"] / 100, a["on_crit"] / 100, a["seconds"], a["most"])
@@ -138,6 +209,8 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
                 said.append(f"{name}: hits {r['detonation']:.2g} s after the use, with {r['limit']:g} waiting at most")
             else:
                 blow.each, blow.speed = one_use(r)
+                if used := first[r["name"]]:
+                    blow.each, blow.speed = blow.each * blow.speed / used, used
                 blow.each *= count
                 if r["detonation"] > 0 and r["id"] not in waits:
                     blow.delay += r["detonation"]
@@ -170,6 +243,12 @@ def _event(rule: dict) -> str:
     who = "the linked skill" if rule["by"] == "linked" else "other skills"
     return {"use": f"each use of {who}", "hit": f"hits of {who}", "crit": f"critical hits of {who}", "poison": f"poisons of {who}", "ignite": f"ignites of {who}",
             "hit bleeding": f"hits of {who} while it bleeds"}[rule["event"]]
+
+
+def lucky_share(lo: float, hi: float) -> float:
+    """How many of the hits are Lucky, from PoB's rolls: 1 is its average, which then lies above the middle of the smallest and the biggest."""
+    share = min(1.0, (1 - (lo + hi) / 2) * 6 / (hi - lo)) if hi > lo else 0.0
+    return share if share > 0.01 else 0.0   # less is only rounding
 
 
 def one_use(r: dict) -> tuple[float, float]:
@@ -208,6 +287,8 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
             blood = Pool(m["life"], (m["life_regen"] + m["life_leech"]) * recovery, longest=longest)
         presses = press_times(steps, longest, pool, blood)
         how = plan.get("cycle") or f"{told['main']} all the time"
+        if told.get("own_cycle") and plan.get("cycle"):
+            said.append("no plan is saved, so this is the best of the simple cycles that keep the echoes going")
         for p, word in ((pool, "mana"), (blood, "life")):
             if p and p.waited > 0.5:
                 said.append(f"waits {p.waited:.1f} of {longest:g} s for {word}, with no flask pressed")
@@ -218,11 +299,18 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
         ramp = (told["ramp_share"], float(plan["ramp_seconds"]))
         said.append(f"starts at {ramp[0]:.0%} of the damage and reaches all of it after {ramp[1]:g} s ({plan.get('ramp')})")
     out, assumed = {}, []
+    strikes, awake = frozenset(r["name"] for r in playing if r.get("strike") and not r["sustained"] and r["name"] in pressed), told.get("echoes") or []
+    for e in awake:
+        copies = " to ".join(dict.fromkeys(f"{e[c]:.1f}" for c in ("low", "high")))
+        said.append(f"{e['name']}: {copies} more hits at {e['damage']:.0%} of the damage on each Strike " + (f"after {e['after']}" if e["after"] else f"within {e['needs_s']:.0f} s of {e['needs']}" if e["needs"] else "")
+                    + (f", which finds {e['finds']:.1f} {e['charge']} Charges" if e["charge"] else "") + (f", likely {e['likely']:.1f}" if e["low"] != e["high"] else "") + f" ({e['basis']}): {e['why']} [{e['source']}]")
+    said += told.get("asleep") or []
     for case in cases:
+        echoes = [Echo(e["name"], strikes, e[case], e["damage"], e["after"], e["lasts"], e["needs"], e["needs_s"], e["wait"]) for e in awake]
         blows, triggers, changes, assumed = compose(playing, told, case, rows)
-        key = repr((blows, triggers))
+        key = repr((blows, triggers, echoes))
         same = next((c for c in out if out[c]["key"] == key), None)
-        out[case] = out[same] if same else {**fights(blows, triggers, presses, changes, n=n, seed=seed, life=life, seconds=longest, ramp=ramp, double=fight_rows.setting("aggravated") if any(
+        out[case] = out[same] if same else {**fights(blows, triggers, presses, changes, n=n, seed=seed, life=life, seconds=longest, ramp=ramp, echoes=echoes, double=fight_rows.setting("aggravated") if any(
             c.event != "bleed" and c.does == "aggravate" for c in changes) and not any(c.event == "bleed" for c in changes) else 1.0), "key": key}
     for r in out.values():
         r.pop("key", None)
@@ -234,6 +322,7 @@ def against(pob, info: dict, plan: dict | None = None, preset: str = "giga-juice
     import juice_boss
     told, rows = facts(pob, info, plan), pob.parts(every=True)
     told["ramp_share"] = ramp_share(pob, info["base"]["dps"], told["plan"])
+    told = add_echoes(pob, info, told, rows)
     life, recovery = 0.0, 1.0
     if not seconds:
         boss = juice_boss.build_boss(juice_boss.PRESETS[preset], "expected")
@@ -242,7 +331,32 @@ def against(pob, info: dict, plan: dict | None = None, preset: str = "giga-juice
             raise ValueError("PoB gives this loadout no damage")
         life, recovery = t["ttk_exact_s"] * info["base"]["dps"], 1 - boss.get("life_recovery_less_pct", 0) / 100
     r = simulate(rows, told, info["base"], life=life, seconds=seconds, n=n, seed=seed, recovery=recovery)
-    return {"pob_dps": info["base"].get("peak_dps", info["base"]["dps"]), "against": f"{seconds:g} s" if seconds else preset, "boss_life": life, **r}
+    return {"pob_dps": info["base"].get("peak_dps", info["base"]["dps"]), "against": f"{seconds:g} s" if seconds else preset, "boss_life": life, "pob_leaves_out": leaves_out(rows, told), **r}
+
+
+def quote(pob, info: dict, plan: dict | None = None) -> dict:
+    """What has to stand beside PoB's number whenever it is quoted: {"leaves_out": what the build does that isn't in it, "low", "likely", "high": the average
+    damage a second with it, played out for the length a search uses}. The three are None when PoB leaves nothing out that we know of."""
+    out = {"leaves_out": [], **dict.fromkeys(CASES)}
+    if info["base"]["dps"] <= 0:
+        return out
+    told, rows = facts(pob, info, plan), pob.parts(every=bool((plan or {}).get("counts")))
+    out["leaves_out"] = leaves_out(rows, told)
+    if out["leaves_out"]:
+        told["ramp_share"] = ramp_share(pob, info["base"]["dps"], told["plan"])
+        told = add_echoes(pob, info, told, rows)
+        r = simulate(rows, told, info["base"], seconds=fight_rows.setting("search_length"), n=int(fight_rows.setting("fights_in_check")))
+        out |= {c: round(r["cases"][c]["dps"]) for c in CASES}
+    return out
+
+
+def beside(q: dict) -> str:
+    """`quote` in words, to put behind a number of PoB."""
+    short = lambda x: f"{x / 1e6:,.2f}M" if x >= 1e6 else f"{x / 1e3:,.0f}k"  # noqa: E731
+    if not q["leaves_out"]:
+        return "Path of Building's number, and nothing we know of is missing from it"
+    between = "" if q["high"] - q["low"] <= MOVES * q["likely"] else f", {short(q['low'])} to {short(q['high'])} by what isn't known"
+    return f"Path of Building's number leaves out {'; '.join(q['leaves_out'])}. Played out with them: {short(q['likely'])} on average{between}"
 
 
 def ramp_share(pob, dps: float, plan: dict) -> float:
@@ -268,6 +382,7 @@ class Score:
         info = pob.loadout(loadout) if loadout else info
         told, rows = facts(pob, info, fight_rows.plan_of(build, loadout)), pob.parts()
         told["ramp_share"] = ramp_share(pob, info["base"]["dps"], told["plan"])
+        told = add_echoes(pob, info, told, rows)
         playing, pressed, _ = in_play(rows, told)
         keep = {(r["group"], r["nth"]) for r in rows if r["name"] in pressed or r["id"] in fight_rows.triggers() or any(r is p for p in playing)}
         return {"told": told, "fighters": sorted(keep)}
@@ -291,7 +406,7 @@ def report(r: dict) -> str:
     low, high = cases["low"]["dps"], cases["high"]["dps"]
     out = [f"{r['how']}, against {r['against']}" + (f" ({big(r['boss_life'])} life in PoB's numbers)" if r["boss_life"] else "")]
     out.append(f"  {big(likely['dps'])} DPS on average" + (f", {big(low)} to {big(high)} by what isn't known" if high - low > MOVES * likely["dps"] else "")
-               + f"; PoB shows {big(r['pob_dps'])}")
+               + f"; PoB shows {big(r['pob_dps'])}" + (f", which leaves out {'; '.join(r['pob_leaves_out'])}" if r["pob_leaves_out"] else ""))
     out.append(f"  luck: one fight in ten below {big(likely['low_luck'])}, one in ten above {big(likely['high_luck'])}")
     if r["boss_life"]:
         out.append(f"  kill in {likely['time_s']:.1f} s" if likely["killed"] == 1 else f"  killed in {likely['killed']:.0%} of the fights within the time")
@@ -333,7 +448,7 @@ def main() -> int:
     q.add_argument("--drop", action="store_true", help="take the saved plan back")
     a = ap.parse_args()
     if a.do == "rows":
-        for t in ("fight_hit", "fight_trigger", "fight_line", "fight_setting"):
+        for t in ("fight_hit", "fight_trigger", "fight_echo", "fight_line", "fight_setting"):
             print(f"{t}:")
             for r in fight_rows._table(t):
                 print("  " + "; ".join(f"{k} {v}" for k, v in r.items() if v not in (None, "")))

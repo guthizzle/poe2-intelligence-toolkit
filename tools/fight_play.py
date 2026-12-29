@@ -43,6 +43,7 @@ class Blow:
     crit: float = 0.0                 # share of hits
     lo: float = 1.0                   # the smallest and the biggest roll of a hit, 1 is the average
     hi: float = 1.0
+    lucky: float = 0.0                # share of hits that roll twice and keep the better
     lands: float = 1.0                # how many hits reach the target for each one PoB counts
     delay: float = 0.0
     again: float = 0.0                # seconds between hits of one use on the same target
@@ -82,6 +83,20 @@ class Change:
     age: float = 0.0
     seconds: float = 0.0
     size: float = 1.0                 # damage a second of what comes back, against what ran out
+
+
+@dataclass(slots=True)
+class Echo:
+    """Copies of a use: more hits of the same skill, at the same moment, that deal `damage` of it."""
+    name: str
+    of: frozenset[str]                # the skills that echo
+    copies: float
+    damage: float
+    after: str | None = None          # pressing this makes the next use echo, within `lasts` seconds. None: every use echoes
+    lasts: float = 0.0
+    needs: str | None = None          # a skill whose effect must be up: pressed at most `needs_s` seconds before
+    needs_s: float = 0.0
+    wait: float = 0.0                 # shortest time between two uses that echo
 
 
 class Stack:
@@ -135,7 +150,7 @@ def _count(x: float, rng: random.Random) -> int:
 
 
 def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float, float, str]], changes: list[Change] = (), *, life: float = 0.0,
-          seconds: float = 0.0, double: float = 2.0, ramp: tuple[float, float] | None = None, seed: int | str = 1) -> dict:
+          seconds: float = 0.0, double: float = 2.0, ramp: tuple[float, float] | None = None, seed: int | str = 1, echoes: list[Echo] = ()) -> dict:
     """One fight, until the boss's `life` is dealt or `seconds` have passed. presses: (start, how long the use lasts, skill).
     ramp: (share of the damage at the start, seconds until all of it), for what builds up. Returns the time, the damage, and what dealt it."""
     rng = random.Random(seed)
@@ -151,10 +166,11 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
     bleed = stacks.get("bleed")
     every = list(stacks.values())
     steady = sum(b.steady for b in blows)
-    dealt = {b.name: 0.0 for b in blows} | {t.name: 0.0 for t in triggers}
+    dealt = {b.name: 0.0 for b in blows} | {t.name: 0.0 for t in triggers} | {e.name: 0.0 for e in echoes}
     hits = dict.fromkeys(dealt, 0)
     uses = {t.name: 0 for t in triggers}
     ready = [[t.stored, 0.0] for t in triggers]       # uses at hand, and since when the next one recovers
+    woken, up, again = [[-math.inf] * len(echoes) for _ in range(3)]   # until when the next use echoes, until when what it needs is up, when it can again
     lying = [0] * len(blows)
     balls = [0] * len(triggers)
     queue: list[tuple] = []
@@ -226,15 +242,30 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
                 for k in range(_count(x.hits * b.lands, rng)):
                     push(t + x.delay + b.delay + k * b.again, "hit", x.blow)
 
-    def strike(i: int, t: float) -> bool:
+    def copies_of(skill: str, t: float) -> list[Echo]:
+        """What echoes this use, once for each copy."""
+        out = []
+        for i, e in enumerate(echoes):
+            if skill == e.after:
+                woken[i] = t + e.lasts
+            if skill == e.needs:
+                up[i] = t + e.needs_s
+            if skill in e.of and t >= again[i] and (not e.after or t <= woken[i]) and (not e.needs or t <= up[i]):
+                woken[i], again[i] = -math.inf, t + e.wait
+                out += [e] * _count(e.copies, rng)
+        return out
+
+    def strike(i: int, t: float, echo: Echo | None = None) -> bool:
         nonlocal total
-        b = blows[i]
+        b, name, part = blows[i], echo.name if echo else blows[i].name, echo.damage if echo else 1.0
         crit = b.crit > 0 and rng.random() < b.crit
         roll = rng.random()
-        size = (b.crit_hit if crit else b.plain) * (b.lo + (b.hi - b.lo) * roll) * grown(t)
+        if b.lucky and rng.random() < b.lucky:
+            roll = max(roll, rng.random())
+        size = part * (b.crit_hit if crit else b.plain) * (b.lo + (b.hi - b.lo) * roll) * grown(t)
         total += size
-        dealt[b.name] += size
-        hits[b.name] += 1
+        dealt[name] += size
+        hits[name] += 1
         if life and total >= life:
             return True
         if bleed:
@@ -247,7 +278,7 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
                     bleed.count()
         for kind, a in b.ailments.items():
             if rng.random() < (a.on_crit if crit else a.on_hit) and not (single and kind == "poison" and stacks[kind].rows):
-                stacks[kind].add([(a.crit if crit else a.plain) * (b.lo + (b.hi - b.lo) * roll) * grown(t), t + a.seconds, always and kind == "bleed", t])
+                stacks[kind].add([part * (a.crit if crit else a.plain) * (b.lo + (b.hi - b.lo) * roll) * grown(t), t + a.seconds, always and kind == "bleed", t])
                 if kind != "bleed":
                     set_off(kind, b.name, t)
         set_off("hit", b.name, t)
@@ -264,9 +295,10 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
         if drift(t):
             dead = True
         elif what == "hit":
-            dead = strike(i, t)
+            dead = strike(i, t, data)
         elif what == "press":
             lasts, skill = data
+            copies = copies_of(skill, t) if echoes else ()
             for j, b in enumerate(blows):
                 if b.skill != skill:
                     continue
@@ -277,6 +309,8 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
                     for k in range(many):
                         for m in range(_count(b.lands, rng)):
                             push(t + lasts * (k + 1) / many + b.delay + m * b.again, "hit", j)
+                            for e in copies:
+                                push(t + lasts * (k + 1) / many + b.delay + m * b.again, "hit", j, e)
                 set_off("use", b.name, t)
         elif what == "lay":
             if lying[i] < blows[i].most:
