@@ -29,6 +29,10 @@ USUAL = 0.75   # what a sale brings of the price here on a slot without own sale
 TRUST = 5      # own sales that count for as much as that
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
+MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
+ALIKE = 1.03   # as strong, allowing for rounding
+ENOUGH = 12    # listings of a base from which their strength says something
+LONELY = 0.6   # of the model's price for an item no listing is like: 7 such own sales brought 0.53 of it in the middle, 2026-12-29
 GOLD = 2.0     # divines for a million gold (owner, 2026-12-29)
 OURS = 0.5     # the most of a day's buyers one seller gets, a judgement
 BOUGHT = {"magic": 14_000, "rare": 58_000, "normal": 10_000}   # gold to buy an item [crafting/gold-costs]; staves, the dearest slot read
@@ -61,12 +65,24 @@ class Pricer:
 
     def item(self, item: dict) -> tuple[float, float | None]:
         """(price, what the second cheapest listing as good asks, if there is one). Better than anything listed: no more than the second dearest ask among
-        the listings it beats, and three quarters of the model's price when it beats none, as nothing then shows that anybody pays so much."""
-        estimate, features = min(m.estimate(item) for m in self.models), item["features"]
+        the listings it beats, and less than the model's price when it beats none, as nothing then shows that anybody pays so much."""
+        price, cap = self._asked(min(m.estimate(item) for m in self.models), item["features"])
+        return min(price, self._as_strong(item["features"])), cap
+
+    def _as_strong(self, features: dict[str, float]) -> float:
+        """The second dearest ask among the listings with no more damage or defence than this. Saved searches often asked for a least amount, so a weak
+        item has nothing like it among the listings, and the model alone gives it nearly the price of the strong ones. Binds on 2 of 115 own sales."""
+        main = max((k for k in MAIN if features.get(k)), key=features.get, default=None)
+        if not main or len(self.same) < ENOUGH:
+            return math.inf
+        asks = sorted(o["div"] for o in self.same if o["features"].get(main, 0) <= ALIKE * features[main])
+        return asks[max(len(asks) - 2, 0)] if asks else 0.0
+
+    def _asked(self, estimate: float, features: dict[str, float]) -> tuple[float, float | None]:
         if better := self._second(self.same, lambda o: price_match.as_good(features, o)):
             return min(estimate, better), better
         worse = self._second(self.same[::-1], lambda o: price_match.as_good(o, features))
-        return min(estimate, worse) if worse else 0.75 * estimate, None
+        return min(estimate, worse) if worse else LONELY * estimate, None
 
     @staticmethod
     def _second(rows: list[dict], fits) -> float | None:

@@ -5,7 +5,7 @@ from harness.core import Answer, Problem, Tool, next_call, source, tracked_versi
 
 NAME = "get_crafts"
 MANY = 10
-KEEP = ("craft", "name", "base", "start", "start_rarity", "start_cost", "start_most", "start_listed", "start_seen", "profit", "typical", "loses", "spent", "spent_bad", "sells_day", "buyers_pool", "profit_day", "proof", "priced_at")
+KEEP = ("craft", "name", "base", "start", "start_rarity", "start_cost", "start_most", "start_listed", "start_seen", "profit", "promised", "typical", "loses", "spent", "spent_bad", "sells_day", "buyers_pool", "profit_day", "proof", "priced_at")
 FIND = 'python tools/craft.py find "<base>" --bank <divines> works a base out (about 100 seconds) and saves it'
 
 
@@ -34,7 +34,7 @@ def get_crafts(craft: str = "", money: int | None = None, slot: str = "") -> Ans
 TOOLS = [Tool(
     NAME,
     "Crafts worked out from the game's rules, weights and saved prices. Without `craft`: the newest ones that make money and that this much money can carry "
-    "through bad luck, best profit a day first. With a craft's id: what to buy, each step, what to do after every miss, and what each number rests on. "
+    "through bad luck, the surest profit a day first, those priced beyond anything listed last. With a craft's id: what to buy, each step, what to do after every miss, and what each number rests on. "
     "Use it before advising any craft; notes and older lists of crafts are not evidence.",
     {"type": "object", "additionalProperties": False, "properties": {
         "craft": {"type": "string", "description": "A craft's id from the list, for its steps.", "default": ""},
