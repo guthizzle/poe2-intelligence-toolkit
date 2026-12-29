@@ -215,13 +215,34 @@ class Keys(Folder):
 
 
 class Copies(Folder):
+    def test_code_of_another_version_never_replaces_a_file_that_is_open(self):
+        self.save("ledgers/combos.jsonl", combo(1))
+        con, mine = records.connect("combos"), records._place()
+        with mock.patch.object(records, "version", lambda: 7), mock.patch.object(records, "_opened", {}):
+            other = records._place()
+            self.assertEqual(self.ids(), [1])
+            records.forget()
+        self.assertNotEqual(mine, other)
+        con.execute("insert into filled_from values ('still mine')")   # "attempt to write a readonly database" once the file was replaced
+        self.save("ledgers/combos.jsonl", combo(1), combo(2))
+        self.assertEqual(self.ids(), [1, 2])
+
+    def test_files_of_other_versions_go_once_nothing_uses_them(self):
+        old, used, else_ = (self.folder / n for n in ("records-0000001-aaaaaa.sqlite", "records-0000002-aaaaaa.sqlite", "mine.sqlite"))
+        for f in (old, used, else_):
+            f.write_bytes(b"")
+        for f in (old, else_):
+            os.utime(f, (0, 0))
+        records.connect("combos")
+        self.assertEqual([f.exists() for f in (old, used, else_)], [False, True, True])
+
     def test_a_new_copy_starts_from_the_dated_one_and_notices_what_changed_since(self):
         self.save("ledgers/combos.jsonl", combo(1), combo(2))
         records.sync()
         self.assertTrue(records.snapshot().exists())
         self.assertIsNone(records.snapshot(), "a second copy the same day")
         records.forget()
-        (self.folder / "records.sqlite").unlink()
+        records._place().unlink()
         self.save("ledgers/combos.jsonl", combo(1))
         self.assertEqual(sorted(self.ids()), [1, 2])
         self.assertEqual(self.lost(), [("vanished", combo(2)["id"])])
@@ -233,7 +254,7 @@ class Copies(Folder):
         with contextlib.closing(sqlite3.connect(made)) as con:
             con.execute("pragma user_version = 5")   # from before a change to the tables
         records.forget()
-        (self.folder / "records.sqlite").unlink()
+        records._place().unlink()
         with mock.patch.object(records.shutil, "copyfile", side_effect=AssertionError("fetched for nothing")):
             self.assertEqual(self.ids(), [1])
         self.assertIsNotNone(records.snapshot(), "none fits, so the same day another is made")

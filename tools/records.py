@@ -12,7 +12,7 @@ For tools: `rows(kind)` gives every saved row as it was saved, `connect(kind)` a
 rows of a kind kept in one file a month.
 
 An agent saves with the commands it always used (ledger.py add, prices.py add, gaps.py...). Each writes a file of its own in the
-private folder, so agents never write to one file at once. db/records.sqlite reads those files in: a file is known by name, size, time and
+private folder, so agents never write to one file at once. db/records.sqlite (its name on disk also holds the version and the folder: _place()) reads those files in: a file is known by name, size, time and
 checksum, so none is skipped or counted twice. The files stay, as the proof and for other copies (decision 0031). Once a day at most, `sync` (setup runs it) puts a
 dated copy of the database beside them (records/snapshots/), so a new copy starts quickly and knows what was there before.
 Without a private folder that answers, the database still does, and says so.
@@ -585,9 +585,22 @@ _opened: dict[Path, sqlite3.Connection] = {}
 
 
 def _place() -> Path:
-    """This copy's database. A private folder inside the temporary folder is a test's, so its database goes there too."""
+    """This copy's database: records-<version>-<private folder>.sqlite. Code of another version, or one that reads another folder, has a file of
+    its own, so none replaces a file that another program has open. A private folder inside the temporary folder is a test's, so its database goes there too."""
     temp = Path(tempfile.gettempdir()).resolve()
-    return folder() / "records.sqlite" if temp in folder().resolve().parents else FILE
+    of = folder() / FILE.name if temp in folder().resolve().parents else FILE
+    return of.with_name(f"{of.stem}-{version():07x}-{hashlib.sha256(str(folder()).encode()).hexdigest()[:6]}{of.suffix}")
+
+
+UNUSED = 24 * 3600   # seconds after which another version's file, a third of a gigabyte, is taken away
+
+
+def _tidy(place: Path) -> None:
+    """Take away the files of other versions that nothing opened for a day. They hold nothing of their own: the saved files fill a new one."""
+    for old in place.parent.glob(f"{FILE.stem}*{FILE.suffix}"):
+        with contextlib.suppress(OSError):   # Windows keeps a file that is open
+            if old != place and time.time() - old.stat().st_mtime > UNUSED:
+                old.unlink()
 
 
 @contextlib.contextmanager
@@ -607,7 +620,10 @@ def _con() -> sqlite3.Connection:
             with _alone(place):
                 if not (place.exists() and _fits(place)):   # another process may have made it meanwhile
                     _new(place)
+                    _tidy(place)
         _opened[place] = _open(place)
+    with contextlib.suppress(OSError):
+        os.utime(place)   # in use, so _tidy() of another version leaves it
     return _opened[place]
 
 
