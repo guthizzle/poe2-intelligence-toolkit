@@ -113,11 +113,17 @@ CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base
 
 
 def best(bank: float = math.inf, slot: str = "", most: int = 15) -> list[dict]:
-    """The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take. Ranked by the lower of what the plan promised and
-    what its test made, "sure", because where they are far apart the higher one is mostly a price without proof. Priced beyond anything listed: last."""
+    """The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take. "sure" is the lower of what the plan promised and
+    what its test made, because where they are far apart the higher one is mostly a price without proof. Ranked by "careful": the same when the finished
+    items sell for a third less, unless own sales of the base back the price. Priced beyond anything listed: last."""
     rows = [r | {"sure": min(r["profit"], r["promised"] or 0)} for r in asked(CURRENT + " and profit > 2 * error") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
-    rows = [r | {"sure_day": r["profit_day"] * r["sure"] / r["profit"]} for r in rows if r["sure"] > 0]
-    return sorted(rows, key=lambda r: (r["proof"] == "guess", -r["sure_day"]))[:most]
+    rows = [r | {"sure_day": r["profit_day"] * r["sure"] / r["profit"], "careful": careful(r)} for r in rows if r["sure"] > 0]
+    return sorted(rows, key=lambda r: (r["proof"] == "guess", -r["profit_day"] * r["careful"] / r["profit"]))[:most]
+
+
+def careful(r: dict) -> float:
+    """What a try makes if the finished items sell for a third less. Own sales brought between that and as much more than our price."""
+    return min(r["profit"], r["promised"] or 0) - (0 if r["proof"] == "sales" else (r["brings"] or 0) / 3)
 
 
 def route(craft: str) -> dict:
@@ -147,7 +153,7 @@ def pace(r: dict) -> str:
 
 def headline(r: dict) -> str:
     return (f"{r['name']}\n    {r['craft']}\n    {money(r['profit'])} div a try on average (the plan promised {money(r['promised'])}), {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
-            f"Spends {money(r['spent'])}, 1 in 10 over {money(r['spent_bad'])}. {pace(r)}. {PROOF[r['proof']]}")
+            f"Spends {money(r['spent'])}, 1 in 10 over {money(r['spent_bad'])}. {pace(r)}. {PROOF[r['proof']]}" + ("" if r["proof"] == "sales" else f", {money(careful(r))} a try if they sell for a third less"))
 
 
 def steps(r: dict, least: float = 0.02) -> list[str]:
