@@ -23,22 +23,14 @@ import rolls
 ARMOUR, STRENGTH = "LocalIncreasedPhysicalDamageReductionRatingPercent", "Strength"
 
 
-def tooltip(*lines: str | tuple[str, str, str], middle: float = 560.0) -> list[list]:
-    """Lines as the text reader gives them, centred; (left label, text, tier) for a line with the details open."""
+def tooltip(*lines: str, middle: float = 560.0) -> list[list]:
+    """Lines as the text reader of Windows gives them, centred. It passes over the small tiers and sides at the two ends."""
     out = []
-
-    def put(text: str, x: float, y: float) -> None:
-        for w in text.split():
-            out.append([w, x + 4 * len(w), y, 14.0, x])
-            x += 8 * len(w) + 7
     for n, line in enumerate(lines):
-        label, text, tier = line if isinstance(line, tuple) else ("", line, "")
-        y = 100.0 + 24 * n
-        put(text, middle - (8 * len(text)) / 2, y)
-        if label:
-            put(label, middle - 390, y)
-        if tier:
-            put(tier, middle + 370, y)
+        x = middle - (8 * len(line)) / 2
+        for w in line.split():
+            out.append([w, x + 4 * len(w), 100.0 + 24 * n, 14.0, x])
+            x += 8 * len(w) + 7
     return out
 
 
@@ -47,10 +39,10 @@ def orb(name: str) -> list[list]:
 
 
 # Read off a video of patch 1.0: an Orb of Augmentation on Stocky Mitts, before and after.
-BEFORE = tooltip("Stocky Mitts of the Brute", "Gloves: Item Level 2", "Armour: 15", ("Suffix", "+8(5-8) to Strength", "T8"), "35 18")
+BEFORE = tooltip("Stocky Mitts of the Brute", "Gloves: Item Level 2", "Armour: 15", "+8(5-8) to Strength", "35 18")
 PLAIN = tooltip("Stocky Mitts of the Brute", "Gloves", "Armour: 15", "+8 to Strength", "18")
-AFTER = tooltip("Reinforced Stocky Mitts of the Brute", "Gloves: Item Level 2", "Armour: 18", ("Prefix", "22(15-26)% increased Armour", "T7"),
-                ("Suffix", "+8(5-8) to Strength", "T8"))
+AFTER = tooltip("Reinforced Stocky Mitts of the Brute", "Gloves: Item Level 2", "Armour: 18", "22(15-26)% increased Armour",
+                "+8(5-8) to Strength")
 
 
 class Private(unittest.TestCase):
@@ -80,18 +72,26 @@ class Reading(unittest.TestCase):
             self.assertEqual((item.base, item.rarity, item.level, item.mods, item.unread), ("Stocky Mitts", "magic", level, ids, []))
 
     def test_a_reader_s_mistakes_are_forgiven(self) -> None:
-        item = roll_reader.item_of(tooltip("GRIM GRASP", "ST0CKY MlTTS", "GLOVES: ITEM LEVEL 81", "REQUIRES: LEVEL 1", ("PREFIX", "95(92-100)% INCREASED ARM0UR", "T1"),
-                                           ("SUFFIX", "+31(31-33) TO STRENCTH", "T1")))
+        item = roll_reader.item_of(tooltip("GRIM GRASP", "ST0CKY MlTTS", "GLOVES: ITEM LEVEL 81", "REQUIRES: LEVEL 1", "95(92-100)% INCREASED ARM0UR",
+                                           "+31(31-33) TO STRENCTH"))
         self.assertEqual((item.base, item.rarity, item.level, item.mods), ("Stocky Mitts", "rare", 81, [f"{ARMOUR}7", "Strength8"]))
 
     def test_a_modifier_of_two_lines_is_one_with_details_and_fits_the_change_without(self) -> None:
-        both = roll_reader.item_of(tooltip("Grim Grasp", "Stocky Mitts", "Gloves: Item Level 81", "Requires: Level 1", ("Prefix", "40(39-42)% increased Armour", "T1"),
-                                           "+45(42-49) to maximum Life", ("Prefix", "95(92-100)% increased Armour", "T1")))
+        both = roll_reader.item_of(tooltip("Grim Grasp", "Stocky Mitts", "Gloves: Item Level 81", "Requires: Level 1", "40(39-42)% increased Armour",
+                                           "+45(42-49) to maximum Life", "95(92-100)% increased Armour"))
         self.assertEqual(both.mods, ["LocalIncreasedArmourAndLife6", f"{ARMOUR}7"])
         a = roll_reader.item_of(tooltip("Grim Grasp", "Stocky Mitts", "Gloves", "Requires: Level 1", "95% increased Armour"))
         a.mods = [f"{ARMOUR}7"]
         b = roll_reader.item_of(tooltip("Grim Grasp", "Stocky Mitts", "Gloves", "Requires: Level 1", "135% increased Armour", "+45 to maximum Life"))
         self.assertEqual(roll_reader.step_between(a, b), roll_reader.Step("exalt", ("LocalIncreasedArmourAndLife6",), (), True))
+
+    def test_a_rare_bow_from_a_video(self) -> None:
+        tip = tooltip("Woe Twine", "Warmonger Bow", "Bow: Item Level 82", "Quality: +30%", "Physical Damage: 442-698", "Critical Hit Chance: 8.30%", "Attacks per Second: 1.43",
+                      "Requires: Level 77, 163 Dex", "+1 Suffix Modifier allowed", "Adds 39(26-39) to 66(44-66) Physical Damage",
+                      "179(170-179)% increased Physical Damage", "79(75-79)% increased Physical Damage", "+177(175-200) to Accuracy Rating",
+                      "+4 to Level of all Projectile Skills", "19(17-19)% increased Attack Speed")
+        item = roll_reader.item_of(tip)
+        self.assertEqual((item.base, item.rarity, item.level, len(item.mods or ()), item.unread), ("Warmonger Bow", "rare", 82, 5, []))
 
     def test_what_is_no_item(self) -> None:
         self.assertEqual(roll_reader.material_of(orb("Orb of Augmentation")), "Orb of Augmentation")
@@ -122,8 +122,8 @@ class Following(Private):
 
     def test_a_chaos_orb_used_again_without_another_look_at_it(self) -> None:
         rare = lambda *m: tooltip("Grim Grasp", "Stocky Mitts", "Gloves: Item Level 81", "Requires: Level 1", *m)
-        one, two = ("Prefix", "95(92-100)% increased Armour", "T1"), ("Suffix", "+31(31-33) to Strength", "T1")
-        three, plain = ("Suffix", "+20(17-20) to Strength", "T5"), ("95% increased Armour", "+9 to Strength")
+        one, two = "95(92-100)% increased Armour", "+31(31-33) to Strength"
+        three, plain = "+20(17-20) to Strength", ("95% increased Armour", "+9 to Strength")
         self.see(rare(one, two), orb("Greater Chaos Orb"), rare(one, three))
         self.see(tooltip("Grim Grasp", "Stocky Mitts", "Gloves", "Requires: Level 1", *plain))
         self.assertEqual(self.rolled()[0], ("Greater Chaos Orb", "seen", "81", "", "yes"))

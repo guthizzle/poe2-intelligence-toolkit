@@ -37,10 +37,10 @@ OPEN = 0.8
 IDLE, RESTING = 1.0, 0.25             # seconds between looks: inventory closed, and open
 APART = 0.8                           # seconds between two readings, at least
 WIDE, BELOW = 1120, 150               # the tooltip stands above the item: this wide a strip round the mouse, down to this far under it
+HIDDEN = 5.0                          # a tall tooltip can hide the plate: seconds the inventory still counts as open
 NEAR = 70                             # the same place in the inventory
 KNOWN_FOR = 1800                      # seconds an orb counts as the one in hand
-NUMBER = re.compile(r"(?<![A-Za-z\d.])\d+(?:\.\d+)?")
-RANGE = re.compile(r"\(\s*-?\d[\d.,]*\s*[-\u2013\u2014]+\s*-?\d[\d.,]*\s*\)")
+NUMBER = re.compile(r"(?<![A-Za-z\d.(])(?<!\d-)(\d+(?:\.\d+)?)(?:\s?\(\s*-?(\d+(?:\.\d+)?)\s*[-\u2013\u2014]+\s*(\d+(?:\.\d+)?)\s*\))?")
 Totals = dict[str, tuple[float, ...]]
 
 
@@ -110,7 +110,7 @@ def pieces(words: list[list]) -> list[tuple[float, float, float, str]]:
     """Words as pieces of text (y, left, right, text) from top to bottom: a wide gap in a row starts another piece."""
     rows: list[list] = []
     for w in sorted(words, key=lambda w: w[2]):
-        if rows and abs(w[2] - sum(x[2] for x in rows[-1]) / len(rows[-1])) < 9:
+        if rows and abs(w[2] - sum(x[2] for x in rows[-1]) / len(rows[-1])) < 7:
             rows[-1].append(w)
         else:
             rows.append([w])
@@ -187,18 +187,11 @@ def item_of(words: list[list]) -> Item | None:
     b = bases()[plain(base)]
     item = Item(base, b["mod_pool"], "rare" if over else "magic" if extra[0].removeprefix(fold("superior")) or extra[2] else "normal", over[-1][3] if over else title)
 
-    # The tooltip's lines are centred under its title; the side and tier of a line stand at its two ends when the details are open.
-    groups: list[list[str]] = []
-    loose: list[str] = []
-    after, last = False, y
-    for row in sorted({p[0] for p in found[n + 1:]}):
-        parts = [p for p in found if p[0] == row]
-        body = next((p[3] for p in parts if p[1] <= middle <= p[2]), "")
+    lines, after, last = [], False, y
+    for row in sorted({p[0] for p in found[n + 1:]}):   # the lines are centred under the title
+        body = next((p[3] for p in found if p[0] == row and p[1] <= middle <= p[2]), "")
         if row - last > 75:
             break
-        ends = [p[3] for p in parts if p[3] != body]
-        labelled = LABEL.match(body) or any(LABEL.match(e) and len(e) < 25 for e in ends)
-        tiered = any(TIER.search(e) and len(e) < 5 for e in ends)
         body = TIER.sub("", LABEL.sub("", body)).strip()
         if not re.search(r"[A-Za-z]{3}", body):
             continue                   # what a sale or a gamble costs, or nothing
@@ -206,23 +199,12 @@ def item_of(words: list[list]) -> Item | None:
         if level := re.search(r"item\s*leve[l1I]\D{0,3}(\d{1,3})", body, re.IGNORECASE):
             item.level = int(level[1])
         elif "requires" in plain(body):
-            after, loose = True, []
-        elif labelled or tiered:
-            groups.append([body])
-        elif groups:
-            groups[-1].append(body)
+            after, lines = True, []
         elif ":" not in body:
-            loose.append(body)
-    known = shapes(base)
-    _add_up(item, loose, known, strict=after and not groups)
-    own = []
-    for g in groups:
-        one: Totals = {}
-        _add_up(item, g, known, strict=True, into=one)
-        own.append(one)
-    if groups:
-        ids = [_only(cover(item.pool, one, 1)) for one in own]
-        item.mods = [i[0] for i in ids if i] if all(ids) and not item.unread else None
+            lines.append(body)
+    said_so = _lines(item, lines, strict=after)
+    if item.level:                     # the details are open
+        item.mods = _by_range(item, said_so) if not item.unread else None
     elif item.rarity == "normal":
         item.mods = []
     elif item.rarity == "magic" and not item.unread:
@@ -230,24 +212,51 @@ def item_of(words: list[list]) -> Item | None:
     return item
 
 
-def _add_up(item: Item, lines: list[str], known: dict[str, int], strict: bool, into: Totals | None = None) -> None:
-    """Adds lines to the item's sums. A long line may be cut in two or three. strict: a line that is nothing known is kept as unread."""
-    i = 0
+Said = tuple[str, list[tuple[float, tuple[float, float] | None]]]   # a line's shape, and each number with the range behind it
+
+
+def _lines(item: Item, lines: list[str], strict: bool) -> list[Said]:
+    """What each line says, also added to the item's sums. A long line may be cut in two or three. strict: a line that is nothing known is unread."""
+    known, out, i = shapes(item.base), [], 0
     while i < len(lines):
         for size in (3, 2, 1):
-            text = RANGE.sub("", " ".join(lines[i:i + size]))
+            text = " ".join(lines[i:i + size]).replace(",", "")
             hit = closest(shape(text), known) if i + size <= len(lines) else None
-            numbers = tuple(float(x) for x in NUMBER.findall(text.replace(",", "")))
+            numbers = [(float(x[1]), (float(x[2]), float(x[3])) if x[2] else None) for x in NUMBER.finditer(text)]
             if hit and len(numbers) == known[hit]:
-                for totals in (item.totals, into) if into is not None else (item.totals,):
-                    had = totals.get(hit)
-                    totals[hit] = tuple(a + b for a, b in zip(had, numbers, strict=True)) if had else numbers
+                values, had = tuple(v for v, _ in numbers), item.totals.get(hit)
+                item.totals[hit] = tuple(a + b for a, b in zip(had, values, strict=True)) if had else values
+                out.append((hit, numbers))
                 i += size
                 break
         else:
-            if strict and not re.search(r"grants ?skill|inspect|compare|socket", lines[i], re.IGNORECASE):
+            if strict and not re.search(r"grants ?skill|inspect|compare|socket|modifiers? allowed", lines[i], re.IGNORECASE):
                 item.unread.append(lines[i])
             i += 1
+    return out
+
+
+def _by_range(item: Item, said: list[Said]) -> list[str] | None:
+    """With the details open a line shows its range, "79(75-79)% increased Physical Damage", which tells the modifier and its tier. A line without
+    one is a modifier only when it never varies; else it comes from a rune."""
+    def fits(line: Said, shape_: str, of: list[tuple[float, float]]) -> bool:
+        return line[0] == shape_ and all(v == low if low == high else seen is not None and _within((v,), [(low, high)]) and (seen[0] == low or seen[1] == high)
+                                         for (v, seen), (low, high) in zip(line[1], of, strict=True))
+    out, i = [], 0
+    own = [(shape(x), spans(x)) for m in bases()[plain(item.base)]["implicits"] for x in m["text"].split("\n")]
+    while i < len(said):
+        if not out and any(fits(said[i], *x) for x in own):
+            i += 1
+            continue
+        found = [m for m in pool_mods(item.pool).values() if len(m["lines"]) <= len(said) - i
+                 and all(fits(line, *x) for line, x in zip(said[i:], m["lines"].items(), strict=False))]
+        most = max((len(m["lines"]) for m in found), default=0)
+        found = [m for m in found if len(m["lines"]) == most]
+        if len(found) > 1 or not found and any(seen for _, seen in said[i][1]):
+            return None
+        out += [m["id"] for m in found]
+        i += most or 1
+    return out
 
 
 def _by_name(item: Item, parts: tuple[str, str, str]) -> list[str] | None:
@@ -441,17 +450,18 @@ class Watcher:
 
     def __init__(self) -> None:
         self.bench: Bench | None = None
-        self.place, self.before, self.read_at, self.shut = (0, 0), b"", 0.0, 0.0
+        self.place, self.before, self.read_at, self.shut = (0, 0), b"", 0.0, -KNOWN_FOR
         self.nothing = 0
 
     def step(self, look: Look | None) -> float:
         now = time.monotonic()
-        if not look or alike(look.grey(INVENTORY.strip, (48, 7)), INVENTORY.shape) < OPEN:
+        open_ = look and alike(look.grey(INVENTORY.strip, (48, 7)), INVENTORY.shape) >= OPEN
+        if not look or not open_ and now - self.shut > HIDDEN:
             if self.bench and now - self.shut > KNOWN_FOR:
                 self.bench.close()
                 self.bench = None
             return IDLE
-        self.shut = now
+        self.shut = now if open_ else self.shut
         x, y = look.pointer()
         moved = abs(x - self.place[0]) + abs(y - self.place[1]) > 6
         self.place = x, y
@@ -475,6 +485,7 @@ class Watcher:
             return orb
         item = item_of(words)
         self.nothing = 0 if item else self.nothing + 1
+        self.shut = time.monotonic() if item else self.shut
         if not item:
             return ""
         item.place = place
