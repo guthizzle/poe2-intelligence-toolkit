@@ -34,7 +34,7 @@ RULES = ROOT / "projects/craft-planner/rules.js"
 SOURCES = {"item": "roll", "desecrated": "abyss", "conquerors": "blood"}
 ORBS = ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Chaos Orb"]
 OTHERS = ["Orb of Alchemy", "Orb of Annulment", "Fracturing Orb", "Divine Orb", "Artificer's Orb", "Vaal Orb", "Orb of Chance"]
-OMENS = ["Whittling", "Light", "Abyssal Echoes", "the Sovereign", "the Liege", "the Blackblooded", "Chance", "Greater Exaltation", "Greater Annulment",
+OMENS = ["Sanctification", "Whittling", "Light", "Abyssal Echoes", "the Sovereign", "the Liege", "the Blackblooded", "Chance", "Greater Exaltation", "Greater Annulment",
          *(f"{side} {what}" for side in ("Sinistral", "Dextral") for what in
            ("Erasure", "Alchemy", "Coronation", "Exaltation", "Annulment", "Crystallisation", "Necromancy"))]
 

@@ -114,6 +114,9 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
             ("how fast it sells", *market.pace(f.sales_made, f.base)[1:], "own_sale", day)]
     if any(p["do"] and p["do"]["use"] == "Reveal" for p in r["plan"]):
         rows.append(("bone reveals", "counted", "one of three choices is always a bone's own line; the rest counted from recorded reveals, still few", "bone_reveal", None))
+    done = max((p for p in r["plan"] if p["role"] == "sell" and p["item"]["ready"]), key=lambda p: p["met"] * p["sells"], default=None)
+    if done and (last := last_step(f, {"rarity": done["item"]["rarity"], "runes": done["item"]["runes"], "sockets": 0, "lines": [{"text": t, "side": s, "made": m, "locked": k} for t, s, m, k, _ in done["item"]["lines"]]}, done["sells"])):
+        rows.append(("a last step", "assumed", last, "listing_seen", day))
     return [dict(zip(("what", "basis", "says", "ref", "seen"), x)) for x in rows]
 
 
@@ -243,6 +246,16 @@ def cmd_show(a) -> int:
     return 0
 
 
+def last_step(f: route_finder.Finder, start: dict, now: float) -> str:
+    """Whether to sanctify an item that sells for `now` as it is, in words, or "" when that can't be said."""
+    s = f.sanctified(start)
+    if not s or now <= 0:
+        return ""
+    pays, worse = s["brings"] - s["cost"] > 1.03 * now, sum(b - s["cost"] < now for b in s["all"]) / len(s["all"])
+    return (f"sanctifying it ({route_finder.SANCTIFY} + Divine Orb, {money(s['cost'])} div) {'pays on average' if pays else 'does not pay'}: it then sells for {money(s['brings'])} on average and {money(s['typical'])} in the middle instead of {money(now)}, and {worse:.0%} end worse off"
+            + (f". Its +levels go up {s['up']:.0%} and down {s['down']:.0%} of the time" if s["up"] else "") + ". Nothing can be crafted on it afterwards")
+
+
 def cmd_next(a) -> int:
     text = sys.stdin.read() if a.item == "-" else Path(a.item).read_text(encoding="utf-8")
     item, _ = listings.read_item(text)
@@ -260,6 +273,8 @@ def cmd_next(a) -> int:
         d = do[0]
         print(f"GO ON: {' with '.join([d['use'], ' and '.join(d['omens'])] if d['omens'] else [d['use']])}" + (f", marking “{d['mark']}”" if d["mark"] else "") + f" ({money(d['cost'])} div). Going on brings {money(r['brings'] - r['spent'])} after costs on average, {money(r['typical'])} in the middle; 1 in 10 spends over {money(r['spent_bad'])}.")
         print("Next best: " + "; ".join(f"{' + '.join([x['use'], *x['omens']])} {money(x['worth'])}" for x in do[1:]))
+    if last := last_step(f, start, now):
+        print(f"As a last step: {last}")
     if a.paid:
         print(f"What was paid ({money(a.paid)}) doesn't change this: it is spent either way.")
     f.close()

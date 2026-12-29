@@ -5,9 +5,11 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -196,6 +198,20 @@ class Prices(unittest.TestCase):
         strong = [(15 + n, 20) for n in range(12)]
         self.assertEqual(self.price(40, strong)[0], 0.0)
         self.assertEqual(self.price(40, [(2, 4), (1, 3), *strong])[0], 1)
+
+
+class LastStep(unittest.TestCase):
+    def finder(self, price):
+        look = lambda starts: [{"level": int(re.search(r"\d+", s["lines"][0]["text"])[0])} for s in starts]  # noqa: E731
+        return types.SimpleNamespace(cost={route_finder.SANCTIFY: 0.6}, prices=None, engine=types.SimpleNamespace(look=look), value=lambda _, shown: [price[s["level"]] for s in shown])
+
+    def test_sanctifying_moves_a_level_line_up_or_down_and_is_told_only_when_nothing_is_hidden(self):
+        start = {"rarity": "rare", "lines": [{"text": "+4 to Level of all Melee Skills", "side": "suffix"}]}
+        s = route_finder.Finder.sanctified(self.finder({3: 20, 4: 100, 5: 700}), start, 2000)
+        self.assertAlmostEqual(s["up"], 0.22, delta=0.03)   # above 1.125 times, of 0.78 to 1.22
+        self.assertAlmostEqual(s["cost"], 1.6)
+        self.assertGreater(s["brings"], 150)
+        self.assertIsNone(route_finder.Finder.sanctified(self.finder({}), {"rarity": "rare", "lines": [{"hidden": True, "text": ""}]}))
 
 
 class Saved(unittest.TestCase):
