@@ -15,7 +15,7 @@ python tools/gaps.py tool mana_fix.py --needed "count the mana a crossbow shot c
 - The same gap reported again adds to its count and cost. `python tools/task.py own-method` files one by itself.
 - `python tools/task.py finish` asks for them. "None" is refused while the job's log shows a tool that crashed, a tool that was
   looked at and never run, or a search of your own.
-- **Closing:** `python tools/gaps.py close T-<id> --pr <number>` when a merged pull request fixed it, or `--why "<reason>"`. If
+- **Closing:** `python tools/gaps.py close T-<id> --fixed "<the command or function that does it now>"` once that is on main, or `--why "<reason>"`. If
   it comes back, a new report opens it again. A tool's lasting limits also belong in its row in `governance/jobs/`.
 
 ## When data is missing
@@ -50,7 +50,7 @@ or play (`governance/pipeline.md`, step 0).
 4. Like tool gaps, lookups go to the private folder, not Git. A gap with **2 or more lookups** is marked `FILL OR CLOSE` in
    `python tools/gaps.py list`: fill it if it passes that test, close it with the reason if not. One marked `private` is left alone.
 5. **Closing a gap:** fill it (land raw first, per `governance/pipeline.md`), then
-   `python tools/gaps.py close G-<slug> --pr <number>`, or `--why "<reason>"` when it won't be held here. A later lookup opens it
+   `python tools/gaps.py close G-<slug> --fixed "<where it is now>"`, or `--why "<reason>"` when it won't be held here. A later lookup opens it
    again. `list --closed` shows what was built or decided.
 
 Not gaps: looking up news, guides or opinions for one-off context, or
