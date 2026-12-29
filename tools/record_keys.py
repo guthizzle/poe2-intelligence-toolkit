@@ -40,7 +40,8 @@ SAVED = {   # key table -> the columns whose ids it holds: the first is the tabl
 UNIQUE = "case when rarity = 'unique' collate nocase then name end"   # a rare's name is made up by the game
 PAGED = "case when instr(thing, '/') then substr(thing, instr(thing, '/') + 1) end"   # "currency/Chaos Orb"; anything else is a search's own name
 SAID = "lower(replace(replace({0}, 'idea: ', ''), ' ', '-'))"
-BUILD = f"(select id from build where id = {SAID} or lower(replace(name, ' ', '-')) = {SAID} order by id = {SAID} desc, at desc limit 1)"   # "Sigil Toad Stormweaver", in any spelling of it
+# "Sigil Toad Stormweaver", in any spelling of it. Its order names no column of the outer table: SQLite before 3.46 or so can't find one there.
+BUILD = f"coalesce((select id from build where id = {SAID} limit 1), (select id from build where lower(replace(name, ' ', '-')) = {SAID} order by at desc limit 1))"
 GEMS = "kind in ('skills', 'allskills', 'items', 'spiritgems', 'squireitems') or kind like 'linkedgems-%'"
 # table.column of a key -> the words it stands for, as an expression over the table's columns. base_of and area_of are functions of tools/records.py.
 LINKS = {
@@ -143,7 +144,7 @@ def unlinked(con: sqlite3.Connection) -> list[tuple[str, str, int, str]]:
     out = [(f"{t}.{c}", why, n, text) for t, c, why, n, text in con.execute("select table_name, column_name, why, count(*), min(text) from unmatched_word group by 1, 2, 3")]
     for name, words in LINKS.items():
         t, c = name.split(".")
-        shown = words if not words.startswith(("(select", "base_of", "area_of")) else words[words.rindex("(") + 1:].rstrip(")") if words[0] != "(" else f"{t}.build"
+        shown = words if not words.startswith(("coalesce((select", "base_of", "area_of")) else words[words.rindex("(") + 1:].rstrip(")") if not words.startswith("coalesce") else f"{t}.build"
         n, text = con.execute(f'select count(*), min({shown}) from "{t}" where "{c}" is null and ({shown}) is not null and ({shown}) != \'\'').fetchone()
         if n:
             out.append((name, f"not in {_schema()[0][t][c]}", n, text))
