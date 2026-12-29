@@ -103,6 +103,16 @@ class Parts(unittest.TestCase):
         try_out.change_gem(x, "-Heft")
         self.assertEqual(x["skills"][1]["gems"], ["Cyclone", "Brutality III"])
 
+    def test_a_strong_buff_that_lacks_only_spirit_is_said(self):
+        work = SimpleNamespace(geared=False, plan={"loadouts": [{"skills": [{"gems": ["Comet"]}]}]}, now={"power": 1.0, "spirit_unreserved": 10}, fits_weapon=lambda n: True,
+                               score=lambda m: m["power"], power=lambda m: m["power"], measure=lambda plans: [{"power": 1.2, "spirit_unreserved": -30} for _ in plans])
+        with mock.patch.object(qb, "is_buff", lambda n: n == "Elemental Conflux"):
+            said = qb.Work.buffs(work, 1.0)
+            self.assertIn("Elemental Conflux would add 22% but lacks 30 Spirit", said)
+            self.assertIn("spirit_setups.py", said)
+            work.measure = lambda plans: [{"power": 1.01, "spirit_unreserved": -30} for _ in plans]
+            self.assertEqual(qb.Work.buffs(work, 1.0), "none worth its Spirit")
+
     def test_every_build_has_its_campaign_rewards(self):
         nodes = make_build.tree_data()["nodes"]
         skull = next(i for i, n in nodes.items() if isinstance(n, dict) and n.get("name") == "Gembloom Skull")

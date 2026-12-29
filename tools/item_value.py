@@ -400,6 +400,15 @@ def buyers(base: str) -> dict | None:
     return {"wear_it": max(of)[0], "wear_a_rare_of_its_kind": max(of)[1], "seen": day} if of else None
 
 
+_fitted: list = []   # the saved listings of the last model, and the model: fitting takes most of a minute, and a program may ask for several items
+
+
+def fitted(others: list[dict]) -> value_model.Model:
+    if not _fitted or _fitted[0] != others:
+        _fitted[:] = [others, value_model.Model(others)]
+    return _fitted[1]
+
+
 def value(item: dict, features: dict, max_age: float | None = None, sets: list[str] = (), why: list[str] = (), hide: bool = False) -> dict:
     """The whole answer. item: base, mods and corrupted, as listings.read_item gives them."""
     import price_error   # it reads this module
@@ -409,7 +418,7 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
     if hide:
         others = [o for o in others if not (alike(target, o, line) if line else o["pool"] == target["pool"])]
     own = sum(o["pool"] == target["pool"] for o in others)
-    model = value_model.Model(others) if own >= LEARN_FROM[0] or len(others) >= LEARN_FROM[1] else None
+    model = fitted(others) if own >= LEARN_FROM[0] or len(others) >= LEARN_FROM[1] else None
     found = factors(target, others, model, orb_prices())
     parts = lines(target, others, model)
     changed, verdict = applied(found, parts, changes(list(sets), list(why)))

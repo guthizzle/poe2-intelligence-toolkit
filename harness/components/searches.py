@@ -1,7 +1,7 @@
 """get_search_aims and save_search_aims: what a build search keeps, never takes and aims for, saved under a name.
 
 A set is rows of the records database (search_aim, search_aim_line); tools/aims.py holds the words and their meaning. Any build search then takes
-the name: tree_weights.py, tree_sets.py, gear_search.py, gear_tune.py and quick_build.py with --aims "<name>". Saving follows decision 0038.
+the name: tree_weights.py, tree_sets.py, gear_search.py, gear_tune.py, upgrades.py, spirit_setups.py and quick_build.py with --aims "<name>". Saving follows decision 0038.
 """
 from __future__ import annotations
 
