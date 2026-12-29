@@ -47,6 +47,16 @@ class Hands(unittest.TestCase):
         self.assertEqual(self.slots("Headhunter", "Weapon 1", "Staves", **{"Weapon 2": "Focus"}), [("Weapon 1", True), ("Weapon 2", False)])
 
 
+    def test_a_level_picks_the_gem_level_the_uniques_and_the_loadouts(self):
+        self.assertEqual([st.gem_level_at("Viper Strike", n) for n in (1, 45, 52, 100)], [1, 11, 13, 20])
+        early, every = st.uniques(20), st.uniques()
+        self.assertTrue(0 < len(early) < len(every))
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "a.xml"
+            file.write_text('<PathOfBuilding2><Tree><Spec title="Act 3 (lvl 40)"/><Spec title="Endgame (lvl 95)"/><Spec title="No level"/></Tree></PathOfBuilding2>', encoding="utf-8")
+            with mock.patch("harness.components.builds.places", return_value=[None]), mock.patch("harness.components.builds.all_files", return_value=[mock.Mock(path=file)]):
+                self.assertEqual([st.donors(at) for at in (45, 0)], [[(file, "Act 3 (lvl 40)")], [(file, "Endgame (lvl 95)")]])
+
     def test_a_quiver_goes_when_the_bow_does(self):
         bow = {"Weapon 1": "Bow", "Weapon 2": "Quiver"}
         self.assertEqual(self.slots("Headhunter", "Weapon 1", "Spears", **bow), [("Weapon 1", True), ("Weapon 2", False)])
@@ -73,13 +83,13 @@ class Whole(unittest.TestCase):
             donor, kept, out = Path(tmp) / "donor.xml", Path(tmp) / "kept.xml", io.StringIO()
             make_build.make(plan, donor)
             argv = ["skill_test.py", "Fireball", "--donor", str(donor), "--loadout", NAME, "--keep", str(kept)]
-            with mock.patch.object(sys, "argv", argv), mock.patch.object(st, "uniques", lambda: UNIQUES), \
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(st, "uniques", lambda at=0: UNIQUES), \
                     mock.patch.object(st.mana_fix, "support_gems", lambda *_: SUPPORTS), contextlib.redirect_stdout(out):
                 self.assertEqual(st.main(), 0)
             said = out.getvalue()
             made = make_build.plan_of(kept)["loadouts"][0]
             argv, two = ["skill_test.py", "Mudball", "Fireball", "Spark", "--donor", str(donor), "--loadout", NAME], io.StringIO()
-            with mock.patch.object(sys, "argv", argv), mock.patch.object(st, "uniques", lambda: []), mock.patch.object(st.mana_fix, "support_gems", lambda *_: SUPPORTS), \
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(st, "uniques", lambda at=0: []), mock.patch.object(st.mana_fix, "support_gems", lambda *_: SUPPORTS), \
                     contextlib.redirect_stdout(two), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(st.main(), 2)
         self.assertEqual([g["name"] for g in made["skills"][0]["gems"]][:1], ["Fireball"])

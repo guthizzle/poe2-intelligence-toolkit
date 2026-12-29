@@ -171,6 +171,8 @@ INSERT INTO "pack_burst" VALUES
   ('Kulemak explosion', NULL, 'Enemies you kill have a #% chance to explode, dealing a quarter of their maximum Life as Chaos', 'explode', NULL, 0.1, 0.25, NULL, 2, NULL, 'estimate', 'A desecrated modifier with 5% to 10%, taken at its best roll', 'PoB''s unique and desecrated modifier data', '1.0.1');
 
 -- How a skill clears apart from what PoB says. first: uses on an enemy without your poison that only poison it. reach_m: how far away it can be used. grows: more area for each kill.
+-- shape: line (areas one after another in front of you: length_m and half_m, half its width, before more area; base_m is the radius PoB starts from, so that its radius says how
+-- much larger all of it is) or around (centred on you while you go on walking, with the reach of the weapon). beside_m: the area around each enemy hit, which hits the others there.
 CREATE TABLE "pack_skill" (
   "pob_id" TEXT PRIMARY KEY,
   "name" TEXT NOT NULL,
@@ -179,14 +181,21 @@ CREATE TABLE "pack_skill" (
   "reach_m" REAL NOT NULL,
   "grows" REAL,
   "grows_most" REAL,
+  "shape" TEXT CHECK ("shape" IN ('line', 'around')),
+  "length_m" REAL,
+  "half_m" REAL,
+  "beside_m" REAL,
+  "base_m" REAL,
   "why" TEXT NOT NULL,
   "source" TEXT NOT NULL,
   "game_version" TEXT NOT NULL
 );
 
 INSERT INTO "pack_skill" VALUES
-  ('VipersBitePlayer', 'Viper''s Bite', 'vipers-bite', 1, 6.8, 0.05, 0.5, 'The serpent comes only to an enemy that is already heavily Poisoned: the first stab on a fresh one poisons it, taken as enough. Dash range is the client''s 68 units', 'gem/vipers-bite', '1.0.1'),
-  ('ViperStrikePlayer', 'Viper Strike', 'viper-strike', 0, 6.8, NULL, NULL, 'Dash range is the client''s 68 units', 'gem/viper-strike', '1.0.1');
+  ('VipersBitePlayer', 'Viper''s Bite', 'vipers-bite', 1, 6.8, 0.05, 0.5, NULL, NULL, NULL, NULL, NULL, 'The serpent comes only to an enemy that is already heavily Poisoned: the first stab on a fresh one poisons it, taken as enough. Dash range is the client''s 68 units', 'gem/vipers-bite', '1.0.1'),
+  ('ViperStrikePlayer', 'Viper Strike', 'viper-strike', 0, 6.8, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Dash range is the client''s 68 units', 'gem/viper-strike', '1.0.1'),
+  ('SunderPlayer', 'Sunder', 'sunder', 0, 4, NULL, NULL, 'line', 6.5, 1.0, 1.2, 0.9, 'Five areas in a row, 0.9 m long and each 0.2 m longer than the one before: 6.5 m. Nobody published how wide they are: 1 m to each side is our estimate. Up to 7 enemies hit in each area send a shockwave over 1.2 m, taken as one more hit as strong as the wave on each enemy beside them. Used from 4 m: the client lets it start 2.4 m further away than the mace reaches', 'gem/sunder', '1.0.1'),
+  ('CyclonePlayer', 'Cyclone', 'cyclone', 0, 0, NULL, NULL, 'around', NULL, NULL, NULL, NULL, 'Hits around you while you walk, as far as PoB says the weapon reaches: the game names no radius, and more area is taken to add nothing. Blood waves and sand disks are left out', 'gem/cyclone', '1.0.1');
 
 -- Buffs that gain stages through the fight; PoB counts the number of stages that its setting names, all the time. setting: that setting. grows: mana spent (a
 -- stage for each mana_share of maximum Mana spent) or time. every_s: the shortest time between two stages. most: where PoB's setting doesn't say more.

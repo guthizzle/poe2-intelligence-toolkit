@@ -32,7 +32,10 @@ class Skill:
     first: int = 0                   # uses on an enemy without your poison that only poison it
     extra: float = 0.0               # chance of one more area on another enemy at least `extra_gap` away
     extra_gap: float = 2.0
-    splash: float = 0.0              # around each target of a Strike, metres
+    line: float = 0.0                # metres of a line in front of you, instead of an area around the target
+    half: float = 0.0                # half its width
+    walking: bool = False            # used on the way, centred on you
+    splash: float = 0.0              # around each target of a Strike or a line, metres
     grows: float = 0.0               # more area for each kill, share
     grows_most: float = 0.0
 
@@ -138,10 +141,15 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
             if m.life <= 0:
                 die(m, how)
 
+    def ahead(cx, cy):
+        far = math.hypot(cx - x, cy - y) or 1.0
+        dx, dy = (cx - x) / far, (cy - y) / far
+        return [m for m in monsters if m.alive and -body <= (m.x - x) * dx + (m.y - y) * dy <= skill.line + body and abs((m.x - x) * dy - (m.y - y) * dx) <= skill.half + body]
+
     def strike(cx, cy):
         grown = skill.radius * math.sqrt(1 + min(skill.grows_most, skill.grows * kills))
-        found = near(cx, cy, grown) if skill.radius else sorted(near(cx, cy, skill.reach), key=lambda o: math.hypot(o.x - cx, o.y - cy))[:skill.targets]
-        if skill.splash and found and not skill.radius:
+        found = ahead(cx, cy) if skill.line else near(cx, cy, grown) if skill.radius else sorted(near(cx, cy, skill.reach), key=lambda o: math.hypot(o.x - cx, o.y - cy))[:skill.targets]
+        if skill.splash and found and (skill.line or not skill.radius):
             found = [*found, *(o for o in {id(o): o for m in found for o in near(m.x, m.y, skill.splash)}.values() if o not in found)]
         for m in found:
             for _ in range(int(skill.hits) + (rng.random() < skill.hits % 1)):
@@ -149,6 +157,13 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                 if rng.random() < (skill.poison_crit_chance if crit else skill.poison_chance):
                     poison(m, skill.poison_crit if crit else skill.poison, t + skill.poison_s, not skill.necrotic)
                 hurt(m, (skill.crit_hit if crit else skill.hit) * rng.uniform(skill.lo, skill.hi), "hit")
+
+    def walk(to, stop=0.0):
+        nonlocal x, y
+        far = math.hypot(to.x - x, to.y - y)
+        if far > stop:
+            step = min(speed * TICK, far - stop)
+            x, y = x + (to.x - x) * step / far, y + (to.y - y) * step / far
 
     met: dict[int, int] = {}          # uses spent on poisoning this one first
     while left and t < longest:
@@ -167,11 +182,17 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                     for m in near(x, y, store.radius):
                         poison(m, store.poison, t + store.poison_s, False, False)
                         hurt(m, store.hit, store.name)
+                elif skill.walking:
+                    if near(x, y, skill.radius):
+                        uses, ready, struck = uses + 1, t + skill.seconds, True
+                        strike(x, y)
+                    walk(aim)
                 elif far > skill.reach + body:
-                    step = min(speed * TICK, far - skill.reach)
-                    x, y = x + (aim.x - x) * step / far, y + (aim.y - y) * step / far
+                    walk(aim, skill.reach)
                 else:
-                    if catches := skill.radius or skill.splash:      # aim where the most are caught
+                    if skill.line:
+                        aim = max((m for m in open_ if math.hypot(m.x - x, m.y - y) <= skill.reach + body), key=lambda m: len(ahead(m.x, m.y)))
+                    elif catches := skill.radius or skill.splash:      # aim where the most are caught
                         aim = max((m for m in open_ if math.hypot(m.x - x, m.y - y) <= skill.reach + body), key=lambda m: sum(math.hypot(m.x - o.x, m.y - o.y) <= catches + body for o in open_))
                     uses += 1
                     ready = t + skill.seconds
@@ -187,6 +208,8 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                             if others:
                                 o = rng.choice(others)
                                 strike(o.x, o.y)
+        elif skill.walking and (coming := [m for m in monsters if m.alive and not doomed(m, t, skill.poison_most)]):
+            walk(min(coming, key=lambda m: math.hypot(m.x - x, m.y - y)))
         t += TICK
         for m in monsters:
             if not m.alive or not m.poisons:
