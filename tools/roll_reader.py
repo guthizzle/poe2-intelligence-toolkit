@@ -200,8 +200,8 @@ def item_of(words: list[list]) -> Item | None:
         labelled = LABEL.match(body) or any(LABEL.match(e) and len(e) < 25 for e in ends)
         tiered = any(TIER.search(e) and len(e) < 5 for e in ends)
         body = TIER.sub("", LABEL.sub("", body)).strip()
-        if not body and not labelled:
-            continue
+        if not re.search(r"[A-Za-z]{3}", body):
+            continue                   # what a sale or a gamble costs, or nothing
         last = row
         if level := re.search(r"item\s*leve[l1I]\D{0,3}(\d{1,3})", body, re.IGNORECASE):
             item.level = int(level[1])
@@ -211,7 +211,7 @@ def item_of(words: list[list]) -> Item | None:
             groups.append([body])
         elif groups:
             groups[-1].append(body)
-        elif ":" not in body and re.search(r"[A-Za-z]{3}", body):
+        elif ":" not in body:
             loose.append(body)
     known = shapes(base)
     _add_up(item, loose, known, strict=after and not groups)

@@ -47,9 +47,9 @@ def orb(name: str) -> list[list]:
 
 
 # Read off a video of patch 1.0: an Orb of Augmentation on Stocky Mitts, before and after.
-BEFORE = tooltip("Stocky Mitts of the Brute", "Gloves: Item Level 2", "Armour: 15", "Requires: Level 1", ("Suffix", "+8(5-8) to Strength", "T8"))
-PLAIN = tooltip("Stocky Mitts of the Brute", "Gloves", "Armour: 15", "Requires: Level 1", "+8 to Strength")
-AFTER = tooltip("Reinforced Stocky Mitts of the Brute", "Gloves: Item Level 2", "Armour: 18", "Requires: Level 1", ("Prefix", "22(15-26)% increased Armour", "T7"),
+BEFORE = tooltip("Stocky Mitts of the Brute", "Gloves: Item Level 2", "Armour: 15", ("Suffix", "+8(5-8) to Strength", "T8"), "35 18")
+PLAIN = tooltip("Stocky Mitts of the Brute", "Gloves", "Armour: 15", "+8 to Strength", "18")
+AFTER = tooltip("Reinforced Stocky Mitts of the Brute", "Gloves: Item Level 2", "Armour: 18", ("Prefix", "22(15-26)% increased Armour", "T7"),
                 ("Suffix", "+8(5-8) to Strength", "T8"))
 
 

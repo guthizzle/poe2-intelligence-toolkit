@@ -15,7 +15,7 @@
 | `python tools/craft_batches.py plan\|done\|sold\|show` | Real results beside the prediction, and the share of the ask that sales bring | Only what the seller reports. A listing gone is no sale |
 | `python tools/craft_doc.py build --out <folder>` | The owner's craft steps document and planner links, from the private `crafting/steps.json` | Doesn't judge a craft: see below |
 | `python tools/craft_sim.py check` | Walkthroughs for the app's simulator (`projects/craft-planner/README.md`) | No profit |
-| `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own reveals and rolls | Few: give the range |
+| `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own counts | Few: give the range |
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether a craft can be made at all: materials, item level, mods. `--clears`: what clears a missed reveal; `--lords`: sure lord omen results | No odds or order: "nothing known against it" is no proof |
 | `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Many weights are estimated or unknown; it says so |
 | `research/curated/crafting/INDEX.md` | What each orb, omen and bone does | Not prices |
