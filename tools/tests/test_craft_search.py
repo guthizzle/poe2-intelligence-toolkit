@@ -75,9 +75,10 @@ class Mistakes(unittest.TestCase):
         _, unsure = self.found({"searches": [{"id": "x", "search": {"category": "warstaff", "filter": ["dps=500:"]}}, {"id": "y", "search": {"item": "Oak Stick", "filter": ["pdps=500:"]}}]})
         self.assertEqual(len(unsure), 2)
 
-    def test_asks_have_to_be_called_a_gamble(self):
+    def test_asks_have_to_be_called_unproven(self):
         self.assertTrue(self.found({}, [{"id": "stick"}])[1])
-        self.assertFalse(self.found({}, [{"id": "stick", "note": "A gamble."}])[1])
+        self.assertFalse(self.found({}, [{"id": "stick", "note": "Unproven."}])[1])
+        self.assertTrue(self.found({}, [{"id": "stick", "note": "A gamble."}])[1])
 
     def test_a_sale_of_something_else_is_no_proof(self):
         self.assertTrue(cs.claims_sale("You sold two for 5 div."))

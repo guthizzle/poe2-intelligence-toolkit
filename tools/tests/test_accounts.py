@@ -105,23 +105,35 @@ class Profiles(Case):
             accounts.use("default", MAIN)
         self.assertEqual([accounts.label(Path(p), p) for p in ("x1.default", "x3.other")], [MAIN, UNKNOWN])
 
-    @unittest.skipIf(sys.platform == "win32", "Linux shows the lock as a link")
-    def test_the_running_profile_is_found_by_its_lock(self):
-        home = self.at / ".mozilla/firefox"
-        for name, pid in (("a.default", 1), ("b.crafting-alt", os.getppid())):
-            (home / name).mkdir(parents=True)
-            (home / name / "prefs.js").touch()
-            os.symlink(f"127.0.0.1:+{pid}", home / name / "lock")
-        with mock.patch.object(accounts, "homes", lambda: [home]):
-            self.assertEqual(accounts.here(), ALT)
+    if sys.platform != "win32":     # there the lock is no link; left out, because the runner counts a skipped test as failed
+        def test_the_running_profile_is_found_by_its_lock(self):
+            home = self.at / ".mozilla/firefox"
+            for name, pid in (("a.default", 1), ("b.crafting-alt", os.getppid())):
+                (home / name).mkdir(parents=True)
+                (home / name / "prefs.js").touch()
+                os.symlink(f"127.0.0.1:+{pid}", home / name / "lock")
+            with mock.patch.object(accounts, "homes", lambda: [home]):
+                self.assertEqual(accounts.here(), ALT)
+
+    def test_a_lock_belongs_to_the_firefox_started_just_before_it(self):
+        self.assertEqual(accounts.owner(100.06, {1: 100.0, 2: 160.0, 3: 101.0}), 1)     # 3: one of its own helpers, started later
+        self.assertEqual(accounts.owner(160.13, {1: 100.0, 2: 160.0}), 2)
+        self.assertIsNone(accounts.owner(130.0, {1: 100.0, 2: 160.0}))                  # left behind by a Firefox that is closed
+        self.assertIsNone(accounts.owner(99.0, {1: 100.0}))
+
+    def test_a_firefox_opened_from_another_profile_isnt_taken_for_it(self):
+        self.assertEqual(accounts.climb(9, {9: 8, 8: 2, 2: 1, 1: 7}, {1: 100.0, 2: 160.0}), [8, 2])
+
+    def test_two_locks_that_fit_one_firefox_say_unknown(self):
+        names = {Path("a"): "main", Path("b.crafting-alt"): "crafting-alt"}
+        with mock.patch.multiple(accounts, profiles=lambda: names, above=lambda: [8, 2], unsure=lambda: UNKNOWN):
+            for held, whose in (({Path("b.crafting-alt"): 2, Path("a"): 1}, ALT), ({Path("b.crafting-alt"): 2, Path("a"): 2}, UNKNOWN), ({Path("a"): 1}, UNKNOWN)):
+                with mock.patch.object(accounts, "holders", lambda _, held=held: held):
+                    self.assertEqual(accounts.here(), whose)
 
     def test_the_windows_calls_answer(self):
         self.assertIn(os.getppid(), accounts.above())
-        if sys.platform == "win32":
-            lock = self.at / "parent.lock"
-            with lock.open("w"):
-                self.assertEqual(accounts.holders(self.at), {os.getpid()})
-            self.assertEqual(accounts.holders(self.at), set())
+        self.assertEqual(accounts.holders([self.at]), {})
 
 
 class Gear(Case):

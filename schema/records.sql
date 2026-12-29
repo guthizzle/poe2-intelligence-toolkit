@@ -158,6 +158,24 @@ CREATE TABLE "map_run" (
 );
 CREATE INDEX "map_run_id" ON "map_run" ("id" COLLATE NOCASE);
 
+-- The three options the Well of Souls offered each time the owner revealed a bone's line, read off the screen (tools/reveals.py). `sure` is no when read once.
+CREATE TABLE "bone_reveal" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "revealed_at" TEXT,
+  "option_1" TEXT,
+  "option_2" TEXT,
+  "option_3" TEXT,
+  "item" TEXT,
+  "reads" INTEGER,
+  "sure" TEXT,
+  "game_version" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "bone_reveal_id" ON "bone_reveal" ("id" COLLATE NOCASE);
+
 -- Blind picks (tools/blind_pick.py): versions judged without knowing who made each. State waiting, picked (by a judge) or settled (by the numbers alone).
 -- `pick` is a label, start (the build as it was) or none. `blind` is 0 when the judge knew something about the makers: `knew` says what.
 CREATE TABLE "blind_pick" (

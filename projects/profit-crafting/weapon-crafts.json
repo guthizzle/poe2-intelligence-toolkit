@@ -1,5 +1,5 @@
 {
- "about": "Physical weapon crafts for tools/weapon_craft.py. No prices here: \"price\" and the middle entry of each \"asks\" band name a row in the newest snapshot under data/prices (tools/prices.py). \"rank\" is which cheapest listing to use (default the 2nd). The last entry of a band is a factor: items near the bottom of a searched band sell under it, and bands below the searches are judged as a share of the nearest one. Quarterstaffs over 1080 use the 1000-1080 price: an open-ended search is priced by far better staffs. abyss_share is the estimated chance that a Well of Souls option is an Abyss mod instead of a normal one; attack_speed_reveal is the estimated chance that a suffix reveal offers attack speed. asks_levels is the same for weapons that also have +3 or more attack or melee levels. \"made\" is the item level the odds assume, checked by tools/craft_rules.py.",
+ "about": "Physical weapon crafts for tools/weapon_craft.py. No prices here: \"price\" and the middle entry of each \"asks\" band name a row in the newest snapshot under data/prices (tools/prices.py). \"rank\" is which cheapest listing to use (default the 2nd). The last entry of a band is a factor: items near the bottom of a searched band sell under it, and bands below the searches are judged as a share of the nearest one. Quarterstaffs over 1080 use the 1000-1080 price: an open-ended search is priced by far better staffs. abyss_share is the chance that each Well of Souls option beyond the first is an Abyss mod too (one always is); attack_speed_reveal is the estimated chance that a suffix reveal offers attack speed. asks_levels is the same for weapons that also have +3 or more attack or melee levels. \"made\" is the item level the odds assume, checked by tools/craft_rules.py.",
  "costs": {
   "greater-haste": [
    {
@@ -92,7 +92,7 @@
     "fill-suffixes",
     "forge"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -195,7 +195,7 @@
     "fill-suffixes",
     "forge"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -298,7 +298,7 @@
     "fill-suffixes",
     "forge-half-done"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -401,7 +401,7 @@
     "fill-suffixes",
     "forge"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -503,7 +503,7 @@
     "fill-suffixes",
     "forge"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -604,7 +604,7 @@
     "exalt-prefix",
     "desecrate-prefix"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -695,7 +695,7 @@
     "exalt-prefix",
     "fill-suffixes"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -980,7 +980,7 @@
     "exalt-prefix",
     "fill-suffixes"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -1052,7 +1052,7 @@
     "fill-suffixes",
     "forge"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -1147,7 +1147,7 @@
     "exalt-prefix",
     "fill-suffixes"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -1306,7 +1306,7 @@
     "fill-suffixes",
     "forge"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,
@@ -1387,7 +1387,7 @@
     "exalt-prefix",
     "fill-suffixes"
    ],
-   "abyss_share": 0.35,
+   "abyss_share": 0.1,
    "asks": [
     [
      0,

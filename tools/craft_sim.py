@@ -30,6 +30,7 @@ import mods as modlib  # noqa: E402
 import paths  # noqa: E402
 import pob_sync  # noqa: E402
 import prices  # noqa: E402
+import reveals  # noqa: E402
 
 ROOT = modlib.ROOT
 EXAMPLES = ROOT / "projects/craft-planner/walkthroughs.json"
@@ -140,7 +141,7 @@ def build(folder: Path) -> None:
     rolls = [m for p in pools.values() for m in p["mods"] if m["src"] == "roll"]
     keep, hit = ("armour", "evasion", "energy_shield"), hits()
     index = {"made_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "game_version": game_version(),
-             "weights": sum("weight" in m for m in rolls), "rolls": len(rolls), "prices": costs(material_names(pools)), "examples": json.loads(EXAMPLES.read_text(encoding="utf-8")),
+             "weights": sum("weight" in m for m in rolls), "reveals": reveals.shares(), "rolls": len(rolls), "prices": costs(material_names(pools)), "examples": json.loads(EXAMPLES.read_text(encoding="utf-8")),
              "opens": OPENS, "bases": [{"name": b["name"], "pool": b["mod_pool"], "kind": b["item_class"], "level": b["drop_level"], "implicits": [i["text"] for i in b["implicits"]],
                                         **{k: b["properties"][k] for k in keep if b["properties"].get(k)}, **(hit.get(b["name"], {}) if b["item_class"] in MARTIAL else {})} for b in {b["name"]: b for b in bases}.values()]}
     for name, data in [("index", index), *pools.items()]:

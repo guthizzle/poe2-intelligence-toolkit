@@ -1,7 +1,7 @@
 ---
 id: "0043"
 title: Crafts are judged by what real sales brought
-summary: A craft's price counts for what the owner's sales of that base brought; without them its profit is a gamble.
+summary: A craft's price counts for what the owner's sales of that base brought; without them its profit is unproven.
 status: working
 date: 2026-12-29
 ---
@@ -19,7 +19,7 @@ that the build search got.
 - What our price table says about an item is saved before it sells (`note`, table `craft_said`), so the score is always on sales nobody knew yet.
 - A new version of a craft is taken only when it beats the old one by more than luck on dice it wasn't chosen with.
 - Known mistakes are looked for by program. A modifier the base can't have stops the craft document; a price for a mix of bases, or one that rests on asks and isn't
-  called a gamble, is a warning.
+  called unproven, is a warning. "Gamble" is kept for the game's own gambling, such as identifying rare jewels (owner, chat, 2026-12-29).
 - Real sales are the judge. A blind pick (0041) isn't needed where they can decide.
 
 ## Consequences

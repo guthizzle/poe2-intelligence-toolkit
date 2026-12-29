@@ -11,6 +11,7 @@ One page in the owner's app that says how far they are from a Mirror of Kalandra
 | File | What it is |
 |---|---|
 | `app/money.js`, `app/money.css` | The view, `Views.money`, for the owner's [app](../app/README.md). Address: `#money` |
+| `app/route.js` | 0 to mirror, `window.Route`, drawn by the same view at `#money--route`: the stage the crafting alt is at, what to make now, and a line per craft that links to its page in Crafts |
 | `tests/` | `test_money_page.py` runs `test_money.js`: the view in the app in Chromium with made-up sales (browser group of `tools/tests/run.py`) |
 | [refs.md](refs.md) | Library pages used |
 
@@ -29,6 +30,7 @@ owner's listings, so nothing has to be started by hand.
 | Sold per day | Every sale the sales page gave, chaos and exalted at that day's rate. The start page counts them at today's |
 | What sells fast | The owner's own listings, joined to their sales by listing id, over two weeks. A listing counts once it sold or was up for a day |
 | How far off our prices are | `sales/price-error.json`, written by `tools/price_error.py` after every read of the owner's listings, from the pricing model against the owner's own sales: sold within a day supports a price, up for longer means it was too high. Its layout is at the top of `app/money.js`. Without the file the page leaves this part out |
+| 0 to mirror | `zero-to-mirror/route.json`: the stages, average profits and texts. A craft's name and highest start price come from `crafting/steps.json`, and its steps, shopping list and trade links stay on its own page. The stage follows the crafting alt's divines. The layout is at the top of `app/route.js` |
 | Time of day | Sales for each hour that items were on sale. A time is only named when chance alone would give such a difference less than once in a hundred |
 
 ## Limits

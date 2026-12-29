@@ -478,6 +478,14 @@ class Pob:
         rows = [row for r in (self._share(others, {"cmd": "costs"}) if others else [self._ask({"cmd": "costs"})]) for row in r["skills"] or []]
         return [{k: v for k, v in row.items() if k != "nth"} for row in sorted(rows, key=lambda row: row["nth"])]
 
+    def ailments(self, names=(), inputs: dict | None = None, threshold: float = 1.0) -> dict:
+        """What these skills' ailments do on the enemy that inputs (config settings) describe, and how the character takes them:
+        {"skills": [chance per hit, damage and seconds of each ailment, freeze buildup a hit, energy and triggers a second...], "you":
+        {threshold, avoid, lasts and effect per ailment, dot: share of damage over time taken}}. threshold: 1.79 = 79% higher than normal.
+        tools/ailments.py reads it. The build is left as it was."""
+        r = self._ask({"cmd": "ailments", "names": sorted(set(names)), "threshold": threshold, **({"inputs": inputs} if inputs else {})})
+        return {"skills": r["skills"] or [], "you": r["you"]}
+
     def mark_crit(self) -> dict:
         """What Sniper's Mark's bonus on every critical hit is worth here: dps, without (no hit gets it), full (every one does),
         typed (lines that take it off) and fix (the size such a line needs). {} for a loadout without the mark."""

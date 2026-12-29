@@ -15,7 +15,7 @@ The add-on doesn't know which profile it runs in, and each change to it has to b
 
 - Three labels only: `main`, `crafting-alt`, `unknown`. No account or character name is kept. The account isn't named after what is done on it: a zero to
   mirror is one run on it, with a start and an end.
-- `tools/browsed.py` finds the profile it was started from by the lock file a running Firefox holds, and `tools/accounts.py` turns it into a label.
+- `tools/browsed.py` finds the profile it was started from by the lock file a running Firefox makes when it starts (on Windows by its time: Windows names no holder), and `tools/accounts.py` turns it into a label.
   What is on the sales page has to fit: a sale already known as the other account's, or a short page without any known one, makes it `unknown`.
 - A wrong label is worse than none. `unknown` is settled by a later look or by the owner's word, never by a guess.
 - Rows from before have no label and are main's. An owner with one account notices nothing.

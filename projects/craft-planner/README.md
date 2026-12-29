@@ -133,7 +133,8 @@ page of one item. Every item is a run of its own, so all of the above holds for 
 
 On a PC each step asks for a paste, with entering by hand a press away; on a touch screen what is entered by hand is all it shows.
 
-- Bone reveals: nobody publishes how often the bone's own lines are offered. Practice uses 1 in 4, chances show 15 to 50% as a range.
+- Bone reveals: one of the three lines is always from the bone's own list, and each other one is in about 10% of cases (5 to 20% shown as a range), counted on 32 real
+  reveals (crafting/desecration-and-forgemarks). Which of the bone's own lines it is counts as equally likely: nobody publishes their weights.
 - Types without weights (swords, axes, flails, claws, armour with three attributes) practise with those of a similar type and show no chances.
 - Not in it: corruption, sanctifying, catalysts, quality steps, recombining.
 

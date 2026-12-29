@@ -13,7 +13,7 @@
 
 One listing is one listing: seen again with the same price and item it adds nothing, except one "still there" a day. A new price or a
 changed item is a new row under the same id, so the price history stays. While Firefox is open this program also times the owner's maps
-from the game's log (tools/map_times.py) and shares them the same way. A sale is the same sale when item and time match.
+from the game's log (tools/map_times.py), records what the Well of Souls offers them (tools/reveals.py), and shares both the same way. A sale is the same sale when item and time match.
 Which of the owner's accounts sold it comes from the Firefox profile (tools/accounts.py). Two profiles may be open at once. Seller names never get here. How it works, and how to
 install the add-on: governance/trade-access.md. Stdlib only.
 """
@@ -39,6 +39,7 @@ import listings
 import map_times
 import paths
 import prices
+import reveals
 import toolkit
 import trade_rows
 
@@ -50,6 +51,7 @@ FILE = "listings.browsed.tsv"     # one a day, beside the days' other listings
 SALES = "history.browsed.jsonl"    # every sale of the owner's own, one file, in sales/ beside the prices
 SHARED = "trade/browsed"          # where they lie in the shared repository
 MAPS = "maps"                     # the owner's timed maps (tools/map_times.py), one file a month, in the private folder and under SHARED
+MONTHLY = (MAPS, "reveals")       # and what the Well of Souls offered them (tools/reveals.py), kept the same way
 SOURCE = "browsed"
 REMEMBER = 14                     # days a listing is known again; after that it is written in full once more
 STILL = timedelta(hours=24)
@@ -294,9 +296,10 @@ def share(clone: Path, folder: Path | None = None) -> str:
     for path, there in files.items():
         if not grown(path.read_bytes(), there) and there.read_bytes() != path.read_bytes():
             return f"{there} holds other rows than {path}"
-    for path in sorted((here.parent / MAPS).glob("20*.tsv")):   # these are written again as maps end, and only this computer does so
-        (clone / SHARED / MAPS).mkdir(parents=True, exist_ok=True)
-        (clone / SHARED / MAPS / path.name).write_bytes(path.read_bytes())
+    for kind in MONTHLY:
+        for path in sorted((here.parent / kind).glob("20*.tsv")):   # these are written again as maps end, and only this computer does so
+            (clone / SHARED / kind).mkdir(parents=True, exist_ok=True)
+            (clone / SHARED / kind / path.name).write_bytes(path.read_bytes())
     git("add", "-A", SHARED)
     if git("diff", "--cached", "--quiet") is not None:
         return ""
@@ -323,12 +326,12 @@ def collect(folder: Path | None = None, beside: Path | None = None) -> str:
             to = here / Path(name).parent.name / FILE if name.endswith(FILE) else here.parent / "sales" / SALES if name.endswith(SALES) else None
             if to and text:
                 new += grown((text + "\n").encode(), to)
-            if text and Path(name).parent.name == MAPS:
-                to = here.parent / MAPS / Path(name).name
+            if text and Path(name).parent.name in MONTHLY:
+                to = here.parent / Path(name).parent.name / Path(name).name
                 if not to.exists() or to.read_text(encoding="utf-8") != text + "\n":
                     map_times.whole(to, text + "\n")
                     new += 1
-    return f"listings, sales and maps from the owner's computer: {new} files are new or longer" if new else ""
+    return f"listings, sales, maps and bone reveals from the owner's computer: {new} files are new or longer" if new else ""
 
 
 # ---------------------------------------------------------------- what Firefox runs
@@ -392,6 +395,8 @@ def cmd_host(a) -> None:
     sys.stdout = sys.stderr  # Firefox reads the real one
     clone = settings().get("listings_share")
     threading.Thread(target=sharing, args=(Path(clone) if clone else None, threading.Event()), daemon=True).start()
+    threading.Thread(target=reveals.keep_watching, args=(threading.Event(), lambda why: print(f"{clock(datetime.now(timezone.utc))} {why}", file=sys.stderr, flush=True)),
+                     daemon=True).start()
     while (message := read(sys.stdin.buffer)) is not None:
         try:
             with alone():

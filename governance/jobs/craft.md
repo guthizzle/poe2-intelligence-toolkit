@@ -4,8 +4,8 @@
 
 | Tool | For | Can't |
 |---|---|---|
-| `python tools/craft_profit.py list\|ev\|risk\|odds` | Known crafts: cost, chance, expected profit, risk of going broke | Only the crafts in `projects/profit-crafting/crafts.json` |
-| `python tools/craft_profit.py pace [<craft>] --bank <div>` | Every craft with known wearers, ranked by profit a day, with the largest batch to sell in two days | An estimate from ladder wearers and inferred sales on seven bases. The seller's own sales: `--own-sold`, `--own-days` |
+| `python tools/craft_profit.py list\|ev\|risk\|odds` | Known crafts: cost, chance, profit, risk of ruin | Only the crafts in `projects/profit-crafting/crafts.json` |
+| `python tools/craft_profit.py pace [<craft>] --bank <div>` | Every craft with known wearers, ranked by profit a day, with the largest batch to sell in two days | An estimate from ladder wearers and inferred sales. Own sales: `--own-sold`, `--own-days` |
 | `python tools/weapon_craft.py list\|show\|batch` | Weapon crafts simulated from the base up | Some sale prices come from too wide a search: check the row |
 | `python tools/tablet_craft.py list\|show\|risk\|strings` | Tablets: which to roll, stash search strings | Tablets only |
 | `python tools/craft_plan.py "<base>" --ilvl 81 --start magic --has "<mod>" --do "<step>" --want "<mod>"` | Any other recipe: chance, cost, and the price of buying the item instead | No desecration or corruption. Misses count as worth nothing unless `--worth "<mods> = <price>"` says what they sell for. An unknown weight gives "unknown" |
@@ -13,8 +13,9 @@
 | `python tools/top_gear.py lines "<base>"\|items <creator>\|rank` | What to make: lines most worn, creators' items, wearers per listing | Wearers aren't buyers; any roll counts. `plan`: new capture |
 | `python tools/craft_search.py routes\|better\|score\|check` | The planner's crafts from base to sale: profit after what own sales brought, better versions, known mistakes | Needs a walkthrough. No gold or number of buyers |
 | `python tools/craft_batches.py plan\|done\|sold\|show` | Real results beside the prediction, and the share of the ask that sales bring | Only what the seller reports. A listing gone is no sale |
-| `python tools/craft_doc.py build --out <folder>` | The owner's craft steps document and planner links, from the private `crafting/steps.json`, with material prices | Doesn't judge a craft: see below |
+| `python tools/craft_doc.py build --out <folder>` | The owner's craft steps document and planner links, from the private `crafting/steps.json` | Doesn't judge a craft: see below |
 | `python tools/craft_sim.py check` | Walkthroughs for the app's simulator (`projects/craft-planner/README.md`) | No profit |
+| `python tools/reveals.py odds` | What bone reveals really offered | Few sets: give its range |
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether a craft can be made at all: materials, item level, mods. `--clears`: what clears a missed reveal; `--lords`: sure lord omen results | No odds or order: "nothing known against it" is no proof |
 | `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Many weights are estimated or unknown; it says so |
 | `research/curated/crafting/INDEX.md` | What each orb, omen and bone does | Not prices |
@@ -25,7 +26,7 @@
 - Pick the method and its way out of a miss first: `crafting/crafting-methods`.
 - Prices come from the newest saved row, and the answer says when it was taken. Never type a price into a craft file: name
   the price row. Rules for prices: `governance/jobs/price.md`.
-- Start with `craft_search.py routes`, then `better` for the craft you pick. Call its gambles that, and pay no more than "pays to" for a start (decision 0043).
+- Start with `craft_search.py routes`, then `better` for the craft you pick. Say which are unproven. A start's price is the list's "most"; "pays to" only breaks even (decision 0043).
 - Every other craft tool takes every result to sell at 0.675 of its ask, a judgement: say so with its profit, and the break-even share (`ev`).
 - Give the cost of a try, the chance, the expected profit and the chance of going broke together.
 - Count gold (`crafting/gold-costs`), as no tool does: a batch's total goes in its steps before the first purchase. Prefer few bought items (owner, 2026-12-24).
@@ -49,11 +50,11 @@ Never edit it by hand (owner, 2026-12-26). Change `crafting/steps.json` in the p
 1. `python tools/craft_doc.py build --out <private folder>/crafting/doc`. When it refuses, fix the list, not the document.
 2. Import each .docx over its own tab: upload it as an asset of the document, record it as a blob, make a new prose node from the
    blob (`"as": "docx"`) and point the tab at that node. Then link each
-   craft's name in the first table to its heading, as such links don't survive the import.
-3. Save the document as .docx or text and run `python tools/craft_doc.py check <copy>`: every link present, no others.
+   craft's name in the first table to its heading, as the import loses those links.
+3. Save it as .docx or text and run `python tools/craft_doc.py check <copy>`: every link present.
 
 The craft planner page (`projects/craft-planner/README.md`) reads the same list, and step 1 makes its links. Read it again
-right before you write it. It needs:
+before you write it. It needs:
 
 - `"priced_at"`: the UTC time the sale prices were last read or it last sold.
 - `"outs"`: ways out at a step, `buy` and `sell`.

@@ -129,7 +129,7 @@ at a time, and the build is opened once and copied to every core. From the start
 | Spark Chronomancer, level 100 | 7 s | 28.5 to 30.3 points; before, always 28.5 |
 
 **The limit** (as of 2026-12-29). Added up without PoB, an exact solver (HiGHS) proves the best score for three of these builds: Cyclone 11.4, where
-the comparison finds 10.8 from an empty tree in 1.5 s; Toad 7.6, which it finds; Spark 24.36, which it finds. For the other three the solver
+the comparison finds 10.8 from an empty tree in 1.5 s; Toad 7.6, which it finds; Spark 24.36, where it finds 24.33. For the other three the solver
 proves nothing useful in a minute or more, but searches with eight times the time never beat the tree the tool ended with. In PoB itself no proof is possible: the
 sums miss a tree's damage by about 0.6% and its effective life by 1 to 2.5%, and two runs end up to about 2 points apart where the best
 trees lie far apart. On such a build, two or three runs with another `--seed` are worth more than one longer run. The time left is PoB's own: 4 to 18 ms a tree.

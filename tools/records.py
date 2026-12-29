@@ -32,6 +32,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -190,6 +191,7 @@ KINDS: dict[str, Kind] = {
     "old-ids": Kind("old_id", ("old-ids/*.tsv",), same("old_id", "named_in", "row_id", "ledger", "claim"), ("old_id", "named_in", "row_id")),
     "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths", "side_areas",
                                                     "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), changes=True),
+    "reveals": Kind("bone_reveal", ("reveals/20*.tsv",), same("id", "option_1", "option_2", "option_3", "item", "reads", "sure", "game_version", at="revealed_at"), ("id",)),
     "owned": Kind("owned_item", ("gear/items/*.json",), same("id", "name", "base", "slot", "rarity", "item_class", "item_level", "quality", "corrupted", "mirrored", "count", "state", "source",
                                                              "why", "list", "worn_by", "ascendancy", "recorded_at", "gone_at", "same_as", text="copied_text"), ("id",), _whose, _rolls, changes=True),
     "my-items": Kind("my_item", ("sales/my-listings/items.jsonl",), same("id", "name", "base", "rarity", "state", "count", "craft", "seen", "marked", "ended", "note", "read_at", cls="item_class",
@@ -503,7 +505,15 @@ def connect(*names: str) -> sqlite3.Connection:
     return _con()
 
 
+ONE_AT_A_TIME = threading.RLock()   # build_check.py reads from several threads, and one connection can't answer two at once
+
+
 def by_save(name: str, where: str = "", args: tuple = ()) -> dict[str, list[dict]]:
+    with ONE_AT_A_TIME:
+        return _by_save(name, where, args)
+
+
+def _by_save(name: str, where: str = "", args: tuple = ()) -> dict[str, list[dict]]:
     """Every save of a kind with its rows as they were saved: the toolkit's own file first, then yours, oldest first. `where` is a condition
     on the table's columns. When the database can't be used (a full disk), the files answer and a condition is ignored, so the caller still checks."""
     kind = KINDS[name]
