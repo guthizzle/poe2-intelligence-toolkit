@@ -260,6 +260,7 @@ INSERT INTO "craft_omen" VALUES
   ('Omen of Whittling', 'Chaos Orb', NULL, 0, NULL, 'Removes the line with the lowest modifier level', 'crafting/omens'),
   ('Omen of Greater Annulment', 'Orb of Annulment', NULL, 1, NULL, 'Removes two lines instead of one', 'crafting/omens'),
   ('Omen of Light', 'Orb of Annulment', NULL, 0, NULL, 'Removes only a bone''s line', 'crafting/omens'),
+  ('Omen of Sanctification', 'Divine Orb', NULL, 0, NULL, 'Every line''s number is multiplied by 0.78 to 1.22, each on its own, and nothing can be crafted on the item after it', 'crafting/omens'),
   ('Omen of Abyssal Echoes', 'bone', NULL, 1, NULL, 'The three choices can be rolled again once', 'crafting/omens'),
   ('Omen of the Sovereign', 'bone', NULL, 1, 'ulaman', 'A bone''s line of Ulaman is sure to be offered; weapons and jewellery only', 'crafting/omens'),
   ('Omen of the Liege', 'bone', NULL, 1, 'amanamu', 'A bone''s line of Amanamu is sure to be offered; weapons and jewellery only', 'crafting/omens'),

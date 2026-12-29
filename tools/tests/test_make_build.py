@@ -118,6 +118,80 @@ class Making(unittest.TestCase):
         mb.make(plan, out)
         self.assertIn(10, [s["gems"][0].get("stages") for s in mb.plan_of(out)["loadouts"][0]["skills"]])
 
+    def loadout(self, name="Endgame (lvl 90)", who=("Sorceress", "Stormweaver"), **parts):
+        """(the numbers, the warnings, what PoB shows, the written file) of a build with one loadout."""
+        out = self.dir / "one.xml"
+        rows, warnings = mb.make({"class": who[0], "ascendancy": who[1], "loadouts": [{"name": name, "skills": [{"gems": ["Spark"]}], **parts}]}, out)
+        self.addCleanup(out.unlink, missing_ok=True)
+        with Pob() as pob:
+            pob.load(out)
+            return rows[0], warnings, pob.view(), out
+
+    def test_a_skill_an_item_gives_is_the_main_skill_with_supports(self):
+        for item, slot, skill, giver in (("Shiversting", "Weapon 1", "Arctic Cyclone", {}), ("Byrnabas", "Belt", "Storm Caster", {"from": "Belt"}),
+                                         ("Earthbound", "Weapon 1", "Spark", {"from": "Weapon 1"})):
+            with self.subTest(item):
+                _, warnings, view, _ = self.loadout(items={slot: {"unique": item}}, skills=[{"gems": [skill, "Rapid Casting II"], "full_dps": True, **giver}])
+                main = next(g for g in view["groups"] if g["main"])
+                self.assertEqual(([g["name"] for g in main["gems"]], main["slot"]), ([skill, "Rapid Casting II"], slot))
+                self.assertTrue(main["source"].startswith("Item:"))
+        self.assertTrue([w for w in warnings if "Spark from Weapon 1 is level" in w], "its level is held back by the attributes")
+        with self.assertRaisesRegex(mb.BadPlan, "it gives Storm Caster"):
+            self.loadout(items={"Belt": {"unique": "Byrnabas"}}, skills=[{"gems": ["Spark"], "from": "Belt"}])
+
+    def test_stages_and_stat_sets_pob_drops_are_said(self):
+        _, warnings, *_ = self.loadout(items={"Gloves": {"unique": "Candlemaker"}}, skills=[
+            {"gems": [{"name": "Candlemaker's Incinerate", "stages": 8}], "from": "Gloves"}, {"gems": [{"name": "Flameblast", "stages": 5}]}])
+        self.assertEqual([w.split(" for ")[1].split(",")[0] for w in warnings if "counts no stages" in w], ["Candlemaker's Incinerate"])
+        bow = {"Weapon 1": {"base": "Warmonger Bow"}}
+        for n, said in ((1, False), (2, False), (9, True)):
+            _, warnings, *_ = self.loadout(items=bow, skills=[{"gems": ["Gas Arrow"], "level": 20, "stat_set": n}])
+            self.assertEqual(any("stat_set 9" in w for w in warnings), said)
+
+    def test_a_typed_rune_line_that_its_name_does_not_give_is_said(self):
+        item = "Rarity: RARE\nX\nFeathered Robe\nItem Level: 82\nSockets: S\nRune: Lesser Desert Rune\nImplicits: 1\n{enchant}{rune}%s\n+50 to maximum Life"
+        for line, said in (("+10% to Fire Resistance", 0), ("+40 to maximum Mana", 1)):
+            _, warnings, *_ = self.loadout(items={"Body Armour": item % line})
+            self.assertEqual(len([w for w in warnings if "takes a rune's lines" in w]), said)
+
+    def test_a_rare_gets_the_item_level_its_loadout_can_wear(self):
+        robe = {"base": "Feathered Robe", "mods": ["+30 to maximum Life"]}
+        for item, name, want in ((robe, "Act 3 (lvl 40)", 51), ({**robe, "level": 60}, "Act 3 (lvl 40)", 60), (robe, "Endgame (lvl 90)", 82),
+                                 ({**robe, "mods": ["+45% to Fire Resistance"]}, "Act 3 (lvl 40)", 82)):
+            _, warnings, _, out = self.loadout(name, items={"Body Armour": item})
+            self.assertIn(f"Item Level: {want}\n", out.read_text(encoding="utf-8"))
+        self.assertTrue([w for w in warnings if "need a higher item level" in w])
+
+    def test_the_weapon_set_in_hand_is_kept(self):
+        plan = {"name": "Second (lvl 90)", "like": "First (lvl 90)", "active_weapon_set": 2}
+        out = self.dir / "hands.xml"
+        mb.make({"class": "Sorceress", "ascendancy": None, "loadouts": [{"name": "First (lvl 90)", "skills": [{"gems": ["Spark"]}]}, plan,
+                                                                        {**plan, "name": "Third (lvl 90)", "like": "Second (lvl 90)", "active_weapon_set": 1}]}, out)
+        again = mb.plan_of(out)
+        for x in (again, mb.full(mb.shorten(copy.deepcopy(again)))):
+            self.assertEqual([y.get("active_weapon_set", 1) for y in x["loadouts"]], [1, 2, 1])
+
+    def test_an_empty_skill_group_is_left_out_and_said(self):
+        for more in ({}, {"like": "First (lvl 90)"}):
+            loadouts = [{"name": "First (lvl 90)", "skills": [{"gems": ["Spark"]}]}, {"name": "Second (lvl 90)", "skills": [{"gems": ["Spark"]}, {"gems": []}], **more}]
+            _, warnings = mb.make({"class": "Sorceress", "ascendancy": None, "loadouts": loadouts}, self.dir / f"empty{len(more)}.xml")
+            self.assertEqual(warnings, ["Second (lvl 90): a skill group without gems is left out"])
+
+    def test_too_many_ascendancy_points_are_said_with_what_each_costs(self):
+        names = ["Strike Twice", "Constant Gale", "Tempest Caller", "Multiplying Squalls"]
+        self.assertFalse([w for w in self.loadout(passives=names)[1] if "ascendancy points" in w])
+        said = [w for w in self.loadout(passives=[*names, "Force of Will"])[1] if "ascendancy points" in w]
+        self.assertEqual(len(said), 1)
+        self.assertIn("10 ascendancy points, and a character has 8: Strike Twice 2", said[0])
+
+    def test_skills_of_choices_not_made_are_left_out_of_the_plan(self):
+        *_, out = self.loadout(who=("Duelist", "Master at Arms"), passives=["Pit Fighter"], skills=[{"gems": ["Spark"]}, {"gems": ["Blood of the Arena"], "from": "Formative Years"}])
+        text = out.read_text(encoding="utf-8")
+        group = next(g for g in re.findall(r"<Skill .*?</Skill>", text, re.S) if "Blood of the Arena" in g)
+        out.write_text(text.replace(group, group + group.replace("Blood of the Arena", "Sand of the Dunes")), encoding="utf-8")
+        plan = mb.plan_of(out)
+        self.assertEqual([s["gems"][0]["name"] for s in plan["loadouts"][0]["skills"]], ["Spark", "Blood of the Arena"])
+
     def test_a_choice_with_no_name_is_passed_over(self):
         self.assertEqual(mb.options({"options": {"1": {}, "2": {"name": "Sun Clan Relic", "effectId": 5, "stats": {}}}}), {5: "Sun Clan Relic"})
 
