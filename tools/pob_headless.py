@@ -28,6 +28,10 @@ In code:
       pob.loadout("Midgame (lvl 86)")   # level 86, from the title; level=N overrides it
       m = pob.swap(gems=[{"group": 3, "index": 2, "name": "Efficiency II"}],
                    items=[{"slot": "Ring 1", "raw": "..."}])   # undone after
+      pob.watch(["Living Bomb"])        # from now on every answer's "skills" holds that skill's own hit, crit, ignite and more
+
+On Linux the first Pob starts one PoB that waits, and every Pob is a copy of it: a start takes 0.02 seconds instead of
+3 to 4 (decision 0039). It ends 10 minutes after the last call. POE2_POB_WAIT=0 starts a PoB of its own each time.
 
 Every load and tried change goes to the job's private log (tools/runlog.py), whichever script asked.
 
@@ -37,10 +41,14 @@ Running PoB here is upstream PoB code, not anything that touches the game
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import queue
 import re
+import signal
+import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -150,8 +158,105 @@ def _changes(cmd: str, gems, items, add=(), remove=(), attributes=()) -> dict:
     return {"cmd": cmd, **{k: list(v) for k, v in parts.items() if v}}
 
 
+# --- a started PoB, waiting to be copied ------------------------------------------
+IDLE = 600          # seconds without a caller after which the waiting PoB ends
+STARTS_IN = 60      # seconds it may take to get ready, on a machine busy with other work
+
+
+class Copied:
+    """A copy of the waiting PoB, used like the subprocess it stands in for."""
+
+    def __init__(self, door: socket.socket):
+        self.door = door
+        self.stdin = door.makefile("w", encoding="utf-8", buffering=1)
+        self.stdout = door.makefile("r", encoding="utf-8", errors="replace")
+        self.pid = json.loads(self.stdout.readline().removeprefix("@@ ") or "{}").get("pid")
+        if not self.pid:
+            raise OSError("the waiting PoB gave no copy")
+        self.ended = threading.Event()   # set when its answers end: it isn't our child, so nothing else tells
+
+    def poll(self) -> int | None:
+        return 0 if self.ended.is_set() else None
+
+    def wait(self, timeout: float | None = None) -> int:
+        if not self.ended.wait(timeout):
+            raise subprocess.TimeoutExpired("PoB", timeout or 0)
+        return 0
+
+    def kill(self) -> None:
+        if not self.ended.is_set():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(self.pid, signal.SIGKILL)
+
+    def __del__(self):
+        for x in (getattr(self, "stdin", None), getattr(self, "stdout", None), self.door):
+            with contextlib.suppress(OSError, AttributeError):
+                x.close()
+
+
+def _waiting_place(home: Path, commit: str) -> Path | None:
+    """Where the PoB of exactly these files waits. A changed file, also one patched by hand, has a place of its own."""
+    if sys.platform != "linux" or os.environ.get("POE2_POB_WAIT") == "0":
+        return None
+    seen = hashlib.sha256(f"{home}|{commit}|{LUAJIT.stat().st_mtime_ns}".encode())
+    seen.update(SERVER.read_bytes())
+    for top in (home / "src", home / "runtime" / "lua", SHIM):
+        for folder, _, names in os.walk(top):
+            for name in names:
+                if name.endswith(".lua"):
+                    st = os.stat(os.path.join(folder, name))
+                    seen.update(f"{folder}/{name}|{st.st_mtime_ns}|{st.st_size}".encode())
+    folder = Path(tempfile.gettempdir()) / f"poe2-pob-{os.getuid()}"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    st = folder.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        return None   # someone else's folder
+    return folder / seen.hexdigest()[:24]
+
+
+def _call(place: Path) -> Copied:
+    door = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        door.connect(str(place))
+        return Copied(door)
+    except (OSError, ValueError):
+        door.close()
+        raise OSError("no PoB waits here") from None
+
+
+def _copy(home: Path, commit: str, env: dict) -> Copied | None:
+    """A copy of the PoB that waits, which is started first when there is none. None: start PoB the plain way."""
+    import fcntl
+
+    try:
+        place = _waiting_place(home, commit)
+        if place is None:
+            return None
+        with contextlib.suppress(OSError):
+            return _call(place)
+        with open(place.with_suffix(".lock"), "w") as one_at_a_time:
+            fcntl.flock(one_at_a_time, fcntl.LOCK_EX)
+            with contextlib.suppress(OSError):
+                return _call(place)
+            for old in (place, place.with_suffix(".new")):
+                old.unlink(missing_ok=True)
+            p = subprocess.Popen([str(LUAJIT), str(SERVER)], cwd=home / "src", env={**env, "POE2_POB_WAITS": str(place), "POE2_POB_IDLE": str(IDLE)},
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            until = time.monotonic() + STARTS_IN
+            while time.monotonic() < until and p.poll() is None:
+                if place.exists():
+                    return _call(place)
+                time.sleep(0.02)
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+    except OSError:
+        pass
+    return None
+
+
 class Pob:
-    """One long-lived headless PoB process."""
+    """One long-lived headless PoB process. On Linux it is a copy of one that waits ready, so the second start takes no time."""
 
     def __init__(self, timeout: float = 120, folder: Path | None = None):
         """timeout: seconds to wait for one answer. The slowest real call, a large file's first load, takes about 10.
@@ -168,9 +273,9 @@ class Pob:
         env["LUA_PATH"] = ";".join([f"{SHIM}/?.lua", f"{home}/runtime/lua/?.lua",
                                      f"{home}/runtime/lua/?/init.lua", "./?.lua"])
         self._stderr = tempfile.TemporaryFile()
-        self.p = subprocess.Popen([str(LUAJIT), str(SERVER)], cwd=home / "src", env=env,
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=self._stderr, text=True, encoding="utf-8", errors="replace", bufsize=1)
+        self.p = _copy(home, head, env) or subprocess.Popen(
+            [str(LUAJIT), str(SERVER)], cwd=home / "src", env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=self._stderr, text=True, encoding="utf-8", errors="replace", bufsize=1)
         self._answers: queue.Queue[str | None] = queue.Queue()
         self._chatter: deque[str] = deque(maxlen=5)  # PoB prints its own errors between the answers
         self._reader = threading.Thread(target=self._read, daemon=True)
@@ -180,14 +285,17 @@ class Pob:
         self.file = ""
         self.rule = fight_average.current()
         if self.rule and self.rule.skills:
-            self._ask({"cmd": "watch", "names": self.rule.skills})
+            self.watch()
 
     def _read(self) -> None:
-        for line in self.p.stdout:
-            if line.startswith("@@ "):
-                self._answers.put(line[3:])
-            elif line.strip():
-                self._chatter.append(line.strip())
+        with contextlib.suppress(OSError, ValueError):   # a copy that was killed resets its connection
+            for line in self.p.stdout:
+                if line.startswith("@@ "):
+                    self._answers.put(line[3:])
+                elif line.strip():
+                    self._chatter.append(line.strip())
+        if isinstance(self.p, Copied):
+            self.p.ended.set()
         self._answers.put(None)
 
     def _last_words(self) -> str:
@@ -239,6 +347,11 @@ class Pob:
                 return self._ask({"cmd": "load", "path": str(file.resolve())})
             except PobError as e:
                 raise PobError(f"{file.name}: {e}") from None
+
+    def watch(self, skills=()) -> None:
+        """From here on every answer has "skills": {name: its own numbers} for these too: hit, crit, hit_dps, dot_dps, ignite_dps, ignite_s,
+        radius, mana, speed, cooldown, use_time, duration, limit, areas, cast. Each named skill makes an answer slower."""
+        self._ask({"cmd": "watch", "names": sorted({*skills, *(self.rule.skills if self.rule else ())})})
 
     def eval(self, add=(), remove=()) -> dict:
         self.evals += 1

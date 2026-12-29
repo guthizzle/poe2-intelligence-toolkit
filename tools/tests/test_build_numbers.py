@@ -106,5 +106,20 @@ class Compare(unittest.TestCase):
         self.assertEqual(said.count("the same"), 5)
 
 
+class Table(unittest.TestCase):
+    def test_every_loadout_skill_and_setting_in_one_go(self):
+        said = run("table", BOW, MADE_UP, "--skills", "Lightning Arrow,Fireball", "--with", "enemyIsBoss=None", "--with", "enemyIsBoss=Pinnacle", "--show", "a press = hit_dps * 2", "dps", "ehp")
+        self.assertIn("a press", said)
+        self.assertRegex(said, r"Fireball isn't an enabled skill of ")
+        self.assertEqual(len(re.findall(r"(?m)^.*Lightning Arrow +(?:as saved|enemyIsBoss=\w+) +[\d,]+ .*$", said)), 3)
+        with Pob() as pob:
+            pob.load(BOW)
+            self.assertIn(f"{pob.eval()['ehp']:,.0f}", run("table", BOW, "--show", "ehp"))
+
+    def test_a_wrong_number_is_named(self):
+        with self.assertRaisesRegex(SystemExit, "no number is called 'dsp'"):
+            run("table", BOW, "--show", "dsp")
+
+
 if __name__ == "__main__":
     unittest.main()
