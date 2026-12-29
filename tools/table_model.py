@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Whether the tables of both databases keep to one model (decisions 0052 and 0056): a fact stands once, a link is a key the database checks, a list is rows.
+"""Whether the tables of both databases keep to one model (decisions 0052 and 0057): a fact stands once, a link is a key the database checks, a list is rows.
 
   python tools/table_model.py            what breaks it, in the schemas and in this copy's own rows; `check.py` runs it too
   python tools/table_model.py keys       every key: table.column -> table.column

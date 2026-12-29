@@ -1,7 +1,7 @@
 -- What this copy and its agents saved: db/records.sqlite, one in every copy, filled by tools/records.py from the files in the
 -- private folder (tools/paths.py). The saved files stay the proof; this is for asking questions over all of them. Decision 0031.
 -- Every row names the file it was saved in ("save") and its place there ("line"); saved_row holds it whole, as it was saved.
--- One model for every table (decision 0056): what names something elsewhere is a key, a list is a table with a row for each entry, a part hangs on its row. A saved row that looks odd is
+-- One model for every table (decision 0057): what names something elsewhere is a key, a list is a table with a row for each entry, a part hangs on its row. A saved row that looks odd is
 -- still kept: a word that names nothing stays beside an empty key, an id nobody knows goes to unmatched_word, and only a row whose parts contradict each other goes without them.
 
 -- The files already read in, so none is skipped or counted twice.
@@ -1870,6 +1870,31 @@ CREATE TABLE "owner_setting" (
   "value" TEXT,
   PRIMARY KEY ("save", "line"),
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- What a build search keeps, never takes and aims for, saved under a name (tools/aims.py). The newest row of a name counts.
+CREATE TABLE "search_aim" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "goal" TEXT,
+  "note" TEXT,
+  "dropped_at" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- Its lines. kind: keep, ban or hold.
+CREATE TABLE "search_aim_line" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "kind" TEXT NOT NULL,
+  "place" INTEGER NOT NULL,
+  "text" TEXT,
+  "more" TEXT,
+  PRIMARY KEY ("save", "line", "kind", "place"),
+  FOREIGN KEY ("save", "line") REFERENCES search_aim("save", "line") ON DELETE CASCADE
 );
 
 -- Which account was playing in a stretch of time, as the owner said it. Sales nobody could tell apart take their account from here.

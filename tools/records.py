@@ -438,6 +438,8 @@ KINDS: dict[str, Kind] = {
     "owner-questions": Kind("owner_question", ("owner-records/questions/*.jsonl",), same("id", "at", "place", "title", "build", "worth", "why", "until", "looked", "why_dropped",
                                                                                          added="added_at", dropped="dropped_at"), ("id", "at"), _reply, _lines("owner_line", answers="answer")),
     "owner-settings": Kind("owner_setting", ("owner-records/settings/*.jsonl",), same("id", "at", "value"), ("id", "at")),
+    "search-aims": Kind("search_aim", ("search-aims/*.jsonl",), same("id", "at", "goal", "note", dropped="dropped_at"), ("id", "at"), lambda row, save: {},
+                        _lines("search_aim_line", keep="keep", ban="ban", hold="hold")),
     "account-says": Kind("account_says", ("owner-records/account-says/*.jsonl",), same("at", "account", "why", to="until", **{"from": "since"}), ("at",)),
     "app-menu": Kind("app_menu", ("app-records/menu/*.jsonl",), same("id", "at", "place", "what", "title", "blurb", "kind", "icon", "file", "feed", "link", "first", "updated", "old", "hidden",
                                                                      "why_dropped", group="group_id", dropped="dropped_at"), ("what", "id", "at"), lambda row, save: {},

@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import tree_path as tp  # noqa: E402
 import tree_rough  # noqa: E402
+import aims  # noqa: E402
 import tree_search as ts  # noqa: E402
 import tree_weights as tw  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
@@ -327,6 +328,25 @@ class OnPob(unittest.TestCase):
             with self.assertRaisesRegex(PobError, "weapon set 1 passives"):
                 ts.Search(w, self.est, points=10, inside=set(own))
 
+    def test_a_goal_and_a_line_to_hold_steer_the_tree(self):
+        s = self.search(aims=aims.Aims(goal="dps * move ** 2", hold=["str >= 22"]))
+        got = s.run(0)
+        self.assertAlmostEqual(got["m"]["goal"], got["m"]["dps"] * got["m"]["move"] ** 2, delta=1)
+        self.assertGreater(s.score({**s.base, "move": 1.2 * s.base["move"]}, set()), s.score(s.base, set()))
+        low, enough = ({**s.base, "str": n} for n in (12, 22))
+        self.assertIn("str >= 22", s.shortfall(low, set()))
+        self.assertNotIn("str >= 22", s.shortfall(enough, set()))
+        self.assertGreater(s.score(enough, set()), s.score(low, set()))
+        attribute = sorted(s.fresh)[:40]
+        s.rooted = {"str": 7, "dex": 7, "int": 999}
+        self.assertGreaterEqual(list(s.picks(set(attribute)).values()).count("str"), 3, "attribute passives are picked for the line")
+
+    def test_kept_and_banned_passives_are_said_in_one_way(self):
+        plain = self.search()
+        near = min(plain.graph[plain.start])
+        self.assertNotIn(near, self.search(aims=aims.Aims(ban=[f"passive: {near}"])).run(0)["tree"])
+        self.assertIn(near, self.search(must={near}, ban=[str(near)]).run(0)["tree"], "what must stay wins")
+
     def test_a_stage_stays_inside_the_next_ones_tree(self):
         whole = self.search().run(0)["tree"]
         part = self.search(points=5, inside=whole).run(0)["tree"]
@@ -383,6 +403,10 @@ class OnPob(unittest.TestCase):
         self.assertEqual(self.search()._unseen(node), 0)
         self.assertGreater(self.search(value={"Curse Duration": 0.2})._unseen(node), 0)
 
+    def test_from_nothing_never_ends_below_the_tree_it_came_with(self):
+        s = self.search(from_nothing=True)
+        self.assertGreaterEqual(s.run(0)["score"], s.score(s.base, s.first) - 0.05)
+
     def test_a_socket_may_go_only_when_asked_and_without_a_radius(self):
         plain, wide = 1, 2
         with mock.patch.object(ts.Search, "_jewels", return_value={plain: "Ruby", wide: "Time-Lost Ruby\nRadius: Large"}):
@@ -391,6 +415,10 @@ class OnPob(unittest.TestCase):
                 s.sockets = {plain, wide}
                 s.split_sockets(free)
                 self.assertEqual((s.loose, s.sockets), (loose, {plain, wide} - loose))
+            s.aims = ts.wishes.Aims(["item: Ruby"])
+            s.sockets = {plain, wide}
+            s.split_sockets(True)
+            self.assertFalse(s.loose, "a jewel named by --keep stays")
 
     def test_bolts_need_a_crossbow_skill(self):
         with self.assertRaisesRegex(PobError, "no crossbow bolts"):
@@ -570,6 +598,10 @@ class Stages(unittest.TestCase):
             self.assertIn("Every stage only adds", said)
             self.assertTrue(spec(out, EARLY))
             self.assertLess(spec(out, EARLY), spec(out, LATE))
+            frozen = Path(d) / "frozen.xml"
+            quietly(["stages", str(build), "--minutes", "0.02", "--reach", "3", "--keep", f"tree: {EARLY}", "--write", str(frozen)])
+            self.assertEqual(spec(frozen, EARLY), spec(build, EARLY))
+            self.assertLess(spec(frozen, EARLY), spec(frozen, LATE))
 
 
 class NothingWon(unittest.TestCase):

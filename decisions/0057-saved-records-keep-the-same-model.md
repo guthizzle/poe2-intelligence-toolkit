@@ -1,5 +1,5 @@
 ---
-id: "0056"
+id: "0057"
 title: The saved records keep the same relational model
 summary: Every saved row stands whole once; all tables hang on it, and point at the game and at each other by key.
 status: accepted

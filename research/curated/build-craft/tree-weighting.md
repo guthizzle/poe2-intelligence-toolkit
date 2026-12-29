@@ -134,6 +134,18 @@ proves nothing useful in a minute or more, but searches with eight times the tim
 sums miss a tree's damage by about 0.6% and its effective life by 1 to 2.5%, and two runs end up to about 2 points apart where the best
 trees lie far apart. On such a build, two or three runs with another `--seed` are worth more than one longer run. The time left is PoB's own: 4 to 18 ms a tree.
 
+**Keeping and aiming** (2026-12-29, decision 0056). `--goal "dps * area ^ 0.5"`, `--hold "move >= 2.17"`, `--hold "str >= 460"` and `--keep "passive: ..."` steer `optimise`; attribute
+passives are picked anew when a line asks for an attribute. `stages --keep "tree: <stage>"` leaves that stage and the ones before it alone. `tree_sets.py` searches
+separate passives for the two weapon sets. One minute a tree on four cores, against the trees agents had made with scripts of their own (measured by the session
+that wrote it, no raw note: unverified):
+
+| Build | Told to | Result |
+|---|---|---|
+| Pathfinder, level 85 | damage and area; speed, Strength and life no lower | goal +27%, all three kept |
+| The same, level 90 | the same | goal +49%, speed 0.1% short |
+| Two-hander campaign, acts 1 to 4 frozen | damage | acts 5 and 6 +19% and +21%, no passive given back |
+| Cyclone, level 100, two weapon sets | damage in one, damage and wide area in the other | 24 passives apart; goals +56% and +188% |
+
 ## Interactions
 
 - Use it inside `review-checklist`, step C. `rank` and `optimise` suggest
@@ -170,7 +182,7 @@ trees lie far apart. On such a build, two or three runs with another `--seed` ar
   (56910 is Untouchable on a Duelist, Battle-hardened on others). PoB scores the
   right one; the tools show the class's names since 2026-12-29.
 - **Stated goals.** 90% of the effective life may still be under a goal. Give it
-  with `--life-goal`.
+  with `--life-goal`, or as a line: `--hold "ehp >= 40000"`.
 - **Defence trades.** With eHP weighted 0.3, the first version bought DPS
   with eHP: Titan lost 19.6% and the banner bomber 11.2%. Now 10% is the
   most it may cost; `--life-floor 1` allows none. [S-0246]

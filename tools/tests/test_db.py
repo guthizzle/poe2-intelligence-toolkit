@@ -12,6 +12,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -149,6 +150,22 @@ class Building(Copy):
         self.assertEqual(con.execute("select * from d").fetchall(), [("not fetched",)], "a table nobody fetched is no reason")
         self.assertEqual(con.execute("select table_name, text from unmatched order by 1, 2").fetchall(), [("b", "gone"), ("b", "none"), ("c", "z")])
         self.assertIn("left out", said.getvalue())
+
+    def test_threads_reading_at_once_each_get_their_own_rows(self):
+        said = "with recursive n(i) as (select ? union all select i + 1 from n where i < ? + 200) select i from n"
+
+        def read(i):
+            return [r[0] for r in db.game().execute(said, (i, i))] == list(range(i, i + 201))
+        with ThreadPoolExecutor(8) as pool:
+            self.assertTrue(all(pool.map(read, range(400))))
+
+    def test_after_forget_every_thread_opens_the_database_again(self):
+        with ThreadPoolExecutor(1) as pool:
+            before, here = pool.submit(db.game).result(), db.game()
+            self.assertIsNot(before, here)
+            db.forget()
+            self.assertIsNot(pool.submit(db.game).result(), before)
+            self.assertEqual(db.game().execute("select 1").fetchone(), (1,))
 
     def test_the_database_is_read_only(self):
         with self.assertRaises(sqlite3.OperationalError):
