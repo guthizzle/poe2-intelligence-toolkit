@@ -296,6 +296,39 @@ INSERT INTO "craft_borrow" VALUES
   ('gloves-str-dex-int', 'gloves-str-dex', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have'),
   ('helmets-str-dex-int', 'helmets-str-dex', 'Nobody has published its weights; weights borrowed between weapon types were right for 72% of the lines both have');
 
+-- What the lines a rune opens weigh. Nobody has published any, so a line much like one with a known weight takes that; the others count as the middle one of their side.
+CREATE TABLE "craft_opener_weight" (
+  "modifier_id" TEXT PRIMARY KEY REFERENCES modifier(id),
+  "weight" REAL NOT NULL,
+  "why" TEXT NOT NULL
+);
+
+INSERT INTO "craft_opener_weight" VALUES
+  ('MarksmanInfluenceProjectileSkills1', 500, 'one crafter counted a +2 on gloves in 1 of 60 Perfect Orbs of Augmentation and 1 of 300 Chaos Orbs (December 2026); this weight gives 1 in 50 and 1 in 320. The same crafter''s 1 in 55 to 60 bone reveals would need about 900'),
+  ('MarksmanInfluenceProjectileSkills2', 500, 'one crafter counted a +2 on gloves in 1 of 60 Perfect Orbs of Augmentation and 1 of 300 Chaos Orbs (December 2026); this weight gives 1 in 50 and 1 in 320. The same crafter''s 1 in 55 to 60 bone reveals would need about 900'),
+  ('MarksmanInfluenceCriticalHitChance1', 1000, 'gloves'' own critical hit chance, lower tiers'),
+  ('MarksmanInfluenceCriticalHitChance2', 500, 'gloves'' own critical hit chance, second tier'),
+  ('MarksmanInfluenceCriticalHitChance3', 250, 'gloves'' own critical hit chance, best tier'),
+  ('SoulInfluenceIncreasedLifePercent', 300, 'amulets'' increased maximum life'),
+  ('SoulInfluenceIncreasedManaPercent', 300, 'amulets'' increased maximum mana'),
+  ('SoulInfluenceIncreasedSpiritPercent', 300, 'amulets'' increased maximum life, the nearest line');
+
+-- Catalyst quality that lifts a "+levels" line of a finished amulet by one: 3 x 1.34 counts as 4, 20% quality isn't enough (S-0592), so the amulet needs the line `needs`.
+-- uses: catalysts of 5% each to reach `quality`.
+CREATE TABLE "craft_quality" (
+  "catalyst" TEXT PRIMARY KEY REFERENCES item_name(name),
+  "line" TEXT NOT NULL,
+  "becomes" TEXT NOT NULL,
+  "needs" TEXT NOT NULL,
+  "quality" INTEGER NOT NULL,
+  "uses" INTEGER NOT NULL
+);
+
+INSERT INTO "craft_quality" VALUES
+  ('Sibilant Catalyst', '+3 to Level of all Spell Skills', '+4 to Level of all Spell Skills', '+20% to Maximum Quality', 34, 7),
+  ('Reaver Catalyst', '+3 to Level of all Melee Skills', '+4 to Level of all Melee Skills', '+20% to Maximum Quality', 34, 7),
+  ('Necrotic Catalyst', '+3 to Level of all Minion Skills', '+4 to Level of all Minion Skills', '+20% to Maximum Quality', 34, 7);
+
 -- How likely each modifier is in each pool, one row per modifier and where its weight comes from. The game's files hold no weights (every line there is 0 or 1):
 -- "community" is the Prohibited Library's estimate from recombinators and trade listings (poe2db.tw, craftofexile.com), "assumed" takes an ordinary weight of the
 -- same pool, "borrowed" is craft_borrow, "none" is unknown.
@@ -310,27 +343,6 @@ CREATE TABLE "craft_weight" (
   PRIMARY KEY ("pool", "modifier_id"),
   FOREIGN KEY ("pool", "modifier_id") REFERENCES pool_modifier("pool", "modifier_id")
 );
-
--- How fast finished rares sell: sales a day somebody else inferred from listings that disappeared (S-0548, poe2fun.com, read 2026-12-22), on the seven bases it
--- counts. An estimate, never proven sales. from_1: 1 to 5 divines, from_5: over 5. Divided by the base's ladder wearers it gives the pace of bases nobody counts.
-CREATE TABLE "sale_count" (
-  "base" TEXT PRIMARY KEY REFERENCES item_name(name),
-  "kind" TEXT NOT NULL REFERENCES craft_class(class),
-  "from_1" INTEGER NOT NULL,
-  "from_5" INTEGER NOT NULL,
-  "from_20" INTEGER NOT NULL,
-  "read" TEXT NOT NULL,
-  "source" TEXT NOT NULL
-);
-
-INSERT INTO "sale_count" VALUES
-  ('Solar Amulet', 'Amulet', 72, 470, 250, '2026-12-22', 'S-0548'),
-  ('Ancestral Tiara', 'Helmet', 70, 260, 119, '2026-12-22', 'S-0548'),
-  ('Sekhema Sandals', 'Boots', 95, 259, 103, '2026-12-22', 'S-0548'),
-  ('Rattling Sceptre', 'Sceptre', 51, 151, 77, '2026-12-22', 'S-0548'),
-  ('Sirenscale Gloves', 'Gloves', 45, 121, 37, '2026-12-22', 'S-0548'),
-  ('Sleek Jacket', 'Body Armour', 32, 21, 2, '2026-12-22', 'S-0548'),
-  ('Gemini Bow', 'Bow', 18, 15, 5, '2026-12-22', 'S-0548');
 
 -- The amounts of money at which the way to a mirror changes (tools/money_route.py). from_div: the stage starts here. farm: what to do beside the crafts. farm_hour: divines an hour it brings then, gear: divines the character needs for it. Both rest on rests_on.
 CREATE TABLE "route_stage" (
