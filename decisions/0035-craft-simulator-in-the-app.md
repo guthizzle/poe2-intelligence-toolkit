@@ -14,7 +14,7 @@ full list of lines below it and for a way to record a craft of their own (projec
 
 ## Decision
 
-- One rule book: `projects/craft-planner/app/sim.js`. Practice, chances and the 1,000 runs all go through it. It holds no data.
+- One rule book: `projects/craft-planner/sim.js`. Practice, chances and the 1,000 runs all go through it. It holds no data.
 - A craft is a walkthrough: steps with what to use, and conditions that say where each result leads. Written steps for people stay beside it.
 - What an essence, bone or rune adds comes from the game tables. `craft_sim.py check` refuses a step whose essence gives something else.
 - Odds carry a label: certain, listed, estimate or not known. Bone reveals are always an estimate, since nobody publishes how often the bone's own lines come up.
@@ -32,3 +32,8 @@ full list of lines below it and for a way to record a craft of their own (projec
 
 - A new kind of craft needs a walkthrough written by hand; the usual weapon recipe gets one by itself.
 - After a patch or new weights the data has to be built again. Item types without published weights practise with those of a similar type and say so.
+
+## Since then
+
+29 December 2026, working: the written walkthroughs are gone with decision 0047. The Crafts section guides a real item through the route finder's crafts instead
+(`projects/craft-planner/README.md`). The practice bench and the crafts recorded by hand aren't in it. The owner hasn't confirmed the new view yet.

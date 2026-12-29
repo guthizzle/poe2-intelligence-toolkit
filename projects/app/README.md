@@ -52,7 +52,7 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
 - A view with `full: true` gets the whole width under the top bar and no margin.
 - `up(parts)`, where a view has pages under pages: `{label, parts}` of the one above, for the button at the top; `null` hides the button.
 - `route(parts)`: the address after the section's name. Parts join with `--`, because an artifact's address holds no slash.
-- `search()`: `[{title, sub, parts}]` for the search box. `home()`: `count` for the menu, and, where the view has them, `ids` (the to-do's craft ids, first one now), `on` (listings on sale), `asked` (their total in div) and `reprice` (`called`, the name on the item, `name`, `from`, `to`, `why`) for the start page.
+- `search()`: `[{title, sub, parts}]` for the search box. `home()`: `count` for the menu, and, where the view has them, `title`, `lines` and `parts` (the craft to do now), `on` (listings on sale), `asked` (their total in div) and `reprice` (`called`, the name on the item, `name`, `from`, `to`, `why`) for the start page.
 - `ctx.changed()`: call it after a redraw, so the menu's counts and the start page follow. Every view is mounted out of sight at the start, so it must not need the screen to mount. The open section comes first, the others one by one when nothing is waiting.
 - Styles go under the view's own class. `--top` and `--bottom` are the heights of the fixed bars.
 
@@ -83,7 +83,7 @@ it reads the rows on the PC itself (`page/saved.js`), finds the folder through t
 
 `prefs/app` holds the pins, `pages/<id>` what a page in a frame remembers, `status/app` the last file that couldn't be read, `status/fresh` the sales the refresh button brought in. `tests/q-<id>` holds the owner's answer to a question
 (`pick`: an answer's label, `figure`, `unknown` or empty, and their own words in `note`). The page can't tell an agent: save the collection with db_list and run
-`owner_questions.py answers <file>`. `tests/<id>` holds what the owner marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `prefs/money` belongs to the [money report](../money-report/README.md). `prefs/gear` belongs to the [gear page](../gear-page/README.md). `prefs/campaign` belongs to the [campaign stash](../campaign-stash/README.md). `prefs/womb` belongs to the [wombgift planner](../wombgift-planner/README.md) and `prefs/atlas` to the [atlas trees](../atlas-trees/README.md). `mine`, `items`, `walks` and `status` belong to the
+`owner_questions.py answers <file>`. `tests/<id>` holds what the owner marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `prefs/money` belongs to the [money report](../money-report/README.md). `prefs/gear` belongs to the [gear page](../gear-page/README.md). `prefs/campaign` belongs to the [campaign stash](../campaign-stash/README.md). `prefs/womb` belongs to the [wombgift planner](../wombgift-planner/README.md) and `prefs/atlas` to the [atlas trees](../atlas-trees/README.md). `makes`, `items` and `lists` belong to the
 [craft planner](../craft-planner/README.md).
 
 ## Limits

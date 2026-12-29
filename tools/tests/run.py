@@ -86,7 +86,7 @@ SUITES = [
     ("craft planner page", "browser", "lines", "projects/craft-planner/tests/test_craft_planner_page.py"),
     ("craft rules", "quick", "unittest", "tools/tests/test_craft_rules.py"),
     ("craft routes", "quick", "unittest", "tools/tests/test_craft.py"),
-    ("craft simulator data", "quick", "unittest", "tools/tests/test_craft_sim.py"),
+    ("route finder data", "quick", "unittest", "tools/tests/test_craft_sim.py"),
     ("two accounts", "quick", "unittest", "tools/tests/test_accounts.py"),
     ("owned gear", "quick", "unittest", "tools/tests/test_owned.py"),
     ("own characters", "quick", "unittest", "tools/tests/test_characters.py"),
