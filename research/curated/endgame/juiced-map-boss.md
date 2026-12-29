@@ -6,9 +6,9 @@ domain: endgame
 game_version: 1.0.0
 confidence: unverified
 status: current
-sources: [S-0239, S-0240, S-0241, S-0553]
-updated: 2026-12-23
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0239, S-0240, S-0241, S-0553, S-0611]
+updated: 2026-12-29
+reviewed: pending
 ---
 
 ## In short
@@ -141,7 +141,8 @@ worst, 3.8 s unjuiced; at 295k sustained 172 s and 220 s. Against the 6-mod pres
   `--pob-enemy-res` if you changed it by hand and the export lacks it.
 - Physical damage: resistance doesn't apply; set enemy armour in PoB.
 - Toughness applies to damage over time too. Ailment thresholds are a separate mod.
-- Powerful (Overseer) bosses get no combat bonus in the model: none exists in client data
+- Powerful (Overseer) bosses get no combat bonus in the model. Double their kill time by hand from tier 11: one was
+  measured at twice the tables' life [S-0611], client data has no number
   (endgame/map-bosses).
 
 ## Open questions
@@ -151,5 +152,5 @@ settles the Delirium one and these:
 
 - Delirium Toughness per 100%: +0.5 with one tablet, +1.0 with three (test parts A and A3).
 - Boss at 200% vs "always 100%" in a 200% fog bank: modelled at 200% (A2).
-- Overseer's Powerful Map Boss bonus: none in client data, modelled as 0 (B). Curse magnitudes (C).
+- Overseer's Powerful Map Boss bonus: about double life by measurement [S-0611], modelled as 0 (B). Curse magnitudes (C).
 - 2 Delirium tablets = 0.75 of full scaling is a linear inference between the 1 and 3 anchors.
