@@ -47,6 +47,24 @@ class Hands(unittest.TestCase):
         self.assertEqual(self.slots("Headhunter", "Weapon 1", "Staves", **{"Weapon 2": "Focus"}), [("Weapon 1", True), ("Weapon 2", False)])
 
 
+    def test_a_quiver_goes_when_the_bow_does(self):
+        bow = {"Weapon 1": "Bow", "Weapon 2": "Quiver"}
+        self.assertEqual(self.slots("Headhunter", "Weapon 1", "Spears", **bow), [("Weapon 1", True), ("Weapon 2", False)])
+        self.assertEqual(self.slots("Headhunter", "Weapon 1", "Bows", **bow), [("Weapon 1", True)])
+
+    def test_a_second_weapon_for_a_skill_that_uses_two(self):
+        def try_out(skill, base, other=""):
+            raw = "Rarity: RARE\nTry\n{}\nImplicits: 0"
+            items = {"Weapon 1": raw.format(base), **({"Weapon 2": raw.format(other)} if other else {})}
+            got = st.second_weapon({"loadouts": [{"items": items, "passives": [], "skills": []}]}, skill)
+            return got and (got[0]["loadouts"][0]["items"]["Weapon 2"] == items["Weapon 1"], got[0]["loadouts"][0]["passives"], got[1])
+        self.assertEqual(try_out("Boneshatter", "Massive Greathammer"), (True, ["Giant's Blood"], "Giant's Blood"))
+        self.assertEqual(try_out("Boneshatter", "Wooden Club"), (True, [], ""))
+        self.assertIsNone(try_out("Boneshatter", "Wooden Club", "Wooden Club"))     # two already
+        self.assertIsNone(try_out("Spark", "Wooden Club"))                           # its text says nothing of two weapons
+        self.assertIsNone(try_out("Boneshatter", "Chiming Staff"))                   # no hand can hold two
+
+
 class Whole(unittest.TestCase):
     def test_a_skill_in_borrowed_gear(self):
         plan = copy.deepcopy(make_build.EXAMPLE)

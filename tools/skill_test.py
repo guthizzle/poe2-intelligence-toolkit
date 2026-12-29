@@ -29,6 +29,7 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
+import affix_check  # noqa: E402
 import build_view  # noqa: E402
 import db  # noqa: E402
 import make_build  # noqa: E402
@@ -94,6 +95,26 @@ def gem_text(row: dict) -> str:
         return ""
 
 
+def second_weapon(plan: dict, skill: str) -> tuple[dict, str] | None:
+    """(the plan with a copy of its weapon in the other hand, what holds it there), for a skill whose text says what it does with two.
+    None when it says nothing, a weapon is there already, or no hand can hold it. Whatever else the other hand held goes."""
+    x = plan["loadouts"][0]
+    raw, other = x["items"].get("Weapon 1"), x["items"].get("Weapon 2")
+    if not isinstance(raw, str) or "Dual Wield" not in gem_text(obtainable.gem_index().get(skill.lower()) or {}):
+        return None
+    first, second = (affix_check.base_facts().get(affix_check.base_name(t.strip().splitlines()) or "", ("",))[0] if isinstance(t, str) and t.strip() else "" for t in (raw, other))
+    if not re.match("(One|Two) Hand (Sword|Mace|Axe)|Dagger|Claw", first) or re.match("One Hand|Two Hand|Dagger|Claw", second):
+        return None
+    plan, by = copy.deepcopy(plan), ""
+    x = plan["loadouts"][0]
+    if first in TWO_HANDS:
+        by = "Giant's Blood"
+        if by not in [make_build.tree_data()["nodes"][i].get("name") if isinstance(i, int) else i for i in x["passives"]]:
+            x["passives"] = [*x["passives"], by]
+    x["items"]["Weapon 2"] = raw
+    return plan, by
+
+
 def held(gems: list) -> int:
     """How many gems at the front of a group are skills, such as a slam and the totem that uses it. The rest are supports."""
     names = [g if isinstance(g, str) else g["name"] for g in gems]
@@ -115,7 +136,7 @@ class Draft:
     """One donor with the skill in it."""
 
     def __init__(self, donor: tuple[Path, str], a: argparse.Namespace, pob: Pob, folder: Path):
-        self.donor, self.tries, self.part, self.stat_set, self.why = donor, 0, 1, "", ""
+        self.donor, self.tries, self.part, self.stat_set, self.hands, self.why = donor, 0, 1, "", "", ""
         self.base: dict = {"dps": 0.0}
         self.asc = self.plan = self.file = None
         self.found: list[dict] = []    # uniques that help on their own
@@ -137,8 +158,22 @@ class Draft:
                 if same:
                     break  # no more parts, or none that this weapon can use
             self.other_damage(a, pob, folder, lent)
+            self.both_hands(a, pob, folder)
         except (make_build.BadPlan, PobError, KeyError, ValueError) as e:
             self.why = str(e)
+
+    def both_hands(self, a: argparse.Namespace, pob: Pob, folder: Path) -> None:
+        """The same weapon in the other hand too, kept when the skill does more with two."""
+        if not (two := second_weapon(self.plan, a.skill)):
+            return
+        file = folder / f"{time.time_ns()}.xml"
+        file.write_text(make_build.compose(two[0], pob, []), encoding="utf-8")
+        pob.load(file)
+        got = pob.loadout(self.donor[1])["base"]
+        self.tries += 1
+        if got["dps"] > self.base["dps"]:
+            self.base, self.plan, self.file = got, two[0], file
+            self.hands = "a second weapon like the first" + (f", held with {two[1]}" if two[1] else "")
 
     def other_damage(self, a: argparse.Namespace, pob: Pob, folder: Path, lent: dict) -> None:
         """A skill can keep its damage in another of PoB's stat sets, such as an explosion or an infused hit, and show nothing or half without it."""
@@ -180,7 +215,7 @@ def put_on(pob: Pob, name: str, slot: str, kind: str, hands: dict[str, str]) -> 
     if slot == "Weapon 2" and (hands["Weapon 1"] != "Bow" if kind == "Quivers" else hands["Weapon 1"] in TWO_HANDS):
         return []
     change = [{"slot": slot, "raw": pob.item_text(unique=name)["raw"]}]
-    if slot == "Weapon 1" and hands["Weapon 2"] and (kind in TWO_HANDS) and not (kind == "Bows" and hands["Weapon 2"] == "Quiver"):
+    if slot == "Weapon 1" and hands["Weapon 2"] and (kind != "Bows" if hands["Weapon 2"] == "Quiver" else kind in TWO_HANDS):
         change.append({"slot": "Weapon 2", "raw": ""})
     if "Can't use Body Armour" in change[0]["raw"] and "Body Armour" in hands:
         change.append({"slot": "Body Armour", "raw": ""})  # PoB would go on counting it
@@ -367,7 +402,7 @@ def report(skill: str, deep: list[Draft], drafts: list[Draft], failed: list[Draf
                 f"- supports: {', '.join(d.plan['loadouts'][0]['skills'][0]['gems'][1:]) or 'none helped'}",
                 f"- uniques: {', '.join(priced(u) for u in d.worn) or 'none helped'}",
                 f"- after that: fire, cold and lightning resistance {caps}, effective life {d.best['ehp']:,.0f}"
-                + (f", skill part {d.part}" if d.part > 1 else "") + (f", its {d.stat_set} damage" if d.stat_set else "")]
+                + (f", skill part {d.part}" if d.part > 1 else "") + (f", its {d.stat_set} damage" if d.stat_set else "") + (f", with {d.hands}" if d.hands else "")]
         for w in d.waiting:
             lines = "; ".join(build_view.support_lines(texts[w["new"]]))[:160] if w["new"] in texts else ""
             out.append(f"- could add: {w['new']} for {w['old']}, {w['dps_pct']:+.0f}% if its condition always holds: {lines}")

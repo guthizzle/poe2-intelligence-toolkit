@@ -493,6 +493,14 @@ class CountedTwice(unittest.TestCase):
         self.assertEqual(found(1, 0.15), [])
         self.assertEqual(found(5, 0), [])
 
+    def test_both_weapons_are_not_counted_twice(self):
+        def found(count: float, both: bool) -> list[str]:
+            view, out = {"sources": [{"name": "Rolling Slam", "dps": 50, "count": count, "both_weapons": both}], "groups": [], "items": []}, bc.Findings()
+            with mock.patch.object(bc.ledger, "rows", lambda kind: []), mock.patch.object(bc, "supplies", lambda _: ""):
+                bc.assumption_checks("Late", {"dps": 100}, view, out)
+            return [f["id"] for f in out if f["level"] == "fail"]
+        self.assertEqual([found(2, True), found(2, False), found(1, True)], [["hit-rate:rolling-slam@late"], [], []])
+
     def test_pob_says_which_skills_have_a_fixed_hit_rate(self):
         with tempfile.TemporaryDirectory() as d, Pob() as pob:
             f = Path(d) / "x.xml"

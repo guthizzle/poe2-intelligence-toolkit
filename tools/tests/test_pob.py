@@ -188,6 +188,59 @@ class Corrected(unittest.TestCase):
         self.assertLess(slow, 0.8)
         self.assertGreater(fast, 0)
 
+    def with_groups(self, *groups: tuple[str, ...]):
+        """The made-up build's endgame loadout with these socket groups added to it."""
+        text = BUILD.read_text(encoding="utf-8")
+        gem = '<Gem nameSpec="{}" level="10" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1"/>'
+        more = "".join('<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">' + "".join(map(gem.format, g)) + "</Skill>" for g in groups)
+        at = [m.end() for m in re.finditer("</Skill>", text)][1]
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "more.xml").write_text(text[:at] + more + text[at:], encoding="utf-8")
+            self.pob.load(Path(d) / "more.xml")
+        self.addCleanup(lambda: (self.pob.load(BUILD), self.pob.loadout("Endgame (lvl 90)")))
+        return self.pob.loadout("Endgame (lvl 90)")["base"]
+
+    def test_umbral_souls_give_what_they_give_since_1_0(self):
+        well = "Skeletal Minions you would create instead grant you Umbral Souls for each Minion you would have created\n+500 to maximum Energy Shield"
+        with contextlib.redirect_stderr(io.StringIO()):
+            got = {}
+            for minion in ("Cleric", "Frost Mage", "Storm Mage"):
+                self.with_groups((f"Skeletal {minion}",))
+                got[minion] = self.pob.with_settings({"customMods": well})
+        self.assertGreater(got["Cleric"]["es"], got["Storm Mage"]["es"])            # 15% energy shield, once recharge
+        self.assertEqual(got["Frost Mage"]["es"], got["Storm Mage"]["es"])          # once energy shield
+        self.assertGreater(got["Frost Mage"]["dps"], got["Storm Mage"]["dps"])      # 10% of damage as extra cold
+
+    def test_it_says_which_skills_hit_with_both_weapons(self):
+        club = lambda slot: {"slot": slot, "raw": "Rarity: RARE\nTry\nWooden Club\nImplicits: 0"}  # noqa: E731
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.with_groups(("Boneshatter",))
+            told = []
+            for items in ([club("Weapon 1"), {"slot": "Weapon 2", "raw": ""}], [club("Weapon 1"), club("Weapon 2")]):
+                self.pob.apply(items=items)
+                told.append({s["name"]: s["both_weapons"] for s in self.pob.view()["sources"]}.get("Boneshatter"))
+        self.assertEqual(told, [False, True])
+
+    def test_a_crossbow_pays_for_every_shot(self):
+        bow = {"slot": "Weapon 1", "raw": "Rarity: RARE\nTry\nMakeshift Crossbow\nImplicits: 0"}
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.with_groups(("Fragmentation Rounds",))
+            self.pob.apply(items=[bow, {"slot": "Weapon 2", "raw": ""}])
+            row = next(c for c in self.pob.costs() if c["name"] == "Fragmentation Rounds")
+        self.assertGreater(row["mana"] * row["speed"], 0)
+        self.assertAlmostEqual(row["mana_ps"], row["mana"] * row["speed"], places=3)
+
+    def test_a_skill_entered_twice_has_its_supports_once(self):
+        line = "+1000 to maximum Mana if you have at least 3 Red Support Gems Socketed"
+        fire = ("Fireball", "Heft", "Rage I")
+        with contextlib.redirect_stderr(io.StringIO()):
+            mana = []
+            for groups in ([fire], [fire, fire], [fire, ("Fireball", "Heft")]):
+                self.with_groups(*groups)
+                mana.append(self.pob.with_settings({"customMods": line})["mana"])
+        self.assertEqual(mana[0], mana[1])       # the copy adds none
+        self.assertGreater(mana[2], mana[1])     # another skill does
+
 
 class FullChannel(unittest.TestCase):
     def test_flameblast_is_counted_at_all_its_stages_unless_the_file_says_how_many(self):

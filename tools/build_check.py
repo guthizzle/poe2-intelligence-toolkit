@@ -864,8 +864,9 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     cost_checks(name, casts, out)
     if when != "campaign":
         found = map_speed.travel(base, casts, pob.gem_text()["groups"])
-        row["travel_speed"] = round(map_speed.speeds(found)[0], 1)
-        out.add("travel-speed", "info", name, f"travels at about {row['travel_speed']} m/s by calculation, stops not counted: {map_speed.said(found)}"
+        fast, how = map_speed.fastest(found, pob.describe()["items"])
+        row["travel_speed"] = round(fast, 1)
+        out.add("travel-speed", "info", name, f"travels at about {row['travel_speed']} m/s by calculation, stops not counted: {how}"
                 + (f". {', '.join(found['others'])} isn't counted (mechanics/map-speed)" if found["others"] else ""), "PoB result and measured times (tools/map_speed.py)")
 
     asks = {}
@@ -1028,6 +1029,9 @@ def assumption_checks(name: str, base: dict, view: dict, out: Findings) -> None:
                 out.add("hit-rate", "fail", name, f"{s['name']} is counted {times:g} times over, but PoB already gives it a fixed hit rate, one hit every {every:.2f} s, which may hold every bolt, "
                         f"wave or area. Take the count out, or say with a source why {times:g} of them hit the same enemy at that rate each", "PoB result (hit time override)", s["name"],
                         {"dps": round(-s["dps"] * (times - 1) / base["dps"], 4)})
+            if s.get("both_weapons") and times == 2:
+                out.add("hit-rate", "fail", name, f"{s['name']} is counted twice, but PoB already counts the hits of both weapons. Take the count out, or say with a source what the second hit is",
+                        "PoB result (ledger PV-0037)", s["name"], {"dps": round(-s["dps"] / base["dps"], 4)})
     have = supplies(view).lower()
     for r in ledger.rows("combos"):
         if r["confidence"] == "unverified" and r["result"] != "broken" and all(p.lower() in have for p in r["pieces"]):
