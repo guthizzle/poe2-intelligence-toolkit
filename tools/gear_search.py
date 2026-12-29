@@ -140,8 +140,8 @@ class Worn:
 class Rares(mana_fix.Gear):
     """mana_fix's modifier families, with jewels."""
 
-    def __init__(self, ilvl: int):
-        super().__init__(ilvl)
+    def __init__(self, ilvl: int, turned: set[str] = frozenset()):
+        super().__init__(ilvl, turned)
         for m in db.rows(ROOT / "data/item-mods/mods.jsonl"):
             if m["domain"] != "misc" or m["generation_type"] not in ("prefix", "suffix") or m["ilvl"] > ilvl:
                 continue
@@ -210,7 +210,7 @@ class Search:
         self.a, self.need = a, {"rarity": a.rarity, "chaos": a.chaos, "life": a.life}
         self.end = time.time() + 60 * a.minutes
         self.w = mana_fix.Workers(min(os.cpu_count() or 2, 8), str(build), loadout, None)
-        self.pob, self.gear, self.book = self.w.pobs[0], Rares(a.ilvl), prices.Book()
+        self.pob, self.gear, self.book = self.w.pobs[0], Rares(a.ilvl, obtainable.turned_in(build, loadout)), prices.Book()
         self.first = self.now = self.w.base
         self.need["recovery"] = max(0.0, RECOVERY * recovery(self.now))
         self.need["fight"] = mana_fight.outlook(self.pob, self.w.info, SURE[a.mana], a.boss) if a.mana in SURE else None
@@ -230,7 +230,7 @@ class Search:
                 self.used[g["slot"]] = g["gems"][0]["name"]
         keep |= set(self.used)
         self.open = [s for s in self.worn if s not in keep and (s in RARE or s.startswith("Jewel ") and "Radius" not in self.worn[s].raw)]
-        self.illegal |= {s for s in self.open if cannot_exist(self.worn[s].raw)}
+        self.illegal |= {s for s in self.open if cannot_exist(self.worn[s].raw, self.gear.turned)}
         self.copy = "" if a.two_rings or not self.cheap_unique(KALANDRA) else copy_slot({s: x.raw for s, x in self.worn.items()}, self.w.level, keep)
         if self.copy:
             self.open = [s for s in self.open if s != self.copy]
@@ -487,9 +487,9 @@ class Search:
         self.tell("done" if not self.late else "out of time")
 
 
-def cannot_exist(raw: str) -> list[str]:
-    """Why no such item can be had, such as six modifiers beside an upgraded corruption."""
-    return [why for level, why in affix_check.check_item(raw) if level == "FAIL"] + [f"{thing}: {why}" for level, thing, why in obtainable.check_item(raw) if level == "FAIL"]
+def cannot_exist(raw: str, turned: set[str] = frozenset()) -> list[str]:
+    """Why no such item can be had, such as six modifiers beside an upgraded corruption. turned: obtainable.turned_bases of the character."""
+    return [why for level, why in affix_check.check_item(raw) if level == "FAIL"] + [f"{thing}: {why}" for level, thing, why in obtainable.check_item(raw, turned) if level == "FAIL"]
 
 
 def write(build: Path, loadout: str, s: Search, out: Path) -> dict:
@@ -556,7 +556,7 @@ def main() -> int:
         lines = [y for y in s.text(x).split("\n") if y and not re.match(r"(Rarity|Item Level|Quality|Sockets|LevelReq|Implicits|Evasion|Armour|Energy Shield|Runic Ward|Unique ID|Crafted|Base Type Id|Charm Slots):", y)]
         print(f"- {slot}: " + "; ".join(mana_fix.middle(re.sub(r"\{[^}]*\}", "", y)) for y in lines if "Bonded" not in y and y != NAME))
     for slot, x in s.worn.items():
-        if why := cannot_exist(s.text(x)):
+        if why := cannot_exist(s.text(x), s.gear.turned):
             print(f"CAN'T EXIST: {slot} as it is worn has {'; '.join(why)}. The final check fails it: change it before you quote a number")
     b, m = s.first, s.now
     print(f"\nFull DPS {b['dps']:,.0f} to {m['dps']:,.0f}, effective life {b['ehp']:,.0f} to {m['ehp']:,.0f}, movement speed {100 * b['move'] - 100:.0f}% to {100 * m['move'] - 100:.0f}%, "

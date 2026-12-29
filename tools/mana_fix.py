@@ -184,9 +184,11 @@ def best(text: str) -> str:
 
 
 class Gear:
-    def __init__(self, ilvl: int):
+    def __init__(self, ilvl: int, turned: set[str] = frozenset()):
+        """turned: bases that this character's passives make of worn items (obtainable.turned_bases); nobody else is offered them."""
+        self.turned = turned
         bases = [b for b in db.rows(ROOT / "data/item-bases/bases.jsonl")
-                 if b["domain"] == "item" and b["release_state"] == "released" and b["name"] not in obtainable.never_rare()]
+                 if b["domain"] == "item" and b["release_state"] == "released" and (b["name"] in turned or b["name"] not in obtainable.never_rare())]
         self.bases = {b["name"]: b for b in bases}
         self.ilvl = ilvl
         self.families: dict[str, list[dict]] = {}

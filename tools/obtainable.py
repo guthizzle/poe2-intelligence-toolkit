@@ -202,23 +202,37 @@ def bases():
 # Cruel-difficulty bases, those made for one unique, the four "Grand" pieces, Two-Stone Ring and Shrouded Mail. 0 of 901,000 rares
 # worn on the ladder and 0 of 3,900 saved listings have one, while 187 of 215 other plain bases of the Cruel ones' levels are worn (R-0713).
 UNSEEN = re.compile(r"/Weapons/.*Verisium|Cruel(Verisium)?$|Unique\d*(Verisium)?$|(Body|Boots|Gloves|Helmet)StrDexInt1(Verisium)?$"
-                    r"|FourRing13[abc]$|FourBodyStrDex4[abc]Endgame(Verisium)?$")
+                    r"|FourRing13[abc]$|FourBodyStrDex4[abc]Endgame(Verisium)?$|Demigod\d*$|/StormBlade")   # the old race rewards, and Energy Blade's own sword
+# Bases that a passive turns a worn item into, and nothing else gives: {id: (the passive's number, what to say)}
+TURNED = {f"FourGlovesDexIntAscendancy{v}": ("39595", "only the Martial Artist's Way of the Stonefist turns worn gloves into it") for v in ("", "Verisium")}
 SEEN = {"FourSceptreUnique1"}   # Shrine Sceptre: named like a unique's base, worn by 2,656
 
 
 @lru_cache(None)
 def never_rare():
     """{base name: why} of every base that no rare or magic item can have, such as Runemastered Felled Greatclub (only from Hoghunt)."""
-    out, free = {}, set()
+    out, free, turned = {}, set(), {}
     for b in db.rows(ROOT / "data/item-bases/bases.jsonl"):
-        if b["release_state"] == "unique_only":
+        if found := TURNED.get(b["id"].rsplit("/", 1)[-1]):
+            turned[b["name"]] = found[1]
+        elif b["release_state"] == "unique_only":
             made = out.setdefault(b["name"], set())
             made.update(b.get("made_from") or [])
         elif UNSEEN.search(b["id"]) and b["id"].rsplit("/", 1)[-1] not in SEEN:
             out.setdefault(b["name"], set())
         else:
             free.add(b["name"])
-    return {n: f"it is only made from {', '.join(sorted(u))}" if u else "none is worn on the ladder or listed" for n, u in out.items() if n not in free}
+    return {n: f"it is only made from {', '.join(sorted(u))}" if u else "none is worn on the ladder or listed" for n, u in out.items() if n not in free} | turned
+
+
+def turned_bases(passives) -> set[str]:
+    """The bases of TURNED that a character with these passives (their numbers) does wear."""
+    return {b["name"] for b in db.rows(ROOT / "data/item-bases/bases.jsonl") if (t := TURNED.get(b["id"].rsplit("/", 1)[-1])) and t[0] in {str(p) for p in passives}}
+
+
+def turned_in(path, title: str) -> set[str]:
+    """turned_bases of one loadout of a PoB file."""
+    return next((turned_bases((s.get("nodes") or "").split(",")) for s in ET.parse(path).getroot().iter("Spec") if (s.get("title") or "Default") == title), set())
 
 
 @lru_cache(None)
@@ -335,8 +349,8 @@ def check_unique(lines):
     return out
 
 
-def check_item(raw):
-    """[(level, thing, reason)] for one PoB item text."""
+def check_item(raw, turned=frozenset()):
+    """[(level, thing, reason)] for one PoB item text. turned: the bases that the character's own passives make (turned_bases)."""
     lines = [x.strip() for x in raw.strip().splitlines() if x.strip()]
     if not lines or not lines[0].startswith("Rarity:"):
         return []
@@ -372,7 +386,7 @@ def check_item(raw):
         if not inside:
             return out + [("FAIL" if removed_base(base) else "UNCONFIRMED", base, "base not in data/item-bases")]
         base = max(inside, key=len)
-    if base in never_rare():
+    if base in never_rare() and base not in turned:
         out.append(("FAIL", base, f"no rare or magic item can have this base: {never_rare()[base]}"))
     count = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), None)
     pools = [p for p in bases()[base] if p]
@@ -413,6 +427,7 @@ def check_xml(path, gems_only=False):
     if gems_only:
         return hits
     where = defaultdict(set)
+    turned = defaultdict(set, {s.get("title") or "Default": turned_bases((s.get("nodes") or "").split(",")) for s in root.iter("Spec")})
     for item_set in root.iter("ItemSet"):
         for slot in item_set.iter("Slot"):
             where[slot.get("itemId")].add(item_set.get("title") or "Default")
@@ -427,8 +442,8 @@ def check_xml(path, gems_only=False):
             if node not in tree()[0]:
                 add("passive", title, ("FAIL", f"node {node}", "not on the 1.0 tree"))
     for item in root.iter("Item"):
-        for found in check_item(item.text or "") if item.get("id") in where else []:
-            for title in where[item.get("id")]:
+        for title in where.get(item.get("id"), ()):
+            for found in check_item(item.text or "", turned[title]):
                 add("item", title, found)
     for title, rune, why in too_many_runes(root):
         add("rune", title, ("FAIL", rune, why))
