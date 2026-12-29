@@ -276,7 +276,19 @@ def on_page() -> dict:
     return json.loads(page_file().read_text(encoding="utf-8")) if page_file().exists() else {}
 
 
+def rates() -> dict:
+    """What one of each paying currency is worth in divines, for the pages that add up prices."""
+    book, out = Book(), {}
+    for name, one in (("chaos", lambda: book.rate("c")), ("exalted", lambda: book.rate("e")), ("mirror", lambda: book.price("currency/Mirror of Kalandra"))):
+        try:
+            out[name] = one()
+        except (KeyError, SystemExit):  # none saved
+            continue
+    return out
+
+
 def keep_page(page: dict) -> None:
+    page["rates"] = rates() or page.get("rates", {})
     page_file().parent.mkdir(parents=True, exist_ok=True)
     page_file().write_text(json.dumps(page, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 

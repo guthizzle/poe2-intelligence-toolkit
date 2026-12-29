@@ -169,10 +169,11 @@ def cmd_find(a) -> int:
     f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, say=lambda t: print(t, file=sys.stderr, flush=True))
     pays = [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
     now = datetime.now(timezone.utc)   # one time for the whole search: a newer search of the base replaces all of it
-    rows = [row_of(f, r, a.bank, a.account, now) for r in pays[:SAVED]]
+    rows = [row_of(f, r, a.bank, a.account, now) for r in {craft_id(f.base, r["start"]): r for r in reversed(pays)}.values()][::-1][:SAVED]   # two starts can share an id: the better one
     f.close()
     if not a.dry:
         save(rows)
+        to_app()
     metrics.count(routes=len(found), saved=len(rows))
     metrics.quality(profit=rows[0]["profit"], promised=rows[0]["promised"])
     print("\n".join(map(headline, rows)))
@@ -233,12 +234,27 @@ def cmd_tried(a) -> int:
     now = datetime.now(timezone.utc)
     records.add("craft-tries", {"id": f"try-{now:%Y%m%dT%H%M%S}-{secrets.token_hex(2)}", "craft": r["craft"], "run": r["id"], "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "account": a.account, "spent": a.spent, "ended": a.ended,
                                 "brought": "" if a.brought is None else a.brought, "item_id": a.item or "", "item": a.lines or "", "note": a.note or ""})
+    to_app()
     print(f"saved a try of {r['craft']}")
     return 0
 
 
+def tries() -> list[dict]:
+    """Every real try, with what was worked out for it."""
+    return asked("select t.id, t.craft, t.at, t.account, t.spent, t.ended, t.brought, t.item, t.note, r.profit, r.spent as said_spent, r.brings as said_brings, r.name from craft_try t left join craft_run r on r.id = t.run order by t.at")
+
+
+def to_app() -> None:
+    """The app's copy of the saved crafts. Not having it written never stops a craft."""
+    import craft_page
+    try:
+        craft_page.write()
+    except OSError as e:
+        print(f"the app's crafts weren't written ({e}): python tools/craft_page.py", file=sys.stderr)
+
+
 def cmd_record(a) -> int:
-    rows = asked("select t.*, r.profit, r.spent as said_spent, r.brings as said_brings, r.name from craft_try t left join craft_run r on r.id = t.run order by t.at")
+    rows = tries()
     done = [r for r in rows if r["brought"] is not None]
     for r in rows:
         print(f"{r['at'][:16]}  {r['name'] or r['craft']}: spent {money(r['spent'] or 0)} (worked out {money(r['said_spent'] or 0)}), {r['ended']}" + (f" for {money(r['brought'])} (worked out {money(r['said_brings'] or 0)})" if r["brought"] is not None else ""))
