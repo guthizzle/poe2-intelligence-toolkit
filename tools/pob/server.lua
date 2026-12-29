@@ -62,6 +62,55 @@ setmetatable(_G, { __newindex = function(t, k, v)
 		end)
 	end })
 end })
+-- Umbral Well: PoB 0.28.0 still gives the bonuses its Umbral Souls had before 1.0 (keyword/umbral-souls). The amounts come from the gems and are right.
+local souls = {
+	["Skeletal Warrior"] = { "BlockChance", "INC" }, ["Skeletal Sniper"] = { "PierceChance", "BASE" }, ["Skeletal Cleric"] = { "EnergyShield", "INC" },
+	["Skeletal Arsonist"] = { "AilmentMagnitude", "INC", "Ignite" }, ["Skeletal Storm Mage"] = { "ManaRegen", "INC" },
+	["Skeletal Frost Mage"] = { "DamageGainAsCold", "BASE" }, ["Skeletal Brute"] = { "EnemyImmobilisationBuildup", "INC" }, ["Skeletal Reaver"] = { "ImpaleEffect", "INC" },
+}
+local function now_souls(env)
+	local db, given = env.modDB, {}
+	if not db:Flag(nil, "UmbralWell") then return end
+	db.NewMod = function(self, name, kind, value, source, ...)
+		local minion = type(source) == "string" and source:match("^Umbral Well %- .-%% per (.+)$")
+		local soul = minion and souls[minion]
+		if not soul then return getmetatable(self).__index.NewMod(self, name, kind, value, source, ...) end
+		if given[source] then return end   -- a Reaver's old bonus was four lines
+		given[source] = true
+		return getmetatable(self).__index.NewMod(self, soul[1], soul[2], value, source, 0, soul[3] and KeywordFlag[soul[3]] or 0, { type = "GlobalEffect", effectType = "Buff" })
+	end
+end
+-- A skill entered twice, once for each part it hits with, has its gems in the character once. PoB counts the copy's supports too, and from
+-- that count Gem Studded and its like take the colour there is most of. A group is a copy when every gem in it is the same.
+local function supports_once(env)
+	if env.supports_counted then return end   -- PoB starts over inside itself for some builds
+	env.supports_counted = true
+	local seen, n = {}, { 0, 0, 0 }
+	for _, group in pairs(env.build.skillsTab.socketGroupList) do
+		local names, colours = {}, { 0, 0, 0 }
+		for _, gem in pairs(group.enabled and group.gemList or {}) do
+			local support = gem.supportEffect and gem.supportEffect.grantedEffect
+			names[#names + 1] = table.concat({ gem.gemId or gem.nameSpec or "", gem.level or 0, gem.quality or 0 }, "/")
+			if support and not support.hidden and colours[support.color] then colours[support.color] = colours[support.color] + 1 end
+		end
+		table.sort(names)
+		local key = (group.slot or "") .. "|" .. table.concat(names, "|")
+		if names[1] and seen[key] then for i = 1, 3 do n[i] = n[i] + colours[i] end end
+		seen[key] = true
+	end
+	if n[1] + n[2] + n[3] == 0 then return end
+	local db, left, most = env.modDB, {}, 0
+	for i, colour in ipairs({ "Red", "Green", "Blue" }) do
+		left[i] = (db.multipliers[colour .. "SupportGems"] or 0) - n[i]
+		db.multipliers[colour .. "SupportGems"] = left[i]
+		most = math.max(most, left[i])
+	end
+	for i, colour in ipairs({ "Red", "Green", "Blue" }) do
+		local others = math.max(left[i % 3 + 1], left[(i + 1) % 3 + 1])
+		db.conditions["Majority" .. colour .. "SocketedSupports"] = left[i] > others or nil
+		db.conditions["MostNumerous" .. colour .. "SocketedSupports"] = most > 0 and left[i] == most
+	end
+end
 -- A skill with its own attack time ("This Skill has its own Attack time", such as Worldcutter): PoB gives it to the off hand and leaves the
 -- main hand the speed of the weapon.
 corrected["Modules/Calcs"] = function(calcs)
@@ -73,6 +122,16 @@ corrected["Modules/Calcs"] = function(calcs)
 		actor.weaponData1.AttackRate = 1000 / time
 		offence(env, actor, activeSkill)
 		actor.weaponData1 = hand
+	end
+	local start, perform = calcs.initEnv, calcs.perform
+	calcs.initEnv = function(...)
+		local found = { start(...) }
+		supports_once(found[1])
+		return unpack(found, 1, 4)
+	end
+	calcs.perform = function(env, ...)
+		now_souls(env)
+		return perform(env, ...)
 	end
 end
 -- No Sacrificial Flames is a count too: PoB takes an entered 0 for "not said" and fills in 3.
@@ -165,6 +224,8 @@ local function held_cost(o, asked)
 	local ms = env and env.player and env.player.mainSkill
 	local effect = ms and ms.activeEffect
 	local level = effect and effect.grantedEffectLevel
+	-- Since 1.0 a crossbow pays with every shot, not with every reload as PoB has it (R-0005, the official notes)
+	if o.EffectiveReloadTime and o.TotalFiringTime and num(o.Speed) > 0 then return o.Speed * (o.TotalFiringTime + o.EffectiveReloadTime) end
 	if not (level and level.cost and level.cost.ManaPerMinute) or num(now.Speed) <= 0 or num(o.Speed) <= 0 then return 1 end
 	local scales = false
 	for _, set in ipairs(effect.grantedEffect.statSets or {}) do
@@ -712,8 +773,9 @@ end
 
 -- Skills whose hits PoB sets a fixed time between ("hit time override" in its Calcs tab), so their hit rate already holds
 -- every bolt, wave or area: {[name|part] = seconds}. Some set it while they are worked out, so the build is worked out once more.
+-- And {[name] = true} for those that hit with both weapons at once, which PoB counts by itself (PV-0037).
 local function fixed_rates()
-	local calcs, found = build.calcsTab.calcs, {}
+	local calcs, found, both = build.calcsTab.calcs, {}, {}
 	local offence = calcs.offence
 	calcs.offence = function(env, actor, skill, ...)
 		local got = { offence(env, actor, skill, ...) }
@@ -722,16 +784,19 @@ local function fixed_rates()
 			found[name .. "|" .. (skill.skillPartName or "")] = data.hitTimeOverride
 			found[name] = data.hitTimeOverride
 		end
+		local set = env.mode == "CALCS" and skill.activeEffect.statSetCalcs or skill.activeEffect.statSet
+		local flags = set and set.skillFlags or skill.skillFlags or {}
+		if flags.bothWeaponAttack and data.doubleHitsWhenDualWielding then both[name] = true end
 		return unpack(got)
 	end
 	local ok, err = pcall(function() build.calcsTab:BuildOutput() end)
 	calcs.offence = offence
 	if not ok then error(err) end
-	return found
+	return found, both
 end
 
 local function view()
-	local fixed = fixed_rates()
+	local fixed, both = fixed_rates()
 	local items, groups, nodes, sources = {}, {}, {}, {}
 	local tab, spec, env = build.itemsTab, build.spec, build.calcsTab.mainEnv
 	local oldDiff = tab.showStatDifferences
@@ -770,7 +835,7 @@ local function view()
 	end
 	for _, s in ipairs(build.calcsTab.mainOutput.SkillDPS or {}) do
 		sources[#sources + 1] = { name = s.name, dps = num(s.dps), count = s.count, part = s.skillPart,
-			trigger = s.trigger, source = s.source,
+			trigger = s.trigger, source = s.source, both_weapons = both[s.name] or false,
 			fixed_hit_time = num(s.skillPart and fixed[s.name .. "|" .. s.skillPart] or not s.skillPart and fixed[s.name] or nil) }
 	end
 	local custom = {}
@@ -1612,6 +1677,10 @@ local function twin(path)
 	out({ pid = C.getpid() })
 end
 
+-- Builds and loadouts opened one after another leave their old ones in memory: 1.4 GB after 120, and Lua only clears up at twice what is in
+-- use. Clearing at 600 MB, after the answer has gone out, keeps it near 650 MB and costs no time that could be measured.
+local function tidy() if collectgarbage("count") > 600000 then collectgarbage() end end
+
 for line in io.lines() do
 	local ok, err = pcall(function()
 		local c = json.decode(line)
@@ -1625,6 +1694,7 @@ for line in io.lines() do
 			for id in pairs(build.spec.allocNodes) do alloc[#alloc + 1] = id end
 			table.sort(alloc)
 			out({ ok = true, context = context(), alloc = alloc, base = base })
+			tidy()
 		elseif c.cmd == "eval" then
 			if not calc then return out({ error = "no build loaded" }) end
 			local override = { addNodes = with_picks(nodeset(c.add), c.picks), removeNodes = nodeset(c.remove) }
@@ -1649,6 +1719,7 @@ for line in io.lines() do
 			if c.level then build.characterLevel = c.level build.configTab:BuildModList() end
 			build.calcsTab:BuildOutput()
 			out({ ok = true, base = rebase(), context = context() })
+			tidy()
 		elseif c.cmd == "twin" then
 			if twin(c.path) then out({ ok = true }) end
 		elseif c.cmd == "saved_form" then

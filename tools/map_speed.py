@@ -4,14 +4,14 @@
   python tools/map_speed.py <build.xml> [--loadout "<name>"] [--stop 0.5]
 
 It walks 8 km: Blink or Rending Dash, whichever is faster, running in the gaps. Travel Skills share their cooldown (keyword/travel-skills),
-so a build never gets both. The first number is travel alone, the one a
-"10 m/s build" is judged by. The other two stop for every pack, one each 20 m and each 40 m, for --stop seconds: time what the build
+so a build never gets both. The first number is travel alone the fastest way it has, dodge rolling included when it has no Blink: the
+one a "10 m/s build" is judged by. The next two run and use the travel skill, and stop for every pack, one each 20 m and each 40 m, for --stop seconds: time what the build
 does to a pack and give that. The final check (build_check.py) prints the first number for maps and endgame.
 
 From Path of Building: cooldown, cast time, movement speed and the metres of one Blink, a Gemling's quality bonus included.
 Not from it: running at 3.7 m/s before movement speed, Rending Dash's 9 m, and 0.09 s lost per skill, measured on Blink alone
 (mechanics/map-speed, mechanics/blink-speed). Calculated, never timed in game: doors, corners and loot aren't in it.
-The last line is dodge rolling without a pause, for a build without Blink: PoB's own formula, which assumes no gap between rolls, with the
+The roll is dodge rolling without a pause, for a build without Blink: PoB's own formula, which assumes no gap between rolls, with the
 distance and roll speed read from the worn items (a Gemling's Cast on Dodge quality isn't counted).
 It knows no other way to travel: for Stampede, Shield Charge or Rampage use the table in mechanics/map-speed. It says so
 when the build has one.
@@ -86,7 +86,7 @@ def speeds(found: dict, stop: float = STOP) -> list[float]:
 
 def roll(move: float, items: dict[str, str]) -> float:
     """Metres a second from dodge rolling without a pause (PoB, CalcTriggers.lua): distance x root(move) in 1 s / root(move x roll speed)."""
-    text = "\n".join(items.values())
+    text = "\n".join(dict(items).values())     # PoB gives an empty list when nothing is worn
     metres = ROLL + sum(float(m) for m in re.findall(r"\+([\d.]+) metres? to Dodge Roll distance$", text, re.M))
     faster = sum(float(m) for m in re.findall(r"([\d.]+)% faster Dodge Roll", text))
     return metres * move * math.sqrt(1 + faster / 100)
@@ -95,6 +95,15 @@ def roll(move: float, items: dict[str, str]) -> float:
 def sprint(move: float) -> float:
     """Metres a second sprinting, which any skill or a heavy hit ends (mechanics/map-speed)."""
     return RUN * (move + SPRINT)
+
+
+def fastest(found: dict, items: dict[str, str]) -> tuple[float, str]:
+    """(metres a second, how) of the quickest way from pack to pack: running with its travel skill, or dodge rolling, which Blink takes
+    the place of. Sprinting isn't one: any skill ends it."""
+    ways = [(speeds(found)[0], said(found))]
+    if not any(name.startswith("Blink") for name, *_ in found["jumps"]):
+        ways.append((roll(found["move"], items), "dodge rolling without a pause (PoB's formula)"))
+    return max(ways)
 
 
 def said(found: dict) -> str:
@@ -115,14 +124,18 @@ def main() -> int:
             if a.loadout:
                 base = pob.loadout(a.loadout)["base"]
             found = travel(base, pob.costs(), pob.gem_text()["groups"])
-            rolling = roll(base["move"], pob.describe()["items"])
+            items = pob.describe()["items"]
     except (PobError, OSError) as e:
         print(e, file=sys.stderr)
         return 1
     alone, near, far = speeds(found, a.stop)
-    print(f"{alone:.1f} m/s travelling (calculated, not timed in game): {said(found)}")
+    best, how = fastest(found, items)
+    print(f"{best:.1f} m/s travelling the fastest way it has (calculated, not timed in game): {how}")
+    if best > alone:
+        print(f"Without rolling: {alone:.1f} m/s, {said(found)}")
     print(f"With {a.stop:g} s for each pack: {near:.1f} m/s with a pack every {PACKS[0]} m, {far:.1f} every {PACKS[1]} m")
-    print(f"Dodge rolling without a pause: {rolling:.1f} m/s (PoB's formula, not timed in game). Blink takes the roll away")
+    if best <= alone:
+        print(f"Dodge rolling without a pause: {roll(base['move'], items):.1f} m/s (PoB's formula, not timed in game). Blink takes the roll away")
     print(f"Sprinting: {sprint(base['move']):.1f} m/s, until a skill is used; a hit builds up Heavy Stun (mechanics/map-speed, not timed in game)")
     if found["others"]:
         print(f"Not counted: {', '.join(found['others'])}. If the build travels by it, use the table in mechanics/map-speed")

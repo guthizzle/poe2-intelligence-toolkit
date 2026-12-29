@@ -592,18 +592,17 @@ def parts(w: Work) -> list[tuple[int, dict]]:
 
 def two_weapons(w: Work) -> str:
     """What a second weapon like the first would do, for a skill that can be used with two."""
-    row, x = obtainable.gem_index()[w.skill.lower()], w.plan["loadouts"][0]
-    if "Dual" not in row["weapons"] or "Weapon 1" not in x["items"] or "Weapon 2" in x["items"]:
+    found = None if w.plan["loadouts"][0]["items"].get("Weapon 2") else skill_test.second_weapon(w.plan, w.skill)
+    if not found:
         return ""
-    big = [] if "Giant's Blood" in [make_build.tree_data()["nodes"][i].get("name") for i in x["passives"] if isinstance(i, int)] else ["Giant's Blood"]
-    plan = with_loadout(w.plan, items={**x["items"], "Weapon 2": x["items"]["Weapon 1"]}, passives=[*x["passives"], *big])
+    plan, held = found
+    big = held and plan["loadouts"][0]["passives"] != w.plan["loadouts"][0]["passives"]
     m = w.measure([plan])[0]
     if not m or not m["dps"]:
         return ""
-    twice = "separately" in (obtainable.ROOT / "data/skill-gems-1_0" / row["file"]).read_text(encoding="utf-8")
-    return (f"A second weapon like the first{', with Giant' + chr(39) + 's Blood to hold it' if big else ''}: {m['dps']:,.0f} counted once "
+    return (f"A second weapon like the first{', with Giant' + chr(39) + 's Blood to hold it' if big else ''}: {m['dps']:,.0f} "
             f"(\"item: Weapon 2 = copy of Weapon 1{'; passive: +Giant' + chr(39) + 's Blood' if big else ''}\")"
-            + (f". The skill says both weapons hit separately, so \"times: {w.skill} = 2\" fits then" if twice else ""))
+            ". PoB counts the hits of both weapons by itself, so its count stays 1")
 
 
 def draft(a: argparse.Namespace, folder: Path) -> int:

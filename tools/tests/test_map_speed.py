@@ -50,6 +50,20 @@ class Walk(unittest.TestCase):
         self.assertAlmostEqual(ms.roll(1.2, worn), 5.9 * 1.2 * 1.3 ** .5)
 
 
+class Fastest(unittest.TestCase):
+    def test_a_build_without_blink_rolls_when_that_is_faster(self):
+        plain = {"move": 1.95, "jumps": [], "others": []}
+        speed, how = ms.fastest(plain, [])      # as PoB tells of nothing worn
+        self.assertAlmostEqual(speed, ms.roll(1.95, {}))
+        self.assertIn("rolling", how)
+
+    def test_blink_takes_the_roll_away(self):
+        slow = {"move": 1.95, "jumps": [("Blink", 8.0, 0.4, 5.0, 1)], "others": []}
+        speed, how = ms.fastest(slow, {})
+        self.assertAlmostEqual(speed, ms.speeds(slow)[0])
+        self.assertIn("Blink", how)
+
+
 class Reading(unittest.TestCase):
     def test_blink_is_read_from_the_build(self):
         plan = copy.deepcopy(make_build.EXAMPLE)
