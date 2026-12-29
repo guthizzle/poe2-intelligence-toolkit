@@ -84,6 +84,43 @@ class Parts(unittest.TestCase):
         got = qb.change_class(p, "Witch", "Lich", [])
         self.assertEqual((got["class"], got["ascendancy"], got["loadouts"][0]["passives"]), ("Witch", "Lich", qb.rewarded(["Sun Clan Relic"], 92)), "only campaign rewards")
 
+    def test_another_class_takes_no_passives_of_one_weapon_set(self):
+        p = plan()
+        p["loadouts"][0]["weapon_set_1"], p["loadouts"][0]["weapon_set_2"] = [2847], [50986]
+        x = qb.change_class(p, "Witch", "Lich", [])["loadouts"][0]
+        self.assertEqual((x["weapon_set_1"], x["weapon_set_2"]), ([], []))
+        self.assertEqual(qb.without_tree(p)["loadouts"][0]["weapon_set_2"], [])
+
+    def test_a_new_tree_can_hold_what_is_in_the_hands(self):
+        raw = "Rarity: RARE\nTry\n{}\nImplicits: 0"
+        def ways(first, second, passives=(), gloves=""):
+            x = {"name": NAME, "passives": list(passives), "skills": [{"gems": ["Sunder"]}], "items": {"Weapon 1": raw.format(first), "Weapon 2": raw.format(second), "Gloves": gloves}}
+            return [("Weapon 2" in y["items"], y["passives"]) for p in qb.in_hand({"loadouts": [x]}) for y in p["loadouts"]]
+        hammer, blood = "Massive Greathammer", "Giant's Blood"
+        self.assertEqual(ways(hammer, hammer), [(True, [blood]), (False, [])])
+        self.assertEqual(ways(hammer, hammer, [blood]), [(True, [blood])])
+        self.assertEqual(ways(hammer, hammer, gloves="Rarity: UNIQUE\nTreefingers\nRiveted Mitts\nImplicits: 0\nGiant's Blood"), [(True, [])])
+        self.assertEqual(ways("Chiming Staff", "Twig Focus"), [(False, [])])      # the passive for that pair is an ascendancy's
+        self.assertEqual(ways("Wooden Club", "Wooden Club"), [(True, [])])
+
+    def test_a_life_flask_is_worth_what_its_charges_give(self):
+        flask = {"Flask 1": "Rarity: MAGIC\nUltimate Life Flask\nImplicits: 0"}
+        short, long = (qb.flask_life(flask, s) for s in (10, 100))
+        self.assertGreater(short, long)
+        self.assertGreater(long, 0)
+        self.assertEqual(qb.flask_life({"Belt": "Life Flask"}, 10), 0.0)
+
+    def test_the_final_check_counts_no_life_the_caller_only_said(self):
+        with mock.patch.dict(qb.mana_fix.EXTRA, life=600.0), mock.patch.object(qb.build_check, "check", side_effect=lambda *_, **__: qb.mana_fix.EXTRA["life"]):
+            self.assertEqual(qb.checked(Path("x"), "boss"), 0.0)
+            self.assertEqual(qb.mana_fix.EXTRA["life"], 600.0)
+            w = SimpleNamespace(tool=mock.Mock(return_value="1 tries"), need={"life": 1, "rarity": 1}, mana="fight", boss="b", best_rolls=False, two_rings=False, from_worn=False,
+                                gear_words=["--corruptions", "all"], aims=aims.Aims(), minutes=1, life_words=lambda: qb.Work.life_words(None))
+            qb.Work.gear(w, 1)
+        said = w.tool.call_args[0]
+        self.assertIn("--extra-life", said)
+        self.assertNotIn("--no-corrupted", said)
+
     def test_forms_and_counts_in_try_out(self):
         x = {"skills": [{"gems": ["Cyclone", "Rage III"]}], "items": {"Weapon 1": "sword"}, "jewels": {}}
         try_out.change_also(x, "Cyclone, form 3, times 2")
@@ -185,7 +222,7 @@ class Whole(unittest.TestCase):
             folder = Path(tmp)
             start, out = folder / "start.xml", folder / "out.xml"
             make_build.make(plan(), start)
-            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, quick=False)
+            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, extra_life=None, corruptions=None, budget=None, quick=False)
             said = io.StringIO()
             with contextlib.redirect_stdout(said), \
                     mock.patch.object(qb, "FIRST", (("buffs", 0), ("ascendancy", 0), ("supports", 0))), mock.patch.object(qb, "ROUND", (("new tree", 8),)):
@@ -207,12 +244,30 @@ class Whole(unittest.TestCase):
             folder = Path(tmp)
             start, out = folder / "start.xml", folder / "out.xml"
             make_build.make(plan(), start)
-            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, quick=True)
+            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, extra_life=None, corruptions=None, budget=None, quick=True)
             with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(qb, "QUICK", (("buffs", 0), ("supports", 0), ("settings", 0))), \
                     mock.patch.object(qb.Work, "settings", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
                 qb.search(a, folder)
             self.assertTrue((folder / "out - so far.xml").exists())
             self.assertFalse(out.exists())
+
+
+class Beside(unittest.TestCase):
+    def test_a_second_skill_leaves_the_first_as_it_is(self):
+        p, said = plan(), io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            start, out = folder / "start.xml", folder / "out.xml"
+            make_build.make(p, start)
+            few = {"Controlled Destruction": "ControlledDestruction", "Elemental Focus": "ElementalFocus"}
+            a = SimpleNamespace(build=start, out=out, loadout=None, skills=["Fireball"], goal="([SKILL].hit_dps + [SKILL].dot_dps) * max([SKILL].radius, 1)")
+            with contextlib.redirect_stdout(said), mock.patch.object(qb.skill_test.mana_fix, "support_gems", lambda *_: few):
+                self.assertEqual(qb.beside(a, folder), 0)
+            was, now = (make_build.plan_of(f)["loadouts"][0]["skills"] for f in (start, out))
+        self.assertEqual([qb.skill_of(g) for g in now], [*(qb.skill_of(g) for g in was), "Fireball"])
+        self.assertEqual(now[0]["gems"], was[0]["gems"])
+        self.assertIn("packs a second", said.getvalue())
+        self.assertGreater(len(now[-1]["gems"]), 1)
 
 
 class Weaker(unittest.TestCase):
