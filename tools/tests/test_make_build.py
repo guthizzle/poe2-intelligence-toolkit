@@ -91,6 +91,37 @@ class Making(unittest.TestCase):
         again, _ = mb.make(mb.plan_of(first), second)
         self.assertEqual(again, rows)
 
+    def bare(self, **more) -> dict:
+        plan = copy.deepcopy(mb.EXAMPLE)
+        plan["loadouts"][0] |= more
+        return plan
+
+    def test_treefingers_puts_a_two_hander_in_each_hand(self):
+        mace = "Rarity: RARE\nTry\nFelled Greatclub\nImplicits: 0"
+        gloves = "Rarity: UNIQUE\nTreefingers\nRiveted Mitts\nImplicits: 0\nGiant's Blood"
+        plan = self.bare(items={"Weapon 1": mace, "Weapon 2": mace, "Gloves": gloves})
+        mb.make(plan, self.dir / "two.xml")
+        self.assertEqual(set(mb.plan_of(self.dir / "two.xml")["loadouts"][0]["items"]), {"Weapon 1", "Weapon 2", "Gloves"})
+        del plan["loadouts"][0]["items"]["Gloves"]
+        with self.assertRaisesRegex(mb.BadPlan, "Weapon 2"):
+            mb.make(plan, self.dir / "one.xml")
+
+    def test_an_affinity_counts_typed_items(self):
+        ring = {"base": "Ruby Ring", "mods": ["+30 to Strength", "+20% to Fire Resistance"]}
+        belt = {"base": "Rawhide Belt", "mods": ["Grants Lesser Fire Affinity"]}
+        for name, items, tagged in (("with", {"Ring 1": ring, "Belt": belt}, True), ("without", {"Ring 1": ring}, False)):
+            with mock.patch.object(mb, "known_parts"):
+                mb.make(self.bare(items=items), self.dir / f"{name}.xml")
+            self.assertEqual("{tags:" in (self.dir / f"{name}.xml").read_text(encoding="utf-8"), tagged)
+
+    def test_a_typed_shock_weaker_than_the_builds_own_is_named(self):
+        pob = mock.Mock()
+        pob.explain.return_value = {"found": [{"shown": "53%"}]}
+        said = mb.stronger_shock(pob, {"config": {"conditionShockEffect": 20}})
+        self.assertIn("Nearby Enemies take 33% reduced Damage", said[0])
+        typed = {"config": {"conditionShockEffect": 20}, "custom": {"Boss": "Nearby Enemies take 33% reduced Damage"}}
+        self.assertEqual([mb.stronger_shock(pob, x) for x in (typed, {"config": {"conditionShockEffect": 60}}, {})], [[], [], []])
+
     def test_an_item_s_own_jewels_a_granted_skill_and_a_catalyst(self):
         ruby = {"base": "Ruby", "mods": ["10% increased Fire Damage"]}
         plan = {"class": "Druid", "ascendancy": "Shaman", "loadouts": [
