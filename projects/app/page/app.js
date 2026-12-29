@@ -16,14 +16,14 @@ const day = iso => { const [y, m, d] = iso.split("-"); return new Date(y, m - 1,
 const money = d => d >= 10 ? d.toFixed(0) : d >= 1 ? d.toFixed(1).replace(/\.0$/, "") : d ? String(+d.toPrecision(2)) : "0";
 
 // --- reading the project's files ---
-const MENU = "app/menu.json", CRAFTS = "crafting/steps.json", MADE = "crafting/doc/page.json", SALES = "sales/my-listings/page.json";
+const MENU = "app/menu.json", SALES = "sales/my-listings/page.json";
 const cache = new Map(), watchers = new Map(); let filesApi = null, found = false, prefix = "poe2/";
 const wait = ms => new Promise(r => setTimeout(r, ms));
 /* The line for the files service. It refuses reads that come in a bunch, so only a few go at once, and after a refusal one at a time. Nothing may ask beside the
    very first read of a device, which can ask for permission. What the open section waits for goes before everything else. */
-const jobs = [], kin = name => name === "listings" ? "crafts" : name; let running = 0, room = keep.get("allowed") ? 4 : 1, most = 4;
+const jobs = []; let running = 0, room = keep.get("allowed") ? 4 : 1, most = 4;
 const inLine = (job, who) => new Promise((ok, no) => { jobs.push({ job, who, ok, no }); pump(); });
-function pump() { while (running < room && jobs.length) { const open = kin(where().nav), at = Math.max(0, jobs.findIndex(j => j.who.has(open) || j.who.has("shell"))), [{ job, ok, no }] = jobs.splice(at, 1); running++; job().then(ok, no).finally(() => { running--; pump(); }); } }
+function pump() { while (running < room && jobs.length) { const open = where().nav, at = Math.max(0, jobs.findIndex(j => j.who.has(open) || j.who.has("shell"))), [{ job, ok, no }] = jobs.splice(at, 1); running++; job().then(ok, no).finally(() => { running--; pump(); }); } }
 const BUSY = ["rate_limited", "changed", "unavailable"];
 async function again(job) { for (let i = 0; ; i++) try { return await job(); } catch (e) { if (e?.code === "rate_limited") room = most = 1; if (!(BUSY.includes(e?.code) || e instanceof SyntaxError) || i >= 4) throw e; await wait(Math.min(Math.max(e.retryAfterMs || 700 * 2 ** i, 300), 15000)); } }
 async function fetched(path, part) {
@@ -104,7 +104,7 @@ const off = id => menu.hidden?.[id] || "", taken = m => ({ ...m, pages: m.pages.
 const ctx = { off, read, watch, db, go, href, toast, copy, title: t => { $("title").textContent = t; document.title = t; }, changed: () => { clearTimeout(changing); changing = setTimeout(() => { drawMenu(); if (current === "home") shown.home.view.draw(); }, 60); } };
 
 // What one section gets: the same services, with its name on what it reads, and its own waiting page.
-const lent = name => ({ ...ctx, read: (path, fresh, mark) => read(path, fresh, mark, kin(name)), watch: (path, fn) => watch(path, fn, kin(name)), waiting: (parts, other) => Bones.page(other || name, parts), bones: Bones.part });
+const lent = name => ({ ...ctx, read: (path, fresh, mark) => read(path, fresh, mark, name), watch: (path, fn) => watch(path, fn, name), waiting: (parts, other) => Bones.page(other || name, parts), bones: Bones.part });
 
 // --- what can be opened ---
 const page = id => menu.pages.find(p => p.id === id);
@@ -113,17 +113,12 @@ const FEW = 4; // so many sections stand in a phone's bottom bar; the others are
 const there = id => !off(id) && (Views[id] || !["listings", "money", "wombgifts", "atlas", "campaign", "gear", "data"].includes(id)); // Listings is inside the craft page until it has a view here
 const tile = p => `<article class="card tile">${icon(p.icon)}<a href="${href("guide", p.id)}">${esc(p.title)}</a><button class="btn icon" data-pin="${esc(p.id)}" aria-pressed="${prefs.pins.includes(p.id)}" aria-label="Pin ${esc(p.title)}" title="Pin to the menu">${icon("pin")}</button><p>${esc(p.blurb)}<small>${p.updated ? "Updated " + esc(day(p.updated)) : ""}${p.note ? `. ${esc(p.note)}` : ""}</small></p></article>`;
 
-Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null }; const bad = {}; // bad: the files that couldn’t be read
-  const rate = u => u === "divine" ? 1 : at.made?.sold?.[{ chaos: "Chaos Orb", exalted: "Exalted Orb" }[u]] || 0, worth = p => p?.amount ? p.amount * rate(p.unit) : 0;
-  const age = iso => { const l = !iso || hours(iso) >= (at.made?.stale_hours || 24) ? "hot" : hours(iso) >= (at.made?.old_hours || 12) ? "warn" : "ok"; return `<span class="chip ${l}">${l === "hot" ? "Prices out of date: " : "Priced "}${iso ? ago(iso) : "unknown"}</span>`; };
-  const craftHref = id => Views.crafts ? href("crafts", "recipe", id) : href("crafts");
+Views.home = { mount(el) { let file = null, bad = false; // bad: the listings couldn’t be read
+  const worth = p => p?.amount ? p.amount * (p.unit === "divine" ? 1 : file?.rates?.[p.unit] || 0) : 0;
   // What stands here follows the owner's own marks, so it waits for them rather than show something else first.
-  const pending = name => Views[name] && (!shown[name] || shown[name].view?.home?.()?.waiting), gone = () => Object.keys(at).some(k => !at[k] && !bad[k]) || !bad.crafts && !off("crafts") && pending("crafts") || !bad.sales && pending("listings");
-  function next() { const own = shown.crafts?.view?.home?.()?.ids, ids = own || (at.crafts?.next || []).map(n => n.id), list = !at.crafts ? [] : ids.map(id => at.crafts.crafts.find(c => c.id === id)).filter(Boolean), [c, ...rest] = list; if (!c) return at.crafts ? `<div class="empty"><p>No craft is planned right now.</p></div>` : "";
-    const pay = [...new Set((c.buy || []).filter(b => b.count !== "instead" && b.most).map(b => b.most))].slice(0, 2).join(" or ");
-    return `<section class="next"><p>${own ? "Craft this now" : "First in your craft plan"}</p><h2>${esc(c.name)}</h2><div>${age(c.priced_at)}</div><dl>${pay ? `<div><dt>Most to pay for a base</dt><dd>${esc(pay)}</dd></div>` : ""}<div><dt>Spend</dt><dd>${esc(c.spend)}</dd></div><div><dt>List at</dt><dd>${esc(c.list_at)}</dd></div></dl><div><a class="btn main" href="${craftHref(c.id)}">${Views.crafts ? "Open recipe" : "Open crafts"}</a></div></section>
-    ${rest.length ? `<section class="card"><div class="head"><h2>After that</h2><a class="btn quiet" href="#crafts">All crafts</a></div>${rest.slice(0, 5).map(r => `<a class="line" href="${craftHref(r.id)}"><div><b>${esc(r.name)}</b><small>Spend ${esc(r.spend)}${r.list_at ? `. List at ${esc(r.list_at)}` : ""}</small></div>${hours(r.priced_at) >= 24 ? age(r.priced_at) : ""}</a>`).join("")}</section>` : ""}`; }
-  function sales() { const s = at.sales; if (!s || !at.made) return "";
+  const pending = name => Views[name] && (!shown[name] || shown[name].view?.home?.()?.waiting), gone = () => !file && !bad || !off("crafts") && pending("crafts") || !bad && pending("listings");
+  function next() { const c = shown.crafts?.view?.home?.(); return !c?.lines ? "" : !c.lines.length ? `<div class="empty"><p>No craft fits right now.</p></div>` : `<section class="next"><p>${c.count ? `In hand${c.count > 1 ? `, one of ${c.count}` : ""}` : "Best craft now"}</p><h2>${esc(c.title)}</h2>${c.lines.map(l => `<p>${esc(l)}</p>`).join("")}<div><a class="btn main" href="${href(...c.parts)}">${c.count ? "Carry on" : "Open craft"}</a></div></section>`; }
+  function sales() { const s = file; if (!s) return "";
     const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 6 + i); return { d, sum: 0, n: 0 }; }), mine = shown.listings?.view?.home?.();
     // The Listings view also knows what was marked sold by hand, so a bar holds the same items as the day it opens.
     for (const x of mine?.sold ?? s.sold.map(x => ({ at: x.at, worth: worth(x.price) }))) { const d = new Date(x.at); d.setHours(0, 0, 0, 0); const hit = days.find(y => +y.d === +d); if (hit) { hit.sum += x.worth; hit.n++; } }
@@ -132,10 +127,10 @@ Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null };
     return `<section class="card"><div class="head"><h2>Sold in the last seven days</h2></div><div class="figs"><div><b>${money(days.reduce((t, x) => t + x.sum, 0))}</b>div sold</div><div><b>${mine?.on ?? s.items.length}</b>on sale</div><div><b>${money(mine?.asked ?? s.items.reduce((t, x) => t + worth(x.price), 0))}</b>div asked</div></div>
       <div class="bars">${days.map((x, i) => { const tag = x.n && Views.listings ? "a" : "div", say = `${x.d.toLocaleDateString([], { weekday: "long" })}: ${x.n} sold, ${money(x.sum)} div`;
         return `<${tag} class="${i === 6 ? "now" : ""}" ${tag === "a" ? `href="${href("listings", "history", x.d.toLocaleDateString("sv"))}" aria-label="${esc(say)}"` : ""}><b>${x.sum ? money(x.sum) : ""}</b><i style="height:${66 * x.sum / top}%"></i>${i === 6 ? "Today" : x.d.toLocaleDateString([], { weekday: "short" })}</${tag}>`; }).join("")}</div><p><small>Press a day to see what sold. Listings read ${ago(s.read_at)}. Chaos and exalted are counted at today’s exchange price.</small></p></section>
-      ${advice.length ? `<section class="card"><div class="head"><h2>Change these prices</h2><a class="btn quiet" href="${Views.listings ? "#listings" : "#crafts"}">Open listings</a></div>${advice.map(x => `<div class="line ask"><div><b>${esc(x.called || x.name)}</b><small>${x.called ? `${esc(x.name)}<br>` : ""}${esc(x.why)}</small></div>${x.called ? `<button class="btn" data-copy="${esc(x.called)}" aria-label="Copy the name ${esc(x.called)}">Copy name</button>` : ""}<span class="num">${esc(x.from)} → ${esc(x.to)}</span></div>`).join("")}</section>` : ""}`; }
+      ${advice.length ? `<section class="card"><div class="head"><h2>Change these prices</h2><a class="btn quiet" href="#listings">Open listings</a></div>${advice.map(x => `<div class="line ask"><div><b>${esc(x.called || x.name)}</b><small>${x.called ? `${esc(x.name)}<br>` : ""}${esc(x.why)}</small></div>${x.called ? `<button class="btn" data-copy="${esc(x.called)}" aria-label="Copy the name ${esc(x.called)}">Copy name</button>` : ""}<span class="num">${esc(x.from)} → ${esc(x.to)}</span></div>`).join("")}</section>` : ""}`; }
   function draw() { const want = [...new Set([...prefs.pins, ...(keep.get("recent") || []), ...menu.pages.filter(p => p.first).map(p => p.id)])].map(page).filter(p => p && p.group !== "archive").slice(0, 6);
-    if (gone()) { el.innerHTML = Bones.page("home"); return; } el.innerHTML = `<div class="home">${bad.crafts && !at.crafts ? `<div class="empty"><p>Your crafts and sales show here once the app can read the project’s files.</p></div>` : `${off("crafts") ? sales() : `<div class="two"><div class="home">${next()}</div><div class="home">${sales()}</div></div>`}`}${want.length ? `<section><div class="head"><h2>Guides and tools</h2><a class="btn quiet" href="#guides">All guides</a></div><div class="grid">${want.map(tile).join("")}</div></section>` : ""}</div>`; }
-  for (const [k, path] of [["crafts", CRAFTS], ["made", MADE], ["sales", SALES]]) watch(path, d => { at[k] = d; delete bad[k]; draw(); }).catch(() => { bad[k] = true; draw(); });
+    if (gone()) { el.innerHTML = Bones.page("home"); return; } el.innerHTML = `<div class="home">${bad && !file ? `<div class="empty"><p>Your sales show here once the app can read the project’s files.</p></div>` : `${off("crafts") ? sales() : `<div class="two"><div class="home">${next()}</div><div class="home">${sales()}</div></div>`}`}${want.length ? `<section><div class="head"><h2>Guides and tools</h2><a class="btn quiet" href="#guides">All guides</a></div><div class="grid">${want.map(tile).join("")}</div></section>` : ""}</div>`; }
+  watch(SALES, d => { file = d; bad = false; draw(); }).catch(() => { bad = !file; draw(); });
   return { route() { ctx.title("Home"); draw(); }, draw }; } };
 
 Views.guides = { mount(el) { let words = "", old = false;
@@ -188,7 +183,7 @@ function mount(name, s) { s.el.className = name; s.view = Views[name].mount(s.el
 // The sections he hasn’t opened yet are made ready out of sight, for the search box, the menu’s counts and the start page.
 // One after another, whenever the browser has nothing better to do: the crafts first, which the start page and the counts need.
 const mountHidden = name => { const el = document.createElement("div"); el.hidden = true; $("main").append(el); try { mount(name, shown[name] = { el }); } catch (e) { el.remove(); delete shown[name]; console.error(e); } };
-const unopened = () => ["crafts", "listings", ...Object.keys(Views)].filter(name => Views[name] && !shown[name]); let idle = false;
+const unopened = () => ["crafts", "listings", ...Object.keys(Views)].filter(name => Views[name] && !shown[name] && !off(name)); let idle = false;
 function ready(now) { if (now) { unopened().forEach(mountHidden); drawMenu(); shown.home?.view.draw(); return; } if (idle) return; idle = true;
   (window.requestIdleCallback || setTimeout)(() => { idle = false; const [name] = unopened(); if (!name) { disk.tidy(); return; } mountHidden(name); ctx.changed(); ready(); }, { timeout: 1500 }); }
 function route() { const w = where(), main = $("main"); if (current) places[current] = scrollY;
@@ -213,7 +208,6 @@ function search() { const box = $("palette"); if (box.open) return; $("q").value
 function gatherIndex() { index = NAV.filter(([id]) => there(id)).map(([id, title]) => ({ title, sub: "", kind: "Section", parts: [id] })).concat(menu.pages.map(p => ({ title: p.title, sub: p.blurb, kind: menu.groups.find(g => g.id === p.group)?.old ? "Archive" : "Guide", parts: ["guide", p.id] })));
   for (const [id, , ] of NAV) if (!off(id)) for (const r of shown[id]?.view?.search?.() || []) index.push({ kind: NAV.find(n => n[0] === id)[1], ...r });
   results();
-  if (!off("crafts") && !shown.crafts?.view?.search) read(CRAFTS).then(d => { index.push(...d.crafts.filter(c => c.status !== "old").map(c => ({ title: c.name, sub: c.list_at ? `List at ${c.list_at}` : "", kind: "Craft", parts: Views.crafts ? ["crafts", "recipe", c.id] : ["crafts"] }))); results(); }).catch(() => {});
   if (!shown.builds?.view?.search) read("build-gallery/data/index.json").then(d => { index.push(...d.builds.map(b => ({ title: b.name, sub: b.cls || "", kind: "Build", parts: Views.builds ? ["builds", b.id] : ["builds"] }))); results(); }).catch(() => {}); }
 function results() { const words = $("q").value.toLowerCase().split(/\s+/).filter(Boolean), score = r => { const t = r.title.toLowerCase(), all = `${t} ${(r.sub || "").toLowerCase()} ${r.kind.toLowerCase()}`; if (!words.every(w => all.includes(w))) return 0; return 1 + words.filter(w => t.includes(w)).length * 2 + (words.length && t.startsWith(words[0]) ? 3 : 0) - (r.kind === "Archive" ? 1 : 0); };
   hits = index.map((r, i) => [words.length ? score(r) : r.kind === "Section" || prefs.pins.includes(r.parts[1]) ? 1 : 0, i, r]).filter(x => x[0]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 40).map(x => x[2]); picked = 0; drawHits(); }

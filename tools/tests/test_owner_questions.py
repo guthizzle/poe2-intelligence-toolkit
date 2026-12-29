@@ -18,16 +18,18 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import owner_questions as oq  # noqa: E402
+import records  # noqa: E402
 
 
 class Questions(unittest.TestCase):
     def setUp(self):
-        d = tempfile.TemporaryDirectory()
+        d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(d.cleanup)
         self.dir = Path(d.name)
-        p = mock.patch.object(oq.paths, "private", lambda *x: self.dir.joinpath(*x))
+        p = mock.patch.object(oq.paths, "data_dir", lambda: self.dir)
         p.start()
         self.addCleanup(p.stop)
+        self.addCleanup(records.forget)
 
     def run_it(self, *args):
         out = io.StringIO()

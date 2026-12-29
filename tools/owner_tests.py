@@ -9,7 +9,7 @@
 
 Only a test whose answer changes a build the owner has picked goes on the tab, and only if the library has no firm answer (owner, 2026-12-22;
 projects/test-lab/protocols/README.md). `picked` says where they picked it. Set the pass and fail numbers before the first recording is seen.
-The app reads the file by itself within five minutes. What the owner marked (runs done, recorded, not worth it) is in the app's store,
+Tests are rows of the table owner_test: every change is a new row. The app reads tests/tests.json, made from them here, within five minutes. What the owner marked (runs done, recorded, not worth it) is in the app's store,
 collection `tests`, one document per test id. Stdlib only.
 """
 from __future__ import annotations
@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
+import records  # noqa: E402
 
 EXAMPLE = {
     "id": "fire-boots-speed",
@@ -48,16 +49,19 @@ def file() -> Path:
     return paths.private("tests", "tests.json")
 
 
-def read() -> dict:
-    return json.loads(file().read_text(encoding="utf-8")) if file().exists() else {"tests": []}
+def read(kind: str = "owner-tests", what: str = "tests") -> dict:
+    """{"tests": those on the tab, in order, "dropped": those taken off}, from the table."""
+    out: dict = {what: [], "dropped": []}
+    for r in records.kept(kind):
+        out["dropped" if r.get("dropped") else what].append({k: v for k, v in r.items() if k not in ("at", "place")})
+    return out
 
 
-def write(data: dict) -> None:
-    data["updated"] = now()
-    file().parent.mkdir(parents=True, exist_ok=True)
-    part = file().with_suffix(".part")
-    part.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    part.replace(file())
+def write(data: dict, kind: str = "owner-tests", what: str = "tests", page: Path | None = None) -> None:
+    on = {x["id"] for x in data[what]}
+    data["dropped"] = [x for x in data["dropped"] if x["id"] not in on]   # put back on the tab: the row that dropped it stays as history
+    records.keep(kind, data[what] + data["dropped"])
+    paths.write_json(page or file(), {**data, "updated": now()})
 
 
 def now() -> str:
@@ -130,9 +134,9 @@ def drop(a: argparse.Namespace) -> None:
     data = read()
     t = find(data, a.id)
     data["tests"].remove(t)
-    data.setdefault("dropped", []).append({**t, "why_dropped": a.why, "dropped": now()})
+    data["dropped"].append({**t, "why_dropped": a.why, "dropped": now()})
     write(data)
-    print(f"{a.id} is off the tab. It is kept under `dropped` in the file.")
+    print(f"{a.id} is off the tab. Its row stays.")
 
 
 def show(_: argparse.Namespace) -> None:

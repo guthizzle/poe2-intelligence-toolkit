@@ -308,10 +308,13 @@ def weights(con: sqlite3.Connection) -> None:
             (pool, m["id"], None, "none", None, version) for m in loaded[pool] if m["id"] in known])
 
 
+GAME_SQL = ("game.sql", "craft.sql", "farming.sql")   # the last two carry their own rows
+
+
 def source_files() -> dict[str, tuple[int, int]]:
     """Every file the game database is built from, with its size and time of change. This tool and the schema count too."""
     out = {}
-    for path in [DATA / f for f in (*SETS, *BESIDE)] + [DATA / f.partition("/")[0] / "_source.json" for f in SETS] + [SCHEMA / "game.sql", SCHEMA / "craft.sql", Path(__file__)]:
+    for path in [DATA / f for f in (*SETS, *BESIDE)] + [DATA / f.partition("/")[0] / "_source.json" for f in SETS] + [*(SCHEMA / f for f in GAME_SQL), Path(__file__)]:
         with contextlib.suppress(OSError):
             stats = [e.stat() for e in os.scandir(path)] if path.is_dir() else [path.stat()]
             out[path.relative_to(ROOT).as_posix()] = (sum(s.st_size for s in stats), max((s.st_mtime_ns for s in stats), default=0))
@@ -333,7 +336,7 @@ def build() -> Path:
         with contextlib.closing(sqlite3.connect(name, isolation_level=None)) as con:
             con.execute("pragma journal_mode = off")
             con.execute("pragma synchronous = off")
-            for name_ in ("game.sql", "craft.sql"):
+            for name_ in GAME_SQL:
                 con.executescript((SCHEMA / name_).read_text(encoding="utf-8"))
             con.execute("begin")
             ids: dict[str, dict[str, int]] = {}

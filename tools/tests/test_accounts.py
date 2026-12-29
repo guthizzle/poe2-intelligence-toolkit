@@ -158,7 +158,9 @@ class Gear(Case):
 
     def test_with_two_accounts_gear_nobody_named_counts_for_neither(self):
         self.addCleanup(owned.everything.cache_clear)
-        (self.at / "accounts.json").write_text('{"second_since": "2026-01-01T00:00Z"}', encoding="utf-8")
+        (self.at / "accounts.json").write_text('{"second_since": "2026-01-01T00:00Z"}', encoding="utf-8")   # as it was saved before settings were rows
+        self.assertEqual(accounts.second(), "2026-01-01T00:00Z")
+        (self.at / "accounts.json").unlink()
         self.assertIn("1 items belong to no account", self.add(BOOTS))
         self.assertIsNone(owned.unique("Seven-League Step"))
         self.add(BOOTS, MAIN)

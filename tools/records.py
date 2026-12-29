@@ -37,6 +37,7 @@ import threading
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -182,6 +183,24 @@ def amount(text) -> float | None:
     return float(m[1]) * {"M": 1e6, "k": 1e3, "": 1}[m[2]] if m else None
 
 
+def _lines(table: str, **fields: str) -> Callable[[dict, str], dict[str, list[tuple]]]:
+    """Lists of a row in one table beside it: (kind, place, text, more), field by field."""
+    def parts(row: dict, save: str) -> dict[str, list[tuple]]:
+        said = lambda x: (x, None) if isinstance(x, str) else (x.get("label") or x.get("name"), x.get("then") or x.get("count"))  # noqa: E731
+        return {table: [(kind, n, *map(_plain, said(x))) for field, kind in fields.items() for n, x in enumerate(row.get(field) or [], 1)]}
+    return parts
+
+
+def _outcome(row: dict, save: str) -> dict:
+    r = row.get("result") or {}
+    return {"result": r.get("verdict"), "showed": r.get("said"), "changes": r.get("changes"), "result_at": r.get("at")}
+
+
+def _reply(row: dict, save: str) -> dict:
+    a, d = row.get("answer") or {}, row.get("done") or {}
+    return {"answer": a.get("pick"), "note": a.get("note"), "answered_at": a.get("at"), "did": d.get("did"), "done_at": d.get("at")}
+
+
 def _build(row: dict, save: str) -> dict:
     boss, low = row.get("boss"), row.get("low") or (None, None)
     return {"boss_dps": None if isinstance(boss, str) else boss, "boss_words": boss if isinstance(boss, str) else None, "low_dps": low[0], "low_when": low[1]}
@@ -275,6 +294,16 @@ KINDS: dict[str, Kind] = {
     "build-withdrawn": Kind("build_withdrawn", ("build-records/withdrawn/*.jsonl",), same("id", "at", "build", "loadout", "number", "why", "source"), ("id",)),
     "build-game": Kind("build_game", ("build-records/game/*.jsonl",), same("id", "at", "build", "what", "result", "value", "source"), ("id",)),
     "owner-bars": Kind("owner_bar", ("build-records/bars/*.jsonl",), same("id", "at", "what", "gear", "least", "unit", "said"), ("id",)),
+    "owner-tests": Kind("owner_test", ("owner-records/tests/*.jsonl",), same("id", "at", "place", "title", "build", "picked", "minutes", "why", "until", "pass", "fail",
+                                                                             "why_dropped", record="film", added="added_at", dropped="dropped_at"), ("id", "at"), _outcome,
+                        _lines("owner_line", need="need", steps="step", runs="run")),
+    "owner-questions": Kind("owner_question", ("owner-records/questions/*.jsonl",), same("id", "at", "place", "title", "build", "worth", "why", "until", "looked", "why_dropped",
+                                                                                         added="added_at", dropped="dropped_at"), ("id", "at"), _reply, _lines("owner_line", answers="answer")),
+    "owner-settings": Kind("owner_setting", ("owner-records/settings/*.jsonl",), same("id", "at", "value"), ("id", "at")),
+    "account-says": Kind("account_says", ("owner-records/account-says/*.jsonl",), same("at", "account", "why", to="until", **{"from": "since"}), ("at",)),
+    "app-menu": Kind("app_menu", ("app-records/menu/*.jsonl",), same("id", "at", "place", "what", "title", "blurb", "kind", "icon", "file", "feed", "link", "first", "updated", "old", "hidden",
+                                                                     "why_dropped", group="group_id", dropped="dropped_at"), ("what", "id", "at"), lambda row, save: {},
+                     _lines("app_menu_line", css="css", to="to")),
     "tool-gaps": Kind("tool_gap", ("tool-gaps/*.json",), same("id", "at", "tool", "needed", "instead", "minutes", job="job_id", closed="closed_by"), ("id", "at")),
     "web-gaps": Kind("data_gap", ("web-gaps/*.json",), same("id", "at", "had", "by", version="game_version", what="looked_up", source="found_at", target="belongs_in",
                                                             closed="closed_by"), ("id", "at", "what", "source")),
@@ -560,7 +589,8 @@ def _same(row: dict) -> str:
 def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
     beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line"),
               "runs": ("run_step", "run_number"), "craft-runs": (*CRAFT_PARTS.values(),), "owned": ("owned_roll",), "my-items": ("my_item_roll",),
-              "blind-picks": ("blind_version", "blind_number", "blind_fault"), "builds": BUILD_PARTS, "build-receipts": ("build_measure", "build_finding")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
+              "blind-picks": ("blind_version", "blind_number", "blind_fault"), "builds": BUILD_PARTS, "owner-tests": ("owner_line",), "owner-questions": ("owner_line",), "app-menu": ("app_menu_line",),
+              "owner-settings": (), "account-says": (), "build-receipts": ("build_measure", "build_finding")}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
     for table in (kind.table, *beside):
         con.execute(f'delete from "{table}" where save = ?' + (" and line = ?" if line else ""), (save, line) if line else (save,))
 
@@ -616,8 +646,49 @@ def add(name: str, *new: dict) -> None:
             fh.write("".join("\t".join(re.sub(r"\s+", " ", str(v)) for v in line) + "\n" for line in lines))
 
 
+def save(name: str, *new: dict) -> None:
+    """Saves rows of a kind kept in files of JSON lines, each call in a file of its own, so that two sessions can't lose each other's rows."""
+    where = folder() / KINDS[name].files[0].rsplit("/", 1)[0]
+    where.mkdir(parents=True, exist_ok=True)
+    text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in new)
+    (where / f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-{secrets.token_hex(3)}.jsonl").write_text(text, encoding="utf-8", newline="\n")
+
+
+def kept(name: str) -> list[dict]:
+    """The rows that count now of a kind whose changes are new rows: the newest of each, in their order, without the dropped ones' places."""
+    key, last = KINDS[name].key[:-1], {}
+    for r in sorted(rows(name), key=lambda r: r["at"]):
+        last[tuple(r.get(k) for k in key)] = r
+    return sorted(last.values(), key=lambda r: r.get("place") or 0)
+
+
+def keep(name: str, items: list[dict]) -> int:
+    """Saves what is new or changed in this list, in this order, as new rows. An item that isn't wanted any more stays in it with `dropped`."""
+    key, was = KINDS[name].key[:-1], {}
+    for r in kept(name):
+        was[tuple(r.get(k) for k in key)] = {k: v for k, v in r.items() if k != "at"}
+    at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")   # parts of a second, so that two changes in one keep their order
+    new = [{"at": at, **r} for n, x in enumerate(items, 1) if (r := {**{k: v for k, v in x.items() if k != "at"}, "place": n}) != was.get(tuple(x.get(k) for k in key))]
+    if new:
+        save(name, *new)
+    return len(new)
+
+
+def newest_setting(name: str) -> dict | None:
+    """The row of a setting that counts: {"id", "at", "value"}."""
+    return max((r for r in monthly("owner-settings") if r["id"] == name), key=lambda r: r["at"], default=None)
+
+
+def setting(name: str) -> str | None:
+    return (newest_setting(name) or {}).get("value")
+
+
+def set_setting(name: str, value: str, at: str = "") -> None:
+    save("owner-settings", {"id": name, "at": at or datetime.now(timezone.utc).isoformat(timespec="seconds"), "value": value})
+
+
 def monthly(name: str) -> list[dict]:
-    """The rows `add` saved, straight from their files: for a program in the background, which leaves the database alone."""
+    """The rows `add` or `save` saved, straight from their files: for a program in the background, which leaves the database alone."""
     return [r for found in read(name, folder() / KINDS[name].files[0].split("/")[0]).values() for r in found]
 
 

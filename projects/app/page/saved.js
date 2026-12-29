@@ -3,7 +3,7 @@
    Kept: status/fresh in the store = { at, sales: [{ at, item, price, mods, div, ask, account }] }, so that a phone has the sales too, and the listings on this device only.
    Everything stays an addition: over() puts it on top of a file as read, and what the file has by now is left out, so nothing counts twice. README.md, "What Firefox saved". */
 window.Saved = (() => {
-const SALES = "sales/my-listings/page.json", MONEY = "sales/money.json", MADE = "crafting/doc/page.json", DIR = "app/database/", INDEX = DIR + "index.json", TABLE = "listing_seen", ROWS = `${DIR}${TABLE}.json.gz`;
+const SALES = "sales/my-listings/page.json", MONEY = "sales/money.json", DIR = "app/database/", INDEX = DIR + "index.json", TABLE = "listing_seen", ROWS = `${DIR}${TABLE}.json.gz`;
 const HOST = "HKCU\\Software\\Mozilla\\NativeMessagingHosts\\poe2_toolkit_listings"; // where `browsed.py setup` tells Firefox, and us, where its folder is
 const COOLDOWN = 60000, DAYS = 3, NAMES = { listing_id: "id", listed_at: "listed", item_level: "ilvl", origin: "source" }; // a column of the table: its name in the saved file
 const KINDS = [["fractured", "F:"], ["explicit", ""], ["desecrated", "D:"], ["crafted", "C:"], ["implicit", "I:"], ["enchant", "E:"], ["rune", "R:"]]; // as tools/trade_rows.py
@@ -32,7 +32,7 @@ const stillUp = (page, s) => !s.account && s.at >= page.read_at && page.items.fi
 
 /* Works out what the files lack. raw(path): a file as it is now. Says how much is new since the last time. */
 async function take(found, raw) {
-  const page = await raw(SALES), money = await raw(MONEY).catch(() => null), made = await raw(MADE).catch(() => null), worth = p => p.amount * (p.unit === "divine" ? 1 : made?.sold?.[{ chaos: "Chaos Orb", exalted: "Exalted Orb", mirror: "Mirror of Kalandra" }[p.unit]] || (p.unit === "mirror" && money?.mirror?.at(-1)?.[1]) || 0);
+  const page = await raw(SALES), money = await raw(MONEY).catch(() => null), worth = p => p.amount * (p.unit === "divine" ? 1 : page.rates?.[p.unit] || (p.unit === "mirror" && money?.mirror?.at(-1)?.[1]) || 0);
   const since = new Date(Date.now() - DAYS * 864e5).toISOString(), all = found.sales.filter(x => x.time >= since).map(x => sale(x, worth)), lack = new Set(money ? notIn(money, all) : notOn(page, all)); // Money has every sale; the page shows two alike in one minute as one
   const sales = all.filter(s => lack.has(s)).map(s => { const up = stillUp(page, s); return up ? { ...s, ask: worth(up.price) } : s; }), had = (fresh?.sales || []).map(s => s.at + s.item + s.price.text), before = new Set(extra?.rows.map(r => r.id + r.time));
   const more = { sum: "", rows: [] }, t = await raw(INDEX).then(i => i.tables.find(x => x.id === TABLE)).catch(() => null);

@@ -94,7 +94,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `craft.py`: finds new ways to craft an item, ranks them, shows each step with what to do after a miss, and says what to do with an item you have
 - `mods.py`: what a base can roll, with tiers and odds
 - `craft_rules.py`: whether a craft is possible at all, what clears a missed bone reveal, and what a lord omen is sure to offer
-- `craft_sim.py`: the data behind the app's craft simulator: what every base can roll, the odds and what materials cost
+- `craft_sim.py`: the data the craft finder works with: what every base can roll, the odds and what materials cost
+- `craft_page.py`: puts the saved crafts into your app again; finding a craft does it by itself
 - `wearers.py`: how many players wear a base
 - `top_gear.py`: what creators and the ladder wear right now, line by line, and how few of each are for sale
 
@@ -111,6 +112,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page
 - `owner_questions.py`: the questions waiting for you on your app's Questions tab, your answers, and what they changed
 - `owner_tests.py`: the in-game tests waiting for you on the same tab, and their results
+- `app_menu.py`: the pages on your app's menu: add one, change it, or put it away
 - `sold.py`: what your rares really sold for
 - `money.py`: how far you are from a mirror, and what sells fast, for your app's Money tab
 - `price_error.py`: how far off our prices are for each modifier and kind of item, measured on what you sold and what stayed unsold

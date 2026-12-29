@@ -1,9 +1,11 @@
 // The route finder's engine for tools/route_finder.py. It invents routes: from an item it tries every material and omen the game has, sees where each can
-// lead, and works out which one pays best at every point, when to sell, and what to do after a miss. The rules of the game are app/sim.js; no price and no page here.
+// lead, and works out which one pays best at every point, when to sell, and what to do after a miss. The rules of the game are sim.js; no price and no page here.
 // Answers one line of JSON with another (DO, at the end). A place ("state") is an item with only what matters kept: each line's class, which one is locked, made by a
 // bone or crafted, and which has the lowest level. The first item seen at a place stands for all of them there.
 "use strict";
-const fs = require("fs"), path = require("path"), S = require("./app/sim.js"), { dice } = require("./app/proof.js");
+const fs = require("fs"), path = require("path"), S = require("./sim.js");
+// The same dice for the same seed, so that a run can be repeated.
+const dice = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const SIDES = ["prefix", "suffix"], chance = dice(11);
 let P, base, classes, cost, all, marks, finish, ilvl;
 

@@ -27,10 +27,10 @@ from pathlib import Path
 
 import paths
 import prices
+import records
 
 MAIN, ALT, UNKNOWN = "main", "crafting-alt", "unknown"
 NAMES = {MAIN: "Main", ALT: "Crafting alt"}
-SAID = "account-says.jsonl"   # beside the sales, one line per `say`
 
 
 def when(text: str) -> datetime:
@@ -49,9 +49,11 @@ def of(row: dict) -> str:
 
 def second() -> str:
     """When the second account began; empty for an owner who has one account."""
-    with contextlib.suppress(OSError, ValueError):
-        return json.loads(paths.private("accounts.json").read_text(encoding="utf-8"))["second_since"]
-    return ""
+    old = paths.private("accounts.json")   # before settings were rows; a computer's own private folder may still have it
+    if not (said := records.setting("second_account_since")) and old.exists():
+        with contextlib.suppress(OSError, ValueError):
+            records.set_setting("second_account_since", said := json.loads(old.read_text(encoding="utf-8"))["second_since"])
+    return said or ""
 
 
 def new(at: str = "") -> str:
@@ -201,8 +203,8 @@ def of_page(rows: list[dict], known: dict[tuple[str, str], str], account: str) -
 
 
 def said() -> list[dict]:
-    file = prices.PRICES.parent / "sales" / SAID
-    return [json.loads(ln) for ln in file.read_text(encoding="utf-8").splitlines() if ln.strip()] if file.exists() else []
+    """What the owner said about who played when: rows of the table account_says."""
+    return records.monthly("account-says")   # the program on the computer asks too, and it leaves the database alone
 
 
 def settled(rows: list[dict]) -> list[dict]:
@@ -260,9 +262,7 @@ def say(account: str, start: str, end: str, why: str) -> str:
     hit = [r for r in sold.every(visits=True) if r["account"] == UNKNOWN and first <= when(r["time"]) <= last]
     if not hit:
         return "No sale saved as unknown lies in between, so nothing was noted."
-    file = prices.PRICES.parent / "sales" / SAID
-    with file.open("a", encoding="utf-8", newline="\n") as fh:
-        fh.write(json.dumps({"account": account, "from": start, "to": end, "why": why, "at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%MZ}"}, ensure_ascii=False) + "\n")
+    records.save("account-says", {"account": account, "from": start, "to": end, "why": why, "at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%fZ}"})
     return f"{len(hit)} sales are {NAMES[account]}'s now."
 
 
@@ -282,7 +282,7 @@ def main() -> None:
     a = ap.parse_args()
     if a.do == "second":
         when(a.since)
-        paths.private("accounts.json").write_text(json.dumps({"second_since": a.since}) + "\n", encoding="utf-8")
+        records.set_setting("second_account_since", a.since)
     print(use(a.profile, a.account) if a.do == "use" else say(a.account, a.start, a.end, a.why) if a.do == "say" else show())
 
 

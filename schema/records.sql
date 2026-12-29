@@ -1276,6 +1276,130 @@ CREATE TABLE "build_game" (
   PRIMARY KEY ("save", "line")
 );
 
+-- Tests for the owner to run in the game. Each change is a new row and the newest of a test counts. film: what the recording must show. result: pass, fail or unclear.
+CREATE TABLE "owner_test" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "place" INTEGER,
+  "title" TEXT,
+  "build" TEXT,
+  "picked" TEXT,
+  "minutes" INTEGER,
+  "why" TEXT,
+  "until" TEXT,
+  "film" TEXT,
+  "pass" TEXT,
+  "fail" TEXT,
+  "added_at" TEXT,
+  "dropped_at" TEXT,
+  "why_dropped" TEXT,
+  "result" TEXT,
+  "showed" TEXT,
+  "changes" TEXT,
+  "result_at" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- Questions only the owner can answer, with the answer and what was done with it. Each change is a new row and the newest of a question counts.
+CREATE TABLE "owner_question" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "place" INTEGER,
+  "title" TEXT,
+  "build" TEXT,
+  "worth" TEXT,
+  "why" TEXT,
+  "until" TEXT,
+  "looked" TEXT,
+  "added_at" TEXT,
+  "dropped_at" TEXT,
+  "why_dropped" TEXT,
+  "answer" TEXT,
+  "note" TEXT,
+  "answered_at" TEXT,
+  "did" TEXT,
+  "done_at" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- The lists of an owner_test or owner_question: need, step, run (more: how often) and answer (more: what is done then).
+CREATE TABLE "owner_line" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "kind" TEXT NOT NULL,
+  "place" INTEGER NOT NULL,
+  "text" TEXT,
+  "more" TEXT
+);
+CREATE INDEX "owner_line_row" ON "owner_line" ("save", "line");
+
+-- One fact about the owner's setup under a name: account (whose profile poe.ninja shows), second_account_since. The newest row of a name counts.
+CREATE TABLE "owner_setting" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "value" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- Which account was playing in a stretch of time, as the owner said it. Sales nobody could tell apart take their account from here.
+CREATE TABLE "account_says" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "at" TEXT,
+  "account" TEXT,
+  "since" TEXT,
+  "until" TEXT,
+  "why" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- The menu of the owner's app. what: page, group, section, stand_in (the page shown for a section without a view). hidden: why it is put away. The newest row of a what and id counts.
+CREATE TABLE "app_menu" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "place" INTEGER,
+  "what" TEXT,
+  "group_id" TEXT,
+  "kind" TEXT,
+  "icon" TEXT,
+  "title" TEXT,
+  "blurb" TEXT,
+  "file" TEXT,
+  "feed" TEXT,
+  "link" TEXT,
+  "first" INTEGER,
+  "updated" TEXT,
+  "old" INTEGER,
+  "hidden" TEXT,
+  "dropped_at" TEXT,
+  "why_dropped" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- The skins (css) and the address (to) of a page of the menu.
+CREATE TABLE "app_menu_line" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "kind" TEXT NOT NULL,
+  "place" INTEGER NOT NULL,
+  "text" TEXT,
+  "more" TEXT
+);
+CREATE INDEX "app_menu_line_row" ON "app_menu_line" ("save", "line");
+
 -- The least a build must reach before it is worth showing, as the owner said it. The newest row for one "what" and "gear" counts.
 CREATE TABLE "owner_bar" (
   "save" TEXT NOT NULL,
