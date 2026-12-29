@@ -3,11 +3,15 @@
 
   python tools/charge_budget.py <build.xml> --loadout "<name>" --cycle "Engage*2, Spiral Volley"
   python tools/charge_budget.py <build.xml> --loadout "<name>" --count "Combat Frenzy"    count a source that waits for a condition
+  python tools/charge_budget.py <build.xml> --loadout "<name>" --cycle "Armour Breaker*3, Ancestral Warrior Totem" --with "Armour Breaker=Break Endurance"
+                                                                                          a support Path of Building doesn't have, by this toolkit's gem page
 
 PoB gives a skill that spends charges the full number on every use. This plays the cycle out instead, from the lines the build
 really has (gems at their level, worn items, allocated passives), says how many charges each use finds, and asks PoB for the
 damage at each number. --cycle is written as for mana_fight.py, and read from the saved plan (fights.py plan) when left out.
 
+A gain for Fully Breaking Armour comes once for each break. The boss's Armour then stays broken for 15 s (keyword/armour-break) unless a skill
+of the cycle or a standing totem uses it up (Leap Slam); Sundered Armour (Sunder) keeps it broken and renews it.
 A line that waits for a Freeze, Shock or other ailment counts as often as the build's hits put it on the juiced boss (tools/ailments.py).
 One that waits for something else the cycle doesn't show (a kill) counts as nothing unless --count names it. Every
 line about charges that isn't counted is listed, and so is every assumption. A boss gives no flask charges for kills.
@@ -31,8 +35,12 @@ import mechanic  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
 KINDS = ("Frenzy", "Power", "Endurance")
+GEMS = Path(__file__).resolve().parent.parent / "data" / "skill-gems-1_0" / "gems"
 WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "eight": 8, "ten": 10}
 N = r"(a|an|one|\d+)"
+BROKEN_FOR = 15.0     # seconds a monster's Armour stays Fully Broken (keyword/armour-break); Sundered Armour lasts as long and renews it
+BOSS_POWER = 20       # Monster Power of every Unique monster (keyword/monster-power)
+ON_BREAK = r"([\d.]+)% Surpassing Chance to gain an? {} Charge per Power of enemies Fully Armour Broken"
 
 
 def number(word: str) -> float:
@@ -63,7 +71,38 @@ def lines_of(pob: Pob) -> tuple[list[dict], dict]:
         # a chance that needs a Frenzy Charge to be gained never comes up when Power Charges are gained in its place
         if swaps and re.search(r"\b(grants?|gain)\b", r["line"], re.I) and not re.search(r"instead of|chance when you gain", r["line"]):
             r["line"] = re.sub(r"\b(Frenzy|Power|Endurance)(?= Charge)", lambda m: swaps.get(m[1], m[1]), r["line"])
-    return out, {"types": types, "maximum": text["maximum"], "swaps": swaps}
+    needs = {x["name"]: {m[2]: int(number(m[1]))} for g in text["groups"] for x in g["gems"]
+             if not x["support"] and (m := re.match(rf"Consumes? {N} (Frenzy|Power|Endurance) Charges? to ", x.get("description") or "", re.I))}
+    return out, {"types": types, "maximum": text["maximum"], "swaps": swaps, "needs": needs}
+
+
+def added(given: list[str], rows: list[dict]) -> list[dict]:
+    """The lines of supports PoB doesn't have, from "<skill>=<support>" and data/skill-gems-1_0/gems."""
+    out = []
+    for x in given:
+        skill, _, name = (p.strip() for p in x.partition("="))
+        like = next((r for r in rows if r["gem"] and not r["support"] and r["from"].lower() == skill.lower()), None)
+        page = GEMS / (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") + ".md")
+        if not like or not name or not page.is_file():
+            raise ValueError(f"--with {x!r}: write \"<skill of this loadout>=<support>\"; " + (f"there is no gem page {page.name}" if like else f"this loadout has no skill {skill!r}"))
+        lines = page.read_text(encoding="utf-8").partition("\n## Level")[2].partition("\n## ")[0].splitlines()
+        out += [{**like, "from": name, "support": True, "line": s[2:]} for s in lines if s.startswith("- ")]
+    return out
+
+
+def armour(rows: list[dict], cycle: list[str], seconds: float) -> dict:
+    """What happens to a boss's Fully Broken Armour in this cycle: the skills that use it up or sunder it, also those a totem uses."""
+    uses, sunders = set(), set()
+    for r in rows:
+        if r["gem"] and not re.search(r"Combo|Shards|\bmay\b", r["line"]):
+            uses |= {r["skill"]} if re.search(r"Consumes Fully Broken Armour", r["line"], re.I) else set()
+            sunders |= {r["skill"]} if re.search(r"Inflicts Sundered Armour", r["line"], re.I) else set()
+    totems = {}
+    for r in rows:
+        if r["gem"] and r["skill"] in cycle and len(r["inside"]) > 1 and (m := re.search(r"Totem duration is ([\d.]+) seconds", r["line"])):
+            slams = set(r["inside"]) - {r["skill"]}
+            totems[r["skill"]] = {"lasts": float(m[1]), "uses": bool(slams & uses), "sunders": bool(slams & sunders), "slams": sorted(slams & (uses | sunders))}
+    return {"uses": sorted(uses & set(cycle)), "sunders": sorted(sunders & set(cycle)), "totems": totems, "lasts": BROKEN_FOR}
 
 
 def set_of(skill: str, types: dict, gems: dict) -> int:
@@ -97,7 +136,7 @@ def read_charges(rows: list[dict], kind: str, cycle: list[str], count: list[str]
     """The lines about one kind of charge, sorted: per_use and timed gains, extra chances, spenders, drains, waiting, uncounted."""
     k = rf"(?:{kind} )?Charges?"
     own = mechanic.pattern(f"{kind} Charge")
-    out = {"per_use": [], "timed": [], "extra": [], "spend": [], "drain": [], "waiting": [], "uncounted": [], "longer": 0.0}
+    out = {"per_use": [], "timed": [], "extra": [], "spend": [], "drain": [], "waiting": [], "uncounted": [], "longer": 0.0, "on_break": [], "needs": {}}
     chosen = {c.lower() for c in count}
     for r in rows:
         s, skill = r["line"], r.get("skill", "")
@@ -107,6 +146,13 @@ def read_charges(rows: list[dict], kind: str, cycle: list[str], count: list[str]
             if m := re.search(r"(\d+)% chance to grant an additional (random )?Charge", s):
                 out["extra"].append({**r, "chance": float(m[1]) / 100 / (3 if m[2] else 1), "only": skill, "random": bool(m[2])})
                 continue
+        if m := re.search(ON_BREAK.format(kind), s, re.I):
+            gain = {**r, "n": float(m[1]) / 100 * BOSS_POWER, "every": None}
+            if skill in cycle:
+                out["on_break"].append({**gain, "why": f"one hit of {skill} breaks all of the boss's Armour, and a boss has {BOSS_POWER} Power"})
+            else:
+                out["waiting"].append({**gain, "why": f"{skill or r['from']} isn't in the cycle"})
+            continue
         if not own.search(s) and not re.search(r"one of each Charge|\b(a|an additional) Charge\b", s, re.I):
             continue
         if m := re.search(rf"(\d+)% increased {kind} Charge Duration", s, re.I):
@@ -161,6 +207,13 @@ def play(found: dict, steps: list[dict], most: int, every_charge: bool) -> dict:
     return fight_play.play_charges(found, steps, most, every_charge, lasting(found), int(fight_rows.setting("charge_rounds")))
 
 
+def begins(found: dict, steps: list[dict], most: int, fights: int = 200) -> dict[str, float]:
+    """{skill that needs charges: share of fights in which it is used within 5 s, starting from no charges}."""
+    rounds = int(5 / sum(s["seconds"] for s in steps)) + 1
+    played = [fight_play.play_charges(found, steps, most, False, lasting(found), rounds, 0, seed)["first"] for seed in range(fights)]
+    return {s: sum(p.get(s, 99) <= 5 for p in played) / fights for s in found["needs"] if s in found["spend"]}
+
+
 def damage(pob: Pob, kind: str, shares: dict[int, float]) -> tuple[float, dict[int, float]]:
     """PoB's Full DPS while the skill is used nonstop, averaged over how many charges its uses find."""
     at = {n: pob.with_settings({f"use{kind}Charges": True, f"override{kind}Charges": n} if n else {f"use{kind}Charges": False})["dps"] for n in shares}
@@ -209,11 +262,13 @@ def landed(found: dict, enemy: dict) -> None:
             found["timed"].append({**x, "every": max(x["every"], 1 / per_s), "why": f"its hits put {m[1].strip()} on the boss every {1 / per_s:.1f} s (tools/ailments.py)"})
 
 
-def budget(pob: Pob, info: dict, cycle: str, count: list[str], enemy: dict | None = None) -> dict:
+def budget(pob: Pob, info: dict, cycle: str, count: list[str], enemy: dict | None = None, more: list[str] = ()) -> dict:
     """Everything the page prints, for the loadout PoB is on. Raises ValueError when the cycle can't be read.
-    enemy: how often each ailment lands on the boss (ailments.measure), so lines that wait for one count."""
+    enemy: how often each ailment lands on the boss (ailments.measure), so lines that wait for one count.
+    more: supports PoB doesn't have, as "<skill>=<support>"."""
     main = info["context"]["main_skill"]
     rows, facts = lines_of(pob)
+    rows += added(more, rows)
     gems = build_view.gem_catalogue()
     casts = pob.costs()
     steps = fight_play.unrolled(mana_fight.read_cycle(cycle, casts, main, 0.0), fight_rows.setting("longest"))
@@ -234,13 +289,16 @@ def budget(pob: Pob, info: dict, cycle: str, count: list[str], enemy: dict | Non
            "flasks": flasks(rows, steps, traits, chalices)}
     for kind in KINDS:
         found = read_charges(rows, kind, names, count, traits)
+        found["needs"] = {s: n[kind] for s, n in facts["needs"].items() if kind in n}
+        if found["on_break"]:
+            found["armour"] = armour(rows, names, seconds)
         if enemy:
             landed(found, enemy)
         most = int(facts["maximum"][kind] or 0)
-        if not (found["per_use"] or found["timed"] or found["spend"] or found["waiting"]):
+        if not (found["per_use"] or found["on_break"] or found["timed"] or found["spend"] or found["waiting"]):
             continue
         low, high = (play(found, steps, most, each) for each in (False, True))
-        e = {"most": most, "found": found, "low": low, "high": high, "dps": None}
+        e = {"most": most, "found": found, "low": low, "high": high, "dps": None, "begins": begins(found, steps, most)}
         if main in found["spend"]:
             e["full_dps"] = info["base"]["dps"]
             e["dps"], e["at"] = damage(pob, kind, {n: 1 / (most + 1) for n in range(most + 1)})
@@ -287,8 +345,8 @@ def report(b: dict) -> tuple[str, bool]:
     for kind, e in b["charges"].items():
         f, low, high = e["found"], e["low"], e["high"]
         out += ["", f"## {kind} Charges, {e['most']} at most, a second"]
-        for x in f["per_use"] + f["timed"]:
-            when = "each use" if x in f["per_use"] else f"every {x['every']:g} s"
+        for x in f["per_use"] + f["on_break"] + f["timed"]:
+            when = "each use" if x in f["per_use"] else "each time it breaks the boss's Armour" if x in f["on_break"] else f"every {x['every']:g} s"
             out.append(f"  + {span(low['gained'].get(x['from'], 0), high['gained'].get(x['from'], 0))}  {x['from']}: {x['n']:g} {when}, extra charges included")
             assumed.append(f"{x['from']}: {x['why']}")
             if x["from"] in b["both_hands"]:
@@ -297,25 +355,36 @@ def report(b: dict) -> tuple[str, bool]:
             which = f"with weapon set {x['set']}" if x["set"] else f"for {x['only']}" if x["only"] else "always"
             out.append(f"      extra: {x['chance']:.0%} from {x['from']}, {which}" + (" (a third of its random charges)" if x["random"] else ""))
         for skill, r in low["at_use"].items():
-            out.append(f"  - {span(low['spent'], high['spent'])}  {skill}, all it finds")
+            need = f["needs"].get(skill)
+            out.append(f"  - {span(low['spent'], high['spent'])}  {skill}, " + (f"{need} a use; with fewer it can't be used" if need else "all it finds"))
             mean = [sum(n * p for n, p in x["at_use"][skill].items()) for x in (low, high)]
-            full = [x["at_use"][skill].get(e["most"], 0) for x in (low, high)]
-            out.append(f"      finds {span(*mean, '{:.1f}')} on average, and all {e['most']} on {span(*full, '{:.0%}')} of its uses")
+            full = [sum(p for n, p in x["at_use"][skill].items() if n >= (need or e["most"])) for x in (low, high)]
+            out.append(f"      finds {span(*mean, '{:.1f}')} on average, and all {need or e['most']} on {span(*full, '{:.0%}')} of its uses")
             fine &= full[0] > 0.99
-            assumed.append(f"{skill} spends all {kind} Charges on each use")
+            if need:
+                out.append(f"      from no charges it is used within 5 s in {e['begins'][skill]:.0%} of fights" + (": in the others nothing uses up the first broken Armour, so press a skill that does" if f["on_break"] and e["begins"][skill] < 0.95 else ""))
+            if not need:
+                assumed.append(f"{skill} spends all {kind} Charges on each use")
+        if a := f.get("armour"):
+            by = a["uses"] + [f"the totems' {' and '.join(t['slams'])}" for t in a["totems"].values() if t["uses"]]
+            assumed.append(f"broken Armour is used up by {', '.join(by)}, so it can be broken again" if by else f"nothing here uses up the broken Armour, so it can't be broken again for {a['lasts']:g} s")
+            if any(t["uses"] for t in a["totems"].values()):
+                assumed.append("a standing totem hits between any two of your uses")
+            if renewed := a["sunders"] + [s for t in a["totems"].values() if t["sunders"] for s in t["slams"]]:
+                assumed.append(f"{', '.join(dict.fromkeys(renewed))} leaves Sundered Armour, which can't be broken further, and renews it (C-0097)")
         for x in f["drain"]:
             out.append(f"  - {span(low['drained'], high['drained'])}  {x['from']}, one every {x['every']:g} s")
         if max(low["wasted"], high["wasted"]) > 0.005:
             out.append(f"  - {span(low['wasted'], high['wasted'])}  lost, already at the maximum")
         if max(low["ran_out"], high["ran_out"]) > 0.005:
             out.append(f"  - {span(low['ran_out'], high['ran_out'])}  ran out after {lasting(f):g} s")
-        if not f["per_use"] and not f["timed"]:
+        if not f["per_use"] and not f["timed"] and not f["on_break"]:
             out.append("  + 0  nothing that this cycle sets off")
         if e["dps"]:
             out.append(f"  PoB with full charges on every use, nonstop: {e['full_dps'] / 1e6:.2f}M. With this cycle: {span(*(d / 1e6 for d in e['dps']))}M")
             out.append("  PoB by charges found: " + ", ".join(f"{n} = {d / 1e6:.2f}M" for n, d in e["at"].items()))
             assumed.append(f"only {b['main']} deals damage, for its share of the round ({b['main_share']:.0%})")
-        if f["extra"] and (f["per_use"] or f["timed"]):
+        if f["extra"] and (f["per_use"] or f["timed"] or f["on_break"]):
             assumed.append("chances for an extra charge add up. The lower number rolls them once for each gain, the higher once for each charge: no text says which")
         for x in f["waiting"]:
             out.append(f"  not counted: {x['from']}, {x['n']:g}" + (f" at most every {x['every']:g} s" if x["every"] else "") + f" ({x['why']})")
@@ -365,6 +434,7 @@ def main() -> int:
     ap.add_argument("--loadout")
     ap.add_argument("--cycle", help="what you press, over and over, as for mana_fight.py")
     ap.add_argument("--count", action="append", default=[], metavar="NAME", help="count this source although it waits for a condition")
+    ap.add_argument("--with", action="append", default=[], dest="more", metavar='"SKILL=SUPPORT"', help="a support PoB doesn't have, read from the toolkit's gem page")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     try:
@@ -375,7 +445,7 @@ def main() -> int:
                     ap.error(f"no loadout '{a.loadout}'; it has {', '.join(pob.loadouts()) or 'none'}")
                 info = pob.loadout(a.loadout)
             told = a.cycle or fight_rows.plan_of(a.build, a.loadout).get("cycle")
-            b = budget(pob, info, told or info["context"]["main_skill"], a.count, ailments.on_boss(pob, info)["enemy"])
+            b = budget(pob, info, told or info["context"]["main_skill"], a.count, ailments.on_boss(pob, info)["enemy"], a.more)
     except (PobError, ValueError, OSError) as e:
         print(f"could not work out the charges of {a.build.name}: {e}", file=sys.stderr)
         return 2

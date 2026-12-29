@@ -42,6 +42,31 @@ class Charges(unittest.TestCase):
         self.assertAlmostEqual(r["gained"]["Engage"], 2 / 1.5, places=3)
         self.assertAlmostEqual(r["spent"], 2 / 1.5, places=3)
 
+    def test_a_gain_for_breaking_armour_comes_once_a_break(self):
+        """T-charge-budget-endurance-charges-gained-when-a-stri, by hand: Break Endurance gives 10% x 20 Power = 2 a break."""
+        hit = {"skill": "Breaker", "seconds": 1.0, "set": 1}
+        slam, totem = {**hit, "skill": "Slam"}, {**hit, "skill": "Totem"}
+        rows = [gem("Break Endurance", "10% Surpassing Chance to gain an Endurance Charge per Power of enemies Fully Armour Broken by Supported Skills", "Breaker", support=True)]
+        uses = [gem("Slam", "Consumes Fully Broken Armour on enemies to cause 500% more Stun buildup", inside=["Slam", "Totem"])]
+        sunder = [gem("Slam", "Inflicts Sundered Armour on hitting Fully Armour Broken targets", inside=["Slam", "Totem"])]
+        stands = [gem("Totem", "Totem duration is 8 seconds", inside=["Slam", "Totem"])]
+
+        def gained(steps, rows):
+            names = [s["skill"] for s in steps]
+            found = cb.read_charges(rows, "Endurance", names, [], {"Breaker": [], "Slam": [], "Totem": ["SkillConsumesEnduranceChargesOnUse"]})
+            found["armour"], found["needs"] = cb.armour(rows, names, 1), {"Totem": 3}
+            r = cb.play(found, steps, 3, False)
+            self.first = r["first"].get("Totem")
+            return r["gained"].get("Break Endurance", 0), r["at_use"].get("Totem")
+        self.assertAlmostEqual(gained([hit], rows)[0], 2 / 15, places=2)                       # once in 15 s
+        self.assertAlmostEqual(gained([hit, slam], rows + uses)[0], 2 / 2, places=2)           # a slam between any two breaks
+        self.assertAlmostEqual(gained([hit, slam], rows + sunder)[0], 0, places=2)             # renewed for ever
+        rate, found = gained([hit] * 4 + [totem], rows + uses + stands)                        # one totem at a time, up 8 s: every hit after it pays
+        self.assertAlmostEqual(rate, 8 / 5, places=2)
+        self.assertEqual(found, {3: 1.0})
+        self.assertEqual(self.first, 19)   # nothing uses up the first break, so the second comes after 15 s and the next totem slot is at 19
+        self.assertLess(gained([hit] * 4 + [totem], rows + sunder + stands)[0], 0.2)
+
     def test_the_maximum_and_what_is_lost(self):
         _, r = played([ENGAGE], [STEPS[0]] * 4 + [STEPS[1]])
         self.assertEqual(r["at_use"]["Volley"], {6: 1.0})

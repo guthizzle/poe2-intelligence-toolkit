@@ -693,7 +693,11 @@ def play_round(presses: dict[str, dict], damage, mana: float, gain: float, fill=
 
 
 def play_charges(found: dict, steps: list[dict], most: int, every_charge: bool, lasts: float, rounds: int, warm_up: int = 50, seed: int = 1) -> dict:
-    """The cycle, round after round. every_charge: an extra chance is rolled for each charge gained, not once for each gain."""
+    """The cycle, round after round. every_charge: an extra chance is rolled for each charge gained, not once for each gain.
+    found["on_break"]: gains of a skill when its hit breaks the enemy's Armour; found["armour"]: what uses that up or renews it (charge_budget.armour)."""
+    armour, needs = found.get("armour") or {"uses": (), "sunders": (), "totems": {}, "lasts": 0.0}, found.get("needs") or {}
+    first: dict[str, float] = {}   # when a skill that needs charges could first be used, from none
+    broken_until, up_until = 0.0, dict.fromkeys(armour["totems"], 0.0)
     rng = random.Random(seed)
     held, t = 0.0, 0.0
     due = {id(x): x["every"] for x in found["timed"] + found["drain"]}
@@ -720,10 +724,17 @@ def play_charges(found: dict, steps: list[dict], most: int, every_charge: bool, 
             for uses in at_use.values():
                 uses.clear()
         for step in steps:
+            usable = held >= needs.get(step["skill"], 0)
+            for name, totem in armour["totems"].items():
+                if up_until[name] > t and broken_until > t:
+                    broken_until = t + armour["lasts"] if totem["sunders"] else 0.0 if totem["uses"] else broken_until
             if step["skill"] in at_use:
                 uses = at_use[step["skill"]]
                 uses[int(held)] = uses.get(int(held), 0) + 1
-                spent, held = spent + held, 0.0
+                pays = held if step["skill"] not in needs else needs[step["skill"]] if usable else 0.0
+                spent, held = spent + pays, held - pays
+                if usable and step["skill"] in needs:
+                    first.setdefault(step["skill"], t)
             end = t + step["seconds"]
             for x in found["timed"]:
                 while due[id(x)] <= end:
@@ -736,9 +747,20 @@ def play_charges(found: dict, steps: list[dict], most: int, every_charge: bool, 
             t = end
             if held and t - last > lasts:
                 ran_out, held = ran_out + held, 0.0
+            if usable and step["skill"] in up_until:
+                up_until[step["skill"]] = t + armour["totems"][step["skill"]]["lasts"]
+            breaks = [x for x in found.get("on_break", ()) if x["skill"] == step["skill"]]
+            if breaks and t >= broken_until:
+                for x in breaks:
+                    gain(x["n"], x["from"], step["skill"], step["set"])
+                broken_until = t + armour["lasts"]
+            elif step["skill"] in armour["uses"]:
+                broken_until = 0.0
+            elif step["skill"] in armour["sunders"] and broken_until > t:
+                broken_until = t + armour["lasts"]
             for x in found["per_use"]:
                 if x["skill"] == step["skill"]:
                     gain(x["n"], x["from"], step["skill"], step["set"])
     secs = t - start
-    return {"gained": {s: n / secs for s, n in got.items()}, "wasted": wasted / secs, "spent": spent / secs, "drained": drained / secs, "ran_out": ran_out / secs,
+    return {"first": first, "gained": {s: n / secs for s, n in got.items()}, "wasted": wasted / secs, "spent": spent / secs, "drained": drained / secs, "ran_out": ran_out / secs,
             "at_use": {s: {n: c / sum(u.values()) for n, c in sorted(u.items())} for s, u in at_use.items()}}
