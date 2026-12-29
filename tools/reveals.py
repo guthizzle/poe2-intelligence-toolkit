@@ -4,245 +4,53 @@
   python tools/reveals.py show [--days 30]    the recorded reveals
   python tools/reveals.py odds                how often an option is a bone-only line, and how often each of those came, beside what is assumed
   python tools/reveals.py read <picture>      Windows: what is read from one screenshot of the whole game (to check the reader)
-  python tools/reveals.py watch               Windows: watch now, in this window (tools/browsed.py does it by itself while Firefox is open)
 
-Nothing to press. Once a second, and only while the game is the window in front, it looks at the strip of the screen where "The Well of
-Souls" stands above its window. When that is there it reads the three options (and the item, if its tooltip is open) with the text reader
-built into Windows. It looks at the picture on the screen and at nothing else: never the game's memory, files or traffic, and it presses
-nothing (decision 0011). Saved in reveals/<month>.tsv in the private folder and in the table `bone_reveal` of tools/records.py, with a small
-picture of each reading beside it on that computer. One row is one set of options: a reroll (Omen of Abyssal Echoes) is another row, the
-same set seen again is none. Rolls are read as text and matched to modifiers only when asked, so a better match needs no new reading.
-Needs the game at 16:9 in a window or borderless. Stdlib only.
+Nothing to press or type: tools/browsed.py runs it while Firefox is open. Once a second, while the game is in front, it looks for "The Well of
+Souls" on the screen and then reads the three options, and the item if its tooltip is open (tools/screen_reader.py). Rows go in the table
+`bone_reveal` of tools/records.py. One row is one set of options: a reroll (Omen of Abyssal Echoes) is another row, the same set seen again
+is none. The text is matched to modifiers only when asked, so a better match needs no new reading. Stdlib only.
 """
 from __future__ import annotations
 
 import argparse
-import contextlib
-import csv
 import json
 import math
 import re
-import struct
-import subprocess
 import sys
-import threading
-import time
-import zlib
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
 
-import paths
+import map_times
+import records
+import screen_reader
+from screen_reader import Look, Sign, lines_of, plain
 
 ROOT = Path(__file__).resolve().parent.parent
 MODS = ROOT / "data/item-mods/mods.jsonl"
-GAME = "Path of Exile 2"
-COLUMNS = ("id", "at", "option_1", "option_2", "option_3", "item", "reads", "sure", "game_version")
 
 # Places on a screen 1080 high and 1920 wide, measured on frames of the window in patches 0.3 and 1.0: x, y, width, height. The window stood
 # about 100 points higher in 1.0, so the title is looked for in a tall strip, and everything else is counted from where it was found.
-STRIP = (500, 140, 192, 280)
-SHRUNK = (48, 70)                     # the strip, four points to one
-SIGN_ROWS = 9
 LOOK = (370, -60, 1130, 620)          # the window and, right of it, the item's tooltip; the second number is counted from the title
 OPTIONS = (370, 291, 520, 243)        # three options of equal height; counted from the title
 TIP = (900, -60)                      # the tooltip starts right of here
 ALIKE = 0.8                           # the same title compares at 0.99, everything else seen so far under 0.6
-# The brightness of the title at that size, two hexadecimal digits a point. A shape to compare with, not a picture.
-SIGN = bytes.fromhex(
+# The title, "The Well of Souls": two hexadecimal digits a point. A shape to compare with, not a picture.
+SIGN = Sign((500, 140, 192, 280), bytes.fromhex(
     "0c120b0f22443631295f7a4b3f605e591b2d513b0a2d483b1f4c552544355040474138221958442146572f194f4e2c3a192b3a2c494b5882566d72584f75463e39273e54361a3b59"
     "5654615d624c4a143a252b34413f3e5955535568625c535e1a422f2e3b39644e6568805b705e7e7b7759636a4b8360636066615f6164656451657c7e7e7a6d7b697174786678545a"
     "0f0c23374739676650a25970b3cca0adafb4c6babac3b0abc5c3b6c9d2cec7c0d0d0c9cbc1bfb7adbac7cdb6b5a4b4b623362c35252b4451a6a6bacedce3ac7dc3a3d4b497c8e281"
     "92c29fa1b3b9b3d9e0bcb0bba3b2d192c2aba5c6a8a196c6111e2a1d1a2c4076b3b6d9cbdbe2d488db80a89f7dc8ef95a680bc83b5ac94dee896e3968eb4d6926ee5db82978f92d7"
     "2628131b0e2c576499aac6ced3c0d075e692b69b96cce496cc7ce193a69a89b6e4b0b2b09ad5bfb09ca4a9c48c989ca8253137160e21574d4e87aacac3c4a9ddd3cbbe9fd9d4d0d2"
-    "c6d1c4c4c7d3d4dcdfd7d8d5ccc8d1d8dad6d8c9cbd0cfb610101c13302632503180836e5895c29d986e96bfa0c38da19fb2a3c0c9cfd0d7c4c3d1cdcccbcfccc1d2c9cbc9c2b1b5")
+    "c6d1c4c4c7d3d4dcdfd7d8d5ccc8d1d8dad6d8c9cbd0cfb610101c13302632503180836e5895c29d986e96bfa0c38da19fb2a3c0c9cfd0d7c4c3d1cdcccbcfccc1d2c9cbc9c2b1b5"))
 IDLE, BUSY = 1.0, 0.35                # seconds between looks: without the window, and with it
 
 
-# ---------------------------------------------------------------- the picture on the screen (Windows)
-def alike(a: bytes, b: bytes) -> float:
-    """How alike two strips are, whatever their brightness: 1 is the same shape."""
-    ma, mb = sum(a) / len(a), sum(b) / len(b)
-    top = sum((x - ma) * (y - mb) for x, y in zip(a, b, strict=True))
-    under = math.sqrt(sum((x - ma) ** 2 for x in a) * sum((y - mb) ** 2 for y in b))
-    return top / under if under else 0.0
-
-
-def grey(bgra: bytes) -> bytes:
-    return bytes((3 * r + 6 * g + b) // 10 for b, g, r in zip(bgra[::4], bgra[1::4], bgra[2::4], strict=True))
-
-
-def title(strip: bytes) -> tuple[float, int]:
-    """How sure it is that the title stands in the strip, and at which height of a 1080 screen."""
-    wide = SHRUNK[0]
-    best = max((alike(strip[y * wide:(y + SIGN_ROWS) * wide], SIGN), y) for y in range(SHRUNK[1] - SIGN_ROWS + 1))
-    return best[0], STRIP[1] + 4 * best[1]
-
-
-def bmp(bgra: bytes, w: int, h: int) -> bytes:
-    """A picture file from rows of blue, green, red, unused, the top row first."""
-    return b"BM" + struct.pack("<IHHI", 54 + len(bgra), 0, 0, 54) + struct.pack("<IiiHHIIiiII", 40, w, -h, 1, 32, 0, len(bgra), 0, 0, 0, 0) + bgra
-
-
-def png(bgra: bytes, w: int, h: int) -> bytes:
-    """The same as a small grey PNG, to look at later."""
-    g = grey(bgra)
-    part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))  # noqa: E731
-    rows = b"".join(b"\0" + g[y * w:(y + 1) * w] for y in range(h))
-    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows, 9)) + part(b"IEND", b"")
-
-
-class Screen:
-    """The game's window as the screen shows it, asked of Windows the way a screenshot is."""
-
-    def __init__(self) -> None:
-        import ctypes
-        from ctypes import wintypes as w
-        self.c, self.w = ctypes, w
-        self.user, self.gdi = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
-        h, i = ctypes.c_void_p, ctypes.c_int
-        for lib, name, back, takes in (
-                (self.user, "GetForegroundWindow", h, ()), (self.user, "GetWindowTextW", i, (h, w.LPWSTR, i)), (self.user, "GetClientRect", i, (h, h)),
-                (self.user, "ClientToScreen", i, (h, h)), (self.user, "GetDC", h, (h,)), (self.user, "ReleaseDC", i, (h, h)),
-                (self.gdi, "CreateCompatibleDC", h, (h,)), (self.gdi, "CreateCompatibleBitmap", h, (h, i, i)), (self.gdi, "SelectObject", h, (h, h)),
-                (self.gdi, "SetStretchBltMode", i, (h, i)), (self.gdi, "StretchBlt", i, (h, i, i, i, i, h, i, i, i, i, w.DWORD)),
-                (self.gdi, "GetDIBits", i, (h, h, w.UINT, w.UINT, h, h, w.UINT)), (self.gdi, "DeleteObject", i, (h,)), (self.gdi, "DeleteDC", i, (h,))):
-            f = getattr(lib, name)
-            f.restype, f.argtypes = back, takes
-        with contextlib.suppress(AttributeError):   # real pixels, also when Windows enlarges everything
-            self.user.SetThreadDpiAwarenessContext.argtypes = (h,)
-            self.user.SetThreadDpiAwarenessContext.restype = h
-            self.user.SetThreadDpiAwarenessContext(h(-4))
-
-    def game(self) -> tuple[int, int, int, int] | None:
-        """Where the game's picture is, when it is the window in front."""
-        front = self.user.GetForegroundWindow()
-        name = self.c.create_unicode_buffer(64)
-        if not front or not self.user.GetWindowTextW(front, name, 64) or name.value != GAME:
-            return None
-        size, corner = self.w.RECT(), self.w.POINT()
-        if not self.user.GetClientRect(front, self.c.byref(size)) or not self.user.ClientToScreen(front, self.c.byref(corner)) or size.bottom < 600:
-            return None
-        return corner.x, corner.y, size.right, size.bottom
-
-    def grab(self, place: tuple[int, int, int, int], out: tuple[int, int] | None = None) -> tuple[bytes, int, int]:
-        """A piece of the screen as blue, green, red, unused; shrunk to `out` when given."""
-        x, y, w, h = place
-        ow, oh = out or (w, h)
-        screen = self.user.GetDC(None)
-        mem = self.gdi.CreateCompatibleDC(screen)
-        bit = self.gdi.CreateCompatibleBitmap(screen, ow, oh)
-        old = self.gdi.SelectObject(mem, bit)
-        try:
-            self.gdi.SetStretchBltMode(mem, 4)      # averages the points it leaves out
-            if not self.gdi.StretchBlt(mem, 0, 0, ow, oh, screen, x, y, w, h, 0x00CC0020):
-                raise OSError("Windows gave no picture")
-            self.gdi.SelectObject(mem, old)
-            head = self.c.create_string_buffer(struct.pack("<IiiHHIIiiII", 40, ow, -oh, 1, 32, 0, 0, 0, 0, 0, 0) + bytes(12))
-            data = self.c.create_string_buffer(ow * oh * 4)
-            if self.gdi.GetDIBits(mem, bit, 0, oh, data, head, 0) != oh:
-                raise OSError("Windows gave no picture")
-            return data.raw, ow, oh
-        finally:
-            self.gdi.SelectObject(mem, old)
-            self.gdi.DeleteObject(bit)
-            self.gdi.DeleteDC(mem)
-            self.user.ReleaseDC(None, screen)
-
-
-def on_screen(place: tuple[int, int, int, int], game: tuple[int, int, int, int], top: int = 0) -> tuple[int, int, int, int]:
-    """A place of a 1920 by 1080 screen on this one; `top` is where the title stands, for places counted from it."""
-    gx, gy, _, gh = game
-    x, y, w, h = (round(v * gh / 1080) for v in (place[0], place[1] + top, *place[2:]))
-    return gx + x, gy + y, w, h
-
-
-READER = r"""
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-[Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-[void][Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
-[void][Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType = WindowsRuntime]
-[void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
-[void][Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
-$wait = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
-function Get-Now($job, $type) { $t = $wait.MakeGenericMethod($type).Invoke($null, @($job)); [void]$t.Wait(-1); $t.Result }
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language 'en-US'))
-if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
-if (-not $engine) { [Console]::Out.WriteLine('{"error":"Windows has no text reader for English"}'); exit 1 }
-[Console]::Out.WriteLine('{"ready":1}')
-while ($path = [Console]::In.ReadLine()) {
-  try {
-    $file = Get-Now ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
-    $stream = Get-Now ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-    $decoder = Get-Now ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-    $t = New-Object Windows.Graphics.Imaging.BitmapTransform
-    $zoom = [Math]::Min(2, [Windows.Media.Ocr.OcrEngine]::MaxImageDimension / [Math]::Max($decoder.PixelWidth, $decoder.PixelHeight))
-    $t.ScaledWidth = [uint32]($decoder.PixelWidth * $zoom); $t.ScaledHeight = [uint32]($decoder.PixelHeight * $zoom)
-    $t.InterpolationMode = [Windows.Graphics.Imaging.BitmapInterpolationMode]::Fant
-    $map = Get-Now ($decoder.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied, $t, [Windows.Graphics.Imaging.ExifOrientationMode]::IgnoreExifOrientation, [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
-    $stream.Dispose()
-    $seen = Get-Now ($engine.RecognizeAsync($map)) ([Windows.Media.Ocr.OcrResult])
-    $lines = @(foreach ($l in $seen.Lines) { foreach ($w in $l.Words) { $r = $w.BoundingRect
-      ,@($w.Text, [Math]::Round(($r.X + $r.Width / 2) / $zoom, 1), [Math]::Round(($r.Y + $r.Height / 2) / $zoom, 1), [Math]::Round($r.Height / $zoom, 1), [Math]::Round($r.X / $zoom, 1)) } })
-    [Console]::Out.WriteLine((ConvertTo-Json -Compress -Depth 4 @{ words = $lines }))
-  } catch { [Console]::Out.WriteLine((ConvertTo-Json -Compress @{ error = "$($_.Exception.Message)" })) }
-}
-"""
-
-
-class Reader:
-    """The text reader of Windows, in one hidden PowerShell that stays open while the window is."""
-
-    def __init__(self) -> None:
-        script = paths.private("reveals", "reader.ps1")
-        script.parent.mkdir(parents=True, exist_ok=True)
-        script.write_text(READER, encoding="utf-8-sig", newline="\r\n")
-        self.at = script.with_name("now.bmp")
-        self.faults = (script.parent / "reader.log").open("w+", encoding="utf-8", errors="replace")
-        self.run = subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script)], stdin=subprocess.PIPE,
-                                    stdout=subprocess.PIPE, stderr=self.faults, text=True, encoding="utf-8", creationflags=0x08000000)
-        self.answer()
-
-    def answer(self) -> dict:
-        line = self.run.stdout.readline()
-        if not line:
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                self.run.wait(5)
-            self.faults.seek(0)
-        got = json.loads(line) if line else {"error": f"the text reader stopped: {' '.join(self.faults.read().split())[:300]}"}
-        if "error" in got:
-            raise OSError(got["error"])
-        return got
-
-    def words(self, picture: Path) -> list[list]:
-        self.run.stdin.write(f"{picture}\n")
-        self.run.stdin.flush()
-        words = self.answer().get("words") or []
-        return words if words and isinstance(words[0], list) else [words] if words else []
-
-    def close(self) -> None:
-        with contextlib.suppress(OSError):
-            self.run.stdin.close()
-        try:
-            self.run.wait(5)
-        except subprocess.TimeoutExpired:
-            self.run.kill()
-        self.faults.close()
-
-
 # ---------------------------------------------------------------- from words to options
-def lines_of(words: list[list]) -> list[str]:
-    """Words [text, x middle, y middle, height, x left] as lines of text, top to bottom."""
-    out: list[list] = []
-    for word in sorted(words, key=lambda w: w[2]):
-        if out and abs(word[2] - sum(w[2] for w in out[-1]) / len(out[-1])) < 9:
-            out[-1].append(word)
-        else:
-            out.append([word])
-    return [" ".join(str(w[0]) for w in sorted(line, key=lambda w: w[4])) for line in out]
+def under(place: tuple[int, int, int, int], top: int) -> tuple[int, int, int, int]:
+    """A place counted from the title, on the screen."""
+    return place[0], place[1] + top, place[2], place[3]
 
 
 def options_of(words: list[list]) -> tuple[list[str], str]:
@@ -256,13 +64,9 @@ def options_of(words: list[list]) -> tuple[list[str], str]:
     return [" / ".join(lines_of(r)) for r in rows], tip if "requires" in plain(tip) else ""   # anything else there is no tooltip
 
 
-def plain(text: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", text.lower())
-
-
 def same(a: list[str], b: list[str], least: float = 0.9) -> bool:
     """The same options, read twice. The numbers count too: they are what tells two rolls of one line apart."""
-    digits = lambda t: re.sub(r"\D", "", "".join(t))  # noqa: E731
+    digits = lambda t: re.sub(r"\D", "", "".join(t))
     return SequenceMatcher(None, plain("".join(a)), plain("".join(b))).ratio() >= least and SequenceMatcher(None, digits(a), digits(b)).ratio() >= 0.8
 
 
@@ -271,37 +75,23 @@ def full(options: list[str]) -> bool:
 
 
 # ---------------------------------------------------------------- what is saved
-def folder() -> Path:
-    return paths.private("reveals")
-
-
-def saved(where: Path | None = None) -> list[dict]:
-    out = []
-    for path in sorted((where or folder()).glob("20*.tsv")):
-        with path.open(encoding="utf-8", newline="") as fh:
-            out += csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE)
-    return out
+def saved() -> list[dict]:
+    return records.rows("reveals")
 
 
 class Book:
     """The rows. A set of options already among the last forty is the same window opened again: the game keeps its offer."""
 
     def __init__(self) -> None:
-        self.last = [[r["option_1"], r["option_2"], r["option_3"]] for r in saved()[-40:]]
+        self.last = [[r["option_1"], r["option_2"], r["option_3"]] for r in records.monthly("reveals")[-40:]]
 
-    def add(self, options: list[str], item: str, reads: int, picture: bytes | None = None, now: datetime | None = None, version: str = "") -> bool:
+    def add(self, options: list[str], item: str, reads: int, now: datetime | None = None, version: str = "") -> bool:
         if any(same(options, old) for old in self.last):
             return False
         now = now or datetime.now(timezone.utc)
-        row = [f"{now:%Y%m%dT%H%M%S%f}"[:18], f"{now:%Y-%m-%dT%H:%M:%SZ}", *options, item, str(reads), "yes" if reads > 1 else "no", version]
-        path = folder() / f"{now:%Y-%m}.tsv"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        new = not path.exists()
-        with path.open("a", encoding="utf-8", newline="") as fh:
-            fh.write("".join("\t".join(re.sub(r"\s+", " ", v) for v in r) + "\n" for r in ([list(COLUMNS)] if new else []) + [row]))
-        if picture:
-            (path.parent / "pictures").mkdir(exist_ok=True)
-            (path.parent / "pictures" / f"{row[0]}.png").write_bytes(picture)
+        records.add("reveals", {
+            "id": f"{now:%Y%m%dT%H%M%S%f}"[:18], "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", **{f"option_{n}": o for n, o in enumerate(options, 1)}, "item": item,
+            "reads": str(reads), "sure": "yes" if reads > 1 else "no", "game_version": version})
         self.last = [*self.last[-39:], options]
         return True
 
@@ -312,9 +102,9 @@ class Visit:
     def __init__(self, book: Book, version: str = "") -> None:
         self.book, self.version = book, version
         self.now: list[str] | None = None
-        self.reads, self.item, self.picture, self.done = 0, "", None, False
+        self.reads, self.item, self.done = 0, "", False
 
-    def take(self, options: list[str], item: str, picture: bytes | None = None) -> None:
+    def take(self, options: list[str], item: str) -> None:
         if len(item) > len(self.item):
             self.item = item
         if not full(options):
@@ -325,11 +115,11 @@ class Visit:
                 self.save()
             return
         self.end()
-        self.now, self.reads, self.picture, self.done = options, 1, picture, False
+        self.now, self.reads, self.done = options, 1, False
 
     def save(self) -> None:
         if self.now and not self.done:
-            self.book.add(self.now, self.item, self.reads, self.picture, version=self.version)
+            self.book.add(self.now, self.item, self.reads, version=self.version)
             self.done = True
 
     def end(self) -> None:
@@ -337,85 +127,27 @@ class Visit:
         self.now = None
 
 
-# ---------------------------------------------------------------- watching
-@contextlib.contextmanager
-def only_one():
-    """False when another program of this toolkit is watching already."""
-    import msvcrt
-    file = folder() / "watching.lock"
-    file.parent.mkdir(parents=True, exist_ok=True)
-    with file.open("a+b") as fh:
-        fh.seek(0)
-        try:
-            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            yield False
-            return
-        try:
-            yield True
-        finally:
-            fh.seek(0)
-            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+class Watcher:
+    """What tools/browsed.py runs in the background."""
+    name = "bone reveals"
 
+    def __init__(self) -> None:
+        self.book, self.visit, self.before = Book(), None, b""
 
-def version() -> str:
-    """The game's version, from the newest map the map timer saved."""
-    import map_times
-    return next((r["game_version"] for r in reversed(map_times.saved()) if r.get("game_version")), "")
-
-
-def watch(stop: threading.Event, say=lambda text: None) -> None:
-    screen, book, reader, visit, gone, before = Screen(), Book(), None, None, 0.0, b""
-    try:
-        while not stop.wait(BUSY if visit else IDLE):
-            game = screen.game()
-            sure, top = title(grey(screen.grab(on_screen(STRIP, game), SHRUNK)[0])) if game else (0.0, 0)
-            there = sure >= ALIKE
-            if not there:
-                if visit:
-                    visit.end()
-                    visit, gone, before = None, time.monotonic(), b""
-                if reader and time.monotonic() - gone > 60:
-                    reader.close()
-                    reader = None
-                continue
-            reader = reader or Reader()
-            visit = visit or Visit(book, version())
-            options_at = on_screen(OPTIONS, game, top)
-            look = grey(screen.grab(options_at, (40, 20))[0])
-            if before and visit.done and visit.item and alike(look, before) > 0.98:
-                continue    # read already, and nothing changed
-            before = look
-            data, w, h = screen.grab(on_screen(LOOK, game, top))
-            reader.at.write_bytes(bmp(data, w, h))
-            k = game[3] / 1080
-            words = [[t, *(v / k for v in rest)] for t, *rest in reader.words(reader.at)]
-            options, item = options_of(words)
-            had = visit.done
-            visit.take(options, item, png(*screen.grab(options_at)) if full(options) and not (visit.now and same(options, visit.now)) else None)
-            if visit.done and not had:
-                say(" | ".join(options))
-    finally:
-        if reader:
-            reader.close()
-
-
-def keep_watching(stop: threading.Event, say=lambda text: None) -> None:
-    """For a program that runs in the background: starts again after a fault, and waits while another one watches."""
-    if sys.platform != "win32":
-        return
-    said = ""
-    while not stop.is_set():
-        try:
-            with only_one() as mine:
-                if mine:
-                    watch(stop)
-        except Exception as e:  # noqa: BLE001  the listings go on, whatever happens here
-            now = f"reveals not read: {type(e).__name__}: {e}"
-            if now != said:
-                say(now)
-            said = now
-        stop.wait(60)
+    def step(self, look: Look | None) -> float:
+        sure, top = SIGN.find(look) if look else (0.0, 0)
+        if sure < ALIKE:
+            if self.visit:
+                self.visit.end()
+            self.visit, self.before = None, b""
+            return IDLE
+        self.visit = self.visit or Visit(self.book, map_times.game_version())
+        now = look.grey(under(OPTIONS, top), (40, 20))
+        if self.before and self.visit.done and self.visit.item and screen_reader.alike(now, self.before) > 0.98:
+            return BUSY    # read already, and nothing changed
+        self.before = now
+        self.visit.take(*options_of(look.words(under(LOOK, top))))
+        return BUSY
 
 
 # ---------------------------------------------------------------- which modifier it is
@@ -536,7 +268,7 @@ def cmd_read(a) -> None:
     """A screenshot, or a piece of one with its left top corner at --corner: what the watcher would have made of it."""
     if sys.platform != "win32":
         sys.exit("The text reader is part of Windows.")
-    reader = Reader()
+    reader = screen_reader.Reader()
     try:
         for picture in a.picture:
             k, (cx, cy) = a.height / 1080, a.corner
@@ -546,17 +278,6 @@ def cmd_read(a) -> None:
             print(json.dumps({"picture": Path(picture).name, "title_at": top, "options": options, "item": item}, ensure_ascii=False))
     finally:
         reader.close()
-
-
-def cmd_watch(a) -> None:
-    if sys.platform != "win32":
-        sys.exit("This watches a game on Windows.")
-    with only_one() as mine:
-        if not mine:
-            sys.exit("Another program of this toolkit is watching already.")
-        print("Watching. Ctrl+C stops it.")
-        with contextlib.suppress(KeyboardInterrupt):
-            watch(threading.Event(), print)
 
 
 def main() -> None:
@@ -570,9 +291,8 @@ def main() -> None:
     s.add_argument("--height", type=int, default=1080, help="height of the whole screen")
     s.add_argument("--corner", type=int, nargs=2, default=[0, 0], metavar=("X", "Y"), help="where the picture's left top corner stands on a 1080 screen")
     sub.add_parser("odds")
-    sub.add_parser("watch")
     a = p.parse_args()
-    {"show": cmd_show, "odds": cmd_odds, "read": cmd_read, "watch": cmd_watch}[a.cmd](a)
+    {"show": cmd_show, "odds": cmd_odds, "read": cmd_read}[a.cmd](a)
 
 
 if __name__ == "__main__":

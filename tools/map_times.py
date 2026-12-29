@@ -224,6 +224,11 @@ def saved(where: Path | None = None) -> list[dict]:
     return out
 
 
+def game_version() -> str:
+    """The game's version, from the newest map."""
+    return next((r["game_version"] for r in reversed(saved()) if r.get("game_version")), "")
+
+
 def whole(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")

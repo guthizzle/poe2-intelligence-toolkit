@@ -40,6 +40,7 @@ import map_times
 import paths
 import prices
 import reveals
+import screen_reader
 import toolkit
 import trade_rows
 
@@ -395,7 +396,8 @@ def cmd_host(a) -> None:
     sys.stdout = sys.stderr  # Firefox reads the real one
     clone = settings().get("listings_share")
     threading.Thread(target=sharing, args=(Path(clone) if clone else None, threading.Event()), daemon=True).start()
-    threading.Thread(target=reveals.keep_watching, args=(threading.Event(), lambda why: print(f"{clock(datetime.now(timezone.utc))} {why}", file=sys.stderr, flush=True)),
+    readers = [reveals.Watcher()]   # what is read off the screen while the game is played (tools/screen_reader.py)
+    threading.Thread(target=screen_reader.keep_watching, args=(readers, threading.Event(), lambda why: print(f"{clock(datetime.now(timezone.utc))} {why}", file=sys.stderr, flush=True)),
                      daemon=True).start()
     while (message := read(sys.stdin.buffer)) is not None:
         try:

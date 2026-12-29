@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for tools/reveals.py: the title found at any height, words put into the three options, one row per offer, and the odds.
+"""Tests for tools/reveals.py: words put into the three options, one row per offer, and the odds.
 
   python tools/tests/test_reveals.py
 """
@@ -51,20 +51,6 @@ class Private(unittest.TestCase):
 
 
 class Looking(unittest.TestCase):
-    def test_the_title_is_found_at_any_height_and_brightness(self) -> None:
-        wide, rows = reveals.SHRUNK
-        for at in (0, 15, rows - reveals.SIGN_ROWS):
-            strip = bytearray((7 * i) % 40 for i in range(wide * rows))
-            strip[at * wide:(at + reveals.SIGN_ROWS) * wide] = bytes(20 + v // 2 for v in reveals.SIGN)
-            sure, top = reveals.title(bytes(strip))
-            self.assertGreater(sure, 0.99)
-            self.assertEqual(top, reveals.STRIP[1] + 4 * at)
-
-    def test_other_pictures_are_no_title(self) -> None:
-        n = reveals.SHRUNK[0] * reveals.SHRUNK[1]
-        for strip in (bytes(n), bytes((i * i) % 251 for i in range(n)), bytes(255 if i // 48 % 9 in (3, 4) else 0 for i in range(n))):
-            self.assertLess(reveals.title(strip)[0], reveals.ALIKE)
-
     def test_words_go_to_their_option(self) -> None:
         y = reveals.OPTIONS[1] - reveals.LOOK[1]
         seen = words("in your Presence", 200, y + 145) + words("Take this item", 700, 20) + words("Gain 64 Life", 200, y + 200) + words("10% increased Attack Speed", 150, y + 125) \
@@ -100,9 +86,23 @@ class Saving(Private):
         self.assertEqual(records.rows("reveals")[0]["option_2"], ONE[1])
         self.assertIn("reveals", browsed.MONTHLY)
 
-    def test_the_background_program_does_nothing_elsewhere(self) -> None:
-        with mock.patch.object(sys, "platform", "linux"):
-            reveals.keep_watching(mock.Mock())
+    def test_a_file_a_month(self) -> None:
+        for at in ("2026-12-31T23:59:59Z", "2027-01-01T00:00:00Z", "2027-01-02T00:00:00Z"):
+            records.add("reveals", {"id": at[:10], "at": at, "item": "two\tparts\nhere"})
+        self.assertEqual([p.name for p in sorted((Path(self.tmp.name) / "reveals").iterdir())], ["2026-12.tsv", "2027-01.tsv"])
+        self.assertEqual([(r["id"], r["item"]) for r in records.monthly("reveals")][-1], ("2027-01-02", "two parts here"))
+
+    def test_the_watcher_reads_a_window_once_and_rests_while_nothing_changes(self) -> None:
+        look, watcher = mock.Mock(), reveals.Watcher()
+        look.grey.side_effect = lambda place, size: b"\0" * (48 * 10) + reveals.SIGN.shape + b"\0" * (48 * 51) if size == (48, 70) else bytes(range(200)) * 4
+        y = reveals.OPTIONS[1] - reveals.LOOK[1]
+        look.words.return_value = [w for n, o in enumerate(ONE) for w in words(o, 60, y + 40 + 81 * n)] + words("Mind Stinger Requires: Level 77", 600, 60)
+        for _ in range(5):
+            self.assertEqual(watcher.step(look), reveals.BUSY)
+        self.assertEqual(look.words.call_count, 2)
+        self.assertEqual(look.words.call_args[0][0][1], reveals.SIGN.strip[1] + 40 + reveals.LOOK[1])
+        self.assertEqual(watcher.step(None), reveals.IDLE)
+        self.assertEqual([(r["option_1"], r["sure"]) for r in reveals.saved()], [(ONE[0], "yes")])
 
 
 class Odds(unittest.TestCase):

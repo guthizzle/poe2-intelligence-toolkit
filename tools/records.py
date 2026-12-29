@@ -8,7 +8,8 @@
   python tools/records.py lost                   saved rows that were changed or vanished
   python tools/records.py accept <n> ... --why "<reason>"     a change that was meant
 
-For tools: `rows(kind)` gives every saved row as it was saved, and `connect(kind)` a connection for a query of your own.
+For tools: `rows(kind)` gives every saved row as it was saved, `connect(kind)` a connection for a query of your own, and `add(kind, *rows)` saves
+rows of a kind kept in one file a month.
 
 An agent saves with the commands it always used (ledger.py add, prices.py add, gaps.py...). Each writes a file of its own in the
 private folder, so agents never write to one file at once. db/records.sqlite reads those files in: a file is known by name, size, time and
@@ -536,6 +537,21 @@ def read(name: str, place: Path) -> dict[Path, list[dict]]:
     kind = KINDS[name]
     now = _files(kind._replace(files=tuple(p.split("/", 1)[1] for p in kind.files)), place)
     return {now[s][0]: _parse(name, s, data, place) for s in sorted(now) if (data := _bytes(now[s][0])) is not None}
+
+
+def add(name: str, *new: dict) -> None:
+    """Saves rows of a kind kept in monthly files (`20*.tsv`). The `at` of a row (2026-12-29T05:00:00Z) picks its month."""
+    for row in new:
+        path = folder() / KINDS[name].files[0].replace("20*", row["at"][:7])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lines = [[*row.values()]] if path.exists() else [[*row], [*row.values()]]
+        with path.open("a", encoding="utf-8", newline="") as fh:
+            fh.write("".join("\t".join(re.sub(r"\s+", " ", str(v)) for v in line) + "\n" for line in lines))
+
+
+def monthly(name: str) -> list[dict]:
+    """The rows `add` saved, straight from their files: for a program in the background, which leaves the database alone."""
+    return [r for found in read(name, folder() / KINDS[name].files[0].split("/")[0]).values() for r in found]
 
 
 def rows(name: str, /, own: bool | None = None, **wanted) -> list[dict]:
