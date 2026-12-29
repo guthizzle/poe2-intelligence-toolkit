@@ -23,7 +23,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `blind_pick.py`; `situations.py` | **Final choice: trees, gear, builds**; standing still | Swaps |
 | `fights.py play <build.xml>` | **What PoB can't count**: triggers, bleed, echoes, hits a cast. No own script | A model |
 | `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
-| `tree_weights.py optimise <build.xml>` | The best tree and its picture, from its own or `--from-nothing` (`--points`) | Keeps resistances, Spirit, gear needs, mana, 90% of life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--bolts`, `--on` |
+| `tree_weights.py optimise <build.xml>` | The best tree, from its own or `--from-nothing` (`--points`) | Keeps resistances, Spirit, gear needs, mana, 90% of life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--bolts`, `--on` |
 | `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`, `--points 13,26,...` | Same. `--free-res`: campaign |
 | `tree_weights.py supports <build.xml>` | Every support, every slot | One swap at a time. Judge the old one first |
 | `tree_path.py` (`reach`: jewels), `tree_picture.py` | Points; picture | Not worth |
