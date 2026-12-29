@@ -119,6 +119,8 @@ class Contract(unittest.TestCase):
                         continue
                     if name == "get_craft_asking_prices" and (out["error"] or {}).get("code") == "no_match":
                         continue   # it takes the newest saved craft, and nobody may have listed what that one makes
+                    if name == "get_own_listing_values" and (out["error"] or {}).get("code") == "not_found":
+                        continue   # what the owner has for sale changes by the hour
                     self.assertEqual(out["status"], "ok", out["error"])
                     self.assertTrue(out["sources"], "an answer without a source")
                     nxt = (out["more"] or {}).get("next")

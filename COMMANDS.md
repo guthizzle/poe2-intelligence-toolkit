@@ -23,6 +23,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_exchange_moves`: which materials rose and fell against the market, and how much each kind traded
 - `get_modifier_values`: what each modifier on a base is worth, or each combination of them
 - `get_base_values`: which bases with the modifiers you name ask the most
+- `get_listing_turnover`: how many of a search's cheapest listings were gone when it ran again
+- `get_own_listing_values`: each item you have for sale beside our estimate and what your like ones sold for
 - `get_tier_values`: what every tier of one modifier asks on a base or a kind of item, and which tiers nobody lists
 - `get_market_history`: what something costs now and cost before
 - `get_build`: what is in one of your builds, with its numbers

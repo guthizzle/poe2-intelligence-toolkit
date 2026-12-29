@@ -31,6 +31,13 @@ class Asking(Market):
             self.assertTrue(got["data"][key])
             self.assertIn("never sales", got["warnings"][0]["text"])
 
+    def test_a_search_that_ran_twice(self):
+        small_game.listings(self.folder, *(listing(at, i, ask, "Oak Stick", LIFE) for at, i, ask in ((OLD, "a", "1 divine"), (OLD, "b", "2 divine"), (NEW, "b", "2 divine"))))
+        got = self.ask("get_listing_turnover", search="s1")
+        self.assertEqual((got["status"], got["data"]["rows"][0]["gone"]), ("ok", 1), got)
+        self.assertIn("Never call it sold", got["warnings"][0]["text"])
+        self.assertEqual(self.ask("get_own_listing_values")["status"], "not_found")
+
     def test_nothing_found_and_unknown_names(self):
         self.assertEqual(self.ask("get_asking_prices", base="Oak Stick")["status"], "not_found")
         self.assertIn("Close: Oak Stick", self.ask("get_modifier_values", base="Oak Stic")["error"]["message"])
