@@ -1,5 +1,5 @@
 ---
-id: "0052"
+id: "0053"
 title: Saved items point at the game's bases and modifiers by key
 summary: Listings, crafts, sales and gear hold a base id, each line a modifier id; key tables make the keys real.
 status: accepted
