@@ -8,7 +8,7 @@
 
 The owner uses a Firefox profile of its own for each account. A profile called "crafting-alt" (or anything with "craft" in it) counts by itself; any
 other one has to be named once with `use`. Firefox doesn't tell the add-on or this program which profile it runs, so it is read from the lock file that
-a running Firefox holds in its profile folder. Where that fails, or what is on the sales page doesn't fit the account, the answer is "unknown", never a guess.
+a running Firefox makes in its profile folder. Where that fails, or what is on the sales page doesn't fit the account, the answer is "unknown", never a guess.
 Only these labels are kept: no account name, no character name. With one account everything is main's, also what was saved before a second one.
 A build or craft for the alt: `python tools/task.py start ... --account crafting-alt`. Then only its own gear counts as owned. Stdlib only.
 """
@@ -21,6 +21,7 @@ import json
 import os
 import sqlite3
 import sys
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -86,17 +87,8 @@ def profiles() -> dict[Path, str]:
     return {p: name for p, name in out.items() if p.is_dir()}
 
 
-def above() -> list[int]:
-    """The processes that started this one, nearest first. Only the numbers of who started whom are asked for."""
-    if sys.platform != "win32":
-        out, pid = [], os.getppid()
-        while pid > 1 and len(out) < 12:
-            out.append(pid)
-            with contextlib.suppress(OSError):
-                pid = int(Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[1])
-                continue
-            break
-        return out
+def windows() -> tuple[dict[int, int], dict[int, float]]:
+    """({process: the one that started it}, {Firefox process: when it started}) on Windows. Nothing else is asked of any process."""
     import ctypes
     from ctypes import wintypes as w
 
@@ -104,51 +96,68 @@ def above() -> list[int]:
         _fields_ = [("size", w.DWORD), ("usage", w.DWORD), ("pid", w.DWORD), ("heap", ctypes.c_size_t), ("module", w.DWORD), ("threads", w.DWORD),
                     ("parent", w.DWORD), ("base", w.LONG), ("flags", w.DWORD), ("exe", w.WCHAR * 260)]
     k = ctypes.WinDLL("kernel32", use_last_error=True)
-    k.CreateToolhelp32Snapshot.restype = w.HANDLE
+    k.CreateToolhelp32Snapshot.restype = k.OpenProcess.restype = w.HANDLE
     k.CreateToolhelp32Snapshot.argtypes = [w.DWORD, w.DWORD]
+    k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
     k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [w.HANDLE, ctypes.POINTER(Entry)]
+    k.GetProcessTimes.argtypes = [w.HANDLE] + [ctypes.POINTER(w.FILETIME)] * 4
     k.CloseHandle.argtypes = [w.HANDLE]
-    shot, e, parent = k.CreateToolhelp32Snapshot(2, 0), Entry(), {}
+    shot, e, parent, started = k.CreateToolhelp32Snapshot(2, 0), Entry(), {}, {}
     e.size = ctypes.sizeof(Entry)
     more = k.Process32FirstW(shot, ctypes.byref(e))
     while more:
         parent[e.pid] = e.parent
+        if e.exe.lower() == "firefox.exe" and (h := k.OpenProcess(0x1000, False, e.pid)):   # 0x1000: may only ask for its times and name
+            t = [w.FILETIME() for _ in range(4)]
+            if k.GetProcessTimes(h, *map(ctypes.byref, t)):
+                started[e.pid] = ((t[0].dwHighDateTime << 32) + t[0].dwLowDateTime) / 1e7 - 11644473600
+            k.CloseHandle(h)
         more = k.Process32NextW(shot, ctypes.byref(e))
     k.CloseHandle(shot)
-    out, pid = [], parent.get(os.getpid())
-    while pid and pid not in out and len(out) < 12:
+    return parent, started
+
+
+def climb(pid: int, parent: dict[int, int], firefox: dict[int, float]) -> list[int]:
+    """Who started a process, nearest first, up to the first Firefox: a Firefox can itself be started from another profile's."""
+    out: list[int] = []
+    while (pid := parent.get(pid, 0)) and pid not in out and len(out) < 12:
         out.append(pid)
-        pid = parent.get(pid)
+        if pid in firefox:
+            break
     return out
 
 
-def holders(profile: Path) -> set[int]:
-    """The processes that hold a profile's lock file: the Firefox that runs it."""
-    if sys.platform != "win32":
-        with contextlib.suppress(OSError, ValueError):
-            return {int(os.readlink(profile / "lock").rpartition("+")[2])}
-        return set()
-    file = profile / "parent.lock"
-    if not file.exists():
-        return set()
-    import ctypes
-    from ctypes import wintypes as w
+def above() -> list[int]:
+    """The processes that started this one, nearest first."""
+    if sys.platform == "win32":
+        return climb(os.getpid(), *windows())
+    out, pid = [], os.getppid()
+    while pid > 1 and len(out) < 12:
+        out.append(pid)
+        try:
+            pid = int(Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[1])
+        except OSError:
+            break
+    return out
 
-    class Info(ctypes.Structure):   # RM_PROCESS_INFO
-        _fields_ = [("pid", w.DWORD), ("started", w.FILETIME), ("app", w.WCHAR * 256), ("service", w.WCHAR * 64), ("type", w.DWORD), ("status", w.ULONG),
-                    ("session", w.DWORD), ("restartable", w.BOOL)]
-    rm, session, key = ctypes.WinDLL("rstrtmgr"), w.DWORD(), ctypes.create_unicode_buffer(33)
-    if rm.RmStartSession(ctypes.byref(session), 0, key):
-        return set()
-    try:
-        if rm.RmRegisterResources(session, 1, (w.LPCWSTR * 1)(str(file)), 0, None, 0, None):
-            return set()
-        need, have, why, found = w.UINT(), w.UINT(16), w.DWORD(), (Info * 16)()
-        if rm.RmGetList(session, ctypes.byref(need), ctypes.byref(have), found, ctypes.byref(why)):
-            return set()
-        return {found[i].pid for i in range(have.value)}
-    finally:
-        rm.RmEndSession(session)
+
+def owner(locked: float, firefox: dict[int, float]) -> int | None:
+    """Which Firefox made a lock file: each makes its own right after it starts, so it is the last one started before, if that was just before."""
+    before = {pid: at for pid, at in firefox.items() if at <= locked + 0.05}
+    pid = max(before, key=before.__getitem__, default=None)
+    return pid if pid is not None and locked - before[pid] <= 10 else None
+
+
+def holders(places: Iterable[Path]) -> dict[Path, int]:
+    """{profile: the Firefox that runs it}. Windows names no holder of Firefox's lock file (seen with Firefox 162), so there it goes by the times."""
+    out: dict[Path, int] = {}
+    firefox = windows()[1] if sys.platform == "win32" else {}
+    for p in places:
+        with contextlib.suppress(OSError, ValueError):
+            pid = owner((p / "parent.lock").stat().st_mtime, firefox) if sys.platform == "win32" else int(os.readlink(p / "lock").rpartition("+")[2])
+            if pid:
+                out[p] = pid
+    return out
 
 
 def settings() -> dict:
@@ -169,8 +178,10 @@ def unsure() -> str:
 def here() -> str:
     """The account of the Firefox profile that started this program."""
     with contextlib.suppress(Exception):   # whatever is wrong with Firefox's files, the sales are still saved
-        mine = set(above())
-        found = {label(p, name) for p, name in profiles().items() if holders(p) & mine}
+        all_, near = profiles(), above()
+        by = holders(all_)
+        pid = next((x for x in near if x in by.values()), None)
+        found = {label(p, all_[p]) for p, x in by.items() if x == pid}
         if len(found) == 1:
             return found.pop()
     return unsure()
@@ -230,10 +241,11 @@ def use(profile: str, account: str) -> str:
 
 def show() -> str:
     import sold
-    out, mine = [], set(above())
-    for p, name in profiles().items():
-        by = holders(p)
-        out.append(f"Firefox profile {name} ({p.name}): {label(p, name)}" + (", open now" if by else "") + (", this program was started from it" if by & mine else ""))
+    out, mine, all_ = [], above(), profiles()
+    held = holders(all_)
+    for p, name in all_.items():
+        by = held.get(p)
+        out.append(f"Firefox profile {name} ({p.name}): {label(p, name)}" + (", open now" if by else "") + (", this program was started from it" if by in mine else ""))
     rows = sold.every(visits=True)
     count = {a: [r for r in rows if r["account"] == a] for a in (*NAMES, UNKNOWN)}
     out += [f"{NAMES.get(a, 'Unknown')}: {len(rs)} sales" + (f", {rs[0]['time'][:16]} to {rs[-1]['time'][:16]} UTC" if rs else "") for a, rs in count.items()]
