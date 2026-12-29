@@ -12,7 +12,7 @@ roll ("Adds 10 to 18" searches the average, 14); write "text :: min:max" to set
 it yourself ("text ::" for any roll). A mod matches however the item got it
 (rolled, fractured, desecrated, crafted...). For a corruption enchantment write
 "enchant: 25% increased Rarity of Items found", and for a locked modifier
-"fractured: +4 to Level of all Melee Skills" (the filter fractured_item=yes only
+"fractured: +4 to Level of all Melee Skills"; "desecrated: " and "crafted: " work the same way (the filter fractured_item=yes only
 says that some line is fractured, not which). Keep other locked lines out with
 "# Fractured Modifiers :: 1:1". If a mod or item isn't found the
 tool lists the closest ones and makes no link: never guess an id.
@@ -54,7 +54,7 @@ SITE = "https://www.pathofexile.com/trade2/search/poe2/"
 NUM = re.compile(r"[+-]?\d+(?:\.\d+)?")
 RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)\s*[—–-]\s*(-?\d+(?:\.\d+)?)\)")
 OPPOSITE = {"increased": "reduced", "reduced": "increased", "more": "less", "less": "more"}
-KINDS = ("enchant", "fractured")   # written before a mod, "fractured: ...", to match only that kind of it
+KINDS = ("enchant", "fractured", "desecrated", "crafted")   # written before a mod, "fractured: ...", to match only that kind of it
 
 
 class NotFound(Exception):
@@ -133,7 +133,7 @@ def find_stat(spec: str, stats: list[dict], scope: str) -> tuple[list[str], dict
     """Return (stat ids, value range, trade text) for one mod as written on an item."""
     text, sep, manual = spec.partition("::")
     kind = next((k for k in KINDS if text.lower().startswith(k + ":")), "")
-    if kind:  # an enchantment, or only the locked copy of a modifier
+    if kind:  # an enchantment, or only the locked, desecrated or crafted copy of a modifier
         text = text[len(kind) + 1:]
         stats = [{**r, "kinds": kind} for r in stats if kind in r["kinds"].split(",")]
     wanted = norm(text)

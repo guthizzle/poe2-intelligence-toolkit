@@ -3,6 +3,7 @@
 
 Usage:
   python tools/pob_items_capture.py <out.jsonl>
+  python tools/pob_items_capture.py --base-damage    adds the fire, cold, lightning and chaos damage bases have to the item bases already in this copy
 
 Writes the same row kinds as tools/repoe_items_capture.py, so tools/item_catalogue_build.py can build data/item-bases and
 data/item-mods from Path of Building alone. What Path of Building does not hold is absent, never guessed: real spawn
@@ -74,12 +75,39 @@ def class_of(b: dict) -> tuple[str, str] | None:
     return SPECIAL.get(b.get("subType", "")) or CLASSES.get(b["type"])
 
 
+def own_damage(w: dict) -> dict:
+    """What a base with fire, cold, lightning or chaos damage of its own shows of each kind; empty for the others. The client's physical_damage_min and
+    _max can hold it all (Temple Spear 34-135), so its physical part stands here too (17-67)."""
+    kinds = [k for k in ("Fire", "Cold", "Lightning", "Chaos") if w.get(f"{k}Max")]
+    return {f"{'own_physical' if k == 'Physical' else k.lower() + '_damage'}_{end.lower()}": w.get(k + end, 0) for k in ("Physical", *kinds) for end in ("Min", "Max")} if kinds else {}
+
+
+def add_own_damage(bases: list[dict]) -> int:
+    """Puts own_damage() into the properties of these bases, by their client ids. How many got some."""
+    found = {}
+    for path in sorted((POB / "src" / "Data" / "Bases").glob("*.lua")):
+        found |= {i: d for i, b in item_bases(path.read_text(encoding="utf-8")).items() if (d := own_damage(b.get("weapon") or {}))}
+    for b in bases:
+        b["properties"] = {**(b.get("properties") or {}), **found.get(b["id"], {})}
+    return sum(b["id"] in found for b in bases)
+
+
+def add_to_table() -> str:
+    import datasets
+    file = datasets.DATA / "item-bases" / "bases.jsonl"
+    rows_ = [json.loads(x) for x in file.read_text(encoding="utf-8").splitlines()]
+    n = add_own_damage(rows_)
+    file.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows_), encoding="utf-8", newline="\n")
+    datasets.stamp("item-bases")
+    return f"{n} of {len(rows_)} bases have fire, cold, lightning or chaos damage of their own"
+
+
 def properties(b: dict) -> dict:
     out = {}
     w, a, f = b.get("weapon"), b.get("armour"), b.get("flask") or b.get("charm")
     if w and "PhysicalMin" in w:
         out = {"physical_damage_min": w["PhysicalMin"], "physical_damage_max": w["PhysicalMax"], "range": w["Range"],
-               "critical_strike_chance": round(w["CritChanceBase"] * 100), "attack_time": round(1000 / w["AttackRateBase"])}
+               "critical_strike_chance": round(w["CritChanceBase"] * 100), "attack_time": round(1000 / w["AttackRateBase"]), **own_damage(w)}
     if a:
         for key, name in (("Armour", "armour"), ("Evasion", "evasion"), ("EnergyShield", "energy_shield"), ("Ward", "ward")):
             if a.get(key):
@@ -210,6 +238,9 @@ def main() -> int:
         return 2
     if not (POB / "src" / "Data").exists():
         sys.exit(f"{POB} missing: run python tools/pob_sync.py")
+    if sys.argv[1] == "--base-damage":
+        print(add_to_table())
+        return 0
     data = rows()
     Path(sys.argv[1]).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in data), encoding="utf-8")
     counts: dict[str, int] = {}

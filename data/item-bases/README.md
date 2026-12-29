@@ -48,7 +48,7 @@ Companion: [../item-mods/README.md](../item-mods/README.md) (what each pool can 
 | made_from | On `unique_only` rune-made bases: the uniques the Verisium Anvil makes it from |
 | drop_level | Level it starts dropping |
 | requirements | level, strength, dexterity, intelligence |
-| properties | Base stats as the client has them: armour/evasion/energy_shield/ward {min,max}, physical_damage_min/max (**all of the base's damage, its own fire, cold, lightning or chaos included**: Thunder Talisman's 39-222 is 27-155 physical plus 11-66 lightning; before any damage sum split it with Path of Building's base list, `vendor/pob-poe2.lock`), attack_time (ms), critical_strike_chance (1/100 %), range, block, movement_speed (1/100 %), flask charges and recovery |
+| properties | Base stats as the client has them: armour/evasion/energy_shield/ward {min,max}, physical_damage_min/max (**all of the base's damage, its own fire, cold, lightning or chaos included**: Thunder Talisman's 39-222 is 27-155 physical plus 11-66 lightning; the 49 bases with such damage also have own_physical_min/max, 27-155, and fire_, cold_, lightning_ or chaos_damage_min/max, 11-66, from Path of Building's base list; `price_match.base_hit` reads them. Tables built before 2026-12-29 get them with `python tools/pob_items_capture.py --base-damage`), attack_time (ms), critical_strike_chance (1/100 %), range, block, movement_speed (1/100 %), flask charges and recovery |
 | implicits | `[{id, text}]` (some implicits have no display text, e.g. the sword parry display mod) |
 | tags | Spawn tags (decide the mod pool) |
 | size | Inventory width, height |

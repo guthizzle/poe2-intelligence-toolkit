@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Rare gear prices from saved trade listings, so the trade site is only asked what we don't already know.
 
-  python tools/listings.py find "Ancestral Tiara" --mod "Energy Shield:90" --mod "Rarity" [--stat es:450]
-        saved listings that match, with their price range. ALWAYS run this before planning a search
+  python tools/listings.py find "Ancestral Tiara" --mod "Energy Shield:90" --mod "Rarity" [--stat es:450] [--stat dps:600] [--sanctified yes|no]
+        saved listings that match, with their price range. ALWAYS run this before planning a search. Damage and defences count and show
+        at 20% quality, as the trade site's filters count them; dps is pdps and edps together
   python tools/listings.py value --item item.txt [--must "Level of all Projectile"]
   python tools/listings.py value "Ancestral Tiara" --mod "+90 to maximum Energy Shield" --mod "18% increased Rarity of Items found"
         what an item asks, from saved listings with the same mods and rolls, and how far to trust that. item.txt is the
@@ -225,13 +226,20 @@ def best_roll(item: dict, text: str) -> float | None:
     return max((float((re.findall(r"\d+(?:\.\d+)?", m) or [0])[0]) for m in hits), default=None)
 
 
+def at_20(stats: dict[str, float]) -> dict[str, float]:
+    """A listing's numbers as the trade site's filters count them: at 20% quality, and "dps" for all its damage per second."""
+    up = (100 + price_match.BASE_QUALITY) / (100 + min(stats.get("quality", 0), price_match.BASE_QUALITY))
+    out = {k: round(v * up) if k in ("pdps", *price_match.DEFENCES) else v for k, v in stats.items()}
+    return out | ({"dps": out.get("pdps", 0) + out.get("edps", 0)} if "pdps" in out or "edps" in out else {})
+
+
 def cmd_find(a) -> None:
-    out = []
+    out, flags = [], {"yes": True, "no": False}
     for i in saved(a.max_age):
         if a.text.lower() not in f"{i['base']} {i['search']}".lower():
             continue
-        stats = stats_of(i)
-        good = True
+        stats = i["at_20"] = at_20(stats_of(i))
+        good = a.sanctified is None or bool(stats.get("sanctified")) == flags[a.sanctified]
         for spec in a.mod:
             text, _, least = spec.partition(":")
             roll = best_roll(i, text)
@@ -249,7 +257,7 @@ def cmd_find(a) -> None:
     out.sort(key=lambda i: i["div"])
     for i in out[: a.show]:
         state = "gone" if i["gone"] else "still up" if i["checked"] else "not rechecked"
-        print(f"{i['div']:7.2f} div  {state:13}  {i['base']} ilvl {i['ilvl']}  {i['stats']}  {i['mods']}")
+        print(f"{i['div']:7.2f} div  {state:13}  {i['base']} ilvl {i['ilvl']}  {' '.join(f'{k}={v:g}' for k, v in i['at_20'].items() if k != 'quality')}  {i['mods']}")
     asks = [i["div"] for i in out]
     checked, gone = [i for i in out if i["checked"]], [i["div"] for i in out if i["gone"]]
     oldest, newest = min(i["time"] for i in out), max(i["time"] for i in out)
@@ -765,7 +773,8 @@ def main() -> None:
     p = sub.add_parser("find")
     p.add_argument("text", help="base or search id, or part of one")
     p.add_argument("--mod", action="append", default=[], help='text in a mod, with an optional least roll: "Fire Resistance:30"')
-    p.add_argument("--stat", action="append", default=[], help="es, ev, ar, pdps, edps or sockets: es:450")
+    p.add_argument("--stat", action="append", default=[], help="dps, pdps, edps, es, ev, ar (at 20%% quality) or sockets: es:450")
+    p.add_argument("--sanctified", choices=("yes", "no"), help="only sanctified items, or none. Listings a visit saved before 2026-12-29 don't say")
     p.add_argument("--max-age", type=float, help="hours")
     p.add_argument("--show", type=int, default=15)
     p.set_defaults(run=cmd_find)

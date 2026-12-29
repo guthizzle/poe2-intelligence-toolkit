@@ -54,9 +54,10 @@ def worked_out(base: str, mods: list[str]) -> dict[str, float]:
     out = {"quality": float(price_match.BASE_QUALITY)}
     if p.get("physical_damage_max"):
         speed = 1000 / p["attack_time"] * (1 + total(r"^([\d.]+)% increased attack speed$") / 100)
-        flat = (p["physical_damage_min"] + p["physical_damage_max"]) / 2 + total(r"^adds ([\d.]+) to ([\d.]+) physical damage$")
+        own = price_match.base_hit(p)
+        flat = own["physical"] + total(r"^adds ([\d.]+) to ([\d.]+) physical damage$")
         out["pdps"] = flat * more * (1 + total(r"^([\d.]+)% increased physical damage$") / 100) * speed
-        out["edps"] = total(r"^adds ([\d.]+) to ([\d.]+) (?:fire|cold|lightning) damage$") * speed
+        out["edps"] = (own["elemental"] + total(r"^adds ([\d.]+) to ([\d.]+) (?:fire|cold|lightning) damage$")) * speed
     for key, name, field in (("es", "energy shield", "energy_shield"), ("ar", "armour", "armour"), ("ev", "evasion", "evasion")):
         if p.get(field):
             words = rf"(?=[a-z, ]*{name})(?:armour|evasion|energy shield)(?: rating)?(?:(?:,| and|, and) (?:evasion|energy shield)(?: rating)?)*$"

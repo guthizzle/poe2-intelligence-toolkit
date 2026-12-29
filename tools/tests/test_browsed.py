@@ -89,6 +89,9 @@ class Rows(Case):
                                    "properties": [{"name": "[ItemRarity|Item Rarity]", "values": [["+45%", 1]]}, {"name": "Pack Size", "values": [["+12%", 1]]}]}))
         self.assertEqual(r["stats"], "corrupted=0 itemrarity=45 packsize=12 mirrored=1")
 
+    def test_a_sanctified_item_is_marked_once(self):
+        self.assertEqual(browsed.row(seen(item={"sanctified": True}))["stats"].split().count("sanctified=1"), 1)
+
     def test_no_price_and_no_level(self):
         r = browsed.row(seen(price=None, item={"ilvl": None}))
         self.assertEqual((r["price"], r["ilvl"]), ("", "0"))

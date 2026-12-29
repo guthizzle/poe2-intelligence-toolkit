@@ -32,6 +32,14 @@ class Money(unittest.TestCase):
         self.assertEqual(money.fast(items), [{"name": "Amulets", "sold": 2, "of": 5}])
         self.assertEqual(money.fast(items[:4]), [])
 
+    def test_hours_until_half_have_sold_count_those_still_up(self):
+        """Sold after 2, 4 and 10 hours; one seen up for 3 hours leaves the count then, one stays up for 90."""
+        items = [item(50, 48, True), item(50, 46, True), item(50, 40, True), item(50, 47, False), item(95, 5, False), item(9, 1, True, "Staves")]
+        [got] = money.get_time_to_sell("amulets", items)
+        self.assertEqual((got["sold"], got["of"], got["watched"]), (3, 5, 90))
+        self.assertEqual(got["hours"], {0.25: 4, 0.5: 10, 0.75: None})   # 0.8 left after 2 h, 0.53 after 4, 0.27 after 10
+        self.assertEqual([x["name"] for x in money.get_time_to_sell("", items)], ["Amulets"])
+
     def test_no_time_on_sale_counts_after_the_last_known_sale(self):
         listed = {"a": {"base": "Gold Amulet", "first": money.stamp(at(30)), "seen": money.stamp(at(1))},
                   "b": {"base": "Rapid Gold Amulet of Haste", "first": money.stamp(at(30)), "seen": money.stamp(at(20))},

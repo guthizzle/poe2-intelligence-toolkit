@@ -112,7 +112,7 @@ def row(seen: dict) -> dict:
     item = dict(seen["item"])
     rarity = str(item.get("rarity") or "").lower()
     item["extended"] = {k: v for k, v in (item.get("extended") or {}).items() if k in ("mods", "hashes")} | shown(item)
-    extra = totals(item) + [f"{word}=1" for word, true in (("mirrored", item.get("duplicated")), ("sanctified", item.get("sanctified")),
+    extra = totals(item) + [f"{word}=1" for word, true in (("mirrored", item.get("duplicated")),
                                                              ("unidentified", item.get("identified") is False)) if true]
     item |= by_kind(item)
     base = item.get("baseType") or item.get("typeLine") or ""

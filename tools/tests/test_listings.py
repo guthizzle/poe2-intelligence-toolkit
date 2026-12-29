@@ -76,6 +76,17 @@ class Case(unittest.TestCase):
         return {p.parent.name: p.read_text(encoding="utf-8") for p in prices.PRICES.glob("*/listings.tsv")}
 
 
+class Finding(Case):
+    def test_damage_counts_at_20_quality_and_sanctified_items_can_be_left_out(self):
+        self.add(row(1, base="Greatsword", stats="pdps=340 edps=20 quality=0 corrupted=0"), row(2, base="Greatsword", stats="pdps=390 quality=20 corrupted=0 sanctified=1"),
+                 row(3, base="Greatsword", stats="pdps=300 quality=0 corrupted=0"))
+        found = self.run_tool("find", "greatsword", "--stat", "pdps:380")
+        self.assertIn("2 listings", found)
+        self.assertIn("pdps=408 edps=20 corrupted=0 dps=428", found)
+        self.assertIn("1 listings", self.run_tool("find", "greatsword", "--stat", "pdps:380", "--sanctified", "no"))
+        self.assertIn("pdps=390", self.run_tool("find", "greatsword", "--sanctified", "yes"))
+
+
 class Saving(Case):
     def test_everything_about_a_listing_is_kept(self):
         self.add(row(1, mods="F:+100 to maximum Life {P1} | R:+10% to Fire Resistance"))

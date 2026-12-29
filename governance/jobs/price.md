@@ -8,16 +8,17 @@
 | `python tools/flips.py` | Exchange flips | No live offers |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Only a price labelled exact holds for particular rolls |
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved and checked in a minute | No rares or exact rolls |
-| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none, and it says which. Without saved listings it guesses; about 20 of the kind start it |
+| `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | The first answer after new listings were saved takes a minute or two, then seconds. Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none, and it says which. Without saved listings it guesses; about 20 of the kind start it |
+| `python tools/listings.py find "<base>" --stat dps:600 [--sanctified no]` | Saved listings, damage and defences at 20% quality | Only what was looked at |
 | `python tools/listings.py value`, `trends` | An estimate from saved listings, also browsed ones (`browsed.py show`) | True matches only. `backtest`: how far off |
 | `python tools/asking_prices.py "<base>" --mod "<words>:<least>"`, `--craft <id>` | What listings of a base with these modifiers ask | Asks. Go by the second cheapest: the middle is too low |
 | `python tools/market_report.py mods\|combos\|bases` | What modifiers, sets of them and bases are worth | `times` needs 3 listings with and without in one search |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, a visit in the owner's Chrome each | Off unless its owner turned visits on (`governance/trade-access.md`) |
-| `python tools/trade_link.py` | A link to one item, with mods and rolls filled in | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
+| `python tools/trade_link.py` | A link to one item, with mods and rolls filled in; `"desecrated: ..."`, `crafted:`, `fractured:` match only that kind | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
 | `python tools/my_listings.py show\|item` | What the owner has for sale and asks, copied in game by them. `show --crafts`: what they made, cost and sold for | As old as their last check. "unseen" and "check" aren't sold. Look-alikes count as one |
 | `python tools/sold.py show` | What the owner's rares really sold for, beside what like ones asked then | Only their own sales |
-| `python tools/money.py` | How fast the owner's items sell, the mirror's price | Not profit |
+| `python tools/money.py`, `money.py sells [Amulets]` | The mirror's price; the hours until half of a kind had sold | Not profit. Only the owner's own sales: how fast others' items sell isn't known |
 | `python tools/ledger.py value` | Ranking upgrades by gain per price | Only rows with a price |
 
 ## Rules
@@ -53,7 +54,7 @@
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
   second), gear by the lines people search for. Leave out runes: any buyer adds them.
 - The trade site's damage and defence filters count every item at 20% quality, but the listing (and our saved `pdps`, `es`)
-  shows it as it is. Bring both sides to 20% to compare (weapon physical and armour x1.2 from 0%). Never advise
+  shows it as it is; `listings.py find` does it for you. Bring both sides to 20% to compare (weapon physical and armour x1.2 from 0%). Never advise
   adding quality to sell for more. Caster weapons don't change.
 - **A page shows only the cheapest 50** (owner, 2026-12-28). Of a search that finds more, they price the weakest and rule
   out no craft: narrow it (exact base, own strongest lines) or split it (`trade_link.py --min-price`). Marked `CHEAPEST SLICE ONLY`.
