@@ -223,5 +223,29 @@ class Shared(Case):
         self.assertIn("can't be reached", browsed.share(self.dir / "pc", here))
 
 
+class Background(Case):
+    def test_shares_again_only_after_a_change_or_a_failure(self) -> None:
+        rounds, asked = [], []
+        states, answers = iter([1, 1, 2, 2, 2]), iter(["", "no answer", ""])
+
+        class Stop:
+            def wait(self, _) -> bool:
+                rounds.append(1)
+                return len(rounds) == 5
+
+        with mock.patch.object(browsed, "state", lambda: next(states)), mock.patch.object(browsed.map_times, "read_new"), \
+             mock.patch.object(browsed, "alone", browsed.contextlib.nullcontext), mock.patch.object(sys, "stderr", io.StringIO()) as said, \
+             mock.patch.object(browsed, "share", lambda clone: asked.append(clone) or next(answers)):
+            browsed.sharing(self.dir, Stop())
+        self.assertEqual(len(asked), 3)
+        self.assertEqual(said.getvalue().count("not shared yet"), 1)
+
+    def test_starts_itself_again_without_a_window(self) -> None:
+        with mock.patch.object(browsed.subprocess, "Popen") as start:
+            browsed.cmd_background(mock.Mock(here=False))
+        self.assertEqual(start.call_args.args[0][2:], ["background", "--here"])
+        self.assertEqual(start.call_args.kwargs["env"]["POE2_VERSION_CHECK"], "0")
+
+
 if __name__ == "__main__":
     unittest.main()

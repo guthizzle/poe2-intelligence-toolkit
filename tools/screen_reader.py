@@ -305,10 +305,10 @@ def watch(tools: list[Tool], stop: threading.Event, say: Callable[[str], None]) 
 
 
 @contextlib.contextmanager
-def only_one():
-    """False when another program of this toolkit is watching already."""
+def only_one(what: str = "watching"):
+    """False when another program of this toolkit does it already."""
     import msvcrt
-    file = paths.private("screen", "watching.lock")
+    file = paths.private("screen", f"{what}.lock")
     file.parent.mkdir(parents=True, exist_ok=True)
     with file.open("a+b") as fh:
         fh.seek(0)

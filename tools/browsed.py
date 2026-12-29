@@ -8,11 +8,13 @@
         how many listings and sales were saved, by day, and when the last one was
   python tools/browsed.py collect
         copies what another computer shared into this copy's private folder. `task.py start price` and `craft` do it by themselves
-  python tools/browsed.py host
-        what Firefox runs; not for people
+  python tools/browsed.py at-sign-in on|off|show
+        Windows: lets the reading and sharing below run from sign-in, also without Firefox (off by default)
+  python tools/browsed.py host, background
+        what Firefox and Windows run; not for people
 
 One listing is one listing: seen again with the same price and item it adds nothing, except one "still there" a day. A new price or a
-changed item is a new row under the same id, so the price history stays. While Firefox is open this program also times the owner's maps
+changed item is a new row under the same id, so the price history stays. While Firefox is open, or from sign-in, this program also times the owner's maps
 from the game's log (tools/map_times.py), records bone reveals (tools/reveals.py), crafting rolls (tools/rolls.py) and boss fights (tools/boss_kills.py) off the screen, and shares
 them all the same way. A sale is the same sale when item and time match.
 Which of the owner's accounts sold it comes from the Firefox profile (tools/accounts.py). Two profiles may be open at once. Seller names never get here. How it works, and how to
@@ -374,34 +376,91 @@ def alone():
             yield
 
 
+def state() -> list[tuple]:
+    """Tells whether any file to share changed since the last look."""
+    here = paths.prices()
+    files = [*here.glob(f"20*/{FILE}"), here.parent / "sales" / SALES, *(p for kind in MONTHLY for p in (here.parent / kind).glob("20*.tsv"))]
+    return sorted((str(p), (s := p.stat()).st_size, s.st_mtime_ns) for p in files if p.exists())
+
+
 def sharing(clone: Path | None, stop: threading.Event) -> None:
+    shared = None
     while True:
         try:
             with alone():
                 map_times.read_new()
         except Exception as e:  # noqa: BLE001  the listings go on, whatever the game's log holds
             print(f"{clock(datetime.now(timezone.utc))} maps not read: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
-        with alone():
-            why = share(clone) if clone else ""
+        try:
+            with alone():
+                why = share(clone) if clone and (now := state()) != shared else ""
+            shared = now if clone and not why else None
+        except Exception as e:  # noqa: BLE001  tried again next time
+            why = f"{type(e).__name__}: {e}"
         if why:
             print(f"{clock(datetime.now(timezone.utc))} not shared yet: {why}", file=sys.stderr, flush=True)
         if stop.wait(PUSH_EVERY):
             return
 
 
-def cmd_host(a) -> None:
+def log_file():
     log = paths.private("logs", "browsed.log")
     log.parent.mkdir(parents=True, exist_ok=True)
     if log.exists() and log.stat().st_size > 1_000_000:
         log.replace(log.with_suffix(".old.log"))
-    sys.stderr = log.open("a", encoding="utf-8", buffering=1)
+    return log.open("a", encoding="utf-8", buffering=1)
+
+
+def start_reading(stop: threading.Event) -> threading.Thread:
+    """Reads the screen while the game is played (tools/screen_reader.py), in a thread of its own."""
+    readers = [reveals.Watcher(), roll_reader.Watcher(), boss_reader.Watcher()]
+    t = threading.Thread(target=screen_reader.keep_watching, daemon=True,
+                         args=(readers, stop, lambda why: print(f"{clock(datetime.now(timezone.utc))} {why}", file=sys.stderr, flush=True)))
+    t.start()
+    return t
+
+
+RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "PoE2 toolkit screen reader"
+
+
+def cmd_background(a) -> None:
+    """Without --here: starts itself again without a window, so that neither it nor git or the text reader ever shows one over the game."""
+    if not a.here:
+        python = Path(sys.executable).with_name("python.exe") if sys.platform == "win32" else sys.executable
+        subprocess.Popen([str(python), str(Path(__file__).resolve()), "background", "--here"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), env={**os.environ, "POE2_VERSION_CHECK": "0"})
+        return
+    with screen_reader.only_one("background") as mine:
+        if mine:
+            sys.stderr = sys.stdout = log_file()
+            clone, stop = settings().get("listings_share"), threading.Event()
+            start_reading(stop)
+            sharing(Path(clone) if clone else None, stop)
+
+
+def cmd_at_sign_in(a) -> None:
+    if sys.platform != "win32":
+        sys.exit("only Windows can do this")
+    import winreg
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+        if a.how == "on":
+            windowless = Path(sys.executable).with_name("pythonw.exe")
+            winreg.SetValueEx(key, RUN_NAME, 0, winreg.REG_SZ, f'"{windowless}" "{Path(__file__).resolve()}" background')
+        with contextlib.suppress(FileNotFoundError):
+            if a.how == "off":
+                winreg.DeleteValue(key, RUN_NAME)
+            print(f"starts at sign-in: {winreg.QueryValueEx(key, RUN_NAME)[0]}")
+            return
+    print("doesn't start at sign-in")
+
+
+def cmd_host(a) -> None:
+    sys.stderr = log_file()
     out, saved, sales = sys.stdout.buffer, None, None
     sys.stdout = sys.stderr  # Firefox reads the real one
     clone = settings().get("listings_share")
     threading.Thread(target=sharing, args=(Path(clone) if clone else None, threading.Event()), daemon=True).start()
-    readers = [reveals.Watcher(), roll_reader.Watcher(), boss_reader.Watcher()]   # what is read off the screen while the game is played (tools/screen_reader.py)
-    threading.Thread(target=screen_reader.keep_watching, args=(readers, threading.Event(), lambda why: print(f"{clock(datetime.now(timezone.utc))} {why}", file=sys.stderr, flush=True)),
-                     daemon=True).start()
+    start_reading(threading.Event())
     while (message := read(sys.stdin.buffer)) is not None:
         try:
             with alone():
@@ -474,6 +533,12 @@ def main() -> None:
     sub.add_parser("show").set_defaults(run=cmd_show)
     sub.add_parser("collect").set_defaults(run=lambda a: print(collect() or ("nothing new" if clones_near() else "no clone of the shared repository near this checkout, so nothing could be collected")))
     sub.add_parser("host").set_defaults(run=cmd_host)
+    p = sub.add_parser("background")
+    p.add_argument("--here", action="store_true")
+    p.set_defaults(run=cmd_background)
+    p = sub.add_parser("at-sign-in")
+    p.add_argument("how", choices=("on", "off", "show"))
+    p.set_defaults(run=cmd_at_sign_in)
     # Firefox adds the manifest's path and the add-on's id
     a, _ = ap.parse_known_args()
     a.run(a)

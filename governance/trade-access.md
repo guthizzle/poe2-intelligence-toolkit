@@ -112,7 +112,8 @@ first listing looked at after Firefox opens and runs until Firefox closes; the l
 
 From the same moment it reads the screen while the game is the window in front (`tools/screen_reader.py`): bone reveals (`tools/reveals.py`),
 crafting rolls (`tools/rolls.py`) and boss fights (`tools/boss_kills.py`), shared under `trade/browsed/` in a folder each. What happens before the first
-listing of the day isn't seen. The game must run at 16:9, in a window or borderless. Only small text rows are kept, never a picture.
+listing of the day isn't seen, unless the owner allowed `python tools/browsed.py at-sign-in on` (Windows): then it runs from sign-in, without
+Firefox and without a window, and picks up a changed tool at the next sign-in. `at-sign-in off` takes that back. The game must run at 16:9, in a window or borderless. Only small text rows are kept, never a picture.
 
 A change to `tools/browsed.py`, or to a tool it runs, needs only a Firefox restart. A change to the add-on needs a higher version in its manifest and signing again.
 **Remove:** remove the add-on in Firefox. Saved listings stay.
