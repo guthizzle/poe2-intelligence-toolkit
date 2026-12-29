@@ -3,7 +3,7 @@
 
   python tools/db.py                       what is in the databases, and whether they are up to date
   python tools/db.py build                 build db/game.sqlite again now (it also happens by itself when its files change)
-  python tools/db.py tables [<table>]      the tables, or one table's columns with an example row
+  python tools/db.py tables [<table>]      the tables, or one table's columns with an example row and how it connects to others
   python tools/db.py sql "<select ...>"    read anything: python tools/db.py sql "select name, life from monster where life > 2000"
 
 For tools:
@@ -651,6 +651,17 @@ def show_query(con: sqlite3.Connection, query: str, limit: int) -> None:
         print(f"... more than {limit} rows; narrow it down or give --limit")
 
 
+def links(con: sqlite3.Connection, table: str) -> list[str]:
+    """How a table connects, a line for each key: what it points at and what points at it, with how many rows really do."""
+    out = []
+    for t, _ in tables(con):
+        for cols, to, there in keys(con, t):
+            if table in (t, to):
+                n = con.execute(f'select count(*) from "{t}" where ' + " and ".join(f'"{c}" is not null' for c in cols)).fetchone()[0]
+                out.append(f"  {'points at' if t == table else 'reached by'}: {t}.{', '.join(cols)} -> {to}.{', '.join(there)} ({n:,} rows)")
+    return sorted(out)
+
+
 def show_tables(con: sqlite3.Connection, schema: Path, table: str | None) -> None:
     if not table:
         for name, n in tables(con):
@@ -660,7 +671,7 @@ def show_tables(con: sqlite3.Connection, schema: Path, table: str | None) -> Non
     if not columns:
         raise SystemExit(f"no table {table}. The tables: {', '.join(n for n, _ in tables(con))}")
     example = con.execute(f'select * from "{table}" limit 1').fetchone() or [None] * len(columns)
-    print(about(table, schema), *(f"  {c[1]:<16} {c[2]:<8} {text(v)[:90]!r}" for c, v in zip(columns, example)), sep="\n")
+    print(about(table, schema), *(f"  {c[1]:<16} {c[2]:<8} {text(v)[:90]!r}" for c, v in zip(columns, example)), *links(con, table), sep="\n")
 
 
 def main() -> int:

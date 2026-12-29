@@ -2,7 +2,7 @@
 """What agents saved, in one database: prices, listings, owned gear, verdicts, combos, PoB measurements, gaps, jobs, receipts and the meta.
 
   python tools/records.py sync [--logs]          read in every save not seen yet, and say if a saved row was changed or vanished
-  python tools/records.py tables [<table>]       the tables, or one table's columns with an example row
+  python tools/records.py tables [<table>]       the tables, or one table's columns with an example row and how it connects to others
   python tools/records.py sql "<select ...>"     read anything: python tools/records.py sql "select claim from combo where result = 'broken'"
   python tools/records.py id <old id>            the rows an id means, also one that was renamed
   python tools/records.py lost                   saved rows that were changed or vanished

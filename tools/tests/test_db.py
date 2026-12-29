@@ -180,6 +180,13 @@ class Schema(unittest.TestCase):
         self.assertLessEqual({s.table for s in db.SETS.values()} | {c.table for s in db.SETS.values() for c in s.children}, set(names))
         self.assertEqual([n for n in names if not db.about(n)], [])
 
+    def test_a_table_says_what_it_connects_to(self):
+        with contextlib.closing(sqlite3.connect(":memory:")) as con:
+            con.executescript("create table a (id integer primary key); create table b (n integer primary key, a_id integer references a(id));"
+                              "insert into a values (1); insert into b values (1, 1), (2, null);")
+            self.assertEqual(db.links(con, "b"), ["  points at: b.a_id -> a.id (1 rows)"])
+            self.assertEqual(db.links(con, "a"), ["  reached by: b.a_id -> a.id (1 rows)"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -150,7 +150,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `get.py`: downloads any kind of game data that is missing or old
 - `db.py`: any question across all the game tables
-- `table_model.py`: whether every table links to the others with real keys, and which names fit nothing
+- `table_model.py`: whether every table links to the others with real keys, a list of those links, and which names fit nothing
 - `records.py`: any question across everything saved: prices, verdicts, tests
 - `monsters.py`: a monster's life, damage and resistances
 
