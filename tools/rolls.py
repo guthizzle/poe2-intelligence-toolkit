@@ -15,14 +15,14 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 
+import craft_rules
 import mods
 import records
 
-# What each orb does, and the least modifier level it brings [crafting/currency]
-ORBS = {f"{size}{name}": (kind, floor) for name, kind, floors in (
-    ("Orb of Transmutation", "transmute", (0, 44, 70)), ("Orb of Augmentation", "augment", (0, 44, 70)), ("Regal Orb", "regal", (0, 35, 50)),
-    ("Exalted Orb", "exalt", (0, 35, 50)), ("Chaos Orb", "chaos", (0, 35, 50))) for size, floor in zip(("", "Greater ", "Perfect "), floors, strict=True)}
-ORBS |= {"Orb of Alchemy": ("alchemy", 0), "Orb of Annulment": ("annul", 0)}
+# What an orb of each family in the table craft_material does to an item, and the least modifier level each orb brings, from that table.
+STEPS = {"Orb of Transmutation": "transmute", "Orb of Augmentation": "augment", "Regal Orb": "regal", "Exalted Orb": "exalt", "Chaos Orb": "chaos",
+         "Orb of Alchemy": "alchemy", "Orb of Annulment": "annul"}
+ORBS = {name: (STEPS[family], least) for name, family, least in craft_rules.tables().execute("select name, family, least_level from craft_material") if family in STEPS}
 TRUST = 5   # sightings the community weight is worth
 
 
