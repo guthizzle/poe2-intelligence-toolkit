@@ -38,6 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_check  # noqa: E402
 import build_xml  # noqa: E402
+import fight_rows  # noqa: E402
 import metrics  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
@@ -314,10 +315,8 @@ def pack(job: str, start: Path | None, given: list[tuple[str, Path, str | None]]
         with ThreadPoolExecutor(len(files)) as pool:
             with metrics.step("hide"):
                 list(pool.map(hide, files))
-            plan = Path(f"{start}.fight.json") if start else None
-            for copy in copies.values():   # how the fight is played is part of the job, so it is the same for all
-                if builds and plan and plan.exists():
-                    shutil.copyfile(plan, f"{copy}.fight.json")
+            for copy in copies.values() if builds and start else ():   # how the fight is played is part of the job, so it is the same for all
+                fight_rows.copy_plans(start, copy)
             with metrics.step("measure"):
                 found = dict(zip(copies, pool.map(lambda p: look(p, check), copies.values()))) if builds else {}
     except BaseException:

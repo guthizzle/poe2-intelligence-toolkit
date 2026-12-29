@@ -18,7 +18,7 @@ farms behind the atlas trees, the searches that price wombgifts, and two setting
 - Lists anyone can use are rows in `schema/farming.sql`, part of `db/game.sqlite`: `atlas_farm` and the three tables beside it, `wombgift_search`.
 - The app can only read files, so one command per list makes its file: `app_menu.py`, `owner_tests.py`, `owner_questions.py`, `atlas_trees.py`, `wombgifts.py`. `app_menu.py` refuses to
   write over a menu somebody edited by hand.
-- What stays a file: the notes a build check takes in beside a PoB file (`.reasons.json`, `.fight.json`), because their findings are saved as rows; the settings of one computer
+- What stays a file: the notes a build check takes in beside a PoB file (`.reasons.json`; fight plans became rows with decision 0054), because their findings are saved as rows; the settings of one computer
   (`local/paths.json`); names and groups of the database pages (`projects/database-viewer/tables.json`), which describe the page and hold no facts.
 
 ## Consequences

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Whether the tables of both databases keep to one model (decisions 0052 and 0054): a fact stands once, a link is a key the database checks, a list is rows.
+"""Whether the tables of both databases keep to one model (decisions 0052 and 0055): a fact stands once, a link is a key the database checks, a list is rows.
 
   python tools/table_model.py            what breaks it, in the schemas and in this copy's own rows; `check.py` runs it too
   python tools/table_model.py keys       every key: table.column -> table.column
@@ -26,12 +26,14 @@ import records  # noqa: E402
 
 NO_KEY = {   # "table.column" or "*.column" -> why it needs no key
     "gem.game_id": "the client's name for the gem itself",
-    "sale_count.source": "a page of the library, not a row",
+    "sale_count.source": "a page of the library, not a row", "fight_hit.source": "the same, or a ledger id", "fight_trigger.source": "the same, or a ledger id",
+    "fight_line.source": "a page of the library, not a row",
     "trade_filter_option.id": "the trade site's word for the choice",
 }
 ALONE = {   # a table no key reaches or leaves -> why
     "built_from": "names files, not rows", "source": "every table with a source_id points here",
     "source_row": "the rows as their files have them, by table and place", "unmatched": "what fits no table",
+    "fight_line": "lines a build is searched for, not rows", "fight_setting": "what every simulation assumes",
     "keyword": "the game's words, which stand for themselves", "game_constant": "numbers of the game that belong to nothing", "monster_base": "life by level",
 }
 RECORDS_NO_KEY = {   # the same for the records database

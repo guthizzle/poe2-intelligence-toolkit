@@ -118,8 +118,8 @@ local function num(x) return type(x) == "number" and x == x and math.abs(x) ~= m
 -- modifiers (Cyclone: 230% more, 35% less with two weapons) are left out: with them all the cost would triple, and which of
 -- them the game counts hasn't been measured. Leaving out the "less" makes the cost higher, never lower, than it may be.
 local held_factor = setmetatable({}, { __mode = "k" })
-local function held_cost(o)
-	local env, now = build.calcsTab.mainEnv, build.calcsTab.mainOutput
+local function held_cost(o, asked)
+	local env, now = asked or build.calcsTab.mainEnv, asked and o or build.calcsTab.mainOutput
 	local ms = env and env.player and env.player.mainSkill
 	local effect = ms and ms.activeEffect
 	local level = effect and effect.grantedEffectLevel
@@ -153,7 +153,7 @@ local function skill_row(o, ms)
 		areas = (1 + 2 * (ms.skillData.spellCascadesPerSide or 0)) * (o.Repeats or 1)
 	end
 	local rate = num(o.CastRate or (o.MainHand or {}).CastRate) -- an attack keeps it with its weapon
-	return { mana = num(o.ManaCost), speed = num(o.Speed), cooldown = num(o.Cooldown), use_time = num(o.Time), duration = num(o.Duration), limit = num(limit), areas = num(areas),
+	return { mana = num(o.ManaCost), speed = num(o.Speed), cooldown = num(o.Cooldown), stored = num(ms and ms.skillData.storedUses), use_time = num(o.Time), duration = num(o.Duration), limit = num(limit), areas = num(areas),
 		cast = rate > 0 and 1 / rate or 0 } -- seconds for one use, whatever the cooldown
 end
 
@@ -168,6 +168,96 @@ local function skills_of(group)
 		end
 	end
 	return names
+end
+
+-- One application of a damaging ailment: damage a second on this enemy after a plain hit and after a critical one of average roll, how far
+-- a roll goes (lo and hi, 1 is the average), the chance per hit, seconds, and how many count at once (most; 0: no limit). PoB itself
+-- only shows what it expects of all of them together. doubled: this Bleeding already counts as Aggravated or on a moving enemy. cloud: a gas cloud's Poison, one for as long as the target stands in it.
+local function ailment_part(o, kind, doubled)
+	local seconds, lost = num(o[kind .. "Duration"]), num(o[kind .. "UnmitigatedDamage"])
+	if seconds <= 0 or lost <= 0 then return nil end
+	local lo, hi, crit, on_hit, on_crit, hands = 0, 0, 0, 0, 0, 0
+	for _, hand in ipairs({ o.MainHand or {}, o.OffHand or {}, o }) do
+		if num(hand[kind .. "ChanceOnHit"]) + num(hand[kind .. "ChanceOnCrit"]) > 0 and (hand ~= o or hands == 0) then
+			hands, on_hit, on_crit = hands + 1, on_hit + num(hand[kind .. "ChanceOnHit"]), on_crit + num(hand[kind .. "ChanceOnCrit"])
+			for _, d in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
+				local most, stored = num(hand[kind .. d .. "Max"]), num(hand[d .. "StoredHitMax"])
+				lo, hi = lo + num(hand[kind .. d .. "Min"]), hi + most
+				if stored > 0 then crit = crit + (num(hand[d .. "StoredCritMin"]) + num(hand[d .. "StoredCritMax"])) / 2 * most / stored end
+			end
+		end
+	end
+	local plain, c = (lo + hi) / 2, num(o.CritChance) / 100
+	if hands == 0 or plain <= 0 then return nil end
+	on_hit, on_crit = math.min(100, on_hit / hands), math.min(100, on_crit / hands)
+	if crit <= 0 then crit = plain end
+	local h, k = on_hit * (1 - c), on_crit * c
+	if h + k <= 0 then return nil end
+	local each = lost / seconds * num(o[kind .. "EffMult"] or 1) / ((plain * h + crit * k) / (h + k))
+	local most = o[kind .. "StacksMax"] or 1
+	return { plain = plain * each, crit = crit * each, lo = lo / plain, hi = hi / plain, on_hit = on_hit, on_crit = on_crit, seconds = seconds,
+		most = most == math.huge and 0 or num(most), cloud = kind == "Poison" and o.GasCloudPoison or nil,
+		doubled = kind == "Bleed" and doubled or nil }
+end
+
+-- A skill taken apart for tools/fights.py: what one plain and one critical hit deal on this enemy, how often, and what each leaves behind.
+-- PoB's own hit DPS is always plain and critical hit by crit chance, times hits_ps.
+local function fight_part(o, ms, env)
+	local by = ms.minion and ms.minion.output or o
+	local set, effect = ms.activeEffect.statSet, ms.activeEffect.grantedEffect
+	local hand = by.MainHand and next(by.MainHand) and by.MainHand or by
+	local c, multi, average = num(by.CritChance or hand.CritChance) / 100, num(by.CritMultiplier or hand.CritMultiplier or 1), num(by.AverageDamage)
+	if multi <= 0 then multi = 1 end
+	local lo, hi, mean, shotgun = 0, 0, 0, false
+	for _, d in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
+		lo, hi, mean = lo + num(hand[d .. "Min"]), hi + num(hand[d .. "Max"]), mean + num(hand[d .. "HitAverage"])
+	end
+	for _, list in ipairs(set.statSet and { set.statSet.stats or {}, set.statSet.constantStats or {} } or {}) do
+		for _, stat in ipairs(list) do if (type(stat) == "table" and stat[1] or stat) == "projectiles_can_shotgun" then shotgun = true end end
+	end
+	local plain = average / (1 + c * (multi - 1))
+	local row = { name = effect.name:gsub(" %(<<.*>>%)", ""), id = effect.id, set = set.index or 1, part = set.statSet and set.statSet.label or "", skill_part = ms.skillPartName, plain = plain, crit_hit = plain * multi, crit = c * 100,
+		lo = mean > 0 and lo / mean or 1, hi = mean > 0 and hi / mean or 1, speed = num(by.Speed), hits_ps = num(by.HitSpeed or by.Speed) * num(by.DpsMultiplier or 1),
+		dot_dps = math.max(0, num(by.TotalDotDPS) - num(by.BleedDPS) - num(by.PoisonDPS) - num(by.IgniteDPS)), cooldown = num(by.Cooldown), stored = num(ms.skillData.storedUses), duration = num(by.Duration), projectiles = num(by.ProjectileCount), shotgun = shotgun,
+		triggered = (ms.skillTypes[SkillType.Triggered] or ms.triggeredBy ~= nil) and true or false, triggers_ps = num(by.SkillTriggerRate), minion = ms.minion and true or false,
+		held = ms.skillTypes[SkillType.Channel] and true or false, ailments = {},
+		mult = num(by.DpsMultiplier or 1), detonation = num(o.DetonationTime), limit = num(o.ActiveEarthquakeLimit) }
+	local foe = env and env.enemyDB
+	local doubled = (ms.skillData.aggravateBleedingOnHitChance or 0) >= 100 or foe and (foe:Flag(nil, "Condition:BleedAggravated") or foe:Flag(nil, "Condition:Moving")) or false
+	for _, kind in ipairs({ "Bleed", "Poison", "Ignite" }) do row.ailments[kind:lower()] = ailment_part(by, kind, doubled) end
+	if not next(row.ailments) then row.ailments = nil end
+	local held = held_cost(o, env)
+	row.mana, row.life, row.mana_ps, row.life_ps = num(o.ManaCost), num(o.LifeCost), num(o.ManaPerSecondCost) * held, num(o.LifePerSecondCost) * held
+	local cast = num(o.CastRate or (o.MainHand or {}).CastRate)
+	row.cast = cast > 0 and 1 / cast or 0
+	row.crossbow, row.supports = ms.skillTypes[SkillType.CrossbowSkill] and true or false, {}
+	for _, linked in ipairs(ms.effectList or {}) do
+		if linked.grantedEffect.support then row.supports[#row.supports + 1] = linked.grantedEffect.id end
+	end
+	return row
+end
+
+local fighters = {}   -- {group, number in it} of the skills whose fight_part comes with every answer, for tools/fights.py
+local function watch_fight(override)
+	local rows, main = {}, build.mainSocketGroup
+	for _, f in ipairs(fighters) do
+		local group = build.skillsTab.socketGroupList[f[1]]
+		if group and group.enabled then
+			local was = group.mainActiveSkill
+			build.mainSocketGroup, group.mainActiveSkill = f[1], f[2]
+			pcall(function()
+				local env = build.calcsTab.calcs.initEnv(build, "CALCULATOR", override or {})
+				env.triggerSourceCache = {}
+				build.calcsTab.calcs.perform(env, true)
+				local row = fight_part(env.player.output, env.player.mainSkill, env)
+				row.group, row.nth, row.picked = f[1], f[2], true
+				row.counted, row.count, row.main = group.includeInFullDPS and true or false, num(group.groupCount or 1), f[1] == main and f[2] == was
+				rows[#rows + 1] = row
+			end)
+			build.mainSocketGroup, group.mainActiveSkill = main, was
+		end
+	end
+	return rows
 end
 
 local function watch(override)
@@ -260,6 +350,7 @@ local function metrics(o, override)
 		req_str = num(o.ReqStr), req_dex = num(o.ReqDex), req_int = num(o.ReqInt),
 		rarity = (num(o.EffectiveLootRarityMod) - 1) * 100,
 		skills = next(watched) and watch(override) or nil,
+		parts = fighters[1] and watch_fight(override) or nil,
 	}
 end
 
@@ -790,6 +881,48 @@ local function costs(part, of)
 	return { ok = true, skills = list }
 end
 
+-- Every skill taken apart (fight_part), with the place of its gem: every stat set of it, or only the ones the build picked. names: only these.
+-- A gem's second damage, such as an explosion or an infused hit, is a stat set of its own that PoB shows only when it is picked.
+local function parts(names, every)
+	local list, wanted, sets, was = {}, nil, {}, build.mainSocketGroup
+	local chosen = (build.skillsTab.socketGroupList[was] or {}).mainActiveSkill or 1
+	if names and names[1] then wanted = {} for _, n in ipairs(names) do wanted[n] = true end end
+	local function look(name, ms, group, n)
+		if not ms or wanted and not wanted[name] then return end
+		local row = fight_part(build.calcsTab.mainOutput, ms, build.calcsTab.mainEnv)
+		row.group, row.nth, row.picked = group, n, true
+		local g = build.skillsTab.socketGroupList[group]
+		row.counted, row.count, row.main = g.includeInFullDPS and true or false, num(g.groupCount or 1), group == was and n == chosen
+		list[#list + 1] = row
+		if every and #(ms.activeEffect.grantedEffect.statSets or {}) > 1 and ms.activeEffect.srcInstance then sets[#sets + 1] = { group, n, ms.activeEffect.srcInstance, ms.activeEffect.grantedEffect, row.set } end
+	end
+	each_skill(look)
+	local main = build.mainSocketGroup
+	for _, s in ipairs(sets) do
+		local group, gem, effect = build.skillsTab.socketGroupList[s[1]], s[3], s[4]
+		local skill, had = group.mainActiveSkill, gem.statSet
+		build.mainSocketGroup, group.mainActiveSkill = s[1], s[2]
+		for k in ipairs(effect.statSets) do
+			if k ~= s[5] then
+				gem.statSet = setmetatable({ [effect.id] = k }, { __index = had })
+				local ok, row = pcall(function()
+					build.calcsTab:BuildOutput()
+					return fight_part(build.calcsTab.mainOutput, build.calcsTab.mainEnv.player.mainSkill, build.calcsTab.mainEnv)
+				end)
+				if ok and row.id == effect.id then
+					row.group, row.nth, row.picked = s[1], s[2], false
+					list[#list + 1] = row
+				end
+			end
+		end
+		gem.statSet, group.mainActiveSkill = had, skill
+	end
+	build.mainSocketGroup = main
+	build.calcsTab:BuildOutput()
+	rebase()
+	return { ok = true, parts = list }
+end
+
 -- What each named skill does with ailments on one enemy, and how the character takes them. inputs: config settings for that enemy;
 -- threshold: how much higher its ailment and freeze thresholds are than normal for its level (1 = normal). PoB has no setting for that,
 -- so its tables are scaled for this one question. Every number is PoB's own, except cold (what chills, before the enemy's resistances):
@@ -922,10 +1055,18 @@ local function with_settings(inputs, defaults, without)
 		if next(drop) then block.text = table.concat(kept, "\n") end
 	end
 	local function put(k, v) old[#old + 1] = { k, input[k] } input[k] = v end
-	for k, v in pairs(inputs or {}) do put(k, v) end
+	local own = set.customModsList
+	for k, v in pairs(inputs or {}) do
+		if k == "customMods" then   -- PoB reads these from blocks, no longer from this setting
+			set.customModsList = {}
+			for i, block in ipairs(own or {}) do set.customModsList[i] = block end
+			table.insert(set.customModsList, { title = "Tried", enabled = true, text = v })
+		else put(k, v) end
+	end
 	for _, k in ipairs(defaults or {}) do put(k, tab.defaultState[k]) end
 	local ok, r = pcall(function() tab:BuildModList() build.calcsTab:BuildOutput() return metrics(build.calcsTab.mainOutput) end)
 	for block, text in pairs(texts) do block.text = text end
+	set.customModsList = own
 	for i = #old, 1, -1 do input[old[i][1]] = old[i][2] end
 	tab:BuildModList()
 	build.calcsTab:BuildOutput()
@@ -1368,7 +1509,8 @@ for line in io.lines() do
 			out({ ok = true, m = metrics(calc(override), override) })
 		elseif c.cmd == "watch" then
 			watched = {}
-			for _, name in ipairs(c.names) do watched[name] = true end
+			for _, name in ipairs(c.names or {}) do watched[name] = true end
+			fighters = c.fighters or {}
 			out({ ok = true })
 		elseif c.cmd == "item_text" then
 			out(item_text(c))
@@ -1414,6 +1556,8 @@ for line in io.lines() do
 			out(inert(c.part, c.of, c.ids))
 		elseif c.cmd == "costs" then
 			out(costs(c.part, c.of))
+		elseif c.cmd == "parts" then
+			out(parts(c.names, c.every))
 		elseif c.cmd == "ailments" then
 			out(ailments(c.names, c.inputs, c.threshold))
 		elseif c.cmd == "explain" then

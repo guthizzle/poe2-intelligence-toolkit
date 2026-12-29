@@ -1,7 +1,7 @@
 -- What this copy and its agents saved: db/records.sqlite, one in every copy, filled by tools/records.py from the files in the
 -- private folder (tools/paths.py). The saved files stay the proof; this is for asking questions over all of them. Decision 0031.
 -- Every row names the file it was saved in ("save") and its place there ("line"); saved_row holds it whole, as it was saved.
--- One model for every table (decision 0054): what names something elsewhere is a key, a list is a table with a row for each entry, a part hangs on its row. A saved row that looks odd is
+-- One model for every table (decision 0055): what names something elsewhere is a key, a list is a table with a row for each entry, a part hangs on its row. A saved row that looks odd is
 -- still kept: a word that names nothing stays beside an empty key, an id nobody knows goes to unmatched_word, and only a row whose parts contradict each other goes without them.
 
 -- The files already read in, so none is skipped or counted twice.
@@ -1932,6 +1932,59 @@ CREATE TABLE "owner_bar" (
   "least" REAL,
   "unit" TEXT,
   "said" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- How a build is played on a boss: what is pressed, over and over, and what PoB leaves out. The newest row of a build and loadout counts ('*': every loadout).
+-- tools/fights.py saves and reads them. cycle is written as tools/mana_fight.py says; extra_mana is mana a second. ramp: a PoB setting that climbs from
+-- ramp_from to ramp_to in ramp_seconds, such as Rage. build: the file, from the private folder on.
+CREATE TABLE "fight_plan" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "at" TEXT,
+  "build" TEXT REFERENCES known_file(id) DEFERRABLE INITIALLY DEFERRED,
+  "loadout" TEXT,
+  "cycle" TEXT,
+  "extra_mana" REAL,
+  "ramp" TEXT,
+  "ramp_from" REAL,
+  "ramp_to" REAL,
+  "ramp_seconds" REAL,
+  "why" TEXT,
+  "dropped_at" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- Parts of skills a fight counts that PoB hasn't picked, as "Skill: Part".
+CREATE TABLE "fight_plan_count" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "n" INTEGER NOT NULL,
+  "part" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line", "n"),
+  FOREIGN KEY ("save", "line") REFERENCES fight_plan("save", "line") ON DELETE CASCADE
+);
+
+-- Simulated fights somebody saved: the average damage a second over the fight at the low, likely and high reading of what isn't known, beside PoB's number.
+CREATE TABLE "fight_run" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "build" TEXT REFERENCES known_file(id) DEFERRABLE INITIALLY DEFERRED,
+  "loadout" TEXT,
+  "boss" TEXT,
+  "cycle" TEXT,
+  "pob_dps" REAL,
+  "low" REAL,
+  "likely" REAL,
+  "high" REAL,
+  "seconds" REAL,
+  "fights" INTEGER,
+  "seed" INTEGER,
+  "game_version" TEXT,
   PRIMARY KEY ("save", "line"),
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );

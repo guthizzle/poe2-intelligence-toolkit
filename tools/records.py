@@ -214,6 +214,10 @@ def _shapes(row: dict, save: str) -> dict[str, list]:
     return {"decoration_shape": [{"n": n, **dict(zip(names[len(o)], o))} for n, o in enumerate(json.loads(row.get("outline") or "[]"), 1)]}
 
 
+def _counted(row: dict, save: str) -> dict[str, list]:
+    return {"fight_plan_count": [{"n": n, "part": p.strip()} for n, p in enumerate(re.split(r"[;\n]", row.get("counts") or ""), 1) if p.strip()]}
+
+
 def _outlook_days(row: dict, save: str) -> dict[str, list]:
     outlook = [{"route": row["id"], "n": n, **r} for n, r in enumerate(row.get("outlook", ()), 1)]
     days = [{"n": r["n"], "stage": stage, "day": int(day)} for r in outlook for stage, day in enumerate((r.get("stage_days") or "").split(), 1)]
@@ -420,6 +424,10 @@ KINDS: dict[str, Kind] = {
     "build-status": Kind("build_status", ("build-records/status/*.jsonl",), same("id", "at", "build", "status", "why", "verdict_id", "source"), ("id",)),
     "build-withdrawn": Kind("build_withdrawn", ("build-records/withdrawn/*.jsonl",), same("id", "at", "build", "loadout", "number", "why", "source"), ("id",)),
     "build-game": Kind("build_game", ("build-records/game/*.jsonl",), same("id", "at", "build", "what", "result", "value", "source"), ("id",)),
+    "fight-plans": Kind("fight_plan", ("build-records/fight-plans/*.jsonl",), same("at", "build", "loadout", "cycle", "extra_mana", "ramp", "ramp_from", "ramp_to", "ramp_seconds", "why",
+                                                                                   dropped="dropped_at"), ("build", "loadout", "at"), parts=_counted),
+    "fight-runs": Kind("fight_run", ("build-records/fight-runs/*.jsonl",), same("id", "at", "build", "loadout", "boss", "cycle", "pob_dps", "low", "likely", "high", "seconds", "fights", "seed",
+                                                                                "game_version"), ("id",)),
     "owner-bars": Kind("owner_bar", ("build-records/bars/*.jsonl",), same("id", "at", "what", "gear", "least", "unit", "said"), ("id",)),
     "owner-tests": Kind("owner_test", ("owner-records/tests/*.jsonl",), same("id", "at", "place", "title", "build", "picked", "minutes", "why", "until", "pass", "fail",
                                                                              "why_dropped", record="film", added="added_at", dropped="dropped_at"), ("id", "at"), _outcome,

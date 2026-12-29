@@ -1,0 +1,128 @@
+-- What a fight needs beside PoB's numbers: how many hits of a use land on one target, what sets off a triggered skill, which lines change
+-- Bleeding and Poison, and what a simulation assumes. Part of db/game.sqlite (tools/db.py). These rows are the source: change them here and
+-- nowhere else. tools/fights.py reads them and tools/fight_play.py plays them, so neither holds a number of its own.
+-- basis says how sure a row is: measured (in game), game text, or estimate (ours, with the reason in why).
+
+-- How many of a use's hits land on ONE large target for each hit PoB counts. PoB counts one hit where the game often gives more, or fewer.
+-- covers: name is a PoB skill id, the id of a support linked to the skill, or a type of skill. part: only this stat set of it ('' for all).
+-- low, likely, high: NULL is one for each projectile; a likely one that is an estimate takes the share in fight_setting (shotgun_share). delay_s: from use to hit. again_s: one target can't be hit by it more often than this.
+CREATE TABLE "fight_hit" (
+  "covers" TEXT NOT NULL CHECK ("covers" IN ('skill', 'support', 'type')),
+  "name" TEXT NOT NULL,
+  "part" TEXT NOT NULL DEFAULT '',
+  "gem" TEXT REFERENCES "gem"("id"),
+  "low" REAL, "likely" REAL, "high" REAL,
+  "delay_s" REAL NOT NULL DEFAULT 0,
+  "again_s" REAL NOT NULL DEFAULT 0,
+  "basis" TEXT NOT NULL CHECK ("basis" IN ('measured', 'game text', 'estimate')),
+  "why" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "game_version" TEXT NOT NULL,
+  PRIMARY KEY ("covers", "name", "part")
+);
+
+INSERT INTO "fight_hit" VALUES
+  ('skill', 'SparkPlayer', '', 'spark', 1, 1.5, 2, 0, 1, 'game text', 'One cast can hit the same enemy once a second for its 2 s; how many sparks come back is luck', 'PV-0001', '1.0.0'),
+  ('skill', 'TwisterPlayer', '', 'twister', 1, 1, 3, 0, 1, 'game text', 'Twisters thrown together hit one target at most once a second and last 3 s; how long one stays on a boss is not measured', 'D-skill-gems-1_0', '1.0.0'),
+  ('skill', 'TriggeredMoltenShowerPlayer', '', 'molten-shower', 2, 3, 6, 0.9, 0, 'measured', 'Balls explode where they land, 0.6 to 1.2 s after the hit: 9 hits from at most 5 showers of 6 balls in a recording', 'C-179847487681236114', '1.0.1'),
+  ('skill', 'LivingBombPlayer', 'Explosion', 'living-bomb', 0.33, 0.33, 1, 0, 0, 'estimate', 'One seed at a time, which waits for other damage: about a third of the casts explode', 'C-0108', '1.0.0'),
+  ('skill', 'OilBarragePlayer', '', 'oil-barrage', 0.5, 0.5, 1, 0, 0, 'game text', 'PoB leaves out the start and the end of the channel: about 4 shots in 7.5 use times', 'D-skill-gems-1_0', '1.0.1'),
+  ('skill', 'FangsOfAgnarDividePlayer', 'Crystal', 'fangs-of-agnar', 1, 2, 4, 0.2, 0, 'estimate', 'The slam breaks the two walls of crystals it just made; each blast reaches 2 m, so one or more from each wall. Not measured', 'D-skill-gems-1_0', '1.0.1'),
+  ('support', 'SupportSpellCascadePlayer', '', 'spell-cascade', 1, 2, 3, 0, 0, 'game text', 'PoB counts one of the three areas; 2 to 3 reach a large boss (also PV-0030)', 'PV-0002', '1.0.0'),
+  ('type', 'crossbow', '', NULL, 1, NULL, NULL, 0, 0, 'game text', 'Extra projectiles of a crossbow shot fire one after another, so all can hit; PoB counts one', 'PV-0025', '1.0.0'),
+  ('type', 'shotgun', '', NULL, 1, NULL, NULL, 0, 0, 'estimate', 'The game marks its projectiles as able to hit the same target; PoB counts one. How many reach a boss is not known', 'S-0554', '1.0.0');
+
+-- What sets off a triggered skill, and what it does. PoB shows a trigger at its cooldown or not at all.
+-- event: what sets it off. hit bleeding: a hit on a target that bleeds. time: nothing the enemy feels, so once every cooldown_s. by: which skills can: linked to the support named in `linked`, or any other.
+-- chance: percent; NULL is read from the build's own line about it. cooldown_s and stored: where PoB shows none. balls, balls_aggravated: projectiles, and
+-- how many more against Aggravated Bleeding. bleed_share: percent of the bleed damage still to come that each ball deals, instead of PoB's hit.
+-- low, likely, high: the share of the balls that hit one large target (1 for a skill without balls).
+CREATE TABLE "fight_trigger" (
+  "pob_id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "gem" TEXT REFERENCES "gem"("id"),
+  "event" TEXT NOT NULL CHECK ("event" IN ('use', 'hit', 'crit', 'poison', 'ignite', 'hit bleeding', 'time')),
+  "by" TEXT NOT NULL CHECK ("by" IN ('linked', 'other')),
+  "linked" TEXT,
+  "chance" REAL,
+  "cooldown_s" REAL NOT NULL,
+  "stored" INTEGER NOT NULL,
+  "delay_s" REAL NOT NULL,
+  "balls" INTEGER NOT NULL,
+  "balls_aggravated" INTEGER NOT NULL,
+  "most_balls" INTEGER,
+  "bleed_share" REAL,
+  "low" REAL NOT NULL, "likely" REAL NOT NULL, "high" REAL NOT NULL,
+  "basis" TEXT NOT NULL CHECK ("basis" IN ('measured', 'game text', 'estimate')),
+  "why" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "game_version" TEXT NOT NULL
+);
+
+INSERT INTO "fight_trigger" VALUES
+  ('TriggeredHaemocrystalsPlayer', 'Haemocrystals', 'haemocrystals', 'hit bleeding', 'linked', 'SupportHaemocrystalsPlayer', 100, 0.5, 1, 1.5, 4, 2, 20, 8, 0.25, 0.75, 1, 'game text',
+   'The skill is marked as able to hit one target with several crystals, each with a 2 m blast; how many reach a boss is not measured', 'C-179836161921332068', '1.0.1'),
+  ('TriggeredBloodMoonCrystalPlayer', 'Bloodmoon Crystals', 'bloodmoon-crystals', 'hit bleeding', 'other', NULL, 100, 0.33, 3, 1.5, 4, 0, 20, 9, 0.25, 0.5, 1, 'game text',
+   'Needs a target that is Frozen too, which is taken as given; 9% at a high gem level; a 1 m blast, so fewer reach a boss', 'D-skill-gems-1_0', '1.0.0'),
+  ('TriggeredMoltenShowerPlayer', 'Molten Shower', 'molten-shower', 'hit', 'other', NULL, NULL, 0.25, 6, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
+   'Its chance grows with Strength on the mace that gives it; what lands is in fight_hit', 'D-skill-gems-1_0', '1.0.0'),
+  ('UniqueBreachLightningBoltPlayer', 'Lightning Bolt', 'lightning-bolt-uniquebreachlightningbolt', 'crit', 'other', NULL, 100, 0.5, 5, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
+   'Choir of the Storm: every critical hit, five uses stored', 'D-skill-gems-1_0', '1.0.0'),
+  ('HollowResonancePlayer', 'Hollow Resonance', 'hollow-resonance', 'crit', 'other', NULL, 100, 0.5, 3, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
+   'Critical hits with other skills ring the bell, three uses stored', 'D-skill-gems-1_0', '1.0.0'),
+  ('ElementalExpressionTriggeredPlayer', 'Elemental Expression', 'elemental-expression', 'crit', 'other', NULL, 100, 0.25, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
+   'Every melee critical hit; whether the skills played are melee is not checked', 'D-skill-gems-1_0', '1.0.0'),
+  ('TriggeredCatalysingDischargePlayer', 'Catalysing Discharge', 'catalysing-elements', 'time', 'other', NULL, 100, 0.833, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'measured',
+   '3 every 2.5 s on one Tornado that stands on elemental ground, one cooldown shared by all elements. Pick the element with counts', 'C-179848710956782802', '1.0.1'),
+  ('TriggeredCatalysingDischargeAttackPlayer', 'Catalysing Discharge', 'catalysing-elements', 'time', 'other', NULL, 100, 0.833, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'measured',
+   '3 every 2.5 s on one Tornado that stands on elemental ground, one cooldown shared by all elements. Pick the element with counts', 'C-179848710956782802', '1.0.1');
+
+-- The lines of a build that change its Bleeding or Poison through a fight. line: the line, with {chance}, {age} or {seconds} where its number stands.
+-- does: aggravate (the Bleeding there deals double until it ends), return (a Poison that runs out comes back as Necrotic Poison, without limit) or
+-- one at a time (no new Poison while one is on the target). keeps_low, keeps_likely, keeps_high: for a Poison that comes back, whether it
+-- still has what makes Poison deal its damage faster (1) or not (0): no text says.
+CREATE TABLE "fight_line" (
+  "line" TEXT PRIMARY KEY,
+  "does" TEXT NOT NULL CHECK ("does" IN ('aggravate', 'return', 'one at a time')),
+  "event" TEXT NOT NULL CHECK ("event" IN ('bleed', 'hit', 'crit', 'poison', 'poison ends')),
+  "keeps_low" REAL NOT NULL DEFAULT 1, "keeps_likely" REAL NOT NULL DEFAULT 1, "keeps_high" REAL NOT NULL DEFAULT 1,
+  "source" TEXT NOT NULL,
+  "game_version" TEXT NOT NULL
+);
+
+INSERT INTO "fight_line" VALUES
+  ('Bleeding you inflict is Aggravated', 'aggravate', 'bleed', 1, 1, 1, 'D-uniques-1_0', '1.0.0'),
+  ('{chance}% chance to Aggravate Bleeding on Hit', 'aggravate', 'hit', 1, 1, 1, 'D-uniques-1_0', '1.0.0'),
+  ('{chance}% chance to Aggravate Bleeding on targets you Hit with Attacks', 'aggravate', 'hit', 1, 1, 1, 'D-uniques-1_0', '1.0.0'),
+  ('Attack Hits Aggravate any Bleeding on targets which is older than {age} seconds', 'aggravate', 'hit', 1, 1, 1, 'D-passives-1_0', '1.0.0'),
+  ('Aggravate Bleeding on targets you Critically Hit with Attacks', 'aggravate', 'crit', 1, 1, 1, 'D-uniques-1_0', '1.0.0'),
+  ('{chance}% chance to Aggravate Bleeding on targets you Critically Hit with Attacks', 'aggravate', 'crit', 1, 1, 1, 'D-uniques-1_0', '1.0.0'),
+  ('Non-Necrotic Poison you inflict has {chance}% chance to be re-inflicted as Necrotic Poison after expiring, with an unscalable duration of {seconds} seconds', 'return', 'poison ends', 0, 0, 1, 'D-passives-1_0', '1.0.0'),
+  ('Cannot inflict non-Necrotic Poison on targets already inflicted with non-Necrotic Poison', 'one at a time', 'poison', 1, 1, 1, 'D-passives-1_0', '1.0.0');
+
+-- What every simulation assumes unless it is told otherwise.
+CREATE TABLE "fight_setting" (
+  "name" TEXT PRIMARY KEY,
+  "value" REAL NOT NULL,
+  "unit" TEXT NOT NULL,
+  "why" TEXT NOT NULL
+);
+
+INSERT INTO "fight_setting" VALUES
+  ('fights', 200, 'fights', 'How many are played for an answer. The average then moves by about 1% with another seed'),
+  ('fights_in_search', 12, 'fights', 'How many a search plays for each try: the same luck every time, so two versions differ only by the build'),
+  ('seed', 1, '', 'The same input always gives the same answer'),
+  ('longest', 90, 's', 'A fight longer than this is called unwinnable'),
+  ('search_length', 30, 's', 'A search judges the average over a fight of this length when no boss is given'),
+  ('shotgun_share', 0.5, 'of the projectiles', 'Our estimate where the game lets several hit one target and nobody measured how many: Molten Shower gave 3 of 6'),
+  ('shortest_cooldown', 0.1, 's', 'No trigger goes off faster than this, however far its cooldown is cut'),
+  ('drain_catches_at', 1, 's', 'When a mana draining aura catches you in the fight that tests it'),
+  ('curse_delay', 1.5, 's', 'A curse area works this long after its cast [R-0602]; 0 when a line says curses have no Activation Delay'),
+  ('curse_worth', 0.1137, 'of full damage', 'What each further curse is worth to toads, measured in PoB'),
+  ('flask_fits', 0.9, 'of a flask', 'You drink when this share of the flask fits in the pool'),
+  ('counted_on', 0.8, 'of pool and flasks', 'What a search counts on of the pool and the flasks'),
+  ('short_fight', 8, 's', 'A search plans its mana for a fight of at least this length, however strong the build'),
+  ('charges_last', 15, 's', 'How long charges last [keyword/charges]'),
+  ('chalice_charges', 2, 'flask charges a second', 'What Overflowing Chalice gives life and mana flasks [keyword/overflowing-chalice, R-0333]'),
+  ('charge_rounds', 4000, 'rounds', 'How many rounds of a cycle are played for charges, after 50 to warm up'),
+  ('aggravated', 2, 'times', 'Aggravated Bleeding, or Bleeding on a moving enemy, deals 100% more [S-0029]');
