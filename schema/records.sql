@@ -600,10 +600,11 @@ CREATE TABLE "receipt" (
 );
 CREATE INDEX "receipt_id" ON "receipt" ("id" COLLATE NOCASE);
 
--- Every toolkit command, with how long it took. Filled by sync --logs, because the logs are large.
+-- Every toolkit command, with how long it took. Read in by metrics.py and sync --logs. No "exit": cut off, or it still ran. No "id": from before steps were measured.
 CREATE TABLE "run" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
+  "id" TEXT,
   "job_id" TEXT,
   "at" REAL,
   "tool" TEXT,
@@ -611,10 +612,53 @@ CREATE TABLE "run" (
   "seconds" REAL,
   "exit" INTEGER,
   "crash" TEXT,
+  "said" TEXT,
+  "parent" TEXT,
+  "cpu" REAL,
+  "child_cpu" REAL,
+  "loading" REAL,
+  "metrics_ms" REAL,
+  "commit_id" TEXT,
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
 CREATE INDEX "run_tool" ON "run" ("tool" COLLATE NOCASE);
+CREATE INDEX "run_id" ON "run" ("id");
+
+-- What a command's steps took: its functions, named parts, websites and other programs (tools/metrics.py; columns explained in schema/log.sql).
+CREATE TABLE "run_step" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "run_id" TEXT NOT NULL,
+  "worker" INTEGER,
+  "name" TEXT,
+  "called_by" TEXT,
+  "calls" INTEGER,
+  "seconds" REAL,
+  "own_seconds" REAL,
+  "slowest" REAL,
+  "failed" INTEGER,
+  "error" TEXT,
+  "running" INTEGER,
+  "partly" INTEGER,
+  "code" TEXT
+);
+CREATE INDEX "run_step_run" ON "run_step" ("run_id");
+CREATE INDEX "run_step_save" ON "run_step" ("save");
+
+-- What a command said about its own work: work done, retries, quality of the result.
+CREATE TABLE "run_number" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "run_id" TEXT NOT NULL,
+  "worker" INTEGER,
+  "step" TEXT,
+  "kind" TEXT,
+  "name" TEXT,
+  "value" REAL
+);
+CREATE INDEX "run_number_run" ON "run_number" ("run_id");
+CREATE INDEX "run_number_save" ON "run_number" ("save");
 
 -- A tool that was wrong, slow or missing, and what closed it.
 CREATE TABLE "tool_gap" (

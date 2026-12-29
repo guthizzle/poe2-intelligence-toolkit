@@ -10,6 +10,7 @@
 | `python tools/event_pairs.py "<event>"`, `--for "<piece>"`, `--uncapped` | New combinations: what makes an event happen fast (also a weak skill, a downside, a hit on yourself), beside what goes off on it | Reads words only: no proof that two things work together or are strong |
 | `python tools/db.py sql "<select>"`, `tables` | Any question over all game tables at once, such as every monster with a resistance over some life | Only what the tables hold. Read the columns first: `tables <name>` |
 | `python tools/records.py sql "<select>"`, `tables`, `id <old id>` | Any question over saved prices, verdicts, combos, PoB runs, gaps and the meta; which row an old id means | Only what was saved. The ladder is as old as its last capture; job logs need `sync --logs` first |
+| `python tools/metrics.py`, `tool <name>`, `changes`, `job` | Which steps of the tools are slow or fail, and what a change did | Not what an agent does between commands. Runs before 29 December 2026 have no steps |
 | `python tools/get.py [<kind>]` | Fetching game data this copy lacks, one kind at a time; without a name it lists them | No ladder without a browser capture, no trade search; weights only when asked for |
 | `python tools/official_notes.py list\|fetch` | Official patch notes. **On hold**: don't run it until the owner approves a source; they paste the notes | Only the official notes |
 | `python tools/land.py add <drafts>`, `index`, `merge` | Putting pages into the library: ids, file names, index rows, and ids two branches both took | Judge a claim, or sort a source for you |

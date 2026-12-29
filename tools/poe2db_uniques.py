@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import html_tree as H  # noqa: E402
+import metrics  # noqa: E402
 import pob_sync  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -91,8 +92,10 @@ class Fetcher:
             except urllib.error.HTTPError as e:
                 if e.code == 404:
                     return None
+                metrics.retry(f"poe2db answered {e.code}")
                 time.sleep(2 * (attempt + 1))
-            except Exception:
+            except Exception as e:
+                metrics.retry(f"poe2db: {type(e).__name__}")
                 time.sleep(2 * (attempt + 1))
         print(f"  failed: {url}", file=sys.stderr)
         return None

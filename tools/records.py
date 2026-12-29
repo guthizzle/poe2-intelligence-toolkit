@@ -61,6 +61,7 @@ class Kind(NamedTuple):
     changes: bool = False                          # its files are rewritten as work goes on, so a change is no loss
     shipped: str = ""                              # a file of the repository with rows of this kind
     large: bool = False                            # only read in when asked for
+    apart: tuple[str, ...] = ()                    # fields that have tables of their own, so `record` leaves them out
 
 
 def same(*names: str, **renamed: str) -> dict[str, str]:
@@ -140,6 +141,13 @@ def _setup(row: dict, save: str) -> dict[str, list[dict]]:
     return out
 
 
+def _steps(row: dict, save: str) -> dict[str, list[dict]]:
+    """What a command's steps took, and what it said about its work."""
+    called = {"s": "seconds", "own_s": "own_seconds", "slowest_s": "slowest"}
+    return {"run_step": [{"run_id": row["id"], **{called.get(k, k): v for k, v in s.items()}} for s in row.get("steps") or []],
+            "run_number": [{"run_id": row["id"], **n} for n in row.get("numbers") or []]}
+
+
 KINDS: dict[str, Kind] = {
     "verdicts": _ledger("verdicts", "verdict", "subject", "kind", "verdict", "lesson", "quote"),
     "combos": _ledger("combos", "combo", "claim", "result", "why", "pob_commit", shipped="ledgers/combos.jsonl"),
@@ -181,8 +189,10 @@ KINDS: dict[str, Kind] = {
                  ("id",), lambda row, save: {"minutes": (row.get("time") or {}).get("minutes"), "command_minutes": (row.get("time") or {}).get("commands")}, changes=True),
     "receipts": Kind("receipt", ("receipts/*.json",), same("id", "kind", "subject", made="made_at", pob="pob_commit"), ("id",),
                      lambda row, save: {"commit_id": (row.get("toolkit") or {}).get("commit"), "findings": len(row.get("findings") or [])}),
-    "runs": Kind("run", ("logs/*.jsonl",), same("at", "tool", "args", "exit", "crash", s="seconds"), ("at", "tool", "args"),
-                 lambda row, save: {"job_id": Path(save).stem}, changes=True, large=True),
+    "runs": Kind("run", ("logs/*.sqlite",), same("id", "at", "tool", "args", "exit", "crash", "said", "parent", "cpu", "child_cpu", "loading", "metrics_ms", s="seconds", v="commit_id"), ("id",),
+                 lambda row, save: {"job_id": Path(save).stem}, _steps, changes=True, large=True, apart=("steps", "numbers")),
+    "old-runs": Kind("run", ("logs/*.jsonl",), same("at", "tool", "args", "exit", "crash", s="seconds", v="commit_id"), ("at", "tool", "args"),
+                     lambda row, save: {"job_id": Path(save).stem}, changes=True, large=True),   # before the logs were databases: 1.3 GB
 }
 
 
@@ -209,6 +219,12 @@ def _files(kind: Kind, place: Path | None = None) -> dict[str, tuple[Path, int, 
 
 def _parse(name: str, save: str, data: bytes, place: Path | None = None) -> list[dict]:
     """The rows of one saved file. A line that can't be read stays, marked, because losing it silently would be worse."""
+    if save.endswith(".sqlite"):
+        import runlog
+        try:
+            return [r for r in runlog.unpacked(data) if r["kind"] == "run"]
+        except sqlite3.Error as e:
+            return [{"_error": str(e), "_text": save}]
     words = data.decode("utf-8", errors="replace")
     if save.endswith(".json"):
         return [_json(words)]
@@ -228,7 +244,7 @@ def _parse(name: str, save: str, data: bytes, place: Path | None = None) -> list
     if name == "creators":
         tiers = {r["streamer"]: r.get("tier") for r in found if r.get("kind") == "creator"}
         return [{**{k: v for k, v in r.items() if k not in ("ac", "nm")}, "tier": tiers.get(r["streamer"])} for r in found if r.get("kind") == "character"]
-    if name == "runs":
+    if name == "old-runs":
         return [r for r in found if r.get("kind") == "run"]
     return found
 
@@ -332,7 +348,7 @@ def _insert(con: sqlite3.Connection, kind: Kind, save: str, numbered: list[tuple
         if [*values] != names:
             values = {c: values.get(c) for c in dict.fromkeys([*names, *values])}
             names = [*values]
-        main.append((n, values, json.dumps(row, ensure_ascii=False)))
+        main.append((n, values, json.dumps({k: v for k, v in row.items() if k not in kind.apart} if kind.apart else row, ensure_ascii=False)))
     db.insert(con, kind.table, ["save", "line", *names, "record"], [(save, n, *(v.get(c) for c in names), record) for n, v, record in main])
     for table, found in parts.items():
         columns = [r[1] for r in con.execute(f'pragma table_info("{table}")')]
@@ -439,7 +455,7 @@ def _same(row: dict) -> str:
 
 def _drop(con: sqlite3.Connection, kind: Kind, save: str, line: int | None = None) -> None:
     beside = {"meta": ("meta_count", "meta_node", "meta_top"), "setups": (*(t for t, _ in SETUP_PARTS.values()), "setup_item_line"),
-              "owned": ("owned_roll",), "my-items": ("my_item_roll",)}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
+              "runs": ("run_step", "run_number"), "owned": ("owned_roll",), "my-items": ("my_item_roll",)}.get(next(n for n, k in KINDS.items() if k is kind), ("note_link",))
     for table in (kind.table, *beside):
         con.execute(f'delete from "{table}" where save = ?' + (" and line = ?" if line else ""), (save, line) if line else (save,))
 
@@ -461,7 +477,8 @@ def by_save(name: str, where: str = "", args: tuple = ()) -> dict[str, list[dict
         con = connect(name)
         found: dict[str, list[str]] = {s: [] for s, in con.execute('select id from "save" where kind = ?', (name,))}
         for save, record in con.execute(f'select save, record from "{kind.table}"{" where " + where if where else ""} order by save, line', args):
-            found[save].append(record)
+            if save in found:   # two kinds may share a table
+                found[save].append(record)
         return {s: json.loads(f"[{','.join(found[s])}]") for s in sorted(found, key=order)}
     except (sqlite3.Error, OSError) as e:
         print(f"records.py: reading {name} from the saved files, because the database can't be used ({e})", file=sys.stderr)

@@ -42,6 +42,7 @@ import juice_boss  # noqa: E402
 import make_build  # noqa: E402
 import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
+import metrics  # noqa: E402
 import obtainable  # noqa: E402
 import prices  # noqa: E402
 import skill_test  # noqa: E402
@@ -560,6 +561,9 @@ def main() -> int:
     b, m = s.first, s.now
     print(f"\nFull DPS {b['dps']:,.0f} to {m['dps']:,.0f}, effective life {b['ehp']:,.0f} to {m['ehp']:,.0f}, movement speed {100 * b['move'] - 100:.0f}% to {100 * m['move'] - 100:.0f}%, "
           f"rarity {m['rarity']:.0f}%, resistances {m['fire_res']:.0f}/{m['cold_res']:.0f}/{m['lightning_res']:.0f}/{m['chaos_res']:.0f}")
+    metrics.count(tries=s.w.checks)
+    metrics.quality(dps_gain_pct=round(100 * (m["dps"] / b["dps"] - 1), 1) if b["dps"] else 0, ehp_gain_pct=round(100 * (m["ehp"] / b["ehp"] - 1), 1) if b["ehp"] else 0,
+                    goals_missed=len(lacks(m, s.need)))
     if short := lacks(m, s.need):
         print("STILL SHORT OF: " + ", ".join(short))
     if abs(made["dps"] - m["dps"]) > 0.005 * m["dps"]:

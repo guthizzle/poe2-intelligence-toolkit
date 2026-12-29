@@ -34,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
+import metrics  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
 
@@ -283,6 +284,7 @@ def main() -> int:
     with contextlib.suppress(OSError):
         print(browsed.collect() or "Nothing new from the owner's computer.")
     did = write(a.all)
+    metrics.count(tables=did["tables"], rows=did["rows"], tables_changed=len(did["wrote"]))
     print(f"{did['tables']} tables, {did['rows']:,} rows in {did['seconds']:.0f} s. Changed: {', '.join(did['wrote']) or 'none'}.", *did["kept"], sep="\n")
     return 0
 
