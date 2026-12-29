@@ -245,7 +245,7 @@ def index_keys(con: sqlite3.Connection) -> None:
     """An index on every key that has none, so that a row's rows elsewhere are found without reading that table."""
     for t, in con.execute("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'").fetchall():
         for cols, to, _ in sorted(keys(con, t), key=lambda k: -len(k[0])):
-            if to != "source" and not any(set(i[:len(cols)]) == set(cols) for i in indexed(con, t)):
+            if to != "source" and not any(set(i[:len(cols)]) == set(cols) or len(cols) > 2 and i[:2] == cols[:2] for i in indexed(con, t)):   # two columns find a row's few parts
                 con.execute(f'create index "{t}_by_{"_".join(cols)}" on "{t}" ({", ".join(f"{chr(34)}{c}{chr(34)}" for c in cols)})')
 
 

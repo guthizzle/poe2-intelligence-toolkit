@@ -161,6 +161,102 @@ class Whole(unittest.TestCase):
         self.assertIn("+100 to maximum Life", x["items"]["Ring 1"])
         self.assertLess(len(x["passives"]), len(make_build.plan_of(self.build)["loadouts"][0]["passives"]))
 
+    def variants(self, build, *texts, more=()):
+        """{variant: what try_out.py prints under it}."""
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["x", str(build), *texts, *map(str, more)]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = try_out.main()
+        self.assertEqual(code, 0, out.getvalue())
+        return {t: re.split(r"\n\d+\. ", out.getvalue().split(t + "\n", 1)[1])[0] for t in texts}
+
+    def test_groups_buffs_and_typed_lines(self):
+        texts = ["socket: Despair in Blasphemy", "skill: +Spark again, Magnified Area II", "skill: +Spark", "buff: Satiated x10", "buff: Satiated x11", "buff: Onslaught", "custom: +100% more Damage",
+                 "custom: +wibble", "custom: -nothing", "item: Charm 1 = Silver Charm", "item: Weapon 1 = Windripper; skill: +Lightning Arrow; gem: +Magnified Area II on Perfect Squall", "passive: -Raw Power"]
+        got = self.variants(self.build, *texts, more=["--loadout", NAME])
+        self.assertNotIn("can't", got[texts[0]])
+        self.assertNotIn("can't", got[texts[1]])
+        self.assertIn('"skill: +Spark again, SUPPORT, ..."', got["skill: +Spark"])
+        self.assertIn("Gain 20% of Damage as Extra Physical Damage; 10% increased maximum Life", got["buff: Satiated x10"])
+        self.assertIn("stacks to 10", got["buff: Satiated x11"])
+        self.assertIn("config: buffOnslaught = true", got["buff: Onslaught"])
+        self.assertRegex(got["custom: +100% more Damage"], r"\+10\d\.\d% damage")
+        self.assertIn("PoB doesn't use the typed line 'wibble'", got["custom: +wibble"])
+        self.assertIn("no typed line contains 'nothing'", got["custom: -nothing"])
+        self.assertIn("counts as running", got["item: Charm 1 = Silver Charm"])
+        self.assertNotIn("can't", got[texts[10]], "supports go on a skill that the new item grants")
+
+    def test_a_passive_others_hang_on_says_so(self):
+        nodes, x = make_build.tree_data()["nodes"], make_build.plan_of(self.build)["loadouts"][0]
+        main, start, _, _ = make_build.graphs(nodes, "Sorceress", "Stormweaver")
+        first = next(i for i in x["passives"] if i in main.get(start, ()))
+        got = self.variants(self.build, f"passive: -{first}")
+        self.assertIn("is NOT taken out: ", got[f"passive: -{first}"])
+        self.assertIn("hang on it", got[f"passive: -{first}"])
+
+    def test_an_item_takes_the_skill_it_grants_along_and_uniques_take_runes(self):
+        p = plan()
+        p["level"] = 92
+        p["loadouts"][0] |= {"name": ""}
+        p["loadouts"][0]["items"] |= {"Weapon 1": {"base": "Omen Sceptre", "mods": []}, "Body Armour": {"unique": "Atziri's Splendour"}}
+        p["loadouts"][0]["skills"].append({"gems": ["Malice", "Clarity I"], "from": "Weapon 1"})
+        build = self.folder / "untitled.xml"
+        with mock.patch.object(make_build, "missing", return_value=[]), try_out.Pob() as pob:
+            build.write_text(make_build.compose(p, pob, []), encoding="utf-8")
+        got = self.variants(build, "item: Weapon 1 = Withered Wand", "rune: Body Armour 1 = Soul Core of Tacati", "rune: Body Armour 1 = Soul Core of Azcapa")
+        self.assertIn("with the old item goes its skill Malice", got["item: Weapon 1 = Withered Wand"])
+        self.assertNotIn("can't", got["rune: Body Armour 1 = Soul Core of Tacati"])
+
+    def test_another_base_keeps_the_modifiers_and_mends_attributes(self):
+        p = plan()
+        boots = "Rarity: RARE\nMade Up\nRawhide Boots\nItem Level: 82\nQuality: 20\nSockets: S\nRune: Perfect Body Rune\nImplicits: 0\n+100 to maximum Life\n+31% to Fire Resistance"
+        x = p["loadouts"][0]
+        x["items"]["Boots"] = boots
+        p["loadouts"] = [x, {**copy.deepcopy(x), "name": "Maps (lvl 80)"}, {**copy.deepcopy(x), "name": "Barefoot (lvl 70)", "items": {}}]
+        build, new = self.folder / "three.xml", self.folder / "based.xml"
+        make_build.make(p, build)
+        told = try_out.set_item_base(build, "Boots", "Vaal Greaves", new)
+        self.assertIn("Barefoot (lvl 70): left as it is: nothing is worn in 'Boots'", told[2])
+        self.assertTrue(any("attribute passive" in t and "to Strength" in t for t in told), told)
+        made = make_build.plan_of(new)["loadouts"]
+        for y in made[:2]:
+            raw = y["items"]["Boots"]
+            for line in ("Vaal Greaves", "Rune: Perfect Body Rune", "+100 to maximum Life", "+31% to Fire Resistance", "Quality: 20"):
+                self.assertIn(line, raw)
+        self.assertGreater(len(made[0]["attributes"]["str"]), 1)
+        with self.assertRaises(try_out.BadChange):
+            try_out.set_item_base(build, "Boots", "Vaal Greaves", new)
+
+
+class Words(unittest.TestCase):
+    def test_a_shortage_that_gets_much_worse_is_said(self):
+        self.assertEqual(try_out.worse(["mana -199 a second"], ["mana -19 a second"]), ["mana -199 a second (it was mana -19 a second)"])
+        self.assertEqual(try_out.worse(["mana -20 a second", "5 str of 80"], ["mana -19 a second", "6 str of 80"]), [])
+        self.assertEqual(try_out.worse(["5 str of 80"], ["5 dex of 80"]), ["5 str of 80"])
+
+    def test_gem_names_with_the_small_words_in_them(self):
+        self.assertEqual(try_out.parted("+Rage III on Cast on Critical", " on "), ("+Rage III", "Cast on Critical"))
+        self.assertEqual(try_out.parted("Cast on Critical > Cast on Block", " on "), ("Cast on Critical > Cast on Block", ""))
+        self.assertEqual(try_out.parted("+Nonsense on Spark", " on "), ("+Nonsense", "Spark"))
+
+    def test_skill_groups(self):
+        def x(*groups):
+            return {"items": {}, "skills": [{"gems": list(g), "full_dps": i == 0, "level": 19, "quality": 5} for i, g in enumerate(groups)]}
+        y = x(["Sunder", "Rage III"], ["Blasphemy", "Enfeeble"], ["Despair", "Clarity II"], ["Sunder", "Rage III"])
+        said = try_out.change_socket(y, "Despair in Blasphemy")
+        self.assertEqual(said, "Clarity II went along into Blasphemy")
+        self.assertEqual([try_out.name_of(g) for g in y["skills"][1]["gems"]], ["Blasphemy", "Enfeeble", "Despair", "Clarity II"])
+        self.assertEqual(y["skills"][1]["gems"][2], {"name": "Despair", "level": 19, "quality": 5})
+        self.assertEqual(len(y["skills"]), 3)
+        try_out.change_gem(y, "+Clarity I on Enfeeble")
+        self.assertEqual(try_out.name_of(y["skills"][1]["gems"][-1]), "Clarity I")
+        try_out.change_skill(y, "-Enfeeble")
+        self.assertNotIn("Enfeeble", map(try_out.name_of, y["skills"][1]["gems"]))
+        try_out.change_gem(y, "Rage III > Rage II")
+        self.assertEqual([g["gems"][1] for g in y["skills"] if g["gems"][0] == "Sunder"], ["Rage II", "Rage II"], "two forms of one skill share their supports")
+        try_out.change_skill(y, "+Sunder again, Magnified Area II")
+        try_out.change_gem(y, "+Heft on Sunder #3")
+        self.assertEqual([g["gems"][1:] for g in y["skills"] if g["gems"][0] == "Sunder"], [["Rage II"], ["Rage II"], ["Magnified Area II", "Heft"]])
+
 
 if __name__ == "__main__":
     unittest.main()

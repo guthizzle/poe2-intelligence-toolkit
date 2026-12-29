@@ -26,6 +26,12 @@ def item(slot, text, level=1, **more):
     return {"inventory_id": slot, "slot_x": 0, "additional_text": text, "needs": level, "rarity": "UNIQUE", **more}
 
 
+def socketed(*groups, granted=()):
+    """What PoB hands over for these socket groups: (label, [(gem, holds others)], supports)."""
+    return {"granted": granted, "plan": {"skills": [gem(gems[0][0], *links) for _, gems, links in groups]},
+            "groups": [{"label": label, "gems": [{"id": GEM + n, "name": n, "holds": holds} for n, holds in gems]} for label, gems, _ in groups]}
+
+
 def spans(entries, key="additional_text"):
     return [(e[key], *e["level_interval"]) for e in entries]
 
@@ -48,6 +54,24 @@ class Gems(unittest.TestCase):
         self.assertEqual(spark["additional_text"], "Level 5\nlevel 30: Level 9")
         self.assertEqual(comet["level_interval"], [30 - ib.EARLY, 100])
         self.assertEqual(comet["additional_text"], "Use from level 30.\nlevel 30: Level 5")  # the same level isn't said twice
+
+    def test_the_meta_gem_holds_the_skill_whichever_comes_first(self):
+        for gems in ([("Leap Slam", False), ("Totem", True)], [("Totem", True), ("Leap Slam", False)]):
+            totem, slam = ib.stage_gems(socketed(("", gems, ["A"])))
+            self.assertEqual((ib.gem_name(totem["id"]), totem["support_skills"], ib.gem_name(slam["id"])), ("Totem", [GEM + "A"], "Leap Slam"))
+            self.assertIn("Socket Leap Slam and these supports into Totem", totem["additional_text"])
+            self.assertIn("Goes in Totem", slam["additional_text"])
+
+    def test_every_copy_of_a_gem_stays_with_its_own_supports(self):
+        first = ib.stage_gems(socketed(("for maps", [("Bolt", False)], ["Wide"]), ("for bosses", [("Bolt", False)], ["Narrow"]),
+                                       ("", [("Totem", True), ("Bolt", False)], []), ("", [("Bolt", False)], ["Wide"])))
+        self.assertEqual([(ib.gem_name(g["id"]), g["additional_text"]) for g in first],
+                         [("Bolt", "Level 5 (for maps)"), ("Bolt", "Level 5 (for bosses)"), ("Totem", "Socket Bolt and these supports into Totem"),
+                          ("Bolt", "Goes in Totem, not its own socket")])
+        later = ib.stage_gems(socketed(("", [("Bolt", False)], ["Narrow", "New"]), ("", [("Bolt", False)], ["Wide"])))
+        out = ib.merge_gems([], [(1, first[:2]), (30, later)], 1)
+        self.assertEqual([sorted(spans(g["support_skills"], "id")) for g in out],
+                         [[(GEM + "Wide", 1, 100)], [(GEM + "Narrow", 1, 100), (GEM + "New", 30, 100)]])
 
     def test_a_kept_file_ends_where_the_new_stages_start(self):
         kept = [{"id": GEM + "Spark", "additional_text": "by hand", "level_interval": [1, 100], "support_skills": [GEM + "A"]},
@@ -128,8 +152,33 @@ class WholeFile(unittest.TestCase):
         self.assertEqual(after["inventory_slots"], before["inventory_slots"])
 
     def test_a_stage_that_leaves_the_road_is_refused(self):
-        with self.assertRaisesRegex(ib.BadPlan, "finished version doesn.t"):
+        with self.assertRaisesRegex(ib.BadPlan, "no respec plans.*--respec .40="):
             self.make([(1, "Endgame (lvl 90)", False), (40, "Campaign (lvl 20)", False)])
+
+    def test_a_planned_respec_ends_the_passives_it_gives_back(self):
+        order = [(1, "Endgame (lvl 90)", False), (40, "Campaign (lvl 20)", False)]
+        level = {p["id"]: p["level_interval"] for p in self.make(order, respecs={40: None})["passives"]}
+        early, late = ({p["id"] for p in self.make([(1, t, False)])["passives"]} for t in ("Campaign (lvl 20)", "Endgame (lvl 90)"))
+        self.assertEqual({s for s, (_, hi) in level.items() if hi == 39}, {s for s in late - early if s in level})
+        self.assertTrue(any(hi == 39 for _, hi in level.values()))
+        self.assertEqual({s for s, (_, hi) in level.items() if hi == 100}, early)
+        with self.assertRaisesRegex(ib.BadPlan, "Tempest Caller"):
+            self.make(order, respecs={40: ["Raw Power"]})
+        with self.assertRaisesRegex(ib.BadPlan, "comes where"):
+            self.make(respecs={60: None})
+
+    def test_a_respec_after_a_kept_file_keeps_what_the_file_had_until_then(self):
+        before = self.make([(1, "Endgame (lvl 90)", False)])
+        after = self.make([(40, "Campaign (lvl 20)", False)], keep=before, respecs={40: None})
+        was, now = ({p["id"]: p["level_interval"] for p in b["passives"]} for b in (before, after))
+        gone = {s for s, (_, hi) in now.items() if hi == 39}
+        self.assertTrue(gone)
+        self.assertEqual({s: now[s][0] for s in gone}, {s: was[s][0] for s in gone})
+
+    def test_a_first_stage_can_be_gear_only(self):
+        build = self.make([(1, "Campaign (lvl 20)", True), (40, "Endgame (lvl 90)", False)])
+        plain = self.make([(1, "Endgame (lvl 90)", False)])
+        self.assertEqual({p["id"]: p["level_interval"] for p in build["passives"]}, {p["id"]: p["level_interval"] for p in plain["passives"]})
 
     def test_gear_that_leaves_a_resistance_low_is_refused(self):
         with self.assertRaisesRegex(ib.BadPlan, "resistance"):

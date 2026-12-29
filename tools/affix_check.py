@@ -21,7 +21,10 @@ Rules (R-0350, crafting thread 2026-12-22, R-0575):
     modifier: 5 at most, 3 on a jewel. Nothing but a rare can have one (S-0255);
   - sockets: a base has one or two (S-0237, community text; ladder exports agree), an item that dropped with "an additional Augment
     Socket" one more, and a Vaal Orb can add one in place of an enchantment. More than that fails; one that needs
-    such a drop is pointed out;
+    such a drop is pointed out. Socketless Boots (Seven-League Step) and Bejewelled weapons take no rune at all;
+  - a line no modifier list has still fills a place: with it an item can hold 3 prefixes and 3 suffixes, not 4;
+  - an "Allocates" line needs an amulet, a helmet that is Raven-Touched, or a unique that has such lines (keyword/raven-touched);
+  - an implicit without a tag is one of the base's own, within its range; any other counts as a modifier; a corruption line on a unique is one its slot can get;
   - no two modifiers of one group, such as two movement speed modifiers on boots, and no
     roll that needs a higher item level than the item says it has.
 A line that a normal prefix or suffix can give counts as normal. A hybrid split over
@@ -170,6 +173,8 @@ def sockets(lines):
     used = max(sum(x.startswith("Rune: ") and x != "Rune: None" for x in lines), next((x[9:].count("S") for x in lines if x.startswith("Sockets: ")), 0))
     if not base or not used or any(x.startswith("Unique ID:") for x in lines):
         return []
+    if why := no_runes(lines):
+        return [("FAIL", f"{used} rune{'s' * (used > 1)} in {lines[1]}: {why}")]
     own = unique_sockets().get(lines[1].lower())
     enchanted = any("{enchant}" in x and "{rune}" not in x and "Allocates " not in x for x in lines)
     normal = (own or base_sockets()[base]) + ("Corrupted" in lines and not enchanted)
@@ -180,6 +185,103 @@ def sockets(lines):
     if used > normal:
         return [("UNCONFIRMED", f"{used} sockets: {base} normally has {base_sockets()[base]}, so it must be a rarer copy that dropped with one more")]
     return []
+
+
+@lru_cache(None)
+def unique_facts():
+    """Unique -> (item class, whether it is Bejewelled, whether its own lines allocate passives)."""
+    out = {}
+    for u in db.rows(ob.ROOT / "data/uniques/uniques.jsonl"):
+        text = [str(x) for k in ("implicit", "explicit", "some_copies", "utility_lines", "hidden_lines") for x in u[k]]
+        out[u["name"].lower()] = u["item_class"], "Bejewelled" in text, any(x.startswith("Allocates ") for x in text)
+    return out
+
+
+def no_runes(lines):
+    """Why this item takes no rune, or None."""
+    kind, jewels, _ = unique_facts().get(lines[1].lower(), ("", False, False))
+    if kind.startswith("Socketless"):
+        return f"it is one of the {kind}, which have no socket"
+    if jewels or any(re.sub(r"\{[^}]*\}", "", x) == "Bejewelled" for x in lines):
+        return "a Bejewelled item has jewel sockets and no augment socket (keyword/bejewelled)"
+    return None
+
+
+@lru_cache(None)
+def base_facts():
+    """Base -> (item class, [(shape, numbers) of each line of its own implicits])."""
+    out = {}
+    for b in db.rows(ob.ROOT / "data/item-bases/bases.jsonl"):   # some names stand for several bases, each with its own implicit
+        out.setdefault(b["name"], (b["item_class"], []))[1].extend(ob.shape(line) for i in b["implicits"] for line in i["text"].split("\n") if line)
+    return out
+
+
+def base_name(lines):
+    """The base of an item, also inside a magic item's full name; None when this copy doesn't know it."""
+    known = next((x for x in [*lines[2:3], ob.unique_bases().get(lines[1].lower(), ""), lines[1]] if x in base_facts()), None)
+    inside = [] if known else [b for b in ob.bases() if re.search(rf"\b{re.escape(b)}\b", lines[1])]
+    return known or max(inside, key=len, default=None)
+
+
+def implicits_of(lines):
+    count = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), None)
+    return [] if count is None else lines[count + 1:count + 1 + int(lines[count].split(":")[1])]
+
+
+def allocates(lines):
+    """[(level, reason)] for a passive on an item that nothing can have put there."""
+    given = [re.sub(r"\{[^}]*\}", "", x) for x in lines if re.match(r"(?:\{[^}]*\})*Allocates ", x)]
+    base = base_name(lines)
+    if not given or not base or base_facts()[base][0] == "Amulet" or unique_facts().get(lines[1].lower(), ("", False, False))[2]:
+        return []
+    if any("Raven-Touched" in x for x in lines):
+        return []
+    # Path of Building's own text of a unique leaves lines out (Megalomaniac's), so there it proves nothing.
+    level = "UNCONFIRMED" if lines[1].lower() in unique_sockets() and unique_sockets()[lines[1].lower()] is None else "FAIL"
+    return [(level, f"{x}: only an amulet, or a helmet with a Raven-Touched Shard in it, can be given a passive") for x in given]
+
+
+def implicits(lines):
+    """(the lines with each modifier in its place, [(level, reason)]) for a rare or magic item. An untagged line among the implicits is the base's
+    own; or on a corrupted item what the corruption gave; or it is a modifier that stands in the wrong place, and then it counts as one."""
+    base, out, moved = base_name(lines), [], []
+    if not base or not implicits_of(lines):
+        return lines, out
+    pools, at = [p for p in ob.bases().get(base, []) if p], next(i for i, x in enumerate(lines) if x.startswith("Implicits:"))
+    quality = max([int(m[1]) for x in lines if (m := re.match(r"(?:CatalystQuality|Quality): \+?(\d+)", x))], default=0)
+    more, kept = (1 + quality / 100) * (1.22 if "Corrupted" in lines else 1), []
+    for line in implicits_of(lines):
+        text = re.sub(r"\{[^}]*\}", "", line).strip()
+        key, nums = ob.shape(text)
+        fits = [tops for shape, tops in base_facts()[base][1] if shape == key]
+        if "{enchant}" in line or "{rune}" in line or not text or re.match(r"Grants Skill|Has .*Charm Slots?|Allocates |Bejewelled", text):
+            kept.append(line)
+        elif fits:
+            kept.append(line)
+            if not any(all(abs(have[0]) <= max(map(abs, top)) * more + 0.5 for have, top in zip(nums, tops)) for tops in fits):
+                out.append(("FAIL", f"above the highest roll of {base}'s implicit: {text}"))
+        elif "Corrupted" in lines and any(all(have[0] <= top[1] for have, top in zip(nums, tops)) for p in pools for tops, _ in enchantments().get(p, {}).get(key, [])):
+            kept.append("{enchant}" + line)
+        else:
+            moved.append(line)
+            wrong = [ob.check_line(text, p, "\n".join(lines)) for p in pools]
+            if pools and None not in wrong and wrong[0][0] == "FAIL":
+                out.append(("FAIL", f"{base} has no such implicit, and as a modifier {wrong[0][1]}: {text}"))
+            else:
+                out.append(("UNCONFIRMED", f"{base} has no such implicit, so it is counted as one of the item's modifiers (lower the number after 'Implicits:'): {text}"))
+    return [*lines[:at], f"Implicits: {len(kept)}", *kept, *moved, *lines[at + 1 + len(implicits_of(lines)):]], out
+
+
+def unique_corruption(lines, pools):
+    """[(level, reason)] for a corruption line on a unique that no corruption gives in its slot."""
+    known, out = {key for p in pools for key in enchantments().get(p, {})}, []
+    own = ob.unique_lines().get(lines[1].lower(), {})
+    for line in lines if known else ():
+        text = re.sub(r"\{[^}]*\}", "", line).strip()
+        key = ob.shape(text)[0]
+        if "{enchant}" in line and "{rune}" not in line and not text.startswith(("Allocates ", "Grants Skill")) and key not in known and key not in own:
+            out.append(("FAIL", f"no corruption gives this in its slot: {text}"))
+    return out
 
 
 def body_of(lines):
@@ -251,7 +353,13 @@ def check_item(raw):
     lines = [x.strip() for x in raw.strip().splitlines() if x.strip()]
     if not lines or not lines[0].startswith("Rarity:"):
         return []
-    return modifiers(lines, raw) + sockets(lines)
+    found = allocates(lines)
+    if lines[0].split(":")[1].strip() in ("RARE", "MAGIC") and lines[1].lower() not in ob.uniques()[0]:
+        lines, wrong = implicits(lines)
+        found += wrong
+    if any(x.startswith("Unique ID:") for x in lines):   # it came out of the game: more likely that our data misses something
+        found = [("UNCONFIRMED", why) for _, why in found]
+    return modifiers(lines, raw) + found + sockets(lines)
 
 
 def modifiers(lines, raw):
@@ -259,7 +367,11 @@ def modifiers(lines, raw):
     rarity = lines[0].split(":")[1].strip()
     if rarity not in ("RARE", "MAGIC") or lines[1].lower() in ob.uniques()[0]:
         base = ob.bases().get(ob.unique_bases().get(lines[1].lower()) or (lines[2] if len(lines) > 2 else ""), [])
-        return [("FAIL", f"{text}: only a rare's corruption can be upgraded to this") for text in upgraded_corruption(lines, [p for p in base if p])]
+        pools = [p for p in base if p]
+        strange = unique_corruption(lines, pools)
+        if any(x.startswith("Unique ID:") for x in lines):
+            strange = [("UNCONFIRMED", why) for _, why in strange]
+        return [("FAIL", f"{text}: only a rare's corruption can be upgraded to this") for text in upgraded_corruption(lines, pools)] + strange
     from_game = any(x.startswith("Unique ID:") for x in lines)
     base = lines[2] if rarity == "RARE" and len(lines) > 2 else lines[1]
     if base not in ob.bases():
@@ -312,6 +424,8 @@ def modifiers(lines, raw):
     for s in ("prefix", "suffix"):
         if len(have[s]) > cap[s]:
             out.append(("FAIL", f"{len(have[s])} {s}es, limit {cap[s]}: " + "; ".join(have[s])))
+    if unknown and not upgraded and total > room + 1 and not any(len(have[s]) > cap[s] for s in ("prefix", "suffix")):
+        out.append(("UNCONFIRMED" if from_game else "FAIL", f"{total} modifiers, limit {room + 1}: a line no list has fills a place too"))
     limit = 1 + any("Can have 1 additional Crafted Modifier" in x or x == "Rune: Astrid's Creativity" for x in lines)
     if len(crafted) > limit:
         # A game export can have two after Astrid's Creativity was socketed over: a ladder wand does.

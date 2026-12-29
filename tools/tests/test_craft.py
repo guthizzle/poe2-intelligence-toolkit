@@ -5,10 +5,13 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -25,14 +28,14 @@ MODS = [("Phys1", "prefix", 60, "Phys", "(50-60)% increased Physical Damage", 10
 COST = {"Orb of Transmutation": 0.01, "Orb of Augmentation": 0.01, "Orb of Annulment": 0.2, "Regal Orb": 0.1}
 
 
-def engine(folder: str) -> route_finder.Engine:
-    file = {"pool": "sticks", "kind": "Warstaff", "class": "Sticks", "essences": {}, "runes": {},
+def engine(folder: str, kind: str = "Warstaff", implicits: tuple = (), cost: dict = COST, classes: dict = {"Phys1/roll": "P02"}, **more) -> route_finder.Engine:
+    file = {"pool": "sticks", "kind": kind, "class": "Sticks", "essences": {}, "runes": {},
             "mods": [{"id": i, "side": s, "src": "roll", "level": lv, "tier": 1, "family": f, "groups": [f], "text": t, "weight": w} for i, s, lv, f, t, w in MODS]}
-    index = {"bases": [{"name": "Oak Stick", "pool": "sticks", "kind": "Warstaff", "level": 1, "implicits": [], "rate": 1.5, "hit": {"Physical": [40, 60]}}], "opens": {}, "prices": {"div": COST}}
+    index = {"bases": [{"name": "Oak Stick", "pool": "sticks", "kind": kind, "level": 1, "implicits": list(implicits), "rate": 1.5, "hit": {"Physical": [40, 60]}}], "opens": {}, "prices": {"div": cost}}
     Path(folder, "sticks.json").write_text(json.dumps(file), encoding="utf-8")
     Path(folder, "index.json").write_text(json.dumps(index), encoding="utf-8")
     e = route_finder.Engine()
-    e("open", sim=folder, base="Oak Stick", cost=COST, classes={"Phys1/roll": "P02"}, ilvl=82, finish=[])
+    e("open", sim=folder, base="Oak Stick", cost=cost, classes=classes, ilvl=82, finish="", **more)
     return e
 
 
@@ -42,11 +45,13 @@ class Engine(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
-        self.e = engine(self.folder.name)
-        self.addCleanup(self.e.run.stdout.close)
-        self.addCleanup(self.e.run.stdin.close)
-        self.addCleanup(self.e.run.wait)
-        self.addCleanup(self.e.run.kill)
+        self.e = self.opened()
+
+    def opened(self, **how) -> route_finder.Engine:
+        e = engine(self.folder.name, **how)
+        for end in (e.run.stdout.close, e.run.stdin.close, e.run.wait, e.run.kill):
+            self.addCleanup(end)
+        return e
 
     def plan(self, price: float) -> tuple[float, dict]:
         start = {"rarity": "normal", "lines": [], "cost": 0.05}
@@ -77,6 +82,94 @@ class Engine(unittest.TestCase):
         self.assertTrue(first and all(x["use"] == "Orb of Transmutation" for x in first), first)
 
 
+    def test_two_worthless_lines_are_marked_in_one_go(self):
+        """An item with a locked line can't be marked again, so a loop that needs two locks is only found that way."""
+        e = self.opened(kind="Gloves", cost={**COST, "Incurable Hide": 0.4}, guide=4)
+        start = {"rarity": "rare", "lines": [{"text": "+25 to Dexterity", "side": "suffix"}, {"text": "22% increased Attack Speed", "side": "suffix"}], "cost": 1}
+        seen = e("explore", starts=[start], most=50, seconds=5)
+        e("solve", sell={s["key"]: 1.0 for s in seen["items"]}, starts=seen["from"], dear=0)
+        both = [x for x in e("choices", start=start, most=99) if x["use"] == "Incurable Hide" and "” and “" in x["mark"]]
+        self.assertEqual([round(x["cost"], 2) for x in both], [0.8])
+
+    def test_a_base_that_allows_one_prefix_less_gets_none_while_magic(self):
+        e = self.opened(implicits=("-1 Prefix Modifier allowed",))
+        seen = e("explore", starts=[{"rarity": "normal", "lines": [], "cost": 1}], most=200, seconds=5)["items"]
+        most = {r: max(sum(x[1] == "prefix" for x in s["lines"]) for s in seen if s["rarity"] == r) for r in ("magic", "rare")}
+        self.assertEqual(most["magic"], 0)
+        self.assertLessEqual(most["rare"], 2)
+
+
+class Market(unittest.TestCase):
+    ROLL = {"side": "prefix", "src": "roll", "level": 1}
+
+    def test_a_modifier_of_two_lines_is_put_back_together(self):
+        """The site adds its evasion to the plain evasion line."""
+        pool = [{**self.ROLL, "text": "(40-50)% increased Evasion Rating"}, {**self.ROLL, "text": "(20-26)% increased Evasion Rating\n+(10-20) to maximum Life"}]
+        shown = [{"text": "70% increased Evasion Rating", "side": "prefix", "many": True}, {"text": "+15 to maximum Life", "side": "prefix", "many": False}]
+        own = market.whole(shown, market.doubles(pool))
+        self.assertEqual(len(own), 2)
+        plain, double = (int(x["text"].split("%")[0]) for x in own)
+        self.assertEqual(plain + double, 70)
+        self.assertTrue(40 <= plain <= 50 and 20 <= double <= 26, own)
+
+    def test_the_places_of_a_base(self):
+        self.assertEqual(market.places(["-1 Prefix Modifier allowed\n-1 Suffix Modifier allowed"]), {"prefix": 2, "suffix": 2})
+        self.assertEqual(market.places(["+2 Prefix Modifiers allowed", "-2 Suffix Modifiers allowed"]), {"prefix": 5, "suffix": 1})
+        self.assertEqual(market.least_level(81), 75)
+
+    def test_quality_lifts_a_level_only_with_room_for_it(self):
+        amulet = lambda *texts: {"lines": [[t, "prefix", "roll", False, "x"] for t in texts]}  # noqa: E731
+        plain, last = market.polished(amulet("+3 to Level of all Spell Skills"), {"Sibilant Catalyst": 0.2})
+        self.assertIsNone(last)
+        raised, last = market.polished(amulet("+3 to Level of all Spell Skills", "+20% to Maximum Quality"), {"Sibilant Catalyst": 0.2})
+        self.assertEqual((raised["lines"][0][0], last["times"], round(last["cost"], 2)), ("+4 to Level of all Spell Skills", 7, 1.4))
+        self.assertIsNone(market.polished(amulet("+3 to Level of all Projectile Skills", "+20% to Maximum Quality"), {"Sibilant Catalyst": 0.2})[1])
+
+    def starts(self, base: str, rows: list[tuple[str, float]], **how) -> list[dict]:
+        rows = [{"base": b, "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, 1), "mods": "+4 to Level of all Melee Skills {S1} | +20 to Strength {S3}"} for b, div in rows]
+        look = lambda items: [{"lines": [[x["text"], x["side"], x["made"], x["locked"], "S0.1" if "Level" in x["text"] else "x"] for x in i["lines"]]} for i in items]  # noqa: E731
+        pool = [{**self.ROLL, "side": "suffix", "text": t} for t in ("+4 to Level of all Melee Skills", "+(10-30) to Strength")]
+        with mock.patch.object(market, "white", lambda *a: (0.5, "assumed")):
+            return market.starts(look, rows, base, 50, pool=pool, **how)[1:]
+
+    def test_a_start_costs_the_second_cheapest_listing_with_its_lines(self):
+        own, = self.starts("Oak Stick", [("Oak Stick", 2), ("Oak Stick", 5), ("Oak Stick", 9)])
+        self.assertAlmostEqual(own["cost"] - own["gold"] / 1e6 * market.GOLD, 5)
+        borrowed, = self.starts("Oak Stick", [("Ash Stick", 2), ("Ash Stick", 5)], worth=lambda shown: [30.0] * len(shown))
+        self.assertGreater(borrowed["cost"], 30, "a dear base is never bought at a cheap one's price")
+        self.assertEqual(self.starts("Oak Stick", [("Ash Stick", 2), ("Ash Stick", 5)], most={"prefix": 2, "suffix": 2}), [], "a base with fewer places is a market of its own")
+
+
+class Pace(unittest.TestCase):
+    def test_only_own_sales_say_how_fast_a_thing_sells(self):
+        sale = lambda base, day, div=20: {"base": base, "div": div, "time": datetime(2026, 1, day)}  # noqa: E731
+        staff = [sale("Oak Stick", 1 + n) for n in range(5)]
+        self.assertEqual(market.pace(staff, "Oak Stick")[:2], (1.25, "sales"))
+        self.assertEqual(market.pace(staff, "Ash Stick")[:2], (1.25, "sales"), "its slot sells, so it does too")
+        self.assertEqual(market.pace(staff[:4], "Oak Stick")[1], "assumed")
+        self.assertEqual(market.pace([sale("Oak Stick", 1 + n, 2) for n in range(5)], "Oak Stick")[1], "assumed", "cheap sales say nothing about dear ones")
+
+
+class Aim(unittest.TestCase):
+    def test_a_line_of_two_numbers_counts_by_their_average(self):
+        pool = [{"id": f"L{n}", "src": "roll", "side": "prefix", "text": t} for n, t in enumerate(("Adds 1 to (4-6) Lightning damage", "Adds (1-3) to (48-59) Lightning damage"))]
+        found = route_finder.aimed(pool, ["Adds 1 to 48 Lightning damage"], {"effect": {}})
+        self.assertEqual(list(found["classes"]), ["L1/roll"], "the first number alone would let the weakest in")
+
+    def test_an_aim_is_met_by_all_it_must_have_and_enough_of_the_rest(self):
+        aim = route_finder.Aim(["+2 to Level of all Projectile Skills"], ["a", "b", "c"], 2)
+        shown = lambda *codes: {"ready": True, "lines": [["", "prefix", "roll", False, c] for c in codes]}  # noqa: E731
+        self.assertTrue(aim.met(shown("A0.6", "A1.1", "A3.0", "x")))
+        self.assertFalse(aim.met(shown("A0.6", "A1.1", "x")))
+        self.assertFalse(aim.met(shown("A1.1", "A2.1", "A3.0")))
+        self.assertFalse(aim.met({**shown("A0.6", "A1.1", "A3.0"), "ready": False}))
+
+    def test_a_miss_brings_what_the_second_cheapest_like_it_asks(self):
+        f = object.__new__(route_finder.Finder)
+        f.near, f.misses = [(1, {"A1": 1}), (4, {"A1": 2, "A2": 0}), (9, {"A1": 1, "A2": 0})], {}
+        self.assertEqual((f.miss({"A1": 1}), f.miss({"A2": 0}), f.miss({"A1": 2})), (4, 9, float("inf")))
+
+
 class Prices(unittest.TestCase):
     """The model's price is capped by what a buyer could take instead."""
 
@@ -95,7 +188,8 @@ class Prices(unittest.TestCase):
         self.assertEqual(self.price(4, [(3, 9), (10, 6)]), (4, 10))
 
     def test_better_than_anything_listed(self):
-        self.assertEqual(self.price(40, [(10, 3), (30, 4), (60, 2)]), (30, None))
+        self.assertEqual(self.price(40, [(1, 0)] * market.THIN + [(10, 3), (30, 4), (60, 2)]), (30, None))
+        self.assertEqual(self.price(40, [(10, 3), (30, 4), (60, 2)]), (24, None), "three listings say nothing about what a better one brings")
         self.assertEqual(self.price(40, []), (24, None))
 
 
@@ -106,27 +200,59 @@ class Prices(unittest.TestCase):
         self.assertEqual(self.price(40, [(2, 4), (1, 3), *strong])[0], 1)
 
 
+class LastStep(unittest.TestCase):
+    def finder(self, price):
+        look = lambda starts: [{"level": int(re.search(r"\d+", s["lines"][0]["text"])[0])} for s in starts]  # noqa: E731
+        return types.SimpleNamespace(cost={route_finder.SANCTIFY: 0.6}, prices=None, engine=types.SimpleNamespace(look=look), value=lambda _, shown: [price[s["level"]] for s in shown])
+
+    def test_sanctifying_moves_a_level_line_up_or_down_and_is_told_only_when_nothing_is_hidden(self):
+        start = {"rarity": "rare", "lines": [{"text": "+4 to Level of all Melee Skills", "side": "suffix"}]}
+        s = route_finder.Finder.sanctified(self.finder({3: 20, 4: 100, 5: 700}), start, 2000)
+        self.assertAlmostEqual(s["up"], 0.22, delta=0.03)   # above 1.125 times, of 0.78 to 1.22
+        self.assertAlmostEqual(s["cost"], 1.6)
+        self.assertGreater(s["brings"], 150)
+        self.assertIsNone(route_finder.Finder.sanctified(self.finder({}), {"rarity": "rare", "lines": [{"hidden": True, "text": ""}]}))
+
+
 class Saved(unittest.TestCase):
     def test_a_run_and_a_try_read_back_whole(self):
         run = {"id": "stick--magic@1", "craft": "stick--magic", "at": "2099-01-01T00:00:00Z", "name": "Oak Stick from a magic one", "base": "Oak Stick", "pool": "sticks", "start": "+4 to X", "start_rarity": "magic", "item_level": 82,
                "start_cost": 1.0, "start_most": 6.0, "start_listed": 3, "profit": 5.0, "promised": 4.0, "error": 0.5, "typical": 4.0, "loses": 0.1, "spent": 2.0, "spent_bad": 4.0, "sells_day": 9.0, "buyers_pool": "sticks", "proof": "market", "profit_day": 20.0,
-               "priced_at": "2026-01-01T00:00Z", "places": [{"n": 1, "looks": "a", "role": "go on", "use": "Regal Orb", "marks": None, "cost": 0.1, "met": 1, "worth": 6, "sells": 1}, {"n": 2, "looks": "b", "role": "sell", "use": None, "met": 0.9, "worth": 7, "sells": 7}],
+               "priced_at": "2026-01-01T00:00Z", "tries": 400, "places": [{"n": 1, "looks": "a", "role": "go on", "use": "Regal Orb", "marks": None, "cost": 0.1, "met": 1, "worth": 6, "sells": 1}, {"n": 2, "looks": "b", "role": "sell", "use": None, "met": 0.9, "worth": 7, "sells": 7}],
                "omens": [{"n": 1, "omen": "Omen of Dextral Coronation"}], "lines": [{"n": 1, "at_line": 1, "text": "+4 to X", "side": "suffix", "made": "roll", "locked": 0, "good": "+4 to X"}],
                "leads": [{"n": 1, "to_n": 2, "chance": 0.9}, {"n": 1, "to_n": None, "chance": 0.1}], "basis": [{"what": "odds", "basis": "community", "says": "x", "ref": "craft_weight", "seen": None}]}
         code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import craft; craft.save([json.loads(sys.argv[2])]); r = craft.route('stick--magic'); "
-                "print(json.dumps([len(craft.best()), len(craft.best(bank=3)), r['places'][0]['omens'], r['places'][0]['to'], len(r['basis']), craft.steps(r), craft.headline(r)]))")
+                "print(json.dumps([len(craft.best()), len(craft.best(bank=3)), r['places'][0]['omens'], r['places'][0]['to'], len(r['basis']), craft.steps(r), craft.headline(r)])); import types; craft.cmd_batch(types.SimpleNamespace(crafts=['stick--magic:3']))")
         with tempfile.TemporaryDirectory() as folder:
             done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
         self.assertEqual(done.returncode, 0, done.stderr)
-        every, small, omens, to, basis, steps, head = json.loads(done.stdout.strip().splitlines()[-1])
+        every, small, omens, to, basis, steps, head = json.loads(done.stdout.splitlines()[0])
+        self.assertIn("   3 Regal Orb", done.stdout)
+        self.assertIn("spends 6.0 div on average, starts included, and makes 12.0", done.stdout)
         self.assertEqual((every, small, omens, to, basis), (1, 0, ["Omen of Dextral Coronation"], [[2, 0.9], [None, 0.1]], 1))
         self.assertIn("Use Regal Orb with Omen of Dextral Coronation", steps[1])
         self.assertIn("unproven", head)
+
+    def test_a_withdrawn_run_is_gone_and_no_older_one_takes_its_place(self):
+        run = {"craft": "stick", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0, "profit_day": 5.0, "brings": 7.0, "proof": "market"}
+        code = ("import sys, json, types; sys.path.insert(0, sys.argv[1]); import craft; run = json.loads(sys.argv[2]); craft.to_app = lambda: None; "
+                "craft.save([run | {'id': f'stick@{n}', 'at': f'2099-01-0{n}T00:00:00Z'} for n in (1, 2)]); craft.cmd_withdraw(types.SimpleNamespace(run='stick@2', why='wrong rule')); print(len(craft.best()))")
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip().splitlines()[-1], "0")
 
     def test_the_id_of_a_craft_never_holds_a_roll(self):
         ids = {craft.craft_id("Oak Stick", {"rarity": "magic", "lines": [{"text": t}, {"text": "+4 to Level of all Melee Skills"}]}) for t in ("12% increased Physical Damage", "15% increased Physical Damage")}
         self.assertEqual(len(ids), 1)
         self.assertIn("p4-to-level", ids.pop())
+
+    def test_an_aim_is_a_craft_of_its_own_with_a_short_name(self):
+        start, aim = {"rarity": "magic", "lines": []}, str(route_finder.Aim(["+2 to Level of all Projectile Skills"], ["Adds 12 Fire Damage", "Adds 13 Cold Damage"], 1))
+        self.assertNotEqual(craft.craft_id("Oak Stick", start), craft.craft_id("Oak Stick", start, aim))
+        self.assertEqual(craft.named("Oak Stick", start, aim), "Oak Stick for +2 projectile skills, from a magic one")
+        rare = {"rarity": "rare", "lines": [{"text": "20% increased Attack Speed"}, {"text": "+4 to Level of all Melee Skills"}, {"text": "Adds 3 to 9 Cold Damage"}]}
+        self.assertEqual(craft.named("Oak Stick", rare), "Oak Stick, from a rare one with +4 melee skills and 2 more")
 
 
 class ForTheApp(unittest.TestCase):

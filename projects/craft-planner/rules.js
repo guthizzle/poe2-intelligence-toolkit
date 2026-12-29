@@ -100,6 +100,7 @@ omens: {
   "Omen of Whittling": {"changes": "Chaos Orb", "side": null, "joins": false, "lord": null},
   "Omen of Greater Annulment": {"changes": "Orb of Annulment", "side": null, "joins": true, "lord": null},
   "Omen of Light": {"changes": "Orb of Annulment", "side": null, "joins": false, "lord": null},
+  "Omen of Sanctification": {"changes": "Divine Orb", "side": null, "joins": false, "lord": null},
   "Omen of Abyssal Echoes": {"changes": "bone", "side": null, "joins": true, "lord": null},
   "Omen of the Sovereign": {"changes": "bone", "side": null, "joins": true, "lord": "ulaman"},
   "Omen of the Liege": {"changes": "bone", "side": null, "joins": true, "lord": "amanamu"},

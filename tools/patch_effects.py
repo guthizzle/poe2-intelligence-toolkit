@@ -9,7 +9,7 @@
 It finds gems, skills from items, uniques, passives, atlas passives, bases, runes and glossary words by name, and modifiers by their words:
 the notes describe those without a name. A build counts when a gem, an item, an allocated passive or an item's modifier line is in it.
 Sharing a name is a reason to look, not proof of an effect, and a page that depends on a change without naming it isn't found. So read
-the unmatched lines too. Notes come in by hand (governance/new-patch.md, step 1); this never goes online. Nothing is changed.
+the unmatched lines too. It says when this copy lacks a table it needs, and which command fetches it. Notes come in by hand (governance/new-patch.md, step 1); this never goes online. Nothing is changed.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_xml  # noqa: E402
 import db  # noqa: E402
+import get  # noqa: E402
 import mechanic  # noqa: E402
 import paths  # noqa: E402
 import tree_path  # noqa: E402
@@ -49,6 +50,14 @@ def changes(text: str) -> list[dict]:
 def rows(path: Path) -> list[dict]:
     """A table's rows; none when this copy doesn't have it."""
     return db.rows(path) if path.exists() else []
+
+
+NEEDS = {"items": "item-mods/socketables.md", "uniques": "uniques/uniques.jsonl", "gems": "skill-gems-1_0/gems", "atlas": "atlas-passives-1_0/nodes.md", "keywords": "keywords/keywords.jsonl"}
+
+
+def missing() -> list[str]:
+    """The kinds of game data (tools/get.py) that this copy lacks, so what they name can't be found."""
+    return [kind for kind, file in NEEDS.items() if not (ROOT / "data" / file).exists()]
 
 
 @functools.lru_cache(maxsize=None)
@@ -96,7 +105,7 @@ def known() -> dict[str, set[str]]:
             out[cells[1].split(":")[0]].add("atlas passive")
     for b in rows(ROOT / "data" / "item-bases" / "bases.jsonl"):
         out[b["name"]].add("base")
-    for r in mechanic.find_rows(ROOT / "data" / "item-mods" / "socketables.md"):
+    for r in rows(ROOT / "data" / "item-mods" / "socketables.md"):
         out[r["Socketable"]].add("rune")
     words = {r["term"] for r in rows(ROOT / "data" / "keywords" / "keywords.jsonl")}
     for w in words - set(out):
@@ -236,9 +245,14 @@ def main() -> int:
     found = affected(a.notes.read_text(encoding="utf-8"), saved)
     if not found:
         p.error("no list lines in that file: it reads lines that start with - or *")
+    lacks = missing()
     if a.json:
+        if lacks:
+            print(f"NOT COMPLETE: python tools/get.py {' '.join(lacks)}", file=sys.stderr)
         print(json.dumps(found, ensure_ascii=False, indent=1))
         return 0
+    if lacks:
+        print(f"NOT COMPLETE: this copy has no {', '.join(get.KINDS[k].about for k in lacks)}, so a change to one is not found. Fetch them: python tools/get.py {' '.join(lacks)}")
     if not tree():
         print("WARNING: passives are left out: run python tools/pob_headless.py setup first.")
     real = [c for c in found if (c["names"] or c["modifiers"]) and not c["looks_only"]]

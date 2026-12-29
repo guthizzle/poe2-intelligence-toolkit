@@ -67,7 +67,7 @@ class Decorations(unittest.TestCase):
         self.assertEqual({i: r["status"] for i, r in decorations.owned().items()}, {"9000": "owned", "9003": "in use"})
         decorations.own([{"name": "Arch", "status": "gone"}], "2026-01-02T00:00Z")
         self.assertEqual([*decorations.owned()], ["9003"])
-        self.assertEqual(records.connect("decorations-owned").execute("select name, status from decoration_owned where decoration_id is null").fetchall(), [("a pet", "unread")])
+        self.assertEqual(records.connect("decorations-owned").execute("select name, decoration_id from decoration_owned where status = 'unread'").fetchall(), [("a pet", None)])
 
     def test_a_clock_that_stands_still(self):
         still = decorations.datetime(2026, 1, 1, tzinfo=decorations.timezone.utc)

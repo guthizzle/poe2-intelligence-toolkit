@@ -26,7 +26,10 @@ section of each pool file).
 ## One Crafted Modifier per item, two with Astrid's Creativity
 
 Essence mods count as **Crafted Modifiers**, and an item can only have **one** (game text). So an item
-that got a Greater essence can't take a Perfect one unless that removes the first. The rune
+that got a Greater essence takes no Perfect one, essence or Alloy, until its crafted mod is gone: every crafter shown putting one
+crafted mod over another had **Astrid's Creativity** and both crafts free [S-0604]. Whether it works without that rune when the
+crafted mod is the only one that can be removed is unproven. The test: put a Greater essence on a magic
+item, then try any Alloy on that rare, and note whether the game refuses it or which mod it removes. The rune
 **Astrid's Creativity** (about 1.5 divines, limited to 1) allows one more on
 anything with a socket. It is **bound to its socket** (player knowledge; 32 of 32 two-craft listings still hold it), so the item
 loses that rune for good: count its damage without one [S-0598]. Order: Greater essence (needs a Magic item), then

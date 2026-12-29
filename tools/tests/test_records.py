@@ -159,6 +159,61 @@ class Losing(Folder):
         self.assertEqual(self.lost(), [])
 
 
+class Keys(Folder):
+    """Rows arrive in any order, and nothing is refused: a key is filled when the row it names is there."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        import small_game
+        self.game = small_game.play(self)
+
+    def all(self, query: str) -> list[tuple]:
+        return records.connect().execute(query).fetchall()
+
+    def test_a_key_waits_for_the_row_it_names(self):
+        self.save("build-records/status/a.jsonl", {"id": "S1", "at": "1", "build": "fast-toad", "status": "playing"})
+        self.save("ledgers/verdicts.jsonl", {"id": "V-1", **HEAD, "build": "Fast Toad", "subject": "x"}, {"id": "V-2", **HEAD, "build": "general", "subject": "y"})
+        self.assertEqual(self.all("select build from build_status"), [(None,)])
+        self.assertEqual(self.all("select column_name, text, why from unmatched_word"), [("build", "fast-toad", "nothing with this id was saved")])
+        self.save("build-records/builds/b.jsonl", {"id": "fast-toad", "at": "2", "name": "Fast Toad", "files": []})
+        self.assertEqual(self.all("select build from build_status"), [("fast-toad",)])
+        self.assertEqual(self.all("select count(*) from unmatched_word"), [(0,)])
+        self.assertEqual(self.all("select build, build_id from verdict order by id"), [("Fast Toad", "fast-toad"), ("general", None)])
+
+    def test_an_id_that_does_not_exist_is_refused(self):
+        self.save("build-records/builds/b.jsonl", {"id": "b", "at": "2", "name": "B", "files": []})
+        self.save("build-records/status/a.jsonl", {"id": "S1", "at": "1", "build": "b", "status": "playing"})
+        self.assertEqual(self.all("select build from build_status"), [("b",)])
+        with self.assertRaises(sqlite3.IntegrityError):
+            records.connect().execute("update build_status set build = 'nothing'")
+
+    def test_what_hangs_on_a_row_goes_and_comes_with_it(self):
+        build = {"id": "b", "at": "2", "name": "B", "loop": ["Jump", "Hit"], "files": [{"path": "builds/b.xml", "label": "PoB"}]}
+        path = self.save("build-records/builds/b.jsonl", build)
+        self.assertEqual(self.all("select n, text from build_text"), [(1, "Jump"), (2, "Hit")])
+        path.write_text(json.dumps(build | {"loop": ["Hit"]}) + "\n", encoding="utf-8")
+        self.assertEqual(self.all("select text from build_text"), [("Hit",)])
+        self.assertEqual(self.all("select count(*) from saved_row join build using (save, line)"), [(1,)])
+
+    def test_a_row_whose_parts_contradict_each_other_is_kept_without_them(self):
+        fight = {"id": "R1", "path": "builds/b.xml", "made": "1", "findings": [], "loadouts": [{"loadout": "End", "level": 90}, {"loadout": "End", "level": 90}]}
+        (self.folder / "build-records/receipts").mkdir(parents=True)
+        (self.folder / "build-records/receipts/a.json").write_text(json.dumps(fight), encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(self.all("select id, (select count(*) from build_measure) from build_receipt"), [("R1", 0)])
+        self.assertIn("without its parts", said.getvalue())
+        self.assertEqual(records.rows("build-receipts")[0]["path"], "builds/b.xml")
+
+    def test_new_game_tables_fill_the_keys_that_were_empty(self):
+        self.save("jobs/1.json", {"id": "1"})
+        (self.folder / "prices/2026-12-20").mkdir(parents=True)
+        (self.folder / "prices/2026-12-20/prices.tsv").write_text("taken_at\tleague\tpage\tname\tbase\tdivine\n2026-12-20\tL\tcurrency\tNew Orb\t\t2\n", encoding="utf-8")
+        self.assertEqual(self.all("select name, item_name from price"), [("New Orb", None)])
+        self.game.execute("insert into item_name values ('New Orb')")
+        self.game.execute("update built_from set size = size + 1")
+        self.assertEqual(self.all("select name, item_name from price"), [("New Orb", "New Orb")])
+
+
 class Copies(Folder):
     def test_a_new_copy_starts_from_the_dated_one_and_notices_what_changed_since(self):
         self.save("ledgers/combos.jsonl", combo(1), combo(2))
@@ -219,8 +274,8 @@ class Schema(unittest.TestCase):
             con.executescript(records.SCHEMA.read_text(encoding="utf-8"))
             for name, kind in records.KINDS.items():
                 columns = {r[1] for r in con.execute(f'pragma table_info("{kind.table}")')}
-                self.assertLessEqual({*kind.fields.values(), "save", "line", "record"}, columns, name)
-                strict = [r[1] for r in con.execute(f'pragma table_info("{kind.table}")') if r[3] and r[1] not in ("save", "line", "record")]
+                self.assertLessEqual({*kind.fields.values(), "save", "line"}, columns, name)
+                strict = [r[1] for r in con.execute(f'pragma table_info("{kind.table}")') if r[3] and r[1] not in ("save", "line")]
                 self.assertEqual(strict, [], "a column that refuses a value would lose a saved row")
 
 

@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import metrics  # noqa: E402
 import paths  # noqa: E402
+import record_keys  # noqa: E402
 import records  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -111,7 +112,9 @@ def packed(values: list) -> list | dict:
     return {"d": different, "i": [at[v] for v in values]}
 
 
-KEYS_OF = {here: of for of, here in records.KNOWN.items()}   # a key table of the records database -> the game's table it stands for
+# A key table of the records database -> the table and column it stands for: the game's, or the one about such a thing.
+KEYS_OF = {**record_keys.GAME, **{here: tuple(columns[0].split(".")) for here, columns in record_keys.SAVED.items()}}
+WHOLE = {k.table for k in records.KINDS.values()}   # tables with a row for each saved row
 
 
 class Table:
@@ -132,8 +135,11 @@ class Table:
         keys = [r[1] for r in info if r[5]]
         self.key = next((c for c in (keys if len(keys) == 1 else []) + ["id"] if c in own and c not in ASIDE and None not in self.raw[c]
                          and len(set(self.raw[c])) == self.rows), None)
-        self.parents = {r[3]: (KEYS_OF.get(r[2], r[2]), r[4]) for r in con.execute(f'pragma {base}.foreign_key_list("{name}")') if r[3] in own}
-        self.saved = [c for c in ("record", "save", "line") if c in own]
+        # A key of several columns is a part's: it says its row by save and line, and by its id where it has one.
+        self.parents = {r[3]: KEYS_OF.get(r[2], (r[2], r[4])) for r in con.execute(f'pragma {base}.foreign_key_list("{name}")')
+                        if r[3] in own and r[3] not in ASIDE and (r[1] == 0 or r[4] == "id")}
+        self.parents = {c: to for c, to in self.parents.items() if to != (name, c)}   # the id of the thing itself
+        self.saved = ["record", "save", "line"] if base == "records" and name in WHOLE else [c for c in ("save", "line") if c in own]
         if base == "game" and con.execute("select 1 from game.source_row where table_name = ? limit 1", (name,)).fetchone():
             self.saved = ["record"]
 
@@ -144,7 +150,7 @@ class Table:
         if self.base == "game":
             at = {n: (r,) for n, r in con.execute('select "row", record from game.source_row where table_name = ?', (self.name,))}
         else:
-            at = {r[0]: r[1:] for r in con.execute(f'select rowid, {", ".join(self.saved)} from records."{self.name}"')}
+            at = {r[0]: r[1:] for r in con.execute(f'select t.rowid, r.record, r.save, r.line from records."{self.name}" t join records.saved_row r on r.save = t.save and r.line = t.line')}
         at = {i: at.get(i, (None,)) for i in self.rowids}
         return [json.loads(at[i][0]) if at[i][0] and len(at[i]) == 1 else [json.loads(at[i][0] or "null"), *at[i][1:]] if at[i][0] else None for i in self.rowids]
 
@@ -190,10 +196,12 @@ def connect() -> sqlite3.Connection:
 
 def links(tables: dict[str, Table], p: dict) -> dict[str, list[dict]]:
     """For each table, which rows elsewhere belong to its rows: {table: [{table, column, from, title, n: [per row]}]}."""
-    pairs = [(t.parents[c][0], t.parents[c][1], t.name, c, None) for t in tables.values() for c in t.parents if t.parents[c][0] != "source"]
+    pairs = [(*t.parents[c], t.name, c, None) for t in tables.values() for c in t.parents if t.parents[c][0] != "source"]
+    declared = {p[:4] for p in pairs}
     for a, b, *title in p["same"]:
         (ta, ca), (tb, cb) = a.split("."), b.split(".")
-        pairs.append((ta, ca, tb, cb, title[0] if title else None))
+        if (ta, ca, tb, cb) not in declared:   # a key says it already
+            pairs.append((ta, ca, tb, cb, title[0] if title else None))
         if a != b:
             pairs.append((tb, cb, ta, ca, title[0] if title else None))
     out: dict[str, list[dict]] = {t: [] for t in tables}

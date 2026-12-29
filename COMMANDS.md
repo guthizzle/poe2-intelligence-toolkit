@@ -76,7 +76,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `aims.py`: what every search must keep, never take and aim for, saved under a name
 - `tree_path.py`: how many points a tree change costs
 - `tree_picture.py`: draws a tree, or all stages of a build in one picture, each in its own colour
-- `try_out.py`: compares your own ideas side by side
+- `try_out.py`: compares your own ideas side by side, or makes one change (another base, a support) in every loadout
 - `mana_fix.py`: fixes a build that runs out of mana
 - `build_settings.py`: shows or changes a build's Path of Building settings
 
@@ -98,7 +98,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `blind_pick.py`: lets somebody pick between versions without knowing who made which, and counts who wins
 - `build_feel.py`: how many buttons it presses while mapping
 - `build_numbers.py`: where a number comes from, why two builds differ, or a table of the numbers you choose
-- `obtainable.py`: whether everything in it exists in 1.0
+- `obtainable.py`: whether everything in it, or one named thing, exists in 1.0
 - `affix_check.py`: whether its rare items are possible
 - `support_check.py`: whether its supports work with their skills
 - `gem_fit.py`: whether its weapons can use its gems
@@ -107,7 +107,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Craft
 
-- `craft.py`: finds new ways to craft an item, ranks them, shows each step with what to do after a miss, and says what to do with an item you have
+- `craft.py`: finds new ways to craft an item, or the way to a finished item you name, ranks them, shows each step with what to do after a miss, adds up one shopping list for several, says what to do with an item you have, and whether locking (fracturing) one of its lines is worth it
 - `money_route.py`: the way from nothing to a mirror: which saved crafts to make at which amount of money, and how many days it takes
 - `mods.py`: what a base can roll, with tiers and odds
 - `craft_rules.py`: whether a craft is possible at all, what clears a missed bone reveal, and what a lord omen is sure to offer

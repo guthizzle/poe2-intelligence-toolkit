@@ -2,9 +2,13 @@
 """What to craft, how, and what to do with the item in front of you. Worked out from the game's rules, weights and saved prices; no list of crafts is read.
 
   python tools/craft.py find "<base>" [--bank 50]        invent routes for this base, test them on prices they never saw, save the best
+  python tools/craft.py find "<base>" --want "+2 to Level of all Projectile Skills" --any "Adds 13 to 20 Fire Damage" --any ... --least 2      the way to an item you name
   python tools/craft.py best [--bank 50] [--slot staff]  the newest saved routes that this money can carry through bad luck, best profit a day first
   python tools/craft.py show <craft id>                  one route: what to buy, each step, what to do after every miss, what it rests on
+  python tools/craft.py batch <craft id>:3 <craft id>:2   one shopping list for several made together, with the total cost and how far the profit spreads
   python tools/craft.py next <item.txt> [--paid 12]      an item copied in game (or - for stdin): go on, change course or sell it now
+  python tools/craft.py fracture <item.txt> [--want ...]  can this item get a locked line, with what odds, and is it worth the money?
+  python tools/craft.py withdraw <run or craft id> --why ...   a saved craft rests on something wrong: no list shows it again
   python tools/craft.py by-hand "<base>" ...             save a craft the finder can't work out yet: you give the chances, the tool the costs and the odds of the whole
   python tools/craft.py tried <craft id> --spent 14 --ended sold --brought 40 [--item <id of the sale>]     save a real try
   python tools/craft.py record                           how the real tries went beside what was worked out
@@ -24,10 +28,12 @@ import secrets
 import statistics
 import sys
 import time
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
 import craft_market as market
+import craft_rules
 import listings
 import metrics
 import paths
@@ -46,33 +52,45 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", re.sub(r"\d+% (?=increased)|(?<!\+)\b\d+(?:\.\d+)?\b", "", text.lower())).strip("-")
 
 
-def craft_id(base: str, start: dict) -> str:
-    """The lasting id: base, rarity and the start's lines without their rolls. Skill levels keep their number."""
+def craft_id(base: str, start: dict, aim: str = "") -> str:
+    """The lasting id: base, rarity and the start's lines without their rolls, and what is aimed at. Skill levels keep their number."""
     own = sorted(re.sub(r"\s+", " ", x["text"].replace("\n", " ")) + (" locked" if x.get("locked") else "") for x in start["lines"])
-    return "--".join([slug(base), start["rarity"], *(slug(t.replace("+", "plus ") if "to Level of" not in t else t.replace("+", "p")) for t in own)])[:150]
+    word = lambda t: slug(t.replace("+", "plus ") if "to Level of" not in t else t.replace("+", "p"))  # noqa: E731
+    return "--".join([slug(base), start["rarity"], *map(word, own)])[:150] + (f"--for-{word(aim.split('; ')[0]).strip('-')[:60]}-{zlib.crc32(aim.encode()) % 65536:04x}" if aim else "")
 
 
-def named(base: str, start: dict) -> str:
-    own = " and ".join(market.shape(x["text"]).replace("|", "/").replace("# to level", x["text"].split(" to ")[0] + " to level") + (" (locked)" if x.get("locked") else "") for x in start["lines"])
-    return f"{base} from a {'white' if start['rarity'] == 'normal' else start['rarity']} one" + (f" with {own}" if own else "")
+def named(base: str, start: dict, aim: str = "") -> str:
+    """A few words: what it is for, and the start's line that sets it apart. The whole start is in the row beside it."""
+    def brief(text: str) -> str:
+        lead = re.match(r"\+?\d+%? (?=to )", text)
+        line = re.sub(r"^#%? (increased |to )?(level of (all )?)?|adds # to # ", "", market.shape(text)).replace("|", " / ")
+        return (lead[0].strip() + " " if lead and "Level of" in text else "") + line
+    own = sorted(start["lines"], key=lambda x: (not x.get("locked"), "to Level of" not in x["text"]))
+    begin = f"{'white' if start['rarity'] == 'normal' else start['rarity']} one" + (f" with {brief(own[0]['text'])}" + (" locked" if own[0].get("locked") else "") + (f" and {len(own) - 1} more" if own[1:] else "") if own else "")
+    return base + (f" for {brief(aim.split('; ')[0])}" if aim else "") + f", from a {begin}"
+
+
+def bought(start: dict) -> str:
+    """The start's lines in words, with the runes in it that open more ways."""
+    return "; ".join([x["text"].replace("\n", " / ") + (" (locked)" if x.get("locked") else "") for x in start["lines"]] + ([f"socketed: {', '.join(start['runes'])}"] if start.get("runes") else []))
 
 
 def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: datetime) -> dict:
     """One judged plan as a row of craft_run and the rows beside it."""
-    s, demand = r["start"], market.buyers(f.base)
-    craft = craft_id(f.base, s)
+    s, (sells, *_) = r["start"], market.pace(f.sales_made, f.base)
+    aim = str(f.aim) if f.aim else ""
+    craft = craft_id(f.base, s, aim)
     run = f"{craft}@{now:%Y%m%dT%H%M%S}"
     mine = sum(1 for x in f.known if str(x["id"]) in f.sold and x["base"] == f.base)
-    sells = max(market.OURS * demand["slow"], pace := market.own_pace(f.sales_made, f.base))   # what one seller really sold beats an estimate
     offered = s["listed"] / 7 if s["listed"] else math.inf   # a week of saved listings
     number = {p["key"]: n for n, p in enumerate(r["plan"], 1)}
-    out = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": named(f.base, s), "base": f.base, "pool": f.pool, "item_level": f.level, "account": account, "bank": bank,
-           "start": "; ".join(x["text"].replace("\n", " / ") + (" (locked)" if x.get("locked") else "") for x in s["lines"]), "start_rarity": s["rarity"], "start_cost": s["cost"],
+    out = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": named(f.base, s, aim), "aim": aim, "base": f.base, "pool": f.pool, "item_level": market.least_level(s.get("ilvl") or f.level), "account": account, "bank": bank,
+           "start": bought(s), "start_rarity": s["rarity"], "start_cost": s["cost"],
            "start_most": s["cost"] + r["profit"], "start_listed": s["listed"], "start_seen": s["seen"], "tries": sum(r["ends"].values()), "profit": r["profit"], "error": r["error"], "typical": r["typical"], "loses": r["loses"],
            "promised": r["promised"], "spent": r["spent"], "spent_bad": r["spent_bad"], "spent_worst": r["spent_worst"], "lost_bad": r["lost_bad"], "brings": r["brings"], "uses": r["uses"],
-           "proof": "sales" if mine >= 5 else "market" if r["backed"] >= 0.5 else "guess", "backed": r["backed"], "buyers_pool": {"one": "one-hand weapons"}.get(value_model.slot(f.pool), value_model.slot(f.pool)), "buyers_day": demand["day"], "sells_day": sells,
+           "proof": "sales" if mine >= 5 else "market" if r["backed"] >= 0.5 else "guess", "backed": r["backed"], "buyers_pool": {"one": "one-hand weapons"}.get(value_model.slot(f.pool), value_model.slot(f.pool)), "buyers_day": None, "sells_day": sells,
            "profit_day": r["profit"] * min(sells, offered, PLENTY), "priced_at": f"{f.priced_at:%Y-%m-%dT%H:%MZ}", "game_version": "1.0.1",
-           "places": [], "omens": [], "lines": [], "leads": [], "basis": basis(f, r, demand, mine)}
+           "places": [], "omens": [], "lines": [], "leads": [], "basis": basis(f, r, mine)}
     out = {k: round(v, 4) if isinstance(v, float) and math.isfinite(v) else v for k, v in out.items()}
     for n, p in enumerate(r["plan"], 1):
         do = p["do"] or {}
@@ -84,7 +102,7 @@ def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: date
     return out
 
 
-def basis(f: route_finder.Finder, r: dict, demand: dict, mine: int) -> list[dict]:
+def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
     known = [m for m in f.lines if m["src"] == "roll"]
     share = sum("weight" in m for m in known) / (len(known) or 1)
     s, day = r["start"], f"{f.priced_at:%Y-%m-%dT%H:%MZ}"
@@ -93,10 +111,12 @@ def basis(f: route_finder.Finder, r: dict, demand: dict, mine: int) -> list[dict
             ("dearer than anything listed", "assumed", f"{1 - r['backed']:.0%} of the income comes from items better than any saved listing, priced at most at the second dearest ask they beat", "listing_seen", day),
             ("odds", "community" if share > 0.5 else "assumed", f"{share:.0%} of the lines this base rolls have a community weight" + ("" if share > 0.99 else "; the rest are borrowed from a similar type or taken as ordinary"), "craft_weight", None),
             ("materials", "market", "what they sold for on the exchange, with the gold fee where it is known at 2 divines a million", "price, craft_material", f.cost_at),
-            ("buyers", "sales", f"the owner sold {pace:.1f} a day of it at 5 divines or more", "own_sale", day) if (pace := market.own_pace(f.sales_made, f.base)) else
-            ("buyers", "assumed", f"{demand['wear']} ladder characters wear this base; how often they buy is estimated from seven bases with counted sales", "wearers", demand["seen"])]
+            ("how fast it sells", *market.pace(f.sales_made, f.base)[1:], "own_sale", day)]
     if any(p["do"] and p["do"]["use"] == "Reveal" for p in r["plan"]):
         rows.append(("bone reveals", "counted", "one of three choices is always a bone's own line; the rest counted from recorded reveals, still few", "bone_reveal", None))
+    done = max((p for p in r["plan"] if p["role"] == "sell" and p["item"]["ready"]), key=lambda p: p["met"] * p["sells"], default=None)
+    if done and (last := last_step(f, {"rarity": done["item"]["rarity"], "runes": done["item"]["runes"], "sockets": 0, "lines": [{"text": t, "side": s, "made": m, "locked": k} for t, s, m, k, _ in done["item"]["lines"]]}, done["sells"])):
+        rows.append(("a last step", "assumed", last, "listing_seen", day))
     return [dict(zip(("what", "basis", "says", "ref", "seen"), x)) for x in rows]
 
 
@@ -108,14 +128,14 @@ def save(rows: list[dict]) -> None:
 
 # --- reading ------------------------------------------------------------------------
 def asked(query: str, args: tuple = ()) -> list[dict]:
-    con = records.connect("craft-runs", "craft-tries")
+    con = records.connect("craft-runs", "craft-tries", "craft-withdrawn")
     cur = con.execute(query, args)
     names = [c[0] for c in cur.description]
     return [dict(zip(names, r)) for r in cur]
 
 
-NEWEST = f"select * from craft_run r where at >= '{market.PRICED_SINCE}' and at = (select max(at) from craft_run where craft = r.craft)"
-CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base and bank is r.bank)"   # what the last search of the base didn't find again is out
+NEWEST = f"select * from craft_run r where at >= '{market.PRICED_SINCE}' and at = (select max(at) from craft_run where craft = r.craft) and id not in (select run from craft_withdrawn)"   # a withdrawn run is never shown, and no older one takes its place
+CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim)"   # what the last search of the base didn't find again is out
 
 
 def best(bank: float = math.inf, slot: str = "", most: int = 15) -> list[dict]:
@@ -153,8 +173,8 @@ PROOF = {"sales": "backed by own sales", "market": "unproven: listings only", "g
 
 
 def pace(r: dict) -> str:
-    n = r["sells_day"]
-    return f"Buyers for {'plenty' if n >= PLENTY else f'about {n:.1f}'} a day among {r['buyers_pool']}"
+    known = next((b for b in r.get("basis") or asked("select what, basis, says from craft_basis where run = ?", (r["id"],)) if b["what"] == "how fast it sells"), None)
+    return f"Sells about {r['sells_day']:.1f} a day, from {known['says']}" if known and known["basis"] == "sales" else f"How fast it sells isn't known: no own sales to go by, counted as {r['sells_day']:.1f} a day"
 
 
 def headline(r: dict) -> str:
@@ -177,11 +197,18 @@ def steps(r: dict, least: float = 0.02) -> list[str]:
 
 
 # --- commands -----------------------------------------------------------------------
+def aim_of(a) -> route_finder.Aim | None:
+    return route_finder.Aim(a.want, a.any, a.least if a.least is not None else len(a.any), a.sells) if a.want or a.any else None
+
+
 def cmd_find(a) -> int:
-    f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, say=lambda t: print(t, file=sys.stderr, flush=True))
+    aim = aim_of(a)
+    if a.start and a.start_cost is None:
+        raise SystemExit("--start needs --start-cost: what it asks, in divines")
+    f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True), own=(a.start, a.start_cost) if a.start else None)
     pays = [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
     now = datetime.now(timezone.utc)   # one time for the whole search: a newer search of the base replaces all of it
-    rows = [row_of(f, r, a.bank, a.account, now) for r in {craft_id(f.base, r["start"]): r for r in reversed(pays)}.values()][::-1][:SAVED]   # two starts can share an id: the better one
+    rows = [row_of(f, r, a.bank, a.account, now) for r in {craft_id(f.base, r["start"], str(aim or "")): r for r in reversed(pays)}.values()][::-1][:SAVED]   # two starts can share an id: the better one
     f.close()
     if not a.dry:
         save(rows)
@@ -199,6 +226,8 @@ def cmd_best(a) -> int:
     print("\n".join(map(headline, rows)) or "nothing saved fits. python tools/craft.py find \"<base>\" looks for routes")
     pools = {r["buyers_pool"] for r in rows}
     print(f"{len(rows)} crafts, {len(pools)} pools of buyers: crafts of one pool share its buyers, so their sales a day don't add up.")
+    if late := [r["craft"] for r in rows if r["start_seen"] and (datetime.now(timezone.utc) - records_time(r["start_seen"])).days >= FRESH]:
+        print(f"WARNING: the start of {len(late)} was last seen on sale {FRESH} days ago or more, so look at its price before buying: " + ", ".join(late))
     if old := [r["craft"] for r in rows if (datetime.now(timezone.utc) - records_time(r["priced_at"])).days >= FRESH]:
         print(f"WARNING: prices of {len(old)} are {FRESH} days old or more: find them again first")
     return 0
@@ -215,6 +244,16 @@ def cmd_show(a) -> int:
     print("\n".join(steps(r)))
     print("Rests on:\n" + "\n".join(f"  {b['what']} [{b['basis']}]: {b['says']}" + (f" ({b['seen']})" if b["seen"] else "") for b in r["basis"]))
     return 0
+
+
+def last_step(f: route_finder.Finder, start: dict, now: float) -> str:
+    """Whether to sanctify an item that sells for `now` as it is, in words, or "" when that can't be said."""
+    s = f.sanctified(start)
+    if not s or now <= 0:
+        return ""
+    pays, worse = s["brings"] - s["cost"] > 1.03 * now, sum(b - s["cost"] < now for b in s["all"]) / len(s["all"])
+    return (f"sanctifying it ({route_finder.SANCTIFY} + Divine Orb, {money(s['cost'])} div) {'pays on average' if pays else 'does not pay'}: it then sells for {money(s['brings'])} on average and {money(s['typical'])} in the middle instead of {money(now)}, and {worse:.0%} end worse off"
+            + (f". Its +levels go up {s['up']:.0%} and down {s['down']:.0%} of the time" if s["up"] else "") + ". Nothing can be crafted on it afterwards")
 
 
 def cmd_next(a) -> int:
@@ -234,9 +273,68 @@ def cmd_next(a) -> int:
         d = do[0]
         print(f"GO ON: {' with '.join([d['use'], ' and '.join(d['omens'])] if d['omens'] else [d['use']])}" + (f", marking “{d['mark']}”" if d["mark"] else "") + f" ({money(d['cost'])} div). Going on brings {money(r['brings'] - r['spent'])} after costs on average, {money(r['typical'])} in the middle; 1 in 10 spends over {money(r['spent_bad'])}.")
         print("Next best: " + "; ".join(f"{' + '.join([x['use'], *x['omens']])} {money(x['worth'])}" for x in do[1:]))
+    if last := last_step(f, start, now):
+        print(f"As a last step: {last}")
     if a.paid:
         print(f"What was paid ({money(a.paid)}) doesn't change this: it is spent either way.")
     f.close()
+    return 0
+
+
+def cmd_fracture(a) -> int:
+    """Every way to lock a line, its odds, and what the item is worth to you with each line locked, going on or selling, beside leaving it as it is."""
+    text = sys.stdin.read() if a.item == "-" else Path(a.item).read_text(encoding="utf-8")
+    item, _ = listings.read_item(text)
+    if item["corrupted"]:
+        raise SystemExit("It is corrupted, so no line can be locked any more")
+    f = route_finder.Finder(item["base"], int((re.search(r"Item Level: (\d+)", text) or [0, 82])[1]), say=lambda t: print(t, file=sys.stderr, flush=True), honest=False, aim=aim_of(a))
+    start = f.engine("read", text=text) | {"cost": 0.0, "listed": 0, "seen": None, "why": "the item itself"}
+    ways = f.engine("locks", start=start)
+    orb = next((w for w in ways if w["use"] == "Fracturing Orb"), None)
+    locked = [start | {"lines": [x | {"locked": n == y["at"]} for n, x in enumerate(start["lines"])]} for y in (orb["lines"] if orb else [])]
+    f.look_around([start, *locked], a.places, keep=1 + len(locked))
+    worth = [f.judged(n, 500)["profit"] if n in f.plans else 0.0 for n in range(1 + len(locked))]   # they cost nothing here, so it is all that is left after what is still to pay
+    worth = [max(w, f.sell.get(k, 0.0)) for w, k in zip(worth, f.keys)]
+    print(f"As it is: {route_finder.words(f.engine.look([start])[0], f.places)}\nWorth without a new lock, at its best use or sold: {money(worth[0])} div")
+    for w in ways:
+        print(f"{w['use']} ({money(w['cost'])} div): " + (f"no. {w['no']}" if w["no"] else "yes, on a line you pick, but the lock is the random line of that side that replaces it" if w["picks"] else f"yes, on a random one of {len(w['lines'])} lines"))
+    if locked:
+        for y, v in zip(orb["lines"], worth[1:]):
+            print(f"  {y['chance']:.0%} locks {y['text']!r}: worth {money(v)}")
+        mean = statistics.fmean(worth[1:]) - orb["cost"]
+        print(f"{'WORTH IT' if mean > worth[0] + 0.02 else 'NOT WORTH IT'}: with the orb {money(mean)} div on average after its cost, without it {money(worth[0])}")
+    if any(w["picks"] and not w["no"] for w in ways):
+        print("Marks are part of what the item is worth above: `next` says when to use one.")
+    f.close()
+    return 0
+
+
+def cmd_withdraw(a) -> int:
+    found = asked("select id, craft from craft_run where ? in (id, craft) and id not in (select run from craft_withdrawn)", (a.run,))
+    if not found:
+        raise SystemExit(f"no saved run or craft is called {a.run!r}, or it is withdrawn already")
+    records.add("craft-withdrawn", *({"run": r["id"], "at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}", "why": a.why} for r in found))
+    to_app()
+    print(f"withdrew {len(found)} run{'s' if len(found) > 1 else ''} of {found[0]['craft']}")
+    return 0
+
+
+def cmd_batch(a) -> int:
+    """One shopping list for several crafts made together, and how far the profit of the whole batch spreads."""
+    asks = [(x.rpartition(":")[0], int(x.rpartition(":")[2])) if re.search(r":\d+$", x) else (x, 1) for x in a.crafts]
+    bill, all_in, made, spread = {}, 0.0, 0.0, 0.0
+    for craft, n in asks:
+        r = route(craft)
+        for p in r["places"]:
+            for x in [p["use"], *p["omens"]] if p["use"] and p["use"] != "Reveal" else []:
+                bill[x] = bill.get(x, 0.0) + n * p["met"]
+        all_in, made, spread = all_in + n * r["spent"], made + n * min(r["profit"], r["promised"]), spread + n * r["error"] ** 2 * r["tries"]
+        print(f"{n} x {r['name']}: {n * r['start_cost']:,.1f} div for {r['start_rarity']} {r['base']}, item level {r['item_level']}+" + (f", with {r['start']}" if r["start"] else ""))
+    print("Materials for average luck, over all of them:")
+    print("\n".join(f"  {math.ceil(k - 0.05):>4} {x}" for x, k in sorted(bill.items(), key=lambda b: -b[1]) if k >= 0.05))
+    print("  and a few of what only a rare turn needs: `show` and `next` say what")
+    worst = made - 1.28 * math.sqrt(spread)
+    print(f"All together: spends {money(all_in)} div on average, starts included, and makes {money(made)}. 1 batch in 10 makes less than about {money(worst)}. Buy half of the materials first: some items end early.")
     return 0
 
 
@@ -283,12 +381,18 @@ def cmd_by_hand(a) -> int:
         if missing := [x for x in [use, *omens] if x and x not in cost]:
             raise SystemExit(f"no price for {', '.join(missing)}: name it as the exchange does")
         places.append({"n": n, "looks": looks, "use": use or None, "omens": omens, "cost": sum(cost[x] for x in [use, *omens] if x), "to": [(int(x.split(":")[0]), float(x.split(":")[1])) for x in to.split(",")] if to else [(n + 1, 1.0)]})
+    used = list(dict.fromkeys(x for p in places for x in [p["use"], *p["omens"]] if x))
+    if bad := craft_rules.impossible([a.base], a.ilvl, list(map(craft_rules.key_of, used)), []):
+        raise SystemExit("this can't be made: " + "; ".join(bad))
+    for name in used:
+        if adds := craft_rules.adds(name, pool):
+            print(f"{name} adds: {' or '.join(adds)}")
     money_side = played(places, a.start_cost, a.brings)
     met, worth, start = money_side.pop("met"), money_side.pop("worth"), {"rarity": "rare", "lines": [{"text": x.strip()} for x in a.start.split(";")]}
     craft, day = craft_id(a.base, start) + "--by-hand", f"{now:%Y-%m-%dT%H:%MZ}"
     run, sells = f"{craft}@{now:%Y%m%dT%H%M%S}", a.sells_day
     row = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": a.name, "base": a.base, "pool": pool, "item_level": a.ilvl, "account": a.account, "bank": None, "start": a.start, "start_rarity": "rare", "start_cost": a.start_cost,
-           "start_most": a.start_cost + money_side["profit"], "start_listed": a.listed, "start_seen": day, **money_side, "uses": sum(met) - 1, "proof": a.proof, "backed": 1.0, "buyers_pool": value_model.slot(pool), "buyers_day": market.buyers(a.base)["day"],
+           "start_most": a.start_cost + money_side["profit"], "start_listed": a.listed, "start_seen": day, **money_side, "uses": sum(met) - 1, "proof": a.proof, "backed": 1.0, "buyers_pool": value_model.slot(pool), "buyers_day": None,
            "sells_day": sells, "profit_day": money_side["profit"] * min(sells, PLENTY), "priced_at": day, "game_version": "1.0.1",
            "places": [{"n": p["n"], "looks": p["looks"], "role": "go on" if p["use"] else "sell", "use": p["use"], "marks": None, "cost": p["cost"] if p["use"] else None, "met": m, "worth": w, "sells": 0.0 if p["use"] else money_side["brings"]} for p, m, w in zip(places, met, worth)],
            "omens": [{"n": p["n"], "omen": o} for p in places for o in p["omens"]], "leads": [{"n": p["n"], "to_n": n, "chance": c} for p in places if p["use"] for n, c in p["to"]],
@@ -333,8 +437,23 @@ def main() -> int:
     f.add_argument("--bank", type=float, default=300.0)
     f.add_argument("--ilvl", type=int, default=82)
     f.add_argument("--places", type=int, default=1500, help="how many places to look at; more takes longer and finds longer routes")
+    f.add_argument("--start", help="start from this rare and nothing else: its lines with their rolls, ; between them, (locked) after a fractured one")
+    f.add_argument("--start-cost", type=float)
     f.add_argument("--account", default="crafting-alt")
     f.add_argument("--dry", action="store_true", help="don't save")
+    k = sub.add_parser("fracture", help="can a copied item get a locked line, with what odds, and is it worth it")
+    k.add_argument("item", help="a file with the item as copied in game, or - for stdin")
+    k.add_argument("--places", type=int, default=900)
+    for x in (f, k):
+        x.add_argument("--want", action="append", default=[], metavar="LINE", help="with this you name the finished item: a line it must have, with the least roll (repeat it)")
+        x.add_argument("--any", action="append", default=[], metavar="LINE", help="more lines, of which it needs --least (left out: all of them)")
+        x.add_argument("--least", type=int)
+        x.add_argument("--sells", type=float, help="what a finished one really sells for, when you know better than the saved listings")
+    w = sub.add_parser("withdraw", help="a saved craft rests on something wrong: never show it again")
+    w.add_argument("run")
+    w.add_argument("--why", required=True)
+    m = sub.add_parser("batch", help="one shopping list for several crafts made together")
+    m.add_argument("crafts", nargs="+", metavar="CRAFT:COUNT")
     b = sub.add_parser("best")
     b.add_argument("--bank", type=float, default=math.inf)
     b.add_argument("--slot", default="")
@@ -369,7 +488,7 @@ def main() -> int:
     h.add_argument("--account", default="crafting-alt")
     sub.add_parser("record")
     a = p.parse_args()
-    return {"find": cmd_find, "best": cmd_best, "show": cmd_show, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "record": cmd_record}[a.cmd](a)
+    return {"find": cmd_find, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "withdraw": cmd_withdraw, "record": cmd_record}[a.cmd](a)
 
 
 if __name__ == "__main__":
