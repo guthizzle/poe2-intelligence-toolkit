@@ -111,13 +111,13 @@ def pool_file(pool: str, kind: str, class_name: str, by_id: dict[str, dict], run
     for name, level, mod, *_ in rows_of(page, "essence"):
         if (m := by_id.get(mod.strip("`"))) and m["generation_type"] in ("prefix", "suffix"):
             essences.setdefault(name, []).append(add(m, "essence", int(level) if level.isdigit() else None))
-    for liquid, mod, line, side in table("select liquid, modifier_id, line, side from craft_liquid order by liquid, n"):
-        for r in rows_of(page, "special: liquid"):
-            if mod and r[-1].strip("`") == mod:
-                essences.setdefault(liquid, []).append(add(by_id[mod], "essence"))
-            elif line and (liquid, line) in zip(r, r[1:]):
-                name = f"{liquid} {side}"
-                essences.setdefault(liquid, []).append(add({"id": name, "generation_type": side, "ilvl": 1, "tier_in_pool": {}, "family": name, "groups": [name], "text": line, "mod_tags": [], "spawn_tags": []}, "essence"))
+    plain_jewel, listed = kind == "Jewel" and "time-lost" not in pool, {r[-1].strip("`") for r in rows_of(page, "special: liquid")}
+    for liquid, mod, line, side, only in table("select liquid, modifier_id, line, side, pool from craft_liquid order by liquid, n"):
+        if mod in listed:
+            essences.setdefault(liquid, []).append(add(by_id[mod], "essence"))
+        elif line and plain_jewel and only in (None, pool):
+            name = f"{liquid} {side}"
+            essences.setdefault(liquid, []).append(add({"id": name, "generation_type": side, "ilvl": 1, "tier_in_pool": {}, "family": name, "groups": [name], "text": line, "mod_tags": [], "spawn_tags": []}, "essence"))
     return {"pool": pool, **({"like": near[1]} if (near := next(iter(lent.values()), None)) else {}), "kind": kind, "class": class_name, "mods": out, "essences": essences,
             "runes": {name: text for name, target, text in runes if fits(target, kind, class_name)}}
 
