@@ -2,11 +2,13 @@
 """Tests for tools/private_check.py: private files, text, words and commits are caught, ordinary ones pass. Run: python tools/tests/test_private_check.py"""
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -79,6 +81,48 @@ class Check(unittest.TestCase):
         self.assertIn("an author on your never-in-git.txt list", self.bad())
         self.git("commit", "-q", "--amend", "-m", f"x\n\nClaude-Session: {SESSION}")
         self.assertIn("holds a link to a private session", self.bad())
+
+    def test_history_finds_what_was_public_once(self):
+        self.write("page.md", MAIL)
+        self.git("add", ".")
+        self.git("commit", "-qm", "first")
+        self.write("page.md", "clean\n")
+        self.git("-c", "user.name=m", "-c", f"user.email={private_check.MAINTAINER}", "commit", "-qam", f"by {SESSION}")
+        there = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.git("init", "-q", "--bare", "-b", "main", str(there))
+        self.git("remote", "add", "origin", str(there))
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/idea")
+        self.git("checkout", "-q", "-b", "own")
+        self.write("later.md", MAIL)
+        self.git("add", ".")
+        self.git("commit", "-qm", "not pushed")
+        before = private_check.git(self.root, "for-each-ref")
+        found = private_check.history(self.root)
+        self.assertEqual([len([x for x in found if part in x]) for part in ("branch idea is public", "author isn't the maintainer", "committer isn't", "message holds a link", "page.md (git show", "later.md")],
+                         [1, 2, 2, 1, 1, 0], found)
+        self.assertEqual(private_check.git(self.root, "for-each-ref"), before, "it changes nothing")
+
+    def test_history_reads_what_people_wrote_and_the_run_logs(self):
+        box = io.BytesIO()
+        with zipfile.ZipFile(box, "w") as z:
+            z.writestr("job.txt", f"C:\\Users\\RUNNER~1\\x\n{MAIL}")
+        said = {"repos/a/b/issues": [{"number": 3, "pull_request": {}, "title": "t", "body": SESSION, "html_url": "url3"}],
+                "repos/a/b/actions/runs": [{"id": 1, "status": "completed"}, {"id": 2, "status": "completed"}, {"id": 3, "status": "queued"}]}
+
+        def listed(path):
+            return said.get(path.split("?")[0], [])
+
+        def api(path):
+            if "/2/" in path:
+                raise OSError("gone (HTTP 410)")
+            return box.getvalue()
+        with mock.patch.object(private_check, "listed", listed), mock.patch.object(private_check, "api", api):
+            self.assertEqual(private_check.talk("a/b", None)[1:], ["url3: holds a link to a private session or page"])
+            self.assertEqual(private_check.run_logs("a/b", None), ["run log 1: holds a mail address", "1 runs aren't finished, so their logs weren't read"])
+
+    def test_many_alike_are_counted(self):
+        out = private_check.summed([f"commit {n}: the author isn't the maintainer" for n in range(9)] + ["page.md (git show 1), line 2: holds x"], 3)
+        self.assertEqual((len(out), out[3]), (5, "... and 6 more like the last line; --all lists them"))
 
     def test_the_hook_stops_only_text_for_github(self):
         def why(command: str) -> str:
