@@ -1490,16 +1490,21 @@ local function gem_groups(name)
 	error("no loadout " .. tostring(name), 0)
 end
 
--- The skills an item grants, by PoB's exact id: two gems can share a name (Byrnabas's Storm Caster). only: no gem of it can be socketed.
-local function granted_skills(raw)
-	local rows = {}
-	for i, skill in ipairs(parse_item(raw).grantedSkills or {}) do
+-- An item's text as PoB understands it (its runes' lines come from their names), and the skills it grants by PoB's exact id: two gems
+-- can share a name (Byrnabas's Storm Caster). only: there is no gem of that name to socket, so the item is the one way to have it.
+local function read_item(raw)
+	local item, rows = parse_item(raw), {}
+	for i, skill in ipairs(item.grantedSkills or {}) do
 		local effect = data.skills[skill.skillId]
 		local gem = effect and data.gems[data.gemForSkill[effect]]
-		rows[i] = { id = skill.skillId, name = gem and gem.name or effect and effect.name or skill.skillId, level = skill.level,
-			only = effect and effect.fromItem or false }
+		local name, only = gem and gem.name or effect and effect.name or skill.skillId, true
+		for _, other in pairs(data.gems) do
+			local own = other.name == name and other.grantedEffect
+			if own and not own.fromItem and not own.fromTree then only = false end
+		end
+		rows[i] = { id = skill.skillId, name = name, level = skill.level, only = only }
 	end
-	return { ok = true, skills = rows }
+	return { ok = true, raw = item:BuildRaw(), skills = rows }
 end
 
 -- With a socket's path in POE2_POB_WAITS this process never answers: it waits with PoB started, and gives every caller a copy of
@@ -1590,8 +1595,8 @@ for line in io.lines() do
 			out({ ok = true })
 		elseif c.cmd == "item_text" then
 			out(item_text(c))
-		elseif c.cmd == "granted_skills" then
-			out(granted_skills(c.raw))
+		elseif c.cmd == "read_item" then
+			out(read_item(c.raw))
 		elseif not calc and c.cmd ~= "quit" then
 			out({ error = "no build loaded" })
 		elseif c.cmd == "loadout" then
