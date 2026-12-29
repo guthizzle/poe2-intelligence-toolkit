@@ -3,6 +3,8 @@
 
   python tools/private_check.py          look now
   python tools/private_check.py hook     as Claude Code's PreToolUse hook: also stops a pull request or comment with such text
+  python tools/private_check.py history  what is public already: every commit, file version, pull request, comment and run log on GitHub. A few minutes;
+                                         it only reads and prints. --no-logs leaves out the run logs
   python tools/private_check.py push     as Git's pre-push hook: also stops a maintainer's push to another branch than main
 
 A git hook (tools/git-hooks/pre-push, switched on by setup and by `task.py start`) runs it before every push.
@@ -15,10 +17,15 @@ It can't tell that a sentence is about somebody's sale or opinion: reread what y
 """
 from __future__ import annotations
 
+import argparse
+import io
 import json
 import re
 import subprocess
 import sys
+import zipfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -36,7 +43,7 @@ PLACES = {
 }
 OPEN = re.compile(r"^(examples/|tools/tests/|projects/_template/)")  # where a made-up build may be
 BUILD = re.compile(r"<PathOfBuilding2?>")
-SAMPLE = r"(?:you|user|name|me|someone|owner|t|x|example)\b"
+SAMPLE = r"(?:you|user|runner|the owner|name|me|someone|owner|t|x|example)\b"
 TEXT = {
     re.compile(r"\b[\w.+-]+@(?!example\.|[\w.-]*\.invalid\b|users\.noreply\.github\.com|anthropic\.com|grindinggear\.com)[a-z\d-]+(?:\.[a-z\d-]+)*\.(?:com|net|org|io|dev|me|uk|de|fr|eu|co|gg)\b", re.I): "a mail address",
     re.compile(rf"\b[A-Z]:[\\/]+Users[\\/]+(?!{SAMPLE}|[<%$.])\w|(?<![\w.])/(?:home|Users)/(?!{SAMPLE}|runner\b|[<%$.])\w", re.I): "a home folder, which names its user",
@@ -89,6 +96,126 @@ def problems(root: Path = paths.ROOT) -> list[str]:
     return out
 
 
+# ---------------------------------------------------------------- what is public already
+def commits(root: Path, heads: list[str], own: re.Pattern | None) -> list[str]:
+    """Every commit under these heads: by somebody else than the maintainer, or with private words in its message."""
+    out = []
+    log = git(root, "log", "-z", "--format=%h%x01%ae%x01%ce%x01%an %cn%x01%B", *heads) or ""
+    for name, author, by, people, message in (c.split("\x01") for c in log.split("\0") if c):
+        why = [f"the {role} isn't the maintainer" for role, mail in (("author", author), ("committer", by)) if mail != MAINTAINER]
+        why += [f"an author on your {OWN_WORDS} list"] if own and own.search(f"{people} {author} {by}") else []
+        out += [f"commit {name}: {w}" for w in why + [f"its message holds {w}" for _, w in found(message, own)]]
+    return out
+
+
+def versions(root: Path, heads: list[str], own: re.Pattern | None) -> list[str]:
+    """Every version of every file under these heads."""
+    out, names = [], {}
+    for line in (git(root, "rev-list", "--objects", *heads) or "").splitlines():
+        blob, _, name = line.partition(" ")
+        if name:
+            names.setdefault(blob, name)
+    with subprocess.Popen(["git", "cat-file", "--batch"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as cat:
+        for blob, name in names.items():
+            cat.stdin.write(f"{blob}\n".encode())
+            cat.stdin.flush()
+            _, kind, size = cat.stdout.readline().split()
+            text = cat.stdout.read(int(size) + 1)[:-1]
+            if kind != b"blob":
+                continue
+            at = f"{name} (git show {blob[:10]})"
+            out += [f"{at}: {why}" for place, why in PLACES.items() if place.search(name)]
+            if own and own.search(name):
+                out.append(f"git show {blob[:10]}: its file name holds a word on your {OWN_WORDS} list")
+            out += [f"{at}, line {line}: holds {why}" for line, why in found(text.decode("utf-8", errors="replace"), own)]
+        cat.stdin.close()
+    return out
+
+
+def api(path: str) -> bytes:
+    """What GitHub's REST interface answers to a read."""
+    done = subprocess.run(["gh", "api", "--method", "GET", path], capture_output=True)
+    if done.returncode:
+        raise OSError(done.stderr.decode(errors="replace").strip() or "no answer")
+    return done.stdout
+
+
+def listed(path: str) -> list[dict]:
+    """Every page of a list."""
+    out = []
+    for page in range(1, 1000):
+        got = json.loads(api(f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}"))
+        rows = got if isinstance(got, list) else got.get("workflow_runs", [])
+        out += rows
+        if len(rows) < 100:
+            break
+    return out
+
+
+def talk(repo: str, own: re.Pattern | None) -> list[str]:
+    """Titles, texts and comments of pull requests, issues and commits. GitHub keeps older versions of an edited text, which only its page shows."""
+    out = []
+    issues = listed(f"repos/{repo}/issues?state=all")
+    pulls = [p["number"] for p in issues if "pull_request" in p]
+    if pulls:
+        out.append(f"{len(pulls)} pull requests ({', '.join(f'#{n}' for n in pulls)}): the edit history of their texts can only be read on their pages")
+    paths_ = [f"repos/{repo}/issues/comments", f"repos/{repo}/pulls/comments", f"repos/{repo}/comments", f"repos/{repo}/releases", *(f"repos/{repo}/pulls/{n}/reviews" for n in pulls)]
+    for row in issues + [r for p in paths_ for r in listed(p)]:
+        said = "\n".join(str(row.get(k) or "") for k in ("title", "name", "body"))
+        out += [f"{row['html_url']}: holds {why}" for _, why in found(said, own)]
+    return out
+
+
+def run_logs(repo: str, own: re.Pattern | None) -> list[str]:
+    """The logs of every finished run, eight at a time."""
+    def read(run: dict) -> list[str]:
+        at = f"run log {run['id']}"
+        try:
+            with zipfile.ZipFile(io.BytesIO(api(f"repos/{repo}/actions/runs/{run['id']}/logs"))) as box:
+                text = "\n".join(box.read(n).decode("utf-8", errors="replace") for n in box.namelist())
+        except (OSError, zipfile.BadZipFile) as e:
+            return [] if "410" in str(e) else [f"{at}: not read ({str(e)[:80]})"]   # 410: GitHub has deleted it
+        return [f"{at}: holds {why}" for _, why in found(text, own)]
+    runs = listed(f"repos/{repo}/actions/runs")
+    with ThreadPoolExecutor(8) as pool:
+        out = [x for got in pool.map(read, [r for r in runs if r["status"] == "completed"]) for x in got]
+    unread = [r for r in runs if r["status"] != "completed"]
+    return out + ([f"{len(unread)} runs aren't finished, so their logs weren't read"] if unread else [])
+
+
+def history(root: Path = paths.ROOT, logs: bool = True) -> list[str]:
+    """Private text in what GitHub already shows everybody. Reads only: nothing on GitHub or in this copy's branches changes."""
+    own = own_words()
+    there = [line.split() for line in (git(root, "ls-remote", "origin") or "").splitlines()]
+    heads = sorted({commit for commit, ref in there if ref != "HEAD"})
+    if not heads:
+        raise SystemExit("GitHub's branches can't be read: git ls-remote origin gives nothing")
+    if git(root, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "origin", *heads) is None:
+        raise SystemExit("GitHub's commits can't be fetched: git fetch origin")
+    extra = [ref for _, ref in there if ref.startswith("refs/heads/") and ref != "refs/heads/main"]
+    out = [f"branch {ref.removeprefix('refs/heads/')} is public beside main" for ref in extra]
+    out += [] if own else [f"your own words weren't looked for: {OWN_WORDS} in the private folder is empty or missing"]
+    out += commits(root, heads, own) + versions(root, heads, own)
+    repo = re.search(r"github\.com[:/](.+?)(?:\.git)?/?$", (git(root, "remote", "get-url", "origin") or "").strip())
+    if not repo:
+        return out + ["origin isn't on GitHub, so there are no pull requests or run logs to read"]
+    return out + talk(repo[1], own) + (run_logs(repo[1], own) if logs else [])
+
+
+def summed(lines: list[str], most: int = 40) -> list[str]:
+    """The findings, with those that say the same of many things counted instead of listed."""
+    kind = lambda x: re.sub(r"^(commit|run log) \S+|^.*(?=: holds )|^.* \(git show \w+\)(, line \d+)?", r"\1 *", x)  # noqa: E731
+    many = Counter(map(kind, lines))
+    out, shown = [], Counter()
+    for x in lines:
+        shown[kind(x)] += 1
+        if shown[kind(x)] <= most:
+            out.append(x)
+        elif shown[kind(x)] == most + 1:
+            out.append(f"... and {many[kind(x)] - most} more like the last line; --all lists them")
+    return out
+
+
 def maintainer(root: Path = paths.ROOT) -> bool:
     """Whether commits from this copy are the maintainer's. Others contribute from a fork, by branch and pull request."""
     return (git(root, "config", "user.email") or "").strip() == MAINTAINER
@@ -123,6 +250,14 @@ def hook(call: dict) -> str:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["history"]:
+        ap = argparse.ArgumentParser(description="Private text in what GitHub already shows everybody. It only reads.")
+        ap.add_argument("--no-logs", action="store_true", help="leave out the run logs, which take most of the time")
+        ap.add_argument("--all", action="store_true", help="every finding, also where many are alike")
+        a = ap.parse_args(sys.argv[2:])
+        bad = history(logs=not a.no_logs)
+        print("\n".join(bad if a.all else summed(bad)) or "No private data found in what GitHub shows.")
+        return 1 if bad else 0
     if sys.argv[1:] == ["hook"]:
         why = hook(json.load(sys.stdin))
         print(why, file=sys.stderr)

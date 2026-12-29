@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -159,6 +161,17 @@ class Gap(unittest.TestCase):
     def test_compared_again_counts_once(self):
         twice = self.rows(0.5) + self.rows(0.6)
         self.assertEqual((boss_kills.gaps(twice)[0]["fights"], boss_kills.gaps(twice)[0]["share"]), (1, 0.6))
+
+    def test_only_a_whole_reading_of_the_played_character_counts(self):
+        fight = {"id": "BF-1", "boss": "Krutog", "area_level": "48", "dps_hitting": "9000", "boss_life": "1", "game_version": "1.0.1"}
+        for times, as_played, counted in ((1.0, True, 1), (2.05, True, 1), (0.74, True, 0), (1.5, True, 0), (1.0, False, 0)):
+            boss = {"name": "Krutog", "life": 100, "times": times, "resist": {"cold": 0}}
+            a = mock.Mock(fight="BF-1", build=Path("x.xml"), loadout=None, skill=None, as_played=as_played)
+            with mock.patch.object(boss_kills.records, "monthly", return_value=[fight]), mock.patch.object(boss_kills.records, "add") as add, \
+                 mock.patch.object(boss_kills, "known", return_value=boss), mock.patch.object(boss_kills, "predicted", return_value=(10000, "Slam")), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                boss_kills.cmd_compare(a)
+            self.assertEqual(add.call_count, counted, (times, as_played))
 
 
 if __name__ == "__main__":

@@ -166,6 +166,13 @@ def client(name: str) -> Callable[[Path], None]:
     return build
 
 
+def straight(name: str) -> Callable[[Path], None]:
+    def build(tmp: Path) -> None:
+        import client_tables
+        client_tables.build_straight(name, export())
+    return build
+
+
 POB, OLD, DAT, REPOE = "pob-poe2", "pob-poe2-old", "dat-export", "repoe-poe2"
 KINDS: dict[str, Kind] = {   # in the order setup runs them
     "items": Kind("item bases, every modifier they can roll, essences, runes and other socketables", build_items,
@@ -173,7 +180,7 @@ KINDS: dict[str, Kind] = {   # in the order setup runs them
     "uniques": Kind("unique items", build_uniques, ("uniques",), "uniques/uniques.jsonl", (POB, OLD)),
     "ascendancies": Kind("ascendancies and their passives", lambda tmp: tool("ascendancy_build.py"), ("ascendancies",),
                          "ascendancies/README.md", (POB, OLD)),
-    "passives": Kind("the passive tree's nodes", lambda tmp: tool("passives_build.py"), ("passives-1_0",), "passives-1_0/passives.jsonl", (POB, OLD)),
+    "passives": Kind("the passive tree's nodes", lambda tmp: tool("passives_build.py"), ("passives-1_0",), "passives-1_0/nodes.tsv", (POB, OLD)),
     "tree_changes": Kind("what changed on the passive tree since 0.5", lambda tmp: tool("tree_diff.py", "0_5", "1_0"),
                          ("passive-tree-diff-0_5-to-1_0",), "passive-tree-diff-0_5-to-1_0/changes.csv", (POB,)),
     "gems": Kind("skill, spirit and support gems", lambda tmp: tool("gem_catalogue.py"), ("skill-gems-1_0",), "skill-gems-1_0/gems.csv", (POB, OLD)),
@@ -190,6 +197,9 @@ KINDS: dict[str, Kind] = {   # in the order setup runs them
     "wombgift_rates": Kind("what each wombgift costs and gives: Hiveblood, points, logged births, lowest levels, labelled estimates", build_wombgift_rates,
                            ("wombgift-rates",), "wombgift-rates/rates.tsv", (DAT,), pages=("raw/2026-12-25_genesis-tree-births-tables.md", "curated/endgame/wombgift-odds.md")),
     "decorations": Kind("hideout decorations: name, category, whether it is paid, how many looks", build_decorations, ("hideout-decorations",), "hideout-decorations/decorations.tsv", (DAT,)),
+    "client_stats": Kind("every stat of the client, the pieces that modifiers, passives and buffs are made of", straight("client_stats"), ("client-stats",), "client-stats/stats.tsv", (DAT,)),
+    "buffs": Kind("every buff and debuff with the stats it gives", straight("buffs"), ("buffs",), "buffs/buffs.jsonl", (DAT,)),
+    "dialogue": Kind("every NPC's dialogue options with the quest flags that open, close and switch them off", straight("dialogue"), ("npc-dialogue",), "npc-dialogue/lines.jsonl", (DAT,)),
 }
 
 

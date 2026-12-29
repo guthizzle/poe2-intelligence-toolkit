@@ -35,6 +35,16 @@ class Boss(unittest.TestCase):
         pob.view.return_value = {"sources": [{"name": "Snake", "dps": 1e6, "count": 1}, {"name": "Necrotic Poison DPS", "dps": 29e6, "count": 1}]}
         self.assertEqual(jb.live_ttk(pob, {"context": {"main_skill": "Snake"}}, boss())["damage_skill"], "Snake")
 
+    def test_pob_works_out_the_biggest_hits_against_this_boss(self):
+        """A physical hit partly taken as fire meets the boss's penetration, which dividing PoB's number afterwards missed."""
+        pob = mock.Mock()
+        pob.with_settings.side_effect = [{"dps": 30e6}, {"dps": 1, "phys_max_hit": 3500, "fire_max_hit": 4700, "cold_max_hit": 4700, "lightning_max_hit": 3800, "chaos_max_hit": 4900}]
+        pob.saved_form.return_value = {"stats": {"PhysicalMaximumHitTaken": 4400, "FireMaximumHitTaken": 10000, "FireResist": 75}}
+        pob.view.return_value = {"sources": []}
+        got = jb.live_ttk(pob, {"context": {"main_skill": "Snake"}}, boss())["survival"]
+        self.assertEqual((got["Physical"]["max_hit_in_juice"], got["Fire"]["max_hit_in_juice"]), (3500, 4700))
+        self.assertIn("enemyFirePen", pob.with_settings.call_args.args[0])
+
     def test_giga_has_18_on_the_map_and_30_in_all(self):
         b = boss()
         self.assertEqual(b["modifiers"], {"map": 18, "on_the_boss": 6, "other_lines_on_the_boss": 6, "all": 30})

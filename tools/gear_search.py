@@ -231,31 +231,40 @@ def rolled(text: str, best: bool = False) -> tuple[str, ...]:
 
 
 @lru_cache(None)
-def socketables() -> list[tuple[str, str, str]]:
-    """(name, target, limit) of every rune, idol, soul core and eye whose drawback PoB counts."""
+def socketables() -> list[tuple[str, str, str, int]]:
+    """(name, target, limit, level) of every rune, idol, soul core and eye whose drawback PoB counts."""
     rows = []
     for line in (ROOT / "data/item-mods/socketables.md").read_text(encoding="utf-8").replace("\\|", "/").splitlines():
         c = [x.strip() for x in line.strip().strip("|").split("|")]
         if line.startswith("|") and len(c) >= 6 and c[0] not in ("Socketable", "---"):
+            if "destroys the item" in c[5]:
+                continue
             if "do not apply" not in c[5]:  # Amanamu's Gaze switches off the boots' own speed, and PoB adds the two up
-                rows.append((c[0], c[4], c[3]))
+                rows.append((c[0], c[4], c[3], int(c[2]) if c[2].isdigit() else 0))
     return rows
 
 
-def rune_names(slot: str, base: dict) -> list[str]:
+def rune_names(slot: str, base: dict, level: int = 100) -> list[str]:
+    """What fits this item's sockets and can be used at this character level."""
     kind = {"Helmet": "Helmets", "Body Armour": "Body Armours", "Gloves": "Gloves", "Boots": "Boots"}.get(slot, base["class_name"])
     fits = {"All Equipment", kind} | ({"Armour"} if slot in ARMOUR else set())
     if slot.startswith("Weapon") and base["item_class"] in MARTIAL:
         fits |= {"Weapon", "[MartialWeapon/Martial Weapon]"}
     elif base["item_class"] in ("Wand", "Staff"):
         fits |= {"Wand or Staff", "Weapon"}
-    return sorted({n for n, target, _ in socketables() if target in fits})
+    return sorted({n for n, target, _, needs in socketables() if target in fits and needs <= level})
+
+
+@lru_cache(None)
+def anointable() -> set[str]:
+    """The notables that have an anoint recipe; the rest can't be instilled."""
+    return {r["name"] for r in db.rows(ROOT / "data/passives-1_0/passives.jsonl") if r.get("anoint")} & set(obtainable.allowed("notables"))
 
 
 @lru_cache(None)
 def limits() -> dict[str, str]:
     """{a rune worn once on the whole character: the kind it shares that limit with, such as Ancient Augment, or its own name}."""
-    return {n: limit.removeprefix("1").strip() or n for n, _, limit in socketables() if limit}
+    return {n: limit.removeprefix("1").strip() or n for n, _, limit, _ in socketables() if limit}
 
 
 def copy_slot(items: dict[str, str], level: int | None, keep: set[str]) -> str:
@@ -437,7 +446,7 @@ class Search:
         for i in range(0 if self.aims.runes_stay(slot) else len(x.runes)):
             once = self.once(slot, i)
             options = []
-            for n in rune_names(slot, x.base):
+            for n in rune_names(slot, x.base, self.w.level or 100):
                 if limits().get(n) in once or n == x.runes[i] or self.aims.no("rune", n) or not self.cheap("runes", n):
                     continue
                 new = x.but(runes=(*x.runes[:i], n, *x.runes[i + 1:]))
@@ -450,12 +459,13 @@ class Search:
                 x = self.worn[slot]
 
     def anoint(self) -> None:
+        """The best notable an anoint can give: only those with a recipe."""
         x = self.worn.get("Amulet")
         if x and not x.raw and "Amulet" in self.open and not self.aims.anoint_stays():
             nodes, taken = make_build.tree_data()["nodes"], {n["name"] for n in self.pob.view()["nodes"]}
             names = {n["name"] for i in tree_path.main_graph(nodes) for n in [nodes[i]] if n.get("isNotable")
                      and not self.aims.names_passive(i, "\n".join([n["name"], *tree_path.stats(n)]), ban=True)}
-            self.better([{"Amulet": x.but(anoint=n)} for n in sorted(names & set(obtainable.allowed("notables")) - taken)])
+            self.better([{"Amulet": x.but(anoint=n)} for n in sorted(names & anointable() - taken)])
 
     def uniques(self) -> None:
         """Try each unique with the gear as it is; fit the other slots round the best few, and keep one that ends up ahead."""

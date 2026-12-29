@@ -385,7 +385,7 @@ class Upgrades(gs.Search):
         nodes, taken = make_build.tree_data()["nodes"], {n["name"] for n in self.pob.view()["nodes"]}
         names = {nodes[i]["name"] for i in tree_path.main_graph(nodes) if nodes[i].get("isNotable")}
         return [Step("anoint", "Amulet", f"anointed with {n}", {"Amulet": anointed(self.raw["Amulet"], n)}, name=n)
-                for n in sorted(names & set(obtainable.allowed("notables")) - taken)]
+                for n in sorted(names & gs.anointable() - taken)]
 
     def unique_steps(self) -> list[Step]:
         types = {i["slot"]: i["type"] for i in self.pob.view()["items"]}

@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import csv
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -143,6 +144,37 @@ class ClientTables(unittest.TestCase):
         self.assertEqual(client_tables.atlas_nodes(self.dir), [
             ["Core", "Red", "RedX", "N", "keystone/choice", "s1=1"], ["Core", "Red", "RedXMultichoice1A_", "N", "small/choice-option", "s1=1"],
             ["Breach", "", "AtlasBreach1", "N", "notable", "s1=1"]])
+
+
+class StraightFromTheExport(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(client_tables, "DATA", self.dir))
+        self.enterContext(mock.patch.object(client_tables.datasets, "stamp", lambda *a: None))
+        table(self.dir, "Stats", *({"Id": i, "Semantic": 1, "IsLocal": "", "IsWeaponLocal": "", "IsVirtual": 1, "CannotGrantToMinion": ""} for i in ("speed_+%", "has_haste")))
+
+    def rows(self, file):
+        return [json.loads(x) for x in (self.dir / file).read_text(encoding="utf-8").splitlines()]
+
+    def test_a_buff_names_its_stats(self):
+        table(self.dir, "BuffDefinitions", {"Id": "haste", "Name": "Haste", "Description": "[Speed|Faster]", "Invisible": "", "CancelOnDeath": 1, "MergeMode": 13, "BuffLimit": 0, "BuffCategory": 1,
+                                            "Implementation": "", "IsSkillBuff": "", "Current_Stat": "", "Maximum_Stat": 0, "Stats": "[0]", "Stats2": "[]", "GrantedFlags": "[]", "ConditionStats": "[1]"})
+        client_tables.build_straight("buffs", self.dir)
+        row, = self.rows("buffs/buffs.jsonl")
+        self.assertEqual((row["text"], row["merge_mode"], row["most"], row["count_stat"], row["most_stat"], row["stats"]), ("Faster", 13, None, None, "speed_+%", {"gives": ["speed_+%"], "on you": ["has_haste"]}))
+        client_tables.build_straight("client_stats", self.dir)
+        self.assertEqual(client_tables.read_tsv(self.dir / "client-stats/stats.tsv")[1], {"id": "has_haste", "semantic": "1", "local": "0", "weapon_local": "0", "virtual": "1", "not_for_minions": "0"})
+
+    def test_a_dialogue_line_says_which_flags_open_it(self):
+        line = {"rownum": 0, "NPCKey": 0, "DialogueOption": "Trade", "Script": "", "[rid]_28": "[1]", "[rid]_44": "[]", "[rid]_60": "[0]"}
+        table(self.dir, "QuestFlags", {"Id": "Met"}, {"Id": "NEVER_SET"})
+        table(self.dir, "NPCs", {"Id": "npc/ann", "Name": "Ann", "QuestFlags": 0})
+        table(self.dir, "NPCTalk", line)
+        client_tables.build_straight("dialogue", self.dir)
+        self.assertEqual(self.rows("npc-dialogue/lines.jsonl"), [{"id": 0, "npc": "npc/ann", "text": "Trade", "script": "", "flags": {"needs": ["NEVER_SET"], "sets": ["Met"]}}])
+        table(self.dir, "NPCTalk", {**line, "[rid]_28": "[]", "[rid]_44": "[1]"})
+        with self.assertRaises(SystemExit):   # the columns moved: better no table than a wrong one
+            client_tables.build_straight("dialogue", self.dir)
 
 
 class SpecialModifiers(unittest.TestCase):

@@ -72,6 +72,14 @@ INSERT INTO "fight_trigger" VALUES
    'Critical hits with other skills ring the bell, three uses stored', 'D-skill-gems-1_0', '1.0.0'),
   ('ElementalExpressionTriggeredPlayer', 'Elemental Expression', 'elemental-expression', 'crit', 'other', NULL, 100, 0.25, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
    'Every melee critical hit; whether the skills played are melee is not checked', 'D-skill-gems-1_0', '1.0.0'),
+  ('TriggeredFanTheFlamesPlayer', 'Fan the Flames', 'fan-the-flames-i', 'hit', 'linked', 'SupportFanTheFlamesPlayer', 100, 0.1, 5, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
+   'Each hit of the supported Wind Skill on an Ignited target, which is taken as given; five uses stored. Twister and Gale hits set it off', 'D-skill-gems-1_0', '1.0.1'),
+  ('TriggeredFanTheFlamesSpellPlayer', 'Fan the Flames', 'fan-the-flames-i', 'hit', 'linked', 'SupportFanTheFlamesPlayer', 100, 0.1, 5, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
+   'Each hit of the supported Wind Skill on an Ignited target, which is taken as given; five uses stored. Twister and Gale hits set it off', 'D-skill-gems-1_0', '1.0.1'),
+  ('TriggeredFanTheFlamesPlayerTwo', 'Fan the Flames', 'fan-the-flames-ii', 'hit', 'linked', 'SupportFanTheFlamesPlayerTwo', 100, 0.1, 5, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
+   'Each hit of the supported Wind Skill on an Ignited target, which is taken as given; five uses stored. Twister and Gale hits set it off', 'D-skill-gems-1_0', '1.0.1'),
+  ('TriggeredFanTheFlamesSpellPlayerTwo', 'Fan the Flames', 'fan-the-flames-ii', 'hit', 'linked', 'SupportFanTheFlamesPlayerTwo', 100, 0.1, 5, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
+   'Each hit of the supported Wind Skill on an Ignited target, which is taken as given; five uses stored. Twister and Gale hits set it off', 'D-skill-gems-1_0', '1.0.1'),
   ('TriggeredCatalysingDischargePlayer', 'Catalysing Discharge', 'catalysing-elements', 'time', 'other', NULL, 100, 0.833, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'measured',
    '3 every 2.5 s on one Tornado that stands on elemental ground, one cooldown shared by all elements. Pick the element with counts', 'C-179848710956782802', '1.0.1'),
   ('TriggeredCatalysingDischargeAttackPlayer', 'Catalysing Discharge', 'catalysing-elements', 'time', 'other', NULL, 100, 0.833, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'measured',
@@ -130,6 +138,29 @@ INSERT INTO "fight_echo" VALUES
    'Echoing Strikes gives one afterimage and one more for each Frenzy Charge it consumes. They strike in other places, so how many reach one boss is not measured: the first one always, and none, half or all of the rest', 'keyword/echoing-skills', '1.0.1'),
   ('Forged Mirage', NULL, NULL, 'Consuming Redblade-Forged causes a Forged Mirage to Echo the Strike', 'every use', 'RedbladeForgePlayer', 10, 0.6, 1, 0, NULL, 0.5, 1, 1, 1, 'game text',
    'Each Strike near the molten sphere consumes one Redblade-Forged, and a new one comes every 0.6 s', 'D-ascendancies', '1.0.0');
+
+-- Buffs that gain stages through the fight; PoB counts the number of stages that its setting names, all the time. setting: that setting. grows: mana spent (a
+-- stage for each mana_share of maximum Mana spent) or time. every_s: the shortest time between two stages. most: where PoB's setting doesn't say more.
+CREATE TABLE "fight_stage" (
+  "pob_id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "gem" TEXT NOT NULL REFERENCES "gem"("id"),
+  "setting" TEXT NOT NULL UNIQUE,
+  "most" INTEGER NOT NULL,
+  "grows" TEXT NOT NULL CHECK ("grows" IN ('mana spent', 'time')),
+  "mana_share" REAL,
+  "every_s" REAL NOT NULL,
+  "basis" TEXT NOT NULL CHECK ("basis" IN ('measured', 'game text', 'estimate')),
+  "why" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "game_version" TEXT NOT NULL
+);
+
+INSERT INTO "fight_stage" VALUES
+  ('SigilOfPowerPlayer', 'Sigil of Power', 'sigil-of-power', 'sigilOfPowerStages', 4, 'mana spent', 0.5, 1, 'game text',
+   'A stage for each half of maximum Mana spent inside it, one a second at most; you are taken to stand in it all the time', 'skills/sigil-of-power', '1.0.0'),
+  ('DemonFormPlayer', 'Demon Form', 'demon-form', 'demonFormStacks', 10, 'time', NULL, 1, 'game text',
+   'One Demonflame each second. Whether life lasts that long is not played: say how long you stay with a plan', 'D-skill-gems-1_0', '1.0.1');
 
 -- What every simulation assumes unless it is told otherwise.
 CREATE TABLE "fight_setting" (

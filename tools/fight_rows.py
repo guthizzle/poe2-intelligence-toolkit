@@ -58,6 +58,11 @@ def echoes(skills: set[str], lines: list[str]) -> list[dict]:
     return [r for r in _table("fight_echo") if r["pob_id"] in skills or (r["line"] or "\n").lower() in have]
 
 
+def stages(skills: set[str]) -> list[dict]:
+    """The rows of fight_stage this build has: buffs that gain their strength through the fight."""
+    return [r for r in _table("fight_stage") if r["pob_id"] in skills]
+
+
 def changes(lines: list[str]) -> list[dict]:
     """The lines of a build that change its Bleeding or Poison: the rows of fight_line with their numbers and `text`. Each line counts once however often it is there."""
     out = []
