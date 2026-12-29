@@ -38,7 +38,8 @@ Add an entry to `pages` in `app/menu.json` in the private folder. Never put a pa
 | `to` | The parts of an address, like `["money", "route"]`: the page became part of that section, so its tile, pin and old address open it there |
 | `first` | On the start page before the owner has opened or pinned others |
 
-`stand_ins` names the artifact shown for a section that has no view of its own yet.
+`stand_ins` names the artifact shown for a section that has no view of its own yet. `hidden` puts a section or page away for now, `{"crafts": "why, in the owner's words"}`: it leaves the menu, the
+search and the start page, its address shows why, and `ctx.off(name)` tells other views. Nothing is deleted, and taking the line out brings it back at the next opening, without publishing.
 
 ## Views
 

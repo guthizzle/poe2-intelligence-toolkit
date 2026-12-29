@@ -35,6 +35,11 @@ function pretend(F) { if (self !== top) return; const D = window.D = JSON.parse(
   assert.match(said, /Stash 510 div/); assert.match(said, /You had 200 on .*The 310 div you sold since is added/); assert.match(said, /700 div\s*still to go, at least/); pass("sales since the last number are added, and it says spending isn't known");
   assert.equal(await page.getByRole("button", { name: "Open", exact: true }).count(), 0); await page.fill("#m-stash", "650"); await page.keyboard.press("Enter"); await page.waitForFunction(() => D["prefs/money"].log.length === 2); said = await text(page); assert.match(said, /you sold 310 div and made about 140 more in other ways/);
 
+  // Crafts put away: the route keeps its stages, and nothing says what to craft.
+  const menu = FILES["poe2/app/menu.json"], plan = FILES["poe2/zero-to-mirror/route.json"], away = { ...FILES, "poe2/app/menu.json": { ...menu, hidden: { crafts: "Crafts are being rebuilt." } }, "poe2/zero-to-mirror/route.json": { ...plan, stages: plan.stages.map((s, i) => i ? { ...s, plain: { now: "Keep farming" } } : s), notes: plan.notes.map(n => ({ ...n, craft: true })) } };
+  page = await open({ "prefs/money-crafting-alt": { log: [{ at: at(0), div: 50 }] } }, away); await page.goto("https://page.test/#money--route"); await page.getByText("Crafts are being rebuilt.").filter({ visible: true }).waitFor(); said = await text(page);
+  assert.match(said, /Keep farming/); assert.doesNotMatch(said, /belt|staff|staves|Unproven|Stop if/i); assert.equal(await page.locator(".money a[href*=crafts]").count(), 0); pass("with crafts put away the route says nothing about crafting");
+
   // Two accounts: the alt starts at nothing, and a zero to mirror is a run on it.
   const soon = new Date(Date.now() + 6e4).toISOString(), two = { ...FILES, "poe2/sales/money.json": { ...MONEY, sales: [...MONEY.sales, [at(1, 1), 7, "unknown"], [soon, 30, "crafting-alt"]] } }, pick = n => page.locator(".money .seg").getByRole("button", { name: n, exact: true }).click();
   page = await open({ "prefs/money": { log: [{ at: at(1, 2), div: 500 }] } }, two); await page.getByText("Stash 500 div").waitFor(); said = await text(page); assert.match(said, /One sale for 7 div can’t be told to an account/); assert.doesNotMatch(said, /No run going/);

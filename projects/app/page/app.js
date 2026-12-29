@@ -99,7 +99,9 @@ let toastTimer; function toast(words, undo, stay = 3500) { const t = $("toast");
 async function copy(words, said = "Copied") { try { await navigator.clipboard.writeText(words); toast(said); } catch { toast("Copying was refused. Select the text and press Ctrl+C."); } }
 const href = (...parts) => "#" + parts.filter(p => p != null && p !== "").join("--"), go = (...parts) => { location.hash = href(...parts); };
 let menu = { groups: [], pages: [] }, changing;
-const ctx = { read, watch, db, go, href, toast, copy, title: t => { $("title").textContent = t; document.title = t; }, changed: () => { clearTimeout(changing); changing = setTimeout(() => { drawMenu(); if (current === "home") shown.home.view.draw(); }, 60); } };
+// `hidden` in the menu file: a section or page that is put away for now, and why. Nothing of it is deleted, and taking the line out brings it back.
+const off = id => menu.hidden?.[id] || "", taken = m => ({ ...m, pages: m.pages.filter(p => !m.hidden?.[p.id]) });
+const ctx = { off, read, watch, db, go, href, toast, copy, title: t => { $("title").textContent = t; document.title = t; }, changed: () => { clearTimeout(changing); changing = setTimeout(() => { drawMenu(); if (current === "home") shown.home.view.draw(); }, 60); } };
 
 // What one section gets: the same services, with its name on what it reads, and its own waiting page.
 const lent = name => ({ ...ctx, read: (path, fresh, mark) => read(path, fresh, mark, kin(name)), watch: (path, fn) => watch(path, fn, kin(name)), waiting: (parts, other) => Bones.page(other || name, parts), bones: Bones.part });
@@ -108,7 +110,7 @@ const lent = name => ({ ...ctx, read: (path, fresh, mark) => read(path, fresh, m
 const page = id => menu.pages.find(p => p.id === id);
 const NAV = [["home", "Home", "home"], ["crafts", "Crafts", "craft"], ["listings", "Listings", "tag"], ["builds", "Builds", "build"], ["gear", "Gear", "helm"], ["campaign", "Campaign", "chest"], ["money", "Money", "coins"], ["wombgifts", "Wombgifts", "tree"], ["atlas", "Atlas", "map"], ["tests", "Questions", "help"], ["guides", "Guides", "book"], ["data", "Database", "data"]];
 const FEW = 4; // so many sections stand in a phone's bottom bar; the others are behind its More button
-const there = id => Views[id] || !["listings", "money", "wombgifts", "atlas", "campaign", "gear", "data"].includes(id); // Listings is inside the craft page until it has a view here
+const there = id => !off(id) && (Views[id] || !["listings", "money", "wombgifts", "atlas", "campaign", "gear", "data"].includes(id)); // Listings is inside the craft page until it has a view here
 const tile = p => `<article class="card tile">${icon(p.icon)}<a href="${href("guide", p.id)}">${esc(p.title)}</a><button class="btn icon" data-pin="${esc(p.id)}" aria-pressed="${prefs.pins.includes(p.id)}" aria-label="Pin ${esc(p.title)}" title="Pin to the menu">${icon("pin")}</button><p>${esc(p.blurb)}<small>${p.updated ? "Updated " + esc(day(p.updated)) : ""}${p.note ? `. ${esc(p.note)}` : ""}</small></p></article>`;
 
 Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null }; const bad = {}; // bad: the files that couldn’t be read
@@ -116,7 +118,7 @@ Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null };
   const age = iso => { const l = !iso || hours(iso) >= (at.made?.stale_hours || 24) ? "hot" : hours(iso) >= (at.made?.old_hours || 12) ? "warn" : "ok"; return `<span class="chip ${l}">${l === "hot" ? "Prices out of date: " : "Priced "}${iso ? ago(iso) : "unknown"}</span>`; };
   const craftHref = id => Views.crafts ? href("crafts", "recipe", id) : href("crafts");
   // What stands here follows the owner's own marks, so it waits for them rather than show something else first.
-  const pending = name => Views[name] && (!shown[name] || shown[name].view?.home?.()?.waiting), gone = () => Object.keys(at).some(k => !at[k] && !bad[k]) || !bad.crafts && pending("crafts") || !bad.sales && pending("listings");
+  const pending = name => Views[name] && (!shown[name] || shown[name].view?.home?.()?.waiting), gone = () => Object.keys(at).some(k => !at[k] && !bad[k]) || !bad.crafts && !off("crafts") && pending("crafts") || !bad.sales && pending("listings");
   function next() { const own = shown.crafts?.view?.home?.()?.ids, ids = own || (at.crafts?.next || []).map(n => n.id), list = !at.crafts ? [] : ids.map(id => at.crafts.crafts.find(c => c.id === id)).filter(Boolean), [c, ...rest] = list; if (!c) return at.crafts ? `<div class="empty"><p>No craft is planned right now.</p></div>` : "";
     const pay = [...new Set((c.buy || []).filter(b => b.count !== "instead" && b.most).map(b => b.most))].slice(0, 2).join(" or ");
     return `<section class="next"><p>${own ? "Craft this now" : "First in your craft plan"}</p><h2>${esc(c.name)}</h2><div>${age(c.priced_at)}</div><dl>${pay ? `<div><dt>Most to pay for a base</dt><dd>${esc(pay)}</dd></div>` : ""}<div><dt>Spend</dt><dd>${esc(c.spend)}</dd></div><div><dt>List at</dt><dd>${esc(c.list_at)}</dd></div></dl><div><a class="btn main" href="${craftHref(c.id)}">${Views.crafts ? "Open recipe" : "Open crafts"}</a></div></section>
@@ -132,7 +134,7 @@ Views.home = { mount(el) { const at = { crafts: null, made: null, sales: null };
         return `<${tag} class="${i === 6 ? "now" : ""}" ${tag === "a" ? `href="${href("listings", "history", x.d.toLocaleDateString("sv"))}" aria-label="${esc(say)}"` : ""}><b>${x.sum ? money(x.sum) : ""}</b><i style="height:${66 * x.sum / top}%"></i>${i === 6 ? "Today" : x.d.toLocaleDateString([], { weekday: "short" })}</${tag}>`; }).join("")}</div><p><small>Press a day to see what sold. Listings read ${ago(s.read_at)}. Chaos and exalted are counted at today’s exchange price.</small></p></section>
       ${advice.length ? `<section class="card"><div class="head"><h2>Change these prices</h2><a class="btn quiet" href="${Views.listings ? "#listings" : "#crafts"}">Open listings</a></div>${advice.map(x => `<div class="line ask"><div><b>${esc(x.called || x.name)}</b><small>${x.called ? `${esc(x.name)}<br>` : ""}${esc(x.why)}</small></div>${x.called ? `<button class="btn" data-copy="${esc(x.called)}" aria-label="Copy the name ${esc(x.called)}">Copy name</button>` : ""}<span class="num">${esc(x.from)} → ${esc(x.to)}</span></div>`).join("")}</section>` : ""}`; }
   function draw() { const want = [...new Set([...prefs.pins, ...(keep.get("recent") || []), ...menu.pages.filter(p => p.first).map(p => p.id)])].map(page).filter(p => p && p.group !== "archive").slice(0, 6);
-    if (gone()) { el.innerHTML = Bones.page("home"); return; } el.innerHTML = `<div class="home">${bad.crafts && !at.crafts ? `<div class="empty"><p>Your crafts and sales show here once the app can read the project’s files.</p></div>` : `<div class="two"><div class="home">${next()}</div><div class="home">${sales()}</div></div>`}${want.length ? `<section><div class="head"><h2>Guides and tools</h2><a class="btn quiet" href="#guides">All guides</a></div><div class="grid">${want.map(tile).join("")}</div></section>` : ""}</div>`; }
+    if (gone()) { el.innerHTML = Bones.page("home"); return; } el.innerHTML = `<div class="home">${bad.crafts && !at.crafts ? `<div class="empty"><p>Your crafts and sales show here once the app can read the project’s files.</p></div>` : `${off("crafts") ? sales() : `<div class="two"><div class="home">${next()}</div><div class="home">${sales()}</div></div>`}`}${want.length ? `<section><div class="head"><h2>Guides and tools</h2><a class="btn quiet" href="#guides">All guides</a></div><div class="grid">${want.map(tile).join("")}</div></section>` : ""}</div>`; }
   for (const [k, path] of [["crafts", CRAFTS], ["made", MADE], ["sales", SALES]]) watch(path, d => { at[k] = d; delete bad[k]; draw(); }).catch(() => { bad[k] = true; draw(); });
   return { route() { ctx.title("Home"); draw(); }, draw }; } };
 
@@ -178,6 +180,7 @@ function where() { let parts = location.hash.slice(1).split("--").map(p => { try
   const to = name === "guide" && page(parts[1])?.to; if (to && Views[to[0]]) return { key: to[0], parts: to.slice(1), nav: to[0] }; // a page that became part of a section
   if (name === "guide" && page(parts[1])) return { key: "guide--" + parts[1], page: page(parts[1]), parts: [], nav: "guides" };
   if (name === "guide" && !menu.pages.length) return { key: "wait", nav: "guides" };
+  if (off(name)) return { key: "off--" + name, off: name, parts: [], nav: name };
   if (Views[name]) return { key: name, parts: parts.slice(1), nav: name };
   if (menu.stand_ins?.[name]) return { key: name, page: { id: name, kind: "live", ...menu.stand_ins[name] }, parts: [], nav: name };
   return !menu.pages.length && NAV.some(n => n[0] === name) ? { key: "wait", nav: name } : { key: "home", parts: [], nav: "home" }; }
@@ -191,10 +194,10 @@ function ready(now) { if (now) { unopened().forEach(mountHidden); drawMenu(); sh
 function route() { const w = where(), main = $("main"); if (current) places[current] = scrollY;
   for (const s of Object.values(shown)) s.el.hidden = true;
   let s = shown[w.key]; const fresh = !s || !s.seen;
-  if (!s) { s = shown[w.key] = { el: document.createElement("div") }; main.append(s.el); if (w.key === "wait") s.el.innerHTML = Bones.page(where().nav === "guides" ? "guide" : w.nav); else if (w.page) (w.page.kind === "live" ? openLive : openPage)(s.el, w.page); else mount(w.key, s); }
+  if (!s) { s = shown[w.key] = { el: document.createElement("div") }; main.append(s.el); if (w.key === "wait") s.el.innerHTML = Bones.page(where().nav === "guides" ? "guide" : w.nav); else if (w.off) s.el.innerHTML = `<div class="empty"><p>${esc(off(w.off))}</p><p><a class="btn" href="#home">Go to the start page</a></p></div>`; else if (w.page) (w.page.kind === "live" ? openLive : openPage)(s.el, w.page); else mount(w.key, s); }
   s.el.hidden = false; s.seen = true; main.classList.toggle("full", !!(w.page || s.view?.full || w.key === "wait" && w.nav === "guides")); $("first")?.remove();
-  if (w.page) { ctx.title(w.page.title); if (w.page.id !== w.nav) { keep.set("recent", [w.page.id, ...(keep.get("recent") || []).filter(x => x !== w.page.id)].slice(0, 6)); } } else s.view?.route?.(w.parts);
-  const deep = (w.parts?.length || 0) > 0 || w.nav !== w.key; $("back").hidden = !deep || w.key === "wait"; const up = s.view?.up?.(w.parts); if (up === null) $("back").hidden = true; // a view can name another page above this one, or none
+  if (w.off) ctx.title(NAV.find(n => n[0] === w.off)?.[1] || ""); else if (w.page) { ctx.title(w.page.title); if (w.page.id !== w.nav) { keep.set("recent", [w.page.id, ...(keep.get("recent") || []).filter(x => x !== w.page.id)].slice(0, 6)); } } else s.view?.route?.(w.parts);
+  const deep = !w.off && (w.parts?.length || 0) > 0 || w.nav !== w.key && !w.off; $("back").hidden = !deep || w.key === "wait"; const up = s.view?.up?.(w.parts); if (up === null) $("back").hidden = true; // a view can name another page above this one, or none
   $("back").querySelector("span").textContent = up?.label || NAV.find(n => n[0] === w.nav)?.[1] || "Back"; $("back").onclick = () => go(...(up?.parts || [w.nav])); // the page it names, not the last address: that may be another tab of the same build
   timed(w.key); drawMenu(w.nav); const key = w.key + (w.parts?.length ? "--" + w.parts.join("--") : ""); if (current !== key) scrollTo(0, fresh ? 0 : places[key] || 0); if (current !== key) $("palette").open && $("palette").close(); current = key; }
 function drawMenu(on = where().nav) { const all = NAV.filter(([id]) => there(id)), count = id => shown[id]?.view?.home?.()?.count, badge = n => n ? `<span class="n">${esc(n)}</span>` : "", rest = all.slice(FEW);
@@ -208,9 +211,9 @@ addEventListener("hashchange", route);
 let index = [], picked = 0, hits = [];
 function search() { const box = $("palette"); if (box.open) return; $("q").value = ""; box.showModal(); $("q").focus(); ready(true); gatherIndex(); }
 function gatherIndex() { index = NAV.filter(([id]) => there(id)).map(([id, title]) => ({ title, sub: "", kind: "Section", parts: [id] })).concat(menu.pages.map(p => ({ title: p.title, sub: p.blurb, kind: menu.groups.find(g => g.id === p.group)?.old ? "Archive" : "Guide", parts: ["guide", p.id] })));
-  for (const [id, , ] of NAV) for (const r of shown[id]?.view?.search?.() || []) index.push({ kind: NAV.find(n => n[0] === id)[1], ...r });
+  for (const [id, , ] of NAV) if (!off(id)) for (const r of shown[id]?.view?.search?.() || []) index.push({ kind: NAV.find(n => n[0] === id)[1], ...r });
   results();
-  if (!shown.crafts?.view?.search) read(CRAFTS).then(d => { index.push(...d.crafts.filter(c => c.status !== "old").map(c => ({ title: c.name, sub: c.list_at ? `List at ${c.list_at}` : "", kind: "Craft", parts: Views.crafts ? ["crafts", "recipe", c.id] : ["crafts"] }))); results(); }).catch(() => {});
+  if (!off("crafts") && !shown.crafts?.view?.search) read(CRAFTS).then(d => { index.push(...d.crafts.filter(c => c.status !== "old").map(c => ({ title: c.name, sub: c.list_at ? `List at ${c.list_at}` : "", kind: "Craft", parts: Views.crafts ? ["crafts", "recipe", c.id] : ["crafts"] }))); results(); }).catch(() => {});
   if (!shown.builds?.view?.search) read("build-gallery/gallery.json").then(d => { index.push(...d.builds.map(b => ({ title: b.name, sub: b.cls || "", kind: "Build", parts: Views.builds ? ["builds", b.id] : ["builds"] }))); results(); }).catch(() => {}); }
 function results() { const words = $("q").value.toLowerCase().split(/\s+/).filter(Boolean), score = r => { const t = r.title.toLowerCase(), all = `${t} ${(r.sub || "").toLowerCase()} ${r.kind.toLowerCase()}`; if (!words.every(w => all.includes(w))) return 0; return 1 + words.filter(w => t.includes(w)).length * 2 + (words.length && t.startsWith(words[0]) ? 3 : 0) - (r.kind === "Archive" ? 1 : 0); };
   hits = index.map((r, i) => [words.length ? score(r) : r.kind === "Section" || prefs.pins.includes(r.parts[1]) ? 1 : 0, i, r]).filter(x => x[0]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 40).map(x => x[2]); picked = 0; drawHits(); }
@@ -250,8 +253,8 @@ document.addEventListener("click", e => { const c = e.target.closest("[data-copy
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search(); } else if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); search(); } });
 const open = () => { if (shown.wait) { shown.wait.el.remove(); delete shown.wait; } shown.home?.view.draw(); route(); if (current === "home") for (const name of ["crafts", "listings"]) if (Views[name] && !shown[name]) mountHidden(name); /* its first card is theirs */ ready(); if ($("palette").open) gatherIndex(); };
 async function start() { let e = null, shownMenu = false; // shownMenu: the page stands already, drawn from the same menu
-  const had = !menu.pages.length && keep.get("file " + MENU); if (had?.data?.pages) { menu = had.data; ages.set(MENU, had.at); open(); } // the menu as it was last time, at once
-  try { const now = await read(MENU, true); shownMenu = JSON.stringify(now) === JSON.stringify(menu) && !!shown[where().key]; menu = now; } catch (x) { e = x; }
+  const had = !menu.pages.length && keep.get("file " + MENU); if (had?.data?.pages) { menu = taken(had.data); ages.set(MENU, had.at); open(); } // the menu as it was last time, at once
+  try { const now = taken(await read(MENU, true)); shownMenu = JSON.stringify(now) === JSON.stringify(menu) && !!shown[where().key]; menu = now; } catch (x) { e = x; }
   if (menu.pages.length && !shownMenu) open(); // what was asked for already comes by itself; only what failed before is asked for again
   const missed = [...watchers.keys()].filter(p => !seen.has(p) && !coming.has(p)); if (missed.length) e = await refresh() || e; else if (!e) e = (await Promise.allSettled([...coming.values()].map(c => c.p))).find(x => x.status === "rejected")?.reason || null;
   trouble(e); }
