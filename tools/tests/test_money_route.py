@@ -46,7 +46,7 @@ class Played(unittest.TestCase):
 
 
 class Page(unittest.TestCase):
-    PICK = {"stage": 2, "craft": "oak--magic", "base": "Oak Stick", "start": "+1 to Level; 5 Fire", "start_rarity": "magic", "start_cost": 1.0, "start_seen": "2026-05-02T10:00Z", "item_level": 82, "spent": 2.0, "spent_bad": 4.0, "loses": 0.2,
+    PICK = {"stage": 2, "craft": "oak--magic", "base": "Oak Stick", "want": ["+1 to Level", "5 Fire"], "start_rarity": "magic", "start_cost": 1.0, "start_seen": "2026-05-02T10:00Z", "item_level": 82, "spent": 2.0, "spent_bad": 4.0, "loses": 0.2,
             "proof": "market", "sure": 9.0, "value": 3.0}
 
     def test_what_the_app_reads(self):
@@ -57,7 +57,7 @@ class Page(unittest.TestCase):
         self.assertEqual(p["stages"][0]["do"], ["A gem is 1.5 div, a rune price unknown."])
         line = p["stages"][1]["crafts"][0]
         self.assertEqual((line["id"], line["most"], line["profit"], line["unproven"]), ("oak--magic", "5 div", "9.0 div", True))
-        self.assertEqual(line["start"], "Buy a magic one with +1 to Level and 5 Fire. Last seen at 1.0 div on 2 May.")
+        self.assertEqual(line["start"], "Buy a magic one with +1 to Level and 5 Fire, or better. Last seen at 1.0 div on 2 May.")
         self.assertIn("20% of them lose money", line["do"])
         self.assertIn("a third less than we think, one makes 3.0 div", line["do"])
         self.assertIn(f"1 in 10 takes longer than {mr.DAYS}", " ".join(p["notes"][0]["list"]))

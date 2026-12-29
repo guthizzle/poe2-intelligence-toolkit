@@ -159,7 +159,7 @@ def newest() -> dict:
     if not found:
         raise SystemExit("no route saved yet: python tools/money_route.py plan")
     r = found[0]
-    return r | {"picks": craft.asked("select p.*, c.name, c.base, c.start, c.start_rarity, c.start_cost, c.spent, c.spent_bad, c.loses, c.proof, c.item_level, c.start_seen, max(c.at) from money_route_pick p "
+    return r | {"picks": craft.asked("select p.*, c.name, c.base, c.start_rarity, c.start_cost, c.spent, c.spent_bad, c.loses, c.proof, c.item_level, c.start_seen, max(c.at) from money_route_pick p "
                                      "join craft_run c on c.id = p.run_of_craft and c.craft = p.craft where p.route = ? group by p.stage, p.place order by p.stage, p.place", (r["id"],)),
                 "outlook": craft.asked("select * from money_route_outlook where route = ? order by farm, share desc", (r["id"],))}
 
@@ -191,10 +191,10 @@ def says(text: str, now: dict[str, float]) -> str:
 
 def starts(p: dict) -> str:
     """What to buy, in words, with the price it was last seen at."""
-    lines = " and ".join((p["start"] or "").split("; "))
     seen = datetime.fromisoformat(p["start_seen"].replace("Z", "+00:00")) if p["start_seen"] else None
-    what = f"a {p['start_rarity']} one with {lines}" if lines and p["start_rarity"] != "normal" else "a white one, item level " + str(p["item_level"]) + " or higher"
-    return f"Buy {what}. Last seen at {craft.money(p['start_cost'])} div" + (f" on {seen.day} {seen:%B}." if seen else ".")
+    what = f"a {p['start_rarity']} one with {' and '.join(filter(None, [', '.join(p['want'][:-1]), p['want'][-1]]))}, or better" if p["want"] and p["start_rarity"] != "normal" else "a white one, item level " + str(p["item_level"]) + " or higher"
+    cost = f"{craft.money(p['start_cost'])} div"
+    return f"Buy {what}. " + (f"Last seen at {cost} on {seen.day} {seen:%B}." if seen else f"We guess it costs {cost}.")
 
 
 def costs(p: dict) -> str:
@@ -225,7 +225,10 @@ def page(r: dict, stages: list[dict], tips: list[dict], now: dict[str, float]) -
 def cmd_page(a) -> int:
     path = paths.private("zero-to-mirror", "route.json")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(page(newest(), tables("route_stage"), tables("route_tip"), feed()), ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    r = newest()
+    for p in r["picks"]:   # only the lines that matter, as the craft's own page asks for them
+        p["want"] = craft_page.buy(craft.route(p["craft"]) | {"sure": p["sure"]}, prices.Book().rate("c"))["want"]
+    path.write_text(json.dumps(page(r, tables("route_stage"), tables("route_tip"), feed()), ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     print(f"wrote {path}")
     return 0
 
