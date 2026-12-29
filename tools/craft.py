@@ -209,10 +209,10 @@ def cmd_next(a) -> int:
     f = route_finder.Finder(item["base"], int((re.search(r"Item Level: (\d+)", text) or [0, 82])[1]), say=lambda t: print(t, file=sys.stderr, flush=True), honest=False)
     start = f.engine("read", text=text) | {"cost": 0.0, "listed": 0, "seen": None, "why": "the item itself"}
     f.look_around([start], a.places, keep=1)
-    r, do = f.judged(0, 800), f.engine("choices", start=start, most=4)
+    r, do = f.judged(0, 800), f.engine("choices", start=start, plan=f.plans[0][1], most=4)
     now = f.sell.get(f.keys[0], 0.0)
     print(f"As it is: {route_finder.words(f.engine.look([start])[0])}\nSelling it now: about {money(now)} div")
-    if not do or f.worth[f.keys[0]] <= now + 0.02:
+    if not do or f.plans[0][2] <= now + 0.02:
         print("SELL IT: nothing you can do to it is worth more on average.")
     else:
         d = do[0]

@@ -29,7 +29,10 @@ WORTH = 1.35       # a line that makes the item less than this many times dearer
 STEP = 2.0         # lines of one kind whose effect differs by less than this count as the same
 NAMED = 4          # so many kinds of line a side are told apart; other good ones count by how good they are
 RUNE = "Greater Iron Rune"   # what a finished weapon or armour gets in its sockets
-LEARN = 4          # rounds of playing the plan and correcting the prices of the places it really ends in
+LEARN = 14         # rounds of playing the plan and correcting the prices and odds of the places it really comes to
+TRIES = 100        # plays of each start a round
+GROW = 4           # rounds after which new places are looked at too
+DOUBT = 0.35       # how far a price from one example is lowered; from n examples by this over the root of n. A plan picks what looks dear, so what few examples show is mostly luck
 PLAIN = 8          # examples an old price of a place is worth beside those a round brings
 
 
@@ -162,7 +165,7 @@ class Finder:
         return [p * self.share for p, _ in pool(shown)]
 
     def look_around(self, starts: list[dict], places: int, dear: float = 0.0, keep: int = 4) -> list[int]:
-        """Explore from these starts, solve, play, correct the prices, and again. Returns the starts that promise most, best first."""
+        """Explore from these starts, solve, play, correct the prices and odds, and again. Returns the starts that promise most, best first."""
         self.starts, prior = starts, defaultdict(list)
         with metrics.step("explore"):
             seen = self.engine("explore", starts=starts, most=places, seconds=25)
@@ -174,43 +177,53 @@ class Finder:
                 prior[s["key"]].append(v)
         learn(seen["items"])
         self.note(f"{seen['opened']} places looked at, {seen['places']} seen")
-        for turn in range(LEARN + 1):
+        tried: dict[int, list[tuple[float, int, float]]] = defaultdict(list)   # start: (what its plays made, plan, what that plan promised)
+        for turn in range(LEARN):
             self.sell = {}
             for k, v in prior.items():
-                r = real.get(k, [])
-                self.sell[k] = (statistics.fmean(v) * min(len(v), PLAIN) + sum(r)) / (min(len(v), PLAIN) + len(r))
-            self.worth = self.engine("solve", sell=self.sell, dear=dear)["worth"]
-            best = sorted(range(len(starts)), key=lambda i: starts[i]["cost"] - self.worth[self.keys[i]])
-            if turn == LEARN:
-                break
-            for i in best[:keep]:
-                out = self.engine("play", start=starts[i], tries=300, seed=100 + turn, learn=True)["out"]
-                for s, v in zip(out, self.value(self.prices, out)):
-                    real[s["key"]].append(v)
-            learn(self.engine("grow", most=places // 6, seconds=6)["items"])
-        self.note("best starts: " + "; ".join(f"{self.worth[self.keys[i]] - starts[i]['cost']:+.1f}" for i in best[:keep]))
+                r, few = real.get(k, []), min(len(v), PLAIN)
+                self.sell[k] = (statistics.fmean(v) * few + sum(r)) / (few + len(r)) * (1 - DOUBT / math.sqrt(few + len(r)))
+            for k, s in zip(self.keys, starts):   # nobody pays more for an item than what one like it is for sale at
+                self.sell[k] = min(self.sell[k], s["cost"] * self.share)
+            with metrics.step("solve"):
+                solved = self.engine("solve", sell=self.sell, starts=self.keys, dear=dear)
+            worth = solved["worth"]
+            best = sorted(range(len(starts)), key=lambda i: starts[i]["cost"] - worth[self.keys[i]])
+            with metrics.step("play and learn"):
+                for i in dict.fromkeys(best[:keep] + sorted(tried, key=lambda i: -max(tried[i])[0])[:1]):
+                    out = self.engine("play", start=starts[i], tries=TRIES, seed=100 + turn, learn=True)["out"]
+                    values = self.value(self.prices, out)
+                    for s, v in zip(out, values):
+                        real[s["key"]].append(v)
+                    tried[i].append((statistics.fmean(v - o["spent"] for v, o in zip(values, out)) - starts[i]["cost"], solved["plan"], worth[self.keys[i]]))
+            if turn < GROW:
+                learn(self.engine("grow", most=places // 6, seconds=5)["items"])
+        # Of each start's plans, the one that made most in play. Its few plays flatter it, so it is judged on fresh dice later.
+        self.plans = {i: max(found) for i, found in tried.items()}
+        best = sorted(self.plans, key=lambda i: -self.plans[i][0])
+        self.note("best starts: " + "; ".join(f"{self.plans[i][0]:+.1f}" for i in best[:keep]))
         return best
 
     def judged(self, i: int, tries: int = 1500, bank: float = math.inf) -> dict:
-        """The plan from one start, played on fresh dice and priced by listings it never saw."""
+        """The plan from one start, played on fresh dice and priced by the listings it never saw, or by those it learned from when they say less."""
         s = self.starts[i]
         with metrics.step("play on fresh dice"):
-            played = self.engine("play", start=s, tries=tries, seed=9, budget=min(bank - s["cost"], 1e9))
+            played = self.engine("play", start=s, plan=self.plans[i][1], tries=tries, seed=9, budget=min(bank - s["cost"], 1e9))
             out = played["out"]
-            priced = self.judge(out)
+            priced = min((pool(out) for pool in (self.judge, self.prices)), key=lambda found: sum(p for p, _ in found))   # the half that says less counts
         brings = [self.share * p for p, _ in priced]
         net = sorted(b - o["spent"] - s["cost"] for b, o in zip(brings, out))
         spent, n = sorted(o["spent"] + s["cost"] for o in out), len(out)
         backed = sum(b for b, (_, cap) in zip(brings, priced) if cap) / (sum(brings) or 1)
         mean = statistics.fmean(net)
-        return {"start": s, "promised": self.worth[self.keys[i]] - s["cost"], "profit": mean, "error": statistics.stdev(net) / n ** 0.5, "typical": net[n // 2], "loses": sum(x < 0 for x in net) / n,
+        return {"start": s, "promised": self.plans[i][2] - s["cost"], "profit": mean, "error": statistics.stdev(net) / n ** 0.5, "typical": net[n // 2], "loses": sum(x < 0 for x in net) / n,
                 "spent": statistics.fmean(spent), "spent_bad": spent[int(0.9 * n)], "spent_worst": spent[-1], "lost_bad": net[n // 10], "brings": statistics.fmean(brings), "uses": statistics.fmean(o["uses"] for o in out),
                 "backed": backed, "ends": dict(Counter(o["end"] for o in out)), "used": {k: v / n for k, v in played["used"].items()},
                 "top": [{"brings": b, "lines": [x[0] for x in o["lines"]], "dps": o["dps"][1], "def": o["def"]} for b, o in sorted(zip(brings, out), key=lambda x: -x[0])[:5]]}
 
     def plan(self, i: int, least: float = 0.01) -> list[dict]:
         """The places of a plan, most met first, each with what to do, what it is worth and where it leads."""
-        out, paid = self.engine("plan", start=self.starts[i], least=least), self.starts[i]["cost"]
+        out, paid = self.engine("plan", start=self.starts[i], plan=self.plans[i][1], least=least), self.starts[i]["cost"]
         for p in out:
             p["sells"], p["looks"] = self.sell.get(p["key"], 0.0), words(p["item"])
             p["role"] = "go on" if p["do"] else "sell" if p["sells"] >= paid else "salvage"

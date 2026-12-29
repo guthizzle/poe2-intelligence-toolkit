@@ -51,7 +51,7 @@ class Engine(unittest.TestCase):
         start = {"rarity": "normal", "lines": [], "cost": 0.05}
         seen = self.e("explore", starts=[start], most=300, seconds=5)
         sell = {s["key"]: price if "P02" in s["key"] else 0.02 for s in seen["items"]}
-        return self.e("solve", sell=sell, dear=0)["worth"][seen["from"][0]], start
+        return self.e("solve", sell=sell, starts=seen["from"], dear=0)["worth"][seen["from"][0]], start
 
     def test_a_dear_goal_is_rolled_for_and_a_cheap_one_is_not(self):
         rich, start = self.plan(50.0)
