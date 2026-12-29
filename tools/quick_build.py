@@ -421,6 +421,8 @@ class Work:
         words = [str(end) if w == "OUT" else str(start) if w == "IN" else str(w) for w in args]
         done = subprocess.run([sys.executable, str(TOOLS / script), *words, "--loadout", self.title, "--minutes", f"{minutes:.2f}"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60 * minutes + 300)
+        if not done.returncode and "Nothing better found: no file written" in done.stdout:
+            return done.stdout
         if done.returncode or not end.exists():
             raise CantBuild(f"{script} stopped:\n{(done.stderr or done.stdout)[-1500:]}")
         plan = make_build.plan_of(end, self.title)
@@ -436,7 +438,7 @@ class Work:
         if self.from_worn:
             said = self.tool("gear_tune.py", "IN", "-o", "OUT", "--life", self.need["life"], "--rarity", self.need["rarity"], "--boss", self.boss, "--runes", "--bases",
                              *["--best-rolls"] * self.best_rolls, *self.aims.words(), minutes=share * self.minutes / PLANNED)
-            return re.search(r"([\d,]+ tries|Nothing better found)", said)[1]
+            return re.search(r"(\d+ changes|Nothing better found)", said)[1]
         said = self.tool("gear_search.py", "IN", "-o", "OUT", "--life", self.need["life"], "--mana", self.mana, "--no-corrupted", "--boss", self.boss, *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *self.aims.words(), minutes=share * self.minutes / PLANNED)
         return re.search(r"([\d,]+ tries)", said)[1]
 

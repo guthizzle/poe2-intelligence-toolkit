@@ -122,6 +122,8 @@ SUITES = [
     ("gear search", "pob", "unittest", "tools/tests/test_gear_search.py"),
     ("gear tuning", "pob", "unittest", "tools/tests/test_gear_tune.py"),
     ("formulas", "quick", "unittest", "tools/tests/test_formula.py"),
+    ("search aims", "quick", "unittest", "tools/tests/test_aims.py"),
+    ("trees per weapon set", "pob", "unittest", "tools/tests/test_tree_sets.py"),
     ("average over a fight", "pob", "unittest", "tools/tests/test_fight_average.py"),
     ("rerun the final check", "quick", "unittest", "tools/tests/test_recheck.py"),
     ("travel speed", "pob", "unittest", "tools/tests/test_map_speed.py"),
