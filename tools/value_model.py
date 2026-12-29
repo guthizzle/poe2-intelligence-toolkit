@@ -16,12 +16,17 @@ Stdlib only.
 from __future__ import annotations
 
 import copy
+import json
 import math
 import re
+import secrets
 import statistics
+import zipfile
+from array import array
 from collections import Counter, defaultdict
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from operator import mul
+from pathlib import Path
 
 import db
 import mods
@@ -38,6 +43,8 @@ NOISE = 0.2          # what two identical items' asks still differ by: 1.35 time
 APART = ((r"^dps$", 3.5), (r"^(es|ar|ev)$", 4), ("level of all", 2.5), (price_match.KEY.pattern, 2.3), (price_match.WANTED.pattern, 1.8),
          ("^res$", 1.5), ("^life$", 0.8), ("increased attack speed$", 1.0))   # how much a line sets two items apart; others don't
 ROUNDS = 400         # at most, of the solver
+REST = 0.0069        # what solve() leaves over in the square of a spread (71 listings, 2026-12-29: 0.002 to 0.013). The bands in item_value.py were
+                     # measured with it, so the exact answer from factorise() gets it added and an item keeps its confidence
 CASTER = ("staves", "wands", "foci", "sceptres", "amulets", "rings")
 ILVL = 82
 WORTH = re.compile(price_match.KEY.pattern + "|" + price_match.WANTED.pattern + r"|damage$|damage to attacks$|armour|evasion|energy shield|life$|resistance"
@@ -244,6 +251,54 @@ def dot(a, b) -> float:
 table_dot = getattr(math, "sumprod", dot)   # the same sum over two lists in under half the time, from Python 3.12 on
 
 
+def cholesky(table: list[list[float]]) -> tuple[list[list[float]], list[float]]:
+    """The triangle whose square is this table, given as its lower half: (rows without the diagonal, the diagonal)."""
+    rows, across = [], []
+    for given in table:
+        row = forward((rows, across), given[:-1])
+        across.append(math.sqrt(given[-1] - table_dot(row, row)))
+        rows.append(row)
+    return rows, across
+
+
+def forward(low: tuple[list[list[float]], list[float]], goal: list[float]) -> list[float]:
+    """x with triangle times x = goal."""
+    out: list[float] = []
+    for row, across, g in zip(low[0], low[1], goal):
+        out.append((g - table_dot(row, out)) / across)
+    return out
+
+
+def backward(low: tuple[list[list[float]], list[float]], goal: list[float]) -> list[float]:
+    """x with the triangle turned over times x = goal."""
+    out = list(goal)
+    for j in range(len(out) - 1, -1, -1):
+        out[j] = x = out[j] / low[1][j]
+        out[:j] = [a - x * b for a, b in zip(out, low[0][j])]
+    return out
+
+
+class Triangles(dict):
+    """The triangles of a saved model by slot, each read when it is first asked for."""
+
+    def __init__(self, path: Path):
+        super().__init__()
+        self.path = path
+
+    def __missing__(self, name: str) -> tuple[list[list[float]], list[float]]:
+        flat = array("d")
+        with zipfile.ZipFile(self.path) as z:
+            flat.frombytes(z.read(name if name == "parts" else f"slot {name}"))
+        rows, across, at = [], [], 0
+        while at < len(flat):
+            end = at + len(rows)
+            rows.append(flat[at:end].tolist())
+            across.append(flat[end])
+            at = end + 1
+        self[name] = rows, across
+        return self[name]
+
+
 class Model:
     """A Gaussian process: the price is a weighted sum of an item's parts plus a pull towards the listings nearest to it."""
 
@@ -262,26 +317,70 @@ class Model:
         use = Counter(name for r in rows for _, name, _ in r)
         self.names = {n: j for j, n in enumerate(n for n, c in use.items() if c > 1)}
         self.at, self.size = zip(*map(self.columns, rows)) if rows else ((), ())
-        self.columns_of: list[tuple[list[int], list[float]]] = [([], []) for _ in self.names]
-        for n, (at, size) in enumerate(zip(self.at, self.size)):
-            for j, x in zip(at, size):
-                self.columns_of[j][0].append(n)
-                self.columns_of[j][1].append(x)
-        self.places = [self.place(i) for i in self.items]
         self.group = defaultdict(list)
         for n, i in enumerate(self.items):
             self.group[slot(i["pool"])].append(n)
-        self.close = {}
+        self.pull = self.solve([y - self.middle for y in self.asks])
+        self.weigh()
+        self.usual: dict[str, dict[str, float]] = {}
+        self.factors: tuple[dict, tuple] | None = None   # what spread() needs to answer at once: factorise()
+
+    @cached_property
+    def columns_of(self) -> list[tuple[list[int], list[float]]]:
+        out: list[tuple[list[int], list[float]]] = [([], []) for _ in self.names]
+        for n, (at, size) in enumerate(zip(self.at, self.size)):
+            for j, x in zip(at, size):
+                out[j][0].append(n)
+                out[j][1].append(x)
+        return out
+
+    @cached_property
+    def places(self) -> list[tuple[dict[str, float], float]]:
+        return [self.place(i) for i in self.items]
+
+    @cached_property
+    def close(self) -> dict[int, tuple[list[int], list[float]]]:
+        """{listing: (the listings of its slot, how near each is)}."""
+        out = {}
         for ids in self.group.values():
             table = [[0.0] * len(ids) for _ in ids]
             for a, n in enumerate(ids):
                 for b in range(a + 1):
                     table[a][b] = table[b][a] = self.nearness(self.items[n], self.places[n], self.items[ids[b]], self.places[ids[b]])
-            self.close.update({n: (ids, row) for n, row in zip(ids, table)})
-        self.scale = [PART * dot(x, x) + NEAR + NOISE for x in self.size]
-        self.pull = self.solve([y - self.middle for y in self.asks])
-        self.weigh()
-        self.usual: dict[str, dict[str, float]] = {}
+            out.update({n: (ids, row) for n, row in zip(ids, table)})
+        return out
+
+    @cached_property
+    def scale(self) -> list[float]:
+        return [PART * dot(x, x) + NEAR + NOISE for x in self.size]
+
+    def save(self, path: Path) -> None:
+        """The learned model in one file, for opened(): factorised, and with the usual worth of every line. The listings themselves aren't in it."""
+        self.factorise()
+        for pool in {i["pool"] for i in self.items}:
+            self.usually(pool)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(f"{path.name}.{secrets.token_hex(3)}.part")
+        flat = lambda low: array("d", [x for row, across in zip(*low) for x in (*row, across)]).tobytes()  # noqa: E731
+        with zipfile.ZipFile(part, "w") as z:
+            z.writestr("model.json", json.dumps({k: getattr(self, k) for k in ("high", "middle", "asks", "names", "at", "size", "group", "pull", "weight", "usual")}))
+            z.writestr("parts", flat(self.factors[1]))
+            for kind, low in self.factors[0].items():
+                z.writestr(f"slot {kind}", flat(low))
+        part.replace(path)
+
+    @classmethod
+    def opened(cls, path: Path, listings: list[dict]) -> Model:
+        """A saved model. listings: the same ones, in the same order, as it learned from."""
+        out = cls.__new__(cls)
+        out.items = [i for i in listings if i["div"]]
+        with zipfile.ZipFile(path) as z:
+            out.__dict__.update(json.loads(z.read("model.json")))
+        if len(out.pull) != len(out.items):
+            raise ValueError(f"{path.name} was learned from {len(out.pull)} listings, not from these {len(out.items)}")
+        out.group = defaultdict(list, out.group)
+        out.factors = Triangles(path), Triangles(path)["parts"]
+        return out
 
     def columns(self, row: list[tuple[str, str, float]]) -> tuple[list[int], list[float]]:
         merged = defaultdict(float)
@@ -389,6 +488,24 @@ class Model:
             d, rz = [a + new / rz * b for a, b in zip(z, d)], new
         return x
 
+    def factorise(self) -> None:
+        """Works out once what makes every later spread() a matter of milliseconds instead of a solve over all listings. Listings bear on each other in
+        two ways: near ones of one slot (a table per slot) and through the parts all items share. So one triangle per slot and one for the parts do."""
+        slots, held = {}, [[0.0] * (j + 1) for j in range(len(self.names))]
+        for j, row in enumerate(held):
+            row[j] = 1 / PART
+        for kind, ids in self.group.items():
+            low = slots[kind] = cholesky([[*self.close[n][1][:a], self.close[n][1][a] + NOISE] for a, n in enumerate(ids)])
+            columns = defaultdict(lambda: [0.0] * len(ids))
+            for a, n in enumerate(ids):
+                for j, x in zip(self.at[n], self.size[n]):
+                    columns[j][a] = x
+            solved = sorted((j, forward(low, column)) for j, column in columns.items())
+            for a, (j, one) in enumerate(solved):
+                for k, other in solved[: a + 1]:
+                    held[j][k] += table_dot(one, other)
+        self.factors = slots, cholesky(held)
+
     def without(self, hidden: set[int]) -> Model:
         """The same model as if these listings weren't saved."""
         out = copy.copy(self)
@@ -409,6 +526,19 @@ class Model:
     def spread(self, i: dict) -> float:
         """How unsure the estimate is, before the noise in any single ask: small with listings like it, large without."""
         at, size = self.columns(self.parts(i))
+        if self.factors:
+            kind, left = slot(i["pool"]), [0.0] * len(self.names)
+            for j, x in zip(at, size):
+                left[j] = x
+            alone, near = NEAR + REST, self.near(i)
+            if near:
+                first = forward(low := self.factors[0][kind], [k for _, k in near])
+                alone -= table_dot(first, first)
+                for (n, _), v in zip(near, backward(low, first)):
+                    for j, x in zip(self.at[n], self.size[n]):
+                        left[j] -= x * v
+            rest = forward(self.factors[1], left)
+            return math.sqrt(max(alone + table_dot(rest, rest), 0.0))
         there = defaultdict(float)
         for j, x in zip(at, size):
             for n, y in zip(*self.columns_of[j]):
@@ -419,15 +549,15 @@ class Model:
         own = PART * dot(size, size) + NEAR
         return math.sqrt(max(own - dot(there, self.solve(there)), 0.0))
 
-    def worth(self, i: dict) -> dict[str, float]:
+    def worth(self, i: dict, n: int | None = None) -> dict[str, float]:
         """{line: log of what it multiplies the price by}; "" is the start for this kind of item, "nearest" what the listings closest
-        to it add to that."""
+        to it add to that. n: its number when it is one of the listings, which is faster."""
         out = defaultdict(float)
         for owner, name, size in self.parts(i):
             if name in self.names:
                 out[owner] += self.weight[self.names[name]] * size
         out[""] += self.middle
-        out["nearest"] = sum(k * self.pull[n] for n, k in self.near(i))
+        out["nearest"] = sum(k * self.pull[m] for m, k in (self.near(i) if n is None else zip(*self.close[n])))
         return dict(out)
 
     def estimate(self, i: dict) -> float:
@@ -435,12 +565,15 @@ class Model:
 
     def against_usual(self, i: dict) -> dict[str, float]:
         """{line: what it multiplies the price by, against the middle listing of this kind}."""
-        pool = i["pool"]
+        own, usual = self.worth(i), self.usually(i["pool"])
+        return {k: math.exp(own.get(k, 0) - usual.get(k, 0)) for k in own if k}
+
+    def usually(self, pool: str) -> dict[str, float]:
+        """{line: the middle of what it adds to the listings of this kind}, as in worth()."""
         if pool not in self.usual:
-            rows = [self.worth(o) for o in self.items if o["pool"] == pool] or [{}]
+            rows = [self.worth(o, n) for n, o in enumerate(self.items) if o["pool"] == pool] or [{}]
             self.usual[pool] = {k: statistics.median(r.get(k, 0) for r in rows) for k in {k for r in rows for k in r}}
-        own = self.worth(i)
-        return {k: math.exp(own.get(k, 0) - self.usual[pool].get(k, 0)) for k in own if k}
+        return self.usual[pool]
 
     def by_damage(self, i: dict) -> tuple[float, int] | None:
         """(what listings of this kind with equal damage ask, how many it rests on), whatever gives the damage. None when they can't tell."""

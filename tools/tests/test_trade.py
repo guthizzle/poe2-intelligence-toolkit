@@ -527,6 +527,19 @@ class Rows(Case):
         self.assertEqual(cells[4:], ["5 divine", "2026-12-22T10:00Z", "Ancestral Tiara", "80", "es=300 pdps=300 edps=30 quality=20 corrupted=0 floor=3",
                          "F:+90 to maximum Energy Shield {S2+S3} | +100 to maximum Life {P1} | 18% increased Rarity / of Items found | R:+10% to Fire Resistance"])
 
+    def test_a_sanctified_item_is_marked(self):
+        kept = trade_rows.without_seller(listing(1, sanctified=True))
+        self.assertIn("sanctified=1", trade_rows.row(kept)["stats"].split())
+        self.assertNotIn("sanctified", trade_rows.row(trade_rows.without_seller(listing(1, sanctified=False)))["stats"])
+
+    def test_a_link_can_ask_for_one_kind_of_a_modifier(self):
+        import trade_link
+        stats = [{"stat": "stat_1", "text": "#% increased maximum Energy Shield", "kinds": "explicit,fractured,desecrated,crafted"}, {"stat": "stat_2", "text": "+# to Spirit", "kinds": "explicit"}]
+        for kind in ("desecrated", "crafted", "fractured"):
+            self.assertEqual(trade_link.find_stat(f"{kind}: 40% increased maximum Energy Shield", stats, ""), ([f"{kind}.stat_1"], {"min": 40}, "#% increased maximum Energy Shield"))
+        with self.assertRaises(trade_link.NotFound):
+            trade_link.find_stat("desecrated: +30 to Spirit", stats, "")
+
     def test_a_later_look(self):
         """Saved files with a second look keep their form: listings.py reads both."""
         rows = [trade_rows.without_seller(listing(n)) for n in (1, 2, 3)]

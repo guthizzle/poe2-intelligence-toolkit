@@ -272,7 +272,7 @@ local function fight_part(o, ms, env)
 	row.mana, row.life, row.mana_ps, row.life_ps = num(o.ManaCost), num(o.LifeCost), num(o.ManaPerSecondCost) * held, num(o.LifePerSecondCost) * held
 	local cast = num(o.CastRate or (o.MainHand or {}).CastRate)
 	row.cast = cast > 0 and 1 / cast or 0
-	row.crossbow, row.supports = ms.skillTypes[SkillType.CrossbowSkill] and true or false, {}
+	row.crossbow, row.strike, row.sustained, row.supports = ms.skillTypes[SkillType.CrossbowSkill] and true or false, ms.skillTypes[SkillType.Strike] and true or false, ms.skillTypes[SkillType.Sustained] and true or false, {}
 	for _, linked in ipairs(ms.effectList or {}) do
 		if linked.grantedEffect.support then row.supports[#row.supports + 1] = linked.grantedEffect.id end
 	end
@@ -919,7 +919,7 @@ local function details(o, ms)
 	local minion = ms.minion and ms.minion.output
 	local by = minion or o
 	local hand = by.MainHand and next(by.MainHand) and by.MainHand or by
-	local d = { hit = hand.AverageHit, crit = hand.CritChance, crit_multi = hand.CritMultiplier, dot = by.TotalDotInstance, radius = o.AreaOfEffectRadiusMetres,
+	local d = { hit = hand.AverageHit, hit_no_crit = hand.AverageHit and hand.AverageHit / (1 + num(hand.CritChance) / 100 * (math.max(1, num(hand.CritMultiplier)) - 1)), crit = hand.CritChance, crit_multi = hand.CritMultiplier, dot = by.TotalDotInstance, radius = o.AreaOfEffectRadiusMetres,
 		duration = o.Duration, reload = o.ReloadTime, repeats = o.Repeats, chain = o.ChainMax, spirit = ms.skillData.SpiritReservedBase,
 		base_time = ms.activeEffect.grantedEffect.castTime }
 	for k, v in pairs(d) do d[k] = num(v) ~= 0 and num(v) or nil end

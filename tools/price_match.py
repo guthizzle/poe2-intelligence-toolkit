@@ -65,6 +65,13 @@ def features(own: list[str], stats: dict[str, float]) -> dict[str, float]:
     return out
 
 
+def base_hit(p: dict) -> dict[str, float]:
+    """{"physical", "elemental", "chaos": middle of one hit} of a base without any modifier, from its properties in the item-base table."""
+    middle = lambda kind: (p.get(f"{kind}_min", 0) + p.get(f"{kind}_max", 0)) / 2  # noqa: E731
+    return {"physical": middle("own_physical" if "own_physical_max" in p else "physical_damage"), "elemental": sum(middle(f"{k}_damage") for k in ("fire", "cold", "lightning")),
+            "chaos": middle("chaos_damage")}
+
+
 def ratio(a: float, b: float) -> float:
     return min(a, b) / max(a, b) if max(a, b) else 1.0
 

@@ -711,8 +711,8 @@ def verify(a) -> int:
         file = path.with_name(path.name.removesuffix(".receipt.json"))
         if why := receipt.problem(file):
             bad.append(why)
-        got = check_build(file)
-        bad += receipt.differences({x["loadout"]: x for x in body["loadouts"]}, {x["loadout"]: x for x in got["loadouts"]})
+        got, was = check_build(file), {x["loadout"]: x for x in body["loadouts"]}   # a receipt from before played_out was measured isn't wrong for it
+        bad += receipt.differences(was, {x["loadout"]: {k: v for k, v in x.items() if k != "played_out" or k in was.get(x["loadout"], x)} for x in got["loadouts"]})
         fails = lambda rows: {(f["loadout"], f["what"]) for f in rows if f["level"] == "fail"}  # noqa: E731
         bad += [f"new failure: {what} [{where}]" for where, what in sorted(fails(got["findings"]) - fails(body["findings"]))]
         bad += [f"no longer fails: {what} [{where}]" for where, what in sorted(fails(body["findings"]) - fails(got["findings"]))]

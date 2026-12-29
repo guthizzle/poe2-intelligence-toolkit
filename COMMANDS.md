@@ -19,11 +19,13 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_crafts`: which crafts make money with the divines you have, and the steps of one
 - `get_asking_prices`: what listings of a base with the modifiers you name ask now
 - `get_craft_asking_prices`: what listings like a craft's finished items ask now
+- `get_exchange_prices`: what currency and materials sold for in the last hours, many at once
+- `get_exchange_moves`: which materials rose and fell against the market, and how much each kind traded
 - `get_modifier_values`: what each modifier on a base is worth, or each combination of them
 - `get_base_values`: which bases with the modifiers you name ask the most
 - `get_market_history`: what something costs now and cost before
 - `get_build`: what is in one of your builds, with its numbers
-- `simulate_fight`: average damage over a boss fight, with the triggers, explosions, bleeds and poison Path of Building can't count
+- `simulate_fight`: average damage over a boss fight, with the triggers, explosions, afterimages, bleeds and poison Path of Building can't count
 - `simulate_mana`: whether mana, and life where skills cost life, last that fight
 - `simulate_charges`: whether a build makes enough charges for what spends them
 - `get_fight_rules`: the hit rates and assumptions those three use, and where each comes from
@@ -66,7 +68,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Improve a build
 
-- `upgrades.py`: what to buy or change next, and the best set for a budget
+- `upgrades.py`: what to buy or change next, the best set for a budget, or the order to get a finished build
+- `spirit_setups.py`: which auras and curses fit your Spirit, and the cheapest way to get more
 - `gear_search.py`: the best gear for all slots together
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
 - `tree_weights.py`: the best passive tree, and the best supports
@@ -82,7 +85,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `build_check.py`: the full check for faults
 - `juice_boss.py`: how fast it kills a fully juiced boss, and whether it survives
-- `fights.py`: plays a boss fight hit by hit for what Path of Building can't count, such as triggers, bleeds, poison and explosions, and gives the average damage
+- `fights.py`: plays a boss fight hit by hit for what Path of Building can't count, such as triggers, afterimages, bleeds, poison and explosions, and gives the average damage
 - `mana_fight.py`: whether mana lasts a whole boss fight
 - `charge_budget.py`: whether it makes enough charges
 - `ailments.py`: how often it really shocks, freezes, ignites or bleeds a boss, and what those do to you
@@ -118,7 +121,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 - `prices.py`: every saved price, with its date
 - `prices_refresh.py`: today's prices in one go
-- `exchange_feed.py`: what currency and materials really sold for
+- `exchange_feed.py`: what currency and materials really sold for, day by day too, and what rose or fell against the market
 - `flips.py`: currency to buy with chaos and sell for divines right now, with the orders to type
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares

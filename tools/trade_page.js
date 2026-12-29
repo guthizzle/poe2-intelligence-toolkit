@@ -29,7 +29,7 @@ const listing = (row) => {
     const tiers = [...mod.querySelectorAll(".lc.l")].flatMap((e) => e.textContent.match(/[PS]\d+/g) || []);
     if (words) (item[(after(mod, "item-mod--") || "explicit") + "Mods"] ??= []).push({ description: text(words), tier: tiers.join("+") });
   }
-  item.corrupted = /^Corrupted$/m.test(row.querySelector(".item-popup__content").innerText);
+  for (const word of ["Corrupted", "Sanctified"]) item[word.toLowerCase()] = new RegExp(`^${word}$`, "m").test(row.querySelector(".item-popup__content").innerText);
   const sockets = row.querySelectorAll(".sockets .socket").length;
   if (sockets) item.sockets = Array(sockets).fill({});
   if (item.shown.quality) item.properties = [{ name: "Quality", values: [[`${number(item.shown.quality)}%`]] }];

@@ -86,12 +86,14 @@ def fetch_pob() -> None:
 def item_rows(tmp: Path) -> Path:
     """Every base and modifier of the client, plus the lists only Path of Building spells out: what a rune, the Genesis Tree or a
     liquid emotion adds to a base."""
+    import pob_items_capture
     client, pob, both = tmp / "client.jsonl", tmp / "pob.jsonl", tmp / "items.jsonl"
     tool("repoe_items_capture.py", "--out", str(client))
     tool("pob_items_capture.py", str(pob))
     meta, *rows = (json.loads(x) for x in client.read_text(encoding="utf-8").splitlines())
     mods = {r["id"]: r for r in rows if r["kind"] == "mod"}
     bases = {r["id"]: r for r in rows if r["kind"] == "base"}
+    pob_items_capture.add_own_damage(list(bases.values()))
     unlocked: dict[str, list[str]] = {"breach_otherworldly": [i for i, b in bases.items() if b["item_class"] in ("Ring", "Amulet", "Belt")]}
     for r in map(json.loads, pob.read_text(encoding="utf-8").splitlines()):
         if r["kind"] == "_meta":

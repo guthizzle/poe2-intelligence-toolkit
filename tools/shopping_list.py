@@ -44,6 +44,7 @@ import db  # noqa: E402
 import obtainable  # noqa: E402
 import owned  # noqa: E402
 import paths  # noqa: E402
+import price_match  # noqa: E402
 import receipt  # noqa: E402
 import trade_link as tl  # noqa: E402
 from pob_headless import POB, Pob, PobError  # noqa: E402
@@ -225,7 +226,8 @@ def top(base: dict, prop: str) -> float:
 
 def weapon_dps(base: dict, item: dict) -> float:
     p = base["properties"]
-    phys, ele, inc, speed = (p["physical_damage_min"] + p["physical_damage_max"]) / 2, 0.0, 0.0, 0.0
+    own = price_match.base_hit(p)
+    phys, ele, inc, speed = own["physical"], own["elemental"] + own["chaos"], 0.0, 0.0
     for line in item["explicit"]:
         if m := re.fullmatch(r"Adds ([\d.]+) to ([\d.]+) (\w+) Damage", line, re.I):
             avg = (float(m[1]) + float(m[2])) / 2

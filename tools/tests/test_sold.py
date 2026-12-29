@@ -7,6 +7,7 @@ import io
 import json
 import sys
 import unittest
+from unittest import mock
 
 import test_listings
 from test_listings import lid
@@ -60,6 +61,20 @@ class Sold(test_listings.Case):
         got = sold.worked_out("Dreaming Quarterstaff", MODS)
         self.assertAlmostEqual(got["pdps"], 114 * 1.2 * 2.5 * 1.25 / 0.714, places=1)
         self.assertAlmostEqual(got["edps"], 100 * 1.25 / 0.714, places=1)
+
+    def test_a_base_s_own_elemental_damage_isn_t_physical(self):
+        """A Temple Spear without damage modifiers shows 65 physical damage per second on the trade page, not 131."""
+        import pob_items_capture
+        spear = {"PhysicalMin": 17, "PhysicalMax": 67, "LightningMin": 17, "LightningMax": 67, "CritChanceBase": 5, "AttackRateBase": 1.55, "Range": 15}
+        table = {"physical_damage_min": 34, "physical_damage_max": 135, "attack_time": 645, **pob_items_capture.own_damage(spear)}
+        self.assertEqual(pob_items_capture.own_damage({"PhysicalMin": 5, "PhysicalMax": 9}), {})
+        with mock.patch.object(sold, "base_properties", lambda: {"Temple Spear": table}):
+            got = sold.worked_out("Temple Spear", ["Adds 62 to 90 Cold Damage"])
+        self.assertAlmostEqual(got["pdps"], 42 * 1.2 * 1.55, places=0)
+        self.assertAlmostEqual(got["edps"], (42 + 76) * 1.55, places=0)
+        import shopping_list
+        plain = {"explicit": ["Adds 62 to 90 Cold Damage"], "quality": 0}
+        self.assertAlmostEqual(shopping_list.weapon_dps({"properties": table}, plain), (42 + 42 + 76) * 1.55, places=0)
 
     def test_a_sold_item_is_no_evidence_for_its_own_price(self):
         self.history(sale(1))

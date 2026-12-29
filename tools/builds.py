@@ -159,7 +159,8 @@ def numbers(build: dict, all_: bool = False) -> list[dict]:
                 gone = next((w for w in void if w["loadout"] in (None, m["loadout"]) and w["at"][:16] > r["made_at"][:16].replace(" ", "T")), None)   # a check of the same minute is the newer one
                 holds = (f"WITHDRAWN: {gone['why']}" if gone else "an older check" if n else "its file is gone" if not (now := _file_now(f["path"]))
                          else "the file changed since" if now != r["fingerprint"] else f"measured with another Path of Building ({r['game_version']})" if r["pob_commit"] != receipt.pob_pin() else "")
-                out.append({**m, "path": f["path"], "made_at": r["made_at"], "game_version": r["game_version"], "ok": r["ok"], "holds": holds})
+                missing = [x["what"] for x in asked("select what from build_left_out where save = ? and loadout = ? order by rowid", (m["save"], m["loadout"]))]
+                out.append({**m, "left_out": missing, "path": f["path"], "made_at": r["made_at"], "game_version": r["game_version"], "ok": r["ok"], "holds": holds})
     return out
 
 
@@ -230,9 +231,19 @@ def short(x: float | None) -> str:
     return "?" if x is None else f"{x / 1e6:.1f}M" if x >= 1e6 else f"{x / 1e3:.0f}k" if x >= 1e4 else f"{x:,.0f}"
 
 
+def counts(m: dict) -> str:
+    """What stands behind PoB's damage whenever it is quoted: what isn't in it, and the average with it."""
+    if not m["looked"]:
+        return " (whether it leaves something out wasn't checked: fights.py play)"
+    if not m["left_out"]:
+        return ""
+    between = "" if m["sim_high"] - m["sim_low"] < 0.02 * m["sim_likely"] else f", {short(m['sim_low'])} to {short(m['sim_high'])}"
+    return f" (leaves out {'; '.join(m['left_out'])}. With them {short(m['sim_likely'])} on average{between})"
+
+
 def _line(m: dict) -> str:
     res = "/".join("?" if m[k] is None else f"{m[k]:.0f}" for k in ("fire", "cold", "lightning", "chaos"))
-    return (f"{m['loadout']}: {short(m['dps'])} PoB damage, {short(m['effective_life'])} effective life, {'' if m['speed'] is None else f'''{m['speed']:.3g} m/s, '''}rarity {short(m['rarity'])}%, "
+    return (f"{m['loadout']}: {short(m['dps'])} PoB damage{counts(m)}, {short(m['effective_life'])} effective life, {'' if m['speed'] is None else f'''{m['speed']:.3g} m/s, '''}rarity {short(m['rarity'])}%, "
             f"resistances {res}, juiced boss {'not worked out' if m['boss_seconds'] is None else f'''{m['boss_seconds']:.3g} s'''}")
 
 
@@ -257,7 +268,7 @@ def cmd_list(a) -> int:
         number = "no number to quote"
         if m:
             real = _written(e, m, "Average on a boss")
-            number = (f"{short(m['dps'])} PoB{f', boss average {real}' if real else ''}, {short(m['effective_life'])} life"
+            number = (f"{short(m['dps'])} PoB{counts(m)}{f', boss average {real}' if real else ''}, {short(m['effective_life'])} life"
                       + (f" (NOT CURRENT: {m['holds']})" if m["holds"] else f", patch {m['game_version']}"))
         print(f"{s['status']:<9} {e['id']}: {e['name']}. {number}; {'has in-game results' if e['id'] in played else 'not tested in game'}")
         shown += 1

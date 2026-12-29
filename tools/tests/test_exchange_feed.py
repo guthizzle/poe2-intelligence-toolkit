@@ -5,7 +5,9 @@
 import contextlib
 import io
 import json
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -35,10 +37,40 @@ class Prices(unittest.TestCase):
             paid, units = next(hours)
             return json.dumps({"markets": [market(o=units, d=paid), market(d=1, c=10)]}).encode()
 
-        with mock.patch.object(feed, "base_items", return_value={k: {"name": v} for k, v in NAMES.items()}), \
-                mock.patch.object(feed, "get", get), mock.patch.object(feed.time, "sleep"):
+        with self.feed(get):
             _, items = feed.recent(3, "L")
+            self.assertEqual(feed.recent(3, "L")[1], items)   # a second time nothing is fetched
         self.assertEqual(items["Omen of Testing"], (3, 13, 3))
+
+    @contextlib.contextmanager
+    def feed(self, get):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"POE2_DATA_DIR": tmp}), mock.patch.object(feed.time, "sleep"), \
+                mock.patch.object(feed, "base_items", return_value={k: {"name": v} for k, v in NAMES.items()}), mock.patch.object(feed, "get", get):
+            yield
+
+    def test_many_items_at_once_day_by_day_and_against_the_market(self):
+        """The omen doubles in the last 24 hours while three others rise a tenth."""
+        now = 1_800_000_000 // 3600 * 3600
+        names = {**NAMES, "x": "Rune X", "y": "Rune Y", "z": "Rune Z"}
+
+        def get(url):
+            late = int(url.rsplit("/", 1)[1]) >= now - 24 * 3600
+            return json.dumps({"markets": [market(d=10, c=100), market(o=10, d=40 if late else 20), *(market(**{i: 10}, d=22 if late else 20) for i in "xyz")]}).encode()
+
+        with self.feed(get), mock.patch.object(feed.time, "time", return_value=now + 60), mock.patch.object(feed, "groups", return_value={"omen of testing": "omens"}):
+            feed.base_items.return_value = {k: {"name": v} for k, v in names.items()}
+            got = feed.get_exchange_prices(["omen of testing", "Rune X", "Nothing"], league="L")
+            self.assertEqual(({k: v["divine"] for k, v in got["items"].items()}, got["not_traded"]), ({"Omen of Testing": 4, "Rune X": 2.2}, ["Nothing"]))
+            m = feed.get_exchange_moves(1, 24, league="L")
+            days = feed.get_exchange_history("Omen of Testing", 2, 12, league="L")
+            with self.assertRaises(feed.Unknown):
+                feed.get_exchange_moves(1, 24, "farms", league="L")
+            with mock.patch.object(feed, "get", side_effect=AssertionError("fetched")):
+                self.assertEqual(feed.get_exchange_prices(["Rune X"], fetch=False, league="L")["hours_read"], 6)
+        self.assertAlmostEqual(m["market"], 0.1)
+        self.assertEqual((m["items"][0]["item"], m["items"][0]["change"], round(m["items"][0]["against_market"], 3)), ("Omen of Testing", 1, 0.818))
+        self.assertEqual(next((g["traded_before"], g["traded"]) for g in m["groups"] if g["group"] == "omens"), (480, 960))
+        self.assertEqual((days[0]["divine"], days[-1]["divine"]), (2, 4))
 
     def test_one_item_with_the_hours_extremes(self):
         omen = {**market(o=4, d=8), "lowest_ratio": {"o": 1, "d": 1}, "highest_ratio": {"o": 1, "d": 5}}

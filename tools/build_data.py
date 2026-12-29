@@ -234,6 +234,11 @@ def make(entry: dict, home: Path, art) -> tuple[dict, dict]:
         if receipt.beside(path).exists():
             body = json.loads(receipt.beside(path).read_text(encoding="utf-8"))
             measured |= {x["loadout"]: x for x in body.get("loadouts", [])} if check["state"] != "unchecked" else {}
+        for v in got:   # PoB's damage doesn't have everything in it: the average with the rest leads, unless one was written down
+            said = (measured.get(v["title"]) or {}).get("played_out") or {}
+            if said.get("leaves_out") and not v["facts"].get("Average on a boss"):
+                v["facts"]["Average on a boss"] = (f"{builds.short(said['likely'])}, {builds.short(said['low'])} to {builds.short(said['high'])} by what isn't known. "
+                                                   f"An estimate with {' and '.join(said['leaves_out'])}, which Path of Building leaves out")
     build = {**bv.one_build(entry, versions), "checks": checks}
     shown = card(build, checks, measured)
     for k in ("unchecked", "leans", "low", "withdrawn"):

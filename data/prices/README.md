@@ -81,7 +81,7 @@ league, source. One row per look at a listing, kept forever like the other rows;
 - **id** is the full listing id and the only thing that makes two rows one listing. Items that look the same are not merged.
 - A `still` row holds the price at that look. Its item columns are blank unless the item itself changed.
 - `gone` means it was not on the site at that look: sold, taken down, moved or relisted, nobody can tell. Never write "sold".
-- **stats**: `es= ev= ar= pdps= edps= sockets= quality= corrupted=` (0 or 1), and the search's own limits: `floor=` and
+- **stats**: `es= ev= ar= pdps= edps= sockets= quality= corrupted=` (0 or 1), `sanctified=1` on those that are (not known for what a visit saved before 2026-12-29), and the search's own limits: `floor=` and
   `cap=` (divines) and `cheapest=1`, because they decide which prices could be seen.
 - **mods**: ` | ` between mods, ` / ` between the lines of one mod. In front: `F:` fractured, `D:` desecrated, `C:` crafted,
   `I:` implicit, `E:` enchant, `R:` rune. Behind: the site's tier, `{P1}` (best prefix) or `{S2}`, when it gives one.
@@ -95,7 +95,7 @@ A listed price is the **2nd cheapest** ask unless a craft says otherwise, becaus
 ## Add new prices
 
 - **All that need no trade search**: `python tools/prices_refresh.py` captures poe.ninja, builds the snapshot, adds the
-  official exchange's sales and runs the check.
+  official exchange's sales and reads them back.
 - **poe.ninja** (currency, gems, uniques; works from the container): `python tools/prices_capture.py`
   (`--suffix b` for a second one that day), then `python tools/prices_build.py <jsonl>`. A second capture gets its own folder.
 - **Trade site**: write the rows to a file, `python tools/prices.py add <file>`.

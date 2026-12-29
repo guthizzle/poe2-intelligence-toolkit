@@ -107,7 +107,7 @@ def new_number(digits: int) -> int:
 
 
 FOLDERS = {"builds": "builds, their guides and shopping lists", "ledgers": "verdicts, combos, PoB corrections and measurements; postmortems/",
-           "prices": "dated prices and saved listings", "raw": "captures that tools read", "tests": "in-game test results", "sales": "sales", "characters": "the player's own characters as build files",
+           "prices": "dated prices and saved listings", "price-model": "what item_value.py learned from them; made again by itself", "raw": "captures that tools read", "tests": "in-game test results", "sales": "sales", "characters": "the player's own characters as build files",
            "tool-gaps": "tools that fell short", "web-gaps": "data looked up on the web", "logs": "job logs", "receipts": "job receipts"}
 
 

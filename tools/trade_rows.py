@@ -67,6 +67,8 @@ def row(kept: dict) -> dict:
     if quality:
         stats.append("quality=" + str(int(re.search(r"\d+", quality["values"][0][0])[0])))
     stats.append(f"corrupted={1 if item.get('corrupted') else 0}")
+    if item.get("sanctified"):
+        stats.append("sanctified=1")
     mods = [mark + plain(m if isinstance(m, str) else m.get("description") or "") + tier(item, kind, i, m)
             for kind, mark in MOD_KINDS for i, m in enumerate(item.get(f"{kind}Mods") or [])]
     price = listing["price"]

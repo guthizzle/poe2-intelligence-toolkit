@@ -107,6 +107,8 @@ import ledger  # noqa: E402
 import levelling_tree  # noqa: E402
 import make_build  # noqa: E402
 import charge_budget  # noqa: E402
+import fight_rows  # noqa: E402
+import fights  # noqa: E402
 import gem_fit  # noqa: E402
 import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
@@ -820,6 +822,10 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     if info.get("level_from") == "kept":
         out.add("level", "warn", name, f"its name gives no level, so it was judged at the file's level {level}", "the file", "name")
 
+    row["played_out"] = said = fights.quote(pob, info, fight_rows.plan_of(path, name))
+    if said["leaves_out"]:
+        out.add("pob-leaves-out", "info", name, fights.beside(said), "PoB result played out (tools/fights.py)")
+
     t = None
     # PoB works out the boss's own resistances, penetration and exposure included, so no element has to be named here.
     if when != "campaign":
@@ -829,9 +835,12 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
             row.update(boss_time_s=t["ttk_s"], boss_dps=t["effective_dps"],
                        chaos_hit_survived=chaos and chaos["biggest_unjuiced_hit_survived"])
             usual = boss["preset"] == "full-juice-city"     # the bars are for this boss; a harder one only warns (decision 0012)
-            if t["ttk_s"] > EASY_S:
-                out.add("boss-time", "fail" if late and usual and t["ttk_s"] > SLOW_S else "warn", name,
-                        f"takes {t['ttk_s']:.0f} s to kill the {'full-juice' if usual else boss['preset']} map boss ({t['effective_dps']:,} of PoB's {row['dps']:,} DPS reaches it); "
+            # judged by the least that what PoB leaves out surely adds
+            takes = t["ttk_s"] * min(1.0, row["dps"] / said["low"]) if said["low"] else t["ttk_s"]
+            with_it = f"; about {t['ttk_s'] * row['dps'] / said['likely']:.0f} s, {takes:.0f} s at the worst, with {'; '.join(said['leaves_out'])}, which PoB leaves out" if takes < t["ttk_s"] else ""
+            if takes > EASY_S:
+                out.add("boss-time", "fail" if late and usual and takes > SLOW_S else "warn", name,
+                        f"takes {t['ttk_s']:.0f} s to kill the {'full-juice' if usual else boss['preset']} map boss ({t['effective_dps']:,} of PoB's {row['dps']:,} DPS reaches it{with_it}); "
                         f"{EASY_S} s is easy, {SLOW_S} s the most" + ("" if usual else " for the usual boss"), "PoB result against the boss model (tools/juice_boss.py)",
                         "" if usual else boss["preset"])
         else:
@@ -1126,10 +1135,16 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
     return finish(path, [row for row, _ in judged], out, [], partial=bool(loadout))
 
 
+def played(x: dict) -> str:
+    """What PoB's damage of a loadout doesn't have in it, to stand right behind it."""
+    said = x.get("played_out") or {}
+    return f" ({fights.beside(said)})" if said.get("leaves_out") else ""
+
+
 def show(r: dict, everything: bool) -> None:
     for x in r["loadouts"]:
         res = "/".join(str(v) for v in x["resistances"].values())
-        print(f"{x['loadout']}: level {x['level']}, {x['dps']:,} DPS, resistances {res}, rarity {x['rarity']}%, mana {x['mana_in']:.0f} in "
+        print(f"{x['loadout']}: level {x['level']}, {x['dps']:,} DPS{played(x)}, resistances {res}, rarity {x['rarity']}%, mana {x['mana_in']:.0f} in "
               f"{'an unknown amount' if x['mana_out'] is None else format(x['mana_out'], '.0f')} out" + (f", juiced boss {x['boss_time_s']} s" if x["boss_time_s"] else "")
               + ((f" ({x['fight']['clear']['time_s']} s played out)" if x["fight"]["clear"]["killed"] else " (no kill when played out)") if x.get("fight") else "")
               + (f", survives a {x['chaos_hit_survived']:,} chaos hit" if x["chaos_hit_survived"] else ""))

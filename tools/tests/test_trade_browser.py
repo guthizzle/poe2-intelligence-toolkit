@@ -39,7 +39,7 @@ const more = async () => {
     <div class="item-popup__content"><div data-field="ilvl">Item Level: 81</div><div data-field="es">Energy Shield: 1,300</div><div data-field="quality">Quality: +20%</div>
       <div class="item-mod item-mod--explicit"><span class="lc l">P1</span><span class="lc s">+${n} to maximum Life<br>second line</span></div>
       <div class="item-mod item-mod--fractured"><span class="lc l">S2</span><span class="lc l">S3</span><span class="lc s">10% increased Rarity</span></div>
-      ${n % 2 ? "<div>Corrupted</div>" : ""}</div></div><div class="sockets"><i class="socket"></i></div>
+      ${n % 2 ? "<div>Corrupted</div><div>Sanctified</div>" : ""}</div></div><div class="sockets"><i class="socket"></i></div>
     <div data-field="price">1,00${n} \u00d7 <span class="currency-text"><img alt="divine"></span></div>
     <div data-field="indexed" class="s sorted ${newest ? "sorted-desc" : ""}"><small>listed 2 hours ago</small></div><b>SELLER-NAME</b></div>`);
   box.querySelectorAll("[data-field=indexed]").forEach((e) => { e.onclick = () => { newest = true; run(); }; });
@@ -187,7 +187,7 @@ class Browser(unittest.TestCase):
         lines = self.store.results(done["visit"])["searches"][0]["dump"].splitlines()
         self.assertEqual((lines[0].split(" read")[0], len(lines)), ("# a: 1234 listed, 20", 21))
         cells = lines[2].split("\t")
-        self.assertEqual((cells[3], cells[4], cells[6:]), (f"{1:064}", "1001 divine", ["Ancestral Tiara", "81", "es=1300 sockets=1 quality=20 corrupted=1",
+        self.assertEqual((cells[3], cells[4], cells[6:]), (f"{1:064}", "1001 divine", ["Ancestral Tiara", "81", "es=1300 sockets=1 quality=20 corrupted=1 sanctified=1",
                          "F:10% increased Rarity {S2+S3} | +1 to maximum Life / second line {P1}"]))
         kept = b"".join(p.read_bytes() for p in self.dir.glob("trade.sqlite*"))
         for secret in (b"what-the-owner-wants", b"SELLER-NAME"):

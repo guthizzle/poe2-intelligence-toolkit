@@ -3,6 +3,7 @@
 
   python tools/money.py            works everything out and writes sales/money.json in the private folder, which the tab reads
   python tools/money.py --offline  the same with the mirror prices saved so far
+  python tools/money.py sells [Amulets]    how many hours it took until a quarter, half and three quarters of a kind had sold, those still up counted
 
 Every sale says whose it is (tools/accounts.py): the tab shows main, the crafting alt or both. What sells fast, when, and how far off our prices
 are is learned from both together, as buyers can't tell the accounts apart. "on_sale" is main's: only its listings are read so far.
@@ -118,6 +119,41 @@ def fast(items: list[dict]) -> list[dict]:
     return sorted(found, key=lambda x: (-x["sold"] / x["of"], -x["of"]))
 
 
+def get_time_to_sell(kind_: str = "", items: list[dict] | None = None) -> list[dict]:
+    """For each kind of the owner's listings: {"name", "sold", "of", "hours": {0.25, 0.5, 0.75: hours until that share had sold, or None when it never got
+    there}, "watched": the longest time one was up}. An unsold listing counts for as long as it was seen up (the product-limit estimate), so
+    slow items don't make a kind look fast. Items at any price: a dear one that waits counts too."""
+    if items is None:
+        items = spans(looks(), sales(prices.Book()), datetime.now(timezone.utc))
+    by: dict[str, list[tuple[float, bool]]] = defaultdict(list)
+    for x in items:
+        if kind_.lower() in ("", x["kind"].lower()):
+            by[x["kind"]].append(((x["end"] - x["first"]).total_seconds() / HOUR, x["sold"]))
+    out = []
+    for name, found in by.items():
+        left, hours = 1.0, dict.fromkeys((0.25, 0.5, 0.75))
+        for t in sorted({t for t, gone in found if gone}):
+            left *= 1 - sum(gone and u == t for u, gone in found) / sum(u >= t for u, _ in found)
+            for share in hours:
+                if hours[share] is None and left <= 1 - share + 1e-9:
+                    hours[share] = t
+        if len(found) >= FEWEST:
+            out.append({"name": name, "sold": sum(gone for _, gone in found), "of": len(found), "hours": hours, "watched": max(t for t, _ in found)})
+    return sorted(out, key=lambda x: (x["hours"][0.5] or math.inf, x["hours"][0.25] or math.inf, -x["of"]))
+
+
+def show_sells(kind_: str) -> int:
+    rows_ = get_time_to_sell(kind_)
+    if not rows_:
+        print(f"Under {FEWEST} listings" + (f" of {kind_!r}. The kinds: {', '.join(sorted({x['name'] for x in get_time_to_sell()}))}" if kind_ else " of any kind"))
+        return 1
+    print(f"Hours until this share had sold (the owner's own listings of the last {DAYS} days, at whatever they asked)\n{'':28}{'quarter':>9}{'half':>9}{'3 in 4':>9}")
+    for x in rows_:
+        print(f"{x['name']:28}" + "".join(f"{'over ' + format(x['watched'], '.0f') if h is None else format(h, '.1f'):>9}" for h in x["hours"].values()) + f"   {x['sold']} of {x['of']} sold")
+    print("Only the owner's own sales are known: how fast others' items sell isn't.")
+    return 0
+
+
 def by_hour(items: list[dict]) -> dict:
     """The chance that a listed item sells in one hour, for each part of the day (UTC), and whether they really differ."""
     up, gone = [0.0] * (24 // BLOCK), [0] * (24 // BLOCK)
@@ -183,8 +219,13 @@ def write(offline: bool = False) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--offline", action="store_true", help="ask the exchange feed nothing")
-    out = write(ap.parse_args().offline)
-    line, sum_ = out["mirror"], sum(d for _, d in out["sales"])
+    ap.add_argument("what", nargs="?", choices=("write", "sells"), default="write")
+    ap.add_argument("kind", nargs="?", default="", help="sells: only this kind, such as Amulets")
+    a = ap.parse_args()
+    if a.what == "sells":
+        return show_sells(a.kind)
+    out = write(a.offline)
+    line, sum_ = out["mirror"], sum(d for _, d, *_ in out["sales"])
     print(f"{len(out['sales'])} sales, {sum_:.0f} div" + (f", the last at {out['sales'][-1][0]}" if out["sales"] else "")
           + (f". Mirror {line[-1][1]:.0f} div at {line[-1][0]}" if line else ". No mirror price"))
     print("Sold within a day: " + (", ".join(f"{x['name']} {x['sold']} of {x['of']}" for x in out["fast"]) or "nothing to go by yet"))

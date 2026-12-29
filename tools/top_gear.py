@@ -230,16 +230,14 @@ def cmd_items(a) -> None:
     nearest: dict[int, str] = {}
     if a.value:
         import item_value
-        import value_model
-        others, whole = item_value.saved(None), records.by_save("top-gear")
-        model = value_model.Model(others)   # built once: the whole answer of item_value.py for each item would take minutes
+        (others, model), whole = item_value.learned(), records.by_save("top-gear")
         for i in rows:
             item, features = as_item(whole[i["save"]][i["line_no"] - 1]["items"][i["n"] - 1])
             if item["base"] in listings.bases():
                 ready = item_value.prepared(item["base"], item["mods"], features, item["corrupted"])
                 near = price_match.match(ready, others)["near"][:3]
                 nearest[id(i)] = "nearest saved listings: " + (", ".join(f"{o['div']:.3g} div ({o['distance']:.1f} apart)" for o in near) or "none has all its key lines")
-                if price := item_value.quick(ready, others, model):
+                if model and (price := item_value.quick(ready, others, model)):
                     worth[id(i)] = (*price, item_value.best_saved(ready, others))
         rows.sort(key=lambda i: -worth.get(id(i), (0,))[0])
     for i in rows:

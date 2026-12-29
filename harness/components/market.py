@@ -290,7 +290,7 @@ def rare(book, base: str, mods: list[str], item_text: str | None, limit: int, as
     elif not (mods or item_text):
         why = "Without its mods a rare can't be valued: give mods or item_text. get_item_value estimates one from its item text; otherwise make your own estimate and say that it is yours."
         if have:
-            report = said(listings.cmd_find, text=base, mod=[], stat=[], max_age=LISTING_HOURS, show=8)
+            report = said(listings.cmd_find, text=base, mod=[], stat=[], sanctified=None, max_age=LISTING_HOURS, show=8)
     else:
         args = {"base": base, "mod": mods, "must": [], "max_age": LISTING_HOURS, "show": 8, "spec": None}
         if item_text:

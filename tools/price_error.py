@@ -436,10 +436,9 @@ def kept_fit(draws: list[dict], rows: list[dict]) -> dict:
 
 def write(check: bool = False, top: bool = False) -> dict:
     now, book, before = datetime.now(timezone.utc), prices.Book(), saved()
-    others = item_value.saved(None)
-    if len(others) < item_value.LEARN_FROM[1]:
+    others, model = item_value.learned()
+    if not model:
         raise SystemExit(f"{len(others)} saved listings are too few to price anything (tools/listings.py)")
-    model = value_model.Model(others)
     rows, why = cases(book)
     for c in rows:
         c["said"], c["mirror"] = item_value.quick(c["item"], others, model)
