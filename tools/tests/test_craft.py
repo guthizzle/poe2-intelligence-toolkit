@@ -126,7 +126,7 @@ class Market(unittest.TestCase):
         self.assertIsNone(market.polished(amulet("+3 to Level of all Projectile Skills", "+20% to Maximum Quality"), {"Sibilant Catalyst": 0.2})[1])
 
     def starts(self, base: str, rows: list[tuple[str, float]], **how) -> list[dict]:
-        rows = [{"base": b, "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, 1), "mods": "+4 to Level of all Melee Skills {S1} | +20 to Strength {S3}"} for b, div in rows]
+        rows = [{"base": b, "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, 1), "mods": f"+4 to Level of all Melee Skills {{S1}} | +{20 + div} to Strength {{S3}}"} for b, div in rows]
         look = lambda items: [{"lines": [[x["text"], x["side"], x["made"], x["locked"], "S0.1" if "Level" in x["text"] else "x"] for x in i["lines"]]} for i in items]  # noqa: E731
         pool = [{**self.ROLL, "side": "suffix", "text": t} for t in ("+4 to Level of all Melee Skills", "+(10-30) to Strength")]
         with mock.patch.object(market, "white", lambda *a: (0.5, "assumed")):
@@ -135,6 +135,7 @@ class Market(unittest.TestCase):
     def test_a_start_costs_the_second_cheapest_listing_with_its_lines(self):
         own, = self.starts("Oak Stick", [("Oak Stick", 2), ("Oak Stick", 5), ("Oak Stick", 9)])
         self.assertAlmostEqual(own["cost"] - own["gold"] / 1e6 * market.GOLD, 5)
+        self.assertEqual(own["lines"][1]["text"], "+25 to Strength", "it is the item sold at that price, not a better one")
         borrowed, = self.starts("Oak Stick", [("Ash Stick", 2), ("Ash Stick", 5)], worth=lambda shown: [30.0] * len(shown))
         self.assertGreater(borrowed["cost"], 30, "a dear base is never bought at a cheap one's price")
         self.assertEqual(self.starts("Oak Stick", [("Ash Stick", 2), ("Ash Stick", 5)], most={"prefix": 2, "suffix": 2}), [], "a base with fewer places is a market of its own")
@@ -198,6 +199,14 @@ class Prices(unittest.TestCase):
         strong = [(15 + n, 20) for n in range(12)]
         self.assertEqual(self.price(40, strong)[0], 0.0)
         self.assertEqual(self.price(40, [(2, 4), (1, 3), *strong])[0], 1)
+
+
+class Asks(unittest.TestCase):
+    def test_a_worthless_line_swapped_is_no_gain(self):
+        shown = lambda *codes: {"lines": [["", "prefix", "roll", False, c] for c in codes]}  # noqa: E731
+        f = types.SimpleNamespace(kind="Ring", aim=None, share=0.5, cost={}, asks=[(route_finder.good_of(shown("P1", "P2", "x")), 12.0)])
+        pool = lambda items: [(100.0, None)] * len(items)  # noqa: E731
+        self.assertEqual(route_finder.Finder.value(f, pool, [shown("P1", "P2"), shown("P1", "x"), shown("P1", "P2", "S1"), shown("P1", "P1")]), [6.0, 6.0, 50.0, 50.0])
 
 
 class LastStep(unittest.TestCase):
