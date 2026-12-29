@@ -66,6 +66,17 @@ def get_base_values(lines: list[str], days: int = 7) -> Answer:
     return _report(_do(lambda: market_report.base_values(lines, days)))
 
 
+def get_tier_values(base: str, line: str, days: int = 7) -> Answer:
+    import market_report
+    rows = _do(lambda: market_report.tier_values(base, line, days))
+    if not rows:
+        raise Problem("not_found", f"No modifier with {line!r} in its text on this kind of item, in the tables or on a saved listing.")
+    warnings = [warn("averages_are_context", ASKS)]
+    if bare := sum(not r["listings"] for r in rows):
+        warnings.append(warn("partial_data", f"{bare} of {len(rows)} tiers have no saved listing: nothing here prices those."))
+    return Answer({"rows": rows, "unit": "divine"}, _source(max((r["newest"] for r in rows if r["newest"]), default=None)), warnings, cut="rows")
+
+
 BASE = {"type": "string", "description": "The base's name, such as Gold Amulet, or its id."}
 DAYS = {"type": "integer", "description": "Leave out listings last seen longer ago.", "default": 7, "minimum": 1, "maximum": 60}
 LINES = {"type": "array", "items": {"type": "string"}, "description": LINE}
@@ -85,5 +96,9 @@ TOOLS = [
     Tool("get_modifier_values", "What each modifier on one base is worth, or each combination of `size` modifiers, the dearest first. " + COLUMNS,
          _schema(["base"], base=BASE, size={"type": "integer", "description": "Modifiers in a combination; 1 for each by itself.", "default": 1, "minimum": 1, "maximum": 4},
                  tiers={"type": "boolean", "description": "Each tier apart instead of a modifier's tiers together.", "default": False}, days=DAYS), get_modifier_values, ({"base": "Gold Amulet", "days": 60},)),
+    Tool("get_tier_values", "What every tier of one modifier asks on a base or a kind of item, also the tiers no saved listing has and those only the Genesis Tree gives. `alone`: listings without another "
+         "good line; `beside`: with one; each with how many and the second cheapest ask.",
+         _schema(["base", "line"], base={"type": "string", "description": "The base's name or id, or a kind: rings, amulets, belts."}, line={"type": "string", "description": "Part of the modifier's text, such as increased Cast Speed."}, days=DAYS),
+         get_tier_values, ({"base": "Gold Ring", "line": "increased Cast Speed", "days": 60},)),
     Tool("get_base_values", "Which bases with these modifiers ask the most. " + COLUMNS, _schema(["lines"], lines=LINES, days=DAYS), get_base_values, ({"lines": ["to Spirit:40"], "days": 60},)),
 ]

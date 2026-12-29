@@ -11,7 +11,7 @@
 | `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none, and it says which. Without saved listings it guesses; about 20 of the kind start it |
 | `python tools/listings.py find "<base>" --stat dps:600`, `value`, `trends` | Saved listings, and an estimate from them, also browsed ones (`browsed.py show`) | True matches only. `backtest`: how far off |
 | `python tools/asking_prices.py "<base>" --mod "<words>:<least>"`, `--craft <id>` | What listings of a base with these modifiers ask | Asks. Go by the second cheapest: the middle is too low |
-| `python tools/market_report.py mods\|combos\|bases` | What modifiers, sets of them and bases are worth | `times` needs 3 listings with and without in one search |
+| `python tools/market_report.py mods\|tiers\|combos\|bases` | What modifiers, their tiers, sets of them and bases are worth | `times` needs 3 listings with and without in one search |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search, a visit in the owner's Chrome each | Off unless its owner turned visits on (`governance/trade-access.md`) |
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in; `"desecrated: ..."` matches only that kind | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
@@ -38,7 +38,7 @@
   estimate with a range, and what each factor rests on.
 - **A cheap item can be worth buying for one line** (owner, 2026-12-25): crafters buy a ring, amulet or belt with a near-perfect roll of the
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
-  is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search.
+  is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search; `market_report.py tiers "<ring>" "<line>"` shows what such lines ask.
 - **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Decide, and say why.
 - **MIRROR TIER** (weapons only): people pay a mirror for a copy, so it is worth more than one. "NO PRICE, ONLY A MINIMUM": rings and boots asked 5 times it.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a

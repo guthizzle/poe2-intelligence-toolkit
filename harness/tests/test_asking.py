@@ -24,7 +24,8 @@ class Asking(Market):
         small_game.listings(self.folder, *(listing(NEW, f"a{n}", f"{n + 1} divine", "Oak Stick", f"{LIFE} | {SPEED}") for n in range(3)))
         craft.save([small_game.craft_run("stick--magic", NEW, [("15% increased Attack Speed", "#% increased attack speed, 12 or more")])])
         for tool, args, key in (("get_asking_prices", {"base": "Oak Stick", "lines": ["Speed1"]}, "asks"), ("get_craft_asking_prices", {"craft": "stick--magic"}, "items"),
-                                ("get_modifier_values", {"base": "Oak Stick"}, "rows"), ("get_base_values", {"lines": ["Speed1"]}, "rows")):
+                                ("get_modifier_values", {"base": "Oak Stick"}, "rows"), ("get_base_values", {"lines": ["Speed1"]}, "rows"),
+                                ("get_tier_values", {"base": "Oak Stick", "line": "Attack Speed"}, "rows")):
             got = self.ask(tool, **args)
             self.assertEqual((got["status"], got["sources"][0]["at"], got["trust"]["confidence"]), ("ok", NEW, "observed"), got)
             self.assertTrue(got["data"][key])

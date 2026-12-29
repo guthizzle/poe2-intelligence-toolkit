@@ -8,6 +8,7 @@ import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import small_game  # noqa: E402
@@ -102,6 +103,15 @@ class Reports(Market):
         self.assertEqual((stick["base"], stick["listings"], stick["sold"]), ("Oak Stick", 3, 1))
         self.assertAlmostEqual(stick["times"], 5)
         self.assertEqual(market_report.base_values(["increased Attack Speed:99"]), [])
+
+    def test_every_tier_is_shown_also_one_without_a_listing(self):
+        with mock.patch.object(market_report, "_good", lambda pool, text: "Attack Speed" in text):
+            best, low = market_report.tier_values("Oak Stick", "maximum life")
+            speed, = market_report.tier_values("sticks", "Attack Speed")
+        self.assertEqual((best["id"], best["tier"], best["listings"], best["alone"]["second"], best["newest"]), ("Life1", 1, 0, None, None))
+        self.assertEqual((low["id"], low["tier"], low["listings"], low["newest"]), ("Life2", 2, 6, NEW))
+        self.assertEqual((low["alone"], low["beside"]), ({"listings": 3, "second": 2}, {"listings": 3, "second": 10}))   # beside a good attack speed it asks more
+        self.assertEqual((speed["alone"]["listings"], speed["beside"]["listings"], speed["sold"], speed["sold_middle"]), (3, 0, 1, 6))
 
 
 if __name__ == "__main__":
