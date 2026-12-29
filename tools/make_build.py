@@ -42,7 +42,7 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
   custom     {"<why>": "<modifier line>"} for what PoB doesn't count
 
 "in_game": {"stages": {"1": "Acts 1-2 (lvl 25)", "96": "Endgame (lvl 96)"}, "gear_only": {"73": "Early maps (lvl 74)"},
-            "description": "...", "keep": "<older .build>"}
+            "description": "...", "keep": "<older .build>", "ascended": 20}
              writes the one .build file for the game's planner beside the PoB file. The words mean what they do in ingame_build.py.
 
 It joins passives, it doesn't choose them: tools/tree_weights.py does.
@@ -713,7 +713,7 @@ def in_game(plan: dict, dev: Path, folder: Path) -> tuple[Path, list[str]]:
     import ingame_build  # it needs this file's loader
 
     x = plan["in_game"]
-    if odd := set(x) - {"stages", "gear_only", "description", "add", "keep", "name"}:
+    if odd := set(x) - {"stages", "gear_only", "description", "add", "keep", "name", "ascended"}:
         raise BadPlan(f"in_game has no {', '.join(sorted(odd))}")
     if not x.get("stages"):
         raise BadPlan("in_game needs its stages: {\"1\": \"<loadout>\"}")
@@ -725,7 +725,8 @@ def in_game(plan: dict, dev: Path, folder: Path) -> tuple[Path, list[str]]:
         raise BadPlan(f"a build has one planner file. Move these out first: {', '.join(others) or out.name}")
     stages = [(int(level), title, part == "gear_only") for part in ("stages", "gear_only") for level, title in x.get(part, {}).items()]
     try:
-        build, told = ingame_build.make(dev, stages, name, json.loads(kept.read_text(encoding="utf-8")) if kept else None, x.get("description"), x.get("add"))
+        build, told = ingame_build.make(dev, stages, name, json.loads(kept.read_text(encoding="utf-8")) if kept else None, x.get("description"), x.get("add"),
+                                        ascended=x.get("ascended", ingame_build.TOP))
     except (ingame_build.BadPlan, PobError) as e:
         raise BadPlan(f"in_game: {e}") from None
     out.write_text(json.dumps(build, indent=1, ensure_ascii=False), encoding="utf-8")

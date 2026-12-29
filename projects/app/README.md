@@ -13,6 +13,7 @@ menu without a change to its code.
 |---|---|
 | `page/index.html`, `app.js` | The shell: menu, addresses, search (Ctrl+K), pins, the start page, the guides. A private Claude artifact with the capabilities `files` (the project that holds the private folder), `db` (owner only), `ui`, `downloads` and `desktop` |
 | `page/first.js` | What is painted before anything else: the picked colours, the menu, and the asked page as grey shapes (`Bones`). See "While a page loads" |
+| `page/saved.js` | What the Firefox add-on saved on the owner's PC, brought in by the refresh button. See "What Firefox saved" |
 | `page/hanken.woff2` | The app's font, Hanken Grotesk (OFL, `licenses/`), so that no other site is asked for it |
 | `gather.py` | Collects the files to publish, the passive tree's art too (`tree/`, from `python tools/tree_art.py`, `atlas/`, from `python tools/atlas_trees.py`, and `campaign/`, from `python tools/campaign_kit.py art`); `--without` leaves a view out and shows its stand-in |
 | `page/tests.js`, `tests.css` | The Questions tab, `Views.tests`: what only the owner can answer, one question at a time, tests to record, and what came of both. It reads `tests/questions.json` and `tests/tests.json` in the private folder, written only by `python tools/owner_questions.py` and `python tools/owner_tests.py` |
@@ -64,9 +65,21 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
   read again while the mark is the same. Ticks, batches and listings are never taken from a copy: they come from the store.
 - **Measuring.** `status/speed-now` (`speed-now-phone` on a narrow screen) in the store holds the last visit: `opens` (per section: when it was asked, ms until nothing was waiting, ms until nothing changed any more) and `reads`.
 
+## What Firefox saved
+
+The files of the project get the add-on's listings and sales only when an agent collects them, every three hours. The refresh button at the top fills that gap: in the installed app
+it reads the rows on the PC itself (`page/saved.js`), finds the folder through the entry that `browsed.py setup` made for Firefox, and lays what is missing over the files it shows.
+
+- **It only reads.** It writes nothing on the PC, starts no program of the toolkit and opens no trade page, so it never touches the trade limits or the regular check.
+- **Once a minute at most.** A row is on disk the moment it was looked at and reading takes about a second; the minute saves needless reads and writes to the store. The project's files are read on every press.
+- **Sales** show in Listings, on the start page and in Money, and are kept in `status/fresh`, so a phone has them too. An item sold after the last check leaves "on sale".
+- **Listings** show in the Database section under "Listings seen", on that PC only. Agents price from the shared rows, as before.
+- **Nothing twice.** `over()` leaves out what a file has by now, so each addition goes by itself after the next check. Chaos and exalted count at today's rate until then. No seller, buyer or item id is kept in the store.
+- Beside the button: when it was last read, and until the minute is over, when it can be read again.
+
 ## Store
 
-`prefs/app` holds the pins, `pages/<id>` what a page in a frame remembers, `status/app` the last file that couldn't be read. `tests/q-<id>` holds the owner's answer to a question
+`prefs/app` holds the pins, `pages/<id>` what a page in a frame remembers, `status/app` the last file that couldn't be read, `status/fresh` the sales the refresh button brought in. `tests/q-<id>` holds the owner's answer to a question
 (`pick`: an answer's label, `figure`, `unknown` or empty, and their own words in `note`). The page can't tell an agent: save the collection with db_list and run
 `owner_questions.py answers <file>`. `tests/<id>` holds what the owner marked on a test: `runs` done, and `state` (`recorded`, or `skip` when it isn't worth their time). `prefs/money` belongs to the [money report](../money-report/README.md). `prefs/gear` belongs to the [gear page](../gear-page/README.md). `prefs/campaign` belongs to the [campaign stash](../campaign-stash/README.md). `prefs/womb` belongs to the [wombgift planner](../wombgift-planner/README.md) and `prefs/atlas` to the [atlas trees](../atlas-trees/README.md). `mine`, `items`, `walks` and `status` belong to the
 [craft planner](../craft-planner/README.md).
