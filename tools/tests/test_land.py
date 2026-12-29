@@ -62,6 +62,21 @@ class Library(unittest.TestCase):
     def read(self, name, root=None):
         return ((root or self.root) / "research" / name).read_text(encoding="utf-8")
 
+    def test_what_names_a_page_is_listed_and_nothing_changes(self):
+        """T-land-remove-landed-pages-and-list-what-still-cites, the listing half."""
+        land.add(self.set_of("leech"), [], self.root)
+        self.git("add", ".")
+        private = self.top / "private"
+        (private / "ledgers").mkdir(parents=True)
+        (private / "ledgers" / "combos.a-1.jsonl").write_text('{"evidence": ["mechanics/leech-page", "R-00021"]}\n', encoding="utf-8")
+        before = self.git("status", "--porcelain")
+        got = land.cites(["R-0002", "mechanics/leech-page"], self.root, private)
+        self.assertEqual(got["R-0002"]["page"][:13], "research/raw/")
+        self.assertEqual((set(got["R-0002"]["git"]), got["R-0002"]["private"]), ({"research/raw/INDEX.md", "research/sorted/INDEX.md", "research/sorted/mechanics_leech.md"}, {}))
+        self.assertEqual(got["mechanics/leech-page"]["private"], {"ledgers/combos.a-1.jsonl": [1]})
+        self.assertIn("mechanics_leech.md:", "\n".join(land.told_cites(got)))
+        self.assertEqual(self.git("status", "--porcelain"), before)
+
     def test_drafts_that_cite_each_other_land_together(self):
         said = land.add(self.set_of("leech"), [], self.root)
         self.assertEqual([x.split()[0] for x in said], ["R-0002", "S-0001", "mechanics/leech-page"])

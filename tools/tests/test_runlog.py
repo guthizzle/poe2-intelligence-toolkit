@@ -49,10 +49,12 @@ class Case(unittest.TestCase):
         for patch in (mock.patch.object(runlog, "LOCAL", self.dir / "logs"), mock.patch.object(runlog, "CURRENT", self.dir / "job.json"),
                       mock.patch.object(task, "CURRENT", self.dir / "job.json"),
                       mock.patch.object(sys, "argv", [str(self.dir / "mine.py")]),
+                      mock.patch.object(runlog, "main_file", lambda: self.dir / "mine.py"),
                       mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir / "private"), "POE2_LOG": "1", "POE2_VERSION_CHECK": "0",
                                                    "POE2_UPDATED": "1"})):
             patch.start()
             self.addCleanup(patch.stop)
+        os.environ.pop("POE2_RUN", None)   # tests/run.py is a command itself; mock.patch.dict puts it back
 
     def job(self, job_id: str = "20260101-000000-0001") -> str:
         runlog.CURRENT.write_text(json.dumps({"id": job_id}), encoding="utf-8")
@@ -68,6 +70,15 @@ class Case(unittest.TestCase):
 
 
 class Log(Case):
+    def test_test_runs_and_toolkit_commands_are_no_own_scripts(self):
+        """T-task-counts-the-test-runs-of-a-tool-being-changed: the finish asked for an own-method after a run of the tests."""
+        own, tool = str(self.dir / "mine.py"), str(toolkit.ROOT / "tools" / "tree_weights.py")
+        for argv, main, parent, ours in ((own, own, "", False), ("-c", None, "", False), (tool, tool, "", True), ("tree_weights.py", str(Path(unittest.__file__).with_name("__main__.py")), "", True),
+                                         (own, str(toolkit.ROOT / "tools/tests/test_pob.py"), "", True), ("tree_weights.py", None, "", True), ("-c", None, "7-1", True)):
+            with self.subTest(argv=argv, main=main, parent=parent), mock.patch.object(sys, "argv", [argv]), mock.patch.dict(os.environ, {"POE2_RUN": parent}), \
+                    mock.patch.object(runlog, "main_file", lambda: Path(main) if main else None):
+                self.assertEqual(runlog.script()[1], ours)
+
     def test_an_own_scripts_measurements_are_kept_without_being_asked(self):
         job = self.job()
         self.measure([3, 7, 5])

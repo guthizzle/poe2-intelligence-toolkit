@@ -32,7 +32,10 @@ class Skill:
     first: int = 0                   # uses on an enemy without your poison that only poison it
     extra: float = 0.0               # chance of one more area on another enemy at least `extra_gap` away
     extra_gap: float = 2.0
-    splash: float = 0.0              # around each target of a Strike, metres
+    line: float = 0.0                # metres of a line in front of you, instead of an area around the target
+    half: float = 0.0                # half its width
+    walking: bool = False            # used on the way, centred on you
+    splash: float = 0.0              # around each target of a Strike or a line, metres
     grows: float = 0.0               # more area for each kill, share
     grows_most: float = 0.0
 
@@ -51,13 +54,26 @@ class Burst:
 
 
 @dataclass(slots=True)
+class Store:
+    """What fills up from the poison you deal and is let go around you once it is full (Plague Bearer)."""
+    name: str
+    share: float                     # of the poison damage a second
+    most: float
+    hit: float                       # when full
+    radius: float                    # when full
+    seconds: float                   # to let it go
+    poison: float = 0.0              # a second, Necrotic, on everyone it hits; it never fills the store again
+    poison_s: float = 0.0
+
+
+@dataclass(slots=True)
 class Monster:
     x: float
     y: float
     life: float
     full: float
     pack: int
-    poisons: list = field(default_factory=list)      # [damage a second, end, regular]
+    poisons: list = field(default_factory=list)      # [damage a second, end, regular, fills a store]
     took: float = 0.0                # poison damage taken
     alive: bool = True
 
@@ -78,20 +94,21 @@ def screen(rng: random.Random, *, packs: int, size: int, spread: float, magic: f
     return out
 
 
-def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: float, high: float, seed: int | str, body: float = 0.3, longest: float = 60.0) -> dict:
+def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: float, high: float, seed: int | str, store: Store | None = None, held: float = 0.0, body: float = 0.3, longest: float = 60.0) -> dict:
     """Clears these monsters from the left edge. {"seconds" until all are dead, "busy" until nothing needs another use, "uses", "first": share dead or dying
-    after the first use that hits, "by": kills by hit, poison, and each burst}."""
+    after the first use that hits, "let_go": how often the store was, "held": what is in it at the end, "by": kills by hit, poison, and each burst}."""
     rng = random.Random(seed)
     x, y, t, ready, uses, kills, struck = 0.0, high / 2, 0.0, 0.0, 0, 0, False
     busy = first = None
+    let_go = 0
     by: dict[str, int] = {}
     left = len(monsters)
 
     def near(cx, cy, r):
         return [m for m in monsters if m.alive and math.hypot(m.x - cx, m.y - cy) <= r + body]
 
-    def poison(m, dps, end, regular):
-        m.poisons.append([dps, end, regular])
+    def poison(m, dps, end, regular, fills=True):
+        m.poisons.append([dps, end, regular, fills])
 
     def die(m, how):
         nonlocal left, kills
@@ -124,10 +141,15 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
             if m.life <= 0:
                 die(m, how)
 
+    def ahead(cx, cy):
+        far = math.hypot(cx - x, cy - y) or 1.0
+        dx, dy = (cx - x) / far, (cy - y) / far
+        return [m for m in monsters if m.alive and -body <= (m.x - x) * dx + (m.y - y) * dy <= skill.line + body and abs((m.x - x) * dy - (m.y - y) * dx) <= skill.half + body]
+
     def strike(cx, cy):
         grown = skill.radius * math.sqrt(1 + min(skill.grows_most, skill.grows * kills))
-        found = near(cx, cy, grown) if skill.radius else sorted(near(cx, cy, skill.reach), key=lambda o: math.hypot(o.x - cx, o.y - cy))[:skill.targets]
-        if skill.splash and found and not skill.radius:
+        found = ahead(cx, cy) if skill.line else near(cx, cy, grown) if skill.radius else sorted(near(cx, cy, skill.reach), key=lambda o: math.hypot(o.x - cx, o.y - cy))[:skill.targets]
+        if skill.splash and found and (skill.line or not skill.radius):
             found = [*found, *(o for o in {id(o): o for m in found for o in near(m.x, m.y, skill.splash)}.values() if o not in found)]
         for m in found:
             for _ in range(int(skill.hits) + (rng.random() < skill.hits % 1)):
@@ -135,6 +157,13 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                 if rng.random() < (skill.poison_crit_chance if crit else skill.poison_chance):
                     poison(m, skill.poison_crit if crit else skill.poison, t + skill.poison_s, not skill.necrotic)
                 hurt(m, (skill.crit_hit if crit else skill.hit) * rng.uniform(skill.lo, skill.hi), "hit")
+
+    def walk(to, stop=0.0):
+        nonlocal x, y
+        far = math.hypot(to.x - x, to.y - y)
+        if far > stop:
+            step = min(speed * TICK, far - stop)
+            x, y = x + (to.x - x) * step / far, y + (to.y - y) * step / far
 
     met: dict[int, int] = {}          # uses spent on poisoning this one first
     while left and t < longest:
@@ -148,11 +177,22 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                 busy = None
                 aim = min(open_, key=lambda m: math.hypot(m.x - x, m.y - y))
                 far = math.hypot(aim.x - x, aim.y - y)
-                if far > skill.reach + body:
-                    step = min(speed * TICK, far - skill.reach)
-                    x, y = x + (aim.x - x) * step / far, y + (aim.y - y) * step / far
+                if store and held >= store.most and far <= store.radius + body:
+                    held, let_go, uses, ready, struck = 0.0, let_go + 1, uses + 1, t + store.seconds, True
+                    for m in near(x, y, store.radius):
+                        poison(m, store.poison, t + store.poison_s, False, False)
+                        hurt(m, store.hit, store.name)
+                elif skill.walking:
+                    if near(x, y, skill.radius):
+                        uses, ready, struck = uses + 1, t + skill.seconds, True
+                        strike(x, y)
+                    walk(aim)
+                elif far > skill.reach + body:
+                    walk(aim, skill.reach)
                 else:
-                    if catches := skill.radius or skill.splash:      # aim where the most are caught
+                    if skill.line:
+                        aim = max((m for m in open_ if math.hypot(m.x - x, m.y - y) <= skill.reach + body), key=lambda m: len(ahead(m.x, m.y)))
+                    elif catches := skill.radius or skill.splash:      # aim where the most are caught
                         aim = max((m for m in open_ if math.hypot(m.x - x, m.y - y) <= skill.reach + body), key=lambda m: sum(math.hypot(m.x - o.x, m.y - o.y) <= catches + body for o in open_))
                     uses += 1
                     ready = t + skill.seconds
@@ -168,25 +208,30 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                             if others:
                                 o = rng.choice(others)
                                 strike(o.x, o.y)
+        elif skill.walking and (coming := [m for m in monsters if m.alive and not doomed(m, t, skill.poison_most)]):
+            walk(min(coming, key=lambda m: math.hypot(m.x - x, m.y - y)))
         t += TICK
         for m in monsters:
             if not m.alive or not m.poisons:
                 continue
             m.poisons = sorted((p for p in m.poisons if p[1] > t), reverse=True)
-            damage = TICK * sum(p[0] for p in (m.poisons[:skill.poison_most] if skill.poison_most else m.poisons))
+            work = m.poisons[:skill.poison_most] if skill.poison_most else m.poisons
+            damage = TICK * sum(p[0] for p in work)
+            if store:
+                held = min(store.most, held + store.share * TICK * sum(p[0] for p in work if p[3]))
             m.took += damage
             hurt(m, damage, "poison")
-    return {"seconds": t, "busy": busy if busy is not None else t, "uses": uses, "first": first if first is not None else 1.0, "by": by, "left": left}
+    return {"seconds": t, "busy": busy if busy is not None else t, "uses": uses, "let_go": let_go, "first": first if first is not None else 1.0, "by": by, "left": left, "held": held}
 
 
-def clears(skill: Skill, bursts: list[Burst], *, n: int, seed: int, speed: float, **field_) -> dict:
+def clears(skill: Skill, bursts: list[Burst], *, n: int, seed: int, speed: float, store: Store | None = None, **field_) -> dict:
     """The average of n screens."""
     wide, high = field_["wide"], field_["high"]
     runs = []
     for k in range(n):
-        runs.append(clear(skill, bursts, screen(random.Random(f"{seed}.{k}"), **{**field_, "wide": wide, "high": high}), speed=speed, high=high, seed=f"{seed}.{k}"))
+        runs.append(clear(skill, bursts, screen(random.Random(f"{seed}.{k}"), **{**field_, "wide": wide, "high": high}), speed=speed, high=high, seed=f"{seed}.{k}", store=store, held=runs[-1]["held"] if runs else 0.0))
     mean = lambda key: sum(r[key] for r in runs) / n  # noqa: E731
     dead = sum(sum(r["by"].values()) for r in runs) or 1
     names = {k for r in runs for k in r["by"]}
-    return {**{k: mean(k) for k in ("seconds", "busy", "uses", "first", "left")}, "by": dict(sorted(((k, sum(r["by"].get(k, 0) for r in runs) / dead) for k in names), key=lambda x: -x[1])),
+    return {**{k: mean(k) for k in ("seconds", "busy", "uses", "let_go", "first", "left")}, "by": dict(sorted(((k, sum(r["by"].get(k, 0) for r in runs) / dead) for k in names), key=lambda x: -x[1])),
             "packs_ps": (field_["packs"] - mean("left") / field_["size"]) / mean("busy") if mean("busy") else 0.0}

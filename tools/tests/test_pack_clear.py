@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pack_clear as pc  # noqa: E402
-from pack_play import Burst, Monster, Skill, clear, clears, doomed  # noqa: E402
+from pack_play import Burst, Monster, Skill, Store, clear, clears, doomed  # noqa: E402
 
 HIT = {"seconds": 1.0, "hit": 100.0, "crit_hit": 100.0, "crit": 0.0}
 
@@ -15,8 +15,8 @@ def row(n, gap=1.0, life=100.0):
     return [Monster(1 + i * gap, 7.0, life, life, 0) for i in range(n)]
 
 
-def go(skill, bursts=(), monsters=None, seed=1):
-    return clear(skill, list(bursts), monsters or row(5), speed=5.0, high=14.0, seed=seed)
+def go(skill, bursts=(), monsters=None, seed=1, store=None):
+    return clear(skill, list(bursts), monsters or row(5), speed=5.0, high=14.0, seed=seed, store=store)
 
 
 class Play(unittest.TestCase):
@@ -58,6 +58,26 @@ class Play(unittest.TestCase):
         near = lambda: row(5, 0.8)  # noqa: E731
         self.assertLess(go(Skill(**serpent, splash=1.5), (), near())["uses"], go(Skill(**serpent), (), near())["uses"])
 
+    def test_a_store_fills_from_poison_and_is_let_go_when_full(self):
+        slow = {**HIT, "hit": 1.0, "poison": 10.0, "poison_chance": 1.0, "poison_s": 60.0, "seconds": 2.0}
+        full = lambda most: Store("Plague Bearer", 0.5, most, 1000.0, 9.0, 0.5)  # noqa: E731
+        without, with_it, never = go(Skill(**slow)), go(Skill(**slow), store=full(15.0)), go(Skill(**slow), store=full(1e9))
+        self.assertGreater(with_it["let_go"], 0)
+        self.assertLess(with_it["busy"], without["busy"])
+        self.assertEqual({**never, "held": 0.0}, without)
+
+    def test_a_line_hits_all_in_front_of_you_and_nobody_beside_it(self):
+        line = Skill(**HIT, line=9.0, half=0.5, reach=6.0)
+        self.assertEqual(go(line)["uses"], 1)
+        self.assertEqual(go(line, (), [Monster(2, 7, 100, 100, 0), Monster(2, 10, 100, 100, 0)])["uses"], 2)
+        self.assertEqual(go(Skill(**HIT, line=9.0, half=0.5, reach=6.0, splash=3.0), (), [Monster(2, 7, 100, 100, 0), Monster(2, 10, 100, 100, 0)])["uses"], 1)
+
+    def test_a_skill_around_you_hits_while_you_walk(self):
+        spin = go(Skill(**{**HIT, "seconds": 0.2}, radius=1.0, walking=True), (), row(5, 2.0))
+        still = go(Skill(**{**HIT, "seconds": 0.2}, radius=1.0, reach=1.0), (), row(5, 2.0))
+        self.assertEqual(spin["left"], 0)
+        self.assertLessEqual(spin["seconds"], still["seconds"])
+
     def test_a_limit_of_poisons_holds(self):
         m = Monster(0, 0, 100, 100, 0, [[10, 9, True], [10, 9, True]])
         self.assertTrue(doomed(m, 0, 0))
@@ -77,6 +97,10 @@ class Words(unittest.TestCase):
         self.assertEqual([r["name"] for r in pc.bursts_of(lines, ["bursting plague"], ["Herald of Plague", "Kulemak explosion"])], ["Bursting Plague"])
         with self.assertRaises(ValueError):
             pc.bursts_of([], ["Nothing"])
+
+    def test_uses_on_one_monster(self):
+        s = Skill(**{**HIT, "crit": 0.5, "crit_hit": 300.0}, hits=2.0)      # 400 a use on average
+        self.assertEqual(pc.on_one(s, {"life": 400.0, "magic_life": 2.5}), {"normal": 1, "magic": 3})
 
     def test_the_screen_follows_the_level(self):
         self.assertEqual(pc.field_of(100)["area_level"], 80)

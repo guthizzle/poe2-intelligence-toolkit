@@ -132,6 +132,29 @@ class Loadouts(unittest.TestCase):
         self.assertEqual((r["context"]["level"], r["level_from"]), (25, "kept"))
         self.assertIn("stays at level 25", said.getvalue())
 
+    def two_skills(self):
+        """The made-up build with a second skill that isn't the main one, and Spark ticked for Full DPS."""
+        text = BUILD.read_text(encoding="utf-8")
+        nova = re.sub(r'<Skill .*?</Skill>', lambda m: m[0] + m[0].replace("Spark", "Ice Nova").replace('includeInFullDPS="true"', 'includeInFullDPS="nil"'), text, flags=re.S)
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "two.xml"
+            file.write_text(nova, encoding="utf-8")
+            self.pob.load(file)
+
+    def test_a_shown_skill_is_put_back_with_the_next_loadout(self):
+        self.two_skills()
+        self.pob.loadout("Endgame (lvl 90)")
+        self.assertEqual(self.pob.show("Ice Nova")["context"]["main_skill"], "Ice Nova")
+        self.assertEqual(self.pob.loadout("Endgame (lvl 90)")["context"]["main_skill"], "Spark")
+
+    def test_the_saved_plan_says_which_skill_a_loadout_is_about(self):
+        self.two_skills()
+        for cycle, ticked, want in (("keep Despair, Ice Nova*3", True, "Ice Nova"), ("Ice Nova, Spark", True, "Spark"), ("Ice Nova", False, "Spark"), ("Nothing", True, "Spark")):
+            with self.subTest(cycle, ticked=ticked), mock.patch("fight_rows.plan_of", return_value={"cycle": cycle}):
+                view = {**self.pob.view(), "sources": [{"name": "Spark"}] if ticked else []}
+                with mock.patch.object(self.pob, "view", return_value=view):
+                    self.assertEqual(self.pob.loadout("Endgame (lvl 90)")["context"]["main_skill"], want)
+
     def test_a_same_gem_swap_changes_nothing(self):
         base = self.pob.loadout("Endgame (lvl 90)")["base"]
         self.assertEqual(self.pob.swap(gems=[SPARK]), base)

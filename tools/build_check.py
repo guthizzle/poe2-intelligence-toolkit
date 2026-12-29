@@ -440,17 +440,21 @@ HANDS = [(re.compile(r"^Two Hand (Sword|Axe|Mace)$"), re.compile(r"."), re.compi
          (re.compile(r"^Staff$"), re.compile(r"^Focus$"), re.compile(r"equip a focus while wielding a staff", re.I)),
          (re.compile(r"^Bow$"), re.compile(r"^Wand$"), re.compile(r"equip a wand while wielding a bow", re.I)),
          (re.compile(r"^Talisman$"), re.compile(r"^Sceptre$"), re.compile(r"equip a non-unique sceptre while wielding a talisman", re.I))]
+# The same keystone standing on a worn item, as on Treefingers (unique/treefingers). It is no passive of the tree, so its id is 0.
+GEAR_KEYSTONE = {"id": 0, "name": "Giant's Blood", "stats": []}
 
 
 def hands(view: dict) -> list[tuple[str, dict | None]]:
-    """What a loadout holds that needs a passive to be held, and the passive it has for it (None when it has none)."""
+    """What a loadout holds that needs a passive to be held, and what it has for it: the passive, or the keystone on a worn item (None when it has none)."""
     worn, out = {i["slot"]: i for i in view["items"]}, []
+    on_gear = any(COLOUR.sub("", line).strip() == GEAR_KEYSTONE["name"] for i in view["items"] for line in i.get("lines") or [])
     for end in ("", " Swap"):
         main, other = worn.get("Weapon 1" + end), worn.get("Weapon 2" + end)
         if main and other:
             for one, two, words in HANDS:
                 if one.search(main["type"]) and two.search(other["type"]):
-                    out.append((f"{main['name']} with {other['name']}", next((n for n in view["nodes"] if any(words.search(s) for s in n["stats"] or [])), None)))
+                    has = next((n for n in view["nodes"] if any(words.search(s) for s in n["stats"] or [])), None)
+                    out.append((f"{main['name']} with {other['name']}", has or (GEAR_KEYSTONE if one is HANDS[0][0] and on_gear else None)))
     return out
 
 

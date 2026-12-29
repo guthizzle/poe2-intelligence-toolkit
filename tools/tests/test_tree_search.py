@@ -7,6 +7,7 @@ import contextlib
 import io
 import math
 import random
+import re
 import sys
 import tempfile
 import time
@@ -444,6 +445,21 @@ class OnPob(unittest.TestCase):
             self.assertNotIn(marked, self.search().mirages)
             self.assertIn("clearing", self.search(aims=aims.Aims(goal="ehp * (1 + area)")).mirages[marked])
 
+    def test_passives_the_build_cannot_use_or_that_drain_life_are_named(self):
+        """T-tree-weights-leave-out-passives-the-build-can-t-us, passives-that-only-count-sometimes-ag and leaving-out-passives-that-drain-life."""
+        s = self.search()
+        plain = {"items": [], "groups": [], "nodes": []}
+        gains = {**plain, "nodes": [{"name": "Made up", "stats": ["Gain a Frenzy Charge on Kill"]}]}
+        frenetic, duration, noble, fresh, drain, maker = 40270, 19027, 2745, 42959, 52191, 59387
+        ids = [frenetic, duration, noble, fresh, drain, maker]
+        got = ts.out_of_reach(s.nodes, ids, plain)
+        self.assertIn("Frenzy Charges", got[frenetic])
+        self.assertIn("poisoned", got[fresh])
+        self.assertIn("life", got[drain])
+        self.assertEqual({duration, maker} & set(got), {duration})   # one gains Power Charges itself
+        self.assertFalse({frenetic, duration} & set(ts.out_of_reach(s.nodes, ids, gains)))
+        self.assertTrue(set(ts.out_of_reach(s.nodes, s.graph, self.workers.view)) <= set(s.mirages))
+
     def test_a_socket_may_go_only_when_asked_and_without_a_radius(self):
         plain, wide = 1, 2
         with mock.patch.object(ts.Search, "_jewels", return_value={plain: "Ruby", wide: "Time-Lost Ruby\nRadius: Large"}):
@@ -518,6 +534,15 @@ class OnPob(unittest.TestCase):
         self.assertGreater(got["tried"], 0)
         self.assertTrue(got["swaps"])
         self.assertEqual({x["old"] for x in got["swaps"]}, {"Considered Casting"})
+
+    def test_the_goals_the_help_offers_can_be_worked_out(self):
+        """T-tree-weights-an-average-that-counts-crit-resistant, a-search-that-knows-hits-per-projecti, disk-duration-not-counted-as-boss-dam."""
+        m = {"dps": 120.0, "hit_dps": 100.0, "dot_dps": 20.0, "crit": 50.0, "crit_multi": 3.0, "area": 4.0, "duration": 2.0, "life_leech": 500, "life_regen": 200}
+        goals = re.findall(r'--goal "([^"]+)"', tw.__doc__.partition("Where PoB's DPS")[2])
+        self.assertEqual([round(aims.Aims(goal=g).value(m), 2) for g in goals], [80.0, 240.0, 60.0])
+        hold = re.search(r'--hold "(life_leech[^"]+)"', tw.__doc__)[1]
+        self.assertTrue(aims.Aims(hold=[hold]).short(m))
+        self.assertEqual(tw.values(["projectile speed=-0.3"]), {"projectile speed": -0.3})
 
     def test_values_are_read_or_refused(self):
         self.assertEqual(tw.values(["Curse Duration=0.2"]), {"Curse Duration": 0.2})
@@ -650,6 +675,16 @@ class Stages(unittest.TestCase):
             quietly(["stages", str(build), "--minutes", "0.02", "--reach", "3", "--keep", f"tree: {EARLY}", "--write", str(frozen)])
             self.assertEqual(spec(frozen, EARLY), spec(build, EARLY))
             self.assertLess(spec(frozen, EARLY), spec(frozen, LATE))
+            # What the early stage has already bought stays, in it and after it, beside a bigger budget and a goal of its own.
+            own = Path(d) / "own.xml"
+            said = quietly(["stages", str(build), "--minutes", "0.02", "--reach", "3", "--at", EARLY, "--keep tree --points 10 --goal ehp --hold 'dps >= 1'", "--write", str(own)])
+            self.assertLessEqual(spec(build, EARLY), spec(own, EARLY))
+            self.assertLessEqual(spec(own, EARLY), spec(own, LATE))
+            self.assertRegex(said, rf"{re.escape(EARLY)}: \d+ of 10 points")
+            self.assertRegex(said, rf"{re.escape(EARLY)}: [^\n]*ehp")
+            self.assertNotRegex(said, rf"{re.escape(LATE)}: [^\n]*ehp")
+            with self.assertRaises(SystemExit):
+                quietly(["stages", str(build), "--at", "No such stage", "--points 3", "--write", str(own)])
             # A passive kept only until the later stage: the early one may have it, the later one doesn't.
             only = max(spec(build, EARLY), key=lambda i: sum(1 for j in tp.main_graph(tp.load_tree(), spec(build, EARLY))[i] if j in spec(build, EARLY)) * -1)
             kept = Path(d) / "kept.xml"

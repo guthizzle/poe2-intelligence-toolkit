@@ -3,6 +3,7 @@
 
   python tools/fights.py play <build.xml> --loadout "<name>"                      average damage against giga-juice, the hardest boss
   python tools/fights.py play <build.xml> --loadout "<name>" --seconds 30         ... over 30 s, whatever the boss's life
+  python tools/fights.py play <build.xml> --loadout "<name>" --monster "Zicoatl"  ... against that boss as you first meet it, for a campaign stage (--level: another level)
   python tools/fights.py play <build.xml> --loadout "<name>" --cycle "Perforate, Cyclone@4"      what you press, over and over
   python tools/fights.py plan <build.xml> --loadout "<name>" --cycle "Engage*2, Spiral Volley" --why "..."    save how it is played, for every tool
   python tools/fights.py plan <build.xml>                                         show what is saved
@@ -405,14 +406,34 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
     return {"how": how, "cases": out, "assumed": [*said, *assumed], "left_out": left, "fights": n, "seed": seed}
 
 
-def against(pob, info: dict, plan: dict | None = None, preset: str = "giga-juice", seconds: float = 0.0, n: int | None = None, seed: int | None = None) -> dict:
-    """Simulate the loadout PoB is on, against a boss preset of juice_boss.py or for so many seconds. What agents get."""
+def named_boss(pob, base: dict, monster: str, level: int = 0) -> dict:
+    """A boss of the game by its name, without map modifiers: {"name", "level", "life", "takes": its life in the damage PoB shows now}."""
+    import boss_kills
+    import db
+    places = db.game().execute("select min(a.level) from area_boss b join area a on a.id = b.area_id where b.boss = ? collate nocase and a.level > 0", (monster,)).fetchone()
+    level = level or places[0] or 0
+    if not level:
+        raise ValueError(f"no area is known where {monster} is the boss: give the level to fight it at")
+    boss = boss_kills.known(monster, level, 0)
+    if not boss:
+        raise ValueError(f"no monster is called anything like {monster}")
+    dps = pob.with_settings({"enemyLevel": level, **{f"enemy{e.capitalize()}Resist": v for e, v in boss["resist"].items()}})["dps"]
+    if dps <= 0:
+        raise ValueError("PoB gives this loadout no damage")
+    return {"name": boss["name"], "level": level, "life": boss["life"], "takes": boss["life"] * base["dps"] / dps}
+
+
+def against(pob, info: dict, plan: dict | None = None, preset: str = "giga-juice", seconds: float = 0.0, n: int | None = None, seed: int | None = None, monster: str = "", level: int = 0) -> dict:
+    """Simulate the loadout PoB is on, against a boss preset of juice_boss.py, a boss of the game by name, or for so many seconds. What agents get."""
     import juice_boss
     told, rows = facts(pob, info, plan), pob.parts(every=True)
     told |= {"ramp_share": ramp_share(pob, info["base"]["dps"], told["plan"]), "stages": stages(pob, info["base"], told, rows)}
     told = add_echoes(pob, info, told, rows)
     life, recovery = 0.0, 1.0
-    if not seconds:
+    if monster and not seconds:
+        met = named_boss(pob, info["base"], monster, level)
+        life, preset = met["takes"], f"{met['name']}, level {met['level']}, {met['life']:,.0f} life"
+    elif not seconds:
         boss = juice_boss.build_boss(juice_boss.PRESETS[preset], "expected")
         t = juice_boss.live_ttk(pob, info, boss)
         if not t:
@@ -438,9 +459,12 @@ def quote(pob, info: dict, plan: dict | None = None) -> dict:
     return out
 
 
+def short(x: float) -> str:
+    return f"{x / 1e6:,.2f}M" if x >= 1e6 else f"{x / 1e3:,.0f}k" if x >= 1e5 else f"{x:,.0f}"
+
+
 def beside(q: dict) -> str:
     """`quote` in words, to put behind a number of PoB."""
-    short = lambda x: f"{x / 1e6:,.2f}M" if x >= 1e6 else f"{x / 1e3:,.0f}k"  # noqa: E731
     if not q["leaves_out"]:
         return "Path of Building's number, and nothing we know of is missing from it"
     between = "" if q["high"] - q["low"] <= MOVES * q["likely"] else f", {short(q['low'])} to {short(q['high'])} by what isn't known"
@@ -508,18 +532,17 @@ class Score:
 # ---------------------------------------------------------------- the command
 def report(r: dict) -> str:
     cases, likely = r["cases"], r["cases"]["likely"]
-    big = lambda x: f"{x / 1e6:,.2f}M"  # noqa: E731
     low, high = cases["low"]["dps"], cases["high"]["dps"]
-    out = [f"{r['how']}, against {r['against']}" + (f" ({big(r['boss_life'])} life in PoB's numbers)" if r["boss_life"] else "")]
-    out.append(f"  {big(likely['dps'])} DPS on average" + (f", {big(low)} to {big(high)} by what isn't known" if high - low > MOVES * likely["dps"] else "")
-               + f"; PoB shows {big(r['pob_dps'])}" + (f", which leaves out {'; '.join(r['pob_leaves_out'])}" if r["pob_leaves_out"] else ""))
-    out.append(f"  luck: one fight in ten below {big(likely['low_luck'])}, one in ten above {big(likely['high_luck'])}")
+    out = [f"{r['how']}, against {r['against']}" + (f" ({short(r['boss_life'])} life in PoB's numbers)" if r["boss_life"] else "")]
+    out.append(f"  {short(likely['dps'])} DPS on average" + (f", {short(low)} to {short(high)} by what isn't known" if high - low > MOVES * likely["dps"] else "")
+               + f"; PoB shows {short(r['pob_dps'])}" + (f", which leaves out {'; '.join(r['pob_leaves_out'])}" if r["pob_leaves_out"] else ""))
+    out.append(f"  luck: one fight in ten below {short(likely['low_luck'])}, one in ten above {short(likely['high_luck'])}")
     if r["boss_life"]:
         out.append(f"  kill in {likely['time_s']:.1f} s" if likely["killed"] == 1 else f"  killed in {likely['killed']:.0%} of the fights within the time")
     for name, dps in sorted(likely["dps_by"].items(), key=lambda kv: -kv[1]):
         if dps > 0:
             hits, uses = likely["hits_ps"].get(name), likely["uses_ps"].get(name)
-            out.append(f"  {big(dps):>9}  {name}" + (f", {hits:.2f} hits a second" if hits else "") + (f", set off {uses:.2f} times a second" if uses else "")
+            out.append(f"  {short(dps):>9}  {name}" + (f", {hits:.2f} hits a second" if hits else "") + (f", set off {uses:.2f} times a second" if uses else "")
                        + (f", on the boss {likely['up'][name]:.0%} of the time" if name in likely["up"] else ""))
     out += ["Assumed:"] + [f"  - {a}" for a in dict.fromkeys([*r["assumed"], "every use hits, and you never stop to dodge"])]
     if r["left_out"]:
@@ -545,6 +568,8 @@ def main() -> int:
         x.add_argument("--ramp-seconds", type=float)
         x.add_argument("--counts", help='parts of skills to count that PoB has not picked, or with @ the hits a second of what PoB has no rate for: "Comet: Fire-Infused; Vivid Stampede@2.5"')
     p.add_argument("--preset", default="giga-juice", help="the boss (juice_boss.py list)")
+    p.add_argument("--monster", default="", help="a boss of the game by name instead, without map modifiers")
+    p.add_argument("--level", type=int, default=0, help="the level to fight --monster at, else where you first meet it")
     p.add_argument("--seconds", type=float, default=0.0, help="judge this long a fight instead of a boss's life")
     p.add_argument("--fights", type=int)
     p.add_argument("--seed", type=int)
@@ -576,7 +601,7 @@ def main() -> int:
                 if a.loadout not in pob.loadouts():
                     ap.error(f"no loadout '{a.loadout}'; it has {', '.join(pob.loadouts()) or 'none'}")
                 info = pob.loadout(a.loadout)
-            r = against(pob, info, {**fight_rows.plan_of(a.build, a.loadout), **asked}, a.preset, a.seconds, a.fights, a.seed)
+            r = against(pob, info, {**fight_rows.plan_of(a.build, a.loadout), **asked}, a.preset, a.seconds, a.fights, a.seed, a.monster, a.level)
     except (PobError, ValueError, KeyError, OSError) as e:
         print(f"could not simulate {a.build.name}: {e}", file=sys.stderr)
         return 1

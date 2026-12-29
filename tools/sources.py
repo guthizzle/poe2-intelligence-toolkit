@@ -37,7 +37,7 @@ def _pages() -> dict[str, dict[str, str]]:
 
 @lru_cache(None)
 def _rows() -> dict[str, tuple[str, dict]]:
-    return {str(r["id"]): (name, r) for name in ledger.LEDGERS for r in ledger.rows(name) if r.get("id")}
+    return {str(r["id"]): (name, r) for name in ledger.LEDGERS for r in ledger.rows(name, old=True) if r.get("id")}
 
 
 def standing(ref: str) -> str | None:

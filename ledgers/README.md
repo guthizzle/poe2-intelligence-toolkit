@@ -39,6 +39,9 @@ Rows up to PD-038673, and PV-0015, PV-0016 and C-0017, say `measured` for
 numbers PoB worked out. They aren't rewritten; `show` and search print
 `known_by: PoB result` for them (tools/known_by.py, governance/testing.md).
 
+A saved row is never edited. When one is wrong or out of date, `python tools/ledger.py correct <id> --json '{"correction": "..."}'`
+saves a copy with those fields changed and `corrects` naming the old row. Every query then shows the new one only.
+
 `python tools/ledger.py fields <ledger>` prints each ledger's own fields and
 allowed values. In the private folder each session adds to a file of its own beside `<name>.jsonl`, and ids are
 18 digits or more, so sessions saving at once lose nothing. Rows are append-only: to correct one, add a new row and say
