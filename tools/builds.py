@@ -115,7 +115,7 @@ def _entry(b: dict, beside: dict[str, list[dict]]) -> dict:
 
 
 def slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return re.sub(r"[^a-z0-9]+", "-", re.sub("['’]", "", name.lower())).strip("-")
 
 
 def of_file(path: str) -> str | None:

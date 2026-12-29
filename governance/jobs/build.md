@@ -8,9 +8,9 @@ Run each as `python tools/<tool> ...`.
 |---|---|---|
 | `builds.py list`, `show <build>` | **Every build made here**: numbers that hold, in-game results. Save `status`, `withdraw`, `tested` | PoB only |
 | `quick_build.py draft "<skill>"`, then `search`, `files` | **Start here for one loadout**: draft, `try_out.py`, search (`--quick` to compare). Repair its list only | Has no ideas: add yours first. No stages |
-| `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one short plan, the `.build` file; a changed copy | Chooses nothing. Not checked |
-| `skill_test.py "<skill>"` | First look before you pitch or drop one. `skill_brief.py`: its facts | A start, no verdict. Quote it with its line |
-| `gear_search.py <build.xml> --loadout "<name>" -o <new.xml>` | All gear from nothing, 2 minutes. `--life 12000`: a goal. Level 90+: one ring and Kalandra's Touch; `--two-rings` for budget, league start | No prices. `--keep` slots whose job PoB doesn't show |
+| `make_build.py plan.json -o <build.xml>` (`--example`, `--from <build.xml> --short`) | All stages from one short plan, the `.build` file; a changed copy | Chooses nothing |
+| `skill_test.py "<skill>"` | First look before you pitch or drop one. `skill_brief.py`: its facts | A start, no verdict |
+| `gear_search.py <build.xml> --loadout "<name>" -o <new.xml>` | All gear from nothing. `--life 12000`: a goal. Level 90+: one ring and Kalandra's Touch; `--two-rings` for budget, league start | No prices. `--keep` slots whose job PoB doesn't show |
 | `gear_tune.py <build.xml> --loadout "<name>" -o <new.xml>` | **Improve worn gear**, supports: your `--goal`, `--hold "speed <= 2"`. Not your own script | Same rolls. No new bases |
 | `map_speed.py <build.xml>` | Travel speed | Blink, Rending Dash |
 | `owned.py list` | **Gear they own: free** | Sync: P-gear-page |
