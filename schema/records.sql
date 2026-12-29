@@ -1064,6 +1064,48 @@ CREATE TABLE "craft_basis" (
   "seen" TEXT
 );
 
+-- The way from nothing to a mirror, played out many times with the saved crafts of that day (tools/money_route.py plan). mirror: its price in divines.
+CREATE TABLE "money_route" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "account" TEXT,
+  "mirror" REAL,
+  "tries" INTEGER,
+  "game_version" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
+-- How many days a route takes: farm: divines a day from farming, share: what sales bring of what was worked out. low, middle, high: 1 in 10, half and 9 in 10 are done.
+CREATE TABLE "money_route_outlook" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "route" TEXT,
+  "farm" REAL,
+  "share" REAL,
+  "low" INTEGER,
+  "middle" INTEGER,
+  "high" INTEGER,
+  "never" REAL,
+  "stage_days" TEXT
+);
+
+-- The crafts a route made most of at each stage (schema/craft.sql, route_stage). made: tries on average, sure: divines one try makes, value: what the route counted for it.
+CREATE TABLE "money_route_pick" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "route" TEXT,
+  "stage" INTEGER,
+  "place" INTEGER,
+  "craft" TEXT,
+  "run_of_craft" TEXT,
+  "made" REAL,
+  "sure" REAL,
+  "value" REAL
+);
+
 -- Real tries at a craft, as the owner reported them or the recorder saw them. Its currency uses are the rows of craft_roll with this id as attempt_id, its sale the row
 -- of own_sale with item_id.
 CREATE TABLE "craft_try" (

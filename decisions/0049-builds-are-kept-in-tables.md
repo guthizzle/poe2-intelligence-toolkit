@@ -1,5 +1,5 @@
 ---
-id: "0048"
+id: "0049"
 title: Builds are kept in tables, and an old number can't be quoted
 summary: Status, numbers, withdrawals and in-game results of every build are rows; notes and lists about builds are archived.
 status: accepted

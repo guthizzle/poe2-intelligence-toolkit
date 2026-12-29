@@ -53,4 +53,5 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0045 | [0045-try-a-route-that-is-not-on-the-list.md](0045-try-a-route-that-is-not-on-the-list.md) | superseded | Each craft job tests one new route, and no route is recommended before a retest on fresh rolls. |
 | 0046 | [0046-clean-layers-everywhere.md](0046-clean-layers-everywhere.md) | accepted | Facts live in database tables, tools hold the logic, and agents get few functions named for one purpose each. |
 | 0047 | [0047-crafts-are-worked-out-from-tables.md](0047-crafts-are-worked-out-from-tables.md) | accepted | A route finder invents crafts from rules, weights and prices; no craft list or note is a source. Replaces 0043 and 0045. |
-| 0048 | [0048-builds-are-kept-in-tables.md](0048-builds-are-kept-in-tables.md) | accepted | Status, numbers, withdrawals and in-game results of every build are rows; notes and lists about builds are archived. |
+| 0048 | [0048-the-way-to-a-mirror-is-played-out.md](0048-the-way-to-a-mirror-is-played-out.md) | working | money_route.py picks saved crafts per amount of money by simulation; the app's file is made from the database. |
+| 0049 | [0049-builds-are-kept-in-tables.md](0049-builds-are-kept-in-tables.md) | accepted | Status, numbers, withdrawals and in-game results of every build are rows; notes and lists about builds are archived. |
