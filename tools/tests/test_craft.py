@@ -234,6 +234,13 @@ class Asks(unittest.TestCase):
         self.assertEqual(route_finder.Finder.value(f, pool, [shown("P1", "P2"), shown("P1", "x"), shown("P1", "P2", "S1"), shown("P1", "P1")]), [6.0, 6.0, 50.0, 50.0])
 
 
+class InHand(unittest.TestCase):
+    def test_an_item_in_hand_sells_for_its_own_price_and_a_bought_one_for_no_more_than_its_ask(self):
+        """It cost nothing, so it once counted as worth nothing, and `next` said to go on with everything."""
+        resold = lambda cost: route_finder.Finder.resold(types.SimpleNamespace(share=0.5), {"cost": cost}, 6.0)  # noqa: E731
+        self.assertEqual([resold(0.0), resold(8.0), resold(20.0)], [6.0, 4.0, 6.0])
+
+
 class LastStep(unittest.TestCase):
     def finder(self, price):
         look = lambda starts: [{"level": int(re.search(r"\d+", s["lines"][0]["text"])[0])} for s in starts]  # noqa: E731

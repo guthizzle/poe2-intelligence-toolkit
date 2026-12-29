@@ -347,6 +347,10 @@ class Finder:
                 found[i] = min(found[i], min(asks) * self.share)
         return [self.aim.sells if self.aim.met(s) else min(v, self.aim.sells) for s, v in zip(shown, found)] if self.aim and self.aim.sells else found
 
+    def resold(self, start: dict, price: float) -> float:
+        """What a start sells for as it is: nobody pays more for it than what one like it is for sale at. An item in hand costs nothing, and its own price stands."""
+        return min(price, start["cost"] * self.share) if start["cost"] else price
+
     def look_around(self, starts: list[dict], places: int, dear: float = 0.0, keep: int = 4) -> list[int]:
         """Explore from these starts, solve, play, correct the prices and odds, and again. Returns the starts that promise most, best first."""
         self.starts, prior = starts, defaultdict(list)
@@ -372,8 +376,8 @@ class Finder:
             for k, v in prior.items():
                 r, few = real.get(k, []), min(len(v), PLAIN)
                 self.sell[k] = (statistics.median(v + r) if k in missed else (statistics.fmean(v) * few + sum(r)) / (few + len(r))) * (1 if self.stated else 1 - DOUBT / math.sqrt(few + len(r)))
-            for k, s in zip(self.keys, starts):   # nobody pays more for an item than what one like it is for sale at
-                self.sell[k] = min(self.sell[k], s["cost"] * self.share)
+            for k, s in zip(self.keys, starts):
+                self.sell[k] = self.resold(s, self.sell[k])
             with metrics.step("solve"):
                 solved = self.engine("solve", sell=self.sell, starts=self.keys, dear=dear)
             worth = solved["worth"]
