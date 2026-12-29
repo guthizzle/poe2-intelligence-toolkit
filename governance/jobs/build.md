@@ -13,7 +13,7 @@ Run each as `python tools/<tool> ...`.
 | `gear_tune.py <build.xml> --loadout "<name>" -o <new.xml>` | **Improve worn gear**, supports: your `--goal`, `--hold "speed <= 2"`. Not your own script | Same rolls. No new bases |
 | `map_speed.py <build.xml>` | Travel speed | Blink, Rending Dash |
 | `owned.py list` | **Gear they own: free** | Sync: P-gear-page |
-| `characters.py list` | **The player's character** | Needs a browser |
+| `characters.py list` | **Their character** | Needs a browser |
 | `upgrades.py <build.xml> --loadout "<name>"` | What to improve next; `--budget 20` | No gems or passives |
 | `try_out.py <build.xml> --loadout "<name>" "gem: A > B" "item: Belt = Headhunter" ...` | Ideas side by side | Whether supports work |
 | `blind_pick.py`; `situations.py` | **Final choice: trees, gear, builds**; standing still | Single swaps |
@@ -28,13 +28,13 @@ Run each as `python tools/<tool> ...`.
 | `mana_fix.py <build.xml> --loadout "<name>"` | Mana fixes from gear, flasks, jewels | Never supports. Toads, charge spenders: `mana_fight.py` |
 | `juice_boss.py ttk --pob <build.xml> --loadout "<name>" --element <type>` | Kill time and survival on a juiced boss | A ceiling |
 | `mana_fight.py`, `charge_budget.py <build.xml>` | Mana over a giga boss fight; charges found and spent | Need `<build file>.fight.json` |
-| `obtainable.py <build.xml>`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: no data, so decide yourself |
+| `obtainable.py <build.xml>`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: decide yourself |
 | `mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends, scales it; what fits | Not their worth |
 | `find.py --node "<passive>"`, `--uniques --new --for "<build>"` | A passive's past results; uniques that fit | Never open `ledgers/pob-deltas.jsonl` itself |
 | `build_check.py <build.xml> [--loadout "<name>"]` | Its faults | A kept fault needs a reason in `<build file>.reasons.json`, naming what gives a line you typed into PoB (`gem/sunder`). Unproven: say CONDITIONAL, as the receipt does |
 | `affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
 | `ingame_build.py` | The in-game file | Shows no jewels |
-| `shopping_list.py`, `build_view.py`; `campaign_kit.py` | Links, page, stash | Kit: no receipt; rest: one, or `--unchecked` |
+| `shopping_list.py`, `build_view.py`; `campaign_kit.py`, `loot_filter.py` | Links, page; stash, filter | Last two: no receipt; rest: one, or `--unchecked` |
 
 `finish` runs the checks. Nothing to finish: `task.py stop "<why>"`.
 
@@ -50,7 +50,7 @@ Run each as `python tools/<tool> ...`.
 - **Every loadout:** fire, cold and lightning resistance capped, always. At least 100% item rarity, ideally 150%. Endgame
   needs chaos resistance too, and mana that lasts a whole fight. Tick "Include in Full DPS" on every damage source the
   build really uses and nothing else, and report Full DPS.
-- **No blocked supports**, and mana is never fixed by dropping a support (owner).
+- **No blocked supports**, and mana is never fixed by dropping a support.
 - **Bossing** is judged against the full-juice map boss, never PoB's boss preset (decision 0012).
 - **Stages:** campaign acts 1-6, early maps, midgame, endgame, super high investment. Levelling trees only add, with at
   most one full respec, and take a mechanic only once the build can use it. Campaign gear is a twink set

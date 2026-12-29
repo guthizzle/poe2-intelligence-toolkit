@@ -13,7 +13,8 @@
 
 One listing is one listing: seen again with the same price and item it adds nothing, except one "still there" a day. A new price or a
 changed item is a new row under the same id, so the price history stays. While Firefox is open this program also times the owner's maps
-from the game's log (tools/map_times.py) and shares them the same way. A sale is the same sale when item and time match. Seller names never get here. How it works, and how to
+from the game's log (tools/map_times.py) and shares them the same way. A sale is the same sale when item and time match.
+Which of the owner's accounts sold it comes from the Firefox profile (tools/accounts.py). Two profiles may be open at once. Seller names never get here. How it works, and how to
 install the add-on: governance/trade-access.md. Stdlib only.
 """
 from __future__ import annotations
@@ -33,6 +34,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import accounts
 import listings
 import map_times
 import paths
@@ -143,13 +145,24 @@ class Sales:
 
     def __init__(self, folder: Path | None = None):
         self.path = (folder or paths.prices()).parent / "sales" / SALES
-        self.known = {(x["item_id"], x["time"]) for x in self.rows()}
+        self.known = self._known()
+
+    def _known(self) -> dict[tuple[str, str], str]:
+        self.size = self.path.stat().st_size if self.path.exists() else 0
+        out: dict[tuple[str, str], str] = {}
+        for x in self.rows():
+            if out.get(key := (x["item_id"], x["time"]), accounts.UNKNOWN) == accounts.UNKNOWN:
+                out[key] = accounts.of(x)
+        return out
 
     def rows(self) -> list[dict]:
         return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()] if self.path.exists() else []
 
-    def add(self, looks: list[dict]) -> dict:
-        new, unreadable = [], 0
+    def add(self, looks: list[dict], account: str = accounts.UNKNOWN) -> dict:
+        """account: whose Firefox profile this is. A sale saved as unknown is written once more when a later look can tell."""
+        if (self.path.stat().st_size if self.path.exists() else 0) != self.size:   # the other profile saved some
+            self.known = self._known()
+        read, new, unreadable = [], [], 0
         for seen in looks:
             try:
                 r = sale(seen)
@@ -157,13 +170,20 @@ class Sales:
                 unreadable += 1
                 print(f"sale not understood: {type(e).__name__}: {e}", file=sys.stderr)
                 continue
-            if (r["item_id"], r["time"]) not in self.known:
-                self.known.add((r["item_id"], r["time"]))
-                new.append(r)
+            read.append(r)
+        for league in dict.fromkeys(r["league"] for r in read):   # a page shows one league
+            page = [r for r in read if r["league"] == league]
+            whose = accounts.of_page(page, self.known, account)
+            for r in page:
+                key = r["item_id"], r["time"]
+                if key not in self.known or self.known[key] == accounts.UNKNOWN != whose:
+                    self.known[key] = whose
+                    new.append({**r, "account": whose})
         if new:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with self.path.open("a", encoding="utf-8", newline="") as fh:
                 fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in sorted(new, key=lambda r: r["time"]))
+            self.size = self.path.stat().st_size
         return {"sales": len(new), "unreadable": unreadable}
 
 
@@ -172,11 +192,15 @@ class Saved:
 
     def __init__(self, folder: Path | None = None, now=lambda: datetime.now(timezone.utc)):
         self.folder, self.now, self.last = folder or paths.prices(), now, {}
+        self.wrote = self._size()
         self.whole = self.folder.parent / "browsed" / "whole"  # never shared: only for filling in what a row turns out to lack
         for path in sorted(self.folder.glob(f"20*/{FILE}")):
             if path.parent.name >= f"{now() - timedelta(days=REMEMBER):%Y-%m-%d}":
                 for r in listings.rows_of(path, listings.COLUMNS):
                     self._note(r)
+
+    def _size(self) -> int:
+        return sum(p.stat().st_size for p in self.folder.glob(f"20*/{FILE}"))
 
     def _note(self, r: dict) -> None:
         old = self.last.get(r["id"])
@@ -201,6 +225,8 @@ class Saved:
 
     def add(self, looks: list[dict]) -> dict:
         """Writes what is new, and says what became of every look."""
+        if self._size() != self.wrote:   # the other profile saved some
+            self.__init__(self.folder, self.now)
         days: dict[str, list[dict]] = {}
         whole: dict[str, list[str]] = {}
         unreadable = 0
@@ -222,6 +248,7 @@ class Saved:
         for day, rows in days.items():
             (self.folder / day).mkdir(parents=True, exist_ok=True)
             listings.append(self.folder / day / FILE, listings.COLUMNS, rows)
+        self.wrote = self._size()
         saved = sum(map(len, days.values()))
         return {"saved": saved, "unreadable": unreadable, "seen": len(looks) - saved - unreadable}
 
@@ -316,13 +343,40 @@ def write(stream, message: dict) -> None:
     stream.flush()
 
 
+@contextlib.contextmanager
+def alone():
+    """One at a time: each open Firefox profile runs this program, and all of them write to the same files."""
+    file = paths.private("browsed", "one-at-a-time.lock")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("a+b") as fh:
+        if sys.platform == "win32":
+            import msvcrt
+            fh.seek(0)
+            while True:   # gives up by itself after ten seconds, but the other one may be pushing
+                with contextlib.suppress(OSError):
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+            try:
+                yield
+            finally:
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            yield
+
+
 def sharing(clone: Path | None, stop: threading.Event) -> None:
     while True:
         try:
-            map_times.read_new()
+            with alone():
+                map_times.read_new()
         except Exception as e:  # noqa: BLE001  the listings go on, whatever the game's log holds
             print(f"{clock(datetime.now(timezone.utc))} maps not read: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
-        if clone and (why := share(clone)):
+        with alone():
+            why = share(clone) if clone else ""
+        if why:
             print(f"{clock(datetime.now(timezone.utc))} not shared yet: {why}", file=sys.stderr, flush=True)
         if stop.wait(PUSH_EVERY):
             return
@@ -340,9 +394,11 @@ def cmd_host(a) -> None:
     threading.Thread(target=sharing, args=(Path(clone) if clone else None, threading.Event()), daemon=True).start()
     while (message := read(sys.stdin.buffer)) is not None:
         try:
-            saved, sales = saved or Saved(), sales or Sales()
-            sold = sales.add([x for x in message["listings"] if "sale" in x])
-            said = saved.add([x for x in message["listings"] if "sale" not in x])
+            with alone():
+                saved, sales = saved or Saved(), sales or Sales()
+                mine = [x for x in message["listings"] if "sale" in x]
+                sold = sales.add(mine, accounts.here() if mine else accounts.UNKNOWN)
+                said = saved.add([x for x in message["listings"] if "sale" not in x])
             write(out, said | {"sales": sold["sales"], "unreadable": said["unreadable"] + sold["unreadable"], "done": [x["key"] for x in message["listings"]]})
         except (OSError, SystemExit) as e:
             saved = sales = None  # read again from the files next time

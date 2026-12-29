@@ -123,6 +123,15 @@ def _asked(row: dict, save: str) -> dict:
     return {f"{what}_{part}": (row.get(what) or {}).get(part) for what in ("price", "cost", "sale") for part in ("amount", "unit")}
 
 
+def _whose(row: dict, save: str) -> dict:
+    return {"account": row.get("account") or "main"}   # as accounts.of
+
+
+def _sale(row: dict, save: str) -> dict:
+    return _whose(row, save) | {"name": row["item"].get("name"), "base": row["item"].get("baseType"), "rarity": (row["item"].get("rarity") or "").lower(),
+                                "price_amount": row["price"]["amount"], "price_unit": row["price"]["currency"]}
+
+
 # part of a setup's list -> its table, and each field of a row there -> its column. campaign_kit.py turns the tables back into the list.
 SETUP_PARTS: dict[str, tuple[str, dict[str, str]]] = {
     "stages": ("setup_act", same("act", level="to_level")),
@@ -182,10 +191,11 @@ KINDS: dict[str, Kind] = {
     "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths", "side_areas",
                                                     "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), changes=True),
     "owned": Kind("owned_item", ("gear/items/*.json",), same("id", "name", "base", "slot", "rarity", "item_class", "item_level", "quality", "corrupted", "mirrored", "count", "state", "source",
-                                                             "why", "list", "worn_by", "ascendancy", "recorded_at", "gone_at", "same_as", text="copied_text"), ("id",), parts=_rolls, changes=True),
+                                                             "why", "list", "worn_by", "ascendancy", "recorded_at", "gone_at", "same_as", text="copied_text"), ("id",), _whose, _rolls, changes=True),
     "my-items": Kind("my_item", ("sales/my-listings/items.jsonl",), same("id", "name", "base", "rarity", "state", "count", "craft", "seen", "marked", "ended", "note", "read_at", cls="item_class",
                                                                          ilvl="item_level", text="copied_text", first="first_at", **{"from": "made_by_craft"}), ("id",),
-                     _asked, lambda row, save: _rolls(row, save, "my_item_roll"), changes=True),
+                     lambda row, save: _asked(row, save) | _whose(row, save), lambda row, save: _rolls(row, save, "my_item_roll"), changes=True),
+    "own-sales": Kind("own_sale", ("sales/history.*.jsonl",), same("item_id", "league", time="sold_at"), ("item_id", "time"), _sale),
     "setups": Kind("setup", ("setups/*.json",), same("id", "build", "start", "name", "updated", "settled", "note", "first_saved", "saved_at", "dropped"), ("id",),
                    parts=_setup, changes=True),
     "blind-picks": Kind("blind_pick", ("blind/BP-*/pack.json",), same("id", "at", "job", "loadout", "life_goal", "state", "pick", "why", "sure", "knew", "blind", "picked_at"), ("id",),

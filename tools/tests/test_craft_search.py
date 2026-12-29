@@ -68,7 +68,7 @@ class Mistakes(unittest.TestCase):
             return cs.mistakes({"crafts": [{**CRAFT, **craft}], "next": list(next_)})
 
     def test_a_modifier_the_base_cannot_have(self):
-        wrong, _ = self.found({"searches": [{"id": "x", "search": {"item": "Oak Stick", "mod": ["+50 to Spirit", "+5 to Level of all Melee Skills", "fractured: Adds 40 to 60 Fire Damage ::", "# Fractured Modifiers :: 1:1"]}}]})
+        wrong, _ = self.found({"searches": [{"id": "x", "search": {"item": "Oak Stick", "mod": ["+50 to Spirit", "+7 to Level of all Melee Skills", "fractured: Adds 40 to 60 Fire Damage ::", "# Fractured Modifiers :: 1:1"]}}]})
         self.assertEqual(len(wrong), 2)
 
     def test_prices_for_a_mix_of_bases_and_elemental_damage_left_out(self):

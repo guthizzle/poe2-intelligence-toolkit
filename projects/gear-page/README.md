@@ -28,6 +28,7 @@ copied again after it was marked as gone is back.
 
 ## Limits
 
+- Every item has an `account`. Only that of the job's account is free (`tools/accounts.py`); a list may carry its own `account`, else say `owned.py add <file> --account`.
 - An item's id is a hash of its text, worked out the same way in `gear.js` and `owned.py`: change both or neither.
 - What a character wears is as old as its last reading. Items on sale are left out.
 - One table holds every recorded list: `list` names the one an item came from.

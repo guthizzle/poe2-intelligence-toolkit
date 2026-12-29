@@ -46,9 +46,10 @@ and proves the result in PoB; `stages` does it for every stage at once. Every ru
    travel nodes, plus 0.3 x eHP, divided by the points it costs.
 5. **Optimise.** (`tools/tree_search.py`, rebuilt 2026-12-23 and 2026-12-29.)
    - **Whole trees, not next steps.** PoB measures what every passive does
-     alone. `tools/tree_rough.py` then compares about 5,000 whole trees a second
-     on those numbers, PoB judges the best few, and the winner is measured anew
-     until nothing better comes out. So a cluster behind a long way counts with
+     alone. `tools/tree_rough.py` then compares about 10,000 whole trees a second
+     on those numbers, PoB judges the best hundred or so, and the winner is
+     measured anew until nothing better comes out. Then it looks on from the
+     runners-up, as passives add something else there. So a cluster behind a long way counts with
      its way, and small passives count only for what they add to the whole.
    - Accuracy, critical chance, critical damage, speed and the rest of the
      damage add up apart and then multiply. That is how passives that only pay
@@ -57,12 +58,16 @@ and proves the result in PoB; `stages` does it for every stage at once. Every ru
      whole clusters, one or two at a time, paid for with the weakest branches.
    - It keeps a change only if PoB says the score rose. Losing resistance,
      chaos resistance, Spirit, gear requirements or mana costs score, and so
-     does going under 90% of the effective life (`--life-floor`).
+     does losing effective life (half a percent of damage for each percent,
+     and far more under 90%, `--life-floor`).
    - New attribute passives first fill what gear and gems need, then give the
      attribute worth most to the build.
    - Oracle-only passives are never offered. Passives PoB can't judge stay
      and are listed; `--value "Curse Duration=0.2"` gives such an effect a
      worth, `--bolts` counts extra crossbow bolts.
+   - A new passive at the end of a branch that does nothing for the build is
+     given back, and the points left over are named. The result also says when
+     the gain is smaller standing still, moving or from 5 metres away.
    - A passive that lets the worn weapons be held (Giant's Blood) stays.
    - The result is written to a copy and loaded again. It is refused if PoB
      drops a passive or shows less.
@@ -95,6 +100,24 @@ session that wrote it, no raw note: unverified). Score is % DPS plus the weighte
 
 Another agent judged unmarked trees of the two versions (2026-12-29) and would have played the old one's in three of four
 builds: a higher score hid the faults that the first four pitfalls describe. They are mended since; the table is from before that.
+A second round on the mended version went to the new trees in three of four builds, a third one (below) in three of three; on the endgame
+draft the judge kept the tree it had, as the gain was all culling. The tool now says how much of a gain is culling.
+
+The whole-tree comparison was then replaced (2026-12-29, later the same night; same session, unverified). It now adds more than
+fits and gives back the weakest branches, where it used to cut first. And a percent of the effective life the build has now costs half
+a percent of damage, so life is no budget to spend. One minute each on four cores, against the start tree:
+
+| Build | Version before | Now |
+|---|---|---|
+| Cyclone Gemling, level 95 | +11% damage | +17% damage, the same life (+6% standing still: part is for damage while moving) |
+| Two-hander endgame draft, level 100, 40,000 life wanted | nothing better found | +3.4% damage, -0.5% life; +10% damage for 9% life without the goal |
+| Toad Stormweaver, level 96 | +13.5% damage, -9% life | +12.8% damage, -1.6% life |
+| Two-hander levelling build, level 62, from nothing | +74% damage in 60 s | the same in 20 s |
+
+How close this is to the best tree there is: on the Cyclone build's added-up numbers an exact solver (HiGHS, 40 s) proves that no tree
+scores more than 11.4. The comparison finds 10.8 from an empty tree in 1.5 s, 0.6% damage short; the one before found 6 at best. In PoB
+itself the solver's tree scores 16.4, less than what the whole search ends with, as PoB doesn't add up exactly. For the levelling build
+the solver proved nothing useful in 80 s (74.7 at most, 64.8 found), so how close that one is stays unknown.
 
 ## Interactions
 

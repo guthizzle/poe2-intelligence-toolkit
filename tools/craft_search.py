@@ -259,7 +259,7 @@ def cant(search: dict) -> list[str]:
             continue   # the site's own counts and sums
         if shape(plain) not in can:
             out.append(f"no {base['name']} can have {plain!r}")
-        elif most(plain) > (1 if "level of all" in plain.lower() else 1.5) * can[shape(plain)]:
+        elif most(plain) > 1.5 * can[shape(plain)]:
             out.append(f"{plain!r} is more than a {base['name']} can roll ({can[shape(plain)]:g} at best)")
     return out
 

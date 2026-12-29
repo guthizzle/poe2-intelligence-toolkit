@@ -22,7 +22,9 @@ owner's listings, so nothing has to be started by hand.
 | Number | From |
 |---|---|
 | Divines in the stash | Typed by the owner: no file or service we may read holds it. `prefs/money` in the app's store keeps every number typed, `{ log: [{ at, div }] }`. Sales after the last one are added. Two at least a day apart show what was spent in between |
-| On sale | The last read of their listings, at the prices asked |
+| Whose a sale is | `tools/accounts.py`. The page switches between Main, Crafting alt and Both; each account has its own stash number (`prefs/money`, `prefs/money-crafting-alt`). Sales of unknown account count only under Both |
+| A run on the crafting alt | `runs` in `prefs/money-crafting-alt`: `{ name, start, end, div }`, with the stash it began with. The mirror's progress shows while one is going |
+| On sale | The last read of their listings, at the prices asked. Main's only: the alt's aren't read yet |
 | Mirror price | The official exchange feed, one hour in six |
 | Sold per day | Every sale the sales page gave, chaos and exalted at that day's rate. The start page counts them at today's |
 | What sells fast | The owner's own listings, joined to their sales by listing id, over two weeks. A listing counts once it sold or was up for a day |
@@ -31,6 +33,8 @@ owner's listings, so nothing has to be started by hand.
 
 ## Limits
 
+- What sells fast, the time of day and the price errors are learned from both accounts together.
+- Gold isn't shown: nothing we may read says how much was spent.
 - Sales are what buyers paid, not profit: what crafts cost isn't recorded.
 - The sales page shows the newest 100. When nobody opens it for longer than that lasts, sales are missing and nothing here can tell. The page says from when the last one is.
 - An item listed and sold between two reads of the listings isn't in "what sells fast".

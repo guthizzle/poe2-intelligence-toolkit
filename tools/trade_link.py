@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import functools
 import json
 import re
 import sys
@@ -64,16 +65,19 @@ def read_tsv(name: str) -> list[dict[str, str]]:
     return db.rows(DATA / name)
 
 
+@functools.cache
 def norm(text: str) -> str:
     text = re.sub(r"\s*\n\s*|\\n", " ", text)
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+@functools.cache
 def bare(text: str) -> str:
     """Stat text without its trade-site tag, e.g. '(Local)'."""
     return re.sub(r" \((local|global|jewel|jewellery|weapons|armour|flask|charm|tablets|gold piles)\)$", "", norm(text))
 
 
+@functools.cache   # thousands of stats, more than re keeps by itself
 def pattern(text: str) -> re.Pattern:
     body = re.escape(bare(text)).replace(r"\#", r"([+-]?\d+(?:\.\d+)?|\#)")
     return re.compile(r"\+?" + body)

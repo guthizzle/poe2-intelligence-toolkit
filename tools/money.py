@@ -4,6 +4,9 @@
   python tools/money.py            works everything out and writes sales/money.json in the private folder, which the tab reads
   python tools/money.py --offline  the same with the mirror prices saved so far
 
+Every sale says whose it is (tools/accounts.py): the tab shows main, the crafting alt or both. What sells fast, when, and how far off our prices
+are is learned from both together, as buyers can't tell the accounts apart. "on_sale" is main's: only its listings are read so far.
+
 `tools/my_listings.py check` runs it by itself after every read of the owner's listings. What the tab adds is what only its owner knows:
 the divines in their stash, typed there (projects/money-report/README.md).
 
@@ -24,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
+import accounts
 import browsed
 import exchange_feed as feed
 import paths
@@ -53,14 +57,14 @@ def rows(path: Path) -> list[dict]:
 
 
 def sales(book: prices.Book) -> list[dict]:
-    """Every saved sale once, of any kind of item, oldest first: id, at, div at that day's rate."""
+    """Every saved sale once, of any kind of item, oldest first: id, at, div at that day's rate, account."""
     out: dict[tuple, dict] = {}
-    for x in [*rows(folder() / "history.visits.jsonl"), *sold.every()]:
+    for x in sold.every(visits=True):
         if x.get("league", prices.LEAGUE) == prices.LEAGUE:
-            out[x["item_id"], x["time"][:16]] = {"id": x["item_id"], "time": x["time"][:16] + "Z", "price": f"{x['price']['amount']:g} {x['price']['currency']}"}
+            out[x["item_id"], x["time"][:16]] = {"id": x["item_id"], "time": x["time"][:16] + "Z", "account": x["account"], "price": f"{x['price']['amount']:g} {x['price']['currency']}"}
     for x in (r for f in sorted(folder().glob("sold.*jsonl")) for r in rows(f) if r["id"]):  # rares that only a visit read
         out.setdefault((x["id"], x["time"][:16]), x)
-    done = [{"id": x["id"], "at": (at := prices.when(x["time"])), "div": sold.in_divines(x["price"], at, book)} for x in out.values()]
+    done = [{"id": x["id"], "at": (at := prices.when(x["time"])), "div": sold.in_divines(x["price"], at, book), "account": accounts.of(x)} for x in out.values()]
     return sorted((x for x in done if x["div"] is not None), key=lambda x: x["at"])
 
 
@@ -169,7 +173,7 @@ def write(offline: bool = False) -> dict:
     except (OSError, ValueError, KeyError) as e:   # the feed is away: the last prices still stand, with their time
         line, trouble = before.get("mirror", []), f"mirror price not refreshed ({type(e).__name__})"
     items = spans(looks(), done, now)
-    out = {"made_at": stamp(now), "mirror": line, "sales": [[stamp(x["at"]), round(x["div"], 3)] for x in done],
+    out = {"made_at": stamp(now), "mirror": line, "sales": [[stamp(x["at"]), round(x["div"], 3), *([x["account"]] if x["account"] != accounts.MAIN else [])] for x in done],
            "on_sale": on_sale(book), "fast": fast(items), "hours": by_hour(items)}
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
@@ -185,6 +189,8 @@ def main() -> int:
           + (f". Mirror {line[-1][1]:.0f} div at {line[-1][0]}" if line else ". No mirror price"))
     print("Sold within a day: " + (", ".join(f"{x['name']} {x['sold']} of {x['of']}" for x in out["fast"]) or "nothing to go by yet"))
     print(f"Time of day: {'the parts of the day differ' if out['hours']['differ'] else 'no part of the day stands out'}, on {out['hours']['sales']} sales")
+    if unsure := [x for x in out["sales"] if x[2:] == [accounts.UNKNOWN]]:
+        print(f"WARNING: {len(unsure)} sales for {sum(x[1] for x in unsure):.0f} div can't be told to an account: python tools/accounts.py", file=sys.stderr)
     if out["trouble"]:
         print("WARNING: " + out["trouble"], file=sys.stderr)
     return 0
