@@ -413,16 +413,14 @@ class OnPob(unittest.TestCase):
         notable = next(i for i in sorted(whole) if tp.kind(s.nodes[i]) == "notable" and not s.branch(whole, i) & s.keep)
         tree = s.prune(whole - s.branch(whole, notable))
         while len(tree) < len(whole):
-            tree |= {next(v for u in sorted(tree | {s.start}) for v in sorted(s.graph[u]) if v not in tree | s.barred and tp.kind(s.nodes[v]) == "small" and v not in whole)}
-        self.assertTrue(s.loose_smalls(tree))
+            tree |= {next(v for u in sorted(tree | {s.start}) for v in sorted(s.graph[u]) if v not in tree | whole | s.barred and v in s.loose_smalls(tree | {v}))}
         got = s.tidy(tree, 6)
         self.assertLess(len(s.loose_smalls(got)), len(s.loose_smalls(tree)))
         self.assertGreaterEqual(s._scored(got), s._scored(tree) - 0.3 * len(s.loose_smalls(tree)))
         self.assertTrue(s._whole(got))
 
     def test_mark_passives_need_a_mark_and_a_goal_about_one_enemy(self):
-        s = self.search()
-        marked = next(i for i in s.graph if tp.view(s.nodes[i]).get("name") == "Marked for Sickness")
+        marked, s = 44280, self.search()   # Mark Effect
         self.assertIn("no skill", s.mirages[marked])
         with mock.patch("build_check.supplies", return_value="Voltaic Mark. Mark a target"):
             self.assertNotIn(marked, self.search().mirages)

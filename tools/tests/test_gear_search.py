@@ -80,11 +80,11 @@ class Judging(unittest.TestCase):
 
     def test_a_rune_needs_its_level_and_an_anoint_its_recipe(self):
         boots = {"class_name": "Boots", "item_class": "Boots"}
-        self.assertIn("Perfect Body Rune", gear_search.rune_names("Boots", boots, 50))
-        self.assertNotIn("Perfect Body Rune", gear_search.rune_names("Boots", boots, 49))
-        self.assertNotIn("Aldur's Legacy", gear_search.rune_names("Boots", boots), "it destroys the item")
-        self.assertNotIn("Pure Energy", gear_search.anointable())
-        self.assertGreater(len(gear_search.anointable()), 800)
+        self.assertIn("Perfect Body Rune", gs.rune_names("Boots", boots, 50))
+        self.assertNotIn("Perfect Body Rune", gs.rune_names("Boots", boots, 49))
+        self.assertNotIn("Aldur's Legacy", gs.rune_names("Boots", boots), "it destroys the item")
+        self.assertNotIn("Pure Energy", gs.anointable())
+        self.assertGreater(len(gs.anointable()), 800)
 
     def test_mana_from_a_flask_counts(self):
         dry = {**FINE, "mana_cost_ps": 9}

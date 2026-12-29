@@ -6,6 +6,7 @@ It starts from a build's own tree, or from nothing, and spends a point budget on
               (`tree_rough.py`), PoB judges the best few, and the winner is measured anew until nothing better comes out
   bites       give back the weakest 3 to 12 points and grow again, PoB judging every step
   clusters    buy a whole cluster, or two that may pay together, with the way there, and pay with the weakest branches
+  tidy        at the end, small passives that lead to no notable give way to whole clusters, unless that costs more than next to nothing
 
 It ends when none of the three helps or the time is up. A change stays only when PoB scores it better. PoB measures on every core.
 
