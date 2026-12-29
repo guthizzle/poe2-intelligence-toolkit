@@ -26,7 +26,9 @@ import re
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
+import weakref
 from collections import defaultdict
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -537,19 +539,40 @@ def current() -> bool:
 
 
 # ---------------------------------------------------------------- reading
-@functools.cache
+class _Connection(sqlite3.Connection):
+    """One that forget() can find again; a finished thread's own is dropped with it."""
+
+
+_mine = threading.local()   # each thread's connection: threads that share one get each other's rows
+_opened: weakref.WeakSet[_Connection] = weakref.WeakSet()
+_opening = threading.RLock()
+_checked = False   # whether the files were looked at since the start or the last forget()
+
+
 def game() -> sqlite3.Connection:
-    """The game database, read-only and up to date: built first when it is missing or a file changed."""
-    if not current():
-        build()
-    return sqlite3.connect(f"{GAME.as_uri()}?mode=ro", uri=True, check_same_thread=False)
+    """The game database, read-only and up to date: built first when it is missing or a file changed. Each thread has its own connection."""
+    global _checked
+    con = getattr(_mine, "con", None)
+    if con in _opened:
+        return con
+    with _opening:
+        if not _checked:
+            if not current():
+                build()
+            _checked = True
+        _mine.con = sqlite3.connect(f"{GAME.as_uri()}?mode=ro", uri=True, check_same_thread=False, factory=_Connection)
+        _opened.add(_mine.con)
+        return _mine.con
 
 
 def forget() -> None:
     """Look at the files again on the next read. For a tool that has just written some."""
-    if game.cache_info().currsize:
-        game().close()
-    game.cache_clear()
+    global _checked
+    with _opening:
+        for con in list(_opened):
+            con.close()
+        _opened.clear()
+        _checked = False
 
 
 def _set(path: Path) -> Set | None:
