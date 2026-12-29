@@ -36,6 +36,7 @@ import metrics
 import tree_path as tp
 import tree_rough
 from pob_headless import Pob, PobError
+from situations import SITUATIONS
 
 RES = ("fire_res", "cold_res", "lightning_res")
 ATTRIBUTES = ("str", "dex", "int")
@@ -44,6 +45,7 @@ GIVES = re.compile(r"^\+(\d+) to (all Attributes|(Strength|Dexterity|Intelligenc
 ATTRIBUTE_GAIN = 5     # what one attribute passive gives
 CRITS_OFTEN = 30       # critical hit chance from which "Crit Recently" is always true
 LIFE_FLOOR = 0.9       # a tree may cost this share of the effective life it had, no more
+LOSS_WEIGHT = 0.5       # and for a percent of the life it has now, when no goal is given: life is no budget to spend on a little damage
 GOAL_WEIGHT = 1.2       # points of score for a percent of effective life while the build is short of its goal
 BOLT = re.compile(r"^(?:\+?([\d.]+)% surpassing chance to|skills) fire an additional projectile$", re.I)
 # Numbers besides damage and effective life. Not every build cares about them, so they are shown before and after, and
@@ -56,6 +58,7 @@ HEATS = (1.0, 3.0, 0.4, 6.0)   # how freely each process of a wide look wanders
 CLUSTER_REACH = 18     # the most points one cluster and the way to it may cost
 BEAM = 6               # clusters after which a second one is tried
 HOPS, FAR_ENOUGH = 8, 8   # how many runners-up are looked from, and in how many passives they must differ
+IDLE = 0.02            # points of score below which a passive at the end of a branch does nothing
 LOOK = 1.0             # seconds that whole trees are compared in one wide look
 SOON = 8.0             # seconds below which no look around fits
 TRAVEL = 0.15           # points of score an attribute passive costs: of two trees as good, the one with shorter ways
@@ -197,6 +200,7 @@ class Search:
         skills: what 1% more damage of a skill outside Full DPS is worth, {name: score}; None finds them and counts OTHER_SKILL for each.
         allow: take passives with these words although PoB may count more than they do (see `_mirages`).
         life_goal: the effective life to aim for: until there each percent counts GOAL_WEIGHT more, past it no more than ehp_weight.
+                   Without one, a percent less than the build has now costs LOSS_WEIGHT.
         extra_mana: mana a second it may count on that PoB doesn't show, such as a flask's.
         must: passives the tree has to hold, such as those of the stage before it.
         also: what 1% more of a number in ALSO is worth in points of score; those left out don't count.
@@ -449,9 +453,13 @@ class Search:
         """DPS % + weight x effective life %, less a point for every percent, attribute or mana a second it lacks (3 for effective life)."""
         unseen = sum(self.unseen.get(i, 0.0) for i in tree) - self.unseen_now
         unseen += self.beside(m) + sum(worth * self.gain(max(m[k], self.base[k] / 100), self.base[k]) for k, worth in self._damages())
-        if self.life_goal:
-            unseen += GOAL_WEIGHT * self.gain(min(m["ehp"], self.life_goal), min(self.base["ehp"], self.life_goal))
+        goal, costs = self.life_wanted()
+        unseen += costs * self.gain(min(m["ehp"], goal), min(self.base["ehp"], goal))
         return self.gain(m["dps"], self.base["dps"]) + self.ehp_weight * self.gain(m["ehp"], self.base["ehp"]) + unseen - self.strict * sum((3 if k == "effective life %" else 1) * v for k, v in self.shortfall(m, tree).items())
+
+    def life_wanted(self) -> tuple[float, float]:
+        """The effective life below which each percent costs more than `ehp_weight`, and how much more."""
+        return (self.life_goal, GOAL_WEIGHT) if self.life_goal else (self.base["ehp"], max(0.0, LOSS_WEIGHT - self.ehp_weight))
 
     def _damages(self) -> list[tuple[str, float]]:
         return [(f"damage of {name}", worth) for name, worth in self.skills.items() if self.base[f"damage of {name}"] > 0]
@@ -659,8 +667,8 @@ class Search:
             limits[5:] = [(0.0, 3.0)] * 6
         limits += [(0.0, w) for _, w in counted]
         life = [(self.life_floor, 3.0)] if self.life_floor > 0 else []
-        if self.life_goal:
-            life.append((self.life_goal / max(self.base["ehp"], 1), GOAL_WEIGHT))
+        goal, costs = self.life_wanted()
+        life.append((goal / max(self.base["ehp"], 1), costs))
         model = tree_rough.Model([[at[j] for j in sorted(self.graph[i]) if j in at] for i in ids], effects, empty, limits, self.points, self.ehp_weight, [at[i] for i in self.keep],
                                  [at[i] for i in fresh], set(places), ATTRIBUTE_GAIN, [self.unseen.get(i, 0.0) for i in ids], life, half, range(len(here) - len(counted), len(here)))
         n, mine = len(self.w.pobs), {at[i] for i in best}
@@ -672,7 +680,7 @@ class Search:
         self.liked = {ids[x] for t in trees for x in t}
         self.say(f"{len(self.w.seen)} trees, wide look: {tried} rough trees, best {found[0][0] if found else 0:+.1f} by adding up, from {model.score(mine):+.1f}")
         found = [{ids[x] for x in t} for t in sorted(trees, key=lambda t: (-trees[t], sorted(t)))]
-        self.scores(found)
+        self.scores(found)   # all at once on every core
         self.runners = sorted({*self.runners, *(frozenset(t) for t in found if self._whole(t))}, key=lambda t: (-self._scored(set(t)), sorted(t)))[:200]
         return found
 
@@ -757,6 +765,16 @@ class Search:
         route = tp.shortest_route(self.graph, self.start, tree, travel, self.barred)
         return (tree - travel) | route
 
+    def without_idle(self, tree: set[int]) -> set[int]:
+        """The tree less the new ends that do nothing for this build: better a point you see is free than one that looks spent."""
+        while True:
+            ends = [i for i in sorted(tree - self.first - self.keep - set(self.quiet)) if self._whole(tree - {i})]
+            now, *less = self.scores([tree, *(tree - {i} for i in ends)])
+            idle = [i for i, got in zip(ends, less) if got >= now - IDLE]
+            if not idle:
+                return tree
+            tree = tree - {idle[0]}
+
     def run(self, seconds: float) -> dict:
         began = time.time()
         self.end, progress, stopped = began + seconds, [], "time"
@@ -815,6 +833,7 @@ class Search:
                     return False
                 been.append(here)
                 rounds += 1
+                metrics.count(runners_up=1)
                 if better(max(self.look_wide(here, LOOK, 100 * rounds, False), key=self._scored, default=best), "a runner-up"):
                     return True
             return False
@@ -846,9 +865,14 @@ class Search:
                 break
         if self.shortfall(self.measure([best])[0], best):   # something is still missing: from here on that weighs more than any gain
             self.strict, self.end = 10, max(self.end, time.time() + LAST)
+            best = max((best, *map(set, self.runners)), key=self._scored)
             top = self._scored(best)
             while bites():
                 pass
+        spent = len(best)
+        best = self.without_idle(best)
+        metrics.count(idle_given_back=spent - len(best))
+        top = self._scored(best)
         m = self.measure([best])[0]
         metrics.quality(score=round(top, 2), stopped_on_time=int(stopped == "time"))
         return {"tree": best, "score": top, "m": m, "shortfall": self.shortfall(m, best), "checks": len(self.w.seen), "looks": rounds, "progress": progress, "stopped": stopped}
@@ -990,6 +1014,7 @@ def prove(search: Search, src: Path, loadout: str | None, result: dict, dst: Pat
             info["base"] = {**info["base"], **search.w._with_skills(_watched(pob, search.w.skills))}
             kept = {n["id"] for n in pob.view()["nodes"] if not n.get("granted")}
             said = {f"{x['where']}: {x['line']}": int(x["where"].rpartition("(")[2][:-1]) for x in pob.unread() if x["kind"] == "passive"}
+            result["situations"] = {name: (search.w.pobs[0].with_settings(inputs)["dps"], pob.with_settings(inputs)["dps"]) for name, inputs in SITUATIONS.items()}
             result["unread"] = [line for line, i in said.items() if i in add]
     want = (search.w.alloc - remove) | add
     if kept != want:

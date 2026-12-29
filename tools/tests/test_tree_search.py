@@ -6,6 +6,7 @@
 import contextlib
 import io
 import math
+import random
 import sys
 import tempfile
 import time
@@ -88,6 +89,17 @@ class OnPob(unittest.TestCase):
             s.w.reach_m = metres
             self.assertEqual(close in s._mirages([]), there and close in s.graph)
         s.w.reach_m = reach
+
+    def test_a_new_passive_that_does_nothing_is_given_back(self):
+        s = self.search()
+        tree = s.grow(s.anchor)
+        worth = s.scores([tree])[0]
+        # a neighbour that PoB shows no change for
+        idle = next(j for i in sorted(tree) for j in sorted(s.graph[i]) if j not in tree and j != s.start and j not in s.travel_kind and abs(s.scores([tree | {j}])[0] - worth) < ts.IDLE / 2)
+        s.points = len(tree) + 1
+        left = s.without_idle(tree | {idle})
+        self.assertNotIn(idle, left)
+        self.assertGreater(s.scores([left])[0], worth - 0.1)
 
     def test_a_longer_way_costs_a_little(self):
         s = self.search()
@@ -447,6 +459,23 @@ class Rough(unittest.TestCase):
                        extra=[0, 1, 0, 2, 0, 0.5])
         for score, tree in tree_rough.search(m, [(set(), 1, 3.0)], 0.1)[0]:
             self.assertAlmostEqual(score, m.score(tree), places=6)
+
+    def test_it_finds_the_best_tree_there_is(self):
+        """Against every tree of a small made-up map, so a faster search that finds less is noticed."""
+        luck = random.Random(5)
+        near = [[j for j in (i - 1, i + 1) if 0 <= j < 25 and j // 5 == i // 5] + [j for j in (i - 5, i + 5) if 0 <= j < 25] for i in range(25)]
+        does = [[0.0] * (tree_rough.FIRST + 1) for _ in range(25)]
+        for i in range(1, 25):
+            does[i][luck.choice([tree_rough.REST, tree_rough.EHP, tree_rough.CRIT, tree_rough.MULTI, tree_rough.SPEED, tree_rough.APARTLY])] = luck.choice([0.0, 0.0, 0.05, 0.1, 0.3])
+            does[i][tree_rough.FIRST] = luck.choice([0.0, 0.0, -1.0, 1.0])
+        m = self.model(near=near, effects=does, sums=self.build(CRIT=0.2, MULTI=1.5), points=8, keep=[7], extra=[0.0] * 25)
+        trees = layer = {frozenset()}
+        for _ in range(m.points):
+            layer = {t | {j} for t in layer for i in t | {0} for j in near[i] if j and j not in t}
+            trees = trees | layer
+        best = max(m.score(set(t)) for t in trees if 7 in t)
+        found, _ = tree_rough.search(m, [(set(), seed, 3.0) for seed in range(2)], 0.4)
+        self.assertAlmostEqual(found[0][0], best, places=6)
 
     def test_equal_passives_add_up_instead_of_multiplying(self):
         m = self.model(effects=self.effects(dict.fromkeys(range(1, 6), {tree_rough.REST: 0.1})))

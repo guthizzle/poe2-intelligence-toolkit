@@ -171,7 +171,6 @@ local function weigh()
 			end
 		end
 	end
-	if new_worth == 0 and spare < any then new_worth = 0 end
 end
 local function gives(i)
 	local v = own[i] + new[i] * new_worth
@@ -192,6 +191,8 @@ local function takes(i)   -- what the tree loses without it
 	return v
 end
 
+-- Spend points until the tree has `most`: each time on the way of at most `far` passives that gives most for its length.
+-- A higher power likes short ways, noise and the moods bring luck in, so that different trees come out.
 local queue, came, gain, layer, seen, under, stamp = ints(n), ints(n), floats(n), ints(n), ints(n), ints(n), 0
 local discount = floats(points + 90)
 local function fill(most, far, noise, power)
@@ -300,6 +301,7 @@ local function trim(most, luck)
 	return true
 end
 
+-- The trees worth showing PoB: the best, and the best that differ from it and from each other.
 local kept = {}
 local function apart_from(a, b)
 	local d = 0
@@ -319,6 +321,7 @@ local function offer(got)
 end
 local function whole() for x = 1, #keeps do if has[keeps[x]] == 0 then return false end end return size <= points end
 
+-- The tree at hand, to go back to after a change that is not kept.
 local back, back_size = ints(n), 0
 local function remember() back_size = size ffi.copy(back, list, 4 * (size + 1)) end
 local function restore()
@@ -329,83 +332,84 @@ local function restore()
 end
 
 local began, tried = clock(), 0
-local pool = {}
+local pool = {}   -- the best tree of each short walk
 local function recall(tree)
 	for x = size, 1, -1 do local i = list[x] if tree[i] == 0 then drop(i) end end
 	for i = 2, n do if tree[i] == 1 and has[i] == 0 then put(i) end end
 end
-local FARS = { 4, 6, 9, 14, 20 }
+local FARS = { 4, 6, 9, 14, 20 }   -- how far from the tree one change may look
 -- Walk on from the tree at hand until a share of the time is over: worse trees are taken now and then, less often as it cools.
 local function walk(till, warm)
-local now = score()
-if whole() then offer(now) else now = -math.huge end
-local from_time = (clock() - began) / seconds
-local gone, top, best = from_time, now, photo()
-while size > #keeps or tried == 0 do
-	tried = tried + 1
-	if tried % 16 == 0 then
-		gone = (clock() - began) / seconds
-		if gone >= till then break end
-	end
-	if tried % 40 == 0 then
-		local noise = random() * 0.6
-		for i = 1, n do mood[i] = 1 + noise * (2 * random() - 1) end
-		-- sums drift by rounding: count them anew
-		for k = 1, dims do total[k] = sums[k] end
-		side, spare_passives = 0, 0
-		for x = 1, size do
-			local i = list[x]
-			for y = e_from[i], e_from[i + 1] - 1 do total[e_place[y]] = total[e_place[y]] + e_much[y] end
-			side, spare_passives = side + own[i], spare_passives + new[i]
+	local now = score()
+	if whole() then offer(now) else now = -math.huge end
+	local from_time = (clock() - began) / seconds
+	local gone, top, best = from_time, now, photo()
+	while size > #keeps or tried == 0 do
+		tried = tried + 1
+		if tried % 16 == 0 then
+			gone = (clock() - began) / seconds
+			if gone >= till then break end
 		end
-	end
-	local warmth = warm * 0.02 ^ ((gone - from_time) / (till - from_time))
-	remember()
-	local how, fine, power = random(), true, 0.6 + 0.5 * random()
-	local far, noise = FARS[random(5)], random() < 0.5 and 0.3 or 1.5
-	if #pool > 1 and random() < 0.05 then   -- all of two trees, less the weakest branches
-		local other = pool[random(#pool)].tree
-		for i = 2, n do if other[i] == 1 and has[i] == 0 then put(i) end end
-		fine = trim(points, random() < 0.5 and 0 or random())
-	elseif how < 0.25 then
-		fine = trim(size - min(size - #keeps, random(2, random() < 0.2 and 30 or 12)), random() < 0.3 and 0 or 2 * random())
-	elseif how < 0.75 then   -- first more than fits, then the weakest goes
-		fill(size + random(4, random() < 0.5 and 16 or 40), 24, 1.5, power)
-		fine = trim(points, random())
-	elseif how < 0.8 then
-		local around, level = list[random(size)], random(2, 8)
-		stamp = stamp + 1
-		queue[1], seen[around], layer[around] = around, stamp, 0
-		local head, tail = 1, 1
-		while head <= tail do
-			local u = queue[head]
-			head = head + 1
-			if layer[u] < level then
-				for x = from[u], from[u + 1] - 1 do
-					local v = to[x]
-					if seen[v] ~= stamp then seen[v], layer[v] = stamp, layer[u] + 1 tail = tail + 1 queue[tail] = v end
-				end
+		if tried % 40 == 0 then
+			local noise = random() * 0.6
+			for i = 1, n do mood[i] = 1 + noise * (2 * random() - 1) end
+			-- sums drift by rounding: count them anew
+			for k = 1, dims do total[k] = sums[k] end
+			side, spare_passives = 0, 0
+			for x = 1, size do
+				local i = list[x]
+				for y = e_from[i], e_from[i + 1] - 1 do total[e_place[y]] = total[e_place[y]] + e_much[y] end
+				side, spare_passives = side + own[i], spare_passives + new[i]
 			end
 		end
-		for x = 1, tail do local u = queue[x] if has[u] == 1 and must[u] == 0 then drop(u) end end
-		join()
-	else
-		for _ = 1, 1 + floor(random() * random() * 7) do if size > 0 then local u = list[random(size)] if must[u] == 0 then drop(u) end end end
-		join()
+		local warmth = warm * 0.02 ^ ((gone - from_time) / (till - from_time))
+		remember()
+		local how, fine, power = random(), true, 0.6 + 0.5 * random()
+		local far, noise = FARS[random(5)], random() < 0.5 and 0.3 or 1.5
+		if #pool > 1 and random() < 0.05 then   -- all of two trees, less the weakest branches
+			local other = pool[random(#pool)].tree
+			for i = 2, n do if other[i] == 1 and has[i] == 0 then put(i) end end
+			fine = trim(points, random() < 0.5 and 0 or random())
+		elseif how < 0.25 then
+			fine = trim(size - min(size - #keeps, random(2, random() < 0.2 and 30 or 12)), random() < 0.3 and 0 or 2 * random())
+		elseif how < 0.75 then   -- first more than fits, then the weakest goes
+			fill(size + random(4, random() < 0.5 and 16 or 40), 24, 1.5, power)
+			fine = trim(points, random())
+		elseif how < 0.8 then
+			local around, level = list[random(size)], random(2, 8)
+			stamp = stamp + 1
+			queue[1], seen[around], layer[around] = around, stamp, 0
+			local head, tail = 1, 1
+			while head <= tail do
+				local u = queue[head]
+				head = head + 1
+				if layer[u] < level then
+					for x = from[u], from[u + 1] - 1 do
+						local v = to[x]
+						if seen[v] ~= stamp then seen[v], layer[v] = stamp, layer[u] + 1 tail = tail + 1 queue[tail] = v end
+					end
+				end
+			end
+			for x = 1, tail do local u = queue[x] if has[u] == 1 and must[u] == 0 then drop(u) end end
+			join()
+		else
+			for _ = 1, 1 + floor(random() * random() * 7) do if size > 0 then local u = list[random(size)] if must[u] == 0 then drop(u) end end end
+			join()
+		end
+		if fine then fill(points, far, noise, power) end
+		local got = fine and whole() and score() or -math.huge
+		if got > now or (got > -math.huge and random() < exp((got - now) / warmth)) then
+			now = got
+			if got > top then top, best = got, photo() end
+			if #kept < keepers or got > kept[#kept].score then offer(got) end
+		else restore() end
 	end
-	if fine then fill(points, far, noise, power) end
-	local got = fine and whole() and score() or -math.huge
-	if got > now or (got > -math.huge and random() < exp((got - now) / warmth)) then
-		now = got
-		if got > top then top, best = got, photo() end
-		if #kept < keepers or got > kept[#kept].score then offer(got) end
-	else restore() end
-end
-return top, best
+	return top, best
 end
 
 for i = 2, n do if given[i] then put(i) end end
 join()
+-- several short walks, then a long one from the best of them, which may take over parts of the others
 local walks, share = 6, 0.5
 for w = 1, walks do
 	if given_size == 0 then
