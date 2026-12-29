@@ -407,6 +407,25 @@ class OnPob(unittest.TestCase):
         s = self.search(from_nothing=True)
         self.assertGreaterEqual(s.run(0)["score"], s.score(s.base, s.first) - 0.05)
 
+    def test_small_passives_that_lead_nowhere_give_way_to_a_whole_cluster(self):
+        s = self.search()
+        whole = s.run(0)["tree"]
+        notable = next(i for i in sorted(whole) if tp.kind(s.nodes[i]) == "notable" and not s.branch(whole, i) & s.keep)
+        tree = s.prune(whole - s.branch(whole, notable))
+        while len(tree) < len(whole):
+            tree |= {next(v for u in sorted(tree | {s.start}) for v in sorted(s.graph[u]) if v not in tree | whole | s.barred and v in s.loose_smalls(tree | {v}))}
+        got = s.tidy(tree, 6)
+        self.assertLess(len(s.loose_smalls(got)), len(s.loose_smalls(tree)))
+        self.assertGreaterEqual(s._scored(got), s._scored(tree) - 0.3 * len(s.loose_smalls(tree)))
+        self.assertTrue(s._whole(got))
+
+    def test_mark_passives_need_a_mark_and_a_goal_about_one_enemy(self):
+        marked, s = 44280, self.search()   # Mark Effect
+        self.assertIn("no skill", s.mirages[marked])
+        with mock.patch("build_check.supplies", return_value="Voltaic Mark. Mark a target"):
+            self.assertNotIn(marked, self.search().mirages)
+            self.assertIn("clearing", self.search(aims=aims.Aims(goal="ehp * (1 + area)")).mirages[marked])
+
     def test_a_socket_may_go_only_when_asked_and_without_a_radius(self):
         plain, wide = 1, 2
         with mock.patch.object(ts.Search, "_jewels", return_value={plain: "Ruby", wide: "Time-Lost Ruby\nRadius: Large"}):
