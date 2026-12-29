@@ -202,12 +202,12 @@ def unique_facts():
 
 @lru_cache(None)
 def unique_jewel_sockets():
-    """{unique: the jewel sockets its own text gives it}."""
+    """{unique: how many jewels go into the item itself}, from the Sockets line of PoB's list of uniques."""
     out = {}
-    for u in db.rows(ob.ROOT / "data/uniques/uniques.jsonl"):
-        for x in [*u["implicit"], *u["explicit"], *u["hidden_lines"]]:
-            if m := re.match(r"Has (\d) Jewel Sockets?\b", str(x)):
-                out[u["name"].lower()] = int(m[1])
+    for f in sorted((ob.POB / "Data/Uniques").rglob("*.lua")):
+        for text in re.findall(r"\[\[(.*?)\]\]", f.read_text(encoding="utf-8"), re.S):
+            if m := re.search(r"^Sockets:(.*\bJ\b.*)$", text, re.M):
+                out[text.strip().splitlines()[0].strip().lower()] = m[1].count("J")
     return out
 
 

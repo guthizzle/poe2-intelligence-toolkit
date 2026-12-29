@@ -63,7 +63,6 @@ class RealItems(unittest.TestCase):
         self.assertIn("its jewel socket holds no jewel", said["Weapon 1"])
         self.assertIn("no jewel sockets, so the jewel", said["Weapon 2"])
 
-    @unittest.skipUnless(affix_check.unique_jewel_sockets(), "needs PoB's files: tools/pob_headless.py setup")
     def test_the_jewel_sockets_of_a_unique_are_known_without_its_sockets_line(self):
         self.assertEqual(affix_check.jewel_sockets("Rarity: UNIQUE\nTabula Rasa\nGarment\nImplicits: 0"), 6)
 
