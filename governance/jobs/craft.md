@@ -21,7 +21,8 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 | Tool | For | Can't |
 |---|---|---|
 | `python tools/craft.py` | All of the above | Implicits that change how many lines fit (Dusk, Gemini) and the runes' price aren't counted. A run varies: two that differ by less than their error are equal |
-| `python tools/money_route.py plan`, then `show`, `page` | What to craft at which amount of money, from nothing to a mirror | How fast items sell is a judgement (6 in 10 a day), and the mirror's price stands still in it. Run `find` first: it only knows saved crafts |
+| `python tools/money_route.py plan`, then `show`, `page` | What to craft at which amount of money, from nothing to a mirror | It only knows saved crafts: run `find` first. Hours for the campaign and for one item, and what farming brings an hour, are judgements. A rising mirror is one of its lines, not the headline |
+| `python tools/craft.py by-hand "<base>" ...` | Saving a craft the finder can't work out yet | You vouch for the chances and the sale prices. Say where they come from in `--says`, and report the gap |
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether something can be made. `--clears`: what clears a missed reveal; `--lords`: what a lord omen offers | No odds or order |
 | `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Weights are community estimates; it says where they are missing |
 | `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own counts of reveals and rolls | Few: give the range |

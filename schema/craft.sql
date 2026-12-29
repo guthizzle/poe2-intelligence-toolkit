@@ -347,21 +347,24 @@ INSERT INTO "sale_count" VALUES
   ('Sleek Jacket', 'Body Armour', 32, 21, 2, '2026-12-22', 'S-0548'),
   ('Gemini Bow', 'Bow', 18, 15, 5, '2026-12-22', 'S-0548');
 
--- The amounts of money at which the way to a mirror changes (tools/money_route.py). from_div: the stage starts here. farm: what to do beside the crafts.
+-- The amounts of money at which the way to a mirror changes (tools/money_route.py). from_div: the stage starts here. farm: what to do beside the crafts. farm_hour: divines an hour it brings then, gear: divines the character needs for it. Both rest on rests_on.
 CREATE TABLE "route_stage" (
   "n" INTEGER PRIMARY KEY,
   "from_div" REAL NOT NULL,
   "name" TEXT NOT NULL,
   "farm" TEXT NOT NULL,
-  "stop" TEXT NOT NULL
+  "stop" TEXT NOT NULL,
+  "farm_hour" REAL NOT NULL,
+  "gear" REAL NOT NULL,
+  "rests_on" TEXT NOT NULL
 );
 
 INSERT INTO "route_stage" VALUES
-  (1, 0, 'Campaign to 1 div', 'Sell spare gems, runes, bones and essences at the exchange', ''),
-  (2, 1, '1 to 12 div', 'Farm tier 1 Breach maps', 'three of one craft are up and nothing has sold for a day.'),
-  (3, 12, '12 to 50 div', 'Keep farming', 'three of one craft are up and nothing has sold for a day.'),
-  (4, 50, '50 to 300 div', 'Farm Cleansed maps', 'three of one craft are up and nothing has sold for a day.'),
-  (5, 300, '300 div to a mirror', 'Keep farming', 'you want to put most of your money into one item.');
+  (1, 0, 'Campaign to 1 div', 'Sell spare gems, runes, bones and essences at the exchange', '', 0, 0, 'nothing to farm before maps'),
+  (2, 1, '1 to 12 div', 'Farm tier 1 Breach maps', 'three of one craft are up and nothing has sold for a day.', 4, 0, 'judgement: 1.25 div a map over 43 logged maps (endgame/farming-for-profit) is about 6 an hour; a weak character is slower'),
+  (3, 12, '12 to 50 div', 'Keep farming', 'three of one craft are up and nothing has sold for a day.', 5, 0, 'judgement: the same maps, a little faster'),
+  (4, 50, '50 to 300 div', 'Farm Cleansed maps', 'three of one craft are up and nothing has sold for a day.', 12, 40, 'judgement: 2.3 div a map over 60 logged maps (S-0608), about 5 maps an hour with a new tier 15 character and zones to clear'),
+  (5, 300, '300 div to a mirror', 'Keep farming', 'you want to put most of your money into one item.', 18, 100, 'judgement: the same maps at about 8 an hour, zones to clear included');
 
 -- What to know at a stage beside its crafts. stage 0: a closed note of its own, named by `note`. {item} stands for the item's price now.
 CREATE TABLE "route_tip" (
@@ -380,7 +383,9 @@ INSERT INTO "route_tip" VALUES
   (1, 4, '', 'Gear can only be listed from a Merchant’s Tab (40 points of real money), and only once the account has a level 25 character.', 'official shop and help pages, read 2026-12-29'),
   (2, 1, '', 'Farm tier 1 maps with three Breach Tablets that add Wombgifts, and sell the Wombgifts. One player logged 1.25 div a map over 43 maps.', 'endgame/farming-for-profit'),
   (2, 2, '', 'Make one item at a time until you have 5 div, so that one that doesn’t sell can’t stop you.', 'judgement'),
-  (4, 1, '', 'Farm Cleansed maps once your build clears tier 15. One player logged 1.7 div a map over 60 maps. The Burning Monolith has to be open.', 'endgame/farming-for-profit'),
-  (5, 1, '', 'Put at most a tenth of your money into one unproven craft, and repeat it only after one has sold.', 'judgement'),
+  (4, 1, '', 'Spend about 40 div on your character first, so that it clears tier 15. Then farm Cleansed maps for Fracturing Orbs in the hours crafting leaves. One player logged 0.38 orbs a map over 60 maps; an orb is {Fracturing Orb} now. The Burning Monolith has to be open.', 'endgame/farming-for-profit'),
+  (5, 1, '', 'Make one of an unproven craft, and the next only after it has sold.', 'judgement'),
+  (5, 2, '', 'Keep the spare hours in Cleansed maps. Spend about 60 div more on your character first, so that it does about 8 maps an hour.', 'judgement'),
+  (5, 3, '', 'Buy the mirror the day you can pay for it. Its price has risen in every league so far. Never corrupt or sanctify something you could sell.', 'XTheFarmerX’s runs, read 2026-12-29'),
   (0, 1, 'When to buy gold', 'Buy gold whenever a craft would wait for it. At 2 div a million it is a small part of what each craft here costs.', 'crafting/gold-costs'),
   (0, 2, 'When to buy gold', 'Buying a magic staff costs about 14,000 gold, or 0.03 div. A rare one costs about 58,000, or 0.12 div.', 'crafting/gold-costs');

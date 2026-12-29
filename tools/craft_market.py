@@ -140,7 +140,7 @@ def own_sales(pool: str) -> list[dict]:
         if value_model.slot(kinds.get(r["base"], "")) == slot and (div := sold.in_divines(r["price"], prices.when(r["time"]), book) or 0) >= 0.5:
             stats = r.get("stats") or sold.worked_out(r["base"], r["mods"])
             features = price_match.features(listings.own_mods(r["mods"]), stats)
-            out.append({**item_value.prepared(r["base"], r["mods"], features, r["corrupted"]), "div": div, "id": r["id"] or f"{r['name']} {r['time']}", "mods": " | ".join(r["mods"])})
+            out.append({**item_value.prepared(r["base"], r["mods"], features, r["corrupted"]), "div": div, "time": prices.when(r["time"]), "id": r["id"] or f"{r['name']} {r['time']}", "mods": " | ".join(r["mods"])})
     return out
 
 
@@ -313,6 +313,13 @@ def band(level: int) -> int:
 def gold() -> dict[str, float]:
     """The exchange's gold fee of each material, in divines."""
     return {n: g / 1e6 * GOLD for n, g in craft_rules.tables().execute("select name, gold from craft_material where gold is not null")}
+
+
+def own_pace(rows: list[dict], base: str) -> float:
+    """The owner's sales of a base at 5 divines or more, a day, over the days from the first to the last. 0 below five sales or three days."""
+    mine = [r["time"] for r in rows if r["base"] == base and r["div"] >= 5]
+    days = (max(mine) - min(mine)).total_seconds() / 86400 if mine else 0
+    return len(mine) / days if len(mine) >= 5 and days >= 3 else 0.0
 
 
 def buyers(base: str) -> dict:

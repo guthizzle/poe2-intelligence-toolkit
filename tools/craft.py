@@ -5,6 +5,7 @@
   python tools/craft.py best [--bank 50] [--slot staff]  the newest saved routes that this money can carry through bad luck, best profit a day first
   python tools/craft.py show <craft id>                  one route: what to buy, each step, what to do after every miss, what it rests on
   python tools/craft.py next <item.txt> [--paid 12]      an item copied in game (or - for stdin): go on, change course or sell it now
+  python tools/craft.py by-hand "<base>" ...             save a craft the finder can't work out yet: you give the chances, the tool the costs and the odds of the whole
   python tools/craft.py tried <craft id> --spent 14 --ended sold --brought 40 [--item <id of the sale>]     save a real try
   python tools/craft.py record                           how the real tries went beside what was worked out
 
@@ -15,15 +16,19 @@ Runs are saved in the records database (craft_run and the tables beside it); not
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import re
+import random
 import secrets
+import statistics
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 import craft_market as market
+import listings
 import metrics
 import paths
 import records
@@ -58,7 +63,7 @@ def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: date
     craft = craft_id(f.base, s)
     run = f"{craft}@{now:%Y%m%dT%H%M%S}"
     mine = sum(1 for x in f.known if str(x["id"]) in f.sold and x["base"] == f.base)
-    sells = market.OURS * demand["slow"]
+    sells = max(market.OURS * demand["slow"], pace := market.own_pace(f.sales_made, f.base))   # what one seller really sold beats an estimate
     offered = s["listed"] / 7 if s["listed"] else math.inf   # a week of saved listings
     number = {p["key"]: n for n, p in enumerate(r["plan"], 1)}
     out = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": named(f.base, s), "base": f.base, "pool": f.pool, "item_level": s.get("ilvl") or f.level, "account": account, "bank": bank,
@@ -88,6 +93,7 @@ def basis(f: route_finder.Finder, r: dict, demand: dict, mine: int) -> list[dict
             ("dearer than anything listed", "assumed", f"{1 - r['backed']:.0%} of the income comes from items better than any saved listing, priced at most at the second dearest ask they beat", "listing_seen", day),
             ("odds", "community" if share > 0.5 else "assumed", f"{share:.0%} of the lines this base rolls have a community weight" + ("" if share > 0.99 else "; the rest are borrowed from a similar type or taken as ordinary"), "craft_weight", None),
             ("materials", "market", "what they sold for on the exchange, with the gold fee where it is known at 2 divines a million", "price, craft_material", f.cost_at),
+            ("buyers", "sales", f"the owner sold {pace:.1f} a day of it at 5 divines or more", "own_sale", day) if (pace := market.own_pace(f.sales_made, f.base)) else
             ("buyers", "assumed", f"{demand['wear']} ladder characters wear this base; how often they buy is estimated from seven bases with counted sales", "wearers", demand["seen"])]
     if any(p["do"] and p["do"]["use"] == "Reveal" for p in r["plan"]):
         rows.append(("bone reveals", "counted", "one of three choices is always a bone's own line; the rest counted from recorded reveals, still few", "bone_reveal", None))
@@ -212,7 +218,6 @@ def cmd_show(a) -> int:
 
 
 def cmd_next(a) -> int:
-    import listings
     text = sys.stdin.read() if a.item == "-" else Path(a.item).read_text(encoding="utf-8")
     item, _ = listings.read_item(text)
     if item["corrupted"]:
@@ -242,6 +247,58 @@ def cmd_tried(a) -> int:
                                 "brought": "" if a.brought is None else a.brought, "item_id": a.item or "", "item": a.lines or "", "note": a.note or ""})
     to_app()
     print(f"saved a try of {r['craft']}")
+    return 0
+
+
+def played(places: list[dict], start: float, brings: list[float], runs: int = 20000) -> dict:
+    """The money side of a craft that goes from place to place with known chances until one with nothing left to do, sold at one of `brings`."""
+    dice, spent, met = random.Random(1), [], [0] * len(places)
+    for _ in range(runs):
+        paid, n = start, 1
+        while (p := places[n - 1])["use"]:
+            met[n - 1] += 1
+            paid, n = paid + p["cost"], dice.choices([x for x, _ in p["to"]], [c for _, c in p["to"]])[0]
+        met[n - 1] += 1
+        spent.append(paid)
+    made = sorted(dice.choice(brings) - s for s in spent)
+    spent.sort()
+    worth = [statistics.mean(brings)] * len(places)   # of standing at a place: what the sale brings less what is still to pay
+    for _ in range(5000):
+        worth = [sum(c * worth[x - 1] for x, c in p["to"]) - p["cost"] if p["use"] else w for p, w in zip(places, worth)]
+    return {"tries": runs, "profit": statistics.mean(made), "error": statistics.stdev(made) / math.sqrt(runs), "typical": made[runs // 2], "loses": sum(x < 0 for x in made) / runs, "promised": statistics.mean(made),
+            "spent": statistics.mean(spent), "spent_bad": spent[9 * runs // 10], "spent_worst": spent[99 * runs // 100], "lost_bad": min(0.0, made[runs // 10]), "brings": statistics.mean(brings), "met": [m / runs for m in met], "worth": worth}
+
+
+def cmd_by_hand(a) -> int:
+    """A craft the finder can't work out yet, saved like its finds: the chances are the caller's, prices and play are the tool's."""
+    pool, now = listings.bases().get(a.base) or "", datetime.now(timezone.utc)
+    if not pool:
+        raise SystemExit(f"{a.base} isn't a base")
+    index = json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["prices"]
+    cost = {n: p + market.gold().get(n, 0) for n, p in index["div"].items()}
+    places = []
+    for n, step in enumerate([*a.step, a.sell], 1):
+        looks, use, omens, to = [x.strip() for x in (step.split("|") + ["", "", ""])[:4]]
+        omens = [o.strip() for o in omens.split(",") if o.strip()]
+        if missing := [x for x in [use, *omens] if x and x not in cost]:
+            raise SystemExit(f"no price for {', '.join(missing)}: name it as the exchange does")
+        places.append({"n": n, "looks": looks, "use": use or None, "omens": omens, "cost": sum(cost[x] for x in [use, *omens] if x), "to": [(int(x.split(":")[0]), float(x.split(":")[1])) for x in to.split(",")] if to else [(n + 1, 1.0)]})
+    money_side = played(places, a.start_cost, a.brings)
+    met, worth, start = money_side.pop("met"), money_side.pop("worth"), {"rarity": "rare", "lines": [{"text": x.strip()} for x in a.start.split(";")]}
+    craft, day = craft_id(a.base, start) + "--by-hand", f"{now:%Y-%m-%dT%H:%MZ}"
+    run, sells = f"{craft}@{now:%Y%m%dT%H%M%S}", a.sells_day
+    row = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": a.name, "base": a.base, "pool": pool, "item_level": a.ilvl, "account": a.account, "bank": None, "start": a.start, "start_rarity": "rare", "start_cost": a.start_cost,
+           "start_most": a.start_cost + money_side["profit"], "start_listed": a.listed, "start_seen": day, **money_side, "uses": sum(met) - 1, "proof": a.proof, "backed": 1.0, "buyers_pool": value_model.slot(pool), "buyers_day": market.buyers(a.base)["day"],
+           "sells_day": sells, "profit_day": money_side["profit"] * min(sells, PLENTY), "priced_at": day, "game_version": "1.0.1",
+           "places": [{"n": p["n"], "looks": p["looks"], "role": "go on" if p["use"] else "sell", "use": p["use"], "marks": None, "cost": p["cost"] if p["use"] else None, "met": m, "worth": w, "sells": 0.0 if p["use"] else money_side["brings"]} for p, m, w in zip(places, met, worth)],
+           "omens": [{"n": p["n"], "omen": o} for p in places for o in p["omens"]], "leads": [{"n": p["n"], "to_n": n, "chance": c} for p in places if p["use"] for n, c in p["to"]],
+           "lines": [{"n": 1, "at_line": k, "text": x["text"], "side": "prefix", "made": "roll", "locked": 0, "good": x["text"]} for k, x in enumerate(start["lines"], 1)]
+                    + [{"n": p["n"], "at_line": k, "text": x.strip(), "side": "", "made": "roll", "locked": 0, "good": ""} for p in places[1:] for k, x in enumerate(p["looks"].split(";"), 1)],
+           "basis": [{"what": "worked out by hand", "basis": "assumed", "says": a.says, "ref": "", "seen": day}, {"what": "sale price", "basis": "sales" if a.proof == "sales" else "market", "says": f"the average of {len(a.brings)} prices", "ref": "own_sale" if a.proof == "sales" else "listing_seen", "seen": day},
+                     {"what": "materials", "basis": "market", "says": "what they sold for on the exchange, with the gold fee", "ref": "price, craft_material", "seen": index["at"]}]}
+    save([{k: round(v, 4) if isinstance(v, float) else v for k, v in row.items()}])
+    to_app()
+    print(headline(row))
     return 0
 
 
@@ -296,9 +353,23 @@ def main() -> int:
     t.add_argument("--lines")
     t.add_argument("--note")
     t.add_argument("--account", default="crafting-alt")
+    h = sub.add_parser("by-hand", help="save a craft the finder can't work out yet, with its chances; the tool prices and plays it")
+    h.add_argument("base")
+    h.add_argument("--name", required=True)
+    h.add_argument("--start", required=True, help="its lines with ; between them")
+    h.add_argument("--start-cost", type=float, required=True)
+    h.add_argument("--listed", type=int, required=True, help="how many such starts were on sale")
+    h.add_argument("--step", action="append", required=True, help="looks | use | omen, omen | place:chance, place:chance (left out: the next place)")
+    h.add_argument("--sell", required=True, help="what the finished item looks like: the last place")
+    h.add_argument("--brings", type=float, nargs="+", required=True, help="what finished ones sold for, or two thirds of what they ask")
+    h.add_argument("--proof", choices=list(PROOF), required=True)
+    h.add_argument("--sells-day", type=float, required=True)
+    h.add_argument("--says", required=True, help="where the chances come from")
+    h.add_argument("--ilvl", type=int, default=82)
+    h.add_argument("--account", default="crafting-alt")
     sub.add_parser("record")
     a = p.parse_args()
-    return {"find": cmd_find, "best": cmd_best, "show": cmd_show, "next": cmd_next, "tried": cmd_tried, "record": cmd_record}[a.cmd](a)
+    return {"find": cmd_find, "best": cmd_best, "show": cmd_show, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "record": cmd_record}[a.cmd](a)
 
 
 if __name__ == "__main__":

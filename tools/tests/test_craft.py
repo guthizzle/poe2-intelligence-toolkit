@@ -140,5 +140,15 @@ class ForTheApp(unittest.TestCase):
             self.assertEqual(craft_page.least({"text": text, "good": good}), want)
 
 
+class ByHand(unittest.TestCase):
+    def test_a_loop_costs_what_its_chance_says(self):
+        places = [{"use": "Bone", "cost": 1.0, "to": [(2, 0.1), (1, 0.9)]}, {"use": None, "cost": 0, "to": []}]
+        r = craft.played(places, 2.0, [20.0])
+        self.assertAlmostEqual(r["spent"], 12.0, delta=0.3)   # the start and ten tries on average
+        self.assertAlmostEqual(r["profit"], 8.0, delta=0.3)
+        self.assertAlmostEqual(r["worth"][0], 10.0, delta=0.01)
+        self.assertAlmostEqual(r["met"][0], 10.0, delta=0.3)
+
+
 if __name__ == "__main__":
     unittest.main()

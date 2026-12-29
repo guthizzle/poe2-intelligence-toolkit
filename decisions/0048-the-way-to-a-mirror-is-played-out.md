@@ -19,7 +19,12 @@ The owner asked for the route to be redone that way (chat, 2026-12-29).
 - A stage shows the crafts that made most in it, one for each pool of buyers. The run, its picks and its days are saved (`money_route` and its parts).
 - `page` writes `zero-to-mirror/route.json` for the app. Nobody edits that file.
 
+- Changed the same day, after the owner turned down the first result as far too slow: a day has hours. Crafting takes some, farming fills the rest, and what it brings and the
+  gear it takes are columns of `route_stage`. A base sells as many a day as the owner really sold, where that was counted. A kind of start that three listings offer
+  is limited by its buyers, not by how many listings were saved. An unproven craft is left out when what it adds is a line only an
+  essence or alloy gives: any buyer can add that himself, and the price model has it far too high (boots of 12 divines came out at 96 with one essence of 1.3).
+
 ## Consequences
 
 - New finds or prices need `plan` and `page` again, nothing else.
-- Days are given for good and for 30% lower sales. They assume today's mirror price.
+- Days are given for good and for 30% lower sales. The first line holds the mirror at today's price, another lets it rise as it did over the last week.
