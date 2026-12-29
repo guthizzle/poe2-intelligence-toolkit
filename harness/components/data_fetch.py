@@ -18,7 +18,7 @@ WAIT = 45             # seconds one call waits; clients give up at about 60
 GIVEN_UP = 900        # seconds after which a run that never said how it ended counts as broken off
 SHOWN = 1500          # characters of the command's own words passed on
 KINDS = ["items", "uniques", "ascendancies", "passives", "tree_changes", "gems", "trade_names", "monsters", "keywords", "areas", "atlas",
-         "constants", "achievements", "wombgift_rates", "all", "prices", "weights", "wombgift_tree", "atlas_tree", "listings", "snapshot_meta"]
+         "constants", "achievements", "wombgift_rates", "decorations", "all", "prices", "weights", "wombgift_tree", "atlas_tree", "listings", "snapshot_meta"]
 END = "EXIT "
 
 

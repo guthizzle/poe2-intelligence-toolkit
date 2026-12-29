@@ -407,6 +407,21 @@ CREATE TABLE "achievement" (
   "record" TEXT
 );
 
+-- Hideout decorations that exist in PoE2. The id is the hash a .hideout file uses; variations counts its looks (0 for people and stashes); hideouts names those it comes with; models are the client's files of its looks, in order.
+-- Filled by: get_decorations
+CREATE TABLE "decoration" (
+  "id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "category" TEXT,
+  "paid" INTEGER,
+  "variations" INTEGER,
+  "hideouts" TEXT,
+  "picture" TEXT,
+  "models" TEXT,
+  "source_id" INTEGER REFERENCES source(id),
+  "record" TEXT
+);
+
 -- The site's id for each modifier, so links work.
 -- Filled by: get_trade_names
 CREATE TABLE "trade_stat" (

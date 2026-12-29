@@ -35,6 +35,7 @@ BUILD = {
     "atlas-passives-1_0": "get.py atlas --replace",
     "atlas-tree": "get.py atlas_tree",
     "game-constants-1_0": "get.py constants --replace",
+    "hideout-decorations": "get.py decorations --replace",
     "item-bases": "item_catalogue_build.py <repoe jsonl> <poe2db jsonl> --weights <later poe2db jsonl>",
     "item-mods": "item_catalogue_build.py <repoe jsonl> <poe2db jsonl> --weights <later poe2db jsonl>",
     "monsters-1_0": "get.py monsters --replace",

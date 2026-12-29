@@ -20,6 +20,8 @@
 | `python tools/atlas_trees.py plan [<farm>]` | Which atlas points to take first for a farm, and what to pick | Orders and picks are judgement unless `basis` names a guide; the game can't import a tree |
 | The item recorder (`projects/test-lab/app/README.md`, "Recording items with Ctrl+C") | Getting items from the owner: gear, gems, crafts. Put up a list, they press Run, Ctrl+C on each item, Save | Only what the game copies: no stash place, no worth. Two identical items count once |
 | `python tools/map_times.py show` | How long the owner's own maps took, by character and area level, with deaths. SQL: `records.py sql` on `map_run` | Whether a map's boss died, what its waystone rolled, or what dropped. The character is empty where the log never named it |
+| `get_decorations`, `save_decorations` (`python tools/decorations.py`) | Which hideout decorations exist, what the owner has, sizes | Only what the owner showed is known as theirs; sizes only where measured |
+| `get_hideout`, `save_hideout`, `set_hideout_piece`, `check_hideout`, `make_hideout_file` (`python tools/hideout.py`) | A hideout layout: read it, change it, check it, write the file. `preview` draws it: look at that before the owner gets the file | How it looks in game, the hideout's own trees and rocks, the edge of any hideout but the Alpine Plateau, portals of any map device but the Throne of the Ruler |
 | `python tools/database_page.py` | Filling the Database section of the owner's app; runs by itself after a job | It only copies tables: for a question use `db.py sql` or `records.py sql` |
 | `projects/test-lab` | Reading an in-game test from logs, clipboard, screenshots and frames | Never reads the game's memory |
 

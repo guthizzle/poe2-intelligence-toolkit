@@ -144,6 +144,63 @@ CREATE TABLE "map_run" (
 );
 CREATE INDEX "map_run_id" ON "map_run" ("id" COLLATE NOCASE);
 
+-- Hideout decorations the owner has: status owned, in use, gone, or unread where a name couldn't be read. The newest row of a decoration counts.
+CREATE TABLE "decoration_owned" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "seen_at" TEXT,
+  "decoration_id" TEXT,
+  "name" TEXT,
+  "category" TEXT,
+  "status" TEXT,
+  "note" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "decoration_owned_id" ON "decoration_owned" ("decoration_id");
+
+-- How big a decoration is in each of its looks, measured on the game's models from its own middle, in the units of a .hideout file. A person is about 18 high.
+-- `outline` is where nobody can walk: triangles of six numbers and circles of three (x, y, radius), as JSON. The model faces its own -y.
+CREATE TABLE "decoration_size" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "decoration_id" TEXT,
+  "name" TEXT,
+  "variation" INTEGER,
+  "left" REAL,
+  "right" REAL,
+  "front" REAL,
+  "back" REAL,
+  "lowest" REAL,
+  "height" REAL,
+  "outline" TEXT,
+  "game_version" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "decoration_size_id" ON "decoration_size" ("decoration_id");
+
+-- Every decoration placed in a saved hideout layout. A layout is saved whole each time: the rows with its newest saved_at are the layout now.
+-- x, y, turn (65536 is once round) and variation are the numbers of a .hideout file. `number` is the place in that file.
+CREATE TABLE "hideout_piece" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "saved_at" TEXT,
+  "layout" TEXT,
+  "hideout" TEXT,
+  "hideout_hash" INTEGER,
+  "number" INTEGER,
+  "decoration_id" TEXT,
+  "name" TEXT,
+  "x" INTEGER,
+  "y" INTEGER,
+  "turn" INTEGER,
+  "variation" INTEGER,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "hideout_piece_layout" ON "hideout_piece" ("layout" COLLATE NOCASE);
+
 -- Every item the owner has or had: copied in game, worn by a saved character, or owned by their word. Builds count each one with state "owned" as free.
 -- An item two sources know has two rows: the one that says less has state "same item" and the other's id in same_as.
 CREATE TABLE "owned_item" (

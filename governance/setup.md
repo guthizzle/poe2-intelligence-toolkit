@@ -33,7 +33,7 @@ everything from the pinned sources again.
 | From | What | Pinned in |
 |---|---|---|
 | [Path of Building (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2), and an older version for what changed since 0.5 | Uniques, gems, passives, ascendancies, trade modifier ids | `vendor/pob-poe2.lock`, `vendor/pob-poe2-old.lock` |
-| [RePoE](https://github.com/repoe-fork/poe2) and [dat-export](https://github.com/repoe-fork/dat-export), the game client's own tables | Items and modifiers, monsters, keywords, areas, atlas, constants, achievements | `vendor/repoe-poe2.lock` |
+| [RePoE](https://github.com/repoe-fork/poe2) and [dat-export](https://github.com/repoe-fork/dat-export), the game client's own tables | Items and modifiers, monsters, keywords, areas, atlas, constants, achievements, hideout decorations | `vendor/repoe-poe2.lock` |
 | poe.ninja's economy pages and the official exchange feed | Today's prices, only when none are saved yet | Not pinned: dated |
 
 Setup sends nothing to the trade site or poe2db.

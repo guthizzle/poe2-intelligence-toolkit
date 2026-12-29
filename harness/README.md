@@ -1,7 +1,7 @@
 # Harness tools: one way in for any agent
 
 Tools over the library, data, ledgers, tests, builds and saved prices. All only read, except `fetch_data`, which brings game data and
-prices into this copy (decision 0029). Decision 0023 says why it is built this way.
+prices into this copy (decision 0029), and the hideout setters, which save rows of the owner's in the private folder (decision 0038). Decision 0023 says why it is built this way.
 
 ```
 Claude Code, another AI client, a person
@@ -50,6 +50,8 @@ It is copied from the source and never raised. The order only picks the weakest.
 2. It returns `Answer` or raises `Problem`. It never prints, writes a file (a
    temporary one for an old tool that only reads files is fine), opens the network or asks the trade site.
    The one exception is `fetch_data`, which starts `tools/get.py` as its own process and never asks the trade site either.
+   `save_decorations`, `save_hideout`, `set_hideout_piece` and `make_hideout_file` write to the private folder, never over an older save, and
+   have `check_only`, which writes nothing; their `examples` use it.
    Only `get_build` starts Path of Building: on a build file it never changes, with a time limit, and it still answers without it.
 3. It wraps what exists. No second copy of a tool's logic, and no change to a tool's behaviour.
 4. Import from `tools/` inside the function that needs it, so one broken tool can't take the others down. Components

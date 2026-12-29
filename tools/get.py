@@ -152,6 +152,11 @@ def build_wombgift_rates(tmp: Path) -> None:
     wombgift_tables.build_rates(tmp)
 
 
+def build_decorations(tmp: Path) -> None:
+    import decorations
+    decorations.build(export())
+
+
 def client(name: str) -> Callable[[Path], None]:
     def build(tmp: Path) -> None:
         import client_tables
@@ -182,6 +187,7 @@ KINDS: dict[str, Kind] = {   # in the order setup runs them
     "achievements": Kind("achievements and league challenges", client("achievements"), ("achievements-1_0",), "achievements-1_0/achievements.md", (DAT,)),
     "wombgift_rates": Kind("what each wombgift costs and gives: Hiveblood, points, logged births, lowest levels, labelled estimates", build_wombgift_rates,
                            ("wombgift-rates",), "wombgift-rates/rates.tsv", (DAT,), pages=("raw/2026-12-25_genesis-tree-births-tables.md", "curated/endgame/wombgift-odds.md")),
+    "decorations": Kind("hideout decorations: name, category, whether it is paid, how many looks", build_decorations, ("hideout-decorations",), "hideout-decorations/decorations.tsv", (DAT,)),
 }
 
 

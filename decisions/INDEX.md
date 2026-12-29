@@ -43,3 +43,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0035 | [0035-craft-simulator-in-the-app.md](0035-craft-simulator-in-the-app.md) | accepted | The Crafts page has a guided simulator: rules in the toolkit, odds and the owner's crafts in the private folder. |
 | 0036 | [0036-one-allowance-restarts-after-a-missing-count.md](0036-one-allowance-restarts-after-a-missing-count.md) | accepted | A trusted allowance waits 30 minutes after a missing request count; every other stop waits for the owner. |
 | 0037 | [0037-the-owner-sets-the-trade-limit.md](0037-the-owner-sets-the-trade-limit.md) | accepted | 200 requests in 6 hours stays the default; the owner can set another number, for good or until a time, in the ledger. |
+| 0038 | [0038-agent-tools-may-save-hideouts.md](0038-agent-tools-may-save-hideouts.md) | accepted | Agents save owned decorations and hideout layouts with setters; each save is new rows in the private folder. |

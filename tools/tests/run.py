@@ -93,6 +93,8 @@ SUITES = [
     ("owned gear", "quick", "unittest", "tools/tests/test_owned.py"),
     ("own characters", "quick", "unittest", "tools/tests/test_characters.py"),
     ("own listings", "quick", "unittest", "tools/tests/test_my_listings.py"),
+    ("hideout decorations", "quick", "unittest", "tools/tests/test_decorations.py"),
+    ("hideout layouts", "quick", "unittest", "tools/tests/test_hideout.py"),
     ("atlas trees", "quick", "unittest", "tools/tests/test_atlas_trees.py"),
     ("campaign stash", "quick", "unittest", "tools/tests/test_campaign_kit.py"),
     ("wombgift data", "quick", "unittest", "tools/tests/test_wombgifts.py"),

@@ -21,6 +21,9 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_test_results`: what in-game tests showed, and where Path of Building is wrong
 - `search_knowledge`: search everything the toolkit knows
 - `read_source`: open one of those search results
+- `get_decorations`, `save_decorations`: look up hideout decorations, and save which ones you have
+- `get_hideout`, `save_hideout`, `set_hideout_piece`: read, save or change a hideout layout
+- `check_hideout`, `make_hideout_file`: check a layout, and write the file you import
 - `fetch_data`: download missing game data or fresh prices
 
 ## Every job
@@ -106,6 +109,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `money.py`: how far you are from a mirror, and what sells fast, for your app's Money tab
 - `price_error.py`: how far off our prices are for each modifier and kind of item, measured on what you sold and what stayed unsold
 - `atlas_trees.py`: which atlas points to take first for each farm, and the data behind the Atlas tab
+- `decorations.py`: every hideout decoration, which ones you have and how big they are
+- `hideout.py`: your hideout layouts: change a piece, check that nothing clips, draw it in 3D, write the file you import
 - `campaign_kit.py`: lays out your stash tab for a levelling run, for your app's Campaign tab
 - `wombgifts.py`: today's prices for the Wombgifts tab, and which Genesis Tree pays best
 - `database_page.py`: fills the Database section of your app with every table; runs by itself after a job
