@@ -17,10 +17,10 @@ Run each as `python tools/<tool> ...`.
 | `upgrades.py <build.xml> --loadout "<name>"` | What to improve next, priced; `--budget 20` | Same limits; no gems or passives |
 | `try_out.py <build.xml> --loadout "<name>" "gem: A > B" "item: Belt = Headhunter" ...` | Ideas side by side | Not if a support works |
 | `--average <rule.py>` on `search`, gear, tree and `try_out.py` (`fight_average.py`) | **Damage that builds up or has gaps**: ranks by the fight, not the peak | The rule is your model: say so |
-| `tree_weights.py optimise <build.xml> --loadout "<name>"` | The best tree, from its own or `--from-nothing` (`--points`), in `--minutes 2` to 4 | Keeps resistances, Spirit, gear needs, mana, 90% of life. Read its "kept" and "given back" lines: PoB doesn't count all. `--value` for what it leaves out, `--bolts` for crossbows, `--on` for settings |
-| `tree_weights.py stages <build.xml>` | All stages' trees, only adding | Same limits. Keeps each stage's gear |
+| `tree_weights.py optimise <build.xml> --loadout "<name>"` | The best tree and its picture, from its own or `--from-nothing` (`--points`) | Keeps resistances, Spirit, gear needs, mana, 90% of life (`--life-goal N`). Read "kept", "given back", "TAKEN", "not taken" (`--allow`). `--value`, `--also move=1`, `--skill`, `--bolts`, `--on`, `--ban` |
+| `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`, `--points 13,26,...` | Same. `--free-res`: campaign |
 | `tree_weights.py supports <build.xml> --loadout "<name>"` | Every support, every slot | One swap at a time, one target. Judge the old one first |
-| `tree_path.py node\|swap\|list` | Cost in points | Not its worth |
+| `tree_path.py node\|swap\|list`, `tree_picture.py` | Points; picture | Not worth |
 | `build_numbers.py why\|slots\|compare\|table <build.xml>` | A number's sources; what items add; your numbers for all loadouts, skills | PoB only |
 | `build_settings.py`, `share_code.py` | PoB settings; unread lines; share codes | `unread` skips gems |
 | `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | PoB only |

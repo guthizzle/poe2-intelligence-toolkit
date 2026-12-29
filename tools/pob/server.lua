@@ -2,7 +2,7 @@
 -- Run from PoB's src/ folder. Reads one JSON command per stdin line and
 -- answers one line "@@ <json>" on stdout (PoB's own chatter has no prefix).
 --   {"cmd":"load","path":"<build.xml>"}        -> context, allocated nodes, base metrics
---   {"cmd":"eval","add":[ids],"remove":[ids]}  -> metrics with those nodes changed
+--   {"cmd":"eval","add":[ids],"remove":[ids]}  -> metrics with those nodes changed; "picks":[{"id":N,"to":"Strength"}] adds attribute passives
 --   {"cmd":"loadout","name":"<title>","level":N} -> switch the loaded file to a loadout (no reload)
 --   {"cmd":"saved_form"}                       -> the stats and config settings PoB would save for this loadout
 --   {"cmd":"describe"}                         -> socket groups with their gems, item slots with raw text
@@ -242,8 +242,10 @@ local function metrics(o, override)
 		-- before the cap: what gear choices have to add up to
 		fire_res_total = num(o.FireResistTotal), cold_res_total = num(o.ColdResistTotal),
 		lightning_res_total = num(o.LightningResistTotal),
+		area = num(o.AreaOfEffectMod), stun_threshold = num(o.StunThreshold), ailment_threshold = num(o.AilmentThreshold),
 		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed),
-		crit = num(o.CritChance), crit_multi = num(o.CritMultiplier), ignite_s = num(o.GlobalIgniteDuration or o.IgniteDuration),
+		crit = num(o.CritChance), crit_multi = num(o.CritMultiplier), hit = num(o.AccuracyHitChance),
+		accuracy = num(o.Accuracy or o.MainHand and o.MainHand.Accuracy), ignite_s = num(o.GlobalIgniteDuration or o.IgniteDuration),
 		-- one Poison of average roll, for skills whose Poisons PoB can't stack the way the game does: its damage a second on this
 		-- enemy, and how long it lasts
 		poison_one = (num(o.PoisonDuration) or 0) > 0 and (num(o.PoisonUnmitigatedDamage) or 0) / o.PoisonDuration * (num(o.PoisonEffMult) or 1) or 0,
@@ -300,6 +302,27 @@ local function nodeset(ids)
 		s[build.spec.nodes[id] or error("no passive with id " .. tostring(id) .. " in tree " .. build.spec.treeVersion, 0)] = true
 	end
 	return next(s) and s or nil
+end
+
+-- Attribute passives the build doesn't have yet, with the attribute picked for each; the passive in the spec stays as it is.
+local picked, picked_for = {}, nil
+local function with_picks(set, picks)
+	local spec = build.spec
+	if picked_for ~= spec then picked, picked_for = {}, spec end
+	for _, a in ipairs(picks or {}) do
+		local key = a.id .. a.to
+		if not picked[key] then
+			local index = spec:GetAttributeIndexForNodeId(a.id, a.to)
+			assert(index > 0, "no attribute is called " .. tostring(a.to))
+			local node = copyTableSafe(spec.tree.nodes[a.id], true, true)
+			spec:ReplaceNode(node, node.options[index])
+			spec.tree:ProcessStats(node)
+			picked[key] = node
+		end
+		set = set or {}
+		set[picked[key]] = true
+	end
+	return set
 end
 
 local function rebase()
@@ -1177,7 +1200,7 @@ for line in io.lines() do
 			out({ ok = true, context = context(), alloc = alloc, base = base })
 		elseif c.cmd == "eval" then
 			if not calc then return out({ error = "no build loaded" }) end
-			local override = { addNodes = nodeset(c.add), removeNodes = nodeset(c.remove) }
+			local override = { addNodes = with_picks(nodeset(c.add), c.picks), removeNodes = nodeset(c.remove) }
 			out({ ok = true, m = metrics(calc(override), override) })
 		elseif c.cmd == "watch" then
 			watched = {}

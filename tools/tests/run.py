@@ -107,6 +107,7 @@ SUITES = [
     ("top gear", "quick", "unittest", "tools/tests/test_top_gear.py"),
     ("small wrong answers", "quick", "unittest", "tools/tests/test_wrong_answers.py"),
     ("0.5 comparison pin", "quick", "unittest", "tools/tests/test_pob_sync.py"),
+    ("passive tree picture", "quick", "unittest", "tools/tests/test_tree_picture.py"),
     ("passive tree pages", "quick", "unittest", "tools/tests/test_tree_pages.py"),
     ("uniques", "quick", "unittest", "tools/tests/test_uniques.py"),
     ("monsters", "quick", "unittest", "tools/tests/test_monsters.py"),

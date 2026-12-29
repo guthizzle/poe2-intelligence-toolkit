@@ -353,9 +353,10 @@ class Pob:
         radius, mana, speed, cooldown, use_time, duration, limit, areas, cast. Each named skill makes an answer slower."""
         self._ask({"cmd": "watch", "names": sorted({*skills, *(self.rule.skills if self.rule else ())})})
 
-    def eval(self, add=(), remove=()) -> dict:
+    def eval(self, add=(), remove=(), picks=()) -> dict:
+        """picks: new attribute passives with what they give, [{"id": N, "to": "Strength"}]; one in `add` gives nothing yet."""
         self.evals += 1
-        return self._ask({"cmd": "eval", "add": list(add), "remove": list(remove)})["m"]
+        return self._ask({"cmd": "eval", "add": list(add), "remove": list(remove), **({"picks": list(picks)} if picks else {})})["m"]
 
     def loadout(self, name: str, level: int | None = None) -> dict:
         """Switch the loaded file to one of its loadouts, without a reload.

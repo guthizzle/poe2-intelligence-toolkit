@@ -2,6 +2,7 @@
 """Tests for the step timer (tools/metrics.py) with made-up tools. Run: python tools/tests/test_metrics.py"""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -209,6 +210,7 @@ class Report(Case):
     def test_slowest_steps_changes_and_where_a_run_stood(self):
         self.fill()
         con = metrics._con()
+        self.addCleanup(con.close)
         whole = metrics.overview(con, 0, 10)
         self.assertIn("5 commands", whole)
         self.assertIn("1 cut off", whole)
@@ -219,12 +221,17 @@ class Report(Case):
         self.assertIn("No measured run of other.py", metrics.one_tool(con, "other.py", 0, 10))
         self.assertIn("between them", metrics.one_job(con, JOB, 10))
 
+    @staticmethod
+    def steps() -> int:
+        with contextlib.closing(metrics._con()) as con:
+            return con.execute("select count(*) from run_step").fetchone()[0]
+
     def test_the_database_reads_a_grown_log_again_without_doubling(self):
         self.fill()
-        self.assertEqual(metrics._con().execute("select count(*) from run_step").fetchone()[0], 5)
+        self.assertEqual(self.steps(), 5)
         time.sleep(0.01)
         runlog.measured("cut", JOB, 0, [("digger.more", "", 1, 1, 1, 1, 0, None, 0, 0, "x")], [])
-        self.assertEqual(metrics._con().execute("select count(*) from run_step").fetchone()[0], 6)
+        self.assertEqual(self.steps(), 6)
         self.assertEqual(records.lost(), [])
 
 
@@ -245,14 +252,15 @@ class Default(unittest.TestCase):
     def test_every_worker_process_is_measured(self):
         for path in (ROOT / "tools").glob("*.py"):
             for line in path.read_text(encoding="utf-8").splitlines():
-                if re.match(r"\s*with ProcessPoolExecutor\(", line) and path.name != "tree_search.py":   # that one is being replaced by threads
+                if re.match(r"\s*with ProcessPoolExecutor\(", line):
                     with self.subTest(path.name):
                         self.assertIn("initializer=metrics.worker", line)
 
 
 class Cost(unittest.TestCase):
     def test_measuring_costs_next_to_nothing(self):
-        """A million calls of a tiny function, and steps of a tenth of a millisecond, with and without. A wide margin: test machines are busy."""
+        """A million calls of a tiny function, and steps of a tenth of a millisecond, with and without. A machine that slows down halfway looks
+        the same as a slow timer, so a bad round is measured again: a timer that is really slow fails all of them."""
         code = f"""
 import sys, time
 sys.path.insert(0, {str(ROOT / 'tools')!r})
@@ -273,8 +281,12 @@ print(plain, min(took() for _ in range(4)))
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / "cost.py"
             file.write_text(code.replace("('<',)", repr((str(Path(tmp)) + os.sep,))), encoding="utf-8")
-            plain, measured = map(float, subprocess.run([sys.executable, str(file)], capture_output=True, text=True, check=True).stdout.split())
-        self.assertLess(measured, plain * 1.15 + 0.01)
+            rounds = []
+            for _ in range(5):
+                rounds.append(tuple(map(float, subprocess.run([sys.executable, str(file)], capture_output=True, text=True, check=True).stdout.split())))
+                if rounds[-1][1] < rounds[-1][0] * 1.15 + 0.01:
+                    return
+        self.fail(f"slower with measuring in every round (without, with): {rounds}")
 
 
 if __name__ == "__main__":

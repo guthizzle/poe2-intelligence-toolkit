@@ -5,8 +5,10 @@
 """
 import contextlib
 import io
+import math
 import sys
 import tempfile
+import time
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -52,6 +54,54 @@ class OnPob(unittest.TestCase):
 
     def search(self, **more) -> ts.Search:
         return ts.Search(self.workers, self.est, **{"points": 12, "reach": 4, "shortlist": 8, "from_nothing": True, **more})
+
+    def test_a_class_gets_its_own_passives(self):
+        """Some passives differ by class. Names, lines and scores must be the class's own: 56910 is Untouchable on a Duelist."""
+        own = Path(self.dir.name) / "duelist.xml"
+        own.write_text(MADE_UP.replace('className="Sorceress"', 'className="Duelist"').replace('classId="7"', 'classId="3"'), encoding="utf-8")
+        self.addCleanup(self.search)   # the other tests see the Sorceress's again
+        with ts.Workers(own, LATE, n=1) as w:
+            s = ts.Search(w, tw.Estimator(w.info["context"], rows=[]), points=12, from_nothing=True)
+            different = sorted(i for i in s.graph if "Duelist" in (s.nodes[i].get("options") or {}))
+            self.assertIn(56910, different)
+            self.assertEqual(tp.view(s.nodes[56910])["name"], "Untouchable")
+            scored = w.pobs[0].eval(add=[56910])
+            ts.write(own, own.with_name("with it.xml"), LATE, {56910}, set(), {})
+        with Pob() as pob:   # what PoB scores for a passive is what a tree that has it shows
+            pob.load(own.with_name("with it.xml"))
+            worn = pob.loadout(LATE)
+            shown = {n["id"]: n for n in pob.view()["nodes"]}
+        if 56910 in shown:
+            self.assertEqual((shown[56910]["name"], shown[56910]["stats"]), ("Untouchable", tp.stats(s.nodes[56910])))
+        self.assertEqual({k: scored[k] for k in ("armour", "dps")}, {k: worn["base"][k] for k in ("armour", "dps")})
+
+    def test_passives_that_only_look_good_are_left_alone(self):
+        s = self.search()
+        mana = next(i for i in s.nodes if tp.view(s.nodes[i]).get("name") == "Mind Over Matter")
+        blood = next(i for i in s.nodes if tp.view(s.nodes[i]).get("name") == "Blood Magic")
+        close = next(i for i in s.nodes if tp.view(s.nodes[i]).get("name") == "In Your Face")
+        self.assertTrue({mana, blood} <= set(s.mirages))
+        self.assertFalse({mana, blood} & set(s.graph))
+        self.assertIn(mana, self.search(allow=["Mind Over Matter"]).graph)
+        reach = self.workers.reach_m
+        for metres, there in ((1.9, False), (6.5, True)):
+            s.w.reach_m = metres
+            self.assertEqual(close in s._mirages([]), there and close in s.graph)
+        s.w.reach_m = reach
+
+    def test_a_longer_way_costs_a_little(self):
+        s = self.search()
+        way = min(s.travel_kind)
+        self.assertAlmostEqual(s.unseen[way], -ts.TRAVEL)
+
+    def test_a_second_skill_counts_beside_full_dps(self):
+        s = self.search()
+        m = {**s.base, "damage of Other": 200.0}
+        s.base, s.skills = {**s.base, "damage of Other": 100.0}, {"Other": 0.5}
+        self.assertAlmostEqual(s.score(m, s.first) - s.score({**m, "damage of Other": 100.0}, s.first), 50 * math.log(2))
+        self.assertIn("Other, which Full DPS leaves out, 100 to 200 (+100%)", s.compare(m))
+        with self.assertRaises(PobError):
+            self.search(skills={"No Such Skill": 1.0})
 
     def test_a_banned_passive_leaves_the_tree_and_is_never_taken(self):
         plain = self.search()
@@ -122,6 +172,33 @@ class OnPob(unittest.TestCase):
             self.assertLessEqual(len(tree), s.points)
             self.assertTrue(s._whole(tree))
 
+    def test_whole_clusters_are_bought_within_the_budget(self):
+        s = self.search(points=20)
+        best = s.grow(s.anchor)
+        for sets in s.cluster_sets(best, 12):
+            for new in sets:
+                self.assertLessEqual(len(new), 12)
+                self.assertFalse(new & best)
+                self.assertEqual(best | new, tp.connected(s.graph, s.start, best | new | {s.start}) - {s.start})
+        found = s.look_clusters(best, time.time() + 5)
+        self.assertTrue(found)
+        for tree in found:
+            self.assertTrue(s._whole(tree))
+            self.assertTrue(s.keep <= tree)
+
+    def test_other_numbers_count_only_when_asked_for(self):
+        faster = {**self.search().base, "move": self.search().base["move"] * 1.1}
+        self.assertEqual(self.search().beside(faster), 0)
+        self.assertAlmostEqual(self.search(also={"move": 2.0}).beside(faster), 200 * math.log(1.1))
+        self.assertTrue(any("movement speed" in line for line in self.search().compare(faster)))
+        with self.assertRaises(PobError):
+            self.search(also={"loot": 1.0})
+
+    def test_life_paid_instead_of_mana_is_missed(self):
+        s = self.search()
+        bled = {**s.base, "mana": 0, "life_cost_ps": s.base["life_regen"] + s.base["life_leech"] + 50}
+        self.assertAlmostEqual(s.shortfall(bled, s.first)["life paid for skills"], 50 - max(0.0, s._bled(s.base)))
+
     def test_an_old_attribute_choice_gives_way_to_the_new_one(self):
         s = self.search()
         new = min(s.travel_kind - s.first)
@@ -174,12 +251,10 @@ class OnPob(unittest.TestCase):
 
     def test_two_small_attribute_gaps_need_two_passives(self):
         s = self.search()
-        new = next(i for i in s.travel_kind if i not in s.w.alloc)
-        short = {**s.base, "str": s.base["req_str"] - 1, "dex": s.base["req_dex"] - 2, "int": s.base["req_int"] + 9}
-        whole = {**s.base, **{a: s.base["req_" + a] for a in ts.ATTRIBUTES}}
-        with mock.patch.object(s, "base", whole):
-            self.assertEqual(s.shortfall(short, {new})["attributes"], ts.ATTRIBUTE_GAIN)
-            self.assertNotIn("attributes", s.shortfall({**short, "dex": whole["dex"]}, {new}))
+        new = sorted(i for i in s.travel_kind if i not in s.w.alloc)[:3]
+        needs = {"req_str": 1, "req_dex": 2, "req_int": 0}
+        with mock.patch.object(s, "base", {**s.base, **needs}), mock.patch.object(s, "rooted", dict.fromkeys(ts.ATTRIBUTES, 0)), mock.patch.object(s, "main", "int"):
+            self.assertEqual(s.picks(set(new)), dict(zip(new, ("dex", "str", "int"))))
 
     def test_shared_passives_never_hang_on_a_weapon_sets_own(self):
         """PoB dropped four passives of a Frenzy Spiral tree that were joined to the start only through weapon set 1's."""
@@ -344,28 +419,73 @@ class Rough(unittest.TestCase):
     def model(self, **more):
         # 0 is the start. 1: +10% damage and a mana drain. 2-3: mana first, then +30%. 4-5: a socket that must stay.
         near = [[1, 2, 4], [0], [0, 3], [2], [0, 5], [4]]
-        up = tree_rough.math.log
-        effects = [[0.0, 0.0, 0.0], [up(1.1), 0.0, -5.0], [0.0, 0.0, 1.0], [up(1.3), 0.0, -1.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
-        return tree_rough.Model(**{"near": near, "effects": effects, "sums": [0.0, 0.0, 0.0], "limits": [(0.0, 3.0)], "points": 4, "ehp_weight": 0.3, "keep": [5],
+        does = {1: {tree_rough.REST: 0.1, tree_rough.FIRST: -5.0}, 2: {tree_rough.FIRST: 1.0}, 3: {tree_rough.REST: 0.3, tree_rough.FIRST: -1.0}}
+        return tree_rough.Model(**{"near": near, "effects": self.effects(does), "sums": self.build(), "limits": [(0.0, 3.0)], "points": 4, "ehp_weight": 0.3, "keep": [5],
                                    "fresh": [], "attributes": set(), "any_attribute": 5, "extra": [0.0] * 6, **more})
 
+    @staticmethod
+    def effects(does: dict[int, dict[int, float]]) -> list[list[float]]:
+        return [[does.get(i, {}).get(k, 0.0) for k in range(tree_rough.FIRST + 1)] for i in range(6)]
+
+    @staticmethod
+    def build(**more) -> list[float]:
+        """A build without passives: damage, effective life and speed as they are, never a critical hit."""
+        out = [1.0, 1.0, 100.0, 0.0, 1.0, 1.0, 0.0]
+        for k, v in more.items():
+            out[getattr(tree_rough, k)] = v
+        return out
+
     def test_it_finds_the_tree_that_pays_and_keeps_what_must_stay(self):
-        found, tried = tree_rough.search(self.model(), {1, 4, 5}, 0.5, seed=1, heat=3.0)
-        self.assertGreater(tried, 10)
+        found, tried = tree_rough.search(self.model(), [({1, 4, 5}, 1, 3.0), (set(), 2, 3.0)], 0.3)
+        self.assertGreater(tried, 100)
         self.assertEqual(found[0][1], {2, 3, 4, 5})
-        self.assertAlmostEqual(found[0][0], 30.0)
+        self.assertAlmostEqual(found[0][0], 100 * math.log(1.3))
+
+    def test_both_languages_give_a_tree_the_same_score(self):
+        does = {i: {k: (i * 7 + k * 3) % 5 * 0.05 for k in range(tree_rough.FIRST + 1)} for i in range(1, 6)}
+        m = self.model(effects=self.effects(does), sums=self.build(CRIT=0.1, MULTI=2.0, FIRST=-9.0), half=60.0, life=[(2.0, 1.2)], attributes={tree_rough.FIRST}, fresh=[4],
+                       extra=[0, 1, 0, 2, 0, 0.5])
+        for score, tree in tree_rough.search(m, [(set(), 1, 3.0)], 0.1)[0]:
+            self.assertAlmostEqual(score, m.score(tree), places=6)
+
+    def test_equal_passives_add_up_instead_of_multiplying(self):
+        m = self.model(effects=self.effects(dict.fromkeys(range(1, 6), {tree_rough.REST: 0.1})))
+        self.assertAlmostEqual(m.score({1, 2, 3}), 100 * math.log(1.3))
+
+    def test_critical_chance_is_worth_more_beside_critical_damage(self):
+        m = self.model(effects=self.effects({1: {tree_rough.CRIT: 0.2}, 2: {tree_rough.MULTI: 1.0}}), sums=self.build(CRIT=0.1, MULTI=2.0))
+        alone = [m.score(t) - m.score(set()) for t in ({1}, {2})]
+        self.assertGreater(m.score({1, 2}) - m.score(set()), sum(alone))
+
+    def test_accuracy_is_worth_nothing_past_a_sure_hit(self):
+        m = self.model(effects=self.effects({1: {tree_rough.ACCURACY: 100.0}, 2: {tree_rough.ACCURACY: 400.0}}), half=60.0)
+        self.assertGreater(m.score({1}), m.score(set()))
+        self.assertAlmostEqual(m.score({2}), m.score({1, 2}))
+
+    def test_effective_life_short_of_its_goal_costs_score(self):
+        self.assertAlmostEqual(self.model(life=[(2.0, 1.2)]).score(set()), -120 * math.log(2))
+
+    def test_another_counted_number_scores_like_damage(self):
+        m = self.model(effects=self.effects({2: {tree_rough.FIRST: 0.5}}), sums=self.build(FIRST=1.0), limits=[(0.0, 0.5)], counted={tree_rough.FIRST}, keep=[])
+        self.assertAlmostEqual(m.score({2}), 50 * math.log(1.5))
+        found = tree_rough.search(m, [(set(), 1, 3.0)], 0.1)[0]
+        self.assertAlmostEqual(found[0][0], m.score(found[0][1]), places=6)
 
     def test_a_shortage_costs_score(self):
-        self.assertAlmostEqual(self.model().score({1}), 10 - 3 * 5)
+        self.assertAlmostEqual(self.model().score({1}), 100 * math.log(1.1) - 3 * 5)
 
     def test_new_attribute_passives_fill_a_gap_once(self):
-        m = self.model(sums=[0.0, 0.0, -4.0], attributes={2}, fresh=[4])
+        m = self.model(sums=self.build(FIRST=-4.0), attributes={tree_rough.FIRST}, fresh=[4])
         self.assertAlmostEqual(m.score(set()), -3 * 5)
         self.assertAlmostEqual(m.score({4}), 0.0)
 
-    def test_two_runs_with_one_seed_draw_the_same(self):
-        m = self.model(points=3, keep=[])
-        self.assertEqual(m.fill(set(), tree_rough.random.Random(4), 0.6), m.fill(set(), tree_rough.random.Random(4), 0.6))
+
+class Picks(unittest.TestCase):
+    def test_a_passive_gives_the_same_attribute_in_every_stage(self):
+        none = dict.fromkeys(ts.ATTRIBUTES, 0)
+        early = {"travel": {1, 2, 3}, "has": none, "needs": {**none, "int": 5}, "main": "str"}
+        late = {"travel": {1, 2, 3, 4}, "has": none, "needs": {"str": 0, "dex": 10, "int": 5}, "main": "str"}
+        self.assertEqual(ts.shared_picks([early, late]), {1: "int", 2: "dex", 3: "dex", 4: "str"})
 
 
 class Stages(unittest.TestCase):

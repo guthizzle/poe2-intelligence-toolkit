@@ -58,6 +58,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
 - `tree_weights.py`: the best passive tree, and the best supports
 - `tree_path.py`: how many points a tree change costs
+- `tree_picture.py`: draws a tree, or all stages of a build in one picture, each in its own colour
 - `try_out.py`: compares your own ideas side by side
 - `mana_fix.py`: fixes a build that runs out of mana
 - `build_settings.py`: shows or changes a build's Path of Building settings

@@ -53,11 +53,20 @@ def _vals(x) -> list:
 
 
 CLASS = ""  # set from the build: switchable nodes show this class's option
+ASCENDANCY = ""  # or this ascendancy's, where the class has none
+
+
+def seen_as(cls: str, ascendancy: str = "") -> None:
+    """From here on every passive has the name and lines this class (and ascendancy) gets: 56910 is Untouchable on a Duelist."""
+    global CLASS, ASCENDANCY
+    CLASS, ASCENDANCY = cls or "", ascendancy or ""
 
 
 def view(n: dict) -> dict:
     """The node as the build's class sees it (switchable nodes have per-class options)."""
-    opt = (n.get("options") or {}).get(CLASS) if CLASS else None
+    options = n.get("options")
+    options = options if isinstance(options, dict) else {}
+    opt = options.get(CLASS) or options.get(ASCENDANCY)
     return {**n, **opt} if isinstance(opt, dict) else n
 
 
@@ -196,8 +205,7 @@ class Build:
         self.start = starts[0]
         self.main = {i for i in self.alloc
                      if not nodes.get(i, {}).get("ascendancyName") and i != self.start}
-        global CLASS
-        CLASS = self.cls
+        seen_as(self.cls, root.find("Build").get("ascendClassName", ""))
         # Nodes allocated without a connection (From Nothing and similar
         # jewels): kept on any change, never counted as refunds.
         self.loose: set[int] = set()
