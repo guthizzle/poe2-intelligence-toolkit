@@ -81,6 +81,27 @@ def cut_off(build: dict, cls: str) -> list[tuple[int, str, str]]:
     return out
 
 
+def astray(build: dict, cls: str) -> list[tuple[int, list[str], list[str]]]:
+    """Small passives the planner shows without the notable, keystone or jewel socket they are for: (first level, names, stringIds) of each group.
+    The cluster being taken at a level may be unfinished, one for each weapon set."""
+    nodes = tp.load_tree()
+    by_sid = {n["stringId"]: i for i, n in nodes.items() if isinstance(n, dict) and n.get("stringId")}
+    rows = [(by_sid[p["id"]], *(p.get("level_interval") or (0, 100))) for p in build["passives"] if p["id"] in by_sid]
+    graph = tp.main_graph(nodes, {i for i, _, _ in rows})
+    start = next(i for i, n in nodes.items() if isinstance(n, dict) and cls in tp._vals(n.get("classesStart")))
+    rows = [r for r in rows if graph.get(r[0]) and not nodes[r[0]].get("isFreeAllocate")]
+    levels = sorted({lo for _, lo, _ in rows} | {hi + 1 for _, _, hi in rows if hi < 100})
+    shown = [{i for i, lo, hi in rows if lo <= level <= hi} for level in levels]
+    branches, said, out = 1 + any(p.get("weapon_set") for p in build["passives"]), {}, []
+    for n, level in enumerate(levels):
+        loose, _ = tp.on_the_way(nodes, graph, start, shown[n], shown[n + 1:], branches)
+        for i in loose:
+            said.setdefault(i, level)
+    for piece in tp.pieces(graph, set(said)):
+        out.append((min(said[i] for i in piece), [f"{tp.view(nodes[i]).get('name', '?')} ({i})" for i in sorted(piece)], [nodes[i]["stringId"] for i in sorted(piece)]))
+    return sorted(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("build")
@@ -98,8 +119,11 @@ def main():
         print(f"note: {len(unknown)} passive id(s) not in the pinned tree: {', '.join(unknown[:5])}")
     for level, name, sid in cut_off(b, cls):
         print(f"WARNING: level {level}: {name} ({sid}) loses the passives that joined it to the tree, by a respec")
-    print(f"OK: all {n} passives connect when they unlock" if not bad else f"FAIL: {len(bad)} disconnected")
-    sys.exit(1 if bad else 0)
+    loose = astray(b, cls)
+    for level, names, _ in loose:
+        print(f"level {level}: small passives that lead to no notable, keystone or jewel socket: {', '.join(names)}")
+    print(f"OK: all {n} passives connect when they unlock, and every small one leads somewhere" if not bad + loose else f"FAIL: {len(bad)} disconnected, {len(loose)} groups of small passives that lead nowhere")
+    sys.exit(1 if bad or loose else 0)
 
 
 if __name__ == "__main__":

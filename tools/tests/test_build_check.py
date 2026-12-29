@@ -197,6 +197,7 @@ class MadeUpBuild(unittest.TestCase):
     def test_the_tree(self):
         self.assertIn("Bow Damage", self.fails("disconnected"))
         self.assertIn("changes nothing", self.fails("idle-passive:15358"))
+        self.assertRegex(self.fails("loose-small:15358"), r"^1 small passive that leads to no notable.*\(15358\)")
         self.assertRegex(self.fails("detour"), r"^\d+ travel passives where \d+ reach everything else")
         self.assertIn("(Oracle)", self.fails("locked"))
         self.assertIn("Gembloom Skull", self.found["rewards:campaign"]["what"])

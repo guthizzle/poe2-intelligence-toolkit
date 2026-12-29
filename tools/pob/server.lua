@@ -769,6 +769,37 @@ local function change(c)
 	return revert, rebuild
 end
 
+-- PoB numbers its skill groups anew when an item that grants a skill changes, and keeps the old number as the main one. So the main skill is
+-- remembered by name and slot, and gets its old place in the list back after a rebuild: other tools and loadouts count on that number.
+local function skill_in(group)
+	for _, gem in ipairs(group and group.gemList or {}) do
+		local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+		if not (effect and effect.support) then return gem.nameSpec ~= "" and gem.nameSpec or effect and effect.name end
+	end
+end
+local function main_now()
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	return { at = build.mainSocketGroup, group = group, name = skill_in(group), slot = group and group.slot, active = group and group.mainActiveSkill }
+end
+-- Works the build out with this main skill. Returns false when no group has it any more.
+local function rebuild_with(main)
+	build.calcsTab:BuildOutput()
+	local best, at = 0, nil
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		local fits = group == main.group and 3 or skill_in(group) == main.name and (group.slot == main.slot and 2 or 1) or 0
+		if fits > best then best, at = fits, i end
+	end
+	if not at then return main.name == nil end
+	local list = build.skillsTab.socketGroupList
+	local group = list[at]
+	if at ~= main.at or group.mainActiveSkill ~= main.active then
+		table.insert(list, math.min(main.at, #list), table.remove(list, at))
+		build.mainSocketGroup, group.mainActiveSkill = main.at, main.active
+		build.calcsTab:BuildOutput()
+	end
+	return true
+end
+
 -- PoB's own item tooltip, as lines ("" is a separator). Colour codes are kept: ^xRRGGBB or ^N.
 local function item_lines(item, slot)
 	local lines, done = {}, false
@@ -1857,22 +1888,28 @@ for line in io.lines() do
 		elseif c.cmd == "loadouts" then
 			out({ ok = true, names = loadouts() })
 		elseif c.cmd == "swap" then
+			local main = main_now()
 			local revert, rebuild = change(c)
 			local okc, r = pcall(function()
 				if rebuild then
-					build.calcsTab:BuildOutput()
+					if not rebuild_with(main) then error("this takes the main skill " .. main.name .. " out of the build", 0) end
 					if not (c.add or c.remove) then return metrics(build.calcsTab.mainOutput) end
 				end
 				local override = { addNodes = nodeset(c.add), removeNodes = nodeset(c.remove) }
 				return metrics(calc(override), override)
 			end)
 			revert()
-			if rebuild then build.calcsTab:BuildOutput() rebase() end
+			if rebuild then rebuild_with(main) rebase() end
 			if not okc then error(r, 0) end
 			out({ ok = true, m = r, rebuilt = rebuild })
 		elseif c.cmd == "apply" then
-			change(c)
-			build.calcsTab:BuildOutput()
+			local main, revert = main_now(), change(c)
+			if not rebuild_with(main) then
+				revert()
+				rebuild_with(main)
+				rebase()
+				error("this takes the main skill " .. main.name .. " out of the build", 0)
+			end
 			out({ ok = true, base = rebase() })
 		elseif c.cmd == "planner" then
 			out(planner(c.name))

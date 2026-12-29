@@ -36,6 +36,39 @@ class JewelReach(unittest.TestCase):
         self.assertEqual([len(tp.in_radius(SQUARE, 1, r)) for r in tp.RADIUS], [2, 3, 3, 4])
 
 
+class WholeClusters(unittest.TestCase):
+    """0 is the start, 10 and 20 are notables. 1-2-10 is a way to one, 3-4 a side branch, 5-6 close a ring from 2 to 10, 7-8-20 the way to the other."""
+    LINKS = [(0, 1), (1, 2), (2, 10), (1, 3), (3, 4), (2, 5), (5, 6), (6, 10), (0, 7), (7, 8), (8, 20)]
+    NODES = {i: {"name": f"P{i}", "isNotable": i in (10, 20), **({"classesStart": ["Witch"]} if not i else {})} for i in (0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 20)}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.GRAPH = {i: {b if a == i else a for a, b in cls.LINKS if i in (a, b)} for i in cls.NODES}
+
+    def dead(self, *tree, **more):
+        return tp.small_dead_ends(self.NODES, self.GRAPH, 0, set(tree), **more)
+
+    def test_a_small_passive_has_to_lead_somewhere(self):
+        self.assertEqual(self.dead(1, 2, 10), set())
+        self.assertEqual(self.dead(1, 2, 10, 3, 4), {3, 4})
+        self.assertEqual(self.dead(1, 2, 10, 3, 4, wanted={3}), {4})
+        self.assertEqual(self.dead(1, 2), {1, 2})
+
+    def test_both_sides_of_a_ring_lead_to_its_notable_but_half_a_side_does_not(self):
+        self.assertEqual(self.dead(1, 2, 10, 5, 6), set())
+        self.assertEqual(self.dead(1, 2, 10, 5), {5})
+        self.assertEqual(self.dead(1, 2, 10, 6), {6})
+
+    def test_a_cluster_a_later_stage_finishes_is_only_begun(self):
+        ways = lambda tree, *later, **more: tp.on_the_way(self.NODES, self.GRAPH, 0, set(tree), [set(t) for t in later], **more)  # noqa: E731
+        self.assertEqual(ways({1}, {1, 2, 10}), (set(), [({1}, 10)]))
+        self.assertEqual(ways({1}, {1, 2}, {1, 2, 10}), (set(), [({1}, 10)]))
+        self.assertEqual(ways({1}, {7}, {1, 2, 10}), ({1}, []), "given back in between")
+        both = {1, 2, 10, 7, 8, 20}
+        self.assertEqual(ways({1, 2, 7}, both), ({7}, [({1, 2}, 10)]), "one at a time")
+        self.assertEqual(ways({1, 2, 7}, both, branches=2)[0], set())
+
+
 @unittest.skipUnless(tp.TREE.exists(), "needs python tools/pob_sync.py")
 class AlternateAscendancy(unittest.TestCase):
     def test_an_abyssal_lich_has_the_shared_passives_and_its_own_in_place_of_some(self):

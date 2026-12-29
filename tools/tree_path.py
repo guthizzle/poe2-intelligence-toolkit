@@ -350,6 +350,78 @@ def pieces(graph, nodes: set[int]) -> list[set[int]]:
     return out
 
 
+def dead_ends(graph, start: int, tree: set[int], ends: set[int]) -> set[int]:
+    """The passives of a tree that lie on no way from the start to one of its `ends` (notables, keystones, jewel sockets and what else is
+    wanted for itself). Both ways round a ring to an end count as ways. What doesn't join the start isn't judged."""
+    order, low, came, block, alive = {start: 0}, {start: 0}, {start: None}, [], set()
+    stack = [(start, iter(sorted(v for v in graph.get(start, ()) if v in tree)))]
+    leads = {start: False}   # whether an end hangs on this passive, itself included
+    while stack:             # Tarjan's blocks: every passive of a ring lies on a way to all that hangs on the ring
+        u, near = stack[-1]
+        for v in near:
+            if v not in order:
+                order[v] = low[v] = len(order)
+                came[v], leads[v] = u, v in ends
+                block.append(v)
+                stack.append((v, iter(sorted(w for w in graph.get(v, ()) if w in tree and w != start or w == start and w != u))))
+                break
+            if v != came[u]:
+                low[u] = min(low[u], order[v])
+        else:
+            stack.pop()
+            p = came[u]
+            if p is None:
+                continue
+            low[p] = min(low[p], low[u])
+            if low[u] >= order[p]:   # p cuts this block off
+                part = block[block.index(u):]
+                del block[block.index(u):]
+                if any(leads[v] for v in part):
+                    alive |= set(part)
+                    leads[p] = True
+    return set(order) - {start} - alive
+
+
+WHOLE = ("notable", "keystone", "jewel socket")   # what a way through small passives is taken for
+
+
+def small_dead_ends(nodes: dict[int, dict], graph, start: int, tree: set[int], wanted: set[int] = frozenset()) -> set[int]:
+    """The small passives of a tree that lead to no notable, keystone or jewel socket it has taken, nor to a `wanted` passive."""
+    ends = {i for i in tree if i in wanted or kind(nodes[i]) in WHOLE}
+    return {i for i in dead_ends(graph, start, tree, ends) if kind(nodes[i]) == "small"}
+
+
+def on_the_way(nodes: dict[int, dict], graph, start: int, tree: set[int], later: list[set[int]] = (), branches: int = 1,
+               wanted: set[int] = frozenset()) -> tuple[set[int], list[tuple[set[int], int]]]:
+    """(small passives that lead nowhere, [(those of a cluster begun, the notable it is for)]).
+
+    later: the trees that follow this one. A cluster that a later tree finishes, with every tree in between keeping it, is only begun,
+    not a dead end; at most `branches` of them may be open at once, the longest first."""
+    dead = small_dead_ends(nodes, graph, start, tree, wanted)
+    if not dead:
+        return set(), []
+    begun = []
+    for piece in pieces(graph, dead_ends(graph, start, tree, {i for i in tree if i in wanted or kind(nodes[i]) in WHOLE})):
+        smalls = piece & dead
+        for new in later:
+            if not smalls or not smalls <= new:
+                break
+            if not smalls & small_dead_ends(nodes, graph, start, new, wanted):
+                came, queue = set(piece), deque(sorted(piece))
+                while queue:
+                    u = queue.popleft()
+                    if u not in tree and kind(nodes[u]) in WHOLE:
+                        begun.append((smalls, u))
+                        break
+                    for v in sorted(graph[u]):
+                        if v in new and v not in tree and v not in came:
+                            came.add(v)
+                            queue.append(v)
+                break
+    begun = sorted(begun, key=lambda x: (-len(x[0]), sorted(x[0])))[:branches]
+    return dead - set().union(*(s for s, _ in begun)), begun
+
+
 def rejoin(graph, parts: list[set[int]], barred: set[int]) -> set[int] | None:
     """New passives that join these parts again, nearest first. Not always the fewest, so never an overstatement."""
     have, rest, new = set(parts[0]), [set(p) for p in parts[1:]], set()

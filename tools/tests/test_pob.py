@@ -188,6 +188,23 @@ class Corrected(unittest.TestCase):
         self.assertLess(slow, 0.8)
         self.assertGreater(fast, 0)
 
+    def test_the_main_skill_stays_the_one_an_item_grants(self):
+        """PoB numbers its skill groups anew when the granting item changes; later answers used to be about another skill."""
+        wand = "Rarity: NORMAL\nWithered Wand\nItem Level: 80\nImplicits: 1\nGrants Skill: Level {} Chaos Bolt"
+        with Pob() as pob:
+            pob.load(BUILD)
+            pob.loadout("Endgame (lvl 90)")
+            main = lambda: [(g["index"], g["gems"][0]["name"]) for g in pob.describe()["groups"] if g["main"]]  # noqa: E731
+            pob.apply(items=[{"slot": "Weapon 1", "raw": wand.format(15)}])
+            pob.show("Chaos Bolt")
+            self.assertEqual(main(), [(2, "Chaos Bolt")])
+            pob.swap(items=[{"slot": "Weapon 1", "raw": wand.format(5)}])
+            self.assertEqual(main(), [(2, "Chaos Bolt")])
+            for ask in (pob.swap, pob.apply):
+                with self.assertRaisesRegex(PobError, "takes the main skill Chaos Bolt out"):
+                    ask(items=[{"slot": "Weapon 1", "raw": ""}])
+                self.assertEqual(main(), [(2, "Chaos Bolt")])
+
     def with_groups(self, *groups: tuple[str, ...]):
         """The made-up build's endgame loadout with these socket groups added to it."""
         text = BUILD.read_text(encoding="utf-8")

@@ -407,17 +407,35 @@ class OnPob(unittest.TestCase):
         s = self.search(from_nothing=True)
         self.assertGreaterEqual(s.run(0)["score"], s.score(s.base, s.first) - 0.05)
 
-    def test_small_passives_that_lead_nowhere_give_way_to_a_whole_cluster(self):
-        s = self.search()
-        whole = s.run(0)["tree"]
-        notable = next(i for i in sorted(whole) if tp.kind(s.nodes[i]) == "notable" and not s.branch(whole, i) & s.keep)
-        tree = s.prune(whole - s.branch(whole, notable))
-        while len(tree) < len(whole):
-            tree |= {next(v for u in sorted(tree | {s.start}) for v in sorted(s.graph[u]) if v not in tree | whole | s.barred and v in s.loose_smalls(tree | {v}))}
-        got = s.tidy(tree, 6)
-        self.assertLess(len(s.loose_smalls(got)), len(s.loose_smalls(tree)))
-        self.assertGreaterEqual(s._scored(got), s._scored(tree) - 0.3 * len(s.loose_smalls(tree)))
-        self.assertTrue(s._whole(got))
+    def small_ends(self, s, tree):
+        return tp.small_dead_ends(s.nodes, s.graph, s.start, tree, s.keep)
+
+    def test_no_step_ever_leaves_small_passives_that_lead_nowhere(self):
+        s = self.search(points=20)
+        grown = s.grow(s.anchor)
+        self.assertTrue(any(tp.kind(s.nodes[i]) == "notable" for i in grown))
+        cut = s.shrink(grown, 3)
+        for tree in (grown, cut, *s.look_wide(grown, 0.2, 1), *s.look_clusters(grown, time.time() + 5)):
+            self.assertFalse(self.small_ends(s, tree))
+        stub = next(grown | {v} for u in sorted(grown) for v in sorted(s.graph[u]) if v not in grown and self.small_ends(s, grown | {v}))
+        self.assertFalse(s._whole(stub))
+        self.assertEqual(s.closed(stub), s.closed(grown))
+
+    def test_a_cut_takes_the_way_to_the_notable_along(self):
+        s = self.search(points=20)
+        tree = s.grow(s.anchor)
+        for i in sorted(tree):
+            if tp.kind(s.nodes[i]) == "notable":
+                self.assertFalse(self.small_ends(s, tree - s.branch(tree, i)))
+
+    def test_a_stage_spends_what_is_left_on_the_way_to_the_next_cluster(self):
+        whole = self.search(points=20)
+        later = whole.grow(whole.anchor)
+        s = self.search(points=2, inside=later)
+        got = s.run(0.5)
+        self.assertEqual(len(got["tree"]), 2)
+        lost, begun = tp.on_the_way(s.nodes, whole.graph, s.start, got["tree"], [later])
+        self.assertFalse(lost, begun)
 
     def test_mark_passives_need_a_mark_and_a_goal_about_one_enemy(self):
         marked, s = 44280, self.search()   # Mark Effect
@@ -558,6 +576,17 @@ class Rough(unittest.TestCase):
         best = max(m.score(set(t)) for t in trees if 7 in t)
         found, _ = tree_rough.search(m, [(set(), seed, 3.0) for seed in range(2)], 0.4)
         self.assertAlmostEqual(found[0][0], best, places=6)
+
+    def test_a_branch_only_ends_where_it_may(self):
+        # 1 is a small passive worth much alone; 2-3 lead to the notable 3; 4 closes a ring between 2 and 3
+        near = [[1, 2], [0], [0, 3, 4], [2, 4], [2, 3], []]
+        does = {1: {tree_rough.REST: 0.5}, 2: {tree_rough.REST: 0.01}, 3: {tree_rough.REST: 0.1}, 4: {tree_rough.REST: 0.05}}
+        m = self.model(near=near, effects=self.effects(does), keep=[], points=4)
+        self.assertEqual(tree_rough.search(m, [(set(), 1, 3.0)], 0.1)[0][0][1], {1, 2, 3, 4})
+        m = self.model(near=near, effects=self.effects(does), keep=[], points=4, ends=[3])
+        found = tree_rough.search(m, [(set(), 1, 3.0), ({1, 2}, 2, 3.0)], 0.1)[0]
+        self.assertEqual(found[0][1], {2, 3, 4})
+        self.assertFalse([t for _, t in found if 1 in t])
 
     def test_equal_passives_add_up_instead_of_multiplying(self):
         m = self.model(effects=self.effects(dict.fromkeys(range(1, 6), {tree_rough.REST: 0.1})))

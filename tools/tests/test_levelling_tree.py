@@ -46,6 +46,17 @@ class CutOff(unittest.TestCase):
                 build = {"passives": [{"id": "a", "level_interval": [2, ends]}, {"id": "b", "level_interval": [3, 100]}]}
                 self.assertEqual(build_order_check.cut_off(build, "Witch"), want)
 
+    def test_a_small_passive_the_planner_never_leads_anywhere_is_named(self):
+        """start - a - B (notable), and a side branch a - c - d that nothing finishes."""
+        links = {1: [2], 2: [3, 4], 4: [5]}
+        nodes = {i: {"stringId": s, "name": s.upper(), "isNotable": s == "b", **({"classesStart": ["Witch"]} if i == 1 else {}), "connections": [{"id": j} for j in links.get(i, [])]}
+                 for i, s in enumerate(("start", "a", "b", "c", "d"), 1)}
+        with mock.patch.object(build_order_check.tp, "load_tree", lambda: nodes):
+            build = {"passives": [{"id": s, "level_interval": [lo, 100]} for s, lo in (("a", 2), ("b", 3))]}
+            self.assertEqual(build_order_check.astray(build, "Witch"), [], "on the way to B at level 2")
+            build["passives"] += [{"id": s, "level_interval": [lo, 100]} for s, lo in (("c", 5), ("d", 4))]
+            self.assertEqual(build_order_check.astray(build, "Witch"), [(5, ["C (4)", "D (5)"], ["c", "d"])])
+
 
 if __name__ == "__main__":
     unittest.main()

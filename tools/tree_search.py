@@ -6,7 +6,10 @@ It starts from a build's own tree, or from nothing, and spends a point budget on
               (`tree_rough.py`), PoB judges the best few, and the winner is measured anew until nothing better comes out
   bites       give back the weakest 3 to 12 points and grow again, PoB judging every step
   clusters    buy a whole cluster, or two that may pay together, with the way there, and pay with the weakest branches
-  tidy        at the end, small passives that lead to no notable give way to whole clusters, unless that costs more than next to nothing
+
+Every step plans in whole clusters: a small passive is only ever taken with the notable, keystone or jewel socket it leads to, or to close
+a ring inside such a cluster, and what a cut leaves leading nowhere goes with it (`closed`). Points that buy no cluster stay unspent; in a
+stage they begin the way to the next cluster of the stage after it.
 
 It ends when none of the three helps or the time is up. A change stays only when PoB scores it better. PoB measures on every core.
 
@@ -67,9 +70,6 @@ LESSONS = 1             # how often one look tries again with what PoB said abou
 BIG_STEP = 3.0          # points of score
 ONLY_ATTRIBUTES = re.compile(r"[+-]?\d+%?(?: (?:increased|reduced))? (?:to )?(?:any Attribute|all Attributes|Strength|Dexterity|Intelligence|Attributes)(?: and (?:Strength|Dexterity|Intelligence))?", re.I)
 PACK = 16               # passives expected to do nothing that PoB is asked about at once
-LOOSE = 0.3            # points of score a small passive that leads to no notable has to be worth more than a whole cluster in its place
-TIDY = 6.0             # most seconds for swapping such passives for whole clusters, once a tree is found
-LIKELY = 120           # purchases measured a round then
 IDLE = 0.02            # points of score below which a passive at the end of a branch does nothing
 LOOK = 1.0             # seconds that whole trees are compared in one wide look
 SOON = 8.0             # seconds below which no look around fits
@@ -91,7 +91,8 @@ HOLD_PER = 3.0         # points of score for each percent a line to hold falls s
 HOLD_AT_ALL = 0.5      # and for falling short at all
 OVER = 6.0             # and for each passive beyond what two weapon sets may differ in
 LAST = 1.0             # seconds kept to mend a shortfall
-MEASURED_SMALLS = 40   # nearby small passives tried in one round
+MEASURED_SMALLS = 40   # rings inside clusters already taken that are tried in one round
+CUT = 8                # the longest branch one cut may take although fewer points are asked for
 
 
 def build_text(view: dict) -> str:
@@ -367,6 +368,8 @@ class Search:
         room -= sets | banned
         self.graph = {i: near & room for i, near in self.graph.items() if i in room}
         self.travel_kind = {i for i in self.graph if tp.kind(self.nodes[i]) == "attribute"}
+        # What a branch may end on. A jewel socket only counts with the jewel it has.
+        self.ends = {i for i in self.graph if tp.kind(self.nodes[i]) in ("notable", "keystone")} | self.sockets | self.loose | self.keep
         self._groups = self._clusters()
         casts = workers.casts()
         self.pressed = None                   # what is spent a second, when the main skill is triggered and shows no cost
@@ -375,9 +378,10 @@ class Search:
             self.pressed = max((c["mana_ps"] for c in casts if not c["triggered"]), default=0.0)
         # What the skills would cost a second in life if a passive took all mana away.
         self.bleeds = self.base["mana_cost_ps"] or self.pressed or 0.0
+        self.inside = inside is not None
         self.anchor = self._joined(self.keep) if from_nothing else self._joined(self.first - self.wrong | lacking) if self.wrong or lacking else self.first
         self.bare = self._joined(self.keep)
-        self.own = self.first if from_nothing and inside is None and not self.wrong and self.keep | lacking <= self.first else None
+        self.own = self.closed(self.first) if from_nothing and inside is None and not self.wrong and self.keep | lacking <= self.first else None
         self.end = math.inf                   # when growing and shrinking stop halfway: a half-done try is thrown away
         self.flat: set[int] = set()           # passives a wide look found to change nothing; later looks don't ask again
         self.hints = self._idle_before()
@@ -451,6 +455,8 @@ class Search:
             used = re.search(rf"\b{re.escape(word[1])}", summoned if word[1].lower() in SUMMONED else text, re.I) if word else n["unread"]  # a mechanic the build doesn't have is no loss
             if n["id"] in self.first and used:
                 out[n["id"]] = f"{n['name']}: {line}"
+        # Not a small one that leads nowhere: the build check refuses those, so only --keep holds them.
+        out = {i: line for i, line in out.items() if i not in tp.small_dead_ends(self.nodes, self.graph, self.start, self.first)}
         for pair, passive in build_check.hands(self.w.view):
             if passive and passive["id"] in self.first:
                 out[passive["id"]] = f"{passive['name']}: without it you can't hold {pair}"
@@ -682,20 +688,29 @@ class Search:
         return paths
 
     def grow(self, tree: set[int], rounds: int = 999) -> set[int]:
-        now = self.scores([tree])[0]
+        now, reach = self.scores([tree])[0], self.reach
         while len(tree) < self.points and time.time() < self.end and rounds:
             rounds -= 1
-            paths = self.reach_from(tree, min(self.reach, self.points - len(tree)))
-            big = [(sum(self._guess(i) for i in p) / len(p), p) for v, p in paths.items() if tp.kind(self.nodes[v]) in ("notable", "keystone") or v in self.loose]
-            small = [(sum(self._guess(i) for i in p) / len(p), p) for v, p in paths.items() if len(p) <= 2 and tp.kind(self.nodes[v]) == "small"]
+            most = min(reach, self.points - len(tree))
+            further = reach < min(CLUSTER_REACH, self.points - len(tree))   # no cluster this near helps: look further before the points stay unspent
+            paths = self.reach_from(tree, most)
+            big = [p for v, p in paths.items() if v in self.ends and v not in self.flat]
+            offers = {frozenset(p): p for p in big + [sorted(s) for sets in self.cluster_sets(tree, most, paths) for s in sets]}
+            big, small = ([(sum(self._guess(i) for i in p) / len(p), p) for p in offers.values() if bool(self.ends & set(p)) == whole] for whole in (True, False))
             tries = [p for _, p in sorted(big, key=lambda x: (-x[0], x[1]))[:self.shortlist] + sorted(small, key=lambda x: (-x[0], x[1]))[:MEASURED_SMALLS]]
             if not tries:
-                break
+                if not further:
+                    break
+                reach, rounds = 2 * reach, rounds + 1
+                continue
             got = sorted((((s - now) / len(p), p) for s, p in zip(self.scores([tree | set(p) for p in tries]), tries)), key=lambda x: (-x[0], x[1]))
             if self.log:
                 self.log(tree, tries)
             if got[0][0] <= 1e-6:
-                break
+                if not further:
+                    break
+                reach, rounds = 2 * reach, rounds + 1
+                continue
             # Take the best, and those nearly as good that don't overlap it, then look again.
             new = set(tree)
             for gain, p in got[:4]:
@@ -705,7 +720,7 @@ class Search:
             if after <= now:
                 new = tree | set(got[0][1])
                 after = self.scores([new])[0]
-            tree, now = new, after
+            tree, now, reach = new, after, self.reach
         return tree
 
     def _guess(self, i: int) -> float:
@@ -715,9 +730,14 @@ class Search:
         return d + (self.ehp_weight + (GOAL_WEIGHT if self.base["ehp"] < self.life_goal else 0)) * e + self.unseen.get(i, 0.0)
 
     def branch(self, tree: set[int], drop: int) -> set[int]:
-        """What goes with this passive: everything only it joins to the start."""
-        left = (tree | {self.start}) - {drop}
-        return (tree - tp.connected(self.graph, self.start, left)) | {drop}
+        """What goes with this passive: everything only it joins to the start, and the way that then leads nowhere."""
+        return tree - self.closed(tree - {drop}) | {drop}
+
+    def closed(self, tree: set[int]) -> set[int]:
+        """The tree less what doesn't join the start and the small passives that lead to nothing it has: whole clusters and the ways to them."""
+        tree = tp.connected(self.graph, self.start, tree | {self.start}) - {self.start}
+        gone = tp.dead_ends(self.graph, self.start, tree, tree & self.ends) - self.travel_kind
+        return tp.connected(self.graph, self.start, tree - gone | {self.start}) - {self.start} if gone else tree
 
     def shrink(self, tree: set[int], bite: int, shake: bool = False) -> set[int]:
         goal = len(tree) - bite
@@ -726,8 +746,10 @@ class Search:
             cuts = {}
             for i in tree - self.keep - self.travel_kind:
                 b = self.branch(tree, i)
-                if len(b) <= max(6, len(tree) - goal) and not b & self.keep:
+                if not b & self.keep:
                     cuts[frozenset(b)] = b
+            most = max(CUT, len(tree) - goal, min(map(len, cuts), default=0))
+            cuts = {k: b for k, b in cuts.items() if len(b) <= most}
             if not cuts:
                 break
             options = [cuts[k] for k in sorted(cuts, key=sorted)]
@@ -883,7 +905,8 @@ class Search:
         goal, costs = self.life_wanted()
         life.append((goal / max(self.base["ehp"], 1), costs))
         model = tree_rough.Model([[at[j] for j in sorted(self.graph[i]) if j in at] for i in ids], effects, empty, limits, self.points, self.ehp_weight, [at[i] for i in self.keep],
-                                 [at[i] for i in fresh], set(places), ATTRIBUTE_GAIN, [self.unseen.get(i, 0.0) for i in ids], life, half, range(len(here) - len(counted), len(here)))
+                                 [at[i] for i in fresh], set(places), ATTRIBUTE_GAIN, [self.unseen.get(i, 0.0) for i in ids], life, half, range(len(here) - len(counted), len(here)),
+                                 ends=[at[i] for i in ids[1:] if i in self.travel_kind or i in self.ends and (i not in self.flat or i in self.keep)])
         n, mine = len(self.w.pobs), {at[i] for i in best}
         plain, trees, real, tried = model.extra, {}, {}, 0
         lessons_left = 0 if self.climbing else LESSONS   # far from the top any better tree will do
@@ -906,7 +929,7 @@ class Search:
         self.model = model
         self.liked = {ids[x] for t in trees for x in t}
         self.say(f"{len(self.w.seen)} trees, wide look: {tried} rough trees, best {found[0][0] if found else 0:+.1f} by adding up, from {model.score(mine):+.1f}")
-        found = [{ids[x] for x in t} for t in sorted(trees, key=lambda t: (-trees[t], sorted(t)))]
+        found = [set(t) for t in dict.fromkeys(frozenset(self.closed({ids[x] for x in t})) for t in sorted(trees, key=lambda t: (-trees[t], sorted(t))))]
         self.scores(found)   # all at once on every core
         self.runners = sorted({*self.runners, *(frozenset(t) for t in found if self._whole(t))}, key=lambda t: (-self._scored(set(t)), sorted(t)))[:200]
         return found
@@ -918,16 +941,19 @@ class Search:
         found = [g for g in groups if any(tp.kind(self.nodes[i]) in ("notable", "keystone") for i in g)]
         return sorted(found, key=sorted)
 
-    def cluster_sets(self, tree: set[int], most: int) -> list[list[set[int]]]:
-        """For every cluster in reach: what it takes to have each notable, all its notables, and all of it, with the way there."""
-        paths, out = self.reach_from(tree, most), []
+    def cluster_sets(self, tree: set[int], most: int, paths: dict[int, list[int]] | None = None) -> list[list[set[int]]]:
+        """For every cluster in reach: what it takes to have each notable, all its notables, each ring still open in one that is begun, and all
+        of it that leads somewhere, with the way there."""
+        paths, out = self.reach_from(tree, most) if paths is None else paths, []
         for group in self._groups:
-            big = [i for i in group if tp.kind(self.nodes[i]) in ("notable", "keystone") and i not in tree]
+            big = [i for i in group if tp.kind(self.nodes[i]) in ("notable", "keystone") and i not in tree and i not in self.flat]
             sets = [set(paths[i]) for i in big if i in paths]
             if len(sets) > 1:
                 sets.append(set().union(*sets))
+            if group & tree:
+                sets += [self.closed(tree | piece) - tree for piece in tp.pieces(self.graph, group - tree)]
             if any(i in paths for i in group):
-                sets.append(set().union(*(paths[i] for i in group if i in paths)))
+                sets.append(self.closed(tree.union(*(paths[i] for i in group if i in paths))) - tree)
             sets = [set(s) for s in dict.fromkeys(frozenset(s) for s in sets) if s and len(s) <= most]
             if sets:
                 out.append(sorted(sets, key=lambda s: (len(s), sorted(s))))
@@ -941,7 +967,7 @@ class Search:
                 break
             if i in tree and i not in new:
                 b = self.branch(tree, i)
-                if not b & stay and len(b) <= len(tree) - self.points + 5:
+                if not b & stay and len(b) <= len(tree) - self.points + CUT:
                     tree -= b
         if len(tree) > self.points:
             tree = self.prune(tree)
@@ -986,77 +1012,37 @@ class Search:
                 break
         return out
 
-    def loose_smalls(self, tree: set[int]) -> set[int]:
-        """The small passives of clusters this tree has no notable, keystone or jewel socket of, except those that are the way to
-        something else. What has to stay doesn't count."""
-        out = set()
-        for group in tp.pieces(self.graph, tree - self.travel_kind - {self.start}):
-            if all(tp.kind(self.nodes[i]) == "small" for i in group):
-                out |= {i for i in group - self.keep if not (self.branch(tree, i) - self.travel_kind - group or self.branch(tree, i) & self.keep)}
-        return out
-
-    def look_tidy(self, best: set[int], end: float) -> list[set[int]]:
-        """Trees with whole clusters for the points of the small passives that lead to no notable, up to three clusters one after another."""
-        loose = self.loose_smalls(best)
-        bare = self.prune(best - loose) if loose else best
-        if not loose or not self._whole(bare):
-            return []
-        cheap = sorted((i for i in bare - self.keep - self.travel_kind if not self.branch(bare, i) & self.keep), key=lambda i: (self._guess(i), i))
-        beam, found = [(bare, set())], []
-        for _ in range(3):
-            offers = []
-            for tree, held in beam:
-                room = self.points - len(tree)
-                for sets in self.cluster_sets(tree, min(CLUSTER_REACH, room + 6)):   # more points than there are: its weakest pay for them
-                    offers += [(sum(map(self._guess, new)) / len(new), tree, held | new) for new in sets]
-            got: dict[frozenset, set[int]] = {}
-            for _, tree, new in sorted(offers, key=lambda x: (-x[0], sorted(x[2])))[:LIKELY]:   # PoB measures the likeliest
-                if (t := self._pay(tree, new, cheap)) is not None:
-                    got.setdefault(frozenset(t), new)
-            if not got or time.time() > end:
-                break
-            trees = [set(t) for t in got]
-            ranked = sorted(zip(self.scores(trees), trees, got.values()), key=lambda x: (-x[0], sorted(x[1])))
-            beam = [(t, held) for _, t, held in ranked[:BEAM]]
-            found += beam[:3]
-        out = []
-        for tree, _ in found:                 # points left over go where they give most
-            if time.time() > end:
-                break
-            out.append(self.grow(tree) if len(tree) < self.points else tree)
-        return out
-
-    def tidy(self, best: set[int], seconds: float) -> set[int]:
-        """The tree with whole clusters in place of small passives that lead nowhere, where that costs next to nothing or gives more."""
-        worth = lambda t: self._scored(t) - LOOSE * len(self.loose_smalls(t))  # noqa: E731
-        kept, self.end = self.end, time.time() + seconds
-        try:
-            while time.time() < self.end:
-                found = [t for t in self.look_tidy(best, self.end) if self._whole(t)]
-                top = max(found, key=worth, default=best)
-                if worth(top) <= worth(best) + 0.05:
-                    break
-                self.say(f"whole clusters for {len(self.loose_smalls(best))} loose small passives: {self._scored(best):+.1f} to {self._scored(top):+.1f}")
-                best = top
-        finally:
-            self.end = kept
-        return best
-
     def prune(self, tree: set[int]) -> set[int]:
-        """Travel that leads nowhere goes, and what is left takes the shortest route."""
-        travel = {i for i in tree if (i in self.travel_kind or i in self.idle) and i not in self.keep}
-        route = tp.shortest_route(self.graph, self.start, tree, travel, self.barred)
-        return (tree - travel) | route
+        """What leads nowhere goes, and what is left takes the shortest route."""
+        while True:
+            tree = self.closed(tree)
+            travel = {i for i in tree if (i in self.travel_kind or i in self.idle) and i not in self.keep}
+            new = (tree - travel) | tp.shortest_route(self.graph, self.start, tree, travel, self.barred)
+            if new == tree or len(new) >= len(tree) and self.closed(new) == new:
+                return new
+            tree = new
+
+    def onward(self, tree: set[int]) -> set[int]:
+        """The points a stage has left over, spent on the way to the next cluster of the stage after it."""
+        left = self.points - len(tree)
+        if not self.inside or left <= 0:
+            return set()
+        paths = self.reach_from(tree, len(self.graph))
+        ways = {tuple(p[:left]) for v, p in paths.items() if v in self.ends} or {tuple(p[:left]) for p in paths.values()}
+        ways = sorted(ways, key=lambda p: (-len(p), p))
+        got = self.scores([tree | set(p) for p in ways])
+        return set(max(zip(got, ways), key=lambda x: (x[0], x[1]))[1]) if ways else set()
 
     def without_idle(self, tree: set[int]) -> set[int]:
-        """The tree less the new ends that do nothing for this build: better a point you see is free than one that looks spent."""
+        """The tree less the new branches that do nothing for this build: better a point you see is free than one that looks spent."""
+        stay = self.first | self.keep | set(self.quiet)
         while True:
-            ends = [i for i in sorted(tree - self.first - self.keep - set(self.quiet)) if self._whole(tree - {i})]
-            now, *less = self.scores([tree, *(tree - {i} for i in ends)])
-            idle = [i for i, got in zip(ends, less) if got >= now - IDLE]
+            ends = [set(b) for b in dict.fromkeys(frozenset(self.branch(tree, i)) for i in sorted(tree - stay)) if not b & stay]
+            now, *less = self.scores([tree, *(tree - b for b in ends)])
+            idle = [b for b, got in zip(ends, less) if got >= now - IDLE]
             if not idle:
                 return tree
-            tree = tree - {idle[0]}
+            tree = tree - max(idle, key=len)
 
     def run(self, seconds: float) -> dict:
         began = time.time()
@@ -1071,7 +1057,7 @@ class Search:
         if self.log:
             self.grow(best, rounds=1)          # one round teaches the ledger what is near this build
         if len(self.first) <= self.points and self.anchor is self.first:
-            best = max((best, self.first), key=self._scored)
+            best = max((best, self.closed(self.first)), key=self._scored)
         top = self._scored(best)
 
         def better(trial: set[int], what: str) -> bool:
@@ -1158,21 +1144,21 @@ class Search:
             top = self._scored(best)
             while bites():
                 pass
-        if seconds and self.loose_smalls(best):
-            best = self.tidy(best, min(TIDY, seconds / 4))
         spent = len(best)
         best = self.without_idle(best)
         metrics.count(idle_given_back=spent - len(best))
+        begun = self.onward(best)
+        best = best | begun
         top = self._scored(best)
         m = self.measure([best])[0]
         metrics.quality(score=round(top, 2), stopped_on_time=int(stopped == "time"))
-        return {"tree": best, "loose": self.loose_smalls(best), "score": top, "m": m, "shortfall": self.shortfall(m, best), "checks": len(self.w.seen), "looks": rounds, "progress": progress, "stopped": stopped}
+        return {"tree": best, "begun": begun, "score": top, "m": m, "shortfall": self.shortfall(m, best), "checks": len(self.w.seen), "looks": rounds, "progress": progress, "stopped": stopped}
 
     def _scored(self, tree: set[int]) -> float:
         return self.scores([tree])[0]
 
     def _whole(self, tree: set[int]) -> bool:
-        return len(tree) <= self.points and tree <= tp.connected(self.graph, self.start, tree | {self.start})
+        return len(tree) <= self.points and tree == self.closed(tree)
 
 
 # --- settings the build really meets ---------------------------------------------------

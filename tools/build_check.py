@@ -57,6 +57,8 @@ What each check looks at:
   hands                      two weapons that can only be held together with a passive the tree lacks (Giant's Blood)
   points, disconnected       passive and ascendancy points spent, and passives that don't join the tree
   locked                     passives another ascendancy unlocks, which PoB lets anyone take
+  loose-small                small passives that lead to no notable, keystone or jewel socket taken. A cluster a later stage finishes is only
+                             begun (cluster-begun); .build files are checked at every level
   idle-passive               passives whose removal changes nothing PoB works out, whichever skill is looked at
   flask-passive              passives that only pay when a flask is pressed, also on the way to something else: the owner presses none
   flask-pressed              a flask set as running in PoB, or a "flask active" setting, though nothing keeps it running by itself
@@ -307,7 +309,9 @@ def file_checks(path: Path, out: Findings, wanted) -> None:
 
 
 # --- the tree ------------------------------------------------------------------
-def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree: dict[int, dict], claimed: set[int]) -> None:
+def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree: dict[int, dict], claimed: set[int],
+                later: list[set[int]] = ()) -> None:
+    """later: the trees of the stages after this one, in order."""
     said = "PoB result: the passive taken away, everything PoB works out compared"
     campaign = stage(name, info["context"]["level"]) == "campaign"
     level, points = info["context"]["level"], view["points"]
@@ -358,6 +362,15 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
         out.add("disconnected", "warn" if jewels else "fail", name,
                 f"{len(loose)} passives don't join the tree: " + ", ".join(sorted(nodes[i]["name"] for i in loose)[:6])
                 + (f" (may be allowed by {jewels[0]['name']})" if jewels else ""), "tree data (tools/tree_path.py)")
+
+    # Two weapon sets each have a way of their own, so each may have a cluster begun.
+    astray, begun = tree_path.on_the_way(tree, graph, start, alloc, later, 1 + bool(max(sets)))
+    for piece in sorted(tree_path.pieces(graph, astray), key=sorted):
+        out.add("loose-small", "fail", name, f"{len(piece)} small passive{'s' * (len(piece) > 1)} that lead{'s' * (len(piece) == 1)} to no notable, keystone or jewel socket taken here"
+                + (", nor to one a later stage takes" if later else "") + ": " + ", ".join(f"{nodes[i]['name']} ({i})" for i in sorted(piece))
+                + ". Take the whole cluster or give them back", "tree data (tools/tree_path.py)", "-".join(map(str, sorted(piece))))
+    for piece, end in begun:
+        out.add("cluster-begun", "info", name, f"{len(piece)} small passives on the way to {tree_path.view(tree[end]).get('name', '?')} ({end}), which a later stage takes", "tree data (tools/tree_path.py)", str(end))
 
     undecided = set()
     for i, n in sorted(nodes.items()):
@@ -1287,6 +1300,9 @@ def check_planner(path: Path) -> dict:
         for level, name, sid in late:
             out.add("disconnected", "fail", None, f"{name} unlocks at level {level} before anything joins it to the tree",
                     "tree data (tools/build_order_check.py)", sid)
+        for level, names, sids in build_order_check.astray(data, cls):
+            out.add("loose-small", "fail", None, f"from level {level}, small passives that lead to no notable, keystone or jewel socket shown by then or finished next: {', '.join(names)}",
+                    "tree data (tools/build_order_check.py)", "-".join(sids))
     else:
         not_run.append("passive order: the file names no class or no passives")
     return finish(path, [], out, not_run)
@@ -1306,6 +1322,10 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
     specs = list(ET.parse(path).getroot().iter("Spec"))
     claims = {s.get("title"): {int(x) for x in (s.get("nodes") or "").split(",") if x.strip().isdigit()} for s in specs}
 
+    def after(level: float) -> list[set[int]]:
+        """The trees of the stages past this level, the next one first."""
+        return [claims[t] for t in sorted((t for t in claims if t and (level_in(t) or 0) > level), key=level_in)]
+
     def judge(pob: Pob, info: dict, some: list[str | None], many: bool) -> list[tuple[dict, Findings]]:
         """These loadouts in turn, on one PoB."""
         done = []
@@ -1315,7 +1335,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
             found, title = Findings(), name or "the build"
             row = loadout_checks(pob, title, info, boss, found, path)
             claimed = next(iter(claims.values())) if len(claims) == 1 else claims.get(name, set())
-            tree_checks(pob, title, info, row.pop("_view"), found, tree, claimed)
+            tree_checks(pob, title, info, row.pop("_view"), found, tree, claimed, after(info["context"]["level"]))
             done.append((row, found))
         return done
 

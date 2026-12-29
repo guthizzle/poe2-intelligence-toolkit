@@ -31,11 +31,13 @@ class Model:
     the time, 0 when every hit lands. sums: the same for an empty tree. limits: (least allowed, points of score a missing unit costs). any_attribute: what a new
     attribute passive gives to whichever attribute is short; attributes: the places in `effects` that hold attributes. counted: the places
     that hold another number as a share of the build's own, scored like damage; the limit there is (unused, weight).
-    life: (least share of effective life, points of score a missing percent costs), any number of them."""
+    life: (least share of effective life, points of score a missing percent costs), any number of them. ends: the passives a branch may
+    end on (all of them when None): the others are only taken on the way to one of these, or to join two parts of the tree in a ring."""
 
-    def __init__(self, near, effects, sums, limits, points, ehp_weight, keep, fresh, attributes, any_attribute, extra, life=(), half=0.0, counted=frozenset()):
+    def __init__(self, near, effects, sums, limits, points, ehp_weight, keep, fresh, attributes, any_attribute, extra, life=(), half=0.0, counted=frozenset(), ends=None):
         self.near, self.effects, self.sums, self.limits, self.points = near, effects, sums, limits, points
         self.ehp_weight, self.keep, self.fresh, self.attributes, self.any_attribute, self.extra, self.life, self.half, self.counted = ehp_weight, set(keep), set(fresh), attributes, any_attribute, extra, life, half, set(counted)
+        self.ends = set(range(len(near))) if ends is None else set(ends) | set(keep)
 
     def dps(self, total: list[float]) -> float:
         hit = min(1.0, 1.25 * max(total[ACCURACY], 0) / (max(total[ACCURACY], 0) + self.half)) if self.half else 1.0
@@ -73,7 +75,7 @@ class Model:
             out += [len(near), *(j + 1 for j in near)]
         for i, effects in enumerate(self.effects):
             some = [(k, e) for k, e in enumerate(effects, 1) if e]
-            out += [self.extra[i], int(i in self.fresh), int(i in self.keep), len(some)]
+            out += [self.extra[i], int(i in self.fresh), int(i in self.keep), int(i in self.ends), len(some)]
             for pair in some:
                 out += pair
         return " ".join(map(repr, [*out, len(tree), *(i + 1 for i in sorted(tree))]))

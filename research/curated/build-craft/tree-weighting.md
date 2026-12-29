@@ -55,8 +55,13 @@ and proves the result in PoB; `stages` does it for every stage at once. Every ru
      damage add up apart and then multiply. That is how passives that only pay
      together (critical chance and critical damage) find each other.
    - Then it gives back the weakest 3 to 12 points and grows again, and tries
-     whole clusters, one or two at a time, paid for with the weakest branches. At the end, small passives that lead to no notable
-     give way to whole clusters, unless each is worth over 0.3 points of score more.
+     whole clusters, one or two at a time, paid for with the weakest branches.
+   - Every step plans in whole clusters. A small passive is only taken with
+     the notable, keystone or worn jewel's socket it leads to, or to close a
+     ring in such a cluster, and a cut takes the whole way along. Points that
+     buy no cluster stay free; a stage starts the way to the next stage's
+     cluster with them. `build_check.py` refuses any other loose small passive
+     (`loose-small`), in PoB files and in `.build` files.
    - It keeps a change only if PoB says the score rose. Losing resistance,
      chaos resistance, Spirit, gear requirements or mana costs score, and so
      does losing effective life (half a percent of damage for each percent,

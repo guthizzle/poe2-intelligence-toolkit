@@ -31,9 +31,9 @@ end
 first[n + 1] = #near + 1
 local effects = {}
 for k = 1, dims do effects[k] = {} for i = 1, n do effects[k][i] = 0 end end
-local extra, fresh, keep, keeps = {}, {}, {}, {}
+local extra, fresh, keep, keeps, may_end = {}, {}, {}, {}, {}   -- may_end: a branch may end there
 for i = 1, n do
-	extra[i], fresh[i], keep[i] = num(), num() == 1, num() == 1
+	extra[i], fresh[i], keep[i], may_end[i] = num(), num() == 1, num() == 1, num() == 1
 	if keep[i] then keeps[#keeps + 1] = i end
 	for _ = 1, num() do local k = num() effects[k][i] = num() end
 end
@@ -51,7 +51,7 @@ local ffi = require("ffi")
 local function ints(size) return ffi.new("int32_t[?]", size + 2) end
 local function floats(size) return ffi.new("double[?]", size + 2) end
 
--- Only what can matter to a tree: no dead ends that do nothing.
+-- Only what can matter to a tree: no dead ends that do nothing, and none a branch may not end on.
 local dead, ways = {}, {}
 for i = 1, n do ways[i] = first[i + 1] - first[i] end
 do
@@ -59,6 +59,7 @@ do
 	for i = 2, n do
 		idle[i] = not keep[i] and not fresh[i] and extra[i] <= 0
 		if idle[i] then for k = 1, dims do if effects[k][i] ~= 0 then idle[i] = false break end end end
+		idle[i] = idle[i] or not may_end[i]
 		if idle[i] and ways[i] <= 1 then stack[#stack + 1] = i end
 	end
 	while #stack > 0 do
@@ -93,8 +94,9 @@ do
 	e_place, e_much = ints(#p), floats(#p)
 	for x = 1, #p do e_place[x - 1], e_much[x - 1] = p[x], m[x] end
 end
-local own, new, must = floats(n), ints(n), ints(n)
-for i = 1, n do own[i], new[i], must[i] = extra[i], fresh[i] and 1 or 0, keep[i] and 1 or 0 end
+local own, new, must, ends, at_start = floats(n), ints(n), ints(n), ints(n), ints(n)
+for i = 1, n do own[i], new[i], must[i], ends[i] = extra[i], fresh[i] and 1 or 0, keep[i] and 1 or 0, may_end[i] and 1 or 0 end
+for x = from[1], from[2] - 1 do at_start[to[x]] = 1 end
 
 -- The tree at hand: its passives in a list, and its sums.
 local has, list, spot, size = ints(n), ints(n), ints(n), 0
@@ -191,6 +193,30 @@ local function takes(i)   -- what the tree loses without it
 	return v
 end
 
+-- Taking v from `before` joins two parts of the tree: the passives between them then lead somewhere.
+local function closes_ring(v, before)
+	for x = from[v], from[v + 1] - 1 do if to[x] ~= before and has[to[x]] == 1 then return true end end
+	return false
+end
+-- Give back what leads nowhere, end by end: a branch ends on a passive it may end on, never on the way to one.
+local heap = ints(n)
+local function peel()
+	local count = 0
+	for x = 1, size do if ends[list[x]] == 0 then count = count + 1 heap[count] = list[x] end end
+	while count > 0 do
+		local u = heap[count]
+		count = count - 1
+		if has[u] == 1 then
+			local ways_on, next_one = at_start[u], 0
+			for x = from[u], from[u + 1] - 1 do if has[to[x]] == 1 then ways_on, next_one = ways_on + 1, to[x] end end
+			if ways_on <= 1 then
+				drop(u)
+				if next_one > 0 and ends[next_one] == 0 then count = count + 1 heap[count] = next_one end
+			end
+		end
+	end
+end
+
 -- Spend points until the tree has `most`: each time on the way of at most `far` passives that gives most for its length.
 -- A higher power likes short ways, noise and the moods bring luck in, so that different trees come out.
 local queue, came, gain, layer, seen, under, stamp = ints(n), ints(n), floats(n), ints(n), ints(n), ints(n), 0
@@ -232,7 +258,7 @@ local function fill(most, far, noise, power)
 				gain[v] = gain[v] + g
 				if lost > 0 then
 					if must[v] == 1 then goal = v break end
-				elseif gain[v] > 0 then
+				elseif gain[v] > 0 and (ends[v] == 1 and g > 0 or closes_ring(v, came[v])) then
 					local w = gain[v] * discount[depth] * (1 + noise * (random() - 0.5))
 					if w > best then second, next_best, best, goal = goal, best, w, v elseif w > next_best then second, next_best = v, w end
 				end
@@ -297,6 +323,7 @@ local function trim(most, luck)
 		drop(pick)
 		-- a passive with another way to the start stays: join looks for it
 		if under[pick] > 1 then join() end
+		peel()
 	end
 	return true
 end
@@ -392,9 +419,11 @@ local function walk(till, warm)
 			end
 			for x = 1, tail do local u = queue[x] if has[u] == 1 and must[u] == 0 then drop(u) end end
 			join()
+			peel()
 		else
 			for _ = 1, 1 + floor(random() * random() * 7) do if size > 0 then local u = list[random(size)] if must[u] == 0 then drop(u) end end end
 			join()
+			peel()
 		end
 		if fine then fill(points, far, noise, power) end
 		local got = fine and whole() and score() or -math.huge
@@ -409,6 +438,7 @@ end
 
 for i = 2, n do if given[i] then put(i) end end
 join()
+peel()
 -- several short walks, then a long one from the best of them, which may take over parts of the others
 local walks, share = 6, 0.5
 for w = 1, walks do

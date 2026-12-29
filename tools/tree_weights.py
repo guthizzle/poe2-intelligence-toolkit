@@ -687,7 +687,7 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
         print(f"{'WARNING: ' if without <= base['dps'] else ''}culling is part of the damage: without {', '.join(names)} this tree does {without:,.0f}, {pct(without, base['dps']):+.1f}% against the start. "
               "A cull only ends a fight sooner, and with a mark only for the one marked enemy. --ban \"Culling\" searches without it.")
     if (free := search.points - len(tree)) > 0:
-        print(f"{free} points left over: nothing in reach adds to what was asked for, so spend them on what you like.")
+        print(f"{free} points left over: no whole cluster they can buy adds to what was asked for. Save them for the next cluster; a small passive that leads nowhere is refused by build_check.py.")
     for line in got["unread"]:
         print(f"TAKEN with a line PoB can't read, so judge it yourself: {line}")
     if len(base_ways := search.first & search.travel_kind) + 5 < len(ways := tree & search.travel_kind):
@@ -885,7 +885,8 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
                 print(f"{name}: {said}")
             print(f"{name}: " + ("; ".join(search.compare(m)) or "no other number moved"))
             print(f"{name}: {len(after)} of {search.points} points, DPS {search.base['dps']:,.0f} to {m['dps']:,.0f} ({pct(m['dps'], search.base['dps']):+.0f}%), "
-                  f"effective life {pct(m['ehp'], search.base['ehp']):+.0f}%" + (f"; still lacks {rows[-1]['missing']}" if rows[-1]["missing"] else ""), flush=True)
+                  f"effective life {pct(m['ehp'], search.base['ehp']):+.0f}%" + (f"; still lacks {rows[-1]['missing']}" if rows[-1]["missing"] else "")
+                  + (f"; {len(got['begun'])} of them are on the way to the next cluster" if got["begun"] else ""), flush=True)
     # Each stage picked its attributes by itself; a passive has to give the same in all of them.
     plans.sort(key=lambda p: order.index(p["name"]))
     rows.sort(key=lambda r: order.index(r["loadout"]))
