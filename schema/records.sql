@@ -551,6 +551,69 @@ CREATE TABLE "creator_build" (
 );
 CREATE INDEX "creator_build_creator" ON "creator_build" ("creator" COLLATE NOCASE);
 
+-- What top players wear (tools/top_gear.py), one row for each thing read from poe.ninja on `day`. `what`: ladder (a character near the top of an ascendancy; no
+-- player is named, `place` counts from the highest level), character (a creator's), worn (how many characters wear a kind or base) or combo (how many have all
+-- lines of the craft target `target`). `level` is the character's, or the least level counted.
+CREATE TABLE "worn_look" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "what" TEXT,
+  "day" TEXT,
+  "creator" TEXT,
+  "place" INTEGER,
+  "ascendancy" TEXT,
+  "level" INTEGER,
+  "skill" TEXT,
+  "item" TEXT,
+  "base" TEXT,
+  "target" TEXT,
+  "characters" INTEGER,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "worn_look_day" ON "worn_look" ("what", "day");
+
+-- Each item such a character wears; `n` is its number on that character.
+CREATE TABLE "worn_item" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "n" INTEGER,
+  "slot" TEXT,
+  "name" TEXT,
+  "base" TEXT,
+  "rarity" TEXT,
+  "item_level" INTEGER,
+  "corrupted" INTEGER,
+  "sanctified" INTEGER,
+  "sockets" INTEGER
+);
+CREATE INDEX "worn_item_save" ON "worn_item" ("save", "line", "n");
+
+-- Each line of such an item with its rolls, as in owned_roll. `kind`: implicit, enchantment, fractured, explicit, desecrated, crafted or rune (what is socketed).
+CREATE TABLE "worn_roll" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "item" INTEGER,
+  "n" INTEGER,
+  "kind" TEXT,
+  "text" TEXT,
+  "stat" TEXT,
+  "value" REAL,
+  "value_2" REAL
+);
+CREATE INDEX "worn_roll_save" ON "worn_roll" ("save", "line", "item");
+CREATE INDEX "worn_roll_stat" ON "worn_roll" ("stat" COLLATE NOCASE);
+
+-- How many of the characters in a `worn` or `combo` row have a line on that item (kind line) or wear a base (kind base).
+CREATE TABLE "worn_count" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "kind" TEXT,
+  "name" TEXT,
+  "characters" INTEGER
+);
+CREATE INDEX "worn_count_save" ON "worn_count" ("save", "line");
+
 -- What to wear, socket and carry in a levelling run: one row for a build and, where the run differs by class, its start. Only the newest list of a
 -- setup is here. Its parts are in the setup_ tables below, and tools/campaign_kit.py makes the app's Campaign tab from them.
 CREATE TABLE "setup" (
