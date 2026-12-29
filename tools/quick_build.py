@@ -373,7 +373,7 @@ class Work:
         x = self.plan["loadouts"][0]
         gems = x["skills"][0]["gems"]
         stay = [name_of(g) for g in gems[skill_test.held(gems):] if self.aims.support_stays(self.skill, name_of(g))]
-        twins = [i for i, g in enumerate(x["skills"], 1) if skill_of(g) == self.skill and not g.get("from")]
+        twins = twins_of(x["skills"], self.skill)
 
         def linked(picks: list) -> dict:
             return with_loadout(self.plan, skills=[{**g, "gems": [*g["gems"][:skill_test.held(g["gems"])], *stay, *picks]} if i in twins else g for i, g in enumerate(x["skills"], 1)])
@@ -681,10 +681,17 @@ def not_in_game(build: Path, plan: dict, stay: set[str]) -> list[str]:
     return sorted(set(found))
 
 
+def twins_of(groups: list[dict], skill: str) -> list[int]:
+    """The numbers of the main skill's groups that take its supports. An item may give the main skill itself (Earthbound's Spark); its other copies from items stay."""
+    return [i for i, g in enumerate(groups, 1) if skill_of(g) == skill and (i == 1 or not g.get("from"))]
+
+
 def one_ring(x: dict, stay: set[str]) -> None:
     """Kalandra's Touch opposite the one ring that is searched. From the start, or the search would hold on to two rings nobody buys."""
     items = {k: v if isinstance(v, str) else str(v) for k, v in x["items"].items()}
     slot = gear_search.copy_slot(items, level_in(x["name"]), stay)
+    if slot and slot == x["skills"][0].get("from"):
+        return   # it gives the main skill
     if slot and gear_search.KALANDRA not in items.get(slot, ""):
         with Pob() as pob:
             x["items"][slot] = pob.item_text(unique=gear_search.KALANDRA)["raw"]
