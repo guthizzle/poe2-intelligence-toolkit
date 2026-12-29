@@ -17,7 +17,7 @@ import json
 import re
 import secrets
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -88,6 +88,19 @@ def owned() -> dict[str, dict]:
     return {r["decoration_id"]: r for r in newest("decorations-owned", "decoration_id").values() if r["decoration_id"] and r["status"] in ("owned", "in use")}
 
 
+_last = ""
+
+
+def now() -> str:
+    """The time, and never the same one twice: the newest save counts, and Windows' clock can stand still between two."""
+    global _last
+    at = datetime.now(timezone.utc)
+    while f"{at:%Y-%m-%dT%H:%M:%S.%fZ}" <= _last:
+        at += timedelta(microseconds=1)
+    _last = f"{at:%Y-%m-%dT%H:%M:%S.%fZ}"
+    return _last
+
+
 def save(folder: str, stem: str, header: list[str], rows: list[list]) -> Path:
     """Always a new file, so that two saves of one process are both kept."""
     file = paths.private("hideout", folder, f"{stem}.{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{secrets.token_hex(3)}.tsv")
@@ -106,7 +119,7 @@ def named(rows: list[dict], name: str, category: str = "") -> dict:
 
 def owning(lines: list[dict], at: str = "") -> list[list]:
     """The rows to save, from name, category, status and note. Every name is checked first, so one mistake saves nothing."""
-    all_, at, out = table(), at or f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%fZ}", []
+    all_, at, out = table(), at or now(), []
     for r in lines:
         status = (r.get("status") or "owned").strip()
         if status not in STATUS:
