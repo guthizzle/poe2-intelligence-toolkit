@@ -33,12 +33,13 @@ price. --two-rings searches both: for a budget or league start build. So does --
 It leaves alone: jewels with a radius, flasks, charms, gems, the tree, an item whose own skill the build uses (a sceptre's aura with
 supports in it), and whatever you --keep: an item, its base, one of its
 modifiers, runes or the anoint (tools/aims.py; --ban, --goal and --hold work here too). It sees only what PoB counts, so a unique you chose
-for something PoB doesn't show belongs in --keep. Life or a cost PoB leaves out, such as a life flask's: --extra-life, below 0 for a cost. A good set is improved from where it stands by tools/gear_tune.py. Tree first, gear first? Run this, the tree, then this again
+for something PoB doesn't show belongs in --keep. Life or a cost PoB leaves out, such as a life flask's: --extra-life, below 0 for a cost. A good set is improved from where it stands by tools/gear_tune.py, which often adds a little to a set found from a weak start too. Tree first, gear first? Run this, the tree, then this again
 with --quick.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import re
 import sys
@@ -376,6 +377,18 @@ def slot_caps(text: str) -> dict[str, int]:
             raise BadFormula(f"--slot-ilvl: {part!r}. Write a slot and its item level, such as \"Boots=35\"; the slots are {', '.join(RARE)}")
         out[slot] = int(m[2])
     return out
+
+
+@contextlib.contextmanager
+def prices_read_once():
+    """While this is open, item_value.value() doesn't look for newly saved prices at every item: a search prices a hundred of them."""
+    import item_value
+    was, seen, orbs = (item_value.learned, item_value.orb_prices), item_value.learned(), item_value.orb_prices()
+    item_value.learned, item_value.orb_prices = lambda: seen, lambda: orbs
+    try:
+        yield
+    finally:
+        item_value.learned, item_value.orb_prices = was
 
 
 # --- the search ------------------------------------------------------------------
@@ -833,7 +846,8 @@ class Search:
         self.round()
         if self.a.budget is not None:
             self.tell("before the budget")
-            self.afford()
+            with prices_read_once():
+                self.afford()
         self.tell("done" if not self.late else "out of time")
 
 

@@ -197,6 +197,14 @@ class Budget(unittest.TestCase):
         s.afford()
         self.assertEqual({k: x.raw for k, x in s.worn.items()}, {"Boots": "cheap", "Ring 1": "ring"})
 
+    def test_prices_are_read_once_while_a_set_is_priced(self):
+        fake = mock.Mock()
+        learned = fake.learned
+        with mock.patch.dict(sys.modules, item_value=fake):
+            with gs.prices_read_once():
+                self.assertIs(fake.learned(), fake.learned())
+            self.assertEqual((learned.call_count, fake.learned), (1, learned))
+
     def test_campaign_defaults(self):
         def said(**k):
             return gs.settled(mock.Mock(**{"rarity": None, "chaos": None, "max_divines": None, "max_mods": None, "budget": None, "campaign": False, **k}))
