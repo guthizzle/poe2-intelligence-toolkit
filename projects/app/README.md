@@ -35,6 +35,7 @@ Add an entry to `pages` in `app/menu.json` in the private folder. Never put a pa
 | `group` | An id in `groups`. A group with `old` is in the archive |
 | `kind` `page` | `file`: an HTML page in the private folder with everything it needs inside it. `css`: its skins. It runs in a frame of its own; what it keeps in `localStorage` goes to the app's store, so ticks are the same on every device. `feed`: a document under `pages/` that others write; the page gets it as the message `{ feed }`, when it opens and at each change |
 | `kind` `live` | `link`: another artifact, shown live inside the app, with a link where that doesn't work. For documents, and pages with their own data |
+| `to` | The parts of an address, like `["money", "route"]`: the page became part of that section, so its tile, pin and old address open it there |
 | `first` | On the start page before the owner has opened or pinned others |
 
 `stand_ins` names the artifact shown for a section that has no view of its own yet.
@@ -50,7 +51,6 @@ Its container stays alive when the owner leaves it. The shell shows the title, t
 - A view with `full: true` gets the whole width under the top bar and no margin.
 - `up(parts)`, where a view has pages under pages: `{label, parts}` of the one above, for the button at the top; `null` hides the button.
 - `route(parts)`: the address after the section's name. Parts join with `--`, because an artifact's address holds no slash.
-- `fill(id, change)` in `ctx` changes what a guide page remembers before it opens: the [money report](../money-report/README.md) hands its number to a guide that way.
 - `search()`: `[{title, sub, parts}]` for the search box. `home()`: `count` for the menu, and, where the view has them, `ids` (the to-do's craft ids, first one now), `on` (listings on sale), `asked` (their total in div) and `reprice` (`called`, the name on the item, `name`, `from`, `to`, `why`) for the start page.
 - `ctx.changed()`: call it after a redraw, so the menu's counts and the start page follow. Every view is mounted out of sight at the start, so it must not need the screen to mount. The open section comes first, the others one by one when nothing is waiting.
 - Styles go under the view's own class. `--top` and `--bottom` are the heights of the fixed bars.
