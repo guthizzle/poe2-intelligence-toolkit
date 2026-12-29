@@ -247,15 +247,17 @@ def rarity(own: list[dict]) -> str:
     return "magic" if len(own) <= 2 and len({x["side"] for x in own}) == len(own) else "rare"
 
 
-def white(base: str, level: int, junk: list[float]) -> tuple[float, str]:
-    """What a white base costs and how that is known. junk: asks for ones with nothing good on them; a white one can't be dearer. Without any, the usual price."""
-    asks = sorted(i["div"] for i in listings.saved(None) if i["base"] == base and i["div"] and int(i["ilvl"] or 0) >= level and "corrupted" not in i["stats"]
-                  and all(listings.split_mod(m)[0] in listings.ADDED for m in i["mods"].split(" | ") if m))
-    if len(asks) >= 3:
-        return asks[1], f"second cheapest of {len(asks)} saved white ones"
+def white(base: str, level: int, junk: list[float]) -> tuple[float, str, int]:
+    """What a white base costs, how that is known, and its item level. junk: asks for ones with nothing good on them; a white one can't be dearer. Without any, the usual price.
+    With no white ones of this level saved, those of 75 or more count: only a few of the best tiers need more, and the craft is worked out at 75 then."""
+    plain = [i for i in listings.saved(None) if i["base"] == base and i["div"] and "corrupted" not in i["stats"] and all(listings.split_mod(m)[0] in listings.ADDED for m in i["mods"].split(" | ") if m)]
+    for least in dict.fromkeys((level, min(level, 75))):
+        asks = sorted(i["div"] for i in plain if int(i["ilvl"] or 0) >= least)
+        if len(asks) >= 3:
+            return asks[1], f"second cheapest of {len(asks)} saved white ones", least
     if len(junk) > 1 and sorted(junk)[1] > WHITE and min(junk) > WHITE:
-        return sorted(junk)[1], "assumed: as dear as the cheapest with nothing good on them"
-    return WHITE, "assumed: what a white Sekhema Sandals of item level 82 asks, the one much crafted base with saved white listings"
+        return sorted(junk)[1], "assumed: as dear as the cheapest with nothing good on them", level
+    return WHITE, "assumed: what a white Sekhema Sandals of item level 82 asks, the one much crafted base with saved white listings", level
 
 
 def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=None, pairs: list[dict] = (), pool: list[dict] = (), most: dict | None = None, worth=None) -> list[dict]:
@@ -280,8 +282,8 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
         elif not (aim and aim.met(shown)):
             stuck = sum(x[3] and x[4] == "x" for x in shown["lines"])   # worthless lines nothing can remove
             offers.append({"shown": shown, "own": r["base"] == base, "div": r["div"], "time": r["time"], "item": item, "good": good, "like": (item["rarity"], stuck, tuple(item["runes"]), item["sockets"] > 1, band(item["ilvl"]))})
-    cost, why = white(base, level, junk)
-    out = [{"rarity": "normal", "lines": [], "cost": cost, "listed": 0, "seen": None, "why": why}]
+    cost, why, least = white(base, level, junk)
+    out = [{"rarity": "normal", "lines": [], "ilvl": least, "cost": cost, "listed": 0, "seen": None, "why": why}]
     newest = max((r["time"] for r in rows), default=None)
     new = lambda l: [o for o in l if (newest - o["time"]).days < FRESH]  # noqa: E731
     found, taken = defaultdict(list), set()
