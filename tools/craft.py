@@ -52,9 +52,9 @@ def named(base: str, start: dict) -> str:
     return f"{base} from a {'white' if start['rarity'] == 'normal' else start['rarity']} one" + (f" with {own}" if own else "")
 
 
-def row_of(f: route_finder.Finder, r: dict, bank: float, account: str) -> dict:
+def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: datetime) -> dict:
     """One judged plan as a row of craft_run and the rows beside it."""
-    s, now, demand = r["start"], datetime.now(timezone.utc), market.buyers(f.base)
+    s, demand = r["start"], market.buyers(f.base)
     craft = craft_id(f.base, s)
     run = f"{craft}@{now:%Y%m%dT%H%M%S}"
     mine = sum(1 for x in f.known if str(x["id"]) in f.sold and x["base"] == f.base)
@@ -109,11 +109,12 @@ def asked(query: str, args: tuple = ()) -> list[dict]:
 
 
 NEWEST = "select * from craft_run r where at = (select max(at) from craft_run where craft = r.craft)"
+CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base and bank is r.bank)"   # what the last search of the base didn't find again is out
 
 
 def best(bank: float = math.inf, slot: str = "", most: int = 15) -> list[dict]:
     """The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take."""
-    rows = [r for r in asked(NEWEST + " and profit > 2 * error") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
+    rows = [r for r in asked(CURRENT + " and profit > 2 * error") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
     return sorted(rows, key=lambda r: -r["profit_day"])[:most]
 
 
@@ -165,7 +166,8 @@ def steps(r: dict, least: float = 0.02) -> list[str]:
 def cmd_find(a) -> int:
     f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, say=lambda t: print(t, file=sys.stderr, flush=True))
     pays = [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
-    rows = [row_of(f, r, a.bank, a.account) for r in pays[:SAVED]]
+    now = datetime.now(timezone.utc)   # one time for the whole search: a newer search of the base replaces all of it
+    rows = [row_of(f, r, a.bank, a.account, now) for r in pays[:SAVED]]
     f.close()
     if not a.dry:
         save(rows)
@@ -209,10 +211,10 @@ def cmd_next(a) -> int:
     f = route_finder.Finder(item["base"], int((re.search(r"Item Level: (\d+)", text) or [0, 82])[1]), say=lambda t: print(t, file=sys.stderr, flush=True), honest=False)
     start = f.engine("read", text=text) | {"cost": 0.0, "listed": 0, "seen": None, "why": "the item itself"}
     f.look_around([start], a.places, keep=1)
-    r, do = f.judged(0, 800), f.engine("choices", start=start, most=4)
+    r, do = f.judged(0, 800), f.engine("choices", start=start, plan=f.plans[0][1], most=4)
     now = f.sell.get(f.keys[0], 0.0)
     print(f"As it is: {route_finder.words(f.engine.look([start])[0])}\nSelling it now: about {money(now)} div")
-    if not do or f.worth[f.keys[0]] <= now + 0.02:
+    if not do or f.plans[0][2] <= now + 0.02:
         print("SELL IT: nothing you can do to it is worth more on average.")
     else:
         d = do[0]
