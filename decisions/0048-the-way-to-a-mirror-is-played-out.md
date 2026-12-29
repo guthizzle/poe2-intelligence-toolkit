@@ -14,8 +14,8 @@ The owner asked for the route to be redone that way (chat, 2026-12-29).
 ## Decision
 
 - Stages and what to know at each are rows in `schema/craft.sql` (`route_stage`, `route_tip`). A tip's prices are filled in from the exchange.
-- `tools/money_route.py plan` plays an account day by day many times. One try's bad luck (1 in 10) may take at most half of the money. A craft counts for the lower of its
-  two judged profits, half of that when its price is mostly beyond what is listed. An unproven craft is made once and repeated when it has sold.
+- `tools/money_route.py plan` plays an account day by day many times. One try's bad luck (1 in 10) may take at most half of the money. A craft without own
+  sales counts for what stays when its items sell for a third less (`craft.careful`). It is made once and repeated when that one has sold.
 - A stage shows the crafts that made most in it, one for each pool of buyers. The run, its picks and its days are saved (`money_route` and its parts).
 - `page` writes `zero-to-mirror/route.json` for the app. Nobody edits that file.
 

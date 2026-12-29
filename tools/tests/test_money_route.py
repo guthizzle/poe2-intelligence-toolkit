@@ -47,7 +47,7 @@ class Played(unittest.TestCase):
 
 class Page(unittest.TestCase):
     PICK = {"stage": 2, "craft": "oak--magic", "base": "Oak Stick", "start": "+1 to Level; 5 Fire", "start_rarity": "magic", "start_cost": 1.0, "start_seen": "2026-05-02T10:00Z", "item_level": 82, "spent": 2.0, "spent_bad": 4.0, "loses": 0.2,
-            "proof": "market", "value": 3.0}
+            "proof": "market", "sure": 9.0, "value": 3.0}
 
     def test_what_the_app_reads(self):
         route = {"id": "r", "at": "2026-05-03T10:00:00Z", "mirror": 100.0, "tries": 5, "picks": [self.PICK], "outlook": [{"farm": 0, "share": 1.0, "middle": 20, "high": mr.DAYS + 1}, {"farm": 0, "share": 0.7, "middle": mr.DAYS + 1, "high": mr.DAYS + 1}]}
@@ -56,9 +56,10 @@ class Page(unittest.TestCase):
         self.assertEqual([s["now"] for s in p["stages"]], ["Sell gems", "Craft Oak Stick"])
         self.assertEqual(p["stages"][0]["do"], ["A gem is 1.5 div, a rune price unknown."])
         line = p["stages"][1]["crafts"][0]
-        self.assertEqual((line["id"], line["most"], line["profit"], line["unproven"]), ("oak--magic", "2.5 div", "3.0 div", True))
+        self.assertEqual((line["id"], line["most"], line["profit"], line["unproven"]), ("oak--magic", "5 div", "9.0 div", True))
         self.assertEqual(line["start"], "Buy a magic one with +1 to Level and 5 Fire. Last seen at 1.0 div on 2 May.")
         self.assertIn("20% of them lose money", line["do"])
+        self.assertIn("a third less than we think, one makes 3.0 div", line["do"])
         self.assertIn(f"1 in 10 takes longer than {mr.DAYS}", " ".join(p["notes"][0]["list"]))
         self.assertIn(f"30% less: more than {mr.DAYS} days", p["notes"][0]["list"][2])
         self.assertEqual(p["notes"][1], {"name": "Gold", "craft": True, "list": ["Buy it."]})

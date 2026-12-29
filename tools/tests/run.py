@@ -87,7 +87,7 @@ SUITES = [
     ("craft rules", "quick", "unittest", "tools/tests/test_craft_rules.py"),
     ("craft routes", "quick", "unittest", "tools/tests/test_craft.py"),
     ("money route", "quick", "unittest", "tools/tests/test_money_route.py"),
-    ("craft simulator data", "quick", "unittest", "tools/tests/test_craft_sim.py"),
+    ("route finder data", "quick", "unittest", "tools/tests/test_craft_sim.py"),
     ("two accounts", "quick", "unittest", "tools/tests/test_accounts.py"),
     ("owned gear", "quick", "unittest", "tools/tests/test_owned.py"),
     ("own characters", "quick", "unittest", "tools/tests/test_characters.py"),

@@ -1,6 +1,6 @@
 -- What crafting is made of: which items can be crafted, what every material and omen does, and which modifier weights are known.
 -- Part of db/game.sqlite (tools/db.py). These rows are the source: change them here, with the library page that shows it, and nowhere else.
--- projects/craft-planner/app/rules.js is made from them (python tools/craft_sim.py rules), so the app, the simulator and the route finder read the same rules.
+-- projects/craft-planner/rules.js is made from them (python tools/craft_sim.py rules), so the simulator and the route finder read the same rules.
 -- Essences, alloys and runes have tables of their own in schema/game.sql: what they add comes from the game's files.
 
 -- Every item class that can carry modifiers. in_play 0: the game's files have it, but nobody can get one, so it is no gap in any data.

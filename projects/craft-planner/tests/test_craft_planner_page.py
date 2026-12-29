@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs test_page.js, test_app.js and test_sim.js: the craft planner page, its views for the app and the craft simulator, in Chromium with made-up crafts.
+"""Runs test_crafts.js, test_listings.js and test_sim.js: the app's Crafts and Listings views in Chromium with made-up data, and the crafting rules.
 
     python projects/craft-planner/tests/test_craft_planner_page.py      needs node with playwright and its Chromium
 """
@@ -8,4 +8,5 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.exit(any(subprocess.run(["node", str(HERE / name)], check=False, timeout=120).returncode for name in ("test_page.js", "test_app.js", "test_sim.js")))
+runs = [subprocess.Popen(["node", str(HERE / name)]) for name in ("test_crafts.js", "test_listings.js", "test_sim.js")]
+sys.exit(any([r.wait(timeout=120) for r in runs]))

@@ -1092,7 +1092,7 @@ CREATE TABLE "money_route_outlook" (
   "stage_days" TEXT
 );
 
--- The crafts a route made most of at each stage (schema/craft.sql, route_stage). made: tries on average, value: divines one try is taken to make.
+-- The crafts a route made most of at each stage (schema/craft.sql, route_stage). made: tries on average, sure: divines one try makes, value: what the route counted for it.
 CREATE TABLE "money_route_pick" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
@@ -1102,6 +1102,7 @@ CREATE TABLE "money_route_pick" (
   "craft" TEXT,
   "run_of_craft" TEXT,
   "made" REAL,
+  "sure" REAL,
   "value" REAL
 );
 

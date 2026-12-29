@@ -6,7 +6,8 @@
   python tools/money_route.py page                                  zero-to-mirror/route.json for the owner's app, made from the newest route
 
 Crafts come from craft_run (tools/craft.py find), stages and tips from schema/craft.sql (route_stage, route_tip), prices in tips from the exchange. Each day the money
-at hand buys the crafts worth most whose bad luck (1 try in 10) takes no more than half of it. A craft counts for the lower of its two judged profits. What can be
+at hand buys the crafts worth most whose bad luck (1 try in 10) takes no more than half of it. A craft nobody sold yet counts for
+what stays when its items sell for a third less. What can be
 made a day is limited by the starts on sale and the buyers of its pool. How fast things sell is a judgement (SOLD). Stdlib only.
 """
 from __future__ import annotations
@@ -24,6 +25,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 
 import craft
+import craft_page
 import craft_rules
 import metrics
 import paths
@@ -37,7 +39,6 @@ POOL_DAY = 3       # the most of one pool of buyers a day
 KINDS_DAY = 5      # different crafts in a day
 ITEMS_DAY = 8      # items made in a day
 GUESS_FROM = 300   # a craft whose price is mostly beyond what is listed waits for this much money, one a day
-GUESS = 0.5        # and counts for half
 WORTH = 0.1        # a craft that makes less than this in a day isn't worth the clicks
 SINCE = "2026-12-29T07:24:21"   # runs before this priced weak items like strong ones (commit 2574ab9)
 DAYS = 150
@@ -46,18 +47,12 @@ SHOWN = 5          # crafts listed for a stage
 
 
 def crafts() -> list[dict]:
-    """The newest run of each craft, with `value`: what one try is taken to make."""
-    out = []
-    for r in craft.asked(craft.CURRENT + " and profit > 2 * error and at >= ?", (SINCE,)):
-        value = min(r["profit"], r["promised"]) * (GUESS if r["proof"] == "guess" else 1)
-        a_day = min(r["sells_day"], POOL_DAY, r["start_listed"] / 7 if r["start_listed"] else POOL_DAY)
-        if value > 0 and value * a_day >= WORTH:
-            out.append(r | {"value": value, "a_day": a_day})
+    """The newest run of each craft worth making, with `value`, what one try counts for: craft.careful, so without own sales its items sell for a third less."""
     newest: dict[str, dict] = {}
-    for r in out:   # the same craft from a search with another bank: the newer one
-        if r["craft"] not in newest or r["at"] > newest[r["craft"]]["at"]:
-            newest[r["craft"]] = r
-    return sorted(newest.values(), key=lambda r: -r["value"])
+    for r in craft.best(most=10000):   # a craft found with two sizes of bank: the newer one
+        if r["at"] >= SINCE and (r["craft"] not in newest or r["at"] > newest[r["craft"]]["at"]):
+            newest[r["craft"]] = r | {"value": r["careful"], "a_day": min(r["sells_day"], POOL_DAY, r["start_listed"] / 7 if r["start_listed"] else POOL_DAY)}
+    return sorted((r for r in newest.values() if r["value"] * r["a_day"] >= WORTH), key=lambda r: -r["value"])
 
 
 def one(r: dict, dice: random.Random, share: float) -> tuple[float, float]:
@@ -149,7 +144,7 @@ def cmd_plan(a) -> int:
                 by = {r["craft"]: r for r in rows}
                 for s in stages:
                     mine = sorted(((n / a.runs, c) for (k, c), n in count.items() if k == s["n"] and n / a.runs >= 0.25), key=lambda x: -x[0] * by[x[1]]["value"])
-                    out["picks"] += [{"stage": s["n"], "place": i, "craft": c, "run_of_craft": by[c]["id"], "made": round(n, 2), "value": round(by[c]["value"], 2)} for i, (n, c) in enumerate(varied(mine, by)[:SHOWN], 1)]
+                    out["picks"] += [{"stage": s["n"], "place": i, "craft": c, "run_of_craft": by[c]["id"], "made": round(n, 2), "sure": round(by[c]["sure"], 2), "value": round(by[c]["value"], 2)} for i, (n, c) in enumerate(varied(mine, by)[:SHOWN], 1)]
     metrics.count(crafts=len(rows), days_played=sum(r["middle"] * a.runs for r in out["outlook"]))
     metrics.quality(days=out["outlook"][0]["middle"], days_weak_sales=out["outlook"][1]["middle"])
     path = paths.private("money-routes", f"{now:%Y%m%d-%H%M%S}-{secrets.token_hex(3)}.jsonl")
@@ -169,9 +164,10 @@ def newest() -> dict:
                 "outlook": craft.asked("select * from money_route_outlook where route = ? order by farm, share desc", (r["id"],))}
 
 
-def limit(p: dict) -> float:
-    """The most to pay for the start: what it cost and half of what the craft makes, so that a dearer start still pays."""
-    return p["start_cost"] + p["value"] / 2
+def limit(p: dict) -> str:
+    """The most to pay for the start: the same number as on the craft's own page."""
+    most = craft_page.asked(p["start_cost"] + craft_page.SAFE * p["sure"], prices.Book().rate("c"))
+    return f"{most['amount']} {'div' if most['unit'] == 'divine' else most['unit']}"
 
 
 def cmd_show(a) -> int:
@@ -180,7 +176,7 @@ def cmd_show(a) -> int:
     for s in stages:
         print(f"\n{s['name']}")
         for p in (p for p in r["picks"] if p["stage"] == s["n"]):
-            print(f"  {p['name']}\n    {p['craft']}\n    {p['made']:.1f} tries in this stage, {craft.money(p['value'])} div each; start {craft.money(p['start_cost'])}, at most {craft.money(limit(p))}; spends {craft.money(p['spent'])}, "
+            print(f"  {p['name']}\n    {p['craft']}\n    {p['made']:.1f} tries in this stage, {craft.money(p['sure'])} div each, {craft.money(p['value'])} careful; start {craft.money(p['start_cost'])}, at most {limit(p)}; spends {craft.money(p['spent'])}, "
                   f"1 in 10 over {craft.money(p['spent_bad'])}; loses {p['loses']:.0%}; {craft.PROOF[p['proof']]}")
     print("\nDays to the mirror (1 in 10 faster, the middle, 1 in 10 slower; * not within " + f"{DAYS} days):")
     for o in r["outlook"]:
@@ -204,7 +200,8 @@ def starts(p: dict) -> str:
 def costs(p: dict) -> str:
     loses = f"about {p['loses']:.0%} of them lose money" if p["loses"] >= 0.01 else "hardly any lose money"
     bad = f", and 1 in 10 costs over {craft.money(p['spent_bad'])}" if p["spent_bad"] > 1.05 * p["spent"] else ""
-    return f"One costs about {craft.money(p['spent'])} div with its start{bad}. After sales, {loses}."
+    less = "" if p["proof"] == "sales" else f" If the items sell for a third less than we think, one makes {craft.money(p['value'])} div."
+    return f"One costs about {craft.money(p['spent'])} div with its start{bad}. After sales, {loses}.{less}"
 
 
 def page(r: dict, stages: list[dict], tips: list[dict], now: dict[str, float]) -> dict:
@@ -213,7 +210,7 @@ def page(r: dict, stages: list[dict], tips: list[dict], now: dict[str, float]) -
     for s, after in zip(stages, [*stages[1:], None]):
         mine = [p for p in r["picks"] if p["stage"] == s["n"]]
         bases = list(dict.fromkeys(p["base"] for p in mine))[:2]
-        rows = [{"id": p["craft"], "name": p["base"], "start": starts(p), "do": costs(p), "most": f"{craft.money(limit(p))} div", "profit": f"{craft.money(p['value'])} div", **({} if p["proof"] == "sales" else {"unproven": True})} for p in mine]
+        rows = [{"id": p["craft"], "name": p["base"], "start": starts(p), "do": costs(p), "most": limit(p), "profit": f"{craft.money(p['sure'])} div", **({} if p["proof"] == "sales" else {"unproven": True})} for p in mine]
         out.append({"at": s["from_div"], "name": s["name"], "now": f"Craft {' and '.join(bases)}" if bases and s["from_div"] else s["farm"], "plain": {"now": s["farm"]}, "stop": s["stop"],
                     "up": f"you have {after['from_div']:g} div." if after else "you have the price of a mirror.", "do": [says(t["text"], now) for t in tips if t["stage"] == s["n"]], "crafts": rows})
     long = [{"farm": o["farm"], "share": o["share"], "text": f"{'Crafts alone' if not o['farm'] else 'With ' + format(o['farm'], 'g') + ' div farmed a day'}{'' if o['share'] == 1 else ', if sales bring 30% less'}: "

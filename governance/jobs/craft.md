@@ -5,8 +5,9 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 
 ## Workflow
 
-1. `python tools/craft.py best --bank <divines>`: saved routes this money carries through bad luck, best profit a day first, ranked by
-   the lower of what the plan promised and what its test made. A "guess" (priced beyond anything listed) comes last. The bank is what the
+1. `python tools/craft.py best --bank <divines>`: saved routes this money carries through bad luck, best profit a day first. It counts the lower
+   of what the plan promised and what its test made, and for a base without own sales what stays when the items sell for a third less.
+   A "guess" (priced beyond anything listed) comes last. The bank is what the
    account has now. Older than 3 days: find them again. `get_crafts` in
    `tools/ask.py` gives agents the same rows.
 2. `python tools/craft.py find "<base>" --bank <divines>` for each base worth a look (about 100 seconds). It needs 12 saved listings of the base:
@@ -26,13 +27,13 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 | `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own counts of reveals and rolls | Few: give the range |
 | `python tools/top_gear.py lines "<base>"\|items <creator>` | What players wear | Wearers aren't buyers |
 | `python tools/exchange_feed.py now "<item>"` | What currency really sold for | Never rares or uniques |
-| `python tools/craft_sim.py build` | New weights, prices or patch data for the finder and the app | Run it after each of those changes |
+| `python tools/craft_sim.py build` | New weights, prices or patch data for the finder | Run it after each of those changes |
 
 The rules behind them are rows in `schema/craft.sql`: change a row there with its library page, then `python tools/craft_sim.py rules`.
 
 ## Save what you learned
 
-`find` and `tried` save by themselves; that is all a craft job has to keep. How a material works, when the tables were wrong, is a changed row with its
+`find` and `tried` save by themselves and refresh the app (`python tools/craft_page.py`); that is all a craft job has to keep. How a material works, when the tables were wrong, is a changed row with its
 page. Never write down what pays: the next run works it out from that day's prices.
 
 ## Rules for the answer

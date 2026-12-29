@@ -113,11 +113,17 @@ CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base
 
 
 def best(bank: float = math.inf, slot: str = "", most: int = 15) -> list[dict]:
-    """The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take. Ranked by the lower of what the plan promised and
-    what its test made, "sure", because where they are far apart the higher one is mostly a price without proof. Priced beyond anything listed: last."""
+    """The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take. "sure" is the lower of what the plan promised and
+    what its test made, because where they are far apart the higher one is mostly a price without proof. Ranked by "careful": the same when the finished
+    items sell for a third less, unless own sales of the base back the price. Priced beyond anything listed: last."""
     rows = [r | {"sure": min(r["profit"], r["promised"] or 0)} for r in asked(CURRENT + " and profit > 2 * error") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
-    rows = [r | {"sure_day": r["profit_day"] * r["sure"] / r["profit"]} for r in rows if r["sure"] > 0]
-    return sorted(rows, key=lambda r: (r["proof"] == "guess", -r["sure_day"]))[:most]
+    rows = [r | {"sure_day": r["profit_day"] * r["sure"] / r["profit"], "careful": careful(r)} for r in rows if r["sure"] > 0]
+    return sorted(rows, key=lambda r: (r["proof"] == "guess", -r["profit_day"] * r["careful"] / r["profit"]))[:most]
+
+
+def careful(r: dict) -> float:
+    """What a try makes if the finished items sell for a third less. Own sales brought between that and as much more than our price."""
+    return min(r["profit"], r["promised"] or 0) - (0 if r["proof"] == "sales" else (r["brings"] or 0) / 3)
 
 
 def route(craft: str) -> dict:
@@ -147,7 +153,7 @@ def pace(r: dict) -> str:
 
 def headline(r: dict) -> str:
     return (f"{r['name']}\n    {r['craft']}\n    {money(r['profit'])} div a try on average (the plan promised {money(r['promised'])}), {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
-            f"Spends {money(r['spent'])}, 1 in 10 over {money(r['spent_bad'])}. {pace(r)}. {PROOF[r['proof']]}")
+            f"Spends {money(r['spent'])}, 1 in 10 over {money(r['spent_bad'])}. {pace(r)}. {PROOF[r['proof']]}" + ("" if r["proof"] == "sales" else f", {money(careful(r))} a try if they sell for a third less"))
 
 
 def steps(r: dict, least: float = 0.02) -> list[str]:
@@ -169,10 +175,11 @@ def cmd_find(a) -> int:
     f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, say=lambda t: print(t, file=sys.stderr, flush=True))
     pays = [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
     now = datetime.now(timezone.utc)   # one time for the whole search: a newer search of the base replaces all of it
-    rows = [row_of(f, r, a.bank, a.account, now) for r in pays[:SAVED]]
+    rows = [row_of(f, r, a.bank, a.account, now) for r in {craft_id(f.base, r["start"]): r for r in reversed(pays)}.values()][::-1][:SAVED]   # two starts can share an id: the better one
     f.close()
     if not a.dry:
         save(rows)
+        to_app()
     metrics.count(routes=len(found), saved=len(rows))
     metrics.quality(profit=rows[0]["profit"], promised=rows[0]["promised"])
     print("\n".join(map(headline, rows)))
@@ -233,12 +240,27 @@ def cmd_tried(a) -> int:
     now = datetime.now(timezone.utc)
     records.add("craft-tries", {"id": f"try-{now:%Y%m%dT%H%M%S}-{secrets.token_hex(2)}", "craft": r["craft"], "run": r["id"], "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "account": a.account, "spent": a.spent, "ended": a.ended,
                                 "brought": "" if a.brought is None else a.brought, "item_id": a.item or "", "item": a.lines or "", "note": a.note or ""})
+    to_app()
     print(f"saved a try of {r['craft']}")
     return 0
 
 
+def tries() -> list[dict]:
+    """Every real try, with what was worked out for it."""
+    return asked("select t.id, t.craft, t.at, t.account, t.spent, t.ended, t.brought, t.item, t.note, r.profit, r.spent as said_spent, r.brings as said_brings, r.name from craft_try t left join craft_run r on r.id = t.run order by t.at")
+
+
+def to_app() -> None:
+    """The app's copy of the saved crafts. Not having it written never stops a craft."""
+    import craft_page
+    try:
+        craft_page.write()
+    except OSError as e:
+        print(f"the app's crafts weren't written ({e}): python tools/craft_page.py", file=sys.stderr)
+
+
 def cmd_record(a) -> int:
-    rows = asked("select t.*, r.profit, r.spent as said_spent, r.brings as said_brings, r.name from craft_try t left join craft_run r on r.id = t.run order by t.at")
+    rows = tries()
     done = [r for r in rows if r["brought"] is not None]
     for r in rows:
         print(f"{r['at'][:16]}  {r['name'] or r['craft']}: spent {money(r['spent'] or 0)} (worked out {money(r['said_spent'] or 0)}), {r['ended']}" + (f" for {money(r['brought'])} (worked out {money(r['said_brings'] or 0)})" if r["brought"] is not None else ""))

@@ -1,5 +1,5 @@
 // The rules of the craft simulator: what each orb, omen, essence, alloy, bone, forgemark and rune does to an item, and the chances.
-// No data and no page here: tools/craft_sim.py writes the data, sim-view.js draws it. Sources: library crafting/currency, omens, essences,
+// No data and no page here: tools/craft_sim.py writes the data. Sources: library crafting/currency, omens, essences,
 // desecration-and-forgemarks, crafting-methods. What nobody has published is marked "estimate" or "missing" and never shown as sure.
 const Sim = (() => {
 const other = s => s === "prefix" ? "suffix" : "prefix", SIDES = ["prefix", "suffix"];

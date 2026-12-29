@@ -1,0 +1,70 @@
+/* The Listings view. Colours, buttons, cards, chips and tabs come from the app's own stylesheet. */
+.listings{
+  & small,& .dim{color:var(--dim)}
+  & p{max-width:72ch;margin:10px 0}
+  & :is(h2,h3){margin:28px 0 12px}
+  & :is(h2,h3):first-child{margin-top:0}
+  & details{margin:0}
+  & .card :is(.mini,.sale):last-child{padding-bottom:0}
+  & .row+.row{margin-top:10px}
+  & .nb,& .max{white-space:nowrap}
+  & .chip{white-space:normal}
+  & .alert{background:var(--hot-soft);padding:12px 16px;border-radius:var(--r);margin:14px 0}
+  & .alert.old{background:var(--warn-soft)}
+  & .alert p{margin:0 0 6px}
+  & summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:700}
+  & .few{width:72px;text-align:center}
+  & :is(.mini,.sale){border-top:1px solid var(--line);padding:12px 0;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+  & :is(.mini,.sale)>:first-child{flex:1 1 200px;min-width:0}
+  & .sale{align-items:flex-start}
+}
+.listings{
+  & .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-bottom:18px}
+  & .top .tabs{flex:none}
+  & .top h2{margin:0}
+  & .top>.row{margin-left:auto}
+  & .figures~.row{margin-left:0}
+  & .figures{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin:0 0 0 auto;max-width:none;color:var(--dim)}
+  & .figures b{color:var(--ink)}
+  & .paste,& .now{margin-bottom:18px}
+  & .paste label{display:block;font-weight:700;margin-bottom:8px}
+  & textarea{width:100%;min-height:64px;resize:vertical;margin-bottom:8px}
+  & .now{border-color:var(--go)}
+  & .now h2{margin:0 0 4px}
+  & .now p{margin:0 0 10px}
+  & :is(.sale,.pick,.side) small{display:block;line-height:1.4}
+  & .called{font-size:17px;font-weight:700;line-height:1.3}
+  & .sale{align-items:center}
+  & .look{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+  & .look input{flex:1 1 180px}
+  & .picks{list-style:none;margin:0;padding:0}
+  & .picks li{border-top:1px solid var(--line)}
+  & .pick{width:100%;justify-content:space-between;gap:16px;text-align:start;border:0;border-radius:0;background:none;font-weight:400;padding:10px}
+  & .pick:active:enabled{transform:none}
+  & .picks~.row{margin-top:14px}
+  & .num{flex:none}
+  & .later{display:none!important}
+  & .who{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:8px}
+  & .side h2{font-size:21px;margin:0;display:inline}
+  & .side .num{font-size:21px;line-height:1.3}
+  & .side .row{margin-top:14px}
+  & .side .row .row{margin:0}
+  & .lines{margin:8px 0 12px;padding:0;list-style:none;line-height:1.5}
+}
+@media(min-width:960px){
+  .listings .beside{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:start}
+  .listings .side{position:sticky;top:calc(var(--top) + 18px);max-height:calc(100vh - var(--top) - 36px);overflow-y:auto}
+  .listings .shut{display:none}
+  .listings .pick[aria-current]{background:var(--go-soft)}
+}
+@media(max-width:959px){.listings{ /* a press opens the item over the list */
+  & .side{display:none}
+  & .side.picked{display:block;position:fixed;inset:auto 0 var(--bottom);z-index:3;max-height:62vh;overflow-y:auto;border:2px solid var(--go);border-radius:var(--r) var(--r) 0 0;box-shadow:0 -8px 28px #0005}
+  &:has(.side.picked){padding-bottom:50vh}
+  & .pick[aria-current=true]{background:var(--go-soft)}
+  & .later{display:block!important}
+  & .figures~.row{margin-left:auto}
+  & .figures{margin:0;order:1;flex-basis:100%;gap:4px 14px}
+}}
+@media(min-width:860px) and (max-width:959px){.listings .side.picked{left:232px}}
+@media(max-width:559px){.listings .top>.row [data-sale=ask]{display:none}.listings .look select{flex:1 1 140px}}

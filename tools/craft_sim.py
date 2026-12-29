@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""The data behind the app's craft simulator: every line each base can roll, what essences, bones and runes add, and what materials cost.
+"""The data behind the route finder: every line each base can roll, what essences, bones and runes add, and what materials cost.
 
   python tools/craft_sim.py build [--out <folder>]        write it for this copy: crafting/sim/ in the private folder
-  python tools/craft_sim.py check [file ...]              do the walkthroughs name real bases, materials and steps, and does each
-        essence give what its step says? Without a file: the shipped examples
-  python tools/craft_sim.py rules                         app/rules.js from the crafting tables (schema/craft.sql), after a change there
+  python tools/craft_sim.py rules                         rules.js from the crafting tables (schema/craft.sql), after a change there
 
-The simulator (projects/craft-planner/app/sim.js) holds the rules and no data. The data is written to the private folder, because the
+The simulator (projects/craft-planner/sim.js) holds the rules and no data. The data is written to the private folder, because the
 weights are poe2db's, for personal use only: they never go into Git or into a page's own files. `python tools/get.py weights` loads
-them. Without them the simulator still shows every line that can roll, says that the odds aren't known, and practises with guessed ones.
+them. Without them the simulator still shows every line that can roll, says that the odds aren't known, and guesses them.
 Run build again after a new patch, after loading weights and to refresh the material prices.
-A walkthrough's fields: projects/craft-planner/README.md. Stdlib only.
+Stdlib only.
 """
 from __future__ import annotations
 
@@ -32,8 +30,7 @@ import prices  # noqa: E402
 import reveals  # noqa: E402
 
 ROOT = modlib.ROOT
-EXAMPLES = ROOT / "projects/craft-planner/walkthroughs.json"
-RULES = ROOT / "projects/craft-planner/app/rules.js"
+RULES = ROOT / "projects/craft-planner/rules.js"
 SOURCES = {"item": "roll", "desecrated": "abyss", "conquerors": "blood"}
 ORBS = ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Chaos Orb"]
 OTHERS = ["Orb of Alchemy", "Orb of Annulment", "Fracturing Orb", "Divine Orb", "Artificer's Orb", "Vaal Orb", "Orb of Chance"]
@@ -51,7 +48,7 @@ def martial() -> set[str]:
 
 
 def rules() -> str:
-    """app/rules.js: what the crafting tables say, as the simulator's code reads it."""
+    """rules.js: what the crafting tables say, as the simulator's code reads it."""
     fits, group = {}, lambda rows: {k: [v for a, v in rows if a == k] for k in dict.fromkeys(a for a, _ in rows)}
     kinds = {c: {"kind": k, "martial": bool(m), "sockets": n} for c, k, m, n in table("select class, kind, martial, sockets from craft_class")}
     of = group(table("select kind, class from craft_class"))
@@ -150,16 +147,13 @@ def costs(names: set[str]) -> dict:
 def build(folder: Path) -> None:
     if not modlib.MODS.exists():
         raise SystemExit("the game tables aren't here: run python tools/setup_toolkit.py first")
-    wrong = check([EXAMPLES])
-    if wrong:
-        raise SystemExit("\n".join(wrong))
     by_id, runes, bases = {m["id"]: m for m in db.rows(modlib.MODS)}, socketables(), usable()
     pools = {b["mod_pool"]: pool_file(b["mod_pool"], b["item_class"], b["class_name"], by_id, runes) for b in {b["mod_pool"]: b for b in bases}.values()}
     folder.mkdir(parents=True, exist_ok=True)
     rolls = [m for p in pools.values() for m in p["mods"] if m["src"] == "roll"]
     keep, hit = ("armour", "evasion", "energy_shield"), hits()
     index = {"made_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "game_version": game_version(),
-             "weights": sum("weight" in m for m in rolls), "reveals": reveals.shares(), "rolls": len(rolls), "prices": costs(material_names(pools)), "examples": json.loads(EXAMPLES.read_text(encoding="utf-8")),
+             "weights": sum("weight" in m for m in rolls), "reveals": reveals.shares(), "rolls": len(rolls), "prices": costs(material_names(pools)), 
              "opens": dict(table("select rune, opens from craft_opener")), "bases": [{"name": b["name"], "pool": b["mod_pool"], "kind": b["item_class"], "level": b["drop_level"], "implicits": [i["text"] for i in b["implicits"]],
                                         **{k: b["properties"][k] for k in keep if b["properties"].get(k)}, **(hit.get(b["name"], {}) if b["item_class"] in martial() else {})} for b in {b["name"]: b for b in bases}.values()]}
     for name, data in [("index", index), *pools.items()]:
@@ -175,66 +169,19 @@ def game_version() -> str:
     return (re.search(r"Game (\d[\w.]*\w)", (ROOT / "data/item-mods/essences.md").read_text(encoding="utf-8")) or ["", "unknown"])[1]
 
 
-# --- walkthroughs -----------------------------------------------------------------
-def problems(key: str, g: dict) -> list[str]:
-    base = craft_rules.bases().get(g.get("base", ""))
-    if not base or not base["mod_pool"]:
-        return [f"{key}: no craftable base is called {g.get('base')!r}"]
-    out, ids = [], [s.get("id") for s in g.get("steps", [])]
-    if not ids and g.get("later"):  # saved for later: the app shows its text instead of steps
-        return []
-    if not ids or len(set(ids)) != len(ids) or not all(ids):
-        out.append("every step needs an id of its own")
-    names = {"Reveal"} | material_names({}) | {n for n, target, _ in socketables() if fits(target, base["item_class"], base["class_name"])}
-    out += ["every keep needs an if and a say" for k in g.get("keep", []) if not (k.get("if") and k.get("say"))]
-    out += ["every one of values needs an if and a worth, best first" for v in g.get("values", []) if not v.get("if") or not v.get("worth") or v["worth"] != sorted(v["worth"], reverse=True)]
-    for s in g.get("steps", []):
-        said = f"step {s.get('id')}"
-        if not s.get("title"):
-            out.append(f"{said} has no title")
-        name = s.get("use", "")
-        if name:
-            page = "essences/" if "Essence" in name else "verisium/" if name.endswith(" Alloy") else next((k.partition("/")[0] + "/" for k in craft_rules.materials() if k.partition("/")[2] == name), "")
-            if page:
-                bad = craft_rules.material(page + name, base, g.get("ilvl", 82))
-                out += [f"{said}: {bad}"] if bad else []
-                if page in ("essences/", "verisium/"):
-                    adds = " / ".join(craft_rules.adds(name, base["mod_pool"]))
-                    if not s.get("gives"):
-                        out.append(f"{said}: say in \"gives\" what {name} adds. The data says: {adds}")
-                    elif s["gives"].lower() not in adds.lower():
-                        out.append(f"{said}: {name} doesn't give {s['gives']!r} on this base. It gives: {adds}")
-            elif name not in names:
-                out.append(f"{said}: the simulator doesn't know {name!r}")
-        out += [f"{said}: no omen is called {o!r}" for o in s.get("omens", []) if o not in names]
-        ways = [*s.get("next", []), *s.get("leave", []), *([s["first"]] if "first" in s else []), *([{"go": s["past"]}] if "past" in s else [])]
-        out += [f"{said} goes to {n.get('go')!r}, which isn't a step, again, next, new, done or stop" for n in ways if n.get("go", "next") not in {*ids, "again", "next", "new", "done", "stop"}]
-    return [f"{key}: {x}" for x in out]
-
-
-def check(files: list[Path]) -> list[str]:
-    return [p for f in files if f.exists() for key, g in json.loads(f.read_text(encoding="utf-8")).items() for p in problems(key, g)]
-
-
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
     b.add_argument("--out", type=Path)
-    c = sub.add_parser("check")
-    c.add_argument("files", nargs="*", type=Path)
     sub.add_parser("rules")
     a = p.parse_args()
     if a.cmd == "build":
         build(a.out or paths.private("crafting", "sim"))
-        return 0
-    if a.cmd == "rules":
+    else:
         RULES.write_text(rules(), encoding="utf-8", newline="\n")
         print(f"the crafting tables are in {RULES.relative_to(ROOT)}")
-        return 0
-    bad = check(a.files or [EXAMPLES])
-    print("\n".join(bad) or "every walkthrough can be played")
-    return int(bool(bad))
+    return 0
 
 
 if __name__ == "__main__":

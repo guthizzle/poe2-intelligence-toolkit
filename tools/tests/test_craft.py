@@ -15,6 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import craft  # noqa: E402
+import craft_page  # noqa: E402
 import craft_market as market  # noqa: E402
 import price_match  # noqa: E402
 import route_finder  # noqa: E402
@@ -126,6 +127,17 @@ class Saved(unittest.TestCase):
         ids = {craft.craft_id("Oak Stick", {"rarity": "magic", "lines": [{"text": t}, {"text": "+4 to Level of all Melee Skills"}]}) for t in ("12% increased Physical Damage", "15% increased Physical Damage")}
         self.assertEqual(len(ids), 1)
         self.assertIn("p4-to-level", ids.pop())
+
+
+class ForTheApp(unittest.TestCase):
+    def test_a_price_is_a_whole_number_of_one_currency_and_never_more(self) -> None:
+        for div, want in ((12.9, (12, "divine")), (3, (3, "divine")), (2.99, (59, "chaos")), (0.05, (1, "chaos")), (0.01, (1, "exalted"))):
+            self.assertEqual(tuple(craft_page.asked(div, 0.05).values()), want)
+
+    def test_a_search_asks_for_the_least_that_counts(self) -> None:
+        for text, good, want in (("24% increased Attack Speed", "(20-22)% increased Attack Speed or better", "20% increased Attack Speed"), ("Adds 101 to 181 Fire Damage", "another good line", "Adds 90 to 162 Fire Damage"),
+                                 ("+4 to Level of all Melee Skills", "+3 to Level of all Melee Skills or better", "+4 to Level of all Melee Skills")):
+            self.assertEqual(craft_page.least({"text": text, "good": good}), want)
 
 
 if __name__ == "__main__":
