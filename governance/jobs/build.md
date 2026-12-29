@@ -27,7 +27,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`, `--points 13,26,...` | Same. `--free-res`: campaign |
 | `tree_weights.py supports <build.xml>` | Every support, every slot | One swap at a time. Judge the old one first |
 | `tree_path.py`, `tree_picture.py` | Points; picture | Not worth |
-| `build_numbers.py why\|slots\|compare\|table <build.xml>` | A number's sources; what items add; your numbers for all loadouts, skills | PoB only |
+| `build_numbers.py why\|slots\|compare\|table <build.xml>`, `trees "<build>::<loadout>" "..."` | A number's sources; what items add; your numbers for all loadouts, skills; two trees by cluster | PoB only |
 | `build_settings.py`, `share_code.py` | Settings; unread lines; codes | `unread` skips gems |
 | `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | PoB only |
 | `mana_fix.py <build.xml>` | Mana fixes | Toads, charge spenders: `mana_fight.py` |
