@@ -249,6 +249,55 @@ CREATE INDEX "owned_roll_item_id" ON "owned_roll" ("item_id" COLLATE NOCASE);
 CREATE INDEX "owned_roll_stat" ON "owned_roll" ("stat" COLLATE NOCASE);
 CREATE INDEX "owned_roll_save" ON "owned_roll" ("save", "line");
 
+-- What the owner sells or crafts to sell: each item on the app's Listings page, with its state and price. Sold comes only from their mark or their sales history.
+CREATE TABLE "my_item" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "name" TEXT,
+  "base" TEXT,
+  "rarity" TEXT,
+  "state" TEXT,
+  "count" INTEGER,
+  "craft" INTEGER,
+  "seen" TEXT,
+  "marked" TEXT,
+  "ended" TEXT,
+  "note" TEXT,
+  "read_at" TEXT,
+  "item_class" TEXT,
+  "item_level" INTEGER,
+  "copied_text" TEXT,
+  "first_at" TEXT,
+  "made_by_craft" TEXT,
+  "price_amount" REAL,
+  "price_unit" TEXT,
+  "cost_amount" REAL,
+  "cost_unit" TEXT,
+  "sale_amount" REAL,
+  "sale_unit" TEXT,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "my_item_id" ON "my_item" ("id" COLLATE NOCASE);
+CREATE INDEX "my_item_name" ON "my_item" ("name" COLLATE NOCASE);
+
+-- Each line of such an item, as in owned_roll.
+CREATE TABLE "my_item_roll" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "item_id" TEXT,
+  "n" INTEGER,
+  "kind" TEXT,
+  "text" TEXT,
+  "stat" TEXT,
+  "value" REAL,
+  "value_2" REAL
+);
+CREATE INDEX "my_item_roll_item_id" ON "my_item_roll" ("item_id" COLLATE NOCASE);
+CREATE INDEX "my_item_roll_stat" ON "my_item_roll" ("stat" COLLATE NOCASE);
+CREATE INDEX "my_item_roll_save" ON "my_item_roll" ("save", "line");
+
 -- One question asked of the ladder: everyone, one ascendancy, or one skill on one ascendancy. Low, middle and high are quartiles of the 100 rows shown.
 CREATE TABLE "meta_search" (
   "save" TEXT NOT NULL,

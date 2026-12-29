@@ -73,6 +73,9 @@ const Market = (() => {
   return { rows, mods, alike, label, called, whole, find, damage, clean };
 })();
 
+// The recorder's list of finished crafts (test-lab/app/page/recorder.js). Once saved, each item goes to the listings, waiting for a price.
+const CRAFTED = { id: "finished-crafts", kind: "craft", title: "Finished crafts", why: "Run, press Ctrl+C on each one in the game, then Save. They go to the items waiting for a price." };
+
 function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, save, kind, rate, state, to }) {
   const drafts = {}, now = () => new Date().toISOString(); let editing = "";
   const UNITS = ["divine", "chaos", "exalted"], short = p => p ? `${+(+p.amount).toFixed(2)} ${p.unit === "divine" ? "div" : p.unit}` : "no price", worth = p => p?.amount ? p.amount * rate(p.unit) : 0;
@@ -125,19 +128,19 @@ function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, sa
     if (at === "history") return `<div class="top">${tabs}</div>${look.past === "unseen" ? '<p class="dim">The last check didn’t find these. Nobody has said that they sold.</p>' : ""}${browse(look.past === "unseen" ? unseen : sold, on, choice("past", "Which items", look.past, [["sold", `Sold (${sold.length})`], ["unseen", `Not up any more (${unseen.length})`]]), look.past === "unseen" ? "Nothing here." : "Nothing sold yet.")}`;
     const day = sold.filter(r => Date.now() - Date.parse(r.ended) < 864e5), sum = l => money(l.reduce((s, r) => s + worth(r.price), 0));
     return `<div class="top">${tabs}<p class="figures"><span><b>${sum(on)} div</b> asked</span><span><b>${sum(day)} div</b> sold in 24 hours</span><span class="chip ${file ? tone(level(file.read_at)) : ""}">${file ? `Checked ${ago(file.read_at)}` : "Not checked yet"}</span></p><div class="row"><button class="btn" data-sale="new" aria-expanded="${adding}">Add item</button><button class="btn" data-sale="ask">Ask for a check</button></div></div>
-    ${adding ? `<section class="card paste"><label for="cp-paste">Add a finished item</label><textarea id="cp-paste" rows="2" placeholder="Hover the item in the game, press Ctrl+C, then paste it here" ${off()}>${esc(drafts.paste || "")}</textarea><div class="row"><button class="btn" data-sale="new">Close</button></div></section>` : ""}
+    ${adding || window.Recorder?.on(CRAFTED.id) ? `<section class="card paste">${window.Recorder ? '<div data-rec></div>' : ""}<label for="cp-paste">${window.Recorder ? "Or paste one item" : "Add a finished item"}</label><textarea id="cp-paste" rows="2" placeholder="Hover the item in the game, press Ctrl+C, then paste it here" ${off()}>${esc(drafts.paste || "")}</textarea><div class="row"><button class="btn" data-sale="new">Close</button></div></section>` : ""}
     ${todo(cut, waiting, on, all)}${browse(on, on, "", "Nothing on sale. Press Add item to put one here.")}`; }
 
   function mark(r, change, said) { const { items } = state(), before = items[r.id] ? structuredClone(items[r.id]) : null, at = now(), base = before || { name: r.live?.base || r.name, base: r.live?.base || r.base || "", text: "", cls: "", ilvl: r.ilvl || 0, mods: r.mods, first: r.first || at, count: 1, prices: r.prices, past: [] };
     delete drafts[r.id]; editing = "";
     save(r.id, { ...base, price: r.price || null, down: false, ...change, ...(change.price ? { prices: [...(r.prices || []), { at, text: change.price.text }] } : {}), seen: at, marked: at });
     toast(said, () => save(r.id, before || { ...base, price: r.price || null, state: r.live ? "listed" : "gone", marked: "" })); }
-  function add(text) { const parts = text.replace(/\r\n/g, "\n").split(/^(?=Item Class:)/m).filter(t => /^Item Class:/.test(t)); if (!parts.length) return toast("That isn’t an item copied from the game. Hover it and press Ctrl+C.");
+  function add(text, more = {}) { const parts = text.replace(/\r\n/g, "\n").split(/^(?=Item Class:)/m).filter(t => /^Item Class:/.test(t)); if (!parts.length) return toast("That isn’t an item copied from the game. Hover it and press Ctrl+C.");
     let last = null, there = 0;
     for (const t of parts) { const { items } = state(), { key, ...item } = Listing.read(t), at = now(), old = rows().find(r => r.id === key), priced = item.price?.amount && item.price;
       if (old && (old.state === "waiting" || old.state === "listed") && !priced) { there++; continue; }
       if (!item.text) continue;
-      const facts = { ...items[key], ...item, price: priced || null, state: priced ? "listed" : "waiting", first: at, seen: at, marked: at, count: 1, prices: priced ? [{ at, text: item.price.text }] : [], past: items[key]?.past || [] };
+      const facts = { ...items[key], ...item, ...more, price: priced || null, state: priced ? "listed" : "waiting", first: at, seen: at, marked: at, count: 1, prices: priced ? [{ at, text: item.price.text }] : [], past: items[key]?.past || [] };
       last = [key, items[key] ? structuredClone(items[key]) : { ...facts, state: "gone" }, facts]; save(key, facts); }
     drafts.paste = ""; draw(); if ($("paste")) $("paste").value = "";
     if (!last) return toast(there ? "That one is already on the page." : "Nothing to add.");
@@ -177,6 +180,6 @@ function Listings({ $, esc, money, ago, when, level, tone, copy, toast, draw, sa
   const search = () => rows().filter(r => r.state === "listed" || r.state === "waiting").map(r => ({ title: full(r), sub: r.state === "listed" ? `on sale at ${short(r.price)}` : "waiting for a price", parts: r.state === "listed" ? ["listings", "item", r.id] : ["listings"] }));
   function home() { const { file } = state(), all = rows(), on = all.filter(r => r.state === "listed"), wait = all.filter(r => r.state === "waiting"), cut = on.filter(r => due(r.advice)), day = all.filter(r => r.state === "sold" && Date.now() - Date.parse(r.ended) < 864e5);
     return { title: `${on.length} on sale`, reprice: cut.map(r => ({ called: called(r) || "", name: label(r), from: short(r.price), to: short(r.advice.price), why: r.advice.why })), count: due_now(all).length, on: on.length, sold: all.filter(r => r.state === "sold" && r.ended).map(r => ({ at: r.ended, worth: worth(r.price) })), asked: on.reduce((s, r) => s + worth(r.price), 0), parts: ["listings"], lines: [cut.length ? `Reprice: ${cut.map(r => `${full(r)} to ${short(r.advice.price)}`).join(", ")}` : "", wait.length ? `Waiting for a price: ${wait.map(full).join(", ")}` : "", `Sold in the last 24 hours: about ${money(day.reduce((s, r) => s + worth(r.price), 0))} div`, file && level(file.read_at) !== "fresh" ? `Last checked ${ago(file.read_at)}` : ""].filter(Boolean) }; }
-  return { view, result, on, search, home };
+  return { view, result, add, on, search, home };
 }
 if (typeof module !== "undefined") module.exports = { Market };
