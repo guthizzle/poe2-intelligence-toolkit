@@ -103,6 +103,18 @@ class Reports(Market):
         self.assertAlmostEqual(stick["times"], 5)
         self.assertEqual(market_report.base_values(["increased Attack Speed:99"]), [])
 
+    def test_every_modifier_of_a_source_has_its_affix_name_and_asks(self):
+        small_game.db.game().execute("update modifier set affix = 'of Haste' where id = 'Taint1'")
+        small_game.listings(self.folder, *(listing(NEW, f"taint{n}", f"{x} divine", "Oak Stick", f"{LIFE} | E:+1 to Level of all Sticks") for n, x in enumerate((20, 30, 40))),
+                            *(listing(NEW, f"clean{n}", f"{x} divine", "Oak Stick", LIFE) for n, x in enumerate((5, 6, 7))), name="prices/2026-12-21/listings.tsv")
+        row, = market_report.source_values("corrupted")
+        self.assertEqual((row["id"], row["affix"], row["listings"], row["second"], row["sold"]), ("Taint1", "of Haste", 3, 30, 0))
+        self.assertAlmostEqual(row["times"], 30 / 6)     # 30 in the middle against 6
+        bone, = market_report.source_values("desecrated")
+        self.assertEqual((bone["id"], bone["listings"], bone["on"]), ("Bone1", 0, None), "one nobody lists is still named")
+        with self.assertRaises(asking.Unknown):
+            market_report.source_values("luck")
+
 
 if __name__ == "__main__":
     unittest.main()
