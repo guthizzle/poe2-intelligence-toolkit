@@ -213,6 +213,14 @@ def get_exchange_history(item: str, days: int = 7, every: int = 4, fetch: bool =
             for day, v in by.items()]
 
 
+def _last_kept(end: int, back: int, hours: int, league: str) -> int:
+    """The newest end, up to a day back, from which both sides of get_exchange_moves are saved; `end` itself when there is none."""
+    folder, slug = paths.private("raw", "exchange-sold"), re.sub(r"\W+", "-", league.lower())
+    kept = {h for h in range(end - back - (24 + hours) * HOUR, end, HOUR) if (folder / f"{slug}-{h}.json").is_file()}
+    return next((e for e in range(end, end - 25 * HOUR, -HOUR)
+                 if all(sum(side - HOUR * n in kept for n in range(1, hours + 1)) >= 0.75 * hours for side in (e, e - back))), end)
+
+
 def groups() -> dict[str, str]:
     """{item: the price page of poe.ninja it stands on}, such as "omens" or "breach-catalyst"."""
     return {r["key"].split("/", 1)[1].lower(): r["key"].split("/", 1)[0] for r in prices.Book().rows.values() if r["status"] == "poe.ninja" and "/" in r["key"]}
@@ -220,10 +228,13 @@ def groups() -> dict[str, str]:
 
 def get_exchange_moves(days: float = 1, hours: int = 24, group: str = "", least: float = 100, fetch: bool = True, league: str = prices.LEAGUE) -> dict:
     """The last `hours` finished hours against the same hours `days` before. "market": the middle move of every item that traded `least` divines in both.
-    "items": those items, biggest move against the market first, with "change" and "against_market" as shares. "groups": divines traded then and now."""
+    "items": those items, biggest move against the market first, with "change" and "against_market" as shares. "groups": divines traded then and now.
+    Without `fetch` it ends at the last hours that are saved, up to a day ago: read "until"."""
     end, back = int(time.time()) // HOUR * HOUR, round(days * 24) * HOUR
     if back < hours * HOUR:
         raise Unknown(f"{hours} hours don't fit into {days:g} days: take fewer hours")
+    if not fetch:
+        end = _last_kept(end, back, hours, league)
     both = []
     for until in (end - back, end):
         read = sold_in([until - HOUR * n for n in range(1, hours + 1)], league, fetch)

@@ -996,14 +996,24 @@ local function each_skill(visit, part, of)
 end
 
 -- Look at this skill from now on, as if it were picked in PoB's skill box: mana and life costs are then its own.
+local opened   -- what the file itself has picked, while something else is shown
+local function show_again()
+	if opened then
+		build.mainSocketGroup, opened.group.mainActiveSkill = opened.main, opened.skill
+		opened = nil
+	end
+end
+
 local function show(name)
 	local found
 	each_skill(function(seen, _, group, n)
 		if seen == name then found = { group, n } return "enough" end
 	end)
 	if not found then error("no enabled skill called " .. tostring(name), 0) end
-	build.mainSocketGroup = found[1]
-	build.skillsTab.socketGroupList[found[1]].mainActiveSkill = found[2]
+	show_again()
+	local group = build.skillsTab.socketGroupList[found[1]]
+	opened = { main = build.mainSocketGroup, group = group, skill = group.mainActiveSkill }
+	build.mainSocketGroup, group.mainActiveSkill = found[1], found[2]
 	build.calcsTab:BuildOutput()
 	rebase()
 end
@@ -1806,6 +1816,7 @@ for line in io.lines() do
 		if c.cmd == "load" then
 			local f = assert(io.open(c.path, "rb"))
 			local x = f:read("*a") f:close()
+			opened = nil
 			load_file(x, c.name or "build")
 			rebase()
 			local alloc = {}
@@ -1835,6 +1846,7 @@ for line in io.lines() do
 		elseif c.cmd == "loadout" then
 			local loadout = build:GetLoadoutByName(c.name)
 			if not loadout or not loadout.specId then return out({ error = "no loadout " .. tostring(c.name) }) end
+			show_again()
 			activate(loadout)
 			if c.level then build.characterLevel = c.level build.configTab:BuildModList() end
 			build.calcsTab:BuildOutput()

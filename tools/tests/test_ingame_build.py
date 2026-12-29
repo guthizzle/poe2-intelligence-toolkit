@@ -4,6 +4,7 @@ Needs PoB: tools/pob_headless.py setup."""
 import contextlib
 import copy
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -196,6 +197,26 @@ class WholeFile(unittest.TestCase):
     def test_gear_that_leaves_a_resistance_low_is_refused(self):
         with self.assertRaisesRegex(ib.BadPlan, "resistance"):
             ib.make(self.dev, self.stages, "Made Up")
+
+    def test_a_campaign_stage_may_stay_low_only_where_a_reason_is_written(self):
+        """T-ingame-build-refuses-campaign-stages-under-75-resi: four agents wrapped the tool to get past this."""
+        low = {"fire_res": 40, "cold_res": 75, "lightning_res": 75, "chaos_res": 0, "dps": 1, "ehp": 1}
+        reasons = ib.receipt.reasons_file(self.dev)
+        self.addCleanup(reasons.unlink, missing_ok=True)
+
+        def at(level: int, why: dict) -> str:
+            reasons.write_text(json.dumps(why), encoding="utf-8")
+            with mock.patch.object(ib, "measure", lambda pob, road, starts, lv, title: (low, ["fire resistance 40%"] if "Campaign" in title else [])), \
+                    mock.patch.object(ib, "level_in", lambda title: level):
+                try:
+                    return "; ".join(ib.make(self.dev, self.stages, "Made Up")[1])
+                except ib.BadPlan as e:
+                    return f"refused {e}"
+        for ident in ("resistance:fire", "resistance:fire@campaign-lvl-20"):
+            self.assertIn("reasons file", at(20, {ident: "a campaign run"}))
+        for level, why in ((20, {}), (20, {"resistance:cold": "x"}), (20, {"resistance:fire@endgame-lvl-90": "x"}), (70, {"resistance:fire": "x"})):
+            with self.subTest(level=level, why=why):
+                self.assertTrue(at(level, why).startswith("refused"))
 
     def test_a_second_file_is_not_written(self):
         (self.dir / "Made Up - Campaign.build").touch()

@@ -124,6 +124,12 @@ def remnants_of(pob: Pob, info: dict, lines: list[dict]) -> dict:
                     max(enemy[k]["share"] for k in ("ignite", "shock", "chill", "freeze", "electrocute")), {"mana": info["base"]["mana"], "life": info["base"]["life"]})
 
 
+def presses(cycle: str) -> list[str]:
+    """The skills a cycle names, in its order, those it only keeps up last."""
+    steps = [x.strip() for x in cycle.split(",")]
+    return list(dict.fromkeys(m["skill"] for x in sorted(steps, key=lambda x: x.startswith("keep ")) if (m := STEP.match(x))))
+
+
 def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[dict]:
     """The steps of --cycle, priced by PoB. Raises ValueError on a skill the loadout doesn't have or a cost nobody knows."""
     by = {}

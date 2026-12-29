@@ -135,7 +135,7 @@ def known_ids(text: str) -> list[str]:
     import ledger  # stdlib only
 
     ids = [x for x in re.split(r"[\s,]+", text) if x]
-    rows = {str(r.get("id")) for name in ledger.LEDGERS for r in ledger.rows(name)}
+    rows = {str(r.get("id")) for name in ledger.LEDGERS for r in ledger.rows(name, old=True)}
     from check import front_matter
 
     marks = {(front_matter(f) or {}).get("id") for d in ("research/raw", "research/sorted", "ledgers/postmortems", "ledgers/archetypes", "decisions", "projects/test-lab/protocols")

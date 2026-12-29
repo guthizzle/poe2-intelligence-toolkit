@@ -39,6 +39,10 @@ Usage:
       although the finished tree lacks them, the ones from it on never do. The stage right
       before keeps those it has now. Name every passive that goes, also the way to a keystone.
       levelling_tree.py and ingame_build.py accept the same words.
+      --at "<stage>" "<options>" gives one stage its own goal and settings on top of the shared ones, and may repeat:
+        --at "Act 2" "--goal '[Spark].dps * move' --free-res --life-goal 900" --at "Act 3" "--keep tree --points 46"
+      --keep tree there holds the passives that stage has now, those already bought in the game, and --points then says how many
+      it may have in all. The stages after it hold them too.
   python tools/tree_weights.py supports <build> --loadout "<name>" [--top 8] [--lineage]
       try every support 1.0 has in each support slot of the skills that count
       for Full DPS, one swap at a time. Changes nothing.
@@ -61,6 +65,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import sys
 import tempfile
@@ -504,9 +509,15 @@ def cmd_rank(pob: Pob, path: Path, top: int, reach: int, ehp_w: float, loadout: 
     t = Tree(info)
     est = Estimator(info["context"])
     print(f"{info['context']['main_skill']} {info['context']['ascendancy']}; context {context_tags(info['context'])}")
+    import tree_search
+    useless = tree_search.out_of_reach(t.nodes, set(t.g) - t.main, pob.view())
+    good = [x for x in ranked(est, t, t.main, reach, ehp_w) if x[1] not in useless]
     print(f"{'score/pt':>8} {'pts':>3} {'dps%':>6} {'ehp%':>6} {'conf':>5} source       node")
-    for s, target, path_, d, e, conf, src in ranked(est, t, t.main, reach, ehp_w)[:top]:
+    for s, target, path_, d, e, conf, src in good[:top]:
         print(f"{s:8.2f} {len(path_):3d} {d:6.1f} {e:6.1f} {conf:5.1f} {src:12} {tp.describe(t.nodes, target)}")
+    for why in dict.fromkeys(useless.values()):
+        if names := sorted({t.name(i) for i in t.candidates(t.main, reach) if useless.get(i) == why}):
+            print(f"left out, as {why}: {', '.join(names)}")
 
 
 def cmd_check_rank(pob: Pob, path: Path, reach: int, top: int, ehp_w: float, loadout: str | None = None) -> dict:
@@ -800,6 +811,26 @@ def cmd_supports(path: Path, a: argparse.Namespace) -> None:
     print("PoB sees damage on one enemy. Judge each by the job the old support does (clear, reach, triggers, life), and run tools/build_check.py on the result.")
 
 
+def _no_trees(want: aims.Aims) -> aims.Aims:
+    return aims.Aims([w for w in want.said["keep"] if not w.lower().startswith("tree")], want.said["ban"], want.said["goal"], want.said["hold"])
+
+
+def stage_settings(a: argparse.Namespace, order: list[str]) -> dict[str, argparse.Namespace]:
+    """The settings of each stage: the shared ones, with what --at gives that stage on top."""
+    ap = argparse.ArgumentParser(prog="--at", add_help=False)
+    search_options(ap)
+    ap.add_argument("--minutes", type=float)
+    ap.add_argument("--points", type=int, dest="own_points")
+    out = {n: argparse.Namespace(**{**vars(a), "own_points": None}) for n in order}
+    for name, options in a.at or []:
+        if name not in out:
+            sys.exit(f"--at {name!r} has to name one of the stages: {', '.join(order)}")
+        ap.parse_args(shlex.split(options), out[name])
+        if wrong := [t for t in aims.of(out[name]).trees() if t and t not in aims.of(a).trees()]:
+            sys.exit(f"--at {name!r}: --keep tree holds this stage's own passives; \"tree: {wrong[0]}\" goes before --at, for all stages")
+    return out
+
+
 def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
     """The best tree of every stage, where each stage only adds to the one before.
 
@@ -828,6 +859,8 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
     settled = -1                              # the last stage that stays as it is, with those before it
     for t in want.trees():
         if t not in order:
+            if not t:
+                sys.exit('--keep tree alone would hold every stage as it is: say which one with --at "<stage>" "--keep tree --points N"')
             sys.exit(f"--keep \"tree: {t}\" has to name one of the stages ({', '.join(order)}): it and those before it stay as they are")
         settled = max(settled, order.index(t))
     held, fixed = trees_of(path, order[:settled + 1]), ts.picks_in(path, order[:settled + 1])
@@ -836,7 +869,11 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
     pivot = order.index(a.best_at) if a.best_at else len(order) - 1
     if pivot <= settled:
         sys.exit(f"--best-at {a.best_at!r} is a stage that has to stay as it is")
-    want = aims.Aims([w for w in want.said["keep"] if not w.lower().startswith("tree")], want.said["ban"], want.said["goal"], want.said["hold"])
+    own = stage_settings(a, order)
+    aim = {n: _no_trees(aims.of(o)) for n, o in own.items()}
+    points = [own[n].own_points or points[k] for k, n in enumerate(order)]
+    bought = [n for n in order if "" in aims.of(own[n]).trees()]
+    fixed = {**ts.picks_in(path, bought), **fixed}   # an attribute passive already bought keeps its attribute
     try:
         back, anew = levelling_tree.given_back([level_in(n) for n in order], levelling_tree.planned(a.respec or []), tp.load_tree())
     except levelling_tree.BadRespec as e:
@@ -850,14 +887,17 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
         n = order.index(name)
         later = order[n + 1] if n < pivot else None
         before = trees[order[n - 1]] if n > pivot else frozenset()
-        source, on = with_conditions(source, name, None, a.on, tempfile.mkdtemp(dir=work.name))
+        want, mine = aim[name], own[name]
+        since = max([k for k in range(1, n + 1) if order[k] in fresh], default=0)   # a respec into any tree ends what was held before it
+        got_now = trees_of(path, [x for x in order[since:n + 1] if x in bought])
+        source, on = with_conditions(source, name, None, mine.on, tempfile.mkdtemp(dir=work.name))
         with ts.Workers(source, name) as w:
             est = Estimator(w.info["context"])
             soon = back.get(n + 1, set()) if n + 1 < len(order) else set()        # given back when the next stage begins
             gone = set().union(*(ids for at, ids in back.items() if at <= n))    # given back by now
             inside = (trees[later] | soon) - gone if later and later not in fresh else None
-            how = {"points": points[n], "inside": inside, "from_nothing": bool(inside is not None or before or a.from_nothing), "strict_skills": False, **knobs(a)}
-            how |= {"must": (before | held | soon & trees_of(path, [name])) - gone, "given": fixed, "ban": [str(i) for i in sorted(gone)]}
+            how = {"points": points[n], "inside": inside, "from_nothing": bool(inside is not None or before or a.from_nothing), "strict_skills": False, **knobs(mine)}
+            how |= {"must": (before | held | got_now | soon & trees_of(path, [name])) - gone, "given": fixed, "ban": [str(i) for i in sorted(gone)]}
             try:
                 search = ts.Search(w, est, aims=want, **how)
             except NoSkill as e:
@@ -865,7 +905,7 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
                 print(f"{name}: {e}, so this stage aims at Full DPS and holds none of your lines")
                 search = ts.Search(w, est, aims=plain, **how)
             try:
-                got = search.run(a.minutes * 60)
+                got = search.run(mine.minutes * 60)
             except PobError as e:
                 sys.exit(f"{name}: {e}" + (". Name every passive the respec gives back, also those that join a keystone to the rest" if soon else ""))
             written = Path(work.name) / f"{len(rows)}.xml"  # each stage goes on top of the one before
@@ -970,6 +1010,7 @@ def main() -> int:
     p.add_argument("--best-at", metavar="LOADOUT", help="this stage gets the best tree, the ones before it a part of that and the ones after it more: "
                    "one in the middle of a campaign often serves all stages better than the last")
     p.add_argument("--points", metavar="N,N,...", help="passive points of every stage, first to last (default: as many as each spends now)")
+    p.add_argument("--at", nargs=2, action="append", metavar=("LOADOUT", "OPTIONS"), help="options of one stage on top of the shared ones, in quotes: a goal, --hold, --on, --points N, --keep tree ...; may repeat")
     p.add_argument("--from-nothing", action="store_true", help="build the last stage's tree anew too; without it that one starts from its own")
     p.add_argument("--write", metavar="COPY.xml")
     for name in ("optimise", "stages"):

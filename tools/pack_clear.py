@@ -10,7 +10,8 @@ You walk from pack to pack at the build's speed and use one skill. Its hits, cri
 boss and without the debuffs typed into the settings. Poison goes on killing after you leave; Necrotic Poison is never spread.
 "busy" is until nothing on the screen needs another use, "dead" until the last one dies. The packs, their monsters and the screen are the same for every
 build and mostly our own estimates (rows pack_* in schema/fights.sql): trust the comparison more than the seconds.
-Not in it: Plague Bearer, other skills beside the one, freezing, mana, monsters that move or resist, curses put on by hand, and ailments other than poison.
+Plague Bearer is counted when the build has it: let go as soon as it is full and somebody stands in its reach.
+Not in it: other skills beside the one, freezing, mana, monsters that move or resist, curses put on by hand, and ailments other than poison.
 """
 from __future__ import annotations
 
@@ -23,9 +24,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import fight_rows  # noqa: E402
-from pack_play import Burst, Skill, clears  # noqa: E402
+from pack_play import Burst, Skill, Store, clears  # noqa: E402
 
 SERPENT = re.compile(r"([\d.]+)% chance to create an additional serpent to attack a different target at least ([\d.]+) metres")
+STORES = re.compile(r"Stores ([\d.]+)% of damage per second of Poisons, up to ([\d,]+)")
+STORE = "PlagueBearerNovaPlayer"
 DEBUFFS = re.compile(r"^(conditionEnemy|multiplier.*(Enemy|Wither)|.*OnEnemy)", re.I)
 
 
@@ -47,6 +50,18 @@ def bursts_of(lines: list[str], more=(), less=()) -> list[dict]:
     has = lambda r: re.search(re.escape(r["line"]).replace(r"\#", r"[\d.]+").replace("#", r"[\d.]+").replace(r"\ ", r"\s+"), text, re.I)  # noqa: E731
     out = [r for r in rows if has(r) or r["name"].lower() in {n.lower() for n in more}]
     return [dict(r) for r in out if r["name"].lower() not in {n.lower() for n in less}]
+
+
+def store_of(pob, k: float) -> Store | None:
+    """Plague Bearer as this build has it, against an enemy that takes k times what PoB shows."""
+    import charge_budget
+    r = next((r for r in pob.parts(every=True) if r["id"] == STORE and r["picked"]), None)
+    line = next((m for x in charge_budget.lines_of(pob)[0] if r and x.get("skill") == r["name"] and (m := STORES.search(x["line"]))), None)
+    if not line:
+        return None
+    most, poison = float(line[2].replace(",", "")), r["ailments"].get("poison") or {}
+    radius = next((c["detail"].get("radius", 0.0) for c in pob.costs() if c["name"] == r["name"] and c["detail"].get("radius")), 0.0)
+    return Store(r["name"], float(line[1]) / 100, most, min(most, r["plain"] * k), radius, r["cast"] or 1.0, poison.get("plain", 0.0) * k, poison.get("seconds", 0.0))
 
 
 def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = None) -> dict:
@@ -79,7 +94,13 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
               poison_chance=poison.get("on_hit", 0) / 100, poison_crit_chance=poison.get("on_crit", 0) / 100, poison_s=poison.get("seconds", 0), poison_most=int(poison.get("most") or 0),
               necrotic="Poison inflicted is Necrotic" in mine, first=known.get("first") or 0, extra=float(extra[1]) / 100 if extra else 0.0, extra_gap=float(extra[2]) if extra else 2.0,
               grows=known.get("grows") or 0.0, grows_most=known.get("grows_most") or 0.0)
-    found = bursts_of(lines, more, less)
+    store = store_of(pob, k)
+    if store and store.name.lower() in {n.lower() for n in less}:
+        store = None
+    named = lambda names: [n for n in names if n.lower() != "plague bearer"]  # noqa: E731
+    if not store and len(named(more)) < len(more):
+        raise ValueError("Plague Bearer is counted only when the build has it: its store depends on the gem's level. Put it in with try_out.py or in a copy")
+    found = bursts_of(lines, named(more), named(less))
     for b in found:
         if m := re.search(rf"{re.escape(b['line'])}\s*(\d+) enemies within ([\d.]+) metres", "\n".join(lines)):
             b["most"], b["radius_m"] = int(m[1]), float(m[2])    # at the gem's own level
@@ -88,8 +109,10 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     s.splash = splash["radius_m"] if splash else 0.0
     bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0) for b in found if b is not splash]
     speed = 3.7 * info["base"]["move"]
-    got = clears(s, bursts, n=n or int(fight_rows.setting("pack_screens")), seed=int(fight_rows.setting("seed")), speed=speed, **{a: b for a, b in field.items() if a != "area_level"})
+    got = clears(s, bursts, n=n or int(fight_rows.setting("pack_screens")), seed=int(fight_rows.setting("seed")), speed=speed, store=store, **{a: b for a, b in field.items() if a != "area_level"})
     assumed = [f"{b['name']}: {b['why']} [{b['source']}]" + ("; its radius is our estimate" if b["radius_basis"] == "estimate" else "") for b in found]
+    if store:
+        assumed.append(f"{store.name}: PoB's store of {store.most:,.0f}, filled by {store.share:.0%} of the poison damage a second, what is left goes on to the next screen, let go once full over {store.radius:g} m around you [skills/plague-bearer]")
     if known:
         assumed.append(f"{name}: {known['why']} [{known['source']}]")
     if not radius and not splash:
@@ -98,12 +121,12 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     if others:
         assumed.append(f"{', '.join(others)} isn't in it, so this is too slow if that does the killing")
     return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": radius, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.seconds, **got,
-            "bursts": [b["name"] for b in found], "assumed": assumed}
+            "bursts": [b["name"] for b in found] + ([store.name] if store else []), "assumed": assumed}
 
 
 def report(r: dict) -> str:
     out = [f"{r['skill']} on a screen of packs, area level {r['area_level']}, {r['life']:,} life for a normal monster:",
-           f"  {r['packs_ps']:.2f} packs a second: busy {r['busy']:.1f} s with {r['uses']:.0f} uses, all dead after {r['seconds']:.1f} s" + (f", {r['left']:.1f} still alive" if r["left"] else ""),
+           f"  {r['packs_ps']:.2f} packs a second: busy {r['busy']:.1f} s with {r['uses']:.0f} uses, all dead after {r['seconds']:.1f} s" + (f", {r['let_go']:.1f} of the uses let go of Plague Bearer" if r["let_go"] else "") + (f", {r['left']:.1f} still alive" if r["left"] else ""),
            f"  {r['first']:.0%} of the screen is dead or dying after the first real hit, {(r['packs'] * r['size'] - r['left']) / max(r['uses'], 1):.1f} monsters die for each use; one use covers {r['radius_m']:g} m around the target, from {r['reach_m']:g} m away",
            "  killed by: " + ", ".join(f"{k} {v:.0%}" for k, v in r["by"].items()) + (" (its poison is Necrotic and never spreads)" if r["necrotic"] else ""),
            f"  spreads and explosions counted: {', '.join(r['bursts']) or 'none'}", "Assumed:"]

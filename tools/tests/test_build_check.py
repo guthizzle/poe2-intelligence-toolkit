@@ -315,6 +315,13 @@ class Hands(unittest.TestCase):
         self.assertEqual(self.held("Two Hand Sword", "Two Hand Sword"), [("A with B", None)])
         self.assertEqual(self.held("Two Hand Sword", "Shield", [self.GIANT], " Swap"), [("A with B", self.GIANT)])
 
+    def test_gloves_with_the_keystone_on_them_do_it_too(self):
+        items = [{"slot": "Weapon 1", "name": "A", "type": "Two Hand Mace"}, {"slot": "Weapon 2", "name": "B", "type": "Two Hand Mace"},
+                 {"slot": "Gloves", "name": "Treefingers", "type": "Gloves", "lines": ["+18 to Strength", "Giant's Blood"]}]
+        self.assertEqual(bc.hands({"items": items, "nodes": []})[0][1]["name"], "Giant's Blood")
+        staff = [{**items[0], "type": "Staff"}, {**items[1], "type": "Focus"}, items[2]]
+        self.assertEqual(bc.hands({"items": staff, "nodes": []}), [("A with B", None)])
+
     def test_a_staff_with_a_focus_needs_its_own_passive(self):
         self.assertEqual(self.held("Staff", "Focus", [self.GIANT]), [("A with B", None)])
 
