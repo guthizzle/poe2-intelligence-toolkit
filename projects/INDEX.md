@@ -14,6 +14,6 @@ Each sub-project owns its folder layout. Start from [_template/](_template/READM
 | P-atlas-trees | [atlas-trees/](atlas-trees/README.md) | active | The atlas trees as the game draws them, as a view of the owner's app: for each farm the order to take points in, what to pick, tablets and maps. |
 | P-gear-page | [gear-page/](gear-page/README.md) | active | The gear the owner already has, as a view of their app: each item with its rolls, by slot, free in every build. |
 | P-campaign-stash | [campaign-stash/](campaign-stash/README.md) | active | The stash tab and inventory for a levelling run as the game draws them, as a view of the owner's app: what to take out in each act, what goes on at each level, what is still to get. |
-| P-money-report | [money-report/](money-report/README.md) | active | One page of the owner's app: how far a mirror is, sales per day, what sells fast, whether the time of day matters, and the crafting alt's route from nothing to a mirror. |
+| P-money-report | [money-report/](money-report/README.md) | active | One page of the owner's app: how far a mirror is, sales per day, what sells fast and whether the time of day matters. |
 | P-database-viewer | [database-viewer/](database-viewer/README.md) | active | Every table of the game and records databases as a view of the owner's app: search, filter, sort, and follow a row to the rows linked to it. |
 | P-app | [app/](app/README.md) | active | One app with a menu for every page of the project: start page, crafts, builds, guides, tools and an archive, with search and pins. |

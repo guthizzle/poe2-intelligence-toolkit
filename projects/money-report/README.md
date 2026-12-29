@@ -11,7 +11,7 @@ One page in the owner's app that says how far they are from a Mirror of Kalandra
 | File | What it is |
 |---|---|
 | `app/money.js`, `app/money.css` | The view, `Views.money`, for the owner's [app](../app/README.md). Address: `#money` |
-| `app/route.js` | 0 to mirror, `window.Route`, drawn by the same view at `#money--route`: the stage the crafting alt is at, what to make now, and a line per craft that links to its page in Crafts |
+| `app/route.js` | 0 to mirror, `window.Route`, drawn by the same view at `#money--route`, for a run on the crafting alt; no page links to it: the stage the crafting alt is at, what to make now, and a line per craft that links to its page in Crafts |
 | `tests/` | `test_money_page.py` runs `test_money.js`: the view in the app in Chromium with made-up sales (browser group of `tools/tests/run.py`) |
 | [refs.md](refs.md) | Library pages used |
 

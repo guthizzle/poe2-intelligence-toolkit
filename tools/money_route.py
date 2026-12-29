@@ -289,7 +289,7 @@ def main() -> int:
     s.add_argument("--rise", type=float, help="divines the mirror gains a day, measured over the last week when left out")
     s.add_argument("--runs", type=int, default=300)
     s.add_argument("--mirror", type=float, help="its price in divines, read from the exchange when left out")
-    s.add_argument("--account", default="crafting-alt")
+    s.add_argument("--account", default="main")
     s.set_defaults(run=cmd_plan)
     sub.add_parser("show").set_defaults(run=cmd_show)
     sub.add_parser("page").set_defaults(run=cmd_page)
