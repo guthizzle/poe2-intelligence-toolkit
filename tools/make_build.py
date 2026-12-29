@@ -37,6 +37,9 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
   items      {"Helmet": {"base": "Soaring Mask", "mods": ["+150 to maximum Life"], "runes": ["..."]},
               "Belt": {"unique": "Headhunter"}, "Ring 1": "<the item's whole text>"}
              Uniques get their current modifiers in the middle of their range; "roll": 1 for the best, 0 for the worst.
+             An item with jewel sockets of its own (Tabula Rasa, a Bejewelled weapon such as Oro's Sacrifice) takes "jewels": [<item>, ...] and no runes.
+             "catalyst": "Flesh" and "catalyst_quality": 20 on a ring, amulet or belt with "mods": write the numbers as they are without that quality.
+             A modifier that grants a skill without naming its level ("Grants Skill: Sigil of Power") gets the highest the character can use.
              A typed item takes its runes' lines from its "Rune:" names. A rare without its own "level" gets the highest item level that
              the loadout's level can wear, so the planner file shows it in its stage.
   active_weapon_set   2: the weapon set in hand, the one PoB shows (1 when left out)
@@ -267,6 +270,7 @@ def known_parts(plan: dict) -> None:
 
 def full(plan: dict, warnings: list[str] | None = None) -> dict:
     """The plan with every loadout spelled out: what one takes over from the loadout it is "like" filled in. Skill groups without gems go."""
+    plan = with_item_jewels(plan)
     empty = [x.get("name", "") for x in plan.get("loadouts") or [] if any(not g.get("gems") for g in x.get("skills", []))]
     if empty:
         plan = {**plan, "loadouts": [{**x, "skills": [g for g in x.get("skills", []) if g.get("gems")]} for x in plan["loadouts"]]}
@@ -314,6 +318,8 @@ def full(plan: dict, warnings: list[str] | None = None) -> dict:
             x["skills"] = groups
             x["active"] = x.get("active", base.get("active", []))
             x["active_weapon_set"] = x.get("active_weapon_set", base.get("active_weapon_set", 1))
+            changed = {slot for slot, item in x.get("items", {}).items() if item != base.get("items", {}).get(slot)}   # its jewels went with the item that was there
+            base = {**base, "items": {k: v for k, v in base.get("items", {}).items() if not ((m := affix_check.JEWEL_SLOT.fullmatch(k)) and m[1] in changed)}}
             for part in ("items", "jewels", "config", "custom"):
                 x[part] = {k: v for k, v in {**base.get(part, {}), **x.get(part, {})}.items() if v is not None}
             x["jewels"] = {k: v for k, v in x["jewels"].items() if int(k) not in gone}
@@ -405,15 +411,66 @@ def wearable_level(pob: Pob, where: str, item: dict, level: int, warnings: list[
     return most
 
 
+def with_levels(raw: str, where: str, warnings: list[str]) -> str:
+    """The item with level 20 on each modifier that grants a skill and names no level: PoB takes such a line as level 1, the game goes by the
+    character, and PoB lowers a level the character can't use yet."""
+    def named(m: re.Match) -> str:
+        warnings.append(f"{where}: \"Grants Skill: {m[2]}\" names no level and PoB would count level 1, so it stands at 20, lowered to what the character can use")
+        return f"{m[1]}Grants Skill: Level 20 {m[2]}"
+    return re.sub(rf"^((?:\{{[^}}\n]*\}})*)Grants Skill: ({'|'.join(map(re.escape, unlevelled()))})[ \t]*$", named, raw, flags=re.M)
+
+
+@lru_cache(None)
+def unlevelled() -> tuple[str, ...]:
+    """The skills that a modifier grants without naming a level (the Conquerors' on amulets, belts, body armours and boots)."""
+    rows = affix_check.db.rows(obtainable.ROOT / "data/item-mods/mods.jsonl")
+    return tuple(sorted({m[1] for r in rows if r["generation_type"] in ("prefix", "suffix") for m in re.finditer(r"^Grants Skill: (?!Level )(.+)$", r["text"], re.M)}))
+
+
+def with_jewel_sockets(raw: str) -> str:
+    """The item with PoB's line for the jewel sockets it has: without it PoB leaves the jewels in them out."""
+    have = affix_check.jewel_sockets(raw)
+    if not have or re.search(r"^\s*Sockets: ", raw, re.M):
+        return raw
+    lines = raw.splitlines()
+    at = next((i for i, x in enumerate(lines) if x.strip().startswith(("LevelReq:", "Implicits:"))), None)
+    return raw if at is None else "\n".join([*lines[:at], "Sockets: " + " ".join("J" * have), *lines[at:]])
+
+
+def with_item_jewels(plan: dict) -> dict:
+    """The plan with the "jewels" of each item in slots of their own, as PoB has them: "Body Armour Jewel Socket 1"."""
+    if not any(isinstance(i, dict) and "jewels" in i for x in plan.get("loadouts") or [] for i in x.get("items", {}).values()):
+        return plan
+    out = []
+    for x in plan["loadouts"]:
+        items = {}
+        for slot, item in x.get("items", {}).items():
+            if isinstance(item, dict) and "jewels" in item:
+                items |= {f"{slot} Jewel Socket {n}": jewel for n, jewel in enumerate(item["jewels"], 1) if jewel}
+                item = {k: v for k, v in item.items() if k != "jewels"}
+            items[slot] = item
+        out.append({**x, "items": items})
+    return {**plan, "loadouts": out}
+
+
 def item_raw(pob: Pob, where: str, item, warnings: list[str], level: int | None = None) -> str:
     """The item as PoB's text. level: the loadout's, for a rare that names no item level of its own."""
+    if isinstance(item, dict) and (kind := item.get("catalyst")):
+        if kind not in affix_check.CATALYST_TAGS or not item.get("base"):
+            raise BadPlan(f"{where}: \"catalyst\" goes with \"base\" and \"mods\", and is one of {', '.join(affix_check.CATALYST_TAGS)}")
+        plain = item_raw(pob, where, {k: v for k, v in item.items() if not k.startswith("catalyst")}, warnings, level)
+        top, _, rest = plain.partition("\nItem Level:")
+        raw = affix_check.add_modifier_tags(f"{top}\nCatalyst: {kind}\nCatalystQuality: {item.get('catalyst_quality', 20)}\nItem Level:{rest}")
+        if not any(affix_check.CATALYST_TAGS[kind] & set(tags.split(",")) for tags in re.findall(r"\{tags:([^}]*)\}", raw)):
+            warnings.append(f"{where}: no modifier on it is of the kind a {kind} catalyst raises, so its quality does nothing")
+        return pob.read_item(raw)["raw"].strip()
     if isinstance(item, str):
         if typed := rune_lines(item):
             used = rune_lines(pob.read_item(item.strip())["raw"])
             if other := [line for line in typed if line not in used]:
                 warnings.append(f"{where}: PoB takes a rune's lines from its \"Rune:\" name, so {'; '.join(other)} counts as {'; '.join(used) or 'nothing'}. "
                                 "Change the name to change the rune")
-        return item.strip()
+        return with_jewel_sockets(with_levels(item.strip(), where, warnings))
     if level and item.get("base") and not item.get("level") and item.get("rarity", "RARE") == "RARE":
         try:
             item = {**item, "level": wearable_level(pob, where, item, level, warnings)}
@@ -423,8 +480,8 @@ def item_raw(pob: Pob, where: str, item, warnings: list[str], level: int | None 
         got = pob.item_text(**item)
     except PobError as e:
         raise BadPlan(f"{where}: {e}") from None
-    warnings += [f"{where}: PoB doesn't use the line {line!r}" for line in got["unread"]]
-    return got["raw"].strip()
+    warnings += [f"{where}: PoB doesn't use the line {line!r}" for line in got["unread"] if line != "Bejewelled"]
+    return with_jewel_sockets(with_levels(got["raw"].strip(), where, warnings))
 
 
 def granted_group(title: str, g: dict, grants: dict[str, list[dict]]) -> dict:
@@ -541,6 +598,8 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
                 if first.get("stat_set"):
                     for tag in ("StatSetIndex", "StatSetCalcsIndex"):
                         ET.SubElement(node, tag, grantedEffect=g["id"] if g.get("id") and part == "1" else skill_id(gem["name"], int(part)), index=str(first["stat_set"]))
+        numbers = {number: raw for raw, number in known.items()}
+        warnings += [f"{title}, {slot}: {why}" for slot, why in affix_check.jewels_worn(worn, numbers)]
         item_set = ET.SubElement(items, "ItemSet", id=str(n), title=title, weaponSet=str(x.get("active_weapon_set", 1)))
         for slot, number in worn.items():
             ET.SubElement(item_set, "Slot", name=slot, itemId=number, **({"active": "true"} if slot in x.get("active", []) else {}))

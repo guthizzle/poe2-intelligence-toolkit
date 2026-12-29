@@ -54,6 +54,26 @@ class RealItems(unittest.TestCase):
             "20% to Maximum Quality", "+(20-30)% to Fire Resistance")
         self.assertTrue(any("4 prefixes" in r for r in fails(ring)), fails(ring))
 
+    def test_jewel_sockets_of_an_item_and_what_is_in_them(self):
+        tabula, sword = "Rarity: UNIQUE\nTabula Rasa\nGarment\nImplicits: 0", "Rarity: RARE\nEdge\nOrnate Longsword\nImplicits: 1\n{enchant}Bejewelled"
+        self.assertEqual([affix_check.jewel_sockets(t) for t in (tabula, sword, ITEMS["Storm Barrier"])], [6, 1, 0])
+        texts = {"1": tabula, "2": sword, "3": ITEMS["Storm Barrier"], "9": "a jewel"}
+        said = dict(affix_check.jewels_worn({"Body Armour": "1", "Body Armour Jewel Socket 1": "9", "Weapon 1": "2", "Weapon 1 Jewel Socket 1": "0", "Weapon 2": "3", "Weapon 2 Jewel Socket 1": "9"}, texts))
+        self.assertIn("5 of its 6 jewel sockets hold no jewel", said["Body Armour"])
+        self.assertIn("its jewel socket holds no jewel", said["Weapon 1"])
+        self.assertIn("no jewel sockets, so the jewel", said["Weapon 2"])
+
+    def test_a_catalyst_that_no_line_counts_is_pointed_out_and_its_tags_can_be_added(self):
+        ring = "Rarity: RARE\nLoop\nAmethyst Ring\nCatalyst: Flesh\nCatalystQuality: 20\nItem Level: 80\nImplicits: 1\n+10% to Chaos Resistance\n+60 to maximum Life\n+30 to Strength"
+        warned = [why for level, why in affix_check.check_item(ring) if level == "WARN"]
+        self.assertEqual(len(warned), 1)
+        self.assertIn("+60 to maximum Life", warned[0])
+        tagged = affix_check.add_modifier_tags(ring)
+        self.assertIn("{tags:resource,life}+60 to maximum Life", tagged)
+        self.assertNotIn("}+10% to Chaos", tagged)
+        self.assertEqual([lv for lv, _ in affix_check.check_item(tagged) if lv == "WARN"], [])
+        self.assertEqual([lv for lv, _ in affix_check.check_item(ring.replace("Flesh", "Necrotic")) if lv == "WARN"], [])
+
     def test_an_upgraded_corruption_costs_a_modifier(self):
         amulet = ["+50 to Spirit", "19% increased Rarity of Items found", "8% increased maximum Life", "+3 to Level of all Melee Skills",
                   "40% increased Critical Hit Chance", "39% increased Critical Damage Bonus"]

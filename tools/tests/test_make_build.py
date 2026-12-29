@@ -86,6 +86,29 @@ class Making(unittest.TestCase):
         again, _ = mb.make(mb.plan_of(first), second)
         self.assertEqual(again, rows)
 
+    def test_an_item_s_own_jewels_a_granted_skill_and_a_catalyst(self):
+        ruby = {"base": "Ruby", "mods": ["10% increased Fire Damage"]}
+        plan = {"class": "Druid", "ascendancy": "Shaman", "loadouts": [
+            {"name": "Maps (lvl 90)", "passives": [], "skills": [{"gems": ["Volcanic Fissure"], "level": 15}],
+             "items": {"Weapon 1": {"unique": "Oro's Sacrifice", "jewels": [ruby]}, "Body Armour": {"unique": "Tabula Rasa", "jewels": [ruby, None, ruby]},
+                       "Amulet": {"base": "Gold Amulet", "mods": ["Grants Skill: Sigil of Power", "+100 to maximum Life"], "catalyst": "Flesh"}}},
+            {"name": "Late (lvl 95)", "like": "Maps (lvl 90)", "items": {"Body Armour": {"base": "Vile Robe"}, "Amulet": {"base": "Gold Amulet", "mods": ["+100 to maximum Life"]}}}]}
+        file = self.dir / "jewels.xml"
+        _, notes = mb.make(plan, file)
+        with Pob() as pob:
+            pob.load(file)
+            pob.loadout("Maps (lvl 90)")
+            slots = {i["slot"] for i in pob.view()["items"] if "Jewel" in i["slot"]}
+            groups = {g["gems"][0]["name"]: g["gems"][0]["level"] for g in pob.view()["groups"] if g["gems"]}
+            amulet = pob.describe()["items"]["Amulet"]
+        self.assertEqual(slots, {"Weapon 1 Jewel Socket 1", "Body Armour Jewel Socket 1", "Body Armour Jewel Socket 3"})
+        self.assertGreater(groups["Sigil of Power"], 1)
+        self.assertIn("{tags:resource,life}+100 to maximum Life", amulet)
+        said = "\n".join(notes)
+        self.assertIn("names no level", said)
+        self.assertIn("Body Armour: 4 of its 6 jewel sockets hold no jewel", said)
+        self.assertEqual({i.split(" Jewel")[0] for i in mb.full(plan)["loadouts"][1]["items"] if "Jewel" in i}, {"Weapon 1"})
+
     def test_a_build_made_in_pob_comes_back_with_the_same_numbers(self):
         source = HERE / "made-up-build.xml"
         name = "Endgame (lvl 90)"

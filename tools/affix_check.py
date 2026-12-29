@@ -27,6 +27,8 @@ Rules (R-0350, crafting thread 2026-12-22, R-0575):
   - an implicit without a tag is one of the base's own, within its range; any other counts as a modifier; a corruption line on a unique is one its slot can get;
   - no two modifiers of one group, such as two movement speed modifiers on boots, and no
     roll that needs a higher item level than the item says it has.
+Two things are only warned of, because the item can exist: a jewel socket of an item (a Bejewelled weapon, Tabula Rasa) that holds nothing in a
+loadout, and catalyst quality that Path of Building counts for no line, because no line it works on has its {tags:...}.
 A line that a normal prefix or suffix can give counts as normal. A hybrid split over
 two or three lines counts once, also when PoB lists its lines apart (it sorts a game export by stat).
 The base's own implicit "+20% to Maximum Quality" (Breach Ring) allows catalyst quality to 40%
@@ -197,6 +199,107 @@ def unique_facts():
     return out
 
 
+@lru_cache(None)
+def unique_jewel_sockets():
+    """{unique: the jewel sockets its own text gives it}."""
+    out = {}
+    for u in db.rows(ob.ROOT / "data/uniques/uniques.jsonl"):
+        for x in [*u["implicit"], *u["explicit"], *u["hidden_lines"]]:
+            if m := re.match(r"Has (\d) Jewel Sockets?\b", str(x)):
+                out[u["name"].lower()] = int(m[1])
+    return out
+
+
+def jewel_sockets(raw):
+    """How many jewels go into this item itself: 1 in a Bejewelled weapon, 6 in Tabula Rasa, else what its text says. Their slots in a build
+    are "<the item's slot> Jewel Socket 1" and on."""
+    lines = [x.strip() for x in raw.strip().splitlines() if x.strip()]
+    said = max((x[9:].count("J") for x in lines if x.startswith("Sockets: ")), default=0)
+    bejewelled = any(re.sub(r"\{[^}]*\}", "", x) == "Bejewelled" for x in lines)
+    return max(said, unique_jewel_sockets().get(lines[1].lower(), 0) if len(lines) > 1 else 0, int(bejewelled))
+
+
+JEWEL_SLOT = re.compile(r"(.+) Jewel Socket (\d+)")
+
+
+def jewels_worn(slots, texts):
+    """[(item's slot, reason)] for jewel sockets of worn items that hold nothing, and jewels where the item has no such socket.
+    slots: {slot: item's id} of one loadout; texts: {id: text}."""
+    out, held = [], defaultdict(set)
+    for slot, ident in slots.items():
+        if (m := JEWEL_SLOT.fullmatch(slot)) and ident in texts:
+            held[m[1]].add(int(m[2]))
+    for slot, ident in slots.items():
+        if JEWEL_SLOT.fullmatch(slot) or ident not in texts:
+            continue
+        have = jewel_sockets(texts[ident])
+        empty, extra = [n for n in range(1, have + 1) if n not in held[slot]], sorted(n for n in held[slot] if n > have)
+        if empty:
+            out.append((slot, ("its jewel socket holds" if have == 1 else f"{len(empty)} of its {have} jewel sockets hold") + f" no jewel: \"{slot} Jewel Socket {empty[0]}\""))
+        if extra:
+            out.append((slot, f"it has {have or 'no'} jewel socket{'s' * (have != 1)}, so the jewel in its socket {extra[0]} counts for nothing"))
+    return out
+
+
+# --- catalysts: PoB raises a line's numbers only when the line has one of the catalyst's tags (Item.lua, catalystTags)
+CATALYST_TAGS = {"Flesh": {"life"}, "Neural": {"mana"}, "Carapace": {"defences", "armour", "evasion", "energy_shield"}, "Uul-Netol's": {"physical"}, "Xoph's": {"fire"},
+                 "Tul's": {"cold"}, "Esh's": {"lightning"}, "Chayula's": {"chaos"}, "Reaver": {"attack"}, "Sibilant": {"caster"}, "Skittering": {"speed"},
+                 "Adaptive": {"attribute"}, "Necrotic": {"minion"}}
+
+
+@lru_cache(None)
+def tags_of_mods():
+    return {m["id"]: tuple(m["mod_tags"]) for m in db.rows(ob.ROOT / "data/item-mods/mods.jsonl")}
+
+
+def modifier_tags(raw):
+    """[(line of the item, its number among the lines, the tags its modifier has)] for each modifier line that PoB's text gives no {tags:...}."""
+    lines = raw.strip().splitlines()
+    plain = [x.strip() for x in lines if x.strip()]
+    base = base_name(plain) if len(plain) > 1 else None
+    pools = [p for p in ob.bases().get(base, []) if p]
+    top = next((i for i, x in enumerate(lines) if x.strip().startswith("Implicits:")), None)
+    if not pools or top is None:
+        return []
+    first, out = top + 1 + int(lines[top].split(":")[1]), []
+    for i, line in enumerate(lines[first:], first):
+        text = re.sub(r"\{[^}]*\}", "", line).strip()
+        if "{tags:" in line or not body_of([line.strip()]):
+            continue
+        found = [tags_of_mods().get(m, ()) for m in sorted(classify(text, pools, raw)[2])]
+        if found:
+            out.append((line.strip(), i, found[0]))
+    return out
+
+
+def catalyst_of(raw):
+    """(the catalyst on this item, its quality), or None."""
+    kind, much = (next((m[1].strip() for x in raw.splitlines() if (m := re.match(rf"\s*{word}: *(.+)", x))), None) for word in ("Catalyst", "CatalystQuality"))
+    return (kind, int(re.sub(r"\D", "", much or "20") or 0)) if kind in CATALYST_TAGS else None
+
+
+def add_modifier_tags(raw):
+    """The item with the {tags:...} of its modifiers on each line that lacks them, so that PoB counts its catalyst quality. Its numbers must then
+    be the ones without that quality."""
+    lines = raw.strip().splitlines()
+    for _, i, tags in modifier_tags(raw):
+        if tags:
+            lines[i] = "{tags:" + ",".join(tags) + "}" + lines[i].strip()
+    return "\n".join(lines)
+
+
+def catalyst_unused(raw):
+    """[(level, reason)] when PoB counts an item's catalyst quality for none of its lines although one is of its kind."""
+    if not (found := catalyst_of(raw)) or not found[1]:
+        return []
+    kind, quality = found
+    if any(CATALYST_TAGS[kind] & set(m[1].split(",")) for m in re.finditer(r"\{tags:([^}]*)\}", raw)):
+        return []
+    meant = [re.sub(r"\{[^}]*\}", "", line) for line, _, tags in modifier_tags(raw) if CATALYST_TAGS[kind] & set(tags)]
+    return [("WARN", f"Path of Building counts its {quality}% {kind} catalyst quality for no line, because none of its kind has {{tags:...}}: right only if the numbers have it "
+                     f"in them already ({'; '.join(meant)}). In a plan, write the item as \"base\" and \"mods\" with \"catalyst\": \"{kind}\"")] if meant else []
+
+
 def no_runes(lines):
     """Why this item takes no rune, or None."""
     kind, jewels, _ = unique_facts().get(lines[1].lower(), ("", False, False))
@@ -359,7 +462,7 @@ def check_item(raw):
         found += wrong
     if any(x.startswith("Unique ID:") for x in lines):   # it came out of the game: more likely that our data misses something
         found = [("UNCONFIRMED", why) for _, why in found]
-    return modifiers(lines, raw) + found + sockets(lines)
+    return modifiers(lines, raw) + found + sockets(lines) + catalyst_unused(raw)
 
 
 def modifiers(lines, raw):
@@ -454,6 +557,12 @@ def check_xml(path, only=None):
         for socket in spec.iter("Socket"):
             where[socket.get("itemId")].add(title)
     hits = defaultdict(set)
+    texts = {item.get("id"): item.text or "" for item in root.iter("Item")}
+    for item_set in root.iter("ItemSet"):
+        title = item_set.get("title") or "Default"
+        if not only or only in title:
+            for slot, reason in jewels_worn({s.get("name"): s.get("itemId") for s in item_set.iter("Slot")}, texts):
+                hits["WARN", texts[next(s.get("itemId") for s in item_set.iter("Slot") if s.get("name") == slot)].strip().splitlines()[1].strip(), reason].add(title)
     for item in root.iter("Item"):
         if item.get("id") not in where:
             continue

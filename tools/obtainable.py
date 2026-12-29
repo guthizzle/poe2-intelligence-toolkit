@@ -276,6 +276,8 @@ def pool(name):
                     for part in re.split(r"\n|\s/\s", text):
                         key, nums = shape(part)
                         out[key].append((section, family, nums, mod))
+    for key in [k for k in out if k.startswith("grants skill ") and "#" not in k]:   # with a level written in, as PoB needs it: 20 is the highest
+        out[key.replace("grants skill ", "grants skill level # ", 1)] = [(section, family, [(20.0, 20.0)], mod) for section, family, _, mod in out[key]]
     return out
 
 
