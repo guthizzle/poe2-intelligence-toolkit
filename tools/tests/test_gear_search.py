@@ -157,6 +157,12 @@ class Choices(unittest.TestCase):
         new = gs.with_legacies(MAGEBLOOD + "\nCorrupted", jade)
         self.assertEqual((gs.legacies(new), "ariant" in new, new.split("\n")[-1]), (jade, False, "Corrupted"))
 
+    def test_the_legacies_in_a_table_made_from_pob_alone(self):
+        row = {"name": "Mageblood", "some_copies": [], "explicit": ["All Mage's Legacies have 50% increased effect", "Legacy of Jade", "Legacy of Gold"]}
+        with mock.patch.object(gs.db, "rows", return_value=[row]):
+            self.assertEqual(gs.every_legacy.__wrapped__(), ("Legacy of Gold", "Legacy of Jade"))
+        self.assertEqual(len(gs.every_legacy()), 14)
+
     def test_what_a_slot_may_have(self):
         self.assertEqual(gs.slot_caps("boots=35, Ring 1 = 20"), {"Boots": 35, "Ring 1": 20})
         with self.assertRaises(gs.BadFormula):

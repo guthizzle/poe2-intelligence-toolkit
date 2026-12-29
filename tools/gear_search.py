@@ -192,7 +192,9 @@ def with_corruption(raw: str, line: str) -> str:
 
 @lru_cache(None)
 def every_legacy() -> tuple[str, ...]:
-    return tuple(next(u for u in db.rows(ROOT / "data/uniques/uniques.jsonl") if u["name"] == "Mageblood")["some_copies"])
+    """The Legacies there are. A table built from Path of Building alone has them among the item's own lines."""
+    u = next(u for u in db.rows(ROOT / "data/uniques/uniques.jsonl") if u["name"] == "Mageblood")
+    return tuple(sorted({x for x in [*u["some_copies"], *u["explicit"]] if LEGACY.fullmatch(x)}))
 
 
 def legacies(raw: str) -> tuple[str, ...]:
