@@ -15,12 +15,14 @@ of NeverSink's fixed lists, and produce a filter FilterBlade can load.
 | `tools/review_md.py` | Renders tiers.csv as a per-class review page with change marks. |
 | `tools/build_tiers.py` | Reads a filter, D-item-bases and a usage file; writes `tiers.csv`, `tiers.md` and a patched copy of the filter. Never edits the input. With no usage file it reproduces the input byte for byte. |
 
-## How the filter tiers bases (NeverSink 1.0.0.2026.345)
+## How the filter tiers bases
 
-- Gear: four shared lists of 39 / 72 / 112 / 113 bases (t1..t4). Each list is
+- The tool finds each list by its rule's tag (`$type->rr $tier->t1_top`, `$type->rr->jewellery $tier->t1`), never by its length, which
+  changes with every version and every edit. `--against <tiers.csv>` compares a filter with an earlier run.
+- Gear: four shared lists (t1..t4; 39 / 72 / 112 / 113 bases in 1.0.0.2026.345, 42 / 90 / 116 / 142 in 1.0.3.2026.358). Each list is
   repeated in `[[0800]]` unidentified mod tier, `[[1100]]` normal/magic crafting
   and `[[1500]]` rare gear rules, so the tool rewrites every copy.
-- Jewellery: 5 / 9 / 19 bases (j1..j3), same sections.
+- Jewellery: j1..j3 (5 / 9 / 19 bases, then 8 / 11 / 14), same sections.
 - `[[0700]]` economy crafting bases are separate lists (not touched).
 - Runeforged (Verisium) bases are in no list.
 

@@ -11,6 +11,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "projects/filter-base-tiers/tools"))
+import build_tiers  # noqa: E402
 import filter_rules as fr  # noqa: E402
 import loot_filter as lf  # noqa: E402
 
@@ -94,6 +96,31 @@ class Priced(unittest.TestCase):
 
     def test_a_rule_it_cannot_read_is_said_and_not_guessed(self):
         self.assertIsNone(lf.filter_verdicts(fr.parse("Show\n\tShiny True\n"), self.items([]))[0]["shown"])
+
+
+class BaseTiers(unittest.TestCase):
+    """projects/filter-base-tiers: which list is which tier comes from the rules' tags."""
+    LISTS = {"t1": "A", "t2": "B C", "t3": "D", "t4": "E F G", "j1": "R", "j2": "S", "j3": "T"}
+
+    def lines(self, **more) -> list[str]:
+        rule = lambda tag, names, n: f"#Show # %D3 $type->{tag} !look\n#\tBaseType == " + " ".join(f'"{x}"' for x in names.split()) + "\n\n"  # noqa: E731
+        said = {**self.LISTS, **more}
+        text = "".join(rule(f"rr $tier->{t}_top" if t[0] == "t" else f"rr->jewellery $tier->t{t[1]}", names, 0) for t, names in said.items())
+        return (text + rule("ut->rare $tier->gear2a", "A", 0) + rule("other $tier->t1", "Z", 0)).splitlines(keepends=True)
+
+    def test_lists_are_found_by_tag_whatever_their_length(self):
+        found = build_tiers.tier_lists(self.lines())
+        self.assertEqual({t: " ".join(names) for t, (names, _) in found.items()}, self.LISTS)
+        self.assertEqual(len(found["t1"][1]), 2)      # the same list in another section is rewritten with it
+
+    def test_a_filter_it_would_misread_is_refused(self):
+        with self.assertRaisesRegex(SystemExit, "rules for t4 hold different lists"):
+            build_tiers.tier_lists(self.lines() + ["Show # $type->rr $tier->t4_a1\n", "\tBaseType == \"E\"\n"])
+        with self.assertRaisesRegex(SystemExit, "holds the bases of t1"):
+            build_tiers.tier_lists([x.replace("$tier->t1_top", "$tier->best") for x in self.lines()])
+
+    def test_what_moved_since_a_saved_run(self):
+        self.assertEqual(build_tiers.differences({"A": "t1", "B": "t2"}, {"A": "t1", "B": "t3", "C": "t4", "D": ""}), [("B", "t3", "t2"), ("C", "t4", "")])
 
 
 class Jumps(unittest.TestCase):

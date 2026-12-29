@@ -6,6 +6,7 @@ Inputs
   --bases    data/item-bases/bases.jsonl (D-item-bases)
   --usage    optional usage.json from sample_usage.js: list of characters
              {"c": ascendancy, "w": weight, "i": [[slot, rarity, base, ilvl], ...]}
+  --against  optional tiers.csv of an earlier run: prints the bases the filter has in another tier than that run proposed
 Outputs (in --out)
   tiers.csv          one row per base: class, drop level, current tier, usage, proposed tier
   tiers.md           per-class summary of changes
@@ -30,8 +31,7 @@ kept, so the output equals the input.
 import argparse, collections, csv, json, re, sys
 from pathlib import Path
 
-GEAR = {39: "t1", 72: "t2", 112: "t3", 113: "t4"}   # NeverSink list sizes in 1.0.0.2026.345
-JEWEL = {5: "j1", 9: "j2", 19: "j3"}
+GEAR, JEWEL = ("t1", "t2", "t3", "t4"), ("j1", "j2", "j3")
 JEWEL_CLASSES = {"Rings", "Amulets", "Belts"}
 CUTS = [(0.40, "t1"), (0.70, "t2"), (0.90, "t3"), (0.995, "t4")]
 JCUTS = [(0.40, "j1"), (0.75, "j2"), (0.995, "j3")]
@@ -56,27 +56,39 @@ def read_filter(path):
     return lines
 
 
+def tier_of(tag):
+    """The base tier a rule's tag stands for: t1 to t4 for gear, j1 to j3 for jewellery, else None."""
+    if m := re.match(r"rr (t[1-4])(_|$)", tag):
+        return m[1]
+    m = re.match(r"rr->jewellery(?:eg)? t([1-3])$", tag)
+    return f"j{m[1]}" if m else None
+
+
 def tier_lists(lines):
-    """Find BaseType lines inside $type rules and group them by the list they hold."""
+    """{tier: (its bases, every line that holds the same list)}. The rules for rare gear say which list is which tier, whatever its length."""
     groups = collections.defaultdict(list)  # frozenset(bases) -> [line idx]
-    in_rule = False
+    tiers = collections.defaultdict(set)    # tier -> the lists its rules hold
+    tag = None
     for i, ln in enumerate(lines):
-        if re.match(r"^#?\s*(Show|Hide|Minimal)\b", ln) and "$type->" in ln:
-            in_rule = True
-            continue
-        if not ln.strip():
-            in_rule = False
-            continue
-        if in_rule and ln.lstrip("#\t ").startswith("BaseType"):
-            bases = re.findall(r'"([^"]+)"', ln)
-            groups[frozenset(bases)].append(i)
-    current = {}
-    for s, idx in groups.items():
-        n = len(s)
-        names = GEAR if n in GEAR else JEWEL if n in JEWEL else None
-        if names and len(idx) >= 3:          # shared lists repeat across sections
-            current[names[n]] = (sorted(s), idx)
-    return current
+        if re.match(r"^#?\s*(Show|Hide|Minimal)\b", ln) and (m := re.search(r"\$type->(\S+)(?:\s+\$tier->(\S+))?", ln)):
+            tag = f"{m[1]} {m[2] or ''}"
+        elif not ln.strip():
+            tag = None
+        elif tag and ln.lstrip("#\t ").startswith("BaseType"):
+            bases = frozenset(re.findall(r'"([^"]+)"', ln))
+            groups[bases].append(i)
+            if tier := tier_of(tag):
+                tiers[tier].add(bases)
+    if mixed := [t for t, found in tiers.items() if len(found) > 1]:
+        sys.exit(f"the filter's rules for {', '.join(sorted(mixed))} hold different lists of bases, so none can be called the tier's: make them the same in FilterBlade first")
+    if missing := [t for t in (*GEAR, *JEWEL) if t not in tiers]:
+        sys.exit(f"no rule tagged $type->rr or $type->rr->jewellery holds the bases of {', '.join(missing)}: NeverSink renamed his rules, so tier_of() needs their new names")
+    return {t: (sorted(b), groups[b]) for t in sorted(tiers) for b in tiers[t]}
+
+
+def differences(current, saved):
+    """[(base, saved tier, tier in the filter)] of bases that stand in another tier than a saved tiers.csv proposed. "" is untiered."""
+    return [(b, saved.get(b, ""), current.get(b, "")) for b in sorted(saved.keys() | current.keys()) if saved.get(b, "") != current.get(b, "")]
 
 
 # poe.ninja "items" filter names (Rare/Magic <kind>) per D-item-bases class.
@@ -173,16 +185,28 @@ def main():
     ap.add_argument("--filter", required=True)
     ap.add_argument("--bases", required=True)
     ap.add_argument("--usage")
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--against", help="a saved tiers.csv to compare the filter with; then --out may be left out")
+    ap.add_argument("--out")
     ap.add_argument("--mode", choices=["global", "per-class"], default="global",
                     help="global: tier on total wearers (default); per-class: tier on share within the class")
     a = ap.parse_args()
-    out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=True)
+    if not (a.out or a.against):
+        ap.error("say what to do: --out, --against or both")
 
     lines = read_filter(a.filter)
     current = tier_lists(lines)
     cur_tier = {b: t for t, (bs, _) in current.items() for b in bs}
+    print("bases in each tier: " + ", ".join(f"{t} {len(bs)}" for t, (bs, _) in current.items()))
+    if a.against:
+        with open(a.against, encoding="utf-8", newline="") as f:
+            found = differences(cur_tier, {r["base"]: r["proposed_tier"] for r in csv.DictReader(f)})
+        print(f"{len(found)} bases stand in another tier than in {Path(a.against).name}:")
+        for base, was, now in found:
+            print(f"  {base}: {was or 'untiered'} -> {now or 'untiered'}")
+    if not a.out:
+        return
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
 
     rows = [json.loads(l) for l in open(a.bases, encoding="utf-8")]
     base_class, drop, special, grants = {}, {}, set(), set()
