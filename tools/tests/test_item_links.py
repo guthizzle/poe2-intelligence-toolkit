@@ -97,6 +97,21 @@ class Keys(Folder):
         self.assertEqual(con.execute("select count(*) from unmatched_word").fetchone(), (0,))
         self.assertEqual(records.lost(), [])
 
+    def test_a_process_with_the_tables_from_before_does_not_turn_the_match_back(self):
+        small_game.listings(self.folder, small_game.listing(AT, "a", "3 divine", "Oak Stick", "+15 to maximum Life {P2}"))
+        con = records.connect("listings")
+        con.execute("update matched_with set game = 'a newer copy'")   # another process matched with tables this one hasn't opened
+        with mock.patch.object(records, "_rematched", side_effect=AssertionError("matched again")):
+            records.connect("listings")
+        self.assertEqual(con.execute("select game from matched_with").fetchall(), [("a newer copy",)])
+
+    def test_only_rows_that_match_otherwise_now_are_written(self):
+        small_game.listings(self.folder, small_game.listing(AT, "a", "3 divine", "Oak Stick", "+15 to maximum Life {P2} | 9% increased Nonsense {S1}"), small_game.listing(AT, "b", "1 divine", "New Stick", "+15 to maximum Life {P2}"))
+        records.connect("listings")
+        self.game.execute("update item_base set id = 'B/new', name = 'New Stick', pool = 'sticks', release_state = 'released' where id = 'B/old'")
+        self.game.execute("update built_from set size = 3")
+        self.assertEqual([line for _, line, *_ in records._rematched(records._con(), records.KINDS["listings"])], [2])
+
     def test_two_that_start_at_once_make_one_database(self):
         small_game.listings(self.folder, small_game.listing(AT, "a", "3 divine", "Oak Stick", ""))
         made, new = [], records._new
