@@ -83,6 +83,9 @@ WITHIN = re.compile(r"on targets within 2 metres", re.I)
 STRONGER = re.compile(r"\d+% (increased|reduced|more|less)")
 SUMMONED = {"companion", "minion", "totem", "banner", "warcry", "offering", "herald"}   # there only when a gem or an item brings it
 MARKED = re.compile(r"enemies you mark|marked enem|your mark skills|\bmark skills have|consuming a mark|of marks\b", re.I)
+CHARGE = re.compile(r"\b(frenzy|power|endurance)(?=[^.\n]*\bcharges?\b)", re.I)
+FRESH = re.compile(r"(?:targets|enemies) that are not poisoned", re.I)
+DRAINS = re.compile(r"^lose [\d.]+% of (?:maximum |your )*life\b", re.I)
 NO_DOT = re.compile(r"you deal no damage over time", re.I)
 NO_MANA = re.compile(r"you have no mana", re.I)
 KNOCKS = re.compile(r"chance to knock (?:back|enemies back)|^knocks back", re.I)
@@ -131,6 +134,32 @@ def lessons(said: list[tuple[dict[int, int], float]], shy: float = 1.0) -> dict[
             out[i] = sum(sign * (left[row] + sign * old) for row, sign in rows) / (len(rows) + shy)
             for row, sign in rows:
                 left[row] -= sign * (out[i] - old)
+    return out
+
+
+def out_of_reach(nodes: dict, ids, view: dict, many: bool = False) -> dict[int, str]:
+    """Passives this build gets nothing from, or pays life for that PoB doesn't show: {id: why}. `view` is Pob.view().
+
+    Every line has to rest on what the build lacks: a passive with one more line that works stays in. many: the goal is about packs."""
+    import build_check
+    text = "\n".join([line for line in build_check.supplies(view).split("\n") if not STRONGER.search(line)]
+                     + [line for n in view["nodes"] for line in n["stats"] or [] if "Grants Skill" in line])
+    no_mark = not re.search(r"\bmarks?\b", text, re.I)
+    lacks = {what.split()[-2].lower() for _, want, what in build_check.SUPPLY[:3] if not build_check.source_of(view, want)}
+    out = {}
+    for i in ids:
+        lines = [x for x in tp.stats(nodes[i]) if not GIVES.match(x.strip())]
+        charges = [{k.lower() for k in CHARGE.findall(x)} for x in lines]
+        if not lines:
+            continue
+        if (no_mark or many) and all(MARKED.search(x) for x in lines):
+            out[i] = "no skill of this build marks an enemy" if no_mark else "a mark is on one enemy, and this goal is about clearing many"
+        elif all(kinds and kinds <= lacks for kinds in charges) and not any(want.search(". ".join(lines)) for _, want, _ in build_check.SUPPLY[:3]):
+            out[i] = f"nothing in this build gains {' or '.join(sorted(k.capitalize() for k in set.union(*charges)))} Charges"
+        elif all(FRESH.search(x) for x in lines):
+            out[i] = "it only works on an enemy that isn't poisoned yet, and PoB counts it for every hit"
+        elif any(DRAINS.search(x.strip()) for x in lines):
+            out[i] = "it takes life at every use, which PoB doesn't show"
     return out
 
 
@@ -395,12 +424,8 @@ class Search:
     def _mirages(self, allow: list[str]) -> dict[int, str]:
         """Passives that look better in PoB than they play in this build: why they aren't taken."""
         melee, burns = "Melee" in self.w.info["context"]["skill_types"], self.base["dot_dps"] > 0.5 * self.base["dps"]
-        import build_check
-        text = "\n".join([line for line in build_check.supplies(self.w.view).split("\n") if not STRONGER.search(line)]
-                         + [line for n in self.w.view["nodes"] for line in n["stats"] or [] if "Grants Skill" in line])
-        no_mark = not re.search(r"\bmarks?\b", text, re.I)
         many = self.aims.own_goal and bool(re.search(r"\barea\b", self.aims.said["goal"]))
-        out = {}
+        useless, out = out_of_reach(self.nodes, self.graph, self.w.view, many), {}
         for i in self.graph:
             text = "\n".join([str(tp.view(self.nodes[i]).get("name", "")), *tp.stats(self.nodes[i])])
             if any(a.lower() in text.lower() for a in allow):
@@ -409,8 +434,8 @@ class Search:
                 out[i] = "PoB counts mana as life, and the skills spend it"
             elif NO_MANA.search(text):
                 out[i] = "every skill would then cost life, and PoB only shows the main skill's"
-            elif (no_mark or many) and all(MARKED.search(x) or GIVES.match(x.strip()) for x in tp.stats(self.nodes[i]) or [""]):
-                out[i] = "no skill of this build marks an enemy" if no_mark else "a mark is on one enemy, and this goal is about clearing many"
+            elif i in useless:
+                out[i] = useless[i]
             elif burns and NO_DOT.search(text):
                 out[i] = "most of this build's damage is damage over time"
             elif self.w.reach_m > CLOSE and WITHIN.search(text):

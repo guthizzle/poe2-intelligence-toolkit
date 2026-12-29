@@ -444,6 +444,21 @@ class OnPob(unittest.TestCase):
             self.assertNotIn(marked, self.search().mirages)
             self.assertIn("clearing", self.search(aims=aims.Aims(goal="ehp * (1 + area)")).mirages[marked])
 
+    def test_passives_the_build_cannot_use_or_that_drain_life_are_named(self):
+        """T-tree-weights-leave-out-passives-the-build-can-t-us, passives-that-only-count-sometimes-ag and leaving-out-passives-that-drain-life."""
+        s = self.search()
+        plain = {"items": [], "groups": [], "nodes": []}
+        gains = {**plain, "nodes": [{"name": "Made up", "stats": ["Gain a Frenzy Charge on Kill"]}]}
+        frenetic, duration, noble, fresh, drain, maker = 40270, 19027, 2745, 42959, 52191, 59387
+        ids = [frenetic, duration, noble, fresh, drain, maker]
+        got = ts.out_of_reach(s.nodes, ids, plain)
+        self.assertIn("Frenzy Charges", got[frenetic])
+        self.assertIn("poisoned", got[fresh])
+        self.assertIn("life", got[drain])
+        self.assertEqual({duration, maker} & set(got), {duration})   # one gains Power Charges itself
+        self.assertFalse({frenetic, duration} & set(ts.out_of_reach(s.nodes, ids, gains)))
+        self.assertTrue(set(ts.out_of_reach(s.nodes, s.graph, self.workers.view)) <= set(s.mirages))
+
     def test_a_socket_may_go_only_when_asked_and_without_a_radius(self):
         plain, wide = 1, 2
         with mock.patch.object(ts.Search, "_jewels", return_value={plain: "Ruby", wide: "Time-Lost Ruby\nRadius: Large"}):

@@ -504,9 +504,15 @@ def cmd_rank(pob: Pob, path: Path, top: int, reach: int, ehp_w: float, loadout: 
     t = Tree(info)
     est = Estimator(info["context"])
     print(f"{info['context']['main_skill']} {info['context']['ascendancy']}; context {context_tags(info['context'])}")
+    import tree_search
+    useless = tree_search.out_of_reach(t.nodes, set(t.g) - t.main, pob.view())
+    good = [x for x in ranked(est, t, t.main, reach, ehp_w) if x[1] not in useless]
     print(f"{'score/pt':>8} {'pts':>3} {'dps%':>6} {'ehp%':>6} {'conf':>5} source       node")
-    for s, target, path_, d, e, conf, src in ranked(est, t, t.main, reach, ehp_w)[:top]:
+    for s, target, path_, d, e, conf, src in good[:top]:
         print(f"{s:8.2f} {len(path_):3d} {d:6.1f} {e:6.1f} {conf:5.1f} {src:12} {tp.describe(t.nodes, target)}")
+    for why in dict.fromkeys(useless.values()):
+        if names := sorted({t.name(i) for i in t.candidates(t.main, reach) if useless.get(i) == why}):
+            print(f"left out, as {why}: {', '.join(names)}")
 
 
 def cmd_check_rank(pob: Pob, path: Path, reach: int, top: int, ehp_w: float, loadout: str | None = None) -> dict:
