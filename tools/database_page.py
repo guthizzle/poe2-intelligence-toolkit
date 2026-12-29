@@ -111,6 +111,9 @@ def packed(values: list) -> list | dict:
     return {"d": different, "i": [at[v] for v in values]}
 
 
+KEYS_OF = {here: of for of, here in records.KNOWN.items()}   # a key table of the records database -> the game's table it stands for
+
+
 class Table:
     def __init__(self, con: sqlite3.Connection, base: str, name: str, spec: dict):
         self.base, self.name, self.spec = base, name, spec
@@ -129,7 +132,7 @@ class Table:
         keys = [r[1] for r in info if r[5]]
         self.key = next((c for c in (keys if len(keys) == 1 else []) + ["id"] if c in own and c not in ASIDE and None not in self.raw[c]
                          and len(set(self.raw[c])) == self.rows), None)
-        self.parents = {r[3]: (r[2], r[4]) for r in con.execute(f'pragma {base}.foreign_key_list("{name}")')}
+        self.parents = {r[3]: (KEYS_OF.get(r[2], r[2]), r[4]) for r in con.execute(f'pragma {base}.foreign_key_list("{name}")')}
         self.saved = [c for c in ("record", "save", "line") if c in own]
 
     def whole(self, con: sqlite3.Connection) -> list:

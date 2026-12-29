@@ -16,6 +16,10 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_mechanics`: how a game mechanic works
 - `get_item_value`: what a rare is worth, with every factor behind the price
 - `get_crafts`: which crafts make money with the divines you have, and the steps of one
+- `get_asking_prices`: what listings of a base with the modifiers you name ask now
+- `get_craft_asking_prices`: what listings like a craft's finished items ask now
+- `get_modifier_values`: what each modifier on a base is worth, or each combination of them
+- `get_base_values`: which bases with the modifiers you name ask the most
 - `get_market_history`: what something costs now and cost before
 - `get_build`: what is in one of your builds, with its numbers
 - `get_verdicts`: what you said about past builds and ideas
@@ -108,6 +112,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `flips.py`: currency to buy with chaos and sell for divines right now, with the orders to type
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares
+- `asking_prices.py`: what listings of one base with these modifiers ask, or of what a craft makes
+- `market_report.py`: what modifiers, combinations of them and bases with them are worth, from listings and your own sales
 - `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page; `at-sign-in on` keeps the screen reading going without Firefox
 - `accounts.py`: which of your accounts a sale or a piece of gear belongs to
 - `my_listings.py`: what you have for sale, and the listings on your craft planner page

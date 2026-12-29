@@ -15,6 +15,37 @@ CREATE TABLE "save" (
   "gone" INTEGER NOT NULL DEFAULT 0
 );
 
+-- The ids of the game database (schema/game.sql) that rows here may point at. A key can't reach into another database file, so its ids stand here too: only the
+-- ids, copied by tools/records.py whenever the game's tables change. What an id is called and does stays in db/game.sqlite.
+-- gone 1: a newer version of the game's tables no longer has it. It stays, so that old rows keep their key.
+CREATE TABLE "known_base" (
+  "id" TEXT PRIMARY KEY,
+  "gone" INTEGER NOT NULL DEFAULT 0
+);
+
+-- The ids of `modifier` in the game database, as known_base has those of `item_base`.
+CREATE TABLE "known_modifier" (
+  "id" TEXT PRIMARY KEY,
+  "gone" INTEGER NOT NULL DEFAULT 0
+);
+
+-- The game's tables and matching rules (tools/item_links.py) the keys here were last matched with. When they change, every saved row is matched again.
+CREATE TABLE "matched_with" (
+  "game" TEXT NOT NULL
+);
+
+-- Words that should name something of the game and couldn't be matched, and why. The row they stand in is kept, with an empty key. Nothing is put on a near match.
+CREATE TABLE "unmatched" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "table_name" TEXT NOT NULL,
+  "column_name" TEXT NOT NULL,
+  "text" TEXT NOT NULL,
+  "why" TEXT NOT NULL
+);
+CREATE INDEX "unmatched_save" ON "unmatched" ("save", "line");
+CREATE INDEX "unmatched_table" ON "unmatched" ("table_name", "column_name", "why");
+
 -- Saved rows that were changed or vanished after they were read in. A row that vanished stays in its table.
 CREATE TABLE "lost" (
   "n" INTEGER PRIMARY KEY,
@@ -97,6 +128,21 @@ CREATE TABLE "own_mark" (
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
+CREATE INDEX "own_mark_listing_id" ON "own_mark" ("listing_id");
+
+-- The owner's own listings, as searches for them saw them (tools/money.py). What the owner asks is no evidence of what others ask.
+CREATE TABLE "own_listing" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "listing_id" TEXT,
+  "base" TEXT,
+  "first_at" TEXT,
+  "seen_at" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+CREATE INDEX "own_listing_listing_id" ON "own_listing" ("listing_id");
 
 -- What a craft's price table said about an item of the owner's before anyone knew what it would bring (tools/craft_search.py).
 CREATE TABLE "craft_said" (
@@ -112,7 +158,8 @@ CREATE TABLE "craft_said" (
   PRIMARY KEY ("save", "line")
 );
 
--- Each look at a rare for sale: listed, still there, or gone. Gone is never called sold. No seller names, ever.
+-- Each look at a rare for sale: listed, still there, or gone. A price is what its seller asks; gone is never called sold. No seller names, ever. base: the name as saved.
+-- What such listings ask now: tools/asking_prices.py. What a modifier is worth: tools/market_report.py.
 CREATE TABLE "listing_seen" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
@@ -128,10 +175,39 @@ CREATE TABLE "listing_seen" (
   "mods" TEXT,
   "league" TEXT,
   "origin" TEXT,
+  "price_amount" REAL,
+  "price_unit" TEXT,
+  "unique_name" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
-CREATE INDEX "listing_seen_listing_id" ON "listing_seen" ("listing_id" COLLATE NOCASE);
+CREATE INDEX "listing_seen_listing_id" ON "listing_seen" ("listing_id", "time");
+CREATE INDEX "listing_seen_base_id" ON "listing_seen" ("base_id", "league", "time");
+CREATE INDEX "listing_seen_base" ON "listing_seen" ("base" COLLATE NOCASE) WHERE "base_id" IS NULL;
+
+-- Each line of a look at a listing, with the modifier of the game behind it.
+-- kind: own, fractured, desecrated, crafted, implicit, enchant or rune. side and tier are the trade site's (tier 1 is the best). stat: the words with # for numbers, value and
+-- value_2 its numbers. came_from: how this base can have it (tools/item_links.py, WAYS). in_range 0: the number is above what the tier gives, raised by a catalyst or sanctifying.
+-- Lines of one modifier share its id. No modifier_id: a rune's or an unknown line; `unmatched` says why for the second.
+CREATE TABLE "listing_mod" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "n" INTEGER NOT NULL,
+  "kind" TEXT NOT NULL,
+  "side" TEXT,
+  "tier" INTEGER,
+  "text" TEXT NOT NULL,
+  "stat" TEXT NOT NULL,
+  "value" REAL,
+  "value_2" REAL,
+  "modifier_id" TEXT REFERENCES known_modifier(id),
+  "came_from" TEXT,
+  "in_range" INTEGER,
+  PRIMARY KEY ("save", "line", "n")
+);
+CREATE INDEX "listing_mod_modifier_id" ON "listing_mod" ("modifier_id", "value");
+CREATE INDEX "listing_mod_stat" ON "listing_mod" ("stat", "value");
 
 -- Every map the owner ran, timed from the log file the game writes. Seconds are inside it, away is time in town or hideout before going back in.
 CREATE TABLE "map_run" (
@@ -197,6 +273,7 @@ CREATE TABLE "craft_roll" (
   "unread" TEXT,
   "attempt_id" TEXT,
   "game_version" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
@@ -415,6 +492,7 @@ CREATE TABLE "owned_item" (
   "same_as" TEXT,
   "copied_text" TEXT,
   "account" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
@@ -465,6 +543,7 @@ CREATE TABLE "my_item" (
   "sale_amount" REAL,
   "sale_unit" TEXT,
   "account" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
@@ -485,11 +564,36 @@ CREATE TABLE "own_sale" (
   "price_amount" REAL,
   "price_unit" TEXT,
   "league" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
 CREATE INDEX "own_sale_item_id" ON "own_sale" ("item_id");
 CREATE INDEX "own_sale_name" ON "own_sale" ("name" COLLATE NOCASE);
+CREATE INDEX "own_sale_base_id" ON "own_sale" ("base_id", "sold_at");
+
+-- Each line of an item the owner sold, as listing_mod has them for listings.
+-- kind: own, fractured, desecrated, crafted, implicit, enchant or rune. side and tier are the trade site's (tier 1 is the best). stat: the words with # for numbers, value and
+-- value_2 its numbers. came_from: how this base can have it (tools/item_links.py, WAYS). in_range 0: the number is above what the tier gives, raised by a catalyst or sanctifying.
+-- Lines of one modifier share its id. No modifier_id: a rune's or an unknown line; `unmatched` says why for the second.
+CREATE TABLE "own_sale_mod" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "n" INTEGER NOT NULL,
+  "kind" TEXT NOT NULL,
+  "side" TEXT,
+  "tier" INTEGER,
+  "text" TEXT NOT NULL,
+  "stat" TEXT NOT NULL,
+  "value" REAL,
+  "value_2" REAL,
+  "modifier_id" TEXT REFERENCES known_modifier(id),
+  "came_from" TEXT,
+  "in_range" INTEGER,
+  PRIMARY KEY ("save", "line", "n")
+);
+CREATE INDEX "own_sale_mod_modifier_id" ON "own_sale_mod" ("modifier_id", "value");
+CREATE INDEX "own_sale_mod_stat" ON "own_sale_mod" ("stat", "value");
 
 -- Each line of such an item, as in owned_roll.
 CREATE TABLE "my_item_roll" (
@@ -995,10 +1099,12 @@ CREATE TABLE "craft_run" (
   "profit_day" REAL,
   "priced_at" TEXT,
   "game_version" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
   "record" TEXT NOT NULL,
   PRIMARY KEY ("save", "line")
 );
 CREATE INDEX "craft_run_craft" ON "craft_run" ("craft", "at");
+CREATE INDEX "craft_run_base_id" ON "craft_run" ("base_id", "at");
 
 -- The places of a run's plan: what the item is like there, what to do, what it is worth. role: go on, sell (for more than was paid) or salvage (for less).
 CREATE TABLE "craft_place" (

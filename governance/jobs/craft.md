@@ -28,6 +28,7 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 | `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own counts of reveals and rolls | Few: give the range |
 | `python tools/top_gear.py lines "<base>"\|items <creator>` | What players wear | Wearers aren't buyers |
 | `python tools/exchange_feed.py now "<item>"` | What currency really sold for | Never rares or uniques |
+| `python tools/asking_prices.py --craft <id>` | What listings like the craft's finished items ask now | Asks, not sales; says how old the newest one is |
 | `python tools/craft_sim.py build` | New weights, prices or patch data for the finder | Run it after each of those changes |
 
 The rules behind them are rows in `schema/craft.sql`: change a row there with its library page, then `python tools/craft_sim.py rules`.
