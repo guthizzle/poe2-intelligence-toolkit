@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Whether the tables keep to one model (decision 0052): a fact stands once, a link is a key the database checks, a list is rows.
+"""Whether the tables of both databases keep to one model (decisions 0052 and 0057): a fact stands once, a link is a key the database checks, a list is rows.
 
   python tools/table_model.py            what breaks it, in the schemas and in this copy's own rows; `check.py` runs it too
   python tools/table_model.py keys       every key: table.column -> table.column
   python tools/table_model.py unmatched  what a saved row or a source names that no table has, counted
 
 A new table: give it a primary key, REFERENCES for every column that names a row elsewhere, and a table of its own for a list.
-The index each key needs is made with the database (db.index_keys).
+The index each key needs is made with the database (db.index_keys). A table of the records database also hangs on `saved_row` or on the row it is part of; its keys to the game and to other
+saved rows go through tools/record_keys.py, where a key beside saved words gets a line in LINKS.
 A column that looks like a link and is none stands in NO_KEY with the reason.
 """
 from __future__ import annotations
@@ -20,10 +21,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
+import record_keys  # noqa: E402
+import records  # noqa: E402
 
 NO_KEY = {   # "table.column" or "*.column" -> why it needs no key
     "gem.game_id": "the client's name for the gem itself",
-    "sale_count.source": "a page of the library, not a row", "fight_hit.source": "the same, or a ledger id", "fight_trigger.source": "the same, or a ledger id",
+    "fight_hit.source": "a page of the library, or a ledger id", "fight_trigger.source": "a page of the library, or a ledger id",
     "fight_line.source": "a page of the library, not a row",
     "trade_filter_option.id": "the trade site's word for the choice",
 }
@@ -32,6 +35,20 @@ ALONE = {   # a table no key reaches or leaves -> why
     "source_row": "the rows as their files have them, by table and place", "unmatched": "what fits no table",
     "fight_line": "lines a build is searched for, not rows", "fight_setting": "what every simulation assumes",
     "keyword": "the game's words, which stand for themselves", "game_constant": "numbers of the game that belong to nothing", "monster_base": "life by level",
+}
+RECORDS_NO_KEY = {   # the same for the records database
+    "sale.price": "what was asked, in words", "listing_seen.price": "what was asked, in words", "verdict.verdict": "what was decided", "note_link.row_id": "the id of the saved row it is part of",
+    "pob_delta.build": "the file that was measured, often one made for the test", "blind_pick.job": "the question in words", "receipt.commit_id": "a commit of this repository",
+    "job.commit_id": "a commit of this repository", "run.commit_id": "a commit of this repository", "build_receipt.fingerprint": "of the file's contents",
+    "worn_look.target": "a craft target of tools/top_gear.py", "listing_seen.search": "the search's own name", "old_id.old_id": "an id that no longer is one",
+    "map_run.area": "the name the game showed; area_id is the key", "map_side_area.area": "the name the log gave; area_id is the key", "boss_fight.area": "as read off the screen; area_id is the key",
+    "boss_prediction.build": "as saved; build_id is the key", "setup.build": "as saved; build_id is the key", "verdict.build": "as saved; build_id is the key", "combo.build": "as saved; build_id is the key",
+    "prediction.build": "as saved; build_id is the key", "upgrade_price.build": "as saved; build_id is the key", "owner_test.build": "as saved; build_id is the key", "owner_question.build": "as saved; build_id is the key",
+}
+RECORDS_ALONE = {
+    "unmatched_word": "what fits no table", "note_link": "part of a row of any ledger, by saved_row", "owner_line": "part of an owner_test or an owner_question, by saved_row",
+    "filled_from": "names a folder, not rows", "matched_with": "names a version, not rows", "bone_reveal": "words read off the screen, on a bone nobody named", "owner_setting": "one fact under a name",
+    "account_says": "a stretch of time", "owner_bar": "a limit in the owner's words",
 }
 
 
@@ -48,13 +65,13 @@ def tables(con: sqlite3.Connection) -> list[str]:
 
 def shape(con: sqlite3.Connection, no_key: dict[str, str] = NO_KEY, alone: dict[str, str] = ALONE) -> list[str]:
     """What breaks the model in the tables as they are declared."""
-    out, linked, names = [], set(), tables(con)
+    out, linked, names = [], {c.split(".")[0] for columns in record_keys.SAVED.values() for c in columns}, tables(con)
     for t in names:
         columns = [r[1:3] + r[5:6] for r in con.execute(f'pragma table_info("{t}")')]
         if not any(pk for *_, pk in columns):
             out.append(f"{t} has no primary key")
         has = db.keys(con, t)
-        linked |= {t for _, to, _ in has if to != "source"} | {to for _, to, _ in has if to != "source"}
+        linked |= {x for _, to, _ in has if to not in ("source", "saved_row") for x in (t, to)}
         for cols, to, there in has:
             if to not in names:
                 out.append(f"{t}.{cols[0]} points at {to}, which is no table")
@@ -84,7 +101,20 @@ def problems() -> list[str]:
     with contextlib.closing(schema([db.SCHEMA / f for f in db.GAME_SQL])) as con:
         out = shape(con)
     shipped = [t for f in db.GAME_SQL[1:] for t in re.findall(r'CREATE TABLE "(\w+)"', (db.SCHEMA / f).read_text(encoding="utf-8"))]
-    return out + rows(db.game()) + left_out(db.game(), shipped)
+    with contextlib.closing(schema([records.SCHEMA])) as con:
+        out += shape(con, RECORDS_NO_KEY, RECORDS_ALONE) + one_way(con)
+    return out + rows(db.game()) + left_out(db.game(), shipped) + rows(records.connect(), raw=("saved_row", "lost"))
+
+
+def one_way(con: sqlite3.Connection) -> list[str]:
+    """What tools/record_keys.py says of the records database that its schema doesn't have, or the other way round."""
+    out, points = [], {f"{t}.{cols[0]}": to for t in tables(con) for cols, to, _ in db.keys(con, t)}
+    out += [f"{x} has a line in record_keys.LINKS and is no key" for x in record_keys.LINKS if x not in points]
+    out += [f"{to}, which {x} points at, is filled from nowhere (record_keys.GAME or SAVED)" for x, to in points.items() if to.startswith("known_") and to not in {**record_keys.GAME, **record_keys.SAVED}]
+    for k in {k.table for k in records.KINDS.values()}:
+        if not any(to == "saved_row" for _, to, _ in db.keys(con, k)):
+            out.append(f"{k} doesn't hang on saved_row, so its rows would stay when their save changes")
+    return out
 
 
 def left_out(con: sqlite3.Connection, shipped: list[str]) -> list[str]:
@@ -98,15 +128,18 @@ def main() -> int:
     p.add_argument("show", nargs="?", choices=("keys", "unmatched"))
     a = p.parse_args()
     if a.show == "keys":
-        with contextlib.closing(schema([db.SCHEMA / f for f in db.GAME_SQL])) as con:
-            for t in tables(con):
-                for cols, to, there in db.keys(con, t):
-                    if to != "source":
-                        print(f"{t}.{'/'.join(cols)} -> {to}.{'/'.join(there)}")
+        for files in ([db.SCHEMA / f for f in db.GAME_SQL], [records.SCHEMA]):
+            with contextlib.closing(schema(files)) as con:
+                for t in tables(con):
+                    for cols, to, there in db.keys(con, t):
+                        if to not in ("source", "saved_row"):
+                            print(f"{t}.{'/'.join(cols)} -> {to}.{'/'.join(there)}")
         return 0
     if a.show == "unmatched":
         for r in db.game().execute("select table_name, column_name, why, count(*), min(text) from unmatched group by 1, 2, 3 order by 4 desc"):
             print(f"{r[3]:>6}  {r[0]}.{r[1]}: {r[2]}, such as {r[4]!r}")
+        for name, why, n, text in record_keys.unlinked(records.connect()):
+            print(f"{n:>6}  {name}: {why}, such as {text!r}")
         return 0
     found = problems()
     print("\n".join(found) or "Every table keeps to the model.")

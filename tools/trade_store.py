@@ -44,14 +44,14 @@ CREATE TABLE search (n INTEGER PRIMARY KEY, job TEXT NOT NULL REFERENCES job(id)
   total INTEGER, query_id TEXT, done_at REAL, note TEXT NOT NULL DEFAULT '', reply TEXT);
 CREATE TABLE page (n INTEGER PRIMARY KEY, search INTEGER NOT NULL REFERENCES search(n), ids TEXT NOT NULL,
   state TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, listings TEXT);
-CREATE TABLE request (n INTEGER PRIMARY KEY, at REAL NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, job TEXT,
-  search INTEGER, page INTEGER, answered REAL, status INTEGER, outcome TEXT NOT NULL);
-CREATE INDEX request_at ON request(at);
 CREATE TABLE stop (n INTEGER PRIMARY KEY, at REAL NOT NULL, why TEXT NOT NULL, needs TEXT NOT NULL, until REAL,
   cleared REAL, cleared_by TEXT);
 """ + (SITE := """CREATE TABLE site (policy TEXT NOT NULL, period INTEGER NOT NULL, used INTEGER NOT NULL, most INTEGER NOT NULL, at REAL NOT NULL,
   PRIMARY KEY (policy, period));
 """)
+REQUEST = """CREATE TABLE request (n INTEGER PRIMARY KEY, at REAL NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, job TEXT REFERENCES job(id),
+  search INTEGER REFERENCES search(n), page INTEGER REFERENCES page(n), answered REAL, status INTEGER, outcome TEXT NOT NULL)"""
+REQUEST_AT = "CREATE INDEX request_at ON request(at)"
 
 
 class Refused(Exception):
@@ -123,7 +123,7 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(self.path)
         db.execute("PRAGMA journal_mode=WAL")
-        db.executescript("BEGIN;" + TABLES + f"INSERT INTO meta VALUES ('schema', '{SCHEMA}'); COMMIT;")
+        db.executescript("BEGIN;" + TABLES + f"{REQUEST};{REQUEST_AT};INSERT INTO meta VALUES ('schema', '{SCHEMA}'); COMMIT;")
         db.close()
 
     @contextmanager
@@ -146,6 +146,8 @@ class Store:
                 db.execute("UPDATE meta SET value=? WHERE key='schema'", (str(SCHEMA),))
             elif version != str(SCHEMA):
                 raise Refused("the trade database belongs to another version of the toolkit; update the toolkit")
+            if "REFERENCES" not in db.execute("SELECT sql FROM sqlite_master WHERE name='request'").fetchone()[0]:
+                self._key_requests(db)
             yield db
             db.execute("COMMIT")
         except sqlite3.Error as e:
@@ -154,6 +156,17 @@ class Store:
             if db.in_transaction:
                 db.execute("ROLLBACK")
             db.close()
+
+    @staticmethod
+    def _key_requests(db: sqlite3.Connection) -> None:
+        """A ledger from before 2026-12-29 kept a request's job, search and page as plain numbers. Every request stays, as each one counts against the limit; copies with older code read the table as before."""
+        db.execute("ALTER TABLE request RENAME TO request_before")
+        db.execute("DROP INDEX IF EXISTS request_at")
+        db.execute(REQUEST)
+        db.execute("""INSERT INTO request SELECT n, at, source, kind, (SELECT id FROM job WHERE id = r.job), (SELECT n FROM search WHERE n = r.search), (SELECT n FROM page WHERE n = r.page),
+                      answered, status, outcome FROM request_before r""")
+        db.execute("DROP TABLE request_before")
+        db.execute(REQUEST_AT)
 
     def backup(self, folder: Path, keep: int = 14) -> Path:
         """A dated copy, safe while in use; the newest `keep` stay."""

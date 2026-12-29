@@ -135,11 +135,9 @@ def lords(base: dict, locked: list[str], ilvl: int) -> list[dict]:
     return sorted(out, key=lambda r: len(r["mods"]))
 
 
-ARMOUR = {"Body Armour", "Boots", "Gloves", "Helmet", "Focus", "Buckler", "CrestShield", "Targe", "TowerShield"}
-
 
 def print_lords(base: dict, locked: list[str], ilvl: int) -> None:
-    if base["item_class"] in ARMOUR:
+    if base["item_class"] in classes("armour"):
         print(f"lord omens don't work with ribs, so not on a {base['name']} [crafting/omens]")
         return
     for r in lords(base, locked, ilvl):
@@ -196,13 +194,32 @@ def print_clears(base: dict, locked: list[str], as_of: str | None) -> None:
     print(book.stamp())
 
 
-def wanted(text: str, base: dict, ilvl: int) -> str:
+def opened(text: str, base: dict) -> str:
+    """The rune that lets this base roll a line it can't roll by itself (Kolr's Hunt: marksman lines), or blank."""
+    page = (ROOT / f"data/item-mods/pools/{base['mod_pool']}.md").read_text(encoding="utf-8")
+    for rune, tag in tables().execute("select rune, opens from craft_opener"):
+        part = re.search(rf"^#+ special: {tag} tag.*?(?=^#+ |\Z)", page, re.M | re.S)
+        if part and text.lower() in part[0].lower():
+            return rune
+    return ""
+
+
+def wanted(text: str, base: dict, ilvl: int, used: list[str] = ()) -> str:
     """Why the base can't roll this mod at this item level; blank when it can. Numbers must match, ranges as the data writes them."""
     hits = [m for source in ("item", "desecrated", "conquerors") for m in pool_mods(base["mod_pool"], source) if text.lower() in m["text"].lower()]
     if not hits:
-        return f"a {base['name']} can't roll {text!r}"
+        rune = opened(text, base)
+        if rune in {k.split("/")[-1] for k in used}:
+            return ""
+        return f"a {base['name']} can't roll {text!r}" + (f" without {rune} in a socket" if rune else "")
     least = min(m["ilvl"] for m in hits)
     return f"{text!r} needs item level {least}, and this {base['name']} is {ilvl}" if least > ilvl else ""
+
+
+def key_of(name: str) -> str:
+    """The exchange's page and name of a material, from its name alone."""
+    keys = {k.split("/")[1].lower(): k for k in materials()} | {SECOND_CRAFTED.split("/")[1].lower(): SECOND_CRAFTED}
+    return keys.get(name.lower()) or (f"essences/{name}" if "essence" in name.lower() else f"verisium/{name}" if name.endswith(" Alloy") else name)
 
 
 def abyss_after_bone(used: list[str], abyss_first: bool = False) -> bool:
@@ -223,7 +240,7 @@ def impossible(names: list[str], ilvl: int, used: list[str], want: list[str], ab
         if not base["mod_pool"]:
             out.append(f"{base['name']} has no modifier pool")
             continue
-        out += [x for x in [*(material(k, base, ilvl) for k in dict.fromkeys(used)), *(wanted(t, base, ilvl) for t in want)] if x]
+        out += [x for x in [*(material(k, base, ilvl) for k in dict.fromkeys(used)), *(wanted(t, base, ilvl, used) for t in want)] if x]
     return list(dict.fromkeys(out))
 
 
@@ -250,14 +267,11 @@ def main() -> int:
         except ValueError as e:
             ap.error(str(e))
         return 0
-    keys = {k.split("/")[1].lower(): k for k in materials()} | {SECOND_CRAFTED.split("/")[1].lower(): SECOND_CRAFTED}
-    for n in a.use:
-        keys.setdefault(n.lower(), f"essences/{n}" if "essence" in n.lower() else f"verisium/{n}" if n.endswith(" Alloy") else n)
     for n in a.use:
         if a.base in bases() and bases()[a.base]["mod_pool"]:
             for text in adds(n, bases()[a.base]["mod_pool"]):
                 print(f"{n} adds: {text}")
-    bad = impossible([a.base], a.ilvl, [keys[n.lower()] for n in a.use], a.want, a.abyss_first)
+    bad = impossible([a.base], a.ilvl, [key_of(n) for n in a.use], a.want, a.abyss_first)
     print("\n".join(f"REFUSED: {b}" for b in bad) or "nothing known against it")
     return bool(bad)
 

@@ -18,13 +18,15 @@ open. This tool compares a build with the harness's own 1.0 data instead:
 
 Usage:
   python tools/obtainable.py <build.xml | in-game.build> [...] [--json]
+  python tools/obtainable.py "Comet"       one gem, unique, base, rune or passive by name: does 1.0 have it, and why not
   python tools/obtainable.py --gone        what our sources still list and 1.0 doesn't have, with the reason
-  python tools/obtainable.py --allowed supports|skills|uniques|bases|notables [--no-conditional]
+  python tools/obtainable.py --allowed supports|skills|uniques|bases|notables [--no-conditional] [--ascendancy Oracle]
 
 FAIL         not in 1.0, or the item can't roll it. Exit code 1.
 UNCONFIRMED  the harness has no data on it. Decide yourself whether to rely on it, and say that it is your decision.
 LOOK         it exists, but works for one named skill or costs over 100 divines (saved prices, when this copy has them).
---allowed prints the names a search or optimiser may pick from, one per line.
+--allowed prints the names a search or optimiser may pick from, one per line. Notables: those any character can take or be anointed
+with; --ascendancy adds the ones that ascendancy has or unlocks (42 on the main tree are the Oracle's alone).
 --no-conditional drops supports tagged Payoff or Trigger: PoB scores them as if
 their condition (broken armour, an ignite, a Frenzy Charge gained) always held.
 Existing isn't working: check that the build meets a support's condition.
@@ -618,7 +620,48 @@ def warn(path):
             print(f"WARNING: {os.path.basename(path)}: {kind} {thing}: {why}", file=sys.stderr)
 
 
-def allowed(kind, conditional=True):
+def allowed_notables(ascendancy=None):
+    """Notables any character can have, and with an ascendancy also its own and those only it unlocks on the main tree."""
+    import tree_path
+    barred = {}
+    for n in tree_path.load_tree().values():
+        if isinstance(n, dict) and n.get("name") in tree()[1]:
+            whose = n.get("ascendancyName") or (n.get("unlockConstraint") or {}).get("ascendancy")
+            barred.setdefault(n["name"], set()).add(whose)
+    if ascendancy and ascendancy not in ascendancies().values():
+        raise ValueError(f"no ascendancy is called {ascendancy!r}: {', '.join(sorted(set(ascendancies().values())))}")
+    return sorted(n for n in tree()[1] if barred.get(n, {None}) & {None, ascendancy})
+
+
+def check_name(name):
+    """[(kind, name, level, why)] of every gem, unique, base, rune or notable with this name. OK: 1.0 has it. Empty: nothing has the name."""
+    import tree_path
+    key, out = name.strip().lower(), []
+    if row := gem_index().get(key):
+        why = gem_gone(row)
+        out.append(("gem", row["name"], "FAIL" if why else "OK" if gem_known(row) else "UNCONFIRMED", why or ("" if gem_known(row) else "only its name is known")))
+    live, dead = uniques()
+    if key in live | dead:
+        proper = next((u["name"] for u in db.rows(ROOT / "data/uniques/uniques.jsonl") if u["name"].lower() == key), name)
+        out.append(("unique", proper, "FAIL" if key in dead else "OK", "Path of Building marks it as no longer obtainable" if key in dead else ""))
+    for b in {b["name"]: b for b in db.rows(ROOT / "data/item-bases/bases.jsonl") if b["name"].lower() == key}.values():
+        why = "removed by the 1.0.0 notes" if removed_base(b["name"]) else "no rare or magic item can have it: " + never_rare()[b["name"]] if b["name"] in never_rare() else ""
+        out.append(("base", b["name"], "FAIL" if why else "OK", why))
+    if notable := next((n for n in tree()[1] if n.lower() == key), None):
+        whose = sorted({w for n in tree_path.load_tree().values() if isinstance(n, dict) and n.get("name") == notable
+                        and (w := n.get("ascendancyName") or (n.get("unlockConstraint") or {}).get("ascendancy"))})
+        out.append(("notable", notable, "OK", f"only for the {' or '.join(whose)}" if whose and notable not in allowed_notables() else ""))
+    return out
+
+
+def near(name):
+    """Names close to this one, for a typing error."""
+    import difflib
+    known = {n.lower(): n for n in [*(r["name"] for r in gem_rows()), *(u["name"] for u in db.rows(ROOT / "data/uniques/uniques.jsonl")), *bases(), *tree()[1]]}
+    return [known[n] for n in difflib.get_close_matches(name.lower(), known, 5, 0.75)]
+
+
+def allowed(kind, conditional=True, ascendancy=None):
     if kind in ("supports", "skills"):
         want = {"support"} if kind == "supports" else {"active", "spirit", "meta"}
         return sorted(r["name"] for r in gem_rows() if r["kind"] in want and not gem_gone(r)
@@ -626,7 +669,7 @@ def allowed(kind, conditional=True):
                       and gem_known(r) and r["pob_change"] != "not in PoB")
     if kind == "uniques":
         return sorted(u["name"] for u in db.rows(ROOT / "data/uniques/uniques.jsonl") if u["stats"] != "not-published" and u["name"].lower() not in uniques()[1])
-    return sorted(bases().keys() - never_rare().keys()) if kind == "bases" else sorted(tree()[1])
+    return sorted(bases().keys() - never_rare().keys()) if kind == "bases" else allowed_notables(ascendancy)
 
 
 def gone():
@@ -645,10 +688,11 @@ def gone():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("builds", nargs="*")
+    ap.add_argument("builds", nargs="*", metavar="build or name")
     ap.add_argument("--allowed", choices=["supports", "skills", "uniques", "bases", "notables"])
     ap.add_argument("--gone", action="store_true")
     ap.add_argument("--no-conditional", action="store_true")
+    ap.add_argument("--ascendancy", help="with --allowed notables: also what this ascendancy has or unlocks")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     if not (POB / "Data" / "Gems.lua").exists():
@@ -658,14 +702,32 @@ def main():
         print(json.dumps(rows) if a.json else "\n".join("\t".join(r) for r in rows))
         return 0
     if a.allowed:
-        names = allowed(a.allowed, not a.no_conditional)
+        try:
+            names = allowed(a.allowed, not a.no_conditional, a.ascendancy)
+        except ValueError as e:
+            ap.error(str(e))
         print(json.dumps(names) if a.json else "\n".join(names))
         if hidden := sorted(set(allowed(a.allowed)) - set(names)) if a.no_conditional else []:
             print(f"left out, tagged Payoff or Trigger (some work without a condition, so read the text of one you need): {', '.join(hidden)}", file=sys.stderr)
         return
     if not a.builds:
-        ap.error("name a build file, or use --allowed")
+        ap.error("name a build file or a thing, or use --allowed")
     failed, report = False, {}
+    if names := [b for b in a.builds if not os.path.exists(b) and not re.search(r"\.(xml|build)$|[/\\]", b)]:
+        found = {n: check_name(n) for n in names}
+        if a.json:
+            print(json.dumps({n: [dict(zip(("kind", "name", "level", "why"), f)) for f in hits] for n, hits in found.items()}, indent=1))
+        for name, hits in found.items() if not a.json else ():
+            for kind, proper, level, why in hits:
+                print(f"{level} {kind}: {proper}: {why or 'in 1.0'}{'. Being in the data is no proof that it drops' if level == 'OK' and kind == 'unique' else ''}")
+            if not hits:
+                print(f"UNCONFIRMED: no gem, unique, base, rune or notable is called {name!r}" + (f". Close: {', '.join(c)}" if (c := near(name)) else ""))
+        failed = any(level == "FAIL" for hits in found.values() for _, _, level, _ in hits) or not all(found.values())
+        a.builds = [b for b in a.builds if b not in names]
+        if not a.builds:
+            sys.exit(1 if failed else 0)
+    if lost := [b for b in a.builds if not os.path.exists(b)]:
+        ap.error(f"there is no file {', '.join(lost)}")
     for path in a.builds:
         hits = sorted((*k, sorted(v)) for k, v in check_file(path).items())
         report[path] = [dict(zip(("level", "kind", "name", "why", "loadouts"), h)) for h in hits]

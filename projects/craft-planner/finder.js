@@ -7,17 +7,24 @@ const fs = require("fs"), path = require("path"), S = require("./sim.js");
 // The same dice for the same seed, so that a run can be repeated.
 const dice = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const SIDES = ["prefix", "suffix"], chance = dice(11);
-let P, base, classes, cost, all, marks, finish, ilvl;
+let P, base, classes, cost, all, marks, finish, ilvl, runes, guide;
+// Runes that change what can be crafted: they open more modifiers, a second crafted line or one more suffix. Each fills a socket for good.
+const changes = n => !!(P.opens[n] || n === "Astrid's Creativity" || n === S.ROOMY), used = item => (item.runes || []).map(r => r.name).filter(changes).sort();
+const holes = item => Math.max(item.sockets || 0, S.sockets(item.kind));
 
 const classOf = m => m.hidden ? "h" + (m.lord ? m.lord[0] : "") + (m.echo ? "e" : "") + (m.floor || "") : S.pending(m) ? "m" : classes[m.id + "/" + m.src] || classes[m.id] || "x";
+const band = item => ["d", "c", "b", ""][[65, 75, 82].filter(l => (item.ilvl || 82) >= l).length]; // item levels between which nearly the same lines can roll (craft_market.band)
+// With an aim: a worthless line of the same group as a line it wants keeps that line out, so a loop would go on for ever. Such an item is a place of its own.
+let wanted = new Set(); const shuts = m => wanted.size && classOf(m) === "x" && m.groups.some(g => wanted.has(g)) ? "z" : "";
 const keyOf = item => { const low = item.rarity === "rare" ? S.lowest(item)[0] : null;
-  return item.rarity[0] + (item.sockets > 9 ? "s" : "") + "|" + SIDES.map(s => S.on(item, s).map(m => (m === low && classOf(m) !== "x" ? "_" : "") + classOf(m) + (m.locked ? "!" : "") + (m.made === "abyss" && !m.hidden ? "~" : m.made === "craft" ? "+" + (classOf(m) === "x" ? m.id : "") : "")).sort().join(",")).join("|"); };
+  return item.rarity[0] + band(item) + "s".repeat(holes(item) - S.sockets(item.kind)) + used(item).map(n => n.slice(0, 2)).join("") + "|" + SIDES.map(s => S.on(item, s).map(m => (m === low && classOf(m) !== "x" ? "_" : "") + classOf(m) + shuts(m) + (m.locked ? "!" : "") + (m.made === "abyss" && !m.hidden ? "~" : m.made === "craft" ? "+" + (classOf(m) === "x" ? m.id : "") : "")).sort().join(",")).join("|"); };
 
 // Every use worth trying here, one for each class of line where a choice of line matters.
-function actions(item) { const out = [], r = item.rarity, hidden = item.mods.some(m => m.hidden), push = (use, omens = [], marks) => { const names = [use, ...omens].filter(n => n !== "Reveal"); if (names.some(n => cost[n] == null)) return; const act = { use, omens, ...(marks ? { marks } : {}) }; if (!S.why(P, item, act)) out.push({ act, cost: names.reduce((t, n) => t + cost[n], 0) }); };
+function actions(item) { const out = [], r = item.rarity, hidden = item.mods.some(m => m.hidden), push = (use, omens = [], marks) => { const names = [use, ...omens].filter(n => n !== "Reveal"); if (names.some(n => cost[n] == null)) return; const act = { use, omens, ...(marks ? { marks } : {}) }; if (!S.why(P, item, act)) out.push({ act, cost: names.reduce((t, n) => t + cost[n], 0) + cost[use] * ((marks?.length || 1) - 1) }); };
   if (hidden) return [{ act: { use: "Reveal", omens: [] }, cost: 0 }];
   const graded = o => [o, "Greater " + o, "Perfect " + o], sided = w => [`Omen of Sinistral ${w}`, `Omen of Dextral ${w}`];
-  if (r === "normal") graded("Orb of Transmutation").forEach(u => push(u));
+  if (r === "normal") graded("Orb of Transmutation").forEach(u => push(u)); if (r !== "rare") push("Orb of Alchemy");
+  for (const n of runes) if (!used(item).includes(n) && !(P.opens[n] && item.opens?.length)) push(n);
   if (r === "magic") { graded("Orb of Augmentation").forEach(u => push(u)); graded("Regal Orb").forEach(u => [[], ...sided("Coronation").map(o => [o])].forEach(o => push(u, o))); push("Orb of Annulment"); sided("Annulment").forEach(o => push("Orb of Annulment", [o])); }
   if (r === "rare") { const both = SIDES.every(s => S.open(item, s));
     graded("Exalted Orb").forEach(u => { push(u); if (both) sided("Exaltation").forEach(o => push(u, [o])); push(u, ["Omen of Greater Exaltation"]); });
@@ -25,36 +32,60 @@ function actions(item) { const out = [], r = item.rarity, hidden = item.mods.som
     push("Orb of Annulment"); [...sided("Annulment"), "Omen of Light"].forEach(o => push("Orb of Annulment", [o])); push("Fracturing Orb");
     const bones = Object.keys(S.PARTS).filter(p => S.PARTS[p](item.kind)).flatMap(p => [`Preserved ${p}`, `Ancient ${p}`]);
     for (const b of bones) for (const side of [null, ...(both || !SIDES.some(s => S.open(item, s)) ? sided("Necromancy") : [])]) for (const lord of [null, ...(S.omensFor(b, P, item).filter(o => S.LORDS[o]))]) for (const echo of [false, true]) push(b, [side, lord, echo ? "Omen of Abyssal Echoes" : null].filter(Boolean));
-    for (const f of Object.keys(S.FORGE)) if (S.forgeFits(f, item.kind)) { const seen = new Set(); item.mods.forEach((m, i) => { const k = m.side + classOf(m); if (!m.locked && !seen.has(k)) { seen.add(k); push(f, [], [i]); } }); } }
+    for (const f of Object.keys(S.FORGE)) if (S.forgeFits(f, item.kind)) { const seen = new Set(); item.mods.forEach((m, i) => { const k = m.side + classOf(m) + shuts(m); if (!m.locked && !seen.has(k)) { seen.add(k); push(f, [], [i]); } });
+      for (const s of SIDES) { const l = item.mods.map((m, i) => i).filter(i => { const m = item.mods[i]; return m.side === s && !m.locked && !m.hidden && classOf(m) === "x"; }); if (l.length > 1) push(f, [], l.slice(0, 2)); } }   /* two worthless lines in one go: an item with a locked line can't be marked again */ }
   if (r !== "normal") for (const e of all) push(e); if (r === "rare") for (const e of all) sided("Crystallisation").forEach(o => { if (S.omensFor(e, P, item).includes(o)) push(e, [o]); });
   return out; }
 
 const clean = item => ({ ...item, mods: item.mods.map(m => ({ ...m })) });
-const show = (key, item) => { const runes = finish.map(name => ({ name, text: P.runes[name] })), full = { ...item, runes };
-  return { key, rarity: item.rarity, ready: !item.mods.some(m => m.hidden || S.pending(m)), lines: item.mods.filter(m => !m.hidden && !S.pending(m)).map(m => [m.text, m.side, m.made, !!m.locked, classOf(m)]), dps: [S.damage(full, 0), S.damage(full, 1)], def: S.defence(full), odd: item.mods.filter(m => m.guess).length }; };
+const show = (key, item) => { const own = (item.runes || []).filter(r => changes(r.name)), full = { ...item, runes: [...own, ...Array(Math.max(0, holes(item) - own.length)).fill(finish)].filter(Boolean) };
+  return { key, rarity: item.rarity, ready: !item.mods.some(m => m.hidden || S.pending(m)), lines: item.mods.filter(m => !m.hidden && !S.pending(m)).map(m => [m.text, m.side, m.made, !!m.locked, classOf(m)]), dps: [S.damage(full, 0), S.damage(full, 1)], def: S.defence(full), runes: own.map(r => r.name), sockets: holes(item), odd: item.mods.filter(m => m.guess).length }; };
 
 const SHOWN = 3, PRICED = 7000; // examples kept of a place: its price is their average, as lines of one class still differ
-const places = new Map(); // key -> { item, reach, moves: null | [{ act, cost, to: [[key, p]] } | { act, cost, sets, echo }] }
+const places = new Map(); // key -> { item, reach, moves: null | [{ act, cost, to: [[key, p]] } | { act, cost, sets, how, echo }] }: the places a reveal offers together, and how often
 function visit(key, item, reach, queue) { let x = places.get(key); if (x) { x.met++; if (x.more.length < SHOWN - 1) x.more.push(item); else if (chance() < SHOWN / x.met) x.more[Math.floor(chance() * x.more.length)] = item; }
   if (!x) { places.set(key, x = { item: clean(item), reach, moves: null, more: [], met: 1 }); queue.push(key); } else if (reach > x.reach) { x.reach = reach; if (!x.moves) queue.push(key); } }
-function open(place, queue, sets) { const { item, reach } = place, rng = dice(7); place.moves = [];
+/* What a reveal offers, counted over SHOWS of them: { some: [lines of one kind, up to SHOWN examples], sets: [[which kinds came together, how often]] }. A loop lives off a chance
+   of one in fifty: from a hundred reveals a plan would pick the place that happened to look best. Places where the same can come share one count. */
+const SHOWS = 6000; let shows = new Map();
+function reveals(item) { const h = item.mods.find(m => m.hidden), bare = { ...item, mods: item.mods.filter(m => m !== h) }, low = S.lowest(bare)[0]?.level ?? 99, key = [h.side, h.floor, h.lord, item.ilvl, (item.opens || []).join(), low, [...S.taken(bare)].sort()].join("|"); if (shows.has(key)) return shows.get(key);
+  const rng = dice(7), kind = new Map(), some = [], sets = new Map(), tell = o => { const c = classOf(o) + shuts(o) + (o.level < low ? "-" : ""); let i = kind.get(c); if (i == null) { kind.set(c, i = some.length); some.push([]); } if (some[i].length < SHOWN) some[i].push(o); return i; };
+  for (let n = 0; n < SHOWS; n++) { const l = [...new Set(S.options(P, item, rng).map(tell))].sort((a, b) => a - b), k = l.join(); if (!l.length) break; const x = sets.get(k); if (x) x[1]++; else sets.set(k, [l, 1]); }
+  const found = { some, sets: [...sets.values()].map(([l, n]) => [l, n / SHOWS]) }; shows.set(key, found); return found; }
+function open(place, queue) { const { item, reach } = place, rng = dice(7); place.moves = [];
   for (const { act, cost: c } of actions(item)) { const dim = reach * Math.exp(-c / 40);
-    if (act.use === "Reveal") { const echo = !!item.mods.find(m => m.hidden).echo, tries = Array.from({ length: sets }, () => S.options(P, item, rng).map(o => { const next = S.choose(item, o), k = keyOf(next); visit(k, next, dim * 0.2, queue); return k; })); place.moves.push({ act, cost: c, sets: tries, echo }); continue; }
+    if (act.use === "Reveal") { const echo = !!item.mods.find(m => m.hidden).echo, { sets: came, some } = reveals(item), to = some.map(l => { const next = l.map(o => S.choose(item, o)), k = keyOf(next[0]); for (const x of next) visit(k, x, dim * 0.2, queue); return k; });
+      place.moves.push({ act, cost: c, sets: came.map(([l]) => l.map(i => to[i])), how: came.map(x => x[1]), echo }); continue; }
     const ends = S.ends(P, item, act, rng, 400), to = new Map();
     for (const e of ends) { const k = keyOf(e.item), t = to.get(k); if (!t) to.set(k, { p: e.p, top: e.p, item: e.item }); else { t.p += e.p; if (rng() < e.p / t.p) t.item = e.item; } }
     if (to.size === 1 && to.has(keyOf(item)) || !to.size) continue;
     for (const [k, t] of to) visit(k, t.item, dim * Math.sqrt(t.p), queue);
     place.moves.push({ act, cost: c, to: [...to].map(([k, t]) => [k, t.p]) }); } }
 
+/* Opens a place, and with it the bones waiting there that could show a line that counts. A reveal leaves nothing to choose, and until it is looked at a loop of bones promises nothing. */
+const hopeful = item => { const h = item.mods.find(m => m.hidden); if (!h || h.echo || h.lord) return false; const bare = { ...item, mods: item.mods.filter(m => m !== h) }, taken = S.taken(bare); return P.mods.some(m => m.side === h.side && classOf(m) !== "x" && (m.src === "roll" || m.src === "abyss" || item.opens?.includes(m.src)) && !m.groups.some(g => taken.has(g))); };
+function unveil(place) { open(place, queue); for (const m of place.moves) for (const [k] of m.to || []) { const x = places.get(k); if (!x.moves && (x.hopeful ??= hopeful(x.item))) open(x, queue); } }
+
 let queue = [], told = new Set();
 // The new places worth a price: those likeliest to be met. The rest count as worth nothing.
 const fresh = () => [...places].filter(([k]) => !told.has(k)).sort((a, b) => b[1].reach - a[1].reach).slice(0, PRICED).flatMap(([k, x]) => { told.add(k); return [x.item, ...x.more].map(i => show(k, i)); });
-function explore({ starts, most, sets = 120, seconds = 60 }) { queue = []; told = new Set(); places.clear(); const from = starts.map(s => { const item = build(s), k = keyOf(item); visit(k, item, 1, queue); return k; }); return { from, ...grow({ most, sets, seconds }) }; }
+/* What a start can be made into by forgemarks and a Fracturing Orb, where the long loops live: one side's worthless lines locked but for one place, or one good line
+   locked. Looked at from the first moment, as so many other uses lead elsewhere that they would be found too late; how to get there the search still has to find. */
+const SEED = 0.4; let seeded = new Map(), turn = 0; // start: its locked variants
+function seeds(item) { const keys = item.rarity !== "rare" || item.opens?.length ? [] : runes.filter(n => P.opens[n] && P.mods.some(m => m.src === P.opens[n] && classOf(m) !== "x")).map(n => ({ use: n, omens: [] })).filter(a => !S.why(P, item, a));   // the rune a wanted line needs is in, too
+  return [item, ...keys.map(a => S.use(P, item, a).item)].flatMap((x, n) => [...(n ? [x] : []), ...locks(x)]); }
+function locks(item) { if (item.rarity !== "rare") return []; const lock = pick => ({ ...item, mods: item.mods.map(m => pick.includes(m) ? { ...m, locked: true } : m) }), junk = s => S.on(item, s).filter(m => classOf(m) === "x" && m.made === "roll");
+  const sides = SIDES.map(s => junk(s).slice(0, 2)).filter(l => l.length), good = item.mods.filter(m => classOf(m) !== "x" && !m.hidden && !m.locked && m.made === "roll");
+  return [...sides.map(lock), ...(sides.length > 1 ? [lock(sides.flat())] : []), ...good.flatMap(m => [lock([m]), ...sides.map(l => lock([m, ...l]))])]; }
+function explore({ starts, most, seconds = 60 }) { queue = []; told = new Set(); places.clear(); worth = null; const from = starts.map(s => { const item = build(s), k = keyOf(item); visit(k, item, 1, queue); return k; }); seeded = new Map(); if (guide !== 1) starts.forEach((s, i) => seeded.set(from[i], seeds(build(s)).map(item => { const k = keyOf(item); visit(k, item, SEED, queue); return k; }))); return { from, ...grow({ most, seconds }) }; }
+// How much sooner a place is opened for the good lines it has: `guide` times for each.
+const near = item => guide === 1 ? 1 : guide ** new Set(item.mods.filter(m => !m.hidden && !S.pending(m)).map(classOf).filter(c => c !== "x")).size;
+const pull = k => { const x = places.get(k); return x.reach * (x.near ||= near(x.item)); };
 /* Opens the places met most, best first: every use there and where it leads. What stays shut can only be sold, so a plan never counts on what wasn't looked at. */
-function grow({ most, sets = 120, seconds = 60 }) { const end = Date.now() + seconds * 1000; let opened = 0; queue = [...new Set(queue)].filter(k => !places.get(k).moves);
-  while (queue.length && opened < most && Date.now() < end) { let best = 0; for (let i = 1; i < queue.length; i++) if (places.get(queue[i]).reach > places.get(queue[best]).reach) best = i; const [k] = queue.splice(best, 1), x = places.get(k); if (x.moves) continue; open(x, queue, sets); opened++; }
+function grow({ most, seconds = 60 }) { const end = Date.now() + seconds * 1000; let opened = 0; queue = [...new Set(queue)].filter(k => !places.get(k).moves);
+  while (queue.length && opened < most && Date.now() < end) { let best = 0; for (let i = 1; i < queue.length; i++) if (pull(queue[i]) > pull(queue[best])) best = i; const [k] = queue.splice(best, 1), x = places.get(k); if (x.moves) continue; open(x, queue); opened++; }
   return { opened, places: places.size, items: fresh() }; }
-function build(s) { const item = { ...S.blank(base, s.ilvl || ilvl, s.rarity) }; for (const l of s.lines || []) item.mods.push(l.hidden ? { side: l.side, made: "abyss", hidden: true, text: "Unrevealed line", groups: [], level: null, floor: 0 } : S.worded(P, l.text, l.side, l.made || "roll", l.locked ? { locked: true } : {})); if (s.lines) item.mods = item.mods.map(m => ({ ...m })); return item; }
+function build(s) { let item = { ...S.blank(base, s.ilvl || ilvl, s.rarity), sockets: s.sockets || 0 }; for (const n of s.runes || []) if (P.runes[n]) item = S.use(P, item, { use: n, omens: [], over: false }).item; for (const l of s.lines || []) item.mods.push(l.hidden ? { side: l.side, made: "abyss", hidden: true, text: "Unrevealed line", groups: [], level: null, floor: 0 } : S.worded(P, l.text, l.side, l.made || "roll", l.locked ? { locked: true } : {})); if (s.lines) item.mods = item.mods.map(m => ({ ...m })); return item; }
 
 /* The value of every place, and the best thing to do there. sell: what the item brings now. dear: a coin spent counts for so much more, for a purse that can't take
    bad luck. A step is taken only when it beats selling by a little, so that noise in the prices doesn't keep a craft going. */
@@ -63,13 +94,44 @@ const HANDLING = 0.01, SURE = 15; // a use costs a little time too, in divines, 
 /* Where a move leads: what the place's example showed, corrected by what real items did in play. Items of one place differ in their worthless lines, and those decide what can still land. */
 function real(m) { if (!m.n) return m.to; const to = new Map(m.to.map(([k, p]) => [k, p * SURE])); for (const [k, n] of m.seen) to.set(k, (to.get(k) || 0) + n); return [...to].filter(([k]) => places.has(k)).map(([k, w]) => [k, w / (SURE + m.n)]); }
 const saw = (m, k) => { m.seen ||= new Map(); m.seen.set(k, (m.seen.get(k) || 0) + 1); m.n = (m.n || 0) + 1; };
-function solve({ sell, starts, dear = 0, least = 0.02 }) { const keys = [...places.keys()], at = new Map(keys.map((k, i) => [k, i])), v = Float64Array.from(keys, k => sell[k] || 0), base_ = v.slice(), pick = Array(keys.length).fill(-1);
-  const rows = keys.map(k => (places.get(k).moves || []).map(m => m.sets ? { pay: m.cost * (1 + dear) + HANDLING, sets: m.sets.map(l => l.map(x => at.get(x))), echo: m.echo } : (to => ({ pay: m.cost * (1 + dear) + HANDLING, to: to.map(([x, p]) => [at.get(x), p]), self: to.find(([x]) => x === k)?.[1] || 0 }))(real(m))));
-  const score = (r, i) => { if (r.sets) { const one = r.sets.map(l => l.reduce((b, x) => Math.max(b, v[x]), 0)), mean = one.reduce((a, b) => a + b, 0) / one.length; return (r.echo ? one.reduce((a, b) => a + Math.max(b, mean), 0) / one.length : mean) - r.pay; }
-    if (r.self > 0.999) return -Infinity; let t = -r.pay; for (const [x, p] of r.to) if (x !== i) t += p * v[x]; return t / (1 - r.self); };
-  let rounds = 0, moved = 1; for (; rounds < 400 && moved > 1e-3; rounds++) { moved = 0; for (let i = 0; i < keys.length; i++) { let best = base_[i], b = -1; rows[i].forEach((r, n) => { const s = score(r, i); if (s > best + (b < 0 ? least : 1e-9)) { best = s; b = n; } }); pick[i] = b; moved = Math.max(moved, Math.abs(best - v[i])); v[i] = best; } }
-  worth = new Map(keys.map((k, i) => [k, v[i]])); choice = new Map(keys.map((k, i) => [k, pick[i]])); plans.push({ worth, choice });
+function settle(sell, last, dear = 0, least = 0.02) { const keys = [...places.keys()], at = new Map(keys.map((k, i) => [k, i])), base_ = Float64Array.from(keys, k => sell(k) || 0), v = base_.map((x, i) => Math.max(x, last?.get(keys[i]) || 0)), pick = new Int32Array(keys.length).fill(-1);
+  // It goes on from the last answer. That one may be too high, but every use costs at least HANDLING, so what isn't earned sinks by more than the 0.001 that would end this.
+  // Every use as numbers in one long row, as this is gone through hundreds of times: a loop of fifty misses to a hit settles slowly.
+  const rows = []; keys.forEach((k, i) => { const moves = places.get(k).moves; if (moves?.length) rows.push([i, moves.map(m => { const pay = m.cost * (1 + dear) + HANDLING; if (m.sets) return { pay, echo: m.echo, one: new Float64Array(m.sets.length), odds: m.how, sets: m.sets.map(l => Int32Array.from(l, x => at.get(x))) };
+    const to = real(m).map(([x, p]) => [at.get(x), p]), away = to.filter(([x]) => x !== i); return { pay, away: 1 - (to.find(([x]) => x === i)?.[1] || 0), where: Int32Array.from(away, x => x[0]), how: Float64Array.from(away, x => x[1]) }; })]); });
+  const score = r => { if (r.sets) { const { sets, one, odds } = r, n = sets.length; let sum = 0; for (let s = 0; s < n; s++) { let b = 0; for (const x of sets[s]) if (v[x] > b) b = v[x]; one[s] = b; sum += b * odds[s]; } const mean = sum; if (!r.echo) return mean - r.pay; sum = 0; for (let s = 0; s < n; s++) sum += Math.max(one[s], mean) * odds[s]; return sum - r.pay; }
+    if (r.away < 0.001) return -Infinity; let t = -r.pay; const { where, how } = r; for (let n = 0; n < where.length; n++) t += how[n] * v[where[n]]; return t / r.away; };
+  let rounds = 0, moved = 1; for (; rounds < 1200 && moved > 1e-3; rounds++) { moved = 0; for (const [i, l] of rows) { let best = base_[i], b = -1; for (let n = 0; n < l.length; n++) { const s = score(l[n]); if (s > best + (b < 0 ? least : 1e-9)) { best = s; b = n; } } pick[i] = b; const d = Math.abs(best - v[i]); if (d > moved) moved = d; v[i] = best; } if (rounds % 2) rows.reverse(); }
+  return { rounds, worth: new Map(keys.map((k, i) => [k, v[i]])), choice: new Map(keys.map((k, i) => [k, pick[i]])) }; }
+function solve({ sell, starts, dear, least }) { let rounds; ({ rounds, worth, choice } = settle(k => sell[k], worth, dear, least)); plans.push({ worth, choice });
   return { rounds, plan: plans.length - 1, worth: Object.fromEntries(starts.map(k => [k, worth.get(k)])) }; }
+const OTHERS = 4, OFTEN = 0.01; // starts looked at in turn; how often a place is met for it to matter
+/* An item is what the aim wants: every line of `must` (codes A0, A1...) and `least` of the `of` after them. */
+const met = (item, { must, of, least }) => { if (item.mods.some(m => m.hidden || S.pending(m))) return false; const have = new Set(item.mods.map(m => +(/^A(\d+)/.exec(classOf(m)) || [])[1])); let n = 0; for (let i = 0; i < must + of; i++) if (have.has(i)) n += i >= must; else if (i < must) return false; return n >= least; };
+const BOLD = 0.3; // of the way to the dearest place: how much better than those like it a place nobody opened may be
+/* The locked variants of a start where only one place is left on the side a missing line of the aim comes on: every miss there can go round again. The cheap uses
+   lead to so many other places that such a loop is never closed by looking at the cheapest first, so each use there that mostly does one thing is looked at at once. */
+function loops(k0, { must }) { let n = 0; for (const k of seeded.get(k0) || []) { const x = places.get(k), item = x.item, have = new Set(item.mods.map(classOf).map(c => c.split(".")[0])), taken = S.taken(item);
+    const side = SIDES.find(s => S.on(item, s).filter(m => m.locked).length === S.open(item, s) + S.on(item, s).length - 1 && P.mods.some(m => m.side === s && /^A\d/.test(classOf(m)) && +classOf(m).slice(1).split(".")[0] < must && !have.has(classOf(m).split(".")[0]) && (m.src === "roll" || m.src === "abyss" || item.opens?.includes(m.src)) && !m.groups.some(g => taken.has(g))));
+    if (!side) continue; if (!x.moves) { unveil(x); n++; } for (const m of x.moves) for (const [y, p] of m.to || []) if (p >= 0.5 && !places.get(y).moves) { unveil(places.get(y)); n++; } } return n; }
+/* Looks further where it may pay. A place nobody opened counts as much as the best opened one with the same good lines; what the plan then wants to walk through is
+   opened, until it leads through open places only. Without this a loop of four uses is never closed: each of its places alone looks like a miss. */
+const core = item => item.rarity[0] + used(item).join() + "|" + SIDES.map(s => S.on(item, s).map(m => [classOf(m), !!m.locked]).filter(([c]) => c !== "x").map(([c, l]) => c + (l ? "!" : "")).sort().join()).join("|");
+function dig({ sell, prize, starts, only, costs, dear, seconds = 30, most = 100, wide = 3, batch = 40 }) { turn += 1; const end = Date.now() + seconds * 1000, best = new Map(), hope = k => { const x = places.get(k); return x.moves ? sell[k] || 0 : Math.max(sell[k] || 0, bold(best.get(x.core ||= core(x.item)) || 0)); }; let opened = 0, top_ = 0; const bold = x => x && x + BOLD * Math.max(0, top_ - x);
+  for (const [k, x] of places) if (x.moves) { const c = x.core ||= core(x.item), w = worth.get(k) || 0; if (w > (best.get(c) || 0)) best.set(c, w); if (w > top_) top_ = w; }
+  /* First the places where the plan as it stands ends only because nobody opened them (a miss that could go round again), until there are none, then those a hopeful plan walks through. */
+  const won = k => prize && sell[k] == null && (places.get(k).won ??= met(places.get(k).item, prize)) ? prize.brings : 0;   // a finished item nobody priced yet
+  const known = k => sell[k] || won(k), say = [{ says: known, last: worth }, { says: k => Math.max(hope(k), won(k)), last: worth }]; let idle = 0, now = 0; if (only && prize) opened = Math.min(loops(only, prize), most / 2);
+  for (let n = 0; Date.now() < end && opened < most && idle < 2; n++) { const w = say[now], s = settle(w.says, w.last, dear), flow = new Map(), top = starts.map((k, i) => [Math.max(s.worth.get(k), ...(seeded.get(k) || []).map(x => s.worth.get(x) / 2)) - costs[i], k]).sort((a, b) => b[0] - a[0]).slice(0, wide).map(x => x[1]); w.last = s.worth;
+    if (only) top.splice(0, top.length, only); else for (let i = 0; i < OTHERS; i++) { const k = starts[(OTHERS * turn + i) % starts.length]; if (!top.includes(k)) top.push(k); }   // and some others in turn, so that no start is left out for looking poor at first
+    /* the locked variants of the best starts too: a loop found from there is what the starts then lead to */
+    for (const k of [...top]) top.push(...seeded.get(k) || []);
+    for (const k0 of top) walk(k0, s.worth, s.choice, 200, (k, p) => { if (!places.get(k).moves) flow.set(k, (flow.get(k) || 0) + p); });
+    const next = [...flow].filter(x => x[1] >= OFTEN).sort((a, b) => b[1] - a[1]).slice(0, batch); if (next.length) idle = 0; else { idle++; now = 1 - now; continue; } if (now) now = 0;
+    for (const [k] of next) { if (Date.now() > end || opened >= most) break; unveil(places.get(k)); opened++; } }
+  return { opened, places: places.size, items: fresh() }; }
+/* Follows a plan from a place and tells `each` how often every place is met, until nothing much moves. */
+function walk(k0, worth, choice, steps, each) { let now = new Map([[k0, 1]]); for (let i = 0; i < steps && now.size; i++) { const next = new Map(); for (const [k, p] of now) { each(k, p); const c = choice.get(k) ?? -1; if (c < 0) continue; for (const [x, q] of leads(k, c, worth)) if (p * q > 1e-5) next.set(x, (next.get(x) || 0) + p * q); } now = next; } }
 const plans = [], take = n => { if (n != null) ({ worth, choice } = plans[n]); };   // every solved plan is kept: the one that played best is used, not the last
 
 /* Plays the plan on real items with fresh dice: every line rolls its own numbers, and every place is looked up again from the item itself. */
@@ -77,33 +139,39 @@ function play({ start, tries, plan: n_, seed = 1, budget = 1e9, most = 300, lear
   for (let n = 0; n < tries; n++) { const rng = dice(7919 * (n + 1) + 104729 * seed); let item = build(start), spent = 0, uses = 0, end = "sold";
     for (;; uses++) { const k = keyOf(item), x = places.get(k), i = choice.get(k) ?? -1; if (learn && (!x || !x.moves && x.reach < 9)) visit(k, item, 10, queue); if (!x) { end = "new"; break; } if (i < 0) break; if (uses >= most) { end = "long"; break; }
       const m = x.moves[i]; if (spent + m.cost > budget) { end = "budget"; break; } let act = m.act;
-      if (act.marks) { const want = x.item.mods[act.marks[0]], j = item.mods.findIndex(y => y.side === want.side && classOf(y) === classOf(want) && !y.locked); if (j < 0) { if (learn) saw(m, k); end = "stuck"; break; } act = { ...act, marks: [j] }; }
-      spent += m.cost; const name = [...act.omens, act.use].join(" + "); used[name] = (used[name] || 0) + 1;
-      if (act.use === "Reveal") { const value = o => worth.get(keyOf(S.choose(item, o))) || 0, best = l => l.reduce((b, o) => value(o) > value(b) ? o : b); let l = S.options(P, item, rng); if (!l.length) { end = "stuck"; break; } let o = best(l); if (learn && m.sets.length < 60) m.sets.push(l.map(z => S.choose(item, z)).map(z => (visit(keyOf(z), z, 1, queue), keyOf(z))));
-        if (m.echo) { const mean = m.sets.reduce((t, s) => t + Math.max(...s.map(z => worth.get(z) || 0)), 0) / m.sets.length; if (value(o) < mean) { l = S.options(P, item, rng); if (l.length) o = best(l); } } item = S.choose(item, o); }
+      if (act.marks) { const took = []; for (const i of act.marks) { const want = x.item.mods[i]; took.push(item.mods.findIndex((y, j) => !took.includes(j) && y.side === want.side && classOf(y) === classOf(want) && shuts(y) === shuts(want) && !y.locked)); } if (took.includes(-1)) { if (learn) saw(m, k); end = "stuck"; break; } act = { ...act, marks: took }; }
+      spent += m.cost; const name = [...act.omens, act.use].join(" + ") + (act.marks?.length > 1 ? ` (${act.marks.length} at once)` : ""); used[name] = (used[name] || 0) + 1;
+      if (act.use === "Reveal") { const value = o => worth.get(keyOf(S.choose(item, o))) || 0, best = l => l.reduce((b, o) => value(o) > value(b) ? o : b); let l = S.options(P, item, rng); if (!l.length) { end = "stuck"; break; } let o = best(l);
+        if (m.echo) { const mean = m.sets.reduce((t, s, i) => t + m.how[i] * Math.max(...s.map(z => worth.get(z) || 0)), 0); if (value(o) < mean) { l = S.options(P, item, rng); if (l.length) o = best(l); } } item = S.choose(item, o); }
       else { const no = S.why(P, item, act); if (no) { if (learn) saw(m, k); end = "stuck"; break; } item = S.use(P, item, act, rng).item; if (learn) { const y = keyOf(item); if (!places.has(y)) visit(y, item, 10, queue); saw(m, y); } } }
     out.push({ spent, uses, end, ...show(keyOf(item), item) }); }
   return { used, out }; }
 
 /* The plan as a tree of what is likely to happen: from each place what to do, and where it leads, down to `least` of all tries. */
-function plan({ start, plan: n_, least = 0.02, most = 60 }) { take(n_); const k0 = keyOf(build(start)), flow = new Map([[k0, 1]]), seen = new Map(), todo = [k0];
-  // How often each place is met, a try: solved by following the plan until nothing much moves.
-  let now = new Map([[k0, 1]]); for (let i = 0; i < 300 && now.size; i++) { const next = new Map(); for (const [k, p] of now) { seen.set(k, (seen.get(k) || 0) + p); const c = choice.get(k) ?? -1; if (c < 0) continue; for (const [x, q] of leads(k, c)) if (p * q > 1e-5) next.set(x, (next.get(x) || 0) + p * q); } now = next; }
-  return [...seen].sort((a, b) => b[1] - a[1]).filter(([, p]) => p >= least).slice(0, most).map(([key, met]) => { const x = places.get(key), c = choice.get(key) ?? -1, m = c < 0 ? null : x.moves[c]; return { key, met, worth: worth.get(key), item: show(key, x.item), do: m && { use: m.act.use, omens: m.act.omens, mark: m.act.marks ? x.item.mods[m.act.marks[0]].text : null, cost: m.cost }, to: m ? leads(key, c).sort((a, b) => b[1] - a[1]).map(([k, p]) => [k, p]) : [] }; }); }
-function leads(k, c) { const m = places.get(k).moves[c]; if (!m.sets) return real(m); const to = new Map(), val = x => worth.get(x) || 0, best = l => l.reduce((a, b) => val(b) > val(a) ? b : a), add = (x, p) => to.set(x, (to.get(x) || 0) + p), n = m.sets.length, tops = m.sets.map(best), mean = tops.reduce((t, x) => t + val(x), 0) / n; let again = 0;
-  for (const x of tops) if (m.echo && val(x) < mean) again += 1 / n; else add(x, 1 / n); if (again) for (const x of tops) add(x, again / n); return [...to]; }
+function plan({ start, plan: n_, least = 0.02, most = 60 }) { take(n_); const k0 = keyOf(build(start)), seen = new Map();
+  walk(k0, worth, choice, 300, (k, p) => seen.set(k, (seen.get(k) || 0) + p));
+  return [...seen].sort((a, b) => b[1] - a[1]).filter(([, p]) => p >= least).slice(0, most).map(([key, met]) => { const x = places.get(key), c = choice.get(key) ?? -1, m = c < 0 ? null : x.moves[c]; return { key, met, worth: worth.get(key), item: show(key, x.item), do: m && { use: m.act.use, omens: m.act.omens, mark: marked(x.item, m.act), cost: m.cost }, to: m ? leads(key, c).sort((a, b) => b[1] - a[1]).map(([k, p]) => [k, p]) : [] }; }); }
+function leads(k, c, says = worth) { const m = places.get(k).moves[c]; if (!m.sets) return real(m); const to = new Map(), val = x => says.get(x) || 0, best = l => l.reduce((a, b) => val(b) > val(a) ? b : a), add = (x, p) => to.set(x, (to.get(x) || 0) + p), tops = m.sets.map(best), mean = tops.reduce((t, x, i) => t + val(x) * m.how[i], 0); let again = 0;
+  tops.forEach((x, i) => { if (m.echo && val(x) < mean) again += m.how[i]; else add(x, m.how[i]); }); if (again) tops.forEach((x, i) => add(x, again * m.how[i])); return [...to]; }
 
 /* Essences and alloys worth trying: each one that can add a line worth something, and of those that can't the cheapest for each side: they only clear or fill a place. */
 function worthwhile() { const best = {}, out = []; for (const e of Object.keys(P.essences).filter(x => cost[x] != null).sort((a, b) => cost[a] - cost[b])) { const l = P.essences[e].map(i => P.mods[i]); if (l.some(m => classOf(m) !== "x" || m.id.startsWith("EssenceAbyss")) || e === "Essence of the Breach") { out.push(e); continue; }
     const k = S.kindOf(e, P).replaces + [...new Set(l.map(m => m.side))].join(); if (!best[k]) { best[k] = e; out.push(e); } } return out; }
 
+const marked = (item, act) => act.marks ? act.marks.map(i => item.mods[i].text).join("” and “") : null;
 /* What could be done at an item's place, best first: [use, omens, line it marks, cost, what it comes to on average after that cost]. */
-function choices({ start, plan: n_, most = 5 }) { take(n_); const k = keyOf(build(start)), x = places.get(k), v = y => worth.get(y) || 0; return (x.moves || []).map((m, i) => { const l = leads(k, i); return { use: m.act.use, omens: m.act.omens, mark: m.act.marks ? x.item.mods[m.act.marks[0]].text : null, cost: m.cost, worth: l.reduce((t, [y, p]) => t + p * v(y), 0) - m.cost }; }).sort((a, b) => b.worth - a.worth).slice(0, most); }
+function choices({ start, plan: n_, most = 5 }) { take(n_); const k = keyOf(build(start)), x = places.get(k), v = y => worth.get(y) || 0; return (x.moves || []).map((m, i) => { const l = leads(k, i); return { use: m.act.use, omens: m.act.omens, mark: marked(x.item, m.act), cost: m.cost, worth: l.reduce((t, [y, p]) => t + p * v(y), 0) - m.cost }; }).sort((a, b) => b.worth - a.worth).slice(0, most); }
+
+/* Every way to lock a line of an item now: why it can't be done, or the chance of each line. A forgemark's lock is the line it puts there, a random one of that side. */
+function locksOf({ start }) { const item = build(start), out = [], tell = i => ({ text: item.mods[i].text, side: item.mods[i].side });
+  if (cost["Fracturing Orb"] != null) { const act = { use: "Fracturing Orb", omens: [] }, no = S.why(P, item, act), can = item.mods.map((m, i) => i).filter(i => item.mods[i].made !== "abyss"); out.push({ use: act.use, cost: cost[act.use], no, picks: false, lines: no ? [] : can.map(i => ({ ...tell(i), at: i, chance: 1 / can.length })) }); }
+  for (const f of Object.keys(S.FORGE)) if (cost[f] != null && S.forgeFits(f, item.kind)) { const why = item.mods.map((m, i) => S.why(P, item, { use: f, omens: [], marks: [i] })), can = why.map((w, i) => i).filter(i => !why[i]); out.push({ use: f, cost: cost[f], no: can.length ? "" : why[0] || "It has no line to mark.", picks: true, lines: can.map(i => ({ ...tell(i), at: i, chance: 1 })) }); }
+  return out; }
 
 // A copied item as build() takes it.
-const copied = ({ text }) => { const { item, problem } = S.read(text, [base], P); if (problem) throw Error(problem); return { rarity: item.rarity, ilvl: item.ilvl, lines: item.mods.map(m => ({ text: m.text, side: m.side, made: m.made, locked: !!m.locked, hidden: !!m.hidden })) }; };
+const copied = ({ text }) => { const { item, problem } = S.read(text, [base], P); if (problem) throw Error(problem); return { rarity: item.rarity, ilvl: item.ilvl, sockets: item.sockets, runes: item.runes.map(r => r.name).filter(changes), lines: item.mods.map(m => ({ text: m.text, side: m.side, made: m.made, locked: !!m.locked, hidden: !!m.hidden })) }; };
 
-const DO = { open(t) { const read = n => JSON.parse(fs.readFileSync(path.join(t.sim, `${n}.json`), "utf8")), index = read("index"); base = index.bases.find(b => b.name === t.base); if (!base) throw Error(`no data for ${t.base}`); P = S.prepare(read(base.pool), index.opens, index.reveals || S.SHARES); ({ classes, cost, ilvl = 82 } = t); all = worthwhile(); finish = (t.finish || []).filter(n => P.runes[n]); return { mods: P.mods.length, odds: P.odds }; },
+const DO = { open(t) { const read = n => JSON.parse(fs.readFileSync(path.join(t.sim, `${n}.json`), "utf8")), index = read("index"); base = index.bases.find(b => b.name === t.base); if (!base) throw Error(`no data for ${t.base}`); P = S.prepare(read(base.pool), index.opens, index.reveals || S.SHARES); ({ classes, cost, ilvl = 82, guide = 1 } = t); all = worthwhile(); shows = new Map(); wanted = new Set(guide === 1 ? [] : P.mods.filter(m => classOf(m) !== "x").flatMap(m => m.groups)); finish = P.runes[t.finish] ? { name: t.finish, text: P.runes[t.finish] } : null; runes = S.sockets(base.kind) ? Object.keys(P.runes).filter(n => changes(n) && cost[n] != null && !(n === "Astrid's Creativity" && S.sockets(base.kind) > 1 && base.hit)) : []; /* never in a big weapon: its sockets are worth more (owner) */ return { mods: P.mods.length, odds: P.odds }; },
   look: ({ items }) => items.map(x => { const item = build(x); return show(keyOf(item), item); }),
-  read: copied, explore, grow, solve, play, plan, choices };
+  read: copied, locks: locksOf, explore, grow, dig, solve, play, plan, choices };
 require("readline").createInterface({ input: process.stdin }).on("line", l => { const t = JSON.parse(l); let r; try { r = { ok: DO[t.do](t) }; } catch (e) { r = { failed: String(e.stack || e).slice(0, 900) }; } process.stdout.write(JSON.stringify(r) + "\n"); });

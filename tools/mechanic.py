@@ -78,17 +78,11 @@ def lines() -> dict[str, list[tuple[str, str]]]:
     for b in db.rows(DATA / "item-bases" / "bases.jsonl"):
         if b["release_state"] == "released":
             out["bases"] += [(b["name"], text if isinstance(text, str) else text.get("text", "")) for text in b["implicits"]]
-    for row in find_rows(DATA / "item-mods" / "socketables.md"):
+    for row in db.rows(DATA / "item-mods" / "socketables.md"):
         slot = re.sub(r"\[[^]|]*[|]([^]]*)\]", r"\1", row["Target"].replace("\\", ""))
         for text in (row["Grants"], f"Bonded: {row['Bonded']}" if row["Bonded"] else ""):
             out["runes"].append((f"{row['Socketable']} in {slot}", text))
     return out
-
-
-def find_rows(page: Path) -> list[dict]:
-    rows = [[c.strip() for c in line.strip().strip("|").split(" | ")] for line in page.read_text(encoding="utf-8").splitlines() if line.startswith("| ")]
-    head = [c.strip(" |") for c in rows[0]]
-    return [dict(zip(head, [*(c.strip(" |") for c in r), *[""] * len(head)])) for r in rows[1:]]
 
 
 def affecting(term: str, sources=SOURCES) -> dict[str, dict[str, list[tuple[str, str]]]]:
