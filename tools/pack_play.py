@@ -32,6 +32,7 @@ class Skill:
     first: int = 0                   # uses on an enemy without your poison that only poison it
     extra: float = 0.0               # chance of one more area on another enemy at least `extra_gap` away
     extra_gap: float = 2.0
+    splash: float = 0.0              # around each target of a Strike, metres
     grows: float = 0.0               # more area for each kill, share
     grows_most: float = 0.0
 
@@ -126,6 +127,8 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
     def strike(cx, cy):
         grown = skill.radius * math.sqrt(1 + min(skill.grows_most, skill.grows * kills))
         found = near(cx, cy, grown) if skill.radius else sorted(near(cx, cy, skill.reach), key=lambda o: math.hypot(o.x - cx, o.y - cy))[:skill.targets]
+        if skill.splash and found and not skill.radius:
+            found = [*found, *(o for o in {id(o): o for m in found for o in near(m.x, m.y, skill.splash)}.values() if o not in found)]
         for m in found:
             for _ in range(int(skill.hits) + (rng.random() < skill.hits % 1)):
                 crit = rng.random() < skill.crit
@@ -149,13 +152,14 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                     step = min(speed * TICK, far - skill.reach)
                     x, y = x + (aim.x - x) * step / far, y + (aim.y - y) * step / far
                 else:
-                    if skill.radius:      # aim where the most are caught
-                        aim = max((m for m in open_ if math.hypot(m.x - x, m.y - y) <= skill.reach + body), key=lambda m: sum(math.hypot(m.x - o.x, m.y - o.y) <= skill.radius for o in open_))
+                    if catches := skill.radius or skill.splash:      # aim where the most are caught
+                        aim = max((m for m in open_ if math.hypot(m.x - x, m.y - y) <= skill.reach + body), key=lambda m: sum(math.hypot(m.x - o.x, m.y - o.y) <= catches + body for o in open_))
                     uses += 1
                     ready = t + skill.seconds
                     if met.get(id(aim), 0) < skill.first and not any(p[1] > t for p in aim.poisons):
                         met[id(aim)] = met.get(id(aim), 0) + 1
-                        poison(aim, 0.0, t + skill.poison_s, not skill.necrotic)
+                        for m in {id(m): m for m in (aim, *(near(aim.x, aim.y, skill.splash) if skill.splash else ()))}.values():
+                            poison(m, 0.0, t + skill.poison_s, not skill.necrotic)
                     else:
                         struck = True
                         strike(aim.x, aim.y)

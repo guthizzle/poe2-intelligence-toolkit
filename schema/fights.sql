@@ -140,12 +140,12 @@ INSERT INTO "fight_echo" VALUES
    'Each Strike near the molten sphere consumes one Redblade-Forged, and a new one comes every 0.6 s', 'D-ascendancies', '1.0.0');
 
 -- What an enemy does to those around it when it dies. line: the words on the gem, passive or item (# is any number). does: explode (share of its maximum Life), plague (the
--- poison damage it took, up to that share) or spread (its poisons, to `most` enemies). needs: poison, regular poison, or hit (the hit itself kills). radius_basis: estimate where the game names none.
+-- poison damage it took, up to that share) spread (its poisons, to `most` enemies), or splash (not on a death: a Strike hits those around its target too). needs: poison, regular poison, or hit (the hit itself kills). radius_basis: estimate where the game names none.
 CREATE TABLE "pack_burst" (
   "name" TEXT PRIMARY KEY,
   "gem" TEXT REFERENCES "gem"("id"),
   "line" TEXT NOT NULL,
-  "does" TEXT NOT NULL CHECK ("does" IN ('explode', 'plague', 'spread')),
+  "does" TEXT NOT NULL CHECK ("does" IN ('explode', 'plague', 'spread', 'splash')),
   "needs" TEXT CHECK ("needs" IN ('poison', 'regular poison', 'hit')),
   "chance" REAL NOT NULL,
   "life_share" REAL,
@@ -167,6 +167,7 @@ INSERT INTO "pack_burst" VALUES
   ('Explosive Impact', NULL, 'Burning Enemies you kill have a #% chance to Explode', 'explode', NULL, 0.05, 0.1, NULL, 2, NULL, 'estimate', 'As if every enemy burns', 'passive/explosive-impact', '1.0.1'),
   ('Rivers of Blood', NULL, 'Enemies you kill on Blood Ground have a #% chance to explode', 'explode', NULL, 0.1, 0.1, NULL, 2, NULL, 'estimate', 'As if every enemy stands on Blood Ground', 'passive/rivers-of-blood', '1.0.1'),
   ('Cursed enemies explode', NULL, 'Cursed Enemies killed by you, or by Allies in your Presence, have a #% chance to explode', 'explode', NULL, 0.33, 0.25, NULL, 2, NULL, 'estimate', 'A Lich passive; as if every enemy is Cursed', 'D-ascendancies/lich', '1.0.1'),
+  ('Splash Damage', NULL, 'Strikes deal Splash Damage', 'splash', NULL, 1, NULL, NULL, 1.5, NULL, 'game text', 'One more Hit on each enemy around the one a Strike hits, taken as strong as the Strike and able to poison like it: the words say Hit, nobody tested the poison. Base radius, more area isn''t in it', 'keyword/splash-damage', '1.0.1'),
   ('Kulemak explosion', NULL, 'Enemies you kill have a #% chance to explode, dealing a quarter of their maximum Life as Chaos', 'explode', NULL, 0.1, 0.25, NULL, 2, NULL, 'estimate', 'A desecrated modifier with 5% to 10%, taken at its best roll', 'PoB''s unique and desecrated modifier data', '1.0.1');
 
 -- How a skill clears apart from what PoB says. first: uses on an enemy without your poison that only poison it. reach_m: how far away it can be used. grows: more area for each kill.

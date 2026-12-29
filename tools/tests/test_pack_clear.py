@@ -52,6 +52,12 @@ class Play(unittest.TestCase):
     def test_a_skill_that_has_to_poison_first_needs_one_more_use(self):
         self.assertEqual(go(Skill(**HIT, radius=4.0, reach=6.0, first=1, poison_s=5.0))["uses"], 2)
 
+    def test_splash_hits_those_beside_the_target_and_poisons_them_first(self):
+        self.assertEqual(go(Skill(**HIT, splash=1.0))["uses"], 2)
+        serpent = {**HIT, "radius": 1.0, "reach": 6.0, "first": 1, "poison_s": 9.0}
+        near = lambda: row(5, 0.8)  # noqa: E731
+        self.assertLess(go(Skill(**serpent, splash=1.5), (), near())["uses"], go(Skill(**serpent), (), near())["uses"])
+
     def test_a_limit_of_poisons_holds(self):
         m = Monster(0, 0, 100, 100, 0, [[10, 9, True], [10, 9, True]])
         self.assertTrue(doomed(m, 0, 0))

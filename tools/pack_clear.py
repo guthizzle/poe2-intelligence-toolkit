@@ -3,7 +3,7 @@
 
   python tools/pack_clear.py <build.xml> [--loadout "<name>"] [--skill "Viper's Bite"]
   python tools/pack_clear.py <build.xml> --with "Bursting Plague" --with "Herald of Plague"     as if the build had these too
-  python tools/pack_clear.py <build.xml> --without "Bursting Plague"
+  python tools/pack_clear.py <build.xml> --with "Splash Damage" --without "Bursting Plague"
   python tools/pack_clear.py bursts                                                             the spreads and explosions it knows
 
 You walk from pack to pack at the build's speed and use one skill. Its hits, crits, area and poison are PoB's, against a normal monster instead of a
@@ -83,14 +83,17 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     for b in found:
         if m := re.search(rf"{re.escape(b['line'])}\s*(\d+) enemies within ([\d.]+) metres", "\n".join(lines)):
             b["most"], b["radius_m"] = int(m[1]), float(m[2])    # at the gem's own level
-    bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0) for b in found]
+    splash = next((b for b in found if b["does"] == "splash" and r["strike"]), None)
+    found = [b for b in found if b["does"] != "splash" or b is splash]
+    s.splash = splash["radius_m"] if splash else 0.0
+    bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0) for b in found if b is not splash]
     speed = 3.7 * info["base"]["move"]
     got = clears(s, bursts, n=n or int(fight_rows.setting("pack_screens")), seed=int(fight_rows.setting("seed")), speed=speed, **{a: b for a, b in field.items() if a != "area_level"})
     assumed = [f"{b['name']}: {b['why']} [{b['source']}]" + ("; its radius is our estimate" if b["radius_basis"] == "estimate" else "") for b in found]
     if known:
         assumed.append(f"{name}: {known['why']} [{known['source']}]")
-    if not radius:
-        assumed.append(f"PoB gives {name} no area, so one use hits {s.targets} at most: splash and piercing aren't in it")
+    if not radius and not splash:
+        assumed.append(f"PoB gives {name} no area, so one use hits {s.targets} at most: piercing isn't in it")
     others = [a for a in r["ailments"] if a != "poison"]
     if others:
         assumed.append(f"{', '.join(others)} isn't in it, so this is too slow if that does the killing")
