@@ -4,6 +4,7 @@
   python tools/mechanic.py "Frenzy Charge"
   python tools/mechanic.py "Frenzy Charge" --does maximum gains     only those parts
   python tools/mechanic.py "Tailwind" --from passives uniques       only these sources
+  python tools/mechanic.py "reserve enemies' life"                  not the game's own wording: every line with all these words, in any order and form
 
 It reads the game text of every skill and support gem, unique, passive (small ones and ascendancies too), rollable modifier, base
 item and rune in this repository's 1.0 data. The parts are sorted by the words of each line, so read the line. Text is no proof of how two
@@ -105,6 +106,34 @@ def any_kind(term: str, sources=SOURCES) -> list[tuple[str, str]]:
             if kinds.search(line) and not pattern(term).search(line) and not re.search("flask|charm", line, re.I)]
 
 
+SMALL = {"a", "an", "the", "of", "on", "in", "to", "for", "from", "by", "with", "and", "or", "your", "you", "my", "that", "what", "which", "is", "are", "any", "every", "all", "source",
+         "sources", "gives", "give", "does"}
+
+
+SAME = {"enem": "enem|target|monster|foe", "target": "enem|target", "foe": "enem|target", "monster": "enem|target|monster"}     # words the game uses for one thing
+
+
+def stems(term: str) -> list[str]:
+    """What is left of each word whatever its form: reserve, reserved and reservation are "reserv"."""
+    words = [w.removesuffix("'s") for w in re.findall(r"[a-z][a-z']+", term.lower().replace("s' ", "s "))]
+    return [re.sub(r"(ations?|ings?|ies|ied|ions?|es|ed|e|y|s)$", "", w) if len(w) > 4 else w.removesuffix("s") if len(w) > 3 else w for w in words if w not in SMALL]
+
+
+def loosely(term: str, sources=SOURCES) -> list[tuple[str, str, str]]:
+    """(source, name, line) of every line that has all the words of the term, in any order and form, but not the term itself."""
+    want, exact = [re.compile(rf"\b(?:{SAME.get(w) or re.escape(w)})", re.I) for w in stems(term)], pattern(term)
+    if len(want) < 2:
+        return []
+    return [(source, name, line.strip()) for source, rows in lines().items() if source in sources for name, line in dict.fromkeys(rows)
+            if all(w.search(line) for w in want) and not exact.search(line)]
+
+
+def every_source(term: str) -> list[tuple[str, str, str]]:
+    """(source, name, line) of all that names this mechanic, in the game's wording or only in all its words. For find.py."""
+    named = [(source, name, line) for by in affecting(term).values() for source, rows in by.items() for name, line in rows]
+    return named + loosely(term)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("term")
@@ -133,7 +162,12 @@ def main() -> int:
         print(f"\n## charges of no named kind, which may include it ({len(generic)})")
         for name, line in generic:
             print(f"  {name}: {line}")
-    if not total and not generic:
+    loose = loosely(a.term, a.sources) if not a.does else []
+    if loose:
+        print(f"\n## all of these words, in another order or form ({len(loose)})")
+        for source, name, line in loose:
+            print(f"  {name} ({source}): {line}")
+    if not total and not generic and not loose:
         print(f"nothing in the 1.0 text names {a.term!r}. Try the game's own word (python tools/find.py \"{a.term}\"). {toolkit.DECIDE}")
         return 1
     if not tree_path.TREE.exists():

@@ -95,6 +95,11 @@ class Parts(unittest.TestCase):
             try_out.change_skill(x, "+Cyclone")
 
 
+    def test_an_edited_item_loses_the_games_id(self):
+        x = {"skills": [], "items": {"Amulet": "Rarity: RARE\nMade Up\nGold Amulet\nUnique ID: abc\nImplicits: 0\n+10 to Spirit"}, "jewels": {}}
+        try_out.change_item(x, "Amulet + +20 to maximum Life", None)
+        self.assertNotIn("Unique ID", x["items"]["Amulet"])
+
     def test_a_support_goes_into_every_group_of_its_skill(self):
         x = {"skills": [{"gems": ["Cyclone", "Rage III"], "stat_set": 1}, {"gems": ["Cyclone", "Rage III"], "stat_set": 3}, {"gems": ["Berserk", "Rage III"]}]}
         try_out.change_gem(x, "Rage III > Brutality III")
@@ -127,11 +132,18 @@ class Parts(unittest.TestCase):
     def test_a_setting_nothing_supplies_is_looked_for_once(self):
         x = {"name": NAME, "config": {"usePowerCharges": True, "enemyDistance": 20, "buffOnslaught": True}}
         w = mock.Mock(title=NAME, plan={"loadouts": [x]}, measure=lambda plans: [{"dps": 1}])
-        with mock.patch.object(qb, "unsupplied", return_value={"usepowercharges"}) as asked, mock.patch.object(qb.make_build, "make"):
-            self.assertIn("usePowerCharges", qb.Work.settings(w, 0))
+        with mock.patch.object(qb, "supplied", return_value=(["usepowercharges"], {"multiplierChannelling": 2})) as asked, mock.patch.object(qb.make_build, "make"):
+            said = qb.Work.settings(w, 0)
+        self.assertIn("turned off usePowerCharges", said)
+        self.assertIn("set multiplierChannelling to 2", said)
         self.assertEqual(asked.call_count, 1, "each look opens PoB for ten seconds")
-        self.assertEqual(w.plan["loadouts"][0]["config"], {"enemyDistance": 20, "buffOnslaught": True})
+        self.assertEqual(w.plan["loadouts"][0]["config"], {"enemyDistance": 20, "buffOnslaught": True, "multiplierChannelling": 2})
 
+    def test_a_warning_can_turn_a_setting_off_too(self):
+        found = [{"id": "condition:conditionenemychilled@x", "level": "warn", "unsupplied": True}, {"id": "condition:conditionenemyshocked@x", "level": "warn"},
+                 {"id": "condition:unset-multiplierchannelling@x", "level": "warn", "set": {"multiplierChannelling": 2}}, {"id": "mana@x", "level": "fail"}]
+        with mock.patch.object(qb.build_check, "check", return_value={"findings": found}):
+            self.assertEqual(qb.supplied(Path("x.xml"), NAME), (["conditionenemychilled"], {"multiplierChannelling": 2}))
 
     def test_a_setting_of_a_skill_the_build_has_stays(self):
         self.assertTrue(qb.has_skill({"skills": [{"gems": [{"name": "Sigil of Power"}]}]}, "sigilOfPowerStages"))

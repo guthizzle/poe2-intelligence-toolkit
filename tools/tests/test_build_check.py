@@ -597,5 +597,85 @@ class SocketedSkills(unittest.TestCase):
         self.assertEqual(use["groups"][skill["group"] - 1], {"set1": True, "set2": False})
 
 
+class NewWarnings(unittest.TestCase):
+    """What a build check told nobody: PoB drops a skill group, counts something the game doesn't have, or can't read a line. These warn only."""
+
+    def test_a_skill_of_an_item_that_is_not_worn_any_more(self):
+        file = lambda source, more="": bc.ET.fromstring(  # noqa: E731
+            '<X><Item id="17">Rarity: UNIQUE\nOld One\nWarpick</Item><Item id="23">Rarity: UNIQUE\nOld One\nWarpick\nGrants Skill: Thunderous Impact</Item>'
+            '<ItemSet title="Late"><Slot name="Weapon 1" itemId="23"/></ItemSet><SkillSet title="Late">'
+            f'<Skill enabled="true" slot="Weapon 1" source="{source}" {more}><Gem nameSpec="Thunderous Impact"/></Skill></SkillSet></X>')
+        (title, skill, what), = bc.item_skill_links(file("Item:17:Old One, Warpick", 'includeInFullDPS="true"'))
+        self.assertEqual((title, skill), ("Late", "Thunderous Impact"))
+        self.assertIn('source="Item:23:Old One, Warpick"', what)
+        self.assertEqual(bc.item_skill_links(file("Item:23:Old One, Warpick", 'includeInFullDPS="true"')), [])
+        self.assertEqual(bc.item_skill_links(file("Item:17:Old One, Warpick")), [], "a bare leftover changes nothing")
+
+    def test_a_held_skill_supplies_its_seconds(self):
+        lines = ["Supported Skills deal 20% more Damage per second spent Channelling, up to 40%"]
+        gems = lambda skill: [{"gems": [{"name": skill, "lines": []}, {"name": "Burgeon II", "lines": lines}]}]  # noqa: E731
+        got = lambda skill: bc.supplied_settings({"groups": [row(skill, "+Burgeon II", full_dps=True)]}, gems(skill))  # noqa: E731
+        self.assertEqual(got("Cyclone")["multiplierChannelling"][0], 2)
+        self.assertEqual(got("Sunder"), {})
+
+    def test_elemental_focus_on_all_that_hits(self):
+        stop = {"name": "Elemental Focus", "lines": ["Supported Skills cannot inflict Elemental Ailments"]}
+        view = {"groups": [row("Comet", "+Elemental Focus", full_dps=True), row("Spark", full_dps=True)]}
+        both = [{"gems": [{"name": "Comet", "lines": []}, stop]}, {"gems": [{"name": "Spark", "lines": []}]}]
+        self.assertIsNone(bc.not_inflicted(both, view, "chill", "Comet"), "Spark can still do it")
+        view["groups"][1]["full_dps"] = False
+        self.assertEqual(bc.not_inflicted(both, view, "chill", "Comet"), "Elemental Focus")
+        self.assertIsNone(bc.not_inflicted(both, view, "bleed", "Comet"))
+        self.assertIsNone(bc.not_inflicted(both, view, "chill", "Chilled Ground boots"))
+
+    def test_only_one_banner_can_stand(self):
+        def found(*groups, placed="bannerPlanted"):
+            out = bc.Findings()
+            bc.banner_checks("Late", {"groups": list(groups), "sources": []}, [{"var": placed}], out)
+            return [(f["id"], f["level"]) for f in out]
+        self.assertEqual(found(row("War Banner"), row("Dread Banner")), [("banners@late", "warn")])
+        self.assertEqual(found(row("War Banner"), row("Dread Banner", enabled=False)), [])
+        self.assertEqual(found(row("War Banner"), row("Dread Banner"), placed="conditionMoving"), [])
+
+    def test_a_hazard_that_lies_there_gets_no_attack_speed(self):
+        parts = [{"name": "Runemark", "group": 1, "counted": True, "triggered": True, "plain": 9.0, "count": 7}]
+        def found(quick):
+            pob = mock.Mock()
+            pob.with_settings.side_effect = [{"skills": {"Runemark": {"speed": 1.0}}}, {"skills": {"Runemark": {"speed": quick}}}]
+            out = bc.Findings()
+            bc.hazard_checks(pob, "Late", {"groups": [row("Kalguuran Standard", full_dps=True)]}, parts, out)
+            pob.watch.assert_called_with()      # it asks for no skill's own numbers afterwards
+            return [(f["id"], f["level"]) for f in out]
+        self.assertEqual(found(1.5), [("hazard-rate:runemark@late", "warn")])
+        self.assertEqual(found(1.0), [])
+
+    def test_undead_minions_go_into_the_line_pob_cannot_read(self):
+        pob = mock.Mock(**{"unread.return_value": [{"where": "Amulet: Bonemeld", "line": "+50 to Armour per Undead Minion"}, {"where": "x", "line": "Something else"}],
+                           "counts.return_value": {"minions": [{"skill": "Raise Zombie", "count": 10, "undead": True}, {"skill": "Wolves", "count": 3, "undead": False}]}})
+        self.assertEqual([t for _, _, t in bc.uncounted_lines(pob)], ["+500 to Armour"])
+
+    def test_what_a_hit_gives_in_rage(self):
+        of = lambda line, **more: {"from": "It", "line": line, "gem": False, **more}  # noqa: E731
+        rows = [of("Gain 1 Rage on Melee Hit"), of("Gain 1 Rage on Melee Hit"), of("Gain 2 Rage on Melee Axe Hit"), of("Supported Skills grant 5 Rage on Melee Hit", gem=True, skill="Cyclone"),
+                of("Supported Skills grant 5 Rage on Melee Hit", gem=True, skill="Sunder"), of("Gain 5 Rage on Melee Hit if you've spent a Frenzy Charge Recently"),
+                of("Gain 2 Rage when Hit by an Enemy"), of("Every Rage also grants 1% increased Armour")]
+        each, _, waits = bc.rage_gains(rows, "Cyclone")
+        self.assertEqual((each, len(waits)), (9, 1))
+
+    def test_rage_climbs_during_the_fight(self):
+        with Pob() as pob, tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "rage.xml"
+            text = GOOD.replace("Spark", "Sunder").replace('<Input name="enemyLightningResist" number="35"/>',
+                                                           '<Input name="enemyLightningResist" number="35"/><Input name="multiplierRage" number="99"/>')
+            hammer = '<Item id="1">Rarity: RARE\nMade Up\nLeaden Greathammer\nImplicits: 0\nGain 2 Rage on Melee Hit</Item><ItemSet id="1" title="Default"><Slot name="Weapon 1" itemId="1"/></ItemSet>'
+            f.write_text(text.replace('<ItemSet id="1" title="Default"/>', hammer), encoding="utf-8")
+            pob.load(f)
+            r = bc.rage_climb(pob, pob.loadout("Endgame (lvl 90)"))
+        self.assertEqual((r["rage"], r["a_hit"]), (30, 2))
+        self.assertGreaterEqual(r["every_s"], 0.5)
+        self.assertAlmostEqual(r["seconds"], 14 * r["every_s"], msg="the first hit gives 2 at once, 14 more follow")
+        self.assertLess(r["dps"], r["dps_full"])
+
+
 if __name__ == "__main__":
     unittest.main()

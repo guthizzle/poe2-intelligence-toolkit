@@ -414,17 +414,20 @@ class Work:
         return "now " + ", ".join(nodes[i]["name"] for i in have if nodes[i].get("isNotable"))
 
     def settings(self, share: float) -> str:
-        """Turn off what nothing in the build supplies any more, such as Power Charges after their source went: their damage isn't there."""
+        """Turn off what nothing in the build supplies any more, such as Power Charges after their source went: their damage isn't there. And turn
+        on what it brings about by itself, such as the seconds a channelled skill with Burgeon has been held."""
         f = self.file()
         make_build.make(self.plan, f)
         x = self.plan["loadouts"][0]
-        idle = unsupplied(f, self.title)   # opens PoB: once, not for each setting
+        idle, own = supplied(f, self.title)   # opens PoB: once, not for each setting
         off = [k for k in x["config"] if k.lower() in idle and not has_skill(x, k)]
-        if not off:
+        on = {k: v for k, v in own.items() if k not in x["config"]}
+        if not off and not on:
             return "all supplied"
-        self.plan = with_loadout(self.plan, config={k: v for k, v in x["config"].items() if k not in off})
-        self.now, self.spoilt = self.measure([self.plan])[0] or self.fail(self.plan), True
-        return f"turned off {', '.join(off)}: nothing supplies it any more"
+        self.plan = with_loadout(self.plan, config={**{k: v for k, v in x["config"].items() if k not in off}, **on})
+        self.now, self.spoilt = self.measure([self.plan])[0] or self.fail(self.plan), self.spoilt or bool(off)
+        return "; ".join([*([f"turned off {', '.join(off)}: nothing supplies it any more"] if off else []),
+                          *([f"set {', '.join(f'{k} to {v:g}' for k, v in on.items())}: the build does it by itself"] if on else [])])
 
     def tool(self, script: str, *args, minutes: float, patient: bool = False) -> str:
         """Run one of the long searches on a copy, and go on with what it wrote."""
@@ -535,10 +538,11 @@ def bare(plan: dict) -> dict:
     return with_loadout(plan, custom={}, skills=[x["skills"][0], *(g for g in x["skills"][1:] if g.get("from") or is_buff(skill_of(g)))])
 
 
-def unsupplied(file: Path, title: str) -> list[str]:
-    """The settings ticked in this build that nothing in it supplies, by build_check."""
-    ids = {f["id"].partition("@")[0].partition(":")[2] for f in build_check.check(file, title)["findings"] if f["id"].startswith("condition:") and f["level"] == "fail"}
-    return sorted(ids)
+def supplied(file: Path, title: str) -> tuple[list[str], dict[str, float]]:
+    """(settings ticked in this build that it doesn't supply, settings left off that it does supply with their value), by build_check."""
+    found = [f for f in build_check.check(file, title)["findings"] if f["id"].startswith("condition:")]
+    return (sorted({f["id"].partition("@")[0].partition(":")[2] for f in found if f["level"] == "fail" or f.get("unsupplied")}),
+            {k: v for f in found for k, v in f.get("set", {}).items()})
 
 
 def classes(w: Work, only: str | None = None) -> list[tuple[float, str, str, list[int], dict]]:
@@ -632,7 +636,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     w = Work(folder, with_rewards(bare(plan)))
     try:
         w.drop_buffs()
-        off = w.settings(0).partition(":")[0]
+        settled = w.settings(0)
         ranked = classes(w, a.ascendancy)
         own = next((r for r in ranked if r[2] == w.plan["ascendancy"]), None)
         pick = next((r for r in ranked if r[2].lower() == a.ascendancy.lower()), None) if a.ascendancy else ranked[0] if ranked else None
@@ -649,8 +653,8 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     nodes = make_build.tree_data()["nodes"]
     print(f"Started from {d.donor[0].stem.removesuffix(' - dev')} ({lent}), one of {len(lend())} saved endgame loadouts.")
     w.say("draft")
-    if off.startswith("turned"):
-        print(f"T{off[1:]}, because nothing in the build supplies it")
+    if settled != "all supplied":
+        print(f"{settled[0].upper()}{settled[1:]}")
     print("\nAscendancies on the same gear and passives (damage, effective life):")
     for r in ranked[:6]:
         print(f"- {r[2]}: {r[4]['dps']:,.0f}, {r[4]['ehp']:,.0f} with {', '.join(nodes[i]['name'] for i in r[3] if nodes[i].get('isNotable'))}" + (" (taken)" if r[2] == w.plan["ascendancy"] else ""))

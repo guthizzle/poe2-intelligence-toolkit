@@ -6,9 +6,9 @@ domain: mechanics
 game_version: 1.0.0
 confidence: likely
 status: current
-sources: [S-0026, S-0025, S-0044, S-0092, S-0210, S-0211, S-0243]
-updated: 2026-12-23
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0026, S-0025, S-0044, S-0092, S-0210, S-0211, S-0243, S-0612]
+updated: 2026-12-29
+reviewed: pending
 ---
 
 Labels: **text** = 1.0 game text or client data.
@@ -42,11 +42,23 @@ Everything that grants a charge, with its condition: mechanics/charge-sources.
 | Pinnacle of Power | consumes all Power Charges; only usable at maximum |
 | Lingering Illusion | destroyed copies drop a Remnant that grants a Power Charge |
 
-Raising max Frenzy Charges (1.0): Fervour (+1, anoint only, not on the
-tree), corrupted gloves (+1; corruption upgrade +2) and Darkray Vectors
-boots (+1), so 6-7 is the ceiling; three small tree nodes give 2% chance to
-gain up to max instead. Frenzy consumers that scale per charge (Eviscerate
-strikes, Spiral Volley more damage) gain from each. **text** [S-0243]
+What raises a maximum (1.0). **text** [S-0612]
+
+| Source | Endurance | Frenzy | Power |
+|---|---|---|---|
+| Passive, also as an anoint | Endurance +1 | Fervour +1 (anoint only [S-0243]) | Overflowing Power +1 |
+| Corruption +1, as an upgrade +2 | belt | gloves | helmet |
+| Boots | - | Darkray Vectors +1 | Powertread +1 |
+| Grip of Kulemak ring, some copies only | +1 | +1 | +1 |
+| Idol, Shaman with Wisdom of the Maji only | Oak in boots +1 | Kraityn in gloves +1 | Alira in helmet +1 |
+| Other | - | - | Legacy of Adonia's Ego in a wand +1; Adonia's Ego wand -1 to +1; Redflare Conduit +3, but you lose all at the maximum |
+
+So Frenzy reaches **7** without a Grip of Kulemak (3, Fervour 1, gloves 2,
+boots 1), **8** with one, and one more for that Shaman. A second Grip would
+add another: the data shows no limit on wearing two, untested in game.
+Three small tree nodes give 2% chance to gain up to max instead [S-0243].
+Frenzy consumers that scale per charge (Eviscerate strikes, Spiral Volley
+more damage) gain from each.
 
 All **text** [S-0026]. A meta-gem line "Socketed Skills cannot consume Charges"
 also exists in the client [S-0026]. Totems and other objects that use your
