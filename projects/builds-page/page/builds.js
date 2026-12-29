@@ -8,8 +8,10 @@ const num = n => n >= 1e6 ? (n / 1e6).toFixed(n < 9.995e6 ? 2 : 1) + 'M' : n >= 
 const safe = s => /^data:image\/webp;base64,[\w+/=]+$/.test(s || '') ? s : '';
 const store = { get: k => { try { return JSON.parse(localStorage.getItem('builds-' + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('builds-' + k, JSON.stringify(v)); } catch { } } };
 
-/* the owner's minimums for a build, 25 December 2026; how well it clears a map has no number */
-const LEAST = [['Damage', v => dmg(v) >= 20e6, '20M'], ['Effective life', v => v.ehp >= 40e3, '40k'], ['Travel speed', v => v.speed >= 10, '10 m/s'], ['Item rarity', v => v.rarity >= 100, '100%'], ['Fire, cold and lightning resistance', v => Math.min(...v.res.slice(0, 3)) >= 75, '75%']];
+/* the owner's minimums for a build, from the table owner_bar through index.json; the numbers here stand in until it is read. How well it clears a map has no number */
+const least = { damage: 20e6, life: 40e3, speed: 10, rarity: 100, resistance: 75 }, short = n => n >= 1e6 ? n / 1e6 + 'M' : n >= 1e4 ? n / 1e3 + 'k' : String(n);
+const LEAST = [['Damage', v => dmg(v) >= least.damage, () => short(least.damage)], ['Effective life', v => v.ehp >= least.life, () => short(least.life)], ['Travel speed', v => v.speed >= least.speed, () => least.speed + ' m/s'],
+  ['Item rarity', v => v.rarity >= least.rarity, () => least.rarity + '%'], ['Fire, cold and lightning resistance', v => Math.min(...v.res.slice(0, 3)) >= least.resistance, () => least.resistance + '%']];
 const dmg = v => v.boss ?? v.dps;
 const meets = v => LEAST.every(([, ok]) => ok(v));
 const STATES = { passed: ['ok', 'Checked'], conditional: ['warn', 'Conditional'], unchecked: ['hot', 'Not checked'], failed: ['hot', 'Failed its check'], dropped: ['hot', 'Dropped'] };
@@ -26,7 +28,7 @@ const $ = id => root.querySelector('#' + id), main = $('b-main');
 let index = null, D = null, B = null, V = null, at_ = 0, tab = 'overview', picked = {}, asked = 0, tree = null, chosen = store.get('compare') || [];
 const F = { q: '', cls: '', sort: 'damage', only: [], ...store.get('list') };
 let first = null; const got = new Map(), fresh = new Map(); // build -> the mark it was read at: a newer mark means its file changed
-const load = async () => { first ||= new Promise((ok, no) => { const began = Date.now(); ctx.watch(DATA + 'index.json', d => { index = d; ok(); if (view === 'list' && $('b-list')) listBody(); if (view === 'build' && B && Date.now() - began < 15000 && byId(B.id)?.mark !== fresh.get(B.id)) { B = null; route(route_); } }).catch(e => { if (index) return; first = null; no(e); }); }); await first; }; // the list on this device first, and the build that is open again when it has changed
+const load = async () => { first ||= new Promise((ok, no) => { const began = Date.now(); ctx.watch(DATA + 'index.json', d => { index = d; Object.assign(least, d.least); ok(); if (view === 'list' && $('b-list')) listBody(); if (view === 'build' && B && Date.now() - began < 15000 && byId(B.id)?.mark !== fresh.get(B.id)) { B = null; route(route_); } }).catch(e => { if (index) return; first = null; no(e); }); }); await first; }; // the list on this device first, and the build that is open again when it has changed
 const whole = async id => { const now = byId(id).mark, old = fresh.has(id) && fresh.get(id) !== now, d = await ctx.read(`${DATA}builds/${id}.json`, old, now); fresh.set(id, now); return d; };
 const byId = id => index.builds.find(b => b.id === id);
 const pic = n => { const s = D && safe(D.img[n]); return s ? `<img src="${s}" alt="">` : ''; };
@@ -78,7 +80,7 @@ function list() {
 <details class="b-filters"><summary id="b-more">Filters</summary><div class="card">${M(Object.entries(ONLY).filter(([k]) => k !== 'yours'), ([k, [t]]) => `<button class="btn" data-only="${k}" aria-pressed="false">${t}</button>`)}</div></details></div>
 <section class="stack" id="b-under"></section>
 <section class="b-table"><div class="b-heads" id="b-heads"><h2><span id="b-what"></span> <span class="dim" id="b-count" role="status"></span></h2>${M(COLUMNS, ([k, t]) => `<button data-sort="${k}" aria-label="Sort by ${t}">${t}</button>`)}<select id="b-sort" aria-label="Sort by">${M(Object.entries(SORTS), ([k, [t]]) => `<option value="${k}">${t}</option>`)}</select></div><div id="b-list"></div></section><div id="b-tray" style="display:contents"></div>
-<p class="dim">Green reaches your minimum: ${LEAST.slice(0, 4).map(l => l[2]).join(', ')}. Damage is the average on a boss where we have one, else Full DPS. The amber number is the damage if something nobody has tested turns out false.</p>`;
+<p class="dim">Green reaches your minimum: ${LEAST.slice(0, 4).map(l => l[2]()).join(', ')}. Damage is the average on a boss where we have one, else Full DPS. The amber number is the damage if something nobody has tested turns out false.</p>`;
   listBody();
 }
 
@@ -177,7 +179,7 @@ numbers() {
   const own = facts(V).filter(([k]) => !/^(Average on a boss|Travel speed)$/.test(k)), stats = list => `<dl class="b-stats">${M(list, ([k, x]) => `<div><dt>${E(k)}</dt><dd>${E(x)}</dd></div>`)}</dl>`;
   return `${isBad() ? status() : ''}<div class="b-cols"><div class="stack">${box('Where the damage comes from', M(src, x => `<div class="b-bar" style="--w:${Math.min(100, x[1] / s.dps * 100)}%"><span>${E((x[0] || unnamed()).replace('Full DoT DPS', 'Damage over time').replace(/^(Best|Full) (.*) DPS$/, '$2'))}${counted(x[2])}${x[3] ? `, from ${E(x[3])}` : ''}</span><b class="num">${num(x[1])}</b><i></i></div>`))}
 ${B.v.length > 1 ? `<section class="card stack b-vers"><h2>Every version</h2><div><p class="dim"><span>Version</span><span>Full DPS</span><span>Eff. life</span></p>${M(B.v, (x, k) => `<button data-v="${k}" aria-current="${k === at_}"><span>${E(x.name)}</span><span>${num(x.st.dps)}</span><span>${num(x.st.ehp)}</span></button>`)}</div></section>` : ''}</div>
-<div class="stack">${box('Your minimums', `<p>${low.length ? `Misses ${low.length} of ${LEAST.length}: ${low.map(([n, , least]) => `${n.toLowerCase()} (${least})`).join(', ')}.` : 'It reaches all of them: 20M damage, 40k effective life, 10 m/s, 100% rarity and capped resistances.'}${v.low && dmg(v) >= 2e7 && v.low[0] < 2e7 ? ' The 20M only holds if the untested part is true.' : ''}</p>`)}
+<div class="stack">${box('Your minimums', `<p>${low.length ? `Misses ${low.length} of ${LEAST.length}: ${low.map(([n, , said]) => `${n.toLowerCase()} (${said()})`).join(', ')}.` : `It reaches all of them: ${LEAST.map(([n, , said]) => `${said()} ${n.toLowerCase()}`).join(', ')}.`}${v.low && dmg(v) >= least.damage && v.low[0] < least.damage ? ` The ${short(least.damage)} only holds if the untested part is true.` : ''}</p>`)}
 ${box(`Stats at level ${+V.lvl}`, stats([['Fire res.', +s.fire_res + '%'], ['Cold res.', +s.cold_res + '%'], ['Lightning res.', +s.lightning_res + '%'], ['Chaos res.', +s.chaos_res + '%'], ['Full DPS', num(s.dps)], ['Item rarity', Math.round(s.rarity) + '%'], ['Life', num(s.life)], ['Energy shield', num(s.es)], ['Mana', num(s.mana)], ['Spirit', num(s.spirit)], ['Move speed', (s.move > 0 ? '+' : '') + s.move + '%'], ...(s.crit ? [['Crit chance', Math.round(s.crit) + '%']] : []), ['Strength', num(s.str)], ['Dexterity', num(s.dex)], ['Intelligence', num(s.int)]]) + (own.length ? stats(own) : ''))}</div>
 <div class="stack">${isBad() ? '' : status()}${box('Files', files())}</div></div>
 <p class="dim">The numbers are Path of Building’s for this version, with gear, passives and supports. An average hit counts crits and the boss’s resistances. For a skill you hold down, or one that strikes many times, the time is for one hit or one stage.</p>`;
