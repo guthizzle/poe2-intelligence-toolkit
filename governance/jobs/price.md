@@ -4,7 +4,7 @@
 
 | Tool | For | Can't |
 |---|---|---|
-| `python tools/exchange_feed.py now "<item>"` | What currency and materials sold for (official feed) | Never rares or uniques. `check "<item>" "1.4 div"`: does it trade at that; `history`: by day; `moves --days 7`: risers, trade per group |
+| `python tools/exchange_feed.py now "<item>"` | What currency and materials sold for (official feed) | Never rares or uniques. `check "<item>" "1.4 div"`: does it trade at that; `history`: by day; `moves`: risers |
 | `python tools/flips.py` | Exchange flips | No live offers |
 | `python tools/prices.py show\|history "<item>"`, `diff`, `age` | Every saved price, dated | Only a price labelled exact holds for particular rolls |
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved and checked in a minute | No rares or exact rolls |
@@ -45,15 +45,15 @@
   calculation or a library id. `sold.py show` puts the change beside the sale.
 - "TOO ROUGH TO LIST BY": get the one search it prints (about 7 requests) through the trade service first. A sweep of the market
   leaves 30 of the requests for this.
-- After a search, `listings.py add` its file.
+- After a search: `listings.py add`.
 - It is what similar ones ask. "To sell quickly" rests on the owner's sales and on what stood unsold for a day (margins per
   modifier: `price_error.py`). List there to sell within hours. It leans low.
 - After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Otherwise add its copied
   text with the price and time. Never add one because its listing vanished.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
   second), gear by the lines people search for. Leave out runes: any buyer adds them.
-- Compare damage and defences at 20% quality, as the trade site's filters and `listings.py find` count them (a listing shows them as they
-  are). Never advise adding quality to sell for more.
+- Compare damage and defences at 20% quality, as the trade site's filters and `listings.py find` count them, not as
+  a listing shows them. Never advise adding quality to sell for more.
 - **A page shows only the cheapest 50** (owner, 2026-12-28). Of a search that finds more, they price the weakest and rule
   out no craft: narrow it (exact base, own strongest lines) or split it (`trade_link.py --min-price`). Marked `CHEAPEST SLICE ONLY`.
 - An item that can still be crafted doesn't match a finished one, and a sanctified or corrupted one can't be improved.
