@@ -98,6 +98,20 @@ CREATE TABLE "own_mark" (
   PRIMARY KEY ("save", "line")
 );
 
+-- What a craft's price table said about an item of the owner's before anyone knew what it would bring (tools/craft_search.py).
+CREATE TABLE "craft_said" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "craft" TEXT,
+  "base" TEXT,
+  "row" TEXT,
+  "list_div" REAL,
+  "record" TEXT NOT NULL,
+  PRIMARY KEY ("save", "line")
+);
+
 -- Each look at a rare for sale: listed, still there, or gone. Gone is never called sold. No seller names, ever.
 CREATE TABLE "listing_seen" (
   "save" TEXT NOT NULL,

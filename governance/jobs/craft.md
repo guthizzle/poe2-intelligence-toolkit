@@ -11,6 +11,7 @@
 | `python tools/craft_plan.py "<base>" --ilvl 81 --start magic --has "<mod>" --do "<step>" --want "<mod>"` | Any other recipe: chance, cost, and the price of buying the item instead | No desecration or corruption. Misses count as worth nothing unless `--worth "<mods> = <price>"` says what they sell for. An unknown weight gives "unknown" |
 | `python tools/craft_routes.py "<base>" --ilvl 82 --key "<mod>" --want "<mod>" --white <div> --magic <price> --fractured <price> --ask <price>` | The four standard routes side by side | No omens, essences or bones. `--weights-from` borrows odds when a base has none published: say so |
 | `python tools/top_gear.py lines "<base>"\|items <creator>\|rank` | What to make: lines most worn, creators' items, wearers per listing | Wearers aren't buyers; any roll counts. `plan`: new capture |
+| `python tools/craft_search.py routes\|better\|score\|check` | The planner's crafts played from base to sale: profit after what own sales brought, better versions, the known mistakes | Only crafts with a walkthrough. No gold, no number of buyers, no proof that the odds are right |
 | `python tools/craft_batches.py plan\|done\|sold\|show` | Real results beside the prediction, and the share of the ask that sales bring | Only what the seller reports. A listing gone is no sale |
 | `python tools/craft_doc.py build --out <folder>` | The owner's craft steps document and planner links, from the private `crafting/steps.json`, with material prices | Doesn't judge a craft or import the document: see below |
 | `python tools/craft_sim.py check` | Walkthroughs for the app's simulator (`projects/craft-planner/README.md`) | No profit |
@@ -24,7 +25,9 @@
 - Pick the method and its way out of a miss first: `crafting/crafting-methods`.
 - Prices come from the newest saved row, and the answer says when it was taken. Never type a price into a craft file: name
   the price row. Rules for prices: `governance/jobs/price.md`.
-- Every craft tool assumes the same sale: every result sells, at 0.675 of its ask (`SOLD_AT` in `tools/sale_pace.py`, a
+- Start with `craft_search.py routes`, and run `better` on a craft before sending it. What it lists under gambles is called one (decision 0043).
+  Never pay more for a start than "pays to".
+- Every other craft tool assumes the same sale: every result sells, at 0.675 of its ask (`SOLD_AT` in `tools/sale_pace.py`, a
   judgement). Say so with any profit, and where it stops paying: `ev` prints the break-even share of the ask.
 - Give the cost of a try, the chance, the expected profit and the chance of going broke together, never profit alone.
 - Count gold (`crafting/gold-costs`): put the total for a batch in its steps, before the first purchase, and prefer few bought items

@@ -250,19 +250,12 @@ function stepBox(P, g, r, id, real, { line = "", proof = "" } = {}) { const s = 
 const leaveRow = (s, item) => { const l = leaves(s, item); return l.length ? `<div class="row">${l.map(x => button("leave", esc(x.say), `data-n="${x.i}"`)).join("")}</div>` : ""; };
 const range = (c, i) => c.high[i] - c.low[i] < 0.02 ? `${pct(c.p[i])}.` : `about ${Math.round(100 * c.low[i])} to ${Math.round(100 * c.high[i])}%.`;
 const whereTo = (g, s, x) => { const t = S.after(g, s, x.go); return t === s.id ? "Do it again" : t === "done" ? "Finished" : t === "stop" ? "Stop here" : t === "new" ? "Next item" : `Step ${g.steps.findIndex(y => y.id === t) + 1}`; };
-/* What an item lists for: { div, guess }, or nothing without a price. By its lines where the walkthrough says so, else by its damage or defence. In the top quarter of
-   a row the price leans towards the next one, so that 599 isn't priced like 550. guess: the table says so, or it stands between two rows. */
-function priced(id, item) { const g = guide(id), by = sellsOf(id, g); if (by) { const d = by(item); return d ? { div: d, guess: false } : null; }
-  const own = g.values?.find(x => S.holds(item, x.if)), t = own?.worth || table(id, g), v = S.damage(item, own?.ele) ?? S.defence(item)[0]?.[1]; if (!t.length || v == null) return null; const rows = [...t, ...(t.floor ? [[0, ...t.floor]] : [])], i = rows.findIndex(([a]) => v >= a); if (i < 0) return null;
-  const [low, d, unsure] = rows[i], [top, more] = rows[i - 1] || [], wide = Math.min(top - low, ...(rows[i - 2] ? [rows[i - 2][0] - top] : [])) / 4, lean = top && more > d ? Math.max(0, 1 - (top - v) / wide) : 0; return { div: d + (more - d || 0) * lean, guess: !!unsure || lean > 0 }; }
+// What an item lists for: { div, guess }, or nothing without a price (asks in proof.js).
+const priced = (id, item) => Proof.asks(craft(id), guide(id), cost)?.(item) || null;
 const worthOf = (id, item) => { const g = guide(id), p = priced(id, item); return p ? p.div : sellsOf(id, g) || table(id, g).length ? 0 : null; };
 // A price as it is listed: whole chaos when it is small.
 function asking(d) { const c = cost("Chaos Orb"); if (!d) return null; if (c && d < 0.5) { const n = Math.max(1, Math.round(d / c)); return { amount: n, unit: "chaos", say: `${n} chaos` }; } const n = +(d >= 10 ? d.toFixed(0) : d.toFixed(1)); return { amount: n, unit: "divine", say: `${n} div` }; }
-/* What it sells for by its damage or defence: the walkthrough's own table, or the craft's: [[least, div, guess]], best first, and floor: [div, guess] for what is under all of them. */
-function table(id, g) { if (g.worth) return g.worth; const p = craft(id)?.prices; if (!p) return []; const at = p.head.findIndex(h => /list at/i.test(h)); if (at < 0) return [];
-  const read_ = r => { const m = /([\d.]+) (div|chaos)/.exec(r[at] || ""), d = m && +m[1] * (m[2] === "chaos" ? cost("Chaos Orb") || 0 : 1); return d > 0 ? [d, /guess/i.test(r[at])] : null; }, low = p.rows.find(r => /^(below|under) /i.test(r[0]));
-  const l = p.rows.filter(r => r !== low).map(r => [+(/^\D{0,12}?([\d,]{3,6})\b/.exec(r[0])?.[1] || "").replace(/,/g, ""), ...(read_(r) || [0])]).filter(([a, b]) => a >= 300 && b > 0); if (l.length + !!low !== p.rows.length && l.length < 3) return [];
-  l.sort((a, b) => b[0] - a[0]); l.floor = low && read_(low); return l; }
+const table = (id, g) => Proof.table(craft(id), g, cost);
 /* What one more forgemark on a finished item is worth by the price table: the best line to swap, or nothing when it doesn't pay on average. */
 const better = new WeakMap();
 function gain(P, id, item) { if (better.has(item)) return better.get(item); let best = null, seed = 7; const now = worthOf(id, item), rng = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -418,11 +411,8 @@ function typed(e) { const t = e.target, own = t.dataset.own; if (own && editing)
 function dropped(e, el) { const t = e.clipboardData?.getData("text"), id = here(); if (!t || !/^Item Class:/m.test(t) || !el.offsetParent || !index || !(id === "bench" || route[0] === "recipe" && guide(id)?.steps.length) || (e.target.closest?.("input, textarea") && e.target.id !== "cp-paste-item")) return; e.preventDefault(); if (id !== "bench") keep.set("sim-mode-" + id, "real"); id !== "bench" && batch.on(id) ? batch.pasted(id, t) : pasted(id, t); }
 const on = el => { document.addEventListener("paste", e => dropped(e, el)); el.addEventListener("click", press); el.addEventListener("input", typed); el.addEventListener("change", e => batch.change(e, here())); el.addEventListener("toggle", e => { const k = e.target.dataset?.line; if (!k || openLines.has(k) === e.target.open) return; e.target.open ? openLines.add(k) : openLines.delete(k); draw(); }, true); };
 const titleOf = ([at, id]) => at === "recipe" ? nameOf(id) : at === "own" ? "Your craft" : "Bench";
-/* What an item of this craft lists for, where that goes by its lines: the walkthrough's `sells`, each [{ if, row, price }] a condition, the start of a row of
-   the craft's price table and a pattern for the price in it. Nothing at all when a price can't be found, so that a changed table never gives a wrong sum. */
-function sellsOf(id, g) { const p = craft(id)?.prices, at = p?.head.findIndex(h => /list at/i.test(h)); if (!g.sells || !p || at < 0) return null;
-  const l = g.sells.map(s => { const m = new RegExp((s.price || "([\\d.]+)") + "\\s*(chaos|div)?").exec(p.rows.find(r => r[0].startsWith(s.row))?.[at] || ""); return m && { if: s.if, div: +m[1] * (m[2] === "chaos" ? cost("Chaos Orb") || 0 : 1) }; });
-  return l.every(Boolean) ? item => l.find(s => S.holds(item, s.if))?.div || 0 : null; }
+// By its lines, where the walkthrough says so: item => div.
+const sellsOf = (id, g) => { const by = g.sells && Proof.asks({ prices: craft(id)?.prices }, { sells: g.sells }, cost); return by ? item => by(item)?.div || 0 : null; };
 const others = () => index ? Object.entries(all()).filter(([id]) => !craft(id)) : []; // the guides that no craft of the list goes with
 // What the recipe page needs of a walkthrough: its data once it is here, prices, and the words used above.
 // The averages are those of the base that the owner's first item has, once it is shown.
