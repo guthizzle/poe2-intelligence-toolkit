@@ -185,6 +185,7 @@ INSERT INTO "fight_setting" VALUES
   ('flask_fits', 0.9, 'of a flask', 'You drink when this share of the flask fits in the pool'),
   ('counted_on', 0.8, 'of pool and flasks', 'What a search counts on of the pool and the flasks'),
   ('short_fight', 8, 's', 'A search plans its mana for a fight of at least this length, however strong the build'),
+  ('rage_again', 0.5, 's', 'Only one Hit in this time can give Rage [keyword/rage]'),
   ('charges_last', 15, 's', 'How long charges last [keyword/charges]'),
   ('chalice_charges', 2, 'flask charges a second', 'What Overflowing Chalice gives life and mana flasks [keyword/overflowing-chalice, R-0333]'),
   ('charge_rounds', 4000, 'rounds', 'How many rounds of a cycle are played for charges, after 50 to warm up'),

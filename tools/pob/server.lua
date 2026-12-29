@@ -1402,6 +1402,28 @@ local function conditions()
 	return { ok = true, options = options, waiting = waiting }
 end
 
+-- What a line can count that PoB itself doesn't put into it: Rage now, at most and a second, and the minions out at once by skill.
+local function counts()
+	local env, o = build.calcsTab.mainEnv, build.calcsTab.mainOutput
+	local list, by = {}, {}
+	for _, skill in ipairs(env.player.activeSkillList or {}) do
+		local kind = skill.minion and skill.minion.minionData
+		local name = skill.activeEffect.grantedEffect.name
+		if kind then
+			local limited = kind.limit and num(env.player.output[kind.limit]) or 0
+			local n = limited > 0 and limited or num(env.calcs and env.calcs.getActiveSkillCount(skill) or build.calcsTab.calcs.getActiveSkillCount(skill))
+			local undead = skill.skillTypes[SkillType.CreatesUndeadMinion] or kind.monsterCategory == "Undead"
+			local key = kind.limit or name .. (kind.name or "")
+			if by[key] then by[key].count = math.max(by[key].count, n)
+			else
+				by[key] = { skill = name, count = n, undead = undead and true or false }
+				list[#list + 1] = by[key]
+			end
+		end
+	end
+	return { ok = true, rage = num(o.Rage), rage_max = num(o.MaximumRage), rage_ps = num(o.RageRegenRecovery or o.RageRegen), minions = list }
+end
+
 -- The loadout names PoB's own dropdown offers for the loaded file.
 local function loadouts()
 	local names = {}
@@ -1830,6 +1852,8 @@ for line in io.lines() do
 			out({ ok = true, m = with_settings(c.inputs, c.defaults, c.without) })
 		elseif c.cmd == "mark_crit" then
 			out(mark_crit())
+		elseif c.cmd == "counts" then
+			out(counts())
 		elseif c.cmd == "loadouts" then
 			out({ ok = true, names = loadouts() })
 		elseif c.cmd == "swap" then

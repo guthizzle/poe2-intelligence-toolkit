@@ -66,6 +66,12 @@ What each check looks at:
   button                     every button beside the main skill, with its cooldown and use time: each needs a reason to be pressed
   hidden-cooldown            a support that gives its skill a cooldown PoB doesn't count (Expanse), so its DPS is far too high
   full-dps                   no damage source ticked for Full DPS
+  item-skill                 a skill an item gives, set up in PoB under an item that isn't worn any more: PoB drops it, and its damage, without a word
+  uncounted                  "per Undead Minion" lines, which PoB can't read: the line to type in for the minions the build has out, and what it adds
+  rage                       how long hits take to fill the Rage that is set (one hit every 0.5 s counts), and the average over the boss fight while it climbs
+  hazard-rate                a hazard you don't lay with an attack, whose damage PoB still raises with attack speed: a warning
+  banners                    several banners counted as placed at once, where the game allows one: a warning
+  spectre-attack             a Spectre with no published attack time, so PoB's damage for it means nothing: a warning (tools/monsters.py)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
@@ -87,6 +93,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -106,6 +113,7 @@ import juice_boss  # noqa: E402
 import ledger  # noqa: E402
 import levelling_tree  # noqa: E402
 import make_build  # noqa: E402
+import monsters  # noqa: E402
 import charge_budget  # noqa: E402
 import fight_rows  # noqa: E402
 import fights  # noqa: E402
@@ -186,6 +194,7 @@ SUPPLY = [(re.compile(a, re.I), re.compile(b, re.I | re.S), what) for a, b, what
     (r"offering|corpse", r"offering|corpse", "a corpse or offering skill"),
     (r"consecrated", r"consecrated", "Consecrated Ground"),
     (r"killed", r"", "kills"),
+    (r"channel", r"\bchannel", "a skill you hold down (Channelling)"),
 )]
 # Words in a passive's text that name something PoB often doesn't show in its numbers.
 QUIET = re.compile(r"\b(mark|curse|charm|flask|minion|totem|companion|banner|warcry|offering|remnant|parr\w+|stun|pin\w*|blind|herald|"
@@ -213,7 +222,8 @@ def stage(name: str, level: int) -> str:
 
 
 class Findings(list):
-    def add(self, check: str, level: str, loadout: str | None, what: str, evidence: str, about: str = "", rests: dict | None = None) -> None:
+    def add(self, check: str, level: str, loadout: str | None, what: str, evidence: str, about: str = "", rests: dict | None = None, **more) -> None:
+        """more: said beside the finding for tools: unsupplied=True, a setting the build can't have although this only warns; set={setting: value}, what it does supply."""
         ident = check + (f":{slug(about)}" if about else "") + (f"@{slug(loadout)}" if loadout else "")
         if not any(f["id"] == ident and f["what"] == what for f in self):
             taken = [f for f in self if f["id"] == ident]
@@ -221,12 +231,37 @@ class Findings(list):
                 f = taken[0]
                 f["what"] += f"; {what}"
                 f["level"] = min(f["level"], level, key=("fail", "warn", "info").index)
+                f.update(more)
                 return
             self.append({"id": ident, "loadout": loadout, "level": level, "what": what, "evidence": evidence, "reason": None,
-                         **({"rests": rests} if rests else {})})
+                         **({"rests": rests} if rests else {}), **more})
 
 
 # --- from the file itself ----------------------------------------------------
+def item_skill_links(root: ET.Element) -> list[tuple[str, str, str]]:
+    """(loadout, skill, what is wrong) for each skill group with supports or damage of its own whose item isn't worn any more.
+
+    PoB ties such a group to its item by source="Item:<id>:<name>" and slot, and drops it silently when they fit nothing worn."""
+    items, out = {i.get("id"): (i.text or "").strip() for i in root.iter("Item")}, []
+    sets = {s.get("title"): s for s in root.iter("ItemSet")}
+    for s in root.iter("SkillSet"):
+        worn = sets.get(s.get("title")) if len(sets) != 1 else next(iter(sets.values()))
+        if worn is None:
+            continue
+        slots = {x.get("name"): x.get("itemId") for x in worn.iter("Slot") if x.get("itemId") not in (None, "0")}
+        for g in s.iter("Skill"):
+            m, gems = re.match(r"Item:(-?\d+):(.*)", g.get("source") or ""), [x.get("nameSpec") or x.get("skillId") or "?" for x in g.iter("Gem")]
+            if not m or not gems or g.get("enabled") == "false" or len(gems) < 2 and g.get("includeInFullDPS") != "true":
+                continue    # a bare leftover changes nothing
+            if slots.get(g.get("slot")) == m[1]:
+                continue
+            gives = [(slot, i) for slot, i in slots.items() if re.search(rf"Grants Skill:.*\b{re.escape(gems[0])}\b", items.get(i, ""))]
+            fix = "; ".join(f"{slot} gives it now: source=\"Item:{i}:{', '.join(items[i].splitlines()[1:3])}\" slot=\"{slot}\"" for slot, i in gives)
+            out.append((s.get("title") or "Default", gems[0], f"{gems[0]}{' with ' + ', '.join(gems[1:]) if gems[1:] else ''} belongs to item {m[1]} ({m[2]}) in {g.get('slot') or 'no slot'}, "
+                        f"which isn't worn there: PoB leaves the group out{' of Full DPS too' if g.get('includeInFullDPS') == 'true' else ''}. {fix or 'Nothing worn gives this skill: take the group out or wear its item'}"))
+    return out
+
+
 def file_checks(path: Path, out: Findings, wanted) -> None:
     """The checks that read the file: `wanted(title)` says whether a set of that title is asked for."""
     for (thing, why), where in sorted(obtainable.wrong_class(path).items()):
@@ -258,6 +293,9 @@ def file_checks(path: Path, out: Findings, wanted) -> None:
             elif r["full_dps_off"]:
                 out.add("full-dps", "info", r["loadout"], "not counted in Full DPS: " + ", ".join(r["full_dps_off"]),
                         "the file (tools/build_feel.py)")
+    for title, skill, what in item_skill_links(ET.parse(path).getroot()):
+        if wanted(title):
+            out.add("item-skill", "warn", title, what, "the file: a skill group's item against the items worn", skill)
     campaign = [t for t in (s.get("title") or "" for s in ET.parse(path).getroot().iter("Spec"))
                 if (level_in(t) or 999) <= MAPS_LEVEL]
     if len(campaign) > 1:
@@ -452,9 +490,164 @@ def lost(base: dict, m: dict) -> dict:
     return {k: round(v, 4) for k, v in got.items() if abs(v) > (1 if k == "mana" else FELT / 2)}
 
 
+CHANNEL_GAIN = re.compile(r"(\d+(?:\.\d+)?)% more Damage per second spent Channelling, up to (\d+)%", re.I)
+
+
+def supplied_settings(view: dict, groups: list[dict]) -> dict[str, tuple[float, str]]:
+    """Settings PoB leaves off that this build brings about by itself: {setting: (value, why)}. groups: Pob.gem_text()'s.
+
+    Minions out need none: PoB counts the most there can be, and `uncounted` says what it can't read."""
+    out: dict[str, tuple[float, str]] = {}
+    held = {s for g in view["groups"] if g["full_dps"] for s in in_use(g)[0] if "Channelling" in tags(s)}
+    for g in groups:
+        mine = [x["name"] for x in g["gems"] if x["name"] in held]
+        for x in g["gems"] if mine else ():
+            for m in filter(None, map(CHANNEL_GAIN.search, x["lines"])):
+                seconds = math.ceil(float(m[2]) / float(m[1]))
+                if seconds > out.get("multiplierChannelling", (0, ""))[0]:
+                    out["multiplierChannelling"] = seconds, f"{mine[0]} is held down, and {x['name']} is full after {seconds} s of it"
+    return out
+
+
+def not_inflicted(groups: list[dict], view: dict, kind: str, source: str) -> str | None:
+    """The support that stops every skill that deals the damage from putting this ailment on (Elemental Focus), when one of their gems was to do it (source)."""
+    if source not in {x["name"] for g in view["groups"] if g["full_dps"] for x in g["gems"]} or kind not in ("shock", "chill", "freeze", "ignite", "electrocute"):
+        return None
+    stops = {}
+    for at, g in zip((n for n, g in enumerate(view["groups"], 1) if g["enabled"]), groups):
+        if view["groups"][at - 1]["full_dps"]:
+            stops[at] = next((x["name"] for x in g["gems"] if any(re.search(r"cannot inflict Elemental Ailments", y, re.I) for y in x["lines"])), None)
+    return next(iter(stops.values())) if stops and all(stops.values()) else None
+
+
+def uncounted_lines(pob: Pob) -> list[tuple[str, str, str]]:
+    """(where, the line PoB can't read, the same line for the undead minions this build has out)."""
+    out, undead = [], None
+    for u in pob.unread():
+        if m := re.match(r"(.*?)(\d+(?:\.\d+)?)(.*) per Undead Minion$", u["line"], re.I):
+            undead = undead if undead is not None else sum(x["count"] for x in pob.counts()["minions"] if x["undead"])
+            out.append((u["where"], u["line"], f"{m[1]}{float(m[2]) * undead:g}{m[3]}" if undead else ""))
+    return out
+
+
+def uncounted_checks(pob: Pob, name: str, base: dict, custom: list[str], out: Findings) -> None:
+    for where, line, typed in uncounted_lines(pob):
+        if not typed:
+            out.add("uncounted", "info", name, f"{where}: \"{line}\" gives nothing, the build has no undead minions in PoB", "PoB result", line)
+        elif typed not in custom:
+            m = pob.with_settings({"customMods": typed})
+            worth = ", ".join(f"{word} {m[k] / base[k] - 1:+.1%}" for k, word in (("dps", "DPS"), ("ehp", "effective life")) if base[k])
+            out.add("uncounted", "warn", name, f"{where}: PoB can't read \"{line}\". With the undead minions counted here it is \"{typed}\": typed in, {worth}", "PoB result (counts) and the item's text", line)
+
+
+def rage_gains(rows: list[dict], skill: str) -> tuple[float, list[str], list[str]]:
+    """(Rage one counted hit of this skill gives, its sources, sources left out because they wait for something). rows: charge_budget.lines_of()'s."""
+    total, by, waits = 0.0, [], []
+    for r in rows:
+        m = re.search(r"\b(?:Gain|Grants?|Supported Skills grant) (\d+(?:\.\d+)?) Rage on (?:Melee )?(?:\w+ )?Hit(.*)", r["line"], re.I)
+        if not m or r.get("gem") and r.get("skill") != skill or re.search(r"\bcompanions?\b|\ballies\b|\bminions?\b", r["line"], re.I):
+            continue
+        if m[2].strip(" .") or r["line"].startswith("Bonded"):
+            waits.append(f"{r['from']}: {r['line']}")
+        else:
+            total, by = total + float(m[1]), [*by, r["from"]]
+    return total, by, waits
+
+
+def rage_climb(pob: Pob, info: dict, plan: dict | None = None, preset: str = "giga-juice") -> dict | None:
+    """How long the build takes to fill the Rage PoB counts from the first moment, and its average DPS over the boss fight while it climbs (tools/fights.py).
+
+    One hit every 0.5 s can give Rage [keyword/rage]. None when no Rage is set. "seconds" is None when nothing the main skill does gives any."""
+    counts, main = pob.counts(), info["context"]["main_skill"]
+    full = counts["rage"]
+    if full <= 0:
+        return None
+    rows = charge_budget.lines_of(pob)[0]
+    each, by, waits = rage_gains(rows, main)
+    hits = max((r["hits_ps"] for r in pob.parts([main])), default=0.0)
+    found = {"rage": full, "most": counts["rage_max"], "a_hit": each, "by": by, "waits": waits, "a_second": counts["rage_ps"], "seconds": None}
+    wait = fight_rows.setting("rage_again")
+    every = math.ceil(wait * hits - 1e-9) / hits if hits > 0 else 0.0     # the first hit after the 0.5 s are over
+    rate = (each / every if every else 0.0) + counts["rage_ps"]
+    if rate <= 0:
+        return found
+    found |= {"every_s": every, "seconds": max(0.0, full - (each if every else 0.0)) / rate}
+    if (plan or {}).get("ramp"):
+        return found        # somebody saved how this build climbs, and every simulation has it in already
+    boss = juice_boss.build_boss(juice_boss.PRESETS[preset], "expected")
+    t = juice_boss.live_ttk(pob, info, boss)
+    if not t:
+        return found
+    climb = {"ramp": "multiplierRage", "ramp_from": 0, "ramp_to": full, "ramp_seconds": max(0.1, found["seconds"])}
+    try:
+        parts = pob.parts(every=bool((plan or {}).get("counts")))
+        told = fights.add_echoes(pob, info, fights.facts(pob, info, plan), parts)
+        ways = {"full": told, "climbing": {**told, "plan": {**told["plan"], **climb}, "ramp_share": fights.ramp_share(pob, info["base"]["dps"], climb)}}
+        got = {k: fights.simulate(parts, x, info["base"], life=t["ttk_exact_s"] * info["base"]["dps"], n=int(fight_rows.setting("fights_in_check")), cases=("likely",),
+                                  recovery=1 - boss.get("life_recovery_less_pct", 0) / 100)["cases"]["likely"] for k, x in ways.items()}
+    except ValueError:      # nothing to play: no such cycle
+        return found
+    return {**found, "dps_full": got["full"]["dps"], "dps": got["climbing"]["dps"], "fight_s": got["climbing"]["time_s"]}
+
+
+def rage_checks(pob: Pob, name: str, info: dict, plan: dict, preset: str, out: Findings) -> None:
+    r = rage_climb(pob, info, plan, preset)
+    if not r:
+        return
+    left = f". Not counted: {'; '.join(r['waits'][:3])}" if r["waits"] else ""
+    if r["seconds"] is None:
+        out.add("rage", "warn", name, f"{r['rage']:.0f} Rage is set from the first second, and nothing here says how the main skill's hits give it, so the time to fill it isn't known{left}", "PoB result and keyword/rage")
+        return
+    how = f"{r['a_hit']:g} Rage a hit ({', '.join(dict.fromkeys(r['by']))}), one hit every {r['every_s']:.2g} s counts" if r["a_hit"] and r["every_s"] else ""
+    how += f"{' and ' if how else ''}{r['a_second']:.1f} a second by itself" if r["a_second"] else ""
+    lost = 1 - r["dps"] / r["dps_full"] if r.get("dps_full") else 0.0
+    out.add("rage", "warn" if lost > AILMENT_LEAN else "info", name, f"{r['rage']:.0f} Rage takes {r['seconds']:.0f} s to fill on a new boss: {how}"
+            + (f". Over the {r['fight_s']:.0f} s fight that is {r['dps'] / 1e6:.2f}M DPS on average, {lost:.0%} less than with full Rage from the start" if r.get("dps_full") else "") + left, "tools/fights.py and keyword/rage")
+
+
+def hazard_checks(pob: Pob, name: str, view: dict, parts: list[dict], out: Findings) -> None:
+    """A hazard that lies there by itself hits when something steps on it: attack speed doesn't make it hit more often, though PoB shows a hit for each attack."""
+    held = {s["name"] for g in view["groups"] if g["enabled"] and any({"Hazard"} <= tags(x) and ({"Persistent"} <= tags(x) or {"Trigger"} <= tags(x)) for x in in_use(g)[0] + in_use(g)[1]) for s in g["gems"]}
+    groups = {n for n, g in enumerate(view["groups"], 1) if {x["name"] for x in g["gems"]} & held and g["enabled"]}
+    ask = {r["name"] for r in parts if r.get("counted") and r["group"] in groups and r["triggered"] and r["plain"] > 0}
+    if not ask:
+        return
+    pob.watch(sorted(ask))
+    try:
+        now, quick = (pob.with_settings(x)["skills"] for x in ({}, {"customMods": "50% increased Attack Speed"}))
+    finally:
+        pob.watch()
+    for skill in sorted(ask):
+        if skill in now and skill in quick and quick[skill]["speed"] > 1.01 * now[skill]["speed"] > 0:
+            n = next(r["count"] for r in parts if r["name"] == skill)
+            out.add("hazard-rate", "warn", name, f"{skill} is a hazard no attack of yours sets off, but PoB gives it {now[skill]['speed']:.2f} hits a second from your attack speed"
+                    + (f", {n:g} times over" if n != 1 else "") + ". Its real rate is how many are laid and stepped on: set the count so that count times that rate is this number, "
+                    "and don't take attack speed for it", "PoB result with and without attack speed, keyword/hazards", skill)
+
+
+def banner_checks(name: str, view: dict, settings: list[dict], out: Findings) -> None:
+    """The game allows one placed banner (keyword/banner-skills); PoB applies every banner that is switched on."""
+    placed = {o["var"] for o in settings} & {"bannerPlanted", "bannerValour"}
+    banners = sorted({s for g in view["groups"] for s in in_use(g)[0] if gem_row(s).get("gem_type") == "Banner" and "Persistent" in tags(s)})
+    if placed and len(banners) > 1:
+        out.add("banners", "warn", name, f"{' and '.join(banners)} all count as placed, and the game has a limit of one placed banner: switch off all but the one that stands during the fight", "keyword/banner-skills (ledger PV-179823732847584172)")
+
+
+def spectre_checks(name: str, view: dict, out: Findings) -> None:
+    for s in sorted({x for g in view["groups"] for x in in_use(g)[0] if x.startswith("Spectre: ")}):
+        if monsters.has_table() and monsters.attack_time(s.removeprefix("Spectre: "))["seconds"] is None:
+            out.add("spectre-attack", "warn", name, f"{s} has no published attack time (the game's own table says 0), so PoB's damage a second for it means nothing: take another Spectre, "
+                    "or measure one attack in game", "client table (tools/monsters.py)", s)
+
+
 def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, ailing: dict, use: dict) -> None:
     flask_settings(view, name, out)
     base, level = info["base"], info["context"]["level"]
+    gems, ticked = pob.gem_text()["groups"], pob.settings()
+    for var, (value, why) in supplied_settings(view, gems).items():
+        if not any(s["var"] == var for s in ticked):
+            m = pob.with_settings({var: value})
+            out.add("condition", "warn", name, f"{var} isn't set, though the build does it: {why}. Set to {value:g}, DPS is {m['dps'] / base['dps'] - 1 if base['dps'] else 0:+.0%}", "gem text and PoB result", f"unset {var}", set={var: value})
     for line in view["custom"] or []:
         m = pob.with_settings(without=[line])
         rests = lost(base, m)
@@ -464,7 +657,7 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
         if m["spirit_unreserved"] < 0 <= base["spirit_unreserved"]:
             worth.append(f"it is {-m['spirit_unreserved']:.0f} Spirit short")
         out.add("custom-modifier", "fail", name, f"typed into PoB by hand, not from the build: {line}; without it {', '.join(worth)}", "the file and PoB result", line, rests)
-    for s in pob.settings():
+    for s in ticked:
         var, label = s["var"], s["label"].rstrip(":?")
         if var == "resistancePenalty":
             if level >= MAPS_LEVEL:
@@ -485,8 +678,14 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
             continue
         rule = next((r for r in SUPPLY if r[0].search(var)), None)
         found = source_of(view, rule[1]) if rule else None
+        if rule and "channel" in rule[0].pattern:    # a support for Channelling skills names them too: only a skill that is one will do
+            found = next((x for g in view["groups"] for x in in_use(g)[0] if "Channelling" in tags(x)), None)
         if kind := ailments.setting_kind(var):
             level, why = ailment_setting(var, s["value"], kind, ailing, dps)
+            if level != "fail" and not ailing["enemy"][kind]["by"] and (stop := not_inflicted(gems, view, kind, ailing["enemy"][kind]["text"])):
+                out.add("condition", "warn", name, f"{said}, but {stop} on every skill that deals the damage says its hits can't put that on an enemy, {ailing['enemy'][kind]['text']}'s included; {worth}",
+                        "gem text and tools/ailments.py", var, rests, unsupplied=True)
+                continue
             out.add("condition", level, name, f"{said}{why}; {worth}", "PoB result and tools/ailments.py", var, rests)
             continue
         if found and var == "conditionEnemyArmourBroken" and (why := cannot_break(view, use, rule[1])):
@@ -965,6 +1164,12 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
         mark_checks(name, worth, base["speed"] * base["crit"] / 100, max(every, cooldown), every <= cooldown, 1 + twice, out)
     use = pob.skill_use()
     condition_checks(pob, name, info, view, out, ailing, use)
+    uncounted_checks(pob, name, base, view["custom"] or [], out)
+    hazard_checks(pob, name, view, pob.parts(), out)
+    banner_checks(name, view, pob.settings(), out)
+    spectre_checks(name, view, out)
+    if when != "campaign":
+        rage_checks(pob, name, info, plan, boss["preset"], out)
     ailment_checks(name, ailing, when != "campaign", out)
     row["ailments"] = {"on_the_boss": {k: ailments.said(k, e) for k, e in ailing["enemy"].items() if e["by"]}, "on_you": {k: e["safe"] for k, e in ailing["you"].items()}}
     had_checks(pob, name, view, receipt.reasons(path), out)

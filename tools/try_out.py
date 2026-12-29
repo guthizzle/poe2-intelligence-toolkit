@@ -272,7 +272,7 @@ def change_item(x: dict, what: str, pob: Pob) -> str:
             raise BadChange(f"no line of {slot} contains {rest!r}")
         n = int(lines[at].split(":")[1])
         lines = [*lines[:at], f"Implicits: {n - sum(rest.lower() in y.lower() for y in lines[at + 1:at + 1 + n])}", *kept]
-    place[key] = "\n".join(lines)
+    place[key] = "\n".join(y for y in lines if not y.startswith("Unique ID:"))   # an edited item isn't the one from the game any more
     return ""
 
 

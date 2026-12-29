@@ -34,7 +34,8 @@ two or three lines counts once, also when PoB lists its lines apart (it sorts a 
 The base's own implicit "+20% to Maximum Quality" (Breach Ring) allows catalyst quality to 40%
 without an essence. A PoB {custom} line fails only when no 1.0 mod on the base gives it: PoB
 lacks some real mods (Conquerors suffixes, desecrated Amanamu suffixes) and marks them custom. Items with a "Unique ID" line are checked too: PoB keeps the ID when
-an exported item is edited, so the ID proves nothing about the mods.
+an exported item is edited, so the ID proves nothing about the mods. An edited copy is told by comparing: with the item of that ID (or that
+name and base) you own or a saved character wears, else with the other items of that ID in the file, and each line that differs is named.
 obtainable.py checks that each line can roll at all; this checks the item as a whole.
 Stdlib only.
 """
@@ -541,6 +542,60 @@ def modifiers(lines, raw):
     return out
 
 
+def rolls_of(text):
+    """What an item rolled: its lines below "Implicits:", as numbers, without runes and PoB's marks. Sockets can be refilled, these stay."""
+    from owned import rolled
+    lines = [x.strip() for x in text.strip().splitlines()]
+    at = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), len(lines))
+    return frozenset(rolled(x).lower() for x in lines[at + 1:] if x and "{rune}" not in x)
+
+
+def unique_id(text):
+    found = re.search(r"^\s*Unique ID: (\S+)", text, re.M)
+    return found and found[1]
+
+
+@lru_cache(None)
+def real_items():
+    """(Unique ID -> texts, (name, base) of a rare -> texts) of the items copied from the game or worn by a saved character."""
+    import owned
+    ids, names = defaultdict(list), defaultdict(list)
+    for x in owned.kept().values():
+        text = owned.pob(x)
+        if text and x["source"] in ("copied", "worn"):
+            if unique_id(text):
+                ids[unique_id(text)].append(text)
+            elif x["rarity"] == "rare":
+                names[x["name"].lower(), x["base"].lower()].append(text)
+    return dict(ids), dict(names)
+
+
+def edited_from(text, real):
+    """How this item differs from the closest of these texts of the real one: "" when it is one of them."""
+    mine = rolls_of(text)
+    other = min((rolls_of(t) for t in real), key=lambda o: len(mine ^ o))
+    said = [f"{word} {'; '.join(sorted(lines)[:4])}{' ...' if len(lines) > 4 else ''}" for word, lines in (("has", mine - other), ("lacks", other - mine)) if lines]
+    return ", ".join(said)
+
+
+def check_against_owned(texts):
+    """item text -> what tells it from the real item, for items with a game's Unique ID that somebody edited (texts: all of one build)."""
+    marked = {t: unique_id(t) for t in texts if unique_id(t)}
+    if not marked:
+        return {}
+    ids, names = real_items()
+    out, first = {}, {}
+    for text, ident in marked.items():
+        lines = [x.strip().lower() for x in text.strip().splitlines()]
+        real = ids.get(ident) or (names.get((lines[1], lines[2])) if len(lines) > 2 else None)
+        if real:
+            if said := edited_from(text, real):
+                out[text] = f"not your own item as it is now, whose name or Unique ID it carries, but an edited or older copy: it {said}"
+        elif said := edited_from(text, [first.setdefault(ident, text)]):
+            out[text] = f"shares its Unique ID with another item in this file, so at most one of them is the real one: this one {said}"
+    return out
+
+
 def check_xml(path, only=None):
     root = ET.parse(path).getroot()
     where = defaultdict(set)
@@ -563,12 +618,13 @@ def check_xml(path, only=None):
         if not only or only in title:
             for slot, reason in jewels_worn({s.get("name"): s.get("itemId") for s in item_set.iter("Slot")}, texts):
                 hits["WARN", texts[next(s.get("itemId") for s in item_set.iter("Slot") if s.get("name") == slot)].strip().splitlines()[1].strip(), reason].add(title)
+    edited = check_against_owned([i.text or "" for i in root.iter("Item") if i.get("id") in where])
     for item in root.iter("Item"):
         if item.get("id") not in where:
             continue
         text = item.text or ""
         name = " / ".join([x.strip() for x in text.strip().splitlines()[1:3]])
-        for level, reason in check_item(text):
+        for level, reason in check_item(text) + ([("UNCONFIRMED", edited[text])] if text in edited else []):
             hits[(level, name, reason)] |= where[item.get("id")]
     return hits
 
@@ -580,7 +636,9 @@ def main():
     ap.add_argument("--item", help="check one PoB item text file")
     a = ap.parse_args()
     if a.item:
-        hits = {(lv, a.item, r): {"item"} for lv, r in check_item(Path(a.item).read_text(encoding="utf-8"))}
+        text = Path(a.item).read_text(encoding="utf-8")
+        edited = [("UNCONFIRMED", r) for r in check_against_owned([text]).values()]
+        hits = {(lv, a.item, r): {"item"} for lv, r in check_item(text) + edited}
     elif a.build:
         hits = check_xml(a.build, a.set)
     else:

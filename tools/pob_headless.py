@@ -541,6 +541,11 @@ class Pob:
         got = self._ask({"cmd": "energy"})
         return {k: got[k] or [] for k in ("invocations", "casts")}
 
+    def counts(self) -> dict:
+        """What lines count that PoB leaves to you: "rage" now, "rage_max", "rage_ps" regenerated, and "minions": [{"skill", "count" out at once, "undead"}]."""
+        r = self._ask({"cmd": "counts"})
+        return {**{k: r[k] for k in ("rage", "rage_max", "rage_ps")}, "minions": r["minions"] or []}
+
     def show(self, skill: str) -> dict:
         """Look at this skill until the next load or loadout, as PoB's skill box does: costs are then its own. {"base", "context"}."""
         return self._ask({"cmd": "show", "name": skill})

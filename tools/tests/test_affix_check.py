@@ -206,5 +206,30 @@ class RealItems(unittest.TestCase):
         self.assertEqual(fails(mask % ("", line)), [])
 
 
+class EditedCopies(unittest.TestCase):
+    """PoB keeps a game item's Unique ID when somebody edits the item."""
+    REAL = "Rarity: RARE\nMade Up\nSolar Amulet\nUnique ID: abc\nImplicits: 0\n{range:0.5}+(10-20) to Spirit\n+80 to maximum Life"
+
+    def told(self, *texts, ids=None, names=None):
+        with mock.patch.object(affix_check, "real_items", return_value=(ids or {}, names or {})):
+            return affix_check.check_against_owned(texts)
+
+    def test_each_line_that_differs_from_the_owned_item_is_named(self):
+        copy = self.REAL.replace("+80 to maximum Life", "+120 to maximum Life")
+        self.assertEqual(self.told(self.REAL, ids={"abc": [self.REAL]}), {})
+        self.assertRegex(self.told(copy, ids={"abc": [self.REAL]})[copy], r"has \+120 to maximum life, lacks \+80 to maximum life")
+        self.assertIn(copy, self.told(copy, names={("made up", "solar amulet"): [self.REAL.replace("Unique ID: abc\n", "")]}))
+
+    def test_a_new_rune_or_another_way_to_write_a_roll_is_no_edit(self):
+        same = self.REAL.replace("{range:0.5}+(10-20) to Spirit", "+15 to Spirit\n{enchant}{rune}+20 to maximum Mana")
+        self.assertEqual(self.told(same, ids={"abc": [self.REAL]}), {})
+
+    def test_two_versions_in_one_file(self):
+        copy = self.REAL.replace("+80", "+120")
+        self.assertEqual(list(self.told(self.REAL, copy)), [copy])
+        plain = copy.replace("Unique ID: abc\n", "")
+        self.assertEqual(self.told(self.REAL, plain), {})     # it claims nothing
+
+
 if __name__ == "__main__":
     unittest.main()

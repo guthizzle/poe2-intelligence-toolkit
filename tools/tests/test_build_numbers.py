@@ -106,6 +106,27 @@ class Compare(unittest.TestCase):
         self.assertEqual(said.count("the same"), 5)
 
 
+class Trees(unittest.TestCase):
+    def test_what_each_cluster_only_one_tree_has_is_worth(self):
+        spark = next(p for p in EXAMPLES if "spark" in p.name)
+        r = bn.compare_trees((spark, "Maps (lvl 80)"), (spark, "Endgame (lvl 92)"))
+        early, late = r["trees"]
+        ids = [i for c in late["only"] for i in c["passives"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        with Pob() as pob:
+            pob.load(spark)
+            base, first = pob.loadout("Endgame (lvl 92)")["base"], late["only"][0]
+            self.assertAlmostEqual(first["dps"], 1 - pob.eval(remove=first["passives"])["dps"] / base["dps"])
+            mine = {n["id"] for n in pob.view()["nodes"] if not n.get("granted")}
+            pob.loadout("Maps (lvl 80)")
+            theirs = {n["id"] for n in pob.view()["nodes"] if not n.get("granted")}
+        self.assertEqual(set(ids), mine - theirs)
+        self.assertEqual({i for c in early["only"] for i in c["passives"]}, theirs - mine)
+        said = run("trees", f"{spark}::Maps (lvl 80)", f"{spark}::Endgame (lvl 92)")
+        self.assertIn(f"{first['cluster']}: {len(first['passives'])} points", said)
+        self.assertIn("Settings: ", said)
+
+
 class Table(unittest.TestCase):
     def test_every_loadout_skill_and_setting_in_one_go(self):
         said = run("table", BOW, MADE_UP, "--skills", "Lightning Arrow,Fireball", "--with", "enemyIsBoss=None", "--with", "enemyIsBoss=Pinnacle", "--show", "a press = hit_dps * 2", "dps", "ehp")
