@@ -430,7 +430,7 @@ class Rough(unittest.TestCase):
     @staticmethod
     def build(**more) -> list[float]:
         """A build without passives: damage, effective life and speed as they are, never a critical hit."""
-        out = [1.0, 1.0, 100.0, 0.0, 1.0, 1.0, 0.0]
+        out = [1.0, 1.0, 100.0, 0.0, 1.0, 1.0, 1.0, 0.0]
         for k, v in more.items():
             out[getattr(tree_rough, k)] = v
         return out
@@ -451,6 +451,10 @@ class Rough(unittest.TestCase):
     def test_equal_passives_add_up_instead_of_multiplying(self):
         m = self.model(effects=self.effects(dict.fromkeys(range(1, 6), {tree_rough.REST: 0.1})))
         self.assertAlmostEqual(m.score({1, 2, 3}), 100 * math.log(1.3))
+
+    def test_penetration_multiplies_increased_damage(self):
+        m = self.model(effects=self.effects({1: {tree_rough.REST: 0.5}, 2: {tree_rough.APARTLY: 0.2}}))
+        self.assertAlmostEqual(m.score({1, 2}), 100 * math.log(1.5 * 1.2))
 
     def test_critical_chance_is_worth_more_beside_critical_damage(self):
         m = self.model(effects=self.effects({1: {tree_rough.CRIT: 0.2}, 2: {tree_rough.MULTI: 1.0}}), sums=self.build(CRIT=0.1, MULTI=2.0))

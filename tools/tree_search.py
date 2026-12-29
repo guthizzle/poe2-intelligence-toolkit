@@ -55,6 +55,7 @@ ALSO = {"move": "movement speed", "area": "area of effect", "speed": "uses a sec
 HEATS = (1.0, 3.0, 0.4, 6.0)   # how freely each process of a wide look wanders
 CLUSTER_REACH = 18     # the most points one cluster and the way to it may cost
 BEAM = 6               # clusters after which a second one is tried
+HOPS, FAR_ENOUGH = 8, 8   # how many runners-up are looked from, and in how many passives they must differ
 LOOK = 1.0             # seconds that whole trees are compared in one wide look
 SOON = 8.0             # seconds below which no look around fits
 TRAVEL = 0.15           # points of score an attribute passive costs: of two trees as good, the one with shorter ways
@@ -66,6 +67,7 @@ FROM_MANA = re.compile(r"damage is taken from mana before life", re.I)
 WITHIN = re.compile(r"on targets within 2 metres", re.I)
 NO_MANA = re.compile(r"you have no mana", re.I)
 KNOCKS = re.compile(r"chance to knock (?:back|enemies back)|^knocks back", re.I)
+INCREASED = re.compile(r"(?:increased|reduced) (?!critical)[^\n]*damage", re.I)
 LAST = 1.0             # seconds kept to mend a shortfall
 MEASURED_SMALLS = 40   # nearby small passives tried in one round
 
@@ -282,6 +284,9 @@ class Search:
         self.bare = self._joined(self.keep)
         self.end = math.inf                   # when growing and shrinking stop halfway: a half-done try is thrown away
         self.flat: set[int] = set()           # passives a wide look found to change nothing; later looks don't ask again
+        self.known: dict[int, list[float]] = {}   # what each passive adds, as last measured
+        self.runners: list[frozenset[int]] = []    # good trees that lost, the best first
+        self.liked: set[int] = set()          # the passives of the trees the last wide look found
         self.idle: set[int] = set()
         self.strict = 1                       # how hard a shortfall counts: lightly while looking around, hard at the end
 
@@ -600,12 +605,15 @@ class Search:
         """What tells passives apart for PoB: their lines, whether they are taken, and with a radius jewel in the build which one it is."""
         return (i in tree, i in self.w.alloc and i in self.travel_kind and i, *((i,) if self.radius else sorted(tp.stats(self.nodes[i]))))
 
-    def look_wide(self, best: set[int], seconds: float, seed: int) -> list[set[int]]:
-        """Trees that look better than this one when every passive's own effect is added up: the best of each search first."""
+    def look_wide(self, best: set[int], seconds: float, seed: int, anew: bool = True) -> list[set[int]]:
+        """Trees that look better than this one when every passive's own effect is added up: the best of each search first.
+
+        anew: measure every passive on this tree. Otherwise only those in it and in the trees the last look liked, and take
+        the others as they were on an earlier tree: what a passive adds changes little from one tree to a similar one."""
         near = self.reach_from(set(), self.points)
         ids = [self.start, *sorted(set(near) | best)]
         at = {i: n for n, i in enumerate(ids)}
-        asked = [i for i in ids[1:] if i in best or i not in self.flat]
+        asked = [i for i in ids[1:] if i in best or (i not in self.flat if anew or not self.known else i in self.liked)]
         # Passives with the same lines do the same, so one of each kind is measured for all of them.
         like: dict[tuple, int] = {}
         for i in asked:
@@ -623,14 +631,20 @@ class Search:
             hit = m["hit"] / 100 if half and m["hit"] else 1.0
             crit, multi, speed = min(1.0, m["crit"] / 100 / hit), max(m["crit_multi"], 1.0), m["speed"] or 1.0
             rest = m["dps"] / max(self.base["dps"], 1) / (hit * (1 + crit * hit * (multi - 1)) * speed)
-            return [rest, m["ehp"] / max(self.base["ehp"], 1), m["accuracy"], crit, multi, speed, *(float(m[k]) for k in RES),
+            return [rest, m["ehp"] / max(self.base["ehp"], 1), m["accuracy"], crit, multi, speed, 1.0, *(float(m[k]) for k in RES),
                     float(m["chaos_res"]), float(m["spirit_unreserved"]), self.mana(m), opening, -self._bled(m), *(float(m[a] - m["req_" + a]) for a in ATTRIBUTES), *(m[k] / self.base[k] for k, _ in counted)]
 
         b, here = self.base, amounts(now)
         kinds = {i: [x - y for x, y in zip(amounts(m), here)] for i, m in zip(one, alone)}
         change = {i: kinds[like[self._same(i, best)]] for i in asked}
-        self.flat |= {i for i, c in change.items() if i not in best and not any(c)}
-        effects = [[(-x if i in best else x) for x in change[i]] if i in change else [0.0] * len(here) for i in ids]
+        for i, c in change.items():          # what multiplies the "increased" lines gets a place of its own
+            if c[tree_rough.REST] and here[tree_rough.REST] and not INCREASED.search("\n".join(tp.stats(self.nodes[i]))):
+                c = change[i] = [*c]
+                c[tree_rough.APARTLY], c[tree_rough.REST] = c[tree_rough.REST] / here[tree_rough.REST], 0.0
+        if anew:
+            self.flat |= {i for i, c in change.items() if i not in best and not any(c)}
+        self.known |= {i: [-x if i in best else x for x in c] for i, c in change.items()}
+        effects = [list(self.known[i]) if i in self.known else [0.0] * len(here) for i in ids]
         fresh, places = [i for i in ids[1:] if i in self.travel_kind and i not in self.w.alloc], range(len(here) - 3 - len(counted), len(here) - len(counted))
         for i in fresh:                       # the model gives these to whichever attribute is short
             for k in places:
@@ -655,8 +669,12 @@ class Search:
         metrics.count(rough_trees=tried)
         trees = {frozenset(t): s for s, t in found if t != mine}
         self.model = model
-        self.say(f"wide look: {tried} rough trees, best {found[0][0] if found else 0:+.1f} by adding up, from {model.score(mine):+.1f}")
-        return [{ids[x] for x in t} for t in sorted(trees, key=lambda t: (-trees[t], sorted(t)))]
+        self.liked = {ids[x] for t in trees for x in t}
+        self.say(f"{len(self.w.seen)} trees, wide look: {tried} rough trees, best {found[0][0] if found else 0:+.1f} by adding up, from {model.score(mine):+.1f}")
+        found = [{ids[x] for x in t} for t in sorted(trees, key=lambda t: (-trees[t], sorted(t)))]
+        self.scores(found)
+        self.runners = sorted({*self.runners, *(frozenset(t) for t in found if self._whole(t))}, key=lambda t: (-self._scored(set(t)), sorted(t)))[:200]
+        return found
 
     # --- whole clusters ---------------------------------------------------------
     def _clusters(self) -> list[set[int]]:
@@ -724,7 +742,7 @@ class Search:
             offers = [s for sets in self.cluster_sets(tree, most) for s in (sets[0], sets[-1])]
             found += buy(tree, held, offers)
         found.sort(key=lambda x: (-x[0], sorted(x[1])))
-        self.say(f"clusters: {len(found)} purchases of one or two measured whole, best {found[0][0] if found else now:+.1f} from {now:+.1f}")
+        self.say(f"{len(self.w.seen)} trees, clusters: {len(found)} purchases of one or two measured whole, best {found[0][0] if found else now:+.1f} from {now:+.1f}")
         out: list[set[int]] = []
         for _, tree, _ in found:              # not three times the same idea
             if all(len(tree ^ t) >= 6 for t in out):
@@ -760,7 +778,7 @@ class Search:
             got = self._scored(trial)
             if got <= top + 0.05 or not self._whole(trial):
                 return False
-            self.say(f"{time.time() - began:5.1f} s, {what}: {top:+.1f} to {got:+.1f}")
+            self.say(f"{time.time() - began:5.1f} s, {len(self.w.seen)} trees, {what}: {top:+.1f} to {got:+.1f}")
             best, top = trial, got
             progress.append([round(time.time() - began, 1), round(top, 2)])
             return True
@@ -771,19 +789,35 @@ class Search:
         def wide() -> bool:
             """Look at whole trees until PoB agrees with nothing new, twice as long after each time that nothing came of it."""
             nonlocal rounds
-            won, dry = False, 0
+            won, dry, anew = False, 0, True
             while dry < 2 and time_for((len(self.graph) - len(self.flat)) * self.w.pace / 2 + LOOK * 2 ** dry):
                 rounds += 1
-                found = self.look_wide(best, LOOK * 2 ** dry, 100 * rounds)
+                found = self.look_wide(best, LOOK * 2 ** dry, 100 * rounds, anew)
+                measured, anew = anew, True
                 if better(max(found, key=self._scored, default=best), "wide look"):
-                    won, dry = True, 0
+                    won, dry, anew = True, 0, False
                     if rounds == 1:
                         self.choose_main(best)
                         top_now = self._scored(best)
                         better(best, "attributes") if top_now > top + 0.05 else None
-                else:
+                elif measured:           # a look on older numbers that finds nothing proves nothing
                     dry += 1
             return won
+
+        def hops() -> bool:
+            """Look from the runners-up as well: what passives add there differs, which leads to trees that adding up from the best one misses."""
+            nonlocal rounds
+            been: list[set[int]] = [best]
+            while len(been) <= HOPS and time_for(LOOK + 400 * self.w.pace):
+                # among those far enough from every tree looked from already
+                here = max((t for t in map(set, self.runners) if all(len(t ^ b) >= FAR_ENOUGH for b in been)), key=self._scored, default=None)
+                if here is None or not self._whole(here):
+                    return False
+                been.append(here)
+                rounds += 1
+                if better(max(self.look_wide(here, LOOK, 100 * rounds, False), key=self._scored, default=best), "a runner-up"):
+                    return True
+            return False
 
         def clusters() -> bool:
             if not time_for(1500 * self.w.pace):
@@ -807,7 +841,7 @@ class Search:
             self.end = began + seconds
         while time_for(0):
             wide()
-            if not bites() and not clusters():
+            if not bites() and not hops() and not clusters():
                 stopped = "nothing better found"
                 break
         if self.shortfall(self.measure([best])[0], best):   # something is still missing: from here on that weighs more than any gain
