@@ -44,6 +44,7 @@ STASH, BAG = (12, 12), (12, 5)   # squares across and down
 BAND = 4                         # gear lies in bands as high as the tallest item
 SLOTS = ("Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt",
          "Life Flask", "Mana Flask", "Charm 1", "Charm 2", "Charm 3", "Jewel")
+WEAPONS = SLOTS[:2]
 CLASSES = ("Warrior", "Duelist", "Ranger", "Huntress", "Witch", "Sorceress", "Mercenary", "Monk", "Druid", "Shadow")
 UI = "art/textures/interface/2d/2dart/uiimages/"
 PANEL, COMMON, TAB = UI + "ingame/inventorypanel/4k/", UI + "common/4k/", UI + "ingame/stashtabwindow/4k/"
@@ -199,12 +200,14 @@ def plan(kit: dict, known: Known, stacks: dict[str, list]) -> dict:
         if i["slot"] not in SLOTS:
             wrong.append(f"{i['name']}: {i['slot']} is no slot; there are {', '.join(SLOTS)}")
         # An owned copy with its rolls was read in the game: it outranks a unique's level in the tables, which can be wrong (Horns of Brynden: 50, really 1)
+        if i.get("second_set") and (i["slot"] not in WEAPONS or not i["level"] <= i["second_set"] < (i.get("out_level") or 101)):
+            wrong.append(f"{i['name']}: second_set is the level a weapon goes into weapon set 2, while it is worn")
         asked = needs(i["name"], base, None if i.get("owned") and i.get("mods") else u)
         if i["level"] < asked:
             wrong.append(f"{i['name']} is planned for level {i['level']} but {base['name']} needs {asked}")
         text = i.get("mods") or [*(u or {}).get("implicit", []), *(u or {}).get("explicit", [])]
         gear.append({"id": i["id"], "kind": "gear", "name": i["name"], "base": base["name"], "rarity": "unique" if i.get("unique") else i.get("rarity", "rare"), "slot": i["slot"], "level": i["level"],
-                     "out": i.get("out_level"), "out_act": act_of(i["out_level"]) if i.get("out_level") else None, "act": act_of(i["level"]), "replaces": i.get("replaces"), "needs": asked, "text": text,
+                     "out": i.get("out_level"), "out_act": act_of(i["out_level"]) if i.get("out_level") else None, "act": act_of(i["level"]), "second": i.get("second_set"), "replaces": i.get("replaces"), "needs": asked, "text": text,
                      "sure": bool(i.get("mods")), "must": i.get("must") or [], "flavour": (u or {}).get("flavour", ""), "w": base["size"][0], "h": base["size"][1], "sockets": i.get("sockets") or [], "skills": (u or {}).get("grants_skills", []),
                      "owned": bool(i.get("owned")), "note": i.get("note") or "", "art": i["name"] if i.get("unique") else base["name"]})
     for n, g in enumerate(kit.get("gems", [])):
@@ -230,8 +233,10 @@ def plan(kit: dict, known: Known, stacks: dict[str, list]) -> dict:
     ids = {t["id"] for t in gear}
     wrong += [f"{t['name']} replaces {t['replaces']!r}, which is no item's id" for t in gear if t["replaces"] and t["replaces"] not in ids]
     for slot in SLOTS[:-1]:
-        worn = sorted((t for t in gear if t["slot"] == slot), key=lambda t: t["level"])
-        wrong += [f"{slot}: {a['name']} is still on at level {b['level']}, when {b['name']} goes on" for a, b in zip(worn, worn[1:]) if a["out"] is None or a["out"] > b["level"]]
+        for worn in ([{**t, "out": min(filter(None, (t["out"], t["second"])), default=None)} for t in gear if t["slot"] == slot and (t["second"] or 99) > t["level"]],
+                     [{**t, "level": t["second"]} for t in gear if t["slot"] == slot and t["second"]]):   # each weapon set by itself
+            worn.sort(key=lambda t: t["level"])
+            wrong += [f"{slot}: {a['name']} is still on at level {b['level']}, when {b['name']} goes on" for a, b in zip(worn, worn[1:]) if a["out"] is None or a["out"] > b["level"]]
     if wrong:
         raise SystemExit("the list has faults:\n  " + "\n  ".join(wrong))
     gear.sort(key=lambda t: (t["act"], t["level"], -t["h"] * t["w"], t["name"]))
@@ -380,14 +385,13 @@ def write_art(have: Path | None) -> None:
 
 # ---------------------------------------------------------------- where to buy it
 MUST = re.compile(r"to Level of|\bDPS\b", re.I)   # the lines a stand-in can't do without
-WEAPONS = ("Weapon 1", "Weapon 2")
 CATEGORY = {"Helmet": "helmet", "Body Armour": "chest", "Gloves": "gloves", "Boots": "boots", "Amulet": "amulet", "Ring 1": "ring", "Ring 2": "ring", "Belt": "belt"}
 
 
 def search_for(t: dict, base: dict | None) -> list[str]:
     """What to look for on the trade site, as trade_link.py's own arguments. A unique: its name on the planned base, with the
-    rolls the plan names at three quarters or better. A rare: any that can be worn at its level, with the levels it adds and half
-    the other lines at 70% or better, because a low-level rare with every line is almost never for sale. The rest: by name."""
+    rolls the plan names at three quarters or better. A rare: any that can be worn at its level, with the levels it adds and the
+    lines in `must`; without `must`, half the other lines at 70% or better, because a low-level rare with every line is almost never for sale. The rest: by name."""
     if t["kind"] != "gear":
         return [t["name"]]
     loose = lambda line, part: f"{line} :: " + str(trade_link.number(round(sum(n) / len(n) * part, 1))) + ":" if (n := [float(x) for x in re.findall(r"\d+(?:\.\d+)?", line)]) else line
@@ -395,15 +399,16 @@ def search_for(t: dict, base: dict | None) -> list[str]:
     if t["rarity"] == "unique":
         rolls = {trade_link.shape(line) for line, _ in trade_link.unique_rolls(t["name"])}
         named = [m for m in t["text"] if t["sure"] and trade_link.shape(m) in rolls and trade_link.more_is_better(m) and not m.startswith("-")]
-        return [t["name"], "--base", t["base"], *(x for m in named if m not in need for x in ("--mod", loose(m, .75))), *(x for m in need for x in ("--mod", m))]
+        return [t["name"], "--base", t["base"], *(x for m in named if trade_link.shape(m) not in {trade_link.shape(n) for n in need} for x in ("--mod", loose(m, .75))), *(x for m in need for x in ("--mod", m))]
     if t["rarity"] in ("normal", "magic") or not t["sure"]:
         return [t["base"]]
     out = ["--rarity", "rare", *(["--filter", f"lvl=:{t['level']}"] if t["level"] > 1 else [])]
-    out = [t["base"], *out] if t["slot"] in WEAPONS or t["slot"] not in CATEGORY else ["--category", CATEGORY[t["slot"]], *out]
+    out = [t["base"], *out] if t["slot"] in (*WEAPONS, "Amulet", "Ring 1", "Ring 2", "Belt") or t["slot"] not in CATEGORY else ["--category", CATEGORY[t["slot"]], *out]
     if "--category" in out:   # the planned kind of armour: another kind asks for another attribute
         out += [x for kind, short in (("armour", "ar"), ("evasion", "ev"), ("energy_shield", "es")) if (base or {}).get("properties", {}).get(kind) for x in ("--filter", f"{short}=1:")]
-    must = [*need, *(m for m in t["text"] if MUST.search(m) and m not in need)]
-    rest = [m for m in t["text"] if m not in must]
+    must = [*need, *(m for m in t["text"] if MUST.search(m) and trade_link.shape(m) not in {trade_link.shape(n) for n in need})]
+    own = [trade_link.shape(i["text"]) for i in (base or {}).get("implicits", [])]   # every copy of the base has these
+    rest = [] if need else [m for n, m in enumerate(t["text"]) if m not in must and not (trade_link.shape(m) in own and n < len(own))]
     return out + [x for m in must for x in ("--mod", m)] + [x for m in rest for x in ("--any", loose(m, .7))] + (["--any-min", str(-(-len(rest) // 2))] if rest else [])
 
 

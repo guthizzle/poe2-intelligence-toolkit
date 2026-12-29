@@ -18,6 +18,7 @@
 .campaign .tabs2 button[aria-pressed=false]{filter:brightness(.6)}
 .campaign .cell{position:absolute;left:calc(var(--u)*(22 + var(--x)*105.667));top:calc(var(--u)*(var(--top) + var(--y)*105.667));width:calc(var(--u)*105.667*var(--cw));height:calc(var(--u)*105.667*var(--ch))}
 .campaign .worn{position:absolute;left:calc(var(--u)*var(--x));top:calc(var(--u)*var(--y));width:calc(var(--u)*var(--cw));height:calc(var(--u)*var(--ch))}
+.campaign .sets{position:absolute;left:calc(var(--u)*129);bottom:calc(100% - var(--u)*226);display:flex;gap:2px;z-index:2}.campaign .sets button{min-height:0;width:max(32px,calc(var(--u)*76));height:max(32px,calc(var(--u)*60));padding:0;border:1px solid #6b5526;border-radius:3px 3px 0 0;background:#14110bee;color:#cbb684;font-weight:700}.campaign .sets [aria-pressed=true]{background:#6b4a1a;color:#fff3cf}.campaign .sets .new[aria-pressed=false]{box-shadow:0 0 0 2px #f2c14e}
 .campaign .item{min-height:0;padding:0;border:0;border-radius:0;display:grid;grid-template:100%/100%;place-items:center;background:#10103a99;transition:none;box-shadow:inset 0 0 0 1px #0006}.campaign .item:active:enabled{transform:none}
 .campaign .item:hover:enabled{background:#24246ab0}.campaign .worn.item{background:none}.campaign .worn.item:hover{background:#ffffff14}
 .campaign .item>img{grid-area:1/1;width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 3px #000)}

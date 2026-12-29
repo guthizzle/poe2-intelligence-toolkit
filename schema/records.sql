@@ -337,6 +337,7 @@ CREATE TABLE "setup_item" (
   "slot" TEXT,
   "level" INTEGER,
   "out_level" INTEGER,
+  "second_set_level" INTEGER,
   "replaces" TEXT,
   "owned" INTEGER,
   "note" TEXT

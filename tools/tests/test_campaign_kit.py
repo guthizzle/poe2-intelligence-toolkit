@@ -156,6 +156,17 @@ class Database(unittest.TestCase):
                 K.check({**self.FULL, **kit})
 
 
+class SecondSet(unittest.TestCase):
+    def test_each_weapon_set_has_its_own_hand(self):
+        both = [item("wand", "Weapon 1", 2, second_set=11, out_level=20), item("Torch", "Weapon 1", 11, "Staff"), item("staff", "Weapon 1", 20, "Staff", second_set=20)]
+        self.assertEqual([t["second"] for t in plan(items=both)["things"]], [11, None, 20])
+        with self.assertRaises(SystemExit) as e:   # the staff is in the same set and hand
+            plan(items=[{**both[0], "out_level": 25}, *both[1:]])
+        self.assertIn("wand is still on at level 20", str(e.exception))
+        with self.assertRaises(SystemExit):
+            plan(items=[item("hood", "Helmet", 16, "Hood", second_set=16)])
+
+
 @unittest.skipUnless((K.trade_link.DATA / "items.tsv").exists(), "the trade site's lists aren't in this copy")
 class Trade(unittest.TestCase):
     """Links for a thing still to get, made offline."""
@@ -184,6 +195,10 @@ class Trade(unittest.TestCase):
         self.assertIn("ev", q["filters"]["equipment_filters"]["filters"])
         self.assertEqual([(g["type"], len(g["filters"])) for g in q["stats"]], [("and", 1), ("count", 3)])
         self.assertEqual((q["stats"][1]["value"]["min"], q["stats"][1]["filters"][0]["value"]["min"]), (2, 28))
+
+    def test_a_rare_with_lines_it_must_have_asks_for_those_alone(self):
+        q = self.query(name="Any", base="Topaz Ring", rarity="rare", slot="Ring 2", level=14, text=["16% increased Fire Damage", "+30 to maximum Life"], must=["10% increased Fire Damage"])
+        self.assertEqual((q["type"], [(g["type"], [f["value"] for f in g["filters"]]) for g in q["stats"]]), ("Topaz Ring", [("and", [{"min": 10}])]))
 
     def test_the_rest_goes_by_name_and_an_unknown_line_or_thing_makes_no_wrong_link(self):
         real = K.trade_link.read_tsv

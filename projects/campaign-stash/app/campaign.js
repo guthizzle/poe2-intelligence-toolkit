@@ -10,7 +10,7 @@ const TOP = { stash: 292, bag: 1200 }, HEAD = { unique: 2, rare: 2 };
 const keep = { get() { try { return JSON.parse(localStorage.getItem("app-campaign")); } catch { return null; } }, set(v) { try { localStorage.setItem("app-campaign", JSON.stringify(v)); } catch {} } };
 
 Views.campaign = { mount(el, ctx) {
-  let runs = [], R = null, steps = [], at = 0, tab = 0, shown = null, held = false, lost = false;
+  let runs = [], R = null, steps = [], at = 0, tab = 0, set = 1, shown = null, held = false, lost = false;
   const mine = { have: {}, setup: "", steps: {}, mode: "run", at: "", ...keep.get() };
   el.dataset.on = "stash"; el.innerHTML = ctx.waiting?.([]) || "";
 
@@ -23,11 +23,13 @@ Views.campaign = { mount(el, ctx) {
   const have = t => mine.have[t.key] ?? t.owned, act = () => steps[at].act, now = () => steps[at].level, by = id => R.things.find(t => t.id === id);
   function read() { R = runs.find(r => r.id === mine.setup || r.build === mine.setup) || runs[0]; tab = Math.min(tab, R.tabs.length - 1); steps = [];
     for (const a of R.acts) { const own = R.things.filter(t => t.act === a.act && (t.kind !== "currency" || t.level > 1)); steps.push({ id: `act-${a.act}`, act: a.act, level: a.from, visit: true, take: own });
-      for (const l of [...new Set(own.map(t => t.level).filter(l => l > a.from))].sort((x, y) => x - y)) steps.push({ id: `level-${l}`, act: a.act, level: l }); }
+      for (const l of [...new Set([...own.map(t => t.level), ...R.things.map(t => t.second).filter(l => l && l <= a.to)].filter(l => l > a.from))].sort((x, y) => x - y)) steps.push({ id: `level-${l}`, act: a.act, level: l }); }
     const first = steps.shift(); steps = [first, ...steps.filter(s => !s.visit || s.take.length)]; find(); }
-  const find = () => { at = Math.max(0, steps.findIndex(s => s.id === mine.steps[R.id])); };
+  const find = () => { at = Math.max(0, steps.findIndex(s => s.id === mine.steps[R.id])); look(); };
   const worn = l => R.things.filter(t => t.kind !== "currency" && t.level <= l && !(t.out && t.out <= l));
   const fresh = t => steps[at].visit ? t.act === act() && t.level <= now() : t.level === now(); // goes on at this step
+  const inTwo = t => !!t.second && t.second <= now(), moved = t => inTwo(t) && t.second > t.level && t.second === now(); // weapon set 2
+  const look = () => { const guns = R.things.filter(t => t.slot?.startsWith("Weapon") && (fresh(t) || moved(t))); set = guns.length && guns.every(inTwo) ? 2 : 1; };
   const off = t => !!t.out && t.out <= now(), bagged = () => R.things.map(t => [t, off(t) ? t.off?.[act()] : t.level > now() ? t.bag?.[act()] : null]).filter(([, spot]) => spot); // [thing, its squares in the inventory]
 
   // --- pictures ---
@@ -42,7 +44,7 @@ Views.campaign = { mount(el, ctx) {
     const state = t => { if (pack) return have(t) ? ["in", ", in the tab"] : ["miss", ", still to get"]; if (t.kind === "currency" && t.level < 2) return ["", ""]; if (s.visit && t.act === s.act) return ["now", ", take it out"]; return t.act <= s.act ? ["gone", ", already taken"] : ["", ""]; };
     return `<section class="panel stash" aria-label="Stash tab"><h2>Stash</h2><div class="tabs2">${R.tabs.map((n, i) => `<button data-tab="${i}" aria-pressed="${i === tab}">${esc(n)}</button>`).join("")}</div>${R.things.filter(t => t.tab === tab).map(t => cell(t, t.at, "stash", ...state(t))).join("")}</section>`; }
   function bag() { const on = worn(now()), skills = [...new Set(on.filter(t => t.skill).map(t => t.skill))];
-    return `<section class="panel bag" aria-label="Inventory"><h2>Inventory</h2>${on.filter(t => PLACE[t.slot]).map(t => { const [x, y, w, h] = PLACE[t.slot]; return box(t, `worn ${fresh(t) ? "now" : ""}`, `--x:${x};--y:${y};--cw:${w};--ch:${h}`, `, worn as ${t.slot}`); }).join("")}
+    return `<section class="panel bag" aria-label="Inventory"><h2>Inventory</h2>${R.things.some(t => t.second) ? `<div class="sets" role="group" aria-label="Weapon set">${[1, 2].map(n => `<button data-set="${n}" aria-pressed="${n === set}" aria-label="Weapon set ${n}" ${on.some(t => (fresh(t) || moved(t)) && inTwo(t) === (n === 2) && t.slot?.startsWith("Weapon")) ? 'class="new"' : ""}>${"I".repeat(n)}</button>`).join("")}</div>` : ""}${on.filter(t => PLACE[t.slot] && (!t.slot.startsWith("Weapon") || inTwo(t) === (set === 2))).map(t => { const [x, y, w, h] = PLACE[t.slot]; return box(t, `worn ${fresh(t) || moved(t) ? "now" : ""}`, `--x:${x};--y:${y};--cw:${w};--ch:${h}`, `, worn as ${t.slot}`); }).join("")}
       ${bagged().map(([t, spot]) => cell(t, spot, "bag", off(t) ? "off" : "", off(t) ? ", taken off" : `, goes on at level ${t.level}`)).join("")}</section>
       ${skills.length ? `<section class="skills"><h3>Skills at this level</h3>${skills.map(k => `<div><b>${esc(k)}</b>${on.filter(t => t.skill === k).map(t => box(t, fresh(t) ? "now" : "", "")).join("")}</div>`).join("")}</section>` : ""}`; }
   function want() { const left = R.things.filter(t => !have(t)), same = new Map(); for (const t of left) { const e = same.get(t.name) || same.set(t.name, { t, n: 0, open: false }).get(t.name); if (t.kind === "currency") { e.n += t.qty || 0; e.open ||= t.qty == null; } else e.n++; }
@@ -50,11 +52,11 @@ Views.campaign = { mount(el, ctx) {
 
   // --- the line that says what to do ---
   const list = names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
-  function says() { const s = steps[at], gear = R.things.filter(t => t.kind === "gear" && fresh(t)), gems = R.things.filter(t => t.skill && fresh(t)), put = [gear.length ? `Put on ${list(gear.map(t => t.name))}` : "", gems.length ? `${gear.length ? "socket" : "Socket"} ${many(gems.length, "gem")} into ${list([...new Set(gems.map(t => t.skill))])}` : ""].filter(Boolean).join(" and ");
+  function says() { const s = steps[at], gear = R.things.filter(t => t.kind === "gear" && fresh(t)), gems = R.things.filter(t => t.skill && fresh(t)), put = [gear.length ? `Put on ${list(gear.map(t => t.second === t.level ? `${t.name} in weapon set 2` : t.name))}` : "", gems.length ? `${gear.length ? "socket" : "Socket"} ${many(gems.length, "gem")} into ${list([...new Set(gems.map(t => t.skill))])}` : ""].filter(Boolean).join(" and ");
     const used = R.things.filter(t => t.kind === "currency" && t.level > 1 && fresh(t)), use = used.length ? `use ${list([...new Set(used.map(t => t.name))].map(n => `${used.filter(t => t.name === n).reduce((s, t) => s + (t.qty || 1), 0)} ${n}`))}` : "", gone = gear.map(t => by(t.replaces)).filter(Boolean), room = R.acts.find(a => a.act === s.act).room;
-    const all = [put.charAt(0).toLowerCase() + put.slice(1), use].filter(Boolean).join(", then ");
+    const shift = R.things.filter(moved), all = [put.charAt(0).toLowerCase() + put.slice(1), shift.length ? `move ${list(shift.map(t => t.name))} to weapon set 2` : "", use].filter(Boolean).join(", then ");
     if (s.visit) return [`Act ${s.act}: take out the ${many(s.take.length, "marked thing")}`, `${put ? put + ". " : ""}${s.take.some(t => t.level > s.level) ? `Carry the rest: at least ${room} of 60 squares stay free.` : ""}`];
-    return [`Level ${s.level}: ${all}`, !gear.length && !gems.length ? `${used[0].note}.` : gone.length ? `Takes off ${list(gone.map(t => t.name))}.` : "Everything is already in your inventory."]; }
+    return [`Level ${s.level}: ${all}`, !gear.length && !gems.length && used.length ? `${used[0].note}.` : gone.length ? `Takes off ${list(gone.map(t => t.name))}.` : "Everything is already in your inventory."]; }
 
   function draw() { if (!R) return; hide(); const pack = mine.mode === "pack", [head, sub] = pack ? ["Press each thing once it is in the tab", "Red squares are still missing."] : says(), on = el.dataset.on, scroll = el.querySelector(".steps")?.scrollLeft || 0;
     const focus = document.activeElement?.closest?.(".campaign [data-id],.campaign [data-step],.campaign [data-walk],.campaign [data-mode],.campaign .start"), again = focus && focus.classList.contains("start") ? ".start" : focus && ["id", "step", "walk", "mode"].filter(k => focus.dataset[k]).map(k => `[data-${k}="${CSS.escape(focus.dataset[k])}"]`)[0];
@@ -71,7 +73,7 @@ Views.campaign = { mount(el, ctx) {
     if (t.needs > 1) lines.push(`<p>Requires: Level ${t.needs}</p>`); if (t.kind === "support") lines.push(`<p>Support Gem</p>`); if (t.kind === "currency") lines.push(`<p>Stack Size: ${t.qty ?? "?"}</p>`);
     if (t.skills?.length) lines.push(...t.skills.map(s => `<p class="mod">Grants Skill: ${esc(s)}</p>`));
     const mods = t.text.map(m => m === "Corrupted" ? `<p class="bad">Corrupted</p>` : `<p class="${t.kind === "gear" ? "mod" : ""}">${esc(m)}</p>`).join("");
-    const plan = [t.kind === "currency" ? (t.of ? `${t.of} in all. ${t.note}` : `${t.note}. Amount not decided yet.`) : t.skill ? `Goes into ${t.skill} at level ${t.level}.` : `Put on at level ${t.level}${by(t.replaces) ? `, in place of ${by(t.replaces).name}` : ""}.`, t.out ? `Comes off at level ${t.out}.` : "",
+    const plan = [t.kind === "currency" ? (t.of ? `${t.of} in all. ${t.note}` : `${t.note}. Amount not decided yet.`) : t.skill ? `Goes into ${t.skill} at level ${t.level}.` : `Put on at level ${t.level}${by(t.replaces) ? `, in place of ${by(t.replaces).name}` : ""}.`, t.second ? t.second > t.level ? `Goes into weapon set 2 at level ${t.second}.` : "In weapon set 2." : "", t.out ? `Comes off at level ${t.out}.` : "",
       t.kind === "gear" ? R.things.filter(g => g.skill && t.skills?.some(s => s.endsWith(g.skill)) && !g.out).map(g => g.name).reduce((s, n, i, a) => i ? s : `Supports: ${a.join(", ")}.`, "") : "", t.kind === "currency" ? "" : t.note].filter(Boolean);
     d.className = `tip r-${t.rarity} ${two ? "two" : ""} ${hold ? "held" : ""}`; d.style.cssText = `--l:${art("left")};--m:${art("middle")};--rr:${art("right")}`;
     d.innerHTML = `<header>${esc(t.name)}${two ? `<span>${esc(t.base)}</span>` : ""}</header><button class="shut" aria-label="Close">×</button><div class="body">${lines.join("")}${lines.length && mods ? "<hr>" : ""}${mods}${t.flavour ? `<hr><em>${esc(t.flavour).replace(/\n/g, "<br>")}</em>` : ""}</div><div class="plan">${plan.map(p => `<p>${esc(p)}</p>`).join("")}${hold ? `<div class="row"><button class="btn" data-copy="${esc(t.name)}">Copy name</button>${buy(t) || (have(t) ? "<span>You have this.</span>" : "")}</div>` : ""}</div>`;
@@ -79,13 +81,13 @@ Views.campaign = { mount(el, ctx) {
     d.style.left = Math.max(8, right ? r.right + 8 : r.left - 8 - w) + "px"; d.style.top = Math.max(64, Math.min(r.top, innerHeight - h - 8)) + "px"; }
   function hide() { el.querySelector(".tip")?.remove(); shown = null; held = false; }
   const thing = e => { const b = e.target.closest?.(".item"); return b && [by(b.dataset.id), b]; };
-  const step = i => { at = Math.max(0, Math.min(steps.length - 1, i)); mine.steps[R.id] = steps[at].id; tab = steps[at].visit ? Math.min(...steps[at].take.map(t => t.tab), R.tabs.length - 1) : tab; if (matchMedia("(max-width:859px)").matches) el.dataset.on = steps[at].visit ? "stash" : "bag"; save(); draw(); };
+  const step = i => { at = Math.max(0, Math.min(steps.length - 1, i)); mine.steps[R.id] = steps[at].id; look(); tab = steps[at].visit ? Math.min(...steps[at].take.map(t => t.tab), R.tabs.length - 1) : tab; if (matchMedia("(max-width:859px)").matches) el.dataset.on = steps[at].visit ? "stash" : "bag"; save(); draw(); };
   el.addEventListener("pointerover", e => { if (e.pointerType !== "mouse" || held) return; const hit = thing(e); if (!hit) return shown && hide(); if (hit[0] !== shown) tip(...hit, false); });
   el.addEventListener("pointerleave", () => { if (!held) hide(); });
   el.addEventListener("focusin", e => { const hit = e.target.matches(":focus-visible") && thing(e); if (hit && !held) tip(...hit, false); });
   el.addEventListener("click", e => { const b = e.target.closest("button"), d = b?.dataset; if (!b) { if (held && !e.target.closest(".tip")) hide(); return; }
     if (d.copy) return ctx.copy(d.copy, `Copied ${d.copy}`); if (b.classList.contains("shut")) return hide();
-    if (d.mode) { mine.mode = d.mode; save(); return draw(); } if (d.on) { el.dataset.on = d.on; return draw(); } if (d.tab) { tab = +d.tab; return draw(); } if (d.step) return step(+d.step); if (d.walk) return step(at + +d.walk);
+    if (d.mode) { mine.mode = d.mode; save(); return draw(); } if (d.on) { el.dataset.on = d.on; return draw(); } if (d.set) { set = +d.set; draw(); return el.querySelector(`[data-set="${set}"]`).focus({ preventScroll: true }); } if (d.tab) { tab = +d.tab; return draw(); } if (d.step) return step(+d.step); if (d.walk) return step(at + +d.walk);
     const hit = thing(e); if (!hit) return; const [t] = hit;
     if (mine.mode === "pack") { const k = t.key, was = mine.have[k]; mine.have[k] = !have(t); save(); draw(); return ctx.toast(mine.have[k] ? `${t.name} is in the tab.` : `${t.name} is still to get.`, () => { if (was === undefined) delete mine.have[k]; else mine.have[k] = was; save(); draw(); }); }
     if (held && shown === t) hide(); else tip(t, hit[1], true); });
