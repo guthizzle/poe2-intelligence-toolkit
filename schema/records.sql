@@ -1594,11 +1594,11 @@ CREATE TABLE "craft_try" (
 CREATE TABLE "craft_withdrawn" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
-  "run" TEXT,
+  "run" TEXT REFERENCES known_craft_run(id) DEFERRABLE INITIALLY DEFERRED,
   "at" TEXT,
   "why" TEXT,
-  "record" TEXT NOT NULL,
-  PRIMARY KEY ("save", "line")
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );
 
 -- A build in words: its name, buttons, main catch and the version shown first. The row with the newest "at" counts; older ones are its history.
