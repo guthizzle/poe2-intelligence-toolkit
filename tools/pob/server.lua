@@ -10,6 +10,7 @@
 --   {"cmd":"text"}                             -> the loaded build as the text PoB would save
 --   {"cmd":"loadouts"}                         -> names of the file's loadouts
 --   {"cmd":"view"}                             -> the loadout as PoB shows it: item tooltips, gems, passives, damage sources
+--   {"cmd":"skill_use"}                        -> weapon sets each group is ticked for, damage part each skill counts, who can't break Armour
 --   {"cmd":"show","name":"<skill>"}            -> look at this skill, so that costs are its own; metrics
 --   {"cmd":"settings","all":true}              -> config settings that differ from PoB's defaults, or all of them with their choices
 --   {"cmd":"unread"}                           -> lines of worn items, passives and custom modifiers PoB can't read
@@ -786,6 +787,29 @@ local function view()
 		tree_version = spec.treeVersion, points = { used = points[1], ascendancy = points[2], set1 = points[5], set2 = points[6], set3 = points[7], extra = num(free) }, context = context(), base = base }
 end
 
+-- What view() leaves out of the skills: per socket group the weapon sets it is ticked for; per skill the damage part that PoB counts, its
+-- other parts, and whether its hits can break Armour at all.
+local function skill_use()
+	local place, groups, skills = {}, {}, {}
+	for i, g in ipairs(build.skillsTab.socketGroupList) do
+		place[g] = i
+		groups[i] = { set1 = g.set1 ~= false, set2 = g.set2 ~= false }
+	end
+	local player = build.calcsTab.mainEnv.player
+	for _, skill in ipairs(player.activeSkillList or {}) do
+		local e, parts = skill.activeEffect, {}
+		for _, set in ipairs(e.grantedEffect.statSets or {}) do
+			local idle = false
+			for _, stat in ipairs(set.stats or {}) do if stat == "base_deal_no_damage" then idle = true end end
+			if not idle then parts[#parts + 1] = set.label or "" end
+		end
+		skills[#skills + 1] = { name = e.grantedEffect.name, group = place[skill.socketGroup], main = skill == player.mainSkill,
+			part = e.statSet and e.statSet.statSet and e.statSet.statSet.label or "", parts = parts,
+			no_break = skill.skillModList and skill.skillModList:Flag(skill.skillCfg, "CannotArmourBreak") and true or false }
+	end
+	return { ok = true, groups = groups, skills = skills }
+end
+
 local function plain(text) return (tostring(text):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")) end
 
 -- What every enabled gem says at the level and quality it has in the build, extra levels included.
@@ -1414,6 +1438,23 @@ local function item_text(c)
 	return { ok = true, raw = item:BuildRaw(), unread = unread }
 end
 
+-- The item text c.raw with these runes in its sockets instead, uniques too: what each gives is worked out as PoB does it for that item.
+local function socket_item(c)
+	local item = new("Item"):Item(c.raw)
+	if not item.base then error("item text not understood: " .. tostring(c.raw):sub(1, 80), 0) end
+	item.sockets, item.runes = {}, {}
+	for i, name in ipairs(c.runes) do
+		if name ~= "None" and not data.itemMods.Runes[name] then error("no rune or soul core called " .. name, 0) end
+		item.sockets[i], item.runes[i] = { group = 0 }, name
+	end
+	item.itemSocketCount = #c.runes
+	item:UpdateRunes()
+	local fresh = {}
+	for i, line in ipairs(item.runeModLines) do fresh[i] = line.line end
+	item:BuildAndParseRaw()
+	return { ok = true, raw = item:BuildRaw(), lines = fresh }
+end
+
 -- One loadout in the in-game planner's own format, from PoB's exporter. Things its file leaves out are added:
 -- the level each item needs, and skill gems that share a group with the one PoB shows (a gem socketed in a meta gem).
 -- granted: skills an item or passive gives and nothing is socketed in, so there is no gem to show.
@@ -1555,6 +1596,8 @@ for line in io.lines() do
 			out({ ok = true })
 		elseif c.cmd == "item_text" then
 			out(item_text(c))
+		elseif c.cmd == "socket_item" then
+			out(socket_item(c))
 		elseif not calc and c.cmd ~= "quit" then
 			out({ error = "no build loaded" })
 		elseif c.cmd == "loadout" then
@@ -1588,6 +1631,8 @@ for line in io.lines() do
 			out({ ok = true, text = build:SaveDB("build") })
 		elseif c.cmd == "view" then
 			out(view())
+		elseif c.cmd == "skill_use" then
+			out(skill_use())
 		elseif c.cmd == "gem_text" then
 			local o = build.calcsTab.mainOutput
 			out({ ok = true, groups = gem_text(), maximum = { Power = num(o.PowerChargesMax), Frenzy = num(o.FrenzyChargesMax), Endurance = num(o.EnduranceChargesMax) } })

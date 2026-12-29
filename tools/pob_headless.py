@@ -415,6 +415,11 @@ class Pob:
         r = self._ask({"cmd": "item_text", **{k: v for k, v in item.items() if v not in (None, [], ())}})
         return {"raw": r["raw"], "unread": list(r["unread"] or [])}
 
+    def socket_item(self, raw: str, runes: list[str]) -> dict:
+        """{"raw": the item's text with these runes in its sockets ("None" for an empty one), "lines": what they give}. Uniques too."""
+        r = self._ask({"cmd": "socket_item", "raw": raw, "runes": list(runes)})
+        return {"raw": r["raw"].strip(), "lines": list(r["lines"] or [])}
+
     def text(self) -> str:
         """The loaded build as PoB would save it, with every number worked out."""
         return self._ask({"cmd": "text"})["text"]
@@ -436,6 +441,12 @@ class Pob:
     def view(self) -> dict:
         """The loaded loadout as PoB shows it: item tooltip lines, socket groups, allocated passives, damage sources."""
         return self._ask({"cmd": "view"})
+
+    def skill_use(self) -> dict:
+        """What view() leaves out: {"groups": per socket group {"set1", "set2": ticked for that weapon set}, "skills": [{"name", "group" (from 1),
+        "main", "part": the damage part PoB counts, "parts": all that deal damage, "no_break": its hits can't break Armour}]}."""
+        r = self._ask({"cmd": "skill_use"})
+        return {"groups": r["groups"] or [], "skills": [{**s, "parts": s["parts"] or []} for s in r["skills"] or []]}
 
     def gem_text(self) -> dict:
         """What the gems say at their level: {"groups": every enabled socket group as {"index", "gems": [{"name", "level" with the

@@ -34,7 +34,7 @@ RULES = ROOT / "projects/craft-planner/rules.js"
 SOURCES = {"item": "roll", "desecrated": "abyss", "conquerors": "blood"}
 ORBS = ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Chaos Orb"]
 OTHERS = ["Orb of Alchemy", "Orb of Annulment", "Fracturing Orb", "Divine Orb", "Artificer's Orb", "Vaal Orb", "Orb of Chance"]
-OMENS = ["Whittling", "Light", "Abyssal Echoes", "the Sovereign", "the Liege", "the Blackblooded", "Chance", "Greater Exaltation", "Greater Annulment",
+OMENS = ["Sanctification", "Whittling", "Light", "Abyssal Echoes", "the Sovereign", "the Liege", "the Blackblooded", "Chance", "Greater Exaltation", "Greater Annulment",
          *(f"{side} {what}" for side in ("Sinistral", "Dextral") for what in
            ("Erasure", "Alchemy", "Coronation", "Exaltation", "Annulment", "Crystallisation", "Necromancy"))]
 
@@ -102,10 +102,11 @@ def pool_file(pool: str, kind: str, class_name: str, by_id: dict[str, dict], run
             if source == "item" and m["id"] in lent:
                 m["like"] = lent[m["id"]][0]
             add(m, src, weight=m["weight"], weight_from=m["weight_source"] if source == "item" else "")
+    alike = dict(table("select modifier_id, weight from craft_opener_weight"))
     for tag, in table("select opens from craft_opener"):
         for r in rows_of(page, f"special: {tag} tag"):
             if (m := by_id.get(r[-1].strip("`"))) and m["generation_type"] in ("prefix", "suffix"):
-                add(m, tag, weight=int(r[5]) if r[5].isdigit() else None)
+                add(m | ({"like": alike[m["id"]]} if m["id"] in alike else {}), tag, weight=int(r[5]) if r[5].isdigit() else None)
     essences: dict[str, list[int]] = {}
     for name, level, mod, *_ in rows_of(page, "essence"):
         if (m := by_id.get(mod.strip("`"))) and m["generation_type"] in ("prefix", "suffix"):
@@ -131,7 +132,7 @@ def usable() -> list[dict]:
 
 
 def material_names(pools: dict[str, dict]) -> set[str]:
-    return {*ORBS, *OTHERS, *(f"{g} {o}" for g in ("Greater", "Perfect") for o in ORBS), *(f"Omen of {o}" for o in OMENS),
+    return {*ORBS, *OTHERS, *(c for c, in table("select catalyst from craft_quality")), *(f"{g} {o}" for g in ("Greater", "Perfect") for o in ORBS), *(f"Omen of {o}" for o in OMENS),
             *(k.partition("/")[2] for k in craft_rules.materials()), *(n for p in pools.values() for n in [*p["essences"], *p["runes"]])}
 
 

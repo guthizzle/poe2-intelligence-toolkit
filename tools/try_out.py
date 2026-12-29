@@ -9,19 +9,30 @@
 Each quoted text is one variant. Parts of a variant are separated by "; ":
 
   gem: OLD > NEW             another gem in its place (a support, or the skill itself); same level and quality
-  gem: +NEW on SKILL         one more support on that skill;   gem: -OLD  takes one out
+  gem: +NEW on SKILL         one more support on that skill or meta gem, also one a worn item grants;   gem: -OLD  takes one out
+                             " on SKILL" after any of them says which skill is meant
   skill: +SKILL, SUPPORT..   a skill of its own, level 20;     skill: -SKILL  takes it out with its supports
+  skill: +SKILL again, SUPPORT..   a second copy with its own supports. Name it "SKILL #2" afterwards
+  socket: SKILL in META      into that meta gem (a curse into Blasphemy), out of its own place with its supports; adds what isn't there yet
   also: SKILL, form 3, times 2   count another form of the skill beside it (Cyclone's blood waves), or the same hit more than once
   times: SKILL = 2           how often its damage counts, such as 2 for two weapons that hit at once
   item: SLOT = UNIQUE        put it on, middle rolls;          item: SLOT =  empties the slot
+  item: SLOT = BASE          a plain one, such as a Silver Charm (magic) or a base without modifiers
   item: Weapon 2 = copy of Weapon 1
   item: SLOT + LINE          add a modifier line;              item: SLOT - TEXT  drops the lines that contain the text
-  rune: SLOT N = RUNE        in the slot's Nth socket
+  base: SLOT = BASE          another base under the rare worn there: modifiers, runes and enchantments stay, attributes are mended
+  rune: SLOT N = RUNE        in the slot's Nth socket, uniques too
   passive: +NAME, -NAME      a name or an id; what joins it to the tree comes along
+  attributes: mend           turn attribute passives until gear and gems can be worn
   config: NAME = VALUE       one of PoB's own settings
+  custom: +LINE, -TEXT       a modifier line typed in, or the typed lines with that text taken out
+  buff: NAME x10             a buff PoB doesn't know (Satiated), at that many stacks, from the game's glossary
 
-It prints Full DPS, effective life, movement speed and points beside the build as it is, and what each variant falls short of.
---best FILE writes the variant with the most damage that falls short of nothing new, --keep N FILE the Nth.
+An item takes the skill it grants along. It prints Full DPS, effective life, movement speed and points beside the build as it is, what each
+variant newly falls short of or falls much shorter of, and passives that stay because others hang on them.
+--best FILE writes the variant with the most damage that falls short of nothing new, --keep N FILE the Nth: that loadout alone.
+--apply FILE makes one variant in every loadout (or each --loadout named) and writes the whole build:
+  python tools/try_out.py build.xml "base: Boots = Sandsworn Sandals" --apply new.xml
 Legal or not isn't checked here: tools/build_check.py does. For all supports at once use tree_weights.py supports, for gear gear_search.py.
 """
 from __future__ import annotations
@@ -31,16 +42,21 @@ import copy
 import re
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import affix_check  # noqa: E402
+import db  # noqa: E402
 import fight_average  # noqa: E402
 import gear_search  # noqa: E402
 import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import skill_test  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
+
+
+TRIED = "tried"   # the name of a typed line that a variant added
 
 
 class BadChange(Exception):
@@ -60,26 +76,61 @@ def find_gem(x: dict, name: str) -> tuple[list, int]:
 
 
 def same_skill(x: dict, gems: list) -> list[list]:
-    """The gems of every group of this skill: one that counts two forms is written as two groups, and has one set of supports."""
-    return [g["gems"] for g in x["skills"] if name_of(g["gems"][0]) == name_of(gems[0])]
+    """The gems of every group of this skill: one that counts two forms is written as two groups, and has one set of supports.
+    A second copy of the skill with other supports is another skill."""
+    names = [name_of(g) for g in gems]
+    return [g["gems"] for g in x["skills"] if [name_of(m) for m in g["gems"]] == names]
+
+
+def skills_in(group: dict) -> list[str]:
+    """The skills of a group, small letters: the skill itself, and a meta gem beside it (Blasphemy and its curse)."""
+    return [name_of(g).lower() for g in group["gems"][:skill_test.held(group["gems"])]]
 
 
 def find_skill(x: dict, name: str) -> dict:
-    found = next((g for g in x["skills"] if name_of(g["gems"][0]).lower() == name.lower()), None)
-    if not found:
-        raise BadChange(f"no skill {name!r}; there are {', '.join(name_of(g['gems'][0]) for g in x['skills'])}")
-    return found
+    """The group of this skill or meta gem. "Sunder #2" is the second one; a skill that a worn item grants gets a group when it has none."""
+    text, _, nth = name.partition(" #")
+    text, n = text.strip().lower(), int(nth) if nth.strip().isdigit() else 1
+    found = [g for g in x["skills"] if name_of(g["gems"][0]).lower() == text]
+    found += [g for g in x["skills"] if g not in found and text in skills_in(g)]
+    if len(found) >= n > 0:
+        return found[n - 1]
+    for slot, raw in x["items"].items():
+        granted = next((s for s in granted_by(raw) if s.lower() == text), None)
+        if granted and n == 1:
+            x["skills"].append({"gems": [granted], "from": slot, "full_dps": False})
+            return x["skills"][-1]
+    raise BadChange(f"no skill {name!r}; there are {', '.join(name_of(g['gems'][0]) for g in x['skills'])}")
+
+
+def granted_by(raw) -> list[str]:
+    """The skills an item's text says it grants."""
+    return re.findall(r"^(?:\{[^}]*\})*Grants Skill: (?:Level \(?[\d-]+\)? )?(.+?)\s*$", raw, re.M) if isinstance(raw, str) else []
+
+
+def parted(text: str, word: str) -> tuple[str, str]:
+    """("+Rage III", "Cast on Critical") from "+Rage III on Cast on Critical": what stands left of the word has to be a gem's whole name."""
+    gems, at = obtainable.gem_index(), len(text)
+    while (at := text.rfind(word, 0, at)) >= 0:
+        if text[:at].split(" > ")[-1].lstrip("+-").strip().lower() in gems:
+            return text[:at].strip(), text[at + len(word):].strip()
+    if any(t.lstrip("+-").strip().lower() in gems for t in text.split(" > ")):
+        return text, ""
+    left, _, right = text.partition(word)
+    return left.strip(), right.strip()
 
 
 def change_gem(x: dict, what: str) -> None:
+    what, only = parted(what, " on ")
+    where = find_skill(x, only) if only else None
+    look = {**x, "skills": [where]} if where else x
     if what.startswith("+"):
-        gem, on, skill = what[1:].partition(" on ")
-        if not on:
+        if not where:
             raise BadChange("say which skill gets the support: gem: +Rage III on Cyclone")
-        for gems in same_skill(x, find_skill(x, skill.strip())["gems"]):
-            gems.append(gem.strip())
+        for gems in same_skill(x, where["gems"]):
+            gems.append(what[1:].strip())
     elif what.startswith("-"):
-        gems, i = find_gem(x, what[1:].strip())
+        gems, i = find_gem(look, what[1:].strip())
         if i == 0:
             raise BadChange(f"{what[1:].strip()} is the skill itself: use skill: -{what[1:].strip()}")
         gone = name_of(gems[i])
@@ -87,7 +138,7 @@ def change_gem(x: dict, what: str) -> None:
             each[:] = [each[0], *(g for g in each[1:] if name_of(g) != gone)]
     elif " > " in what:
         old, new = (t.strip() for t in what.split(" > ", 1))
-        gems, i = find_gem(x, old)
+        gems, i = find_gem(look, old)
         gone = name_of(gems[i])
         for each in same_skill(x, gems):
             each[:] = [g if name_of(g) != gone else {**g, "name": new} if isinstance(g, dict) else new for g in each]
@@ -97,12 +148,52 @@ def change_gem(x: dict, what: str) -> None:
 
 def change_skill(x: dict, what: str) -> None:
     if what.startswith("-"):
-        x["skills"].remove(find_skill(x, what[1:].strip()))
-    else:
-        new = what.lstrip("+").split(",")[0].strip()
-        if any(name_of(g["gems"][0]).lower() == new.lower() for g in x["skills"]):
-            raise BadChange(f"{new} is there already")
-        x["skills"].append({"gems": [t.strip() for t in what.lstrip("+").split(",")], "level": 20, "quality": 20, "full_dps": False})
+        name = what[1:].strip()
+        group = find_skill(x, name)
+        if name_of(group["gems"][0]).lower() == name.partition(" #")[0].strip().lower():
+            x["skills"].remove(group)
+        else:   # it sits in a meta gem's group, or is the meta gem beside the skill
+            group["gems"] = [g for g in group["gems"] if name_of(g).lower() != name.partition(" #")[0].strip().lower()]
+        return
+    new, *supports = [t.strip() for t in what.lstrip("+").split(",")]
+    again = new.endswith(" again")
+    new = new.removesuffix(" again").strip()
+    if not again and any(new.lower() in skills_in(g) for g in x["skills"]):
+        raise BadChange(f"{new} is there already; \"skill: +{new} again, SUPPORT, ...\" adds a second copy")
+    x["skills"].append({"gems": [new, *supports], "level": 20, "quality": 20, "full_dps": False})
+
+
+def change_socket(x: dict, what: str) -> str:
+    """Put a skill into a meta gem's group, where its own supports go along: a curse into Blasphemy."""
+    name, meta = parted(what, " in ")
+    if not meta:
+        raise BadChange("socket: SKILL in META, such as socket: Despair in Blasphemy")
+    try:
+        holder = find_skill(x, meta)
+    except BadChange:
+        holder = {"gems": [{"name": meta, "level": 20, "quality": 20}], "full_dps": False}
+        x["skills"].append(holder)
+    if name.lower() in skills_in(holder):
+        raise BadChange(f"{name} is in {meta} already")
+    try:
+        old = find_skill(x, name)
+    except BadChange:
+        old = None
+    if old and (old.get("from") or len(skills_in(old)) > 1):
+        raise BadChange(f"{name} is given by {old['from']}, so it can't be socketed" if old.get("from") else f"{name} sits in {name_of(old['gems'][0])}; take it out first: skill: -{name}")
+    first = old["gems"][0] if old else {}
+    gem = {"level": 20, "quality": 20, **{k: old[k] for k in ("level", "quality") if old and k in old}, **(first if isinstance(first, dict) else {}), "name": name_of(first) if old else name}
+    own = [g for g in (old["gems"][1:] if old else []) if name_of(g) not in {name_of(m) for m in holder["gems"]}]
+    at = skill_test.held(holder["gems"])
+    holder["gems"] = [*holder["gems"][:at], gem, *holder["gems"][at:], *own]
+    if old:
+        holder["full_dps"] = bool(holder.get("full_dps") or old.get("full_dps"))
+        if x["skills"][0] is old:   # the first skill is the main one
+            x["skills"].remove(holder)
+            x["skills"][0] = holder
+        else:
+            x["skills"].remove(old)
+    return f"{', '.join(map(name_of, own))} went along into {meta}" if own else ""
 
 
 def change_also(x: dict, what: str) -> None:
@@ -125,32 +216,63 @@ def change_times(x: dict, what: str) -> None:
     find_skill(x, name)["count"] = float(n)
 
 
-def change_item(x: dict, what: str, pob: Pob) -> None:
+def wear(x: dict, slot: str, raw: str) -> str:
+    """Put this item text in a slot ("" empties it). A skill the old item gave goes with it, unless the new one gives it too."""
+    place, key = (x["jewels"], slot.split()[1]) if slot.startswith("Jewel ") else (x["items"], slot)
+    new = {s.lower() for s in granted_by(raw)}
+    lost = [g for g in x.get("skills", []) if g.get("from") == slot and name_of(g["gems"][0]).lower() not in new]
+    if lost:
+        x["skills"] = [g for g in x["skills"] if g not in lost]
+    if raw:
+        place[key] = raw
+    else:
+        place.pop(key, None)
+    return f"with the old item goes its skill {', '.join(name_of(g['gems'][0]) for g in lost)}" if lost else ""
+
+
+def item_called(pob: Pob, name: str) -> str:
+    """The text of a unique, or of a plain base: magic for a flask or charm, else a rare with no modifiers."""
+    try:
+        return pob.item_text(unique=name)["raw"]
+    except PobError as e:
+        base = next((b for b in obtainable.bases() if b.lower() == name.lower()), None)
+        if not base:
+            raise BadChange(f"{e}, and no base either") from None
+    if base.endswith(("Charm", "Flask")):
+        return pob.item_text(base=base, name=base, rarity="MAGIC")["raw"].strip()
+    return pob.item_text(base=base, name="Plain")["raw"].strip()
+
+
+def change_item(x: dict, what: str, pob: Pob) -> str:
     m = re.match(r"(.+?) ([=+-])(?: |$)(.*)", what)
     if not m:
-        raise BadChange("an item change looks like SLOT = UNIQUE, SLOT + LINE or SLOT - TEXT")
+        raise BadChange("an item change looks like SLOT = UNIQUE or BASE, SLOT + LINE or SLOT - TEXT")
     slot, how, rest = m[1].strip(), m[2], m[3].strip()
     place, key = (x["jewels"], slot.split()[1]) if slot.startswith("Jewel ") else (x["items"], slot)
     if how == "=":
-        place.pop(key, None)
         if rest.startswith("copy of "):
-            place[key] = x["items"][rest[8:].strip()]
-        elif rest:
-            place[key] = pob.item_text(unique=rest)["raw"]
-        return
+            if rest[8:].strip() not in x["items"]:
+                raise BadChange(f"nothing is worn in {rest[8:].strip()!r}")
+            return wear(x, slot, make_build.item_raw(pob, slot, x["items"][rest[8:].strip()], []))
+        empty, said = key not in place, wear(x, slot, item_called(pob, rest) if rest else "")
+        if rest and empty and slot.startswith(("Flask", "Charm")) and slot not in x.get("active", []):
+            x["active"] = [*x.get("active", []), slot]
+            said = f"{slot} counts as running"
+        return said
     if key not in place:
         raise BadChange(f"nothing is worn in {slot!r}; there are {', '.join(x['items'])}")
     lines = make_build.item_raw(pob, slot, place[key], []).split("\n")
     if how == "+":
         lines.append(rest)
     else:
-        kept = [y for y in lines[3:] if rest.lower() not in y.lower()]
-        if len(kept) == len(lines) - 3:
-            raise BadChange(f"no line of {slot} contains {rest!r}")
         at = next(i for i, y in enumerate(lines) if y.startswith("Implicits:"))
-        gone = sum(rest.lower() in y.lower() for y in lines[at + 1:at + 1 + int(lines[at].split(":")[1])])
-        lines = lines[:3] + [f"Implicits: {int(y.split(':')[1]) - gone}" if y.startswith("Implicits:") else y for y in kept]
+        kept = [y for y in lines[at + 1:] if rest.lower() not in y.lower()]
+        if len(kept) == len(lines) - at - 1:
+            raise BadChange(f"no line of {slot} contains {rest!r}")
+        n = int(lines[at].split(":")[1])
+        lines = [*lines[:at], f"Implicits: {n - sum(rest.lower() in y.lower() for y in lines[at + 1:at + 1 + n])}", *kept]
     place[key] = "\n".join(lines)
+    return ""
 
 
 def change_rune(x: dict, what: str, pob: Pob) -> None:
@@ -159,19 +281,62 @@ def change_rune(x: dict, what: str, pob: Pob) -> None:
         raise BadChange("a rune change looks like Helmet 1 = Perfect Body Rune, with a slot that is worn")
     raw = make_build.item_raw(pob, m[1], x["items"][m[1]], [])
     runes = re.findall(r"^Rune: (.+)$", raw, re.M)
-    n = int(m[2])
+    n, new = int(m[2]), m[3].strip()
     if not 1 <= n <= len(runes):
         raise BadChange(f"{m[1]} has {len(runes)} socket(s)")
-    runes[n - 1] = m[3].strip()
-    lines = raw.split("\n")
+    if new != "None" and not pob.socket_item(raw, [new])["lines"]:
+        raise BadChange(f"{new} gives nothing in {m[1]}")
+    runes[n - 1] = new
+    x["items"][m[1]] = pob.socket_item(raw, runes)["raw"]
+
+
+def rebased(pob: Pob, raw: str, base: str) -> str:
+    """A rare on another base: its modifiers, runes, enchantments, quality and corruption stay, what the base itself gives changes."""
+    made = gear_search.worn_mods(raw)
+    if not made:
+        raise BadChange("only a rare can be put on another base")
+    name = next((b for b in obtainable.bases() if b.lower() == base.lower()), None)
+    if not name:
+        raise BadChange(f"no item base called {base!r}")
+    lines, _, _ = made
     at = next(i for i, y in enumerate(lines) if y.startswith("Implicits:"))
-    own = lines[at + 1:at + 1 + int(lines[at].split(":")[1])]
-    if lines[0].endswith(("UNIQUE", "RELIC")):
-        raise BadChange("runes of a unique can't be changed here; put them in the plan (make_build.py --from)")
-    new = pob.item_text(base=lines[2], name=lines[1], runes=[r for r in runes if r != "None"])["raw"].strip().split("\n")
+    n = int(lines[at].split(":")[1])
+    head = {k: next((y.split(":")[1].strip() for y in lines[:at] if y.startswith(k + ":")), None) for k in ("Quality", "Item Level")}
+    runes = [y[6:] for y in lines[:at] if y.startswith("Rune: ")]
+    new = pob.item_text(base=name, name=lines[1], level=int(head["Item Level"] or 82), quality=int(head["Quality"] or 0))["raw"].strip().split("\n")
     top = next(i for i, y in enumerate(new) if y.startswith("Implicits:"))
-    fresh = [y for y in new[top + 1:] if "{rune}" in y] + [y for y in own if "{rune}" not in y]
-    x["items"][m[1]] = "\n".join([*new[:top], f"Implicits: {len(fresh)}", *fresh, *lines[at + 1 + len(own):]])
+    extra = [y for y in lines[at + 1:at + 1 + n] if "{enchant}" in y and "{rune}" not in y]
+    text = "\n".join([*new[:top], f"Implicits: {len(extra) + len(new) - top - 1}", *extra, *new[top + 1:], *lines[at + 1 + n:]])
+    return pob.socket_item(text, runes)["raw"] if runes else text
+
+
+def change_base(x: dict, what: str, pob: Pob) -> str:
+    slot, eq, base = (t.strip() for t in what.partition("="))
+    if not eq or not base:
+        raise BadChange("another base looks like base: Boots = Sandsworn Sandals")
+    if slot not in x["items"]:
+        raise BadChange(f"nothing is worn in {slot!r}; there are {', '.join(x['items'])}")
+    said = wear(x, slot, rebased(pob, make_build.item_raw(pob, slot, x["items"][slot], []), base))
+    return said
+
+
+def change_attributes(x: dict, what: str) -> None:
+    if what != "mend":
+        raise BadChange("attributes: mend turns attribute passives until gear and gems can be worn")
+
+
+def to_turn(mine: dict[str, list[int]], m: dict) -> list[tuple[int, str, str]]:
+    """[(attribute passive, from, to)] so that no attribute is short of what gear and gems need, as far as the others can spare. mine: {"str": ids}."""
+    left = {a: list(ids) for a, ids in mine.items()}
+    spare = {a: min(max(0, int((m[a] - m["req_" + a]) // 5)), len(left.get(a, ()))) for a in ("str", "dex", "int")}
+    out = []
+    for b in spare:
+        short = max(0, -int((m[b] - m["req_" + b]) // 5))
+        for a in sorted(spare, key=lambda a: -spare[a]):
+            n = min(short, spare[a]) if a != b else 0
+            out += [(left[a].pop(), a, b) for _ in range(n)]
+            short, spare[a] = short - n, spare[a] - n
+    return out
 
 
 def change_passive(x: dict, what: str) -> None:
@@ -188,6 +353,72 @@ def change_passive(x: dict, what: str) -> None:
     x["attributes"] = {k: [i for i in v if str(i) not in gone] if isinstance(v, list) else v for k, v in x["attributes"].items()}
 
 
+def still_there(before: dict, plan: dict) -> list[str]:
+    """Passives a variant takes out that are taken all the same, because others hang on them."""
+    nodes, x = make_build.tree_data()["nodes"], plan["loadouts"][0]
+    asked = {p for p in before["loadouts"][0]["passives"] if isinstance(p, int)} - set(x["passives"])
+    if not asked:
+        return []
+    taken = set(make_build.joined({**x, "attributes": {}}, plan["class"], plan["ascendancy"], [])[0])
+    out = []
+    main, start, asc, asc_start = make_build.graphs(nodes, plan["class"], plan["ascendancy"])
+    for i in sorted(asked & taken):
+        graph, at = (main, start) if i in main else (asc, asc_start)
+        reached, todo = {at}, [at]
+        while todo:
+            todo += (fresh := (graph.get(todo.pop(), set()) & taken) - reached - {i})
+            reached |= fresh
+        lost = sorted((taken & graph.keys()) - reached - {i}, key=lambda j: not nodes[j].get("isNotable") and not nodes[j].get("isKeystone"))
+        why = f"{', '.join(nodes[j]['name'] for j in lost[:3])}{f' and {len(lost) - 3} more' if len(lost) > 3 else ''} hang on it: take those out too" if lost else "it is on the shortest way to the rest"
+        out.append(f"{nodes[i]['name']} ({i}) is NOT taken out: {why}")
+    return out
+
+
+def change_custom(x: dict, what: str) -> None:
+    """A typed modifier line in, or the typed lines with these words out."""
+    if what.startswith("+"):
+        x["custom"][f"{TRIED} {len(x['custom']) + 1}"] = what[1:].strip()
+        return
+    words = what[1:].strip().lower()
+    typed = {**x["custom"], **({"": x["config"]["customMods"]} if x["config"].get("customMods") else {})}
+    left = {why: "\n".join(y for y in text.split("\n") if words not in y.lower()) for why, text in typed.items()}
+    if not what.startswith("-") or left == typed:
+        raise BadChange(f"no typed line contains {words!r}; there are {'; '.join(y for t in typed.values() for y in t.split(chr(10))) or 'none'}" if what.startswith("-") else "a typed line looks like custom: +20% increased Damage, or custom: -TEXT")
+    if "" in left:
+        x["config"]["customMods"] = left.pop("")
+    x["custom"] = {why: text for why, text in left.items() if text.strip()}
+
+
+def buff_lines(name: str, stacks: int = 1) -> list[str]:
+    """What a buff of the game's own glossary gives at this many stacks, as modifier lines."""
+    row = db.game().execute("select term, text from keyword where term = ? collate nocase", (name,)).fetchone()
+    if not row:
+        raise BadChange(f"the game's glossary has no {name!r} (python tools/ask.py searches it)")
+    term, text = row
+    known = re.search(r'var = "(\w+)", type = "(\w+)", label = "[^"]*\b' + re.escape(term) + r"\b", (obtainable.POB / "Modules" / "ConfigOptions.lua").read_text(encoding="utf-8"))
+    if known:
+        raise BadChange(f"PoB counts {term} itself: config: {known[1]} = {'true' if known[2] == 'check' else stacks}")
+    if (top := re.search(r"(?:up to|maximum(?: of)?|have) (?:a maximum of )?(\d+)(?= times| stacks|\b)", text, re.I)) and stacks > int(top[1]):
+        raise BadChange(f"{term} stacks to {top[1]}")
+    m = re.search(r"grants?:\n(.+)", text, re.S)
+    if m:
+        parts = m[1].split("\n")
+    else:
+        m = re.search(r"\bgrants? (.+?)(?: per stack)?(?:\.(?:\s|$)|$|,? (?:and|which) (?:causes|makes|lasts))", text, re.S)
+        parts = re.split(r",? and (?=\+?\d|Gain)|, (?=\+?\d|Gain)", m[1]) if m else []
+    parts = [p.strip() for p in parts if re.search(r"\d", p)]
+    if not parts:
+        raise BadChange(f"what {term} gives isn't in lines a tool can read: {text}  Type it: custom: +LINE")
+    return [re.sub(r"\d+(?:\.\d+)?", lambda n: f"{float(n[0]) * stacks:g}", p, count=1) for p in parts]
+
+
+def change_buff(x: dict, what: str) -> str:
+    m = re.fullmatch(r"(.+?)(?: x(\d+))?", what)
+    lines = buff_lines(m[1], int(m[2] or 1))
+    x["custom"][f"{TRIED} {len(x['custom']) + 1}: {what}"] = "\n".join(lines)
+    return f"{what} counted as {'; '.join(lines)}"
+
+
 def change_config(x: dict, what: str) -> None:
     name, eq, value = (t.strip() for t in what.partition("="))
     if not eq:
@@ -195,19 +426,44 @@ def change_config(x: dict, what: str) -> None:
     x["config"][name] = {"true": True, "false": False}.get(value.lower(), float(value) if re.fullmatch(r"-?[\d.]+", value) else value)
 
 
+KINDS = {"gem": change_gem, "skill": change_skill, "socket": change_socket, "also": change_also, "times": change_times, "item": change_item, "base": change_base, "rune": change_rune,
+         "passive": change_passive, "attributes": change_attributes, "config": change_config, "custom": change_custom, "buff": change_buff}
+WITH_POB = ("item", "base", "rune")
+
+
 def variant(plan: dict, text: str, pob: Pob) -> dict:
-    """The one-loadout plan with this variant's changes made."""
-    plan = copy.deepcopy(plan)
-    x = plan["loadouts"][0]
-    for part in re.split(r";\s+(?=(?:gem|skill|also|times|item|rune|passive|config):)", text):
+    """The one-loadout plan with this variant's changes made. Its "said" holds what came along with them."""
+    before, plan = plan, copy.deepcopy(plan)
+    x, said = plan["loadouts"][0], []
+    for part in re.split(rf";\s+(?=(?:{'|'.join(KINDS)}):)", text):
         kind, _, what = (t.strip() for t in part.strip().rstrip(";").partition(":"))
-        do = {"gem": lambda: change_gem(x, what), "skill": lambda: change_skill(x, what), "item": lambda: change_item(x, what, pob),
-              "also": lambda: change_also(x, what), "times": lambda: change_times(x, what),
-              "rune": lambda: change_rune(x, what, pob), "passive": lambda: change_passive(x, what), "config": lambda: change_config(x, what)}.get(kind)
-        if not do or not what:
-            raise BadChange(f"{part!r}: start with gem:, skill:, also:, times:, item:, rune:, passive: or config:")
-        do()
+        if kind not in KINDS or not what:
+            raise BadChange(f"{part!r}: start with {', '.join(k + ':' for k in KINDS)}")
+        said.append(KINDS[kind](x, what, pob) if kind in WITH_POB else KINDS[kind](x, what))
+        plan["mend"] = plan.get("mend") or kind in ("base", "attributes")
+    plan["said"] = [t for t in said if t] + still_there(before, plan)
     return plan
+
+
+def tried(pob: Pob, plan: dict, text: str, folder: str) -> tuple[dict, dict]:
+    """(the plan with this variant's changes, PoB's numbers for it). Attributes are mended when the variant asks for that."""
+    plan = variant(plan, text, pob)
+    x = plan["loadouts"][0]
+    m = measure(pob, plan, folder)
+    if plan["mend"] and (turns := to_turn({k: v for k, v in x["attributes"].items() if isinstance(v, list)}, m)):
+        for i, a, b in turns:
+            x["attributes"][a].remove(i)
+            x["attributes"].setdefault(b, []).append(i)
+        m = measure(pob, plan, folder)
+        plan["said"].append(turned(turns))
+    return plan, m
+
+
+def turned(turns: list[tuple[int, str, str]]) -> str:
+    """The attribute passives of to_turn() in words."""
+    names = {"str": "Strength", "dex": "Dexterity", "int": "Intelligence"}
+    count = Counter((a, b) for _, a, b in turns)
+    return "; ".join(f"{n} attribute passive{'s' * (n > 1)} from {names[a]} to {names[b]}" for (a, b), n in count.items())
 
 
 def cannot_be_had(file: str) -> set[str]:
@@ -223,20 +479,120 @@ def measure(pob: Pob, plan: dict, folder: str) -> dict:
     pob.load(f.name)
     m = pob.loadout(plan["loadouts"][0]["name"])["base"]
     lost = make_build.missing(pob, plan["loadouts"][0])
-    if lost:
+    if "lost" not in plan:   # the build as it is: what PoB doesn't take there is no fault of a variant
+        plan["lost"] = lost
+    elif lost := [t for t in lost if t not in plan["lost"]]:
         raise BadChange("; ".join(lost))
+    if odd := [u["line"] for u in pob.unread() if u["kind"] == "custom modifier" and u["where"].startswith(TRIED)] if any(k.startswith(TRIED) for k in plan["loadouts"][0]["custom"]) else []:
+        plan.setdefault("said", []).append(f"PoB doesn't use the typed line {'; '.join(map(repr, odd))}")
     return {**m, "points": pob.view()["points"]["used"], "gone": cannot_be_had(f.name)}
+
+
+def shortfall(text: str) -> tuple[str, float]:
+    """(what is short, by how much) of a line from gear_search.lacks(): "5 str of 80", "fire resistance 60%", "mana -19 a second"."""
+    numbers = [float(n.replace(",", "")) for n in re.findall(r"-?\d[\d,]*(?:\.\d+)?", text)]
+    return re.sub(r"\W*-?\d[\d,.]*%?\W*", " ", text).strip(), (numbers[1] if len(numbers) > 1 else 0) - numbers[0] if numbers else 0
+
+
+def worse(short: list[str], had: list[str]) -> list[str]:
+    """What a build falls short of now and didn't before, or falls clearly shorter of."""
+    old, out = dict(map(shortfall, had)), []
+    for text in short:
+        what, by = shortfall(text)
+        if what not in old:
+            out.append(text)
+        elif by - old[what] > max(3, 0.1 * abs(old[what])):
+            out.append(f"{text} (it was {next(t for t in had if shortfall(t)[0] == what)})")
+    return out
+
+
+def set_item_base(build: Path, slot: str, base: str, out: Path, loadouts: list[str] | None = None) -> list[str]:
+    """Another base under the item in this slot in every named loadout (None: each that wears one there), with its modifiers, and attribute
+    passives turned where the new base asks for more. Writes the whole build to out and returns a line for each loadout."""
+    return change_everywhere(build, f"base: {slot} = {base}", out, loadouts)
+
+
+def named(plan: dict) -> dict:
+    """The plan with a title for a loadout that has none, which PoB can't be asked for."""
+    for n, x in enumerate(plan["loadouts"], 1):
+        x["name"] = x["name"] or f"Loadout {n} (lvl {plan.get('level', 1)})"
+    return plan
+
+
+def one_loadout(build: Path, loadout: str | None) -> dict:
+    """The plan of one loadout; without a name, of the only one there is."""
+    plan = make_build.plan_of(build)
+    found = [x for x in plan["loadouts"] if x["name"] == loadout] if loadout is not None else plan["loadouts"]
+    if len(found) != 1:
+        raise make_build.BadPlan(f"{build.name} has {'no loadout ' + repr(loadout) if loadout is not None else 'several loadouts, so name one with --loadout'}: "
+                                 + ", ".join(repr(x["name"]) for x in plan["loadouts"]))
+    return named({**plan, "loadouts": found})
+
+
+def change_everywhere(build: Path, text: str, out: Path, loadouts: list[str] | None = None) -> list[str]:
+    """One variant made in several loadouts of a build, the whole build written to out. A loadout it can't be made in stays as it is, and its line says so."""
+    if out.exists():
+        raise BadChange(f"{out} exists already: this never writes over a build")
+    plan, told, done = named(make_build.plan_of(build)), [], 0
+    if odd := set(loadouts or ()) - {x["name"] for x in plan["loadouts"]}:
+        raise BadChange(f"{build.name} has no loadout {', '.join(map(repr, sorted(odd)))}; it has {', '.join(repr(x['name']) for x in plan['loadouts'])}")
+    with tempfile.TemporaryDirectory() as tmp, Pob() as pob:
+        for i, x in enumerate(plan["loadouts"]):
+            if loadouts and x["name"] not in loadouts:
+                continue
+            alone = {**plan, "loadouts": [x]}
+            try:
+                base = measure(pob, alone, tmp)
+                changed, m = tried(pob, alone, text, tmp)
+            except CANT as e:
+                told.append(f"{x['name']}: left as it is: {e}")
+                continue
+            plan["loadouts"][i], done = changed["loadouts"][0], done + 1
+            told.append(f"{x['name']}: " + "\n   ".join(outcome(changed, m, base, needs(base))))
+    if not done:
+        raise BadChange("\n".join([*told, "nothing written: it can't be made in any loadout"]))
+    make_build.make({k: v for k, v in plan.items() if k not in ("said", "mend", "lost")}, out)
+    return [*told, f"Wrote {out}"]
+
+
+CANT = (BadChange, make_build.BadPlan, PobError, ValueError, KeyError)
+
+
+def needs(base: dict) -> dict:
+    return {"rarity": 100, "chaos": 50, "recovery": max(0.0, gear_search.RECOVERY * gear_search.recovery(base))}
+
+
+def outcome(plan: dict, m: dict, base: dict, need: dict) -> list[str]:
+    """What a variant comes to beside the build as it is, one line for each thing to say."""
+    new = worse(gear_search.lacks(m, need), gear_search.lacks(base, need))
+    gone = sorted(m["gone"] - base["gone"])
+    return [f"{100 * (m['dps'] / base['dps'] - 1) if base['dps'] else 0:+.1f}% damage ({m['dps']:,.0f}), {100 * (m['ehp'] / base['ehp'] - 1):+.1f}% effective life, "
+            f"{100 * (m['move'] - base['move']):+.0f}% movement speed, {m['points'] - base['points']:+d} points" + (f"; NOW SHORT OF {', '.join(new)}" if new else ""),
+            *plan["said"], *([f"NOBODY CAN GET THIS: {'; '.join(gone)}"] if gone else [])]
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build", type=Path)
     ap.add_argument("variants", nargs="+")
-    ap.add_argument("--loadout", required=True)
+    ap.add_argument("--loadout", action="append", help="can be left out when the file has only one; with --apply it may repeat, and left out it means all")
     ap.add_argument("--best", type=Path, metavar="FILE")
     fight_average.option(ap)
     ap.add_argument("--keep", nargs=2, metavar=("N", "FILE"))
+    ap.add_argument("--apply", type=Path, metavar="FILE", help="make the one variant in every loadout named and write the whole build")
     a = ap.parse_args()
+    if a.apply:
+        if len(a.variants) != 1 or a.best or a.keep or a.average:
+            ap.error("--apply takes one variant, without --best, --keep or --average")
+        try:
+            print("\n".join(change_everywhere(a.build, a.variants[0], a.apply, a.loadout)))
+        except (*CANT, OSError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
+    if len(a.loadout or ()) > 1:
+        ap.error("variants are compared on one loadout; several go with --apply")
+    a.loadout = a.loadout[0] if a.loadout else None
     if a.average:
         return fight_average.again(main, a)
     target = a.best or (Path(a.keep[1]) if a.keep else None)
@@ -244,7 +600,7 @@ def main() -> int:
         print(f"{target} exists already: this never writes over a build", file=sys.stderr)
         return 2
     try:
-        plan = make_build.plan_of(a.build, a.loadout)
+        plan = one_loadout(a.build, a.loadout)
     except (make_build.BadPlan, OSError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -252,40 +608,40 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         def one(pob: Pob, text: str | None):
             try:
-                changed = variant(plan, text, pob) if text else plan
-                return changed, measure(pob, changed, tmp)
-            except (BadChange, make_build.BadPlan, PobError, ValueError, KeyError) as e:
+                return tried(pob, plan, text, tmp) if text else (plan, measure(pob, plan, tmp))
+            except CANT as e:
                 return None, str(e)
         try:
-            (_, base), *rows = crew.each(one, [None, *a.variants])
+            _, base = one(crew.pobs[0], None)
+            rows = crew.each(one, a.variants) if isinstance(base, dict) else []
         finally:
             crew.close()
     if isinstance(base, str):
         print(f"the build itself can't be made again as a plan: {base}", file=sys.stderr)
         return 1
-    need = {"rarity": 100, "chaos": 50, "recovery": max(0.0, gear_search.RECOVERY * gear_search.recovery(base))}
-    had = {t.split()[0] for t in gear_search.lacks(base, need)}
-    print(f"as it is: {base['dps']:,.0f} Full DPS, {base['ehp']:,.0f} effective life, {base['points']} points"
-          + (f"; short of {', '.join(gear_search.lacks(base, need))}" if had else ""))
+    need = needs(base)
+    had = gear_search.lacks(base, need)
+    print(f"as it is: {base['dps']:,.0f} Full DPS, {base['ehp']:,.0f} effective life, {base['points']} points" + (f"; short of {', '.join(had)}" if had else ""))
+    if plan["lost"]:
+        print(f"   PoB doesn't take all of the file: {'; '.join(plan['lost'])}")
     good = []
-    for n, (text, (_, m)) in enumerate(zip(a.variants, rows), 1):
+    for n, (text, (changed, m)) in enumerate(zip(a.variants, rows), 1):
         if isinstance(m, str):
             print(f"{n}. {text}\n   can't: {m}")
             continue
-        short = gear_search.lacks(m, need)
-        new = [t for t in short if t.split()[0] not in had]
-        gone = sorted(m["gone"] - base["gone"])
-        if not new and not gone:
+        if not worse(gear_search.lacks(m, need), had) and not m["gone"] - base["gone"]:
             good.append((m["dps"], n))
-        print(f"{n}. {text}\n   {100 * (m['dps'] / base['dps'] - 1) if base['dps'] else 0:+.1f}% damage ({m['dps']:,.0f}), {100 * (m['ehp'] / base['ehp'] - 1):+.1f}% effective life, "
-              f"{100 * (m['move'] - base['move']):+.0f}% movement speed, {m['points'] - base['points']:+d} points" + (f"; NOW SHORT OF {', '.join(new)}" if new else "")
-              + (f"\n   NOBODY CAN GET THIS: {'; '.join(gone)}" if gone else ""))
+        print("\n   ".join([f"{n}. {text}", *outcome(changed, m, base, need)]))
     if target:
         n = int(a.keep[0]) if a.keep else max(good, default=(0, 0))[1]
         if not 1 <= n <= len(rows) or rows[n - 1][0] is None:
             print("nothing written: no such variant, or none that keeps what the build needs", file=sys.stderr)
             return 1
-        make_build.make(rows[n - 1][0], target)
+        try:
+            make_build.make(rows[n - 1][0], target)
+        except make_build.BadPlan as e:
+            print(f"nothing written: {e}", file=sys.stderr)
+            return 1
         print(f"Wrote variant {n} to {target}")
     return 0
 
