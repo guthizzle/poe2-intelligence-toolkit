@@ -1,0 +1,586 @@
+"""The fights themselves (logic): what is pressed, hit, set off and left behind on one enemy, second by second.
+
+Nothing here knows a skill, a build or a rule of the game: numbers come in as arguments, from PoB and from the rows tools/fight_rows.py reads,
+and the same arguments with the same seed always give the same answer. tools/fights.py puts them together and is the one to run.
+
+  fight(...)       one fight: hits, critical hits, Bleeding, Poison, Ignite and triggered skills against a boss's life or for a time
+  fights(...)      many of them, with the average, the spread and what each part dealt
+  press_times(...) when each use of a cycle starts, waiting for mana and life where they run short
+  Pool, play_cycle, play_areas   whether mana (and life paid as a cost) lasts a fight, step by step
+  play_round(...)  the average of a buff or an area over a round of several presses
+  play_charges(...)  how many charges each use of a cycle finds
+"""
+from __future__ import annotations
+
+import heapq
+import math
+import random
+from dataclasses import dataclass, field
+
+STEP = 0.01   # seconds a pool moves at a time
+
+
+# ---------------------------------------------------------------- damage
+@dataclass(slots=True)
+class Ailment:
+    """One application: damage a second after an average plain and an average critical hit, the chances, how long, how many count (0: all)."""
+    plain: float
+    crit: float
+    on_hit: float
+    on_crit: float
+    seconds: float
+    most: int = 1
+
+
+@dataclass(slots=True)
+class Blow:
+    """One part of a skill. It hits when `skill` is pressed, `each` times for one use and `speed` uses a second for as long as it is held, or by
+    itself `rate` times a second, or only when a trigger sets it off."""
+    name: str
+    skill: str | None
+    plain: float
+    crit_hit: float = 0.0
+    crit: float = 0.0                 # share of hits
+    lo: float = 1.0                   # the smallest and the biggest roll of a hit, 1 is the average
+    hi: float = 1.0
+    lands: float = 1.0                # how many hits reach the target for each one PoB counts
+    delay: float = 0.0
+    again: float = 0.0                # seconds between hits of one use on the same target
+    each: float = 0.0                 # hits of one use
+    speed: float = 0.0                # uses a second
+    rate: float = 0.0                 # hits a second of a skill nobody presses
+    most: int = 0                     # uses that can lie there for `delay` at once: one beyond them does nothing (0: no limit)
+    steady: float = 0.0               # damage over time PoB gives beside hits and ailments, all the time
+    ailments: dict[str, Ailment] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class Trigger:
+    """A skill that others set off."""
+    name: str
+    event: str                        # use, hit, crit, poison, ignite, hit bleeding
+    by: frozenset[str]                # names of the blows that can
+    chance: float
+    cooldown: float
+    stored: int = 1
+    delay: float = 0.0
+    blow: int = -1                    # the Blow it deals, by place in the list
+    hits: float = 1.0                 # PoB's hits of one trigger
+    share: float = 0.0                # instead of a blow: this share of the bleed damage still to come, for each ball
+    balls: int = 1
+    balls_aggravated: int = 0
+    most: int = 0                     # balls that can lie there at once
+    lands: float = 1.0                # share of the balls that hit
+
+
+@dataclass(slots=True)
+class Change:
+    """A line that changes Bleeding or Poison (fight_line)."""
+    does: str
+    event: str
+    chance: float = 1.0
+    age: float = 0.0
+    seconds: float = 0.0
+    size: float = 1.0                 # damage a second of what comes back, against what ran out
+
+
+class Stack:
+    """Every application of one ailment on the target, of which the strongest `most` count (0: all of them)."""
+
+    def __init__(self, most: int, double: float = 1.0, keep: bool = False):
+        self.most, self.double, self.keep = most, double, keep
+        self.rows: list[list] = []      # [damage a second, end, aggravated, start]
+        self.rate, self.dealt, self.up = 0.0, 0.0, 0.0
+
+    def worth(self, r: list) -> float:
+        return r[0] * self.double if r[2] else r[0]
+
+    def add(self, r: list) -> None:
+        if self.most and not self.keep:   # one that is weaker and ends sooner than `most` others can never count again
+            me, left = self.worth(r), []
+            for x in self.rows:
+                if x[1] <= r[1] and self.worth(x) <= me and x[0] <= r[0]:
+                    if self.most == 1:
+                        continue
+                    if sum(y[1] >= x[1] and y[0] >= x[0] and self.worth(y) >= self.worth(x) for y in self.rows if y is not x) + 1 >= self.most:
+                        continue
+                left.append(x)
+            self.rows = left
+        self.rows.append(r)
+        self.count()
+
+    def count(self) -> None:
+        w = [self.worth(r) for r in self.rows]
+        self.rate = 0.0 if not w else max(w) if self.most == 1 else sum(w) if not self.most or len(w) <= self.most else sum(heapq.nlargest(self.most, w))
+
+    def next_end(self) -> float:
+        return min((r[1] for r in self.rows), default=math.inf)
+
+    def expire(self, t: float) -> list[list]:
+        gone = [r for r in self.rows if r[1] <= t + 1e-9]
+        if gone:
+            self.rows = [r for r in self.rows if r[1] > t + 1e-9]
+            self.count()
+        return gone
+
+    def left(self, t: float) -> float:
+        """The most damage one of them still has to deal."""
+        return max(((r[1] - t) * self.worth(r) for r in self.rows), default=0.0)
+
+
+def _count(x: float, rng: random.Random) -> int:
+    """2.4 is 2, and 3 in four of ten cases."""
+    whole = int(x)
+    return whole + (rng.random() < x - whole) if x != whole else whole
+
+
+def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float, float, str]], changes: list[Change] = (), *, life: float = 0.0,
+          seconds: float = 0.0, double: float = 2.0, ramp: tuple[float, float] | None = None, seed: int | str = 1) -> dict:
+    """One fight, until the boss's `life` is dealt or `seconds` have passed. presses: (start, how long the use lasts, skill).
+    ramp: (share of the damage at the start, seconds until all of it), for what builds up. Returns the time, the damage, and what dealt it."""
+    rng = random.Random(seed)
+    always = any(c.does == "aggravate" and c.event == "bleed" for c in changes)
+    on_hit = [c for c in changes if c.does == "aggravate" and c.event == "hit"]
+    on_crit = [c for c in changes if c.does == "aggravate" and c.event == "crit"]
+    back = [c for c in changes if c.does == "return"]
+    single = any(c.does == "one at a time" for c in changes)
+    most = {k: [b.ailments[k].most for b in blows if k in b.ailments] for k in ("bleed", "poison", "ignite")}
+    stacks = {k: Stack(0 if 0 in m else max(m), double, keep=k == "poison" and bool(back)) for k, m in most.items() if m}
+    if back and "poison" in stacks:
+        stacks["necrotic"] = Stack(0)
+    bleed = stacks.get("bleed")
+    every = list(stacks.values())
+    steady = sum(b.steady for b in blows)
+    dealt = {b.name: 0.0 for b in blows} | {t.name: 0.0 for t in triggers}
+    hits = dict.fromkeys(dealt, 0)
+    uses = {t.name: 0 for t in triggers}
+    ready = [[t.stored, 0.0] for t in triggers]       # uses at hand, and since when the next one recovers
+    lying = [0] * len(blows)
+    balls = [0] * len(triggers)
+    queue: list[tuple] = []
+    n = total = now = 0.0
+    n = 0
+
+    def push(t: float, what: str, at: int, data=None) -> None:
+        nonlocal n
+        n += 1
+        heapq.heappush(queue, (t, n, what, at, data))
+
+    for start, lasts, skill in presses:
+        push(start, "press", 0, (lasts, skill))
+    for i, b in enumerate(blows):
+        if b.rate > 0:
+            push(1 / b.rate, "clock", i)
+
+    def grown(t: float) -> float:
+        return 1.0 if not ramp or t >= ramp[1] else ramp[0] + (1 - ramp[0]) * t / ramp[1]
+
+    def drift(until: float) -> bool:
+        """Damage over time up to then. True when it kills the boss, with `now` at that moment."""
+        nonlocal now, total
+        while now < until:
+            stop = min([until, *(s.next_end() for s in every)]) if every else until
+            rate, dt = steady * grown(now) + sum(s.rate for s in every), max(0.0, stop - now)
+            if life and rate > 0 and total + rate * dt >= life:
+                dt = (life - total) / rate
+                stop, until = now + dt, now
+            total += rate * dt
+            for s in every:
+                s.dealt += s.rate * dt
+                s.up += dt if s.rows else 0.0
+            now = stop
+            if life and total >= life * (1 - 1e-12):
+                return True
+            for k, s in stacks.items():
+                gone = s.expire(now)
+                if k == "poison" and back:
+                    for r in gone:
+                        for c in back:
+                            if rng.random() < c.chance:
+                                stacks["necrotic"].add([r[0] * c.size, now + c.seconds, False, now])
+        return False
+
+    def set_off(event: str, name: str, t: float) -> None:
+        for i, x in enumerate(triggers):
+            if x.event != event or name not in x.by or (x.chance < 1 and rng.random() >= x.chance):
+                continue
+            have = ready[i]
+            if x.cooldown > 0 and have[0] < x.stored:
+                back_now = min(x.stored - have[0], int((t - have[1]) / x.cooldown + 1e-9))
+                have[0] += back_now
+                have[1] += back_now * x.cooldown
+            if x.cooldown > 0:
+                if have[0] <= 0:
+                    continue
+                if have[0] == x.stored:
+                    have[1] = t
+                have[0] -= 1
+            uses[x.name] += 1
+            if x.share:
+                fly = x.balls + (x.balls_aggravated if bleed and any(r[2] for r in bleed.rows) else 0)
+                fly = min(fly, x.most - balls[i]) if x.most else fly
+                balls[i] += fly
+                push(t + x.delay, "burst", i, fly)
+            else:
+                b = blows[x.blow]
+                for k in range(_count(x.hits * b.lands, rng)):
+                    push(t + x.delay + b.delay + k * b.again, "hit", x.blow)
+
+    def strike(i: int, t: float) -> bool:
+        nonlocal total
+        b = blows[i]
+        crit = b.crit > 0 and rng.random() < b.crit
+        roll = rng.random()
+        size = (b.crit_hit if crit else b.plain) * (b.lo + (b.hi - b.lo) * roll) * grown(t)
+        total += size
+        dealt[b.name] += size
+        hits[b.name] += 1
+        if life and total >= life:
+            return True
+        if bleed:
+            if bleed.rows:
+                set_off("hit bleeding", b.name, t)
+            for c in (*on_hit, *(on_crit if crit else ())):
+                if bleed.rows and (c.chance >= 1 or rng.random() < c.chance):
+                    for r in bleed.rows:
+                        r[2] = r[2] or t - r[3] >= c.age
+                    bleed.count()
+        for kind, a in b.ailments.items():
+            if rng.random() < (a.on_crit if crit else a.on_hit) and not (single and kind == "poison" and stacks[kind].rows):
+                stacks[kind].add([(a.crit if crit else a.plain) * (b.lo + (b.hi - b.lo) * roll) * grown(t), t + a.seconds, always and kind == "bleed", t])
+                if kind != "bleed":
+                    set_off(kind, b.name, t)
+        set_off("hit", b.name, t)
+        if crit:
+            set_off("crit", b.name, t)
+        return False
+
+    end = seconds or (presses[-1][0] + presses[-1][1] if presses else 0.0)
+    dead = False
+    while queue and not dead:
+        t, _, what, i, data = heapq.heappop(queue)
+        if t > end:
+            break
+        if drift(t):
+            dead = True
+        elif what == "hit":
+            dead = strike(i, t)
+        elif what == "press":
+            lasts, skill = data
+            for j, b in enumerate(blows):
+                if b.skill != skill:
+                    continue
+                if b.most:
+                    push(t + lasts, "lay", j)
+                else:
+                    many = _count(b.each * max(1, int(b.speed * lasts + 0.25)), rng)   # held for longer than one use, it goes on
+                    for k in range(many):
+                        for m in range(_count(b.lands, rng)):
+                            push(t + lasts * (k + 1) / many + b.delay + m * b.again, "hit", j)
+                set_off("use", b.name, t)
+        elif what == "lay":
+            if lying[i] < blows[i].most:
+                lying[i] += 1
+                push(t + blows[i].delay, "erupt", i)
+        elif what == "erupt":
+            lying[i] -= 1
+            for _ in range(_count(blows[i].each * blows[i].lands, rng)):
+                dead = dead or strike(i, t)
+        elif what == "clock":
+            push(t + 1 / blows[i].rate, "clock", i)
+            for m in range(_count(blows[i].lands, rng)):
+                push(t + blows[i].delay + m * blows[i].again, "hit", i)
+        elif what == "burst":
+            balls[i] -= data
+            x = triggers[i]
+            landed = sum(rng.random() < x.lands for _ in range(data))
+            size = x.share * bleed.left(t) if bleed else 0.0
+            total += size * landed
+            dealt[x.name] += size * landed
+            hits[x.name] += landed
+            dead = bool(life) and total >= life
+    if not dead:
+        dead = drift(end)
+    return {"killed": dead, "time_s": now, "damage": total, "hits": hits, "uses": uses, "dealt": dealt | {k: s.dealt for k, s in stacks.items()} | ({"steady": max(0.0, total - sum(dealt.values()) - sum(s.dealt for s in every))} if steady else {}),
+            "up": {k: s.up / now if now else 0.0 for k, s in stacks.items()}}
+
+
+def fights(*args, n: int, seed: int = 1, **how) -> dict:
+    """n fights with the seeds that follow from `seed`: average damage a second, its spread, the time, and shares and rates of each part."""
+    all_ = [fight(*args, seed=f"{seed}.{i}", **how) for i in range(n)]
+    time = sum(f["time_s"] for f in all_) or 1.0
+    each = sorted(f["damage"] / f["time_s"] if f["time_s"] else 0.0 for f in all_)
+    spread = lambda q: each[min(n - 1, int(q * n))]  # noqa: E731
+    total = sum(f["damage"] for f in all_)
+    rate = lambda what: {k: sum(f[what].get(k, 0) for f in all_) / time for k in all_[0][what]}  # noqa: E731
+    return {"dps": total / time, "low_luck": spread(0.1), "high_luck": spread(0.9), "time_s": time / n, "killed": sum(f["killed"] for f in all_) / n,
+            "dps_by": rate("dealt"), "hits_ps": rate("hits"), "uses_ps": rate("uses"), "up": {k: sum(f["up"][k] * f["time_s"] for f in all_) / time for k in all_[0]["up"]}}
+
+
+def press_times(cycle: list[dict], seconds: float, pool: "Pool | None" = None, life: "Pool | None" = None) -> list[tuple[float, float, str]]:
+    """The uses of a cycle one after another, up to `seconds`, each waiting until its cost is there. cycle: as play_cycle takes it, with "skill"."""
+    out, t, i, ready = [], 0.0, 0, {}
+    while t < seconds and cycle:
+        step = cycle[i % len(cycle)]
+        i += 1
+        if (gap := cooled(step, t, ready)) > 0:
+            spend_time(gap, pool, life)
+            t += gap
+            if t >= seconds:
+                break
+        if pool or life:
+            if not pay(step, pool, life, seconds):
+                break
+            t = (pool or life).t
+            spend_time(step["seconds"], pool, life, (step["gain"] + step["leech"] * step["seconds"]))
+        out.append((t, step["seconds"], step["skill"]))
+        t += step["seconds"]
+    return out
+
+
+# ---------------------------------------------------------------- mana, and life paid as a cost
+class Pool:
+    """A pool of mana, or of life that skills cost, through time. caught: from when to when a drain keeps it empty."""
+
+    def __init__(self, size: float, gain: float, flask: dict | None = None, caught: tuple[float, float] = (0.0, 0.0), siphon: bool = False, refill_at: float = 0.9,
+                 longest: float = 90.0):
+        self.size, self.gain, self.flask, self.refill_at, self.longest = size, gain, flask, refill_at, longest
+        self.mana, self.t, self.low = size, 0.0, size
+        self.charges, self.uses, self.left = (flask or {}).get("charges", 0), 0, 0.0
+        self.caught = caught
+        self.siphon = siphon
+        self.first_dry, self.waited = None, 0.0
+
+    def pass_time(self, seconds: float, extra: float = 0.0) -> None:
+        """extra: mana that comes back spread over these seconds."""
+        n = max(1, round(seconds / STEP))
+        h = seconds / n
+        for _ in range(n):
+            f = self.flask
+            if self.siphon:
+                self.charges = max(0.0, self.charges - h)          # 3 charges every 3 s
+            if self.caught[0] <= self.t < self.caught[1]:
+                self.mana = 0.0                                    # drained faster than anything refills, and nothing recovers
+            else:
+                if f and self.left <= 0 and self.size - self.mana >= f["mana"] * self.refill_at and self.charges >= f["per_use"]:
+                    self.charges -= f["per_use"]
+                    self.uses += 1
+                    self.mana = min(self.size, self.mana + f["mana"] * f["instant"])
+                    self.left = f["seconds"]
+                over_time = f["mana"] * (1 - f["instant"]) / f["seconds"] if f and self.left > 0 else 0.0
+                self.mana = min(self.size, self.mana + (self.gain + over_time) * h + extra / n)
+                if self.mana >= self.size:
+                    self.left = 0.0                                # a flask stops when the pool is full
+            self.left -= h
+            self.t += h
+            self.low = min(self.low, self.mana)
+
+    def pay(self, cost: float) -> bool:
+        """Wait until the use can be paid, then pay it. False when that never happens."""
+        return pay({"cost": cost}, self, None, self.longest)
+
+    def wait(self) -> None:
+        if self.first_dry is None:
+            self.first_dry = self.t
+        self.waited += STEP
+
+    def take(self, cost: float) -> None:
+        self.mana -= cost
+        self.low = min(self.low, self.mana)
+
+    def result(self, killed: bool) -> dict:
+        return {"killed": killed, "time_s": round(self.t, 1), "first_dry_s": None if self.first_dry is None else round(self.first_dry, 1),
+                "waited_s": round(self.waited, 1), "lowest_mana": round(self.low), "mana_left": round(self.mana), "flask_uses": self.uses}
+
+
+def cooled(step: dict, t: float, ready: dict[str, list[float]]) -> float:
+    """How long a use still waits for its cooldown at t, and notes the use. ready: skill -> when each of its last uses came back."""
+    if not step.get("cooldown"):
+        return 0.0
+    back = ready.setdefault(step["skill"], [])
+    gap = max(0.0, back[-step["stored"]] - t) if len(back) >= step["stored"] else 0.0
+    back.append(max(t + gap, back[-1] if back else 0.0) + step["cooldown"])
+    return gap
+
+
+def spend_time(seconds: float, pool: Pool | None, life: Pool | None, mana: float = 0.0) -> None:
+    if pool:
+        pool.pass_time(seconds, mana)
+    if life:
+        life.pass_time(seconds)
+
+
+def pay(step: dict, pool: Pool | None, life: Pool | None, longest: float) -> bool:
+    """Wait until both pools can pay for a use, then pay it: a point of life must stay. False when that never happens."""
+    mana, blood = step["cost"] if pool else 0.0, step.get("life", 0.0) if life else 0.0
+    while (short := bool(pool) and pool.mana < mana - 1e-9) or (blood and life.mana < blood + 1):
+        (pool if short else life).wait()
+        spend_time(STEP, pool, life)
+        if (pool or life).t >= longest:
+            return False
+    if pool:
+        pool.take(mana)
+    if blood:
+        life.take(blood)
+    return True
+
+
+def play_cycle(pool: Pool, cycle: list[dict], need_s: float, life: Pool | None = None) -> dict:
+    """cycle: {"seconds", "cost", "life", "gain", "leech" (mana a second), "deals"}. need_s: seconds of PoB's full damage the boss takes."""
+    done, i, ready = 0.0, 0, {}
+
+    def end(killed: bool) -> dict:
+        return {**pool.result(killed), **({"life_waited_s": round(life.waited, 1), "lowest_life": round(life.low)} if life else {})}
+    while pool.t < pool.longest:
+        step = cycle[i % len(cycle)]
+        i += 1
+        if (gap := cooled(step, pool.t, ready)) > 0:
+            spend_time(gap, pool, life)
+        if not pay(step, pool, life, pool.longest):
+            return end(False)
+        part = 1.0
+        if step["deals"] and done + step["seconds"] >= need_s:
+            part = (need_s - done) / step["seconds"]
+        spend_time(step["seconds"] * part, pool, life, (step["gain"] + step["leech"] * step["seconds"]) * part)
+        done += step["seconds"] * part if step["deals"] else 0
+        if part < 1 or done >= need_s:
+            return end(True)
+    return end(False)
+
+
+def play_areas(pool: Pool, main: dict, others: list[dict], need_s: float, delay: float, worth: float) -> dict:
+    """Areas with a limit: two first, then the other curses, the rest, and from then on renew what is about to end.
+    delay: seconds an area lies there before it works. worth: the share of full damage each further curse is worth."""
+    lay = math.ceil(main["limit"] / main["areas"])
+    todo = [main] * min(2, lay) + others + [main] * max(0, lay - 2)
+    areas, up, done, busy = [], {c["name"]: 0.0 for c in others}, 0.0, 0.0
+    first = max(0.0, 1 - worth * len(others))
+    while pool.t < pool.longest:
+        areas = [x for x in areas if x > pool.t]
+        if pool.t >= busy:
+            c = todo[0] if todo else next((c for c in others if up[c["name"]] < pool.t + 0.5), None)
+            if c is None and (len(areas) < lay or min(areas) < pool.t + 0.5):
+                c = main
+            if c and pool.mana >= c["mana"]:
+                pool.pay(c["mana"])
+                busy = pool.t + 1 / c["speed"]
+                if c is main:
+                    areas = sorted(areas)[-(lay - 1):] if lay > 1 else []
+                    areas.append(pool.t + c["duration"])
+                else:
+                    up[c["name"]] = pool.t + c["duration"]
+                todo = todo[1:]
+            elif c:
+                pool.wait()
+        live = sum(x - main["duration"] + delay <= pool.t for x in areas)
+        cursed = sum(up[c["name"]] > pool.t and up[c["name"]] - c["duration"] + delay <= pool.t for c in others)
+        pool.pass_time(STEP)
+        done += STEP * min(1.0, live / lay) * (first + worth * cursed)
+        if done >= need_s:
+            return pool.result(True)
+    return pool.result(False)
+
+
+# ---------------------------------------------------------------- buffs and areas over a round, and charges
+def play_round(presses: dict[str, dict], damage, mana: float, gain: float, fill=None, seconds: float = 60, idle: float = 0.25) -> float:
+    """The average of `damage` over a round played for `seconds` from the first press.
+
+    presses: what you press, the most urgent first: {"use": seconds it takes, "mana": 0, "lasts": how long it stays, "most": how
+    many can be up (1), "cooldown": 0, "delay": seconds until it works (0), "early": renewed this long before it ends (0),
+    "overlap": the old one stays until it ends when it is renewed}.
+    Each is pressed when fewer than `most` are up, and waits when the mana is short.
+    fill(up, spent): what to press when nothing needs renewing, or None to wait; without it you wait.
+    damage(up, spent): the share of the peak. up: how many of each are up and working. spent: the mana spent since the oldest
+    of each that is still up was pressed. gain: mana a second.
+    One way to play is one guess, and a small change can upset its rhythm: let a rule take the best of a few (other `early`,
+    `fill` or order), so that more of something good never looks worse."""
+    laid: dict[str, list[tuple[float, float, float]]] = {p: [] for p in presses}   # (works from, ends, mana spent before it)
+    ready = dict.fromkeys(presses, 0.0)
+    now, pool, total, paid = 0.0, mana, 0.0, 0.0
+
+    def seen() -> tuple[dict[str, int], dict[str, float]]:
+        up = {p: sum(a <= now < b for a, b, _ in rows) for p, rows in laid.items()}
+        return up, {p: max((paid - s for a, b, s in rows if a <= now < b), default=0.0) for p, rows in laid.items()}
+
+    def on(until: float) -> None:
+        """Time goes by: the damage changes only where something starts or ends."""
+        nonlocal now, pool, total
+        for x in sorted({x for rows in laid.values() for r in rows for x in r[:2] if now < x < until} | {until}):
+            if now < seconds:
+                total += (min(x, seconds) - now) * damage(*seen())
+            pool, now = min(mana, pool + gain * (x - now)), x
+
+    while now < seconds:
+        pick = next((p for p, x in presses.items() if ready[p] <= now
+                     and sum(b - x.get("early", 0) > now + x["use"] for _, b, _ in laid[p]) < x.get("most", 1)), None)
+        pick = pick or (fill(*seen()) if fill else None)
+        if not pick or ready[pick] > now:
+            on(now + idle)
+            continue
+        x = presses[pick]
+        price = x.get("mana", 0)
+        if price > mana or price > pool and gain <= 0:
+            on(seconds)   # it can never be pressed again
+            break
+        if price > pool:
+            on(now + (price - pool) / gain)
+        on(now + x["use"])
+        pool, paid = pool - price, paid + price
+        ready[pick] = now + x.get("cooldown", 0)
+        live, most = sorted((r for r in laid[pick] if r[1] > now), key=lambda r: r[1]), max(1, int(x.get("most", 1)))
+        # The only one of its kind goes on working while it is renewed, without a new delay.
+        delay = 0 if most == 1 and not x.get("overlap") and live and live[-1][0] <= now else x.get("delay", 0)
+        laid[pick] = [*(live if x.get("overlap") else live[max(0, len(live) - most + 1):]), (now + delay, now + x.get("lasts", 0), paid)]
+    return total / seconds
+
+
+def play_charges(found: dict, steps: list[dict], most: int, every_charge: bool, lasts: float, rounds: int, warm_up: int = 50, seed: int = 1) -> dict:
+    """The cycle, round after round. every_charge: an extra chance is rolled for each charge gained, not once for each gain."""
+    rng = random.Random(seed)
+    held, t = 0.0, 0.0
+    due = {id(x): x["every"] for x in found["timed"] + found["drain"]}
+    got: dict[str, float] = {}
+    at_use: dict[str, dict[int, int]] = {s: {} for s in found["spend"]}
+    wasted = spent = drained = ran_out = 0.0
+    last, start = 0.0, 0.0
+
+    def gain(n: float, source: str, skill: str, which: int) -> None:
+        nonlocal held, wasted, last
+        chance = sum(x["chance"] for x in found["extra"] if x["only"] in (None, skill) and x["set"] in (0, which))
+        more = 0
+        for _ in range(int(n) if every_charge else 1):
+            more += int(chance) + (rng.random() < chance % 1)
+        got[source] = got.get(source, 0) + n + more
+        wasted += max(0.0, held + n + more - most)
+        held, last = min(most, held + n + more), t
+
+    for i in range(rounds + warm_up):
+        if i == warm_up:
+            got.clear()
+            wasted = spent = drained = ran_out = 0.0
+            start = t
+            for uses in at_use.values():
+                uses.clear()
+        for step in steps:
+            if step["skill"] in at_use:
+                uses = at_use[step["skill"]]
+                uses[int(held)] = uses.get(int(held), 0) + 1
+                spent, held = spent + held, 0.0
+            end = t + step["seconds"]
+            for x in found["timed"]:
+                while due[id(x)] <= end:
+                    gain(x["n"], x["from"], x.get("skill", ""), step["set"])
+                    due[id(x)] += x["every"]
+            for x in found["drain"]:
+                while due[id(x)] <= end:
+                    drained, held = drained + min(1, held), max(0.0, held - 1)
+                    due[id(x)] += x["every"]
+            t = end
+            if held and t - last > lasts:
+                ran_out, held = ran_out + held, 0.0
+            for x in found["per_use"]:
+                if x["skill"] == step["skill"]:
+                    gain(x["n"], x["from"], step["skill"], step["set"])
+    secs = t - start
+    return {"gained": {s: n / secs for s, n in got.items()}, "wasted": wasted / secs, "spent": spent / secs, "drained": drained / secs, "ran_out": ran_out / secs,
+            "at_use": {s: {n: c / sum(u.values()) for n, c in sorted(u.items())} for s, u in at_use.items()}}

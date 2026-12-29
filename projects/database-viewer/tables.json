@@ -50,6 +50,8 @@
     "show": ["name", "target", "text", "tier"]},
    "socketable": {"title": "Runes and cores", "name": "name", "sub": "grants", "value": "level", "show": ["name", "target", "grants", "bonded", "level"]}}},
   {"name": "Skills and tree", "tables": {
+   "fight_hit": {"title": "Hits on one target", "about": "How many hits of one use land on a large boss, where Path of Building counts one.", "name": "name", "sub": "basis", "value": "likely", "show": ["name", "part", "low", "likely", "high", "delay_s", "basis", "why", "source"]},
+   "fight_trigger": {"title": "What sets off triggered skills", "about": "The event, chance and cooldown behind each triggered skill in a simulated fight.", "name": "name", "sub": "event", "value": "cooldown_s", "show": ["name", "event", "chance", "cooldown_s", "stored", "delay_s", "basis", "why", "source"]},
    "gem": {"title": "Gems", "name": "name", "sub": "tags", "value": "tier", "lines": "gem_line.text", "zero": "From quality",
     "add": {"tags": "(select group_concat(label, ', ') from (select label from game.gem_label where gem_id = t.id and kind = 'tag' order by n))", "weapons": "(select group_concat(label, ', ') from (select label from game.gem_label where gem_id = t.id and kind = 'weapon' order by n))"},
     "show": ["name", "kind", "colour", "tier", "tags", "weapons", "description"]},
@@ -107,6 +109,8 @@
    "meta_search": {"title": "Ladder searches", "name": "ascendancy", "or": "what", "sub": "skill", "value": "characters", "newest": "taken_at", "show": ["ascendancy", "skill", "what", "characters", "dps_mid", "ehp_mid", "life_mid", "taken_at", "league"]},
    "creator_build": {"title": "Creators’ builds", "about": "What well-known build makers run. Their gear and gems are in the row as it was saved.", "name": "creator", "sub": "ascendancy", "value": "level", "newest": "taken_at", "show": ["creator", "ascendancy", "level", "tier", "taken_at"]}}},
   {"name": "Builds and lessons", "tables": {
+   "fight_run": {"title": "Simulated boss fights", "about": "Average damage over a boss fight, played out from Path of Building's numbers, beside Path of Building's own.", "name": "build", "sub": "loadout", "value": "likely", "newest": "at", "show": ["build", "loadout", "boss", "likely", "low", "high", "pob_dps", "seconds", "cycle", "at"]},
+   "fight_plan": {"title": "How builds are played on a boss", "about": "What is pressed, over and over. The newest line for a build and loadout counts.", "name": "build", "sub": "loadout", "value": "cycle", "newest": "at", "show": ["build", "loadout", "cycle", "extra_mana", "ramp", "counts", "why", "at"]},
    "build": {"title": "Builds", "about": "Every build and idea, each version of its page's words. The newest row counts.", "name": "name", "sub": "summary", "value": "class", "newest": "at", "show": ["name", "class", "summary", "making", "fault", "at"]},
    "build_status": {"title": "Where builds stand", "name": "build", "sub": "why", "value": "status", "newest": "at", "show": ["build", "status", "why", "at"]},
    "build_measure": {"title": "Checked numbers of builds", "about": "From the final check, in Path of Building. A later check or a withdrawal can overrule a row.", "name": "loadout", "sub": "receipt_id", "value": "dps", "show": ["loadout", "dps", "effective_life", "speed", "rarity", "boss_seconds"]},
@@ -182,7 +186,7 @@
    "old_id": {"title": "Renamed ids", "name": "old_id", "sub": "claim", "value": "row_id"},
    "save": {"title": "Saved files", "name": "id", "sub": "kind", "value": "rows", "newest": "read_at"}}}
  ],
- "hidden": ["known_base", "known_modifier", "matched_with", "atlas_farm_tree", "atlas_farm_node", "atlas_farm_pick", "wombgift_search", "owner_line", "owner_setting", "account_says", "app_menu", "app_menu_line", "build_file", "build_version", "build_text", "build_fact", "build_lean", "build_receipt", "build_finding", "craft_place_omen", "craft_place_line", "craft_lead", "craft_class", "craft_material_fits", "craft_opener", "craft_borrow", "worn_count", "built_from", "source_row", "item_name", "pool", "tree_node", "resist_set", "monster_name", "wombgift", "atlas_tree", "trade_stat_kind", "craft_kind", "craft_family", "filled_from", "lost", "run", "run_step", "run_number"],
+ "hidden": ["fight_line", "fight_setting", "known_base", "known_modifier", "matched_with", "atlas_farm_tree", "atlas_farm_node", "atlas_farm_pick", "wombgift_search", "owner_line", "owner_setting", "account_says", "app_menu", "app_menu_line", "build_file", "build_version", "build_text", "build_fact", "build_lean", "build_receipt", "build_finding", "craft_place_omen", "craft_place_line", "craft_lead", "craft_class", "craft_material_fits", "craft_opener", "craft_borrow", "worn_count", "built_from", "source_row", "item_name", "pool", "tree_node", "resist_set", "monster_name", "wombgift", "atlas_tree", "trade_stat_kind", "craft_kind", "craft_family", "filled_from", "lost", "run", "run_step", "run_number"],
  "same": [
   ["unique_item.name", "price.name"], ["unique_item.name", "meta_count.name"],
   ["gem.name", "meta_count.name"], ["gem.name", "price.name"], ["gem.name", "pob_delta.name"],

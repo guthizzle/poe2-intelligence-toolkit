@@ -15,10 +15,10 @@ a mana flask is drunk when its mana fits. The fight ends when the damage done is
   +<mana>     mana one use gives back (Well of Power)
 Only the skill that deals the most damage counts as damage; the others take time and mana. (When you never press that skill,
 because another sets it off, every press counts.) Without --cycle the main skill is used all the
-time, and a skill whose areas have a limit (toads) is laid out and then renewed. Keep a build's cycle beside it, in
-"<full file name>.fight.json", and every tool reads it from there:
-  {"<loadout, or *>": {"cycle": "Engage*2, Falling Thunder+234", "extra_mana": 0, "why": "..."}}
-extra_mana is mana a second PoB leaves out, such as a mana flask whose effect is always on.
+time, and a skill whose areas have a limit (toads) is laid out and then renewed. Save a build's cycle once, and every tool reads it:
+  python tools/fights.py plan <build.xml> --loadout "<name>" --cycle "Engage*2, Falling Thunder+234" --why "..."
+extra mana is mana a second PoB leaves out, such as a mana flask whose effect is always on. A cost in life is played out the same way,
+against the life that comes back at the boss's reduced recovery; what the boss's hits take is not in it.
 
 A boss with a mana draining aura is fought twice: kept clear of the drain (stand next to the boss), and caught in it once,
 which empties the whole pool. Exit code 0 when it lasts without waiting for mana while clear of the drain, 1 when it doesn't.
@@ -31,129 +31,19 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fight_play  # noqa: E402
+import fight_rows  # noqa: E402
 import juice_boss  # noqa: E402
 import mana_fix  # noqa: E402
 from pob_headless import POB, Pob, PobError  # noqa: E402
 
-DT = 0.01
-HORIZON_S = 90          # a fight longer than this is called unwinnable on mana
-CAUGHT_AT_S = 1.0       # when the drain catches you
-AREA_DELAY_S = 1.5      # a curse area works this long after its cast (gem text) [R-0602]
-OTHER_CURSE_WORTH = 0.1137  # share of full damage each further curse is worth to the toads, measured in PoB; the first share is the rest
-SHORT_FIGHT_S = 8       # spare() plans for a fight of at least this length, however strong the build
-SURE = 0.8              # the share of pool and flasks spare() counts on
-REFILL_AT = 0.9         # drink when this share of the flask fits in the pool
+Pool, play, play_areas = fight_play.Pool, fight_play.play_cycle, fight_play.play_areas
 STEP = re.compile(r"^(?P<skill>[^*@=+]+?)\s*(?:\*(?P<n>\d+))?\s*(?:@(?P<s>[\d.]+))?\s*(?:=(?P<cost>[\d.]+))?\s*(?:\+(?P<gain>[\d.]+))?$")
-
-
-class Pool:
-    """The mana pool through time."""
-
-    def __init__(self, size: float, gain: float, flask: dict | None = None, caught_s: float = 0.0, siphon: bool = False):
-        self.size, self.gain, self.flask = size, gain, flask
-        self.mana, self.t, self.low = size, 0.0, size
-        self.charges, self.uses, self.left = (flask or {}).get("charges", 0), 0, 0.0
-        self.caught = (CAUGHT_AT_S, CAUGHT_AT_S + caught_s)
-        self.siphon = siphon
-        self.first_dry, self.waited = None, 0.0
-
-    def pass_time(self, seconds: float, extra: float = 0.0) -> None:
-        """extra: mana that comes back spread over these seconds."""
-        n = max(1, round(seconds / DT))
-        h = seconds / n
-        for _ in range(n):
-            f = self.flask
-            if self.siphon:
-                self.charges = max(0.0, self.charges - h)          # 3 charges every 3 s
-            if self.caught[0] <= self.t < self.caught[1]:
-                self.mana = 0.0                                    # drained faster than anything refills, and nothing recovers
-            else:
-                if f and self.left <= 0 and self.size - self.mana >= f["mana"] * REFILL_AT and self.charges >= f["per_use"]:
-                    self.charges -= f["per_use"]
-                    self.uses += 1
-                    self.mana = min(self.size, self.mana + f["mana"] * f["instant"])
-                    self.left = f["seconds"]
-                over_time = f["mana"] * (1 - f["instant"]) / f["seconds"] if f and self.left > 0 else 0.0
-                self.mana = min(self.size, self.mana + (self.gain + over_time) * h + extra / n)
-                if self.mana >= self.size:
-                    self.left = 0.0                                # a flask stops when the pool is full
-            self.left -= h
-            self.t += h
-            self.low = min(self.low, self.mana)
-
-    def pay(self, cost: float) -> bool:
-        """Wait until the use can be paid, then pay it. False when that never happens."""
-        while self.mana < cost - 1e-9:
-            if self.first_dry is None:
-                self.first_dry = self.t
-            self.pass_time(DT)
-            self.waited += DT
-            if self.t >= HORIZON_S:
-                return False
-        self.mana -= cost
-        self.low = min(self.low, self.mana)
-        return True
-
-    def result(self, killed: bool) -> dict:
-        return {"killed": killed, "time_s": round(self.t, 1), "first_dry_s": None if self.first_dry is None else round(self.first_dry, 1),
-                "waited_s": round(self.waited, 1), "lowest_mana": round(self.low), "mana_left": round(self.mana), "flask_uses": self.uses}
-
-
-def play(pool: Pool, cycle: list[dict], need_s: float) -> dict:
-    """cycle: {"seconds", "cost", "gain", "leech" (mana a second), "deals"}. need_s: seconds of PoB's full damage the boss takes."""
-    done, i = 0.0, 0
-    while pool.t < HORIZON_S:
-        step = cycle[i % len(cycle)]
-        i += 1
-        if not pool.pay(step["cost"]):
-            return pool.result(False)
-        part = 1.0
-        if step["deals"] and done + step["seconds"] >= need_s:
-            part = (need_s - done) / step["seconds"]
-        pool.pass_time(step["seconds"] * part, (step["gain"] + step["leech"] * step["seconds"]) * part)
-        done += step["seconds"] * part if step["deals"] else 0
-        if part < 1 or done >= need_s:
-            return pool.result(True)
-    return pool.result(False)
-
-
-def play_areas(pool: Pool, main: dict, others: list[dict], need_s: float) -> dict:
-    """Areas with a limit: two first, then the other curses, the rest, and from then on renew what is about to end."""
-    lay = math.ceil(main["limit"] / main["areas"])
-    todo = [main] * min(2, lay) + others + [main] * max(0, lay - 2)
-    areas, up, done, busy = [], {c["name"]: 0.0 for c in others}, 0.0, 0.0
-    first = max(0.0, 1 - OTHER_CURSE_WORTH * len(others))
-    while pool.t < HORIZON_S:
-        areas = [x for x in areas if x > pool.t]
-        if pool.t >= busy:
-            c = todo[0] if todo else next((c for c in others if up[c["name"]] < pool.t + 0.5), None)
-            if c is None and (len(areas) < lay or min(areas) < pool.t + 0.5):
-                c = main
-            if c and pool.mana >= c["mana"]:
-                pool.pay(c["mana"])
-                busy = pool.t + 1 / c["speed"]
-                if c is main:
-                    areas = sorted(areas)[-(lay - 1):] if lay > 1 else []
-                    areas.append(pool.t + c["duration"])
-                else:
-                    up[c["name"]] = pool.t + c["duration"]
-                todo = todo[1:]
-            elif c:
-                pool.first_dry = pool.t if pool.first_dry is None else pool.first_dry
-                pool.waited += DT
-        live = sum(x - main["duration"] + AREA_DELAY_S <= pool.t for x in areas)
-        cursed = sum(up[c["name"]] > pool.t and up[c["name"]] - c["duration"] + AREA_DELAY_S <= pool.t for c in others)
-        pool.pass_time(DT)
-        done += DT * min(1.0, live / lay) * (first + OTHER_CURSE_WORTH * cursed)
-        if done >= need_s:
-            return pool.result(True)
-    return pool.result(False)
 
 
 def flask_of(items: dict, texts: str) -> dict | None:
@@ -206,24 +96,21 @@ def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[di
         c = by.get(m["skill"])
         if not c:
             raise ValueError(f"the loadout has no skill '{m['skill']}'; it has {', '.join(sorted(by))}")
-        cost = float(m["cost"]) if m["cost"] else c["mana"]
+        # PoB's speed of a skill with a cooldown is how often that lets it go off: the use itself is over sooner, and the cooldown runs on beside other skills
+        seconds = float(m["s"]) if m["s"] else c["cast"] if c.get("cooldown") and c.get("cast") else 1 / c["speed"] if c["speed"] else 0.0
+        price = lambda now, held: now or held * seconds   # a held skill costs by the second  # noqa: E731
+        cost = float(m["cost"]) if m["cost"] else price(c["mana"], c.get("mana_ps", 0.0))
         if not cost and c["crossbow"]:
             raise ValueError(f"PoB shows no cost for {c['name']}: give it as {c['name']}=<mana a shot>")
-        if not m["s"] and not c["speed"]:
+        if not seconds and not m["s"]:   # @0 is a use that takes no time of its own
             raise ValueError(f"PoB shows no speed for {c['name']}: give it as {c['name']}@<seconds>")
         deals = c["name"] == main or main not in text     # damage a pressed skill sets off counts as its own
-        out += [{"skill": c["name"], "seconds": float(m["s"]) if m["s"] else 1 / c["speed"], "cost": cost, "gain": float(m["gain"] or 0),
+        out += [{"skill": c["name"], "seconds": seconds, "cooldown": 0.0 if m["s"] else c.get("cooldown", 0.0), "stored": max(1, int(c.get("stored") or 1)), "cost": cost, "life": price(next((x["cost"] for x in c.get("prices") or () if x["resource"] == "Life"), 0.0), c.get("life_ps", 0.0)), "gain": float(m["gain"] or 0),
                  "leech": leech if deals else 0.0, "deals": deals}] * int(m["n"] or 1)
     return out
 
 
-def plan_of(path: str | Path, loadout: str | None) -> dict:
-    """What "<build file>.fight.json" says about this loadout, {} when nothing."""
-    side = Path(f"{path}.fight.json")
-    if not side.exists():
-        return {}
-    said = json.loads(side.read_text(encoding="utf-8"))
-    return said.get(loadout or "", said.get("*", {}))
+plan_of = fight_rows.plan_of   # how a loadout is played, as saved with fights.py plan
 
 
 def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = None) -> dict:
@@ -234,40 +121,49 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
     plan, base, casts = plan or {}, info["base"], pob.costs()
     items = pob.describe()["items"] or {}
     flask = flask_of(items, "\n".join(items.values()))
-    alone = runs_itself(items, "\n".join(items.values()), any(n["name"] == "Mind Over Matter" for n in pob.view()["nodes"]))
+    seen = pob.view()
+    alone = runs_itself(items, "\n".join(items.values()), any(n["name"] == "Mind Over Matter" for n in seen["nodes"]))
     gain = base["mana_regen"] + (float(plan["extra_mana"]) if plan.get("extra_mana") else alone["mana"])
     size, drain = base["mana_unreserved"], boss["mana"]
+    longest, bleeds = fight_rows.setting("longest"), False
     pattern = None if plan.get("cycle") else mana_fix.laid(casts, gain, size)
     if pattern:
         main = max((c for c in casts if c["name"] == pattern["skill"]), key=lambda c: c["mana"])
         others = list({c["name"]: c for c in casts if c["curse"] and not c["limit"] and not c["triggered"] and c["mana"] > 0 and c["duration"] > 0
                        and c["speed"] > 0}.values())
-        run = lambda pool: play_areas(pool, main, others, need_s)
+        delay = 0.0 if any("no Activation Delay" in t for t in (*items.values(), *(x for n in seen["nodes"] for x in n["stats"]))) else fight_rows.setting("curse_delay")
+        run = lambda pool, life=None: fight_play.play_areas(pool, main, others, need_s, delay, fight_rows.setting("curse_worth"))
         how = f"lay {pattern['areas']:g} {pattern['skill']} areas" + (f" and {len(others)} other curses" if others else "") + ", then renew them"
     else:
         dealt = scored["damage_skill"]
         pressed = {c["name"] for c in casts if not c["triggered"]}
         text = plan.get("cycle") or (dealt if dealt in pressed else info["context"]["main_skill"])
         cycle = read_cycle(text, casts, dealt, base["mana_leech"])
-        run = lambda pool: play(pool, cycle, need_s)
+        bleeds = any(x["life"] for x in cycle)
+        run = lambda pool, life=None: fight_play.play_cycle(pool, cycle, need_s, life)
         how = text + ("" if plan.get("cycle") else " all the time (no cycle given)")
-    siphon = drain["flask_siphon"]
+    siphon, fits = drain["flask_siphon"], fight_rows.setting("flask_fits")
+    mana = lambda flask=None, **how: Pool(size, gain, flask, siphon=siphon and bool(flask), refill_at=fits, longest=longest, **how)  # noqa: E731
+    lost = min(0.0, base["life_regen"])     # a build that loses life by itself loses all of it: only what comes back is cut
+    back = lost + (base["life_regen"] - lost + base["life_leech"]) * (1 - boss.get("life_recovery_less_pct", 0) / 100)
+    blood = lambda: Pool(base["life"], back, longest=longest) if bleeds else None  # noqa: E731
     out = {"how": how, "pool": round(size), "mana_back_ps": round(gain, 1), "flask": flask and flask["name"],
-           "runs_itself": alone["flasks"],
-           "free": run(Pool(1e9, 0)), "clear": run(Pool(size, gain, flask, siphon=siphon)), "unpressed": run(Pool(size, gain)), "caught": None}
+           "runs_itself": alone["flasks"], "life_back_ps": round(back, 1) if bleeds else None,
+           "free": run(Pool(1e9, 0, longest=longest)), "clear": run(mana(flask), blood()), "unpressed": run(mana(), blood()), "caught": None}
     rate = max(drain["ring_drain_pct_s"], drain["ground_drain_pct_s"])
     if rate:
-        out["caught"] = {**run(Pool(size, gain, flask, caught_s=100 / rate, siphon=siphon)), "seconds_to_empty": round(100 / rate, 1)}
-    out["lasts"] = out["clear"]["killed"] and out["clear"]["first_dry_s"] is None
+        at = fight_rows.setting("drain_catches_at")
+        out["caught"] = {**run(mana(flask, caught=(at, at + 100 / rate)), blood()), "seconds_to_empty": round(100 / rate, 1)}
+    out["lasts"] = out["clear"]["killed"] and out["clear"]["first_dry_s"] is None and not out["clear"].get("life_waited_s")
     return out
 
 
-def outlook(pob: Pob, info: dict, sure: float = SURE, preset: str = "full-juice-city") -> dict:
+def outlook(pob: Pob, info: dict, share: float = 1.0, preset: str = "full-juice-city") -> dict:
     """What `spare` needs to know of the loadout PoB is on: {"flask", "work": the damage in PoB's numbers that kills this boss, "sure"}."""
     items = pob.describe()["items"] or {}
     flask = flask_of(items, "\n".join(items.values()))
     t = juice_boss.live_ttk(pob, info, juice_boss.build_boss(juice_boss.PRESETS[preset], "expected"))
-    return {"flask": flask, "work": t["ttk_exact_s"] * info["base"]["dps"] if t else 0.0, "sure": sure}
+    return {"flask": flask, "work": t["ttk_exact_s"] * info["base"]["dps"] if t else 0.0, "sure": share * fight_rows.setting("counted_on")}
 
 
 def spare(m: dict, seen: dict | None) -> float:
@@ -276,17 +172,18 @@ def spare(m: dict, seen: dict | None) -> float:
     A quick estimate for searches that measure thousands of versions, on the careful side; fight() has the last word."""
     if not seen or not seen["work"] or m["dps"] <= 0:
         return 0.0
-    seconds, f = min(HORIZON_S, max(SHORT_FIGHT_S, seen["work"] / m["dps"])), seen["flask"]
+    seconds, f = min(fight_rows.setting("longest"), max(fight_rows.setting("short_fight"), seen["work"] / m["dps"])), seen["flask"]
     drunk = f["mana"] * min(f["charges"] // f["per_use"], max(0.0, seconds - f["seconds"]) / f["seconds"]) if f else 0.0
-    return seen.get("sure", SURE) * (max(0.0, m["mana_unreserved"]) + drunk) / seconds
+    return seen["sure"] * (max(0.0, m["mana_unreserved"]) + drunk) / seconds
 
 
 def said(r: dict) -> str:
     """One fight in words."""
+    blood = f"; waits {r['life_waited_s']} s for life to pay with, {r['lowest_life']} at the lowest" if "life_waited_s" in r else ""
     if not r["killed"]:
-        return f"no kill within {HORIZON_S} s, waiting {r['waited_s']} s for mana"
+        return f"no kill within {fight_rows.setting('longest'):g} s, waiting {r['waited_s']} s for mana{blood}"
     dry = "never waits for mana" if r["first_dry_s"] is None else f"runs dry at {r['first_dry_s']} s and waits {r['waited_s']} s in all"
-    return f"kill in {r['time_s']} s, {dry}; {r['mana_left']} mana left, {r['lowest_mana']} at the lowest, {r['flask_uses']} flask uses"
+    return f"kill in {r['time_s']} s, {dry}; {r['mana_left']} mana left, {r['lowest_mana']} at the lowest, {r['flask_uses']} flask uses{blood}"
 
 
 def main() -> int:

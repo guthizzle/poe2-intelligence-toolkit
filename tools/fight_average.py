@@ -8,7 +8,8 @@
 For damage that builds up or has gaps: areas laid one by one, curses, stages, stacks, a round of several presses. PoB shows the
 peak, so a search that ranks by it sells duration, mana and cast speed for damage and the build ends up weaker in the fight.
 
-A rule is a short Python file that says which share of the peak the build does on average:
+Try `--average sim` first: it plays hits, bleeds, poisons, triggers and delays out from PoB and the database, with nothing to write (tools/fights.py).
+A rule is for what it can't play. It is a short Python file that says which share of the peak the build does on average:
 
   NUMBERS = ("mana_unreserved", "mana_regen", "Despair.duration")    # what the share depends on: PoB's numbers for the loadout,
                                                                      # or "<skill>.<number>" with a number of `costs()`:
@@ -32,7 +33,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from fight_play import play_round as play  # noqa: F401 (the name rule files know)
+
 RULE, CONSTANTS = "POE2_AVERAGE", "POE2_AVERAGE_CONSTANTS"   # how a rule reaches the tools that a search starts
+SIMULATED = "sim"   # --average sim: the simulation of tools/fights.py instead of a rule file
 STEP = 1.05       # how much more of a number the command tries, to show what the average hangs on
 
 
@@ -42,6 +46,7 @@ class BadRule(Exception):
 
 class Rule:
     """A rule file and its constants."""
+    fighters: list = []   # only the simulation needs skills taken apart (fights.Score)
 
     def __init__(self, path: Path, constants: dict | None = None):
         spec = importlib.util.spec_from_file_location("fight_average_rule", path)
@@ -86,7 +91,11 @@ def current() -> Rule | None:
     if not os.environ.get(RULE):
         return None
     file = os.environ.get(CONSTANTS)
-    return Rule(Path(os.environ[RULE]), json.loads(Path(file).read_text(encoding="utf-8")) if file else None)
+    known = json.loads(Path(file).read_text(encoding="utf-8")) if file else None
+    if os.environ[RULE] == SIMULATED:
+        from fights import Score  # here because it reads this module's users
+        return Score(known)
+    return Rule(Path(os.environ[RULE]), known)
 
 
 @contextlib.contextmanager
@@ -97,10 +106,16 @@ def under(rule: str | Path | None, build: Path, loadout: str | None):
         return
     from pob_headless import Pob  # here because it reads this module
 
-    r, before = Rule(Path(rule).resolve()), {k: os.environ.pop(k, None) for k in (RULE, CONSTANTS)}
+    simulated = str(rule) == SIMULATED
+    if simulated:
+        from fights import Score as made
+    r, before = made() if simulated else Rule(Path(rule).resolve()), {k: os.environ.pop(k, None) for k in (RULE, CONSTANTS)}
     try:
         with tempfile.TemporaryDirectory() as folder:
-            if r.work_out:
+            if simulated:
+                with Pob() as pob:
+                    r = made(json.loads(json.dumps(made.work_out(pob, build, loadout))))
+            elif r.work_out:
                 with Pob() as pob:
                     pob.load(build)
                     if loadout:
@@ -108,7 +123,7 @@ def under(rule: str | Path | None, build: Path, loadout: str | None):
                     r.constants = json.loads(json.dumps(r.work_out(pob)))
             file = Path(folder) / "constants.json"
             file.write_text(json.dumps(r.constants), encoding="utf-8")
-            os.environ[RULE], os.environ[CONSTANTS] = str(r.path), str(file)
+            os.environ[RULE], os.environ[CONSTANTS] = SIMULATED if simulated else str(r.path), str(file)
             yield r
     finally:
         for k, v in before.items():
@@ -118,7 +133,7 @@ def under(rule: str | Path | None, build: Path, loadout: str | None):
 
 
 def option(ap: argparse.ArgumentParser) -> None:
-    ap.add_argument("--average", type=Path, metavar="RULE.py", help="judge by the average over the fight, for damage that builds up or has gaps (tools/fight_average.py)")
+    ap.add_argument("--average", type=Path, metavar="sim|RULE.py", help="judge by the average over the fight, for damage that builds up or has gaps: sim plays it out (tools/fights.py), a rule file is your own (tools/fight_average.py)")
 
 
 def again(main, a: argparse.Namespace) -> int:
@@ -140,63 +155,11 @@ def again(main, a: argparse.Namespace) -> int:
         return 1
 
 
-def play(presses: dict[str, dict], damage, mana: float, gain: float, fill=None, seconds: float = 60, idle: float = 0.25) -> float:
-    """The average of `damage` over a round played for `seconds` from the first press.
-
-    presses: what you press, the most urgent first: {"use": seconds it takes, "mana": 0, "lasts": how long it stays, "most": how
-    many can be up (1), "cooldown": 0, "delay": seconds until it works (0), "early": renewed this long before it ends (0),
-    "overlap": the old one stays until it ends when it is renewed}.
-    Each is pressed when fewer than `most` are up, and waits when the mana is short.
-    fill(up, spent): what to press when nothing needs renewing, or None to wait; without it you wait.
-    damage(up, spent): the share of the peak. up: how many of each are up and working. spent: the mana spent since the oldest
-    of each that is still up was pressed. gain: mana a second.
-    One way to play is one guess, and a small change can upset its rhythm: let a rule take the best of a few (other `early`,
-    `fill` or order), so that more of something good never looks worse."""
-    laid: dict[str, list[tuple[float, float, float]]] = {p: [] for p in presses}   # (works from, ends, mana spent before it)
-    ready = dict.fromkeys(presses, 0.0)
-    now, pool, total, paid = 0.0, mana, 0.0, 0.0
-
-    def seen() -> tuple[dict[str, int], dict[str, float]]:
-        up = {p: sum(a <= now < b for a, b, _ in rows) for p, rows in laid.items()}
-        return up, {p: max((paid - s for a, b, s in rows if a <= now < b), default=0.0) for p, rows in laid.items()}
-
-    def on(until: float) -> None:
-        """Time goes by: the damage changes only where something starts or ends."""
-        nonlocal now, pool, total
-        for x in sorted({x for rows in laid.values() for r in rows for x in r[:2] if now < x < until} | {until}):
-            if now < seconds:
-                total += (min(x, seconds) - now) * damage(*seen())
-            pool, now = min(mana, pool + gain * (x - now)), x
-
-    while now < seconds:
-        pick = next((p for p, x in presses.items() if ready[p] <= now
-                     and sum(b - x.get("early", 0) > now + x["use"] for _, b, _ in laid[p]) < x.get("most", 1)), None)
-        pick = pick or (fill(*seen()) if fill else None)
-        if not pick or ready[pick] > now:
-            on(now + idle)
-            continue
-        x = presses[pick]
-        price = x.get("mana", 0)
-        if price > mana or price > pool and gain <= 0:
-            on(seconds)   # it can never be pressed again
-            break
-        if price > pool:
-            on(now + (price - pool) / gain)
-        on(now + x["use"])
-        pool, paid = pool - price, paid + price
-        ready[pick] = now + x.get("cooldown", 0)
-        live, most = sorted((r for r in laid[pick] if r[1] > now), key=lambda r: r[1]), max(1, int(x.get("most", 1)))
-        # The only one of its kind goes on working while it is renewed, without a new delay.
-        delay = 0 if most == 1 and not x.get("overlap") and live and live[-1][0] <= now else x.get("delay", 0)
-        laid[pick] = [*(live if x.get("overlap") else live[max(0, len(live) - most + 1):]), (now + delay, now + x.get("lasts", 0), paid)]
-    return total / seconds
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build", type=Path)
     ap.add_argument("--loadout")
-    ap.add_argument("--average", required=True, type=Path, metavar="RULE.py")
+    ap.add_argument("--average", required=True, type=Path, metavar="sim|RULE.py")
     a = ap.parse_args()
     from pob_headless import Pob, PobError
     try:
@@ -204,12 +167,15 @@ def main() -> int:
             m = pob.load(a.build)["base"]
             if a.loadout:
                 m = pob.loadout(a.loadout)["base"]
+            if str(a.average) == SIMULATED:
+                print(f"{m['dps']:,.0f} DPS on average by simulation, {m['sim_low']:,.0f} to {m['sim_high']:,.0f}, PoB shows {m['peak_dps']:,.0f}. python tools/fights.py play says what it rests on")
+                return 0
             share = rule.of(m)
             print(f"{m['dps']:,.0f} DPS on average, {share:.1%} of PoB's {m['peak_dps']:,.0f}, by {a.average.name}")
             print("With 5% more of one number:")
             for name in rule.numbers:
                 skill, _, key = name.rpartition(".")
-                more = {**m, "skills": {k: dict(v) for k, v in m["skills"].items()}}
+                more = {**m, "skills": {k: dict(v) for k, v in (m.get("skills") or {}).items()}}
                 row = more["skills"][skill] if skill else more
                 row[key] *= STEP
                 print(f"- {name} {row[key] / STEP:,.4g}: average {rule.of(more) / share - 1:+.1%}")

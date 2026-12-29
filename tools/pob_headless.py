@@ -56,7 +56,6 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -84,10 +83,11 @@ return M
 
 
 def _run(*cmd, cwd=None):
-    """A git download is tried three times: one dropped connection shouldn't end a setup."""
+    """A git download is tried three times, and one that stalls for a minute counts as dropped: neither should end a setup."""
+    env = {**os.environ, "GIT_HTTP_LOW_SPEED_LIMIT": "1000", "GIT_HTTP_LOW_SPEED_TIME": "60"}
     for left in (2, 1, 0) if cmd[:2] in (("git", "clone"), ("git", "fetch")) else (0,):
         try:
-            return subprocess.run(cmd, cwd=cwd, check=True)
+            return subprocess.run(cmd, cwd=cwd, check=True, env=env)
         except subprocess.CalledProcessError:
             if not left:
                 raise
@@ -279,7 +279,7 @@ class Pob:
             stderr=self._stderr, text=True, encoding="utf-8", errors="replace", bufsize=1))
         self.file, self.log_of = "", {}       # the file that is open, and what PoB said about it
         self.rule = fight_average.current()
-        if self.rule and self.rule.skills:
+        if self.rule and (self.rule.skills or self.rule.fighters):
             self.watch()
 
     def twin(self) -> Pob:
@@ -376,10 +376,11 @@ class Pob:
             except PobError as e:
                 raise PobError(f"{file.name}: {e}") from None
 
-    def watch(self, skills=()) -> None:
+    def watch(self, skills=(), fighters=()) -> None:
         """From here on every answer has "skills": {name: its own numbers} for these too: hit, crit, hit_dps, dot_dps, ignite_dps, ignite_s,
-        radius, mana, speed, cooldown, use_time, duration, limit, areas, cast. Each named skill makes an answer slower."""
-        self._ask({"cmd": "watch", "names": sorted({*skills, *(self.rule.skills if self.rule else ())})})
+        radius, mana, speed, cooldown, use_time, duration, limit, areas, cast. Each named skill makes an answer slower.
+        fighters: (group, nth) of skills that `parts` listed; every answer then has "parts" with their rows, for tools/fights.py."""
+        self._ask({"cmd": "watch", "names": sorted({*skills, *(self.rule.skills if self.rule else ())}), "fighters": [list(f) for f in fighters or (self.rule.fighters if self.rule else ())]})
 
     def eval(self, add=(), remove=(), picks=()) -> dict:
         """picks: new attribute passives with what they give, [{"id": N, "to": "Strength"}]; one in `add` gives nothing yet."""
@@ -474,9 +475,18 @@ class Pob:
         damage (by type, of its hit), spell, attack and curse, speed, duration, limit (how many of its areas
         can be down at once, 0 when PoB knows no limit) and areas (laid by one cast),
         projectiles (how many it fires) and crossbow (PoB counts only one of those projectiles), group (its socket group, from 1)
-        and detail (others: PoBs with the same build open, to share the work; what one use does, only what the skill has: hit, crit, crit_multi, dot, radius, duration, reload, spirit, minion...)."""
+        and detail (others: PoBs with the same build open, to share the work; what one use does, only what the skill has: hit (the AVERAGE of plain and
+        critical hits, crits already in it: parts() has the two apart), crit, crit_multi, dot, radius, duration, reload, spirit, minion...)."""
         rows = [row for r in (self._share(others, {"cmd": "costs"}) if others else [self._ask({"cmd": "costs"})]) for row in r["skills"] or []]
         return [{k: v for k, v in row.items() if k != "nth"} for row in sorted(rows, key=lambda row: row["nth"])]
+
+    def parts(self, names=(), every: bool = False) -> list[dict]:
+        """Every skill taken apart, for tools/fights.py: plain and crit_hit (damage of one hit on this enemy, not averaged), crit (%), lo and hi
+        (a roll, 1 is the average), hits_ps as PoB counts them, cooldown, stored, triggers_ps, projectiles, and per ailment {plain, crit: damage a
+        second of one application, on_hit, on_crit, seconds, most: how many count, 0 without limit}. every=True: also the stat sets that
+        aren't picked (an explosion, an infused hit), which PoB shows only when they are. part names the set, picked says which counts now."""
+        r = self._ask({"cmd": "parts", "every": every, **({"names": sorted(set(names))} if names else {})})
+        return [{"ailments": {}, "skill_part": None, **row} for row in r["parts"] or []]
 
     def ailments(self, names=(), inputs: dict | None = None, threshold: float = 1.0) -> dict:
         """What these skills' ailments do on the enemy that inputs (config settings) describe, and how the character takes them:
@@ -521,7 +531,7 @@ class Pob:
 
     def with_settings(self, inputs: dict | None = None, defaults=(), without=()) -> dict:
         """Metrics with these config settings changed, those in defaults back at PoB's own, and the custom modifier
-        lines in without left out. The build is left as it was."""
+        lines in without left out. customMods in inputs is text added beside the build's own custom lines. The build is left as it was."""
         self.evals += 1
         return self._ask({"cmd": "with_settings", **({"inputs": inputs} if inputs else {}),
                           **({"defaults": list(defaults)} if defaults else {}),
