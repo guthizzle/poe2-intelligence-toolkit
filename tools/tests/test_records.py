@@ -171,6 +171,18 @@ class Copies(Folder):
         self.assertEqual(sorted(self.ids()), [1, 2])
         self.assertEqual(self.lost(), [("vanished", combo(2)["id"])])
 
+    def test_a_copy_of_another_version_is_not_fetched_and_a_new_one_is_made(self):
+        self.save("ledgers/combos.jsonl", combo(1))
+        records.sync()
+        made = records.snapshot()
+        with contextlib.closing(sqlite3.connect(made)) as con:
+            con.execute("pragma user_version = 5")   # from before a change to the tables
+        records.forget()
+        (self.folder / "records.sqlite").unlink()
+        with mock.patch.object(records.shutil, "copyfile", side_effect=AssertionError("fetched for nothing")):
+            self.assertEqual(self.ids(), [1])
+        self.assertIsNotNone(records.snapshot(), "none fits, so the same day another is made")
+
     def test_only_the_newest_copies_stay_and_nothing_else_is_removed(self):
         records.sync()
         place = self.folder / "records/snapshots"
