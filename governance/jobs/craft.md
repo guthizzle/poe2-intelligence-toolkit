@@ -28,8 +28,9 @@ crafts and no note is a source (decision 0047). Old recipes may explain a method
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether something can be made. `--clears`: what clears a missed reveal; `--lords`: what a lord omen offers | No odds or order |
 | `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Weights are community estimates; it says where they are missing |
 | `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own counts of reveals and rolls | Few: give the range |
-| `python tools/top_gear.py items <slot or base> [--who <creator>] [--line "<words>"]` (agents: `get_top_player_gear`) | The exact items creators and top ladder characters wear, with rolls, wearer and date | Wearers aren't buyers. `--value` takes a minute more. About 70 characters: for how common a line is, use `lines` |
-| `python tools/top_gear.py lines "<base>"` | How many level 95+ characters have each line on a slot or popular base | No rolls |
+| `python tools/top_gear.py items <slot or base> [--who <creator>] [--line "<words>"]` (agents: `get_top_player_gear`) | The exact items creators and top ladder characters wear, with rolls, wearer and date | Wearers aren't buyers. `--value` takes a minute more. About 70 characters: for how common a line is, use `lines`. [above a natural N] marks a roll that quality, sanctifying or corruption raised |
+| `python tools/top_gear.py lines "<base>"` | How many level 95+ characters have each line on a slot or popular base; `lines Jewel` counts jewels on the characters read | No rolls |
+| `python tools/top_gear.py rank` | Popular targets: wearers against listings, and the best saved route or the command that makes one | A search cut off at its cheapest prices no good item, and it says so |
 | `python tools/exchange_feed.py now "<item>"` | What currency really sold for | Never rares or uniques |
 | `python tools/asking_prices.py --craft <id>` | What listings like the craft's finished items ask now | Asks, not sales; says how old the newest one is |
 | `python tools/craft_sim.py build` | New weights, prices or patch data for the finder | Run it after each of those changes |

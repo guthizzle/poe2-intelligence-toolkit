@@ -137,8 +137,11 @@ def _look(row: dict, save: str) -> dict:
 def _worn(row: dict, save: str) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {"worn_item": [], "worn_roll": [], "worn_count": []}
     for n, x in enumerate(row.get("items") or [], 1):
+        quality = next(((int(m[0]), q[1] if (q := re.search(r"\((\w+) Modifiers\)", plain(name))) else None) for name, value in x.get("p") or []
+                        if plain(name).startswith("Quality") and (m := re.search(r"\d+", value))), (None, None))   # jewellery says which modifiers its quality raises
         out["worn_item"].append({"n": n, "slot": WORN_SLOTS.get(x["inv"], x["inv"]), "name": x.get("n"), "base": plain(x["b"]).removeprefix("Runeforged "), "rarity": x.get("r"),
-                                 "item_level": x.get("il"), "corrupted": int(bool(x.get("c"))), "sanctified": int(bool(x.get("s"))), "sockets": x.get("so")})
+                                 "item_level": x.get("il"), "corrupted": int(bool(x.get("c"))), "sanctified": int(bool(x.get("s"))), "sockets": x.get("so"),
+                                 "quality": quality[0], "quality_of": quality[1]})
         lines = [{"id": n, "kind": kind, "text": plain(t)} for field, kind in WORN_LINES.items() for t in x.get(field) or []]
         names = ("item", "n", "kind", "text", "stat", "value", "value_2")
         out["worn_roll"] += [dict(zip(names, (n, k, *r[2:]))) for k, one in enumerate(lines, 1) for r in _rolls({"id": n, "rolls": [one]}, save)["owned_roll"]]

@@ -101,9 +101,9 @@ window.gear = (() => {
   });
 
   // An item with its lines by where they come from (I implicit, E enchantment, F fractured, D desecrated, C crafted) and each line's internal id.
-  function slim(x) {
-    const m = x.itemData, all = k => m[k] || [], ids = k => ((m.mods || {})[k] || []).map(e => e.id);
-    return {inv: m.inventoryId, r: m.rarity, n: m.name, b: m.baseType, t: m.typeLine, il: m.ilvl, c: m.corrupted, s: m.sanctified, so: (m.sockets || []).length,
+  function slim(x, slot) {
+    const m = x.itemData || x, all = k => m[k] || [], ids = k => ((m.mods || {})[k] || []).map(e => e.id);
+    return {inv: slot || m.inventoryId, r: m.rarity, n: m.name, b: m.baseType, t: m.typeLine, il: m.ilvl, c: m.corrupted, s: m.sanctified, so: (m.sockets || []).length,
       ru: all("socketedItems").map(s => s.typeLine || s.baseType), p: all("properties").filter(p => (p.values || []).length).map(p => [p.name, p.values.map(v => v[0]).join("/")]),
       imp: all("implicitMods"), ench: all("enchantMods"), fr: all("fracturedMods"), ex: all("explicitMods"), de: all("desecratedMods"), cr: all("craftedMods"),
       ids: {ex: ids("explicit"), fr: ids("fractured"), de: ids("desecrated"), cr: ids("crafted")}};
@@ -129,7 +129,7 @@ window.gear = (() => {
     for (const f of found) {
       const r = await (await get(`/api/protected/characters/poe2/builds/${hash()}/character?account=${encodeURIComponent(f.account)}&name=${
         encodeURIComponent(f.name)}&overview=${overview}`)).json();
-      out.push({...who(f), cls: f.cls, level: f.level, skill: f.skill, items: r.items.map(slim)});
+      out.push({...who(f), cls: f.cls, level: f.level, skill: f.skill, items: [...r.items.map(x => slim(x)), ...(r.jewels || []).map(x => slim(x, "Jewel"))]});
       await sleep(SLOW);
     }
   }

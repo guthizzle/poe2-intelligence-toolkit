@@ -7,6 +7,7 @@
   python tools/tests/run.py pob        the suites that need Path of Building (about a minute, after tools/pob_headless.py setup)
   python tools/tests/run.py local      the suites that need the owner's build files, Path of Building and the mcp package
   python tools/tests/run.py all        all five
+  python tools/tests/run.py --suite "receipts" [--suite "tool gaps"]     only these, from any group
   python tools/tests/run.py --list     the suites and their groups
   python tools/tests/run.py --all-data leave no test out, for a copy that should have its own data
 
@@ -202,14 +203,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("group", nargs="?", default="quick", choices=["quick", "video", "browser", "pob", "local", "all"])
     ap.add_argument("--list", action="store_true", help="print the suites and stop")
     ap.add_argument("--all-data", action="store_true", help="leave no test out for missing data")
+    ap.add_argument("--suite", action="append", default=[], metavar="NAME", help="only this suite; can be given more than once")
     args = ap.parse_args(argv)
+    if unknown := set(args.suite) - {s[0] for s in SUITES}:
+        ap.error(f"no suite called {', '.join(sorted(unknown))}; --list shows them")
     if args.all_data:
         os.environ["POE2_ALL_TESTS"] = "1"
     if args.list:
         for name, group, _, path in SUITES:
             print(f"{group:6} {name:26} {path}")
         return 0
-    todo = [s for s in SUITES if args.group in (s[1], "all")]
+    todo = [s for s in SUITES if (s[0] in args.suite if args.suite else args.group in (s[1], "all"))]
     failed, left_out = 0, []
     with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
         for suite, (ran, wrong, out, secs) in zip(todo, pool.map(run, todo)):

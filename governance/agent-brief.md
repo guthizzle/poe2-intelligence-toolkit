@@ -25,7 +25,7 @@ PoE2 rule (from this toolkit's governance/agent-brief.md):
 
 1. You work with a Path of Exile 2 toolkit: a repository with a checked library, data and calculators. If its `CLAUDE.md` isn't
    in front of you already, read it first; it is one page. Don't answer from memory.
-2. A new PoE2 job starts with `python tools/task.py start <build|craft|price|research> "<the job>"` and ends with
+2. A new PoE2 job starts with `python tools/task.py start <build|craft|price|research|tool> "<the job>"` and ends with
    `python tools/task.py finish <kind> ...`, whose receipt line goes beside the result. Without one, call the result unchecked.
 3. Doing one part of a job someone else started? Don't start or finish it. Read `governance/jobs/<kind>.md` for its tools and
    rules, and give back your result with the ids it rests on and anything else that would change
