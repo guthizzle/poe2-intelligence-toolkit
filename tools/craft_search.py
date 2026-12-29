@@ -335,7 +335,7 @@ def cmd_routes(a) -> None:
     for x in done:
         if x not in fine:
             print(f"not played: {x['id']}: {x.get('failed') or 'gets stuck: ' + x['stuck']['why']}")
-    print(f"Divines a try, by {a.runs} tries each. start: the most the list allows for one; pays to: the most it may cost before the craft loses. * its price table can't be read, so every finished one "
+    print(f"Divines a try, by {a.runs} tries each. start: the most the list allows for one; pays to: where the craft only breaks even, no price to pay. * its price table can't be read, so every finished one "
           f"counts as the lowest price it is listed at. Learned from {len(known)} own items. Gold isn't counted, nor how many buyers there are (craft_profit.py pace)")
 
 
