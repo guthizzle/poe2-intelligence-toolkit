@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Tests what the fight simulation takes from Path of Building (Pob.parts, Pob.watch) and that a search can judge by it. Needs PoB set up."""
+import contextlib
+import io
+import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -62,6 +66,23 @@ class Parts(unittest.TestCase):
         self.assertEqual(got, {"low": 0.5, "likely": 1.0, "high": 2.0})
         held = fights.simulate([{**row, "sustained": True}], told, m, seconds=20, n=2)["cases"]["likely"]
         self.assertEqual(held["dps_by"]["Copies"], 0)
+
+    def test_a_triggered_support_answers_its_own_skill_only(self):
+        """Fan the Flames answers hits of the Wind Skill it supports, not those of the other skill in the build."""
+        text = BUILD.read_text(encoding="utf-8")
+        gem = '<Gem nameSpec="{}" level="20" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1"/>'
+        more = '<Skill enabled="true" includeInFullDPS="true" mainActiveSkill="1" slot="">' + gem.format("Twister") + gem.format("Fan The Flames I") + "</Skill>"
+        at = [m.end() for m in re.finditer("</Skill>", text)][1]
+        with tempfile.TemporaryDirectory() as d, Pob() as pob, contextlib.redirect_stderr(io.StringIO()):
+            (Path(d) / "wind.xml").write_text(text[:at] + more + text[at:], encoding="utf-8")
+            pob.load(Path(d) / "wind.xml")
+            info = pob.loadout(NAME)
+            pob.apply(items=[{"slot": "Weapon 1", "raw": "Rarity: RARE\nTry\nHardwood Spear\nImplicits: 0"}, {"slot": "Weapon 2", "raw": ""}])
+            rows, told = pob.parts(every=True), fights.facts(pob, info)
+            got = fights.simulate(rows, {**told, "main": "Twister"}, info["base"], seconds=20, n=10, cases=("likely",))["cases"]["likely"]["hits_ps"]
+        self.assertGreater(got["Spark"], 0)
+        self.assertGreater(got["Fan the Flames"], 0)
+        self.assertLessEqual(got["Fan the Flames"], got["Twister"])
 
     def test_a_search_can_judge_by_it(self):
         with fight_average.under("sim", BUILD, NAME), Pob() as pob:

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "tests")]
 import small_game  # noqa: E402
 from small_game import listing  # noqa: E402
-from test_asking_prices import LIFE, NEW, SPEED, Market  # noqa: E402
+from test_asking_prices import LIFE, NEW, OLD, SPEED, Market  # noqa: E402
 
 from harness import registry  # noqa: E402
 
