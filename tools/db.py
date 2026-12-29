@@ -588,7 +588,7 @@ def _read(path: Path, where: str = "", args: tuple = ()) -> list[dict] | None:
     if s is None or _busy:
         return None
     if not Path(path).exists():
-        raise FileNotFoundError(2, "No such file or directory", str(path))
+        raise FileNotFoundError(2, "This game table isn't in this copy yet; python tools/setup_toolkit.py brings all of them", str(path))
     try:
         return unload(game(), s, where, args)
     except (sqlite3.Error, OSError) as e:   # a full or read-only disk must not cost the answer

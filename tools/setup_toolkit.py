@@ -76,6 +76,21 @@ def git(*args: str, cwd: Path = ROOT) -> str:
     except OSError:
         return ""
 
+NEEDED = ("item bases", "modifiers", "uniques", "passives", "gems")   # the tables nearly every tool reads
+
+
+def missing_tables(root: Path = ROOT) -> str:
+    """One line for a copy whose game tables aren't there yet, naming the command that brings them. Empty when they are."""
+    gone = [name for name in NEEDED if not (root / TABLES[name][0]).exists()]
+    return f"This copy has no game tables yet ({', '.join(gone)}). Run first: python tools/setup_toolkit.py" if gone else ""
+
+
+def ensure_tables() -> str:
+    """Puts your saved tables in place when some are missing, which takes seconds. missing_tables() when that isn't enough."""
+    if missing_tables():
+        unpack_tables()
+    return missing_tables()
+
 
 def pob_ready(name: str = "pob-poe2") -> bool:
     pob, pinned = VENDOR / name, json.loads((VENDOR / f"{name}.lock").read_text(encoding="utf-8"))["commit"]

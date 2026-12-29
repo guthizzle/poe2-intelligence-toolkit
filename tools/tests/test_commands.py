@@ -39,6 +39,12 @@ class Page(unittest.TestCase):
         self.assertIn("old.py is no command", self.said("- `dig.py` `get_thing` `old.py`\n")[0])
 
 
+class Names(unittest.TestCase):
+    def test_a_name_nothing_defines_is_found(self):
+        code = "import os\nx = 1\ndef top(a):\n    global made\n    made = a\n    n = 2\n    return [os, made, x, n, json.loads(a), *(i for i in a)]\nprint(__file__, gone)\n"
+        self.assertEqual(check.undefined_names(code, "made_up.py"), [(7, "json"), (8, "gone")])
+
+
 class Decide(unittest.TestCase):
     def message(self, status: str, tool: str = "get_item") -> str:
         return problem_envelope(tool, Problem(status, "No +3 melee in the data."), [])["error"]["message"]

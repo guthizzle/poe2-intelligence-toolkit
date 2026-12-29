@@ -282,6 +282,9 @@ def start(a) -> int:
     if not os.environ.get("POE2_UPDATED"):
         print(update(), flush=True)  # then run the updated tools, not the ones already loaded here
         return subprocess.run([sys.executable, __file__, "start", a.kind, job, "--account", a.account], env={**os.environ, "POE2_UPDATED": "1"}).returncode
+    import setup_toolkit
+    if none := setup_toolkit.ensure_tables():
+        raise Missing(f"Not started. {none}, then start again.")
     if old := datasets.old_tables():
         print(f"WARNING: main moved on, but this copy's game tables are from before: {', '.join(old)}. Run now: {datasets.renew()}")
     pob = prepare_pob() if a.kind == "build" else None
