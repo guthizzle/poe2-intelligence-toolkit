@@ -78,12 +78,18 @@ class Whole(unittest.TestCase):
                 self.assertEqual(st.main(), 0)
             said = out.getvalue()
             made = make_build.plan_of(kept)["loadouts"][0]
+            argv, two = ["skill_test.py", "Mudball", "Fireball", "Spark", "--donor", str(donor), "--loadout", NAME], io.StringIO()
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(st, "uniques", lambda: []), mock.patch.object(st.mana_fix, "support_gems", lambda *_: SUPPORTS), \
+                    contextlib.redirect_stdout(two), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(st.main(), 2)
         self.assertEqual([g["name"] for g in made["skills"][0]["gems"]][:1], ["Fireball"])
         self.assertEqual({g["name"] for g in made["skills"][0]["gems"][1:]}, {"Controlled Destruction", "Elemental Focus"})
         self.assertNotIn("Spark", [g["gems"][0]["name"] for g in made["skills"]], "the donor's own skill has to go")
         self.assertEqual(made["custom"], {}, "a hand-typed modifier belongs to the donor's skill")
         self.assertRegex(said, r"quick test of \d+ tries .*Not optimised")
         self.assertIn("no reason to drop it", said)
+        rows = [r.split("|")[1].strip() for r in two.getvalue().split("| Skill |")[1].splitlines() if r.startswith("| ")]
+        self.assertEqual((set(rows[:2]), rows[2]), ({"Fireball", "Spark"}, "Mudball"))
 
     def test_a_skill_that_isnt_in_the_game_is_refused(self):
         with mock.patch.object(sys, "argv", ["skill_test.py", "Mudball"]), contextlib.redirect_stderr(io.StringIO()):

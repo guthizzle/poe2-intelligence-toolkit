@@ -203,6 +203,19 @@ for id, stage in pairs({ FlameblastPlayer = "FlameblastStage", DetonatingArrowPl
 		end
 	end
 end
+-- Perfect Strike and Gathering Storm: PoB takes "channel end duration, % of use time" (35 and 85) for the time from hit to hit. The perfect window
+-- opens after one whole attack time (test T-0053's sources, the 0.1.1 notes), so no round is shorter. The recovery after it isn't published.
+for _, id in ipairs({ "PerfectStrikePlayer", "GatheringStormPlayer" }) do
+	local skill = data.skills[id]
+	if skill then
+		local time = skill.preDamageFunc
+		skill.preDamageFunc = function(activeSkill, output)
+			time(activeSkill, output)
+			local d = activeSkill.skillData
+			d.hitTimeMultiplier, d.channelTimeMultiplier = math.max(1, d.hitTimeMultiplier or 1), math.max(1, d.channelTimeMultiplier or 1)
+		end
+	end
+end
 -- The way from every free passive to the tree and its drawing are for the mouse. They took a quarter of each file's load.
 if common.classes.PassiveSpec then common.classes.PassiveSpec.BuildNodePathsToRootNodes = function() end end
 local json = require("dkjson")

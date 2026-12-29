@@ -12,10 +12,11 @@ Each quoted text is one variant. Parts of a variant are separated by "; ":
   gem: +NEW on SKILL         one more support on that skill or meta gem, also one a worn item grants;   gem: -OLD  takes one out
                              " on SKILL" after any of them says which skill is meant
   skill: +SKILL, SUPPORT..   a skill of its own, level 20;     skill: -SKILL  takes it out with its supports
+                             A new one is shown by itself too: hit, reach, uses a second and Mana, for a map skill beside the boss skill
   skill: +SKILL again, SUPPORT..   a second copy with its own supports. Name it "SKILL #2" afterwards
   socket: SKILL in META      into that meta gem (a curse into Blasphemy), out of its own place with its supports; adds what isn't there yet
   also: SKILL, form 3, times 2   count another form of the skill beside it (Cyclone's blood waves), or the same hit more than once
-  times: SKILL = 2           how often its damage counts, such as 2 for two weapons that hit at once
+  times: SKILL = 2           how often its damage counts, such as 2 for two waves that both hit (PoB counts both weapons itself)
   item: SLOT = UNIQUE        put it on, middle rolls;          item: SLOT =  empties the slot
   item: SLOT = BASE          a plain one, such as a Silver Charm (magic) or a base without modifiers
   item: Weapon 2 = copy of Weapon 1
@@ -447,7 +448,7 @@ def variant(plan: dict, text: str, pob: Pob) -> dict:
 
 def tried(pob: Pob, plan: dict, text: str, folder: str) -> tuple[dict, dict]:
     """(the plan with this variant's changes, PoB's numbers for it). Attributes are mended when the variant asks for that."""
-    plan = variant(plan, text, pob)
+    before, plan = plan, variant(plan, text, pob)
     x = plan["loadouts"][0]
     m = measure(pob, plan, folder)
     if plan["mend"] and (turns := to_turn({k: v for k, v in x["attributes"].items() if isinstance(v, list)}, m)):
@@ -456,7 +457,20 @@ def tried(pob: Pob, plan: dict, text: str, folder: str) -> tuple[dict, dict]:
             x["attributes"].setdefault(b, []).append(i)
         m = measure(pob, plan, folder)
         plan["said"].append(turned(turns))
+    here = {n for g in before["loadouts"][0]["skills"] for n in skills_in(g)}
+    if new := {n for g in x["skills"] for n in skills_in(g)} - here:
+        plan["said"] += [alone(row) for row in pob.costs() if row["name"].lower() in new]
     return plan, m
+
+
+def alone(row: dict) -> str:
+    """What one skill does by itself, from Pob.costs(). Its damage isn't in Full DPS unless the variant counts it."""
+    d = row["detail"]
+    said = [f"{d['hit']:,.0f} a hit on average" if d.get("hit") else "no hit", f"{d['dot']:,.0f} damage over time a second" if d.get("dot") else "",
+            f"{d['radius']:.1f} m radius" if d.get("radius") else "", f"{row['projectiles']:g} projectiles" if row["projectiles"] > 1 else "",
+            f"{row['speed']:.2f} uses a second" if row["speed"] else "", f"{row['cooldown']:.1f} s cooldown" if row["cooldown"] else "",
+            f"{row['mana']:,.0f} Mana a use, {row['mana_ps']:,.0f} a second" if row["mana"] else f"{row['mana_ps']:,.0f} Mana a second" if row["mana_ps"] else ""]
+    return f"{row['name']} by itself: {', '.join(t for t in said if t)}"
 
 
 def turned(turns: list[tuple[int, str, str]]) -> str:
