@@ -44,6 +44,7 @@ import statistics
 import sys
 from pathlib import Path
 
+import db
 import known_by
 import obtainable
 import paths
@@ -237,7 +238,7 @@ def data_records():
     fm = {"game_version": dataset_version("passives-1_0")}
     rel, seen = "data/passives-1_0/passives.jsonl", {}
     for n, r in jsonl(rel) if (ROOT / rel).exists() else ():
-        if r["kind"] not in ("keystone", "notable"):   # hundreds of small ones share a few names: --node has them
+        if r["kind"] not in ("keystone", "notable", "jewel socket"):   # hundreds of small ones share a few names: --node has them
             continue
         key = slug(r["name"])
         seen[key] = seen.get(key, 0) + 1
@@ -460,7 +461,11 @@ def node_text(name: str) -> str:
     """The words of every main-tree passive with this name."""
     rel = "data/passives-1_0/passives.jsonl"
     rows = [r for _, r in jsonl(rel) if r["name"].lower() == name.lower()] if (ROOT / rel).exists() else []
-    return "\n".join(f"{r['name']} ({r['kind']}, {len(r['ids'])} on the tree): " + "; ".join(passive_text(r).splitlines()) for r in rows)
+    out = [f"{r['name']} ({r['kind']}, {len(r['ids'])} on the tree): " + "; ".join(passive_text(r).splitlines()) for r in rows]
+    if any(r["kind"] == "jewel socket" for r in rows):   # its line only names the kind of socket: the game's own words say what fits in
+        said = " ".join(s for r in rows for s in r["stats"]).lower()
+        out += [f"    {k['term']}: " + " ".join(k["text"].split("\n")) for k in db.rows(ROOT / "data/keywords/keywords.jsonl") if k["term"].lower().removesuffix("s") in said and "socket" in k["term"].lower()]
+    return "\n".join(out)
 
 
 def node_summary(name: str) -> str:

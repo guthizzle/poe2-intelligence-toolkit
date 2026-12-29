@@ -77,8 +77,8 @@ PROOF: dict[str, dict[str, tuple[str, ...]]] = {
               "exchange_feed.py": ("now",), "flips.py": (), "ask.py": ("get_market_history", "get_item_value"), "my_listings.py": ("show", "now", "item"),
               "trade_link.py": (), "trade_service.py": ("result",)},
     "research": {"find.py": (), "check.py": (), "ask.py": (), "mechanic.py": (), "hideout.py": ("check", "show", "layouts"), "skill_test.py": (),
-                 "build_numbers.py": ("why", "slots", "compare", "table"), "top_gear.py": ("items", "lines", "rank"), "wearers.py": ()},
-    "tool": {"tests/run.py": (), "check.py": (), "ask.py": ()},
+                 "blind_pick.py": ("show", "score"), "build_numbers.py": ("why", "slots", "compare", "table"), "top_gear.py": ("items", "lines", "rank"), "wearers.py": ()},
+    "tool": {"tests/run.py": (), "check.py": (), "ask.py": (), "blind_pick.py": ("show", "score")},
 }
 FINISH = {"build": "\"<file.xml>\"", "craft": "\"<result in a line>\" --run \"<command>\"", "price": "\"<result in a line>\" --run \"<command>\"",
           "research": "\"<result in a line>\" --run \"<command>\"", "tool": "\"<what changed>\" --run 'tests/run.py --suite \"<suite>\"'"}
@@ -282,6 +282,9 @@ def start(a) -> int:
     if not os.environ.get("POE2_UPDATED"):
         print(update(), flush=True)  # then run the updated tools, not the ones already loaded here
         return subprocess.run([sys.executable, __file__, "start", a.kind, job, "--account", a.account], env={**os.environ, "POE2_UPDATED": "1"}).returncode
+    import setup_toolkit
+    if none := setup_toolkit.ensure_tables():
+        raise Missing(f"Not started. {none}, then start again.")
     if old := datasets.old_tables():
         print(f"WARNING: main moved on, but this copy's game tables are from before: {', '.join(old)}. Run now: {datasets.renew()}")
     pob = prepare_pob() if a.kind == "build" else None
@@ -708,8 +711,8 @@ def verify(a) -> int:
         file = path.with_name(path.name.removesuffix(".receipt.json"))
         if why := receipt.problem(file):
             bad.append(why)
-        got = check_build(file)
-        bad += receipt.differences({x["loadout"]: x for x in body["loadouts"]}, {x["loadout"]: x for x in got["loadouts"]})
+        got, was = check_build(file), {x["loadout"]: x for x in body["loadouts"]}   # a receipt from before played_out was measured isn't wrong for it
+        bad += receipt.differences(was, {x["loadout"]: {k: v for k, v in x.items() if k != "played_out" or k in was.get(x["loadout"], x)} for x in got["loadouts"]})
         fails = lambda rows: {(f["loadout"], f["what"]) for f in rows if f["level"] == "fail"}  # noqa: E731
         bad += [f"new failure: {what} [{where}]" for where, what in sorted(fails(got["findings"]) - fails(body["findings"]))]
         bad += [f"no longer fails: {what} [{where}]" for where, what in sorted(fails(body["findings"]) - fails(got["findings"]))]

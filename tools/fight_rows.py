@@ -7,7 +7,7 @@ import contextlib
 import functools
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import db
@@ -50,6 +50,12 @@ def hits_on(pob_id: str, part: str, supports: list[str], kinds: set[str]) -> lis
 def triggers() -> dict[str, dict]:
     """PoB skill id -> its row of fight_trigger."""
     return {r["pob_id"]: r for r in _table("fight_trigger")}
+
+
+def echoes(skills: set[str], lines: list[str]) -> list[dict]:
+    """The rows of fight_echo this build has: what repeats its Strikes."""
+    have = {t.strip().lower() for t in lines}
+    return [r for r in _table("fight_echo") if r["pob_id"] in skills or (r["line"] or "\n").lower() in have]
 
 
 def changes(lines: list[str]) -> list[dict]:
@@ -114,5 +120,11 @@ def save_run(row: dict) -> str:
     return ident
 
 
+_last = datetime.min.replace(tzinfo=timezone.utc)
+
+
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    """Later each time it is asked, also where the clock of the computer stands still between two calls: the newest plan counts."""
+    global _last
+    _last = max(datetime.now(timezone.utc), _last + timedelta(microseconds=1))
+    return _last.strftime("%Y-%m-%dT%H:%M:%S.%fZ")

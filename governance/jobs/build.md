@@ -21,7 +21,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `spirit_setups.py <build.xml> --want "<aura>"` | What the Spirit fits, paid how | PoB only |
 | `try_out.py <build.xml> "gem: A > B" ...` | Ideas side by side; `--apply` keeps one | Whether supports work |
 | `blind_pick.py`; `situations.py` | **Final choice: trees, gear, builds**; standing still | Swaps |
-| `fights.py play <build.xml>` | **What PoB can't count**: triggers, explosions, bleed, hits a cast. No own script | A model |
+| `fights.py play <build.xml>` | **What PoB can't count**: triggers, bleed, echoes, hits a cast. No own script | A model |
 | `--average sim` on `search`, gear, tree, `try_out.py` | **Ranks by that fight** | Else a rule file (`fight_average.py`) |
 | `tree_weights.py optimise <build.xml>` | The best tree and its picture, from its own or `--from-nothing` (`--points`) | Keeps resistances, Spirit, gear needs, mana, 90% of life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--bolts`, `--on` |
 | `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`, `--points 13,26,...` | Same. `--free-res`: campaign |
@@ -36,7 +36,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `mana_fight.py`, `charge_budget.py`, `ailments.py <build.xml>` | Mana, charges; ailments **both ways** | Plan: `fights.py plan` |
 | `obtainable.py <build.xml>`, `"Comet"`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: decide yourself |
 | `mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends, scales it; what fits | Not their worth |
-| `find.py --node "<passive>"`, `--uniques --new --for "<build>"` | A passive's past results; uniques that fit | |
+| `find.py --node "<passive>"`, `--uniques --new --for "<build>"` | A passive's text, past results; uniques that fit | |
 | `build_check.py <build.xml> [--loadout "<name>"]` | Its faults. **What the class, level or tree can't use fails for good** | Any other needs a reason in `<build file>.reasons.json`, naming what gives a typed line (`gem/sunder`). Unproven: say CONDITIONAL |
 | `affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
 | `ingame_build.py` | The in-game file | Shows no jewels |

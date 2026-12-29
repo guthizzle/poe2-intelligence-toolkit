@@ -31,6 +31,13 @@ class Pairs(unittest.TestCase):
         self.assertGreater(own["base"], 300)
         self.assertIn("DOUBTFUL, 1 s", event_pairs.limit(own))      # level 1 has a cooldown and the later levels have none
 
+    def test_a_bleeding_or_poisoned_target(self):
+        makers, reactors = names("bleeding or poison put on")
+        self.assertLessEqual({"Rake", "Poisonburst Arrow", "Snakebite", "Deep Cuts I"}, makers)
+        self.assertLessEqual({"Haemocrystals", "Blood Hunt", "Bloodthirst", "Cobra Lash", "Crippling Toxins", "Shattered Moon"}, reactors)
+        self.assertFalse({"Haemocrystals", "Bloodmoon Crystals"} & makers)          # they say that they can't
+        self.assertFalse({"Snakebite", "Low Tolerance", "Chaos Inoculation"} & reactors)      # what puts it on, wants it absent or stops it
+
     def test_payoff_gems_are_marked(self):
         """A Payoff gem can't put back what it uses up, so it is no loop by itself."""
         self.assertIn("PAYOFF", event_pairs.payoff("Elemental Discharge"))

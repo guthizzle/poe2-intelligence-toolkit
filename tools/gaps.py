@@ -16,7 +16,7 @@ name no person in them. `task.py finish` asks for them and `task.py own-method` 
 WEB LOOKUPS: every time an agent fetches game data from the web (poe2db, poe.ninja, official notes...) it
 logs that against a gap:
 
-  python tools/gaps.py log G-<slug> --what "..." --source URL --had missing \\
+  python tools/gaps.py log G-<slug> --what "..." --source URL [URL ...] --had missing \\
       [--target "data/..." --summary "..."]     (both for a gap not in the list yet)
   python tools/gaps.py close G-<slug> --fixed "<where it is now>"  or --why "<why it won't be held here>"
 
@@ -178,7 +178,7 @@ def main() -> int:
     lg = sub.add_parser("log", help="log one web lookup")
     lg.add_argument("gap")
     lg.add_argument("--what", required=True)
-    lg.add_argument("--source", required=True)
+    lg.add_argument("--source", required=True, nargs="+", metavar="URL", help="every page this lookup read, one after the other")
     lg.add_argument("--had", required=True, choices=sorted(HAD), help="what the toolkit had")
     lg.add_argument("--version", default="1.0.0", help="the game version the data is for")
     lg.add_argument("--by", help="the job; the one in progress if left out")
@@ -200,7 +200,7 @@ def main() -> int:
     import runlog
 
     if a.cmd == "log":
-        print("Filed: " + shown_web(log(a.gap, a.what, a.source, a.had, a.version, a.by or runlog.job_name(), a.target, a.summary)).strip())
+        print("Filed: " + shown_web(log(a.gap, a.what, " ".join(a.source), a.had, a.version, a.by or runlog.job_name(), a.target, a.summary)).strip())
     elif a.cmd == "tool":
         print("Filed: " + shown(report_tool(a.tool, a.needed, a.instead, a.minutes, runlog.job_name(), a.same)))
     elif a.cmd == "close":

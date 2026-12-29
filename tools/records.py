@@ -358,7 +358,8 @@ def _measures(row: dict, save: str) -> dict[str, list[dict]]:
     me, unproven = {"receipt_id": row["id"]}, {id(f) for f in sources.leans_on(row["findings"])}
     return {"build_measure": [me | {k: x.get(k) for k in ("loadout", "level", "stage", "main_skill", "dps", "boss_dps", "effective_life", "rarity", "mana_in", "mana_out")} | (x.get("resistances") or {})
                               | {"boss_seconds": x.get("boss_time_s"), "chaos_hit": x.get("chaos_hit_survived"), "speed": x.get("travel_speed"), "buttons": len(x["buttons"]) if "buttons" in x else None}
-                              for x in row["loadouts"]],
+                              | {f"sim_{k}": (x.get("played_out") or {}).get(k) for k in ("low", "likely", "high")} | {"looked": int("played_out" in x)} for x in row["loadouts"]],
+            "build_left_out": [me | {"loadout": x["loadout"], "what": w} for x in row["loadouts"] for w in (x.get("played_out") or {}).get("leaves_out", ())],
             "build_finding": [me | {"finding": f["id"], **{k: f.get(k) for k in ("loadout", "level", "what", "reason")}, "unproven": int(id(f) in unproven), "dps_without": (f.get("rests") or {}).get("dps")} for f in row["findings"]]}
 
 

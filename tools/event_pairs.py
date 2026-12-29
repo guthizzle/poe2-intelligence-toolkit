@@ -43,6 +43,10 @@ EVENTS = {
     "critical hit": (r"critical hit chance|always critically|guaranteed critical", WHEN + r"\bcritical(ly)? hit"),
     "ignite, shock or freeze put on": (rf"chance to {AILMENT}|always {AILMENT}|\binflicts? (ignite|shock|freeze)|flammability|spreads? [^.]{{0,25}}ignite",
                                        r"\b(when|whenever|on|each time|against|hitting an?|if)\b[^.]{0,30}\b(ignit|shock|freez|froz)\w*"),
+    "bleeding or poison put on": (r"(?<!cannot )(?<!otherwise )\b(inflict|caus|appl)\w* (always |a )?(bleeding|poison|blood loss|corrupted blood)|\bchance to (poison|bleed)|(?<!when you )\bpoisons? (enem|target)|"
+                                  r"spreads? [^.]{0,25}poison|(chance|always)[^.]{0,20}inflict bleeding|magnitude of (bleeding|poison)",
+                                  r"\b(bleeding|poisoned)( and \w+)?[ -](target|enem)|(target|enemy|enemies)('s)?[^.]{0,20}\b(is|are|has|have|suffered) (?!not )[^.]{0,12}(bleeding|poison|blood loss)|poisons? (are )?on (the|that) target|necrotic poison on targets|"
+                                  r"enem\w* with blood loss|consum\w* [^.]{0,30}\b(bleeding|poison|blood loss)|\b(when|whenever|if)\b[^.]{0,20}\b(poison (them|an?|enem)|inflicting (bleeding|poison))"),
     "ailment used up": (rf"consum\w*[^.]{{0,40}}{AILMENT}", rf"consum\w*[^.]{{0,40}}{AILMENT}[^.]*(to |trigger|creat|grant|gain)"),
     "armour fully broken": (r"\bbreaks? [^.]{0,30}armour|armour break", r"fully broken armour|fully break\w* [^.]{0,20}armour"),
     "heavy stun or pin": (r"stun build-?up|\bpin build-?up|\bpins? ", WHEN + r"\b(heavy|heavily) stun\w*|\bwhen[^.]{0,30}\bpin\w*"),

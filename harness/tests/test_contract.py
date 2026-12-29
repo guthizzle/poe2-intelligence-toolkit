@@ -3,8 +3,11 @@
 Run: python harness/tests/test_contract.py"""
 from __future__ import annotations
 
+import functools
 import io
+import itertools
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -16,7 +19,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "tests")]
 from harness import core, registry  # noqa: E402
-from own_data import needs  # noqa: E402
+import find  # noqa: E402
+from own_data import HAVE, left_out, needs  # noqa: E402
 
 KEYS = {"v", "tool", "status", "tracked_version", "data", "trust", "sources", "warnings", "more", "error"}
 NASTY = ["([.*", "a\"b'c", "100% %s", "../../../etc/passwd", "你好", "\\", "-1", "zzzqqqxxx", "the of and", "; ls", "<b>", "x " * 5000]
@@ -29,6 +33,18 @@ def run(name, args):
         out = registry.run(name, args, log=False)
     assert not noise.getvalue(), f"{name} printed {noise.getvalue()[:80]!r}"
     return out
+
+
+@functools.cache
+def example(name, args):
+    """An example's answer, worked out once for all tests: with real saved data the dearest takes a minute."""
+    return run(name, json.loads(args))
+
+
+def hard_values(n):
+    """The hard inputs for the n-th text field. With real saved records every call reads them again, so there each field gets three of
+    the twelve in turn; a copy without any, as on GitHub and before a push, tries all twelve on every field."""
+    return [NASTY[(3 * n + i) % len(NASTY)] for i in range(3)] if HAVE["records"]() and os.environ.get("POE2_ALL_TESTS") != "1" else NASTY
 
 
 def tree_state():
@@ -47,10 +63,13 @@ class Contract(unittest.TestCase):
             return real(sock, address)
         cls.no_net = mock.patch.object(socket.socket, "connect", connect)
         cls.no_net.start()
+        cls.one_index = mock.patch.object(find, "Index", return_value=find.Index(), COLS=find.Index.COLS)   # else every call that searches the pages reads them all again
+        cls.one_index.start()
 
     @classmethod
     def tearDownClass(cls):
         cls.no_net.stop()
+        cls.one_index.stop()
         assert tree_state() == cls.before, "a tool changed files in the repository"
 
     def check(self, name, args, out):
@@ -93,8 +112,11 @@ class Contract(unittest.TestCase):
             self.assertTrue(t.examples, f"{name} has no examples")
             for args in t.examples:
                 with self.subTest(tool=name, args=args):
-                    out = run(name, args)
+                    out = example(name, json.dumps(args))
                     self.check(name, args, out)
+                    if ((out["error"] or {}).get("retry") or {}).get("tool") == "fetch_data" and os.environ.get("POE2_ALL_TESTS") != "1":
+                        left_out.append(f"LEFT OUT {name} (needs {out['error']['retry']['args']['kind']})")   # a table each copy fetches when asked
+                        continue
                     if name == "get_craft_asking_prices" and (out["error"] or {}).get("code") == "no_match":
                         continue   # it takes the newest saved craft, and nobody may have listed what that one makes
                     self.assertEqual(out["status"], "ok", out["error"])
@@ -108,17 +130,18 @@ class Contract(unittest.TestCase):
         for name, t in registry.tools().items():
             for args in t.examples:
                 with self.subTest(tool=name, args=args):
-                    out = run(name, args)
+                    out = example(name, json.dumps(args))
                     self.check(name, args, out)
                     self.assertIn(out["status"], ("ok", "not_found", "unavailable"), out["error"])
 
     def test_hard_inputs(self):
+        fields = itertools.count()
         for name, t in registry.tools().items():
             props = t.schema["properties"]
             texts = [k for k, s in props.items() if s["type"] == "string" and "enum" not in s]
             base = {k: "x" for k in t.schema.get("required", [])}
             for key in texts:
-                for value in NASTY:
+                for value in hard_values(next(fields)):
                     with self.subTest(tool=name, key=key, value=value[:20]):
                         args = {**base, key: value}
                         out = run(name, args)

@@ -63,7 +63,7 @@ def simulate_fight(build: str, loadout: str = "", boss: str = "giga-juice", seco
     r, file = played(build, loadout, work)
     rounded = lambda d: {k: round(v, 2) if abs(v) < 1000 else round(v) for k, v in d.items() if v}  # noqa: E731
     likely = r["cases"]["likely"]
-    data = {"presses": r["how"], "against": r["against"], "average_dps": round(likely["dps"]), "low": round(r["cases"]["low"]["dps"]), "high": round(r["cases"]["high"]["dps"]), "pob_dps": round(r["pob_dps"]),
+    data = {"presses": r["how"], "against": r["against"], "average_dps": round(likely["dps"]), "low": round(r["cases"]["low"]["dps"]), "high": round(r["cases"]["high"]["dps"]), "pob_dps": round(r["pob_dps"]), "pob_leaves_out": r["pob_leaves_out"],
             "kill_seconds": round(likely["time_s"], 1) if r["boss_life"] and likely["killed"] == 1 else None, "one_fight_in_ten_below": round(likely["low_luck"]), "one_in_ten_above": round(likely["high_luck"]),
             "dps_by": rounded(likely["dps_by"]), "hits_a_second": rounded(likely["hits_ps"]), "set_off_a_second": rounded(likely["uses_ps"]), "share_of_time_on_the_boss": rounded(likely["up"]),
             "assumed": r["assumed"], "left_out": r["left_out"], "fights": r["fights"], "seed": r["seed"]}
@@ -101,7 +101,7 @@ def get_fight_rules(skill: str = "") -> Answer:
     import fight_rows
     named = lambda r: skill.lower() in f"{r.get('name', '')} {r.get('gem', '')} {r.get('line', '')}".lower().replace("-", " ")  # noqa: E731
     keep = lambda t: [{k: v for k, v in r.items() if v not in (None, "")} for r in fight_rows._table(t) if not skill or named(r)]  # noqa: E731
-    found = {"hits_on_one_target": keep("fight_hit"), "triggers": keep("fight_trigger"), "lines": keep("fight_line"), "assumptions": keep("fight_setting") if not skill else []}
+    found = {"hits_on_one_target": keep("fight_hit"), "triggers": keep("fight_trigger"), "echoes": keep("fight_echo"), "lines": keep("fight_line"), "assumptions": keep("fight_setting") if not skill else []}
     if not any(found.values()):
         raise Problem("not_found", f"No rule names '{skill}': a simulation counts its hits as PoB does, once each.", retry=next_call("get_fight_rules"))
     return Answer(found, [RULES()], budget=16000)
@@ -140,7 +140,7 @@ CYCLE = {"type": "string", "description": "what is pressed, over and over, such 
                                           "Leave out for the saved plan, or else the main skill all the time"}
 
 TOOLS = [
-    Tool("simulate_fight", "Average damage of a build over a boss fight, played hit by hit for what PoB can't count: triggers, explosions, bleeds, poisons, Haemocrystals, delayed hits and several hits on one target. "
+    Tool("simulate_fight", "Average damage of a build over a boss fight, played hit by hit for what PoB can't count: triggers, explosions, bleeds, poisons, Haemocrystals, afterimages and other echoes of a Strike, delayed hits and several hits on one target. "
                            "Same build, same answer. Gives a range where a hit rate isn't known, and everything it assumed.",
          schema(["build"], build=BUILD, loadout=LOADOUT, boss=BOSS, seconds={"type": "integer", "description": "judge a fight of this length instead of a boss's life", "minimum": 0, "maximum": 300, "default": 0}, cycle=CYCLE,
                 counts={"type": "string", "description": "parts of skills to count that PoB hasn't picked, such as \"Comet: Fire-Infused\"; left_out names them"}),
@@ -151,7 +151,7 @@ TOOLS = [
     Tool("simulate_charges", "How many Power, Frenzy, Endurance and flask charges each use of a cycle finds on a boss, and whether every spender gets what it wants.",
          schema(["build"], build=BUILD, loadout=LOADOUT, cycle=CYCLE, count={"type": "array", "description": "sources to count although they wait for something the cycle doesn't show", "items": {"type": "string", "description": "name of the gem, item or passive"}}),
          simulate_charges, ({"build": EXAMPLE, "loadout": "Endgame (lvl 90)"},)),
-    Tool("get_fight_rules", "What the simulations assume beside PoB: how often a skill hits one target, what sets off a triggered skill and how often, which lines change Bleeding and Poison, each with its basis and source.",
+    Tool("get_fight_rules", "What the simulations assume beside PoB: how often a skill hits one target, what sets off a triggered skill and how often, what echoes a Strike, which lines change Bleeding and Poison, each with its basis and source.",
          schema([], skill={"type": "string", "description": "part of a skill's or line's name. Leave out for everything"}), get_fight_rules, ({"skill": "haemocrystals"}, {})),
     Tool("get_fight_plan", "How a saved build is played on a boss: what is pressed over and over, mana PoB leaves out, and what builds up.", schema(["build"], build=BUILD), get_fight_plan, ({"build": EXAMPLE},)),
     Tool("save_fight_plan", "Save how a build is played on a boss. Every simulation and the final build check read it. The newest one counts.",
