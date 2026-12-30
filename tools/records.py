@@ -408,6 +408,7 @@ KINDS: dict[str, Kind] = {
     "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths",
                                                     "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), parts=_sides, changes=True),
     "reveals": Kind("bone_reveal", ("reveals/20*.tsv",), same("id", "option_1", "option_2", "option_3", "item", "reads", "sure", "game_version", at="revealed_at"), ("id",)),
+    "reveal-picks": Kind("bone_pick", ("reveal-picks/20*.tsv",), same("reveal_id", "picked", at="seen_at"), ("reveal_id",)),
     "rolls": Kind("craft_roll", ("rolls/20*.tsv",), same("id", "at", "base", "item_level", "rarity_before", "currency", "currency_how", "side", "rarity_after", "sure", "source", "unread",
                                                          "attempt_id", "game_version"), ("id",), _based, _only_base("craft_roll")),
     "roll-mods": Kind("craft_roll_mod", ("roll-mods/20*.tsv",), same("roll_id", "part", "modifier_id", "side", kind="mod_kind"), ("roll_id", "part", "modifier_id")),

@@ -6,7 +6,7 @@ mouse rests on something, the tooltip is read once. An item seen again with one 
 last one whose tooltip was seen. Lines are compared as sums ("249% increased Physical Damage" that becomes 300% gained 51%), so it doesn't
 matter that the game adds equal lines up when it shows no details.
 
-A roll is `sure` when the item level, every line before and after, and the orb are known. The item level shows only with the details open (Alt):
+A roll is `sure` when no rune adds modifiers to the item, and the item level, every line before and after, and the orb are known. The item level shows only with the details open (Alt):
 once per item is enough, also after the roll. Essences, bones, forgemarks and rune sockets are no rolls. Rows go in the tables `craft_roll`,
 `craft_roll_mod` and `craft_roll_omen` of tools/records.py. Windows only for reading; stdlib only.
 """
@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import functools
 import re
+import sys
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from difflib import SequenceMatcher, get_close_matches
@@ -23,6 +25,7 @@ import db
 import map_times
 import mods
 import records
+from reveals import RUNES
 from rolls import ORBS
 from screen_reader import Look, Sign, alike, plain
 
@@ -39,6 +42,7 @@ APART = 0.8                           # seconds between two readings, at least
 WIDE, BELOW = 1120, 150               # the tooltip stands above the item: this wide a strip round the mouse, down to this far under it
 HIDDEN = 5.0                          # a tall tooltip can hide the plate: seconds the inventory still counts as open
 NEAR = 70                             # the same place in the inventory
+SETTLE = 300                          # seconds after the inventory was last open until rolls without an item level are saved as they are
 KNOWN_FOR = 1800                      # seconds an orb counts as the one in hand
 NUMBER = re.compile(r"(?<![A-Za-z\d.(])(?<!\d-)(\d+(?:\.\d+)?)(?:\s?\(\s*-?(\d+(?:\.\d+)?)\s*[-\u2013\u2014]+\s*(\d+(?:\.\d+)?)\s*\))?")
 Totals = dict[str, tuple[float, ...]]
@@ -81,6 +85,7 @@ def materials() -> dict[str, str]:
 def pool_mods(pool: str) -> dict[str, dict]:
     """Every line an item of this kind can have by crafting: id -> the modifier, with `lines` {shape: spans}."""
     found = [m for source in ("item", "desecrated") for m in mods.load(pool, source)]
+    found += [m for m in db.rows(mods.MODS) if set(RUNES) & set(m["spawn_tags"]) and not m["pools"] and m["generation_type"] in ("prefix", "suffix")]
     return {m["id"]: {**m, "lines": {shape(x): spans(x) for x in m["text"].split("\n")}} for m in found}
 
 
@@ -99,6 +104,7 @@ class Item:
     pool: str
     rarity: str
     name: str = ""
+    rune: bool = False                 # a rune in it adds modifiers ("Can roll Marksman modifiers"), so its rolls say nothing about the ordinary list
     level: int | None = None
     totals: Totals = field(default_factory=dict)
     mods: list[str] | None = None      # modifier ids; None when they can't be told apart
@@ -200,6 +206,8 @@ def item_of(words: list[list]) -> Item | None:
         last = row
         if level := re.search(r"item\s*leve[l1I]\D{0,3}(\d{1,3})", body, re.IGNORECASE):
             item.level = int(level[1])
+        elif "canroll" in plain(body):
+            item.rune = True
         elif "requires" in plain(body):
             after, lines = True, []
         elif ":" not in body:
@@ -424,7 +432,7 @@ class Bench:
         left = [m for m in old.mods or () if m not in step.removed]
         full = 3 if new.rarity == "rare" else 1
         room = [s for s in ("prefix", "suffix") if side(left).count(s) < full]
-        sure = step.solved and old.mods is not None and bool(orb) and not new.unread
+        sure = step.solved and old.mods is not None and bool(orb) and not new.unread and not (old.rune or new.rune)
         return {"id": f"{now:%Y%m%dT%H%M%S%f}"[:18], "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "base": old.base, "item_level": "", "rarity_before": old.rarity, "currency": orb,
                 "currency_how": how, "side": room[0] if old.mods is not None and len(room) == 1 else "", "rarity_after": new.rarity, "sure": "yes" if sure else "no",
                 "source": "screen", "unread": " / ".join(new.unread) if step.solved else " / ".join(sorted(difference(old.totals, new.totals))),
@@ -441,11 +449,12 @@ class Bench:
             records.add("roll-omens", *({"at": row["at"], "roll_id": row["id"], "omen": o} for o in omens))
         item.waiting = []
 
-    def close(self) -> None:
-        """Saves what still waited for an item level: not countable, but kept."""
+    def settle(self) -> int:
+        """Saves what still waited for an item level: not countable, but kept. How many rolls that were."""
+        waited = sum(len(item.waiting) for item in self.items)
         for item in self.items:
             self.save(item)
-        self.items = []
+        return waited
 
 
 class Watcher:
@@ -456,13 +465,22 @@ class Watcher:
         self.bench: Bench | None = None
         self.place, self.before, self.read_at, self.shut = (0, 0), b"", 0.0, -KNOWN_FOR
         self.nothing = 0
+        self.seen: Counter = Counter()
+
+    def report(self) -> None:
+        """A line in the log for each time the inventory was in use, so that a day without rolls can be explained."""
+        waited = self.bench.settle() if self.bench else 0
+        print(f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ} crafting: {self.seen['texts']} texts read, {self.seen['orbs']} orbs, {self.seen['items']} items, "
+              f"{self.seen['rolls']} rolls, {waited} of them without an item level", file=sys.stderr, flush=True)
+        self.seen.clear()
 
     def step(self, look: Look | None) -> float:
         now = time.monotonic()
         open_ = look and alike(look.grey(INVENTORY.strip, (48, 7)), INVENTORY.shape) >= OPEN
         if not look or not open_ and now - self.shut > HIDDEN:
-            if self.bench and now - self.shut > KNOWN_FOR:
-                self.bench.close()
+            if self.seen["texts"] and now - self.shut > SETTLE:
+                self.report()
+            if now - self.shut > KNOWN_FOR:
                 self.bench = None
             return IDLE
         self.shut = now if open_ else self.shut
@@ -484,8 +502,10 @@ class Watcher:
 
     def take(self, words: list[list], place: tuple[int, int]) -> str:
         self.bench = self.bench or Bench(map_times.game_version())
+        self.seen["texts"] += 1
         if orb := material_of(words):
             self.bench.material(orb)
+            self.seen["orbs"] += 1
             return orb
         item = item_of(words)
         self.nothing = 0 if item else self.nothing + 1
@@ -494,6 +514,8 @@ class Watcher:
             return ""
         item.place = place
         said = self.bench.item(item)
+        self.seen["items"] += 1
+        self.seen["rolls"] += said not in ("new", "same", "unread")
         if said == "unread":
             self.before = b""          # try once more
             self.nothing += 1

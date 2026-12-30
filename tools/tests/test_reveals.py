@@ -105,6 +105,49 @@ class Saving(Private):
         self.assertEqual([(r["option_1"], r["sure"]) for r in reveals.saved()], [(ONE[0], "yes")])
 
 
+MARKSMAN = "GRIM HOLD / ELEGANT WRAPS / GLOVES / REQUIRES: LEVEL 70, 48 DEX, 48 It / CAN ROLL MARKSM / +12 TO DEXTERITY"
+GLOVES = ["+17% TO FIRE AND CHAOS RESISTANCES", "+27 TO INTELLIGENCE", "MARK SKILLS HAVE 100% INCREASED SKILL EFFECT DURATION"]
+
+
+class Runes(Private):
+    """Sets as Windows reads them on gloves with a Marksman rune, patch 1.0.1; the item is made up."""
+
+    def test_a_set_read_while_it_fades_in_is_saved_once_and_in_full(self) -> None:
+        visit = reveals.Visit(reveals.Book())
+        visit.take([*GLOVES[:2], "SKI LLS I DURATION"], "")
+        visit.take(GLOVES, MARKSMAN)
+        visit.take(["+37% TO LIGHTNING RESISTANCE", "+15 TO STRENGTH AND DEXTERITY", "LEECH 8.4% OF PHYSICAL ATTACK DAMAGE AS MANA"], "")   # the next item
+        visit.end()
+        self.assertEqual([(r["option_3"][:4], r["item"]) for r in reveals.saved()], [("MARK", MARKSMAN), ("LEEC", "")])
+
+    def test_what_was_taken_is_seen_on_the_item_afterwards(self) -> None:
+        book, waiting = reveals.Book(), MARKSMAN + " / TAKE THIS ITEM TO THE WELL OF SOULS TO REVEAL THE"
+        visit = reveals.Visit(book)
+        for _ in range(2):
+            visit.take(["+34% TO COLD RESISTANCE", "+4 TO LEVEL OF ALL MARK SKILLS", "PROJECTILES HAVE 99% CHANCE FOR AN ADDITIONAL / PROJECTILE WHEN FORKING"], waiting)
+        self.assertEqual(book.tooltip("STORM CLASP / SECURED WRAPS / GLOVES / REQUIRES: LEVEL 80 / +34% TO COLD RESISTANCE"), "")       # another pair
+        self.assertEqual(book.tooltip(waiting), "")
+        self.assertIn("FORKING", book.tooltip(MARKSMAN + " / PROJECTILES HAVE 99% CHANCE FOR AN ADDITIONAL PR"))
+        self.assertEqual(book.tooltip(MARKSMAN + " / +34% TO COLD RESISTANCE"), "")            # noted once
+        self.assertEqual(list(reveals.taken(reveals.saved()).values()), ["PROJECTILES HAVE 99% CHANCE FOR AN ADDITIONAL / PROJECTILE WHEN FORKING"])
+
+    def test_what_was_saved_half_and_again_in_full_counts_once(self) -> None:
+        for n, last in enumerate(("SKI LLS I DURATION", GLOVES[2])):
+            records.add("reveals", {"id": str(n), "at": f"2026-12-30T01:13:1{n}Z", "option_1": GLOVES[0], "option_2": GLOVES[1], "option_3": last, "item": MARKSMAN})
+        self.assertEqual([r["id"] for r in reveals.saved()], ["1"])
+
+    def test_they_stand_apart_from_the_ordinary_odds(self) -> None:
+        plain_one = row(ONE) | {"item": "", "at": "2026-12-29T01:00:00Z"}
+        marked = row(GLOVES) | {"item": MARKSMAN, "at": "2026-12-30T01:13:16Z"}
+        near = row(["10% INCREASED MANA COST EFFICIENCY", "LEECH 7.82% OF PHYSICAL ATTACK DAMAGE AS MANA", "+29% TO COLD RESISTANCE"]) | {"item": "", "at": "2026-12-30T01:12:40Z"}
+        got = reveals.judged([plain_one, near, marked])
+        self.assertEqual([g["rune"] for g in got], ["", "marksman", "marksman"])
+        self.assertEqual(got[2]["kinds"], ["only", "plain", "rune"])
+        o = reveals.odds([plain_one, near, marked])
+        self.assertEqual((o["free"], o["runes"]), (1, {"marksman": {"sets": 2, "only": [1, 1], "rune": 1}}))
+        self.assertEqual(reveals.shares([plain_one, near, marked]), reveals.shares([plain_one]))
+
+
 class Odds(unittest.TestCase):
     def test_bone_only_lines_are_told_from_ordinary_ones(self) -> None:
         got = reveals.judged([row(ONE), row(TWO), row(LORD), row(["nothing like it here", *ONE[1:]])])

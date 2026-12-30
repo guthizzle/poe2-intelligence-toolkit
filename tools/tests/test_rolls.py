@@ -148,6 +148,11 @@ class Following(Private):
         self.see(BEFORE, orb("Orb of Augmentation"), orb("Divine Orb"), AFTER)
         self.assertEqual([r[4] for r in self.rolled()], ["no", "no"])
 
+    def test_a_rune_that_adds_modifiers_keeps_a_roll_out_of_the_count(self) -> None:
+        self.see(BEFORE, orb("Orb of Augmentation"), tooltip("Reinforced Stocky Mitts of the Brute", "Gloves: Item Level 2", "Armour: 18", "Can roll Marksman modifiers",
+                                                               "22(15-26)% increased Armour", "+8(5-8) to Strength"))
+        self.assertEqual([r[4] for r in self.rolled()], ["no"])
+
     def test_another_item_of_the_same_base_is_no_roll(self) -> None:
         white = tooltip("Stocky Mitts", "Gloves: Item Level 2", "Requires: Level 1")
         self.see(white, orb("Orb of Transmutation"))

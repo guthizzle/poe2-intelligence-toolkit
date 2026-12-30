@@ -123,6 +123,11 @@ CREATE TABLE "known_craft_run" (
   "id" TEXT PRIMARY KEY
 );
 
+-- A bone reveal, from bone_reveal.
+CREATE TABLE "known_reveal" (
+  "id" TEXT PRIMARY KEY
+);
+
 -- A crafting roll, from craft_roll.
 CREATE TABLE "known_roll" (
   "id" TEXT PRIMARY KEY
@@ -409,6 +414,18 @@ CREATE TABLE "bone_reveal" (
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );
 CREATE INDEX "bone_reveal_id" ON "bone_reveal" ("id" COLLATE NOCASE);
+
+-- Which of a reveal's three options the owner took: the line the item's own text showed afterwards. No row: it wasn't seen again.
+CREATE TABLE "bone_pick" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "reveal_id" TEXT REFERENCES known_reveal(id) DEFERRABLE INITIALLY DEFERRED,
+  "picked" TEXT,
+  "seen_at" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+CREATE INDEX "bone_pick_reveal" ON "bone_pick" ("reveal_id");
 
 -- One use of an orb on an item, read off the screen while the owner crafts (tools/roll_reader.py); tools/rolls.py counts them.
 -- `sure` is yes when the item level, every line before and after, and the orb are known: only those count. `currency_how` is seen, or worked out from

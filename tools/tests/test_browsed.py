@@ -243,6 +243,25 @@ class Background(Case):
         self.assertEqual(len(asked), 3)
         self.assertEqual(said.getvalue().count("not shared yet"), 1)
 
+    def test_starts_again_once_a_changed_tool_stands_still(self) -> None:
+        looks = iter([{"a": 1}, {"a": 1}, {"a": 2}, {"a": 3}, {"a": 3}])      # as loaded, unchanged, an update under way, finished
+        rounds = []
+
+        class Stop:
+            done = False
+
+            def wait(self, _) -> bool:
+                rounds.append(1)
+                return self.done
+
+            def set(self) -> None:
+                self.done = True
+
+        with mock.patch.object(browsed, "tools_now", lambda: next(looks)):
+            browsed.stop_when_changed(Stop())
+        self.assertEqual(len(rounds), 5)
+        self.assertIn(str(Path(browsed.__file__).resolve()), browsed.tools_now())
+
     def test_starts_itself_again_without_a_window(self) -> None:
         with mock.patch.object(browsed.subprocess, "Popen") as start:
             browsed.cmd_background(mock.Mock(here=False))

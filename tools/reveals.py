@@ -5,10 +5,11 @@
   python tools/reveals.py odds                how often an option is a bone-only line, and how often each of those came, beside what is assumed
   python tools/reveals.py read <picture>      Windows: what is read from one screenshot of the whole game (to check the reader)
 
-Nothing to press or type: tools/browsed.py runs it while Firefox is open. Once a second, while the game is in front, it looks for "The Well of
+Nothing to press or type: tools/browsed.py runs it in the background. Once a second, while the game is in front, it looks for "The Well of
 Souls" on the screen and then reads the three options, and the item if its tooltip is open (tools/screen_reader.py). Rows go in the table
 `bone_reveal` of tools/records.py. One row is one set of options: a reroll (Omen of Abyssal Echoes) is another row, the same set seen again
-is none. The text is matched to modifiers only when asked, so a better match needs no new reading. Stdlib only.
+is none. What was taken is seen as soon as the item's tooltip shows one of the options as its own line at the Well: table
+`bone_pick`. Sets on an item whose rune adds modifiers ("Can roll Marksman modifiers") are counted apart. The text is matched to modifiers only when asked, so a better match needs no new reading. Stdlib only.
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ MODS = ROOT / "data/item-mods/mods.jsonl"
 
 # Places on a screen 1080 high and 1920 wide, measured on frames of the window in patches 0.3 and 1.0: x, y, width, height. The window stood
 # about 100 points higher in 1.0, so the title is looked for in a tall strip, and everything else is counted from where it was found.
-LOOK = (370, -60, 1130, 620)          # the window and, right of it, the item's tooltip; the second number is counted from the title
+LOOK = (370, -60, 1550, 620)          # the window and, right of it, the item's tooltip; the second number is counted from the title
 OPTIONS = (370, 291, 520, 243)        # three options of equal height; counted from the title
 TIP = (900, -60)                      # the tooltip starts right of here
 ALIKE = 0.8                           # the same title compares at 0.99, everything else seen so far under 0.6
@@ -60,7 +61,7 @@ def options_of(words: list[list]) -> tuple[list[str], str]:
     for w in words:
         if ox <= w[1] < ox + ow and oy <= w[2] < oy + oh:
             rows[min(2, int((w[2] - oy) * 3 / oh))].append(w)
-    tip = " / ".join(lines_of([w for w in words if w[4] >= TIP[0] - LOOK[0]]))
+    tip = " / ".join(t for t in lines_of([w for w in words if w[4] >= TIP[0] - LOOK[0]]) if re.search("[A-Za-z]{3}", t) and "realm" not in t.lower())
     return [" / ".join(lines_of(r)) for r in rows], tip if "requires" in plain(tip) else ""   # anything else there is no tooltip
 
 
@@ -70,13 +71,47 @@ def same(a: list[str], b: list[str], least: float = 0.9) -> bool:
     return SequenceMatcher(None, plain("".join(a)), plain("".join(b))).ratio() >= least and SequenceMatcher(None, digits(a), digits(b)).ratio() >= 0.8
 
 
+def one_set(a: list[str], b: list[str]) -> bool:
+    """The same offer, also when one of the options was read while it still faded in: no two offers share two lines with their numbers."""
+    return same(a, b) or sum(same([x], [y]) for x, y in zip(a, b, strict=True)) >= 2
+
+
 def full(options: list[str]) -> bool:
     return all(len(plain(o)) >= 8 for o in options)
 
 
 # ---------------------------------------------------------------- what is saved
+def head(item: str) -> str:
+    """The item's name and base: what its tooltip says above the first number."""
+    return plain("".join(t for t in item.split(" / ")[:next((n for n, t in enumerate(item.split(" / ")) if ":" in t or re.search(r"\d", t)), 2)] if "realm" not in t.lower())[:40])
+
+
+def one_item(a: str, b: str) -> bool:
+    """The same name, also when the tooltip was cut off at the right."""
+    a, b = head(a)[:8], head(b)[:8]
+    return len(a) >= 6 and a == b
+
+
+def has(item: str, option: str) -> bool:
+    """The line stands on the item, also when its end was cut off."""
+    rows, want = [plain(t) for t in item.split(" / ")], plain(option)
+    rows += [a + b for a, b in zip(rows, rows[1:], strict=False)]
+    return any(len(r) >= max(8, 0.6 * len(want)) and same([r], [want[:len(r)]]) for r in rows)
+
+
+def picked(options: list[str], before: str, after: str) -> str:
+    """Which option the item has now; none when it isn't the same item, still waits for its reveal, or had that line already."""
+    if not one_item(before, after):
+        return ""
+    found = [o for o in options if has(after, o) and not has(before, o)]
+    return found[0] if len(found) == 1 else ""
+
+
 def saved() -> list[dict]:
-    return records.rows("reveals")
+    """The recorded sets, without the few that were saved half read and again in full."""
+    rows = records.rows("reveals")
+    texts = [[r[f"option_{n}"] for n in (1, 2, 3)] for r in rows]
+    return [r for r, now, then in zip(rows, texts, [*texts[1:], None], strict=True) if not then or not one_set(now, then)]
 
 
 class Book:
@@ -84,42 +119,53 @@ class Book:
 
     def __init__(self) -> None:
         self.last = [[r["option_1"], r["option_2"], r["option_3"]] for r in records.monthly("reveals")[-40:]]
+        self.open: dict | None = None  # the newest set, until it is known what was taken
 
     def add(self, options: list[str], item: str, reads: int, now: datetime | None = None, version: str = "") -> bool:
-        if any(same(options, old) for old in self.last):
+        if any(one_set(options, old) for old in self.last):
             return False
         now = now or datetime.now(timezone.utc)
-        records.add("reveals", {
+        row = {
             "id": f"{now:%Y%m%dT%H%M%S%f}"[:18], "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", **{f"option_{n}": o for n, o in enumerate(options, 1)}, "item": item,
-            "reads": str(reads), "sure": "yes" if reads > 1 else "no", "game_version": version})
+            "reads": str(reads), "sure": "yes" if reads > 1 else "no", "game_version": version}
+        records.add("reveals", row)
+        self.open = row
         self.last = [*self.last[-39:], options]
         return True
 
+    def tooltip(self, item: str) -> str:
+        """Give it every item tooltip that is seen: it notes what was taken from the newest set."""
+        took = picked([self.open[f"option_{n}"] for n in (1, 2, 3)], self.open["item"], item) if self.open and item else ""
+        if took:
+            records.add("reveal-picks", {"at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}", "reveal_id": self.open["id"], "picked": took})
+            self.open = None
+        return took
+
 
 class Visit:
-    """One look into the Well: what was read so far. A set counts once it was read twice alike, or once when the window closed on it."""
+    """One look into the Well: the set on offer now. It is saved when it was read twice and the item once, or when another set or the end comes first."""
 
     def __init__(self, book: Book, version: str = "") -> None:
         self.book, self.version = book, version
         self.now: list[str] | None = None
-        self.reads, self.item, self.done = 0, "", False
+        self.reads, self.item, self.done, self.since = 0, "", False, None
 
     def take(self, options: list[str], item: str) -> None:
-        if len(item) > len(self.item):
-            self.item = item
-        if not full(options):
-            return
-        if self.now and same(options, self.now):
+        self.book.tooltip(item)
+        if full(options) and not (self.now and one_set(options, self.now)):
+            self.end()
+            self.now, self.reads, self.item, self.done, self.since = options, 1, "", False, datetime.now(timezone.utc)   # it may be another item too
+        elif full(options):
             self.reads += 1
-            if self.reads == 2 or (self.item and not self.done):
-                self.save()
-            return
-        self.end()
-        self.now, self.reads, self.done = options, 1, False
+            self.now = [max(a, b, key=lambda t: len(plain(t))) for a, b in zip(self.now, options, strict=True)]
+        if self.now and len(item) > len(self.item):
+            self.item = item
+        if self.reads > 1 and self.item:
+            self.save()
 
     def save(self) -> None:
         if self.now and not self.done:
-            self.book.add(self.now, self.item, self.reads, version=self.version)
+            self.book.add(self.now, self.item, self.reads, self.since, self.version)
             self.done = True
 
     def end(self) -> None:
@@ -132,7 +178,7 @@ class Watcher:
     name = "bone reveals"
 
     def __init__(self) -> None:
-        self.book, self.visit, self.before = Book(), None, b""
+        self.book, self.visit, self.before, self.offer = Book(), None, b"", b""
 
     def step(self, look: Look | None) -> float:
         sure, top = SIGN.find(look) if look else (0.0, 0)
@@ -142,10 +188,10 @@ class Watcher:
             self.visit, self.before = None, b""
             return IDLE
         self.visit = self.visit or Visit(self.book, map_times.game_version())
-        now = look.grey(under(OPTIONS, top), (40, 20))
-        if self.before and self.visit.done and self.visit.item and screen_reader.alike(now, self.before) > 0.98:
+        now, offer = look.grey(under(LOOK, top), (62, 25)), look.grey(under(OPTIONS, top), (40, 20))
+        if self.before and self.visit.reads > 1 and screen_reader.alike(offer, self.offer) > 0.98 and (self.visit.item or screen_reader.alike(now, self.before) > 0.98):
             return BUSY    # read already, and nothing changed
-        self.before = now
+        self.before, self.offer = now, offer
         self.visit.take(*options_of(look.words(under(LOOK, top))))
         return BUSY
 
@@ -157,10 +203,16 @@ def pattern(text: str) -> str:
     return re.sub(r"[^a-z]", "", text.lower())
 
 
-def catalogue() -> dict[str, dict]:
-    """Every line a bone can bring: its words -> {"only": item kinds where just a bone brings it, "plain": kinds where orbs do, "sides", "lords", "text"}."""
+def catalogue(rune: str = "") -> dict[str, dict]:
+    """Every line a bone can bring: its words -> {"only": item kinds where just a bone brings it, "plain": kinds where orbs do, "sides", "lords", "text"}.
+    With `rune`, such as marksman: only the lines a rune that says "Can roll Marksman modifiers" adds, on the kinds of item it goes in."""
     import db
     out: dict[str, dict] = {}
+    if rune:
+        for m in db.rows(MODS):
+            if rune in m["spawn_tags"] and not m["pools"] and m["generation_type"] in ("prefix", "suffix"):
+                out.setdefault(pattern(m["text"]), {"only": set(), "plain": set(), "sides": set(), "lords": set(), "text": m["text"]})["sides"].add(m["generation_type"])
+        return out
     for m in db.rows(MODS):
         only = m["domain"] == "desecrated"
         if m["generation_type"] not in ("prefix", "suffix") or not m["pools"] or not (only or m["domain"] in ("item", "misc")):
@@ -186,18 +238,51 @@ def match(option: str, lines: dict[str, dict], least: float = 0.82) -> dict | No
     return lines[near[0][1]] if near[0][0] >= least and lead >= 0.02 else None
 
 
+def taken(rows: list[dict]) -> dict[str, str]:
+    """What was taken from each set, by its id: as noted, or as the item's text shows it at one of the next sets."""
+    out = {r["reveal_id"]: r["picked"] for r in records.rows("reveal-picks")}
+    for i, r in enumerate(rows):
+        if r["id"] not in out:
+            later = next((x for x in rows[i + 1:] if one_item(r["item"], x["item"])), None)
+            took = picked([r[f"option_{n}"] for n in (1, 2, 3)], r["item"], later["item"]) if later else ""
+            out |= {r["id"]: took} if took else {}
+    return out
+
+
+RUNES = ("marksman", "decay", "soul", "destruction", "chronomancy", "berserking")   # a rune in the item that says "Can roll ... modifiers"
+SITTING = timedelta(minutes=20)       # a set whose item wasn't read counts as made with the rune of one read this near to it
+
+
+def runes_of(rows: list[dict]) -> list[str]:
+    """Which such rune each set's item had: read off its tooltip, or taken from a set close to it."""
+    said = [next((r for r in RUNES if f"canroll{r[:6]}" in plain(x.get("item") or "")), "") for x in rows]
+    at = [datetime.fromisoformat(x["at"].replace("Z", "+00:00")) if x.get("at") else None for x in rows]
+    return [said[i] if x.get("item") or not at[i] else next((said[n] for n in sorted(range(len(rows)), key=lambda n: abs(at[n] - at[i]) if at[n] else SITTING * 9)
+                                                         if rows[n].get("item") and at[n] and abs(at[n] - at[i]) <= SITTING), "") for i, x in enumerate(rows)]
+
+
 def judged(rows: list[dict]) -> list[dict]:
-    """Each set with what its options are: "kinds" (only, plain or unread), their lines, the lord they share, the side, and the item kinds it can be."""
+    """Each set with what its options are: "kinds" (only, plain, rune or unread), their lines, the lord they share, the side, the rune in the item, and the
+    item kinds it can be."""
     lines, out = catalogue(), []
-    for r in rows:
+    for r, rune in zip(rows, runes_of(rows), strict=True):
+        extra = catalogue(rune) if rune else {}
+        ours = [match(r[f"option_{n}"], extra, 0.9) for n in (1, 2, 3)]
         got = [match(r[f"option_{n}"], lines) for n in (1, 2, 3)]
-        found = [g for g in got if g]
-        pools = set.intersection(*(g["only"] | g["plain"] for g in found)) if found else set()
+        def kinds_of(g: list[dict | None]) -> set:
+            found = [x["only"] | x["plain"] for x in g if x]
+            return set.intersection(*found) if found else set()
+        # The rune's words can also be an ordinary line of another kind of item: then the other options decide which it is.
+        by_rune = [bool(o) and not (g and kinds_of([g, *(x for x, y in zip(got, ours, strict=True) if not y)])) for o, g in zip(ours, got, strict=True)]
+        got = [o if b else g for o, g, b in zip(ours, got, by_rune, strict=True)]
+        pools = kinds_of([g for g, b in zip(got, by_rune, strict=True) if not b])
         # Some words are a bone's line on one kind of item and an orb's on another: the kinds all three options fit decide.
-        kinds = ["unread" if not g or not pools or (pools & g["only"] and pools & g["plain"]) else "only" if pools & g["only"] else "plain" for g in got]
+        kinds = ["rune" if b else "unread" if not g or not pools or (pools & g["only"] and pools & g["plain"]) else "only" if pools & g["only"] else "plain"
+                 for g, b in zip(got, by_rune, strict=True)]
+        found = [g for g in got if g]
         sides = set.intersection(*(g["sides"] for g in found)) if found else set()
         lords = set.intersection(*(g["lords"] for g in got)) if all(got) and kinds == ["only"] * 3 else set()
-        out.append({**r, "kinds": kinds, "lines": got, "lord": min(lords) if len(lords) == 1 else "", "pools": pools, "side": min(sides) if len(sides) == 1 else ""})
+        out.append({**r, "kinds": kinds, "lines": got, "lord": min(lords) if len(lords) == 1 else "", "pools": pools, "side": min(sides) if len(sides) == 1 else "", "rune": rune})
     return out
 
 
@@ -216,15 +301,17 @@ COUNTED = (6, 64)
 
 def shares(rows: list[dict] | None = None) -> list[float]:
     """How often an option beyond the first is a bone-only line too, from the counted sets and the owner's own: the least likely, the count, the most likely."""
-    free = [r for r in judged(saved() if rows is None else rows) if "unread" not in r["kinds"] and not r["lord"] and "only" in r["kinds"]]
+    free = [r for r in judged(saved() if rows is None else rows) if "unread" not in r["kinds"] and not r["lord"] and not r["rune"] and "only" in r["kinds"]]
     hits, of = COUNTED[0] + sum(r["kinds"].count("only") - 1 for r in free), COUNTED[1] + 2 * len(free)
     low, high = between(hits, of)
     return [round(low, 3), round(hits / of, 3), round(high, 3)]
 
 
 def odds(rows: list[dict]) -> dict:
-    """What the sets say. Sets with a lord omen (all three of one lord) and sets on slots without bone-only lines say nothing about the share."""
-    sets = [r for r in judged(rows) if "unread" not in r["kinds"]]
+    """What the sets say; those made with a rune that adds modifiers stand apart, as they draw from a longer list. Sets with a lord omen (all three of one lord) and sets on slots without bone-only lines say nothing about the share."""
+    whole = [r for r in judged(rows) if "unread" not in r["kinds"]]
+    sets = [r for r in whole if not r["rune"]]
+    runes = {rune: [r for r in whole if r["rune"] == rune] for rune in RUNES}
     free = [r for r in sets if not r["lord"] and "only" in r["kinds"]]
     more = sum(r["kinds"].count("only") - 1 for r in free)
     came: dict[str, Counter] = defaultdict(Counter)
@@ -233,19 +320,26 @@ def odds(rows: list[dict]) -> dict:
             if k == "only":
                 came[f"{min(r['pools']) if r['pools'] else '?'} {r['side']}".strip()][g["text"]] += 1
     low, high = between(more, 2 * len(free))
-    return {"sets": len(rows), "read": len(sets), "lord": sum(bool(r["lord"]) for r in sets), "none": sum("only" not in r["kinds"] for r in sets), "free": len(free),
+    return {"runes": {k: {"sets": len(v), "only": [r["kinds"].count("only") for r in v], "rune": sum(r["kinds"].count("rune") for r in v)} for k, v in runes.items() if v},
+            "sets": len(rows), "read": len(whole), "lord": sum(bool(r["lord"]) for r in sets), "none": sum("only" not in r["kinds"] for r in sets), "free": len(free),
             "extra": more / (2 * len(free)) if free else None, "low": low, "high": high, "first": sum(r["kinds"][0] == "only" for r in free), "lines": came}
 
 
 # ---------------------------------------------------------------- commands
+NAMES = {"only": "bone only", "plain": "ordinary", "rune": "rune's", "unread": "UNREAD"}
+
+
 def cmd_show(a) -> None:
     since = datetime.now(timezone.utc) - timedelta(days=a.days)
     rows = [r for r in saved() if r["at"] >= f"{since:%Y-%m-%dT%H:%M:%SZ}"]
     print(f"{len(rows)} reveals recorded in {a.days} days.")
+    took = taken(rows)
     for r in judged(rows)[-a.last:]:
-        print(f"\n{r['at']}  {r['item'].split(' / ')[0] or 'item not read'}{'  (lord omen)' if r['lord'] else ''}{'' if r['sure'] == 'yes' else '  (read once)'}")
+        name = next((t for t in r["item"].split(" / ") if "realm" not in t.lower()), "") or "item not read"
+        notes = [n for n, said in (("lord omen", r["lord"]), (f"{r['rune']} rune", r["rune"]), ("read once", r["sure"] != "yes")) if said]
+        print(f"\n{r['at']}  {name}{''.join(f'  ({n})' for n in notes)}")
         for n, k in enumerate(r["kinds"], 1):
-            print(f"  {'bone only' if k == 'only' else 'ordinary ' if k == 'plain' else 'UNREAD   '}  {r[f'option_{n}']}")
+            print(f"  {NAMES[k]:<9}  {r[f'option_{n}']}{'   <- taken' if took.get(r['id']) == r[f'option_{n}'] else ''}")
 
 
 def cmd_odds(a) -> None:
@@ -254,6 +348,9 @@ def cmd_odds(a) -> None:
     if o["free"]:
         print(f"Bone-only lines beyond the first: {o['extra']:.0%} of the other options, most likely {o['low']:.0%} to {o['high']:.0%} ({o['free']} sets).")
         print(f"The first option was a bone-only one in {o['first']} of {o['free']}.")
+    for rune, x in o["runes"].items():
+        print(f"With a {rune} rune, kept apart: {x['sets']} sets read in full. {x['rune']} of {3 * x['sets']} options were the rune's own modifiers; "
+              f"bone-only lines in a set: {', '.join(f'{n} in {c} sets' for n, c in sorted(Counter(x['only']).items()))}.")
     low, at, high = shares()
     print(f"What the simulator uses: one option of three is always a bone-only line, each other one in {at:.0%} of cases ({low:.0%} to {high:.0%}): these sets and {COUNTED[1] // 2} "
           "from videos together. `python tools/craft_sim.py build` brings it up to date.")

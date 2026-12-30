@@ -57,7 +57,7 @@ FILE = "listings.browsed.tsv"     # one a day, beside the days' other listings
 SALES = "history.browsed.jsonl"    # every sale of the owner's own, one file, in sales/ beside the prices
 SHARED = "trade/browsed"          # where they lie in the shared repository
 MAPS = "maps"                     # the owner's timed maps (tools/map_times.py), one file a month, in the private folder and under SHARED
-MONTHLY = (MAPS, "reveals", "rolls", "roll-mods", "roll-omens", "boss-fights")   # and what is read off the screen, kept the same way
+MONTHLY = (MAPS, "reveals", "reveal-picks", "rolls", "roll-mods", "roll-omens", "boss-fights")   # and what is read off the screen, kept the same way
 SOURCE = "browsed"
 REMEMBER = 14                     # days a listing is known again; after that it is written in full once more
 STILL = timedelta(hours=24)
@@ -423,6 +423,22 @@ def start_reading(stop: threading.Event) -> threading.Thread:
 RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "PoE2 toolkit screen reader"
 
 
+def tools_now() -> dict[str, int]:
+    """When each file of this toolkit that this program loaded was changed."""
+    files = {m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None)}
+    return {f: Path(f).stat().st_mtime_ns for f in files if Path(f).parent == Path(__file__).resolve().parent and Path(f).is_file()}
+
+
+def stop_when_changed(stop: threading.Event) -> None:
+    """An update of this copy changed a tool: stop, so that the program can start again with it. Waits a minute without further changes, as an update takes a moment."""
+    first = before = tools_now()
+    while not stop.wait(60):
+        now = tools_now()
+        if now.keys() >= first.keys() and any(now[f] != at for f, at in first.items()) and all(now[f] == before.get(f, now[f]) for f in now):
+            stop.set()
+        before = now
+
+
 def cmd_background(a) -> None:
     """Without --here: starts itself again without a window, so that neither it nor git or the text reader ever shows one over the game."""
     if not a.here:
@@ -434,8 +450,12 @@ def cmd_background(a) -> None:
         if mine:
             sys.stderr = sys.stdout = log_file()
             clone, stop = settings().get("listings_share"), threading.Event()
-            start_reading(stop)
+            reading = start_reading(stop)
+            threading.Thread(target=stop_when_changed, args=(stop,), daemon=True).start()
             sharing(Path(clone) if clone else None, stop)
+            reading.join(60)
+    if mine:
+        cmd_background(argparse.Namespace(here=False))         # with the changed tools
 
 
 def cmd_at_sign_in(a) -> None:
