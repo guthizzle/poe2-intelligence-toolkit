@@ -289,6 +289,24 @@ class Owned(unittest.TestCase):
                 mock.patch.object(ob.upgrades, "class_of", return_value="Body Armours"), mock.patch.object(ob, "keystone_names", return_value=frozenset({"Giant's Blood"})):
             return [b.slot for b in ob.find(Fake(), {"base": self.WAS, "context": {"level": level}}, {"items": [worn], "nodes": nodes})]
 
+    def test_a_played_build_says_what_it_replaces_at_its_next_stage(self):
+        """A map gear plan started from new pieces although the character wore a good amulet and ring (2026-12-30)."""
+        piece = lambda slot, i, by="someone": ob.Better(slot, {"id": i, "name": i, "base": "b", "worn_by": by, "source": "worn"}, "new", -0.1, -0.1, -0.02, [])  # noqa: E731
+        tried = [("40", 40, [piece("Belt", "early")]), ("80", 80, [piece("Ring 1", "band"), piece("Ring 2", "band"), piece("Amulet", "charm"), piece("Belt", "sash", "a friend")]), ("90", 90, [piece("Belt", "late")])]
+        said = {}
+        out = mock.Mock(add=lambda name, level, where, what, *a: said.update({name: (where, what)}))
+        for cls, builds in (("Warrior, Titan", [{"id": "x", "cls": "Warrior, Titan"}]), ("", [])):
+            said.clear()
+            with mock.patch.object(rc.builds, "of", return_value="x"), mock.patch.object(rc.builds, "playing", return_value=builds), \
+                    mock.patch.object(rc.characters, "of_class", return_value={"name": "someone", "level": 61}), mock.patch.object(rc.characters, "starting_point", return_value=("read long ago", False)):
+                rc.played(Path("x.xml"), tried, out)
+            if not cls:
+                self.assertEqual(said, {}, "nobody plays it")
+                continue
+            where, what = said["worn-replaced"]
+            self.assertEqual((where, what.count("band"), "charm" in what, "sash" in what), ("80", 1, True, False))
+            self.assertIn("read long ago", said["character"][1])
+
     def test_attribute_passives_turn_for_a_heavier_piece(self):
         """Wide Slam Titan, level 60: a second hammer it owned was +34% damage, and only lacked Strength."""
         paths = [{"id": n, "name": "Dexterity", "attribute": True, "weapon_set": 0} for n in range(4)]

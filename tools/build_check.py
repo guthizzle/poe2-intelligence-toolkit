@@ -74,6 +74,7 @@ What each check looks at:
   respec-order               the same trees, where no order of giving back and taking keeps the attributes of the worn gear (respec_order.py)
   weapon-sets                both weapon sets in use, one with fewer passives of its own: points left unspent
   owned-better               gear the player owns that clearly beats what is worn, measured in PoB (owned_better.py)
+  character, worn-replaced   a build that is being played: a fresh look at the character, and what each new piece gives over the one worn now
   button                     every button beside the main skill, with its cooldown and use time: each needs a reason to be pressed
   hidden-cooldown            a support that gives its skill a cooldown PoB doesn't count (Expanse), so its DPS is far too high
   full-dps                   no damage source ticked for Full DPS
@@ -1500,6 +1501,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
         return [claims[t] for t in sorted((t for t in claims if t and (level_in(t) or 0) > level), key=level_in)]
 
     worn: list[tuple[str, int, dict]] = []   # what each campaign loadout wears
+    tried: list[tuple[str, int, list]] = []  # the owned pieces tried in each loadout
 
     def judge(pob: Pob, info: dict, some: list[str | None], many: bool) -> list[tuple[dict, Findings]]:
         """These loadouts in turn, on one PoB."""
@@ -1518,7 +1520,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
             tree_checks(pob, title, info, view, found, tree, claimed, after(info["context"]["level"]))
             review_checks.weapon_sets(title, view, found)
             review_checks.set_defence(pob, title, view, found)
-            review_checks.owned(pob, title, info, view, found)
+            tried.append((title, info["context"]["level"] or 999, review_checks.owned(pob, title, info, view, found)))
             aura_checks(pob, title, view, found)
             if (info["context"]["level"] or 999) <= MAPS_LEVEL:
                 worn.append((title, info["context"]["level"], view))
@@ -1544,6 +1546,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
         giving = [(title, later) for title, later in giving_back(path) if not loadout or later == loadout]
         review_checks.respecs(first, path, giving, level_in, out)
         review_checks.gear_changes(worn, out)
+        review_checks.played(path, tried, out)
         planner = ingame_build.rivals(path.parent, ingame_build.base_name(path))
         if len(planner) > 1:
             out.add("planner-files", "fail", None, f"{len(planner)} in-game files for one build, it gets one from its first level to the finished version: "
