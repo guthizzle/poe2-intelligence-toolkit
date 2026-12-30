@@ -7,12 +7,14 @@ typically 1.2 times off, where the model alone was 1.5. Not a command. Stdlib on
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import multiprocessing
 import re
 import statistics
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 import craft_rules
 import db
@@ -20,6 +22,7 @@ import item_value
 import listings
 import metrics
 import mods
+import paths
 import price_match
 import prices
 import sold
@@ -45,6 +48,13 @@ FRESH = 3      # days: a start is costed from listings no older than this beside
 BOUGHT = {"magic": 14_000, "rare": 58_000, "normal": 10_000}   # gold to buy an item [crafting/gold-costs]; staves, the dearest slot read
 
 
+def strength(shown: dict) -> dict[str, float]:
+    """{"dps"} of a weapon or {"es", "ar", "ev"} of armour at 20% quality, as the trade site counts them: as it is sold, with an iron rune in each
+    free socket, or shown["bare"] as it is found."""
+    damage = shown.get("dps")
+    return {"dps": round(damage[1])} if damage and damage[1] else {DEFENCE[k]: round(v) for k, v in shown.get("def", ()) if v}
+
+
 def as_item(base: str, shown: dict) -> dict:
     """An item of the engine (finder.js show) as the price model reads it."""
     stats = {"quality": 20}
@@ -61,15 +71,42 @@ def half(rows: list[dict], n: int, by: int) -> list[dict]:
     return [r for r in rows if int(hashlib.sha1(r["id"].encode()).hexdigest()[4 * by:4 * by + 4], 16) % 2 == n]
 
 
+STAY = 200   # files of what was learned that stay
+
+
+def once(kind: str, of: object, make, keep, back):
+    """What was worked out from the same data by the same code, kept in the private folder: every base of a slot learns from the same listings, and each search of one took
+    half a minute for it. keep and back turn it into JSON and back."""
+    folder = paths.data_dir() / "price-model" / "crafts"
+    if not paths.data_dir().is_dir() or prices.PRICES != paths.prices():   # a test with data of its own
+        return make()
+    code = hashlib.sha256(Path(__file__).read_bytes() + item_value.code().encode())
+    code.update(json.dumps(of, default=str, sort_keys=True).encode())
+    file = folder / f"{kind}-{code.hexdigest()[:24]}.json"
+    try:
+        return back(json.loads(file.read_text(encoding="utf-8")))
+    except (OSError, ValueError, KeyError):
+        out = make()
+        paths.write_json(file, keep(out), None)
+        for old in item_value.oldest(folder, "*.json", STAY):
+            old.unlink(missing_ok=True)
+        return out
+
+
+def learned(rows: list[dict]) -> value_model.Model:
+    return once("model", rows, lambda: value_model.Model(rows), value_model.Model.light, lambda kept: value_model.Model.relit(kept, rows))
+
+
 class Pricer:
     """rows: what the model learns from. market: the listings a buyer could take instead, all of `rows` unless given.
     parts: one model for each half of the rows, and the lower price counts. A plan is picked for its high prices, so a price only one half supports is mostly luck."""
 
     def __init__(self, base: str, rows: list[dict], parts: bool = False, market: list[dict] | None = None, model: value_model.Model | None = None):
         self.base = base
-        self.models = [value_model.Model(half(rows, n, 2)) for n in (0, 1)] if parts else [model or value_model.Model(rows)]
+        self.models = [learned(half(rows, n, 2)) for n in (0, 1)] if parts else [model or learned(rows)]
         self.same = sorted((r for r in market or rows if r["base"] == base and not r["corrupted"]), key=lambda r: r["div"])
         self.slot = [r for r in sorted(market or rows, key=lambda r: r["div"]) if r["features"].get("dps") and not r["corrupted"]]
+        self.known, self.pool = price_match.worth(), listings.bases().get(base, "")   # as it was at the start: new listings land while a search runs, and each process learned them anew
         self.told: list[float] = []   # what the model says of each of them, asked for once
 
     def warm(self) -> None:
@@ -105,13 +142,16 @@ class Pricer:
         """The second dearest ask among the listings with no more damage or defence than this. Saved searches often asked for a least amount, so a weak
         item has nothing like it among the listings, and the model alone gives it nearly the price of the strong ones. Binds on 2 of 115 own sales."""
         main = max((k for k in MAIN if features.get(k)), key=features.get, default=None)
-        if not main or len(self.same) < ENOUGH:
+        weapon = main == "dps"   # one with as few +levels on another base of the slot is as good to a buyer; one base alone has few near it
+        pool = self.slot if weapon else self.same
+        if not main or len(pool) < ENOUGH:
             return math.inf
-        asks = sorted(o["div"] for o in self.same if o["features"].get(main, 0) <= ALIKE * features[main])
+        levels = {k for o in pool for k in o["features"] if "to level of" in k} if weapon else ()
+        asks = sorted(o["div"] for o in pool if o["features"].get(main, 0) <= ALIKE * features[main] and all(o["features"].get(k, 0) <= features.get(k, 0) for k in levels))
         return asks[max(len(asks) - 2, 0)] if asks else 0.0
 
     def _asked(self, estimate: float, features: dict[str, float]) -> tuple[float, float | None]:
-        known, pool = price_match.worth(), listings.bases().get(self.base, "")
+        known, pool = self.known, self.pool
         if better := self._second(self.same, lambda o: price_match.as_good(known, pool, features, o)):
             return min(estimate, better), better
         worse = self._second(self.same[::-1], lambda o: price_match.as_good(known, pool, o, features))
@@ -207,8 +247,12 @@ def own_sales(pool: str) -> list[dict]:
 
 def brings(rows: list[dict], sales: list[dict]) -> dict:
     """The share of our price that sales bring: {"share", "sales", "low", "high"}. Items that never sold aren't in it."""
+    return once("brings", [rows, sales], lambda: _brings(rows, sales), lambda x: x, lambda x: x)
+
+
+def _brings(rows: list[dict], sales: list[dict]) -> dict:
     pricers, found = {}, []
-    model = value_model.Model(rows) if sales else None
+    model = learned(rows) if sales else None
     for r in sales:
         if r["base"] not in pricers:
             pricers[r["base"]] = Pricer(r["base"], rows, model=model)
@@ -345,6 +389,8 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
     usable = [(r, i) for r, i in zip(mine, asked) if fits(i) and (r["base"] == base or all(shape(x["text"]) in rolls for x in i["lines"]))]   # the others: what the site showed can't be told apart
     for (r, item), shown in zip(usable, look([i for _, i in usable])):
         good = frozenset((x[4], x[3]) for x in shown["lines"] if x[4] != "x")
+        if r["base"] != base and any(r["features"].get(k, 0) * ALIKE < v for k, v in strength(shown.get("bare", shown)).items()):
+            continue   # a weaker base: its price is no price for the same lines on this one
         if not good:
             if r["base"] == base:
                 junk.append(r["div"])

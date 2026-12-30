@@ -207,10 +207,21 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
         model = value_model.Model(others, line_worth())
         model.save(file)
         for pattern in ("listings-*.json", "model-*.zip"):   # made from the saved listings, so an old one is of no use
-            for old in sorted(folder.glob(pattern), key=lambda p: p.stat().st_mtime)[:-KEEP]:
+            for old in oldest(folder, pattern):
                 old.unlink(missing_ok=True)
     _learned[:] = [(folder, now), (others, model)]
     return others, model
+
+
+def oldest(folder: Path, pattern: str, keep: int = KEEP) -> list[Path]:
+    """All but the `keep` newest of these files. Another process may take one away while we look."""
+    found = []
+    for file in folder.glob(pattern):
+        try:
+            found.append((file.stat().st_mtime, str(file)))
+        except FileNotFoundError:
+            pass
+    return [Path(name) for _, name in sorted(found)[:-keep]]
 
 
 _worth: list = []   # which saved listings, line_worth() of them, and when that was looked up
@@ -233,7 +244,7 @@ def line_worth() -> Worth:
         except (OSError, ValueError):
             got = Worth.learned(saved(None))
             paths.write_json(now, got.kept(), None)
-            for old in sorted(now.parent.glob("worth-*.json"), key=lambda p: p.stat().st_mtime)[:-KEEP]:
+            for old in oldest(now.parent, "worth-*.json"):
                 old.unlink(missing_ok=True)
         _worth[:] = [now, got]
     _worth[2:] = [time.monotonic()]
