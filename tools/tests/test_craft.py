@@ -313,10 +313,10 @@ class Buyers(unittest.TestCase):
 
     def test_what_stops_a_craft_from_being_offered(self):
         place = lambda n, use, *lines: ({"n": n, "use": use, "role": "go on" if use else "sell", "met": 1.0, "sells": 30.0}, [{"n": n, "text": t, "good": t} for t in lines] + [{"n": n, "text": "junk", "good": ""}] * (full - len(lines)))  # noqa: E731
-        full = 6
+        full, slot = 6, "rings"
         def faults(first, last, **more):
             places = [place(1, "Chaos Orb", *first), place(2, None, *last)]
-            return craft_buyers.faults({"proof": "market", "loses": 0.2, "typical": 5.0, "profit": 20.0, "promised": 20.0, "brings": 30.0, "uses": 5.0, "places": [p for p, _ in places], "lines": [x for _, own in places for x in own]} | more, "rings")
+            return craft_buyers.faults({"proof": "market", "loses": 0.2, "typical": 5.0, "profit": 20.0, "promised": 20.0, "brings": 30.0, "uses": 5.0, "places": [p for p, _ in places], "lines": [x for _, own in places for x in own]} | more, slot)
         self.assertEqual(faults([self.MANA], [self.MANA, self.CAST]), [])
         self.assertIn("no one buyer wants both", faults([self.MANA], [self.MANA, self.FIRE])[0])
         self.assertIn("most finished ones no longer have", faults([self.FIRE], [self.MANA, self.CAST])[0])
@@ -326,13 +326,19 @@ class Buyers(unittest.TestCase):
         full = 4
         self.assertIn("stops half way", faults([self.MANA], [self.MANA, self.CAST])[0])
         self.assertEqual(faults([self.MANA], [self.MANA, self.CAST], proof="sales"), [])
+        slot = "boots"
+        self.assertIn("boots without movement speed: the owner wants it on every pair (2026-12-26)", faults([self.MANA], [self.MANA], proof="sales"))
+        self.assertNotIn("boots without", " ".join(faults([self.MANA], [self.MANA, "30% increased Movement Speed"], proof="sales")))
 
     def test_an_item_to_keep_is_named_whole(self):
         """The search stops at what was named, so a short wish gave crafts that stop half way (2026-12-30)."""
         asks = lambda *must, least=0: craft.half_done(types.SimpleNamespace(base="Ruby Ring", ilvl=80), route_finder.Aim(list(must), ["+31% to Fire Resistance"] * 6, least))  # noqa: E731
-        with mock.patch.object(craft, "bone_lines", lambda base, ilvl: [{"side": "suffix", "text": "+(13-17)% to Cold and Chaos Resistances"}]):
+        with mock.patch.object(craft, "bone_lines", return_value=[{"text": "+13% to Cold and Chaos Resistances", "side": "suffix", "src": "abyss", "pool": "rings"}]):   # a fresh copy has no craft tables
             self.assertEqual(len(asks("+80 to maximum Life", least=2)), 2)
             self.assertEqual(asks("+80 to maximum Life", "+13% to Cold and Chaos Resistances", least=4), [])
+        with mock.patch.object(craft, "bone_lines", return_value=[{"text": "+13% to Cold and Chaos Resistances", "side": "suffix", "src": "abyss", "pool": "boots-str"}]):
+            self.assertEqual(asks("+80 to maximum Life", "+13% to Cold and Chaos Resistances", least=4), ["boots need movement speed, and --want names none"])
+            self.assertEqual(asks("30% increased Movement Speed", "+13% to Cold and Chaos Resistances", least=4), [])
 
     def test_an_opening_is_a_group_of_good_lines_that_asks_far_more_than_what_lacks_one(self):
         import craft_targets

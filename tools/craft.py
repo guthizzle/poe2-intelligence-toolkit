@@ -394,6 +394,8 @@ def half_done(a, aim: route_finder.Aim) -> list[str]:
     out = [] if named >= full or aim.totals else [f"it names {named} of {full} lines"]
     if bones and not {market.shape(re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", m["text"])) for m in bones} & {market.shape(x) for x in aim.must + aim.of}:
         out.append("it names no line that only a bone gives")
+    if any((m["pool"] or "").startswith("boots") for m in bones) and not any("Movement Speed" in x for x in aim.must):
+        out.append("boots need movement speed, and --want names none")
     return out
 
 

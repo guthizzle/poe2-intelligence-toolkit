@@ -162,10 +162,20 @@ class Order(unittest.TestCase):
         self.assertIn("-54% at 3.5 m", found[0][1])
         self.assertNotIn("9 m", found[0][1])
         found.clear()
-        with mock.patch.object(rc.builds, "least", lambda what, gear="": {"effective life": 40000, "item rarity": 100}.get(what)):
+        with mock.patch.object(rc.builds, "least", lambda what, gear="", build=None: {"effective life": 40000, "item rarity": 100}.get(what)):
             rc.under_bar("x", base, out)
         self.assertIn("effective life 16,000 of 40,000", found[0][1])
         self.assertNotIn("rarity", found[0][1])
+
+    def test_a_campaign_that_changes_its_belt_at_every_stage_is_named(self):
+        worn = lambda belt: {"items": [{"slot": "Belt", "lines": [belt]}, {"slot": "Gloves", "lines": ["one pair"]}, {"slot": "Ring 1", "lines": [belt]}]}
+        found = []
+        out = mock.Mock(add=lambda *a: found.append(a[3]))
+        rc.gear_changes([("20", 20, worn("a")), ("40", 40, worn("b")), ("60", 60, worn("b"))], out)
+        self.assertEqual(found, [])
+        rc.gear_changes([("20", 20, worn("a")), ("40", 40, worn("b")), ("60", 60, worn("c"))], out)
+        self.assertIn("another Belt 3 times", found[0])
+        self.assertNotIn("Gloves", found[0])
 
     def test_everything_goes_at_once_when_nothing_worn_needs_it(self):
         self.assertEqual(steps(self.OLD, self.NEW, 3, dex=5), [("refund", 3), ("refund", 2), ("refund", 1), ("take", 4), ("take", 5), ("take", 6)])

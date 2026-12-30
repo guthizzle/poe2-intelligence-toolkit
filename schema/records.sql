@@ -98,6 +98,11 @@ CREATE TABLE "known_build" (
   "id" TEXT PRIMARY KEY
 );
 
+-- A standing rule of the owner, from owner_rule.
+CREATE TABLE "known_rule" (
+  "id" TEXT PRIMARY KEY
+);
+
 -- A verdict, checked combination, PoB correction, measured change or upgrade price, from the ledgers.
 CREATE TABLE "known_note" (
   "id" TEXT PRIMARY KEY
@@ -2016,7 +2021,73 @@ CREATE TABLE "app_menu_line" (
   FOREIGN KEY ("save", "line") REFERENCES app_menu("save", "line") ON DELETE CASCADE
 );
 
--- The least a build must reach before it is worth showing, and the goal above it, as the owner said it. The newest row for one "what" and "gear" counts.
+-- A standing rule of the owner, in their own words. The newest row of an id counts. build: only for that build (empty: for all). phase: campaign or endgame.
+-- how: tool (a check fails or warns), could (a check is possible, none is built) or reader (needs judgement). instead_of: the general rule it replaces for its build.
+-- tools/owner_rules.py saves and lists them. Minimums with a number are in owner_bar and nowhere else.
+CREATE TABLE "owner_rule" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "place" INTEGER,
+  "rule" TEXT,
+  "said" TEXT,
+  "said_at" TEXT,
+  "source" TEXT,
+  "build" TEXT REFERENCES known_build(id) DEFERRABLE INITIALLY DEFERRED,
+  "phase" TEXT,
+  "how" TEXT,
+  "instead_of" TEXT REFERENCES known_rule(id) DEFERRABLE INITIALLY DEFERRED,
+  "dropped_at" TEXT,
+  "why_dropped" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- The kinds of job a rule is for (job) and the checks that enforce it (check: a finding of build_check.py, or a tool).
+CREATE TABLE "owner_rule_line" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "kind" TEXT NOT NULL,
+  "place" INTEGER NOT NULL,
+  "text" TEXT,
+  "more" TEXT,
+  PRIMARY KEY ("save", "line", "kind", "place"),
+  FOREIGN KEY ("save", "line") REFERENCES owner_rule("save", "line") ON DELETE CASCADE
+);
+
+-- One last read: what a fresh reader was shown before the owner, and what they said (tools/last_read.py). The newest row of an id counts.
+-- subject: the build file or craft it is about. asked: the owner's request in their words. message: the reply as it would be sent. verdict: pass, fail, or empty while it is out.
+CREATE TABLE "last_read" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "job_id" TEXT REFERENCES known_job(id) DEFERRABLE INITIALLY DEFERRED,
+  "kind" TEXT,
+  "subject" TEXT,
+  "asked" TEXT,
+  "message" TEXT,
+  "reader" TEXT,
+  "verdict" TEXT,
+  "read_at" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- shown: a file the reader saw and its fingerprint. objection: what the owner would object to, and the rule it breaks. answered: why an objection stands although nothing changed.
+CREATE TABLE "last_read_line" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "kind" TEXT NOT NULL,
+  "place" INTEGER NOT NULL,
+  "text" TEXT,
+  "more" TEXT,
+  PRIMARY KEY ("save", "line", "kind", "place"),
+  FOREIGN KEY ("save", "line") REFERENCES last_read("save", "line") ON DELETE CASCADE
+);
+
+-- The least a build must reach before it is worth showing, and the goal above it, as the owner said it. The newest row for one "what", "gear" and "build" counts. build: only for that build, before the general one.
 CREATE TABLE "owner_bar" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
@@ -2028,6 +2099,7 @@ CREATE TABLE "owner_bar" (
   "goal" REAL,
   "unit" TEXT,
   "said" TEXT,
+  "build" TEXT REFERENCES known_build(id) DEFERRABLE INITIALLY DEFERRED,
   PRIMARY KEY ("save", "line"),
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );

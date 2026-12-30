@@ -55,7 +55,7 @@ class Case(unittest.TestCase):
         return code, out.getvalue()
 
     def finish(self, *more: str) -> tuple[int, str]:
-        return self.run_task("finish", "build", str(self.file), "--skip", "saved=a test", "--skip", "started=a test", "--gaps", "none", "--web", "none", *more)
+        return self.run_task("finish", "build", str(self.file), "--skip", "saved=a test", "--skip", "started=a test", "--skip", "last-read=a test", "--gaps", "none", "--web", "none", *more)
 
     def passed(self) -> None:
         self.found["findings"] = []
@@ -152,7 +152,7 @@ class Finish(Case):
         self.assertEqual("", task.unproven("19 div", ran("craft.py best", best), [{"tool": "mods.py"}]))
 
     def test_a_craft_receipt_says_so(self):
-        code, out = self.run_task("finish", "craft", "gloves make 21 div", "--run", "craft_rules.py \"No Such Base\" --clears", "--skip", "saved=t", "--skip", "started=t", "--gaps", "none")
+        code, out = self.run_task("finish", "craft", "gloves make 21 div", "--run", "craft_rules.py \"No Such Base\" --clears", "--skip", "saved=t", "--skip", "last-read=t", "--skip", "started=t", "--gaps", "none")
         self.assertIn("NUMBERS UNCHECKED", out.splitlines()[-1])
         self.assertNotIn("no failed checks", out.splitlines()[-1])
         self.assertNotIn("whole", next((self.dir / "private" / "receipts").glob("*.json")).read_text(encoding="utf-8"))
@@ -216,7 +216,7 @@ class Finish(Case):
     def test_an_in_game_file_gets_a_receipt_when_its_pob_file_has_one(self):
         planner = self.file.with_name("made up.build")
         planner.write_text("{}", encoding="utf-8")
-        said = ("--skip", "saved=t", "--skip", "started=t", "--gaps", "none")
+        said = ("--skip", "saved=t", "--skip", "last-read=t", "--skip", "started=t", "--gaps", "none")
         import build_check
         with mock.patch.object(task, "check_build", CHECK_BUILD), \
                 mock.patch.object(build_check, "check", lambda f: {"loadouts": [], "findings": []}):
@@ -232,7 +232,7 @@ class Finish(Case):
             self.assertIn("WARN pob-file", self.run_task("finish", "build", str(planner), *said)[1])
 
     def test_a_long_result_is_refused_in_words(self):
-        code, out = self.run_task("finish", "build", "a very long result " * 40, "--skip", "saved=t", "--skip", "started=t", "--gaps", "none")
+        code, out = self.run_task("finish", "build", "a very long result " * 40, "--skip", "saved=t", "--skip", "last-read=t", "--skip", "started=t", "--gaps", "none")
         self.assertEqual((code, "is not a PoB build file" in out), (2, True), out)
 
     def test_an_id_after_a_long_title_is_found(self):
@@ -288,7 +288,7 @@ class Start(Case):
         self.assertEqual(self.run_task("own-method", "tree_weights.py", "--limit", "one branch at a time", "--mine", "9")[0], 2)
         self.assertEqual(self.run_task("own-method", "tree_weights.py", "--limit", "one branch at a time", "--mine", "9", "--tool", "8")[0], 0)
         self.found["findings"] = []
-        self.assertEqual(self.run_task("finish", "build", str(self.file), "--skip", "saved=t", "--gaps", "none", "--web", "none")[0], 0)
+        self.assertEqual(self.run_task("finish", "build", str(self.file), "--skip", "saved=t", "--skip", "last-read=t", "--gaps", "none", "--web", "none")[0], 0)
         body = receipt.read(receipt.beside(self.file))
         self.assertEqual((body["job"]["own_methods"][0]["mine"], body["job"]["time"]["minutes"] < 1), ("9", True))
         self.assertIsNone(task.current())
@@ -319,7 +319,7 @@ class Start(Case):
         self.assertEqual(task.receipt.read(task.receipt.beside(self.file))["job"]["id"], first)
         other = self.file.with_name("another.xml")
         other.write_text("<PathOfBuilding2/>", encoding="utf-8")
-        code, said = self.run_task("finish", "build", str(other), "--skip", "saved=t", "--gaps", "none", "--web", "none")
+        code, said = self.run_task("finish", "build", str(other), "--skip", "saved=t", "--skip", "last-read=t", "--gaps", "none", "--web", "none")
         self.assertEqual(code, 2)
         self.assertIn("task.py start build", said)
 
@@ -358,7 +358,7 @@ class Start(Case):
 
     def test_a_job_of_another_kind_doesnt_count_as_started(self):
         self.start("craft")
-        self.assertEqual(self.run_task("finish", "build", str(self.file), "--skip", "saved=t", "--gaps", "none")[0], 2)
+        self.assertEqual(self.run_task("finish", "build", str(self.file), "--skip", "saved=t", "--skip", "last-read=t", "--gaps", "none")[0], 2)
 
     def test_a_start_says_when_the_game_tables_are_older_than_the_pins(self):
         for old in (["uniques"], []):
