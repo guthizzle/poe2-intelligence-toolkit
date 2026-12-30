@@ -133,6 +133,8 @@ def left_empty(name: str, view: dict, base: dict, out) -> None:
         out.add("empty-slot", "warn", name, f"{free} charm slot{'s' * (free > 1)} of the belt empty: a charm answers a Freeze, Bleeding or another ailment without a button", "PoB result", "charms")
     if base.get("third_ring") and "Ring 3" not in worn:
         out.add("empty-slot", "warn", name, "the passives give a third ring slot and nothing is worn in it (Ring 3)", "PoB result", "Ring 3")
+    if hollow := sorted(f"{n['id']}" for n in view.get("nodes") or [] if n["type"] == "Socket" and f"Jewel {n['id']}" not in worn):
+        out.add("empty-slot", "warn", name, f"{len(hollow)} jewel socket{'s' * (len(hollow) > 1)} taken in the tree and left empty: {', '.join(hollow)}. Put a jewel in, or take the points back", "PoB result", "jewels")
     bare = {i["slot"]: i.get("sockets") for i in view["items"] if not i["slot"].startswith("Jewel") and i.get("can_socket")
             and (not i.get("sockets") or sum(r not in (None, "", "None") for r in i.get("runes") or []) < i["sockets"])}
     if bare:
@@ -241,7 +243,7 @@ FRAIL = 40           # our choice: a resistance of the minions below this is nam
 def minions(pob: Pob, name: str, view: dict, items: dict[str, str], base: dict, out) -> None:
     """A build whose damage comes from minions or beasts: culling only the character has, what is lost when they stand outside your Presence,
     and how frail they are. items: pob.describe()'s."""
-    if "minion_ehp" not in base:
+    if not base.get("minion_life"):
         return
     if base["cull_dps"] > 0 and base["dps"]:
         out.add("minion-cull", "info", name, f"PoB's own Full DPS is {base['cull_dps'] / base['dps']:.0%} higher: it gives the character's Culling Strike to the minions' hits, "

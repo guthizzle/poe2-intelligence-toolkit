@@ -488,9 +488,10 @@ local function minion_numbers(m, o)
 	for _, row in ipairs(type(o.SkillDPS) == "table" and o.SkillDPS or {}) do
 		if row.name == "Full Culling DPS" then m.cull_dps = num(row.dps) end
 	end
+	local own = by or {}   -- all 0 without a minion, so that every build has the same numbers
+	m.minion_life, m.minion_ehp, m.minion_cull = num(own.Life), num(own.TotalEHP), num(own.CullPercent)
+	for _, kind in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do m["minion_" .. kind:lower() .. "_res"] = num(own[kind .. "Resist"]) end
 	if by then
-		m.minion_life, m.minion_ehp, m.minion_cull = num(by.Life), num(by.TotalEHP), num(by.CullPercent)
-		for _, kind in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do m["minion_" .. kind:lower() .. "_res"] = num(by[kind .. "Resist"]) end
 		if m.minion_cull > 0 then m.cull_dps = 0 end
 		m.dps = m.dps - m.cull_dps   -- left out here, so that no search buys the character's culling for its minions
 	end

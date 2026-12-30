@@ -338,7 +338,7 @@ class Search:
             raise PobError(f"no skill {name!r} with supports deals damage outside Full DPS here" + (f"; there is {', '.join(found)}" if found else ""))
         self.skills = {name: worth for name in found if (worth := (skills or {}).get(name, 0 if self.aims.own_goal else OTHER_SKILL))}   # a goal says itself which skills count
         self.base = workers.watch(list(self.skills), self.aims)
-        self.aims.check(self.base)
+        self.aims.check(self.base, workers.pobs[0].view().get("custom") if self.aims.own_goal else ())
         self.also = dict(also or {})
         if unknown := set(also or {}) - set(ALSO):
             raise PobError(f"can't weigh {sorted(unknown)}; it can weigh {', '.join(ALSO)}")

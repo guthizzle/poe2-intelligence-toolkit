@@ -249,7 +249,8 @@ class Corrected(unittest.TestCase):
 
     def test_a_cost_in_percent_of_life_is_paid(self):
         """Exsanguinate costs 5% of maximum life, which PoB shows as a percentage and never charges."""
-        base = self.with_groups(("Exsanguinate",))
+        # PoB finds this one by its id, not by its name alone
+        base = self.with_groups(('Exsanguinate" gemId="Metadata/Items/Gems/SkillGemExsanguinate" skillId="ExsanguinatePlayer" variantId="Exsanguinate',))
         row = next(c for c in self.pob.costs() if c["name"] == "Exsanguinate")
         paid = next(p["cost"] for p in row["prices"] if p["resource"] == "Life")
         self.assertAlmostEqual(paid / base["life"], 0.05, delta=0.012)
@@ -259,8 +260,9 @@ class Corrected(unittest.TestCase):
         """0 would make every goal that weighs area nothing: small minion passives all read as worth 0."""
         with contextlib.redirect_stderr(io.StringIO()):
             self.with_groups(("Skeletal Storm Mage",))
-            self.assertGreater(self.pob.show("Skeletal Storm Mage")["base"]["area"], 0)
-            self.assertIn("minion_ehp", self.pob.show("Skeletal Storm Mage")["base"])
+            seen = self.pob.show("Skeletal Storm Mage Minion")["base"]
+        self.assertGreater(seen["area"], 0)
+        self.assertIn("minion_ehp", seen)
 
     def test_umbral_souls_give_what_they_give_since_1_0(self):
         well = "Skeletal Minions you would create instead grant you Umbral Souls for each Minion you would have created\n+500 to maximum Energy Shield"
