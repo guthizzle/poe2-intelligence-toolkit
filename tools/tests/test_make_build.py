@@ -243,11 +243,16 @@ class Making(unittest.TestCase):
         for x in (again, mb.full(mb.shorten(copy.deepcopy(again)))):
             self.assertEqual([y.get("active_weapon_set", 1) for y in x["loadouts"]], [1, 2, 1])
 
+    def test_a_gem_without_a_level_is_said(self):
+        plan = lambda gem, **more: {"class": "Sorceress", "ascendancy": None, "loadouts": [{"name": "First (lvl 90)", "skills": [{"gems": [gem], **more}]}]}
+        said = [any("stands at level 1" in w for w in mb.make(p, self.dir / f"level{n}.xml")[1]) for n, p in enumerate((plan("Spark"), plan("Spark", level=20), plan({"name": "Spark", "level": 20})))]
+        self.assertEqual(said, [True, False, False])
+
     def test_an_empty_skill_group_is_left_out_and_said(self):
         for more in ({}, {"like": "First (lvl 90)"}):
             loadouts = [{"name": "First (lvl 90)", "skills": [{"gems": ["Spark"]}]}, {"name": "Second (lvl 90)", "skills": [{"gems": ["Spark"]}, {"gems": []}], **more}]
             _, warnings = mb.make({"class": "Sorceress", "ascendancy": None, "loadouts": loadouts}, self.dir / f"empty{len(more)}.xml")
-            self.assertEqual(warnings, ["Second (lvl 90): a skill group without gems is left out"])
+            self.assertEqual([w for w in warnings if "no \"level\"" not in w], ["Second (lvl 90): a skill group without gems is left out"])
 
     def test_too_many_ascendancy_points_are_said_with_what_each_costs(self):
         names = ["Strike Twice", "Constant Gale", "Tempest Caller", "Multiplying Squalls"]

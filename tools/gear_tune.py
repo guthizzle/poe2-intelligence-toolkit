@@ -556,7 +556,7 @@ class Tune:
 
 @lru_cache(None)
 def support_names(lineage: bool, payoff: bool = True) -> dict[str, str]:
-    sure = set(obtainable.allowed("supports", conditional=payoff))
+    sure = {n for n in obtainable.allowed("supports", conditional=payoff) if payoff or not obtainable.fed_by(n)}
     return {n: f for n, f in mana_fix.support_gems(5, lineage, False).items() if n in sure}
 
 

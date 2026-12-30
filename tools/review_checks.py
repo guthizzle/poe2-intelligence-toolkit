@@ -11,6 +11,7 @@
   set-defence     defensive passives in one weapon set only: the other set's skills are used without them (the owner, 2026-12-30). Effective life with each set in hand
   stages          a skill with stages that PoB counts at fewer than its most, with nothing in the file to say how many
   slow-support    a support that makes the main skill usable less than half as often, such as Hourglass's cooldown
+  fed-support     a support that takes Combo, Glory, Rage or Flask charges for every use, which PoB counts as always there
   idle-support    supports of a skill that counts for damage which change no number but what it costs or needs
   anoint          an amulet without one, or another notable that clearly gives more
   detour          its price in points, which a reason for keeping it has to state
@@ -26,6 +27,7 @@ from pathlib import Path
 
 import builds
 import ingame_build
+import obtainable
 import owned_better
 import respec_order
 import small_passives
@@ -194,6 +196,9 @@ def idle_supports(pob: Pob, name: str, groups: list[dict], base: dict, out) -> N
                 idle[head, x["name"]] = not any(isinstance(v, (int, float)) and not UPKEEP.match(k) and abs(v - (m.get(k) or 0)) > 1e-6 * max(1.0, abs(v)) for k, v in base.items())
     for (head, support), speed in sorted(slow.items()):
         out.add("slow-support", "warn", name, f"{support} lets {head} be used {base['speed']:.2f} times a second instead of {speed:.2f}: fine for one big hit on a boss, not for a skill that also clears", "PoB result without it", support)
+    for head, support in sorted(idle):
+        if takes := obtainable.fed_by(support):
+            out.add("fed-support", "warn", name, f"{support} in {head} takes {takes}, and PoB counts it as always there: say what supplies that, and how often, or take another", "gem text (tools/obtainable.py)", support)
     for (head, support), dead in sorted(idle.items()):
         if dead:
             out.add("idle-support", "warn", name, f"{support} in {head} changes no number PoB counts, only what the skill costs. If its worth is one PoB can't see, say which; else its place is free", "PoB result without it", support)

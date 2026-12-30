@@ -554,21 +554,15 @@ class Crew:
         self.pool.shutdown()
 
 
-@lru_cache(None)
-def eats_flask(support: str) -> bool:
-    """It uses up flask charges with every use (Ambrosia, Concoct). PoB counts it as always fed; only a slow skill can feed it."""
-    return bool(re.search(r"consumes? .{0,40}flask charges", gem_text(obtainable.gem_index()[support.lower()]), re.I))
-
-
 def find_supports(crew: Crew, d: Draft, skill: str, lineage: bool, own: int = 1, stay: list[str] = (), banned=lambda name: False) -> list[str]:
     """Fills the skill's support slots one after another, each with the best of all supports beside those already in.
     stay: supports the opened draft has already, which nothing replaces.
 
     Then d.waiting gets those that would do more, but only while something holds that PoB takes for granted (armour broken,
-    a bleed to consume, flask charges): they are where a skill's interactions are, and need someone to say how the build supplies it.
+    a bleed to consume, flask charges, Combo, Glory, Rage): they are where a skill's interactions are, and need someone to say how the build supplies it.
     """
     every, picks = mana_fix.support_gems(3, lineage, False), []
-    sure = {n for n in obtainable.allowed("supports", conditional=False) if not eats_flask(n)}
+    sure = {n for n in obtainable.allowed("supports", conditional=False) if not obtainable.fed_by(n)}
     taken = {every.get(n, n) for n in stay}
     allowed = {n: f for n, f in every.items() if n in sure and f not in taken and not banned(n)}
     base = crew.all(lambda p: d.open(p))[0]

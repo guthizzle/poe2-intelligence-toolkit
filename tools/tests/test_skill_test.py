@@ -29,7 +29,8 @@ class Hands(unittest.TestCase):
         return [(c["slot"], bool(c["raw"])) for c in st.put_on(self.pob, name, slot, kind, {"Weapon 1": "", "Weapon 2": "", **hands})]
 
     def test_supports_that_eat_flask_charges_are_never_taken_for_granted(self):
-        self.assertEqual([n for n in ("Ambrosia II", "Concoct I", "Heft", "Elemental Penetration") if st.eats_flask(n)], ["Ambrosia II", "Concoct I"])
+        self.assertEqual([n for n in ("Ambrosia II", "Concoct I", "Heft", "Elemental Penetration") if st.obtainable.fed_by(n)], ["Ambrosia II", "Concoct I"])
+        self.assertEqual([st.obtainable.fed_by(n) for n in ("Garukhan's Resolve", "Zerphi's Infamy", "Rageforged II")], ["12 Combo before each use", "50 Glory before each use", "Rage with every use"])
 
     def test_a_skill_inside_a_totem_keeps_its_totem(self):
         self.assertEqual([st.held(g) for g in (["Sunder"], ["Sunder", "Heft"], [{"name": "Sunder"}, "Ancestral Warrior Totem", "Heft"])], [1, 1, 2])

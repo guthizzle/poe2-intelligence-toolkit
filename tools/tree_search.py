@@ -394,7 +394,7 @@ class Search:
         lacking = self._grips(room)
         self.keep |= lacking
         self.keep -= banned
-        self.keep |= must
+        self.keep |= must | self._opened(self.first & room - banned)
         lacking |= must - self.first
         if self.other:
             whole = {i for i in self.graph if tp.kind(self.nodes[i]) in ("keystone", "jewel socket")}   # only the shared tree can have these
@@ -626,6 +626,12 @@ class Search:
 
     def _damages(self) -> list[tuple[str, float]]:
         return [(f"damage of {name}", worth) for name, worth in self.skills.items() if self.base[f"damage of {name}"] > 0]
+
+    def _opened(self, tree: set[int]) -> set[int]:
+        """Passives of the tree that opened with others in it (Path of the Renegade, with its three notables), and those others. PoB drops the one
+        when any of the others goes, so they stay together."""
+        needs = {i: set(tp._vals(self.nodes[i]["unlockConstraint"].get("nodes"))) for i in tree if self.nodes[i].get("unlockConstraint")}
+        return set().union(*({i} | need for i, need in needs.items() if need <= tree))
 
     def beside(self, m: dict) -> float:
         """The score of the numbers in ALSO that were asked for."""
