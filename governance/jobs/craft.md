@@ -16,7 +16,9 @@ crafts and no note is a source (decision 0047).
    For +4 on a weapon or staff want the line itself (`--want "+4 to Level of all Melee Skills"`). On an amulet +4 is `--want "+3 to Level of all Spell Skills"
    --want "+20% to Maximum Quality"`: the catalysts lift it, and the price counts them. Your own start: `--start "<line>;
    <line> (locked)" --start-cost <div>`.
-   **To keep it** (own gear)? Add `--own`: what it costs until one is finished, failures sold and begun again (about 4 minutes), and the `next` command for the real item.
+   **To keep it** (own gear)? Add `--own`: what it costs until one is finished, failures sold and begun again (about 4 minutes), and the `next` command for the real item. **Name all six lines:** `find --own` refuses a wish with fewer, or without a line
+   that only a bone gives, because the search stops once the item has what was named (owner, 2026-12-30: no crafts that stop half way, and desecrate). `craft.py lines "<base>"` shows every line a base can get
+   and where from. Lines that are equally good go in `--any` with `--least`. `--short "<why>"` where less is really better, and say that with the craft.
    **A total?** `find "<base>" --total "400 Energy Shield"` (resistance, damage per second... too), at 20% quality with iron runes.
    **A jewel, or a base without 12 listings?** `find "Emerald" --want ... --sells 8`, Liquid Emotions included. Say where
    that price comes from.

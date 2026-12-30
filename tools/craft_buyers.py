@@ -128,6 +128,9 @@ def faults(r: dict, slot: str) -> list[str]:
         _, has, lacks = wearer(slot, own)
         if own and len(lacks) > len(has):
             out.append("no top player read wears even half of its lines on one item: " + ", ".join(sorted(kinds(own))))
+    top = max(sold, key=lambda p: p["met"] * p["sells"], default=None)
+    if top and r["proof"] != "sales" and 0 < len(of[top["n"]]) < (4 if slot.startswith("jewel") else 6):
+        out.append(f"it stops half way: what it sells has {len(of[top['n']])} lines and room for more, and no own sale says that buyers pay for that")
     if all_sold:
         for text in goods(1):
             kept = sum(p["met"] for p in sold if kinds([text]) <= kinds(goods(p["n"])))

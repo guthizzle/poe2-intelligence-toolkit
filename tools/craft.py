@@ -149,6 +149,8 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
             ("how fast it sells", *market.pace(f.sales_made, f.base)[1:], "own_sale", day)]
     if f.aim and f.aim.own:
         rows = [x for x in rows if x[0] not in ("dearer than anything listed", "how fast it sells")]
+    if f.aim and f.aim.left_out:
+        rows.append(("what was left out on purpose", "assumed", f.aim.left_out, None, None))
     if f.aim and f.aim.own:
         rows.append(("what finishing one is worth", "worked out", f"{f.aim.sells:.3g} divines, the cost of this plan itself: dearer steps than that are beaten by starting over. A failure is counted at " + ("nothing" if f.stated else "what it sells for, or never sold it costs what is said above") + f". For a real item: python tools/craft.py next <item> {f.aim.args()}", None, None))
         rows.append(("buying one instead", "market", f"{len(f.rivals)} saved listings already are what is wanted" + (f", from {f.rivals[0]:.3g} divines" if f.rivals else ""), "listing_seen", day))
@@ -160,11 +162,18 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
         who, has, lacks = craft_buyers.wearer(f.slot, own)
         rows.append(("who wears one like it", "worn" if who else "assumed", (f"{who}: has {', '.join(sorted(has)) or 'none of its lines'}" + (f"; not {', '.join(sorted(lacks))}" if lacks else "")) if who else "no top player read wears a rare in this slot", "worn_item", None))
     if any(p["do"] and p["do"]["use"] == "Reveal" for p in r["plan"]):
-        rows.append(("bone reveals", "counted", "one of three choices is always a bone's own line; the rest counted from recorded reveals, still few", "bone_reveal", None))
+        rows.append(("bone reveals", "counted", "one of three choices is always a bone's own line; the rest counted from recorded reveals, still few" + opened_by(f, r), "bone_reveal", None))
     done = max((p for p in r["plan"] if p["role"] == "sell" and p["item"]["ready"]), key=lambda p: p["met"] * p["sells"], default=None)
     if done and (last := last_step(f, {"rarity": done["item"]["rarity"], "runes": done["item"]["runes"], "sockets": 0, "lines": [{"text": t, "side": s, "made": m, "locked": k} for t, s, m, k, _ in done["item"]["lines"]]}, done["sells"])):
         rows.append(("a last step", "assumed", last, "listing_seen", day))
     return [dict(zip(("what", "basis", "says", "ref", "seen"), x)) for x in rows]
+
+
+def opened_by(f: route_finder.Finder, r: dict) -> str:
+    """What the chance rests on for a line that only comes with a rune in the socket."""
+    ends = {market.shape(x[0]) for p in r["plan"] if p["role"] == "sell" for x in p["item"]["lines"] if x[4] != "x"}
+    ids = {m["id"] for m in f.lines if m["src"] not in ("roll", "abyss", "essence") and market.shape(m["text"]) in ends}
+    return "".join(f". The rune's line has no published odds: {why}" for why in dict.fromkeys(w for i, w in craft_rules.tables().execute("select modifier_id, why from craft_opener_weight") if i in ids))
 
 
 def save(rows: list[dict]) -> None:
@@ -330,14 +339,65 @@ def aim_of(a) -> route_finder.Aim | None:
     return route_finder.Aim(a.want, a.any, a.least if a.least is not None else len(a.any), a.sells, totals, getattr(a, "own", False)) if a.want or a.any or totals else None
 
 
+FULL = 6   # lines on a rare; a jewel holds four
+
+
+SOURCES = {"roll": "", "abyss": "only a bone", "essence": "essence or alloy", "blood": "only a blood material", "decay": "only by reforging"}
+
+
+def base_lines(base: str, ilvl: int) -> list[dict]:
+    """Every line this base can get at this item level, by any way."""
+    sims = paths.private("crafting", "sim")
+    pool = next((b["pool"] for b in json.loads((sims / "index.json").read_text(encoding="utf-8"))["bases"] if b["name"].lower() == base.lower()), None)
+    return [m for m in json.loads((sims / f"{pool}.json").read_text(encoding="utf-8"))["mods"] if (m["level"] or 0) <= ilvl] if pool else []
+
+
+def bone_lines(base: str, ilvl: int) -> list[dict]:
+    return [m for m in base_lines(base, ilvl) if m["src"] == "abyss"]
+
+
+def cmd_lines(a) -> int:
+    """The best roll of every line a base can get, by side and by where it comes from."""
+    best: dict[tuple, dict] = {}
+    for m in base_lines(a.base, a.ilvl):
+        k = m["side"], m["src"], market.shape(m["text"])
+        best[k] = max(best.get(k, m), m, key=lambda x: x["level"] or 0)
+    if not best:
+        raise SystemExit(f"no base called {a.base!r}")
+    for side in ("prefix", "suffix"):
+        print(f"{side}es at item level {a.ilvl}, best roll of each:")
+        for src in dict.fromkeys(k[1] for k in best):
+            if got := [m["text"].replace("\n", " / ") for (s, x, _), m in best.items() if s == side and x == src]:
+                print(f"  {SOURCES.get(src, f'only with a {src} rune in the socket') or 'ordinary'}: " + "; ".join(got))
+    return 0
+
+
+def half_done(a, aim: route_finder.Aim) -> list[str]:
+    """What a finished item to keep still leaves out: lines nobody named, and the line only a bone gives. The search stops at what was named, so what isn't named is never made
+    (the owner, 2026-12-30: crafts that stop half way, and none of them desecrates)."""
+    full, named, bones = 4 if "jewel" in a.base.lower() or a.base in ("Ruby", "Emerald", "Sapphire", "Diamond") else FULL, len(aim.must) + aim.least, bone_lines(a.base, a.ilvl)
+    out = [] if named >= full or aim.totals else [f"it names {named} of {full} lines"]
+    if bones and not {market.shape(re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", m["text"])) for m in bones} & {market.shape(x) for x in aim.must + aim.of}:
+        out.append("it names no line that only a bone gives")
+    return out
+
+
 def cmd_find(a) -> int:
     aim = aim_of(a)
     if a.own and not aim:
         raise SystemExit("--own needs the finished item: --want, --any or --total")
     if a.own and a.sells:
         raise SystemExit("--own works out itself what a finished one is worth: leave --sells out")
+    short = half_done(a, aim) if a.own else []
+    if short and not a.short:
+        by = {s: list(dict.fromkeys(m["text"].replace("\n", " / ") for m in bone_lines(a.base, a.ilvl) if m["side"] == s)) for s in ("prefix", "suffix")}
+        raise SystemExit(f"HALF A CRAFT: {' and '.join(short)}. The search stops once the item has what you name, so name all of it: --want for what it must have, and --any (often) with --least for the rest, "
+                         f"3 prefixes and 3 suffixes in all.\nOnly a bone gives these:\n" + "\n".join(f"  {s}: {'; '.join(x) or 'none'}" for s, x in by.items())
+                         + f"\nAll lines: python tools/craft.py lines \"{a.base}\"\nIf less is really better here (one of these helps nothing, or costs more than it is worth): --short \"<why>\"")
     if a.start and a.start_cost is None:
         raise SystemExit("--start needs --start-cost: what it asks, in divines")
+    if aim:
+        aim.left_out = f"{'; '.join(short)}: {a.short}" if short else ""
     f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True), own=(a.start, a.start_cost) if a.start else None)
     found.sort(key=lambda r: bool(craft_buyers.faults(row_of(f, r, a.bank, a.account, datetime.now(timezone.utc)), f.slot))) if not a.own else None   # sound ones first
     pays = found[:SAVED] if a.own else [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
@@ -354,6 +414,8 @@ def cmd_find(a) -> int:
             print(f"No try finished it from {len(found)} kinds of start: ask for less, or name a start of your own (--start). Saved, so that nobody looks again soon")
             return 0
         print("\n".join(map(headline, rows)))
+        if short:
+            print(f"NOT A FULL CRAFT, say so with it: {aim.left_out}")
         print(f"Buying one: {len(f.rivals)} saved listings already are it" + (f", from {money(f.rivals[0])} div" if f.rivals else ""))
         print(f"With the real item: python tools/craft.py next <item> {aim.args()}")
         return 0
@@ -386,7 +448,7 @@ def records_time(text: str) -> datetime:
 
 def bought_words(r: dict) -> list[str]:
     """What to buy: the lines that count, and how many others of each side it holds."""
-    return [f"Buy: {r['start_rarity']} {r['base']}, item level {r['item_level']}+" + (f", with {'; '.join(x['text'].replace(chr(10), ' / ') + (' (locked)' if x['locked'] else '') for x in r['places'][0]['lines'] if x['good']) or 'nothing that counts'}" if r["start"] else "") + (f"; and {rest}, whatever they are" if (rest := rest_of(r)) else "") + (f", none of its lines {' or '.join(no)}" if (no := free_of(r)) else "") + f". {r['start_listed']} like it were listed, last seen {r['start_seen'] or 'never'}."]
+    return [f"Buy: {r['start_rarity']} {r['base']}, item level {r['item_level']}+" + (f", with {'; '.join(x['text'].replace(chr(10), ' / ') + (' (locked)' if x['locked'] else '') for x in r['places'][0]['lines'] if x['good']) or 'nothing that counts'}" if r["start"] else "") + (f"; and {rest}, whatever they are" if (rest := rest_of(r)) else "") + (f", none of its lines {' or '.join(no)}" if (no := free_of(r)) else "") + f". {r['start_listed']} like it were listed, last seen {r['start_seen'] or 'never'}." + (" Without a rune socket it needs an Artificer's Orb first, under 0.01 div." if {p["use"] for p in r["places"]} & {n for n, in craft_rules.tables().execute("select rune from craft_opener")} else "")]
 
 
 def cmd_show(a) -> int:
@@ -425,10 +487,10 @@ def last_step(f: route_finder.Finder, start: dict, now: float) -> str:
             + (f". Its +levels go up {s['up']:.0%} and down {s['down']:.0%} of the time" if s["up"] else "") + ". Nothing can be crafted on it afterwards")
 
 
-def like_it(got: list[tuple[str, float]]) -> str:
+def like_it(got: list[tuple[str, float, list[str]]]) -> str:
     """The owner's own sales of finished items like this, in words."""
-    where, div = ", ".join(f"{n} {b}" for b, n in Counter(b for b, _ in got).most_common()), [d for _, d in got]
-    return f"{len(got)}, on any base of the slot ({where}): {min(div):.3g} to {max(div):.3g} divines, {statistics.median(div):.3g} in the middle"
+    where, div = ", ".join(f"{n} {b}" for b, n in Counter(b for b, _, _ in got).most_common()), [d for _, d, _ in got]
+    return f"{len(got)}, on any base of the slot ({where}): {min(div):.3g} to {max(div):.3g} divines, {statistics.median(div):.3g} in the middle. Each: " + "; ".join(f"{d:.3g} with {', '.join(has)}" for _, d, has in sorted(got, key=lambda x: x[1]))
 
 
 def cmd_next(a) -> int:
@@ -450,7 +512,7 @@ def cmd_next(a) -> int:
     now = f.sell.get(f.keys[0], 0.0)
     print(f"As it is: {route_finder.words(f.engine.look([start])[0])}\nSelling it now: about {money(now)} div")
     if aim and not a.own and (got := f.sold_like_it()):
-        print(f"Own sales of what you named: {like_it(got)}." + ("" if a.sells else f" If a finished one will sell like those, say so: --sells {statistics.median(d for _, d in got):.3g}"))
+        print(f"Own sales of what you named: {like_it(got)}." + ("" if a.sells else f" If a finished one will sell like those, say so: --sells {statistics.median(d for _, d, _ in got):.3g}"))
     if not do or f.plans[0][2] <= now + 0.02:
         print("START OVER with a new one and sell this: finishing it costs more than a new one does." if a.own else "SELL IT: nothing you can do to it is worth more on average.")
     else:
@@ -686,6 +748,10 @@ def main() -> int:
     f.add_argument("--start-cost", type=float)
     f.add_argument("--account", default="main")
     f.add_argument("--dry", action="store_true", help="don't save")
+    f.add_argument("--short", metavar="WHY", help="with --own: why the finished item needs fewer than all its lines, or none that only a bone gives")
+    u = sub.add_parser("lines", help="every line a base can get, and which only a bone gives")
+    u.add_argument("base")
+    u.add_argument("--ilvl", type=int, default=82)
     k = sub.add_parser("fracture", help="can a copied item get a locked line, with what odds, and is it worth it")
     k.add_argument("item", help="a file with the item as copied in game, or - for stdin")
     k.add_argument("--places", type=int, default=900)
@@ -750,7 +816,7 @@ def main() -> int:
     h.add_argument("--dry", action="store_true", help="don't save")
     sub.add_parser("record")
     a = p.parse_args()
-    return {"find": cmd_find, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
+    return {"find": cmd_find, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
 
 
 if __name__ == "__main__":

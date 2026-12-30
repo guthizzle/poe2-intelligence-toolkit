@@ -311,7 +311,8 @@ class Buyers(unittest.TestCase):
         self.assertEqual(f.value(pool, [item | {"lines": [line(self.MANA), line(self.FIRE), line(self.CAST)]}, item | {"lines": [line(self.FIRE)]}]), [9.0, 6.0])
 
     def test_what_stops_a_craft_from_being_offered(self):
-        place = lambda n, use, *lines: ({"n": n, "use": use, "role": "go on" if use else "sell", "met": 1.0, "sells": 30.0}, [{"n": n, "text": t, "good": t} for t in lines])  # noqa: E731
+        place = lambda n, use, *lines: ({"n": n, "use": use, "role": "go on" if use else "sell", "met": 1.0, "sells": 30.0}, [{"n": n, "text": t, "good": t} for t in lines] + [{"n": n, "text": "junk", "good": ""}] * (full - len(lines)))  # noqa: E731
+        full = 6
         def faults(first, last, **more):
             places = [place(1, "Chaos Orb", *first), place(2, None, *last)]
             return craft_buyers.faults({"proof": "market", "loses": 0.2, "typical": 5.0, "profit": 20.0, "promised": 20.0, "brings": 30.0, "uses": 5.0, "places": [p for p, _ in places], "lines": [x for _, own in places for x in own]} | more, "rings")
@@ -321,6 +322,15 @@ class Buyers(unittest.TestCase):
         self.assertIn("usually loses money", faults([self.MANA], [self.MANA, self.CAST], loses=0.6)[0])
         self.assertIn("hardly ever loses", faults([self.MANA], [self.MANA, self.CAST], uses=1.0, loses=0.0)[0])
         self.assertIn("better than anything on sale", faults([self.MANA], [self.MANA, self.CAST], proof="guess")[0])
+        full = 4
+        self.assertIn("stops half way", faults([self.MANA], [self.MANA, self.CAST])[0])
+        self.assertEqual(faults([self.MANA], [self.MANA, self.CAST], proof="sales"), [])
+
+    def test_an_item_to_keep_is_named_whole(self):
+        """The search stops at what was named, so a short wish gave crafts that stop half way (2026-12-30)."""
+        asks = lambda *must, least=0: craft.half_done(types.SimpleNamespace(base="Ruby Ring", ilvl=80), route_finder.Aim(list(must), ["+31% to Fire Resistance"] * 6, least))  # noqa: E731
+        self.assertEqual(len(asks("+80 to maximum Life", least=2)), 2)
+        self.assertEqual(asks("+80 to maximum Life", "+13% to Cold and Chaos Resistances", least=4), [])
 
     def test_a_forgemark_on_a_worthless_line_names_no_line(self):
         lines = [["+202 to Evasion Rating", "prefix", "roll", False, "x"], [self.MANA, "prefix", "roll", False, "P0"]]

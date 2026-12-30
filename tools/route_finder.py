@@ -181,7 +181,7 @@ class Aim:
     on average, worked out as the plan gets better: the price at which a try neither makes nor loses anything (what a try costs, divided by its chance to finish)."""
 
     def __init__(self, must: list[str], of: list[str] = (), least: int = 0, sells: float | None = None, totals: list[tuple[str, float]] = (), own: bool = False):
-        self.own = own
+        self.own, self.left_out = own, ""   # left_out: why it leaves lines out, in words
         self.must, self.of, self.least, self.sells, self.totals = list(must), list(of), least, sells, list(totals)
 
     def has(self, shown: dict) -> dict[str, int]:
@@ -309,13 +309,13 @@ class Finder:
             self.aim.sells = asks[1]
         return asks
 
-    def sold_like_it(self) -> list[tuple[str, float]]:
-        """(base, divines) of the owner's sales in this slot that had every line of the aim, on any base. A total is left out of it, as it needs the item's own base."""
+    def sold_like_it(self) -> list[tuple[str, float, list[str]]]:
+        """(base, divines, its lines that count) of the owner's sales in this slot that had every line of the aim, on any base. A total is left out of it, as it needs the item's own base."""
         if self.aim.totals or not self.sales_made:
             return []
         side = {market.shape(m["text"]): m["side"] for m in self.lines}   # a sale doesn't say which lines are prefixes: without this none of its prefixes counted
         shown = self.engine.look([{"rarity": "rare", "lines": [x | {"side": side.get(market.shape(x["text"]), x["side"])} for x in market.lines(r, self.pairs)]} for r in self.sales_made])
-        return [(r["base"], r["div"]) for r, s in zip(self.sales_made, shown) if self.aim.met(s)]
+        return [(r["base"], r["div"], [x[0].replace("\n", " / ") for x in s["lines"] if x[4] != "x"]) for r, s in zip(self.sales_made, shown) if self.aim.met(s)]
 
     def prize(self) -> dict | None:
         """What an item that is the aim brings, before any is priced: the middle of those priced so far, or else the second cheapest saved one."""
@@ -392,7 +392,7 @@ class Finder:
         of the slot, where that asks less. What was paid says more than what a model makes of the asks."""
         if not hasattr(self, "_middle"):
             got = self.sold_like_it()
-            self._middle = min([statistics.median(p for _, p in got), *self.alike[1:2]]) if len(got) >= 5 else None
+            self._middle = min([statistics.median(p for _, p, _ in got), *self.alike[1:2]]) if len(got) >= 5 else None
         return self._middle
 
     def resold(self, start: dict, price: float) -> float:
