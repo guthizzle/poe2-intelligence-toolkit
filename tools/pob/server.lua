@@ -456,7 +456,7 @@ local function metrics(o, override)
 	if dps <= 0 then dps = num(o.CombinedDPS) end
 	return {
 		dps = dps, hit_dps = num(o.TotalDPS), dot_dps = num(o.TotalDotDPS),
-		ehp = num(o.TotalEHP), life = num(o.Life), es = num(o.EnergyShield),
+		ehp = num(o.TotalEHP), charm_slots = num(o.CharmLimit), life = num(o.Life), es = num(o.EnergyShield),
 		phys_max_hit = num(o.PhysicalMaximumHitTaken), fire_max_hit = num(o.FireMaximumHitTaken),
 		cold_max_hit = num(o.ColdMaximumHitTaken), lightning_max_hit = num(o.LightningMaximumHitTaken), chaos_max_hit = num(o.ChaosMaximumHitTaken),
 		armour = num(o.Armour), evasion = num(o.Evasion),
@@ -868,7 +868,7 @@ local function view()
 		-- a jewel only counts while its socket is allocated
 		if item and item.base and (not slot.nodeId or spec.allocNodes[slot.nodeId]) then
 			items[#items + 1] = { slot = name, node = slot.nodeId, title = item.title, base = item.baseName,
-				name = item.name, runes = item.runes, rarity = item.rarity, type = item.base.type, lines = item_lines(item, slot),
+				name = item.name, runes = item.runes, rarity = item.rarity, type = item.base.type, lines = item_lines(item, slot), sockets = item.itemSocketCount or 0, can_socket = (item.base.socketLimit or 0) > 0,
 				active = slot.active or false }
 		end
 	end

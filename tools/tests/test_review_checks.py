@@ -31,6 +31,32 @@ class Order(unittest.TestCase):
     OLD = {1: (0, "dex"), 2: (0, ""), 3: (0, "")}
     NEW = {4: (0, "dex"), 5: (0, ""), 6: (0, "")}
 
+    def test_what_a_blind_build_was_faulted_for(self):
+        """Three reviewers of one Deadeye: no charm, no rune in the body armour, damage at 7 m only, full Tailwind, no life coming back, under the asked minimums."""
+        found = []
+        out = mock.Mock(add=lambda check, level, name, what, *rest: found.append((check, what)))
+        items = [{"slot": "Body Armour", "sockets": 0, "can_socket": True, "runes": []}, {"slot": "Boots", "sockets": 1, "can_socket": True, "runes": ["Iron Rune"]}, {"slot": "Charm 1"}, {"slot": "Belt", "can_socket": False}]
+        base = {"charm_slots": 3, "life_regen": 0, "life_leech": 0, "life": 1754, "dps": 100.0, "ehp": 16000, "rarity": 104}
+        rc.left_empty("x", {"items": items}, base, out)
+        self.assertEqual([w.split(":")[0] for _, w in found], ["2 charm slots of the belt empty", "no rune where one fits"])
+        self.assertNotIn("Boots", found[1][1])
+        found.clear()
+        rc.no_recovery("x", base, out)
+        rc.no_recovery("x", {**base, "life_leech": 5}, out)
+        self.assertEqual([c for c, _ in found], ["no-recovery"])
+        found.clear()
+        pob = mock.Mock(settings=lambda: [{"var": "enemyDistance", "value": "70"}, {"var": "multiplierTailwind", "value": "10"}],
+                        with_settings=lambda s: {"dps": 46.0 if s.get("enemyDistance") == rc.NEAR else 98.0, "ehp": 12000 if "multiplierTailwind" in s else 16000})
+        rc.rests_on(pob, "x", base, out)
+        self.assertEqual(len(found), 2)
+        self.assertIn("-54% at 3.5 m", found[0][1])
+        self.assertNotIn("9 m", found[0][1])
+        found.clear()
+        with mock.patch.object(rc.builds, "least", lambda what, gear="": {"effective life": 40000, "item rarity": 100}.get(what)):
+            rc.under_bar("x", base, out)
+        self.assertIn("effective life 16,000 of 40,000", found[0][1])
+        self.assertNotIn("rarity", found[0][1])
+
     def test_everything_goes_at_once_when_nothing_worn_needs_it(self):
         self.assertEqual(steps(self.OLD, self.NEW, 3, dex=5), [("refund", 3), ("refund", 2), ("refund", 1), ("take", 4), ("take", 5), ("take", 6)])
 

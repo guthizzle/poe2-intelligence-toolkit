@@ -4,6 +4,10 @@
   full-dps-sets   Full DPS adds up skills that are tied to different weapon sets, so they are never used at once
   owned-better    gear the player owns that clearly beats what is worn (owned_better.py)
   respec-order    a campaign stage that gives passives back in no order that keeps the worn gear's attributes (respec_order.py)
+  empty-slot      charm slots with no charm, and rune sockets with no rune
+  no-recovery     no life comes back but by a pressed flask
+  rests-on        damage that holds only at one distance, or while stacks are full that a hit takes away
+  owner-bar       what the owner asked of a finished build and it misses, by the build's own numbers (tools/builds.py bar)
   detour          its price in points, which a reason for keeping it has to state
 
 Each function adds to the findings it is given, and works from PoB's view of a loadout or from the tools above.
@@ -12,6 +16,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import builds
 import owned_better
 import respec_order
 import small_passives
@@ -69,3 +74,51 @@ def detour_price(on: small_passives.OnBuild, spared: int) -> tuple[str, str]:
     bar, cluster = small_passives.best_cluster(on.scores, on.tree, on.offers())
     said = f"costs {spared} point{'s' * (spared != 1)}"
     return f"keeping it {said}" + (f", worth about {spared * bar:.1f}% damage at the {bar:.1f} a point the best cluster in reach gives ({on.big(cluster)})" if cluster and bar > 0 else ""), said
+
+
+NEAR, FAR = 35, 90      # PoB's distances to the enemy that are tried beside the build's own: 3.5 m, a boss that comes to you, and 9 m
+SHARE = 0.10            # of the damage: less than this isn't worth a line
+STACKS = {"multiplierTailwind": "Tailwind, all of which one hit removes"}   # settings a build loses at once, against the way it loses them
+
+
+def left_empty(name: str, view: dict, base: dict, out) -> None:
+    worn = {i["slot"] for i in view["items"]}
+    if (free := int(base.get("charm_slots") or 0) - sum(s.startswith("Charm") for s in worn)) > 0:
+        out.add("empty-slot", "warn", name, f"{free} charm slot{'s' * (free > 1)} of the belt empty: a charm answers a Freeze, Bleeding or another ailment without a button", "PoB result", "charms")
+    bare = {i["slot"]: i.get("sockets") for i in view["items"] if not i["slot"].startswith("Jewel") and i.get("can_socket")
+            and (not i.get("sockets") or sum(r not in (None, "", "None") for r in i.get("runes") or []) < i["sockets"])}
+    if bare:
+        out.add("empty-slot", "warn", name, "no rune where one fits: " + ", ".join(f"{slot} ({'an empty socket' if n else 'no socket made yet'})" for slot, n in sorted(bare.items())), "PoB result", "runes")
+
+
+def no_recovery(name: str, base: dict, out) -> None:
+    if base["life_regen"] <= 0 and base["life_leech"] <= 0 and base["life"] > 1:
+        out.add("no-recovery", "warn", name, "life comes back only from a pressed flask: regeneration and leech are both 0", "PoB result")
+
+
+def rests_on(pob: Pob, name: str, base: dict, out) -> None:
+    """Damage at other distances, and without the stacks that one hit takes."""
+    if base["dps"] <= 0:
+        return
+    say = lambda m: f"{m['dps'] / base['dps'] - 1:+.0%}"
+    known = {s["var"]: s for s in pob.settings()}
+    at = float((known.get("enemyDistance") or {}).get("value") or 0)
+    if at:
+        tried = {d: pob.with_settings({"enemyDistance": d}) for d in (NEAR, FAR) if d != at}
+        worse = {d: m for d, m in tried.items() if m["dps"] < (1 - SHARE) * base["dps"]}
+        if worse:
+            out.add("rests-on", "warn", name, f"the damage is for an enemy {at / 10:g} m away: " + ", ".join(f"{say(m)} at {d / 10:g} m" for d, m in worse.items()) + ". Say where to stand, or count the distance you really keep",
+                    "PoB result", "distance")
+    for var, what in STACKS.items():
+        if float((known.get(var) or {}).get("value") or 0) > 0:
+            m = pob.with_settings({var: 0})
+            if m["dps"] < (1 - SHARE / 2) * base["dps"] or m["ehp"] < (1 - SHARE) * base["ehp"]:
+                out.add("rests-on", "info", name, f"counts {float(known[var]['value']):g} stacks of {what}: {say(m)} damage and {m['ehp']:,.0f} effective life without", "PoB result", var)
+
+
+def under_bar(name: str, base: dict, out) -> None:
+    """The owner's minimums for best gear and for any finished build, beside what this one has."""
+    has = {("effective life", ""): base["ehp"], ("item rarity", ""): base["rarity"], ("damage", "half a mirror"): base["dps"]}
+    miss = [f"{what} {has[what, gear]:,.0f} of {bar:,.0f}" + (f" (asked for on {gear})" if gear else "") for what, gear in has if (bar := builds.least(what, gear)) and has[what, gear] < bar]
+    if miss:
+        out.add("owner-bar", "warn", name, "under what the owner asked of a finished build: " + "; ".join(miss) + ". Say so with the result", "tools/builds.py bar")
