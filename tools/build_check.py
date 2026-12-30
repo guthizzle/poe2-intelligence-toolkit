@@ -85,7 +85,7 @@ What each check looks at:
   spectre-attack             a Spectre with no published attack time, so PoB's damage for it means nothing: a warning (tools/monsters.py)
   planner-stale              the .build file beside it shows other passives, skills or supports than any finished loadout: a warning
   set-defence                defensive passives only one weapon set has, so the other set's skills are used without them
-  empty-slot, no-recovery, rests-on, owner-bar, idle-support, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
+  empty-slot, no-recovery, rests-on, owner-bar, stages, slow-support, idle-support, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
@@ -1249,6 +1249,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         review_checks.rests_on(pob, name, base, out)
     if late:
         review_checks.under_bar(name, base, out)
+        review_checks.stages(name, use, out)
         file = pob.describe()
         review_checks.idle_supports(pob, name, file["groups"], base, out)
         review_checks.anoint(pob, name, view, (file["items"] or {}).get("Amulet", ""), base, out)
@@ -1495,12 +1496,12 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
             parts = [judge(first, info, todo[::workers], len(names) > 1)] + [o.result() for o in others]
         giving = [(title, later) for title, later in giving_back(path) if not loadout or later == loadout]
         review_checks.respecs(first, path, giving, level_in, out)
-    planner = ingame_build.rivals(path.parent, ingame_build.base_name(path))
-    if len(planner) > 1:
-        out.add("planner-files", "fail", None, f"{len(planner)} in-game files for one build, it gets one from its first level to the finished version: "
-                + ", ".join(p.name for p in planner), "the files beside it (tools/ingame_build.py)")
-    elif planner and not loadout and names:
-        review_checks.planner(first, planner[0], names, level_in, out)
+        planner = ingame_build.rivals(path.parent, ingame_build.base_name(path))
+        if len(planner) > 1:
+            out.add("planner-files", "fail", None, f"{len(planner)} in-game files for one build, it gets one from its first level to the finished version: "
+                    + ", ".join(p.name for p in planner), "the files beside it (tools/ingame_build.py)")
+        elif planner and not loadout and names:
+            review_checks.planner(first, planner[0], names, level_in, out)
     judged = [parts[k % workers][k // workers] for k in range(len(todo))]
     for _, found in judged:
         out.extend(found)

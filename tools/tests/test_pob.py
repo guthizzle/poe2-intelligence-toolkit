@@ -190,6 +190,13 @@ class Corrected(unittest.TestCase):
         self.assertGreater(much, plain)
         self.assertAlmostEqual(much, speed("75% increased Movement Speed"))
 
+    def test_a_crit_chance_that_cannot_be_rerolled_is_neither_inevitable_nor_lucky(self):
+        crit = lambda lines: self.pob.with_settings({"customMods": lines})["crit"]  # noqa: E731
+        fixed, plain = "\nYour Critical Hit Chance cannot be Rerolled", crit("+5% to Critical Hit Chance")
+        for more in ("Inevitable Critical Hits", "Your Critical Hit Chance is Lucky"):
+            self.assertGreater(crit("+5% to Critical Hit Chance\n" + more), plain, more)
+            self.assertAlmostEqual(crit("+5% to Critical Hit Chance\n" + more + fixed), plain, msg=more)
+
     def test_overwhelming_presence_lowers_the_thresholds(self):
         raw, got = BUILD.read_text(encoding="utf-8"), []
         with tempfile.TemporaryDirectory() as folder, Pob() as pob:

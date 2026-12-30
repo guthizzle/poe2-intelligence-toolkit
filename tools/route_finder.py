@@ -179,10 +179,11 @@ class Aim:
     """A finished item somebody wants made. must: lines it has to have. of: more lines, at least `least` of them. sells: what a finished one really sells for;
     without it the saved listings say. totals: [(name, least)], what its lines have to come to together at 20% quality with iron runes in its free sockets. Anything unfinished is priced by the listings, and never above that.
     own: somebody wants to wear it. A failed one is sold for what it brings and a new start is bought, until one is finished. `sells` is then what finishing one costs
-    on average, worked out as the plan gets better: the price at which a try neither makes nor loses anything (what a try costs, divided by its chance to finish)."""
+    on average, worked out as the plan gets better: the price at which a try neither makes nor loses anything (what a try costs, divided by its chance to finish).
+    no_sales: with own, a failed one counts as worth nothing, for a base whose failures hardly sell at what listings ask."""
 
-    def __init__(self, must: list[str], of: list[str] = (), least: int = 0, sells: float | None = None, totals: list[tuple[str, float]] = (), own: bool = False):
-        self.own, self.left_out = own, ""   # left_out: why it leaves lines out, in words
+    def __init__(self, must: list[str], of: list[str] = (), least: int = 0, sells: float | None = None, totals: list[tuple[str, float]] = (), own: bool = False, no_sales: bool = False):
+        self.own, self.no_sales, self.left_out = own, no_sales, ""   # left_out: why it leaves lines out, in words
         self.must, self.of, self.least, self.sells, self.totals = list(must), list(of), least, sells, list(totals)
 
     def has(self, shown: dict) -> dict[str, int]:
@@ -205,7 +206,7 @@ class Aim:
     def args(self) -> str:
         """The options of tools/craft.py that name this aim."""
         asks = [("--want", x) for x in self.must] + [("--any", x) for x in self.of] + [("--total", f"{least:g} {next(k for k, (n, _) in TOTALS.items() if n == name)}") for name, least in self.totals]
-        return " ".join([f'{o} "{x}"' for o, x in asks] + ([f"--least {self.least}"] if self.of else []) + (["--own"] if self.own else []) + ([f"--sells {self.sells:.3g}"] if self.sells else []))
+        return " ".join([f'{o} "{x}"' for o, x in asks] + ([f"--least {self.least}"] if self.of else []) + (["--own"] if self.own else []) + (["--misses-worthless"] if self.no_sales else []) + ([f"--sells {self.sells:.3g}"] if self.sells else []))
 
     def __str__(self) -> str:
         return (KEEP if self.own else "") + "; ".join([f"{least:g} {name}" for name, least in self.totals] + self.must + ([f"{self.least} of: " + ", ".join(self.of)] if self.of else []))
@@ -253,7 +254,7 @@ class Finder:
         self.pairs = market.doubles(self.lines)
         self.rows = market.saved(self.pool)
         self.own = sum(r["base"] == base for r in self.rows)
-        self.stated = bool(aim and (aim.sells or aim.own)) and self.own < ENOUGH   # nothing here prices such an item: only the finished one counts, at the price the caller gave, and a miss as nothing
+        self.stated = bool(aim and (aim.sells or aim.own)) and (self.own < ENOUGH or aim.no_sales)   # nothing here prices such an item: only the finished one counts, at the price the caller gave, and a miss as nothing
         if self.stated:
             self.rows = market.plain(base)
             self.own = len(self.rows)

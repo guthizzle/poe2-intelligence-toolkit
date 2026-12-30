@@ -143,7 +143,7 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
     share = sum("weight" in m for m in known) / (len(known) or 1)
     s, day = r["start"], f"{f.priced_at:%Y-%m-%dT%H:%MZ}"
     rows = [("start price", "market" if s["listed"] else "assumed", s["why"], "listing_seen", s["seen"]),
-            ("sale price", "assumed", "you keep it. Too few saved listings to price a failure, so it counts as worth nothing", "listing_seen", day) if f.stated and f.aim.own else
+            ("sale price", "assumed", "you keep it. " + ("As asked for, a failure" if f.aim.no_sales else "Too few saved listings to price a failure, so it") + " counts as worth nothing", "listing_seen", day) if f.stated and f.aim.own else
             ("sale price", "assumed", f"{f.aim.sells:g} divines for a finished one, as whoever asked for this said; anything unfinished counts as worth nothing", "listing_seen", day) if f.stated else
             ("sale price", "sales" if mine >= 5 else "market", f"{f.own} saved listings of {f.base}, {sum(b['base'] == f.base for b in f.sales_made)} own sales of this base, whatever was on it. {f.sales['sales']} own sales of this slot were compared with the price worked out for them, and prices here are set at {f.sales['share']:.0%} of it", "listing_seen, own_sale", day),
             ("dearer than anything listed", "assumed", f"{1 - r['backed']:.0%} of the income comes from items better than any saved listing, priced at most at the second dearest ask they beat", "listing_seen", day),
@@ -348,7 +348,7 @@ def aim_of(a) -> route_finder.Aim | None:
         if not re.fullmatch(r"\d+(\.\d+)?%?", least) or name not in route_finder.TOTALS:
             raise SystemExit(f"--total {text!r}: a number and one of {', '.join(route_finder.TOTALS)}")
         totals.append((route_finder.TOTALS[name][0], float(least.rstrip("%"))))
-    return route_finder.Aim(a.want, a.any, a.least if a.least is not None else len(a.any), a.sells, totals, getattr(a, "own", False)) if a.want or a.any or totals else None
+    return route_finder.Aim(a.want, a.any, a.least if a.least is not None else len(a.any), a.sells, totals, getattr(a, "own", False), getattr(a, "misses_worthless", False)) if a.want or a.any or totals else None
 
 
 FULL = 6   # lines on a rare; a jewel holds four
@@ -398,6 +398,8 @@ def cmd_find(a) -> int:
     aim = aim_of(a)
     if a.own and not aim:
         raise SystemExit("--own needs the finished item: --want, --any or --total")
+    if a.misses_worthless and not a.own:
+        raise SystemExit("--misses-worthless goes with --own")
     if a.own and a.sells:
         raise SystemExit("--own works out itself what a finished one is worth: leave --sells out")
     short = half_done(a, aim) if a.own else []
@@ -428,6 +430,8 @@ def cmd_find(a) -> int:
         print("\n".join(map(headline, rows)))
         if short:
             print(f"NOT A FULL CRAFT, say so with it: {aim.left_out}")
+        if not aim.no_sales and rows[0]["finish"] < rows[0]["finish_paid"] / 2:
+            print("WARNING: most of this is paid for by failures sold at what listings ask, which nobody may pay. The safer number, with a plan made for it: the same command with --misses-worthless")
         print(f"Buying one: {len(f.rivals)} saved listings already are it" + (f", from {money(f.rivals[0])} div" if f.rivals else ""))
         print(f"With the real item: python tools/craft.py next <item> {aim.args()}")
         return 0
@@ -800,6 +804,7 @@ def main() -> int:
     n.add_argument("--places", type=int, default=900)
     for x in (f, n):
         x.add_argument("--own", action="store_true", help="you keep the finished item: a failure is sold and begun again, and the answer is what it costs until one is finished")
+        x.add_argument("--misses-worthless", action="store_true", help="with --own: count a failure as worth nothing, where such items hardly sell")
     for x in (f, k, n):
         x.add_argument("--want", action="append", default=[], metavar="LINE", help="with this you name the finished item: a line it must have, with the least roll (repeat it)")
         x.add_argument("--any", action="append", default=[], metavar="LINE", help="more lines, of which it needs --least (left out: all of them)")

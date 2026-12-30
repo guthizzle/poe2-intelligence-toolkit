@@ -9,6 +9,8 @@
   rests-on        damage that holds only at one distance, or while stacks are full that a hit takes away
   owner-bar       what the owner asked of a finished build and it misses, by the build's own numbers (tools/builds.py bar)
   set-defence     defensive passives in one weapon set only: the other set's skills are used without them (the owner, 2026-12-30). Effective life with each set in hand
+  stages          a skill with stages that PoB counts at fewer than its most, with nothing in the file to say how many
+  slow-support    a support that makes the main skill usable less than half as often, such as Hourglass's cooldown
   idle-support    supports of a skill that counts for damage which change no number but what it costs or needs
   anoint          an amulet without one, or another notable that clearly gives more
   detour          its price in points, which a reason for keeping it has to state
@@ -168,9 +170,18 @@ UPKEEP = re.compile(r"^(req_|mana_cost|life_cost)")      # what a support costs:
 BETTER_ANOINT = math.log(1.10)                            # as much as 10% more damage: our choice, so that a near tie is no finding
 
 
+def stages(name: str, use: dict, out) -> None:
+    """use: pob.skill_use()."""
+    for s in use["skills"]:
+        n = s.get("stages")
+        if n and not n["set"] and n["at"] < n["most"]:
+            out.add("stages", "warn", name, f"{s['name']} is counted at {n['at']:g} of {n['most']:g} stages, because the file doesn't say how many: set its stages in PoB to what you let go at", "PoB skill data", s["name"])
+
+
 def idle_supports(pob: Pob, name: str, groups: list[dict], base: dict, out) -> None:
     """groups: pob.describe()'s. Takes each support out of the skills that count for damage. One that works in any copy of its skill isn't idle."""
     idle: dict[tuple[str, str], bool] = {}
+    slow = {}
     for g in groups:
         if not g["enabled"] or not (g.get("main") or g.get("full_dps")):
             continue
@@ -178,7 +189,11 @@ def idle_supports(pob: Pob, name: str, groups: list[dict], base: dict, out) -> N
         for n, x in enumerate(g["gems"], 1):
             if x["enabled"] and x["support"] and idle.get((head, x["name"]), True):
                 m = pob.swap(gems=[{"group": g["index"], "index": n, "remove": True}])
+                if g.get("main") and 0 < 2 * base.get("speed", 0) < m.get("speed", 0):
+                    slow[head, x["name"]] = m["speed"]
                 idle[head, x["name"]] = not any(isinstance(v, (int, float)) and not UPKEEP.match(k) and abs(v - (m.get(k) or 0)) > 1e-6 * max(1.0, abs(v)) for k, v in base.items())
+    for (head, support), speed in sorted(slow.items()):
+        out.add("slow-support", "warn", name, f"{support} lets {head} be used {base['speed']:.2f} times a second instead of {speed:.2f}: fine for one big hit on a boss, not for a skill that also clears", "PoB result without it", support)
     for (head, support), dead in sorted(idle.items()):
         if dead:
             out.add("idle-support", "warn", name, f"{support} in {head} changes no number PoB counts, only what the skill costs. If its worth is one PoB can't see, say which; else its place is free", "PoB result without it", support)

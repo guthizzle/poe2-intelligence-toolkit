@@ -241,6 +241,7 @@ class OwnUse(unittest.TestCase):
         aim = route_finder.Aim(["+4 to X"], ["a", "b"], 1, 12.0, [("Energy Shield", 400.0)], own=True)
         self.assertEqual(aim.args(), '--want "+4 to X" --any "a" --any "b" --total "400 energy shield" --least 1 --own --sells 12')
         self.assertNotEqual(str(aim), str(route_finder.Aim(["+4 to X"], ["a", "b"], 1, 12.0, [("Energy Shield", 400.0)])))
+        self.assertEqual(route_finder.Aim(["x"], own=True, no_sales=True).args(), '--want "x" --own --misses-worthless')
 
 
 class Prices(unittest.TestCase):
