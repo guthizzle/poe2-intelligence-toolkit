@@ -72,6 +72,14 @@ class Play(unittest.TestCase):
         self.assertEqual(go(line, (), [Monster(2, 7, 100, 100, 0), Monster(2, 10, 100, 100, 0)])["uses"], 2)
         self.assertEqual(go(Skill(**HIT, line=9.0, half=0.5, reach=6.0, splash=3.0), (), [Monster(2, 7, 100, 100, 0), Monster(2, 10, 100, 100, 0)])["uses"], 1)
 
+    def test_more_lines_reach_those_beside_the_first_and_hit_nobody_twice(self):
+        three = Skill(**HIT, line=9.0, half=0.5, reach=6.0, lines=3, fan=60.0)
+        beside = lambda: [Monster(3, 7, 100, 100, 0), Monster(1.5, 9.6, 100, 100, 0), Monster(1.5, 4.4, 100, 100, 0)]  # noqa: E731
+        one = Skill(**HIT, line=9.0, half=0.5, reach=6.0)
+        self.assertEqual((go(three, (), beside())["uses"], go(one, (), beside())["uses"]), (1, 3))
+        self.assertEqual(go(Skill(**HIT, line=9.0, half=0.5, reach=6.0, lines=3), (), row(1, life=250.0))["uses"], 3)    # all on one spot
+        self.assertLess(go(Skill(**HIT, line=9.0, half=0.5, reach=6.0, lines=2.5, fan=60.0), (), beside())["uses"], 3)
+
     def test_a_skill_around_you_hits_while_you_walk(self):
         spin = go(Skill(**{**HIT, "seconds": 0.2}, radius=1.0, walking=True), (), row(5, 2.0))
         still = go(Skill(**{**HIT, "seconds": 0.2}, radius=1.0, reach=1.0), (), row(5, 2.0))
@@ -97,6 +105,12 @@ class Words(unittest.TestCase):
         self.assertEqual([r["name"] for r in pc.bursts_of(lines, ["bursting plague"], ["Herald of Plague", "Kulemak explosion"])], ["Bursting Plague"])
         with self.assertRaises(ValueError):
             pc.bursts_of([], ["Nothing"])
+
+    def test_fissures_are_counted_from_the_supports_and_the_chance(self):
+        self.assertEqual(pc.fissures(["Supported Skills deal 40% less Damage"]), 1)
+        self.assertEqual(pc.fissures(["Supported Skills create 2 additional fissures"]), 3)
+        self.assertAlmostEqual(pc.fissures(["Supported Skills create an additional fissure", "Skills which create Fissures have a 20% chance to create an additional Fissure", "10% Surpassing Chance to create an additional Fissure",
+                                            "Notable Passive Skills in Radius also grant 4% Surpassing Chance to create an additional Fissure"]), 2.3)
 
     def test_uses_on_one_monster(self):
         s = Skill(**{**HIT, "crit": 0.5, "crit_hit": 300.0}, hits=2.0)      # 400 a use on average

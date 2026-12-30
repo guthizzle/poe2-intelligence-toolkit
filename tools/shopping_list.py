@@ -245,7 +245,7 @@ class Planner:
     def __init__(self) -> None:
         self.bases = bases()
         self.stats = [r for r in tl.read_tsv("stats.tsv") if r["kinds"] not in ("sanctum", "skill")]
-        self.items = tl.read_tsv("items.tsv")
+        self.items = tl.item_list()
         meta = json.loads((tl.DATA / "filters.json").read_text(encoding="utf-8"))
         self.filters, self.leagues = meta["filters"], meta["leagues"]
         self.categories = {c.rpartition(".")[2]: c for c in self.filters["category"]["options"]}

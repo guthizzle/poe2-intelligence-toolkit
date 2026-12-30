@@ -10,12 +10,13 @@ crafts and no note is a source (decision 0047).
    A "guess" (priced beyond anything listed) comes last. Older than 3 days: find them again. Agents: `get_crafts`.
 2. `python tools/craft.py find "<base>" --bank <divines>` for each base worth a look (2 minutes). It needs 12 saved listings of the base:
    if they are missing, one booked search is the way (`price.md`). Bases to try: what top players wear (`python tools/top_gear.py items Gloves`),
-   `wearers.py`, and what sells. Look players up on the web only when its date is too old for the job, and log it.
+   `wearers.py`, and what sells.
    **You know the finished item** (what the best players wear, a dear listing)? Name it: `find "<base>" --want "<line it must have>" --any "<line>" --any
    "<line>" --least 2`. Each number is the least that will do. Name only what a buyer pays for.
    For +4 on a weapon or staff want the line itself (`--want "+4 to Level of all Melee Skills"`). On an amulet +4 is `--want "+3 to Level of all Spell Skills"
    --want "+20% to Maximum Quality"`: the catalysts lift it, and the price counts them. Your own start: `--start "<line>;
    <line> (locked)" --start-cost <div>`.
+   **To keep it** (own gear)? Add `--own`: what it costs until one is finished, failures sold and begun again (about 4 minutes), and the `next` command for the real item.
    **A total?** `find "<base>" --total "400 Energy Shield"` (resistance, damage per second... too), at 20% quality with iron runes.
    **A jewel, or a base without 12 listings?** `find "Emerald" --want ... --sells 8`, Liquid Emotions included. Say where
    that price comes from.
@@ -46,8 +47,7 @@ The rules behind them are rows in `schema/craft.sql`: change a row there with it
 
 ## Save what you learned
 
-`find` and `tried` save by themselves and refresh the app (`python tools/craft_page.py`); that's all it keeps.
-Never write down what pays: the next run works it out from that day's prices.
+`find` and `tried` save by themselves and refresh the app. Never write down what pays: the next run works it out anew.
 
 ## Rules for the answer
 

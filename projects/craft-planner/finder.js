@@ -108,7 +108,12 @@ function settle(sell, last, dear = 0, least = 0.02) { const keys = [...places.ke
     if (r.away < 0.001) return -Infinity; let t = -r.pay; const { where, how } = r; for (let n = 0; n < where.length; n++) t += how[n] * v[where[n]]; return t / r.away; };
   let rounds = 0, moved = 1; for (; rounds < 1200 && moved > 1e-3; rounds++) { moved = 0; for (const [i, l] of rows) { let best = base_[i], b = -1; for (let n = 0; n < l.length; n++) { const s = score(l[n]); if (s > best + (b < 0 ? least : 1e-9)) { best = s; b = n; } } pick[i] = b; const d = Math.abs(best - v[i]); if (d > moved) moved = d; v[i] = best; } if (rounds % 2) rows.reverse(); }
   return { rounds, worth: new Map(keys.map((k, i) => [k, v[i]])), choice: new Map(keys.map((k, i) => [k, pick[i]])) }; }
-function solve({ sell, starts, dear, least }) { let rounds; ({ rounds, worth, choice } = settle(k => sell[k], worth, dear, least)); plans.push({ worth, choice });
+const won = (k, prize) => prize && (places.get(k).won ??= met(places.get(k).item, prize)) ? prize.brings : 0;   // a finished item, also one nobody priced yet: without this a plan walks past it
+/* For a piece somebody keeps, what a finished one counts for falls from round to round. The last answer would then be far too high, and it sinks by only a use's cost at a time:
+   a plan walks in circles for thousands of uses, past finished items. No place loses more than the finished one does, so all are lowered by that much. */
+let paid = null;
+function lowered(prize) { if (!prize?.costing) return; if (worth && paid > prize.brings) worth = new Map([...worth].map(([k, v]) => [k, v - paid + prize.brings])); paid = prize.brings; }
+function solve({ sell, starts, prize, dear, least }) { lowered(prize); let rounds; ({ rounds, worth, choice } = settle(k => sell[k] ?? won(k, prize), worth, dear, least)); plans.push({ worth, choice });
   return { rounds, plan: plans.length - 1, worth: Object.fromEntries(starts.map(k => [k, worth.get(k)])) }; }
 const OTHERS = 4, OFTEN = 0.01; // starts looked at in turn; how often a place is met for it to matter
 /* An item is what the aim wants: every line of `must` (codes A0, A1...) and `least` of the `of` after them. */
@@ -122,11 +127,10 @@ function loops(k0, { must }) { let n = 0; for (const k of seeded.get(k0) || []) 
 /* Looks further where it may pay. A place nobody opened counts as much as the best opened one with the same good lines; what the plan then wants to walk through is
    opened, until it leads through open places only. Without this a loop of four uses is never closed: each of its places alone looks like a miss. */
 const core = item => item.rarity[0] + used(item).join() + "|" + SIDES.map(s => S.on(item, s).map(m => [classOf(m), !!m.locked]).filter(([c]) => c !== "x").map(([c, l]) => c + (l ? "!" : "")).sort().join()).join("|");
-function dig({ sell, prize, starts, only, costs, dear, seconds = 30, most = 100, wide = 3, batch = 40 }) { turn += 1; const end = Date.now() + seconds * 1000, best = new Map(), hope = k => { const x = places.get(k); return x.moves ? sell[k] || 0 : Math.max(sell[k] || 0, bold(best.get(x.core ||= core(x.item)) || 0)); }; let opened = 0, top_ = 0; const bold = x => x && x + BOLD * Math.max(0, top_ - x);
+function dig({ sell, prize, starts, only, costs, dear, seconds = 30, most = 100, wide = 3, batch = 40 }) { lowered(prize); turn += 1; const end = Date.now() + seconds * 1000, best = new Map(), hope = k => { const x = places.get(k); return x.moves ? sell[k] || 0 : Math.max(sell[k] || 0, bold(best.get(x.core ||= core(x.item)) || 0)); }; let opened = 0, top_ = 0; const bold = x => x && x + BOLD * Math.max(0, top_ - x);
   for (const [k, x] of places) if (x.moves) { const c = x.core ||= core(x.item), w = worth.get(k) || 0; if (w > (best.get(c) || 0)) best.set(c, w); if (w > top_) top_ = w; }
   /* First the places where the plan as it stands ends only because nobody opened them (a miss that could go round again), until there are none, then those a hopeful plan walks through. */
-  const won = k => prize && sell[k] == null && (places.get(k).won ??= met(places.get(k).item, prize)) ? prize.brings : 0;   // a finished item nobody priced yet
-  const known = k => sell[k] || won(k), say = [{ says: known, last: worth }, { says: k => Math.max(hope(k), won(k)), last: worth }]; let idle = 0, now = 0; if (only && prize) opened = Math.min(loops(only, prize), most / 2);
+  const new_ = k => sell[k] == null ? won(k, prize) : 0, known = k => sell[k] || new_(k), say = [{ says: known, last: worth }, { says: k => Math.max(hope(k), new_(k)), last: worth }]; let idle = 0, now = 0; if (only && prize) opened = Math.min(loops(only, prize), most / 2);
   for (let n = 0; Date.now() < end && opened < most && idle < 2; n++) { const w = say[now], s = settle(w.says, w.last, dear), flow = new Map(), top = starts.map((k, i) => [Math.max(s.worth.get(k), ...(seeded.get(k) || []).map(x => s.worth.get(x) / 2)) - costs[i], k]).sort((a, b) => b[0] - a[0]).slice(0, wide).map(x => x[1]); w.last = s.worth;
     if (only) top.splice(0, top.length, only); else for (let i = 0; i < OTHERS; i++) { const k = starts[(OTHERS * turn + i) % starts.length]; if (!top.includes(k)) top.push(k); }   // and some others in turn, so that no start is left out for looking poor at first
     /* the locked variants of the best starts too: a loop found from there is what the starts then lead to */
