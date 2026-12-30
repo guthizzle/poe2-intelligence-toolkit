@@ -117,7 +117,8 @@ def judge(name: str, seen: list[tuple[int, dict]], fee: int | None) -> dict | No
     if len(last) < 4:
         return None
     gaps = [sell[0] / (buy[0] * rate) - 1 for rate, buy, sell in rows]
-    rate, buy, sell = last[-1][0], middle(r[1][0] for r in last), middle(r[2][0] for r in last)
+    rate, sell = last[-1][0], middle(r[2][0] for r in last)
+    buy = middle(r[1][0] * r[0] for r in last) / rate    # each hour at its own rate: chaos can move a fifth in three hours
     value = min(middle(r[1][0] * r[1][1] * r[0] for r in rows), middle(r[2][0] * r[2][1] for r in rows))
     now, trend = middle(gaps[-3:]), middle(r[2][0] for r in last[-4:]) / middle(r[2][0] for r in rows[-24:]) - 1
     margin, gold = min(middle(gaps[-12:]), now, sell / (buy * rate) - 1), fee + GOLD_CHAOS * buy + GOLD_DIVINE * sell
@@ -143,7 +144,8 @@ def order(x: dict, money: float) -> dict | None:
             step = lot * block // math.gcd(lot, block)
             if n := most // step * step:
                 pay, gain = n // lot * chaos, n // block * divines
-                tries.append((gain - pay * x["rate"], n, pay, gain))
+                if gain <= pay * x["rate"] * (1.05 + x["margin"]):    # more than that only comes from a price spike that is passing
+                    tries.append((gain - pay * x["rate"], n, pay, gain))
     if not tries:
         return None
     profit, n, pay, gain = max(tries)
@@ -183,9 +185,10 @@ def replay(seen, fee, days: int, cap: float) -> None:
             for x in pick(seen[:start], fee, SPLIT, cap):
                 n, cash, held, bid, ask, waited, may_buy, may_sell = x["item"], 50 / SPLIT, 0, None, None, 0, 0.0, 0
                 for t in range(start, start + 24):
-                    hour, rows = seen[t][1], [h[n] for _, h in seen[t - 6:t] if len(h.get(n, {})) == 2]
+                    hour, rows = seen[t][1], [h[n] for _, h in seen[t - 6:t] if "" in h and len(h.get(n, {})) == 2]
                     if active(seen[t][0]) and len(rows) > 3:
-                        buy, sell = middle(r["c"][0] for r in rows), (0.97 if waited > 6 else 1) * middle(r["d"][0] for r in rows)
+                        orb = [h[""] for _, h in seen[t - 6:t] if "" in h and len(h.get(n, {})) == 2]
+                        buy, sell = middle(r["c"][0] * o for r, o in zip(rows, orb)) / orb[-1], (0.97 if waited > 6 else 1) * middle(r["d"][0] for r in rows)
                         bid = max((c / k for c, k in quotes(buy)), default=None)
                         ask = min((c / k for c, k in quotes(sell)), default=sell)
                         may_buy, may_sell = cash, held

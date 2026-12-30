@@ -42,6 +42,15 @@ class Flips(unittest.TestCase):
             with self.subTest(why):
                 self.assertEqual(flips.pick(seen, fees, 5, cap), [])
 
+    def test_a_fast_chaos_rate_does_not_hide_a_gap(self):
+        seen = hours()
+        for k, (_, h) in enumerate(seen[-5:], 1):    # chaos gains 6% an hour and the item's chaos price follows
+            h[""] = 0.05 * 1.06 ** k
+            h["Thing"]["c"] = [20 / 1.06 ** k, 1000, 50, 40000]
+        got = flips.judge("Thing", seen, 1000)
+        self.assertAlmostEqual(got["margin"], 0.1)
+        self.assertAlmostEqual(got["buy"], 20 / 1.06 ** 5)
+
     def test_ratios_stay_simple_and_close(self):
         self.assertIn((15, 4), flips.quotes(3.75))
         for c, k in flips.quotes(3.83):
