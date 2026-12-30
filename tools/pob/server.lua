@@ -53,6 +53,11 @@ setmetatable(_G, { __newindex = function(t, k, v)
 						modLib.createMod("MovementSpeed", "INC", tonumber(each), "", { type = "PerStat", stat = "Evasion", div = tonumber(div), limit = most - base, limitTotal = true }) }
 				end
 			end
+			-- PoB reads "increased Magnitude of Impales inflicted", but not the short form of jewels and passives. "per ..." lines stay unread
+			if type(line) == "string" then
+				local n = line:lower():match("^([%d%.]+)%% increased impale magnitude$")
+				if n then return { modLib.createMod("ImpaleEffect", "INC", tonumber(n), "") } end
+			end
 			-- Maligaro's Virtuosity: PoB doesn't read this line. Inevitable, Lucky and Bifurcated all count as rerolling (keyword/rerolling-critical-hit-chance)
 			if type(line) == "string" and line:lower() == "your critical hit chance cannot be rerolled" then
 				return { modLib.createMod("CritCannotReroll", "FLAG", true, "") }
