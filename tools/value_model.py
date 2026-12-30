@@ -25,6 +25,7 @@ import statistics
 import zipfile
 from array import array
 from collections import Counter, defaultdict
+from datetime import datetime
 from functools import cached_property, lru_cache
 from operator import mul
 from pathlib import Path
@@ -450,7 +451,7 @@ class Model:
         return [PART * dot(x, x) + NEAR + NOISE for x in self.size]
 
     def save(self, path: Path) -> None:
-        """The learned model in one file, for opened(): factorised, and with the usual worth of every line. The listings themselves aren't in it."""
+        """The learned model in one file, for opened(): factorised, and with the usual worth of every line and the listings it learned from."""
         self.factorise()
         for pool in {i["pool"] for i in self.items}:
             self.usually(pool)
@@ -459,6 +460,7 @@ class Model:
         flat = lambda low: array("d", [x for row, across in zip(*low) for x in (*row, across)]).tobytes()  # noqa: E731
         with zipfile.ZipFile(part, "w") as z:
             z.writestr("model.json", json.dumps({k: getattr(self, k) for k in ("high", "middle", "asks", "names", "at", "size", "group", "pull", "weight", "usual")} | {"worthy": self.worthy.kept()}))
+            z.writestr("listings.json", json.dumps(self.items, default=str), zipfile.ZIP_DEFLATED)
             z.writestr("parts", flat(self.factors[1]))
             for kind, low in self.factors[0].items():
                 z.writestr(f"slot {kind}", flat(low))
@@ -481,11 +483,11 @@ class Model:
         return out
 
     @classmethod
-    def opened(cls, path: Path, listings: list[dict]) -> Model:
-        """A saved model. listings: the same ones, in the same order, as it learned from."""
+    def opened(cls, path: Path, listings: list[dict] | None = None) -> Model:
+        """A saved model. listings: the same ones, in the same order, as it learned from; without them it reads its own copy."""
         out = cls.__new__(cls)
-        out.items = [i for i in listings if i["div"]]
         with zipfile.ZipFile(path) as z:
+            out.items = [i for i in listings if i["div"]] if listings is not None else [{**i, "time": datetime.fromisoformat(i["time"])} for i in json.loads(z.read("listings.json"))]
             kept = json.loads(z.read("model.json"))
         out.worthy = Worth.restored(kept.pop("worthy"))
         out.__dict__.update(kept)

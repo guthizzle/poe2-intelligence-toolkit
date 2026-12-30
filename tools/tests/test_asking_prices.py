@@ -40,6 +40,7 @@ class Asks(Market):
         self.assertEqual(self.prices("Oak Stick"), [2, 4])
         self.assertEqual(self.prices("B/stick", ["increased Attack Speed:15"]), [4])
         self.assertEqual(self.prices("Oak Stick", ["increased Attack Speed:16"]), [])
+        self.assertEqual(self.prices("Oak Stick", ["#% increased Attack Speed:15"]), [4], "a # stands for any number")
         self.assertEqual(self.prices("Oak Stick", ["+15 to maximum Life"]), [2, 4])
         self.assertEqual(self.prices("Oak Stick", ["Life2", "Speed1"]), [4])
 

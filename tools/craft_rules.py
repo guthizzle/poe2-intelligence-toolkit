@@ -290,6 +290,8 @@ def main() -> int:
     for name, least in tables().execute("select name, least_level from craft_material where least_level > 0"):
         if name in a.use:
             print(f"{name} brings lines of level {least} or higher; of a line that has no such tier its best one stays possible")
+    if "Essence of the Abyss" in a.use and not a.abyss_first:
+        print(f"Before you plan with it: {ABYSS_AND_BONE}")
     bad = impossible([a.base], a.ilvl, [key_of(n) for n in a.use], a.want, a.abyss_first)
     print("\n".join(f"REFUSED: {b}" for b in bad) or "nothing known against it")
     return bool(bad)

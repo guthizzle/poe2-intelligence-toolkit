@@ -280,6 +280,14 @@ local function num(x) return type(x) == "number" and x == x and math.abs(x) ~= m
 local held_factor = setmetatable({}, { __mode = "k" })
 local held_cost
 
+-- Strikes in one use, for a skill whose speed in PoB counts each Strike (Eviscerate); it pays its cost once for all of them. With two weapons
+-- PoB doubles the hits of a use, as both hit at every Strike.
+local function strikes(o, ms)
+	if not (ms and ms.skillData.flickersMoreSpeed and num(o.AverageBurstHits) > 1) then return 1 end
+	local both = o.MainHand and next(o.MainHand) and o.OffHand and next(o.OffHand) and ms.skillData.doubleHitsWhenDualWielding
+	return o.AverageBurstHits / (both and 2 or 1)
+end
+
 -- Life paid by one use and in a second. PoB keeps a cost in percent of maximum life (Exsanguinate: 5%) apart, as a percentage it never charges.
 local function life_cost(o, held)
 	local whole = num(o.LifePercentCostRaw or o.LifePercentCost)
@@ -295,6 +303,7 @@ function held_cost(o, asked)
 	local level = effect and effect.grantedEffectLevel
 	-- Since 1.0 a crossbow pays with every shot, not with every reload as PoB has it (R-0005, the official notes)
 	if o.EffectiveReloadTime and o.TotalFiringTime and num(o.Speed) > 0 then return o.Speed * (o.TotalFiringTime + o.EffectiveReloadTime) end
+	if strikes(o, ms) > 1 then return 1 / strikes(o, ms) end
 	if not (level and level.cost and level.cost.ManaPerMinute) or num(now.Speed) <= 0 or num(o.Speed) <= 0 then return 1 end
 	local scales = false
 	for _, set in ipairs(effect.grantedEffect.statSets or {}) do
@@ -325,7 +334,7 @@ local function skill_row(o, ms)
 		areas = (1 + 2 * (ms.skillData.spellCascadesPerSide or 0)) * (o.Repeats or 1)
 	end
 	local rate = num(o.CastRate or (o.MainHand or {}).CastRate) -- an attack keeps it with its weapon
-	return { mana = num(o.ManaCost), speed = num(o.Speed), cooldown = num(o.Cooldown), stored = num(ms and ms.skillData.storedUses), use_time = num(o.Time), duration = num(o.Duration), limit = num(limit), areas = num(areas),
+	return { mana = num(o.ManaCost), speed = num(o.Speed), cooldown = num(o.Cooldown), stored = num(ms and ms.skillData.storedUses), use_time = num(o.Time) * strikes(o, ms), strikes = strikes(o, ms), duration = num(o.Duration), limit = num(limit), areas = num(areas),
 		cast = rate > 0 and 1 / rate or 0 } -- seconds for one use, whatever the cooldown
 end
 
@@ -449,6 +458,7 @@ local function fight_part(o, ms, env)
 	local held = held_cost(o, env)
 	row.mana, row.mana_ps = num(o.ManaCost), num(o.ManaPerSecondCost) * held
 	row.life, row.life_ps = life_cost(o, held)
+	row.strikes = strikes(o, ms)
 	local cast = num(o.CastRate or (o.MainHand or {}).CastRate)
 	row.cast = cast > 0 and 1 / cast or 0
 	row.crossbow, row.strike, row.sustained, row.supports = ms.skillTypes[SkillType.CrossbowSkill] and true or false, ms.skillTypes[SkillType.Strike] and true or false, ms.skillTypes[SkillType.Sustained] and true or false, {}
