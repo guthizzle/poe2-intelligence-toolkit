@@ -6,6 +6,7 @@ typically 1.2 times off, where the model alone was 1.5. Not a command. Stdlib on
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import math
@@ -103,6 +104,19 @@ def once(kind: str, of: object, make, keep, back):
         return out
 
 
+def dearer(rows: list[dict]) -> dict[str, float]:
+    """How much dearer the weapons of each base are than those of the slot's other bases with about as much damage and the same highest +level, a base with few listings pulled to 1. Greatswords ask
+    1.6 times as much, Balanced Longswords 0.8: a craft on the second was priced by the first (2026-12-30)."""
+    top = lambda r: max((v for k, v in r["features"].items() if "to level of" in k), default=0)  # noqa: E731
+    seen = sorted((top(r), math.log(r["features"]["dps"]), math.log(r["div"]), r["base"]) for r in rows if r["div"] > 0)
+    off = defaultdict(list)
+    for level, power, ask, base in seen:
+        i, j = (bisect.bisect_left(seen, (level, power + d)) for d in (-0.08, 0.08))
+        if len(others := [x[2] for x in seen[i:j] if x[3] != base]) >= 4:
+            off[base].append(ask - statistics.median(others))
+    return {b: math.exp(statistics.median(l) * len(l) / (len(l) + 8)) for b, l in off.items()}
+
+
 def learned(rows: list[dict]) -> value_model.Model:
     return once("model", rows, lambda: value_model.Model(rows), value_model.Model.light, lambda kept: value_model.Model.relit(kept, rows))
 
@@ -116,6 +130,8 @@ class Pricer:
         self.models = [learned(half(rows, n, 2)) for n in (0, 1)] if parts else [model or learned(rows)]
         self.same = sorted((r for r in market or rows if r["base"] == base and not r["corrupted"]), key=lambda r: r["div"])
         self.slot = [r for r in sorted(market or rows, key=lambda r: r["div"]) if r["features"].get("dps") and not r["corrupted"]]
+        dear = dearer(self.slot)
+        self.fair = {b: min(1.0, dear.get(base, 1.0) / dear[b]) for b in dear}   # what an ask on another base comes to on this one; never more than it asks
         self.known, self.pool = price_match.worth(), listings.bases().get(base, "")   # as it was at the start: new listings land while a search runs, and each process learned them anew
         self.told: list[float] = []   # what the model says of each of them, asked for once
 
@@ -146,10 +162,11 @@ class Pricer:
             return math.inf
         dps, levels = features["dps"], {k: v for k, v in features.items() if "to level of" in k}
         like = [r for r in self.slot if r["features"]["dps"] >= NEARLY * dps and all(r["features"].get(k, 0) >= v for k, v in levels.items())]
-        asks = [r["div"] for r in like if r["features"]["dps"] >= dps]
+        ask = lambda r: r["div"] * self.fair.get(r["base"], 1.0)  # noqa: E731
+        asks = sorted(ask(r) for r in like if r["features"]["dps"] >= dps)
         if len(asks) < 2:
             return math.inf
-        near = sorted(r["div"] * max(1.0, dps / r["features"]["dps"]) ** STEEP for r in like)
+        near = sorted(ask(r) * max(1.0, dps / r["features"]["dps"]) ** STEEP for r in like)
         return STRONGER * math.sqrt(asks[1] * near[1])
 
     def _as_strong(self, features: dict[str, float]) -> float:
@@ -161,7 +178,7 @@ class Pricer:
         if not main or len(pool) < ENOUGH:
             return math.inf
         levels = {k for o in pool for k in o["features"] if "to level of" in k} if weapon else ()
-        asks = sorted(o["div"] for o in pool if o["features"].get(main, 0) <= ALIKE * features[main] and all(o["features"].get(k, 0) <= features.get(k, 0) for k in levels))
+        asks = sorted(o["div"] * (self.fair.get(o["base"], 1.0) if weapon else 1.0) for o in pool if o["features"].get(main, 0) <= ALIKE * features[main] and all(o["features"].get(k, 0) <= features.get(k, 0) for k in levels))
         return asks[max(len(asks) - 2, 0)] if asks else 0.0
 
     def _asked(self, estimate: float, features: dict[str, float]) -> tuple[float, float | None]:
@@ -390,13 +407,14 @@ def white(base: str, level: int, junk: list[float]) -> tuple[float, str, int]:
 def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=None, pairs: list[dict] = (), pool: list[dict] = (), most: dict | None = None, worth=None) -> list[dict]:
     """What a craft can start from: {"rarity", "lines", "runes", "sockets", "ilvl", "cost", "listed", "seen", "why"}. A white base comes first. Then half-finished
     ones: for every set of good lines a saved listing has, the second cheapest listing with at least those, that very item at its own ask, as many as NEAR for each
-    number of good lines. (A better roll at the price of a worse one made a spear of 600 damage cost what one of 500 did, and swapping a worthless line "earned" 50 divines.)
+    rarity and number of good lines. (Magic and rare counted together, spoiled rares for 0.2 divines hid the magic one for 2 that was the best craft of its base. A better roll at the price of a worse one made a spear of 600 damage cost what one of 500 did, and swapping a worthless line "earned" 50 divines.)
     With too few of this base, other bases of the slot tell the price, when all their lines are in this base's `pool`. Listings of the last days (FRESH) come first.
     aim: what is wanted; a listing that already is that is no start. most: places().
     worth: what engine items sell for on this base. An ask borrowed from another base never counts for less, as some bases are dear by themselves."""
     most = most or places([])
     rolls = {shape(m["text"]) for m in pool} if most == places([]) else set()   # a base that holds more or fewer lines is a market of its own
-    mine = [r for r in rows if (r["base"] == base or rolls) and not r["corrupted"] and r["div"] <= bank]
+    fixed = sanctified()   # nothing can be crafted on those
+    mine = [r for r in rows if (r["base"] == base or rolls) and not r["corrupted"] and r["div"] <= bank and r.get("id") not in fixed]
     blood = {shape(m["text"]) for m in pool if m["src"] == "blood"} - {shape(m["text"]) for m in pool if m["src"] == "roll"}
     held = lambda own: [x | ({"locked": True} if shape(x["text"]) in blood else {}) for x in own]   # a bloodmark's line can't be removed, whatever the site calls it  # noqa: E731
     asked = [{"rarity": rarity(own), "lines": own, **socketed(r), "ilvl": int(r.get("ilvl") or level)} for r, own in ((r, held(lines(r, pairs))) for r in mine)]
@@ -430,8 +448,18 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
             pick = as_good[min(1, len(as_good) - 1)]
             taken.add(id(pick))
             here, old = all(o["own"] for o in as_good), "" if len(new(as_good)) > 1 or len(as_good) == 1 else f", all older than {FRESH} days, so look before you count on it"
-            found[len(pick["good"])].append({**pick["item"], "cost": pick["div"], "listed": len(as_good), "seen": f"{pick['time']:%Y-%m-%dT%H:%MZ}",
+            found[pick["item"]["rarity"], len(pick["good"])].append({**pick["item"], "cost": pick["div"], "listed": len(as_good), "seen": f"{pick['time']:%Y-%m-%dT%H:%MZ}",
                                      **({} if here else {"shown": pick["shown"]}), "why": (f"the second cheapest of {len(as_good)} saved listings with at least these good lines" if len(as_good) > 1 else "the only saved listing with at least these good lines") + ("" if here else ", on other bases of the slot") + old})
+    # What such a start costs today: one for 4 divines was five days old, and those at least as good asked 17 and 20 when somebody looked again.
+    today = [o for o in offers if o["own"] and live(o) and (o["item"]["rarity"] == "magic" or len(o["good"]) >= LUCKY)]
+    for s in (s for (kind, n), l in found.items() for s in l if "shown" not in s and s["why"][:8] != "the very" and s["seen"] < f"{newest - timedelta(hours=LIVE):%Y-%m-%dT%H:%MZ}"):
+        if now := sorted((o["div"], o["time"]) for o in today if o["item"]["rarity"] == s["rarity"] and covers(o["item"]["lines"], [x for x, y in zip(s["lines"], look([s])[0]["lines"]) if y[4] != "x"])):
+            if (ask := now[min(1, len(now) - 1)][0]) > s["cost"]:
+                s |= {"cost": ask, "listed": len(now), "seen": f"{now[0][1]:%Y-%m-%dT%H:%MZ}", "why": f"the {'second cheapest' if len(now) > 1 else 'only one'} of {len(now)} listed within {LIVE} hours of the newest and at least as good. An older one asked {s['cost']:.3g}"}
+    for o in sorted((o for o in today if id(o) not in taken), key=lambda o: o["div"])[:NEAR]:
+        if any(s["cost"] <= o["div"] and s["rarity"] == o["item"]["rarity"] and len(s["lines"]) <= len(o["item"]["lines"]) and covers(s["lines"], o["item"]["lines"]) for l in found.values() for s in l):
+            continue   # one as good is there for no more
+        found[o["item"]["rarity"] + " today", len(o["good"])].append({**o["item"], "cost": o["div"], "listed": 1, "seen": f"{o['time']:%Y-%m-%dT%H:%MZ}", "why": "that very item, at what it asks"})
     strongest: dict[tuple, float] = {}
     for x in sorted((o for o in offers if o["bare"] and o["item"]["rarity"] == "rare" and (o["own"] or o["dps"] * ALIKE >= o["bare"])), key=lambda o: o["div"]):   # which lines give a weapon its damage is all one to a buyer: with exact lines there is
         # one like it in a week, with as much damage and the same places free there are several today
@@ -455,6 +483,17 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
         s["gold"] = BOUGHT[s["rarity"]]
         s["cost"] += s["gold"] / 1e6 * GOLD
     return out
+
+
+def sanctified() -> frozenset[str]:
+    """The saved listings that say they are sanctified."""
+    return frozenset(r["id"] for r in listings.saved(None) if listings.stats_of(r).get("sanctified"))
+
+
+def covers(have: list[dict], want: list[dict]) -> bool:
+    """Whether an item has every one of these lines, of the same kind and with as high a roll. A level more is as good."""
+    size = lambda text: statistics.fmean(map(float, re.findall(r"\d+(?:\.\d+)?", text)) or [0]) if re.search(r"\d", text) else 0  # noqa: E731
+    return all(any(shape(x["text"]) == shape(y["text"]) and size(x["text"]) >= size(y["text"]) * .98 for x in have) for y in want)
 
 
 def least_level(level: int) -> int:

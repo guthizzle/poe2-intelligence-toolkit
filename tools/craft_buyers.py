@@ -84,9 +84,10 @@ def one_buyer(slot: str, lines: list[list]) -> list[list[list]]:
 
 
 def closest(slot: str, texts: list[str]) -> tuple[dict | None, set[str]]:
-    """The top player's item with most of these lines, and which it has."""
+    """The top player's item with most of these lines, one with the wanted +levels first, and which it has."""
     want = kinds(texts)
-    best = max(worn(slot), key=lambda i: len(want & i["kinds"]), default=None)
+    levels = {k for k in want if "to level" in k}
+    best = max(worn(slot), key=lambda i: (len(levels & i["kinds"]), len(want & i["kinds"])), default=None)
     return best, want & best["kinds"] if best else set()
 
 
@@ -135,7 +136,7 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
     at = {p["n"]: p for p in r["places"]}
     for x in r.get("leads", ()):
         was, now = at[x["n"]], at.get(x["to_n"])
-        if now and not now["use"] and was["use"] and was["sells"] and sorted(goods(was["n"])) == sorted(goods(now["n"])) and now["sells"] > max(1.5 * was["sells"], was["sells"] + 1) and now["met"] >= 0.1:
+        if now and not now["use"] and was["use"] and was["sells"] and sorted(goods(was["n"])) == sorted(goods(now["n"])) and now["sells"] > max(1.3 * was["sells"], was["sells"] + 1) and now["met"] >= 0.05 and (now.get("dps") or 0) <= (was.get("dps") or 0) * 1.01:   # a line of its own too low to count can still add damage
             out.append(f"{was['use']} changes only lines nobody pays for, yet the item then counts as {now['sells']:.1f} div instead of {was['sells']:.1f}")
             break
     if len(worn(slot)) >= READ and sold:
@@ -144,7 +145,8 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
         if own and len(lacks) > len(has):
             out.append("no top player read wears even half of its lines on one item: " + ", ".join(sorted(kinds(own))))
     top = max(sold, key=lambda p: p["met"] * p["sells"], default=None)
-    if top and r["proof"] != "sales" and 0 < len(of[top["n"]]) < full:
+    backed = any(b["what"] == "why it stops with room left" and b["basis"] == "market" for b in r.get("basis", ()))   # going on was worked out as worse, and saved items with as much room ask as much
+    if top and r["proof"] != "sales" and 0 < len(of[top["n"]]) < full and not backed:
         out.append(f"it stops half way: what it sells has {len(of[top['n']])} lines and room for more, and no own sale says that buyers pay for that")
     if slot == "boots" and top and not any("Movement Speed" in x["text"] for x in of[top["n"]]):
         out.append("boots without movement speed: the owner wants it on every pair (2026-12-26)")
@@ -152,8 +154,10 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
     at_once = craft_rules.together(r["start_rarity"], r["start_cost"], r["start_listed"])
     if (hourly := r["profit"] * 60 / craft_rules.minutes(r["uses"], len(kinds_used), at_once)) < craft_rules.goal("hour"):
         out.append(f"an hour of making them brings {hourly:.0f} div, and the owner wants {craft_rules.goal('hour'):.0f}")
-    if len(goods(1)) >= LUCKY and r.get("start_seen") and (old := (moment(r["at"]) - moment(r["start_seen"])).total_seconds() / 3600) > FRESH:
+    if len(goods(1)) >= (2 if r["start_rarity"] == "magic" else LUCKY) and r.get("start_seen") and (old := (moment(r["at"]) - moment(r["start_seen"])).total_seconds() / 3600) > FRESH:
         out.append(f"what it starts from is a lucky find, last seen for sale {old:.0f} hours ago: look whether one can be bought before anybody counts on it")
+    if any(b["what"] == "start price" and "on other bases" in b["says"] for b in r.get("basis", ())):
+        out.append(f"nobody listed such a {r['base']} to start from, only the same lines on other bases: search for one before anybody counts on its price")
     if all_sold:
         for text in goods(1):
             kept = sum(p["met"] for p in sold if kinds([text]) <= kinds(goods(p["n"])))
