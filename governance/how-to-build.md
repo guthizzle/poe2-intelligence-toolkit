@@ -96,8 +96,8 @@ weak second ignite over the big one. An engine from before 1.0: a guide's versio
 **A stop is a verdict too, and so is a rejected piece.** Judge either only on a complete build: campaign rewards in, every slot
 and socket filled, gear and tree searched again **for that piece**, on the honest line (`--average`). "No Spirit, slot or money for
 it" is a sum to show. Before a stop also try the nearest other skill with its own tree and gear, and let a
-fresh reader try to beat your best version. Then say what limits it:
-`task.py stop "<why>" --best <file> --read-by <who>`.
+fresh reader try to beat your best version. Then say what limits it
+(`task.py stop`).
 
 ## What you hand over
 

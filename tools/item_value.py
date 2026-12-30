@@ -58,6 +58,7 @@ import price_match
 import prices
 import records
 import toolkit
+import unique_copies  # noqa: E402
 import value_model
 from line_worth import STATS, Worth
 
@@ -126,6 +127,18 @@ def is_unique(own: list[str]) -> bool:
     if any(re.search(r"\{[PS]\d", m) for m in own):
         return False
     return any(mods.shape(line) not in rolled() for m in listings.own_mods(own) for line in m.split(" / "))
+
+
+def not_a_rare(text: str) -> str:
+    """For a copied unique: what to ask instead, since it has a market price and no line of it is a rare's. "" for anything else."""
+    lines = [x.strip() for x in text.lstrip("\ufeff").strip().splitlines()]
+    if not (at := next((i for i, x in enumerate(lines) if re.fullmatch(r"(?i)Rarity: unique", x)), None)) and at != 0 or at + 1 >= len(lines):
+        return ""
+    name = lines[at + 1]
+    if unique_copies.legacies("\n".join(lines[at:])):
+        div, how = unique_copies.ask("\n".join(lines[at:]))
+        return f"{name} is a unique, and its Legacies decide what it is worth: " + (f"{div:g} div, {how}" if div else how)
+    return f"{name} is a unique, not a rare: its market price is in tools/prices.py show \"{name.lower()}\" (get_market_history), for any roll of it"
 
 
 def aged(looks: list[dict]) -> bool:
@@ -870,6 +883,8 @@ def main() -> int:
         cmd_test(a)
         return 0
     text = sys.stdin.read() if a.item == "-" else Path(a.item).read_text(encoding="utf-8-sig")
+    if said := not_a_rare(text):
+        sys.exit(said)
     item, notes = listings.read_item(text)
     if not listings.rolls(item["mods"]):
         sys.exit("no mods on this item to value")

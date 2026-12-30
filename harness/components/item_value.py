@@ -12,6 +12,8 @@ def get_item_value(item_text: str, changes: list[str] | None = None, without_mat
     import price_match
     import prices
     from harness.components.market import read_item, version
+    if said := item_value.not_a_rare(item_text):
+        raise Problem("invalid", said, retry=next_call("get_market_history", item=said.partition(" is a unique")[0]))
     item = read_item(item_text)
     split = [c.partition(" because ") for c in changes or []]
     features = price_match.features(listings.own_mods(item["mods"]), listings.shown_stats(item_text.lstrip("\ufeff")))

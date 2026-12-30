@@ -193,6 +193,13 @@ class Value(test_listings.Case):
         self.assertLess(item_value.combined(found, {"damage"})[0], 50)
 
 
+class Unique(unittest.TestCase):
+    def test_a_unique_is_sent_to_its_own_price(self):
+        self.assertIn("is a unique", item_value.not_a_rare("Item Class: Belts\nRarity: Unique\nHeadhunter\nHeavy Belt\n--------\n+50 to maximum Life"))
+        self.assertIn("Legacies decide", item_value.not_a_rare("Rarity: Unique\nMageblood\nUtility Belt\n--------\nLegacy of Gold\nLegacy of Ruby"))
+        self.assertEqual(item_value.not_a_rare("Item Class: Belts\nRarity: Rare\nFoe Eye\nHeavy Belt"), "")
+
+
 class Lines(unittest.TestCase):
     """Which lines are worth money comes from the listings, whatever the line is called."""
 
