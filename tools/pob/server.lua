@@ -51,8 +51,8 @@ setmetatable(_G, { __newindex = function(t, k, v)
 				if base then   -- and its last line, which PoB skips: "Other Modifiers to Movement Speed except for Sprinting do not apply"
 					local by = { type = "PerStat", stat = "Evasion", div = tonumber(div), limitTotal = true }
 					local function with(more) for k, v in pairs(by) do more[k] = more[k] or v end return more end
-					return { modLib.createMod("MovementSpeed", "OVERRIDE", each / 100, "", with({ base = 1 + base / 100, limit = 1 + most / 100 }), { type = "Condition", var = "Sprinting", neg = true }),
-						modLib.createMod("MovementSpeed", "INC", tonumber(each), "", with({ base = tonumber(base), limit = tonumber(most) }), { type = "Condition", var = "Sprinting" }) }
+					local function total(sprint, more) return modLib.createMod("MovementSpeed", "OVERRIDE", each / 100, "", with({ base = 1 + sprint + base / 100, limit = 1 + sprint + most / 100 }), { type = "Condition", var = "Sprinting", neg = more }) end
+					return { total(0, true), total(0.5) }   -- sprinting keeps its own 50%
 				end
 			end
 			-- PoB reads "increased Magnitude of Impales inflicted", but not the short form of jewels and passives. "per ..." lines stay unread
