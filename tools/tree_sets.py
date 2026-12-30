@@ -8,6 +8,9 @@ may be spent differently in each, and cost nothing extra. The search takes turns
 points allow, then set 1's once more. Resistances, Spirit, attributes, mana and effective life are kept in both. Keystones and jewel
 sockets stay shared, as the game allows no others.
 
+With --from (or --character) the search starts at the tree somebody already has, fills the level's points and gives back only what pays for its refund:
+--refund 1 asks 1% more damage for each, and --refund 100 gives nothing back and only adds. `respec_order.py` then says the order.
+
   --set1, --set2   what each set is for, a formula as for --goal (tools/aims.py): "[Skill]" alone means that skill's damage a second
   --keep, --ban, --hold, --aims, --also, --life-goal...   as in tree_weights.py optimise, for both sets
   --keep1, --keep2, --ban1, --ban2   the same for one set only: --keep1 "passive: Resonance" keeps it for set 1, and set 2 may leave it out
@@ -30,6 +33,7 @@ import aims  # noqa: E402
 import build_stages  # noqa: E402
 import build_xml  # noqa: E402
 import metrics  # noqa: E402
+import respec_order  # noqa: E402
 import tree_path as tp  # noqa: E402
 import tree_search as ts  # noqa: E402
 import tree_weights as tw  # noqa: E402
@@ -37,6 +41,8 @@ from formula import BadFormula  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
 TURNS = ((1, 0.35), (2, 0.4), (1, 0.25))   # whose tree, and its share of the time
+REFUND = 1.0                               # what giving back one passive costs a character in play, in % of damage
+ONLY_ADD = 100                             # from this price on nothing is given back at all
 SAME_WEAPONS = (("Weapon 1", "Weapon 1 Swap"), ("Weapon 2", "Weapon 2 Swap"))
 
 
@@ -64,6 +70,16 @@ class File:
         ids = lambda x: {int(i) for i in (x.get("nodes") or "").split(",") if i.strip()}  # noqa: E731
         own = {n: ids(w) if (w := self.spec.find(f"WeaponSet{n}")) is not None else set() for n in (1, 2)}
         return ids(self.spec) - own[1] - own[2], own
+
+    def start_at(self, other: File) -> None:
+        """The main tree and the attribute picks of another loadout; the ascendancy stays this one's."""
+        shared, _ = self.trees()
+        theirs, theirs_own = other.trees()
+        main = tp.main_graph(tp.load_tree(), shared | theirs).keys()
+        picks = ts.picks_of(self.spec) | ts.picks_of(other.spec)
+        shared = shared - main | theirs & main
+        self.set_trees(shared, theirs_own)
+        self.set_picks({i: p for i, p in picks.items() if i in shared | theirs_own[1] | theirs_own[2]})
 
     def set_trees(self, shared: set[int], own: dict[int, set[int]]) -> None:
         self.spec.set("nodes", ",".join(map(str, sorted(shared | own[1] | own[2]))))
@@ -131,6 +147,11 @@ def split(path: Path, a: argparse.Namespace, say=print) -> dict:
                     say(f"{skill} works with weapon set {n} from now on")
         if f.lend_weapons():
             say("Weapon set 2 was empty: it has the weapons of set 1 now, as one weapon can serve both sets")
+        had = None
+        if a.was or a.character:
+            f.start_at(File(*respec_order.source_of(a.from_file or path, a.was, a.character)))
+        if a.was or a.character or a.refund:
+            had = f.trees()
         start = f.save(folder / "tied.xml")
         shared, alone = f.trees()
         tree, picks, kept, got, seen = {n: shared | alone[n] for n in (1, 2)}, ts.picks_in(start, [f.spec.get("title")]), {}, {}, {}
@@ -142,8 +163,11 @@ def split(path: Path, a: argparse.Namespace, say=print) -> dict:
             file = whole.save(folder / name)
             with ts.Workers(file, a.loadout, a.level, skill=want[n].only_skill) as w:
                 points = a.points or max(len(on_tree(w, tree[k])) for k in (1, 2))
+                if (a.was or a.character) and not a.points:
+                    points = max(points, build_stages.points(level) + int(w.view["points"]["extra"] or 0))
                 theirs = on_tree(w, tree[3 - n])
-                s = ts.Search(w, tw.Estimator(w.info["context"]), points=points, aims=want[n], must=must, beside=(theirs, own), given={i: p for i, p in picks.items() if i in theirs}, **tw.knobs(a))
+                mine = had and had[0] | had[1][n]
+                s = ts.Search(w, tw.Estimator(w.info["context"]), points=points, aims=want[n], must=must | mine if had and a.refund >= ONLY_ADD else must, beside=(theirs, own), bought=mine, given={i: p for i, p in picks.items() if i in theirs}, **tw.knobs(a))
                 if len(seen) == 0 and (said := tw.spent(level, points, w.view["points"]["extra"])):
                     say(said)
                 found = s.run(max(1.0, share * (60 * a.minutes - 5)))
@@ -177,8 +201,14 @@ def split(path: Path, a: argparse.Namespace, say=print) -> dict:
             raise PobError(f"PoB does not take this split: it drops {sorted(dropped)[:8]} and moves {wrong[:8]}")
     # A free skill is shown by PoB for set 1 only, so only a tied one can be read off the finished file.
     proof = {n: want[n].value(m) for n in want if want[n].skills and not set(want[n].skills) & both and want[n].only_skill}
+    back = {i for i in given_back(had, shared, alone) if i in main} if had else None
     metrics.quality(own_1=len(alone[1]), own_2=len(alone[2]))
-    return {"shared": shared, "own": alone, "allowed": own, "got": got, "first": kept, "aims": want, "proof": proof, "nodes": nodes, "on": on, "seconds": time.time() - began, "turns": seen, "tied": not both}
+    return {"shared": shared, "own": alone, "allowed": own, "got": got, "first": kept, "aims": want, "proof": proof, "nodes": nodes, "on": on, "seconds": time.time() - began, "turns": seen, "tied": not both, "back": back}
+
+
+def given_back(had: tuple[set[int], dict[int, set[int]]], shared: set[int], own: dict[int, set[int]]) -> set[int]:
+    """Passives the character has to give back: those it loses, and those that move between the shared tree and a weapon set."""
+    return had[0] - shared | had[1][1] - own[1] | had[1][2] - own[2]
 
 
 def on_tree(w: ts.Workers, ids: set[int]) -> set[int]:
@@ -200,6 +230,8 @@ def show(r: dict) -> None:
             print(f"Set {n} in the finished file: {r['proof'][n]:,.4g}")
             if r["proof"][n] < 0.99 * r["got"][n]["goal"]:
                 print(f"WARNING: the search measured {r['got'][n]['goal']:,.4g} for set {n}. The finished file's number counts: look at its weapons and buffs in that set.")
+    if r["back"] is not None:
+        print(f"Given back from the tree you have: {len(r['back'])} passives" + (f" ({names(r['back'])})" if r["back"] else ""))
     for line in r["on"]:
         print(f"turned on in PoB, as the build always meets it or you asked: {line}")
     print(f"{r['seconds']:.0f} s")
@@ -215,12 +247,18 @@ def main() -> int:
     for n in (1, 2):
         ap.add_argument(f"--keep{n}", action="append", default=[], metavar="WHAT", help=f"what stays in weapon set {n}, in the words of --keep; may repeat")
         ap.add_argument(f"--ban{n}", action="append", default=[], metavar="WHAT", help=f"what weapon set {n} never takes, in the words of --ban; may repeat")
+    one = ap.add_mutually_exclusive_group()
+    one.add_argument("--from", dest="was", metavar="LOADOUT", help="start at this loadout's tree, the one the character has, instead of the loadout's own")
+    one.add_argument("--character", metavar="NAME", help="start at the tree of a saved character (tools/characters.py)")
+    ap.add_argument("--from-file", type=Path, metavar="XML", help="the file --from is in, when it is another one")
     ap.add_argument("--own", type=int, help="passives each set may have of its own (default: the campaign's points at this level)")
-    ap.add_argument("--points", type=int, help="passive points of the main tree for each set (default: as many as it spends now)")
+    ap.add_argument("--points", type=int, help="passive points of the main tree for each set (default: as many as it spends now, or all the level gives with --from)")
     ap.add_argument("--write", metavar="COPY.xml", help="write the build with both trees here; the build itself is never changed")
     ap.add_argument("--minutes", type=float, default=3)
     tw.search_options(ap)
     a = ap.parse_args()
+    if (a.was or a.character) and not a.refund:
+        a.refund = REFUND
     if a.goal:
         ap.error("each set has a goal of its own: --set1 and --set2")
     if a.write and Path(a.write).resolve() == a.build.resolve():

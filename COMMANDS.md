@@ -85,7 +85,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `gear_search.py`: the best gear for all slots together, also for a set amount of divines or for levelling
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
 - `tree_weights.py`: the best passive tree, also for every stage with passives kept only until a level, and the best supports
-- `tree_sets.py`: separate passives for two weapon sets, such as one for maps and one for bosses
+- `tree_sets.py`: separate passives for two weapon sets, such as one for maps and one for bosses; it can start from the tree your character has
 - `aims.py`: what every search must keep, never take and aim for, saved under a name
 - `respec_order.py`: the order to give passives back and take new ones, so worn gear keeps its attributes at every step
 - `owned_better.py`: gear you own that clearly beats what a loadout wears

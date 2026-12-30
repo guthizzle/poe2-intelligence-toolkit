@@ -13,7 +13,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings` | Rough rare prices |
 | `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions all`, `--legacies` | Same rolls |
 | **Every search** (`aims.py`): `--keep "tree: Levels 20-40"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest ||
-| `tree_sets.py <build.xml>` | Map, boss tree||
+| `tree_sets.py <build.xml>` | Set trees, `--from`||
 | `map_speed.py <build.xml>` | Travel speed | Blink |
 | `pack_clear.py` | Clearing packs | |
 | `owned.py list` | **Gear they own: free** | Sync: P-gear-page |

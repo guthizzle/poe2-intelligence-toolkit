@@ -301,11 +301,12 @@ class Search:
                  ban: list[str] | None = None, free_sockets: bool = False, must: set[int] = frozenset(),
                  also: dict[str, float] | None = None, free_res: bool = False,
                  skills: dict[str, float] | None = None, allow: list[str] | None = None, aims: wishes.Aims | None = None,
-                 beside: tuple[set[int], int] | None = None, given: dict[int, str] | None = None, strict_skills: bool = True, refund: float = 0.0):
+                 beside: tuple[set[int], int] | None = None, given: dict[int, str] | None = None, strict_skills: bool = True, refund: float = 0.0, bought: set[int] | None = None):
         """aims: what stays, what is never taken, the goal and the lines to hold (tools/aims.py).
         strict_skills: refuse a name in `skills` that deals no damage outside Full DPS here.
         beside: (the tree of the other weapon set, how many passives may differ from it): see `apart`.
         refund: points of score each passive of the build costs that is given back, so that a character in play only changes what pays.
+        bought: the passives that cost a refund, when the character has others than the build this search starts from.
         given: the attribute some attribute passives have to give, as they do in the other weapon set.
         value: what 1% more of an effect PoB doesn't count is worth in points of score, by the effect's words.
         inside: use only these passives (a stage of a bigger tree).
@@ -380,7 +381,8 @@ class Search:
         self._attributes(seen)
         self.quiet = self._quiet(seen, wishes.Aims([f"passive: {text}" for text in keep or []] + [w.said for w in self.aims.keep if w.kind == "passive"]))
         self.unseen = {i: v for i in self.graph if (v := self._unseen(i) - TRAVEL * (tp.kind(self.nodes[i]) == "attribute"))}
-        for i in self.first if refund else ():   # what a passive already bought is worth more than a new one
+        paid = (self.first if bought is None else bought & self.graph.keys()) if refund else set()
+        for i in paid:   # what a passive already bought is worth more than a new one
             self.unseen[i] = self.unseen.get(i, 0.0) + refund
         self.unseen_now = sum(self.unseen.get(i, 0.0) for i in self.first)
         self.quiet = {i: line for i, line in self.quiet.items() if i not in self.wrong}
@@ -404,7 +406,7 @@ class Search:
         self.graph = {i: near & room for i, near in self.graph.items() if i in room}
         self.travel_kind = {i for i in self.graph if tp.kind(self.nodes[i]) == "attribute"}
         # What a branch may end on. A jewel socket only counts with the jewel it has.
-        self.ends = {i for i in self.graph if tp.kind(self.nodes[i]) in ("notable", "keystone")} | self.sockets | self.loose | self.keep
+        self.ends = {i for i in self.graph if tp.kind(self.nodes[i]) in ("notable", "keystone")} | self.sockets | self.loose | self.keep | paid & self.graph.keys()   # a small passive already bought may stay as it is
         self.alone: set[int] = set()          # small passives that may end a branch because they beat the whole clusters (`singles`)
         self.filler: set[int] = set()         # those that were let in and then didn't: they stay out
         self._groups = small_passives.clusters(self.nodes, self.graph, self.start, self.barred)
@@ -1310,16 +1312,17 @@ def write(src: Path, dst: Path, loadout: str | None, add: set[int], remove: set[
     build_xml.write(tree, dst)
 
 
+def picks_of(spec) -> dict[int, str]:
+    """What the attribute passives of one tree give in the file, {passive: "str"}."""
+    return {int(x): a for pick in spec.iter("AttributeOverride") for a in ATTRIBUTES for x in (pick.get(a + "Nodes") or "").split(",") if x.strip()}
+
+
 def picks_in(src: Path, loadouts: list[str]) -> dict[int, str]:
-    """What the attribute passives of these loadouts give in the file, {passive: "str"}. The first loadout that says so counts."""
+    """The same for several loadouts together. The first loadout that says so counts."""
     out: dict[int, str] = {}
     for spec in build_xml.parse(src).getroot().iter("Spec"):
         if spec.get("title") in loadouts:
-            for pick in spec.iter("AttributeOverride"):
-                for a in ATTRIBUTES:
-                    for x in (pick.get(a + "Nodes") or "").split(","):
-                        if x.strip():
-                            out.setdefault(int(x), a)
+            out = picks_of(spec) | out
     return out
 
 
