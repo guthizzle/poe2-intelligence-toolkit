@@ -196,6 +196,17 @@ class Market(unittest.TestCase):
         self.assertNotIn("Fire", " ".join(craft.free_of(r)))
 
 
+    def test_cheap_sales_say_nothing_about_what_dear_items_bring(self):
+        class Fixed:
+            def __init__(self, *a, **k): pass
+            def item(self, r): return r["ours"], ""
+        sales = [{"base": "Oak Stick", "div": d, "ours": o} for d, o in ((1, 5), (1, 9), (20, 2), (12, 10), (24, 20), (36, 30))]
+        with mock.patch.object(market, "Pricer", Fixed), mock.patch.object(market, "learned", lambda rows: None):
+            got, none = market._brings([], sales), market._brings([], sales[:3])
+        self.assertEqual((got["sales"], got["share"]), (3, 1.0))
+        self.assertEqual((none["sales"], none["share"]), (0, market.USUAL))
+
+
 class Pace(unittest.TestCase):
     def test_only_own_sales_say_how_fast_a_thing_sells(self):
         sale = lambda base, day, div=20: {"base": base, "div": div, "time": datetime(2026, 1, day)}  # noqa: E731
