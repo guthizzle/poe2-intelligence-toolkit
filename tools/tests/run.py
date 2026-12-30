@@ -101,6 +101,7 @@ SUITES = [
     ("owned gear", "quick", "unittest", "tools/tests/test_owned.py"),
     ("own characters", "quick", "unittest", "tools/tests/test_characters.py"),
     ("own listings", "quick", "unittest", "tools/tests/test_my_listings.py"),
+    ("build stages", "quick", "unittest", "tools/tests/test_build_stages.py"),
     ("affinities", "quick", "unittest", "tools/tests/test_affinities.py"),
     ("hideout decorations", "quick", "unittest", "tools/tests/test_decorations.py"),
     ("hideout layouts", "quick", "unittest", "tools/tests/test_hideout.py"),

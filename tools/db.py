@@ -192,6 +192,8 @@ SETS = {s.file: s for s in (
              change_0_5_to_1_0="change", released_in="league", source="url"),
         (Child("unique_line", _unique_lines), Child("unique_note", _parts(mechanics="mechanic", patch_notes_1_0="patch note", corrections="correction"))),
         source="pob-poe2", judge=_unique_judge, more=lambda r: {"class": r["item_class"], **_requirements(r)}),
+    Set("build-stages/stages.tsv", "build_stage", same("id", "name", "from_level", "to_level", "level", "boss", "about")),
+    Set("build-stages/steps.tsv", "level_step", same("level", "quest_points", "penalty")),
     Set("affinities/affinities.jsonl", "affinity", same("id", "name", "rank", "tag"), (Child("affinity_bonus", _parts(bonuses="")),), source="pob-poe2"),
     Set("skill-gems-1_0/gems.csv", "gem",
         same("name", "kind", "colour", "tier", "max_level", "family", "cast_time", "crit_chance", "cooldown", "uses", "pob_change",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lay out one stash tab for a levelling run: what goes where, what to carry in each act, when to put it on.
+"""Lay out one stash tab for a levelling run: what goes where, what to carry in each stage, when to put it on.
 
     python tools/campaign_kit.py save <list.json>          checks a setup's list, saves it in the database and makes the page anew
     python tools/campaign_kit.py save <list.json> --dry    only checks it and prints the plan
@@ -35,6 +35,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_stages  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
 import trade_link  # noqa: E402
@@ -157,7 +158,7 @@ def lay_bag(things: list[dict], act: int, start: int) -> int:
     def place(t: dict, when: str = "bag") -> None:
         spot = next(((x, y) for x in range(BAG[0] - t["w"], -1, -1) for y in range(BAG[1] - t["h"] + 1) if grid.free(x, y, t["w"], t["h"])), None)
         if not spot:
-            raise SystemExit(f"act {act}: {t['name']} no longer fits into the inventory with everything else that goes on in this act")
+            raise SystemExit(f"stage {act}: {t['name']} no longer fits into the inventory with everything else that goes on in this stage")
         t.setdefault(when, {})[act] = grid.take(*spot, t["w"], t["h"])
     coming = sorted((t for t in things if t["act"] == act and t["level"] > start), key=lambda t: (-t["h"], -t["w"], t["level"]))
     for t in coming:
@@ -184,8 +185,8 @@ def setup(kit: dict) -> str:
 def plan(kit: dict, known: Known, stacks: dict[str, list]) -> dict:
     wrong: list[str] = []
     acts, last = [], 1
-    for s in sorted(kit["stages"], key=lambda s: s["level"]):
-        acts.append({"act": s.get("act") or len(acts) + 1, "from": last, "to": s["level"]})
+    for s in sorted(kit.get("stages") or [{"level": s.to_level} for s in build_stages.stages() if s.to_level <= 80], key=lambda s: s["level"]):
+        acts.append({"act": s.get("act") or len(acts) + 1, "name": f"Act {s['act']}" if s.get("act") else f"Levels {last} to {s['level']}", "from": last, "to": s["level"]})
         last = s["level"]
     act_of = lambda level: next((a["act"] for a in acts if level <= a["to"]), acts[-1]["act"])
     gear, gems, money = [], {}, []
@@ -511,7 +512,7 @@ def write_page(kits: dict[str, dict], new: str | None = None, dry: bool = False)
 def show(run: dict) -> None:
     for a in run["acts"]:
         mine = [t for t in run["things"] if t["act"] == a["act"] and (t["kind"] != "currency" or t["level"] > 1)]
-        print(f"Act {a['act']}, level {a['from']} to {a['to']}: take out {len(mine)}, at least {a['room']} of {BAG[0] * BAG[1]} inventory squares free")
+        print(f"{a['name']}: take out {len(mine)}, at least {a['room']} of {BAG[0] * BAG[1]} inventory squares free")
         for level in sorted({t["level"] for t in mine}):
             print(f"  {level:>3}  " + ", ".join(t["name"] + (f" (in {t['skill']})" if t["kind"] == "support" else "") for t in mine if t["level"] == level))
     left = [t["name"] for t in run["things"] if not t["owned"]]

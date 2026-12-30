@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Separate passives for two weapon sets: one tree for maps and one for bosses, on one character, each with its own goal.
 
-  python tools/tree_sets.py build.xml --loadout "Endgame (lvl 97)" --set1 "[Cyclone].dps * area" --set2 "[Earthquake].dps" --write split.xml
+  python tools/tree_sets.py build.xml --loadout "Full juice (lvl 97)" --set1 "[Cyclone].dps * area" --set2 "[Earthquake].dps" --write split.xml
 
 Every shared passive counts in both sets. Up to 24 points (what the campaign gives by the loadout's level; --own <n> says otherwise)
 may be spent differently in each, and cost nothing extra. The search takes turns: set 1's tree for its goal, set 2's no further from it than the
@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aims  # noqa: E402
-import build_check  # noqa: E402
+import build_stages  # noqa: E402
 import build_xml  # noqa: E402
 import metrics  # noqa: E402
 import tree_path as tp  # noqa: E402
@@ -110,7 +110,7 @@ class File:
 
 def allowance(level: int) -> int:
     """The passives each weapon set may have of its own by this level: the quest points."""
-    return next(q for at, q in build_check.QUEST_POINTS if level >= at)
+    return build_stages.quest_points(level)
 
 
 def split(path: Path, a: argparse.Namespace, say=print) -> dict:

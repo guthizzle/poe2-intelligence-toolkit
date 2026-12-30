@@ -6,8 +6,8 @@ PoB's own export writes a file per loadout. This merges the stages you name into
 
 Usage:
   python tools/ingame_build.py "<build> - dev.xml" -o "<folder>/<build>.build" \\
-      --stage "1=Acts 1-2 (lvl 25)" --stage "26=Acts 3-4 (lvl 45)" ... --stage "96=Endgame (lvl 96)"
-      [--gear-only "65=Early maps (lvl 74)"] [--keep "<old>.build"] [--name "<build>"] [--description "<text>" | --add "<text>"]
+      --stage "1=Levels 1-20 (lvl 20)" --stage "21=Levels 20-40 (lvl 40)" ... --stage "91=Full juice (lvl 95)"
+      [--gear-only "65=Levels 60-80 (lvl 80)"] [--keep "<old>.build"] [--name "<build>"] [--description "<text>" | --add "<text>"]
 
   --stage      a loadout whose tree, gems and gear are used from that level. The last one is the finished version. Leave
                side variants out. Each stage's passives must contain the stage's before it, or nothing is written.
@@ -50,14 +50,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_order_check  # noqa: E402
 import levelling_tree  # noqa: E402
 import receipt  # noqa: E402
+import build_stages  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
 TOP = 100
-CAMPAIGN_DONE = 65   # maps begin, and no stage from there on may be under the resistance cap
+CAMPAIGN_DONE = build_stages.MAPS   # maps begin, and no stage from there on may be under the resistance cap
 AHEAD = 25       # points shown before the character has them
 EARLY = 7        # levels a gem that is new to the build is listed ahead
-QUEST_POINTS = ((1, 0), (14, 4), (28, 8), (40, 12), (50, 16), (60, 20), (64, 24))  # act ends the owner measured in 1.0.1, act 5 to be confirmed
 ASCENDANCY = (20, 20, 36, 36, 55, 55, 68, 68)  # the level each ascendancy point is usually had
 DEFAULT_ATTACK = "SkillGemPlayerDefault"
 
@@ -70,7 +70,7 @@ class BadPlan(ValueError):
 
 
 def points_at(level: int) -> int:
-    return level - 1 + max(p for start, p in QUEST_POINTS if level >= start)
+    return build_stages.points(level)
 
 
 def level_for(point: int, ahead: int = AHEAD) -> int:

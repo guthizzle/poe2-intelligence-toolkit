@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_stages  # noqa: E402
 import juice_boss  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
@@ -32,7 +33,6 @@ FROZEN_S, HARDER, HARDER_S = 4, 5.0, 14     # a boss's Freeze, and what each one
 ELECTROCUTED_S = 5
 MAP_BOSS_POISE = 6 * 3.13                   # how much harder a map boss is to freeze than a normal monster of its level (PoB)
 PACK_LEAST = 2                              # % of the bar one hit must fill on a normal monster for a Freeze to count as possible there at all
-MAPS_LEVEL = 65
 NO_BOSS_S = 20                              # length of a fight nobody worked out, as in the campaign
 HALF = 0.5                                  # the hit the second half looks at: it takes this share of life and Energy Shield
 KINDS = ("shock", "chill", "freeze", "electrocute", "ignite", "bleed", "poison")
@@ -301,11 +301,10 @@ def measure(pob: Pob, info: dict, boss: dict | None, fight: float | None, casts:
             "feeds": feeds(rows, enemy), "triggers": triggers(groups, skills, saved), "you": on_you(you, info["base"], rows, boss), "threshold_you": you["threshold"]}
 
 
-def on_boss(pob: Pob, info: dict, preset: str = "full-juice-city", plain: bool = False) -> dict:
-    """measure() against the juiced boss, its fight as long as it takes this build. In the campaign against the file's own enemy."""
-    boss, t = None, None
-    if info["context"]["level"] >= MAPS_LEVEL:
-        boss = {**juice_boss.build_boss(juice_boss.PRESETS[preset], "expected"), "preset": preset}
+def on_boss(pob: Pob, info: dict, preset: str = "", plain: bool = False) -> dict:
+    """measure() against the boss of its stage (tools/build_stages.py) or this one, its fight as long as it takes this build. In the campaign against the file's own enemy."""
+    boss, t = build_stages.boss(info.get("loadout") or "", info["context"]["level"], preset), None
+    if boss:
         t = juice_boss.live_ttk(pob, info, boss)
     return measure(pob, info, boss, t and t["ttk_exact_s"], plain=plain)
 
@@ -347,7 +346,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build", type=Path)
     ap.add_argument("--loadout")
-    ap.add_argument("--boss", default="full-juice-city", choices=list(juice_boss.PRESETS))
+    ap.add_argument("--boss", default="", choices=list(juice_boss.PRESETS))
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     try:

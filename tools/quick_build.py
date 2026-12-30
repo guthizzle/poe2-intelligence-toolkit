@@ -2,7 +2,7 @@
 """The routine work of a one-loadout endgame build in three commands, 15 to 30 minutes with your own thinking in between.
 
   python tools/quick_build.py draft "<skill>" -o start.xml              a minute: the skill in the best start the saved builds give
-  python tools/try_out.py start.xml --loadout "Endgame (lvl 97)" ... --best idea.xml     your part: what makes the skill strong
+  python tools/try_out.py start.xml --loadout "Full juice (lvl 97)" ... --best idea.xml     your part: what makes the skill strong
   python tools/quick_build.py search idea.xml -o "<build> - dev.xml"    10 to 11 minutes: gear, tree, ascendancy, supports, buffs, build check
   python tools/task.py finish build "<build> - dev.xml" ...
   python tools/quick_build.py files "<build> - dev.xml"                 the in-game file and the shopping list
@@ -55,6 +55,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aims  # noqa: E402
 import build_check  # noqa: E402
+import build_stages  # noqa: E402
 import fight_average  # noqa: E402
 import fight_rows  # noqa: E402
 import gear_search  # noqa: E402
@@ -302,7 +303,7 @@ class Work:
 
     def points(self) -> int:
         level = level_in(self.title)
-        return int(level - 1 + next(q for at, q in build_check.QUEST_POINTS if level >= at)) + self.extra
+        return int(level - 1 + build_stages.quest_points(level)) + self.extra
 
     def score(self, m: dict | None) -> float:
         return gear_search.score(m, self.need)
@@ -667,7 +668,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     d = deep[0]
     plan = d.wearing()
     x = plan["loadouts"][0]
-    x["name"], hands = f"Endgame (lvl {level_in(x['name'])})", ""
+    x["name"], hands = build_stages.title(build_stages.of("", level_in(x["name"])).id, level_in(x["name"])), ""
     if giver and skill_test.TREE in x["custom"]:   # another ascendancy's build lent only its gear
         ids = {n["name"]: i for i, n in make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("ascendancyName") == giver[1]}
         plan = in_hand(change_class(plan, plan["class"], giver[1], routes(make_build.tree_data()["nodes"], giver[1])[ids[giver[0]]]))[0]
@@ -781,7 +782,7 @@ def checked(build: Path, boss: str) -> dict:
     """The build check, which counts no life the caller only said: a build has to live without a flask, or name its reason."""
     said, mana_fix.EXTRA["life"] = mana_fix.EXTRA["life"], 0.0
     try:
-        return build_check.check(build, preset=boss)
+        return build_check.check(build, preset="" if boss == "full-juice-city" else boss)
     finally:
         mana_fix.EXTRA["life"] = said
 
@@ -801,7 +802,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     if len(plan["loadouts"]) > 1:
         raise CantBuild(f"name the loadout with --loadout: {', '.join(x['name'] for x in plan['loadouts'])}")
     if level_in(plan["loadouts"][0]["name"]) is None:
-        raise CantBuild("the loadout needs its level in its name, such as \"Endgame (lvl 95)\"")
+        raise CantBuild("the loadout needs its level in its name, such as \"Full juice (lvl 95)\"")
     want, stay = wanted(a, plan, folder)
     if gone := not_in_game(a.build, plan, stay):
         raise CantBuild(f"1.0 doesn't have {'; '.join(gone)}, and the search would keep it. Put something else there first")

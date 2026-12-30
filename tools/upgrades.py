@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What to improve next on a loadout: every legal single change ranked, changes that need others beside them, and a buying order.
 
-  python tools/upgrades.py build.xml --loadout "Midgame (lvl 86)"
+  python tools/upgrades.py build.xml --loadout "Tiers 11-15 (lvl 86)"
   python tools/upgrades.py build.xml --loadout "..." --slot Amulet,Gloves --max-divines 20 --steps 3 -o better.xml
   python tools/upgrades.py build.xml --loadout "..." --budget 20 --price "Amulet: +3 to Level=12" -o better.xml
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn a PoB file into a shopping list: a trade link for every item of every stage.
 
-  python tools/shopping_list.py <build.xml> --out <list.md> [--loadout "Acts 1-2 (lvl 25)" ...]
+  python tools/shopping_list.py <build.xml> --out <list.md> [--loadout "Levels 1-20 (lvl 20)" ...]
       [--timeline <campaign.build>]
 
 It makes no trade searches: the links are right by construction (owner, 2026-12-21).
@@ -44,6 +44,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_stages  # noqa: E402
 import db  # noqa: E402
 import obtainable  # noqa: E402
 import owned  # noqa: E402
@@ -82,9 +83,6 @@ SINGLE = {**{v: k for k, v in EXPLICIT.items()}, "4080418644": "str", "326180134
 ALL_RES, ALL_ATTR = ["2901986750"], ["1379411836", "2897413282"]
 SOCKETS = {"Helmet": 1, "Body Armour": 2, "Gloves": 1, "Boots": 1}  # normal limits, crafting/currency
 RUNES = ((30, 18, "Greater * Rune"), (15, 14, "* Rune"), (1, 10, "Lesser * Rune"))  # level, resistance, name (D-item-mods); Perfect ones cost far more
-# Act area levels and resistance penalty (mechanics/resistances). You reach an area some levels before you match it.
-PENALTY = ((65, -60), (61, -50), (54, -40), (46, -30), (33, -20), (16, -10), (1, 0))
-AHEAD = 4
 RUNE_NAMES = {"fire_res": "Desert", "cold_res": "Glacial", "lightning_res": "Storm"}
 
 
@@ -561,8 +559,8 @@ class Checks:
                 on = {e["slot"]: text(e, p) for e in self.entries if worn(e, p)}
                 items = [{"slot": x, "raw": on.get(x, "")} for x in sorted(slots)] if self.late else [{"slot": k, "raw": v} for k, v in on.items()]
                 m = self.pob.swap(items=items, remove=[x for x in s["alloc"] if self.late.get(x, 0) > p[1]])
-                # The loadout has one penalty for the whole stage; earlier levels are in earlier acts.
-                eased = max(0, next(v for low, v in PENALTY if p[1] + AHEAD >= low) - s["penalty"]) if self.late else 0
+                # The loadout has one penalty for the whole stage; earlier levels have less.
+                eased = max(0, build_stages.penalty(p[1]) - s["penalty"]) if self.late else 0
                 out[p] = {**m, **{k: m[k + "_total"] + eased for k in RES}}
         return out
 

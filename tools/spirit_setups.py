@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which reserving skills a build can pay for, and with what: every mix of the ones you want with every source of Spirit, ranked.
 
-  python tools/spirit_setups.py build.xml --loadout "Endgame (lvl 95)" --want "Herald of Ash, Magnified Area II" --want "Despair in Blasphemy"
+  python tools/spirit_setups.py build.xml --loadout "Full juice (lvl 95)" --want "Herald of Ash, Magnified Area II" --want "Despair in Blasphemy"
   python tools/spirit_setups.py build.xml --loadout "..." --curses --buffs --drop "Berserk" -o new.xml
 
 --want       a reserving skill with its supports, a curse "in Blasphemy", or anything in try_out.py's words ("item: Jewel 123 = ..."); may repeat

@@ -20,7 +20,7 @@ Model and caveats: research/curated/endgame/juiced-map-boss.md (sources S-0239).
 Defaults are the "full-juice city" setup the owner asked for (2026-12-21): tier 16
 waystone Vaal-corrupted to 10 mods, 4 rare tablets (3 Delirium + Irradiated,
 city 4th slot), Delirium fog at 200%, the atlas difficulty choices and the
-Doryani atlas master taken (S-0240, S-0241). Other presets: giga-juice, full-juice-6mod,
+Doryani atlas master taken (S-0240, S-0241). Other presets: tier-5, tier-10, tier-15, giga-juice, full-juice-6mod,
 citadel-pinnacle, no-juice. Mana over a whole fight: tools/mana_fight.py. Change a preset with --set key=value.
 """
 from __future__ import annotations
@@ -113,6 +113,14 @@ WAYSTONE_MODS = {
     # mana siphoning ground: 1200 a minute = 20% of maximum mana a second while you stand in it (that it is a % is inferred
     # from the buff's stat), 10 patches per 100 tiles [R-0643]
     "of Siphoning":      {"slot": "desecrated", "mana_drain_ground": 20},
+}
+
+# ---------------------------------------------------------------------------
+# The same modifiers on waystones of lower tiers (max rolls), for the six that the plain tier presets use. [D-item-mods, pools waystones-map-key-low, -medium and -high]
+BANDS = {
+    "tier-5": {"Tough": 14, "Painful": 9, "Penetrating": 8, "of the Prism": 24, "of Exposure": -4, "of Buffering": 25},
+    "tier-10": {"Tough": 19, "Painful": 14, "Penetrating": 11, "of the Prism": 29, "of Exposure": -6, "of Buffering": 25},
+    "tier-15": {"Tough": 25, "Painful": 19, "Penetrating": 14, "of the Prism": 34, "of Exposure": -8, "of Buffering": 25},
 }
 
 # ---------------------------------------------------------------------------
@@ -214,6 +222,7 @@ _NONE = {
     "delirium_ability": 0,         # a Delirium ability on the boss (one family, so at most 1): counted, no numbers published
     "beacon_effectiveness_inc": 0, # Corrupted Precursor Beacon, 10-15% [R-0643]
     "eff_lines": "multiply",       # "more Effectiveness" lines: multiply (harsh) | add [S-0239]
+    "band": "",                    # "tier-5", "tier-10", "tier-15": the waystone's modifiers with that tier's values (BANDS)
     "buffering_share": 1.0,        # share of the "life as extra ES" the boss really gets: 1 (harsh) or 0.12 [S-0239]
 }
 _FULL.update(_NONE)
@@ -243,6 +252,11 @@ PRESETS = {
                      atlas_master="none", deliriousness=0),
 }
 
+# What a map stage of a build is judged against (tools/build_stages.py): a rare waystone of its highest tier and nothing else.
+for _name, _tier in (("tier-5", 5), ("tier-10", 10), ("tier-15", 15)):
+    PRESETS[_name] = dict(PRESETS["no-juice"], about=f"Tier {_tier} map: a rare waystone with the six modifiers that hurt most; no tablets, atlas passives or Delirium.",
+                          area_level=64 + _tier, waystone=list(BANDS[_name]), band=_name)
+
 ELEMENTS = ("fire", "cold", "lightning", "chaos", "physical")
 
 
@@ -264,6 +278,7 @@ def _undertaking_picks(chosen: list[str], n: int, case: str) -> list[str]:
 
 def build_boss(p: dict, case: str = "expected") -> dict:
     """Return the juiced boss for preset p. case: expected | worst (random extra map mods)."""
+    known = {n: {k: BANDS[p["band"]].get(n, v) if k not in ("slot", "eff_more") else v for k, v in m.items()} for n, m in WAYSTONE_MODS.items()} if p["band"] else WAYSTONE_MODS
     tablets = list(p["tablet_list"])
     n_tab = len(tablets)
     lvl = p["area_level"] + (1 if "Irradiated" in tablets else 0)   # Irradiated: +1 monster level [R-0291]
@@ -275,7 +290,7 @@ def build_boss(p: dict, case: str = "expected") -> dict:
 
     def mod_mult(name: str) -> float:
         m = mme
-        if master == "doryani" and WAYSTONE_MODS[name]["slot"] == p["calibration"]:
+        if master == "doryani" and known[name]["slot"] == p["calibration"]:
             m *= 1.25                                 # Improved Calibration, final [R-0292]
         return m
 
@@ -286,19 +301,19 @@ def build_boss(p: dict, case: str = "expected") -> dict:
     area = [AREA_MODS[m] for m in p["area_mods"]]
     extra = _undertaking_picks(chosen, n_random, case) if case == "worst" else []
     names = chosen + extra
-    mods = [WAYSTONE_MODS[m] for m in names]
+    mods = [known[m] for m in names]
 
     def total(key):
-        return sum(WAYSTONE_MODS[n].get(key, 0) * mod_mult(n) for n in names) + sum(m.get(key, 0) for m in own)
+        return sum(known[n].get(key, 0) * mod_mult(n) for n in names) + sum(m.get(key, 0) for m in own)
 
     # expected value of each random extra mod over the remaining pool
     exp_mod = {}
     if case == "expected" and n_random > 0:
-        pool = [k for k, v in WAYSTONE_MODS.items() if v["slot"] in ("prefix", "suffix") and k not in chosen]
+        pool = [k for k, v in known.items() if v["slot"] in ("prefix", "suffix") and k not in chosen]
         for key in ("eff_more", "monster_life_more", "monster_damage_inc", "ele_res", "es_of_life",
                     "extra_fire", "extra_cold", "extra_lightning", "extra_chaos", "monster_speed_inc",
                     "crit_taken_less", "ailment_threshold_inc"):
-            exp_mod[key] = sum(WAYSTONE_MODS[k].get(key, 0) * mod_mult(k) for k in pool) / len(pool) * n_random
+            exp_mod[key] = sum(known[k].get(key, 0) * mod_mult(k) for k in pool) / len(pool) * n_random
 
     def tot(key):
         return total(key) + exp_mod.get(key, 0)
@@ -327,8 +342,8 @@ def build_boss(p: dict, case: str = "expected") -> dict:
         eff_inc += 40                                  # Lethal Adaptation, if the boss is modified [R-0292]
     eff_more = 1.0
     for n in names:
-        if WAYSTONE_MODS[n].get("eff_more"):
-            eff_more *= 1 + WAYSTONE_MODS[n]["eff_more"] * mod_mult(n) / 100
+        if known[n].get("eff_more"):
+            eff_more *= 1 + known[n]["eff_more"] * mod_mult(n) / 100
     if p["eff_lines"] == "add":
         eff_more = 1 + tot("eff_more") / 100
     elif exp_mod.get("eff_more"):

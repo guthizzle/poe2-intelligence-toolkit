@@ -40,7 +40,7 @@ Usage:
       before keeps those it has now. Name every passive that goes, also the way to a keystone.
       levelling_tree.py and ingame_build.py accept the same words.
       --at "<stage>" "<options>" gives one stage its own goal and settings on top of the shared ones, and may repeat:
-        --at "Act 2" "--goal '[Spark].dps * move' --free-res --life-goal 900" --at "Act 3" "--keep tree --points 46"
+        --at "Levels 1-20 (lvl 20)" "--goal '[Spark].dps * move' --free-res --life-goal 900" --at "Levels 20-40 (lvl 40)" "--keep tree --points 46"
       --keep tree there holds the passives that stage has now, those already bought in the game, and --points then says how many
       it may have in all. The stages after it hold them too.
   python tools/tree_weights.py supports <build> --loadout "<name>" [--top 8] [--lineage]
@@ -615,8 +615,8 @@ def trees_of(path: Path, loadouts: list[str]) -> set[int]:
 
 def spent(level: int, points: int, extra: float) -> str:
     """The warning for more points than the level gives, or ''."""
-    import build_check
-    most = level - 1 + next(q for at, q in build_check.QUEST_POINTS if level >= at) + int(extra or 0)
+    import build_stages
+    most = level - 1 + build_stages.quest_points(level) + int(extra or 0)
     return f"WARNING: {points} passive points, but level {level} gives {most:.0f} with every quest point. build_check.py refuses such a tree: use --points {most:.0f}." if points > most else ""
 
 

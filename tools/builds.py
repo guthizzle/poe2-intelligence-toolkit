@@ -50,7 +50,7 @@ FORMAT = """{"id": "storm-bell",              used in links: letters, digits, hy
   "low": [6900000, "only one bolt hits"]   the first version's damage when what nobody has tested is false, and what that is
   "leans": {"custom-modifier:140-more-damage": {"kind": "open", "about": "What has to be true.", "without": 6900000}}
                                    a line of the final check in a player's words, by its id up to the @ (tools/build_data.py LEANS)
-  "making": "Midgame is next"      still being made, and how far it is
+  "making": "Tiers 11-15 are next"      still being made, and how far it is
   "unchecked": "why"               only for a build shown without a receipt; the page says so
   "fault": "why"                   a fault found after the receipt passed; shown on every version until you save an entry without it
   "left_out": "why"}               not on the page at all

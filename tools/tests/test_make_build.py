@@ -301,7 +301,7 @@ class Making(unittest.TestCase):
         """A campaign stage, and a finished version said in what it adds."""
         plan = copy.deepcopy(mb.EXAMPLE)
         plan["loadouts"][0] |= {"skills": [{"gems": "Spark 9 + Controlled Destruction", "full_dps": True}, {"gems": "Frost Bomb 9"}]}
-        plan["loadouts"].append({"name": "Endgame (lvl 90)", "like": "Campaign (lvl 40)", "passives": ["Heavy Frost"], "attributes": {"dex": 1},
+        plan["loadouts"].append({"name": "Endgame (lvl 90)", "like": "Levels 20-40 (lvl 40)", "passives": ["Heavy Frost"], "attributes": {"dex": 1},
                                  "skills": [{"gems": "Spark 20/20 + Controlled Destruction + Rapid Casting II", "full_dps": True}], "without": {"skills": ["Frost Bomb"]},
                                  "items": {"Belt": None, "Flask 1": {"base": "Ultimate Life Flask"}}, "active": ["Flask 1"], "config": {"enemyDistance": 20}})
         return plan
@@ -329,13 +329,13 @@ class Making(unittest.TestCase):
     def test_short_words_make_the_same_build_and_one_planner_file(self):
         plan, dev = self.staged(), self.dir / "Staged - dev.xml"
         plan["loadouts"][1]["weapon_set_1"] = ["Pure Energy"]
-        plan["in_game"] = {"stages": {"1": "Campaign (lvl 40)", "60": "Endgame (lvl 90)"}}
+        plan["in_game"] = {"stages": {"1": "Levels 20-40 (lvl 40)", "60": "Endgame (lvl 90)"}}
         rows, _ = mb.make(plan, dev)
         long = mb.plan_of(dev)
         self.assertTrue(long["loadouts"][1]["weapon_set_1"])
         self.assertEqual(long["loadouts"][1]["active"], ["Flask 1"])
         short = mb.shorten(copy.deepcopy(long))
-        self.assertEqual(short["loadouts"][1]["like"], "Campaign (lvl 40)")
+        self.assertEqual(short["loadouts"][1]["like"], "Levels 20-40 (lvl 40)")
         self.assertLess(len(json.dumps(short)), len(json.dumps(long)))
         again, _ = mb.make(short, self.dir / "again.xml")
         self.assertEqual(again, rows)

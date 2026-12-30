@@ -13,7 +13,9 @@
 
 A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage or variant, and "in_game" for the planner file. A loadout:
 
-  name       with its level in it: "Endgame (lvl 95)" (or give the plan a "level" for those without)
+  stage      "20-40": names it "Levels 20-40 (lvl 40)" and sets that level's resistance penalty. The stages: tools/build_stages.py. "level": 38 beside it
+             for another level, and "called": "budget" for a word after the name
+  name       instead of a stage, for a variant: with its level in it, "Boss tree (lvl 95)" (or give the plan a "level" for those without)
   passives   names or ids, in the order you want them. Each is joined to the tree by the cheapest way, so naming the notables
              is enough. Where a name is on several passives, the nearest is taken. Ascendancy passives and campaign
              rewards go in the same list. Where a passive offers a choice, name the choice: "Bolstering Implants".
@@ -51,7 +53,7 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
   config     PoB's own setting names: {"enemyDistance": 50}. Say in the build's notes what you assumed.
   custom     {"<why>": "<modifier line>"} for what PoB doesn't count
 
-"in_game": {"stages": {"1": "Acts 1-2 (lvl 25)", "96": "Endgame (lvl 96)"}, "gear_only": {"73": "Early maps (lvl 74)"},
+"in_game": {"stages": {"1": "Levels 1-20 (lvl 20)", "91": "Full juice (lvl 95)"}, "gear_only": {"73": "Tiers 11-15 (lvl 90)"},
             "description": "...", "keep": "<older .build>", "ascended": 20, "respec": {"65": ["Blackflame Covenant", 12345], "85": "any"}, "show_all_from": 80}
              writes the one .build file for the game's planner beside the PoB file. The words mean what they do in ingame_build.py.
 
@@ -76,21 +78,22 @@ import affix_check  # noqa: E402
 import build_xml  # noqa: E402
 import lua_table  # noqa: E402
 import obtainable  # noqa: E402
+import build_stages  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
 AFFINITY = re.compile(r"Grants (?:Lesser |Moderate |Greater )?\w+ Affinity|Pale Sovereign's Demand")
 ASCENDANCY_POINTS = 8  # the most a character has
-CAMPAIGN_DONE = 65     # level by which every quest reward is in
+CAMPAIGN_DONE = build_stages.MAPS     # level by which every quest reward is in
 REWARD_PICKS = ("Fire Tattoo of Ngamahu", "Cold Tattoo of Tasalio", "Lightning Tattoo of Tawhoa", "Kaom's Lesson", "Venom Draught of Stone", "Kabala Clan Relic")
 ATTRIBUTES = {"str": "strNodes", "dex": "dexNodes", "int": "intNodes"}
 GEM_KEYS = {"name", "level", "quality", "corrupted", "corrupt_level", "minion", "stages"}
 SETS = {1: "weapon_set_1", 2: "weapon_set_2"}
-KEYS = {"name", "like", "without", "passives", *SETS.values(), "attributes", "skills", "items", "active", "jewels", "config", "custom", "active_weapon_set"}
+KEYS = {"name", "stage", "level", "called", "like", "without", "passives", *SETS.values(), "attributes", "skills", "items", "active", "jewels", "config", "custom", "active_weapon_set"}
 GEM = re.compile(r"(?P<name>.+?)(?: (?P<level>\d+)(?:/(?P<quality>\d+))?)?")   # "Spiral Volley 20/20"
 EXAMPLE = {
     "class": "Sorceress", "ascendancy": "Stormweaver", "notes": "An example for trying the tool, not a tested or recommended build.",
-    "loadouts": [{"name": "Campaign (lvl 40)", "passives": ["Mana Blessing", "Raw Power", "Tempest Caller", "Sun Clan Relic"], "attributes": {"str": 1},
+    "loadouts": [{"name": "Levels 20-40 (lvl 40)", "passives": ["Mana Blessing", "Raw Power", "Tempest Caller", "Sun Clan Relic"], "attributes": {"str": 1},
                   "skills": [{"gems": ["Spark", "Controlled Destruction"], "level": 9, "full_dps": True, "label": "Hold this"},
                              {"gems": ["Elemental Storm"], "from": "Tempest Caller"}],
                   "items": {"Weapon 1": {"base": "Withered Wand", "mods": ["30% more Spell Damage"]},
@@ -273,9 +276,37 @@ def known_parts(plan: dict) -> None:
             raise BadPlan(f"{x.get('name') or n}: a loadout has no {', '.join(sorted(set(x) - KEYS))}; it has {', '.join(sorted(KEYS))}")
 
 
+def staged(plan: dict) -> dict:
+    """The plan with a name and that level's resistance penalty for every loadout that says its stage. "like" may name the stage too."""
+    if not any("stage" in x for x in plan.get("loadouts") or []):
+        return plan
+    out, names = [], {}
+    for x in plan["loadouts"]:
+        x = dict(x)
+        if stage := x.pop("stage", None):
+            if "name" in x:
+                raise BadPlan(f"{x['name']}: a loadout has a stage or a name, not both. \"called\" adds a word to the stage's name")
+            word, level = x.pop("called", ""), x.pop("level", None)
+            try:
+                title = build_stages.title(str(stage), level)
+            except SystemExit as e:
+                raise BadPlan(str(e)) from None
+            x["name"] = title.replace(" (", f", {word} (") if word else title
+            names.setdefault(str(stage), x["name"])
+            worse = build_stages.penalty(level_in(title))
+            if worse > build_stages.penalty(100) or "like" in x:      # the full penalty is what PoB counts by itself
+                x["config"] = {"resistancePenalty": worse if worse > build_stages.penalty(100) else None, **x.get("config", {})}
+        elif {"level", "called"} & x.keys():
+            raise BadPlan(f"{x.get('name')}: \"level\" and \"called\" go with \"stage\"")
+        if x.get("like") in names:
+            x["like"] = names[x["like"]]
+        out.append(x)
+    return {**plan, "loadouts": out}
+
+
 def full(plan: dict, warnings: list[str] | None = None) -> dict:
     """The plan with every loadout spelled out: what one takes over from the loadout it is "like" filled in. Skill groups without gems go."""
-    plan = with_item_jewels(plan)
+    plan = with_item_jewels(staged(plan))
     empty = [x.get("name", "") for x in plan.get("loadouts") or [] if any(not g.get("gems") for g in x.get("skills", []))]
     if empty:
         plan = {**plan, "loadouts": [{**x, "skills": [g for g in x.get("skills", []) if g.get("gems")]} for x in plan["loadouts"]]}
@@ -551,7 +582,7 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
     for n, x in enumerate(loadouts, 1):
         title = x.get("name", "")
         if level_in(title) is None and not plan.get("level"):
-            raise BadPlan(f"loadout {n} needs its level in its name, such as \"Endgame (lvl 95)\"")
+            raise BadPlan(f"loadout {n} needs its level in its name, such as \"Full juice (lvl 95)\", or a \"stage\"")
         at_level = level_in(title) or plan.get("level")
         affine = any(AFFINITY.search(str(i)) for i in (*x.get("items", {}).values(), *x.get("jewels", {}).values()))
         taken, sets, attributes, chosen = joined(x, cls["name"], asc["name"] if asc else None, warnings)

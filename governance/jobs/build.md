@@ -12,7 +12,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `skill_test.py "<skill>"` | First look; `--at 45`: levelling. `skill_brief.py`: its facts | A start, no verdict |
 | `gear_search.py <build.xml> -o <new.xml>` | All gear from nothing. `--budget 40`; `--campaign`; `--two-rings` | Rough rare prices |
 | `gear_tune.py <build.xml> -o <new.xml>` | **Improve worn gear**, supports, `--bases`, `--corruptions all`, `--legacies` | Same rolls |
-| **Every search** (`aims.py`): `--keep "tree: Act 4"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest ||
+| **Every search** (`aims.py`): `--keep "tree: Levels 20-40"`, `--ban`, `--goal "dps * area"`, `--hold "move >= 1.3"` | Keep part, better the rest ||
 | `tree_sets.py <build.xml>` | Map, boss tree||
 | `map_speed.py <build.xml>` | Travel speed | Blink |
 | `pack_clear.py` | Clearing packs | |
@@ -58,10 +58,10 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
   needs chaos resistance too, and mana for a whole fight. Tick "Include in Full DPS" on every damage source the
   build really uses and nothing else, and report Full DPS.
 - **No blocked supports**, and never drop a support for mana.
-- **Bossing** is judged against the full-juice map boss, never PoB's boss preset (decision 0012).
-- **Stages:** campaign acts 1-6, early maps, midgame, endgame, super high investment. Levelling trees only add, with at
-  most one full respec (or `--respec`), and take a mechanic once the build can use it. Campaign gear is a twink set
-  unless asked for a league start.
+- **Bossing** is judged against its stage's map boss, never PoB's preset (decisions 0012, 0062).
+- **Stages** (`build_stages.py`): levels 1-20, 20-40, 40-60, 60-80, tiers 1-5, 6-10, 11-15, full juice, super. Judge gems, gear
+  and points at the end level. Trees only add, with at most one full respec (or `--respec`), and take a mechanic once the
+  build can use it. Campaign gear is a twink set unless asked for a league start.
 - **Build feel:** say the mapping buttons of every loadout. `build_check.py` wants a reason for each beside the main skill.
   Life, mana (giga boss), numbers and passives never need a flask pressed. Lavianga's isn't.
 - **Files:** never edit the player's own file or make one per variant. One "`<build>` - dev" copy holds every
