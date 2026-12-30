@@ -519,7 +519,7 @@ def cmd_find(a) -> int:
     if not found:
         f.close()
         print(f"{a.base}: no {a.rarity} start on sale")
-        return
+        return 0
     found.sort(key=lambda r: bool(craft_buyers.faults(row_of(f, r, a.bank, a.account, datetime.now(timezone.utc)), f.slot, sum(f.places.values())))) if not a.own else None   # sound ones first
     pays = found[:SAVED] if a.own else [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
     now = datetime.now(timezone.utc)   # one time for the whole search: a newer search of the base replaces all of it
