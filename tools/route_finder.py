@@ -37,13 +37,15 @@ NAMED = 4          # so many kinds of line a side are told apart; other good one
 SEEN = 3           # saved listings of the slot with a line before its worth is believed: the model guesses high for a line it hardly met
 RUNE = "Greater Iron Rune"   # what a finished weapon or armour gets in its free sockets
 SANCTIFY, SPREAD = "Omen of Sanctification", (0.78, 1.22)   # what it multiplies each line by [crafting/omens]
-LEARN = 14         # rounds of playing the plan and correcting the prices and odds of the places it really comes to
+LEARN = 4          # rounds after the last digging, of playing the plan and correcting the prices and odds of the places it really comes to
+LEARN_AIM = 14     # rounds in all with an aim, half in a first look
 LEARN_OWN = 24     # the same for a piece somebody keeps: each round also finds a better worth for a finished one
 TRIES = 100        # plays of each start a round
 ENOUGH = 12        # saved listings of a base that are needed to price what comes out
-SHORT = 500        # places: a search of no more than this is a first look, with half the rounds
-GROW = 8           # rounds after which new places are looked at too, where the plan could lead
+SHORT = 500        # places: a search of no more than this is a first look, with few rounds
 EXPLORE = 400      # places looked at first when there is an aim: the digging then does the work. Counted, not timed, so that a search finds the same again
+WIDE = 300         # the same without one; the rest of a search digs where the plan leads. 1,500 looked at widely left a plan that made 1.6 divines where 300 and digging made 11
+FIRST = 4          # rounds of digging in a first look
 CLOSE = 3          # starts followed to an aim for each number of lines they still miss
 DIG = 100          # places opened that way a round
 DOUBT = 0.35       # how far a price from one example is lowered; from n examples by this over the root of n. A plan picks what looks dear, so what few examples show is mostly luck
@@ -433,7 +435,7 @@ class Finder:
         self.starts, prior = starts, defaultdict(list)
         self.asks = [(good_of(shown), s["cost"]) for s, shown in zip(starts, self.engine.look(starts)) if s["listed"]]
         with metrics.step("explore"):
-            seen = self.engine("explore", starts=starts, most=EXPLORE if self.aim else places, seconds=60 if self.aim else 25)
+            seen = self.engine("explore", starts=starts, most=EXPLORE if self.aim else min(places, WIDE), seconds=60)
         self.keys, best = seen["from"], []
         real: dict[str, list[float]] = defaultdict(list)
 
@@ -449,7 +451,8 @@ class Finder:
         self.note(f"{seen['opened']} places looked at, {seen['places']} seen")
         near = [k for _, k in sorted(zip((self.aim.lacks(s) for s in self.engine.look(starts)), self.keys), key=lambda x: x[0])] if self.aim else []   # each start gets a round of digging of its own first: together, none gets far enough to close its loop
         tried: dict[int, list[tuple[float, int, float]]] = defaultdict(list)   # start: (what its plays made, plan, what that plan promised)
-        rounds, grow = (LEARN_OWN if own else LEARN, GROW) if places > SHORT else (LEARN // 2, GROW // 3)
+        grow, half = FIRST if places <= SHORT else max(FIRST, (places - WIDE) // DIG), 1 if places > SHORT else 2
+        rounds = LEARN_OWN if own else LEARN_AIM // half if self.aim else grow + LEARN // half
         for turn in range(rounds):
             self.sell = {}
             for k, v in prior.items():
@@ -499,6 +502,14 @@ class Finder:
                         again.append((-got["cost"] if got else -math.inf, plan, promised))
                 self.plans[i] = max(again, default=self.plans[i])
         best = sorted(self.plans, key=lambda i: -self.plans[i][0])
+        if not own:   # the round that played best was mostly the luckiest: its plan, the runner-up and the last one play again on the same dice
+            for i in best[:keep]:
+                again = []
+                for _, plan, promised in {x[1]: x for x in [*sorted(tried[i], reverse=True)[:2], tried[i][-1]]}.values():
+                    out = self.engine("play", start=starts[i], plan=plan, tries=4 * TRIES, seed=77, most=LONG if self.aim else 300)["out"]
+                    again.append((statistics.fmean(v - o["spent"] for v, o in zip(self.value(self.prices, out), out)) - starts[i]["cost"], plan, promised))
+                self.plans[i] = max(again)
+            best = sorted(best[:keep], key=lambda i: -self.plans[i][0]) + best[keep:]
         self.note("best starts: " + "; ".join(f"{self.plans[i][0]:+.1f}" for i in best[:keep]))
         return [i for i in best if self.plans[i][0] > -math.inf] or best[:1]
 
