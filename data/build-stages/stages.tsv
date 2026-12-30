@@ -1,0 +1,10 @@
+id	name	from_level	to_level	level	boss	about
+1-20	Levels 1-20	1	20	20		campaign
+20-40	Levels 20-40	20	40	40		campaign
+40-60	Levels 40-60	40	60	60		campaign
+60-80	Levels 60-80	60	80	80	tier-5	end of the campaign, then the first maps
+tiers-1-5	Tiers 1-5	80	82	82	tier-5	maps of tier 1 to 5
+tiers-6-10	Tiers 6-10	82	85	85	tier-10	maps of tier 6 to 10
+tiers-11-15	Tiers 11-15	85	90	90	tier-15	maps of tier 11 to 15
+full-juice	Full juice	90	100	95	full-juice-city	tier 16 maps with everything that makes them harder
+super	Super investment	90	100	98	full-juice-city	the same maps with the best gear there is

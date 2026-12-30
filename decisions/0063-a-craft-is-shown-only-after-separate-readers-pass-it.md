@@ -1,5 +1,5 @@
 ---
-id: "0062"
+id: "0063"
 title: A craft is shown only after separate readers pass it
 summary: A craft must fit one buyer and pass at least four separate readers before anybody is offered it.
 status: working

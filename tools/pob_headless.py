@@ -25,7 +25,7 @@ In code:
   with Pob() as pob:
       info = pob.load("build.xml")      # context, alloc (node ids), base
       m = pob.eval(add=[123], remove=[456])
-      pob.loadout("Midgame (lvl 86)")   # level 86, from the title; level=N overrides it
+      pob.loadout("Tiers 11-15 (lvl 86)")   # level 86, from the title; level=N overrides it
       m = pob.swap(gems=[{"group": 3, "index": 2, "name": "Efficiency II"}],
                    items=[{"slot": "Ring 1", "raw": "..."}])   # undone after
       pob.watch(["Living Bomb"])        # from now on every answer's "skills" holds that skill's own hit, crit, ignite and more
@@ -148,7 +148,7 @@ class PobError(RuntimeError):
 
 
 def level_in(title: str) -> int | None:
-    """The character level a loadout's title names: "Midgame (lvl 86)" is 86."""
+    """The character level a loadout's title names: "Tiers 11-15 (lvl 86)" is 86."""
     m = re.search(r"\b(?:lvl|lv|level)\s*(\d+)\b(?!\s*(?:supports?|gems?|skills?)\b)", title, re.I)
     return int(m[1]) if m else None
 

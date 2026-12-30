@@ -35,6 +35,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `simulate_charges`: whether a build makes enough charges for what spends them
 - `get_fight_rules`: the hit rates and assumptions those three use, and where each comes from
 - `get_jewel_reach`: which passives a radius jewel reaches in every socket of a build's tree, and what they cost in points
+- `get_build_stages`: the stages every build is made in, and the passive points and resistance penalty at a level
 - `get_small_passive_worth`: whether small passives on their own beat whole clusters for a build, per point
 - `get_fight_plan`, `save_fight_plan`: look up or save what you press in a boss fight with a build
 - `get_verdicts`: what you said about past builds and ideas
@@ -58,6 +59,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Make a build
 
+- `build_stages.py`: the stages of a build, from levels 1-20 to super investment, and what a character has at a level
 - `quick_build.py`: one endgame build, from idea to finished files
 - `make_build.py`: a build with several stages, from a short plan
 - `skill_brief.py`: one page of facts about a skill

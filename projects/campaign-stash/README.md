@@ -43,7 +43,7 @@ It is JSON with these fields. `save` refuses any other, because the database wou
 | `build` | The build's id on the app's builds page (`build-gallery/data/index.json`). That page then links to this setup |
 | `start` | Only where the run differs by class: `Ranger`. Where two ascendancies need their own list, the ascendancy after it: `Witch, Lich` |
 | `name`, `updated`, `settled`, `note` | `note` shows under the panels until `settled` is true |
-| `stages[]` | `act`, and `level`: the character's level at the END of the act |
+| `stages[]` | Leave it out: the run then has the stages of `tools/build_stages.py` up to level 80. Else `level`, the character's level at the END of each; lists from before 30 December 2026 have an `act` too |
 | `items[]` | `must` (lines the trade search insists on), `id` (the same in every start's list when it is the same physical item), `name`, `base`, `unique`, `rarity` (when neither unique nor rare), `slot` (`SLOTS` in the tool), `level` it goes on, `second_set` (a weapon: the level from which it is in weapon set 2, the same as `level` when it never is in the first; its `slot` stays the hand), `item_level` (the lowest worth buying, for an item whose granted skill rises with it: the trade search asks for it), `out_level` (null: to the end), `replaces` (an id), `mods` (the owner's own rolls; else the unique's ranges), `sockets` (names in it), `owned`, `note` |
 | `gems[]` | `name`, `kind` (`skill` or `support`), `level`, `out_level`, `in_skill` (also a skill an item grants), `qty`, `owned`, `note` |
 | `currency[]` | `name`, `level` (when it is used at one, such as an uncut gem: it is then taken out and carried like gear), `qty` (null: not decided, and the page says so), `use`, `owned` |
@@ -53,7 +53,7 @@ It is JSON with these fields. `save` refuses any other, because the database wou
 ## The rules of the layout
 
 - One tab of 12 by 12: gear from left to right in the order it goes on, gems below by skill, currency in the last row. What doesn't fit gives gems and currency a second tab.
-- One visit to the stash per act. What goes on later in the act is carried on the right of the 12 by 5 inventory, so what drops has one block of room; the tool prints the squares left free.
+- One visit to the stash per stage. What goes on later in the stage is carried on the right of the 12 by 5 inventory, so what drops has one block of room; the tool prints the squares left free.
 - Setups are modules: one list per build, and per starting class where the run differs. Loading one never touches another build's. Each build has its own stash and ticks. The starts of a build share its stash: the first one loaded has the best places, shared things keep their square and tick, extras take what is free, then a tab "More". `campaign_kit.py drop <setup>` takes one off. The page shows a picker once there are two; `#campaign--<setup>` opens one, and a build's id alone opens its first.
 - What comes off lies where the thing that replaced it was, until the next visit.
 

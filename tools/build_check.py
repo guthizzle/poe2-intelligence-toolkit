@@ -45,7 +45,8 @@ What each check looks at:
   travel-speed               metres a second between packs, from its Blink, dash and movement speed (map_speed.py): information
   rings                      two rare rings at endgame, where one and Kalandra's Touch does: a warning (not for a budget or league start loadout)
   charges                    with a saved fight plan: the charges each spender really finds, and the DPS at that (charge_budget.py)
-  boss-time                  time to kill the full-juice map boss (juice_boss.py): over 20 s fails an endgame loadout
+  stage-names                acts, early maps, midgame or endgame in a loadout's name: a warning, as builds have the stages of build_stages.py now
+  boss-time                  time to kill the boss of its stage (build_stages.py, juice_boss.py): over 20 s fails a map stage
   condition                  settings that change the numbers and that nothing in the build supplies. "The enemy is Shocked" and the like count for
                              the share of the boss fight the build's own hits keep it up, and fail when nothing does. "Armour Broken" warns when the
                              main skill can't break Armour and no other skill does
@@ -132,6 +133,7 @@ import obtainable  # noqa: E402
 import receipt  # noqa: E402
 import small_passives  # noqa: E402
 import sources  # noqa: E402
+import build_stages  # noqa: E402
 import support_check  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
@@ -139,9 +141,8 @@ from pob_headless import Pob, PobError, level_in  # noqa: E402
 RESISTANCE_CAP = 75
 CHAOS_FLOOR = 50
 RARITY_FLOOR = 100
-MAPS_LEVEL, ENDGAME_LEVEL = 65, 90
+MAPS_LEVEL, ENDGAME_LEVEL = build_stages.MAPS, build_stages.LATE
 EASY_S, SLOW_S = 10, 20
-QUEST_POINTS = ((64, 24), (60, 20), (50, 16), (40, 12), (28, 8), (14, 4), (1, 0))  # the level each act ends at, measured by the owner in 1.0.1 (act 5 to be confirmed); four points an act, as in PoB's table
 ASCENDANCY_POINTS = 8
 AILMENT_HALF = 0.5        # up for less of the fight than this, a ticked ailment that the DPS leans on is mostly not there: it fails
 AILMENT_LEAST, AILMENT_LEAN = 0.05, 0.05   # an ailment up for less of the fight than this isn't there; DPS that leans on its gaps by more than this is called out
@@ -222,11 +223,10 @@ def two_rings(name: str, level: int, items: list[dict]) -> bool:
 
 
 def stage(name: str, level: int) -> str:
-    """campaign, maps or endgame."""
+    """campaign, maps or endgame (full juice)."""
     if level < MAPS_LEVEL:
         return "campaign"
-    late = re.search(r"endgame|high invest|bossing", name, re.I)
-    return "endgame" if level >= ENDGAME_LEVEL or late else "maps"
+    return "endgame" if build_stages.of(name, level).id in ("full-juice", "super") else "maps"
 
 
 class Findings(list):
@@ -305,6 +305,10 @@ def file_checks(path: Path, out: Findings, wanted) -> None:
     for title, skill, what in item_skill_links(ET.parse(path).getroot()):
         if wanted(title):
             out.add("item-skill", "warn", title, what, "the file: a skill group's item against the items worn", skill)
+    old = [t for t in (s.get("title") or "" for s in ET.parse(path).getroot().iter("Spec")) if build_stages.OLD.search(t) and not build_stages.named(t)]
+    if old:
+        out.add("stage-names", "warn", None, f"names stages the old way ({', '.join(old[:3])}{' ...' if len(old) > 3 else ''}). A build made or changed now has the stages of tools/build_stages.py: "
+                + ", ".join(s.name for s in build_stages.stages()), "the file")
     campaign = [t for t in (s.get("title") or "" for s in ET.parse(path).getroot().iter("Spec"))
                 if (level_in(t) or 999) <= MAPS_LEVEL]
     if len(campaign) > 1:
@@ -324,7 +328,7 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
     # A weapon set point is spent in every set at once, so only the fuller set costs passive points.
     sets = [points["set1"], points["set2"], points["set3"]]
     used = points["used"] - sum(sets) + max(sets)
-    most = level - 1 + next(q for at, q in QUEST_POINTS if level >= at) + points["extra"]
+    most = build_stages.points(level) + points["extra"]
     if used > most:
         out.add("points", "fail", name, f"spends {used:.0f} passive points; level {level} has {most:.0f} with every quest point", "PoB result")
     if points["ascendancy"] > ASCENDANCY_POINTS:
@@ -1047,7 +1051,7 @@ def play_checks(path: Path, name: str, main: str, casts: list[dict], row: dict, 
                     "and what the build loses without it, or take it out", "the file and PoB result", skill)
 
 
-def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, path: Path) -> dict:
+def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Findings, path: Path) -> dict:
     base, context = info["base"], info["context"]
     level, when = context["level"], stage(name, context["level"])
     view = pob.view()
@@ -1056,7 +1060,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
            "effective_life": round(base["ehp"]), "rarity": round(base["rarity"]),
            "resistances": {e: round(base[e + "_res"]) for e in ("fire", "cold", "lightning", "chaos")},
            "mana_in": round(base["mana_regen"] + base["mana_leech"], 1), "mana_out": round(base["mana_cost_ps"], 1),
-           "boss_time_s": None, "boss_dps": None, "chaos_hit_survived": None}
+           "boss": boss and boss["preset"], "boss_time_s": None, "boss_dps": None, "chaos_hit_survived": None}
     if info.get("level_from") == "kept":
         out.add("level", "warn", name, f"its name gives no level, so it was judged at the file's level {level}", "the file", "name")
 
@@ -1072,13 +1076,14 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
             chaos = t["survival"].get("Chaos")
             row.update(boss_time_s=t["ttk_s"], boss_dps=t["effective_dps"],
                        chaos_hit_survived=chaos and chaos["biggest_unjuiced_hit_survived"])
-            usual = boss["preset"] == "full-juice-city"     # the bars are for this boss; a harder one only warns (decision 0012)
+            usual = boss["own"]     # the bars are for its stage's boss; another one only warns (decisions 0012, 0062)
+            done = late or level >= build_stages.of(name, level).level or build_stages.named(name)     # an older name in the middle of a stage only warns
             # judged by the least that what PoB leaves out surely adds
             takes = t["ttk_s"] * min(1.0, row["dps"] / said["low"]) if said["low"] else t["ttk_s"]
             with_it = f"; about {t['ttk_s'] * row['dps'] / said['likely']:.0f} s, {takes:.0f} s at the worst, with {'; '.join(said['leaves_out'])}, which PoB leaves out" if takes < t["ttk_s"] else ""
             if takes > EASY_S:
-                out.add("boss-time", "fail" if late and usual and takes > SLOW_S else "warn", name,
-                        f"takes {t['ttk_s']:.0f} s to kill the {'full-juice' if usual else boss['preset']} map boss ({t['effective_dps']:,} of PoB's {row['dps']:,} DPS reaches it{with_it}); "
+                out.add("boss-time", "fail" if done and usual and takes > SLOW_S else "warn", name,
+                        f"takes {t['ttk_s']:.0f} s to kill the {'full-juice' if boss['preset'] == 'full-juice-city' else boss['preset']} map boss ({t['effective_dps']:,} of PoB's {row['dps']:,} DPS reaches it{with_it}); "
                         f"{EASY_S} s is easy, {SLOW_S} s the most" + ("" if usual else " for the usual boss"), "PoB result against the boss model (tools/juice_boss.py)",
                         "" if usual else boss["preset"])
         else:
@@ -1148,7 +1153,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
             out.add("mana", "fail", name, f"the fight can't be played out: {e}", "tools/mana_fight.py", "fight")
     if played:
         # an excuse written for the usual boss must not cover a harder one, so that one's findings have their own id
-        about = boss["preset"] if boss["preset"] != "full-juice-city" else ""
+        about = "" if boss["own"] else boss["preset"]
         if played["clear"]["killed"] and played["clear"]["first_dry_s"] is None and not played["lasts"]:
             about = about or "life"     # mana lasts, life doesn't: a reason given for life covers it
         row["fight"] = played
@@ -1187,7 +1192,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
                 out.add("assumption", "warn", name, f"{skill} fires {n:g} bolts a shot and PoB counts one: if every bolt hits the same enemy that is worth "
                         f"\"{100 * (n - 1):.0f}% more Damage\", which test T-0038 has not confirmed", "PoB result and ledger PV-0025", f"bolts {skill}")
     if when != "campaign":
-        flask_check(pob, name, info, used, plan, casts, bool({"mana:life", f"mana:life@{slug(name)}"} & set(receipt.reasons(path))), out)
+        flask_check(pob, name, info, used, plan, casts, bool({"mana:life", f"mana:life@{slug(name)}"} & set(receipt.reasons(path))), out, None if late else boss)
     play_checks(path, name, context["main_skill"], casts, row, out)
     cooldown_checks(name, pob.gem_text()["groups"], casts, out)
     if worth := pob.mark_crit():
@@ -1224,11 +1229,12 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict, out: Findings, p
     return {**row, "_view": view}
 
 
-def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, casts: list[dict], life_argued: bool, out: Findings) -> None:
-    """Whether life and mana last the hardest boss with no flask pressed. A flask that runs by itself is no button.
+def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, casts: list[dict], life_argued: bool, out: Findings, boss: dict | None = None) -> None:
+    """Whether life and mana last the hardest boss, or this one, with no flask pressed. A flask that runs by itself is no button.
 
     life_argued: the build gives a reason why its life lasts, so PoB's plain sum doesn't overrule it here."""
-    boss = juice_boss.build_boss(juice_boss.PRESETS["giga-juice"], "expected")
+    hardest = "the hardest boss" if boss is None else "its stage's boss"
+    boss = boss or juice_boss.build_boss(juice_boss.PRESETS["giga-juice"], "expected")
     t = juice_boss.live_ttk(pob, info, boss)
     if not t:
         return
@@ -1256,9 +1262,9 @@ def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, casts: 
     if rate < 0 and not life_played and not life_argued and used["life"] / -rate < seconds:
         short.append(f"life runs out after {used['life'] / -rate:.1f} s, {-rate:,.0f} a second more spent than comes back")
     if short:
-        out.add("flask", "warn", name, f"needs a flask pressed on the hardest boss ({seconds:.0f} s){by_itself}: {'; '.join(short)}. Ideally no build does", "tools/mana_fight.py")
+        out.add("flask", "warn", name, f"needs a flask pressed on {hardest} ({seconds:.0f} s){by_itself}: {'; '.join(short)}. Ideally no build does", "tools/mana_fight.py")
     else:
-        out.add("flask", "info", name, f"life and mana last the hardest boss ({seconds:.0f} s) with no flask pressed{by_itself}" + (", life by the reason given for mana:life" if life_argued and rate < 0 else ""), "tools/mana_fight.py")
+        out.add("flask", "info", name, f"life and mana last {hardest} ({seconds:.0f} s) with no flask pressed{by_itself}" + (", life by the reason given for mana:life" if life_argued and rate < 0 else ""), "tools/mana_fight.py")
 
 
 def assumption_checks(name: str, base: dict, view: dict, out: Findings) -> None:
@@ -1398,7 +1404,7 @@ def own_main(pob: Pob, info: dict) -> tuple[dict, str]:
     return {**info, "base": seen["base"], "context": seen["context"]}, was
 
 
-def check(path: str | Path, loadout: str | None = None, preset: str = "full-juice-city") -> dict:
+def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dict:
     """{"build", "ok", "loadouts": measured rows, "findings", "unused_reasons", "not_run"}. Raises PobError or ValueError."""
     path = Path(path)
     if not path.exists():
@@ -1407,7 +1413,6 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
         return check_planner(path)
     out = Findings()
     tree = tree_path.load_tree()
-    boss = {**juice_boss.build_boss(juice_boss.PRESETS[preset], "expected"), "preset": preset}
 
     root = ET.parse(path).getroot()
     specs = list(root.iter("Spec"))
@@ -1430,7 +1435,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "full-juic
                 info, instead = own_main(pob, info)
                 if instead:
                     found.add("main-skill", "info", title, f"judged on {info['context']['main_skill']}, its strongest skill in use: the file stands on {instead}, which this loadout doesn't count", "PoB result")
-            row = loadout_checks(pob, title, info, boss, found, path)
+            row = loadout_checks(pob, title, info, build_stages.boss(title, info["context"]["level"], preset), found, path)
             claimed = next(iter(claims.values())) if len(claims) == 1 else claims.get(name, set())
             view = row.pop("_view")
             tree_checks(pob, title, info, view, found, tree, claimed, after(info["context"]["level"]))
@@ -1474,7 +1479,7 @@ def show(r: dict, everything: bool) -> None:
     for x in r["loadouts"]:
         res = "/".join(str(v) for v in x["resistances"].values())
         print(f"{x['loadout']}: level {x['level']}, {x['dps']:,} DPS{played(x)}, resistances {res}, rarity {x['rarity']}%, mana {x['mana_in']:.0f} in "
-              f"{'an unknown amount' if x['mana_out'] is None else format(x['mana_out'], '.0f')} out" + (f", juiced boss {x['boss_time_s']} s" if x["boss_time_s"] else "")
+              f"{'an unknown amount' if x['mana_out'] is None else format(x['mana_out'], '.0f')} out" + (f", {x['boss']} boss {x['boss_time_s']} s" if x["boss_time_s"] else "")
               + ((f" ({x['fight']['clear']['time_s']} s played out)" if x["fight"]["clear"]["killed"] else " (no kill when played out)") if x.get("fight") else "")
               + (f", survives a {x['chaos_hit_survived']:,} chaos hit" if x["chaos_hit_survived"] else ""))
         if x.get("buttons"):
@@ -1508,7 +1513,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build", type=Path)
     ap.add_argument("--loadout")
-    ap.add_argument("--boss", default="full-juice-city", choices=sorted(set(juice_boss.PRESETS) - {"no-juice"}), help="the boss to judge against")
+    ap.add_argument("--boss", default="", choices=sorted(set(juice_boss.PRESETS) - {"no-juice"}), help="judge against this boss instead of each stage's own (tools/build_stages.py)")
     ap.add_argument("--all", action="store_true", help="also show the measured facts (info)")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tune the gear a loadout wears, one modifier, support, rune or choice of yours at a time, towards a goal you write yourself.
 
-  python tools/gear_tune.py build.xml --loadout "Endgame (lvl 95)" -o tuned.xml
+  python tools/gear_tune.py build.xml --loadout "Full juice (lvl 95)" -o tuned.xml
   python tools/gear_tune.py build.xml --loadout "..." -o tuned.xml --goal "[Living Bomb].hit + 0.8 * [Living Bomb].ignite_dps * [Living Bomb].ignite_s"
   python tools/gear_tune.py build.xml --loadout "..." -o tuned.xml --hold "life_leech - life_cost_ps >= 500" --hold "speed <= 2.4" --free move
   python tools/gear_tune.py build.xml --loadout "..." -o tuned.xml --slots "Ring 1,Boots" --supports "Cyclone" --runes

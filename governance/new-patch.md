@@ -24,7 +24,8 @@ ones write. Each step's details stay in the file it names. Skip a step only when
 | 12a | Secrets | Major patch or new league: compare the new client's quest flags, hidden voiced lines and exchange slots with the last version's (how: `research/curated/secrets/secrets-1-0.md`, "How it works"), and read what players found. Start `research/curated/secrets/secrets-<patch>.md`. | The page lists each find as steps with its label, or says none was found and what was searched |
 | 13 | Prices | `data/prices/README.md`. New league: first add its name and start date to `LEAGUE_STARTS` in `tools/prices.py`; from then on every tool refuses the old league's prices, and none is deleted. Then `python tools/prices_refresh.py` | `python tools/prices.py show "Divine Orb"` gives today's |
 | 14 | Trade site's modifier list | Only after a new league or new modifiers. No automatic source is permitted: the owner saves the pages by hand (`data/trade/README.md`). | `python tools/trade_link.py` makes a link for a new modifier |
-| 15 | Ladder | A week into the league (`data/ladder/README.md`) | The meta pages name the new date |
+| 15 | Build stages | `data/build-stages` holds quest points, resistance penalties and levels: compare them with the patch notes, then `python tools/datasets.py stamp data/build-stages` | `python tools/tests/run.py --suite "build stages"` passes |
+| 16 | Ladder | A week into the league (`data/ladder/README.md`) | The meta pages name the new date |
 
 A hotfix that changes no number needs steps 1 and 2 only. Old captures, prices and results are never deleted or overwritten:
 a new version gets new files.

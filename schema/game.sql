@@ -521,6 +521,28 @@ CREATE TABLE "area_link" (
   PRIMARY KEY ("area_id", "to_id")
 );
 
+-- The stages a build is made in: 20 levels each up to 80, then maps by tier. `level` is where gems, gear and points are judged, `boss` the preset of juice_boss.py.
+-- Filled by: data/build-stages (in Git)
+CREATE TABLE "build_stage" (
+  "id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "from_level" INTEGER NOT NULL,
+  "to_level" INTEGER NOT NULL,
+  "level" INTEGER NOT NULL,
+  "boss" TEXT,
+  "about" TEXT NOT NULL,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- What a character has from a level on: passive points from quests, and the penalty to fire, cold and lightning resistance.
+-- Filled by: data/build-stages (in Git)
+CREATE TABLE "level_step" (
+  "level" INTEGER PRIMARY KEY,
+  "quest_points" INTEGER NOT NULL,
+  "penalty" INTEGER NOT NULL,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
 -- An Affinity, granted by a unique such as Pale Sovereign's Demand. `tag` is the modifier tag it counts on equipped items.
 -- Filled by: get_affinities
 CREATE TABLE "affinity" (

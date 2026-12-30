@@ -11,7 +11,7 @@ from harness.core import ROOT, Answer, Problem, Tool, next_call, source, tracked
 
 SECONDS = 60.0          # how long PoB may take for one answer
 EXAMPLE = "tools/tests/made-up-build.xml"
-BOSSES = ["giga-juice", "full-juice-city", "full-juice-6mod", "citadel-pinnacle", "no-juice"]
+BOSSES = ["giga-juice", "full-juice-city", "tier-15", "tier-10", "tier-5", "full-juice-6mod", "citadel-pinnacle", "no-juice"]
 
 
 def file_of(build: str) -> Path:

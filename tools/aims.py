@@ -2,7 +2,7 @@
 """What a build search keeps, what it never takes, and what it aims for: said once, in the same words, for every search.
 
   python tools/tree_weights.py optimise build.xml --loadout "..." --keep "item: Belt" --keep "passive: Resonance" --goal "dps * area ** 0.5" --hold "move >= 1.3"
-  python tools/aims.py set "toads, maps" --keep "tree: Act 4 (lvl 50)" --keep "modifier: Boots = movement speed" --hold "str >= 400"
+  python tools/aims.py set "toads, maps" --keep "tree: Levels 20-40 (lvl 40)" --keep "modifier: Boots = movement speed" --hold "str >= 400"
   python tools/gear_tune.py build.xml --loadout "..." --aims "toads, maps"      a saved set, on any search; words beside it are added
   python tools/aims.py show ["toads, maps"]                                     the saved sets, or one of them
   python tools/aims.py drop "toads, maps"

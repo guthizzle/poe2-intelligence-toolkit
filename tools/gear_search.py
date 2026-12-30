@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find better gear for a loadout: rare modifiers, bases, runes, plain jewels, the amulet's passive and uniques, all at once.
 
-  python tools/gear_search.py build.xml --loadout "Endgame (lvl 95)" -o better.xml
+  python tools/gear_search.py build.xml --loadout "Full juice (lvl 95)" -o better.xml
   python tools/gear_search.py build.xml --loadout "..." -o better.xml --budget 40          the whole set for 40 divines
   python tools/gear_search.py build.xml --loadout "Act 4 (lvl 50)" -o better.xml --campaign --slot-ilvl "Boots=35"
   python tools/gear_search.py build.xml --loadout "..." -o better.xml --keep "item: Weapon 1, Belt" --keep "modifier: Boots = movement speed" --ilvl 75 --max-divines 20

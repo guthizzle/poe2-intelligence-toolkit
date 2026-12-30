@@ -2,7 +2,7 @@
 """Levelling tree check: each stage's tree should only add to the last one.
 
 The owner (2026-12-21): levelling must not take passives and then refund them in a
-later act (respecs cost gold). One full respec in a campaign run is fine when
+later stage (respecs cost gold). One full respec in a campaign run is fine when
 the build plays a different setup until some level; otherwise each stage
 adds the most important parts first, and nodes the build can't use yet (for
 example Frenzy Charge nodes before it can make charges) wait until it can.
@@ -18,7 +18,7 @@ their titles (or by --order), and for each step lists the nodes refunded.
             violation
 
 Usage:
-  python tools/levelling_tree.py <build.xml> [--order "Acts 1-2 (lvl 25),Acts 3-4 (lvl 45),..."]
+  python tools/levelling_tree.py <build.xml> [--order "Levels 1-20 (lvl 20),Levels 20-40 (lvl 40),..."]
       [--respec "65=Blackflame Covenant,12345"] [--respec-share 0.5] [--json]
 
   --respec   a small respec you planned: a level, and each passive given back there by id or name ("65" alone: any). It counts for the

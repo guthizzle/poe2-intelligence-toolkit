@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Try changes to a build side by side, instead of writing a script for them. The build file isn't touched.
 
-  python tools/try_out.py build.xml --loadout "Endgame (lvl 95)" \\
+  python tools/try_out.py build.xml --loadout "Full juice (lvl 95)" \\
       "gem: Close Combat II > Burgeon II" \\
       "skill: +Herald of Ash, Magnified Area II; skill: -Blink" \\
       "item: Belt = Headhunter" "item: Boots + +35% increased Movement Speed" "passive: +Giant's Blood; passive: -Heavy Weaponry"

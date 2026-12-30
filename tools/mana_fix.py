@@ -14,7 +14,7 @@ Order of fixes (owner, 2026-12-21: giving up a support for efficiency is bad):
      --allow-efficiency on top.
 
 Usage:
-  python tools/mana_fix.py <build.xml> [--loadout "Midgame (lvl 86)"] [--level 86]
+  python tools/mana_fix.py <build.xml> [--loadout "Tiers 11-15 (lvl 86)"] [--level 86]
       [--ilvl 82] [--slots "Ring 1,Ring 2"] [--rarity-min 100] [--sup-tier 5]
       [--lineage] [--allow-support-swap] [--allow-efficiency]
       [--workers 4] [--out result.json] [--write new.xml]

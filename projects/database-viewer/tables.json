@@ -88,6 +88,8 @@
    "area": {"title": "Areas", "name": "name", "sub": "bosses", "value": "level",
     "add": {"bosses": "(select group_concat(boss, char(10)) from (select boss from game.area_boss where area_id = t.id order by n))"},
     "show": ["name", "act", "level", "kind", "bosses", "reach"]},
+   "build_stage": {"title": "Build stages", "name": "name", "sub": "about", "value": "level", "show": ["name", "level", "boss", "about"]},
+   "level_step": {"title": "What comes at which level", "name": "level", "show": ["level", "quest_points", "penalty"]},
    "keyword": {"title": "Keywords", "name": "term", "sub": "text", "show": ["term", "text"]},
    "npc_line": {"title": "Dialogue options", "name": "text", "sub": "npc", "join": "left join npc n on n.id = t.npc_id",
     "add": {"npc": "n.name", "needs": "(select group_concat(f.flag, ', ') from game.npc_line_flag f where f.line_id = t.id and f.kind = 'needs')"}, "show": ["npc", "text", "needs"]},

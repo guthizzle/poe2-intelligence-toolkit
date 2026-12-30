@@ -38,7 +38,7 @@ mechanic:
 It also flags a lineage support in a loadout below the gem's level (almost
 always 65; PoB has no requirement and lets it work). The owner (2026-12-22) was told
 to put Doedre's Undoing, level 65, on a level 32 character. The loadout's level
-is read from its title ("Acts 3-4 (lvl 45)"), else from the PoB file; an
+is read from its title ("Levels 20-40 (lvl 40)"), else from the PoB file; an
 unknown requirement counts as 65 (data/skill-gems-1_0/lineage-levels.tsv).
 
 Usage:

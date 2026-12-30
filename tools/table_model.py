@@ -35,6 +35,7 @@ ALONE = {   # a table no key reaches or leaves -> why
     "source_row": "the rows as their files have them, by table and place", "unmatched": "what fits no table",
     "fight_line": "lines a build is searched for, not rows", "fight_setting": "what every simulation assumes",
     "keyword": "the game's words, which stand for themselves", "game_constant": "numbers of the game that belong to nothing", "monster_base": "life by level",
+    "build_stage": "ranges of levels, looked up by level", "level_step": "the same",
 }
 RECORDS_NO_KEY = {   # the same for the records database
     "sale.price": "what was asked, in words", "listing_seen.price": "what was asked, in words", "verdict.verdict": "what was decided", "craft_review.verdict": "pass or fail", "note_link.row_id": "the id of the saved row it is part of",

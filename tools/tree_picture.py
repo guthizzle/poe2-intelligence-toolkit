@@ -2,10 +2,10 @@
 """Draws a build's passive trees as one picture: every stage in its own colour, notables and keystones named as the build's class sees them.
 
   python tools/tree_picture.py build.xml -o tree                      every loadout with a level in its name, first to last
-  python tools/tree_picture.py build.xml --loadout "Act 6 (lvl 62)"   one or more loadouts by name (may repeat)
+  python tools/tree_picture.py build.xml --loadout "Levels 40-60 (lvl 60)"   one or more loadouts by name (may repeat)
   python tools/tree_picture.py new.xml --was old.xml --loadout "..."  one tree against another: new in green, given back in red
 
-A passive has the colour of the first stage that takes it. Writes <name>.svg, and <name>.png where Playwright's Chromium is
+A passive has the colour of the first stage that takes it, and a stage of tools/build_stages.py has the same colour in every picture. Writes <name>.svg, and <name>.png where Playwright's Chromium is
 installed (without it the SVG opens in any browser). `tree_weights.py optimise` and `stages` draw it by themselves beside the file
 they write. Weapon set passives are drawn like the others. Ascendancy passives aren't drawn: the loadout's count leaves them out too.
 """
@@ -22,6 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_stages  # noqa: E402
 import lua_table  # noqa: E402
 import tree_path as tp  # noqa: E402
 
@@ -68,11 +69,15 @@ def trees(path: Path, wanted: list[str] | None = None) -> list[tuple[str, set[in
 def staged(stages: list[tuple[str, set[int]]]) -> tuple[dict[int, str], list[tuple[str, str]]]:
     """The colour of every passive (that of the first stage with it) and the legend."""
     at, colour, legend = places()[2], {}, []
+    order, own = [s.id for s in build_stages.stages()], [build_stages.named(name) for name, _ in stages]
+    paint = [COLOURS[order.index(s.id)] for s in own if s]
+    if len(set(paint)) < len(stages):       # an older name, or two versions of one stage: a colour each, in turn
+        paint = [COLOURS[n % len(COLOURS)] for n in range(len(stages))]
     for n, (name, taken) in enumerate(stages):
         new = [i for i in taken if i in at and i not in colour]
-        colour |= dict.fromkeys(new, COLOURS[n % len(COLOURS)])
+        colour |= dict.fromkeys(new, paint[n])
         lost = len((stages[n - 1][1] - taken) & at.keys()) if n else 0
-        legend.append((COLOURS[n % len(COLOURS)], f"{name}: {len(new)} new" + (f", {lost} given back" if lost else "")))
+        legend.append((paint[n], f"{name}: {len(new)} new" + (f", {lost} given back" if lost else "")))
     return colour, legend
 
 

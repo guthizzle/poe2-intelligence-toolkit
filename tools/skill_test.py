@@ -5,7 +5,7 @@
   python tools/skill_test.py "Ice Strike" "Boneshatter" "Sunder"  one after another, with a table of them at the end
   python tools/skill_test.py "Ice Strike" "Sunder" --at 45       in the gear saved builds wear around level 45, for the campaign or early maps
   python tools/skill_test.py "Ice Strike" "Sunder" --at 80 --no-uniques      ranks many skills faster
-  python tools/skill_test.py "Ice Strike" --donor build.xml --loadout "Endgame (lvl 95)"
+  python tools/skill_test.py "Ice Strike" --donor build.xml --loadout "Full juice (lvl 95)"
   python tools/skill_test.py "Sunder" --inside "Ancestral Warrior Totem"          a skill something else uses
   python tools/skill_test.py "Ice Strike" --keep start.xml      also writes the best one as a build file to go on from
 
