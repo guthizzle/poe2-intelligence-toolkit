@@ -153,8 +153,7 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
         rows.append(("what finishing one is worth", "worked out", f"{f.aim.sells:.3g} divines, the cost of this plan itself: dearer steps than that are beaten by starting over. A failure is counted at " + ("nothing" if f.stated else "what it sells for, or never sold it costs what is said above") + f". For a real item: python tools/craft.py next <item> {f.aim.args()}", None, None))
         rows.append(("buying one instead", "market", f"{len(f.rivals)} saved listings already are what is wanted" + (f", from {f.rivals[0]:.3g} divines" if f.rivals else ""), "listing_seen", day))
     if f.aim and (got := f.sold_like_it()):
-        where = ", ".join(f"{n} {b}" for b, n in Counter(b for b, _ in got).most_common(4))
-        rows.append(("own sales of what is aimed at", "sales", f"{len(got)}, on any base of the slot ({where}): {min(d for _, d in got):.3g} to {max(d for _, d in got):.3g} divines, {statistics.median(d for _, d in got):.3g} in the middle", "own_sale", day))
+        rows.append(("own sales of what is aimed at", "sales", like_it(got), "own_sale", day))
     if not (f.aim and f.aim.own) and (top := max((p for p in r["plan"] if p["role"] == "sell"), key=lambda p: p["met"] * p["sells"], default=None)):
         own = [x[0] for x in top["item"]["lines"] if x[4] != "x"]
         who, has, lacks = craft_buyers.wearer(f.slot, own)
@@ -422,6 +421,12 @@ def last_step(f: route_finder.Finder, start: dict, now: float) -> str:
             + (f". Its +levels go up {s['up']:.0%} and down {s['down']:.0%} of the time" if s["up"] else "") + ". Nothing can be crafted on it afterwards")
 
 
+def like_it(got: list[tuple[str, float]]) -> str:
+    """The owner's own sales of finished items like this, in words."""
+    where, div = ", ".join(f"{n} {b}" for b, n in Counter(b for b, _ in got).most_common(4)), [d for _, d in got]
+    return f"{len(got)}, on any base of the slot ({where}): {min(div):.3g} to {max(div):.3g} divines, {statistics.median(div):.3g} in the middle"
+
+
 def cmd_next(a) -> int:
     aim = aim_of(a)
     if a.own and not (aim and a.sells):
@@ -440,6 +445,8 @@ def cmd_next(a) -> int:
     r, do = f.judged(0, 800), f.engine("choices", start=start, plan=f.plans[0][1], most=4)
     now = f.sell.get(f.keys[0], 0.0)
     print(f"As it is: {route_finder.words(f.engine.look([start])[0])}\nSelling it now: about {money(now)} div")
+    if aim and not a.own and (got := f.sold_like_it()):
+        print(f"Own sales of what you named: {like_it(got)}." + ("" if a.sells else f" If a finished one will sell like those, say so: --sells {statistics.median(d for _, d in got):.3g}"))
     if not do or f.plans[0][2] <= now + 0.02:
         print("START OVER with a new one and sell this: finishing it costs more than a new one does." if a.own else "SELL IT: nothing you can do to it is worth more on average.")
     else:

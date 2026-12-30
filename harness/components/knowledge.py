@@ -6,9 +6,9 @@ from functools import lru_cache
 
 from harness.core import BUDGET, ROOT, Answer, Problem, Tool, next_call, size, source, warn, words
 
-KINDS = ["library", "decision", "test", "ledger", "keyword", "gem", "unique", "ascendancy", "passive", "base", "rune", "project",
+KINDS = ["library", "decision", "test", "ledger", "keyword", "gem", "unique", "affinity", "ascendancy", "passive", "base", "rune", "project",
          "dataset", "rules", "sorted", "ladder", "raw"]     # find.WEIGHT; a test keeps them equal
-GAME_DATA = {"keyword", "gem", "unique", "ascendancy", "passive", "base", "rune"}
+GAME_DATA = {"keyword", "gem", "unique", "affinity", "ascendancy", "passive", "base", "rune"}
 TEXT = 6000             # characters of JSON one page of text may take
 NOT_CURRENT = "Not current: "
 MAIN = r"in-short$|numbers|pitfalls$|where-pob-|how-pob-"     # the sections of a mechanics page worth giving unasked
@@ -152,7 +152,7 @@ def instead(query: str, first: tuple) -> dict | None:
     if row and lookup(row[0]):
         return next_call("read_source", ref=row[0].upper())
     if {"price", "prices", "cost", "costs", "worth"} & set(find.tokens(query)):
-        whole, part = index().named(query, {"unique", "gem", "base", "rune"})
+        whole, part = index().named(query, {"unique", "affinity", "gem", "base", "rune"})
         if whole or part:
             return next_call("get_market_history", item=(whole + part)[0][2])
     test = re.search(r"\bT-\d{4}\b", query, re.I)

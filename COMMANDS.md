@@ -102,9 +102,9 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `fight_average.py`: average damage over a fight instead of the peak
 - `map_speed.py`: how fast it travels
 - `map_times.py`: how long each of your maps took, with deaths, read from the game's log; catches up by itself whenever you look at trade in Firefox
-- `reveals.py`: writes down the three choices of every bone you reveal, by looking at the screen, and shows how often each line comes; runs by itself while Firefox is open
+- `reveals.py`: writes down the three choices of every bone you reveal, by looking at the screen, and shows how often each line comes; runs by itself once `browsed.py at-sign-in on` was given
 - `boss_kills.py`: shows the real damage you did to each boss, read off the screen while you play, and how far it is from Path of Building
-- `rolls.py`: counts what your own orbs landed and compares it with the community weights; rolls write themselves down while you craft with Firefox open
+- `rolls.py`: counts what your own orbs landed and compares it with the community weights; rolls write themselves down while you craft, once `browsed.py at-sign-in on` was given
 - `situations.py`: damage and life standing still, moving and from 5 metres away
 - `blind_pick.py`: lets somebody pick between versions without knowing who made which, and counts who wins
 - `build_feel.py`: how many buttons it presses while mapping
@@ -135,9 +135,9 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `flips.py`: currency to buy with chaos and sell for divines right now, with the orders to type
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares, and how many of the cheapest were gone when a search ran again
-- `asking_prices.py`: what listings of one base with these modifiers ask, or of what a craft makes
+- `asking_prices.py`: what listings of one base or a whole slot with these modifiers ask, beside your own sales, or of what a craft makes
 - `market_report.py`: what modifiers, each of their tiers, combinations of them and bases with them are worth, from listings and your own sales, and every modifier of the Genesis Tree, essences and the like with its affix name
-- `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page; `at-sign-in on` keeps the screen reading going without Firefox
+- `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page; `at-sign-in on` lets Windows start the screen reading, which has nothing to do with Firefox
 - `accounts.py`: which of your accounts a sale or a piece of gear belongs to
 - `my_listings.py`: what you have for sale, each ask beside our estimate and your own like sales, and the listings on your craft planner page
 - `owner_questions.py`: the questions waiting for you on your app's Questions tab, your answers, and what they changed
@@ -145,6 +145,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `app_menu.py`: the pages on your app's menu: add one, change it, or put it away
 - `sold.py`: what your rares really sold for
 - `money.py`: how far you are from a mirror, and what sells fast, for your app's Money tab
+- `price_page.py`: packs the newest prices for your app's Price check tab, where you paste an item to see what it's worth
 - `price_error.py`: how far off our prices are for each modifier and kind of item, measured on what you sold and what stayed unsold
 - `atlas_trees.py`: which atlas points to take first for each farm, and the data behind the Atlas tab
 - `decorations.py`: every hideout decoration, which ones you have and how big they are

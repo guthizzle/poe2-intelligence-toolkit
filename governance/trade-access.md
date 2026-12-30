@@ -110,12 +110,12 @@ Set it up (Windows or Linux, once):
 The same program times the owner's maps from the game's log (`tools/map_times.py`) and shares them under `trade/browsed/maps/`. It starts at the
 first listing looked at after Firefox opens and runs until Firefox closes; the log keeps what was played in between, so nothing is lost.
 
-From the same moment it reads the screen while the game is the window in front (`tools/screen_reader.py`): bone reveals (`tools/reveals.py`),
-crafting rolls (`tools/rolls.py`) and boss fights (`tools/boss_kills.py`), shared under `trade/browsed/` in a folder each. What happens before the first
-listing of the day isn't seen, unless the owner allowed `python tools/browsed.py at-sign-in on` (Windows): then it runs from sign-in, without
-Firefox and without a window, and starts again by itself within a few minutes of an update that changed a tool; the one Firefox runs then leaves the screen to it. `at-sign-in off` takes that back. The game must run at 16:9, in a window or borderless. Only small text rows are kept, never a picture.
+The screen is read by a second program that has nothing to do with Firefox: with the owner's yes, `python tools/browsed.py at-sign-in on` (Windows)
+starts it at every sign-in, without a window. While the game is the window in front it reads (`tools/screen_reader.py`) bone reveals (`tools/reveals.py`),
+crafting rolls (`tools/rolls.py`) and boss fights (`tools/boss_kills.py`), shared under `trade/browsed/` in a folder each. After an update that changed a tool
+it starts again by itself within a few minutes. `at-sign-in off` takes it back. The game must run at 16:9, in a window or borderless. Only small text rows are kept, never a picture.
 
-A change to `tools/browsed.py`, or to a tool it runs, needs only a Firefox restart. A change to the add-on needs a higher version in its manifest and signing again.
+For what Firefox runs, a change to `tools/browsed.py` needs only a Firefox restart. A change to the add-on needs a higher version in its manifest and signing again.
 **Remove:** remove the add-on in Firefox. Saved listings stay.
 
 ## Backups and repair

@@ -62,6 +62,7 @@ GROUPS = [  # family index files: (file, title, predicate on (domain, category))
     ("waystone", "Waystone prefixes and suffixes", lambda d, c: d == "area"),
     ("tablet", "Tablet prefixes and suffixes", lambda d, c: d == "tablet"),
     ("relic", "Relic prefixes and suffixes", lambda d, c: d == "sanctum_relic"),
+    ("prosperos-coin", "Prospero's Coin prefixes and suffixes", lambda d, c: d == "assassin_coin"),
 ]
 
 
@@ -274,6 +275,11 @@ def main() -> int:
             return not limited or any(first_weight(mods[mid], set(base_by_id[b].get("tags", []))) > 0 for b in bids)
         return [e["mod"]] if e["mod"] else [m for m in e["outcome_mods"] if m in mods and takes(m)]
 
+    def best_first(mid: str) -> tuple[float, float]:
+        """By item level. Coins are the only items whose tiers share one: there the bigger numbers come first."""
+        m = mods[mid]
+        return -m.get("required_level", 0), -sum(abs(s["max"]) for s in m["stats"]) if m["domain"] == "assassin_coin" else 0
+
     # ---- tiers ---------------------------------------------------------------------------
     def tiered(mids: list[str]) -> list[tuple[str, int, int]]:
         fam = collections.defaultdict(list)
@@ -282,7 +288,7 @@ def main() -> int:
             fam[(m.get("type", ""), tuple(m.get("groups", [])))].append(mid)
         rows = []
         for key in sorted(fam, key=lambda k: clean(mods[fam[k][0]].get("text", "")).lower()):
-            ms = sorted(fam[key], key=lambda x: -mods[x].get("required_level", 0))
+            ms = sorted(fam[key], key=best_first)
             rows += [(mid, i + 1, len(ms)) for i, mid in enumerate(ms)]
         return rows
 
@@ -393,7 +399,7 @@ def main() -> int:
                 fam[(cat, m.get("type", ""), tuple(m.get("groups", [])))].append(mid)
         rows = []
         for (cat, typ, grp), mids in fam.items():
-            ms = sorted(mids, key=lambda x: -mods[x].get("required_level", 0))
+            ms = sorted(mids, key=best_first)
             slugs = set().union(*(mod_pools[x] for x in ms))
             lv = [mods[x].get("required_level", 0) for x in ms]
             rows.append((clean(mods[ms[0]].get("text", "")), cat, typ, len(ms), min(lv), max(lv), where(slugs), ms[0]))

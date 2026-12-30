@@ -1,9 +1,9 @@
 ---
 id: D-item-bases
 title: Item bases, 1.0.1
-summary: Every 1.0.1 item base (2300): class, level, attributes, defences/damage, implicits, tags, mod pool.
+summary: Every 1.0.1 item base (2302): class, level, attributes, defences/damage, implicits, tags, mod pool.
 game_version: 1.0.1
-rows: 2300
+rows: 2302
 source: R-0686 (RePoE client export 1.0.1.1.2) via tools/item_catalogue_build.py; decision 0006
 updated: 2026-12-24
 ---

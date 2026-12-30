@@ -50,6 +50,24 @@ class Asks(Market):
         self.assertEqual(([r["div"] for r in found["asks"]], found["gone"], found["unpriced"], found["oldest"], found["newest"], found["cheapest_only"]), ([4], 1, 1, NEW, NEW, 1))
         self.assertEqual(self.prices("Oak Stick", days=60), [1, 4])
 
+    def test_every_base_of_a_kind_of_item_together(self):
+        small_game.listings(self.folder, listing(NEW, "a", "4 divine", "Oak Stick", LIFE), listing(NEW, "b", "2 divine", "Tin Ring", LIFE), listing(NEW, "c", "3 divine", "Twin Belt", LIFE))
+        self.assertEqual([(r["div"], r["base"]) for r in asking.asking_prices(slot="rings")["asks"]], [(2, "Tin Ring")])
+        self.assertEqual(self.prices(slot="Belt"), [3], "a name two bases share is still that kind of item")
+        with self.assertRaisesRegex(asking.Unknown, "Bow, Ring"):
+            asking.asking_prices(slot="Hat")
+
+    def test_an_item_put_up_again_counts_once_as_last_seen(self):
+        three = f"{LIFE} | {SPEED} | 5% increased Physical Damage"
+        small_game.listings(self.folder, listing(OLD, "a", "9 divine", "Oak Stick", three), listing(NEW, "again", "4 divine", "Oak Stick", three), listing(NEW, "other", "5 divine", "Oak Stick", LIFE), listing(NEW, "alike", "6 divine", "Oak Stick", LIFE))
+        found = asking.asking_prices("Oak Stick")
+        self.assertEqual(([r["div"] for r in found["asks"]], found["listed_again"]), ([4, 5, 6], 1), "one line alike says nothing")
+
+    def test_own_sales_with_the_same_lines_stand_beside_the_asks(self):
+        small_game.sale(self.folder, "x", NEW, 20, "Oak Stick", ["+15 to maximum Life"])
+        small_game.sale(self.folder, "y", NEW, 1, "Oak Stick", ["15% increased Attack Speed"])
+        self.assertEqual([r["div"] for r in asking.asking_prices("Oak Stick", ["maximum Life:15"])["own_sales"]], [20])
+
     def test_own_listings_and_uniques_stay_out(self):
         small_game.listings(self.folder, *(listing(NEW, i, "4 divine", base, LIFE) for i, base in (("mine", "Oak Stick"), ("unique", "Old Faithful, Oak Stick"), ("other", "Oak Stick"))))
         (self.folder / "sales").mkdir()

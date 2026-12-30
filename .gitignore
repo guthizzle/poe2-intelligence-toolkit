@@ -35,6 +35,7 @@ local/tables.json
 /data/hideout-decorations/*
 /data/client-stats/*
 /data/buffs/*
+/data/affinities/*
 /data/npc-dialogue/*
 !/data/*/README.md
 !/data/skill-gems-1_0/lineage-levels.tsv

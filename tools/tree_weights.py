@@ -598,7 +598,7 @@ GIVEN_UP = 10       # % of damage lost that is worth saying
 def knobs(a: argparse.Namespace) -> dict:
     """What the command line says about the search itself, for tree_search.Search."""
     return {"reach": a.reach, "ehp_weight": a.ehp_weight, "seed": a.seed, "value": values(a.value), "also": values(a.also), "skills": values(a.skill), "allow": a.allow, "life_floor": a.life_floor,
-            "life_goal": a.life_goal, "extra_mana": a.extra_mana, "extra_life": a.extra_life, "bolts": a.bolts, "free_res": a.free_res}
+            "life_goal": a.life_goal, "extra_mana": a.extra_mana, "extra_life": a.extra_life, "bolts": a.bolts, "free_res": a.free_res, "refund": a.refund}
 
 
 def trees_of(path: Path, loadouts: list[str]) -> set[int]:
@@ -974,6 +974,8 @@ def search_options(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--skill", action="append", metavar='"NAME=SCORE"', help="what 1%% more damage of a skill outside Full DPS is worth (default 0.5 for each that has supports and hits hard; 0 leaves it out); may repeat")
     ap.add_argument("--allow", action="append", metavar="TEXT", help="may take passives with these words although PoB may count more than they do in play: damage taken from mana, no mana at all, 'within 2 metres' for a wide skill, knockback on a melee skill; may repeat")
     ap.add_argument("--free-res", action="store_true", help="resistances may fall: only for campaign stages that don't cap them")
+    ap.add_argument("--refund", type=float, default=0, metavar="SCORE", help="what giving back one passive the loadout has costs, in %% of damage: for a character in play, so that only refunds that pay are made "
+                    "(try 0.5 to 1; its worths a point then hold it too). The loadout has to hold the tree they have now")
     ap.add_argument("--life-floor", type=float, default=0.9, help="the least effective life to end with, as a share of today's (default 0.9)")
     ap.add_argument("--life-goal", type=float, default=0, metavar="N", help="effective life to aim for: worth much more until there than past it (a high --ehp-weight has no such end)")
     ap.add_argument("--extra-mana", type=float, default=0, metavar="N", help="mana a second it may count on that PoB doesn't show, such as a flask's (quick_build.py works it out)")
