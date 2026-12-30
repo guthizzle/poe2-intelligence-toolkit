@@ -6,6 +6,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 
 | Tool | What it does | When to use it | Command |
 |---|---|---|---|
+| [uptimes.py](uptimes.py) | Each condition, stack, charge and buff the damage counts all the time: how much hangs on it, the share of a boss fight it is up and why, and the damage with that counted. | Before quoting a damage number; build_check.py prints it as `uptime`. | `python tools/uptimes.py <build.xml> --loadout "<name>"` |
 | [blind.py](blind.py) | A blind job: keeps ladder lines, verdicts and earlier results of a skill out of find.py, task.py start, builds.py, top_gear.py and skill_brief.py. | Making a build without seeing how others play it. | `python tools/task.py start build "<job>" --blind` |
 | [find.py](find.py) | Searches the library, datasets, ledgers, tests and decisions, labels each match with confidence, review state and version, and prints only the section or row you open. Also filters uniques and sums up one passive's PoB results. | Any question about the game, a build, a test or a past decision, before opening files. | `python tools/find.py "<question>"`, then `--open <number or ref>` |
 
@@ -231,6 +232,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | [tests/test_stonefist.py](tests/test_stonefist.py) | Tests that the page is read right and that gloves change over with their rolls. Needs no PoB. | After changing stonefist.py. | `python tools/tests/test_stonefist.py` |
 | [tests/test_gem_parts.py](tests/test_gem_parts.py) | Tests that a gem's page has the numbers of what comes with it, the damage multiplier, and that a poe2db page is read right. | After changing gem_catalogue.py or poe2db_gems.py. | `python tools/tests/test_gem_parts.py` |
 | [tests/test_gem_names.py](tests/test_gem_names.py) | Tests that every gem name in the 1.0.0 notes leads to a gem, is removed or has its text from poe2db, and that no keyword says more about its version than was checked. | After changing gem_catalogue.py or keywords_build.py, or after a new PoB pin. |
+| [tests/test_uptimes.py](tests/test_uptimes.py) | Tests where each share comes from and the totals. | After changing uptimes.py. | `python tools/tests/test_uptimes.py` |
 | [tests/test_blind.py](tests/test_blind.py) | Tests what a blind job keeps back. | After changing blind.py or find.py's search. | `python tools/tests/test_blind.py` |
 | [tests/test_find.py](tests/test_find.py) | Tests find.py on 31 of the owner's real questions, its labels, warnings and output limits. `--report` prints accuracy and speed. | After changing find.py, or when GitHub's `check` says a question lost its answer. | `python tools/tests/test_find.py` |
 | [trade_link.py](trade_link.py) | Makes one trade-site link with mods, rolls and price filled in. `--group "2 of A | B | C"` asks for some of several, as often as needed. | The owner asks for a link to one item. | `python tools/trade_link.py --help` |

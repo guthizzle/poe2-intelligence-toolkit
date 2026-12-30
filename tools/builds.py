@@ -10,7 +10,7 @@ Saving, each a new row, so nothing is lost:
   python tools/builds.py withdraw <build> --why "..." [--loadout "<name>"] [--number "20M on a boss"]    these numbers no longer hold
   python tools/builds.py tested <build> "<what>" <works|fails|measured> [--value "12M"] --source "<recording, log or message>"
   python tools/builds.py entry <build> > e.json, then: python tools/builds.py save e.json     the words of its page (format below)
-  python tools/builds.py bar "<what>" <least> --unit "..." [--gear "..."] --said "..."
+  python tools/builds.py bar "<what>" <least> [--goal <more>] --unit "..." [--gear "..."] --said "..."
 
 `task.py finish build` saves every final check's numbers by itself, and a new build as "waiting". A number counts only while its file is unchanged, its Path of
 Building version is the pinned one and nobody withdrew it; `show` says so when not. Rows are in db/records.sqlite (the build_ tables). Stdlib only.
@@ -375,20 +375,31 @@ def cmd_save(a) -> int:
     return 0
 
 
+def _newest_bar(what: str, gear: str) -> dict:
+    rows = asked("select * from owner_bar where what = ? and ifnull(gear, '') = ? order by at, save, line", (what, gear), ("owner-bars",))
+    return rows[-1] if rows else {}
+
+
 def least(what: str, gear: str = "") -> float | None:
     """The owner's newest minimum for this, None when they gave none."""
-    rows = asked("select * from owner_bar where what = ? and ifnull(gear, '') = ? order by at, save, line", (what, gear), ("owner-bars",))
-    return rows[-1]["least"] if rows else None
+    return _newest_bar(what, gear).get("least")
+
+
+def goal(what: str, gear: str = "") -> float | None:
+    """What the owner would like above the minimum, None when they named only a minimum."""
+    return _newest_bar(what, gear).get("goal")
 
 
 def cmd_bar(a) -> int:
     if a.what:
         if a.least is None or not a.said:
             raise SystemExit("a new minimum needs a number and --said, the owner's words")
-        _save("owner-bars", row("OB", what=a.what, gear=a.gear, least=a.least, unit=a.unit, said=a.said))
+        if a.goal is not None and a.goal <= a.least:
+            raise SystemExit("--goal is what they would like above the minimum, so it has to be higher")
+        _save("owner-bars", row("OB", what=a.what, gear=a.gear, least=a.least, goal=a.goal, unit=a.unit, said=a.said))
     now = {(r["what"], r["gear"]): r for r in asked("select * from owner_bar order by at, save, line")}
     for (what, gear), r in now.items():
-        print(f"{what}{' on ' + gear if gear else ''}: at least {short(r['least'])} {r['unit'] or ''} ({r['at'][:10]}: \"{r['said']}\")")
+        print(f"{what}{' on ' + gear if gear else ''}: at least {short(r['least'])} {r['unit'] or ''}{', goal ' + short(r['goal']) if r['goal'] else ''} ({r['at'][:10]}: \"{r['said']}\")")
     if not now:
         print("No minimums are saved.")
     return 0
@@ -428,6 +439,7 @@ def main() -> int:
     x = sub.add_parser("bar")
     x.add_argument("what", nargs="?")
     x.add_argument("least", nargs="?", type=float)
+    x.add_argument("--goal", type=float, help="what they would like, above the minimum")
     x.add_argument("--unit")
     x.add_argument("--gear")
     x.add_argument("--said")

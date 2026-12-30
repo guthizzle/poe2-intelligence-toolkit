@@ -101,6 +101,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 ## Judge a build
 
 - `build_check.py`: the full check for faults
+- `uptimes.py`: what the damage counts all the time, how long each part is really up on a boss, and the damage with that counted
 - `juice_boss.py`: how fast it kills a fully juiced boss, and whether it survives
 - `fights.py`: plays a boss fight hit by hit for what Path of Building can't count, such as triggers, afterimages, bleeds, buffs that build up, skills kept up several at a time, poison and explosions, and gives the average damage
 - `pack_clear.py`: how fast a build clears a screen of packs, and what a spread or explosion on kill would add

@@ -67,7 +67,7 @@ resistance. The next point goes to the smallest one that truly applies, not to t
 
 ## 4. Clear, boss, buttons
 
-- Clear must reach past the screen while you move. Say what kills the pack: area, chain, spread, explosions, copies.
+- Clear the screen while you move. Say what kills the pack: area, chain, spread, explosions, copies.
 - What clears by itself often eats the stack a boss burst needs: change one support or skill for bosses.
 - Remove buttons by giving the job away: to a mirage, totem, minion, aura or trigger first, to an item last. Sum the Spirit first.
 - The second weapon set is a tool slot for long debuffs, charges or one cast, with its own passives. It counts only where the
