@@ -6,7 +6,7 @@
   python tools/craft.py find "<base>" --total "400 Energy Shield" [--total "60 Elemental Resistance"]      the same for what its lines come to together
   python tools/craft.py find "Emerald" --want ... --sells 8 --start white --start-cost 0.01      jewels, and bases without saved listings: you say what a finished one sells for
   python tools/craft.py find "<base>" --want ... --own      a piece you keep: what it costs until one is finished, failures sold and begun again
-  python tools/craft.py best [--bank 50] [--slot staff]  the newest saved routes that this money can carry through bad luck, best profit a day first
+  python tools/craft.py best [--bank 50] [--slot staff]  the newest saved routes that this money can carry through bad luck, most profit an hour first
   python tools/craft.py show <craft id>                  one route: what to buy, each step, what to do after every miss, what it rests on
   python tools/craft.py batch <craft id>:3 <craft id>:2   one shopping list for several made together, with the total cost and how far the profit spreads
   python tools/craft.py next <item.txt> [--paid 12]      an item copied in game (or - for stdin): go on, change course or sell it now
@@ -212,12 +212,12 @@ def best(bank: float = math.inf, slot: str = "", most: int = 15, state: str = "p
     """Only crafts without a fault (craft_buyers.faults) that readers passed; state "waiting" gives those that still have to be read, "any" all without a fault.
     The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take. "sure" is the lower of what the plan promised and
     what its test made, because where they are far apart the higher one is mostly a price without proof. Ranked by "careful": the same when the finished
-    items sell for a third less, unless own sales of the base back the price. Priced beyond anything listed: last."""
+    items sell for a third less, unless own sales of the base back the price, for an hour of the owner's time. Priced beyond anything listed: last."""
     rows = [r | {"sure": min(r["profit"], r["promised"] or 0)} for r in asked(CURRENT + " and finish is null and profit > 2 * error and coalesce(faults, '') = ''") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
     rows = [r | {"sure_day": r["profit_day"] * r["sure"] / r["profit"], "careful": careful(r)} for r in rows if r["sure"] > 0]
     if state != "any":
         rows = [r for r in rows if reviewed(r["id"]) == state]
-    return sorted(rows, key=lambda r: (r["proof"] == "guess", -r["profit_day"] * r["careful"] / r["profit"]))[:most]
+    return sorted(rows, key=lambda r: (r["proof"] == "guess", -r["careful"] / minutes(r)))[:most]
 
 
 def careful(r: dict) -> float:
@@ -298,7 +298,7 @@ def pace(r: dict) -> str:
 
 def minutes(r: dict) -> float:
     """The owner's time for one of these, from the uses of its materials (craft_time)."""
-    return craft_rules.minutes(r["uses"] or 0, asked("select count(*) as n from (select use from craft_place where run = ? and use is not null union select omen from craft_place_omen where run = ?)", (r["id"], r["id"]))[0]["n"] if "places" not in r else len({p["use"] for p in r["places"] if p["use"]}))
+    return craft_rules.minutes(r["uses"] or 0, asked("select count(*) as n from (select use from craft_place where run = ? and use is not null union select omen from craft_place_omen where run = ?)", (r["id"], r["id"]))[0]["n"] if "places" not in r else len({x for p in r["places"] if p["use"] for x in (p["use"], *p.get("omens", ()))}))
 
 
 def hourly(r: dict) -> float:
