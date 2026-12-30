@@ -245,7 +245,7 @@ def asked(query: str, args: tuple = ()) -> list[dict]:
 
 
 NEWEST = f"select * from craft_run r where at >= '{market.PRICED_SINCE}' and at = (select max(at) from craft_run where craft = r.craft) and id not in (select run from craft_withdrawn)"   # a withdrawn run is never shown, and no older one takes its place
-CURRENT = NEWEST + " and at = (select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim)"   # what the last search of the base didn't find again is out
+CURRENT = NEWEST + " and (at = (select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim) or id in (select run from craft_review))"   # what the last search of the base didn't find again is out, unless readers judged it: a search from another start of the base says nothing of it
 
 
 PASSED = {"craft": 2, "page": 2}   # readers of each part who have to pass a craft before it is offered; one newest "fail" keeps it back
@@ -253,7 +253,12 @@ PASSED = {"craft": 2, "page": 2}   # readers of each part who have to pass a cra
 
 def reviewed(run: str) -> str:
     """"passed", "failed" or "waiting": what the readers of a saved run said, each one's newest word."""
-    said = {(r["part"], r["reviewer"]): r["verdict"] for r in asked("select * from craft_review where run = ? order by at", (run,))}
+    said = {}
+    for r in asked("select * from craft_review where run = ? order by at", (run,)):
+        said.pop((r["part"], r["reviewer"]), None)
+        said[r["part"], r["reviewer"]] = r["verdict"]
+    pages = [k for k in said if k[0] == "page"]   # the page is made anew by today's code: after a fix fresh readers judge it, and the readers of the old one no longer count. A fail of the craft itself stands
+    said = {k: v for k, v in said.items() if k not in pages[:-PASSED["page"]]}
     if "fail" in said.values():
         return "failed"
     return "passed" if all(sum(part == p for p, _ in said) >= n for part, n in PASSED.items()) else "waiting"
