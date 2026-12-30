@@ -22,6 +22,7 @@ import json
 import math
 import re
 import sqlite3
+import statistics
 import sys
 import tarfile
 import tempfile
@@ -53,6 +54,14 @@ LATER = "wearers",   # item_value.py imports it only when it runs
 WHOLE = 3            # from so many divines on, a price is a whole number of them. Below, 2.5 would be lost, so it is in chaos
 KIND = {"F": "Fractured", "D": "Desecrated", "C": "Crafted"}
 TOTAL = {"dps": "damage", "res": "resistance", "life": "life", **price_match.DEFENCES}
+LEAST_QUICK = 0.1    # own sales within a day went at 0.14 to 0.58 of the price in the middle of each price band: far under that is the correction overreaching
+RAISES = 1.1         # a line that makes the price at least a tenth higher is one to search for
+# what the trade site calls a kind, by how its name here begins
+KINDS = {"body-armours": "Body Armour", "boots": "Boots", "gloves": "Gloves", "helmets": "Helmet", "amulets": "Amulet", "rings": "Ring", "belts": "Belt", "quivers": "Quiver",
+         "foci": "Focus", "bucklers": "Buckler", "targes": "Targe", "crest-shields": "Crest Shield", "tower-shields": "Tower Shield", "bows": "Bow", "crossbows": "Crossbow",
+         "wands": "Wand", "staves": "Staff", "sceptres": "Sceptre", "quarterstaves": "Quarterstaff", "talismans": "Talisman", "spears": "Spear", "flails": "Flail", "claws": "Claw",
+         "daggers": "Dagger", "one-hand-maces": "One-Handed Mace", "one-hand-axes": "One-Handed Axe", "one-hand-swords": "One-Handed Sword", "two-hand-maces": "Two-Handed Mace",
+         "two-hand-axes": "Two-Handed Axe", "two-hand-swords": "Two-Handed Sword"}
 WHOLE_ITEM = {"nearest": "What the most similar listings ask", "how near it is to the best of its base": "How near its rolls are to the best", "open slots": "Room for more modifiers", "corrupted": "Corrupted",
               "above natural levels": "More levels than it can roll", "other lines": "Its other lines together", "fractured lines": "A locked skill level line"}
 SURE = {"HIGH": "Quite sure", "MEDIUM": "Fairly sure", "LOW": "Not very sure", "VERY LOW": "A guess"}
@@ -99,7 +108,7 @@ def rows(item: dict, features: dict, v: dict) -> list[dict]:
         else:
             row["times"] = math.prod(times.get(s, 1.0) for s in said)
             used |= set(said)
-        locked = f"Fractured {re.sub(r'[0-9]+(?:[.][0-9]+)?', '#', text)}".lower()   # a locked line counts in its total and once more on its own
+        locked = f"Fractured {re.sub(r'[+-]?[0-9]+(?:[.][0-9]+)?', '#', text)}".lower()   # a locked line counts in its total and once more on its own
         if mark == "F" and (name := next((s for s in times if s.lower() == locked and s not in used), "")):
             row = {"text": text, "kind": row["kind"], "times": times[name] * row.get("times", 1.0)}
             used.add(name)
@@ -121,9 +130,43 @@ def doubts(missing: list[str]) -> list[str]:
         [f"No saved listing of this kind has its {together} best lines together, so the real price can be higher."] if together else [])
 
 
-def link(spec: dict) -> str | None:
-    """The trade search of a spec from listings.search_for(). None where the trade site has no such line."""
-    args = [spec["item"], "--rarity", spec["rarity"]] + [x for m in spec["mods"] for x in ("--mod", m)] + [x for f in spec["filters"] for x in ("--filter", f)]
+def comparable(item: dict, features: dict, lines: list[dict]) -> dict | None:
+    """The spec of a search for items worth as much for the same reasons, on any base of the kind: the level of skills and the dearest other line, all but one
+    of the rest that raise the price, each at four fifths of its roll, and the damage or defence where that counts. None when no line raises the price."""
+    kind = next((name for start, name in KINDS.items() if listings.bases()[item["base"]].startswith(start)), None)
+    size = next((k for k in ("dps", *price_match.DEFENCES) if k in features), None)
+    totals = {f"the {name}": r["times"] for name in TOTAL.values() for r in lines if r.get("whole") and name in r["text"]}
+    level = lambda text: bool(price_match.LEVELS.search(text.lower()))  # noqa: E731
+    dear = []
+    for r in lines:
+        times = r.get("times") or (totals.get(r.get("in"), 0) if r.get("in") != "the damage" else 0)
+        if not r.get("whole") and re.search(r"\d", r["text"]) and (times >= RAISES or level(r["text"])):
+            dear.append((times, r["text"]))
+    dear = [text for _, text in sorted(dear, key=lambda x: -x[0])]
+    if not kind or not dear:
+        return None
+
+    def least(text: str) -> str:
+        if re.search(r"\b(reduced|less|fewer)\b", text):   # less is better or worse: trade_link.py knows which
+            return text
+        said = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)][:2 if text.startswith("Adds ") else 1]   # the site searches "Adds # to #" by its average
+        return f"{text} :: {statistics.mean(said) * (1 if level(text) else 0.8):.3g}:"
+
+    must = [t for t in dear if level(t)][:1]
+    must += [t for t in dear if t not in must][:1]
+    rest = [least(t) for t in dear if t not in must][:3]
+    counts = size == "dps" or (size and totals.get(f"the {TOTAL[size]}", 0) >= RAISES)
+    return {"item": "", "category": kind, "rarity": "rare", "mods": [least(t) for t in must], "group": f"{max(1, len(rest) - 1)} of {' | '.join(rest)}" if rest else "",
+            "filters": [f"{size}={0.8 * features[size]:.0f}:"] if counts else []}
+
+
+def link(spec: dict | None) -> str | None:
+    """The trade search of a spec from comparable() or listings.search_for(). None where the trade site has no such line."""
+    if not spec:
+        return None
+    args = [spec["item"]] if spec["item"] else ["--category", spec["category"]]
+    args += ["--rarity", spec["rarity"]] + [x for m in spec["mods"] for x in ("--mod", m)] + [x for f in spec["filters"] for x in ("--filter", f)]
+    args += ["--group", spec["group"]] if spec.get("group") else []
     try:
         a = trade_link.parser().parse_args(args)
         a.league = trade_link.default_league()
@@ -157,7 +200,7 @@ def answer(text: str) -> dict:
     """{"name", "base", "rarity"} and either "price" or "why" there is none.
 
     price: "ask" (what items like it ask), "low", "high" (half of such estimates are inside), "sure", "because", "least" (true: only a minimum), "mirror", "rough" (look before you list),
-    "quick" (to sell within a day, from the owner's own sales, or None) and "sales" (how many). lines: rows(). near: the closest saved listings. doubts: what the
+    "quick" (to sell within a day, from the owner's own sales, or None when that isn't lower or is under LEAST_QUICK) and "sales" (how many). lines: rows(). near: the closest saved listings. doubts: what the
     saved listings have no example of. link: the trade search."""
     text = text.replace("\r\n", "\n").strip()
     rarity, names = head(text)
@@ -182,18 +225,26 @@ def answer(text: str) -> dict:
     features = price_match.features(listings.own_mods(item["mods"]), listings.shown_stats(text))
     v = item_value.value(item, features)
     p = v["price"]
-    out["link"] = link(v["search"] or listings.search_for({**item, "features": features}))
+    wide = v["search"] or listings.search_for({**item, "features": features})
     if not p:
+        out["link"] = link(wide)
         return out | {"why": "There are no saved listings to price it from."}
     matches = next(f for f in v["factors"] if f["name"] == "matches")
     least = bool(p.get("nothing_as_good_saved"))
     seen = max((o["seen"] for o in matches["listings"]), default="")
     ask = asked(p["divine"], now)
+    lines = rows(item, features, v)
+    out["link"] = link(comparable(item, features, lines)) or link(wide)
+    quick = v["sales"]["divine"] if v["sales"] else None
+    dearer = bool(quick) and quick >= p["divine"]   # what sold in a day fetched more than the estimate: no lower price to name, but a reason not to go under it
+    if dearer or (quick and quick < LEAST_QUICK * p["divine"]):
+        quick = None
     return out | {
         "price": {"ask": ask, "low": asked(p["low"], now, ask), "high": asked(p["high"], now, ask), "at": [p["divine"], p["low"], p["high"]], "sure": SURE[p["confidence"]],
                   "level": p["confidence"], "because": p["because"], "least": least, "mirror": bool(p.get("mirror_tier")), "rough": p["too_rough_to_list_by"], "matches": len(matches["listings"]), "newest": seen,
-                  "quick": asked(v["sales"]["divine"], now) if v["sales"] else None, "sales": v["sales"]["sales"] if v["sales"] else 0},
-        "lines": rows(item, features, v), "doubts": doubts(v["missing"]),
+                  "quick": asked(quick, now) if quick else None, "sales": v["sales"]["sales"] if v["sales"] else 0},
+        "lines": lines,
+        "doubts": doubts(v["missing"]) + (["Going by your own sales, gear like this goes within a day at this price or more, so don’t list it for less."] if dearer else []),
         "near": [{"price": asked(o["divine"], now), "base": o["base"], "seen": o["seen"],
                   "mods": [t for mark, t, _ in map(listings.split_mod, o["mods"].split(" | ")) if mark not in listings.ADDED]} for o in matches["listings"]]}
 

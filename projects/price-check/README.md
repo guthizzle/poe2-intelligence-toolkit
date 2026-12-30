@@ -26,6 +26,7 @@ The owner pastes an item, or copies it in the game, and sees at once what it is 
 
 ## Rules
 
+- The trade link searches for the lines that carry the price (`comparable()` in `price_page.py`), on any base of the kind, so the cheapest results are real competition.
 - One way of pricing: `item_value.py`. What the page should say differently changes in `price_page.py`, never in JavaScript.
 - The big price is what items like it ask. Only "to sell within a day" rests on sales, the owner's own.
 - A line that no saved listing has is named as not priced, never as worthless. Above all that is saved, the price is a minimum.

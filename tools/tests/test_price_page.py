@@ -52,6 +52,38 @@ class Page(test_item_value.Value):
         self.assertEqual(next(r for r in a["lines"] if "Fire Damage" in r["text"])["in"], "the damage")
         self.assertIn("No saved listing of this kind has +4 to Level of all Melee Skills", a["doubts"][0])
 
+    def test_the_link_asks_for_the_lines_that_carry_the_price(self):
+        item = {"base": "Secured Wraps"}
+        line = lambda text, times, **more: {"text": text, "kind": "", "times": times, **more}  # noqa: E731
+        lines = [line("Adds 24 to 35 Cold damage to Attacks", 2.4), line("Adds 9 to 15 Physical Damage to Attacks", 0.95), line("Adds 22 to 34 Fire damage to Attacks", 1.23),
+                 line("+24% to Cold Resistance", 1.2), line("+2 to Level of all Projectile Skills", 1.0), line("35 energy shield at 20% quality", 1.0, whole=True)]
+        with mock.patch.object(price_page.listings, "bases", lambda: {"Secured Wraps": "gloves-dex-int"}):
+            spec = price_page.comparable(item, {"es": 35}, lines)
+            self.assertEqual((spec["item"], spec["category"], spec["filters"]), ("", "Gloves", []))   # any gloves, and no defence that adds nothing
+            self.assertEqual(spec["mods"], ["+2 to Level of all Projectile Skills :: 2:", "Adds 24 to 35 Cold damage to Attacks :: 23.6:"])
+            self.assertEqual(spec["group"], "1 of Adds 22 to 34 Fire damage to Attacks :: 22.4: | +24% to Cold Resistance :: 19.2:")
+            self.assertIn("%22count%22", price_page.link(spec))
+            self.assertEqual(price_page.comparable(item, {"es": 35}, lines[:1] + [line("35 energy shield at 20% quality", 1.3, whole=True)])["filters"], ["es=28:"])
+            self.assertIsNone(price_page.comparable(item, {}, lines[1:2]))   # nothing raises the price: answer() takes the wider search
+
+    def test_a_quick_price_is_lower_than_the_price_or_not_said(self):
+        self.market()
+        real = item_value.value
+        for share, shown in ((1.3, False), (0.5, True), (0.04, False)):
+            def value(*a, **k):
+                v = real(*a, **k)
+                return v | {"sales": {"divine": v["price"]["divine"] * share, "sales": 9}}
+            with mock.patch.object(price_page.item_value, "value", value):
+                a = price_page.answer(STAFF)
+            self.assertEqual(bool(a["price"]["quick"]), shown, share)
+            self.assertEqual(any("don’t list it for less" in d for d in a["doubts"]), share > 1)
+
+    def test_a_locked_line_is_said_once(self):
+        a = {"base": "Secured Wraps", "mods": ["F:+24% to Cold Resistance"], "corrupted": False}
+        v = {"lines": [{"line": "Fractured #% to cold resistance", "times": 1.5}], "missing": []}
+        with mock.patch.object(price_page.item_value, "line_worth", lambda: mock.Mock(of=lambda *x: True)):
+            self.assertEqual([(r["text"], r["times"]) for r in price_page.rows(a, {}, v)], [("+24% to Cold Resistance", 1.5)])
+
     def test_a_pack_on_its_own_says_what_the_tool_says(self):
         self.market()
         kit, engine = self.dir / "kit-of-the-page", self.dir / "engine"
