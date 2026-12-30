@@ -70,8 +70,8 @@ WINDOW = timedelta(days=7)
 
 
 def when(text: str, end: bool = False) -> datetime:
-    """'2026-12-22', '2026-12-22T14:40' or '...Z' as UTC; a bare day is its last minute if end."""
-    t = text.strip().rstrip("Z")
+    """'2026-12-22', '2026-12-22T14:40', with seconds, 'Z' or '+00:00' too, as UTC; a bare day is its last minute if end."""
+    t = re.sub(r"(T\d\d:\d\d)(:\d\d(\.\d+)?)?(Z|\+00:00)?$", r"\1", text.strip()).rstrip("Z")
     if re.fullmatch(r"\d{4}-\d\d-\d\d", t):
         t += "T23:59" if end else "T00:00"
     try:
