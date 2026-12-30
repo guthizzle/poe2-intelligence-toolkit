@@ -44,6 +44,20 @@ class Order(unittest.TestCase):
         rc.idle_supports(pob, "x", groups, base, mock.Mock(add=lambda *a: found.append(a[-1])))
         self.assertEqual(found, ["Momentum"])
 
+    def test_a_support_with_a_long_cooldown_is_named(self):
+        base = {"dps": 100.0, "speed": 0.1}
+        groups = [{"index": 1, "enabled": True, "main": True, "gems": [{"name": "Comet", "enabled": True, "support": False}, {"name": "Hourglass", "enabled": True, "support": True}]}]
+        found = []
+        rc.idle_supports(mock.Mock(swap=lambda gems: {"dps": 90.0, "speed": 1.2}), "x", groups, base, mock.Mock(add=lambda *a: found.append((a[0], a[-1]))))
+        self.assertEqual(found, [("slow-support", "Hourglass")])
+
+    def test_stages_nobody_set_are_named(self):
+        skill = lambda name, **n: {"name": name, "stages": n} if n else {"name": name}
+        found = []
+        rc.stages("x", {"skills": [skill("Bonestorm", at=1, most=20, set=False), skill("Incinerate", at=1, most=10, set=True), skill("Flameblast", at=10, most=10, set=False), skill("Spark")]},
+                  mock.Mock(add=lambda *a: found.append(a[-1])))
+        self.assertEqual(found, ["Bonestorm"])
+
     def test_the_anointment_is_held_against_the_others(self):
         nodes = {i: {"name": n, "isNotable": True} for i, n in enumerate(("Worn", "Strong", "Near", "No recipe"), 1)}
         dps = {2: 150.0, 3: 112.0, 4: 900.0}

@@ -53,6 +53,10 @@ setmetatable(_G, { __newindex = function(t, k, v)
 						modLib.createMod("MovementSpeed", "INC", tonumber(each), "", { type = "PerStat", stat = "Evasion", div = tonumber(div), limit = most - base, limitTotal = true }) }
 				end
 			end
+			-- Maligaro's Virtuosity: PoB doesn't read this line. Inevitable, Lucky and Bifurcated all count as rerolling (keyword/rerolling-critical-hit-chance)
+			if type(line) == "string" and line:lower() == "your critical hit chance cannot be rerolled" then
+				return { modLib.createMod("CritCannotReroll", "FLAG", true, "") }
+			end
 			local mods, extra = f(line, ...)
 			if mods and type(line) == "string" and line:lower():find("slam skills you use yourself", 1, true) then
 				for _, mod in ipairs(mods) do
@@ -231,6 +235,18 @@ for _, id in ipairs({ "PerfectStrikePlayer", "GatheringStormPlayer" }) do
 			local d = activeSkill.skillData
 			d.hitTimeMultiplier, d.channelTimeMultiplier = math.max(1, d.hitTimeMultiplier or 1), math.max(1, d.channelTimeMultiplier or 1)
 		end
+	end
+end
+do
+	local store, rerolls = common.classes.ModStore, { InevitableCriticalHits = true, CritChanceLucky = true, BifurcateCrit = true }
+	local flag = store.Flag
+	local function checked(self, cfg, name, ...)
+		if rerolls[name] and flag(self, cfg, "CritCannotReroll") then return false end
+		return flag(self, cfg, name, ...)
+	end
+	for _, class in ipairs({ "ModStore", "ModList", "ModDB" }) do
+		local c = common.classes[class]
+		if c and c.Flag == flag then c.Flag = checked end
 	end
 end
 -- The way from every free passive to the tree and its drawing are for the mouse. They took a quarter of each file's load.
@@ -930,7 +946,9 @@ local function skill_use()
 			for _, stat in ipairs(set.stats or {}) do if stat == "base_deal_no_damage" then idle = true end end
 			if not idle then parts[#parts + 1] = set.label or "" end
 		end
-		skills[#skills + 1] = { name = e.grantedEffect.name, group = place[skill.socketGroup], main = skill == player.mainSkill,
+		local list, called = skill.skillModList, "Multiplier:" .. e.grantedEffect.name:gsub("%s+", "")
+		local stages = list and { at = list:Sum("BASE", skill.skillCfg, called .. "Stage"), most = list:Sum("BASE", skill.skillCfg, called .. "MaxStages"), set = e.srcInstance and e.srcInstance.skillStageCount ~= nil or false }
+		skills[#skills + 1] = { name = e.grantedEffect.name, group = place[skill.socketGroup], main = skill == player.mainSkill, stages = stages and stages.most > 0 and stages or nil,
 			part = e.statSet and e.statSet.statSet and e.statSet.statSet.label or "", parts = parts,
 			no_break = skill.skillModList and skill.skillModList:Flag(skill.skillCfg, "CannotArmourBreak") and true or false }
 	end
