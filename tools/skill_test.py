@@ -37,6 +37,7 @@ from typing import Callable
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import affix_check  # noqa: E402
+import blind  # noqa: E402
 import build_view  # noqa: E402
 import db  # noqa: E402
 import make_build  # noqa: E402
@@ -83,18 +84,24 @@ NOT_WORN = {"Jewels", "Charms", "Tablet", "Relics", "Mana Flasks", "Life Flasks"
 
 
 def donors(at: int = 0) -> list[tuple[Path, str]]:
-    """(file, loadout) of every endgame loadout among the saved builds, or of every one near level `at`; a copy with none yet starts from the examples."""
+    """(file, loadout) of every endgame loadout among the saved builds, or of every one near level `at`; a copy with none yet starts from the examples.
+    A blind job gets none of a build that has the job's skill in it: its gear is what somebody else worked out for that skill."""
     import xml.etree.ElementTree as ET
 
     from harness.components import builds
+
+    who = blind.subject()
 
     def endgame(files: list[Path]) -> list[tuple[Path, str]]:
         out = []
         for f in files:
             try:
-                titles = [s.get("title") or "" for s in ET.parse(f).getroot().iterfind("Tree/Spec")]
+                root = ET.parse(f).getroot()
             except (ET.ParseError, OSError):
                 continue
+            if any(blind.about(g.get("nameSpec") or "", who) for g in root.iter("Gem")):
+                continue
+            titles = [s.get("title") or "" for s in root.iterfind("Tree/Spec")]
             out += [(f, t) for t in titles if ((level_in(t) or 0) >= ENDGAME if not at else abs((level_in(t) or -99) - at) <= NEAR)]
         return out
 

@@ -38,6 +38,22 @@ class Blind(unittest.TestCase):
         self.assertIn("kept back", blind.said(2))
         self.assertEqual(blind.said(0), "")
 
+    def test_no_gear_is_lent_from_a_build_of_that_skill(self):
+        import tempfile
+
+        import skill_test
+        from harness.components import builds
+        with tempfile.TemporaryDirectory() as d:
+            files = []
+            for name, gem in (("one", "Ice Shot"), ("two", "Sunder")):
+                f = Path(d) / f"{name}.xml"
+                f.write_text(f'<PathOfBuilding2><Tree><Spec title="Endgame (lvl 95)"/></Tree><Skills><Skill><Gem nameSpec="{gem}"/></Skill></Skills></PathOfBuilding2>', encoding="utf-8")
+                files.append(mock.Mock(path=f))
+            with mock.patch.object(builds, "all_files", return_value=files), mock.patch.object(builds, "places", return_value=[None]):
+                for who, want in (((), ["one", "two"]), (WHO, ["two"])):
+                    with mock.patch.object(blind, "subject", return_value=who):
+                        self.assertEqual([f.stem for f, _ in skill_test.donors()], want)
+
 
 if __name__ == "__main__":
     unittest.main()

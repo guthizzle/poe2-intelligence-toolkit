@@ -66,7 +66,7 @@ resistance. The next point goes to the smallest one that truly applies.
 | One hit stored, then carried by another skill | all damage in the stored hit | damage on the carrier |
 
 - Judge passives by **value per point**, travel included.
-- Funnel into one damage type. Then lower the enemy's resistance **or** ignore or invert it: paying for both wastes one.
+- Funnel into one damage type. Lower the enemy's resistance **or** ignore or invert it: paying for both wastes one.
   Move leech before you convert.
 - Crit is bought whole or not at all, unless it is just a switch for "on crit" effects.
 - Levels raise cost. Skills that only carry an effect stay low, unless its strength needs the level.
@@ -113,4 +113,4 @@ and passive has a job: judge it by that job, not by single-target DPS. Name what
 
 **A change**: what goes and what comes, each with its text; its points or sockets; what it does to maps and bosses.
 
-Stuck on one concept, with this page and the tools tried? `python tools/deep_dive.py list`: a last resort that you must announce.
+Stuck on one concept, with this page and the tools tried? `python tools/deep_dive.py list`: a last resort, to be announced.
