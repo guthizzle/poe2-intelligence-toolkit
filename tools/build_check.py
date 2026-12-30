@@ -85,7 +85,7 @@ What each check looks at:
   spectre-attack             a Spectre with no published attack time, so PoB's damage for it means nothing: a warning (tools/monsters.py)
   planner-stale              the .build file beside it shows other passives, skills or supports than any finished loadout: a warning
   set-defence                defensive passives only one weapon set has, so the other set's skills are used without them
-  empty-slot, no-recovery, rests-on, owner-bar, stages, slow-support, fed-support, idle-support, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
+  empty-slot, no-recovery, rests-on, owner-bar, stages, slow-support, fed-support, idle-support, idle-line, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
@@ -1269,6 +1269,8 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         review_checks.stages(name, use, out)
         file = pob.describe()
         review_checks.idle_supports(pob, name, file["groups"], base, out)
+        review_checks.idle_lines(pob, name, file["items"] or {}, base, out)
+        review_checks.granted_twice(name, view, out)
         review_checks.anoint(pob, name, view, (file["items"] or {}).get("Amulet", ""), base, out)
     reward_checks(name, view, receipt.reasons(path), base, out)
     assumption_checks(name, base, view, out)

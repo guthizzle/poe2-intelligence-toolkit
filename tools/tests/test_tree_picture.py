@@ -1,4 +1,5 @@
 """Tests the picture of passive trees: names of the build's own class, colours by stage, loose dots left out. Needs no PoB process."""
+import re
 import sys
 import tempfile
 import unittest
@@ -65,6 +66,15 @@ Time-Lost Diamond
         colour, legend = pic.compared({56910, 28510}, {56910, 34061})
         self.assertEqual(colour, {56910: pic.KEPT, 34061: pic.NEW, 28510: pic.GONE})
         self.assertEqual([t for _, t in legend], ["1 kept", "1 new", "1 given back"])
+
+    def test_the_legend_covers_no_passive_and_the_start_is_marked(self):
+        nodes, near, at = pic.places()
+        start = next(i for i in at if nodes[i].get("classesStart"))
+        first = min(near[start])
+        svg, _, _ = pic.draw({first: pic.NEW}, [(pic.NEW, f"line {n}") for n in range(12)], "A title")
+        band = 24 + 28 * 12 + 34
+        self.assertGreater(min(float(y) for y in re.findall(r'<circle cx="[\d.]+" cy="([\d.]+)" r="(?!9")', svg)), band)
+        self.assertIn(">START<", svg)
 
     def test_choices_that_hang_on_nothing_are_not_drawn(self):
         nodes, near, at = pic.places()

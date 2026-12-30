@@ -1695,7 +1695,13 @@ local function planner(name)
 				end
 				if pick then group.mainActiveSkill, group.displaySkillList = pick, nil end
 			end
+			-- A rare the gear search made carries its working name, which says nothing to a player.
+			local called = {}
+			for _, item in pairs(build.itemsTab.items) do
+				if item.rarity == "RARE" and (item.name or ""):match("^Searched, ") then called[item], item.name = item.name, item.name:gsub("^Searched, ", "Rare to craft or buy, ") end
+			end
 			local ok, plan = pcall(export.BuildTable, build, {}, loadout)
+			for item, name in pairs(called) do item.name = name end
 			for group, was in pairs(before) do group.mainActiveSkill, group.displaySkillList = was[1], was[2] end
 			if not ok then error(plan, 0) end
 			for slot, mapping in pairs(data.buildFileInventorySlotMap) do
@@ -1711,19 +1717,24 @@ local function planner(name)
 					end
 				end
 			end
-			local inside, granted = {}, {}
+			local inside, granted, given = {}, {}, {}
 			for _, group in ipairs(set.socketGroupList) do
 				local gems, supported = {}, false
 				for _, gem in ipairs(group.enabled ~= false and group.gemList or {}) do
 					if gem.enabled ~= false and gem.gemData and gem.gemData.grantedEffect.support then supported = true end
 					if gem.enabled ~= false and gem.gemData and not gem.gemData.grantedEffect.support then gems[#gems + 1] = gem.gemData end
 				end
+				if group.source and gems[1] then
+					local id = tonumber(group.source:match("^Tree:(%d+)"))
+					local node = id and build.spec.nodes[id]
+					given[#given + 1] = { id = gems[1].gameId, node = id, by = node and node.dn or group.slot or "an item" }
+				end
 				if group.source and #gems == 1 and not supported then granted[#granted + 1] = gems[1].gameId end
 				if #gems > 1 then
 					for _, gem in ipairs(gems) do inside[#inside + 1] = { id = gem.gameId, name = gem.name, group = gems[1].gameId, holder = gems[1].name } end
 				end
 			end
-			return { ok = true, plan = plan, inside = inside, granted = granted }
+			return { ok = true, plan = plan, inside = inside, granted = granted, given = given }
 		end
 	end
 	error("no loadout " .. tostring(name), 0)
