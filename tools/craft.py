@@ -115,7 +115,7 @@ def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: date
         out["lines"] += [{"n": n, "at_line": k, "text": x[0], "side": x[1], "made": x[2], "locked": int(x[3]), "good": f.found["names"].get(x[4], "")} for k, x in enumerate(p["item"]["lines"], 1)]
         rare = sum(q for k, q in p["to"] if k not in number)
         out["leads"] += [{"n": n, "to_n": number[k], "chance": round(q, 5)} for k, q in p["to"] if k in number] + ([{"n": n, "to_n": None, "chance": round(rare, 5)}] if rare > 1e-4 else [])
-    return out | {"faults": "; ".join(craft_buyers.faults(out, f.slot)) if not (f.aim and f.aim.own) else ""}
+    return out | {"faults": "; ".join(craft_buyers.faults(out, f.slot, sum(f.places.values()))) if not (f.aim and f.aim.own) else ""}
 
 
 def marked(mark: str | None, lines: list[list]) -> str | None:
@@ -130,8 +130,8 @@ def marked(mark: str | None, lines: list[list]) -> str | None:
 def rest_of(r: dict) -> str:
     """What else the start has to hold, by side: any lines do, but how many there are decides what each step can hit."""
     first = [x for x in r["places"][0]["lines"] if not x["good"]] if r["places"] else []
-    n = Counter(x["side"] for x in first)
-    return " and ".join(f"{k} other {s}{'es' if k > 1 else ''}" for s, k in sorted(n.items()))
+    n, stuck = Counter(x["side"] for x in first), Counter(x["side"] for x in first if x["locked"])   # one that can't be removed keeps a place shut, and the steps count on that
+    return " and ".join(f"{k} other {s}{'es' if k > 1 else ''}" + (f" ({'all' if stuck[s] == k > 1 else stuck[s] if k > 1 else 'it is'} fractured)" if stuck[s] else "") for s, k in sorted(n.items()))
 
 
 def free_of(r: dict) -> list[str]:
@@ -354,7 +354,10 @@ def aim_of(a) -> route_finder.Aim | None:
     return route_finder.Aim(a.want, a.any, a.least if a.least is not None else len(a.any), a.sells, totals, getattr(a, "own", False), getattr(a, "misses_worthless", False)) if a.want or a.any or totals else None
 
 
-FULL = 6   # lines on a rare; a jewel holds four
+def holds(base: str) -> int:
+    """How many lines a rare of this base holds: six, four on a jewel, fewer on a few bases that say so."""
+    b = next((b for b in json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["bases"] if b["name"].lower() == base.lower()), None) if (paths.private("crafting", "sim") / "index.json").is_file() else None
+    return sum(market.places(b.get("implicits") or [], 2 if b["kind"] == "Jewel" else 3).values()) if b else 6
 
 
 SOURCES = {"roll": "", "abyss": "only a bone", "essence": "essence or alloy", "blood": "only a blood material", "decay": "only by reforging"}
@@ -392,7 +395,7 @@ def cmd_lines(a) -> int:
 def half_done(a, aim: route_finder.Aim) -> list[str]:
     """What a finished item to keep still leaves out: lines nobody named, and the line only a bone gives. The search stops at what was named, so what isn't named is never made
     (the owner, 2026-12-30: crafts that stop half way, and none of them desecrates)."""
-    full, named, bones = 4 if "jewel" in a.base.lower() or a.base in ("Ruby", "Emerald", "Sapphire", "Diamond") else FULL, len(aim.must) + aim.least, bone_lines(a.base, a.ilvl)
+    full, named, bones = holds(a.base), len(aim.must) + aim.least, bone_lines(a.base, a.ilvl)
     out = [] if named >= full or aim.totals else [f"it names {named} of {full} lines"]
     if bones and not {market.shape(re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", m["text"])) for m in bones} & {market.shape(x) for x in aim.must + aim.of}:
         out.append("it names no line that only a bone gives")
@@ -420,7 +423,7 @@ def cmd_find(a) -> int:
     if aim:
         aim.left_out = f"{'; '.join(short)}: {a.short}" if short else ""
     f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True), own=(a.start, a.start_cost) if a.start else None)
-    found.sort(key=lambda r: bool(craft_buyers.faults(row_of(f, r, a.bank, a.account, datetime.now(timezone.utc)), f.slot))) if not a.own else None   # sound ones first
+    found.sort(key=lambda r: bool(craft_buyers.faults(row_of(f, r, a.bank, a.account, datetime.now(timezone.utc)), f.slot, sum(f.places.values())))) if not a.own else None   # sound ones first
     pays = found[:SAVED] if a.own else [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
     now = datetime.now(timezone.utc)   # one time for the whole search: a newer search of the base replaces all of it
     rows = [row_of(f, r, a.bank, a.account, now) for r in {craft_id(f.base, r["start"], str(aim or "")): r for r in reversed(pays)}.values()][::-1][:SAVED]   # two starts can share an id: the better one
