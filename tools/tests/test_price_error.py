@@ -88,7 +88,7 @@ class Fit(unittest.TestCase):
         self.assertEqual((rings["n"], rings["mods"], rings["thin"], "low" in rings), (3, [], 1, False))
 
     def test_the_kept_middle_gives_the_same_answer_as_the_draws(self):
-        rows = [case(10 + n, sold=(10 + n) / 2, mods=[LEVELS]) for n in range(12)]
+        rows = [case(10 + n, sold=(10 + n) / (4, 2, 2, 1)[n % 4], mods=[LEVELS]) for n in range(12)]
         draws = pe.fit(rows, 300, 100)
         item = {"base": "x", "features": {LEVELS: 3}}
         with mock.patch.object(pe, "saved", lambda: {"fit": json.loads(json.dumps(pe.kept_fit(draws, rows)))}), mock.patch.object(pe.money, "kind", lambda _: "Amulets"):
@@ -99,6 +99,12 @@ class Fit(unittest.TestCase):
             self.assertIsNone(pe.sells(item, 900))
         with mock.patch.object(pe, "saved", dict):
             self.assertIsNone(pe.sells(item, 15))
+
+    def test_a_quick_price_stays_within_what_sales_went_at_and_under_the_estimate(self):
+        kept = {"most": 900, "start": 0.0, "slope": 0.4, "half": 0.5, "n": 182, "seen": [-1.5, 0.6], "mods": {}, "kinds": {"Gloves": 1.0, "Staves": -4.0}}
+        for kind, share in (("Gloves", 1.0), ("Staves", math.exp(-1.5))):
+            with mock.patch.object(pe, "saved", lambda: {"fit": kept}), mock.patch.object(pe.money, "kind", lambda _: kind):  # noqa: B023
+                self.assertAlmostEqual(pe.sells({"base": "x", "features": {}}, 150)["middle_share"], share)
 
 
 class Page(unittest.TestCase):

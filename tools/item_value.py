@@ -602,8 +602,11 @@ def show(v: dict) -> None:
         if top := p.get("best_of_its_kind"):
             print(f"WHY SO ROUGH: {top['why']}. Say the range with the price" + (". It is sanctified or corrupted, so it can't be copied with a mirror" if i["corrupted"] or i.get("sanctified") else ""))
         if s := v["sales"]:
-            print(f"TO SELL QUICKLY, ABOUT {amount(s['divine'])} div: the owner's {s['sales']} sales of {s['of']} went at {s['middle_share']:.0%} of such estimates in the middle (half at "
-                  f"{s['low_share']:.0%} to {s['high_share']:.0%})")
+            what = f"the owner's {s['sales']} sales of {s['of']}"
+            if s["middle_share"] > 0.98:
+                print(f"TO SELL QUICKLY: the estimate itself, no lower. {what[0].upper() + what[1:]} went at that or more")
+            else:
+                print(f"TO SELL QUICKLY, ABOUT {amount(s['divine'])} div: {what} went at {s['middle_share']:.0%} of such estimates in the middle (half at {s['low_share']:.0%} to {s['high_share']:.0%})")
         if p["too_rough_to_list_by"]:
             print("TOO ROUGH TO LIST BY: get listings like it first, with the search below")
         if p["as_good_ask"] and min(p["as_good_ask"]) < p["divine"]:

@@ -349,13 +349,13 @@ def top_test(model: value_model.Model) -> list[dict]:
         dear = [n for n, i in enumerate(model.items) if of[n] == kind and i["div"] >= TOP]
         row = {"kind": kind, "from": TOP, "n": len(dear)}
         if len(dear) < FEWEST:
-            say = f"We have {len(dear) or 'no'} listing{'' if len(dear) == 1 else 's'} that dear, too few to test. Read our price as a minimum."
+            say = f"We have {len(dear) or 'no'} listing{'' if len(dear) == 1 else 's'} that dear, too few to test. Go by our range."
         else:
             blind = model.without(set(dear))
             shares = [math.log(model.items[n]["div"] / blind.estimate(model.items[n])) for n in dear]
             middle, (low, high) = math.exp(statistics.median(shares)), middle_80(shares)
             row |= {"low": round(math.exp(low), 1), "high": round(math.exp(high), 1), "middle": round(middle, 1)}
-            say = f"With ones like it not saved yet, half of them asked over {middle:.1f} times our price. Read it as a minimum until one like it is saved."
+            say = f"With ones like it not saved yet, half of them asked over {middle:.1f} times our price. Go by the range until one like it is saved."
         out.append({**row, "say": say})
     return out
 
@@ -424,7 +424,9 @@ def sells(item: dict, div: float) -> dict | None:
     kind = money.kind(item["base"])
     log = (kept["start"] + kept["slope"] * (math.log(div) - CENTRE) + kept["kinds"].get(kind, 0.0)
            + sum(kept["mods"].get(kind, {}).get(m, 0.0) for m in wanted(item)))
-    return {"middle_share": math.exp(log), "low_share": math.exp(log - kept["half"]), "high_share": math.exp(log + kept["half"]),
+    low, high = kept.get("seen", [-math.inf, 0.0])   # corrections add up past anything that ever sold, and nothing sells faster above what its like ask
+    at = lambda x: math.exp(max(low, min(x, high, 0.0)))  # noqa: E731
+    return {"middle_share": at(log), "low_share": at(log - kept["half"]), "high_share": at(log + kept["half"]),
             "sales": kept["n"], "of": f"gear, corrected for {kind}, their lines and the size of the price"}
 
 
@@ -436,6 +438,7 @@ def kept_fit(draws: list[dict], rows: list[dict]) -> dict:
         by[kind][m] = mean(lambda d: d["mod"][kind, m])  # noqa: B023
     # A quarter of all draws of Student's t with 3 degrees of freedom lies beyond 0.765
     return {"n": len(rows), "most": round(max(c["said"] for c in rows)), "start": mean(lambda d: d["start"]), "slope": mean(lambda d: d["slope"]), "half": round(0.765 * statistics.fmean(d["off"] for d in draws), 4),
+            "seen": [round(q, 4) for q in middle_80([math.log(c["sold"] / c["said"]) for c in rows if c["sold"]])],   # what 8 in 10 sales really went at
             "kinds": {k: mean(lambda d: d["kind"][k]) for k in draws[0]["kind"]}, "mods": by}  # noqa: B023
 
 
