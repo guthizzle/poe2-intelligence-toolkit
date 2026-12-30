@@ -184,6 +184,13 @@ function options(P, item, rng = Math.random, share = P.shares[1]) { const h = it
   while (out.length < 3) { let l = left(dark.length && (h.lord || out.length === sure || rng() < share) ? dark : normal); if (!l.length && !(h.lord && dark.length)) l = left([...normal, ...dark]); if (!l.length) break;
     const m = pickOne(l.map(x => [x.src === "abyss" ? 1 : x.w, x]), rng)[1]; seen.add(m.family); out.push(line(m, rng, "abyss")); }
   return out; }
+/* The same draw as options(), as the bare lines without their rolls: for counting tens of thousands of reveals of one item. Returns a function that draws once. */
+function offers(P, item, rng, share = P.shares[1]) { options(P, item, rng, share); const h = item.mods.find(m => m.hidden), { dark, normal } = OFFERED.get(item), pool = l => { let sum = 0; return { l, kinds: new Set(l.map(m => m.family)), upTo: l.map(m => sum += m.src === "abyss" ? 1 : m.w), sum }; };
+  const bone = pool(dark), roll = pool(normal), both = pool([...normal, ...dark]), left = (p, got) => p.kinds.size > got.length || [...p.kinds].some(f => !got.some(m => m.family === f));
+  const one = (p, got) => { for (;;) { const x = rng() * p.sum; let a = 0, b = p.l.length - 1; while (a < b) { const c = a + b >> 1; if (p.upTo[c] > x) b = c; else a = c + 1; } const m = p.l[a]; if (!got.some(g => g.family === m.family)) return m; } };   // a line of a kind that is there already is drawn again: the same as leaving that kind out
+  return () => { const got = [], sure = Math.floor(rng() * 3);
+    while (got.length < 3) { let p = dark.length && (h.lord || got.length === sure || rng() < share) ? bone : roll; if (!left(p, got) && !(h.lord && dark.length)) p = both; if (!left(p, got)) break; got.push(one(p, got)); }
+    return got; }; }
 const choose = (item, option) => ({ ...item, mods: item.mods.map(m => m.hidden ? option : m) });
 
 // --- what the numbers on it come to, at 20% quality ---
@@ -334,6 +341,6 @@ function find(g, item, was, at) { const s = at && stepOf(g, at);
   if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || came.length <= (s.count || 1) || holds(item, next.when, came))) return { to, say: b.say, came }; }
   const l = g.steps.filter(x => x.when && holds(item, x.when)); const bone = item.mods.some(m => m.hidden) && l.find(x => x.use === "Reveal"); return l.length ? { to: (bone || l.at(item.rarity === "rare" ? -1 : 0)).id, came: [] } : null; }
 
-return { ROOMY, sockets, lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
+return { ROOMY, sockets, lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, offers, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;
