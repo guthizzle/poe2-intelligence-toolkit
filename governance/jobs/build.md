@@ -27,7 +27,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `tree_weights.py optimise <build.xml>` | Best tree, also `--from-nothing` | Clusters; lone small ones that beat them (`small_passives.py`). Keeps resistances, Spirit, gear, mana, 90% life. Read "kept","TAKEN", "not taken" (`--allow`). `--value`, `--skill`, `--on`, `--refund 1` |
 | `tree_weights.py stages <build.xml>` | All stages, only adding. `--best-at`; `--at "<stage>" "--goal ..."` | Same. `--free-res`: campaign |
 | `tree_weights.py supports <build.xml>` | Every support, every slot | One swap at a time |
-| `tree_path.py` (`reach`), `tree_picture.py` | Points; picture | |
+| `tree_path.py`, `tree_picture.py` | Points; picture | |
 | `build_numbers.py why\|slots\|compare\|table\|trees <build.xml>` | A number's sources; what items add; your numbers; two trees | PoB only |
 | `build_settings.py`, `share_code.py` | Settings; unread lines; codes | `unread` skips gems |
 | `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | PoB only |
@@ -37,9 +37,10 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `mana_fight.py`, `charge_budget.py`, `ailments.py <build.xml>` | Mana, charges; ailments **both ways** | Plan: `fights.py plan` |
 | `obtainable.py <build.xml>`, `"Comet"`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: decide yourself |
 | `mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends, scales it; what fits | Not their worth |
-| `find.py --node "<passive>"`, `--uniques --new --for "<build>"` | A passive's text, past results; uniques that fit | |
-| `build_check.py <build.xml> [--loadout "<name>"]` | Faults. **What class, level or tree can't use fails for good** | Any other needs a reason in `<build file>.reasons.json` with its source (`gem/sunder`). Unproven: say CONDITIONAL |
+| `find.py --node "<passive>"`, `--uniques --new --for "<build>"` | Passive's text; uniques that fit | |
+| `build_check.py <build.xml> [--loadout "<name>"]` | Faults. **What class, level or tree can't use fails for good** | Any other needs a reason in `<build file>.reasons.json` with its source (`gem/sunder`). Unproven: CONDITIONAL |
 | `affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
+| `stonefist.py worn <build.xml>` | Martial Artist gloves | No uniques |
 | `ingame_build.py` | The in-game file | Shows no jewels |
 | `shopping_list.py`, `build_view.py`; `campaign_kit.py`, `loot_filter.py` | Links, page; stash, filter | Last two: no receipt |
 
@@ -48,8 +49,8 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 ## Rules
 
 - **Before pitching:** run `event_pairs.py`, answer every past verdict `start` printed. Start from its template in
-  `ledgers/archetypes/` and that type's post-mortems. How to think about
-  an idea, a build, a change or a review: `governance/how-to-build.md`; `start` prints it. Stuck on one concept: `deep_dive.py`,
+  `ledgers/archetypes/` and that type's post-mortems. How to think:
+  `governance/how-to-build.md`; `start` prints it. Stuck on one concept: `deep_dive.py`,
   a last resort you must announce.
 - **PoB is a calculator, not proof** that something exists.
   Searches pick from `obtainable.py --allowed` and, for modifiers, the base's own pool (`tools/mods.py "<base>"`).

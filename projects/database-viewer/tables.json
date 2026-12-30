@@ -77,6 +77,7 @@
    "atlas_node": {"title": "Atlas trees", "about": "Every node of the atlas trees as the game draws them.", "name": "name", "sub": "text", "value": "tree", "lines": "atlas_option.name",
     "add": {"text": "(select group_concat(text, char(10)) from (select text from game.atlas_line where node_id = t.id and option = 0 order by n))"},
     "show": ["name", "tree", "kind", "text", "needs"]},
+   "stonefist_change": {"title": "Stonefist gloves", "about": "What each glove modifier becomes with Way of the Stonefist.", "name": "was", "sub": "becomes", "value": "side", "show": ["was", "becomes", "side", "comes_from"]},
    "wombgift_node": {"title": "Genesis Tree", "about": "What each Genesis Tree node does.", "name": "name", "sub": "text", "value": "gift",
     "add": {"text": "(select group_concat(text, char(10)) from (select text from game.wombgift_line where node_id = t.id order by n))"},
     "show": ["name", "gift", "kind", "text"]},

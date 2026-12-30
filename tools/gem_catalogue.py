@@ -32,6 +32,7 @@ OUT = ROOT / "data" / "skill-gems-1_0"
 # PoB has no level requirement for lineage supports (it reads as 0); the game
 # does, almost always 65 (R-0394, the owner's in-game gem text and poe2db).
 LINEAGE_LEVELS = OUT / "lineage-levels.tsv"
+SECOND = "With Advanced Thaumaturgy (Gemling Legionnaire) also: "    # the effect of quality that passive adds
 
 
 def lineage_levels() -> dict:
@@ -417,16 +418,13 @@ def gem_record(g: dict, skills: dict, desc: Describer, minions: dict | None = No
         if any(lines for _, lines in blocks):
             blocks = [b for b in blocks if b[1]]
         stat_lines[n] = blocks
-    q = []
-    for row in (sk.get("qualityStats") or []):
-        if isinstance(row, list) and len(row) >= 2:
-            q.append((row[0], row[1]))
+    q = [(row[0], row[1], said) for key, said in (("qualityStats", ""), ("altQualityStats", SECOND)) for row in sk.get(key) or [] if isinstance(row, list) and len(row) >= 2]
     qscope = sets[0].get("statDescriptionScope") if sets else None
     quality = []
-    for k, v in q:
+    for k, v, said in q:
         val = round(v * 20, 2)
         got = desc.describe({k: val}, qscope, single=True)
-        quality += [ln for ln in got if not ln.startswith("Undescribed")] or [f"`{k}` +{val}"]
+        quality += [said + ln for ln in [x for x in got if not x.startswith("Undescribed")] or [f"`{k}` +{val}"]]
     # What a support sets off has no level in the gem's data, so its first and twentieth are told apart from the support's own lines.
     sets_off = {n: parts_at(granted[1:], skills, desc, n, set()) for n in (1, 20)} if is_support and len(granted) > 1 else {}
     fam = g.get("gemFamily") or sk.get("gemFamily") or ""

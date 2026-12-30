@@ -31,6 +31,7 @@ local/tables.json
 /data/prices/*
 /data/wombgift-rates/*
 /data/wombgift-tree/*
+/data/stonefist/*
 /data/atlas-tree/*
 /data/hideout-decorations/*
 /data/client-stats/*

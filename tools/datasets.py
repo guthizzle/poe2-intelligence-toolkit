@@ -49,6 +49,7 @@ BUILD = {
     "passives-1_0": "passives_build.py",
     "passive-weights": "tree_weights.py combine data/passive-weights/weights.jsonl",
     "skill-gems-1_0": "gem_catalogue.py",
+    "stonefist": "get.py stonefist",
     "trade": "trade_data_build.py <raw note> <saved results>",
     "uniques": "uniques_build.py <raw jsonl>",
     "wombgift-rates": "get.py wombgift_rates --replace",

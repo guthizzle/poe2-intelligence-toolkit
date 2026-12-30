@@ -183,6 +183,7 @@ SETS = {s.file: s for s in (
         same("id", "name", "domain", "release_state", "drop_level", item_class="class", mod_pool="pool"), (
         Child("base_property", _properties), Child("base_line", _base_lines), Child("base_tag", lambda r: list(enumerate(r["tags"], 1)))), source="repoe-poe2", judge=_base_judge,
         more=lambda r: {k: r["requirements"].get(k) for k in ("level", "strength", "dexterity", "intelligence")} | dict(zip(("width", "height"), r["size"]))),
+    Set("stonefist/changes.jsonl", "stonefist_change", same("id", "side", "comes_from", "was", "becomes"), (Child("stonefist_modifier", lambda r: [(m,) for m in r["modifiers"]]),), source="poe2db"),
     Set("item-mods/essences.md", "essence", same(Essence="name", Tier="tier", Target="target", Text="text"), (Child("essence_class", lambda r: [(c,) for c in r["Classes"].split(", ")]),),
         source="dat-export", more=lambda r: {"modifier_id": r["Mod"].strip("`") or None}),
     Set("item-mods/socketables.md", "socketable", same(Socketable="name", Type="type", Level="level", Limit="wear_limit", Target="target",

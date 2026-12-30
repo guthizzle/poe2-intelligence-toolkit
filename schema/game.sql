@@ -873,3 +873,23 @@ CREATE TABLE "npc_line_flag" (
   "flag" TEXT NOT NULL REFERENCES quest_flag(id),
   PRIMARY KEY ("line_id", "kind", "n")
 );
+
+-- What an explicit modifier of rare or magic gloves becomes on a Martial Artist with Way of the Stonefist. Rolls as (3-5), lines apart by a newline.
+-- comes_from: the essence, alloy or orb the modifier is from, where it isn't an ordinary one. Tool get_stonefist_gloves reads it.
+-- Filled by: get_stonefist
+CREATE TABLE "stonefist_change" (
+  "id" INTEGER PRIMARY KEY,
+  "side" TEXT NOT NULL,
+  "comes_from" TEXT NOT NULL,
+  "was" TEXT NOT NULL,
+  "becomes" TEXT NOT NULL,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The modifiers with exactly that text. A few rare ones aren't in the modifier table, so they have none.
+-- Filled by: get_stonefist
+CREATE TABLE "stonefist_modifier" (
+  "change_id" INTEGER NOT NULL REFERENCES stonefist_change(id),
+  "modifier_id" TEXT NOT NULL REFERENCES modifier(id),
+  PRIMARY KEY ("change_id", "modifier_id")
+);

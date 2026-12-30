@@ -227,6 +227,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | [tests/test_receipt.py](tests/test_receipt.py) | Tests that a changed file, an edited receipt, a failed check or an old copy is refused, and that a re-run finds a wrong number. | After changing task.py or receipt.py. | `python tools/tests/test_receipt.py` |
 | [tests/test_monsters.py](tests/test_monsters.py) | Tests monsters.py: life and resistances against poe2db's pages and R-0656's bosses, and every monster PoB has. | After changing monsters.py or the table. |
 | [tests/test_ladder.py](tests/test_ladder.py) | Tests ladder_build.py's comparison of two snapshots. | After changing ladder_build.py. |
+| [tests/test_stonefist.py](tests/test_stonefist.py) | Tests that the page is read right and that gloves change over with their rolls. Needs no PoB. | After changing stonefist.py. | `python tools/tests/test_stonefist.py` |
 | [tests/test_gem_parts.py](tests/test_gem_parts.py) | Tests that a gem's page has the numbers of what comes with it, the damage multiplier, and that a poe2db page is read right. | After changing gem_catalogue.py or poe2db_gems.py. | `python tools/tests/test_gem_parts.py` |
 | [tests/test_gem_names.py](tests/test_gem_names.py) | Tests that every gem name in the 1.0.0 notes leads to a gem, is removed or has its text from poe2db, and that no keyword says more about its version than was checked. | After changing gem_catalogue.py or keywords_build.py, or after a new PoB pin. |
 | [tests/test_find.py](tests/test_find.py) | Tests find.py on 31 of the owner's real questions, its labels, warnings and output limits. `--report` prints accuracy and speed. | After changing find.py, or when GitHub's `check` says a question lost its answer. | `python tools/tests/test_find.py` |
@@ -302,6 +303,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 
 | Tool | What it does | When to use it | Command |
 |---|---|---|---|
+| [stonefist.py](stonefist.py) | What each glove modifier becomes on a Martial Artist with Way of the Stonefist, which Path of Building leaves out, and a build's rare gloves changed over and measured (`get_stonefist_gloves` for agents). | Any Martial Artist build or its gloves. | `python tools/stonefist.py list "area of effect"`; `worn <build.xml>` |
 | [poe2db_gems.py](poe2db_gems.py) | Reads the gems Path of Building lacks from poe2db, for the gem table. The list is data/skill-gems-1_0/not-in-pob.tsv. | A patch adds a gem before PoB has it. | `python tools/poe2db_gems.py` |
 | [poe2db_uniques.py](poe2db_uniques.py) | Captures every unique from poe2db as a raw snapshot. | Refreshing uniques. | `python tools/poe2db_uniques.py` |
 | [poe2db_modpools.py](poe2db_modpools.py) | Snapshots poe2db's per-class modifier pools. | Refreshing mod pools. | `python tools/poe2db_modpools.py` |

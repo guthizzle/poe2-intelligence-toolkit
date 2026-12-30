@@ -1750,7 +1750,13 @@ local function read_item(raw)
 		end
 		rows[i] = { id = skill.skillId, name = name, level = skill.level, only = only }
 	end
-	return { ok = true, raw = item:BuildRaw(), skills = rows }
+	local lines = {}
+	for _, kind in ipairs({ "enchant", "rune", "implicit", "explicit" }) do
+		for _, line in ipairs(item[kind .. "ModLines"] or {}) do
+			lines[#lines + 1] = { kind = kind, text = line.range and itemLib.applyRange(line.line, line.range, line.valueScalar) or line.line, read = not line.extra }
+		end
+	end
+	return { ok = true, raw = item:BuildRaw(), skills = rows, lines = lines, rarity = item.rarity, name = item.title or item.name }
 end
 
 -- A weapon's own damage as the game shows it on the item: {type = {least, most}} and attacks a second. Empty for anything else.
