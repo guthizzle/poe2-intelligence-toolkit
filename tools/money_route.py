@@ -57,7 +57,7 @@ def crafts() -> list[dict]:
     """The newest run of each craft worth making, with `value`, what one try counts for: craft.careful, so without own sales its items sell for a third less.
     a_day: a kind of start that three saved listings offer is on sale every day, so its buyers are the limit."""
     newest: dict[str, dict] = {}
-    for r in craft.best(most=10000):   # a craft found with two sizes of bank: the newer one
+    for r in craft.best(most=10000, state="any"):   # a craft found with two sizes of bank: the newer one
         if r["craft"] not in newest or r["at"] > newest[r["craft"]]["at"]:
             newest[r["craft"]] = r | {"value": r["careful"], "a_day": r["sells_day"]}
     return sorted((r for r in newest.values() if r["value"] >= ITEM and r["value"] * r["a_day"] >= WORTH and not (r["proof"] != "sales" and anybody(r))), key=lambda r: -r["value"])

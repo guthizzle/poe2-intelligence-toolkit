@@ -5,9 +5,9 @@ crafts and no note is a source (decision 0047).
 
 ## Workflow
 
-1. `python tools/craft.py best --bank <divines>`: saved routes this money carries through bad luck, best profit a day first. It counts the lower
+1. `python tools/craft.py best --bank <divines>`: routes that passed their readers (step 4) and that this money carries through bad luck, best profit a day first. It counts the lower
    of what the plan promised and what its test made, and for a base without own sales what stays when the items sell for a third less.
-   A "guess" (priced beyond anything listed) comes last. Older than 3 days: find them again. Agents: `get_crafts`.
+   NOT OFFERED YET names the ones that still need readers. Older than 3 days: find them again. Agents: `get_crafts`.
 2. `python tools/craft.py find "<base>" --bank <divines>` for each base worth a look (2 minutes). It needs 12 saved listings of the base:
    if they are missing, one booked search is the way (`price.md`). Bases to try: what top players wear (`python tools/top_gear.py items Gloves`),
    `wearers.py`, and what sells.
@@ -23,8 +23,13 @@ crafts and no note is a source (decision 0047).
    **Fracture it or not?** `python tools/craft.py fracture <copied item> [--want ...]` (3 to 4 minutes): what works, the odds, and whether it pays.
 3. `python tools/craft.py show <craft id>`: what to buy, each step, and what every number rests on.
    **Corrupt it or not?** `python tools/craft.py vaal <copied item> [--sacrifice]`: each result, its chance and price.
-4. At every real result: `python tools/craft.py next <copied item>`. It says go on, change course or sell, from the item as it really is.
-5. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares.
+   **Price it by hand:** `python tools/craft.py links <craft id>` gives the owner trade links that cover every way the tiers can fall, and one link less each line. They go in the reply.
+4. **Have it read before anyone is offered it** (decision 0061). `find` prints NOT OFFERED with the faults it sees itself: fix the aim, or drop the craft. For one without faults start at
+   least two agents on the craft (`craft.py review <id>` prints what they get) and two on its page (`python tools/craft_page.py --preview <id> --out <file>`), none of whom sees your reasons or
+   each other's findings. Ask them to break it: who buys this, can each step be done with what is surely on the item, are the odds and price real, is the page clear. Only when all have
+   answered, put their findings together. Save each: `craft.py review <id> --part craft|page --reviewer <name> --verdict pass|fail --why "..."`. A fixed craft is a new run and is read again.
+5. At every real result: `python tools/craft.py next <copied item>`. It says go on, change course or sell, from the item as it really is.
+6. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares.
 
 ## Tools, and what each can't do
 
@@ -36,7 +41,7 @@ crafts and no note is a source (decision 0047).
 | `python tools/craft_rules.py "<base>" --ilvl 80 --use "<material>" --want "<mod>"` | Whether something can be made. `--clears`: what clears a missed reveal; `--lords`: what a lord omen offers | No odds or order |
 | `python tools/mods.py "<base>" [text]` | What a base can roll: tiers, levels, chance per roll | Weights are community estimates; it says where they are missing |
 | `python tools/reveals.py odds`, `rolls.py counts <kind>` | Own counts of reveals and rolls | Few: give the range |
-| `python tools/top_gear.py items <slot or base> [--who <creator>] [--line "<words>"]` (agents: `get_top_player_gear`) | The exact items creators and top ladder characters wear, with rolls and date | Wearers aren't buyers. For how common a line is, use `lines`. [above a natural N] marks a roll that quality, sanctifying or corruption raised |
+| `python tools/top_gear.py items <slot or base> [--who <creator>] [--line "<words>"]` (agents: `get_top_player_gear`) | The exact items creators and top ladder characters wear, with rolls and date | Wearers aren't buyers, only the best sign of them. For how common a line is, use `lines`. [above a natural N] marks a roll that quality, sanctifying or corruption raised |
 | `python tools/top_gear.py lines "<base>"` | How many level 95+ characters have each line on a slot or popular base; `lines Jewel` counts jewels on the characters read | No rolls |
 | `python tools/top_gear.py rank` | Popular targets: wearers against listings, and the best saved route or the command that makes one | A search cut off at its cheapest prices no good item, and it says so |
 | `python tools/exchange_feed.py now "<item>"` | What currency really sold for | Never rares or uniques |

@@ -117,7 +117,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Craft
 
-- `craft.py`: finds new ways to craft an item, or the way to a finished item you name (to sell, or what it costs until you have one to keep), ranks them, shows each step with what to do after a miss, adds up one shopping list for several, says what to do with an item you have, whether locking (fracturing) one of its lines is worth it, and what a Vaal Orb would make of it
+- `craft.py`: finds new ways to craft an item, or the way to a finished item you name (to sell, or what it costs until you have one to keep), ranks them, shows each step with what to do after a miss, adds up one shopping list for several, says what to do with an item you have, whether locking (fracturing) one of its lines is worth it, and what a Vaal Orb would make of it It offers only crafts that separate readers passed, and gives trade links to price what a craft ends as.
 - `money_route.py`: the way from nothing to a mirror: which saved crafts to make at which amount of money, and how many days it takes
 - `mods.py`: what a base can roll, with tiers and odds
 - `craft_rules.py`: whether a craft is possible at all, what clears a missed bone reveal, and what a lord omen is sure to offer

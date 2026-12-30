@@ -29,7 +29,7 @@ TRUST = 5      # own sales that count for as much as that
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
-PRICED_SINCE = "2026-12-29T19:02:30"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
+PRICED_SINCE = "2026-12-30T01:45:19"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
 ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something
@@ -67,12 +67,22 @@ class Pricer:
         self.base = base
         self.models = [value_model.Model(half(rows, n, 2)) for n in (0, 1)] if parts else [model or value_model.Model(rows)]
         self.same = sorted((r for r in market or rows if r["base"] == base and not r["corrupted"]), key=lambda r: r["div"])
+        self.told: list[float] = []   # what the model says of each of them, asked for once
 
     def item(self, item: dict) -> tuple[float, float | None]:
         """(price, what the second cheapest listing as good asks, if there is one). Better than anything listed: no more than the second dearest ask among
         the listings it beats, and less than the model's price when it beats none, as nothing then shows that anybody pays so much."""
-        price, cap = self._asked(min(m.estimate(item) for m in self.models), item["features"])
-        return min(price, self._as_strong(item["features"])), cap
+        worth = min(m.estimate(item) for m in self.models)
+        price, cap = self._asked(worth, item["features"])
+        return min(price, self._as_strong(item["features"]), self._undercut(worth)), cap
+
+    def _undercut(self, worth: float) -> float:
+        """The second cheapest ask among listings of the base that are worth at least as much, whatever lines they have: a buyer takes that one. Without it a
+        plan was paid 5.3 for a helmet while clearly better ones asked 5 (2026-12-30). On 120 own sales it is as close as without it."""
+        if not self.told:
+            self.told = [min(m.estimate(r) for m in self.models) for r in self.same]
+        asks = [r["div"] for r, told in zip(self.same, self.told) if told >= worth]   # self.same is sorted by ask
+        return asks[1] if len(asks) > 1 else math.inf
 
     def _as_strong(self, features: dict[str, float]) -> float:
         """The second dearest ask among the listings with no more damage or defence than this. Saved searches often asked for a least amount, so a weak

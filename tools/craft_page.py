@@ -2,6 +2,7 @@
 """Writes the saved crafts out for the Crafts section of the owner's app, because a page can't open a database itself.
 
   python tools/craft_page.py       write app/crafts.json.gz again (tools/craft.py find and tried do it too)
+  python tools/craft_page.py --preview <craft id> ... --out <file.json.gz>    the same for crafts nobody has passed yet, for those who read the page before it is shown
 
 The file is made from craft_run and the tables beside it, and from craft_try. Nothing is written there by hand, and nothing reads it back: an agent asks
 tools/craft.py or get_crafts. A line of a place is [text, side, how it was made, locked, the least it may be to count, or empty when it doesn't help, and what it counts as]. Fields: `crafts` (as `craft.py best` ranks them, each with `buy`, `places` and `rests`) and `tries` (what real ones brought).
@@ -19,6 +20,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import craft  # noqa: E402
+import craft_market as market  # noqa: E402
+import listings  # noqa: E402
 import metrics  # noqa: E402
 import paths  # noqa: E402
 import prices  # noqa: E402
@@ -53,13 +56,17 @@ def buy(r: dict, chaos: float) -> dict:
     for x in want:
         for text in re.split(r" / |\n", least(x)):
             args += ["--mod", ("fractured: " if x["locked"] else "") + text]
+    if r["start_rarity"] == "rare":   # how many lines of each side it holds decides what every step can hit
+        for side in ("prefix", "suffix"):
+            n = sum(x["side"] == side for x in first["lines"])
+            args += ["--mod", f"# {side.title()} Modifiers :: {n}:{n}"]
     try:
         a = trade_link.parser().parse_args(args)
         a.league = trade_link.default_league()
         link = trade_link.link(trade_link.build(a)[0], a.league)
     except (trade_link.NotFound, OSError):
         link = None
-    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in want], "junk": len(first["lines"]) - len(want), "link": link}
+    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in want], "rest": craft.rest_of(r), "link": link}
 
 
 def place(p: dict) -> dict:
@@ -75,18 +82,32 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
     return {"made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
 
 
+def packed(made: dict) -> bytes:
+    return gzip.compress(json.dumps(made, ensure_ascii=False, separators=(",", ":")).encode(), mtime=0)
+
+
 def write() -> Path:
     with metrics.step("write the app's crafts"):
         made = page(craft.best(most=MOST), craft.tries(), prices.Book().rate("c"))
         path = paths.private(*FILE)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(gzip.compress(json.dumps(made, ensure_ascii=False, separators=(",", ":")).encode(), mtime=0))
+        path.write_bytes(packed(made))
     metrics.count(crafts=len(made["crafts"]))
     return path
 
 
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--preview", nargs="+", metavar="CRAFT", help="crafts that wait for their readers")
+    p.add_argument("--out", type=Path, help="where --preview goes; never the app's own file")
+    a = p.parse_args()
+    if a.preview:
+        if not a.out:
+            raise SystemExit("--preview needs --out")
+        rows = [r for r in craft.best(most=10_000, state="any") if r["craft"] in a.preview]
+        a.out.write_bytes(packed(page(rows, [], prices.Book().rate("c"))))
+        print(f"{a.out}: {len(rows)} crafts")
+        return 0
     path = write()
     print(f"{path}: {path.stat().st_size / 1000:.0f} KB")
     return 0
