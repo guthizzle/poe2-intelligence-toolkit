@@ -124,6 +124,49 @@ class Jewels(unittest.TestCase):
         for _, q in e["links"]:
             self.assertIn("explicit.stat_" + e["carries"][0].removeprefix("explicit.stat_"), [f["id"] for g in q["query"]["stats"] if g["type"] == "and" for f in g["filters"]])
 
+    def test_a_mace_whose_damage_the_build_does_not_use_is_not_asked_for_it(self):
+        class Fake:
+            def __init__(self, gain):
+                self.gain = gain
+
+            def swap(self, items):
+                return {"dps": 100.0 * (self.gain if "increased Physical Damage" in items[0]["raw"] else 1)}
+        item = {"rarity": "RARE", "name": "Made Up", "base": "Torment Club", "ilvl": 82, "quality": 20, "sockets": "", "runes": [], "rune_lines": [], "implicit": [], "corrupted": False,
+                "explicit": ["+4 to Level of all Melee Skills"]}
+        self.assertFalse(PLANNER.weapon_damage_used(Fake(1.0), "Weapon 1", item))
+        self.assertTrue(PLANNER.weapon_damage_used(Fake(1.5), "Weapon 1", item))
+
+    def test_a_mace_with_a_rune_that_asks_for_intelligence_is_asked_for_all_it_takes_to_wear_and_use_it(self):
+        class OneLine:
+            def swap(self, items):
+                return {"dps": 100.0 if "to Level of all Melee Skills" in items[0]["raw"] else 60.0}
+        raw = "\n".join(["Rarity: RARE", "Made Up", "Torment Club", "Sockets: S S", "Rune: Legacy of Mjolner", "Implicits: 1", "{enchant}{rune}+200 Intelligence Requirement",
+                         "+4 to Level of all Melee Skills", "94% increased Elemental Damage with Attacks", "35% reduced Attribute Requirements"])
+        e = entry("Weapon 1", raw, [0], kind="rare")
+        rows, _ = PLANNER.merge(e["item"]["explicit"], "weapon")
+        e |= PLANNER.rare(None, "Weapon 1", e["item"], 80) | {"carries": PLANNER.carrying(OneLine(), "Weapon 1", e["item"], rows), "last": 90}
+        sl.rare_links(e, PLANNER)
+        for _, q in e["links"]:
+            asked = {f["id"]: f.get("value") for g in q["query"]["stats"] if g["type"] == "and" for f in g["filters"]}
+            self.assertEqual(asked["explicit.stat_9187492"], {"min": 4})
+            self.assertEqual(asked["explicit.stat_3639275092"], {"max": -35})
+            self.assertEqual(q["query"]["filters"]["equipment_filters"]["filters"]["rune_sockets"], {"min": 2})
+
+    def test_the_legacies_of_a_mageblood_are_asked_for_in_every_link(self):
+        raw = "\n".join(["Rarity: UNIQUE", "Mageblood", "Utility Belt", "Implicits: 1", "Has 2 Charm Slots", "Legacy of Silver", "Legacy of Jade", "Legacy of Quicksilver", "Legacy of Quicksilver"])
+        e = entry("Belt", raw, [0], kind="unique")
+        e |= PLANNER.unique(None, "Belt", e["item"], 80)
+        sl.item_links(e, PLANNER)
+        for _, q in e["links"]:
+            asked = [f["id"] for g in q["query"]["stats"] for f in g["filters"]]
+            self.assertEqual(sorted(x for x in asked if "|" in x), ["explicit.stat_264262054|11", "explicit.stat_264262054|7", "explicit.stat_264262054|8"])
+
+    def test_a_copy_without_the_planned_corruption_still_has_to_be_bought(self):
+        raw = "\n".join(["Rarity: UNIQUE", "Surefooted Sigil", "Jade Amulet", "Implicits: 1", "{enchant}+1 to Level of all Skills", "+60 to maximum Life", "Corrupted"])
+        item = sl.parse(raw, PLANNER.bases)
+        self.assertFalse(sl.has_all({"mods": ["+54 to maximum Life"]}, item))
+        self.assertTrue(sl.has_all({"mods": ["+1 to Level of all Skills"]}, item))
+
     def test_an_anointment_and_a_corruption_are_named(self):
         item = sl.parse("\n".join(["Rarity: RARE", "Made Up", "Gold Amulet", "Implicits: 2", "{enchant}Allocates Resonance", "{enchant}+1 to Level of all Skills", "+90 to maximum Life", "Corrupted"]), PLANNER.bases)
         self.assertEqual(sl.by_hand(item), ". Anoint it with Resonance. The plan counts this corruption on it: +1 to Level of all Skills")
