@@ -26,7 +26,7 @@ LORD = ["Projectile Attacks have a 12% chance to fire two / additional Projectil
         "12% increased Attack Speed / 10% increased Attack Speed while your Companion is / in your Presence", "17% of Skill Mana Costs Converted to Life Costs"]
 NOW = datetime(2026, 12, 29, 5, 0, tzinfo=timezone.utc)
 
-
+    return dict(zip(("option_1", "option_2", "option_3"), options, strict=True)) | {"item": "MADE UP NAME / BASE / REQUIRES: LEVEL 70"}
 def row(options: list[str]) -> dict:
     return dict(zip(("option_1", "option_2", "option_3"), options, strict=True))
 
@@ -137,12 +137,16 @@ class Runes(Private):
         self.assertEqual([r["id"] for r in reveals.saved()], ["1"])
 
     def test_they_stand_apart_from_the_ordinary_odds(self) -> None:
-        plain_one = row(ONE) | {"item": "", "at": "2026-12-29T01:00:00Z"}
+        plain_one, nobody_knows = row(ONE) | {"at": "2026-12-29T01:00:00Z"}, row(ONE) | {"item": "", "at": "2026-12-29T02:00:00Z"}
         marked = row(GLOVES) | {"item": MARKSMAN, "at": "2026-12-30T01:13:16Z"}
         near = row(["10% INCREASED MANA COST EFFICIENCY", "LEECH 7.82% OF PHYSICAL ATTACK DAMAGE AS MANA", "+29% TO COLD RESISTANCE"]) | {"item": "", "at": "2026-12-30T01:12:40Z"}
         got = reveals.judged([plain_one, near, marked])
         self.assertEqual([g["rune"] for g in got], ["", "marksman", "marksman"])
         self.assertEqual(got[2]["kinds"], ["only", "plain", "rune"])
+        by_the_hunt = reveals.judged([row([GLOVES[0], "+20% TO FIRE RESISTANCE", "+2 TO LEVEL OF ALL PROJECTILE SKILLS"]) | {"item": MARKSMAN}])[0]
+        self.assertEqual(by_the_hunt["kinds"], ["only", "plain", "rune"], "amulets have that line of their own, gloves don't")
+        self.assertEqual(reveals.odds([plain_one, nobody_knows])["unknown"], 1, "no item text isn't the same as no rune")
+        self.assertEqual(reveals.shares([plain_one, nobody_knows]), reveals.shares([plain_one]))
         o = reveals.odds([plain_one, near, marked])
         self.assertEqual((o["free"], o["runes"]), (1, {"marksman": {"sets": 2, "only": [1, 1], "rune": 1}}))
         self.assertEqual(reveals.shares([plain_one, near, marked]), reveals.shares([plain_one]))

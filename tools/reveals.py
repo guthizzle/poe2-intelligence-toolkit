@@ -251,16 +251,21 @@ def taken(rows: list[dict]) -> dict[str, str]:
     return out
 
 
-RUNES = ("marksman", "decay", "soul", "destruction", "chronomancy", "berserking")   # a rune in the item that says "Can roll ... modifiers"
+WEAPONS = ("bows", "claws", "crossbows", "daggers", "flails", "one-hand", "quarterstaves", "sceptres", "spears", "staves", "talismans", "traps", "two-hand", "wands")
+# The runes that say "Can roll ... modifiers", and the kinds of item each goes in (data/item-mods/socketables.md).
+RUNES = {"marksman": ("gloves",), "decay": ("gloves",), "soul": ("body-armours",), "destruction": WEAPONS, "chronomancy": ("boots",), "berserking": ("helmets",)}
 SITTING = timedelta(minutes=20)       # a set whose item wasn't read counts as made with the rune of one read this near to it
 
 
 def runes_of(rows: list[dict]) -> list[str]:
-    """Which such rune each set's item had: read off its tooltip, or taken from a set close to it."""
+    """Which such rune each set's item had: read off its tooltip, or taken from a set close to it. "unknown" when no item text says, which is never "none"."""
     said = [next((r for r in RUNES if f"canroll{r[:6]}" in plain(x.get("item") or "")), "") for x in rows]
     at = [datetime.fromisoformat(x["at"].replace("Z", "+00:00")) if x.get("at") else None for x in rows]
-    return [said[i] if x.get("item") or not at[i] else next((said[n] for n in sorted(range(len(rows)), key=lambda n: abs(at[n] - at[i]) if at[n] else SITTING * 9)
-                                                         if rows[n].get("item") and at[n] and abs(at[n] - at[i]) <= SITTING), "") for i, x in enumerate(rows)]
+
+    def near(i: int) -> str:
+        close = [(abs(at[n] - at[i]), n) for n in range(len(rows)) if at[i] and at[n] and rows[n].get("item") and abs(at[n] - at[i]) <= SITTING]
+        return said[min(close)[1]] or "unknown" if close else "unknown"
+    return [said[i] if x.get("item") else near(i) for i, x in enumerate(rows)]
 
 
 def judged(rows: list[dict]) -> list[dict]:
@@ -268,14 +273,14 @@ def judged(rows: list[dict]) -> list[dict]:
     item kinds it can be."""
     lines, out = catalogue(), []
     for r, rune in zip(rows, runes_of(rows), strict=True):
-        extra = catalogue(rune) if rune else {}
+        extra, slot = (catalogue(rune), RUNES[rune]) if rune in RUNES else ({}, ("",))
         ours = [match(r[f"option_{n}"], extra, 0.9) for n in (1, 2, 3)]
         got = [match(r[f"option_{n}"], lines) for n in (1, 2, 3)]
         def kinds_of(g: list[dict | None]) -> set:
-            found = [x["only"] | x["plain"] for x in g if x]
+            found = [{p for p in x["only"] | x["plain"] if p.startswith(slot)} for x in g if x]
             return set.intersection(*found) if found else set()
-        # The rune's words can also be an ordinary line of another kind of item: then the other options decide which it is.
-        by_rune = [bool(o) and not (g and kinds_of([g, *(x for x, y in zip(got, ours, strict=True) if not y)])) for o, g in zip(ours, got, strict=True)]
+        # The rune's words can also be an ordinary line: it is the rune's when this kind of item has no such line of its own.
+        by_rune = [bool(o) and not kinds_of([g]) for o, g in zip(ours, got, strict=True)]
         got = [o if b else g for o, g, b in zip(ours, got, by_rune, strict=True)]
         pools = kinds_of([g for g, b in zip(got, by_rune, strict=True) if not b])
         # Some words are a bone's line on one kind of item and an orb's on another: the kinds all three options fit decide.
@@ -323,7 +328,7 @@ def odds(rows: list[dict]) -> dict:
                 came[f"{min(r['pools']) if r['pools'] else '?'} {r['side']}".strip()][g["text"]] += 1
     low, high = between(more, 2 * len(free))
     return {"runes": {k: {"sets": len(v), "only": [r["kinds"].count("only") for r in v], "rune": sum(r["kinds"].count("rune") for r in v)} for k, v in runes.items() if v},
-            "sets": len(rows), "read": len(whole), "lord": sum(bool(r["lord"]) for r in sets), "none": sum("only" not in r["kinds"] for r in sets), "free": len(free),
+            "unknown": sum(r["rune"] == "unknown" for r in whole), "sets": len(rows), "read": len(whole), "lord": sum(bool(r["lord"]) for r in sets), "none": sum("only" not in r["kinds"] for r in sets), "free": len(free),
             "extra": more / (2 * len(free)) if free else None, "low": low, "high": high, "first": sum(r["kinds"][0] == "only" for r in free), "lines": came}
 
 
@@ -350,8 +355,10 @@ def cmd_odds(a) -> None:
     if o["free"]:
         print(f"Bone-only lines beyond the first: {o['extra']:.0%} of the other options, most likely {o['low']:.0%} to {o['high']:.0%} ({o['free']} sets).")
         print(f"The first option was a bone-only one in {o['first']} of {o['free']}.")
+    if o["unknown"]:
+        print(f"Left out, because the item wasn't read and could have had a rune: {o['unknown']} sets.")
     for rune, x in o["runes"].items():
-        print(f"With a {rune} rune, kept apart: {x['sets']} sets read in full. {x['rune']} of {3 * x['sets']} options were the rune's own modifiers; "
+        print(f"With a {rune} rune, kept apart: {x['sets']} sets read in full. At least {x['rune']} of {3 * x['sets']} options were the rune's own modifiers; "
               f"bone-only lines in a set: {', '.join(f'{n} in {c} sets' for n, c in sorted(Counter(x['only']).items()))}.")
     low, at, high = shares()
     print(f"What the simulator uses: one option of three is always a bone-only line, each other one in {at:.0%} of cases ({low:.0%} to {high:.0%}): these sets and {COUNTED[1] // 2} "
