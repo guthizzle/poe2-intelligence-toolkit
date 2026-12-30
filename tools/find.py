@@ -44,6 +44,7 @@ import statistics
 import sys
 from pathlib import Path
 
+import blind
 import db
 import known_by
 import obtainable
@@ -354,6 +355,7 @@ class Index:
         """Up to n rows, best first, then up to 3 things the question only mentions by name."""
         first, mentioned = self.named(question, kinds)
         out, count, seen = [], {}, set()
+        who, self.kept_back = blind.subject(), 0
         days = re.compile(r"^D-ladder/(\d{4}-\d\d-\d\d)/")
         newest = "" if re.search(r"\d{4}-\d\d-\d\d", question) else max([m[1] for (r,) in self.db.execute("select ref from t where ref like 'D-ladder/2%'") if (m := days.match(r))], default="")
         for r in first[:n] + self.text(question, kinds):
@@ -362,12 +364,15 @@ class Index:
                 continue  # an older ladder snapshot: name its date to get it
             if r[1] in seen or count.get(source, 0) >= PER_SOURCE:
                 continue
+            if blind.hides(r[0], r[1], f"{r[2]} {r[3]} {r[4]}", who):
+                self.kept_back += 1
+                continue
             seen.add(r[1])
             count[source] = count.get(source, 0) + 1
             out.append(r)
             if len(out) == n:
                 break
-        return out + [r for r in mentioned if r[1] not in seen][:3]
+        return out + [r for r in mentioned if r[1] not in seen and not blind.hides(r[0], r[1], f"{r[2]} {r[3]} {r[4]}", who)][:3]
 
     def meta(self, row: tuple) -> dict[str, str | None]:
         """kind, confidence, reviewed, status and game_version of a row, as separate fields."""
@@ -610,11 +615,16 @@ def main() -> int:
             near = index.near(args.open)[:12]
             print(f"nothing has the ref {args.open!r}; " + (f"did you mean {', '.join(near)}?" if near else "search for it in words instead"))
             return 1
+        if any(blind.hides(r[0], r[1], f"{r[2]} {r[3]} {r[4]}", blind.subject()) for r in rows):
+            print(blind.said(1))
+            return 1
         print_open(rows, args.all)
         return 0
     if not question:
         ap.error("--open with a number needs the question it came from")
     rows = index.search(question, args.n or 5, kinds)
+    if kept := blind.said(index.kept_back):
+        print(kept)
     if not rows:
         if more := sources_hint(question):
             print(more)

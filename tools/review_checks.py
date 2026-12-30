@@ -12,6 +12,8 @@
   stages          a skill with stages that PoB counts at fewer than its most, with nothing in the file to say how many
   slow-support    a support that makes the main skill usable less than half as often, such as Hourglass's cooldown
   fed-support     a support that takes Combo, Glory, Rage or Flask charges for every use, which PoB counts as always there
+  idle-line       modifiers of worn rares that change no number, or only mana for a skill that costs none
+  granted-twice   the same skill given by two passives or items
   idle-support    supports of a skill that counts for damage which change no number but what it costs or needs
   anoint          an amulet without one, or another notable that clearly gives more
   detour          its price in points, which a reason for keeping it has to state
@@ -129,6 +131,8 @@ def left_empty(name: str, view: dict, base: dict, out) -> None:
     worn = {i["slot"] for i in view["items"]}
     if (free := int(base.get("charm_slots") or 0) - sum(s.startswith("Charm") for s in worn)) > 0:
         out.add("empty-slot", "warn", name, f"{free} charm slot{'s' * (free > 1)} of the belt empty: a charm answers a Freeze, Bleeding or another ailment without a button", "PoB result", "charms")
+    if base.get("third_ring") and "Ring 3" not in worn:
+        out.add("empty-slot", "warn", name, "the passives give a third ring slot and nothing is worn in it (Ring 3)", "PoB result", "Ring 3")
     bare = {i["slot"]: i.get("sockets") for i in view["items"] if not i["slot"].startswith("Jewel") and i.get("can_socket")
             and (not i.get("sockets") or sum(r not in (None, "", "None") for r in i.get("runes") or []) < i["sockets"])}
     if bare:
@@ -202,6 +206,44 @@ def idle_supports(pob: Pob, name: str, groups: list[dict], base: dict, out) -> N
     for (head, support), dead in sorted(idle.items()):
         if dead:
             out.add("idle-support", "warn", name, f"{support} in {head} changes no number PoB counts, only what the skill costs. If its worth is one PoB can't see, say which; else its place is free", "PoB result without it", support)
+
+
+PURSE = {"mana", "mana_regen", "mana_unreserved", "mana_leech"}    # worth nothing to a main skill that costs no mana
+
+
+def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> None:
+    """Takes each modifier off each worn rare: one that moves no number, or only mana where the main skill costs none, wastes its place. items: pob.describe()'s."""
+    import gear_search   # it loads much that only this needs
+    unread = {(u["where"].partition(":")[0], u["line"]) for u in pob.unread() if u["kind"] == "item"}
+    free = base.get("mana_cost", 0) <= 0 and base.get("mana_cost_ps", 0) <= 0
+    dead: dict[str, list[str]] = {}
+    for slot, raw in sorted(items.items()):
+        got = gear_search.worn_mods(raw) if slot in gear_search.RARE or slot.startswith("Jewel ") else None
+        lines, _, mods = got or ([], "", [])
+        for mod in mods:
+            said = [re.sub(r"\{[^}]*\}", "", lines[i]) for i in mod["lines"]]
+            if any((slot, x) in unread for x in said):
+                continue
+            m = pob.swap(items=[{"slot": slot, "raw": "\n".join(x for i, x in enumerate(lines) if i not in mod["lines"])}])
+            moved = {k for k, v in base.items() if isinstance(v, (int, float)) and abs(v - (m.get(k) or 0)) > 1e-6 * max(1.0, abs(v))}
+            if not moved - (PURSE if free else set()):
+                dead.setdefault(slot, []).append(" / ".join(said))
+    if dead:
+        out.add("idle-line", "warn", name, "modifiers that change no number this build uses: " + "; ".join(f"{slot}: {', '.join(x)}" for slot, x in dead.items())
+                + ". Another line in their place costs nothing. If one's worth is one PoB can't see, say which", "PoB result without each line", "gear")
+
+
+def granted_twice(name: str, view: dict, out) -> None:
+    """The same skill from two places, such as a wand and an ascendancy passive: one of them is wasted."""
+    by: dict[str, list[str]] = {}
+    for g in view["groups"]:
+        head = next((x["name"] for x in g["gems"] if x.get("enabled") and not x.get("support")), None)
+        if g["enabled"] and g.get("source") and head:
+            node = re.match(r"Tree:(\d+)", g["source"])
+            by.setdefault(head, []).append(next((n["name"] for n in view["nodes"] if node and n["id"] == int(node[1])), None) or g.get("slot") or "an item")
+    for skill, places in sorted(by.items()):
+        if len(set(places)) > 1:
+            out.add("granted-twice", "warn", name, f"{skill} is given by {' and by '.join(sorted(set(places)))}: one is enough, so the other's place can hold something else", "the file", skill)
 
 
 def anoint(pob: Pob, name: str, view: dict, amulet: str, base: dict, out) -> None:

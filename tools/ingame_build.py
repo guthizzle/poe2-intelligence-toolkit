@@ -288,6 +288,8 @@ def stage_gems(exported: dict) -> list[dict]:
 
     exported["groups"] are the skill gems of each socket group; the one that `holds` others (a totem, a trigger) is the meta gem,
     also when the build lists it after the skill that goes in it."""
+    given = {g["id"]: g["by"] for g in exported.get("given", ())}
+    begins = exported.get("begins", {})
     out, seen, facts = [], set(), {g["id"]: g for group in exported["groups"] for g in group["gems"]}
 
     def add(entry: dict, label: str) -> None:
@@ -296,6 +298,10 @@ def stage_gems(exported: dict) -> list[dict]:
         if key not in seen:
             seen.add(key)
             known = facts.get(entry["id"], {})
+            if by := given.get(entry["id"]):   # a level of its own, not a gem's
+                out.append({**entry, "label": label, "from": begins.get(entry["id"], 0),
+                            "additional_text": "\n".join(x for x in (f"{by} gives this skill: no gem needed, only the supports", entry.get("additional_text")) if x)})
+                return
             out.append({**entry, "label": label, **({"levels": known["levels"], "tier": known.get("tier") or 0} if known.get("levels") else {})})
 
     groups = list(exported["groups"])   # in the same order as the plan's skills, with the groups that have nothing to show in between
@@ -348,11 +354,12 @@ def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: in
         for place, g in enumerate(gems):
             now, levels = carried.get(place), g.get("levels") or []
             begins = max(start, levels[g["tier"] - 1]) if 0 < g.get("tier", 0) <= len(levels) else start   # no gem of a tier exists below that gem level
+            begins = max(begins, g.get("from", 0))
             text = grown(g.get("additional_text", ""), levels, begins)
             said = f"level {begins}: {text}" if start > 1 and re.match(r"Level \d", text) else text
             if now is None:
                 new = g["id"] not in known and start > 1
-                lo = max(1, begins - EARLY) if new else begins
+                lo = max(1, begins - EARLY) if new and "from" not in g else begins
                 if lo > end:
                     continue
                 now = {"id": g["id"], "additional_text": f"Use from level {begins}." if new else "", "support_skills": [], "level_interval": [lo, end]}
@@ -727,6 +734,7 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
     texts = attribute_texts([(s, {p["id"]: p for p in got[t]["plan"]["passives"]}) for s, t, gear in stages if not gear],
                             {p["id"]: p for p in kept.get("passives", [])})
     entry = {s: p for s, p, _, _ in passives}
+    by_node = {x["id"]: s for s, x in by_id.items()}
     for s, words in still.items():
         texts[s] = ". ".join(x for x in (texts.get(s) or entry[s].get("additional_text"), words) if x)
 
@@ -735,6 +743,8 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
         more = [] if s in still else [f"Your point for it comes at level {comes.get(s)}"] * (lo < comes.get(s, 0) <= hi) + [w for level, x, w in orders if x == s and level <= hi]
         text = ". ".join(x for x in (texts.get(s) or p.get("additional_text"), *more) if x)
         return {"additional_text": text} if text else {}
+    for g in got.values():       # a skill that a passive gives starts with the passive's point
+        g["begins"] = {x["id"]: comes[by_node[x["node"]]] for x in g["given"] if by_node.get(x.get("node")) in comes}
     build = {"name": name, "ascendancy": plan.get("ascendancy"), "author": "Claude", "description": " ".join(x for x in (text, *respec_words, add) if x),
              "passives": [{**p, **words_of(s, p, lo, hi), "level_interval": [lo, hi]} for s, p, lo, hi in sorted(passives, key=lambda x: (x[2], x[0]))],
              "skills": merge_gems(kept.get("skills", []), [(s, stage_gems(got[t])) for s, t, _ in stages], first),

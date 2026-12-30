@@ -176,7 +176,7 @@ def rank_spirit_setups(build: Path, loadout: str | None, want: list[str], drop: 
             def opened(of: dict) -> up.Upgrades:
                 """u with this plan open in every PoB instead."""
                 file = Path(tmp) / f"mix-{id(of)}.xml"
-                make_build.make({k: v for k, v in of.items() if k not in ("said", "mend", "lost")}, file)
+                make_build.make({k: v for k, v in of.items() if k not in try_out.OWN}, file)
 
                 def load(pob):
                     pob.load(file)
@@ -215,7 +215,7 @@ def rank_spirit_setups(build: Path, loadout: str | None, want: list[str], drop: 
 
 
 def write(setup: Setup, out: Path) -> None:
-    plan = {k: v for k, v in setup.plan.items() if k not in ("said", "mend", "lost")}
+    plan = {k: v for k, v in setup.plan.items() if k not in try_out.OWN}
     up.put_in(plan["loadouts"][0], setup.steps, {})
     make_build.make(plan, out)
 

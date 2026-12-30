@@ -451,9 +451,9 @@ class Pob:
 
     def planner(self, name: str) -> dict:
         """A loadout in the in-game planner's format: {"plan": passives, skills, inventory_slots, "inside": gems that sit in another gem,
-        "granted": ids of skills that no gem gives}. Switch to the loadout first: PoB works out granted skills for the active one."""
+        "granted": ids of skills that no gem gives, "given": [{"id", "by": the passive or slot that gives the skill, "node": the passive's id}]}. Switch to the loadout first: PoB works out granted skills for the active one."""
         r = self._ask({"cmd": "planner", "name": name})
-        return {"plan": r["plan"], "inside": r["inside"] or [], "granted": r["granted"] or []}
+        return {"plan": r["plan"], "inside": r["inside"] or [], "granted": r["granted"] or [], "given": r["given"] or []}
 
     def gem_groups(self, name: str) -> list[dict]:
         """A loadout's socket groups without their supports: [{"label", "gems": [{"id", "name", "holds": a meta gem that others go in,

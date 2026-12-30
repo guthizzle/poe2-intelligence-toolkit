@@ -330,8 +330,9 @@ class Buyers(unittest.TestCase):
     def test_an_item_to_keep_is_named_whole(self):
         """The search stops at what was named, so a short wish gave crafts that stop half way (2026-12-30)."""
         asks = lambda *must, least=0: craft.half_done(types.SimpleNamespace(base="Ruby Ring", ilvl=80), route_finder.Aim(list(must), ["+31% to Fire Resistance"] * 6, least))  # noqa: E731
-        self.assertEqual(len(asks("+80 to maximum Life", least=2)), 2)
-        self.assertEqual(asks("+80 to maximum Life", "+13% to Cold and Chaos Resistances", least=4), [])
+        with mock.patch.object(craft, "bone_lines", return_value=[{"text": "+13% to Cold and Chaos Resistances", "side": "suffix", "src": "abyss"}]):   # a fresh copy has no craft tables
+            self.assertEqual(len(asks("+80 to maximum Life", least=2)), 2)
+            self.assertEqual(asks("+80 to maximum Life", "+13% to Cold and Chaos Resistances", least=4), [])
 
     def test_a_forgemark_on_a_worthless_line_names_no_line(self):
         lines = [["+202 to Evasion Rating", "prefix", "roll", False, "x"], [self.MANA, "prefix", "roll", False, "P0"]]

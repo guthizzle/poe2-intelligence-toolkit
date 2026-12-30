@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import blind  # noqa: E402
 import paths  # noqa: E402
 import receipt  # noqa: E402
 import records  # noqa: E402
@@ -258,10 +259,13 @@ def cmd_list(a) -> int:
     want = STATES if a.status == "all" else tuple(a.status.split(",")) if a.status else tuple(s for s in STATES if s not in OVER)
     if unknown := set(want) - set(STATES):
         raise SystemExit(f"no status {', '.join(unknown)}; they are {', '.join(STATES)}")
-    shown = 0
+    shown, kept, who = 0, 0, blind.subject()
     for e in sorted(entries(), key=lambda e: STATES.index(states.get(e["id"], {}).get("status", "waiting"))):
         s = states.get(e["id"], {"status": "waiting"})
         if s["status"] not in want or a.text and not set(slug(a.text).split("-")) <= set(slug(" ".join([e["id"], e["name"], e.get("cls", ""), e.get("sub", ""), *(f["path"] for f in e["files"])])).split("-")):
+            continue
+        if blind.about(" ".join([e["id"].replace("-", " "), e["name"], e.get("skill") or ""]), who):
+            kept += 1
             continue
         got = [] if s["status"] in OVER else [m for m in numbers(e) if not m["holds"].startswith("WITHDRAWN")]
         m = max(got, key=lambda m: (not m["holds"], m["dps"] or 0), default=None)
@@ -272,12 +276,16 @@ def cmd_list(a) -> int:
                       + (f" (NOT CURRENT: {m['holds']})" if m["holds"] else f", patch {m['game_version']}"))
         print(f"{s['status']:<9} {e['id']}: {e['name']}. {number}; {'has in-game results' if e['id'] in played else 'not tested in game'}")
         shown += 1
+    if kept:
+        print(blind.said(kept))
     print(f"{shown} builds. PoB is the best loadout of the last final check; `show <build>` says what it rests on.")
     return 0
 
 
 def cmd_show(a) -> int:
     e = find(a.build)
+    if blind.about(" ".join([e["id"].replace("-", " "), e["name"], e.get("skill") or ""]), blind.subject()):
+        raise SystemExit(blind.said(1))
     s, quote = state(e["id"]), None
     if s["verdict_id"]:
         quote = next(iter(asked("select quote from verdict where id = ?", (s["verdict_id"],))), {}).get("quote")

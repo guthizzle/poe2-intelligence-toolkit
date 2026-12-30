@@ -205,6 +205,7 @@ class Tune:
         self.legacied = [s for s in anything if gear_search.legacies(self.items[s])] if a.legacies else []
         self.supported = self._skills(seen["groups"])
         self.picks = [self._pick(p) for text in a.pick for p in text.split("|") if p.strip()]
+        self.uncounted = {(u["where"].partition(":")[0], u["line"]) for u in self.pob.unread() if u["kind"] == "item"}   # PoB sees no loss in these, so none is traded away unasked
         self.faults = {s: set(gear_search.cannot_exist(self.items[s], self.gear.turned)) for s in self.items}
         self.done: list[str] = []
         self.barred: set[str] = set()
@@ -253,7 +254,8 @@ class Tune:
         return out
 
     def stays(self, slot: str, lines: list[str], mod: dict) -> bool:
-        return (slot, mod["text"]) in self.held or any(self.aims.line_stays(slot, re.sub(r"\{[^}]*\}", "", lines[i])) for i in mod["lines"])
+        said = [re.sub(r"\{[^}]*\}", "", lines[i]) for i in mod["lines"]]
+        return (slot, mod["text"]) in self.held or any(self.aims.line_stays(slot, x) or (slot, x) in self.uncounted and not self.aims.no("modifier", x, slot) for x in said)
 
     def corruptions(self, slot: str) -> list[Move]:
         """Another corruption in the place of the one it has, or with --corruptions all a first one."""
@@ -616,6 +618,8 @@ def main() -> int:
         return 1
     if away := t.aims.others("item", "base", "modifier", "rune", "support"):
         print(f"Not for tuning gear, so it had no part in it: {'; '.join(away)}")
+    if kept := sorted(f"{slot}: {line}" for slot, line in t.uncounted if slot in t.open):
+        print(f"PoB can't count these, so they stay (let one go with --ban \"modifier=...\"): {'; '.join(kept)}")
     try:
         t.run()
         if not t.done:

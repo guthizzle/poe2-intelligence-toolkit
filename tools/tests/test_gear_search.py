@@ -325,6 +325,17 @@ class Whole(unittest.TestCase):
         self.assertIn("counts as running", got["item: Charm 1 = Silver Charm"])
         self.assertNotIn("can't", got[texts[11]], "supports go on a skill that the new item grants")
 
+    def test_a_change_never_spends_more_ascendancy_points_than_there_are(self):
+        pob = mock.MagicMock()
+        plan = {"loadouts": [{"name": "x", "custom": {}}]}
+        with mock.patch.multiple(make_build, compose=mock.Mock(return_value=""), missing=mock.Mock(return_value=[])), mock.patch.object(try_out, "cannot_be_had", return_value=set()), \
+                tempfile.TemporaryDirectory() as tmp:
+            pob.view.return_value = {"points": {"used": 5, "ascendancy": 8}}
+            try_out.measure(pob, plan, tmp)
+            pob.view.return_value = {"points": {"used": 5, "ascendancy": 10}}
+            with self.assertRaisesRegex(try_out.BadChange, "10 ascendancy points, and a character has 8"):
+                try_out.measure(pob, plan, tmp)
+
     def test_a_passive_others_hang_on_says_so(self):
         nodes, x = make_build.tree_data()["nodes"], make_build.plan_of(self.build)["loadouts"][0]
         main, start, _, _ = make_build.graphs(nodes, "Sorceress", "Stormweaver")

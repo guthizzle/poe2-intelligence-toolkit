@@ -57,6 +57,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import accounts  # noqa: E402
+import blind  # noqa: E402
 import datasets  # noqa: E402
 import gaps  # noqa: E402
 import job_watch  # noqa: E402
@@ -282,7 +283,7 @@ def start(a) -> int:
     private_check.switch_on()
     if not os.environ.get("POE2_UPDATED"):
         print(update(), flush=True)  # then run the updated tools, not the ones already loaded here
-        return subprocess.run([sys.executable, __file__, "start", a.kind, job, "--account", a.account], env={**os.environ, "POE2_UPDATED": "1"}).returncode
+        return subprocess.run([sys.executable, __file__, "start", a.kind, job, "--account", a.account, *["--blind"] * a.blind], env={**os.environ, "POE2_UPDATED": "1"}).returncode
     import setup_toolkit
     if none := setup_toolkit.ensure_tables():
         raise Missing(f"Not started. {none}, then start again.")
@@ -302,10 +303,22 @@ def start(a) -> int:
     began = dt.datetime.now(dt.timezone.utc)
     row = {"id": f"{began:%Y%m%d-%H%M%S}-{os.getpid() % 10000:04d}", "kind": a.kind, "job": job, "started": began.isoformat(timespec="seconds"),
            "commit": toolkit.git("rev-parse", "--short", "HEAD"), "account": a.account, "own_methods": [], "finished": None, "receipt": None}
+    if a.blind and not (who := blind.names(job)):
+        raise Missing("Not started. A blind job names the skill it is about, as the game spells it.")
+    if a.blind:
+        row["blind"] = who
+        blind.NOW = tuple(who)
+        save_job(row)                  # so that what is read from here on is kept back too
+        CURRENT.parent.mkdir(exist_ok=True)
+        CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
     beside = ThreadPoolExecutor(3)   # these mostly wait for the shared folder, so they wait together
     done, found, before = beside.submit(earlier, job), beside.submit(library, job), beside.submit(runlog.measured_before, words(job), words)
     verdicts, gaps_known = past_verdicts(job), known_gaps(a.kind)   # both read the records database: one after the other
     done = done.result()   # before this job is saved, or it finds itself
+    if a.blind:
+        done, verdicts = [], []
+        print(f"\nBLIND JOB about {', '.join(row['blind'])}: what players and earlier jobs did with it is kept back, here and in the tools (tools/blind.py). "
+              "Don't open the ladder, guides or old reports of it by hand; if you do see any, say so with the result.")
     save_job(row)
     CURRENT.parent.mkdir(exist_ok=True)
     CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
@@ -313,7 +326,7 @@ def start(a) -> int:
             ("Past verdicts and checked combinations", verdicts, "none share its words. That is not approval."),
             ("Library (open one: python tools/find.py --open <ref>)", found.result(), "nothing fits. Try the game's own terms first."),
             ("Earlier results", done, "none saved here."),
-            ("Measured in earlier jobs (a number, not a verdict)", before.result(), ""),
+            ("Measured in earlier jobs (a number, not a verdict)", [] if a.blind else before.result(), ""),
             ("Known tool gaps (report one again if it costs you time too)", gaps_known, "")):
         if rows or none:
             print(f"\n## {title}\n" + ("\n".join(f"- {shorten(r)}" for r in rows) or none))
@@ -745,6 +758,7 @@ def main(argv: list[str]) -> int:
     s = sub.add_parser("start", help="see what is known, and the tools and rules for the job")
     s.add_argument("kind", choices=PROOF)
     s.add_argument("job", nargs="+", help="the job in a line, naming the build, skill or item")
+    s.add_argument("--blind", action="store_true", help="keep back what players and earlier jobs did with the skill the job names")
     s.add_argument("--account", choices=accounts.NAMES, default=accounts.MAIN, help="whose gear counts as owned")
     s.add_argument("--data", metavar="FOLDER", help="where private data is kept (log, gaps, results); this copy remembers it")
     s.set_defaults(do=start)

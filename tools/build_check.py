@@ -85,7 +85,7 @@ What each check looks at:
   spectre-attack             a Spectre with no published attack time, so PoB's damage for it means nothing: a warning (tools/monsters.py)
   planner-stale              the .build file beside it shows other passives, skills or supports than any finished loadout: a warning
   set-defence                defensive passives only one weapon set has, so the other set's skills are used without them
-  empty-slot, no-recovery, rests-on, owner-bar, stages, slow-support, fed-support, idle-support, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
+  empty-slot, no-recovery, rests-on, owner-bar, stages, slow-support, fed-support, idle-support, idle-line, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
@@ -163,6 +163,7 @@ UP_TO_YOU = {"conditionMoving", "conditionStationary", "conditionSprinting", "mu
              "multiplierNearbyRareOrUniqueEnemies", "conditionHitRecently", "conditionAttackedRecently",
              "conditionCastSpellRecently", "conditionUsedSkillRecently", "conditionBeenHitRecently"}
 GAINS = r"\b(gain|grant|generat|remnant)(?:(?!\b(?:when|if|per|for each)\b|consum)[^.\n])*?"   # not "Recover Mana when you consume a ..."
+INFUSION = r"leav\w+ behind an? [\w ]*infusion|\b(create|drop) an? [\w ]*infusion|\bgenerate [\w ]*infusion|\bgain an? (?!additional)[\w ]*infusion"   # not a skill that only consumes one
 # What has to be somewhere in the build's gems, gear or passives for a setting to be true. First match wins.
 SUPPLY = [(re.compile(a, re.I), re.compile(b, re.I | re.S), what) for a, b, what in (
     (r"frenzy", GAINS + r"frenzy charge", "a way to gain Frenzy Charges"),
@@ -204,6 +205,7 @@ SUPPLY = [(re.compile(a, re.I), re.compile(b, re.I | re.S), what) for a, b, what
     (r"lifetap", r"lifetap", "Lifetap"),
     (r"flask", tree_path.CONSTANT + "|" + tree_path.REVERIE, "a flask that runs without being pressed"),
     (r"charm", r"charm", "a charm"),
+    (r"infusionconsumed", INFUSION, "a source of Infusions to consume"),
     (r"infusion", r"infus", "a source of Infusion"),
     (r"energyshield", r"energy shield", "Energy Shield"),
     (r"block", r"block", "a chance to block"),
@@ -545,7 +547,11 @@ def lost(base: dict, m: dict) -> dict:
 CHANNEL_GAIN = re.compile(r"(\d+(?:\.\d+)?)% more Damage per second spent Channelling, up to (\d+)%", re.I)
 
 
-def supplied_settings(view: dict, groups: list[dict]) -> dict[str, tuple[float, str]]:
+MET = {"shock": "conditionEnemyShocked", "chill": "conditionEnemyChilled", "ignite": "conditionEnemyIgnited", "bleed": "conditionEnemyBleeding", "poison": "conditionEnemyPoisoned"}
+RESONANCE = 300      # the most Trinity holds, as PoB has it
+
+
+def supplied_settings(view: dict, groups: list[dict], ailing: dict | None = None) -> dict[str, tuple[float, str]]:
     """Settings PoB leaves off that this build brings about by itself: {setting: (value, why)}. groups: Pob.gem_text()'s.
 
     Minions out need none: PoB counts the most there can be, and `uncounted` says what it can't read."""
@@ -558,6 +564,15 @@ def supplied_settings(view: dict, groups: list[dict]) -> dict[str, tuple[float, 
                 seconds = math.ceil(float(m[2]) / float(m[1]))
                 if seconds > out.get("multiplierChannelling", (0, ""))[0]:
                     out["multiplierChannelling"] = seconds, f"{mine[0]} is held down, and {x['name']} is full after {seconds} s of it"
+    active = [(g, s) for g in view["groups"] if g["enabled"] for s in in_use(g)[0]]
+    if any(s == "Trinity" for _, s in active):
+        out["configResonanceCount"] = RESONANCE, f"Trinity is on and counts for nothing without its Resonance ({RESONANCE} is the most: set what the fight keeps up)"
+    if shot := next((s for g, s in active if g["full_dps"] and "Ammunition" in tags(s)), None):
+        out["conditionReloadedRecently"] = True, f"{shot} reloads after every clip, so it is true when a clip is empty within 4 s"
+    for kind, var in MET.items():
+        e = (ailing or {"enemy": {}})["enemy"].get(kind)
+        if e and e["by"] and e["share"] >= AILMENT_HALF:
+            out[var] = True, f"{e['by'][0]} keeps {ailments.SAID[kind]} up {e['share']:.0%} of the fight"
     return out
 
 
@@ -706,9 +721,11 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
     flask_settings(view, name, out)
     base, level = info["base"], info["context"]["level"]
     gems, ticked = pob.gem_text()["groups"], pob.settings()
-    for var, (value, why) in supplied_settings(view, gems).items():
+    for var, (value, why) in supplied_settings(view, gems, ailing).items():
         if not any(s["var"] == var for s in ticked):
             m = pob.with_settings({var: value})
+            if all(abs(m[k] - base[k]) <= FELT * abs(base[k]) for k in ("dps", "ehp")):
+                continue
             out.add("condition", "warn", name, f"{var} isn't set, though the build does it: {why}. Set to {value:g}, DPS is {m['dps'] / base['dps'] - 1 if base['dps'] else 0:+.0%}", "gem text and PoB result", f"unset {var}", set={var: value})
     for line in view["custom"] or []:
         m = pob.with_settings(without=[line])
@@ -1252,6 +1269,8 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         review_checks.stages(name, use, out)
         file = pob.describe()
         review_checks.idle_supports(pob, name, file["groups"], base, out)
+        review_checks.idle_lines(pob, name, file["items"] or {}, base, out)
+        review_checks.granted_twice(name, view, out)
         review_checks.anoint(pob, name, view, (file["items"] or {}).get("Amulet", ""), base, out)
     reward_checks(name, view, receipt.reasons(path), base, out)
     assumption_checks(name, base, view, out)

@@ -62,6 +62,15 @@ class Parts(unittest.TestCase):
         self.assertIn("Belt: Legacy of Ruby, Legacy of Topaz > Legacy of Jade, Legacy of Jade", said)
         self.assertIn("Belt: Legacy of Ruby > Legacy of Gold", said)
 
+    def test_a_line_pob_cant_count_stays_until_it_is_banned(self):
+        t = gear_tune.Tune.__new__(gear_tune.Tune)
+        lines, mod = ["30% chance to gain Nature's Archon"], {"text": "30% chance to gain Nature's Archon", "lines": [0]}
+        t.held, t.uncounted, t.aims = set(), {("Weapon 1", lines[0])}, mock.Mock(**{"no.return_value": False, "line_stays.return_value": False})
+        self.assertTrue(t.stays("Weapon 1", lines, mod))
+        self.assertFalse(t.stays("Ring 1", lines, mod))
+        t.aims.no.return_value = True
+        self.assertFalse(t.stays("Weapon 1", lines, mod))
+
     def test_which_sockets_are_empty(self):
         sockets = gear_tune.Tune.sockets
         rare = "Rarity: RARE\nX\nCorsair Coat\n{}Implicits: 0"

@@ -123,8 +123,9 @@ def draw(colour: dict[int, str], legend: list[tuple[str, str]], title: str = "",
     if right - left < 4000:
         left, right = (left + right) / 2 - 2000, (left + right) / 2 + 2000
     k = WIDE / (right - left)
-    high = max(700, int((bottom - top) * k))
-    spot = {i: ((x - left) * k, (y - top) * k) for i, (x, y) in at.items() if left <= x <= right and top <= y <= bottom}
+    band = 24 + 28 * len(legend) + (34 if title else 0)      # the title and legend have a strip of their own, so they cover no passive
+    high = band + max(700, int((bottom - top) * k))
+    spot = {i: ((x - left) * k, band + (y - top) * k) for i, (x, y) in at.items() if left <= x <= right and top <= y <= bottom}
     order = {c: n for n, c in enumerate(dict.fromkeys(c for c, _ in legend))}
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDE}" height="{high}" viewBox="0 0 {WIDE} {high}" style="background:{BACK};font-family:sans-serif">',
            f'<rect width="100%" height="100%" fill="{BACK}"/>']
@@ -142,13 +143,21 @@ def draw(colour: dict[int, str], legend: list[tuple[str, str]], title: str = "",
                 paint = f'fill="{colour[i] if on and what != "jewel socket" else BACK}" stroke="{colour[i] if on else RING}" stroke-width="{4 if on and what == "jewel socket" else 2}"'
                 out.append(f'<rect x="{x - size:.0f}" y="{y - size:.0f}" width="{2 * size}" height="{2 * size}" transform="rotate(45 {x:.0f} {y:.0f})" {paint}/>' if what == "keystone"
                            else f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{size}" {paint}/>')
-    used: list[tuple[float, float, float, float]] = [(0, 0, 30 + 11 * max((len(t) for _, t in legend), default=0), 50 + 28 * len(legend))]
+    used: list[tuple[float, float, float, float]] = [(0, 0, WIDE, band)]
+    used += [(x - 11, y - 11, x + 11, y + 11) for x, y in (spot[i] for i in colour)]      # no name over a taken passive
+    begins = [i for i in spot if nodes[i].get("classesStart") and (i in colour or near[i] & colour.keys())]
+    for x, y in (spot[i] for i in begins):
+        out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="20" fill="none" stroke="{TEXT}" stroke-width="4"/>')
+        out.append(f'<text x="{x:.0f}" y="{y + 44:.0f}" text-anchor="middle" fill="{TEXT}" stroke="{BACK}" stroke-width="4" paint-order="stroke" font-size="22" font-weight="700">START</text>')
+        used.append((x - 40, y - 20, x + 40, y + 48))
     for i in sorted(colour, key=lambda i: (spot[i][1], i)):
         if tp.kind(nodes[i]) not in ("notable", "keystone") and i not in (jewels or {}):
             continue
         name, (x, y) = (jewels or {}).get(i) or str(tp.view(nodes[i]).get("name", "?")), spot[i]
         w = 10.5 * len(name)
-        options = [(x + 16, y + 6), (x - 16 - w, y + 6), (x - w / 2, y - 18), (x - w / 2, y + 32), (x + 16, y - 12), (x + 16, y + 24)]
+        off = 24 if tp.kind(nodes[i]) == "keystone" else 16
+        options = [(x + off, y + 6), (x - off - w, y + 6), (x - w / 2, y - 18), (x - w / 2, y + 32), (x + 16, y - 12), (x + 16, y + 24), (x - 16 - w, y - 12), (x - 16 - w, y + 24),
+                   (x - w / 2, y - 38), (x - w / 2, y + 52)]
         def clash(p):
             box = (p[0], p[1] - 17, p[0] + w, p[1] + 5)
             return sum(max(0, min(box[2], u[2]) - max(box[0], u[0])) * max(0, min(box[3], u[3]) - max(box[1], u[1])) for u in used) + 1e4 * (box[0] < 0 or box[2] > WIDE)
@@ -156,7 +165,6 @@ def draw(colour: dict[int, str], legend: list[tuple[str, str]], title: str = "",
         used.append((px, py - 17, px + w, py + 5))
         out.append(f'<text x="{px:.0f}" y="{py:.0f}" fill="{TEXT}" stroke="{BACK}" stroke-width="4" paint-order="stroke" font-size="19" font-weight="600">{html.escape(name)}</text>')
     y = 34
-    out.append(f'<rect width="{used[0][2]:.0f}" height="{used[0][3] + (34 if title else 0):.0f}" fill="{BACK}" fill-opacity="0.85"/>')
     if title:
         out.append(f'<text x="16" y="{y}" fill="{TEXT}" font-size="24" font-weight="700">{html.escape(title)}</text>')
         y += 34

@@ -360,6 +360,8 @@ SOURCES = {"roll": "", "abyss": "only a bone", "essence": "essence or alloy", "b
 def base_lines(base: str, ilvl: int) -> list[dict]:
     """Every line this base can get at this item level, by any way."""
     sims = paths.private("crafting", "sim")
+    if not (sims / "index.json").exists():     # a copy without the craft tables
+        return []
     pool = next((b["pool"] for b in json.loads((sims / "index.json").read_text(encoding="utf-8"))["bases"] if b["name"].lower() == base.lower()), None)
     return [m for m in json.loads((sims / f"{pool}.json").read_text(encoding="utf-8"))["mods"] if (m["level"] or 0) <= ilvl] if pool else []
 

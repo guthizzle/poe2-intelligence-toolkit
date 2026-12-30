@@ -21,10 +21,12 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+import blind
 import craft
 import listings
 import paths
@@ -310,6 +312,8 @@ def main() -> None:
     p.set_defaults(run=cmd_items)
     sub.add_parser("rank").set_defaults(run=cmd_rank)
     a = ap.parse_args()
+    if a.cmd in ("items", "lines", "rank") and blind.subject():
+        sys.exit("BLIND JOB: what top players wear is kept back until the job is finished or stopped (tools/blind.py)")
     a.run(a)
 
 
