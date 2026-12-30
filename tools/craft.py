@@ -444,10 +444,20 @@ def cmd_find(a) -> int:
     return 0
 
 
+def saved_counts() -> tuple[Counter, set[str]]:
+    return Counter(i["base"] for i in item_value.saved(None)), {b["name"] for b in json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["bases"]}
+
+
+def priced_bases() -> list[str]:
+    """Every base with enough saved listings to price what comes out, in an order that says nothing about them."""
+    counts, bases = saved_counts()
+    return sorted((b for b in bases if counts[b] >= route_finder.ENOUGH), key=lambda b: zlib.crc32(b.encode()))
+
+
 def cmd_sweep(a) -> int:
     """Looks through every base there are prices for, on equal terms: a short search of each, in an order that says nothing, then a long one of the best."""
-    counts, bases = Counter(i["base"] for i in item_value.saved(None)), {b["name"] for b in json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["bases"]}
-    can = sorted((b for b in bases if counts[b] >= route_finder.ENOUGH), key=lambda b: zlib.crc32(b.encode()))
+    counts, bases = saved_counts()
+    can = priced_bases()
     print(f"{len(can)} bases have {route_finder.ENOUGH} saved listings or more. {len(bases) - len(can)} have fewer and can't be priced: {sum(0 < counts[b] < route_finder.ENOUGH for b in bases)} of them have some.", flush=True)
 
     def one(base: str, places: int) -> tuple[str, dict | None]:
