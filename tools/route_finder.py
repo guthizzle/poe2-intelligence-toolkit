@@ -58,6 +58,8 @@ LONG = 3000        # uses after which a play is given up
 KEEP = "for own use: "   # how the words of such an aim begin
 OWN_TRIES = 200    # the same for a piece somebody keeps: how often a try finishes it steers everything there
 USES = (6000, 40000)   # but no more tries once this many uses were played, in a round and in the check: a plan that rolls until it hits takes hundreds each, and nearly every try of it finishes
+EASY = 0.1         # of what it sells for: as much may be lost for a plan with one step for all items that look the same
+SHOWS = 5          # items that ended at a place in the test before one of them stands for it
 FINISHED = 3       # tries of a round that must finish it before their cost is believed
 PLAIN = 8          # examples an old price of a place is worth beside those a round brings
 
@@ -508,7 +510,12 @@ class Finder:
                 for _, plan, promised in {x[1]: x for x in [*sorted(tried[i], reverse=True)[:2], tried[i][-1]]}.values():
                     out = self.engine("play", start=starts[i], plan=plan, tries=4 * TRIES, seed=77, most=LONG if self.aim else 300)["out"]
                     again.append((statistics.fmean(v - o["spent"] for v, o in zip(self.value(self.prices, out), out)) - starts[i]["cost"], plan, promised))
-                self.plans[i] = max(again)
+                score, plan, promised = max(again)
+                easy = self.engine("plain", start=starts[i], plan=plan)["plan"]
+                out = self.engine("play", start=starts[i], plan=easy, tries=4 * TRIES, seed=77, most=LONG if self.aim else 300)["out"]
+                values = self.value(self.prices, out)
+                net = statistics.fmean(v - o["spent"] for v, o in zip(values, out)) - starts[i]["cost"]
+                self.plans[i] = (net, easy, promised) if score - net <= EASY * statistics.fmean(values) else (score, plan, promised)   # what a plan earns by telling apart items that look the same, nobody can earn
             best = sorted(best[:keep], key=lambda i: -self.plans[i][0]) + best[keep:]
         self.note("best starts: " + "; ".join(f"{self.plans[i][0]:+.1f}" for i in best[:keep]))
         return [i for i in best if self.plans[i][0] > -math.inf] or best[:1]
@@ -525,6 +532,9 @@ class Finder:
                     out = out + self.engine("play", tries=tries // 2, seed=9 + n, most=LONG, **task | {"start": other})["out"]
             priced = [(self.value(pool, out), pool(out)) for pool in (self.judge, self.prices)]
         brings, priced = min(priced, key=lambda found: sum(found[0]))   # the half that says less counts
+        self.ended = defaultdict(list)
+        for o, b in zip(out, brings):
+            self.ended[o["key"]].append((b, o))
         net = sorted(b - o["spent"] - s["cost"] for b, o in zip(brings, out))
         spent, n = sorted(o["spent"] + s["cost"] for o in out), len(out)
         backed = sum(b for b, (_, cap) in zip(brings, priced) if cap) / (sum(brings) or 1)
@@ -576,8 +586,11 @@ class Finder:
 
     def plan(self, i: int, least: float = 0.01) -> list[dict]:
         """The places of a plan, most met first, each with what to do, what it is worth and where it leads."""
-        out, paid = self.engine("plan", start=self.starts[i], plan=self.plans[i][1], least=least), self.starts[i]["cost"]
+        out, paid = self.engine("plan", start=self.starts[i], plan=self.plans[i][1], least=least, most=800), self.starts[i]["cost"]
         for p in out:
+            if not p["do"] and len(got := [x for k in p.get("same", [p["key"]]) for x in getattr(self, "ended", {}).get(k, ())]) >= SHOWS:   # one place holds weapons of 520 and of 620 damage: what it sells for is the average of those met, shown on the one nearest to that
+                self.sell[p["key"]] = usual = statistics.fmean(b for b, _ in got)
+                p["item"] = min(got, key=lambda x: abs(x[0] - usual))[1]
             p["sells"], p["looks"] = self.sell.get(p["key"], 0.0), words(p["item"], self.places)
             if not p["do"] and (last := market.polished(p["item"], self.cost)[1]):
                 p["looks"] += f"; then {last['times']} {last['use']}s to {last['quality']}% quality, so that +3 counts as +4 ({last['cost']:.1f} div)"
@@ -629,7 +642,7 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
     for dear in dears:
         for i in f.look_around(starts, places, dear, keep)[:keep]:
             r = f.judged(i, 1500 if places > SHORT or aim else 400, bank)   # a first look: the long search of the best tells the exact figure
-            plan = f.plan(i)
+            plan = f.plan(i, 0.0005 if places > SHORT or aim else 0.01)   # what an owner walks through has every result, also rare ones
             if plan and not f.costing:
                 r["promised"] = plan[0]["worth"] - starts[i]["cost"]   # with the reveals counted finely, as the test meets them
             done.append(r | {"plan": plan, "dear": dear})

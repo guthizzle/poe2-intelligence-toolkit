@@ -53,10 +53,18 @@ def goal(name: str) -> float:
     return tables().execute("select div from craft_goal where name = ?", (name,)).fetchone()[0]
 
 
-def minutes(uses: float, kinds: int) -> float:
-    """The owner's time for one craft: its uses, its start and sale, and buying its materials."""
+TOGETHER, CHEAP = 5, 5.0   # a craft that starts from something cheap is made so many at a time, and buying its materials is then done once for all of them; the most such a start costs, in divines
+
+
+def together(rarity: str, cost: float, listed: int) -> int:
+    """How many of a craft are made at a time: as many as there are starts for sale, up to TOGETHER. A dear one is made alone, as each risks too much."""
+    return 1 if cost > CHEAP else TOGETHER if rarity == "normal" else max(1, min(TOGETHER, listed or 1))
+
+
+def minutes(uses: float, kinds: int, at_once: int = 1) -> float:
+    """The owner's time for one craft: its uses, its start and sale, and its share of buying the materials for `at_once` of them."""
     s = seconds()
-    return (uses * s["use"] + s["start"] + kinds * s["material"]) / 60
+    return (uses * s["use"] + s["start"] + kinds * s["material"] / at_once) / 60
 
 
 @functools.cache

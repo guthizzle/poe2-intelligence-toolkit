@@ -148,8 +148,9 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
         out.append(f"it stops half way: what it sells has {len(of[top['n']])} lines and room for more, and no own sale says that buyers pay for that")
     if slot == "boots" and top and not any("Movement Speed" in x["text"] for x in of[top["n"]]):
         out.append("boots without movement speed: the owner wants it on every pair (2026-12-26)")
-    kinds_used = {p["use"] for p in r["places"] if p["use"]} | {o["omen"] for o in r.get("omens", ())}
-    if (hourly := r["profit"] * 60 / craft_rules.minutes(r["uses"], len(kinds_used))) < craft_rules.goal("hour"):
+    kinds_used = {p["use"] for p in r["places"] if p["use"]} | {o["omen"] for o in r.get("omens", ())} - {"Reveal"}
+    at_once = craft_rules.together(r["start_rarity"], r["start_cost"], r["start_listed"])
+    if (hourly := r["profit"] * 60 / craft_rules.minutes(r["uses"], len(kinds_used), at_once)) < craft_rules.goal("hour"):
         out.append(f"an hour of making them brings {hourly:.0f} div, and the owner wants {craft_rules.goal('hour'):.0f}")
     if len(goods(1)) >= LUCKY and r.get("start_seen") and (old := (moment(r["at"]) - moment(r["start_seen"])).total_seconds() / 3600) > FRESH:
         out.append(f"what it starts from is a lucky find, last seen for sale {old:.0f} hours ago: look whether one can be bought before anybody counts on it")
