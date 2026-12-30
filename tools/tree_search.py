@@ -301,10 +301,11 @@ class Search:
                  ban: list[str] | None = None, free_sockets: bool = False, must: set[int] = frozenset(),
                  also: dict[str, float] | None = None, free_res: bool = False,
                  skills: dict[str, float] | None = None, allow: list[str] | None = None, aims: wishes.Aims | None = None,
-                 beside: tuple[set[int], int] | None = None, given: dict[int, str] | None = None, strict_skills: bool = True):
+                 beside: tuple[set[int], int] | None = None, given: dict[int, str] | None = None, strict_skills: bool = True, refund: float = 0.0):
         """aims: what stays, what is never taken, the goal and the lines to hold (tools/aims.py).
         strict_skills: refuse a name in `skills` that deals no damage outside Full DPS here.
         beside: (the tree of the other weapon set, how many passives may differ from it): see `apart`.
+        refund: points of score each passive of the build costs that is given back, so that a character in play only changes what pays.
         given: the attribute some attribute passives have to give, as they do in the other weapon set.
         value: what 1% more of an effect PoB doesn't count is worth in points of score, by the effect's words.
         inside: use only these passives (a stage of a bigger tree).
@@ -379,6 +380,8 @@ class Search:
         self._attributes(seen)
         self.quiet = self._quiet(seen, wishes.Aims([f"passive: {text}" for text in keep or []] + [w.said for w in self.aims.keep if w.kind == "passive"]))
         self.unseen = {i: v for i in self.graph if (v := self._unseen(i) - TRAVEL * (tp.kind(self.nodes[i]) == "attribute"))}
+        for i in self.first if refund else ():   # what a passive already bought is worth more than a new one
+            self.unseen[i] = self.unseen.get(i, 0.0) + refund
         self.unseen_now = sum(self.unseen.get(i, 0.0) for i in self.first)
         self.quiet = {i: line for i, line in self.quiet.items() if i not in self.wrong}
         self.keep = self.sockets | set(self.quiet)
