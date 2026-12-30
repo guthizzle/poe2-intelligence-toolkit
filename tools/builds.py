@@ -139,6 +139,12 @@ def standing() -> dict[str, dict]:
     return {f["path"]: {"id": e["id"], **{k: (states.get(e["id"]) or {"status": "waiting", "why": None})[k] for k in ("status", "why")}} for e in entries() for f in e["files"]}
 
 
+def playing(ids: set[str] | None = None) -> list[dict]:
+    """The builds the owner plays now, of these."""
+    states = newest("build_status")
+    return [e for e in entries() if (ids is None or e["id"] in ids) and states.get(e["id"], {}).get("status") == "playing"]
+
+
 def find(name: str) -> dict:
     """The build with this id, or the only one whose name, class or files hold these words."""
     known, words = {e["id"]: e for e in entries()}, set(slug(name).split("-"))

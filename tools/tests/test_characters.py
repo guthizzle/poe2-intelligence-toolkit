@@ -100,6 +100,26 @@ class Characters(unittest.TestCase):
         with self.assertRaises(ch.Problem):
             ch.saved("../escape")
 
+    def test_a_new_character_of_the_same_profile_belongs_to_the_same_account(self):
+        fresh = ch.now().isoformat()
+        with mock.patch.object(ch.accounts, "new", return_value="unknown"):
+            ch.save("madeup", self.give(page(xml(), fresh)), "main")
+            text = page(xml(), fresh).replace("madeup", "another")
+            ch.save("another", self.give(text))
+            self.assertEqual(ch.note("another")["account"], "main")
+            ch.save("elsewhere", self.give(xml()))
+            self.assertEqual(ch.note("elsewhere")["account"], "unknown", "a PoB file says nothing about the profile")
+
+    def test_a_build_that_is_played_starts_from_the_character_as_it_is_today(self):
+        self.assertFalse(ch.starting_point("Ranger, Pathfinder")[1])
+        ch.save("madeup", self.give(page(xml(), ch.now().isoformat())), "main")
+        says, known = ch.starting_point("Ranger, Pathfinder")
+        self.assertTrue(known, says)
+        self.assertIn("level 43 Pathfinder", says)
+        self.assertFalse(ch.starting_point("Ranger, Deadeye")[1])
+        ch.save("madeup", self.give(page(xml(), (ch.now() - timedelta(days=1)).isoformat())))
+        self.assertIn("read it again", ch.starting_point("Ranger, Pathfinder")[0])
+
     def test_an_earlier_state_is_kept(self):
         ch.save("madeup", self.give(xml(43)))
         ch.save("madeup", self.give(xml(44)))

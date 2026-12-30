@@ -59,6 +59,8 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import accounts  # noqa: E402
 import blind  # noqa: E402
+import builds  # noqa: E402
+import characters  # noqa: E402
 import datasets  # noqa: E402
 import gaps  # noqa: E402
 import job_watch  # noqa: E402
@@ -200,6 +202,13 @@ def words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9]+", text.lower().replace("'", "")) if len(w) > 2}
 
 
+def started_from(kind: str, job: str, blinded: bool) -> list[str]:
+    """For a build or craft about a build the owner plays: the character, and how fresh what we know of it is."""
+    if blinded or kind not in ("build", "craft"):
+        return []
+    return [f"{e['name']}: {characters.starting_point(e.get('cls', ''))[0]}" for e in builds.playing() if owner_rules.about(e["id"], job)]
+
+
 def past_verdicts(job: str) -> list[str]:
     """What was said about this before: clashes with the job's words, then the verdicts on a build it names."""
     import ledger
@@ -332,6 +341,7 @@ def start(a) -> int:
             ("Earlier results", done, "none saved here."),
             ("Measured in earlier jobs (a number, not a verdict)", [] if a.blind else before.result(), ""),
             ("What the owner has said about such work (their words: python tools/owner_rules.py list --said)", owner_rules.at_start(a.kind, job), ""),
+            ("The character who plays it: start from its level, tree and gear, and replace only what is worth its price", started_from(a.kind, job, a.blind), ""),
             ("Known tool gaps (report one again if it costs you time too)", gaps_known, "")):
         if rows or none:
             print(f"\n## {title}\n" + ("\n".join(f"- {shorten(r)}" for r in rows) or none))

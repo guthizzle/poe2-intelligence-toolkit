@@ -137,6 +137,30 @@ def note(name: str) -> dict:
     return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
 
 
+def of_class(kind: str) -> dict:
+    """The saved character of this class or ascendancy that was read last, or {}."""
+    found = [json.loads(f.read_text(encoding="utf-8")) for f in folder().glob("*.json") if f.stem != "account"]
+    return max((n for n in found if kind and n.get("class") == kind), key=lambda n: when(n.get("updated")) or datetime.min.replace(tzinfo=timezone.utc), default={})
+
+
+def starting_point(cls: str) -> tuple[str, bool]:
+    """(what a build of this class that is being played starts from, in words; whether that is known well enough). cls as builds.py keeps it: "Warrior, Titan"."""
+    kind = cls.rpartition(",")[2].strip()
+    if not (who := of_class(kind)):
+        return f"no {kind or 'character'} of the owner is read yet, so what they wear is unknown: python tools/characters.py list", False
+    read = when(who.get("updated"))
+    old = not read or now() - read > OLD
+    unnamed = accounts.of(who) == accounts.UNKNOWN
+    return (f"{who['name']}, level {who['level']} {kind}, read {ago(read)}: python tools/characters.py show {who['name']}" + ("; read it again first" if old else "")
+            + (f"; its gear counts as nobody's: save it with --account {accounts.MAIN} or {accounts.ALT}" if unnamed else "")), not old and not unnamed
+
+
+def account_of_profile() -> str:
+    """The account the other characters from the connected profile belong to. One profile is one account, so it is no guess; unknown when they don't agree."""
+    found = {accounts.of(n) for f in folder().glob("*.json") if f.stem != "account" and not (n := json.loads(f.read_text(encoding="utf-8"))).get("from")} - {accounts.UNKNOWN}
+    return found.pop() if len(found) == 1 else accounts.new()
+
+
 def list_all() -> str:
     own = account()
     out, league = [], None
@@ -215,8 +239,8 @@ def save(name: str, file: Path, account: str | None = None) -> str:
         ascended = build.get("ascendClassName")
         about = {"name": name, "level": int(build.get("level", 0)), "class": ascended if ascended not in (None, "None") else build.get("className"),
                  "updated": datetime.fromtimestamp(file.stat().st_mtime, timezone.utc).isoformat(timespec="seconds"), "from": "Path of Building"}
-    known = path.with_suffix(".json").exists()
-    about["account"] = account or (accounts.of(json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))) if known else accounts.new())
+    before = accounts.of(note(name)) if path.with_suffix(".json").exists() else accounts.UNKNOWN
+    about["account"] = account or (before if before != accounts.UNKNOWN else accounts.new() if about.get("from") else account_of_profile())
     if about["account"] == accounts.UNKNOWN:
         print("note: no build counts this character's gear as owned until it is saved with --account main or crafting-alt", file=sys.stderr)
     folder().mkdir(parents=True, exist_ok=True)
