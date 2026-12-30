@@ -109,7 +109,10 @@ class Saved(unittest.TestCase):
         run("tested", "palm", "the wave hits twice", "works", "--source", "recording")
         self.assertIn("works: the wave hits twice (recording)", run("show", "palm"))
         run("bar", "damage", "20000000", "--unit", "DPS", "--said", "20m")
-        self.assertIn("damage: at least 20.0M DPS", run("bar"))
+        self.assertIn("damage: at least 20.0M DPS (", run("bar"))
+        run("bar", "damage", "10000000", "--goal", "20000000", "--unit", "DPS", "--said", "10m, 20m is the goal")
+        self.assertIn("damage: at least 10.0M DPS, goal 20.0M (", run("bar"))
+        self.assertEqual((builds.least("damage"), builds.goal("damage"), builds.goal("speed")), (1e7, 2e7, None))
 
 
 if __name__ == "__main__":

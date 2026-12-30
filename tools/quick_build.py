@@ -889,7 +889,8 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     words = [*(("--corruptions", a.corruptions) if a.corruptions else ()), *(("--budget", a.budget) if a.budget and not a.from_worn else ())]
     w = Work(folder, with_rewards(plan), a.minutes, want, a.boss, a.best_rolls, a.two_rings, a.from_worn, words)
     w.need["life"] = a.life or least_life(level_in(w.title))
-    print(f"Aims for {w.need['life']:,.0f} effective life" + ("" if a.life else ", the owner's minimum" if w.need["life"] != NEED["life"] else "") + ". --life says another.")
+    print(f"Aims for {w.need['life']:,.0f} effective life" + ("" if a.life else ", the owner's minimum" if w.need["life"] != NEED["life"] else "") + ". --life says another." +
+          (f" The owner's goal is {want:,.0f}: try --life {want:.0f} too and compare the damage." if not a.life and w.need["life"] != NEED["life"] and (want := builds.goal("effective life")) else ""))
     if a.extra_life:
         fight = min(fight_rows.setting("longest"), max(fight_rows.setting("short_fight"), w.need["fight"]["work"] / w.now["dps"]))
         mana_fix.EXTRA["life"] = flask_life(plan["loadouts"][0]["items"], fight) if a.extra_life == "flask" else float(a.extra_life)

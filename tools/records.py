@@ -446,7 +446,7 @@ KINDS: dict[str, Kind] = {
                                                                                    dropped="dropped_at"), ("build", "loadout", "at"), parts=_counted),
     "fight-runs": Kind("fight_run", ("build-records/fight-runs/*.jsonl",), same("id", "at", "build", "loadout", "boss", "cycle", "pob_dps", "low", "likely", "high", "seconds", "fights", "seed",
                                                                                 "game_version"), ("id",)),
-    "owner-bars": Kind("owner_bar", ("build-records/bars/*.jsonl",), same("id", "at", "what", "gear", "least", "unit", "said"), ("id",)),
+    "owner-bars": Kind("owner_bar", ("build-records/bars/*.jsonl",), same("id", "at", "what", "gear", "least", "goal", "unit", "said"), ("id",)),
     "owner-tests": Kind("owner_test", ("owner-records/tests/*.jsonl",), same("id", "at", "place", "title", "build", "picked", "minutes", "why", "until", "pass", "fail",
                                                                              "why_dropped", record="film", added="added_at", dropped="dropped_at"), ("id", "at"), _outcome,
                         _lines("owner_line", need="need", steps="step", runs="run")),
