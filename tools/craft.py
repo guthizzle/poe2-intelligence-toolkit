@@ -33,6 +33,7 @@ import secrets
 import statistics
 import subprocess
 import sys
+import threading
 import time
 import zlib
 from collections import Counter
@@ -462,19 +463,23 @@ def cmd_sweep(a) -> int:
     can = priced_bases()
     print(f"{len(can)} bases have {route_finder.ENOUGH} saved listings or more. {len(bases) - len(can)} have fewer and can't be priced: {sum(0 < counts[b] < route_finder.ENOUGH for b in bases)} of them have some.", flush=True)
 
+    turn = threading.Lock()   # the threads share one connection to the records, and that answers one at a time
+
     def one(base: str, places: int, aim: list[str] = ()) -> tuple[str, dict | None]:
         t, wants = time.time(), [x for line in aim for x in ("--want", line)]
         got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), *wants], capture_output=True, text=True, encoding="utf-8")
-        rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(route_finder.Aim(list(aim)) if aim else "")] if not got.returncode else []
-        r = max(rows, key=hourly, default=None)
-        print(f"{base}{' with ' + '; '.join(aim) if aim else ''}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
+        with turn:
+            rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(route_finder.Aim(list(aim)) if aim else "")] if not got.returncode else []
+            r = max(rows, key=hourly, default=None)
+            print(f"{base}{' with ' + '; '.join(aim) if aim else ''}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
         return base, r
 
     def known(base: str) -> tuple[str, dict | None]:
         """What a search of the last --keep hours saved for it, or else a new one: a sweep that was stopped goes on where it was."""
         since = (datetime.now(timezone.utc) - timedelta(hours=a.keep)).strftime("%Y-%m-%dT%H:%MZ")
-        rows = asked(CURRENT + " and base = ? and bank = ? and aim is null and at >= ?", (base, a.bank, since)) if a.keep else []
-        return (base, max(rows, key=hourly)) if rows else one(base, a.quick)
+        with turn:
+            best_ = max(asked(CURRENT + " and base = ? and bank = ? and aim is null and at >= ?", (base, a.bank, since)) if a.keep else [], key=hourly, default=None)
+        return (base, best_) if best_ else one(base, a.quick)
 
     with ThreadPoolExecutor(a.workers) as pool:
         first = {} if a.openings_only else dict(pool.map(known, can))
