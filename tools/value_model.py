@@ -522,6 +522,36 @@ class Model:
         ids, at = self.group.get(slot(i["pool"]), []), self.place(i)
         return [(n, self.nearness(i, at, self.items[n], self.places[n])) for n in ids]
 
+    @cached_property
+    def where(self) -> dict[str, tuple[list[int], list[float], dict[str, list[tuple[int, float]]]]]:
+        """{slot: (its listings, the squared length of each, {feature: [(which of them has it, how much)]})}: places, turned round."""
+        out = {}
+        for kind, ids in self.group.items():
+            having = defaultdict(list)
+            for a, n in enumerate(ids):
+                for k, v in self.places[n][0].items():
+                    if v:
+                        having[k].append((a, v))
+            out[kind] = ids, [self.places[n][1] for n in ids], having
+        return out
+
+    def towards(self, i: dict) -> float:
+        """What the listings near an item add to its price: near() times their pull, added up in one go, as a craft search asks for thousands."""
+        ids, long, having = self.where.get(slot(i["pool"]), ([], [], {}))
+        at, size = self.place(i)
+        both = [0.0] * len(ids)
+        for k, v in at.items():
+            if v:
+                for a, x in having.get(k, ()):
+                    both[a] += v * x
+        if getattr(self, "drawn", (None,))[0] is not self.pull:
+            self.drawn = self.pull, {}
+        kind, like = (i["pool"], i["base"]), self.drawn[1]
+        if kind not in like:
+            like[kind] = [NEAR * (0.7 + 0.1 * (o["pool"] == kind[0]) + 0.2 * (o["base"] == kind[1])) * self.pull[n] for n in ids for o in (self.items[n],)]
+        exp, root = math.exp, math.sqrt
+        return sum([w * exp(-root(far) / REACH) if (far := size + b - 2 * c) > 0 else w for w, b, c in zip(like[kind], long, both)])
+
     def blind(self, n: int) -> tuple[float, float]:
         """(price, spread) of the n-th listing from all the others."""
         v = self.solve([float(n == j) for j in range(len(self.items))])
@@ -561,7 +591,7 @@ class Model:
             if name in self.names:
                 out[owner] += self.weight[self.names[name]] * size
         out[""] += self.middle
-        out["nearest"] = sum(k * self.pull[m] for m, k in (self.near(i) if n is None else zip(*self.close[n])))
+        out["nearest"] = self.towards(i) if n is None else sum(k * self.pull[m] for m, k in zip(*self.close[n]))
         return dict(out)
 
     def estimate(self, i: dict) -> float:
