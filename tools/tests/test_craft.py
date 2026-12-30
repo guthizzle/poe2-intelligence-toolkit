@@ -251,7 +251,7 @@ class Prices(unittest.TestCase):
         p = object.__new__(market.Pricer)
         p.base, p.models = "Gold Amulet", [mock.Mock(estimate=lambda item: model)]
         p.same = [{"div": div, "features": {"es": good}} for div, good in sorted(listed)]
-        p.told = [0.0] * len(listed)
+        p.told, p.known, p.pool = [0.0] * len(listed), None, "amulets"
         return p
 
     def price(self, *a):

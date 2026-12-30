@@ -106,6 +106,7 @@ class Pricer:
         self.models = [learned(half(rows, n, 2)) for n in (0, 1)] if parts else [model or learned(rows)]
         self.same = sorted((r for r in market or rows if r["base"] == base and not r["corrupted"]), key=lambda r: r["div"])
         self.slot = [r for r in sorted(market or rows, key=lambda r: r["div"]) if r["features"].get("dps") and not r["corrupted"]]
+        self.known, self.pool = price_match.worth(), listings.bases().get(base, "")   # as it was at the start: new listings land while a search runs, and each process learned them anew
         self.told: list[float] = []   # what the model says of each of them, asked for once
 
     def warm(self) -> None:
@@ -150,7 +151,7 @@ class Pricer:
         return asks[max(len(asks) - 2, 0)] if asks else 0.0
 
     def _asked(self, estimate: float, features: dict[str, float]) -> tuple[float, float | None]:
-        known, pool = price_match.worth(), listings.bases().get(self.base, "")
+        known, pool = self.known, self.pool
         if better := self._second(self.same, lambda o: price_match.as_good(known, pool, features, o)):
             return min(estimate, better), better
         worse = self._second(self.same[::-1], lambda o: price_match.as_good(known, pool, o, features))
