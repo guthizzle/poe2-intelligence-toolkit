@@ -10,6 +10,7 @@ Nothing is assumed to be owned. Not a command. Stdlib only.
 """
 from __future__ import annotations
 
+import functools
 import json
 import math
 import random
@@ -251,6 +252,13 @@ def words(shown: dict, most: market.Places | None = None) -> str:
                                    "" if shown["ready"] else "a bone's line to reveal"]))
 
 
+@functools.lru_cache(maxsize=None)
+def twin(key: str) -> str:
+    """A place's key without what changes only what can still be done to the item: locks, and what made a line."""
+    head, *sides = key.split("|")
+    return "|".join([head, *(",".join(sorted(re.sub(r"^x[zy]\d*", "x", re.sub(r"\+.*|[_!~]", "", part)) for part in side.split(","))) for side in sides)])
+
+
 class Finder:
     """Everything loaded for one base. say: gets a line of progress. held: the copied item in hand, which may have lines this base can't roll by itself."""
 
@@ -462,9 +470,15 @@ class Finder:
         grow, half = FIRST if places <= SHORT else max(FIRST, (places - WIDE) // DIG), 1 if places > SHORT else 2
         rounds = LEARN_OWN if own else LEARN_AIM // half if self.aim else grow + LEARN // half
         for turn in range(rounds):
-            self.sell = {}
-            for k, v in prior.items():
-                r, few = real.get(k, []), min(len(v), PLAIN)
+            self.sell, seen_, met_ = {}, prior, real
+            if not self.aim:   # what is locked, or came from a bone or an essence, changes no price: each such twin by its own few examples let a plan "gain" 30 div by locking a finished item (2026-12-30)
+                seen_, met_ = defaultdict(list), defaultdict(list)
+                for k, v in prior.items():
+                    seen_[twin(k)] += v
+                    met_[twin(k)] += real.get(k, [])
+            for k in prior:
+                v, r = (seen_[k], met_.get(k, [])) if self.aim else (seen_[twin(k)], met_[twin(k)])
+                few = min(len(v), PLAIN)
                 self.sell[k] = (statistics.median(v + r) if k in missed else (statistics.fmean(v) * few + sum(r)) / (few + len(r))) * (1 if self.stated or k in done and self.own_middle() else 1 - DOUBT / math.sqrt(few + len(r)))
             for k, s in zip(self.keys, starts):
                 self.sell[k] = self.resold(s, self.sell[k])
