@@ -473,6 +473,7 @@ class Watcher:
         print(f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ} crafting: {self.seen['texts']} texts read, {self.seen['orbs']} orbs, {self.seen['items']} items, "
               f"{self.seen['rolls']} rolls, {waited} of them without an item level", file=sys.stderr, flush=True)
         self.seen.clear()
+        db.forget()                    # an open database couldn't be replaced by an update on Windows
 
     def step(self, look: Look | None) -> float:
         now = time.monotonic()
