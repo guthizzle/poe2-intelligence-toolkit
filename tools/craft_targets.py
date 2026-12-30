@@ -3,7 +3,7 @@
 
   python tools/craft_targets.py [--least 20] [--most 40] [--each 2]     the best openings on all bases, each as the options of `craft.py find`
 
-An opening is a group of good lines (three quarters of the best roll or more) whose second cheapest listing asks far more than the cheapest listing that lacks one or
+A second kind of opening is a strength, such as 700 damage per second, that asks far more than a little less of it. An opening is a group of good lines (three quarters of the best roll or more) whose second cheapest listing asks far more than the cheapest listing that lacks one or
 two of them, plus a rough cost of adding what is missing: the odds of the line among everything its side can roll. `gap` only orders the searches. It is no profit:
 `craft.py find` works that out, and `craft.py sweep` does so for the best openings by itself.
 """
@@ -83,6 +83,33 @@ def openings(base: str, rows: list[dict], mods: list[dict], share: float, least:
     return sorted(out, key=lambda r: -r["gap"] / (r["cost"] + 20))
 
 
+STRONG = {"dps": "damage per second", "es": "energy shield", "ar": "armour", "ev": "evasion"}   # what an item is strong in, as `craft.py find --total` calls it
+
+
+def strongest(base: str, rows: list[dict], least: float, bank: float) -> list[dict]:
+    """The same for how strong an item is, whatever lines make it so: damage or defence that the third to eighth strongest listings reach, and what those ask against
+    the cheapest one with six sevenths of it. Asks climb far faster than strength near the top, and no group of lines shows that."""
+    out, mine = [], [r for r in rows if r["base"] == base and not r["corrupted"]]
+    for key, name in STRONG.items():
+        have = sorted((r for r in mine if r["features"].get(key)), key=lambda r: -r["features"][key])
+        if len(have) < market.ENOUGH:
+            continue
+        for n in range(3, 9):
+            size = have[n - 1]["features"][key]
+            brings = sorted(r["div"] for r in have if r["features"][key] >= size)[1] * market.USUAL
+            cost = min(r["div"] for r in have if r["features"][key] >= size * 6 / 7) + 10 * ROUND
+            if brings - cost >= least and cost <= bank:
+                out.append({"base": base, "gap": brings - cost, "brings": brings, "cost": cost, "seen": n, "lines": [], "total": f"{size:.0f} {name}"})
+    return sorted(out, key=lambda r: -r["gap"] / (r["cost"] + 20))[:1]
+
+
+def aim_of(o: dict):
+    """The opening as an aim of the route finder."""
+    import route_finder
+    least, _, name = o.get("total", "").partition(" ")
+    return route_finder.Aim(o["lines"], totals=[(route_finder.TOTALS[name][0], float(least))] if name else ())
+
+
 def best(bases: list[str], least: float = 20.0, bank: float = 1000.0, each: int = 2) -> list[dict]:
     """The openings of all these bases, the widest first and at most `each` a base: two of one base that share all lines but one count as one."""
     sims, pools, out, by_base = paths.private("crafting", "sim"), defaultdict(list), [], defaultdict(list)
@@ -97,7 +124,7 @@ def best(bases: list[str], least: float = 20.0, bank: float = 1000.0, each: int 
             for o in openings(b, by_base[b], mods, market.USUAL, least, bank):
                 if len(kept) < each and not any(len(set(o["lines"]) & set(k["lines"])) >= len(o["lines"]) - 1 for k in kept):
                     kept.append(o)
-            out += kept
+            out += kept + strongest(b, by_base[b], least, bank)
     return sorted(out, key=lambda r: -r["gap"] / (r["cost"] + 20))
 
 
@@ -112,7 +139,7 @@ def main() -> int:
     found = best(craft.priced_bases(), a.least, a.bank, a.each)
     print(f"{len(found)} openings of {a.least:g} divines or more")
     for o in found[:a.most]:
-        print(f"{o['gap']:6.0f}  brings {o['brings']:.0f}, about {o['cost']:.0f} to make, {o['seen']} listings: \"{o['base']}\" " + " ".join(f'--want "{x}"' for x in o["lines"]))
+        print(f"{o['gap']:6.0f}  brings {o['brings']:.0f}, about {o['cost']:.0f} to make, {o['seen']} listings: \"{o['base']}\" {aim_of(o).args()}")
     return 0
 
 

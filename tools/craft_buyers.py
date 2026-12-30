@@ -98,13 +98,17 @@ def wearer(slot: str, texts: list[str]) -> tuple[str, set[str], set[str]]:
     return f"{best['who']} ({best['skill'] or 'no main skill shown'}, {best['ascendancy']}, level {best['level']}), {best['name'] or best['base']}", want & best["kinds"], want - best["kinds"]
 
 
+# Unknown, not low: a robe with a third more energy shield than any saved one was priced at 28 and worth a mirror (the owner, 2026-12-30).
+UNKNOWN = "most of its income is from items better than anything on sale, so what those bring is unknown: counted low, and it can be far more"
+
+
 def faults(r: dict, slot: str) -> list[str]:
     """What stops a craft from being offered. r: a row of craft.py (row_of). [] when nothing here speaks against it; whether it is any good, only a reader can say."""
     out, sold = [], [p for p in r["places"] if not p["use"] and p["role"] == "sell"]
     of = {p["n"]: [x for x in r["lines"] if x["n"] == p["n"]] for p in r["places"]}
     all_sold = sum(p["met"] for p in sold)
     if r["proof"] == "guess":
-        out.append("most of its income is from items better than anything on sale")
+        out.append(UNKNOWN)
     if r["loses"] > 0.5 or r["typical"] <= 0:
         out.append(f"it usually loses money: {r['loses']:.0%} of the time, {r['typical']:.1f} div in the middle")
     if r["proof"] != "sales" and min(r["profit"], r["promised"] or 0) - (r["brings"] or 0) / 3 <= 0:
