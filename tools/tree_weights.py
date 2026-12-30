@@ -90,6 +90,7 @@ from formula import BadFormula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 import ledger  # noqa: E402
 import levelling_tree  # noqa: E402
+import obtainable  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
 import share_code  # noqa: E402
@@ -816,7 +817,8 @@ def cmd_supports(path: Path, a: argparse.Namespace) -> None:
     for skill in got["skills"]:
         print(f"{skill['skill']}: {skill['tried']} swaps tried")
         for x in skill["swaps"][:a.top]:
-            print(f"  {x['score']:+6.1f}  {x['old']} -> {x['new']}: DPS {x['dps_pct']:+.1f}%, effective life {x['ehp_pct']:+.1f}%, mana cost {x['mana_ps']:+.0f} a second")
+            print(f"  {x['score']:+6.1f}  {x['old']} -> {x['new']}: DPS {x['dps_pct']:+.1f}%, effective life {x['ehp_pct']:+.1f}%, mana cost {x['mana_ps']:+.0f} a second"
+                  + (f". Takes {takes}, which PoB counts as always there" if (takes := obtainable.fed_by(x["new"])) else ""))
     print("PoB sees damage on one enemy. Judge each by the job the old support does (clear, reach, triggers, life), and run tools/build_check.py on the result.")
 
 

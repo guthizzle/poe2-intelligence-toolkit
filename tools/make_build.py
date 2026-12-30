@@ -644,6 +644,8 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
                 if odd := set(gem) - GEM_KEYS:
                     raise BadPlan(f"{title}: {gem['name']} has {', '.join(sorted(odd))}, which a gem doesn't take. part, stat_set, count, from and full_dps go on the skill, beside \"gems\"")
                 first = g if i == 0 else {}
+                if (at_level or 0) >= 20 and not g.get("from") and "level" not in {*gem, *first} and gem["name"] in obtainable.allowed("skills"):
+                    warnings.append(f"{title}: {gem['name']} has no \"level\", so it stands at level 1 with quality 0")
                 node = ET.SubElement(group, "Gem", nameSpec=gem["name"], level=str(gem.get("level", first.get("level", 1))),
                               quality=str(gem.get("quality", first.get("quality", 0))), enabled="true", enableGlobal1="true", enableGlobal2="true",
                               count="1", corrupted=str(bool(gem.get("corrupted"))).lower(),
