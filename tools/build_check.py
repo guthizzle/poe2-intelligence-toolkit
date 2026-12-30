@@ -83,6 +83,8 @@ What each check looks at:
   liturgy                    Moderate Liturgy's +1 to Limit typed in with fewer than three worn curse items: a warning
   banners                    several banners counted as placed at once, where the game allows one: a warning
   spectre-attack             a Spectre with no published attack time, so PoB's damage for it means nothing: a warning (tools/monsters.py)
+  planner-stale              the .build file beside it shows other passives, skills or supports than any finished loadout: a warning
+  set-defence                defensive passives only one weapon set has, so the other set's skills are used without them
   empty-slot, no-recovery, rests-on, owner-bar, idle-support, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
@@ -1497,6 +1499,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
     if len(planner) > 1:
         out.add("planner-files", "fail", None, f"{len(planner)} in-game files for one build, it gets one from its first level to the finished version: "
                 + ", ".join(p.name for p in planner), "the files beside it (tools/ingame_build.py)")
+    elif planner and not loadout and names:
+        review_checks.planner(first, planner[0], names, level_in, out)
     judged = [parts[k % workers][k // workers] for k in range(len(todo))]
     for _, found in judged:
         out.extend(found)

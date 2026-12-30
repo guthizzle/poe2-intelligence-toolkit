@@ -564,7 +564,9 @@ def cautions(path, book=None):
                 out[title, "each one is for one named skill, so this line is a different item: name the skill"] |= where
         paid = dearest(book, title, roll) if unique else None
         if paid and paid[0] >= DEAR:
-            out[title, f"costs about {paid[0]:,.0f} divines ({paid[1]})"] |= where
+            extra = [re.sub(r"\{[^}]*\}", "", x).strip() for x in (item.text or "").splitlines() if "{enchant}" in x] if "Corrupted" in lines else []
+            loose = "" if paid[1].startswith("asked for") else "; the cheapest copy at any roll, so one like this costs more" if extra or "Corrupted" in lines else "; the cheapest copy at any roll"
+            out[title, f"costs about {paid[0]:,.0f} divines ({paid[1]}{loose}{': this one also needs the corruption ' + ', '.join(extra) if extra and loose else ''})"] |= where
     return dict(out)
 
 
