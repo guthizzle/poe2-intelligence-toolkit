@@ -446,7 +446,7 @@ class BroughtDown(unittest.TestCase):
         places = [{"n": 1, "use": "Orb", "cost": 2.0, "sells": 5.0, "worth": 28.0, "to": [(2, 1.0)]}, {"n": 2, "use": None, "cost": 0.0, "sells": 30.0, "worth": 30.0, "to": []}]
         first, last = craft.brought_down({"finish": None, "start_cost": 10.0, "promised": 18.0, "profit": 3.0, "spent": 12.0}, places)
         self.assertEqual((last["sells"], first["worth"] - 10), (15.0, 3.0))   # start 10, orb 2: sold at 15 it makes the 3 the page says
-        self.assertEqual(craft.brought_down({"finish": None, "promised": 3.0, "profit": 4.0, "spent": 12.0}, places), places)
+        self.assertEqual(craft.brought_down({"finish": None, "start_cost": 10.0, "promised": 3.0, "profit": 4.0, "spent": 12.0}, places)[1]["sells"], 15.0)   # the lower of the two is the profit shown
 
 
 class Links(unittest.TestCase):

@@ -101,7 +101,7 @@ def asks(r: dict) -> dict:
             n = sum(x["side"] == side for x in first["lines"])
             mods.append(f"# {side.title()} Modifiers :: {n}:{n}")
     free = craft.free_of(r)
-    return {"base": "" if anywhere(r) else r["base"], "mods": mods, "not": [x[1:-1] for x in free if x[0] == "“"], "want": want, "strong": least_, "filters": [f"ilvl={r['item_level']}", *(f"{k}={v}:" for k, v in least_.items()),
+    return {"base": "" if anywhere(r) else r["base"], "mods": mods, "not": [x[1:-1] for x in free if x[0] == "“"], "want": want, "strong": least_, "filters": ["corrupted=no", f"ilvl={r['item_level']}", *(f"{k}={v}:" for k, v in least_.items()),
             *(f"{name}=no" for word, name in (("fractured", "fractured_item"), ("desecrated", "desecrated"), ("crafted", "crafted")) if word in free)]}
 
 
@@ -221,9 +221,8 @@ def needs(r: dict, runs: int = 20000) -> dict:
 
 def sums(r: dict, shown: dict) -> dict:
     """The figures at the top of the page. How often it loses and what is typical come from the crafts played with every single item: the page's places are averages of many
-    items, and by them a craft that lost 18% of the time seemed to lose 8%. What it brings is the profit shown and what is spent, unless the page's own places say clearly more."""
-    near = shown["brings"] - shown["spent"] <= max(r["sure"], 0) * 1.1 + 0.3
-    return shown | {"middle": r["typical"], "loses": r["loses"]} | ({"brings": r["sure"] + shown["spent"]} if near else {})
+    items, and by them a craft that lost 18% of the time seemed to lose 8%. What it brings is the profit shown and what is spent: craft.brought_down makes the places come to that."""
+    return shown | {"middle": r["typical"], "loses": r["loses"], "brings": r["sure"] + shown["spent"]}
 
 
 def blocks(r: dict) -> list[list[str]]:
@@ -270,7 +269,7 @@ def on_ladder(r: dict) -> str:
     worn, bare = {market.shape(records.plain(k)).lstrip("+"): n for k, n in row["lines"]}, lambda t: market.shape(t).lstrip("+")  # noqa: E731
     has = [(re.sub(r"^\+?[\d.]+%? (to )?", "", re.sub(r"^Adds [\d.]+ to [\d.]+ ", "added ", t)), n) for t in title(r) if (n := worn.get(bare(t)))]
     base = dict(row.get("bases") or []).get(r["base"])
-    return f"{row['total']:,} characters of level {row['level']} and more wear a rare {row['item'].lower()} ({day})" + (f", {base} of them a {r['base']}" if base else "") + (". Of all these, " + ", ".join(f"{n} have {t}" for t, n in has[:3]) + ", at any roll" if has else "") + "."
+    return f"{row['total']:,} characters of level {row['level']} and more wear {'' if row['item'].endswith("s") else 'a '}rare {row['item'].lower()} ({day})" + (f", {base} of them a {r['base']}" if base else "") + (". Of all these, " + ", ".join(f"{n} have {t}" for t, n in has[:3]) + ", at any roll" if has else "") + "."
 
 
 def buyer(r: dict) -> str:
@@ -280,9 +279,9 @@ def buyer(r: dict) -> str:
         return ""
     own = [x["text"] for x in end["lines"] if x["good"]]
     want, read = craft_buyers.kinds(own), craft_buyers.worn(slot)
-    like = [i for i in read if len(want & i["kinds"]) == len(want)] or [i for i in read if 3 * len(want & i["kinds"]) >= 2 * len(want)]
+    like = [i for i in read if len(want & i["kinds"]) == len(want)] or [i for i in read if 3 * len(want & i["kinds"]) >= 2 * len(want) and not any("to level" in k for k in want - i["kinds"])]   # without the +levels it is another buyer's item
     if not like:
-        said = "No top player whose gear was read wears one like it."
+        said = "No top player whose gear was read wears one with all of these lines or most of them."
     else:
         import top_gear   # it reads craft.py
         players, lacks = len({(i["who"], i["ascendancy"], i["skill"]) for i in top_gear.top_player_gear()}), sorted(k.replace("# to level", "+ levels").replace("#% ", "").replace("# ", "") for k in want - like[0]["kinds"])
@@ -323,7 +322,7 @@ def openers() -> set[str]:
 
 
 def place(p: dict) -> dict:
-    out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", "damage" if x.get("hit") else x["good"], [t for t in also(x["good"]) if t != least(x)]] for x in p["lines"]], "role": p["role"], "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {})
+    out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", "damage" if x.get("hit") else x["good"], [t for t in also(x["good"]) if t != least(x)]] for x in p["lines"]], "role": p["role"], "others": p.get("others", []), "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {})
     return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"], "cost": p["cost"], "each": each(p), "to": p["to"], "times": round(p.get("times", 1), 1)} if p["use"] else {})
 
 
@@ -335,6 +334,9 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         for p in r["places"]:
             p["times"] = often.get(p["n"], 1)
         one_floor(r)
+        others = craft.as_strong(r)
+        for p in r["places"]:
+            p["others"] = others.get(p["n"], [])
         kept = blocks(r)
         give_up(r, kept)
         need = needs(r)
@@ -366,7 +368,7 @@ def main() -> int:
     if a.preview:
         if not a.out:
             raise SystemExit("--preview needs --out")
-        rows = [r for r in craft.best(most=10_000, state="any") if r["craft"] in a.preview]
+        rows = [r | {"sure": min(r["profit"], r["promised"] or 0), "sure_day": r["profit_day"] * min(r["profit"], r["promised"] or 0) / r["profit"]} for r in map(craft.route, a.preview)]   # one the finder holds back too: a reader may find more
         a.out.write_bytes(packed(page(rows, [], prices.Book().rate("c"))))
         print(f"{a.out}: {len(rows)} crafts")
         return 0

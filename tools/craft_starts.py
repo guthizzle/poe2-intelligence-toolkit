@@ -93,7 +93,7 @@ def of_crafts(names: list[str], take: int = 10) -> list[dict]:
         craft_page.one_floor(r)
         ask = craft_page.asks(r)
         out.append({"id": f"start-of-{name}"[:90], "decides": "whether the start of this craft can be bought today", "item": ask["base"], **({} if ask["base"] else {"category": craft_links.category(r["base"])}), "rarity": r["start_rarity"],
-                    "mods": ask["mods"], "not": ask["not"], "filters": ["corrupted=no", *(f if ":" in f or "=no" in f else f + ":" for f in ask["filters"])], "sort": "cheapest", "take": take})
+                    "mods": ask["mods"], "not": ask["not"], "filters": [*(f if ":" in f or "=no" in f else f + ":" for f in ask["filters"])], "sort": "cheapest", "take": take})
     return out
 
 
