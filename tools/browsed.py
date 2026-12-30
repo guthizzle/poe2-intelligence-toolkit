@@ -439,6 +439,16 @@ def stop_when_changed(stop: threading.Event) -> None:
         before = now
 
 
+def make_way(reading: threading.Event) -> None:
+    """For the program Firefox runs, which can't start itself again: after an update it leaves the screen to the one from sign-in, once that one runs."""
+    stop_when_changed(threading.Event())
+    while sys.platform == "win32":
+        with screen_reader.only_one("background") as free:
+            if not free:
+                return reading.set()
+        time.sleep(60)
+
+
 def cmd_background(a) -> None:
     """Without --here: starts itself again without a window, so that neither it nor git or the text reader ever shows one over the game."""
     if not a.here:
@@ -480,7 +490,9 @@ def cmd_host(a) -> None:
     sys.stdout = sys.stderr  # Firefox reads the real one
     clone = settings().get("listings_share")
     threading.Thread(target=sharing, args=(Path(clone) if clone else None, threading.Event()), daemon=True).start()
-    start_reading(threading.Event())
+    reading = threading.Event()
+    start_reading(reading)
+    threading.Thread(target=make_way, args=(reading,), daemon=True).start()
     while (message := read(sys.stdin.buffer)) is not None:
         try:
             with alone():
