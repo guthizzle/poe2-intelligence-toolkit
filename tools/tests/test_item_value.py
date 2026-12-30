@@ -112,10 +112,16 @@ class Value(test_listings.Case):
                 second, (rows, kept) = self.answer(), item_value.learned()
                 exact = kept.spread(target)
             self.add(self.staff(99, 500))
-            after = item_value.learned()[0]
+            with mock.patch.object(value_model.Model, "solve", side_effect=AssertionError("a new listing alone had it learned again")):
+                after, still = item_value.learned()
+            for f in (self.dir / "price-model").glob("*-*"):
+                os.utime(f, (0, 0))   # long ago
+            item_value._learned.clear()
+            anew = item_value.learned()[1]
         self.assertEqual((first["price"], first["lines"]), (fresh["price"], fresh["lines"]))
         self.assertEqual(second, first)
         self.assertEqual((len(rows), len(after)), (70, 71))
+        self.assertEqual((len(still.items), len(anew.items)), (70, 71), "the model may be an hour old, the listings may not")
         self.assertEqual(kept.estimate(target), built.estimate(target))
         self.assertAlmostEqual(kept.without({3}).estimate(target), built.without({3}).estimate(target), places=9)
         self.assertAlmostEqual(exact ** 2 - value_model.REST, built.spread(target) ** 2, places=2)

@@ -29,8 +29,8 @@ nothing as good saved. There is no list of such bases or modifiers.
 "similar" and "matches" decide, half each, with any factor you set yourself beside them. Each estimate says how far off ones like it were: 1.3 times with close
 listings saved, over 2 without any. Where that is too rough to list by, it says so and prints the search that settles it. It learns from
 the listings in this copy (tools/listings.py); one search for the item's own kind is enough to start. With none it has only the craft
-cost, which is no better than a guess. What it learned is kept in the private folder (price-model/): the first estimate after new
-listings were saved takes a minute or two, the next ones a few seconds. Asks, not sales. Nothing here goes online. Stdlib only.
+cost, which is no better than a guess. What it learned is kept in the private folder (price-model/): learning
+takes a minute or two, once an hour while new listings come in, and every other answer a few seconds. Asks, not sales. Nothing here goes online. Stdlib only.
 """
 from __future__ import annotations
 
@@ -182,7 +182,8 @@ _learned: list = []   # which saved listings, and learned() of them, for a progr
 
 def learned() -> tuple[list[dict], value_model.Model | None]:
     """(every saved listing as the model reads it, the model learned from them all; None with too few). Learned once for each state of the saved listings,
-    a minute or two, and kept in the private folder's price-model/, so that any other process or copy has it in a second. What it says is what a model built anew says."""
+    a minute or two, and kept in the private folder's price-model/, so that any other process or copy has it in a second. While listings keep coming in, a model
+    up to STEADY old does: a tenth of the listings more or less moves its prices by a sixth (0066). The listings an item is held against are always today's."""
     folder = paths.data_dir() / "price-model"
     if prices.PRICES != paths.prices() or not paths.data_dir().is_dir():
         others = saved(None)
@@ -199,9 +200,9 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
     if len(others) < LEARN_FROM[1]:
         return others, None
     text = json.dumps([[i["id"] for i in others], [{k: v for k, v in i.items() if k not in ("time", "id", "mods", "words")} for i in others], code()])
-    file = folder / f"model-{hashlib.sha256(text.encode()).hexdigest()[:20]}.zip"
+    file = folder / f"model-{code()[:10]}-{hashlib.sha256(text.encode()).hexdigest()[:20]}.zip"
     try:
-        model = value_model.Model.opened(file, others)
+        model = value_model.Model.opened(file, others) if file.exists() or not (near := recent(folder, f"model-{code()[:10]}-*.zip")) else value_model.Model.opened(near)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile):
         print("item_value.py: learning the prices from the saved listings anew, which takes a minute or two; the next answers take seconds", file=sys.stderr)
         model = value_model.Model(others, line_worth())
@@ -211,6 +212,12 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
                 old.unlink(missing_ok=True)
     _learned[:] = [(folder, now), (others, model)]
     return others, model
+
+
+def recent(folder: Path, pattern: str) -> Path | None:
+    """The newest of these files, unless it is older than STEADY."""
+    found = [(p.stat().st_mtime, str(p)) for p in folder.glob(pattern) if p.exists()]
+    return Path(max(found)[1]) if found and time.time() - max(found)[0] < STEADY else None
 
 
 def oldest(folder: Path, pattern: str, keep: int = KEEP) -> list[Path]:
@@ -225,6 +232,7 @@ def oldest(folder: Path, pattern: str, keep: int = KEEP) -> list[Path]:
 
 
 _worth: list = []   # which saved listings, line_worth() of them, and when that was looked up
+STEADY = 3600        # seconds a learned model stays good enough while new listings come in
 LOOK_AGAIN = 60      # seconds before a program that stays open looks whether new listings were saved
 
 
@@ -237,7 +245,9 @@ def line_worth() -> Worth:
         return _worth[1]
     if _worth and _worth[2:] and _worth[0].parent.parent == paths.data_dir() and time.monotonic() - _worth[2] < LOOK_AGAIN:
         return _worth[1]
-    now = paths.data_dir() / "price-model" / f"worth-{stamp()}.json"
+    now = paths.data_dir() / "price-model" / f"worth-{code()[:10]}-{stamp()}.json"
+    if not now.exists():
+        now = recent(now.parent, f"worth-{code()[:10]}-*.json") or now
     if not _worth or _worth[0] != now:
         try:
             got = Worth.restored(json.loads(now.read_text(encoding="utf-8")))
