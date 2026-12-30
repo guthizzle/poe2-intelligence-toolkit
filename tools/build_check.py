@@ -40,6 +40,7 @@ What each check looks at:
                              their life and resistances
   reward-twice               a campaign reward typed in that the tree already gives, such as 100 Spirit
   hit-rate                   a skill counted several times that PoB already gives a fixed hit rate
+  not-to-be-had              a gem above the highest level it can have, corruption included, or an item in a third weapon set nothing gives
   gem-numbers                a gem whose numbers in PoB differ from the game's own files (tools/gem_fit.py compare)
   flask                      whether life and mana last the hardest boss (giga-juice) with no flask pressed: a warning, as one that
                              runs by itself (Lavianga's Spirits) is no button
@@ -514,6 +515,21 @@ def supplies(view: dict) -> str:
 def everything(view: dict) -> str:
     """The text of a loadout's gear, gems and passives."""
     return supplies(view) + "\n" + "\n".join(s for n in view["nodes"] for s in n["stats"] or [])
+
+
+def not_to_be_had(view: dict) -> list[dict]:
+    """Gems above the level a player can bring them to (their highest, and one more by corruption), and items in a third weapon set nothing gives."""
+    out = []
+    for g in {g["name"]: g for group in view["groups"] if group["enabled"] and not group.get("source") for g in group["gems"] if g["enabled"]}.values():
+        most = g.get("max_level")
+        sure = bool(most) and g["level"] > most + 1
+        if sure or most and g["level"] > most and not g.get("corrupted"):
+            out.append({"gem": True, "level": "fail" if sure else "warn", "about": g["name"], "what": f"{g['name']} is at gem level {g['level']}, its highest is {most}"
+                        + (" and corruption adds one at most" if sure else ": only a corrupted one has more, so mark it as corrupted and price it so")})
+    third = [i["name"] for i in view["items"] if i["slot"].endswith("Set 3")]
+    if third and "gain an additional weapon set" not in everything(view).lower():
+        out.append({"level": "fail", "about": "third weapon set", "what": f"{', '.join(third)} in a third weapon set, which only \"Gain an additional Weapon Set\" gives and this loadout doesn't have"})
+    return out
 
 
 def runs_alone(flask: dict, text: str) -> bool:
@@ -1181,6 +1197,8 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     for g in {g["name"]: g for group in view["groups"] if group["enabled"] and not group.get("source") for g in group["gems"] if g["enabled"] and not g["support"]}.values():
         if (g.get("needs_level") or 0) > level:   # supports: tools/support_check.py
             out.add("level", "fail", name, f"{g['name']} at gem level {g['level']} needs level {g['needs_level']}, the loadout is level {level}", "PoB skill data", g["name"])
+    for what in not_to_be_had(view):
+        out.add("not-to-be-had", what["level"], name, what["what"], "PoB skill data" if "gem" in what else "worn items", what["about"])
     for a, word in (("str", "Strength"), ("dex", "Dexterity"), ("int", "Intelligence")):
         if base[a] < base["req_" + a]:
             who = [f"{n} ({v})" for v, n in sorted(asks.get(a, []), reverse=True) if v > base[a]] or ["its gems"]

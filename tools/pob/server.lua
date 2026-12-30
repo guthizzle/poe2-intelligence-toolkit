@@ -1170,7 +1170,7 @@ local function view()
 				enabled = gem.enabled, corrupted = gem.corrupted or false, count = gem.count,
 				support = ge and ge.support or false, color = ge and ge.color, id = gem.gemId,
 				description = ge and ge.description, needs_level = ge and ge.levels and ge.levels[gem.level] and ge.levels[gem.level].levelRequirement,
-				error = gem.errMsg }
+				max_level = gem.gemData and gem.gemData.naturalMaxLevel, error = gem.errMsg }
 		end
 		groups[i] = { slot = g.slot, source = g.source, label = g.label, enabled = g.enabled, count = g.groupCount,
 			full_dps = g.includeInFullDPS or false, main = i == build.mainSocketGroup, gems = gems }

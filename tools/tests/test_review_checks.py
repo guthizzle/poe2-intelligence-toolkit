@@ -273,6 +273,15 @@ class Checks(unittest.TestCase):
         self.assertEqual(self.said(rc.full_dps, view(sources=[("Sunder", 100), ("Herald", 10)]), self.USE, never), [])
         self.assertEqual(self.said(rc.full_dps, view(sources=[("Sunder", 100), ("Rolling Slam", 300)]), self.USE, lambda s: s == "Sunder"), [])
 
+    def test_gems_and_weapon_sets_nobody_can_have(self):
+        """Reviewers found a gem above level 20 and a weapon in a third set that a Monk can't open."""
+        gem = lambda level, corrupted=False: {"name": f"G{level}", "level": level, "max_level": 20, "corrupted": corrupted, "enabled": True, "support": False}  # noqa: E731
+        view = {"groups": [{"enabled": True, "gems": [gem(20), gem(21), gem(22, True), {**gem(21, True), "name": "ok"}]}], "items": [{"name": "Staff", "slot": "Weapon 1 Set 3", "lines": []}], "nodes": []}
+        with mock.patch.object(bc, "everything", lambda _: "plain"):
+            self.assertEqual([(x["about"], x["level"]) for x in bc.not_to_be_had(view)], [("G21", "warn"), ("G22", "fail"), ("third weapon set", "fail")])
+        with mock.patch.object(bc, "everything", lambda _: "Gain an additional Weapon Set"):
+            self.assertEqual(len(bc.not_to_be_had(view)), 2)
+
     def test_a_reason_for_a_detour_has_to_say_its_price(self):
         for reason, kept in (("the owner wants armour", False), ("Costs 1 point, for armour", True)):
             out = bc.Findings()
