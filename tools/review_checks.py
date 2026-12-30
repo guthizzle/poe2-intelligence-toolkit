@@ -233,6 +233,31 @@ def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> N
                 + ". Another line in their place costs nothing. If one's worth is one PoB can't see, say which", "PoB result without each line", "gear")
 
 
+PRESENCE = re.compile(r"\bin your Presence\b", re.I)
+FAR = 0.1            # our choice: the share of the damage from which standing too far away is worth a warning
+FRAIL = 40           # our choice: a resistance of the minions below this is named
+
+
+def minions(pob: Pob, name: str, view: dict, items: dict[str, str], base: dict, out) -> None:
+    """A build whose damage comes from minions or beasts: culling only the character has, what is lost when they stand outside your Presence,
+    and how frail they are. items: pob.describe()'s."""
+    if "minion_ehp" not in base:
+        return
+    if base["cull_dps"] > 0 and base["dps"]:
+        out.add("minion-cull", "info", name, f"PoB's own Full DPS is {base['cull_dps'] / base['dps']:.0%} higher: it gives the character's Culling Strike to the minions' hits, "
+                "which don't have it. Every number here leaves that out", "PoB result")
+    far = [n["id"] for n in view["nodes"] if any(PRESENCE.search(x) for x in n["stats"] or [])]
+    less = [{"slot": slot, "raw": "\n".join(x for x in raw.splitlines() if not PRESENCE.search(x))} for slot, raw in items.items() if PRESENCE.search(raw)]
+    if (far or less) and base["dps"]:
+        lost = 1 - pob.swap(items=less, remove=far)["dps"] / base["dps"]
+        if lost > 0.01:
+            out.add("presence", "warn" if lost >= FAR else "info", name, f"{lost:.0%} of the damage needs the minions within your Presence, {base['presence']:.1f} m around you: "
+                    "further away they lose it. Say where the build stands on bosses and packs", "PoB result without those lines")
+    weak = [f"{k} {base[f'minion_{k}_res']:.0f}%" for k in ("fire", "cold", "lightning", "chaos") if base[f"minion_{k}_res"] < FRAIL]
+    out.add("minion-life", "warn" if weak else "info", name, f"the main skill's minions have {base['minion_life']:,.0f} life, {base['minion_ehp']:,.0f} effective"
+            + (f", and little resistance: {', '.join(weak)}. Say what keeps them alive on a juiced boss, or what their death costs" if weak else ""), "PoB result")
+
+
 def granted_twice(name: str, view: dict, out) -> None:
     """The same skill from two places, such as a wand and an ascendancy passive: one of them is wasted."""
     by: dict[str, list[str]] = {}

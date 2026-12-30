@@ -64,7 +64,8 @@ BOLT = re.compile(r"^(?:\+?([\d.]+)% surpassing chance to|skills) fire an additi
 ALSO = {"move": "movement speed", "area": "area of effect", "speed": "uses a second", "duration": "skill duration", "crit": "critical hit chance",
         "life": "life", "es": "energy shield", "armour": "armour", "evasion": "evasion", "phys_max_hit": "largest physical hit survived",
         "stun_threshold": "stun threshold", "ailment_threshold": "ailment threshold", "mana_unreserved": "mana to spend",
-        "mana_regen": "mana back a second", "life_regen": "life back a second", "rarity": "item rarity"}
+        "mana_regen": "mana back a second", "life_regen": "life back a second", "rarity": "item rarity",
+        "minion_ehp": "effective life of the main skill's minions"}
 HEATS = (1.0, 3.0, 0.4, 6.0)   # how freely each process of a wide look wanders
 CLUSTER_REACH = 18     # the most points one cluster and the way to it may cost
 BEAM = 6               # clusters after which a second one is tried

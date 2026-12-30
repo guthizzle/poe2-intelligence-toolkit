@@ -51,6 +51,20 @@ class Order(unittest.TestCase):
         rc.idle_supports(mock.Mock(swap=lambda gems: {"dps": 90.0, "speed": 1.2}), "x", groups, base, mock.Mock(add=lambda *a: found.append((a[0], a[-1]))))
         self.assertEqual(found, [("slow-support", "Hourglass")])
 
+    def test_a_minion_build_says_what_its_minions_lack(self):
+        """The Companion Spirit Walker: PoB gave the beasts the player's culling, a third of the damage hung on Presence, and they had no resistances."""
+        base = {"dps": 100.0, "cull_dps": 5.0, "minion_cull": 0, "presence": 6.0, "minion_life": 30000, "minion_ehp": 28000,
+                **{f"minion_{k}_res": 0 for k in ("fire", "cold", "lightning", "chaos")}}
+        asked, found = [], []
+        pob = mock.Mock(swap=lambda items, remove: asked.append((items, remove)) or {"dps": 65.0})
+        view = {"nodes": [{"id": 7, "stats": ["Companions in your Presence deal 20% increased Damage"]}, {"id": 8, "stats": ["10% increased Damage"]}, {"id": 9, "stats": None}]}
+        items = {"Helmet": "Rarity: RARE\nX\nAllies in your Presence deal 9 to 20 added Attack Physical Damage\n+50 to maximum Life", "Boots": "+5 to Strength"}
+        rc.minions(pob, "x", view, items, base, mock.Mock(add=lambda *a: found.append((a[0], a[1], a[3]))))
+        self.assertEqual(asked, [([{"slot": "Helmet", "raw": "Rarity: RARE\nX\n+50 to maximum Life"}], [7])])
+        self.assertEqual([f[:2] for f in found], [("minion-cull", "info"), ("presence", "warn"), ("minion-life", "warn")])
+        self.assertIn("35% of the damage", found[1][2])
+        rc.minions(pob, "x", view, items, {"dps": 100.0}, mock.Mock(add=lambda *a: self.fail("no minions, no finding")))
+
     def test_stages_nobody_set_are_named(self):
         skill = lambda name, **n: {"name": name, "stages": n} if n else {"name": name}
         found = []

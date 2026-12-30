@@ -265,7 +265,17 @@ local function num(x) return type(x) == "number" and x == x and math.abs(x) ~= m
 -- modifiers (Cyclone: 230% more, 35% less with two weapons) are left out: with them all the cost would triple, and which of
 -- them the game counts hasn't been measured. Leaving out the "less" makes the cost higher, never lower, than it may be.
 local held_factor = setmetatable({}, { __mode = "k" })
-local function held_cost(o, asked)
+local held_cost
+
+-- Life paid by one use and in a second. PoB keeps a cost in percent of maximum life (Exsanguinate: 5%) apart, as a percentage it never charges.
+local function life_cost(o, held)
+	local whole = num(o.LifePercentCostRaw or o.LifePercentCost)
+	local uses = num(o.LifePercentCost) > 0 and num(o.LifePercentPerSecondCost) / o.LifePercentCost or 0
+	local share = whole / 100 * num(o.Life)
+	return num(o.LifeCost) + share, num(o.LifePerSecondCost) * held + share * uses
+end
+
+function held_cost(o, asked)
 	local env, now = asked or build.calcsTab.mainEnv, asked and o or build.calcsTab.mainOutput
 	local ms = env and env.player and env.player.mainSkill
 	local effect = ms and ms.activeEffect
@@ -376,7 +386,8 @@ local function fight_part(o, ms, env)
 	for _, kind in ipairs({ "Bleed", "Poison", "Ignite" }) do row.ailments[kind:lower()] = ailment_part(by, kind, doubled) end
 	if not next(row.ailments) then row.ailments = nil end
 	local held = held_cost(o, env)
-	row.mana, row.life, row.mana_ps, row.life_ps = num(o.ManaCost), num(o.LifeCost), num(o.ManaPerSecondCost) * held, num(o.LifePerSecondCost) * held
+	row.mana, row.mana_ps = num(o.ManaCost), num(o.ManaPerSecondCost) * held
+	row.life, row.life_ps = life_cost(o, held)
 	local cast = num(o.CastRate or (o.MainHand or {}).CastRate)
 	row.cast = cast > 0 and 1 / cast or 0
 	row.crossbow, row.strike, row.sustained, row.supports = ms.skillTypes[SkillType.CrossbowSkill] and true or false, ms.skillTypes[SkillType.Strike] and true or false, ms.skillTypes[SkillType.Sustained] and true or false, {}
@@ -466,11 +477,31 @@ local function keep_hidden_numbers()
 	return true
 end
 
+-- What the main skill's minions or beasts have of their own, and the part of Full DPS that is Culling Strike. PoB gives the best culling of
+-- any counted skill to all of them, so the character's own culling also raises what only minions deal: a minion build's dps leaves it out,
+-- and cull_dps says how much that was.
+local function minion_numbers(m, o)
+	local by = o.Minion
+	m.area = num(by and by.AreaOfEffectMod or o.AreaOfEffectMod)
+	if m.area <= 0 then m.area = 1 end   -- no area of its own: 1, as 0 would make every goal that weighs area nothing
+	m.presence, m.cull_dps = num(o.PresenceRadiusMetres), 0
+	for _, row in ipairs(type(o.SkillDPS) == "table" and o.SkillDPS or {}) do
+		if row.name == "Full Culling DPS" then m.cull_dps = num(row.dps) end
+	end
+	if by then
+		m.minion_life, m.minion_ehp, m.minion_cull = num(by.Life), num(by.TotalEHP), num(by.CullPercent)
+		for _, kind in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do m["minion_" .. kind:lower() .. "_res"] = num(by[kind .. "Resist"]) end
+		if m.minion_cull > 0 then m.cull_dps = 0 end
+		m.dps = m.dps - m.cull_dps   -- left out here, so that no search buys the character's culling for its minions
+	end
+	return m
+end
+
 local function metrics(o, override)
 	local held = held_cost(o)
 	local dps = num(o.FullDPS)
 	if dps <= 0 then dps = num(o.CombinedDPS) end
-	return {
+	return minion_numbers({
 		dps = dps, hit_dps = num(o.TotalDPS), dot_dps = num(o.TotalDotDPS),
 		ehp = num(o.TotalEHP), charm_slots = num(o.CharmLimit), third_ring = build.calcsTab.mainEnv and build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot") and 1 or 0, life = num(o.Life), es = num(o.EnergyShield),
 		phys_max_hit = num(o.PhysicalMaximumHitTaken), fire_max_hit = num(o.FireMaximumHitTaken),
@@ -482,7 +513,7 @@ local function metrics(o, override)
 		-- before the cap: what gear choices have to add up to
 		fire_res_total = num(o.FireResistTotal), cold_res_total = num(o.ColdResistTotal),
 		lightning_res_total = num(o.LightningResistTotal),
-		area = num(o.AreaOfEffectMod), stun_threshold = num(o.StunThreshold), ailment_threshold = num(o.AilmentThreshold),
+		stun_threshold = num(o.StunThreshold), ailment_threshold = num(o.AilmentThreshold),
 		move = num(o.EffectiveMovementSpeedMod), speed = num(o.Speed),
 		crit = num(o.CritChance), crit_multi = num(o.CritMultiplier), hit = num(o.AccuracyHitChance),
 		accuracy = num(o.Accuracy or o.MainHand and o.MainHand.Accuracy), ignite_s = num(o.GlobalIgniteDuration or o.IgniteDuration),
@@ -494,14 +525,14 @@ local function metrics(o, override)
 		ignite_dps = num(o.IgniteDPS),   -- before PoB's cap on all damage over time together
 		mana_cost_ps = num(o.ManaPerSecondCost) * held, mana_cost = num(o.ManaCost), duration = num(o.Duration), mana_regen = num(o.ManaRegenRecovery),
 		mana_leech = gain_rate(o, "Mana"), mana_on_hit = num(o.ManaOnHitRate), mana_unreserved = num(o.ManaUnreserved),
-		life_cost_ps = num(o.LifePerSecondCost) * held, life_regen = num(o.LifeRegenRecovery),
+		life_cost_ps = select(2, life_cost(o, held)), life_regen = num(o.LifeRegenRecovery),
 		life_leech = gain_rate(o, "Life"), life_on_hit = num(o.LifeOnHitRate), spirit_unreserved = num(o.SpiritUnreserved),
 		str = num(o.Str), dex = num(o.Dex), int = num(o.Int),
 		req_str = num(o.ReqStr), req_dex = num(o.ReqDex), req_int = num(o.ReqInt),
 		rarity = (num(o.EffectiveLootRarityMod) - 1) * 100,
 		skills = next(watched) and watch(override) or nil,
 		parts = fighters[1] and watch_fight(override) or nil,
-	}
+	}, o)
 end
 
 -- How much of each damage type the skill in this output hits for.
@@ -1057,9 +1088,9 @@ end
 local function prices(o, ms, db)
 	local shield = db:Flag(nil, "EnergyShieldProtectsMana") and num(o.EnergyShield) or 0
 	local list = {}
-	for _, r in ipairs({ { "Mana", o.ManaCost, num(o.ManaUnreserved) + shield, o.Mana }, { "Life", o.LifeCost, o.LifeUnreserved, o.Life }, { "Energy Shield", o.ESCost, o.EnergyShield },
+	for _, r in ipairs({ { "Mana", o.ManaCost, num(o.ManaUnreserved) + shield, o.Mana }, { "Life", (life_cost(o, 1)), o.LifeUnreserved, o.Life }, { "Energy Shield", o.ESCost, o.EnergyShield },
 		{ "Runic Ward", o.WardCost, o.Ward }, { "Rage", o.RageCost, math.max(num(o.MaximumRage), num(o.Rage)) },
-		{ "% of Life", o.LifePercentCost, o.LifeUnreservedPercent }, { "% of Mana", o.ManaPercentCost, o.ManaUnreservedPercent } }) do
+		{ "% of Mana", o.ManaPercentCost, o.ManaUnreservedPercent } }) do
 		-- a skill that has a cost and a reservation is paid from what it doesn't hold yet
 		local held = r[4] and ms and num(ms.skillData[r[1] .. "ReservedPercent"]) * num(r[4]) / 100 or 0
 		if num(r[2]) > 0 then list[#list + 1] = { resource = r[1], cost = num(r[2]), pool = num(r[3]) + math.ceil(held) } end
@@ -1089,7 +1120,7 @@ local function costs(part, of)
 	each_skill(function(name, ms, group, _, nth)
 		local o = build.calcsTab.mainOutput
 		local row = skill_row(o, ms)
-		row.name, row.mana_ps, row.life_ps = name, num(o.ManaPerSecondCost) * held_cost(o), num(o.LifePerSecondCost) * held_cost(o)
+		row.name, row.mana_ps, row.life_ps = name, num(o.ManaPerSecondCost) * held_cost(o), select(2, life_cost(o, held_cost(o)))
 		row.crossbow, row.projectiles = ms and ms.skillTypes[SkillType.CrossbowSkill] or false, num(o.ProjectileCount)
 		row.curse, row.damage = ms and ms.skillTypes[SkillType.AppliesCurse] or false, hit_types(o)
 		row.spell, row.attack = ms and ms.skillTypes[SkillType.Spell] or false, ms and ms.skillTypes[SkillType.Attack] or false

@@ -36,6 +36,8 @@ What each check looks at:
   empty-support              a skill, buff or item's skill with fewer than five supports and no word about it in its label: a warning
   one-off-part               a skill counted several times with a part that happens once a use (Tempest Bell's Impact): a warning
   mark-crit                  Sniper's Mark's crit bonus, which PoB gives to every critical hit and the game to one per mark
+  minion-cull, presence, minion-life   a minion build: Culling Strike only the character has, the damage lost when they stand outside your Presence, and
+                             their life and resistances
   reward-twice               a campaign reward typed in that the tree already gives, such as 100 Spirit
   hit-rate                   a skill counted several times that PoB already gives a fixed hit rate
   gem-numbers                a gem whose numbers in PoB differ from the game's own files (tools/gem_fit.py compare)
@@ -1290,6 +1292,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         review_checks.idle_supports(pob, name, file["groups"], base, out)
         review_checks.idle_lines(pob, name, file["items"] or {}, base, out)
         review_checks.granted_twice(name, view, out)
+        review_checks.minions(pob, name, view, file["items"] or {}, base, out)
         review_checks.anoint(pob, name, view, (file["items"] or {}).get("Amulet", ""), base, out)
     reward_checks(name, view, receipt.reasons(path), base, out)
     assumption_checks(name, base, view, out)
