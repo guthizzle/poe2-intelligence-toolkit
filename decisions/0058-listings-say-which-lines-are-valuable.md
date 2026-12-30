@@ -24,6 +24,7 @@ no modifier should be left out on a feeling, and that all of it should come from
 ## Consequences
 
 - On 9,475 listings priced without themselves the estimates are 1.48 times off in the middle instead of 1.50, and 8 in 10 are within 2.49 times instead of 2.61. Amulets with % increased
-  attributes: 1.65 instead of 1.98. Against 120 of the owner's sales the middle is the same.
+  attributes: 1.65 instead of 1.98. Against 116 of the owner's sales there is no difference
+  beyond chance: similar items alone came a little closer, and with the direct matches the middle was a little further off (1.66 times instead of 1.46, 8 in 10 within 2.45 instead of 2.53).
 - The worth is learned anew when listings are saved, about 20 seconds more on top of a minute or two.
 - Saved searches look for good items, so a line often searched for looks somewhat dearer than it is.
