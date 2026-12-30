@@ -1,5 +1,5 @@
 ---
-id: "0065"
+id: "0066"
 title: Top items are held against the best their base can roll
 summary: Mirror level is worked out from the best possible rolls and what buyers pay for, never from a list of bases or modifiers.
 status: accepted

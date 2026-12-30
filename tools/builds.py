@@ -139,6 +139,12 @@ def standing() -> dict[str, dict]:
     return {f["path"]: {"id": e["id"], **{k: (states.get(e["id"]) or {"status": "waiting", "why": None})[k] for k in ("status", "why")}} for e in entries() for f in e["files"]}
 
 
+def playing(ids: set[str] | None = None) -> list[dict]:
+    """The builds the owner plays now, of these."""
+    states = newest("build_status")
+    return [e for e in entries() if (ids is None or e["id"] in ids) and states.get(e["id"], {}).get("status") == "playing"]
+
+
 def find(name: str) -> dict:
     """The build with this id, or the only one whose name, class or files hold these words."""
     known, words = {e["id"]: e for e in entries()}, set(slug(name).split("-"))
@@ -327,6 +333,9 @@ def cmd_show(a) -> int:
     for g in game:
         print(f"  {g['at'][:10]} {g['result']}: {g['what']}{' = ' + g['value'] if g['value'] else ''} ({g['source'] or 'source not saved'})")
     print("Files: " + ", ".join(f["path"] for f in e["files"]) if e["files"] else "No file: an idea only.")
+    for folder in sorted({f["path"].rpartition("/")[0] for f in e["files"]}):
+        if (notes := paths.private(*folder.split("/"), "working-notes.md")).exists():
+            print(f"Working notes, older than the numbers above: {notes}")
     return 0
 
 

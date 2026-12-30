@@ -19,7 +19,7 @@ no modifier should be left out on a feeling, and that all of it should come from
 - A key line, one that an item must share to be a match, at least doubles the price even at the low end of what the listings allow.
 - A line seen only on other kinds of item is judged by those. A line nobody has saved is reported as missing from the price. It is never called worthless.
 - Skill levels, damage and defences are still named in the code, because they are counted in their own way: whole levels, and totals of the item.
-- No line is excepted by hand. The rule that called one sort of bow mirror tier by its modifiers was replaced by a general one: decision 0065.
+- No line is excepted by hand. The rule that called one sort of bow mirror tier by its modifiers was replaced by a general one: decision 0066.
 
 ## Consequences
 

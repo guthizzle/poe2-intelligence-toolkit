@@ -7,6 +7,8 @@ Every owned piece whose rolls are known (tools/owned.py) goes in each slot it fi
 nothing the build keeps breaks (resistances, attributes, Spirit, mana, rarity, chaos resistance) and damage, movement speed and effective life together,
 weighed as in upgrades.py, gain CLEARLY or more. A piece that only lacks an attribute is tried again with attribute passives turned to it, and says which. A resistance already under 75% and mana that already runs dry are not kept, so they may fall. `build_check.py` fails a loadout that leaves such a piece out. Changes nothing.
 
+For a build that is being played, `build_check.py` also says what each new piece of the next stage gives over the one worn now (worn-replaced).
+
 Limits: one piece at a time, so a piece that only works beside another change isn't found (upgrades.py tries those). Flasks, charms and jewels are left out,
 and so are weapons of a two-handed kind where another off hand is worn. What an item does that PoB can't count isn't in it.
 """
@@ -92,6 +94,24 @@ def turned(pob: Pob, change: list[dict], m: dict, view: dict) -> tuple[dict, lis
     return m, []
 
 
+def best(found: list[Better]) -> list[Better]:
+    """Of these pieces, the best first, the one of each slot that clearly beats what is worn."""
+    out: dict[str, Better] = {}
+    for b in found:
+        if b.gain >= CLEARLY and not b.breaks and not any(b.item["id"] == y.item["id"] for y in out.values()):
+            out.setdefault(b.slot, b)
+    return list(out.values())
+
+
+def replaced(found: list[Better], who: str) -> list[Better]:
+    """What this character wears and the plan replaces, each piece in the slot where it does best."""
+    out: dict[str, Better] = {}
+    for b in found:
+        if b.item.get("worn_by") == who and b.slot not in out and not any(b.item["id"] == y.item["id"] for y in out.values()):
+            out[b.slot] = b
+    return list(out.values())
+
+
 def find(pob: Pob, info: dict, view: dict, everything: bool = False) -> list[Better]:
     """The open loadout's slots with an owned piece that clearly beats what is worn, the best first; one piece a slot unless everything is asked for."""
     was, level = info["base"], info["context"]["level"]
@@ -127,13 +147,7 @@ def find(pob: Pob, info: dict, view: dict, everything: bool = False) -> list[Bet
             out.append(Better(" and ".join(places), x, items[slot]["name"] if slot in items else "", gain, m["dps"] / was["dps"] - 1, m["ehp"] / was["ehp"] - 1 if was["ehp"] else 0.0,
                               lost, turns))
     out.sort(key=lambda b: -b.gain)
-    if everything:
-        return out
-    best: dict[str, Better] = {}
-    for b in out:
-        if b.gain >= CLEARLY and not b.breaks and not any(b.item["id"] == y.item["id"] for y in best.values()):
-            best.setdefault(b.slot, b)
-    return list(best.values())
+    return out if everything else best(out)
 
 
 def main() -> int:

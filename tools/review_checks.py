@@ -3,6 +3,8 @@
   weapon-sets     two weapon sets in use, one with fewer passives of its own than the other: those points are free and left unspent
   full-dps-sets   Full DPS adds up skills that are tied to different weapon sets, so they are never used at once
   owned-better    gear the player owns that clearly beats what is worn (owned_better.py)
+  worn-replaced   a build that is being played: what each new piece of its next stage gives over the one the character wears now
+  character       a build that is being played, planned without a fresh look at the character: level, tree, what it wears (characters.py)
   respec-order    a campaign stage that gives passives back in no order that keeps the worn gear's attributes (respec_order.py)
   empty-slot      charm slots with no charm, and rune sockets with no rune
   no-recovery     no life comes back but by a pressed flask
@@ -29,6 +31,7 @@ import re
 from pathlib import Path
 
 import builds
+import characters
 import ingame_build
 import obtainable
 import owned_better
@@ -94,9 +97,26 @@ def full_dps(name: str, view: dict, use: dict, lasting, out) -> None:
                 + f". The number to quote is {max(sums.values()) + rest:,.0f}: tick one set's skills only, or say how long each is used", "PoB result and the file")
 
 
-def owned(pob: Pob, name: str, info: dict, view: dict, out) -> None:
-    for b in owned_better.find(pob, info, view):
+def owned(pob: Pob, name: str, info: dict, view: dict, out) -> list[owned_better.Better]:
+    """Adds what is owned and clearly better; gives back every owned piece that was tried."""
+    found = owned_better.find(pob, info, view, everything=True)
+    for b in owned_better.best(found):
         out.add("owned-better", "fail", name, f"the player owns {b.says()}", "PoB result with the owned item in (tools/owned_better.py)", b.slot)
+    return found
+
+
+def played(path: Path, tried: list[tuple[str, int, list[owned_better.Better]]], out) -> None:
+    """A build that is being played starts from the character as it stands today. tried: (loadout, its level, the owned pieces tried in it)."""
+    for e in builds.playing({builds.of(path)}):
+        says, known = characters.starting_point(e.get("cls", ""))
+        if not known:
+            out.add("character", "warn", "all", f"this build is being played, and a plan starts from the character: {says}", "tools/characters.py")
+        who = characters.of_class(e.get("cls", "").rpartition(",")[2].strip())
+        ahead = [t for t in tried if who and t[1] >= who["level"]]
+        if ahead and (gone := owned_better.replaced(min(ahead, key=lambda t: t[1])[2], who["name"])):
+            stage = min(ahead, key=lambda t: t[1])[0]
+            out.add("worn-replaced", "warn", stage, f"{who['name']} wears {len(gone)} pieces this stage replaces. Keep each that will do, and say what the others cost. Kept one at a time: "
+                    + "; ".join(b.says() for b in gone), "PoB result with the worn item in (tools/owned_better.py)")
 
 
 def respecs(pob: Pob, path: Path, pairs: list[tuple[str, str]], level_of, out) -> None:

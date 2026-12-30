@@ -98,13 +98,18 @@ def wearer(slot: str, texts: list[str]) -> tuple[str, set[str], set[str]]:
     return f"{best['who']} ({best['skill'] or 'no main skill shown'}, {best['ascendancy']}, level {best['level']}), {best['name'] or best['base']}", want & best["kinds"], want - best["kinds"]
 
 
-def faults(r: dict, slot: str) -> list[str]:
-    """What stops a craft from being offered. r: a row of craft.py (row_of). [] when nothing here speaks against it; whether it is any good, only a reader can say."""
+# Unknown, not low: a robe with a third more energy shield than any saved one was priced at 28 and worth a mirror (the owner, 2026-12-30).
+UNKNOWN = "most of its income is from items better than anything on sale, so what those bring is unknown: counted low, and it can be far more"
+
+
+def faults(r: dict, slot: str, full: int = 6) -> list[str]:
+    """What stops a craft from being offered. r: a row of craft.py (row_of). [] when nothing here speaks against it; whether it is any good, only a reader can say.
+    full: how many lines such an item can hold (craft_market.places)."""
     out, sold = [], [p for p in r["places"] if not p["use"] and p["role"] == "sell"]
     of = {p["n"]: [x for x in r["lines"] if x["n"] == p["n"]] for p in r["places"]}
     all_sold = sum(p["met"] for p in sold)
     if r["proof"] == "guess":
-        out.append("most of its income is from items better than anything on sale")
+        out.append(UNKNOWN)
     if r["loses"] > 0.5 or r["typical"] <= 0:
         out.append(f"it usually loses money: {r['loses']:.0%} of the time, {r['typical']:.1f} div in the middle")
     if r["proof"] != "sales" and min(r["profit"], r["promised"] or 0) - (r["brings"] or 0) / 3 <= 0:
@@ -130,7 +135,7 @@ def faults(r: dict, slot: str) -> list[str]:
         if own and len(lacks) > len(has):
             out.append("no top player read wears even half of its lines on one item: " + ", ".join(sorted(kinds(own))))
     top = max(sold, key=lambda p: p["met"] * p["sells"], default=None)
-    if top and r["proof"] != "sales" and 0 < len(of[top["n"]]) < (4 if slot.startswith("jewel") else 6):
+    if top and r["proof"] != "sales" and 0 < len(of[top["n"]]) < full:
         out.append(f"it stops half way: what it sells has {len(of[top['n']])} lines and room for more, and no own sale says that buyers pay for that")
     if slot == "boots" and top and not any("Movement Speed" in x["text"] for x in of[top["n"]]):
         out.append("boots without movement speed: the owner wants it on every pair (2026-12-26)")
