@@ -41,6 +41,7 @@ LEARN = 14         # rounds of playing the plan and correcting the prices and od
 LEARN_OWN = 24     # the same for a piece somebody keeps: each round also finds a better worth for a finished one
 TRIES = 100        # plays of each start a round
 ENOUGH = 12        # saved listings of a base that are needed to price what comes out
+SHORT = 500        # places: a search of no more than this is a first look, with half the rounds
 GROW = 8           # rounds after which new places are looked at too, where the plan could lead
 EXPLORE = 400      # places looked at first when there is an aim: the digging then does the work. Counted, not timed, so that a search finds the same again
 CLOSE = 3          # starts followed to an aim for each number of lines they still miss
@@ -442,7 +443,7 @@ class Finder:
         self.note(f"{seen['opened']} places looked at, {seen['places']} seen")
         near = [k for _, k in sorted(zip((self.aim.lacks(s) for s in self.engine.look(starts)), self.keys), key=lambda x: x[0])] if self.aim else []   # each start gets a round of digging of its own first: together, none gets far enough to close its loop
         tried: dict[int, list[tuple[float, int, float]]] = defaultdict(list)   # start: (what its plays made, plan, what that plan promised)
-        rounds = LEARN_OWN if own else LEARN
+        rounds, grow = (LEARN_OWN if own else LEARN, GROW) if places > SHORT else (LEARN // 2, GROW // 3)
         for turn in range(rounds):
             self.sell = {}
             for k, v in prior.items():
@@ -478,7 +479,7 @@ class Finder:
                 self.aim.sells *= 1.5 if any(score > -math.inf for found in tried.values() for score, *_ in found) else 3
             if own:
                 self.note(f"round {turn + 1}: " + (f"{min(costs):.3g} until finished" if costs else "too few finish it"))
-            if turn < (rounds - 1 if self.aim else GROW):
+            if turn < (rounds - 1 if self.aim else grow):
                 learn(self.engine("dig", sell=self.sell, prize=self.prize(), starts=self.keys, only=near[turn] if turn < len(near) else None, costs=[s["cost"] for s in starts], dear=dear, most=DIG)["items"])
         # Of each start's plans, the one that made most in play. Its few plays flatter it, so it is judged on fresh dice later.
         self.plans = {i: max(found) for i, found in tried.items()}
