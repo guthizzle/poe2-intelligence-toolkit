@@ -46,6 +46,15 @@ class Names(unittest.TestCase):
             self.assertEqual([p.name for p in ib.rivals(Path(d), "Toad", Path(d) / "Toad.build")], ["Toad - Acts 1-2.build"])
 
 
+class AttributeTexts(unittest.TestCase):
+    def test_a_file_made_again_does_not_repeat_the_choice(self):
+        kept = {"s1": {"additional_text": "Allocate Strength. Your point for it comes at level 20"}}
+        same = ib.attribute_texts([(1, {"s1": {"additional_text": "Allocate Strength"}})], kept)
+        self.assertNotIn("change it", same["s1"])
+        other = ib.attribute_texts([(66, {"s1": {"additional_text": "Allocate Dexterity"}})], kept)
+        self.assertTrue(other["s1"].endswith("From level 66: change it to Dexterity"))
+
+
 class Gems(unittest.TestCase):
     def test_supports_change_with_the_stage_and_a_new_gem_shows_early(self):
         out = ib.merge_gems([], [(1, [gem("Spark", "A", "B")]), (30, [gem("Spark", "B", "C", text="Level 9"), gem("Comet")]), (60, [gem("Comet")])], 1)
