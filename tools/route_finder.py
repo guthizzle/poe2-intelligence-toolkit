@@ -35,6 +35,7 @@ STEP = 2.0         # lines of one kind whose effect differs by less than this co
 FINER = 1.4        # the same with an aim, which has fewer lines to tell apart
 NAMED = 4          # so many kinds of line a side are told apart; other good ones count by how good they are
 SEEN = 3           # saved listings of the slot with a line before its worth is believed: the model guesses high for a line it hardly met
+ALSO = "another good line"   # a line that adds to the price but isn't among the few named for its side
 RUNE = "Greater Iron Rune"   # what a finished weapon or armour gets in its free sockets
 SANCTIFY, SPREAD = "Omen of Sanctification", (0.78, 1.22)   # what it multiplies each line by [crafting/omens]
 LEARN = 4          # rounds after the last digging, of playing the plan and correcting the prices and odds of the places it really comes to
@@ -124,7 +125,7 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
     for side in ("prefix", "suffix"):
         top = sorted((k for k in best if k[0] == side and best[k] >= WORTH), key=lambda k: -best[k])[:NAMED]
         named |= {k: f"{side[0].upper()}{n}" for n, k in enumerate(top)}
-    classes, names = {}, {}
+    classes, names, also = {}, {}, defaultdict(dict)
     for m in sorted(pool, key=lambda m: m["level"]):
         times = effect.get((m["side"], m["text"]), 1)
         if times >= WORTH:
@@ -133,7 +134,11 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
             if level := re.search(r"^\+(\d+) to Level of", m["text"]):   # a level more is another item to its buyer
                 code += f".{level[1]}"
             classes[f"{m['id']}/{m['src']}"] = code
-            names.setdefault(code, m["text"].replace("\n", " / ") + ("" if "." in code else " or better") if code[0] != "v" or "." in code else "another good line")
+            if code[0] == "v" and "." not in code:   # lines of several kinds worth about as much, each named by its lowest tier
+                also[code].setdefault(m["family"], m["text"].replace("\n", " / "))
+            else:
+                names.setdefault(code, m["text"].replace("\n", " / ") + ("" if "." in code else " or better"))
+    names |= {code: f"{ALSO}: " + " | ".join(kinds_.values()) for code, kinds_ in also.items()}
     rolls = {market.shape(m["text"]) for m in pool}
     for n, text in enumerate(odd):   # one the base can get, that no price shows any worth for, and that is needed all the same
         for m in pool:
@@ -525,7 +530,7 @@ class Finder:
         s = self.starts[i]
         with metrics.step("play on fresh dice"):
             task = {"start": s, "plan": self.plans[i][1], "budget": 1e9 if self.costing else min(bank - s["cost"], 1e9)}
-            played = self.plays(tries, USES[1], 9, **task) if self.costing else self.engine("play", tries=tries, seed=9, most=LONG, **task)
+            played = self.plays(tries, USES[1], 9, **task) if self.costing else self.engine("play", tries=tries, seed=9, most=LONG, note=True, **task)
             out = played["out"]
             if s["cost"] and not self.costing:   # you buy one with the good lines, not this very item: whatever else is on it has to do as well
                 for n, other in enumerate(self.others(s), 1):
