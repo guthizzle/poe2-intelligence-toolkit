@@ -57,6 +57,11 @@ class CutOff(unittest.TestCase):
             build["passives"] += [{"id": s, "level_interval": [lo, 100]} for s, lo in (("c", 5), ("d", 4))]
             self.assertEqual(build_order_check.astray(build, "Witch"), [(5, ["C (4)", "D (5)"], ["c", "d"])])
 
+    def test_another_kind_of_file_is_named_as_such(self):
+        with mock.patch.object(sys, "argv", ["x", str(Path(build_order_check.__file__))]), self.assertRaises(SystemExit) as stop:
+            build_order_check.main()
+        self.assertIn("build_check.py", str(stop.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

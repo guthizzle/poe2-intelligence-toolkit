@@ -161,6 +161,19 @@ class Loadouts(unittest.TestCase):
         self.assertNotEqual(self.pob.swap(gems=[{**SPARK, "level": 1}])["dps"], base["dps"])
         self.assertEqual(self.pob.swap(), base)
 
+    def test_a_weapon_the_skill_cannot_use_leaves_its_weapon_set_as_it_was(self):
+        with Pob() as pob:
+            pob.load(Path(__file__).resolve().parents[2] / "examples" / "lightning-arrow-deadeye.xml")
+            own = pob.describe()["items"]
+            pob.apply(items=[{"slot": f"{s} Swap", "raw": own[s]} for s in ("Weapon 1", "Weapon 2")])
+            better = {"slot": "Weapon 1", "raw": own["Weapon 1"] + "\n100% increased Physical Damage"}
+            wand = {"slot": "Weapon 1", "raw": pob.item_text(unique="Adonia's Ego")["raw"]}
+            base = pob.apply(items=[better])["dps"]
+            pob.swap(items=[wand])
+            self.assertEqual(pob.swap()["dps"], base)
+            pob.apply(items=[wand])
+            self.assertEqual(pob.apply(items=[better])["dps"], base)
+
     def test_another_gem_keeps_level_and_quality(self):
         self.pob.loadout("Bossing", level=90)
         frost = {**SPARK, "name": "Ice Nova"}

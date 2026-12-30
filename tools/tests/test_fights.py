@@ -414,5 +414,14 @@ class Plans(unittest.TestCase):
         self.assertEqual(rows.plan_of(self.build, "End")["cycle"], "Old")
 
 
+class Searching(unittest.TestCase):
+    def test_a_try_that_takes_a_pressed_skill_away_is_worth_nothing(self):
+        score = fights.Score({"told": {}, "fighters": []})
+        m = {"dps": 5.0, "parts": [part()], "mana_unreserved": 1, "mana_regen": 1, "mana_leech": 0, "life": 1}
+        with mock.patch.object(fights, "simulate", side_effect=ValueError("the loadout has no skill 'Sigil of Power'")):
+            got = score.put_on(m)
+        self.assertEqual((got["dps"], got["peak_dps"], got["sim_high"]), (0.0, 5.0, 0.0))
+
+
 if __name__ == "__main__":
     unittest.main()

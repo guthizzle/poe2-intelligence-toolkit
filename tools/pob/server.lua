@@ -1001,8 +1001,19 @@ local function main_now()
 	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
 	return { at = build.mainSocketGroup, group = group, name = skill_in(group), slot = group and group.slot, active = group and group.mainActiveSkill }
 end
+-- PoB ticks a skill for the other weapon set when the weapons of its own can't use it, and leaves it there when they are changed back. So each
+-- group's own ticks are kept from when it was first seen, and set again before every rebuild.
+local ticks = setmetatable({}, { __mode = "k" })
+local function own_sets()
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
+		local own = ticks[group]
+		if own then group.set1, group.set2, group.set3 = own[1], own[2], own[3]
+		else ticks[group] = { group.set1, group.set2, group.set3 } end
+	end
+end
 -- Works the build out with this main skill. Returns false when no group has it any more.
 local function rebuild_with(main)
+	own_sets()
 	build.calcsTab:BuildOutput()
 	local best, at = 0, nil
 	for i, group in ipairs(build.skillsTab.socketGroupList) do

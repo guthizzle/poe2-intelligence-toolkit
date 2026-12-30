@@ -21,6 +21,23 @@ class Brief(unittest.TestCase):
         self.assertNotIn("Undescribed", page)
 
     @needs("keywords")
+    @unittest.skipUnless((skill_brief.mana_fix.POB / "src/Data/Skills").is_dir(), "PoB's files aren't here")
+    def test_supports_pob_leaves_out(self):
+        said = "\n".join(skill_brief.uncounted_supports("Comet"))
+        self.assertRegex(said, r"- Rakiata's Flow \(PoB counts it once the build's config has conditionEmpowered\)")
+        self.assertIn("- Infusion Inhibitor: ", said)
+        self.assertNotIn("Compressed Duration", said)   # its damage line is 0
+        self.assertNotIn("- Living Lightning I:", said)
+
+    @unittest.skipUnless((skill_brief.mana_fix.POB / "src/Data/Skills").is_dir(), "PoB's files aren't here")
+    def test_damage_by_level_and_slowing(self):
+        said = "\n".join(skill_brief.in_pob("Earthquake"))
+        self.assertIn("20: 125% (from character level 90)", said)
+        self.assertIn("40: 331%", said)
+        self.assertNotIn(", 1: ", said)
+        self.assertIn("Your movement speed while using it: -40%", skill_brief.in_pob("Cyclone"))
+        self.assertEqual(skill_brief.in_pob("No such skill"), [])
+
     def test_it_stays_a_page(self):
         for name in ("Cyclone", "Ice Shot", "Whirling Assault", "Comet", "Essence Drain"):
             self.assertLess(len(skill_brief.brief(name)), 9000, name)
