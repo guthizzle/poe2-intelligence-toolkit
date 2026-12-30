@@ -177,9 +177,10 @@ function ends(P, item, act, rng = Math.random, n = 1500) { if (why(P, item, act)
 // Three options, and one of them is always an Abyss line when any can come (crafting/desecration-and-forgemarks). SHARES is how often each of the other
 // two is one as well, counted on real reveals: the least that count allows, what it came to, the most. The index brings newer ones (tools/reveals.py). With a lord omen all three are that lord's (likely, crafting/omens).
 const SHARES = [0.05, 0.1, 0.2];
+const OFFERED = new WeakMap(); // what can come at a reveal of this very item: a plan reveals one item thousands of times
 function options(P, item, rng = Math.random, share = P.shares[1]) { const h = item.mods.find(m => m.hidden); if (!h) return [];
-  const bare = without(item, h), dark = abyss(P, bare, h.side, h.lord), out = [], seen = new Set();
-  const normal = free(P, bare, h.side, h.floor), left = l => l.filter(m => !seen.has(m.family)), sure = Math.floor(rng() * 3);
+  let pools = OFFERED.get(item); if (!pools || pools.P !== P) { const bare = without(item, h); OFFERED.set(item, pools = { P, dark: abyss(P, bare, h.side, h.lord), normal: free(P, bare, h.side, h.floor) }); }
+  const { dark, normal } = pools, out = [], seen = new Set(), left = l => l.filter(m => !seen.has(m.family)), sure = Math.floor(rng() * 3);
   while (out.length < 3) { let l = left(dark.length && (h.lord || out.length === sure || rng() < share) ? dark : normal); if (!l.length && !(h.lord && dark.length)) l = left([...normal, ...dark]); if (!l.length) break;
     const m = pickOne(l.map(x => [x.src === "abyss" ? 1 : x.w, x]), rng)[1]; seen.add(m.family); out.push(line(m, rng, "abyss")); }
   return out; }

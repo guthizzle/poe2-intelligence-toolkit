@@ -142,7 +142,7 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
     rows = [("start price", "market" if s["listed"] else "assumed", s["why"], "listing_seen", s["seen"]),
             ("sale price", "assumed", "you keep it. Too few saved listings to price a failure, so it counts as worth nothing", "listing_seen", day) if f.stated and f.aim.own else
             ("sale price", "assumed", f"{f.aim.sells:g} divines for a finished one, as whoever asked for this said; anything unfinished counts as worth nothing", "listing_seen", day) if f.stated else
-            ("sale price", "sales" if mine >= 5 else "market", f"{f.own} saved listings of {f.base}, {sum(b['base'] == f.base for b in f.sales_made)} own sales of it. {f.sales['sales']} own sales of this slot were compared with the price worked out for them, and prices here are set at {f.sales['share']:.0%} of it", "listing_seen, own_sale", day),
+            ("sale price", "sales" if mine >= 5 else "market", f"{f.own} saved listings of {f.base}, {sum(b['base'] == f.base for b in f.sales_made)} own sales of this base, whatever was on it. {f.sales['sales']} own sales of this slot were compared with the price worked out for them, and prices here are set at {f.sales['share']:.0%} of it", "listing_seen, own_sale", day),
             ("dearer than anything listed", "assumed", f"{1 - r['backed']:.0%} of the income comes from items better than any saved listing, priced at most at the second dearest ask they beat", "listing_seen", day),
             ("odds", "community" if share > 0.5 else "assumed", f"{share:.0%} of the lines this base rolls have a community weight" + ("" if share > 0.99 else "; the rest are borrowed from a similar type or taken as ordinary"), "craft_weight", None),
             ("materials", "market", "what they sold for on the exchange, with the gold fee where it is known at 2 divines a million", "price, craft_material", f.cost_at),
@@ -153,7 +153,8 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
         rows.append(("what finishing one is worth", "worked out", f"{f.aim.sells:.3g} divines, the cost of this plan itself: dearer steps than that are beaten by starting over. A failure is counted at " + ("nothing" if f.stated else "what it sells for, or never sold it costs what is said above") + f". For a real item: python tools/craft.py next <item> {f.aim.args()}", None, None))
         rows.append(("buying one instead", "market", f"{len(f.rivals)} saved listings already are what is wanted" + (f", from {f.rivals[0]:.3g} divines" if f.rivals else ""), "listing_seen", day))
     if f.aim and (got := f.sold_like_it()):
-        rows.append(("own sales of what is aimed at", "sales", like_it(got), "own_sale", day))
+        paid = f.own_middle() if not f.aim.sells else None
+        rows.append(("own sales of what is aimed at", "sales", like_it(got) + (f". A finished one counts as {paid:.3g}: " + ("that middle" if not f.alike[1:2] or paid < f.alike[1] else f"what the second cheapest of {len(f.alike)} saved listings like it asks, on any base of the slot") if paid else ""), "own_sale", day))
     if not (f.aim and f.aim.own) and (top := max((p for p in r["plan"] if p["role"] == "sell"), key=lambda p: p["met"] * p["sells"], default=None)):
         own = [x[0] for x in top["item"]["lines"] if x[4] != "x"]
         who, has, lacks = craft_buyers.wearer(f.slot, own)
@@ -426,7 +427,7 @@ def last_step(f: route_finder.Finder, start: dict, now: float) -> str:
 
 def like_it(got: list[tuple[str, float]]) -> str:
     """The owner's own sales of finished items like this, in words."""
-    where, div = ", ".join(f"{n} {b}" for b, n in Counter(b for b, _ in got).most_common(4)), [d for _, d in got]
+    where, div = ", ".join(f"{n} {b}" for b, n in Counter(b for b, _ in got).most_common()), [d for _, d in got]
     return f"{len(got)}, on any base of the slot ({where}): {min(div):.3g} to {max(div):.3g} divines, {statistics.median(div):.3g} in the middle"
 
 

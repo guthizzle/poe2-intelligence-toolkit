@@ -301,6 +301,7 @@ class Finder:
         shown = self.engine.look([{"rarity": market.rarity(own), "lines": own, **market.socketed(r)} for r, own in ((r, market.lines(r, self.pairs)) for r in mine)])
         self.near = sorted(((r["div"], self.aim.has(s)) for r, s in zip(mine, shown)), key=lambda x: x[0])
         asks = sorted(r["div"] for r, s in zip(mine, shown) if r["base"] == self.base and self.aim.met(s))
+        self.alike = sorted(r["div"] for r, s in zip(mine, shown) if self.aim.met(s))   # on any base of the slot
         if self.aim.own:
             self.note(f"{len(asks)} saved listings already are what you want" + (f", from {asks[0]:g} divines" if asks else ""))
         elif self.aim.sells and len(asks) > 1 and asks[1] < self.aim.sells:
@@ -382,7 +383,17 @@ class Finder:
         for i, own in enumerate(map(good_of, shown)):   # what has no more good lines than an item on sale brings no more than that item asks: a worthless line swapped is no gain
             if own and (asks := [ask for lines, ask in self.asks if not own - lines]):
                 found[i] = min(found[i], min(asks) * self.share)
+        if self.aim and not self.aim.sells and (paid := self.own_middle()):
+            found = [paid if self.aim.met(s) else min(v, paid) for s, v in zip(shown, found)]
         return [self.aim.sells if self.aim.met(s) else min(v, self.aim.sells) for s, v in zip(shown, found)] if self.aim and self.aim.sells else found
+
+    def own_middle(self) -> float | None:
+        """What a finished one counts for once the owner has sold five of what is aimed at: the middle of those sales, or the second cheapest saved listing that is what is aimed at, on any base
+        of the slot, where that asks less. What was paid says more than what a model makes of the asks."""
+        if not hasattr(self, "_middle"):
+            got = self.sold_like_it()
+            self._middle = min([statistics.median(p for _, p in got), *self.alike[1:2]]) if len(got) >= 5 else None
+        return self._middle
 
     def resold(self, start: dict, price: float) -> float:
         """What a start sells for as it is: nobody pays more for it than what one like it is for sale at. An item in hand costs nothing, and its own price stands."""
@@ -434,7 +445,7 @@ class Finder:
             self.sell = {}
             for k, v in prior.items():
                 r, few = real.get(k, []), min(len(v), PLAIN)
-                self.sell[k] = (statistics.median(v + r) if k in missed else (statistics.fmean(v) * few + sum(r)) / (few + len(r))) * (1 if self.stated else 1 - DOUBT / math.sqrt(few + len(r)))
+                self.sell[k] = (statistics.median(v + r) if k in missed else (statistics.fmean(v) * few + sum(r)) / (few + len(r))) * (1 if self.stated or k in done and self.own_middle() else 1 - DOUBT / math.sqrt(few + len(r)))
             for k, s in zip(self.keys, starts):
                 self.sell[k] = self.resold(s, self.sell[k])
             if own:
@@ -597,7 +608,10 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
     for dear in dears:
         for i in f.look_around(starts, places, dear, keep)[:keep]:
             r = f.judged(i, bank=bank)
-            done.append(r | {"plan": f.plan(i), "dear": dear})
+            plan = f.plan(i)
+            if plan and not f.costing:
+                r["promised"] = plan[0]["worth"] - starts[i]["cost"]   # with the reveals counted finely, as the test meets them
+            done.append(r | {"plan": plan, "dear": dear})
             if aim and aim.own:
                 f.note((f"{r['finish']:.2f} until finished, {r['finish_starts']:.1f} starts" if "finish" in r else "never finished") + f": {words(f.engine.look([starts[i]])[0], f.places)}")
                 continue

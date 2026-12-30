@@ -13,7 +13,9 @@ import argparse
 import gzip
 import json
 import math
+import random
 import re
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -76,25 +78,103 @@ def buy(r: dict, chaos: float) -> dict:
     return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in want], "rest": craft.rest_of(r), "none": craft.free_of(r), "any": anywhere(r), "link": link}
 
 
+def good(p: dict) -> list[str]:
+    return sorted(least(x).replace("\n", " / ") for x in p["lines"] if x["good"])
+
+
+def sold(r: dict) -> dict | None:
+    """The finished item most of the money comes from."""
+    return max((p for p in r["places"] if not p["use"] and p["role"] == "sell"), key=lambda p: p["met"] * p["sells"], default=None)
+
+
+def goal(r: dict) -> list[str]:
+    """The lines the craft adds to what was bought, or all that count where it only rolls better ones."""
+    end = sold(r)
+    if not end:
+        return []
+    had = [x["good"] for x in r["places"][0]["lines"] if x["good"]]
+    new = [x for x in end["lines"] if x["good"] and x["good"] not in had]
+    return [least(x).replace("\n", " / ") for x in new] or good(end)
+
+
+def each(p: dict) -> int:
+    """How many of its material a step uses: one for each line it marks."""
+    many = re.match(r"(\d+) ", p["marks"] or "")
+    return int(many[1]) if many else max(1, (p["marks"] or "").count("“"))
+
+
+def needs(r: dict, runs: int = 20000) -> dict:
+    """The page's sums, all from the places it shows, so that they add up: "middle", "loses", "spent", "bad" and "brings", and what to have ready: {"list": [[material, how many on average, how many are enough 9 times out of 10]], "rounds": the same for reveals}. The chances of the plan, played out."""
+    dice, at, seen = random.Random(1), {p["n"]: p for p in r["places"]}, []
+    paid, brought = [], []
+    for _ in range(runs):
+        used, p, cost, end = {}, r["places"][0], r["start_cost"], 0.0
+        while p and p["use"] and sum(used.values()) < 20_000:
+            for name in (p["use"], *p["omens"]):
+                used[name] = used.get(name, 0) + (each(p) if name == p["use"] else 1)
+            cost += p["cost"] or 0
+            to, end = [x for x in p["to"] if x[1] > 0], p["worth"]   # a result too rare to be saved counts as what the item was worth before
+            p = at.get(dice.choices([n for n, _ in to], [c for _, c in to])[0]) if to else None
+        seen.append(used)
+        paid.append(cost)
+        brought.append(p["sells"] if p and not p["use"] else max(end, 0))
+    net, paid_ = sorted(b - c for b, c in zip(brought, paid)), sorted(paid)
+    money = {"middle": net[runs // 2], "loses": sum(x < 0 for x in net) / runs, "spent": statistics.fmean(paid), "bad": paid_[9 * runs // 10], "brings": statistics.fmean(brought)}
+    names = list(dict.fromkeys(n for u in seen for n in u))
+    price = costs(r)
+    rows = [[n, round(statistics.fmean(l := sorted(u.get(n, 0) for u in seen)), 1), l[9 * runs // 10]] for n in names]
+    return {"money": money, "list": [[*x, price.get(x[0])] for x in rows if x[0] != "Reveal" and x[1] >= 0.05], "rounds": next((x[1:] for x in rows if x[0] == "Reveal"), None)}
+
+
+def blocks(r: dict) -> list[list[str]]:
+    """[a line as its shape, the line it keeps off the item]: for what the craft is after and what its alloys and essences add. An item can't have two lines of one group."""
+    pool = json.loads((paths.private("crafting", "sim") / f"{r['pool']}.json").read_text(encoding="utf-8"))
+    groups: dict[str, set] = {}
+    for m in pool["mods"]:
+        groups.setdefault(market.shape(m["text"]), set()).update(m["groups"])
+    after = [x["text"] for p in r["places"] for x in p["lines"] if x["made"] == "craft" and not x["good"]]
+    out = {}
+    for text in [*after, *(g.replace(" / ", "\n") for g in goal(r))]:
+        mine = groups.get(market.shape(text), set())
+        for shape, theirs in groups.items():
+            if shape != market.shape(text) and mine & theirs:
+                out[shape.replace("\n", " / ")] = text.replace("\n", " / ")
+    return [list(x) for x in out.items()]
+
+
+def costs(r: dict) -> dict[str, float]:
+    """What one of each material counted for in this run."""
+    index = json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["prices"]["div"]
+    now, out = {n: v + market.gold().get(n, 0) for n, v in index.items()}, {}
+    for p in r["places"]:
+        if p["use"] and p["cost"]:
+            parts = {p["use"]: now.get(p["use"], 0) * each(p), **{o: now.get(o, 0) for o in p["omens"]}}
+            for n in parts:
+                out.setdefault(n, now.get(n, 0) * p["cost"] / (sum(parts.values()) or 1))
+    return out
+
+
 FIXED = "Adds its own fixed line. A magic item becomes rare; a full one first loses a line, of the same side when that side is full"
 
 
 def buyer(r: dict) -> str:
     """Who would wear what it ends as, in one sentence for the top of the page."""
-    slot, sold = value_model.slot(r["pool"]), [p for p in r["places"] if not p["use"] and p["role"] == "sell"]
-    if not sold:
+    slot, end = value_model.slot(r["pool"]), sold(r)
+    if not end:
         return ""
-    own = [x["text"] for x in max(sold, key=lambda p: p["met"] * p["sells"])["lines"] if x["good"]]
+    own = [x["text"] for x in end["lines"] if x["good"]]
     want, read = craft_buyers.kinds(own), craft_buyers.worn(slot)
     like = [i for i in read if len(want & i["kinds"]) == len(want)] or [i for i in read if 3 * len(want & i["kinds"]) >= 2 * len(want)]
     if not like:
         said = "No top player whose gear was read wears one like it, so who buys it is a guess from what is listed."
     else:
         full = len(want & like[0]["kinds"]) == len(want)
-        said = f"{len(like)} of the {len(read)} top players whose gear was read wear" + ("s" if len(like) == 1 else "") + f" one with {'all' if full else 'most'} of these lines, such as " + " and ".join(f"{i['who']} ({i['ascendancy']}, {i['skill'] or 'main skill not shown'})" for i in like[:2]) + "."
+        said = f"{len(like)} of the {len(read)} top players whose gear was read wear" + ("s" if len(like) == 1 else "") + f" one with {'all' if full else 'most'} of the finished item’s lines, such as " + " and ".join(f"{i['who']} ({i['ascendancy']}, {i['skill'] or 'main skill not shown'})" for i in like[:2]) + "."
     mine = next((b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"), "")
     if got := re.match(r"(\d+), on any base.*?: ([\d.]+) to ([\d.]+) divines, ([\d.]+) in the middle", mine):
-        said += f" You sold {got[1]} like it for {got[2]} to {got[3]} div, {got[4]} in the middle."
+        found = re.search(r"\((.*?)\)", mine)
+        here = re.search(rf"(\d+) {re.escape(r['base'])}[,)]", mine)
+        said += f" You sold {got[1]} like it for {got[2]} to {got[3]} div, {got[4]} in the middle ({found[1] if found else ''})."
     return said
 
 
@@ -107,12 +187,25 @@ def tells() -> dict[str, str]:
     """What each material and omen does, in the words of the crafting tables."""
     con = craft_rules.tables()
     return {n: t for n, t in [*con.execute("select name, effect from craft_material"), *con.execute("select name, effect from craft_omen"),
-                              *((n, f"Goes into a rune socket; a rune already there is lost, and without a socket an Artificer's Orb comes first. From then on new lines can also be {o} ones") for n, o in con.execute("select rune, opens from craft_opener"))]}
+                              *((n, f"Goes into the item's rune socket. A rune already there is lost; an item without a socket needs an Artificer's Orb first. Only with it in can new lines be {o} ones too") for n, o in con.execute("select rune, opens from craft_opener"))]}
+
+
+def opened(r: dict) -> str:
+    """The line the craft is after that only comes with a rune in the socket."""
+    if not any(p["use"] in openers() for p in r["places"]):
+        return ""
+    picks = craft_links.picks(r["base"])
+    only = {market.shape(words.replace(" / ", "\n").replace("#", "1")) for side in ("prefix", "suffix") for words, source, _ in picks[side] if source == "rune"}
+    return next((g for g in goal(r) if market.shape(g.replace(" / ", "\n")) in only), "")
+
+
+def openers() -> set[str]:
+    return {n for n, in craft_rules.tables().execute("select rune from craft_opener")}
 
 
 def place(p: dict) -> dict:
     out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", x["good"]] for x in p["lines"]], "role": p["role"], "met": p["met"], "worth": p["worth"], "sells": p["sells"]}
-    return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"], "cost": p["cost"], "to": p["to"], "times": round(p.get("times", 1), 1)} if p["use"] else {})
+    return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"], "cost": p["cost"], "each": each(p), "to": p["to"], "times": round(p.get("times", 1), 1)} if p["use"] else {})
 
 
 def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
@@ -122,9 +215,10 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         often = craft.rounds(r["places"])
         for p in r["places"]:
             p["times"] = often.get(p["n"], 1)
-        crafts.append({k: r[v] for k, v in KEEP.items()} | {"buyer": buyer(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] != "who wears one like it"]})
+        need = needs(r)
+        crafts.append({k: r[v] for k, v in KEEP.items()} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"buyer": buyer(r), "goal": goal(r), "needs": need, "blocks": blocks(r), "here": not r["proof"] == "sales" or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] != "who wears one like it"]})
     says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}
-    return {"tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
+    return {"openers": sorted(openers()), "tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
 
 
 def packed(made: dict) -> bytes:
