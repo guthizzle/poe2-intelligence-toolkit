@@ -429,7 +429,7 @@ def against(pob, info: dict, plan: dict | None = None, preset: str = "giga-juice
     told, rows = facts(pob, info, plan), pob.parts(every=True)
     told |= {"ramp_share": ramp_share(pob, info["base"]["dps"], told["plan"]), "stages": stages(pob, info["base"], told, rows)}
     told = add_echoes(pob, info, told, rows)
-    life, recovery = 0.0, 1.0
+    life, recovery, m = 0.0, 1.0, info["base"]
     if monster and not seconds:
         met = named_boss(pob, info["base"], monster, level)
         life, preset = met["takes"], f"{met['name']}, level {met['level']}, {met['life']:,.0f} life"
@@ -439,7 +439,8 @@ def against(pob, info: dict, plan: dict | None = None, preset: str = "giga-juice
         if not t:
             raise ValueError("PoB gives this loadout no damage")
         life, recovery = t["ttk_exact_s"] * info["base"]["dps"], 1 - boss.get("life_recovery_less_pct", 0) / 100
-    r = simulate(rows, told, info["base"], life=life, seconds=seconds, n=n, seed=seed, recovery=recovery)
+        m = juice_boss.leeched(m, rows, boss, t["damage_skill"])
+    r = simulate(rows, told, m, life=life, seconds=seconds, n=n, seed=seed, recovery=recovery)
     return {"pob_dps": info["base"].get("peak_dps", info["base"]["dps"]), "against": f"{seconds:g} s" if seconds else preset, "boss_life": life, "pob_leaves_out": leaves_out(rows, told), **r}
 
 

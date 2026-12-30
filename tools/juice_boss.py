@@ -595,6 +595,21 @@ def ttk(boss: dict, a, pob: dict | None) -> dict:
 TOTALS = {"Necrotic Poison DPS", "Full Impale DPS", "Full Decay DPS", "Full DoT DPS", "Full Culling DPS"}
 
 
+LEECH_CAP = 40_000     # a hit leeches as if it did no more than this [keyword/life-leech]
+
+
+def leeched(m: dict, parts: list[dict], boss: dict, skill: str) -> dict:
+    """PoB's numbers with leech as this boss leaves it. Leech is a share of the damage dealt, and a juiced boss takes many times less of it, so PoB's hits
+    over the cap shrink to hits far under it. What a hit gives by itself (on_hit) stays. parts: Pob.parts()'s; skill: the one that hits."""
+    row = max((r for r in parts if r["name"] == skill and r["plain"] > 0), key=lambda r: r["plain"], default=None)
+    if not row or boss["damage_taken_mult"] >= 1:
+        return m
+    crit = min(1.0, row["crit"] / 100)
+    of = lambda k: (1 - crit) * min(LEECH_CAP, row["plain"] * k) + crit * min(LEECH_CAP, row["crit_hit"] * k)  # noqa: E731
+    left = of(boss["damage_taken_mult"]) / of(1.0)
+    return {**m, **{f"{res}_leech": (own := min(m[f"{res}_leech"], m.get(f"{res}_on_hit") or 0.0)) + (m[f"{res}_leech"] - own) * left for res in ("life", "mana")}}
+
+
 def live_ttk(pob: Pob, info: dict, boss: dict, easy_s: float = 10, slow_s: float = 20) -> dict | None:
     """ttk() for the loadout PoB is on, with PoB itself working out the damage against this boss's resistances, penetration
     and exposure included, so no element has to be named. info: what load or loadout gave. "damage_skill" is the skill that deals

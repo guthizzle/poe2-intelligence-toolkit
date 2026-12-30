@@ -86,6 +86,7 @@ import fight_average  # noqa: E402
 import tree_path as tp  # noqa: E402
 import tree_picture  # noqa: E402
 import build_xml  # noqa: E402
+import builds  # noqa: E402
 from formula import BadFormula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 import ledger  # noqa: E402
@@ -94,6 +95,7 @@ import obtainable  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
 import share_code  # noqa: E402
+import skill_test  # noqa: E402
 import weights_carry  # noqa: E402
 
 LEDGER = ledger.path("pob-deltas")
@@ -631,6 +633,9 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
     ticked, on = with_conditions(path, a.loadout, a.level, a.on, work.name)
     want = aims.of(a)
     with ts.Workers(ticked, a.loadout, a.level, skill=want.only_skill) as w:
+        if not a.life_goal and not want.own_goal and w.info["context"]["level"] >= skill_test.ENDGAME and (least := builds.least("effective life") or 0) > w.info["base"]["ehp"]:
+            a.life_goal = least
+            print(f"Aiming for {least:,.0f} effective life, the owner's minimum for a finished build; it starts at {w.info['base']['ehp']:,.0f} (--life-goal sets another)")
         info, sha = w.info, hashlib.sha1(path.read_bytes()).hexdigest()[:12]
         L = Logger(path, info, w.pobs[0], not a.no_log and not w.pobs[0].rule)
         est = Estimator(info["context"], exclude_sha=sha if a.holdout else None)
