@@ -124,8 +124,10 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
         if times >= WORTH:
             size = int(math.log(times) / math.log(STEP))
             code = named.get((m["side"], m["family"]), "v") + str(size)
+            if level := re.search(r"^\+(\d+) to Level of", m["text"]):   # a level more is another item to its buyer
+                code += f".{level[1]}"
             classes[f"{m['id']}/{m['src']}"] = code
-            names.setdefault(code, m["text"].replace("\n", " / ") + " or better" if code[0] != "v" else "another good line")
+            names.setdefault(code, m["text"].replace("\n", " / ") + ("" if "." in code else " or better") if code[0] != "v" or "." in code else "another good line")
     rolls = {market.shape(m["text"]) for m in pool}
     for n, text in enumerate(t for t in odd if market.shape(t) not in rolls):   # the item has it though its base can't roll it: nothing brings it back, so it is told apart, and the prices of items with and without it say whether it stays
         classes[odd_key(text)], names[f"K{n}"] = f"K{n}", text.replace("\n", " / ")

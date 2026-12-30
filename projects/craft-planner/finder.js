@@ -157,9 +157,9 @@ function play({ start, tries, plan: n_, seed = 1, budget = 1e9, most = 300, lear
   return { used, out }; }
 
 /* The plan as a tree of what is likely to happen: from each place what to do, and where it leads, down to `least` of all tries. */
-function plan({ start, plan: n_, least = 0.02, most = 60 }) { take(n_); const k0 = keyOf(build(start)), seen = new Map();
+function plan({ start, plan: n_, least = 0.02, most = 150 }) { take(n_); const k0 = keyOf(build(start)), seen = new Map();
   walk(k0, worth, choice, 300, (k, p) => seen.set(k, (seen.get(k) || 0) + p));
-  return [...seen].sort((a, b) => b[1] - a[1]).filter(([, p]) => p >= least).slice(0, most).map(([key, met]) => { const x = places.get(key), c = choice.get(key) ?? -1, m = c < 0 ? null : x.moves[c]; return { key, met, worth: worth.get(key), item: show(key, x.item), do: m && { use: m.act.use, omens: m.act.omens, mark: marked(x.item, m.act), cost: m.cost }, to: m ? leads(key, c).sort((a, b) => b[1] - a[1]).map(([k, p]) => [k, p]) : [] }; }); }
+  return [...seen].sort((a, b) => (b[0] === k0) - (a[0] === k0) || b[1] - a[1]).filter(([k, p]) => p >= least || k === k0 || p * (worth.get(k) || 0) >= 0.01 * (worth.get(k0) || 1)).slice(0, most).map(([key, met]) => { const x = places.get(key), c = choice.get(key) ?? -1, m = c < 0 ? null : x.moves[c]; return { key, met, worth: worth.get(key), item: show(key, x.item), do: m && { use: m.act.use, omens: m.act.omens, mark: marked(x.item, m.act), cost: m.cost }, to: m ? leads(key, c).sort((a, b) => b[1] - a[1]).map(([k, p]) => [k, p]) : [] }; }); }
 function leads(k, c, says = worth) { const m = places.get(k).moves[c]; if (!m.sets) return real(m); const to = new Map(), val = x => says.get(x) || 0, best = l => l.reduce((a, b) => val(b) > val(a) ? b : a), add = (x, p) => to.set(x, (to.get(x) || 0) + p), tops = m.sets.map(best), mean = tops.reduce((t, x, i) => t + val(x) * m.how[i], 0); let again = 0;
   tops.forEach((x, i) => { if (m.echo && val(x) < mean) again += m.how[i]; else add(x, m.how[i]); }); if (again) tops.forEach((x, i) => add(x, again * m.how[i])); return [...to]; }
 

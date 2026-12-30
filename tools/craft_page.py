@@ -20,12 +20,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import craft  # noqa: E402
+import craft_buyers  # noqa: E402
+import craft_rules  # noqa: E402
 import craft_market as market  # noqa: E402
 import listings  # noqa: E402
 import metrics  # noqa: E402
 import paths  # noqa: E402
 import prices  # noqa: E402
 import trade_link  # noqa: E402
+import value_model  # noqa: E402
 
 FILE = "app", "crafts.json.gz"
 MOST = 60          # crafts in the file
@@ -60,26 +63,54 @@ def buy(r: dict, chaos: float) -> dict:
         for side in ("prefix", "suffix"):
             n = sum(x["side"] == side for x in first["lines"])
             args += ["--mod", f"# {side.title()} Modifiers :: {n}:{n}"]
+    for word, name in (("fractured", "fractured_item"), ("desecrated", "desecrated"), ("crafted", "crafted")):
+        if word in craft.free_of(r):
+            args += ["--filter", f"{name}=no"]
     try:
         a = trade_link.parser().parse_args(args)
         a.league = trade_link.default_league()
         link = trade_link.link(trade_link.build(a)[0], a.league)
     except (trade_link.NotFound, OSError):
         link = None
-    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in want], "rest": craft.rest_of(r), "link": link}
+    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in want], "rest": craft.rest_of(r), "none": craft.free_of(r), "link": link}
+
+
+FIXED = "Adds its own fixed line. A magic item becomes rare; a full one first loses a line, of the same side when that side is full"
+
+
+def buyer(r: dict) -> str:
+    """Who would wear what it ends as, in one sentence for the top of the page."""
+    slot, sold = value_model.slot(r["pool"]), [p for p in r["places"] if not p["use"] and p["role"] == "sell"]
+    if not sold:
+        return ""
+    own = [x["text"] for x in max(sold, key=lambda p: p["met"] * p["sells"])["lines"] if x["good"]]
+    best, has = craft_buyers.closest(slot, own)
+    if not best or 2 * len(has) < len(craft_buyers.kinds(own)):
+        return "No top player whose gear was read wears one like it, so who buys it is a guess from what is listed."
+    return f"{best['ascendancy']} players using {best['skill'] or 'attacks'}, for one. {best['who']} (level {best['level']}) wears one with {len(has)} of its {len(craft_buyers.kinds(own))} lines that count."
+
+
+def tells() -> dict[str, str]:
+    """What each material and omen does, in the words of the crafting tables."""
+    con = craft_rules.tables()
+    return {n: t for n, t in [*con.execute("select name, effect from craft_material"), *con.execute("select name, effect from craft_omen")]}
 
 
 def place(p: dict) -> dict:
     out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", x["good"]] for x in p["lines"]], "role": p["role"], "met": p["met"], "worth": p["worth"], "sells": p["sells"]}
-    return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"], "cost": p["cost"], "to": p["to"]} if p["use"] else {})
+    return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"], "cost": p["cost"], "to": p["to"], "times": round(p.get("times", 1), 1)} if p["use"] else {})
 
 
 def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
     crafts = []
     for r in rows:
         r = craft.route(r["craft"]) | {k: r[k] for k in ("sure", "sure_day")}
-        crafts.append({k: r[v] for k, v in KEEP.items()} | {"buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"]]})
-    return {"made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
+        often = craft.rounds(r["places"])
+        for p in r["places"]:
+            p["times"] = often.get(p["n"], 1)
+        crafts.append({k: r[v] for k, v in KEEP.items()} | {"buyer": buyer(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"]]})
+    says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}
+    return {"tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
 
 
 def packed(made: dict) -> bytes:

@@ -91,10 +91,10 @@ def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: date
     aim = str(f.aim) if f.aim else ""
     craft = craft_id(f.base, s, aim)
     run = f"{craft}@{now:%Y%m%dT%H%M%S}"
-    mine = sum(1 for x in f.known if str(x["id"]) in f.sold and x["base"] == f.base)
+    mine = max(sum(1 for x in f.known if str(x["id"]) in f.sold and x["base"] == f.base), len(f.sold_like_it()) if f.aim else 0)
     offered = s["listed"] / 7 if s["listed"] else math.inf   # a week of saved listings
     number = {p["key"]: n for n, p in enumerate(r["plan"], 1)}
-    out = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": named(f.base, s, aim), "aim": aim, "base": f.base, "pool": f.pool, "item_level": market.least_level(s.get("ilvl") or f.level), "account": account, "bank": bank,
+    out = {"id": run, "craft": craft, "at": f"{now:%Y-%m-%dT%H:%M:%SZ}", "name": named(f.base, s | {"lines": [{"text": x[0], "locked": x[3]} for x in r["plan"][0]["item"]["lines"] if x[4] != "x"]} if r["plan"] else s, aim), "aim": aim, "base": f.base, "pool": f.pool, "item_level": max((m["level"] for m in f.lines if m["src"] == "roll" and m["level"] <= (s.get("ilvl") or f.level)), default=1), "account": account, "bank": bank,
            "start": bought(s), "start_rarity": s["rarity"], "start_cost": s["cost"],
            "start_most": s["cost"] + r["profit"], "start_listed": s["listed"], "start_seen": s["seen"], "tries": sum(r["ends"].values()), "profit": r["profit"], "error": r["error"], "typical": r["typical"], "loses": r["loses"],
            "promised": r["promised"], "spent": r["spent"], "spent_bad": r["spent_bad"], "spent_worst": r["spent_worst"], "lost_bad": r["lost_bad"], "brings": r["brings"], "uses": r["uses"],
@@ -127,6 +127,12 @@ def rest_of(r: dict) -> str:
     first = [x for x in r["places"][0]["lines"] if not x["good"]] if r["places"] else []
     n = Counter(x["side"] for x in first)
     return " and ".join(f"{k} other {s}{'es' if k > 1 else ''}" for s, k in sorted(n.items()))
+
+
+def free_of(r: dict) -> list[str]:
+    """What the start may not hold, as it stops steps: a kind of line the one worked out with doesn't have."""
+    has = {k for p in r["places"][:1] for x in p["lines"] for k in (("locked" if x["locked"] else ""), x["made"])}
+    return [] if r["start_rarity"] != "rare" else [w for k, w in (("locked", "fractured"), ("abyss", "desecrated"), ("craft", "crafted")) if k not in has]
 
 
 def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
@@ -216,7 +222,50 @@ def route(craft: str) -> dict:
     part = lambda table: asked(f"select * from {table} where run = ? order by rowid", (r["id"],))  # noqa: E731
     omens, leads, lines = part("craft_place_omen"), part("craft_lead"), part("craft_place_line")
     places = [p | {"omens": [o["omen"] for o in omens if o["n"] == p["n"]], "to": [(x["to_n"], x["chance"]) for x in leads if x["n"] == p["n"]], "lines": [x for x in lines if x["n"] == p["n"]]} for p in part("craft_place")]
-    return r | {"places": places, "basis": part("craft_basis")}
+    led = {to for p in places for to, _ in p["to"]}
+    if places and places[0]["n"] in led:
+        places.sort(key=lambda p: p["n"] in led or p["met"] < 0.999)   # runs saved before 2026-12-30 have a step that is used again and again before the start
+    return r | {"places": brought_down(r, places), "basis": part("craft_basis")}
+
+
+def brought_down(r: dict, places: list[dict]) -> list[dict]:
+    """The places' prices at what the test made of the plan. The plan picks what looks dearest, so its prices run high; the profit shown is the test's, and both have to add up."""
+    if r.get("finish") or not r["promised"] or r["promised"] <= r["profit"] or r["spent"] + r["profit"] <= 0:
+        return places
+    share, met, cost = (r["spent"] + r["profit"]) / (r["spent"] + r["promised"]), visits(places), {p["n"]: p["cost"] or 0.0 for p in places}
+    ahead = {n: sum(times * cost[m] for m, times in on.items()) for n, on in met.items()}
+    whole = (r["spent"] - r["start_cost"]) / ahead[places[0]["n"]] if ahead[places[0]["n"]] else 1.0   # results that aren't saved cost too
+    return [p | {"sells": p["sells"] * share, "worth": max(p["worth"] - (1 - share) * (p["worth"] + whole * ahead[p["n"]]), p["sells"] * share)} for p in places]
+
+
+def visits(places: list[dict]) -> dict[int, dict[int, float]]:
+    """How often each place is passed from each place on, itself included: {from: {place: times}}. Exact, so a loop counts for what it is."""
+    names = [p["n"] for p in places]
+    at, n = {name: k for k, name in enumerate(names)}, len(names)
+    rows = [[float(k == j) for j in range(n)] + [float(k == j) for j in range(n)] for k in range(n)]
+    for k, p in enumerate(places):
+        for to, chance in p["to"] if p["use"] else ():
+            if to in at:
+                rows[k][at[to]] -= chance
+    for k in range(n):
+        top = max(range(k, n), key=lambda i: abs(rows[i][k]))
+        if abs(rows[top][k]) < 1e-9:   # nothing leaves this loop: count one pass
+            rows[k][k] = 1.0
+        else:
+            rows[k], rows[top] = rows[top], rows[k]
+        by = rows[k][k]
+        rows[k] = [x / by for x in rows[k]]
+        for i in range(n):
+            if i != k and rows[i][k]:
+                by = rows[i][k]
+                rows[i] = [a - by * b for a, b in zip(rows[i], rows[k])]
+    return {names[k]: {names[j]: x for j, x in enumerate(rows[k][n:]) if x > 1e-9} for k in range(n)}
+
+
+def rounds(places: list[dict]) -> dict[int, float]:
+    """How often a step is done once an item stands at it, until it is done with it: places with the same step and the same lines that count are one."""
+    kind = {p["n"]: (p["use"], tuple(p["omens"]), sum(x["locked"] for x in p["lines"]), tuple(sorted(x["good"] for x in p["lines"] if x["good"]))) for p in places if p["use"]}
+    return {n: sum(times for m, times in on.items() if kind.get(m) == kind[n]) for n, on in visits(places).items() if n in kind}
 
 
 # --- printing -----------------------------------------------------------------------
@@ -250,7 +299,7 @@ def unsold(r: dict) -> str:
 
 
 def steps(r: dict, least: float = 0.02) -> list[str]:
-    shown, out = [p for p in r["places"] if p["met"] >= least or p["n"] == 1], []
+    shown, out = [p for p in r["places"] if p["met"] >= least or p is r["places"][0]], []
     there = {p["n"] for p in shown}
     for p in shown:
         out.append(f"{p['n']:>3}. {p['looks']}   (met {p['met']:.2f} times a try, worth {money(p['worth'])})")
@@ -334,7 +383,7 @@ def records_time(text: str) -> datetime:
 
 def bought_words(r: dict) -> list[str]:
     """What to buy: the lines that count, and how many others of each side it holds."""
-    return [f"Buy: {r['start_rarity']} {r['base']}, item level {r['item_level']}+" + (f", with {'; '.join(x['text'].replace(chr(10), ' / ') + (' (locked)' if x['locked'] else '') for x in r['places'][0]['lines'] if x['good']) or 'nothing that counts'}" if r["start"] else "") + (f"; and {rest}, whatever they are" if (rest := rest_of(r)) else "") + f". {r['start_listed']} like it were listed, last seen {r['start_seen'] or 'never'}."]
+    return [f"Buy: {r['start_rarity']} {r['base']}, item level {r['item_level']}+" + (f", with {'; '.join(x['text'].replace(chr(10), ' / ') + (' (locked)' if x['locked'] else '') for x in r['places'][0]['lines'] if x['good']) or 'nothing that counts'}" if r["start"] else "") + (f"; and {rest}, whatever they are" if (rest := rest_of(r)) else "") + (f", none of its lines {' or '.join(no)}" if (no := free_of(r)) else "") + f". {r['start_listed']} like it were listed, last seen {r['start_seen'] or 'never'}."]
 
 
 def cmd_show(a) -> int:

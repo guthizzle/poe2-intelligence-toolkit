@@ -81,10 +81,17 @@ def one_buyer(slot: str, lines: list[list]) -> list[list[list]]:
     return [[lines[k] for k in own] for own in out]
 
 
+def closest(slot: str, texts: list[str]) -> tuple[dict | None, set[str]]:
+    """The top player's item with most of these lines, and which it has."""
+    want = kinds(texts)
+    best = max(worn(slot), key=lambda i: len(want & i["kinds"]), default=None)
+    return best, want & best["kinds"] if best else set()
+
+
 def wearer(slot: str, texts: list[str]) -> tuple[str, set[str], set[str]]:
     """The top player whose item has most of these lines: (who and what they play, the lines it has, the ones it lacks). ("", ...) when none is read."""
     want = kinds(texts)
-    best = max(worn(slot), key=lambda i: len(want & i["kinds"]), default=None)
+    best, _ = closest(slot, texts)
     if not best:
         return "", set(), want
     return f"{best['who']} ({best['skill'] or 'no main skill shown'}, {best['ascendancy']}, level {best['level']}), {best['name'] or best['base']}", want & best["kinds"], want - best["kinds"]

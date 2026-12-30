@@ -339,6 +339,14 @@ class Buyers(unittest.TestCase):
         self.assertEqual(json.loads(done.stdout), [0, "waiting", "failed", "failed", "failed", "passed", 1])
 
 
+class BroughtDown(unittest.TestCase):
+    def test_prices_add_up_to_the_profit_shown(self):
+        places = [{"n": 1, "use": "Orb", "cost": 2.0, "sells": 5.0, "worth": 28.0, "to": [(2, 1.0)]}, {"n": 2, "use": None, "cost": 0.0, "sells": 30.0, "worth": 30.0, "to": []}]
+        first, last = craft.brought_down({"finish": None, "start_cost": 10.0, "promised": 18.0, "profit": 3.0, "spent": 12.0}, places)
+        self.assertEqual((last["sells"], first["worth"] - 10), (15.0, 3.0))   # start 10, orb 2: sold at 15 it makes the 3 the page says
+        self.assertEqual(craft.brought_down({"finish": None, "promised": 3.0, "profit": 4.0, "spent": 12.0}, places), places)
+
+
 class Links(unittest.TestCase):
     LINES = {"kind": "armour.gloves", "prefix": [[f"Adds # to # {e} damage to Attacks", "", [[n, f"Adds ({10 - n}-{11 - n}) to ({20 - n}-{21 - n}) {e} damage to Attacks", [[[e], 15 - n, 16 - n]]] for n in (1, 2, 3)]] for e in ("Fire", "Cold", "Physical")],
              "suffix": [["+# to Level of all Melee Skills", "", [[1, "+2 to Level of all Melee Skills", [[["m"], 2, 2]]]]]]}
