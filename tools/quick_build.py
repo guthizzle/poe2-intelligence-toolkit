@@ -559,7 +559,7 @@ class Work:
         jewels = self.plan["loadouts"][0]["jewels"]
         if "" in self.aims.trees():
             return self.optimise(minutes=minutes)
-        stay = {i for i in mine if self.aims.names_passive(i, f"{nodes[i].get('name', '')} {' '.join(tree_path.stats(nodes[i]))}")}
+        stay = {i for i in mine if self.aims.names_passive(i, f"{tree_path.view(nodes[i]).get('name', '')} {' '.join(tree_path.stats(nodes[i]))}")}
         stay |= {passive["id"] for _, passive in build_check.hands(pob.view()) if passive}   # PoB lets go of it, the game doesn't
         gone = self.give_back(idle - stay - {int(i) for i in jewels})
         before = self.plan, self.now
@@ -822,7 +822,8 @@ def wanted(a: argparse.Namespace, plan: dict, folder: Path) -> tuple[aims.Aims, 
         pob.loadout(x["name"])
         items = pob.describe()["items"]
     f.unlink()
-    want.refuse_missing(items=items, passives={i: "\n".join([str(nodes[i].get("name")), *tree_path.stats(nodes[i])]) for i in x["passives"] if isinstance(i, int)},
+    seen = {i: tree_path.view(nodes[i], plan["class"], plan["ascendancy"]) for i in x["passives"] if isinstance(i, int)}   # a class can see one by another name
+    want.refuse_missing(items=items, passives={i: "\n".join([str(n.get("name")), *tree_path.stats(n)]) for i, n in seen.items()},
                         supports=[(skill_of(g), name_of(n)) for g in x["skills"] for n in g["gems"][1:]])
     return want, want.slots(items)
 

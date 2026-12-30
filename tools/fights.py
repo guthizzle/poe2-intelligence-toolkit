@@ -551,6 +551,7 @@ class Score:
     def work_out(pob, build: Path, loadout: str | None) -> dict:
         """What is worked out once at the start: which skills play and what of the loadout stays the same."""
         info = pob.load(build)
+        loadout = loadout or info.get("loadout") or next(iter(pob.loadouts()), None)     # its plan is saved under its name
         info = pob.loadout(loadout) if loadout else info
         told, rows = facts(pob, info, fight_rows.plan_of(build, loadout)), pob.parts()
         told |= {"ramp_share": ramp_share(pob, info["base"]["dps"], told["plan"]), "stages": stages(pob, info["base"], told, rows)}
