@@ -22,11 +22,9 @@
 
 ## Rules
 
-- Saved listings first (owner: market lookups must use far fewer requests). A new search only when it was
-  asked for and changes a decision, and only through the service: at most 200 requests in 6 hours for everyone.
-- **Never** open a trade search page or call the trade site any other way, or test a link.
-  If visits are off or stopped, no search runs: say so.
-- Use the newest price, with its date. An average is context only. Pass on "old" warnings.
+- Saved listings first. A new search only when it was asked for and changes a decision, and only through the service, which holds the
+  limits (`status`). Visits off or stopped: no search runs, say so. Never test a link.
+- Use the newest price, with its date. Pass on "old" warnings.
 - Quote a valuation with its confidence and sample size. A listing that disappeared is never "sold".
 - Never quote an any-roll price where the roll matters: say the price is unknown and give the value per roll.
 - Links: always from `trade_link.py`, with the mods the build needs and their minimum rolls. For a unique, ask for good
@@ -39,17 +37,15 @@
 - **A cheap item can be worth buying for one line** (owner, 2026-12-25): crafters buy a ring, amulet or belt with a near-perfect roll of the
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
   is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search; what such lines ask: `market_report.py tiers`.
-- **A "Missing" row means your own decision.** The estimate then rests on the same lines on other items and on equal damage. Decide, and say why.
+- **A "Missing" row means your own decision.** Decide, and say why.
 - **MIRROR TIER** (bows like one known mirrored, by mods and rolls): over a mirror. "NO PRICE, ONLY A MINIMUM": rings and boots asked 5 times it.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
   calculation or a library id. `sold.py show` puts the change beside the sale.
-- "TOO ROUGH TO LIST BY": get the one search it prints (about 7 requests) through the trade service first. A sweep of the market
-  leaves 30 of the requests for this.
+- "TOO ROUGH TO LIST BY": get the one search it prints (about 7 requests) through the trade service first.
 - After a search: `listings.py add`; an item read off the page: `listings.py seen`.
 - It is what similar ones ask. "To sell quickly" rests on the owner's sales and what stood unsold for a day (`price_error.py`):
   list there to sell within hours. It leans low.
-- After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Otherwise add its copied
-  text with the price and time. Never add one because its listing vanished.
+- After every read of the owner's sales page: `python tools/sold.py add <the visit's .json>`. Never add one because its listing vanished.
 - Value it by what it does for a buyer, not by whether it fits a pattern crafted here: a weapon by its damage (one hit, and per
   second), gear by the lines people search for. Leave out runes: any buyer adds them.
 - Compare damage and defences at 20% quality, as the trade site's filters and `listings.py find` count them, not as

@@ -12,5 +12,6 @@
 | [new-patch.md](new-patch.md) | A patch, hotfix or new league landed: everything to refresh, in order. |
 | [review.md](review.md) | Promoting to curated, or changing a dataset or decision. |
 | [agent-brief.md](agent-brief.md) | Starting or briefing any agent: the rule it must follow to learn the game from the library. |
+| [notes.md](notes.md) | Saving, changing or clearing out agents' memory notes. |
 | [testing.md](testing.md) | Asking for, running or reading an in-game test: hard data, controls, protocol, no memory reading. |
 | [templates/](templates/INDEX.md) | Starting any new file. |

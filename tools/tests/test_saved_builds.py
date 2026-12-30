@@ -104,6 +104,13 @@ class Saved(unittest.TestCase):
         self.assertNotIn("palm", run("list"))
         self.assertIn("rejected  palm", run("list", "--status", "all"))
 
+    def test_working_notes_beside_the_file_are_named(self):
+        builds.save_entry(ENTRY)
+        self.assertNotIn("Working notes", run("show", "palm"))
+        notes = self.file.with_name("working-notes.md")
+        notes.write_text("Tried the bell twice.", encoding="utf-8")
+        self.assertIn(f"Working notes, older than the numbers above: {notes}", run("show", "palm"))
+
     def test_what_happened_in_game_and_the_minimums(self):
         builds.save_entry(ENTRY)
         run("tested", "palm", "the wave hits twice", "works", "--source", "recording")
