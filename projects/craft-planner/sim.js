@@ -20,7 +20,8 @@ const ROOMY = "Serle's Triumph"; // the rune that gives a rare one more suffix
 // Some bases allow more or fewer lines of a side ("+1 Prefix Modifier allowed"), counted from what the rarity allows (keyword/changes-to-allowed-modifier-count).
 const ALLOWS = new Map(), allows = (item, side) => { const l = item.implicits; if (!l?.length || item.rarity === "normal") return 0; let a = ALLOWS.get(l); if (!a) { a = { prefix: 0, suffix: 0 }; for (const [, n, s] of l.join("\n").matchAll(/([+-]\d+) (Prefix|Suffix) Modifiers? allowed/g)) a[s.toLowerCase()] += +n; ALLOWS.set(l, a); } return a[side]; };
 const GRANTS = { prefix: /^\+1 Prefix Modifier allowed$/, suffix: /^\+1 Suffix Modifier allowed$/ }, granted = (item, side) => item.kind === "Jewel" && item.rarity !== "normal" ? item.mods.filter(m => GRANTS[side].test(m.text)).length : 0; // Potent Liquid Contempt
-const open = (item, side) => on(item, side).length < room(item) + allows(item, side) + granted(item, side) + (side === "suffix" && item.rarity === "rare" && (item.runes || []).some(r => r.name === ROOMY) ? 1 : 0);
+const left = (item, side) => room(item) + allows(item, side) + granted(item, side) + (side === "suffix" && item.rarity === "rare" && (item.runes || []).some(r => r.name === ROOMY) ? 1 : 0) - on(item, side).length; // places still open on a side
+const open = (item, side) => left(item, side) > 0;
 
 // --- what each material is ---
 const family = f => MATERIALS.filter(([, m]) => m.family === f), ofFamily = (f, get) => Object.fromEntries(family(f).map(([n, m]) => [n, get(m)]));
@@ -352,6 +353,6 @@ function find(g, item, was, at) { const s = at && stepOf(g, at);
   if (s && was && !same(was, item)) { const texts_ = was.mods.map(m => m.text), came = item.mods.filter(m => !texts_.includes(m.text)), b = branch(g, s, item, came), to = after(g, s, b.go), next = stepOf(g, to); if (b.at >= 0 && (!next || !next.when || came.length <= (s.count || 1) || holds(item, next.when, came))) return { to, say: b.say, came }; }
   const l = g.steps.filter(x => x.when && holds(item, x.when)); const bone = item.mods.some(m => m.hidden) && l.find(x => x.use === "Reveal"); return l.length ? { to: (bone || l.at(item.rarity === "rare" ? -1 : 0)).id, came: [] } : null; }
 
-return { ROOMY, sockets, lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, offers, threes, choose, best, look, damage, defence, fits, holds, lowest, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
+return { ROOMY, sockets, lacking, pending, keepMarks, norm, plain, values, ranges, rolled, prepare, line, tune, worded, free, clash, replaceable, kindOf, omensFor, why, use, ends, odds, chances, label, options, offers, threes, choose, best, look, damage, defence, fits, holds, lowest, left, open, on, room, rollable, abyss, taken, stepOf, turned, spentOut, points, after, marks, actOf, had, isRune, branch, names, play, blank, start, read, find, same, sockets, sideOf, LORDS, FORGE, BLOOD, FLOORS, RARE, WEAPON, ARMOUR, JEWELLERY, MARTIAL, SHARES, forgeFits, PARTS };
 })();
 if (typeof module !== "undefined") module.exports = Sim;

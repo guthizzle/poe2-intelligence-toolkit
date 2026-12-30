@@ -110,7 +110,7 @@ def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: date
     out = {k: round(v, 4) if isinstance(v, float) and math.isfinite(v) else v for k, v in out.items()}
     for n, p in enumerate(r["plan"], 1):
         do = p["do"] or {}
-        out["places"].append({"n": n, "looks": p["looks"], "role": p["role"], "use": do.get("use"), "marks": marked(do.get("mark"), p["item"]["lines"]), "cost": do.get("cost"), "met": round(p["met"], 4), "worth": round(p["worth"], 3), "sells": round(p["sells"], 3)})
+        out["places"].append({"n": n, "looks": p["looks"], "role": p["role"], "use": do.get("use"), "marks": marked(do.get("mark"), p["item"]["lines"]), "cost": do.get("cost"), "met": round(p["met"], 4), "worth": round(p["worth"], 3), "sells": round(p["sells"], 3), **market.strength(p["item"] if n > 1 else p["item"].get("bare", p["item"]))})
         out["omens"] += [{"n": n, "omen": o} for o in do.get("omens", ())]
         out["lines"] += [{"n": n, "at_line": k, "text": x[0], "side": x[1], "made": x[2], "locked": int(x[3]), "good": f.found["names"].get(x[4], "")} for k, x in enumerate(p["item"]["lines"], 1)]
         rare = sum(q for k, q in p["to"] if k not in number)

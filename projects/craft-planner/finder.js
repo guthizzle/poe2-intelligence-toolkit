@@ -33,7 +33,7 @@ function actions(item) { const out = [], r = item.rarity, hidden = item.mods.som
   for (const n of runes) if (!used(item).includes(n) && !(P.opens[n] && item.opens?.length)) push(n);
   if (r === "magic") { graded("Orb of Augmentation").forEach(u => push(u)); graded("Regal Orb").forEach(u => [[], ...sided("Coronation").map(o => [o])].forEach(o => push(u, o))); push("Orb of Annulment"); sided("Annulment").forEach(o => push("Orb of Annulment", [o])); }
   if (r === "rare") { const both = SIDES.every(s => S.open(item, s));
-    graded("Exalted Orb").forEach(u => { push(u); if (both) sided("Exaltation").forEach(o => push(u, [o])); push(u, ["Omen of Greater Exaltation"]); });
+    graded("Exalted Orb").forEach(u => { push(u); if (both) sided("Exaltation").forEach(o => push(u, [o])); if (SIDES.reduce((n, s) => n + Math.max(S.left(item, s), 0), 0) > 1) push(u, ["Omen of Greater Exaltation"]); }); // with one place open it adds one line all the same
     graded("Chaos Orb").forEach(u => { push(u); [...sided("Erasure"), "Omen of Whittling"].forEach(o => push(u, [o])); });
     push("Orb of Annulment"); [...sided("Annulment"), "Omen of Light"].forEach(o => push("Orb of Annulment", [o])); push("Fracturing Orb");
     const bones = Object.keys(S.PARTS).filter(p => S.PARTS[p](item.kind)).flatMap(p => [`Preserved ${p}`, `Ancient ${p}`]).filter(b => cost[b] != null);
@@ -44,8 +44,8 @@ function actions(item) { const out = [], r = item.rarity, hidden = item.mods.som
   return out; }
 
 const clean = item => ({ ...item, mods: item.mods.map(m => ({ ...m })) });
-const show = (key, item) => { const own = (item.runes || []).filter(r => changes(r.name)), full = finished(item);
-  return { key, rarity: item.rarity, ready: !item.mods.some(m => m.hidden || S.pending(m)), lines: item.mods.filter(m => !m.hidden && !S.pending(m)).map(m => [m.text, m.side, m.made, !!m.locked, classOf(m)]), dps: [S.damage(full, 0), S.damage(full, 1)], def: S.defence(full), ...(goals.length ? { totals: totals(full) } : {}), runes: own.map(r => r.name), sockets: holes(item), odd: item.mods.filter(m => m.guess).length }; };
+const show = (key, item) => { const own = (item.runes || []).filter(r => changes(r.name)), full = finished(item), bare = { ...item, runes: own };
+  return { key, rarity: item.rarity, ready: !item.mods.some(m => m.hidden || S.pending(m)), lines: item.mods.filter(m => !m.hidden && !S.pending(m)).map(m => [m.text, m.side, m.made, !!m.locked, classOf(m)]), dps: [S.damage(full, 0), S.damage(full, 1)], def: S.defence(full), bare: { dps: [S.damage(bare, 0), S.damage(bare, 1)], def: S.defence(bare) }, ...(goals.length ? { totals: totals(full) } : {}), runes: own.map(r => r.name), sockets: holes(item), odd: item.mods.filter(m => m.guess).length }; };
 
 // Time by the processor, so that other jobs on the machine don't cut a search short.
 const clock = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };

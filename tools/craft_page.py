@@ -30,6 +30,7 @@ import listings  # noqa: E402
 import metrics  # noqa: E402
 import paths  # noqa: E402
 import prices  # noqa: E402
+import route_finder  # noqa: E402
 import trade_link  # noqa: E402
 import value_model  # noqa: E402
 
@@ -60,6 +61,20 @@ def least(line: dict) -> str:
     return re.sub(r"\d+(?:\.\d+)?", lambda m: str(math.floor(float(m[0]) * 0.9)), line["text"])
 
 
+STRONG = {"dps": "damage per second", "es": "Energy Shield", "ar": "Armour", "ev": "Evasion"}
+ENOUGH = 0.97      # of the example's damage or defence: what an item has to have to be bought or sold at the price shown
+
+
+def strong(p: dict) -> dict[str, int]:
+    """The least damage or defences the item has at a place, in round numbers."""
+    return {k: math.floor(p[k] * ENOUGH / 5) * 5 for k in STRONG if p.get(k) and p[k] >= 20}
+
+
+def rune(r: dict) -> str:
+    """What goes into a finished item's free sockets before it is listed: its price counts on it."""
+    return route_finder.RUNE if any(p.get(k) for p in r["places"] for k in STRONG) else ""
+
+
 def buy(r: dict, chaos: float) -> dict:
     """What to look for, the most to pay, and the search with both filled in. link is None where the trade site has no such line."""
     first, most = r["places"][0], asked(r["start_cost"] + SAFE * max(r["sure"], 0), chaos)
@@ -68,6 +83,9 @@ def buy(r: dict, chaos: float) -> dict:
     for x in want:
         for text in re.split(r" / |\n", least(x)):
             args += ["--mod", ("fractured: " if x["locked"] else "") + text]
+    least_ = strong(first) if r["start_rarity"] == "rare" else {}
+    for k, v in least_.items():
+        args += ["--filter", f"{k}={v}:"]
     if r["start_rarity"] == "rare":   # how many lines of each side it holds decides what every step can hit
         for side in ("prefix", "suffix"):
             n = sum(x["side"] == side for x in first["lines"])
@@ -81,7 +99,7 @@ def buy(r: dict, chaos: float) -> dict:
         link = trade_link.link(trade_link.build(a)[0], a.league)
     except (trade_link.NotFound, OSError):
         link = None
-    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in want], "rest": craft.rest_of(r), "none": craft.free_of(r), "any": anywhere(r), "link": link}
+    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in want], "rest": craft.rest_of(r), "none": craft.free_of(r), "any": anywhere(r), "link": link, "strong": [[v, STRONG[k]] for k, v in least_.items()]}
 
 
 def one_floor(r: dict) -> None:
@@ -194,8 +212,10 @@ def buyer(r: dict) -> str:
     if not like:
         said = "No top player whose gear was read wears one like it, so who buys it is a guess from what is listed."
     else:
-        full = len(want & like[0]["kinds"]) == len(want)
-        said = f"{len(like)} of the {len(read)} top players whose gear was read wear" + ("s" if len(like) == 1 else "") + f" one with {'all' if full else 'most'} of the finished item’s lines, such as " + " and ".join(f"{i['who']} ({i['ascendancy']}, {i['skill'] or 'main skill not shown'})" for i in like[:2]) + "."
+        import top_gear   # it reads craft.py
+        players, lacks = len({(i["who"], i["ascendancy"], i["skill"]) for i in top_gear.top_player_gear()}), sorted(k.replace("# to level", "+ levels").replace("#% ", "").replace("# ", "") for k in want - like[0]["kinds"])
+        said = f"of the {players} top players whose gear was read, {len(read)} wear{'s' if len(read) == 1 else ''} a rare item of this kind, {len(like)} of them with {'most' if lacks else 'all'} of these lines" + (f" (not {' or '.join(lacks)})" if lacks else "") + ": " + " and ".join(f"{i['who']} ({i['ascendancy']}, {i['skill'] or 'main skill not shown'})" for i in like[:2]) + "."
+        said = said[0].upper() + said[1:]
     mine = next((b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"), "")
     if got := re.match(r"(\d+), on any base.*?: ([\d.]+) to ([\d.]+) divines, ([\d.]+) in the middle", mine):
         found = re.search(r"\((.*?)\)", mine)
@@ -230,7 +250,7 @@ def openers() -> set[str]:
 
 
 def place(p: dict) -> dict:
-    out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", x["good"]] for x in p["lines"]], "role": p["role"], "met": p["met"], "worth": p["worth"], "sells": p["sells"]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {})
+    out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", x["good"]] for x in p["lines"]], "role": p["role"], "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {})
     return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"], "cost": p["cost"], "each": each(p), "to": p["to"], "times": round(p.get("times", 1), 1)} if p["use"] else {})
 
 
@@ -245,7 +265,7 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         kept = blocks(r)
         give_up(r, kept)
         need = needs(r)
-        crafts.append({k: r[v] for k, v in KEEP.items()} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"minutes": round(craft.minutes(r), 1), "hour": round(r["sure"] * 60 / craft.minutes(r)), "buyer": buyer(r), "goal": goal(r), "needs": need, "blocks": kept, "here": not r["proof"] == "sales" or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] != "who wears one like it"]})
+        crafts.append({k: r[v] for k, v in KEEP.items()} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"minutes": round(craft.minutes(r), 1), "hour": round(r["sure"] * 60 / craft.minutes(r)), "buyer": buyer(r), "goal": goal(r), "needs": need, "blocks": kept, "here": not r["proof"] == "sales" or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] != "who wears one like it"]})
     says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}
     return {"openers": sorted(openers()), "tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
 
