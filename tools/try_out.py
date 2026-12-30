@@ -439,6 +439,8 @@ def change_config(x: dict, what: str) -> None:
     name, eq, value = (t.strip() for t in what.partition("="))
     if not eq:
         raise BadChange("a setting looks like conditionEnemyShocked = true")
+    if name == "conditionSurrounded" and value.lower() == "false":
+        raise BadChange("PoB switches Surrounded on by itself when one enemy is enough (Constricting Command, Overwhelming Presence), so this does nothing: try config: enemyDistance = 90")
     x["config"][name] = {"true": True, "false": False}.get(value.lower(), float(value) if re.fullmatch(r"-?[\d.]+", value) else value)
 
 

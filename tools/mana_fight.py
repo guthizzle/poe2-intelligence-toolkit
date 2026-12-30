@@ -173,7 +173,8 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
     {"how", "flask", "free": with endless mana, "clear", "unpressed": without a flask you press, "caught": None when the boss drains nothing, "lasts"}"""
     need_s = scored["ttk_exact_s"]     # seconds of PoB's full damage the boss takes
     import charge_budget    # it reads cycles with this module
-    plan, base, casts = plan or {}, info["base"], pob.costs()
+    plan, casts = plan or {}, pob.costs()
+    base = juice_boss.leeched(info["base"], pob.parts([scored["damage_skill"]]), boss, scored["damage_skill"]) if info["base"]["life_leech"] or info["base"]["mana_leech"] else info["base"]
     items = pob.describe()["items"] or {}
     flask = flask_of(items, "\n".join(items.values()), pob.describe().get("flasks"))
     seen = pob.view()

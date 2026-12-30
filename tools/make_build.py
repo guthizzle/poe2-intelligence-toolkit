@@ -229,6 +229,10 @@ def join(nodes: dict, wanted: list, cls: str, ascendancy: str | None, warnings: 
             if path is None:
                 raise BadPlan(f"no way to {text!r} from the start of {ascendancy or cls}")
             have_asc.update(path)
+    ids = {int(text) for text, _ in asked if text.isdigit()}
+    if len(ids) > 0.8 * len(asked) and (more := sorted((have | have_asc) - {start, asc_start} - ids - set().union(*(g for _, g in asked)))):   # a whole tree by its ids, so anything more is a surprise
+        warnings.append(f"{len(more)} passives added that the plan doesn't list, to join those that hang on nothing: "
+                        + ", ".join(f"{tree_path.view(nodes[i], cls, ascendancy or '').get('name', '?')} ({i})" for i in more[:6]) + f". The loadout costs {len(more)} points more than its list")
     for i in sorted((have | have_asc) - chosen.keys()):
         if nodes[i].get("isMultipleChoiceVariant"):
             warnings.append(f"{nodes[i]['name']!r} is taken with no choice made, so it gives nothing: name "

@@ -493,9 +493,9 @@ local function metrics(o, override)
 		poison_chance = num(o.PoisonChancePerHit),
 		ignite_dps = num(o.IgniteDPS),   -- before PoB's cap on all damage over time together
 		mana_cost_ps = num(o.ManaPerSecondCost) * held, mana_cost = num(o.ManaCost), duration = num(o.Duration), mana_regen = num(o.ManaRegenRecovery),
-		mana_leech = gain_rate(o, "Mana"), mana_unreserved = num(o.ManaUnreserved),
+		mana_leech = gain_rate(o, "Mana"), mana_on_hit = num(o.ManaOnHitRate), mana_unreserved = num(o.ManaUnreserved),
 		life_cost_ps = num(o.LifePerSecondCost) * held, life_regen = num(o.LifeRegenRecovery),
-		life_leech = gain_rate(o, "Life"), spirit_unreserved = num(o.SpiritUnreserved),
+		life_leech = gain_rate(o, "Life"), life_on_hit = num(o.LifeOnHitRate), spirit_unreserved = num(o.SpiritUnreserved),
 		str = num(o.Str), dex = num(o.Dex), int = num(o.Int),
 		req_str = num(o.ReqStr), req_dex = num(o.ReqDex), req_int = num(o.ReqInt),
 		rarity = (num(o.EffectiveLootRarityMod) - 1) * 100,

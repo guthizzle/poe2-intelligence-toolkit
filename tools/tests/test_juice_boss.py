@@ -55,6 +55,15 @@ class Boss(unittest.TestCase):
         self.assertAlmostEqual(jb.build_boss(jb.PRESETS["giga-juice"], "expected")["life_recovery_less_pct"], 45, delta=1)
         self.assertEqual(jb.build_boss(jb.PRESETS["full-juice-city"], "expected")["life_recovery_less_pct"], 0)
 
+    def test_leech_shrinks_with_the_damage_the_boss_takes(self):
+        """A Blood Mage's life lasted only because PoB's hits leech at the 40,000 cap, and a juiced boss takes a thirteenth of them (2026-12-30)."""
+        m = {"life_leech": 1000.0, "life_on_hit": 100.0, "mana_leech": 0.0, "mana_on_hit": 0.0}
+        hit = {"name": "Slam", "plain": 200_000.0, "crit_hit": 200_000.0, "crit": 50.0}
+        got = jb.leeched(m, [hit], {"damage_taken_mult": 0.1}, "Slam")
+        self.assertAlmostEqual(got["life_leech"], 100 + 900 * 0.5, msg="20,000 of the 40,000 that count; the gain on hit stays")
+        self.assertEqual(jb.leeched(m, [hit], {"damage_taken_mult": 1.0}, "Slam"), m)
+        self.assertEqual(jb.leeched(m, [], {"damage_taken_mult": 0.1}, "Slam"), m)
+
     def test_a_powerful_boss_has_twice_the_life(self):
         plain, powerful = (jb.build_boss({**jb.PRESETS["no-juice"], "powerful": p}, "expected") for p in (False, True))
         self.assertAlmostEqual(powerful["life"] / plain["life"], 2, places=5)

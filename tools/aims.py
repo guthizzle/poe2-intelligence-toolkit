@@ -77,6 +77,8 @@ def read(said: str, kinds: tuple[str, ...]) -> list[Want]:
         raise BadAim(f"{said!r}: say which, such as \"{kind}: ...\"")
     if kind in ("item", "base", "rune") and (found := slots_in(what)):
         return [Want(kind, "", s, said) for s in found]
+    if kind == "rune" and "," in what:
+        return [Want(kind, x.strip(), "", said) for x in what.split(",") if x.strip()]
     if kind == "base":
         raise BadAim(f"{said!r}: name the slots, such as \"base: Weapon 1\"")
     if kind == "support":

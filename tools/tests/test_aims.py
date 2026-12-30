@@ -26,6 +26,10 @@ class Words(unittest.TestCase):
         self.assertEqual([a.names_passive(12, ""), a.names_passive(5, "x resonance"), a.names_passive(5, "12% more")], [True, True, False])
         self.assertEqual(a.trees(), ["Act 4"])
 
+    def test_a_rune_banned_by_name_is_a_rune_and_not_a_slot(self):
+        a = Aims([], ["rune: Farrul's Rune of the Hunt, Iron Rune"])
+        self.assertTrue(a.no("rune", "Farrul's Rune of the Hunt") and a.no("rune", "Iron Rune"))
+
     def test_a_list_with_commas_names_each(self):
         """--ban "support: A, B" banned nothing, as no gem has that whole name."""
         a = Aims([], ["support: Elemental Focus, Charge Inhibitor", "passive: Resonance, Far Shot", "support: Spark = Rapid Casting I, Spell Echo"])

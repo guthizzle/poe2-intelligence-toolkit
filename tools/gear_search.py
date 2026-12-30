@@ -51,6 +51,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import affix_check  # noqa: E402
 import aims  # noqa: E402
+import builds  # noqa: E402
 import db  # noqa: E402
 import fight_average  # noqa: E402
 import juice_boss  # noqa: E402
@@ -409,6 +410,7 @@ class Search:
                 setattr(a, name, usual)
         self.build, self.loadout = build, loadout
         self.aims = aims.of(a)
+        self.life_from = ""
         self.a, self.need = a, {"rarity": a.rarity, "chaos": a.chaos, "life": a.life, "aims": self.aims}
         self.end = time.time() + 60 * a.minutes
         self.w = mana_fix.Workers(min(os.cpu_count() or 2, 8), str(build), loadout, None)
@@ -416,6 +418,10 @@ class Search:
         self.caps, self.by_level = slot_caps(a.slot_ilvl), {a.ilvl: self.gear}
         if a.campaign:
             a.ilvl = min(a.ilvl, self.w.level or a.ilvl)
+        if a.life is None:      # nobody said: a finished build aims for the owner's minimum, not for all damage
+            a.life = (builds.least("effective life") or 0) if (self.w.level or 0) >= ENDGAME and not a.campaign else 0
+            self.life_from = f"Aiming for at least {a.life:,.0f} effective life, the owner's minimum for a finished build (--life 0 for none)" if a.life else ""
+            self.need["life"] = a.life
         self.w.watch(self.aims.skills)
         self.first = self.now = self.w.base
         self.aims.check(self.first)
@@ -943,7 +949,7 @@ def main() -> int:
     ap.add_argument("--legacies", action="store_true", help="try the Legacies of a Mageblood")
     ap.add_argument("--rarity", type=int, help="default 100, with --campaign 0")
     ap.add_argument("--chaos", type=int, help="default 50, with --campaign 0")
-    ap.add_argument("--life", type=float, default=0, help="the least effective life to aim for (default: none)")
+    ap.add_argument("--life", type=float, help="the least effective life to aim for (default: the owner's minimum at endgame levels, tools/builds.py bar; else none)")
     ap.add_argument("--mana", choices=(*SURE, "endless"), default="fight", help="what the mana must do: last a juiced boss fight, last it with half the pool and flasks, or never run down")
     ap.add_argument("--no-corrupted", action="store_true", help="replace corrupted rares: their extra lines can't be had by crafting")
     fight_average.option(ap)
@@ -970,6 +976,8 @@ def main() -> int:
     except (PobError, BadFormula, OSError) as e:
         print(e, file=sys.stderr)
         return 1
+    if s.life_from:
+        print(s.life_from)
     if away := s.aims.others("item", "base", "modifier", "rune", "anoint", "passive"):
         print(f"Not for a gear search, so it had no part in it: {'; '.join(away)}")
     try:
@@ -1014,6 +1022,8 @@ def main() -> int:
         unknown = {slot: said for slot, (paid, said) in bills.items() if paid is None}
         total = sum(paid or 0 for paid, _ in bills.values())
         print(f"{'OVER' if total > a.budget else 'In all'} {total:.3g} of {a.budget:g} div" + (f", without {'; '.join(f'{slot}: {said}' for slot, said in unknown.items())}" if unknown else ""))
+    if (s.w.level or 0) >= ENDGAME and not a.average:
+        print("That damage is Path of Building's, with every condition, stack and buff always there. What it is over a boss fight: python tools/uptimes.py " + str(a.out))
     print(f"{s.w.checks:,} tries. Rares are {'best' if a.best_rolls else 'middle'} rolls at item level {s.a.ilvl}, {'tiers the money allows' if a.budget is not None else 'each of their own top tier: good gear, not a price'}. Saved {a.out}")
     return 0
 

@@ -81,6 +81,7 @@ PSEUDO |= {"spirit": "explicit.stat_3981240776", "rarity": "explicit.stat_391748
 EXPLICIT = {"fire_res": "3372524247", "cold_res": "4220027924", "lightning_res": "1671376347"}
 SINGLE = {**{v: k for k, v in EXPLICIT.items()}, "4080418644": "str", "3261801346": "dex", "328541901": "int", "3981240776": "spirit", "3917489142": "rarity"}
 ALL_RES, ALL_ATTR = ["2901986750"], ["1379411836", "2897413282"]
+CARRIES = 0.15  # our choice: a modifier worth this share of the damage is asked for by name, never as one of several
 SOCKETS = {"Helmet": 1, "Body Armour": 2, "Gloves": 1, "Boots": 1}  # normal limits, crafting/currency
 RUNES = ((30, 18, "Greater * Rune"), (15, 14, "* Rune"), (1, 10, "Lesser * Rune"))  # level, resistance, name (D-item-mods); Perfect ones cost far more
 RUNE_NAMES = {"fire_res": "Desert", "cold_res": "Glacial", "lightning_res": "Storm"}
@@ -315,7 +316,16 @@ class Planner:
             if self.base_level(item["base"]) <= cap and self.implicit_used(pob, slot, item):
                 spec["base"] = item["base"]
         return {"job": spec, "want": [" / ".join(r["text"]) for r in rows], "texts": [(r["text"][0], r["ids"][0]) for r in rows], "lost": lost,
+                "carries": self.carrying(pob, slot, item, rows),
                 "ignored": [x for x in item["explicit"] if x not in used] if len(used) >= 2 else []}
+
+    @staticmethod
+    def carrying(pob: Pob | None, slot: str, item: dict, rows: list[dict]) -> list[str]:
+        """The first id of each modifier the damage hangs on: without it the build loses CARRIES of its damage or more. Every link asks for it."""
+        if pob is None or slot not in GEAR or not (full := pob.swap(items=[{"slot": slot, "raw": raw_text(item)}])["dps"]):
+            return []
+        left = {r["ids"][0]: pob.swap(items=[{"slot": slot, "raw": raw_text(item, [x for x in item["explicit"] if x not in r["text"]])}])["dps"] for r in rows}
+        return [i for i, dps in left.items() if dps <= (1 - CARRIES) * full]
 
     def counted_on(self, item: dict) -> list[list]:
         """What the check of the set takes from an item it doesn't put its poorest copy on for (a jewel, a unique): resistances, attributes and
@@ -780,6 +790,9 @@ def rare_links(e: dict, planner: Planner) -> None:
             continue
         if SINGLE.get(ids[0]) in (*RES, *e["floor"]) or ids[0] in ALL_RES or (ids[0] in ALL_ATTR and e["floor"]):  # dealt with by the minimums
             continue
+        if ids[0] in e.get("carries", ()):  # the poorest one still allowed gives half of it
+            must.append([ids, tl.number(round(value[0] * 0.5, 1 if value[0] < 20 else 0)) if value else None])
+            continue
         some.append([ids, value[0] if value else None])
         text = next(t for t, i in e["texts"] if i == ids[0])
         kinds.append({m["generation_type"] for m in planner.mods if pool in m["pools"] and m["shape"] == tl.shape(text)})
@@ -885,6 +898,15 @@ def in_it(item: dict) -> str:
     return " and ".join(f"{n}x {r}" for r, n in Counter(item["runes"]).items())
 
 
+def by_hand(item: dict) -> str:
+    """What the plan has on the item that no link brings: its anointment and its corruption; blank without any."""
+    own = [x for x in item["rune_lines"] if not item["runes"]]
+    anoint = [x.removeprefix("Allocates ") for x in item["rune_lines"] if x.startswith("Allocates ")]
+    corrupted = [x for x in own if not x.startswith("Allocates ")] if item["corrupted"] else []
+    return ("" if not anoint else ". Anoint it with " + " and ".join(anoint)) \
+        + ("" if not corrupted else ". The plan counts this corruption on it: " + "; ".join(corrupted))
+
+
 def when(e: dict) -> str:
     """The levels a .build file wears it at."""
     if "windows" not in e:
@@ -912,7 +934,7 @@ def entry_line(e: dict, planner: Planner, league: str) -> str:
             links.append(f"[{text or label}]({tl.link(query, league)})")
             seen.append(query)
     return f"**{links[0]}**" + (f" ({', '.join(links[1:])})" if links[1:] else "") + f": {when(e)}{say(e, planner, seen[0])}" \
-        + (". Socket " + " and ".join(f"{n}x {r}" for r, n in rune_names(e).items()) if e.get("runes") else f". Runes the plan has in it: {in_it(item)}" if item["runes"] else "") + "".join(f". Note: {w}" for w in e["warn"])
+        + (". Socket " + " and ".join(f"{n}x {r}" for r, n in rune_names(e).items()) if e.get("runes") else f". Runes the plan has in it: {in_it(item)}" if item["runes"] else "") + by_hand(item) + "".join(f". Note: {w}" for w in e["warn"])
 
 
 def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: list[dict], planner: Planner,
@@ -950,7 +972,8 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
                     kept.append(f"{e['item']['name'] if e['item']['rarity'] == 'UNIQUE' else e['item']['base']} ({first['stage']})")
                 continue
             if e["item"]["rarity"] == "UNIQUE" and (mine := owned.unique(e["item"]["name"])):
-                out.append(f"- {e['slot']}: {e['item']['name']}: nothing to buy, {owned.says(mine)}" + (f" ({'; '.join(mine['mods'][:4])})" if mine["mods"] else ""))
+                out.append(f"- {e['slot']}: {e['item']['name']}: nothing to buy, {owned.says(mine)}" + (f" ({'; '.join(mine['mods'][:4])})" if mine["mods"] else "")
+                           + (f". Runes the plan has in it: {in_it(e['item'])}" if e["item"]["runes"] else "") + by_hand(e["item"]))
                 continue
             try:
                 if "links" not in e or "short" in e:
