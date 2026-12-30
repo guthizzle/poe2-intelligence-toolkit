@@ -25,7 +25,7 @@ it can't throw a good set away, and changes only what helps.
 
 What it keeps without being told: elemental resistances at 75, attributes, Spirit, mana that lasts a juiced boss, and what the loadout has now of
 chaos resistance (to 75), rarity (to 100), effective life (97%) and movement speed. New modifiers are ones that roll normally at
---ilvl, at the middle of their range, or the top with --best-rolls: use that when the worn gear is at the top, or nothing will look better.
+--ilvl or that an essence or alloy puts on (one of those on an item at most), at the middle of their range, or the top with --best-rolls: use that when the worn gear is at the top, or nothing will look better.
 A modifier it can't place (corrupted, a line PoB alone knows) stays. When no single change helps it tries two at once, such as a
 resistance moved to another slot, then takes a big gain that breaks a need and mends the rest round it. It prints every step. It sees only what the goal counts: check with tools/build_check.py.
 """
@@ -191,7 +191,7 @@ class Tune:
         self.items, self.groups = dict(seen["items"]), {g["index"]: [x["name"] for x in g["gems"]] for g in seen["groups"]}
         self.first_worn, self.first_gems = dict(self.items), {k: list(v) for k, v in self.groups.items()}
         self.asked_for = {(g["index"], i) for g in seen["groups"] for i, x in enumerate(g["gems"], 1) if x["support"]}
-        self.gear = gear_search.Rares(a.ilvl, obtainable.turned_in(a.build, a.loadout), a.desecrated)
+        self.gear = gear_search.Rares(a.ilvl, obtainable.turned_in(a.build, a.loadout), a.desecrated, crafted=True)
         self.aims.refuse_missing(items=self.items, supports=[(x[0], n) for x in self.groups.values() if x for n in x[1:]])
         keep = self.aims.slots(self.items)
         wanted = [x.strip() for x in (a.slots or "").split(",") if x.strip()]
@@ -237,12 +237,13 @@ class Tune:
         most = 2 if row["item_class"] == "Jewel" else 3
         count = {s: sum(m["side"] == s for m in mods) for s in ("prefix", "suffix")}
         sure = all(m["side"] in count for m in mods) and not affix_check.upgraded_corruption(lines, [row["mod_pool"]]) and "Corrupted" not in lines
+        made = [m for m in mods if m["kind"] == "essence" or any("{crafted}" in lines[i] for i in m["lines"])]
         out = []
         for new in self.gear.families.get(row["mod_pool"], []):
             side, groups = new["generation_type"], set(new["groups"])
             if any(groups & m["groups"] for m in mods) or self.aims.no("modifier", new["text"], slot):
                 continue   # one of a kind is all an item can have, and a better roll of the same line isn't another choice
-            dark = [m for m in mods if m["kind"] == "desecrated"] if new["domain"] == "desecrated" else []   # an item has one at most
+            dark = [m for m in mods if m["kind"] == "desecrated"] if new["domain"] == "desecrated" else made if new.get("crafted") else []   # an item has one of each at most
             added = self._line(slot, lines, [], "", new, "Jewel" if row["item_class"] == "Jewel" else slot)
             for m in mods:
                 if m["side"] == side and not self.stays(slot, lines, m) and (not dark or dark == [m]):

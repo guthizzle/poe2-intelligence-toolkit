@@ -481,7 +481,7 @@ def with_levels(raw: str, where: str, warnings: list[str]) -> str:
     """The item with level 20 on each modifier that grants a skill and names no level: PoB takes such a line as level 1, the game goes by the
     character, and PoB lowers a level the character can't use yet."""
     def named(m: re.Match) -> str:
-        warnings.append(f"{where}: \"Grants Skill: {m[2]}\" names no level and PoB would count level 1, so it stands at 20, lowered to what the character can use")
+        warnings.append(f"{where}: \"Grants Skill: {m[2]}\" names no level and PoB would count level 1, so it stands at 20, lowered to what the item's level and the character allow")
         return f"{m[1]}Grants Skill: Level 20 {m[2]}"
     return re.sub(rf"^((?:\{{[^}}\n]*\}})*)Grants Skill: ({'|'.join(map(re.escape, unlevelled()))})[ \t]*$", named, raw, flags=re.M)
 

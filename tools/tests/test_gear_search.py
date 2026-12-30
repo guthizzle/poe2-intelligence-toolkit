@@ -7,7 +7,9 @@ import re
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -157,6 +159,21 @@ class Choices(unittest.TestCase):
         self.assertEqual((two.count("Corrupted"), two.count("{enchant}"), lines[1] in two), (1, 1, True))
         self.assertEqual(set(gs.other_corruptions(one)), set(lines) - {lines[0]})
         self.assertEqual(gs.other_corruptions(AXE + "\nMirrored", True), ())
+
+    def test_a_mageblood_is_priced_by_its_own_legacies(self):
+        import unique_copies
+        plain = gs.with_legacies(MAGEBLOOD, ("Legacy of Gold", "Legacy of Gold", "Legacy of Jade", "Legacy of Ruby"))
+        seen = datetime(2026, 12, 28)
+        saved = ({"div": 500.0, "legacies": gs.legacies(plain), "effect": 30.0, "seen": seen}, {"div": 700.0, "legacies": gs.legacies(plain), "effect": 45.0, "seen": seen})
+        book = SimpleNamespace(rows={"unique-accessories/mageblood": {"time": seen}}, price=lambda key: 475.0)
+        with mock.patch.object(unique_copies, "listed", lambda: saved), mock.patch.object(gs.obtainable.owned, "unique", lambda *_: None):
+            ask = lambda raw: gs.obtainable.dearest(book, "Mageblood", raw=raw)  # noqa: E731
+            with_effect = lambda x: unique_copies.EFFECT.sub(rf"\g<1>{x}\g<3>", plain)  # noqa: E731
+            self.assertEqual([ask(with_effect(x))[0] for x in (28, 40)], [500, 700])
+            self.assertIsNone(ask(with_effect(50)), "no copy for sale is that good")
+            self.assertIsNone(ask(gs.with_legacies(plain, ("Legacy of Gold",) * 4)))
+            self.assertEqual(ask("")[0], 475, "without its text it is any Mageblood")
+            self.assertEqual(len(unique_copies.copies(plain)), 2)
 
     def test_the_legacies_of_a_mageblood(self):
         now = gs.legacies(MAGEBLOOD)

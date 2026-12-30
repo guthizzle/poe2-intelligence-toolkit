@@ -32,7 +32,7 @@ class Whole(unittest.TestCase):
         with mock.patch.multiple(set_price.upgrades, reckon=reckon, gem_name=lambda g: g["gems"][0]["name"]), \
                 mock.patch.object(set_price.upgrades.Upgrades, "cost", lambda _, s: (COSTS[s.kind], "")), \
                 mock.patch.object(set_price.prices, "Book", lambda: None), mock.patch.object(set_price, "Pob", lambda: contextlib.nullcontext(pob)), \
-                mock.patch.object(set_price.obtainable, "dearest", lambda book, name, mine: (3.0, "owned, seen in game" if owned and mine else "poe.ninja")):
+                mock.patch.object(set_price.obtainable, "dearest", lambda book, name, mine, raw: (3.0, "owned, seen in game" if owned and mine else "poe.ninja")):
             return set_price.whole(LOADOUT, *args)
 
     def test_every_part_is_priced_once(self):

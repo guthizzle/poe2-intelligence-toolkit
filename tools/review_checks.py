@@ -16,6 +16,9 @@
   slow-support    a support that makes the main skill usable less than half as often, such as Hourglass's cooldown
   fed-support     a support that takes Combo, Glory, Rage or Flask charges for every use, which PoB counts as always there
   idle-line       modifiers of worn rares that change no number, or only mana for a skill that costs none
+  not-crit-recently  damage that needs no crit in the last 4 s, on a build that crits most of the time
+  holds-itself    items whose attribute requirement is met only by their own attributes
+  first-hit       effective life before the first hit taken and after it, where they differ
   granted-twice   the same skill given by two passives or items
   idle-support    supports of a skill that counts for damage which change no number but what it costs or needs
   anoint          an amulet without one, or another notable that clearly gives more
@@ -268,6 +271,49 @@ def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> N
     if dead:
         out.add("idle-line", "warn", name, "modifiers that change no number this build uses: " + "; ".join(f"{slot}: {', '.join(x)}" for slot, x in dead.items())
                 + ". Another line in their place costs nothing. If one's worth is one PoB can't see, say which", "PoB result without each line", "gear")
+
+
+CRITS = 0.5          # our choice: from this chance of a crit within 4 s on, "haven't dealt a Critical Hit Recently" is mostly untrue
+
+
+def never_crit(pob: Pob, name: str, base: dict, out) -> None:
+    """Damage from "if you haven't dealt a Critical Hit Recently" on a build that crits most of the time. From nine times in ten on, tools/pob/server.lua leaves it out itself."""
+    import uptimes
+    often = 1 - (1 - min(1.0, base["crit"] / 100)) ** (base.get("speed", 0) * uptimes.RECENTLY)
+    if often < CRITS or base["dps"] <= 0 or any(s["var"] == "conditionCritRecently" and s["value"] for s in pob.settings()):
+        return
+    lost = 1 - pob.with_settings({"conditionCritRecently": True})["dps"] / base["dps"]
+    if lost > 0.01:
+        out.add("not-crit-recently", "warn", name, f"{lost:.0%} of the damage needs no Critical Hit in the last 4 s, and this build has one in that time {often:.0%} of the time. "
+                "Tick \"Have you Crit Recently\" (conditionCritRecently) and choose by that number", "PoB result with the setting on")
+
+
+def first_hit(name: str, base: dict, out) -> None:
+    """Effective life that changes with the first hit taken. Every tool counts the worse of the two."""
+    a, b = base.get("ehp_unhit", 0), base.get("ehp_hit", 0)
+    if a and b and abs(a - b) > 0.02 * max(a, b):
+        out.add("first-hit", "info", name, f"effective life is {a:,.0f} before the first hit and {b:,.0f} for the 4 s after one; the lower counts everywhere", "PoB result with Hit Recently off and on")
+
+
+ATTRIBUTES = {"Strength": "str", "Dexterity": "dex", "Intelligence": "int"}
+OWN = re.compile(r"\b(?:Strength|Dexterity|Intelligence|all Attributes|Attributes)\b", re.I)
+
+
+def holds_itself(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> None:
+    """Items whose attribute requirement is met only by the attributes on them: they can't be put on without help from elsewhere."""
+    for slot, raw in sorted(items.items()):
+        lines = raw.split("\n")
+        own = [x for x in lines if OWN.search(x) and "Requirement" not in x and re.search(r"\d", x)]
+        if not own:
+            continue
+        less, off = pob.swap(items=[{"slot": slot, "raw": "\n".join(x for x in lines if x not in own)}]), None
+        short = {a: less[f"req_{k}"] - less[k] for a, k in ATTRIBUTES.items() if less[f"req_{k}"] > less[k] and base[f"req_{k}"] <= base[k]}
+        if short:   # is it this item that asks for so much, or another one it helps?
+            off = pob.swap(items=[{"slot": slot, "raw": ""}])
+            short = {a: x for a, x in short.items() if off[f"req_{ATTRIBUTES[a]}"] < less[f"req_{ATTRIBUTES[a]}"]}
+        if short:
+            out.add("holds-itself", "warn", name, f"{slot} meets its own requirement only with the attributes on it: {', '.join(f'{x:.0f} {a} short' for a, x in short.items())} without them. "
+                    "To put it on the character needs those from elsewhere: turn attribute passives, or wear another piece for that moment", "PoB result without its attribute lines", slot)
 
 
 PRESENCE = re.compile(r"\bin your Presence\b", re.I)

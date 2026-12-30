@@ -764,10 +764,11 @@ class Upgrades(gs.Search):
         if s.kind == "owned":
             return 0.0, "0, " + s.name
         if s.kind == "unique":
-            paid = obtainable.dearest(self.book, s.name)
+            paid = obtainable.dearest(self.book, s.name, raw=next(iter(s.items.values()), ""))
             if paid and paid[1].startswith("owned"):
                 return 0.0, f"0, {paid[1]}"
-            return (paid[0], f"{paid[0]:.3g} div ({paid[1]}, any roll)") if paid else (None, "unknown")
+            rolls = ", any roll" if paid and paid[1].startswith("poe.ninja") else ""
+            return (paid[0], f"{paid[0]:.3g} div ({paid[1]}{rolls})") if paid else (None, "unknown")
         if s.kind == "rune":
             return self.saved(next((k for k in self.book.rows if k.split("/")[0] in SOCKETED and k.endswith("/" + s.name.lower())), None))
         if s.kind == "anoint":

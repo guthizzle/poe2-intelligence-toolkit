@@ -62,6 +62,19 @@ class Parts(unittest.TestCase):
         self.assertIn("Belt: Legacy of Ruby, Legacy of Topaz > Legacy of Jade, Legacy of Jade", said)
         self.assertIn("Belt: Legacy of Ruby > Legacy of Gold", said)
 
+    def test_what_only_an_essence_gives_is_offered_once_an_item(self):
+        t = gear_tune.Tune.__new__(gear_tune.Tune)
+        t.a, t.held, t.uncounted = mock.Mock(best_rolls=False), set(), set()
+        t.aims = mock.Mock(**{"no.return_value": False, "line_stays.return_value": False})
+        t.gear = gear_tune.gear_search.Rares(82, crafted=True)
+        mace = "Rarity: RARE\nTry\nWarmonger Hammer\nItem Level: 82\nImplicits: 0\n{}"
+        base = next(n for n, b in t.gear.bases.items() if b["mod_pool"] == "one-hand-maces")
+        extra = lambda lines: [m.said for m in t.modifiers("Weapon 1") if "Damage as Extra Lightning" in m.said]  # noqa: E731
+        t.items = {"Weapon 1": mace.replace("Warmonger Hammer", base).format("10% increased Attack Speed")}
+        self.assertEqual(len(extra(t)), 1)
+        t.items = {"Weapon 1": mace.replace("Warmonger Hammer", base).format("+2 to Level of all Attack Skills\n+100 to Accuracy Rating")}
+        self.assertEqual(extra(t), [], "it has its one essence modifier, and that is no prefix")
+
     def test_a_line_pob_cant_count_stays_until_it_is_banned(self):
         t = gear_tune.Tune.__new__(gear_tune.Tune)
         lines, mod = ["30% chance to gain Nature's Archon"], {"text": "30% chance to gain Nature's Archon", "lines": [0]}
