@@ -7,6 +7,9 @@ import random
 from dataclasses import dataclass, field
 
 TICK = 0.05
+IGNITE, IGNITE_S = 0.2, 5.0          # share of the fire damage a second, seconds [mechanics/ignite]
+OVERKILL = 0.2                       # share of its maximum Life a kill must go over for Herald of Ash [gem/herald-of-ash]
+WILD = 0.5                           # seconds beside a burning enemy before Wildfire spreads to it [gem/wildfire]
 
 
 @dataclass(slots=True)
@@ -46,13 +49,14 @@ class Skill:
 class Burst:
     """What a dying enemy does to those around it."""
     name: str
-    does: str                        # explode: a share of its life; plague: the poison damage it took, up to that share; spread: its poisons
+    does: str                        # explode: a share of its life; plague: the poison damage it took, up to that share; spread: its poisons; burn: an ignite from a share of the hit's Overkill
     chance: float
     radius: float
     share: float = 0.0
     most: int = 0                    # enemies a spread reaches
     needs: str = ""                  # poison, regular poison, hit (killed by the hit itself)
     grows: float = 0.0               # plague: more area at full plague, share
+    wild: float = 0.0                # burn: metres an ignite jumps to the next enemy after WILD seconds, 0 without Wildfire
 
 
 @dataclass(slots=True)
@@ -78,12 +82,14 @@ class Monster:
     poisons: list = field(default_factory=list)      # [damage a second, end, regular, fills a store]
     took: float = 0.0                # poison damage taken
     alive: bool = True
+    burn: tuple = ()                 # damage a second, end, since, metres it jumps, whose it is
 
 
 def doomed(m: Monster, t: float, most: int) -> bool:
     """Whether the poisons on it kill it without another hit."""
     rows = sorted((p for p in m.poisons if p[1] > t), reverse=True)
-    return sum(p[0] * (p[1] - t) for p in (rows[:most] if most else rows)) >= m.life
+    burnt = m.burn[0] * max(0.0, m.burn[1] - t) if m.burn else 0.0
+    return burnt + sum(p[0] * (p[1] - t) for p in (rows[:most] if most else rows)) >= m.life
 
 
 def screen(rng: random.Random, *, packs: int, size: int, spread: float, magic: float, magic_life: float, life: float, wide: float, high: float) -> list[Monster]:
@@ -112,6 +118,10 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
     def poison(m, dps, end, regular, fills=True):
         m.poisons.append([dps, end, regular, fills])
 
+    def light(m, dps, end, wild, name):
+        if not m.burn or m.burn[1] <= t or m.burn[0] < dps:
+            m.burn = (dps, end, t, wild, name)
+
     def die(m, how):
         nonlocal left, kills
         m.alive = False
@@ -128,6 +138,11 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
                     for p in on:
                         if p[2]:
                             poison(o, *p)
+                continue
+            if b.does == "burn":
+                if -m.life >= OVERKILL * m.full:
+                    for o in near(m.x, m.y, b.radius):
+                        light(o, -m.life * b.share * IGNITE, t + IGNITE_S, b.wild, b.name)
                 continue
             size = b.share * m.full
             radius = b.radius
@@ -215,6 +230,12 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
         elif skill.walking and (coming := [m for m in monsters if m.alive and not doomed(m, t, skill.poison_most)]):
             walk(min(coming, key=lambda m: math.hypot(m.x - x, m.y - y)))
         t += TICK
+        for m in [m for m in monsters if m.alive and m.burn and m.burn[1] > t]:
+            if m.burn[3] and t - m.burn[2] >= WILD:
+                for o in near(m.x, m.y, m.burn[3]):
+                    if o is not m:
+                        light(o, m.burn[0], m.burn[1], m.burn[3], m.burn[4])
+            hurt(m, m.burn[0] * TICK, m.burn[4])
         for m in monsters:
             if not m.alive or not m.poisons:
                 continue

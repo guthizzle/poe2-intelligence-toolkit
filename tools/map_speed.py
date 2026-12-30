@@ -89,7 +89,7 @@ def roll(move: float, items: dict[str, str]) -> float:
     """Metres a second from dodge rolling without a pause (PoB, CalcTriggers.lua): distance x root(move) in 1 s / root(move x roll speed)."""
     text = "\n".join(dict(items).values())     # PoB gives an empty list when nothing is worn
     metres = ROLL + sum(float(m) for m in re.findall(r"\+([\d.]+) metres? to Dodge Roll distance$", text, re.M))
-    faster = sum(float(m) for m in re.findall(r"([\d.]+)% faster Dodge Roll", text))
+    faster = sum((float(a) + float(b or a)) / 2 for a, b in re.findall(r"([\d.]+)(?:[-\u2013\u2014]([\d.]+)\))?% faster Dodge Roll", text))   # a range counts at its middle
     return metres * move * math.sqrt(1 + faster / 100)
 
 

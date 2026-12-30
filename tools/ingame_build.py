@@ -472,6 +472,9 @@ def attribute_texts(stages: list[tuple[int, dict[str, dict]]], kept: dict[str, d
     for s, p in kept.items():
         if p.get("additional_text"):
             said[s] = now[s] = p["additional_text"]
+            picks = re.findall(r"(?:Allocate|change it to) (Strength|Dexterity|Intelligence)\b", said[s])
+            if picks:  # a file made before says "Allocate Strength. Your point for it comes at level 20": still the same attribute
+                now[s] = f"Allocate {picks[-1]}"
     for level, passives in stages:
         for s, p in passives.items():
             text = p.get("additional_text")

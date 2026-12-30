@@ -249,6 +249,14 @@ class EditedCopies(unittest.TestCase):
         plain = copy.replace("Unique ID: abc\n", "")
         self.assertEqual(self.told(self.REAL, plain), {})     # it claims nothing
 
+class Catalysts(unittest.TestCase):
+    def test_a_catalysts_quality_lifts_the_highest_roll(self):
+        """An amulet that was for sale with +162 to maximum Life was refused (2026-12-30)."""
+        import obtainable
+        text = "Rarity: RARE\nX\nGold Amulet\nItem Level: 80\n{}Implicits: 0\n+162 to maximum Life"
+        self.assertEqual(obtainable.check_item(text.format("Catalyst: Flesh\nCatalystQuality: 20\n")), [])
+        self.assertIn("CatalystQuality", obtainable.check_item(text.format(""))[0][2])
+
 
 if __name__ == "__main__":
     unittest.main()

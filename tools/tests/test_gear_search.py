@@ -260,7 +260,7 @@ class Budget(unittest.TestCase):
         points = {"dear": 5.0, "cheap": 4.9, "old": 1.0, "ring": 0.5, "none": 0.4}
         money = {"dear": 50.0, "cheap": 5.0, "old": 0.0, "ring": 8.0, "none": 0.0}
         s.a, s.end, s.open, s.copy, s.had = mock.Mock(budget=20), 0, ["Boots", "Ring 1"], "", {"Boots": "old"}
-        s.worn = {"Boots": dear, "Ring 1": ring}
+        s.worn, s.free = {"Boots": dear, "Ring 1": ring}, s.had
         s.bill = lambda slot, x: (money[x.raw], x.raw)
         s.cheaper = lambda slot: [old, cheap] if slot == "Boots" else [gs.Worn("none")]
         def total(change):

@@ -40,3 +40,4 @@ How to run one: [README.md](README.md). Template: governance/templates/test-prot
 | T-0058 | [T0058-triskelion-cascade-one-boss.md](T0058-triskelion-cascade-one-boss.md) | parked | Boss life lost to one Comet empowered by Triskelion Cascade, divided by a plain Comet, beside the boss and 3 metres away. |
 | T-0059 | [T0059-chained-dodge-rolls.md](T0059-chained-dodge-rolls.md) | parked | Metres a second of chained dodge rolls divided by running, over the same straight line, from a 60 fps recording. |
 | T-0060 | [T0060-catalysing-elements-on-gale.md](T0060-catalysing-elements-on-gale.md) | done | Catalysing Discharges in 10 seconds of one Lundara's Gale Tornado on Shocked Ground, with one and two Berek's rings, and with neither. |
+| T-0063 | [T0063-agility-sprinted-recently.md](T0063-agility-sprinted-recently.md) | parked | Boss life lost to one leap with Thunderstep, with and without Surefooted Sigil, and after a real sprint. |

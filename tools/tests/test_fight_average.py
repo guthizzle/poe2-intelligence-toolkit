@@ -77,6 +77,13 @@ class Rules(unittest.TestCase):
             r.of({"mana": 0})
         self.assertEqual([r.of({"mana": 20}), r.of({"mana": 0})], [0.5, 0.0])
 
+    def test_a_try_that_loses_a_skill_of_the_rule_is_worth_nothing(self):
+        self.rule.write_text('NUMBERS = ("Engage.speed",)\ndef share(n, k):\n    return n["Engage.speed"] / 2\n', encoding="utf-8")
+        r = fa.Rule(self.rule)
+        with self.assertRaises(fa.BadRule):
+            r.of({"skills": {}})
+        self.assertEqual([r.of({"skills": {"Engage": {"speed": 1.0}}}), r.of({"skills": {}})], [0.5, 0.0])
+
     def test_a_tool_starts_again_under_its_rule(self):
         seen = []
         with mock.patch.object(sys, "argv", ["x.py", "a.xml", "--average", str(self.rule), "--keep", "Belt"]), contextlib.redirect_stdout(io.StringIO()):

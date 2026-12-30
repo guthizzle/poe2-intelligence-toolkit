@@ -68,6 +68,8 @@ class Rule:
         for name in self.numbers:
             skill, _, key = name.rpartition(".")
             row = (m.get("skills") or {}).get(skill) if skill else m
+            if (row is None or key not in row) and self.known:
+                return 0.0     # the build has it, but this try lost the skill: worth nothing
             if row is None or key not in row:
                 raise BadRule(f"{self.path.name} asks for {name}, which this build doesn't have")
             n[name] = float(f"{row[key]:.4g}")

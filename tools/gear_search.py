@@ -363,7 +363,7 @@ def anointable() -> set[str]:
 @lru_cache(None)
 def limits() -> dict[str, str]:
     """{a rune worn once on the whole character: the kind it shares that limit with, such as Ancient Augment, or its own name}."""
-    return {n: limit.removeprefix("1").strip() or n for n, _, limit, _ in socketables() if limit}
+    return {w: limit.removeprefix("1").strip() or n for n, _, limit, _ in socketables() if limit for w in (n, n.replace("ö", "o"))}   # PoB writes Mjölner without the dots
 
 
 def copy_slot(items: dict[str, str], level: int | None, keep: set[str]) -> str:
@@ -398,7 +398,7 @@ def prices_read_once():
 
 
 # --- the search ------------------------------------------------------------------
-LATER = {"corruptions": "", "lend": False, "legacies": False, "budget": None, "campaign": False, "slot_ilvl": "", "max_mods": 6}   # options that tools built on Search needn't know
+LATER = {"corruptions": "", "lend": False, "legacies": False, "budget": None, "price_worn": False, "campaign": False, "slot_ilvl": "", "max_mods": 6}   # options that tools built on Search needn't know
 TRIFLE = 0.05     # divines: what a campaign character can pay for a unique or a rune
 CHEAPER = (75, 60, 45)   # the item levels whose tiers a rare falls back to when the set costs too much
 PRICED = 4        # cheaper versions of one slot and kind (runes, fewer modifiers, lower tiers) that are priced at a time
@@ -440,6 +440,7 @@ class Search:
                 self.texts = self.pob.describe()["items"]
             self.worn[slot] = Worn(raw)
         have = self.had = {s: x.raw for s, x in self.worn.items()}
+        self.free = {} if a.price_worn else self.had      # what costs nothing, because it is worn already
         self.aims.refuse_missing(items=have)
         keep = self.aims.slots(have)
         self.stay = {s: fixed(raw, s, self.aims) for s, raw in have.items()}   # {slot: its modifiers that stay}
@@ -710,7 +711,7 @@ class Search:
         """(divines or None, what it is made of) of this item: nothing for what the loadout wore already."""
         import upgrades   # it is built on this module
         raw = self.text(x)
-        if raw.strip() == self.had.get(slot, "").strip():
+        if raw.strip() == self.free.get(slot, "").strip():
             return 0.0, "worn now"
         if raw.startswith("Rarity: UNIQUE"):
             name = raw.split("\n")[1].strip()
@@ -725,11 +726,11 @@ class Search:
         if wanted := self.corruption_copies(slot, self.text(x)):
             paid, said = parts[0]
             parts = [(paid and paid * wanted, f"{said}, times {wanted} copies until one has that corruption (misses count as worth nothing)")]
-        old = re.findall(r"^Rune: (.+)$", self.had.get(slot, ""), re.M) if raw.startswith("Rarity: UNIQUE") else []
+        old = re.findall(r"^Rune: (.+)$", self.free.get(slot, ""), re.M) if raw.startswith("Rarity: UNIQUE") else []
         for rune in x.runes or [r for r in re.findall(r"^Rune: (.+)$", raw, re.M) if r != "None" and r not in old]:
             row = self.socketed(rune)
             parts.append((self.book.price(row["key"]) if row else None, rune))
-        if x.anoint and "Allocates " + x.anoint not in self.had.get(slot, ""):
+        if x.anoint and "Allocates " + x.anoint not in self.free.get(slot, ""):
             keys = [next((k for k in self.book.rows if upgrades.EMOTION.fullmatch(k) and k.endswith(" " + e.lower())), None) for e in upgrades.recipes().get(x.anoint, [])]
             parts.append((sum(self.book.price(self.book.rows[k]["key"]) for k in keys) if keys and all(keys) else None, f"anoint {x.anoint}"))
         return (None if any(p is None for p, _ in parts) else sum(p for p, _ in parts)), ", ".join(said + ("" if p is not None else " (no price)") for p, said in parts)
@@ -814,7 +815,7 @@ class Search:
     def afford(self) -> None:
         """Give up what does least for its price until the set costs no more than --budget, then mend what fits in the money."""
         self.end = max(self.end, time.time()) + AFFORD
-        lent = {s: x for s, w in self.worn.items() if s in self.open and w.raw and w.raw.strip() != self.had.get(s, "").strip() and (x := self.start(s))}
+        lent = {s: x for s, w in self.worn.items() if s in self.open and w.raw and w.raw.strip() != self.free.get(s, "").strip() and (x := self.start(s))}
         self.instead = {s: [y for ilvl in CHEAPER for y in self.rebuilt_at(s, x.but(anoint=""), ilvl)] for s, x in lent.items()}
         made = {s: x for s, x in self.worn.items() if s in self.open and not x.raw} | lent
         while (now := self.cost()) > self.a.budget:
@@ -1011,6 +1012,7 @@ def main() -> int:
     ap.add_argument("--max-mods", type=int, help="modifiers a rare has at most (default 6, with --campaign 4)")
     ap.add_argument("--campaign", action="store_true", help="gear a character finds or a vendor sells while levelling")
     ap.add_argument("--budget", type=float, help="divines for the whole set; what is worn now is free")
+    ap.add_argument("--price-worn", action="store_true", help="with --budget: what is worn now costs its price too, for a build nobody wears yet")
     ap.add_argument("--corruptions", choices=("worn", "all"), default="", help="try corruption enchantments, uniques too: on items that are corrupted, or on all")
     ap.add_argument("--legacies", action="store_true", help="try the Legacies of a Mageblood")
     ap.add_argument("--rarity", type=int, help="default 100, with --campaign 0")

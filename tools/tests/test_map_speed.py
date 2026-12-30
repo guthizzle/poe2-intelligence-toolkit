@@ -48,6 +48,7 @@ class Walk(unittest.TestCase):
         self.assertAlmostEqual(ms.roll(1.2, {}), 4.6 * 1.2)
         worn = {"Boots": "30% faster Dodge Roll\n+0.3 metres to Dodge Roll distance", "Amulet": "+1 metre to Dodge Roll distance"}
         self.assertAlmostEqual(ms.roll(1.2, worn), 5.9 * 1.2 * 1.3 ** .5)
+        self.assertAlmostEqual(ms.roll(1.2, {"Boots": "(20-30)% faster Dodge Roll"}), ms.roll(1.2, {"Boots": "25% faster Dodge Roll"}))
 
 
 class Fastest(unittest.TestCase):

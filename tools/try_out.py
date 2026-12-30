@@ -59,6 +59,7 @@ import gear_search  # noqa: E402
 import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import skill_test  # noqa: E402
+import tree_path  # noqa: E402
 from formula import BadFormula, Formula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
@@ -299,7 +300,7 @@ def change_rune(x: dict, what: str, pob: Pob) -> None:
     if not m or m[1] not in x["items"]:
         raise BadChange("a rune change looks like Helmet 1 = Perfect Body Rune, with a slot that is worn")
     raw = make_build.item_raw(pob, m[1], x["items"][m[1]], [])
-    runes = re.findall(r"^Rune: (.+)$", raw, re.M)
+    runes = affix_check.sockets_of(raw) or re.findall(r"^Rune: (.+)$", raw, re.M)
     n, new = int(m[2]), m[3].strip()
     if not 1 <= n <= len(runes):
         raise BadChange(f"{m[1]} has {len(runes)} socket(s)")
@@ -364,10 +365,13 @@ def change_passive(x: dict, what: str) -> None:
         x["passives"].append(name)
         return
     nodes = make_build.tree_data()["nodes"]
-    kept = [p for p in x["passives"] if name.lower() not in (str(p).lower(), str(nodes.get(p, {}).get("name", "")).lower() if isinstance(p, int) else "")]
+    called = lambda p: {str(p).lower()} | ({str(n.get("name", "")).lower() for n in (nodes[p], tree_path.view(nodes[p]))} if p in nodes else set())  # noqa: E731  a class can see it by another name
+    kept = [p for p in x["passives"] if name.lower() not in called(p)]
     if not what.startswith("-") or len(kept) == len(x["passives"]):
         raise BadChange(f"{name!r} isn't taken" if what.startswith("-") else "a passive change starts with + or -")
-    gone = {str(p) for p in x["passives"] if p not in kept}
+    out = [p for p in x["passives"] if p not in kept]
+    gone, names = {str(p) for p in out}, {n for p in out for n in called(p)}
+    x["skills"] = [g for g in x.get("skills", []) if str(g.get("from", "")).lower() not in names]   # a skill the passive grants goes with it
     x["passives"] = kept
     x["attributes"] = {k: [i for i in v if str(i) not in gone] if isinstance(v, list) else v for k, v in x["attributes"].items()}
 

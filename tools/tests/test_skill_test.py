@@ -201,6 +201,17 @@ class Whole(unittest.TestCase):
         with mock.patch.object(sys, "argv", ["skill_test.py", "Mudball"]), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(st.main(), 2)
 
+class Mana(unittest.TestCase):
+    def test_what_the_mana_pays_for(self):
+        with mock.patch.object(st.mana_fix, "mana_net", lambda m: m["net"]):
+            self.assertEqual(st.paid_for({"net": 5, "mana_cost_ps": 50}), (0.0, 1.0))
+            lasts, share = st.paid_for({"net": -80.0, "mana_cost_ps": 100.0, "mana": 600.0})
+        self.assertEqual((lasts, share), (7.5, 0.4))      # 20 a second come back and 600 over 30 s are 20 more
+
+    def test_a_support_with_a_skill_of_its_own_needs_the_right_weapon(self):
+        self.assertNotIn("Caltrops", st.takes("Ice Shot"))
+        self.assertEqual(st.takes("Not a skill"), set())
+
 
 if __name__ == "__main__":
     unittest.main()

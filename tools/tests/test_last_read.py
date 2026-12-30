@@ -107,6 +107,7 @@ class Wording(unittest.TestCase):
         self.assertEqual(self.names("It fails set-defence."), ["checker-words"])
         self.assertEqual(self.names("Good.\nReceipt abc (x): CONDITIONAL on 2 lines."), [])
         self.assertEqual(self.names("a" * (mc.LONG + 1)), ["long"])
+        self.assertEqual(self.names("[here](https://example.com/" + "a" * mc.LONG + ")"), [], "an address isn't read")
 
 
 class Reader(Case):

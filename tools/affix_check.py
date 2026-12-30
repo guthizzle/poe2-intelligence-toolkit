@@ -296,6 +296,21 @@ def with_catalyst(raw, kind, quality):
     return out if found and any(CATALYST_TAGS[kind] & set(m[1].split(",")) for m in re.finditer(r"\{tags:([^}]*)\}", out)) else None
 
 
+def sockets_of(raw: str) -> list[str]:
+    """The rune in each socket of a rare or unique, "None" in an empty one. One the file leaves out counts as empty, unless the item is
+    corrupted: then no socket can be added. None at all when a rune's line is typed in without its name: which it is can't be told."""
+    lines = [x.strip() for x in raw.strip().split("\n")]
+    if len(lines) < 3 or lines[0] not in ("Rarity: RARE", "Rarity: UNIQUE") or no_runes(lines):
+        return []
+    mine = [x[6:] for x in lines if x.startswith("Rune: ")]
+    if not mine and any("{rune}" in x for x in lines):
+        return []
+    most = max((x[9:].count("S") for x in lines if x.startswith("Sockets: ")), default=0)
+    if "Corrupted" not in lines and lines[2] in base_sockets():
+        most = max(most, unique_sockets().get(lines[1].lower()) or base_sockets()[lines[2]])
+    return mine + ["None"] * (most - len(mine))
+
+
 def catalysed(raw):
     """{kind: the item with that catalyst at its most quality}, for each kind one of its modifiers is of. Empty for what takes none."""
     if re.search(r"^(Corrupted|Mirrored)|Kalandra's Touch", raw, re.M):

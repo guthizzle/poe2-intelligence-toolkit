@@ -55,6 +55,22 @@ class Play(unittest.TestCase):
         self.assertEqual(go(Skill(**HIT), [Burst("Any", "explode", 1.0, 1.5, share=1.0)])["uses"], 1)    # one after another, the whole row
         self.assertNotIn("Boom", go(Skill(**{**HIT, "hit": 1.0}, poison=60.0, poison_chance=1.0, poison_s=8.0), [boom])["by"])
 
+    def test_overkill_burns_the_rest_of_a_pack_and_wildfire_carries_it_on(self):
+        one = {**HIT, "hit": 2000.0, "crit_hit": 2000.0}
+        ash, wild = Burst("Ash", "burn", 1.0, 1.5, share=0.5), Burst("Ash", "burn", 1.0, 1.5, share=0.5, wild=1.5)
+        plain, burns, spreads = go(Skill(**one)), go(Skill(**one), [ash]), go(Skill(**one), [wild])
+        self.assertIn("Ash", burns["by"])
+        self.assertLess(burns["uses"], plain["uses"])
+        self.assertLessEqual(spreads["uses"], burns["uses"])
+        self.assertNotIn("Ash", go(Skill(**HIT), [ash])["by"])    # a hit that only just kills leaves nothing to burn with
+
+    def test_what_a_leap_sets_off_is_judged_when_it_hits_harder(self):
+        class Two:
+            def parts(self):
+                leap = {"name": "Leap Slam", "id": "LeapSlamPlayer", "plain": 10.0, "hits_ps": 1.5, "speed": 1.5, "mult": 1}
+                return [leap, {"name": "Thunderous Impact", "id": "TriggeredThunderousImpactPlayer", "plain": 900.0, "hits_ps": 9.0, "speed": 1.5, "mult": 6}]
+        self.assertEqual(pc.carried(Two(), "Leap Slam"), "Thunderous Impact")
+
     def test_a_skill_that_has_to_poison_first_needs_one_more_use(self):
         self.assertEqual(go(Skill(**HIT, radius=4.0, reach=6.0, first=1, poison_s=5.0))["uses"], 2)
 
@@ -118,6 +134,10 @@ class Words(unittest.TestCase):
         self.assertAlmostEqual(pc.fissures(["Supported Skills create an additional fissure", "Skills which create Fissures have a 20% chance to create an additional Fissure", "10% Surpassing Chance to create an additional Fissure",
                                             "Notable Passive Skills in Radius also grant 4% Surpassing Chance to create an additional Fissure"]), 2.3)
 
+    def test_a_seed_that_waits_for_other_damage_is_known_by_its_words(self):
+        page = (Path(pc.__file__).parent.parent / "data/skill-gems-1_0/gems/living-bomb.md").read_text(encoding="utf-8")
+        self.assertRegex(page, pc.WAITS)
+
     def test_uses_on_one_monster(self):
         s = Skill(**{**HIT, "crit": 0.5, "crit_hit": 300.0}, hits=2.0)      # 400 a use on average
         self.assertEqual(pc.on_one(s, {"life": 400.0, "magic_life": 2.5}), {"normal": 1, "magic": 3})
@@ -125,6 +145,10 @@ class Words(unittest.TestCase):
     def test_the_screen_follows_the_level(self):
         self.assertEqual(pc.field_of(100)["area_level"], 80)
         self.assertLess(pc.field_of(33)["life"], pc.field_of(80)["life"] / 10)
+
+    def test_frostbolts_explosion_waits_for_a_wall(self):
+        self.assertEqual(pc.fight_rows.pack_skill("FrostboltPlayer")["terrain_part"], "Explosion")
+        self.assertIsNone(pc.fight_rows.pack_skill("SunderPlayer")["terrain_part"])
 
 
 if __name__ == "__main__":

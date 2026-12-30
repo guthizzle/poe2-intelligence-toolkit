@@ -9,7 +9,7 @@ Ask these of every skill, unique, passive and downside.
 
 - **Who answers this event?** Pair something that happens very often with something that goes off each time. Hits on
   yourself, costs, dodge rolls, pickups, a freeze, pin or stun are events too. `event_pairs.py`
-- **Which one stat do two rules read?** Best of all when it gives both a flat and an increased part: then it counts squared.
+- **Which one stat do two rules read?** Best when it gives both a flat and an increased part.
 - **What if the downside is the fuel?** A cost, self-hit or drain can fill charges, Rage, Glory, flasks or recovery. Or cancel
   it: something you are immune to, or a penalty you already paid once, is free.
 - **What holds a strong bonus back?** A cooldown, chance, cap or requirement. Look for the piece that removes it: a chance
@@ -22,9 +22,9 @@ Then the ascendancy: name the scarce thing it supplies (fuel, a slot, a state, a
 
 ## 2. Prove the engine, then its damage line
 
-Write it as a chain, each link with its exact game text and id. A link without text is a guess: say so.
+Write it as a chain, each link with its exact game text and id. No text? Say it's a guess.
 
-- Read the main skill to its last line: a limit, a cooldown, a button that turns into another skill while it runs.
+- Read the main skill to its last line: a limit, a cooldown, a button that turns into another skill.
 - Read each support's first line against its skill: "you use yourself", minions, triggered, channelled, teleports, Payoff. Hold
   every "cannot", "no" and "only" line against every other piece, the ascendancy first.
 - The skill that applies a debuff often can't collect it, and a trigger rarely feeds itself. So split **maker** and
@@ -36,14 +36,21 @@ Write it as a chain, each link with its exact game text and id. A link without t
 - A loop with a start or a gap: search the game text for everything that starts, renews or shortens it, before you price gear.
 - For everything spent, write income and cost a second, in three rooms: a pack; an empty corridor; **minute two of a lone boss**.
   Fuel from kills is gone in the last two. Name what feeds it there.
-- Take out each piece. Those that stop the engine are the price of entry. List the slots they take: life, resistances and
-  rarity must fit in the rest.
+- Take out each piece. Those that stop the engine are its price. List their slots: life, resistances and rarity must fit
+  in the rest.
+
+**Three gates come before damage**:
+- Clear while you move, `pack_clear.py`: well under 40% of a screen a use, or over 4 s a screen? Name another skill
+  for maps (`quick_build.py beside`), or change engine.
+- Travel, `map_speed.py`: gear, not the skill, so no skill fails on its draft's speed. Wear what reaches the bar
+  (mechanics/map-speed) from the start and count the damage with it on.
+- An untested rule: count the honest line with the answer **no**. Under the bar? Find another engine.
 
 Then two damage lines against the bars (`builds.py bar`): base hit x rate x copies x the multipliers you can name.
 **Ceiling:** everything always on, best gear. **Honest:** a fight's average at the budget, true shares, mana lasting and the
-life bar paid for. Honest is often half the ceiling or lower. Ceiling under twice the bar? Change the payout
-now; supports won't close the gap. Beside them, before the search: travel speed and how far away a pack dies. A search
-told only of damage throws both out: `--hold` and `--keep` what gives them.
+life bar paid for. Honest is often half the ceiling. Ceiling under twice the bar? Change the payout
+now; supports won't close it. A search told only of damage throws
+clear and travel out: `--hold` and `--keep` what gives them.
 
 ## 3. Scale what the engine counts
 
@@ -59,15 +66,14 @@ resistance. The next point goes to the smallest one that truly applies.
 | Damage over time | its own type, levels, what the enemy takes | "gain as extra", penetration |
 | One hit stored, then carried by another skill | all damage in the stored hit | damage on the carrier |
 
-- Judge the passive tree by **value per point**, travel included.
-- Funnel into one damage type. Then lower the enemy's resistance **or** ignore or invert it: paying for both wastes one.
+- Judge passives by **value per point**, travel included.
+- Funnel into one damage type. Lower the enemy's resistance **or** ignore or invert it: paying for both wastes one.
   Move leech before you convert.
 - Crit is bought whole or not at all, unless it is just a switch for "on crit" effects.
-- Levels raise cost. Skills that only carry an effect stay low, unless the level decides whether that effect works.
+- Levels raise cost. Skills that only carry an effect stay low, unless its strength needs the level.
 
 ## 4. Clear, boss, buttons
 
-- Clear the screen while you move: area, chain, spread, explosions, copies.
 - What clears by itself often eats the stack a boss burst needs: change one support or skill for bosses.
 - Remove buttons by giving the job away: to a mirage, totem, minion, aura or trigger first, to an item last. Sum the Spirit first.
 - The second weapon set is a tool slot for long debuffs, charges or one cast, with its own passives. It counts only where the
@@ -75,17 +81,14 @@ resistance. The next point goes to the smallest one that truly applies.
 
 ## 5. Stay alive
 
-- Pick layers that don't fail together. "Not hit recently" ends on the first hit: add one that works **while** you are hit.
-- Killing or freezing first is a defence too, but not on immune bosses or against damage over time.
-- Prefer a slot that pays twice: a defence that is also the damage base, or one layer turned into another.
+- Compare whole layers first (Life, Energy Shield, evasion, armour, pairs), then pick ones that don't fail together. "Not hit recently" ends on the first hit: add one that works **while** you are hit.
 - Say what meets each ailment and big chaos hit, and what brings back Life, Energy Shield and mana without a flask press.
 
 ## 6. Order
 
 - Cheap version: **same engine, worse parts**. If it needs another skill, it is another build: level with that one, and
   name the item, gem or level that ends it.
-- First money: the piece the engine dies without. Then the threshold that makes it reliable. Last: breadth, and take out the
-  scaffolding.
+- First money: the piece the engine dies without. Then the threshold that makes it reliable. Last: breadth.
 
 ## 7. What kills most builds
 
@@ -103,12 +106,12 @@ fresh reader try to beat your best version. Then say what limits it
 
 **An idea**, in nine lines, before any PoB work: both damage lines, with each share you counted; engine as a chain with ids; what is
 scaled and why; clear; boss at minute two; staying alive; mapping buttons; pieces it dies without, their slots and price;
-weakest link and what would prove it. Novel means a crossing of systems nobody runs.
-Give the one you would play, or say that you found none.
+weakest link and what would prove it.
+Give one, or say that you found none.
 
 **A build**: the same nine lines with the tools' numbers against the bars, how to play it, and what beat the runner-up. Every gem
 and passive has a job: judge it by that job, not by single-target DPS. Name what takes over a removed job.
 
-**A change**: what goes and what comes, each with its text; the points or sockets it costs; what it does to maps and to bosses.
+**A change**: what goes and what comes, each with its text; its points or sockets; what it does to maps and bosses.
 
-Stuck on one concept, with this page and the tools tried? `python tools/deep_dive.py list`: a last resort that you must announce.
+Stuck on one concept, with this page and the tools tried? `python tools/deep_dive.py list`: a last resort, to be announced.

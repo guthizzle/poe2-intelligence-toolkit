@@ -266,7 +266,12 @@ def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> N
             said = [re.sub(r"\{[^}]*\}", "", lines[i]) for i in mod["lines"]]
             if any((slot, x) in unread for x in said):
                 continue
-            m = pob.swap(items=[{"slot": slot, "raw": "\n".join(x for i, x in enumerate(lines) if i not in mod["lines"])}])
+            try:
+                m = pob.swap(items=[{"slot": slot, "raw": "\n".join(x for i, x in enumerate(lines) if i not in mod["lines"])}])
+            except PobError as e:
+                if "a jewel with a radius" not in str(e):
+                    raise
+                break   # PoB can't take a line off a jewel that changes the passives around it, so its lines aren't judged
             moved = {k for k, v in base.items() if isinstance(v, (int, float)) and abs(v - (m.get(k) or 0)) > 1e-6 * max(1.0, abs(v))}
             if not moved - (PURSE if free else set()):
                 if any("Impale" in x for x in said):
@@ -326,7 +331,7 @@ def holds_itself(pob: Pob, name: str, items: dict[str, str], base: dict, out) ->
     for slot, raw in sorted(items.items()):
         lines = raw.split("\n")
         own = [x for x in lines if OWN.search(x) and "Requirement" not in x and re.search(r"\d", x)]
-        if not own:
+        if not own or slot.startswith("Jewel "):      # a jewel asks for none, and PoB can't swap one with a radius
             continue
         less, off = pob.swap(items=[{"slot": slot, "raw": "\n".join(x for x in lines if x not in own)}]), None
         short = {a: less[f"req_{k}"] - less[k] for a, k in ATTRIBUTES.items() if less[f"req_{k}"] > less[k] and base[f"req_{k}"] <= base[k]}
@@ -352,7 +357,7 @@ def minions(pob: Pob, name: str, view: dict, items: dict[str, str], base: dict, 
         out.add("minion-cull", "info", name, f"PoB's own Full DPS is {base['cull_dps'] / base['dps']:.0%} higher: it gives the character's Culling Strike to the minions' hits, "
                 "which don't have it. Every number here leaves that out", "PoB result")
     far = [n["id"] for n in view["nodes"] if any(PRESENCE.search(x) for x in n["stats"] or [])]
-    less = [{"slot": slot, "raw": "\n".join(x for x in raw.splitlines() if not PRESENCE.search(x))} for slot, raw in items.items() if PRESENCE.search(raw)]
+    less = [{"slot": slot, "raw": "\n".join(x for x in raw.splitlines() if not PRESENCE.search(x))} for slot, raw in items.items() if PRESENCE.search(raw) and not re.search(r"^Radius:", raw, re.M)]   # PoB can't change a jewel with a radius in place
     if (far or less) and base["dps"]:
         lost = 1 - pob.swap(items=less, remove=far)["dps"] / base["dps"]
         if lost > 0.01:
@@ -388,6 +393,9 @@ def anoint(pob: Pob, name: str, view: dict, amulet: str, base: dict, out) -> Non
         return
     nodes, taken = tree_path.load_tree(), {n["id"] for n in view["nodes"]}
     may, cut = gear_search.anointable(), tree_path.flask_only(nodes, "")
+    for said in re.findall(r"^\S*\{enchant\}\S*Allocates (.+)$", amulet, re.M):
+        if may and said.strip() not in may:
+            out.add("anoint", "fail", name, f"the amulet allocates {said.strip()}, which has no recipe: nobody can anoint it. Take another notable", "game data (the anointing recipes)", "recipe")
     bare = re.sub(r"^(Implicits: )(\d+)", lambda m: f"{m[1]}{int(m[2]) - 1}", amulet.replace(has[0] + "\n", ""), count=1, flags=re.M)
     own = upgrades.worth(base, pob.swap(items=[{"slot": "Amulet", "raw": bare}]))
     need = {"chaos": base["chaos_res"], "rarity": min(base["rarity"], 100), "recovery": 0.0}

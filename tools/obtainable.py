@@ -298,6 +298,8 @@ def allowed_section(section, text):
 
 
 def check_line(line, pool_name, text, corrupted=False):
+    quality = re.search(r"^CatalystQuality: (\d+)", text, re.M | re.I)      # shown in the number, unless {tags:...} makes PoB add it
+    more = 1 + int(quality[1]) / 100 if quality and "{tags:" not in text else 1
     key, nums = shape(line)
     rows = [r for r in pool(pool_name).get(key, []) if r[0].startswith("corrupt") == corrupted]
     if not rows:
@@ -306,7 +308,7 @@ def check_line(line, pool_name, text, corrupted=False):
     if not open_rows:  # the rune may have been replaced after the craft
         tag = re.match(r"special: (\w+) tag", rows[0][0])
         return "UNCONFIRMED", f"only rolls while a 'Can roll {tag[1].title()} modifiers' rune is socketed"
-    if any(all(have[0] <= top[1] for have, top in zip(nums, r[2])) for r in open_rows):
+    if any(all(have[0] <= top[1] * more for have, top in zip(nums, r[2])) for r in open_rows):
         return None
     best = defaultdict(float)  # one line can be two modifiers added together
     for _, family, tops, _ in open_rows:
@@ -315,7 +317,8 @@ def check_line(line, pool_name, text, corrupted=False):
         return None
     best_mod = max(open_rows, key=lambda r: [t[1] for t in r[2]])
     text = mod_texts().get(best_mod[3], ("", best_mod[3]))[1].replace("\n", " / ")
-    return "FAIL", f"above the highest roll on this base: {text}"
+    hint = " (a catalyst's quality comes on top: the item needs its Catalyst and CatalystQuality lines)" if more == 1 and pool_name in ("rings", "amulets") else ""
+    return "FAIL", f"above the highest roll on this base: {text}{hint}"
 
 
 @lru_cache(None)

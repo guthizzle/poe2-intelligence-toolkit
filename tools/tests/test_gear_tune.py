@@ -85,7 +85,8 @@ class Parts(unittest.TestCase):
         self.assertFalse(t.stays("Weapon 1", lines, mod))
 
     def test_which_sockets_are_empty(self):
-        sockets = gear_tune.Tune.sockets
+        import affix_check
+        sockets = affix_check.sockets_of
         rare = "Rarity: RARE\nX\nCorsair Coat\n{}Implicits: 0"
         self.assertEqual(sockets(rare.format("")), ["None", "None"])
         self.assertEqual(sockets(rare.format("Sockets: S S\nRune: Body Rune\n")), ["Body Rune", "None"])
@@ -143,6 +144,17 @@ class Whole(unittest.TestCase):
                 code, said = tune(BOW, *args)
                 self.assertEqual(code, 1)
                 self.assertRegex(said, re.escape(why))
+
+    def test_a_dead_pob_leaves_what_was_found(self):
+        """Memory ran out after 12 minutes and the whole search was lost (2026-12-30)."""
+        said = []
+        t = gear_tune.Tune.__new__(gear_tune.Tune)
+        t.say, t.began, t.end, t.now, t.done = said.append, 0.0, 0.0, {}, ["Ring 1: better"]
+        t.told, t.w = (lambda m: ""), mock.Mock(checks=5)
+        with mock.patch.object(t, "climb", side_effect=gear_tune.PobError("PoB stopped")):
+            t.run()
+        self.assertEqual(t.done, ["Ring 1: better"])
+        self.assertTrue(any("STOPPED EARLY" in x for x in said))
 
 
 if __name__ == "__main__":

@@ -551,6 +551,7 @@ class Score:
     def work_out(pob, build: Path, loadout: str | None) -> dict:
         """What is worked out once at the start: which skills play and what of the loadout stays the same."""
         info = pob.load(build)
+        loadout = loadout or info.get("loadout") or next(iter(pob.loadouts()), None)     # its plan is saved under its name
         info = pob.loadout(loadout) if loadout else info
         told, rows = facts(pob, info, fight_rows.plan_of(build, loadout)), pob.parts()
         told |= {"ramp_share": ramp_share(pob, info["base"]["dps"], told["plan"]), "stages": stages(pob, info["base"], told, rows)}
@@ -566,11 +567,10 @@ class Score:
             return {**m, "peak_dps": m["dps"]}
         at = json.dumps([rows, m["mana_unreserved"], m["mana_regen"], m["mana_leech"], m["life"]], sort_keys=True)
         if at not in self.known:
-            import mana_fight
             try:
                 r = simulate(rows, self.constants["told"], m, seconds=fight_rows.setting("search_length"), n=int(fight_rows.setting("fights_in_search")))
                 self.known[at] = {f"sim_{c}": x["dps"] for c, x in r["cases"].items()}
-            except mana_fight.NoSuchSkill:   # the cycle was read at the start, so this try took a skill it presses away, such as one a staff grants: worth nothing
+            except (ValueError, ZeroDivisionError):   # the cycle was read at the start, so this try took a skill it presses away or left it without a speed: worth nothing
                 self.known[at] = dict.fromkeys((f"sim_{c}" for c in CASES), 0.0)
         found = self.known[at]
         return {**m, "peak_dps": m["dps"], "dps": found["sim_likely"], **found}

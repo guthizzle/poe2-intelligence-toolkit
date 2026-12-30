@@ -199,7 +199,7 @@ class Tune:
             raise BadFormula(f"nothing is worn in {', '.join(sorted(unknown))}; there are {', '.join(sorted(self.items))}")
         self.open = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and worn_mods(raw)
                      and (s in gear_search.RARE or s.startswith("Jewel ") and "Radius" not in raw)]
-        self.socketed = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and s in gear_search.RARE and self.sockets(raw)] if a.runes else []
+        self.socketed = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and s in gear_search.RARE and affix_check.sockets_of(raw)] if a.runes else []
         anything = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and (s in gear_search.RARE or s.startswith("Jewel "))]
         self.corruptible = [s for s in anything if gear_search.other_corruptions(self.items[s], a.corruptions == "all")] if a.corruptions else []
         self.catalysed = [s for s in anything if s == "Amulet" or s.startswith("Ring ")]
@@ -323,24 +323,9 @@ class Tune:
                     and not support_check.blocked_by(n, bodies.get(n, ""), active.get(gems[0]) or set())]
         return out
 
-    @staticmethod
-    def sockets(raw: str) -> list[str]:
-        """The rune in each socket of a rare or unique, "None" in an empty one. One the file leaves out counts as empty, unless the item is
-        corrupted: then no socket can be added. None at all when a rune's line is typed in without its name: which it is can't be told."""
-        lines = [x.strip() for x in raw.strip().split("\n")]
-        if len(lines) < 3 or lines[0] not in ("Rarity: RARE", "Rarity: UNIQUE") or affix_check.no_runes(lines):
-            return []
-        mine = [x[6:] for x in lines if x.startswith("Rune: ")]
-        if not mine and any("{rune}" in x for x in lines):
-            return []
-        most = max((x[9:].count("S") for x in lines if x.startswith("Sockets: ")), default=0)
-        if "Corrupted" not in lines and lines[2] in affix_check.base_sockets():
-            most = max(most, affix_check.unique_sockets().get(lines[1].lower()) or affix_check.base_sockets()[lines[2]])
-        return mine + ["None"] * (most - len(mine))
-
     def runes(self, slot: str) -> list[Move]:
         """Another rune in each socket, and one in the first that is empty."""
-        base, mine = self.items[slot].strip().split("\n")[2].strip(), self.sockets(self.items[slot])
+        base, mine = self.items[slot].strip().split("\n")[2].strip(), affix_check.sockets_of(self.items[slot])
         row = self.gear.bases.get(base)
         elsewhere = {gear_search.limits()[r] for s, raw in self.items.items() if s != slot for r in re.findall(r"^Rune: (.+)$", raw, re.M) if r in gear_search.limits()}
         out = []
@@ -355,7 +340,7 @@ class Tune:
 
     @lru_cache(None)
     def _runed(self, slot: str, raw: str, i: int, rune: str) -> str | None:
-        runes = self.sockets(raw)
+        runes = affix_check.sockets_of(raw)
         try:
             if not self.pob.socket_item(raw, [rune])["lines"]:
                 return None
@@ -512,15 +497,20 @@ class Tune:
             if not fresh or (slot, *fresh) in tried:
                 continue
             tried.add((slot, *fresh))
-            before = dict(self.items), {k: list(v) for k, v in self.groups.items()}, self.best, list(self.done)
+            before, was = (dict(self.items), {k: list(v) for k, v in self.groups.items()}, self.best, list(self.done)), self.now
             self.now, self.items[slot] = self.w.apply(m.change()), raw
             self.best, self.held = self.judge.score(self.now), {(slot, t) for t in fresh}
             self.done.append(m.said)
             self.steps.clear()
-            self.climb()
-            self.held = set()
-            self.steps.clear()
-            self.climb()
+            try:
+                self.climb()
+                self.held = set()
+                self.steps.clear()
+                self.climb()
+            except PobError:
+                self.items, self.groups, _, self.done = before
+                self.now = was
+                raise
             if self.best > before[2] + WORTH:
                 self.say(f"{time.time() - self.began:4.0f} s  {self.told(self.now)}  better than before {m.said}")
                 return True
@@ -534,9 +524,12 @@ class Tune:
 
     def run(self) -> None:
         self.say(f"   0 s  {self.told(self.now)}  as it is")
-        self.climb()
-        while not self.late and self.shake():
-            pass
+        try:
+            self.climb()
+            while not self.late and self.shake():
+                pass
+        except PobError as e:   # a PoB process died, such as when memory ran out: what was found so far still counts
+            self.say(f"STOPPED EARLY, so this isn't the best there is: {e}")
         self.say(f"{time.time() - self.began:4.0f} s  {'out of time' if self.late else 'nothing better is left'} after {self.w.checks:,} tries")
 
     def write(self, out: Path) -> dict:

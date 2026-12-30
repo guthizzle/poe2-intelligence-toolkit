@@ -202,14 +202,15 @@ class Parts(unittest.TestCase):
         self.assertEqual(sorted(map(str, got)), sorted(map(str, qb.rewarded(got, 92))))
 
     def test_a_setting_nothing_supplies_is_looked_for_once(self):
-        x = {"name": NAME, "config": {"usePowerCharges": True, "enemyDistance": 20, "buffOnslaught": True}}
-        w = mock.Mock(title=NAME, plan={"loadouts": [x]}, measure=lambda plans: [{"dps": 1}])
-        with mock.patch.object(qb, "supplied", return_value=(["usepowercharges"], {"multiplierChannelling": 2})) as asked, mock.patch.object(qb.make_build, "make"):
+        x = {"name": NAME, "config": {"usePowerCharges": True, "enemyDistance": 20, "buffOnslaught": True, "purpleFlameStacks": 3}}
+        # without 3 flames PoB takes 10 of them: a setting below what it assumes stays (2026-12-30)
+        w = mock.Mock(title=NAME, plan={"loadouts": [x]}, now={"dps": 1}, measure=lambda plans: [{"dps": 1 if "purpleFlameStacks" in p["loadouts"][0]["config"] else 9} for p in plans])
+        with mock.patch.object(qb, "supplied", return_value=(["usepowercharges", "purpleflamestacks"], {"multiplierChannelling": 2})) as asked, mock.patch.object(qb.make_build, "make"):
             said = qb.Work.settings(w, 0)
         self.assertIn("turned off usePowerCharges", said)
         self.assertIn("set multiplierChannelling to 2", said)
         self.assertEqual(asked.call_count, 1, "each look opens PoB for ten seconds")
-        self.assertEqual(w.plan["loadouts"][0]["config"], {"enemyDistance": 20, "buffOnslaught": True, "multiplierChannelling": 2})
+        self.assertEqual(w.plan["loadouts"][0]["config"], {"enemyDistance": 20, "buffOnslaught": True, "purpleFlameStacks": 3, "multiplierChannelling": 2})
 
     def test_a_warning_can_turn_a_setting_off_too(self):
         found = [{"id": "condition:conditionenemychilled@x", "level": "warn", "unsupplied": True}, {"id": "condition:conditionenemyshocked@x", "level": "warn"},

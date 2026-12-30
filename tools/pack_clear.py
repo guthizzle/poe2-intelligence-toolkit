@@ -32,6 +32,9 @@ SERPENT = re.compile(r"([\d.]+)% chance to create an additional serpent to attac
 STORES = re.compile(r"Stores ([\d.]+)% of damage per second of Poisons, up to ([\d,]+)")
 FISSURES = re.compile(r"creates? (an|\d+) additional fissures?\b", re.I)
 MORE_FISSURES = re.compile(r"([\d.]+)% (?:surpassing )?chance to create an additional fissure", re.I)
+BURNS = re.compile(r"Ignites as though dealing \+?([\d.]+)% of\s+Overkill damage")
+WILDFIRE = re.compile(r"Ignites inflicted by Supported Skills Spread to other\s+enemies that stay within ([\d.]+) metres")
+WAITS = re.compile(r"Explodes after enemy is dealt damage equal to \d+% of its Ailment Threshold")
 STORE = "PlagueBearerNovaPlayer"
 DEBUFFS = re.compile(r"^(conditionEnemy|multiplier.*(Enemy|Wither)|.*OnEnemy)", re.I)
 
@@ -97,18 +100,31 @@ def freeze_bar(pob, name: str, level: int) -> float:
     return max((r["freeze"] for r in pob.ailments([name], {"enemyIsBoss": "None", "enemyLevel": level})["skills"]), default=0.0)
 
 
+def carried(pob, main: str) -> str:
+    """What the main skill sets off each time it is used, when that hits harder than the skill itself, such as Thunderstep's slam on a leap."""
+    rows, sets_off = pob.parts(), fight_rows.triggers()
+    size = lambda r: r["plain"] * (r["hits_ps"] / r["speed"] if r["speed"] else r["mult"])  # noqa: E731
+    own = max((size(r) for r in rows if r["name"] == main), default=0.0)
+    found = [r for r in rows if (t := sets_off.get(r["id"])) and t["event"] == "use" and t["by"] == "other" and r["speed"] and size(r) > own]
+    return max(found, key=size)["name"] if found else ""
+
+
 def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = None, area: int = 0) -> dict:
     """The clear of the loadout PoB is on, with one skill (else the main skill). area: the area's level; left out, that of its stage's maps."""
     import charge_budget
-    name = skill or info["context"]["main_skill"]
+    name = skill or carried(pob, info["context"]["main_skill"]) or info["context"]["main_skill"]
     rows = [r for r in pob.parts([name] if skill else ()) if r["name"] == name and (r["plain"] > 0 or r["ailments"])]
     if not rows:
         raise ValueError(f"PoB has no damage for a skill called {name} in this loadout")
     r = max(rows, key=lambda r: (r["picked"], bool(r.get("counted")), r["hits_ps"]))
     said = [x for x in charge_budget.lines_of(pob)[0]]
     mine = "\n".join(x["line"] for x in said if x.get("skill") == name)
+    if m := WAITS.search(mine):
+        raise ValueError(f"{name} deals nothing until other damage sets it off ({m[0].lower()}), so it can't clear alone: ask for the skill that does")
     lines = [x["line"] for x in said if not x["gem"] or not x.get("support") or name in (x.get("inside") or ()) or x.get("skill") == name]
     known, level = fight_rows.pack_skill(r["id"]), info["context"]["level"]
+    if known.get("terrain_part") and r.get("part") == known["terrain_part"]:
+        raise ValueError(f"PoB is on {name}'s {r['part']}, which goes off only on terrain [{known['source']}]: it clears nothing in the open. Give the skill \"stat_set\": 1 in the plan and measure that")
     boss = None if area else build_stages.boss(info.get("loadout") or "", level)
     field = field_of(level, area or (min(int(boss["monster_level"]), int(fight_rows.setting("pack_level"))) if boss else 0))
     types = pob.show(name)["context"]
@@ -137,6 +153,10 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
         raise ValueError("Plague Bearer is counted only when the build has it: its store depends on the gem's level. Put it in with try_out.py or in a copy")
     found = bursts_of(lines, named(more), named(less))
     for b in found:
+        if b["does"] == "burn":
+            own = [x["line"] for x in said if x.get("skill") == b["name"] or b["name"] in (x.get("inside") or ())]
+            b["life_share"] = max((float(m[1]) / 100 for x in own if (m := BURNS.search(x))), default=b["life_share"])
+            b["wild"] = next((float(m[1]) for x in own if (m := WILDFIRE.search(x))), 0.0)
         if m := re.search(rf"{re.escape(b['line'])}\s*(\d+) enemies within ([\d.]+) metres", "\n".join(lines)):
             b["most"], b["radius_m"] = int(m[1]), float(m[2])    # at the gem's own level
     splash = next((b for b in found if b["does"] == "splash" and r["strike"]), None)
@@ -146,7 +166,7 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
         shape(s, known, max((c["detail"].get("range") or 0.0 for c in pob.costs() if c["name"] == name), default=0.0) or fight_rows.setting("strike_reach"))
     if s.fan:
         s.lines = fissures(lines)
-    bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0) for b in found if b is not splash]
+    bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0, b.get("wild", 0.0)) for b in found if b is not splash]
     speed = 3.7 * info["base"]["move"]
     got = clears(s, bursts, n=n or int(fight_rows.setting("pack_screens")), seed=int(fight_rows.setting("seed")), speed=speed, store=store, **{a: b for a, b in field.items() if a != "area_level"})
     assumed = [f"{b['name']}: {b['why']} [{b['source']}]" + ("; its radius is our estimate" if b["radius_basis"] == "estimate" else "") for b in found]

@@ -42,8 +42,9 @@ def judge(text: str, kind: str = "", shown: list[str] = ()) -> list[tuple[str, s
     if kind in ("", "craft", "price"):
         found("gamble", re.compile(r"\bgambl\w+", re.I), "a craft without a sale is \"unproven\"")
     found("checker-words", OURS, "words of our own checks")
-    if len(text) > LONG:
-        out.append(("long", f"{len(text):,} characters, at most {LONG:,}: put the detail in what it comes with"))
+    seen = re.sub(r"\[([^\]]*)\]\([^)\s]*\)", r"\1", text)     # a link's address isn't read
+    if len(seen) > LONG:
+        out.append(("long", f"{len(seen):,} characters, at most {LONG:,}: put the detail in what it comes with"))
     return out
 
 

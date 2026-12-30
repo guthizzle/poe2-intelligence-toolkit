@@ -37,6 +37,7 @@ from typing import Callable
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import affix_check  # noqa: E402
+import blind  # noqa: E402
 import build_view  # noqa: E402
 import db  # noqa: E402
 import make_build  # noqa: E402
@@ -79,22 +80,29 @@ CATCH = {   # words of a gem's text -> what PoB counts all the same
 GIANT = "Giant's Blood"   # holds a two-handed weapon in one hand
 BASES = 8        # of a weapon tried when a rare has to be made up
 PER_SLOT = 4     # uniques per slot tried together
+FIGHT = 30          # seconds a boss fight takes when it is judged whether mana lasts
 NOT_WORN = {"Jewels", "Charms", "Tablet", "Relics", "Mana Flasks", "Life Flasks", ""}  # everything else is a weapon
 
 
 def donors(at: int = 0) -> list[tuple[Path, str]]:
-    """(file, loadout) of every endgame loadout among the saved builds, or of every one near level `at`; a copy with none yet starts from the examples."""
+    """(file, loadout) of every endgame loadout among the saved builds, or of every one near level `at`; a copy with none yet starts from the examples.
+    A blind job gets none of a build that has the job's skill in it: its gear is what somebody else worked out for that skill."""
     import xml.etree.ElementTree as ET
 
     from harness.components import builds
+
+    who = blind.subject()
 
     def endgame(files: list[Path]) -> list[tuple[Path, str]]:
         out = []
         for f in files:
             try:
-                titles = [s.get("title") or "" for s in ET.parse(f).getroot().iterfind("Tree/Spec")]
+                root = ET.parse(f).getroot()
             except (ET.ParseError, OSError):
                 continue
+            if any(blind.about(g.get("nameSpec") or "", who) for g in root.iter("Gem")):
+                continue
+            titles = [s.get("title") or "" for s in root.iterfind("Tree/Spec")]
             out += [(f, t) for t in titles if ((level_in(t) or 0) >= ENDGAME if not at else abs((level_in(t) or -99) - at) <= NEAR)]
         return out
 
@@ -325,12 +333,20 @@ def other_sets(pob: Pob, skill: str) -> list[tuple[str, float]]:
     return [(r["part"] or "another part", deals(r)) for r in pob.parts([skill], every=True) if r["name"] == skill and not r["picked"] and deals(r) > 0]
 
 
+def paid_for(m: dict) -> tuple[float, float]:
+    """(seconds until mana runs out, 0 when it lasts; the share of the uses a fight of FIGHT seconds has mana for)."""
+    if (short := mana_fix.mana_net(m)) >= 0 or m["mana_cost_ps"] <= 0:
+        return 0.0, 1.0
+    pool = max(m.get("mana_unreserved") or m["mana"], 0)
+    return pool / -short, min(1.0, max(0.0, (pool / FIGHT + short + m["mana_cost_ps"]) / m["mana_cost_ps"]))
+
+
 def careful(d: Draft, skill: str) -> list[str]:
     """What the number takes for granted."""
     out = catches(skill)
-    if (short := mana_fix.mana_net(d.best)) < 0 and d.best["mana_cost_ps"] > 0:
-        pool = max(d.best.get("mana_unreserved") or d.best["mana"], 0)
-        out.append(f"mana runs out after {pool / -short:.0f} s ({-short:,.0f} a second short), and PoB counts on")
+    lasts, share = paid_for(d.best)
+    if share < 1:
+        out.append(f"mana runs out after {lasts:.0f} s ({-mana_fix.mana_net(d.best):,.0f} a second short), and PoB counts on: over {FIGHT} s it pays for {share:.0%} of the uses, {d.best['dps'] * share:,.0f} a second")
     for name, dps in d.others:
         out.append(f"its {name} would be {dps:,.0f} a second, and isn't in the number: " + ("only while its condition holds" if UNSURE.search(name) else "add it where both hit the same enemy"))
     return out
@@ -554,6 +570,15 @@ class Crew:
         self.pool.shutdown()
 
 
+def takes(skill: str) -> set[str]:
+    """The supports that work on this skill by PoB's own rule; empty for one that no gem gives."""
+    import support_check
+    try:
+        return set(support_check.fits(skill))
+    except SystemExit:
+        return set()
+
+
 def find_supports(crew: Crew, d: Draft, skill: str, lineage: bool, own: int = 1, stay: list[str] = (), banned=lambda name: False) -> list[str]:
     """Fills the skill's support slots one after another, each with the best of all supports beside those already in.
     stay: supports the opened draft has already, which nothing replaces.
@@ -563,6 +588,8 @@ def find_supports(crew: Crew, d: Draft, skill: str, lineage: bool, own: int = 1,
     """
     every, picks = mana_fix.support_gems(3, lineage, False), []
     sure = {n for n in obtainable.allowed("supports", conditional=False) if not obtainable.fed_by(n)}
+    if own == 1 and (known := takes(skill)):
+        every = {n: f for n, f in every.items() if n in known}   # PoB would count one that adds a skill of its own, such as Caltrops, on any weapon
     taken = {every.get(n, n) for n in stay}
     allowed = {n: f for n, f in every.items() if n in sure and f not in taken and not banned(n)}
     base = crew.all(lambda p: d.open(p))[0]
@@ -645,6 +672,8 @@ def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
     crew = Crew()
     try:
         lend = [(a.donor, a.loadout)] if a.donor else donors(a.at)
+        if getattr(a, "ranking", False):
+            lend = list({f: (f, t) for f, t in lend}.values())   # loadouts of one file are much alike: its last one stands for all
         plans, armed = ready(crew, a, lend, folder)
         drafts = sorted(crew.each(lambda p, d: Draft(d, a, p, folder, plans.get(d), armed.get(d, "")), lend), key=lambda d: -d.base["dps"])
         deep: list[Draft] = []
@@ -727,7 +756,7 @@ def main() -> int:
         return one(a)[0]
     if a.keep:
         ap.error("--keep takes one skill")
-    ends = []
+    ends, a.ranking = [], True
     for a.skill in dict.fromkeys(a.skills):
         a.level = told or (gem_level_at(a.skill, a.at) if a.at else 20)
         print(f"# {a.skill}\n", flush=True)
@@ -740,9 +769,9 @@ def main() -> int:
 def table(ends: list[tuple[str, Draft | None]]) -> str:
     """The skills beside each other, most damage first."""
     done = sorted(((s, d) for s, d in ends if d), key=lambda e: -e[1].best["dps"])
-    out = ["| Skill | Borrowed gear | With supports | With uniques | Gear from |", "|---|---|---|---|---|"]
-    out += [f"| {s} | {d.base['dps']:,.0f} | {d.linked['dps']:,.0f} | {d.best['dps']:,.0f} | {d.name} |" for s, d in done]
-    out += [f"| {s} | couldn't be tried | | | |" for s, d in ends if not d]
+    out = [f"| Skill | Borrowed gear | With supports | With uniques | What its mana pays for in {FIGHT} s | Gear from |", "|---|---|---|---|---|---|"]
+    out += [f"| {s} | {d.base['dps']:,.0f} | {d.linked['dps']:,.0f} | {d.best['dps']:,.0f} | {d.best['dps'] * paid_for(d.best)[1]:,.0f} | {d.name} |" for s, d in done]
+    out += [f"| {s} | couldn't be tried | | | | |" for s, d in ends if not d]
     return "\n".join([*out, "", "Quick tests in other builds' gear: starts, not limits, so the order can change once a skill has a tree of its own."])
 
 
