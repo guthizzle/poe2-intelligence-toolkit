@@ -35,6 +35,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `simulate_charges`: whether a build makes enough charges for what spends them
 - `get_fight_rules`: the hit rates and assumptions those three use, and where each comes from
 - `get_jewel_reach`: which passives a radius jewel reaches in every socket of a build's tree, and what they cost in points
+- `get_small_passive_worth`: whether small passives on their own beat whole clusters for a build, per point
 - `get_fight_plan`, `save_fight_plan`: look up or save what you press in a boss fight with a build
 - `get_verdicts`: what you said about past builds and ideas
 - `get_test_results`: what in-game tests showed, and where Path of Building is wrong
@@ -82,6 +83,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `tree_weights.py`: the best passive tree, also for every stage with passives kept only until a level, and the best supports
 - `tree_sets.py`: separate passives for two weapon sets, such as one for maps and one for bosses
 - `aims.py`: what every search must keep, never take and aim for, saved under a name
+- `small_passives.py`: what small passives give on their own per point, beside the best whole clusters
 - `tree_path.py`: how many points a tree change costs, and what a radius jewel reaches in every socket
 - `tree_picture.py`: draws a tree, or all stages of a build in one picture, each in its own colour
 - `try_out.py`: compares your own ideas side by side, or makes one change (another base, a support) in every loadout

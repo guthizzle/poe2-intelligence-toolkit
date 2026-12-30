@@ -6,7 +6,7 @@
 
 `open` needs a started job. It files what was lacking as a tool gap, puts the opening on the job's receipt line and prints the
 words to send to the owner and the coordinator BEFORE going on. So every opening makes governance/how-to-build.md or a tool
-better, and nobody leans on these pages (decision 0060). --tool names what fell short when it isn't the prompt.
+better, and nobody leans on these pages (decision 0061). --tool names what fell short when it isn't the prompt.
 Stdlib only.
 """
 from __future__ import annotations
