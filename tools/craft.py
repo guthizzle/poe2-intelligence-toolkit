@@ -25,6 +25,7 @@ Runs are saved in the records database (craft_run and the tables beside it); not
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import re
@@ -378,7 +379,14 @@ def steps(r: dict, least: float = 0.02) -> list[str]:
             continue
         out.append(f"       {'Pick the choice worth most' if p['use'] == 'Reveal' else 'Use ' + ' with '.join([p['use'], ' and '.join(p['omens'])] if p['omens'] else [p['use']])}" + (f", marking {p['marks']}" if p["marks"] else "") + (f" ({money(p['cost'])} div)" if p["cost"] else "") + f". Selling now: {money(p['sells'])}")
         go = sorted((x for x in p["to"] if x[0] in there), key=lambda x: -x[1])[:6]
-        out.append("       then " + ", ".join(f"{q:.0%} to {n}" for n, q in go) + (f", {rest:.0%} elsewhere (ask `next`)" if (rest := 1 - sum(q for _, q in go)) > 0.005 else ""))
+        said, at = {n for n, _ in go}, {x["n"]: x for x in r["places"]}
+        rare = [(q, at[n]["worth"] if at[n]["use"] else at[n]["sells"]) for n, q in p["to"] if n in at and n not in said]
+        lost, sum_ = 1 - sum(q for _, q in go) - sum(q for q, _ in rare), sum(q for q, _ in rare)
+        out.append("       then " + ", ".join([*(f"{q:.0%} to {n}" for n, q in go), *([f"{sum_:.0%} to {len(rare)} other places worth {money(sum(q * w for q, w in rare) / sum_)} on average"] if sum_ > 0.005 else []), *([f"{lost:.0%} elsewhere (ask `next`)"] if lost > 0.005 else [])]))
+    if not r.get("finish"):
+        ends = sorted((p for p in r["places"] if not p["use"]), key=lambda p: p["sells"])
+        bands = [(a, b, [p for p in ends if a <= p["sells"] < b]) for a, b in itertools.pairwise((0, 1, 5, 10, 20, 50, 100, math.inf))]
+        out.append("What it ends as, all places counted: " + ", ".join(f"{sum(p['met'] for p in l):.0%} sell for {f'under {b}' if not a else f'{a} or more' if b == math.inf else f'{a} to {b}'} div" for a, b, l in bands if sum(p["met"] for p in l) > 0.001))
     return out
 
 
