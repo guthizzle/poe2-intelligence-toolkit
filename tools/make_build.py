@@ -196,7 +196,8 @@ def rewards(level: int) -> list[int | str]:
 def join(nodes: dict, wanted: list, cls: str, ascendancy: str | None, warnings: list[str]) -> tuple[list[int], set[int], dict[int, int]]:
     """(every passive to allocate, the attribute passives among them, {a passive that offers a choice: PoB's id of the pick})."""
     said = {str(w).strip().lower() for w in wanted}
-    seconds = frozenset(i for i, n in tree_path.ascendancy_nodes(nodes, ascendancy).items() if tree_path.second_starts(nodes, {i})
+    opens = {i for n in nodes.values() if isinstance(n, dict) for i in tree_path._vals((n.get("unlockConstraint") or {}).get("nodes"))}  # The Unseen Path
+    seconds = frozenset(i for i, n in tree_path.ascendancy_nodes(nodes, ascendancy).items() if (i in opens or tree_path.second_starts(nodes, {i}))
                         and said & {str(i), str(n.get("name", "")).lower()})
     main, start, asc, asc_start = graphs(nodes, cls, ascendancy, seconds)
     have, have_asc = {start}, {asc_start} if asc_start else set()
