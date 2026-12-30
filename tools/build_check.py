@@ -1496,12 +1496,12 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
             parts = [judge(first, info, todo[::workers], len(names) > 1)] + [o.result() for o in others]
         giving = [(title, later) for title, later in giving_back(path) if not loadout or later == loadout]
         review_checks.respecs(first, path, giving, level_in, out)
-    planner = ingame_build.rivals(path.parent, ingame_build.base_name(path))
-    if len(planner) > 1:
-        out.add("planner-files", "fail", None, f"{len(planner)} in-game files for one build, it gets one from its first level to the finished version: "
-                + ", ".join(p.name for p in planner), "the files beside it (tools/ingame_build.py)")
-    elif planner and not loadout and names:
-        review_checks.planner(first, planner[0], names, level_in, out)
+        planner = ingame_build.rivals(path.parent, ingame_build.base_name(path))
+        if len(planner) > 1:
+            out.add("planner-files", "fail", None, f"{len(planner)} in-game files for one build, it gets one from its first level to the finished version: "
+                    + ", ".join(p.name for p in planner), "the files beside it (tools/ingame_build.py)")
+        elif planner and not loadout and names:
+            review_checks.planner(first, planner[0], names, level_in, out)
     judged = [parts[k % workers][k // workers] for k in range(len(todo))]
     for _, found in judged:
         out.extend(found)
