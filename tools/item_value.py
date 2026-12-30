@@ -9,7 +9,7 @@
   python tools/item_value.py <item.txt> --hide-matches     as if nobody had a listing with the item's main line
   python tools/item_value.py test [--least 20]   how far off it is: saved listings priced from all the others, and again with their
         matches hidden too. One in 8, a few minutes; --every 1 takes them all, in half an hour
-  python tools/item_value.py test --unseen <folder> [--half a]   listings read for a test and kept out of the saved ones: by kind and level
+  python tools/item_value.py test --unseen <folder> [--half a | --learn]   listings read for a test and kept out of the saved ones: by kind and level
   python tools/item_value.py test --sales        the same against what the owner's items sold for
 
 The factors:
@@ -731,32 +731,46 @@ def _sales() -> list[dict]:
 LEVELS = (("low", 0, 5), ("middle", 5, 50), ("good", 50, 600), ("top", 600, math.inf))   # what an item of a kind asks, in divines
 
 
-def unseen(folder: Path, half: str) -> list[dict]:
-    """Every listing in the files of a folder, priced by what the saved ones say. They must not be saved in this copy. half: "a", "b" or "" for all, by listing id."""
+def unseen(folder: Path, half: str, learn: bool = False) -> list[dict]:
+    """Every listing in the files of a folder, priced by what the saved ones say. They must not be saved in this copy. half: "a", "b" or "" for all, by listing id.
+    learn: price half b after learning from half a as well, as if that had been saved: what reading such listings brings."""
     others, model = learned()
     if not model:
         raise SystemExit("too few saved listings to price anything")
-    book, known, out = prices.Book(), {o["id"] for o in others}, {}
+    book, known, out, more = prices.Book(), {o["id"] for o in others}, {}, []
+    todo = []
     for file in sorted(folder.glob("*.tsv")):
         rows = [r for ln in file.read_text(encoding="utf-8").splitlines() if ln.startswith("listed\t") for r in [dict(zip(listings.COLUMNS, ln.split("\t")))]]
         for r in rows:
             pool, own = listings.bases().get(r["base"], ""), r["mods"].split(" | ")
-            if r["id"] in known or not pool or is_unique(own) or half and (int(r["id"][:8], 16) % 2 == 0) != (half == "a"):
+            if r["id"] in known or not pool or is_unique(own) or half and not learn and in_a(r) != (half == "a"):
                 continue
             size, unit = r["price"].split(maxsplit=1)
             ask = float(size) * (1 if unit == "divine" else book.price(listings.CURRENCY.get(unit, unit).lower()))
             seen = listings.comparable({**r, "mods": r["mods"]})
             item = prepared(r["base"], own, seen["features"], seen["corrupted"])
-            got = combined({"similar": {"estimate": model.estimate(item)}, "matches": from_matches(item, others)})
-            top = top_of_kind(item, others, got[0])
-            much, lines = value_model.standing(item, line_worth())
-            out[r["id"]] = {"id": r["id"], "pool": pool, "base": r["base"], "ask": ask, "said": got[0], "unsure": model.spread(item), "tier": top and top["tier"], "standing": round(much, 2),
-                            "beside": round(lines, 2), "share": value_model.total_share(item), "sanctified": bool(listings.stats_of(r).get("sanctified")), "mods": r["mods"]}
+            if learn and in_a(r):
+                more.append(item | {"div": ask, "id": r["id"], "time": prices.when(r["time"]), "mods": r["mods"], "aged": False})
+            else:
+                todo.append((r, item, ask))
+    if more:
+        others = [*others, *more]
+        model = value_model.Model(others)
+    for r, item, ask in todo:
+        got = combined({"similar": {"estimate": model.estimate(item)}, "matches": from_matches(item, others)})
+        top = top_of_kind(item, others, got[0])
+        much, lines = value_model.standing(item, line_worth())
+        out[r["id"]] = {"id": r["id"], "pool": item["pool"], "base": r["base"], "ask": ask, "said": got[0], "unsure": model.spread(item), "tier": top and top["tier"], "standing": round(much, 2),
+                        "beside": round(lines, 2), "share": value_model.total_share(item), "sanctified": bool(listings.stats_of(r).get("sanctified")), "mods": r["mods"]}
     return list(out.values())
 
 
+def in_a(r: dict) -> bool:
+    return int(hashlib.sha256(r["id"].encode()).hexdigest()[:8], 16) % 2 == 0
+
+
 def cmd_unseen(a) -> None:
-    rows = unseen(Path(a.unseen), a.half)
+    rows = unseen(Path(a.unseen), a.half, a.learn)
     print(f"{len(rows)} listings this copy has not saved. Off: how many times above or below the ask, in the middle. Said: our price as a share of the ask. "
           "Far below: an ordinary price under a quarter of the ask\n\n| Kind | Level | Listings | Off | Said | Far below | Only a minimum | Mirror or one of a kind |\n|---|---|---|---|---|---|---|---|")
     by: dict = {}
@@ -828,6 +842,7 @@ def main() -> int:
     ap.add_argument("--sales", action="store_true", help="test: against what the owner's items sold for, instead of asks")
     ap.add_argument("--unseen", metavar="FOLDER", help="test: price the listings in this folder's .tsv files, which must not be saved here, and compare by kind and level")
     ap.add_argument("--half", choices=("a", "b"), default="", help="test --unseen: only this half of them, to look for faults in one and judge by the other")
+    ap.add_argument("--learn", action="store_true", help="test --unseen: learn from half a as well, then price half b. About ten minutes")
     ap.add_argument("--out", help="test: write each listing's result to this file")
     a = ap.parse_args()
     if a.item == "test":
