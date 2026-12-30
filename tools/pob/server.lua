@@ -1321,6 +1321,13 @@ local function inert(part, of, ids)
 	end
 	if not asked then sieve() end
 	if next(left) and (asked or not of) then each_skill(function() pcall(sieve) end, part, of) end
+	local impales = false   -- PoB counts no Impale, so none of its numbers show what more Magnitude does
+	for _, ms in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do impales = impales or not ms.minion and own_stat(ms, "inflict_impale_X_times_on_hit") > 0 end
+	if impales then
+		for id, node in pairs(left) do
+			for _, mod in ipairs(node.modList or {}) do if mod.name == "ImpaleEffect" then left[id] = nil end end
+		end
+	end
 	local found = {}
 	for id, node in pairs(left) do
 		local needs, unread = {}, {}
