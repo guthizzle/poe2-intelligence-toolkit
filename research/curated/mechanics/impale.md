@@ -6,7 +6,7 @@ domain: mechanics
 game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0564, S-0614]
+sources: [S-0564, S-0614, S-0615]
 updated: 2026-12-30
 reviewed: pending
 ---
@@ -14,7 +14,8 @@ reviewed: pending
 ## In short
 
 Impale takes two skills: one hit stores 30% of its physical damage in the target, and a **different** attack takes it out and adds it to its own hit.
-A hit that can inflict Impale never extracts it. Path of Building counts none of this, so a build that lives on Impale looks far weaker there than it is [S-0564].
+A hit that can inflict Impale never extracts it. Path of Building counts none of this, so a build that lives on Impale looks far weaker there than it is [S-0564]. `python tools/fights.py play` does:
+its low reading has minions take none out.
 
 ## Numbers
 
@@ -55,7 +56,8 @@ The exact lines: `python tools/ask.py get_item --name "<name>"` and `python tool
 ## Who takes it out, and how long it lasts
 
 - No text limits extraction to the one who impaled: enemies' hits could do it until 1.0.1, and minions set off Bonestorm's forerunner debuff in 0.1.1
-  [S-0614]. So minions that attack very likely extract your Impales. Not filmed in 1.0 yet. Test: 20 Bonestorm Impales on a sturdy enemy, stop, film the
+  [S-0614]. A guide for 0.5.1 plays on it: Living Lightning's minions extract the player's Bonestorm Impales [S-0615]. So minions that attack very likely
+  extract yours. Not filmed in 1.0 yet. Test: 20 Bonestorm Impales on a sturdy enemy, stop, film the
   Impale count with Ravenous Swarm on and with it off; on, it must fall to 0.
 - On a monster an Impale never expires [S-0614].
 - Bonestorm: count 20 spikes on a large boss, about 10 on a small one, one Impale each (a 0.1.1 guide, likely still true) [S-0614]. PoB by itself
