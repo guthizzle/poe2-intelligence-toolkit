@@ -197,6 +197,13 @@ class Making(unittest.TestCase):
         mb.make(plan, out)
         self.assertIn(10, [s["gems"][0].get("stages") for s in mb.plan_of(out)["loadouts"][0]["skills"]])
 
+    def test_how_many_of_a_minion_you_have_is_kept(self):
+        plan = copy.deepcopy(mb.EXAMPLE)
+        plan["loadouts"][0]["skills"].append({"gems": [{"name": "Skeletal Reaver", "level": 5, "copies": 4}]})
+        out = self.dir / "copies.xml"
+        mb.make(plan, out)
+        self.assertIn(4, [mb.gems_of(s)[0].get("copies") for s in mb.plan_of(out)["loadouts"][0]["skills"]])
+
     def loadout(self, name="Endgame (lvl 90)", who=("Sorceress", "Stormweaver"), **parts):
         """(the numbers, the warnings, what PoB shows, the written file) of a build with one loadout."""
         out = self.dir / "one.xml"

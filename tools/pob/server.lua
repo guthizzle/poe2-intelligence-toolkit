@@ -359,6 +359,53 @@ local function ailment_part(o, kind, doubled)
 		doubled = kind == "Bleed" and doubled or nil }
 end
 
+-- What a gem says of itself: the sum of a constant stat (its value, or 1 for a stat without one) over a skill and its supports.
+local function own_stat(ms, name, more)
+	local total = more and 1 or 0
+	for _, e in ipairs(ms.effectList or {}) do
+		for _, set in ipairs(e.grantedEffect.support and e.grantedEffect.statSets or e.statSet and e.statSet.statSet and { e.statSet.statSet } or {}) do
+			for _, list in ipairs({ set.stats or {}, set.constantStats or {} }) do
+				for _, stat in ipairs(list) do
+					if (type(stat) == "table" and stat[1] or stat) == name then
+						local value = type(stat) == "table" and stat[2] or 1
+						total = more and total * (1 + value / 100) or total + value
+					end
+				end
+			end
+		end
+	end
+	return total
+end
+
+-- A stat of a skill that grows with its level, 0 when it has none. PoB gives a minion's skill the minion's own level; the game's gem page gives the gem's.
+local function level_stat(effect, name, level)
+	for _, set in ipairs(effect and effect.statSets or {}) do
+		for i, stat in ipairs(set.stats or {}) do
+			if stat == name then return num((set.levels[level] or set.levels[#set.levels] or {})[i]) end
+		end
+	end
+	return 0
+end
+
+-- Impales, which PoB doesn't count: how many a hit leaves and their Magnitude, how many it can take out, the Physical share of its damage, and Armour Break.
+local function impale_part(row, o, by, hand, mean, ms, env)
+	local own, foe = ms.minion and ms.minion.mainSkill or ms, env and env.enemyDB
+	local types = own and own.skillTypes or ms.skillTypes
+	row.phys = mean > 0 and num(hand.PhysicalHitAverage) / mean or 0
+	row.impales = row.phys > 0 and not ms.minion and own_stat(ms, "inflict_impale_X_times_on_hit") or 0
+	if row.impales > 0 then
+		row.impale_magnitude = (1 + (ms.skillModList:Sum("INC", ms.skillCfg, "ImpaleEffect") + own_stat(ms, "impale_magnitude_+%")) / 100) * own_stat(ms, "active_skill_impale_magnitude_+%_final", true)
+	end
+	if types[SkillType.Attack] and row.impales == 0 and own_stat(ms, "cannot_extract_impale") == 0 then row.extracts = 1 + own_stat(ms, "extract_up_to_X_additional_impale_stacks_on_hit") end
+	local level = num(ms.activeEffect.level)
+	row.bodies = ms.minion and math.max(1, num(o.ActiveMinionLimit), level_stat(ms.activeEffect.grantedEffect, "ravenous_swarm_maximum_swarm_count", level)) or 1
+	row.breaks = ms.minion and own and level_stat(own.activeEffect.grantedEffect, "apply_X_armour_break_on_hit", level) or num(ms.skillModList:Sum("BASE", ms.skillCfg, "ArmourBreakPerHit"))
+	if foe then
+		row.foe_armour, row.foe_broken = num(calcLib.val(foe, "Armour")), foe:Flag(nil, "Condition:ArmourFullyBroken") and true or false
+		row.foe_takes = 1 + num(foe:Sum("INC", ms.skillCfg, "DamageTaken", "PhysicalDamageTaken")) / 100
+	end
+end
+
 -- A skill taken apart for tools/fights.py: what one plain and one critical hit deal on this enemy, how often, and what each leaves behind.
 -- PoB's own hit DPS is always plain and critical hit by crit chance, times hits_ps.
 local function fight_part(o, ms, env)
@@ -385,6 +432,7 @@ local function fight_part(o, ms, env)
 	local doubled = (ms.skillData.aggravateBleedingOnHitChance or 0) >= 100 or foe and (foe:Flag(nil, "Condition:BleedAggravated") or foe:Flag(nil, "Condition:Moving")) or false
 	for _, kind in ipairs({ "Bleed", "Poison", "Ignite" }) do row.ailments[kind:lower()] = ailment_part(by, kind, doubled) end
 	if not next(row.ailments) then row.ailments = nil end
+	impale_part(row, o, by, hand, mean, ms, env)
 	local held = held_cost(o, env)
 	row.mana, row.mana_ps = num(o.ManaCost), num(o.ManaPerSecondCost) * held
 	row.life, row.life_ps = life_cost(o, held)
@@ -1273,6 +1321,13 @@ local function inert(part, of, ids)
 	end
 	if not asked then sieve() end
 	if next(left) and (asked or not of) then each_skill(function() pcall(sieve) end, part, of) end
+	local impales = false   -- PoB counts no Impale, so none of its numbers show what more Magnitude does
+	for _, ms in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do impales = impales or not ms.minion and own_stat(ms, "inflict_impale_X_times_on_hit") > 0 end
+	if impales then
+		for id, node in pairs(left) do
+			for _, mod in ipairs(node.modList or {}) do if mod.name == "ImpaleEffect" then left[id] = nil end end
+		end
+	end
 	local found = {}
 	for id, node in pairs(left) do
 		local needs, unread = {}, {}

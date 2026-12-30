@@ -110,11 +110,12 @@ def simulate_pack_clear(build: str, loadout: str = "", skill: str = "", add: lis
 def get_fight_rules(skill: str = "") -> Answer:
     import fight_rows
     named = lambda r: skill.lower() in f"{r.get('name', '')} {r.get('gem', '')} {r.get('line', '')}".lower().replace("-", " ")  # noqa: E731
-    keep = lambda t: [{k: v for k, v in r.items() if v not in (None, "")} for r in fight_rows._table(t) if not skill or named(r)]  # noqa: E731
-    found = {"hits_on_one_target": keep("fight_hit"), "triggers": keep("fight_trigger"), "echoes": keep("fight_echo"), "stages": keep("fight_stage"), "bursts": keep("pack_burst"), "lines": keep("fight_line"), "assumptions": keep("fight_setting") if not skill else []}
+    ids = () if skill else ("pob_id", "gem", "game_version")   # all rules at once have to fit one answer
+    keep = lambda t: [{k: v for k, v in r.items() if v not in (None, "") and k not in ids} for r in fight_rows._table(t) if not skill or named(r)]  # noqa: E731
+    found = {"hits_on_one_target": keep("fight_hit"), "triggers": keep("fight_trigger"), "echoes": keep("fight_echo"), "stages": keep("fight_stage"), "releases": keep("fight_release"), "bursts": keep("pack_burst"), "lines": keep("fight_line"), "assumptions": keep("fight_setting") if not skill else []}
     if not any(found.values()):
         raise Problem("not_found", f"No rule names '{skill}': a simulation counts its hits as PoB does, once each.", retry=next_call("get_fight_rules"))
-    return Answer(found, [RULES()], budget=16000)
+    return Answer(found, [RULES()], budget=20000)
 
 
 def get_fight_plan(build: str) -> Answer:

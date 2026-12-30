@@ -102,5 +102,25 @@ class Parts(unittest.TestCase):
         self.assertLessEqual(m["sim_low"], m["sim_high"])
 
 
+class Impales(unittest.TestCase):
+    def test_bonestorm_leaves_them_and_the_swarm_takes_them_out(self):
+        """The numbers PoB keeps in the gems but shows nowhere: a spike's Impale, the swarm's size, its extra extraction and Armour Break."""
+        import make_build
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "impales.xml"
+            make_build.make({"class": "Witch", "ascendancy": "Lich", "loadouts": [{"name": "Endgame (lvl 90)", "passives": [], "skills": [
+                {"gems": [{"name": "Bonestorm", "level": 20}], "full_dps": True}, {"gems": [{"name": "Ravenous Swarm", "level": 20}, "Excision"]}]}]}, file)
+            with Pob() as pob:
+                info = pob.load(file)
+                spikes, swarm = (next(r for r in pob.parts() if r["name"] == n) for n in ("Bonestorm", "Ravenous Swarm"))
+                self.assertEqual((spikes["impales"], spikes["impale_magnitude"], spikes["mult"]), (1, 3.0, 20))
+                self.assertEqual((swarm["extracts"], swarm["bodies"], swarm.get("impales", 0)), (2, 5, 0))
+                self.assertGreater(swarm["breaks"], 50)
+                self.assertLess(swarm["breaks"], 200)
+                played = fights.against(pob, info, seconds=20)
+                self.assertGreater(played["cases"]["likely"]["dps_by"]["Impales taken out"], 0)
+                self.assertIn("Impales", played["pob_leaves_out"])
+
+
 if __name__ == "__main__":
     unittest.main()
