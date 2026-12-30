@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
@@ -590,6 +591,15 @@ class OnPob(unittest.TestCase):
         self.assertEqual(tw.values(["Curse Duration=0.2"]), {"Curse Duration": 0.2})
         with self.assertRaises(SystemExit):
             tw.values(["Curse Duration"])
+
+
+class Opened(unittest.TestCase):
+    def test_a_passive_that_others_open_stays_with_them(self):
+        """Path of the Renegade needs three notables. A search gave one back, and PoB then dropped it from the written file."""
+        search = SimpleNamespace(nodes=ts.tp.load_tree())
+        three = {9535, 50239, 61309}
+        self.assertEqual(ts.Search._opened(search, three | {51850}), three | {51850})
+        self.assertEqual(ts.Search._opened(search, three), set())
 
 
 class Rough(unittest.TestCase):

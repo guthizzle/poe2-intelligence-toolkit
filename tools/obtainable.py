@@ -665,6 +665,20 @@ def near(name):
     return [known[n] for n in difflib.get_close_matches(name.lower(), known, 5, 0.75)]
 
 
+@lru_cache(None)
+def fed_by(support):
+    """What a support takes for every use, in words, or "": PoB counts it as always there. "12 Combo before each use", "Flask charges with every use"."""
+    try:
+        text = (ROOT / "data/skill-gems-1_0" / gem_index()[support.lower()]["file"]).read_text(encoding="utf-8")
+    except (KeyError, OSError):
+        return ""
+    if m := re.search(r"Supported Skills require (\d+) (Combo|Glory) to use", text):
+        return f"{m[1]} {m[2]} before each use"
+    if re.search(r"consumes? .{0,40}flask charges", text, re.I):
+        return "Flask charges with every use"
+    return "Rage with every use" if re.search(r"\bspend(?:ing)? Rage to\b", text) else ""
+
+
 def allowed(kind, conditional=True, ascendancy=None):
     if kind in ("supports", "skills"):
         want = {"support"} if kind == "supports" else {"active", "spirit", "meta"}

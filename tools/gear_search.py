@@ -1004,6 +1004,13 @@ def main() -> int:
         print(f"WARNING: the written file shows {made['dps']:,.0f} Full DPS, not {m['dps']:,.0f}: something of this build can't be written as a plan (make_build.py --from says what)")
     if a.budget is not None:
         print("The set costs, by saved prices and item_value.py's rough ones for rares: " + "; ".join(f"{slot} {paid:.3g} ({said})" for slot, (paid, said) in bills.items() if paid))
+        lent = {}
+        for slot, (paid, said) in bills.items():
+            text = s.text(s.worn[slot]).split("\n") if said == "worn now" else []
+            if text[:1] == ["Rarity: UNIQUE"] and (price := obtainable.dearest(s.book, text[1].strip())) and price[0] >= 1:
+                lent[f"{text[1].strip()} {price[0]:.3g} ({price[1]})"] = price[0]
+        if lent:
+            print(f"NOT in the bill, because the loadout wore it before and the player isn't known to own it: {'; '.join(lent)}. With these it is {sum(lent.values()):,.3g} div more")
         unknown = {slot: said for slot, (paid, said) in bills.items() if paid is None}
         total = sum(paid or 0 for paid, _ in bills.values())
         print(f"{'OVER' if total > a.budget else 'In all'} {total:.3g} of {a.budget:g} div" + (f", without {'; '.join(f'{slot}: {said}' for slot, said in unknown.items())}" if unknown else ""))
