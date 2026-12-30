@@ -216,7 +216,7 @@ def needs(r: dict, runs: int = 20000) -> dict:
         paid.append(cost)
         brought.append(p["sells"] if p and not p["use"] else max(end, 0))
     net, paid_ = sorted(b - c for b, c in zip(brought, paid)), sorted(paid)
-    money = {"middle": net[runs // 2], "loses": sum(x < 0 for x in net) / runs, "spent": statistics.fmean(paid), "bad": paid_[9 * runs // 10], "brings": statistics.fmean(brought)}
+    money = {"middle": net[runs // 2], "loses": sum(x < 0 for x in net) / runs, "spent": statistics.fmean(paid), "bad": paid_[9 * runs // 10], "worst": paid_[99 * runs // 100], "lost": net[runs // 10], "brings": statistics.fmean(brought)}
     names = list(dict.fromkeys(n for u in seen for n in u))
     price = costs(r)
     rows = [[n, round(statistics.fmean(l := sorted(u.get(n, 0) for u in seen)), 1), l[9 * runs // 10]] for n in names]

@@ -313,6 +313,17 @@ def route(craft: str) -> dict:
         places = [sold(p) if p["n"] in now else p for p in places]
         on = visits(places)[places[0]["n"]]
         places = [p | {"met": round(on.get(p["n"], 0.0), 4)} for p in places if on.get(p["n"], 0.0) > 1e-7]
+    shown, spare = places if r.get("finish") else brought_down(r, places), 0.02 * shown[0]["worth"] if shown and not r.get("finish") else 0.0
+    small = []   # rare places where going on earns next to nothing are sold too: each was a branch to read and a chance to go wrong, for a few hundredths of a div. All together at most 2 in 100 of what the craft makes
+    for p in sorted((p for p in shown if p["use"] and p["use"] != "Reveal" and p["n"] != shown[0]["n"] and p["looks"] and p["sells"] >= 1), key=lambda p: p["met"] * (p["worth"] - p["sells"])):
+        spare -= max(p["met"] * (p["worth"] - p["sells"]), 0)
+        if spare < 0 or p["met"] > 0.05:
+            break
+        small.append(p["n"])
+    if small:
+        places = [sold(p) if p["n"] in small else p for p in places]
+        on = visits(places)[places[0]["n"]]
+        shown = brought_down(r, stronger_dearer([p | {"met": round(on.get(p["n"], 0.0), 4)} for p in places if on.get(p["n"], 0.0) > 1e-7]))
     r = r | {"places": shown, "basis": part("craft_basis")}
     return any_hits(r) if any(b["what"] == "start price" and market.ANY_HITS in b["says"] for b in r["basis"]) else r
 
