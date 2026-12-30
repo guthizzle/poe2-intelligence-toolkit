@@ -515,7 +515,11 @@ def cmd_find(a) -> int:
         raise SystemExit("--start needs --start-cost: what it asks, in divines")
     if aim:
         aim.left_out = f"{'; '.join(short)}: {a.short}" if short else ""
-    f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True), own=(a.start, a.start_cost) if a.start else None)
+    f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True), own=(a.start, a.start_cost) if a.start else None, rarity=a.rarity)
+    if not found:
+        f.close()
+        print(f"{a.base}: no {a.rarity} start on sale")
+        return 0
     found.sort(key=lambda r: bool(craft_buyers.faults(row_of(f, r, a.bank, a.account, datetime.now(timezone.utc)), f.slot, sum(f.places.values())))) if not a.own else None   # sound ones first
     pays = found[:SAVED] if a.own else [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
     now = datetime.now(timezone.utc)   # one time for the whole search: a newer search of the base replaces all of it
@@ -913,6 +917,7 @@ def main() -> int:
     f.add_argument("--bank", type=float, default=300.0)
     f.add_argument("--ilvl", type=int, default=82)
     f.add_argument("--places", type=int, default=1500, help="how many places to look at; more takes longer and finds longer routes")
+    f.add_argument("--rarity", choices=("normal", "magic", "rare"), default="", help="only from starts of this kind: rare ones after a new search for them (craft_starts.py), as the others cost the same as before")
     f.add_argument("--start", help="start from this and nothing else: a rare's lines with their rolls, ; between them, (locked) after a fractured one; \"magic: <lines>\" or \"white\"")
     f.add_argument("--start-cost", type=float)
     f.add_argument("--account", default="main")

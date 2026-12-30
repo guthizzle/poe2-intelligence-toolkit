@@ -193,6 +193,15 @@ class Market(unittest.TestCase):
         self.assertEqual(self.starts("Oak Stick", [("Ash Stick", 2), ("Ash Stick", 5)], most={"prefix": 2, "suffix": 2}), [], "a base with fewer places is a market of its own")
 
 
+    def test_a_lucky_find_has_to_be_for_sale_today(self):
+        """The two best crafts started from items seen 2.5 days before: a search found neither."""
+        row = lambda div, day, power: {"base": "Oak Stick", "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, day), "features": {}, "mods": f"+{power} to Strength {{S1}} | +{power} to Dexterity {{S2}} | +{power} to Intelligence {{S3}}"}  # noqa: E731
+        look = lambda items: [{"dps": 0, "lines": [[x["text"], x["side"], x["made"], x["locked"], x["text"].split()[-1]] for x in i["lines"]]} for i in items]  # noqa: E731
+        with mock.patch.object(market, "white", lambda *a: (0.5, "assumed", 82)), mock.patch.object(market, "strength", lambda shown: {}):
+            cost = lambda rows: [round(s["cost"] - s["gold"] / 1e6 * market.GOLD) for s in market.starts(look, rows, "Oak Stick", 50) if s["rarity"] == "rare"]  # noqa: E731
+            self.assertEqual(cost([row(3, 1, 9), row(4, 1, 9), row(20, 4, 9)]), [20], "the only one of today, at its own ask")
+            self.assertEqual(cost([row(3, 4, 9), row(4, 4, 9), row(20, 4, 9)]), [4], "of several, the second cheapest")
+
     def test_a_weapon_starts_from_whatever_lines_give_its_damage(self):
         """With exact lines there was one like it in a week; with as much damage there are several today."""
         row = lambda div, dps, line, speed="": {"base": "Oak Stick", "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, 1), "features": {"dps": dps}, "mods": f"+4 to Level of all Melee Skills {{S1}} | +20 to Strength {{S3}} | {line} {{P1}}{speed}"}  # noqa: E731
