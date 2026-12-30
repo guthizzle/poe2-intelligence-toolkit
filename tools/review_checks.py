@@ -165,7 +165,7 @@ def under_bar(name: str, base: dict, out) -> None:
     has = {("effective life", ""): base["ehp"], ("item rarity", ""): base["rarity"], ("damage", "half a mirror"): base["dps"]}
     miss = [f"{what} {has[what, gear]:,.0f} of {bar:,.0f}" + (f" (asked for on {gear})" if gear else "") for what, gear in has if (bar := builds.least(what, gear)) and has[what, gear] < bar]
     if miss:
-        out.add("owner-bar", "warn", name, "under what the owner asked of a finished build: " + "; ".join(miss) + ". Say so with the result", "tools/builds.py bar")
+        out.add("owner-bar", "warn", name, "under what the owner asked of a finished build: " + "; ".join(miss) + ". Say so with the result, and what makes up for it", "tools/builds.py bar")
 
 
 UPKEEP = re.compile(r"^(req_|mana_cost|life_cost)")      # what a support costs: a change here alone is no gain

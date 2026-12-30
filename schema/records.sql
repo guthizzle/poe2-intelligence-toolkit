@@ -2016,7 +2016,7 @@ CREATE TABLE "app_menu_line" (
   FOREIGN KEY ("save", "line") REFERENCES app_menu("save", "line") ON DELETE CASCADE
 );
 
--- The least a build must reach before it is worth showing, as the owner said it. The newest row for one "what" and "gear" counts.
+-- The least a build must reach before it is worth showing, and the goal above it, as the owner said it. The newest row for one "what" and "gear" counts.
 CREATE TABLE "owner_bar" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
@@ -2025,6 +2025,7 @@ CREATE TABLE "owner_bar" (
   "what" TEXT,
   "gear" TEXT,
   "least" REAL,
+  "goal" REAL,
   "unit" TEXT,
   "said" TEXT,
   PRIMARY KEY ("save", "line"),
