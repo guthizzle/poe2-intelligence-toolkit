@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Works out crafting rolls from item tooltips: which orb was used on what, and what landed. Agents want tools/rolls.py, which answers from them.
 
-It has no command: tools/browsed.py runs `Watcher` while Firefox is open, on top of tools/screen_reader.py. While the inventory is open and the
+It has no command: tools/browsed.py runs `Watcher` from Windows sign-in, on top of tools/screen_reader.py. While the inventory is open and the
 mouse rests on something, the tooltip is read once. An item seen again with one more line, or one line changed, was crafted on; the orb is the
 last one whose tooltip was seen. Lines are compared as sums ("249% increased Physical Damage" that becomes 300% gained 51%), so it doesn't
 matter that the game adds equal lines up when it shows no details.
