@@ -25,6 +25,7 @@ Runs are saved in the records database (craft_run and the tables beside it); not
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import re
@@ -326,6 +327,23 @@ TOP = 5    # crafts of unknown value that `best` names
 PROOF = {"sales": "backed by own sales", "market": "unproven: listings only", "guess": "unproven: mostly beyond what is listed"}
 
 
+def paced(r: dict) -> bool:
+    """Whether how fast it sells comes from own sales."""
+    return any(b["what"] == "how fast it sells" and b["basis"] == "sales" for b in r["basis"])
+
+
+def as_strong(r: dict, most: int = 4) -> dict[int, list[str]]:
+    """{a place it is sold at: what the cheapest saved weapons of its slot ask that have as much damage and the same +levels}, counted alike: a reader who added up a listing's damage
+    without its quality and runes took much weaker weapons for better ones."""
+    pool = sorted((x for x in market.saved(r["pool"]) if x["features"].get("dps") and not x["corrupted"]), key=lambda x: x["div"]) if any(p.get("dps") for p in r["places"]) else []
+    out = {}
+    for p in r["places"]:
+        if not p["use"] and p.get("dps") and pool:
+            need = {market.shape(x["text"]).lstrip("+"): float(re.search(r"\d+", x["text"])[0]) for x in p["lines"] if "to Level of" in x["text"]}
+            out[p["n"]] = [f"{x['div']:.3g} ({x['base']}, {x['features']['dps']:.0f})" for x in pool if x["features"]["dps"] >= p["dps"] and all(x["features"].get(k, 0) >= v for k, v in need.items())][:most]
+    return out
+
+
 def pace(r: dict) -> str:
     known = next((b for b in r.get("basis") or asked("select what, basis, says from craft_basis where run = ?", (r["id"],)) if b["what"] == "how fast it sells"), None)
     return f"Sells about {r['sells_day']:.1f} a day, from {known['says']}" if known and known["basis"] == "sales" else f"How fast it sells isn't known: no own sales to go by, counted as {r['sells_day']:.1f} a day"
@@ -365,8 +383,18 @@ def unsold(r: dict) -> str:
     return "If only part of them ever sell: " + ", ".join(f"{share:.0%} {money(x)} a try ({money(x * made)} a day)" for share, x in left.items()) + f". All of them: {money(r['profit_day'])} a day"
 
 
+def example(p: dict) -> str:
+    """The lines a mark on "any prefix you don't need" goes on in the plan's example."""
+    many = re.search(r"(\d+|any) (prefix|suffix)(?:es)? you don't need", p["marks"] or "")
+    can = [f"“{x['text']}”".replace("\n", " / ") for x in p["lines"] if many and x["side"] == many[2] and not x["good"] and not x.get("hit") and not x["locked"]]
+    return f" (in this example {' or '.join(can)})" if can else ""
+
+
 def steps(r: dict, least: float = 0.02) -> list[str]:
     shown, out = [p for p in r["places"] if p["met"] >= least or p is r["places"][0]], []
+    others = as_strong(r) if r.get("pool") else {}
+    if others:
+        out.append("Damage per second is counted for every weapon alike: at 20% quality, with an iron rune in each free socket. A listing's own lines alone come to less.")
     there = {p["n"] for p in shown}
     for p in shown:
         out.append(f"{p['n']:>3}. {p['looks']}   (met {p['met']:.2f} times a try, worth {money(p['worth'])})")
@@ -374,11 +402,18 @@ def steps(r: dict, least: float = 0.02) -> list[str]:
             about = f"about {money(p['sells'])}"
             sale = f"Sell it for {about}" if p["role"] == "sell" else f"Salvage it: sell it for {about}"
             kept = "Finished: keep it" if p["role"] == "sell" else f"Start over with a new one, and sell this for {about}"
-            out.append("       " + (kept if r.get("finish") else sale))
+            out.append("       " + (kept if r.get("finish") else sale) + (f". It has {p['dps']:.0f} damage per second. The cheapest saved ones on any base with that much and its +levels ask: {', '.join(others[p['n']]) or 'none saved'}" if p["n"] in others else ""))
             continue
-        out.append(f"       {'Pick the choice worth most' if p['use'] == 'Reveal' else 'Use ' + ' with '.join([p['use'], ' and '.join(p['omens'])] if p['omens'] else [p['use']])}" + (f", marking {p['marks']}" if p["marks"] else "") + (f" ({money(p['cost'])} div)" if p["cost"] else "") + f". Selling now: {money(p['sells'])}")
+        out.append(f"       {'Pick the choice worth most' if p['use'] == 'Reveal' else 'Use ' + ' with '.join([p['use'], ' and '.join(p['omens'])] if p['omens'] else [p['use']])}" + (f", marking {p['marks']}{example(p)}" if p["marks"] else "") + (f" ({money(p['cost'])} div)" if p["cost"] else "") + f". Selling now: {money(p['sells'])}")
         go = sorted((x for x in p["to"] if x[0] in there), key=lambda x: -x[1])[:6]
-        out.append("       then " + ", ".join(f"{q:.0%} to {n}" for n, q in go) + (f", {rest:.0%} elsewhere (ask `next`)" if (rest := 1 - sum(q for _, q in go)) > 0.005 else ""))
+        said, at = {n for n, _ in go}, {x["n"]: x for x in r["places"]}
+        rare = [(q, at[n]["worth"] if at[n]["use"] else at[n]["sells"]) for n, q in p["to"] if n in at and n not in said]
+        lost, sum_ = 1 - sum(q for _, q in go) - sum(q for q, _ in rare), sum(q for q, _ in rare)
+        out.append("       then " + ", ".join([*(f"{q:.0%} to {n}" for n, q in go), *([f"{sum_:.0%} to {len(rare)} other places worth {money(sum(q * w for q, w in rare) / sum_)} on average"] if sum_ > 0.005 else []), *([f"{lost:.0%} elsewhere (ask `next`)"] if lost > 0.005 else [])]))
+    if not r.get("finish"):
+        ends = sorted((p for p in r["places"] if not p["use"]), key=lambda p: p["sells"])
+        bands = [(a, b, [p for p in ends if a <= p["sells"] < b]) for a, b in itertools.pairwise((0, 1, 5, 10, 20, 50, 100, math.inf))]
+        out.append("What it ends as, all places counted: " + ", ".join(f"{sum(p['met'] for p in l):.0%} sell for {f'under {b}' if not a else f'{a} or more' if b == math.inf else f'{a} to {b}'} div" for a, b, l in bands if sum(p["met"] for p in l) > 0.001))
     return out
 
 
