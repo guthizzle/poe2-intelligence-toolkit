@@ -46,6 +46,15 @@ class Tree(unittest.TestCase):
         self.assertEqual(bv.raised("+20 to Armour", more, by), "+30 to Armour (20 before Hulking Form)")
         self.assertEqual(bv.raised("Regenerate 0.2% of maximum Life per second", more, by), "Regenerate 0.3% of maximum Life per second (0.2% before Hulking Form)")
 
+    def test_it_says_what_the_numbers_count_on(self):
+        self.assertEqual(bv.counts_on({"enemyDistance": "70", "multiplierTailwind": "10", "conditionEnemyCriticalWeakness": "true", "conditionHitRecently": "true",
+                                       "conditionEnemyShocked": "false", "enemyLevel": "82", "multiplierRage": "0"}), ["the enemy 7 m away", "10 tailwind", "enemy critical weakness"])
+
+    def test_a_rare_is_called_by_its_base(self):
+        item = {"lines": ["Searched", "Emerald", "", "+5 to Dexterity"], "title": "Searched", "name": "Searched, Emerald", "base": "Emerald", "rarity": "RARE"}
+        self.assertEqual([bv.item_view(item, False)[k] for k in "nb"], ["Emerald", ""])
+        self.assertEqual([bv.item_view({**item, "title": "Mageblood", "rarity": "UNIQUE"}, False)[k] for k in "nb"], ["Mageblood", "Emerald"])
+
     def test_nothing_is_said_without_a_change(self):
         self.assertEqual(bv.small_effect([{"name": "Node", "stats": ["10% increased Damage"]}]), (0, ""))
         self.assertEqual(bv.raised("10% increased Damage", 0, ""), "10% increased Damage")

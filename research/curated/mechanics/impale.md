@@ -3,12 +3,12 @@ id: mechanics/impale
 title: Impale and Festering Wounds
 summary: One hit stores 30% of its physical damage, a different attack adds it. PoB counts none of it. Feeds poison.
 domain: mechanics
-game_version: 1.0.0b
+game_version: 1.0.1
 confidence: likely
 status: current
-sources: [S-0564]
-updated: 2026-12-23
-reviewed: 2026-12-23 by Claude (separate session, not the owner)
+sources: [S-0564, S-0614]
+updated: 2026-12-30
+reviewed: pending
 ---
 
 ## In short
@@ -52,7 +52,11 @@ The exact lines: `python tools/ask.py get_item --name "<name>"` and `python tool
 - Extraction needs an attack: a spell only extracts when its own text says so.
 - A Festering Wound needs the target poisoned at the moment of extraction. At one a time, 20 of them take 2.5 extractions a second.
 
-## Open questions
+## Who takes it out, and how long it lasts
 
-- How long does an unused Impale last? Neither the glossary nor the patch notes give a time [S-0564]. Best answer: long enough that it doesn't matter while
-  attacking, a guess. Test: impale a target once, wait 5, 10, 20 and 40 s, extract, and compare the filmed life loss with a plain hit (`governance/testing.md`).
+- No text limits extraction to the one who impaled: enemies' hits could do it until 1.0.1, and minions set off Bonestorm's forerunner debuff in 0.1.1
+  [S-0614]. So minions that attack very likely extract your Impales. Not filmed in 1.0 yet. Test: 20 Bonestorm Impales on a sturdy enemy, stop, film the
+  Impale count with Ravenous Swarm on and with it off; on, it must fall to 0.
+- On a monster an Impale never expires [S-0614].
+- Bonestorm: count 20 spikes on a large boss, about 10 on a small one, one Impale each (a 0.1.1 guide, likely still true) [S-0614]. PoB by itself
+  counts one stage, about 3.6 times too low; our calculator sets all 20.

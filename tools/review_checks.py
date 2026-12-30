@@ -17,11 +17,13 @@ Each function adds to the findings it is given, and works from PoB's view of a l
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 from pathlib import Path
 
 import builds
+import ingame_build
 import owned_better
 import respec_order
 import small_passives
@@ -37,6 +39,20 @@ def weapon_sets(name: str, view: dict, out) -> None:
         few, n = (1, two - one) if one < two else (2, one - two)
         out.add("weapon-sets", "fail", name, f"weapon set {few} has {n} passive{'s' * (n > 1)} fewer of its own than the other set. What one set takes of its own, the other may take too at no cost, "
                 f"so {n} point{'s are' if n > 1 else ' is'} unspent there", "PoB result")
+
+
+def planner(pob: Pob, file: Path, names: list[str], level_of, out) -> None:
+    """The in-game file at its last level against the loadouts that can be its finished version."""
+    top = max((level_of(n) or 0 for n in names), default=0)
+    finished = {}
+    for n in names:
+        if (level_of(n) or 0) >= min(top, 90):
+            pob.loadout(n)
+            finished[n] = pob.planner(n)["plan"]
+    title, said = ingame_build.outdated(json.loads(file.read_text(encoding="utf-8")), finished)
+    if said:
+        out.add("planner-stale", "warn", None, f"{file.name} isn't this build any more. Beside '{title}', the nearest loadout: " + "; ".join(said[:6]) + (f" and {len(said) - 6} more" if len(said) > 6 else "")
+                + ". Make it again with tools/ingame_build.py", "the two files", "planner")
 
 
 def set_defence(pob: Pob, name: str, view: dict, out) -> None:

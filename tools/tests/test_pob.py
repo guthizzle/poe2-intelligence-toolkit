@@ -292,21 +292,28 @@ class Corrected(unittest.TestCase):
 
 
 class FullChannel(unittest.TestCase):
-    def test_flameblast_is_counted_at_all_its_stages_unless_the_file_says_how_many(self):
+    def counted_at(self, skill, most):
+        """A held skill is counted at all its stages unless the file says how many."""
         raw = BUILD.read_text(encoding="utf-8")
         got = {}
         with tempfile.TemporaryDirectory() as folder, Pob() as pob:
-            for stages in ("", "1", "10"):
-                blast = ' '.join(['<Gem nameSpec="Flameblast" level="20" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1"',
-                                  f'skillStageCount="{stages}"' if stages else "", "/>"])
+            for stages in ("", "1", most):
+                gem = ' '.join([f'<Gem nameSpec="{skill}" level="20" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1"',
+                                f'skillStageCount="{stages}"' if stages else "", "/>"])
                 file = Path(folder) / f"stages{stages}.xml"
-                file.write_text(re.sub(r'<Gem nameSpec="Spark"[^>]*/>', blast, raw), encoding="utf-8")
+                file.write_text(re.sub(r'<Gem nameSpec="Spark"[^>]*/>', gem, raw), encoding="utf-8")
                 pob.load(file)
                 got[stages] = pob.loadout("Endgame (lvl 90)")["base"]
         self.assertGreater(got[""]["dps"], 0)
-        self.assertAlmostEqual(got[""]["dps"], got["10"]["dps"], delta=got["10"]["dps"] * 0.001)
-        self.assertNotAlmostEqual(got[""]["dps"], got["1"]["dps"], delta=1)   # one stage is quicker, ten hit harder
+        self.assertAlmostEqual(got[""]["dps"], got[most]["dps"], delta=got[most]["dps"] * 0.001)
+        self.assertNotAlmostEqual(got[""]["dps"], got["1"]["dps"], delta=1)
         self.assertGreater(got[""]["crit_multi"], 1)
+
+    def test_flameblast(self):
+        self.counted_at("Flameblast", "10")   # one stage is quicker, ten hit harder
+
+    def test_bonestorm(self):
+        self.counted_at("Bonestorm", "20")   # one spike pays the whole shortest channel
 
 
 class OnePoison(unittest.TestCase):

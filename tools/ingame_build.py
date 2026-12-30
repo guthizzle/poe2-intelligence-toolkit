@@ -93,6 +93,39 @@ def rivals(folder: Path, build: str, own: Path | None = None) -> list[Path]:
     return sorted(p for p in folder.rglob("*.build") if p != own and re.match(re.escape(build) + r"(?!\w)", p.stem, re.I))
 
 
+def shown(plan: dict, level: int = TOP) -> tuple[set[str], dict[str, set[str]]]:
+    """(passives, {skill: its supports}) that a planner file shows at this level."""
+    called = lambda i: re.sub(r"^(?:Skill|Support)Gem", "", gem_name(i))
+    now = lambda rows: [r for r in rows or [] if window(r)[0] <= level <= window(r)[1]]
+    skills: dict[str, set[str]] = {}
+    for s in now(plan.get("skills")):
+        if "PlayerDefault" not in s["id"]:     # the weapon's plain attack: nobody sockets it
+            skills.setdefault(called(s["id"]), set()).update(called(x["id"]) for x in now(supports(s)))
+    return {p["id"] for p in now(plan.get("passives"))}, skills
+
+
+def outdated(plan: dict, finished: dict[str, dict]) -> tuple[str, list[str]]:
+    """(the loadout a planner file is nearest to, what the two have different). finished: {loadout: Pob.planner's plan of it}, those that can be the finished version."""
+    (have, skills), best = shown(plan), None
+    for title, other in finished.items():
+        want, theirs = shown(other)
+        said = [f"{len(rows)} passive{'s' * (len(rows) > 1)} {word}" for rows, word in ((want - have, "of the build missing"), (have - want, "the build no longer has")) if rows]
+        off = len(want ^ have)
+        for s in sorted(skills.keys() | theirs.keys()):
+            a, b = skills.get(s), theirs.get(s)
+            if a is None or b is None:
+                if not (a or b):     # without supports: often a skill the ascendancy or an item grants, or one held in another gem
+                    continue
+                said.append(f"{s} {'missing' if a is None else 'no longer used'}")
+                off += 1
+            elif a != b:
+                said.append(f"{s}: " + ", ".join([*(f"lacks {x}" for x in sorted(b - a)), *(f"still has {x}" for x in sorted(a - b))]))
+                off += len(a ^ b)
+        if best is None or off < best[0]:
+            best = off, title, said
+    return best[1:] if best else ("", [])
+
+
 # --- passives ------------------------------------------------------------------------
 class Road:
     """The order passives are taken in, from the start to the finished tree."""

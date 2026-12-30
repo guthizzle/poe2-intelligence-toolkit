@@ -79,6 +79,15 @@ class Order(unittest.TestCase):
         rc.set_defence(pob, "x", {"nodes": [node(0, "15% increased Armour")]}, out)
         self.assertEqual(found, [])
 
+    def test_a_planner_file_that_fell_behind_its_build(self):
+        gem = lambda s, *more: {"id": f"Metadata/Items/Gems/{s}", "support_skills": [{"id": f"x/{m}"} for m in more]}
+        plan = lambda ids, *skills: {"passives": [{"id": i} for i in ids], "skills": list(skills)}
+        old = plan("abc", gem("Sunder", "Heft"), {**gem("Leap"), "level_interval": [1, 40]})
+        same, new = plan("abc", gem("Sunder", "Heft")), plan("abd", gem("Sunder", "Defy"), gem("Blink", "Rapid"), gem("Granted"))
+        self.assertEqual(rc.ingame_build.outdated(old, {"End": new, "Other": same}), ("Other", []), "one loadout is enough")
+        title, said = rc.ingame_build.outdated(old, {"End": new})
+        self.assertEqual(said, ["1 passive of the build missing", "1 passive the build no longer has", "Blink missing", "Sunder: lacks Defy, still has Heft"])
+
     def test_what_a_blind_build_was_faulted_for(self):
         """Three reviewers of one Deadeye: no charm, no rune in the body armour, damage at 7 m only, full Tailwind, no life coming back, under the asked minimums."""
         found = []
