@@ -83,6 +83,7 @@ What each check looks at:
   liturgy                    Moderate Liturgy's +1 to Limit typed in with fewer than three worn curse items: a warning
   banners                    several banners counted as placed at once, where the game allows one: a warning
   spectre-attack             a Spectre with no published attack time, so PoB's damage for it means nothing: a warning (tools/monsters.py)
+  uptime                     each condition, stack, charge and buff the damage counts all the time, its share of the boss fight, and the damage with that counted (tools/uptimes.py)
   planner-stale              the .build file beside it shows other passives, skills or supports than any finished loadout: a warning
   set-defence                defensive passives only one weapon set has, so the other set's skills are used without them
   empty-slot, no-recovery, rests-on, owner-bar, stages, slow-support, fed-support, idle-support, idle-line, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
@@ -145,6 +146,7 @@ import sources  # noqa: E402
 import build_stages  # noqa: E402
 import support_check  # noqa: E402
 import tree_path  # noqa: E402
+import uptimes  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
 RESISTANCE_CAP = 75
@@ -657,19 +659,30 @@ def rage_climb(pob: Pob, info: dict, plan: dict | None = None, preset: str = "gi
     return {**found, "dps_full": got["full"]["dps"], "dps": got["climbing"]["dps"], "fight_s": got["climbing"]["time_s"]}
 
 
-def rage_checks(pob: Pob, name: str, info: dict, plan: dict, preset: str, out: Findings) -> None:
+def rage_checks(pob: Pob, name: str, info: dict, plan: dict, preset: str, out: Findings) -> float | None:
+    """What the climb to full Rage costs, as a share of the damage; None when it isn't known."""
     r = rage_climb(pob, info, plan, preset)
     if not r:
-        return
+        return None
     left = f". Not counted: {'; '.join(r['waits'][:3])}" if r["waits"] else ""
     if r["seconds"] is None:
         out.add("rage", "warn", name, f"{r['rage']:.0f} Rage is set from the first second, and nothing here says how the main skill's hits give it, so the time to fill it isn't known{left}", "PoB result and keyword/rage")
-        return
+        return None
     how = f"{r['a_hit']:g} Rage a hit ({', '.join(dict.fromkeys(r['by']))}), one hit every {r['every_s']:.2g} s counts" if r["a_hit"] and r["every_s"] else ""
     how += f"{' and ' if how else ''}{r['a_second']:.1f} a second by itself" if r["a_second"] else ""
     lost = 1 - r["dps"] / r["dps_full"] if r.get("dps_full") else 0.0
     out.add("rage", "warn" if lost > AILMENT_LEAN else "info", name, f"{r['rage']:.0f} Rage takes {r['seconds']:.0f} s to fill on a new boss: {how}"
             + (f". Over the {r['fight_s']:.0f} s fight that is {r['dps'] / 1e6:.2f}M DPS on average, {lost:.0%} less than with full Rage from the start" if r.get("dps_full") else "") + left, "tools/fights.py and keyword/rage")
+    return lost if r.get("dps_full") else None
+
+
+def uptimes_of(pob: Pob, info: dict, path: Path, loadout: str) -> dict:
+    """tools/uptimes.py's table for the open loadout, with all that this file can work out for it."""
+    plan, boss = mana_fight.plan_of(path, loadout), juice_boss.build_boss(juice_boss.PRESETS["full-juice-city"], "expected")
+    t = juice_boss.live_ttk(pob, info, boss)
+    ailing, out = ailments.measure(pob, info, boss if t else None, t and t["ttk_exact_s"], plain=False), Findings()
+    charges = charge_checks(pob, loadout, info, plan["cycle"], out, ailing) if plan.get("cycle") else {}
+    return uptimes.table(pob, info, ailing, charges, rage_checks(pob, loadout, info, plan, "full-juice-city", out), receipt.reasons(path), tags)
 
 
 def hazard_checks(pob: Pob, name: str, view: dict, parts: list[dict], out: Findings) -> None:
@@ -1009,19 +1022,22 @@ def had_checks(pob: Pob, name: str, view: dict, reasons: dict[str, str], out: Fi
                 "the file and its reasons", f["id"].split("@")[0].split(":", 1)[1], f.get("rests"))
 
 
-def charge_checks(pob: Pob, name: str, info: dict, cycle: str, out: Findings, ailing: dict | None = None) -> None:
-    """Whether the skills that spend charges find any, playing the cycle that is written down for this build."""
+def charge_checks(pob: Pob, name: str, info: dict, cycle: str, out: Findings, ailing: dict | None = None) -> dict[str, float]:
+    """Whether the skills that spend charges find any, playing the cycle that is written down for this build. {kind: the share of the most that they find}."""
+    shares: dict[str, float] = {}
     try:
         charges = charge_budget.budget(pob, info, cycle, [], ailing and ailing["enemy"])["charges"]
     except ValueError as e:
         out.add("charges", "fail", name, f"the charges can't be worked out: {e}", "tools/charge_budget.py", "cycle")
-        return
+        return shares
     for kind, e in charges.items():
         for skill, found in e["low"]["at_use"].items():
             mean = sum(n * share for n, share in found.items())
+            shares[kind] = min(shares.get(kind, 1.0), mean / e["most"] if e["most"] else 1.0)
             worth = f"; PoB counts {e['most']} on every use. At what it finds, DPS is {e['dps'][0] / 1e6:.2f}M over the whole round" if e["dps"] else ""
             level = "fail" if mean < 0.5 else "warn" if mean < 0.9 * e["most"] else "info"
             out.add("charges", level, name, f"{cycle}: {skill} finds {mean:.1f} of {e['most']} {kind} Charges on average{worth}", "tools/charge_budget.py", kind.lower())
+    return shares
 
 
 def cost_checks(name: str, casts: list[dict], out: Findings) -> None:
@@ -1195,8 +1211,9 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         row["fight"] = played
         out.add("mana", "info" if played["lasts"] else "fail", name, f"{played['how']}: {mana_fight.said(played['clear'])}"
                 + (f"; caught in the mana drain until empty: {mana_fight.said(played['caught'])}" if played["caught"] else ""), "tools/mana_fight.py", about if not played["lasts"] else "fight")
+    found_charges: dict[str, float] = {}
     if plan.get("cycle"):
-        charge_checks(pob, name, info, plan["cycle"], out, ailing)
+        found_charges = charge_checks(pob, name, info, plan["cycle"], out, ailing)
     if not played and not (spend["mana"] or spend["life"]) and any("Crossbow" in t for t in context["skill_types"]):
         row["mana_out"] = None
         out.add("mana", "fail", name, f"PoB shows no cost for {context['main_skill']}, but crossbow shots do cost mana, so whether it lasts is unknown: "
@@ -1249,8 +1266,10 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     banner_checks(name, view, pob.settings(), out)
     liturgy_checks(name, view, pob.describe()["items"] or {}, out)
     spectre_checks(name, view, out)
+    climb = rage_checks(pob, name, info, plan, boss["preset"], out) if when != "campaign" else None
     if when != "campaign":
-        rage_checks(pob, name, info, plan, boss["preset"], out)
+        row["uptime"] = uptimes.table(pob, info, ailing, found_charges, climb, receipt.reasons(path), tags)
+        uptimes.finding(name, row["uptime"], AILMENT_HALF / 2, out)
     ailment_checks(name, ailing, when != "campaign", out)
     row["ailments"] = {"on_the_boss": {k: ailments.said(k, e) for k, e in ailing["enemy"].items() if e["by"]}, "on_you": {k: e["safe"] for k, e in ailing["you"].items()}}
     had_checks(pob, name, view, receipt.reasons(path), out)
@@ -1364,7 +1383,7 @@ def excuse(findings: list[dict], why: dict[str, str]) -> list[str]:
         for key in {mine, mine.split("@")[0]} & set(why):
             findings[-1]["reason"] = why[key]
             used.add(key)
-    return sorted(set(why) - used)
+    return sorted(k for k in set(why) - used if not k.startswith("uptime:"))     # those are shares for tools/uptimes.py
 
 
 def finish(path: Path, rows: list[dict], out: Findings, not_run: list[str], partial: bool = False) -> dict:

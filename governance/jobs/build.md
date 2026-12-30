@@ -54,7 +54,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
   a last resort you must announce.
 - **PoB is a calculator, not proof** that something exists.
   Searches pick from `obtainable.py --allowed` and, for modifiers, the base's own pool (`tools/mods.py "<base>"`).
-  Before quoting a number, apply `python tools/ledger.py corrections`.
+  Before quoting a number, run `ledger.py corrections` and `uptimes.py`.
 - **Every loadout:** fire, cold and lightning resistance capped, always. At least 100% item rarity, ideally 150%. Endgame
   needs chaos resistance too, and mana for a whole fight. Tick "Include in Full DPS" on every damage source the
   build really uses and nothing else, and report Full DPS.

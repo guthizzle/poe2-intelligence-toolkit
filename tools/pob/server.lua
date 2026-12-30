@@ -1186,7 +1186,7 @@ local function ailments(names, inputs, threshold)
 								ignite = num(o.IgniteChancePerHit), ignite_dps = num(o.IgniteDPS), ignite_s = num(o.GlobalIgniteDuration or o.IgniteDuration),
 								bleed = num(o.BleedChancePerHit), bleed_dps = num(o.BleedDPS), bleed_s = num(o.GlobalBleedDuration or o.BleedDuration),
 								poison = num(o.PoisonChancePerHit), poison_dps = num(o.PoisonDPS), poison_s = num(o.GlobalPoisonDuration or o.PoisonDuration),
-								freeze = num(o.FreezeBuildupAvg), freeze_mult = num(o.FreezeDurationMod or 1), electrocute = num(o.ElectrocuteBuildupAvg),
+								freeze = num(o.FreezeBuildupAvg), freeze_mult = num(o.FreezeDurationMod or 1), electrocute = num(o.ElectrocuteBuildupAvg), pin = num(o.PinBuildupAvg), heavy_stun = num(o.HeavyStunBuildupAvg),
 								cold = cold, cold_crit = cold_crit, chill_mult = calcLib.mod(mods, cfg, "EnemyChillMagnitude", "AilmentMagnitude"),
 								chill_s = data.gameConstants.BaseChillDuration * (1 + mods:Sum("INC", cfg, "EnemyChillDuration", "EnemyElementalAilmentDuration", "EnemyAilmentDuration") / 100),
 								chill_max = num(o.MaximumChill) > 0 and o.MaximumChill or data.gameConstants.ChillMaxEffect, chill_area = num(o.ChillSourceEffect),

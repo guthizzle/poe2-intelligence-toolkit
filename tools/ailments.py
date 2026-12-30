@@ -31,6 +31,7 @@ from pob_headless import Pob, PobError  # noqa: E402
 SHOCK, CHILL_LEAST = 20, 30                 # % more damage taken; chills under this are ignored [mechanics/shock-and-chill]
 FROZEN_S, HARDER, HARDER_S = 4, 5.0, 14     # a boss's Freeze, and what each one adds to the threshold for how long [R-0241]
 ELECTROCUTED_S = 5
+HELD_S = {"pin": 3, "heavy stun": 2}       # [mechanics/buildup-and-stun]; each one makes the next as much harder as a Freeze does (assumed: the text says "harder")
 MAP_BOSS_POISE = 6 * 3.13                   # how much harder a map boss is to freeze than a normal monster of its level (PoB)
 PACK_LEAST = 2                              # % of the bar one hit must fill on a normal monster for a Freeze to count as possible there at all
 NO_BOSS_S = 20                              # length of a fight nobody worked out, as in the campaign
@@ -140,6 +141,18 @@ def on_enemy(skills: list[dict], fight: float) -> dict[str, dict]:
         a_second = sum(s["rate"] * s["count"] * s[kind] for s in does)
         r = freezes(a_second, sum(s["rate"] * s["count"] for s in does), lasts, fight)
         out[kind] = {**r, "per_s": r["count"] / fight, "lasts_s": lasts, "buildup_ps": a_second, "chance": max((s[kind] for s in does), default=0.0), "by": [s["name"] for s in does]}
+    return out
+
+
+def held(skills: list[dict], fight: float) -> dict[str, dict]:
+    """The same for Pin and Heavy Stun: they fill a bar as a Freeze does, and hold the enemy for a few seconds."""
+    out = {}
+    for kind, lasts in HELD_S.items():
+        key = kind.replace(" ", "_")
+        does = [s for s in skills if s["count"] and s.get(key, 0) > 0 and s["hits"]]
+        a_second = sum(s["rate"] * s["count"] * s[key] for s in does)
+        r = freezes(a_second, sum(s["rate"] * s["count"] for s in does), lasts, fight)
+        out[kind] = {**r, "buildup_ps": a_second, "by": [s["name"] for s in does]}
     return out
 
 
@@ -296,7 +309,7 @@ def measure(pob: Pob, info: dict, boss: dict | None, fight: float | None, casts:
     saved: dict[str, float] = {}
     for c in casts:
         saved[c["name"]] = max(saved.get(c["name"], 0), c["speed"])
-    return {"fight_s": seconds, "boss": boss and boss.get("preset"), "threshold": boss["ailment_threshold_mult"] if boss else 1.0, "skills": skills, "enemy": enemy,
+    return {"held": held(skills, seconds), "fight_s": seconds, "boss": boss and boss.get("preset"), "threshold": boss["ailment_threshold_mult"] if boss else 1.0, "skills": skills, "enemy": enemy,
             "plain": on(juice_boss.build_boss(juice_boss.PRESETS["no-juice"], "expected"))[1] if boss and plain else None,
             "feeds": feeds(rows, enemy), "triggers": triggers(groups, skills, saved), "you": on_you(you, info["base"], rows, boss), "threshold_you": you["threshold"]}
 
