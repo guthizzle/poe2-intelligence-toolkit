@@ -55,6 +55,22 @@ class Play(unittest.TestCase):
         self.assertEqual(go(Skill(**HIT), [Burst("Any", "explode", 1.0, 1.5, share=1.0)])["uses"], 1)    # one after another, the whole row
         self.assertNotIn("Boom", go(Skill(**{**HIT, "hit": 1.0}, poison=60.0, poison_chance=1.0, poison_s=8.0), [boom])["by"])
 
+    def test_overkill_burns_the_rest_of_a_pack_and_wildfire_carries_it_on(self):
+        one = {**HIT, "hit": 2000.0, "crit_hit": 2000.0}
+        ash, wild = Burst("Ash", "burn", 1.0, 1.5, share=0.5), Burst("Ash", "burn", 1.0, 1.5, share=0.5, wild=1.5)
+        plain, burns, spreads = go(Skill(**one)), go(Skill(**one), [ash]), go(Skill(**one), [wild])
+        self.assertIn("Ash", burns["by"])
+        self.assertLess(burns["uses"], plain["uses"])
+        self.assertLessEqual(spreads["uses"], burns["uses"])
+        self.assertNotIn("Ash", go(Skill(**HIT), [ash])["by"])    # a hit that only just kills leaves nothing to burn with
+
+    def test_what_a_leap_sets_off_is_judged_when_it_hits_harder(self):
+        class Two:
+            def parts(self):
+                leap = {"name": "Leap Slam", "id": "LeapSlamPlayer", "plain": 10.0, "hits_ps": 1.5, "speed": 1.5, "mult": 1}
+                return [leap, {"name": "Thunderous Impact", "id": "TriggeredThunderousImpactPlayer", "plain": 900.0, "hits_ps": 9.0, "speed": 1.5, "mult": 6}]
+        self.assertEqual(pc.carried(Two(), "Leap Slam"), "Thunderous Impact")
+
     def test_a_skill_that_has_to_poison_first_needs_one_more_use(self):
         self.assertEqual(go(Skill(**HIT, radius=4.0, reach=6.0, first=1, poison_s=5.0))["uses"], 2)
 

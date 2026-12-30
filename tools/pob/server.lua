@@ -29,7 +29,7 @@
 -- Node changes use PoB's own calculator override (the one its tree tooltips
 -- use), so nothing is written back to the build.
 
--- "Slam Skills you use yourself" don't include a slam that a totem uses, but PoB gives it their Aftershock chance too.
+-- "Slam Skills you use yourself" don't include a slam that a totem uses or one that is triggered, but PoB gives those their Aftershock chance too.
 -- PoB reads its modifier lines while it starts, so its reader is wrapped as soon as it exists.
 local corrected = {}   -- a PoB module -> what is set right in it once it is loaded
 setmetatable(_G, { __newindex = function(t, k, v)
@@ -64,13 +64,20 @@ setmetatable(_G, { __newindex = function(t, k, v)
 			if type(line) == "string" and line:lower() == "your critical hit chance cannot be rerolled" then
 				return { modLib.createMod("CritCannotReroll", "FLAG", true, "") }
 			end
+			-- Surefooted Sigil: Agility gives "the benefits of Sprinting" (keyword/agility), which counts here as having Sprinted Recently
+			if type(line) == "string" and line:lower() == "skills which leap into the air grant agility when you land" then
+				return { modLib.createMod("Condition:SprintedRecently", "FLAG", true, "") }
+			end
 			local mods, extra = f(line, ...)
 			if mods and type(line) == "string" and line:lower():find("haven't dealt a critical hit recently", 1, true) then
 				for _, mod in ipairs(mods) do table.insert(mod, { type = "Condition", var = "CritsAllTheTime", neg = true }) end
 			end
 			if mods and type(line) == "string" and line:lower():find("slam skills you use yourself", 1, true) then
 				for _, mod in ipairs(mods) do
-					if mod.name == "AftershockChance" then table.insert(mod, { type = "SkillType", skillType = SkillType.UsedByTotem, neg = true }) end
+					if mod.name == "AftershockChance" then
+						table.insert(mod, { type = "SkillType", skillType = SkillType.UsedByTotem, neg = true })
+						table.insert(mod, { type = "SkillType", skillType = SkillType.Triggered, neg = true })
+					end
 				end
 			end
 			return mods, extra
@@ -128,8 +135,43 @@ local function supports_once(env)
 end
 -- A skill with its own attack time ("This Skill has its own Attack time", such as Worldcutter): PoB gives it to the off hand and leaves the
 -- main hand the speed of the weapon.
+-- "Minimum Use Time is 0.65 seconds" (Leap Slam and other leaps): PoB doesn't read it. What attack speed would save below it is added back,
+-- for each hand at the moment PoB asks for time added to an attack, when every other modifier to its speed is known.
+local function least_use_time(actor, skill)
+	local set, list, least = skill.activeEffect.statSet, skill.skillModList, nil
+	for _, stat in ipairs(set and set.statSet and set.statSet.constantStats or {}) do
+		if stat[1] == "skill_minimum_use_time_ms" then least = stat[2] / 1000 end
+	end
+	if not (least and list and actor.weaponData1) or rawget(list, "Sum") then return end
+	local sum = list.Sum
+	list.Sum = function(self, kind, cfg, name, ...)
+		local added = sum(self, kind, cfg, name, ...)
+		if kind ~= "BASE" or name ~= "TotalAttackTime" then return added end
+		local hand = cfg and cfg == skill.weapon2Cfg and actor.weaponData2 or actor.weaponData1
+		if not (hand and hand.AttackRate) then return added end
+		local faster = round((1 + sum(self, "INC", cfg, "Speed") / 100) * self:More(cfg, "Speed"), 2)
+		local time = (1 / hand.AttackRate + (skill.skillData.additionalAttackTime or 0)) / faster + added
+		return added + math.max(0, least * (actor.output.ActionSpeedMod or 1) - time)
+	end
+end
+-- Thunderous Impact goes off once for every landing of a skill that leaps (unique/thunderstep). PoB hits with it once in its own cast time.
+local function once_a_landing(calcs)
+	for i = 1, 60 do
+		local name, triggers = debug.getupvalue(calcs.triggers, i)
+		if name == "configTable" then
+			triggers["TriggeredThunderousImpactPlayer"] = { triggerOnUse = true, sourceCond = function(skill) return skill.skillTypes[SkillType.Jumping] end }
+			return
+		end
+	end
+	error("PoB's list of triggers wasn't found")
+end
 corrected["Modules/Calcs"] = function(calcs)
-	local offence = calcs.offence
+	once_a_landing(calcs)
+	local inner = calcs.offence
+	local offence = function(env, actor, activeSkill)
+		least_use_time(actor, activeSkill)
+		return inner(env, actor, activeSkill)
+	end
 	calcs.offence = function(env, actor, activeSkill)
 		local time, hand = activeSkill.skillData.attackTime, actor.weaponData1
 		if not (time and hand and hand.AttackRate) then return offence(env, actor, activeSkill) end
@@ -179,6 +221,14 @@ for _, what in ipairs({ "ailment", "stun" }) do
 	local stat = "skill_overwhelming_pressure_aura_enemy_" .. what .. "_threshold_+%"
 	data.skillStatMap[stat .. "_final"] = data.skillStatMap[stat .. "_final"] or data.skillStatMap[stat]
 end
+
+-- Thunderous Impact: "Causes 2 additional Aftershocks" and "70% more Area of Effect if you've Sprinted Recently". PoB has no entry for either.
+data.skillStatMap["slam_aftershocks_+_if_sprinted_recently"] = {
+	{ name = "AftershockChance", type = "BASE", value = nil, flags = 0, keywordFlags = 0, { type = "Condition", var = "SprintedRecently" } }, mult = 100,
+}
+data.skillStatMap["skill_area_of_effect_+%_final_if_sprinted_recently"] = {
+	{ name = "AreaOfEffect", type = "MORE", value = nil, flags = 0, keywordFlags = 0, { type = "Condition", var = "SprintedRecently" } },
+}
 
 -- Abyssal Pact "Sacrifices N% of a damageable Minion's maximum life to deal that much Physical damage". PoB has no entry for that line.
 -- The life is that of the build's minion with the most of it: base life at its level, then the player's modifiers to minion life.
@@ -1869,6 +1919,7 @@ local function item_text(c)
 	if c.runes and #c.runes > 0 then
 		item.sockets, item.runes = {}, {}
 		for i, name in ipairs(c.runes) do
+			if not data.itemMods.Runes[name] then name = name:gsub("ö", "o") end   -- PoB writes Legacy of Mjölner without the dots
 			if not data.itemMods.Runes[name] then error("no rune or soul core called " .. name, 0) end
 			item.sockets[i], item.runes[i] = { group = 0 }, name
 		end

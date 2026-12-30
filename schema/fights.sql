@@ -85,7 +85,9 @@ INSERT INTO "fight_trigger" VALUES
   ('TriggeredCatalysingDischargePlayer', 'Catalysing Discharge', 'catalysing-elements', 'time', 'other', NULL, 100, 0.833, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'measured',
    '3 every 2.5 s on one Tornado that stands on elemental ground, one cooldown shared by all elements. Pick the element with counts', 'C-179848710956782802', '1.0.1'),
   ('TriggeredCatalysingDischargeAttackPlayer', 'Catalysing Discharge', 'catalysing-elements', 'time', 'other', NULL, 100, 0.833, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'measured',
-   '3 every 2.5 s on one Tornado that stands on elemental ground, one cooldown shared by all elements. Pick the element with counts', 'C-179848710956782802', '1.0.1');
+   '3 every 2.5 s on one Tornado that stands on elemental ground, one cooldown shared by all elements. Pick the element with counts', 'C-179848710956782802', '1.0.1'),
+  ('TriggeredThunderousImpactPlayer', 'Thunderous Impact', NULL, 'use', 'other', NULL, 100, 0.1, 1, 0, 1, 0, NULL, NULL, 1, 1, 1, 'game text',
+   'Thunderstep: every landing sets it off, so it stops when you wait for mana. As if only leaps are pressed. Its Aftershocks are all taken to reach the boss', 'unique/thunderstep', '1.0.1');
 
 -- The lines of a build that change its Bleeding or Poison through a fight. line: the line, with {chance}, {age} or {seconds} where its number stands.
 -- does: aggravate (the Bleeding there deals double until it ends), return (a Poison that runs out comes back as Necrotic Poison, without limit) or
@@ -142,12 +144,12 @@ INSERT INTO "fight_echo" VALUES
    'Each Strike near the molten sphere consumes one Redblade-Forged, and a new one comes every 0.6 s', 'D-ascendancies', '1.0.0');
 
 -- What an enemy does to those around it when it dies. line: the words on the gem, passive or item (# is any number). does: explode (share of its maximum Life), plague (the
--- poison damage it took, up to that share) spread (its poisons, to `most` enemies), or splash (not on a death: a Strike hits those around its target too). needs: poison, regular poison, or hit (the hit itself kills). radius_basis: estimate where the game names none.
+-- poison damage it took, up to that share) spread (its poisons, to `most` enemies), burn (an ignite from that share of the hit's Overkill), or splash (not on a death: a Strike hits those around its target too). needs: poison, regular poison, or hit (the hit itself kills). radius_basis: estimate where the game names none.
 CREATE TABLE "pack_burst" (
   "name" TEXT PRIMARY KEY,
   "gem" TEXT REFERENCES "gem"("id"),
   "line" TEXT NOT NULL,
-  "does" TEXT NOT NULL CHECK ("does" IN ('explode', 'plague', 'spread', 'splash')),
+  "does" TEXT NOT NULL CHECK ("does" IN ('explode', 'plague', 'spread', 'splash', 'burn')),
   "needs" TEXT CHECK ("needs" IN ('poison', 'regular poison', 'hit')),
   "chance" REAL NOT NULL,
   "life_share" REAL,
@@ -170,7 +172,9 @@ INSERT INTO "pack_burst" VALUES
   ('Rivers of Blood', NULL, 'Enemies you kill on Blood Ground have a #% chance to explode', 'explode', NULL, 0.1, 0.1, NULL, 2, NULL, 'estimate', 'As if every enemy stands on Blood Ground', 'passive/rivers-of-blood', '1.0.1'),
   ('Cursed enemies explode', NULL, 'Cursed Enemies killed by you, or by Allies in your Presence, have a #% chance to explode', 'explode', NULL, 0.33, 0.25, NULL, 2, NULL, 'estimate', 'A Lich passive; as if every enemy is Cursed', 'D-ascendancies/lich', '1.0.1'),
   ('Splash Damage', NULL, 'Strikes deal Splash Damage', 'splash', NULL, 1, NULL, NULL, 1.5, NULL, 'game text', 'One more Hit on each enemy around the one a Strike hits, taken as strong as the Strike and able to poison like it: the words say Hit, nobody tested the poison. Base radius, more area isn''t in it', 'keyword/splash-damage', '1.0.1'),
-  ('Kulemak explosion', NULL, 'Enemies you kill have a #% chance to explode, dealing a quarter of their maximum Life as Chaos', 'explode', NULL, 0.1, 0.25, NULL, 2, NULL, 'estimate', 'A desecrated modifier with 5% to 10%, taken at its best roll', 'PoB''s unique and desecrated modifier data', '1.0.1');
+  ('Kulemak explosion', NULL, 'Enemies you kill have a #% chance to explode, dealing a quarter of their maximum Life as Chaos', 'explode', NULL, 0.1, 0.25, NULL, 2, NULL, 'estimate', 'A desecrated modifier with 5% to 10%, taken at its best roll', 'PoB''s unique and desecrated modifier data', '1.0.1'),
+  ('Herald of Ash', 'herald-of-ash', 'Ignite surrounding enemies if Overkill damage is at least #% of enemy''s maximum Life', 'burn', 'hit', 1, 0.49, NULL, 1.2, NULL, 'game text', 'The burn is a plain ignite from its share of the Overkill: more area and Searing Flame aren''t in it, Wildfire on it is', 'gem/herald-of-ash', '1.0.1'),
+  ('Zealous Inquisition', NULL, 'chance for Enemies you Kill to Explode, dealing #%', 'explode', NULL, 0.1, 1, NULL, 2, NULL, 'estimate', 'A Witchhunter passive: all of their maximum Life. Twice the chance on Undead and Demons, which isn''t counted', 'D-ascendancies/witchhunter', '1.0.1');
 
 -- How a skill clears apart from what PoB says. first: uses on an enemy without your poison that only poison it. reach_m: how far away it can be used. grows: more area for each kill.
 -- shape: line (areas one after another in front of you: length_m and half_m, half its width, before more area; base_m is the radius PoB starts from, so that its radius says how
@@ -198,6 +202,7 @@ INSERT INTO "pack_skill" VALUES
   ('VipersBitePlayer', 'Viper''s Bite', 'vipers-bite', 1, 6.8, 0.05, 0.5, NULL, NULL, NULL, NULL, NULL, NULL, 'The serpent comes only to an enemy that is already heavily Poisoned: the first stab on a fresh one poisons it, taken as enough. Dash range is the client''s 68 units', 'gem/vipers-bite', '1.0.1'),
   ('ViperStrikePlayer', 'Viper Strike', 'viper-strike', 0, 6.8, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Dash range is the client''s 68 units', 'gem/viper-strike', '1.0.1'),
   ('SunderPlayer', 'Sunder', 'sunder', 0, 4, NULL, NULL, 'line', 6.5, 1.0, 1.2, 0.9, 60, 'Five areas in a row, 0.9 m long and each 0.2 m longer than the one before: 6.5 m. Nobody published how wide they are: 1 m to each side is our estimate. Up to 7 enemies hit in each area send a shockwave over 1.2 m, taken as one more hit as strong as the wave on each enemy beside them. Used from 4 m: the client lets it start 2.4 m further away than the mace reaches. More fissures (Upheaval, Seismic Upheaval, Kaom''s Madness, passives) go out from you side by side, and an enemy under two of them is hit once: players saw that in December 2024 and April 2025 (gap log), nobody tested 1.0. How far apart nobody published: 60 degrees is our estimate, from the only angle in the client''s data for Sunder, and a screenshot of one use would settle it; 25 instead of 60 clears about 15% faster', 'gem/sunder', '1.0.1'),
+  ('TriggeredThunderousImpactPlayer', 'Thunderous Impact', 'thunderous-impact', 0, 6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Goes off where a leap lands, so a leap carries it to the pack. How far a leap goes nobody published: 6 m is our estimate. Every Aftershock is taken to hit what the slam hit', 'unique/thunderstep', '1.0.1'),
   ('CyclonePlayer', 'Cyclone', 'cyclone', 0, 0, NULL, NULL, 'around', NULL, NULL, NULL, NULL, NULL, 'Hits around you while you walk, as far as PoB says the weapon reaches: the game names no radius, and more area is taken to add nothing. Blood waves and sand disks are left out', 'gem/cyclone', '1.0.1');
 
 -- Buffs that gain stages through the fight; PoB counts the number of stages that its setting names, all the time. setting: that setting. grows: mana spent (a

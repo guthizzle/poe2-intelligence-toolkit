@@ -363,7 +363,7 @@ def anointable() -> set[str]:
 @lru_cache(None)
 def limits() -> dict[str, str]:
     """{a rune worn once on the whole character: the kind it shares that limit with, such as Ancient Augment, or its own name}."""
-    return {n: limit.removeprefix("1").strip() or n for n, _, limit, _ in socketables() if limit}
+    return {w: limit.removeprefix("1").strip() or n for n, _, limit, _ in socketables() if limit for w in (n, n.replace("ö", "o"))}   # PoB writes Mjölner without the dots
 
 
 def copy_slot(items: dict[str, str], level: int | None, keep: set[str]) -> str:
