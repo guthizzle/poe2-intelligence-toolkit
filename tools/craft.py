@@ -597,6 +597,7 @@ def last_step(f: route_finder.Finder, start: dict, now: float) -> str:
     s = f.sanctified(start)
     if not s or now <= 0:
         return ""
+    now = max(now, f.value(f.prices, f.engine.look([start]))[0])   # this very item: its place can hold weaker ones, and sanctifying then looked like a gain
     pays, worse = s["brings"] - s["cost"] > 1.03 * now, sum(b - s["cost"] < now for b in s["all"]) / len(s["all"])
     return (f"sanctifying it ({route_finder.SANCTIFY} + Divine Orb, {money(s['cost'])} div) {'pays on average' if pays else 'does not pay'}: it then sells for {money(s['brings'])} on average and {money(s['typical'])} in the middle instead of {money(now)}, and {worse:.0%} end worse off"
             + (f". Its +levels go up {s['up']:.0%} and down {s['down']:.0%} of the time" if s["up"] else "") + ". Nothing can be crafted on it afterwards")

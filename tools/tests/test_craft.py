@@ -4,6 +4,7 @@
   python tools/tests/test_craft.py
 """
 import json
+from collections import Counter
 import os
 import re
 import subprocess
@@ -88,6 +89,21 @@ class Engine(unittest.TestCase):
             self.assertEqual(bool(p["do"]), bool(p["to"]), p["key"])
             if p["to"]:
                 self.assertAlmostEqual(sum(q for _, q in p["to"]), 1, places=6)
+
+    def test_items_that_look_the_same_get_one_step_and_are_one_place(self):
+        """Which line has the lowest level shows on no item, and the plan told them apart by it (2026-12-30)."""
+        e = self.opened(classes={"Phys1/roll": "P02", "Speed1/roll": "S0", "Acc1/roll": "P1"}, cost={**COST, "Exalted Orb": 0.02})
+        start = {"rarity": "magic", "lines": [{"text": "22% increased Attack Speed", "side": "suffix"}], "cost": 0.05}
+        seen = e("explore", starts=[start], most=300, seconds=5)
+        sell = {s["key"]: ("_S0" in s["key"]) * 9 + ("P02" in s["key"]) * 20 + 0.02 for s in seen["items"]}
+        first = e("solve", sell=sell, starts=seen["from"], dear=0)["plan"]
+        looks = lambda key: "|".join(",".join(sorted(x.split(","))) for x in key.replace("_", "").split("|"))  # noqa: E731
+        met = lambda plan: Counter(looks(p["key"]) for p in e("plan", start=start, plan=plan, least=0, most=999))  # noqa: E731
+        self.assertGreater(max(met(first).values()), 1, "it told some apart")
+        easy = e("plain", start=start, plan=first)["plan"]
+        self.assertEqual(max(met(easy).values()), 1)
+        for p in e("plan", start=start, plan=easy, least=0, most=999):
+            self.assertTrue(not p["to"] or abs(sum(q for _, q in p["to"]) - 1) < 1e-6)
 
     def test_what_the_game_refuses_is_never_tried(self):
         found = self.plan(50.0)[1]

@@ -121,7 +121,7 @@ const won = (k, prize) => prize && (places.get(k).won ??= met(places.get(k).item
    a plan walks in circles for thousands of uses, past finished items. No place loses more than the finished one does, so all are lowered by that much. */
 let paid = null;
 function lowered(prize) { if (!prize?.costing) return; if (worth && paid > prize.brings) worth = new Map([...worth].map(([k, v]) => [k, v - paid + prize.brings])); paid = prize.brings; }
-function solve({ sell, starts, prize, dear, least, time }) { if (time) handling = time; lowered(prize); let rounds; ({ rounds, worth, choice } = settle(k => sell[k] ?? won(k, prize), worth, dear, least)); plans.push({ worth, choice });
+function solve({ sell, starts, prize, dear, least, time }) { sells_ = sell; if (time) handling = time; lowered(prize); let rounds; ({ rounds, worth, choice } = settle(k => sell[k] ?? won(k, prize), worth, dear, least)); plans.push({ worth, choice });
   return { rounds, plan: plans.length - 1, worth: Object.fromEntries(starts.map(k => [k, worth.get(k)])) }; }
 const OTHERS = 4, OFTEN = 0.01; // starts looked at in turn; how often a place is met for it to matter
 /* An item is what the aim wants: every line of `must` (codes A0, A1...) and `least` of the `of` after them. */
@@ -180,6 +180,20 @@ function exact(k0) { for (let again = 0; again < 2; again++) { const on = new Se
   for (let n = 0; n < 50000; n++) { let far = 0; for (const [k, pay, to] of rows) { const now = to.reduce((t, [y, p]) => t + p * (v.get(y) || 0), 0) - pay; far = Math.max(far, Math.abs(now - (v.get(k) || 0))); v.set(k, now); } if (far < 1e-6) break; }
   return v; }
 
+/* What anybody sees of a place: its key without the mark of which good line has the lowest level. Two items that look the same get the same step, or nobody could follow the plan; only where
+   the Omen of Whittling is used, which takes that line, do they stay apart. */
+const WHITTLE = "Omen of Whittling", looks = k => k.replace(/_/g, "").split("|").map((x, i) => i ? x.split(",").sort().join() : x).join("|"), stepOf = (k, c) => { if (c < 0) return "sell"; const { item, moves } = places.get(k), a = moves[c].act; return [a.use, ...a.omens, ...(a.marks || []).map(i => item.mods[i].side + classOf(item.mods[i]) + (item.mods[i].locked ? "!" : ""))].join("|"); };
+function alike(k0) { const met = new Map(), by = new Map(), whittled = new Set(); walk(k0, worth, choice, 300, (k, p) => met.set(k, (met.get(k) || 0) + p));
+  for (const k of met.keys()) { const l = looks(k), c = choice.get(k) ?? -1; if (c >= 0 && places.get(k).moves[c].act.omens.includes(WHITTLE)) whittled.add(l); by.set(l, [...(by.get(l) || []), k]); } return { met, groups: [...by].filter(([l]) => !whittled.has(l)).map(x => x[1].sort((a, b) => met.get(b) - met.get(a))) }; }
+/* A plan with one step for all items that look the same: the one that brings them most together. It is a plan of its own, to be played like the others. */
+function plain({ start, plan: n_ }) { take(n_); const k0 = keyOf(build(start)), ends = k => worth.get(k) || 0; choice = new Map(choice);
+  for (let turn = 0; turn < 3; turn++) { const { met, groups } = alike(k0); for (const g of groups) { const steps = new Set(g.map(k => stepOf(k, choice.get(k) ?? -1))); if (steps.size < 2) continue;
+    const brings = (k, s) => { if (s === "sell") return base0(k); const c = places.get(k).moves?.findIndex((m, i) => stepOf(k, i) === s) ?? -1; return c < 0 ? null : leads(k, c).reduce((t, [x, p]) => t + p * ends(x), 0) - places.get(k).moves[c].cost; };
+    const sum = s => g.reduce((t, k) => { const b = brings(k, s); return t + met.get(k) * (b ?? 0); }, 0), pick = [...steps].sort((a, b) => sum(b) - sum(a))[0];
+    for (const k of g) choice.set(k, pick === "sell" ? -1 : places.get(k).moves ? places.get(k).moves.findIndex((m, i) => stepOf(k, i) === pick) : -1); } }
+  plans.push({ worth, choice }); return { plan: plans.length - 1 }; }
+let sells_ = {}; const base0 = k => sells_[k] || 0;
+
 /* The plan as a tree of what is likely to happen: from each place what to do, and where it leads, down to `least` of all tries. */
 /* The best first use of each kind and what the item is worth by it, costs taken off: so that a plan says what desecrating or fracturing first would have made. */
 const FAMILY = [[/^(Preserved|Ancient) /, "bone"], [/^Fracturing Orb/, "fracture"], [/Exalted Orb/, "exalt"], [/Chaos Orb/, "chaos"], [/Essence/, "essence"], [/Alloy/, "alloy"], [/Annulment/, "annul"], [/ Iron$/, "reforge"], [/Alchemy|Regal|Augmentation|Transmutation/, "basic"]];
@@ -188,7 +202,12 @@ function ways(k0, v) { const best = new Map(), at = k => v.get(k) ?? worth.get(k
   return [...best.values()].sort((a, b) => b.gives - a.gives); }
 function plan({ start, plan: n_, least = 0.02, most = 150 }) { take(n_); const k0 = keyOf(build(start)), seen = new Map(), v = exact(k0);
   walk(k0, worth, choice, 300, (k, p) => seen.set(k, (seen.get(k) || 0) + p));
-  return [...seen].sort((a, b) => (b[0] === k0) - (a[0] === k0) || b[1] - a[1]).filter(([k, p]) => p >= least || k === k0 || p * (v.get(k) || 0) >= 0.01 * (v.get(k0) || 1)).slice(0, most).map(([key, met]) => { const x = places.get(key), c = choice.get(key) ?? -1, m = c < 0 ? null : x.moves[c]; return { key, met, worth: v.get(key), item: show(key, x.item), ...(key === k0 ? { ways: ways(k0, v) } : {}), do: m && { use: m.act.use, omens: m.act.omens, mark: marked(x.item, m.act), cost: m.cost }, to: m ? leads(key, c).sort((a, b) => b[1] - a[1]).map(([k, p]) => [k, p]) : [] }; }); }
+  // Items that look the same and get the same step are one place, shown by the one met most.
+  const first = new Map(), same = new Map(); for (const g of alike(k0).groups) { const by = new Map(); for (const k of g.sort((a, b) => (b === k0) - (a === k0))) { const s = stepOf(k, choice.get(k) ?? -1), to = by.get(s); if (to == null) by.set(s, k); else { first.set(k, to); same.set(to, [...(same.get(to) || [to]), k]); } } }
+  const one = k => first.get(k) ?? k, led = new Map(); for (const [r, l] of same) { const sum = l.reduce((t, k) => t + (seen.get(k) || 0), 0) || 1, to = new Map(); let val = 0;
+    for (const k of l) { const w = (seen.get(k) || 0) / sum, c = choice.get(k) ?? -1; val += w * (v.get(k) || 0); if (c >= 0) for (const [x, p] of leads(k, c)) to.set(one(x), (to.get(one(x)) || 0) + w * p); } led.set(r, [...to]); v.set(r, val); seen.set(r, sum); for (const k of l) if (k !== r) seen.delete(k); }
+  const onward = (k, c) => { if (led.has(k)) return led.get(k); const to = new Map(); for (const [x, p] of leads(k, c)) to.set(one(x), (to.get(one(x)) || 0) + p); return [...to]; };
+  return [...seen].sort((a, b) => (b[0] === k0) - (a[0] === k0) || b[1] - a[1]).filter(([k, p]) => p >= least || k === k0 || p * (v.get(k) || 0) >= 0.01 * (v.get(k0) || 1)).slice(0, most).map(([key, met]) => { const x = places.get(key), c = choice.get(key) ?? -1, m = c < 0 ? null : x.moves[c]; return { key, met, worth: v.get(key), item: show(key, x.item), ...(key === k0 ? { ways: ways(k0, v) } : {}), do: m && { use: m.act.use, omens: m.act.omens, mark: marked(x.item, m.act), cost: m.cost }, to: m ? onward(key, c).sort((a, b) => b[1] - a[1]) : [], same: same.get(key) || [key] }; }); }
 function leads(k, c, says = worth) { const m = places.get(k).moves[c]; if (!m.sets) return real(m); const to = new Map(), val = x => says.get(x) || 0, best = l => l.reduce((a, b) => val(b) > val(a) ? b : a), add = (x, p) => to.set(x, (to.get(x) || 0) + p), tops = m.sets.map(best), mean = tops.reduce((t, x, i) => t + val(x) * m.how[i], 0); let again = 0;
   tops.forEach((x, i) => { if (m.echo && val(x) < mean) again += m.how[i]; else add(x, m.how[i]); }); if (again) tops.forEach((x, i) => add(x, again * m.how[i])); return [...to]; }
 
@@ -214,5 +233,5 @@ const copied = ({ text }) => { const { item, problem } = S.read(text, [base], P)
 
 const DO = { open(t) { const read = n => JSON.parse(fs.readFileSync(path.join(t.sim, `${n}.json`), "utf8")), index = read("index"); base = index.bases.find(b => b.name === t.base); if (!base) throw Error(`no data for ${t.base}`); P = S.prepare(read(base.pool), index.opens, index.reveals || S.SHARES); ({ classes, cost, ilvl = 82, guide = 1, goals = [] } = t); all = worthwhile(); shows = new Map(); wanted = new Set(guide === 1 ? [] : P.mods.filter(m => classOf(m) !== "x").flatMap(m => m.groups)); finish = P.runes[t.finish] ? { name: t.finish, text: P.runes[t.finish] } : null; runes = S.sockets(base.kind) ? Object.keys(P.runes).filter(n => changes(n) && cost[n] != null && !(n === "Astrid's Creativity" && S.sockets(base.kind) > 1 && base.hit)) : []; /* never in a big weapon: its sockets are worth more (owner) */ return { mods: P.mods.length, odds: P.odds }; },
   look: ({ items }) => items.map(x => { const item = build(x); return show(keyOf(item), item); }),
-  read: copied, locks: locksOf, explore, grow, dig, solve, play, plan, choices };
+  read: copied, locks: locksOf, explore, grow, dig, solve, play, plain, plan, choices };
 require("readline").createInterface({ input: process.stdin }).on("line", l => { const t = JSON.parse(l); let r; try { r = { ok: DO[t.do](t) }; } catch (e) { r = { failed: String(e.stack || e).slice(0, 900) }; } process.stdout.write(JSON.stringify(r) + "\n"); });
