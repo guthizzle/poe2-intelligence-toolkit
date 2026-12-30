@@ -81,5 +81,19 @@ class Sorting(unittest.TestCase):
         self.assertEqual((got["old"]["5"], got["old"]["6"]), ("other text", "gone"))
 
 
+class Budget(unittest.TestCase):
+    def test_the_points_of_a_weapon_set_are_left_out_of_what_the_shared_tree_may_spend(self):
+        from types import SimpleNamespace
+        most = tw.level_gives(90, 0)
+        points = {"set1": 12, "set2": 10, "set3": 0, "extra": 0}
+        search = SimpleNamespace(points=most)
+        self.assertIn(f"searching with {most - 12}", tw.within(search, 90, points, True))
+        self.assertEqual(search.points, most - 12)
+        self.assertEqual(tw.within(search, 90, points, True), "")
+        search.points = most
+        self.assertIn(f"use --points {most - 12}", tw.within(search, 90, points, False))
+        self.assertEqual(search.points, most, "nobody asked for a number, so the tree of now only gets the warning")
+
+
 if __name__ == "__main__":
     unittest.main()

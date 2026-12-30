@@ -616,11 +616,26 @@ def trees_of(path: Path, loadouts: list[str]) -> set[int]:
     return out
 
 
-def spent(level: int, points: int, extra: float) -> str:
-    """The warning for more points than the level gives, or ''."""
+def spent(level: int, points: int, extra: float, beside: int = 0) -> str:
+    """The warning for more points than the level gives, or ''. beside: passives of a weapon set's own, which the search leaves alone but which cost points too."""
+    most = level_gives(level, extra)
+    return (f"WARNING: {points + beside} passive points" + (f", {beside} of them in a weapon set" if beside else "") + f", but level {level} gives {most} with every quest point. "
+            f"build_check.py refuses such a tree: use --points {most - beside}.") if points + beside > most else ""
+
+
+def level_gives(level: int, extra: float) -> int:
     import build_stages
-    most = level - 1 + build_stages.quest_points(level) + int(extra or 0)
-    return f"WARNING: {points} passive points, but level {level} gives {most:.0f} with every quest point. build_check.py refuses such a tree: use --points {most:.0f}." if points > most else ""
+    return level - 1 + build_stages.quest_points(level) + int(extra or 0)
+
+
+def within(search, level: int, points: dict, asked: bool) -> str:
+    """Holds the search to the points this level leaves for the shared tree, when a number was asked for; says so, or warns of a tree that is over already."""
+    beside = max((int(points.get(f"set{n}") or 0) for n in (1, 2, 3)), default=0)   # a weapon set point is spent in every set at once
+    said = spent(level, search.points, points["extra"], beside)
+    if said and asked and (most := level_gives(level, points["extra"]) - beside) > 0:
+        said = f"--points {search.points} is more than level {level} gives with every quest point" + (f" beside the {beside} passives of a weapon set" if beside else "") + f": searching with {most}."
+        search.points = most
+    return said
 
 
 def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
@@ -655,7 +670,7 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
                            say=lambda line: print(line, file=sys.stderr), log=log, **knobs(a))
         if gone := want.missing(passives={n["id"]: f"{n['name']} {' '.join(n['stats'] or [])}" for n in w.view["nodes"]}):
             sys.exit(f"nothing in this loadout fits --keep {'; '.join(map(repr, gone))}")
-        if said := spent(info["context"]["level"], search.points + len(search.fixed_sets), w.view["points"]["extra"]):
+        if said := within(search, info["context"]["level"], w.view["points"], a.points is not None):
             print(said)
         got = search.run(max(1.0, a.minutes * 60 - (time.time() - t0) - PROOF))  # the time asked for covers opening and proving too
         proved = ts.prove(search, ticked, a.loadout, got, Path(a.write) if a.write else None)
@@ -946,7 +961,7 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
                 print(f"{name}: turned on in PoB for both numbers, as the build always meets it or you asked: {line}")
             for line in [*search.aims.told(search.base, m), *search.told_alone(got)]:
                 print(f"{name}: {line}")
-            if said := spent(w.info["context"]["level"], search.points + len(search.fixed_sets), w.view["points"]["extra"]):
+            if said := within(search, w.info["context"]["level"], w.view["points"], False):
                 print(f"{name}: {said}")
             print(f"{name}: " + ("; ".join(search.compare(m)) or "no other number moved"))
             print(f"{name}: {len(after)} of {search.points} points, DPS {search.base['dps']:,.0f} to {m['dps']:,.0f} ({pct(m['dps'], search.base['dps']):+.0f}%), "

@@ -209,6 +209,8 @@ class Cycle(unittest.TestCase):
             mf.read_cycle("keep Spark", casts, "Spark", 0.0)
 
     def test_a_cycle_is_priced_by_pob(self):
+        flurry = mf.read_cycle("Slam", [{**c, "speed": 4.0, "strikes": 8, "mana": 30, "mana_ps": 15, "cooldown": 0} for c in CASTS if c["name"] == "Slam"], "Slam", 0)[0]
+        self.assertEqual((flurry["seconds"], flurry["cost"]), (2.0, 30), "one use lasts for all its strikes and pays once")
         c = mf.read_cycle("Engage*2, Slam@1.5+40", CASTS, "Slam", 0)
         self.assertEqual([(s["seconds"], s["cost"], s["gain"], s["deals"]) for s in c], [(0.25, 100, 0, False)] * 2 + [(1.5, 300, 40, True)])
 

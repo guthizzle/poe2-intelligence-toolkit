@@ -218,6 +218,14 @@ class Corrected(unittest.TestCase):
         self.assertLess(slow, 0.8)
         self.assertGreater(fast, 0)
 
+    def test_queen_of_the_forest_is_the_only_movement_speed(self):
+        queen = "Rarity: UNIQUE\nQueen of the Forest\nSmuggler Coat\nImplicits: 0\n{}Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%\nOther Modifiers to Movement Speed except for Sprinting do not apply\n"
+        boots = {"slot": "Boots", "raw": "Rarity: RARE\nTry\nRawhide Boots\nImplicits: 0\n35% increased Movement Speed\n"}
+        got = [self.pob.swap(items=[boots, {"slot": "Body Armour", "raw": queen.format(more)}])["move"] for more in ("", "+60000 to Evasion Rating\n")]
+        self.assertLess(got[0], 1.6)
+        self.assertGreaterEqual(got[0], 1.25)
+        self.assertAlmostEqual(got[1], 1.75, places=3)
+
     def test_eviscerate_pays_once_a_use_not_once_a_strike(self):
         """Three Frenzy Charges give nine Strikes a use, with one sword and with two."""
         gem = ('<Skill enabled="true" mainActiveSkill="1" slot=""><Gem nameSpec="Eviscerate" gemId="Metadata/Items/Gems/SkillGemEviscerate" '
