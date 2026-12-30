@@ -26,7 +26,8 @@ Their listings are kept there too.
 ## The Crafts view
 
 - Addresses: `#crafts`, `#crafts--craft--<id>`, `#crafts--make--<item>`, `#crafts--results`. An id's own `--` is written `~`.
-- **Pick** shows what fits the money typed, as `craft.py best` ranks it; by default the best one per kind of buyer.
+- **Pick** shows what fits the money typed, as `craft.py best` ranks it; by default the best one of each item type. The figures have titles in
+  whole words (`PROFIT`, `COST`): a row above the list on a PC, on each card on a phone. Never "a try" or "1 in 10" there.
 - **One craft** shows the way it goes most often. Each step lists its likeliest results; a press on one shows what comes after it.
 - **The most to pay** is the start's price plus half of the profit, as a whole number of one currency.
 - **A place stands for many items**, so its lines are examples. A line the item had keeps its own words (`Crafts.carry`), and a pasted item brings its own (`Crafts.own`).
