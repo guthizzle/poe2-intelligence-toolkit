@@ -317,7 +317,7 @@ def check_line(line, pool_name, text, corrupted=False):
         return None
     best_mod = max(open_rows, key=lambda r: [t[1] for t in r[2]])
     text = mod_texts().get(best_mod[3], ("", best_mod[3]))[1].replace("\n", " / ")
-    hint = " (a catalyst's quality comes on top: the item needs its Catalyst and CatalystQuality lines)" if more == 1 and pool_name in ("Ring", "Amulet") else ""
+    hint = " (a catalyst's quality comes on top: the item needs its Catalyst and CatalystQuality lines)" if more == 1 and pool_name in ("rings", "amulets") else ""
     return "FAIL", f"above the highest roll on this base: {text}{hint}"
 
 
