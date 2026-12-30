@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/build_view.py: the numbers shown under each skill."""
+"""tools/build_view.py: the numbers shown under each skill, and what it says of the tree and the gems."""
 import sys
 import unittest
 from pathlib import Path
@@ -36,6 +36,33 @@ class SkillNumbers(unittest.TestCase):
     def test_what_a_support_triggers_is_kept_and_has_no_cast_time(self):
         n = self.one(cast("Dark Consequences", spell=True, triggered=True, use_time=0.05, detail={"hit": 5}))["Dark Consequences"]
         self.assertEqual((n["trig"], n["hit"], "cast" in n), (1, 5, False))
+
+
+class Tree(unittest.TestCase):
+    def test_a_small_passive_shows_what_it_really_gives(self):
+        more, by = bv.small_effect([{"name": "Hulking Form", "stats": ["50% increased effect of Small Passive Skills"]}])
+        self.assertEqual((more, by), (50, "Hulking Form"))
+        self.assertEqual(bv.raised("25% increased Attack Damage while Surrounded", more, by), "37% increased Attack Damage while Surrounded (25% before Hulking Form)")
+        self.assertEqual(bv.raised("+20 to Armour", more, by), "+30 to Armour (20 before Hulking Form)")
+        self.assertEqual(bv.raised("Regenerate 0.2% of maximum Life per second", more, by), "Regenerate 0.3% of maximum Life per second (0.2% before Hulking Form)")
+
+    def test_nothing_is_said_without_a_change(self):
+        self.assertEqual(bv.small_effect([{"name": "Node", "stats": ["10% increased Damage"]}]), (0, ""))
+        self.assertEqual(bv.raised("10% increased Damage", 0, ""), "10% increased Damage")
+        self.assertEqual(bv.raised("Gain 1 Rage on Hit", 50, "Hulking Form"), "Gain 1 Rage on Hit")
+        self.assertEqual(bv.raised("Cannot be Stunned", 50, "Hulking Form"), "Cannot be Stunned")
+
+    def test_a_point_of_each_weapon_set_is_one_point(self):
+        nodes = [{}] * 45 + [{"weapon_set": 1}] * 6 + [{"weapon_set": 2}] * 6
+        self.assertEqual(bv.tree_points(nodes), 51)
+        self.assertEqual(bv.tree_points(nodes[:-2]), 51)
+
+
+class Gems(unittest.TestCase):
+    def test_a_renamed_gem_says_what_it_does(self):
+        gems = bv.gem_catalogue()
+        for name in ("Seismic Upheaval", "Upheaval II"):
+            self.assertIn("Create 2 additional fissures", bv.support_lines(gems[name]), name)
 
 
 if __name__ == "__main__":

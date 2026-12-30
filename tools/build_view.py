@@ -114,7 +114,40 @@ def item_view(i: dict, bonded: bool) -> dict:
 
 
 def gem_catalogue() -> dict[str, dict]:
-    return {n: r for r in db.rows(GEMS / "gems.csv") for n in {r["name"], r["name_1_0"]} if n}
+    """Every gem by its names. An old name leads to the gem as it is now, whose file holds the text."""
+    rows = db.rows(GEMS / "gems.csv")
+    own = {r["name"]: r for r in rows}
+    out = {r["name_1_0"]: r for r in rows if r["name_1_0"]} | own
+    for r in rows:
+        old = re.match(r"old name: read (.+)$", r["data_status"] or "")
+        if old and old.group(1) in own:
+            out[r["name"]] = own[old.group(1)]
+    return out
+
+
+def small_effect(nodes: list[dict]) -> tuple[int, str]:
+    """How much more the build's small passives give, in percent, and the passive that says so (Hulking Form)."""
+    for n in nodes:
+        for s in n.get("stats") or []:
+            if m := re.fullmatch(r"(\d+)% increased effect of Small Passive Skills", stat_text(s)):
+                return int(m.group(1)), n["name"]
+    return 0, ""
+
+
+def raised(line: str, more: int, by: str) -> str:
+    """A small passive's line at the value it really has. PoB and the game round down. A jewel that does the same in its radius isn't in it."""
+    m = re.search(r"\d+(\.\d+)?", line)
+    if not more or not m:
+        return line
+    size = 100 if m.group(1) else 1
+    now = int(round(float(m.group()) * size * (100 + more) / 100, 2)) / size
+    return line if now == float(m.group()) else f"{line[:m.start()]}{now:g}{line[m.end():]} ({m.group()}{'%' if line[m.end():m.end() + 1] == '%' else ''} before {by})"
+
+
+def tree_points(nodes: list[dict]) -> int:
+    """Points a tree takes: a point of weapon set 1 and one of weapon set 2 are the same point."""
+    sets = [n.get("weapon_set") or 0 for n in nodes]
+    return sets.count(0) + max(sets.count(k) for k in (1, 2, 3))
 
 
 def support_lines(row: dict) -> list[str]:
@@ -262,31 +295,35 @@ class Page:
                 **({"s": "the passive tree" if src.startswith("Tree:") else "kills" if src == "Explode" else src}
                    if src else {})})
         passives, alloc, attrs, every = [], [], {}, []
+        more, by = small_effect(view["nodes"])
         for n in view["nodes"]:
             alloc.append(n["id"])
             if n["type"] in ("ClassStart", "AscendClassStart"):
                 continue
             stats = [stat_text(s) for s in n.get("stats") or []]
             asc = n.get("ascendancy")
+            small = n["type"] == "Normal" and not asc and not n.get("attribute") and n["id"] in self.on_tree[view["tree_version"]]
+            if small:
+                stats = [raised(s, more, by) for s in stats]
             every.append([n["id"], self.intern(self.nodes, {"n": n["name"], "k": "", "l": stats}), n.get("weapon_set") or 0, 1 if n.get("granted") else 0])
             if n.get("attribute"):
                 for s in stats:
                     m = re.match(r"\+(\d+) to (Strength|Dexterity|Intelligence)$", s)
                     if m:
                         attrs[m.group(2)] = attrs.get(m.group(2), 0) + 1
-            if not asc and n["type"] not in ("Notable", "Keystone"):
+            if not asc and not small and n["type"] not in ("Notable", "Keystone") or not stats and small:
                 continue
-            kind = "a" if asc and n["type"] != "Normal" else "s" if asc else "k" if n["type"] == "Keystone" else "n"
+            kind = "m" if small else "a" if asc and n["type"] != "Normal" else "s" if asc else "k" if n["type"] == "Keystone" else "n"
             k = self.intern(self.nodes, {"n": n["name"], "k": kind, "l": stats})
             passives.append([k, n["id"], n.get("weapon_set") or 0, 1 if n.get("granted") else 0])
-        passives.sort(key=lambda p: ("akns".index(self.nodes[p[0]]["k"]), self.nodes[p[0]]["n"]))
+        passives.sort(key=lambda p: ("aknsm".index(self.nodes[p[0]]["k"]), self.nodes[p[0]]["n"]))
         stats = {k: round(base[k], 2) for k in (
             "dps", "ehp", "life", "es", "mana", "spirit", "spirit_unreserved", "fire_res", "cold_res", "lightning_res",
             "chaos_res", "crit", "mana_regen", "mana_cost_ps", "str", "dex", "int")}
         stats["move"] = round((base["move"] - 1) * 100)
         stats["rarity"] = round(base["rarity"])
-        main_points = sum(1 for n in view["nodes"] if not n.get("ascendancy") and not n.get("granted")
-                          and n["type"] != "ClassStart" and n["id"] in self.on_tree[view["tree_version"]])
+        main_points = tree_points([n for n in view["nodes"] if not n.get("ascendancy") and not n.get("granted")
+                          and n["type"] != "ClassStart" and n["id"] in self.on_tree[view["tree_version"]]])
         c = view["context"]
         return {"name": name, "cls": c["class"], "asc": "" if c["ascendancy"] == "None" else c["ascendancy"],
                 "lvl": c["level"], "st": stats, "gear": gear,

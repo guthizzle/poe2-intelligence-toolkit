@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_stages  # noqa: E402
 import build_view as bv  # noqa: E402
 import builds  # noqa: E402
 import paths  # noqa: E402
@@ -196,6 +197,7 @@ def card(build: dict, checks: list[dict], measured: dict[str, dict]) -> dict:
         speed = amount(facts.get("Travel speed"))
         shown = {"name": v["name"], "lvl": v["lvl"], "dps": s["dps"], "ehp": s["ehp"], "rarity": s["rarity"],
                  "res": [s["fire_res"], s["cold_res"], s["lightning_res"], s["chaos_res"]], "state": check["state"],
+                 "early": build_stages.early(v["title"], v["lvl"]),
                  "speed": speed or (measured.get(v["title"]) or {}).get("travel_speed")}
         if average:
             shown["boss"] = average

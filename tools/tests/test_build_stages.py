@@ -34,6 +34,9 @@ class Stages(unittest.TestCase):
                          [(0, 0), (0, 0), (4, -10), (4, -10), (12, -30), (20, -50), (20, -50), (24, -60), (24, -60)])
         self.assertEqual(bs.points(80), 79 + 24)
 
+    def test_only_map_stages_are_judged_by_best_gear(self):
+        self.assertEqual([bs.early(s.name, s.level) for s in bs.stages()], [True] * 4 + [False] * (len(bs.stages()) - 4))
+
     def test_each_map_stage_has_its_own_boss(self):
         self.assertIsNone(bs.boss("Levels 40-60 (lvl 60)", 60))
         first, five, ten, fifteen, full = (bs.boss(bs.title(x), 80) for x in ("60-80", "tiers-1-5", "tiers-6-10", "tiers-11-15", "full-juice"))

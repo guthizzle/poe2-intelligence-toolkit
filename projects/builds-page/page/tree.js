@@ -179,7 +179,7 @@ function toggle(i) {
   settle(); }
 function settle() { scene(); on.changed?.(state()); if (sel >= 0) tell(); }
 const counted = i => { const n = d.nodes[i]; return n[KIND] !== START && n[KIND] !== ASC_START && n[KIND] !== REWARD && !n[MORE].hide && !taken.get(i)?.granted; };
-function state() { const c = [...taken.keys()].filter(counted), id = l => l.map(i => d.nodes[i][ID]); return { points: c.filter(i => !d.nodes[i][ASC]).length, asc: c.filter(i => d.nodes[i][ASC] && !d.nodes[i][MORE].option).length, sets: [1, 2, 3].map(s => c.filter(i => taken.get(i).set === s).length), added: id([...taken.keys()].filter(i => !base.has(i))), cut: id([...base.keys()].filter(i => !taken.has(i))), picks: { ...picks }, undo: past.length, plan }; }
+function state() { const c = [...taken.keys()].filter(counted), id = l => l.map(i => d.nodes[i][ID]), main = s => c.filter(i => !d.nodes[i][ASC] && (taken.get(i).set || 0) === s).length; return { points: main(0) + Math.max(main(1), main(2), main(3)), asc: c.filter(i => d.nodes[i][ASC] && !d.nodes[i][MORE].option).length, sets: [1, 2, 3].map(s => c.filter(i => taken.get(i).set === s).length), added: id([...taken.keys()].filter(i => !base.has(i))), cut: id([...base.keys()].filter(i => !taken.has(i))), picks: { ...picks }, undo: past.length, plan }; }
 
 /* ---- moving about ---- */
 const clamp = () => { cam.s = Math.min(MAX, Math.max(least, cam.s)); const w = 24600; cam.x = Math.max(-w, Math.min(w, cam.x)); cam.y = Math.max(-w, Math.min(w, cam.y)); };

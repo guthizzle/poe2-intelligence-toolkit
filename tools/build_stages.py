@@ -78,6 +78,11 @@ def of(title: str, level: int) -> Stage:
     return next(s for s in stages() if s.id == ("super" if re.search(r"super", title, re.I) else "full-juice"))
 
 
+def early(title: str, level: int) -> bool:
+    """Whether a loadout comes before the map tiers, where the minimums for best gear say nothing."""
+    return of(title, level).to_level <= 80
+
+
 def boss(title: str, level: int, preset: str = "") -> dict | None:
     """The boss a loadout is judged against, with its `preset` and whether it is the stage's `own`: that of its stage, or the one asked for. None in the campaign."""
     import juice_boss
