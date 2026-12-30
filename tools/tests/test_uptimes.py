@@ -37,10 +37,10 @@ class Shares(unittest.TestCase):
     def test_the_totals(self):
         """A Deadeye's review: Critical Weakness, a mark's bonus and Tailwind counted all the time (2026-12-30)."""
         without = {"conditionEnemyShocked": 80.0, "conditionEnemyCriticalWeakness": 50.0, "enemyDistance": 1.0}
-        pob = mock.Mock(settings=lambda: [{"var": v, "label": v, "value": True} for v in without], costs=lambda: [{"name": "Mark", "duration": 10.0, "cooldown": 0, "use_time": 0.5, "triggered": False}],
+        pob = mock.Mock(settings=lambda every=False: [] if every else [{"var": v, "label": v, "value": True} for v in without], costs=lambda: [{"name": "Mark", "duration": 10.0, "cooldown": 0, "use_time": 0.5, "triggered": False}],
                         with_settings=lambda defaults: {"dps": without[defaults[0]]}, swap=lambda gems: {"dps": 75.0},
                         describe=lambda: {"groups": [{"index": 2, "enabled": True, "gems": [{"name": "Mark", "enabled": True, "support": False}]}]})
-        with mock.patch.object(uptimes, "text_of", return_value=""):
+        with mock.patch.object(uptimes, "text_of", return_value=""), mock.patch.object(uptimes, "surge", return_value=None):
             t = uptimes.table(pob, {"base": {"dps": 100.0}}, AILING)
         self.assertEqual([r["what"] for r in t["rows"]], ["conditionEnemyCriticalWeakness", "Mark", "conditionEnemyShocked"])
         self.assertAlmostEqual(t["likely"], 100 * (1 - 0.2 * 0.6) * 0.95)
@@ -52,9 +52,10 @@ class Shares(unittest.TestCase):
 
     def test_a_skill_the_saved_cycle_presses_is_left_out(self):
         """A search that averages over the fight stopped at its last step: the cycle named the skill taken out (2026-12-30)."""
-        pob = mock.Mock(settings=lambda: [], costs=lambda: [{"name": "Mark", "duration": 10.0, "cooldown": 0.0, "use_time": 1.0}], swap=mock.Mock(side_effect=ValueError("no skill 'Mark'")),
+        pob = mock.Mock(settings=lambda every=False: [] if every else [], costs=lambda: [{"name": "Mark", "duration": 10.0, "cooldown": 0.0, "use_time": 1.0}], swap=mock.Mock(side_effect=ValueError("no skill 'Mark'")),
                         describe=lambda: {"groups": [{"index": 2, "enabled": True, "gems": [{"name": "Mark", "enabled": True, "support": False}]}]})
-        self.assertEqual(uptimes.table(pob, {"base": {"dps": 100.0}}, AILING)["rows"], [])
+        with mock.patch.object(uptimes, "surge", return_value=None):
+            self.assertEqual(uptimes.table(pob, {"base": {"dps": 100.0}}, AILING)["rows"], [])
 
     def test_pin_and_heavy_stun_play_out_like_a_freeze(self):
         skill = {"name": "Slam", "count": 1, "hits": True, "rate": 1.0, "pin": 0.0, "heavy_stun": 50.0}
@@ -62,6 +63,27 @@ class Shares(unittest.TestCase):
         self.assertEqual(got["pin"]["count"], 0)
         self.assertGreater(got["heavy stun"]["count"], 1)
         self.assertLess(got["heavy stun"]["share"], 1)
+
+    def test_a_cooldown_is_no_cast_time(self):
+        """PoB gives Sigil of Power its cooldown as its use time: 57% of the fight went to casting it (2026-12-30)."""
+        share, time = uptimes.cast_share({"duration": 8.0, "cooldown": 8.0, "use_time": 8.0, "cast": 0.4})
+        self.assertAlmostEqual(time, 0.05)
+
+    def test_stacks_pob_takes_as_full_get_a_row(self):
+        rows = [{"var": "purpleFlameStacks", "label": "Purple Flames collected:", "value": None, "default": "10"}, {"var": "enemyDistance", "label": "", "value": None, "default": "20"}]
+        pob = mock.Mock(settings=lambda every=False: rows if every else [], costs=lambda: [], describe=lambda: {"groups": []}, with_settings=lambda s: {"dps": 60.0})
+        with mock.patch.object(uptimes, "text_of", return_value=""), mock.patch.object(uptimes, "surge", return_value=None):
+            t = uptimes.table(pob, {"base": {"dps": 100.0}}, AILING)
+        self.assertEqual([(r["what"], round(r["lost"], 2), r["share"]) for r in t["rows"]], [("Purple Flames collected = 10", 0.4, None)])
+
+    def test_arcane_surge_from_a_chance_on_a_crit(self):
+        import charge_budget
+        pob = mock.Mock(with_settings=lambda s: {"dps": 80.0})
+        base = {"dps": 100.0, "crit": 50.0, "speed": 1.0}
+        for lines, want in ((["10% chance to Gain Arcane Surge when you deal a Critical Hit"], 1 - 0.95 ** 8), (["10% chance to Gain Arcane Surge when you deal a Critical Hit", "Gain Arcane Surge when a Minion Dies"], None)):
+            with mock.patch.object(charge_budget, "lines_of", return_value=([{"line": x} for x in lines], None)):
+                row = uptimes.surge(pob, base)
+            self.assertEqual(row and round(row["share"], 6), want and round(want, 6))
 
 
 if __name__ == "__main__":

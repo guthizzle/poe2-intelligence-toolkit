@@ -488,6 +488,8 @@ class Work:
         x = self.plan["loadouts"][0]
         idle, own = supplied(f, self.title)   # opens PoB: once, not for each setting
         off = [k for k in x["config"] if k.lower() in idle and not has_skill(x, k)]
+        alone = self.measure([with_loadout(self.plan, config={a: b for a, b in x["config"].items() if a != k}) for k in off])
+        off = [k for k, m in zip(off, alone) if m and m["dps"] <= self.now["dps"] * 1.001]   # one that gives more when it is left out was set below what PoB assumes: that is the honest number
         on = {k: v for k, v in own.items() if k not in x["config"]}
         if not off and not on:
             return "all supplied"
@@ -502,8 +504,11 @@ class Work:
         start, end = self.file(), self.file()
         make_build.make(self.plan, start)
         words = [str(end) if w == "OUT" else str(start) if w == "IN" else str(w) for w in args]
-        done = subprocess.run([sys.executable, str(TOOLS / script), *words, "--loadout", self.title, "--minutes", f"{minutes:.2f}"],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60 * minutes + 300)
+        try:
+            done = subprocess.run([sys.executable, str(TOOLS / script), *words, "--loadout", self.title, "--minutes", f"{minutes:.2f}"],
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120 * minutes + 900)
+        except subprocess.TimeoutExpired:
+            raise CantBuild(f"{script} hadn't finished long after its {minutes:.1f} minutes. With --average sim give it more with --minutes, or search without it and play the result with fights.py") from None
         if not done.returncode and "Nothing better found: no file written" in done.stdout:
             return done.stdout
         if done.returncode or not end.exists():
@@ -886,11 +891,11 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         raise CantBuild(f"1.0 doesn't have {'; '.join(gone)}, and the search would keep it. Put something else there first")
     if not a.two_rings:
         one_ring(plan["loadouts"][0], stay)
-    words = [*(("--corruptions", a.corruptions) if a.corruptions else ()), *(("--budget", a.budget) if a.budget and not a.from_worn else ())]
+    words = [*(("--corruptions", a.corruptions) if a.corruptions else ()), *(("--budget", a.budget, "--price-worn") if a.budget and not a.from_worn else ())]
     w = Work(folder, with_rewards(plan), a.minutes, want, a.boss, a.best_rolls, a.two_rings, a.from_worn, words)
     w.need["life"] = a.life or least_life(level_in(w.title))
     print(f"Aims for {w.need['life']:,.0f} effective life" + ("" if a.life else ", the owner's minimum" if w.need["life"] != NEED["life"] else "") + ". --life says another." +
-          (f" The owner's goal is {want:,.0f}: try --life {want:.0f} too and compare the damage." if not a.life and w.need["life"] != NEED["life"] and (want := builds.goal("effective life")) else ""))
+          (f" The owner's goal is {high:,.0f}: try --life {high:.0f} too and compare the damage." if not a.life and w.need["life"] != NEED["life"] and (high := builds.goal("effective life")) else ""))
     if a.extra_life:
         fight = min(fight_rows.setting("longest"), max(fight_rows.setting("short_fight"), w.need["fight"]["work"] / w.now["dps"]))
         mana_fix.EXTRA["life"] = flask_life(plan["loadouts"][0]["items"], fight) if a.extra_life == "flask" else float(a.extra_life)

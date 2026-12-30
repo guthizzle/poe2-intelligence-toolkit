@@ -87,9 +87,14 @@ class Order(unittest.TestCase):
         self.assertIn("Worn on the amulet is worth 10% here, and others give more: Strong (36%)", found[0])
         self.assertNotIn("Near", found[0])
         self.assertIn("no anointment", found[1])
+        with mock.patch.object(rc.tree_path, "load_tree", lambda: nodes), mock.patch.object(rc.tree_path, "main_graph", lambda n: n), mock.patch.object(rc.tree_path, "flask_only", lambda *a: {}), \
+                mock.patch.object(gear_search, "anointable", lambda: {"Strong"}), mock.patch.object(rc.upgrades, "broken", lambda *a: []):
+            pob = mock.Mock(swap=lambda items: line, eval=lambda add: {**line, "dps": dps[add[0]]})
+            rc.anoint(pob, "x", {"nodes": []}, "Rarity: RARE\nX\nGold Amulet\nImplicits: 1\n{enchant}Allocates No recipe", line, out)
+        self.assertTrue(any("No recipe, which has no recipe" in x for x in found[2:]), found)
 
     def test_defence_in_one_weapon_set_only_fails(self):
-        """The owner of a level 80 slam build: "why do we have defences in weapon set swaps?" """
+        """Asked of a level 80 slam build, whose shield counted only while one set was held."""
         node = lambda s, *stats, name="x", **more: {"name": name, "weapon_set": s, "stats": list(stats), **more}
         pob = mock.Mock(eval=lambda weapon_set: {"ehp": {1: 17735, 2: 20589}[weapon_set]})
         found = []
@@ -146,6 +151,7 @@ class Order(unittest.TestCase):
         for others in (0, 110):
             bridge, base = pob(others)
             rc.holds_itself(bridge, "x", {"Weapon 1": sword}, base, out)
+        rc.holds_itself(mock.Mock(swap=mock.Mock(side_effect=ValueError)), "x", {"Jewel 5": sword}, {}, out)     # PoB can't swap a jewel with a radius
         self.assertEqual(len(found), 1, "with 110 asked by another piece this one only helps")
         self.assertIn("Weapon 1 meets its own requirement only with the attributes on it: 20 Strength short", found[0])
 

@@ -146,6 +146,10 @@ class Words(unittest.TestCase):
         self.assertEqual(pc.field_of(100)["area_level"], 80)
         self.assertLess(pc.field_of(33)["life"], pc.field_of(80)["life"] / 10)
 
+    def test_frostbolts_explosion_waits_for_a_wall(self):
+        self.assertEqual(pc.fight_rows.pack_skill("FrostboltPlayer")["terrain_part"], "Explosion")
+        self.assertIsNone(pc.fight_rows.pack_skill("SunderPlayer")["terrain_part"])
+
 
 if __name__ == "__main__":
     unittest.main()

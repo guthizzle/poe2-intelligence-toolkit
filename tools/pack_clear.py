@@ -123,6 +123,8 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
         raise ValueError(f"{name} deals nothing until other damage sets it off ({m[0].lower()}), so it can't clear alone: ask for the skill that does")
     lines = [x["line"] for x in said if not x["gem"] or not x.get("support") or name in (x.get("inside") or ()) or x.get("skill") == name]
     known, level = fight_rows.pack_skill(r["id"]), info["context"]["level"]
+    if known.get("terrain_part") and r.get("part") == known["terrain_part"]:
+        raise ValueError(f"PoB is on {name}'s {r['part']}, which goes off only on terrain [{known['source']}]: it clears nothing in the open. Give the skill \"stat_set\": 1 in the plan and measure that")
     boss = None if area else build_stages.boss(info.get("loadout") or "", level)
     field = field_of(level, area or (min(int(boss["monster_level"]), int(fight_rows.setting("pack_level"))) if boss else 0))
     types = pob.show(name)["context"]

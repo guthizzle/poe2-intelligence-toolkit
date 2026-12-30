@@ -18,6 +18,7 @@ class Blind(unittest.TestCase):
     def test_what_is_kept_back(self):
         hides = lambda kind, ref, text, who=WHO: blind.hides(kind, ref, text, who)  # noqa: E731
         self.assertTrue(hides("ladder", "D-ladder/x", "Deadeyes"))
+        self.assertTrue(hides("library", "mechanics/x", "23M poe.ninja DPS with Ice Shot"))
         self.assertTrue(hides("library", "meta/ladder-1-0#x", "Anything"))
         self.assertTrue(hides("library", "skills/x", "Most ladder Deadeyes link Ice Shot with this"))
         self.assertFalse(hides("library", "skills/x", "Ice Shot's shards hit once each"), "how the skill works stays")

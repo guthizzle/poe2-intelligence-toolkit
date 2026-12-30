@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 HIDDEN = {"ladder", "ledger", "raw", "sorted", "project"}         # kinds of find.py that hold what players or earlier jobs did
-OTHERS = re.compile(r"\b(ladder|players?|characters?|creators?|guides?|archetypes?|streamers?|top \d+|popular|most played|meta)\b", re.I)
+OTHERS = re.compile(r"\b(ladder|players?|characters?|creators?|guides?|archetypes?|streamers?|top \d+|popular|most played|meta|poe\.ninja)\b", re.I)
 NOW: tuple[str, ...] = ()       # set by task.py start: the shared folder may not show the job it has only just saved
 
 

@@ -36,6 +36,8 @@ PHASE = {"conditionEnemyFullLife": (0.0, "only its first hit finds it so"), "con
 CHARGES = re.compile(r"^use(\w+?)Charges$")
 GIVEN = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*%\s*[:,.]?\s*(.*)$", re.S)
 RECENTLY = 4          # seconds
+SURGE = 8             # seconds Arcane Surge lasts by default [keyword/arcane-surge]
+FULL_BY_DEFAULT = {"purpleFlameStacks", "touchedDebuffsCount"}      # stacks PoB takes as full when the build says nothing
 LASTING = {"Persistent", "Aura", "Herald", "Meta", "Banner", "Minion", "Totem"}
 
 
@@ -59,8 +61,29 @@ def text_of(label: str) -> str:
 
 def cast_share(c: dict) -> tuple[float, float]:
     """(share of the time a skill you cast is up, share of your time its casts take)."""
-    every = max(c["duration"], c["cooldown"] or 0, c["use_time"] or 0)
-    return (min(1.0, c["duration"] / every), min(1.0, (c["use_time"] or 0) / every)) if every > 0 else (0.0, 0.0)
+    use = c.get("cast") or c["use_time"] or 0      # PoB gives a skill that waits for its cooldown the cooldown as its use_time
+    every = max(c["duration"], c["cooldown"] or 0, use)
+    return (min(1.0, c["duration"] / every), min(1.0, use / every)) if every > 0 else (0.0, 0.0)
+
+
+def by_itself(pob: Pob) -> list[dict]:
+    """Settings of a thing that comes and goes which PoB counts in full without being told, such as 10 Purple Flames: its settings() lists only what differs."""
+    return [{**s, "value": s["default"]} for s in pob.settings(True) if s["value"] in (None, s["default"]) and s["default"] not in ("nil", "false", "0")
+            and s["var"] in FULL_BY_DEFAULT]
+
+
+def surge(pob: Pob, base: dict) -> dict | None:
+    """The row of Arcane Surge when only a chance on a critical hit gives it: PoB counts it all the time once "Crit Recently" is ticked."""
+    import charge_budget
+    gives = [x["line"] for x in charge_budget.lines_of(pob)[0] if re.search(r"gain Arcane Surge", x["line"], re.I)]
+    on_crit = [float(m[1]) for x in gives if (m := re.search(r"(\d+)% chance to gain Arcane Surge when you deal a Critical Hit", x, re.I))]
+    if not on_crit or len(on_crit) < len(gives) or not base.get("speed"):
+        return None
+    lost = 1 - pob.with_settings({"customMods": "100% reduced effect of Arcane Surge on you"})["dps"] / base["dps"]
+    if lost <= LEAST:
+        return None
+    share = 1 - (1 - min(1.0, base["crit"] / 100) * min(1.0, sum(on_crit) / 100)) ** (base["speed"] * SURGE)
+    return {"what": "Arcane Surge", "var": "arcaneSurge", "lost": lost, "share": share, "why": f"worked out: {sum(on_crit):g}% of critical hits give it, for {SURGE} s, at one hit a use", "time": 0.0}
 
 
 def share_of(var: str, label: str, value, ailing: dict, charges: dict[str, float], told: dict) -> tuple[float | None, str]:
@@ -88,11 +111,12 @@ def table(pob: Pob, info: dict, ailing: dict, charges: dict[str, float] | None =
     if base["dps"] <= 0:
         return {"rows": [], "dps": 0.0, "likely": 0.0, "least": 0.0}
     seen: dict[str, int] = {}
-    for s in pob.settings():
+    full = by_itself(pob)
+    for s in [*pob.settings(), *full]:
         var = s["var"]
         if SKIP.match(var) or var in YOURS or s["value"] in (None, False, 0, "0", "false"):
             continue
-        lost = 1 - pob.with_settings(defaults=[var])["dps"] / base["dps"]
+        lost = 1 - (pob.with_settings({var: 0}) if var in FULL_BY_DEFAULT else pob.with_settings(defaults=[var]))["dps"] / base["dps"]
         if lost <= LEAST:
             continue
         label = re.sub(r"\^x[0-9A-Fa-f]{6}|\^\d", "", s["label"]).rstrip(":? ")
@@ -109,6 +133,8 @@ def table(pob: Pob, info: dict, ailing: dict, charges: dict[str, float] | None =
         else:
             seen[kind] = len(rows)
             rows.append(row)
+    if "arcanesurge" not in told and (row := surge(pob, base)):
+        rows.append(row)
     costs = {c["name"]: c for c in pob.costs()}
     for g in pob.describe()["groups"]:
         skills = [(n, x["name"]) for n, x in enumerate(g["gems"], 1) if x["enabled"] and not x["support"]]
