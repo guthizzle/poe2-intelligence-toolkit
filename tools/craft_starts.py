@@ -2,10 +2,11 @@
 
 A start with three or four good lines is a lucky find, so one saved two days ago is mostly gone. For each kind of item (the trade site's categories) this makes one
 search: rare, not corrupted, a free prefix or suffix, and 3 of the lines that raise asks most, each at the middle roll of the saved listings that have it.
-A weapon is asked for its damage and its +levels instead of its damage lines. Nothing here says that a craft on it pays: the finder decides that (craft.py sweep) once
+A weapon is asked for its damage and its +levels instead of its damage lines. --magic asks for magic ones instead, with two of those lines at a high roll, +levels and a
+prefix where the kind has +levels: most saved magic listings are of a few kinds, so the others had no such start to compare. Nothing here says that a craft on it pays: the finder decides that (craft.py sweep) once
 the listings are saved.
 
-  python tools/craft_starts.py [--take 40] [--kind weapon.spear ...]     prints the list as the booked searches read it (governance/trade-access.md)
+  python tools/craft_starts.py [--take 40] [--kind weapon.spear ...] [--magic]     prints the list as the booked searches read it (governance/trade-access.md)
 
 It never opens the trade site. Stdlib only.
 """
@@ -34,7 +35,7 @@ ROOM = "# Empty Prefix Modifiers :: 1:", "# Empty Suffix Modifiers :: 1:"
 MAIN = "dps", "es", "ar", "ev"
 
 
-def search(kind: str, rows: list[dict]) -> dict:
+def search(kind: str, rows: list[dict], magic: bool = False) -> dict:
     """One kind of item's search."""
     known, values, words, pools = price_match.worth(), defaultdict(list), {}, Counter(r["pool"] for r in rows)
     for r in rows:
@@ -46,6 +47,19 @@ def search(kind: str, rows: list[dict]) -> dict:
     levels = [k for k in values if line_worth.LEVELS.search(k) and len(values[k]) >= SEEN and k in words]
     rest = sorted((k for k in values if k in words and k not in levels and k not in MAIN and len(values[k]) >= SEEN and worth(k) > line_worth.PAYS), key=worth, reverse=True)
     ask = lambda line, at: f"{words[line].replace(' / ', chr(10)).split(chr(10))[0]} :: {statistics.quantiles(values[line], n=10)[at] :.4g}:"  # noqa: E731
+    if magic:
+        side, hits, shape = {}, defaultdict(list), market.shape
+        for r in rows:
+            for m in filter(None, r["mods"].split(" | ")):
+                text, _, tag = m.rpartition(" {")
+                side.setdefault(shape(text), tag[:1])
+                if market.HITS.search(text) and text[1:2] != ":":   # not the fractured, desecrated or crafted ones: a weapon's damage lines are in its damage, so the model has no line of its own for them
+                    hits[shape(text)].append((statistics.fmean(float(n) for n in re.findall(r"[\d.]+", text)), text))
+        damage = [f"{text} :: {statistics.quantiles([n for n, _ in seen], n=10)[6]:.4g}:" for seen in hits.values() if len(seen) >= SEEN for text in [seen[0][1]]] if len(values["dps"]) > len(rows) / 2 else []
+        other = [ask(k, 6) for k in rest if not levels or side.get(shape(words[k])) == "P"]   # +levels are a suffix, so what goes with them is a prefix
+        any_ = [*(ask(k, 4) for k in levels), *damage, *other][:LINES]
+        return {"id": f"start-magic-{kind.replace('.', '-')}", "decides": "what can be bought to craft on", "item": "", "category": kind, "rarity": "magic", "mods": [], "any": any_, "any_min": min(2, len(any_)),
+                "filters": ["corrupted=no", "ilvl=80:"], "sort": "cheapest"}
     any_, filters, need = [ask(k, 4) for k in [*levels, *rest][:LINES]], [], NEED
     if len(values["dps"]) > len(rows) / 2:   # its damage lines are in its damage
         strong = [r["features"]["dps"] for r in rows if r["features"].get("dps") and any(k in r["features"] for k in levels)] or values["dps"]
@@ -55,7 +69,7 @@ def search(kind: str, rows: list[dict]) -> dict:
             "any_min": min(need, len(any_)), "filters": [*filters, "corrupted=no", "ilvl=80:"], "sort": "cheapest"}
 
 
-def searches(take: int, kinds: list[str] = ()) -> list[dict]:
+def searches(take: int, kinds: list[str] = (), magic: bool = False) -> list[dict]:
     by = defaultdict(list)
     for r in item_value.saved(None):
         if not r["corrupted"] and r["pool"]:
@@ -65,15 +79,16 @@ def searches(take: int, kinds: list[str] = ()) -> list[dict]:
                 continue
             if kind and (not kinds or kind in kinds):
                 by[kind].append(r)
-    return [search(k, rows) | {"take": take} for k, rows in sorted(by.items()) if len(rows) >= market.ENOUGH]
+    return [search(k, rows, magic) | {"take": take} for k, rows in sorted(by.items()) if len(rows) >= market.ENOUGH]
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--take", type=int, default=40, help="listings to read of each")
     p.add_argument("--kind", nargs="+", default=[], help="only these of the trade site's categories")
+    p.add_argument("--magic", action="store_true", help="magic items with two good lines instead of rare ones")
     a = p.parse_args()
-    print(json.dumps(searches(a.take, a.kind), ensure_ascii=False, indent=1))
+    print(json.dumps(searches(a.take, a.kind, a.magic), ensure_ascii=False, indent=1))
     return 0
 
 

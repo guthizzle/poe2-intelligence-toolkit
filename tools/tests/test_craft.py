@@ -392,6 +392,10 @@ class Buyers(unittest.TestCase):
         with mock.patch.object(craft_starts.price_match, "worth", lambda: types.SimpleNamespace(surely=lambda pool, line: 1.0)):
             got = craft_starts.search("weapon.stick", rows)
         self.assertEqual((got["filters"][0], got["any"], got["any_min"], len(got["room"])), ("dps=110:", ["+3 to Level of all Melee Skills :: 3:"], 1, 2))
+        magic = [r | {"mods": "Adds 10 to 20 Fire Damage {P1} | F:50% increased Physical Damage {P1} | +3 to Level of all Melee Skills {S1}"} for r in rows]
+        with mock.patch.object(craft_starts.price_match, "worth", lambda: types.SimpleNamespace(surely=lambda pool, line: 1.0)):
+            got = craft_starts.search("weapon.stick", magic, magic=True)
+        self.assertEqual((got["rarity"], got["any"], got["any_min"]), ("magic", ["+3 to Level of all Melee Skills :: 3:", "Adds 10 to 20 Fire Damage :: 15:"], 2), "a fractured line is no line of a magic item's own")
 
     def test_what_to_buy_says_which_worthless_lines_are_fractured(self):
         """A loop that lives off a locked prefix was to be started from "2 other prefixes, whatever they are" (2026-12-30)."""
