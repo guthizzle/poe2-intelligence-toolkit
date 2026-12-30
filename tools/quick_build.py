@@ -710,7 +710,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
         raise CantBuild(f"only {giver[1]} has {a.skill}, from {giver[0]}")
     lend = skill_test.donors
     if a.without:
-        skill_test.donors = lambda: [d for d in lend() if a.without.lower() not in str(d[0]).lower()]
+        skill_test.donors = lambda at=0: [d for d in lend(at) if a.without.lower() not in str(d[0]).lower()]
     try:
         deep, _ = skill_test.run(SimpleNamespace(skill=a.skill, inside=a.inside, donor=a.donor, loadout=a.loadout, at=0, uniques=True, level=20, quality=20, stages=a.stages, lineage=False, long=False), folder)
     finally:
