@@ -9,6 +9,7 @@
   rests-on        damage that holds only at one distance, or while stacks are full that a hit takes away
   owner-bar       what the owner asked of a finished build and it misses, by the build's own numbers (tools/builds.py bar)
   set-defence     defensive passives in one weapon set only: the other set's skills are used without them (the owner, 2026-12-30). Effective life with each set in hand
+  gear-changes    a campaign that asks for a new belt, amulet or pair of gloves more than twice
   stages          a skill with stages that PoB counts at fewer than its most, with nothing in the file to say how many
   slow-support    a support that makes the main skill usable less than half as often, such as Hourglass's cooldown
   fed-support     a support that takes Combo, Glory, Rage or Flask charges for every use, which PoB counts as always there
@@ -166,14 +167,28 @@ def rests_on(pob: Pob, name: str, base: dict, out) -> None:
                 out.add("rests-on", "info", name, f"counts {float(known[var]['value']):g} stacks of {what}: {say(m)} damage and {m['ehp']:,.0f} effective life without", "PoB result", var)
 
 
-def under_bar(name: str, base: dict, out) -> None:
+def under_bar(name: str, base: dict, out, build: str | None = None, speed: float | None = None) -> None:
     """The owner's minimums for best gear and for any finished build, beside what this one has."""
     has = {("effective life", ""): base["ehp"], ("item rarity", ""): base["rarity"], ("damage", "half a mirror"): base["dps"]}
-    miss = [f"{what} {has[what, gear]:,.0f} of {bar:,.0f}" + (f" (asked for on {gear})" if gear else "") for what, gear in has if (bar := builds.least(what, gear)) and has[what, gear] < bar]
+    if speed:
+        has["travel speed", ""] = speed
+    miss = [f"{what} {has[what, gear]:,.{0 if has[what, gear] >= 100 else 1}f} of {bar:,.0f}" + (f" (asked for on {gear})" if gear else "") for what, gear in has if (bar := builds.least(what, gear, build)) and has[what, gear] < bar]
     if miss:
         out.add("owner-bar", "warn", name, "under what the owner asked of a finished build: " + "; ".join(miss) + ". Say so with the result, and what makes up for it", "tools/builds.py bar")
 
 
+def gear_changes(worn: list[tuple[str, int, dict]], out) -> None:
+    """worn: (loadout, level, PoB's view) of the campaign's loadouts. A slot worn anew at every stage is gear to find again and again during a run."""
+    names: dict[str, dict[str, None]] = {}
+    for _, _, view in sorted(worn, key=lambda w: w[1]):
+        for i in view["items"]:
+            if i["slot"] in ONE_SET:
+                names.setdefault(i["slot"], {})["\n".join(i["lines"])] = None
+    if many := [f"{slot} {len(seen)} times" for slot, seen in names.items() if len(seen) > CHANGES]:
+        out.add("gear-changes", "warn", None, f"over the campaign it wears another {', another '.join(many)}. The owner wants few gear changes in a run (2026-12-28): one piece worn early and kept", "the file's items")
+
+
+ONE_SET, CHANGES = ("Gloves", "Belt", "Amulet"), 2        # slots the owner named, and how many pieces of one a run may take: our reading of "few"
 UPKEEP = re.compile(r"^(req_|mana_cost|life_cost)")      # what a support costs: a change here alone is no gain
 BETTER_ANOINT = math.log(1.10)                            # as much as 10% more damage: our choice, so that a near tie is no finding
 

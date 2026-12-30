@@ -136,6 +136,8 @@ def faults(r: dict, slot: str) -> list[str]:
     top = max(sold, key=lambda p: p["met"] * p["sells"], default=None)
     if top and r["proof"] != "sales" and 0 < len(of[top["n"]]) < (4 if slot.startswith("jewel") else 6):
         out.append(f"it stops half way: what it sells has {len(of[top['n']])} lines and room for more, and no own sale says that buyers pay for that")
+    if slot == "boots" and top and not any("Movement Speed" in x["text"] for x in of[top["n"]]):
+        out.append("boots without movement speed: the owner wants it on every pair (2026-12-26)")
     kinds_used = {p["use"] for p in r["places"] if p["use"]} | {o["omen"] for o in r.get("omens", ())}
     if (hourly := r["profit"] * 60 / craft_rules.minutes(r["uses"], len(kinds_used))) < craft_rules.goal("hour"):
         out.append(f"an hour of making them brings {hourly:.0f} div, and the owner wants {craft_rules.goal('hour'):.0f}")

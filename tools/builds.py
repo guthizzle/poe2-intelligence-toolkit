@@ -10,7 +10,7 @@ Saving, each a new row, so nothing is lost:
   python tools/builds.py withdraw <build> --why "..." [--loadout "<name>"] [--number "20M on a boss"]    these numbers no longer hold
   python tools/builds.py tested <build> "<what>" <works|fails|measured> [--value "12M"] --source "<recording, log or message>"
   python tools/builds.py entry <build> > e.json, then: python tools/builds.py save e.json     the words of its page (format below)
-  python tools/builds.py bar "<what>" <least> [--goal <more>] --unit "..." [--gear "..."] --said "..."
+  python tools/builds.py bar "<what>" <least> [--goal <more>] --unit "..." [--gear "..."] [--build <build>, only for it] --said "..."
 
 `task.py finish build` saves every final check's numbers by itself, and a new build as "waiting". A number counts only while its file is unchanged, its Path of
 Building version is the pinned one and nobody withdrew it; `show` says so when not. Rows are in db/records.sqlite (the build_ tables). Stdlib only.
@@ -123,6 +123,14 @@ def of_file(path: str) -> str | None:
     """The id of the build a PoB file belongs to, by its path in the private folder."""
     found = asked("select b.id from build b join build_file f on f.save = b.save and f.line = b.line where f.path = ? order by b.at desc limit 1", (path,))
     return found[0]["id"] if found else None
+
+
+def of(file: Path) -> str | None:
+    """The same for a file anywhere on this computer. One outside the private folder belongs to no build."""
+    try:
+        return of_file(file.resolve().relative_to(paths.data_dir().resolve()).as_posix())
+    except ValueError:
+        return None
 
 
 def standing() -> dict[str, dict]:
@@ -376,19 +384,25 @@ def cmd_save(a) -> int:
     return 0
 
 
-def _newest_bar(what: str, gear: str) -> dict:
-    rows = asked("select * from owner_bar where what = ? and ifnull(gear, '') = ? order by at, save, line", (what, gear), ("owner-bars",))
+def _newest_bar(what: str, gear: str, build: str | None) -> dict:
+    """What they asked of this very build comes before what they ask of all, and never counts for another."""
+    rows = asked("select * from owner_bar where what = ? and ifnull(gear, '') = ? and (build is null or build = ?) order by build is not null, at, save, line", (what, gear, build), ("builds", "owner-bars"))
     return rows[-1] if rows else {}
 
 
-def least(what: str, gear: str = "") -> float | None:
+def least(what: str, gear: str = "", build: str | None = None) -> float | None:
     """The owner's newest minimum for this, None when they gave none."""
-    return _newest_bar(what, gear).get("least")
+    return _newest_bar(what, gear, build).get("least")
 
 
-def goal(what: str, gear: str = "") -> float | None:
+def goal(what: str, gear: str = "", build: str | None = None) -> float | None:
     """What the owner would like above the minimum, None when they named only a minimum."""
-    return _newest_bar(what, gear).get("goal")
+    return _newest_bar(what, gear, build).get("goal")
+
+
+def bars() -> dict[tuple, dict]:
+    """(what, on which gear, only for which build) -> the newest minimum."""
+    return {(r["what"], r["gear"], r["build"]): r for r in asked("select * from owner_bar order by at, save, line")}
 
 
 def cmd_bar(a) -> int:
@@ -397,10 +411,10 @@ def cmd_bar(a) -> int:
             raise SystemExit("a new minimum needs a number and --said, the owner's words")
         if a.goal is not None and a.goal <= a.least:
             raise SystemExit("--goal is what they would like above the minimum, so it has to be higher")
-        _save("owner-bars", row("OB", what=a.what, gear=a.gear, least=a.least, goal=a.goal, unit=a.unit, said=a.said))
-    now = {(r["what"], r["gear"]): r for r in asked("select * from owner_bar order by at, save, line")}
-    for (what, gear), r in now.items():
-        print(f"{what}{' on ' + gear if gear else ''}: at least {short(r['least'])} {r['unit'] or ''}{', goal ' + short(r['goal']) if r['goal'] else ''} ({r['at'][:10]}: \"{r['said']}\")")
+        _save("owner-bars", row("OB", what=a.what, gear=a.gear, least=a.least, goal=a.goal, unit=a.unit, said=a.said, build=a.build and find(a.build)["id"]))
+    now = bars()
+    for (what, gear, build), r in now.items():
+        print(f"{what}{' on ' + gear if gear else ''}{', only ' + build if build else ''}: at least {short(r['least'])} {r['unit'] or ''}{', goal ' + short(r['goal']) if r['goal'] else ''} ({r['at'][:10]}: \"{r['said']}\")")
     if not now:
         print("No minimums are saved.")
     return 0
@@ -443,6 +457,7 @@ def main() -> int:
     x.add_argument("--goal", type=float, help="what they would like, above the minimum")
     x.add_argument("--unit")
     x.add_argument("--gear")
+    x.add_argument("--build", help="only for this build")
     x.add_argument("--said")
     a = p.parse_args()
     return {"list": cmd_list, "show": cmd_show, "history": cmd_history, "status": cmd_status, "withdraw": cmd_withdraw, "tested": cmd_tested, "entry": cmd_entry, "save": cmd_save, "bar": cmd_bar}[a.cmd](a)
