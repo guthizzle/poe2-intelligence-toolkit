@@ -245,7 +245,7 @@ def asked(query: str, args: tuple = ()) -> list[dict]:
 
 
 NEWEST = f"select * from craft_run r where at >= '{market.PRICED_SINCE}' and at = (select max(at) from craft_run where craft = r.craft) and id not in (select run from craft_withdrawn)"   # a withdrawn run is never shown, and no older one takes its place
-CURRENT = NEWEST + " and (at = (select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim) or id in (select run from craft_review))"   # what the last search of the base didn't find again is out, unless readers judged it: a search from another start of the base says nothing of it
+CURRENT = NEWEST + " and (at = (select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim) or (id in (select run from craft_review) and julianday((select max(at) from craft_run where base = r.base and bank is r.bank and aim is r.aim)) - julianday(at) < 0.5))"   # what the last search of the base didn't find again is out, unless readers judged it the same day: that search was from another start of the base
 
 
 PASSED = {"craft": 2, "page": 2}   # readers of each part who have to pass a craft before it is offered; one newest "fail" keeps it back
