@@ -318,13 +318,15 @@ def read_item(text: str) -> tuple[dict, list[str]]:
     base = max((b for b in bases() if any(re.search(rf"\b{re.escape(b)}\b", n) for n in names)), key=len, default="")
     if not base:
         sys.exit(f"no known base in the item's first lines: {' / '.join(names) or 'empty'}")
-    item = {"base": base, "mods": [], "corrupted": False}
+    item = {"base": base, "mods": [], "corrupted": False, "sanctified": False}
     notes, kind, inside = [], "", False
-    for line in (ln for p in parts[1:] for ln in ["", *p]):
-        if not line:
-            kind, inside = "", False
+    for line in (ln for p in parts[1:] for ln in [("rune",) if any(x.startswith("Bonded:") for x in p) else (), *p]):
+        if isinstance(line, tuple):   # a new part. Only runes have a "Bonded:" line, so the untagged lines beside it are the runes' too, not the item's own
+            kind, inside = "".join(line), False
         elif line == "Corrupted":
             item["corrupted"] = True
+        elif line == "Sanctified":
+            item["sanctified"] = True
         elif line.startswith("{"):  # Ctrl+Alt+C puts the kind and tier of a mod on its own line above it
             kind, inside = next((k for k in MARKS if k in line.split('"')[0].lower()), ""), True
         elif not line.startswith("("):  # reminder text

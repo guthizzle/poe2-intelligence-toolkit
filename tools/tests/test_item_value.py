@@ -234,7 +234,8 @@ class Top(unittest.TestCase):
     def setUp(self):
         self.wearers, self.price, self.worth = item_value.buyers, item_value.mirror, item_value.line_worth
         known = Worth({("bows", "bow attacks have #% surpassing chance to fire an additional projectile"): (2.0, 0.3, 19), ("bows", "#% increased critical hit chance"): (0.8, 0.2, 36),
-                       ("bows", "# to accuracy rating"): (0.0, 0.2, 98), ("bows", "#% increased attack speed"): (-1.1, 0.2, 177), ("amulets", "#% increased rarity of items found"): (1.0, 0.1, 90)})
+                       ("bows", "# to accuracy rating"): (0.0, 0.2, 98), ("bows", "#% increased attack speed"): (-1.1, 0.2, 177), ("amulets", "#% increased rarity of items found"): (1.0, 0.1, 90),
+                       ("body-armours", "res"): (1.6, 0.1, 200), ("", "res"): (1.6, 0.1, 3000)})
         item_value.line_worth = lambda: known
         item_value.buyers = lambda base: {"wear_it": 8000, "wear_a_rare_of_its_kind": 15000, "seen": "2026-12-24"}
         item_value.mirror = lambda: 2700.0
@@ -246,39 +247,75 @@ class Top(unittest.TestCase):
         lines = [changed.get("lines", {}).get(x, x) for x in mods_ or self.BOW]
         return item_value.prepared("Warmonger Bow", lines, item_value.price_match.features(lines, {"pdps": 750, "quality": 20}), corrupted)
 
-    def test_a_perfect_bow_has_all_of_the_best_damage_and_is_worth_mirroring(self):
+    PAST = {"179% increased Physical Damage": "205% increased Physical Damage", "Adds 39 to 66 Physical Damage": "Adds 43 to 75 Physical Damage"}   # what sanctifying can do
+    ROBE = ["+105 to maximum Energy Shield", "+30 to maximum Energy Shield", "177% increased Energy Shield", "+47% to Fire Resistance", "+45% to Cold Resistance", "+25% to Chaos Resistance"]
+
+    def robe(self, mods_=None) -> dict:
+        return item_value.prepared("Vile Robe", mods_ or self.ROBE, item_value.price_match.features(mods_ or self.ROBE, {"es": 1341, "quality": 30}), False)
+
+    @staticmethod
+    def asks(item: dict, *divs: float) -> list[dict]:
+        return [{**item, "div": d, "time": item_value.prices.when("2026-12-29T12:00Z"), "mods": ""} for d in divs]
+
+    def tier(self, item: dict, others: list[dict], price: float = 50) -> str | None:
+        got = item_value.top_of_kind(item, others, price)
+        return got and got["tier"]
+
+    def test_a_perfect_bow_whose_equals_ask_a_mirror_is_worth_one(self):
         self.assertAlmostEqual(self.bow()["share"], 1.0, places=2)
-        self.assertIn("8,000 ladder characters", item_value.worth_mirroring(self.bow()))
+        self.assertEqual(self.tier(self.bow(), self.asks(self.bow(), 4000, 8590)), "mirror")
+        self.assertIsNone(self.tier(self.bow(), self.asks(self.bow(), 300, 500)), "as good ones are saved and ask less")
 
-    def test_one_line_below_that_level_is_not(self):
-        """The one bow known to be mirrored has every line near its best roll. The same modifiers at lower rolls are an ordinary bow."""
-        crit, extra = self.BOW[6:]
-        for old, new in (("179% increased Physical Damage", "150% increased Physical Damage"), ("Adds 39 to 66 Physical Damage", "Adds 30 to 50 Physical Damage"),
-                         ("+4 to Level of all Projectile Skills", "+3 to Level of all Projectile Skills"), ("19% increased Attack Speed", "16% increased Attack Speed"),
-                         (crit, "57% increased Critical Hit Chance"), (extra, extra.replace("192", "176")), (crit, "Gain 40 Life per enemy killed"), (crit, "+60% Surpassing chance to Pierce a target")):
-            self.assertIsNone(item_value.worth_mirroring(self.bow(lines={old: new})), new)
-        self.assertIsNone(item_value.worth_mirroring(self.bow(self.BOW[:6])), "two suffixes")
-        self.assertIsNone(item_value.worth_mirroring(self.bow(self.BOW[:7])), "three suffixes")
-        self.assertIsNone(item_value.worth_mirroring(self.bow(corrupted=True)))
+    def test_an_ordinary_bow_is_not_whatever_the_best_ones_ask(self):
+        plain = self.bow(["150% increased Physical Damage", "Adds 20 to 30 Physical Damage", "+3 to Level of all Projectile Skills"])
+        self.assertIsNone(self.tier(plain, self.asks(self.bow(), 4000, 8590)))
 
-    def test_fire_damage_instead_of_a_physical_prefix_is_not(self):
-        self.assertIsNone(item_value.worth_mirroring(self.bow(lines={"79% increased Physical Damage": "Adds 104 to 134 Fire Damage"})))
+    def test_what_no_base_can_roll_is_one_of_a_kind_without_a_rule_for_its_kind(self):
+        """A sanctified robe with more energy shield than its base can roll was priced at 28 divines by the ordinary robes saved. Nothing says which bases or lines count:
+        it is held against what its own base can roll, and against what such items of any other kind ask."""
+        robe, dear = self.robe(), self.asks(self.bow(lines=self.PAST), 4000, 8590)
+        self.assertGreater(robe["defence"], 1.1)
+        self.assertEqual(self.tier(robe, dear), "one of a kind")
+        self.assertEqual(item_value.top_of_kind(robe, dear, 50)["least"], 2700)
+        self.assertIsNone(self.tier(robe, [*dear, *self.asks(robe, 60, 80)]), "two as good are saved")
 
-    def test_a_base_few_wear_or_without_a_count_is_not(self):
-        for worn in ({"wear_it": 96}, None):
-            item_value.buyers = lambda base, worn=worn: worn
-            self.assertIsNone(item_value.worth_mirroring(self.bow()))
+    def test_one_past_its_base_with_lines_nobody_wants_is_no_mirror_item(self):
+        poor = self.robe([*self.ROBE[:3], "+30 to Strength", "20 Life Regeneration per second", "+100 to Stun Threshold"])
+        self.assertNotIn(self.tier(poor, self.asks(self.bow(lines=self.PAST), 4000, 8590)), ("mirror", "one of a kind"))
+
+    def test_defence_is_held_against_the_most_its_base_can_have(self):
+        self.assertAlmostEqual(value_model.most_defence("Vile Robe", self.robe()["pool"]), 898, delta=2)
+        self.assertGreater(value_model.most_defence("Feathered Raiment", self.robe()["pool"]), 0)
+        self.assertIsNone(value_model.defence_share("Gold Ring", "rings", ["+45% to Fire Resistance"]))
+        self.assertEqual(value_model.raises("36% increased Armour, Evasion and Energy Shield")[1], {"armour": 36, "evasion": 36, "energy_shield": 36})
+        self.assertEqual(value_model.raises("36% increased Energy Shield Recharge Rate"), ({}, {}))
+
+    def test_what_raises_its_own_modifiers_is_no_better_roll(self):
+        plain = value_model.near_best("belts", ["+45% to Fire Resistance"], False)
+        raised = value_model.near_best("belts", ["+50% to Fire Resistance", "12% increased Explicit Resistance Modifier magnitudes"], False)
+        self.assertAlmostEqual(plain[0][1], raised[0][1], delta=0.05)
+
+    def test_a_listing_with_far_less_defence_is_no_near_match(self):
+        weak = self.robe(["+60 to maximum Energy Shield", "100% increased Energy Shield", *self.ROBE[3:]])
+        got = item_value.price_match.match(self.robe(), self.asks(weak, 5, 6, 7))
+        self.assertEqual(got["near"], [])
+
+    def test_rune_lines_without_their_tags_are_not_its_own(self):
+        item, _ = listings.read_item("Item Class: Body Armours\nRarity: Rare\nDoom Shell\nVile Robe\n--------\nQuality: +30%\n--------\n60% increased Armour, Evasion and Energy Shield\n"
+                                     "Bonded: +60 to maximum Life\n--------\n177% increased Energy Shield\n+47% to Fire Resistance\n--------\nSanctified\n")
+        self.assertEqual(listings.own_mods(item["mods"]), ["177% increased Energy Shield", "+47% to Fire Resistance"])
+        self.assertTrue(item["sanctified"])
 
     def test_levels_above_the_natural_most_count_apart(self):
         five = self.bow(lines={"+4 to Level of all Projectile Skills": "+5 to Level of all Projectile Skills"})
-        names = lambda i: {name for _, name, _ in value_model.top_parts(i, value_model.near_perfect(i, item_value.line_worth()))}  # noqa: E731
+        names = lambda i: {name for _, name, _ in value_model.top_parts(i, item_value.line_worth())}  # noqa: E731
         self.assertEqual((value_model.lacking(self.bow()), value_model.lacking(five)), (0, -1))
-        self.assertEqual(names(five) - names(self.bow()), {"above natural levels"})
+        self.assertIn("above natural levels", names(five) - names(self.bow()))
 
     def test_the_quick_price_is_never_below_a_mirror(self):
         listing = {**self.bow(["150% increased Physical Damage", "+3 to Level of all Projectile Skills"]), "div": 20.0, "time": None, "mods": ""}
         model = value_model.Model([listing] * 12)
-        self.assertEqual(item_value.quick(self.bow(), [], model), (2700.0, True))
+        self.assertEqual(item_value.quick(self.bow(), self.asks(self.bow(), 3000, 4000), model), (2700.0, True))
         self.assertFalse(item_value.quick(listing, [], model)[1])
 
     def test_gear_with_nothing_as_good_saved_gets_a_minimum_and_no_quick_price(self):
@@ -306,10 +343,10 @@ class Top(unittest.TestCase):
 
     def test_nothing_as_good_saved_is_said(self):
         self.assertTrue(item_value.best_saved(self.bow(), [self.bow(["150% increased Physical Damage"])]))
-        self.assertFalse(item_value.best_saved(self.bow(), [self.bow()]))
+        self.assertFalse(item_value.best_saved(self.bow(), self.asks(self.bow(), 300)))
 
     def test_two_lines_that_add_up_are_two_near_perfect_ones(self):
-        near = lambda line: value_model.near_perfect(item_value.prepared("Gold Amulet", [line], {}, False), item_value.line_worth())  # noqa: E731
+        near = lambda line: value_model.standing(item_value.prepared("Gold Amulet", [line], {}, False), item_value.line_worth())[0]  # noqa: E731
         self.assertGreater(near("37% increased Rarity of Items found"), near("18% increased Rarity of Items found"))
 
     def test_lines_never_seen_together_are_at_most_low_confidence(self):
