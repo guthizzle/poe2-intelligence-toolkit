@@ -114,6 +114,9 @@ class Impales(unittest.TestCase):
                 info = pob.load(file)
                 spikes, swarm = (next(r for r in pob.parts() if r["name"] == n) for n in ("Bonestorm", "Ravenous Swarm"))
                 self.assertEqual((spikes["impales"], spikes["impale_magnitude"], spikes["mult"]), (1, 3.0, 20))
+                pob.apply(items=[{"slot": "Ring 1", "raw": "Rarity: RARE\nTry\nIron Ring\nImplicits: 0\n10% increased Impale Magnitude\n20% increased Magnitude of Impales inflicted with Spells"}])
+                more = next(r for r in pob.parts() if r["name"] == "Bonestorm")["impale_magnitude"]
+                self.assertAlmostEqual(more, 3.9)   # PoB by itself reads only the second line
                 self.assertEqual((swarm["extracts"], swarm["bodies"], swarm.get("impales", 0)), (2, 5, 0))
                 self.assertGreater(swarm["breaks"], 50)
                 self.assertLess(swarm["breaks"], 200)

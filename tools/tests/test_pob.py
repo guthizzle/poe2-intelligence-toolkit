@@ -185,10 +185,11 @@ class Corrected(unittest.TestCase):
     def test_queen_of_the_forest_gives_speed_for_evasion(self):
         line = "Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%"
         speed = lambda lines: self.pob.with_settings({"customMods": lines})["move"]  # noqa: E731
-        none, plain, much = speed(""), speed(line), speed(line + "\n+90000 to Evasion Rating")
-        self.assertGreater(plain, none)
+        plain, much = speed(line), speed(line + "\n+90000 to Evasion Rating")
+        self.assertGreaterEqual(plain, 1.25)
         self.assertGreater(much, plain)
-        self.assertAlmostEqual(much, speed("75% increased Movement Speed"))
+        self.assertAlmostEqual(much, 1.75)
+        self.assertAlmostEqual(speed(line + "\n+90000 to Evasion Rating\n40% increased Movement Speed"), 1.75, msg="its other Movement Speed doesn't apply")
 
     def test_a_crit_chance_that_cannot_be_rerolled_is_neither_inevitable_nor_lucky(self):
         crit = lambda lines: self.pob.with_settings({"customMods": lines})["crit"]  # noqa: E731
