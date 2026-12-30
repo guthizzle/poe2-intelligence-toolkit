@@ -570,8 +570,9 @@ def cautions(path, book=None):
     return dict(out)
 
 
-def dearest(book, title, roll=None, mine=True):
-    """(divines, which price) from the saved prices, or None; 0 for one the player owns (owned.py), unless mine is off. A unique with its own roll is priced by that roll."""
+def dearest(book, title, roll=None, mine=True, raw=""):
+    """(divines, which price) from the saved prices, or None; 0 for one the player owns (owned.py), unless mine is off. A unique with its own roll is priced by that roll.
+    raw: the copy's own text; a Mageblood is then priced by its Legacies, and None when no saved listing has them (unique_copies.ask says how rare it is)."""
     if mine and (have := owned.unique(title, roll)):
         return 0.0, owned.says(have)
     if roll:
@@ -579,6 +580,11 @@ def dearest(book, title, roll=None, mine=True):
         if rows:
             key = max(rows, key=lambda k: book.rows[k]["time"])
             return book.price(key), f"asked for {book.rows[key]['key']}, {book.rows[key]['time']:%Y-%m-%d}"
+    if raw and title == "Mageblood":
+        import unique_copies
+        if unique_copies.legacies(raw):
+            paid, said = unique_copies.ask(raw)
+            return None if paid is None else (paid, said)
     key = next((k for k in book.rows if k.startswith("unique-") and k.endswith("/" + title.lower())), None)
     return (book.price(key), f"poe.ninja, {book.rows[key]['time']:%Y-%m-%d}") if key else None
 

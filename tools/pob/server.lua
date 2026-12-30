@@ -60,6 +60,9 @@ setmetatable(_G, { __newindex = function(t, k, v)
 				return { modLib.createMod("CritCannotReroll", "FLAG", true, "") }
 			end
 			local mods, extra = f(line, ...)
+			if mods and type(line) == "string" and line:lower():find("haven't dealt a critical hit recently", 1, true) then
+				for _, mod in ipairs(mods) do table.insert(mod, { type = "Condition", var = "CritsAllTheTime", neg = true }) end
+			end
 			if mods and type(line) == "string" and line:lower():find("slam skills you use yourself", 1, true) then
 				for _, mod in ipairs(mods) do
 					if mod.name == "AftershockChance" then table.insert(mod, { type = "SkillType", skillType = SkillType.UsedByTotem, neg = true }) end
@@ -249,6 +252,38 @@ do
 	for _, class in ipairs({ "ModStore", "ModList", "ModDB" }) do
 		local c = common.classes[class]
 		if c and c.Flag == flag then c.Flag = checked end
+	end
+end
+do   -- The level of a skill an item grants follows the item's level (28 copies read, combo C-179850532946922424), as a gem's follows the character's.
+	-- PoB lets any item give level 20, which needs item level 90. An item whose text names no item level counts as the best that drops.
+	local item, best = common.classes.Item, 86
+	local build_list = item.BuildModList
+	item.BuildModList = function(self, ...)
+		local r = build_list(self, ...)
+		for _, skill in ipairs(self.grantedSkills or {}) do
+			local levels = (data.skills[skill.skillId] or {}).levels or {}
+			while skill.level > 1 and skill.level <= 20 and levels[skill.level] and (levels[skill.level].levelRequirement or 0) > (self.itemLevel or best) do skill.level = skill.level - 1 end
+		end
+		return r
+	end
+end
+-- "Hit Recently" changes with the first hit taken. hit_now.as: true or false reads every line as if it were so; .asked: a line in use asks for it.
+-- .crits: this build has a critical hit in nearly every 4 s, so what needs none doesn't count, whatever its settings leave open (see rebase).
+local hit_now = { asked = false, crits = false }
+do
+	local store = common.classes.ModStore
+	local get = store.GetCondition
+	local function asked(self, var, ...)
+		if var == "CritsAllTheTime" then return hit_now.crits end
+		if var == "BeenHitRecently" then
+			hit_now.asked = true
+			if hit_now.as ~= nil then return hit_now.as end
+		end
+		return get(self, var, ...)
+	end
+	for _, class in ipairs({ "ModStore", "ModList", "ModDB" }) do
+		local c = common.classes[class]
+		if c and c.GetCondition == get then c.GetCondition = asked end
 	end
 end
 do   -- Queen of the Forest: other modifiers to movement speed don't apply
@@ -583,13 +618,35 @@ local function minion_numbers(m, o)
 	return m
 end
 
+-- Effective life before the first hit and after it. The same number twice when nothing worn or taken asks whether you were hit.
+local lives = setmetatable({}, { __mode = "k" })
+local function both_lives(o, override)
+	if lives[o] then return unpack(lives[o]) end
+	if not hit_now.asked then return num(o.TotalEHP), num(o.TotalEHP) end
+	local calcs, got = build.calcsTab.calcs, {}
+	for i, as in ipairs({ false, true }) do
+		hit_now.as = as
+		local ok, x = pcall(function()
+			local env = calcs.initEnv(build, "CALCULATOR", override or {})
+			calcs.perform(env)
+			return num(env.player.output.TotalEHP)
+		end)
+		hit_now.as = nil
+		if not ok then error(x, 0) end
+		got[i] = x
+	end
+	hit_now.asked, lives[o] = false, got
+	return got[1], got[2]
+end
+
 local function metrics(o, override)
 	local held = held_cost(o)
+	local unhit, hit = both_lives(o, override)
 	local dps = num(o.FullDPS)
 	if dps <= 0 then dps = num(o.CombinedDPS) end
 	return minion_numbers({
 		dps = dps, hit_dps = num(o.TotalDPS), dot_dps = num(o.TotalDotDPS),
-		ehp = num(o.TotalEHP), charm_slots = num(o.CharmLimit), third_ring = build.calcsTab.mainEnv and build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot") and 1 or 0, life = num(o.Life), es = num(o.EnergyShield),
+		ehp = math.min(unhit, hit), ehp_unhit = unhit, ehp_hit = hit, charm_slots = num(o.CharmLimit), third_ring = build.calcsTab.mainEnv and build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot") and 1 or 0, life = num(o.Life), es = num(o.EnergyShield),
 		phys_max_hit = num(o.PhysicalMaximumHitTaken), fire_max_hit = num(o.FireMaximumHitTaken),
 		cold_max_hit = num(o.ColdMaximumHitTaken), lightning_max_hit = num(o.LightningMaximumHitTaken), chaos_max_hit = num(o.ChaosMaximumHitTaken),
 		armour = num(o.Armour), evasion = num(o.Evasion),
@@ -745,6 +802,14 @@ local function rebase()
 	calc = build.calcsTab:GetMiscCalculator()
 	if os.getenv("POE2_POB_PLAIN") ~= "1" then calc = proved(calc, once_only(calc)) end
 	base = metrics(build.calcsTab.mainOutput)
+	local crits = 1 - (1 - math.min(1, base.crit / 100)) ^ (base.speed * 4) > 0.9
+	if crits ~= hit_now.crits then
+		hit_now.crits = crits
+		build.calcsTab:BuildOutput()
+		calc = build.calcsTab:GetMiscCalculator()
+		if os.getenv("POE2_POB_PLAIN") ~= "1" then calc = proved(calc, once_only(calc)) end
+		base = metrics(build.calcsTab.mainOutput)
+	end
 	return base
 end
 

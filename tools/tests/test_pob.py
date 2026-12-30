@@ -226,6 +226,35 @@ class Corrected(unittest.TestCase):
         self.assertGreaterEqual(got[0], 1.25)
         self.assertAlmostEqual(got[1], 1.75, places=3)
 
+    def test_effective_life_is_the_worse_of_before_and_after_the_first_hit(self):
+        """Careful Consideration: twice the evasion until something hits, less than nothing afterwards. Escape Strategy is the other way round."""
+        coat = {"slot": "Body Armour", "raw": "Rarity: RARE\nTry\nSmuggler Coat\nImplicits: 0\n+3000 to Evasion Rating\n{}"}
+        careful, escape = "100% increased Evasion Rating if you haven't been Hit Recently\n30% reduced Evasion Rating if you have been Hit Recently\n", "100% increased Evasion Rating if you have been Hit Recently\n"
+        plain, first, later = (self.pob.swap(items=[{**coat, "raw": coat["raw"].format(x)}]) for x in ("", careful, escape))
+        self.assertEqual(plain["ehp_unhit"], plain["ehp_hit"])
+        self.assertGreater(first["ehp_unhit"], plain["ehp"] * 1.02)
+        self.assertLess(first["ehp_hit"], plain["ehp"])
+        self.assertEqual(first["ehp"], first["ehp_hit"])
+        self.assertGreater(later["ehp_hit"], plain["ehp"])
+        self.assertAlmostEqual(later["ehp"], plain["ehp"], delta=1)
+        self.assertAlmostEqual(self.pob.swap()["ehp"], self.pob.eval()["ehp"], delta=1)
+
+    def test_what_needs_no_recent_crit_counts_for_nothing_on_a_build_that_always_crits(self):
+        ring = {"slot": "Ring 1", "raw": "Rarity: RARE\nTry\nRuby Ring\nImplicits: 0\n40% increased Critical Damage Bonus if you haven't dealt a Critical Hit Recently\n"}
+        bare = {**ring, "raw": ring["raw"].rsplit("40%", 1)[0] + "+1 to maximum Life\n"}
+        with Pob() as pob:
+            pob.load(BUILD)
+            gain = lambda: pob.swap(items=[ring])["crit_multi"] / pob.swap(items=[bare])["crit_multi"]  # noqa: E731
+            self.assertGreater(gain(), 1.001)
+            sure = {"slot": "Ring 2", "raw": "Rarity: RARE\nTry\nRuby Ring\nImplicits: 0\n+100% to Critical Hit Chance\n5000% increased Critical Hit Chance\n"}
+            self.assertGreater(pob.apply(items=[sure])["crit"], 60)
+            self.assertAlmostEqual(gain(), 1)
+
+    def test_an_items_level_holds_the_skill_it_grants(self):
+        staff = "Rarity: RARE\nTry\nChiming Staff\n{}Implicits: 1\nGrants Skill: Level 20 Sigil of Power\n"
+        got = [self.pob.read_item(staff.format(x))["skills"][0]["level"] for x in ("", "Item Level: 82\n", "Item Level: 47\n")]
+        self.assertEqual(got, [19, 18, 12])
+
     def test_eviscerate_pays_once_a_use_not_once_a_strike(self):
         """Three Frenzy Charges give nine Strikes a use, with one sword and with two."""
         gem = ('<Skill enabled="true" mainActiveSkill="1" slot=""><Gem nameSpec="Eviscerate" gemId="Metadata/Items/Gems/SkillGemEviscerate" '

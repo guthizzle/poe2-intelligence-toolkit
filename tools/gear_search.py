@@ -63,8 +63,10 @@ import obtainable  # noqa: E402
 import prices  # noqa: E402
 import skill_test  # noqa: E402
 import tree_path  # noqa: E402
+import unique_copies  # noqa: E402
 from formula import BadFormula  # noqa: E402
 from pob_headless import PobError  # noqa: E402
+from unique_copies import every_legacy, legacies, untagged, with_legacies  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 RARE = ("Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Belt", "Amulet", "Ring 1", "Ring 2")
@@ -146,11 +148,6 @@ def lacks(m: dict, need: dict) -> list[str]:
 
 
 # --- what a corruption or a Mageblood can give -----------------------------------
-LEGACY = re.compile(r"Legacy of \w+")
-
-
-def untagged(line: str) -> str:
-    return re.sub(r"\{[^}]*\}", "", line).strip()
 
 
 @lru_cache(None)
@@ -189,33 +186,6 @@ def with_corruption(raw: str, line: str) -> str:
         i = next(i for i, x in enumerate(lines) if x.startswith("Implicits:"))
         lines[i:i + 1] = [f"Implicits: {int(lines[i].split(':')[1]) + 1}", "{enchant}" + line]
     return "\n".join(x for x in lines if not x.startswith("Unique ID:")) + ("" if "Corrupted" in lines else "\nCorrupted")
-
-
-@lru_cache(None)
-def every_legacy() -> tuple[str, ...]:
-    """The Legacies there are. A table built from Path of Building alone has them among the item's own lines."""
-    u = next(u for u in db.rows(ROOT / "data/uniques/uniques.jsonl") if u["name"] == "Mageblood")
-    return tuple(sorted({x for x in [*u["some_copies"], *u["explicit"]] if LEGACY.fullmatch(x)}))
-
-
-def legacies(raw: str) -> tuple[str, ...]:
-    """The Legacies on this Mageblood, () for any other item."""
-    lines = [x.strip() for x in raw.strip().split("\n")]
-    if len(lines) < 2 or lines[1] != "Mageblood":
-        return ()
-    picked = [m[1] for x in lines if (m := re.fullmatch(r"Selected (?:Alt )?Variant(?: \w+)?: (\d+)", x))]
-    named = [x.split(": ")[1] for x in lines if x.startswith("Variant: ")]
-    if named:
-        return tuple(sorted(named[int(i) - 1] for i in picked if LEGACY.fullmatch(named[int(i) - 1])))
-    return tuple(sorted(t for x in lines if LEGACY.fullmatch(t := untagged(x))))
-
-
-def with_legacies(raw: str, picks: tuple[str, ...]) -> str:
-    """This Mageblood with other Legacies, written as a dropped one has them."""
-    lines = [x.strip() for x in raw.strip().split("\n")]
-    kept = [x for x in lines if not LEGACY.fullmatch(untagged(x)) and not re.match(r"(Variant|Selected (Alt )?Variant( \w+)?|Has Alt Variant( \w+)?|Allow Duplicate Variants|Unique ID):", x)]
-    end = kept.index("Corrupted") if "Corrupted" in kept else len(kept)
-    return "\n".join([*kept[:end], *picks, *kept[end:]])
 
 
 def other_legacies(raw: str, changed: int = 2) -> list[tuple[str, ...]]:
@@ -295,8 +265,15 @@ class Worn:
 class Rares(mana_fix.Gear):
     """mana_fix's modifier families, with jewels."""
 
-    def __init__(self, ilvl: int, turned: set[str] = frozenset(), desecrated: bool = False):
+    def __init__(self, ilvl: int, turned: set[str] = frozenset(), desecrated: bool = False, crafted: bool = False):
+        """crafted: what only an essence or alloy puts on an item as well, marked "crafted": an item has one of those at most."""
         super().__init__(ilvl, turned)
+        if crafted:
+            rows = {m["id"]: m for m in db.rows(ROOT / "data/item-mods/mods.jsonl") if m["generation_type"] in ("prefix", "suffix") and m["ilvl"] <= ilvl}
+            for pool, has in self.families.items():
+                seen = [r for found in obtainable.pool(pool).values() for r in found]
+                rolls = {r[3] for r in seen if r[0] != "essence"}
+                has += [{**rows[i], "crafted": True} for i in sorted({r[3] for r in seen if r[0] == "essence"} - rolls) if i in rows]
         for m in db.rows(ROOT / "data/item-mods/mods.jsonl"):
             if desecrated and m["domain"] == "desecrated" and m["generation_type"] in ("prefix", "suffix") and m["ilvl"] <= ilvl:
                 for pool in m["pools"] or []:
@@ -632,7 +609,7 @@ class Search:
                     continue
                 if len(change) == 1:
                     raw = change[0]["raw"]
-                    rows.append((name, slot, self.best_legacies(slot, raw) if self.a.legacies and legacies(raw) else raw))
+                    rows.append((name, slot, self.right_copy(slot, raw) if legacies(raw) else raw))
         self.tries([{s: Worn(raw)} for _, s, raw in rows])
         # what resistances and rarity it costs, other slots may give back: rank by the rest
         plain = [power(m, self.need) for m in self.got]
@@ -641,7 +618,7 @@ class Search:
         for p, (name, slot, raw) in sorted(zip(plain, rows), key=lambda r: -r[0]):
             if done >= UNIQUES_DEEP or p <= bar + WORTH or self.late:
                 break
-            if not self.cheap_unique(name):
+            if not self.cheap_unique(name, raw):
                 continue
             done += 1
             before, was = dict(self.worn), self.best
@@ -654,6 +631,15 @@ class Search:
                 self.take({s: x for s, x in before.items() if x is not self.worn[s]})
                 if abs(self.best - was) > WORTH:
                     self.reopen()
+
+    def right_copy(self, slot: str, raw: str) -> str:
+        """The Mageblood to try: any Legacies with --legacies, else the copy that does most here of those really for sale."""
+        if self.a.legacies:
+            return self.best_legacies(slot, raw)
+        if not (sets := unique_copies.copies(raw)):
+            return raw
+        got = [power(m, self.need) for m in self.w.map([{"items": [{"slot": slot, "raw": x}]} for x in sets])]
+        return sets[got.index(max(got))]
 
     def best_legacies(self, slot: str, raw: str) -> str:
         """A Mageblood with the Legacies that do most beside the gear as it is, whatever other slots must still mend."""
@@ -698,8 +684,8 @@ class Search:
             return 0.0, "worn now"
         if raw.startswith("Rarity: UNIQUE"):
             name = raw.split("\n")[1].strip()
-            paid = obtainable.dearest(self.book, name, mine=not getattr(self.a, "not_owned", False))
-            parts = [(paid[0] if paid else None, name)]
+            paid = obtainable.dearest(self.book, name, mine=not getattr(self.a, "not_owned", False), raw=raw)
+            parts = [(paid[0] if paid else None, name if paid or not legacies(raw) else f"{name}: {unique_copies.ask(raw)[1]}")]
         else:
             # runes and the anoint have a price of their own, and the same item with others needn't be priced again
             head, implicits, body = upgrades.split(raw)
@@ -835,8 +821,8 @@ class Search:
         self.w.checks, self.pob, self.now = checks, self.w.pobs[0], self.w.base
         self.best = score(self.now, self.need)
 
-    def cheap_unique(self, name: str) -> bool:
-        paid = obtainable.dearest(self.book, name, mine=not getattr(self.a, "not_owned", False))
+    def cheap_unique(self, name: str, raw: str = "") -> bool:
+        paid = obtainable.dearest(self.book, name, mine=not getattr(self.a, "not_owned", False), raw=raw)
         if not paid and (self.a.campaign or self.a.budget is not None):
             return False
         if not paid:
@@ -1015,7 +1001,7 @@ def main() -> int:
         lent = {}
         for slot, (paid, said) in bills.items():
             text = s.text(s.worn[slot]).split("\n") if said == "worn now" else []
-            if text[:1] == ["Rarity: UNIQUE"] and (price := obtainable.dearest(s.book, text[1].strip())) and price[0] >= 1:
+            if text[:1] == ["Rarity: UNIQUE"] and (price := obtainable.dearest(s.book, text[1].strip(), raw="\n".join(text))) and price[0] >= 1:
                 lent[f"{text[1].strip()} {price[0]:.3g} ({price[1]})"] = price[0]
         if lent:
             print(f"NOT in the bill, because the loadout wore it before and the player isn't known to own it: {'; '.join(lent)}. With these it is {sum(lent.values()):,.3g} div more")

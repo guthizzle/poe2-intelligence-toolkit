@@ -21,6 +21,7 @@ import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import prices  # noqa: E402
 import try_out  # noqa: E402
+import unique_copies  # noqa: E402
 import upgrades  # noqa: E402
 from pob_headless import Pob  # noqa: E402
 
@@ -40,8 +41,10 @@ def parts(slot: str, raw: str, book: upgrades.Upgrades, pob: Pob | None, mine: b
     head, implicits, _ = upgrades.split(raw)
     step = upgrades.item_step(slot, raw)
     if step.kind == "unique":
-        paid = obtainable.dearest(book.book, step.name, mine=mine)
+        paid = obtainable.dearest(book.book, step.name, mine=mine, raw=raw)
         first = {"div": 0.0, "owned": True} if paid and paid[1].startswith("owned") else {"div": paid[0] if paid else None}
+        if not paid and unique_copies.legacies(raw):
+            first["why"] = unique_copies.ask(raw)[1]
     elif step.kind == "rare":
         first = rare(raw, pob)
     else:   # a plain flask, a magic charm, a socketed coin: item_value.py knows rares only
@@ -76,7 +79,7 @@ def whole(x: dict, told: list[tuple[str, float]] = (), mine: bool = True) -> lis
 
 def words(r: dict) -> str:
     if r["div"] is None:
-        return "unknown, but it is no rare or unique" if r.get("plain") else "unknown"
+        return "unknown, but it is no rare or unique" if r.get("plain") else f"unknown: {r['why']}" if "why" in r else "unknown"
     said = f"{r['div']:.3g} div"
     return said + (f" ({r['low']:.3g} to {r['high']:.3g})" if "low" in r else " (yours to say)" if r.get("told") else " (owned)" if r.get("owned") else "")
 

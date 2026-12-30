@@ -116,6 +116,39 @@ class Order(unittest.TestCase):
         title, said = rc.ingame_build.outdated(old, {"End": new})
         self.assertEqual(said, ["1 passive of the build missing", "1 passive the build no longer has", "Blink missing", "Sunder: lacks Defy, still has Heft"])
 
+    def test_damage_that_needs_no_recent_crit_on_a_build_that_always_crits(self):
+        found, on = [], []
+        out = mock.Mock(add=lambda check, level, name, what, *rest: found.append((check, level)))
+        pob = mock.Mock(settings=lambda: on, with_settings=lambda inputs: {"dps": 80.0})
+        rc.never_crit(pob, "x", {"dps": 100.0, "crit": 60.0, "speed": 3.0}, out)
+        self.assertEqual(found, [("not-crit-recently", "warn")])
+        rc.never_crit(pob, "x", {"dps": 100.0, "crit": 5.0, "speed": 1.0}, out)
+        on.append({"var": "conditionCritRecently", "value": True})
+        rc.never_crit(pob, "x", {"dps": 100.0, "crit": 60.0, "speed": 3.0}, out)
+        self.assertEqual(len(found), 1, "one that seldom crits, or has the setting on, is right")
+
+    def test_effective_life_that_changes_with_the_first_hit_is_said(self):
+        found = []
+        out = mock.Mock(add=lambda check, level, name, what, *rest: found.append(what))
+        rc.first_hit("x", {"ehp_unhit": 18654.0, "ehp_hit": 15280.0}, out)
+        rc.first_hit("x", {"ehp_unhit": 100.0, "ehp_hit": 100.0}, out)
+        self.assertEqual(len(found), 1)
+        self.assertIn("18,654 before the first hit and 15,280", found[0])
+
+    def test_an_item_that_only_its_own_attributes_let_you_wear(self):
+        found = []
+        out = mock.Mock(add=lambda check, level, name, what, *rest: found.append(what))
+        sword = "Rarity: RARE\nMade Up\nGreatsword\nImplicits: 0\n+50 to Strength\n+10 to maximum Life"
+
+        def pob(others):   # what everything else asks for; the sword asks for 100
+            have = lambda raw: {"str": 80 + 50 * ("Strength" in raw), "req_str": max(others, 100 * ("Greatsword" in raw)), "dex": 0, "req_dex": 0, "int": 0, "req_int": 0}
+            return mock.Mock(swap=lambda items: have(items[0]["raw"])), have(sword)
+        for others in (0, 110):
+            bridge, base = pob(others)
+            rc.holds_itself(bridge, "x", {"Weapon 1": sword}, base, out)
+        self.assertEqual(len(found), 1, "with 110 asked by another piece this one only helps")
+        self.assertIn("Weapon 1 meets its own requirement only with the attributes on it: 20 Strength short", found[0])
+
     def test_a_line_that_does_nothing_and_a_skill_given_twice(self):
         """A Blood Mage's review: maximum mana on a ring whose skill costs life, and Exsanguinate from the wand and the ascendancy both."""
         found = []
