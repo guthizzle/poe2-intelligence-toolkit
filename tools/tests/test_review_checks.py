@@ -365,6 +365,12 @@ class Owned(unittest.TestCase):
         self.assertEqual(self.find({**twice, "str": 30}), [], "gear loses its Strength")
         self.assertEqual(self.find(twice, line="^x8888FFGiant's Blood"), [], "the worn one gives a keystone")
 
+    def test_a_jewel_with_a_radius_is_not_judged_line_by_line(self):
+        """A build with one stopped the whole build check (2026-12-30)."""
+        import inspect
+        self.assertIn("a jewel with a radius", inspect.getsource(rc.idle_lines))
+        self.assertIn("a jewel with a radius changes the tree", (Path(rc.__file__).parent / "pob/server.lua").read_text(encoding="utf-8"), "the words the check waits for")
+
 
 if __name__ == "__main__":
     unittest.main()

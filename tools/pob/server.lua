@@ -623,7 +623,8 @@ local function watch(override)
 	local rows, main = {}, build.mainSocketGroup
 	for i, group in ipairs(build.skillsTab.socketGroupList) do
 		for n, name in ipairs(group.enabled and skills_of(group) or {}) do
-			if watched[name] and not rows[name] then
+			-- PoB lists some skills twice, such as Blink: the row that only reserves Spirit has no cooldown, so a later row with one wins.
+			if watched[name] and (not rows[name] or num(rows[name].cooldown) == 0) then
 				local was = group.mainActiveSkill
 				build.mainSocketGroup, group.mainActiveSkill = i, n
 				pcall(function()
@@ -637,7 +638,7 @@ local function watch(override)
 						local row = skill_row(o, ms)
 						row.hit, row.crit, row.hit_dps, row.dot_dps = num(hand.AverageHit), num(hand.CritChance), num(o.TotalDPS), num(o.TotalDotDPS)
 						row.ignite_dps, row.ignite_s, row.radius = num(o.IgniteDPS), num(o.GlobalIgniteDuration or o.IgniteDuration), num(o.AreaOfEffectRadiusMetres)
-						rows[name] = row
+						if not rows[name] or num(row.cooldown) > 0 then rows[name] = row end
 					end
 				end)
 				build.mainSocketGroup, group.mainActiveSkill = main, was

@@ -266,7 +266,12 @@ def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> N
             said = [re.sub(r"\{[^}]*\}", "", lines[i]) for i in mod["lines"]]
             if any((slot, x) in unread for x in said):
                 continue
-            m = pob.swap(items=[{"slot": slot, "raw": "\n".join(x for i, x in enumerate(lines) if i not in mod["lines"])}])
+            try:
+                m = pob.swap(items=[{"slot": slot, "raw": "\n".join(x for i, x in enumerate(lines) if i not in mod["lines"])}])
+            except PobError as e:
+                if "a jewel with a radius" not in str(e):
+                    raise
+                break   # PoB can't take a line off a jewel that changes the passives around it, so its lines aren't judged
             moved = {k for k, v in base.items() if isinstance(v, (int, float)) and abs(v - (m.get(k) or 0)) > 1e-6 * max(1.0, abs(v))}
             if not moved - (PURSE if free else set()):
                 if any("Impale" in x for x in said):
@@ -352,7 +357,7 @@ def minions(pob: Pob, name: str, view: dict, items: dict[str, str], base: dict, 
         out.add("minion-cull", "info", name, f"PoB's own Full DPS is {base['cull_dps'] / base['dps']:.0%} higher: it gives the character's Culling Strike to the minions' hits, "
                 "which don't have it. Every number here leaves that out", "PoB result")
     far = [n["id"] for n in view["nodes"] if any(PRESENCE.search(x) for x in n["stats"] or [])]
-    less = [{"slot": slot, "raw": "\n".join(x for x in raw.splitlines() if not PRESENCE.search(x))} for slot, raw in items.items() if PRESENCE.search(raw)]
+    less = [{"slot": slot, "raw": "\n".join(x for x in raw.splitlines() if not PRESENCE.search(x))} for slot, raw in items.items() if PRESENCE.search(raw) and not re.search(r"^Radius:", raw, re.M)]   # PoB can't change a jewel with a radius in place
     if (far or less) and base["dps"]:
         lost = 1 - pob.swap(items=less, remove=far)["dps"] / base["dps"]
         if lost > 0.01:

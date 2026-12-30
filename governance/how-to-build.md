@@ -22,9 +22,9 @@ Then the ascendancy: name the scarce thing it supplies (fuel, a slot, a state, a
 
 ## 2. Prove the engine, then its damage line
 
-Write it as a chain, each link with its exact game text and id. A link without text is a guess: say so.
+Write it as a chain, each link with its exact game text and id. No text? Say it's a guess.
 
-- Read the main skill to its last line: a limit, a cooldown, a button that turns into another skill while it runs.
+- Read the main skill to its last line: a limit, a cooldown, a button that turns into another skill.
 - Read each support's first line against its skill: "you use yourself", minions, triggered, channelled, teleports, Payoff. Hold
   every "cannot", "no" and "only" line against every other piece, the ascendancy first.
 - The skill that applies a debuff often can't collect it, and a trigger rarely feeds itself. So split **maker** and
@@ -36,14 +36,15 @@ Write it as a chain, each link with its exact game text and id. A link without t
 - A loop with a start or a gap: search the game text for everything that starts, renews or shortens it, before you price gear.
 - For everything spent, write income and cost a second, in three rooms: a pack; an empty corridor; **minute two of a lone boss**.
   Fuel from kills is gone in the last two. Name what feeds it there.
-- Take out each piece. Those that stop the engine are the price of entry. List the slots they take: life, resistances and
-  rarity must fit in the rest.
+- Take out each piece. Those that stop the engine are its price. List their slots: life, resistances and rarity must fit
+  in the rest.
 
-**Three gates come before damage**, because gear rarely buys them later:
+**Three gates come before damage**:
 - Clear while you move, `pack_clear.py`: well under 40% of a screen a use, or over 4 s a screen? Name another skill
   for maps (`quick_build.py beside`), or change engine.
-- Travel, `map_speed.py`: which pieces reach the bar at this budget, and what do they push out?
-- A rule nobody has tested: count the honest line with the answer **no**. Under the bar then? Find another engine.
+- Travel, `map_speed.py`: gear, not the skill, so no skill fails on its draft's speed. Wear what reaches the bar
+  (mechanics/map-speed) from the start and count the damage with it on.
+- An untested rule: count the honest line with the answer **no**. Under the bar? Find another engine.
 
 Then two damage lines against the bars (`builds.py bar`): base hit x rate x copies x the multipliers you can name.
 **Ceiling:** everything always on, best gear. **Honest:** a fight's average at the budget, true shares, mana lasting and the
