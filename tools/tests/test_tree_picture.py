@@ -91,7 +91,7 @@ class WeaponSets(unittest.TestCase):
         a, b = [i for i in pic.places()[2] if not pic.places()[0][i].get("classesStart")][:2]
         svg = pic.draw({a: "#ffffff", b: "#ffffff"}, [], sets={b: 2})[0]
         self.assertIn(">2</text>", svg)
-        self.assertIn("weapon set 2 only, 1 points", svg)
+        self.assertIn("weapon set 2 only, 1 point<", svg)
         self.assertNotIn("weapon set 1 only", svg)
 
 

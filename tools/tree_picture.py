@@ -125,7 +125,7 @@ def draw(colour: dict[int, str], legend: list[tuple[str, str]], title: str = "",
     if not colour:
         raise SystemExit("there is no passive to draw")
     sets = {i: n for i, n in (sets or {}).items() if i in colour}
-    legend = legend + [("", f"Number {n} on a passive: weapon set {n} only, {spent(own)} points") for n in (1, 2) if (own := [i for i in sets if sets[i] == n])]
+    legend = legend + [("", f"Number {n} on a passive: weapon set {n} only, {(k := spent(own))} point{'s' * (k != 1)}") for n in (1, 2) if (own := [i for i in sets if sets[i] == n])]
     xs, ys = [at[i][0] for i in colour], [at[i][1] for i in colour]
     left, top, right, bottom = min(xs) - ROOM, min(ys) - ROOM, max(xs) + ROOM, max(ys) + ROOM
     if right - left < 4000:
