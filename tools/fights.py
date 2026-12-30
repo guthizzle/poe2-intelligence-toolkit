@@ -29,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fight_rows  # noqa: E402
-from fight_play import Ailment, Blow, Change, Echo, Pool, Trigger, fights, lying, press_times, stage_times, unrolled  # noqa: E402
+from fight_play import Ailment, Blow, Change, Echo, Impales, Pool, Trigger, fights, lying, press_times, stage_times, unrolled  # noqa: E402
 
 CASES = ("low", "likely", "high")
 MOVES = 0.02     # a range smaller than this share isn't worth three numbers
@@ -162,6 +162,8 @@ def leaves_out(rows: list[dict], told: dict) -> list[str]:
     out += [f"how {e['name']}'s stages build up" for e in fight_rows.stages({r["id"] for r in rows if r["picked"]}) if told["plan"].get("ramp") != e["setting"]]
     if any(c["does"] == "return" for c in told["changes"]) and any("poison" in r["ailments"] for r in counted):
         out.append("Poison that comes back as Necrotic Poison")
+    if any(r.get("impales") for r in counted):
+        out.append("Impales")
     return list(dict.fromkeys(out))
 
 
@@ -185,11 +187,12 @@ def in_play(rows: list[dict], told: dict) -> tuple[list[dict], list[str], list[s
     named = {(r["name"], r["part"]) for r in fight_rows._table("fight_hit") if r["part"]}
     by_energy = {(f["group"], f["id"]) for f in fed(rows, told)}
     any_counted = any(r.get("counted") for r in rows)
+    impaled = any(r.get("impales") and r["picked"] and (r.get("counted") or r["name"] in pressed) for r in rows)
     out, seen, left = [], set(), []
     for r in sorted(rows, key=lambda r: (not r["picked"], not r.get("counted"), not r.get("main"))):
         hurts, me = r["plain"] > 0 or r["dot_dps"] > 0 or r["ailments"], (r["id"], r["part"], r["skill_part"])
         asked = f"{r['name']}: {r['part']}".lower() in wanted or r["name"].lower() in wanted
-        use = (r.get("counted") or (r["group"], r["id"]) in by_energy or r.get("main") and not any_counted or asked or r["id"] in triggers or cycle and r["name"] in pressed) if r["picked"] else (
+        use = (r.get("counted") or (r["group"], r["id"]) in by_energy or r.get("main") and not any_counted or asked or r["id"] in triggers or cycle and r["name"] in pressed or impaled and r["minion"] and r.get("extracts")) if r["picked"] else (
             asked or (r["id"], r["part"]) in named)
         if not hurts or me in seen and not r.get("counted"):
             continue
@@ -267,6 +270,7 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
             blow.rate, blow.up = r["hits_ps"] * count, told["kept"][r["name"]]
         elif r["name"] in pressed and not r["minion"] and not r["triggered"]:
             blow.skill = r["name"]
+            blow.let_go = (fight_rows.release(r["id"]) or {}).get("seconds", 0.0)
             if r["limit"] > 0 and r["detonation"] > 0:
                 blow.each, blow.most, blow.delay = r["mult"] * count, int(r["limit"]), delay + r["detonation"]
                 said.append(f"{name}: hits {r['detonation']:.2g} s after the use, with {r['limit']:g} waiting at most")
@@ -279,10 +283,12 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
                     blow.delay += r["detonation"]
                     said.append(f"{name}: hits {r['detonation']:.2g} s after the use")
         else:
-            blow.rate = r["hits_ps"] * count
+            blow.rate = r["hits_ps"] * (count if r.get("counted") else max(count, r.get("bodies") or 1))
             if blow.rate:
                 said.append(f"{name}: isn't pressed in this cycle, so it hits {blow.rate:.2f} times a second as PoB says")
         blows.append(blow)
+    if any(r.get("impales") for r in rows):
+        said += with_impales(blows, rows, names, case)
     own = {r["id"] for r in everything}
     for ident, rule in rules.items():   # what reads the bleed has no damage in PoB
         by = {n for r, n in zip(rows, names) if rule["linked"] in r["supports"]} if rule["linked"] else set(names) if ident in own else set()
@@ -300,6 +306,32 @@ def compose(rows: list[dict], told: dict, case: str, everything: list[dict] | No
     if any(b.steady for b in blows):
         said.append("damage over time from the ground or the skill itself counts all the time, as in PoB")
     return blows, triggers, changes, said
+
+
+def with_impales(blows: list[Blow], rows: list[dict], names: list[str], case: str) -> list[str]:
+    """Gives the blows their Impales and Armour Break, and says what was assumed."""
+    said, set_to = [], fight_rows.setting
+    for b, r, name in zip(blows, rows, names):
+        b.phys, b.breaks = r.get("phys") or 0.0, r.get("breaks") or 0.0
+        if r.get("impales"):
+            b.leaves, b.stores = r["impales"], set_to("impale_share") * r["impale_magnitude"] * b.phys
+            said.append(f"{name}: each hit leaves {b.leaves:g} Impale that stores {b.stores:.0%} of the hit ({b.phys:.0%} of it is Physical, Impale Magnitude {r['impale_magnitude']:.0%}); "
+                        f"the boss holds {set_to('impales_most'):g} [mechanics/impale]")
+        elif r.get("extracts"):
+            b.takes = r["extracts"] * ((0.0 if case == "low" else set_to("minions_extract")) if r["minion"] else 1.0)
+            b.erupts = set_to("impale_eruption") if b.ailments.get("poison") and b.ailments["poison"].on_hit >= 1 else 0.0
+            said.append(f"{name}: each hit takes {r['extracts']:g} Impales out, {b.rate * r['extracts']:.1f} a second" + (f", {b.erupts:.0%} more because it poisons" if b.erupts else "")
+                        + (f". {fight_rows.said('minions_extract')['why']}" if r["minion"] else "") + " [mechanics/impale]")
+        if b.breaks and b.rate and not r.get("foe_broken"):
+            said.append(f"{name}: breaks {b.breaks * b.rate:,.0f} Armour a second of the boss's {r['foe_armour']:,.0f}; Fully Broken, it takes 25% increased Physical damage from hits for {set_to('broken_armour_s'):g} s, then all over again [keyword/armour-break]")
+    return said
+
+
+def impales_of(rows: list[dict]) -> Impales | None:
+    """What the enemy brings to it, None when no hit here leaves an Impale."""
+    r = next((r for r in rows if r.get("impales")), None)
+    return r and Impales(int(fight_rows.setting("impales_most")), 0.0 if r.get("foe_broken") else r.get("foe_armour") or 0.0, fight_rows.setting("broken_armour_s"),
+                         fight_rows.setting("broken_armour_more") / (r.get("foe_takes") or 1.0))
 
 
 def _event(rule: dict) -> str:
@@ -330,7 +362,7 @@ def one_use(r: dict) -> tuple[float, float]:
 def cycle_of(rows: list[dict], told: dict) -> list[dict]:
     """The steps of the plan's cycle, or the main skill over and over, with each one's cost."""
     import mana_fight
-    casts = [{**r, "prices": [{"resource": "Life", "cost": r["life"]}] if r["life"] else []} for r in rows if r["picked"]]
+    casts = [{**r, "prices": [{"resource": "Life", "cost": r["life"]}] if r["life"] else [], **({"speed": one_use(r)[1]} if r["held"] else {})} for r in rows if r["picked"]]   # held: PoB's speed is one tick
     if text := told["plan"].get("cycle"):
         return mana_fight.read_cycle(text, casts, told["main"], 0.0)
     r = max((r for r in casts if r["name"] == told["main"]), key=lambda r: (bool(r.get("main")), r["speed"]), default=None)
@@ -348,6 +380,10 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
     n, seed = n or int(fight_rows.setting("fights")), seed if seed is not None else int(fight_rows.setting("seed"))
     longest, plan = seconds or fight_rows.setting("longest"), told["plan"]
     steps, said, pool, blood = with_triggered_mana(cycle_of(rows, told), rows, told), [], None, None
+    for name, let_go in {r["name"]: e for r in rows if r["picked"] and r["held"] and (e := fight_rows.release(r["id"]))}.items():
+        for s in steps:
+            s["seconds"] += let_go["seconds"] if s["skill"] == name else 0.0
+        said.append(f"{name}: {let_go['seconds']:g} s more for each use to let go ({let_go['basis']}): {let_go['why']} [{let_go['source']}]")
     if told.get("own_feed"):
         said.append(told["own_feed"])
     if steps:
@@ -399,7 +435,7 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
         blows, triggers, changes, assumed = compose(playing, told, case, rows)
         key = repr((blows, triggers, echoes))
         same = next((c for c in out if out[c]["key"] == key), None)
-        out[case] = out[same] if same else {**fights(blows, triggers, presses, changes, n=n, seed=seed, life=life, seconds=longest, ramp=ramp, echoes=echoes, power=power, double=fight_rows.setting("aggravated") if any(
+        out[case] = out[same] if same else {**fights(blows, triggers, presses, changes, n=n, seed=seed, life=life, seconds=longest, ramp=ramp, echoes=echoes, power=power, impales=impales_of(playing), double=fight_rows.setting("aggravated") if any(
             c.event != "bleed" and c.does == "aggravate" for c in changes) and not any(c.event == "bleed" for c in changes) else 1.0), "key": key}
     for r in out.values():
         r.pop("key", None)
@@ -580,7 +616,7 @@ def main() -> int:
     q.add_argument("--drop", action="store_true", help="take the saved plan back")
     a = ap.parse_args()
     if a.do == "rows":
-        for t in ("fight_hit", "fight_trigger", "fight_echo", "fight_stage", "pack_burst", "pack_skill", "fight_line", "fight_setting"):
+        for t in ("fight_hit", "fight_trigger", "fight_echo", "fight_stage", "fight_release", "pack_burst", "pack_skill", "fight_line", "fight_setting"):
             print(f"{t}:")
             for r in fight_rows._table(t):
                 print("  " + "; ".join(f"{k} {v}" for k, v in r.items() if v not in (None, "")))

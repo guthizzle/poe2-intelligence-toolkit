@@ -55,6 +55,22 @@ class Blow:
     most: int = 0                     # uses that can lie there for `delay` at once: one beyond them does nothing (0: no limit)
     steady: float = 0.0               # damage over time PoB gives beside hits and ailments, all the time
     ailments: dict[str, Ailment] = field(default_factory=dict)
+    let_go: float = 0.0               # seconds at the end of a use in which a held skill lets go: all its hits land then
+    phys: float = 0.0                 # the Physical share of its damage, which Fully Broken Armour raises
+    leaves: float = 0.0               # Impales a hit leaves, and the share of the hit that each stores
+    stores: float = 0.0
+    takes: float = 0.0                # Impales a hit takes out, the strongest first
+    erupts: float = 0.0               # more of what is taken out, on a Poisoned target
+    breaks: float = 0.0               # Armour a hit breaks
+
+
+@dataclass(slots=True)
+class Impales:
+    """What holds for Impales and Armour Break on this enemy."""
+    most: int                         # Impales it can hold
+    armour: float = 0.0               # until it is Fully Broken; 0: it has none, or it is already counted as broken
+    broken_s: float = 0.0             # how long that lasts; then the Armour is back
+    broken_more: float = 0.0          # more Physical damage from hits meanwhile
 
 
 @dataclass(slots=True)
@@ -156,10 +172,10 @@ def _count(x: float, rng: random.Random) -> int:
 
 def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float, float, str]], changes: list[Change] = (), *, life: float = 0.0,
           seconds: float = 0.0, double: float = 2.0, ramp: tuple[float, float] | None = None, seed: int | str = 1, echoes: list[Echo] = (),
-          power: list[tuple[float, float]] = ()) -> dict:
+          power: list[tuple[float, float]] = (), impales: Impales | None = None) -> dict:
     """One fight, until the boss's `life` is dealt or `seconds` have passed. presses: (start, how long the use lasts, skill).
     ramp: (share of the damage at the start, seconds until all of it), for what builds up. power: (from when, times the damage) one after
-    another, as stage_times gives it. Returns the time, the damage, and what dealt it."""
+    another, as stage_times gives it. impales: None when nothing in the build leaves any. Returns the time, the damage, and what dealt it."""
     rng = random.Random(seed)
     always = any(c.does == "aggravate" and c.event == "bleed" for c in changes)
     on_hit = [c for c in changes if c.does == "aggravate" and c.event == "hit"]
@@ -173,7 +189,8 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
     bleed = stacks.get("bleed")
     every = list(stacks.values())
     steady = sum(b.steady for b in blows)
-    dealt = {b.name: 0.0 for b in blows} | {t.name: 0.0 for t in triggers} | {e.name: 0.0 for e in echoes}
+    dealt = {b.name: 0.0 for b in blows} | {t.name: 0.0 for t in triggers} | {e.name: 0.0 for e in echoes} | ({"Impales taken out": 0.0} if impales else {})
+    held, armour, broken_until = [], impales.armour if impales else 0.0, -math.inf   # damage each Impale stores
     hits = dict.fromkeys(dealt, 0)
     uses = {t.name: 0 for t in triggers}
     ready = [[t.stored, 0.0] for t in triggers]       # uses at hand, and since when the next one recovers
@@ -284,6 +301,27 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
                 out += [e] * _count(e.copies, rng)
         return out
 
+    def impale(b: Blow, size: float, t: float) -> float:
+        """What the hit deals with broken Armour counted. It takes Impales out, or leaves some, and breaks Armour for the next one."""
+        nonlocal total, armour, broken_until
+        more = 1 + impales.broken_more if t < broken_until else 1.0
+        if b.takes and held:
+            out = 0.0
+            for _ in range(min(len(held), _count(b.takes, rng))):
+                out += held.pop()
+                hits["Impales taken out"] += 1
+            out *= (1 + b.erupts) * more
+            total += out
+            dealt["Impales taken out"] += out
+        if b.leaves:
+            for _ in range(min(impales.most - len(held), _count(b.leaves, rng))):
+                bisect.insort(held, size * b.stores)
+        if b.breaks and impales.armour and t >= broken_until:
+            armour -= b.breaks
+            if armour <= 0:
+                armour, broken_until = impales.armour, t + impales.broken_s
+        return size * (1 + b.phys * (more - 1))
+
     def strike(i: int, t: float, echo: Echo | None = None) -> bool:
         nonlocal total
         b, name, part = blows[i], echo.name if echo else blows[i].name, echo.damage if echo else 1.0
@@ -292,6 +330,8 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
         if b.lucky and rng.random() < b.lucky:
             roll = max(roll, rng.random())
         size = part * (b.crit_hit if crit else b.plain) * (b.lo + (b.hi - b.lo) * roll) * grown(t)
+        if impales:
+            size = impale(b, size, t)
         total += size
         dealt[name] += size
         hits[name] += 1
@@ -337,12 +377,13 @@ def fight(blows: list[Blow], triggers: list[Trigger], presses: list[tuple[float,
                 if b.most:
                     push(t + lasts, "lay", j)
                 else:
-                    many = _count(b.each * max(1, int(b.speed * lasts + 0.25)), rng)   # held for longer than one use, it goes on
+                    many = _count(b.each * max(1, int(b.speed * (lasts - b.let_go) + 0.25)), rng)   # held for longer than one use, it goes on
                     for k in range(many):
+                        when = t + (lasts if b.let_go else lasts * (k + 1) / many) + b.delay
                         for m in range(_count(b.lands, rng)):
-                            push(t + lasts * (k + 1) / many + b.delay + m * b.again, "hit", j)
+                            push(when + m * b.again, "hit", j)
                             for e in copies:
-                                push(t + lasts * (k + 1) / many + b.delay + m * b.again, "hit", j, e)
+                                push(when + m * b.again, "hit", j, e)
                 set_off("use", b.name, t)
         elif what == "feed":
             feed(i, t, data)
