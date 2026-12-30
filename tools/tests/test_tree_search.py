@@ -456,6 +456,14 @@ class OnPob(unittest.TestCase):
         self.assertGreater(len(ways), len(tree))
         self.assertLessEqual(len(s.prune(ways)), len(tree))
 
+    def test_a_refund_can_cost_score(self):
+        free, dear = self.search(), self.search(refund=2.0)
+        tree = set(sorted(free.first)[3:])
+        lost = len(free.first) - len(tree)
+        m = free.measure([tree])[0]
+        self.assertAlmostEqual(free.score(m, tree) - dear.score(m, tree), 2.0 * lost, places=6)
+        self.assertAlmostEqual(free.score(free.base, free.first), dear.score(dear.base, dear.first), places=6)
+
     def test_a_cut_takes_the_way_to_the_notable_along(self):
         s = self.search(points=20)
         tree = s.grow(s.anchor)

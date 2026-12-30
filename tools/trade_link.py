@@ -23,6 +23,7 @@ with a good minimum (top quarter); filter the rolls the build uses. --any-roll
 overrides, for when the owner asks for the cheapest copy.
 
   --mod      must have             --any / --any-min N   at least N of these
+  --group "2 of <mod> | <mod> | <mod>"   at least 2 of these; repeatable, so one link takes three damage lines at a low roll and one of them at a high one
   --not      must not have         --filter id=min:max or id=option (repeatable;
                                    ids: --list-filters)
   --status   securable (instant buyout, default), available, online, any
@@ -293,6 +294,18 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
         groups.insert(0, {"type": "and", "filters": must})
     if wanted_any:
         groups.append({"type": "count", "value": {"min": args.any_min}, "filters": wanted_any})
+    for said_group in getattr(args, "group", None) or []:
+        least, sep, specs_in = said_group.partition(" of ")
+        parts = [s.strip() for s in specs_in.split("|") if s.strip()]
+        if not sep or not least.strip().isdigit() or not 1 <= int(least) <= len(parts):
+            raise NotFound(f'bad group "{said_group}"; write "2 of <mod> | <mod> | <mod>"')
+        entries, texts = [], []
+        for spec in parts:
+            ids, value, text = find_stat(spec, stats, scope)
+            entries += [{"id": i, **({"value": value} if value else {})} for i in ids]
+            texts.append(f"{text} [{' '.join(f'{k} {v}' for k, v in value.items()) or 'any roll'}]")
+        groups.append({"type": "count", "value": {"min": int(least)}, "filters": entries})
+        said.append(f"at least {int(least)} of: " + " | ".join(texts))
     if banned:
         groups.append({"type": "not", "filters": banned})
     if groups:
@@ -347,6 +360,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--mod", action="append", default=[])
     p.add_argument("--any", action="append", default=[])
     p.add_argument("--any-min", type=int, default=1)
+    p.add_argument("--group", action="append", default=[], metavar='"N of MOD | MOD"')
     p.add_argument("--not", dest="no", action="append", default=[])
     p.add_argument("--category")
     p.add_argument("--rarity")
@@ -374,7 +388,7 @@ def main() -> int:
     except NotFound as e:
         print(f"NO LINK: {e}", file=sys.stderr)
         return 1
-    used = {shape(m) for m in args.mod + args.any}
+    used = {shape(m.strip()) for m in args.mod + args.any + [m for g in args.group for m in g.partition(' of ')[2].split('|')]}
     unfiltered = [r for r in unique_rolls(search["query"].get("name", "")) if shape(r[0]) not in used]
     if unfiltered:
         print("Rolls not filtered (range -> good roll):")
