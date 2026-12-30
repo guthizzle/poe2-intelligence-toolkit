@@ -3,9 +3,9 @@ id: D-skill-gems-1_0
 title: Skill gems, 1.0.1 (PoB data + 1.0 patch-note flags)
 summary: Every skill, spirit, meta and support gem (plus ascendancy/item skills) with stats at levels 1 and 20 and 1.0 change flags.
 game_version: 1.0.1
-rows: 1283
+rows: 1286
 source: tools/gem_catalogue.py on PoB 0.28.0 (vendor/pob-poe2.lock b949cfcb0de8), diffed vs PoB 0.25.0; 1.0 flags from R-0005
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 > **The tables are not in Git.** `python tools/setup_toolkit.py` builds them on your machine from Path of Building
@@ -19,8 +19,12 @@ updated: 2026-12-24
   1.0 notes, skills/plague-bearer). `data_status` says how far to trust a row.
 - **`pob_change`** compares with PoB 0.25.0 (the old pin, 0.5 numbers):
   891 gems changed and 280 were added, so most numbers moved in 1.0.
+- **What comes with a gem is on its page too:** a banner's aura, the bolt an ammunition gem fires, and each minion's own skills
+  (all of a djinn's commands), under a line with its name. A minion's damage isn't: PoB works it out for its level. A support's
+  triggered skill has its own section at its levels 1 and 20, because the gem's data doesn't say which level it gets.
 - **Names PoB lacks.** 33 are old names ("old name: read ..."): the page points to the gem's 1.0 name. Three were removed (Catharsis, Inexorable Critical II, Projectile Acceleration III). Break
-  Endurance and Break Posture are in the game but not in PoB, so their text is poe2db's (R-0649) and PoB can't score them.
+  Endurance (R-0649), Toxic Residue, Scattered Fragments and Queen's Procession are in the game but not in PoB, so their text is
+  read from poe2db (`tools/poe2db_gems.py`, list: `not-in-pob.tsv`) and PoB can't score them.
   Dreamer's Knell is marked unused in the client. No name is left unexplained.
 - **The notes misname one gem:** Elemental Armament III became Elemental Confluence, not Elemental Conflux (a Spirit gem).
 - **45 gems can no longer be obtained in 1.0** but PoB still lists them

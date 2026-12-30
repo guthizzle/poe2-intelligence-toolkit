@@ -180,7 +180,7 @@ Agents run these to look after the toolkit, not to answer you.
 - After a patch or Path of Building update: `patch_effects.py`, `official_notes.py`, `pob_sync.py`, `rerun_builds.py`, `recheck.py`,
   `weights_carry.py`, `modifier_diff.py`, `tree_diff.py`
 - Behind other commands: `ask.py`, `mcp_server.py`, `pob_headless.py`, `agent_brief.py`, `try_model.py`
-- Collecting data: `poe2db_uniques.py`, `poe2db_modpools.py`, `poe2db_modscan.py`, `repoe_items_capture.py`, `pob_items_capture.py`,
+- Collecting data: `poe2db_uniques.py`, `poe2db_gems.py` (gems Path of Building lacks), `poe2db_modpools.py`, `poe2db_modscan.py`, `repoe_items_capture.py`, `pob_items_capture.py`,
   `pob_uniques_capture.py`, `prices_capture.py`, `prices_backfill.py`
 - Building tables: `ascendancy_build.py`, `client_tables.py`, `creators_build.py`, `gem_catalogue.py`, `item_catalogue_build.py`,
   `keywords_build.py`, `ladder_build.py`, `ladder_tree_build.py`, `passives_build.py`, `pob_names_build.py`, `prices_build.py`,

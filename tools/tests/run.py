@@ -126,6 +126,7 @@ SUITES = [
     ("passive tree pages", "quick", "unittest", "tools/tests/test_tree_pages.py"),
     ("uniques", "quick", "unittest", "tools/tests/test_uniques.py"),
     ("monsters", "quick", "unittest", "tools/tests/test_monsters.py"),
+    ("gem parts", "quick", "unittest", "tools/tests/test_gem_parts.py"),
     ("gem names", "quick", "unittest", "tools/tests/test_gem_names.py"),
     ("ladder snapshots", "quick", "unittest", "tools/tests/test_ladder.py"),
     ("dataset sources", "quick", "unittest", "tools/tests/test_datasets.py"),

@@ -218,7 +218,7 @@ def state(name: str) -> str:
     for folder in kind.folders:
         path = datasets.DATA / folder
         was = datasets.read(path)
-        shipped = lambda s: s.endswith((".md", "lineage-levels.tsv"))  # a note this repository holds, not data someone added
+        shipped = lambda s: s.endswith((".md", "lineage-levels.tsv", "not-in-pob.tsv"))  # a note this repository holds, not data someone added
         built = [datasets.PIN.fullmatch(s) for s in was.get("built_from", []) if not shipped(s)]
         if not built or not all(m and m[1] in (*kind.sources, *kind.replaces) for m in built):
             return "fuller"
