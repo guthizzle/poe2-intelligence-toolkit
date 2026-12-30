@@ -135,6 +135,20 @@ def flask_only(nodes: dict[int, dict], gear: str) -> dict[int, str]:
     return out
 
 
+DEFENCE = re.compile(r"^[+-]?[\d.]+%? (?:increased |more |to |of |reduced |less |additional )?(?:Global |maximum |Maximum |all |All |Total )*"
+                     r"(?:Life\b|Armour|Evasion|Energy Shield|Defences|Deflection|Stun Threshold|Elemental Ailment Threshold|(?:\w+ |and )*Resistances?\b|(?:\w+ )*Damage taken\b)"
+                     r"|^Gain (?:Deflection Rating|Armour|Stun Threshold|Ailment Threshold) equal|^Regenerate .* maximum Life per second|^Defend with|faster start of Energy Shield Recharge"
+                     r"|to your (?:Stun|Ailment|Freeze) Threshold$|increased Freeze Threshold|as extra Armour$", re.I)
+NOT_YOURS = re.compile(r"\b(?:enem(?:y|ies)|minions?|allies|companions?|totems?|break|penetrate|leech|cost|on kill|flasks?|equipped (?:shield|focus)|shapeshifted|parrying|totem)\b", re.I)
+
+
+def defensive(n: dict) -> bool:
+    """A passive all of whose lines keep the character alive: life, armour, evasion, energy shield, resistances, thresholds, damage taken.
+    One that also helps damage, area or speed isn't, and neither is what belongs to one set's shield, focus or form."""
+    lines = [s for s in "\n".join(stats(n)).split("\n") if s.strip()]
+    return bool(lines) and all(DEFENCE.search(s.strip()) and not NOT_YOURS.search(s) for s in lines)
+
+
 def kind(n: dict) -> str:
     if n.get("isKeystone"):
         return "keystone"

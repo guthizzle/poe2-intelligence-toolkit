@@ -83,7 +83,7 @@ What each check looks at:
   liturgy                    Moderate Liturgy's +1 to Limit typed in with fewer than three worn curse items: a warning
   banners                    several banners counted as placed at once, where the game allows one: a warning
   spectre-attack             a Spectre with no published attack time, so PoB's damage for it means nothing: a warning (tools/monsters.py)
-  empty-slot, no-recovery, rests-on, owner-bar   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
+  empty-slot, no-recovery, rests-on, owner-bar, idle-support, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
@@ -1247,6 +1247,9 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         review_checks.rests_on(pob, name, base, out)
     if late:
         review_checks.under_bar(name, base, out)
+        file = pob.describe()
+        review_checks.idle_supports(pob, name, file["groups"], base, out)
+        review_checks.anoint(pob, name, view, (file["items"] or {}).get("Amulet", ""), base, out)
     reward_checks(name, view, receipt.reasons(path), base, out)
     assumption_checks(name, base, view, out)
     return {**row, "_view": view}
@@ -1466,6 +1469,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
             view = row.pop("_view")
             tree_checks(pob, title, info, view, found, tree, claimed, after(info["context"]["level"]))
             review_checks.weapon_sets(title, view, found)
+            review_checks.set_defence(pob, title, view, found)
             review_checks.owned(pob, title, info, view, found)
             aura_checks(pob, title, view, found)
             done.append((row, found))

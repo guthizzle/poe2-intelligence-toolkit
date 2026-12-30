@@ -301,10 +301,11 @@ class Search:
                  ban: list[str] | None = None, free_sockets: bool = False, must: set[int] = frozenset(),
                  also: dict[str, float] | None = None, free_res: bool = False,
                  skills: dict[str, float] | None = None, allow: list[str] | None = None, aims: wishes.Aims | None = None,
-                 beside: tuple[set[int], int] | None = None, given: dict[int, str] | None = None, strict_skills: bool = True, refund: float = 0.0, bought: set[int] | None = None):
+                 beside: tuple[set[int], int] | None = None, given: dict[int, str] | None = None, strict_skills: bool = True, refund: float = 0.0, bought: set[int] | None = None, same_defence: bool = False):
         """aims: what stays, what is never taken, the goal and the lines to hold (tools/aims.py).
         strict_skills: refuse a name in `skills` that deals no damage outside Full DPS here.
         beside: (the tree of the other weapon set, how many passives may differ from it): see `apart`.
+        same_defence: defensive passives stay as in that other tree, so that both sets have them. One that --keep names is free.
         refund: points of score each passive of the build costs that is given back, so that a character in play only changes what pays.
         bought: the passives that cost a refund, when the character has others than the build this search starts from.
         given: the attribute some attribute passives have to give, as they do in the other weapon set.
@@ -397,6 +398,7 @@ class Search:
         lacking |= must - self.first
         if self.other:
             whole = {i for i in self.graph if tp.kind(self.nodes[i]) in ("keystone", "jewel socket")}   # only the shared tree can have these
+            whole |= {i for i in self.graph if same_defence and tp.defensive(self.nodes[i]) and not self.aims.names_passive(i, says[i])} - must
             banned |= whole - self.other[0]
             self.keep = self.keep - whole | whole & self.other[0]
             self.sockets &= self.keep

@@ -8,18 +8,25 @@
   no-recovery     no life comes back but by a pressed flask
   rests-on        damage that holds only at one distance, or while stacks are full that a hit takes away
   owner-bar       what the owner asked of a finished build and it misses, by the build's own numbers (tools/builds.py bar)
+  set-defence     defensive passives in one weapon set only: the other set's skills are used without them (the owner, 2026-12-30). Effective life with each set in hand
+  idle-support    supports of a skill that counts for damage which change no number but what it costs or needs
+  anoint          an amulet without one, or another notable that clearly gives more
   detour          its price in points, which a reason for keeping it has to state
 
 Each function adds to the findings it is given, and works from PoB's view of a loadout or from the tools above.
 """
 from __future__ import annotations
 
+import math
+import re
 from pathlib import Path
 
 import builds
 import owned_better
 import respec_order
 import small_passives
+import tree_path
+import upgrades
 from pob_headless import Pob, PobError
 
 
@@ -30,6 +37,23 @@ def weapon_sets(name: str, view: dict, out) -> None:
         few, n = (1, two - one) if one < two else (2, one - two)
         out.add("weapon-sets", "fail", name, f"weapon set {few} has {n} passive{'s' * (n > 1)} fewer of its own than the other set. What one set takes of its own, the other may take too at no cost, "
                 f"so {n} point{'s are' if n > 1 else ' is'} unspent there", "PoB result")
+
+
+def set_defence(pob: Pob, name: str, view: dict, out) -> None:
+    """Defence that is gone while the other weapon set is out."""
+    own = {n: [x for x in view["nodes"] if x.get("weapon_set") == n and not x.get("granted")] for n in (1, 2)}
+    if not (own[1] or own[2]):
+        return
+    life = {n: pob.eval(weapon_set=n)["ehp"] for n in own}
+    each = f"effective life {life[1]:,.0f} with set 1 in hand, {life[2]:,.0f} with set 2"
+    found = {n: sorted(x["name"] for x in rows if tree_path.defensive(x)) for n, rows in own.items()}
+    for n, names in found.items():
+        if names:
+            count = ", ".join(f"{k} x{names.count(k)}" if names.count(k) > 1 else k for k in dict.fromkeys(names))
+            out.add("set-defence", "fail", name, f"{len(names)} defensive passive{'s' * (len(names) > 1)} only in weapon set {n}: {count}. {each}. Skills of set {3 - n} are used without them: take them in the shared tree, "
+                    "spend the set's points on what its skill does, or say in a reason why this set alone needs them", "PoB result and tree data", f"set-{n}")
+    if not any(found.values()) and abs(life[1] - life[2]) > 0.02 * max(life.values()):
+        out.add("set-defence", "info", name, each, "PoB result", "life")
 
 
 def full_dps(name: str, view: dict, use: dict, lasting, out) -> None:
@@ -122,3 +146,50 @@ def under_bar(name: str, base: dict, out) -> None:
     miss = [f"{what} {has[what, gear]:,.0f} of {bar:,.0f}" + (f" (asked for on {gear})" if gear else "") for what, gear in has if (bar := builds.least(what, gear)) and has[what, gear] < bar]
     if miss:
         out.add("owner-bar", "warn", name, "under what the owner asked of a finished build: " + "; ".join(miss) + ". Say so with the result", "tools/builds.py bar")
+
+
+UPKEEP = re.compile(r"^(req_|mana_cost|life_cost)")      # what a support costs: a change here alone is no gain
+BETTER_ANOINT = math.log(1.10)                            # as much as 10% more damage: our choice, so that a near tie is no finding
+
+
+def idle_supports(pob: Pob, name: str, groups: list[dict], base: dict, out) -> None:
+    """groups: pob.describe()'s. Takes each support out of the skills that count for damage. One that works in any copy of its skill isn't idle."""
+    idle: dict[tuple[str, str], bool] = {}
+    for g in groups:
+        if not g["enabled"] or not (g.get("main") or g.get("full_dps")):
+            continue
+        head = next((x["name"] for x in g["gems"] if x["enabled"] and not x["support"]), "?")
+        for n, x in enumerate(g["gems"], 1):
+            if x["enabled"] and x["support"] and idle.get((head, x["name"]), True):
+                m = pob.swap(gems=[{"group": g["index"], "index": n, "remove": True}])
+                idle[head, x["name"]] = not any(isinstance(v, (int, float)) and not UPKEEP.match(k) and abs(v - (m.get(k) or 0)) > 1e-6 * max(1.0, abs(v)) for k, v in base.items())
+    for (head, support), dead in sorted(idle.items()):
+        if dead:
+            out.add("idle-support", "warn", name, f"{support} in {head} changes no number PoB counts, only what the skill costs. If its worth is one PoB can't see, say which; else its place is free", "PoB result without it", support)
+
+
+def anoint(pob: Pob, name: str, view: dict, amulet: str, base: dict, out) -> None:
+    """The amulet's notable against every other that has a recipe. amulet: the item's text."""
+    if not amulet or base["dps"] <= 0:
+        return
+    import gear_search   # it loads much that only this needs
+    has = re.search(r"^.*Allocates (.+)$", amulet, re.M)
+    if not has:
+        if not re.search(r"^Rarity: UNIQUE", amulet, re.M):
+            out.add("anoint", "warn", name, "the amulet has no anointment: any notable with a recipe can go on it", "the file")
+        return
+    nodes, taken = tree_path.load_tree(), {n["id"] for n in view["nodes"]}
+    may, cut = gear_search.anointable(), tree_path.flask_only(nodes, "")
+    bare = re.sub(r"^(Implicits: )(\d+)", lambda m: f"{m[1]}{int(m[2]) - 1}", amulet.replace(has[0] + "\n", ""), count=1, flags=re.M)
+    own = upgrades.worth(base, pob.swap(items=[{"slot": "Amulet", "raw": bare}]))
+    need = {"chaos": base["chaos_res"], "rarity": min(base["rarity"], 100), "recovery": 0.0}
+    tried = []
+    for i in tree_path.main_graph(nodes):
+        if nodes[i].get("isNotable") and nodes[i]["name"] in may and i not in taken and i not in cut:
+            m = pob.eval(add=[i])
+            tried.append((upgrades.worth(m, base) - own, i, m))
+    best = sorted((x for x in tried if x[0] >= BETTER_ANOINT and not upgrades.broken(x[2], base, need)), key=lambda x: -x[0])[:3]
+    if best:
+        out.add("anoint", "warn", name, f"{re.sub(r'{.*?}', '', has[1])} on the amulet is worth {math.expm1(own):.0%} here, and others give more: "
+                + ", ".join(f"{tree_path.view(nodes[i])['name']} ({math.expm1(gain + own):.0%})" for gain, i, _ in best) + ". If its worth is one PoB can't see, say which",
+                "PoB result; damage, effective life and speed weighed as gear_search.py does", "amulet")

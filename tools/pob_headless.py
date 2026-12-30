@@ -382,10 +382,11 @@ class Pob:
         fighters: (group, nth) of skills that `parts` listed; every answer then has "parts" with their rows, for tools/fights.py."""
         self._ask({"cmd": "watch", "names": sorted({*skills, *(self.rule.skills if self.rule else ())}), "fighters": [list(f) for f in fighters or (self.rule.fighters if self.rule else ())]})
 
-    def eval(self, add=(), remove=(), picks=()) -> dict:
-        """picks: new attribute passives with what they give, [{"id": N, "to": "Strength"}]; one in `add` gives nothing yet."""
+    def eval(self, add=(), remove=(), picks=(), weapon_set: int | None = None) -> dict:
+        """picks: new attribute passives with what they give, [{"id": N, "to": "Strength"}]; one in `add` gives nothing yet.
+        weapon_set: with this set (1 or 2) in hand, its passives and weapons, instead of the one the main skill is used with."""
         self.evals += 1
-        return self._ask({"cmd": "eval", "add": list(add), "remove": list(remove), **({"picks": list(picks)} if picks else {})})["m"]
+        return self._ask({"cmd": "eval", "add": list(add), "remove": list(remove), **({"picks": list(picks)} if picks else {}), **({"weapon_set": weapon_set} if weapon_set else {})})["m"]
 
     def loadout(self, name: str, level: int | None = None) -> dict:
         """Switch the loaded file to one of its loadouts, without a reload.

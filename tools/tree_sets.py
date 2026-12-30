@@ -6,7 +6,7 @@
 Every shared passive counts in both sets. Up to 24 points (what the campaign gives by the loadout's level; --own <n> says otherwise)
 may be spent differently in each, and cost nothing extra. The search takes turns: set 1's tree for its goal, set 2's no further from it than the
 points allow, then set 1's once more. Resistances, Spirit, attributes, mana and effective life are kept in both. Keystones and jewel
-sockets stay shared, as the game allows no others.
+sockets stay shared, as the game allows no others. So do defensive passives, because what one set has of them is gone while the other is in hand: --own-defence lifts that.
 
 With --from (or --character) the search starts at the tree somebody already has, fills the level's points and gives back only what pays for its refund:
 --refund 1 asks 1% more damage for each, and --refund 100 gives nothing back and only adds. `respec_order.py` then says the order.
@@ -167,7 +167,7 @@ def split(path: Path, a: argparse.Namespace, say=print) -> dict:
                     points = max(points, build_stages.points(level) + int(w.view["points"]["extra"] or 0))
                 theirs = on_tree(w, tree[3 - n])
                 mine = had and had[0] | had[1][n]
-                s = ts.Search(w, tw.Estimator(w.info["context"]), points=points, aims=want[n], must=must | mine if had and a.refund >= ONLY_ADD else must, beside=(theirs, own), bought=mine, given={i: p for i, p in picks.items() if i in theirs}, **tw.knobs(a))
+                s = ts.Search(w, tw.Estimator(w.info["context"]), points=points, aims=want[n], must=must | mine if had and a.refund >= ONLY_ADD else must, beside=(theirs, own), same_defence=bool(seen) and not a.own_defence, bought=mine, given={i: p for i, p in picks.items() if i in theirs}, **tw.knobs(a))
                 if len(seen) == 0 and (said := tw.spent(level, points, w.view["points"]["extra"])):
                     say(said)
                 found = s.run(max(1.0, share * (60 * a.minutes - 5)))
@@ -244,6 +244,7 @@ def main() -> int:
     ap.add_argument("--level", type=int, help="character level, when the loadout's name gives none")
     ap.add_argument("--set1", required=True, metavar="GOAL", help="what weapon set 1 is for")
     ap.add_argument("--set2", required=True, metavar="GOAL", help="what weapon set 2 is for")
+    ap.add_argument("--own-defence", action="store_true", help="let one set take defensive passives the other doesn't have")
     for n in (1, 2):
         ap.add_argument(f"--keep{n}", action="append", default=[], metavar="WHAT", help=f"what stays in weapon set {n}, in the words of --keep; may repeat")
         ap.add_argument(f"--ban{n}", action="append", default=[], metavar="WHAT", help=f"what weapon set {n} never takes, in the words of --ban; may repeat")
