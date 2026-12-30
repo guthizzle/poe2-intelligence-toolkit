@@ -54,7 +54,7 @@ Eviscerate, Spiral Volley; V-0026). Examples and loops: meta/archetypes-1-0
 - Known misses: Ghost Dance with no spear (PV-0013); conditional notables
   (PV-0012).
 
-- Build feel: the Frenzy Spiral ladder base presses 4 (Spiral Volley, Engage, Sniper's Mark, Elemental Weakness; `tools/build_feel.py`). Cut with investment: marks and curses onto triggers, then fold the generator in (build-craft/build-feel).
+- Build feel: the Frenzy Spiral ladder base presses 4 (Spiral Volley, Engage, Sniper's Mark, Elemental Weakness; `tools/build_feel.py`). Cut with investment: marks and curses onto triggers, then fold the generator in (tools/build_feel.py).
 
 ## Traps
 
@@ -64,5 +64,5 @@ V-0001 (safe meta pitched as new), V-0005 (rehash), V-0025 (uncapped res).
 
 | Date | Change | From |
 |---|---|---|
-| 2026-12-21 | Build feel line added (R-0322) | build-craft/build-feel |
+| 2026-12-21 | Build feel line added (R-0322) | tools/build_feel.py |
 | 2026-12-21 | Seeded from the power-build round and meta/archetypes-1-0 | V-0026 |

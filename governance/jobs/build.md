@@ -48,9 +48,9 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 ## Rules
 
 - **Before pitching:** run `event_pairs.py`, answer every past verdict `start` printed. Start from its template in
-  `ledgers/archetypes/` and that type's post-mortems. For a review or change, follow
-  `research/curated/build-craft/review-checklist.md`: every gem has a job, judge supports by that job and not by
-  single-target DPS, add before replacing, and never drop a gem without saying what now does its work.
+  `ledgers/archetypes/` and that type's post-mortems. How to think about
+  an idea, a build, a change or a review: `governance/how-to-build.md`; `start` prints it. Stuck on one concept: `deep_dive.py`,
+  a last resort you must announce.
 - **PoB is a calculator, not proof** that something exists.
   Searches pick from `obtainable.py --allowed` and, for modifiers, the base's own pool (`tools/mods.py "<base>"`).
   Before quoting a number, apply `python tools/ledger.py corrections`.

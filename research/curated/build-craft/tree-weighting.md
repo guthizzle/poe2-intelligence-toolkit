@@ -157,7 +157,7 @@ that wrote it, no raw note: unverified):
 
 ## Interactions
 
-- Use it inside `review-checklist`, step C. `rank` and `optimise` suggest
+- Use it for any tree change (`governance/how-to-build.md`). `rank` and `optimise` suggest
   tree changes. Each one still needs the four-part tree format, with points
   from `tools/tree_path.py swap`.
 - Bossing: the optimiser's objective is PoB's. Score the finished tree with

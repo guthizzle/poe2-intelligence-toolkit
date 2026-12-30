@@ -43,7 +43,7 @@ the Dark (V-0004): pitch the cross-system version, not the ladder one.
 - `juice_boss.py ttk` on the minions' DPS; minion survival in juice is not
   modelled (unknown).
 
-- Build feel: minion builds can map on 1-2 buttons once minions and offerings are set once; count command skills (build-craft/build-feel).
+- Build feel: minion builds can map on 1-2 buttons once minions and offerings are set once; count command skills (tools/build_feel.py).
 
 ## Traps
 
@@ -54,5 +54,5 @@ judged by its damage).
 
 | Date | Change | From |
 |---|---|---|
-| 2026-12-21 | Build feel line added (R-0322) | build-craft/build-feel |
+| 2026-12-21 | Build feel line added (R-0322) | tools/build_feel.py |
 | 2026-12-21 | Seeded from meta/archetypes-1-0 | - |

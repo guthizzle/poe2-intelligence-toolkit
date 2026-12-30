@@ -86,6 +86,7 @@ WRITES = ("--out", "-o", "--keep")      # options with which a command that othe
 UNVALUED = ("listings.py", "trade_link.py", "trade_service.py")   # they show listings or a link, not what an item is worth
 TOOK = re.compile(r"\b\d+(?:\.\d+)? s\b")   # how long a test run took differs every time
 JOBS = ROOT / "governance" / "jobs"      # one page of tools and rules for each kind
+HOW_TO_BUILD = ROOT / "governance" / "how-to-build.md"   # how to think about a build, before the tools (decision 0061)
 CURRENT = ROOT / "local" / "job.json"   # the job this copy is on
 STEPS = {"started": "start the job, to see what is already known: python tools/task.py start {kind} \"<the job>\"",
          "saved": "say what would change a later build, craft, price or play: --saved <ids>, or --skip saved=\"<why nothing>\"",
@@ -321,6 +322,7 @@ def start(a) -> int:
 
         for name in skill_brief.skills_in(job)[:2]:
             print("\n" + skill_brief.brief(name))
+        print("\n" + HOW_TO_BUILD.read_text(encoding="utf-8").strip())
     print("\n" + (JOBS / f"{a.kind}.md").read_text(encoding="utf-8").strip())
     if pob:
         said = pob.communicate()[0].strip()
@@ -564,7 +566,7 @@ def finish(a, argv: list[str]) -> int:
     body = {"format": receipt.FORMAT, "id": "", "kind": a.kind, "subject": "", "made": now(), "toolkit": version(),
             "pob": receipt.pob_pin(), "loadouts": [], "findings": [], "runs": [], "saved": saved, "skipped": skipped, "ok": False,
             "gaps": [g["id"] for g in filed], "no_gap": fine, "web": web,
-            "job": {k: job[k] for k in ("id", "job", "started", "own_methods")} | {"time": spent} if job else None}
+            "job": {k: job[k] for k in ("id", "job", "started", "own_methods")} | {"deep_dives": job.get("deep_dives", []), "time": spent} if job else None}
     if a.kind == "build":
         file = Path(" ".join(a.subject)).expanduser()
         accepted = pairs(a.accept, "--accept")

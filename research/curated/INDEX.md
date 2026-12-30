@@ -13,5 +13,5 @@ No page has been reviewed yet unless its front matter says so: give its `confide
 | endgame | [endgame/INDEX.md](endgame/INDEX.md) | 17 | Atlas, atlas tree, maps, tablets and juice, map/citadel/pinnacle bosses, league mechanics (Delirium, Breach, Ritual, Abyss, Expedition, Temple). |
 | secrets | [secrets/INDEX.md](secrets/INDEX.md) | 1 | Hidden content and how to reach it, one page per major patch. |
 | meta | [meta/INDEX.md](meta/INDEX.md) | 3 | What the ladder plays and how each archetype works, per dated poe.ninja snapshot; notable creators' builds and how to weigh them. |
-| build-craft | [build-craft/INDEX.md](build-craft/INDEX.md) | 6 | How to read, judge and improve a build: gem jobs, loops, mapping vs bossing, supports, build feel (buttons), learned tree weights, review checklist. Read before any build advice. |
+| build-craft | [build-craft/INDEX.md](build-craft/INDEX.md) | 2 | Lookups for work on a build: support socket rules, where PoB miscounts, learned tree weights. How to think about one: `governance/how-to-build.md`. |
 | patches | [patches/INDEX.md](patches/INDEX.md) | 4 | One page per patch: what changed and where to read it. |

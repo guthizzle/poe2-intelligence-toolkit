@@ -41,7 +41,7 @@ usually doesn't. `data/uniques` has the text of all 517, bar five whose modifier
 1. Name the line you are buying it for, and check that the build meets its condition as often as you count it.
 2. Price the slot: what would the best rare give in damage, life, resistance and rarity?
 3. Check that PoB reads the line (`python tools/ledger.py corrections "<name>"`). A line PoB can't read counts as nothing,
-   and one it reads as always on can count for too much: [worked-examples](../build-craft/worked-examples.md).
+   and one it reads as always on can count for too much: `python tools/ledger.py corrections`.
 4. Check the downside line against every other item: resistances, charms, Spirit.
 
 ## What 1.0 changed

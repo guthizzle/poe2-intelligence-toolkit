@@ -24,7 +24,7 @@ crafts and no note is a source (decision 0047).
 3. `python tools/craft.py show <craft id>`: what to buy, each step, and what every number rests on.
    **Corrupt it or not?** `python tools/craft.py vaal <copied item> [--sacrifice]`: each result, its chance and price.
    **Price it by hand:** `python tools/craft.py links <craft id>` gives the owner trade links that cover every way the tiers can fall, and one link less each line. They go in the reply.
-4. **Have it read before anyone is offered it** (decision 0061). `find` prints NOT OFFERED with the faults it sees itself: fix the aim, or drop the craft. For one without faults start at
+4. **Have it read before anyone is offered it** (decision 0062). `find` prints NOT OFFERED with the faults it sees itself: fix the aim, or drop the craft. For one without faults start at
    least two agents on the craft (`craft.py review <id>` prints what they get) and two on its page (`python tools/craft_page.py --preview <id> --out <file>`), none of whom sees your reasons or
    each other's findings. Ask them to break it: who buys this, can each step be done with what is surely on the item, are the odds and price real, is the page clear. Only when all have
    answered, put their findings together. Save each: `craft.py review <id> --part craft|page --reviewer <name> --verdict pass|fail --why "..."`. A fixed craft is a new run and is read again.
