@@ -289,6 +289,21 @@ def keep_in(folder: str) -> None:
         setting.write_text(json.dumps({**told, "data_dir": str(path)}, indent=2) + "\n", encoding="utf-8")
 
 
+def fresh_prices(oldest: float = 12) -> str:
+    """Reads the public price pages again when the mirror's saved price is this many hours old: every price in mirrors, and so the top items, hangs on it."""
+    import prices
+    row = prices.Book().rows.get("currency/mirror of kalandra")
+    hours = row and (dt.datetime.now(dt.timezone.utc) - row["time"]).total_seconds() / 3600
+    if hours is None or hours < oldest:   # none saved at all: a fresh copy, which reads prices when it is set up
+        return ""
+    try:
+        done = subprocess.run([sys.executable, str(ROOT / "tools" / "prices_refresh.py")], capture_output=True, text=True, timeout=150).returncode == 0
+    except subprocess.TimeoutExpired:
+        done = False
+    return (f"Read the currency and material prices again: they were {hours:.0f} hours old." if done else
+            f"WARNING: the currency and material prices are {hours:.0f} hours old and could not be read again. Run python tools/prices_refresh.py before giving a price.")
+
+
 def start(a) -> int:
     job = " ".join(a.job)
     if a.data:
@@ -306,6 +321,8 @@ def start(a) -> int:
     if a.kind in ("price", "craft"):
         import browsed
         if said := browsed.collect():
+            print(said)
+        if said := fresh_prices():
             print(said)
     open_job = current()
     if open_job:

@@ -486,5 +486,19 @@ class Delivery(Case):
             self.passed()
 
 
+class Prices(unittest.TestCase):
+    def test_old_currency_prices_are_read_again_when_a_price_job_starts(self):
+        """The mirror stood at a price of 39 hours before, a fifth too low, and every price in mirrors with it."""
+        import datetime
+        import subprocess
+        from types import SimpleNamespace
+        import prices
+        now = datetime.datetime.now(datetime.timezone.utc)
+        for hours, ends, says in ((3, 0, ""), (39, 0, "Read the currency"), (39, 1, "WARNING")):
+            book = SimpleNamespace(rows={"currency/mirror of kalandra": {"time": now - datetime.timedelta(hours=hours)}})
+            with mock.patch.object(prices, "Book", lambda: book), mock.patch.object(task.subprocess, "run", return_value=subprocess.CompletedProcess([], ends)):  # noqa: B023
+                self.assertTrue((said := task.fresh_prices()).startswith(says) and bool(said) == bool(says), said)
+
+
 if __name__ == "__main__":
     unittest.main()
