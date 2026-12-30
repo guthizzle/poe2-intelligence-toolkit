@@ -262,6 +262,14 @@ class Background(Case):
         self.assertEqual(len(rounds), 5)
         self.assertIn(str(Path(browsed.__file__).resolve()), browsed.tools_now())
 
+    def test_firefox_leaves_the_screen_to_the_one_from_sign_in_only_when_that_runs(self) -> None:
+        free, reading = iter([True, False]), mock.Mock()
+        with mock.patch.object(browsed, "stop_when_changed"), mock.patch.object(browsed.sys, "platform", "win32"), mock.patch.object(browsed.time, "sleep") as waited, \
+             mock.patch.object(browsed.screen_reader, "only_one", lambda what: browsed.contextlib.nullcontext(next(free))):
+            browsed.make_way(reading)
+        waited.assert_called_once()
+        reading.set.assert_called_once()
+
     def test_starts_itself_again_without_a_window(self) -> None:
         with mock.patch.object(browsed.subprocess, "Popen") as start:
             browsed.cmd_background(mock.Mock(here=False))
