@@ -680,6 +680,21 @@ class NewWarnings(unittest.TestCase):
         self.assertEqual(got("Cyclone")["multiplierChannelling"][0], 2)
         self.assertEqual(got("Sunder"), {})
 
+    def test_what_the_build_always_meets_is_supplied(self):
+        ailing = {"enemy": {"bleed": {"by": ["Rake"], "share": 0.9}, "shock": {"by": ["Arc"], "share": 0.2}, "chill": {"by": [], "share": 0.0}}}
+        got = bc.supplied_settings({"groups": [row("Rake", full_dps=True), row("Trinity", full_dps=False)]}, [], ailing)
+        self.assertEqual(set(got), {"conditionEnemyBleeding", "configResonanceCount"})
+        self.assertIn("conditionReloadedRecently", bc.supplied_settings({"groups": [row("Explosive Shot", full_dps=True)]}, []))
+        self.assertEqual(bc.supplied_settings({"groups": [row("Trinity", enabled=False, full_dps=False)]}, []), {})
+
+    def test_an_infusion_is_consumed_only_where_one_is_made(self):
+        rule = next(r for r in bc.SUPPLY if r[0].search("conditionInfusionConsumedRecently"))
+        for text in ("Consumes a Fire Infusion if possible to deal more damage", "to gain an. additional Elemental Infusion of the same type"):
+            self.assertIsNone(rule[1].search(text), text)
+        for text in ("The Orb leaves behind a Lightning Infusion Remnant when it expires", "has a chance to create an Infusion Remnant when you Freeze",
+                     "Spends Ward to generate Verisium Infusions", "30% chance to gain a random Elemental Infusion when you use a Mana Flask"):
+            self.assertIsNotNone(rule[1].search(text), text)
+
     def test_elemental_focus_on_all_that_hits(self):
         stop = {"name": "Elemental Focus", "lines": ["Supported Skills cannot inflict Elemental Ailments"]}
         view = {"groups": [row("Comet", "+Elemental Focus", full_dps=True), row("Spark", full_dps=True)]}

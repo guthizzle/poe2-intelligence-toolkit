@@ -129,6 +129,8 @@ def left_empty(name: str, view: dict, base: dict, out) -> None:
     worn = {i["slot"] for i in view["items"]}
     if (free := int(base.get("charm_slots") or 0) - sum(s.startswith("Charm") for s in worn)) > 0:
         out.add("empty-slot", "warn", name, f"{free} charm slot{'s' * (free > 1)} of the belt empty: a charm answers a Freeze, Bleeding or another ailment without a button", "PoB result", "charms")
+    if base.get("third_ring") and "Ring 3" not in worn:
+        out.add("empty-slot", "warn", name, "the passives give a third ring slot and nothing is worn in it (Ring 3)", "PoB result", "Ring 3")
     bare = {i["slot"]: i.get("sockets") for i in view["items"] if not i["slot"].startswith("Jewel") and i.get("can_socket")
             and (not i.get("sockets") or sum(r not in (None, "", "None") for r in i.get("runes") or []) < i["sockets"])}
     if bare:

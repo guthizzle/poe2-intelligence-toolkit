@@ -472,7 +472,7 @@ local function metrics(o, override)
 	if dps <= 0 then dps = num(o.CombinedDPS) end
 	return {
 		dps = dps, hit_dps = num(o.TotalDPS), dot_dps = num(o.TotalDotDPS),
-		ehp = num(o.TotalEHP), charm_slots = num(o.CharmLimit), life = num(o.Life), es = num(o.EnergyShield),
+		ehp = num(o.TotalEHP), charm_slots = num(o.CharmLimit), third_ring = build.calcsTab.mainEnv and build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot") and 1 or 0, life = num(o.Life), es = num(o.EnergyShield),
 		phys_max_hit = num(o.PhysicalMaximumHitTaken), fire_max_hit = num(o.FireMaximumHitTaken),
 		cold_max_hit = num(o.ColdMaximumHitTaken), lightning_max_hit = num(o.LightningMaximumHitTaken), chaos_max_hit = num(o.ChaosMaximumHitTaken),
 		armour = num(o.Armour), evasion = num(o.Evasion),
