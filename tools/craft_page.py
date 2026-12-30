@@ -90,34 +90,35 @@ def other(r: dict) -> str:
     return "With another first step, the profit per craft in div would be: " + says.partition(": ")[2] if says else ""
 
 
-def buy(r: dict, chaos: float) -> dict:
-    """What to look for, the most to pay, and the search with both filled in. link is None where the trade site has no such line."""
-    first, most = r["places"][0], asked(r["start_cost"] + SAFE * max(min(r["sure"], r["typical"]), 0), chaos)
+def asks(r: dict) -> dict:
+    """The start as a search asks for it: {"base" (empty: any of its slot), "mods", "not", "filters", "want": its lines, "strong"}."""
+    first = r["places"][0]
     want = [x for x in first["lines"] if x["good"]]
-    args = [*(["--category", craft_links.category(r["base"])] if anywhere(r) else [r["base"]]), "--rarity", r["start_rarity"], "--filter", f"ilvl={r['item_level']}", "--max-price", f"{most['amount']} {most['unit']}"]
-    for x in want:
-        for text in re.split(r" / |\n", least(x)):
-            args += ["--mod", ("fractured: " if x["locked"] else "") + text]
+    mods = [("fractured: " if x["locked"] else "") + text for x in want for text in re.split(r" / |\n", least(x))]
     least_ = strong(first) if r["start_rarity"] == "rare" else {}
-    for k, v in least_.items():
-        args += ["--filter", f"{k}={v}:"]
     if r["start_rarity"] == "rare":   # how many lines of each side it holds decides what every step can hit
         for side in ("prefix", "suffix"):
             n = sum(x["side"] == side for x in first["lines"])
-            args += ["--mod", f"# {side.title()} Modifiers :: {n}:{n}"]
-    for x in craft.free_of(r):
-        if x[0] == "“":
-            args += ["--not", x[1:-1]]
-    for word, name in (("fractured", "fractured_item"), ("desecrated", "desecrated"), ("crafted", "crafted")):
-        if word in craft.free_of(r):
-            args += ["--filter", f"{name}=no"]
+            mods.append(f"# {side.title()} Modifiers :: {n}:{n}")
+    free = craft.free_of(r)
+    return {"base": "" if anywhere(r) else r["base"], "mods": mods, "not": [x[1:-1] for x in free if x[0] == "“"], "want": want, "strong": least_, "filters": [f"ilvl={r['item_level']}", *(f"{k}={v}:" for k, v in least_.items()),
+            *(f"{name}=no" for word, name in (("fractured", "fractured_item"), ("desecrated", "desecrated"), ("crafted", "crafted")) if word in free)]}
+
+
+def buy(r: dict, chaos: float) -> dict:
+    """What to look for, the most to pay, and the search with both filled in. link is None where the trade site has no such line."""
+    most, ask = asked(r["start_cost"] + SAFE * max(min(r["sure"], r["typical"]), 0), chaos), asks(r)
+    args = [*([ask["base"]] if ask["base"] else ["--category", craft_links.category(r["base"])]), "--rarity", r["start_rarity"], "--max-price", f"{most['amount']} {most['unit']}"]
+    for word, values in (("--filter", ask["filters"]), ("--mod", ask["mods"]), ("--not", ask["not"])):
+        for v in values:
+            args += [word, v]
     try:
         a = trade_link.parser().parse_args(args)
         a.league = trade_link.default_league()
         link = trade_link.link(trade_link.build(a)[0], a.league)
     except (trade_link.NotFound, OSError):
         link = None
-    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in want], "rest": craft.rest_of(r), "none": craft.free_of(r), "any": anywhere(r), "link": link, "strong": [[v, STRONG[k]] for k, v in least_.items()]}
+    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in ask["want"]], "rest": craft.rest_of(r), "none": craft.free_of(r), "any": anywhere(r), "link": link, "strong": [[v, STRONG[k]] for k, v in ask["strong"].items()]}
 
 
 def one_floor(r: dict) -> None:
