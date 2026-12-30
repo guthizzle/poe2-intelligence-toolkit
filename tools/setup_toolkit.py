@@ -45,6 +45,7 @@ TABLES = {
     "item bases": ("data/item-bases/bases.jsonl", 2200),
     "modifiers": ("data/item-mods/mods.jsonl", 2900),
     "uniques": ("data/uniques/uniques.jsonl", 450),
+    "affinities": ("data/affinities/affinities.jsonl", 90),
     "ascendancies": ("data/ascendancies/README.md", 25),
     "passives": ("data/passives-1_0/passives.jsonl", 1800),
     "passive tree nodes": ("data/passives-1_0/nodes.tsv", 5000),

@@ -10,7 +10,7 @@
 | `python tools/get.py prices` (or `fetch_data`) | Fresh prices for currency, gems and uniques, saved | No rares or exact rolls |
 | `python tools/item_value.py <item.txt>` | What a rare is worth, from every factor, also without a true match | Learns from asks: about 1.3 times off with close listings saved, 1.6 with some, over 2 with none, and it says which. Without saved listings it guesses |
 | `python tools/listings.py find "<base>" --stat dps:600`, `value`, `trends`, `turnover` | Saved listings, and an estimate from them, also browsed ones (`browsed.py show`); how many were gone at the next look | True matches only. Gone isn't sold |
-| `python tools/asking_prices.py "<base>" --mod "<words>:<least>"`, `--craft <id>` | What listings of a base with these modifiers ask | Asks. Go by the second cheapest: the middle is too low |
+| `python tools/asking_prices.py "<base>" --mod "<words>:<least>"`, `--slot Gloves`, `--craft <id>` | What listings of a base with these modifiers ask | Asks. Go by the second cheapest: the middle is too low |
 | `python tools/market_report.py mods\|tiers\|combos\|bases\|source` | Worth of modifiers, tiers, sets, bases; affix names by source | `times` needs 3 listings with and 3 without |
 | `python tools/listings.py plan` | The fewest searches that would answer it | Sends nothing |
 | `python tools/trade_service.py` | Books and counts every trade search | Off unless its owner turned visits on (`governance/trade-access.md`) |

@@ -137,6 +137,11 @@ def build_uniques(tmp: Path) -> None:
     tool("uniques_build.py", str(tmp / "uniques.jsonl"))
 
 
+def build_affinities(tmp: Path) -> None:
+    import affinities_build
+    affinities_build.build()
+
+
 def build_monsters(tmp: Path) -> None:
     import monsters
     monsters.build(monsters.from_export(export(), tmp), (datasets.pin("dat-export"),))
@@ -178,6 +183,7 @@ KINDS: dict[str, Kind] = {   # in the order setup runs them
     "items": Kind("item bases, every modifier they can roll, essences, runes and other socketables", build_items,
                   ("item-bases", "item-mods"), "item-mods/mods.jsonl", (REPOE, DAT, POB)),
     "uniques": Kind("unique items", build_uniques, ("uniques",), "uniques/uniques.jsonl", (POB, OLD)),
+    "affinities": Kind("what each Affinity grants per equipped item with a modifier of its tag", build_affinities, ("affinities",), "affinities/affinities.jsonl", (POB,)),
     "ascendancies": Kind("ascendancies and their passives", lambda tmp: tool("ascendancy_build.py"), ("ascendancies",),
                          "ascendancies/README.md", (POB, OLD)),
     "passives": Kind("the passive tree's nodes", lambda tmp: tool("passives_build.py"), ("passives-1_0",), "passives-1_0/nodes.tsv", (POB, OLD)),

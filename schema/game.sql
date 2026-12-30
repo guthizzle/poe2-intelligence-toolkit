@@ -521,6 +521,25 @@ CREATE TABLE "area_link" (
   PRIMARY KEY ("area_id", "to_id")
 );
 
+-- An Affinity, granted by a unique such as Pale Sovereign's Demand. `tag` is the modifier tag it counts on equipped items.
+-- Filled by: get_affinities
+CREATE TABLE "affinity" (
+  "id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "rank" TEXT NOT NULL,
+  "tag" TEXT NOT NULL,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- What an Affinity grants, in order: bonus `n` needs `n` equipped items with a modifier of the tag.
+-- Filled by: get_affinities
+CREATE TABLE "affinity_bonus" (
+  "affinity_id" TEXT NOT NULL REFERENCES affinity(id),
+  "n" INTEGER NOT NULL,
+  "text" TEXT NOT NULL,
+  PRIMARY KEY ("affinity_id", "n")
+);
+
 -- The game's own definition of each highlighted word.
 -- Filled by: get_keywords
 CREATE TABLE "keyword" (

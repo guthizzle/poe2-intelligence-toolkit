@@ -135,7 +135,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `flips.py`: currency to buy with chaos and sell for divines right now, with the orders to type
 - `item_value.py`: what a rare is worth, with every factor behind the price; you can change one
 - `listings.py`: the saved trade listings of rares, and how many of the cheapest were gone when a search ran again
-- `asking_prices.py`: what listings of one base with these modifiers ask, or of what a craft makes
+- `asking_prices.py`: what listings of one base or a whole slot with these modifiers ask, beside your own sales, or of what a craft makes
 - `market_report.py`: what modifiers, each of their tiers, combinations of them and bases with them are worth, from listings and your own sales, and every modifier of the Genesis Tree, essences and the like with its affix name
 - `browsed.py`: saves every trade listing you look at in Firefox, and your own sales when you open your sales page; `at-sign-in on` keeps the screen reading going without Firefox
 - `accounts.py`: which of your accounts a sale or a piece of gear belongs to
@@ -177,7 +177,7 @@ Agents run these to look after the toolkit, not to answer you.
   `pob_uniques_capture.py`, `prices_capture.py`, `prices_backfill.py`
 - Building tables: `ascendancy_build.py`, `client_tables.py`, `creators_build.py`, `gem_catalogue.py`, `item_catalogue_build.py`,
   `keywords_build.py`, `ladder_build.py`, `ladder_tree_build.py`, `passives_build.py`, `pob_names_build.py`, `prices_build.py`,
-  `trade_data_build.py`, `uniques_build.py`
+  `affinities_build.py`, `trade_data_build.py`, `uniques_build.py`
 
 ## When something isn't in the data
 

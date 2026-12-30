@@ -56,14 +56,14 @@ MAX_SNIPPET = 220      # characters of text shown per match
 PER_SOURCE = 2         # matches one page may take in a result list
 
 # How much a match counts by where it comes from. Tuned on the tuning set in tools/tests/find_questions.json.
-WEIGHT = {"library": 1.6, "decision": 1.3, "test": 1.2, "ledger": 1.2, "keyword": 1.0, "gem": 1.0, "unique": 1.0,
+WEIGHT = {"library": 1.6, "decision": 1.3, "test": 1.2, "ledger": 1.2, "keyword": 1.0, "gem": 1.0, "unique": 1.0, "affinity": 1.0,
           "ascendancy": 1.0, "passive": 0.8, "base": 0.8, "rune": 0.8, "project": 0.9, "dataset": 0.8, "rules": 0.8, "sorted": 0.8,
           "ladder": 0.5, "raw": 0.5}
 # What every copy has once it is set up. The glossary and your own ledgers can be absent for good (governance/setup.md).
 DATA_FILES = ("data/uniques/uniques.jsonl", "data/item-bases/bases.jsonl",
               "data/item-mods/socketables.md", "data/skill-gems-1_0/gems")
 UNEVALUATED = "UNEVALUATED: no published stats"
-NAMED = ("gem", "unique", "keyword", "base", "rune", "passive")
+NAMED = ("gem", "unique", "affinity", "keyword", "base", "rune", "passive")
 # Player words the game's own text doesn't use.
 ALIASES = {"fiery": "ignited"}
 STOP = set("""a about all also an and any are as at be by can could did do does find for from get give go have he her his how i
@@ -128,7 +128,7 @@ def label(m: dict[str, str | None]) -> str:
         bits = [m["confidence"] or "unknown confidence", m["reviewed"]]
     elif kind in ("sorted", "raw"):
         bits = [m["reviewed"]]
-    elif kind in ("unique", "keyword", "base", "rune", "ascendancy", "passive"):
+    elif kind in ("unique", "affinity", "keyword", "base", "rune", "ascendancy", "passive"):
         bits = [m["status"] or "game data"]
     elif m["known_by"]:  # a test says how far it got in it; "measured" and "unverified" would repeat it
         bits = [m["confidence"] if m["confidence"] in ("confirmed", "likely") else None, m["known_by"]]
@@ -231,6 +231,10 @@ def data_records():
     for n, u in jsonl(rel):
         yield ("unique", f"unique/{slug(u['name'])}", u["name"], u["slot"], unique_text(u), rel, n,
                meta("unique", fm | {"status": UNEVALUATED if u["stats"] == "not-published" else ""}))
+    rel, fm = "data/affinities/affinities.jsonl", {"game_version": dataset_version("affinities")}
+    for n, a in jsonl(rel) if (ROOT / rel).exists() else ():
+        need = f"Each equipped item with a modifier tagged {a['tag']} adds the next bonus:"
+        yield ("affinity", f"affinity/{a['id']}", a["name"], a["tag"], "\n".join([need, *(f"{i}. {b}" for i, b in enumerate(a["bonuses"], 1))]), rel, n, meta("affinity", fm))
     rel = "data/keywords/keywords.jsonl"
     for n, k in jsonl(rel):  # the source page states no version; some rows are checked against the client's own table
         yield ("keyword", k["id"], k["term"], "", k["text"], rel, n,
