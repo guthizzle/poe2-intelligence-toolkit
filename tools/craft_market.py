@@ -28,7 +28,8 @@ import prices
 import sold
 import value_model
 
-USUAL = 0.75   # what a sale brings of the price here on a slot without own sales: the middle of the slots that have some, 2026-12-29
+USUAL = 0.9    # what a sale brings of the price here on a slot without own sales: the middle of the eight slots that have some of DEAR items, 54 sales, 2026-12-30
+DEAR = 10      # divines: only sales of items priced at this or more tell it. Cheap ones went for 0.2 to 9 times their price, and the crafts asked for bring 20 and more
 TRUST = 5      # own sales that count for as much as that
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
@@ -250,8 +251,9 @@ def own_sales(pool: str) -> list[dict]:
 
 
 def brings(rows: list[dict], sales: list[dict]) -> dict:
-    """The share of our price that sales bring: {"share", "sales", "low", "high"}. Items that never sold aren't in it."""
-    return once("brings", [rows, sales], lambda: _brings(rows, sales), lambda x: x, lambda x: x)
+    """The share of our price that sales bring: {"share", "sales", "low", "high"}, from items priced at DEAR or more. By our price, not by what they went for: that would
+    pick the lucky ones. Items that never sold aren't in it."""
+    return once("brings-dear", [rows, sales], lambda: _brings(rows, sales), lambda x: x, lambda x: x)
 
 
 def _brings(rows: list[dict], sales: list[dict]) -> dict:
@@ -260,7 +262,8 @@ def _brings(rows: list[dict], sales: list[dict]) -> dict:
     for r in sales:
         if r["base"] not in pricers:
             pricers[r["base"]] = Pricer(r["base"], rows, model=model)
-        found.append(r["div"] / pricers[r["base"]].item(r)[0])
+        if (price := pricers[r["base"]].item(r)[0]) >= DEAR:
+            found.append(r["div"] / price)
     middle = statistics.median(found) if found else USUAL
     share = math.exp((len(found) * math.log(middle) + TRUST * math.log(USUAL)) / (len(found) + TRUST))
     low, _, high = statistics.quantiles(found, n=4) if len(found) > 3 else (USUAL / 1.6, 0, USUAL * 1.6)
