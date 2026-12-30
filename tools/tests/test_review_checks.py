@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Tests the refund order (respec_order.py) on a small tree, the checks that began as a reviewer's finding (review_checks.py), what a reason for a
+detour has to say, and which owned gear counts as better (owned_better.py). Needs no PoB.
+
+  python tools/tests/test_review_checks.py
+"""
+import sys
+import unittest
+from collections import Counter
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import build_check as bc  # noqa: E402
+import owned_better as ob  # noqa: E402
+import try_out  # noqa: E402
+import respec_order as ro  # noqa: E402
+import review_checks as rc  # noqa: E402
+
+# 0 is the start: 1 is an attribute passive before the old branch 2-3 (3 is a notable), 4 one before the new branch 5-6; 7 joins 3 and 6.
+NODES = {i: {"name": f"P{i}", "isNotable": i in (3, 6), "isAttribute": i in (1, 4), "stats": []} for i in range(8)}
+GRAPH = {0: {1, 4}, 1: {0, 2}, 2: {1, 3}, 3: {2, 7}, 4: {0, 5}, 5: {4, 6}, 6: {5, 7}, 7: {3, 6}}
+
+
+def steps(was, now, points, **spare):
+    return [(s.kind, s.id) for s in ro.order(NODES, GRAPH, 0, was, now, points, spare)]
+
+
+class Order(unittest.TestCase):
+    OLD = {1: (0, "dex"), 2: (0, ""), 3: (0, "")}
+    NEW = {4: (0, "dex"), 5: (0, ""), 6: (0, "")}
+
+    def test_what_a_blind_build_was_faulted_for(self):
+        """Three reviewers of one Deadeye: no charm, no rune in the body armour, damage at 7 m only, full Tailwind, no life coming back, under the asked minimums."""
+        found = []
+        out = mock.Mock(add=lambda check, level, name, what, *rest: found.append((check, what)))
+        items = [{"slot": "Body Armour", "sockets": 0, "can_socket": True, "runes": []}, {"slot": "Boots", "sockets": 1, "can_socket": True, "runes": ["Iron Rune"]}, {"slot": "Charm 1"}, {"slot": "Belt", "can_socket": False}]
+        base = {"charm_slots": 3, "life_regen": 0, "life_leech": 0, "life": 1754, "dps": 100.0, "ehp": 16000, "rarity": 104}
+        rc.left_empty("x", {"items": items}, base, out)
+        self.assertEqual([w.split(":")[0] for _, w in found], ["2 charm slots of the belt empty", "no rune where one fits"])
+        self.assertNotIn("Boots", found[1][1])
+        found.clear()
+        rc.no_recovery("x", base, out)
+        rc.no_recovery("x", {**base, "life_leech": 5}, out)
+        self.assertEqual([c for c, _ in found], ["no-recovery"])
+        found.clear()
+        pob = mock.Mock(settings=lambda: [{"var": "enemyDistance", "value": "70"}, {"var": "multiplierTailwind", "value": "10"}],
+                        with_settings=lambda s: {"dps": 46.0 if s.get("enemyDistance") == rc.NEAR else 98.0, "ehp": 12000 if "multiplierTailwind" in s else 16000})
+        rc.rests_on(pob, "x", base, out)
+        self.assertEqual(len(found), 2)
+        self.assertIn("-54% at 3.5 m", found[0][1])
+        self.assertNotIn("9 m", found[0][1])
+        found.clear()
+        with mock.patch.object(rc.builds, "least", lambda what, gear="": {"effective life": 40000, "item rarity": 100}.get(what)):
+            rc.under_bar("x", base, out)
+        self.assertIn("effective life 16,000 of 40,000", found[0][1])
+        self.assertNotIn("rarity", found[0][1])
+
+    def test_everything_goes_at_once_when_nothing_worn_needs_it(self):
+        self.assertEqual(steps(self.OLD, self.NEW, 3, dex=5), [("refund", 3), ("refund", 2), ("refund", 1), ("take", 4), ("take", 5), ("take", 6)])
+
+    def test_the_new_attribute_comes_before_the_old_one_goes(self):
+        self.assertEqual(steps(self.OLD, self.NEW, 3, dex=0), [("refund", 3), ("refund", 2), ("take", 4), ("refund", 1), ("take", 5), ("take", 6)])
+
+    def test_an_attribute_that_changes_in_its_place_waits_for_another(self):
+        self.assertEqual(steps({1: (0, "dex")}, {1: (0, "str"), 4: (0, "dex")}, 2, dex=0), [("take", 4), ("change", 1)])
+
+    def test_what_stays_but_hangs_on_what_goes_is_joined_first(self):
+        got = steps({1: (0, "str"), 2: (0, ""), 3: (0, ""), 7: (0, "")}, {4: (0, "str"), 5: (0, ""), 6: (0, ""), 7: (0, "")}, 4, str=9)
+        have = {1, 2, 3, 7}
+        for kind, i in got:
+            have = have - {i} if kind == "refund" else have | {i}
+            self.assertLessEqual(len(have), 4)
+            self.assertFalse(have - ro.tp.connected(GRAPH, 0, have | {0}), got)
+        self.assertEqual(have, {4, 5, 6, 7})
+
+    def test_a_weapon_set_has_points_of_its_own(self):
+        got = steps({4: (0, "dex")}, {4: (0, "dex"), 5: (1, ""), 1: (2, "str"), 2: (2, "")}, 3)
+        self.assertEqual(sorted(got), [("take", 1), ("take", 2), ("take", 5)])
+
+    def test_without_the_points_the_rest_comes_later(self):
+        self.assertEqual(steps({4: (0, "dex")}, self.NEW, 2), [("take", 5), ("later", 6)])
+
+    def test_the_words(self):
+        p = ro.Plan(ro.order(NODES, GRAPH, 0, self.OLD, self.NEW, 3, {"dex": 0}), [], "", {i: f"P{i}" for i in NODES})
+        self.assertEqual(ro.labels(p), {4: "New, number 1 of 3", 5: "New, number 2 of 3", 6: "New, number 3 of 3"})
+        with mock.patch.object(ro.tp, "load_tree", return_value=NODES):
+            self.assertEqual(ro.in_short(p), "Give back 2: P3 and 1 small one, then take new number 1, then give back 1 small one (P1), then take new number 2 to 3.")
+        self.assertEqual(ro.told(p)[2], "give back 1: P1 (Dexterity) [1]")
+
+
+def view(set1=0, set2=0, sources=()):
+    return {"points": {"set1": set1, "set2": set2}, "items": [{"slot": "Weapon 1"}, {"slot": "Weapon 1 Swap"}], "sources": [{"name": n, "dps": d} for n, d in sources]}
+
+
+class Checks(unittest.TestCase):
+    USE = {"groups": [{"set1": True, "set2": False}, {"set1": False, "set2": True}, {"set1": True, "set2": True}],
+           "skills": [{"name": "Sunder", "group": 1}, {"name": "Rolling Slam", "group": 2}, {"name": "Herald", "group": 3}]}
+
+    def said(self, check, *args):
+        out = bc.Findings()
+        check("L", *args, out)
+        return out
+
+    def test_the_set_with_fewer_passives_is_named(self):
+        self.assertIn("weapon set 2 has 2 passives fewer", self.said(rc.weapon_sets, view(6, 4))[0]["what"])
+        self.assertEqual(self.said(rc.weapon_sets, view(6, 6)), [])
+
+    def test_two_sets_are_not_added_up(self):
+        never = lambda s: False  # noqa: E731
+        got = self.said(rc.full_dps, view(sources=[("Sunder", 100), ("Rolling Slam", 300), ("Herald", 10)]), self.USE, never)
+        self.assertIn("to quote is 310", got[0]["what"])
+        self.assertEqual(self.said(rc.full_dps, view(sources=[("Sunder", 100), ("Herald", 10)]), self.USE, never), [])
+        self.assertEqual(self.said(rc.full_dps, view(sources=[("Sunder", 100), ("Rolling Slam", 300)]), self.USE, lambda s: s == "Sunder"), [])
+
+    def test_a_reason_for_a_detour_has_to_say_its_price(self):
+        for reason, kept in (("the owner wants armour", False), ("Costs 1 point, for armour", True)):
+            out = bc.Findings()
+            out.add("detour", "fail", "L", "longer way", "", states="costs 1 point")
+            self.assertEqual(bc.excuse(out, {"detour": reason}), [])
+            self.assertEqual(bool(out[0]["reason"]), kept)
+            self.assertEqual("doesn't count" in out[0]["what"], not kept)
+
+
+class NextLevels(unittest.TestCase):
+    def test_each_weapon_sets_points_come_beside_the_others(self):
+        S = ro.Step
+        steps = [S("refund", 1, 2, ""), S("take", 2, 0, ""), S("later", 3, 0, ""), S("later", 4, 1, ""), S("later", 5, 2, ""), S("later", 6, 2, "")]
+        with mock.patch.object(ro.build_stages, "points", lambda level: level):
+            got = ro.to_come({1: (2, ""), 9: (0, "")}, steps, 2, 2)
+        self.assertEqual({i: at for i, (_, at) in got.items()}, {3: 3, 4: 4, 5: 4, 6: 5})
+
+
+class Piled(unittest.TestCase):
+    """T-try-out-several-supports-tried-with-keep-into-one: an agent looped over --keep and never saw that it refused to overwrite."""
+
+    def test_variants_that_add_go_on_top_of_each_other(self):
+        adds = {"a": 10, "b": 20, "c": -5}
+        with mock.patch.object(try_out, "needs", return_value={}), mock.patch.object(try_out.gear_search, "lacks", return_value=[]):
+            m = lambda have: {"dps": 100 + sum(adds[x] for x in have) - 15 * ({"a", "b"} <= set(have)), "gone": Counter()}  # noqa: E731
+            rows = [([x], m([x])) for x in adds]
+            alone = try_out.piled(list(adds), rows, m([]), lambda plan, texts: [([*plan, x], m([*plan, x])) for x in texts])
+            adds["a"] = 19
+            rows = [([x], m([x])) for x in adds]
+            both = try_out.piled(list(adds), rows, m([]), lambda plan, texts: [([*plan, x], m([*plan, x])) for x in texts])
+        self.assertEqual([t for t, _, _ in alone], ["b"], "a adds nothing on top of b")
+        self.assertEqual([(t, p) for t, p, _ in both], [("b", ["b"]), ("a", ["b", "a"])])
+
+
+class Owned(unittest.TestCase):
+    WAS = {"dps": 100.0, "ehp": 1000.0, "move": 1.0, "fire_res": 75, "cold_res": 20, "lightning_res": 75, "chaos_res": 0, "rarity": 0, "str": 50, "dex": 50, "int": 50, "req_str": 40, "req_dex": 0, "req_int": 0,
+           "spirit_unreserved": 0, "mana_regen": 10.0, "mana_leech": 0.0, "mana_cost_ps": 0.0, "life_regen": 0.0, "life_leech": 0.0, "life_cost_ps": 0.0, "life": 1000.0, "mana": 100.0, "es": 0.0, "mana_unreserved": 100.0}
+
+    def find(self, changed, level=40, needs=0, line="", nodes=()):
+        class Fake:
+            def read_item(self, raw):
+                return {"raw": f"LevelReq: {needs}"}
+
+            def swap(self, items, attributes=()):
+                m = {**Owned.WAS, **changed}
+                for t in attributes:
+                    m["str"], m["dex"] = m["str"] + 5, m["dex"] - 5
+                    self.turns = len(attributes)
+                return m
+        item = {"id": "a", "name": "Blackbraid", "base": "Fur Plate", "item_class": "Body Armours", "rarity": "unique", "pob": "Blackbraid", "worn_by": "", "source": "copied"}
+        worn = {"slot": "Body Armour", "name": "Tabula Rasa, Garment", "type": "Body Armour", "lines": [line]}
+        with mock.patch.object(ob.owned, "everything", return_value=[item]), mock.patch.object(ob.owned, "slots", return_value=["Body Armour"]), \
+                mock.patch.object(ob.upgrades, "class_of", return_value="Body Armours"), mock.patch.object(ob, "keystone_names", return_value=frozenset({"Giant's Blood"})):
+            return [b.slot for b in ob.find(Fake(), {"base": self.WAS, "context": {"level": level}}, {"items": [worn], "nodes": nodes})]
+
+    def test_attribute_passives_turn_for_a_heavier_piece(self):
+        """Wide Slam Titan, level 60: a second hammer it owned was +34% damage, and only lacked Strength."""
+        paths = [{"id": n, "name": "Dexterity", "attribute": True, "weapon_set": 0} for n in range(4)]
+        twice = {"ehp": 2000.0, "req_str": 60}
+        self.assertEqual(self.find(twice), [])
+        self.assertEqual(self.find(twice, nodes=paths), ["Body Armour"])
+        self.assertEqual(self.find(twice, nodes=paths[:1]), [], "one passive isn't enough")
+        self.assertEqual(self.find({**twice, "req_dex": 48}, nodes=paths), [], "the other attribute is needed too")
+
+    def test_what_counts_as_better(self):
+        twice = {"ehp": 2000.0}
+        self.assertEqual(self.find(twice), ["Body Armour"])
+        self.assertEqual(self.find({"ehp": 1100.0}), [], "a near tie is no fault")
+        self.assertEqual(self.find(twice, needs=50), [], "it can't be worn yet")
+        self.assertEqual(self.find({**twice, "fire_res": 60}), [], "it takes a resistance under the cap")
+        self.assertEqual(self.find({**twice, "cold_res": 10}), ["Body Armour"], "one that was not capped may fall")
+        self.assertEqual(self.find({**twice, "str": 30}), [], "gear loses its Strength")
+        self.assertEqual(self.find(twice, line="^x8888FFGiant's Blood"), [], "the worn one gives a keystone")
+
+
+if __name__ == "__main__":
+    unittest.main()

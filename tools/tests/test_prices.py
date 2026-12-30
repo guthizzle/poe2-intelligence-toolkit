@@ -25,6 +25,15 @@ from own_data import needs  # noqa: E402
 LEAGUE = "Conquerors of Wraeclast"
 
 
+class Times(unittest.TestCase):
+    def test_a_saved_time_may_have_seconds_and_an_offset(self):
+        want = prices.when("2026-12-26T18:25")
+        for text in ("2026-12-26T18:25Z", "2026-12-26T18:25:58Z", "2026-12-26T18:25:58+00:00"):
+            self.assertEqual(prices.when(text), want)
+        with self.assertRaises(SystemExit):
+            prices.when("2026-12-26T18:25:58+02:00")
+
+
 class EmptyCopy(unittest.TestCase):
     """A checkout with the tools and no prices, and its own private folder."""
 

@@ -224,7 +224,7 @@ class MadeUpBuild(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "kept.xml"
             path.write_bytes(self.before)
-            why = {f["id"]: "made up, as gem/spark says" for f in self.result["findings"] if f["level"] == "fail"}
+            why = {f["id"]: f"made up, {f.get('states', '')}, as gem/spark says" for f in self.result["findings"] if f["level"] == "fail"}
             note = Path(d) / "kept.xml.reasons.json"
             note.write_text(json.dumps(why), encoding="utf-8")
             left = lambda: {f["id"].split("@")[0].split(":")[0] for f in bc.check(path, "Endgame (lvl 90)")["findings"]  # noqa: E731

@@ -57,7 +57,7 @@ What each check looks at:
   assumption                 numbers that rest on something untested: a skill counted several times over, and what the ledgers
                              (combos, predictions) hold as unverified for this build's pieces
   hands                      two weapons that can only be held together with a passive the tree lacks (Giant's Blood)
-  points, disconnected       passive and ascendancy points spent, and passives that don't join the tree
+  points, disconnected       passive and ascendancy points spent or left over, and passives that don't join the tree
   locked                     passives another ascendancy unlocks, which PoB lets anyone take
   loose-small                small passives that lead to no notable, keystone or jewel socket taken and give less a point than the best whole
                              cluster in reach. Those that give more pass (small-worth, tools/small_passives.py). A cluster a later stage finishes
@@ -66,11 +66,16 @@ What each check looks at:
   flask-passive              passives that only pay when a flask is pressed, also on the way to something else: the owner presses none
   flask-pressed              a flask set as running in PoB, or a "flask active" setting, though nothing keeps it running by itself
   no-choice                  passives that offer a choice, taken with none picked
-  detour                     attribute and idle travel passives where a shorter route reaches the same tree
+  detour                     attribute and idle travel passives where a shorter route reaches the same tree. A reason for keeping it has to say what it
+                             costs, in the words of the finding ("costs 1 point"), or it doesn't count
   refund                     campaign trees that take passives back (levelling_tree.py)
+  respec-order               the same trees, where no order of giving back and taking keeps the attributes of the worn gear (respec_order.py)
+  weapon-sets                both weapon sets in use, one with fewer passives of its own: points left unspent
+  owned-better               gear the player owns that clearly beats what is worn, measured in PoB (owned_better.py)
   button                     every button beside the main skill, with its cooldown and use time: each needs a reason to be pressed
   hidden-cooldown            a support that gives its skill a cooldown PoB doesn't count (Expanse), so its DPS is far too high
   full-dps                   no damage source ticked for Full DPS
+  full-dps-sets              Full DPS that adds up skills of both weapon sets, which are never used at once
   item-skill                 a skill an item gives, set up in PoB under an item that isn't worn any more: PoB drops it, and its damage, without a word
   uncounted                  "per Undead Minion" lines, which PoB can't read: the line to type in for the minions the build has out, and what it adds
   rage                       how long hits take to fill the Rage that is set (one hit every 0.5 s counts), and the average over the boss fight while it climbs
@@ -78,6 +83,7 @@ What each check looks at:
   liturgy                    Moderate Liturgy's +1 to Limit typed in with fewer than three worn curse items: a warning
   banners                    several banners counted as placed at once, where the game allows one: a warning
   spectre-attack             a Spectre with no published attack time, so PoB's damage for it means nothing: a warning (tools/monsters.py)
+  empty-slot, no-recovery, rests-on, owner-bar   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
@@ -131,6 +137,7 @@ import mana_fix  # noqa: E402
 import map_speed  # noqa: E402
 import obtainable  # noqa: E402
 import receipt  # noqa: E402
+import review_checks  # noqa: E402
 import small_passives  # noqa: E402
 import sources  # noqa: E402
 import build_stages  # noqa: E402
@@ -271,6 +278,12 @@ def item_skill_links(root: ET.Element) -> list[tuple[str, str, str]]:
     return out
 
 
+def giving_back(path: Path) -> list[tuple[str, str]]:
+    """The campaign stages that lack passives of the stage before, each with that one."""
+    titles = sorted((t for s in ET.parse(path).getroot().iter("Spec") if (t := s.get("title") or "") and (level_in(t) or 999) <= MAPS_LEVEL), key=level_in)
+    return [(step["from"], step["to"]) for step in levelling_tree.check(levelling_tree.stages(path, titles), 0.5) if step["refunded"]] if len(titles) > 1 else []
+
+
 def file_checks(path: Path, out: Findings, wanted) -> None:
     """The checks that read the file: `wanted(title)` says whether a set of that title is asked for."""
     for (thing, why), where in sorted(obtainable.wrong_class(path).items()):
@@ -331,6 +344,8 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
     most = build_stages.points(level) + points["extra"]
     if used > most:
         out.add("points", "fail", name, f"spends {used:.0f} passive points; level {level} has {most:.0f} with every quest point", "PoB result")
+    elif used < most:
+        out.add("points", "warn", name, f"leaves {most - used:.0f} of the {most:.0f} passive points of level {level} unspent (every quest point counted)", "PoB result", "unspent")
     if points["ascendancy"] > ASCENDANCY_POINTS:
         out.add("points", "fail", name, f"spends {points['ascendancy']} ascendancy points, the most is {ASCENDANCY_POINTS}", "PoB result", "ascendancy")
     elif points["ascendancy"] < ASCENDANCY_POINTS and level >= 75:
@@ -393,7 +408,7 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
         if {o["name"] for o in options} & set(n["stats"] or []):  # PoB lists the choices by name until one is picked
             undecided.add(i)
             alike = len({o["name"] for o in options}) < len(options)
-            out.add("no-choice", "warn", name, f"{tree[i]['name']} is taken with no choice picked in PoB, so it gives nothing: pick "
+            out.add("no-choice", "fail", name, f"{tree[i]['name']} is taken with no choice picked: the game gives nothing for it, and PoB can count every choice at once: pick "
                     + " or ".join("; ".join(o["stats"].values() if isinstance(o["stats"], dict) else o["stats"]) if alike else o["name"]
                                   for o in options), "tree data", str(i))
     flasks = tree_path.flask_only({i: tree[i] for i in nodes if i in tree}, everything(view))
@@ -446,7 +461,8 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
             level_, what = "warn", what + f"; but gear or gems then lack {', '.join(a.capitalize() for a in short)}"
         elif campaign:
             level_, what = "warn", what + "; a later stage may need them"
-        out.add("detour", level_, name, what, "tree data and PoB result")
+        price, states = review_checks.detour_price(on or small_passives.OnBuild(pob, tree, info["context"]["class"], set(nodes)), len(drop) - len(take))
+        out.add("detour", level_, name, f"{what}. {price[0].upper()}{price[1:]}", "tree data and PoB result", states=states)
 
 
 # --- one loadout, live -----------------------------------------------------------
@@ -456,6 +472,7 @@ HANDS = [(re.compile(r"^Two Hand (Sword|Axe|Mace)$"), re.compile(r"."), re.compi
          (re.compile(r"^Bow$"), re.compile(r"^Wand$"), re.compile(r"equip a wand while wielding a bow", re.I)),
          (re.compile(r"^Talisman$"), re.compile(r"^Sceptre$"), re.compile(r"equip a non-unique sceptre while wielding a talisman", re.I))]
 # The same keystone standing on a worn item, as on Treefingers (unique/treefingers). It is no passive of the tree, so its id is 0.
+LASTS = {"Minion", "Persistent", "Totem", "Herald", "Banner", "Trigger", "Remnant", "Hazard"}   # goes on dealing damage while the other weapon set is out
 GEAR_KEYSTONE = {"id": 0, "name": "Giant's Blood", "stats": []}
 
 
@@ -1222,8 +1239,14 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     doubled_gems(name, view, out)
     banner_sets(name, view, use, out)
     counted_parts(name, view, use, out)
+    review_checks.full_dps(name, view, use, lambda s: bool(LASTS & tags(s)), out)
     if when != "campaign":
         empty_supports(name, view, out)
+        review_checks.left_empty(name, view, base, out)
+        review_checks.no_recovery(name, base, out)
+        review_checks.rests_on(pob, name, base, out)
+    if late:
+        review_checks.under_bar(name, base, out)
     reward_checks(name, view, receipt.reasons(path), base, out)
     assumption_checks(name, base, view, out)
     return {**row, "_view": view}
@@ -1301,8 +1324,11 @@ def excuse(findings: list[dict], why: dict[str, str]) -> list[str]:
     for f in findings:
         key = f["id"] if f["id"] in why else f["id"].split("@")[0]
         if key in why:
-            f["reason"] = why[key]
             used.add(key)
+            if (states := f.get("states")) and states.lower() not in why[key].lower():
+                f["what"] += f". The reason given for it leaves that out, so it doesn't count: \"{why[key]}\". Say \"{states}\" in it, and why that is worth it"
+                continue
+            f["reason"] = why[key]
     sources.weigh(findings)
     # One reason is one id, and an id can hold several faults (two of one item): name them all, so that no reason written for the first hides the second.
     for f in [f for f in findings if f["reason"] and f["level"] != "info" and len(f.get("faults", ())) > 1]:
@@ -1439,6 +1465,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
             claimed = next(iter(claims.values())) if len(claims) == 1 else claims.get(name, set())
             view = row.pop("_view")
             tree_checks(pob, title, info, view, found, tree, claimed, after(info["context"]["level"]))
+            review_checks.weapon_sets(title, view, found)
+            review_checks.owned(pob, title, info, view, found)
             aura_checks(pob, title, view, found)
             done.append((row, found))
         return done
@@ -1459,6 +1487,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
         with ThreadPoolExecutor(workers) as pool:
             others = [pool.submit(helper, todo[k::workers]) for k in range(1, workers)]
             parts = [judge(first, info, todo[::workers], len(names) > 1)] + [o.result() for o in others]
+        giving = [(title, later) for title, later in giving_back(path) if not loadout or later == loadout]
+        review_checks.respecs(first, path, giving, level_in, out)
     planner = ingame_build.rivals(path.parent, ingame_build.base_name(path))
     if len(planner) > 1:
         out.add("planner-files", "fail", None, f"{len(planner)} in-game files for one build, it gets one from its first level to the finished version: "

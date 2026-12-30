@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_stages  # noqa: E402
 import build_view as bv  # noqa: E402
 import builds  # noqa: E402
 import paths  # noqa: E402
@@ -64,6 +65,8 @@ FAILS = {"mana:life": "Life runs out during a long fight.", "mana": "Mana runs o
          "button": "It needs a button whose job isn't settled.", "custom-modifier": "Part of the numbers couldn't be traced to anything in the build.",
          "not-in-build": "Part of the numbers couldn't be traced to anything in the build.", "reward-twice": "A campaign reward is counted twice.",
          "detour": "The passive tree spends points on a detour.", "idle-passive": "Some passives do nothing for the build.",
+         "weapon-sets": "One weapon set has free passive points left.", "full-dps-sets": "The damage adds up two weapon sets, and only one is out at a time.",
+         "owned-better": "You own a better item for a slot.", "respec-order": "The refund on the way takes attributes from worn gear.",
          "points": "The passive tree uses more points than the level gives.", "level": "Some gear or a skill needs a higher level.",
          "class": "Something in it can't be used by this class.", "attribute": "Some gear or skills need more Strength, Dexterity or Intelligence.",
          "blocked-support": "A support gem doesn't work with its skill.", "full-dps": "Its damage isn't counted properly.",
@@ -194,6 +197,7 @@ def card(build: dict, checks: list[dict], measured: dict[str, dict]) -> dict:
         speed = amount(facts.get("Travel speed"))
         shown = {"name": v["name"], "lvl": v["lvl"], "dps": s["dps"], "ehp": s["ehp"], "rarity": s["rarity"],
                  "res": [s["fire_res"], s["cold_res"], s["lightning_res"], s["chaos_res"]], "state": check["state"],
+                 "early": build_stages.early(v["title"], v["lvl"]),
                  "speed": speed or (measured.get(v["title"]) or {}).get("travel_speed")}
         if average:
             shown["boss"] = average
@@ -292,6 +296,15 @@ def refresh(file: Path | None = None, everything: bool = False, art: bool = True
     with ThreadPoolExecutor(8) as pool:
         marks = dict(zip([b["id"] for b in want], pool.map(lambda b: mark(b, home()), want)))
     todo = [b for b in want if everything or had.get(b["id"], {}).get("mark") != marks[b["id"]] or not (data / "builds" / f"{b['id']}.json").exists()]
+    whole = []
+    for b in todo:      # a file moved away must not keep the other builds from being written
+        here = [f for f in b["files"] if (home() / f["path"]).exists()]
+        if len(here) < len(b["files"]):
+            gone = ", ".join(f["path"] for f in b["files"] if f not in here)
+            print(f"{b['id']}: {gone} isn't there any more" + ("" if here else ", so the page keeps what it had") + "; tools/builds.py says where its files are", file=sys.stderr)
+        if here or not b["files"]:
+            whole.append({**b, "files": here})
+    todo = whole
     pictures = bv.Art() if art and todo else None
     with ThreadPoolExecutor(3) as pool:  # PoB works beside itself; the game database doesn't, so the rest is one at a time
         list(pool.map(lambda f: bv.read_file(f, home()), [f for b in todo for f in b["files"]]))

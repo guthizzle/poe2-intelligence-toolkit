@@ -24,7 +24,7 @@ worth five times the damage. Two or three rounds of try_out.py are enough. When 
 
 SEARCH keeps your skills, settings and typed modifiers, and searches everything else from what PoB counts. Passives of the saved
 build that do nothing here go, unless you name them with --keep "passive: ...", and so do jewel sockets worth less than their passives.
-It keeps resistances, rarity, chaos resistance, attributes and Spirit as tools/gear_search.py does, aims for 12,000 effective life,
+It keeps resistances, rarity, chaos resistance, attributes and Spirit as tools/gear_search.py does, aims for the owner's least effective life (--life; 12,000 where none is saved),
 and asks of mana that pool and flask last a juiced boss fight. It adds the campaign rewards a character has by then, turns off
 settings nothing supplies any more, and ends with the build check. What that still reports is yours to fix or give a reason for.
 --extra-life flask counts the worn life flask against a skill that costs life; --corruptions keeps and tries corrupted lines; --budget says
@@ -56,6 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aims  # noqa: E402
 import build_check  # noqa: E402
 import build_stages  # noqa: E402
+import builds  # noqa: E402
 import fight_average  # noqa: E402
 import fight_rows  # noqa: E402
 import gear_search  # noqa: E402
@@ -83,9 +84,10 @@ ASCENDANCY = 8      # points
 NO_SETS = {key: [] for key in make_build.SETS.values()}   # another class's tree has no passives of one weapon set yet
 NOT_A_BUFF = re.compile("Meta|Travel|Invocation|Conditional|Trigger", re.I)
 # Minutes each long step gets, for a search of eight; the short ones take 5 to 20 seconds each.
-FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("supports", 0), ("buffs", 0), ("settings", 0))
-QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
-ROUND = (("gear", 1.3), ("new tree", 1.1), ("ascendancy", 0), ("supports", 0), ("settings", 0))   # again and again while it helps
+FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))
+QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
+ROUND = (("gear", 1.3), ("new tree", 1.1), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("settings", 0))   # again and again while it helps
+AILING = re.compile(r"conditionEnemy(Chilled|Shocked|Ignited|Frozen|Electrocuted)$")
 PLANNED = 8
 MANA_PRICE = 0.3    # of the damage: more than this isn't given up for gear whose mana lasts the fight
 KEPT = 0.005        # of the finished skill's damage: what a skill beside it may cost it
@@ -94,6 +96,11 @@ HELPS = 0.04        # of the score a round must add to be worth another one
 
 class CantBuild(Exception):
     pass
+
+
+def least_life(level: int) -> float:
+    """The effective life to aim for: the owner's minimum for a finished build (tools/builds.py bar), else what simple builds that passed have."""
+    return (builds.least("effective life") if level >= skill_test.ENDGAME else None) or NEED["life"]
 
 
 def name_of(gem) -> str:
@@ -236,6 +243,7 @@ class Work:
         self.mana = "fight"
         self.look()
         self.spoilt = self.over() > 0
+        self.picked: dict[str, int] = {}   # choices of passives made here: {its name: the passive}
         self.best = plan, self.now   # what is handed over: a tree may be taken on trust before its gear is there
         self.so_far: Path | None = None   # where the best is kept while the search still runs
 
@@ -396,13 +404,47 @@ class Work:
         pobs = crew.pobs
         crew.pobs = [Twins(p, twins, lambda m: gear_search.aimed(m, self.need)) for p in pobs]
         d = SimpleNamespace(tries=0, waiting=[], open=lambda pob: (pob.load(f), gear_search.aimed(self.numbers(pob), self.need))[1])
+        stopped = skill_test.stopped_by(self.skill, x["skills"])
+        find = lambda no=lambda n: False: skill_test.find_supports(crew, d, self.skill, False, skill_test.held(gems), stay, lambda n: self.aims.no("support", n, self.skill) or stopped(n) or no(n))
         try:
-            picks = skill_test.find_supports(crew, d, self.skill, False, skill_test.held(gems), stay, lambda n: self.aims.no("support", n, self.skill))
+            picks = find()
+            waiting, d.waiting = d.waiting, []
+            other = find(skill_test.ends_ailments) if any(AILING.match(k) for k in x["config"]) and any(skill_test.ends_ailments(n) for n in picks) else None
         finally:
             crew.pobs = pobs
-        self.waiting = d.waiting
         plan = linked(picks)
+        if other is not None:   # PoB keeps "the enemy is Chilled" ticked when a support ends the skill's own chills: count each way with what it still supplies
+            plans = [self.honest(p) for p in (plan, linked(other))]
+            ends, keeps = self.measure(plans)
+            if keeps and (not ends or self.score(keeps) >= self.score(ends)):
+                plan, picks, waiting = plans[1], other, d.waiting
+            else:
+                plan = plans[0]
+        self.waiting = waiting
         return ("now " + ", ".join([*stay, *picks])) if self.take(plan, self.measure([plan])[0]) else "yours were better"
+
+    def decided(self, plan: dict) -> tuple[dict, dict | None, list[str]]:
+        """(the plan with the best choice at each passive that offers one, its numbers, the choices made). Left open a passive gives nothing in the
+        game, and PoB counts every choice at once: Far Shot and Point Blank both."""
+        nodes, m, made = make_build.tree_data()["nodes"], None, []
+        for i in [i for i in plan["loadouts"][0]["passives"] if isinstance(i, int) and nodes[i].get("isMultipleChoiceVariant")]:
+            names = list(make_build.options(nodes[i]).values())
+            plans = [with_loadout(plan, passives=[n if j == i else j for j in plan["loadouts"][0]["passives"]]) for n in names]
+            got = [(self.score(x), -k, x) for k, x in enumerate(self.measure(plans)) if x]
+            if got:
+                _, k, m = max(got, key=lambda g: g[:2])
+                plan = plans[-k]
+                self.picked[names[-k]] = i
+                made.append(names[-k])
+        return plan, m, made
+
+    def choices(self, share: float) -> str:
+        """The best choice at each passive that has none yet."""
+        plan, m, made = self.decided(self.plan)
+        if not made:
+            return "none open"
+        self.plan, self.now, self.spoilt = plan, m, True   # the numbers before counted every choice, so these take their place even when lower
+        return "chose " + ", ".join(made)
 
     def ascendancy(self, share: float) -> str:
         """The ascendancy's passives again, on the tree as it is now."""
@@ -414,8 +456,8 @@ class Work:
                                             for i in x["passives"] if isinstance(i, int) and i in mine):
             return "kept yours"
         gifts = rewarded(x["passives"], level_in(self.title))
-        named = [i for i in x["passives"] if not isinstance(i, int) and i not in gifts]  # a passive that offers a choice, by the choice's name
-        drop = [i for i in x["passives"] if isinstance(i, int) and i in mine and not nodes[i].get("isAscendancyStart")]
+        named = [i for i in x["passives"] if not isinstance(i, int) and i not in gifts and i not in self.picked]  # a passive that offers a choice, by the choice's name
+        drop = [j for i in x["passives"] for j in [self.picked.get(i, i)] if isinstance(j, int) and j in mine and not nodes[j].get("isAscendancyStart")]
         if named:
             return "kept, because one of them is a choice you made"
         pob, f = self.crew.pobs[0], self.file()
@@ -423,10 +465,20 @@ class Work:
         pob.load(f)
         have, m = ascend(pob, routes(nodes, asc), self.numbers(pob), self.score, drop)
         gone = {str(tree_path.view(nodes[i])["name"]) for i in set(drop) - set(have)}
-        plan = with_loadout(self.plan, passives=[*(i for i in x["passives"] if i not in drop), *have], skills=[g for g in x["skills"] if g.get("from") not in gone])
-        if set(have) == set(drop) or not self.take(plan, self.measure([plan])[0]):
+        plan = with_loadout(self.plan, passives=[*(i for i in x["passives"] if i not in drop and i not in self.picked), *have], skills=[g for g in x["skills"] if g.get("from") not in gone])
+        if set(have) == set(drop):
+            return "as it was"
+        plan, m, _ = self.decided(plan)
+        if not self.take(plan, m or self.measure([plan])[0]):
             return "as it was"
         return "now " + ", ".join(tree_path.view(nodes[i])["name"] for i in have if nodes[i].get("isNotable"))
+
+    def honest(self, plan: dict) -> dict:
+        """The plan without the enemy ailments in its settings that nothing in it causes."""
+        f = self.file()
+        make_build.make(plan, f)
+        idle = supplied(f, self.title)[0]
+        return with_loadout(plan, config={k: v for k, v in plan["loadouts"][0]["config"].items() if not (AILING.match(k) and k.lower() in idle)})
 
     def settings(self, share: float) -> str:
         """Turn off what nothing in the build supplies any more, such as Power Charges after their source went: their damage isn't there. And turn
@@ -592,7 +644,7 @@ def classes(w: Work, only: str | None = None) -> list[tuple[float, str, str, lis
 def change_class(plan: dict, cls: str, asc: str, passives: list[int]) -> dict:
     """The plan for another class: its ascendancy, and the lending build's plain jewels in the nearest sockets. The tree comes later."""
     nodes, x = make_build.tree_data()["nodes"], plan["loadouts"][0]
-    givers = [None, *x["items"], *(nodes[i]["name"] for i in passives)]
+    givers = [None, *x["items"], *(nodes[i]["name"] if isinstance(i, int) else i for i in passives)]
     main, start, _, _ = make_build.graphs(nodes, cls, asc)
     far, edge = {start: 0}, [start]
     for u in edge:
@@ -671,7 +723,9 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     x["name"], hands = build_stages.title(build_stages.of("", level_in(x["name"])).id, level_in(x["name"])), ""
     if giver and skill_test.TREE in x["custom"]:   # another ascendancy's build lent only its gear
         ids = {n["name"]: i for i, n in make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("ascendancyName") == giver[1]}
-        plan = in_hand(change_class(plan, plan["class"], giver[1], routes(make_build.tree_data()["nodes"], giver[1])[ids[giver[0]]]))[0]
+        at = ids.get(giver[0]) or next(i for i, n in make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("ascendancyName") == giver[1] and giver[0] in make_build.options(n).values())
+        way = routes(make_build.tree_data()["nodes"], giver[1])[at]
+        plan = in_hand(change_class(plan, plan["class"], giver[1], way if giver[0] in ids else [*way[:-1], giver[0]]))[0]   # a choice is taken by its name
     w = Work(folder, with_rewards(bare(plan)))
     try:
         w.drop_buffs()
@@ -690,6 +744,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
                 hands = "Giant's Blood is on the new tree, to hold both weapons" if skill_test.two_in_one_hand(plan["loadouts"][0]) else "one two-handed weapon: the way to Giant's Blood isn't worth the second"
             elif not plan["loadouts"][0]["items"].get("Weapon 2") and x["items"].get("Weapon 2"):
                 hands = "the other hand is empty: the passive that let the lending build hold something there isn't on the new tree"
+        w.choices(0)
         found, second, hidden = parts(w), two_weapons(w), skill_brief.unread_lines(w.crew.pobs[0], w.skill)
         make_build.make(w.plan, a.out)
     finally:
@@ -714,7 +769,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     if d.waiting:
         print("\nSupports that would do more if the build met their condition:")
         print("\n".join(f"- {s['new']}: {s['dps_pct']:+.0f}%" for s in d.waiting))
-    print("\n".join(hidden))
+    print("\n".join([*hidden, "", *beyond(a.out, w.title, w.skill)]))
     print(f"\nWrote {a.out}. The tree and gear still belong to another skill, so the number is no verdict on {a.skill}.\n"
           f"Next, what makes {a.skill} strong: python tools/skill_brief.py \"{a.skill}\", then your ideas side by side with\n"
           f"  python tools/try_out.py \"{a.out}\" --loadout \"{w.title}\" \"<idea>\" \"<idea>\" --best idea.xml\n"
@@ -778,6 +833,29 @@ def flask_life(items: dict[str, str], seconds: float) -> float:
     return 0.0
 
 
+def beyond(build: Path, title: str, skill: str, boss: str = "") -> list[str]:
+    """What Full DPS doesn't show and a search doesn't look for: the ailments on the boss, which something could spend or wait for, and the uses a pack takes."""
+    import ailments
+    import pack_clear
+    out = []
+    with Pob() as pob:
+        pob.load(build)
+        info = pob.loadout(title)
+        try:
+            r = ailments.on_boss(pob, info, boss)
+            up = [f"{ailments.SAID[k]} {ailments.said(k, e)}" for k, e in r["enemy"].items() if e["by"] and (e.get("share") or 0) >= 0.05]
+            out += [f"On the boss: {'; '.join(up) or 'no ailment stays on'}." + (" A skill or support that spends or waits for one can be worth more than plain hits: look for it before the search" if up else "")]
+        except (PobError, KeyError, ValueError) as e:
+            out.append(f"Ailments on the boss couldn't be worked out ({e}): python tools/ailments.py")
+        pob.loadout(title)
+        try:
+            c = pack_clear.measure(pob, info, skill)
+            out.append(f"Packs: {c['uses'] / c['packs']:.1f} uses a pack, {c['packs_ps']:.2f} packs a second, one use covers {pack_clear.covers(c)}. PoB counts one enemy, so area, projectiles and forks show here only")
+        except (PobError, KeyError, ValueError) as e:
+            out.append(f"Packs couldn't be worked out ({e})")
+    return out
+
+
 def checked(build: Path, boss: str) -> dict:
     """The build check, which counts no life the caller only said: a build has to live without a flask, or name its reason."""
     said, mana_fix.EXTRA["life"] = mana_fix.EXTRA["life"], 0.0
@@ -810,6 +888,8 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         one_ring(plan["loadouts"][0], stay)
     words = [*(("--corruptions", a.corruptions) if a.corruptions else ()), *(("--budget", a.budget) if a.budget and not a.from_worn else ())]
     w = Work(folder, with_rewards(plan), a.minutes, want, a.boss, a.best_rolls, a.two_rings, a.from_worn, words)
+    w.need["life"] = a.life or least_life(level_in(w.title))
+    print(f"Aims for {w.need['life']:,.0f} effective life" + ("" if a.life else ", the owner's minimum" if w.need["life"] != NEED["life"] else "") + ". --life says another.")
     if a.extra_life:
         fight = min(fight_rows.setting("longest"), max(fight_rows.setting("short_fight"), w.need["fight"]["work"] / w.now["dps"]))
         mana_fix.EXTRA["life"] = flask_life(plan["loadouts"][0]["items"], fight) if a.extra_life == "flask" else float(a.extra_life)
@@ -839,6 +919,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         w.so_far = None   # the build itself is there now, also while a search for mana goes on
         if a.quick:
             print("\n".join([*want.told(first, w.now), ""]) if want.own_goal or want.holds else weaker(began_at, w.now["dps"]), end="")
+            print("\n".join(beyond(a.out, w.title, w.skill, a.boss)))
             print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes: a quick search, to compare ideas with. It is no finished build and wasn't checked.\n"
                   f"Go on from the best one: python tools/quick_build.py search \"{a.out}\" -o \"<build> - dev.xml\"")
             return 0
@@ -862,6 +943,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     print()
     build_check.show(r, False)
     metrics.quality(dps_against_start=round(w.now["dps"] / began_at, 3) if began_at else 0, check_failures=sum(f["level"] == "fail" for f in r["findings"]))
+    print("\n".join(beyond(a.out, w.title, w.skill, a.boss)))
     print("\n".join([*want.told(first, w.now), ""]) if want.own_goal or want.holds else weaker(began_at, w.now["dps"]), end="")
     for line in w.notes:
         print(line)
@@ -1010,6 +1092,7 @@ def main() -> int:
     p.add_argument("--minutes", type=float, default=PLANNED, help="for the whole search; a round of gear and tree is repeated while it helps and fits")
     p.add_argument("--quick", action="store_true", help="one short round without the check, to see which of your ideas is best")
     aims.option(p)
+    p.add_argument("--life", type=float, default=0, metavar="N", help="the least effective life to aim for (default: the owner's minimum at endgame levels, else 12,000)")
     p.add_argument("--keep-passive", action="append", default=[], help=argparse.SUPPRESS)   # the older words for --keep "passive: ..." and "support: all"
     p.add_argument("--keep-supports", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--from-worn", action="store_true", help="improve the gear it wears one modifier at a time (tools/gear_tune.py) and don't search a new set")

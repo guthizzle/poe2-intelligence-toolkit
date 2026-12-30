@@ -367,6 +367,12 @@ def cmd_save(a) -> int:
     return 0
 
 
+def least(what: str, gear: str = "") -> float | None:
+    """The owner's newest minimum for this, None when they gave none."""
+    rows = asked("select * from owner_bar where what = ? and ifnull(gear, '') = ? order by at, save, line", (what, gear), ("owner-bars",))
+    return rows[-1]["least"] if rows else None
+
+
 def cmd_bar(a) -> int:
     if a.what:
         if a.least is None or not a.said:

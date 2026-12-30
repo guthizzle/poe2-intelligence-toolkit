@@ -183,6 +183,7 @@ SETS = {s.file: s for s in (
         same("id", "name", "domain", "release_state", "drop_level", item_class="class", mod_pool="pool"), (
         Child("base_property", _properties), Child("base_line", _base_lines), Child("base_tag", lambda r: list(enumerate(r["tags"], 1)))), source="repoe-poe2", judge=_base_judge,
         more=lambda r: {k: r["requirements"].get(k) for k in ("level", "strength", "dexterity", "intelligence")} | dict(zip(("width", "height"), r["size"]))),
+    Set("stonefist/changes.jsonl", "stonefist_change", same("id", "side", "comes_from", "was", "becomes"), (Child("stonefist_modifier", lambda r: [(m,) for m in r["modifiers"]]),), source="poe2db"),
     Set("item-mods/essences.md", "essence", same(Essence="name", Tier="tier", Target="target", Text="text"), (Child("essence_class", lambda r: [(c,) for c in r["Classes"].split(", ")]),),
         source="dat-export", more=lambda r: {"modifier_id": r["Mod"].strip("`") or None}),
     Set("item-mods/socketables.md", "socketable", same(Socketable="name", Type="type", Level="level", Limit="wear_limit", Target="target",
@@ -328,19 +329,21 @@ def extras(con: sqlite3.Connection, ids: dict[str, dict[str, int]]) -> None:
     for page in sorted((DATA / "skill-gems-1_0" / "gems").glob("*.md")):
         if page.stem not in known:
             continue
-        level, n, told = None, 0, []
+        level, n, told, part = None, 0, [], ""
         for line in page.read_text(encoding="utf-8").splitlines():
             if m := re.match(r"## (?:Level (\d+)|Quality)", line):
-                level, n = int(m[1] or 0), 0
+                level, n, part = int(m[1] or 0), 0, ""
             elif line.startswith("## "):
                 level = None
             elif line.startswith("> ") and level is None:
                 told.append(line[2:])
             elif (m := re.match(r"- \*\*(.+?):\*\* (.*)", line)) and level is None:
                 facts.append((page.stem, sum(f[0] == page.stem for f in facts[-40:]) + 1, m[1], m[2]))
+            elif (m := re.fullmatch(r"\*(.+)\*", line)) and level is not None:
+                part = f"{m[1]}: " if n else ""   # what a second part does, such as a minion's own skill, is told apart from the gem itself
             elif line.startswith("- ") and level is not None:
                 n += 1
-                lines.append((page.stem, level, n, line[2:]))
+                lines.append((page.stem, level, n, part + line[2:]))
         con.execute("update gem set description = ? where id = ?", ("\n".join(told) or None, page.stem))
     con.executemany("insert into gem_line values (?, ?, ?, ?)", lines)
     con.executemany("insert into gem_fact values (?, ?, ?, ?)", facts)

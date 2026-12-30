@@ -10,12 +10,12 @@
 --keep and --ban, each as often as you like. A search obeys the lines about what it can change and names the others:
   tree                       every passive taken now, so only new points are spent. "tree: <loadout>": every passive of that loadout,
                              and in `tree_weights.py stages` that stage and those before it stay as they are
-  passive: <words or ids>    passives with these words in name or text, or by id: "passive: 2847, 50986"
+  passive: <words or ids>    passives with these words in name or text, or by names or ids: "passive: Resonance, Far Shot", "passive: 2847, 50986"
   item: <slots or name>      "item: Ring 1, Belt", "item: Headhunter", "item: uniques" or "item: rares": the whole item stays
   base: <slots>              the base stays, its modifiers may change
   modifier: <slot> = <words> one line of an item, the rest may change. Without a slot: wherever it is worn
   rune: <slots>, anoint      what is socketed, and what the amulet allocates
-  support: <skill> = <name>  a support gem. "support: <name>" on any skill, "support: <skill> = all" every one of that skill
+  support: <skill> = <names> support gems, with commas. "support: <name>" on any skill, "support: <skill> = all" every one of that skill
 Banned can be: passive, item (a unique), modifier, rune, support. Words without a kind are slots where they name slots, else a passive.
 
 --goal   what to raise, a formula over PoB's numbers (tools/formula.py): "[Spark].dps", "dps * area ** 0.5 * move". Without it, Full DPS
@@ -24,6 +24,7 @@ Banned can be: passive, item (a unique), modifier, rune, support. Words without 
 from __future__ import annotations
 
 import argparse
+import functools
 import re
 import sys
 from pathlib import Path
@@ -78,14 +79,34 @@ def read(said: str, kinds: tuple[str, ...]) -> list[Want]:
         return [Want(kind, "", s, said) for s in found]
     if kind == "base":
         raise BadAim(f"{said!r}: name the slots, such as \"base: Weapon 1\"")
+    if kind == "support":
+        names = [x.strip() for x in what.partition("=")[2 if "=" in what else 0].split(",") if x.strip()]
+        if odd := [x for x in names if x.lower() != "all" and not any(has(x, n) for n in supports())]:
+            raise BadAim(f"{said!r}: no support gem is called {odd[0]!r}")
+        return [Want(kind, x, what.partition("=")[0].strip() if "=" in what else "", said) for x in names]
     if kind == "passive" and re.fullmatch(r"\d+(\s*,\s*\d+)*", what):
         return [Want(kind, i.strip(), "", said) for i in what.split(",")]
+    if kind == "passive" and "," in what and len(parts := [x.strip() for x in what.split(",") if x.strip()]) > 1 and all(x.lower() in passive_names() for x in parts):
+        return [Want(kind, x, "", said) for x in parts]   # names with commas; any other text stays whole, as a modifier may hold a comma
     where, equals, rest = (x.strip() for x in what.partition("="))
-    if equals and kind in ("modifier", "support"):
-        if kind == "modifier" and not slots_in(where):
+    if equals and kind == "modifier":
+        if not slots_in(where):
             raise BadAim(f"{said!r}: {where!r} is no slot; write \"modifier: Boots = movement speed\"")
-        return [Want(kind, rest, slots_in(where)[0] if kind == "modifier" else where, said)]
+        return [Want(kind, rest, slots_in(where)[0], said)]
     return [Want(kind, what, "", said)]
+
+
+@functools.lru_cache(None)
+def passive_names() -> set[str]:
+    import make_build
+    nodes = [n for n in make_build.tree_data()["nodes"].values() if isinstance(n, dict)]
+    return {str(n.get("name")).lower() for n in nodes} | {s.lower() for n in nodes for s in make_build.options(n).values()}
+
+
+@functools.lru_cache(None)
+def supports() -> tuple[str, ...]:
+    import obtainable
+    return tuple(row["name"] for row in obtainable.gem_index().values() if row["kind"] == "support")
 
 
 def has(words: str, text: str) -> bool:

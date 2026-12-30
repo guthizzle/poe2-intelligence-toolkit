@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_stages  # noqa: E402
 import db  # noqa: E402
 import fight_rows  # noqa: E402
 from pack_play import Burst, Skill, Store, clears  # noqa: E402
@@ -35,10 +36,10 @@ STORE = "PlagueBearerNovaPlayer"
 DEBUFFS = re.compile(r"^(conditionEnemy|multiplier.*(Enemy|Wither)|.*OnEnemy)", re.I)
 
 
-def field_of(level: int) -> dict:
-    """The screen every build is judged on, for a character of this level."""
+def field_of(level: int, area: int = 0) -> dict:
+    """The screen every build is judged on, for a character of this level, or in an area of the level given."""
     s = fight_rows.setting
-    area = min(level, int(s("pack_level")))
+    area = area or min(level, int(s("pack_level")))
     life = db.game().execute("select life from monster_base where level = ?", (area,)).fetchone()[0]
     return {"area_level": area, "life": life * (s("pack_life_more") if area >= 65 else 1), "packs": int(s("pack_packs")), "size": int(s("pack_size")), "spread": s("pack_spread"), "magic": s("pack_magic"),
             "magic_life": s("pack_magic_life"), "wide": s("screen_wide"), "high": s("screen_high")}
@@ -96,8 +97,8 @@ def freeze_bar(pob, name: str, level: int) -> float:
     return max((r["freeze"] for r in pob.ailments([name], {"enemyIsBoss": "None", "enemyLevel": level})["skills"]), default=0.0)
 
 
-def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = None) -> dict:
-    """The clear of the loadout PoB is on, with one skill (else the main skill)."""
+def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = None, area: int = 0) -> dict:
+    """The clear of the loadout PoB is on, with one skill (else the main skill). area: the area's level; left out, that of its stage's maps."""
     import charge_budget
     name = skill or info["context"]["main_skill"]
     rows = [r for r in pob.parts([name] if skill else ()) if r["name"] == name and (r["plain"] > 0 or r["ailments"])]
@@ -108,7 +109,8 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     mine = "\n".join(x["line"] for x in said if x.get("skill") == name)
     lines = [x["line"] for x in said if not x["gem"] or not x.get("support") or name in (x.get("inside") or ()) or x.get("skill") == name]
     known, level = fight_rows.pack_skill(r["id"]), info["context"]["level"]
-    field = field_of(level)
+    boss = None if area else build_stages.boss(info.get("loadout") or "", level)
+    field = field_of(level, area or (min(int(boss["monster_level"]), int(fight_rows.setting("pack_level"))) if boss else 0))
     types = pob.show(name)["context"]
     pob.watch([name])
     radius = ((pob.eval().get("skills") or {}).get(name) or {}).get("radius") or 0.0
@@ -165,6 +167,8 @@ def covers(r: dict) -> str:
     beside = f", and {r['beside_m']:.1f} m around each it hits" if r["beside_m"] else ""
     if r["walking"]:
         return f"{r['radius_m']:.1f} m around you while you walk{beside}"
+    if not (r["line_m"] or r["radius_m"] or r["beside_m"]):
+        return f"only what it hits, from {r['reach_m']:g} m away"
     return ((f"{r['lines']:g} lines of {r['line_m']:.1f} m" if r["lines"] > 1 else f"a line of {r['line_m']:.1f} m") if r["line_m"] else f"{r['radius_m']:g} m around the target") + f"{beside}, from {r['reach_m']:g} m away"
 
 
@@ -190,6 +194,7 @@ def main() -> int:
     ap.add_argument("--skill", default="")
     ap.add_argument("--with", dest="more", action="append", default=[], metavar="NAME", help="count this spread or explosion too")
     ap.add_argument("--without", dest="less", action="append", default=[], metavar="NAME")
+    ap.add_argument("--area", type=int, default=0, metavar="LEVEL", help="the area's level, 65 to 69 for map tiers 1 to 5 (default: the maps of the loadout's stage)")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     if a.build == "bursts":
@@ -201,7 +206,7 @@ def main() -> int:
         with Pob() as pob:
             info = pob.load(Path(a.build))
             info = pob.loadout(a.loadout) if a.loadout else info
-            r = measure(pob, info, a.skill, a.more, a.less)
+            r = measure(pob, info, a.skill, a.more, a.less, area=a.area)
     except (PobError, OSError, ValueError) as e:
         print(e, file=sys.stderr)
         return 1

@@ -54,6 +54,19 @@ class Judging(unittest.TestCase):
         self.assertTrue(gs.lacks(m, {**NEED, "fight": {**fight, "flask": None}}))
         self.assertTrue(gs.lacks({**m, "dps": 10.0}, {**NEED, "fight": fight}), "a long fight needs mana that comes back")
 
+    def test_a_wanted_corruption_costs_the_copies_it_takes(self):
+        """--budget with --corruptions all gave every rare the best corruption for nothing: 7.5M became 10.1M for the same money."""
+        plain = "Rarity: RARE\nX\nSapphire Ring\nImplicits: 0\n+50 to maximum Life"
+        line = gs.other_corruptions(plain, True)[0]
+        with_it = gs.with_corruption(plain, line)
+        s = mock.Mock(had={"Ring 1": plain})
+        copies = gs.Search.corruption_copies(s, "Ring 1", with_it)
+        self.assertGreater(copies, 20)
+        self.assertEqual(copies % gs.VAAL_PARTS, 0)
+        self.assertEqual(gs.Search.corruption_copies(s, "Ring 1", plain), 0)
+        s.had = {"Ring 1": with_it}
+        self.assertEqual(gs.Search.corruption_copies(s, "Ring 1", with_it), 0, "worn already")
+
     def test_rolls_at_the_middle_or_the_top(self):
         self.assertEqual([gs.rolled("(4-6)% increased Attack Speed", b) for b in (False, True)], [("5% increased Attack Speed",), ("6% increased Attack Speed",)])
         self.assertEqual(gs.rolled("(10-20)% reduced Poison Duration on you\n+(1-3) to X", True), ("20% reduced Poison Duration on you", "+3 to X"))

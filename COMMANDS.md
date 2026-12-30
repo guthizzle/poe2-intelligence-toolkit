@@ -37,6 +37,9 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `get_jewel_reach`: which passives a radius jewel reaches in every socket of a build's tree, and what they cost in points
 - `get_build_stages`: the stages every build is made in, and the passive points and resistance penalty at a level
 - `get_small_passive_worth`: whether small passives on their own beat whole clusters for a build, per point
+- `get_respec_order`: the order to give passives back and take new ones, so worn gear keeps its attributes
+- `get_owned_better`: gear you own that clearly beats what a loadout wears
+- `get_stonefist_gloves`: what glove modifiers become on a Martial Artist with Way of the Stonefist
 - `get_fight_plan`, `save_fight_plan`: look up or save what you press in a boss fight with a build
 - `get_verdicts`: what you said about past builds and ideas
 - `get_test_results`: what in-game tests showed, and where Path of Building is wrong
@@ -83,8 +86,11 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `gear_search.py`: the best gear for all slots together, also for a set amount of divines or for levelling
 - `gear_tune.py`: improves the gear a build already wears, towards a goal and limits you choose
 - `tree_weights.py`: the best passive tree, also for every stage with passives kept only until a level, and the best supports
-- `tree_sets.py`: separate passives for two weapon sets, such as one for maps and one for bosses
+- `tree_sets.py`: separate passives for two weapon sets, such as one for maps and one for bosses; it can start from the tree your character has
 - `aims.py`: what every search must keep, never take and aim for, saved under a name
+- `respec_order.py`: the order to give passives back and take new ones, so worn gear keeps its attributes at every step
+- `owned_better.py`: gear you own that clearly beats what a loadout wears
+- `stonefist.py`: what gloves turn into on a Martial Artist, and what the build does with them
 - `small_passives.py`: what small passives give on their own per point, beside the best whole clusters
 - `tree_path.py`: how many points a tree change costs, and what a radius jewel reaches in every socket
 - `tree_picture.py`: draws a tree, or all stages of a build in one picture, each in its own colour
@@ -176,7 +182,7 @@ Agents run these to look after the toolkit, not to answer you.
 - After a patch or Path of Building update: `patch_effects.py`, `official_notes.py`, `pob_sync.py`, `rerun_builds.py`, `recheck.py`,
   `weights_carry.py`, `modifier_diff.py`, `tree_diff.py`
 - Behind other commands: `ask.py`, `mcp_server.py`, `pob_headless.py`, `agent_brief.py`, `try_model.py`
-- Collecting data: `poe2db_uniques.py`, `poe2db_modpools.py`, `poe2db_modscan.py`, `repoe_items_capture.py`, `pob_items_capture.py`,
+- Collecting data: `poe2db_uniques.py`, `poe2db_gems.py` (gems Path of Building lacks), `poe2db_modpools.py`, `poe2db_modscan.py`, `repoe_items_capture.py`, `pob_items_capture.py`,
   `pob_uniques_capture.py`, `prices_capture.py`, `prices_backfill.py`
 - Building tables: `ascendancy_build.py`, `client_tables.py`, `creators_build.py`, `gem_catalogue.py`, `item_catalogue_build.py`,
   `keywords_build.py`, `ladder_build.py`, `ladder_tree_build.py`, `passives_build.py`, `pob_names_build.py`, `prices_build.py`,

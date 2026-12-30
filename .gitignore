@@ -31,6 +31,7 @@ local/tables.json
 /data/prices/*
 /data/wombgift-rates/*
 /data/wombgift-tree/*
+/data/stonefist/*
 /data/atlas-tree/*
 /data/hideout-decorations/*
 /data/client-stats/*
@@ -39,6 +40,7 @@ local/tables.json
 /data/npc-dialogue/*
 !/data/*/README.md
 !/data/skill-gems-1_0/lineage-levels.tsv
+!/data/skill-gems-1_0/not-in-pob.tsv
 
 # Captured data belongs to others; only notes about it are in Git
 /research/raw/*

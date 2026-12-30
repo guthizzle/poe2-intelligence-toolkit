@@ -218,7 +218,7 @@ def state(name: str) -> str:
     for folder in kind.folders:
         path = datasets.DATA / folder
         was = datasets.read(path)
-        shipped = lambda s: s.endswith((".md", "lineage-levels.tsv"))  # a note this repository holds, not data someone added
+        shipped = lambda s: s.endswith((".md", "lineage-levels.tsv", "not-in-pob.tsv"))  # a note this repository holds, not data someone added
         built = [datasets.PIN.fullmatch(s) for s in was.get("built_from", []) if not shipped(s)]
         if not built or not all(m and m[1] in (*kind.sources, *kind.replaces) for m in built):
             return "fuller"
@@ -317,6 +317,15 @@ def get_wombgift_tree() -> str:
         raise Failed(str(e)) from None
 
 
+def get_stonefist() -> str:
+    """What each glove modifier becomes with Way of the Stonefist, one page of poe2db."""
+    import stonefist
+    try:
+        return stonefist.build()
+    except SystemExit as e:
+        raise Failed(str(e)) from None
+
+
 def get_atlas_tree() -> str:
     """The atlas trees' nodes, links and options, from the newest client."""
     import atlas_trees
@@ -361,6 +370,7 @@ OTHERS = {
     "weights": ("real modifier weights, added to the item tables", "poe2db.tw, only when you ask"),
     "wombgift_tree": ("the Genesis Tree: every node, its effects and links", "the newest client and poe2db.tw, only when you ask"),
     "atlas_tree": ("the atlas trees as the game draws them: every node, its links, options and what opens it", "the newest client and poe2db.tw, only when you ask"),
+    "stonefist": ("what each glove modifier becomes on a Martial Artist with Way of the Stonefist", "poe2db.tw, only when you ask"),
     "listings": ("rare items on the trade site", "the guarded trade search: off until the owner turns it on; never run from here"),
     "snapshot_meta": ("a dated snapshot of the meta", "prices by itself; the ladder from a capture made in a browser"),
 }
@@ -375,7 +385,8 @@ def status() -> list[dict]:
         have = {"prices": newest or "missing", "snapshot_meta": max((p.name for p in (datasets.DATA / "ladder").glob("20*") if p.is_dir()), default="no ladder"),
                 "weights": "in the item tables" if any("poe2db" in s for s in datasets.read(datasets.DATA / "item-mods").get("built_from", [])) else "missing",
                 "wombgift_tree": "here" if (datasets.DATA / "wombgift-tree" / "nodes.jsonl").exists() else "missing",
-                "atlas_tree": "here" if (datasets.DATA / "atlas-tree" / "nodes.jsonl").exists() else "missing"}.get(n, "ask")
+                "atlas_tree": "here" if (datasets.DATA / "atlas-tree" / "nodes.jsonl").exists() else "missing",
+                "stonefist": "here" if (datasets.DATA / "stonefist" / "changes.jsonl").exists() else "missing"}.get(n, "ask")
         out.append({"name": n, "holds": about, "state": have, "source": source})
     return out
 
@@ -427,7 +438,7 @@ def run(a: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
     bad = fetch_all(names, a.again, a.replace)
     for n in (n for n in OTHERS if n in a.names):
         try:
-            print({"prices": get_prices, "weights": lambda: get_weights(a.replace), "wombgift_tree": get_wombgift_tree, "atlas_tree": get_atlas_tree, "listings": get_listings,
+            print({"prices": get_prices, "weights": lambda: get_weights(a.replace), "wombgift_tree": get_wombgift_tree, "atlas_tree": get_atlas_tree, "stonefist": get_stonefist, "listings": get_listings,
                    "snapshot_meta": lambda: snapshot_meta(a.ladder, a.tree)}[n](), flush=True)
         except Failed as e:
             bad += 1

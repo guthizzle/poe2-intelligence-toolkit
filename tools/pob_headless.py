@@ -455,14 +455,15 @@ class Pob:
         return {"plan": r["plan"], "inside": r["inside"] or [], "granted": r["granted"] or []}
 
     def gem_groups(self, name: str) -> list[dict]:
-        """A loadout's socket groups without their supports: [{"label", "gems": [{"id", "name", "holds": a meta gem that others go in}]}]."""
+        """A loadout's socket groups without their supports: [{"label", "gems": [{"id", "name", "holds": a meta gem that others go in,
+        "tier", "levels": the character level each gem level needs}]}]."""
         return self._ask({"cmd": "gem_groups", "name": name})["groups"] or []
 
     def read_item(self, raw: str) -> dict:
         """An item as PoB understands it: {"raw": its text, "skills": what it grants, as [{"id": PoB's exact id, "name", "level",
-        "only": there is no gem of that name to socket}]}."""
+        "only": there is no gem of that name to socket}], "lines": [{"kind": enchant, rune, implicit or explicit, "text", "read": PoB counts it}], "rarity", "name"}."""
         r = self._ask({"cmd": "read_item", "raw": raw})
-        return {"raw": r["raw"], "skills": r["skills"] or []}
+        return {"raw": r["raw"], "skills": r["skills"] or [], "lines": r["lines"] or [], "rarity": r["rarity"], "name": r["name"]}
 
     def weapon_damage(self, raw: str) -> list[str]:
         """The damage lines the game shows on this weapon, with its local modifiers and quality in them; [] for an item that is none."""

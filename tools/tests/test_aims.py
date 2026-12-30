@@ -26,6 +26,15 @@ class Words(unittest.TestCase):
         self.assertEqual([a.names_passive(12, ""), a.names_passive(5, "x resonance"), a.names_passive(5, "12% more")], [True, True, False])
         self.assertEqual(a.trees(), ["Act 4"])
 
+    def test_a_list_with_commas_names_each(self):
+        """--ban "support: A, B" banned nothing, as no gem has that whole name."""
+        a = Aims([], ["support: Elemental Focus, Charge Inhibitor", "passive: Resonance, Far Shot", "support: Spark = Rapid Casting I, Spell Echo"])
+        self.assertTrue(a.no("support", "Elemental Focus") and a.no("support", "Charge Inhibitor") and a.no("support", "Spell Echo", "Spark"))
+        self.assertFalse(a.no("support", "Spell Echo", "Arc"))
+        self.assertTrue(a.names_passive(1, "Far Shot", ban=True) and a.names_passive(1, "Resonance", ban=True))
+        with self.assertRaises(aims.BadAim):
+            Aims([], ["support: Elemental Fokus"])
+
     def test_words_without_a_kind_are_slots_or_a_passive(self):
         self.assertEqual([(w.kind, w.where or w.what) for w in Aims(["Ring 1, belt", "Heavy Blade"]).keep], [("item", "Ring 1"), ("item", "Belt"), ("passive", "Heavy Blade")])
 

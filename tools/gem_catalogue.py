@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import datasets  # noqa: E402
 import pob_sync  # noqa: E402
+import poe2db_gems  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,6 +32,7 @@ OUT = ROOT / "data" / "skill-gems-1_0"
 # PoB has no level requirement for lineage supports (it reads as 0); the game
 # does, almost always 65 (R-0394, the owner's in-game gem text and poe2db).
 LINEAGE_LEVELS = OUT / "lineage-levels.tsv"
+SECOND = "With Advanced Thaumaturgy (Gemling Legionnaire) also: "    # the effect of quality that passive adds
 
 
 def lineage_levels() -> dict:
@@ -51,7 +53,6 @@ def lineage_requirement(level: str) -> str:
     return f"unknown (treat as {usual}: {known.count(usual)} of the other {len(known)} are)"
 
 
-EXTRA = ROOT / "research" / "raw" / "2026-12-23_poe2db-gems-missing-from-pob.jsonl"
 RAW_NOTES = ROOT / "research" / "raw" / "2026-12-11_poe2-1.0.0-gem-change-index.md"
 SKILL_FILES = ("act_str", "act_dex", "act_int", "sup_str", "sup_dex", "sup_int", "other")
 SLUG = re.compile(r"[^a-z0-9]+")
@@ -276,7 +277,89 @@ def set_stats(sset: dict, lvl: int) -> dict:
     return out
 
 
-def gem_record(g: dict, skills: dict, desc: Describer) -> dict:
+def sets_of(sk: dict) -> list[dict]:
+    """A skill's parts, such as a wave and its shockwave."""
+    sets = sk.get("statSets") or {}
+    return sets if isinstance(sets, list) else list(sets.values())
+
+
+def own_numbers(sk: dict, lvl: int) -> list[str]:
+    """What a skill that comes with a gem has of its own: a banner's aura has no cost line, an ammunition gem's bolt has its damage here."""
+    lv = level_of(sk.get("levels"), lvl) or {}
+    return [f"{name}: {show(lv[key])}" for name, key, show in (
+        ("Damage multiplier", "baseMultiplier", lambda v: f"{v:g}"), ("Attack speed multiplier", "attackSpeedMultiplier", str),
+        ("Crit chance", "critChance", lambda v: f"{v:g}%"), ("Cooldown", "cooldown", lambda v: f"{v:g} s")) if lv.get(key)]
+
+
+def parts_at(ids: list[str], skills: dict, desc: Describer, lvl: int, seen: set[str]) -> list[tuple[str, list[str]]]:
+    """(name, lines) of every skill that comes with a gem beside its first, at a level. Lines already told are left out."""
+    out = []
+    for one in ids:
+        sk = skills.get(one) or {}
+        name = (sk.get("name") or "").replace("{0}", "").strip(" :")
+        name = name if " " in name or name.istitle() else ""
+        for k, sset in enumerate(sets_of(sk)):
+            lines = [ln for ln in desc.describe(set_stats(sset, lvl), sset.get("statDescriptionScope")) if ln not in seen]
+            seen.update(lines)
+            label = sset.get("label") or ""
+            label = label if " " in label or label.istitle() else ""
+            lines = (own_numbers(sk, lvl) if not k else []) + lines
+            if lines:
+                out.append((": ".join(dict.fromkeys(x for x in (name, label) if x)) or "Also", lines))
+    return out
+
+
+def load_minions(L, root: Path) -> dict[str, list[tuple[str, dict]]]:
+    """{a gem's skill: [(minion, one of its skills)]}, for every skill that brings minions."""
+    data = root / "src" / "Data"
+    if not (data / "Minions.lua").exists():
+        return {}
+    stub = L.eval("function(...) return {...} end")
+    bring, own = L.table(), L.table()
+    for name in SKILL_FILES:
+        L.execute((data / "Skills" / f"{name}.lua").read_text(encoding="utf-8"))(bring, stub, stub, stub)
+    L.execute((data / "Skills" / "minion.lua").read_text(encoding="utf-8"))(own, stub, stub, stub)
+    beasts = L.execute((data / "Minions.lua").read_text(encoding="utf-8"))(stub, stub)
+    out = {}
+    for key_, sk in bring.items():
+        names = list(sk.minionList.values()) if sk.minionList else []
+        found = [(beasts[n].name, own[s]) for n in names if beasts[n] for s in beasts[n].skillList.values() if own[s]]
+        if found:
+            for _, s in found:   # Lua functions and mod objects
+                s.baseMods = s.preDamageFunc = None
+                for part in (s.statSets.values() if s.statSets else ()):
+                    part.statMap = part.baseMods = None
+            out[key_] = [(who, py(s)) for who, s in found]
+    return out
+
+
+# A minion's damage is a share of what a monster of its level deals, so the number in its skill says nothing by itself: PoB works it out.
+SHARE = re.compile(r"Deals [\d.]+ (to [\d.]+ )?\w+ Damage", re.I)
+
+
+def minion_parts(sk_id: str, minions: dict, desc: Describer, lvl: int) -> list[tuple[str, list[str]]]:
+    """What the gem's minions do themselves at a gem level."""
+    out, seen = [], set()
+    for who, sk in minions.get(sk_id, []):
+        name = sk.get("name") or ""
+        if name in seen or not (" " in name or name.istitle()):
+            continue
+        seen.add(name)
+        lines = own_numbers(sk, lvl)
+        for sset in sets_of(sk):
+            label = sset.get("label") or name
+            if label.lower() == "hidden":
+                continue
+            lines += [ln if label in (name, who) else f"{label}: {ln}" for ln in desc.describe(set_stats(sset, lvl), sset.get("statDescriptionScope")) if not ln.startswith("Undescribed") and not SHARE.match(ln)]
+        lines = list(dict.fromkeys(lines))
+        if sk.get("description"):
+            lines.insert(0, sk["description"].replace("\n", " "))
+        if lines:
+            out.append((f"{who}: {name}" if name != who else name, lines))
+    return out
+
+
+def gem_record(g: dict, skills: dict, desc: Describer, minions: dict | None = None) -> dict:
     sk = skills.get(g.get("grantedEffectId")) or {}
     reqs = [c for k, c in COLOUR if g.get(k)]
     tags = g.get("tags") or {}
@@ -318,8 +401,8 @@ def gem_record(g: dict, skills: dict, desc: Describer) -> dict:
     else:
         source = "other"
 
-    sets = sk.get("statSets") or {}
-    sets = sets if isinstance(sets, list) else list(sets.values())
+    sets = sets_of(sk)
+    granted = [g[k] for k in GRANT_KEYS if g.get(k)]
     detail_levels = [1] if max_lvl == 1 else [1, 20]
     stat_lines = {}
     for n in detail_levels:
@@ -329,21 +412,21 @@ def gem_record(g: dict, skills: dict, desc: Describer) -> dict:
             lines = [ln for ln in desc.describe(st, sset.get("statDescriptionScope")) if ln not in seen]
             seen.update(lines)
             blocks.append((sset.get("label") or sk.get("name") or g["name"], lines))
+        if not is_support:   # they have the gem's level
+            blocks += parts_at(granted[1:], skills, desc, n, seen)
+            blocks += [b for one in granted for b in minion_parts(one, minions or {}, desc, n)]
+        if any(lines for _, lines in blocks):
+            blocks = [b for b in blocks if b[1]]
         stat_lines[n] = blocks
-    q = []
-    for row in (sk.get("qualityStats") or []):
-        if isinstance(row, list) and len(row) >= 2:
-            q.append((row[0], row[1]))
+    q = [(row[0], row[1], said) for key, said in (("qualityStats", ""), ("altQualityStats", SECOND)) for row in sk.get(key) or [] if isinstance(row, list) and len(row) >= 2]
     qscope = sets[0].get("statDescriptionScope") if sets else None
     quality = []
-    for k, v in q:
+    for k, v, said in q:
         val = round(v * 20, 2)
         got = desc.describe({k: val}, qscope, single=True)
-        quality += [ln for ln in got if not ln.startswith("Undescribed")] or [f"`{k}` +{val}"]
-    first = level_of((sets[0].get("levels") if sets else None), 1) or {}
-    last = level_of((sets[0].get("levels") if sets else None), 20 if max_lvl >= 20 else 1) or {}
-    granted = [g.get(k) for k in ("grantedEffectId", "secondaryGrantedEffectId", "additionalGrantedEffectId1",
-                                  "additionalGrantedEffectId2", "additionalGrantedEffectId3") if g.get(k)]
+        quality += [said + ln for ln in [x for x in got if not x.startswith("Undescribed")] or [f"`{k}` +{val}"]]
+    # What a support sets off has no level in the gem's data, so its first and twentieth are told apart from the support's own lines.
+    sets_off = {n: parts_at(granted[1:], skills, desc, n, set()) for n in (1, 20)} if is_support and len(granted) > 1 else {}
     fam = g.get("gemFamily") or sk.get("gemFamily") or ""
     if isinstance(fam, list):
         fam = ", ".join(fam)
@@ -369,8 +452,8 @@ def gem_record(g: dict, skills: dict, desc: Describer) -> dict:
         "uses": lvmax.get("storedUses", ""),
         "cast_time": sk.get("castTime", ""),
         "attack_speed_mult": lvmax.get("attackSpeedMultiplier", ""),
-        "dmg_mult_1": first.get("baseMultiplier", "") if isinstance(first, dict) else "",
-        "dmg_mult_max": last.get("baseMultiplier", "") if isinstance(last, dict) else "",
+        "dmg_mult_1": lv1.get("baseMultiplier", ""),
+        "dmg_mult_max": lvmax.get("baseMultiplier", ""),
         "crit_chance": lvmax.get("critChance", ""),
         "description": (sk.get("description") or "").replace("\n", " "),
         "requires": stype("requireSkillTypes"), "adds": stype("addSkillTypes"), "excludes": stype("excludeSkillTypes"),
@@ -378,7 +461,7 @@ def gem_record(g: dict, skills: dict, desc: Describer) -> dict:
         "granted_names": [skills[x]["name"] for x in granted[1:] if x in skills and " " in (skills[x].get("name") or "x x")
                           and skills[x].get("name")],
         "legacy": bool(sk.get("legacy")),
-        "stat_lines": stat_lines,
+        "stat_lines": stat_lines, "sets_off": sets_off,
         "quality": quality,
         "_fingerprint": fingerprint(g, skills),
     }
@@ -441,13 +524,6 @@ def names_in_pob(name: str, pob_keys: set[str]) -> list[str]:
         if found:
             return found
     return [name]
-
-
-def extra_gems() -> list[dict]:
-    """Gems of 1.0 that PoB lacks, as poe2db shows them."""
-    if not EXTRA.exists():
-        return []
-    return [json.loads(line) for line in EXTRA.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def missing_status(n: dict, status: str, detail: str, pob_keys: set[str]) -> str:
@@ -552,6 +628,11 @@ def detail_md(r: dict) -> str:
             if len(blocks) > 1:
                 out += ["", f"*{label}*"]
             out += [f"- {ln}" for ln in lines] or ["- (no stats)"]
+    for n, blocks in (r.get("sets_off") or {}).items():
+        if blocks:
+            out += ["", f"## What it sets off, at level {n} of its own"]
+            for label, lines in blocks:
+                out += ["", f"*{label}*"] + [f"- {ln}" for ln in lines]
     if r["quality"]:
         out += ["", "## Quality (at 20%)"] + [f"- {ln}" for ln in r["quality"]]
     return "\n".join(out) + "\n"
@@ -564,8 +645,8 @@ def main() -> int:
     live = lock.get("skill_data") == "1.0"
     pob_ver = lock.get("pob_version", "?")
     L, gems, skills = load_pob(POB)
-    desc = Describer(L, POB)
-    recs = [gem_record(g, skills, desc) for g in gems.values()]
+    desc, minions = Describer(L, POB), load_minions(L, POB)
+    recs = [gem_record(g, skills, desc, minions) for g in gems.values()]
 
     _, gems2, skills2 = load_pob(old_root)
     old_fp = {g.get("variantId") or g["gameId"].rsplit("/", 1)[-1]: fingerprint(g, skills2) for g in gems2.values()}
@@ -608,29 +689,31 @@ def main() -> int:
         r["name_1_0"] = rn.group(1).strip() if rn else r["name"]
 
     # Names in the notes that PoB does not have: old names, removed gems, and a few that only poe2db shows.
-    shown = {key(e["name"]): e for e in extra_gems()}
+    shown = {key(e["name"]): e for e in poe2db_gems.gems() if key(e["name"]) not in pob_keys}
+    for e in shown.values():   # a gem newer than the 1.0.0 notes
+        notes.setdefault(key(e["name"]), {"name": e["name"], "kind": "N", "aspects": "", "section": "sup" if e["kind"] == "support" else "", "flags": ""})
     for k, n in notes.items():
         name = n["name"]
         if k not in pob_keys:
-            kind = "support" if ("Support" in n["flags"] or n["section"] == "sup") else ("spirit" if "Persistent" in n["flags"] else "active")
+            kind = shown[k]["kind"] if k in shown else "support" if ("Support" in n["flags"] or n["section"] == "sup") else ("spirit" if "Persistent" in n["flags"] else "active")
             status, detail = note_status(n)
             page = shown.get(k, {})
             recs.append({
                 "id": "notes-" + slug(name), "name": name, "kind": kind, "gem_type": "",
                 "source": page.get("source") or ("lineage" if "Lineage" in n["flags"] else ("item" if n["section"] == "item" else "gem")),
-                "colour": page.get("colour", "unknown"), "tier": page.get("tier", ""), "max_level": "", "tags": page.get("tags", ""), "tag_keys": [],
+                "colour": page.get("colour", "unknown"), "tier": page.get("tier", ""), "max_level": page.get("max_level", ""), "tags": page.get("tags", ""), "tag_keys": [],
                 "weapons": "", "family": page.get("family", ""),
-                "req_level_1": "", "req_level_max": "", "cost_1": "", "cost_max": "", "spirit_1": "", "spirit_max": "",
-                "cooldown": "", "uses": "", "cast_time": "", "attack_speed_mult": "", "dmg_mult_1": "", "dmg_mult_max": "",
+                "req_level_1": "", "req_level_max": "", "cost_1": page.get("cost", ""), "cost_max": page.get("cost", ""), "spirit_1": page.get("spirit", ""), "spirit_max": page.get("spirit", ""),
+                "cooldown": "", "uses": "", "cast_time": "", "attack_speed_mult": "", "dmg_mult_1": page.get("multiplier", ["", ""])[0], "dmg_mult_max": page.get("multiplier", ["", ""])[1],
                 "crit_chance": "", "description": page.get("description", ""), "requires": "", "adds": "", "excludes": "", "granted": [], "granted_names": [],
-                "legacy": False, "stat_lines": {1: [("", page["stats"])]} if page else {}, "quality": [], "mechanics": [],
+                "legacy": False, "stat_lines": {lvl: [("", lines)] for lvl, lines in page.get("stats", {}).items()}, "quality": page.get("quality", []), "mechanics": [],
                 "name_1_0": name,
                 "notes_1_0": "new in 1.0" if n["kind"] == "N" else status,
-                "notes_detail": f"{n['flags']} ({n['section']})" if n["kind"] == "N" else detail,
+                "notes_detail": (f"{n['flags']} ({n['section']})" if n["flags"] else "") if n["kind"] == "N" else detail,
                 "pob_change": "not in PoB",
-                "data_status": page["data_status"] if page else missing_status(n, status, detail, pob_keys),
+                "data_status": "poe2db, current text (not in PoB)" if "stats" in page else "unknown: not in PoB, and its poe2db page couldn't be read" if page else missing_status(n, status, detail, pob_keys),
             })
-            recs[-1]["mechanics"] = mechanics_of(recs[-1]) if page else []
+            recs[-1]["mechanics"] = mechanics_of(recs[-1]) if "stats" in page else []
             new = re.search(r"renamed to ([^;]+)", detail)
             if new:
                 recs[-1]["name_1_0"] = new.group(1).strip()
@@ -670,7 +753,7 @@ def main() -> int:
         "notes_status": {s: sum(1 for r in recs if r["notes_1_0"] == s) for s in sorted({r["notes_1_0"] for r in recs})},
         "pob_change": {s: sum(1 for r in recs if r["pob_change"] == s) for s in sorted({r["pob_change"] for r in recs})},
     }, indent=1) + "\n", encoding="utf-8")
-    datasets.stamp(OUT, [datasets.pin("pob-poe2"), datasets.pin("pob-poe2-old")] + [p for p in (RAW_NOTES, EXTRA) if p.exists()])
+    datasets.stamp(OUT, [datasets.pin("pob-poe2"), datasets.pin("pob-poe2-old")] + [p for p in (RAW_NOTES, poe2db_gems.LIST) if p.exists()])
     print(f"{len(recs)} gems written to {OUT.relative_to(ROOT)}")
     return 0
 

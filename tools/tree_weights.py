@@ -728,16 +728,17 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
         print(f"  {setting} {', '.join(names)}")
     if a.write:
         print(f"Written to {a.write}. Run tools/build_check.py on it.")
-        picture(a, tree_picture.compared(search.first | search.fixed_sets, tree | search.fixed_sets), a.loadout or path.stem)
+        picture(a, tree_picture.compared(search.first | search.fixed_sets, tree | search.fixed_sets), a.loadout or path.stem, a.loadout)
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     return res
 
 
-def picture(a: argparse.Namespace, what: tuple, title: str = "") -> None:
+def picture(a: argparse.Namespace, what: tuple, title: str = "", last: str | None = None) -> None:
     """The new tree drawn beside the file it was written to."""
     if not a.no_picture:
-        print(tree_picture.told(tree_picture.save(Path(a.write).with_suffix(""), *what, title)))
+        jewels, more = tree_picture.named(Path(a.write), last or tree_picture.trees(Path(a.write))[-1][0])
+        print(tree_picture.told(tree_picture.save(Path(a.write).with_suffix(""), what[0], what[1] + more, title, jewels)))
 
 
 def beaten(same: bool, before: float, after: float) -> str:
@@ -955,7 +956,7 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
             print(f"  {plan['name']}: DPS {m['dps']:,.0f}, effective life {m['ehp']:,.0f}" + (f"; SHORT of {short}" if short else ""))
     if a.write:
         shutil.copyfile(source, a.write)
-        picture(a, tree_picture.staged([(name, trees.get(name) or trees_of(path, [name])) for name in order]))
+        picture(a, tree_picture.staged([(name, trees.get(name) or trees_of(path, [name])) for name in order]), last=order[-1])
     work.cleanup()
     nodes = tp.load_tree()
     for n, ids in sorted(back.items()):

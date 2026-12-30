@@ -9,13 +9,14 @@
   python tools/skill_test.py "Sunder" --inside "Ancestral Warrior Totem"          a skill something else uses
   python tools/skill_test.py "Ice Strike" --keep start.xml      also writes the best one as a build file to go on from
 
-Each saved endgame loadout lends its gear, tree and buffs, with its own main skill taken out and its hand-typed modifiers left
-off. When fewer than three hold a weapon the skill can use, the others get one: a saved build's, or a rare made up in PoB (a Sceptre for a
+Each saved endgame loadout lends its gear, its tree and the buffs that Spirit keeps up, which the result names. Its own main skill, its other buttons, its
+hand-typed modifiers and all its settings stay out: the enemy is PoB's Pinnacle boss with that boss's own resistances, not shocked, withered or broken
+by anything but the skill and those buffs. When fewer than three hold a weapon the skill can use, the others get one: a saved build's, or a rare made up in PoB (a Sceptre for a
 minion skill). A skill that an ascendancy grants (Hollow Resonance) is tried on that ascendancy, with only the points to it. The skill goes into each, the best few get their supports searched, then every unique is tried in its slot, one at a time
 and then together. A minute or two a skill. Several in one call share the machine properly; calls beside each other only wait for one another.
 To rate a skill beside a build you have, such as a map skill, use tools/try_out.py "skill: +<skill>, <supports>".
 
-It never says a skill is bad. The tree and the rare items still belong to another skill, and combinations with other skills,
+It never says a skill is bad. What PoB takes for granted and the skill's text doesn't give away (Glory, a target to cull, mana, damage of a second part) is said under CAREFUL. The tree and the rare items still belong to another skill, and combinations with other skills,
 passives and jewels aren't tried, so the number is a start and not what the skill can reach. Quote it only with the line the
 tool prints beside it. Next steps for a skill worth more: tools/tree_weights.py for the tree, then tools/task.py finish build.
 """
@@ -32,6 +33,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import affix_check  # noqa: E402
@@ -63,6 +65,17 @@ TWO_HANDS = {"Bow", "Crossbow", "Staff", "Quarterstaff", "Warstaff", "Two Hand M
 WORTH = 1        # percent: a smaller gain isn't worth a slot
 LIFE = 0.3       # what 1% of effective life counts for beside 1% of damage, as in tools/tree_weights.py
 TREE = "the tree"   # the name of typed lines that stand for a tree another class can't take
+BOSS = {"enemyIsBoss": "Pinnacle", "conditionHitRecently": True, "conditionUsedSkillRecently": True, "multiplierNearbyEnemies": 1, "multiplierNearbyRareOrUniqueEnemies": 1,
+        "sigilOfPowerStages": 0}     # what is true of any skill used on one boss
+OWN_KIND = {"Attack": "conditionAttackedRecently", "Spell": "conditionCastSpellRecently"}
+STAYS = re.compile(r"quest|resistancePenalty$")      # settings that are the character's own: what its quests gave
+PLAIN = {"Punch", "Bow Shot", "Crossbow Shot", "Mace Strike", "Quarterstaff Strike", "Spear Stab", "Spear Throw", "Dagger Stab", "Sword Slash", "Maul", "Shred", "Parry"}   # what PoB counts once a skill can't be used
+UNSURE = re.compile(r"^Vs |-(Infused|Enhanced|Charged)$|Empowered|Enraged|Perfect|Readied|Ambushing|Stealth|Improved|Third|Fourth|Final")   # a stat set for some uses or enemies only
+CATCH = {   # words of a gem's text -> what PoB counts all the same
+    r"Requires (\d+) Glory|maximum Glory": "it needs {0} Glory for each use, and PoB counts it as fast as it can be used: work out how often the build has that",
+    r"Requires (\d+) (\w+) Charges? to use": "each use needs {0} {1} Charge, which PoB takes as there",
+    r"Cull threshold|Low Life": "its text speaks of an enemy at the Cull threshold or on Low Life, and PoB counts it on a healthy boss",
+    r"(?:Consume|Target|Cause|devour|explod\w+) (?:a |nearby )?Corpses?|of\W+Corpse's": "it works on corpses, and a lone boss leaves none"}
 GIANT = "Giant's Blood"   # holds a two-handed weapon in one hand
 BASES = 8        # of a weapon tried when a rare has to be made up
 PER_SLOT = 4     # uniques per slot tried together
@@ -196,8 +209,13 @@ def giver_of(skill: str) -> tuple[str, str] | None:
     if (obtainable.gem_index().get(skill.lower()) or {}).get("source") == "gem":
         return None
     line = f"grants skill: {skill.lower()}"
-    return next(((str(n["name"]), n.get("ascendancyName") or "") for n in make_build.tree_data()["nodes"].values()
-                 if isinstance(n, dict) and n.get("name") and any(re.sub(r"level \S+ ", "", s.lower()) == line for s in tree_path.stats(n))), None)
+    grants = lambda lines: any(re.sub(r"level \S+ ", "", s.lower()) == line for s in lines)
+    for n in make_build.tree_data()["nodes"].values():
+        if isinstance(n, dict) and n.get("name"):
+            for x in (n, *(n["options"].values() if isinstance(n.get("options"), dict) else ())):   # a passive with a choice is taken by the choice's name
+                if x.get("name") and grants(tree_path.stats(x)):
+                    return str(x["name"]), n.get("ascendancyName") or ""
+    return None
 
 
 def with_giver(plan: dict, giver: tuple[str, str]) -> dict:
@@ -239,10 +257,32 @@ def second_weapon(plan: dict, skill: str) -> tuple[dict, str] | None:
     return plan, by
 
 
+def catches(skill: str) -> list[str]:
+    """What the skill's own text asks for that PoB counts as given."""
+    text, out = re.sub(r"\s*\n- |\s+", " ", gem_text(obtainable.gem_index().get(skill.lower()) or {}).partition("## Level 1\n")[0].partition("\n> ")[2]
+                      + " " + gem_text(obtainable.gem_index().get(skill.lower()) or {}).partition("## Level 1\n")[2].partition("\n## ")[0]), []
+    for words, said in CATCH.items():
+        found = [m for m in re.finditer(words, text, re.I)]
+        if found:
+            best = max(found, key=lambda m: sum(g is not None for g in m.groups()))
+            out.append(said.format(*(g or "full" for g in best.groups())))
+    return out
+
+
+def kept_up(group: dict) -> bool:
+    """Whether a group of the donor is a buff that Spirit keeps up, or one that worn gear and passives bring by themselves."""
+    row = obtainable.gem_index().get(name_of_group(group).lower()) or {}
+    return bool(group.get("from") or row.get("spirit_1") or "Persistent" in (row.get("tags") or ""))
+
+
 def staged(skill: str, stages: int) -> str:
     """What to say when a skill has stages and nobody said how many count."""
     tags = (obtainable.gem_index().get(skill.lower()) or {}).get("tags", "")
     return f"{skill} has stages, and PoB may count only one of them: --stages <n> counts more." if "Staged" in tags and not stages else ""
+
+
+def name_of_group(group: dict) -> str:
+    return group["gems"][0] if isinstance(group["gems"][0], str) else group["gems"][0]["name"]
 
 
 def held(gems: list) -> int:
@@ -252,12 +292,16 @@ def held(gems: list) -> int:
 
 
 def drafted(plan: dict, skill: str, part: int, level: int, quality: int, inside: str | None = None, stat_set: int = 0, stages: int = 0) -> dict:
-    """The donor's plan with this skill in place of its own damage skills, and no hand-typed modifiers. stages: how many of its stages count."""
+    """The donor's gear, tree and lasting buffs with this skill, against a boss we set ourselves: nothing typed by hand and none of its settings.
+    stages: how many of its stages count."""
     plan, giver = copy.deepcopy(plan), giver_of(skill)
     x = plan["loadouts"][0]
     x["custom"] = {k: v for k, v in x["custom"].items() if k == TREE}
-    x["config"].pop("customMods", None)
-    kept = [{**g, "full_dps": False} for g in x["skills"][1:] if (not g.get("full_dps") or g.get("from")) and not (giver and g.get("from") == giver[0])]
+    if (obtainable.gem_index().get(skill.lower()) or {}).get("weapons") == "Unarmed":
+        x["items"] = {k: v for k, v in x["items"].items() if k not in ("Weapon 1", "Weapon 2")}
+    kind = OWN_KIND.get((obtainable.gem_index().get(skill.lower()) or {}).get("gem_type", ""))
+    x["config"] = {k: v for k, v in x["config"].items() if STAYS.match(k)} | BOSS | ({kind: True} if kind else {})
+    kept = [{**g, "full_dps": False} for g in x["skills"][1:] if (not g.get("full_dps") or g.get("from")) and kept_up(g) and not (giver and g.get("from") == giver[0])]
     x["skills"] = [{"gems": [{"name": skill, "level": level, "quality": quality, "stages": stages} if stages else skill, *([{"name": inside, "level": level, "quality": quality}] if inside else [])], "level": level, "quality": quality, "part": part, "full_dps": True, **({"from": giver[0]} if giver else {}), **({"stat_set": stat_set} if stat_set else {})}, *kept]
     return plan
 
@@ -268,11 +312,59 @@ def deals(r: dict) -> float:
 
 
 def stronger_set(pob: Pob, skill: str) -> dict | None:
-    """The stat set of this skill that deals more than the one PoB counts now (a row of Pob.parts), None when that is the strongest."""
+    """The stat set of this skill that deals more than the one PoB counts now (a row of Pob.parts), None when that is the strongest. A set that only
+    counts at times (against a frozen enemy, with an infusion) isn't taken: the result names it instead."""
     sets = [r for r in pob.parts([skill], every=True) if r["name"] == skill]
     now = max((deals(r) for r in sets if r["picked"]), default=0.0)
-    best = max((r for r in sets if not r["picked"]), key=deals, default=None)
+    best = max((r for r in sets if not r["picked"] and not UNSURE.search(r["part"] or "")), key=deals, default=None)
     return best if best and deals(best) > now else None
+
+
+def other_sets(pob: Pob, skill: str) -> list[tuple[str, float]]:
+    """(name, damage a second) of what the skill also deals and the number leaves out, as the open build stands."""
+    return [(r["part"] or "another part", deals(r)) for r in pob.parts([skill], every=True) if r["name"] == skill and not r["picked"] and deals(r) > 0]
+
+
+def careful(d: Draft, skill: str) -> list[str]:
+    """What the number takes for granted."""
+    out = catches(skill)
+    if (short := mana_fix.mana_net(d.best)) < 0 and d.best["mana_cost_ps"] > 0:
+        pool = max(d.best.get("mana_unreserved") or d.best["mana"], 0)
+        out.append(f"mana runs out after {pool / -short:.0f} s ({-short:,.0f} a second short), and PoB counts on")
+    for name, dps in d.others:
+        out.append(f"its {name} would be {dps:,.0f} a second, and isn't in the number: " + ("only while its condition holds" if UNSURE.search(name) else "add it where both hit the same enemy"))
+    return out
+
+
+STOPS = (   # what a support's text says the skill can't do any more -> the words by which this skill (own) or a gem beside it lives on that
+    (r"cannot inflict Elemental Ailments|cannot (?:inflict )?(?:Ignite|Shock|Freeze)\b|cannot cause Freeze buildup", "beside", r"enemies you (?:Ignite|Shock|Freeze)|when you (?:Freeze|Shock|Ignite)"),
+    (r"cannot deal Critical Hits", "beside", r"when you Critically Hit|enemies you / Critically Hit"),
+    (r"cannot consume Charges", "own", r"Charges? (?:was |were )?Consumed|consum\w+ (?:\w+ ){0,3}Charges?"),
+    (r"cannot consume (?:\w+ )?Infusions", "own", r"consum\w+ (?:\w+ ){0,3}Infusions?"),
+)
+
+
+def ends_ailments(support: str) -> bool:
+    """Whether the skill can't put an elemental ailment on enemies any more with this support, such as Elemental Focus."""
+    return bool(re.search(STOPS[0][0], gem_text(obtainable.gem_index().get(support.lower()) or {}), re.I))
+
+
+def stopped_by(skill: str, groups: list[dict]) -> Callable[[str], bool]:
+    """Whether a support takes away what this build runs on, such as the shocks its Cast on Elemental Ailment waits for. PoB counts that trigger all the same.
+    groups: the skills of the loadout, as a plan has them."""
+    index = obtainable.gem_index()
+    said = lambda name: gem_text(index.get(name.lower()) or {})
+    names = {g["name"] if isinstance(g, dict) else g for x in groups for g in x["gems"]} - {skill}
+    beside = " ".join(said(n) for n in names if (index.get(n.lower()) or {}).get("kind") == "meta")
+    lost = [stop for stop, whose, needs in STOPS if re.search(needs, said(skill) if whose == "own" else beside, re.I)]
+    return lambda name: any(re.search(stop, said(name), re.I) for stop in lost)
+
+
+def not_there(pob: Pob, d: Draft, skill: str) -> bool:
+    """Whether PoB left this skill out and Full DPS is the plain attack it falls back on, such as Punch."""
+    d.open(pob)
+    counted = {r["name"] for r in pob.parts([], every=False) if r.get("counted")}
+    return bool(counted) and counted <= PLAIN - {skill}
 
 
 class Draft:
@@ -286,6 +378,7 @@ class Draft:
         self.asc = self.plan = self.file = None
         self.found: list[dict] = []    # uniques that help on their own
         self.worn: list[dict] = []     # those worn together
+        self.others: list[tuple[str, float]] = []   # its other damage, which the number leaves out
         self.waiting: list[dict] = []  # supports that would do more if their condition held
         try:
             lent = lent or make_build.plan_of(donor[0], donor[1])
@@ -305,6 +398,8 @@ class Draft:
                     break  # no more parts, or none that this weapon can use
             self.other_damage(a, pob, folder, lent)
             self.both_hands(a, pob, folder)
+            if self.base["dps"] and not_there(pob, self, a.skill):
+                self.file, self.base, self.why = None, {"dps": 0.0}, f"PoB leaves {a.skill} out here and counts a plain attack instead, so this is no measurement"
         except (make_build.BadPlan, PobError, KeyError, ValueError) as e:
             self.why = str(e)
 
@@ -547,7 +642,7 @@ def ready(crew: Crew, a: argparse.Namespace, lend: list[tuple[Path, str]], folde
                 break
     if not change:
         return plans, {}
-    what = f"{said} {weapon_kind(change[0]['raw'])}, because {'too few saved builds hold' if fit else 'the lending build does not hold' if a.donor else 'no saved build holds'} a weapon it can use"
+    what = f"{said} {weapon_kind(change[0]['raw'])}, because {'too few saved builds hold' if fit else 'the lending build does not hold' if a.donor else 'no saved build holds'} a weapon it can use. The tree is for another weapon, so this reads low"
     return {**plans, **{d: wear(plans[d], change) for d in rest}}, {d: what for d in rest}
 
 
@@ -576,6 +671,12 @@ def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
         for d, (worn, best, n) in zip(deep, crew.each(together, deep)):
             d.worn, d.best = worn, best
             d.tries += n
+
+        def rest(p: Pob, d: Draft) -> None:
+            d.open(p)
+            p.apply(items=[c for u in d.worn for c in u["change"]])
+            d.others = other_sets(p, a.skill)
+        crew.each(rest, deep)
         return sorted(deep, key=lambda d: -d.best["dps"]), drafts
     finally:
         crew.close()
@@ -593,15 +694,18 @@ def report(skill: str, deep: list[Draft], drafts: list[Draft], failed: list[Draf
                 f"- uniques: {', '.join(priced(u) for u in d.worn) or 'none helped'}",
                 f"- after that: fire, cold and lightning resistance {caps}, effective life {d.best['ehp']:,.0f}"
                 + (f", skill part {d.part}" if d.part > 1 else "") + (f", its {d.stat_set} damage" if d.stat_set else "") + (f", with {d.hands}" if d.hands else "")]
+        lent = [name_of_group(g) for g in d.plan["loadouts"][0]["skills"][1:]]
+        out.append(f"- counts the lender's buffs: {', '.join(dict.fromkeys(lent)) or 'none'}")
+        out += [f"- CAREFUL: {x}" for x in careful(d, skill)]
         for w in d.waiting:
             lines = "; ".join(build_view.support_lines(texts[w["new"]]))[:160] if w["new"] in texts else ""
             out.append(f"- could add: {w['new']} for {w['old']}, {w['dps_pct']:+.0f}% if its condition always holds: {lines}")
         out.append("")
     tried = {d.asc for d in drafts if d.file and d.base["dps"] > 0}
-    out.append(f"Tried in {sum(d.file is not None for d in drafts)} saved loadouts ({len(failed)} couldn't be read); it does damage with the gear of "
+    out.append(f"Tried in {sum(d.file is not None for d in drafts)} saved loadouts ({len(failed)} couldn't be read or can't use it); it does damage with the gear of "
                f"{', '.join(sorted(tried)) or 'none of them until a unique weapon was tried'}.")
     out.append(f"Say it like this: \"{skill} reached {deep[0].best['dps']:,.0f} Full DPS in PoB in a quick test of {sum(d.tries for d in drafts):,} tries "
-               f"({seconds:.0f} s). Not optimised: the tree and rare items are another skill's, so this is a start, not its limit.\"")
+               f"({seconds:.0f} s), against PoB's Pinnacle boss. Not optimised: the tree and rare items are another skill's, so this is a start, not its limit.\"")
     out.append("A low number says the borrowed gear and tree don't suit the skill. It is no reason to drop it: give a --donor that does, or build it.")
     return "\n".join(out)
 

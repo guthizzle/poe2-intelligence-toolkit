@@ -28,6 +28,19 @@ def plan():
 
 
 class Parts(unittest.TestCase):
+    def test_the_owners_least_life_counts_at_endgame_only(self):
+        with mock.patch.object(qb.builds, "least", lambda what: 40000.0):
+            self.assertEqual([qb.least_life(97), qb.least_life(60)], [40000, qb.NEED["life"]])
+        with mock.patch.object(qb.builds, "least", lambda what: None):
+            self.assertEqual(qb.least_life(97), qb.NEED["life"])
+
+    def test_a_passive_with_a_choice_gets_the_best_one(self):
+        """Left open, PoB counts Far Shot and Point Blank both: 2.51M that is 1.57M."""
+        node = next(i for i, n in qb.make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("name") == "Projectile Proximity Specialisation")
+        w = mock.Mock(picked={}, score=lambda m: m["v"], measure=lambda plans: [{"v": 5 if "Point Blank" in p["loadouts"][0]["passives"] else 3} for p in plans])
+        plan, m, made = qb.Work.decided(w, {"loadouts": [{"passives": ["Resonance", node]}]})
+        self.assertEqual((plan["loadouts"][0]["passives"], m, made, w.picked), (["Resonance", "Point Blank"], {"v": 5}, ["Point Blank"], {"Point Blank": node}))
+
     def test_only_what_reserves_spirit_is_a_buff(self):
         self.assertEqual([qb.is_buff(n) for n in ("Herald of Ash", "Berserk", "Blink", "Cast on Critical", "Ice Shot", "no such gem")],
                          [True, True, False, False, False, False])
@@ -72,7 +85,7 @@ class Parts(unittest.TestCase):
 
     def test_files_asks_which_loadout(self):
         with mock.patch.object(qb.make_build, "plan_of", return_value={"loadouts": [{"name": "Act 1"}, {"name": "Endgame"}]}), mock.patch.object(qb.subprocess, "run") as run:
-            self.assertEqual(qb.files(SimpleNamespace(build=Path("x.xml"), loadout=None), Path(".")), 2)
+            self.assertEqual(qb.files(SimpleNamespace(life=12000, build=Path("x.xml"), loadout=None), Path(".")), 2)
         run.assert_not_called()
 
     def test_idle_passives_go_unless_they_carry_others(self):
@@ -222,7 +235,7 @@ class Whole(unittest.TestCase):
             folder = Path(tmp)
             start, out = folder / "start.xml", folder / "out.xml"
             make_build.make(plan(), start)
-            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, extra_life=None, corruptions=None, budget=None, quick=False)
+            a = SimpleNamespace(life=12000, build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, extra_life=None, corruptions=None, budget=None, quick=False)
             said = io.StringIO()
             with contextlib.redirect_stdout(said), \
                     mock.patch.object(qb, "FIRST", (("buffs", 0), ("ascendancy", 0), ("supports", 0))), mock.patch.object(qb, "ROUND", (("new tree", 8),)):
@@ -245,7 +258,7 @@ class Whole(unittest.TestCase):
                 folder = Path(tmp)
                 start, out = folder / "start.xml", folder / "out.xml"
                 make_build.make(plan(), start)
-                a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, extra_life=None, corruptions=None, budget=None, quick=False)
+                a = SimpleNamespace(life=12000, build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, extra_life=None, corruptions=None, budget=None, quick=False)
 
                 def steps(w, which):
                     if w.mana == "careful":   # gear whose mana lasts, at this much of the damage
@@ -260,7 +273,7 @@ class Whole(unittest.TestCase):
             folder = Path(tmp)
             start, out = folder / "start.xml", folder / "out.xml"
             make_build.make(plan(), start)
-            a = SimpleNamespace(build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, extra_life=None, corruptions=None, budget=None, quick=True)
+            a = SimpleNamespace(life=12000, build=start, out=out, loadout=None, minutes=0.3, keep=[], ban=[], goal="", hold=[], aims=None, keep_passive=[], keep_supports=False, from_worn=False, boss="full-juice-city", best_rolls=False, two_rings=False, extra_life=None, corruptions=None, budget=None, quick=True)
             with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(qb, "QUICK", (("buffs", 0), ("supports", 0), ("settings", 0))), \
                     mock.patch.object(qb.Work, "settings", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
                 qb.search(a, folder)
@@ -276,7 +289,7 @@ class Beside(unittest.TestCase):
             start, out = folder / "start.xml", folder / "out.xml"
             make_build.make(p, start)
             few = {"Controlled Destruction": "ControlledDestruction", "Elemental Focus": "ElementalFocus"}
-            a = SimpleNamespace(build=start, out=out, loadout=None, skills=["Fireball"], goal="([SKILL].hit_dps + [SKILL].dot_dps) * max([SKILL].radius, 1)")
+            a = SimpleNamespace(life=12000, build=start, out=out, loadout=None, skills=["Fireball"], goal="([SKILL].hit_dps + [SKILL].dot_dps) * max([SKILL].radius, 1)")
             with contextlib.redirect_stdout(said), mock.patch.object(qb.skill_test.mana_fix, "support_gems", lambda *_: few):
                 self.assertEqual(qb.beside(a, folder), 0)
             was, now = (make_build.plan_of(f)["loadouts"][0]["skills"] for f in (start, out))

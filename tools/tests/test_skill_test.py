@@ -110,6 +110,53 @@ class Fitting(unittest.TestCase):
         self.assertEqual(st.drafted(plan, "Worldcutter", 1, 20, 20, stages=3)["loadouts"][0]["skills"][0]["gems"][0]["stages"], 3)
         self.assertEqual([bool(st.staged(*x)) for x in (("Worldcutter", 0), ("Worldcutter", 3), ("Fireball", 0))], [True, False, False])
 
+    def test_only_gear_tree_and_lasting_buffs_are_lent_and_the_boss_is_ours(self):
+        """T-skill-test-honest-numbers-from-a-donor-build: a donor's typed -45% enemy resistances made every spell read 2 to 3 times too high."""
+        plan = {"loadouts": [{"custom": {"x": "90% more Damage"}, "config": {"enemyColdResist": -45, "conditionEnemyShocked": True, "multiplierWitheredStackCount": 10, "customMods": "x", "enemyIsBoss": "None",
+                                                                           "questAct 4": "+5% to Fire Resistance", "resistancePenalty": -30},
+                              "skills": [{"gems": ["Spark"], "full_dps": True}, {"gems": ["Archmage"]}, {"gems": [{"name": "Mana Tempest"}]}, {"gems": ["Sigil of Power"], "from": "Weapon 1"}]}]}
+        x = st.drafted(plan, "Arc", 1, 20, 20)["loadouts"][0]
+        self.assertEqual([st.name_of_group(g) for g in x["skills"]], ["Arc", "Archmage", "Sigil of Power"])
+        self.assertEqual(x["custom"], {})
+        self.assertEqual(x["config"], {"questAct 4": "+5% to Fire Resistance", "resistancePenalty": -30, **st.BOSS, "conditionCastSpellRecently": True})
+        self.assertEqual(st.BOSS["enemyIsBoss"], "Pinnacle")
+
+    def test_what_a_skill_needs_is_said(self):
+        for skill, word in (("Hammer of the Gods", "20 Glory"), ("Lightning Warp", "Cull"), ("Eviscerate", "1 Frenzy Charge"), ("Detonate Dead", "corpses")):
+            self.assertIn(word, " ".join(st.catches(skill)), skill)
+        self.assertEqual([st.catches(s) for s in ("Arc", "Sunder", "Contagion")], [[], [], []])
+
+    def test_a_set_that_counts_only_at_times_is_named_and_not_counted(self):
+        row = {"name": "X", "crit": 0, "crit_hit": 0, "hits_ps": 1, "dot_dps": 0, "set": 1}
+        sets = [{**row, "part": "Impact", "plain": 10, "picked": True}, {**row, "part": "Vs Frozen", "plain": 90, "picked": False}, {**row, "part": "Explosion", "plain": 40, "picked": False}]
+        pob = mock.Mock(parts=lambda *_, **__: sets)
+        self.assertEqual(st.stronger_set(pob, "X")["part"], "Explosion")
+        self.assertEqual(st.other_sets(pob, "X"), [("Vs Frozen", 90), ("Explosion", 40)])
+
+    def test_a_stat_set_goes_to_the_part_that_has_it(self):
+        """Siege Cascade's ammunition has one stat set and its bolts two: the explosion was asked of the ammunition, so PoB never counted it."""
+        self.assertEqual(st.make_build.skill_id("Siege Cascade", 1, 2), "SiegeCascadePlayer")
+        self.assertEqual(st.make_build.skill_id("Siege Cascade", 1), "SiegeCascadeAmmoPlayer")
+        self.assertEqual(st.make_build.skill_id("Sunder", 1, 2), "SunderPlayer")
+
+    def test_a_skill_behind_a_choice_or_without_a_giver(self):
+        """The Concoctions came out at one plain punch each, whatever the skill."""
+        self.assertEqual(st.giver_of("Fulminating Concoction"), ("Fulminating Concoction", "Pathfinder"))
+        plan = {"class": "Ranger", "ascendancy": "Pathfinder", "loadouts": [{"custom": {}, "config": {}, "skills": [{"gems": ["Spark"]}], "items": {"Weapon 1": "a bow", "Weapon 2": "a quiver", "Belt": "b"}}]}
+        self.assertEqual(list(st.drafted(plan, "Fulminating Concoction", 1, 20, 20)["loadouts"][0]["items"]), ["Belt"])
+        draft = mock.Mock()
+        for counted, gone in ((["Punch"], True), (["Solar Orb"], False), (["Punch", "Solar Orb"], False), ([], False)):
+            pob = mock.Mock(parts=lambda *_, **__: [{"name": n, "counted": True} for n in counted])
+            self.assertEqual(st.not_there(pob, draft, "Solar Orb"), gone, counted)
+
+    def test_supports_that_stop_what_the_build_runs_on(self):
+        """Falling Thunder's Cast on Elemental Ailment got no shocks once the search had picked Elemental Focus, and PoB still counted its trigger."""
+        beside = [{"gems": ["Falling Thunder", "Rage"]}, {"gems": ["Cast on Elemental Ailment", "Spark"]}]
+        stopped = st.stopped_by("Falling Thunder", beside)
+        self.assertEqual([stopped(n) for n in ("Elemental Focus", "Charge Inhibitor", "Controlled Destruction", "Rapid Attacks I")], [True, True, False, False])
+        self.assertFalse(st.stopped_by("Arc", [{"gems": ["Arc"]}])("Elemental Focus"))
+        self.assertTrue(st.stopped_by("Arc", [{"gems": ["Arc"]}, {"gems": [{"name": "Cast on Critical"}]}])("Controlled Destruction"))
+
     def test_a_rare_is_made_up_when_no_build_holds_the_weapon(self):
         plan = copy.deepcopy(make_build.EXAMPLE)
         plan["loadouts"][0] |= {"name": NAME, "custom": {}, "config": {}}
