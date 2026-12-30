@@ -1,8 +1,8 @@
 """Finds the saved listings that a buyer would choose between, for `python tools/listings.py value` and `backtest`.
 
 Two rares almost never share every modifier, so an item is reduced to what buyers compare: damage per second and defences at
-20% quality, total resistance and life, and the lines they search for by name (KEY). A listing without one of the item's key
-lines is never its match, however alike the rest is: a staff with +4 melee levels asked 154 to 275 divines on 2026-12-25
+20% quality, total resistance and life, and the lines that
+are worth most on such an item, which the saved listings say (tools/line_worth.py). A listing without one of the item's key lines is never its match, however alike the rest is: a staff with +4 melee levels asked 154 to 275 divines on 2026-12-25
 where staves of equal damage without it asked 8 to 56. Stdlib only.
 """
 from __future__ import annotations
@@ -10,17 +10,12 @@ from __future__ import annotations
 import math
 import re
 import statistics
-from functools import lru_cache
 
 import mods
+from line_worth import LEVELS, Worth
 
 BASE_QUALITY = 20     # the trade site counts every weapon and armour at 20% quality
 DEFENCES = {"es": "energy shield", "ar": "armour", "ev": "evasion"}
-KEY = re.compile(r"level of all|movement speed|\bspirit\b|rarity of items|maximum (?:frenzy|power|endurance) charges"
-                 r"|additional (?:arrow|projectile)|extra projectile|extra damage|spell damage")
-LEVELS = re.compile(r"level of all")
-WANTED = re.compile(r"cast speed|critical")   # raise the price, but aren't what the item is searched by
-SEARCHED = {"res", "life"}
 ALIKE = 0.75          # a key line's roll, smaller through larger, to count as the same line. Levels must be equal
 GOOD = 0.97           # as good as the item, allowing for rounding
 CLOSE, NEAR = 1.0, 2.5   # distances: `backtest` shows how far off an estimate at each one is
@@ -28,13 +23,16 @@ NEIGHBOURS = 5
 LEAST = 3
 
 
-@lru_cache(None)
-def weight(line: str) -> float:
-    if line == "dps" or line in DEFENCES:
-        return 3
-    if KEY.search(line) or WANTED.search(line):
-        return 2
-    return 1 if line in SEARCHED or line.endswith("increased attack speed") else 0.35
+def worth() -> Worth:
+    """What every line is worth by the saved listings of this copy."""
+    import item_value   # it reads this module
+    return item_value.line_worth()
+
+
+def pool_of(item: dict) -> str:
+    """The kind of item, for one that names only its base."""
+    import listings   # it reads this module
+    return item.get("pool") or listings.bases().get(item.get("base"), "")
 
 
 def features(own: list[str], stats: dict[str, float]) -> dict[str, float]:
@@ -76,9 +74,9 @@ def ratio(a: float, b: float) -> float:
     return min(a, b) / max(a, b) if max(a, b) else 1.0
 
 
-def lacks(item: dict[str, float], other: dict[str, float]) -> list[str]:
+def lacks(known: Worth, pool: str, item: dict[str, float], other: dict[str, float]) -> list[str]:
     """The item's key lines that the other listing doesn't have at a like roll."""
-    return [k for k, v in item.items() if KEY.search(k)
+    return [k for k, v in item.items() if known.key(pool, k)
             and (other.get(k, 0) != v if LEVELS.search(k) else ratio(v, other.get(k, 0)) < ALIKE)]
 
 
@@ -86,29 +84,30 @@ def extra_levels(item: dict[str, float], other: dict[str, float]) -> bool:
     return any(LEVELS.search(k) and k not in item for k in other)
 
 
-def distance(a: dict[str, float], b: dict[str, float]) -> float:
-    return sum(weight(k) * (1 - ratio(a.get(k, 0), b.get(k, 0))) for k in a.keys() | b.keys())
+def distance(known: Worth, pool: str, a: dict[str, float], b: dict[str, float]) -> float:
+    return sum(known.weight(pool, k) * (1 - ratio(a.get(k, 0), b.get(k, 0))) for k in a.keys() | b.keys())
 
 
-def as_good(item: dict[str, float], other: dict[str, float]) -> bool:
+def as_good(known: Worth, pool: str, item: dict[str, float], other: dict[str, float]) -> bool:
     """The other listing is at least as good in everything a buyer weighs."""
-    return all(other.get(k, 0) >= GOOD * v for k, v in item.items() if weight(k) >= 1)
+    return all(other.get(k, 0) >= GOOD * v for k, v in item.items() if known.pays(pool, k))
 
 
 def match(item: dict, others: list[dict]) -> dict:
     """item and others hold "base", "corrupted" and "features"; others also "div". Returns "near" (the closest listings with all
     key lines, nearest first), "better" (those at least as good, cheapest first) and "nowhere" (key lines no listing has)."""
-    want = item["features"]
-    missing = [lacks(want, o["features"]) for o in others]
-    nowhere = [k for k in want if KEY.search(k) and all(k in m for m in missing)]
+    want, pool, known = item["features"], pool_of(item), worth()
+    missing = [lacks(known, pool, want, o["features"]) for o in others]
+    nowhere = [k for k in want if known.key(pool, k) and all(k in m for m in missing)]
     near, better = [], []
     for o, lost in zip(others, missing):
-        if lost and not (as_good(want, o["features"]) and o["base"] == item["base"]):
+        good = o["base"] == item["base"] and as_good(known, pool, want, o["features"])
+        if lost and not good:
             continue
-        d = distance(want, o["features"]) + 0.5 * (o["base"] != item["base"]) + 0.7 * (o["corrupted"] != item["corrupted"])
+        d = distance(known, pool, want, o["features"]) + 0.5 * (o["base"] != item["base"]) + 0.7 * (o["corrupted"] != item["corrupted"])
         if not lost and d <= NEAR and not extra_levels(want, o["features"]):
             near.append({**o, "distance": d})
-        if as_good(want, o["features"]) and o["base"] == item["base"]:
+        if good:
             better.append({**o, "distance": d})
     return {"near": sorted(near, key=lambda o: o["distance"])[:NEIGHBOURS], "better": sorted(better, key=lambda o: o["div"]),
             "nowhere": nowhere}

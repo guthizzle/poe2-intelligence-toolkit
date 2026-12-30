@@ -150,11 +150,12 @@ def base_values(lines: list[str], days: float = asking.DAYS, least: int = LEAST)
 
 def _good(pool: str, text: str) -> bool:
     """Is this a line somebody pays for, at three quarters of its best roll or more?"""
+    import price_match
     import value_model
     key, size = mods.shape(text), value_model.numbers(text)
     if not (top := value_model.tops(pool).get(key)):   # what only the Genesis Tree gives: its first number
         top, size = (value_model.best_tiers().get(key) or (0, 0))[1], size[:1]
-    return bool(top and value_model.WORTH.search(key) and sum(size) >= 0.75 * top)
+    return bool(top and price_match.worth().pays(pool, key) and sum(size) >= 0.75 * top)
 
 
 def tier_values(base: str, line: str = "", days: float = asking.DAYS) -> list[dict]:

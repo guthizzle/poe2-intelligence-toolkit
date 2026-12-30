@@ -63,3 +63,4 @@ to a decision is quoted in its Context, but is not a confirmation of the design.
 | 0055 | [0055-every-kind-of-job-has-a-proof.md](0055-every-kind-of-job-has-a-proof.md) | working | A new job kind, tool, is proven by check.py and named tests; .build files and results without a price get receipts. |
 | 0056 | [0056-one-way-to-aim-a-search.md](0056-one-way-to-aim-a-search.md) | working | Every build search obeys the same words for what to keep, ban, raise and hold, given as arguments or saved under a name. |
 | 0057 | [0057-saved-records-keep-the-same-model.md](0057-saved-records-keep-the-same-model.md) | accepted | Every saved row stands whole once; all tables hang on it, and point at the game and at each other by key. |
+| 0058 | [0058-listings-say-which-lines-are-valuable.md](0058-listings-say-which-lines-are-valuable.md) | accepted | Which modifiers are worth money is learned from the saved listings, never from a list written by hand. |

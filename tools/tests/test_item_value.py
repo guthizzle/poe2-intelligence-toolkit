@@ -19,6 +19,7 @@ import item_value  # noqa: E402
 import listings  # noqa: E402
 import sold  # noqa: E402
 import value_model  # noqa: E402
+from line_worth import KEY, Worth  # noqa: E402
 from harness import registry  # noqa: E402
 
 STAFF = test_listings.Nearest.STAFF
@@ -70,7 +71,7 @@ class Value(test_listings.Case):
         out = self.tool()
         self.assertIn(f"| Missing | nothing | no {MELEE} on quarterstaves in the data | none | |", out)
         self.assertEqual(out.count(item_value.DECIDE), 1)
-        self.assertRegex(out, r"\| Similar items \| \d+ to \d+ div \| 70 saved listings, 30 of this kind \(seen .+\) \| low \| x")
+        self.assertRegex(out, r"\| Similar items \| [\d.]+ to [\d.]+ div \| 70 saved listings, 30 of this kind \(seen .+\) \| low \| x")
 
     def test_true_matches_count_and_make_it_surer(self):
         self.market(*(self.staff(n, 200) for n in range(90, 96)))
@@ -186,18 +187,60 @@ class Value(test_listings.Case):
         self.assertLess(item_value.combined(found, {"damage"})[0], 50)
 
 
+class Lines(unittest.TestCase):
+    """Which lines are worth money comes from the listings, whatever the line is called."""
+
+    @staticmethod
+    def amulet(n, div, **lines):
+        names = {"strength": "#% increased strength", "rarity": "#% increased rarity of items found", "mana": "# to maximum mana"}
+        return {"base": "Gold Amulet", "pool": "amulets", "features": {names[k]: v for k, v in lines.items()}, "corrupted": False, "lines": 4, "div": div * (1 + n % 3 / 10)}
+
+    def setUp(self):
+        self.rows = [self.amulet(n, 100, strength=12, mana=50) for n in range(30)] + [self.amulet(n, 2, rarity=18, mana=50) for n in range(30)] + [self.amulet(n, 2, mana=50) for n in range(30)]
+        self.worth = Worth.learned(self.rows)
+
+    def test_a_line_on_dear_items_is_a_key_line_and_one_on_cheap_ones_is_not(self):
+        self.assertTrue(self.worth.key("amulets", "#% increased strength"))
+        self.assertFalse(self.worth.pays("amulets", "#% increased rarity of items found"))
+        self.assertTrue(self.worth.wasted("amulets", "#% increased rarity of items found"))
+        self.assertGreater(self.worth.weight("amulets", "#% increased strength"), 2)
+
+    def test_another_kind_of_item_is_judged_by_what_is_known(self):
+        self.assertGreater(self.worth.of("rings-1", "#% increased strength")[0], KEY)
+        self.assertGreater(self.worth.of("rings-1", "#% increased strength")[1], self.worth.of("amulets", "#% increased strength")[1])
+
+    def test_a_line_nobody_saved_is_unknown_and_not_worthless(self):
+        self.assertIsNone(self.worth.of("amulets", "# to spirit"))
+        self.assertFalse(self.worth.wasted("amulets", "# to spirit"))
+
+    def test_a_listing_without_the_dear_line_is_no_match(self):
+        old = item_value.line_worth
+        item_value.line_worth = lambda: self.worth
+        try:
+            got = item_value.price_match.match(self.amulet(0, 1, strength=12, mana=50), self.rows)
+        finally:
+            item_value.line_worth = old
+        self.assertEqual(len(got["near"]), 5)
+        self.assertTrue(all("#% increased strength" in o["features"] for o in got["near"]))
+
+    def test_it_reads_back_as_it_was_kept(self):
+        self.assertEqual(Worth.restored(json.loads(json.dumps(self.worth.kept()))).rows, self.worth.rows)
+
+
 class Top(unittest.TestCase):
     """Items near the best of their base. The base's numbers and the modifiers come from the game tables."""
     BOW = ["Adds 39 to 66 Physical Damage", "179% increased Physical Damage", "79% increased Physical Damage", "+181 to Accuracy Rating",
            "19% increased Attack Speed", "+4 to Level of all Projectile Skills", "66% increased Critical Hit Chance"]
 
     def setUp(self):
-        self.wearers, self.price = item_value.buyers, item_value.mirror
+        self.wearers, self.price, self.worth = item_value.buyers, item_value.mirror, item_value.line_worth
+        known = Worth({("bows", "gain # life per enemy killed"): (0.0, 0.1, 90), ("amulets", "#% increased rarity of items found"): (1.0, 0.1, 90)})
+        item_value.line_worth = lambda: known
         item_value.buyers = lambda base: {"wear_it": 8000, "wear_a_rare_of_its_kind": 15000, "seen": "2026-12-24"}
         item_value.mirror = lambda: 2700.0
 
     def tearDown(self):
-        item_value.buyers, item_value.mirror = self.wearers, self.price
+        item_value.buyers, item_value.mirror, item_value.line_worth = self.wearers, self.price, self.worth
 
     def bow(self, mods_=None, corrupted=False, **changed) -> dict:
         lines = [changed.get("lines", {}).get(x, x) for x in mods_ or self.BOW]
@@ -213,6 +256,9 @@ class Top(unittest.TestCase):
             self.assertIsNone(item_value.worth_mirroring(self.bow(lines={old: new})), new)
         self.assertIsNone(item_value.worth_mirroring(self.bow(corrupted=True)))
 
+    def test_a_line_nobody_has_saved_stops_nothing(self):
+        self.assertIsNotNone(item_value.worth_mirroring(self.bow(lines={"66% increased Critical Hit Chance": "Leeches 9% of Physical Damage as Life"})))
+
     def test_a_base_few_wear_or_without_a_count_is_not(self):
         for worn in ({"wear_it": 96}, None):
             item_value.buyers = lambda base, worn=worn: worn
@@ -220,7 +266,7 @@ class Top(unittest.TestCase):
 
     def test_levels_above_the_natural_most_count_apart(self):
         five = self.bow(lines={"+4 to Level of all Projectile Skills": "+5 to Level of all Projectile Skills"})
-        names = lambda i: {name for _, name, _ in value_model.top_parts(i)}  # noqa: E731
+        names = lambda i: {name for _, name, _ in value_model.top_parts(i, value_model.near_perfect(i, item_value.line_worth()))}  # noqa: E731
         self.assertEqual((value_model.lacking(self.bow()), value_model.lacking(five)), (0, -1))
         self.assertEqual(names(five) - names(self.bow()), {"above natural levels"})
 
@@ -258,8 +304,8 @@ class Top(unittest.TestCase):
         self.assertFalse(item_value.best_saved(self.bow(), [self.bow()]))
 
     def test_two_lines_that_add_up_are_two_near_perfect_ones(self):
-        both = value_model.near_perfect("amulets", ["37% increased Rarity of Items found"])
-        self.assertGreater(both, value_model.near_perfect("amulets", ["18% increased Rarity of Items found"]))
+        near = lambda line: value_model.near_perfect(item_value.prepared("Gold Amulet", [line], {}, False), item_value.line_worth())  # noqa: E731
+        self.assertGreater(near("37% increased Rarity of Items found"), near("18% increased Rarity of Items found"))
 
     def test_lines_never_seen_together_are_at_most_low_confidence(self):
         found = {"similar": {"estimate": 100, "unsure": 0.3, "never_together": True}, "matches": {"estimate": None}}

@@ -159,7 +159,7 @@ def numbers(stats: str) -> dict[str, float]:
 
 def wanted(item: dict) -> list[str]:
     """The lines whose worth is measured: those somebody pays for, damage and defences."""
-    return [k for k in item["features"] if k in ("dps", "es", "ar", "ev") or value_model.WORTH.search(k) and "reduced" not in k]
+    return [k for k in item["features"] if price_match.worth().pays(price_match.pool_of(item), k)]
 
 
 def cases(book: prices.Book) -> tuple[list[dict], Counter]:

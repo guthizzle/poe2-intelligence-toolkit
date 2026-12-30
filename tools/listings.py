@@ -473,10 +473,9 @@ def nearest(target: dict, text: str, pool: str, a) -> float | None:
         print(f"on none of these, so judge it yourself: {'; '.join(alone)}")
     guess = None if got["nowhere"] else price_match.capped(price_match.estimate(got["near"]), got["better"])
     if guess is None:
-        lines = got["nowhere"] or [k for k in item["features"] if price_match.KEY.search(k)]
         print("none" if not got["near"] else f"only {len(got['near'])}, {price_match.LEAST} are needed" if not got["nowhere"] else "")
         if got["nowhere"]:
-            print(f"NO SAVED LISTING HAS: {'; '.join(lines)}. {toolkit.DECIDE} The other factors: python tools/item_value.py")
+            print(f"NO SAVED LISTING HAS: {'; '.join(got['nowhere'])}. {toolkit.DECIDE} The other factors: python tools/item_value.py")
         spec = search_for(item)
         print("One search would answer it: " + json.dumps(spec, ensure_ascii=False))
         if a.spec:
@@ -488,7 +487,9 @@ def nearest(target: dict, text: str, pool: str, a) -> float | None:
 def search_for(item: dict) -> dict:
     """The spec of the search for an item's true matches: its base, its key lines and four fifths of its damage or defence."""
     f = item["features"]
-    keys = [m for m in own_mods(item["mods"]) if price_match.KEY.search(m.lower())]
+    known, pool = price_match.worth(), bases().get(item["base"], "")
+    line = lambda m: next(iter(k for k in price_match.features([m], {}) if k in f), mods.shape(m))  # noqa: E731
+    keys = sorted((m for m in own_mods(item["mods"]) if known.key(pool, line(m))), key=lambda m: -known.weight(pool, line(m)))
     levels = [m for m in keys if price_match.LEVELS.search(m.lower())]
     least = lambda m: f"{m} :: {float(re.findall(r'[0-9.]+', m)[0]) * (1 if m in levels else 0.8):g}:"
     return {"id": "true-matches", "decides": "the list price of one item", "item": item["base"], "category": "", "rarity": "rare",

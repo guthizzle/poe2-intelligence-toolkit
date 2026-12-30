@@ -11,7 +11,7 @@ The top is steeper than the rest. A weapon at half of the damage the best natura
 2026-12-28, at 0.7 of it 150, at 0.8 685 and at 0.9 1,050. So a weapon also counts by that share, other gear by how many wanted lines
 are near their best roll, and levels above what a base can roll (sanctified) count apart. With the dearest listings of a kind hidden,
 the ones asking 300 or more came out at 0.52 of their ask in the middle instead of 0.38: still low. Nothing here ships with prices: it learns from the listings in this copy.
-Stdlib only.
+Which lines are worth money is learned from them too (tools/line_worth.py). Stdlib only.
 """
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ from pathlib import Path
 import db
 import mods
 import price_match
+from line_worth import Worth, slot, usual_most
 
 # Damage for one more skill level: Path of Building 0.28.0 (b949cfcb0de8), middle of the player skills there. Attacks: base
 # damage, level 20 to 24 (95 melee, 60 projectile). Spells: flat damage, level 20 to 26 (63 skills). Minions: not worked out.
@@ -40,21 +41,15 @@ PART = 0.25          # how freely one part of an item moves the price
 NEAR = 2.0           # how freely the listings nearest to an item do
 REACH = 3.0          # how far that carries
 NOISE = 0.2          # what two identical items' asks still differ by: 1.35 times in the middle
-APART = ((r"^dps$", 3.5), (r"^(es|ar|ev)$", 4), ("level of all", 2.5), (price_match.KEY.pattern, 2.3), (price_match.WANTED.pattern, 1.8),
-         ("^res$", 1.5), ("^life$", 0.8), ("increased attack speed$", 1.0))   # how much a line sets two items apart; others don't
+APART = ((r"^dps$", 3.5), (r"^(es|ar|ev)$", 4), ("level of all", 2.5))   # how much these set two items apart
+LINE = 0.2, 1.0, 8   # and any other line: at least, times the square of its learned worth, at most. 0.7 to 3 and 6 to 12 did as well
 ROUNDS = 400         # at most, of the solver
 REST = 0.0069        # what solve() leaves over in the square of a spread (71 listings, 2026-12-29: 0.002 to 0.013). The bands in item_value.py were
                      # measured with it, so the exact answer from factorise() gets it added and an item keeps its confidence
 CASTER = ("staves", "wands", "foci", "sceptres", "amulets", "rings")
 ILVL = 82
-WORTH = re.compile(price_match.KEY.pattern + "|" + price_match.WANTED.pattern + r"|damage$|damage to attacks$|armour|evasion|energy shield|life$|resistance"
-                   r"|attack speed|cooldown recovery|mana cost efficiency|maximum mana$")   # lines somebody pays for
 PHYS, FLAT, SPEED = "#% increased physical damage", "adds # to # physical damage", "#% increased attack speed"
 RISES = 0.5, 0.65, 0.8   # shares of the best natural damage from where the price climbs faster
-
-
-def slot(pool: str) -> str:
-    return pool if pool.startswith("two-hand") else pool.split("-")[0]
 
 
 @lru_cache(None)
@@ -168,14 +163,19 @@ def natural_share(base: str, pool: str, own: list[str]) -> float | None:
     return (hit(flat, more) + element) * (1 + speed / 100) / best if best else None
 
 
-def near_perfect(pool: str, own: list[str]) -> float:
-    """How many of its lines are wanted and near the best roll this base has: 1 for a perfect one, 0 from three quarters of it down."""
+def best_rolls(pool: str, own: list[str]) -> dict[str, float]:
+    """{line: its roll as a share of the best this base has}, for the lines at three quarters of it or more."""
     totals, top = defaultdict(float), tops(pool)
     for text in (line for mod in own for line in mod.split(" / ")):
         key = mods.shape(text)
-        if WORTH.search(key) and top.get(key):
+        if top.get(key):
             totals[key] += sum(numbers(text)) / top[key]
-    lines = [q for total in totals.values() for q in ([total / 2] * 2 if total > 1.25 else [total])]   # a prefix and a suffix can add up
+    return {k: total for k, total in totals.items() if total > 0.75}
+
+
+def near_perfect(i: dict, worth: Worth) -> float:
+    """How many of its lines are paid for and near the best roll this base has: 1 for a perfect one, 0 from three quarters of it down."""
+    lines = [q for k, total in i["rolls"].items() if worth.pays(i["pool"], k) for q in ([total / 2] * 2 if total > 1.25 else [total])]   # a prefix and a suffix can add up
     return sum(min(max(0.0, q - 0.75) / 0.25, 1.2) for q in lines)
 
 
@@ -221,9 +221,9 @@ def prepared(base: str, pool: str, own: list[str], features: dict[str, float], c
         size = re.search(r"\d+(?:\.\d+)?", t)
         added[f"enchant {mods.shape(t)}"] = float(size[0]) if size else 1.0
     return {"base": base, "pool": pool, "features": features, "corrupted": corrupted, "lines": len(own), "added": added,
-            "open": 0 if corrupted else min(max(6 - len(own), 0), 5), "locked": sum(bool(price_match.KEY.search(k)) for k in added if k.startswith("fractured")),
+            "open": 0 if corrupted else min(max(6 - len(own), 0), 5), "locked": sum(bool(price_match.LEVELS.search(k)) for k in added if k.startswith("fractured")),
             "rarity": {mods.shape(t): rarity(pool, t) for t in own}, "share": natural_share(base, pool, own) if "dps" in features else None,
-            "near": near_perfect(pool, own)}
+            "rolls": best_rolls(pool, own)}
 
 
 def lacking(i: dict) -> float:
@@ -231,14 +231,14 @@ def lacking(i: dict) -> float:
     return min([min(r["below"], 3) if r else 3 for k, r in i["rarity"].items() if price_match.LEVELS.search(k)], default=3)
 
 
-def top_parts(i: dict) -> list[tuple[str, str, float]]:
+def top_parts(i: dict, near: float) -> list[tuple[str, str, float]]:
     """What an item near the best of its kind is worth on top of its lines one by one."""
     lack, share = lacking(i), i["share"]
     full, name = (3 - max(lack, 0)) / 3, "how near it is to the best of its base"
     out = [("above natural levels", "above natural levels", -2.0 * lack)] if lack < 0 else []
     if share is None:
-        return out + [(name, f"more than {n} near-perfect lines", 0.6 * (i["near"] - n)) for n in (1, 2, 3, 4) if i["near"] > n] + [
-            (name, "near-perfect lines with full levels", 0.4 * i["near"] * full)]
+        return out + [(name, f"more than {n} near-perfect lines", 0.6 * (near - n)) for n in (1, 2, 3, 4) if near > n] + [
+            (name, "near-perfect lines with full levels", 0.4 * near * full)]
     over = max(0.0, share - 0.4)
     return out + [(name, "weapon", 0.3), (name, "share", 2 * math.log(max(share, 0.05))), (name, "share squared", 4 * over ** 2),
                   (name, "share with full levels", 4 * over * full)] + [(name, f"share over {x}", 6 * (share - x)) for x in RISES if share > x]
@@ -302,14 +302,11 @@ class Triangles(dict):
 class Model:
     """A Gaussian process: the price is a weighted sum of an item's parts plus a pull towards the listings nearest to it."""
 
-    def __init__(self, listings: list[dict]):
-        """listings: prepared() items that also hold "div"."""
+    def __init__(self, listings: list[dict], worthy: Worth | None = None):
+        """listings: prepared() items that also hold "div". worthy: what their lines are worth, when that is known already."""
         self.items = [i for i in listings if i["div"]]
-        seen = defaultdict(list)
-        for i in self.items:
-            for k, v in [*i["features"].items(), *i["added"].items()]:
-                seen[k].append(v)
-        self.high = {k: sorted(v)[int(0.9 * (len(v) - 1))] or 1 for k, v in seen.items()}
+        self.high = usual_most(self.items, "features", "added")
+        self.worthy = worthy or Worth.learned(self.items)
         self.asks = [math.log(i["div"]) for i in self.items]
         self.middle = statistics.median(self.asks) if self.asks else 0.0
         self.names: dict[str, int] = {}
@@ -363,7 +360,7 @@ class Model:
         part = path.with_name(f"{path.name}.{secrets.token_hex(3)}.part")
         flat = lambda low: array("d", [x for row, across in zip(*low) for x in (*row, across)]).tobytes()  # noqa: E731
         with zipfile.ZipFile(part, "w") as z:
-            z.writestr("model.json", json.dumps({k: getattr(self, k) for k in ("high", "middle", "asks", "names", "at", "size", "group", "pull", "weight", "usual")}))
+            z.writestr("model.json", json.dumps({k: getattr(self, k) for k in ("high", "middle", "asks", "names", "at", "size", "group", "pull", "weight", "usual")} | {"worthy": self.worthy.kept()}))
             z.writestr("parts", flat(self.factors[1]))
             for kind, low in self.factors[0].items():
                 z.writestr(f"slot {kind}", flat(low))
@@ -375,7 +372,9 @@ class Model:
         out = cls.__new__(cls)
         out.items = [i for i in listings if i["div"]]
         with zipfile.ZipFile(path) as z:
-            out.__dict__.update(json.loads(z.read("model.json")))
+            kept = json.loads(z.read("model.json"))
+        out.worthy = Worth.restored(kept.pop("worthy"))
+        out.__dict__.update(kept)
         if len(out.pull) != len(out.items):
             raise ValueError(f"{path.name} was learned from {len(out.pull)} listings, not from these {len(out.items)}")
         out.group = defaultdict(list, out.group)
@@ -396,14 +395,13 @@ class Model:
         """Where an item stands, for how far apart two are, and its squared length."""
         out = {}
         for k, v in i["features"].items():
-            for pattern, much in APART:
-                if re.search(pattern, k):
-                    if k == "dps" or k in price_match.DEFENCES:
-                        v = 3 * math.log(v / self.high.get(k, v))
-                    elif not price_match.LEVELS.search(k):
-                        v = min(v / self.high.get(k, v), 1.5)
-                    out[k] = math.sqrt(much) * v
-                    break
+            much = next((m for pattern, m in APART if re.search(pattern, k)), None)
+            if k == "dps" or k in price_match.DEFENCES:
+                v = 3 * math.log(v / self.high.get(k, v))
+            elif much is None:
+                got, v = self.worthy.of(i["pool"], k), min(v / self.high.get(k, v), 1.5)
+                much = min(LINE[0] + LINE[1] * got[0] ** 2, LINE[2]) if got else LINE[0]
+            out[k] = math.sqrt(much) * v
         out |= {k: 1.14 * min(v / self.high.get(k, v), 1.5) for k, v in i["added"].items() if k.startswith("enchant")}
         out |= {"corrupted": 0.95 * i["corrupted"], "open": 0.26 * i["open"]}
         return out, dot(out.values(), out.values())
@@ -424,8 +422,8 @@ class Model:
         if i["corrupted"]:
             out.append(("corrupted", "corrupted", 1.0))
         out += [(k, k, 0.63 * min(v / self.high.get(k, v), 1.5)) for k, v in i["added"].items()]
-        out += [("open slots", "open slots", 0.21 * i["open"]), ("open slots", "open slots beside a fractured key line", 0.21 * i["open"] * i["locked"]),
-                ("fractured lines", "fractured key line", 0.63 * i["locked"])]
+        out += [("open slots", "open slots", 0.21 * i["open"]), ("open slots", "open slots beside a fractured skill level line", 0.21 * i["open"] * i["locked"]),
+                ("fractured lines", "fractured skill level line", 0.63 * i["locked"])]
         for k, v in f.items():
             if k == "dps":
                 continue   # in damage(), below
@@ -438,8 +436,6 @@ class Model:
             else:
                 size = min(v / self.high.get(k, v), 1.5)
                 out += [(k, k, size), (k, f"{k} on {kind}", 0.7 * size)]
-                if price_match.KEY.search(k):
-                    out.append((k, "key line", size))
         for k, r in i["rarity"].items():
             levels = bool(price_match.LEVELS.search(k))
             if levels:
@@ -451,8 +447,8 @@ class Model:
                 out.append((owner, "rare levels", -math.log10(r["odds"])) if levels else (owner, "rarity", min(-math.log10(r["odds"]), 3) / 5))
             if r is None and k in special():
                 owner = k if k in f else "other lines"
-                out += [(owner, "special source", 1.0), (owner, f"special source, {'key line' if price_match.KEY.search(k) else 'other'}", 1.0)]
-        for owner, name, size in top_parts(i):
+                out += [(owner, "special source", 1.0), (owner, f"special source, {'levels' if levels else 'other'}", 1.0)]
+        for owner, name, size in top_parts(i, near_perfect(i, self.worthy)):
             out += [(owner, f"top: {name}", size), (owner, f"top: {name} on {kind}", 0.7 * size)]
         for k, size in damage(pool, f).items():
             out += [(k, "damage", 2 * size), (k, f"damage on {kind}", 1.5 * size), (k, f"damage in {pool}", size)]

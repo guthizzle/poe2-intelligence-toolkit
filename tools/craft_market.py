@@ -84,9 +84,10 @@ class Pricer:
         return asks[max(len(asks) - 2, 0)] if asks else 0.0
 
     def _asked(self, estimate: float, features: dict[str, float]) -> tuple[float, float | None]:
-        if better := self._second(self.same, lambda o: price_match.as_good(features, o)):
+        known, pool = price_match.worth(), listings.bases().get(self.base, "")
+        if better := self._second(self.same, lambda o: price_match.as_good(known, pool, features, o)):
             return min(estimate, better), better
-        worse = self._second(self.same[::-1], lambda o: price_match.as_good(o, features))
+        worse = self._second(self.same[::-1], lambda o: price_match.as_good(known, pool, o, features))
         return min(estimate, worse) if worse and len(self.same) >= THIN else LONELY * estimate, None
 
     @staticmethod

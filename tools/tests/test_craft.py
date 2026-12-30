@@ -201,12 +201,12 @@ class Prices(unittest.TestCase):
 
     def pricer(self, model: float, listed: list[tuple[float, float]]) -> market.Pricer:
         p = object.__new__(market.Pricer)
-        p.models = [mock.Mock(estimate=lambda item: model)]
+        p.base, p.models = "Gold Amulet", [mock.Mock(estimate=lambda item: model)]
         p.same = [{"div": div, "features": {"es": good}} for div, good in sorted(listed)]
         return p
 
     def price(self, *a):
-        with mock.patch.object(price_match, "as_good", lambda mine, other: other["es"] >= mine["es"]):
+        with mock.patch.object(price_match, "as_good", lambda known, pool, mine, other: other["es"] >= mine["es"]), mock.patch.object(price_match, "worth"):
             return self.pricer(*a).item({"features": {"es": 5}})
 
     def test_the_second_cheapest_as_good_is_the_most_it_brings(self):

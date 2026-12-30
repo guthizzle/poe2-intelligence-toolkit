@@ -40,6 +40,7 @@ import os
 import re
 import statistics
 import sys
+import time
 import zipfile
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
@@ -56,12 +57,12 @@ import prices
 import records
 import toolkit
 import value_model
+from line_worth import STATS, Worth
 
 COUNTS = {"similar": 2.0, "matches": 2.0, "damage": 1.0, "cost": 1.0}   # the last two only when somebody set them by hand
-# How far off estimates were, by how unsure the model was, 2026-12-25: the worse of 1,307 listings each priced from all the others
-# and 101 found by searches made after the model was built. Only 2 of those 101 were HIGH, so that row is partly a guess
+# How far off estimates were, by how unsure the model was: 7,754 listings asking 1 divine or more, each priced by a model that hadn't seen it, 2026-12-30
 # (unsure up to, half within this many times, 8 in 10 within this many, confidence).
-MISS = ((0.4, 1.3, 1.8, "HIGH"), (0.75, 1.6, 3.2, "MEDIUM"), (1.1, 1.7, 3.2, "LOW"), (math.inf, 2.4, 4.8, "VERY LOW"))
+MISS = ((0.55, 1.3, 1.8, "HIGH"), (0.95, 1.6, 2.6, "MEDIUM"), (1.25, 1.9, 3.7, "LOW"), (math.inf, 2.8, 7.7, "VERY LOW"))
 # Its key lines never seen together on this kind: 1,490 listings with all like them hidden, 2026-12-28. Off either way, not only low. Gold
 # Amulets with +3 projectile levels, Spirit and two rarity lines came out at a fifth of their asks until the first of them were saved
 APART = 2.0, 3.7, "LOW"
@@ -166,7 +167,7 @@ def stamp() -> str:
 def code() -> str:
     """Changes with the game's tables and the tools an estimate is worked out by."""
     here = Path(__file__).resolve().parent
-    text = b"".join((here / f"{n}.py").read_bytes() for n in ("item_value", "listings", "mods", "price_match", "prices", "sold", "value_model"))
+    text = b"".join((here / f"{n}.py").read_bytes() for n in ("item_value", "line_worth", "listings", "mods", "price_match", "prices", "sold", "value_model"))
     tables = value_model.db.game().execute("select file, size from built_from order by file").fetchall()
     return hashlib.sha256(text + repr([tuple(r) for r in tables]).encode()).hexdigest()
 
@@ -198,7 +199,7 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
         model = value_model.Model.opened(file, others)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile):
         print("item_value.py: learning the prices from the saved listings anew, which takes a minute or two; the next answers take seconds", file=sys.stderr)
-        model = value_model.Model(others)
+        model = value_model.Model(others, line_worth())
         model.save(file)
         for pattern in ("listings-*.json", "model-*.zip"):   # made from the saved listings, so an old one is of no use
             for old in sorted(folder.glob(pattern), key=lambda p: p.stat().st_mtime)[:-KEEP]:
@@ -207,11 +208,38 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
     return others, model
 
 
+_worth: list = []   # which saved listings, line_worth() of them, and when that was looked up
+LOOK_AGAIN = 60      # seconds before a program that stays open looks whether new listings were saved
+
+
+def line_worth() -> Worth:
+    """What every line is worth by all saved listings (tools/line_worth.py). Kept beside the models; learned anew it takes some seconds."""
+    if prices.PRICES != paths.prices() or not paths.data_dir().is_dir():
+        now = str(prices.PRICES), len(listings.saved(None))
+        if not _worth or _worth[0] != now:
+            _worth[:] = [now, Worth.learned(saved(None))]
+        return _worth[1]
+    if _worth and _worth[2:] and _worth[0].parent.parent == paths.data_dir() and time.monotonic() - _worth[2] < LOOK_AGAIN:
+        return _worth[1]
+    now = paths.data_dir() / "price-model" / f"worth-{stamp()}.json"
+    if not _worth or _worth[0] != now:
+        try:
+            got = Worth.restored(json.loads(now.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            got = Worth.learned(saved(None))
+            paths.write_json(now, got.kept(), None)
+            for old in sorted(now.parent.glob("worth-*.json"), key=lambda p: p.stat().st_mtime)[:-KEEP]:
+                old.unlink(missing_ok=True)
+        _worth[:] = [now, got]
+    _worth[2:] = [time.monotonic()]
+    return _worth[1]
+
+
 def main_line(item: dict) -> str | None:
-    """The key line the item is searched by: its most skill levels, else its rarest one."""
-    keys = [k for k in item["features"] if price_match.KEY.search(k)]
-    chance = lambda k: ((item["rarity"].get(k) or {}).get("odds") or 0.001)  # noqa: E731
-    return min(keys, key=lambda k: (not price_match.LEVELS.search(k), -item["features"][k] if price_match.LEVELS.search(k) else chance(k)), default=None)
+    """The key line the item is searched by: its most skill levels, else the one worth most."""
+    known = line_worth()
+    keys = [k for k in item["features"] if known.key(item["pool"], k)]
+    return min(keys, key=lambda k: (not price_match.LEVELS.search(k), -item["features"][k] if price_match.LEVELS.search(k) else -known.surely(item["pool"], k)), default=None)
 
 
 def called(item: dict, line: str) -> str:
@@ -274,7 +302,8 @@ def orb_prices() -> tuple[float, float, str] | None:
 
 def from_cost(item: dict, orbs: tuple | None) -> dict:
     """Two Chaos Orbs for each roll on one side, line by line, and a Fracturing Orb for the hardest one. Rough on purpose."""
-    wanted = {k: r for k, r in item["rarity"].items() if price_match.weight(k) >= 1 or re.search(r"damage$|armour|evasion|energy shield|life$|resistance", k)}
+    known = line_worth()
+    wanted = {k: r for k, r in item["rarity"].items() if known.pays(item["pool"], k) or re.search(r"damage$|armour|evasion|energy shield|life$|resistance", k)}   # those in a total too
     chances = {k: r["odds"] for k, r in wanted.items() if r and r["odds"]}
     unknown = [called(item, k) for k, r in wanted.items() if not (r and r["odds"])]
     rolls = [f"{called(item, k)} 1 in {1 / p:,.0f} rolls" for k, p in sorted(chances.items(), key=lambda x: x[1])[:4]]
@@ -357,15 +386,15 @@ def worth_mirroring(item: dict) -> str | None:
     share, worn = item["share"], buyers(item["base"])
     if not share or share < PERFECT or item["corrupted"] or value_model.lacking(item) > 0 or not worn or worn["wear_it"] < WORN:
         return None
-    if any(not value_model.WORTH.search(k) and not re.search("accuracy|companions", k) for k in item["words"]):
-        return None   # a line nobody pays for: somebody can make a better one
+    if any(line_worth().wasted(item["pool"], k) and not re.search("accuracy|companions", k) for k in item["words"]):
+        return None   # a line nobody pays for: somebody can make a better one. The owner has seen a bow with accuracy mirrored, and the companions line comes with attack speed
     return f"{share:.0%} of the best damage a {item['base']} can have without sanctifying, full skill levels, no wasted line, and {worn['wear_it']:,} ladder characters wear this base"
 
 
 def best_saved(item: dict, others: list[dict]) -> bool:
     """It is near the best of its kind, and no saved listing of that kind is as good, so the estimate reaches past all evidence."""
-    by, least = ("near", 4) if item["share"] is None else ("share", 0.7)
-    good = lambda o: o[by] or 0  # noqa: E731
+    known, least = line_worth(), 4 if item["share"] is None else 0.7
+    good = lambda o: value_model.near_perfect(o, known) if item["share"] is None else o["share"] or 0  # noqa: E731
     return good(item) >= least and not any(o["pool"] == item["pool"] and good(o) >= good(item) and value_model.lacking(o) <= value_model.lacking(item) for o in others)
 
 
@@ -382,12 +411,14 @@ def quick(item: dict, others: list[dict], model: value_model.Model) -> tuple[flo
 
 def missing(item: dict, others: list[dict]) -> list[str]:
     """What the data doesn't have, said plainly."""
-    own = [k for k in item["features"] if price_match.KEY.search(k)]
-    out = []
+    known = line_worth()
+    own = [k for k in item["features"] if known.key(item["pool"], k)]
+    out = [f"no {called(item, k)} on any item in the data, so it isn't in the price" for k in item["features"] if k not in own and k not in STATS and not known.of(item["pool"], k)]
+    unpriced = len(out)
     for k in own:
         if not any(alike(item, o, k) for o in others):
             out.append(f"no {called(item, k)} on {item['pool']} in the data")
-    if len(own) > 1 and not out and not any(all(alike(item, o, k) for k in own) for o in others):
+    if len(own) > 1 and len(out) == unpriced and not any(all(alike(item, o, k) for k in own) for o in others):
         out.append(f"no {item['pool']} with all {len(own)} key lines together in the data")
     return out
 
@@ -635,7 +666,7 @@ def _one(n: int) -> dict:
     price, unsure = _model.blind(n)
     hidden = _model.without({m for m, o in enumerate(_rows) if m == n or alike(item, o, line)})
     others = [o for o in _rows if o is not item]
-    near = sorted(({**o, "distance": price_match.distance(item["features"], o["features"])} for o in others if o["pool"] == item["pool"]),
+    near = sorted(({**o, "distance": price_match.distance(line_worth(), item["pool"], item["features"], o["features"])} for o in others if o["pool"] == item["pool"]),
                   key=lambda o: o["distance"])[:5]
     by = hidden.by_damage(item)
     matches = from_matches(item, others)

@@ -155,7 +155,7 @@ class MyListings(unittest.TestCase):
                                       "prices": [{"at": "2026-12-20T10:00Z", "text": "1 divine"}, {"at": "2026-12-22T04:00Z", "text": "40 chaos"}]}
         ml.keep_page({"read_at": "2026-12-22T10:00Z", "items": [item("Gem", "Ruby", []), item("Hat", "Ancestral Tiara", mods)], "advice": {}, "sold": []})
         before = ml.page_file().read_text(encoding="utf-8")
-        sale = {"base": "Ancestral Tiara", "name": "Old Hat", "mods": mods, "stats": {"es": 300.0}, "corrupted": False, "price": "3 divine", "time": "2026-12-21T08:00Z"}
+        sale = {"id": "", "base": "Ancestral Tiara", "name": "Old Hat", "mods": mods, "stats": {"es": 300.0}, "corrupted": False, "price": "3 divine", "time": "2026-12-21T08:00Z"}
         said = {"price": {"divine": 5.0, "low": 4.0, "high": 6.0, "confidence": "HIGH"}, "sales": {"divine": 2.5}}
         with mock.patch.object(ml.sold, "saved", lambda: [sale]), mock.patch("item_value.value", lambda item, features: said):
             rows = {r["name"]: r for r in ml.get_own_listing_values()}
