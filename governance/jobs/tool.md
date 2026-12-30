@@ -8,6 +8,7 @@
 | `python tools/check.py` | Indexes, page formats, commands, private data | Misses a name that a merge left undefined, and doesn't run the tests |
 | `python tools/gaps.py list`, `close <id> --why "<why>"` | What agents lacked, costliest first | Says what they needed, not the best way to give it |
 | `python tools/metrics.py tool <name>`, `changes <name>` | A tool's time before and after your change | Only runs that were measured |
+| `python tools/price_page.py` | The prices the owner's app checks items with (Price check): run it after a change to how prices are worked out | As good as `item_value.py`, on listings as old as the pack. No jewels, tablets or magic items; uniques only at their cheapest |
 | `python tools/blind_pick.py` | Judging two versions' results without knowing which is which | Needs results of both |
 
 ## Rules

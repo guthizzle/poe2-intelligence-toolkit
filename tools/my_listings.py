@@ -41,6 +41,7 @@ import owned  # noqa: E402
 import metrics  # noqa: E402
 import paths  # noqa: E402
 import price_error  # noqa: E402
+import price_page  # noqa: E402
 import records  # noqa: E402
 import sold  # noqa: E402
 from prices import Book  # noqa: E402
@@ -309,8 +310,7 @@ def refresh_money() -> None:
             print("the test of the top end is over a week old: python tools/price_error.py --top (4 minutes)")
     except (Exception, SystemExit) as e:  # noqa: BLE001
         print(f"WARNING: the Money tab keeps its old margins of error ({type(e).__name__}: {e}). Try python tools/price_error.py", file=sys.stderr)
-    try:
-        import price_page   # after the margins of error, which are part of what it packs
+    try:   # after the margins of error, which are part of what it packs
         print(f"and Price check in the app prices from {price_page.write()['listings']:,} saved listings")
     except (Exception, SystemExit) as e:  # noqa: BLE001
         print(f"WARNING: Price check in the app keeps its old prices ({type(e).__name__}: {e}). Try python tools/price_page.py", file=sys.stderr)
