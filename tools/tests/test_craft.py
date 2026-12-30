@@ -192,6 +192,11 @@ class Aim(unittest.TestCase):
         found = route_finder.aimed(pool, ["Adds 1 to 48 Lightning damage"], {"effect": {}})
         self.assertEqual(list(found["classes"]), ["L1/roll"], "the first number alone would let the weakest in")
 
+    def test_a_modifier_with_the_line_as_one_of_its_parts_counts_by_that_part(self):
+        pool = [{"id": f"L{n}", "src": "roll", "side": "prefix", "text": t} for n, t in enumerate(("(100-109)% increased Physical Damage", "(110-134)% increased Physical Damage", "(110-154)% increased Physical Damage\n15% reduced Attack Speed", "(20-24)% increased Physical Damage\n+(160-174) to Accuracy Rating"))]
+        found = route_finder.aimed(pool, ["110% increased Physical Damage"], {"effect": {}})
+        self.assertEqual(list(found["classes"]), ["L1/roll", "L2/roll"])
+
     def test_an_aim_is_met_by_all_it_must_have_and_enough_of_the_rest(self):
         aim = route_finder.Aim(["+2 to Level of all Projectile Skills"], ["a", "b", "c"], 2)
         shown = lambda *codes: {"ready": True, "lines": [["", "prefix", "roll", False, c] for c in codes]}  # noqa: E731

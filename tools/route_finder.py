@@ -132,21 +132,26 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
 
 def aimed(pool: list[dict], wants: list[str], found: dict, totals: list[tuple[str, float]] = ()) -> dict:
     """The lines an aim asks for, told apart as worthwhile() does. A want is words of the line with the least roll it may have, "42% increased
-    maximum Energy Shield" or "Adds 20 to 33 Fire damage to Attacks" (their average counts), or a line without a number. found: from worthwhile(), so that tiers
+    maximum Energy Shield" or "Adds 20 to 33 Fire damage to Attacks" (their average counts), or a line without a number. A modifier that has it as one of its two parts counts, whatever the other part does. found: from worthwhile(), so that tiers
     worth far more than others stay apart. Every other line is alike: a miss is judged by what such an item usually brings (look_around)."""
     effect, missing = found["effect"], []
     classes, names = {}, {}
     for n, want in enumerate(wants):
         low = lambda text: statistics.fmean([a for a, _ in market.spans(text)] or [0])  # noqa: E731
         least, words_ = low(want), market.shape(want).lower()
-        fits = [m for m in pool if market.shape(m["text"]).lower() == words_] or [m for m in pool if words_ in market.shape(m["text"]).lower()]
-        tiers = [m for m in fits if low(m["text"]) >= least] or [m for m in fits if low(m["text"]) == max(low(x["text"]) for x in fits)]
+        # A modifier of two parts counts when one of them is the line: "(110-154)% increased Physical Damage / 15% reduced Attack Speed" is 110% increased Physical Damage.
+        size = {id(m): max((low(part) for part in dict.fromkeys((m["text"], *m["text"].split("\n"))) if market.shape(part).lower() == words_), default=None) for m in pool}
+        fits = [m for m in pool if size[id(m)] is not None]
+        if not fits:
+            fits = [m for m in pool if words_ in market.shape(m["text"]).lower()]
+            size = {id(m): low(m["text"]) for m in fits}
+        tiers = [m for m in fits if size[id(m)] >= least] or [m for m in fits if size[id(m)] == max(size[id(x)] for x in fits)]
         if not tiers:
             missing.append(want)
         for m in tiers:
             code = f"A{n}." + str(int(math.log(effect.get((m["side"], m["text"]), 1)) / math.log(FINER)))
             classes[f"{m['id']}/{m['src']}"] = code
-            names[code] = market.shape(m["text"]).replace("|", "/") + f", {least:g} or more"
+            names[code] = market.shape(want if size[id(m)] != low(m["text"]) else m["text"]).replace("|", "/") + f", {least:g} or more"
     for name, _ in totals:   # every kind of line that adds to a total, and its larger rolls apart
         kinds = defaultdict(list)
         for m in pool:
