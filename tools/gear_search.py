@@ -975,6 +975,7 @@ def main() -> int:
     try:
         s.run()
         made = write(a.build, a.loadout, s, a.out)
+        bills = {slot: s.bill(slot, x) for slot, x in s.worn.items()} if a.budget is not None else {}   # needs PoB, so before it closes
     except make_build.BadPlan as e:
         print(e, file=sys.stderr)
         return 1
@@ -1002,7 +1003,6 @@ def main() -> int:
     if abs(made["dps"] - m["dps"]) > 0.005 * m["dps"]:
         print(f"WARNING: the written file shows {made['dps']:,.0f} Full DPS, not {m['dps']:,.0f}: something of this build can't be written as a plan (make_build.py --from says what)")
     if a.budget is not None:
-        bills = {slot: s.bill(slot, x) for slot, x in s.worn.items()}
         print("The set costs, by saved prices and item_value.py's rough ones for rares: " + "; ".join(f"{slot} {paid:.3g} ({said})" for slot, (paid, said) in bills.items() if paid))
         unknown = {slot: said for slot, (paid, said) in bills.items() if paid is None}
         total = sum(paid or 0 for paid, _ in bills.values())
