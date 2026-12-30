@@ -28,10 +28,12 @@ def _none(retry: dict | None = None) -> Problem:
     return Problem("not_found", "No saved listing fits. That is no proof that nobody sells one.", retry=retry)
 
 
-def get_asking_prices(base: str, lines: list[str] | None = None, days: int = 7, limit: int = 10) -> Answer:
+def get_asking_prices(base: str = "", lines: list[str] | None = None, days: int = 7, limit: int = 10, slot: str = "") -> Answer:
     import asking_prices as asking
-    a = _do(lambda: asking.asking_prices(base, lines or [], days, limit))
-    if not a["listings"]:
+    if bool(base) == bool(slot):
+        raise Problem("invalid", "Give a base, or slot for every base of one kind of item.")
+    a = _do(lambda: asking.asking_prices(base, lines or [], days, limit, slot))
+    if not a["listings"] and not a["own_sales"]:
         raise _none(next_call("get_asking_prices", base=base) if lines else None)
     warnings = _warnings(a["cheapest_only"], a["listings"])
     if a["same_name"]:
@@ -119,8 +121,8 @@ def _schema(required: list[str], **props: dict) -> dict:
 
 
 TOOLS = [
-    Tool("get_asking_prices", "What saved listings of one base with these modifiers ask now, the cheapest first, each with its date. Give the lines that matter, not every line.",
-         _schema(["base"], base=BASE, lines=LINES, days=DAYS, limit={"type": "integer", "description": "Listings shown.", "default": 10, "minimum": 1, "maximum": 50}), get_asking_prices, ({"base": "Gold Amulet", "days": 60},)),
+    Tool("get_asking_prices", "What saved listings of one base, or of every base of a slot, with these modifiers ask now, the cheapest first, each with its date, and what the owner's own ones sold for. Give the lines that matter, not every line.",
+         _schema([], base=BASE, slot={"type": "string", "description": "Every base of this kind of item instead: Gloves, Ring, Bow, Quarterstaff."}, lines=LINES, days=DAYS, limit={"type": "integer", "description": "Listings shown.", "default": 10, "minimum": 1, "maximum": 50}), get_asking_prices, ({"base": "Gold Amulet", "days": 60},)),
     Tool("get_craft_asking_prices", "What listings like the finished items of one saved craft ask now, from the craft's base and its wanted lines.",
          _schema([], craft={"type": "string", "description": "A craft's id from get_crafts; without one, the newest saved craft.", "default": ""}, days=DAYS), get_craft_asking_prices, ({},)),
     Tool("get_modifier_values", "What each modifier on one base is worth, or each combination of `size` modifiers, the dearest first. " + COLUMNS,
