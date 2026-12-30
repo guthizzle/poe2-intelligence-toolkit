@@ -96,6 +96,9 @@ def buy(r: dict, chaos: float) -> dict:
         for side in ("prefix", "suffix"):
             n = sum(x["side"] == side for x in first["lines"])
             args += ["--mod", f"# {side.title()} Modifiers :: {n}:{n}"]
+    for x in craft.free_of(r):
+        if x[0] == "“":
+            args += ["--not", x[1:-1]]
     for word, name in (("fractured", "fractured_item"), ("desecrated", "desecrated"), ("crafted", "crafted")):
         if word in craft.free_of(r):
             args += ["--filter", f"{name}=no"]
@@ -256,7 +259,7 @@ def openers() -> set[str]:
 
 
 def place(p: dict) -> dict:
-    out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", x["good"]] for x in p["lines"]], "role": p["role"], "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {})
+    out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", "damage" if x.get("hit") else x["good"]] for x in p["lines"]], "role": p["role"], "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {})
     return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"], "cost": p["cost"], "each": each(p), "to": p["to"], "times": round(p.get("times", 1), 1)} if p["use"] else {})
 
 
