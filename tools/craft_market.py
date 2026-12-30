@@ -138,6 +138,10 @@ def _one(shown: dict) -> tuple[float, float | None]:
     return _pricer(shown)
 
 
+def _alone(shown: dict) -> float:
+    return min(m.estimate(as_item(_pricer.base, shown)) for m in _pricer.models)
+
+
 class Pool:
     """A Pricer on several cores."""
 
@@ -146,6 +150,10 @@ class Pool:
 
     def __call__(self, shown: list[dict]) -> list[tuple[float, float | None]]:
         return list(self.pool.map(_one, shown, chunksize=40))
+
+    def alone(self, shown: list[dict]) -> list[float]:
+        """What the model says by itself, whatever listings ask: where that is far from an ask, one of the two is wrong."""
+        return list(self.pool.map(_alone, shown, chunksize=40))
 
 
 class Unpriced:
@@ -156,6 +164,9 @@ class Unpriced:
 
     def __call__(self, shown: list[dict]) -> list[tuple[float, None]]:
         return [(0.0, None)] * len(shown)
+
+    def alone(self, shown: list[dict]) -> list[float]:
+        return [0.0] * len(shown)
 
     def shutdown(self, **_) -> None:
         pass

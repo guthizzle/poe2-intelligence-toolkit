@@ -30,6 +30,7 @@ import math
 import re
 import random
 import secrets
+import shlex
 import statistics
 import subprocess
 import sys
@@ -289,6 +290,7 @@ def money(x: float) -> str:
     return f"{x:,.0f}" if abs(x) >= 20 else f"{x:.1f}" if abs(x) >= 1 else f"{x:.2f}"
 
 
+TOP = 5    # crafts of unknown value that `best` names
 PROOF = {"sales": "backed by own sales", "market": "unproven: listings only", "guess": "unproven: mostly beyond what is listed"}
 
 
@@ -465,13 +467,13 @@ def cmd_sweep(a) -> int:
 
     turn = threading.Lock()   # the threads share one connection to the records, and that answers one at a time
 
-    def one(base: str, places: int, aim: list[str] = ()) -> tuple[str, dict | None]:
-        t, wants = time.time(), [x for line in aim for x in ("--want", line)]
+    def one(base: str, places: int, aim: route_finder.Aim | None = None) -> tuple[str, dict | None]:
+        t, wants = time.time(), shlex.split(aim.args()) if aim else []
         got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), *wants], capture_output=True, text=True, encoding="utf-8")
         with turn:
-            rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(route_finder.Aim(list(aim)) if aim else "")] if not got.returncode else []
+            rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(aim or "")] if not got.returncode else []
             r = max(rows, key=hourly, default=None)
-            print(f"{base}{' with ' + '; '.join(aim) if aim else ''}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
+            print(f"{base}{f' with {aim}' if aim else ''}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
         return base, r
 
     def known(base: str) -> tuple[str, dict | None]:
@@ -486,7 +488,7 @@ def cmd_sweep(a) -> int:
         import craft_targets
         opened = craft_targets.best(can, craft_rules.goal("craft"), a.bank)[:a.openings]   # a search without an aim settles for the first small profit, so the dear finished items get one of their own
         print(f"\nThe {len(opened)} widest openings (tools/craft_targets.py):", flush=True)
-        list(pool.map(lambda o: one(o["base"], route_finder.SHORT, o["lines"]), opened))
+        list(pool.map(lambda o: one(o["base"], route_finder.SHORT, craft_targets.aim_of(o)), opened))
         best = sorted((b for b, r in first.items() if r and r["profit"] > 0), key=lambda b: -hourly(first[b]))[:a.deep]
         print(f"\nLonger searches of the best {len(best)}:", flush=True)
         list(pool.map(lambda b: one(b, 1500), best))
@@ -498,6 +500,9 @@ def cmd_best(a) -> int:
     print("\n".join(map(headline, rows)) or "no craft that fits was passed by its readers. python tools/craft.py find \"<base>\" looks for more")
     if wait:
         print(f"NOT OFFERED YET, as {PASSED['craft']} separate readers of the craft and {PASSED['page']} of its page have to pass it (governance/jobs/craft.md): " + ", ".join(r["craft"] for r in wait))
+    if top := sorted((r for r in asked(CURRENT + " and finish is null and spent <= ? and instr(faults, ?)", (a.bank, craft_buyers.UNKNOWN.split(",")[0])) if not a.slot or a.slot.lower() in r["base"].lower()), key=lambda r: -r["brings"])[:TOP]:
+        print("WORTH A PRICE CHECK, as most of what they make is better than anything saved and nobody here knows what it brings (`links <craft>`; a price goes in with --sells): "
+              + ", ".join(f"{r['craft']} (costs {money(r['spent'])}, counted at {money(r['brings'])})" for r in top))
     pools = {r["buyers_pool"] for r in rows}
     print(f"{len(rows)} crafts, {len(pools)} pools of buyers: crafts of one pool share its buyers, so their sales a day don't add up.")
     if late := [r["craft"] for r in rows if r["start_seen"] and (datetime.now(timezone.utc) - records_time(r["start_seen"])).days >= FRESH]:
