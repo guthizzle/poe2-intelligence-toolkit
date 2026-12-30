@@ -1,6 +1,8 @@
-"""What top players wear, for agents that call tools: the rows tools/top_gear.py read from poe.ninja. Reads only."""
+"""Gear for agents that call tools: get_top_player_gear, what top players wear (tools/top_gear.py, read from poe.ninja), and get_owned_better, what the player owns that
+beats what a loadout wears (tools/owned_better.py, in Path of Building). Reads only."""
 from __future__ import annotations
 
+from harness.components.fights import BUILD, EXAMPLE, LOADOUT, played, schema
 from harness.core import Answer, Problem, Tool, next_call, source, tracked_version, warn
 
 NAME = "get_top_player_gear"
@@ -31,7 +33,18 @@ def get_top_player_gear(slot: str, who: str = "", line: str = "", rarity: str = 
                   said, cut="items", page=lambda kept: go_on(offset + kept))
 
 
+def get_owned_better(build: str, loadout: str = "") -> Answer:
+    import owned_better
+    found = played(build, loadout, lambda pob, info, file, name: {"build": file.name, "loadout": name, "better": [
+        {"slot": b.slot, "item": b.item["name"], "base": b.item["base"], "instead_of": b.worn, "dps_change": round(b.dps, 3), "effective_life_change": round(b.life, 3), "says": b.says()}
+        for b in owned_better.find(pob, info, pob.view())]})
+    return Answer(found, [source("Path of Building", "calculated", found["build"], tracked_version(), "calculated")])
+
+
 TOOLS = [Tool(
+    "get_owned_better",
+    "Gear the player already owns that clearly beats what a loadout wears, slot by slot, measured in Path of Building with nothing the build keeps broken. One piece at a time. Empty when nothing does.",
+    schema(["build"], build=BUILD, loadout=LOADOUT), get_owned_better, ({"build": EXAMPLE},)), Tool(
     NAME,
     "What creators and the top ladder characters wear in a slot: each item with its rolls, who wears it the day it was read, and rolls above anything natural. "
     "Use it instead of looking players up on poe.ninja or YouTube. It doesn't say what an item is worth (get_item_value).",

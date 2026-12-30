@@ -107,6 +107,7 @@ SUITES = [
     ("hideout layouts", "quick", "unittest", "tools/tests/test_hideout.py"),
     ("atlas trees", "quick", "unittest", "tools/tests/test_atlas_trees.py"),
     ("passive tree points", "quick", "unittest", "tools/tests/test_tree_path.py"),
+    ("review checks", "quick", "unittest", "tools/tests/test_review_checks.py"),
     ("small passives", "quick", "unittest", "tools/tests/test_small_passives.py"),
     ("levelling trees", "quick", "unittest", "tools/tests/test_levelling_tree.py"),
     ("campaign stash", "quick", "unittest", "tools/tests/test_campaign_kit.py"),

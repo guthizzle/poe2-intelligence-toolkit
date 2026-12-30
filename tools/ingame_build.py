@@ -18,6 +18,8 @@ Usage:
   --respec     passives given back when the stage of this level starts, as you planned it: --respec "65=Blackflame Covenant,12345" names each
                one (id or name), --respec 85 alone lets that stage have any other tree. They end at the level before. Without this a
                stage that gives passives back is refused, with the line that would allow it.
+               The description then says what to give back in which order, and each new passive its number (tools/respec_order.py).
+  --character  the saved character (tools/characters.py) that begins with this file: its first stage says the same for the tree it has now.
   --keep       take everything below the first listed level from this file as it is: hand-written notes, levels and order.
                List only the stages after it then. Passives keep their order, and their levels unless the points moved.
   --attribute  the choice for an attribute passive of the finished tree that the PoB file leaves open. It says which are.
@@ -50,6 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_order_check  # noqa: E402
 import levelling_tree  # noqa: E402
 import receipt  # noqa: E402
+import respec_order  # noqa: E402
 import build_stages  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
@@ -516,8 +519,9 @@ def reason_for(why: dict[str, str], ident: str, loadout: str) -> str:
 
 def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict | None = None, description: str | None = None,
          add: str | None = None, picks: dict[int, str] | None = None, ascended: int = TOP,
-         respecs: dict[int, list[str] | None] | None = None, show_all_from: int = 0) -> tuple[dict, list[str]]:
+         respecs: dict[int, list[str] | None] | None = None, show_all_from: int = 0, character: str = "") -> tuple[dict, list[str]]:
     """The planner file and what to tell. stages: (first level, loadout, gear only), any order. respecs: {level: passives given back then, None for any}.
+    character: the saved one that begins with this file, so its first stage says what to give back and in which order to take the new passives.
     show_all_from: the level from which the whole finished build shows (0: passives AHEAD points before their own)."""
     stages = sorted(stages)
     if show_all_from:
@@ -568,6 +572,24 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
             told.append("passives of the kept file that the finished tree lacks, left out: " + ", ".join(sorted(by_id.get(s, {}).get("name", s) for s in lost)))
         passives, roads = over_time(parts, trees, {t: {p["id"]: p for p in g["plan"]["passives"]} for t, g in got.items()}, nodes, cls,
                                     {p["id"]: p for p in (keep or {}).get("passives", []) if p["id"] not in lost}, ascended)
+        orders: dict[str, str] = {}      # what a respec brings: its number, said at the passive
+        respec_words = []
+        turns = [(part[0][0], next(t for _, t, gear in part if not gear), tree_of(before)) for before, part in zip(parts, parts[1:]) if before]
+        for level, to, was in ([(first, next(t for _, t, gear in stages if not gear), None)] if character else []) + turns:
+            try:
+                p = respec_order.plan(pob, dev, to, *respec_order.source_of(dev, was, None if was else character), level_in(to) or level if was is None else level)
+            except respec_order.NoOrder as e:
+                raise BadPlan(f"the respec at level {level}: {e}") from None
+            if p.faults:
+                raise BadPlan(f"the respec at level {level} takes attributes from worn gear: " + "; ".join(p.faults[:4]))
+            if not any(s.kind == "refund" for s in p.steps):
+                continue
+            sid = {x["id"]: s for s, x in by_id.items()}
+            for i, words in respec_order.labels(p).items():
+                if i in sid:
+                    orders[sid[i]] = ". ".join(x for x in (orders.get(sid[i]), f"{words} at level {level}" if turns else words) if x)
+            respec_words.append(f"Level {level}: {respec_order.in_short(p)}")
+            told.append(f"level {level}, the order: " + "; ".join(respec_order.told(p)))
         still = {}
         if show_all_from:
             passives, still = all_at_once(passives, roads[-1][0], roads[-1][1], show_all_from, ascended)
@@ -599,9 +621,10 @@ def make(dev: Path, stages: list[tuple[int, str, bool]], name: str, keep: dict |
         f"{name}, level {first} to finished: {stages[-1][1]}." if len(stages) > 1 else f"{name}: {stages[0][1]}. It has no levelling stages.")
     texts = attribute_texts([(s, {p["id"]: p for p in got[t]["plan"]["passives"]}) for s, t, gear in stages if not gear],
                             {p["id"]: p for p in kept.get("passives", [])})
-    for s, words in still.items():
-        texts[s] = ". ".join(x for x in (texts.get(s) or final[s].get("additional_text"), words) if x)
-    build = {"name": name, "ascendancy": plan.get("ascendancy"), "author": "Claude", "description": " ".join(x for x in (text, add) if x),
+    entry = {s: p for s, p, _, _ in passives}
+    for s, words in [*still.items(), *((s, w) for s, w in orders.items() if s not in still and s in entry)]:
+        texts[s] = ". ".join(x for x in (texts.get(s) or entry[s].get("additional_text"), words) if x)
+    build = {"name": name, "ascendancy": plan.get("ascendancy"), "author": "Claude", "description": " ".join(x for x in (text, *respec_words, add) if x),
              "passives": [{**p, **({"additional_text": texts[s]} if s in texts else {}), "level_interval": [lo, hi]} for s, p, lo, hi in passives],
              "skills": merge_gems(kept.get("skills", []), [(s, stage_gems(got[t])) for s, t, _ in stages], first),
              "inventory_slots": merge_items(kept.get("inventory_slots", []), [(s, got[t]["plan"]["inventory_slots"]) for s, t, _ in stages], first)}
@@ -621,6 +644,7 @@ def main() -> int:
     ap.add_argument("--gear-only", action="append", default=[], metavar="LEVEL=LOADOUT")
     ap.add_argument("--attribute", action="append", default=[], metavar="ID=Dexterity")
     ap.add_argument("--respec", action="append", default=[], metavar="LEVEL[=PASSIVE,PASSIVE]")
+    ap.add_argument("--character", default="", metavar="NAME")
     ap.add_argument("--keep", type=Path)
     ap.add_argument("--name")
     ap.add_argument("--description")
@@ -651,7 +675,7 @@ def main() -> int:
         if others:
             raise BadPlan("a build has one planner file. Move these out first: " + ", ".join(p.name for p in others))
         build, told = make(a.dev, stages, name, json.loads(a.keep.read_text(encoding="utf-8")) if a.keep else None, a.description, a.add, picks, a.ascended,
-                           levelling_tree.planned(a.respec), a.show_all_from)
+                           levelling_tree.planned(a.respec), a.show_all_from, a.character)
     except (BadPlan, PobError, OSError, json.JSONDecodeError, levelling_tree.BadRespec) as e:
         print(f"not written: {e}", file=sys.stderr)
         return 1
