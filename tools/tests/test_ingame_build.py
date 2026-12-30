@@ -114,6 +114,38 @@ class Gear(unittest.TestCase):
         self.assertEqual(ib.needs(item("Ring1", "", 10, item_level=80)), 10)
 
 
+    def test_a_level_the_item_says_itself_counts(self):
+        self.assertEqual(ib.needs(item("Ring1", "", 52, rarity="RARE", item_level=80, level_said=True)), 52)
+
+    def test_a_charm_waits_for_the_belts_slot(self):
+        belt, better = item("Belt1", "rope", charms=1), item("Belt1", "chain", 50, charms=2)
+        charms = [{**item("Flask1", "ruby"), "slot_x": 2}, {**item("Flask1", "stone"), "slot_x": 3}]
+        out = ib.merge_items([], [(1, [belt, charms[0]]), (41, [better, *charms])], 1)
+        self.assertEqual({s for s in spans(out) if s[0] in ("ruby", "stone")}, {("ruby", 1, 100), ("stone", 50, 100)})
+        self.assertFalse(any("charms" in e for e in out))
+
+
+class Levels(unittest.TestCase):
+    NEEDS = [0, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 84, 90]
+
+    def test_a_gem_level_waits_for_the_character(self):
+        self.assertEqual(ib.grown("Level 14, 20% Quality", self.NEEDS, 41), "Level 11, 20% Quality. Then level 12 at 46, 13 at 52, 14 at 58")
+        self.assertEqual(ib.grown("Level 11", self.NEEDS, 41), "Level 11")
+        self.assertEqual(ib.grown("Goes in Totem", self.NEEDS, 1), "Goes in Totem")
+
+    def test_a_gem_of_a_high_tier_starts_when_it_exists(self):
+        gem = {"id": "x/Hammer", "additional_text": "Level 14", "levels": self.NEEDS, "tier": 13}
+        out = ib.merge_gems([], [(1, []), (41, [gem])], 1)[0]
+        self.assertEqual(out["level_interval"], [52 - ib.EARLY, 100])
+        self.assertIn("Use from level 52", out["additional_text"])
+        self.assertIn("Level 13. Then level 14 at 58", out["additional_text"])
+
+    def test_a_passive_that_changes_its_weapon_set_is_two_entries(self):
+        rows, told = ib.moved([("a", {"id": "a", "weapon_set": 0}, 30, 100), ("b", {"id": "b"}, 5, 100)], [(20, {"a": 2, "b": 0}), (41, {"a": 0, "b": 0})], {"a": "Haste"})
+        self.assertEqual([(s, p.get("weapon_set"), lo, hi) for s, p, lo, hi in rows], [("b", None, 5, 100), ("a", 2, 30, 40), ("a", None, 41, 100)])
+        self.assertEqual(told, [(41, "Haste to a normal point")])
+
+
 class WholeFile(unittest.TestCase):
     """Two stages of the example build, through PoB. It wears next to nothing, so the gear check has something to find."""
 

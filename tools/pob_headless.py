@@ -455,7 +455,8 @@ class Pob:
         return {"plan": r["plan"], "inside": r["inside"] or [], "granted": r["granted"] or []}
 
     def gem_groups(self, name: str) -> list[dict]:
-        """A loadout's socket groups without their supports: [{"label", "gems": [{"id", "name", "holds": a meta gem that others go in}]}]."""
+        """A loadout's socket groups without their supports: [{"label", "gems": [{"id", "name", "holds": a meta gem that others go in,
+        "tier", "levels": the character level each gem level needs}]}]."""
         return self._ask({"cmd": "gem_groups", "name": name})["groups"] or []
 
     def read_item(self, raw: str) -> dict:

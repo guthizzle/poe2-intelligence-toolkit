@@ -6,6 +6,7 @@ detour has to say, and which owned gear counts as better (owned_better.py). Need
 """
 import sys
 import unittest
+from collections import Counter
 from pathlib import Path
 from unittest import mock
 
@@ -13,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import build_check as bc  # noqa: E402
 import owned_better as ob  # noqa: E402
+import try_out  # noqa: E402
 import respec_order as ro  # noqa: E402
 import review_checks as rc  # noqa: E402
 
@@ -95,22 +97,60 @@ class Checks(unittest.TestCase):
             self.assertEqual("doesn't count" in out[0]["what"], not kept)
 
 
+class NextLevels(unittest.TestCase):
+    def test_each_weapon_sets_points_come_beside_the_others(self):
+        S = ro.Step
+        steps = [S("refund", 1, 2, ""), S("take", 2, 0, ""), S("later", 3, 0, ""), S("later", 4, 1, ""), S("later", 5, 2, ""), S("later", 6, 2, "")]
+        with mock.patch.object(ro.build_stages, "points", lambda level: level):
+            got = ro.to_come({1: (2, ""), 9: (0, "")}, steps, 2, 2)
+        self.assertEqual({i: at for i, (_, at) in got.items()}, {3: 3, 4: 4, 5: 4, 6: 5})
+
+
+class Piled(unittest.TestCase):
+    """T-try-out-several-supports-tried-with-keep-into-one: an agent looped over --keep and never saw that it refused to overwrite."""
+
+    def test_variants_that_add_go_on_top_of_each_other(self):
+        adds = {"a": 10, "b": 20, "c": -5}
+        with mock.patch.object(try_out, "needs", return_value={}), mock.patch.object(try_out.gear_search, "lacks", return_value=[]):
+            m = lambda have: {"dps": 100 + sum(adds[x] for x in have) - 15 * ({"a", "b"} <= set(have)), "gone": Counter()}  # noqa: E731
+            rows = [([x], m([x])) for x in adds]
+            alone = try_out.piled(list(adds), rows, m([]), lambda plan, texts: [([*plan, x], m([*plan, x])) for x in texts])
+            adds["a"] = 19
+            rows = [([x], m([x])) for x in adds]
+            both = try_out.piled(list(adds), rows, m([]), lambda plan, texts: [([*plan, x], m([*plan, x])) for x in texts])
+        self.assertEqual([t for t, _, _ in alone], ["b"], "a adds nothing on top of b")
+        self.assertEqual([(t, p) for t, p, _ in both], [("b", ["b"]), ("a", ["b", "a"])])
+
+
 class Owned(unittest.TestCase):
     WAS = {"dps": 100.0, "ehp": 1000.0, "move": 1.0, "fire_res": 75, "cold_res": 20, "lightning_res": 75, "chaos_res": 0, "rarity": 0, "str": 50, "dex": 50, "int": 50, "req_str": 40, "req_dex": 0, "req_int": 0,
            "spirit_unreserved": 0, "mana_regen": 10.0, "mana_leech": 0.0, "mana_cost_ps": 0.0, "life_regen": 0.0, "life_leech": 0.0, "life_cost_ps": 0.0, "life": 1000.0, "mana": 100.0, "es": 0.0, "mana_unreserved": 100.0}
 
-    def find(self, changed, level=40, needs=0, line=""):
+    def find(self, changed, level=40, needs=0, line="", nodes=()):
         class Fake:
             def read_item(self, raw):
                 return {"raw": f"LevelReq: {needs}"}
 
-            def swap(self, items):
-                return {**Owned.WAS, **changed}
+            def swap(self, items, attributes=()):
+                m = {**Owned.WAS, **changed}
+                for t in attributes:
+                    m["str"], m["dex"] = m["str"] + 5, m["dex"] - 5
+                    self.turns = len(attributes)
+                return m
         item = {"id": "a", "name": "Blackbraid", "base": "Fur Plate", "item_class": "Body Armours", "rarity": "unique", "pob": "Blackbraid", "worn_by": "", "source": "copied"}
         worn = {"slot": "Body Armour", "name": "Tabula Rasa, Garment", "type": "Body Armour", "lines": [line]}
         with mock.patch.object(ob.owned, "everything", return_value=[item]), mock.patch.object(ob.owned, "slots", return_value=["Body Armour"]), \
                 mock.patch.object(ob.upgrades, "class_of", return_value="Body Armours"), mock.patch.object(ob, "keystone_names", return_value=frozenset({"Giant's Blood"})):
-            return [b.slot for b in ob.find(Fake(), {"base": self.WAS, "context": {"level": level}}, {"items": [worn]})]
+            return [b.slot for b in ob.find(Fake(), {"base": self.WAS, "context": {"level": level}}, {"items": [worn], "nodes": nodes})]
+
+    def test_attribute_passives_turn_for_a_heavier_piece(self):
+        """Wide Slam Titan, level 60: a second hammer it owned was +34% damage, and only lacked Strength."""
+        paths = [{"id": n, "name": "Dexterity", "attribute": True, "weapon_set": 0} for n in range(4)]
+        twice = {"ehp": 2000.0, "req_str": 60}
+        self.assertEqual(self.find(twice), [])
+        self.assertEqual(self.find(twice, nodes=paths), ["Body Armour"])
+        self.assertEqual(self.find(twice, nodes=paths[:1]), [], "one passive isn't enough")
+        self.assertEqual(self.find({**twice, "req_dex": 48}, nodes=paths), [], "the other attribute is needed too")
 
     def test_what_counts_as_better(self):
         twice = {"ehp": 2000.0}

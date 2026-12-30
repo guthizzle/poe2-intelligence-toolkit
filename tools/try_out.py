@@ -33,6 +33,8 @@ Each quoted text is one variant. Parts of a variant are separated by "; ":
 An item takes the skill it grants along. It prints Full DPS, effective life, movement speed and points beside the build as it is, what each
 variant newly falls short of or falls much shorter of, and passives that stay because others hang on them.
 --best FILE writes the variant with the most damage that falls short of nothing new, --keep N FILE the Nth: that loadout alone.
+--pile FILE puts variants on top of each other: the best goes in, the rest are tried again on that, until none adds damage. One file, no loop of your own.
+None of them writes over a file that exists: they say so and end with error code 2.
 --apply FILE makes one variant in every loadout (or each --loadout named) and writes the whole build:
   python tools/try_out.py build.xml "base: Boots = Sandsworn Sandals" --apply new.xml
 Legal or not isn't checked here: tools/build_check.py does. For all supports at once use tree_weights.py supports, for gear gear_search.py.
@@ -596,6 +598,29 @@ def outcome(plan: dict, m: dict, base: dict, need: dict) -> list[str]:
             *plan["said"], *([f"NOBODY CAN GET THIS: {'; '.join(gone)}"] if gone else [])]
 
 
+def safely(pob: Pob, plan: dict, text: str | None, tmp: str):
+    """(the plan with this variant, its numbers), or (None, why it can't be)."""
+    try:
+        return tried(pob, plan, text, tmp) if text else (plan, measure(pob, plan, tmp))
+    except CANT as e:
+        return None, str(e)
+
+
+def piled(variants: list[str], rows: list[tuple], base: dict, again) -> list[tuple[str, dict, dict]]:
+    """The variants that add damage on top of each other: (text, plan with it and those before, its numbers). again(plan, texts) tries texts on a plan."""
+    need, now, out, left = needs(base), base, [], list(variants)
+    while rows:
+        fits = [(m["dps"], i) for i, (_, m) in enumerate(rows) if isinstance(m, dict) and m["dps"] > now["dps"] * 1.0005
+                and not worse(gear_search.lacks(m, need), gear_search.lacks(now, need)) and not m["gone"] - now["gone"]]
+        if not fits:
+            break
+        i = max(fits)[1]
+        plan, now = rows[i]
+        out.append((left.pop(i), plan, now))
+        rows = again(plan, left) if left else []
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build", type=Path)
@@ -604,11 +629,12 @@ def main() -> int:
     ap.add_argument("--best", type=Path, metavar="FILE")
     fight_average.option(ap)
     ap.add_argument("--keep", nargs=2, metavar=("N", "FILE"))
+    ap.add_argument("--pile", type=Path, metavar="FILE", help="put every variant that adds damage on top of the others, the best first, and write that")
     ap.add_argument("--apply", type=Path, metavar="FILE", help="make the one variant in every loadout named and write the whole build")
     a = ap.parse_args()
     if a.apply:
-        if len(a.variants) != 1 or a.best or a.keep or a.average:
-            ap.error("--apply takes one variant, without --best, --keep or --average")
+        if len(a.variants) != 1 or a.best or a.keep or a.pile or a.average:
+            ap.error("--apply takes one variant, without --best, --keep, --pile or --average")
         try:
             print("\n".join(change_everywhere(a.build, a.variants[0], a.apply, a.loadout)))
         except (*CANT, OSError) as e:
@@ -620,9 +646,11 @@ def main() -> int:
     a.loadout = a.loadout[0] if a.loadout else None
     if a.average:
         return fight_average.again(main, a)
-    target = a.best or (Path(a.keep[1]) if a.keep else None)
+    if sum(map(bool, (a.best, a.keep, a.pile))) > 1:
+        ap.error("one of --best, --keep and --pile")
+    target = a.best or a.pile or (Path(a.keep[1]) if a.keep else None)
     if target and target.exists():
-        print(f"{target} exists already: this never writes over a build", file=sys.stderr)
+        print(f"NOTHING TRIED OR WRITTEN: {target} exists already, and this never writes over a build", file=sys.stderr)
         return 2
     try:
         plan = one_loadout(a.build, a.loadout)
@@ -632,13 +660,11 @@ def main() -> int:
     crew = skill_test.Crew()
     with tempfile.TemporaryDirectory() as tmp:
         def one(pob: Pob, text: str | None):
-            try:
-                return tried(pob, plan, text, tmp) if text else (plan, measure(pob, plan, tmp))
-            except CANT as e:
-                return None, str(e)
+            return safely(pob, plan, text, tmp)
         try:
             _, base = one(crew.pobs[0], None)
             rows = crew.each(one, a.variants) if isinstance(base, dict) else []
+            top = piled(a.variants, rows, base, lambda on, texts: crew.each(lambda pob, text: safely(pob, on, text, tmp), texts)) if a.pile and rows else None
         finally:
             crew.close()
     if isinstance(base, str):
@@ -657,6 +683,16 @@ def main() -> int:
         if not worse(gear_search.lacks(m, need), had) and not m["gone"] - base["gone"]:
             good.append((m["dps"], n))
         print("\n   ".join([f"{n}. {text}", *outcome(changed, m, base, need)]))
+    if a.pile:
+        if not top:
+            print("nothing written: no variant adds damage without falling short", file=sys.stderr)
+            return 1
+        sofar = base
+        for text, changed, m in top:
+            print("\n   ".join([f"on the pile: {text}", *outcome(changed, m, sofar, need)]))
+            sofar = m
+        rows = [(top[-1][1], sofar)]
+        a.keep = (1, target)
     if target:
         n = int(a.keep[0]) if a.keep else max(good, default=(0, 0))[1]
         if not 1 <= n <= len(rows) or rows[n - 1][0] is None:
@@ -667,7 +703,7 @@ def main() -> int:
         except make_build.BadPlan as e:
             print(f"nothing written: {e}", file=sys.stderr)
             return 1
-        print(f"Wrote variant {n} to {target}")
+        print(f"Wrote {'the ' + str(len(top)) + ' piled variants' if a.pile else 'variant ' + str(n)} to {target}")
     return 0
 
 

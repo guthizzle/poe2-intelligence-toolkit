@@ -1685,6 +1685,10 @@ local function planner(name)
 				for _, entry in ipairs(item and plan.inventory_slots or {}) do
 					if entry.inventory_id == mapping.id and entry.slot_x == mapping.slot_x then
 						entry.needs = item.requirements and item.requirements.level or 0
+						-- A level the game's own text gives counts as it is. PoB writes the base's level where it was told none, so that one says nothing.
+						local said = tonumber((item.raw or ""):match("LevelReq: (%d+)") or (item.raw or ""):match("Requires:? Level (%d+)"))
+						entry.level_said = said ~= nil and said > (item.base and item.base.req and item.base.req.level or 0)
+						entry.charms = item.charmLimit
 						entry.rarity, entry.item_level = item.rarity, item.itemLevel
 					end
 				end
@@ -1719,7 +1723,9 @@ local function gem_groups(name)
 				for _, gem in ipairs(group.enabled ~= false and group.gemList or {}) do
 					local data = gem.enabled ~= false and gem.gemData
 					if data and not data.grantedEffect.support then
-						gems[#gems + 1] = { id = data.gameId, name = data.name, holds = data.tags and data.tags.meta or false }
+						local levels = {}
+						for n = 1, math.min(#(data.grantedEffect.levels or {}), 20) do levels[n] = data.grantedEffect.levels[n].levelRequirement or 0 end
+						gems[#gems + 1] = { id = data.gameId, name = data.name, holds = data.tags and data.tags.meta or false, tier = data.Tier or 0, levels = levels }
 					end
 				end
 				if gems[1] then groups[#groups + 1] = { label = group.label or "", gems = gems } end

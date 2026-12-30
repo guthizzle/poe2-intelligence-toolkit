@@ -218,6 +218,22 @@ class Plan(NamedTuple):
     faults: list[str]        # steps after which the worn gear lacks an attribute, in words
     gear: str                # when the new gear has to be on, if the old one can't be worn to the end
     names: dict[int, str]
+    later: dict[int, tuple[int, int]] = {}      # a passive the level has no point for yet: (the points it needs, the level they come)
+
+
+def to_come(was: Tree, steps: list[Step], level: int, points: int) -> dict[int, tuple[int, int]]:
+    """When the passives left for the next levels are bought: each weapon set's own beside the other's, after the shared ones before them."""
+    tree, spare, out = {i: s for i, (s, _) in was.items()}, points - build_stages.points(level), {}
+    for s in steps:
+        if s.kind == "refund":
+            del tree[s.id]
+            continue
+        tree[s.id] = s.weapon_set
+        if s.kind == "later":
+            n = Counter(tree.values())
+            need = n[0] + (n[s.weapon_set] if s.weapon_set else max(n[1], n[2])) - spare
+            out[s.id] = need, next((lv for lv in range(level, 101) if build_stages.points(lv) >= need), 100)
+    return out
 
 
 def plan(pob: Pob, target: Path, to: str, source: Path, was: str | None, level: int | None = None) -> Plan:
@@ -239,7 +255,7 @@ def plan(pob: Pob, target: Path, to: str, source: Path, was: str | None, level: 
     whole = lambda t: {i: x for i, x in t.items() if i in graph}  # noqa: E731
     steps = order(nodes, graph, start, whole(old), whole(new), max(points, spent(whole(old))), {a: base[a] - base["req_" + a] for a in ATTRIBUTES})
     names = {i: tp.view(nodes[i]).get("name", str(i)) for i in {*old, *new} if i in nodes}
-    return Plan(steps, *proved(pob, steps, set(old), names), names)
+    return Plan(steps, *proved(pob, steps, set(old), names), names, to_come(whole(old), steps, level, max(points, spent(whole(old)))))
 
 
 def proved(pob: Pob, steps: list[Step], old: set[int], names: dict[int, str]) -> tuple[list[str], str]:
