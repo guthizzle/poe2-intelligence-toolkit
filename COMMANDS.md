@@ -178,7 +178,7 @@ Agents run these to look after the toolkit, not to answer you.
   `pob_uniques_capture.py`, `prices_capture.py`, `prices_backfill.py`
 - Building tables: `ascendancy_build.py`, `client_tables.py`, `creators_build.py`, `gem_catalogue.py`, `item_catalogue_build.py`,
   `keywords_build.py`, `ladder_build.py`, `ladder_tree_build.py`, `passives_build.py`, `pob_names_build.py`, `prices_build.py`,
-  `affinities_build.py`, `trade_data_build.py`, `uniques_build.py`
+  `trade_data_build.py`, `uniques_build.py`
 
 ## When something isn't in the data
 
