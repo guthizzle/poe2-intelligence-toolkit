@@ -60,6 +60,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `last_read.py`: one fresh reader looks at a finished build or craft the way you will see it, and says what you would object to
 - `message_check.py`: checks the words of a reply: pictures for tree advice, no act names, whole prices, no words of our own checks
 - `metrics.py`: which steps of the tools are slow or fail, and what a change to a tool did
+- `notes_check.py`: whether the agents' notes stay short and hold no old results
 - `gaps.py`: reports a tool that fell short, or data that had to come from the web
 - `deep_dive.py`: a long explanation of one concept for an agent that is stuck; it must tell you why it opened one
 

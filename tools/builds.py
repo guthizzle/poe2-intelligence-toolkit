@@ -327,6 +327,9 @@ def cmd_show(a) -> int:
     for g in game:
         print(f"  {g['at'][:10]} {g['result']}: {g['what']}{' = ' + g['value'] if g['value'] else ''} ({g['source'] or 'source not saved'})")
     print("Files: " + ", ".join(f["path"] for f in e["files"]) if e["files"] else "No file: an idea only.")
+    for folder in sorted({f["path"].rpartition("/")[0] for f in e["files"]}):
+        if (notes := paths.private(*folder.split("/"), "working-notes.md")).exists():
+            print(f"Working notes, older than the numbers above: {notes}")
     return 0
 
 
