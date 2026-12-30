@@ -704,7 +704,9 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
         print(f"{'WARNING: ' if without <= base['dps'] else ''}culling is part of the damage: without {', '.join(names)} this tree does {without:,.0f}, {pct(without, base['dps']):+.1f}% against the start. "
               "A cull only ends a fight sooner, and with a mark only for the one marked enemy. --ban \"Culling\" searches without it.")
     if (free := search.points - len(tree)) > 0:
-        print(f"{free} points left over: no whole cluster they can buy adds to what was asked for. Save them for the next cluster; a small passive that leads nowhere is refused by build_check.py.")
+        print(f"{free} points left over: no whole cluster they can buy adds to what was asked for, and no small passive beats the clusters in reach. Save them for the next cluster.")
+    for line in search.told_alone(got):
+        print(line)
     for line in got["unread"]:
         print(f"TAKEN with a line PoB can't read, so judge it yourself: {line}")
     if len(base_ways := search.first & search.travel_kind) + 5 < len(ways := tree & search.travel_kind):
@@ -925,7 +927,7 @@ def cmd_stages(path: Path, a: argparse.Namespace) -> list[dict]:
             plans.append({"name": name, "travel": travel, "has": has, "needs": {x: m["req_" + x] for x in ts.ATTRIBUTES}, "main": search.main})
             for line in on:
                 print(f"{name}: turned on in PoB for both numbers, as the build always meets it or you asked: {line}")
-            for line in search.aims.told(search.base, m):
+            for line in [*search.aims.told(search.base, m), *search.told_alone(got)]:
                 print(f"{name}: {line}")
             if said := spent(w.info["context"]["level"], search.points + len(search.fixed_sets), w.view["points"]["extra"]):
                 print(f"{name}: {said}")

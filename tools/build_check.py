@@ -58,8 +58,9 @@ What each check looks at:
   hands                      two weapons that can only be held together with a passive the tree lacks (Giant's Blood)
   points, disconnected       passive and ascendancy points spent, and passives that don't join the tree
   locked                     passives another ascendancy unlocks, which PoB lets anyone take
-  loose-small                small passives that lead to no notable, keystone or jewel socket taken. A cluster a later stage finishes is only
-                             begun (cluster-begun); .build files are checked at every level
+  loose-small                small passives that lead to no notable, keystone or jewel socket taken and give less a point than the best whole
+                             cluster in reach. Those that give more pass (small-worth, tools/small_passives.py). A cluster a later stage finishes
+                             is only begun (cluster-begun). .build files are checked at every level, their worth from the dev file beside them
   idle-passive               passives whose removal changes nothing PoB works out, whichever skill is looked at
   flask-passive              passives that only pay when a flask is pressed, also on the way to something else: the owner presses none
   flask-pressed              a flask set as running in PoB, or a "flask active" setting, though nothing keeps it running by itself
@@ -129,6 +130,7 @@ import mana_fix  # noqa: E402
 import map_speed  # noqa: E402
 import obtainable  # noqa: E402
 import receipt  # noqa: E402
+import small_passives  # noqa: E402
 import sources  # noqa: E402
 import support_check  # noqa: E402
 import tree_path  # noqa: E402
@@ -369,10 +371,15 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
 
     # Two weapon sets each have a way of their own, so each may have a cluster begun.
     astray, begun = tree_path.on_the_way(tree, graph, start, alloc, later, 1 + bool(max(sets)))
-    for piece in sorted(tree_path.pieces(graph, astray), key=sorted):
+    on = small_passives.OnBuild(pob, tree, info["context"]["class"], set(nodes)) if astray else None
+    alone = on.judge(astray) if on else None
+    beside = f"the best whole cluster in reach {alone.bar:.1f} ({on.big(alone.cluster)})" if alone and alone.cluster else "no whole cluster is in reach"
+    for i in sorted(astray & alone.pay if alone else ()):
+        out.add("small-worth", "info", name, f"{nodes[i]['name']} ({i}) leads to no cluster taken here and is worth it: {alone.each[i]:.1f} a point, {beside}", "PoB result (tools/small_passives.py)", str(i))
+    for piece in sorted(tree_path.pieces(graph, astray - alone.pay if alone else set()), key=sorted):
         out.add("loose-small", "fail", name, f"{len(piece)} small passive{'s' * (len(piece) > 1)} that lead{'s' * (len(piece) == 1)} to no notable, keystone or jewel socket taken here"
                 + (", nor to one a later stage takes" if later else "") + ": " + ", ".join(f"{nodes[i]['name']} ({i})" for i in sorted(piece))
-                + ". Take the whole cluster or give them back", "tree data (tools/tree_path.py)", "-".join(map(str, sorted(piece))))
+                + f". They give {max(alone.each[i] for i in piece):.1f} a point at most, and {beside}: take that or give them back", "tree data and PoB result (tools/small_passives.py)", "-".join(map(str, sorted(piece))))
     for piece, end in begun:
         out.add("cluster-begun", "info", name, f"{len(piece)} small passives on the way to {tree_path.view(tree[end]).get('name', '?')} ({end}), which a later stage takes", "tree data (tools/tree_path.py)", str(end))
 
@@ -1311,6 +1318,26 @@ def finish(path: Path, rows: list[dict], out: Findings, not_run: list[str], part
             "unused_reasons": [] if partial else unused, "not_run": not_run}
 
 
+def worth_alone(path: Path, sids: set[str]) -> set[str]:
+    """Those of these small passives (stringIds) that are worth their point on their own in a loadout of the build's PoB files beside this one."""
+    tree, found = tree_path.load_tree(), set()
+    of = {i: n["stringId"] for i, n in tree.items() if isinstance(n, dict) and n.get("stringId") in sids}
+    for file in sorted(path.parent.glob("*dev.xml")):
+        if not file.name.startswith(path.stem):
+            continue
+        with Pob() as pob:
+            info = pob.load(file)
+            for name in pob.loadouts() or [None]:
+                if name:
+                    info = pob.loadout(name)
+                tree_path.seen_as(info["context"]["class"], info["context"].get("ascendancy"))
+                on = small_passives.OnBuild(pob, tree, info["context"]["class"], {n["id"] for n in pob.view()["nodes"] if not n.get("granted")})
+                lone = tree_path.small_dead_ends(tree, on.graph, on.start, on.tree)
+                if any(of[i] not in found for i in lone & set(of)):
+                    found |= {of[i] for i in on.judge(lone).pay & set(of)}
+    return found
+
+
 def check_planner(path: Path) -> dict:
     out = Findings()
     for thing, why in sorted(obtainable.wrong_class(path)):
@@ -1328,7 +1355,12 @@ def check_planner(path: Path) -> dict:
         for level, name, sid in late:
             out.add("disconnected", "fail", None, f"{name} unlocks at level {level} before anything joins it to the tree",
                     "tree data (tools/build_order_check.py)", sid)
-        for level, names, sids in build_order_check.astray(data, cls):
+        loose = build_order_check.astray(data, cls)
+        worth = worth_alone(path, {sid for _, _, sids in loose for sid in sids}) if loose else set()
+        for level, names, sids in loose:
+            names, sids = [n for n, sid in zip(names, sids) if sid not in worth], [sid for sid in sids if sid not in worth]
+            if not sids:
+                continue
             out.add("loose-small", "fail", None, f"from level {level}, small passives that lead to no notable, keystone or jewel socket shown by then or finished next: {', '.join(names)}",
                     "tree data (tools/build_order_check.py)", "-".join(sids))
     else:
