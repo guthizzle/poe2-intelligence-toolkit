@@ -21,8 +21,8 @@ the owner's sales and what stood unsold; without its file, the share of such pri
 
 Gear near the best of its kind, when no saved listing is as good, gets no price but a minimum: the best rings and boots asked five times it.
 
-A weapon as good as its base can be made, on a base many wear, is priced as mirror tier: at least a Mirror of Kalandra, because people pay
-one, and a fee, for a copy. Nobody lists such items, so no listing can show their price.
+A weapon with three top physical prefixes and four suffixes, all near their best roll, on a base many wear, is priced as mirror tier: at least a Mirror of
+Kalandra, because people pay one, and a fee, for a copy. Hardly anybody lists such items. One roll or one suffix below that, it is priced like any other.
 
 "similar" and "matches" decide, half each, with any factor you set yourself beside them. Each estimate says how far off ones like it were: 1.3 times with close
 listings saved, over 2 without any. Where that is too rough to list by, it says so and prints the search that settles it. It learns from
@@ -78,9 +78,9 @@ FRACTURE_FROM = 4    # modifiers a rare needs for a Fracturing Orb
 SEARCH_FROM = 2      # divines from which one search is worth its requests
 NAMES = {"matches": "Direct matches", "similar": "Similar items", "damage": "Equal damage", "cost": "Cost to make"}
 DECIDE = toolkit.DECIDE
-# Mirror tier. The owner, 2026-12-28: people mirror a bow that this priced at 300 (every line at its best, 8,208 ladder characters wear its
-# base). Of the saved listings only one passes these three, and it asked 1.5 mirrors; a talisman as good, on a base 96 wear, asked 0.6 of one
-PERFECT = 0.97       # of the damage of the best natural weapon of its base
+# Mirror tier. The owner knows of one bow that is mirrored (2026-12-30): three top physical prefixes at their most and four suffixes near theirs, the lowest
+# at 96%. It costs several mirrors to make, and says nothing about a weapon below that level, whichever modifiers it shares with it.
+TOP, SUFFIXES = 0.95, 4   # of the best roll, for each of its lines, and how many such suffixes
 WORN = 1000          # ladder characters with a rare of this base: between those 96 and 8,208, so partly a guess
 # How far above our price the best gear asks when nothing as good is saved: (middle, 8 in 10 within), listings of 300 divines and more priced
 # with all of those hidden, 2026-12-28 (77 rings, 42 amulets, 27 body armours, 14 gloves, 31 boots, 181 weapons). "" is a guess from those: no
@@ -382,13 +382,14 @@ def because(found: dict[str, dict]) -> str:
 
 
 def worth_mirroring(item: dict) -> str | None:
-    """Why people would pay a mirror for a copy of this weapon, or None. Only weapons: armour with six near-perfect lines asked 109 to 2,695."""
-    share, worn = item["share"], buyers(item["base"])
-    if not share or share < PERFECT or item["corrupted"] or value_model.lacking(item) > 0 or not worn or worn["wear_it"] < WORN:
+    """Why people would pay a mirror for a copy of this weapon, or None. Only at the level of the one bow known to be mirrored, every line by its own roll."""
+    worn = buyers(item["base"])
+    if not item["share"] or item["corrupted"] or value_model.lacking(item) > 0 or not worn or worn["wear_it"] < WORN:
         return None
-    if any(line_worth().wasted(item["pool"], k) and not re.search("accuracy|companions", k) for k in item["words"]):
-        return None   # a line nobody pays for: somebody can make a better one. The owner has seen a bow with accuracy mirrored, and the companions line comes with attack speed
-    return f"{share:.0%} of the best damage a {item['base']} can have without sanctifying, full skill levels, no wasted line, and {worn['wear_it']:,} ladder characters wear this base"
+    physical, suffixes = value_model.top_lines(item, line_worth(), TOP)
+    if not physical or len(suffixes) < SUFFIXES:
+        return None
+    return f"three top physical prefixes and {len(suffixes)} suffixes, all at {TOP:.0%} of their best roll or more, and {worn['wear_it']:,} ladder characters wear this base"
 
 
 def best_saved(item: dict, others: list[dict]) -> bool:

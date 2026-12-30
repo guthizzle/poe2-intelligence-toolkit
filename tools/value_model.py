@@ -226,6 +226,14 @@ def prepared(base: str, pool: str, own: list[str], features: dict[str, float], c
             "rolls": best_rolls(pool, own)}
 
 
+def top_lines(i: dict, worth: Worth, least: float) -> tuple[bool, list[str]]:
+    """(whether flat and % physical damage are both at `least` of the most this base can roll, which takes three top prefixes, its suffixes that are paid
+    for and at `least` of their best roll). Attack speed is paid for inside the damage."""
+    top, f, share = tops(i["pool"]), i["rolls"], lambda k: i["rolls"].get(k, 0)
+    physical = bool(top.get(PHYS + "+")) and share(FLAT) >= least and share(PHYS) * top[PHYS] >= least * (top[PHYS] + top[PHYS + "+"])
+    return physical, [k for k in f if share(k) >= least and (i["rarity"].get(k) or {}).get("side") == "suffix" and (k == SPEED or worth.pays(i["pool"], k))]
+
+
 def lacking(i: dict) -> float:
     """Skill levels short of the most this base can roll, 3 for three or more or none at all; below 0 when it has more than that."""
     return min([min(r["below"], 3) if r else 3 for k, r in i["rarity"].items() if price_match.LEVELS.search(k)], default=3)

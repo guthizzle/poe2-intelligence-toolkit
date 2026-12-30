@@ -202,16 +202,14 @@ class Lines(unittest.TestCase):
     def test_a_line_on_dear_items_is_a_key_line_and_one_on_cheap_ones_is_not(self):
         self.assertTrue(self.worth.key("amulets", "#% increased strength"))
         self.assertFalse(self.worth.pays("amulets", "#% increased rarity of items found"))
-        self.assertTrue(self.worth.wasted("amulets", "#% increased rarity of items found"))
         self.assertGreater(self.worth.weight("amulets", "#% increased strength"), 2)
 
     def test_another_kind_of_item_is_judged_by_what_is_known(self):
         self.assertGreater(self.worth.of("rings-1", "#% increased strength")[0], KEY)
         self.assertGreater(self.worth.of("rings-1", "#% increased strength")[1], self.worth.of("amulets", "#% increased strength")[1])
 
-    def test_a_line_nobody_saved_is_unknown_and_not_worthless(self):
+    def test_a_line_nobody_saved_is_unknown(self):
         self.assertIsNone(self.worth.of("amulets", "# to spirit"))
-        self.assertFalse(self.worth.wasted("amulets", "# to spirit"))
 
     def test_a_listing_without_the_dear_line_is_no_match(self):
         old = item_value.line_worth
@@ -230,11 +228,13 @@ class Lines(unittest.TestCase):
 class Top(unittest.TestCase):
     """Items near the best of their base. The base's numbers and the modifiers come from the game tables."""
     BOW = ["Adds 39 to 66 Physical Damage", "179% increased Physical Damage", "79% increased Physical Damage", "+181 to Accuracy Rating",
-           "19% increased Attack Speed", "+4 to Level of all Projectile Skills", "66% increased Critical Hit Chance"]
+           "19% increased Attack Speed", "+4 to Level of all Projectile Skills", "66% increased Critical Hit Chance",
+           "Bow Attacks have +192% Surpassing chance to fire an additional Projectile"]
 
     def setUp(self):
         self.wearers, self.price, self.worth = item_value.buyers, item_value.mirror, item_value.line_worth
-        known = Worth({("bows", "gain # life per enemy killed"): (0.0, 0.1, 90), ("amulets", "#% increased rarity of items found"): (1.0, 0.1, 90)})
+        known = Worth({("bows", "bow attacks have #% surpassing chance to fire an additional projectile"): (2.0, 0.3, 19), ("bows", "#% increased critical hit chance"): (0.8, 0.2, 36),
+                       ("bows", "# to accuracy rating"): (0.0, 0.2, 98), ("bows", "#% increased attack speed"): (-1.1, 0.2, 177), ("amulets", "#% increased rarity of items found"): (1.0, 0.1, 90)})
         item_value.line_worth = lambda: known
         item_value.buyers = lambda base: {"wear_it": 8000, "wear_a_rare_of_its_kind": 15000, "seen": "2026-12-24"}
         item_value.mirror = lambda: 2700.0
@@ -250,14 +250,19 @@ class Top(unittest.TestCase):
         self.assertAlmostEqual(self.bow()["share"], 1.0, places=2)
         self.assertIn("8,000 ladder characters", item_value.worth_mirroring(self.bow()))
 
-    def test_a_weaker_roll_a_level_short_a_wasted_line_or_corruption_is_not(self):
-        for old, new in (("179% increased Physical Damage", "150% increased Physical Damage"), ("+4 to Level of all Projectile Skills", "+3 to Level of all Projectile Skills"),
-                         ("66% increased Critical Hit Chance", "Gain 40 Life per enemy killed")):
+    def test_one_line_below_that_level_is_not(self):
+        """The one bow known to be mirrored has every line near its best roll. The same modifiers at lower rolls are an ordinary bow."""
+        crit, extra = self.BOW[6:]
+        for old, new in (("179% increased Physical Damage", "150% increased Physical Damage"), ("Adds 39 to 66 Physical Damage", "Adds 30 to 50 Physical Damage"),
+                         ("+4 to Level of all Projectile Skills", "+3 to Level of all Projectile Skills"), ("19% increased Attack Speed", "16% increased Attack Speed"),
+                         (crit, "57% increased Critical Hit Chance"), (extra, extra.replace("192", "176")), (crit, "Gain 40 Life per enemy killed")):
             self.assertIsNone(item_value.worth_mirroring(self.bow(lines={old: new})), new)
+        self.assertIsNone(item_value.worth_mirroring(self.bow(self.BOW[:6])), "two suffixes")
+        self.assertIsNone(item_value.worth_mirroring(self.bow(self.BOW[:7])), "three suffixes")
         self.assertIsNone(item_value.worth_mirroring(self.bow(corrupted=True)))
 
-    def test_a_line_nobody_has_saved_stops_nothing(self):
-        self.assertIsNotNone(item_value.worth_mirroring(self.bow(lines={"66% increased Critical Hit Chance": "Leeches 9% of Physical Damage as Life"})))
+    def test_fire_damage_instead_of_a_physical_prefix_is_not(self):
+        self.assertIsNone(item_value.worth_mirroring(self.bow(lines={"79% increased Physical Damage": "Adds 104 to 134 Fire Damage"})))
 
     def test_a_base_few_wear_or_without_a_count_is_not(self):
         for worn in ({"wear_it": 96}, None):

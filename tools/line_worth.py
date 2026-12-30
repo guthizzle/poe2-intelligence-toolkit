@@ -116,11 +116,6 @@ class Worth:
     def pays(self, pool: str, line: str) -> bool:
         return line in STATS or bool(LEVELS.search(line)) or self.surely(pool, line) > PAYS
 
-    def wasted(self, pool: str, line: str) -> bool:
-        """The listings show that nobody pays for it. False for a line nobody saved, as that shows nothing."""
-        got = self.of(pool, line)
-        return bool(got) and not self.pays(pool, line) and got[0] + got[1] < PAYS
-
     def weight(self, pool: str, line: str) -> float:
         """How much a line sets two items apart when a buyer compares them."""
         if line in STATS:
