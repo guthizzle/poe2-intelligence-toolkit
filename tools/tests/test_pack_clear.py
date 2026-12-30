@@ -20,6 +20,12 @@ def go(skill, bursts=(), monsters=None, seed=1, store=None):
 
 
 class Play(unittest.TestCase):
+    def test_the_area_level_can_be_said(self):
+        """Tiers 1 to 5 are area level 65 to 69, and a level 80 character was judged on level 80 monsters."""
+        import pack_clear
+        self.assertEqual([pack_clear.field_of(80)["area_level"], pack_clear.field_of(80, 69)["area_level"]], [80, 69])
+        self.assertLess(pack_clear.field_of(80, 69)["life"], pack_clear.field_of(80)["life"])
+
     def test_one_target_needs_a_use_each_and_an_area_one_for_all(self):
         self.assertEqual(go(Skill(**HIT))["uses"], 5)
         self.assertEqual(go(Skill(**HIT, radius=4.0, reach=6.0))["uses"], 1)

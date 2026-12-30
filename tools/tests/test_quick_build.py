@@ -28,6 +28,12 @@ def plan():
 
 
 class Parts(unittest.TestCase):
+    def test_the_owners_least_life_counts_at_endgame_only(self):
+        with mock.patch.object(qb.builds, "least", lambda what: 40000.0):
+            self.assertEqual([qb.least_life(97), qb.least_life(60)], [40000, qb.NEED["life"]])
+        with mock.patch.object(qb.builds, "least", lambda what: None):
+            self.assertEqual(qb.least_life(97), qb.NEED["life"])
+
     def test_a_passive_with_a_choice_gets_the_best_one(self):
         """Left open, PoB counts Far Shot and Point Blank both: 2.51M that is 1.57M."""
         node = next(i for i, n in qb.make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("name") == "Projectile Proximity Specialisation")

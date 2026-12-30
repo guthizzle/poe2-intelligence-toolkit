@@ -344,6 +344,11 @@ STOPS = (   # what a support's text says the skill can't do any more -> the word
 )
 
 
+def ends_ailments(support: str) -> bool:
+    """Whether the skill can't put an elemental ailment on enemies any more with this support, such as Elemental Focus."""
+    return bool(re.search(STOPS[0][0], gem_text(obtainable.gem_index().get(support.lower()) or {}), re.I))
+
+
 def stopped_by(skill: str, groups: list[dict]) -> Callable[[str], bool]:
     """Whether a support takes away what this build runs on, such as the shocks its Cast on Elemental Ailment waits for. PoB counts that trigger all the same.
     groups: the skills of the loadout, as a plan has them."""
