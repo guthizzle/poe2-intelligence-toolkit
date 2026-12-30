@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import math
 import json
 import os
 import sys
@@ -270,31 +271,21 @@ class Top(unittest.TestCase):
     def asks(item: dict, *divs: float) -> list[dict]:
         return [{**item, "div": d, "time": item_value.prices.when("2026-12-29T12:00Z"), "mods": ""} for d in divs]
 
-    def tier(self, item: dict, others: list[dict], price: float = 50) -> str | None:
-        got = item_value.top_of_kind(item, others, price)
-        return got and got["tier"]
-
-    def test_a_perfect_bow_whose_equals_ask_a_mirror_is_worth_one(self):
+    def test_a_bow_as_good_as_saved_ones_is_priced_like_any_other(self):
         self.assertAlmostEqual(self.bow()["share"], 1.0, places=2)
-        self.assertEqual(self.tier(self.bow(), self.asks(self.bow(), 4000, 8590)), "mirror")
-        self.assertIsNone(self.tier(self.bow(), self.asks(self.bow(), 300, 500)), "as good ones are saved and ask less")
+        self.assertIsNone(item_value.top_of_kind(self.bow(), self.asks(self.bow(), 4000, 8590)))
+        self.assertEqual(item_value.top_of_kind(self.bow(), [])["times"], 1, "its damage is in the estimate already")
 
-    def test_an_ordinary_bow_is_not_whatever_the_best_ones_ask(self):
-        plain = self.bow(["150% increased Physical Damage", "Adds 20 to 30 Physical Damage", "+3 to Level of all Projectile Skills"])
-        self.assertIsNone(self.tier(plain, self.asks(self.bow(), 4000, 8590)))
-
-    def test_what_no_base_can_roll_is_one_of_a_kind_without_a_rule_for_its_kind(self):
-        """A sanctified robe with more energy shield than its base can roll was priced at 28 divines by the ordinary robes saved. Nothing says which bases or lines count:
-        it is held against what its own base can roll, and against what such items of any other kind ask."""
-        robe, dear = self.robe(), self.asks(self.bow(lines=self.PAST), 4000, 8590)
+    def test_defence_past_what_its_base_can_roll_raises_the_price(self):
+        """A sanctified robe with more energy shield than its base can roll was priced at 28 divines by the ordinary robes saved, then only called one of a kind. Every item gets a price (2026-12-30)."""
+        robe = self.robe()
         self.assertGreater(robe["defence"], 1.1)
-        self.assertEqual(self.tier(robe, dear), "one of a kind")
-        self.assertEqual(item_value.top_of_kind(robe, dear, 50)["least"], 2700)
-        self.assertIsNone(self.tier(robe, [*dear, *self.asks(robe, 60, 80)]), "two as good are saved")
-
-    def test_one_past_its_base_with_lines_nobody_wants_is_no_mirror_item(self):
-        poor = self.robe([*self.ROBE[:3], "+30 to Strength", "20 Life Regeneration per second", "+100 to Stun Threshold"])
-        self.assertNotIn(self.tier(poor, self.asks(self.bow(lines=self.PAST), 4000, 8590)), ("mirror", "one of a kind"))
+        got = item_value.top_of_kind(robe, [])
+        self.assertAlmostEqual(got["times"], math.exp(item_value.PAST_GROWS * (robe["defence"] - 1)), places=6)
+        self.assertGreater(got["times"], 5)
+        self.assertIsNone(item_value.top_of_kind(robe, self.asks(robe, 60)), "one as good is saved, so its ask counts")
+        two = [{**o, "near_best": []} for o in self.asks(robe, 60, 80)]       # as much energy shield, with lines nobody wants
+        self.assertEqual(item_value.top_of_kind(robe, two)["times"], 1, "only what is past the best saved counts")
 
     def test_defence_is_held_against_the_most_its_base_can_have(self):
         self.assertAlmostEqual(value_model.most_defence("Vile Robe", self.robe()["pool"]), 898, delta=2)
@@ -331,20 +322,15 @@ class Top(unittest.TestCase):
         self.assertEqual((value_model.lacking(self.bow()), value_model.lacking(five)), (0, -1))
         self.assertIn("above natural levels", names(five) - names(self.bow()))
 
-    def test_the_quick_price_is_never_below_a_mirror(self):
-        listing = {**self.bow(["150% increased Physical Damage", "+3 to Level of all Projectile Skills"]), "div": 20.0, "time": None, "mods": ""}
-        model = value_model.Model([listing] * 12)
-        self.assertEqual(item_value.quick(self.bow(), self.asks(self.bow(), 3000, 4000), model), (2700.0, True))
-        self.assertFalse(item_value.quick(listing, [], model)[1])
-
-    def test_gear_with_nothing_as_good_saved_gets_a_minimum_and_no_quick_price(self):
+    def test_an_item_better_than_all_saved_gets_a_price_and_a_wide_range(self):
         v = {"item": {"base": "Ring", "corrupted": False}, "sales": None, "factors": [{"name": "matches", "listings": [], "estimate": None, "rests_on": "", "seen": [], "trust": "none", "used": False}],
              "to_fracture": None, "verdict": None, "missing": [], "clash": False, "changed": [], "lines": [], "buyers": None, "search": None,
-             "price": {"divine": 100, "low": 100, "high": 510, "highest": 2500, "nothing_as_good_saved": True, "too_rough_to_list_by": True, "as_good_ask": [], "because": ""}}
+             "price": {"divine": 100, "low": 50, "high": 200, "lowest": 26, "highest": 380, "confidence": "LOW", "because": "better than everything saved of its kind", "typically_off_by": 2.0,
+                       "best_of_its_kind": {"times": 1, "why": "its lines are near the best rolls there are"}, "too_rough_to_list_by": True, "as_good_ask": []}}
         with contextlib.redirect_stdout(io.StringIO()) as out:
             item_value.show(v)
-        self.assertIn("ONLY A MINIMUM: 100 div", out.getvalue())
-        self.assertNotIn("ESTIMATE 100", out.getvalue())
+        self.assertIn("ESTIMATE 100 div, likely 50 to 200", out.getvalue())
+        self.assertNotRegex(out.getvalue(), "(?i)mirror|minimum|no price")
 
     def test_a_unique_is_not_learned_from_and_a_rare_is(self):
         self.assertTrue(item_value.is_unique(["+85 to maximum Life", "Require 2 fewer enemies to be Surrounded"]))
@@ -361,8 +347,8 @@ class Top(unittest.TestCase):
         self.assertFalse(item_value.aged([{"time": seen, "listed": "2026-12-28T10:00Z"}, {"time": seen, "listed": ""}]))
 
     def test_nothing_as_good_saved_is_said(self):
-        self.assertTrue(item_value.best_saved(self.bow(), [self.bow(["150% increased Physical Damage"])]))
-        self.assertFalse(item_value.best_saved(self.bow(), self.asks(self.bow(), 300)))
+        self.assertIsNotNone(item_value.top_of_kind(self.bow(), [self.bow(["150% increased Physical Damage"])]))
+        self.assertIsNone(item_value.top_of_kind(self.bow(), self.asks(self.bow(), 300)))
 
     def test_two_lines_that_add_up_are_two_near_perfect_ones(self):
         near = lambda line: value_model.standing(item_value.prepared("Gold Amulet", [line], {}, False), item_value.line_worth())[0]  # noqa: E731

@@ -384,6 +384,11 @@ def likely(draws: list[dict], c: dict, ask: float, seed: int = 4) -> float:
     return math.exp(statistics.median([x for x in all_ if x < math.log(ask)] or [math.log(ask * 0.6)]))
 
 
+def past(top: dict | None) -> bool:
+    """Whether a price rests on the rule for defence past what the base can roll: such items say nothing about the others."""
+    return bool(top) and top["times"] > 1.1
+
+
 def unsold(draws: list[dict], others: list[dict], model: value_model.Model, book: prices.Book) -> tuple[list[dict], Counter]:
     """(the owner's items up for a day at their present price, dearest gap first; why others aren't in it)."""
     path = money.folder() / "my-listings" / "page.json"
@@ -402,7 +407,7 @@ def unsold(draws: list[dict], others: list[dict], model: value_model.Model, book
         else:
             item = item_of(i["base"], i["mods"], numbers(i.get("stats") or ""))
             got = item and item_value.quick(item, others, model)
-            worth = likely(draws, {"said": got[0], "kind": money.kind(item["base"]), "mods": wanted(item)}, ask) if got and not got[1] and draws else None
+            worth = likely(draws, {"said": got[0], "kind": money.kind(item["base"]), "mods": wanted(item)}, ask) if got and not past(got[1]) and draws else None
             out.append({"id": i["id"], "name": i.get("name") or i["base"], "kind": money.kind(i["base"]), "ask": round(ask, 2), "hours": round(up),
                         "likely": worth and whole(worth, book, ask), "gap": ask - worth if worth else 0})
     out.sort(key=lambda x: (-x["gap"], -x["ask"]))
@@ -441,8 +446,9 @@ def write(check: bool = False, top: bool = False) -> dict:
         raise SystemExit(f"{len(others)} saved listings are too few to price anything (tools/listings.py)")
     rows, why = cases(book)
     for c in rows:
-        c["said"], c["mirror"] = item_value.quick(c["item"], others, model)
-    counted = [c for c in rows if c["said"] >= 1 and not c["mirror"]]
+        c["said"], top = item_value.quick(c["item"], others, model)
+        c["past"] = past(top)
+    counted = [c for c in rows if c["said"] >= 1 and not c["past"]]
     why["we price it under 1 div"] = len(rows) - len(counted)
     draws = fit(counted) if len(counted) >= FEWEST else []
     whole_ = {"n": len(counted), "sold": sum(bool(c["sold"]) for c in counted), "unsold": sum(bool(c["under"]) for c in counted),

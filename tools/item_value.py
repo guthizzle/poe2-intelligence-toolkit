@@ -20,11 +20,9 @@ The factors:
 Shown beside them, without a number of their own: who wears the base, and what such an item sells for within a day (tools/price_error.py, from
 the owner's sales and what stood unsold; without its file, the share of such prices that the sales fetched).
 
-Gear near the best of its kind, when no saved listing is as good, gets no price but a minimum: the best rings and boots asked five times it.
-
-Every item is also held against the best its own base can roll: its damage or defence, and each line buyers pay for (value_model.standing). Two kinds get "at least
-a Mirror of Kalandra" instead of an estimate: one whose equals in the saved listings ask that, and one past what its base can roll at all, as sanctifying can do, with
-nothing as good saved. There is no list of such bases or modifiers.
+Every item gets a price, also one better than everything saved. How good it is as a whole is held against the best its own base can roll (value_model.standing), with no list of
+bases or modifiers. When nothing of its kind is saved that is as good, the range is as wide as such prices were off when every item as good was hidden. Armour, evasion or
+energy shield above the most the base can roll, as sanctifying can give, raises the price by how far it is past that and past the best saved.
 
 "similar" and "matches" decide, half each, with any factor you set yourself beside them. Each estimate says how far off ones like it were: 1.3 times with close
 listings saved, over 2 without any. Where that is too rough to list by, it says so and prints the search that settles it. It learns from
@@ -81,17 +79,16 @@ FRACTURE_FROM = 4    # modifiers a rare needs for a Fracturing Orb
 SEARCH_FROM = 2      # divines from which one search is worth its requests
 NAMES = {"matches": "Direct matches", "similar": "Similar items", "damage": "Equal damage", "cost": "Cost to make"}
 DECIDE = toolkit.DECIDE
-# The top of a kind, by value_model.standing(): six is perfect. Of 9,565 saved listings each held against the others (2026-12-30), 4.0 and more with these rules
-# marked 3 of the 8,525 asking under 150 divines and all 6 asking a mirror or more
-NEAR_TOP = 3.0, 4.0  # from here "nothing as good is saved" is worth saying, and from here an item can be worth a mirror
-AS_GOOD = 0.25       # so far below it another item still counts as as good
-WEAPON_FROM = 0.7    # share of the best damage from where a weapon's price climbs so fast that one without an equal saved has only a minimum
-PAST = 1.02          # share of the most its base can roll from where it can't be natural. A little over 1, as rolls are rounded
-BESIDE = 1.5         # what its other lines give at least. A body armour with 1.08 of the best armour and two resistances (1.4) asked 70 divines
-# How far above our price the best gear asks when nothing as good is saved: (middle, 8 in 10 within), listings of 300 divines and more priced with all of
-# those of their slot hidden, 2026-12-30 (77 rings, 54 amulets, 28 body armours, 25 gloves, 38 boots, 19 helmets, 300 weapons). "" is a guess from those.
-# tools/price_error.py --top tests it again
-BEYOND = {"rings": (3.2, 8.5), "amulets": (2.5, 4), "body": (2.0, 11), "gloves": (1.3, 2.6), "boots": (2.5, 9), "helmets": (3.6, 5.5), "weapon": (1.9, 3.3), "": (3, 10)}
+NEAR_TOP = 3.0       # value_model.standing() from where an item is near the top of its kind: six is perfect
+WEAPON_FROM = 0.7    # and the share of the best damage from where a weapon is
+# How far off a price is when nothing as good is saved: (half within this many times, 8 in 10). 1,039 items near the top of their kind priced with every one of the kind as good
+# or better hidden (2026-12-30): right in the middle (1.08 times under the ask), 1.5 and 2.5 times off; the 33 best of their kinds 2.0 and 3.7
+BEYOND = 2.0, 3.8
+# Defence past the most its base can roll: the price grows e to this power for each whole share past it. Rests on few: an ask of 2,000 and the owner's word on two robes at 1.13 and 1.15
+# of the most, eleven asks between 1.02 and 1.08, one of them against it (70 divines where this says 440). So the range is wider still
+PAST_GROWS = 19
+PAST_MOST = 0.2      # further past than this nobody has seen one, so it raises the price no more
+PAST_OFF = 2.2, 4.5
 FANTASY = 4          # mirrors: asks above this many (one ring stood at 99) are no evidence and are left out
 KEEP = 4             # learned models that stay, as copies of the toolkit at different versions share the folder
 MIRROR = "currency/mirror of kalandra"
@@ -420,50 +417,29 @@ def because(found: dict[str, dict]) -> str:
     return {"HIGH": "close listings saved", "MEDIUM": "some like it saved", "LOW": "few like it saved", "VERY LOW": "nothing like it saved"}[miss(found)[2]]
 
 
-def top_of_kind(item: dict, others: list[dict], price: float) -> dict | None:
-    """What an item near the best its base can be is worth when no ordinary estimate holds, or None. It compares how good items are as a whole
-    (value_model.standing), so it needs no list of bases or modifiers. "why" says it in words, "least" is the lowest sensible price, "tier" one of:
-
-    mirror       saved listings of its kind as good as this ask a mirror or more, in the middle
-    one of a kind   its damage or defence is above the most its base can roll, its other lines are near their best, and nothing of its kind is saved that is as
-                 good. "asks" is then what such items of other kinds ask
-    best saved   nothing of its kind is saved that is as good. That gives a minimum and no more"""
+def top_of_kind(item: dict, others: list[dict]) -> dict | None:
+    """None when something of its kind is saved that is as good, or it is nowhere near the top. Else {"times", "why"}: what its defence past anything its base can roll, and past
+    the second best saved, multiplies an ordinary estimate by (1 for most), and why the price is rough. Damage past the most is in the estimate already."""
     known = line_worth()
-    whole = lambda o: value_model.standing(o, known)  # noqa: E731
-    (much, lines), share = whole(item), value_model.total_share(item) or 0.0
-    if much < NEAR_TOP[0] and share < WEAPON_FROM:
+    whole = lambda o: value_model.standing(o, known)[0]  # noqa: E731
+    much, share = whole(item), value_model.total_share(item) or 0.0
+    if much < NEAR_TOP and (item["share"] is None or share < WEAPON_FROM):
         return None
     kind = [o for o in others if o["pool"] == item["pool"]]
-    top, words = mirror(), f"it has {share:.0%} of the most damage or defence its base can roll" if share else "its lines are near the best rolls there are"
-    if much >= NEAR_TOP[1] and top:
-        peers = [o["div"] for o in kind if whole(o)[0] >= much - AS_GOOD]
-        if len(peers) >= 2 and statistics.median(peers) >= top:
-            return {"tier": "mirror", "least": max(price, top), "asks": sorted(peers), "why": f"{words}, and the {len(peers)} saved listings of its kind that are as good ask {amount(statistics.median(peers))} div in the middle"}
-        if not peers and share > PAST and lines >= BESIDE:
-            asks = sorted(o["div"] for o in others if (value_model.total_share(o) or 0) > PAST and whole(o)[1] >= BESIDE)
-            if len(asks) >= 2 and statistics.median(asks) >= top:
-                return {"tier": "one of a kind", "least": max(price, top), "asks": asks, "why": f"{words}, which only sanctifying or raising its modifiers gives, its other wanted lines are near "
-                        f"their best too, and nothing of its kind is saved that is as good. The {len(asks)} saved items of any kind like that ask {amount(asks[0])} to {amount(asks[-1])} div"}
-    as_good = any(whole(o)[0] >= much for o in kind) if much >= NEAR_TOP[0] else any((o["share"] or 0) >= share and value_model.lacking(o) <= value_model.lacking(item) for o in kind)
-    if as_good or much < NEAR_TOP[0] and item["share"] is None:
+    if any(whole(o) >= much for o in kind) if much >= NEAR_TOP else any((o["share"] or 0) >= share and value_model.lacking(o) <= value_model.lacking(item) for o in kind):
         return None
-    return {"tier": "best saved", "least": price, "asks": [], "why": f"{words}, and nothing of its kind is saved that is as good"}
+    words = f"it has {share:.0%} of the most damage or defence its base can roll" if share else "its lines are near the best rolls there are"
+    seen = max([1.0, *sorted((o["defence"] or 0.0 for o in kind), reverse=True)[1:2]]) if item["share"] is None else share
+    past = min(max(share - seen, 0.0), PAST_MOST)
+    return {"times": math.exp(PAST_GROWS * past), "why": f"{words}, and nothing of its kind is saved that is as good"
+            + (f". Being {past:.0%} past the best raises it {math.exp(PAST_GROWS * past):.1f} times: a rule that rests on a dozen items" if past > 0.01 else "")}
 
 
-def beyond(item: dict) -> tuple[float, float]:
-    return BEYOND.get("weapon" if item["share"] is not None else value_model.slot(item["pool"]), BEYOND[""])
-
-
-def quick(item: dict, others: list[dict], model: value_model.Model) -> tuple[float, bool] | None:
-    """(price, whether it is worth a mirror or more) of a prepared item, without the rest of the answer."""
+def quick(item: dict, others: list[dict], model: value_model.Model) -> tuple[float, dict | None] | None:
+    """(price, top_of_kind() of it: not None when nothing as good is saved, so the price is rough) of a prepared item, without the rest of the answer."""
     got = combined({"similar": {"estimate": model.estimate(item)}, "matches": from_matches(item, others)})
-    top = got and top_of_kind(item, others, got[0])
-    return got and (top["least"] if top else got[0], bool(top) and top["tier"] != "best saved")
-
-
-def best_saved(item: dict, others: list[dict]) -> bool:
-    """Nothing of its kind is saved that is as good, so an estimate is only a minimum."""
-    return bool(top_of_kind(item, others, 0))
+    top = got and top_of_kind(item, others)
+    return got and (got[0] * (top["times"] if top else 1), top)
 
 
 def missing(item: dict, others: list[dict]) -> list[str]:
@@ -584,14 +560,12 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
                         "as_good_ask": found["matches"]["better"]}
         if near := [o["divine"] for o in found["matches"]["listings"]]:   # what the closest ones ask is possible, however few they are
             out["price"] |= {"lowest": min(price / most, *near), "highest": max(price * most, *near)}
-        top = top_of_kind(target, others, price)
-        if top and top["tier"] == "best saved":
-            middle, far = beyond(target)
-            out["price"] |= {"nothing_as_good_saved": True, "too_rough_to_list_by": True, "low": price, "high": max(price * middle, price * half), "highest": price * max(far, most)}
-        elif top:
-            floor = top["least"]
-            out["price"] |= {"divine": floor, "low": floor, "high": max(floor, *top["asks"]), "lowest": floor, "highest": max(floor, *top["asks"]), "too_rough_to_list_by": True,
-                             "mirror_tier": {"mirror": mirror(), "why": top["why"], "like_listings": price, "one_of_a_kind": top["tier"] == "one of a kind"}}
+        top = top_of_kind(target, others)
+        if top:
+            half, most = map(max, PAST_OFF if top["times"] > 1.1 else BEYOND, (half, most))
+            price *= top["times"]
+            out["price"] |= {"divine": price, "low": price / half, "high": price * half, "lowest": price / most, "highest": price * most, "confidence": "VERY LOW" if top["times"] > 1.1 else "LOW",
+                             "because": "better than everything saved of its kind", "typically_off_by": half, "too_rough_to_list_by": True, "best_of_its_kind": top}
         elif share := price_error.sells(target, price) if price_error.saved().get("fit") else sold_at(target["pool"], others, model):
             out["sales"] = {**share, "divine": price * share["middle_share"]}
     known = bool(line) and any(o["pool"] == target["pool"] and line in o["features"] for o in others)
@@ -622,18 +596,11 @@ def show(v: dict) -> None:
     i, p = v["item"], v["price"]
     size = "".join(f", {i[k]:,} {name} at 20% quality" for k, name in (("dps", "DPS"), *price_match.DEFENCES.items()) if k in i)
     print(f"{i['base']}{size}{', corrupted' if i['corrupted'] else ''}\n")
-    if p and (top := p.get("mirror_tier")):
-        print(f"{'ONE OF A KIND' if top['one_of_a_kind'] else 'MIRROR TIER'}, NO ORDINARY PRICE: at least a Mirror of Kalandra, {amount(top['mirror'])} div, and nobody can say how much more. Why: {top['why']}. "
-              f"By its lines alone it would come to {amount(top['like_listings'])} div: ignore that, as hardly anything saved is as good"
-              + (". It is sanctified or corrupted, so it can't be copied with a mirror: only the item itself is for sale" if i["corrupted"] or i.get("sanctified") else ""))
-    elif p:
-        if p.get("nothing_as_good_saved"):
-            print(f"NO PRICE, ONLY A MINIMUM: {amount(p['low'])} div. NOTHING AS GOOD IS SAVED. Where the best listings were hidden in a test, half of them asked over "
-                  f"{p['high'] / p['low']:.1f} times what this said, {amount(p['high'])} div here, and some {p['highest'] / p['low']:.0f} times, {amount(p['highest'])} div. "
-                  "Never give the minimum as its price: find ones like it first")
-        else:
-            print(f"ESTIMATE {amount(p['divine'])} div, likely {amount(p['low'])} to {amount(p['high'])}, confidence {p['confidence']} ({p['because']}). "
-                  f"Such estimates are typically {p['typically_off_by']} times off, and 8 in 10 are inside {amount(p['lowest'])} to {amount(p['highest'])}")
+    if p:
+        print(f"ESTIMATE {amount(p['divine'])} div, likely {amount(p['low'])} to {amount(p['high'])}, confidence {p['confidence']} ({p['because']}). "
+              f"Such estimates are typically {p['typically_off_by']} times off, and 8 in 10 are inside {amount(p['lowest'])} to {amount(p['highest'])}")
+        if top := p.get("best_of_its_kind"):
+            print(f"WHY SO ROUGH: {top['why']}. Say the range with the price" + (". It is sanctified or corrupted, so it can't be copied with a mirror" if i["corrupted"] or i.get("sanctified") else ""))
         if s := v["sales"]:
             print(f"TO SELL QUICKLY, ABOUT {amount(s['divine'])} div: the owner's {s['sales']} sales of {s['of']} went at {s['middle_share']:.0%} of such estimates in the middle (half at "
                   f"{s['low_share']:.0%} to {s['high_share']:.0%})")
@@ -678,7 +645,7 @@ def show(v: dict) -> None:
         print(f"\nBUYERS: {b['wear_it']:,} of {b['wear_a_rare_of_its_kind']:,} ladder characters with a rare of this kind wear this base ({b['seen']}). Not in the price")
     else:
         print("\nBUYERS: this copy has no ladder count for this base, and the price doesn't need one")
-    if v["search"] and p and p["highest"] >= SEARCH_FROM and not p.get("mirror_tier"):
+    if v["search"] and p and p["highest"] >= SEARCH_FROM:
         print(f"\nTO SETTLE IT, one search (about 7 requests): {json.dumps(v['search'], ensure_ascii=False)}")
     print("\nAsking prices, not sales. Disagree? --set <factor>=<div> --why \"<the evidence>\" gives the price again")
 
@@ -792,9 +759,10 @@ def unseen(folder: Path, half: str, learn: bool = False) -> list[dict]:
         model = value_model.Model(others)
     for r, item, ask in todo:
         got = combined({"similar": {"estimate": model.estimate(item)}, "matches": from_matches(item, others)})
-        top = top_of_kind(item, others, got[0])
+        top = top_of_kind(item, others)
+        got = (got[0] * (top["times"] if top else 1), got[1])
         much, lines = value_model.standing(item, line_worth())
-        out[r["id"]] = {"id": r["id"], "pool": item["pool"], "base": r["base"], "ask": ask, "said": got[0], "unsure": model.spread(item), "tier": top and top["tier"], "standing": round(much, 2),
+        out[r["id"]] = {"id": r["id"], "pool": item["pool"], "base": r["base"], "ask": ask, "said": got[0], "unsure": model.spread(item), "best": bool(top), "standing": round(much, 2),
                         "beside": round(lines, 2), "share": value_model.total_share(item), "sanctified": bool(listings.stats_of(r).get("sanctified")), "mods": r["mods"]}
     return list(out.values())
 
@@ -806,17 +774,15 @@ def in_a(r: dict) -> bool:
 def cmd_unseen(a) -> None:
     rows = unseen(Path(a.unseen), a.half, a.learn)
     print(f"{len(rows)} listings this copy has not saved. Off: how many times above or below the ask, in the middle. Said: our price as a share of the ask. "
-          "Far below: an ordinary price under a quarter of the ask\n\n| Kind | Level | Listings | Off | Said | Far below | Only a minimum | Mirror or one of a kind |\n|---|---|---|---|---|---|---|---|")
+          "Far below: a price under a quarter of the ask\n\n| Kind | Level | Listings | Off | Said | Far below | Nothing as good saved |\n|---|---|---|---|---|---|---|")
     by: dict = {}
     for r in rows:
         level = next(name for name, low, high in LEVELS if low <= r["ask"] < high)
         for kind in (r["pool"], "all"):
             by.setdefault((kind == "all", kind, [x[0] for x in LEVELS].index(level)), []).append(r)
     for (_, kind, n), some in sorted(by.items()):
-        plain = [r for r in some if not r["tier"]]
-        off = f"{price_match.missed_by([(r['said'], r['ask']) for r in plain])} | {statistics.median(r['said'] / r['ask'] for r in plain):.0%}" if plain else " | "
-        print(f"| {kind} | {LEVELS[n][0]} | {len(some)} | {off} | {sum(r['said'] < r['ask'] / 4 for r in plain)} | {sum(r['tier'] == 'best saved' for r in some)} | "
-              f"{sum(r['tier'] in ('mirror', 'one of a kind') for r in some)} |")
+        off = f"{price_match.missed_by([(r['said'], r['ask']) for r in some])} | {statistics.median(r['said'] / r['ask'] for r in some):.0%}"
+        print(f"| {kind} | {LEVELS[n][0]} | {len(some)} | {off} | {sum(r['said'] < r['ask'] / 4 for r in some)} | {sum(r['best'] for r in some)} |")
     if a.out:
         Path(a.out).write_text(json.dumps(rows), encoding="utf-8")
 

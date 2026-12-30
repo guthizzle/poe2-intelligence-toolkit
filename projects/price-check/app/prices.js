@@ -33,7 +33,7 @@ Views.prices = { mount(el, ctx) {
   const listed = ctx.db.then(async d => { const s = await d?.doc("prefs/price").get(); const theirs = s?.exists && s.data().checked || []; before = merged([...before, ...structuredClone(theirs)]); if (!state) draw(); }).catch(() => {});
   const merged = all => { const seen = new Set(); return all.sort((a, b) => b.at.localeCompare(a.at)).filter(x => !seen.has(x.text) && seen.add(x.text)).slice(0, KEEP); };
   async function remember(words, a) { const p = a.price?.ask || a.single?.price; if (!p) return;
-    before = merged([{ at: new Date().toISOString(), name: a.name, base: a.base, rarity: a.rarity, text: words, price: said(p), least: !!a.price?.least }, ...before]);
+    before = merged([{ at: new Date().toISOString(), name: a.name, base: a.base, rarity: a.rarity, text: words, price: said(p) }, ...before]);
     try { localStorage.setItem(HERE, JSON.stringify(before)); } catch {}
     await listed; try { await (await ctx.db)?.doc("prefs/price").set({ checked: before }); } catch { /* it stays on this device */ } }
 
@@ -49,13 +49,12 @@ Views.prices = { mount(el, ctx) {
   function priceCard(a) { const p = a.price;
     if (a.single) return `<section class="card"><small>${a.why ? "The cheapest one asks" : "Price"}</small><div class="p-big">${said(a.single.price)}</div><small>poe.ninja, ${esc(day(a.single.seen))}</small>${a.why ? `<p>${esc(a.why)}</p>` : ""}<div class="row p-acts">${acts(a, a.single.price)}</div></section>`;
     if (!p) return `<section class="card"><h2>No price</h2><p>${esc(a.why)}</p>${a.link ? `<div class="row p-acts"><a class="btn main" href="${esc(a.link)}" target="_blank" rel="noopener">Open trade search</a></div>` : ""}</section>`;
-    if (p.mirror) return `<section class="card"><small>${p.only ? "One of a kind" : "Mirror tier"}, worth at least</small><div class="p-big">${said(p.ask)}</div><p>That is the price of a Mirror of Kalandra. ${p.only ? "It is better than its base can roll, and nothing as good is saved, so nobody can say how much more." : "The items as good as this one ask that much or more."}</p>${phone.matches ? "" : `<div class="row p-acts">${acts(a, p.ask)}</div>`}</section>`;
-    return `<section class="card"><small>${p.least ? "Worth at least" : "Items like it ask"}</small><div class="p-big">${said(p.ask)}</div>${p.least ? `<p>Nothing as good is saved, so this is only a minimum.</p>` : range(p)}
+    return `<section class="card"><small>${p.best ? "Worth about" : "Items like it ask"}</small><div class="p-big">${said(p.ask)}</div>${range(p)}${p.best ? `<p>It is better than every saved item of its kind, so the price is rough.</p>` : ""}
       <p class="row"><span class="chip ${p.level === "HIGH" ? "ok" : "warn"}">${esc(p.sure)}</span><small>${p.matches ? `${p.matches} close listing${p.matches > 1 ? "s" : ""} saved, newest ${esc(day(p.newest))}` : "No close listing saved"}</small></p>${p.rough ? `<p class="p-look">Look at the trade search before you list it at this price.</p>` : ""}
       ${p.quick ? `<hr><small>To sell within a day</small><div class="p-mid">${said(p.quick)}</div><small>Worked out from your own ${p.sales} gear sales.</small>` : ""}${phone.matches ? "" : `<div class="row p-acts">${acts(a, p.ask)}</div>`}</section>`; }
   const mods = m => esc(m.slice(0, 4).join(", ")) + (m.length > 4 ? ` and ${m.length - 4} more` : "");
   const nearPart = a => `<ul class="p-list">${a.near.map(o => `<li title="${esc(o.mods.join("\n"))}"><div><b>${esc(o.base)}</b><small>${mods(o.mods)}</small></div><b class="num">${said(o.price)}</b></li>`).join("")}</ul><small>Asking prices, not sales</small>`;
-  const others = () => before.filter(x => !got || x.text !== text), beforePart = () => `<ul class="p-list">${others().map(x => `<li><button data-before="${before.indexOf(x)}"><span><b class="i-${esc(x.rarity)}">${esc(x.name)}</b><small>${esc(x.base ? x.base + ", " : "")}${esc(day(x.at))}</small></span><b class="num">${x.least ? "at least " : ""}${esc(x.price)}</b></button></li>`).join("")}</ul>`;
+  const others = () => before.filter(x => !got || x.text !== text), beforePart = () => `<ul class="p-list">${others().map(x => `<li><button data-before="${before.indexOf(x)}"><span><b class="i-${esc(x.rarity)}">${esc(x.name)}</b><small>${esc(x.base ? x.base + ", " : "")}${esc(day(x.at))}</small></span><b class="num">${esc(x.price)}</b></button></li>`).join("")}</ul>`;
   const part = (title, inner, n = "") => phone.matches ? `<details class="card"><summary>${title}${n ? ` (${n})` : ""}</summary>${inner}</details>` : `<section class="card"><h2>${title}</h2>${inner}</section>`;
 
   el.innerHTML = `<section class="card p-paste"><textarea rows="2" aria-label="Item" placeholder="Copy an item in game with Ctrl+C, then paste it here" spellcheck="false"></textarea><div class="p-watch"></div></section><div class="p-out" aria-live="polite"></div>`;
