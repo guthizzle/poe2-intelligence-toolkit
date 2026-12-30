@@ -38,7 +38,8 @@
   best tier of a Genesis Tree modifier (spell levels, spell damage, spell critical hits, mana cost of spells) to fracture it, whatever else
   is on it. `item_value.py` then says "DON'T LIST IT AT THAT" and prints the search; what such lines ask: `market_report.py tiers`.
 - **A "Missing" row means your own decision.** Decide, and say why.
-- **MIRROR TIER, ONE OF A KIND**: a mirror or more, no ordinary price. "NO PRICE, ONLY A MINIMUM": rings and helmets asked 3 times it.
+- **Every item gets a price** (owner, decision 0068): divines, range and how sure, never "mirror tier" or "one of a kind". VERY LOW confidence:
+  better than everything saved of its kind, so say the whole range.
 - **Disagree with a factor? Change it, don't swap the price:** `--set damage=60 --why "<the evidence>"`. Evidence is a listing, a sale, a
   calculation or a library id. `sold.py show` puts the change beside the sale.
 - "TOO ROUGH TO LIST BY": get the one search it prints (about 7 requests) through the trade service first.

@@ -228,7 +228,7 @@ def cmd_items(a) -> None:
     rows, seen = top_player_gear(a.what or "", a.who, a.line, a.rarity), read_on()
     print("Read on poe.ninja: " + (", ".join(f"{n} characters of {'creators' if what == 'creators' else 'the top of the ladder'} on {day}" for what, (day, n) in seen.items())
           or "nothing yet (`plan` prints how)") + f". {len(rows)} {a.rarity.lower()} items fit.")
-    worth: dict[int, tuple[float, bool, bool]] = {}
+    worth: dict[int, tuple[float, bool]] = {}
     nearest: dict[int, str] = {}
     if a.value:
         import item_value
@@ -240,11 +240,11 @@ def cmd_items(a) -> None:
                 near = price_match.match(ready, others)["near"][:3]
                 nearest[id(i)] = "nearest saved listings: " + (", ".join(f"{o['div']:.3g} div ({o['distance']:.1f} apart)" for o in near) or "none has all its key lines")
                 if model and (price := item_value.quick(ready, others, model)):
-                    worth[id(i)] = (*price, item_value.best_saved(ready, others))
+                    worth[id(i)] = (price[0], bool(price[1]))
         rows.sort(key=lambda i: -worth.get(id(i), (0,))[0])
     for i in rows:
-        price, mirrored, least = worth.get(id(i), (0, False, False))
-        said = f"MIRROR TIER, at least {price:,.0f} div  " if mirrored else f"{'NO PRICE, a minimum of' if least else 'about'} {price:,.0f} div  " if price else ""
+        price, rough = worth.get(id(i), (0, False))
+        said = f"about {price:,.0f} div{' (rough: nothing as good is saved)' if rough else ''}  " if price else ""
         marks = "".join(f", {w}" for w in ("corrupted", "sanctified") if i[w]) + (f", {i['sockets']} sockets" if (i["sockets"] or 0) > 1 else "")
         high = above_natural(i)
         print(f"\n{said}{i['who']}, {i['ascendancy']} {i['level']}, {i['skill']}: {i['name'] + ', ' if i['name'] and a.rarity.lower() == 'unique' else ''}{i['base']} (item level {i['item_level']}{marks})\n  "

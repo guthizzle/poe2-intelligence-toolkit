@@ -199,7 +199,7 @@ def slot_of(text: str) -> str | None:
 def answer(text: str) -> dict:
     """{"name", "base", "rarity"} and either "price" or "why" there is none.
 
-    price: "ask" (what items like it ask), "low", "high" (half of such estimates are inside), "sure", "because", "least" (true: only a minimum), "mirror", "rough" (look before you list),
+    price: "ask" (what items like it ask), "low", "high" (half of such estimates are inside), "sure", "because", "best" (true: nothing as good is saved, so the range is wide), "rough" (look before you list),
     "quick" (to sell within a day, from the owner's own sales, or None when that isn't lower or is under LEAST_QUICK) and "sales" (how many). lines: rows(). near: the closest saved listings. doubts: what the
     saved listings have no example of. link: the trade search."""
     text = text.replace("\r\n", "\n").strip()
@@ -230,7 +230,6 @@ def answer(text: str) -> dict:
         out["link"] = link(wide)
         return out | {"why": "There are no saved listings to price it from."}
     matches = next(f for f in v["factors"] if f["name"] == "matches")
-    least = bool(p.get("nothing_as_good_saved"))
     seen = max((o["seen"] for o in matches["listings"]), default="")
     ask = asked(p["divine"], now)
     lines = rows(item, features, v)
@@ -241,7 +240,7 @@ def answer(text: str) -> dict:
         quick = None
     return out | {
         "price": {"ask": ask, "low": asked(p["low"], now, ask), "high": asked(p["high"], now, ask), "at": [p["divine"], p["low"], p["high"]], "sure": SURE[p["confidence"]],
-                  "level": p["confidence"], "because": p["because"], "least": least, "mirror": bool(p.get("mirror_tier")), "only": bool((p.get("mirror_tier") or {}).get("one_of_a_kind")), "rough": p["too_rough_to_list_by"], "matches": len(matches["listings"]), "newest": seen,
+                  "level": p["confidence"], "because": p["because"], "best": bool(p.get("best_of_its_kind")), "rough": p["too_rough_to_list_by"], "matches": len(matches["listings"]), "newest": seen,
                   "quick": asked(quick, now) if quick else None, "sales": v["sales"]["sales"] if v["sales"] else 0},
         "lines": lines,
         "doubts": doubts(v["missing"]) + (["Going by your own sales, gear like this goes within a day at this price or more, so don’t list it for less."] if dearer else []),

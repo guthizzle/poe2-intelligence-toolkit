@@ -26,3 +26,4 @@ is one of a kind (chat, 2026-12-30).
 - An unseen robe of the same sort, read later, asked 2,000 divines. The old way said 40, this one says one of a kind.
 - Learning is not changed much elsewhere: estimates are 1.59 times off under 20 divines instead of 1.60, 1.42 as before from 20 to 150, and 1.66 instead of 1.77 above 600.
 - A line of asks says little about one dear item, as owners overprice. Tests of the top read the cheapest items of a given quality, not those that ask a given price.
+- Changed by decision 0068: the three answers without a price are gone, and every item gets one. How an item is held against its base stands.
