@@ -1,9 +1,9 @@
 ---
 id: D-item-mods
 title: Item mod pools, 1.0.1
-summary: Every mod each base can roll (99 pools): prefix/suffix tiers, ilvl, weights, corrupted, desecrated, essences, runes.
+summary: Every mod each base can roll (100 pools, Prospero's Coins included): prefix/suffix tiers, ilvl, weights, corrupted, desecrated, essences, runes.
 game_version: 1.0.1
-rows: 3033
+rows: 3360
 source: R-0686 (RePoE client export 1.0.1.1.2, essence tables from the same client) + R-0684 (poe2db prefixes, suffixes and weights) + R-0039 (poe2db essence and special lists) via tools/item_catalogue_build.py; decision 0006
 updated: 2026-12-24
 ---
@@ -31,7 +31,7 @@ Grep, don't read: `mods.jsonl` is 2 MB; the families files are up to 55 KB.
 
 ## Pool files
 
-One file per set of bases that roll exactly the same mods (99 pools). Sections:
+One file per set of bases that roll exactly the same mods (100 pools). Sections:
 
 - `prefix`, `suffix`: the normal pool. Columns: Family, Tier (T1 = best, of n), ilvl (minimum
   item level), Affix name, Text with (min-max) ranges, Weight, Mod id.
@@ -63,6 +63,8 @@ One file per set of bases that roll exactly the same mods (99 pools). Sections:
   a day later (R-0684). `tools/mods.py` multiplies those by the notes' figures and guesses a weight for the two new Puppet Master
   suffixes on sceptres; it labels both.
   Hotfixes can change them; rebuild on each patch.
+- **Prospero's Coins** are the pool `coin`: every modifier has item level 1 and the client gives all but two the same chance, so tier 1 is the one with
+  the bigger numbers. The client doesn't say which coins roll which tier. Its two coin bases have the same name and tags.
 - **Path of Building** holds its own copy of these modifiers. `python tools/modifier_diff.py` lists where the two
   disagree; run it after a rebuild or a new PoB pin and explain anything new in `tools/modifier_diff_known.json`.
 

@@ -10,8 +10,9 @@ achievements, atlas passives, game constants): [governance/setup.md](../governan
 | D-prices | [prices/](prices/README.md) | 1.0.0c | 4840 | Dated prices of currency, gems, uniques, craft bases, finished rares and tablets, never overwritten; compare and average them. |
 | D-skill-gems-1_0 | [skill-gems-1_0/](skill-gems-1_0/README.md) | 1.0.1 | 1283 | Every skill, spirit, meta and support gem (plus ascendancy/item skills) with stats at levels 1 and 20 and 1.0 change flags. |
 | D-uniques | [uniques/](uniques/README.md) | 1.0.1 | 526 | Every 1.0.1 unique (526): base, class, level, mods with ranges, flavour, 1.0 change vs 0.5. By name, slot, mechanic. |
-| D-item-bases | [item-bases/](item-bases/README.md) | 1.0.1 | 2300 | Every 1.0.1 item base (2300): class, level, attributes, defences/damage, implicits, tags, mod pool. |
-| D-item-mods | [item-mods/](item-mods/README.md) | 1.0.1 | 3033 | Every mod each base can roll (99 pools): prefix/suffix tiers, ilvl, weights, corrupted, desecrated, essences, runes. |
+| D-affinities | [affinities/](affinities/README.md) | 1.0.1 | 97 | All 97 Affinities (Lesser, Moderate, Greater): the modifier tag each counts on equipped items and every bonus in order. |
+| D-item-bases | [item-bases/](item-bases/README.md) | 1.0.1 | 2302 | Every 1.0.1 item base (2302): class, level, attributes, defences/damage, implicits, tags, mod pool. |
+| D-item-mods | [item-mods/](item-mods/README.md) | 1.0.1 | 3360 | Every mod each base can roll (100 pools, Prospero's Coins included): prefix/suffix tiers, ilvl, weights, corrupted, desecrated, essences, runes. |
 | D-monsters-1_0 | [monsters-1_0/](monsters-1_0/README.md) | 1.0.1 | 3605 | All 3,605 monsters of the client: life, damage, armour, evasion, energy shield, resistances by rarity and level. |
 | D-passives-1_0 | [passives-1_0/](passives-1_0/README.md) | 1.0.1 | 2041 | Full text of every 1.0 main-tree passive (keystones, notables, small, quest rewards, the anointed jewel socket), its ids and the emotions that anoint it. |
 | D-ascendancies | [ascendancies/](ascendancies/README.md) | 1.0.1 | 268 | Full text of every 1.0 ascendancy notable and choice option, one page per ascendancy (27). |

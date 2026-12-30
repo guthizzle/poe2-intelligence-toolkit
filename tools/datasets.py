@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA, RAW, VENDOR = ROOT / "data", ROOT / "research" / "raw", ROOT / "vendor"
 BUILD = {
     "achievements-1_0": "get.py achievements --replace",
+    "affinities": "get.py affinities --replace",
     "ascendancies": "ascendancy_build.py",
     "atlas-passives-1_0": "get.py atlas --replace",
     "atlas-tree": "get.py atlas_tree",

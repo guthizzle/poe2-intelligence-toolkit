@@ -45,7 +45,7 @@ KEEP_CLASSES = {
     "Dagger", "Claw", "Spear", "Flail", "Wand", "Staff", "Warstaff", "Sceptre", "Bow", "Crossbow",
     "Talisman", "TrapTool", "FishingRod",
     "LifeFlask", "ManaFlask", "UtilityFlask", "Jewel", "AbyssJewel",
-    "Map", "TowerAugmentation", "Relic", "SoulCore",
+    "Map", "TowerAugmentation", "Relic", "SoulCore", "AssassinCoin",
 }
 KEEP_STATES = {"released", "unique_only"}
 # Spawn tags no base carries; something added in 1.0 grants them (poe2db shows them as separate pools).

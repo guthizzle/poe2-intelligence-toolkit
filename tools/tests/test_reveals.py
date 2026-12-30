@@ -26,9 +26,9 @@ LORD = ["Projectile Attacks have a 12% chance to fire two / additional Projectil
         "12% increased Attack Speed / 10% increased Attack Speed while your Companion is / in your Presence", "17% of Skill Mana Costs Converted to Life Costs"]
 NOW = datetime(2026, 12, 29, 5, 0, tzinfo=timezone.utc)
 
-    return dict(zip(("option_1", "option_2", "option_3"), options, strict=True)) | {"item": "MADE UP NAME / BASE / REQUIRES: LEVEL 70"}
+
 def row(options: list[str]) -> dict:
-    return dict(zip(("option_1", "option_2", "option_3"), options, strict=True))
+    return dict(zip(("option_1", "option_2", "option_3"), options, strict=True)) | {"item": "MADE UP NAME / BASE / REQUIRES: LEVEL 70"}
 
 
 def words(text: str, x: float, y: float) -> list[list]:
