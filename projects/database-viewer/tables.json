@@ -168,6 +168,7 @@
    "passive_change_line": {"title": "Passive changes, line by line", "name": "text", "sub": "side", "value": "node"},
    "atlas_passive_stat": {"title": "Atlas passive numbers", "name": "stat", "sub": "passive_id", "value": "value"},
    "atlas_line": {"title": "Atlas lines", "name": "text", "sub": "node_id", "value": "option"},
+   "stonefist_modifier": {"title": "Stonefist gloves: modifiers", "name": "modifier_id", "sub": "change_id"},
    "wombgift_line": {"title": "Genesis Tree lines", "name": "text", "sub": "node_id"},
    "monster_area": {"title": "Where monsters appear", "name": "place", "sub": "monster", "join": "left join monster m on m.id = t.monster_id", "add": {"monster": "m.name"}, "show": ["monster", "place", "area_id"]},
    "area_boss": {"title": "Bosses of an area", "name": "boss", "sub": "area", "join": "left join area a on a.id = t.area_id", "add": {"area": "a.name"}, "show": ["boss", "area"]},

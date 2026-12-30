@@ -296,6 +296,15 @@ def refresh(file: Path | None = None, everything: bool = False, art: bool = True
     with ThreadPoolExecutor(8) as pool:
         marks = dict(zip([b["id"] for b in want], pool.map(lambda b: mark(b, home()), want)))
     todo = [b for b in want if everything or had.get(b["id"], {}).get("mark") != marks[b["id"]] or not (data / "builds" / f"{b['id']}.json").exists()]
+    whole = []
+    for b in todo:      # a file moved away must not keep the other builds from being written
+        here = [f for f in b["files"] if (home() / f["path"]).exists()]
+        if len(here) < len(b["files"]):
+            gone = ", ".join(f["path"] for f in b["files"] if f not in here)
+            print(f"{b['id']}: {gone} isn't there any more" + ("" if here else ", so the page keeps what it had") + "; tools/builds.py says where its files are", file=sys.stderr)
+        if here or not b["files"]:
+            whole.append({**b, "files": here})
+    todo = whole
     pictures = bv.Art() if art and todo else None
     with ThreadPoolExecutor(3) as pool:  # PoB works beside itself; the game database doesn't, so the rest is one at a time
         list(pool.map(lambda f: bv.read_file(f, home()), [f for b in todo for f in b["files"]]))
