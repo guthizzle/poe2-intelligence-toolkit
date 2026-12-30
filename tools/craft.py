@@ -331,20 +331,28 @@ def pace(r: dict) -> str:
     return f"Sells about {r['sells_day']:.1f} a day, from {known['says']}" if known and known["basis"] == "sales" else f"How fast it sells isn't known: no own sales to go by, counted as {r['sells_day']:.1f} a day"
 
 
-def minutes(r: dict) -> float:
-    """The owner's time for one of these, from the uses of its materials (craft_time)."""
-    return craft_rules.minutes(r["uses"] or 0, asked("select count(*) as n from (select use from craft_place where run = ? and use is not null union select omen from craft_place_omen where run = ?)", (r["id"], r["id"]))[0]["n"] if "places" not in r else len({x for p in r["places"] if p["use"] for x in (p["use"], *p.get("omens", ()))}))
+def together(r: dict) -> int:
+    return craft_rules.together(r["start_rarity"], r["start_cost"], r["start_listed"])
+
+
+def minutes(r: dict, at_once: int | None = None) -> float:
+    """The owner's time for one of these, from the uses of its materials (craft_time), made as many at a time as pays."""
+    return craft_rules.minutes(r["uses"] or 0, asked("select count(*) as n from (select use from craft_place where run = ? and use is not null and use <> 'Reveal' union select omen from craft_place_omen where run = ?)", (r["id"], r["id"]))[0]["n"] if "places" not in r else len({x for p in r["places"] if p["use"] for x in (p["use"], *p.get("omens", ()))} - {"Reveal"}), at_once or together(r))
 
 
 def hourly(r: dict) -> float:
     return r["profit"] * 60 / minutes(r)
 
 
+def at_a_time(r: dict) -> str:
+    return f" when {n} are made at a time ({r['profit'] * 60 / minutes(r, 1):.0f} for one alone)" if (n := together(r)) > 1 else ""
+
+
 def headline(r: dict) -> str:
     if r.get("finish"):
         return (f"{r['name']}\n    {r['craft']}\n    {money(r['finish'])} div on average until one is finished (give or take {money(2 * r['finish_error'])}), {money(r['finish_typical'])} in the middle, 1 in 10 pays over {money(r['finish_bad'])}. "
                 f"It takes {r['finish_starts']:.1f} starts of {money(r['start_cost'])}, and failures are sold on the way: without selling any it is {money(r['finish_paid'])}")
-    return (f"{r['name']}\n    {r['craft']}\n    {hourly(r):.0f} div an hour of crafting, {minutes(r):.0f} minutes each. {money(r['profit'])} div a try on average (the plan promised {money(r['promised'])}), {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
+    return (f"{r['name']}\n    {r['craft']}\n    {hourly(r):.0f} div an hour of crafting, {minutes(r):.0f} minutes each{at_a_time(r)}. {money(r['profit'])} div a try on average (the plan promised {money(r['promised'])}), {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
             f"Spends {money(r['spent'])}, 1 in 10 over {money(r['spent_bad'])}. {pace(r)}. {PROOF[r['proof']]}" + ("" if r["proof"] == "sales" else f", {money(careful(r))} a try if they sell for a third less"))
 
 

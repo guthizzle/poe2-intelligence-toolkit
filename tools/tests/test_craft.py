@@ -346,7 +346,7 @@ class Buyers(unittest.TestCase):
         full, slot = 6, "rings"
         def faults(first, last, **more):
             places = [place(1, "Chaos Orb", *first), place(2, None, *last)]
-            return craft_buyers.faults({"proof": "market", "loses": 0.2, "typical": 5.0, "profit": 20.0, "promised": 20.0, "brings": 30.0, "uses": 5.0, "places": [p for p, _ in places], "lines": [x for _, own in places for x in own]} | more, slot)
+            return craft_buyers.faults({"proof": "market", "loses": 0.2, "typical": 5.0, "profit": 20.0, "promised": 20.0, "brings": 30.0, "uses": 5.0, "start_rarity": "rare", "start_cost": 20.0, "start_listed": 3, "places": [p for p, _ in places], "lines": [x for _, own in places for x in own]} | more, slot)
         self.assertEqual(faults([self.MANA], [self.MANA, self.CAST]), [])
         self.assertIn("no one buyer wants both", faults([self.MANA], [self.MANA, self.FIRE])[0])
         self.assertIn("most finished ones no longer have", faults([self.FIRE], [self.MANA, self.CAST])[0])
@@ -362,6 +362,11 @@ class Buyers(unittest.TestCase):
         slot = "boots"
         self.assertIn("boots without movement speed: the owner wants it on every pair (2026-12-26)", faults([self.MANA], [self.MANA], proof="sales"))
         self.assertNotIn("boots without", " ".join(faults([self.MANA], [self.MANA, "30% increased Movement Speed"], proof="sales")))
+
+    def test_cheap_crafts_share_the_buying_of_their_materials(self):
+        rules = craft.craft_rules
+        self.assertEqual([rules.together(*x) for x in (("normal", 0.1, 0), ("magic", 1.0, 3), ("rare", 2.0, 40), ("rare", 40.0, 12), ("magic", 1.0, None))], [5, 3, 5, 1, 1])
+        self.assertAlmostEqual(rules.minutes(10, 12) - rules.minutes(10, 12, 3), 12 * rules.seconds()["material"] * 2 / 3 / 60)
 
     def test_an_item_to_keep_is_named_whole(self):
         """The search stops at what was named, so a short wish gave crafts that stop half way (2026-12-30)."""
@@ -409,7 +414,7 @@ class Buyers(unittest.TestCase):
         self.assertEqual(craft.marked(self.MANA, lines), f"“{self.MANA}”")
 
     def test_a_craft_is_offered_only_when_enough_readers_passed_it_and_none_failed_it(self):
-        run = {"id": "stick@1", "craft": "stick", "at": "2099-01-01T00:00:00Z", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0, "profit_day": 5.0, "brings": 7.0, "proof": "market"}
+        run = {"id": "stick@1", "craft": "stick", "at": "2099-01-01T00:00:00Z", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "start_cost": 1.0, "start_listed": 3, "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0, "profit_day": 5.0, "brings": 7.0, "proof": "market"}
         code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import craft, records; craft.save([json.loads(sys.argv[2])]); out = [len(craft.best())]\n"
                 "for n, (part, who, says) in enumerate([('craft', 'a', 'pass'), ('craft', 'b', 'fail'), ('page', 'c', 'pass'), ('page', 'd', 'pass'), ('craft', 'b', 'pass')]):\n"
                 "    records.add('craft-reviews', {'run': 'stick@1', 'at': f'2099-01-0{n + 1}', 'reviewer': who, 'part': part, 'verdict': says, 'why': 'x'}); out.append(craft.reviewed('stick@1'))\n"
@@ -503,7 +508,7 @@ class Saved(unittest.TestCase):
         self.assertIn("Start over with a new one", steps[1])
 
     def test_a_withdrawn_run_is_gone_and_no_older_one_takes_its_place(self):
-        run = {"craft": "stick", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0, "profit_day": 5.0, "brings": 7.0, "proof": "market"}
+        run = {"craft": "stick", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "start_cost": 1.0, "start_listed": 3, "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0, "profit_day": 5.0, "brings": 7.0, "proof": "market"}
         code = ("import sys, json, types; sys.path.insert(0, sys.argv[1]); import craft; run = json.loads(sys.argv[2]); craft.to_app = lambda: None; "
                 "craft.save([run | {'id': f'stick@{n}', 'at': f'2099-01-0{n}T00:00:00Z'} for n in (1, 2)]); craft.cmd_withdraw(types.SimpleNamespace(run='stick@2', why='wrong rule')); print(len(craft.best()))")
         with tempfile.TemporaryDirectory() as folder:
