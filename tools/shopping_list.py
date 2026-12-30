@@ -52,6 +52,7 @@ import owned  # noqa: E402
 import price_match  # noqa: E402
 import receipt  # noqa: E402
 import trade_link as tl  # noqa: E402
+import unique_copies  # noqa: E402
 from pob_headless import POB, Pob, PobError  # noqa: E402
 from prices import snapshots  # noqa: E402
 
@@ -465,7 +466,7 @@ class Planner:
         section = self.unique_page(name)
         if section is None:
             return None
-        lines = [x for x in re.findall(r"^- (.*)$", section, re.M) if not x.startswith(("1.0 notes", "Grants:", "Only some copies have:"))]
+        lines = [x for x in re.findall(r"^- (.*)$", section, re.M) if not x.startswith(("1.0 notes", "Grants:", "Only some copies have:")) and not unique_copies.LEGACY.fullmatch(x)]   # a table built from Path of Building alone names all of a Mageblood's Legacies here
         return {tl.shape(x.removeprefix("(implicit) ")) for x in lines if implicits or not x.startswith("(implicit)")}
 
     @staticmethod

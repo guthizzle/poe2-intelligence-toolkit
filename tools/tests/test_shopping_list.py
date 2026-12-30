@@ -7,6 +7,7 @@ one resistance each can't cap. Path of Building is stood in for by a small adder
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import shopping_list as sl  # noqa: E402
@@ -181,10 +182,14 @@ class Jewels(unittest.TestCase):
         self.assertEqual(sl.other_lines({"mods": ["Gain 14% of Damage as Extra Cold Damage"]}, planned), ["2% increased Movement Speed"])
 
     def test_the_legacies_of_a_mageblood_are_asked_for(self):
-        found = PLANNER.unique(None, "Belt", sl.parse("\n".join(["Rarity: UNIQUE", "Mageblood", "Utility Belt", "Implicits: 0", "Legacy of Quicksilver", "Legacy of Quicksilver",
-                               "Legacy of Gold", "All Mage's Legacies have 45% increased effect per duplicate Mage's Legacy you have"]), PLANNER.bases), 80)
-        self.assertIn("Legacy of Gold", found["want"])
-        self.assertEqual(found["told"], ["it has to have Legacy of Quicksilver twice"])
+        from_pob = "\n- Legacy of Gold\n- Legacy of Quicksilver\n- Legacy of Ruby\n- All Mage's Legacies have (30-50)% increased effect per duplicate Mage's Legacy you have"   # as a fresh copy has it
+        worn = sl.parse("\n".join(["Rarity: UNIQUE", "Mageblood", "Utility Belt", "Implicits: 0", "Legacy of Quicksilver", "Legacy of Quicksilver",
+                                   "Legacy of Gold", "All Mage's Legacies have 45% increased effect per duplicate Mage's Legacy you have"]), PLANNER.bases)
+        for page in (PLANNER.unique_page("Mageblood"), from_pob):
+            with self.subTest(page=page[:40]), mock.patch.object(PLANNER, "unique_page", return_value=page):
+                found = PLANNER.unique(None, "Belt", worn, 80)
+                self.assertIn("Legacy of Gold", found["want"])
+                self.assertEqual(found["told"], ["it has to have Legacy of Quicksilver twice"])
 
     def test_a_jewel_that_gives_none_is_asked_as_before(self):
         self.assertEqual(self.link(rare("Sapphire", "12% increased Spell Damage", "4% increased Cast Speed"))[0]["counted"], [])
