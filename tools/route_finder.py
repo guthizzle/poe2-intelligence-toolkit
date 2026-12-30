@@ -275,7 +275,7 @@ class Finder:
         self.engine = Engine()
         self.open({})
         # The halves guard against a search that picks items for their luckily high prices. A named item isn't picked for its price, and the lower of two halves
-        # put the six +2 projectile gloves the owner sold for 40 on average at 23; all listings together say 37.
+        # put a kind of item that had really sold at little over half of what it brought; all listings together came close.
         honest = honest and not aim
         self.learn = market.half(self.known, 0, 1) if honest else self.known
         with metrics.step("which lines are worth something"):
