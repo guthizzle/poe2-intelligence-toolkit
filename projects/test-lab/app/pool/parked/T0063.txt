@@ -1,0 +1,32 @@
+id: T-0063
+order: 63
+title: Does the leap amulet count as sprinting for Thunderstep's lightning?
+minutes: 12
+build: Every build that leaps with Thunderstep
+why: Four of the five lightning strikes at each landing need it. Without them such a build does about a fifth of its boss damage.
+need: Thunderstep boots, and Leap Slam with no supports. Both are cheap.
+need: Surefooted Sigil without "+1 to Level of all Skills", and any other amulet that gives no damage and no skill levels.
+need: No Berserk, Herald, Rage or other buff running.
+need: A boss that stands still and loses only a little life to one leap.
+do: Leap on the boss twice, with the other amulet, after a real sprint, and with Surefooted Sigil, six times each.
+means: The leap takes far more life with Surefooted Sigil, like after a sprint: it counts, and the build is real.
+means: The leap takes the same life as with the other amulet: it doesn't count, and I'd drop the build.
+
+copy boots /Thunderstep/ | Hover Thunderstep and press Control C.
+copy leap /Leap Slam/ | Hover Leap Slam and press Control C.
+copy sigil /Surefooted Sigil/ | Hover Surefooted Sigil and press Control C.
+copy other /Amulet/ | Hover the other amulet and press Control C.
+do | Put on the other amulet and go to the boss. From here on never hold the dodge key, because that sprints.
+repeat 6
+do | Stand still beside the boss for 10 seconds.
+rec * plain-{n} boss@20 | Other amulet, {n} of {of}. After the beep, leap on the boss, wait one second, leap on it again, then stand still for 3 seconds and press F9.
+end
+repeat 6
+do | Stand still for 10 seconds, a short run away from the boss.
+rec * sprint-{n} boss@20 | After a sprint, {n} of {of}. After the beep, sprint at the boss for one second, leap on it, wait one second, leap on it again, then stand still for 3 seconds and press F9.
+end
+do | Put on Surefooted Sigil. Don't sprint any more.
+repeat 6
+do | Stand still beside the boss for 10 seconds.
+rec * sigil-{n} boss@20 | Surefooted Sigil, {n} of {of}. After the beep, leap on the boss, wait one second, leap on it again, then stand still for 3 seconds and press F9.
+end
