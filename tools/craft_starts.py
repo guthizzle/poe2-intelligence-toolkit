@@ -1,0 +1,83 @@
+"""Trade searches for half-finished items to craft on: what is for sale today, for every kind of item on equal terms.
+
+A start with three or four good lines is a lucky find, so one saved two days ago is mostly gone. For each kind of item (the trade site's categories) this makes one
+search: rare, not corrupted, a free prefix or suffix, and 3 of the lines that raise asks most, each at the middle roll of the saved listings that have it.
+A weapon is asked for its damage and its +levels instead of its damage lines. Nothing here says that a craft on it pays: the finder decides that (craft.py sweep) once
+the listings are saved.
+
+  python tools/craft_starts.py [--take 40] [--kind weapon.spear ...]     prints the list as the booked searches read it (governance/trade-access.md)
+
+It never opens the trade site. Stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import statistics
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import craft_links  # noqa: E402
+import craft_market as market  # noqa: E402
+import item_value  # noqa: E402
+import line_worth  # noqa: E402
+import price_match  # noqa: E402
+
+SEEN = 8         # listings a line needs before its worth says something
+LINES = 10       # lines asked for, of which NEED have to be there
+NEED = 3
+TOP = 0.6        # a start is as strong as the best 4 in 10 of the saved listings of its kind
+ROOM = "# Empty Prefix Modifiers :: 1:", "# Empty Suffix Modifiers :: 1:"
+MAIN = "dps", "es", "ar", "ev"
+
+
+def search(kind: str, rows: list[dict]) -> dict:
+    """One kind of item's search."""
+    known, values, words, pools = price_match.worth(), defaultdict(list), {}, Counter(r["pool"] for r in rows)
+    for r in rows:
+        for line, value in r["features"].items():
+            values[line].append(value)
+        for line, text in r["words"].items():
+            words.setdefault(line, text)
+    worth = lambda line: sum(known.surely(p, line) * n for p, n in pools.items()) / len(rows)  # noqa: E731
+    levels = [k for k in values if line_worth.LEVELS.search(k) and len(values[k]) >= SEEN and k in words]
+    rest = sorted((k for k in values if k in words and k not in levels and k not in MAIN and len(values[k]) >= SEEN and worth(k) > line_worth.PAYS), key=worth, reverse=True)
+    ask = lambda line, at: f"{words[line].replace(' / ', chr(10)).split(chr(10))[0]} :: {statistics.quantiles(values[line], n=10)[at] :.4g}:"  # noqa: E731
+    any_, filters, need = [ask(k, 4) for k in [*levels, *rest][:LINES]], [], NEED
+    if len(values["dps"]) > len(rows) / 2:   # its damage lines are in its damage
+        strong = [r["features"]["dps"] for r in rows if r["features"].get("dps") and any(k in r["features"] for k in levels)] or values["dps"]
+        filters, need = [f"dps={sorted(strong)[int(len(strong) * TOP)] // 10 * 10:.0f}:"], 1
+        any_ = [ask(k, 4) for k in levels] or any_
+    return {"id": f"start-{kind.replace('.', '-')}", "decides": "what can be bought to craft on", "item": "", "category": kind, "rarity": "rare", "mods": [], "room": list(ROOM), "any": any_,
+            "any_min": min(need, len(any_)), "filters": [*filters, "corrupted=no", "ilvl=80:"], "sort": "cheapest"}
+
+
+def searches(take: int, kinds: list[str] = ()) -> list[dict]:
+    by = defaultdict(list)
+    for r in item_value.saved(None):
+        if not r["corrupted"] and r["pool"]:
+            try:
+                kind = craft_links.category(r["base"])
+            except StopIteration:   # a base the crafting data doesn't have
+                continue
+            if kind and (not kinds or kind in kinds):
+                by[kind].append(r)
+    return [search(k, rows) | {"take": take} for k, rows in sorted(by.items()) if len(rows) >= market.ENOUGH]
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--take", type=int, default=40, help="listings to read of each")
+    p.add_argument("--kind", nargs="+", default=[], help="only these of the trade site's categories")
+    a = p.parse_args()
+    print(json.dumps(searches(a.take, a.kind), ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

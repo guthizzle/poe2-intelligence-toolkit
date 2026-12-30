@@ -29,6 +29,8 @@ INSERT INTO "fight_hit" VALUES
   ('skill', 'OilBarragePlayer', '', 'oil-barrage', 0.5, 0.5, 1, 0, 0, 'game text', 'PoB leaves out the start and the end of the channel: about 4 shots in 7.5 use times', 'D-skill-gems-1_0', '1.0.1'),
   ('skill', 'FangsOfAgnarDividePlayer', 'Crystal', 'fangs-of-agnar', 1, 2, 4, 0.2, 0, 'estimate', 'The slam breaks the two walls of crystals it just made; each blast reaches 2 m, so one or more from each wall. Not measured', 'D-skill-gems-1_0', '1.0.1'),
   ('support', 'SupportSpellCascadePlayer', '', 'spell-cascade', 1, 2, 3, 0, 0, 'game text', 'PoB counts one of the three areas; 2 to 3 reach a large boss (also PV-0030)', 'PV-0002', '1.0.0'),
+  ('skill', 'BonestormPlayer', '', 'bonestorm', 0.5, 1, 1, 0, 0, 'estimate', 'All 20 spikes hit a large boss, about half of them a small one (a player''s guide for 0.1.1)', 'S-0614', '1.0.1'),
+  ('skill', 'BonestormPlayer', 'Explosion', 'bonestorm', 0.05, 0.05, 1, 0, 0, 'estimate', 'The spikes land together, and explosions that go off together hit a target once (Gas Arrow''s clouds [S-0557], Bonestorm''s own with a Power Charge [S-0614]): one of 20. Not measured without a charge; high: all of them', 'S-0614', '1.0.1'),
   ('type', 'crossbow', '', NULL, 1, NULL, NULL, 0, 0, 'game text', 'Extra projectiles of a crossbow shot fire one after another, so all can hit; PoB counts one', 'PV-0025', '1.0.0'),
   ('type', 'shotgun', '', NULL, 1, NULL, NULL, 0, 0, 'estimate', 'The game marks its projectiles as able to hit the same target; PoB counts one. How many reach a boss is not known', 'S-0554', '1.0.0');
 
@@ -221,6 +223,21 @@ INSERT INTO "fight_stage" VALUES
   ('DemonFormPlayer', 'Demon Form', 'demon-form', 'demonFormStacks', 10, 'time', NULL, 1, 'game text',
    'One Demonflame each second. Whether life lasts that long is not played: say how long you stay with a plan', 'D-skill-gems-1_0', '1.0.1');
 
+-- Held skills that let everything go at once, which PoB starts again the moment the channel is full. seconds: from the full channel to the next use.
+CREATE TABLE "fight_release" (
+  "pob_id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "gem" TEXT NOT NULL REFERENCES "gem"("id"),
+  "seconds" REAL NOT NULL,
+  "basis" TEXT NOT NULL CHECK ("basis" IN ('measured', 'game text', 'estimate')),
+  "why" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "game_version" TEXT NOT NULL
+);
+
+INSERT INTO "fight_release" VALUES
+  ('BonestormPlayer', 'Bonestorm', 'bonestorm', 0.4, 'estimate', 'The spikes fly out and the next channel starts. Nobody published how long that takes: 0.15 s would give about 15% more', 'D-skill-gems-1_0', '1.0.1');
+
 -- What every simulation assumes unless it is told otherwise.
 CREATE TABLE "fight_setting" (
   "name" TEXT PRIMARY KEY,
@@ -262,4 +279,10 @@ INSERT INTO "fight_setting" VALUES
   ('chalice_charges', 2, 'flask charges a second', 'What Overflowing Chalice gives life and mana flasks [keyword/overflowing-chalice, R-0333]'),
   ('charge_rounds', 4000, 'rounds', 'How many rounds of a cycle are played for charges, after 50 to warm up'),
   ('most_uses', 6, 'uses', 'With no plan saved, a skill that empowers the next Strike is pressed again after 1 to this many uses of the main skill, whichever deals most'),
+  ('impales_most', 20, 'Impales', 'What one target can hold [mechanics/impale]'),
+  ('impale_share', 0.3, 'of the hit', 'Physical damage each Impale stores, before Magnitude [mechanics/impale]'),
+  ('impale_eruption', 0.2, 'of what was stored', 'More damage when the target is Poisoned as an Impale is taken out, taken to hit that target too [mechanics/impale]'),
+  ('minions_extract', 1, 'of the Impales', 'Minions'' attacks take Impales out as yours do: no text says whose hit it must be, and nobody filmed it in 1.0 [S-0614]. The low reading counts none'),
+  ('broken_armour_s', 15, 's', 'How long Fully Broken Armour lasts on a monster [keyword/armour-break]'),
+  ('broken_armour_more', 0.25, 'increased', 'Physical damage from hits a monster with Fully Broken Armour takes [keyword/armour-break]'),
   ('aggravated', 2, 'times', 'Aggravated Bleeding, or Bleeding on a moving enemy, deals 100% more [S-0029]');

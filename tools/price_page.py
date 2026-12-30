@@ -241,7 +241,7 @@ def answer(text: str) -> dict:
         quick = None
     return out | {
         "price": {"ask": ask, "low": asked(p["low"], now, ask), "high": asked(p["high"], now, ask), "at": [p["divine"], p["low"], p["high"]], "sure": SURE[p["confidence"]],
-                  "level": p["confidence"], "because": p["because"], "least": least, "mirror": bool(p.get("mirror_tier")), "rough": p["too_rough_to_list_by"], "matches": len(matches["listings"]), "newest": seen,
+                  "level": p["confidence"], "because": p["because"], "least": least, "mirror": bool(p.get("mirror_tier")), "only": bool((p.get("mirror_tier") or {}).get("one_of_a_kind")), "rough": p["too_rough_to_list_by"], "matches": len(matches["listings"]), "newest": seen,
                   "quick": asked(quick, now) if quick else None, "sales": v["sales"]["sales"] if v["sales"] else 0},
         "lines": lines,
         "doubts": doubts(v["missing"]) + (["Going by your own sales, gear like this goes within a day at this price or more, so don’t list it for less."] if dearer else []),

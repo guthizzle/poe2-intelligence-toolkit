@@ -257,6 +257,51 @@ class Play(unittest.TestCase):
         self.assertEqual(times, [0, 3, 6])
 
 
+class Impaled(unittest.TestCase):
+    """Impales one skill leaves and another takes out, in numbers worked out by hand."""
+    foe = fp.Impales(most=3)
+
+    def go(self, *blows, foe=None, seconds=4, n=4):
+        return fp.fight(list(blows), [], every(n), seconds=seconds, impales=foe or self.foe)
+
+    def test_a_hit_stores_its_share_and_the_next_attack_takes_it_out(self):
+        r = self.go(Blow("spike", "x", 100, each=1, speed=1, leaves=1, stores=0.5), Blow("swarm", "", 0, rate=1, takes=1))
+        self.assertAlmostEqual(r["dealt"]["Impales taken out"] % 50, 0)
+        self.assertGreater(r["dealt"]["Impales taken out"], 100)
+        self.assertEqual(self.go(Blow("spike", "x", 100, each=1, speed=1, leaves=1, stores=0.5))["dealt"]["Impales taken out"], 0)
+
+    def test_the_boss_holds_so_many_and_no_more(self):
+        spikes = Blow("spike", "x", 100, each=1, lands=10, speed=1, leaves=1, stores=0.5, let_go=0.4)
+        r = fp.fight([spikes, Blow("swarm", "", 0, rate=20, takes=1)], [], [(0.0, 1.0, "x")], seconds=5, impales=self.foe)
+        self.assertAlmostEqual(r["dealt"]["Impales taken out"], 150)
+
+    def test_poison_makes_what_comes_out_bigger(self):
+        spikes = Blow("spike", "x", 100, each=1, speed=1, leaves=1, stores=0.5)
+        plain, more = (self.go(spikes, Blow("swarm", "", 0, rate=5, takes=1, erupts=e))["dealt"]["Impales taken out"] for e in (0, 0.2))
+        self.assertAlmostEqual(more, plain * 1.2)
+
+    def test_broken_armour_raises_the_physical_part_and_comes_back(self):
+        foe = fp.Impales(most=3, armour=1, broken_s=1.5, broken_more=0.25)
+        r = self.go(Blow("a", "x", 100, each=1, speed=1, phys=0.8, breaks=1), foe=foe)
+        self.assertAlmostEqual(r["damage"], 100 + 120 + 100 + 120)   # broken by the 1st and the 3rd hit, 1.5 s each
+
+    def test_a_build_counts_the_minions_only_in_the_likely_case(self):
+        blank = {"impales": 0, "extracts": 0, "impale_magnitude": 0, "phys": 0.0, "breaks": 0, "bodies": 0, "foe_armour": 0, "foe_broken": False, "foe_takes": 1.0}
+        minion = part(name="Swarm", id="SwarmPlayer", part="Bite", plain=1.0, crit_hit=1.0, minion=True, picked=True, counted=False, main=False, group=2, hits_ps=5.0, **{**blank, "extracts": 1})
+        r = sim(part(**{**blank, "impales": 1, "impale_magnitude": 2.0, "phys": 0.5}), minion)
+        self.assertGreater(r["cases"]["likely"]["dps_by"]["Impales taken out"], 0)
+        self.assertEqual(r["cases"]["low"]["dps_by"]["Impales taken out"], 0)
+        self.assertTrue(any("nobody filmed it" in t for t in r["assumed"]))
+
+    def test_a_channel_that_is_let_go_takes_that_long_too(self):
+        with mock.patch.object(rows, "release", lambda i: {"seconds": 0.5, "basis": "estimate", "why": "why", "source": "page"} if i == "SlamPlayer" else None):
+            spikes = part(held=True, speed=10.0, mult=20, hits_ps=40.0)   # 20 spikes for each half second held
+            alone = sim(spikes)
+            typed = fights.simulate([spikes], told(plan={"cycle": "Slam"}), BASE, seconds=20, n=5)
+        for r in (alone, typed):   # a cycle once took PoB's tick for the whole use
+            self.assertAlmostEqual(r["cases"]["likely"]["hits_ps"]["Slam"], 20, delta=0.5)
+
+
 class Rules(unittest.TestCase):
     def test_every_rule_names_a_gem_that_exists_and_says_why(self):
         con = db.game()

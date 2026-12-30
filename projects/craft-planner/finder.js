@@ -33,7 +33,7 @@ function actions(item) { const out = [], r = item.rarity, hidden = item.mods.som
   for (const n of runes) if (!used(item).includes(n) && !(P.opens[n] && item.opens?.length)) push(n);
   if (r === "magic") { graded("Orb of Augmentation").forEach(u => push(u)); graded("Regal Orb").forEach(u => [[], ...sided("Coronation").map(o => [o])].forEach(o => push(u, o))); push("Orb of Annulment"); sided("Annulment").forEach(o => push("Orb of Annulment", [o])); }
   if (r === "rare") { const both = SIDES.every(s => S.open(item, s));
-    graded("Exalted Orb").forEach(u => { push(u); if (both) sided("Exaltation").forEach(o => push(u, [o])); push(u, ["Omen of Greater Exaltation"]); });
+    graded("Exalted Orb").forEach(u => { push(u); if (both) sided("Exaltation").forEach(o => push(u, [o])); if (SIDES.reduce((n, s) => n + Math.max(S.left(item, s), 0), 0) > 1) push(u, ["Omen of Greater Exaltation"]); }); // with one place open it adds one line all the same
     graded("Chaos Orb").forEach(u => { push(u); [...sided("Erasure"), "Omen of Whittling"].forEach(o => push(u, [o])); });
     push("Orb of Annulment"); [...sided("Annulment"), "Omen of Light"].forEach(o => push("Orb of Annulment", [o])); push("Fracturing Orb");
     const bones = Object.keys(S.PARTS).filter(p => S.PARTS[p](item.kind)).flatMap(p => [`Preserved ${p}`, `Ancient ${p}`]).filter(b => cost[b] != null);
@@ -44,8 +44,8 @@ function actions(item) { const out = [], r = item.rarity, hidden = item.mods.som
   return out; }
 
 const clean = item => ({ ...item, mods: item.mods.map(m => ({ ...m })) });
-const show = (key, item) => { const own = (item.runes || []).filter(r => changes(r.name)), full = finished(item);
-  return { key, rarity: item.rarity, ready: !item.mods.some(m => m.hidden || S.pending(m)), lines: item.mods.filter(m => !m.hidden && !S.pending(m)).map(m => [m.text, m.side, m.made, !!m.locked, classOf(m)]), dps: [S.damage(full, 0), S.damage(full, 1)], def: S.defence(full), ...(goals.length ? { totals: totals(full) } : {}), runes: own.map(r => r.name), sockets: holes(item), odd: item.mods.filter(m => m.guess).length }; };
+const show = (key, item) => { const own = (item.runes || []).filter(r => changes(r.name)), full = finished(item), bare = { ...item, runes: own };
+  return { key, rarity: item.rarity, ready: !item.mods.some(m => m.hidden || S.pending(m)), lines: item.mods.filter(m => !m.hidden && !S.pending(m)).map(m => [m.text, m.side, m.made, !!m.locked, classOf(m)]), dps: [S.damage(full, 0), S.damage(full, 1)], def: S.defence(full), bare: { dps: [S.damage(bare, 0), S.damage(bare, 1)], def: S.defence(bare) }, ...(goals.length ? { totals: totals(full) } : {}), runes: own.map(r => r.name), sockets: holes(item), odd: item.mods.filter(m => m.guess).length }; };
 
 // Time by the processor, so that other jobs on the machine don't cut a search short.
 const clock = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
@@ -181,9 +181,14 @@ function exact(k0) { for (let again = 0; again < 2; again++) { const on = new Se
   return v; }
 
 /* The plan as a tree of what is likely to happen: from each place what to do, and where it leads, down to `least` of all tries. */
+/* The best first use of each kind and what the item is worth by it, costs taken off: so that a plan says what desecrating or fracturing first would have made. */
+const FAMILY = [[/^(Preserved|Ancient) /, "bone"], [/^Fracturing Orb/, "fracture"], [/Exalted Orb/, "exalt"], [/Chaos Orb/, "chaos"], [/Essence/, "essence"], [/Alloy/, "alloy"], [/Annulment/, "annul"], [/ Iron$/, "reforge"], [/Alchemy|Regal|Augmentation|Transmutation/, "basic"]];
+function ways(k0, v) { const best = new Map(), at = k => v.get(k) ?? worth.get(k) ?? 0; for (const m of places.get(k0).moves || []) { const to = m.sets ? null : real(m), stay = to?.find(([k]) => k === k0)?.[1] || 0; if (stay > 0.999) continue;
+    const gives = m.sets ? m.sets.reduce((t, s, i) => t + m.how[i] * Math.max(...s.map(at)), 0) - m.cost : (to.reduce((t, [k, p]) => t + (k === k0 ? 0 : p * at(k)), 0) - m.cost) / (1 - stay), kind = FAMILY.find(([re]) => re.test(m.act.use))?.[1] || "other"; if (!(best.get(kind)?.gives >= gives)) best.set(kind, { kind, use: [m.act.use, ...m.act.omens].join(" + "), gives }); }
+  return [...best.values()].sort((a, b) => b.gives - a.gives); }
 function plan({ start, plan: n_, least = 0.02, most = 150 }) { take(n_); const k0 = keyOf(build(start)), seen = new Map(), v = exact(k0);
   walk(k0, worth, choice, 300, (k, p) => seen.set(k, (seen.get(k) || 0) + p));
-  return [...seen].sort((a, b) => (b[0] === k0) - (a[0] === k0) || b[1] - a[1]).filter(([k, p]) => p >= least || k === k0 || p * (v.get(k) || 0) >= 0.01 * (v.get(k0) || 1)).slice(0, most).map(([key, met]) => { const x = places.get(key), c = choice.get(key) ?? -1, m = c < 0 ? null : x.moves[c]; return { key, met, worth: v.get(key), item: show(key, x.item), do: m && { use: m.act.use, omens: m.act.omens, mark: marked(x.item, m.act), cost: m.cost }, to: m ? leads(key, c).sort((a, b) => b[1] - a[1]).map(([k, p]) => [k, p]) : [] }; }); }
+  return [...seen].sort((a, b) => (b[0] === k0) - (a[0] === k0) || b[1] - a[1]).filter(([k, p]) => p >= least || k === k0 || p * (v.get(k) || 0) >= 0.01 * (v.get(k0) || 1)).slice(0, most).map(([key, met]) => { const x = places.get(key), c = choice.get(key) ?? -1, m = c < 0 ? null : x.moves[c]; return { key, met, worth: v.get(key), item: show(key, x.item), ...(key === k0 ? { ways: ways(k0, v) } : {}), do: m && { use: m.act.use, omens: m.act.omens, mark: marked(x.item, m.act), cost: m.cost }, to: m ? leads(key, c).sort((a, b) => b[1] - a[1]).map(([k, p]) => [k, p]) : [] }; }); }
 function leads(k, c, says = worth) { const m = places.get(k).moves[c]; if (!m.sets) return real(m); const to = new Map(), val = x => says.get(x) || 0, best = l => l.reduce((a, b) => val(b) > val(a) ? b : a), add = (x, p) => to.set(x, (to.get(x) || 0) + p), tops = m.sets.map(best), mean = tops.reduce((t, x, i) => t + val(x) * m.how[i], 0); let again = 0;
   tops.forEach((x, i) => { if (m.echo && val(x) < mean) again += m.how[i]; else add(x, m.how[i]); }); if (again) tops.forEach((x, i) => add(x, again * m.how[i])); return [...to]; }
 

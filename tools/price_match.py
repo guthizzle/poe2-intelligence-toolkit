@@ -20,6 +20,7 @@ ALIKE = 0.75          # a key line's roll, smaller through larger, to count as t
 GOOD = 0.97           # as good as the item, allowing for rounding
 CLOSE, NEAR = 1.0, 2.5   # distances: `backtest` shows how far off an estimate at each one is
 NEIGHBOURS = 5
+SHARE = 5   # distance for the whole of the most damage or defence a base can roll: near the top a tenth more is most of the price. 2 to 10 did about as well
 LEAST = 3
 
 
@@ -88,6 +89,11 @@ def distance(known: Worth, pool: str, a: dict[str, float], b: dict[str, float]) 
     return sum(known.weight(pool, k) * (1 - ratio(a.get(k, 0), b.get(k, 0))) for k in a.keys() | b.keys())
 
 
+def share(i: dict) -> float:
+    """Damage or defence as a share of the most the base can roll (tools/value_model.py), 0 when the item doesn't say."""
+    return i.get("share") or i.get("defence") or 0.0
+
+
 def as_good(known: Worth, pool: str, item: dict[str, float], other: dict[str, float]) -> bool:
     """The other listing is at least as good in everything a buyer weighs."""
     return all(other.get(k, 0) >= GOOD * v for k, v in item.items() if known.pays(pool, k))
@@ -104,7 +110,7 @@ def match(item: dict, others: list[dict]) -> dict:
         good = o["base"] == item["base"] and as_good(known, pool, want, o["features"])
         if lost and not good:
             continue
-        d = distance(known, pool, want, o["features"]) + 0.5 * (o["base"] != item["base"]) + 0.7 * (o["corrupted"] != item["corrupted"])
+        d = distance(known, pool, want, o["features"]) + 0.5 * (o["base"] != item["base"]) + 0.7 * (o["corrupted"] != item["corrupted"]) + SHARE * abs(share(o) - share(item))
         if not lost and d <= NEAR and not extra_levels(want, o["features"]):
             near.append({**o, "distance": d})
         if good:
