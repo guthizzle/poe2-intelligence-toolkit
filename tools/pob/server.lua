@@ -210,7 +210,7 @@ if data.skills.DetonatingArrowPlayer then
 	table.insert(explosion.constantStats, { "detonating_arrow_max_number_of_stages", 4 })
 end
 -- Skills let go at full stages: PoB counts one stage unless the file says otherwise, though a full channel gives the skill's maximum.
-for id, stage in pairs({ FlameblastPlayer = "FlameblastStage", DetonatingArrowPlayer = "DetonatingArrowStage" }) do
+for id, stage in pairs({ FlameblastPlayer = "FlameblastStage", DetonatingArrowPlayer = "DetonatingArrowStage", BonestormPlayer = "BonestormStage" }) do
 	local skill = data.skills[id]
 	if skill then
 		local time, most = skill.preDamageFunc, stage:gsub("Stage$", "MaxStages")

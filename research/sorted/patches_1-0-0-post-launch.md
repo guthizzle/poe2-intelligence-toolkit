@@ -46,7 +46,8 @@ else from R-0091, R-0092 and R-0093 is below.
 - 1.0.0c: Volcano channelled slower than intended, Keeper of the Flame had
   about half its attack speed, Herald of Chayula attack time was
   inconsistent: all fixed. Skewer can't dash far without a target. Seething
-  Metal explosion was too large, fixed. Ravenous Swarms can't stack. [R-0093]
+  Metal explosion was too large, fixed. Ravenous Swarms no
+  longer stand on top of each other (no limit on how many attack one target). [R-0093]
 - 1.0.0c: quality changes: Explosive Shots 0-20% more Reload Speed
   (previously 0-30% more Ignite Magnitude); Warmth (Igniferis) 0-10%
   increased speed of Recoup effects; Perfect Draw (Makoto) 0-20% increased

@@ -20,7 +20,7 @@
 | mechanics/flasks-charms | [flasks-charms.md](flasks-charms.md) | 1.0.0 | likely | current | Two flasks charged by kills by Power; re-use queues; effect ends at full; charms auto-trigger, up to 6 slots. |
 | mechanics/ignite | [ignite.md](ignite.md) | 1.0.0 | likely | current | Ignite in 1.0: 20% of hit fire damage per second for 5 s; chance from stacking Flammability; aggravate, compound. |
 | mechanics/ignited-ground | [ignited-ground.md](ignited-ground.md) | 1.0.0 | likely | current | Every 1.0 source of Ignited Ground (burning ground), how it ignites, what scales it, and what interacts with it. |
-| mechanics/impale | [impale.md](impale.md) | 1.0.0b | likely | current | One hit stores 30% of its physical damage, a different attack adds it. PoB counts none of it. Feeds poison. |
+| mechanics/impale | [impale.md](impale.md) | 1.0.1 | likely | current | One hit stores 30% of its physical damage, a different attack adds it. PoB counts none of it. Feeds poison. |
 | mechanics/meta-gems-energy | [meta-gems-energy.md](meta-gems-energy.md) | 1.0.0 | likely | current | How Cast on X gems and Invocations gain and spend Energy in 1.0; rates, charges, Infusions, unobtainable gems. |
 | mechanics/mitigation | [mitigation.md](mitigation.md) | 1.0.0 | likely | current | Resist, penetration, exposure, armour, armour break and damage taken on hits vs skill DoT vs ailments, 1.0. |
 | mechanics/monster-resistances | [monster-resistances.md](monster-resistances.md) | 1.0.0c | likely | current | What monsters resist by rarity and level: resistant bosses go from 30% to 90% at area level 76; look one up. |
