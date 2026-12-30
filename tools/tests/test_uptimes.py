@@ -50,6 +50,12 @@ class Shares(unittest.TestCase):
         self.assertEqual(found[0][:2], ("uptime", "warn"))
         self.assertIn("conditionEnemyCriticalWeakness)", found[0][3])
 
+    def test_a_skill_the_saved_cycle_presses_is_left_out(self):
+        """A search that averages over the fight stopped at its last step: the cycle named the skill taken out (2026-12-30)."""
+        pob = mock.Mock(settings=lambda: [], costs=lambda: [{"name": "Mark", "duration": 10.0, "cooldown": 0.0, "use_time": 1.0}], swap=mock.Mock(side_effect=ValueError("no skill 'Mark'")),
+                        describe=lambda: {"groups": [{"index": 2, "enabled": True, "gems": [{"name": "Mark", "enabled": True, "support": False}]}]})
+        self.assertEqual(uptimes.table(pob, {"base": {"dps": 100.0}}, AILING)["rows"], [])
+
     def test_pin_and_heavy_stun_play_out_like_a_freeze(self):
         skill = {"name": "Slam", "count": 1, "hits": True, "rate": 1.0, "pin": 0.0, "heavy_stun": 50.0}
         got = ailments.held([skill], 20)

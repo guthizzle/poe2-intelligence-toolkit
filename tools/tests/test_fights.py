@@ -14,6 +14,7 @@ import db  # noqa: E402
 import fight_play as fp  # noqa: E402
 import fight_rows as rows  # noqa: E402
 import fights  # noqa: E402
+import mana_fight  # noqa: E402
 import records  # noqa: E402
 from fight_play import Ailment, Blow, Change, Trigger  # noqa: E402
 
@@ -415,10 +416,17 @@ class Plans(unittest.TestCase):
 
 
 class Searching(unittest.TestCase):
+    def test_a_cooldown_starts_when_the_skill_takes_effect(self):
+        comet = {"skill": "Comet", "seconds": 2.0, "cooldown": 4.0, "stored": 1, "cost": 0.0, "life": 0.0, "gain": 0.0, "leech": 0.0, "deals": True}
+        starts = lambda **k: [t for t, _, _ in fp.press_times([{**comet, **k}], 13)]  # noqa: E731
+        self.assertEqual(starts(lands=2.0), [0.0, 6.0, 12.0])   # a spell: the whole cast, then the cooldown
+        self.assertEqual(starts(lands=1.0), [0.0, 5.0, 10.0])
+        self.assertEqual(rows.lands({"lands": "end"}), 1.0)
+
     def test_a_try_that_takes_a_pressed_skill_away_is_worth_nothing(self):
         score = fights.Score({"told": {}, "fighters": []})
         m = {"dps": 5.0, "parts": [part()], "mana_unreserved": 1, "mana_regen": 1, "mana_leech": 0, "life": 1}
-        with mock.patch.object(fights, "simulate", side_effect=ValueError("the loadout has no skill 'Sigil of Power'")):
+        with mock.patch.object(fights, "simulate", side_effect=mana_fight.NoSuchSkill("the loadout has no skill 'Sigil of Power'")):
             got = score.put_on(m)
         self.assertEqual((got["dps"], got["peak_dps"], got["sim_high"]), (0.0, 5.0, 0.0))
 

@@ -136,7 +136,7 @@ def step(old: dict, new: dict) -> dict:
     """What a change did to PoB's numbers, to add to others: a factor for damage and life, a difference for the rest."""
     out = {k: new[k] / v if k in FACTORS and v else new[k] - v for k, v in old.items() if isinstance(v, (int, float))}
     return out | {(s, k): new["skills"][s][k] / v if v else new["skills"][s][k] for s, row in (old.get("skills") or {}).items() if s in (new.get("skills") or {})
-                  for k, v in row.items()}
+                  for k, v in row.items() if isinstance(v, (int, float))}
 
 
 def after(now: dict, *steps: dict) -> dict:

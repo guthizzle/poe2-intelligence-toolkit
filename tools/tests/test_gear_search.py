@@ -33,6 +33,14 @@ def plan():
     return p
 
 
+class Corrupting(unittest.TestCase):
+    def test_a_new_corruption_can_be_taken_off_again(self):
+        raw = "Rarity: RARE\nX\nGold Amulet\nItem Level: 82\nImplicits: 1\n16% increased Rarity of Items found\n+90 to maximum Life"
+        line = gs.other_corruptions(raw, first=True)[0]
+        self.assertEqual(gs.without_corruption(gs.with_corruption(raw, line)), raw)
+        self.assertEqual(gs.without_corruption(raw), raw)
+
+
 class Lending(unittest.TestCase):
     """A search from weak gear starts from another saved build's, within its own limits."""
     def able(self, slot, raw, **a):

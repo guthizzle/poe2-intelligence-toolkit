@@ -128,6 +128,21 @@ class Jewels(unittest.TestCase):
         item = sl.parse("\n".join(["Rarity: RARE", "Made Up", "Gold Amulet", "Implicits: 2", "{enchant}Allocates Resonance", "{enchant}+1 to Level of all Skills", "+90 to maximum Life", "Corrupted"]), PLANNER.bases)
         self.assertEqual(sl.by_hand(item), ". Anoint it with Resonance. The plan counts this corruption on it: +1 to Level of all Skills")
 
+    def test_a_second_socket_that_only_a_corruption_gives_is_named(self):
+        item = {"rune_lines": [], "runes": ["Rune of Liberation", "Rune of Liberation"], "corrupted": True}
+        self.assertIn("Needs 2 sockets", sl.by_hand(item, "Boots"))
+        self.assertEqual(sl.by_hand(item, "Body Armour"), "")
+
+    def test_an_owned_unique_without_the_planned_lines_is_no_substitute(self):
+        planned = {"explicit": ["Gain 12% of Damage as Extra Cold Damage", "2% increased Movement Speed"]}
+        self.assertEqual(sl.other_lines({"mods": ["Gain 14% of Damage as Extra Cold Damage"]}, planned), ["2% increased Movement Speed"])
+
+    def test_the_legacies_of_a_mageblood_are_asked_for(self):
+        found = PLANNER.unique(None, "Belt", sl.parse("\n".join(["Rarity: UNIQUE", "Mageblood", "Utility Belt", "Implicits: 0", "Legacy of Quicksilver", "Legacy of Quicksilver",
+                               "Legacy of Gold", "All Mage's Legacies have 45% increased effect per duplicate Mage's Legacy you have"]), PLANNER.bases), 80)
+        self.assertIn("Legacy of Gold", found["want"])
+        self.assertEqual(found["told"], ["it has to have Legacy of Quicksilver twice"])
+
     def test_a_jewel_that_gives_none_is_asked_as_before(self):
         self.assertEqual(self.link(rare("Sapphire", "12% increased Spell Damage", "4% increased Cast Speed"))[0]["counted"], [])
 

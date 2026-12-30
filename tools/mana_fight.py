@@ -133,6 +133,10 @@ def presses(cycle: str) -> list[str]:
     return list(dict.fromkeys(m["skill"] for x in sorted(steps, key=lambda x: x.startswith("keep ")) if (m := STEP.match(x))))
 
 
+class NoSuchSkill(ValueError):
+    """The cycle presses a skill the loadout doesn't have, such as one a swapped staff granted."""
+
+
 def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[dict]:
     """The steps of --cycle, priced by PoB. Raises ValueError on a skill the loadout doesn't have or a cost nobody knows."""
     by = {}
@@ -149,7 +153,7 @@ def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[di
         if c and keep and not c.get("duration"):
             raise ValueError(f"PoB shows no duration for {c['name']}, so it can't be kept up")
         if not c:
-            raise ValueError(f"the loadout has no skill '{m['skill']}'; it has {', '.join(sorted(by))}")
+            raise NoSuchSkill(f"the loadout has no skill '{m['skill']}'; it has {', '.join(sorted(by))}")
         # PoB's speed of a skill with a cooldown is how often that lets it go off: the use itself is over sooner, and the cooldown runs on beside other skills
         seconds = float(m["s"]) if m["s"] else c["cast"] if c.get("cooldown") and c.get("cast") else c.get("strikes", 1) / c["speed"] if c["speed"] else 0.0   # a use of many strikes lasts for all of them
         price = lambda now, held: now or held * seconds   # a held skill costs by the second  # noqa: E731
@@ -159,7 +163,7 @@ def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[di
         if not seconds and not m["s"]:   # @0 is a use that takes no time of its own
             raise ValueError(f"PoB shows no speed for {c['name']}: give it as {c['name']}@<seconds>")
         deals = c["name"] == main or main not in text     # damage a pressed skill sets off counts as its own
-        out += [{"skill": c["name"], "seconds": seconds, "cooldown": 0.0 if m["s"] else c.get("cooldown", 0.0), "stored": max(1, int(c.get("stored") or 1)), "cost": cost, "life": price(next((x["cost"] for x in c.get("prices") or () if x["resource"] == "Life"), 0.0), c.get("life_ps", 0.0)), "gain": float(m["gain"] or 0),
+        out += [{"skill": c["name"], "seconds": seconds, "cooldown": 0.0 if m["s"] else c.get("cooldown", 0.0), "lands": seconds * fight_rows.lands(c), "stored": max(1, int(c.get("stored") or 1)), "cost": cost, "life": price(next((x["cost"] for x in c.get("prices") or () if x["resource"] == "Life"), 0.0), c.get("life_ps", 0.0)), "gain": float(m["gain"] or 0),
                  "leech": leech if deals else 0.0, "deals": deals and not (keep and c["name"] != main), **({"keep": int(m["n"] or 1), "lasts": c["duration"]} if keep else {})}] * (1 if keep else int(m["n"] or 1))
     return out
 

@@ -374,7 +374,7 @@ def cycle_of(rows: list[dict], told: dict) -> list[dict]:
     if not r or not one_use(r)[1]:
         return []
     each = r["cast"] if r["cooldown"] and r["cast"] else 1 / one_use(r)[1]
-    return [{"skill": r["name"], "seconds": each, "cooldown": r["cooldown"], "stored": max(1, int(r["stored"])), "cost": paid(r, "mana", each), "life": paid(r, "life", each), "gain": 0.0, "leech": 0.0, "deals": True}]
+    return [{"skill": r["name"], "seconds": each, "cooldown": r["cooldown"], "lands": each * fight_rows.lands(r), "stored": max(1, int(r["stored"])), "cost": paid(r, "mana", each), "life": paid(r, "life", each), "gain": 0.0, "leech": 0.0, "deals": True}]
 
 
 def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, seconds: float = 0.0, n: int | None = None, seed: int | None = None, cases=CASES, recovery: float = 1.0) -> dict:
@@ -556,7 +556,7 @@ class Score:
         told |= {"ramp_share": ramp_share(pob, info["base"]["dps"], told["plan"]), "stages": stages(pob, info["base"], told, rows)}
         told = add_echoes(pob, info, told, rows)
         playing, pressed, _ = in_play(rows, told)
-        keep = {(r["group"], r["nth"]) for r in rows if r["name"] in pressed or r["id"] in fight_rows.triggers() or any(r is p for p in playing)}
+        keep = {(r["group"], r["nth"], r["name"]) for r in rows if r["name"] in pressed or r["id"] in fight_rows.triggers() or any(r is p for p in playing)}
         cycle_of(rows, told)   # a cycle that can't be read stops here, before the search
         return {"told": told, "fighters": sorted(keep)}
 
@@ -566,10 +566,11 @@ class Score:
             return {**m, "peak_dps": m["dps"]}
         at = json.dumps([rows, m["mana_unreserved"], m["mana_regen"], m["mana_leech"], m["life"]], sort_keys=True)
         if at not in self.known:
+            import mana_fight
             try:
                 r = simulate(rows, self.constants["told"], m, seconds=fight_rows.setting("search_length"), n=int(fight_rows.setting("fights_in_search")))
                 self.known[at] = {f"sim_{c}": x["dps"] for c, x in r["cases"].items()}
-            except ValueError:   # the cycle was read at the start, so this try took a skill it presses away, such as one a staff grants: worth nothing
+            except mana_fight.NoSuchSkill:   # the cycle was read at the start, so this try took a skill it presses away, such as one a staff grants: worth nothing
                 self.known[at] = dict.fromkeys((f"sim_{c}" for c in CASES), 0.0)
         found = self.known[at]
         return {**m, "peak_dps": m["dps"], "dps": found["sim_likely"], **found}

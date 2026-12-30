@@ -19,7 +19,8 @@
 Banned can be: passive, item (a unique), modifier, rune, support. Words without a kind are slots where they name slots, else a passive.
 
 --goal   what to raise, a formula over PoB's numbers (tools/formula.py): "[Spark].dps", "dps * area ** 0.5 * move". Without it, Full DPS
---hold   a line that must be true at the end: "move >= 1.3", "str >= 400", "life_leech - life_cost_ps >= 500". May repeat
+--hold   a line that must be true at the end: "move >= 1.3", "str >= 400", "life_leech - life_cost_ps >= 500". May repeat.
+         For metres a second, tools/map_speed.py prints the line
 """
 from __future__ import annotations
 

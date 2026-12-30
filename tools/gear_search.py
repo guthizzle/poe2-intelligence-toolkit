@@ -181,6 +181,16 @@ def enchanted(raw: str) -> list[int]:
     return [i for i, x in enumerate(lines) if "{enchant}" in x and "{rune}" not in x and "Allocates " not in x and obtainable.shape(untagged(x))[0] in known]
 
 
+def without_corruption(raw: str) -> str:
+    """The item as it was before it got its corruption enchantment."""
+    lines, at = [x.strip() for x in raw.strip().split("\n")], enchanted(raw)
+    if at:
+        i = next(i for i, x in enumerate(lines) if x.startswith("Implicits:"))
+        lines[i] = f"Implicits: {int(lines[i].split(':')[1]) - 1}"
+        del lines[at[0]]
+    return "\n".join(x for x in lines if x != "Corrupted")
+
+
 def with_corruption(raw: str, line: str) -> str:
     """The item corrupted with this enchantment, in the place of the one it has."""
     lines, at = [x.strip() for x in raw.strip().split("\n")], enchanted(raw)
@@ -734,6 +744,14 @@ class Search:
             return 0
         return VAAL_PARTS * max([len({m["family"] for m in upgrades.enchantments().get(p, [])}) for p in obtainable.bases().get(lines[2], []) if p], default=0)
 
+    def lucky(self) -> tuple[dict[str, int], dict]:
+        """({slot: copies it takes on average until one has the new corruption}, PoB's numbers without those corruptions)."""
+        copies = {slot: n for slot, x in self.worn.items() if (n := self.corruption_copies(slot, self.text(x)))}
+        if not copies:
+            return {}, self.now
+        self.tries([{slot: Worn(without_corruption(self.text(self.worn[slot]))) for slot in copies}])
+        return copies, self.got[0]
+
     def cost(self, change: dict[str, Worn] | None = None) -> float:
         """What the whole set costs with this change; infinite when a piece has no price."""
         rows = [self.bill(s, x)[0] for s, x in {**self.worn, **(change or {})}.items()]
@@ -1031,6 +1049,7 @@ def main() -> int:
         print(f"Not for a gear search, so it had no part in it: {'; '.join(away)}")
     try:
         s.run()
+        copies, plain = s.lucky()
         made = write(a.build, a.loadout, s, a.out)
         bills = {slot: s.bill(slot, x) for slot, x in s.worn.items()} if a.budget is not None else {}   # needs PoB, so before it closes
     except make_build.BadPlan as e:
@@ -1050,6 +1069,9 @@ def main() -> int:
     b, m = s.first, s.now
     print(f"\nFull DPS {b['dps']:,.0f} to {m['dps']:,.0f}, effective life {b['ehp']:,.0f} to {m['ehp']:,.0f}, movement speed {100 * b['move'] - 100:.0f}% to {100 * m['move'] - 100:.0f}%, "
           f"rarity {m['rarity']:.0f}%, resistances {m['fire_res']:.0f}/{m['cold_res']:.0f}/{m['lightning_res']:.0f}/{m['chaos_res']:.0f}")
+    if copies:
+        print(f"WITHOUT THE NEW CORRUPTIONS, which nobody can choose: {plain['dps']:,.0f} Full DPS, {plain['ehp']:,.0f} effective life. Quote this one. Copies it takes on average until "
+              f"one item has the corruption shown: {', '.join(f'{slot} {n}' for slot, n in copies.items())}")
     for line in s.aims.told(b, m):
         print(line)
     metrics.count(tries=s.w.checks)

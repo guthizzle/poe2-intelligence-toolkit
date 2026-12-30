@@ -33,6 +33,7 @@ import math
 import re
 from pathlib import Path
 
+import affix_check
 import builds
 import characters
 import ingame_build
@@ -257,6 +258,7 @@ def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> N
     unread = {(u["where"].partition(":")[0], u["line"]) for u in pob.unread() if u["kind"] == "item"}
     free = base.get("mana_cost", 0) <= 0 and base.get("mana_cost_ps", 0) <= 0
     dead: dict[str, list[str]] = {}
+    blind = []      # PoB reads these but has no number for what they do
     for slot, raw in sorted(items.items()):
         got = gear_search.worn_mods(raw) if slot in gear_search.RARE or slot.startswith("Jewel ") else None
         lines, _, mods = got or ([], "", [])
@@ -267,13 +269,34 @@ def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> N
             m = pob.swap(items=[{"slot": slot, "raw": "\n".join(x for i, x in enumerate(lines) if i not in mod["lines"])}])
             moved = {k for k, v in base.items() if isinstance(v, (int, float)) and abs(v - (m.get(k) or 0)) > 1e-6 * max(1.0, abs(v))}
             if not moved - (PURSE if free else set()):
-                dead.setdefault(slot, []).append(" / ".join(said))
+                if any("Impale" in x for x in said):
+                    blind.append(f"{slot}: {' / '.join(said)}")
+                else:
+                    dead.setdefault(slot, []).append(" / ".join(said))
     if dead:
         out.add("idle-line", "warn", name, "modifiers that change no number this build uses: " + "; ".join(f"{slot}: {', '.join(x)}" for slot, x in dead.items())
                 + ". Another line in their place costs nothing. If one's worth is one PoB can't see, say which", "PoB result without each line", "gear")
+    if blind:
+        out.add("idle-line", "info", name, "PoB has no number for Impales, so judge these by tools/fight_average.py: " + "; ".join(blind), "PoB result without each line", "impales")
 
 
 CRITS = 0.5          # our choice: from this chance of a crit within 4 s on, "haven't dealt a Critical Hit Recently" is mostly untrue
+
+
+def no_catalyst(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> None:
+    """A ring or amulet without catalyst quality [crafting/currency]: cheap, and it raises every modifier of its kind."""
+    for slot, raw in items.items():
+        if slot not in ("Amulet", "Ring 1", "Ring 2", "Ring 3") or re.search(r"^(Corrupted|Mirrored)|Kalandra's Touch", raw, re.M) or affix_check.catalyst_of(raw) or not base["dps"]:
+            continue
+        most, got = 40 if "to Maximum Quality" in raw else 20, []
+        for kind in affix_check.CATALYST_TAGS:
+            if better := affix_check.with_catalyst(raw, kind, most):
+                m = pob.swap(items=[{"slot": slot, "raw": better}])
+                got.append((m["dps"] / base["dps"] - 1, m["ehp"] / base["ehp"] - 1, kind))
+        dps, ehp, kind = max(got, key=lambda g: g[0] + g[1], default=(0, 0, ""))
+        if dps + ehp > 0.01:
+            out.add("no-catalyst", "warn", name, f"the {slot} has no catalyst quality: {most}% from {kind} Catalysts gives {dps:+.1%} damage and {ehp:+.1%} effective life. "
+                    f'In a plan: "catalyst": "{kind}"', "PoB result with the quality on")
 
 
 def never_crit(pob: Pob, name: str, base: dict, out) -> None:

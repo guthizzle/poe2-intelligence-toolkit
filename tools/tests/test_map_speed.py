@@ -51,6 +51,13 @@ class Walk(unittest.TestCase):
 
 
 class Fastest(unittest.TestCase):
+    def test_a_search_can_keep_it(self):
+        from formula import Formula
+        for jumps in ([], [("Rending Dash", 1.09, .4, 9.0, 1)], [("Blink", 2.0, .3, 5.0, 1)], [("Blink", .15, .2, 11.0, 1)]):
+            found = {"move": 1.4, "jumps": jumps}
+            m = {"move": 1.4, "skills": {j[0]: {"cooldown": j[1], "cast": j[2]} for j in jumps}}
+            self.assertAlmostEqual(Formula(ms.as_formula(found, {})).of(m), ms.fastest(found, {})[0], delta=0.05)
+
     def test_a_build_without_blink_rolls_when_that_is_faster(self):
         plain = {"move": 1.95, "jumps": [], "others": []}
         speed, how = ms.fastest(plain, [])      # as PoB tells of nothing worn
