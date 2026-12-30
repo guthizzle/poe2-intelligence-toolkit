@@ -14,6 +14,7 @@ import re
 import statistics
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from datetime import timedelta
 from pathlib import Path
 
 import craft_rules
@@ -51,6 +52,8 @@ HITS = re.compile(r"^adds .* (physical|fire|cold|lightning) damage$|increased ph
 ASIDE = re.compile(r"to Level of|increased Attack Speed|increased Critical Hit Chance")   # what else decides what such a weapon can become: the levels, and whether speed and crit can still come
 ANY_HITS = "as much damage, from whatever lines"   # how such a start's price is told, which the page and the trade search read
 STEP = 1.04    # a dearer weapon is a start of its own only with this much more damage than the cheaper ones
+LUCKY, LIVE = 3, 24   # good lines from which a rare start is a lucky find: one counts only if it was for sale in the last hours that its kind was looked at. The two best crafts of 2026-12-30 started from
+# items seen 2.5 days before, and a search found neither
 FRESH = 3      # days: a start is costed from listings no older than this beside the newest of the slot, from older ones only when there are too few
 BOUGHT = {"magic": 14_000, "rare": 58_000, "normal": 10_000}   # gold to buy an item [crafting/gold-costs]; staves, the dearest slot read
 
@@ -416,29 +419,31 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
     out = [{"rarity": "normal", "lines": [], "ilvl": least, "cost": cost, "listed": 0, "seen": None, "why": why}]
     newest = max((r["time"] for r in rows), default=None)
     new = lambda l: [o for o in l if (newest - o["time"]).days < FRESH]  # noqa: E731
+    live = lambda o: newest - o["time"] <= timedelta(hours=LIVE)  # noqa: E731
+    offers = [o for o in offers if o["item"]["rarity"] != "rare" or len(o["good"]) < LUCKY or live(o)]
     found, taken = defaultdict(list), set()
     for good, like in dict.fromkeys((o["good"], o["like"]) for o in sorted(offers, key=lambda o: o["div"])):
         near = sorted((o for o in offers if o["like"] == like and o["good"] >= good), key=lambda o: o["div"])
         own = [o for o in near if o["own"]]
-        as_good = next((l for l in (new(own), new(near), own, near) if len(l) > 1), [])
-        if len(as_good) > 1 and id(as_good[1]) not in taken:
-            pick = as_good[1]
+        as_good = next((l for l in (new(own), new(near), own, near) if len(l) > 1), [o for o in near if live(o) and o["item"]["rarity"] == "rare" and len(good) >= LUCKY])   # a lucky find is often the only one: that very item
+        if as_good and id(as_good[min(1, len(as_good) - 1)]) not in taken:
+            pick = as_good[min(1, len(as_good) - 1)]
             taken.add(id(pick))
-            here, old = all(o["own"] for o in as_good), "" if len(new(as_good)) > 1 else f", all older than {FRESH} days, so look before you count on it"
+            here, old = all(o["own"] for o in as_good), "" if len(new(as_good)) > 1 or len(as_good) == 1 else f", all older than {FRESH} days, so look before you count on it"
             found[len(pick["good"])].append({**pick["item"], "cost": pick["div"], "listed": len(as_good), "seen": f"{pick['time']:%Y-%m-%dT%H:%MZ}",
-                                     **({} if here else {"shown": pick["shown"]}), "why": f"the second cheapest of {len(as_good)} saved listings with at least these good lines" + ("" if here else ", on other bases of the slot") + old})
+                                     **({} if here else {"shown": pick["shown"]}), "why": (f"the second cheapest of {len(as_good)} saved listings with at least these good lines" if len(as_good) > 1 else "the only saved listing with at least these good lines") + ("" if here else ", on other bases of the slot") + old})
     strongest: dict[tuple, float] = {}
     for x in sorted((o for o in offers if o["bare"] and o["item"]["rarity"] == "rare" and (o["own"] or o["dps"] * ALIKE >= o["bare"])), key=lambda o: o["div"]):   # which lines give a weapon its damage is all one to a buyer: with exact lines there is
         # one like it in a week, with as much damage and the same places free there are several today
         kind = x["like"], x["sides"], x["rest"]
         near = [o for o in offers if o["like"] == x["like"] and o["sides"] == x["sides"] and o["rest"] == x["rest"] and o["dps"] * ALIKE >= x["bare"]]
         as_good = sorted(new(near), key=lambda o: o["div"])
-        if len(as_good) < 2 or x["bare"] < STEP * strongest.get(kind, 0):
+        if len(as_good) < (1 if live(x) and len(x["good"]) >= LUCKY else 2) or x["bare"] < STEP * strongest.get(kind, 0):
             continue
         strongest[kind] = x["bare"]
-        cost_ = max(as_good[1]["div"], x["div"])
+        cost_ = max(as_good[min(1, len(as_good) - 1)]["div"], x["div"])
         found["damage"].append({**x["item"], "cost": cost_, "listed": len(as_good), "seen": f"{max(o['time'] for o in as_good[:3]):%Y-%m-%dT%H:%MZ}",
-                                "why": f"the second cheapest of {len(as_good)} saved listings with {ANY_HITS}, the same levels, attack speed or crit where it has them, and the same places free, on other bases of the slot too"})
+                                "why": f"the {'second cheapest' if len(as_good) > 1 else 'only one'} of {len(as_good)} saved listings with {ANY_HITS}, the same levels, attack speed or crit where it has them, and the same places free, on other bases of the slot too"})
     borrowed = [s for l in found.values() for s in l if "shown" in s]
     for s, price in zip(borrowed, worth([s.pop("shown") for s in borrowed]) if worth and borrowed else ()):
         if price > s["cost"]:
