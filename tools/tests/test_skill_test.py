@@ -149,6 +149,14 @@ class Fitting(unittest.TestCase):
             pob = mock.Mock(parts=lambda *_, **__: [{"name": n, "counted": True} for n in counted])
             self.assertEqual(st.not_there(pob, draft, "Solar Orb"), gone, counted)
 
+    def test_supports_that_stop_what_the_build_runs_on(self):
+        """Falling Thunder's Cast on Elemental Ailment got no shocks once the search had picked Elemental Focus, and PoB still counted its trigger."""
+        beside = [{"gems": ["Falling Thunder", "Rage"]}, {"gems": ["Cast on Elemental Ailment", "Spark"]}]
+        stopped = st.stopped_by("Falling Thunder", beside)
+        self.assertEqual([stopped(n) for n in ("Elemental Focus", "Charge Inhibitor", "Controlled Destruction", "Rapid Attacks I")], [True, True, False, False])
+        self.assertFalse(st.stopped_by("Arc", [{"gems": ["Arc"]}])("Elemental Focus"))
+        self.assertTrue(st.stopped_by("Arc", [{"gems": ["Arc"]}, {"gems": [{"name": "Cast on Critical"}]}])("Controlled Destruction"))
+
     def test_a_rare_is_made_up_when_no_build_holds_the_weapon(self):
         plan = copy.deepcopy(make_build.EXAMPLE)
         plan["loadouts"][0] |= {"name": NAME, "custom": {}, "config": {}}

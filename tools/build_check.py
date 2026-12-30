@@ -407,7 +407,7 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
         if {o["name"] for o in options} & set(n["stats"] or []):  # PoB lists the choices by name until one is picked
             undecided.add(i)
             alike = len({o["name"] for o in options}) < len(options)
-            out.add("no-choice", "warn", name, f"{tree[i]['name']} is taken with no choice picked in PoB, so it gives nothing: pick "
+            out.add("no-choice", "fail", name, f"{tree[i]['name']} is taken with no choice picked: the game gives nothing for it, and PoB can count every choice at once: pick "
                     + " or ".join("; ".join(o["stats"].values() if isinstance(o["stats"], dict) else o["stats"]) if alike else o["name"]
                                   for o in options), "tree data", str(i))
     flasks = tree_path.flask_only({i: tree[i] for i in nodes if i in tree}, everything(view))

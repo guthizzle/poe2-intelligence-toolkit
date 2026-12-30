@@ -28,6 +28,13 @@ def plan():
 
 
 class Parts(unittest.TestCase):
+    def test_a_passive_with_a_choice_gets_the_best_one(self):
+        """Left open, PoB counts Far Shot and Point Blank both: 2.51M that is 1.57M."""
+        node = next(i for i, n in qb.make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("name") == "Projectile Proximity Specialisation")
+        w = mock.Mock(picked={}, score=lambda m: m["v"], measure=lambda plans: [{"v": 5 if "Point Blank" in p["loadouts"][0]["passives"] else 3} for p in plans])
+        plan, m, made = qb.Work.decided(w, {"loadouts": [{"passives": ["Resonance", node]}]})
+        self.assertEqual((plan["loadouts"][0]["passives"], m, made, w.picked), (["Resonance", "Point Blank"], {"v": 5}, ["Point Blank"], {"Point Blank": node}))
+
     def test_only_what_reserves_spirit_is_a_buff(self):
         self.assertEqual([qb.is_buff(n) for n in ("Herald of Ash", "Berserk", "Blink", "Cast on Critical", "Ice Shot", "no such gem")],
                          [True, True, False, False, False, False])

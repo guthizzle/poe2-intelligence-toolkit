@@ -398,6 +398,7 @@ LATER = {"corruptions": "", "legacies": False, "budget": None, "campaign": False
 TRIFLE = 0.05     # divines: what a campaign character can pay for a unique or a rune
 CHEAPER = (75, 60, 45)   # the item levels whose tiers a rare falls back to when the set costs too much
 PRICED = 4        # cheaper versions of one slot that are priced at a time
+VAAL_PARTS = 4    # results of a Vaal Orb that guides call equally likely; one of them is an enchantment
 AFFORD = 120      # seconds more that fitting the set to a budget may take
 
 
@@ -699,6 +700,9 @@ class Search:
             raw = upgrades.join([y for y in head if not y.startswith("Rune:")], [y for y in implicits if "{rune}" not in y and "}Allocates " not in y], body)
             got = upgrades.reckon(raw, tuple(self.pob.weapon_damage(raw)) if slot.startswith("Weapon") else ())
             parts = [(got["divine"], f"a rare, {got['low']:.2g} to {got['high']:.2g}") if got else (None, "a rare nobody has priced")]
+        if wanted := self.corruption_copies(slot, self.text(x)):
+            paid, said = parts[0]
+            parts = [(paid and paid * wanted, f"{said}, times {wanted} copies until one has that corruption (misses count as worth nothing)")]
         old = re.findall(r"^Rune: (.+)$", self.had.get(slot, ""), re.M) if raw.startswith("Rarity: UNIQUE") else []
         for rune in x.runes or [r for r in re.findall(r"^Rune: (.+)$", raw, re.M) if r != "None" and r not in old]:
             row = self.socketed(rune)
@@ -707,6 +711,16 @@ class Search:
             keys = [next((k for k in self.book.rows if upgrades.EMOTION.fullmatch(k) and k.endswith(" " + e.lower())), None) for e in upgrades.recipes().get(x.anoint, [])]
             parts.append((sum(self.book.price(self.book.rows[k]["key"]) for k in keys) if keys and all(keys) else None, f"anoint {x.anoint}"))
         return (None if any(p is None for p, _ in parts) else sum(p for p, _ in parts)), ", ".join(said + ("" if p is not None else " (no price)") for p, said in parts)
+
+    def corruption_copies(self, slot: str, raw: str) -> int:
+        """How many copies must be corrupted, on average, for the enchantment this item has: a Vaal Orb gives one in a quarter of its results, and
+        each the base can get is as likely as the next [crafting/corruption]. 0 when it has none, or the one worn now."""
+        import upgrades
+        lines, had = [y.strip() for y in raw.strip().split("\n")], {y.strip() for y in self.had.get(slot, "").split("\n")}
+        at = enchanted(raw)
+        if not at or lines[at[0]] in had:
+            return 0
+        return VAAL_PARTS * max([len({m["family"] for m in upgrades.enchantments().get(p, [])}) for p in obtainable.bases().get(lines[2], []) if p], default=0)
 
     def cost(self, change: dict[str, Worn] | None = None) -> float:
         """What the whole set costs with this change; infinite when a piece has no price."""

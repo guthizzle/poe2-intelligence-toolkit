@@ -33,6 +33,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import affix_check  # noqa: E402
@@ -333,6 +334,25 @@ def careful(d: Draft, skill: str) -> list[str]:
     for name, dps in d.others:
         out.append(f"its {name} would be {dps:,.0f} a second, and isn't in the number: " + ("only while its condition holds" if UNSURE.search(name) else "add it where both hit the same enemy"))
     return out
+
+
+STOPS = (   # what a support's text says the skill can't do any more -> the words by which this skill (own) or a gem beside it lives on that
+    (r"cannot inflict Elemental Ailments|cannot (?:inflict )?(?:Ignite|Shock|Freeze)\b|cannot cause Freeze buildup", "beside", r"enemies you (?:Ignite|Shock|Freeze)|when you (?:Freeze|Shock|Ignite)"),
+    (r"cannot deal Critical Hits", "beside", r"when you Critically Hit|enemies you / Critically Hit"),
+    (r"cannot consume Charges", "own", r"Charges? (?:was |were )?Consumed|consum\w+ (?:\w+ ){0,3}Charges?"),
+    (r"cannot consume (?:\w+ )?Infusions", "own", r"consum\w+ (?:\w+ ){0,3}Infusions?"),
+)
+
+
+def stopped_by(skill: str, groups: list[dict]) -> Callable[[str], bool]:
+    """Whether a support takes away what this build runs on, such as the shocks its Cast on Elemental Ailment waits for. PoB counts that trigger all the same.
+    groups: the skills of the loadout, as a plan has them."""
+    index = obtainable.gem_index()
+    said = lambda name: gem_text(index.get(name.lower()) or {})
+    names = {g["name"] if isinstance(g, dict) else g for x in groups for g in x["gems"]} - {skill}
+    beside = " ".join(said(n) for n in names if (index.get(n.lower()) or {}).get("kind") == "meta")
+    lost = [stop for stop, whose, needs in STOPS if re.search(needs, said(skill) if whose == "own" else beside, re.I)]
+    return lambda name: any(re.search(stop, said(name), re.I) for stop in lost)
 
 
 def not_there(pob: Pob, d: Draft, skill: str) -> bool:

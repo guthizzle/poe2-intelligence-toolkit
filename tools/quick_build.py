@@ -83,9 +83,9 @@ ASCENDANCY = 8      # points
 NO_SETS = {key: [] for key in make_build.SETS.values()}   # another class's tree has no passives of one weapon set yet
 NOT_A_BUFF = re.compile("Meta|Travel|Invocation|Conditional|Trigger", re.I)
 # Minutes each long step gets, for a search of eight; the short ones take 5 to 20 seconds each.
-FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("supports", 0), ("buffs", 0), ("settings", 0))
-QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
-ROUND = (("gear", 1.3), ("new tree", 1.1), ("ascendancy", 0), ("supports", 0), ("settings", 0))   # again and again while it helps
+FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))
+QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
+ROUND = (("gear", 1.3), ("new tree", 1.1), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("settings", 0))   # again and again while it helps
 PLANNED = 8
 MANA_PRICE = 0.3    # of the damage: more than this isn't given up for gear whose mana lasts the fight
 KEPT = 0.005        # of the finished skill's damage: what a skill beside it may cost it
@@ -236,6 +236,7 @@ class Work:
         self.mana = "fight"
         self.look()
         self.spoilt = self.over() > 0
+        self.picked: dict[str, int] = {}   # choices of passives made here: {its name: the passive}
         self.best = plan, self.now   # what is handed over: a tree may be taken on trust before its gear is there
         self.so_far: Path | None = None   # where the best is kept while the search still runs
 
@@ -396,13 +397,37 @@ class Work:
         pobs = crew.pobs
         crew.pobs = [Twins(p, twins, lambda m: gear_search.aimed(m, self.need)) for p in pobs]
         d = SimpleNamespace(tries=0, waiting=[], open=lambda pob: (pob.load(f), gear_search.aimed(self.numbers(pob), self.need))[1])
+        stopped = skill_test.stopped_by(self.skill, x["skills"])
         try:
-            picks = skill_test.find_supports(crew, d, self.skill, False, skill_test.held(gems), stay, lambda n: self.aims.no("support", n, self.skill))
+            picks = skill_test.find_supports(crew, d, self.skill, False, skill_test.held(gems), stay, lambda n: self.aims.no("support", n, self.skill) or stopped(n))
         finally:
             crew.pobs = pobs
         self.waiting = d.waiting
         plan = linked(picks)
         return ("now " + ", ".join([*stay, *picks])) if self.take(plan, self.measure([plan])[0]) else "yours were better"
+
+    def decided(self, plan: dict) -> tuple[dict, dict | None, list[str]]:
+        """(the plan with the best choice at each passive that offers one, its numbers, the choices made). Left open a passive gives nothing in the
+        game, and PoB counts every choice at once: Far Shot and Point Blank both."""
+        nodes, m, made = make_build.tree_data()["nodes"], None, []
+        for i in [i for i in plan["loadouts"][0]["passives"] if isinstance(i, int) and nodes[i].get("isMultipleChoiceVariant")]:
+            names = list(make_build.options(nodes[i]).values())
+            plans = [with_loadout(plan, passives=[n if j == i else j for j in plan["loadouts"][0]["passives"]]) for n in names]
+            got = [(self.score(x), -k, x) for k, x in enumerate(self.measure(plans)) if x]
+            if got:
+                _, k, m = max(got, key=lambda g: g[:2])
+                plan = plans[-k]
+                self.picked[names[-k]] = i
+                made.append(names[-k])
+        return plan, m, made
+
+    def choices(self, share: float) -> str:
+        """The best choice at each passive that has none yet."""
+        plan, m, made = self.decided(self.plan)
+        if not made:
+            return "none open"
+        self.plan, self.now, self.spoilt = plan, m, True   # the numbers before counted every choice, so these take their place even when lower
+        return "chose " + ", ".join(made)
 
     def ascendancy(self, share: float) -> str:
         """The ascendancy's passives again, on the tree as it is now."""
@@ -414,8 +439,8 @@ class Work:
                                             for i in x["passives"] if isinstance(i, int) and i in mine):
             return "kept yours"
         gifts = rewarded(x["passives"], level_in(self.title))
-        named = [i for i in x["passives"] if not isinstance(i, int) and i not in gifts]  # a passive that offers a choice, by the choice's name
-        drop = [i for i in x["passives"] if isinstance(i, int) and i in mine and not nodes[i].get("isAscendancyStart")]
+        named = [i for i in x["passives"] if not isinstance(i, int) and i not in gifts and i not in self.picked]  # a passive that offers a choice, by the choice's name
+        drop = [j for i in x["passives"] for j in [self.picked.get(i, i)] if isinstance(j, int) and j in mine and not nodes[j].get("isAscendancyStart")]
         if named:
             return "kept, because one of them is a choice you made"
         pob, f = self.crew.pobs[0], self.file()
@@ -423,8 +448,11 @@ class Work:
         pob.load(f)
         have, m = ascend(pob, routes(nodes, asc), self.numbers(pob), self.score, drop)
         gone = {str(tree_path.view(nodes[i])["name"]) for i in set(drop) - set(have)}
-        plan = with_loadout(self.plan, passives=[*(i for i in x["passives"] if i not in drop), *have], skills=[g for g in x["skills"] if g.get("from") not in gone])
-        if set(have) == set(drop) or not self.take(plan, self.measure([plan])[0]):
+        plan = with_loadout(self.plan, passives=[*(i for i in x["passives"] if i not in drop and i not in self.picked), *have], skills=[g for g in x["skills"] if g.get("from") not in gone])
+        if set(have) == set(drop):
+            return "as it was"
+        plan, m, _ = self.decided(plan)
+        if not self.take(plan, m or self.measure([plan])[0]):
             return "as it was"
         return "now " + ", ".join(tree_path.view(nodes[i])["name"] for i in have if nodes[i].get("isNotable"))
 
@@ -692,6 +720,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
                 hands = "Giant's Blood is on the new tree, to hold both weapons" if skill_test.two_in_one_hand(plan["loadouts"][0]) else "one two-handed weapon: the way to Giant's Blood isn't worth the second"
             elif not plan["loadouts"][0]["items"].get("Weapon 2") and x["items"].get("Weapon 2"):
                 hands = "the other hand is empty: the passive that let the lending build hold something there isn't on the new tree"
+        w.choices(0)
         found, second, hidden = parts(w), two_weapons(w), skill_brief.unread_lines(w.crew.pobs[0], w.skill)
         make_build.make(w.plan, a.out)
     finally:
