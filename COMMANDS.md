@@ -53,7 +53,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Every job
 
-- `task.py`: starts a job with what is already known, and checks it at the end; also shows where the hours of all jobs went
+- `task.py`: starts a job with what is already known (`--blind` keeps back how others play the skill), and checks it at the end; also shows where the hours of all jobs went
 - `find.py`: searches the library, tests, past builds and decisions
 - `ledger.py`: your verdicts, tried combinations and known Path of Building mistakes
 - `metrics.py`: which steps of the tools are slow or fail, and what a change to a tool did
