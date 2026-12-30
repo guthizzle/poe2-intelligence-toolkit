@@ -29,6 +29,8 @@ from pack_play import Burst, Skill, Store, clears  # noqa: E402
 
 SERPENT = re.compile(r"([\d.]+)% chance to create an additional serpent to attack a different target at least ([\d.]+) metres")
 STORES = re.compile(r"Stores ([\d.]+)% of damage per second of Poisons, up to ([\d,]+)")
+FISSURES = re.compile(r"creates? (an|\d+) additional fissures?\b", re.I)
+MORE_FISSURES = re.compile(r"([\d.]+)% (?:surpassing )?chance to create an additional fissure", re.I)
 STORE = "PlagueBearerNovaPlayer"
 DEBUFFS = re.compile(r"^(conditionEnemy|multiplier.*(Enemy|Wither)|.*OnEnemy)", re.I)
 
@@ -65,11 +67,19 @@ def store_of(pob, k: float) -> Store | None:
     return Store(r["name"], float(line[1]) / 100, most, min(most, r["plain"] * k), radius, r["cast"] or 1.0, poison.get("plain", 0.0) * k, poison.get("seconds", 0.0))
 
 
+def fissures(lines: list[str]) -> float:
+    """How many fissures one use makes, 2.3 for two and a 30% chance of a third. What a jewel gives to passives near it isn't counted."""
+    mine = [x for x in lines if "in radius" not in x.lower()]
+    sure = sum(1 if m[1].lower() == "an" else int(m[1]) for x in mine if "chance" not in x.lower() for m in FISSURES.finditer(x))
+    return 1 + sure + sum(float(m[1]) for x in mine for m in MORE_FISSURES.finditer(x)) / 100
+
+
 def shape(s: Skill, row: dict, weapon: float) -> None:
     """Gives the skill the shape its row of pack_skill tells, with the area this build has. weapon: how far the weapon reaches, metres."""
     if row.get("shape") == "line":
         k = s.radius / row["base_m"] if s.radius else 1.0
         s.line, s.half, s.splash, s.radius = row["length_m"] * k, row["half_m"] * k, (row["beside_m"] or 0) * k, 0.0
+        s.fan = row.get("fan_deg") or 0.0
     elif row.get("shape") == "around":
         s.walking, s.radius = True, s.radius or weapon
 
@@ -132,6 +142,8 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     s.splash = splash["radius_m"] if splash else 0.0
     if known.get("shape"):
         shape(s, known, max((c["detail"].get("range") or 0.0 for c in pob.costs() if c["name"] == name), default=0.0) or fight_rows.setting("strike_reach"))
+    if s.fan:
+        s.lines = fissures(lines)
     bursts = [Burst(b["name"], b["does"], b["chance"], b["radius_m"], b["life_share"] or 0.0, b["most"] or 0, b["needs"] or "", b["area_more"] or 0.0) for b in found if b is not splash]
     speed = 3.7 * info["base"]["move"]
     got = clears(s, bursts, n=n or int(fight_rows.setting("pack_screens")), seed=int(fight_rows.setting("seed")), speed=speed, store=store, **{a: b for a, b in field.items() if a != "area_level"})
@@ -145,7 +157,7 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     others = [a for a in r["ailments"] if a != "poison"]
     if others:
         assumed.append(f"{', '.join(others)} isn't in it, so this is too slow if that does the killing")
-    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.seconds, **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
+    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "lines": s.lines, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.seconds, **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
             "bursts": [b["name"] for b in found] + ([store.name] if store else []), "assumed": assumed}
 
 
@@ -153,7 +165,7 @@ def covers(r: dict) -> str:
     beside = f", and {r['beside_m']:.1f} m around each it hits" if r["beside_m"] else ""
     if r["walking"]:
         return f"{r['radius_m']:.1f} m around you while you walk{beside}"
-    return (f"a line of {r['line_m']:.1f} m" if r["line_m"] else f"{r['radius_m']:g} m around the target") + f"{beside}, from {r['reach_m']:g} m away"
+    return ((f"{r['lines']:g} lines of {r['line_m']:.1f} m" if r["lines"] > 1 else f"a line of {r['line_m']:.1f} m") if r["line_m"] else f"{r['radius_m']:g} m around the target") + f"{beside}, from {r['reach_m']:g} m away"
 
 
 def report(r: dict) -> str:

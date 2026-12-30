@@ -69,6 +69,16 @@ class Engine(unittest.TestCase):
         poor, _ = self.plan(0.03)
         self.assertLess(poor, 0.1)
 
+    def test_what_a_finished_one_counts_for_can_fall_and_an_unpriced_one_still_counts(self):
+        e = self.opened(classes={"Phys1/roll": "A0.0"})
+        start = {"rarity": "normal", "lines": [], "cost": 0.05}
+        key, = e("explore", starts=[start], most=300, seconds=5)["from"]
+        worth = lambda brings: e("solve", sell={}, starts=[key], prize={"must": 1, "of": 0, "least": 0, "brings": brings, "costing": True}, dear=0)["worth"][key]  # noqa: E731
+        rich, less = worth(500.0), worth(20.0)
+        self.assertGreater(rich, 480)
+        self.assertLess(less, 20, "the old answer would sink by only a use's cost at a time")
+        self.assertAlmostEqual(rich - less, 480, delta=0.5)
+
     def test_every_point_says_where_it_leads(self):
         _, start = self.plan(50.0)
         places = self.e("plan", start=start, least=0.001)
@@ -196,6 +206,36 @@ class Aim(unittest.TestCase):
         self.assertEqual((f.miss({"A1": 1}), f.miss({"A2": 0}), f.miss({"A1": 2})), (4, 9, float("inf")))
 
 
+class OwnUse(unittest.TestCase):
+    """A piece somebody keeps: failures are sold and begun again until one is finished."""
+
+    def finder(self) -> route_finder.Finder:
+        f = object.__new__(route_finder.Finder)
+        f.aim = route_finder.Aim(["+4 to Level of all Melee Skills"], own=True)
+        return f
+
+    def tries(self, finished: int, failed: int) -> tuple[list[dict], list[float]]:
+        out = [{"ready": True, "spent": 5.0, "lines": [["", "suffix", "roll", False, "A0.0"]]}] * finished + [{"ready": True, "spent": 2.0, "lines": []}] * failed
+        return out, [99.0] * finished + [1.0] * failed
+
+    def test_the_cost_until_finished_is_what_a_try_costs_by_its_chance(self):
+        got = self.finder().finishing(*self.tries(25, 75), start=1.0)
+        self.assertAlmostEqual(got["cost"], (25 * 6 + 75 * 2) / 25)      # what a failure brings is off, what the finished one could bring isn't
+        self.assertAlmostEqual(got["paid"], (25 * 6 + 75 * 3) / 25)
+        self.assertIsNone(self.finder().finishing(*self.tries(2, 98), start=1.0), "two lucky ones say too little")
+
+    def test_the_spread_comes_from_trying_until_one_is_finished(self):
+        got = self.finder().kept(*self.tries(25, 75), 1.0)
+        self.assertAlmostEqual(got["finish_starts"], 4)
+        self.assertTrue(6 <= got["finish_typical"] < got["finish"] < got["finish_bad"])
+        self.assertEqual(self.finder().kept(*self.tries(0, 9), 1.0), {})
+
+    def test_the_command_for_the_real_item_names_the_same_aim(self):
+        aim = route_finder.Aim(["+4 to X"], ["a", "b"], 1, 12.0, [("Energy Shield", 400.0)], own=True)
+        self.assertEqual(aim.args(), '--want "+4 to X" --any "a" --any "b" --total "400 energy shield" --least 1 --own --sells 12')
+        self.assertNotEqual(str(aim), str(route_finder.Aim(["+4 to X"], ["a", "b"], 1, 12.0, [("Energy Shield", 400.0)])))
+
+
 class Prices(unittest.TestCase):
     """The model's price is capped by what a buyer could take instead."""
 
@@ -273,6 +313,19 @@ class Saved(unittest.TestCase):
         self.assertEqual((every, small, omens, to, basis), (1, 0, ["Omen of Dextral Coronation"], [[2, 0.9], [None, 0.1]], 1))
         self.assertIn("Use Regal Orb with Omen of Dextral Coronation", steps[1])
         self.assertIn("unproven", head)
+
+    def test_a_craft_for_own_use_is_shown_but_never_offered_for_profit(self):
+        run = {"id": "stick@1", "craft": "stick", "at": "2099-01-01T00:00:00Z", "name": "Oak Stick", "base": "Oak Stick", "pool": "sticks", "start_rarity": "normal", "start_cost": 1.0, "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0,
+               "profit_day": 5.0, "brings": 7.0, "proof": "market", "finish": 12.0, "finish_error": 0.5, "finish_paid": 15.0, "finish_typical": 9.0, "finish_bad": 27.0, "finish_starts": 4.0,
+               "places": [{"n": 1, "looks": "a", "role": "salvage", "use": None, "met": 1, "worth": 1, "sells": 1}]}
+        code = "import sys, json; sys.path.insert(0, sys.argv[1]); import craft; craft.save([json.loads(sys.argv[2])]); r = craft.route('stick'); print(json.dumps([len(craft.best()), craft.headline(r), craft.steps(r)]))"
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        offered, head, steps = json.loads(done.stdout)
+        self.assertEqual(offered, 0)
+        self.assertIn("12.0 div on average until one is finished", head)
+        self.assertIn("Start over with a new one", steps[1])
 
     def test_a_withdrawn_run_is_gone_and_no_older_one_takes_its_place(self):
         run = {"craft": "stick", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0, "profit_day": 5.0, "brings": 7.0, "proof": "market"}

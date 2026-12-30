@@ -168,6 +168,17 @@ def find_stat(spec: str, stats: list[dict], scope: str) -> tuple[list[str], dict
                    + closest(NUM.sub("#", text), [r["text"] for r in stats]))
 
 
+@functools.cache
+def item_list() -> list[dict[str, str]]:
+    """Every name a link can hold: items.tsv, and the bases that came with a later patch than the list did (Enriched Bloodstone Amulet)."""
+    rows = read_tsv("items.tsv")
+    have = {r["type"] for r in rows}
+    bases = db.game().execute("select name, class from item_base where release_state = 'released' and obtainable = 'listed' and name not like '[%'").fetchall()
+    kind = {name: c for name, c in bases}
+    group = {kind[r["type"]]: r["group"] for r in rows if r["type"] in kind}
+    return rows + [{"group": group[c], "unique": "", "type": name, "variant": ""} for name, c in sorted(kind.items()) if name not in have and c in group]
+
+
 def find_item(name: str, items: list[dict], base: str | None = None) -> tuple[dict, str, str]:
     key = name.strip().lower()
     uniques = [i for i in items if i["unique"].lower() == key]
@@ -253,7 +264,7 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
         filters.setdefault(specs[fid]["group"], {"filters": {}})["filters"][fid] = value
 
     if args.item:
-        found, scope, label = find_item(args.item, read_tsv("items.tsv"), args.base)
+        found, scope, label = find_item(args.item, item_list(), args.base)
         query.update(found)
         said.append(label)
     if args.category:

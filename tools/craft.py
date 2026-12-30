@@ -5,6 +5,7 @@
   python tools/craft.py find "<base>" --want "+2 to Level of all Projectile Skills" --any "Adds 13 to 20 Fire Damage" --any ... --least 2      the way to an item you name
   python tools/craft.py find "<base>" --total "400 Energy Shield" [--total "60 Elemental Resistance"]      the same for what its lines come to together
   python tools/craft.py find "Emerald" --want ... --sells 8 --start white --start-cost 0.01      jewels, and bases without saved listings: you say what a finished one sells for
+  python tools/craft.py find "<base>" --want ... --own      a piece you keep: what it costs until one is finished, failures sold and begun again
   python tools/craft.py best [--bank 50] [--slot staff]  the newest saved routes that this money can carry through bad luck, best profit a day first
   python tools/craft.py show <craft id>                  one route: what to buy, each step, what to do after every miss, what it rests on
   python tools/craft.py batch <craft id>:3 <craft id>:2   one shopping list for several made together, with the total cost and how far the profit spreads
@@ -61,7 +62,8 @@ def craft_id(base: str, start: dict, aim: str = "") -> str:
     """The lasting id: base, rarity and the start's lines without their rolls, and what is aimed at. Skill levels keep their number."""
     own = sorted(re.sub(r"\s+", " ", x["text"].replace("\n", " ")) + (" locked" if x.get("locked") else "") for x in start["lines"])
     word = lambda t: slug(t.replace("+", "plus ") if "to Level of" not in t else t.replace("+", "p"))  # noqa: E731
-    return "--".join([slug(base), start["rarity"], *map(word, own)])[:150] + (f"--for-{word(aim.split('; ')[0]).strip('-')[:60]}-{zlib.crc32(aim.encode()) % 65536:04x}" if aim else "")
+    wanted = aim.removeprefix(route_finder.KEEP)
+    return "--".join([slug(base), start["rarity"], *map(word, own)])[:150] + (f"--for-{word(wanted.split('; ')[0]).strip('-')[:60]}-{zlib.crc32(aim.encode()) % 65536:04x}" if aim else "")
 
 
 def named(base: str, start: dict, aim: str = "") -> str:
@@ -70,6 +72,7 @@ def named(base: str, start: dict, aim: str = "") -> str:
         lead = re.match(r"\+?\d+%? (?=to )", text)
         line = re.sub(r"^#%? (increased |to )?(level of (all )?)?|adds # to # ", "", market.shape(text)).replace("|", " / ")
         return (lead[0].strip() + " " if lead and "Level of" in text else "") + line
+    aim = aim.removeprefix(route_finder.KEEP)
     own = sorted(start["lines"], key=lambda x: (not x.get("locked"), "to Level of" not in x["text"]))
     begin = f"{'white' if start['rarity'] == 'normal' else start['rarity']} one" + (f" with {brief(own[0]['text'])}" + (" locked" if own[0].get("locked") else "") + (f" and {len(own) - 1} more" if own[1:] else "") if own else "")
     return base + (f" for {brief(aim.split('; ')[0])}" if aim else "") + f", from a {begin}"
@@ -95,6 +98,7 @@ def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: date
            "promised": r["promised"], "spent": r["spent"], "spent_bad": r["spent_bad"], "spent_worst": r["spent_worst"], "lost_bad": r["lost_bad"], "brings": r["brings"], "uses": r["uses"],
            "proof": "sales" if mine >= 5 else "market" if r["backed"] >= 0.5 else "guess", "backed": r["backed"], "buyers_pool": {"one": "one-hand weapons"}.get(value_model.slot(f.pool), value_model.slot(f.pool)), "buyers_day": None, "sells_day": sells,
            "profit_day": r["profit"] * min(sells, offered, PLENTY), "priced_at": f"{f.priced_at:%Y-%m-%dT%H:%MZ}", "game_version": "1.0.1",
+           **{k: r.get(k) for k in ("finish", "finish_error", "finish_paid", "finish_typical", "finish_bad", "finish_starts")},
            "places": [], "omens": [], "lines": [], "leads": [], "basis": basis(f, r, mine)}
     out = {k: round(v, 4) if isinstance(v, float) and math.isfinite(v) else v for k, v in out.items()}
     for n, p in enumerate(r["plan"], 1):
@@ -112,12 +116,18 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
     share = sum("weight" in m for m in known) / (len(known) or 1)
     s, day = r["start"], f"{f.priced_at:%Y-%m-%dT%H:%MZ}"
     rows = [("start price", "market" if s["listed"] else "assumed", s["why"], "listing_seen", s["seen"]),
+            ("sale price", "assumed", "you keep it. Too few saved listings to price a failure, so it counts as worth nothing", "listing_seen", day) if f.stated and f.aim.own else
             ("sale price", "assumed", f"{f.aim.sells:g} divines for a finished one, as whoever asked for this said; anything unfinished counts as worth nothing", "listing_seen", day) if f.stated else
             ("sale price", "sales" if mine >= 5 else "market", f"{f.own} saved listings of {f.base}, {mine} own sales of it. Sales of this slot brought {f.sales['share']:.2f} of the price worked out ({f.sales['sales']} sales; half between {f.sales['low']:.2f} and {f.sales['high']:.2f})", "listing_seen, own_sale", day),
             ("dearer than anything listed", "assumed", f"{1 - r['backed']:.0%} of the income comes from items better than any saved listing, priced at most at the second dearest ask they beat", "listing_seen", day),
             ("odds", "community" if share > 0.5 else "assumed", f"{share:.0%} of the lines this base rolls have a community weight" + ("" if share > 0.99 else "; the rest are borrowed from a similar type or taken as ordinary"), "craft_weight", None),
             ("materials", "market", "what they sold for on the exchange, with the gold fee where it is known at 2 divines a million", "price, craft_material", f.cost_at),
             ("how fast it sells", *market.pace(f.sales_made, f.base)[1:], "own_sale", day)]
+    if f.aim and f.aim.own:
+        rows = [x for x in rows if x[0] not in ("dearer than anything listed", "how fast it sells")]
+    if f.aim and f.aim.own:
+        rows.append(("what finishing one is worth", "worked out", f"{f.aim.sells:.3g} divines, the cost of this plan itself: dearer steps than that are beaten by starting over. A failure is counted at " + ("nothing" if f.stated else "what it sells for, or never sold it costs what is said above") + f". For a real item: python tools/craft.py next <item> {f.aim.args()}", None, None))
+        rows.append(("buying one instead", "market", f"{len(f.rivals)} saved listings already are what is wanted" + (f", from {f.rivals[0]:.3g} divines" if f.rivals else ""), "listing_seen", day))
     if f.aim and (got := f.sold_like_it()):
         where = ", ".join(f"{n} {b}" for b, n in Counter(b for b, _ in got).most_common(4))
         rows.append(("own sales of what is aimed at", "sales", f"{len(got)}, on any base of the slot ({where}): {min(d for _, d in got):.3g} to {max(d for _, d in got):.3g} divines, {statistics.median(d for _, d in got):.3g} in the middle", "own_sale", day))
@@ -151,7 +161,7 @@ def best(bank: float = math.inf, slot: str = "", most: int = 15) -> list[dict]:
     """The newest run of every craft that makes money and whose bad luck (1 try in 10) this money can take. "sure" is the lower of what the plan promised and
     what its test made, because where they are far apart the higher one is mostly a price without proof. Ranked by "careful": the same when the finished
     items sell for a third less, unless own sales of the base back the price. Priced beyond anything listed: last."""
-    rows = [r | {"sure": min(r["profit"], r["promised"] or 0)} for r in asked(CURRENT + " and profit > 2 * error") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
+    rows = [r | {"sure": min(r["profit"], r["promised"] or 0)} for r in asked(CURRENT + " and finish is null and profit > 2 * error") if r["spent_bad"] <= bank and (not slot or SLOTS.get(slot, slot) in (r["pool"], r["buyers_pool"]) or slot.lower() in r["base"].lower())]
     rows = [r | {"sure_day": r["profit_day"] * r["sure"] / r["profit"], "careful": careful(r)} for r in rows if r["sure"] > 0]
     return sorted(rows, key=lambda r: (r["proof"] == "guess", -r["profit_day"] * r["careful"] / r["profit"]))[:most]
 
@@ -187,13 +197,16 @@ def pace(r: dict) -> str:
 
 
 def headline(r: dict) -> str:
+    if r.get("finish"):
+        return (f"{r['name']}\n    {r['craft']}\n    {money(r['finish'])} div on average until one is finished (give or take {money(2 * r['finish_error'])}), {money(r['finish_typical'])} in the middle, 1 in 10 pays over {money(r['finish_bad'])}. "
+                f"It takes {r['finish_starts']:.1f} starts of {money(r['start_cost'])}, and failures are sold on the way: without selling any it is {money(r['finish_paid'])}")
     return (f"{r['name']}\n    {r['craft']}\n    {money(r['profit'])} div a try on average (the plan promised {money(r['promised'])}), {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
             f"Spends {money(r['spent'])}, 1 in 10 over {money(r['spent_bad'])}. {pace(r)}. {PROOF[r['proof']]}" + ("" if r["proof"] == "sales" else f", {money(careful(r))} a try if they sell for a third less"))
 
 
 def unsold(r: dict) -> str:
     """What is left when only part of the finished items ever sell, and what that is a day."""
-    if not r["profit"] or not r["brings"]:
+    if r.get("finish") or not r["profit"] or not r["brings"]:
         return ""
     made = r["profit_day"] / r["profit"]   # a day
     left = {share: r["profit"] - (1 - share) * r["brings"] for share in (0.7, 0.5, 0.3)}
@@ -206,7 +219,10 @@ def steps(r: dict, least: float = 0.02) -> list[str]:
     for p in shown:
         out.append(f"{p['n']:>3}. {p['looks']}   (met {p['met']:.2f} times a try, worth {money(p['worth'])})")
         if not p["use"]:
-            out.append(f"       {'Sell it' if p['role'] == 'sell' else 'Salvage it: sell it'} for about {money(p['sells'])}")
+            about = f"about {money(p['sells'])}"
+            sale = f"Sell it for {about}" if p["role"] == "sell" else f"Salvage it: sell it for {about}"
+            kept = "Finished: keep it" if p["role"] == "sell" else f"Start over with a new one, and sell this for {about}"
+            out.append("       " + (kept if r.get("finish") else sale))
             continue
         out.append(f"       {'Pick the choice worth most' if p['use'] == 'Reveal' else 'Use ' + ' with '.join([p['use'], ' and '.join(p['omens'])] if p['omens'] else [p['use']])}" + (f", marking “{p['marks']}”" if p["marks"] else "") + (f" ({money(p['cost'])} div)" if p["cost"] else "") + f". Selling now: {money(p['sells'])}")
         go = sorted((x for x in p["to"] if x[0] in there), key=lambda x: -x[1])[:6]
@@ -223,15 +239,19 @@ def aim_of(a) -> route_finder.Aim | None:
         if not re.fullmatch(r"\d+(\.\d+)?%?", least) or name not in route_finder.TOTALS:
             raise SystemExit(f"--total {text!r}: a number and one of {', '.join(route_finder.TOTALS)}")
         totals.append((route_finder.TOTALS[name][0], float(least.rstrip("%"))))
-    return route_finder.Aim(a.want, a.any, a.least if a.least is not None else len(a.any), a.sells, totals) if a.want or a.any or totals else None
+    return route_finder.Aim(a.want, a.any, a.least if a.least is not None else len(a.any), a.sells, totals, getattr(a, "own", False)) if a.want or a.any or totals else None
 
 
 def cmd_find(a) -> int:
     aim = aim_of(a)
+    if a.own and not aim:
+        raise SystemExit("--own needs the finished item: --want, --any or --total")
+    if a.own and a.sells:
+        raise SystemExit("--own works out itself what a finished one is worth: leave --sells out")
     if a.start and a.start_cost is None:
         raise SystemExit("--start needs --start-cost: what it asks, in divines")
     f, found = route_finder.find(a.base, a.ilvl, a.bank, a.places, aim=aim, say=lambda t: print(t, file=sys.stderr, flush=True), own=(a.start, a.start_cost) if a.start else None)
-    pays = [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
+    pays = found[:SAVED] if a.own else [r for r in found if r["profit"] > 2 * r["error"]] or found[:1]   # the best is saved even when it loses, so that nobody looks again soon
     now = datetime.now(timezone.utc)   # one time for the whole search: a newer search of the base replaces all of it
     rows = [row_of(f, r, a.bank, a.account, now) for r in {craft_id(f.base, r["start"], str(aim or "")): r for r in reversed(pays)}.values()][::-1][:SAVED]   # two starts can share an id: the better one
     f.close()
@@ -240,6 +260,14 @@ def cmd_find(a) -> int:
         to_app()
     metrics.count(routes=len(found), saved=len(rows))
     metrics.quality(profit=rows[0]["profit"], promised=rows[0]["promised"])
+    if a.own:
+        if not rows[0]["finish"]:
+            print(f"No try finished it from {len(found)} kinds of start: ask for less, or name a start of your own (--start). Saved, so that nobody looks again soon")
+            return 0
+        print("\n".join(map(headline, rows)))
+        print(f"Buying one: {len(f.rivals)} saved listings already are it" + (f", from {money(f.rivals[0])} div" if f.rivals else ""))
+        print(f"With the real item: python tools/craft.py next <item> {aim.args()}")
+        return 0
     print("\n".join(map(headline, rows)))
     if aim:
         sure = max(found, key=lambda r: r["met"])
@@ -285,21 +313,30 @@ def last_step(f: route_finder.Finder, start: dict, now: float) -> str:
 
 
 def cmd_next(a) -> int:
+    aim = aim_of(a)
+    if a.own and not (aim and a.sells):
+        raise SystemExit("--own needs the finished item and --sells: what finishing one costs. `find ... --own` prints the whole command")
     text = sys.stdin.read() if a.item == "-" else Path(a.item).read_text(encoding="utf-8")
     item, _ = listings.read_item(text)
     if item["corrupted"]:
         raise SystemExit("It is corrupted, so nothing more can be done to it. Price it: python tools/item_value.py")
-    f = route_finder.Finder(item["base"], int((re.search(r"Item Level: (\d+)", text) or [0, 82])[1]), say=lambda t: print(t, file=sys.stderr, flush=True), honest=False, held=text)
+    f = route_finder.Finder(item["base"], int((re.search(r"Item Level: (\d+)", text) or [0, 82])[1]), say=lambda t: print(t, file=sys.stderr, flush=True), honest=False, held=text, aim=aim)
     start = f.engine("read", text=text) | {"cost": 0.0, "listed": 0, "seen": None, "why": "the item itself"}
+    if aim and aim.met(f.engine.look([start])[0]):
+        print("FINISHED: it has everything you named.")
+        f.close()
+        return 0
     f.look_around([start], a.places, keep=1)
     r, do = f.judged(0, 800), f.engine("choices", start=start, plan=f.plans[0][1], most=4)
     now = f.sell.get(f.keys[0], 0.0)
     print(f"As it is: {route_finder.words(f.engine.look([start])[0])}\nSelling it now: about {money(now)} div")
     if not do or f.plans[0][2] <= now + 0.02:
-        print("SELL IT: nothing you can do to it is worth more on average.")
+        print("START OVER with a new one and sell this: finishing it costs more than a new one does." if a.own else "SELL IT: nothing you can do to it is worth more on average.")
     else:
         d = do[0]
-        print(f"GO ON: {' with '.join([d['use'], ' and '.join(d['omens'])] if d['omens'] else [d['use']])}" + (f", marking “{d['mark']}”" if d["mark"] else "") + f" ({money(d['cost'])} div). Going on brings {money(r['brings'] - r['spent'])} after costs on average, {money(r['typical'])} in the middle; 1 in 10 spends over {money(r['spent_bad'])}.")
+        ahead = (f"About {money(aim.sells - r['brings'] + r['spent'])} div more until one is finished, starting over included; starting over now would be {money(aim.sells - now)}." if a.own else
+                 f"Going on brings {money(r['brings'] - r['spent'])} after costs on average, {money(r['typical'])} in the middle; 1 in 10 spends over {money(r['spent_bad'])}.")
+        print(f"GO ON: {' with '.join([d['use'], ' and '.join(d['omens'])] if d['omens'] else [d['use']])}" + (f", marking “{d['mark']}”" if d["mark"] else "") + f" ({money(d['cost'])} div). {ahead}")
         print("Next best: " + "; ".join(f"{' + '.join([x['use'], *x['omens']])} {money(x['worth'])}" for x in do[1:]))
     if last := last_step(f, start, now):
         print(f"As a last step: {last}")
@@ -517,7 +554,13 @@ def main() -> int:
     k = sub.add_parser("fracture", help="can a copied item get a locked line, with what odds, and is it worth it")
     k.add_argument("item", help="a file with the item as copied in game, or - for stdin")
     k.add_argument("--places", type=int, default=900)
-    for x in (f, k):
+    n = sub.add_parser("next")
+    n.add_argument("item")
+    n.add_argument("--paid", type=float)
+    n.add_argument("--places", type=int, default=900)
+    for x in (f, n):
+        x.add_argument("--own", action="store_true", help="you keep the finished item: a failure is sold and begun again, and the answer is what it costs until one is finished")
+    for x in (f, k, n):
         x.add_argument("--want", action="append", default=[], metavar="LINE", help="with this you name the finished item: a line it must have, with the least roll (repeat it)")
         x.add_argument("--any", action="append", default=[], metavar="LINE", help="more lines, of which it needs --least (left out: all of them)")
         x.add_argument("--least", type=int)
@@ -537,10 +580,6 @@ def main() -> int:
     b.add_argument("--slot", default="")
     s = sub.add_parser("show")
     s.add_argument("craft")
-    n = sub.add_parser("next")
-    n.add_argument("item")
-    n.add_argument("--paid", type=float)
-    n.add_argument("--places", type=int, default=900)
     t = sub.add_parser("tried")
     t.add_argument("craft")
     t.add_argument("--spent", type=float, required=True)

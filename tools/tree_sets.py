@@ -10,6 +10,7 @@ sockets stay shared, as the game allows no others.
 
   --set1, --set2   what each set is for, a formula as for --goal (tools/aims.py): "[Skill]" alone means that skill's damage a second
   --keep, --ban, --hold, --aims, --also, --life-goal...   as in tree_weights.py optimise, for both sets
+  --keep1, --keep2, --ban1, --ban2   the same for one set only: --keep1 "passive: Resonance" keeps it for set 1, and set 2 may leave it out
 
 A skill named in one goal only is tied to that set in the written file, so PoB and the game swap to it. A skill in both goals stays
 free. The weapons are yours to place: one weapon can serve both sets in game. PoB counts a tied skill with the weapons of its own set, so where
@@ -114,7 +115,7 @@ def allowance(level: int) -> int:
 
 def split(path: Path, a: argparse.Namespace, say=print) -> dict:
     began, goals = time.time(), {1: a.set1, 2: a.set2}
-    want = {n: aims.of(argparse.Namespace(**{**vars(a), "goal": g})) for n, g in goals.items()}
+    want = {n: aims.of(argparse.Namespace(**{**vars(a), "goal": g, "keep": a.keep + getattr(a, f"keep{n}"), "ban": a.ban + getattr(a, f"ban{n}")})) for n, g in goals.items()}
     level = a.level or level_in(a.loadout or "")
     if level is None:
         raise BadFormula("the loadout's name gives no level: say it with --level")
@@ -209,6 +210,9 @@ def main() -> int:
     ap.add_argument("--level", type=int, help="character level, when the loadout's name gives none")
     ap.add_argument("--set1", required=True, metavar="GOAL", help="what weapon set 1 is for")
     ap.add_argument("--set2", required=True, metavar="GOAL", help="what weapon set 2 is for")
+    for n in (1, 2):
+        ap.add_argument(f"--keep{n}", action="append", default=[], metavar="WHAT", help=f"what stays in weapon set {n}, in the words of --keep; may repeat")
+        ap.add_argument(f"--ban{n}", action="append", default=[], metavar="WHAT", help=f"what weapon set {n} never takes, in the words of --ban; may repeat")
     ap.add_argument("--own", type=int, help="passives each set may have of its own (default: the campaign's points at this level)")
     ap.add_argument("--points", type=int, help="passive points of the main tree for each set (default: as many as it spends now)")
     ap.add_argument("--write", metavar="COPY.xml", help="write the build with both trees here; the build itself is never changed")

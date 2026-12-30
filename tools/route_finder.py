@@ -35,6 +35,7 @@ SEEN = 3           # saved listings of the slot with a line before its worth is 
 RUNE = "Greater Iron Rune"   # what a finished weapon or armour gets in its free sockets
 SANCTIFY, SPREAD = "Omen of Sanctification", (0.78, 1.22)   # what it multiplies each line by [crafting/omens]
 LEARN = 14         # rounds of playing the plan and correcting the prices and odds of the places it really comes to
+LEARN_OWN = 24     # the same for a piece somebody keeps: each round also finds a better worth for a finished one
 TRIES = 100        # plays of each start a round
 ENOUGH = 12        # saved listings of a base that are needed to price what comes out
 GROW = 8           # rounds after which new places are looked at too, where the plan could lead
@@ -48,6 +49,10 @@ TOTALS = {   # what an aim can ask as a total -> its name in finder.js, and the 
 GUIDE = 4.0        # with an aim, how much sooner places with one more of its lines are looked at
 TWICE = 2          # a start worked out at more than so many times its ask shows a price that is wrong, not a bargain
 LONG = 3000        # uses after which a play is given up
+KEEP = "for own use: "   # how the words of such an aim begin
+OWN_TRIES = 200    # the same for a piece somebody keeps: how often a try finishes it steers everything there
+USES = (6000, 40000)   # but no more tries once this many uses were played, in a round and in the check: a plan that rolls until it hits takes hundreds each, and nearly every try of it finishes
+FINISHED = 3       # tries of a round that must finish it before their cost is believed
 PLAIN = 8          # examples an old price of a place is worth beside those a round brings
 
 
@@ -162,9 +167,12 @@ def aimed(pool: list[dict], wants: list[str], found: dict, totals: list[tuple[st
 
 class Aim:
     """A finished item somebody wants made. must: lines it has to have. of: more lines, at least `least` of them. sells: what a finished one really sells for;
-    without it the saved listings say. totals: [(name, least)], what its lines have to come to together at 20% quality with iron runes in its free sockets. Anything unfinished is priced by the listings, and never above that."""
+    without it the saved listings say. totals: [(name, least)], what its lines have to come to together at 20% quality with iron runes in its free sockets. Anything unfinished is priced by the listings, and never above that.
+    own: somebody wants to wear it. A failed one is sold for what it brings and a new start is bought, until one is finished. `sells` is then what finishing one costs
+    on average, worked out as the plan gets better: the price at which a try neither makes nor loses anything (what a try costs, divided by its chance to finish)."""
 
-    def __init__(self, must: list[str], of: list[str] = (), least: int = 0, sells: float | None = None, totals: list[tuple[str, float]] = ()):
+    def __init__(self, must: list[str], of: list[str] = (), least: int = 0, sells: float | None = None, totals: list[tuple[str, float]] = (), own: bool = False):
+        self.own = own
         self.must, self.of, self.least, self.sells, self.totals = list(must), list(of), least, sells, list(totals)
 
     def has(self, shown: dict) -> dict[str, int]:
@@ -184,8 +192,13 @@ class Aim:
         have = self.has(shown)
         return sum(f"A{n}" not in have for n in range(len(self.must))) + self.short(shown) + max(0, self.least - sum(f"A{n}" in have for n in range(len(self.must), len(self.must) + len(self.of))))
 
+    def args(self) -> str:
+        """The options of tools/craft.py that name this aim."""
+        asks = [("--want", x) for x in self.must] + [("--any", x) for x in self.of] + [("--total", f"{least:g} {next(k for k, (n, _) in TOTALS.items() if n == name)}") for name, least in self.totals]
+        return " ".join([f'{o} "{x}"' for o, x in asks] + ([f"--least {self.least}"] if self.of else []) + (["--own"] if self.own else []) + ([f"--sells {self.sells:.3g}"] if self.sells else []))
+
     def __str__(self) -> str:
-        return "; ".join([f"{least:g} {name}" for name, least in self.totals] + self.must + ([f"{self.least} of: " + ", ".join(self.of)] if self.of else []))
+        return (KEEP if self.own else "") + "; ".join([f"{least:g} {name}" for name, least in self.totals] + self.must + ([f"{self.least} of: " + ", ".join(self.of)] if self.of else []))
 
 
 def good_of(shown: dict) -> Counter:
@@ -229,12 +242,12 @@ class Finder:
         self.pairs = market.doubles(self.lines)
         self.rows = market.saved(self.pool)
         self.own = sum(r["base"] == base for r in self.rows)
-        self.stated = bool(aim and aim.sells) and self.own < ENOUGH   # nothing here prices such an item: only the finished one counts, at the price the caller gave, and a miss as nothing
+        self.stated = bool(aim and (aim.sells or aim.own)) and self.own < ENOUGH   # nothing here prices such an item: only the finished one counts, at the price the caller gave, and a miss as nothing
         if self.stated:
             self.rows = market.plain(base)
             self.own = len(self.rows)
         elif self.own < ENOUGH:
-            raise SystemExit(f"only {self.own} saved listings of {base}: too few to price what comes out. Save one search for it first (governance/jobs/price.md), or name the finished item and its price (--want, --total, --sells)")
+            raise SystemExit(f"only {self.own} saved listings of {base}: too few to price what comes out. Save one search for it first (governance/jobs/price.md), or name the finished item and its price (--want, --total, --sells), or say that you keep it (--own)")
         self.priced_at = max((r["time"] for r in self.rows), default=datetime.now(timezone.utc))
         self.cost, self.cost_at = index["prices"]["div"], index["prices"]["at"]
         gold = market.gold()
@@ -263,6 +276,9 @@ class Finder:
         self.open(self.found["classes"])
         self.near, self.misses, self.wins, self.asks = [], {}, [], []
         self.priciest = statistics.median(sorted(r["div"] for r in self.rows)[-20:] or [0.0])   # for an aim nobody has on sale: what the dear ones of the slot ask
+        self.costing = bool(aim and aim.own and not aim.sells)   # what finishing one costs is looked for. An item in hand (`next`) comes with that number
+        if self.costing:
+            aim.sells = max(10 * self.priciest, 1000.0)   # far too much: the first plan then does whatever finishes one, and what that costs is the next price
         self.prices, self.judge = (market.Unpriced(), market.Unpriced()) if self.stated else (market.Pool(base, self.learn, not aim), market.Pool(base, market.half(self.known, 1, 1) if honest else self.known, market=self.known))
         self.note(f"{self.own} listings of {base}, {len(self.rows)} of its slot; {self.sales['sales']} own sales bring {self.share:.2f} of the price; lines that count: "
                   + ", ".join(dict.fromkeys(n for c, n in self.found["names"].items() if c[0] != "v")))
@@ -275,7 +291,9 @@ class Finder:
         shown = self.engine.look([{"rarity": market.rarity(own), "lines": own, **market.socketed(r)} for r, own in ((r, market.lines(r, self.pairs)) for r in mine)])
         self.near = sorted(((r["div"], self.aim.has(s)) for r, s in zip(mine, shown)), key=lambda x: x[0])
         asks = sorted(r["div"] for r, s in zip(mine, shown) if r["base"] == self.base and self.aim.met(s))
-        if self.aim.sells and len(asks) > 1 and asks[1] < self.aim.sells:
+        if self.aim.own:
+            self.note(f"{len(asks)} saved listings already are what you want" + (f", from {asks[0]:g} divines" if asks else ""))
+        elif self.aim.sells and len(asks) > 1 and asks[1] < self.aim.sells:
             self.note(f"{len(asks)} saved listings already are what is aimed at, from {asks[0]:g} divines: counted at {asks[1]:g} instead of {self.aim.sells:g}")
             self.aim.sells = asks[1]
         return asks
@@ -292,7 +310,7 @@ class Finder:
         if not self.aim:
             return None
         brings = self.aim.sells or (statistics.median(self.wins) if self.wins else self.rivals[min(1, len(self.rivals) - 1)] * self.share if self.rivals else self.priciest)
-        return {"must": len(self.aim.must), "of": len(self.aim.of), "least": self.aim.least, "brings": brings}
+        return {"must": len(self.aim.must), "of": len(self.aim.of), "least": self.aim.least, "brings": brings, "costing": self.costing}
 
     def nearest(self, starts: list[dict]) -> list[dict]:
         """The starts worth following to an aim: cheaper than what it brings, and for each number of lines still missing the cheapest few.
@@ -351,6 +369,26 @@ class Finder:
         """What a start sells for as it is: nobody pays more for it than what one like it is for sale at. An item in hand costs nothing, and its own price stands."""
         return min(price, start["cost"] * self.share) if start["cost"] else price
 
+    def plays(self, tries: int, uses: int, seed: int, **task) -> dict:
+        """The engine's plays for a piece somebody keeps, a few at a time until there are enough tries or uses."""
+        out, used = [], Counter()
+        while len(out) < tries and sum(o["uses"] for o in out) < uses:
+            got = self.engine("play", tries=TRIES // 5, seed=seed * 1000 + len(out), most=LONG, **task)
+            out += got["out"]
+            used.update(got["used"])
+        return {"out": out, "used": dict(used)}
+
+    def finishing(self, out: list[dict], values: list[float], start: float) -> dict | None:
+        """What it costs until one is finished when every failure is sold and begun again, from tries of one plan. None when too few of them finish.
+        {"cost" on average, "paid" before the failures are sold, "chance" a try, "error" of the cost, "nets": what each try costs and whether it finishes}"""
+        nets = [(start + o["spent"] - (0.0 if self.aim.met(o) else v), self.aim.met(o)) for o, v in zip(out, values)]
+        chance = sum(m for _, m in nets) / len(nets)
+        if chance * len(nets) < FINISHED:
+            return None
+        cost = statistics.fmean(x for x, _ in nets) / chance
+        return {"cost": cost, "paid": (start + statistics.fmean(o["spent"] for o in out)) / chance, "chance": chance, "nets": nets,
+                "error": statistics.stdev(x - cost * m for x, m in nets) / chance / math.sqrt(len(nets))}
+
     def look_around(self, starts: list[dict], places: int, dear: float = 0.0, keep: int = 4) -> list[int]:
         """Explore from these starts, solve, play, correct the prices and odds, and again. Returns the starts that promise most, best first."""
         self.starts, prior = starts, defaultdict(list)
@@ -360,48 +398,77 @@ class Finder:
         self.keys, best = seen["from"], []
         real: dict[str, list[float]] = defaultdict(list)
 
+        own, done = self.costing, set()   # with own: the places where it is finished
         missed: set[str] = set()   # with an aim, places that aren't it yet: their middle price counts, or one lucky line on an example would end the search there
 
         def learn(items: list[dict]) -> None:
             for s, v in zip(items, self.value(self.prices, items)):
                 if self.aim:
-                    (self.wins.append(v) if self.aim.met(s) else missed.add(s["key"]))
+                    (self.wins.append(v) or done.add(s["key"]) if self.aim.met(s) else missed.add(s["key"]))
                 prior[s["key"]].append(v)
         learn(seen["items"])
         self.note(f"{seen['opened']} places looked at, {seen['places']} seen")
         near = [k for _, k in sorted(zip((self.aim.lacks(s) for s in self.engine.look(starts)), self.keys), key=lambda x: x[0])] if self.aim else []   # each start gets a round of digging of its own first: together, none gets far enough to close its loop
         tried: dict[int, list[tuple[float, int, float]]] = defaultdict(list)   # start: (what its plays made, plan, what that plan promised)
-        for turn in range(LEARN):
+        rounds = LEARN_OWN if own else LEARN
+        for turn in range(rounds):
             self.sell = {}
             for k, v in prior.items():
                 r, few = real.get(k, []), min(len(v), PLAIN)
                 self.sell[k] = (statistics.median(v + r) if k in missed else (statistics.fmean(v) * few + sum(r)) / (few + len(r))) * (1 if self.stated else 1 - DOUBT / math.sqrt(few + len(r)))
             for k, s in zip(self.keys, starts):
                 self.sell[k] = self.resold(s, self.sell[k])
+            if own:
+                self.sell |= dict.fromkeys(done, self.aim.sells)
+            costs = []
             with metrics.step("solve"):
-                solved = self.engine("solve", sell=self.sell, starts=self.keys, dear=dear)
+                solved = self.engine("solve", sell=self.sell, starts=self.keys, prize=self.prize(), dear=dear)
             worth = solved["worth"]
             best = sorted(range(len(starts)), key=lambda i: starts[i]["cost"] - worth[self.keys[i]])
             with metrics.step("play and learn"):
                 for i in dict.fromkeys(best[:keep] + sorted(tried, key=lambda i: -max(tried[i])[0])[:1]):
-                    out = self.engine("play", start=starts[i], tries=TRIES, seed=100 + turn, learn=True, most=LONG if self.aim else 300)["out"]
+                    out = (self.plays(OWN_TRIES, USES[0], 100 + turn, start=starts[i], learn=True) if own else
+                           self.engine("play", start=starts[i], tries=TRIES, seed=100 + turn, learn=True, most=LONG if self.aim else 300))["out"]
                     values = self.value(self.prices, out)
                     for s, v in zip(out, values):
                         real[s["key"]].append(v)
+                        if own and self.aim.met(s):
+                            done.add(s["key"])
+                    if own:
+                        if got := self.finishing(out, values, starts[i]["cost"]):
+                            costs.append(got["cost"] + got["error"])
+                        tried[i].append((-got["cost"] - got["error"] if got else -math.inf, solved["plan"], worth[self.keys[i]]))   # lucky plays look cheap, so a wide guess counts for less
+                        continue
                     tried[i].append((statistics.fmean(v - o["spent"] for v, o in zip(values, out)) - starts[i]["cost"], solved["plan"], worth[self.keys[i]]))
-            if turn < (LEARN - 1 if self.aim else GROW):
+            if costs:
+                self.aim.sells = min(costs)
+            elif own:   # nothing was worth doing at that, or lucky plays made it look cheaper than it is
+                self.aim.sells *= 1.5 if any(score > -math.inf for found in tried.values() for score, *_ in found) else 3
+            if own:
+                self.note(f"round {turn + 1}: " + (f"{min(costs):.3g} until finished" if costs else "too few finish it"))
+            if turn < (rounds - 1 if self.aim else GROW):
                 learn(self.engine("dig", sell=self.sell, prize=self.prize(), starts=self.keys, only=near[turn] if turn < len(near) else None, costs=[s["cost"] for s in starts], dear=dear, most=DIG)["items"])
         # Of each start's plans, the one that made most in play. Its few plays flatter it, so it is judged on fresh dice later.
         self.plans = {i: max(found) for i, found in tried.items()}
+        if own:   # a round has few tries here, so the best few plans of each start play again and the cheapest of those counts
+            for i, found in tried.items():
+                again = []
+                for score, plan, promised in sorted(found, reverse=True)[:4]:
+                    if score > -math.inf:
+                        out = self.plays(1500, USES[1] // 2, 77, start=starts[i], plan=plan)["out"]
+                        got = self.finishing(out, self.value(self.prices, out), starts[i]["cost"])
+                        again.append((-got["cost"] if got else -math.inf, plan, promised))
+                self.plans[i] = max(again, default=self.plans[i])
         best = sorted(self.plans, key=lambda i: -self.plans[i][0])
         self.note("best starts: " + "; ".join(f"{self.plans[i][0]:+.1f}" for i in best[:keep]))
-        return best
+        return [i for i in best if self.plans[i][0] > -math.inf] or best[:1]
 
     def judged(self, i: int, tries: int = 1500, bank: float = math.inf) -> dict:
         """The plan from one start, played on fresh dice and priced by the listings it never saw, or by those it learned from when they say less."""
         s = self.starts[i]
         with metrics.step("play on fresh dice"):
-            played = self.engine("play", start=s, plan=self.plans[i][1], tries=tries, seed=9, budget=min(bank - s["cost"], 1e9), most=LONG)
+            task = {"start": s, "plan": self.plans[i][1], "budget": 1e9 if self.costing else min(bank - s["cost"], 1e9)}
+            played = self.plays(tries, USES[1], 9, **task) if self.costing else self.engine("play", tries=tries, seed=9, most=LONG, **task)
             out = played["out"]
             priced = [(self.value(pool, out), pool(out)) for pool in (self.judge, self.prices)]
         brings, priced = min(priced, key=lambda found: sum(found[0]))   # the half that says less counts
@@ -409,10 +476,26 @@ class Finder:
         spent, n = sorted(o["spent"] + s["cost"] for o in out), len(out)
         backed = sum(b for b, (_, cap) in zip(brings, priced) if cap) / (sum(brings) or 1)
         mean = statistics.fmean(net)
-        return {"start": s, "promised": self.plans[i][2] - s["cost"], "profit": mean, "error": statistics.stdev(net) / n ** 0.5, "typical": net[n // 2], "loses": sum(x < 0 for x in net) / n,
+        own = self.kept(out, brings, s["cost"]) if self.costing else {}
+        return own | {"start": s, "promised": self.plans[i][2] - s["cost"], "profit": mean, "error": statistics.stdev(net) / n ** 0.5, "typical": net[n // 2], "loses": sum(x < 0 for x in net) / n,
                 "spent": statistics.fmean(spent), "spent_bad": spent[int(0.9 * n)], "spent_worst": spent[-1], "lost_bad": net[n // 10], "brings": statistics.fmean(brings), "uses": statistics.fmean(o["uses"] for o in out),
                 "backed": backed, "met": sum(map(self.aim.met, out)) / n if self.aim else None, "ends": dict(Counter(o["end"] for o in out)), "used": {k: v / n for k, v in played["used"].items()},
                 "top": [{"brings": b, "lines": [x[0] for x in market.polished(o, self.cost)[0]["lines"]], "dps": o["dps"][1], "def": o["def"]} for b, o in sorted(zip(brings, out), key=lambda x: -x[0])[:5]]}
+
+    def kept(self, out: list[dict], values: list[float], start: float) -> dict:
+        """For a piece somebody keeps: "finish", what it costs until one is finished, with its middle and what 1 in 10 pays more than. {} when no try finishes it."""
+        got, dice = self.finishing(out, values, start), random.Random(3)
+        if not got:
+            return {}
+        def once() -> float:
+            total = 0.0
+            while True:
+                net, met = dice.choice(got["nets"])
+                total += net
+                if met:
+                    return total
+        runs = sorted(once() for _ in range(2000))
+        return {"finish": got["cost"], "finish_error": got["error"], "finish_paid": got["paid"], "finish_typical": runs[1000], "finish_bad": runs[1800], "finish_starts": 1 / got["chance"]}
 
     def plan(self, i: int, least: float = 0.01) -> list[dict]:
         """The places of a plan, most met first, each with what to do, what it is worth and where it leads."""
@@ -422,7 +505,7 @@ class Finder:
             if not p["do"] and (last := market.polished(p["item"], self.cost)[1]):
                 p["looks"] += f"; then {last['times']} {last['use']}s to {last['quality']}% quality, so that +3 counts as +4 ({last['cost']:.1f} div)"
             p.setdefault("worth", p["sells"])   # met only after the plan was made
-            p["role"] = "go on" if p["do"] else "sell" if p["sells"] >= paid else "salvage"
+            p["role"] = "sell" if self.aim and self.aim.own and not p["do"] and self.aim.met(p["item"]) else "salvage" if self.aim and self.aim.own and not p["do"] else "go on" if p["do"] else "sell" if p["sells"] >= paid else "salvage"
         first = out[0]["key"] if out else ""
         return sorted(out, key=lambda p: (p["key"] != first, -p["met"]))
 
@@ -466,5 +549,12 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
         for i in f.look_around(starts, places, dear, keep)[:keep]:
             r = f.judged(i, bank=bank)
             done.append(r | {"plan": f.plan(i), "dear": dear})
+            if aim and aim.own:
+                f.note((f"{r['finish']:.2f} until finished, {r['finish_starts']:.1f} starts" if "finish" in r else "never finished") + f": {words(f.engine.look([starts[i]])[0], f.places)}")
+                continue
             f.note(f"{r['profit']:+.2f} a try (promised {r['promised']:+.2f}), loses {r['loses']:.0%}, spends {r['spent']:.2f}, 1 in 10 over {r['spent_bad']:.1f}: {words(f.engine.look([starts[i]])[0], f.places)}")
+    if aim and aim.own:
+        done.sort(key=lambda r: r.get("finish", math.inf))
+        aim.sells = done[0].get("finish", aim.sells)   # what `next` on a real item needs to know
+        return f, done
     return f, sorted(done, key=lambda r: -r["profit"])

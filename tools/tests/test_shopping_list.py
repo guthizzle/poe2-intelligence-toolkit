@@ -15,6 +15,12 @@ PLANNER = sl.Planner()
 NEEDED = {"req_str": 0, "req_dex": 0, "req_int": 0, "spirit_unreserved": 0}
 
 
+class Names(unittest.TestCase):
+    def test_a_base_newer_than_the_trade_list_has_a_link(self):
+        found, group, _ = sl.tl.find_item("Enriched Bloodstone Amulet", PLANNER.items)
+        self.assertEqual((found, group), ({"type": "Enriched Bloodstone Amulet"}, "accessory"))
+
+
 class Adder:
     """Adds up what the worn items give, on top of `start`. Kalandra's Touch gives what the other ring gives."""
 
