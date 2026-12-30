@@ -20,7 +20,9 @@ def run(craft: str, at: str, **over) -> dict:
 
 
 def ask(rows: list[dict], *calls: dict) -> list[dict]:
-    code = ("import sys, json; sys.path[:0] = [sys.argv[1], sys.argv[1] + '/tools']; import craft; rows = json.loads(sys.argv[2]); rows and craft.save(rows); from harness import registry; "
+    code = ("import sys, json; sys.path[:0] = [sys.argv[1], sys.argv[1] + '/tools']; import craft; rows = json.loads(sys.argv[2]); rows and craft.save(rows); import records; "
+            "[records.add('craft-reviews', {'run': r['id'], 'at': r['at'], 'reviewer': f'{p} {n}', 'part': p, 'verdict': 'pass', 'why': 'x'}) for r in rows for p, need in craft.PASSED.items() for n in range(need)]; "
+            "from harness import registry; "
             "print(json.dumps([registry.run('get_crafts', c, log=False) for c in json.loads(sys.argv[3])]))")
     with tempfile.TemporaryDirectory() as folder:
         done = subprocess.run([sys.executable, "-c", code, str(ROOT), json.dumps(rows), json.dumps(calls)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})

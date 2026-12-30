@@ -262,7 +262,7 @@ def route(target: dict, runs: list[dict], sold: dict[str, dict[int, set[str]]], 
 
 def routes(wanted: list[dict]) -> dict[str, str]:
     """{target id: its best route}, from the craft tables."""
-    runs, sold = craft.best(most=10_000), {}
+    runs, sold = craft.best(most=10_000, state="any"), {}
     for run, n, text in craft.records.connect("craft-runs").execute("select l.run, l.n, l.text from craft_place_line l join craft_place p on p.run = l.run and p.n = l.n where p.role = 'sell'"):
         sold.setdefault(run, {}).setdefault(n, set()).add(NUMBER.sub("#", text))
     popular = {r["id"]: r["bases"][0][0] for r in newest("combo", captures())[1] if r.get("bases")}   # the base most wearers of these very lines have

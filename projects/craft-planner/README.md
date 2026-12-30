@@ -30,6 +30,10 @@ Their listings are kept there too.
   whole words (`PROFIT`, `COST`): a row above the list on a PC, on each card on a phone. Never "a try" or "1 in 10" there.
 - **One craft** shows the way it goes most often. Each step lists its likeliest results; a press on one shows what comes after it.
 - **The most to pay** is the start's price plus half of the profit, as a whole number of one currency.
+- **Its figures add up**: middle, loses, cost and what to have ready all come from playing out the places on the page (`needs` in `tools/craft_page.py`), not from the finder's own test.
+- **A loop is one box** (`Crafts.loopOf`): how many rounds, what one costs, when the craft stops paying, and in Make it "I did n more rounds". Each step says what it takes off (`Crafts.goes`)
+  and a reveal says what to take (`Crafts.take`).
+- **Locks that end a craft**: `blocks` names the lines that keep out what the craft is after. A pasted item with one fractured gets "Stop here" (`Crafts.dead`).
 - **A place stands for many items**, so its lines are examples. A line the item had keeps its own words (`Crafts.carry`), and a pasted item brings its own (`Crafts.own`).
 - **Make it** goes on by a press on what landed, or by pasting the item (Ctrl+Alt+C gives the lines and their sides). `Crafts.placeOf` finds the place whose
   counting lines are all there. An item the plan never wrote down says so and hands over a question for an agent, who answers with `craft.py next`.

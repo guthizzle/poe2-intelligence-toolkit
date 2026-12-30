@@ -29,8 +29,9 @@ TRUST = 5      # own sales that count for as much as that
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
 DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
-PRICED_SINCE = "2026-12-29T19:02:30"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
+PRICED_SINCE = "2026-12-30T01:45:19"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
+STRONGER = 1.25   # what a weapon can ask over the second cheapest one as strong: of 95 own weapon sales 21 brought more
 ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something
 THIN = 25      # listings of a base below which being better than all of them says nothing: such own sales were 3.3 times off with that cap, 1.5 without
@@ -67,12 +68,31 @@ class Pricer:
         self.base = base
         self.models = [value_model.Model(half(rows, n, 2)) for n in (0, 1)] if parts else [model or value_model.Model(rows)]
         self.same = sorted((r for r in market or rows if r["base"] == base and not r["corrupted"]), key=lambda r: r["div"])
+        self.slot = [r for r in sorted(market or rows, key=lambda r: r["div"]) if r["features"].get("dps") and not r["corrupted"]]
+        self.told: list[float] = []   # what the model says of each of them, asked for once
 
     def item(self, item: dict) -> tuple[float, float | None]:
         """(price, what the second cheapest listing as good asks, if there is one). Better than anything listed: no more than the second dearest ask among
         the listings it beats, and less than the model's price when it beats none, as nothing then shows that anybody pays so much."""
-        price, cap = self._asked(min(m.estimate(item) for m in self.models), item["features"])
-        return min(price, self._as_strong(item["features"])), cap
+        worth = min(m.estimate(item) for m in self.models)
+        price, cap = self._asked(worth, item["features"])
+        return min(price, self._as_strong(item["features"]), self._undercut(worth), self._stronger(item["features"])), cap
+
+    def _undercut(self, worth: float) -> float:
+        """The second cheapest ask among listings of the base that are worth at least as much, whatever lines they have: a buyer takes that one. Without it a
+        plan was paid 5.3 for a helmet while clearly better ones asked 5 (2026-12-30). On 120 own sales it is as close as without it."""
+        if not self.told:
+            self.told = [min(m.estimate(r) for m in self.models) for r in self.same]
+        asks = [r["div"] for r, told in zip(self.same, self.told) if told >= worth]   # self.same is sorted by ask
+        return asks[1] if len(asks) > 1 else math.inf
+
+    def _stronger(self, features: dict[str, float]) -> float:
+        """What a weapon can ask while weapons of the slot, on any base, with as much damage and the same +levels are for sale. The owner's own weapon sales follow it closely."""
+        if not features.get("dps") or not self.slot:
+            return math.inf
+        need = {k: v for k, v in features.items() if k == "dps" or "to level of" in k}
+        asks = [r["div"] for r in self.slot if all(r["features"].get(k, 0) >= v for k, v in need.items())]
+        return STRONGER * asks[1] if len(asks) > 1 else math.inf
 
     def _as_strong(self, features: dict[str, float]) -> float:
         """The second dearest ask among the listings with no more damage or defence than this. Saved searches often asked for a least amount, so a weak
@@ -295,7 +315,9 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
     most = most or places([])
     rolls = {shape(m["text"]) for m in pool} if most == places([]) else set()   # a base that holds more or fewer lines is a market of its own
     mine = [r for r in rows if (r["base"] == base or rolls) and not r["corrupted"] and r["div"] <= bank]
-    asked = [{"rarity": rarity(own), "lines": own, **socketed(r), "ilvl": int(r.get("ilvl") or level)} for r, own in ((r, lines(r, pairs)) for r in mine)]
+    blood = {shape(m["text"]) for m in pool if m["src"] == "blood"} - {shape(m["text"]) for m in pool if m["src"] == "roll"}
+    held = lambda own: [x | ({"locked": True} if shape(x["text"]) in blood else {}) for x in own]   # a bloodmark's line can't be removed, whatever the site calls it  # noqa: E731
+    asked = [{"rarity": rarity(own), "lines": own, **socketed(r), "ilvl": int(r.get("ilvl") or level)} for r, own in ((r, held(lines(r, pairs))) for r in mine)]
     fits = lambda i: all(sum(x["side"] == s for x in i["lines"]) <= most[s] + (s == "suffix" and "Serle's Triumph" in i["runes"]) for s in ("prefix", "suffix"))  # noqa: E731
     offers, junk = [], []
     usable = [(r, i) for r, i in zip(mine, asked) if fits(i) and (r["base"] == base or all(shape(x["text"]) in rolls for x in i["lines"]))]   # the others: what the site showed can't be told apart
@@ -319,13 +341,13 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
         if len(as_good) > 1 and id(as_good[1]) not in taken:
             pick = as_good[1]
             taken.add(id(pick))
-            here, old = all(o["own"] for o in as_good), "" if len(new(as_good)) > 1 else f", older than {FRESH} days: look at it first"
+            here, old = all(o["own"] for o in as_good), "" if len(new(as_good)) > 1 else f", all older than {FRESH} days, so look before you count on it"
             found[len(pick["good"])].append({**pick["item"], "cost": pick["div"], "listed": len(as_good), "seen": f"{pick['time']:%Y-%m-%dT%H:%MZ}",
-                                     **({} if here else {"shown": pick["shown"]}), "why": f"second cheapest of {len(as_good)} saved listings with at least these good lines" + old + ("" if here else ", on other bases of the slot: assumed the same here")})
+                                     **({} if here else {"shown": pick["shown"]}), "why": f"the second cheapest of {len(as_good)} saved listings with at least these good lines" + ("" if here else ", on other bases of the slot") + old})
     borrowed = [s for l in found.values() for s in l if "shown" in s]
     for s, price in zip(borrowed, worth([s.pop("shown") for s in borrowed]) if worth and borrowed else ()):
         if price > s["cost"]:
-            s["cost"], s["why"] = price, s["why"].replace(": assumed the same here", f" from {s['cost']:.3g}; counted at what one of this base is worth")
+            s["cost"], s["why"] = price, s["why"] + f". It asked {s['cost']:.3g} div; counted at {price:.3g}, what this base makes of it"
     for s in borrowed:
         s.pop("shown", None)
     out += [s for l in found.values() for s in sorted(l, key=lambda s: s["cost"])[:NEAR]]

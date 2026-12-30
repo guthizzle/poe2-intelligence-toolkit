@@ -20,7 +20,7 @@ def get_crafts(craft: str = "", money: int | None = None, slot: str = "") -> Ans
         raise Problem("not_found", f"No saved craft {craft[:80]!r}. {FIND}.", choices=near, retry=next_call(NAME)) from None
     if not rows:
         raise Problem("not_found", f"No saved craft fits. {FIND}.", retry=next_call(NAME) if slot or money is not None else None)
-    more = {"reason": f"only the {MANY} with the most profit a day are listed", "next": None} if len(rows) > MANY else None
+    more = {"reason": f"only the {MANY} with the most profit an hour are listed", "next": None} if len(rows) > MANY else None
     old = min(r["priced_at"] for r in rows)
     warnings = [] if all(r["proof"] == "sales" for r in rows) else [warn("partial_data", "A craft whose proof isn't \"sales\" is unproven: no own sale of that base backs its price. Say so.")]
     if not craft:

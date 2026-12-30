@@ -1435,6 +1435,7 @@ CREATE TABLE "craft_run" (
   "finish_typical" REAL,
   "finish_bad" REAL,
   "finish_starts" REAL,
+  "faults" TEXT,
   "base_id" TEXT REFERENCES known_base(id),
   "pool_id" TEXT REFERENCES known_pool(id),
   PRIMARY KEY ("save", "line"),
@@ -1609,6 +1610,21 @@ CREATE TABLE "craft_try" (
   "item" TEXT,
   "note" TEXT,
   "craft_id" TEXT REFERENCES known_craft(id),
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- What readers who hadn't seen the finder's reasoning said of a saved run: craft.py review. `part`: craft (would you spend your own money on it) or page (is what
+-- the app shows clear and true). `verdict`: pass or fail; of each `reviewer` the newest counts. No craft is offered before enough of them passed it (craft.PASSED).
+CREATE TABLE "craft_review" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "run" TEXT REFERENCES known_craft_run(id) DEFERRABLE INITIALLY DEFERRED,
+  "at" TEXT,
+  "reviewer" TEXT,
+  "part" TEXT,
+  "verdict" TEXT,
+  "why" TEXT,
   PRIMARY KEY ("save", "line"),
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );

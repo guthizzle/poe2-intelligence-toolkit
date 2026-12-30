@@ -103,19 +103,19 @@ INSERT INTO "craft_material" VALUES
   ('Gnawed Collarbone', 'bone', 0, 64, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
   ('Preserved Collarbone', 'bone', 0, NULL, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
   ('Ancient Collarbone', 'bone', 40, NULL, NULL, 'Adds a hidden line to a rare item; the Well of Souls then offers three to pick from, one of them always a bone''s own', 'crafting/desecration-and-forgemarks'),
-  ('Crimson Iron', 'forge', 0, 64, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
-  ('Sanguine Iron', 'forge', 35, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
-  ('Sovereign Iron', 'forge', 50, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
-  ('Scarlet Hide', 'forge', 0, 64, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
-  ('Incurable Hide', 'forge', 35, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
-  ('Undying Hide', 'forge', 50, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
-  ('Vermilion Gold', 'forge', 0, 64, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
-  ('Auric Gold', 'forge', 35, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
-  ('Eternal Gold', 'forge', 50, NULL, NULL, 'Marks lines; the reforge replaces each with a random line of the same side, locked', 'crafting/desecration-and-forgemarks'),
-  ('Bloodvial of Komaki', 'blood', 0, NULL, NULL, 'Marks one suffix; the reforge replaces it with a random blood line, locked', 'crafting/desecration-and-forgemarks'),
-  ('Bloodvial of Eldra', 'blood', 0, NULL, NULL, 'Marks one suffix; the reforge replaces it with a random blood line, locked', 'crafting/desecration-and-forgemarks'),
-  ('Bloodvial of Rithva', 'blood', 0, NULL, NULL, 'Marks one suffix; the reforge replaces it with a random blood line, locked', 'crafting/desecration-and-forgemarks'),
-  ('Bloodvial of Sevira', 'blood', 0, NULL, NULL, 'Marks one suffix; the reforge replaces it with a random blood line, locked', 'crafting/desecration-and-forgemarks'),
+  ('Crimson Iron', 'forge', 0, 64, NULL, 'One on each line to replace, then reforge the item once at the Forgemaster''s Bench: each marked line becomes a random line of the same side, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Sanguine Iron', 'forge', 35, NULL, NULL, 'One on each line to replace, then reforge the item once at the Forgemaster''s Bench: each marked line becomes a random line of the same side, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Sovereign Iron', 'forge', 50, NULL, NULL, 'One on each line to replace, then reforge the item once at the Forgemaster''s Bench: each marked line becomes a random line of the same side, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Scarlet Hide', 'forge', 0, 64, NULL, 'One on each line to replace, then reforge the item once at the Forgemaster''s Bench: each marked line becomes a random line of the same side, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Incurable Hide', 'forge', 35, NULL, NULL, 'One on each line to replace, then reforge the item once at the Forgemaster''s Bench: each marked line becomes a random line of the same side, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Undying Hide', 'forge', 50, NULL, NULL, 'One on each line to replace, then reforge the item once at the Forgemaster''s Bench: each marked line becomes a random line of the same side, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Vermilion Gold', 'forge', 0, 64, NULL, 'One on each line to replace, then reforge the item once at the Forgemaster''s Bench: each marked line becomes a random line of the same side, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Auric Gold', 'forge', 35, NULL, NULL, 'One on each line to replace, then reforge the item once at the Forgemaster''s Bench: each marked line becomes a random line of the same side, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Eternal Gold', 'forge', 50, NULL, NULL, 'One on each line to replace, then reforge the item once at the Forgemaster''s Bench: each marked line becomes a random line of the same side, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Bloodvial of Komaki', 'blood', 0, NULL, NULL, 'Put it on one suffix, then reforge the item at the Forgemaster''s Bench: that suffix becomes a random blood line, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Bloodvial of Eldra', 'blood', 0, NULL, NULL, 'Put it on one suffix, then reforge the item at the Forgemaster''s Bench: that suffix becomes a random blood line, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Bloodvial of Rithva', 'blood', 0, NULL, NULL, 'Put it on one suffix, then reforge the item at the Forgemaster''s Bench: that suffix becomes a random blood line, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
+  ('Bloodvial of Sevira', 'blood', 0, NULL, NULL, 'Put it on one suffix, then reforge the item at the Forgemaster''s Bench: that suffix becomes a random blood line, fractured, so it can''t change any more', 'crafting/desecration-and-forgemarks'),
   ('Sanguar Resin', 'sanguar', 0, 35, NULL, 'Raises one line a tier and locks it', 'crafting/desecration-and-forgemarks'),
   ('Sanguar Thread', 'sanguar', 0, 35, NULL, 'Raises one line a tier and locks it', 'crafting/desecration-and-forgemarks'),
   ('Raw Bloodstone', 'bloodstone', 0, NULL, NULL, 'Marks a jewel', 'crafting/desecration-and-forgemarks'),
@@ -265,6 +265,29 @@ INSERT INTO "craft_omen" VALUES
   ('Omen of the Sovereign', 'bone', NULL, 1, 'ulaman', 'A bone''s line of Ulaman is sure to be offered; weapons and jewellery only', 'crafting/omens'),
   ('Omen of the Liege', 'bone', NULL, 1, 'amanamu', 'A bone''s line of Amanamu is sure to be offered; weapons and jewellery only', 'crafting/omens'),
   ('Omen of the Blackblooded', 'bone', NULL, 1, 'kurgal', 'A bone''s line of Kurgal is sure to be offered; weapons and jewellery only', 'crafting/omens');
+
+-- How long the parts of a craft take a person, in seconds, and what an hour has to bring for a craft to be offered.
+CREATE TABLE "craft_time" (
+  "part" TEXT PRIMARY KEY,
+  "seconds" REAL NOT NULL,
+  "basis" TEXT NOT NULL CHECK ("basis" IN ('counted', 'assumed')),
+  "why" TEXT NOT NULL
+);
+
+INSERT INTO "craft_time" VALUES
+  ('use', 2.7, 'counted', 'the owner''s own recorded reveals, December 2026: 53 rounds of alloy, omen with bone and reveal took 8 seconds each on average, 6 in the middle, so a third of that for one use'),
+  ('start', 150, 'assumed', 'looking for one base, buying it, and putting the finished item up for sale'),
+  ('material', 15, 'assumed', 'buying one kind of material on the exchange, shared by a few items made together');
+
+CREATE TABLE "craft_goal" (
+  "name" TEXT PRIMARY KEY,
+  "div" REAL NOT NULL,
+  "why" TEXT NOT NULL
+);
+
+INSERT INTO "craft_goal" VALUES
+  ('hour', 100, 'the owner, 2026-12-30: at least 100 divines for an hour of crafting time, misses paid for; waiting for a sale is no crafting time'),
+  ('craft', 20, 'the owner, 2026-12-30: about 20 divines a craft; less only where it is so quick that the hour still brings its 100');
 
 -- Runes that let an extra list of modifiers roll, by the list's name on the pool pages.
 CREATE TABLE "craft_opener" (

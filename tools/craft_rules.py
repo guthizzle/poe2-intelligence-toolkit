@@ -44,6 +44,22 @@ def tables() -> sqlite3.Connection:
 
 
 @functools.cache
+def seconds() -> dict[str, float]:
+    return dict(tables().execute("select part, seconds from craft_time"))
+
+
+@functools.cache
+def goal(name: str) -> float:
+    return tables().execute("select div from craft_goal where name = ?", (name,)).fetchone()[0]
+
+
+def minutes(uses: float, kinds: int) -> float:
+    """The owner's time for one craft: its uses, its start and sale, and buying its materials."""
+    s = seconds()
+    return (uses * s["use"] + s["start"] + kinds * s["material"]) / 60
+
+
+@functools.cache
 def classes(kind: str = "") -> frozenset[str]:
     """The item classes of a kind (weapon, armour, jewellery, belt, quiver, jewel), or all."""
     return frozenset(c for c, k in tables().execute("select class, kind from craft_class") if kind in ("", k))

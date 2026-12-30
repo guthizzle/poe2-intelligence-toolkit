@@ -18,6 +18,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import craft  # noqa: E402
+import craft_buyers  # noqa: E402
+import craft_links  # noqa: E402
 import craft_page  # noqa: E402
 import craft_vaal  # noqa: E402
 import craft_market as market  # noqa: E402
@@ -249,6 +251,7 @@ class Prices(unittest.TestCase):
         p = object.__new__(market.Pricer)
         p.base, p.models = "Gold Amulet", [mock.Mock(estimate=lambda item: model)]
         p.same = [{"div": div, "features": {"es": good}} for div, good in sorted(listed)]
+        p.told = [0.0] * len(listed)
         return p
 
     def price(self, *a):
@@ -274,10 +277,106 @@ class Prices(unittest.TestCase):
 
 class Asks(unittest.TestCase):
     def test_a_worthless_line_swapped_is_no_gain(self):
-        shown = lambda *codes: {"lines": [["", "prefix", "roll", False, c] for c in codes]}  # noqa: E731
-        f = types.SimpleNamespace(kind="Ring", aim=None, share=0.5, cost={}, asks=[(route_finder.good_of(shown("P1", "P2", "x")), 12.0)])
+        shown = lambda *codes: {"ready": True, "lines": [["", "prefix", "roll", False, c] for c in codes]}  # noqa: E731
+        f = types.SimpleNamespace(slot="", kind="Ring", aim=None, share=0.5, cost={}, asks=[(route_finder.good_of(shown("P1", "P2", "x")), 12.0)])
         pool = lambda items: [(100.0, None)] * len(items)  # noqa: E731
         self.assertEqual(route_finder.Finder.value(f, pool, [shown("P1", "P2"), shown("P1", "x"), shown("P1", "P2", "S1"), shown("P1", "P1")]), [6.0, 6.0, 50.0, 50.0])
+
+
+class Buyers(unittest.TestCase):
+    """Casters wear mana and cast speed, attackers damage to attacks: nobody pays for both on one ring (owner, 2026-12-30)."""
+    MANA, CAST, FIRE = "+151 to maximum Mana", "16% increased Cast Speed", "Adds 9 to 14 Fire damage to Attacks"
+
+    def setUp(self):
+        worn = [{"kinds": craft_buyers.kinds(own)} for own in [[self.MANA, self.CAST]] * 12 + [[self.FIRE]] * 12 + [[self.FIRE, self.MANA]]]
+        found = frozenset(craft_buyers.apart(worn))
+        for name, says in (("strangers", lambda slot: found), ("worn", lambda slot: tuple({**w, "who": "a", "skill": "b", "ascendancy": "c", "level": 95, "name": "d"} for w in worn))):
+            p = mock.patch.object(craft_buyers, name, says)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_lines_hardly_ever_worn_together_have_different_buyers(self):
+        self.assertEqual(craft_buyers.clash("rings", [self.MANA, self.CAST]), [])
+        self.assertEqual(craft_buyers.clash("rings", [self.MANA, "+20 to Dexterity", "Adds 1 to 40 Lightning damage to Attacks"]), [(0, 2)], "the element makes no other buyer")
+
+    def test_each_buyer_pays_only_for_the_lines_it_wants(self):
+        line = lambda text: [text, "prefix", "roll", False, "P0"]  # noqa: E731
+        both = [[x[0] for x in own] for own in craft_buyers.one_buyer("rings", [line(self.MANA), line(self.FIRE), line(self.CAST)])]
+        self.assertEqual(both, [[self.MANA, self.CAST], [self.FIRE]])
+        f = types.SimpleNamespace(slot="rings", kind="Ring", aim=None, share=1.0, cost={}, asks=[])
+        f.engine = types.SimpleNamespace(look=lambda items: [{"ready": True, "lines": [line(x["text"]) for x in i["lines"]]} for i in items])
+        f.value = types.MethodType(route_finder.Finder.value, f)
+        worth = {self.MANA: 4.0, self.CAST: 5.0, self.FIRE: 6.0}
+        pool = lambda items: [(sum(worth[x[0]] for x in s["lines"]), None) for s in items]  # noqa: E731
+        item = {"rarity": "rare", "runes": [], "sockets": 0, "ready": True}
+        self.assertEqual(f.value(pool, [item | {"lines": [line(self.MANA), line(self.FIRE), line(self.CAST)]}, item | {"lines": [line(self.FIRE)]}]), [9.0, 6.0])
+
+    def test_what_stops_a_craft_from_being_offered(self):
+        place = lambda n, use, *lines: ({"n": n, "use": use, "role": "go on" if use else "sell", "met": 1.0, "sells": 30.0}, [{"n": n, "text": t, "good": t} for t in lines] + [{"n": n, "text": "junk", "good": ""}] * (full - len(lines)))  # noqa: E731
+        full = 6
+        def faults(first, last, **more):
+            places = [place(1, "Chaos Orb", *first), place(2, None, *last)]
+            return craft_buyers.faults({"proof": "market", "loses": 0.2, "typical": 5.0, "profit": 20.0, "promised": 20.0, "brings": 30.0, "uses": 5.0, "places": [p for p, _ in places], "lines": [x for _, own in places for x in own]} | more, "rings")
+        self.assertEqual(faults([self.MANA], [self.MANA, self.CAST]), [])
+        self.assertIn("no one buyer wants both", faults([self.MANA], [self.MANA, self.FIRE])[0])
+        self.assertIn("most finished ones no longer have", faults([self.FIRE], [self.MANA, self.CAST])[0])
+        self.assertIn("usually loses money", faults([self.MANA], [self.MANA, self.CAST], loses=0.6)[0])
+        self.assertIn("hardly ever loses", faults([self.MANA], [self.MANA, self.CAST], uses=1.0, loses=0.0)[0])
+        self.assertIn("better than anything on sale", faults([self.MANA], [self.MANA, self.CAST], proof="guess")[0])
+        full = 4
+        self.assertIn("stops half way", faults([self.MANA], [self.MANA, self.CAST])[0])
+        self.assertEqual(faults([self.MANA], [self.MANA, self.CAST], proof="sales"), [])
+
+    def test_an_item_to_keep_is_named_whole(self):
+        """The search stops at what was named, so a short wish gave crafts that stop half way (2026-12-30)."""
+        asks = lambda *must, least=0: craft.half_done(types.SimpleNamespace(base="Ruby Ring", ilvl=80), route_finder.Aim(list(must), ["+31% to Fire Resistance"] * 6, least))  # noqa: E731
+        self.assertEqual(len(asks("+80 to maximum Life", least=2)), 2)
+        self.assertEqual(asks("+80 to maximum Life", "+13% to Cold and Chaos Resistances", least=4), [])
+
+    def test_a_forgemark_on_a_worthless_line_names_no_line(self):
+        lines = [["+202 to Evasion Rating", "prefix", "roll", False, "x"], [self.MANA, "prefix", "roll", False, "P0"]]
+        self.assertEqual(craft.marked("+202 to Evasion Rating", lines), "any prefix you don't need")
+        self.assertEqual(craft.marked(self.MANA, lines), f"“{self.MANA}”")
+
+    def test_a_craft_is_offered_only_when_enough_readers_passed_it_and_none_failed_it(self):
+        run = {"id": "stick@1", "craft": "stick", "at": "2099-01-01T00:00:00Z", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0, "profit_day": 5.0, "brings": 7.0, "proof": "market"}
+        code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import craft, records; craft.save([json.loads(sys.argv[2])]); out = [len(craft.best())]\n"
+                "for n, (part, who, says) in enumerate([('craft', 'a', 'pass'), ('craft', 'b', 'fail'), ('page', 'c', 'pass'), ('page', 'd', 'pass'), ('craft', 'b', 'pass')]):\n"
+                "    records.add('craft-reviews', {'run': 'stick@1', 'at': f'2099-01-0{n + 1}', 'reviewer': who, 'part': part, 'verdict': says, 'why': 'x'}); out.append(craft.reviewed('stick@1'))\n"
+                "print(json.dumps(out + [len(craft.best())]))")
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [0, "waiting", "failed", "failed", "failed", "passed", 1])
+
+
+class BroughtDown(unittest.TestCase):
+    def test_prices_add_up_to_the_profit_shown(self):
+        places = [{"n": 1, "use": "Orb", "cost": 2.0, "sells": 5.0, "worth": 28.0, "to": [(2, 1.0)]}, {"n": 2, "use": None, "cost": 0.0, "sells": 30.0, "worth": 30.0, "to": []}]
+        first, last = craft.brought_down({"finish": None, "start_cost": 10.0, "promised": 18.0, "profit": 3.0, "spent": 12.0}, places)
+        self.assertEqual((last["sells"], first["worth"] - 10), (15.0, 3.0))   # start 10, orb 2: sold at 15 it makes the 3 the page says
+        self.assertEqual(craft.brought_down({"finish": None, "promised": 3.0, "profit": 4.0, "spent": 12.0}, places), places)
+
+
+class Links(unittest.TestCase):
+    LINES = {"kind": "armour.gloves", "prefix": [[f"Adds # to # {e} damage to Attacks", "", [[n, f"Adds ({10 - n}-{11 - n}) to ({20 - n}-{21 - n}) {e} damage to Attacks", [[[e], 15 - n, 16 - n]]] for n in (1, 2, 3)]] for e in ("Fire", "Cold", "Physical")],
+             "suffix": [["+# to Level of all Melee Skills", "", [[1, "+2 to Level of all Melee Skills", [[["m"], 2, 2]]]]]]}
+
+    def test_every_way_the_tiers_can_fall_is_one_search(self):
+        wanted = [("prefix", 0, 2), ("prefix", 1, 0), ("suffix", 0, 0)]
+        sure, worst, best = craft_links.asks(self.LINES, wanted)
+        self.assertEqual(sure["filters"], [{"id": "m", "value": {"min": 2}}])
+        self.assertEqual((worst["value"]["min"], [f["value"]["min"] for f in worst["filters"]]), (2, [12, 12, 12]))
+        self.assertEqual((best["value"]["min"], [f["value"]["min"] for f in best["filters"]]), (1, [14, 14, 14]))
+
+    def test_a_line_gets_the_tier_its_rolls_reach(self):
+        self.assertEqual(craft_links.tier(self.LINES["prefix"], "Adds 8 to 18 Cold damage to Attacks"), (1, 1))
+        self.assertIsNone(craft_links.tier(self.LINES["suffix"], "+5 to Strength"))
+
+    def test_one_link_less_each_line(self):
+        said, links = craft_links.links("Test Gloves", [("prefix", "Adds 9 to 19 Fire damage to Attacks"), ("prefix", "Adds 7 to 17 Cold damage to Attacks"), ("suffix", "+2 to Level of all Melee Skills")], self.LINES)
+        self.assertIn("T3 Adds # to # Cold", said)
+        self.assertEqual([w for w, _ in links], ["all of it on Test Gloves", "all of it on any base of the kind", "without one adds # to # damage to attacks", "without +# to Level of all Melee Skills"])
 
 
 class InHand(unittest.TestCase):
@@ -309,7 +408,7 @@ class Saved(unittest.TestCase):
                "omens": [{"n": 1, "omen": "Omen of Dextral Coronation"}], "lines": [{"n": 1, "at_line": 1, "text": "+4 to X", "side": "suffix", "made": "roll", "locked": 0, "good": "+4 to X"}],
                "leads": [{"n": 1, "to_n": 2, "chance": 0.9}, {"n": 1, "to_n": None, "chance": 0.1}], "basis": [{"what": "odds", "basis": "community", "says": "x", "ref": "craft_weight", "seen": None}]}
         code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import craft; craft.save([json.loads(sys.argv[2])]); r = craft.route('stick--magic'); "
-                "print(json.dumps([len(craft.best()), len(craft.best(bank=3)), r['places'][0]['omens'], r['places'][0]['to'], len(r['basis']), craft.steps(r), craft.headline(r)])); import types; craft.cmd_batch(types.SimpleNamespace(crafts=['stick--magic:3']))")
+                "print(json.dumps([len(craft.best(state='waiting')), len(craft.best(bank=3, state='any')), r['places'][0]['omens'], r['places'][0]['to'], len(r['basis']), craft.steps(r), craft.headline(r)])); import types; craft.cmd_batch(types.SimpleNamespace(crafts=['stick--magic:3']))")
         with tempfile.TemporaryDirectory() as folder:
             done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
         self.assertEqual(done.returncode, 0, done.stderr)
