@@ -322,6 +322,9 @@ class Buyers(unittest.TestCase):
         self.assertIn("most finished ones no longer have", faults([self.FIRE], [self.MANA, self.CAST])[0])
         self.assertIn("usually loses money", faults([self.MANA], [self.MANA, self.CAST], loses=0.6)[0])
         self.assertIn("hardly ever loses", faults([self.MANA], [self.MANA, self.CAST], uses=1.0, loses=0.0)[0])
+        lucky = {"at": "2026-12-30T07:00:00Z", "start_seen": "2026-12-27T21:00Z"}
+        self.assertIn("lucky find, last seen for sale 58 hours ago", " ".join(faults([self.MANA, self.CAST, "+3 to Level of all Spell Skills"], [self.MANA, self.CAST, "+3 to Level of all Spell Skills"], proof="sales", **lucky)))
+        self.assertEqual(faults([self.MANA], [self.MANA, self.CAST], **lucky), [], "a start with one good line is always for sale")
         self.assertIn("better than anything on sale", faults([self.MANA], [self.MANA, self.CAST], proof="guess")[0])
         full = 4
         self.assertIn("stops half way", faults([self.MANA], [self.MANA, self.CAST])[0])
@@ -352,6 +355,13 @@ class Buyers(unittest.TestCase):
             self.assertEqual(craft_targets.openings("Oak Stick", rows[1:], mods, 1.0, 20, 1000), [], "three listings are too few")
         self.assertEqual([sorted(o["lines"]) for o in found], [["+30 to maximum Life", "+30 to maximum Mana", "+30% to Fire Resistance"]])
         self.assertEqual((found[0]["brings"], found[0]["seen"]), (101, 4))
+
+    def test_a_search_for_starts_asks_for_a_free_place_and_a_weapons_damage(self):
+        import craft_starts
+        rows = [{"base": "Oak Stick", "pool": "sticks", "corrupted": False, "features": {"dps": 100.0 + n, "# to level of all melee skills": 3.0}, "words": {"# to level of all melee skills": "+3 to Level of all Melee Skills"}} for n in range(20)]
+        with mock.patch.object(craft_starts.price_match, "worth", lambda: types.SimpleNamespace(surely=lambda pool, line: 1.0)):
+            got = craft_starts.search("weapon.stick", rows)
+        self.assertEqual((got["filters"][0], got["any"], got["any_min"], len(got["room"])), ("dps=110:", ["+3 to Level of all Melee Skills :: 3:"], 1, 2))
 
     def test_what_to_buy_says_which_worthless_lines_are_fractured(self):
         """A loop that lives off a locked prefix was to be started from "2 other prefixes, whatever they are" (2026-12-30)."""

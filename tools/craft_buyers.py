@@ -6,6 +6,7 @@ item, have different buyers. Reads the records database (worn_item, worn_roll). 
 """
 from __future__ import annotations
 
+from datetime import datetime
 import functools
 import math
 import re
@@ -102,6 +103,14 @@ def wearer(slot: str, texts: list[str]) -> tuple[str, set[str], set[str]]:
 UNKNOWN = "most of its income is from items better than anything on sale, so what those bring is unknown: counted low, and it can be far more"
 
 
+LUCKY = 3    # good lines on a start from which only a few exist. On 2026-12-30 a search for one saved two days before, the base of the best craft of the day, found none
+FRESH = 24   # hours
+
+
+def moment(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
 def faults(r: dict, slot: str, full: int = 6) -> list[str]:
     """What stops a craft from being offered. r: a row of craft.py (row_of). [] when nothing here speaks against it; whether it is any good, only a reader can say.
     full: how many lines such an item can hold (craft_market.places)."""
@@ -142,6 +151,8 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
     kinds_used = {p["use"] for p in r["places"] if p["use"]} | {o["omen"] for o in r.get("omens", ())}
     if (hourly := r["profit"] * 60 / craft_rules.minutes(r["uses"], len(kinds_used))) < craft_rules.goal("hour"):
         out.append(f"an hour of making them brings {hourly:.0f} div, and the owner wants {craft_rules.goal('hour'):.0f}")
+    if len(goods(1)) >= LUCKY and r.get("start_seen") and (old := (moment(r["at"]) - moment(r["start_seen"])).total_seconds() / 3600) > FRESH:
+        out.append(f"what it starts from is a lucky find, last seen for sale {old:.0f} hours ago: look whether one can be bought before anybody counts on it")
     if all_sold:
         for text in goods(1):
             kept = sum(p["met"] for p in sold if kinds([text]) <= kinds(goods(p["n"])))
