@@ -110,6 +110,24 @@ class Jewels(unittest.TestCase):
             self.assertIn({"id": "enchant.stat_4220027924", "value": {"min": 10}}, [f for g in q["query"]["stats"] if g["type"] == "and" for f in g["filters"]])
         self.assertIn("10%+ to cold resistance as an enchantment", said)
 
+    def test_what_carries_the_damage_is_asked_for_in_every_link_and_never_as_one_of_several(self):
+        class OneLine:
+            def swap(self, items):
+                return {"dps": 100.0 if "to Level of all Projectile Skills" in items[0]["raw"] else 60.0}
+        raw = rare("Gold Amulet", "+3 to Level of all Projectile Skills", "+90 to maximum Life", "30% increased Mana Regeneration Rate")
+        e = entry("Amulet", raw, [0], kind="rare")
+        e["item"]["explicit"].sort()
+        rows, _ = PLANNER.merge(e["item"]["explicit"], "accessory")
+        e |= PLANNER.rare(None, "Amulet", e["item"], 80) | {"carries": PLANNER.carrying(OneLine(), "Amulet", e["item"], rows), "last": 90}
+        self.assertEqual(len(e["carries"]), 1)
+        sl.rare_links(e, PLANNER)
+        for _, q in e["links"]:
+            self.assertIn("explicit.stat_" + e["carries"][0].removeprefix("explicit.stat_"), [f["id"] for g in q["query"]["stats"] if g["type"] == "and" for f in g["filters"]])
+
+    def test_an_anointment_and_a_corruption_are_named(self):
+        item = sl.parse("\n".join(["Rarity: RARE", "Made Up", "Gold Amulet", "Implicits: 2", "{enchant}Allocates Resonance", "{enchant}+1 to Level of all Skills", "+90 to maximum Life", "Corrupted"]), PLANNER.bases)
+        self.assertEqual(sl.by_hand(item), ". Anoint it with Resonance. The plan counts this corruption on it: +1 to Level of all Skills")
+
     def test_a_jewel_that_gives_none_is_asked_as_before(self):
         self.assertEqual(self.link(rare("Sapphire", "12% increased Spell Damage", "4% increased Cast Speed"))[0]["counted"], [])
 

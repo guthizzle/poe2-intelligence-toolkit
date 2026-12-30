@@ -176,7 +176,8 @@ def _now() -> str:
 
 def _save(kind: str, *rows: dict) -> None:
     place = records.KINDS[kind].files[0].rsplit("/", 1)[0].split("/")
-    path = paths.private(*place, f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-{secrets.token_hex(3)}.jsonl")
+    at = time.time_ns()  # to the nanosecond: of two saves in one second the later one counts
+    path = paths.private(*place, f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime(at // 10**9))}-{at % 10**9:09d}{secrets.token_hex(3)}.jsonl")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8", newline="\n")
 
