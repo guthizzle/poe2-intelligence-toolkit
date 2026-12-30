@@ -63,6 +63,11 @@ def stages(skills: set[str]) -> list[dict]:
     return [r for r in _table("fight_stage") if r["pob_id"] in skills]
 
 
+def release(pob_id: str) -> dict:
+    """How long a held skill takes to let go, {} where nobody said and PoB's time from use to use is all there is."""
+    return next((r for r in _table("fight_release") if r["pob_id"] == pob_id), {})
+
+
 def bursts() -> list[dict]:
     """Every known spread or explosion of a dying enemy."""
     return _table("pack_burst")
