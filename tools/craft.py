@@ -137,7 +137,8 @@ def rest_of(r: dict) -> str:
 def free_of(r: dict) -> list[str]:
     """What the start may not hold, as it stops steps: a kind of line the one worked out with doesn't have."""
     has = {k for p in r["places"][:1] for x in p["lines"] for k in (("locked" if x["locked"] else ""), x["made"])}
-    return [] if r["start_rarity"] != "rare" else [w for k, w in (("locked", "fractured"), ("abyss", "desecrated"), ("craft", "crafted")) if k not in has]
+    new = {re.sub(r"[\d.]+", "#", x["text"]) for p in r["places"][1:] for x in p["lines"] if x["good"] and market.HITS.search(x["text"])} if r.get("any_hits") else set()   # an item can't have one kind of damage line twice
+    return [] if r["start_rarity"] != "rare" else [*(f"“{x}”" for x in sorted(new)), *(w for k, w in (("locked", "fractured"), ("abyss", "desecrated"), ("craft", "crafted")) if k not in has)]
 
 
 def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
@@ -261,7 +262,19 @@ def route(craft: str) -> dict:
     on = visits(places)[places[0]["n"]] if places else {}
     for p in places:
         p["met"] = round(on.get(p["n"], 0.0), 4)   # exact: the count saved with a run stops after 300 uses, which cut long loops short
-    return r | {"places": brought_down(r, places), "basis": part("craft_basis")}
+    r = r | {"places": brought_down(r, places), "basis": part("craft_basis")}
+    return any_hits(r) if any(b["what"] == "start price" and market.ANY_HITS in b["says"] for b in r["basis"]) else r
+
+
+def any_hits(r: dict) -> dict:
+    """A weapon bought for its damage, whatever lines give it: those of the example are no longer named at any place, only what they come to together (dps)."""
+    mine = {x["text"] for x in r["places"][0]["lines"] if market.HITS.search(x["text"])}
+    for p in r["places"]:
+        p["marks"] = re.sub(r"“([^”]*)”", lambda m: "its weakest damage line" if m[1] in mine else m[0], p["marks"]) if p["marks"] else p["marks"]
+        for x in p["lines"]:
+            if x["text"] in mine:
+                x["good"], x["hit"] = "", True
+    return r | {"any_hits": True}
 
 
 def brought_down(r: dict, places: list[dict]) -> list[dict]:
@@ -542,7 +555,7 @@ def records_time(text: str) -> datetime:
 
 def bought_words(r: dict) -> list[str]:
     """What to buy: the lines that count, and how many others of each side it holds."""
-    return [f"Buy: {r['start_rarity']} {r['base']}, item level {r['item_level']}+" + (f", with {'; '.join(x['text'].replace(chr(10), ' / ') + (' (locked)' if x['locked'] else '') for x in r['places'][0]['lines'] if x['good']) or 'nothing that counts'}" if r["start"] else "") + (f"; and {rest}, whatever they are" if (rest := rest_of(r)) else "") + (f", none of its lines {' or '.join(no)}" if (no := free_of(r)) else "") + f". {r['start_listed']} like it were listed, last seen {r['start_seen'] or 'never'}." + (" Without a rune socket it needs an Artificer's Orb first, under 0.01 div." if {p["use"] for p in r["places"]} & {n for n, in craft_rules.tables().execute("select rune from craft_opener")} else "")]
+    return [f"Buy: {r['start_rarity']} {r['base']}, item level {r['item_level']}+" + (f", with {'; '.join(x['text'].replace(chr(10), ' / ') + (' (locked)' if x['locked'] else '') for x in r['places'][0]['lines'] if x['good']) or 'nothing that counts'}" + (f"; at least {r['places'][0]['dps']:.0f} damage per second at 20% quality, from whatever lines" if r.get("any_hits") else "") if r["start"] else "") + (f"; and {rest}, whatever they are" if (rest := rest_of(r)) else "") + (f", none of its lines {' or '.join(no)}" if (no := free_of(r)) else "") + f". {r['start_listed']} like it were listed, last seen {r['start_seen'] or 'never'}." + (" Without a rune socket it needs an Artificer's Orb first, under 0.01 div." if {p["use"] for p in r["places"]} & {n for n, in craft_rules.tables().execute("select rune from craft_opener")} else "")]
 
 
 def cmd_show(a) -> int:
