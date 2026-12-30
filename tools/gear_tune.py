@@ -626,7 +626,7 @@ def main() -> int:
     try:
         t.run()
         if not t.done:
-            print("Nothing better found: no file written.")
+            print(f"Out of time after {t.w.checks:,} tries, before anything better was found: no file written. Give it more --minutes." if t.late else "Nothing better found: no file written.")
             return 0
         print(f"{len(t.done)} changes. Before: {t.told(t.first)}. After: {t.told(t.now)}")
         for k, label in (("dps", "Full DPS"), ("ehp", "effective life"), ("move", "movement speed"), ("rarity", "rarity"), ("chaos_res", "chaos resistance")):
