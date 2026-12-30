@@ -46,7 +46,7 @@ before (0.39 s poison Assassin, Gas Arrow + Plague Bearer; V-0009).
 - Set PoB's ailment config honestly (stacks, enemy moving for bleed).
 - `juice_boss.py ttk` with the ailment's element.
 
-- Build feel: count appliers, detonators and curses separately; detonators and curses are the usual cuts (build-craft/build-feel).
+- Build feel: count appliers, detonators and curses separately; detonators and curses are the usual cuts (tools/build_feel.py).
 
 ## Traps
 
@@ -57,5 +57,5 @@ trick without an engine).
 
 | Date | Change | From |
 |---|---|---|
-| 2026-12-21 | Build feel line added (R-0322) | build-craft/build-feel |
+| 2026-12-21 | Build feel line added (R-0322) | tools/build_feel.py |
 | 2026-12-21 | Seeded from curated ailment pages | - |

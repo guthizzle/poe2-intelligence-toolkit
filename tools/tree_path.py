@@ -2,7 +2,7 @@
 """Read a build's passive tree and price tree changes in points.
 
 Every tree suggestion must name the node, its stats, what it replaces and the
-points it costs (research/curated/build-craft/review-checklist). This tool
+points it costs (governance/how-to-build.md). This tool
 gives those numbers from the pinned PoB tree (vendor/pob-poe2, TreeData/1_0).
 
 Usage:

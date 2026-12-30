@@ -34,6 +34,18 @@ def spec(path: Path, title: str) -> set[int]:
     return {int(x) for x in found.get("nodes").split(",") if x}
 
 
+def small_ring(s: ts.Search, tree: set[int]) -> set[int]:
+    """The tree with attribute passives that close a ring in it."""
+    roads = s.travel_kind - tree
+    for u in sorted(tree | {s.start}):
+        for first in sorted(s.graph[u] & roads):
+            for piece in [tp.walk(s.graph, {first}, roads)]:
+                far = sorted(v for v in piece if v != first and any(w in tree and w != u for w in s.graph[v]))
+                if far:
+                    return tree | set(tp.cheapest_path({i: near & (piece | {u}) for i, near in s.graph.items() if i in piece | {u}}, {u}, far[0]))
+    raise AssertionError("no ring of attribute passives here")
+
+
 def quietly(argv: list[str]) -> str:
     said = io.StringIO()
     with mock.patch.object(sys, "argv", ["tree_weights.py", *argv]), contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
@@ -423,6 +435,26 @@ class OnPob(unittest.TestCase):
         stub = next(grown | {v} for u in sorted(grown) for v in sorted(s.graph[u]) if v not in grown and self.small_ends(s, grown | {v}))
         self.assertFalse(s._whole(stub))
         self.assertEqual(s.closed(stub), s.closed(grown))
+
+    def test_small_passives_that_beat_every_cluster_are_let_in_and_filler_goes_back(self):
+        s = self.search(points=20)
+        grown = s.grow(s.anchor)
+        with mock.patch.object(ts.small_passives, "best_cluster", return_value=(0.0, set())), mock.patch.object(ts.small_passives, "LEAST", 0.0):
+            found = s.look_singles(grown)
+            self.assertTrue(s.alone and found)
+            tree = max(found, key=s._scored)
+            self.assertTrue(s._whole(tree) and self.small_ends(s, tree) & s.alone)
+            self.assertFalse(self.small_ends(s, tree) - s.alone)
+        with mock.patch.object(ts.small_passives, "LEAST", 1e9):
+            left, said = s.without_filler(tree)
+        self.assertFalse(self.small_ends(s, left) or said.pay)
+
+    def test_a_second_way_to_what_the_tree_reaches_is_given_back(self):
+        s = self.search(points=20)
+        tree = s.prune(s.grow(s.anchor))
+        ways = small_ring(s, tree)
+        self.assertGreater(len(ways), len(tree))
+        self.assertLessEqual(len(s.prune(ways)), len(tree))
 
     def test_a_cut_takes_the_way_to_the_notable_along(self):
         s = self.search(points=20)

@@ -154,6 +154,8 @@ def split(path: Path, a: argparse.Namespace, say=print) -> dict:
                 tree[n] = tree[n] - s.first | found["tree"]
                 say(f"weapon set {n}: {s.base['goal']:,.4g} to {m['goal']:,.4g} ({ts.pct(m['goal'], s.base['goal']):+.1f}%), effective life {m['ehp']:,.0f}, {found['checks']} trees"
                     + (f"; still lacks {found['shortfall']}" if found["shortfall"] else ""))
+                for line in s.told_alone(found):
+                    say(f"weapon set {n}: {line}")
                 graph, first, nodes, main = s.graph, s.start, s.nodes, on_tree(w, tree[1] | tree[2])
         joined = tp.connected(graph, first, tree[1] & tree[2] & main | {first})
         shared = (tree[1] | tree[2]) - (main - joined)

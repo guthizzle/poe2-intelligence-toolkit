@@ -27,8 +27,8 @@ every real source and leave off only unused ones.
 
 Mapping buttons = press, minus skills you name as bossing-only. On-kill
 explosions PoB lists (source Explode) count as triggered. Flasks and
-charms are not counted. Rules and the reporting format:
-research/curated/build-craft/build-feel.md.
+charms are not counted. Report each loadout's count and names, with
+bossing-only extras apart; the count should not rise from stage to stage.
 
 Usage:
   python tools/build_feel.py <build.xml> [--boss-only "Name,Name"] [--auto "Name"] [--press "Name"] [--json]
