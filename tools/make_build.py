@@ -383,15 +383,28 @@ def attribute_picks(asked: dict[str, int | list], ids: set[int], most: str) -> d
     return out
 
 
-def skill_id(gem: str, part: int = 1) -> str:
-    """PoB's own name for a gem's skill, or for a later part of it (a crossbow's ammunition is part 1, its bolts part 2)."""
+def skill_id(gem: str, part: int = 1, stat_set: int = 0) -> str:
+    """PoB's own name for a gem's skill, or for a later part of it (a crossbow's ammunition is part 1, its bolts part 2). stat_set: the part must have it."""
     text = (tree_path.obtainable.POB / "Data" / "Gems.lua").read_text(encoding="utf-8")
     at = text.find(f'\t\tname = "{gem}",')
     if at < 0:
         raise BadPlan(f"no gem called {gem!r}")
     block = text[at:text.index("\n\t}", at)]
     ids = re.findall(r'\b(?:grantedEffectId|additionalGrantedEffectId\d+) = "([^"]+)"', block)
-    return ids[min(part, len(ids)) - 1]
+    own = ids[min(part, len(ids)) - 1]
+    if stat_set > 1 and stat_sets(own) < stat_set:   # a crossbow's ammunition has one stat set; its bolts have the explosion
+        return next((i for i in ids if stat_sets(i) >= stat_set), own)
+    return own
+
+
+@lru_cache(None)
+def stat_sets(skill: str) -> int:
+    """How many stat sets PoB has for a skill, by its id."""
+    for f in sorted((tree_path.obtainable.POB / "Data" / "Skills").glob("*.lua")):
+        text = f.read_text(encoding="utf-8")
+        if (at := text.find(f'\nskills["{skill}"] = {{')) >= 0:
+            return len(re.findall(r"^\t\t\[\d+\] = \{$", text[at:text.index("\n}", at)].partition("\n\tstatSets = {")[2], re.M))
+    return 0
 
 
 def minion_id(monster: str) -> str:
@@ -423,7 +436,9 @@ def source(giver: str, nodes: dict, taken: list[int], worn: dict[str, str], know
         title, base = raw[1], raw[2] if len(raw) > 2 else ""
         return f"Item:{worn[giver]}:{title}" + (f", {base}" if raw[0].endswith(("UNIQUE", "RARE")) else "")
     for i in taken:
-        if str(tree_path.view(nodes[i]).get("name", "")).lower() == giver.lower():
+        options = nodes[i].get("options")
+        picks = [o.get("name") for o in options.values() if o.get("effectId")] if isinstance(options, dict) else []   # Brew Concoction is taken by its choice's name
+        if giver.lower() in (str(name).lower() for name in (tree_path.view(nodes[i]).get("name", ""), *picks)):
             return f"Tree:{i}"
     raise BadPlan(f"\"from\": {giver!r} is neither an item slot nor a passive in this loadout")
 
@@ -647,7 +662,7 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
                     node.set("skillId", g.get("id") or skill_id(gem["name"]))  # else PoB makes a second group for it and drops this one
                 if first.get("stat_set"):
                     for tag in ("StatSetIndex", "StatSetCalcsIndex"):
-                        ET.SubElement(node, tag, grantedEffect=g["id"] if g.get("id") and part == "1" else skill_id(gem["name"], int(part)), index=str(first["stat_set"]))
+                        ET.SubElement(node, tag, grantedEffect=g["id"] if g.get("id") and part == "1" else skill_id(gem["name"], int(part), int(first["stat_set"])), index=str(first["stat_set"]))
         numbers = {number: raw for raw, number in known.items()}
         warnings += [f"{title}, {slot}: {why}" for slot, why in affix_check.jewels_worn(worn, numbers)]
         item_set = ET.SubElement(items, "ItemSet", id=str(n), title=title, weaponSet=str(x.get("active_weapon_set", 1)))

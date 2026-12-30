@@ -592,7 +592,7 @@ def classes(w: Work, only: str | None = None) -> list[tuple[float, str, str, lis
 def change_class(plan: dict, cls: str, asc: str, passives: list[int]) -> dict:
     """The plan for another class: its ascendancy, and the lending build's plain jewels in the nearest sockets. The tree comes later."""
     nodes, x = make_build.tree_data()["nodes"], plan["loadouts"][0]
-    givers = [None, *x["items"], *(nodes[i]["name"] for i in passives)]
+    givers = [None, *x["items"], *(nodes[i]["name"] if isinstance(i, int) else i for i in passives)]
     main, start, _, _ = make_build.graphs(nodes, cls, asc)
     far, edge = {start: 0}, [start]
     for u in edge:
@@ -671,7 +671,9 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     x["name"], hands = build_stages.title(build_stages.of("", level_in(x["name"])).id, level_in(x["name"])), ""
     if giver and skill_test.TREE in x["custom"]:   # another ascendancy's build lent only its gear
         ids = {n["name"]: i for i, n in make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("ascendancyName") == giver[1]}
-        plan = in_hand(change_class(plan, plan["class"], giver[1], routes(make_build.tree_data()["nodes"], giver[1])[ids[giver[0]]]))[0]
+        at = ids.get(giver[0]) or next(i for i, n in make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("ascendancyName") == giver[1] and giver[0] in make_build.options(n).values())
+        way = routes(make_build.tree_data()["nodes"], giver[1])[at]
+        plan = in_hand(change_class(plan, plan["class"], giver[1], way if giver[0] in ids else [*way[:-1], giver[0]]))[0]   # a choice is taken by its name
     w = Work(folder, with_rewards(bare(plan)))
     try:
         w.drop_buffs()

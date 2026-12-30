@@ -33,7 +33,7 @@ AILMENT = r"(ignit|shock|fr(eez|oze)|chill|electrocut|poison|bleed)\w*"
 WHEN = r"\b(when|whenever|if|on|each time|every time|after|for (each|every)|every|per|by)\b[^.]{0,45}"
 # event: (what makes it, what goes off on it)
 EVENTS = {
-    "hit taken": (r"self-damage|(?<!enemies )(?<!targets )\btake \d[\d.()—-]* \w+ damage\b|reflected (back )?to you|damage to (you|yourself)",
+    "hit taken": (r"self-damage|(?<!enemies )(?<!targets )\btake \d[\d.()—-]*( to \d[\d.]*)? \w+ damage\b|reflected (back )?to you|damage to (you|yourself)",
                   r"\b(when|if|whenever|time|by)\b[^.]{0,25}(\byou are|you're|\bis|\bare|destroyed by an enemy) hit\b|when hit\b|"
                   r"\bhits? (that hit )?you\b|hits? you take|\bafter you take\b|destroyed by an enemy hit"),
     "block": (r"chance to block|\bblocks? (all|hits)|blocking the hit", WHEN + r"\bblock(ed|ing)?\b"),
