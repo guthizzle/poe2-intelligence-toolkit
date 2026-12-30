@@ -37,7 +37,7 @@ import time
 import zlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import craft_buyers
@@ -470,8 +470,14 @@ def cmd_sweep(a) -> int:
         print(f"{base}{' with ' + '; '.join(aim) if aim else ''}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
         return base, r
 
+    def known(base: str) -> tuple[str, dict | None]:
+        """What a search of the last --keep hours saved for it, or else a new one: a sweep that was stopped goes on where it was."""
+        since = (datetime.now(timezone.utc) - timedelta(hours=a.keep)).strftime("%Y-%m-%dT%H:%MZ")
+        rows = asked(CURRENT + " and base = ? and bank = ? and aim is null and at >= ?", (base, a.bank, since)) if a.keep else []
+        return (base, max(rows, key=hourly)) if rows else one(base, a.quick)
+
     with ThreadPoolExecutor(a.workers) as pool:
-        first = {} if a.openings_only else dict(pool.map(lambda b: one(b, a.quick), can))
+        first = {} if a.openings_only else dict(pool.map(known, can))
         import craft_targets
         opened = craft_targets.best(can, craft_rules.goal("craft"), a.bank)[:a.openings]   # a search without an aim settles for the first small profit, so the dear finished items get one of their own
         print(f"\nThe {len(opened)} widest openings (tools/craft_targets.py):", flush=True)
@@ -811,6 +817,7 @@ def main() -> int:
     e.add_argument("--quick", type=int, default=300, help="places looked at for each base")
     e.add_argument("--deep", type=int, default=16)
     e.add_argument("--openings", type=int, default=40, help="how many dear finished items (tools/craft_targets.py) get a search that aims at them")
+    e.add_argument("--keep", type=float, default=0, help="bases searched in the last so many hours keep what was found then: to go on after a stop")
     e.add_argument("--openings-only", action="store_true", help="only those: the bases were searched already")
     e.add_argument("--workers", type=int, default=3)
     k = sub.add_parser("fracture", help="can a copied item get a locked line, with what odds, and is it worth it")
