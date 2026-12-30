@@ -5,3 +5,4 @@
 .rec-two{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .rec-now{border-color:var(--go)}.rec-now h2{overflow-wrap:anywhere}.rec-now ol{list-style:none;margin:10px 0 14px;padding:0;max-height:50vh;overflow:auto}
 .rec-now li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;border-top:1px solid var(--line);padding:4px 0}.rec-now li span{font-weight:600;overflow-wrap:anywhere}.rec .i-unique{color:var(--i-unique)}
+.rec-line{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}@media(max-width:859px){.rec-pc{display:none}}

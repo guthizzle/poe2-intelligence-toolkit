@@ -25,6 +25,7 @@ VIEWS = {
     "campaign": ["campaign-stash/app/campaign.js", "campaign-stash/app/campaign.css"],
     "gear": ["gear-page/app/gear.js", "gear-page/app/gear.css"],
     "money": ["money-report/app/route.js", "money-report/app/money.js", "money-report/app/money.css"],
+    "prices": ["price-check/app/prices.js", "price-check/app/prices-worker.js", "price-check/app/prices.css"],
     "record": ["test-lab/app/page/recorder.js", "test-lab/app/page/recorder.css"],
     "data": ["database-viewer/page/data.js", "database-viewer/page/data.css"],
 }
@@ -47,6 +48,13 @@ def gather(folder: Path, without=()) -> list[Path]:
         out += [Path(shutil.copy(f, folder / kept / f.name)) for f in art]
         if not art:
             print(f"note: no art for {view} here, so it stays without pictures: python tools/{tool}", file=sys.stderr)
+    if "prices" not in without:   # Python for the browser, which runs the estimate
+        import price_page
+        kept = paths.private("app", "price-engine") / price_page.PYODIDE[0]
+        (folder / "pyodide").mkdir(exist_ok=True)
+        out += [Path(shutil.copy(kept / f, folder / "pyodide" / f)) for f in price_page.ENGINE if (kept / f).exists()]
+        if not (kept / price_page.ENGINE[0]).exists():
+            print("note: no Python for the browser here, so Price check can't price: python tools/price_page.py", file=sys.stderr)
     page = folder / "index.html"
     text = page.read_text(encoding="utf-8")
     if "record" not in without and not re.search(r'id="claude-artifacts-manifest">[^<]*"full-access"', text):
