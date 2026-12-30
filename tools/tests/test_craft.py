@@ -193,6 +193,28 @@ class Market(unittest.TestCase):
         self.assertEqual(self.starts("Oak Stick", [("Ash Stick", 2), ("Ash Stick", 5)], most={"prefix": 2, "suffix": 2}), [], "a base with fewer places is a market of its own")
 
 
+    def test_a_double_line_counts_as_the_single_one_it_holds(self):
+        """A craft threw a line of physical damage and accuracy away as junk, and as a kind of its own it pushed cold damage out."""
+        roll = lambda n, text, family: {"id": f"m{n}", "src": "Oak", "side": "prefix", "text": text, "family": family, "level": n}  # noqa: E731
+        pool = [roll(1, "(20-20)% increased Physical Damage", "Physical"), roll(2, "(60-60)% increased Physical Damage", "Physical"), roll(3, "(70-70)% increased Physical Damage\n+(50-50) to Accuracy Rating", "Both"), roll(4, "+(50-50) to Accuracy Rating", "Accuracy")]
+        texts = ["60% increased Physical Damage\n+50 to Accuracy Rating", "60% increased Physical Damage", "+50 to Accuracy Rating"]
+        rows = [{"base": "Oak Stick", "corrupted": False, "div": n, "own": [{"text": t, "side": "prefix"}, {"text": "+9 to Strength", "side": "suffix"}]} for n, t in enumerate(texts * 3)]
+        worth = lambda shown: 1 + sum(float(re.search(r"(\d+)% increased Physical", x["text"])[1]) for x in shown["lines"] if "Physical" in x["text"]) / 10  # noqa: E731
+        engine, pricer = mock.Mock(look=lambda items: items), mock.Mock(models=[mock.Mock(estimate=worth)])
+        with mock.patch.object(market, "lines", lambda r, pairs: r["own"]), mock.patch.object(market, "as_item", lambda base, shown: shown):
+            got = route_finder.worthwhile(engine, pricer, "Oak Stick", rows, pool, 82, [], {"prefix": 1, "suffix": 1})["classes"]
+        self.assertEqual(got.get("m3/Oak"), got["m2/Oak"], "as good as the single line of the same number")
+        self.assertNotIn("m4/Oak", got)
+
+    def test_cheap_rares_leave_room_for_magic_starts(self):
+        """The magic start of the best craft of a base was cut from the list behind nine spoiled rares that cost less."""
+        row = lambda div, *mods: {"base": "Oak Stick", "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, 1), "features": {}, "mods": " | ".join(mods)}  # noqa: E731
+        rows = [row(0.1, f"+{n} to Strength {{S1}}", "+1 to Junk {S2}", "+1 to Junk {S3}") for n in range(20) for _ in "12"] + [row(2, "+99 to Strength {S1}")] * 2
+        look = lambda items: [{"dps": 0, "lines": [[x["text"], x["side"], x["made"], x["locked"], x["text"] if "Strength" in x["text"] else "x"] for x in i["lines"]]} for i in items]  # noqa: E731
+        with mock.patch.object(market, "white", lambda *a: (0.5, "assumed", 82)), mock.patch.object(market, "strength", lambda shown: {}):
+            got = Counter(s["rarity"] for s in market.starts(look, rows, "Oak Stick", 50))
+        self.assertEqual((got["magic"], got["rare"]), (1, market.NEAR))
+
     def test_a_lucky_find_has_to_be_for_sale_today(self):
         """The two best crafts started from items seen 2.5 days before: a search found neither."""
         row = lambda div, day, power: {"base": "Oak Stick", "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, day), "features": {}, "mods": f"+{power} to Strength {{S1}} | +{power} to Dexterity {{S2}} | +{power} to Intelligence {{S3}}"}  # noqa: E731
@@ -200,7 +222,7 @@ class Market(unittest.TestCase):
         with mock.patch.object(market, "white", lambda *a: (0.5, "assumed", 82)), mock.patch.object(market, "strength", lambda shown: {}):
             cost = lambda rows: [round(s["cost"] - s["gold"] / 1e6 * market.GOLD) for s in market.starts(look, rows, "Oak Stick", 50) if s["rarity"] == "rare"]  # noqa: E731
             self.assertEqual(cost([row(3, 1, 9), row(4, 1, 9), row(20, 4, 9)]), [20], "the only one of today, at its own ask")
-            self.assertEqual(cost([row(3, 4, 9), row(4, 4, 9), row(20, 4, 9)]), [4], "of several, the second cheapest")
+            self.assertEqual(cost([row(3, 4, 9), row(4, 4, 9), row(20, 4, 9)]), [4, 3], "of several, the second cheapest, and the cheapest as that very item")
 
     def test_a_weapon_starts_from_whatever_lines_give_its_damage(self):
         """With exact lines there was one like it in a week; with as much damage there are several today."""
@@ -210,6 +232,21 @@ class Market(unittest.TestCase):
         with mock.patch.object(market, "white", lambda *a: (0.5, "assumed", 82)), mock.patch.object(market, "strength", lambda shown: {"dps": 500}):
             got = [s for s in market.starts(look, rows, "Oak Stick", 50, pool=[{**self.ROLL, "side": "suffix", "text": "+4 to Level of all Melee Skills"}, {**self.ROLL, "side": "suffix", "text": "25% increased Attack Speed"}, {**self.ROLL, "side": "suffix", "text": "+(10-30) to Strength"}, *({**self.ROLL, "side": "prefix", "text": f"Adds (1-5) to (2-6) {k} Damage"} for k in ("Fire", "Cold", "Lightning"))]) if market.ANY_HITS in s["why"]]
         self.assertEqual([(round(s["cost"] - s["gold"] / 1e6 * market.GOLD, 2), s["listed"]) for s in got], [(5, 3)], "the second cheapest with that much damage; one with attack speed is another start, a weak one none")
+
+    def test_a_dear_base_is_no_price_for_a_cheap_one(self):
+        """A longsword was priced by greatswords, which ask twice as much for the same damage."""
+        row = lambda base, dps, div: {"base": base, "div": div, "corrupted": False, "features": {"dps": dps, "+# to level of all melee skills": 4}}  # noqa: E731
+        rows = [row(base, 600 + 2 * n, div) for n in range(20) for base, div in (("Dear", 40), ("Cheap", 10), ("Plain", 20), ("Plain", 20))]
+        got = market.dearer(rows)
+        self.assertGreater(got["Dear"], 1.5)
+        self.assertLess(got["Cheap"], 0.7)
+        self.assertEqual(round(got["Plain"], 2), 1.0)
+
+    def test_a_stronger_weapon_sells_for_no_less(self):
+        """A page gave 692 damage 15.1 div and 734 damage 13.4. A weapon with a level less is another market."""
+        place = lambda n, dps, sells, met, good="+5", use=None: {"n": n, "dps": dps, "sells": sells, "met": met, "use": use, "lines": [{"good": good}]}  # noqa: E731
+        got = craft.stronger_dearer([place(1, 0, 0, 1, use="Reveal"), place(2, 692, 15, 0.3), place(3, 734, 12, 0.1), place(4, 700, 5, 0.2, "+4"), place(5, 800, 40, 0.1)])
+        self.assertEqual([round(p["sells"], 2) for p in got], [0, 14.25, 14.25, 5, 40])
 
     def test_a_weapon_bought_for_its_damage_names_no_damage_line(self):
         line = lambda text, good, side="prefix": {"text": text, "good": good, "side": side, "made": "roll", "locked": False}  # noqa: E731

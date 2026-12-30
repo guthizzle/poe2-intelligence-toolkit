@@ -31,6 +31,7 @@ import price_match  # noqa: E402
 SEEN = 8         # listings a line needs before its worth says something
 LINES = 10       # lines asked for, of which NEED have to be there
 NEED = 3
+DEAR = 20        # what the owner wants a craft to bring, about
 TOP = 0.6        # a start is as strong as the best 4 in 10 of the saved listings of its kind
 ROOM = "# Empty Prefix Modifiers :: 1:", "# Empty Suffix Modifiers :: 1:"
 MAIN = "dps", "es", "ar", "ev"
@@ -83,6 +84,18 @@ def searches(take: int, kinds: list[str] = (), magic: bool = False) -> list[dict
     return [search(k, rows, magic) | {"take": take} for k, rows in sorted(by.items()) if len(rows) >= market.ENOUGH]
 
 
+def best_bases(take: int, kinds: list[str] = (), most: int = 1) -> list[dict]:
+    """The magic searches once more, for the `most` bases of each kind with the most saved rares at DEAR divines or more: a search of the whole kind, cheapest first, is full of bases nobody wants finished."""
+    dear = defaultdict(Counter)
+    for r in item_value.saved(None):
+        if r["div"] >= DEAR and r["base"]:
+            try:
+                dear[craft_links.category(r["base"])][r["base"]] += 1
+            except StopIteration:
+                continue
+    return [s | {"id": f"{s['id']}-{base.lower().replace(' ', '-')}", "item": base} for s in searches(take, kinds, True) for base, _ in dear[s["category"]].most_common(most)]
+
+
 def of_crafts(names: list[str], take: int = 10) -> list[dict]:
     """The starts of these saved crafts: whether one can be bought today, and for what."""
     import craft
@@ -102,9 +115,10 @@ def main() -> int:
     p.add_argument("--take", type=int, default=40, help="listings to read of each")
     p.add_argument("--kind", nargs="+", default=[], help="only these of the trade site's categories")
     p.add_argument("--magic", action="store_true", help="magic items with two good lines instead of rare ones")
+    p.add_argument("--best", type=int, metavar="N", help="magic items, but only of the N bases of each kind that most often ask 20 div or more finished")
     p.add_argument("--craft", nargs="+", default=[], help="only the starts of these saved crafts, 10 listings each")
     a = p.parse_args()
-    print(json.dumps(of_crafts(a.craft) if a.craft else searches(a.take, a.kind, a.magic), ensure_ascii=False, indent=1))
+    print(json.dumps(of_crafts(a.craft) if a.craft else best_bases(a.take, a.kind, a.best) if a.best else searches(a.take, a.kind, a.magic), ensure_ascii=False, indent=1))
     return 0
 
 
