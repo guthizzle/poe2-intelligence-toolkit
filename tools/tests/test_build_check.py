@@ -170,6 +170,13 @@ class MadeUpBuild(unittest.TestCase):
         self.assertEqual(self.found[ident]["level"], "fail", self.found[ident])
         return self.found[ident]["what"]
 
+    def test_a_planner_file_beside_it_is_compared(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "beside.xml"
+            path.write_bytes(self.before)
+            path.with_suffix(".build").write_text('{"passives": [], "skills": []}', encoding="utf-8")
+            self.assertIn("planner-stale", " ".join(f["id"] for f in bc.check(path)["findings"]))
+
     def test_it_fails_and_measures(self):
         self.assertFalse(self.result["ok"])
         row, = self.result["loadouts"]
