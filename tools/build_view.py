@@ -42,15 +42,18 @@ import json
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_settings  # noqa: E402
 import db  # noqa: E402
+import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import paths  # noqa: E402
 import receipt  # noqa: E402
-from pob_headless import Pob  # noqa: E402
+from pob_headless import Pob, PobError  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "tools" / "build_view.html"
@@ -109,7 +112,9 @@ def item_view(i: dict, bonded: bool) -> dict:
     while out and out[-1] == "":
         out.pop()
     title = i.get("title") or i["name"]
-    return {"n": title, "b": i["base"] if i.get("title") else "", "r": i["rarity"].lower(), "t": i.get("type"),
+    if i["rarity"] == "RARE":   # its own name is random, and a searched one has none
+        title = i["base"]
+    return {"n": title, "b": i["base"] if title != i["base"] else "", "r": i["rarity"].lower(), "t": i.get("type"),
             "l": out, **({"u": 1} if unsupported else {})}
 
 
@@ -123,6 +128,35 @@ def gem_catalogue() -> dict[str, dict]:
         if old and old.group(1) in own:
             out[r["name"]] = own[old.group(1)]
     return out
+
+
+def counts_on(settings: dict[str, str]) -> list[str]:
+    """What is typed into PoB for the numbers to hold, in words: the distance, stacks and conditions. What any fight has (you hit, you attacked) is left out."""
+    out = []
+    for var, value in settings.items():
+        words = " ".join(re.findall(r"[A-Z][a-z]*", var)).lower()
+        if var == "enemyDistance" and float(value) > 0:
+            out.append(f"the enemy {float(value) / 10:g} m away")
+        elif var.startswith("multiplier") and re.fullmatch(r"\d+(\.\d+)?", value) and float(value) > 0:
+            out.append(f"{float(value):g} {words}")
+        elif var.startswith("condition") and value == "true" and not re.search(r"\b(hit|attacked|used skill|cast spell) recently$", words):
+            out.append(words)
+    return out
+
+
+def settings_of(path: Path, loadout: str) -> dict[str, str]:
+    """{PoB's name of a setting: its value} in the file for this loadout."""
+    try:
+        rows = build_settings.config_set(ET.parse(path).getroot(), loadout or None)
+    except (PobError, ET.ParseError, OSError):
+        return {}
+    return {x.get("name", ""): x.get("number") or x.get("boolean") or x.get("string") or "" for x in rows.iter("Input")}
+
+
+def rewards(nodes: list[dict]) -> list[str]:
+    """What the campaign's quest rewards in this tree give."""
+    book = make_build.tree_data()["nodes"]
+    return [stat_text(s) for n in nodes if (book.get(n["id"]) or {}).get("isQuestReward") for s in n.get("stats") or []]
 
 
 def small_effect(nodes: list[dict]) -> tuple[int, str]:
@@ -344,7 +378,9 @@ class Page:
                      or Path(entry["path"]).stem)
             label = entry.get("label") or ""
             name = f"{label}: {shown}" if label and len(raw) > 1 else label or shown
-            out.append({"title": title, **self.loadout(base, view, name, facts.get(title, facts.get("*", {}))),
+            path = Path(entry["path"])
+            needs = [[head, ", ".join(rows)] for head, rows in (("The numbers count on", counts_on(settings_of(path if path.exists() else paths.private() / path, title))), ("Quest rewards taken", rewards(view["nodes"]))) if rows]
+            out.append({"title": title, **({"needs": needs} if needs else {}), **self.loadout(base, view, name, facts.get(title, facts.get("*", {}))),
                         **{k: v for k, v in (entry.get("own") or {}).get(title, {}).items()
                            if k in ("loop", "buttons", "catch")}})
         return out
