@@ -22,14 +22,17 @@ const fake = mode => {
 (async () => {
   const browser = await chromium.launch(), BOOTS = "Item Class: Boots\nRarity: Unique\nSeven-League Step\nRawhide Boots\n--------\n47% speed", JEWEL = "Item Class: Jewels\nRarity: Rare\nDoom <b>Eye</b>\nSapphire";
   try {
-    for (const mode of process.env.ONLY?.split(",") || ["pc", "phone", "offline", "refused", "crafts"]) {
+    for (const mode of process.env.ONLY?.split(",") || ["pc", "phone", "offline", "refused", "crafts", "price"]) {
       const ctx = await browser.newContext({ viewport: mode === "phone" ? { width: 390, height: 800 } : { width: 1200, height: 800 } }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(4000); p.on("pageerror", e => errors.push(e.message));
       await p.route("**/*", r => { const f = path.join(folder, new URL(r.request().url()).pathname.slice(1) || "index.html"); return fs.existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: "" }); });
-      await p.addInitScript(fake, mode); await p.goto("http://app.test/#" + (mode === "crafts" ? "listings" : "gear"));
-      const box = p.locator(mode === "crafts" ? "main .listings [data-rec]" : "main .gear .rec"), says = async t => { await box.getByText(t).first().waitFor(); }, press = t => box.getByRole("button", { name: t, exact: true }).first().click();
+      await p.addInitScript(fake, mode); await p.goto("http://app.test/#" + ({ crafts: "listings", price: "prices" }[mode] || "gear"));
+      const box = p.locator(mode === "price" ? "main .prices" : mode === "crafts" ? "main .listings [data-rec]" : "main .gear .rec"), says = async t => { await box.getByText(t).first().waitFor(); }, press = t => box.getByRole("button", { name: t, exact: true }).first().click();
       if (mode === "crafts") await p.getByRole("button", { name: "Add item", exact: true }).click();
-      await box.getByText(mode === "crafts" ? "Finished crafts" : mode === "offline" ? "Press Run" : "Twink gear").first().waitFor().catch(() => {});
-      if (mode === "phone") { await says("Install the companion"); assert.equal(await box.getByRole("button", { name: "Run" }).count(), 0); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390)); }
+      await box.getByText(mode === "price" ? "Watch my" : mode === "crafts" ? "Finished crafts" : mode === "offline" ? "Press Run" : "Twink gear").first().waitFor().catch(() => {});
+      if (mode === "price") { await press("Watch my Ctrl+C"); await says("Watching."); await p.waitForTimeout(60); const kept = () => p.evaluate(() => F["C:\\u\\PoE2 recorder\\lists\\price-check.txt"]?.includes("===") || false);
+        for (let i = 0; i < 2; i++) { await p.evaluate(x => copy(x), BOOTS); await says("Loading the saved prices"); await p.waitForTimeout(80); assert.equal(await kept(), false, "dropped, so the same item can be asked again"); }
+        await press("Stop watching"); await box.getByRole("button", { name: "Watch my Ctrl+C" }).waitFor(); assert.equal(await p.evaluate(() => Object.keys(F).some(k => k.includes("price-check"))), false); assert.ok(!Object.keys(await p.evaluate(() => D)).includes("lists/price-check")); }
+      else if (mode === "phone") { await says("Install the companion"); assert.equal(await box.getByRole("button", { name: "Run" }).count(), 0); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390)); }
       else if (mode === "crafts") {
         const D_ = () => p.evaluate(() => D), one = async (t, n) => { await press("Run" + n); await says("Recording:"); await p.waitForTimeout(60); await p.evaluate(x => copy(x), t); await says("1 item. Added"); await press("Save"); await p.waitForFunction(() => D["lists/finished-crafts"]?.taken === D["lists/finished-crafts"]?.savedAt && D["lists/finished-crafts"]?.taken); };
         await one(BOOTS, ""); const first = (await D_())["lists/finished-crafts"].taken; if (process.env.SHOT_CRAFTS) await p.screenshot({ path: process.env.SHOT_CRAFTS });
@@ -48,7 +51,7 @@ const fake = mode => {
           assert.equal(d.items[0].text, BOOTS); assert.ok(d.savedAt && d.why && d.asked); await says("1 item saved");
         } else { await press("Save"); await says("Claude can't see them yet"); }
       }
-      assert.deepEqual(errors, []); await ctx.close(); console.log("PASS " + { pc: "run, copy, remove, stop, carry on, reload and save", phone: "a phone shows the lists and no Run", offline: "a save without the store stays on the PC", refused: "an earlier Don't allow says so and opens the permissions", crafts: "finished crafts go to the listings, and the next Run starts an empty list" }[mode]);
+      assert.deepEqual(errors, []); await ctx.close(); console.log("PASS " + { pc: "run, copy, remove, stop, carry on, reload and save", phone: "a phone shows the lists and no Run", offline: "a save without the store stays on the PC", refused: "an earlier Don't allow says so and opens the permissions", crafts: "finished crafts go to the listings, and the next Run starts an empty list", price: "watching for a price keeps no list, and the same item can be copied again" }[mode]);
     }
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

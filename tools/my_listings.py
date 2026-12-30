@@ -309,6 +309,11 @@ def refresh_money() -> None:
             print("the test of the top end is over a week old: python tools/price_error.py --top (4 minutes)")
     except (Exception, SystemExit) as e:  # noqa: BLE001
         print(f"WARNING: the Money tab keeps its old margins of error ({type(e).__name__}: {e}). Try python tools/price_error.py", file=sys.stderr)
+    try:
+        import price_page   # after the margins of error, which are part of what it packs
+        print(f"and Price check in the app prices from {price_page.write()['listings']:,} saved listings")
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        print(f"WARNING: Price check in the app keeps its old prices ({type(e).__name__}: {e}). Try python tools/price_page.py", file=sys.stderr)
 
 
 def cmd_check(a) -> None:

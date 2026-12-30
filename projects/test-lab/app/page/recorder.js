@@ -1,5 +1,6 @@
 /* The item recorder as a part any page of the companion app can hold: press Run, press Ctrl+C on items in the game, press Save.
    Recorder.mount(el, ctx, { id, title, why }) draws one list in el. Without the third argument it draws every list and a field for a new one.
+   With { id, title, follow } nothing is kept: every item goes to follow(text) as it is copied (the Price check page), and the same item can be copied again.
    A list is a document in the app's store: lists/<id> = { title, why, asked, savedAt, items: [{ at, text }] }; savedAt and items come with Save, text is what the game copied.
    A page that takes a saved list over for good (Listings does, with finished crafts) writes its savedAt as "taken" in the document. The next Run then starts an empty list.
    An agent asks for a list by writing the document without them. On the PC (the app installed from the Claude desktop app) this starts TestPool.exe --items, which has
@@ -19,7 +20,8 @@ function paint({ el: box, only }) {
   const typed = box.querySelector("input")?.value || "", focused = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT", top = box.querySelector("ol")?.scrollTop;
   box.replaceChildren();
   if (note) { const p = el("p", note, "rec-note"); p.setAttribute("role", "status"); box.append(p); if (blocked) box.append(button("Open permissions", "main", allow)); }
-  if (now && (!only || only.id === now.id)) box.append(panel());
+  if (now && (!only || only.id === now.id)) box.append(now.follow ? watching() : panel());
+  if (only?.follow) { if (now?.id !== only.id) box.append(watcher(only)); return; }
   if (!lists) { box.append(el("div", null, "skeleton")); return; }
   const on = !!desktop?.fs, own = Object.fromEntries(Object.entries(drafts).filter(([id]) => !lists[id]));
   const all = only ? [[only.id, { ...only, ...own[only.id], ...lists[only.id] }]] : Object.entries({ ...own, ...lists }).sort(([, a], [, b]) => (!!a.savedAt - !!b.savedAt) || String(b.savedAt || b.asked || "").localeCompare(String(a.savedAt || a.asked || "")));
@@ -40,6 +42,14 @@ function row(id, l, on) {
   if (left) two.append(button("Save", "", () => saveOnly(id)));
   two.append(button(left ? "Carry on" : l.savedAt ? "Run again" : "Run", "main", () => record(id, l.title || id)));
   for (const b of two.children) b.disabled = busy; r.append(two); return r;
+}
+const line = (words, ...more) => { const d = el("div", null, "rec-line"); d.append(...more, el("small", words)); return d; };
+function watching() { const stop = button("Stop watching", "", () => finish(false)); stop.disabled = !!now.end; return line(now.note, stop); }
+function watcher(only) {
+  if (desktop?.fs) { const b = button("Watch my Ctrl+C", "main", () => record(only.id, only.title, only.follow)); b.disabled = busy; return line(now ? `Recording “${now.title}” now. Stop that first.` : "Every item you copy in the game is priced by itself", b); }
+  if (offer === "available") return line("Then every item you copy in the game is priced by itself", button("Install on this PC", "", () => ask("request")));
+  if (offer === "installed" && desktop.install.open) return line("There every item you copy in the game is priced by itself", button("Open the PC app", "", () => ask("open")));
+  const d = line("In the app on your PC, every item you copy in the game is priced by itself"); d.classList.add("rec-pc"); return d;
 }
 function panel() {
   const p = el("section", null, "card rec-now"), ol = el("ol"), ends = el("div", null, "rec-two"), save = button("Save", "main", () => finish(true)), stop = button("Stop for now", "", () => finish(false));
@@ -107,24 +117,29 @@ async function oops(e) {
   draw();
 }
 const allow = () => desktop.permissions.manage().then(async () => { if (await desktop.permissions.state("full-access") === "granted") { blocked = false; note = "Allowed. Press Run."; } draw(); }).catch(() => { note = "Right-click the companion's title bar, choose Permissions, turn on “Full access to this computer”, then press Run."; draw(); });
+const forget = id => fs().rm(at("lists", id + ".txt")).catch(() => {}); // what was only followed is no list
 async function saveOnly(id) { if (busy) return; busy = true; draw(); try { await save(id); } catch (e) { await oops(e); } busy = false; draw(); }
 const running = { get() { try { return JSON.parse(sessionStorage.getItem("rec-now")); } catch { return null; } }, set(v) { try { v ? sessionStorage.setItem("rec-now", JSON.stringify(v)) : sessionStorage.removeItem("rec-now"); } catch {} } };
-async function record(id, title) {
+async function record(id, title, follow) {
   if (busy) return; busy = true; blocked = false; note = "Getting ready."; draw();
   try {
     await place(); await build();
+    if (follow) await forget(id);
     const done = readList(await listFile(id)).savedAt; if (done && lists?.[id]?.taken === done) await fs().rm(at("lists", id + ".txt")); // another page has taken these over, so the next ones start a new list
     const p = desktop.childProcess.spawn(at("TestPool.exe"), ["--items", id, "--title", title], { cwd: home });
-    const me = { id, title, p, items: readList(await listFile(id)).items, note: "Go to the game and press Ctrl+C on each item." };
+    const me = { id, title, p, follow, items: readList(await listFile(id)).items, note: follow ? "Watching. Go to the game and press Ctrl+C on an item." : "Go to the game and press Ctrl+C on each item." };
     me.over = new Promise((ok, no) => { p.on("exit", ok); p.on("error", no); });
     const said = { added: () => "Added " + nameOf(me.items.at(-1)?.text || "") + ".", again: () => "That one is already on the list.", removed: () => "Removed." };
     let rest = "", turn = Promise.resolve();
     p.stdout.on("data", chunk => { const lines = (rest + chunk).split(/\r?\n/); rest = lines.pop();
       for (const line of lines) turn = turn.then(async () => { const trouble = line.match(/^trouble (.*)/)?.[1]; if (!trouble && !said[line]) return;
-        me.items = readList(await listFile(id)).items; me.note = trouble ? "That could not be saved: " + trouble : said[line](); if (now === me) draw(); }).catch(console.error); });
-    now = me; note = ""; running.set({ id, title }); draw();
+        me.items = readList(await listFile(id)).items;
+        if (follow && !trouble) { for (const i of line === "added" ? me.items : []) { follow(i.text); await p.stdin.write("drop " + i.at + "\n"); } return; } // dropped, so that the same item can be asked again
+        me.note = trouble ? "That could not be saved: " + trouble : said[line](); if (now === me) draw(); }).catch(console.error); });
+    now = me; note = ""; if (!follow) running.set({ id, title }); draw();
     const code = await me.over; await turn; now = null; running.set(null);
-    if (me.end === "save") { note = "Sending the items to Claude."; draw(); await save(id); }
+    if (follow) { await forget(id); note = code === 2 ? "The recorder is already running in the test pool app. Close that, then try again." : me.end || code === 0 ? "" : "The recorder could not start."; }
+    else if (me.end === "save") { note = "Sending the items to Claude."; draw(); await save(id); }
     else { await sendLists(); note = code === 2 ? "The recorder is already running in the test pool app. Close that, then press Run again." : me.end ? "Stopped. Your items are kept: press Carry on, or Save." : code === 0 || drafts[id] ? "The recorder stopped. Your items are kept: press Carry on, or Save." : "The recorder could not start."; }
   } catch (e) { now = null; running.set(null); await oops(e); }
   busy = false; draw();

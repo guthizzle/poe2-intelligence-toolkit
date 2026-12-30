@@ -17,6 +17,7 @@
 | `python tools/trade_link.py` | A link to one item, with mods and rolls filled in; `"desecrated: ..."` matches only that kind | Can't know what is listed. For a whole build: `tools/shopping_list.py` |
 | `python tools/my_listings.py show\|item\|values` | What the owner has for sale; `values`: each ask beside our estimate and their like sales; `show --crafts`: what they made, cost and sold for | As old as their last check. "unseen" and "check" aren't sold. Look-alikes count as one |
 | `python tools/sold.py show` | What the owner's rares really sold for, beside what like ones asked then | Only their own sales |
+| `python tools/price_page.py` | The same estimate in the owner's app (Price check), packed after every listings check | As good as `item_value.py`, on listings as old as the pack. No jewels, tablets or magic items; uniques only at their cheapest |
 | `python tools/money.py`, `money.py sells` | The mirror's price; hours until half of a kind sold | Not profit; not how fast others' items sell |
 | `python tools/ledger.py value` | Ranking upgrades by gain per price | Only rows with a price |
 
