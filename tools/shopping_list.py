@@ -401,14 +401,13 @@ class Planner:
         # A mod the page has but this copy doesn't show was replaced by a random one ("[Custom prefix]", a skill name)
         shown = {f for f in fixed or () for x in item["explicit"] if tl.shape(x) in f}  # "in": the page joins multi-line mods
         open_slot = fixed is None or any(f not in shown and "hidden" not in f for f in self.fixed_shapes(item["name"], False))
+        drawn = self.drawn_shapes(item["name"])
         want, quiet, loose, lost, ignored = [], [], [], [], []
         for i, line in enumerate(item["explicit"]):
             shape = tl.shape(line)
             ranged = next((r[0] for r in rolls if tl.shape(r[0]) == shape), None)
             if ranged is None:
-                some_copies = any(f.startswith(SOME_COPIES) and re.search(rf"(: |• ){re.escape(shape)}( •|$)", f) for f in fixed or ())
-                if some_copies and line in item["explicit"][:i]:
-                    continue  # a second one of the same can't be asked for: the words beside the link say so
+                some_copies = shape in drawn
                 if not some_copies and fixed is not None and any(shape in f for f in fixed):
                     continue  # every copy has it
                 if not some_copies and not open_slot and item["corrupted"]:
@@ -468,6 +467,12 @@ class Planner:
             return None
         lines = [x for x in re.findall(r"^- (.*)$", section, re.M) if not x.startswith(("1.0 notes", "Grants:", "Only some copies have:")) and not unique_copies.LEGACY.fullmatch(x)]   # a table built from Path of Building alone names all of a Mageblood's Legacies here
         return {tl.shape(x.removeprefix("(implicit) ")) for x in lines if implicits or not x.startswith("(implicit)")}
+
+    def drawn_shapes(self, name: str) -> set[str]:
+        """Mods only some copies of a unique have, such as a Mageblood's Legacies."""
+        lines = re.findall(r"^- (.*)$", self.unique_page(name) or "", re.M)
+        some = [y.strip() for x in lines if x.lower().startswith(SOME_COPIES) for y in x.split(":", 1)[-1].split("•")]
+        return {tl.shape(x) for x in [*some, *filter(unique_copies.LEGACY.fullmatch, lines)] if x}
 
     @staticmethod
     def unique_page(name: str) -> str | None:

@@ -190,6 +190,7 @@ class Jewels(unittest.TestCase):
                 found = PLANNER.unique(None, "Belt", worn, 80)
                 self.assertIn("Legacy of Gold", found["want"])
                 self.assertEqual(found["told"], ["it has to have Legacy of Quicksilver twice"])
+                self.assertIn("Legacy of Gold", PLANNER.unique(None, "Belt", {**worn, "corrupted": True}, 80)["want"])
 
     def test_a_jewel_that_gives_none_is_asked_as_before(self):
         self.assertEqual(self.link(rare("Sapphire", "12% increased Spell Damage", "4% increased Cast Speed"))[0]["counted"], [])
