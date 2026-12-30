@@ -48,9 +48,11 @@ setmetatable(_G, { __newindex = function(t, k, v)
 			-- Queen of the Forest: PoB can't read "Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%"
 			if type(line) == "string" then
 				local base, each, div, most = line:match("^Increases Movement Speed by (%d+)%%, plus (%d+)%% per (%d+) Evasion Rating, up to a maximum of (%d+)%%$")
-				if base then
-					return { modLib.createMod("MovementSpeed", "INC", tonumber(base), ""),
-						modLib.createMod("MovementSpeed", "INC", tonumber(each), "", { type = "PerStat", stat = "Evasion", div = tonumber(div), limit = most - base, limitTotal = true }) }
+				if base then   -- and its last line, which PoB skips: "Other Modifiers to Movement Speed except for Sprinting do not apply"
+					local by = { type = "PerStat", stat = "Evasion", div = tonumber(div), limitTotal = true }
+					local function with(more) for k, v in pairs(by) do more[k] = more[k] or v end return more end
+					return { modLib.createMod("MovementSpeed", "OVERRIDE", each / 100, "", with({ base = 1 + base / 100, limit = 1 + most / 100 }), { type = "Condition", var = "Sprinting", neg = true }),
+						modLib.createMod("MovementSpeed", "INC", tonumber(each), "", with({ base = tonumber(base), limit = tonumber(most) }), { type = "Condition", var = "Sprinting" }) }
 				end
 			end
 			-- PoB reads "increased Magnitude of Impales inflicted", but not the short form of jewels and passives. "per ..." lines stay unread
