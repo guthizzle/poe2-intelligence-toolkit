@@ -30,6 +30,13 @@ class Words(unittest.TestCase):
         a = Aims([], ["rune: Farrul's Rune of the Hunt, Iron Rune"])
         self.assertTrue(a.no("rune", "Farrul's Rune of the Hunt") and a.no("rune", "Iron Rune"))
 
+    def test_an_effect_typed_in_and_in_the_goal_is_pointed_out(self):
+        """A build's totals were 1.5 times too high: 50% more damage was typed in and stood in the goal as well."""
+        typed = ["50% more Damage", "+100 to Spirit"]
+        self.assertIn("50% more Damage. If both", Aims(goal="dps * 1.5").twice(typed))
+        for goal, lines in (("dps * area ** 0.5", typed), ("dps", typed), ("dps * 1.5", ["+100 to Spirit"])):
+            self.assertEqual(Aims(goal=goal).twice(lines), "")
+
     def test_a_list_with_commas_names_each(self):
         """--ban "support: A, B" banned nothing, as no gem has that whole name."""
         a = Aims([], ["support: Elemental Focus, Charge Inhibitor", "passive: Resonance, Far Shot", "support: Spark = Rapid Casting I, Spell Echo"])

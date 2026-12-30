@@ -124,6 +124,18 @@ def differences(old, new, where: str = "") -> list[str]:
     return [f"{where}: receipt {old}, now {new}"]
 
 
+def under(body: dict) -> list[str]:
+    """The owner's minimums that the build's last loadout misses, and a boss it takes too long for. No reason takes them off the line: it explains a miss, it doesn't undo it."""
+    last = body["loadouts"][-1]["loadout"] if body["loadouts"] else None
+    out = []
+    for f in body["findings"]:
+        if f["loadout"] == last and f["id"].split("@")[0] == "owner-bar":
+            out += f["what"].partition(": ")[2].partition(". Say so")[0].split("; ")
+        if f["loadout"] == last and f["id"].split("@")[0] == "boss-time" and f["level"] == "fail":
+            out.append("boss kill time")
+    return out
+
+
 def line(body: dict) -> str:
     """The one line to put beside a result."""
     toolkit = body["toolkit"]
@@ -136,12 +148,18 @@ def line(body: dict) -> str:
     parts = [f"{len(body['loadouts'])} loadouts measured"] if body["loadouts"] else ["in-game file checked, no numbers in it"] if body["kind"] == "build" else [f"{len(body['runs'])} commands can be run again"]
     lean = {f["id"].split("@")[0] for f in sources.leans_on(body["findings"])}
     parts.append(f"{failed} checks FAILED" if failed else f"CONDITIONAL on {len(lean)} unproven {'line or setting' if len(lean) == 1 else 'lines or settings'}" if lean else "no failed checks")
+    if low := under(body):
+        parts.append(f"UNDER THE MINIMUM: {'; '.join(low)}")
     if body.get("unproven"):
         parts[-1:] = ([parts[-1]] if failed or lean else []) + ["NUMBERS UNCHECKED: the odds or profit aren't craft.py's"]
     parts += ["names no price"] if body.get("no_price") else []
     web = body.get("web")
     parts += [f"{len(web['logged'])} web lookups logged"] if web and web["logged"] else ["no web visits by the agent's own word"] if web and not web["watched"] else []
     parts += [f"{excused} accepted with a reason"] if excused else []
+    if read := body.get("read"):
+        parts.append(f"last reader {'OBJECTED, kept because ' + '; '.join(k['why'] for k in read['kept']) if read['kept'] else 'passed it'} ({read['id']})")
+    elif "last-read" in body["skipped"]:
+        parts.append(f"NOT READ as the owner would see it ({body['skipped']['last-read']})")
     parts += [f"skipped: {', '.join(body['skipped'])}"] if body["skipped"] else []
     parts += [f"DEEP DIVE OPENED: {d['topic']} ({d['stuck']})" for d in (body.get("job") or {}).get("deep_dives", [])]
     missing = list(dict.fromkeys(w for x in body["loadouts"] for w in (x.get("played_out") or {}).get("leaves_out", ())))

@@ -111,6 +111,10 @@ def supports() -> tuple[str, ...]:
     return tuple(row["name"] for row in obtainable.gem_index().values() if row["kind"] == "support")
 
 
+TYPED_DAMAGE = re.compile(r"\bmore\b.*\bdamage\b|\bdamage\b.*\bas extra\b", re.I)
+FACTOR = re.compile(r"(?<!\*)\*\s*\(?\s*[\d.]|(?<![\w.*])[\d.]+\)?\s*\*(?!\*)")   # times a number, not to the power of one
+
+
 def has(words: str, text: str) -> bool:
     return words.lower() in text.lower()
 
@@ -150,8 +154,15 @@ class Aims:
         """What falling short costs, as a share of the goal's value (a logarithm)."""
         return sum(FELL + SHORT * x for x in self.short(m).values())
 
-    def check(self, m: dict) -> None:
-        """Say at once what can't be worked out for this build, m: PoB's numbers for it."""
+    def twice(self, typed) -> str:
+        """The typed damage lines that a goal with a factor of its own may count a second time; blank without any."""
+        lines = [x for x in typed or [] if TYPED_DAMAGE.search(x)] if self.own_goal and FACTOR.search(self.formula.text) else []
+        return f"CHECK: the goal multiplies damage by a number of its own, and the build has typed in: {'; '.join(lines)}. If both stand for the same effect it counts twice: take one out" if lines else ""
+
+    def check(self, m: dict, typed=()) -> None:
+        """Say at once what can't be worked out for this build, m: PoB's numbers for it, and what `typed`, its typed lines, may count twice."""
+        if said := self.twice(typed):
+            print(said, flush=True)
         if (v := self.value(m)) <= 0:
             raise BadAim(f"the goal {self.formula.text!r} is {v:g} for the build as it is, so nothing can be compared with it")
         self.short(m)

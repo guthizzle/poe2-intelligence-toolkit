@@ -17,7 +17,7 @@ import re
 NUMBERS = ("dps", "hit_dps", "dot_dps", "ehp", "life", "es", "phys_max_hit", "fire_max_hit", "armour", "evasion", "mana", "mana_cost", "mana_cost_ps", "mana_regen",
            "mana_leech", "mana_unreserved", "life_cost_ps", "life_regen", "life_leech", "spirit_unreserved", "fire_res", "cold_res", "lightning_res",
            "chaos_res", "rarity", "move", "area", "speed", "crit", "crit_multi", "duration", "ignite_dps", "ignite_s", "poison_one", "poison_s", "str", "dex", "int",
-           "accuracy", "spirit", "stun_threshold", "ailment_threshold")
+           "minion_life", "minion_ehp", "minion_fire_res", "minion_cold_res", "minion_lightning_res", "minion_chaos_res", "accuracy", "spirit", "stun_threshold", "ailment_threshold")
 SKILL = ("dps", "hit", "crit", "hit_dps", "dot_dps", "ignite_dps", "ignite_s", "radius", "speed", "cast", "use_time", "cooldown", "duration", "mana", "limit", "areas")
 CALLS = {"min": min, "max": max, "abs": abs, "sqrt": math.sqrt, "log": math.log, "floor": math.floor, "ceil": math.ceil}
 DO = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow,

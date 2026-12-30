@@ -36,6 +36,8 @@ What each check looks at:
   empty-support              a skill, buff or item's skill with fewer than five supports and no word about it in its label: a warning
   one-off-part               a skill counted several times with a part that happens once a use (Tempest Bell's Impact): a warning
   mark-crit                  Sniper's Mark's crit bonus, which PoB gives to every critical hit and the game to one per mark
+  minion-cull, presence, minion-life   a minion build: Culling Strike only the character has, the damage lost when they stand outside your Presence, and
+                             their life and resistances
   reward-twice               a campaign reward typed in that the tree already gives, such as 100 Spirit
   hit-rate                   a skill counted several times that PoB already gives a fixed hit rate
   gem-numbers                a gem whose numbers in PoB differ from the game's own files (tools/gem_fit.py compare)
@@ -86,7 +88,7 @@ What each check looks at:
   uptime                     each condition, stack, charge and buff the damage counts all the time, its share of the boss fight, and the damage with that counted (tools/uptimes.py)
   planner-stale              the .build file beside it shows other passives, skills or supports than any finished loadout: a warning
   set-defence                defensive passives only one weapon set has, so the other set's skills are used without them
-  empty-slot, no-recovery, rests-on, owner-bar, stages, slow-support, fed-support, idle-support, idle-line, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
+  empty-slot, no-recovery, rests-on, owner-bar, gear-changes, stages, slow-support, fed-support, idle-support, idle-line, granted-twice, anoint   warnings that began as reviewers' findings (tools/review_checks.py says what each means)
   planner-files              more than one in-game .build file of this build beside it (tools/ingame_build.py makes the one)
 
 Levels: fail (must be fixed or excused), warn (look at it), info (a measured fact).
@@ -123,6 +125,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import affix_check  # noqa: E402
 import ailments  # noqa: E402
 import build_feel  # noqa: E402
+import builds  # noqa: E402
 import build_order_check  # noqa: E402
 import ingame_build  # noqa: E402
 import juice_boss  # noqa: E402
@@ -155,6 +158,7 @@ RARITY_FLOOR = 100
 MAPS_LEVEL, ENDGAME_LEVEL = build_stages.MAPS, build_stages.LATE
 EASY_S, SLOW_S = 10, 20
 ASCENDANCY_POINTS = 8
+ALL_ASCENDED = 20         # the level from which the owner has all of them, late in a league (2026-12-29)
 AILMENT_HALF = 0.5        # up for less of the fight than this, a ticked ailment that the DPS leans on is mostly not there: it fails
 AILMENT_LEAST, AILMENT_LEAN = 0.05, 0.05   # an ailment up for less of the fight than this isn't there; DPS that leans on its gaps by more than this is called out
 FELT = 0.01          # a ticked setting counts when DPS or effective life moves by more than this
@@ -354,8 +358,8 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
         out.add("points", "warn", name, f"leaves {most - used:.0f} of the {most:.0f} passive points of level {level} unspent (every quest point counted)", "PoB result", "unspent")
     if points["ascendancy"] > ASCENDANCY_POINTS:
         out.add("points", "fail", name, f"spends {points['ascendancy']} ascendancy points, the most is {ASCENDANCY_POINTS}", "PoB result", "ascendancy")
-    elif points["ascendancy"] < ASCENDANCY_POINTS and level >= 75:
-        out.add("points", "warn", name, f"spends {points['ascendancy']} of {ASCENDANCY_POINTS} ascendancy points", "PoB result", "ascendancy")
+    elif points["ascendancy"] < ASCENDANCY_POINTS and level >= ALL_ASCENDED:
+        out.add("points", "warn", name, f"spends {points['ascendancy']} of {ASCENDANCY_POINTS} ascendancy points. Late in a league a character is helped through its trials and has all of them from about level {ALL_ASCENDED}", "PoB result", "ascendancy")
 
     if level >= make_build.CAMPAIGN_DONE:
         have = {n["id"] for n in view["nodes"]}
@@ -1284,12 +1288,13 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         review_checks.no_recovery(name, base, out)
         review_checks.rests_on(pob, name, base, out)
     if late:
-        review_checks.under_bar(name, base, out)
+        review_checks.under_bar(name, base, out, builds.of(path), row.get("travel_speed"))
         review_checks.stages(name, use, out)
         file = pob.describe()
         review_checks.idle_supports(pob, name, file["groups"], base, out)
         review_checks.idle_lines(pob, name, file["items"] or {}, base, out)
         review_checks.granted_twice(name, view, out)
+        review_checks.minions(pob, name, view, file["items"] or {}, base, out)
         review_checks.anoint(pob, name, view, (file["items"] or {}).get("Amulet", ""), base, out)
     reward_checks(name, view, receipt.reasons(path), base, out)
     assumption_checks(name, base, view, out)
@@ -1494,6 +1499,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
         """The trees of the stages past this level, the next one first."""
         return [claims[t] for t in sorted((t for t in claims if t and (level_in(t) or 0) > level), key=level_in)]
 
+    worn: list[tuple[str, int, dict]] = []   # what each campaign loadout wears
+
     def judge(pob: Pob, info: dict, some: list[str | None], many: bool) -> list[tuple[dict, Findings]]:
         """These loadouts in turn, on one PoB."""
         done = []
@@ -1513,6 +1520,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
             review_checks.set_defence(pob, title, view, found)
             review_checks.owned(pob, title, info, view, found)
             aura_checks(pob, title, view, found)
+            if (info["context"]["level"] or 999) <= MAPS_LEVEL:
+                worn.append((title, info["context"]["level"], view))
             done.append((row, found))
         return done
 
@@ -1534,6 +1543,7 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
             parts = [judge(first, info, todo[::workers], len(names) > 1)] + [o.result() for o in others]
         giving = [(title, later) for title, later in giving_back(path) if not loadout or later == loadout]
         review_checks.respecs(first, path, giving, level_in, out)
+        review_checks.gear_changes(worn, out)
         planner = ingame_build.rivals(path.parent, ingame_build.base_name(path))
         if len(planner) > 1:
             out.add("planner-files", "fail", None, f"{len(planner)} in-game files for one build, it gets one from its first level to the finished version: "

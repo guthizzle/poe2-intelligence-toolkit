@@ -177,11 +177,11 @@ class Use(Case):
         file.write_text("<PathOfBuilding2>\n</PathOfBuilding2>\n", encoding="utf-8")
         run("start", "build", "ice strike monk")
         self.measure(range(1000, 1000 + runlog.SEARCH))
-        code, out = run("finish", "build", str(file), "--skip", "saved=a test", "--gaps", "none", "--web", "none")
+        code, out = run("finish", "build", str(file), "--skip", "saved=a test", "--skip", "last-read=a test", "--gaps", "none", "--web", "none")
         self.assertEqual(code, 2)
         self.assertIn("500 changes in PoB", out)
         run("own-method", "tree_weights.py", "--limit", "one branch at a time")
-        code, out = run("finish", "build", str(file), "--skip", "saved=a test", "--gaps", "none", "--web", "none")
+        code, out = run("finish", "build", str(file), "--skip", "saved=a test", "--skip", "last-read=a test", "--gaps", "none", "--web", "none")
         self.assertEqual(code, 0, out)
         self.assertIn("500 PoB evaluations, 500 from own scripts", out)
 

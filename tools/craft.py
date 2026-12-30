@@ -33,11 +33,12 @@ import secrets
 import statistics
 import subprocess
 import sys
+import threading
 import time
 import zlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import craft_buyers
@@ -393,6 +394,8 @@ def half_done(a, aim: route_finder.Aim) -> list[str]:
     out = [] if named >= full or aim.totals else [f"it names {named} of {full} lines"]
     if bones and not {market.shape(re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", m["text"])) for m in bones} & {market.shape(x) for x in aim.must + aim.of}:
         out.append("it names no line that only a bone gives")
+    if any((m["pool"] or "").startswith("boots") for m in bones) and not any("Movement Speed" in x for x in aim.must):
+        out.append("boots need movement speed, and --want names none")
     return out
 
 
@@ -462,16 +465,26 @@ def cmd_sweep(a) -> int:
     can = priced_bases()
     print(f"{len(can)} bases have {route_finder.ENOUGH} saved listings or more. {len(bases) - len(can)} have fewer and can't be priced: {sum(0 < counts[b] < route_finder.ENOUGH for b in bases)} of them have some.", flush=True)
 
+    turn = threading.Lock()   # the threads share one connection to the records, and that answers one at a time
+
     def one(base: str, places: int, aim: list[str] = ()) -> tuple[str, dict | None]:
         t, wants = time.time(), [x for line in aim for x in ("--want", line)]
         got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), *wants], capture_output=True, text=True, encoding="utf-8")
-        rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(route_finder.Aim(list(aim)) if aim else "")] if not got.returncode else []
-        r = max(rows, key=hourly, default=None)
-        print(f"{base}{' with ' + '; '.join(aim) if aim else ''}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
+        with turn:
+            rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(route_finder.Aim(list(aim)) if aim else "")] if not got.returncode else []
+            r = max(rows, key=hourly, default=None)
+            print(f"{base}{' with ' + '; '.join(aim) if aim else ''}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
         return base, r
 
+    def known(base: str) -> tuple[str, dict | None]:
+        """What a search of the last --keep hours saved for it, or else a new one: a sweep that was stopped goes on where it was."""
+        since = (datetime.now(timezone.utc) - timedelta(hours=a.keep)).strftime("%Y-%m-%dT%H:%MZ")
+        with turn:
+            best_ = max(asked(CURRENT + " and base = ? and bank = ? and aim is null and at >= ?", (base, a.bank, since)) if a.keep else [], key=hourly, default=None)
+        return (base, best_) if best_ else one(base, a.quick)
+
     with ThreadPoolExecutor(a.workers) as pool:
-        first = {} if a.openings_only else dict(pool.map(lambda b: one(b, a.quick), can))
+        first = {} if a.openings_only else dict(pool.map(known, can))
         import craft_targets
         opened = craft_targets.best(can, craft_rules.goal("craft"), a.bank)[:a.openings]   # a search without an aim settles for the first small profit, so the dear finished items get one of their own
         print(f"\nThe {len(opened)} widest openings (tools/craft_targets.py):", flush=True)
@@ -811,6 +824,7 @@ def main() -> int:
     e.add_argument("--quick", type=int, default=300, help="places looked at for each base")
     e.add_argument("--deep", type=int, default=16)
     e.add_argument("--openings", type=int, default=40, help="how many dear finished items (tools/craft_targets.py) get a search that aims at them")
+    e.add_argument("--keep", type=float, default=0, help="bases searched in the last so many hours keep what was found then: to go on after a stop")
     e.add_argument("--openings-only", action="store_true", help="only those: the bases were searched already")
     e.add_argument("--workers", type=int, default=3)
     k = sub.add_parser("fracture", help="can a copied item get a locked line, with what odds, and is it worth it")

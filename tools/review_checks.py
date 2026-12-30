@@ -9,6 +9,7 @@
   rests-on        damage that holds only at one distance, or while stacks are full that a hit takes away
   owner-bar       what the owner asked of a finished build and it misses, by the build's own numbers (tools/builds.py bar)
   set-defence     defensive passives in one weapon set only: the other set's skills are used without them (the owner, 2026-12-30). Effective life with each set in hand
+  gear-changes    a campaign that asks for a new belt, amulet or pair of gloves more than twice
   stages          a skill with stages that PoB counts at fewer than its most, with nothing in the file to say how many
   slow-support    a support that makes the main skill usable less than half as often, such as Hourglass's cooldown
   fed-support     a support that takes Combo, Glory, Rage or Flask charges for every use, which PoB counts as always there
@@ -133,6 +134,8 @@ def left_empty(name: str, view: dict, base: dict, out) -> None:
         out.add("empty-slot", "warn", name, f"{free} charm slot{'s' * (free > 1)} of the belt empty: a charm answers a Freeze, Bleeding or another ailment without a button", "PoB result", "charms")
     if base.get("third_ring") and "Ring 3" not in worn:
         out.add("empty-slot", "warn", name, "the passives give a third ring slot and nothing is worn in it (Ring 3)", "PoB result", "Ring 3")
+    if hollow := sorted(f"{n['id']}" for n in view.get("nodes") or [] if n["type"] == "Socket" and f"Jewel {n['id']}" not in worn):
+        out.add("empty-slot", "warn", name, f"{len(hollow)} jewel socket{'s' * (len(hollow) > 1)} taken in the tree and left empty: {', '.join(hollow)}. Put a jewel in, or take the points back", "PoB result", "jewels")
     bare = {i["slot"]: i.get("sockets") for i in view["items"] if not i["slot"].startswith("Jewel") and i.get("can_socket")
             and (not i.get("sockets") or sum(r not in (None, "", "None") for r in i.get("runes") or []) < i["sockets"])}
     if bare:
@@ -164,14 +167,28 @@ def rests_on(pob: Pob, name: str, base: dict, out) -> None:
                 out.add("rests-on", "info", name, f"counts {float(known[var]['value']):g} stacks of {what}: {say(m)} damage and {m['ehp']:,.0f} effective life without", "PoB result", var)
 
 
-def under_bar(name: str, base: dict, out) -> None:
+def under_bar(name: str, base: dict, out, build: str | None = None, speed: float | None = None) -> None:
     """The owner's minimums for best gear and for any finished build, beside what this one has."""
     has = {("effective life", ""): base["ehp"], ("item rarity", ""): base["rarity"], ("damage", "half a mirror"): base["dps"]}
-    miss = [f"{what} {has[what, gear]:,.0f} of {bar:,.0f}" + (f" (asked for on {gear})" if gear else "") for what, gear in has if (bar := builds.least(what, gear)) and has[what, gear] < bar]
+    if speed:
+        has["travel speed", ""] = speed
+    miss = [f"{what} {has[what, gear]:,.{0 if has[what, gear] >= 100 else 1}f} of {bar:,.0f}" + (f" (asked for on {gear})" if gear else "") for what, gear in has if (bar := builds.least(what, gear, build)) and has[what, gear] < bar]
     if miss:
         out.add("owner-bar", "warn", name, "under what the owner asked of a finished build: " + "; ".join(miss) + ". Say so with the result, and what makes up for it", "tools/builds.py bar")
 
 
+def gear_changes(worn: list[tuple[str, int, dict]], out) -> None:
+    """worn: (loadout, level, PoB's view) of the campaign's loadouts. A slot worn anew at every stage is gear to find again and again during a run."""
+    names: dict[str, dict[str, None]] = {}
+    for _, _, view in sorted(worn, key=lambda w: w[1]):
+        for i in view["items"]:
+            if i["slot"] in ONE_SET:
+                names.setdefault(i["slot"], {})["\n".join(i["lines"])] = None
+    if many := [f"{slot} {len(seen)} times" for slot, seen in names.items() if len(seen) > CHANGES]:
+        out.add("gear-changes", "warn", None, f"over the campaign it wears another {', another '.join(many)}. The owner wants few gear changes in a run (2026-12-28): one piece worn early and kept", "the file's items")
+
+
+ONE_SET, CHANGES = ("Gloves", "Belt", "Amulet"), 2        # slots the owner named, and how many pieces of one a run may take: our reading of "few"
 UPKEEP = re.compile(r"^(req_|mana_cost|life_cost)")      # what a support costs: a change here alone is no gain
 BETTER_ANOINT = math.log(1.10)                            # as much as 10% more damage: our choice, so that a near tie is no finding
 
@@ -231,6 +248,31 @@ def idle_lines(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> N
     if dead:
         out.add("idle-line", "warn", name, "modifiers that change no number this build uses: " + "; ".join(f"{slot}: {', '.join(x)}" for slot, x in dead.items())
                 + ". Another line in their place costs nothing. If one's worth is one PoB can't see, say which", "PoB result without each line", "gear")
+
+
+PRESENCE = re.compile(r"\bin your Presence\b", re.I)
+FAR = 0.1            # our choice: the share of the damage from which standing too far away is worth a warning
+FRAIL = 40           # our choice: a resistance of the minions below this is named
+
+
+def minions(pob: Pob, name: str, view: dict, items: dict[str, str], base: dict, out) -> None:
+    """A build whose damage comes from minions or beasts: culling only the character has, what is lost when they stand outside your Presence,
+    and how frail they are. items: pob.describe()'s."""
+    if not base.get("minion_life"):
+        return
+    if base["cull_dps"] > 0 and base["dps"]:
+        out.add("minion-cull", "info", name, f"PoB's own Full DPS is {base['cull_dps'] / base['dps']:.0%} higher: it gives the character's Culling Strike to the minions' hits, "
+                "which don't have it. Every number here leaves that out", "PoB result")
+    far = [n["id"] for n in view["nodes"] if any(PRESENCE.search(x) for x in n["stats"] or [])]
+    less = [{"slot": slot, "raw": "\n".join(x for x in raw.splitlines() if not PRESENCE.search(x))} for slot, raw in items.items() if PRESENCE.search(raw)]
+    if (far or less) and base["dps"]:
+        lost = 1 - pob.swap(items=less, remove=far)["dps"] / base["dps"]
+        if lost > 0.01:
+            out.add("presence", "warn" if lost >= FAR else "info", name, f"{lost:.0%} of the damage needs the minions within your Presence, {base['presence']:.1f} m around you: "
+                    "further away they lose it. Say where the build stands on bosses and packs", "PoB result without those lines")
+    weak = [f"{k} {base[f'minion_{k}_res']:.0f}%" for k in ("fire", "cold", "lightning", "chaos") if base[f"minion_{k}_res"] < FRAIL]
+    out.add("minion-life", "warn" if weak else "info", name, f"the main skill's minions have {base['minion_life']:,.0f} life, {base['minion_ehp']:,.0f} effective"
+            + (f", and little resistance: {', '.join(weak)}. Say what keeps them alive on a juiced boss, or what their death costs" if weak else ""), "PoB result")
 
 
 def granted_twice(name: str, view: dict, out) -> None:

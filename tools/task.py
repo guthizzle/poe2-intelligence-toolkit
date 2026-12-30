@@ -34,6 +34,7 @@ A craft's odds and profits must be in the output of craft.py (find, best, show, 
 UNCHECKED: say so beside the result.
 Web visits for game data are logged first: python tools/gaps.py log. Where nothing watched the job's calls (tools/job_watch.py), say --web none if there
 were none. An address that was no visit, or not for game data: --no-visit <host>="<why>".
+A build or craft is read last by a fresh agent who sees what the owner would see: python tools/last_read.py. Its receipt names that read.
 A failed check that is acceptable needs a reason too: --accept <finding id>="<why>".
 Finishing stops while this copy is behind main in a tool or a rule. The last line printed is the receipt line: put it
 beside the result. A result without one must be called unchecked.
@@ -61,6 +62,8 @@ import blind  # noqa: E402
 import datasets  # noqa: E402
 import gaps  # noqa: E402
 import job_watch  # noqa: E402
+import last_read  # noqa: E402
+import owner_rules  # noqa: E402
 import paths  # noqa: E402
 import private_check  # noqa: E402
 import receipt  # noqa: E402
@@ -94,7 +97,8 @@ STEPS = {"started": "start the job, to see what is already known: python tools/t
          "method": "say what the shared search couldn't do, because your own scripts tried {evals:,} changes in PoB: "
                    "python tools/task.py own-method \"<tool>\" --limit \"<why>\"",
          "gaps": "say where the toolkit fell short: python tools/gaps.py tool <tool> --needed \"...\" --instead \"...\" --minutes <lost>, "
-                 "or --gaps none if it never did"}
+                 "or --gaps none if it never did",
+         "last-read": "have it read as the owner would see it ({read}): python tools/last_read.py pack {kind} ... It isn't for the owner? --skip last-read=\"<why>\""}
 LEFT = 6 * 3600       # seconds without a command after which a job nobody ended counts as left
 RUN_SECONDS = 600
 KEPT = 4000           # characters of a command's output kept in a receipt
@@ -327,6 +331,7 @@ def start(a) -> int:
             ("Library (open one: python tools/find.py --open <ref>)", found.result(), "nothing fits. Try the game's own terms first."),
             ("Earlier results", done, "none saved here."),
             ("Measured in earlier jobs (a number, not a verdict)", [] if a.blind else before.result(), ""),
+            ("What the owner has said about such work (their words: python tools/owner_rules.py list --said)", owner_rules.at_start(a.kind, job), ""),
             ("Known tool gaps (report one again if it costs you time too)", gaps_known, "")):
         if rows or none:
             print(f"\n## {title}\n" + ("\n".join(f"- {shorten(r)}" for r in rows) or none))
@@ -568,7 +573,11 @@ def finish(a, argv: list[str]) -> int:
     filed = [g for g in gaps.tool_gaps().values() if any(r["job"] == job["id"] for r in g["reports"])] if job else []
     fine = pairs(a.no_gap, "--no-gap")
     done["gaps"] = bool(filed) or a.gaps == "none"
-    missing = wrong + [STEPS[s].format(kind=a.kind, evals=evals) for s in STEPS if s not in skipped and not done[s]]
+    read, unread = None, ""
+    if a.kind in last_read.KINDS and "last-read" not in skipped and not wrong:
+        read, unread = last_read.standing(a.kind, Path(text).expanduser() if a.kind == "build" else None, job and job["id"])
+    done["last-read"] = not unread
+    missing = wrong + [STEPS[s].format(kind=a.kind, evals=evals, read=unread) for s in STEPS if s not in skipped and not done[s]]
     covered = {g["tool"] for g in filed} | {gaps.tool_name(t) for t in fine}
     missing += [f"{tool}: {why}. File a gap for it (python tools/gaps.py tool {tool} ...), or --no-gap {tool}=\"<why it was fine>\""
                 for tool, why in (runlog.fell_short(job["id"]) if job and "gaps" not in skipped else {}).items() if tool not in covered]
@@ -578,7 +587,7 @@ def finish(a, argv: list[str]) -> int:
         raise Missing("Before finishing:\n  " + "\n  ".join(missing))
     body = {"format": receipt.FORMAT, "id": "", "kind": a.kind, "subject": "", "made": now(), "toolkit": version(),
             "pob": receipt.pob_pin(), "loadouts": [], "findings": [], "runs": [], "saved": saved, "skipped": skipped, "ok": False,
-            "gaps": [g["id"] for g in filed], "no_gap": fine, "web": web,
+            "gaps": [g["id"] for g in filed], "no_gap": fine, "web": web, "read": read,
             "job": {k: job[k] for k in ("id", "job", "started", "own_methods")} | {"deep_dives": job.get("deep_dives", []), "time": spent} if job else None}
     if a.kind == "build":
         file = Path(" ".join(a.subject)).expanduser()

@@ -870,7 +870,7 @@ def shorten(plan: dict) -> dict:
 def missing(pob: Pob, x: dict) -> list[str]:
     """What the plan asked for that PoB didn't take."""
     def plain(name: str) -> str:
-        return re.sub(r"^(?:Summon )?(Spectre|Companion)\b.*", r"\1", name)   # PoB puts the monster's name in, or "Summon" before it
+        return re.sub(r"^(?:Summon |Tamed )?(Spectre|Companion)\b.*", r"\1", name)   # PoB puts the monster's name in, or "Summon" before it
 
     seen, out = pob.view(), []
     groups = list(seen["groups"])

@@ -44,33 +44,29 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `ingame_build.py` | The in-game file | Shows no jewels |
 | `shopping_list.py`, `build_view.py`; `campaign_kit.py`, `loot_filter.py` | Links, page; stash, filter | Last two: no receipt |
 
+**Before the owner sees a build** (decision 0064): write the reply, then `python tools/last_read.py pack build "<file>" --asked "<their words>" --message <reply> --show <picture>`.
+Only what it prints goes to one fresh agent; save the verdict. Fix objections for another reader, or keep one with `answer` (the receipt says so). It checks no sums.
 `finish` runs the checks. Nothing to finish: `task.py stop "<why>"`.
 
 ## Rules
 
 - **Before pitching:** run `event_pairs.py`, answer every past verdict `start` printed. Start from its template in
-  `ledgers/archetypes/` and that type's post-mortems. How to think:
-  `governance/how-to-build.md`; `start` prints it. Stuck on one concept: `deep_dive.py`,
-  a last resort you must announce.
-- **PoB is a calculator, not proof** that something exists.
-  Searches pick from `obtainable.py --allowed` and, for modifiers, the base's own pool (`tools/mods.py "<base>"`).
-  Before quoting a number, run `ledger.py corrections` and `uptimes.py`.
-- **Every loadout:** fire, cold and lightning resistance capped, always. At least 100% item rarity, ideally 150%. Endgame
-  needs chaos resistance too, and mana for a whole fight. Tick "Include in Full DPS" on every damage source the
-  build really uses and nothing else, and report Full DPS.
-- **No blocked supports**, and never drop a support for mana.
+  `ledgers/archetypes/` and that type's post-mortems. Stuck on one concept: `deep_dive.py`, a last resort, announced.
+- **PoB is no proof** that something exists. Searches pick from `obtainable.py --allowed` and, for modifiers, the base's own pool (`tools/mods.py "<base>"`).
+  Before quoting numbers: `ledger.py corrections` and `uptimes.py`.
+- **Every loadout:** elemental resistances capped, 100% item rarity, ideally 150%. Endgame
+  needs chaos resistance, and mana for a whole fight. Report Full DPS, every source used ticked.
+- **No blocked supports.**
 - **Bossing** is judged against its stage's map boss, never PoB's preset (decisions 0012, 0062).
 - **Stages** (`build_stages.py`): levels 1-20, 20-40, 40-60, 60-80, tiers 1-5, 6-10, 11-15, full juice, super. Judge gems, gear
   and points at the end level. Trees only add, with at most one full respec (or `--respec`), and take a mechanic once the
-  build can use it. Campaign gear is a twink set unless asked for a league start.
+  build can use it. Campaign gear: twink, unless asked otherwise.
 - **Build feel:** say the mapping buttons of every loadout. `build_check.py` wants a reason for each beside the main skill.
-  Life, mana (giga boss), numbers and passives never need a flask pressed. Lavianga's isn't.
-- **Files:** never edit the player's own file or make one per variant. One "`<build>` - dev" copy holds every
-  variant as a named loadout.
-- **A helper agent** only in the background.
+  No flask is pressed. Lavianga's isn't.
+- **Files:** one "`<build>` - dev" copy holds every variant as a named loadout; never the player's own file.
+- **Helper agents** run in the background.
 - **One in-game file per build**, first stage to finished, no side variants. Keep a name already loaded.
-- **Finished build:** the PoB dev file, its `.build` file, shopping list, its page's words
-  (`builds.py entry`, `save`) and status.
+- **Finished build:** PoB dev file, `.build` file, shopping list, page words (`builds.py entry`, `save`), status.
 
 ## Save what you learned (in the same turn)
 

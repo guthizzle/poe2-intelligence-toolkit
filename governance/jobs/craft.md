@@ -23,6 +23,7 @@ crafts and no note is a source (decision 0047).
    (`craft.py review <id>` prints what they get) and two on its page (`python tools/craft_page.py --preview <id> --out <file>`), none of whom sees your reasons or each other's findings.
    Ask them to break it. Only when all have answered, put their findings together, and save each: `craft.py review <id> --part craft|page --reviewer <name> --verdict pass|fail --why "..."`.
    A fault becomes a check in the finder or on the page. A fixed craft is a new run and is read again.
+   **Last, the reply itself** (decision 0064): `python tools/last_read.py pack craft "<what it makes>" --asked "<their words>" --message <reply>`, to one fresh agent.
 5. At every real result: `python tools/craft.py next <copied item>`: go on, change course or sell.
 6. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares.
 
@@ -53,11 +54,11 @@ The rules are rows in `schema/craft.sql`: change one with its library page, then
 - The odds and profit you give are the ones `craft.py` or `money_route.py` prints: finish with `--run "craft.py show <craft id>"`.
   With sums of your own the receipt says NUMBERS UNCHECKED, and so do you (owner, 2026-12-29).
 - The archived craft files stay closed: they are wrong in places.
-- Say what each number rests on, as `show` prints it. Without own sales of the base a craft is "unproven", never "a gamble" (owner, 2026-12-29).
-- Missing data doesn't stop a craft (owner, 2026-12-29): take the safe assumption the tables give, call it assumed, and prefer what players wear.
+- Say what each number rests on, as `show` prints it. Without own sales a craft is "unproven".
+- Missing data doesn't stop a craft (owner, 2026-12-29): take the safe assumption, call it assumed, prefer what players wear.
 - Every route shown has its ways out: what a miss is worth, and what it can become (owner, 2026-12-26).
 - Give the average, the middle try, how often it loses, what it spends and what 1 in 10 spends. Never the average alone.
 - Crafts for the same buyers share them: spread over slots (owner). A batch goes step by step together: `craft.py batch <id>:3 ...`
 - Prices are whole numbers of one currency, priced to sell within 4 to 8 hours (owner). Name an item by the name written on it and what it is.
-- Boots need movement speed. No Astrid's Creativity in a big weapon (owner, 2026-12-27).
+- No Astrid's Creativity in a big weapon (owner, 2026-12-27).
 - The finished item must pass `tools/affix_check.py`.

@@ -56,6 +56,9 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `task.py`: starts a job with what is already known (`--blind` keeps back how others play the skill), and checks it at the end; also shows where the hours of all jobs went
 - `find.py`: searches the library, tests, past builds and decisions
 - `ledger.py`: your verdicts, tried combinations and known Path of Building mistakes
+- `owner_rules.py`: the rules you gave, in your own words, with the date, what they are for and what checks them
+- `last_read.py`: one fresh reader looks at a finished build or craft the way you will see it, and says what you would object to
+- `message_check.py`: checks the words of a reply: pictures for tree advice, no act names, whole prices, no words of our own checks
 - `metrics.py`: which steps of the tools are slow or fail, and what a change to a tool did
 - `gaps.py`: reports a tool that fell short, or data that had to come from the web
 - `deep_dive.py`: a long explanation of one concept for an agent that is stuck; it must tell you why it opened one

@@ -115,6 +115,7 @@ SUITES = [
     ("campaign stash", "quick", "unittest", "tools/tests/test_campaign_kit.py"),
     ("loot filter", "quick", "unittest", "tools/tests/test_loot_filter.py"),
     ("wombgift data", "quick", "unittest", "tools/tests/test_wombgifts.py"),
+    ("last reader", "quick", "unittest", "tools/tests/test_last_read.py"),
     ("questions tab", "quick", "unittest", "tools/tests/test_owner_questions.py"),
     ("app menu", "quick", "unittest", "tools/tests/test_app_menu.py"),
     ("tests tab", "quick", "unittest", "tools/tests/test_owner_tests.py"),
