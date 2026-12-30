@@ -32,6 +32,8 @@ Each quoted text is one variant. Parts of a variant are separated by "; ":
 
 An item takes the skill it grants along. It prints Full DPS, effective life, movement speed and points beside the build as it is, what each
 variant newly falls short of or falls much shorter of, and passives that stay because others hang on them.
+--show "life, mana, [Sunder].radius" puts those numbers beside each variant too, any formula as tools/aims.py reads them.
+--goal "dps * area" shows that one, and --best and --pile then go by it instead of damage.
 --best FILE writes the variant with the most damage that falls short of nothing new, --keep N FILE the Nth: that loadout alone.
 --pile FILE puts variants on top of each other: the best goes in, the rest are tried again on that, until none adds damage. One file, no loop of your own.
 None of them writes over a file that exists: they say so and end with error code 2.
@@ -57,6 +59,7 @@ import gear_search  # noqa: E402
 import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import skill_test  # noqa: E402
+from formula import BadFormula, Formula, NoSkill  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
 OWN = ("said", "mend", "lost", "ascended")   # what this tool notes in a plan, which make_build.py doesn't know
@@ -596,13 +599,30 @@ def needs(base: dict) -> dict:
     return {"rarity": 100, "chaos": 50, "recovery": max(0.0, gear_search.RECOVERY * gear_search.recovery(base))}
 
 
-def outcome(plan: dict, m: dict, base: dict, need: dict) -> list[str]:
+def value(f: Formula, m: dict) -> float | None:
+    """A formula's value here; None where the skill it names isn't in this variant."""
+    try:
+        return f.of(m)
+    except NoSkill:
+        return None
+
+
+def shown(show: list[Formula], m: dict, base: dict | None = None) -> str:
+    """The numbers asked for, each beside what it is now."""
+    said = []
+    for f in show:
+        x, was = value(f, m), value(f, base) if base else None
+        said.append(f"{f.text} " + ("not here" if x is None else f"{x:,.4g}" + (f" ({x - was:+,.3g})" if was is not None else "")))
+    return ", ".join(said)
+
+
+def outcome(plan: dict, m: dict, base: dict, need: dict, show: list[Formula] = ()) -> list[str]:
     """What a variant comes to beside the build as it is, one line for each thing to say."""
     new = worse(gear_search.lacks(m, need), gear_search.lacks(base, need))
     gone = sorted(m["gone"] - base["gone"])
     return [f"{100 * (m['dps'] / base['dps'] - 1) if base['dps'] else 0:+.1f}% damage ({m['dps']:,.0f}), {100 * (m['ehp'] / base['ehp'] - 1):+.1f}% effective life, "
             f"{100 * (m['move'] - base['move']):+.0f}% movement speed, {m['points'] - base['points']:+d} points" + (f"; NOW SHORT OF {', '.join(new)}" if new else ""),
-            *plan["said"], *([f"NOBODY CAN GET THIS: {'; '.join(gone)}"] if gone else [])]
+            *([shown(show, m, base)] if show else []), *plan["said"], *([f"NOBODY CAN GET THIS: {'; '.join(gone)}"] if gone else [])]
 
 
 def safely(pob: Pob, plan: dict, text: str | None, tmp: str):
@@ -613,11 +633,11 @@ def safely(pob: Pob, plan: dict, text: str | None, tmp: str):
         return None, str(e)
 
 
-def piled(variants: list[str], rows: list[tuple], base: dict, again) -> list[tuple[str, dict, dict]]:
-    """The variants that add damage on top of each other: (text, plan with it and those before, its numbers). again(plan, texts) tries texts on a plan."""
+def piled(variants: list[str], rows: list[tuple], base: dict, again, worth=lambda m: m["dps"]) -> list[tuple[str, dict, dict]]:
+    """The variants that add damage (or worth) on top of each other: (text, plan with it and those before, its numbers). again(plan, texts) tries texts on a plan."""
     need, now, out, left = needs(base), base, [], list(variants)
     while rows:
-        fits = [(m["dps"], i) for i, (_, m) in enumerate(rows) if isinstance(m, dict) and m["dps"] > now["dps"] * 1.0005
+        fits = [(worth(m), i) for i, (_, m) in enumerate(rows) if isinstance(m, dict) and worth(m) > worth(now) + abs(worth(now)) * 0.0005
                 and not worse(gear_search.lacks(m, need), gear_search.lacks(now, need)) and not m["gone"] - now["gone"]]
         if not fits:
             break
@@ -638,7 +658,15 @@ def main() -> int:
     ap.add_argument("--keep", nargs=2, metavar=("N", "FILE"))
     ap.add_argument("--pile", type=Path, metavar="FILE", help="put every variant that adds damage on top of the others, the best first, and write that")
     ap.add_argument("--apply", type=Path, metavar="FILE", help="make the one variant in every loadout named and write the whole build")
+    ap.add_argument("--show", action="append", default=[], metavar="NUMBERS", help='more numbers beside each variant: "life, mana, [Sunder].radius"')
+    ap.add_argument("--goal", metavar="FORMULA", help="what --best and --pile go by, instead of Full DPS")
     a = ap.parse_args()
+    try:
+        goal = Formula(a.goal) if a.goal else None
+        show = [Formula(x) for text in a.show for x in re.split(r",(?![^(]*\))", text)] + ([goal] if goal else [])
+    except BadFormula as e:
+        ap.error(str(e))
+    worth = (lambda m: value(goal, m) or 0.0) if goal else (lambda m: m["dps"])
     if a.apply:
         if len(a.variants) != 1 or a.best or a.keep or a.pile or a.average:
             ap.error("--apply takes one variant, without --best, --keep, --pile or --average")
@@ -666,20 +694,30 @@ def main() -> int:
         return 1
     crew = skill_test.Crew()
     with tempfile.TemporaryDirectory() as tmp:
+        asked = sorted({x for f in show for x in f.skills})
+
         def one(pob: Pob, text: str | None):
+            pob.watch(asked)
             return safely(pob, plan, text, tmp)
         try:
             _, base = one(crew.pobs[0], None)
             rows = crew.each(one, a.variants) if isinstance(base, dict) else []
-            top = piled(a.variants, rows, base, lambda on, texts: crew.each(lambda pob, text: safely(pob, on, text, tmp), texts)) if a.pile and rows else None
+            top = piled(a.variants, rows, base, lambda on, texts: crew.each(lambda pob, text: safely(pob, on, text, tmp), texts), worth) if a.pile and rows else None
         finally:
             crew.close()
     if isinstance(base, str):
         print(f"the build itself can't be made again as a plan: {base}", file=sys.stderr)
         return 1
+    try:
+        said = shown(show, base)
+    except BadFormula as e:
+        print(e, file=sys.stderr)
+        return 1
     need = needs(base)
     had = gear_search.lacks(base, need)
     print(f"as it is: {base['dps']:,.0f} Full DPS, {base['ehp']:,.0f} effective life, {base['points']} points" + (f"; short of {', '.join(had)}" if had else ""))
+    if show:
+        print(f"   {said}")
     if plan["lost"]:
         print(f"   PoB doesn't take all of the file: {'; '.join(plan['lost'])}")
     good = []
@@ -688,15 +726,15 @@ def main() -> int:
             print(f"{n}. {text}\n   can't: {m}")
             continue
         if not worse(gear_search.lacks(m, need), had) and not m["gone"] - base["gone"]:
-            good.append((m["dps"], n))
-        print("\n   ".join([f"{n}. {text}", *outcome(changed, m, base, need)]))
+            good.append((worth(m), n))
+        print("\n   ".join([f"{n}. {text}", *outcome(changed, m, base, need, show)]))
     if a.pile:
         if not top:
-            print("nothing written: no variant adds damage without falling short", file=sys.stderr)
+            print("nothing written: no variant adds to it without falling short", file=sys.stderr)
             return 1
         sofar = base
         for text, changed, m in top:
-            print("\n   ".join([f"on the pile: {text}", *outcome(changed, m, sofar, need)]))
+            print("\n   ".join([f"on the pile: {text}", *outcome(changed, m, sofar, need, show)]))
             sofar = m
         rows = [(top[-1][1], sofar)]
         a.keep = (1, target)

@@ -185,10 +185,11 @@ class Corrected(unittest.TestCase):
     def test_queen_of_the_forest_gives_speed_for_evasion(self):
         line = "Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%"
         speed = lambda lines: self.pob.with_settings({"customMods": lines})["move"]  # noqa: E731
-        none, plain, much = speed(""), speed(line), speed(line + "\n+90000 to Evasion Rating")
-        self.assertGreater(plain, none)
+        plain, much = speed(line), speed(line + "\n+90000 to Evasion Rating")
+        self.assertGreaterEqual(plain, 1.25)
         self.assertGreater(much, plain)
-        self.assertAlmostEqual(much, speed("75% increased Movement Speed"))
+        self.assertAlmostEqual(much, 1.75)
+        self.assertAlmostEqual(speed(line + "\n+90000 to Evasion Rating\n40% increased Movement Speed"), 1.75, msg="its other Movement Speed doesn't apply")
 
     def test_a_crit_chance_that_cannot_be_rerolled_is_neither_inevitable_nor_lucky(self):
         crit = lambda lines: self.pob.with_settings({"customMods": lines})["crit"]  # noqa: E731
@@ -217,6 +218,14 @@ class Corrected(unittest.TestCase):
         self.assertGreater(slow, 0)
         self.assertLess(slow, 0.8)
         self.assertGreater(fast, 0)
+
+    def test_queen_of_the_forest_is_the_only_movement_speed(self):
+        queen = "Rarity: UNIQUE\nQueen of the Forest\nSmuggler Coat\nImplicits: 0\n{}Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%\nOther Modifiers to Movement Speed except for Sprinting do not apply\n"
+        boots = {"slot": "Boots", "raw": "Rarity: RARE\nTry\nRawhide Boots\nImplicits: 0\n35% increased Movement Speed\n"}
+        got = [self.pob.swap(items=[boots, {"slot": "Body Armour", "raw": queen.format(more)}])["move"] for more in ("", "+60000 to Evasion Rating\n")]
+        self.assertLess(got[0], 1.6)
+        self.assertGreaterEqual(got[0], 1.25)
+        self.assertAlmostEqual(got[1], 1.75, places=3)
 
     def test_eviscerate_pays_once_a_use_not_once_a_strike(self):
         """Three Frenzy Charges give nine Strikes a use, with one sword and with two."""

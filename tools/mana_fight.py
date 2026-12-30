@@ -151,7 +151,7 @@ def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[di
         if not c:
             raise ValueError(f"the loadout has no skill '{m['skill']}'; it has {', '.join(sorted(by))}")
         # PoB's speed of a skill with a cooldown is how often that lets it go off: the use itself is over sooner, and the cooldown runs on beside other skills
-        seconds = float(m["s"]) if m["s"] else c["cast"] if c.get("cooldown") and c.get("cast") else 1 / c["speed"] if c["speed"] else 0.0
+        seconds = float(m["s"]) if m["s"] else c["cast"] if c.get("cooldown") and c.get("cast") else c.get("strikes", 1) / c["speed"] if c["speed"] else 0.0   # a use of many strikes lasts for all of them
         price = lambda now, held: now or held * seconds   # a held skill costs by the second  # noqa: E731
         cost = float(m["cost"]) if m["cost"] else price(c["mana"], c.get("mana_ps", 0.0))
         if not cost and c["crossbow"]:

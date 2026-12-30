@@ -75,6 +75,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `event_pairs.py`: what makes something happen often, beside what goes off each time it happens
 - `ingame_build.py`: the in-game planner file, also with the whole finished build shown from a level you name
 - `shopping_list.py`: trade links for every item in a build
+- `set_price.py`: what everything a build wears costs, piece by piece
 - `builds.py`: every build made here: its status, its numbers and if they still hold, and what happened in game
 - `build_view.py`: one build as a phone page
 - `build_data.py`: fills the builds page of the owner's app from the build files

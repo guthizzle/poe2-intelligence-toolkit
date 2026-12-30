@@ -45,13 +45,20 @@ setmetatable(_G, { __newindex = function(t, k, v)
 	setmetatable(v, { __newindex = function(lib, name, f)
 		if name ~= "parseMod" then return rawset(lib, name, f) end
 		rawset(lib, name, function(line, ...)
-			-- Queen of the Forest: PoB can't read "Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%"
+			-- Queen of the Forest: PoB can't read "Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%", nor the line
+			-- after it. Its own movement speed has a name of its own, and OnlyThisMovementSpeed makes it all there is (see Override below).
 			if type(line) == "string" then
 				local base, each, div, most = line:match("^Increases Movement Speed by (%d+)%%, plus (%d+)%% per (%d+) Evasion Rating, up to a maximum of (%d+)%%$")
 				if base then
-					return { modLib.createMod("MovementSpeed", "INC", tonumber(base), ""),
-						modLib.createMod("MovementSpeed", "INC", tonumber(each), "", { type = "PerStat", stat = "Evasion", div = tonumber(div), limit = most - base, limitTotal = true }) }
+					return { modLib.createMod("ThisMovementSpeed", "INC", tonumber(base), ""),
+						modLib.createMod("ThisMovementSpeed", "INC", tonumber(each), "", { type = "PerStat", stat = "Evasion", div = tonumber(div), limit = most - base, limitTotal = true }), modLib.createMod("OnlyThisMovementSpeed", "FLAG", true, "") }
 				end
+				if line == "Other Modifiers to Movement Speed except for Sprinting do not apply" then return {} end
+			end
+			-- PoB reads "increased Magnitude of Impales inflicted", but not the short form of jewels and passives. "per ..." lines stay unread
+			if type(line) == "string" then
+				local n = line:lower():match("^([%d%.]+)%% increased impale magnitude$")
+				if n then return { modLib.createMod("ImpaleEffect", "INC", tonumber(n), "") } end
 			end
 			-- Maligaro's Virtuosity: PoB doesn't read this line. Inevitable, Lucky and Bifurcated all count as rerolling (keyword/rerolling-critical-hit-chance)
 			if type(line) == "string" and line:lower() == "your critical hit chance cannot be rerolled" then
@@ -247,6 +254,18 @@ do
 	for _, class in ipairs({ "ModStore", "ModList", "ModDB" }) do
 		local c = common.classes[class]
 		if c and c.Flag == flag then c.Flag = checked end
+	end
+end
+do   -- Queen of the Forest: other modifiers to movement speed don't apply
+	local store = common.classes.ModStore
+	local override = store.Override
+	local function only(self, cfg, ...)
+		if ... == "MovementSpeed" and self:Flag(cfg, "OnlyThisMovementSpeed") then return 1 + self:Sum("INC", cfg, "ThisMovementSpeed") / 100 end
+		return override(self, cfg, ...)
+	end
+	for _, class in ipairs({ "ModStore", "ModList", "ModDB" }) do
+		local c = common.classes[class]
+		if c and c.Override == override then c.Override = only end
 	end
 end
 do   -- "with spells that cost life": PoB asks for a flat cost of 1 or more, so a cost in percent of maximum life (Exsanguinate) never switched those lines on
