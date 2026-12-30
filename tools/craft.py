@@ -158,6 +158,7 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
         rows = [x for x in rows if x[0] not in ("dearer than anything listed", "how fast it sells")]
     if compared := other_ways(r):
         rows.append((OTHER, "worked out", compared, None, None))
+    rows += beside(f, r)
     if f.aim and f.aim.left_out:
         rows.append(("what was left out on purpose", "assumed", f.aim.left_out, None, None))
     if f.aim and f.aim.own:
@@ -207,7 +208,20 @@ def room_left(f: route_finder.Finder, r: dict) -> tuple[str, bool] | None:
 
 
 OTHER = "other first steps"
+BESIDE = "the other way at step"   # and the number of the place
 KINDS = {"bone": "desecrating", "fracture": "fracturing", "exalt": "adding a line", "chaos": "swapping a line", "essence": "an essence", "alloy": "an alloy", "annul": "taking a line off", "reforge": "reforging", "basic": "a basic orb", "other": "anything else"}
+
+
+def beside(f: route_finder.Finder, r: dict) -> list[tuple]:
+    """What the best other step would bring at the places a craft often comes to, both played out on the same real items."""
+    out = []
+    for n, p in enumerate(r["plan"], 1):
+        got = next((f.beside[k] for k in p.get("same", [p["key"]]) if k in getattr(f, "beside", {})), None)
+        if not got or not p["do"] or got["mine"].split("|")[0] != p["do"]["use"]:
+            continue
+        other, sure = " with ".join([got["use"], *([" and ".join(got["omens"])] if got["omens"] else [])]), got["less"] > 2 * got["error"]
+        out.append((f"{BESIDE} {n}", "worked out", f"Tested against the next best step, {route_finder.RIVALS} items each: {other} instead " + (f"brings {got['less']:.2g} div less on average" if sure else "brings about the same") + ".", None, None))
+    return out
 
 
 def other_ways(r: dict) -> str:

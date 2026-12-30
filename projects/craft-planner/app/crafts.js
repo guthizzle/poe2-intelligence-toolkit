@@ -172,6 +172,7 @@ function does(c, p, next, all, lines = p.lines) { if (p.use === "Reveal") { cons
   if (c.opener && data.openers?.includes(p.use)) says.push(`Without it ${c.opener} can’t come.`); if (off) says.push(off);
   if (!p.marks && lines.some(x => x[MADE] === "abyss" && !x[LOCKED]) && next && !next.lines.some(x => x[MADE] === "abyss" && !x[LOCKED])) says.push("That clears the bone’s line, so the next bone can be used.");
   if (p.omens?.includes("Omen of Whittling") && next) { const lost = carry(lines, next.lines).gone[0]; says.push(`Look first which line has the lowest modifier level (Alt shows it): the plan counts on ${lost ? lost[MADE] === "abyss" ? "the bone’s line" : !lost[LEAST] ? `a ${lost[SIDE]} that adds little` : `“${plain(lost[TEXT])}”` : "a line that adds little"}. If a line you want to keep is lowest, don’t do this step: sell it as it is.`); }
+  if (p.beside && lines === p.lines) says.push(p.beside);
   return says.length ? `<small class="does">${esc(says.join(" "))}</small>` : ""; }
 // A line that was on the item from the start, in the words it was bought by.
 const bought = (c, x) => { const w = c.buy?.want?.find(w => shape(w) === shape(x[LEAST])); return w && w + (/to Level of/.test(w) ? "" : " or better"); };

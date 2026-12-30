@@ -362,7 +362,7 @@ def openers() -> set[str]:
 
 def place(p: dict) -> dict:
     out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", "damage" if x.get("hit") else x["good"], [] if x.get("bought") else [t for t in also(x["good"]) if t != least(x)]] for x in p["lines"]], "role": p["role"], "others": p.get("others", []), "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()], "power": [[round(p[k] / 5) * 5, STRONG[k]] for k in strong(p)]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {})
-    return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"], "cost": p["cost"], "each": each(p), "to": p["to"], "times": round(p.get("times", 1), 1)} if p["use"] else {})
+    return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"], "cost": p["cost"], "each": each(p), "to": p["to"], "times": round(p.get("times", 1), 1), **({"beside": p["beside"]} if p.get("beside") else {})} if p["use"] else {})
 
 
 def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
@@ -376,6 +376,11 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         others = craft.as_strong(r)
         for p in r["places"]:
             p["others"] = others.get(p["n"], [])
+        said = {int(b["what"].rsplit(" ", 1)[1]): b["says"] for b in r["basis"] if b["what"].startswith(craft.BESIDE)}
+        for p in r["places"]:
+            if p.get("use") and p["n"] in said:
+                p["beside"] = said[p["n"]]
+        r["basis"] = [b for b in r["basis"] if not b["what"].startswith(craft.BESIDE)]
         # The plan ends without it: worked out for one finished item, its prices stood beside those of all the others and read as a second opinion.
         r["basis"] = [b | ({"what": "sanctifying at the end", "says": f"not part of the plan: {worse[0]} worse off, and nothing can be crafted on it afterwards"} if b["what"] == "a last step" and (worse := re.findall(r"\d+% end(?= worse off)", b["says"])) else {})
                       for b in r["basis"] if b["what"] != "a last step" or "worse off" in b["says"]]
