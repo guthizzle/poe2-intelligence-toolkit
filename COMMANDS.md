@@ -53,6 +53,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `ledger.py`: your verdicts, tried combinations and known Path of Building mistakes
 - `metrics.py`: which steps of the tools are slow or fail, and what a change to a tool did
 - `gaps.py`: reports a tool that fell short, or data that had to come from the web
+- `deep_dive.py`: a long explanation of one concept for an agent that is stuck; it must tell you why it opened one
 
 ## Make a build
 

@@ -50,6 +50,7 @@ SUITES = [
     ("version check", "quick", "unittest", "tools/tests/test_toolkit.py"),
     ("commands page", "quick", "unittest", "tools/tests/test_commands.py"),
     ("tool gaps", "quick", "unittest", "tools/tests/test_gaps.py"),
+    ("deep dives", "quick", "unittest", "tools/tests/test_deep_dive.py"),
     ("skill facts", "quick", "unittest", "tools/tests/test_skill_brief.py"),
     ("step timer", "quick", "unittest", "tools/tests/test_metrics.py"),
     ("private log", "quick", "unittest", "tools/tests/test_runlog.py"),
