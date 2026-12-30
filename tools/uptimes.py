@@ -24,7 +24,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ailments  # noqa: E402
 import db  # noqa: E402
-import receipt  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
 LEAST = 0.02          # less of the damage than this isn't worth a row
@@ -119,7 +118,10 @@ def table(pob: Pob, info: dict, ailing: dict, charges: dict[str, float] | None =
             c = costs.get(skill)
             if not c or LASTING & tags(skill):
                 continue
-            lost = 1 - pob.swap(gems=[{"group": g["index"], "index": n, "remove": True}])["dps"] / base["dps"]
+            try:
+                lost = 1 - pob.swap(gems=[{"group": g["index"], "index": n, "remove": True}])["dps"] / base["dps"]
+            except ValueError:   # the saved way to play it presses this skill, so an average over the fight can't be played without it
+                continue
             if lost <= LEAST:
                 continue
             share, why, time = None, "UNKNOWN", 0.0

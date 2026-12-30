@@ -14,6 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import affix_check  # noqa: E402
+import aims  # noqa: E402
 import gear_search as gs  # noqa: E402
 import make_build  # noqa: E402
 import try_out  # noqa: E402
@@ -30,6 +31,36 @@ def plan():
     p["loadouts"][0] |= {"name": NAME}
     p["loadouts"][0]["items"] |= {"Ring 1": {"base": "Sapphire Ring", "mods": ["+10 to maximum Mana"]}, "Boots": {"base": "Rawhide Boots", "mods": [], "runes": ["Lesser Body Rune"]}}
     return p
+
+
+class Corrupting(unittest.TestCase):
+    def test_a_new_corruption_can_be_taken_off_again(self):
+        raw = "Rarity: RARE\nX\nGold Amulet\nItem Level: 82\nImplicits: 1\n16% increased Rarity of Items found\n+90 to maximum Life"
+        line = gs.other_corruptions(raw, first=True)[0]
+        self.assertEqual(gs.without_corruption(gs.with_corruption(raw, line)), raw)
+        self.assertEqual(gs.without_corruption(raw), raw)
+
+
+class Lending(unittest.TestCase):
+    """A search from weak gear starts from another saved build's, within its own limits."""
+    def able(self, slot, raw, **a):
+        s = SimpleNamespace(a=SimpleNamespace(**{"no_corrupted": False, **a}), gear=SimpleNamespace(bases={"Withered Wand": {"item_class": "Wand"}, "Bone Wand": {"item_class": "Wand"},
+                            "Gemini Bow": {"item_class": "Bow"}}), worn={"Weapon 1": gs.Worn("Rarity: RARE\nX\nWithered Wand")}, level_of=lambda slot: 70)
+        return gs.Search.lendable(s, slot, raw)
+
+    def test_the_searchs_own_limits_hold(self):
+        rare = "Rarity: RARE\nX\nRawhide Boots\nItem Level: {}\nImplicits: 0"
+        self.assertTrue(self.able("Boots", rare.format(70)))
+        self.assertFalse(self.able("Boots", rare.format(82)))
+        self.assertTrue(self.able("Boots", rare.format(70) + "\nCorrupted"))
+        self.assertFalse(self.able("Boots", rare.format(70) + "\nCorrupted", no_corrupted=True))
+
+    def test_only_the_kind_of_weapon_worn(self):
+        self.assertTrue(self.able("Weapon 1", "Rarity: RARE\nX\nBone Wand"))
+        self.assertFalse(self.able("Weapon 1", "Rarity: RARE\nX\nGemini Bow"))
+
+    def test_sockets_without_corruption(self):
+        self.assertEqual([gs.sockets().get(b) for b in ("Rawhide Boots", "Smuggler Coat", "Gemini Bow", "Withered Wand", "Ruby Ring")], [1, 2, 2, 1, None])
 
 
 class Judging(unittest.TestCase):
@@ -116,7 +147,7 @@ class Judging(unittest.TestCase):
 
     def test_a_copied_item_loses_a_rune_the_character_may_wear_once(self):
         s = gs.Search.__new__(gs.Search)
-        s.gear, s.illegal, s.a = gs.Rares(82), set(), mock.Mock(no_corrupted=False)
+        s.gear, s.illegal, s.a, s.aims = gs.Rares(82), set(), mock.Mock(no_corrupted=False), aims.Aims()
         raw = "Rarity: RARE\nSearched\nGreatsword\nItem Level: 82\nRune: Fenumus' Rune of Agony\nRune: Adept Rune\nImplicits: 0"
         s.worn = {"Weapon 1": gs.Worn(raw), "Weapon 2": gs.Worn(raw)}
         first = s.start("Weapon 1")
@@ -124,6 +155,15 @@ class Judging(unittest.TestCase):
         self.assertEqual((first.runes[1], s.illegal), ("Adept Rune", {"Weapon 1"}))
         s.worn["Weapon 1"] = first
         self.assertEqual(s.start("Weapon 2").runes[0], "Fenumus' Rune of Agony")
+
+    def test_a_rare_typed_without_sockets_gets_them(self):
+        s = gs.Search.__new__(gs.Search)
+        s.gear, s.illegal, s.a, s.aims, s.w, s.cheap = gs.Rares(82), set(), mock.Mock(no_corrupted=False), aims.Aims(), SimpleNamespace(level=90), lambda *_: True
+        s.worn = {"Weapon 1": gs.Worn("Rarity: RARE\nSearched\nGreatsword\nItem Level: 82\nRune: Adept Rune\nImplicits: 0")}
+        got = s.start("Weapon 1").runes
+        self.assertEqual((len(got), got[0]), (2, "Adept Rune"))
+        s.aims = aims.Aims(keep=["rune: Weapon 1"])
+        self.assertEqual(s.start("Weapon 1").runes, ("Adept Rune",))
 
 
 MAGEBLOOD = """Rarity: UNIQUE

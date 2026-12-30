@@ -162,6 +162,17 @@ class Use(Case):
         self.assertIn("best 1,500 DPS from 1 tried changes. Not optimised, so this says nothing about how good it can be", got[0])
         self.assertEqual(runlog.measured_before(task.words("a spark build"), task.words), [])
 
+    def test_a_stopped_build_says_who_read_it_and_which_version_was_best(self):
+        job = {"id": self.job(), "kind": "build", "started": "2026-01-01T00:00:00+00:00", "own_methods": []}
+        task.save_job(job)
+        file = self.dir / "best.xml"
+        file.write_text("<PathOfBuilding2/>", encoding="utf-8")
+        with mock.patch.object(runlog, "copy", lambda *_, **__: None), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(task.main(["stop", "too", "slow", "--best", str(file)]), 0)
+        self.assertIn("nobody else read this stop", out.getvalue())
+        self.assertNotIn("no best version", out.getvalue())
+        self.assertIn(f"Best version tried: {file}. Read by: nobody else.", json.loads(task.job_file(job["id"]).read_text(encoding="utf-8"))["why"])
+
     def test_a_search_of_ones_own_needs_a_reason_before_finishing(self):
         def run(*args: str) -> tuple[int, str]:
             out = io.StringIO()

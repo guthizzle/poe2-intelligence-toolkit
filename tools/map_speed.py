@@ -13,6 +13,7 @@ Not from it: running at 3.7 m/s before movement speed, Rending Dash's 9 m, and 0
 (mechanics/map-speed, mechanics/blink-speed). Calculated, never timed in game: doors, corners and loot aren't in it.
 The roll is dodge rolling without a pause, for a build without Blink: PoB's own formula, which assumes no gap between rolls, with the
 distance and roll speed read from the worn items (a Gemling's Cast on Dodge quality isn't counted).
+The last line is a --hold for the searches (tools/aims.py) that keeps this speed in metres a second.
 It knows no other way to travel: for Stampede, Shield Charge or Rampage use the table in mechanics/map-speed. It says so
 when the build has one.
 """
@@ -106,6 +107,15 @@ def fastest(found: dict, items: dict[str, str]) -> tuple[float, str]:
     return max(ways)
 
 
+def as_formula(found: dict, items: dict[str, str]) -> str:
+    """fastest() in the words of tools/formula.py, so that a search can keep it with --hold while movement speed and cooldown change."""
+    run = f"{RUN} * move"
+    ways = [f"({far:g} + {run} * max([{name}].cooldown - [{name}].cast, 0)) / (max([{name}].cooldown, [{name}].cast) + {LAG})" for name, _, _, far, *_ in found["jumps"]]
+    if not any(name.startswith("Blink") for name, *_ in found["jumps"]):
+        ways.append(f"{roll(1, items):.3f} * move")
+    return f"max({', '.join([run, *ways])})"
+
+
 def said(found: dict) -> str:
     """How it travels, in words."""
     ways = [f"{name} {far:g} m every {max(cooldown, use) + LAG:.2f} s{f', {stored[0]} stored' if stored and stored[0] > 1 else ''}" for name, cooldown, use, far, *stored in found["jumps"]]
@@ -151,6 +161,7 @@ def main() -> int:
     if best <= alone:
         print(f"Dodge rolling without a pause: {roll(base['move'], items):.1f} m/s (PoB's formula, not timed in game). Blink takes the roll away")
     print(f"Sprinting: {sprint(base['move']):.1f} m/s, until a skill is used; a hit builds up Heavy Stun (mechanics/map-speed, not timed in game)")
+    print(f"To keep it in a search: --hold \"{as_formula(found, items)} >= {math.floor(best * 10) / 10}\"")
     if found["others"]:
         print(f"Not counted: {', '.join(found['others'])}. If the build travels by it, use the table in mechanics/map-speed")
     return 0

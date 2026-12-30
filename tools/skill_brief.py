@@ -5,7 +5,7 @@
   python tools/skill_brief.py "Cyclone" --word "Rage"      also look for another word
 
 tools/task.py start build prints it for every skill the job names. It reads the 1.0 data in this repository, takes a second and
-needs no PoB.
+runs no PoB; damage by gem level comes from its files, when they are here.
 
 "Speaks its words" means: the skill's text uses a game term few things use, such as "Blood Stance" or "Frozen", and the gems,
 uniques and passives listed name the same term. That is where combinations are found. It is no proof that they work together,
@@ -25,6 +25,7 @@ import blind  # noqa: E402
 import build_view  # noqa: E402
 import db  # noqa: E402
 import find  # noqa: E402
+import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
 import tree_path  # noqa: E402
 
@@ -32,6 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 COMMON = 90       # a term this many things name says nothing about one skill
 SHOWN = 10        # names in one list
 UNREAD = 14       # uniques PoB can't read, in one list
+STEPS = (1, 5, 10, 15, 20, 25, 30, 40)   # gem levels shown
 LINES = 24        # lines of the skill's own text
 DEFINED = 170     # characters of a term's meaning
 NUMBERS = (("Damage", "dmg_mult_max"), ("Attack speed", "attack_speed_mult"), ("Use time", "cast_time"), ("Critical chance", "crit_chance"),
@@ -41,6 +43,23 @@ NUMBERS = (("Damage", "dmg_mult_max"), ("Attack speed", "attack_speed_mult"), ("
 @lru_cache(None)
 def gem_text(file: str) -> str:
     return (build_view.GEMS / file).read_text(encoding="utf-8")
+
+
+def in_pob(name: str) -> list[str]:
+    """What the gem data leaves out: damage and character level for some gem levels, and the skill's own slowing while it is used."""
+    head = f'\n\tname = "{name}",'
+    text = next((t for f in sorted((mana_fix.POB / "src/Data/Skills").glob("act_*.lua")) if head in (t := f.read_text(encoding="utf-8"))), "")
+    block = text.partition(head)[2].partition("\nskills[")[0]
+    out, steps = [], []
+    for n, row in re.findall(r"^\t\t\[(\d+)\] = \{(.*)", block.partition("\n\tstatSets = {")[0], re.M):
+        mult, need = re.search(r"baseMultiplier = ([\d.]+)", row), re.search(r"levelRequirement = (\d+)", row)
+        if int(n) in STEPS and (mult or int(n) == 1 and "SkillType.Attack]" in block):
+            steps.append(f"{n}: {float(mult[1]) if mult else 1:.0%}" + (f" (from character level {need[1]})" if need and 1 < int(n) <= 20 else ""))
+    if len(steps) > 1:
+        out.append(f"Attack damage by gem level: {', '.join(steps)}")
+    if slow := re.search(r'"movement_speed_\+%_final_while_performing_action", (-?\d+)', block):
+        out.append(f"Your movement speed while using it: {int(slow[1]):+d}%")
+    return out
 
 
 def said(row: dict) -> list[str]:
@@ -137,7 +156,7 @@ def brief(name: str, extra: list[str] = ()) -> str:
     if why:
         out.append(f"{why[0]}: {why[1]}")
     about = re.search(r"^> (.*)$", gem_text(row["file"]), re.M)
-    out += [about[1] if about else "", *said(row)[:LINES]]
+    out += [about[1] if about else "", *in_pob(row["name"]), *said(row)[:LINES]]
     if who := () if blind.subject() else ladder(row["name"]):
         out.append(f"Main skill on the ladder for: {', '.join(who)} (share of the characters looked at in each ascendancy)")
     out.append("\nWhat else names its rarer terms (a lead, not proof; read one with python tools/ask.py):")
@@ -148,6 +167,10 @@ def brief(name: str, extra: list[str] = ()) -> str:
 
 
 WEAPONS_NAME = re.compile(r"\b(?:this|your) (?:Weapon|Bow|Crossbow|Spear)\b|\bwith this\b", re.I)
+SELDOM = {"Empowered"}   # conditions of a build that PoB leaves off, and no search switches on
+UNREAD_TEXT = 200   # characters of one support's lines
+DAMAGE_STAT = re.compile(r"damage|resistance|critical|penetrat|repeats|overload|cascade")
+NO_DAMAGE_STAT = re.compile(r"damage_taken_from|ailment_threshold|armour_break|is_area_damage|duration_ms|area_of_effect|leech|stun_multiplier|show_overload")
 NO_DAMAGE = re.compile(r"\btaken\b|\byou take\b|\brecover|\brecoup|\bregenerat|\bblock|\bon you\b|\bagainst you\b|\bprevented\b|\ballies\b|\bminion|\bflask|\bresistance|\brarity\b|\bcannot be\b|\bby an enemy\b|\bper dodge", re.I)
 
 
@@ -180,12 +203,45 @@ def unread(pob, name: str) -> list[tuple[str, list[str]]]:
     return [(n, lines) for _, n, lines in sorted(found, key=lambda f: (-f[0], f[1]))]
 
 
+@lru_cache(None)
+def uncounted() -> dict[str, str]:
+    """{support: "" when PoB has no use for one of its stats about damage, else the condition it counts it under}, by PoB's own list of stats."""
+    data, stat, out = mana_fix.POB / "src/Data", r'"([a-z0-9_+%\-]+)"', {}
+    text = (data / "SkillStatMap.lua").read_text(encoding="utf-8")
+    known = {m[1]: re.findall(r'type = "Condition", var = "(\w+)"', m[2]) for m in re.finditer(rf"^\s*\[{stat}\] = \{{(.*?)^\s*\}}", text, re.M | re.S)}
+    known |= {x: [] for x in re.findall(rf"^\s*\[{stat}\]", text, re.M) if x not in known}
+    for f in (data / "Skills").glob("sup_*.lua"):
+        for block in f.read_text(encoding="utf-8").split('\nskills["')[1:]:
+            has = {x for x, v in re.findall(rf"^\t+\{{ {stat}, (-?[\d.]+)", block, re.M) if float(v)} | set(re.findall(rf"^\t{{4,}}{stat},$", block, re.M))
+            has = {x for x in has - set(re.findall(rf"\[{stat}\] = \{{", block)) if DAMAGE_STAT.search(x) and not NO_DAMAGE_STAT.search(x)}
+            under = [c for x in has for c in known.get(x, []) if c in SELDOM]
+            if (has - known.keys() or under) and (m := re.search(r'\n\tname = "([^"]+)"', block)):
+                out[m[1]] = "" if has - known.keys() else under[0]
+    return out
+
+
+def uncounted_supports(name: str) -> list[str]:
+    """Supports that work on this skill with a damage line PoB leaves out: a search by its number never picks one. Those with "more" come first."""
+    import support_check
+    if not mana_fix.POB.is_dir():
+        return []
+    rows, got = obtainable.gem_index(), []
+    for s in support_check.fits(name):
+        if s in uncounted() and s.lower() in rows and f"{s}I" not in uncounted():   # of Rage I to III only the last
+            lines = [x[2:] for x in said(rows[s.lower()]) if x.startswith("- ")]
+            under = uncounted()[s]
+            note = f" (PoB counts it once the build's config has condition{under})" if under else ""
+            got.append((not under, not re.search(r"\d% more [\w ]*(damage|critical)", " ".join(lines), re.I), f"- {s}{note}: {'; '.join(lines)[:UNREAD_TEXT]}"))
+    return [f"\nSupports that work on {name} with a damage line PoB doesn't count by itself, so no search picks them for it ({len(got)}{', the likeliest first' if len(got) > UNREAD else ''}):",
+            *(line for _, _, line in sorted(got)[:UNREAD])] if got else []
+
+
 def unread_lines(pob, name: str) -> list[str]:
     """The same as text, for quick_build.py and the command line."""
-    got = unread(pob, name)
+    got, beside = unread(pob, name), uncounted_supports(name)
     if not got:
-        return []
-    return [f"\nUniques with a line PoB can't use, so no search finds them (all {len(got)} that may fit {name}, the closest first):",
+        return beside
+    return [*beside, f"\nUniques with a line PoB can't use, so no search finds them (all {len(got)} that may fit {name}, the closest first):",
             *(f"- {n}: {'; '.join(lines[:3])}" for n, lines in got[:UNREAD]),
             "Read one with python tools/ask.py; type its line in as a modifier with a reason that names it, and wear it with \"item: <slot> = <unique>\"."]
 

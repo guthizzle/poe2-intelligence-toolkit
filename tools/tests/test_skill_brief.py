@@ -20,7 +20,6 @@ class Brief(unittest.TestCase):
         self.assertIn("Hiltless", soaked)
         self.assertNotIn("Undescribed", page)
 
-    @needs("keywords")
     def test_it_stays_a_page(self):
         for name in ("Cyclone", "Ice Shot", "Whirling Assault", "Comet", "Essence Drain"):
             self.assertLess(len(skill_brief.brief(name)), 9000, name)

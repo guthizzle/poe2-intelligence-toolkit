@@ -593,12 +593,13 @@ def lying(presses: list[tuple[float, float, str]], skill: str, lasts: float, kee
 
 
 def cooled(step: dict, t: float, ready: dict[str, list[float]]) -> float:
-    """How long a use still waits for its cooldown at t, and notes the use. ready: skill -> when each of its last uses came back."""
+    """How long a use still waits for its cooldown at t, and notes the use. ready: skill -> when each of its last uses came back.
+    The cooldown starts when the use takes effect, "lands" seconds after it began."""
     if not step.get("cooldown"):
         return 0.0
     back = ready.setdefault(step["skill"], [])
     gap = max(0.0, back[-step["stored"]] - t) if len(back) >= step["stored"] else 0.0
-    back.append(max(t + gap, back[-1] if back else 0.0) + step["cooldown"])
+    back.append(max(t + gap + step.get("lands", 0.0), back[-1] if back else 0.0) + step["cooldown"])
     return gap
 
 

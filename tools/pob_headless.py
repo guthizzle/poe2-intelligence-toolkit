@@ -381,7 +381,7 @@ class Pob:
     def watch(self, skills=(), fighters=()) -> None:
         """From here on every answer has "skills": {name: its own numbers} for these too: hit, crit, hit_dps, dot_dps, ignite_dps, ignite_s,
         radius, mana, speed, cooldown, use_time, duration, limit, areas, cast. Each named skill makes an answer slower.
-        fighters: (group, nth) of skills that `parts` listed; every answer then has "parts" with their rows, for tools/fights.py."""
+        fighters: (group, nth, name) of skills that `parts` listed; every answer then has "parts" with their rows, for tools/fights.py."""
         self._ask({"cmd": "watch", "names": sorted({*skills, *(self.rule.skills if self.rule else ())}), "fighters": [list(f) for f in fighters or (self.rule.fighters if self.rule else ())]})
 
     def eval(self, add=(), remove=(), picks=(), weapon_set: int | None = None) -> dict:

@@ -56,6 +56,7 @@ import levelling_tree  # noqa: E402
 import receipt  # noqa: E402
 import respec_order  # noqa: E402
 import build_stages  # noqa: E402
+import support_check  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
 
@@ -347,6 +348,7 @@ def same_copies(out: list[dict], gems: list[dict], start: int) -> dict[int, dict
 
 def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: int) -> list[dict]:
     """One entry for each copy of a gem, with the levels it and each support are used. `kept` ends just before `first`."""
+    lineage = {re.sub(r"\W", "", name): level for name, level in support_check.lineage_levels().items()}
     out = clip(kept, first)
     known = {e["id"] for e in out}
     for n, (start, gems) in enumerate(stages):
@@ -379,7 +381,9 @@ def merge_gems(kept: list[dict], stages: list[tuple[int, list[dict]]], first: in
                 if same:
                     same["level_interval"][1] = end
                 else:
-                    line.append({**s, "level_interval": [lo, end]})
+                    opens = max(lo, lineage.get(gem_name(s["id"]).removeprefix("SupportGem"), 1))   # a lineage support can't be used below its own level
+                    if opens <= end:
+                        line.append({**s, "level_interval": [opens, end]})
     for e in out:
         if not e.get("support_skills"):
             e.pop("support_skills", None)

@@ -308,14 +308,20 @@ def bases() -> dict[str, str]:
     return dict(re.findall(r"^\| ([^|]+?)\*? \|.*pools/([a-z0-9-]+)\.md\) \|$", mods.NAMES.read_text(encoding="utf-8"), re.M))
 
 
+@lru_cache(None)
+def known_shapes() -> frozenset[str]:
+    """Every line of the trade site's mod list, without its numbers."""
+    return frozenset(mods.shape(line.replace(" (Local)", "")) for r in trade_link.read_tsv("stats.tsv") for line in r["text"].split("\\n"))
+
+
 def read_item(text: str) -> tuple[dict, list[str]]:
     """An item copied in game as {base, mods, corrupted}, and notes on lines the trade site's mod list doesn't have.
 
     A line that reads like a mod is kept, so it has to match: a missing mod must never make a match look stronger."""
-    known = {mods.shape(line.replace(" (Local)", "")) for r in trade_link.read_tsv("stats.tsv") for line in r["text"].split("\\n")}
+    known = known_shapes()
     parts = [[ln.strip() for ln in p.splitlines() if ln.strip()] for p in re.split(r"^-{4,}\s*$", text, flags=re.M)]
     names = [ln for ln in parts[0] if ":" not in ln]
-    base = max((b for b in bases() if any(re.search(rf"\b{re.escape(b)}\b", n) for n in names)), key=len, default="")
+    base = max((b for b in bases() if any(b in n and re.search(rf"\b{re.escape(b)}\b", n) for n in names)), key=len, default="")
     if not base:
         sys.exit(f"no known base in the item's first lines: {' / '.join(names) or 'empty'}")
     item = {"base": base, "mods": [], "corrupted": False, "sanctified": False}

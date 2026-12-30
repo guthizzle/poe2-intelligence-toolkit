@@ -107,8 +107,11 @@ def main():
     ap.add_argument("build")
     ap.add_argument("--class", dest="cls", default=None, help="class name; default from the file's ascendancy")
     a = ap.parse_args()
-    with open(a.build, encoding="utf-8") as f:
-        b = json.load(f)
+    try:
+        with open(a.build, encoding="utf-8") as f:
+            b = json.load(f)
+    except ValueError:
+        sys.exit(f"{a.build} isn't an in-game planner file. This reads the .build file; for a Path of Building .xml use build_check.py, or make the .build with ingame_build.py.")
     cls = a.cls or next((c for c in CLASS_OF if str(b.get("ascendancy", "")).startswith(c)), None)
     if not cls:
         sys.exit("can't tell the class from the file; pass --class")

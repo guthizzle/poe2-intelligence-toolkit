@@ -10,6 +10,10 @@ It rebuilds every rare from its base's own modifier pool, then swaps one modifie
 A resistance can move from a ring to the boots when that frees a better modifier. PoB measures every try, on every core. It takes
 one to three minutes; --minutes limits it.
 
+WEAK START: from level 90 it first puts on the gear of whichever saved endgame build does most here (--no-lend: doesn't; weapons only of the
+kind worn), as one slot at a time never gets from bare gear to a good set. Every slot is then searched as usual, so a rare of that build stays only
+where nothing that rolls normally comes close. A rare typed without rune sockets gets the ones an orb can add.
+
 What it keeps: fire, cold and lightning resistance at 75%, chaos at --chaos, rarity at --rarity, the attributes the build needs,
 Spirit, mana that lasts a juiced boss fight with the pool and flask it has (--mana endless: that never runs down), and three quarters of the life it got back a second. Between builds that keep those it prefers damage, then movement speed and effective life.
 
@@ -177,6 +181,16 @@ def enchanted(raw: str) -> list[int]:
     return [i for i, x in enumerate(lines) if "{enchant}" in x and "{rune}" not in x and "Allocates " not in x and obtainable.shape(untagged(x))[0] in known]
 
 
+def without_corruption(raw: str) -> str:
+    """The item as it was before it got its corruption enchantment."""
+    lines, at = [x.strip() for x in raw.strip().split("\n")], enchanted(raw)
+    if at:
+        i = next(i for i, x in enumerate(lines) if x.startswith("Implicits:"))
+        lines[i] = f"Implicits: {int(lines[i].split(':')[1]) - 1}"
+        del lines[at[0]]
+    return "\n".join(x for x in lines if x != "Corrupted")
+
+
 def with_corruption(raw: str, line: str) -> str:
     """The item corrupted with this enchantment, in the place of the one it has."""
     lines, at = [x.strip() for x in raw.strip().split("\n")], enchanted(raw)
@@ -304,6 +318,18 @@ def rolled(text: str, best: bool = False) -> tuple[str, ...]:
 
 
 @lru_cache(None)
+def sockets() -> dict[str, int]:
+    """{base: augment sockets it can have without corruption}: one, or two on body armour and two-handed weapons [crafting/currency#quality-sockets-gems].
+    PoB's own limit counts the two a corruption and the like can add."""
+    out = {}
+    for f in (mana_fix.POB / "src/Data/Bases").glob("*.lua"):
+        for block in f.read_text(encoding="utf-8").split('itemBases["')[1:]:
+            if m := re.search(r"socketLimit = (\d+)", block):
+                out[re.search(r'name = "([^"]+)"', block)[1]] = max(0, int(m[1]) - 2)
+    return out
+
+
+@lru_cache(None)
 def socketables() -> list[tuple[str, str, str, int]]:
     """(name, target, limit, level) of every rune, idol, soul core and eye whose drawback PoB counts."""
     rows = []
@@ -372,10 +398,10 @@ def prices_read_once():
 
 
 # --- the search ------------------------------------------------------------------
-LATER = {"corruptions": "", "legacies": False, "budget": None, "campaign": False, "slot_ilvl": "", "max_mods": 6}   # options that tools built on Search needn't know
+LATER = {"corruptions": "", "lend": False, "legacies": False, "budget": None, "campaign": False, "slot_ilvl": "", "max_mods": 6}   # options that tools built on Search needn't know
 TRIFLE = 0.05     # divines: what a campaign character can pay for a unique or a rune
 CHEAPER = (75, 60, 45)   # the item levels whose tiers a rare falls back to when the set costs too much
-PRICED = 4        # cheaper versions of one slot that are priced at a time
+PRICED = 4        # cheaper versions of one slot and kind (runes, fewer modifiers, lower tiers) that are priced at a time
 VAAL_PARTS = 4    # results of a Vaal Orb that guides call equally likely; one of them is an enchantment
 AFFORD = 120      # seconds more that fitting the set to a budget may take
 
@@ -418,6 +444,7 @@ class Search:
         keep = self.aims.slots(have)
         self.stay = {s: fixed(raw, s, self.aims) for s, raw in have.items()}   # {slot: its modifiers that stay}
         keep |= {s for s, x in self.stay.items() if x is None}
+        self.instead: dict[str, list[Worn]] = {}  # {slot: cheaper rares for a piece taken whole from another build}
         self.used = {}  # {slot: the skill the build uses that this item grants}: another item there would take the skill away
         for g in self.pob.describe()["groups"]:
             if g.get("slot") in RARE and g.get("source", "").startswith("Item:") and g["enabled"] and g["gems"] and (g["main"] or g["full_dps"] or len(g["gems"]) > 1):
@@ -510,6 +537,9 @@ class Search:
                 self.illegal.add(slot)
             once.add(limits().get(r, ""))
             runes.append(r)
+        if not self.aims.runes_stay(slot) and (more := sockets().get(base["name"], 0) - len(runes)) > 0:   # typed without them: an orb adds them
+            free = next((n for n in rune_names(slot, base, self.w.level or 100) if n not in limits() and not self.aims.no("rune", n) and self.cheap("runes", n)), None)
+            runes += [free] * more if free else []
         return Worn(base=base, anoint=anoint, runes=tuple(runes), most=self.a.max_mods)
 
     def once(self, slot: str, i: int = -1) -> set[str]:
@@ -714,6 +744,14 @@ class Search:
             return 0
         return VAAL_PARTS * max([len({m["family"] for m in upgrades.enchantments().get(p, [])}) for p in obtainable.bases().get(lines[2], []) if p], default=0)
 
+    def lucky(self) -> tuple[dict[str, int], dict]:
+        """({slot: copies it takes on average until one has the new corruption}, PoB's numbers without those corruptions)."""
+        copies = {slot: n for slot, x in self.worn.items() if (n := self.corruption_copies(slot, self.text(x)))}
+        if not copies:
+            return {}, self.now
+        self.tries([{slot: Worn(without_corruption(self.text(self.worn[slot]))) for slot in copies}])
+        return copies, self.got[0]
+
     def cost(self, change: dict[str, Worn] | None = None) -> float:
         """What the whole set costs with this change; infinite when a piece has no price."""
         rows = [self.bill(s, x)[0] for s, x in {**self.worn, **(change or {})}.items()]
@@ -746,8 +784,8 @@ class Search:
         x, out = self.worn[slot], []
         if self.had.get(slot) and slot not in self.illegal:
             out.append(Worn(self.had[slot]))
-        if x.raw:
-            return out
+        if x.raw:   # another build's piece as it is: a rare of lower tiers made for this one
+            return out + self.instead.get(slot, [])
         unknown = [i for i, r in enumerate(x.runes) if self.bill_of_rune(r) == float("inf")]
         if not unknown:   # a rune nobody has priced goes first: with it no version of the item has a price
             out += self.lower(slot, x)
@@ -776,14 +814,18 @@ class Search:
     def afford(self) -> None:
         """Give up what does least for its price until the set costs no more than --budget, then mend what fits in the money."""
         self.end = max(self.end, time.time()) + AFFORD
-        made = {s: x for s, x in self.worn.items() if s in self.open and not x.raw}
+        lent = {s: x for s, w in self.worn.items() if s in self.open and w.raw and w.raw.strip() != self.had.get(s, "").strip() and (x := self.start(s))}
+        self.instead = {s: [y for ilvl in CHEAPER for y in self.rebuilt_at(s, x.but(anoint=""), ilvl)] for s, x in lent.items()}
+        made = {s: x for s, x in self.worn.items() if s in self.open and not x.raw} | lent
         while (now := self.cost()) > self.a.budget:
             prices = {s: self.bill(s, x)[0] for s, x in self.worn.items()}
             tried = [(slot, x) for slot, paid in prices.items() if paid != 0 and (slot in self.open or slot == self.copy) for x in self.cheaper(slot)]
             rows, seen = [], {}
             for score_, (slot, x) in sorted(zip(self.tries([{s: x} for s, x in tried]), tried), key=lambda r: -r[0]) if tried else ():
-                seen[slot] = seen.get(slot, 0) + 1
-                if seen[slot] <= PRICED and not self.late or self.text(x) == self.had.get(slot):   # item_value.py takes half a second for one
+                was = self.worn[slot]
+                kind = slot, "whole" if x.raw or was.raw else "runes" if x.mods == was.mods else "fewer" if len(x.mods) < len(was.mods) and set(m["text"] for m in x.mods) <= set(m["text"] for m in was.mods) else "tiers"
+                seen[kind] = seen.get(kind, 0) + 1   # each kind by itself: a cheaper rune always scores best, and would keep the lower tiers from being looked at
+                if seen[kind] <= (1 if self.late else PRICED) or self.text(x) == self.had.get(slot):   # item_value.py takes half a second for one
                     new, dear = self.bill(slot, x)[0], prices[slot]
                     if new is not None and (dear is None or new < dear):
                         rows.append((slot, x, None if dear is None else dear - new, score_))
@@ -795,6 +837,7 @@ class Search:
             self.take({slot: x})
         # A slot that went back to the item of now may do with a cheaper rare than the one it lost: made anew from low tiers, beside the set as it is
         poor = {s: [y for ilvl in (*CHEAPER, 30) for y in self.rebuilt_at(s, x.but(runes=(), anoint=""), ilvl)] for s, x in made.items() if self.worn[s].raw}
+        self.end = max(self.end, time.time() + AFFORD / 4)
         while not self.late:
             changes = [{s: y} for s, rows in poor.items() if self.worn[s].raw for y in rows]
             for slot in (s for s in self.open if not self.worn[s].raw):
@@ -845,11 +888,48 @@ class Search:
         print(f"{time.time() - self.began:4.0f} s  {step:<34} {m['dps']:>13,.0f} Full DPS, {m['ehp']:,.0f} effective life" + (f"; short of {', '.join(lacks(m, self.need))}"
               if lacks(m, self.need) else ""), file=sys.stderr, flush=True)
 
+    def lendable(self, slot: str, raw: str) -> bool:
+        """Whether this item of another build keeps the search's own limits: its item level, the kind of weapon, and no corrupted rare where those can't be had."""
+        level = re.search(r"^Item Level: (\d+)", raw, re.M)
+        if slot.startswith("Weapon"):   # another kind of weapon can take skills away that no number here shows
+            kinds = [(self.gear.bases.get(next(iter(t.strip().split("\n")[2:3]), "").strip()) or {}).get("item_class") for t in (raw, self.worn[slot].raw)]
+            if None in kinds or kinds[0] != kinds[1]:
+                return False
+        return "Rarity: UNIQUE" in raw or not (self.a.no_corrupted and re.search(r"^Corrupted", raw, re.M)) and (not level or int(level[1]) <= self.level_of(slot))
+
+    def borrow(self) -> None:
+        """Start from the gear of the saved endgame loadout that does most here. One slot at a time from bare gear stops at a poor set, as
+        no single piece shows what a whole set does. Only a start: the search then changes every slot that is open."""
+        sets = []
+        for file, loadout in skill_test.donors():
+            if file.resolve() == Path(self.a.build).resolve():
+                continue
+            with contextlib.suppress(make_build.BadPlan, StopIteration, OSError):
+                has = next(x for x in make_build.plan_of(file)["loadouts"] if x["name"] == loadout)["items"]
+                new = {s: raw for s in self.open if s in RARE and (raw := has.get(s, "").strip()) and "Grants Skill" not in raw and self.lendable(s, raw) and not self.stay.get(s) and not self.aims.base_stays(s)
+                       and ("Rarity: UNIQUE" not in raw or self.cheap_unique(raw.split("\n")[1].strip(), raw))}
+                hands = {s for s in ("Weapon 1", "Weapon 2") if s in self.worn}
+                plain = {s: Worn(raw) for s, raw in new.items() if s not in hands}
+                sets.append((file, plain))
+                if hands and hands <= new.keys():
+                    sets.append((file, {s: Worn(raw) for s, raw in new.items()}))
+        sets = [(f, x) for f, x in sets if x]
+        got = self.tries([x for _, x in sets]) if sets else []
+        for k in sorted(range(len(got)), key=lambda k: -got[k]):
+            if got[k] <= self.best + WORTH:
+                break
+            if not any(cannot_exist(x.raw, self.gear.turned) for x in sets[k][1].values()):
+                self.take(sets[k][1])
+                self.tell(f"gear of {sets[k][0].stem[:20]}")
+                break
+
     def run(self) -> None:
         self.began = time.time()
         for slot, skill in self.used.items():
             print(f"{slot} stays: the build uses the {skill} it grants", file=sys.stderr)
         self.tell("as it is")
+        if self.a.lend and not self.a.quick and not self.a.campaign and (self.w.level or 0) >= ENDGAME:
+            self.borrow()
         # A unique is judged last, beside gear that already carries the resistances: before that, a rare that brings them looks better.
         order = sorted(self.open, key=lambda s: ("UNIQUE" in self.worn[s].raw, RARE.index(s) if s in RARE else len(RARE), s))
         for slot in order:
@@ -947,6 +1027,7 @@ def main() -> int:
     ap.add_argument("--extra-mana", type=float, default=0, help="mana a second PoB doesn't count, such as a mana flask's (mana_fight.py says if a fight lasts)")
     ap.add_argument("--extra-life", type=float, default=0, help="life a second PoB doesn't count, such as a life flask's; below 0 for a cost it leaves out")
     ap.add_argument("--two-rings", action="store_true", help="search both rings, for a budget or league start build; without it one ring is copied with Kalandra's Touch")
+    ap.add_argument("--no-lend", dest="lend", action="store_false", help="don't start from the gear of whichever saved endgame build does most here (--quick and --campaign never do)")
     ap.add_argument("--quick", action="store_true", help="modifiers, runes and anoint only: no other bases or uniques")
     a = settled(ap.parse_args())
     if a.average:
@@ -968,6 +1049,7 @@ def main() -> int:
         print(f"Not for a gear search, so it had no part in it: {'; '.join(away)}")
     try:
         s.run()
+        copies, plain = s.lucky()
         made = write(a.build, a.loadout, s, a.out)
         bills = {slot: s.bill(slot, x) for slot, x in s.worn.items()} if a.budget is not None else {}   # needs PoB, so before it closes
     except make_build.BadPlan as e:
@@ -987,6 +1069,9 @@ def main() -> int:
     b, m = s.first, s.now
     print(f"\nFull DPS {b['dps']:,.0f} to {m['dps']:,.0f}, effective life {b['ehp']:,.0f} to {m['ehp']:,.0f}, movement speed {100 * b['move'] - 100:.0f}% to {100 * m['move'] - 100:.0f}%, "
           f"rarity {m['rarity']:.0f}%, resistances {m['fire_res']:.0f}/{m['cold_res']:.0f}/{m['lightning_res']:.0f}/{m['chaos_res']:.0f}")
+    if copies:
+        print(f"WITHOUT THE NEW CORRUPTIONS, which nobody can choose: {plain['dps']:,.0f} Full DPS, {plain['ehp']:,.0f} effective life. Quote this one. Copies it takes on average until "
+              f"one item has the corruption shown: {', '.join(f'{slot} {n}' for slot, n in copies.items())}")
     for line in s.aims.told(b, m):
         print(line)
     metrics.count(tries=s.w.checks)

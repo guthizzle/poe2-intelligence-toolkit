@@ -48,7 +48,6 @@ import build_stages  # noqa: E402
 import db  # noqa: E402
 import obtainable  # noqa: E402
 import owned  # noqa: E402
-import paths  # noqa: E402
 import price_match  # noqa: E402
 import receipt  # noqa: E402
 import trade_link as tl  # noqa: E402
@@ -70,16 +69,17 @@ CATEGORY = {
 }
 RES = ("fire_res", "cold_res", "lightning_res")
 ATTR = ("str", "dex", "int")
-NEEDS = (*RES, *ATTR, "spirit", "rarity")
+NEEDS = (*RES, *ATTR, "spirit", "rarity", "chaos_res")
+CHAOS = 50  # the chaos resistance every link together keeps above level 65, where the plan has it
 NAMES = {"fire_res": "Fire Resistance", "cold_res": "Cold Resistance", "lightning_res": "Lightning Resistance",
-         "str": "Strength", "dex": "Dexterity", "int": "Intelligence", "spirit": "Spirit", "rarity": "Rarity of Items found"}
+         "str": "Strength", "dex": "Dexterity", "int": "Intelligence", "spirit": "Spirit", "rarity": "Rarity of Items found", "chaos_res": "Chaos Resistance"}
 WORDS = {"fire_res": r"\bfire\b.*resistance", "cold_res": r"\bcold\b.*resistance", "lightning_res": r"\blightning\b.*resistance",
-         "str": r"\bstrength\b", "dex": r"\bdexterity\b", "int": r"\bintelligence\b", "spirit": r"^spirit$"}
+         "str": r"\bstrength\b", "dex": r"\bdexterity\b", "int": r"\bintelligence\b", "spirit": r"^spirit$", "chaos_res": r"^chaos resistance$"}
 # Totals over the whole item, base mod included. On armour the plain mod is asked instead: a rune in it would count too.
 PSEUDO = {k: "pseudo.pseudo_total_" + n.lower().replace(" ", "_") for k, n in NAMES.items()}
-PSEUDO |= {"spirit": "explicit.stat_3981240776", "rarity": "explicit.stat_3917489142"}
+PSEUDO |= {"spirit": "explicit.stat_3981240776", "rarity": "explicit.stat_3917489142", "chaos_res": "explicit.stat_2923486259"}
 EXPLICIT = {"fire_res": "3372524247", "cold_res": "4220027924", "lightning_res": "1671376347"}
-SINGLE = {**{v: k for k, v in EXPLICIT.items()}, "4080418644": "str", "3261801346": "dex", "328541901": "int", "3981240776": "spirit", "3917489142": "rarity"}
+SINGLE = {**{v: k for k, v in EXPLICIT.items()}, "4080418644": "str", "3261801346": "dex", "328541901": "int", "3981240776": "spirit", "3917489142": "rarity", "2923486259": "chaos_res"}
 ALL_RES, ALL_ATTR = ["2901986750"], ["1379411836", "2897413282"]
 CARRIES = 0.15  # our choice: a modifier worth this share of the damage is asked for by name, never as one of several
 SOCKETS = {"Helmet": 1, "Body Armour": 2, "Gloves": 1, "Boots": 1}  # normal limits, crafting/currency
@@ -311,6 +311,10 @@ class Planner:
             spec["g"] = guards
         if category in ("jewel", "flask.charm"):  # the base decides what these do
             spec["type"] = item["base"]
+        elif any(x.startswith("Grants Skill") for x in item["implicit"]) and self.implicit_used(pob, slot, item):
+            spec["type"] = item["base"]   # the skill comes with the base
+        elif item["base"].startswith("Runeforged"):  # only these have Runic Ward, which skills can cost
+            spec["type"] = item["base"]
         elif category.startswith("accessory") or category == "armour.quiver":
             # Their base is its implicit. Ask for it while the search is strict, if the build uses it and can wear it.
             if self.base_level(item["base"]) <= cap and self.implicit_used(pob, slot, item):
@@ -391,7 +395,7 @@ class Planner:
             if ranged is None:
                 if fixed is not None and any(shape in f for f in fixed):
                     continue  # every copy has it
-                if not open_slot:
+                if not open_slot and item["corrupted"]:
                     ignored.append(line)  # corruption or enchant on the copied item
                     continue
                 hit = stat(line, scope, self.stats)  # a mod that differs from copy to copy (Heart of the Well)
@@ -418,8 +422,14 @@ class Planner:
             lo, hi = hits[0][1], hits[1][1]
             digits = 1 if abs(hi - lo) < 5 and (hi % 1 or lo % 1) else 0
             side = "min" if hi >= lo else "max"  # "(80-70)% reduced Recovery": -70 is the good roll, so at least -72
-            floors = [{side: tl.number(round(lo + t * (hi - lo), digits))} for t in (0.75, 0.4)]
+            has = (stat(line, scope, self.stats) or (None, None))[1]
+            best = lambda v: v if has is None or side == "max" else min(v, has)  # never more than the plan's own copy has  # noqa: E731
+            floors = [{side: tl.number(best(round(lo + t * (hi - lo), digits)))} for t in (0.75, 0.4)]
+            if has and "to level of" in line.lower():   # there is no half level, and the plan counts on each
+                floors = [{side: tl.number(has)}] * 2
             (quiet if unfelt else want).append([hits[0][0], floors, line, weight])
+        twice = [w for i, w in enumerate(want) if w[:1] in [x[:1] for x in want[:i]]]   # one filter can't ask for two of the same (a Mageblood's Legacies)
+        want = [w for w in want if not any(w is t for t in twice)]
         if want:
             ignored += [q[2] for q in quiet]
         else:  # PoB sees no difference (flask recovery, a swap weapon): still ask for a good copy
@@ -430,14 +440,15 @@ class Planner:
         need = max(self.unique_level(item["name"], item["base"]), 0)
         if cap < 80:
             spec["f"]["lvl"] = max(cap, need)
-        return {"job": spec, "want": [w[2] for w in want], "lost": lost, "ignored": ignored, "need": need}
+        return {"job": spec, "want": [w[2] for w in want], "lost": lost, "ignored": ignored, "need": need,
+                "told": [f"it has to have {w[2]} twice" for w in twice] + [f"the plan's copy has {q[2]}" for q in quiet if want is not quiet]}
 
     def fixed_shapes(self, name: str, implicits: bool = True) -> set[str] | None:
         """Mods every copy of a unique has (D-uniques), numbers replaced by #."""
         section = self.unique_page(name)
         if section is None:
             return None
-        lines = [x for x in re.findall(r"^- (.*)$", section, re.M) if not x.startswith(("1.0 notes", "Grants:"))]
+        lines = [x for x in re.findall(r"^- (.*)$", section, re.M) if not x.startswith(("1.0 notes", "Grants:", "Only some copies have:"))]
         return {tl.shape(x.removeprefix("(implicit) ")) for x in lines if implicits or not x.startswith("(implicit)")}
 
     @staticmethod
@@ -516,7 +527,7 @@ def gives(lines: list[str]) -> dict[str, float]:
 
 
 def mod_line(key: str, value: float) -> str:
-    return f"{value}% increased {NAMES[key]}" if key == "rarity" else f"+{value}{'%' if key in RES else ''} to {NAMES[key]}"
+    return f"{value}% increased {NAMES[key]}" if key == "rarity" else f"+{value}{'%' if key.endswith('_res') else ''} to {NAMES[key]}"
 
 
 def rune(level: int) -> tuple[int, str]:
@@ -595,7 +606,7 @@ def share_out(check: Checks, rares: list[dict], plan: dict[int, dict], bare: dic
         for key in NEEDS[3:]:
             total = plan[n][key]
             goal = min(total, plan[n]["req_" + key] if key in ATTR else total - max(0, plan[n]["spirit_unreserved"]) if key == "spirit"
-                       else 100 if n[1] > 65 else 0)
+                       else (CHAOS if key == "chaos_res" else 100) if n[1] > 65 else 0)
             left = goal - (total - sum(have[id(e)][key] * times[id(e), n] for e in on)) + extra.get((n, key), 0)
             givers = sorted((e for e in on if have[id(e)][key] > 0), key=lambda e: have[id(e)][key])
             while len(givers) > 1 and 0 < left <= 0.8 * sum(have[id(e)][key] * times[id(e), n] for e in givers[1:]) and have[id(givers[0])][key] < 10:
@@ -691,6 +702,8 @@ def prove(check: Checks, rares: list[dict], planner: Planner) -> None:
                 short[n, "spirit"] = -m["spirit_unreserved"]
             if n[1] > 65 and m["rarity"] < min(100, p["rarity"]) - 0.5:
                 short[n, "rarity"] = min(100, p["rarity"]) - m["rarity"]
+            if n[1] > 65 and m["chaos_res"] < min(CHAOS, p["chaos_res"]) - 0.5:
+                short[n, "chaos_res"] = min(CHAOS, p["chaos_res"]) - m["chaos_res"]
         if not short:
             break
         for x, v in short.items():
@@ -781,7 +794,8 @@ def rare_links(e: dict, planner: Planner) -> None:
     job, cap = e["job"], e["cap"]
     pool = planner.bases[e["item"]["base"]].get("mod_pool") or ""
     socketed = e["slot"] in SOCKETS  # armour: a rune in the listed item must not count, ours replaces it
-    must = [[[EXPLICIT[k] if socketed and k in EXPLICIT else PSEUDO[k]], v] for k, v in e["floor"].items()]
+    of_base = "spirit" in e["floor"] and not gives(e["item"]["explicit"])["spirit"]   # the base's own Spirit (Conjurer Mantle) is another line than the modifier
+    must = [[["implicit.stat_3981240776" if k == "spirit" and of_base else EXPLICIT[k] if socketed and k in EXPLICIT else PSEUDO[k]], v] for k, v in e["floor"].items()]
     must += e.get("counted", [])
     asked = {i for ids, _ in must for i in ids}
     some, kinds = [], []
@@ -791,12 +805,13 @@ def rare_links(e: dict, planner: Planner) -> None:
         if SINGLE.get(ids[0]) in (*RES, *e["floor"]) or ids[0] in ALL_RES or (ids[0] in ALL_ATTR and e["floor"]):  # dealt with by the minimums
             continue
         if ids[0] in e.get("carries", ()):  # the poorest one still allowed gives half of it
-            must.append([ids, tl.number(round(value[0] * 0.5, 1 if value[0] < 20 else 0)) if value else None])
+            level = "to level of" in next(t for t, i in e["texts"] if i == ids[0]).lower()   # a gem level can't be half, and each is worth a tenth of the damage
+            must.append([ids, tl.number(math.floor(value[0]) if level else round(value[0] * 0.5, 1 if value[0] < 20 else 0)) if value else None])
             continue
         some.append([ids, value[0] if value else None])
         text = next(t for t, i in e["texts"] if i == ids[0])
         kinds.append({m["generation_type"] for m in planner.mods if pool in m["pools"] and m["shape"] == tl.shape(text)})
-    suffixes = sum(k in (*RES, *ATTR) for k in e["floor"])
+    suffixes = sum(k in (*RES, *ATTR, "chaos_res") for k in e["floor"])
     room = 3 - min(3, suffixes)  # resistances and attributes are suffixes, and an item has three
     prefixes = sum("prefix" in k for k in kinds)
     possible = min(3, prefixes) + min(room, len(some) - prefixes)
@@ -898,12 +913,13 @@ def in_it(item: dict) -> str:
     return " and ".join(f"{n}x {r}" for r, n in Counter(item["runes"]).items())
 
 
-def by_hand(item: dict) -> str:
+def by_hand(item: dict, slot: str = "") -> str:
     """What the plan has on the item that no link brings: its anointment and its corruption; blank without any."""
     own = [x for x in item["rune_lines"] if not item["runes"]]
     anoint = [x.removeprefix("Allocates ") for x in item["rune_lines"] if x.startswith("Allocates ")]
     corrupted = [x for x in own if not x.startswith("Allocates ")] if item["corrupted"] else []
-    return ("" if not anoint else ". Anoint it with " + " and ".join(anoint)) \
+    more = f". Needs {len(item['runes'])} sockets, which only a corruption gives it" if item["corrupted"] and slot in SOCKETS and len(item["runes"]) > SOCKETS[slot] else ""
+    return more + ("" if not anoint else ". Anoint it with " + " and ".join(anoint)) \
         + ("" if not corrupted else ". The plan counts this corruption on it: " + "; ".join(corrupted))
 
 
@@ -926,6 +942,7 @@ def entry_line(e: dict, planner: Planner, league: str) -> str:
     name = item["name"] if item["rarity"] == "UNIQUE" else item["base"] if e["kind"] == "plain" or slot == "Jewel" else "rare"
     if name == "rare":
         name += f" {e['job']['f']['category'].split('.')[1]}" if slot.startswith("Weapon") else ""
+        name += f" {item['base']}" if e["job"].get("type") and slot != "Jewel" else ""
     label = f"{slot}: {name}" + (f" x{e['copies']}" if e.get("copies", 1) > 1 else "")
     seen, links = [], []
     for text, query in e["links"]:
@@ -934,7 +951,7 @@ def entry_line(e: dict, planner: Planner, league: str) -> str:
             links.append(f"[{text or label}]({tl.link(query, league)})")
             seen.append(query)
     return f"**{links[0]}**" + (f" ({', '.join(links[1:])})" if links[1:] else "") + f": {when(e)}{say(e, planner, seen[0])}" \
-        + (". Socket " + " and ".join(f"{n}x {r}" for r, n in rune_names(e).items()) if e.get("runes") else f". Runes the plan has in it: {in_it(item)}" if item["runes"] else "") + by_hand(item) + "".join(f". Note: {w}" for w in e["warn"])
+        + (". Socket " + " and ".join(f"{n}x {r}" for r, n in rune_names(e).items()) if e.get("runes") else f". Runes the plan has in it: {in_it(item)}" if item["runes"] else "") + by_hand(item, e["slot"]) + "".join(f". Read the item: {t}" for t in e.get("told", ())) + "".join(f". Note: {w}" for w in e["warn"])
 
 
 def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: list[dict], planner: Planner,
@@ -953,7 +970,7 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
             low = {k: min(m[k] for m in s["got"].values()) for k in RES}
             levels = f"every level from {min(s['got'])} to {max(s['got'])}" if len(s["got"]) > 1 else f"level {s['level']}"
             out += [f"With the poorest copies the links allow and their runes, at {levels}: at least " + ", ".join(f"{low[k]:.0f} {k.removesuffix('_res')}" for k in RES)
-                    + " resistance" + (f", {s['got'][s['level']]['rarity']:.0f}% increased item rarity" if s["level"] > 65 else "") + ".", ""]
+                    + " resistance" + (f", {s['got'][s['level']]['chaos_res']:.0f} chaos resistance, {s['got'][s['level']]['rarity']:.0f}% increased item rarity" if s["level"] > 65 else "") + ".", ""]
             for (n, k), v in s["short"].items():
                 out += [f"**Short of {v:.0f} {NAMES[k]} at level {n}.**", ""]
             for k in RES:
@@ -971,14 +988,16 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
                 if first["stage"] != s["title"]:
                     kept.append(f"{e['item']['name'] if e['item']['rarity'] == 'UNIQUE' else e['item']['base']} ({first['stage']})")
                 continue
-            if e["item"]["rarity"] == "UNIQUE" and (mine := owned.unique(e["item"]["name"])):
+            if e["item"]["rarity"] == "UNIQUE" and (mine := owned.unique(e["item"]["name"])) and not other_lines(mine, e["item"]):
                 out.append(f"- {e['slot']}: {e['item']['name']}: nothing to buy, {owned.says(mine)}" + (f" ({'; '.join(mine['mods'][:4])})" if mine["mods"] else "")
-                           + (f". Runes the plan has in it: {in_it(e['item'])}" if e["item"]["runes"] else "") + by_hand(e["item"]))
+                           + (f". Runes the plan has in it: {in_it(e['item'])}" if e["item"]["runes"] else "") + by_hand(e["item"], e["slot"]))
                 continue
             try:
                 if "links" not in e or "short" in e:
                     raise tl.NotFound(e.get("short") or "; ".join(e["warn"]))
                 out.append("- " + entry_line(e, planner, league))
+                if e["item"]["rarity"] == "UNIQUE" and (mine := owned.unique(e["item"]["name"])):
+                    out.append(f"  - A copy is {owned.says(mine)}, but without what the plan wants: {'; '.join(other_lines(mine, e['item']))}")
             except tl.NotFound as x:
                 bad += 1
                 out.append(f"- {e['slot']}: {e['item']['name']}: **no link**, {x}")
@@ -995,6 +1014,12 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
         out.append("")
     path.write_text("\n".join(out), encoding="utf-8")
     return bad
+
+
+def other_lines(mine: dict, wanted: dict) -> list[str]:
+    """The planned lines the owned copy of a unique doesn't have at all (its rolls aside): Heart of the Well, Mageblood and others draw theirs from a pool."""
+    have = {tl.shape(m) for m in mine["mods"]}
+    return [m for m in wanted["explicit"] if tl.shape(m) not in have] if have else []
 
 
 def main() -> int:

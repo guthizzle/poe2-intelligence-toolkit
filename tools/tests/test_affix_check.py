@@ -66,6 +66,14 @@ class RealItems(unittest.TestCase):
     def test_the_jewel_sockets_of_a_unique_are_known_without_its_sockets_line(self):
         self.assertEqual(affix_check.jewel_sockets("Rarity: UNIQUE\nTabula Rasa\nGarment\nImplicits: 0"), 6)
 
+    def test_each_catalyst_that_does_something_for_a_ring(self):
+        ring = "Rarity: RARE\nLoop\nAmethyst Ring\nItem Level: 80\nImplicits: 1\n+10% to Chaos Resistance\n+60 to maximum Life\n+30 to Strength"
+        got = affix_check.catalysed(ring)
+        self.assertEqual(set(got), {"Flesh", "Adaptive"})
+        self.assertIn("Catalyst: Flesh\nCatalystQuality: 20", got["Flesh"])
+        self.assertEqual(set(affix_check.catalysed(got["Flesh"])), {"Flesh", "Adaptive"})
+        self.assertEqual(affix_check.catalysed(ring + "\nCorrupted"), {})
+
     def test_a_catalyst_that_no_line_counts_is_pointed_out_and_its_tags_can_be_added(self):
         ring = "Rarity: RARE\nLoop\nAmethyst Ring\nCatalyst: Flesh\nCatalystQuality: 20\nItem Level: 80\nImplicits: 1\n+10% to Chaos Resistance\n+60 to maximum Life\n+30 to Strength"
         warned = [why for level, why in affix_check.check_item(ring) if level == "WARN"]

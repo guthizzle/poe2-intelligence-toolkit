@@ -381,6 +381,12 @@ local watched = {}   -- names of skills whose own numbers come with every answer
 
 -- PoB's numbers for a skill as the one looked at. limit and areas are set for skills PoB caps by how many can lie on the ground at
 -- once: more casts than keep those up add nothing.
+-- When in its use a skill takes effect, which starts its cooldown: "end" for a spell you cast, "middle" for an attack or a skill that moves you.
+local function lands_with(ms)
+	local t = ms and ms.skillTypes or {}
+	return t[SkillType.Spell] and not t[SkillType.Travel] and not t[SkillType.Attack] and "end" or "middle"
+end
+
 local function skill_row(o, ms)
 	local limit, areas = 0, 1
 	if ms and ms.skillData.curseZoneLimit then -- the same sum as frogRate in CalcTriggers.lua
@@ -389,7 +395,7 @@ local function skill_row(o, ms)
 	end
 	local rate = num(o.CastRate or (o.MainHand or {}).CastRate) -- an attack keeps it with its weapon
 	return { mana = num(o.ManaCost), speed = num(o.Speed), cooldown = num(o.Cooldown), stored = num(ms and ms.skillData.storedUses), use_time = num(o.Time) * strikes(o, ms), strikes = strikes(o, ms), duration = num(o.Duration), limit = num(limit), areas = num(areas),
-		cast = rate > 0 and 1 / rate or 0 } -- seconds for one use, whatever the cooldown
+		cast = rate > 0 and 1 / rate or 0, lands = lands_with(ms) } -- cast: seconds for one use, whatever the cooldown
 end
 
 -- The skills of a socket group, in the order PoB picks from. It leaves the list empty for the weapon set that isn't in use: its gems then.
@@ -515,6 +521,7 @@ local function fight_part(o, ms, env)
 	row.strikes = strikes(o, ms)
 	local cast = num(o.CastRate or (o.MainHand or {}).CastRate)
 	row.cast = cast > 0 and 1 / cast or 0
+	row.lands = lands_with(ms)
 	row.crossbow, row.strike, row.sustained, row.supports = ms.skillTypes[SkillType.CrossbowSkill] and true or false, ms.skillTypes[SkillType.Strike] and true or false, ms.skillTypes[SkillType.Sustained] and true or false, {}
 	for _, linked in ipairs(ms.effectList or {}) do
 		if linked.grantedEffect.support then row.supports[#row.supports + 1] = linked.grantedEffect.id end
@@ -522,10 +529,27 @@ local function fight_part(o, ms, env)
 	return row
 end
 
-local fighters = {}   -- {group, number in it} of the skills whose fight_part comes with every answer, for tools/fights.py
+local fighters = {}   -- {group, number in it, name} of the skills whose fight_part comes with every answer, for tools/fights.py
+-- A swapped item that grants a skill puts its group at the end of the list, and every group after it moves up: so the skill is found by its name.
+local function now_at(f)
+	local groups = build.skillsTab.socketGroupList
+	local function is(i, n)
+		local name = groups[i] and groups[i].enabled and skills_of(groups[i])[n]
+		return name and name:gsub(" %(<<.*>>%)", "") == f[3]
+	end
+	if not f[3] or is(f[1], f[2]) then return f end
+	for i, group in ipairs(groups) do
+		for n in ipairs(group.enabled and skills_of(group) or {}) do
+			if is(i, n) then return { i, n } end
+		end
+	end
+	return { 0, 0 }   -- gone: the item that granted it was taken off
+end
+
 local function watch_fight(override)
 	local rows, main = {}, build.mainSocketGroup
-	for _, f in ipairs(fighters) do
+	for _, was_at in ipairs(fighters) do
+		local f = now_at(was_at)
 		local group = build.skillsTab.socketGroupList[f[1]]
 		if group and group.enabled then
 			local was = group.mainActiveSkill
@@ -1001,8 +1025,19 @@ local function main_now()
 	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
 	return { at = build.mainSocketGroup, group = group, name = skill_in(group), slot = group and group.slot, active = group and group.mainActiveSkill }
 end
+-- PoB ticks a skill for the other weapon set when the weapons of its own can't use it, and leaves it there when they are changed back. So each
+-- group's own ticks are kept from when it was first seen, and set again before every rebuild.
+local ticks = setmetatable({}, { __mode = "k" })
+local function own_sets()
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
+		local own = ticks[group]
+		if own then group.set1, group.set2, group.set3 = own[1], own[2], own[3]
+		else ticks[group] = { group.set1, group.set2, group.set3 } end
+	end
+end
 -- Works the build out with this main skill. Returns false when no group has it any more.
 local function rebuild_with(main)
+	own_sets()
 	build.calcsTab:BuildOutput()
 	local best, at = 0, nil
 	for i, group in ipairs(build.skillsTab.socketGroupList) do

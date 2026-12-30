@@ -289,6 +289,22 @@ def add_modifier_tags(raw):
     return "\n".join(lines)
 
 
+def with_catalyst(raw, kind, quality):
+    """The item with this catalyst quality, or None when none of its modifiers is of the kind."""
+    top, found, rest = add_modifier_tags(raw).partition("\nItem Level:")
+    out = f"{top}\nCatalyst: {kind}\nCatalystQuality: {quality}{found}{rest}"
+    return out if found and any(CATALYST_TAGS[kind] & set(m[1].split(",")) for m in re.finditer(r"\{tags:([^}]*)\}", out)) else None
+
+
+def catalysed(raw):
+    """{kind: the item with that catalyst at its most quality}, for each kind one of its modifiers is of. Empty for what takes none."""
+    if re.search(r"^(Corrupted|Mirrored)|Kalandra's Touch", raw, re.M):
+        return {}
+    plain = re.sub(r"\nCatalyst(Quality)?: .*", "", raw.strip())
+    most = 40 if "to Maximum Quality" in raw else 20      # a Breach Ring's own line adds 20
+    return {kind: text for kind in CATALYST_TAGS if (text := with_catalyst(plain, kind, most))}
+
+
 def catalyst_unused(raw):
     """[(level, reason)] when PoB counts an item's catalyst quality for none of its lines although one is of its kind."""
     if not (found := catalyst_of(raw)) or not found[1]:

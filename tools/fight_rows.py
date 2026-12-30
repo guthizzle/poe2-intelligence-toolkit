@@ -34,6 +34,11 @@ def setting(name: str) -> float:
     return settings()[name]
 
 
+def lands(row: dict) -> float:
+    """When in its use this skill of Pob.parts or Pob.costs takes effect, as a share of the use: from then its cooldown runs."""
+    return setting(f"lands_{row.get('lands') or 'middle'}")
+
+
 def said(name: str) -> dict:
     """A setting with its unit and reason."""
     return next(r for r in _table("fight_setting") if r["name"] == name)
