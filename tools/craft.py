@@ -130,8 +130,8 @@ def marked(mark: str | None, lines: list[list]) -> str | None:
 def rest_of(r: dict) -> str:
     """What else the start has to hold, by side: any lines do, but how many there are decides what each step can hit."""
     first = [x for x in r["places"][0]["lines"] if not x["good"]] if r["places"] else []
-    n = Counter(x["side"] for x in first)
-    return " and ".join(f"{k} other {s}{'es' if k > 1 else ''}" for s, k in sorted(n.items()))
+    n, stuck = Counter(x["side"] for x in first), Counter(x["side"] for x in first if x["locked"])   # one that can't be removed keeps a place shut, and the steps count on that
+    return " and ".join(f"{k} other {s}{'es' if k > 1 else ''}" + (f" ({'all' if stuck[s] == k > 1 else stuck[s] if k > 1 else 'it is'} fractured)" if stuck[s] else "") for s, k in sorted(n.items()))
 
 
 def free_of(r: dict) -> list[str]:
