@@ -117,6 +117,8 @@ class Contract(unittest.TestCase):
                     if ((out["error"] or {}).get("retry") or {}).get("tool") == "fetch_data" and os.environ.get("POE2_ALL_TESTS") != "1":
                         left_out.append(f"LEFT OUT {name} (needs {out['error']['retry']['args']['kind']})")   # a table each copy fetches when asked
                         continue
+                    if name == "get_crafts" and (out["error"] or {}).get("code") == "no_match":
+                        continue   # only crafts that separate readers passed are answered, and there may be none
                     if name == "get_craft_asking_prices" and (out["error"] or {}).get("code") == "no_match":
                         continue   # it takes the newest saved craft, and nobody may have listed what that one makes
                     if name == "get_own_listing_values" and (out["error"] or {}).get("code") == "no_match":
