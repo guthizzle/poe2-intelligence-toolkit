@@ -34,6 +34,7 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
              A spell inside a gem or a weapon's skill that sets it off: {"gems": ["Spellslinger", "Frost Wall", <supports>], "from": "Weapon 1",
              "part": 2} counts the spell; without "part" PoB shows the first, which deals nothing. PoB lets it go off at its cooldown:
              tools/fights.py counts the Energy your casts give.
+             "copies": 4 is how many of a permanent minion you have: each reserves its Spirit.
              "stages": 10 is the stage a channelled skill is let go at: PoB's own window counts one without it.
              A spectre is {"name": "Spectre: {0}", "minion": "Blood Elemental"}, a tamed beast "Companion: {0}" with its "minion".
              A skill that a passive or an item gives needs "from": the passive's name or the item's slot (left out, it is found for a
@@ -87,7 +88,7 @@ ASCENDANCY_POINTS = 8  # the most a character has
 CAMPAIGN_DONE = build_stages.MAPS     # level by which every quest reward is in
 REWARD_PICKS = ("Fire Tattoo of Ngamahu", "Cold Tattoo of Tasalio", "Lightning Tattoo of Tawhoa", "Kaom's Lesson", "Venom Draught of Stone", "Kabala Clan Relic")
 ATTRIBUTES = {"str": "strNodes", "dex": "dexNodes", "int": "intNodes"}
-GEM_KEYS = {"name", "level", "quality", "corrupted", "corrupt_level", "minion", "stages"}
+GEM_KEYS = {"name", "level", "quality", "corrupted", "corrupt_level", "minion", "stages", "copies"}
 SETS = {1: "weapon_set_1", 2: "weapon_set_2"}
 KEYS = {"name", "stage", "level", "called", "like", "without", "passives", *SETS.values(), "attributes", "skills", "items", "active", "jewels", "config", "custom", "active_weapon_set"}
 GEM = re.compile(r"(?P<name>.+?)(?: (?P<level>\d+)(?:/(?P<quality>\d+))?)?")   # "Spiral Volley 20/20"
@@ -652,7 +653,7 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
                     warnings.append(f"{title}: {gem['name']} has no \"level\", so it stands at level 1 with quality 0")
                 node = ET.SubElement(group, "Gem", nameSpec=gem["name"], level=str(gem.get("level", first.get("level", 1))),
                               quality=str(gem.get("quality", first.get("quality", 0))), enabled="true", enableGlobal1="true", enableGlobal2="true",
-                              count="1", corrupted=str(bool(gem.get("corrupted"))).lower(),
+                              count=str(gem.get("copies", 1)), corrupted=str(bool(gem.get("corrupted"))).lower(),
                                      corruptLevel=str(gem.get("corrupt_level", 0)))
                 if gem.get("stages"):
                     node.set("skillStageCount", str(gem["stages"]))
@@ -728,6 +729,7 @@ def plan_of(build: Path, loadout: str | None = None) -> dict:
             gems = [{"name": g.get("nameSpec"), "level": int(g.get("level")), "quality": int(g.get("quality")), "corrupted": g.get("corrupted") == "true",
                      **({"corrupt_level": int(g.get("corruptLevel"))} if g.get("corruptLevel", "0") not in ("0", "nil") else {}),
                      **({"stages": int(g.get("skillStageCount"))} if (g.get("skillStageCount") or "").isdigit() else {}),
+                     **({"copies": int(g.get("count"))} if (g.get("count") or "").isdigit() and int(g.get("count")) > 1 else {}),
                      **({"minion": g.get("skillMinion")} if g.get("skillMinion") and g.get("nameSpec", "").startswith(("Spectre", "Companion")) else {})}
                     for g in s.iterfind("Gem") if g.get("enabled") == "true"]
             g = {"gems": gems, "full_dps": s.get("includeInFullDPS") == "true", "part": int(s.get("mainActiveSkill")) if (s.get("mainActiveSkill") or "").isdigit() else 1, "label": s.get("label") or ""}
@@ -820,7 +822,7 @@ def shorten(plan: dict) -> dict:
 
     def line(g: dict) -> dict:
         g = {k: v for k, v in g.items() if v not in ("", False) and (k, v) != ("part", 1)}
-        if not any(gem.get("corrupted") or gem.get("corrupt_level") or re.search(r" \+ | \d+$", gem["name"]) for gem in g["gems"]):
+        if not any(gem.keys() - {"name", "level", "quality", "corrupted"} or gem.get("corrupted") or re.search(r" \+ | \d+$", gem["name"]) for gem in g["gems"]):
             g["gems"] = " + ".join(f"{m['name']} {m['level']}/{m['quality']}" if m["quality"] else f"{m['name']} {m['level']}" if m["level"] != 1 else m["name"] for m in g["gems"])
         return g
 
