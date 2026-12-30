@@ -1854,7 +1854,7 @@ for line in io.lines() do
 			tidy()
 		elseif c.cmd == "eval" then
 			if not calc then return out({ error = "no build loaded" }) end
-			local override = { addNodes = with_picks(nodeset(c.add), c.picks), removeNodes = nodeset(c.remove) }
+			local override = { addNodes = with_picks(nodeset(c.add), c.picks), removeNodes = nodeset(c.remove), weaponSet = c.weapon_set }
 			out({ ok = true, m = metrics(calc(override), override) })
 		elseif c.cmd == "watch" then
 			watched = {}

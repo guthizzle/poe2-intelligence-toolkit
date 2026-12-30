@@ -34,6 +34,7 @@ class Split(unittest.TestCase):
             after = pob.view()
         own = [sum(n.get("weapon_set") == k for n in after["nodes"]) for k in (1, 2)]
         self.assertTrue(all(n <= 10 for n in own) and any(own), own)
+        self.assertEqual([n["name"] for n in after["nodes"] if n.get("weapon_set") and tree_sets.tp.defensive(n)], [], "defence belongs to both sets")
         self.assertEqual([n.get("weapon_set") for n in after["nodes"] if n["name"] == "Honed Blade"], [2], "banned from set 1 and kept in set 2")
         self.assertLessEqual(after["points"]["used"] - min(own), before["points"]["used"], "a point of a weapon set is spent in both")
 

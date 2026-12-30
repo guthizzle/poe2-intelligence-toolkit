@@ -31,6 +31,54 @@ class Order(unittest.TestCase):
     OLD = {1: (0, "dex"), 2: (0, ""), 3: (0, "")}
     NEW = {4: (0, "dex"), 5: (0, ""), 6: (0, "")}
 
+    def test_a_support_that_only_costs_is_named_once(self):
+        """Momentum in a slam: PoB counts nothing for it. One that works in any copy of the skill is no finding, nor is one in a skill that deals no counted damage."""
+        base = {"dps": 100.0, "mana_cost": 9, "req_str": 50, "spirit_unreserved": 0}
+        less = {"Momentum": {"mana_cost": 7}, "Heavy Swing": {"dps": 80.0}, "Brutality": {}, "Tireless": {}}
+        gem = lambda n, support=True: {"name": n, "enabled": True, "support": support}
+        groups = [{"index": 1, "enabled": True, "main": True, "gems": [gem("Stampede", False), gem("Momentum"), gem("Heavy Swing")]},
+                  {"index": 2, "enabled": True, "full_dps": True, "gems": [gem("Stampede", False), gem("Heavy Swing")]},
+                  {"index": 3, "enabled": True, "gems": [gem("Blink", False), gem("Tireless")]}]
+        pob = mock.Mock(swap=lambda gems: {**base, **less[groups[gems[0]["group"] - 1]["gems"][gems[0]["index"] - 1]["name"]]})
+        found = []
+        rc.idle_supports(pob, "x", groups, base, mock.Mock(add=lambda *a: found.append(a[-1])))
+        self.assertEqual(found, ["Momentum"])
+
+    def test_the_anointment_is_held_against_the_others(self):
+        nodes = {i: {"name": n, "isNotable": True} for i, n in enumerate(("Worn", "Strong", "Near", "No recipe"), 1)}
+        dps = {2: 150.0, 3: 112.0, 4: 900.0}
+        line = {"dps": 110.0, "ehp": 1000, "move": 5, "chaos_res": 0, "rarity": 100}
+        pob = mock.Mock(swap=lambda items: {**line, "dps": 100.0} if "Allocates" not in items[0]["raw"] and "Implicits: 0" in items[0]["raw"] else None, eval=lambda add: {**line, "dps": dps[add[0]]})
+        import gear_search
+        found = []
+        out = mock.Mock(add=lambda *a: found.append(a[3]))
+        with mock.patch.object(rc.tree_path, "load_tree", lambda: nodes), mock.patch.object(rc.tree_path, "main_graph", lambda n: n), mock.patch.object(rc.tree_path, "flask_only", lambda *a: {}), \
+                mock.patch.object(gear_search, "anointable", lambda: {"Worn", "Strong", "Near"}), mock.patch.object(rc.upgrades, "broken", lambda *a: []):
+            rc.anoint(pob, "x", {"nodes": [{"id": 1}]}, "Rarity: RARE\nX\nGold Amulet\nImplicits: 1\n{enchant}Allocates Worn\n+5 to Strength", line, out)
+            rc.anoint(pob, "x", {"nodes": []}, "Rarity: RARE\nX\nGold Amulet\nImplicits: 0", line, out)
+        self.assertIn("Worn on the amulet is worth 10% here, and others give more: Strong (36%)", found[0])
+        self.assertNotIn("Near", found[0])
+        self.assertIn("no anointment", found[1])
+
+    def test_defence_in_one_weapon_set_only_fails(self):
+        """The owner of a level 80 slam build: "why do we have defences in weapon set swaps?" """
+        node = lambda s, *stats, name="x", **more: {"name": name, "weapon_set": s, "stats": list(stats), **more}
+        pob = mock.Mock(eval=lambda weapon_set: {"ehp": {1: 17735, 2: 20589}[weapon_set]})
+        found = []
+        out = mock.Mock(add=lambda *a: found.append((a[1], a[3], a[-1])))
+        rc.set_defence(pob, "x", {"nodes": [node(2, "15% increased Armour", name="Armour"), node(2, "15% increased Armour", name="Armour"), node(2, "+30% of Armour also applies to Elemental Damage", name="Prism Guard"),
+                                            node(1, "6% increased Area of Effect for Attacks"), node(1, "Break 25% increased Armour"), node(0, "+5% to Fire Resistance"), node(1, "5% increased maximum Life", granted=True)]}, out)
+        (level, said, about), = found
+        self.assertEqual((level, about), ("fail", "set-2"))
+        for part in ("3 defensive passives only in weapon set 2: Armour x2, Prism Guard", "17,735 with set 1", "20,589 with set 2"):
+            self.assertIn(part, said)
+        found.clear()
+        rc.set_defence(pob, "x", {"nodes": [node(2, "10% increased Melee Damage", "5% increased maximum Life")]}, out)
+        self.assertEqual([x[0] for x in found], ["info"])
+        found.clear()
+        rc.set_defence(pob, "x", {"nodes": [node(0, "15% increased Armour")]}, out)
+        self.assertEqual(found, [])
+
     def test_what_a_blind_build_was_faulted_for(self):
         """Three reviewers of one Deadeye: no charm, no rune in the body armour, damage at 7 m only, full Tailwind, no life coming back, under the asked minimums."""
         found = []
