@@ -464,6 +464,22 @@ class Model:
                 z.writestr(f"slot {kind}", flat(low))
         part.replace(path)
 
+    LIGHT = "high", "middle", "asks", "names", "at", "size", "group", "pull", "weight", "usual"
+
+    def light(self) -> dict:
+        """The learned model without what spread() needs, which takes the longest to work out: for estimate() alone. Model.relit() reads it back."""
+        return {k: getattr(self, k) for k in self.LIGHT} | {"worthy": self.worthy.kept()}
+
+    @classmethod
+    def relit(cls, kept: dict, listings: list[dict]) -> Model:
+        out = cls.__new__(cls)
+        out.items = [i for i in listings if i["div"]]
+        out.__dict__.update({k: kept[k] for k in cls.LIGHT})
+        out.worthy, out.group, out.factors = Worth.restored(kept["worthy"]), defaultdict(list, kept["group"]), None
+        if len(out.pull) != len(out.items):
+            raise ValueError(f"learned from {len(out.pull)} listings, not from these {len(out.items)}")
+        return out
+
     @classmethod
     def opened(cls, path: Path, listings: list[dict]) -> Model:
         """A saved model. listings: the same ones, in the same order, as it learned from."""

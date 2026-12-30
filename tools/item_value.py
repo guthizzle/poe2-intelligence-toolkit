@@ -213,15 +213,15 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
     return others, model
 
 
-def oldest(folder: Path, pattern: str) -> list[Path]:
-    """All but the KEEP newest of these files. Another process may take one away while we look."""
+def oldest(folder: Path, pattern: str, keep: int = KEEP) -> list[Path]:
+    """All but the `keep` newest of these files. Another process may take one away while we look."""
     found = []
     for file in folder.glob(pattern):
         try:
             found.append((file.stat().st_mtime, str(file)))
         except FileNotFoundError:
             pass
-    return [Path(name) for _, name in sorted(found)[:-KEEP]]
+    return [Path(name) for _, name in sorted(found)[:-keep]]
 
 
 _worth: list = []   # which saved listings, line_worth() of them, and when that was looked up
