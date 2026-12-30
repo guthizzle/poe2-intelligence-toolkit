@@ -219,6 +219,26 @@ class Corrected(unittest.TestCase):
         self.assertLess(slow, 0.8)
         self.assertGreater(fast, 0)
 
+    def test_eviscerate_pays_once_a_use_not_once_a_strike(self):
+        """Three Frenzy Charges give nine Strikes a use, with one sword and with two."""
+        gem = ('<Skill enabled="true" mainActiveSkill="1" slot=""><Gem nameSpec="Eviscerate" gemId="Metadata/Items/Gems/SkillGemEviscerate" '
+               'skillId="EvisceratePlayer" variantId="Eviscerate" level="10" quality="0" enabled="true" count="1"/></Skill>')
+        charges = r'\1<Input name="useFrenzyCharges" boolean="true"/><Input name="overrideFrenzyCharges" number="3"/>'
+        text = re.sub(r"(<ConfigSet [^>]*>)", charges, BUILD.read_text(encoding="utf-8"))
+        at = [m.end() for m in re.finditer("</Skill>", text)][1]
+        rare = "Rarity: RARE\nTry\n{}\nImplicits: 0\n"
+        with Pob() as pob, tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "eviscerate.xml"
+            file.write_text(text[:at] + gem + text[at:], encoding="utf-8")
+            pob.load(file)
+            pob.loadout("Endgame (lvl 90)")
+            for main, off in (("Greatsword", None), ("Shortsword", "Shortsword")):
+                pob.apply(items=[{"slot": "Weapon 1", "raw": rare.format(main)}, {"slot": "Weapon 2", "raw": rare.format(off) if off else ""}])
+                row = next(c for c in pob.costs() if c["name"] == "Eviscerate")
+                self.assertAlmostEqual(row["mana_ps"], row["mana"] * row["speed"] / 9, places=3)
+                self.assertEqual(row["strikes"], 9)
+                self.assertAlmostEqual(row["use_time"], 9 / row["speed"], places=3)
+
     def test_the_main_skill_stays_the_one_an_item_grants(self):
         """PoB numbers its skill groups anew when the granting item changes; later answers used to be about another skill."""
         wand = "Rarity: NORMAL\nWithered Wand\nItem Level: 80\nImplicits: 1\nGrants Skill: Level {} Chaos Bolt"

@@ -9,7 +9,7 @@
   python tools/item_value.py <item.txt> --hide-matches     as if nobody had a listing with the item's main line
   python tools/item_value.py test [--least 20]   how far off it is: saved listings priced from all the others, and again with their
         matches hidden too. One in 8, a few minutes; --every 1 takes them all, in half an hour
-  python tools/item_value.py test --unseen <folder> [--half a]   listings read for a test and kept out of the saved ones: by kind and level
+  python tools/item_value.py test --unseen <folder> [--half a | --learn]   listings read for a test and kept out of the saved ones: by kind and level
   python tools/item_value.py test --sales        the same against what the owner's items sold for
 
 The factors:
@@ -29,8 +29,8 @@ nothing as good saved. There is no list of such bases or modifiers.
 "similar" and "matches" decide, half each, with any factor you set yourself beside them. Each estimate says how far off ones like it were: 1.3 times with close
 listings saved, over 2 without any. Where that is too rough to list by, it says so and prints the search that settles it. It learns from
 the listings in this copy (tools/listings.py); one search for the item's own kind is enough to start. With none it has only the craft
-cost, which is no better than a guess. What it learned is kept in the private folder (price-model/): the first estimate after new
-listings were saved takes a minute or two, the next ones a few seconds. Asks, not sales. Nothing here goes online. Stdlib only.
+cost, which is no better than a guess. What it learned is kept in the private folder (price-model/): learning
+takes a minute or two, once an hour while new listings come in, and every other answer a few seconds. Asks, not sales. Nothing here goes online. Stdlib only.
 """
 from __future__ import annotations
 
@@ -182,7 +182,8 @@ _learned: list = []   # which saved listings, and learned() of them, for a progr
 
 def learned() -> tuple[list[dict], value_model.Model | None]:
     """(every saved listing as the model reads it, the model learned from them all; None with too few). Learned once for each state of the saved listings,
-    a minute or two, and kept in the private folder's price-model/, so that any other process or copy has it in a second. What it says is what a model built anew says."""
+    a minute or two, and kept in the private folder's price-model/, so that any other process or copy has it in a second. While listings keep coming in, a model
+    up to STEADY old does: a tenth of the listings more or less moves its prices by a sixth (0066). The listings an item is held against are always today's."""
     folder = paths.data_dir() / "price-model"
     if prices.PRICES != paths.prices() or not paths.data_dir().is_dir():
         others = saved(None)
@@ -199,9 +200,9 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
     if len(others) < LEARN_FROM[1]:
         return others, None
     text = json.dumps([[i["id"] for i in others], [{k: v for k, v in i.items() if k not in ("time", "id", "mods", "words")} for i in others], code()])
-    file = folder / f"model-{hashlib.sha256(text.encode()).hexdigest()[:20]}.zip"
+    file = folder / f"model-{code()[:10]}-{hashlib.sha256(text.encode()).hexdigest()[:20]}.zip"
     try:
-        model = value_model.Model.opened(file, others)
+        model = value_model.Model.opened(file, others) if file.exists() or not (near := recent(folder, f"model-{code()[:10]}-*.zip")) else value_model.Model.opened(near)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile):
         print("item_value.py: learning the prices from the saved listings anew, which takes a minute or two; the next answers take seconds", file=sys.stderr)
         model = value_model.Model(others, line_worth())
@@ -213,18 +214,25 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
     return others, model
 
 
-def oldest(folder: Path, pattern: str) -> list[Path]:
-    """All but the KEEP newest of these files. Another process may take one away while we look."""
+def recent(folder: Path, pattern: str) -> Path | None:
+    """The newest of these files, unless it is older than STEADY."""
+    found = [(p.stat().st_mtime, str(p)) for p in folder.glob(pattern) if p.exists()]
+    return Path(max(found)[1]) if found and time.time() - max(found)[0] < STEADY else None
+
+
+def oldest(folder: Path, pattern: str, keep: int = KEEP) -> list[Path]:
+    """All but the `keep` newest of these files. Another process may take one away while we look."""
     found = []
     for file in folder.glob(pattern):
         try:
             found.append((file.stat().st_mtime, str(file)))
         except FileNotFoundError:
             pass
-    return [Path(name) for _, name in sorted(found)[:-KEEP]]
+    return [Path(name) for _, name in sorted(found)[:-keep]]
 
 
 _worth: list = []   # which saved listings, line_worth() of them, and when that was looked up
+STEADY = 3600        # seconds a learned model stays good enough while new listings come in
 LOOK_AGAIN = 60      # seconds before a program that stays open looks whether new listings were saved
 
 
@@ -237,7 +245,9 @@ def line_worth() -> Worth:
         return _worth[1]
     if _worth and _worth[2:] and _worth[0].parent.parent == paths.data_dir() and time.monotonic() - _worth[2] < LOOK_AGAIN:
         return _worth[1]
-    now = paths.data_dir() / "price-model" / f"worth-{stamp()}.json"
+    now = paths.data_dir() / "price-model" / f"worth-{code()[:10]}-{stamp()}.json"
+    if not now.exists():
+        now = recent(now.parent, f"worth-{code()[:10]}-*.json") or now
     if not _worth or _worth[0] != now:
         try:
             got = Worth.restored(json.loads(now.read_text(encoding="utf-8")))
@@ -742,32 +752,46 @@ def _sales() -> list[dict]:
 LEVELS = (("low", 0, 5), ("middle", 5, 50), ("good", 50, 600), ("top", 600, math.inf))   # what an item of a kind asks, in divines
 
 
-def unseen(folder: Path, half: str) -> list[dict]:
-    """Every listing in the files of a folder, priced by what the saved ones say. They must not be saved in this copy. half: "a", "b" or "" for all, by listing id."""
+def unseen(folder: Path, half: str, learn: bool = False) -> list[dict]:
+    """Every listing in the files of a folder, priced by what the saved ones say. They must not be saved in this copy. half: "a", "b" or "" for all, by listing id.
+    learn: price half b after learning from half a as well, as if that had been saved: what reading such listings brings."""
     others, model = learned()
     if not model:
         raise SystemExit("too few saved listings to price anything")
-    book, known, out = prices.Book(), {o["id"] for o in others}, {}
+    book, known, out, more = prices.Book(), {o["id"] for o in others}, {}, []
+    todo = []
     for file in sorted(folder.glob("*.tsv")):
         rows = [r for ln in file.read_text(encoding="utf-8").splitlines() if ln.startswith("listed\t") for r in [dict(zip(listings.COLUMNS, ln.split("\t")))]]
         for r in rows:
             pool, own = listings.bases().get(r["base"], ""), r["mods"].split(" | ")
-            if r["id"] in known or not pool or is_unique(own) or half and (int(r["id"][:8], 16) % 2 == 0) != (half == "a"):
+            if r["id"] in known or not pool or is_unique(own) or half and not learn and in_a(r) != (half == "a"):
                 continue
             size, unit = r["price"].split(maxsplit=1)
             ask = float(size) * (1 if unit == "divine" else book.price(listings.CURRENCY.get(unit, unit).lower()))
             seen = listings.comparable({**r, "mods": r["mods"]})
             item = prepared(r["base"], own, seen["features"], seen["corrupted"])
-            got = combined({"similar": {"estimate": model.estimate(item)}, "matches": from_matches(item, others)})
-            top = top_of_kind(item, others, got[0])
-            much, lines = value_model.standing(item, line_worth())
-            out[r["id"]] = {"id": r["id"], "pool": pool, "base": r["base"], "ask": ask, "said": got[0], "unsure": model.spread(item), "tier": top and top["tier"], "standing": round(much, 2),
-                            "beside": round(lines, 2), "share": value_model.total_share(item), "sanctified": bool(listings.stats_of(r).get("sanctified")), "mods": r["mods"]}
+            if learn and in_a(r):
+                more.append(item | {"div": ask, "id": r["id"], "time": prices.when(r["time"]), "mods": r["mods"], "aged": False})
+            else:
+                todo.append((r, item, ask))
+    if more:
+        others = [*others, *more]
+        model = value_model.Model(others)
+    for r, item, ask in todo:
+        got = combined({"similar": {"estimate": model.estimate(item)}, "matches": from_matches(item, others)})
+        top = top_of_kind(item, others, got[0])
+        much, lines = value_model.standing(item, line_worth())
+        out[r["id"]] = {"id": r["id"], "pool": item["pool"], "base": r["base"], "ask": ask, "said": got[0], "unsure": model.spread(item), "tier": top and top["tier"], "standing": round(much, 2),
+                        "beside": round(lines, 2), "share": value_model.total_share(item), "sanctified": bool(listings.stats_of(r).get("sanctified")), "mods": r["mods"]}
     return list(out.values())
 
 
+def in_a(r: dict) -> bool:
+    return int(hashlib.sha256(r["id"].encode()).hexdigest()[:8], 16) % 2 == 0
+
+
 def cmd_unseen(a) -> None:
-    rows = unseen(Path(a.unseen), a.half)
+    rows = unseen(Path(a.unseen), a.half, a.learn)
     print(f"{len(rows)} listings this copy has not saved. Off: how many times above or below the ask, in the middle. Said: our price as a share of the ask. "
           "Far below: an ordinary price under a quarter of the ask\n\n| Kind | Level | Listings | Off | Said | Far below | Only a minimum | Mirror or one of a kind |\n|---|---|---|---|---|---|---|---|")
     by: dict = {}
@@ -839,6 +863,7 @@ def main() -> int:
     ap.add_argument("--sales", action="store_true", help="test: against what the owner's items sold for, instead of asks")
     ap.add_argument("--unseen", metavar="FOLDER", help="test: price the listings in this folder's .tsv files, which must not be saved here, and compare by kind and level")
     ap.add_argument("--half", choices=("a", "b"), default="", help="test --unseen: only this half of them, to look for faults in one and judge by the other")
+    ap.add_argument("--learn", action="store_true", help="test --unseen: learn from half a as well, then price half b. About ten minutes")
     ap.add_argument("--out", help="test: write each listing's result to this file")
     a = ap.parse_args()
     if a.item == "test":

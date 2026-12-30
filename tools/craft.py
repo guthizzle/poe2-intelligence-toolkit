@@ -154,6 +154,8 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
             ("how fast it sells", *market.pace(f.sales_made, f.base)[1:], "own_sale", day)]
     if f.aim and f.aim.own:
         rows = [x for x in rows if x[0] not in ("dearer than anything listed", "how fast it sells")]
+    if compared := other_ways(r):
+        rows.append((OTHER, "worked out", compared, None, None))
     if f.aim and f.aim.left_out:
         rows.append(("what was left out on purpose", "assumed", f.aim.left_out, None, None))
     if f.aim and f.aim.own:
@@ -172,6 +174,23 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
     if done and (last := last_step(f, {"rarity": done["item"]["rarity"], "runes": done["item"]["runes"], "sockets": 0, "lines": [{"text": t, "side": s, "made": m, "locked": k} for t, s, m, k, _ in done["item"]["lines"]]}, done["sells"])):
         rows.append(("a last step", "assumed", last, "listing_seen", day))
     return [dict(zip(("what", "basis", "says", "ref", "seen"), x)) for x in rows]
+
+
+OTHER = "other first steps"
+KINDS = {"bone": "desecrating", "fracture": "fracturing", "exalt": "adding a line", "chaos": "swapping a line", "essence": "an essence", "alloy": "an alloy", "annul": "taking a line off", "reforge": "reforging", "basic": "a basic orb", "other": "anything else"}
+
+
+def other_ways(r: dict) -> str:
+    """What the best first step of each other kind makes a craft, as the owner wants desecrating and fracturing weighed on every one (2026-12-30)."""
+    first = r["plan"][0] if r["plan"] else {}
+    ways, cost = first.get("ways") or [], r["start"]["cost"]
+    if len(ways) < 2 or not first.get("do"):
+        return ""
+    mine = " + ".join([first["do"]["use"], *first["do"]["omens"]])
+    others = [w for w in ways if w["use"] != mine]
+    said = [f"{KINDS[w['kind']]} ({w['use']}) {w['gives'] - cost:+.1f}" for w in others if w in others[:3] or w["kind"] in ("bone", "fracture")]
+    missing = [f"{KINDS[k]} can't be done on it" for k in ("bone", "fracture") if k not in {w["kind"] for w in ways}]
+    return f"div a craft with another first step, as far as each was searched, against {first['worth'] - cost:+.1f} with {mine}: " + "; ".join([*said, *missing])
 
 
 def opened_by(f: route_finder.Finder, r: dict) -> str:

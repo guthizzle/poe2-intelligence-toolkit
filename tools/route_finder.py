@@ -617,7 +617,7 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
     f.note(f"{len(starts)} kinds of start on sale up to {bank:g} divines")
     for dear in dears:
         for i in f.look_around(starts, places, dear, keep)[:keep]:
-            r = f.judged(i, bank=bank)
+            r = f.judged(i, 1500 if places > SHORT or aim else 400, bank)   # a first look: the long search of the best tells the exact figure
             plan = f.plan(i)
             if plan and not f.costing:
                 r["promised"] = plan[0]["worth"] - starts[i]["cost"]   # with the reveals counted finely, as the test meets them
