@@ -48,7 +48,6 @@ import build_stages  # noqa: E402
 import db  # noqa: E402
 import obtainable  # noqa: E402
 import owned  # noqa: E402
-import paths  # noqa: E402
 import price_match  # noqa: E402
 import receipt  # noqa: E402
 import trade_link as tl  # noqa: E402

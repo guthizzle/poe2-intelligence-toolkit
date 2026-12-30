@@ -286,16 +286,15 @@ CRITS = 0.5          # our choice: from this chance of a crit within 4 s on, "ha
 def no_catalyst(pob: Pob, name: str, items: dict[str, str], base: dict, out) -> None:
     """A ring or amulet without catalyst quality [crafting/currency]: cheap, and it raises every modifier of its kind."""
     for slot, raw in items.items():
-        if slot not in ("Amulet", "Ring 1", "Ring 2", "Ring 3") or re.search(r"^(Corrupted|Mirrored)|Kalandra's Touch", raw, re.M) or affix_check.catalyst_of(raw) or not base["dps"]:
+        if slot not in ("Amulet", "Ring 1", "Ring 2", "Ring 3") or affix_check.catalyst_of(raw) or not base["dps"]:
             continue
-        most, got = 40 if "to Maximum Quality" in raw else 20, []
-        for kind in affix_check.CATALYST_TAGS:
-            if better := affix_check.with_catalyst(raw, kind, most):
-                m = pob.swap(items=[{"slot": slot, "raw": better}])
-                got.append((m["dps"] / base["dps"] - 1, m["ehp"] / base["ehp"] - 1, kind))
+        got = []
+        for kind, better in affix_check.catalysed(raw).items():
+            m = pob.swap(items=[{"slot": slot, "raw": better}])
+            got.append((m["dps"] / base["dps"] - 1, m["ehp"] / base["ehp"] - 1, kind))
         dps, ehp, kind = max(got, key=lambda g: g[0] + g[1], default=(0, 0, ""))
         if dps + ehp > 0.01:
-            out.add("no-catalyst", "warn", name, f"the {slot} has no catalyst quality: {most}% from {kind} Catalysts gives {dps:+.1%} damage and {ehp:+.1%} effective life. "
+            out.add("no-catalyst", "warn", name, f"the {slot} has no catalyst quality: {kind} Catalysts give {dps:+.1%} damage and {ehp:+.1%} effective life. "
                     f'In a plan: "catalyst": "{kind}"', "PoB result with the quality on")
 
 

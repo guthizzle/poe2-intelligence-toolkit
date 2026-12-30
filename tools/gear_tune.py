@@ -23,7 +23,7 @@ it can't throw a good set away, and changes only what helps.
   --legacies     try the Legacies of a worn Mageblood, two at a time
   --pick     choices of yours, "a | b | c", in try_out.py's words for item, rune and gem. What is worn stays unless one is better
 
-What it keeps without being told: elemental resistances at 75, attributes, Spirit, mana that lasts a juiced boss, and what the loadout has now of
+Catalyst quality on rings and amulets is always tried. What it keeps without being told: elemental resistances at 75, attributes, Spirit, mana that lasts a juiced boss, and what the loadout has now of
 chaos resistance (to 75), rarity (to 100), effective life (97%) and movement speed. New modifiers are ones that roll normally at
 --ilvl or that an essence or alloy puts on (one of those on an item at most), at the middle of their range, or the top with --best-rolls: use that when the worn gear is at the top, or nothing will look better.
 A modifier it can't place (corrupted, a line PoB alone knows) stays. When no single change helps it tries two at once, such as a
@@ -202,6 +202,7 @@ class Tune:
         self.socketed = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and s in gear_search.RARE and self.sockets(raw)] if a.runes else []
         anything = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and (s in gear_search.RARE or s.startswith("Jewel "))]
         self.corruptible = [s for s in anything if gear_search.other_corruptions(self.items[s], a.corruptions == "all")] if a.corruptions else []
+        self.catalysed = [s for s in anything if s == "Amulet" or s.startswith("Ring ")]
         self.legacied = [s for s in anything if gear_search.legacies(self.items[s])] if a.legacies else []
         self.supported = self._skills(seen["groups"])
         self.picks = [self._pick(p) for text in a.pick for p in text.split("|") if p.strip()]
@@ -294,9 +295,16 @@ class Tune:
                 out.append(Move(f"{slot}: base {base} > {b['name']}", {slot: raw}))
         return out
 
+    def catalysts(self, slot: str) -> list[Move]:
+        """Catalyst quality on a ring or amulet, or another kind of it."""
+        raw = self.items[slot]
+        old = (affix_check.catalyst_of(raw) or ("",))[0]
+        return [Move(f"{slot}: catalyst {old + ' > ' if old else ''}{kind}", {slot: text}) for kind, text in affix_check.catalysed(raw).items() if kind != old]
+
     def _line(self, slot, lines, places, old, new, name="") -> Move:
         text = self.rolls(new["text"])
-        return Move(f"{name or slot}: {old + ' > ' if old else '+'}{' / '.join(text)}", {slot: raised(replaced(lines, places, text), new["ilvl"])})
+        raw = raised(replaced(lines, places, text), new["ilvl"])
+        return Move(f"{name or slot}: {old + ' > ' if old else '+'}{' / '.join(text)}", {slot: affix_check.add_modifier_tags(raw) if affix_check.catalyst_of(raw) else raw})
 
     def supports(self, group: int) -> list[Move]:
         gems = self.groups[group]
@@ -384,6 +392,7 @@ class Tune:
         out = [m for s in self.open if worn_mods(self.items.get(s, "")) for m in (*self.modifiers(s), *(self.bases(s) if self.a.bases and not self.aims.base_stays(s) else ()))]
         out += [m for s in self.corruptible if s in self.items for m in self.corruptions(s)] + [m for s in self.legacied if s in self.items for m in self.legacies(s)]
         out += [m for s in self.socketed if s in self.items and not self.aims.runes_stay(s) for m in self.runes(s)]
+        out += [m for s in self.catalysed if s in self.items for m in self.catalysts(s)]
         out += [m for g in self.supported for m in self.supports(g)]
         for p in self.picks:
             try:

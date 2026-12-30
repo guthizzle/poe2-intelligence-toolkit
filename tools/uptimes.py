@@ -24,7 +24,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ailments  # noqa: E402
 import db  # noqa: E402
-import receipt  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
 LEAST = 0.02          # less of the damage than this isn't worth a row
