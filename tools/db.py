@@ -555,6 +555,8 @@ _mine = threading.local()   # each thread's connection: threads that share one g
 _opened: weakref.WeakSet[_Connection] = weakref.WeakSet()
 _opening = threading.RLock()
 _checked = False   # whether the files were looked at since the start or the last forget()
+_away = 0.0        # until then the files answer: the database couldn't be used, such as while another program on Windows holds the old one open
+AWAY = 600         # seconds; a build is far too long to try again at every read
 
 
 def game() -> sqlite3.Connection:
@@ -575,7 +577,8 @@ def game() -> sqlite3.Connection:
 
 def forget() -> None:
     """Look at the files again on the next read. For a tool that has just written some."""
-    global _checked
+    global _checked, _away
+    _away = 0.0
     with _opening:
         for con in list(_opened):
             con.close()
@@ -592,15 +595,19 @@ def _set(path: Path) -> Set | None:
 
 def _read(path: Path, where: str = "", args: tuple = ()) -> list[dict] | None:
     """From the database, or None when the file has to answer."""
+    global _away
     s = _set(path)
     if s is None or _busy:
         return None
     if not Path(path).exists():
         raise FileNotFoundError(2, "This game table isn't in this copy yet; python tools/setup_toolkit.py brings all of them", str(path))
+    if time.monotonic() < _away:
+        return None
     try:
         return unload(game(), s, where, args)
     except (sqlite3.Error, OSError) as e:   # a full or read-only disk must not cost the answer
-        print(f"db.py: reading {Path(path).name} from its file, because the database can't be used ({e})", file=sys.stderr)
+        _away = time.monotonic() + AWAY
+        print(f"db.py: reading {Path(path).name} and what follows from the files, because the database can't be used ({e})", file=sys.stderr)
         return None
 
 

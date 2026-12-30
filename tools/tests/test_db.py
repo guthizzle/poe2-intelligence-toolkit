@@ -132,8 +132,10 @@ class Building(Copy):
 
     def test_without_a_working_database_the_file_answers(self):
         said = io.StringIO()
-        with mock.patch.object(db, "build", side_effect=OSError("disk full")), contextlib.redirect_stderr(said):
+        with mock.patch.object(db, "build", side_effect=OSError("disk full")) as build, contextlib.redirect_stderr(said):
             self.assertEqual(db.rows(self.bases), [BASE])
+            self.assertEqual(len(db.rows(self.mods)), 2)
+        self.assertEqual(build.call_count, 1, "a build that just failed isn't tried again at every read")
         self.assertIn("disk full", said.getvalue())
 
     def test_a_fixed_line_is_a_modifier_and_a_mods_file_stays_as_it_is(self):
