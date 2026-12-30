@@ -54,15 +54,13 @@ Only what it prints goes to one fresh agent; save the verdict. Fix objections fo
   `ledgers/archetypes/` and that type's post-mortems. Stuck on one concept: `deep_dive.py`, a last resort, announced.
 - **PoB is no proof** that something exists. Searches pick from `obtainable.py --allowed` and, for modifiers, the base's own pool (`tools/mods.py "<base>"`).
   Before quoting numbers: `ledger.py corrections` and `uptimes.py`.
-- **Every loadout:** elemental resistances capped, 100% item rarity, ideally 150%. Endgame
-  needs chaos resistance, and mana for a whole fight. Report Full DPS, every source used ticked.
+- **Every loadout** meets the minimums `builds.py bar` prints and has mana for a whole fight. Report Full DPS, every source used ticked.
 - **No blocked supports.**
 - **Bossing** is judged against its stage's map boss, never PoB's preset (decisions 0012, 0062).
 - **Stages** (`build_stages.py`): levels 1-20, 20-40, 40-60, 60-80, tiers 1-5, 6-10, 11-15, full juice, super. Judge gems, gear
   and points at the end level. Trees only add, with at most one full respec (or `--respec`), and take a mechanic once the
-  build can use it. Campaign gear: twink, unless asked otherwise.
+  build can use it.
 - **Build feel:** say the mapping buttons of every loadout. `build_check.py` wants a reason for each beside the main skill.
-  No flask is pressed. Lavianga's isn't.
 - **Files:** one "`<build>` - dev" copy holds every variant as a named loadout; never the player's own file.
 - **Helper agents** run in the background.
 - **One in-game file per build**, first stage to finished, no side variants. Keep a name already loaded.

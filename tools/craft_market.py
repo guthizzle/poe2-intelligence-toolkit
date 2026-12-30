@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import multiprocessing
 import re
 import statistics
 from collections import defaultdict
@@ -71,6 +72,12 @@ class Pricer:
         self.slot = [r for r in sorted(market or rows, key=lambda r: r["div"]) if r["features"].get("dps") and not r["corrupted"]]
         self.told: list[float] = []   # what the model says of each of them, asked for once
 
+    def warm(self) -> None:
+        """Works out what every item() needs, before copies of this process share it."""
+        self._undercut(math.inf)
+        for m in self.models:
+            m.where  # noqa: B018
+
     def item(self, item: dict) -> tuple[float, float | None]:
         """(price, what the second cheapest listing as good asks, if there is one). Better than anything listed: no more than the second dearest ask among
         the listings it beats, and less than the model's price when it beats none, as nothing then shows that anybody pays so much."""
@@ -131,21 +138,33 @@ _pricer: Pricer | None = None
 def _start(*args) -> None:
     global _pricer
     metrics.worker()
-    _pricer = Pricer(*args)
+    _pricer = args[0] if len(args) == 1 else Pricer(*args)
 
 
 def _one(shown: dict) -> tuple[float, float | None]:
     return _pricer(shown)
 
 
+def _alone(shown: dict) -> float:
+    return min(m.estimate(as_item(_pricer.base, shown)) for m in _pricer.models)
+
+
 class Pool:
     """A Pricer on several cores."""
 
     def __init__(self, base: str, rows: list[dict], parts: bool = False, market: list[dict] | None = None, cores: int = 4):
-        self.pool = ProcessPoolExecutor(cores, initializer=_start, initargs=(base, rows, parts, market))
+        args = base, rows, parts, market
+        if fork := multiprocessing.get_start_method() == "fork":   # a copy of this process has all it knows: learned once here, not once by each
+            args = (Pricer(*args),)
+            args[0].warm()
+        self.pool = ProcessPoolExecutor(cores, mp_context=multiprocessing.get_context("fork") if fork else None, initializer=_start, initargs=args)
 
     def __call__(self, shown: list[dict]) -> list[tuple[float, float | None]]:
         return list(self.pool.map(_one, shown, chunksize=40))
+
+    def alone(self, shown: list[dict]) -> list[float]:
+        """What the model says by itself, whatever listings ask: where that is far from an ask, one of the two is wrong."""
+        return list(self.pool.map(_alone, shown, chunksize=40))
 
 
 class Unpriced:
@@ -156,6 +175,9 @@ class Unpriced:
 
     def __call__(self, shown: list[dict]) -> list[tuple[float, None]]:
         return [(0.0, None)] * len(shown)
+
+    def alone(self, shown: list[dict]) -> list[float]:
+        return [0.0] * len(shown)
 
     def shutdown(self, **_) -> None:
         pass

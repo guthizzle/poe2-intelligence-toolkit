@@ -353,6 +353,12 @@ class Buyers(unittest.TestCase):
         self.assertEqual([sorted(o["lines"]) for o in found], [["+30 to maximum Life", "+30 to maximum Mana", "+30% to Fire Resistance"]])
         self.assertEqual((found[0]["brings"], found[0]["seen"]), (101, 4))
 
+    def test_what_to_buy_says_which_worthless_lines_are_fractured(self):
+        """A loop that lives off a locked prefix was to be started from "2 other prefixes, whatever they are" (2026-12-30)."""
+        line = lambda side, locked: {"side": side, "locked": locked, "good": ""}  # noqa: E731
+        r = {"places": [{"lines": [line("prefix", 1), line("prefix", 0), line("suffix", 1), {"side": "suffix", "locked": 0, "good": "+3"}]}]}
+        self.assertEqual(craft.rest_of(r), "2 other prefixes (1 fractured) and 1 other suffix (it is fractured)")
+
     def test_a_forgemark_on_a_worthless_line_names_no_line(self):
         lines = [["+202 to Evasion Rating", "prefix", "roll", False, "x"], [self.MANA, "prefix", "roll", False, "P0"]]
         self.assertEqual(craft.marked("+202 to Evasion Rating", lines), "any prefix you don't need")

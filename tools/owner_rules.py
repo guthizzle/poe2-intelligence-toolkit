@@ -49,10 +49,14 @@ def words(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", text.lower().replace("'", ""))) - FEW
 
 
+def about(build: str, job: str) -> bool:
+    """Whether these words name this build: two words of its name do."""
+    return len(words(build) & words(job)) >= min(2, len(words(build)))
+
+
 def named(job: str) -> set[str]:
-    """The builds with rules of their own that these words name: two words of a build's name do."""
-    said = words(job)
-    return {b for b in {r["build"] for r in rules() if r.get("build")} if len(words(b) & said) >= min(2, len(words(b)))}
+    """The builds with rules of their own that these words name."""
+    return {b for b in {r["build"] for r in rules() if r.get("build")} if about(b, job)}
 
 
 def heading(r: dict) -> str:

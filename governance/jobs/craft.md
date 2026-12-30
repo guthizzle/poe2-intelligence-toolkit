@@ -7,8 +7,7 @@ crafts and no note is a source (decision 0047).
 
 1. `python tools/craft.py best --bank <divines>`: routes that passed their readers (step 4) and that this money carries through bad luck, most profit for an hour of crafting first.
    Older than 3 days: find them again. Agents: `get_crafts`.
-2. **What to craft?** `python tools/craft.py sweep --bank <divines>` (hours, in the background): every base with 12 saved listings, on equal terms. Never start from an item somebody
-   named or once sold (owner, 2026-12-30). One base: `find "<base>" --bank <divines>`. Missing listings: one booked search (`price.md`).
+2. **What to craft?** `python tools/craft.py sweep --bank <divines>` (hours, in the background): every base with 12 saved listings, on equal terms. One base: `find "<base>" --bank <divines>`. Missing listings: one booked search (`price.md`).
    The bar (table `craft_goal`): 100 divines for an hour of the owner's time, about 20 a craft. `craft_time` says how long a step takes.
    **You know the finished item?** `find "<base>" --want "<line it must have>" --any "<line>" --any "<line>" --least 2`. Each number is the least that will do. On an amulet +4 is
    `--want "+3 to Level of all Spell Skills" --want "+20% to Maximum Quality"`. Your own start: `--start "<line>; <line> (locked)" --start-cost <div>`.
@@ -18,7 +17,7 @@ crafts and no note is a source (decision 0047).
    **Fracture it or not?** `python tools/craft.py fracture <copied item> [--want ...]`.
 3. `python tools/craft.py show <craft id>`: what to buy, each step, and what every number rests on.
    **Corrupt it or not?** `python tools/craft.py vaal <copied item> [--sacrifice]`.
-   **Price links** for the owner, covering every way the tiers can fall: `python tools/craft.py links <craft id>`. They go in the reply.
+   **Price links** for the reply: `python tools/craft.py links <craft id>`.
 4. **Have it read before anyone is offered it** (decision 0063). `find` prints NOT OFFERED with the faults it sees. For one without, start at least two agents on the craft
    (`craft.py review <id>` prints what they get) and two on its page (`python tools/craft_page.py --preview <id> --out <file>`), none of whom sees your reasons or each other's findings.
    Ask them to break it. Only when all have answered, put their findings together, and save each: `craft.py review <id> --part craft|page --reviewer <name> --verdict pass|fail --why "..."`.
@@ -55,10 +54,6 @@ The rules are rows in `schema/craft.sql`: change one with its library page, then
   With sums of your own the receipt says NUMBERS UNCHECKED, and so do you (owner, 2026-12-29).
 - The archived craft files stay closed: they are wrong in places.
 - Say what each number rests on, as `show` prints it. Without own sales a craft is "unproven".
-- Missing data doesn't stop a craft (owner, 2026-12-29): take the safe assumption, call it assumed, prefer what players wear.
-- Every route shown has its ways out: what a miss is worth, and what it can become (owner, 2026-12-26).
 - Give the average, the middle try, how often it loses, what it spends and what 1 in 10 spends. Never the average alone.
 - Crafts for the same buyers share them: spread over slots (owner). A batch goes step by step together: `craft.py batch <id>:3 ...`
-- Prices are whole numbers of one currency, priced to sell within 4 to 8 hours (owner). Name an item by the name written on it and what it is.
-- No Astrid's Creativity in a big weapon (owner, 2026-12-27).
 - The finished item must pass `tools/affix_check.py`.

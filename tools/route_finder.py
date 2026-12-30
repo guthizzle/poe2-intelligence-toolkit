@@ -131,6 +131,10 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
             classes[f"{m['id']}/{m['src']}"] = code
             names.setdefault(code, m["text"].replace("\n", " / ") + ("" if "." in code else " or better") if code[0] != "v" or "." in code else "another good line")
     rolls = {market.shape(m["text"]) for m in pool}
+    for n, text in enumerate(odd):   # one the base can get, that no price shows any worth for, and that is needed all the same
+        for m in pool:
+            if m["text"] == text and (k := f"{m['id']}/{m['src']}") not in classes:
+                classes[k], names[f"N{n}"] = f"N{n}", text
     for n, text in enumerate(t for t in odd if market.shape(t) not in rolls):   # the item has it though its base can't roll it: nothing brings it back, so it is told apart, and the prices of items with and without it say whether it stays
         classes[odd_key(text)], names[f"K{n}"] = f"K{n}", text.replace("\n", " / ")
     return {"classes": classes, "names": names, "effect": {k: round(v, 2) for k, v in effect.items() if v >= WORTH}}
@@ -280,6 +284,8 @@ class Finder:
         self.learn = market.half(self.known, 0, 1) if honest else self.known
         with metrics.step("which lines are worth something"):
             odd = tuple(x["text"] for x in self.engine("read", text=held)["lines"] if not x["hidden"]) if held else ()
+            if self.kind == "Amulet":   # what a last step needs (craft_market.polished) counts as a line: a craft lived off a +20% quality line that its shopping list called "whatever it is" (2026-12-30)
+                odd += tuple(dict.fromkeys(t for t, in craft_rules.tables().execute("select needs from craft_quality") if t not in odd))
             self.found = {"classes": {}, "names": {}, "effect": {}} if self.stated else worthwhile(self.engine, market.Pricer(base, self.learn), base, self.learn, self.lines, level, self.pairs, self.places, odd)
             if aim:
                 kept = {k: v for k, v in self.found["classes"].items() if k[0] == "~"}
@@ -600,7 +606,8 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
     if aim:
         starts = f.nearest(starts)
     if not own:   # the model gives some items far more than they are offered for: then it is wrong about that kind, and any small change to one would look like a profit
-        told = [max(a, b) for a, b in zip(*(f.value(pool, f.engine.look(starts)) for pool in (f.prices, f.judge)))]
+        looks = f.engine.look(starts)
+        told = [max(a, b, math.sqrt(max(c, 0) * max(d, 0))) for a, b, c, d in zip(*(f.value(pool, looks) for pool in (f.prices, f.judge)), *(pool.alone(looks) for pool in (f.prices, f.judge)))]   # the model alone, too: the price is held down to what such a start asks, which hid that they disagree (2026-12-30)
         kept = starts if f.stated else [s for s, v in zip(starts, told) if v <= TWICE * s["cost"] + 1]
         f.note(f"{len(starts) - len(kept)} kinds of start left out: the prices worked out for them are over {TWICE} times what they are on sale for")
         starts = kept or starts[:1]
