@@ -108,14 +108,20 @@ def faults(r: dict, slot: str) -> list[str]:
         out.append(f"it usually loses money: {r['loses']:.0%} of the time, {r['typical']:.1f} div in the middle")
     if r["proof"] != "sales" and min(r["profit"], r["promised"] or 0) - (r["brings"] or 0) / 3 <= 0:
         out.append("it makes nothing if the items sell for a third less, and no own sale says they don't")
-    if r["uses"] < 2 and r["loses"] < 0.1:
-        out.append("one sure step makes it, so a buyer does that himself and pays for the start only")
+    if r["proof"] != "sales" and (r["uses"] < 2 and r["loses"] < 0.1 or r["loses"] < 0.05):
+        out.append("it hardly ever loses and no own sale backs that: such a gap is gone once somebody looks, or the price is wrong")
     goods = lambda n: [x["text"] for x in of.get(n, ()) if x["good"]]  # noqa: E731
     for p in sorted(sold, key=lambda p: -p["met"] * p["sells"])[:3]:
         own = goods(p["n"])
         if bad := clash(slot, own):
             i, j = bad[0]
             out.append(f"no one buyer wants both {own[i]!r} and {own[j]!r}: top players hardly ever wear them together")
+            break
+    at = {p["n"]: p for p in r["places"]}
+    for x in r.get("leads", ()):
+        was, now = at[x["n"]], at.get(x["to_n"])
+        if now and not now["use"] and was["use"] and was["sells"] and sorted(goods(was["n"])) == sorted(goods(now["n"])) and now["sells"] > max(1.5 * was["sells"], was["sells"] + 1) and now["met"] >= 0.1:
+            out.append(f"{was['use']} changes only lines nobody pays for, yet the item then counts as {now['sells']:.1f} div instead of {was['sells']:.1f}")
             break
     if len(worn(slot)) >= READ and sold:
         own = goods(max(sold, key=lambda p: p["met"] * p["sells"])["n"])

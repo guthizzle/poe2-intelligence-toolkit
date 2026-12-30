@@ -312,7 +312,8 @@ class Finder:
         """(base, divines) of the owner's sales in this slot that had every line of the aim, on any base. A total is left out of it, as it needs the item's own base."""
         if self.aim.totals or not self.sales_made:
             return []
-        shown = self.engine.look([{"rarity": "rare", "lines": market.lines(r, self.pairs)} for r in self.sales_made])
+        side = {market.shape(m["text"]): m["side"] for m in self.lines}   # a sale doesn't say which lines are prefixes: without this none of its prefixes counted
+        shown = self.engine.look([{"rarity": "rare", "lines": [x | {"side": side.get(market.shape(x["text"]), x["side"])} for x in market.lines(r, self.pairs)]} for r in self.sales_made])
         return [(r["base"], r["div"]) for r, s in zip(self.sales_made, shown) if self.aim.met(s)]
 
     def prize(self) -> dict | None:

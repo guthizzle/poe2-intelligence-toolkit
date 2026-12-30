@@ -20,6 +20,14 @@ LOW = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)")
 FLAT = re.compile(r"adds # to # (?:physical|elemental) damage( to attacks)?$")
 
 
+def category(base: str) -> str | None:
+    """The trade site's own name for the kind of item a base is."""
+    index = json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))
+    kind = next(b["kind"] for b in index["bases"] if b["name"] == base)
+    options = json.loads((trade_link.DATA / "filters.json").read_text(encoding="utf-8"))["filters"]["category"]["options"]
+    return next((k for k, v in options.items() if v == TRADE_KIND.get(kind, kind)), None)
+
+
 def picks(base: str) -> dict:
     """Every line the base can have, as the trade site can search for it: {"kind": the trade site's category, "prefix" and "suffix": [[words, how it gets there, [[tier, its rolls, [[trade ids, least, most]]]]]]}, best tier first.
     least and most are the averages of its low and high rolls, as the trade site counts a line of two numbers. Lines the site has no search for are left out."""
@@ -47,10 +55,7 @@ def picks(base: str) -> dict:
             tiers.append([n, m["text"].replace("\n", " / "), asks])
         if tiers:
             out[side].append([re.sub(r"\(?-?[\d.]+(?:-[\d.]+\))?", "#", tiers[0][1]), FROM.get(src, "rune"), tiers])
-    index = json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))
-    kind = next(b["kind"] for b in index["bases"] if b["name"] == base)
-    options = json.loads((trade_link.DATA / "filters.json").read_text(encoding="utf-8"))["filters"]["category"]["options"]
-    return {"kind": next((k for k, v in options.items() if v == TRADE_KIND.get(kind, kind)), None)} | {side: sorted(l, key=lambda x: (x[1] != "", x[0].lstrip("+#% "))) for side, l in out.items()}
+    return {"kind": category(base)} | {side: sorted(l, key=lambda x: (x[1] != "", x[0].lstrip("+#% "))) for side, l in out.items()}
 
 
 def job(words: str) -> str:

@@ -341,13 +341,13 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
         if len(as_good) > 1 and id(as_good[1]) not in taken:
             pick = as_good[1]
             taken.add(id(pick))
-            here, old = all(o["own"] for o in as_good), "" if len(new(as_good)) > 1 else f", older than {FRESH} days: look at it first"
+            here, old = all(o["own"] for o in as_good), "" if len(new(as_good)) > 1 else f", all older than {FRESH} days, so look before you count on it"
             found[len(pick["good"])].append({**pick["item"], "cost": pick["div"], "listed": len(as_good), "seen": f"{pick['time']:%Y-%m-%dT%H:%MZ}",
-                                     **({} if here else {"shown": pick["shown"]}), "why": f"second cheapest of {len(as_good)} saved listings with at least these good lines" + old + ("" if here else ", on other bases of the slot: assumed the same here")})
+                                     **({} if here else {"shown": pick["shown"]}), "why": f"the second cheapest of {len(as_good)} saved listings with at least these good lines" + ("" if here else ", on other bases of the slot") + old})
     borrowed = [s for l in found.values() for s in l if "shown" in s]
     for s, price in zip(borrowed, worth([s.pop("shown") for s in borrowed]) if worth and borrowed else ()):
         if price > s["cost"]:
-            s["cost"], s["why"] = price, s["why"].replace(": assumed the same here", f" from {s['cost']:.3g}; counted at what one of this base is worth")
+            s["cost"], s["why"] = price, s["why"] + f". It asked {s['cost']:.3g} div; counted at {price:.3g}, what this base makes of it"
     for s in borrowed:
         s.pop("shown", None)
     out += [s for l in found.values() for s in sorted(l, key=lambda s: s["cost"])[:NEAR]]

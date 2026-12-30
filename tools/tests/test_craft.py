@@ -319,7 +319,7 @@ class Buyers(unittest.TestCase):
         self.assertIn("no one buyer wants both", faults([self.MANA], [self.MANA, self.FIRE])[0])
         self.assertIn("most finished ones no longer have", faults([self.FIRE], [self.MANA, self.CAST])[0])
         self.assertIn("usually loses money", faults([self.MANA], [self.MANA, self.CAST], loses=0.6)[0])
-        self.assertIn("one sure step", faults([self.MANA], [self.MANA, self.CAST], uses=1.0, loses=0.0)[0])
+        self.assertIn("hardly ever loses", faults([self.MANA], [self.MANA, self.CAST], uses=1.0, loses=0.0)[0])
         self.assertIn("better than anything on sale", faults([self.MANA], [self.MANA, self.CAST], proof="guess")[0])
 
     def test_a_forgemark_on_a_worthless_line_names_no_line(self):

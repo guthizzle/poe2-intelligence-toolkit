@@ -142,7 +142,7 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
     rows = [("start price", "market" if s["listed"] else "assumed", s["why"], "listing_seen", s["seen"]),
             ("sale price", "assumed", "you keep it. Too few saved listings to price a failure, so it counts as worth nothing", "listing_seen", day) if f.stated and f.aim.own else
             ("sale price", "assumed", f"{f.aim.sells:g} divines for a finished one, as whoever asked for this said; anything unfinished counts as worth nothing", "listing_seen", day) if f.stated else
-            ("sale price", "sales" if mine >= 5 else "market", f"{f.own} saved listings of {f.base}, {mine} own sales of it. Sales of this slot brought {f.sales['share']:.2f} of the price worked out ({f.sales['sales']} sales; half between {f.sales['low']:.2f} and {f.sales['high']:.2f})", "listing_seen, own_sale", day),
+            ("sale price", "sales" if mine >= 5 else "market", f"{f.own} saved listings of {f.base}, {sum(b['base'] == f.base for b in f.sales_made)} own sales of it. {f.sales['sales']} own sales of this slot were compared with the price worked out for them, and prices here are set at {f.sales['share']:.0%} of it", "listing_seen, own_sale", day),
             ("dearer than anything listed", "assumed", f"{1 - r['backed']:.0%} of the income comes from items better than any saved listing, priced at most at the second dearest ask they beat", "listing_seen", day),
             ("odds", "community" if share > 0.5 else "assumed", f"{share:.0%} of the lines this base rolls have a community weight" + ("" if share > 0.99 else "; the rest are borrowed from a similar type or taken as ordinary"), "craft_weight", None),
             ("materials", "market", "what they sold for on the exchange, with the gold fee where it is known at 2 divines a million", "price, craft_material", f.cost_at),
@@ -224,6 +224,9 @@ def route(craft: str) -> dict:
     led = {to for p in places for to, _ in p["to"]}
     if places and places[0]["n"] in led:
         places.sort(key=lambda p: p["n"] in led or p["met"] < 0.999)   # runs saved before 2026-12-30 have a step that is used again and again before the start
+    on = visits(places)[places[0]["n"]] if places else {}
+    for p in places:
+        p["met"] = round(on.get(p["n"], 0.0), 4)   # exact: the count saved with a run stops after 300 uses, which cut long loops short
     return r | {"places": brought_down(r, places), "basis": part("craft_basis")}
 
 

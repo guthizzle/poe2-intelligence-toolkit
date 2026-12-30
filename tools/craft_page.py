@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import craft  # noqa: E402
 import craft_buyers  # noqa: E402
+import craft_links  # noqa: E402
 import craft_rules  # noqa: E402
 import craft_market as market  # noqa: E402
 import listings  # noqa: E402
@@ -55,7 +56,7 @@ def buy(r: dict, chaos: float) -> dict:
     """What to look for, the most to pay, and the search with both filled in. link is None where the trade site has no such line."""
     first, most = r["places"][0], asked(r["start_cost"] + SAFE * max(r["sure"], 0), chaos)
     want = [x for x in first["lines"] if x["good"]]
-    args = [r["base"], "--rarity", r["start_rarity"], "--filter", f"ilvl={r['item_level']}", "--max-price", f"{most['amount']} {most['unit']}"]
+    args = [*(["--category", craft_links.category(r["base"])] if anywhere(r) else [r["base"]]), "--rarity", r["start_rarity"], "--filter", f"ilvl={r['item_level']}", "--max-price", f"{most['amount']} {most['unit']}"]
     for x in want:
         for text in re.split(r" / |\n", least(x)):
             args += ["--mod", ("fractured: " if x["locked"] else "") + text]
@@ -72,7 +73,7 @@ def buy(r: dict, chaos: float) -> dict:
         link = trade_link.link(trade_link.build(a)[0], a.league)
     except (trade_link.NotFound, OSError):
         link = None
-    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in want], "rest": craft.rest_of(r), "none": craft.free_of(r), "link": link}
+    return {"most": most, "want": [least(x).replace("\n", " / ") + (" (locked)" if x["locked"] else "") for x in want], "rest": craft.rest_of(r), "none": craft.free_of(r), "any": anywhere(r), "link": link}
 
 
 FIXED = "Adds its own fixed line. A magic item becomes rare; a full one first loses a line, of the same side when that side is full"
@@ -84,16 +85,29 @@ def buyer(r: dict) -> str:
     if not sold:
         return ""
     own = [x["text"] for x in max(sold, key=lambda p: p["met"] * p["sells"])["lines"] if x["good"]]
-    best, has = craft_buyers.closest(slot, own)
-    if not best or 2 * len(has) < len(craft_buyers.kinds(own)):
-        return "No top player whose gear was read wears one like it, so who buys it is a guess from what is listed."
-    return f"{best['ascendancy']} players using {best['skill'] or 'attacks'}, for one. {best['who']} (level {best['level']}) wears one with {len(has)} of its {len(craft_buyers.kinds(own))} lines that count."
+    want, read = craft_buyers.kinds(own), craft_buyers.worn(slot)
+    like = [i for i in read if len(want & i["kinds"]) == len(want)] or [i for i in read if 3 * len(want & i["kinds"]) >= 2 * len(want)]
+    if not like:
+        said = "No top player whose gear was read wears one like it, so who buys it is a guess from what is listed."
+    else:
+        full = len(want & like[0]["kinds"]) == len(want)
+        said = f"{len(like)} of the {len(read)} top players whose gear was read wear" + ("s" if len(like) == 1 else "") + f" one with {'all' if full else 'most'} of these lines, such as " + " and ".join(f"{i['who']} ({i['ascendancy']}, {i['skill'] or 'main skill not shown'})" for i in like[:2]) + "."
+    mine = next((b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"), "")
+    if got := re.match(r"(\d+), on any base.*?: ([\d.]+) to ([\d.]+) divines, ([\d.]+) in the middle", mine):
+        said += f" You sold {got[1]} like it for {got[2]} to {got[3]} div, {got[4]} in the middle."
+    return said
+
+
+def anywhere(r: dict) -> bool:
+    """Whether the start was priced from other bases of its slot: then any of them will do, and the search asks for the slot."""
+    return any(b["what"] == "start price" and "on other bases" in b["says"] for b in r["basis"])
 
 
 def tells() -> dict[str, str]:
     """What each material and omen does, in the words of the crafting tables."""
     con = craft_rules.tables()
-    return {n: t for n, t in [*con.execute("select name, effect from craft_material"), *con.execute("select name, effect from craft_omen")]}
+    return {n: t for n, t in [*con.execute("select name, effect from craft_material"), *con.execute("select name, effect from craft_omen"),
+                              *((n, f"Goes into a rune socket; a rune already there is lost, and without a socket an Artificer's Orb comes first. From then on new lines can also be {o} ones") for n, o in con.execute("select rune, opens from craft_opener"))]}
 
 
 def place(p: dict) -> dict:
@@ -108,7 +122,7 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         often = craft.rounds(r["places"])
         for p in r["places"]:
             p["times"] = often.get(p["n"], 1)
-        crafts.append({k: r[v] for k, v in KEEP.items()} | {"buyer": buyer(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"]]})
+        crafts.append({k: r[v] for k, v in KEEP.items()} | {"buyer": buyer(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] != "who wears one like it"]})
     says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}
     return {"tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
 
