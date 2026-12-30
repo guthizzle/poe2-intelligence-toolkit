@@ -450,6 +450,7 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
     dead = {n["id"] for n in idle["nodes"] if n["type"] in ("Normal", "Notable")}
     travel = {i for i in alloc if (nodes[i].get("attribute") or i in dead) and not nodes[i].get("weapon_set")}
     barred = {i for i, n in tree.items() if isinstance(n, dict) and (n.get("classesStart") or n.get("isKeystone"))}
+    barred |= set(tree_path.flask_only({i: n for i, n in tree.items() if isinstance(n, dict) and i not in alloc}, everything(view)))   # or the shorter road fails as flask-passive
     base = info["base"]
     travel &= tree_path.walk(graph, {start}, alloc | {start})
     route = tree_path.shortest_route(graph, start, alloc, travel, barred)

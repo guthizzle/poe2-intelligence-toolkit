@@ -65,6 +65,13 @@ class Fastest(unittest.TestCase):
         self.assertAlmostEqual(speed, ms.roll(1.95, {}))
         self.assertIn("rolling", how)
 
+    def test_rolls_between_two_dashes(self):
+        dash = {"move": 1.5, "jumps": [("Rending Dash", 3.0, .4, 9.0, 1)], "others": []}
+        speed, how = ms.fastest(dash, {})
+        self.assertAlmostEqual(speed, (9 + 2.6 * 4.6 * 1.5) / 3.09, delta=0.05)
+        self.assertGreater(speed, max(ms.roll(1.5, {}), ms.speeds(dash)[0]))
+        self.assertIn("dodge rolling between at 6.9 m/s", how)
+
     def test_blink_takes_the_roll_away(self):
         slow = {"move": 1.95, "jumps": [("Blink", 8.0, 0.4, 5.0, 1)], "others": []}
         speed, how = ms.fastest(slow, {})

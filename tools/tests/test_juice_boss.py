@@ -214,6 +214,13 @@ class Cycle(unittest.TestCase):
         c = mf.read_cycle("Engage*2, Slam@1.5+40", CASTS, "Slam", 0)
         self.assertEqual([(s["seconds"], s["cost"], s["gain"], s["deals"]) for s in c], [(0.25, 100, 0, False)] * 2 + [(1.5, 300, 40, True)])
 
+    def test_at_speed_follows_the_gear_and_waits_for_no_cooldown(self):
+        """A search with a saved cycle of Engage@speed stopped at the word."""
+        strike = [{**CASTS[0], "name": "Engage", "speed": 4.0, "cooldown": 1.0}]
+        for speed, seconds in ((4.0, 0.25), (5.0, 0.2)):
+            step = mf.read_cycle("Engage@speed", [{**strike[0], "speed": speed, "cast": 0}], "Engage", 0)[0]
+            self.assertEqual((step["seconds"], step["cooldown"]), (seconds, 0.0))
+
     def test_a_crossbow_shot_needs_its_cost(self):
         with self.assertRaisesRegex(ValueError, "no cost"):
             mf.read_cycle("Shot", CASTS, "Shot", 0)
