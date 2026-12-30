@@ -100,14 +100,14 @@ function build(s) { let item = { ...S.blank(base, s.ilvl || ilvl, s.rarity), soc
 /* The value of every place, and the best thing to do there. sell: what the item brings now. dear: a coin spent counts for so much more, for a purse that can't take
    bad luck. A step is taken only when it beats selling by a little, so that noise in the prices doesn't keep a craft going. */
 let worth, choice;
-const HANDLING = 0.003, SURE = 15; // a use costs a little time too, in divines, or a plan would click for hours to save nothing; plays that count for as much as what the example showed
+let handling = 0.003; const SURE = 15; // a use costs a little time too, in divines, or a plan would click for hours to save nothing; plays that count for as much as what the example showed
 /* Where a move leads: what the place's example showed, corrected by what real items did in play. Items of one place differ in their worthless lines, and those decide what can still land. */
 function real(m) { if (!m.n) return m.to; const to = new Map(m.to.map(([k, p]) => [k, p * SURE])); for (const [k, n] of m.seen) to.set(k, (to.get(k) || 0) + n); return [...to].filter(([k]) => places.has(k)).map(([k, w]) => [k, w / (SURE + m.n)]); }
 const saw = (m, k) => { m.seen ||= new Map(); m.seen.set(k, (m.seen.get(k) || 0) + 1); m.n = (m.n || 0) + 1; };
 function settle(sell, last, dear = 0, least = 0.02) { const keys = [...places.keys()], at = new Map(keys.map((k, i) => [k, i])), base_ = Float64Array.from(keys, k => sell(k) || 0), v = base_.map((x, i) => Math.max(x, last?.get(keys[i]) || 0)), pick = new Int32Array(keys.length).fill(-1);
-  // It goes on from the last answer. That one may be too high, but every use costs at least HANDLING, so what isn't earned sinks by more than the 0.001 that would end this.
+  // It goes on from the last answer. That one may be too high, but every use costs at least `handling`, so what isn't earned sinks by more than the 0.001 that would end this.
   // Every use as numbers in one long row, as this is gone through hundreds of times: a loop of fifty misses to a hit settles slowly.
-  const rows = []; keys.forEach((k, i) => { const moves = places.get(k).moves; if (moves?.length) rows.push([i, moves.map(m => { const pay = m.cost * (1 + dear) + HANDLING; if (m.sets) return { pay, echo: m.echo, one: new Float64Array(m.sets.length), odds: m.how, sets: m.sets.map(l => Int32Array.from(l, x => at.get(x))) };
+  const rows = []; keys.forEach((k, i) => { const moves = places.get(k).moves; if (moves?.length) rows.push([i, moves.map(m => { const pay = m.cost * (1 + dear) + handling; if (m.sets) return { pay, echo: m.echo, one: new Float64Array(m.sets.length), odds: m.how, sets: m.sets.map(l => Int32Array.from(l, x => at.get(x))) };
     const to = real(m).map(([x, p]) => [at.get(x), p]), away = to.filter(([x]) => x !== i); return { pay, away: 1 - (to.find(([x]) => x === i)?.[1] || 0), where: Int32Array.from(away, x => x[0]), how: Float64Array.from(away, x => x[1]) }; })]); });
   const score = r => { if (r.sets) { const { sets, one, odds } = r, n = sets.length; let sum = 0; for (let s = 0; s < n; s++) { let b = 0; for (const x of sets[s]) if (v[x] > b) b = v[x]; one[s] = b; sum += b * odds[s]; } const mean = sum; if (!r.echo) return mean - r.pay; sum = 0; for (let s = 0; s < n; s++) sum += Math.max(one[s], mean) * odds[s]; return sum - r.pay; }
     if (r.away < 0.001) return -Infinity; let t = -r.pay; const { where, how } = r; for (let n = 0; n < where.length; n++) t += how[n] * v[where[n]]; return t / r.away; };
@@ -118,7 +118,7 @@ const won = (k, prize) => prize && (places.get(k).won ??= met(places.get(k).item
    a plan walks in circles for thousands of uses, past finished items. No place loses more than the finished one does, so all are lowered by that much. */
 let paid = null;
 function lowered(prize) { if (!prize?.costing) return; if (worth && paid > prize.brings) worth = new Map([...worth].map(([k, v]) => [k, v - paid + prize.brings])); paid = prize.brings; }
-function solve({ sell, starts, prize, dear, least }) { lowered(prize); let rounds; ({ rounds, worth, choice } = settle(k => sell[k] ?? won(k, prize), worth, dear, least)); plans.push({ worth, choice });
+function solve({ sell, starts, prize, dear, least, time }) { if (time) handling = time; lowered(prize); let rounds; ({ rounds, worth, choice } = settle(k => sell[k] ?? won(k, prize), worth, dear, least)); plans.push({ worth, choice });
   return { rounds, plan: plans.length - 1, worth: Object.fromEntries(starts.map(k => [k, worth.get(k)])) }; }
 const OTHERS = 4, OFTEN = 0.01; // starts looked at in turn; how often a place is met for it to matter
 /* An item is what the aim wants: every line of `must` (codes A0, A1...) and `least` of the `of` after them. */

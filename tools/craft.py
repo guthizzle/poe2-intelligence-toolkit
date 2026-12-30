@@ -31,10 +31,12 @@ import re
 import random
 import secrets
 import statistics
+import subprocess
 import sys
 import time
 import zlib
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -42,6 +44,7 @@ import craft_buyers
 import craft_market as market
 import craft_rules
 import craft_vaal
+import item_value
 import listings
 import metrics
 import paths
@@ -293,11 +296,20 @@ def pace(r: dict) -> str:
     return f"Sells about {r['sells_day']:.1f} a day, from {known['says']}" if known and known["basis"] == "sales" else f"How fast it sells isn't known: no own sales to go by, counted as {r['sells_day']:.1f} a day"
 
 
+def minutes(r: dict) -> float:
+    """The owner's time for one of these, from the uses of its materials (craft_time)."""
+    return craft_rules.minutes(r["uses"] or 0, asked("select count(*) as n from (select use from craft_place where run = ? and use is not null union select omen from craft_place_omen where run = ?)", (r["id"], r["id"]))[0]["n"] if "places" not in r else len({p["use"] for p in r["places"] if p["use"]}))
+
+
+def hourly(r: dict) -> float:
+    return r["profit"] * 60 / minutes(r)
+
+
 def headline(r: dict) -> str:
     if r.get("finish"):
         return (f"{r['name']}\n    {r['craft']}\n    {money(r['finish'])} div on average until one is finished (give or take {money(2 * r['finish_error'])}), {money(r['finish_typical'])} in the middle, 1 in 10 pays over {money(r['finish_bad'])}. "
                 f"It takes {r['finish_starts']:.1f} starts of {money(r['start_cost'])}, and failures are sold on the way: without selling any it is {money(r['finish_paid'])}")
-    return (f"{r['name']}\n    {r['craft']}\n    {money(r['profit'])} div a try on average (the plan promised {money(r['promised'])}), {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
+    return (f"{r['name']}\n    {r['craft']}\n    {hourly(r):.0f} div an hour of crafting, {minutes(r):.0f} minutes each. {money(r['profit'])} div a try on average (the plan promised {money(r['promised'])}), {money(r['typical'])} in the middle, loses {r['loses']:.0%} of the time. Start {money(r['start_cost'])}" + (f", and at {money(r['start_most'])} it only breaks even" if r["profit"] > 0 else "") + ". "
             f"Spends {money(r['spent'])}, 1 in 10 over {money(r['spent_bad'])}. {pace(r)}. {PROOF[r['proof']]}" + ("" if r["proof"] == "sales" else f", {money(careful(r))} a try if they sell for a third less"))
 
 
@@ -425,6 +437,28 @@ def cmd_find(a) -> int:
         print("Tries that end as the item you named: " + ", ".join(f"{r['met']:.0%} from {bought(r['start']) or 'a white one'}, {money(r['spent'])} spent" for r in ([found[0]] if found[0] is sure else [found[0], sure])))
     if rows[0]["profit"] <= 2 * rows[0]["error"]:
         print(f"No route for {a.base} makes money at today's prices. Saved, so that nobody looks again soon.")
+    return 0
+
+
+def cmd_sweep(a) -> int:
+    """Looks through every base there are prices for, on equal terms: a short search of each, in an order that says nothing, then a long one of the best."""
+    counts, bases = Counter(i["base"] for i in item_value.saved(None)), {b["name"] for b in json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["bases"]}
+    can = sorted((b for b in bases if counts[b] >= route_finder.ENOUGH), key=lambda b: zlib.crc32(b.encode()))
+    print(f"{len(can)} bases have {route_finder.ENOUGH} saved listings or more. {len(bases) - len(can)} have fewer and can't be priced: {sum(0 < counts[b] < route_finder.ENOUGH for b in bases)} of them have some.", flush=True)
+
+    def one(base: str, places: int) -> tuple[str, dict | None]:
+        t = time.time()
+        got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places)], capture_output=True, text=True, encoding="utf-8")
+        rows = asked(CURRENT + " and base = ? and bank = ? and aim is null", (base, a.bank)) if not got.returncode else []
+        r = max(rows, key=hourly, default=None)
+        print(f"{base}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
+        return base, r
+
+    with ThreadPoolExecutor(a.workers) as pool:
+        first = dict(pool.map(lambda b: one(b, a.quick), can))
+        best = sorted((b for b, r in first.items() if r and r["profit"] > 0), key=lambda b: -hourly(first[b]))[:a.deep]
+        print(f"\nLonger searches of the best {len(best)}:", flush=True)
+        list(pool.map(lambda b: one(b, 1500), best))
     return 0
 
 
@@ -752,6 +786,11 @@ def main() -> int:
     u = sub.add_parser("lines", help="every line a base can get, and which only a bone gives")
     u.add_argument("base")
     u.add_argument("--ilvl", type=int, default=82)
+    e = sub.add_parser("sweep", help="every base there are prices for, on equal terms: a short search of each, then a long one of the best (hours: run it in the background)")
+    e.add_argument("--bank", type=float, required=True)
+    e.add_argument("--quick", type=int, default=300, help="places looked at for each base")
+    e.add_argument("--deep", type=int, default=16)
+    e.add_argument("--workers", type=int, default=3)
     k = sub.add_parser("fracture", help="can a copied item get a locked line, with what odds, and is it worth it")
     k.add_argument("item", help="a file with the item as copied in game, or - for stdin")
     k.add_argument("--places", type=int, default=900)
@@ -816,7 +855,7 @@ def main() -> int:
     h.add_argument("--dry", action="store_true", help="don't save")
     sub.add_parser("record")
     a = p.parse_args()
-    return {"find": cmd_find, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
+    return {"find": cmd_find, "sweep": cmd_sweep, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
 
 
 if __name__ == "__main__":

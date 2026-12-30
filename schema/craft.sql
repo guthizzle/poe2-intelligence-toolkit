@@ -266,6 +266,29 @@ INSERT INTO "craft_omen" VALUES
   ('Omen of the Liege', 'bone', NULL, 1, 'amanamu', 'A bone''s line of Amanamu is sure to be offered; weapons and jewellery only', 'crafting/omens'),
   ('Omen of the Blackblooded', 'bone', NULL, 1, 'kurgal', 'A bone''s line of Kurgal is sure to be offered; weapons and jewellery only', 'crafting/omens');
 
+-- How long the parts of a craft take a person, in seconds, and what an hour has to bring for a craft to be offered.
+CREATE TABLE "craft_time" (
+  "part" TEXT PRIMARY KEY,
+  "seconds" REAL NOT NULL,
+  "basis" TEXT NOT NULL CHECK ("basis" IN ('counted', 'assumed')),
+  "why" TEXT NOT NULL
+);
+
+INSERT INTO "craft_time" VALUES
+  ('use', 2.7, 'counted', 'the owner''s own recorded reveals, December 2026: 53 rounds of alloy, omen with bone and reveal took 8 seconds each on average, 6 in the middle, so a third of that for one use'),
+  ('start', 150, 'assumed', 'looking for one base, buying it, and putting the finished item up for sale'),
+  ('material', 15, 'assumed', 'buying one kind of material on the exchange, shared by a few items made together');
+
+CREATE TABLE "craft_goal" (
+  "name" TEXT PRIMARY KEY,
+  "div" REAL NOT NULL,
+  "why" TEXT NOT NULL
+);
+
+INSERT INTO "craft_goal" VALUES
+  ('hour', 100, 'the owner, 2026-12-30: at least 100 divines for an hour of crafting time, misses paid for; waiting for a sale is no crafting time'),
+  ('craft', 20, 'the owner, 2026-12-30: about 20 divines a craft; less only where it is so quick that the hour still brings its 100');
+
 -- Runes that let an extra list of modifiers roll, by the list's name on the pool pages.
 CREATE TABLE "craft_opener" (
   "rune" TEXT PRIMARY KEY REFERENCES item_name(name),

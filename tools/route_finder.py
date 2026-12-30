@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 
 import craft_buyers
 import craft_market as market
+import craft_rules
 import listings
 import metrics
 import mods
@@ -452,7 +453,7 @@ class Finder:
                 self.sell |= dict.fromkeys(done, self.aim.sells)
             costs = []
             with metrics.step("solve"):
-                solved = self.engine("solve", sell=self.sell, starts=self.keys, prize=self.prize(), dear=dear)
+                solved = self.engine("solve", sell=self.sell, starts=self.keys, prize=self.prize(), dear=dear, time=craft_rules.seconds()["use"] * craft_rules.goal("hour") / 3600)
             worth = solved["worth"]
             best = sorted(range(len(starts)), key=lambda i: starts[i]["cost"] - worth[self.keys[i]])
             with metrics.step("play and learn"):
@@ -620,4 +621,4 @@ def find(base: str, level: int = 82, bank: float = 1000.0, places: int = 1500, k
         done.sort(key=lambda r: r.get("finish", math.inf))
         aim.sells = done[0].get("finish", aim.sells)   # what `next` on a real item needs to know
         return f, done
-    return f, sorted(done, key=lambda r: -r["profit"])
+    return f, sorted(done, key=lambda r: craft_rules.minutes(r["uses"], 0) * craft_rules.goal("hour") / 60 - r["profit"])   # what is left once the time is paid

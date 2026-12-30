@@ -11,6 +11,7 @@ import math
 import re
 from collections import Counter
 
+import craft_rules
 import listings
 import value_model
 
@@ -131,6 +132,9 @@ def faults(r: dict, slot: str) -> list[str]:
     top = max(sold, key=lambda p: p["met"] * p["sells"], default=None)
     if top and r["proof"] != "sales" and 0 < len(of[top["n"]]) < (4 if slot.startswith("jewel") else 6):
         out.append(f"it stops half way: what it sells has {len(of[top['n']])} lines and room for more, and no own sale says that buyers pay for that")
+    kinds_used = {p["use"] for p in r["places"] if p["use"]} | {o["omen"] for o in r.get("omens", ())}
+    if (hourly := r["profit"] * 60 / craft_rules.minutes(r["uses"], len(kinds_used))) < craft_rules.goal("hour"):
+        out.append(f"an hour of making them brings {hourly:.0f} div, and the owner wants {craft_rules.goal('hour'):.0f}")
     if all_sold:
         for text in goods(1):
             kept = sum(p["met"] for p in sold if kinds([text]) <= kinds(goods(p["n"])))
