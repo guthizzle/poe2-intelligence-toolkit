@@ -28,7 +28,8 @@ import prices
 import sold
 import value_model
 
-USUAL = 0.75   # what a sale brings of the price here on a slot without own sales: the middle of the slots that have some, 2026-12-29
+USUAL = 0.9    # what a sale brings of the price here on a slot without own sales: the middle of the eight slots that have some of DEAR items, 54 sales, 2026-12-30
+DEAR = 10      # divines: only sales of items priced at this or more tell it. Cheap ones went for 0.2 to 9 times their price, and the crafts asked for bring 20 and more
 TRUST = 5      # own sales that count for as much as that
 CHANGES = {"additional Crafted Modifier": "Astrid's Creativity", "+1 Suffix Modifier allowed": "Serle's Triumph"}   # runes beside craft_opener that change what can be crafted
 MARKS = {"D": "abyss", "C": "craft"}
@@ -44,6 +45,10 @@ GOLD = 2.0     # divines for a million gold (owner, 2026-12-29)
 WHITE = 0.5    # divines for a white base of a much crafted kind: ten Sekhema Sandals of item level 82 asked 0.43 to 0.51 in December 2026
 NEAR = 8       # kinds of half-finished start for each number of good lines, the cheapest
 UNSOLD = 1.0   # a day, for what the owner hasn't sold enough of to know: a judgement
+HITS = re.compile(r"^adds .* (physical|fire|cold|lightning) damage$|increased physical damage", re.I)   # lines that are in a weapon's damage per second
+ASIDE = re.compile(r"to Level of|increased Attack Speed|increased Critical Hit Chance")   # what else decides what such a weapon can become: the levels, and whether speed and crit can still come
+ANY_HITS = "as much damage, from whatever lines"   # how such a start's price is told, which the page and the trade search read
+STEP = 1.04    # a dearer weapon is a start of its own only with this much more damage than the cheaper ones
 FRESH = 3      # days: a start is costed from listings no older than this beside the newest of the slot, from older ones only when there are too few
 BOUGHT = {"magic": 14_000, "rare": 58_000, "normal": 10_000}   # gold to buy an item [crafting/gold-costs]; staves, the dearest slot read
 
@@ -246,8 +251,9 @@ def own_sales(pool: str) -> list[dict]:
 
 
 def brings(rows: list[dict], sales: list[dict]) -> dict:
-    """The share of our price that sales bring: {"share", "sales", "low", "high"}. Items that never sold aren't in it."""
-    return once("brings", [rows, sales], lambda: _brings(rows, sales), lambda x: x, lambda x: x)
+    """The share of our price that sales bring: {"share", "sales", "low", "high"}, from items priced at DEAR or more. By our price, not by what they went for: that would
+    pick the lucky ones. Items that never sold aren't in it."""
+    return once("brings-dear", [rows, sales], lambda: _brings(rows, sales), lambda x: x, lambda x: x)
 
 
 def _brings(rows: list[dict], sales: list[dict]) -> dict:
@@ -256,7 +262,8 @@ def _brings(rows: list[dict], sales: list[dict]) -> dict:
     for r in sales:
         if r["base"] not in pricers:
             pricers[r["base"]] = Pricer(r["base"], rows, model=model)
-        found.append(r["div"] / pricers[r["base"]].item(r)[0])
+        if (price := pricers[r["base"]].item(r)[0]) >= DEAR:
+            found.append(r["div"] / price)
     middle = statistics.median(found) if found else USUAL
     share = math.exp((len(found) * math.log(middle) + TRUST * math.log(USUAL)) / (len(found) + TRUST))
     low, _, high = statistics.quantiles(found, n=4) if len(found) > 3 else (USUAL / 1.6, 0, USUAL * 1.6)
@@ -396,7 +403,9 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
                 junk.append(r["div"])
         elif not (aim and aim.met(shown)):
             stuck = sum(x[3] and x[4] == "x" for x in shown["lines"])   # worthless lines nothing can remove
-            offers.append({"shown": shown, "own": r["base"] == base, "div": r["div"], "time": r["time"], "item": item, "good": good, "like": (item["rarity"], stuck, tuple(item["runes"]), item["sockets"] > 1, band(item["ilvl"]))})
+            offers.append({"shown": shown, "own": r["base"] == base, "div": r["div"], "time": r["time"], "item": item, "good": good, "like": (item["rarity"], stuck, tuple(item["runes"]), item["sockets"] > 1, band(item["ilvl"])),
+                           "dps": r.get("features", {}).get("dps", 0), "bare": strength(shown.get("bare", shown)).get("dps", 0), "sides": tuple(sum(x[1] == s for x in shown["lines"]) for s in ("prefix", "suffix")),
+                           "rest": frozenset((x[4], x[3]) for x in shown["lines"] if ASIDE.search(x[0]))})
     cost, why, least = white(base, level, junk)
     out = [{"rarity": "normal", "lines": [], "ilvl": least, "cost": cost, "listed": 0, "seen": None, "why": why}]
     newest = max((r["time"] for r in rows), default=None)
@@ -412,13 +421,25 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
             here, old = all(o["own"] for o in as_good), "" if len(new(as_good)) > 1 else f", all older than {FRESH} days, so look before you count on it"
             found[len(pick["good"])].append({**pick["item"], "cost": pick["div"], "listed": len(as_good), "seen": f"{pick['time']:%Y-%m-%dT%H:%MZ}",
                                      **({} if here else {"shown": pick["shown"]}), "why": f"the second cheapest of {len(as_good)} saved listings with at least these good lines" + ("" if here else ", on other bases of the slot") + old})
+    strongest: dict[tuple, float] = {}
+    for x in sorted((o for o in offers if o["bare"] and o["item"]["rarity"] == "rare" and (o["own"] or o["dps"] * ALIKE >= o["bare"])), key=lambda o: o["div"]):   # which lines give a weapon its damage is all one to a buyer: with exact lines there is
+        # one like it in a week, with as much damage and the same places free there are several today
+        kind = x["like"], x["sides"], x["rest"]
+        near = [o for o in offers if o["like"] == x["like"] and o["sides"] == x["sides"] and o["rest"] == x["rest"] and o["dps"] * ALIKE >= x["bare"]]
+        as_good = sorted(new(near), key=lambda o: o["div"])
+        if len(as_good) < 2 or x["bare"] < STEP * strongest.get(kind, 0):
+            continue
+        strongest[kind] = x["bare"]
+        cost_ = max(as_good[1]["div"], x["div"])
+        found["damage"].append({**x["item"], "cost": cost_, "listed": len(as_good), "seen": f"{max(o['time'] for o in as_good[:3]):%Y-%m-%dT%H:%MZ}",
+                                "why": f"the second cheapest of {len(as_good)} saved listings with {ANY_HITS}, the same levels, attack speed or crit where it has them, and the same places free, on other bases of the slot too"})
     borrowed = [s for l in found.values() for s in l if "shown" in s]
     for s, price in zip(borrowed, worth([s.pop("shown") for s in borrowed]) if worth and borrowed else ()):
         if price > s["cost"]:
             s["cost"], s["why"] = price, s["why"] + f". It asked {s['cost']:.3g} div; counted at {price:.3g}, what this base makes of it"
     for s in borrowed:
         s.pop("shown", None)
-    out += [s for l in found.values() for s in sorted(l, key=lambda s: s["cost"])[:NEAR]]
+    out += [s for k, l in found.items() for s in sorted(l, key=lambda s: s["cost"])[:NEAR * (3 if k == "damage" else 1)]]
     for s in out:
         s["gold"] = BOUGHT[s["rarity"]]
         s["cost"] += s["gold"] / 1e6 * GOLD

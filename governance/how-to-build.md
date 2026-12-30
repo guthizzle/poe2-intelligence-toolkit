@@ -1,18 +1,17 @@
 # How to invent and make a build
 
 A build is an **engine**: one event causes an effect, the effect pays out, and the payout starts it again. Everything else
-multiplies the engine, spreads it over a pack, or keeps you alive while it runs. Facts and numbers come from
-the toolkit; this page is how to think.
+multiplies it, spreads it over a pack, or keeps you alive. Facts and numbers come from the toolkit; this page is how to think.
 
 ## 1. Find an engine
 
-Ask these of every skill, unique, passive and downside. Boring parts count: what matters is what they touch.
+Ask these of every skill, unique, passive and downside.
 
 - **Who answers this event?** Pair something that happens very often with something that goes off each time. Hits on
-  yourself, costs paid, dodge rolls, pickups, and a freeze, pin or stun are events too. `event_pairs.py`
+  yourself, costs, dodge rolls, pickups, a freeze, pin or stun are events too. `event_pairs.py`
 - **Which one stat do two rules read?** Best of all when it gives both a flat and an increased part: then it counts squared.
 - **What if the downside is the fuel?** A cost, self-hit or drain can fill charges, Rage, Glory, flasks or recovery. Or cancel
-  it: something you are immune to, or a penalty you already paid once, is free. Get the canceller before the drawback.
+  it: something you are immune to, or a penalty you already paid once, is free.
 - **What holds a strong bonus back?** A cooldown, chance, cap or requirement. Look for the piece that removes it: a chance
   pushed past 100%, a full stack converted into something without a limit, a requirement lowered to one enemy.
 - **Which state can be always on?** One item that makes a condition permanent, then every line that names the condition.
@@ -23,7 +22,7 @@ Then the ascendancy: name the scarce thing it supplies (fuel, a slot, a state, a
 
 ## 2. Prove the engine, then its damage line
 
-Write it as a chain. Give every link the exact game text and its id. A link without text is a guess: say so.
+Write it as a chain, each link with its exact game text and id. A link without text is a guess: say so.
 
 - Read the main skill to its last line: a limit, a cooldown, a button that turns into another skill while it runs.
 - Read each support's first line against its skill: "you use yourself", minions, triggered, channelled, teleports, Payoff. Hold
@@ -32,8 +31,8 @@ Write it as a chain. Give every link the exact game text and its id. A link with
   **spender**, and put supports that forbid one half on the other.
 - **Nothing is always on until you show it.** For each state, charge, stack, buff and condition you count, on the boss or on you:
   what starts it, how long it holds, what delays the next one, what ends it. Count only its share of the fight. In reverse:
-  which states does the boss get into anyway, and what spends them? Do this before any search: `ailments.py`,
-  `charge_budget.py`, `fights.py play`.
+  what does the boss get into anyway, what does your skill leave behind, and which skill or unique spends it?
+  Do this before any search: `ailments.py`, `charge_budget.py`, `uptimes.py`.
 - A loop with a start or a gap: search the game text for everything that starts, renews or shortens it, before you price gear.
 - For everything spent, write income and cost a second, in three rooms: a pack; an empty corridor; **minute two of a lone boss**.
   Fuel from kills is gone in the last two. Name what feeds it there.
@@ -42,13 +41,14 @@ Write it as a chain. Give every link the exact game text and its id. A link with
 
 Then two damage lines against the bars (`builds.py bar`): base hit x rate x copies x the multipliers you can name.
 **Ceiling:** everything always on, best gear. **Honest:** a fight's average at the budget, true shares, mana lasting and the
-life bar paid for. The honest one often ends near half the ceiling or lower. Ceiling under twice the bar? Change the payout
-now; supports won't close the gap. Say how far from you a pack dies too.
+life bar paid for. Honest is often half the ceiling or lower. Ceiling under twice the bar? Change the payout
+now; supports won't close the gap. Beside them, before the search: travel speed and how far away a pack dies. A search
+told only of damage throws both out: `--hold` and `--keep` what gives them.
 
 ## 3. Scale what the engine counts
 
 List the separate multipliers: base, gem level, increased, more, crit, rate, copies, gained as extra, enemy takes more,
-resistance. The next point goes to the smallest one that truly applies, not to the biggest.
+resistance. The next point goes to the smallest one that truly applies.
 
 | Damage comes as | Buy | Leave |
 |---|---|---|
@@ -59,7 +59,7 @@ resistance. The next point goes to the smallest one that truly applies, not to t
 | Damage over time | its own type, levels, what the enemy takes | "gain as extra", penetration |
 | One hit stored, then carried by another skill | all damage in the stored hit | damage on the carrier |
 
-- Judge the passive tree by **value per point**, travel included. Whole clusters often win, but not by rule.
+- Judge the passive tree by **value per point**, travel included.
 - Funnel into one damage type. Then lower the enemy's resistance **or** ignore or invert it: paying for both wastes one.
   Move leech before you convert.
 - Crit is bought whole or not at all, unless it is just a switch for "on crit" effects.
@@ -67,7 +67,7 @@ resistance. The next point goes to the smallest one that truly applies, not to t
 
 ## 4. Clear, boss, buttons
 
-- Clear the screen while you move. Say what kills the pack: area, chain, spread, explosions, copies.
+- Clear the screen while you move: area, chain, spread, explosions, copies.
 - What clears by itself often eats the stack a boss burst needs: change one support or skill for bosses.
 - Remove buttons by giving the job away: to a mirage, totem, minion, aura or trigger first, to an item last. Sum the Spirit first.
 - The second weapon set is a tool slot for long debuffs, charges or one cast, with its own passives. It counts only where the
@@ -76,10 +76,9 @@ resistance. The next point goes to the smallest one that truly applies, not to t
 ## 5. Stay alive
 
 - Pick layers that don't fail together. "Not hit recently" ends on the first hit: add one that works **while** you are hit.
-- Killing or freezing first is a defence too, but not on immune bosses or against damage over time. Reach that damage before you
-  buy speed.
+- Killing or freezing first is a defence too, but not on immune bosses or against damage over time.
 - Prefer a slot that pays twice: a defence that is also the damage base, or one layer turned into another.
-- Say how each ailment and big chaos hit is met, and where Life, Energy Shield and mana come back from without a flask press.
+- Say what meets each ailment and big chaos hit, and what brings back Life, Energy Shield and mana without a flask press.
 
 ## 6. Order
 
@@ -94,9 +93,10 @@ Mana after the + level item. Spirit or attributes that don't add up, or only on 
 weak second ignite over the big one. An engine from before 1.0: a guide's version tag proves nothing. PoB's blind spots
 (`ledger.py corrections`), in both directions.
 
-**A stop is a verdict too.** Before one: every slot and socket filled, gear searched for the
-honest line and not PoB's peak (`--average`), the nearest other skill tried with its own tree, jewels and gear, never as one swap,
-and a fresh reader who tried to beat your best version. Then say what limits it.
+**A stop is a verdict too, and so is a rejected piece.** Judge either only on a complete build: campaign rewards in, every slot
+and socket filled, gear and tree searched again **for that piece**, on the honest line (`--average`). "No Spirit, slot or money for
+it" is a sum to show. Before a stop also try the nearest other skill with its own tree and gear, and let a
+fresh reader try to beat your best version. Then say what limits it.
 
 ## What you hand over
 

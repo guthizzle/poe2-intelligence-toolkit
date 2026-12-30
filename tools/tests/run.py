@@ -91,6 +91,7 @@ SUITES = [
     ("keys to bases and modifiers", "quick", "unittest", "tools/tests/test_item_links.py"),
     ("asking prices", "quick", "unittest", "tools/tests/test_asking_prices.py"),
     ("shopping list", "quick", "unittest", "tools/tests/test_shopping_list.py"),
+    ("price of a whole set", "quick", "unittest", "tools/tests/test_set_price.py"),
     ("database page", "quick", "unittest", "tools/tests/test_database_page.py"),
     ("job watch", "quick", "unittest", "tools/tests/test_job_watch.py"),
     ("private data check", "quick", "unittest", "tools/tests/test_private_check.py"),

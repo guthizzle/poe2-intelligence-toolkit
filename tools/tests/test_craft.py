@@ -177,6 +177,36 @@ class Market(unittest.TestCase):
         self.assertEqual(self.starts("Oak Stick", [("Ash Stick", 2), ("Ash Stick", 5)], most={"prefix": 2, "suffix": 2}), [], "a base with fewer places is a market of its own")
 
 
+    def test_a_weapon_starts_from_whatever_lines_give_its_damage(self):
+        """With exact lines there was one like it in a week; with as much damage there are several today."""
+        row = lambda div, dps, line, speed="": {"base": "Oak Stick", "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, 1), "features": {"dps": dps}, "mods": f"+4 to Level of all Melee Skills {{S1}} | +20 to Strength {{S3}} | {line} {{P1}}{speed}"}  # noqa: E731
+        rows = [row(3, 510, "Adds 1 to 2 Fire Damage"), row(5, 500, "Adds 1 to 2 Cold Damage"), row(1, 300, "Adds 1 to 2 Lightning Damage"), row(9, 505, "Adds 3 to 4 Fire Damage"), row(2, 520, "Adds 5 to 6 Cold Damage", " | 25% increased Attack Speed {S1}")]
+        look = lambda items: [{"dps": 0, "lines": [[x["text"], x["side"], x["made"], x["locked"], "S0.1" if "Level" in x["text"] or "Speed" in x["text"] else "x"] for x in i["lines"]]} for i in items]  # noqa: E731
+        with mock.patch.object(market, "white", lambda *a: (0.5, "assumed", 82)), mock.patch.object(market, "strength", lambda shown: {"dps": 500}):
+            got = [s for s in market.starts(look, rows, "Oak Stick", 50, pool=[{**self.ROLL, "side": "suffix", "text": "+4 to Level of all Melee Skills"}, {**self.ROLL, "side": "suffix", "text": "25% increased Attack Speed"}, {**self.ROLL, "side": "suffix", "text": "+(10-30) to Strength"}, *({**self.ROLL, "side": "prefix", "text": f"Adds (1-5) to (2-6) {k} Damage"} for k in ("Fire", "Cold", "Lightning"))]) if market.ANY_HITS in s["why"]]
+        self.assertEqual([(round(s["cost"] - s["gold"] / 1e6 * market.GOLD, 2), s["listed"]) for s in got], [(5, 3)], "the second cheapest with that much damage; one with attack speed is another start, a weak one none")
+
+    def test_a_weapon_bought_for_its_damage_names_no_damage_line(self):
+        line = lambda text, good, side="prefix": {"text": text, "good": good, "side": side, "made": "roll", "locked": False}  # noqa: E731
+        fire, level, cold = line("Adds 1 to 2 Fire Damage", "damage"), line("+4 to Level of all Melee Skills", "+4", "suffix"), line("Adds 5 to 6 Cold Damage", "cold")
+        r = craft.any_hits({"start_rarity": "rare", "places": [{"lines": [dict(fire), dict(level)], "marks": "“Adds 1 to 2 Fire Damage”", "dps": 500}, {"lines": [dict(fire), dict(level), dict(cold)], "marks": None}]})
+        self.assertEqual([[x["good"] for x in p["lines"]] for p in r["places"]], [["", "+4"], ["", "+4", "cold"]])
+        self.assertEqual(r["places"][0]["marks"], "its weakest damage line")
+        self.assertIn("“Adds # to # Cold Damage”", craft.free_of(r), "one that has the line the craft adds can't get it")
+        self.assertNotIn("Fire", " ".join(craft.free_of(r)))
+
+
+    def test_cheap_sales_say_nothing_about_what_dear_items_bring(self):
+        class Fixed:
+            def __init__(self, *a, **k): pass
+            def item(self, r): return r["ours"], ""
+        sales = [{"base": "Oak Stick", "div": d, "ours": o} for d, o in ((1, 5), (1, 9), (20, 2), (12, 10), (24, 20), (36, 30))]
+        with mock.patch.object(market, "Pricer", Fixed), mock.patch.object(market, "learned", lambda rows: None):
+            got, none = market._brings([], sales), market._brings([], sales[:3])
+        self.assertEqual((got["sales"], got["share"]), (3, 1.0))
+        self.assertEqual((none["sales"], none["share"]), (0, market.USUAL))
+
+
 class Pace(unittest.TestCase):
     def test_only_own_sales_say_how_fast_a_thing_sells(self):
         sale = lambda base, day, div=20: {"base": base, "div": div, "time": datetime(2026, 1, day)}  # noqa: E731

@@ -308,6 +308,14 @@ class Whole(unittest.TestCase):
         self.assertEqual(code, 0, out.getvalue())
         return {t: re.split(r"\n\d+\. ", out.getvalue().split(t + "\n", 1)[1])[0] for t in texts}
 
+    def test_other_numbers_beside_each_variant_and_a_goal_that_picks_the_best(self):
+        best = self.folder / "goal.xml"
+        code, said = self.run_tool(try_out, "item: Ring 1 + +100 to maximum Life", "gem: -Controlled Destruction", "--show", "life, [Fireball].hit", "--goal", "life", "--best", best)
+        self.assertEqual(code, 0, said)
+        self.assertRegex(said, r"life [\d,]+ \(\+\d+\), \[Fireball\]\.hit not here, life")
+        self.assertIn("Wrote variant 1", said)
+        self.assertEqual(self.run_tool(try_out, "item: Belt =", "--show", "lifes")[0], 1)
+
     def test_groups_buffs_and_typed_lines(self):
         texts = ["socket: Despair in Blasphemy", "skill: +Spark again, Magnified Area II", "skill: +Spark", "skill: +Fireball", "buff: Satiated x10", "buff: Satiated x11", "buff: Onslaught", "custom: +100% more Damage",
                  "custom: +wibble", "custom: -nothing", "item: Charm 1 = Silver Charm", "item: Weapon 1 = Windripper; skill: +Lightning Arrow; gem: +Magnified Area II on Perfect Squall", "passive: -Raw Power"]

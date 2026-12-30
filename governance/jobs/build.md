@@ -42,7 +42,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
 | `stonefist.py worn <build.xml>` | Martial Artist gloves | No uniques |
 | `ingame_build.py` | The in-game file | Shows no jewels |
-| `shopping_list.py`, `build_view.py`; `campaign_kit.py`, `loot_filter.py` | Links, page; stash, filter | Last two: no receipt |
+| `shopping_list.py`, `build_view.py`; `set_price.py`, `campaign_kit.py`, `loot_filter.py` | Links, page; cost, stash, filter | Last three: no receipt |
 
 **Before the owner sees a build** (decision 0064): write the reply, then `python tools/last_read.py pack build "<file>" --asked "<their words>" --message <reply> --show <picture>`.
 Only what it prints goes to one fresh agent; save the verdict. Fix objections for another reader, or keep one with `answer` (the receipt says so). It checks no sums.
