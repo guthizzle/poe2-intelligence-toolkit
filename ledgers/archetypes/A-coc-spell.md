@@ -57,7 +57,7 @@ spells. The owner's favourite family (V-0009). Examples: their Spark + CoC Lich,
   the Lich at ~400k took ~333 s; the bar is ~7M PoB DPS for under
   10 s (endgame/juiced-map-boss).
 
-- Build feel: the Lich dev file counts 2 (Spark, and Powered by Verisium, a 5 s cooldown Ward spell; mark it `--auto` if it is not pressed). Blink is on dodge, Comet triggered, Explosive Transmutation and Remnants set once (`tools/build_feel.py`). Trigger casters reach 1-2 buttons naturally (build-craft/build-feel).
+- Build feel: the Lich dev file counts 2 (Spark, and Powered by Verisium, a 5 s cooldown Ward spell; mark it `--auto` if it is not pressed). Blink is on dodge, Comet triggered, Explosive Transmutation and Remnants set once (`tools/build_feel.py`). Trigger casters reach 1-2 buttons naturally (tools/build_feel.py).
 
 ## Traps
 
@@ -68,5 +68,5 @@ Charm Use), C-0016 (Verisium doesn't feed Infusion of Power).
 
 | Date | Change | From |
 |---|---|---|
-| 2026-12-21 | Build feel line added (R-0322) | build-craft/build-feel |
+| 2026-12-21 | Build feel line added (R-0322) | tools/build_feel.py |
 | 2026-12-21 | Seeded from the Lich threads | a finished build |
