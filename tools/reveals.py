@@ -14,6 +14,7 @@ is none. What was taken is seen as soon as the item's tooltip shows one of the o
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 import re
@@ -203,6 +204,7 @@ def pattern(text: str) -> str:
     return re.sub(r"[^a-z]", "", text.lower())
 
 
+@functools.cache
 def catalogue(rune: str = "") -> dict[str, dict]:
     """Every line a bone can bring: its words -> {"only": item kinds where just a bone brings it, "plain": kinds where orbs do, "sides", "lords", "text"}.
     With `rune`, such as marksman: only the lines a rune that says "Can roll Marksman modifiers" adds, on the kinds of item it goes in."""
