@@ -269,7 +269,8 @@ def on_ladder(r: dict) -> str:
     worn, bare = {market.shape(records.plain(k)).lstrip("+"): n for k, n in row["lines"]}, lambda t: market.shape(t).lstrip("+")  # noqa: E731
     has = [(re.sub(r"^\+?[\d.]+%? (to )?", "", re.sub(r"^Adds [\d.]+ to [\d.]+ ", "added ", t)), n) for t in title(r) if (n := worn.get(bare(t)))]
     base = dict(row.get("bases") or []).get(r["base"])
-    return f"{row['total']:,} characters of level {row['level']} and more wear {'' if row['item'].endswith("s") else 'a '}rare {row['item'].lower()} ({day})" + (f", {base} of them a {r['base']}" if base else "") + (". Of all these, " + ", ".join(f"{n} have {t}" for t, n in has[:3]) + ", at any roll" if has else "") + "."
+    a = "" if row["item"].endswith("s") else "a "
+    return f"{row['total']:,} characters of level {row['level']} and more wear {a}rare {row['item'].lower()} ({day})" + (f", {base} of them a {r['base']}" if base else "") + (". Of all these, " + ", ".join(f"{n} have {t}" for t, n in has[:3]) + ", at any roll" if has else "") + "."
 
 
 def buyer(r: dict) -> str:
