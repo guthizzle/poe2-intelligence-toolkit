@@ -28,6 +28,20 @@ def plan():
 
 
 class Parts(unittest.TestCase):
+    def test_a_build_left_out_lends_nothing_at_the_level_asked_for(self):
+        """The search asks for the lenders with a level; leaving a build out crashed there once."""
+        asked = []
+
+        def run(_, __):
+            asked.extend(qb.skill_test.donors(90))
+            return [], []
+
+        a = SimpleNamespace(out=Path("/none/such.xml"), skill="Eviscerate", inside=None, ascendancy="", without="TITAN", donor=None, loadout=None, stages=None)
+        with mock.patch.object(qb.skill_test, "donors", lambda at=0: [(Path("wide-titan.xml"), at), (Path("ice-deadeye.xml"), at)]), \
+                mock.patch.object(qb.skill_test, "run", run), self.assertRaises(qb.CantBuild):
+            qb.draft(a, Path("/none"))
+        self.assertEqual(asked, [(Path("ice-deadeye.xml"), 90)])
+
     def test_the_owners_least_life_counts_at_endgame_only(self):
         with mock.patch.object(qb.builds, "least", lambda what: 40000.0):
             self.assertEqual([qb.least_life(97), qb.least_life(60)], [40000, qb.NEED["life"]])

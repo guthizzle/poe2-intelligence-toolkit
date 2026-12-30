@@ -69,16 +69,21 @@ def slot_bases(slot: str) -> tuple[str, list[str], list[str]]:
     return f"any {' or '.join(sorted(wanted))}", [i for i, _ in found], sorted({n for _, n in found})
 
 
+def _part(said: str) -> str:
+    """The pattern for part of a line; a # stands for any number, as in the lines the site shows."""
+    return f"%{said.strip().replace('#', '%')}%"
+
+
 def line_filter(said: str) -> tuple[str, list]:
     """The condition on listing_mod (as m) for one asked line: "part of a line:least", a whole line with its number, or a modifier's id."""
     if db.game().execute("select 1 from modifier where id = ?", (said,)).fetchone():
         return "m.modifier_id = ?", [said]
     part, colon, least = said.rpartition(":")
     if colon and re.fullmatch(r"\s*-?\d+(\.\d+)?\s*", least):
-        return f"m.text like ? and {NUMBER} >= ?", [f"%{part.strip()}%", float(least)]
+        return f"m.text like ? and {NUMBER} >= ?", [_part(part), float(least)]
     numbers = [float(x) for x in re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?", said)]
     if not numbers:
-        return "m.text like ?", [f"%{said.strip()}%"]
+        return "m.text like ?", [_part(said)]
     least = sum(numbers[:2]) / 2 if mods.shape(said).startswith("adds # to #") else numbers[0]
     return f"m.stat = ? and {NUMBER} >= ?", [mods.shape(said), least]
 

@@ -359,6 +359,11 @@ def one_use(r: dict) -> tuple[float, float]:
     return r["hits_ps"] / r["speed"], r["speed"]
 
 
+def paid(r: dict, pool: str, each: float) -> float:
+    """What one step of the main skill costs. PoB's speed can count the strikes of one use (Eviscerate), which pays once: then a strike's share of it."""
+    return r[pool] / r.get("strikes", 1) or r[f"{pool}_ps"] * each
+
+
 def cycle_of(rows: list[dict], told: dict) -> list[dict]:
     """The steps of the plan's cycle, or the main skill over and over, with each one's cost."""
     import mana_fight
@@ -369,7 +374,7 @@ def cycle_of(rows: list[dict], told: dict) -> list[dict]:
     if not r or not one_use(r)[1]:
         return []
     each = r["cast"] if r["cooldown"] and r["cast"] else 1 / one_use(r)[1]
-    return [{"skill": r["name"], "seconds": each, "cooldown": r["cooldown"], "stored": max(1, int(r["stored"])), "cost": r["mana"] or r["mana_ps"] * each, "life": r["life"] or r["life_ps"] * each, "gain": 0.0, "leech": 0.0, "deals": True}]
+    return [{"skill": r["name"], "seconds": each, "cooldown": r["cooldown"], "stored": max(1, int(r["stored"])), "cost": paid(r, "mana", each), "life": paid(r, "life", each), "gain": 0.0, "leech": 0.0, "deals": True}]
 
 
 def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, seconds: float = 0.0, n: int | None = None, seed: int | None = None, cases=CASES, recovery: float = 1.0) -> dict:

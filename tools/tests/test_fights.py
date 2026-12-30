@@ -331,6 +331,11 @@ class Compose(unittest.TestCase):
         r = sim(part(held=True, speed=1.0, hits_ps=0.75), seconds=40, n=1, plan={"cycle": "Slam@1"})
         self.assertAlmostEqual(r["cases"]["likely"]["hits_ps"]["Slam"], 1, delta=0.03)
 
+    def test_a_use_of_many_strikes_pays_once(self):
+        rows = [part(mana=90, mana_ps=20.0, life=45, life_ps=10.0, speed=2.0, strikes=9)]
+        step = fights.cycle_of(rows, {"main": "Slam", "plan": {}})[0]
+        self.assertEqual((step["seconds"], step["cost"], step["life"]), (0.5, 10.0, 5.0))
+
     def test_a_spell_set_off_by_energy_is_as_often_as_what_you_cast_pays_for(self):
         wall = part(name="Wall", strike=False, id="WallPlayer", group=1, triggered=True, speed=5.0, hits_ps=5.0, cooldown=0.2, stored=1, mana=10)
         bolt = part(name="Bolt", strike=False, id="BoltPlayer", group=2, plain=1.0, crit_hit=1.0, counted=False, main=False, speed=2.0, hits_ps=2.0, mana=1)
