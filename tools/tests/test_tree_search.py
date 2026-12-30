@@ -753,6 +753,11 @@ class NothingWon(unittest.TestCase):
         self.assertIn("WORSE THAN THE START", tw.beaten(False, 5, 3))
         self.assertEqual(tw.beaten(False, 5, 6), "")
 
+    def test_a_tree_that_lost_its_goal_is_not_written(self):
+        self.assertTrue(tw.gave_up(2.35e6, 0.56e6, False))
+        self.assertFalse(tw.gave_up(2.35e6, 0.56e6, True), "the start lacked something, so the loss may buy it")
+        self.assertFalse(tw.gave_up(100, 95, False))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -727,7 +727,11 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
         print("Not counted, because a setting is off. If the build really does one of these, turn it on with --on:")
     for setting, names in waiting.items():
         print(f"  {setting} {', '.join(names)}")
-    if a.write:
+    if a.write and want.own_goal and gave_up(want.value(base), want.value(proved), bool(a.ban or len(search.first) > search.points or search.shortfall(base, search.first))):
+        Path(a.write).unlink(missing_ok=True)
+        print(f"NOT WRITTEN: the goal fell from {want.value(base):,.4g} to {want.value(proved):,.4g}, and the build it began with lacked nothing. "
+              "Keep that tree; ask for less with --hold, give more points, or search longer with --minutes.")
+    elif a.write:
         print(f"Written to {a.write}. Run tools/build_check.py on it.")
         picture(a, tree_picture.compared(search.first | search.fixed_sets, tree | search.fixed_sets), a.loadout or path.stem, a.loadout)
     if a.out:
@@ -751,6 +755,11 @@ def beaten(same: bool, before: float, after: float) -> str:
         return (f"WORSE THAN THE START: this tree scores {before - after:.1f} less than the one it began with. Keep the old one, "
                 "unless a --points, --ban or --from-nothing you asked for is why.")
     return ""
+
+
+def gave_up(before: float, after: float, lacked: bool) -> bool:
+    """Whether a search lost more than GIVEN_UP percent of its own goal with nothing to show for it: the start already met every hold and need."""
+    return not lacked and after < before * (1 - GIVEN_UP / 100)
 
 
 def support_rows(group: dict, allowed: dict[str, str], base: dict, measure, ehp_weight: float = 0.3) -> dict:

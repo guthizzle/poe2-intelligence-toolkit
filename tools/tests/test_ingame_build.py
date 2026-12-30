@@ -178,6 +178,13 @@ class WholeFile(unittest.TestCase):
         self.assertEqual({i["inventory_id"] for i in build["inventory_slots"]}, {"Weapon1", "Belt1"})
         self.assertEqual({p["level_interval"][1] for p in build["passives"]}, {100})
 
+    def test_a_skill_a_passive_gives_needs_no_gem_and_waits_for_it(self):
+        gems = ib.stage_gems({"plan": {"skills": [{"id": "x/Exsanguinate", "support_skills": [{"id": "x/Rage"}]}]}, "groups": [{"gems": [{"id": "x/Exsanguinate", "name": "Exsanguinate"}]}],
+                              "granted": [], "given": [{"id": "x/Exsanguinate", "by": "Blood Barbs", "node": 5}], "begins": {"x/Exsanguinate": 36}})
+        entry, = ib.merge_gems([], [(1, gems)], 1)
+        self.assertEqual(entry["level_interval"][0], 36)
+        self.assertIn("Blood Barbs gives this skill: no gem needed", entry["additional_text"])
+
     def test_carrying_on_from_the_file_changes_nothing_it_had(self):
         before = self.make()
         after = self.make([self.stages[1]], keep=before)

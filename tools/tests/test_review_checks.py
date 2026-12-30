@@ -102,6 +102,24 @@ class Order(unittest.TestCase):
         title, said = rc.ingame_build.outdated(old, {"End": new})
         self.assertEqual(said, ["1 passive of the build missing", "1 passive the build no longer has", "Blink missing", "Sunder: lacks Defy, still has Heft"])
 
+    def test_a_line_that_does_nothing_and_a_skill_given_twice(self):
+        """A Blood Mage's review: maximum mana on a ring whose skill costs life, and Exsanguinate from the wand and the ascendancy both."""
+        found = []
+        out = mock.Mock(add=lambda check, level, name, what, *rest: found.append((check, what)))
+        ring = "Rarity: RARE\nMade Up\nRuby Ring\nItem Level: 82\nImplicits: 0\n+150 to maximum Mana\n+100 to maximum Life"
+        base = {"dps": 100.0, "ehp": 900.0, "mana": 500.0, "mana_cost": 0.0, "mana_cost_ps": 0.0}
+        pob = mock.Mock(unread=lambda: [], swap=lambda items: {**base, **({} if "maximum Mana" in items[0]["raw"] else {"mana": 350.0}), **({} if "maximum Life" in items[0]["raw"] else {"ehp": 800.0})})
+        rc.idle_lines(pob, "x", {"Ring 1": ring}, base, out)
+        self.assertEqual(len(found), 1)
+        self.assertIn("Ring 1: +150 to maximum Mana.", found[0][1])
+        rc.idle_lines(pob, "x", {"Ring 1": ring}, {**base, "mana_cost": 20.0}, out)
+        self.assertEqual(len(found), 1, "a skill that costs mana can use it")
+        group = lambda source, **more: {"enabled": True, "source": source, "gems": [{"name": "Exsanguinate", "enabled": True}], **more}
+        rc.granted_twice("x", {"groups": [group("Tree:5"), group("Item:2:Bone Wand", slot="Weapon 1")], "nodes": [{"id": 5, "name": "Blood Barbs"}]}, out)
+        self.assertIn("Blood Barbs and by Weapon 1", found[1][1])
+        rc.granted_twice("x", {"groups": [group("Tree:5")], "nodes": []}, out)
+        self.assertEqual(len(found), 2)
+
     def test_what_a_blind_build_was_faulted_for(self):
         """Three reviewers of one Deadeye: no charm, no rune in the body armour, damage at 7 m only, full Tailwind, no life coming back, under the asked minimums."""
         found = []
@@ -111,6 +129,10 @@ class Order(unittest.TestCase):
         rc.left_empty("x", {"items": items}, base, out)
         self.assertEqual([w.split(":")[0] for _, w in found], ["2 charm slots of the belt empty", "no rune where one fits"])
         self.assertNotIn("Boots", found[1][1])
+        found.clear()
+        rc.left_empty("x", {"items": [{"slot": "Ring 1"}]}, {"third_ring": 1}, out)
+        rc.left_empty("x", {"items": [{"slot": "Ring 3"}]}, {"third_ring": 1}, out)
+        self.assertEqual(len(found), 1, "Unfurled Finger's third ring")
         found.clear()
         rc.no_recovery("x", base, out)
         rc.no_recovery("x", {**base, "life_leech": 5}, out)

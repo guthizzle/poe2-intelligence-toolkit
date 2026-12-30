@@ -59,6 +59,8 @@ import obtainable  # noqa: E402
 import skill_test  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
+OWN = ("said", "mend", "lost", "ascended")   # what this tool notes in a plan, which make_build.py doesn't know
+
 
 TRIED = "tried"   # the name of a typed line that a variant added
 
@@ -512,7 +514,10 @@ def measure(pob: Pob, plan: dict, folder: str) -> dict:
         raise BadChange("; ".join(lost))
     if odd := [u["line"] for u in pob.unread() if u["kind"] == "custom modifier" and u["where"].startswith(TRIED)] if any(k.startswith(TRIED) for k in plan["loadouts"][0]["custom"]) else []:
         plan.setdefault("said", []).append(f"PoB doesn't use the typed line {'; '.join(map(repr, odd))}")
-    return {**m, "points": pob.view()["points"]["used"], "gone": cannot_be_had(f.name)}
+    points = pob.view()["points"]
+    if points["ascendancy"] > plan.setdefault("ascended", max(points["ascendancy"], make_build.ASCENDANCY_POINTS)):
+        raise BadChange(f"that takes {points['ascendancy']} ascendancy points, and a character has {make_build.ASCENDANCY_POINTS}: take another one out in the same change")
+    return {**m, "points": points["used"], "gone": cannot_be_had(f.name)}
 
 
 def shortfall(text: str) -> tuple[str, float]:
@@ -578,7 +583,7 @@ def change_everywhere(build: Path, text: str, out: Path, loadouts: list[str] | N
             told.append(f"{x['name']}: " + "\n   ".join(outcome(changed, m, base, needs(base))))
     if not done:
         raise BadChange("\n".join([*told, "nothing written: it can't be made in any loadout"]))
-    make_build.make({k: v for k, v in plan.items() if k not in ("said", "mend", "lost")}, out)
+    make_build.make({k: v for k, v in plan.items() if k not in OWN}, out)
     return [*told, f"Wrote {out}"]
 
 

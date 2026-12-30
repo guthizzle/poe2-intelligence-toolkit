@@ -21,6 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import blind  # noqa: E402
 import build_view  # noqa: E402
 import db  # noqa: E402
 import find  # noqa: E402
@@ -137,7 +138,7 @@ def brief(name: str, extra: list[str] = ()) -> str:
         out.append(f"{why[0]}: {why[1]}")
     about = re.search(r"^> (.*)$", gem_text(row["file"]), re.M)
     out += [about[1] if about else "", *said(row)[:LINES]]
-    if who := ladder(row["name"]):
+    if who := () if blind.subject() else ladder(row["name"]):
         out.append(f"Main skill on the ladder for: {', '.join(who)} (share of the characters looked at in each ascendancy)")
     out.append("\nWhat else names its rarer terms (a lead, not proof; read one with python tools/ask.py):")
     for term, got in words_of(row, list(extra)):
