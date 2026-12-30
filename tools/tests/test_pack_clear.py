@@ -134,6 +134,10 @@ class Words(unittest.TestCase):
         self.assertAlmostEqual(pc.fissures(["Supported Skills create an additional fissure", "Skills which create Fissures have a 20% chance to create an additional Fissure", "10% Surpassing Chance to create an additional Fissure",
                                             "Notable Passive Skills in Radius also grant 4% Surpassing Chance to create an additional Fissure"]), 2.3)
 
+    def test_a_seed_that_waits_for_other_damage_is_known_by_its_words(self):
+        page = (Path(pc.__file__).parent.parent / "data/skill-gems-1_0/gems/living-bomb.md").read_text(encoding="utf-8")
+        self.assertRegex(page, pc.WAITS)
+
     def test_uses_on_one_monster(self):
         s = Skill(**{**HIT, "crit": 0.5, "crit_hit": 300.0}, hits=2.0)      # 400 a use on average
         self.assertEqual(pc.on_one(s, {"life": 400.0, "magic_life": 2.5}), {"normal": 1, "magic": 3})

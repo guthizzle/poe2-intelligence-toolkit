@@ -86,5 +86,14 @@ Time-Lost Diamond
             self.stages(wanted=["Act 9"])
 
 
+class WeaponSets(unittest.TestCase):
+    def test_a_passive_of_one_weapon_set_has_its_number(self):
+        a, b = [i for i in pic.places()[2] if not pic.places()[0][i].get("classesStart")][:2]
+        svg = pic.draw({a: "#ffffff", b: "#ffffff"}, [], sets={b: 2})[0]
+        self.assertIn(">2</text>", svg)
+        self.assertIn("weapon set 2 only, 1 points", svg)
+        self.assertNotIn("weapon set 1 only", svg)
+
+
 if __name__ == "__main__":
     unittest.main()

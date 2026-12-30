@@ -138,6 +138,14 @@ class Gems(unittest.TestCase):
         steps = [up.Step("passive", "Tree", "", take=(7,), tree=tree)]
         self.assertEqual(up.changes(steps), {"add": [7], "remove": [4]})
         self.assertIsNone(tree.given_back({6, 7}))
+        both = [*steps, up.Step("passive", "Tree", "", take=(6,), tree=tree)]
+        self.assertFalse(up.possible(both), "each alone can be had, both can't")
+        asked = []
+        x = up.Upgrades.__new__(up.Upgrades)
+        x.w = mock.Mock(map=lambda rows: asked.extend(rows) or [None for _ in rows])
+        x.need, x.was = {}, {}
+        self.assertEqual(x.tried([both, steps]), [None, None])
+        self.assertEqual(len(asked), 1)
 
     def test_an_item_as_the_game_copies_it(self):
         text = up.as_copied(up.corrupted(RING, "10% increased Damage") + "\n")

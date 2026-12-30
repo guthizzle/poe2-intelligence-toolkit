@@ -7,7 +7,7 @@
 
 A passive has the colour of the first stage that takes it, and a stage of tools/build_stages.py has the same colour in every picture. Writes <name>.svg, and <name>.png where Playwright's Chromium is
 installed (without it the SVG opens in any browser). `tree_weights.py optimise` and `stages` draw it by themselves beside the file
-they write. Weapon set passives are drawn like the others. Counts are points spent: the class's own start isn't
+they write. A passive that only counts with weapon set 1 or 2 has that number on it, in the last loadout drawn. Counts are points spent: the class's own start isn't
 one, and ascendancy passives are named under the counts instead of drawn. The last loadout drawn also gives the jewels in its sockets and what was picked where a passive offers a choice.
 """
 from __future__ import annotations
@@ -106,6 +106,12 @@ def named(path: Path, loadout: str) -> tuple[dict[int, str], list[tuple[str, str
     return held, [("", text) for head, ids in (("Ascendancy", big), ("Choices", chosen)) for text in ([f"{head}:"] + ["   " + say(i) for i in ids] if ids else [])]
 
 
+def sets_of(path: Path, loadout: str) -> dict[int, int]:
+    """{passive: 1 or 2} of those this loadout has for one weapon set only."""
+    spec = next(s for s in ET.parse(path).getroot().iter("Spec") if (s.get("title") or "Tree") == loadout)
+    return {int(i): n for n in (1, 2) for w in spec.iter(f"WeaponSet{n}") for i in w.get("nodes", "").split(",") if i.strip()}
+
+
 def compared(was: set[int], now: set[int]) -> tuple[dict[int, str], list[tuple[str, str]]]:
     """Colours and legend for one tree against the one before."""
     at = places()[2].keys()
@@ -113,11 +119,13 @@ def compared(was: set[int], now: set[int]) -> tuple[dict[int, str], list[tuple[s
     return {i: c for c, _, ids in parts for i in ids if i in at}, [(c, f"{spent(ids)} {word}") for c, word, ids in parts]
 
 
-def draw(colour: dict[int, str], legend: list[tuple[str, str]], title: str = "", jewels: dict[int, str] | None = None) -> tuple[str, int, int]:
+def draw(colour: dict[int, str], legend: list[tuple[str, str]], title: str = "", jewels: dict[int, str] | None = None, sets: dict[int, int] | None = None) -> tuple[str, int, int]:
     """The picture as SVG, with its width and height."""
     nodes, near, at = places()
     if not colour:
         raise SystemExit("there is no passive to draw")
+    sets = {i: n for i, n in (sets or {}).items() if i in colour}
+    legend = legend + [("", f"Number {n} on a passive: weapon set {n} only, {spent(own)} points") for n in (1, 2) if (own := [i for i in sets if sets[i] == n])]
     xs, ys = [at[i][0] for i in colour], [at[i][1] for i in colour]
     left, top, right, bottom = min(xs) - ROOM, min(ys) - ROOM, max(xs) + ROOM, max(ys) + ROOM
     if right - left < 4000:
@@ -143,6 +151,10 @@ def draw(colour: dict[int, str], legend: list[tuple[str, str]], title: str = "",
                 paint = f'fill="{colour[i] if on and what != "jewel socket" else BACK}" stroke="{colour[i] if on else RING}" stroke-width="{4 if on and what == "jewel socket" else 2}"'
                 out.append(f'<rect x="{x - size:.0f}" y="{y - size:.0f}" width="{2 * size}" height="{2 * size}" transform="rotate(45 {x:.0f} {y:.0f})" {paint}/>' if what == "keystone"
                            else f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{size}" {paint}/>')
+    for i, n in sorted(sets.items()):
+        x, y = spot[i]
+        out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="10" fill="{BACK}" stroke="{colour[i]}" stroke-width="3"/>')
+        out.append(f'<text x="{x:.0f}" y="{y + 5:.0f}" text-anchor="middle" fill="{TEXT}" font-size="15" font-weight="700">{n}</text>')
     used: list[tuple[float, float, float, float]] = [(0, 0, WIDE, band)]
     used += [(x - 11, y - 11, x + 11, y + 11) for x, y in (spot[i] for i in colour)]      # no name over a taken passive
     begins = [i for i in spot if nodes[i].get("classesStart") and (i in colour or near[i] & colour.keys())]
@@ -174,10 +186,10 @@ def draw(colour: dict[int, str], legend: list[tuple[str, str]], title: str = "",
     return "\n".join(out) + "\n</svg>\n", WIDE, high
 
 
-def save(out: Path, colour: dict[int, str], legend: list[tuple[str, str]], title: str = "", jewels: dict[int, str] | None = None) -> list[Path]:
+def save(out: Path, colour: dict[int, str], legend: list[tuple[str, str]], title: str = "", jewels: dict[int, str] | None = None, sets: dict[int, int] | None = None) -> list[Path]:
     """<out>.svg, and <out>.png where a browser is there to make it."""
     svg, png = Path(f"{out}.svg"), Path(f"{out}.png")
-    text, wide, high = draw(colour, legend, title, jewels)
+    text, wide, high = draw(colour, legend, title, jewels, sets)
     svg.write_text(text, encoding="utf-8", newline="\n")
     if node := shutil.which("node"):
         try:
@@ -209,7 +221,7 @@ def main() -> int:
     else:
         what = staged(stages)
     jewels, more = named(a.build, stages[-1][0])
-    print(told(save(a.out or a.build.with_suffix(""), what[0], what[1] + more, a.title or (stages[0][0] if a.was else ""), jewels)))
+    print(told(save(a.out or a.build.with_suffix(""), what[0], what[1] + more, a.title or (stages[0][0] if a.was else ""), jewels, sets_of(a.build, stages[-1][0]))))
     return 0
 
 

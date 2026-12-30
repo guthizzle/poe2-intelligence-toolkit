@@ -34,6 +34,7 @@ FISSURES = re.compile(r"creates? (an|\d+) additional fissures?\b", re.I)
 MORE_FISSURES = re.compile(r"([\d.]+)% (?:surpassing )?chance to create an additional fissure", re.I)
 BURNS = re.compile(r"Ignites as though dealing \+?([\d.]+)% of\s+Overkill damage")
 WILDFIRE = re.compile(r"Ignites inflicted by Supported Skills Spread to other\s+enemies that stay within ([\d.]+) metres")
+WAITS = re.compile(r"Explodes after enemy is dealt damage equal to \d+% of its Ailment Threshold")
 STORE = "PlagueBearerNovaPlayer"
 DEBUFFS = re.compile(r"^(conditionEnemy|multiplier.*(Enemy|Wither)|.*OnEnemy)", re.I)
 
@@ -118,6 +119,8 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     r = max(rows, key=lambda r: (r["picked"], bool(r.get("counted")), r["hits_ps"]))
     said = [x for x in charge_budget.lines_of(pob)[0]]
     mine = "\n".join(x["line"] for x in said if x.get("skill") == name)
+    if m := WAITS.search(mine):
+        raise ValueError(f"{name} deals nothing until other damage sets it off ({m[0].lower()}), so it can't clear alone: ask for the skill that does")
     lines = [x["line"] for x in said if not x["gem"] or not x.get("support") or name in (x.get("inside") or ()) or x.get("skill") == name]
     known, level = fight_rows.pack_skill(r["id"]), info["context"]["level"]
     boss = None if area else build_stages.boss(info.get("loadout") or "", level)

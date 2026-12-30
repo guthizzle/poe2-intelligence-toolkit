@@ -235,6 +235,15 @@ def points(steps: list[Step]) -> tuple[set[int], list[int]]:
     return take, back
 
 
+def possible(steps: list[Step]) -> bool:
+    """Whether the tree has enough passives to give back for all that these steps take."""
+    try:
+        points(steps)
+    except ValueError:
+        return False
+    return True
+
+
 def changes(steps: list[Step]) -> dict:
     items = {s: raw for step in steps for s, raw in step.items.items()}
     take, back = points(steps)
@@ -698,7 +707,10 @@ class Upgrades(gs.Search):
         return [(c, f) for c, f in zip(sets, self.tried([[s for o in c for s in o.steps] for c in sets])) if f and not f.breaks]
 
     def tried(self, tries: list[list[Step]]) -> list[Found | None]:
-        return [Found(t, m, self.was, self.need) if m else None for t, m in zip(tries, self.seen(self.w.map([changes(t) for t in tries])))]
+        """What each set of steps measures, None for one that can't be."""
+        can = [possible(t) for t in tries]
+        got = iter(self.seen(self.w.map([changes(t) for t, ok in zip(tries, can) if ok])))
+        return [Found(t, m, self.was, self.need) if ok and (m := next(got)) else None for t, ok in zip(tries, can)]
 
     def plan(self, options: list[Found], budget: float) -> tuple[list[Found], Found | None]:
         """The set of options that measures best for the money. First by the sum of what each gains alone, the best SETS of those
