@@ -300,6 +300,12 @@ class Top(unittest.TestCase):
         got = item_value.price_match.match(self.robe(), self.asks(weak, 5, 6, 7))
         self.assertEqual(got["near"], [])
 
+    def test_an_item_written_down_without_its_numbers_gets_them_from_its_mods(self):
+        head = "Item Class: Gloves\nRarity: Rare\nDoom Hold\nVaal Gloves\n--------\n"
+        self.assertAlmostEqual(listings.shown_stats(head + "+20 to maximum Energy Shield\n100% increased Energy Shield\n")["es"], 1.2 * 71 * 2, places=3)
+        self.assertEqual(listings.shown_stats(head + "Energy Shield: 90\n--------\n+20 to maximum Energy Shield\n"), {"es": 90})
+        self.assertAlmostEqual(value_model.unshown("Warmonger Bow", self.BOW)["pdps"], 752, delta=1)
+
     def test_rune_lines_without_their_tags_are_not_its_own(self):
         item, _ = listings.read_item("Item Class: Body Armours\nRarity: Rare\nDoom Shell\nVile Robe\n--------\nQuality: +30%\n--------\n60% increased Armour, Evasion and Energy Shield\n"
                                      "Bonded: +60 to maximum Life\n--------\n177% increased Energy Shield\n+47% to Fire Resistance\n--------\nSanctified\n")

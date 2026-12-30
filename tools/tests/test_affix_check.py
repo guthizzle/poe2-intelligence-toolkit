@@ -157,7 +157,7 @@ class RealItems(unittest.TestCase):
     @needs("client items")
     def test_a_line_from_a_bone_that_an_essence_also_gives_is_no_crafted_one(self):
         """A real amulet: this defence line stands in the essence list too, but the item says it was unveiled from a bone."""
-        amulet = ("Rarity: RARE\nMade Up\nMorbid Idol\nUnique ID: 0\nItem Level: 82\nImplicits: 0\n{desecrated}{range:0.5}(15-25)% increased Global Armour, Evasion and Energy Shield\n"
+        amulet = ("Rarity: RARE\nMade Up\nSolar Amulet\nUnique ID: 0\nItem Level: 82\nImplicits: 0\n{desecrated}{range:0.5}(15-25)% increased Global Armour, Evasion and Energy Shield\n"
                   "{crafted}+35% to Fire Resistance")
         self.assertFalse(any("crafted" in r for _, r in affix_check.check_item(amulet)))
         self.assertTrue(any("2 crafted" in r for _, r in affix_check.check_item(amulet.replace("{desecrated}", "{crafted}"))))

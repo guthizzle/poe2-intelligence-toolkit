@@ -344,7 +344,7 @@ def read_item(text: str) -> tuple[dict, list[str]]:
 
 
 def shown_stats(text: str) -> dict[str, float]:
-    """Quality, damage per second and defences as the copied item shows them, under the names saved listings use."""
+    """Quality, damage per second and defences as the copied item shows them, under the names saved listings use. Worked out from its mods when it shows none."""
     def number(name: str) -> float:
         got = re.search(rf"^{name}: \+?([\d.,]+)", text, re.M)
         return float(got[1].replace(",", "")) if got else 0.0
@@ -356,6 +356,10 @@ def shown_stats(text: str) -> dict[str, float]:
     speed = number("Attacks per Second")
     out = {"quality": number("Quality"), "pdps": speed * hit("Physical"), "edps": speed * hit("Fire|Cold|Lightning|Elemental"),
            "es": number("Energy Shield"), "ar": number("Armour"), "ev": number("Evasion Rating")}
+    if not any(v for k, v in out.items() if k != "quality"):   # typed in or cut short: gloves without their defence line were priced at 291 divines instead of about 50
+        import value_model
+        item, _ = read_item(text)
+        out |= value_model.unshown(item["base"], own_mods(item["mods"]))
     return {k: v for k, v in out.items() if v}
 
 

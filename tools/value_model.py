@@ -155,7 +155,17 @@ def natural_share(base: str, pool: str, own: list[str]) -> float | None:
     w, top = weapons().get(base), tops(pool)
     if not w or FLAT not in top or PHYS not in top:
         return None
-    start = (w["physical_damage_min"] + w["physical_damage_max"]) / 2
+    best = 1.2 * (middle_hit(w) + top[FLAT] / 2) * (1 + (top[PHYS] + top.get(PHYS + "+", 0)) / 100) * (1 + top.get(SPEED, 0) / 100)
+    physical, element, speed = hits(base, own)
+    return (physical + element) * speed / best if best else None
+
+
+def middle_hit(w: dict) -> float:
+    return (w["physical_damage_min"] + w["physical_damage_max"]) / 2
+
+
+def hits(base: str, own: list[str]) -> tuple[float, float, float]:
+    """(physical damage of a middle hit, what other damage its lines add, attack speed against the plain base's) of a weapon at 20% quality, without runes."""
     flat = element = more = speed = 0.0
     for text in (line for mod in own for line in mod.split(" / ")):
         low, n = text.lower(), numbers(text)
@@ -167,9 +177,19 @@ def natural_share(base: str, pool: str, own: list[str]) -> float | None:
             more += n[0]
         elif re.search(r"^[\d.]+% (?:increased|reduced) attack speed$", low):
             speed += n[0] if "increased" in low else -n[0]
-    hit = lambda flat, more: (start + flat) * (1 + more / 100) * 1.2  # noqa: E731
-    best = hit(top[FLAT] / 2, top[PHYS] + top.get(PHYS + "+", 0)) * (1 + top.get(SPEED, 0) / 100)
-    return (hit(flat, more) + element) * (1 + speed / 100) / best if best else None
+    return (middle_hit(weapons()[base]) + flat) * (1 + more / 100) * 1.2, element, 1 + speed / 100
+
+
+def unshown(base: str, own: list[str]) -> dict[str, float]:
+    """Damage per second and defences worked out from the base and the item's own mods, for one written down without them, under the names saved listings use.
+    At 20% quality and without runes."""
+    has, out = bases().get(base, {}), {}
+    if base in weapons() and has.get("physical_damage_max"):
+        physical, element, speed = hits(base, own)
+        out = {"pdps": physical * speed * 1000 / has["attack_time"], "edps": (element + price_match.base_hit(has)["elemental"]) * speed * 1000 / has["attack_time"]}
+    given = [raises(line) for mod in own for line in mod.split(" / ")]
+    out |= {short: defence(base, given, (name,)) for short, name in zip(("ar", "ev", "es"), DEFENCE) if has.get(name)}
+    return {k: v for k, v in out.items() if v} | ({"quality": 20} if out else {})
 
 
 def raises(text: str) -> tuple[dict[str, float], dict[str, float]]:
@@ -184,10 +204,10 @@ def raises(text: str) -> tuple[dict[str, float], dict[str, float]]:
     return {}, {}
 
 
-def defence(base: str, given: list[tuple[dict, dict]]) -> float:
+def defence(base: str, given: list[tuple[dict, dict]], kinds: tuple[str, ...] = DEFENCE) -> float:
     """Armour, evasion and energy shield of this base with these raises(), added up, at 20% quality and without runes."""
     has = bases()[base]
-    return 1.2 * sum((has[k]["max"] + sum(flat.get(k, 0) for flat, _ in given)) * (1 + sum(more.get(k, 0) for _, more in given) / 100) for k in DEFENCE if has.get(k))
+    return 1.2 * sum((has[k]["max"] + sum(flat.get(k, 0) for flat, _ in given)) * (1 + sum(more.get(k, 0) for _, more in given) / 100) for k in kinds if has.get(k))
 
 
 @lru_cache(None)
