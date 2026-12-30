@@ -57,9 +57,10 @@ function visit(key, item, reach, queue) { let x = places.get(key); if (x) { x.me
    of one in fifty: from a hundred reveals a plan would pick the place that happened to look best. Places where the same can come share one count. */
 const SHOWS = 40000; let shows = new Map();
 function reveals(item, many = SHOWS) { const h = item.mods.find(m => m.hidden), bare = { ...item, mods: item.mods.filter(m => m !== h) }, low = S.lowest(bare)[0]?.level ?? 99, key = [h.side, h.floor, h.lord, item.ilvl, (item.opens || []).join(), low, [...S.taken(bare)].sort(), many].join("|"); if (shows.has(key)) return shows.get(key);
-  const rng = dice(7), kind = new Map(), some = [], sets = new Map(), tell = o => { const c = classOf(o) + shuts(o) + (o.level < low ? "-" : ""); let i = kind.get(c); if (i == null) { kind.set(c, i = some.length); some.push([]); } if (some[i].length < SHOWN) some[i].push(o); return i; };
-  for (let n = 0; n < many; n++) { const l = [...new Set(S.options(P, item, rng).map(tell))].sort((a, b) => a - b), k = l.join(); if (!l.length) break; const x = sets.get(k); if (x) x[1]++; else sets.set(k, [l, 1]); }
-  const found = { some, sets: [...sets.values()].map(([l, n]) => [l, n / many]) }; shows.set(key, found); return found; }
+  const rng = dice(7), kind = new Map(), some = [], sets = new Map(), of = new Map(), tell = m => { let i = of.get(m); if (i != null && some[i].length >= SHOWN) return i; const o = S.line(m, rng, "abyss"); if (i == null) { const c = classOf(o) + shuts(o) + (o.level < low ? "-" : ""); i = kind.get(c); if (i == null) { kind.set(c, i = some.length); some.push([]); } of.set(m, i); }
+      if (some[i].length < SHOWN) some[i].push(o); return i; }, draw = S.offers(P, item, rng);
+  for (let n = 0; n < many; n++) { const got = draw(); if (!got.length) break; let k = 0; for (const i of got.map(tell).sort((a, b) => a - b)) k = k * 4096 + i + 1; const x = sets.get(k); if (x) x[1]++; else sets.set(k, [k, 1]); }
+  const found = { some, sets: [...sets.values()].map(([k, n]) => { const l = []; for (; k > 0; k = Math.floor(k / 4096)) l.unshift(k % 4096 - 1); return [[...new Set(l)], n / many]; }) }; shows.set(key, found); return found; }
 // What a reveal offers as the places it leads to: threes that lead to the same places are one.
 function joined(sets, to) { const by = new Map(); for (const [l, p] of sets) { const s = [...new Set(l.map(i => to[i]))].sort(), k = s.join("\n"), x = by.get(k); if (x) x[1] += p; else by.set(k, [s, p]); } const all = [...by.values()]; return { sets: all.map(x => x[0]), how: all.map(x => x[1]) }; }
 function open(place, queue) { const { item, reach } = place, rng = dice(7); place.moves = [];
