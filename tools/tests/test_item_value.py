@@ -255,7 +255,7 @@ class Top(unittest.TestCase):
         crit, extra = self.BOW[6:]
         for old, new in (("179% increased Physical Damage", "150% increased Physical Damage"), ("Adds 39 to 66 Physical Damage", "Adds 30 to 50 Physical Damage"),
                          ("+4 to Level of all Projectile Skills", "+3 to Level of all Projectile Skills"), ("19% increased Attack Speed", "16% increased Attack Speed"),
-                         (crit, "57% increased Critical Hit Chance"), (extra, extra.replace("192", "176")), (crit, "Gain 40 Life per enemy killed")):
+                         (crit, "57% increased Critical Hit Chance"), (extra, extra.replace("192", "176")), (crit, "Gain 40 Life per enemy killed"), (crit, "+60% Surpassing chance to Pierce a target")):
             self.assertIsNone(item_value.worth_mirroring(self.bow(lines={old: new})), new)
         self.assertIsNone(item_value.worth_mirroring(self.bow(self.BOW[:6])), "two suffixes")
         self.assertIsNone(item_value.worth_mirroring(self.bow(self.BOW[:7])), "three suffixes")

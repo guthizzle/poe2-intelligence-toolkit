@@ -21,8 +21,8 @@ the owner's sales and what stood unsold; without its file, the share of such pri
 
 Gear near the best of its kind, when no saved listing is as good, gets no price but a minimum: the best rings and boots asked five times it.
 
-A weapon with three top physical prefixes and four suffixes, all near their best roll, on a base many wear, is priced as mirror tier: at least a Mirror of
-Kalandra, because people pay one, and a fee, for a copy. Hardly anybody lists such items. One roll or one suffix below that, it is priced like any other.
+A bow with three top physical prefixes, attack speed, projectile skill levels, critical hit chance and extra projectiles, all near their best roll, is priced as mirror tier: at least a Mirror of
+Kalandra, because people pay one, and a fee, for a copy. Hardly anybody lists such items. Other modifiers, or lower rolls, are priced like any other item.
 
 "similar" and "matches" decide, half each, with any factor you set yourself beside them. Each estimate says how far off ones like it were: 1.3 times with close
 listings saved, over 2 without any. Where that is too rough to list by, it says so and prints the search that settles it. It learns from
@@ -79,8 +79,10 @@ SEARCH_FROM = 2      # divines from which one search is worth its requests
 NAMES = {"matches": "Direct matches", "similar": "Similar items", "damage": "Equal damage", "cost": "Cost to make"}
 DECIDE = toolkit.DECIDE
 # Mirror tier. The owner knows of one bow that is mirrored (2026-12-30): three top physical prefixes at their most and four suffixes near theirs, the lowest
-# at 96%. It costs several mirrors to make, and says nothing about a weapon below that level, whichever modifiers it shares with it.
-TOP, SUFFIXES = 0.95, 4   # of the best roll, for each of its lines, and how many such suffixes
+# at 96%. It costs several mirrors to make. It takes both, those modifiers and those rolls: other suffixes as good don't count, nor do these at lower rolls.
+TOP = 0.95           # of the best roll, for each of its lines
+MIRRORED = {"#% increased attack speed", "# to level of all projectile skills", "#% increased critical hit chance",
+            "bow attacks have #% surpassing chance to fire an additional projectile"}   # its suffixes
 WORN = 1000          # ladder characters with a rare of this base: between those 96 and 8,208, so partly a guess
 # How far above our price the best gear asks when nothing as good is saved: (middle, 8 in 10 within), listings of 300 divines and more priced
 # with all of those hidden, 2026-12-28 (77 rings, 42 amulets, 27 body armours, 14 gloves, 31 boots, 181 weapons). "" is a guess from those: no
@@ -382,14 +384,14 @@ def because(found: dict[str, dict]) -> str:
 
 
 def worth_mirroring(item: dict) -> str | None:
-    """Why people would pay a mirror for a copy of this weapon, or None. Only at the level of the one bow known to be mirrored, every line by its own roll."""
+    """Why people would pay a mirror for a copy of this bow, or None. Only with the modifiers and at the rolls of the one bow known to be mirrored."""
     worn = buyers(item["base"])
     if not item["share"] or item["corrupted"] or value_model.lacking(item) > 0 or not worn or worn["wear_it"] < WORN:
         return None
-    physical, suffixes = value_model.top_lines(item, line_worth(), TOP)
-    if not physical or len(suffixes) < SUFFIXES:
+    physical, suffixes = value_model.top_lines(item, TOP)
+    if not physical or not MIRRORED <= set(suffixes):
         return None
-    return f"three top physical prefixes and {len(suffixes)} suffixes, all at {TOP:.0%} of their best roll or more, and {worn['wear_it']:,} ladder characters wear this base"
+    return f"the modifiers of a bow known to be mirrored (three top physical prefixes, attack speed, projectile levels, critical hit chance, extra projectile), each at {TOP:.0%} of its best roll or more, and {worn['wear_it']:,} ladder characters wear this base"
 
 
 def best_saved(item: dict, others: list[dict]) -> bool:
