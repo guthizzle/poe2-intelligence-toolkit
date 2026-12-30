@@ -424,7 +424,7 @@ class Search:
             self.need["life"] = a.life
         self.w.watch(self.aims.skills)
         self.first = self.now = self.w.base
-        self.aims.check(self.first)
+        self.aims.check(self.first, self.pob.view().get("custom"))
         self.need["recovery"] = max(0.0, RECOVERY * recovery(self.now))
         self.need["fight"] = mana_fight.outlook(self.pob, self.w.info, SURE[a.mana], a.boss) if a.mana in SURE else None
         self.best, self.said, self.unpriced = score(self.now, self.need), [], set()

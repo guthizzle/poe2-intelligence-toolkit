@@ -185,7 +185,7 @@ class Tune:
         self.first = self.now = self.w.base
         fight = mana_fight.outlook(self.pob, {**self.w.info, "base": self.first}, 1, a.boss) if "mana" not in a.free else None
         self.judge = Judge(goal, Needs(self.first, holds, a.free, a.life, a.rarity, fight))
-        self.aims.check(self.first)
+        self.aims.check(self.first, self.pob.view().get("custom"))
         self.best = self.judge.score(self.first)
         seen = self.pob.describe()
         self.items, self.groups = dict(seen["items"]), {g["index"]: [x["name"] for x in g["gems"]] for g in seen["groups"]}

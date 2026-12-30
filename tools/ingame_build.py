@@ -294,7 +294,8 @@ def stage_gems(exported: dict) -> list[dict]:
 
     def add(entry: dict, label: str) -> None:
         links = tuple(sorted(s["id"] for s in supports(entry)))
-        key = (entry["id"], links, links == () and entry.get("additional_text", "").startswith("Goes in"))
+        beast = label if entry["id"].endswith("SkillGemSummonBeast") else ""   # two tamed beasts are one gem: only the label says which
+        key = (entry["id"], links, links == () and entry.get("additional_text", "").startswith("Goes in"), beast)
         if key not in seen:
             seen.add(key)
             known = facts.get(entry["id"], {})
