@@ -49,6 +49,12 @@ class Joining(unittest.TestCase):
         near, far = (len(join(*wanted, cls="Ranger", ascendancy="Pathfinder")[0]) for wanted in ((first, "Path of the Warrior"), (first,)))
         self.assertLess(near + 5, far)
 
+    def test_the_unseen_path_opens_the_oracles_hidden_passives(self):
+        hidden = next(i for i, n in NODES.items() if isinstance(n, dict) and n.get("unlockConstraint") and n.get("isNotable"))
+        self.assertIn(hidden, join(hidden, "The Unseen Path", cls="Druid", ascendancy="Oracle")[0])
+        with self.assertRaisesRegex(mb.BadPlan, "can take"):
+            join(hidden, cls="Druid", ascendancy="Oracle")
+
     def test_what_the_class_cannot_take_is_refused(self):
         for wanted in ("No Such Passive", 11861, "Bolstering Implants"):  # 11861 is the Oracle's, the last a Gemling's
             with self.assertRaisesRegex(mb.BadPlan, "can take"):
