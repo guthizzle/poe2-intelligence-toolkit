@@ -446,22 +446,36 @@ def cmd_find(a) -> int:
     return 0
 
 
+def saved_counts() -> tuple[Counter, set[str]]:
+    return Counter(i["base"] for i in item_value.saved(None)), {b["name"] for b in json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["bases"]}
+
+
+def priced_bases() -> list[str]:
+    """Every base with enough saved listings to price what comes out, in an order that says nothing about them."""
+    counts, bases = saved_counts()
+    return sorted((b for b in bases if counts[b] >= route_finder.ENOUGH), key=lambda b: zlib.crc32(b.encode()))
+
+
 def cmd_sweep(a) -> int:
     """Looks through every base there are prices for, on equal terms: a short search of each, in an order that says nothing, then a long one of the best."""
-    counts, bases = Counter(i["base"] for i in item_value.saved(None)), {b["name"] for b in json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["bases"]}
-    can = sorted((b for b in bases if counts[b] >= route_finder.ENOUGH), key=lambda b: zlib.crc32(b.encode()))
+    counts, bases = saved_counts()
+    can = priced_bases()
     print(f"{len(can)} bases have {route_finder.ENOUGH} saved listings or more. {len(bases) - len(can)} have fewer and can't be priced: {sum(0 < counts[b] < route_finder.ENOUGH for b in bases)} of them have some.", flush=True)
 
-    def one(base: str, places: int) -> tuple[str, dict | None]:
-        t = time.time()
-        got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places)], capture_output=True, text=True, encoding="utf-8")
-        rows = asked(CURRENT + " and base = ? and bank = ? and aim is null", (base, a.bank)) if not got.returncode else []
+    def one(base: str, places: int, aim: list[str] = ()) -> tuple[str, dict | None]:
+        t, wants = time.time(), [x for line in aim for x in ("--want", line)]
+        got = subprocess.run([sys.executable, __file__, "find", base, "--bank", str(a.bank), "--places", str(places), *wants], capture_output=True, text=True, encoding="utf-8")
+        rows = [r for r in asked(CURRENT + " and base = ? and bank = ?", (base, a.bank)) if (r["aim"] or "") == str(route_finder.Aim(list(aim)) if aim else "")] if not got.returncode else []
         r = max(rows, key=hourly, default=None)
-        print(f"{base}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
+        print(f"{base}{' with ' + '; '.join(aim) if aim else ''}: " + (f"{hourly(r):.0f} div an hour, {money(r['profit'])} each, {minutes(r):.0f} min, {r['craft']}" + (f" ({r['faults']})" if r["faults"] else "") if r else "failed: " + (got.stderr.strip().splitlines() or ["?"])[-1][:200]) + f" [{time.time() - t:.0f} s]", flush=True)
         return base, r
 
     with ThreadPoolExecutor(a.workers) as pool:
-        first = dict(pool.map(lambda b: one(b, a.quick), can))
+        first = {} if a.openings_only else dict(pool.map(lambda b: one(b, a.quick), can))
+        import craft_targets
+        opened = craft_targets.best(can, craft_rules.goal("craft"), a.bank)[:a.openings]   # a search without an aim settles for the first small profit, so the dear finished items get one of their own
+        print(f"\nThe {len(opened)} widest openings (tools/craft_targets.py):", flush=True)
+        list(pool.map(lambda o: one(o["base"], route_finder.SHORT, o["lines"]), opened))
         best = sorted((b for b, r in first.items() if r and r["profit"] > 0), key=lambda b: -hourly(first[b]))[:a.deep]
         print(f"\nLonger searches of the best {len(best)}:", flush=True)
         list(pool.map(lambda b: one(b, 1500), best))
@@ -792,10 +806,12 @@ def main() -> int:
     u = sub.add_parser("lines", help="every line a base can get, and which only a bone gives")
     u.add_argument("base")
     u.add_argument("--ilvl", type=int, default=82)
-    e = sub.add_parser("sweep", help="every base there are prices for, on equal terms: a short search of each, then a long one of the best (hours: run it in the background)")
+    e = sub.add_parser("sweep", help="every base there are prices for, on equal terms: a short search of each, one aimed at each of the dearest finished items, then a long one of the best (hours: run it in the background)")
     e.add_argument("--bank", type=float, required=True)
     e.add_argument("--quick", type=int, default=300, help="places looked at for each base")
     e.add_argument("--deep", type=int, default=16)
+    e.add_argument("--openings", type=int, default=40, help="how many dear finished items (tools/craft_targets.py) get a search that aims at them")
+    e.add_argument("--openings-only", action="store_true", help="only those: the bases were searched already")
     e.add_argument("--workers", type=int, default=3)
     k = sub.add_parser("fracture", help="can a copied item get a locked line, with what odds, and is it worth it")
     k.add_argument("item", help="a file with the item as copied in game, or - for stdin")

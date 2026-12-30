@@ -330,9 +330,22 @@ class Buyers(unittest.TestCase):
     def test_an_item_to_keep_is_named_whole(self):
         """The search stops at what was named, so a short wish gave crafts that stop half way (2026-12-30)."""
         asks = lambda *must, least=0: craft.half_done(types.SimpleNamespace(base="Ruby Ring", ilvl=80), route_finder.Aim(list(must), ["+31% to Fire Resistance"] * 6, least))  # noqa: E731
-        with mock.patch.object(craft, "bone_lines", return_value=[{"text": "+13% to Cold and Chaos Resistances", "side": "suffix", "src": "abyss"}]):   # a fresh copy has no craft tables
+        with mock.patch.object(craft, "bone_lines", lambda base, ilvl: [{"side": "suffix", "text": "+(13-17)% to Cold and Chaos Resistances"}]):
             self.assertEqual(len(asks("+80 to maximum Life", least=2)), 2)
             self.assertEqual(asks("+80 to maximum Life", "+13% to Cold and Chaos Resistances", least=4), [])
+
+    def test_an_opening_is_a_group_of_good_lines_that_asks_far_more_than_what_lacks_one(self):
+        import craft_targets
+        mods = [{"id": f"{n}{t}", "side": side, "src": "roll", "level": 1, "tier": 3 - t, "family": n, "groups": [n], "weight": 100, "text": text.format(t * 10, t * 10 + 9)}
+                for n, side, text in (("life", "prefix", "+({}-{}) to maximum Life"), ("mana", "prefix", "+({}-{}) to maximum Mana"), ("fire", "suffix", "+({}-{})% to Fire Resistance")) for t in (1, 2, 3)]
+        row = lambda div, *own: {"base": "Oak Stick", "corrupted": False, "div": div, "own": own}  # noqa: E731
+        whole = ("+38 to maximum Life", "prefix"), ("+38 to maximum Mana", "prefix"), ("+38% to Fire Resistance", "suffix")
+        rows = [row(100 + n, *whole) for n in range(4)] + [row(1, *whole[:2]), row(1, *whole[1:]), row(2, *whole[:2], ("+12% to Fire Resistance", "suffix"))]
+        with mock.patch.object(craft_targets.market, "lines", lambda r, pairs: [{"text": t, "side": s} for t, s in r["own"]]):
+            found = craft_targets.openings("Oak Stick", rows, mods, 1.0, 20, 1000)
+            self.assertEqual(craft_targets.openings("Oak Stick", rows[1:], mods, 1.0, 20, 1000), [], "three listings are too few")
+        self.assertEqual([sorted(o["lines"]) for o in found], [["+30 to maximum Life", "+30 to maximum Mana", "+30% to Fire Resistance"]])
+        self.assertEqual((found[0]["brings"], found[0]["seen"]), (101, 4))
 
     def test_a_forgemark_on_a_worthless_line_names_no_line(self):
         lines = [["+202 to Evasion Rating", "prefix", "roll", False, "x"], [self.MANA, "prefix", "roll", False, "P0"]]
