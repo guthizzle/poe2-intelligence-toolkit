@@ -326,6 +326,8 @@ class Pob:
         self._answers.put(None)
 
     def _last_words(self) -> str:
+        if self._stderr.closed:
+            return ": it was closed before this question"
         self._stderr.seek(0)
         err = self._stderr.read().decode("utf-8", "replace").strip().splitlines()[-5:]
         words = "; ".join(err or self._chatter)

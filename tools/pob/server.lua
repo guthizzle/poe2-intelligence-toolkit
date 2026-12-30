@@ -256,6 +256,19 @@ do
 		if c and c.Flag == flag then c.Flag = checked end
 	end
 end
+do   -- "with spells that cost life": PoB asks for a flat cost of 1 or more, so a cost in percent of maximum life (Exsanguinate) never switched those lines on
+	local store = common.classes.ModStore
+	local stat = store.GetStat
+	local function paid(self, name, cfg, ...)
+		local x = stat(self, name, cfg, ...)
+		if name == "LifePerSecondCost" and (x or 0) < 1 then return math.max(x or 0, stat(self, "LifePercentCost", cfg, ...) or 0) end
+		return x
+	end
+	for _, class in ipairs({ "ModStore", "ModList", "ModDB" }) do
+		local c = common.classes[class]
+		if c and c.GetStat == stat then c.GetStat = paid end
+	end
+end
 -- The way from every free passive to the tree and its drawing are for the mouse. They took a quarter of each file's load.
 if common.classes.PassiveSpec then common.classes.PassiveSpec.BuildNodePathsToRootNodes = function() end end
 local json = require("dkjson")

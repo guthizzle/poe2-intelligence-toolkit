@@ -507,7 +507,7 @@ def modifiers(lines, raw):
     item_level = next((int(m[1]) for x in lines if (m := re.match(r"Item Level: (\d+)", x))), None)
     out += group_and_level([t for _, t in body], pools, item_level)
     for _, kind, side, text, tagged in affixes(body, pools, raw):
-        if "{crafted}" in tagged or kind == "essence":
+        if "{crafted}" in tagged or kind == "essence" and "{desecrated}" not in tagged:   # some lines come from an essence and from a bone; the item says which
             crafted.append(text)
         if "{desecrated}" in tagged or kind == "desecrated":
             desecrated.append(text)

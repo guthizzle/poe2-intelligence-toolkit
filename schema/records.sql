@@ -1451,6 +1451,8 @@ CREATE INDEX "craft_run_craft" ON "craft_run" ("craft", "at");
 CREATE INDEX "craft_run_base_id" ON "craft_run" ("base_id", "at");
 
 -- The places of a run's plan: what the item is like there, what to do, what it is worth. role: go on, sell (for more than was paid) or salvage (for less).
+-- dps, es, ar, ev: its damage a second and its defences at 20% quality, as the trade site counts them. The first place as it is bought, the others with an iron rune in
+-- each free socket, as they are sold.
 CREATE TABLE "craft_place" (
   "save" TEXT NOT NULL,
   "line" INTEGER NOT NULL,
@@ -1466,6 +1468,10 @@ CREATE TABLE "craft_place" (
   "sells" REAL,
   "why" TEXT,
   "use_name" TEXT REFERENCES known_item(id),
+  "dps" REAL,
+  "es" REAL,
+  "ar" REAL,
+  "ev" REAL,
   PRIMARY KEY ("save", "line", "n"),
   FOREIGN KEY ("save", "line", "run") REFERENCES craft_run("save", "line", "id") ON DELETE CASCADE
 );

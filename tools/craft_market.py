@@ -45,6 +45,13 @@ FRESH = 3      # days: a start is costed from listings no older than this beside
 BOUGHT = {"magic": 14_000, "rare": 58_000, "normal": 10_000}   # gold to buy an item [crafting/gold-costs]; staves, the dearest slot read
 
 
+def strength(shown: dict) -> dict[str, float]:
+    """{"dps"} of a weapon or {"es", "ar", "ev"} of armour at 20% quality, as the trade site counts them: as it is sold, with an iron rune in each
+    free socket, or shown["bare"] as it is found."""
+    damage = shown.get("dps")
+    return {"dps": round(damage[1])} if damage and damage[1] else {DEFENCE[k]: round(v) for k, v in shown.get("def", ()) if v}
+
+
 def as_item(base: str, shown: dict) -> dict:
     """An item of the engine (finder.js show) as the price model reads it."""
     stats = {"quality": 20}
@@ -105,9 +112,12 @@ class Pricer:
         """The second dearest ask among the listings with no more damage or defence than this. Saved searches often asked for a least amount, so a weak
         item has nothing like it among the listings, and the model alone gives it nearly the price of the strong ones. Binds on 2 of 115 own sales."""
         main = max((k for k in MAIN if features.get(k)), key=features.get, default=None)
-        if not main or len(self.same) < ENOUGH:
+        weapon = main == "dps"   # one with as few +levels on another base of the slot is as good to a buyer; one base alone has few near it
+        pool = self.slot if weapon else self.same
+        if not main or len(pool) < ENOUGH:
             return math.inf
-        asks = sorted(o["div"] for o in self.same if o["features"].get(main, 0) <= ALIKE * features[main])
+        levels = {k for o in pool for k in o["features"] if "to level of" in k} if weapon else ()
+        asks = sorted(o["div"] for o in pool if o["features"].get(main, 0) <= ALIKE * features[main] and all(o["features"].get(k, 0) <= features.get(k, 0) for k in levels))
         return asks[max(len(asks) - 2, 0)] if asks else 0.0
 
     def _asked(self, estimate: float, features: dict[str, float]) -> tuple[float, float | None]:
@@ -345,6 +355,8 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
     usable = [(r, i) for r, i in zip(mine, asked) if fits(i) and (r["base"] == base or all(shape(x["text"]) in rolls for x in i["lines"]))]   # the others: what the site showed can't be told apart
     for (r, item), shown in zip(usable, look([i for _, i in usable])):
         good = frozenset((x[4], x[3]) for x in shown["lines"] if x[4] != "x")
+        if r["base"] != base and any(r["features"].get(k, 0) * ALIKE < v for k, v in strength(shown.get("bare", shown)).items()):
+            continue   # a weaker base: its price is no price for the same lines on this one
         if not good:
             if r["base"] == base:
                 junk.append(r["div"])

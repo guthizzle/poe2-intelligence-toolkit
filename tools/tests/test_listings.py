@@ -331,7 +331,7 @@ Item Level: 80
 
     def test_copied_item(self):
         item, _ = listings.read_item(self.ITEM + "--------\nCorrupted\n")
-        self.assertEqual(item, {"base": "Ancestral Tiara", "corrupted": True,
+        self.assertEqual(item, {"base": "Ancestral Tiara", "corrupted": True, "sanctified": False,
                                 "mods": ["R:+10% to Fire Resistance", LIFE, ES, RARITY]})
         plain, _ = listings.read_item(self.ITEM.replace(ES, ES + " (fractured)"))
         self.assertIn("F:" + ES, plain["mods"])

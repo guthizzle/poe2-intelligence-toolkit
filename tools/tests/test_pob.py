@@ -256,6 +256,10 @@ class Corrected(unittest.TestCase):
         paid = next(p["cost"] for p in row["prices"] if p["resource"] == "Life")
         self.assertAlmostEqual(paid / base["life"], 0.05, delta=0.012)
         self.assertGreater(row["life_ps"], paid * 0.5)
+        # and such a skill counts as one that costs life, for lines that ask for that
+        self.pob.show("Exsanguinate")
+        dps = lambda line: self.pob.with_settings({"customMods": line})["dps"]  # noqa: E731
+        self.assertGreater(dps("50% increased Damage with Spells that cost Life"), dps("") * 1.02)
 
     def test_a_skill_without_an_area_still_counts_as_one(self):
         """0 would make every goal that weighs area nothing: small minion passives all read as worth 0."""
