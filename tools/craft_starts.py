@@ -6,6 +6,7 @@ A weapon is asked for its damage and its +levels instead of its damage lines. --
 prefix where the kind has +levels: most saved magic listings are of a few kinds, so the others had no such start to compare. Nothing here says that a craft on it pays: the finder decides that (craft.py sweep) once
 the listings are saved.
 
+  python tools/craft_starts.py --craft <id> ...    whether the starts of these crafts can be bought today
   python tools/craft_starts.py [--take 40] [--kind weapon.spear ...] [--magic]     prints the list as the booked searches read it (governance/trade-access.md)
 
 It never opens the trade site. Stdlib only.
@@ -82,13 +83,28 @@ def searches(take: int, kinds: list[str] = (), magic: bool = False) -> list[dict
     return [search(k, rows, magic) | {"take": take} for k, rows in sorted(by.items()) if len(rows) >= market.ENOUGH]
 
 
+def of_crafts(names: list[str], take: int = 10) -> list[dict]:
+    """The starts of these saved crafts: whether one can be bought today, and for what."""
+    import craft
+    import craft_page
+    out = []
+    for name in names:
+        r = craft.route(name)
+        craft_page.one_floor(r)
+        ask = craft_page.asks(r)
+        out.append({"id": f"start-of-{name}"[:90], "decides": "whether the start of this craft can be bought today", "item": ask["base"], **({} if ask["base"] else {"category": craft_links.category(r["base"])}), "rarity": r["start_rarity"],
+                    "mods": ask["mods"], "not": ask["not"], "filters": [*(f if ":" in f or "=no" in f else f + ":" for f in ask["filters"])], "sort": "cheapest", "take": take})
+    return out
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--take", type=int, default=40, help="listings to read of each")
     p.add_argument("--kind", nargs="+", default=[], help="only these of the trade site's categories")
     p.add_argument("--magic", action="store_true", help="magic items with two good lines instead of rare ones")
+    p.add_argument("--craft", nargs="+", default=[], help="only the starts of these saved crafts, 10 listings each")
     a = p.parse_args()
-    print(json.dumps(searches(a.take, a.kind, a.magic), ensure_ascii=False, indent=1))
+    print(json.dumps(of_crafts(a.craft) if a.craft else searches(a.take, a.kind, a.magic), ensure_ascii=False, indent=1))
     return 0
 
 

@@ -135,10 +135,11 @@ def worthwhile(engine: Engine, pricer: market.Pricer, base: str, rows: list[dict
                 code += f".{level[1]}"
             classes[f"{m['id']}/{m['src']}"] = code
             if code[0] == "v" and "." not in code:   # lines of several kinds worth about as much, each named by its lowest tier
-                also[code].setdefault(m["family"], m["text"].replace("\n", " / "))
+                also[code].setdefault((m["side"], m["family"]), m["text"].replace("\n", " / "))
             else:
                 names.setdefault(code, m["text"].replace("\n", " / ") + ("" if "." in code else " or better"))
-    names |= {code: f"{ALSO}: " + " | ".join(kinds_.values()) for code, kinds_ in also.items()}
+    names |= {f"{code}/{side}": f"{ALSO}: " + " | ".join(t for (s, _), t in kinds_.items() if s == side) for code, kinds_ in also.items() for side in {s for s, _ in kinds_}}
+    names |= dict.fromkeys(also, ALSO)
     rolls = {market.shape(m["text"]) for m in pool}
     for n, text in enumerate(odd):   # one the base can get, that no price shows any worth for, and that is needed all the same
         for m in pool:

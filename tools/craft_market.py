@@ -37,6 +37,8 @@ DEFENCE = {"Armour": "ar", "Evasion": "ev", "Energy Shield": "es"}
 PRICED_SINCE = "2026-12-30T01:45:19"   # when the way an item is priced last changed. Crafts found before it are never shown again: set it with every such change
 MAIN = "dps", "es", "ar", "ev"   # what an item is strong in
 STRONGER = 1.25   # what a weapon can ask over the second cheapest one as strong: of 95 own weapon sales 21 brought more
+NEARLY, STEEP = 0.9, 8   # a weapon a little weaker is what a buyer takes when it's cheaper: its ask counts, raised by the damage it lacks to this power (asks rise by the 3rd to 8th). Where such ones
+# were cheap, own weapons brought 0.6 to 0.8 of what the stronger ones asked, and all of it where there were none; with this the spread over 32 own sales of 10 div and more is 0.33 instead of 0.37 (2026-12-30)
 ALIKE = 1.03   # as strong, allowing for rounding
 ENOUGH = 12    # listings of a base from which their strength says something
 THIN = 25      # listings of a base below which being better than all of them says nothing: such own sales were 3.3 times off with that cap, 1.5 without
@@ -67,8 +69,8 @@ def as_item(base: str, shown: dict) -> dict:
         stats |= {"pdps": shown["dps"][0], "edps": shown["dps"][1] - shown["dps"][0]}
     stats |= {DEFENCE[k]: v for k, v in shown["def"]}
     own = [text.replace("\n", " / ") for text, *_ in shown["lines"]]
-    marked = [("F:" if line[3] else "") + text for line, text in zip(shown["lines"], own)]
-    return item_value.prepared(base, marked, price_match.features(own, stats), False)
+    return item_value.prepared(base, own,   # a locked line counts like any other: asks for them run a tenth higher, and a plan ended by fracturing a finished item for that
+                               price_match.features(own, stats), False)
 
 
 def half(rows: list[dict], n: int, by: int) -> list[dict]:
@@ -136,12 +138,16 @@ class Pricer:
         return asks[1] if len(asks) > 1 else math.inf
 
     def _stronger(self, features: dict[str, float]) -> float:
-        """What a weapon can ask while weapons of the slot, on any base, with as much damage and the same +levels are for sale. The owner's own weapon sales follow it closely."""
+        """What a weapon can ask while weapons of the slot, on any base, with as much damage and the same +levels are for sale, or nearly as much for less. The owner's own weapon sales follow it closely."""
         if not features.get("dps") or not self.slot:
             return math.inf
-        need = {k: v for k, v in features.items() if k == "dps" or "to level of" in k}
-        asks = [r["div"] for r in self.slot if all(r["features"].get(k, 0) >= v for k, v in need.items())]
-        return STRONGER * asks[1] if len(asks) > 1 else math.inf
+        dps, levels = features["dps"], {k: v for k, v in features.items() if "to level of" in k}
+        like = [r for r in self.slot if r["features"]["dps"] >= NEARLY * dps and all(r["features"].get(k, 0) >= v for k, v in levels.items())]
+        asks = [r["div"] for r in like if r["features"]["dps"] >= dps]
+        if len(asks) < 2:
+            return math.inf
+        near = sorted(r["div"] * max(1.0, dps / r["features"]["dps"]) ** STEEP for r in like)
+        return STRONGER * math.sqrt(asks[1] * near[1])
 
     def _as_strong(self, features: dict[str, float]) -> float:
         """The second dearest ask among the listings with no more damage or defence than this. Saved searches often asked for a least amount, so a weak

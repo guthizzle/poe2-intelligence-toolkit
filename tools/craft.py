@@ -113,7 +113,7 @@ def row_of(f: route_finder.Finder, r: dict, bank: float, account: str, now: date
         do = p["do"] or {}
         out["places"].append({"n": n, "looks": p["looks"], "role": p["role"], "use": do.get("use"), "marks": marked(do.get("mark"), p["item"]["lines"]), "cost": do.get("cost"), "met": round(p["met"], 4), "worth": round(p["worth"], 3), "sells": round(p["sells"], 3), **market.strength(p["item"] if n > 1 else p["item"].get("bare", p["item"]))})
         out["omens"] += [{"n": n, "omen": o} for o in do.get("omens", ())]
-        out["lines"] += [{"n": n, "at_line": k, "text": x[0], "side": x[1], "made": x[2], "locked": int(x[3]), "good": f.found["names"].get(x[4], "")} for k, x in enumerate(p["item"]["lines"], 1)]
+        out["lines"] += [{"n": n, "at_line": k, "text": x[0], "side": x[1], "made": x[2], "locked": int(x[3]), "good": f.found["names"].get(f"{x[4]}/{x[1]}") or f.found["names"].get(x[4], "")} for k, x in enumerate(p["item"]["lines"], 1)]
         rare = sum(q for k, q in p["to"] if k not in number)
         out["leads"] += [{"n": n, "to_n": number[k], "chance": round(q, 5)} for k, q in p["to"] if k in number] + ([{"n": n, "to_n": None, "chance": round(rare, 5)}] if rare > 1e-4 else [])
     return out | {"faults": "; ".join(craft_buyers.faults(out, f.slot, sum(f.places.values()))) if not (f.aim and f.aim.own) else ""}
@@ -263,7 +263,15 @@ def route(craft: str) -> dict:
     on = visits(places)[places[0]["n"]] if places else {}
     for p in places:
         p["met"] = round(on.get(p["n"], 0.0), 4)   # exact: the count saved with a run stops after 300 uses, which cut long loops short
-    r = r | {"places": brought_down(r, places), "basis": part("craft_basis")}
+    for _ in range(4):   # a full item that sells for more than going on brings, at the prices as they are shown, is sold
+        shown = brought_down(r, places)
+        now = {p["n"] for p in shown if p["use"] and p["use"] != "Reveal" and p["n"] != shown[0]["n"] and p["sells"] >= p["worth"] and p["looks"] and " open " not in p["looks"] and not r.get("finish")}
+        if not now:
+            break
+        places = [p | {"use": None, "omens": [], "marks": None, "to": [], "cost": 0.0, "role": "sell"} if p["n"] in now else p for p in places]
+        on = visits(places)[places[0]["n"]]
+        places = [p | {"met": round(on.get(p["n"], 0.0), 4)} for p in places if on.get(p["n"], 0.0) > 1e-7]
+    r = r | {"places": shown, "basis": part("craft_basis")}
     return any_hits(r) if any(b["what"] == "start price" and market.ANY_HITS in b["says"] for b in r["basis"]) else r
 
 
@@ -279,13 +287,21 @@ def any_hits(r: dict) -> dict:
 
 
 def brought_down(r: dict, places: list[dict]) -> list[dict]:
-    """The places' prices at what the test made of the plan. The plan picks what looks dearest, so its prices run high; the profit shown is the test's, and both have to add up."""
-    if r.get("finish") or not r["promised"] or r["promised"] <= r["profit"] or r["spent"] + r["profit"] <= 0:
+    """The places' prices at the profit shown, and what each place is worth from what the places after it sell for. The plan picks what looks dearest, so its prices run high, and it priced a
+    place by its kind while what it sells for is the average of the items met there: a page then said 141 div at the top and 130 in its table."""
+    if r.get("finish") or not places or not r["promised"] or not any(p["use"] for p in places):
         return places
-    share, met, cost = (r["spent"] + r["profit"]) / (r["spent"] + r["promised"]), visits(places), {p["n"]: p["cost"] or 0.0 for p in places}
-    ahead = {n: sum(times * cost[m] for m, times in on.items()) for n, on in met.items()}
-    whole = (r["spent"] - r["start_cost"]) / ahead[places[0]["n"]] if ahead[places[0]["n"]] else 1.0   # results that aren't saved cost too
-    return [p | {"sells": p["sells"] * share, "worth": max(p["worth"] - (1 - share) * (p["worth"] + whole * ahead[p["n"]]), p["sells"] * share)} for p in places]
+    on, cost, sells = visits(places), {p["n"]: p["cost"] or 0.0 for p in places}, {p["n"]: p["sells"] for p in places}
+    ends, lost = {p["n"] for p in places if not p["use"]}, {p["n"]: max(0.0, 1 - sum(q for _, q in p["to"])) for p in places if p["use"]}
+    first = on[places[0]["n"]]
+    usual = sum(t * sells[n] for n, t in first.items() if n in ends) / (sum(t for n, t in first.items() if n in ends) or 1)   # results that aren't saved bring what the others do
+    brings = lambda n, k=1.0: sum(t * (k * sells[m] if m in ends else lost[m] * k * usual - cost[m]) for m, t in on[n].items())  # noqa: E731
+    paid = sum(t * cost[m] for m, t in first.items() if m not in ends)
+    made = brings(places[0]["n"]) + paid
+    share = (min(r["profit"], r["promised"]) + r["start_cost"] + paid) / made if made > 0 else 1.0
+    if share <= 0:
+        return places
+    return [p | {"sells": p["sells"] * share, "worth": brings(p["n"], share) if p["use"] else p["sells"] * share} for p in places]
 
 
 def visits(places: list[dict]) -> dict[int, dict[int, float]]:
@@ -333,14 +349,16 @@ def paced(r: dict) -> bool:
 
 
 def as_strong(r: dict, most: int = 4) -> dict[int, list[str]]:
-    """{a place it is sold at: what the cheapest saved weapons of its slot ask that have as much damage and the same +levels}, counted alike: a reader who added up a listing's damage
+    """{a place it is sold at: what the cheapest saved weapons of its slot ask that have as much damage and the same +levels, and the two cheapest that have up to a tenth less}, counted alike: a reader who added up a listing's damage
     without its quality and runes took much weaker weapons for better ones."""
     pool = sorted((x for x in market.saved(r["pool"]) if x["features"].get("dps") and not x["corrupted"]), key=lambda x: x["div"]) if any(p.get("dps") for p in r["places"]) else []
     out = {}
     for p in r["places"]:
         if not p["use"] and p.get("dps") and pool:
             need = {market.shape(x["text"]).lstrip("+"): float(re.search(r"\d+", x["text"])[0]) for x in p["lines"] if "to Level of" in x["text"]}
-            out[p["n"]] = [f"{x['div']:.3g} ({x['base']}, {x['features']['dps']:.0f})" for x in pool if x["features"]["dps"] >= p["dps"] and all(x["features"].get(k, 0) >= v for k, v in need.items())][:most]
+            fits = [x for x in pool if x["features"]["dps"] >= market.NEARLY * p["dps"] and all(x["features"].get(k, 0) >= v for k, v in need.items())]
+            picked = [x for x in fits if x["features"]["dps"] < p["dps"]][:2] + [x for x in fits if x["features"]["dps"] >= p["dps"]][:most]
+            out[p["n"]] = [f"{x['div']:.3g} ({x['base']}, {x['features']['dps']:.0f})" for x in picked]
     return out
 
 
@@ -402,7 +420,7 @@ def steps(r: dict, least: float = 0.02) -> list[str]:
             about = f"about {money(p['sells'])}"
             sale = f"Sell it for {about}" if p["role"] == "sell" else f"Salvage it: sell it for {about}"
             kept = "Finished: keep it" if p["role"] == "sell" else f"Start over with a new one, and sell this for {about}"
-            out.append("       " + (kept if r.get("finish") else sale) + (f". It has {p['dps']:.0f} damage per second. The cheapest saved ones on any base with that much and its +levels ask: {', '.join(others[p['n']]) or 'none saved'}" if p["n"] in others else ""))
+            out.append("       " + (kept if r.get("finish") else sale) + (f". It has {p['dps']:.0f} damage per second. The cheapest saved ones on any base with its +levels ask, two a little weaker first: {', '.join(others[p['n']]) or 'none saved'}" if p["n"] in others else ""))
             continue
         out.append(f"       {'Pick the choice worth most' if p['use'] == 'Reveal' else 'Use ' + ' with '.join([p['use'], ' and '.join(p['omens'])] if p['omens'] else [p['use']])}" + (f", marking {p['marks']}{example(p)}" if p["marks"] else "") + (f" ({money(p['cost'])} div)" if p["cost"] else "") + f". Selling now: {money(p['sells'])}")
         go = sorted((x for x in p["to"] if x[0] in there), key=lambda x: -x[1])[:6]
