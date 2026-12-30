@@ -413,14 +413,16 @@ class Buyers(unittest.TestCase):
         self.assertIn("no one buyer wants both", faults([self.MANA], [self.MANA, self.FIRE])[0])
         self.assertIn("most finished ones no longer have", faults([self.FIRE], [self.MANA, self.CAST])[0])
         self.assertIn("usually loses money", faults([self.MANA], [self.MANA, self.CAST], loses=0.6)[0])
-        self.assertIn("hardly ever loses", faults([self.MANA], [self.MANA, self.CAST], uses=1.0, loses=0.0)[0])
+        self.assertEqual(faults([self.MANA], [self.MANA, self.CAST], uses=1.0, loses=0.0, brings=90.0), [], "without own sales it is unproven, not refused")
+        new = {"profit": 20.0, "promised": 20.0, "brings": 90.0, "uses": 1.0, "loses": 0.0}
+        self.assertEqual([len(craft_buyers.doubts(new | {"proof": p})) for p in ("market", "sales")], [3, 0])
         lucky = {"at": "2026-12-30T07:00:00Z", "start_seen": "2026-12-27T21:00Z"}
         self.assertIn("lucky find, last seen for sale 58 hours ago", " ".join(faults([self.MANA, self.CAST, "+3 to Level of all Spell Skills"], [self.MANA, self.CAST, "+3 to Level of all Spell Skills"], proof="sales", **lucky)))
         self.assertEqual(faults([self.MANA], [self.MANA, self.CAST], **lucky), [], "a start with one good line is always for sale")
         self.assertIn("better than anything on sale", faults([self.MANA], [self.MANA, self.CAST], proof="guess")[0])
         full = 4
         self.assertIn("stops half way", faults([self.MANA], [self.MANA, self.CAST])[0])
-        self.assertEqual(faults([self.MANA], [self.MANA, self.CAST], proof="sales"), [])
+        self.assertIn("stops half way", faults([self.MANA], [self.MANA, self.CAST], proof="sales")[0], "the same for what was sold before")
         slot = "boots"
         self.assertIn("boots without movement speed: the owner wants it on every pair (2026-12-26)", faults([self.MANA], [self.MANA], proof="sales"))
         self.assertNotIn("boots without", " ".join(faults([self.MANA], [self.MANA, "30% increased Movement Speed"], proof="sales")))

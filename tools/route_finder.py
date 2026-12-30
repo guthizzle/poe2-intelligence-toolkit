@@ -43,6 +43,7 @@ SANCTIFY, SPREAD = "Omen of Sanctification", (0.78, 1.22)   # what it multiplies
 LEARN = 4          # rounds after the last digging, of playing the plan and correcting the prices and odds of the places it really comes to
 LEARN_AIM = 14     # rounds in all with an aim, half in a first look
 LEARN_OWN = 24     # the same for a piece somebody keeps: each round also finds a better worth for a finished one
+RIVALS = 800       # plays of each step that is played against its rivals: two steps 5 div apart at a place met by one craft in twenty can be told apart
 TRIES = 100        # plays of each start a round
 ENOUGH = 12        # saved listings of a base that are needed to price what comes out
 SHORT = 500        # places: a search of no more than this is a first look, with few rounds
@@ -559,8 +560,37 @@ class Finder:
                 net = statistics.fmean(v - o["spent"] for v, o in zip(values, out)) - starts[i]["cost"]
                 self.plans[i] = (net, easy, promised) if score - net <= EASY * statistics.fmean(values) else (score, plan, promised)   # what a plan earns by telling apart items that look the same, nobody can earn
             best = sorted(best[:keep], key=lambda i: -self.plans[i][0]) + best[keep:]
+            if places > SHORT:
+                self.sharpen(best[0])
         self.note("best starts: " + "; ".join(f"{self.plans[i][0]:+.1f}" for i in best[:keep]))
         return [i for i in best if self.plans[i][0] > -math.inf] or best[:1]
+
+    def sharpen(self, i: int) -> None:
+        """Play the near rivals of each step against each other on real items. A plan picks a step by the average of a few examples of where it leads, and those can be 40 div apart: one told the
+        owner to put a cheaper orb on the better item (2026-12-30). self.beside keeps what the best other step made there, so that the page can say why this one."""
+        self.beside = {}
+        with metrics.step("play rivals"):
+            for turn in range(2):
+                changed = False
+                for p in self.engine("rivals", start=self.starts[i], plan=self.plans[i][1]):
+                    if p["key"] in self.beside and self.beside[p["key"]]["mine"] == p["steps"][0]["step"]:
+                        continue
+                    made = []
+                    for x, s in zip(self.engine("against", start=self.starts[i], plan=self.plans[i][1], key=p["key"], steps=[s["step"] for s in p["steps"]], tries=RIVALS), p["steps"]):
+                        nets = [v - o["spent"] for v, o in zip(self.value(self.prices, x["out"]), x["out"])]
+                        made.append((statistics.fmean(nets), nets, x["plan"], s))
+                    if len(made) < 2:
+                        continue
+                    own, top = made[0], max(made, key=lambda m: m[0])
+                    apart = [a - b for a, b in zip(top[1], own[1])]
+                    if top is not own and top[0] - own[0] > max(GAIN, 2 * statistics.stdev(apart) / math.sqrt(len(apart))):   # more than luck
+                        self.plans[i], changed = (self.plans[i][0] + p["met"] * (top[0] - own[0]), top[2], self.plans[i][2] + p["met"] * (top[0] - own[0])), True
+                        own = top
+                    other = max((m for m in made if m is not own), key=lambda m: m[0])
+                    gap = [a - b for a, b in zip(own[1], other[1])]
+                    self.beside[p["key"]] = {"mine": own[3]["step"], "use": other[3]["use"], "omens": other[3]["omens"], "less": own[0] - other[0], "error": statistics.stdev(gap) / math.sqrt(len(gap)), "all": [[m[3]["step"], round(m[0], 2)] for m in made]}
+                if not changed:
+                    break
 
     def judged(self, i: int, tries: int = 1500, bank: float = math.inf) -> dict:
         """The plan from one start, played on fresh dice and priced by the listings it never saw, or by those it learned from when they say less."""

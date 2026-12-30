@@ -53,7 +53,8 @@ The rules are rows in `schema/craft.sql`: change one with its library page, then
 - The odds and profit you give are the ones `craft.py` or `money_route.py` prints: finish with `--run "craft.py show <craft id>"`.
   With sums of your own the receipt says NUMBERS UNCHECKED, and so do you (owner, 2026-12-29).
 - The archived craft files stay closed: they are wrong in places.
-- Say what each number rests on, as `show` prints it. Without own sales a craft is "unproven".
+- Say what each number rests on, as `show` prints it. Without own sales a craft is "unproven": say what is unproven, make one or two first,
+  and never put it lower or leave it out for that (decision 0069).
 - Give the average, the middle try, how often it loses, what it spends and what 1 in 10 spends. Never the average alone.
-- Crafts for the same buyers share them: spread over slots (owner). A batch goes step by step together: `craft.py batch <id>:3 ...`
+- Crafts for the same buyers share them: one craft per kind of item (`craft.py best --kinds`), with how many characters wear it (owner). A batch goes step by step together: `craft.py batch <id>:3 ...`
 - The finished item must pass `tools/affix_check.py`.

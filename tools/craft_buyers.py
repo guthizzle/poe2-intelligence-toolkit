@@ -10,8 +10,10 @@ from datetime import datetime
 import functools
 import math
 import re
-from collections import Counter
+import statistics
+from collections import Counter, defaultdict
 
+import craft_market as market
 import craft_rules
 import listings
 import value_model
@@ -112,6 +114,63 @@ def moment(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
+def spare(r: dict) -> dict | None:
+    """The last open line of a finished weapon, and why it is left open: what the lines seen in such a place do to the price, by the saved listings with the same +levels, damage taken out.
+    {"side", "n": listings, "same": lines that don't raise it, "more": lines that do}. An owner who sees an open line asks for a reason, and "worth nothing" has to be measured."""
+    of = {p["n"]: p["lines"] if "lines" in p else [x for x in r["lines"] if x["n"] == p["n"]] for p in r["places"]}
+    ends = [p for p in r["places"] if not p["use"] and p.get("dps") and p["met"]]
+    side = next((s for s in ("suffix", "prefix") if ends and sum(p["met"] for p in ends if sum(x["side"] == s for x in of[p["n"]]) < 3) > 0.8 * sum(p["met"] for p in ends)), None)
+    if r.get("finish") or not side:
+        return None
+    levels = lambda t: next(iter(re.findall(r"\+(\d) to Level of all (?:Melee|Projectile|Attack)", t)), "0")  # noqa: E731
+    have = max((levels(x["text"]) for p in ends for x in of[p["n"]]), default="0")
+    rows = [x for x in market.saved(r["pool"]) if x["features"].get("dps") and x["base"] == r["base"] and not x["corrupted"] and x["div"] >= 1 and abs(int(levels(x["mods"])) - int(have)) <= 1]
+    if len(rows) < 40:
+        return None
+    by: dict[str, list[dict]] = defaultdict(list)
+    for x in rows:
+        by[levels(x["mods"])].append(x)
+    xs, ys = [], []
+    for group in by.values():   # damage and price beside the usual of their +levels
+        a, b = (statistics.fmean(math.log(f(x)) for x in group) for f in (lambda x: x["features"]["dps"], lambda x: x["div"]))
+        xs += [math.log(x["features"]["dps"]) - a for x in group]
+        ys += [math.log(x["div"]) - b for x in group]
+    flat, k = [x for g in by.values() for x in g], statistics.linear_regression(xs, ys).slope
+    left = [y - k * v for v, y in zip(xs, ys)]
+    good, kinds = {market.shape(x["text"]).lower() for p in ends for x in of[p["n"]] if x["good"]}, defaultdict(list)
+    for x, e in zip(flat, left):
+        for name, m in x["rarity"].items():
+            if m and m["side"] == side and name not in good:
+                kinds[name].append(e)
+    edge = {n: (statistics.fmean(v), 2 * statistics.pstdev(left) / math.sqrt(len(v))) for n, v in kinds.items() if len(v) >= 8}
+    same = [n for n, (e, w) in edge.items() if e - w <= 0]
+    names = [k for k in ("critical hit chance", "critical damage bonus", "life leech", "stun buildup", "life per enemy killed", "dexterity", "intelligence") if any(all(w in n for w in k.replace("leech", "leeches").split()) for n in same)]
+    return {"side": side, "n": len(rows), "same": same, "names": names[:3], "more": [[n, round(math.exp(e), 2)] for n, (e, w) in edge.items() if e - w > 0]} if edge else None
+
+
+def doubts(r: dict) -> list[str]:
+    """What is still unproven about a craft of which the owner sold nothing yet. Said beside it, never a reason to refuse it or to put it lower: only what was sold before would be left, and no new
+    craft would ever be found (decision 0069)."""
+    if r["proof"] == "sales":
+        return []
+    out = ["the price rests on what others ask"]
+    if min(r["profit"], r["promised"] or 0) - (r["brings"] or 0) / 3 <= 0:
+        out.append("it makes nothing if the items sell for a third less")
+    if r["uses"] is not None and r["loses"] is not None and (r["uses"] < 2 and r["loses"] < 0.1 or r["loses"] < 0.05):
+        out.append("it hardly ever loses, and such a gap mostly means that a price is wrong or gone")
+    return out
+
+
+def wearers(base: str, pool: str) -> dict | None:
+    """How many characters of the ladder wear a rare of this kind and of this base: {"kind", "all", "base", "level", "day", "lines"}. None when nobody counted the slot."""
+    import top_gear   # it reads craft.py
+    if not hasattr(wearers, "rows"):
+        wearers.rows = top_gear.newest("worn", top_gear.captures())
+    day, rows = wearers.rows
+    row = next((x for x in rows if not x["base"] and top_gear.fits(x["item"], "", base, pool)), None)
+    return row and {"kind": row["item"], "all": row["total"], "base": dict(row.get("bases") or []).get(base, 0), "level": row["level"], "day": day, "lines": row["lines"]}
+
+
 def faults(r: dict, slot: str, full: int = 6) -> list[str]:
     """What stops a craft from being offered. r: a row of craft.py (row_of). [] when nothing here speaks against it; whether it is any good, only a reader can say.
     full: how many lines such an item can hold (craft_market.places)."""
@@ -122,10 +181,6 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
         out.append(UNKNOWN)
     if r["loses"] > 0.5 or r["typical"] <= 0:
         out.append(f"it usually loses money: {r['loses']:.0%} of the time, {r['typical']:.1f} div in the middle")
-    if r["proof"] != "sales" and min(r["profit"], r["promised"] or 0) - (r["brings"] or 0) / 3 <= 0:
-        out.append("it makes nothing if the items sell for a third less, and no own sale says they don't")
-    if r["proof"] != "sales" and (r["uses"] < 2 and r["loses"] < 0.1 or r["loses"] < 0.05):
-        out.append("it hardly ever loses and no own sale backs that: such a gap is gone once somebody looks, or the price is wrong")
     goods = lambda n: [x["text"] for x in of.get(n, ()) if x["good"]]  # noqa: E731
     for p in sorted(sold, key=lambda p: -p["met"] * p["sells"])[:3]:
         own = goods(p["n"])
@@ -146,8 +201,8 @@ def faults(r: dict, slot: str, full: int = 6) -> list[str]:
             out.append("no top player read wears even half of its lines on one item: " + ", ".join(sorted(kinds(own))))
     top = max(sold, key=lambda p: p["met"] * p["sells"], default=None)
     backed = any(b["what"] == "why it stops with room left" and b["basis"] == "market" for b in r.get("basis", ()))   # going on was worked out as worse, and saved items with as much room ask as much
-    if top and r["proof"] != "sales" and 0 < len(of[top["n"]]) < full and not backed:
-        out.append(f"it stops half way: what it sells has {len(of[top['n']])} lines and room for more, and no own sale says that buyers pay for that")
+    if top and 0 < len(of[top["n"]]) < full and not backed and not (len(of[top["n"]]) == full - 1 and (left := spare(r)) and not left["more"]):   # with one line open, none of that side is known to raise the price
+        out.append(f"it stops half way: what it sells has {len(of[top['n']])} lines and room for more, and neither going on nor saved items with as much room say that stopping is right")
     if slot == "boots" and top and not any("Movement Speed" in x["text"] for x in of[top["n"]]):
         out.append("boots without movement speed: the owner wants it on every pair (2026-12-26)")
     kinds_used = {p["use"] for p in r["places"] if p["use"]} | {o["omen"] for o in r.get("omens", ())} - {"Reveal"}
