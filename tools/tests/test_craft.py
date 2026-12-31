@@ -460,6 +460,17 @@ class Buyers(unittest.TestCase):
                 aim = route_finder.Aim(["+80 to maximum Life", "+13% to Cold and Chaos Resistances"], ["+31% to Fire Resistance"] * 6, 4)
                 self.assertEqual(craft.half_done(types.SimpleNamespace(base="Oak Boots", ilvl=80), aim), ["boots need movement speed, and --want names none"])
 
+    def test_a_last_line_nobody_pays_for_counts_as_an_open_one(self):
+        """Half of the ends got a worthless sixth line, and the craft was refused for stopping half way (2026-12-31)."""
+        line = lambda n, side, text, good="": {"n": n, "side": side, "text": text, "good": good}  # noqa: E731
+        whole = lambda n: [line(n, "prefix", f"Adds {i} to 9 Fire Damage", "fire") for i in (1, 2, 3)] + [line(n, "suffix", "+4 to Level of all Melee Skills", "levels"), line(n, "suffix", "24% increased Attack Speed", "speed")]  # noqa: E731
+        ends = [{"n": n, "use": None, "role": "sell", "met": 0.5, "sells": 9.0, "dps": 700.0} for n in (1, 2)]
+        run = {"pool": "sticks", "base": "Oak Stick", "finish": None, "places": ends, "lines": whole(1) + whole(2) + [line(2, "suffix", "+20 to Dexterity")]}
+        saved = [{"base": "Oak Stick", "corrupted": False, "div": 5.0 + i % 7, "features": {"dps": 600.0 + 10 * i}, "mods": "+4 to Level of all Melee Skills", "rarity": {"# to dexterity": {"side": "suffix"} if i % 2 else None}} for i in range(60)]
+        with mock.patch.object(craft_buyers.market, "saved", return_value=saved):
+            left = craft_buyers.spare(run)
+        self.assertEqual((left["side"], left["same"], left["more"]), ("suffix", ["# to dexterity"], []))
+
     def test_an_opening_is_a_group_of_good_lines_that_asks_far_more_than_what_lacks_one(self):
         import craft_targets
         mods = [{"id": f"{n}{t}", "side": side, "src": "roll", "level": 1, "tier": 3 - t, "family": n, "groups": [n], "weight": 100, "text": text.format(t * 10, t * 10 + 9)}
@@ -576,6 +587,21 @@ class Saved(unittest.TestCase):
         self.assertIn("Use Regal Orb with Omen of Dextral Coronation", steps[1])
         self.assertIn("unproven", head)
 
+    def test_a_step_that_only_adds_a_worthless_line_before_a_sale_goes_also_when_the_sale_was_found_last(self):
+        """The bone after it earned next to nothing and was dropped, and the orb before it then only filled the suffix that the page says to leave empty (2026-12-31)."""
+        place = lambda n, use, sells, worth, met: {"n": n, "looks": "a", "role": "go on" if use else "sell", "use": use, "marks": None, "cost": 0.05 if use else 0, "met": met, "worth": worth, "sells": sells}  # noqa: E731
+        run = {"id": "stick@1", "craft": "stick", "at": "2099-01-01T00:00:00Z", "name": "Oak Stick", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "start_cost": 1.0, "profit": 19.0, "promised": 19.0, "error": 0.5, "spent": 1.1, "spent_bad": 1.2, "brings": 20.1, "proof": "market", "faults": "a price without proof",
+               "places": [place(1, "Regal Orb", 0.1, 20.0, 1), place(2, "Exalted Orb", 2.0, 4.5, 0.02), place(3, "Bone", 4.5, 4.6, 0.02), place(4, None, 20.0, 20.0, 0.98), place(5, None, 4.7, 4.7, 0.02)],
+               "leads": [{"n": 1, "to_n": 4, "chance": 0.98}, {"n": 1, "to_n": 2, "chance": 0.02}, {"n": 2, "to_n": 3, "chance": 1.0}, {"n": 3, "to_n": 5, "chance": 1.0}],
+               "lines": [{"n": n, "at_line": 1, "text": "+4 to X", "side": "suffix", "made": "roll", "locked": 0, "good": "+4 to X"} for n in range(1, 6)] + [{"n": 4, "at_line": 2, "text": "+9 to Y", "side": "prefix", "made": "roll", "locked": 0, "good": "+9 to Y"}, {"n": 3, "at_line": 2, "text": "+1 to Z", "side": "suffix", "made": "roll", "locked": 0, "good": ""}]}
+        code = "import sys, json; sys.path.insert(0, sys.argv[1]); import craft; craft.save([json.loads(sys.argv[2])]); r = craft.route('stick'); print(json.dumps([{p['n']: p['use'] for p in r['places']}, craft.judged(r)]))"
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        places, said = json.loads(done.stdout)
+        self.assertEqual(places, {"1": "Regal Orb", "2": None, "4": None})
+        self.assertIn("FAULTS: a price without proof\nNOT READ YET", said)   # what was saved against a run is shown with it
+
     def test_a_craft_for_own_use_is_shown_but_never_offered_for_profit(self):
         run = {"id": "stick@1", "craft": "stick", "at": "2099-01-01T00:00:00Z", "name": "Oak Stick", "base": "Oak Stick", "pool": "sticks", "start_rarity": "normal", "start_cost": 1.0, "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0,
                "profit_day": 5.0, "brings": 7.0, "proof": "market", "finish": 12.0, "finish_error": 0.5, "finish_paid": 15.0, "finish_typical": 9.0, "finish_bad": 27.0, "finish_starts": 4.0,
@@ -669,6 +695,13 @@ class Unsold(unittest.TestCase):
 
 
 class ByHand(unittest.TestCase):
+    def test_a_finished_item_that_cannot_exist_is_refused(self):
+        for lines, why in (("+40% to Fire Resistance; +35% to Fire Resistance", "two modifiers of one group"), ("+45% to Fire Resistance", "item level 80 is too low"), ("+3 to Level of all Melee Skills", "no affix on this base")):
+            with self.subTest(lines), self.assertRaisesRegex(SystemExit, why):
+                craft.could_exist("Rawhide Belt", 80, lines)
+        craft.could_exist("Rawhide Belt", 80, "+30% to Fire Resistance; +100 to maximum Life")
+        craft.could_exist("Rawhide Belt", 80, "+3 to Level of all Melee Skills", unlisted="a made-up reason")
+
     def test_a_loop_costs_what_its_chance_says(self):
         places = [{"use": "Bone", "cost": 1.0, "to": [(2, 0.1), (1, 0.9)]}, {"use": None, "cost": 0, "to": []}]
         r = craft.played(places, 2.0, [20.0])

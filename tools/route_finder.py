@@ -583,7 +583,12 @@ class Finder:
                         continue
                     own, top = made[0], max(made, key=lambda m: m[0])
                     apart = [a - b for a, b in zip(top[1], own[1])]
-                    if top is not own and top[0] - own[0] > max(GAIN, 2 * statistics.stdev(apart) / math.sqrt(len(apart))):   # more than luck
+                    even = [m for m in made if own[3]["cost"] - m[3]["cost"] >= 1 and own[0] - m[0] <= statistics.stdev(a - b for a, b in zip(own[1], m[1])) / math.sqrt(len(own[1]))]
+                    if even and top is own or top in even:   # it does as well and costs a div or more less: 6.7 was spent where 0.9 brought the same (2026-12-31)
+                        top = min(even, key=lambda m: m[3]["cost"])
+                        self.plans[i], changed = (self.plans[i][0] + p["met"] * (top[0] - own[0]), top[2], self.plans[i][2] + p["met"] * (top[0] - own[0])), True
+                        own = top
+                    elif top is not own and top[0] - own[0] > max(GAIN, 2 * statistics.stdev(apart) / math.sqrt(len(apart))):   # more than luck
                         self.plans[i], changed = (self.plans[i][0] + p["met"] * (top[0] - own[0]), top[2], self.plans[i][2] + p["met"] * (top[0] - own[0])), True
                         own = top
                     other = max((m for m in made if m is not own), key=lambda m: m[0])
