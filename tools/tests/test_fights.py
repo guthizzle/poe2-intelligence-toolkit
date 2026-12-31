@@ -106,6 +106,10 @@ class KeptUp(unittest.TestCase):
         self.assertLess(throw(100), throw(100, a_throw=0.2))
         self.assertLess(throw(100, a_throw=0.2), throw(250, a_throw=0.2))   # a search that adds maximum mana gets it back
 
+    def test_defy_uses_the_skill_without_the_mana(self):
+        throw = lambda **more: sim(part(name="Slam Grenade", stored=3, mana=50), m={**BASE, "mana": 100, "mana_regen": 1}, main="Slam Grenade", **more)["cases"]["likely"]["dps"]  # noqa: E731
+        self.assertLess(throw(), throw(without_mana={"Slam Grenade"}))
+
     def test_with_nothing_else_to_press_it_waits_and_mana_comes_back(self):
         cycle = [step("tornado", keep=2, lasts=10.0, cost=50.0)]
         self.assertEqual([t for t, _, _ in fp.press_times(cycle, 15)], [0.0, 1.0, 10.0, 11.0])
