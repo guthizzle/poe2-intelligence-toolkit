@@ -32,7 +32,7 @@ class Case(unittest.TestCase):
                       mock.patch.object(task.toolkit, "version", lambda **_: CURRENT),
                       mock.patch.object(task, "check_build", lambda _: {"loadouts": [], "findings": []}),
                       mock.patch.object(task, "past_verdicts", lambda _: []), mock.patch.object(task, "library", lambda _: []),
-                      mock.patch.object(task, "earlier", lambda _: [])):
+                      mock.patch.object(task, "earlier", lambda _: []), mock.patch.object(task.outcomes, "at_start", lambda kind: [])):      # the last reads every sale
             patch.start()
             self.addCleanup(patch.stop)
         self.file = self.dir / "made up.xml"
