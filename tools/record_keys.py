@@ -52,7 +52,7 @@ LINKS = {
     "own_sale.unique_name": UNIQUE, "meta_search.ascendancy_id": "ascendancy", "meta_search.skill_name": "skill", "meta_top.ascendancy_id": "ascendancy", "meta_top.skill_name": "skill",
     "meta_count.item_name": f"case when {GEMS} then name end", "meta_count.passive_name": "case when kind in ('anointed', 'keypassives') then name end",
     "meta_count.ascendancy_id": "case when kind = 'class' then name end", "meta_node.node_id": "node", "creator_build.ascendancy_id": "ascendancy",
-    "worn_look.base_id": "base_of(base)", "worn_look.ascendancy_id": "ascendancy", "worn_look.skill_name": "skill", "worn_item.base_id": "base_of(base)", "worn_item.unique_name": UNIQUE,
+    "worn_look.base_id": "base_of(base)", "gear_target.base_id": "base_of(base)", "own_character.ascendancy_id": "ascendancy", "worn_look.ascendancy_id": "ascendancy", "worn_look.skill_name": "skill", "worn_item.base_id": "base_of(base)", "worn_item.unique_name": UNIQUE,
     "setup.build_id": BUILD.format("setup.build"), "setup_item.base_id": "base_of(base)", "setup_item.unique_name": "case when is_unique then name end", "setup_gem.gem_name": "name", "setup_gem.skill_name": "skill",
     "setup_currency.item_name": "name", "verdict.build_id": BUILD.format("verdict.build"), "combo.build_id": BUILD.format("combo.build"), "prediction.build_id": BUILD.format("prediction.build"),
     "prediction.skill_name": "skill", "pob_delta.node_id": "case when change_kind like 'passive%' then cast(key as integer) end",
