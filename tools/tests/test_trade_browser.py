@@ -39,7 +39,7 @@ const more = async () => {
     <div class="item-popup__content"><div data-field="ilvl">Item Level: 81</div><div data-field="es">Energy Shield: 1,300</div><div data-field="quality">Quality: +20%</div>
       <div class="item-mod item-mod--explicit"><span class="lc l">P1</span><span class="lc s">+${n} to maximum Life<br>second line</span></div>
       <div class="item-mod item-mod--fractured"><span class="lc l">S2</span><span class="lc l">S3</span><span class="lc s">10% increased Rarity</span></div>
-      ${n % 2 ? "<div>Corrupted</div><div>Sanctified</div>" : ""}</div></div><div class="sockets"><i class="socket"></i></div>
+      ${n % 2 ? "<div><span>Corrupted</span><span>They remember</span></div><div>Sanctified</div>" : ""}</div></div><div class="sockets"><i class="socket"></i></div>
     <div data-field="price">1,00${n} \u00d7 <span class="currency-text"><img alt="divine"></span></div>
     <div data-field="indexed" class="s sorted ${newest ? "sorted-desc" : ""}"><small>listed 2 hours ago</small></div><b>SELLER-NAME</b></div>`);
   box.querySelectorAll("[data-field=indexed]").forEach((e) => { e.onclick = () => { newest = true; run(); }; });

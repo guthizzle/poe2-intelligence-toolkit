@@ -340,6 +340,10 @@ class Top(unittest.TestCase):
         self.assertAlmostEqual(listings.shown_stats(head + "+20 to maximum Energy Shield\n100% increased Energy Shield\n")["es"], 1.2 * 71 * 2, places=3)
         self.assertEqual(listings.shown_stats(head + "Energy Shield: 90\n--------\n+20 to maximum Energy Shield\n"), {"es": 90})
         self.assertAlmostEqual(value_model.unshown("Warmonger Bow", self.BOW)["pdps"], 752, delta=1)
+        staff = "Item Class: Quarterstaves\nRarity: Rare\nCorpse Goad\nDreaming Quarterstaff\n--------\n%s67% increased Physical Damage\nAdds 9 to 251 Lightning Damage\n120% increased Physical Damage\n24% increased Attack Speed\n"
+        dps = lambda runes: sum(listings.shown_stats(staff.replace("%s", runes))[k] for k in ("pdps", "edps"))  # noqa: E731
+        self.assertAlmostEqual(dps(""), 908, delta=1)
+        self.assertAlmostEqual(dps("36% increased Physical Damage (rune)\nBonded: 40% increased effect of Fully Broken Armour (rune)\n--------\n"), 994, delta=1)   # as the trade site counted it on 2026-12-31
 
     def test_rune_lines_without_their_tags_are_not_its_own(self):
         item, _ = listings.read_item("Item Class: Body Armours\nRarity: Rare\nDoom Shell\nVile Robe\n--------\nQuality: +30%\n--------\n60% increased Armour, Evasion and Energy Shield\n"
