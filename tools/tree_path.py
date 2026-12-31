@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import marshal
 import math
 import re
 import sys
@@ -42,10 +41,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-import lua_table  # noqa: E402
-import pob_sync  # noqa: E402
+import pob_facts  # noqa: E402
 
-TREE = pob_sync.folder() / "src" / "TreeData" / "1_0" / "tree.lua"  # whichever PoB copy is here
 
 
 def options(node: dict) -> dict[int, str]:
@@ -55,16 +52,14 @@ def options(node: dict) -> dict[int, str]:
     return {o["effectId"]: o["name"] if names.count(o["name"]) == 1 else f"{o['name']}: {'; '.join(o['stats'].values())}" for o in rows if o.get("effectId")}
 
 
-_read: dict[tuple[Path, int], bytes] = {}      # {(the tree file, when it was changed): what it holds}
-
-
 def load_all() -> dict:
-    """The whole tree file: nodes, groups, orbits and classes. A fresh one each time, as its readers change it, in a tenth of the time from the second on."""
-    if not TREE.exists():
-        sys.exit(f"{TREE} missing: run python tools/pob_sync.py")
-    if (key := (TREE, TREE.stat().st_mtime_ns)) not in _read:
-        _read[key] = marshal.dumps(lua_table.loads(TREE.read_text(encoding="utf-8")))
-    return marshal.loads(_read[key])
+    """The whole tree file: nodes, groups, orbits and classes."""
+    return pob_facts.tree_file() or sys.exit("the passive tree is missing: run python tools/pob_sync.py")
+
+
+def here() -> bool:
+    """Whether this copy has the tree. A new one lacks it until setup has run."""
+    return bool(pob_facts.rows("tree"))
 
 
 def load_tree() -> dict[int, dict]:

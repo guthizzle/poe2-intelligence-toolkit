@@ -114,6 +114,7 @@ SUITES = [
     ("hideout decorations", "quick", "unittest", "tools/tests/test_decorations.py"),
     ("hideout layouts", "quick", "unittest", "tools/tests/test_hideout.py"),
     ("atlas trees", "quick", "unittest", "tools/tests/test_atlas_trees.py"),
+    ("Path of Building tables", "quick", "unittest", "tools/tests/test_pob_facts.py"),
     ("passive tree points", "quick", "unittest", "tools/tests/test_tree_path.py"),
     ("review checks", "quick", "unittest", "tools/tests/test_review_checks.py"),
     ("small passives", "quick", "unittest", "tools/tests/test_small_passives.py"),

@@ -51,6 +51,7 @@ BUILD = {
     "passives-1_0": "passives_build.py",
     "passive-weights": "tree_weights.py combine data/passive-weights/weights.jsonl",
     "skill-gems-1_0": "gem_catalogue.py",
+    "pob-facts": "get.py pob_facts --replace",
     "stonefist": "get.py stonefist",
     "trade": "trade_data_build.py <raw note> <saved results>",
     "uniques": "uniques_build.py <raw jsonl>",
@@ -65,6 +66,7 @@ BUILT_BY = {
     "conditions": ("conditions_build.py", "pob/conditions.lua"),
     "keywords": ("keywords_build.py",),
     "passives-1_0": ("passives_build.py",),
+    "pob-facts": ("pob_facts.py",),
     "skill-gems-1_0": ("gem_catalogue.py",),
     "uniques": ("pob_uniques_capture.py", "uniques_build.py"),
 }

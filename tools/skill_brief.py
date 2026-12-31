@@ -25,8 +25,8 @@ import blind  # noqa: E402
 import db  # noqa: E402
 import game_index  # noqa: E402
 import gem_page  # noqa: E402
-import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
+import pob_facts  # noqa: E402
 import records  # noqa: E402
 import tree_path  # noqa: E402
 
@@ -47,18 +47,15 @@ def gem_text(file: str) -> str:
 
 def in_pob(name: str) -> list[str]:
     """What the gem data leaves out: damage and character level for some gem levels, and the skill's own slowing while it is used."""
-    head = f'\n\tname = "{name}",'
-    text = next((t for f in sorted((mana_fix.POB / "src/Data/Skills").glob("act_*.lua")) if head in (t := f.read_text(encoding="utf-8"))), "")
-    block = text.partition(head)[2].partition("\nskills[")[0]
-    out, steps = [], []
-    for n, row in re.findall(r"^\t\t\[(\d+)\] = \{(.*)", block.partition("\n\tstatSets = {")[0], re.M):
-        mult, need = re.search(r"baseMultiplier = ([\d.]+)", row), re.search(r"levelRequirement = (\d+)", row)
-        if int(n) in STEPS and (mult or int(n) == 1 and "SkillType.Attack]" in block):
-            steps.append(f"{n}: {float(mult[1]) if mult else 1:.0%}" + (f" (from character level {need[1]})" if need and 1 < int(n) <= 20 else ""))
+    s, out = pob_facts.skill(name, "act"), []
+    if not s:
+        return out
+    steps = [f"{r['level']}: {r['damage'] if r['damage'] is not None else 1:.0%}" + (f" (from character level {r['needs']})" if r["needs"] is not None and 1 < r["level"] <= 20 else "")
+             for r in s["levels"] if r["level"] in STEPS and (r["damage"] is not None or r["level"] == 1 and s["attack"])]
     if len(steps) > 1:
         out.append(f"Attack damage by gem level: {', '.join(steps)}")
-    if slow := re.search(r'"movement_speed_\+%_final_while_performing_action", (-?\d+)', block):
-        out.append(f"Your movement speed while using it: {int(slow[1]):+d}%")
+    if s["slows"] is not None:
+        out.append(f"Your movement speed while using it: {s['slows']:+d}%")
     return out
 
 
@@ -87,7 +84,7 @@ def everything() -> dict[str, list[tuple[str, str]]]:
     for u in db.rows(ROOT / "data" / "uniques" / "uniques.jsonl"):
         if u["stats"] != "not-published" and u["name"].lower() not in gone:
             out["uniques"].append((u["name"], game_index.unique_text(u)))
-    for n in tree_path.load_tree().values() if tree_path.TREE.exists() else ():  # a new copy has no PoB yet
+    for n in tree_path.load_tree().values() if tree_path.here() else ():  # a new copy has no PoB yet
         if isinstance(n, dict) and tree_path.kind(n) in ("notable", "keystone") and n.get("name"):
             out["passives"].append((str(n["name"]), "\n".join(tree_path.stats(n))))
     return out
@@ -202,24 +199,21 @@ def unread(pob, name: str) -> list[tuple[str, list[str]]]:
 @lru_cache(None)
 def uncounted() -> dict[str, str]:
     """{support: "" when PoB has no use for one of its stats about damage, else the condition it counts it under}, by PoB's own list of stats."""
-    data, stat, out = mana_fix.POB / "src/Data", r'"([a-z0-9_+%\-]+)"', {}
-    text = (data / "SkillStatMap.lua").read_text(encoding="utf-8")
-    known = {m[1]: re.findall(r'type = "Condition", var = "(\w+)"', m[2]) for m in re.finditer(rf"^\s*\[{stat}\] = \{{(.*?)^\s*\}}", text, re.M | re.S)}
-    known |= {x: [] for x in re.findall(rf"^\s*\[{stat}\]", text, re.M) if x not in known}
-    for f in (data / "Skills").glob("sup_*.lua"):
-        for block in f.read_text(encoding="utf-8").split('\nskills["')[1:]:
-            has = {x for x, v in re.findall(rf"^\t+\{{ {stat}, (-?[\d.]+)", block, re.M) if float(v)} | set(re.findall(rf"^\t{{4,}}{stat},$", block, re.M))
-            has = {x for x in has - set(re.findall(rf"\[{stat}\] = \{{", block)) if DAMAGE_STAT.search(x) and not NO_DAMAGE_STAT.search(x)}
-            under = [c for x in has for c in known.get(x, []) if c in SELDOM]
-            if (has - known.keys() or under) and (m := re.search(r'\n\tname = "([^"]+)"', block)):
-                out[m[1]] = "" if has - known.keys() else under[0]
+    known, out = {r["stat"]: r["conditions"] for r in pob_facts.rows("counted")}, {}
+    for s in pob_facts.rows("skills"):
+        if s["kind"] != "sup" or not s["name"]:
+            continue
+        has = {x for x in s["stats"] if DAMAGE_STAT.search(x) and not NO_DAMAGE_STAT.search(x)}
+        under = [c for x in sorted(has) for c in known.get(x, []) if c in SELDOM]
+        if has - known.keys() or under:
+            out[s["name"]] = "" if has - known.keys() else under[0]
     return out
 
 
 def uncounted_supports(name: str) -> list[str]:
     """Supports that work on this skill with a damage line PoB leaves out: a search by its number never picks one. Those with "more" come first."""
     import support_check
-    if not mana_fix.POB.is_dir():
+    if not obtainable.POB.is_dir():
         return []
     rows, got = obtainable.gem_index(), []
     for s in support_check.fits(name):

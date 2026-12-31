@@ -45,26 +45,25 @@ import fight_play  # noqa: E402
 import fight_rows  # noqa: E402
 import juice_boss  # noqa: E402
 import mana_fix  # noqa: E402
-from pob_headless import POB, Pob, PobError  # noqa: E402
+import pob_facts  # noqa: E402
+from pob_headless import Pob, PobError  # noqa: E402
 
 Pool, play, play_areas = fight_play.Pool, fight_play.play_cycle, fight_play.play_areas
 STEP = re.compile(r"^(?:keep\s+(?=\S))?(?P<skill>[^*@=+]+?)\s*(?:\*(?P<n>\d+))?\s*(?:@(?P<s>[\d.]+|speed))?\s*(?:=(?P<cost>[\d.]+))?\s*(?:\+(?P<gain>[\d.]+))?$")
 
 
 def flask_of(items: dict, texts: str, known: dict | None = None) -> dict | None:
-    """The mana flask worn, with PoB's numbers for its slot (known) or else from PoB's base table: {"name", "mana", "seconds", "per_use", "charges", "instant"}. None without one you can drink."""
-    bases = (POB / "src/Data/Bases/flask.lua").read_text(encoding="utf-8")
+    """The mana flask worn, with PoB's numbers for its slot (known) or else its base's: {"name", "mana", "seconds", "per_use", "charges", "instant"}. None without one you can drink."""
     for slot, raw in items.items():
-        if "Flask" not in slot or "cannot be Used" in raw:
+        if "Flask" not in slot or "cannot be Used" in raw or not (found := pob_facts.flask_in(raw, "mana")):
             continue
-        for name, amount, secs, per, most in re.findall(r'name = "([^"]+ Mana Flask)".*?flask = \{ mana = (\d+), duration = ([\d.]+), chargesUsed = (\d+), chargesMax = (\d+)', bases, re.S):
-            if name in raw:
-                fast = 0.2 if "Mageblood" in texts else 0.0   # [R-0621]
-                if has := (known or {}).get(slot):
-                    return {"name": name, **has, "per_use": max(1, has["per_use"]), "instant": min(1.0, has["instant"] + fast)}
-                q = re.search(r"Quality: (\d+)", raw)
-                return {"name": name, "mana": float(amount) * (1 + int(q[1] if q else 0) / 100), "seconds": float(secs), "per_use": int(per),
-                        "charges": int(most), "instant": fast}
+        name, base = found
+        fast = 0.2 if "Mageblood" in texts else 0.0   # [R-0621]
+        if has := (known or {}).get(slot):
+            return {"name": name, **has, "per_use": max(1, has["per_use"]), "instant": min(1.0, has["instant"] + fast)}
+        q = re.search(r"Quality: (\d+)", raw)
+        return {"name": name, "mana": base["amount"] * (1 + int(q[1] if q else 0) / 100), "seconds": float(base["seconds"]), "per_use": base["charges_used"],
+                "charges": base["charges"], "instant": fast}
     return None
 
 
@@ -72,19 +71,18 @@ def runs_itself(items: dict, texts: str, halved: bool = False) -> dict:
     """{"mana", "life": a second, "flasks": names} from flasks nobody presses: Lavianga's Spirits (its effect is always on) and, with
     Reverie, a plain life flask. PoB counts neither. On the careful side: increased flask recovery is left out, and Mind Over
     Matter halves the mana (mechanics/flasks-charms) [S-0092]."""
-    bases, out = (POB / "src/Data/Bases/flask.lua").read_text(encoding="utf-8"), {"mana": 0.0, "life": 0.0, "flasks": []}
-    rows = re.findall(r'name = "([^"]+ (?:Mana|Life) Flask)".*?flask = \{ (mana|life) = (\d+), duration = ([\d.]+)', bases, re.S)
+    out = {"mana": 0.0, "life": 0.0, "flasks": []}
     for slot, raw in items.items():
         if "Flask" not in slot:
             continue
         constant = "applies its Effect constantly" in raw
         cut = re.search(r"(\d+)% reduced Amount Recovered", raw)
-        for name, kind, amount, secs in rows:
-            if name not in raw or not (constant or kind == "life" and "UNIQUE" not in raw and "Life Flasks apply their Effects constantly" in texts):
+        for kind in ("mana", "life"):
+            if not (found := pob_facts.flask_in(raw, kind)) or not (constant or kind == "life" and "UNIQUE" not in raw and "Life Flasks apply their Effects constantly" in texts):
                 continue
             q, less = re.search(r"Quality: (\d+)", raw), re.search(r"(\d+)% less Life Flask Recovery", texts) if not constant else None
-            out[kind] += (float(amount) * (1 + int(q[1] if q else 0) / 100) * (1 - int(cut[1] if cut else 0) / 100) * (1 - int(less[1] if less else 0) / 100)
-                          / float(secs) * (0.5 if halved and kind == "mana" else 1))
+            out[kind] += (found[1]["amount"] * (1 + int(q[1] if q else 0) / 100) * (1 - int(cut[1] if cut else 0) / 100) * (1 - int(less[1] if less else 0) / 100)
+                          / found[1]["seconds"] * (0.5 if halved and kind == "mana" else 1))
             out["flasks"].append(raw.strip().splitlines()[1].strip())
             break
     return out

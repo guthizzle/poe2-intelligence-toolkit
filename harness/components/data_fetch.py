@@ -17,7 +17,7 @@ LOGS = ROOT / "local" / "get"
 WAIT = 45             # seconds one call waits; clients give up at about 60
 GIVEN_UP = 900        # seconds after which a run that never said how it ended counts as broken off
 SHOWN = 1500          # characters of the command's own words passed on
-KINDS = ["items", "uniques", "affinities", "ascendancies", "passives", "tree_changes", "gems", "trade_names", "monsters", "keywords", "areas", "atlas",
+KINDS = ["items", "uniques", "affinities", "ascendancies", "passives", "tree_changes", "gems", "trade_names", "monsters", "pob_facts", "keywords", "areas", "atlas",
          "constants", "achievements", "wombgift_rates", "decorations", "client_stats", "buffs", "dialogue", "all", "prices", "weights", "wombgift_tree", "atlas_tree", "stonefist", "listings", "snapshot_meta"]
 END = "EXIT "
 

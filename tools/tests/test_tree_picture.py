@@ -14,7 +14,7 @@ BUILD = """<PathOfBuilding2><Build className="{cls}" ascendClassName="None"/><Tr
 <Spec title="Act 1 (lvl 10)" nodes="56910"/><Spec title="Act 2 (lvl 20)" nodes="56910,28510"/><Spec title="Spare" nodes="34061"/></Tree></PathOfBuilding2>"""
 
 
-@unittest.skipUnless(tp.TREE.exists(), "needs python tools/pob_sync.py")
+@unittest.skipUnless(tp.here(), "needs python tools/pob_sync.py")
 class Picture(unittest.TestCase):
     def stages(self, cls="Duelist", wanted=None):
         with tempfile.TemporaryDirectory() as d:

@@ -48,6 +48,7 @@ import build_xml  # noqa: E402
 from pob_headless import POB, ROOT, Pob, PobError  # noqa: E402
 import db  # noqa: E402
 import obtainable  # noqa: E402
+import pob_facts  # noqa: E402
 import support_check  # noqa: E402
 
 SLOTS = ["Ring 1", "Ring 2", "Amulet", "Belt", "Gloves", "Helmet", "Boots", "Body Armour",
@@ -272,19 +273,9 @@ class Gear:
 
 def support_gems(max_tier: int, lineage: bool, efficiency: bool) -> dict[str, str]:
     """name -> family, for every support the build may use."""
-    text = (POB / "src" / "Data" / "Gems.lua").read_text(encoding="utf-8")
     exists = set(obtainable.allowed("supports"))  # PoB still lists supports 1.0 removed
-    out = {}
-    for block in re.split(r"\n\t\},\n", text):
-        name = re.search(r'\bname = "([^"]+)"', block)
-        if not name or "support = true" not in block or name[1] not in exists:
-            continue
-        tier = int((re.search(r"\bTier = (\d+)", block) or [0, 0])[1])
-        family = (re.search(r'gemFamily = "([^"]*)"', block) or ["", name[1]])[1]
-        if (tier == 0 and not lineage) or tier > max_tier or (family == "Efficiency" and not efficiency):
-            continue
-        out[name[1]] = family
-    return out
+    return {g["name"]: g["family"] or g["name"] for g in pob_facts.rows("gems") if g["support"] and g["name"] in exists and g["tier"] <= max_tier
+            and (g["tier"] or lineage) and (g["family"] != "Efficiency" or efficiency)}
 
 
 # Supports that turn a skill you hold down into one you wait for look cheap only because it is used less

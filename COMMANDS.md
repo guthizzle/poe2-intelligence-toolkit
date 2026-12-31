@@ -201,7 +201,7 @@ Agents run these to look after the toolkit, not to answer you.
 - Collecting data: `poe2db_uniques.py`, `poe2db_gems.py` (gems Path of Building lacks), `poe2db_modpools.py`, `poe2db_modscan.py`, `repoe_items_capture.py`, `pob_items_capture.py`,
   `pob_uniques_capture.py`, `prices_capture.py`, `prices_backfill.py`
 - Building tables: `ascendancy_build.py`, `client_tables.py`, `creators_build.py`, `gem_catalogue.py`, `item_catalogue_build.py`,
-  `keywords_build.py`, `ladder_build.py`, `ladder_tree_build.py`, `passives_build.py`, `pob_names_build.py`, `prices_build.py`,
+  `keywords_build.py`, `ladder_build.py`, `ladder_tree_build.py`, `passives_build.py`, `pob_facts.py`, `pob_names_build.py`, `prices_build.py`,
   `trade_data_build.py`, `uniques_build.py`
 
 ## When something isn't in the data

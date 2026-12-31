@@ -1,37 +1,41 @@
 #!/usr/bin/env python3
-"""The data behind the route finder: every line each base can roll, what essences, bones and runes add, and what materials cost.
+"""What the craft finder works with, from the database: every line each base can roll, what essences, bones and runes add, and what materials cost.
 
-  python tools/craft_sim.py build [--out <folder>]        write it for this copy: crafting/sim/ in the private folder
+  python tools/craft_sim.py show                          how many bases, rolls with a weight and material prices there are
   python tools/craft_sim.py rules                         rules.js from the crafting tables (schema/craft.sql), after a change there
 
-The simulator (projects/craft-planner/sim.js) holds the rules and no data. The data is written to the private folder, because the
-weights are poe2db's, for personal use only: they never go into Git or into a page's own files. `python tools/get.py weights` loads
-them. Without them the simulator still shows every line that can roll, says that the odds aren't known, and guesses them.
-Run build again after a new patch and after loading weights. Material prices are read again by themselves when a craft is worked out (fresh).
+For tools: bases(), pool(name), material_prices(), and exported(name) for the finder's own program, which reads files. Nothing has to be built: after a new patch
+or new weights the next craft sees them. The simulator (projects/craft-planner/sim.js) holds the rules and no data. The weights are poe2db's, for personal use only:
+they never go into Git or into a page's own files. `python tools/get.py weights` loads them. Without them every line that can roll is still there, and the odds are guessed.
 Stdlib only.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
-import os
-import re
+import shutil
 import sys
+import time
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import craft_rules  # noqa: E402
 import db  # noqa: E402
 import exchange_feed  # noqa: E402
+import metrics  # noqa: E402
 import mods as modlib  # noqa: E402
 import paths  # noqa: E402
-import pob_sync  # noqa: E402
+import pob_facts  # noqa: E402
 import prices  # noqa: E402
 import reveals  # noqa: E402
 
 ROOT = modlib.ROOT
 RULES = ROOT / "projects/craft-planner/rules.js"
+EXPORTS = ROOT / "local" / "craft-sim"      # this copy's own: another copy may be at another version
+HOURS = 6                                   # hours of trades a material's price is the middle of
 SOURCES = {"item": "roll", "desecrated": "abyss", "conquerors": "blood"}
 ORBS = ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Chaos Orb"]
 OTHERS = ["Orb of Alchemy", "Orb of Annulment", "Fracturing Orb", "Divine Orb", "Artificer's Orb", "Vaal Orb", "Orb of Chance", "Yaomac's Orb of Sacrifice", "Kopec's Orb of Sacrifice", "Kamasa's Orb of Sacrifice", "Yugul's Orb of Sacrifice"]
@@ -122,13 +126,7 @@ def pool_file(pool: str, kind: str, class_name: str, by_id: dict[str, dict], run
 
 def hits() -> dict[str, dict]:
     """Every weapon base's damage by type and its attacks a second, from Path of Building: the client's table adds elemental damage to the physical."""
-    out = {}
-    for f in sorted((pob_sync.folder() / "src/Data/Bases").glob("*.lua")):
-        for name, body in re.findall(r'^\s*(?:name = |itemBases\[)"([^"]+)"\W(.*?)(?=^\s*(?:name = |itemBases\[)"|\Z)', f.read_text(encoding="utf-8"), re.S | re.M):
-            if found := re.search(r"weapon = \{(.*?)\}", body):
-                v = {k: float(x) for k, x in re.findall(r"(\w+) = ([\d.]+)", found[1])}
-                out[name] = {"rate": v.get("AttackRateBase"), "hit": {k: [v[k + "Min"], v[k + "Max"]] for k in ("Physical", "Fire", "Cold", "Lightning", "Chaos") if v.get(k + "Max")}}
-    return out
+    return {r["name"]: {"rate": r["attacks_per_second"], "hit": {h["type"]: [h["low"], h["high"]] for h in r["hits"]}} for r in pob_facts.rows("bases") if r["hits"]}
 
 
 def usable() -> list[dict]:
@@ -136,77 +134,88 @@ def usable() -> list[dict]:
     return [b for b in db.rows(ROOT / "data/item-bases/bases.jsonl") if b["item_class"] in craft_rules.classes() - gone and b["release_state"] == "released" and b["mod_pool"]]
 
 
-def material_names(pools: dict[str, dict]) -> set[str]:
-    return {*ORBS, *OTHERS, *(c for c, in table("select catalyst from craft_quality")), *(f"{g} {o}" for g in ("Greater", "Perfect") for o in ORBS), *(f"Omen of {o}" for o in OMENS),
-            *(k.partition("/")[2] for k in craft_rules.materials()), *(n for p in pools.values() for n in [*p["essences"], *p["runes"]])}
-
-
-def costs(names: set[str]) -> dict:
-    try:
-        end, sold = exchange_feed.recent(6, prices.LEAGUE)
-        return {"at": datetime.fromtimestamp(end, timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "div": {n: round(sold[n][0], 6) for n in sorted(names) if n in sold}}
-    except Exception as e:  # noqa: BLE001 no feed must not stop the rest: the page then shows steps without what they cost
-        print(f"WARNING: no material prices: {e}")
-        return {"at": "", "div": {}}
-
-
-def fresh(folder: Path, oldest: float = 3) -> str:
-    """Reads the material prices again when the saved ones are this many hours old: every craft's cost rests on them. What nobody sold in these hours keeps its last price."""
-    file = folder / "index.json"
-    if not file.is_file():
-        return ""
-    index = json.loads(file.read_text(encoding="utf-8"))
-    was = index["prices"]
-    hours = (datetime.now(timezone.utc) - datetime.fromisoformat(was["at"].replace("Z", "+00:00"))).total_seconds() / 3600 if was.get("at") else 9999
-    if hours < oldest:
-        return ""
-    now = costs(material_names({p: json.loads((folder / f"{p}.json").read_text(encoding="utf-8")) for p in {b["pool"] for b in index["bases"]}}))
-    if not now["div"]:
-        return f"WARNING: the material prices are from {was.get('at') or 'no known time'} and could not be read again."
-    index["prices"] = {"at": now["at"], "div": {**was["div"], **now["div"]}}
-    part = file.with_name(f"index.{os.getpid()}.part")   # a search that reads it meanwhile gets the old or the new one, never half
-    part.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    os.replace(part, file)
-    return f"Read the material prices again: they were from {was.get('at') or 'no known time'}."
-
-
-def build(folder: Path) -> None:
+@lru_cache(None)
+def bases() -> dict[str, dict]:
+    """Every base somebody can get, by its name in small letters: name, pool, kind, level, implicits, and its defences or its hits. Empty in a copy without the game tables."""
     if not modlib.MODS.exists():
-        raise SystemExit("the game tables aren't here: run python tools/setup_toolkit.py first")
-    by_id, runes, bases = {m["id"]: m for m in db.rows(modlib.MODS)}, socketables(), usable()
-    pools = {b["mod_pool"]: pool_file(b["mod_pool"], b["item_class"], b["class_name"], by_id, runes) for b in {b["mod_pool"]: b for b in bases}.values()}
-    folder.mkdir(parents=True, exist_ok=True)
-    rolls = [m for p in pools.values() for m in p["mods"] if m["src"] == "roll"]
+        return {}
     keep, hit = ("armour", "evasion", "energy_shield"), hits()
-    index = {"made_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "game_version": game_version(),
-             "weights": sum("weight" in m for m in rolls), "reveals": reveals.shares(), "rolls": len(rolls), "prices": costs(material_names(pools)), 
-             "opens": dict(table("select rune, opens from craft_opener")), "bases": [{"name": b["name"], "pool": b["mod_pool"], "kind": b["item_class"], "level": b["drop_level"], "implicits": [i["text"] for i in b["implicits"]],
-                                        **{k: b["properties"][k] for k in keep if b["properties"].get(k)}, **(hit.get(b["name"], {}) if b["item_class"] in martial() else {})} for b in {b["name"]: b for b in bases}.values()]}
-    for name, data in [("index", index), *pools.items()]:
-        (folder / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"{len(pools)} item types, {len(index['bases'])} bases, {index['weights']} of {index['rolls']} rolls with a weight, {len(index['prices']['div'])} material prices: {folder}")
-    if not hit:
-        print("WARNING: Path of Building's files aren't here, so weapons show no damage: python tools/pob_sync.py, then build again")
-    if not index["weights"]:
-        print("No weights in this copy: python tools/get.py weights loads them, then build again")
+    return {b["name"].lower(): {"name": b["name"], "pool": b["mod_pool"], "kind": b["item_class"], "class": b["class_name"], "level": b["drop_level"], "implicits": [i["text"] for i in b["implicits"]],
+                                **{k: b["properties"][k] for k in keep if b["properties"].get(k)}, **(hit.get(b["name"], {}) if b["item_class"] in martial() else {})} for b in usable()}
 
 
-def game_version() -> str:
-    return (db.game().execute("select s.game_version from modifier m join source s on s.id = m.source_id limit 1").fetchone() or ["unknown"])[0]
+@lru_cache(None)
+def pool(name: str) -> dict:
+    """Everything a kind of item can get: {"pool", "kind", "class", "mods": every line with its side, source, level and weight, "essences": {name: places in mods}, "runes": {name: what it grants}}."""
+    b = next(b for b in bases().values() if b["pool"] == name)
+    return pool_file(name, b["kind"], b["class"], _by_id(), socketables())
+
+
+@lru_cache(None)
+def _by_id() -> dict[str, dict]:
+    return {m["id"]: m for m in db.rows(modlib.MODS)}
+
+
+def material_names() -> set[str]:
+    return {*ORBS, *OTHERS, *(c for c, in table("select catalyst from craft_quality")), *(f"{g} {o}" for g in ("Greater", "Perfect") for o in ORBS), *(f"Omen of {o}" for o in OMENS),
+            *(k.partition("/")[2] for k in craft_rules.materials()), *(n for n, in db.game().execute("select distinct name from pool_addition where way = 'essence'")), *(n for n, _, _ in socketables())}
+
+
+@lru_cache(None)
+def material_prices() -> dict:
+    """{"at": when, "div": {material: divines each}} by what sold on the exchange in the last hours. What nobody sold in those has its price of the last two days. The same for a whole command."""
+    try:
+        end, sold = exchange_feed.recent(HOURS, prices.LEAGUE)
+        old = material_names() - sold.keys()
+    except Exception as e:  # noqa: BLE001 no feed must not stop the rest: what this folder has of the last two days counts then
+        end, sold, old = int(time.time()) // exchange_feed.HOUR * exchange_feed.HOUR, {}, {str(e)}
+    if old:
+        kept = exchange_feed.sold_in([end - exchange_feed.HOUR * n for n in range(1, 49)], prices.LEAGUE, fetch=False)
+        if not sold:
+            end = max(kept, default=-exchange_feed.HOUR) + exchange_feed.HOUR
+            print(f"WARNING: the exchange can't be read ({next(iter(old))}): " + ("the material prices are older ones." if kept else "no material prices."))
+        sold = {**exchange_feed.together(kept.values()), **sold}
+    if not sold:
+        return {"at": "", "div": {}}
+    return {"at": datetime.fromtimestamp(end, timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "div": {**{n: round(v[0], 6) for n, v in sorted(sold.items())}, "Divine Orb": 1.0}}
+
+
+@lru_cache(None)
+def version() -> str:
+    """Changes with all that `exported` writes: the game's tables, the crafting tables, the shares of reveals, and this code."""
+    tables = [tuple(r) for r in db.game().execute("select file, size from built_from order by file")]
+    code = metrics.fingerprint(compile(Path(__file__).read_text(encoding="utf-8"), "craft_sim", "exec", optimize=2))
+    return hashlib.sha256(repr([tables, code, (ROOT / "schema/craft.sql").read_bytes(), reveals.shares()]).encode()).hexdigest()[:12]
+
+
+def exported(name: str) -> Path:
+    """The folder with index.json and this pool's file, for the finder's own program (projects/craft-planner/finder.js), which can't ask the database. Made anew by itself when a table changes."""
+    folder = EXPORTS / version()
+    if not (file := folder / "index.json").exists():
+        paths.write_json(file, {"opens": dict(table("select rune, opens from craft_opener")), "reveals": reveals.shares(), "bases": [*bases().values()]}, None)
+        for old in EXPORTS.iterdir():
+            if old != folder and time.time() - old.stat().st_mtime > 86400:      # an older one may still be in use by a long search
+                shutil.rmtree(old, ignore_errors=True)
+    if not (file := folder / f"{name}.json").exists():
+        paths.write_json(file, pool(name), None)
+    return folder
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("build")
-    b.add_argument("--out", type=Path)
     sub.add_parser("rules")
+    sub.add_parser("show")
     a = p.parse_args()
-    if a.cmd == "build":
-        build(a.out or paths.private("crafting", "sim"))
-    else:
+    if a.cmd == "rules":
         RULES.write_text(rules(), encoding="utf-8", newline="\n")
         print(f"the crafting tables are in {RULES.relative_to(ROOT)}")
+        return 0
+    rolls = [m for n in {b["pool"] for b in bases().values()} for m in pool(n)["mods"] if m["src"] == "roll"]
+    weighed, cost = sum("weight" in m for m in rolls), material_prices()
+    print(f"{len({b['pool'] for b in bases().values()})} item types, {len(bases())} bases, {weighed} of {len(rolls)} rolls with a weight, {len(cost['div'])} material prices of {cost['at'] or 'no known time'}")
+    if not weighed:
+        print("No weights in this copy: python tools/get.py weights loads them")
     return 0
 
 

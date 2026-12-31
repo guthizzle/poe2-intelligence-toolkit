@@ -64,7 +64,7 @@ def missing() -> list[str]:
 @functools.lru_cache(maxsize=None)
 def tree() -> dict:
     """The passive tree; empty when the PoB engine's files aren't set up."""
-    return {i: n for i, n in tree_path.load_tree().items() if isinstance(n, dict)} if tree_path.TREE.exists() else {}
+    return {i: n for i, n in tree_path.load_tree().items() if isinstance(n, dict)} if tree_path.here() else {}
 
 
 @functools.lru_cache(maxsize=None)

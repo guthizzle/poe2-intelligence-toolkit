@@ -39,6 +39,7 @@ local/tables.json
 /data/affinities/*
 /data/conditions/*
 /data/npc-dialogue/*
+/data/pob-facts/*
 !/data/*/README.md
 !/data/skill-gems-1_0/lineage-levels.tsv
 !/data/skill-gems-1_0/not-in-pob.tsv
@@ -71,6 +72,7 @@ local/job.json
 local/logs/
 # What tools/get.py said when an agent tool started it (harness/components/data_fetch.py)
 local/get/
+local/craft-sim/
 local/hideout-models/
 
 # The databases of this copy (tools/db.py): built from the game tables, and filled from the private folder

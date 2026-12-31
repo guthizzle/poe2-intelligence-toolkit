@@ -78,8 +78,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import job_guide  # noqa: E402
 import affix_check  # noqa: E402
 import build_xml  # noqa: E402
-import lua_table  # noqa: E402
 import obtainable  # noqa: E402
+import pob_facts  # noqa: E402
 import build_stages  # noqa: E402
 import tree_path  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
@@ -109,9 +109,9 @@ class BadPlan(Exception):
 
 @lru_cache(None)
 def tree_data() -> dict:
-    if not tree_path.TREE.exists():
+    if not tree_path.here():
         raise BadPlan("the passive tree is missing: run python tools/pob_sync.py")
-    return lua_table.loads(tree_path.TREE.read_text(encoding="utf-8"))
+    return tree_path.load_all()
 
 
 def who(tree: dict, cls: str, ascendancy: str | None) -> tuple[dict, int, dict | None]:
@@ -385,35 +385,26 @@ def attribute_picks(asked: dict[str, int | list], ids: set[int], most: str) -> d
 
 def skill_id(gem: str, part: int = 1, stat_set: int = 0) -> str:
     """PoB's own name for a gem's skill, or for a later part of it (a crossbow's ammunition is part 1, its bolts part 2). stat_set: the part must have it."""
-    text = (obtainable.POB / "Data" / "Gems.lua").read_text(encoding="utf-8")
-    at = text.find(f'\t\tname = "{gem}",')
-    if at < 0:
+    ids = next((g["skills"] for g in pob_facts.rows("gems") if g["name"] == gem), None)
+    if ids is None:
         raise BadPlan(f"no gem called {gem!r}")
-    block = text[at:text.index("\n\t}", at)]
-    ids = re.findall(r'\b(?:grantedEffectId|additionalGrantedEffectId\d+) = "([^"]+)"', block)
     own = ids[min(part, len(ids)) - 1]
     if stat_set > 1 and stat_sets(own) < stat_set:   # a crossbow's ammunition has one stat set; its bolts have the explosion
         return next((i for i in ids if stat_sets(i) >= stat_set), own)
     return own
 
 
-@lru_cache(None)
 def stat_sets(skill: str) -> int:
     """How many stat sets PoB has for a skill, by its id."""
-    for f in sorted((obtainable.POB / "Data" / "Skills").glob("*.lua")):
-        text = f.read_text(encoding="utf-8")
-        if (at := text.find(f'\nskills["{skill}"] = {{')) >= 0:
-            return len(re.findall(r"^\t\t\[\d+\] = \{$", text[at:text.index("\n}", at)].partition("\n\tstatSets = {")[2], re.M))
-    return 0
+    return pob_facts.forms().get(skill, 0)
 
 
 def minion_id(monster: str) -> str:
     """PoB's id for a monster that a Spectre or Companion gem is bound to, from its name or that id."""
-    text = (obtainable.POB / "Data" / "Spectres.lua").read_text(encoding="utf-8")
-    found = [i for i, name in re.findall(r'^minions\["([^"]+)"\] = \{\n\tname = "([^"]+)"', text, re.M) if monster in (i, name)]
+    found = next((r["id"] for r in pob_facts.rows("spectres") if monster in (r["id"], r["name"])), None)
     if not found:
         raise BadPlan(f"no spectre or companion monster called {monster!r} in PoB")
-    return found[0]
+    return found
 
 
 def text_of(value) -> tuple[str, str]:

@@ -65,6 +65,7 @@ import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
 import metrics  # noqa: E402
 import obtainable  # noqa: E402
+import pob_facts  # noqa: E402
 import prices  # noqa: E402
 import skill_test  # noqa: E402
 import tree_path  # noqa: E402
@@ -322,12 +323,7 @@ def rolled(text: str, best: bool = False) -> tuple[str, ...]:
 def sockets() -> dict[str, int]:
     """{base: augment sockets it can have without corruption}: one, or two on body armour and two-handed weapons [crafting/currency#quality-sockets-gems].
     PoB's own limit counts the two a corruption and the like can add."""
-    out = {}
-    for f in (mana_fix.POB / "src/Data/Bases").glob("*.lua"):
-        for block in f.read_text(encoding="utf-8").split('itemBases["')[1:]:
-            if m := re.search(r"socketLimit = (\d+)", block):
-                out[re.search(r'name = "([^"]+)"', block)[1]] = max(0, int(m[1]) - 2)
-    return out
+    return {r["name"]: max(0, r["sockets"] - 2) for r in pob_facts.rows("bases") if r["sockets"] is not None}
 
 
 @lru_cache(None)

@@ -29,6 +29,8 @@ NO_KEY = {   # "table.column" or "*.column" -> why it needs no key
     "fight_hit.source": "a page of the library, or a ledger id", "fight_trigger.source": "a page of the library, or a ledger id", "fight_echo.source": "a page of the library, not a row", "fight_echo.pob_id": "PoB's own name for the skill; gem is the key",
     "fight_line.source": "a page of the library, not a row", "fight_stage.source": "a page of the library, not a row", "fight_release.source": "a page of the library, not a row", "fight_release.pob_id": "PoB's own name for the skill", "pack_burst.source": "a page of the library, not a row", "pack_skill.source": "a page of the library, not a row", "pack_skill.pob_id": "PoB's own name for the skill; gem is the key", "fight_stage.pob_id": "PoB's own name for the skill; gem is the key",
     "condition_uptime.source": "a page of the library, not a row",
+    "pob_place.group_id": "Path of Building's number for a cluster on its drawing", "pob_place.client_id": "the client's name for a passive, some of places no table has",
+    "pob_skill_stat.stat_id": "a stat of the client, and most of them PoB doesn't count", "pob_gem_id.game_id": "an id in old build files, some of gems that are gone",
     "trade_filter_option.id": "the trade site's word for the choice",
 }
 ALONE = {   # a table no key reaches or leaves -> why
@@ -37,6 +39,7 @@ ALONE = {   # a table no key reaches or leaves -> why
     "fight_line": "lines a build is searched for, not rows", "fight_setting": "what every simulation assumes",
     "keyword": "the game's words, which stand for themselves", "game_constant": "numbers of the game that belong to nothing", "monster_base": "life by level",
     "build_stage": "ranges of levels, looked up by level", "level_step": "the same",
+    "pob_tree_part": "the parts of one drawing, looked up by name",
     "trade_league": "the leagues to choose from, looked up by place",
     "craft_time": "how long the parts of any craft take", "craft_goal": "what the owner wants an hour or a craft to bring",
 }

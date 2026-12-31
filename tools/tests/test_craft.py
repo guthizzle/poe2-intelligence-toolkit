@@ -468,15 +468,11 @@ class Buyers(unittest.TestCase):
 
     def test_every_line_of_a_base_names_its_pool(self):
         """half_done asks for it: without it every search with --own stopped (2026-12-31)."""
-        with tempfile.TemporaryDirectory() as t:
-            sims = Path(t) / "crafting" / "sim"
-            sims.mkdir(parents=True)
-            (sims / "index.json").write_text(json.dumps({"bases": [{"name": "Oak Boots", "pool": "boots-str", "kind": "Boots"}]}), encoding="utf-8")
-            (sims / "boots-str.json").write_text(json.dumps({"mods": [{"id": "a", "text": "+13% to Cold and Chaos Resistances", "side": "suffix", "src": "abyss", "level": 1}]}), encoding="utf-8")
-            with mock.patch.object(craft.paths, "private", lambda *x: Path(t).joinpath(*x)):
-                self.assertEqual([m["pool"] for m in craft.bone_lines("Oak Boots", 80)], ["boots-str"])
-                aim = route_finder.Aim(["+80 to maximum Life", "+13% to Cold and Chaos Resistances"], ["+31% to Fire Resistance"] * 6, 4)
-                self.assertEqual(craft.half_done(types.SimpleNamespace(base="Oak Boots", ilvl=80), aim), ["boots need movement speed, and --want names none"])
+        line = {"id": "a", "text": "+13% to Cold and Chaos Resistances", "side": "suffix", "src": "abyss", "level": 1}
+        with mock.patch.object(craft.craft_sim, "bases", return_value={"oak boots": {"name": "Oak Boots", "pool": "boots-str", "kind": "Boots"}}), mock.patch.object(craft.craft_sim, "pool", return_value={"mods": [line]}):
+            self.assertEqual([m["pool"] for m in craft.bone_lines("Oak Boots", 80)], ["boots-str"])
+            aim = route_finder.Aim(["+80 to maximum Life", "+13% to Cold and Chaos Resistances"], ["+31% to Fire Resistance"] * 6, 4)
+            self.assertEqual(craft.half_done(types.SimpleNamespace(base="Oak Boots", ilvl=80), aim), ["boots need movement speed, and --want names none"])
 
     def test_a_last_line_nobody_pays_for_counts_as_an_open_one(self):
         """Half of the ends got a worthless sixth line, and the craft was refused for stopping half way (2026-12-31)."""
