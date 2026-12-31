@@ -215,7 +215,7 @@ class Parts(unittest.TestCase):
     def test_a_warning_can_turn_a_setting_off_too(self):
         found = [{"id": "condition:conditionenemychilled@x", "level": "warn", "unsupplied": True}, {"id": "condition:conditionenemyshocked@x", "level": "warn"},
                  {"id": "condition:unset-multiplierchannelling@x", "level": "warn", "set": {"multiplierChannelling": 2}}, {"id": "mana@x", "level": "fail"}]
-        with mock.patch.object(qb.build_check, "check", return_value={"findings": found}):
+        with mock.patch.object(qb.build_check, "conditions", return_value=found):
             self.assertEqual(qb.supplied(Path("x.xml"), NAME), (["conditionenemychilled"], {"multiplierChannelling": 2}))
 
     def test_a_setting_of_a_skill_the_build_has_stays(self):

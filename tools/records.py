@@ -744,12 +744,28 @@ def _key(kind: Kind, row: dict) -> str:
     return " | ".join(str(_plain(row.get(f)) or "") for f in kind.key) if "_error" not in row else row["_text"][:200]
 
 
+_looked: set[str] | None = None     # inside once(): the kinds whose saves were looked through already
+
+
+@contextlib.contextmanager
+def once():
+    """While this is open, new saves of a kind are looked for once: for a tool that only reads, asks many times and is done in a minute."""
+    global _looked
+    before, _looked = _looked, set() if _looked is None else _looked
+    try:
+        yield
+    finally:
+        _looked = before
+
+
 def sync(names: list[str] | None = None, logs: bool = False) -> dict:
     """Read in every new or changed save. {"new": rows read in, "lost": rows noticed as changed or vanished, "away": folder didn't answer}."""
     con, out = _con(), {"new": 0, "lost": 0, "away": not folder().is_dir()}
     if out["away"]:
         return out
-    names = names or [n for n, k in KINDS.items() if logs or not k.large]
+    names = [n for n in names or [n for n, k in KINDS.items() if logs or not k.large] if n not in (_looked or ())]
+    if _looked is not None:
+        _looked.update(names)
     if any(record_keys.names_game(KINDS[n].table) for n in names):
         _match_again(con)
     for name in names:

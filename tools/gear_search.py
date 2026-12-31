@@ -382,6 +382,11 @@ def slot_caps(text: str) -> dict[str, int]:
     return out
 
 
+def rares_have_prices() -> bool:
+    import item_value
+    return item_value.learned()[1] is not None
+
+
 @contextlib.contextmanager
 def prices_read_once():
     """While this is open, item_value.value() doesn't look for newly saved prices at every item: a search prices a hundred of them."""
@@ -410,7 +415,7 @@ class Search:
                 setattr(a, name, usual)
         self.build, self.loadout = build, loadout
         self.aims = aims.of(a)
-        self.life_from = ""
+        self.life_from = self.unpriced = ""
         self.a, self.need = a, {"rarity": a.rarity, "chaos": a.chaos, "life": a.life, "aims": self.aims}
         self.end = time.time() + 60 * a.minutes
         self.w = mana_fix.Workers(min(os.cpu_count() or 2, 8), str(build), loadout, None)
@@ -809,6 +814,14 @@ class Search:
         row = self.socketed(name)
         return self.book.price(row["key"]) if row else float("inf")
 
+    def to_budget(self) -> None:
+        if self.a.campaign or rares_have_prices():
+            with prices_read_once():
+                self.afford()
+        else:   # every piece it took would go back for having no price, and the worn gear is no answer to what the money buys
+            self.unpriced = "WARNING: this copy has too few saved listings to price a rare, so the budget wasn't looked at: this is the best set at any price. "\
+                            "Save listings first (tools/listings.py), or price the set yourself"
+
     def afford(self) -> None:
         """Give up what does least for its price until the set costs no more than --budget, then mend what fits in the money."""
         self.end = max(self.end, time.time()) + AFFORD
@@ -961,8 +974,7 @@ class Search:
         self.round()
         if self.a.budget is not None:
             self.tell("before the budget")
-            with prices_read_once():
-                self.afford()
+            self.to_budget()
         self.tell("done" if not self.late else "out of time")
 
 
@@ -1081,6 +1093,8 @@ def main() -> int:
         print("STILL SHORT OF: " + ", ".join(short))
     if abs(made["dps"] - m["dps"]) > 0.005 * m["dps"]:
         print(f"WARNING: the written file shows {made['dps']:,.0f} Full DPS, not {m['dps']:,.0f}: something of this build can't be written as a plan (make_build.py --from says what)")
+    if s.unpriced:
+        print(s.unpriced)
     if a.budget is not None:
         print("The set costs, by saved prices and item_value.py's rough ones for rares: " + "; ".join(f"{slot} {paid:.3g} ({said})" for slot, (paid, said) in bills.items() if paid))
         lent = {}

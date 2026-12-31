@@ -31,7 +31,9 @@ points and the game's own respec rules are not modelled. Run
 from __future__ import annotations
 
 import argparse
+import functools
 import json
+import marshal
 import math
 import re
 import sys
@@ -54,11 +56,16 @@ def options(node: dict) -> dict[int, str]:
     return {o["effectId"]: o["name"] if names.count(o["name"]) == 1 else f"{o['name']}: {'; '.join(o['stats'].values())}" for o in rows if o.get("effectId")}
 
 
+@functools.lru_cache(2)
+def _read_once(file: Path, changed: int) -> bytes:
+    return marshal.dumps(lua_table.loads(file.read_text(encoding="utf-8")))
+
+
 def load_all() -> dict:
-    """The whole tree file: nodes, groups, orbits and classes."""
+    """The whole tree file: nodes, groups, orbits and classes. A fresh one each time, as its readers change it, in a tenth of the time from the second on."""
     if not TREE.exists():
         sys.exit(f"{TREE} missing: run python tools/pob_sync.py")
-    return lua_table.loads(TREE.read_text(encoding="utf-8"))
+    return marshal.loads(_read_once(TREE, TREE.stat().st_mtime_ns))
 
 
 def load_tree() -> dict[int, dict]:
