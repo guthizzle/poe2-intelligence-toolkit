@@ -21,6 +21,7 @@ Each quoted text is one variant. Parts of a variant are separated by "; ":
   item: SLOT = UNIQUE        put it on, middle rolls;          item: SLOT =  empties the slot
   item: SLOT = BASE          a plain one, such as a Silver Charm (magic) or a base without modifiers
   item: Weapon 2 = copy of Weapon 1
+  item: SLOT = listing 8a457fc4        a saved rare by its id, its fractured, desecrated and crafted lines marked; its sockets are empty, so add runes with rune:
   item: SLOT + LINE          add a modifier line;              item: SLOT - TEXT  drops the lines that contain the text
   base: SLOT = BASE          another base under the rare worn there: modifiers, runes and enchantments stay, attributes are mended
   rune: SLOT N = RUNE        in the slot's Nth socket, uniques too
@@ -56,6 +57,7 @@ import affix_check  # noqa: E402
 import db  # noqa: E402
 import fight_average  # noqa: E402
 import gear_search  # noqa: E402
+import listings  # noqa: E402
 import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import skill_test  # noqa: E402
@@ -251,7 +253,12 @@ def wear(x: dict, slot: str, raw: str) -> str:
 
 
 def item_called(pob: Pob, name: str) -> str:
-    """The text of a unique, or of a plain base: magic for a flask or charm, else a rare with no modifiers."""
+    """The text of a unique, of a saved listing, or of a plain base: magic for a flask or charm, else a rare with no modifiers."""
+    if name.lower().startswith("listing "):
+        try:
+            return pob.read_item(listings.as_typed(name.split()[1]))["raw"].strip()
+        except LookupError as e:
+            raise BadChange(str(e)) from None
     try:
         return pob.item_text(unique=name)["raw"]
     except PobError as e:
