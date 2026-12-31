@@ -201,7 +201,7 @@ def each(p: dict) -> int:
 
 
 def needs(r: dict, runs: int = 20000) -> dict:
-    """The page's sums, all from the places it shows, so that they add up: "middle", "loses", "spent", "bad" and "brings", and what to have ready: {"list": [[material, how many on average, how many are enough 9 times out of 10]], "rounds": the same for reveals}. The chances of the plan, played out."""
+    """The page's sums, all from the places it shows, so that they add up: "middle", "loses", "spent", "bad" and "brings", and what to have ready: {"list": [[material, how many on average, how many are enough 9 times out of 10, what one costs, how many 99 times out of 100]], "rounds": the same for reveals}. The chances of the plan, played out."""
     dice, at, seen = random.Random(1), {p["n"]: p for p in r["places"]}, []
     paid, brought = [], []
     for _ in range(runs):
@@ -219,8 +219,8 @@ def needs(r: dict, runs: int = 20000) -> dict:
     money = {"middle": net[runs // 2], "loses": sum(x < 0 for x in net) / runs, "spent": statistics.fmean(paid), "bad": paid_[9 * runs // 10], "worst": paid_[99 * runs // 100], "lost": net[runs // 10], "brings": statistics.fmean(brought)}
     names = list(dict.fromkeys(n for u in seen for n in u))
     price = costs(r)
-    rows = [[n, round(statistics.fmean(l := sorted(u.get(n, 0) for u in seen)), 1), l[9 * runs // 10]] for n in names]
-    return {"money": money, "list": [[*x, price.get(x[0])] for x in rows if x[0] != "Reveal" and x[1] >= 0.05], "rare": [[x[0], price.get(x[0])] for x in rows if x[0] != "Reveal" and x[1] < 0.05], "rounds": next((x[1:] for x in rows if x[0] == "Reveal"), None)}
+    rows = [[n, round(statistics.fmean(l := sorted(u.get(n, 0) for u in seen)), 1), l[9 * runs // 10], l[99 * runs // 100]] for n in names]
+    return {"money": money, "list": [[*x[:3], price.get(x[0]), x[3]] for x in rows if x[0] != "Reveal" and x[1] >= 0.05], "rare": [[x[0], price.get(x[0])] for x in rows if x[0] != "Reveal" and x[1] < 0.05], "rounds": next((x[1:] for x in rows if x[0] == "Reveal"), None)}
 
 
 def sums(r: dict, shown: dict) -> dict:
