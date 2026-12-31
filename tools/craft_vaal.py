@@ -18,7 +18,7 @@ import item_value
 import listings
 import mods
 import price_match
-import sold
+import sales
 
 SAME, REROLLED, ENCHANTED, SOCKET = "nothing changes", "up to half of its lines are replaced", "an enchantment is added", "one more socket"
 SAMPLES = 12   # rerolled items that are priced
@@ -67,7 +67,7 @@ def rerolled(item: dict, level: int, dice: random.Random) -> dict:
 
 
 def price(item: dict) -> float | None:
-    found = item_value.value(item, price_match.features(listings.own_mods(item["mods"]), sold.worked_out(item["base"], item["mods"])))["price"]
+    found = item_value.value(item, price_match.features(listings.own_mods(item["mods"]), sales.worked_out(item["base"], item["mods"])))["price"]
     return found and found["divine"]
 
 

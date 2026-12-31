@@ -310,7 +310,7 @@ def check_prices(raw: dict) -> None:
             seen.add((r["time"], (r["key"] or "").lower()))
             for b in bad:
                 err(path, f"line {i}: {b}")
-    for b in prices.own_problems():
+    for b in listings.own_problems():
         err(prices.PRICES / "own.tsv", b)
     looks = set()
     for path in sorted(prices.PRICES.glob("*/listings.*tsv")):

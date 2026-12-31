@@ -291,9 +291,6 @@ def middle(rows: list[dict]) -> str:
 
 
 def cmd_show(a) -> None:
-    import browsed
-    if said := browsed.collect():
-        print(said)
     since = f"{datetime.now(timezone.utc) - timedelta(days=a.days):%Y-%m-%dT%H:%M:%SZ}"
     rows = [r for r in saved() if r["started"] >= since and (not a.character or r["character"].lower() == a.character.lower())]
     if not rows:
@@ -314,7 +311,8 @@ def cmd_show(a) -> None:
         print(f"  and {len(ranked) - a.rows} smaller groups (--rows for more)")
 
 
-def main() -> None:
+def main(fresh=lambda: "") -> None:
+    """fresh: takes in what the owner's computer shared since, and says what came (browsed.collect, which reads this module)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("read")
@@ -326,10 +324,13 @@ def main() -> None:
     p.add_argument("--character")
     p.set_defaults(run=cmd_show)
     a = ap.parse_args()
+    if a.cmd == "show" and (said := fresh()):
+        print(said)
     a.run(a)
 
 
 if __name__ == "__main__":
     import toolkit
     with toolkit.command():
-        main()
+        import browsed
+        main(browsed.collect)

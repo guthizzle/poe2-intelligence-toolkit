@@ -15,6 +15,8 @@ import re
 import statistics
 from collections import Counter, defaultdict
 
+from linear import cholesky, dot, forward, table_dot
+
 LEVELS = re.compile(r"level of all")   # skill levels are compared as whole numbers, so they stand apart from other lines
 STATS = ("dps", "es", "ar", "ev")      # totals of the whole item, not lines
 FREE = 0.25          # how freely one part moves the price, as in value_model.py
@@ -46,7 +48,6 @@ class Worth:
     @classmethod
     def learned(cls, items: list[dict]) -> Worth:
         """items: prepared() listings with "div"."""
-        from value_model import cholesky, dot, forward, table_dot   # it reads this module
         items = [i for i in items if i["div"]]
         if not items:
             return cls({})

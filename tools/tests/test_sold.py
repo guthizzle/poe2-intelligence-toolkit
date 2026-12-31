@@ -14,6 +14,7 @@ from test_listings import lid
 
 sys.path.insert(0, str(test_listings.TOOLS))
 import listings  # noqa: E402
+import sales  # noqa: E402
 import sold  # noqa: E402
 
 STAFF = test_listings.Nearest.STAFF
@@ -46,7 +47,7 @@ class Sold(test_listings.Case):
     def test_the_sales_page_keeps_rares_once_with_their_mods(self):
         self.assertIn("1 sales added", self.history(sale(1), sale(2, rarity="unique")))
         self.assertIn("0 sales added, 1 were already saved", self.history(sale(1)))
-        [r] = sold.saved()
+        [r] = sales.saved()
         self.assertEqual((r["name"], r["price"], r["mods"]), ("Doom 1", "100 divine", MODS))
 
     def test_a_copied_item_becomes_the_page_s_sale(self):
@@ -54,11 +55,11 @@ class Sold(test_listings.Case):
         path.write_text(STAFF.replace("Doom Pole", "Doom 1"), encoding="utf-8")
         self.tool("add", path, "--price", "100 divine", "--time", "2026-12-22T17:01Z", "--asked", "120 divine")
         self.history(sale(1))
-        [r] = sold.saved()
+        [r] = sales.saved()
         self.assertEqual((r["id"], r["asked"]), (lid(1), "120 divine"))
 
     def test_damage_is_worked_out_from_the_base(self):
-        got = sold.worked_out("Dreaming Quarterstaff", MODS)
+        got = sales.worked_out("Dreaming Quarterstaff", MODS)
         self.assertAlmostEqual(got["pdps"], 114 * 1.2 * 2.5 * 1.25 / 0.714, places=1)
         self.assertAlmostEqual(got["edps"], 100 * 1.25 / 0.714, places=1)
 
@@ -68,8 +69,8 @@ class Sold(test_listings.Case):
         spear = {"PhysicalMin": 17, "PhysicalMax": 67, "LightningMin": 17, "LightningMax": 67, "CritChanceBase": 5, "AttackRateBase": 1.55, "Range": 15}
         table = {"physical_damage_min": 34, "physical_damage_max": 135, "attack_time": 645, **pob_items_capture.own_damage(spear)}
         self.assertEqual(pob_items_capture.own_damage({"PhysicalMin": 5, "PhysicalMax": 9}), {})
-        with mock.patch.object(sold, "base_properties", lambda: {"Temple Spear": table}):
-            got = sold.worked_out("Temple Spear", ["Adds 62 to 90 Cold Damage"])
+        with mock.patch.object(sales, "base_properties", lambda: {"Temple Spear": table}):
+            got = sales.worked_out("Temple Spear", ["Adds 62 to 90 Cold Damage"])
         self.assertAlmostEqual(got["pdps"], 42 * 1.2 * 1.55, places=0)
         self.assertAlmostEqual(got["edps"], (42 + 76) * 1.55, places=0)
         import shopping_list

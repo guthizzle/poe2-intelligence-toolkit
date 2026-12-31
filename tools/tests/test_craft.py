@@ -353,7 +353,7 @@ class Prices(unittest.TestCase):
         return p
 
     def price(self, *a):
-        with mock.patch.object(price_match, "as_good", lambda known, pool, mine, other: other["es"] >= mine["es"]), mock.patch.object(price_match, "worth"):
+        with mock.patch.object(price_match, "as_good", lambda known, pool, mine, other: other["es"] >= mine["es"]), mock.patch.object(market.item_value, "line_worth"):
             return self.pricer(*a).item({"features": {"es": 5}})
 
     def test_the_second_cheapest_as_good_is_the_most_it_brings(self):
@@ -476,11 +476,11 @@ class Buyers(unittest.TestCase):
     def test_a_search_for_starts_asks_for_a_free_place_and_a_weapons_damage(self):
         import craft_starts
         rows = [{"base": "Oak Stick", "pool": "sticks", "corrupted": False, "features": {"dps": 100.0 + n, "# to level of all melee skills": 3.0}, "words": {"# to level of all melee skills": "+3 to Level of all Melee Skills"}} for n in range(20)]
-        with mock.patch.object(craft_starts.price_match, "worth", lambda: types.SimpleNamespace(surely=lambda pool, line: 1.0)):
+        with mock.patch.object(craft_starts.item_value, "line_worth", lambda: types.SimpleNamespace(surely=lambda pool, line: 1.0)):
             got = craft_starts.search("weapon.stick", rows)
         self.assertEqual((got["filters"][0], got["any"], got["any_min"], len(got["room"])), ("dps=110:", ["+3 to Level of all Melee Skills :: 3:"], 1, 2))
         magic = [r | {"mods": "Adds 10 to 20 Fire Damage {P1} | F:50% increased Physical Damage {P1} | +3 to Level of all Melee Skills {S1}"} for r in rows]
-        with mock.patch.object(craft_starts.price_match, "worth", lambda: types.SimpleNamespace(surely=lambda pool, line: 1.0)):
+        with mock.patch.object(craft_starts.item_value, "line_worth", lambda: types.SimpleNamespace(surely=lambda pool, line: 1.0)):
             got = craft_starts.search("weapon.stick", magic, magic=True)
         self.assertEqual((got["rarity"], got["any"], got["any_min"]), ("magic", ["+3 to Level of all Melee Skills :: 3:", "Adds 10 to 20 Fire Damage :: 15:"], 2), "a fractured line is no line of a magic item's own")
 

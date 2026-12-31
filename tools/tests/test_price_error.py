@@ -5,7 +5,6 @@
 import json
 import math
 import sys
-import tempfile
 import unittest
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -14,9 +13,11 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import price_error as pe
+import quick_sale
 
 NOW = datetime(2026, 5, 20, 12, tzinfo=timezone.utc)
 LEVELS = "# to level of all melee skills"
+WORTH = mock.Mock(pays=lambda pool, line: line == LEVELS)
 
 
 def at(hours: float) -> str:
@@ -48,8 +49,8 @@ class History(unittest.TestCase):
 
     def test_only_looks_where_the_price_changes_are_kept(self):
         looks = {at(h): [p, at(50)] for h, p in ((40, "5 divine"), (30, "5 divine"), (20, "5 divine"), (10, "3 divine"), (5, "3 divine"), (1, "3 divine"))}
-        self.assertEqual(sorted(pe.shortened(looks)), sorted(map(at, (40, 20, 10, 1))))
-        self.assertEqual(pe.shortened(pe.shortened(looks)), pe.shortened(looks))
+        self.assertEqual(sorted(pe.browsed.shortened(looks)), sorted(map(at, (40, 20, 10, 1))))
+        self.assertEqual(pe.browsed.shortened(pe.browsed.shortened(looks)), pe.browsed.shortened(looks))
 
     def test_unsold_for_a_day_at_a_price_or_below_is_a_limit(self):
         self.assertEqual(pe.limit([(10, 20), (6, 5), (4, 3)]), 10)
@@ -92,20 +93,20 @@ class Fit(unittest.TestCase):
         rows = [case(10 + n, sold=(10 + n) / (4, 2, 2, 1)[n % 4], mods=[LEVELS]) for n in range(12)]
         draws = pe.fit(rows, 300, 100)
         item = {"base": "x", "features": {LEVELS: 3}}
-        with mock.patch.object(pe, "saved", lambda: {"fit": json.loads(json.dumps(pe.kept_fit(draws, rows)))}), mock.patch.object(pe.money, "kind", lambda _: "Amulets"):
-            got = pe.sells(item, 15)
+        with mock.patch.object(quick_sale, "saved", lambda: json.loads(json.dumps(pe.kept_fit(draws, rows)))), mock.patch.object(pe.sales, "kind", lambda _: "Amulets"):
+            got = quick_sale.sells(item, 15, WORTH)
             self.assertAlmostEqual(math.log(got["middle_share"]), sum(pe.factor(d, case(15, mods=[LEVELS])) for d in draws) / len(draws), 2)
             self.assertLess(got["low_share"], got["middle_share"])
-            self.assertIsNone(pe.sells(item, 0.5))
-            self.assertIsNone(pe.sells(item, 900))
-        with mock.patch.object(pe, "saved", dict):
-            self.assertIsNone(pe.sells(item, 15))
+            self.assertIsNone(quick_sale.sells(item, 0.5, WORTH))
+            self.assertIsNone(quick_sale.sells(item, 900, WORTH))
+        with mock.patch.object(quick_sale, "saved", dict):
+            self.assertIsNone(quick_sale.sells(item, 15, WORTH))
 
     def test_a_quick_price_stays_within_what_sales_went_at_and_under_the_estimate(self):
         kept = {"most": 900, "start": 0.0, "slope": 0.4, "half": 0.5, "n": 182, "seen": [-1.5, 0.6], "mods": {}, "kinds": {"Gloves": 1.0, "Staves": -4.0}}
         for kind, share in (("Gloves", 1.0), ("Staves", math.exp(-1.5))):
-            with mock.patch.object(pe, "saved", lambda: {"fit": kept}), mock.patch.object(pe.money, "kind", lambda _: kind):  # noqa: B023
-                self.assertAlmostEqual(pe.sells({"base": "x", "features": {}}, 150)["middle_share"], share)
+            with mock.patch.object(quick_sale, "saved", lambda: kept), mock.patch.object(pe.sales, "kind", lambda _: kind):  # noqa: B023
+                self.assertAlmostEqual(quick_sale.sells({"base": "x", "features": {}}, 150, WORTH)["middle_share"], share)
 
 
 class OwnDay(unittest.TestCase):
@@ -123,7 +124,7 @@ class OwnDay(unittest.TestCase):
         for c in rows:
             c["item"] = {"base": "x", "features": {}}
         new = [{"item": c["id"], "time": f"{c['at']:%Y-%m-%dT%H:%MZ}", "moment": c["at"], "estimate": 10.0, "sells": None, "how": "later", "behind": 9000, "rough": False} for c in rows]
-        with mock.patch.object(pe.money, "kind", lambda _: "Amulets"):
+        with mock.patch.object(pe.sales, "kind", lambda _: "Amulets"):
             got = {r["item"]: r["sells"] for r in pe.corrected(new, [], rows)}
         self.assertIsNone(got["0"])
         self.assertAlmostEqual(got[str(pe.LEARNED)], 5, delta=1)
@@ -141,11 +142,8 @@ class Page(unittest.TestCase):
         def listed(i, ask, first, since):
             return {"id": i, "name": i, "base": "Gold Amulet", "price": {"amount": ask, "unit": "divine"}, "first": at(first), "prices": [{"at": at(first)}, {"at": at(since)}], "mods": [], "stats": ""}
         page = {"read_at": at(0), "items": [listed("old", 9, 60, 30), listed("dearer", 20, 60, 30), listed("cut", 9, 60, 3), listed("new", 9, 3, 3), listed("dear", 150, 40, 40)]}
-        with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "my-listings").mkdir()
-            Path(folder, "my-listings", "page.json").write_text(json.dumps(page), encoding="utf-8")
-            with mock.patch.object(pe.money, "folder", lambda: Path(folder)), mock.patch.object(pe.money, "kind", lambda _: "Amulets"), mock.patch.object(pe.sold, "in_divines", lambda p, *_: float(p.split()[0])):
-                got, why = pe.unsold([], [], None, None)
+        with mock.patch.object(pe.sales, "for_sale", lambda: [{**i, "read_at": page["read_at"]} for i in page["items"]]), mock.patch.object(pe.sales, "kind", lambda _: "Amulets"), mock.patch.object(pe.sales, "in_divines", lambda p, *_: float(p.split()[0])):
+            got, why = pe.unsold([], [], None, None)
         self.assertEqual([(x["id"], x["hours"], x["likely"]) for x in got], [("dearer", 30, None), ("old", 30, None)])
         self.assertEqual(sum(why.values()), 3)
 

@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 READS = {"read_text", "read_bytes", "open", "read_all", "texts", "jsonl"}
 STORAGE = re.compile(r"^data/|^data$|^research/raw")
-FOLDERS = {"private", "data_dir", "ledger", "paths.raw", "pob_sync.folder", "sold.folder", "prices.PRICES"}   # what reaches the private folder, or Path of Building's files
+FOLDERS = {"private", "data_dir", "ledger", "paths.raw", "pob_sync.folder", "sales.folder", "sold_items.folder", "prices.PRICES"}   # what reaches the private folder, or Path of Building's files
 ENGINE = {"POB", "DEFAULT_SRC"}                     # Path of Building's own source files
 # The storage itself, and what fills it: these read files because that is their job.
 FILLS = {"db", "records", "record_keys", "datasets", "setup_toolkit", "get", "client_tables", "monsters", "gem_catalogue", "wombgift_tables", "atlas_trees", "browsed",
@@ -126,8 +126,6 @@ AROUND: set[str] = {f"{file}:{name}" for file, functions in {
     "harness/components/builds.py": "gallery",
     "tools/blind_pick.py": "pack read",
     "tools/characters.py": "account_of_profile of_class",
-    "tools/item_value.py": "recorded",
-    "tools/money.py": "on_sale",
     "tools/affix_check.py": "unique_jewel_sockets",
     "tools/craft.py": "base_lines cmd_by_hand cmd_vaal holds saved_counts",
     "tools/craft_links.py": "picks",
@@ -194,7 +192,7 @@ FINE: dict[str, str] = {
     "tools/try_out.py:buff_lines": "Path of Building as the calculator: the pin and its settings",
     "tools/weights_carry.py:main": "compares or carries over raw game files, before the tables are built",
 }
-CIRCLES = (38, 21, 7, 2)   # how many tools each circle of imports holds
+CIRCLES = (38, 7, 2)   # how many tools each circle of imports holds
 
 if __name__ == "__main__":
     import toolkit

@@ -18,7 +18,7 @@ import accounts  # noqa: E402
 import browsed  # noqa: E402
 import owned  # noqa: E402
 import records  # noqa: E402
-import sold  # noqa: E402
+import sales  # noqa: E402
 from test_browsed import sale  # noqa: E402
 
 MAIN, ALT, UNKNOWN = accounts.MAIN, accounts.ALT, accounts.UNKNOWN
@@ -43,7 +43,7 @@ class Sales(Case):
         return browsed.Sales(self.at / "prices").add([sale(n, time=f"2026-12-29T10:{n % 60:02}:00+00:00", **more) for n in numbers], account)["sales"]
 
     def whose(self):
-        return {int(x["item_id"]): x["account"] for x in sold.every()}
+        return {int(x["item_id"]): x["account"] for x in sales.every()}
 
     def test_each_profile_labels_its_own_sales(self):
         self.look(MAIN, 1, 2)
@@ -54,7 +54,7 @@ class Sales(Case):
     def test_a_sale_from_before_there_were_two_is_mains(self):
         old = {"time": "2026-12-20T10:00:00+00:00", "item_id": "9", "price": {"amount": 1, "currency": "divine"}, "item": {}}
         (self.at / "sales/history.visits.jsonl").write_text(json.dumps(old) + "\n", encoding="utf-8")
-        self.assertEqual([x["account"] for x in sold.every(visits=True)], [MAIN])
+        self.assertEqual([x["account"] for x in sales.every(visits=True)], [MAIN])
 
     def test_somebody_else_signed_in_is_unknown(self):
         self.look(MAIN, 1, 2)

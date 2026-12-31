@@ -48,7 +48,10 @@ import money
 import price_match
 import price_told
 import prices
-import sold
+import quick_sale
+import records
+import sales
+import trade_rows
 import value_model
 
 DAY, FAST = 24, 2           # hours
@@ -59,7 +62,6 @@ GIVE = 0.35                 # log: how far a price at which it sold may be from 
 SPREAD = {"start": 1.0, "slope": 0.3, "kind": 0.5, "mod": 0.4}   # log: how far each is expected to stray
 TAILS = 3.0                 # degrees of freedom of the chance part: low leaves room for items far off
 ROUNDS, SETTLE, EVERY = 2500, 700, 4
-CENTRE = 1.5                # log of the price at which the slope does nothing
 BANDS = (1, 5, 20)          # divines, our price: the lower edges of the bands the page can show
 TOP, TOP_DAYS = 300, 7      # divines; days a test of the top stands
 GEAR = ("Rings", "Amulets", "Belts", "Body Armours", "Helmets", "Gloves", "Boots")
@@ -69,42 +71,14 @@ SQRT2 = math.sqrt(2)
 
 
 def file() -> Path:
-    return money.folder() / "price-error.json"
-
-
-def saved() -> dict:
-    """The last result, {} when there is none."""
-    try:
-        return json.loads(file().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    return sales.folder() / "price-error.json"
 
 
 # --- what is known of each item --------------------------------------------------
-def shortened(looks: dict[str, list[str]]) -> dict[str, list[str]]:
-    """Only the first and the last look at each price."""
-    times = sorted(looks)
-    keep = [t for n, t in enumerate(times) if n in (0, len(times) - 1) or looks[t][0] != looks[times[n - 1]][0] or looks[t][0] != looks[times[n + 1]][0]]
-    return {t: looks[t] for t in keep}
-
-
 def own_looks() -> dict[str, dict]:
-    """{listing id: base, stats, mods, looks {time: [price, when that price was set]}}, kept in sales/own-prices.json so that no price change is lost."""
-    path = money.folder() / "own-prices.json"
-    out = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    for clone in browsed.clones_near():
-        for f in sorted((clone / "trade" / "searches").glob("*own-listings*.tsv")):
-            for ln in f.read_text(encoding="utf-8").splitlines():
-                c = ln.split("\t")
-                if c[0] == "listed" and len(c) > 9:
-                    was = out.setdefault(c[3], {"looks": {}})
-                    was |= {"base": c[6], "stats": c[8], "mods": c[9]}
-                    was["looks"][c[1]] = [c[4], c[5]]
-    for x in out.values():
-        x["looks"] = shortened(x["looks"])
-    if out:
-        path.write_text(json.dumps(out, ensure_ascii=False, indent=0, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-    return out
+    """{listing id: base, stats, mods, looks {time: [price, when that price was set]}} of every item the owner had for sale, from every search for them."""
+    browsed.collect_own()
+    return {r["id"]: r for rows in prices.saved("own-prices").values() for r in rows}
 
 
 def steps(looks: dict[str, list[str]], sale: dict | None) -> list[dict]:
@@ -166,17 +140,12 @@ def numbers(stats: str) -> dict[str, float]:
     return {k: float(v) for k, _, v in (z.partition("=") for z in stats.split()) if v}
 
 
-def wanted(item: dict) -> list[str]:
-    """The lines whose worth is measured: those somebody pays for, damage and defences."""
-    return [k for k in item["features"] if price_match.worth().pays(price_match.pool_of(item), k)]
-
-
 def cases(book: prices.Book, seen_all: list[dict] | None = None) -> tuple[list[dict], Counter]:
     """(every item of the owner's that says something about our prices, why the others don't). Each has "at": when it sold, or was last seen unsold.
     seen_all: a list that gets every item we price, also those that say nothing yet."""
     done, looks, out, why = {x["id"]: x for x in money.sales(book)}, own_looks(), [], Counter()
     reads = sorted({t for x in looks.values() for t in x["looks"]})
-    info = {x["item_id"]: x["item"] for x in sold.every(visits=True)}
+    info = {x["item_id"]: x["item"] for x in sales.every(visits=True)}
     for i in {**looks, **{k: 0 for k in done if k in info}}:
         sale, seen = done.get(i), looks.get(i)
         if seen:
@@ -184,16 +153,16 @@ def cases(book: prices.Book, seen_all: list[dict] | None = None) -> tuple[list[d
         else:
             x = info[i]
             base, rarity = x["baseType"], (x.get("rarity") or "").lower()
-            own = [mark + sold.trade_rows.plain(m) for kind, mark in sold.trade_rows.MOD_KINDS for m in x.get(kind + "Mods") or []]
+            own = [mark + trade_rows.plain(m) for kind, mark in trade_rows.MOD_KINDS for m in x.get(kind + "Mods") or []]
             stats = numbers(x.get("stats") or "")
             if (name := readable(base)) and not {"pdps", "edps", "es", "ar", "ev"} & set(stats):
-                stats |= sold.worked_out(name, own)
+                stats |= sales.worked_out(name, own)
             stats["corrupted"] = float(bool(x.get("corrupted")))
         item = None if rarity in ("unique", "normal") else item_of(base, own, stats)
         if not item:
             why["tablets, jewels, uniques and plain items: we don't price those this way"] += 1
             continue
-        own_steps = [s | {"div": sale["div"] if s["sold"] else sold.in_divines(s["price"], s["at"], book)} for s in steps(seen["looks"], sale)] if seen else []
+        own_steps = [s | {"div": sale["div"] if s["sold"] else sales.in_divines(s["price"], s["at"], book)} for s in steps(seen["looks"], sale)] if seen else []
         before = max((t for t in reads if sale and prices.when(t) < sale["at"]), default=None)
         at = sale["at"] if sale else max(map(prices.when, seen["looks"]))
         if seen_all is not None:
@@ -202,7 +171,7 @@ def cases(book: prices.Book, seen_all: list[dict] | None = None) -> tuple[list[d
         if "why" in said:
             why[said["why"]] += 1
         else:
-            out.append({**said, "id": i, "at": at, "item": item, "kind": money.kind(item["base"]), "mods": wanted(item)})
+            out.append({**said, "id": i, "at": at, "item": item, "kind": sales.kind(item["base"]), "mods": quick_sale.wanted(item, item_value.line_worth())})
     return out, why
 
 
@@ -235,7 +204,7 @@ def fit(rows: list[dict], rounds: int = ROUNDS, settle: int = SETTLE, seed: int 
             groups["mod"][c["kind"], m].append(n)
     groups["mod"] = {k: v for k, v in groups["mod"].items() if len(v) >= 3}
     everyone, said = list(range(len(rows))), [math.log(c["said"]) for c in rows]
-    size = [x - CENTRE for x in said]
+    size = [x - quick_sale.CENTRE for x in said]
     worth = [math.log(c["sold"] or c["under"] * 0.6) for c in rows]
     middle, loose, spread, keep = list(said), [1.0] * len(rows), 0.8, []
     now = {"start": 0.0, "slope": 0.0, "kind": dict.fromkeys(groups["kind"], 0.0), "mod": dict.fromkeys(groups["mod"], 0.0)}
@@ -279,7 +248,7 @@ def fit(rows: list[dict], rounds: int = ROUNDS, settle: int = SETTLE, seed: int 
 
 def factor(draw: dict, c: dict) -> float:
     """Log of what our price for this item has to be multiplied by, in one draw. Under 1 divine nothing was measured, so it is taken as 1."""
-    return (draw["start"] + draw["slope"] * (max(math.log(c["said"]), 0.0) - CENTRE) + draw["kind"].get(c["kind"], 0.0)
+    return (draw["start"] + draw["slope"] * (max(math.log(c["said"]), 0.0) - quick_sale.CENTRE) + draw["kind"].get(c["kind"], 0.0)
             + sum(draw["mod"].get((c["kind"], m), 0.0) for m in c["mods"]))
 
 
@@ -356,7 +325,7 @@ def helps(rows: list[dict], parts: int = 5) -> dict:
 # --- the top end -----------------------------------------------------------------
 def top_test(model: value_model.Model) -> list[dict]:
     """For each kind of armour and jewellery, and for weapons together: what the dearest listings ask against our price with all of those hidden."""
-    of = [money.kind(i["base"]) if money.kind(i["base"]) in GEAR else "Weapons" if i["share"] is not None else "" for i in model.items]
+    of = [sales.kind(i["base"]) if sales.kind(i["base"]) in GEAR else "Weapons" if i["share"] is not None else "" for i in model.items]
     out = []
     for kind in (*GEAR, "Weapons"):
         dear = [n for n, i in enumerate(model.items) if of[n] == kind and i["div"] >= TOP]
@@ -404,12 +373,10 @@ def past(top: dict | None) -> bool:
 
 def unsold(draws: list[dict], others: list[dict], model: value_model.Model, book: prices.Book) -> tuple[list[dict], Counter]:
     """(the owner's items up for a day at their present price, dearest gap first; why others aren't in it)."""
-    path = money.folder() / "my-listings" / "page.json"
-    page = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     out, why = [], Counter()
-    for i in page.get("items", []):
-        read, first, since = prices.when(page["read_at"]), prices.when(i["first"]), prices.when(i["prices"][-1]["at"])
-        ask = sold.in_divines(f"{i['price']['amount']:g} {i['price']['unit']}", read, book)
+    for i in sales.for_sale():
+        read, first, since = prices.when(i["read_at"]), prices.when(i["first"]), prices.when(i["prices"][-1]["at"])
+        ask = sales.in_divines(f"{i['price']['amount']:g} {i['price']['unit']}", read, book)
         up, whole_time = ((read - t).total_seconds() / 3600 for t in (since, first))
         if ask is None:
             why["no exchange price for the currency it asks"] += 1
@@ -420,32 +387,16 @@ def unsold(draws: list[dict], others: list[dict], model: value_model.Model, book
         else:
             item = item_of(i["base"], i["mods"], numbers(i.get("stats") or ""))
             got = item and item_value.quick(item, others, model)
-            worth = likely(draws, {"said": got[0], "kind": money.kind(item["base"]), "mods": wanted(item)}, ask) if got and not past(got[1]) and draws else None
-            out.append({"id": i["id"], "name": i.get("name") or i["base"], "kind": money.kind(i["base"]), "ask": round(ask, 2), "hours": round(up),
+            worth = likely(draws, {"said": got[0], "kind": sales.kind(item["base"]), "mods": quick_sale.wanted(item, item_value.line_worth())}, ask) if got and not past(got[1]) and draws else None
+            out.append({"id": i["id"], "name": i.get("name") or i["base"], "kind": sales.kind(i["base"]), "ask": round(ask, 2), "hours": round(up),
                         "likely": worth and whole(worth, book, ask), "gap": ask - worth if worth else 0})
     out.sort(key=lambda x: (-x["gap"], -x["ask"]))
     return [{k: v for k, v in x.items() if k != "gap"} for x in out], why
 
 
-# --- for tools/item_value.py -------------------------------------------------------
-def sells(item: dict, div: float, kept: dict | None = None) -> dict | None:
-    """What an item we price at div sells for within a day: "middle_share", "low_share" and "high_share" of our price (half of all items lie between
-    those two), and what that rests on. None without a saved result, under 1 divine, or above the dearest item it was measured on.
-    kept: another result than the saved one."""
-    kept = kept or saved().get("fit")
-    if not kept or not 1 <= div <= kept["most"]:
-        return None
-    kind = money.kind(item["base"])
-    log = (kept["start"] + kept["slope"] * (math.log(div) - CENTRE) + kept["kinds"].get(kind, 0.0)
-           + sum(kept["mods"].get(kind, {}).get(m, 0.0) for m in wanted(item)))
-    low, high = kept.get("seen", [-math.inf, 0.0])   # corrections add up past anything that ever sold, and nothing sells faster above what its like ask
-    at = lambda x: math.exp(max(low, min(x, high, 0.0)))  # noqa: E731
-    return {"middle_share": at(log), "low_share": at(log - kept["half"]), "high_share": at(log + kept["half"]),
-            "sales": kept["n"], "of": f"gear, corrected for {kind}, their lines and the size of the price"}
-
-
+# --- what is kept for tools/quick_sale.py -------------------------------------------------------
 def kept_fit(draws: list[dict], rows: list[dict]) -> dict:
-    """The middle of the draws, for sells()."""
+    """The middle of the draws, for quick_sale.sells()."""
     mean = lambda get: round(statistics.fmean(map(get, draws)), 4)  # noqa: E731
     by: dict[str, dict] = defaultdict(dict)
     for kind, m in draws[0]["mod"]:
@@ -490,7 +441,7 @@ def corrected(new: list[dict], known: list[dict], rows: list[dict]) -> list[dict
         before = [c for c in seen if f"{c['at']:%Y-%m-%d}" < day]
         kept = kept_fit(fit(before), before) if len(before) >= LEARNED else None
         for r in of:
-            share = sells(items[r["item"]], r["estimate"], kept) if kept and r["item"] in items else None
+            share = quick_sale.sells(items[r["item"]], r["estimate"], item_value.line_worth(), kept) if kept and r["item"] in items else None
             out.append({**r, "sells": round(r["estimate"] * share["middle_share"], 4) if share else None})
     return out
 
@@ -512,7 +463,7 @@ def rebuild() -> int:
 
 
 def write(check: bool = False, top: bool = False) -> dict:
-    now, book, before = datetime.now(timezone.utc), prices.Book(), saved()
+    now, book, before = datetime.now(timezone.utc), prices.Book(), quick_sale.saved() or {}
     others, model = item_value.learned()
     if not model:
         raise SystemExit(f"{len(others)} saved listings are too few to price anything (tools/listings.py)")
@@ -521,7 +472,7 @@ def write(check: bool = False, top: bool = False) -> dict:
 
     def price(item: dict) -> tuple[float, bool, float | None] | None:
         got = item_value.quick(item, others, model)
-        share = got and sells(item, got[0])
+        share = got and quick_sale.sells(item, got[0], item_value.line_worth())
         return got and (got[0], past(got[1]), got[0] * share["middle_share"] if share else None)
     price_told.freeze(seen_all, price, len(others), now)
     rows = told(rows, price_told.rows(), why)
@@ -540,8 +491,9 @@ def write(check: bool = False, top: bool = False) -> dict:
     up, up_why = unsold(draws, others, model, book)
     listed = lambda c: [{"why": k, "n": n} for k, n in c.most_common() if n]  # noqa: E731
     out = {"made_at": money.stamp(now), "overall": whole_, "kinds": by_kind(draws, counted) if draws else [], "top": tests, "top_at": tested, "left_out": listed(why),
-           "unsold": up, "unsold_left_out": listed(up_why), "fit": kept_fit(draws, counted) if draws else None,
-           "check": helps(counted) if check and draws else before.get("check")}
+           "unsold": up, "unsold_left_out": listed(up_why), "check": helps(counted) if check and draws else before.get("check")}
+    learned = kept_fit(draws, counted) if draws else {"n": len(counted), "most": None}
+    records.save("price-errors", {"at": f"{now:%Y-%m-%dT%H:%M:%SZ}", **learned, **{k: out[k] for k in ("top", "top_at", "check")}})
     file().parent.mkdir(parents=True, exist_ok=True)
     file().write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
     return {**out, "top_old": not tested or now - prices.when(tested) > timedelta(days=TOP_DAYS)}

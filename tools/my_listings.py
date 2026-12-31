@@ -44,7 +44,7 @@ import paths  # noqa: E402
 import price_error  # noqa: E402
 import price_page  # noqa: E402
 import records  # noqa: E402
-import sold  # noqa: E402
+import sales as sold_items  # noqa: E402
 from prices import Book  # noqa: E402
 
 STATES = ["listed", "waiting", "making", "check", "unseen", "sold", "removed"]
@@ -240,7 +240,7 @@ def kinds(text: str) -> list[str]:
 
 def merged(before: dict, text: str, at: datetime, history: list[dict] = ()) -> dict:
     """The page's file after one more check. An item keeps its first time and the prices it had; one that is gone is just gone.
-    history: the sales saved by tools/sold.py."""
+    history: every rare sale (tools/sales.py)."""
     now, found, taken = stamp(at), lists_of(text), set()
     if "live" not in found:
         raise SystemExit('no "## Live" list with its columns (price ; base ; item level ; stats ; mods) in that file')
@@ -324,7 +324,7 @@ def cmd_check(a) -> None:
     except ValueError:
         raise SystemExit("name the file by the time of the read, like 20261226T1650Z-sales-and-live.md") from None
     before = on_page()
-    page = merged(before, file.read_text(encoding="utf-8"), at, sold.saved())
+    page = merged(before, file.read_text(encoding="utf-8"), at, sold_items.saved())
     gone = {i["id"] for i in before.get("items", [])} - {i["id"] for i in page["items"]}
     keep_page(page)
     metrics.count(on_sale=len(page["items"]), sales=len(page["sold"]), gone=len(gone))
@@ -357,9 +357,9 @@ def cmd_advise(a) -> None:
 def own_sales() -> list[dict]:
     """The owner's rare sales as price_match compares items, each with "div", "at" and "name"."""
     book, out = Book(), []
-    for r in sold.saved():
-        item = price_error.item_of(r["base"], r["mods"], {**(r.get("stats") or sold.worked_out(r["base"], r["mods"])), "corrupted": float(bool(r["corrupted"]))})
-        div = sold.in_divines(r["price"], when(r["time"]), book)
+    for r in sold_items.saved():
+        item = price_error.item_of(r["base"], r["mods"], {**(r.get("stats") or sold_items.worked_out(r["base"], r["mods"])), "corrupted": float(bool(r["corrupted"]))})
+        div = sold_items.in_divines(r["price"], when(r["time"]), book)
         if item and div:
             out.append({**item, "div": div, "at": r["time"][:16] + "Z", "name": r["name"]})
     return out
@@ -377,7 +377,7 @@ def get_own_listing_values(which: str = "") -> list[dict]:
     for i in page.get("items", []):
         if which.lower() not in f"{i.get('name', '')} {i['base']}".lower():
             continue
-        row = {"id": i["id"], "name": i.get("name") or "", "base": i["base"], "kind": money_tab.kind(i["base"]), "ask": i["price"]["text"], "ask_div": divines(i, book),
+        row = {"id": i["id"], "name": i.get("name") or "", "base": i["base"], "kind": sold_items.kind(i["base"]), "ask": i["price"]["text"], "ask_div": divines(i, book),
                "hours_at_price": round((read - when(i["prices"][-1]["at"])).total_seconds() / 3600), "days_up": round((read - when(i["first"])).total_seconds() / 86400, 1),
                "estimate": None, "low": None, "high": None, "confidence": "", "within_a_day": None, "like_sold": [], "not_priced": ""}
         out.append(row)
@@ -393,7 +393,7 @@ def get_own_listing_values(which: str = "") -> list[dict]:
             row["not_priced"] = "too few saved listings like it"
         row["within_a_day"] = said["sales"] and said["sales"]["divine"]
         sales = own_sales() if sales is None else sales
-        near = price_match.match(item, [s for s in sales if s["pool"] == item["pool"]])["near"]
+        near = price_match.match(item, [s for s in sales if s["pool"] == item["pool"]], item_value.line_worth())["near"]
         row["like_sold"] = [{k: s[k] for k in ("div", "at", "name")} for s in near[:3]]
     return sorted(out, key=lambda r: -(r["ask_div"] or 0))
 

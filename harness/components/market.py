@@ -277,6 +277,7 @@ def listing_sources(report: str) -> list[dict]:
 
 def rare(book, base: str, mods: list[str], item_text: str | None, limit: int, as_of: str | None) -> Answer:
     """mods is empty when only the base is known. listings.py has no 'as of', so a past moment gets searches only."""
+    import listing_value
     import listings
     import prices
     history = as_of is not None
@@ -295,9 +296,9 @@ def rare(book, base: str, mods: list[str], item_text: str | None, limit: int, as
             with tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / "item.txt"
                 path.write_text(item_text, encoding="utf-8")
-                report = said(listings.cmd_value, item=str(path), **args)
+                report = said(listing_value.cmd_value, item=str(path), **args)
         else:
-            report = said(listings.cmd_value, item=None, **args)
+            report = said(listing_value.cmd_value, item=None, **args)
         worth = valuation(report)
         why = "Too few true matches for a price from them alone: get_item_value reasons one out from every factor. " + " ".join(re.findall(r"^  - (.+)$", report, re.M)) + "."
     if have:

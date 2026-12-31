@@ -114,10 +114,11 @@ def trade_rows(path: Path) -> list[dict]:
 
 
 def saved(kind: str) -> dict[Path, list[dict]]:
-    """{file: its rows} for "prices" (poe.ninja), "sales" (trade.tsv), "own-marks", "listings" or "old-prices", from the database (tools/records.py)."""
+    """{file: its rows} of a kind that lies beside the prices or in sales/: "prices" (poe.ninja), "sales" (trade.tsv), "listings", "own-sales" ..., from the database (tools/records.py)."""
     if PRICES == paths.prices():
         return {paths.private(save): rows for save, rows in records.by_save(kind).items()}
-    return records.read(kind, PRICES)   # prices kept somewhere else
+    beside = records.KINDS[kind].files[0].split("/")[0]
+    return records.read(kind, PRICES if beside == "prices" else PRICES.parent / beside)   # prices kept somewhere else
 
 
 def own_marks() -> list[dict]:
@@ -125,32 +126,9 @@ def own_marks() -> list[dict]:
 
 
 def own_ids() -> set[str]:
-    """Listing ids marked as the seller's own."""
-    return {r["id"] for r in own_marks() if r["id"]}
-
-
-def own_problems() -> list[str]:
-    """Marks that hit no saved ask or listing, so that a typo can't pass for a mark."""
-    import listings
-    asks: dict[tuple, list[str]] = {}
-    for rows in saved("sales").values():
-        for r in rows:
-            asks[r["time"], r["key"].lower()] = r["asks"].split()
-    ids, out = {r["id"] for r in listings.saved_rows()}, []
-    for n, r in enumerate(own_marks(), 1):
-        if set(r) != set(OWN) or None in r.values():
-            out.append(f"mark {n}: needs exactly these columns: {', '.join(OWN)}")
-        elif bool(r["id"]) == bool(r["key"]):
-            out.append(f"mark {n}: give either a listing id or a key with its time and ask")
-        elif r["id"] and r["id"] not in ids:
-            out.append(f"mark {n}: no saved listing has the id {r['id'][:16]}")
-        elif r["key"]:
-            left = asks.get((r["time"], r["key"].lower()), [])
-            if r["ask"] not in left:
-                out.append(f"mark {n}: {r['key']!r} at {r['time']} has no ask {r['ask'] or '(blank)'} left to mark")
-            else:
-                left.remove(r["ask"])
-    return out
+    """Listing ids of what the owner sold, has for sale or marked, on any account: never evidence of what others ask."""
+    kinds = {"own-marks": "id", "own-listings": "id", "sales-seen": "id", "own-sales": "item_id"}
+    return {r[key] for kind, key in kinds.items() for rows in saved(kind).values() for r in rows if r.get(key)}
 
 
 def problems(row: dict) -> list[str]:
@@ -409,13 +387,6 @@ def money(text: str) -> float:
         raise argparse.ArgumentTypeError(f"{e.args[0]}; give the budget in divines") from e
 
 
-def crafting(book: Book) -> list[tuple[str, str]]:
-    """(page, name) of every crafting material and omen the book has a price of."""
-    import craft_rules
-    names = {n for t in ("craft_material", "craft_omen") for n, in craft_rules.tables().execute(f"select name from {t}")}
-    return [(page, name) for page, _, name in (r["key"].partition("/") for r in book.rows.values()) if name in names]
-
-
 def some(a) -> Book:
     """The book the command asks for, or the reason why it has no price at all."""
     book = Book(when(a.as_of, end=True) if a.as_of else None)
@@ -460,21 +431,10 @@ def cmd_add(a) -> None:
         print(f"{'would add' if a.dry_run else 'added'} {len(new)} rows to {paths.shown(path)}")
 
 
-def cmd_own(a) -> None:
-    row = {"time": a.time or "", "key": a.key or "", "ask": a.ask or "", "id": a.id or "", "note": a.note or ""}
-    before = len(own_problems())
-    path = paths.adding(PRICES / "own.tsv")
-    old = path.read_bytes() if path.exists() else None
-    with path.open("a", encoding="utf-8", newline="") as fh:
-        w = csv.DictWriter(fh, OWN, delimiter="\t", lineterminator="\n")
-        if old is None:
-            w.writeheader()
-        w.writerow(row)
-    bad = own_problems()
-    if len(bad) > before:  # not saved after all
-        path.unlink() if old is None else path.write_bytes(old)
-        sys.exit(bad[-1])
-    print(f"marked as your own in {paths.shown(path)}: {row['id'] or row['ask'] + ' in ' + row['key']}")
+def crafting(book: Book) -> list[tuple[str, str]]:
+    """(page, name) of every crafting material and omen the book has a price of."""
+    names = {n for n, in db.game().execute("select name from craft_material union select name from craft_omen")}
+    return [(page, name) for page, _, name in (r["key"].partition("/") for r in book.rows.values()) if name in names]
 
 
 def cmd_diff(a) -> None:
@@ -552,15 +512,14 @@ def cmd_moves(_) -> None:
     print(f"limits in this tool: old after {OLD.total_seconds() / 3600:.0f} h, too old after {STALE.total_seconds() / 3600:.0f} h")
 
 
-def main() -> None:
+def main(more=()) -> None:
+    """more: functions that add commands of tools above this one (listings.own_command)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("show"); p.set_defaults(f=cmd_show)
     p.add_argument("text"); p.add_argument("--as-of"); p.add_argument("--limit", type=int, default=40)
     p = sub.add_parser("add"); p.set_defaults(f=cmd_add)
     p.add_argument("file"); p.add_argument("--dry-run", action="store_true")
-    p = sub.add_parser("own"); p.set_defaults(f=cmd_own)
-    p.add_argument("key", nargs="?"); p.add_argument("--time"); p.add_argument("--ask"); p.add_argument("--id"); p.add_argument("--note")
     p = sub.add_parser("diff"); p.set_defaults(f=cmd_diff)
     p.add_argument("before"); p.add_argument("after")
     p.add_argument("--min", type=float, default=10); p.add_argument("--limit", type=int, default=40)
@@ -568,6 +527,8 @@ def main() -> None:
     p.add_argument("text"); p.add_argument("--as-of"); p.add_argument("--days", type=float, default=10)
     p = sub.add_parser("age"); p.set_defaults(f=cmd_age); p.add_argument("--as-of")
     sub.add_parser("moves").set_defaults(f=cmd_moves)
+    for add in more:
+        add(sub)
     a = ap.parse_args()
     if a.cmd != "add" and not any(PRICES.glob("*/*.tsv")):
         sys.exit(NONE_YET)
@@ -577,4 +538,5 @@ def main() -> None:
 if __name__ == "__main__":
     import toolkit
     with toolkit.command():
-        main()
+        import listings
+        main([listings.own_command])

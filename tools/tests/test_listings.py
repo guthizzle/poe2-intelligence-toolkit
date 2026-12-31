@@ -17,6 +17,7 @@ from unittest import mock
 
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
+import listing_value  # noqa: E402
 import listings  # noqa: E402
 import prices  # noqa: E402
 import trade_rows  # noqa: E402
@@ -62,7 +63,7 @@ class Case(unittest.TestCase):
         sys.argv = ["listings.py", *map(str, args)]
         try:
             with contextlib.redirect_stdout(out):
-                listings.main()
+                listings.main([listing_value.commands])
         finally:
             sys.argv = old
         return out.getvalue()
@@ -186,7 +187,7 @@ class Matching(Case):
 
     def kind(self, partial=False, must=(), **changes) -> str:
         cells = dict(zip(listings.COLUMNS, row(1, **changes).split("\t")))
-        return listings.compare(self.target, cells, partial, list(must))[0]
+        return listing_value.compare(self.target, cells, partial, list(must))[0]
 
     def test_strong_needs_the_same_mods_and_close_rolls(self):
         self.assertEqual(self.kind(), "strong")
@@ -214,8 +215,8 @@ class Matching(Case):
         self.assertEqual(listings.rolls(["Adds 10 to 20 Fire Damage"]), {"adds # to # fire damage": [15]})
         self.assertEqual(listings.rolls(["C:+10 to maximum Life {S1}", "+20 to maximum Life"]), {"# to maximum life": [30]})
         self.assertEqual(len(listings.rolls(["+10 to maximum Life / +5 to maximum Mana"])), 2)
-        self.assertEqual(listings.closeness([4], [5]), 0.5)  # +4 and +5 levels are never the same roll
-        self.assertEqual(listings.closeness([-10], [10]), 0)
+        self.assertEqual(listing_value.closeness([4], [5]), 0.5)  # +4 and +5 levels are never the same roll
+        self.assertEqual(listing_value.closeness([-10], [10]), 0)
 
 
 class Valuing(Case):
@@ -492,7 +493,7 @@ class ReadByAPerson(Case):
     def test_a_copied_item_is_saved_with_its_modifiers_and_says_who_read_it(self):
         file = self.dir / "item.txt"
         file.write_text(ITEM, encoding="utf-8")
-        with mock.patch("sold.ids", return_value=set()):
+        with mock.patch("prices.own_ids", return_value=set()):
             for _ in range(2):   # read twice in the same minute, it is saved once
                 self.assertIn("read by a person", self.run_tool("seen", file, "14 divine"))
             found, = listings.saved(None)

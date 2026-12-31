@@ -319,21 +319,37 @@ def clones_near(beside: Path | None = None) -> list[Path]:
     return sorted({p.parent.parent for near in ([beside] if beside else paths.ROOT.parents[:2]) for p in near.glob("*/trade/searches")})
 
 
+def shortened(looks: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Only the first and the last look at each price."""
+    times = sorted(looks)
+    keep = [t for n, t in enumerate(times) if n in (0, len(times) - 1) or looks[t][0] != looks[times[n - 1]][0] or looks[t][0] != looks[times[n + 1]][0]]
+    return {t: looks[t] for t in keep}
+
+
 def collect_own() -> None:
-    """Takes the owner's own listings out of the searches for them in a clone beside this checkout: when each went up, and when it was last seen."""
-    file = paths.private("sales") / "own-looks.json"
-    old = file.read_text(encoding="utf-8") if file.exists() else "{}"
-    out = json.loads(old)
+    """Takes the owner's own listings out of the searches for them in a clone beside this checkout: when each went up and was last seen (own-looks.json), and with its
+    lines every price it had (own-prices.json), so that no change of price is lost. {} is what a file holds before its first item."""
+    seen, asked = (paths.private("sales") / name for name in ("own-looks.json", "own-prices.json"))
+    old = {file: file.read_text(encoding="utf-8") if file.exists() else "{}" for file in (seen, asked)}
+    items, prices_ = json.loads(old[seen]), json.loads(old[asked])
     for clone in clones_near():
         for f in sorted((clone / "trade" / "searches").glob("*own-listings*.tsv")):
             for ln in f.read_text(encoding="utf-8").splitlines():
                 c = ln.split("\t")
-                if c[0] == "listed" and len(c) > 6:
-                    was = out.setdefault(c[3], {"base": c[6], "first": c[5], "seen": c[1]})
-                    was["first"], was["seen"] = min(was["first"], c[5]), max(was["seen"], c[1])
-    new = json.dumps(out, ensure_ascii=False, indent=0, sort_keys=True) + "\n"
-    if out and new != old:
-        file.write_text(new, encoding="utf-8", newline="\n")
+                if c[0] != "listed" or len(c) < 7:
+                    continue
+                was = items.setdefault(c[3], {"base": c[6], "first": c[5], "seen": c[1]})
+                was["first"], was["seen"] = min(was["first"], c[5]), max(was["seen"], c[1])
+                if len(c) > 9:
+                    was = prices_.setdefault(c[3], {"looks": {}})
+                    was |= {"base": c[6], "stats": c[8], "mods": c[9]}
+                    was["looks"][c[1]] = [c[4], c[5]]
+    for x in prices_.values():
+        x["looks"] = shortened(x["looks"])
+    for file, found in ((seen, items), (asked, prices_)):
+        new = json.dumps(found, ensure_ascii=False, indent=0, sort_keys=True) + "\n"
+        if found and new != old[file]:
+            file.write_text(new, encoding="utf-8", newline="\n")
 
 
 def collect(folder: Path | None = None, beside: Path | None = None) -> str:

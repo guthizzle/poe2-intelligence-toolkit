@@ -45,7 +45,7 @@ class Money(unittest.TestCase):
                   "b": {"base": "Rapid Gold Amulet of Haste", "first": money.stamp(at(30)), "seen": money.stamp(at(20))},
                   "new": {"base": "Oak Staff", "first": money.stamp(at(2)), "seen": money.stamp(at(1))},
                   "old": {"base": "Oak Staff", "first": money.stamp(at(24 * 30)), "seen": money.stamp(at(1))}}
-        with mock.patch.object(money, "classes", lambda: KINDS):
+        with mock.patch.object(money.sold_items, "classes", lambda: KINDS):
             got = money.spans(listed, [{"id": "b", "at": at(10), "div": 1}], NOW)
         self.assertEqual([(x["kind"], x["end"], x["sold"]) for x in got], [("Amulets", at(10), False), ("Amulets", at(10), True)])
 

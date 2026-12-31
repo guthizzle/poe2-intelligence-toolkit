@@ -64,6 +64,7 @@ import db  # noqa: E402
 import fight_average  # noqa: E402
 import gear_search as gs  # noqa: E402
 import gear_tune  # noqa: E402
+import listing_value  # noqa: E402
 import listings  # noqa: E402
 import make_build  # noqa: E402
 import mana_fix  # noqa: E402
@@ -808,7 +809,7 @@ def rare_price(raw: str) -> tuple[float | None, str]:
     """What saved listings with these modifiers ask, or unknown."""
     head, _, body = split(raw)
     try:
-        said = market.said(listings.cmd_value, base=base_of(raw), mod=[re.sub(r"\{[^}]*\}", "", x) for x in body], item=None, must=[], max_age=market.LISTING_HOURS, show=0)
+        said = market.said(listing_value.cmd_value, base=base_of(raw), mod=[re.sub(r"\{[^}]*\}", "", x) for x in body], item=None, must=[], max_age=market.LISTING_HOURS, show=0)
     except SystemExit:
         return None, "unknown"
     got = market.valuation(said)
