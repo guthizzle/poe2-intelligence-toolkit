@@ -141,6 +141,9 @@ class Reader(Case):
         with self.assertRaises(SystemExit):
             self.pack("--show", receipt.reasons_file(self.file))
 
+    def test_the_reader_questions_every_piece_of_text_on_a_page(self):
+        self.assertIn("every piece of text on the screen", self.call(lr, "pack", "build", self.file, "--asked", "a calm mudball please", "--message", self.note))
+
     def test_only_a_pass_on_these_very_bytes_counts(self):
         self.assertIn("nobody read it", self.standing()[1])
         number = self.pack()
