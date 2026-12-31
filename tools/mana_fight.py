@@ -11,7 +11,8 @@ a mana flask is drunk when its mana fits. The fight ends when the damage done is
 
 --cycle is what you press, over and over, from the first press: "<skill>*<times>", with after it, in this order,
   @<seconds>  how long one use lasts, when that isn't one over PoB's speed (Eviscerate@1.68: 36 strikes at 21.42 a second)
-              and @speed: one use at the speed it has in PoB, however gear changes it, with no cooldown to wait for
+              and @speed: one use at the speed it has in PoB, however gear changes it, with no cooldown to wait for.
+              Never add time for a change of weapons: it is instant since 0.3.0 [R-0714]
   =<mana>     what one use costs, when PoB shows none (crossbow shots)
   +<mana>     mana one use gives back (Well of Power)
 "keep <skill>*<times>" is pressed only when fewer than so many of it still lie there, and before anything else: "keep Despair, keep Tornado*3, Spark".

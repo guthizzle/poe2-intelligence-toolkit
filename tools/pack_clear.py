@@ -11,7 +11,7 @@ boss and without the debuffs typed into the settings. Poison goes on killing aft
 "busy" is until nothing on the screen needs another use, "dead" until the last one dies. The packs, their monsters and the screen are the same for every
 build and mostly our own estimates (rows pack_* in schema/fights.sql): trust the comparison more than the seconds.
 Plague Bearer is counted when the build has it: let go as soon as it is full and somebody stands in its reach.
-A skill that uses up charges takes the rest of its saved cycle and the weapon swaps along with each use; grenades explode when their fuse is out.
+A skill that uses up charges takes the rest of its saved cycle along with each use (changing weapons takes no time [R-0714]); grenades explode when their fuse is out.
 Not in it: other skills beside the one, freezing, mana, monsters that move or resist, curses put on by hand, and ailments other than poison.
 """
 from __future__ import annotations
@@ -108,18 +108,12 @@ def needed_first(pob, info: dict, name: str, types: list[str]) -> tuple[float, f
         return 0.0, 0.0, f"the rest of the saved cycle ({cycle}) isn't pressed on packs" if cycle and "," in cycle else ""
     if not cycle or name not in cycle:
         return 0.0, 0.0, f"{name} uses up charges, and no saved plan says what builds them: that time isn't in it, so this is too fast. Save it with fights.py plan --cycle"
-    costs, groups = pob.costs(), pob.skill_use()["groups"]
+    costs = pob.costs()
     steps = [s for s in mana_fight.read_cycle(cycle, costs, name, 0.0) if not s.get("keep")]
-    sets = {}
-    for c in costs:
-        g = groups[c["group"] - 1]
-        sets.setdefault(c["name"], 0 if g["set1"] == g["set2"] else 1 if g["set1"] else 2)
-    held = [sets[s["skill"]] for s in steps if sets.get(s["skill"])]
-    swaps = sum(a != b for a, b in zip(held, held[1:] + held[:1]))
     others = [s for s in steps if s["skill"] != name]
     near = min((c["detail"].get("range") or 0.0 for c in costs if c["name"] in {s["skill"] for s in others} and c["detail"].get("range")), default=0.0) or fight_rows.setting("strike_reach")
-    seconds = sum(s["seconds"] for s in others) / max(1, sum(s["skill"] == name for s in steps)) + swaps * fight_rows.setting("swap_s")
-    return seconds, near, f"{seconds:.2f} s before each use for the rest of the saved cycle ({cycle})" + (f" and {swaps} weapon swaps of {fight_rows.setting('swap_s'):g} s, our estimate [C-0109]" if swaps else "")
+    seconds = sum(s["seconds"] for s in others) / max(1, sum(s["skill"] == name for s in steps))
+    return seconds, near, f"{seconds:.2f} s before each use for the rest of the saved cycle ({cycle})"
 
 
 def on_one(s: Skill, field: dict) -> dict:
