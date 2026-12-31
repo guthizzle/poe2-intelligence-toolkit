@@ -37,7 +37,7 @@ class Frenzy(unittest.TestCase):
         self.assertGreater(len(uniques), 5)
         self.assertLessEqual(uniques, self.names(source="uniques"))
         gems = {r["name"]: r for r in obtainable.gem_rows() if not obtainable.gem_gone(r) and obtainable.gem_known(r)}
-        said = {n for n, r in gems.items() if (m := re.search(r"^> (.*)$", (mechanic.skill_brief.build_view.GEMS / r["file"]).read_text(encoding="utf-8"), re.M)) and say.search(m[1])}
+        said = {n for n, r in gems.items() if (m := re.search(r"^> (.*)$", (ROOT / "data/skill-gems-1_0" / r["file"]).read_text(encoding="utf-8"), re.M)) and say.search(m[1])}
         self.assertGreater(len(said), 20)
         self.assertLessEqual(said, self.names(source="skills") | self.names(source="supports"))
 
