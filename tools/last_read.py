@@ -44,6 +44,7 @@ ROUND 1. Open {first} and every other file except {second}. Then write one line 
   <part> | what it is for | when it works, and when it doesn't | whole, or what is missing or could go in its place | odd or not, and why
   Don't make excuses for the maker. "Acceptable", "slightly odd" or a reason you thought of yourself is odd: the player will ask why, and nothing they get answers it.
   A group is what stands together under one condition: go through what is in it, and ask of each kind of thing there why it is under that condition. An item is all its lines together: who wears it, and what is still open on it.
+  On a page or picture, go through every piece of text on the screen: what would the player do differently without it? One that changes nothing is odd, and could go.
 ROUND 2. Only now open {second}: what they have told us before. Hold the request and each of these against everything.
 You are not checking sums. Say what this player would write back about: every "odd" of round 1 that you still can't explain, also when no rule names it or the reply admits it, then what round 2 found.
 The choices that shape the result come before the wording. "pass" is a good answer when you would expect no complaint.
