@@ -58,12 +58,34 @@ class Guide(Case):
 
     def by_turns(self, said):
         self.start("build")
-        self.assertEqual([said("gear"), said("gear"), said("gear")], ["", "", ""], "one kind alone isn't by turns")
+        with mock.patch.object(job_guide, "job_tools", lambda job: set()):
+            first = said("gear")
+        self.assertTrue("try_out.py" in first and "mana_fight.py" in first, "cheap choices come before a long search")
+        ran = mock.patch.object(job_guide, "job_tools", lambda job: {"try_out.py", "mana_fight.py"})
+        ran.start()
+        self.addCleanup(ran.stop)
+        self.assertEqual(said("gear"), "", "all settled: nothing to say")
+        again = said("gear")
+        self.assertIn("long search 3 of this job", again)
+        self.assertNotIn("by turns", again, "one kind alone isn't by turns")
         self.assertIn("quick_build.py search <build.xml> -o <new.xml> --from-worn", said("tree"))
         with mock.patch.dict(os.environ, {"POE2_TURN": "1"}):
             self.assertEqual(said("gear"), "", "another command runs it")
         self.start("tool")
         self.assertEqual([said("gear"), said("tree"), said("gear")], ["", "", ""], "not a build")
+
+    def test_lines_only_other_copies_of_a_unique_have_are_said_once_a_job(self):
+        import trade_link
+        hat = {"explicit": ["(10-20)% increased Hats", "Gems have no Requirements"], "some_copies": ["Equipment has no Requirements", "Gems have no Requirements"]}
+        build = self.dir / "hat.xml"
+        build.write_text("<PathOfBuilding2><Items><Item id='1'>\nRarity: UNIQUE\nThe Hat\nMask\n{range:0.5}15% increased Hats\nGems have no Requirements\n</Item>"
+                         "<Item id='2'>\nRarity: RARE\nOther\nMask\n</Item></Items></PathOfBuilding2>", encoding="utf-8")
+        with mock.patch.object(trade_link, "unique", lambda name: [hat] if name == "The Hat" else []):
+            self.assertEqual(job_guide.unread_lines(build), {"The Hat": ["Equipment has no Requirements"]})
+            self.start("build")
+            said = [self.call(lambda: job_guide.other_copies(build))[1] for _ in range(2)]
+        self.assertIn("The Hat: Equipment has no Requirements", said[0])
+        self.assertEqual(said[1], "")
 
     def test_every_job_gets_the_toolkits_prompt_then_its_own(self):
         for kind in task.PROOF:
