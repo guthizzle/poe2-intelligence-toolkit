@@ -521,8 +521,12 @@ def measure(pob: Pob, plan: dict, folder: str) -> dict:
         plan["lost"] = lost
     elif lost := [t for t in lost if t not in plan["lost"]]:
         raise BadChange("; ".join(lost))
-    if odd := [u["line"] for u in pob.unread() if u["kind"] == "custom modifier" and u["where"].startswith(TRIED)] if any(k.startswith(TRIED) for k in plan["loadouts"][0]["custom"]) else []:
-        plan.setdefault("said", []).append(f"PoB doesn't use the typed line {'; '.join(map(repr, odd))}")
+    unread = {(u["kind"], u["line"]): u for u in pob.unread()}
+    new = [u for key, u in unread.items() if key not in plan.setdefault("unread", set(unread))]     # what the build itself has is no news
+    if typed := [u["line"] for u in new if u["kind"] == "custom modifier"]:
+        plan.setdefault("said", []).append(f"PoB doesn't use the typed line {'; '.join(map(repr, typed))}")
+    if other := [f"{u['line']!r} ({u['where']})" for u in new if u["kind"] != "custom modifier"]:
+        plan.setdefault("said", []).append(f"PoB leaves out, so the numbers say nothing of it: {'; '.join(other)}")
     points = pob.view()["points"]
     if points["ascendancy"] > plan.setdefault("ascended", max(points["ascendancy"], make_build.ASCENDANCY_POINTS)):
         raise BadChange(f"that takes {points['ascendancy']} ascendancy points, and a character has {make_build.ASCENDANCY_POINTS}: take another one out in the same change")

@@ -121,6 +121,7 @@ class Play(unittest.TestCase):
         self.assertEqual((r["uses"], r["strikes"], r["left"]), (1, 5, 0))
         self.assertAlmostEqual(r["seconds"], 0.5, delta=0.15)
         self.assertEqual(go(Skill(**jumps), (), row(4))["uses"], 2)          # two strikes a use, one enemy each
+        self.assertEqual(go(Skill(**jumps, splash=3.0), (), row(4))["uses"], 1)      # and with splash the ones beside them too
         far = lambda: row(8, 2.0)  # noqa: E731
         self.assertLess(go(Skill(**jumps, per_kill=1.0, grows=0.2, grows_most=1.0), (), far())["uses"], go(Skill(**{**jumps, "radius": 3.0}, per_kill=1.0), (), far())["uses"])
 

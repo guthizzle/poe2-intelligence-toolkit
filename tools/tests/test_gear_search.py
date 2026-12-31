@@ -389,7 +389,7 @@ class Whole(unittest.TestCase):
 
     def test_groups_buffs_and_typed_lines(self):
         texts = ["socket: Despair in Blasphemy", "skill: +Spark again, Magnified Area II", "skill: +Spark", "skill: +Fireball", "buff: Satiated x10", "buff: Satiated x11", "buff: Onslaught", "custom: +100% more Damage",
-                 "custom: +wibble", "custom: -nothing", "item: Charm 1 = Silver Charm", "item: Weapon 1 = Windripper; skill: +Lightning Arrow; gem: +Magnified Area II on Perfect Squall", "passive: -Raw Power"]
+                 "custom: +wibble", "custom: -nothing", "item: Boots + Wibble in your Storms", "item: Charm 1 = Silver Charm", "item: Weapon 1 = Windripper; skill: +Lightning Arrow; gem: +Magnified Area II on Perfect Squall", "passive: -Raw Power"]
         got = self.variants(self.build, *texts, more=["--loadout", NAME])
         self.assertNotIn("can't", got[texts[0]])
         self.assertNotIn("can't", got[texts[1]])
@@ -401,6 +401,7 @@ class Whole(unittest.TestCase):
         self.assertRegex(got["custom: +100% more Damage"], r"\+10\d\.\d% damage")
         self.assertIn("PoB doesn't use the typed line 'wibble'", got["custom: +wibble"])
         self.assertIn("no typed line contains 'nothing'", got["custom: -nothing"])
+        self.assertIn("PoB leaves out, so the numbers say nothing of it: 'Wibble in your Storms' (Boots", got["item: Boots + Wibble in your Storms"])
         self.assertIn("counts as running", got["item: Charm 1 = Silver Charm"])
         self.assertNotIn("can't", got[texts[11]], "supports go on a skill that the new item grants")
 

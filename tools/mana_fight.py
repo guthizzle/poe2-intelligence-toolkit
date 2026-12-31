@@ -245,7 +245,8 @@ def fight(pob: Pob, info: dict, boss: dict, scored: dict, plan: dict | None = No
     back = lost + (base["life_regen"] - lost + base["life_leech"] + found["life"]) * (1 - boss.get("life_recovery_less_pct", 0) / 100)
     blood = lambda: Pool(base["life"], back, longest=longest) if bleeds else None  # noqa: E731
     out = {"how": how, "pool": round(size), "mana_back_ps": round(gain, 1), "flask": flask and flask["name"],
-           "runs_itself": alone["flasks"], "remnants": [] if plan.get("extra_mana") else found["said"], "life_back_ps": round(back, 1) if bleeds else None,
+           "runs_itself": alone["flasks"], "remnants": [] if plan.get("extra_mana") else found["said"],
+           "replaced": round(alone["mana"] + found["mana"], 1) if plan.get("extra_mana") else 0, "life_back_ps": round(back, 1) if bleeds else None,
            "free": run(Pool(1e9, 0, longest=longest)), "clear": run(mana(flask), blood()), "unpressed": run(mana(), blood()), "caught": None}
     rate = max(drain["ring_drain_pct_s"], drain["ground_drain_pct_s"])
     if rate:
@@ -292,7 +293,7 @@ def main() -> int:
     ap.add_argument("--case", default="expected", choices=("expected", "worst"))
     ap.add_argument("--low-end", action="store_true", help="the boss with every unproven input at its weakest reading")
     ap.add_argument("--cycle", help="what you press, over and over (see above)")
-    ap.add_argument("--extra-mana", type=float, help="mana a second PoB leaves out")
+    ap.add_argument("--extra-mana", type=float, help="mana a second PoB leaves out, all of it: it replaces what is counted here from flasks that run by themselves and what lies on the ground")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     p = juice_boss.apply_sets(juice_boss.PRESETS[a.preset], a.set)
@@ -319,6 +320,8 @@ def main() -> int:
         return 0 if r["lasts"] else 1
     print(f"{a.build.name}{', ' + a.loadout if a.loadout else ''} against {a.preset}{' (low end)' if a.low_end else ''}, {boss['effective_hp']:,} effective HP")
     print(f"  {r['how']}; {r['pool']} mana, {r['mana_back_ps']} back a second, {r['flask'] or 'no mana flask to drink'}")
+    if r["replaced"]:
+        print(f"  NOTE: the extra mana you gave stands in for the {r['replaced']:g} a second counted here from flasks that run by themselves and what lies on the ground: add that to yours if it is on top")
     for line in r["remnants"]:
         print(f"  {line}")
     print(f"  at PoB's full DPS:      {r['seconds_at_full_dps']} s")
