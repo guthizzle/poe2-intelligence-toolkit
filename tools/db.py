@@ -238,6 +238,18 @@ SETS = {s.file: s for s in (
     Set("passive-weights/weights.jsonl", "passive_weight", same("name", "change_kind", "method", "runs", "game_version", "pob_commit"),
         more=lambda r: {"node": int(r["key"]), "context": " ".join(r["context"]), "points": r["cost"]["points"], "dps_percent": r["delta"]["dps_pct"], "ehp_percent": r["delta"]["ehp_pct"]}),
     Set("skill-gems-1_0/lineage-levels.tsv", "lineage_level", same("name"), source="pob-poe2", more=lambda r: {"level": int(r["requires_level"]) if r["requires_level"].isdigit() else None}),
+    Set("pob-facts/tree.jsonl", "pob_place", same("node"), (Child("pob_link", lambda r: [(c["id"], c.get("orbit")) for c in (r["place"].get("connections") or {}).values()], ("node",)),), source="pob-poe2",
+        more=lambda r: {"group_id": r["place"].get("group"), "orbit": r["place"].get("orbit"), "orbit_index": r["place"].get("orbitIndex"), "client_id": r["place"].get("stringId")}),
+    Set("pob-facts/tree-parts.jsonl", "pob_tree_part", same("part", "key"), source="pob-poe2"),
+    Set("pob-facts/counted.jsonl", "pob_stat", same(stat="id"), (Child("pob_stat_condition", _parts(conditions="")),), source="pob-poe2"),
+    Set("pob-facts/skills.jsonl", "pob_skill", same("id", "name", "kind", "attack", "forms", "slows"), (
+        Child("pob_skill_level", lambda r: [(x["level"], x["needs"], x["damage"]) for x in r["levels"]]), Child("pob_skill_stat", lambda r: [(s,) for s in r["stats"]])), source="pob-poe2"),
+    Set("pob-facts/gems.jsonl", "pob_gem", same("id", "name", "support", "tier", "family"), (
+        Child("pob_gem_skill", lambda r: list(enumerate(r["skills"], 1))), Child("pob_gem_id", lambda r: [(i,) for i in r["game_ids"]])), source="pob-poe2"),
+    Set("pob-facts/bases.jsonl", "pob_base", same("id", "name", "sockets", "attacks_per_second"), (Child("pob_base_hit", lambda r: [(h["type"], h["low"], h["high"]) for h in r["hits"]]),),
+        source="pob-poe2", more=lambda r: {k: (r["flask"] or {}).get(k) for k in ("gives", "amount", "seconds", "charges_used", "charges")}),
+    Set("pob-facts/uniques.jsonl", "unique_jewels", same("name", "jewels"), source="pob-poe2"),
+    Set("pob-facts/spectres.jsonl", "spectre", same("id", "name"), source="pob-poe2"),
     Set("trade/stats.tsv", "trade_stat", same("text", stat="id"), (Child("trade_stat_kind", _words("kinds", ","), ("id", "text")),), source="pob-poe2"),
     Set("trade/items.tsv", "trade_item", same("type", "variant", group="group_name", unique="unique_name"), source="pob-poe2"),
 )}

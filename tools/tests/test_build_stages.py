@@ -63,7 +63,7 @@ class Stages(unittest.TestCase):
             make_build.staged({"loadouts": [{"stage": "20-40", "name": "x (lvl 40)"}]})
 
     def test_a_stage_has_one_colour_in_every_picture(self):
-        if not tree_picture.tp.TREE.exists():
+        if not tree_picture.tp.here():
             self.skipTest("no passive tree here")
         some = sorted(tree_picture.places()[2])[:3]
         alone = tree_picture.staged([("Levels 60-80 (lvl 80)", {some[2]})])[0][some[2]]

@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,7 +25,7 @@ import db  # noqa: E402
 import exchange_feed  # noqa: E402
 import mods as modlib  # noqa: E402
 import paths  # noqa: E402
-import pob_sync  # noqa: E402
+import pob_facts  # noqa: E402
 import prices  # noqa: E402
 import reveals  # noqa: E402
 
@@ -122,13 +121,7 @@ def pool_file(pool: str, kind: str, class_name: str, by_id: dict[str, dict], run
 
 def hits() -> dict[str, dict]:
     """Every weapon base's damage by type and its attacks a second, from Path of Building: the client's table adds elemental damage to the physical."""
-    out = {}
-    for f in sorted((pob_sync.folder() / "src/Data/Bases").glob("*.lua")):
-        for name, body in re.findall(r'^\s*(?:name = |itemBases\[)"([^"]+)"\W(.*?)(?=^\s*(?:name = |itemBases\[)"|\Z)', f.read_text(encoding="utf-8"), re.S | re.M):
-            if found := re.search(r"weapon = \{(.*?)\}", body):
-                v = {k: float(x) for k, x in re.findall(r"(\w+) = ([\d.]+)", found[1])}
-                out[name] = {"rate": v.get("AttackRateBase"), "hit": {k: [v[k + "Min"], v[k + "Max"]] for k in ("Physical", "Fire", "Cold", "Lightning", "Chaos") if v.get(k + "Max")}}
-    return out
+    return {r["name"]: {"rate": r["attacks_per_second"], "hit": {h["type"]: [h["low"], h["high"]] for h in r["hits"]}} for r in pob_facts.rows("bases") if r["hits"]}
 
 
 def usable() -> list[dict]:

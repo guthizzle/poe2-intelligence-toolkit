@@ -9,6 +9,7 @@ legality as a whole is in test_affix_check.py and craft odds are in test_craft_o
 import contextlib
 import io
 import json
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -179,13 +180,13 @@ class Legality(unittest.TestCase):
         self.assertEqual(hits("Boots", rune="Old Eye\nRune: Old Skull"), [("Late", "Old Eye and Old Skull", "worn together, limited to one Ancient Thing in all")])
         self.assertEqual(hits("Boots", rune="Old Eye\nRune: Common Rune"), [])
 
-    def test_the_limits_are_read_from_pobs_rune_file(self):
-        with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "Data").mkdir()
-            (Path(folder) / "Data/ModRunes.lua").write_text(
-                'return {\n\t["Lone Rune"] = {\n\t\t["boots"] = {\n\t\t\t\tlimit = 1,\n\t\t},\n\t},\n'
-                '\t["Common Rune"] = {\n\t\t["boots"] = {\n\t\t\t\ttype = "Rune",\n\t\t},\n\t},\n}\n', encoding="utf-8")
-            self.assertEqual(LIMITED_RUNES(folder), {"Lone Rune": 1})
+    def test_the_limits_of_runes_come_from_the_games_tables(self):
+        con = sqlite3.connect(":memory:")
+        self.addCleanup(con.close)
+        con.execute("create table socketable (name, wear_limit)")
+        con.executemany("insert into socketable values (?, ?)", [("Lone Rune", "1"), ("Common Rune", None), ("Old Eye", "1 Ancient Augment")])
+        with mock.patch.object(ob.db, "game", lambda: con):
+            self.assertEqual(LIMITED_RUNES.__wrapped__(), {"Lone Rune": 1, "Old Eye": 1})
 
     def levels(self, raw):
         return [level for level, *_ in ob.check_item(raw)]

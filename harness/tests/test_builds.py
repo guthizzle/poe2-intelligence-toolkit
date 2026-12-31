@@ -255,7 +255,7 @@ class Reading(Case):
         self.build()
         import obtainable
         import tree_path
-        with mock.patch.object(obtainable, "POB", self.top / "none"), mock.patch.object(tree_path, "TREE", self.top / "none"):
+        with mock.patch.object(obtainable, "POB", self.top / "none"), mock.patch.object(tree_path, "here", lambda: False):
             out = self.ok("test build")
             self.assertEqual(out["data"]["check_1_0"], {"done": False})
             self.assertIn("was skipped", next(w["text"] for w in out["warnings"] if w["code"] == "pob_unavailable"))

@@ -51,9 +51,10 @@ import obtainable  # noqa: E402
 import owned  # noqa: E402
 import price_match  # noqa: E402
 import receipt  # noqa: E402
+import tree_path  # noqa: E402
 import trade_link as tl  # noqa: E402
 import unique_copies  # noqa: E402
-from pob_headless import POB, Pob, PobError  # noqa: E402
+from pob_headless import Pob, PobError  # noqa: E402
 from prices import snapshots  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -750,8 +751,7 @@ def timeline(path: Path, todo: list[dict], base_names: dict[str, dict]) -> tuple
             raw = (f"Rarity: NORMAL\n{text[0]}" if len(text) == 1 else
                    "\n".join([f"Rarity: {'UNIQUE' if '(175, 96, 37)' in x['additional_text'] else 'RARE'}", *text[:2], f"Implicits: {count}", *text[2:]]))
         items.setdefault((slot, raw), {"slot": slot, "raw": raw, "windows": []})["windows"].append(tuple(x["level_interval"]))
-    nodes = json.loads((POB / "src" / "TreeData" / "1_0" / "tree.json").read_text(encoding="utf-8"))["nodes"]
-    ids = {n["stringId"]: int(k) for k, n in nodes.items() if "stringId" in n}
+    ids = {n["stringId"]: i for i, n in tree_path.load_tree().items() if "stringId" in n}
     for e in items.values():
         e["windows"].sort()
     return list(items.values()), {ids[p["id"]]: p["level_interval"][0] for p in build["passives"] if p["id"] in ids}

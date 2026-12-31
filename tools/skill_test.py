@@ -31,7 +31,6 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
@@ -46,6 +45,7 @@ import make_build  # noqa: E402
 import mana_fix  # noqa: E402
 import metrics  # noqa: E402
 import obtainable  # noqa: E402
+import pob_facts  # noqa: E402
 import prices  # noqa: E402
 import tree_path  # noqa: E402
 import tree_weights  # noqa: E402
@@ -111,12 +111,10 @@ def donors(at: int = 0) -> list[tuple[Path, str]]:
     return endgame([f.path for f in builds.all_files(builds.places()[0])]) or endgame(sorted((ROOT / "examples").glob("*.xml")))
 
 
-@lru_cache(None)
 def gem_level_at(skill: str, level: int) -> int:
-    """The highest gem level a character of this level can use, from PoB's table of the gem."""
-    file = next((t for f in sorted((mana_fix.POB / "src" / "Data" / "Skills").glob("*.lua")) if f'name = "{skill}"' in (t := f.read_text(encoding="utf-8"))), "")
-    table = file.partition(f'name = "{skill}"')[2].partition("levels = {")[2].partition("statSets")[0]
-    return max((int(n) for n, need in re.findall(r"\[(\d+)\] = \{[^\n]*?levelRequirement = (\d+)", table) if int(n) <= 20 and int(need) <= level), default=1)
+    """The highest gem level a character of this level can use."""
+    s = pob_facts.skill(skill)
+    return max((r["level"] for r in (s["levels"] if s else ()) if r["needs"] is not None and r["level"] <= 20 and r["needs"] <= level), default=1)
 
 
 def alone(skill: str, inside: str | None) -> str:

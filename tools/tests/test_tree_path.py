@@ -69,7 +69,7 @@ class WholeClusters(unittest.TestCase):
         self.assertEqual(ways({1, 2, 7}, both, branches=2)[0], set())
 
 
-@unittest.skipUnless(tp.TREE.exists(), "needs python tools/pob_sync.py")
+@unittest.skipUnless(tp.here(), "needs python tools/pob_sync.py")
 class AlternateAscendancy(unittest.TestCase):
     def test_an_abyssal_lich_has_the_shared_passives_and_its_own_in_place_of_some(self):
         nodes = tp.load_tree()

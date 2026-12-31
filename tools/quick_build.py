@@ -75,6 +75,7 @@ import mana_fix  # noqa: E402
 import map_speed  # noqa: E402
 import metrics  # noqa: E402
 import obtainable  # noqa: E402
+import pob_facts  # noqa: E402
 import skill_brief  # noqa: E402
 import skill_test  # noqa: E402
 import tree_path  # noqa: E402
@@ -824,12 +825,10 @@ def wanted(a: argparse.Namespace, plan: dict, folder: Path) -> tuple[aims.Aims, 
 
 def flask_life(items: dict[str, str], seconds: float) -> float:
     """Life a second over a fight this long from the life flask worn, pressed as often as it is full enough: PoB counts none. 0 without a flask."""
-    table = (mana_fix.POB / "src/Data/Bases/flask.lua").read_text(encoding="utf-8")
-    rows = re.findall(r'name = "([^"]+ Life Flask)".*?flask = \{ life = (\d+), duration = ([\d.]+), chargesUsed = (\d+), chargesMax = (\d+)', table, re.S)
     for slot, raw in items.items():
-        for name, life, lasts, used, most in rows if slot.startswith("Flask") else ():
-            if name in raw:
-                return min(float(life) / float(lasts), int(most) // int(used) * float(life) / max(seconds, float(lasts)))
+        if slot.startswith("Flask") and (found := pob_facts.flask_in(raw, "life")):
+            f = found[1]
+            return min(f["amount"] / f["seconds"], f["charges"] // f["charges_used"] * f["amount"] / max(seconds, f["seconds"]))
     return 0.0
 
 

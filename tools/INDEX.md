@@ -392,6 +392,8 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | [paths.py](paths.py) | Finds the private data folder (POE2_DATA_DIR, local/paths.json or workspace/). | Imported by tools that read or write private data. | (library) |
 | [lua_table.py](lua_table.py) | Reads PoB's Lua data tables. | Imported by builders. | (library) |
 | [known_by.py](known_by.py) | The four evidence labels (in-game measurement, PoB result, theoretical, unverified) and what each needs. | Imported by find.py, ledger.py and check.py. | (library) |
+| [pob_facts.py](pob_facts.py) | What Path of Building's own files say, as tables: the tree, gems, skills, bases, which stats it counts. Builds them, and reads them for every other tool. | A tool needs how PoB sees something; a new pin. | `python tools/get.py pob_facts`; `import pob_facts` |
+| [tests/test_pob_facts.py](tests/test_pob_facts.py) | Tests that these tables hold what Path of Building's files say. | After changing pob_facts.py or its tables. | `python tools/tests/test_pob_facts.py` |
 | [gem_page.py](gem_page.py) | A gem's whole page from the gem tables: facts, what it does at each level, from quality and what it sets off. | A tool needs a gem's words. | `import gem_page` |
 | [game_index.py](game_index.py) | Every unique, affinity, keyword, passive, base and rune as one record with a ref, from the tables. | A tool needs what the search knows of the game's own things, without the search. | `import game_index` |
 | [item_art.py](item_art.py) | Pictures of items and gems by name, and how many of a currency lie on one square. | A page shows items. | `import item_art` |

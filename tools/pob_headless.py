@@ -55,13 +55,13 @@ import sys
 import tempfile
 import threading
 import time
-import unicodedata
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fight_average  # noqa: E402
+import pob_facts  # noqa: E402
 import runlog  # noqa: E402
 import share_code  # noqa: E402
 
@@ -462,7 +462,7 @@ class Pob:
     def item_text(self, **item) -> dict:
         """{"raw": an item's text, "unread": lines PoB can't use}. unique= or base= (with mods), and runes, quality, roll 0 to 1."""
         if item.get("unique"):   # PoB writes names without accents: Mjolner
-            item["unique"] = unicodedata.normalize("NFKD", item["unique"]).encode("ascii", "ignore").decode()
+            item["unique"] = pob_facts.spelt(item["unique"])
         r = self._ask({"cmd": "item_text", **{k: v for k, v in item.items() if v not in (None, [], ())}})
         return {"raw": r["raw"], "unread": list(r["unread"] or [])}
 

@@ -50,6 +50,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
 import obtainable as ob  # noqa: E402
+import pob_facts  # noqa: E402
 import toolkit  # noqa: E402
 
 SIDE = {"prefix": "prefix", "suffix": "suffix", "desecrated-prefix": "prefix",
@@ -202,13 +203,8 @@ def unique_facts():
 
 @lru_cache(None)
 def unique_jewel_sockets():
-    """{unique: how many jewels go into the item itself}, from the Sockets line of PoB's list of uniques."""
-    out = {}
-    for f in sorted((ob.POB / "Data/Uniques").rglob("*.lua")):
-        for text in re.findall(r"\[\[(.*?)\]\]", f.read_text(encoding="utf-8"), re.S):
-            if m := re.search(r"^Sockets:(.*\bJ\b.*)$", text, re.M):
-                out[text.strip().splitlines()[0].strip().lower()] = m[1].count("J")
-    return out
+    """{unique: how many jewels go into the item itself}."""
+    return {r["name"].lower(): r["jewels"] for r in pob_facts.rows("uniques")}
 
 
 def jewel_sockets(raw):

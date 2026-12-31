@@ -38,6 +38,7 @@ local/tables.json
 /data/buffs/*
 /data/affinities/*
 /data/npc-dialogue/*
+/data/pob-facts/*
 !/data/*/README.md
 !/data/skill-gems-1_0/lineage-levels.tsv
 !/data/skill-gems-1_0/not-in-pob.tsv
