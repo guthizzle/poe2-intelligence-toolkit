@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import csv
 import json
 import os
 import re
@@ -36,6 +35,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_stages  # noqa: E402
+import db  # noqa: E402
+import gem_page  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
 import trade_link  # noqa: E402
@@ -57,8 +58,7 @@ def rows(name: str) -> list[dict]:
     file = ROOT / "data" / name
     if not file.exists():
         raise SystemExit(f"{file.relative_to(ROOT)} isn't here: python tools/setup_toolkit.py")
-    with file.open(encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f)) if name.endswith(".csv") else [json.loads(line) for line in f if line.strip()]
+    return db.rows(file)
 
 
 class Known:
@@ -73,10 +73,7 @@ class Known:
         self.gems = {g["name"]: g for g in rows("skill-gems-1_0/gems.csv")}
 
     def gem_text(self, name: str) -> list[str]:
-        file = ROOT / "data" / "skill-gems-1_0" / (self.gems[name]["file"] or "-")
-        if not file.is_file():
-            return []
-        text = file.read_text(encoding="utf-8")
+        text = gem_page.text(Path(self.gems[name]["file"] or "").stem)
         about = re.findall(r"^> (.+)$", text, re.M)
         first = re.search(r"^## Level 1\n((?:- .+\n?)*)", text, re.M)
         lines = re.findall(r"^- (.+)$", first[1], re.M) if first and self.gems[name]["kind"] == "support" else []

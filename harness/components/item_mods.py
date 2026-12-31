@@ -15,16 +15,14 @@ README = ROOT / "data/item-mods/README.md"
 TIERS_HINT = "only the best tier of each modifier is listed; give text for every tier"
 
 
-def base_rows(names) -> list[tuple[str, str, str]]:
-    """(name, class, pool) from data/item-bases/names.md, without the game's own unused bases ([DNT])."""
-    found = re.findall(r"^\| (.+?)\*? \| ([^|]+) \| [^|]* \| \[([a-z0-9-]+)\]", names.read_text(encoding="utf-8"), re.M)
-    return [r for r in found if not r[0].startswith("[DNT")]
+def base_rows(m) -> list[tuple[str, str, str]]:
+    """(name, class, pool) of every base, without the game's own unused ones ([DNT]). m: tools/mods.py."""
+    return [r for r in m.bases() if not r[0].startswith("[DNT")]
 
 
-def find_base(name: str, rows: list[tuple[str, str, str]]) -> tuple[str | None, str]:
+def find_base(name: str, rows: list[tuple[str, str, str]], pools: frozenset[str]) -> tuple[str | None, str]:
     """(base name, pool), the name None when only a group of bases was named. Raises not_found or ambiguous."""
     key = words(name)
-    pools = {p.stem for p in (ROOT / "data/item-mods/pools").glob("*.md")} - {"INDEX"}
     if "-".join(key) in pools:
         return None, "-".join(key)
     exact = [r for r in rows if words(r[0]) == key]
@@ -72,7 +70,7 @@ def get_item_mods(base: str, text: str | None = None, ilvl: int = 82, side: str 
     if source == "corrupted" and side:
         raise Problem("invalid", "Corrupted modifiers are neither prefix nor suffix: leave side out.",
                       retry=next_call("get_item_mods", base=base[:200], text=text and text[:200], source=source))
-    name, pool = find_base(base, base_rows(m.NAMES))
+    name, pool = find_base(base, base_rows(m), m.pools())
     all_mods = m.load(pool, source)
     rows = [r for r in all_mods if r["ilvl"] <= ilvl and (text or "").lower() in r["text"].lower()
             and side in (None, r["generation_type"])]

@@ -49,6 +49,7 @@ SUITES = [
     ("uptimes", "quick", "unittest", "tools/tests/test_uptimes.py"),
     ("blind jobs", "quick", "unittest", "tools/tests/test_blind.py"),
     ("table model", "quick", "unittest", "tools/tests/test_table_model.py"),
+    ("gem pages", "quick", "unittest", "tools/tests/test_gem_page.py"),
     ("layers", "quick", "unittest", "tools/tests/test_layers.py"),
     ("version check", "quick", "unittest", "tools/tests/test_toolkit.py"),
     ("commands page", "quick", "unittest", "tools/tests/test_commands.py"),

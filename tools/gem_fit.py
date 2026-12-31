@@ -21,6 +21,8 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
+import gem_page  # noqa: E402
 import obtainable  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,25 +43,17 @@ NEAR = 0.011    # a rounding apart is no difference
 def _pages() -> dict[str, tuple[str, str]]:
     """gem name in lower case -> (weapons it needs, its kind)."""
     out = {}
-    for f in (PAGES / "gems").glob("*.md"):
-        head = f.read_text(encoding="utf-8").split("\n## ", 1)[0]
-        got = {k: v for k, v in re.findall(r"^- \*\*(Weapons|Kind):\*\* (.*)$", head, re.M)}
-        name, need = head.splitlines()[0].removeprefix("# ").strip().lower(), got.get("Weapons", "")
-        if name in out:   # Mace Strike has a page for each weapon it comes with
+    for gem, name, kind, need in db.game().execute("select id, name, (select value from gem_fact where gem_id = g.id and fact = 'Kind'), coalesce("
+                                                   "(select value from gem_fact where gem_id = g.id and fact = 'Weapons'), '') from gem g order by id"):
+        if (name := name.lower()) in out:   # Mace Strike has a page for each weapon it comes with
             need = f"{out[name][0]}, {need}" if out[name][0] and need else ""
-        out[name] = (need, got.get("Kind", ""))
+        out[name] = (need, kind or "")
     return out
-
-
-@lru_cache(None)
-def _texts() -> dict[str, str]:
-    pages = [f.read_text(encoding="utf-8") for f in (PAGES / "gems").glob("*.md")]
-    return {p.splitlines()[0].removeprefix("# ").strip().lower(): p for p in pages}
 
 
 def text(gem: str) -> str:
     """The gem's whole page, which also names the skills it grants or triggers."""
-    return _texts().get(gem.lower(), "")
+    return gem_page.text(gem_page.named().get(gem.lower(), [""])[0])
 
 
 def weapons(gem: str) -> str:
@@ -73,7 +67,7 @@ def is_buff(gem: str) -> bool:
 
 @lru_cache(None)
 def _classes() -> dict[str, str]:
-    return {json.loads(line)["name"]: json.loads(line)["class_name"] for line in (ROOT / "data/item-bases/bases.jsonl").read_text(encoding="utf-8").splitlines()}
+    return {b["name"]: b["class_name"] for b in db.rows(ROOT / "data/item-bases/bases.jsonl")}
 
 
 def held(bases: list[str]) -> list[str]:

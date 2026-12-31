@@ -27,7 +27,6 @@ The game reads the file from "My Games/Path of Exile 2" once it is picked under 
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import re
 import shlex
@@ -38,6 +37,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import db  # noqa: E402
 import filter_rules as fr  # noqa: E402
 from filter_rules import Block  # noqa: E402
 
@@ -71,8 +71,7 @@ def bases(every: bool = False) -> list[dict]:
     file = ROOT / "data/item-bases/bases.jsonl"
     if not file.exists():
         raise SystemExit("data/item-bases isn't here: python tools/setup_toolkit.py")
-    rows = [json.loads(line) for line in file.open(encoding="utf-8")]
-    return [b for b in rows if every or b["release_state"] == "released" and not {"not_for_sale", "runeforged"} & set(b["tags"])]
+    return [b for b in db.rows(file) if every or b["release_state"] == "released" and not {"not_for_sale", "runeforged"} & set(b["tags"])]
 
 
 def middle(value) -> float:

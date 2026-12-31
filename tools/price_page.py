@@ -35,7 +35,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import item_value  # noqa: E402
 import line_worth  # noqa: E402
 import listings  # noqa: E402
-import mods  # noqa: E402
 import paths  # noqa: E402
 import price_error  # noqa: E402
 import price_match  # noqa: E402
@@ -47,8 +46,8 @@ PYODIDE = "314.0.8", "https://registry.npmjs.org/pyodide/-/pyodide-{}.tgz", "9a5
 ENGINE = "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide.mjs"
 LIBRARY = "python_stdlib.zip"
 TABLES = "modifier", "item_base", "trade_stat", "trade_item"   # the game tables an estimate and its trade link read through db.rows()
-BESIDE = "pool_modifier", "craft_weight", "trade_stat_kind"   # the tables beside them: which modifier a kind can roll and how often, where a trade site line can come from
-FILES = "data/item-bases/names.md", "data/trade/filters.json", *(f"schema/{n}" for n in value_model.db.GAME_SQL), "tools/listing_addon/manifest.json"
+BESIDE = "pool", "item_class", "pool_modifier", "craft_weight", "trade_stat_kind"   # the tables beside them: which modifier a kind can roll and how often, where a trade site line can come from
+FILES = "data/trade/filters.json", *(f"schema/{n}" for n in value_model.db.GAME_SQL), "tools/listing_addon/manifest.json"
 READ = "data/item-mods/mods.jsonl", "data/item-bases/bases.jsonl", "data/trade/items.tsv", "data/trade/stats.tsv"   # db.py answers these from the database, but only where the file exists
 LATER = "wearers",   # item_value.py imports it only when it runs
 WHOLE = 3            # from so many divines on, a price is a whole number of them. Below, 2.5 would be lost, so it is in chaos

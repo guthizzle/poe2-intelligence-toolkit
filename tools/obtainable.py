@@ -47,6 +47,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
+import gem_page  # noqa: E402
 import removed  # noqa: E402
 import owned  # noqa: E402
 import pob_sync  # noqa: E402
@@ -87,13 +88,8 @@ def limited_runes(src=POB):
 
 @lru_cache(None)
 def shared_runes():
-    """{rune: the kind one character may wear one of, such as Ancient Augment}, from the Limit column of data/item-mods/socketables.md."""
-    try:
-        rows = (Path(__file__).resolve().parent.parent / "data/item-mods/socketables.md").read_text(encoding="utf-8").replace("\\|", "/").splitlines()
-    except OSError:
-        return {}
-    cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows if r.startswith("|")]
-    return {c[0]: m[1] for c in cells if len(c) > 5 and (m := re.fullmatch(r"1 (\D+)", c[3]))}
+    """{rune: the kind one character may wear one of, such as Ancient Augment}."""
+    return {name: m[1] for name, limit in db.game().execute("select name, wear_limit from socketable where wear_limit is not null") if (m := re.fullmatch(r"1 (\D+)", limit))}
 
 
 def too_many_runes(root):
@@ -302,14 +298,13 @@ def check_line(line, pool_name, text, corrupted=False):
 def unique_lines():
     """Unique -> {shape of each line any copy of it can have: [the (low, high) of its numbers]}."""
     out = {}
-    with open(ROOT / "data/uniques/uniques.jsonl", encoding="utf-8") as f:
-        for u in map(json.loads, f):
-            rows = out[u["name"].lower()] = defaultdict(list)
-            cultivated = [x for group in u["cultivated_mods"] for x in (group if isinstance(group, list) else [group])]
-            for text in [*u["implicit"], *u["explicit"], *u["some_copies"], *u["utility_lines"], *u["hidden_lines"], *cultivated]:
-                for part in re.split(r"\n|\s/\s", str(text).replace(" (Hidden)", "")):
-                    key, nums = shape(part)
-                    rows[key].append(nums)
+    for u in db.rows(ROOT / "data/uniques/uniques.jsonl"):
+        rows = out[u["name"].lower()] = defaultdict(list)
+        cultivated = [x for group in u["cultivated_mods"] for x in (group if isinstance(group, list) else [group])]
+        for text in [*u["implicit"], *u["explicit"], *u["some_copies"], *u["utility_lines"], *u["hidden_lines"], *cultivated]:
+            for part in re.split(r"\n|\s/\s", str(text).replace(" (Hidden)", "")):
+                key, nums = shape(part)
+                rows[key].append(nums)
     return out
 
 
@@ -650,10 +645,7 @@ def near(name):
 @lru_cache(None)
 def fed_by(support):
     """What a support takes for every use, in words, or "": PoB counts it as always there. "12 Combo before each use", "Flask charges with every use"."""
-    try:
-        text = (ROOT / "data/skill-gems-1_0" / gem_index()[support.lower()]["file"]).read_text(encoding="utf-8")
-    except (KeyError, OSError):
-        return ""
+    text = gem_page.text(Path((gem_index().get(support.lower()) or {}).get("file") or "").stem)
     if m := re.search(r"Supported Skills require (\d+) (Combo|Glory) to use", text):
         return f"{m[1]} {m[2]} before each use"
     if re.search(r"consumes? .{0,40}flask charges", text, re.I):

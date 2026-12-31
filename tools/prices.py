@@ -183,9 +183,7 @@ def uniques() -> dict[str, int]:
 
 @functools.cache
 def base_names() -> frozenset[str]:
-    path = ROOT / "data/item-bases/names.md"
-    found = re.findall(r"^\| ([^|*]+?)\*? \|", path.read_text(encoding="utf-8"), re.M) if path.exists() else []
-    return frozenset(x.lower() for x in found)
+    return frozenset(n.lower() for n, in db.game().execute("select name from item_base where pool is not null"))
 
 
 def covers(key: str) -> str:

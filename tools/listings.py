@@ -305,7 +305,7 @@ def closeness(a: list[float], b: list[float]) -> float:
 @lru_cache
 def bases() -> dict[str, str]:
     """{base name: modifier pool}"""
-    return dict(re.findall(r"^\| ([^|]+?)\*? \|.*pools/([a-z0-9-]+)\.md\) \|$", mods.NAMES.read_text(encoding="utf-8"), re.M))
+    return {name: pool for name, _, pool in mods.bases()}
 
 
 @lru_cache(None)

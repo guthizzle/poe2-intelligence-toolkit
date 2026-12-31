@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_xml  # noqa: E402
 import db  # noqa: E402
+import gem_page  # noqa: E402
 import get  # noqa: E402
 import mechanic  # noqa: E402
 import paths  # noqa: E402
@@ -90,8 +91,8 @@ def spread(name: str) -> int:
 def known() -> dict[str, set[str]]:
     """Name -> what kinds of thing have it."""
     out: dict[str, set[str]] = defaultdict(set)
-    for p in (ROOT / "data" / "skill-gems-1_0" / "gems").glob("*.md"):
-        out[p.read_text(encoding="utf-8").splitlines()[0].lstrip("# ").strip()].add("gem")
+    for name in gem_page.named().values():
+        out[gem_page.every()[name[0]][0]].add("gem")
     for u in rows(ROOT / "data" / "uniques" / "uniques.jsonl"):
         out[u["name"]].add("unique")
         for s in u.get("grants_skills", []):
@@ -99,10 +100,8 @@ def known() -> dict[str, set[str]]:
     for n in tree().values():
         if n.get("name") and tree_path.kind(n) in ("notable", "keystone"):
             out[n["name"]].add("passive")
-    atlas = ROOT / "data" / "atlas-passives-1_0" / "nodes.md"
-    for line in atlas.read_text(encoding="utf-8").splitlines() if atlas.exists() else ():
-        if (cells := [c.strip() for c in line.strip("| ").split("|")]) and len(cells) == 5 and cells[1] not in ("Name", "---"):
-            out[cells[1].split(":")[0]].add("atlas passive")
+    for name, in db.game().execute("select name from atlas_passive"):
+        out[name.split(":")[0]].add("atlas passive")
     for b in rows(ROOT / "data" / "item-bases" / "bases.jsonl"):
         out[b["name"]].add("base")
     for r in rows(ROOT / "data" / "item-mods" / "socketables.md"):
