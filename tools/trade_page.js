@@ -29,7 +29,9 @@ const listing = (row) => {
     const tiers = [...mod.querySelectorAll(".lc.l")].flatMap((e) => e.textContent.match(/[PS]\d+/g) || []);
     if (words) (item[(after(mod, "item-mod--") || "explicit") + "Mods"] ??= []).push({ description: text(words), tier: tiers.join("+") });
   }
-  for (const word of ["Corrupted", "Sanctified"]) item[word.toLowerCase()] = new RegExp(`^${word}$`, "m").test(row.querySelector(".item-popup__content").innerText);
+  // By its own element: the page can put the word on one line of text with what stands beside it
+  const words = [...row.querySelectorAll(".item-popup__content *")].filter((e) => !e.children.length).map((e) => e.textContent.trim());
+  for (const word of ["Corrupted", "Sanctified"]) item[word.toLowerCase()] = words.includes(word);
   const sockets = row.querySelectorAll(".sockets .socket").length;
   if (sockets) item.sockets = Array(sockets).fill({});
   if (item.shown.quality) item.properties = [{ name: "Quality", values: [[`${number(item.shown.quality)}%`]] }];

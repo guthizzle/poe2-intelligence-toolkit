@@ -357,8 +357,16 @@ def shown_stats(text: str) -> dict[str, float]:
     if not any(v for k, v in out.items() if k != "quality"):   # typed in or cut short: gloves without their defence line were priced at 291 divines instead of about 50
         import value_model
         item, _ = read_item(text)
-        out |= value_model.unshown(item["base"], own_mods(item["mods"]))
+        runes = [text for mark, text, _ in map(split_mod, item["mods"]) if mark == "R" and not text.startswith("Bonded:")]   # saved listings show their damage with runes
+        out |= value_model.unshown(item["base"], own_mods(item["mods"]) + runes)
     return {k: v for k, v in out.items() if v}
+
+
+def corruption_seen(row: dict) -> dict:
+    """The row, marked corrupted when its mods prove it: only corruption puts an enchantment on an item, other than a passive allocated on an amulet
+    (all 165 such listings the add-on saved say corrupted, none says not). The reader of the trade page missed that word on some until 2026-12-31."""
+    proof = any(mark == "E" and not text.startswith("Allocates ") for mark, text, _ in map(split_mod, row["mods"].split(" | ")))
+    return {**row, "stats": re.sub(r"\bcorrupted=0\b", "corrupted=1", row["stats"])} if proof else row
 
 
 def own_mods(mods_: list[str]) -> list[str]:
@@ -644,7 +652,7 @@ def cmd_add(a) -> None:
         if not line.strip() or line.startswith("#"):
             continue
         cells = line.split("\t")
-        row = dict(zip(COLUMNS, cells + [""] * (10 - len(cells)))) | {"league": prices.LEAGUE, "source": a.source}
+        row = corruption_seen(dict(zip(COLUMNS, cells + [""] * (10 - len(cells)))) | {"league": prices.LEAGUE, "source": a.source})
         bad = problems(row) if len(cells) in (4, 10) else [f"{len(cells)} columns, expected 10, or 4 for a recheck"]
         if bad:
             sys.exit(f"{a.dump} line {n}: {'; '.join(bad)}. Nothing was saved")

@@ -73,7 +73,7 @@ today more than last week.
 ## After every read of the owner's own listings
 
 `python tools/my_listings.py check <notes.md>` puts it on their craft planner page (format: `--help`). Price what waits there (the page's `items`,
-state `waiting`), and give every price you tell them, also a cut, with `advise`.
+state `waiting`), and give every price you tell them, also a cut, with `advise`. A move of over a third needs a fresh search and the reason: it says how.
 
 ## Save what you learned
 
