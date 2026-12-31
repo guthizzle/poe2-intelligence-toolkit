@@ -277,6 +277,20 @@ def twin(key: str) -> str:
     return "|".join([head, *(",".join(sorted(re.sub(r"^x[zy]\d*", "x", re.sub(r"\+.*|[_!~]", "", part)) for part in side.split(","))) for side in sides)])
 
 
+def by_damage(sold: list[tuple[float | None, float]], most: int = 5) -> list[tuple[int, float]]:
+    """What the items of one place sell for by their damage: up to `most` groups of the same size, weakest first, as (damage, price). Nothing when they bring about the same.
+    One price for a whole place sold a crossbow with a high lightning roll for 64 div that brings 135 (2026-12-31)."""
+    sold = sorted((d, b) for d, b in sold if d)
+    n = min(most, len(sold) // SHOWS)
+    if n < 2:
+        return []
+    parts = [sold[len(sold) * i // n:len(sold) * (i + 1) // n] for i in range(n)]
+    out = [(round(statistics.fmean(d for d, _ in x)), statistics.fmean(b for _, b in x)) for x in parts]
+    for i in range(1, n):   # more damage never sells for less: two groups that say so are chance
+        out[i] = (max(out[i][0], out[i - 1][0] + 1), max(out[i][1], out[i - 1][1]))
+    return out if out[-1][1] >= 1.25 * out[0][1] else []
+
+
 class Finder:
     """Everything loaded for one base. say: gets a line of progress. held: the copied item in hand, which may have lines this base can't roll by itself."""
 
@@ -570,6 +584,10 @@ class Finder:
         owner to put a cheaper orb on the better item (2026-12-30). self.beside keeps what the best other step made there, so that the page can say why this one."""
         self.beside = {}
         with metrics.step("play rivals"):
+            if new := self.engine("ahead", start=self.starts[i], plan=self.plans[i][1])["items"]:
+                found = dict(zip((x["key"] for x in new), self.value(self.prices, new)))
+                self.engine("priced", sell=found)
+                self.sell = found | self.sell
             for turn in range(2):
                 changed = False
                 for p in self.engine("rivals", start=self.starts[i], plan=self.plans[i][1]):
@@ -671,6 +689,7 @@ class Finder:
             if not p["do"] and len(got := [x for k in p.get("same", [p["key"]]) for x in getattr(self, "ended", {}).get(k, ())]) >= SHOWS:   # one place holds weapons of 520 and of 620 damage: what it sells for is the average of those met, shown on the one nearest to that
                 self.sell[p["key"]] = usual = statistics.fmean(b for b, _ in got)
                 p["item"] = min(got, key=lambda x: abs(x[0] - usual))[1]
+                p["rolled"] = by_damage([(market.strength(o).get("dps"), b) for b, o in got])
             p["sells"], p["looks"] = self.sell.get(p["key"], 0.0), words(p["item"], self.places)
             if not p["do"] and (last := market.polished(p["item"], self.cost)[1]):
                 p["looks"] += f"; then {last['times']} {last['use']}s to {last['quality']}% quality, so that +3 counts as +4 ({last['cost']:.1f} div)"

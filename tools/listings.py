@@ -176,6 +176,14 @@ def unmarked(mods_: str) -> list[str]:
     return sorted(own_mods(mods_.split(" | ")))
 
 
+@lru_cache(None)
+def plain_base(name: str) -> str:
+    """The base in a magic item's name. A page the owner looked at names it "Electrocuting Dreaming Quarterstaff of Battle", and all 502 of those were left out of every price and start (2026-12-31)."""
+    if name in bases() or "," in name:   # a unique or rare: "Its Name, Its Base"
+        return name
+    return max((b for b in bases() if b in name and re.search(rf"(?<!\S){re.escape(b)}(?!\S)", name)), key=len, default=name)
+
+
 def history() -> list[dict]:
     """Every listing in this league with all its looks, oldest first. Only the listing id makes two looks one listing:
     items that merely look the same stay separate (see alike).
@@ -189,7 +197,7 @@ def history() -> list[dict]:
     for t, r in sorted(rows, key=lambda x: x[0]):
         i = items.setdefault(r["id"], {"id": r["id"], "looks": [], "version": 0})
         if r["base"]:
-            now_is = {k: r[k] for k in ("base", "ilvl", "stats", "mods")}
+            now_is = {**{k: r[k] for k in ("ilvl", "stats", "mods")}, "base": plain_base(r["base"])}
             i["version"] += bool(i.get("base")) and (
                 i["base"] not in r["base"] and r["base"] not in i["base"] or i["ilvl"] != r["ilvl"] or unmarked(i["mods"]) != unmarked(r["mods"]))
             i.update(now_is)

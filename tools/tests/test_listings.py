@@ -78,6 +78,12 @@ class Case(unittest.TestCase):
 
 
 class Finding(Case):
+    def test_a_magic_item_counts_as_one_of_its_base(self):
+        with mock.patch.object(listings, "bases", lambda: {"Heavy Belt": "belts", "Belt": "belts"}):
+            listings.plain_base.cache_clear()
+            self.assertEqual([listings.plain_base(n) for n in ("Robust Heavy Belt of the Bear", "Heavy Belt", "Headhunter, Heavy Belt", "Pope's Hat")], ["Heavy Belt", "Heavy Belt", "Headhunter, Heavy Belt", "Pope's Hat"])
+        listings.plain_base.cache_clear()
+
     def test_damage_counts_at_20_quality_and_sanctified_items_can_be_left_out(self):
         self.add(row(1, base="Greatsword", stats="pdps=340 edps=20 quality=0 corrupted=0"), row(2, base="Greatsword", stats="pdps=390 quality=20 corrupted=0 sanctified=1"),
                  row(3, base="Greatsword", stats="pdps=300 quality=0 corrupted=0"))

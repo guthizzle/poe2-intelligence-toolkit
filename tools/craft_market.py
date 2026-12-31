@@ -416,7 +416,10 @@ def starts(look, rows: list[dict], base: str, bank: float, level: int = 82, aim=
     fixed = sanctified()   # nothing can be crafted on those
     mine = [r for r in rows if (r["base"] == base or rolls) and not r["corrupted"] and r["div"] <= bank and r.get("id") not in fixed]
     blood = {shape(m["text"]) for m in pool if m["src"] == "blood"} - {shape(m["text"]) for m in pool if m["src"] == "roll"}
-    held = lambda own: [x | ({"locked": True} if shape(x["text"]) in blood else {}) for x in own]   # a bloodmark's line can't be removed, whatever the site calls it  # noqa: E731
+    made = {shape(m["text"]) for m in pool if m["src"] == "essence"} - {shape(m["text"]) for m in pool if m["src"] != "essence"}
+    # A bloodmark's line can't be removed, whatever the site calls it. A fractured line that only an essence gives is still the item's one crafted line: of 490 amulets with a fractured +20% quality
+    # one had another crafted line, and that base has a socket. A loop of essences on such an amulet looked like 75 div a craft, and the game refuses its first step (2026-12-31).
+    held = lambda own: [x | ({"locked": True} if shape(x["text"]) in blood else {}) | ({"made": "craft"} if x["locked"] and shape(x["text"]) in made else {}) for x in own]  # noqa: E731
     asked = [{"rarity": rarity(own), "lines": own, **socketed(r), "ilvl": int(r.get("ilvl") or level)} for r, own in ((r, held(lines(r, pairs))) for r in mine)]
     fits = lambda i: all(sum(x["side"] == s for x in i["lines"]) <= most[s] + (s == "suffix" and "Serle's Triumph" in i["runes"]) for s in ("prefix", "suffix"))  # noqa: E731
     offers, junk = [], []
