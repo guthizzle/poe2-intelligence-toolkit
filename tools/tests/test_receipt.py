@@ -41,6 +41,7 @@ class Case(unittest.TestCase):
         self.version, self.found = copy.deepcopy(GOOD), copy.deepcopy(CHECKED)
         for patch in (mock.patch.object(task.toolkit, "version", lambda **_: self.version),
                       mock.patch.object(task, "check_build", lambda _: copy.deepcopy(self.found)),
+                      mock.patch.object(task.outcomes, "at_start", lambda kind: []),      # it reads every sale and fight
                       mock.patch.object(task.runlog, "CURRENT", self.dir / "job.json"),
                       mock.patch.object(task.runlog, "LOCAL", self.dir / "logs"),
                       mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir / "private"), "POE2_UPDATED": "1"})):
@@ -131,24 +132,41 @@ class Finish(Case):
     def test_a_rare_is_never_priced_without_a_valuation(self):
         ran = lambda command, output="": [{"command": command, "exit": 0, "output": output}]  # noqa: E731
         for command in ("listings.py find staff", "listings.py value --item x"):
-            self.assertIn("item_value.py <file>", task.unpriced("30 div", ran(command)))
+            self.assertIn("item_value.py <file>", task.result_check.unpriced("30 div", ran(command)))
         missing = ran("item_value.py x", "ESTIMATE 235 div\n| Missing | nothing | no +4 levels in the data | none | |")
-        self.assertIn("call it an estimate", task.unpriced("30 div", missing))
-        self.assertEqual("", task.unpriced("Estimate: 235 div, from the same line on other items", missing))
-        self.assertEqual("", task.unpriced("5 div", ran("item_value.py x", "ESTIMATE 5.0 div")))
-        self.assertEqual("", task.unpriced("5 div", ran("prices.py show x")))
+        self.assertIn("call it an estimate", task.result_check.unpriced("30 div", missing))
+        self.assertEqual("", task.result_check.unpriced("Estimate: 235 div, from the same line on other items", missing))
+        self.assertEqual("", task.result_check.unpriced("5 div", ran("item_value.py x", "ESTIMATE 5.0 div")))
+        self.assertEqual("", task.result_check.unpriced("5 div", ran("prices.py show x")))
 
     def test_a_crafts_numbers_come_from_the_route_finder_or_are_called_unchecked(self):
         ran = lambda command, whole: [{"command": command, "exit": 0, "whole": whole}]  # noqa: E731
         best = "Good Bow\n    good-bow\n    19.2 div a try, loses 6% of the time\nGloves\n    gloves--by-hand\n    21 div a try"
-        self.assertIn("no run", task.unproven("19 div a try", ran("craft_rules.py x", "19 div"), []))
-        self.assertEqual("", task.unproven("+19 div a try, loses 6%", ran("craft.py best --bank 50", best), []))
-        self.assertIn("57", task.unproven("19 div a try, 1 in 57", ran("craft.py best", best), []))
-        self.assertIn("40, 60", task.unproven("sells for 40 to 60 div", ran("craft.py best", best), []))
-        self.assertIn("21", task.unproven("gloves: 21 div a try", ran("craft.py best", best), []))   # chances typed in by an agent
-        self.assertIn("typed in", task.unproven("21 div", ran("craft.py show gloves", best), []))
-        self.assertIn("own method", task.unproven("19 div", ran("craft.py best", best), [{"tool": "craft.py find"}]))
-        self.assertEqual("", task.unproven("19 div", ran("craft.py best", best), [{"tool": "mods.py"}]))
+        self.assertIn("no run", task.result_check.unproven("19 div a try", ran("craft_rules.py x", "19 div"), []))
+        self.assertEqual("", task.result_check.unproven("+19 div a try, loses 6%", ran("craft.py best --bank 50", best), []))
+        self.assertIn("57", task.result_check.unproven("19 div a try, 1 in 57", ran("craft.py best", best), []))
+        self.assertIn("40, 60", task.result_check.unproven("sells for 40 to 60 div", ran("craft.py best", best), []))
+        self.assertIn("21", task.result_check.unproven("gloves: 21 div a try", ran("craft.py best", best), []))   # chances typed in by an agent
+        self.assertIn("typed in", task.result_check.unproven("21 div", ran("craft.py show gloves", best), []))
+        self.assertIn("own method", task.result_check.unproven("19 div", ran("craft.py best", best), [{"tool": "craft.py find"}]))
+        self.assertEqual("", task.result_check.unproven("19 div", ran("craft.py best", best), [{"tool": "mods.py"}]))
+
+    def test_a_result_that_its_commands_did_not_print_fails_until_there_is_a_reason(self):
+        ran = lambda command, whole: [{"command": command, "exit": 0, "whole": whole, "output": whole}]  # noqa: E731
+        found = lambda *args, **more: {f["id"]: f["reason"] for f in task.result_check.findings(*args, **more)}  # noqa: E731
+        three = ran("item_value.py ring.txt", "ESTIMATE 3.2 div, 2 to 5")
+        self.assertEqual(found("price", "worth 500 div", three, {}), {"numbers": None})
+        self.assertEqual(found("price", "list it at 3 div", three, {}), {})
+        self.assertEqual(found("price", "a search link", three, {}, no_price=True), {})
+        self.assertEqual(found("research", "it lasts 9 days and gives 30%", ran("find.py x", "30% for 5 days"), {"numbers": "counted from the log"}), {"numbers": "counted from the log"})
+        self.assertEqual(found("tool", "500 div", three, {}), {})
+
+    def test_a_craft_with_faults_or_without_readers_is_not_finished(self):
+        import craft
+        ran = [{"command": "craft.py show good-bow", "exit": 0, "whole": "19 div", "output": ""}]
+        for faults, state, want in (("", "passed", []), ("half way", "passed", ["craft-faults"]), ("", "waiting", ["craft-readers"]), ("half way", "failed", ["craft-faults", "craft-readers"])):
+            with mock.patch.object(craft, "route", lambda name: {"id": "r1", "craft": name, "faults": faults}), mock.patch.object(craft, "reviewed", lambda run: state):
+                self.assertEqual([f["id"] for f in task.result_check.findings("craft", "19 div", ran, {})], want)
 
     def test_a_craft_receipt_says_so(self):
         code, out = self.run_task("finish", "craft", "gloves make 21 div", "--run", "craft_rules.py \"No Such Base\" --clears", "--skip", "saved=t", "--skip", "last-read=t", "--skip", "started=t", "--gaps", "none")
@@ -175,9 +193,9 @@ class Finish(Case):
 
     def test_a_price_job_that_names_no_price_says_so(self):
         ran = [{"command": "trade_link.py x", "exit": 0, "output": "https://..."}]
-        self.assertIn("--no-price", task.unpriced("a link to the belt", ran))
-        self.assertEqual("", task.unpriced("a link to the belt", ran, True))
-        self.assertIn("names a price", task.unpriced("the belt costs 5 div", ran, True))
+        self.assertIn("--no-price", task.result_check.unpriced("a link to the belt", ran))
+        self.assertEqual("", task.result_check.unpriced("a link to the belt", ran, True))
+        self.assertIn("names a price", task.result_check.unpriced("the belt costs 5 div", ran, True))
         code, out = self.run_task("finish", "price", "saved listings of staves", "--run", "listings.py find staff", "--no-price", "--skip", "saved=t", "--skip", "started=t", "--gaps", "none")
         self.assertIn("names no price", out.splitlines()[-1], out)
 
