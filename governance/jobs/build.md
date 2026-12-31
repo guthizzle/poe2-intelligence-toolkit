@@ -33,7 +33,7 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | PoB only |
 | `mana_fix.py <build.xml>` | Mana fixes | Toads, charge spenders: `mana_fight.py` |
 | `juice_boss.py ttk --pob <build.xml> --element <type>` | Juiced boss kill time, survival | A ceiling |
-| `boss_kills.py show`, `gap` | **Real boss damage** | Only their fights |
+| `outcomes.py builds`, `boss_kills.py gap` | **Real boss damage** against our promise, and PoB | Only their fights |
 | `mana_fight.py`, `charge_budget.py`, `ailments.py <build.xml>` | Mana, charges; ailments **both ways** | Plan: `fights.py plan` |
 | `obtainable.py <build.xml>`, `"Comet"`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: decide yourself |
 | `mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends, scales it; what fits | Not their worth |

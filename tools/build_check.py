@@ -156,6 +156,7 @@ import sources  # noqa: E402
 import job_guide  # noqa: E402
 import whats_left  # noqa: E402
 import build_stages  # noqa: E402
+import outcomes  # noqa: E402
 import shared_records  # noqa: E402
 import support_check  # noqa: E402
 import tree_path  # noqa: E402
@@ -1668,6 +1669,8 @@ def show(r: dict, everything: bool) -> None:
               + (f", survives a {x['chaos_hit_survived']:,} chaos hit" if x["chaos_hit_survived"] else ""))
         if x.get("to_quote_why"):
             print(f"  quote this beside it: {x['dps_to_quote']:,} DPS {x['to_quote_why']}")
+        if real := outcomes.at_level(x["level"]):
+            print(f"  the owner's real fights, {real}")
         if x.get("buttons"):
             print("  buttons: " + "; ".join(b["skill"] + (f" (cooldown {b['cooldown_s']:g} s)" if b["cooldown_s"] else "") for b in x["buttons"]))
     groups: dict[tuple, list[dict]] = {}

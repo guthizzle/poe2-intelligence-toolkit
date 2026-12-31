@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blind  # noqa: E402
+import outcomes  # noqa: E402
 import paths  # noqa: E402
 import receipt  # noqa: E402
 import records  # noqa: E402
@@ -329,9 +330,12 @@ def cmd_show(a) -> int:
     for w in asked("select number, why, at from build_withdrawn where build = ? and number is not null order by at", (e["id"],)):
         print(f"  WITHDRAWN, never quote: {w['number']}. {w['why']}")
     game = asked("select * from build_game where build = ? order by at", (e["id"],))
-    print("In game:" if game else "Not tested in game.")
+    real = outcomes.of_build([f["path"] for f in e["files"]]) if e["files"] else []
+    print("In game:" if game or real else "Not tested in game.")
     for g in game:
         print(f"  {g['at'][:10]} {g['result']}: {g['what']}{' = ' + g['value'] if g['value'] else ''} ({g['source'] or 'source not saved'})")
+    for r in real:
+        print(f"  The owner's boss fights, {r}")
     print("Files: " + ", ".join(f["path"] for f in e["files"]) if e["files"] else "No file: an idea only.")
     for folder in sorted({f["path"].rpartition("/")[0] for f in e["files"]}):
         if (notes := paths.private(*folder.split("/"), "working-notes.md")).exists():
@@ -373,9 +377,14 @@ def cmd_withdraw(a) -> int:
     return 0
 
 
+def tested(build_id: str, what: str, result: str, value: str | None, source: str) -> None:
+    """Saves what a build did in the game, for `show` and tools/outcomes.py."""
+    _save("build-game", row("BG", build=build_id, what=what, result=result, value=value, source=source))
+
+
 def cmd_tested(a) -> int:
     e = find(a.build)
-    _save("build-game", row("BG", build=e["id"], what=a.what, result=a.result, value=a.value, source=a.source))
+    tested(e["id"], a.what, a.result, a.value, a.source)
     print(f"{e['id']}: saved what happened in game")
     return 0
 

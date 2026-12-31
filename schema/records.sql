@@ -2163,3 +2163,35 @@ CREATE TABLE "fight_run" (
   PRIMARY KEY ("save", "line"),
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );
+
+-- What our tools said an item is worth. With an item_id: one of the owner's, saved by itself once a day while it was for sale (how = itself) or worked out later from the
+-- listings of that day (later), to hold its sale against (tools/price_told.py). Without: an answer somebody asked item_value.py for.
+CREATE TABLE "price_told" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "told_at" TEXT,
+  "item_id" TEXT REFERENCES known_trade_item(id) DEFERRABLE INITIALLY DEFERRED,
+  "base" TEXT,
+  "divine" REAL,
+  "sells" REAL,
+  "how" TEXT,
+  "behind" INTEGER,
+  "rough" INTEGER,
+  "base_id" TEXT REFERENCES known_base(id),
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+CREATE INDEX "price_told_item_id" ON "price_told" ("item_id");
+
+-- Which of the owner's characters plays which saved build, so that its boss fights can stand beside what we said that build does (tools/outcomes.py).
+CREATE TABLE "build_player" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "character" TEXT,
+  "build" TEXT REFERENCES known_build(id) DEFERRABLE INITIALLY DEFERRED,
+  "why" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);

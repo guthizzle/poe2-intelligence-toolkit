@@ -4,11 +4,12 @@
   python tools/owner_tests.py example        a filled-in test to copy: write yours to a file in the same shape
   python tools/owner_tests.py add <file.json> [--top]        put a test on the tab, or replace the one with the same id. --top: first in the list
   python tools/owner_tests.py result <id> pass|fail|unclear "what the recording showed, with its number" --changes "what it means for the build"
+         --rule <id of the ledger row that says it>  or  --no-rule "<why nobody will need it again>"
   python tools/owner_tests.py drop <id> --why "..."        take a test off that nobody needs run any more
   python tools/owner_tests.py now        what the tab shows
 
 Only a test whose answer changes a build the owner has picked goes on the tab, and only if the library has no firm answer (owner, 2026-12-22;
-projects/test-lab/protocols/README.md). `picked` says where they picked it. Set the pass and fail numbers before the first recording is seen.
+projects/test-lab/protocols/README.md). A result also goes to its build (`builds.py show`) and names the ledger row it became, so that nobody assumes it again. `picked` says where they picked it. Set the pass and fail numbers before the first recording is seen.
 Tests are rows of the table owner_test: every change is a new row. The app reads tests/tests.json, made from them here, within five minutes. What the owner marked (runs done, recorded, not worth it) is in the app's store,
 collection `tests`, one document per test id. Stdlib only.
 """
@@ -124,10 +125,20 @@ def add(a: argparse.Namespace) -> None:
 
 
 def result(a: argparse.Namespace) -> None:
+    import builds
+    import ledger
+    if a.rule and not any(r.get("id") == a.rule for name in ledger.LEDGERS for r in ledger.rows(name)):
+        raise SystemExit(f"no ledger row {a.rule}: save what the test showed first, python tools/ledger.py add predictions (or combos)")
     data = read()
-    find(data, a.id)["result"] = {"verdict": a.verdict, "said": a.said, "changes": a.changes, "at": now()}
+    test = find(data, a.id)
+    test["result"] = {"verdict": a.verdict, "said": a.said, "changes": a.changes, "at": now(), **({"rule": a.rule} if a.rule else {"no_rule": a.no_rule})}
     write(data)
-    print(f"{a.id}: {a.verdict}. The tab shows it under Results. Also save it where agents look: python tools/ledger.py add predictions")
+    print(f"{a.id}: {a.verdict}. The tab shows it under Results.")
+    if a.verdict != "unclear":
+        try:
+            builds.tested(builds.find(test["build"])["id"], test["title"], "works" if a.verdict == "pass" else "fails", a.said, f"in-game test {a.id}" + (f", {a.rule}" if a.rule else ""))
+        except SystemExit as e:
+            print(f"Not saved with a build: {e}. Say which: python tools/builds.py tested", file=sys.stderr)
 
 
 def drop(a: argparse.Namespace) -> None:
@@ -160,6 +171,9 @@ def main() -> None:
     q.add_argument("verdict", choices=["pass", "fail", "unclear"])
     q.add_argument("said")
     q.add_argument("--changes", required=True)
+    kept = q.add_mutually_exclusive_group(required=True)
+    kept.add_argument("--rule", help="the ledger row that now says what the game does")
+    kept.add_argument("--no-rule", help="why this result is no rule for other builds")
     q.set_defaults(run=result)
     q = s.add_parser("drop")
     q.add_argument("id")
