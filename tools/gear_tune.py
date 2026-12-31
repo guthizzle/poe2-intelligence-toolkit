@@ -26,6 +26,7 @@ it can't throw a good set away, and changes only what helps.
 Catalyst quality on rings and amulets is always tried. What it keeps without being told: elemental resistances at 75, attributes, Spirit, mana that lasts a juiced boss, and what the loadout has now of
 chaos resistance (to 75), rarity (to 100), effective life (97%) and movement speed. New modifiers are ones that roll normally at
 --ilvl or that an essence or alloy puts on (one of those on an item at most), at the middle of their range, or the top with --best-rolls: use that when the worn gear is at the top, or nothing will look better.
+A copy that is really for sale goes in with try_out.py "item: Belt = listing <id>": its lines stay, only what a free prefix or suffix, a rune or a catalyst adds is tried.
 A modifier it can't place (corrupted, a line PoB alone knows) stays. When no single change helps it tries two at once, such as a
 resistance moved to another slot, then takes a big gain that breaks a need and mends the rest round it. It prints every step. It sees only what the goal counts: check with tools/build_check.py.
 """
@@ -260,7 +261,7 @@ class Tune:
             side, groups = new["generation_type"], set(new["groups"])
             if any(groups & m["groups"] for m in mods) or self.aims.no("modifier", new["text"], slot):
                 continue   # one of a kind is all an item can have, and a better roll of the same line isn't another choice
-            dark = [m for m in mods if m["kind"] == "desecrated"] if new["domain"] == "desecrated" else made if new.get("crafted") else []   # an item has one of each at most
+            dark = [m for m in mods if m["kind"] == "desecrated" or any("{desecrated}" in lines[i] for i in m["lines"])] if new["domain"] == "desecrated" else made if new.get("crafted") else []   # an item has one of each at most
             added = self._line(slot, lines, [], "", new, "Jewel" if row["item_class"] == "Jewel" else slot)
             for m in mods:
                 if m["side"] == side and not self.stays(slot, lines, m) and (not dark or dark == [m]):
@@ -272,6 +273,8 @@ class Tune:
         return out
 
     def stays(self, slot: str, lines: list[str], mod: dict) -> bool:
+        if "Listed " in "".join(lines[1:2]) or any("{fractured}" in lines[i] for i in mod["lines"]):
+            return True   # a copy somebody sells is as it is (listings.as_typed), and nothing in the game takes a fractured line off
         said = [re.sub(r"\{[^}]*\}", "", lines[i]) for i in mod["lines"]]
         return (slot, mod["text"]) in self.held or any(self.aims.line_stays(slot, x) or (slot, x) in self.uncounted and not self.aims.no("modifier", x, slot) for x in said)
 
@@ -297,7 +300,7 @@ class Tune:
         """The same modifiers and runes on each other base of its kind that can have them."""
         lines, base, mods = worn_mods(self.items[slot])
         row = self.gear.bases.get(base)
-        if not row or row["item_class"] == "Jewel" or "Corrupted" in lines:
+        if not row or row["item_class"] == "Jewel" or "Corrupted" in lines or lines[1].startswith("Listed "):
             return []
         runes = tuple(x[6:] for x in lines if x.startswith("Rune: ") and x != "Rune: None")
         anoint = next((m[1] for x in lines if (m := re.search(r"\}Allocates (.+)$", x))), "")

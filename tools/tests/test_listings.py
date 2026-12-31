@@ -78,6 +78,16 @@ class Case(unittest.TestCase):
 
 
 class Finding(Case):
+    def test_a_saved_rare_becomes_an_item_with_its_locked_lines_marked(self):
+        self.add(row(7, stats="es=300 sockets=2 quality=10 corrupted=0", mods="F:+80 to maximum Life {P2} | 90% increased Energy Shield {P3} | D:+30% to Fire Resistance / +5 to Spirit | C:+20 to Intelligence | I:+1% to Cold Resistance | R:+20 to maximum Mana"))
+        self.assertEqual(listings.as_typed(lid(7)).split("\n"), [
+            "Rarity: RARE", "Listed 00000000", "Ancestral Tiara", "Item Level: 80", "Quality: 10", "Sockets: S S", "Rune: None", "Rune: None", "Implicits: 1", "+1% to Cold Resistance",
+            "{fractured}+80 to maximum Life", "90% increased Energy Shield", "{desecrated}+30% to Fire Resistance", "{desecrated}+5 to Spirit", "{crafted}+20 to Intelligence"])
+        self.add(row(8))
+        for wrong in ("0000", "9", ""):   # two begin with it, none does, no id
+            with self.assertRaises(LookupError):
+                listings.as_typed(wrong)
+
     def test_a_magic_item_counts_as_one_of_its_base(self):
         with mock.patch.object(listings, "bases", lambda: {"Heavy Belt": "belts", "Belt": "belts"}):
             listings.plain_base.cache_clear()

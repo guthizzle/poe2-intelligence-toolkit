@@ -369,6 +369,26 @@ def corruption_seen(row: dict) -> dict:
     return {**row, "stats": re.sub(r"\bcorrupted=0\b", "corrupted=1", row["stats"])} if proof else row
 
 
+LOCKED = {"F": "{fractured}", "D": "{desecrated}", "C": "{crafted}", "E": "{enchant}"}
+
+
+def as_typed(ident: str) -> str:
+    """A saved rare as Path of Building takes it, with its fractured, desecrated and crafted lines marked, so that a search offers only what can still be done to it.
+    ident: its id or the start of it. Its sockets are empty: a listing shows what its runes give and not their names."""
+    found = {r["id"]: r for r in sorted(saved_rows(), key=lambda r: r["time"]) if ident and r["id"].startswith(ident) and r["state"] != "gone"}
+    if len(found) != 1:
+        raise LookupError(f"{len(found)} saved listings have an id that starts with {ident!r}" + ("" if found else ": python tools/listings.py find lists those saved"))
+    r = next(iter(found.values()))
+    if r["base"] not in bases():
+        raise LookupError(f"{r['base']} isn't a rare's base: name a unique by its name")
+    size, lines = stats_of(r), [split_mod(m)[:2] for m in r["mods"].split(" | ") if m]
+    top, own = [(k, t) for k, t in lines if k in ("I", "E")], [(k, t) for k, t in lines if k not in ("I", "E", "R")]
+    sockets = int(size.get("sockets", 0))
+    return "\n".join(["Rarity: RARE", f"Listed {r['id'][:8]}", r["base"], f"Item Level: {r['ilvl']}", *([f"Quality: {size['quality']:g}"] if size.get("quality") else []),
+                      *(["Sockets: " + " ".join("S" * sockets), *["Rune: None"] * sockets] if sockets else []), f"Implicits: {len(top)}",
+                      *(LOCKED.get(k, "") + part for k, t in top + own for part in t.split(" / ")), *(["Corrupted"] if size.get("corrupted") else [])])
+
+
 def own_mods(mods_: list[str]) -> list[str]:
     return [text for mark, text, _ in map(split_mod, mods_) if mark not in ADDED]
 

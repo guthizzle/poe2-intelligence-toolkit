@@ -44,6 +44,7 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
               "Belt": {"unique": "Headhunter"}, "Ring 1": "<the item's whole text>"}
              Uniques get their current modifiers in the middle of their range; "roll": 1 for the best, 0 for the worst.
              An item with jewel sockets of its own (Tabula Rasa, a Bejewelled weapon such as Oro's Sacrifice) takes "jewels": [<item>, ...] and no runes.
+             {"listing": "8a457fc4"} is a saved rare by its id, with its fractured, desecrated and crafted lines marked.
              "catalyst": "Flesh" and "catalyst_quality": 20 on a ring, amulet or belt with "mods": write the numbers as they are without that quality.
              A modifier that grants a skill without naming its level ("Grants Skill: Sigil of Power") gets the highest the character can use.
              A typed item takes its runes' lines from its "Rune:" names. A rare without its own "level" gets the highest item level that
@@ -526,6 +527,13 @@ def item_raw(pob: Pob, where: str, item, warnings: list[str], level: int | None 
         if not any(affix_check.CATALYST_TAGS[kind] & set(tags.split(",")) for tags in re.findall(r"\{tags:([^}]*)\}", raw)):
             warnings.append(f"{where}: no modifier on it is of the kind a {kind} catalyst raises, so its quality does nothing")
         return pob.read_item(raw)["raw"].strip()
+    if isinstance(item, dict) and "listing" in item:
+        import listings
+        try:
+            item = listings.as_typed(str(item["listing"]))
+        except LookupError as e:
+            raise BadPlan(f"{where}: {e}") from None
+        item = pob.read_item(item)["raw"]
     if isinstance(item, str):
         if typed := rune_lines(item):
             used = rune_lines(pob.read_item(item.strip())["raw"])
