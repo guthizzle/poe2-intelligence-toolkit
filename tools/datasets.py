@@ -6,9 +6,9 @@
 
 Every build script calls stamp(), which writes data/<name>/_source.json beside the files it built:
 
-  {"built_from": ["raw/2026-12-23_repoe-poe2-items.jsonl", "repoe-poe2@789d4e61846b"], "fingerprint": "0123456789abcdef"}
+  {"built_from": ["raw/2026-12-23_repoe-poe2-items.jsonl", "repoe-poe2@789d4e61846b"], "code": "0123456789ab", "fingerprint": "0123456789abcdef"}
 
-A source is a file in research/raw/ or a pin in vendor/*.lock with the commit it was at. A dataset that stays on
+"code" is the version of the scripts that built it, for the tables in BUILT_BY. A source is a file in research/raw/ or a pin in vendor/*.lock with the commit it was at. A dataset that stays on
 an older pin on purpose says so by hand, and stamp() keeps the line while it applies:
 
   "keeps_older": {"pob-poe2@0123456789ab": "<why it is not rebuilt yet>"}
@@ -57,6 +57,15 @@ BUILD = {
     "wombgift-tree": "get.py wombgift_tree",
     "world-areas-1_0": "get.py areas --replace",
 }
+# The scripts whose code decides what a table holds, where every copy builds it from the pins alone: with other code it is built again.
+BUILT_BY = {
+    "affinities": ("affinities_build.py",),
+    "ascendancies": ("ascendancy_build.py",),
+    "keywords": ("keywords_build.py",),
+    "passives-1_0": ("passives_build.py",),
+    "skill-gems-1_0": ("gem_catalogue.py",),
+    "uniques": ("pob_uniques_capture.py", "uniques_build.py"),
+}
 STAMP = "_source.json"
 OWN_CHECK = {"prices"}
 DATED = {"ladder", "passive-weights"}  # measured at one moment: each keeps the pin it was built with when the pin moves
@@ -88,6 +97,19 @@ def pins() -> dict[str, str]:
 def pin(name: str) -> str:
     """The pinned source as built_from writes it."""
     return f"{name}@{pins()[name]}"
+
+
+def code_of(name: str) -> str:
+    """The version of the scripts that build this table, "" when nobody keeps track of it."""
+    texts = [(ROOT / "tools" / script).read_bytes().replace(b"\r\n", b"\n") for script in BUILT_BY.get(name, ())]
+    return hashlib.sha256(b"\0".join(texts)).hexdigest()[:12] if texts else ""
+
+
+def other_code(folder: Path) -> bool:
+    """The table was built by an older version of its scripts. One from before this was written down doesn't say, and counts as older too.
+    A table that also holds a capture of your own can't be built again from the pins, so it stays."""
+    was = read(folder)
+    return was.get("code", "") != code_of(folder.name) and not any(s.endswith(".jsonl") for s in was.get("built_from", []))
 
 
 def files(folder: Path) -> list[Path]:
@@ -126,7 +148,7 @@ def stamp(folder: Path | str, sources: list[Path | str] | None = None, add: bool
         raise SystemExit(f"{folder.name}: what it was built from is unknown; run its build script")
     current = {f"{name}@{commit}" for name, commit in pins().items()}
     keeps = {s: why for s, why in was.get("keeps_older", {}).items() if s in names and s not in current}
-    now = {"built_from": sorted(names), "keeps_older": keeps, "fingerprint": fingerprint(folder)}
+    now = {"built_from": sorted(names), "keeps_older": keeps, "code": code_of(folder.name) if sources else was.get("code", ""), "fingerprint": fingerprint(folder)}
     (folder / STAMP).write_text(json.dumps({k: v for k, v in now.items() if v}, indent=1, ensure_ascii=False) + "\n",
                                 encoding="utf-8", newline="\n")
 
@@ -138,12 +160,12 @@ def renew() -> str:
 
 
 def old_tables() -> list[str]:
-    """Tables Git leaves out that were built from an older pin: merging main moves the pins and not these."""
+    """Tables Git leaves out that were built from an older pin or by older code: merging main moves the pins and the code, and not these."""
     out, now = [], pins()
     for folder in sorted(p for p in DATA.iterdir() if p.is_dir() and p.name not in OWN_CHECK | DATED):
         was = read(folder) if files(folder) else {}
         old = [s for s in was.get("built_from", []) if (m := PIN.fullmatch(s)) and now.get(m[1], m[2]) != m[2] and s not in was.get("keeps_older", {})]
-        if old and not in_git(folder):
+        if (old or was and other_code(folder)) and not in_git(folder):
             out.append(folder.name)
     return out
 
