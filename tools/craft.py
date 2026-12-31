@@ -185,6 +185,11 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
 STOPS = "why it stops with room left"
 
 
+def played_out(f: route_finder.Finder, r: dict) -> dict:
+    """What the finder's plays of each step against its rivals said for this start."""
+    return getattr(f, "besides", {}).get(f.starts.index(r["start"]), {}) if r["start"] in getattr(f, "starts", ()) else {}
+
+
 def room_left(f: route_finder.Finder, r: dict) -> tuple[str, bool] | None:
     """For what sells most with a place still free: what going on would make of it, and what saved items as good and no fuller ask. The second value: both say that stopping is right."""
     ends = [p for p in r["plan"] if p["role"] == "sell"]
@@ -192,7 +197,8 @@ def room_left(f: route_finder.Finder, r: dict) -> tuple[str, bool] | None:
     if not top or not top["item"]["ready"] or len(top["item"]["lines"]) >= sum(f.places.values()):
         return None
     shown = top["item"]
-    played = next((f.beside[k] for k in top.get("same", [top["key"]]) if k in getattr(f, "beside", {})), None)
+    sides = played_out(f, r)
+    played = next((sides[k] for k in top.get("same", [top["key"]]) if k in sides), None)
     if played and played["mine"] == "sell":   # both ways were played on the same real items, which says more than one example of each result
         return f"played on {route_finder.RIVALS} of them: going on with {played['use']} instead brings {plain(played['less'])} div less on average after its cost", played["less"] > 0
     on = f.engine("choices", key=top["key"], plan=f.plans[f.starts.index(r["start"])][1], most=1) if r["start"] in f.starts else []
@@ -224,9 +230,9 @@ def plain(n: float) -> str:
 
 def beside(f: route_finder.Finder, r: dict) -> list[tuple]:
     """What the best other step would bring at the places a craft often comes to, both played out on the same real items."""
-    out = []
+    out, sides = [], played_out(f, r)
     for n, p in enumerate(r["plan"], 1):
-        got = next((f.beside[k] for k in p.get("same", [p["key"]]) if k in getattr(f, "beside", {})), None)
+        got = next((sides[k] for k in p.get("same", [p["key"]]) if k in sides), None)
         if not got or not p["do"] or got["mine"].split("|")[0] != p["do"]["use"]:
             continue
         many = next((a[0].count("|") for a in got["all"] if a[0].split("|")[0] == got["use"] and a[0] != got["mine"]), 0) if got["use"] == p["do"]["use"] else 0

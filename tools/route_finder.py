@@ -486,6 +486,7 @@ class Finder:
     def look_around(self, starts: list[dict], places: int, dear: float = 0.0, keep: int = 4) -> list[int]:
         """Explore from these starts, solve, play, correct the prices and odds, and again. Returns the starts that promise most, best first."""
         self.starts, prior = starts, defaultdict(list)
+        self.besides = {}
         self.asks = [(good_of(shown), s["cost"]) for s, shown in zip(starts, self.engine.look(starts)) if s["listed"]]
         with metrics.step("explore"):
             seen = self.engine("explore", starts=starts, most=EXPLORE if self.aim else min(places, WIDE), seconds=60)
@@ -575,14 +576,16 @@ class Finder:
                 self.plans[i] = (net, easy, promised) if score - net <= EASY * statistics.fmean(values) else (score, plan, promised)   # what a plan earns by telling apart items that look the same, nobody can earn
             best = sorted(best[:keep], key=lambda i: -self.plans[i][0]) + best[keep:]
             if places > SHORT:
-                self.sharpen(best[0])
+                for i in best[:keep]:   # each of them is judged and saved: with only the first one played out, the second kept faults that were mended in it
+                    if self.plans[i][0] > 0.5 * self.plans[best[0]][0]:
+                        self.sharpen(i)
         self.note("best starts: " + "; ".join(f"{self.plans[i][0]:+.1f}" for i in best[:keep]))
         return [i for i in best if self.plans[i][0] > -math.inf] or best[:1]
 
     def sharpen(self, i: int) -> None:
         """Play the near rivals of each step against each other on real items. A plan picks a step by the average of a few examples of where it leads, and those can be 40 div apart: one told the
-        owner to put a cheaper orb on the better item (2026-12-30). self.beside keeps what the best other step made there, so that the page can say why this one."""
-        self.beside = {}
+        owner to put a cheaper orb on the better item (2026-12-30). self.besides keeps what the best other step made there, so that the page can say why this one."""
+        self.besides = getattr(self, "besides", {}) | {i: (beside := {})}
         with metrics.step("play rivals"):
             if new := self.engine("ahead", start=self.starts[i], plan=self.plans[i][1])["items"]:
                 found = dict(zip((x["key"] for x in new), self.value(self.prices, new)))
@@ -591,7 +594,7 @@ class Finder:
             for turn in range(2):
                 changed = False
                 for p in self.engine("rivals", start=self.starts[i], plan=self.plans[i][1]):
-                    if p["key"] in self.beside and self.beside[p["key"]]["mine"] == p["steps"][0]["step"]:
+                    if p["key"] in beside and beside[p["key"]]["mine"] == p["steps"][0]["step"]:
                         continue
                     made = []
                     for x, s in zip(self.engine("against", start=self.starts[i], plan=self.plans[i][1], key=p["key"], steps=[s["step"] for s in p["steps"]], tries=RIVALS), p["steps"]):
@@ -611,7 +614,7 @@ class Finder:
                         own = top
                     other = max((m for m in made if m is not own), key=lambda m: m[0])
                     gap = [a - b for a, b in zip(own[1], other[1])]
-                    self.beside[p["key"]] = {"mine": own[3]["step"], "use": other[3]["use"], "omens": other[3]["omens"], "less": own[0] - other[0], "error": statistics.stdev(gap) / math.sqrt(len(gap)), "all": [[m[3]["step"], round(m[0], 2)] for m in made]}
+                    beside[p["key"]] = {"mine": own[3]["step"], "use": other[3]["use"], "omens": other[3]["omens"], "less": own[0] - other[0], "error": statistics.stdev(gap) / math.sqrt(len(gap)), "all": [[m[3]["step"], round(m[0], 2)] for m in made]}
                 if not changed:
                     break
 
