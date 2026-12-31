@@ -175,7 +175,7 @@ FINE: dict[str, str] = {
     "tools/try_out.py:buff_lines": "Path of Building as the calculator: the pin and its settings",
     "tools/weights_carry.py:main": "compares or carries over raw game files, before the tables are built",
 }
-CIRCLES = (38, 7, 2)   # how many tools each circle of imports holds
+CIRCLES = (37, 7, 2)   # how many tools each circle of imports holds
 
 if __name__ == "__main__":
     import toolkit

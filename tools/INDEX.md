@@ -61,6 +61,7 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 |---|---|---|---|
 | [pob_headless.py](pob_headless.py) | Runs PoB headless: loads builds and swaps gear or supports fast. On Linux one PoB waits and is copied, so a start takes 0.02 seconds (decision 0039). | Scoring or testing any build. | `python tools/pob_headless.py setup` |
 | [pob/tree_rough.lua](pob/tree_rough.lua) | Tries whole passive trees on plain numbers, without PoB. | Not run directly. | (started by tree_rough.py) |
+| [conditions_build.py](conditions_build.py) | Fills the tables `condition`, `condition_enabler` and `condition_payoff` from the lines of uniques, passives, modifiers, runes and gems. | After a patch or a new PoB pin. | `python tools/get.py conditions` |
 | [pob/conditions.lua](pob/conditions.lua) | Asks PoB's line reader which state each line needs or sets. | Not run directly. | (started by conditions_build.py) |
 | [pob/server.lua](pob/server.lua) | The headless PoB server that pob_headless.py starts. | Not run directly. | (started by pob_headless.py) |
 | [mana_fix.py](mana_fix.py) | Makes a loadout sustain its main skill's mana with gear, flasks and jewels. | A loadout runs out of mana. | `python tools/mana_fix.py <build.xml> --loadout "<name>"` |

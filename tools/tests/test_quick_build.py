@@ -267,6 +267,25 @@ class Whole(unittest.TestCase):
             with self.assertRaises(qb.CantBuild):
                 qb.search(a, folder)  # never over a file
 
+    def test_an_enabler_stays_only_when_the_whole_build_is_better_for_it(self):
+        """Each gets gear and tree of its own on a copy: a loser leaves the build as it was, a winner is what the search ends with."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for gives, stays in ((0.8, False), (1.3, True)):
+                p = mock.Mock(state={"id": "s", "name": "Surrounded", "who": "player"}, slots=set(), gems=[], back=[], keeps=["item: Helmet"], shares={"boss": (0.9, None)}, deep=True, adds=0.1)
+                p.name = "Hat"
+                rank = mock.MagicMock()
+                rank.__enter__.return_value = mock.Mock(run=lambda: [p], worth_trying=lambda found: found, put_on=lambda plan, p: {**plan, "hat": True})
+                plain, m = plan(), {"dps": 100.0, "ehp": 10.0}
+                w = SimpleNamespace(plan=plain, now=m, best=(plain, m), title="x (lvl 95)", skill="s", need={}, aims=qb.aims.Aims(), rest=lambda: None, over=lambda: 0, score=lambda m: m["dps"],
+                                    file=lambda: Path(tmp) / f"{gives}.xml", measure=lambda plans: [{**m, "dps": 100.0 * gives}] * len(plans), gear=lambda share: "", new_tree=lambda share: "")
+                w.whole_fight = lambda plan, p: w.measure([plan])[0]
+                with mock.patch.object(qb.packages, "Rank", return_value=rank), mock.patch.object(qb.packages, "save") as save, mock.patch.object(qb.gear_search, "lacks", return_value=[]):
+                    qb.Work.packages(w, 2, Path("out.xml"))
+                self.assertEqual("hat" in w.plan, stays)
+                self.assertEqual("hat" in w.best[0], stays)
+                self.assertEqual("item: Helmet" in w.aims.said.get("keep", []), stays, "a later step keeps what won, and is free of what lost")
+                self.assertIs(save.call_args[0][6], stays)
+
     def test_mana_that_costs_too_much_damage_is_not_bought(self):
         for left, kept in ((0.5, True), (0.9, False)):
             with self.subTest(left=left), tempfile.TemporaryDirectory() as tmp:

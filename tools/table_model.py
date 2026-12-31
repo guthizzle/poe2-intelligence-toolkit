@@ -29,6 +29,7 @@ NO_KEY = {   # "table.column" or "*.column" -> why it needs no key
     "fight_hit.source": "a page of the library, or a ledger id", "fight_trigger.source": "a page of the library, or a ledger id", "fight_echo.source": "a page of the library, not a row", "fight_echo.pob_id": "PoB's own name for the skill; gem is the key",
     "fight_line.source": "a page of the library, not a row", "fight_stage.source": "a page of the library, not a row", "fight_release.source": "a page of the library, not a row", "fight_release.pob_id": "PoB's own name for the skill", "pack_burst.source": "a page of the library, not a row", "pack_skill.source": "a page of the library, not a row", "pack_skill.pob_id": "PoB's own name for the skill; gem is the key", "fight_stage.pob_id": "PoB's own name for the skill; gem is the key",
     "condition_uptime.source": "a page of the library, not a row",
+    "pob_stat_condition.condition": "Path of Building's own name for a condition, not our state",
     "pob_place.group_id": "Path of Building's number for a cluster on its drawing", "pob_place.client_id": "the client's name for a passive, some of places no table has",
     "pob_skill_stat.stat_id": "a stat of the client, and most of them PoB doesn't count", "pob_gem_id.game_id": "an id in old build files, some of gems that are gone",
     "trade_filter_option.id": "the trade site's word for the choice",

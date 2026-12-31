@@ -79,6 +79,7 @@ import obtainable  # noqa: E402
 import pob_facts  # noqa: E402
 import skill_brief  # noqa: E402
 import skill_test  # noqa: E402
+from skill_test import NO_SETS, rewarded, with_loadout, without_tree  # noqa: E402
 import tree_path  # noqa: E402
 from formula import BadFormula  # noqa: E402
 from pob_headless import Pob, PobError, level_in  # noqa: E402
@@ -91,7 +92,6 @@ BUFF_WORTH = 0.01   # of the score: less isn't worth a gem slot
 OTHER_CLASS = 0.05  # an ascendancy has to beat the lending build's own by this much of the score
 SOCKETS = 5         # jewel sockets taken for a new class, the nearest ones
 ASCENDANCY = 8      # points
-NO_SETS = {key: [] for key in make_build.SETS.values()}   # another class's tree has no passives of one weapon set yet
 NOT_A_BUFF = re.compile("Meta|Travel|Invocation|Conditional|Trigger", re.I)
 # Minutes each long step gets, for a search of eight; the short ones take 5 to 20 seconds each.
 FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))
@@ -136,10 +136,6 @@ def is_buff(name: str) -> bool:
 
 def power(m: dict | None) -> float:
     return gear_search.power(m, NEED)
-
-
-def with_loadout(plan: dict, **changes) -> dict:
-    return {**plan, "loadouts": [{**plan["loadouts"][0], **changes}]}
 
 
 # --- ascendancies ------------------------------------------------------------
@@ -189,30 +185,12 @@ def ascend(pob: Pob, ways: dict[int, list[int]], base: dict, rate, drop: list[in
         have, now = [*have, *new], m
 
 
-def rewarded(passives: list, level: int) -> list:
-    """The campaign rewards among these passives, with the usual ones where a saved build leaves some out."""
-    nodes = make_build.tree_data()["nodes"]
-    choices = [{s for name in tree_path.options(n).values() for s in (name.split(":")[0], name)} for n in nodes.values() if isinstance(n, dict) and n.get("isQuestReward") and n.get("options")]
-    have = [i for i in passives if any(i in c for c in choices) or isinstance(i, int) and nodes[i].get("isQuestReward") and not nodes[i].get("options")]
-    return have + [i for i in make_build.rewards(level) if i not in have and not any(i in c and c & set(have) for c in choices)]
-
-
 def with_rewards(plan: dict) -> dict:
     """The plan with what the campaign gives every character."""
     x, nodes = plan["loadouts"][0], make_build.tree_data()["nodes"]
     gifts = rewarded(x["passives"], level_in(x["name"]))
     own = [i for i in x["passives"] if i not in gifts and not (isinstance(i, int) and nodes[i].get("isQuestReward"))]
     return with_loadout(plan, passives=[*own, *gifts])
-
-
-def without_tree(plan: dict) -> dict:
-    """The plan with its passives' text typed in, so that any class can wear the same tree."""
-    x, nodes = plan["loadouts"][0], make_build.tree_data()["nodes"]
-    mine = [*x["passives"], *x.get(make_build.SETS[x.get("active_weapon_set", 1)], [])]
-    lines = [s for i in mine if isinstance(i, int) and not nodes[i].get("ascendancyName") and not nodes[i].get("isQuestReward") for s in tree_path.stats(nodes[i]) if "to any Attribute" not in s]
-    lines += [f"+{5 * len(v)} to {k.capitalize()}" for k, v in x["attributes"].items() if isinstance(v, list) and v]
-    return with_loadout(plan, passives=rewarded(x["passives"], level_in(x["name"])), **NO_SETS, attributes={}, jewels={}, custom={**x["custom"], skill_test.TREE: "\n".join(lines)},
-                        skills=[g for g in x["skills"] if g.get("from") in (None, *x["items"])])
 
 
 # --- the work ------------------------------------------------------------------
