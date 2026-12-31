@@ -40,7 +40,7 @@ crafts and no note is a source (decision 0047).
 | `python tools/top_gear.py lines "<base>"` | How many level 95+ characters have each line on a slot or popular base; `lines Jewel` counts jewels on the characters read | No rolls |
 | `python tools/exchange_feed.py now "<item>"` | What currency really sold for | Never rares or uniques |
 | `python tools/asking_prices.py --craft <id>` | What listings like the craft's finished items ask now | Asks, not sales |
-| `python tools/craft_sim.py build` | New weights, prices or patch data for the finder | Run it after each of those changes |
+| `python tools/craft_sim.py show` | How many bases, odds and material prices the finder has | It reads the database, so nothing has to be built after a change |
 
 The rules are rows in `schema/craft.sql`: change one with its library page, then `python tools/craft_sim.py rules`.
 

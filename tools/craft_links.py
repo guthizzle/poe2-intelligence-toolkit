@@ -5,14 +5,13 @@ so one link covers every way the tiers can fall. The other links drop one line e
 """
 from __future__ import annotations
 
-import json
 import re
 
 import craft_buyers
 import craft_market as market
+import craft_sim
 import db
 import listings
-import paths
 import trade_link
 
 FROM = {"roll": "", "essence": "essence", "abyss": "bone"}   # where a line comes from; from anywhere else a rune opened it
@@ -30,7 +29,7 @@ def category(base: str) -> str | None:
 def picks(base: str) -> dict:
     """Every line the base can have, as the trade site can search for it: {"kind": the trade site's category, "prefix" and "suffix": [[words, how it gets there, [[tier, its rolls, [[trade ids, least, most]]]]]]}, best tier first.
     least and most are the averages of its low and high rolls, as the trade site counts a line of two numbers. Lines the site has no search for are left out."""
-    pool = json.loads((paths.private("crafting", "sim") / f"{listings.bases()[base]}.json").read_text(encoding="utf-8"))["mods"]
+    pool = craft_sim.pool(listings.bases()[base])["mods"]
     stats = [r for r in trade_link.read_tsv("stats.tsv") if r["kinds"] not in ("sanctum", "skill")]
     scope = trade_link.find_item(base, trade_link.item_list(), None)[1]
     groups: dict[tuple, list] = {}

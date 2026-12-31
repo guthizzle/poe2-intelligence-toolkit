@@ -24,10 +24,10 @@ from datetime import datetime, timedelta, timezone
 import craft_buyers
 import craft_market as market
 import craft_rules
+import craft_sim
 import listings
 import metrics
 import mods
-import paths
 import value_model
 
 ENGINE = mods.ROOT / "projects/craft-planner/finder.js"
@@ -299,13 +299,12 @@ class Finder:
         self.base, self.level, self.say, self.clock = base, level, say, time.time()
         self.pool = listings.bases().get(base) or ""
         self.slot = value_model.slot(self.pool)
-        self.sim = paths.private("crafting", "sim")
-        index = json.loads((self.sim / "index.json").read_text(encoding="utf-8"))
-        self.kind = next((b["kind"] for b in index["bases"] if b["name"] == base), None)
+        known = craft_sim.bases().get(base.lower())
+        self.kind = known and known["kind"]
         if not self.kind:
             raise SystemExit(f"{base} isn't a base this finder knows")
-        self.places = market.places(next(b.get("implicits") or [] for b in index["bases"] if b["name"] == base), 2 if self.kind == "Jewel" else 3)
-        self.lines = json.loads((self.sim / f"{self.pool}.json").read_text(encoding="utf-8"))["mods"]
+        self.places = market.places(known["implicits"], 2 if self.kind == "Jewel" else 3)
+        self.lines = craft_sim.pool(self.pool)["mods"]
         self.pairs = market.doubles(self.lines)
         self.rows = market.saved(self.pool)
         self.own = sum(r["base"] == base for r in self.rows)
@@ -316,7 +315,7 @@ class Finder:
         elif self.own < ENOUGH:
             raise SystemExit(f"only {self.own} saved listings of {base}: too few to price what comes out. Save one search for it first (governance/jobs/price.md), or name the finished item and its price (--want, --total, --sells), or say that you keep it (--own)")
         self.priced_at = max((r["time"] for r in self.rows), default=datetime.now(timezone.utc))
-        self.cost, self.cost_at = index["prices"]["div"], index["prices"]["at"]
+        self.cost, self.cost_at = craft_sim.material_prices()["div"], craft_sim.material_prices()["at"]
         gold = market.gold()
         self.cost = {n: p + gold.get(n, 0) for n, p in self.cost.items()}
         with metrics.step("what sales bring"):
@@ -426,7 +425,7 @@ class Finder:
         self.say(f"[{time.time() - self.clock:4.0f} s] {text}")
 
     def open(self, classes: dict) -> None:
-        self.engine("open", sim=str(self.sim), base=self.base, cost=self.cost, classes=classes, ilvl=self.level, finish=RUNE, guide=self.guide, goals=self.aim.totals if self.aim else [])
+        self.engine("open", sim=str(craft_sim.exported(self.pool)), base=self.base, cost=self.cost, classes=classes, ilvl=self.level, finish=RUNE, guide=self.guide, goals=self.aim.totals if self.aim else [])
 
     def value(self, pool: market.Pool, shown: list[dict]) -> list[float]:
         """What each would really sell for: to the one buyer who pays most for it, who gives nothing for lines only another buyer wants (craft_buyers)."""

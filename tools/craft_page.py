@@ -27,6 +27,7 @@ import craft_buyers  # noqa: E402
 import craft_links  # noqa: E402
 import craft_rules  # noqa: E402
 import craft_market as market  # noqa: E402
+import craft_sim  # noqa: E402
 import db  # noqa: E402
 import listings  # noqa: E402
 import metrics  # noqa: E402
@@ -154,7 +155,7 @@ def one_floor(r: dict) -> None:
 def tiers(pool: str) -> dict[str, list[tuple[list, str]]]:
     """The tiers each line can roll at: {its shape: [([(lowest, highest) of each number], the text with its lowest numbers)]}."""
     out: dict[str, list] = {}
-    for m in json.loads((paths.private("crafting", "sim") / f"{pool}.json").read_text(encoding="utf-8"))["mods"]:
+    for m in craft_sim.pool(pool)["mods"]:
         low = re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", m["text"])
         out.setdefault(market.shape(low), []).append((market.spans(m["text"]), low))
     return out
@@ -242,7 +243,7 @@ def sums(r: dict, shown: dict) -> dict:
 
 def blocks(r: dict) -> list[list[str]]:
     """[a line as its shape, the line it keeps off the item]: for what the craft is after and what its alloys and essences add. An item can't have two lines of one group."""
-    pool = json.loads((paths.private("crafting", "sim") / f"{r['pool']}.json").read_text(encoding="utf-8"))
+    pool = craft_sim.pool(r["pool"])
     first = next((p for p in r["places"] if p["marks"]), None)   # before the rune is in, a reforge can't lock one of its lines
     runes = first and "socketed" not in (first["looks"] or "")
     groups: dict[str, set] = {}
@@ -261,7 +262,7 @@ def blocks(r: dict) -> list[list[str]]:
 
 def costs(r: dict) -> dict[str, float]:
     """What one of each material counted for in this run."""
-    index = json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["prices"]["div"]
+    index = craft_sim.material_prices()["div"]
     now, out = {n: v + market.gold().get(n, 0) for n, v in index.items()}, {}
     for p in r["places"]:
         if p["use"] and p["cost"]:
