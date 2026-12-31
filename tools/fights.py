@@ -51,7 +51,8 @@ def facts(pob, info: dict, plan: dict | None = None) -> dict:
         if row["chance"] is None:
             found = [m for t in lines if (m := re.search(rf"([\d.]+)% chance to Trigger {re.escape(row['name'])}(?: per (\d+) (Strength|Dexterity|Intelligence))?", t, re.I))]
             chances[ident] = sum(float(m[1]) * (int(base[m[3][:3].lower()] // int(m[2])) if m[2] else 1) for m in found)
-    return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": alone["mana"] + picked_up["mana"], "life_found": picked_up["life"], "remnants": picked_up["said"], "lines": lines, "energy": pob.energy(),
+    return {"main": info["context"]["main_skill"], "plan": plan, "chances": chances, "runs_itself": alone["mana"] + picked_up["mana"] - picked_up["scrap_mana"], "a_throw": picked_up["a_throw"],
+            "life_found": picked_up["life"], "remnants": picked_up["said"], "lines": lines, "energy": pob.energy(),
             "changes": [{k: r[k] for k in ("does", "event", "chance", "age", "seconds", "text", "keeps_low", "keeps_likely", "keeps_high") if k in r} for r in said]}
 
 
@@ -391,6 +392,10 @@ def simulate(rows: list[dict], told: dict, m: dict, *, life: float = 0.0, second
         said.append(f"{name}: {let_go['seconds']:g} s more for each use to let go ({let_go['basis']}): {let_go['why']} [{let_go['source']}]")
     if told.get("own_feed"):
         said.append(told["own_feed"])
+    if told.get("a_throw") and not plan.get("extra_mana"):   # scraps pay by the throw, a share of the pool this try has
+        thrown = {r["name"] for r in rows if r["stored"] and "Grenade" in r["name"]}
+        for s in steps:
+            s["gain"] += told["a_throw"] * m["mana"] if s["skill"] in thrown else 0.0
     if steps:
         if any(s["cost"] for s in steps):
             pool = Pool(m["mana_unreserved"], m["mana_regen"] + m["mana_leech"] + (float(plan["extra_mana"]) if plan.get("extra_mana") else told["runs_itself"]), longest=longest)
@@ -565,7 +570,7 @@ class Score:
         rows = [{"ailments": {}, "skill_part": None, **r} for r in m.get("parts") or []]
         if not rows:
             return {**m, "peak_dps": m["dps"]}
-        at = json.dumps([rows, m["mana_unreserved"], m["mana_regen"], m["mana_leech"], m["life"]], sort_keys=True)
+        at = json.dumps([rows, m.get("mana"), m["mana_unreserved"], m["mana_regen"], m["mana_leech"], m["life"]], sort_keys=True)
         if at not in self.known:
             try:
                 r = simulate(rows, self.constants["told"], m, seconds=fight_rows.setting("search_length"), n=int(fight_rows.setting("fights_in_search")))

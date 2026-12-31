@@ -187,6 +187,7 @@ class Remnants(unittest.TestCase):
         loop = [{"gems": [{"name": "Scrap Collector", "support": False, "lines": ["Gain an Ordnance after collecting 4 Scrap Parts"]}]}]
         pools, rune = {"mana": 1000, "life": 2000}, "Recover 3% of Maximum Mana when you collect a Remnant"
         self.assertAlmostEqual(mf.scraps(loop, [rune], 2.2, 0.2, pools)["mana"], 2 * 4 * 30)
+        self.assertAlmostEqual(mf.scraps(loop, [rune], 2.2, 0.2, pools)["a_throw"], 2 * 4 * 0.03 / 2.2)   # of maximum mana, whatever the pool
         self.assertAlmostEqual(mf.scraps(loop, [rune, "15% chance for Remnants you create to grant their effects twice"], 2.2, 0.2, pools)["mana"], 240 / 1.15)
         self.assertEqual(mf.scraps(loop, [], 2.2, 0.2, pools)["mana"], 0)
         self.assertEqual(mf.scraps(loop, [rune], 0.1, 0.2, pools)["mana"], 0)
