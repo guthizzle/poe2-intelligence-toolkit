@@ -33,6 +33,7 @@ its proof is build_numbers.py compare: judging someone else's build.
 When your own scripts tried many changes in PoB, record why with own-method first.
 A craft's odds and profits must be in the output of craft.py (find, best, show, next) or money_route.py show. Where they aren't, the receipt says NUMBERS
 UNCHECKED: say so beside the result.
+A script written during the job is said too: it became a tool, is filed as a gap, or was for one use: --script <name>="once: <why>".
 Web visits for game data are logged first: python tools/gaps.py log. Where nothing watched the job's calls (tools/job_watch.py), say --web none if there
 were none. An address that was no visit, or not for game data: --no-visit <host>="<why>".
 A build or craft is read last by a fresh agent who sees what the owner would see: python tools/last_read.py. Its receipt names that read.
@@ -52,6 +53,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -60,6 +62,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import accounts  # noqa: E402
 import blind  # noqa: E402
+import job_guide  # noqa: E402
 import builds  # noqa: E402
 import characters  # noqa: E402
 import datasets  # noqa: E402
@@ -71,8 +74,11 @@ import paths  # noqa: E402
 import private_check  # noqa: E402
 import receipt  # noqa: E402
 import runlog  # noqa: E402
+import shared_records  # noqa: E402
 import sources  # noqa: E402
 import toolkit  # noqa: E402
+import open_job  # noqa: E402
+from open_job import current, job_file, save_job  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 # kind -> the read-only toolkit commands that prove a result of that kind (script: allowed first words, () for any).
@@ -92,9 +98,7 @@ FINISH = {"build": "\"<file.xml>\"", "craft": "\"<result in a line>\" --run \"<c
 WRITES = ("--out", "-o", "--keep")      # options with which a command that otherwise reads writes a file
 UNVALUED = ("listings.py", "trade_link.py", "trade_service.py")   # they show listings or a link, not what an item is worth
 TOOK = re.compile(r"\b\d+(?:\.\d+)? s\b")   # how long a test run took differs every time
-JOBS = ROOT / "governance" / "jobs"      # one page of tools and rules for each kind
-HOW_TO_BUILD = ROOT / "governance" / "how-to-build.md"   # how to think about a build, before the tools (decision 0061)
-CURRENT = ROOT / "local" / "job.json"   # the job this copy is on
+OWN = ("build", "craft")                 # kinds whose result is held against what the owner wants
 STEPS = {"started": "start the job, to see what is already known: python tools/task.py start {kind} \"<the job>\"",
          "saved": "say what would change a later build, craft, price or play: --saved <ids>, or --skip saved=\"<why nothing>\"",
          "method": "say what the shared search couldn't do, because your own scripts tried {evals:,} changes in PoB: "
@@ -156,28 +160,6 @@ def known_ids(text: str) -> list[str]:
 
 
 # --- the job's own record ------------------------------------------------------
-def job_file(job_id: str) -> Path:
-    return paths.private("jobs", f"{job_id}.json")
-
-
-def current(subject: str | None = None) -> dict | None:
-    """The job started in this copy and not finished yet. One that finished with this very result counts too: a result is
-    often finished again after a fix or an update."""
-    try:
-        job = json.loads(job_file(json.loads(CURRENT.read_text(encoding="utf-8"))["id"]).read_text(encoding="utf-8"))
-    except (OSError, ValueError, KeyError):
-        return None
-    if job.get("outcome") == "stopped":
-        return None
-    return None if job.get("finished") and (subject is None or job.get("subject") != subject) else job
-
-
-def save_job(job: dict) -> None:
-    path = job_file(job["id"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(job, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-
-
 def ended(job: dict, outcome: str, end: float | None = None, why: str = "") -> dict:
     """The job with how it ended and where its time went. Without an end, that is the last thing in its log."""
     began = dt.datetime.fromisoformat(job["started"]).timestamp()
@@ -274,7 +256,7 @@ def in_batches(files: list[Path], size: int = 64) -> Iterator[str]:
 
 def known_gaps(kind: str) -> list[str]:
     """The costliest open gaps of the tools this kind of job uses."""
-    page = (JOBS / f"{kind}.md").read_text(encoding="utf-8")
+    page = (job_guide.JOBS / f"{kind}.md").read_text(encoding="utf-8")
     return [gaps.shown(g) for g in gaps.open_tool_gaps() if g["tool"].removesuffix(".py") in page][:MATCHES]
 
 
@@ -325,23 +307,27 @@ def start(a) -> int:
             print(said)
         if said := fresh_prices():
             print(said)
-    open_job = current()
-    if open_job:
-        print(f"note: the job \"{open_job['job']}\" was never finished; this one takes its place. A job with nothing to finish ends with "
+    if said := shared_records.at_start():
+        print(said)
+    unended = current()
+    if unended:
+        print(f"note: the job \"{unended['job']}\" was never finished; this one takes its place. A job with nothing to finish ends with "
               "python tools/task.py stop \"<why>\" (a build job adds --told).")
-        if not open_job.get("outcome"):
-            save_job(ended(open_job, "replaced"))
+        if not unended.get("outcome"):
+            save_job(ended(unended, "replaced"))
+    print("\n" + job_guide.toolkit_prompt(a.kind))
     began = dt.datetime.now(dt.timezone.utc)
     row = {"id": f"{began:%Y%m%d-%H%M%S}-{os.getpid() % 10000:04d}", "kind": a.kind, "job": job, "started": began.isoformat(timespec="seconds"),
-           "commit": toolkit.git("rev-parse", "--short", "HEAD"), "account": a.account, "own_methods": [], "finished": None, "receipt": None}
+           "commit": toolkit.git("rev-parse", "--short", "HEAD"), "account": a.account, "own_methods": [], "finished": None, "receipt": None,
+           "told": ["idea"]}
     if a.blind and not (who := blind.names(job)):
         raise Missing("Not started. A blind job names the skill it is about, as the game spells it.")
     if a.blind:
         row["blind"] = who
         blind.NOW = tuple(who)
         save_job(row)                  # so that what is read from here on is kept back too
-        CURRENT.parent.mkdir(exist_ok=True)
-        CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
+        open_job.CURRENT.parent.mkdir(exist_ok=True)
+        open_job.CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
     beside = ThreadPoolExecutor(3)   # these mostly wait for the shared folder, so they wait together
     done, found, before = beside.submit(earlier, job), beside.submit(library, job), beside.submit(runlog.measured_before, words(job), words)
     verdicts, gaps_known = past_verdicts(job), known_gaps(a.kind)   # both read the records database: one after the other
@@ -351,13 +337,14 @@ def start(a) -> int:
         print(f"\nBLIND JOB about {', '.join(row['blind'])}: what players and earlier jobs did with it is kept back, here and in the tools (tools/blind.py). "
               "Don't open the ladder, guides or old reports of it by hand; if you do see any, say so with the result.")
     save_job(row)
-    CURRENT.parent.mkdir(exist_ok=True)
-    CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
+    open_job.CURRENT.parent.mkdir(exist_ok=True)
+    open_job.CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
     for title, rows, none in (
             ("Past verdicts and checked combinations", verdicts, "none share its words. That is not approval."),
             ("Library (open one: python tools/find.py --open <ref>)", found.result(), "nothing fits. Try the game's own terms first."),
             ("Earlier results", done, "none saved here."),
             ("Measured in earlier jobs (a number, not a verdict)", [] if a.blind else before.result(), ""),
+            ("What the owner wants of a finished build, at least (build_check.py holds it against each)", owner_rules.wanted(job) if a.kind == "build" else [], ""),
             ("What the owner has said about such work (their words: python tools/owner_rules.py list --said)", owner_rules.at_start(a.kind, job), ""),
             ("The character who plays it: start from its level, tree and gear, and replace only what is worth its price", started_from(a.kind, job, a.blind), ""),
             ("Known tool gaps (report one again if it costs you time too)", gaps_known, "")):
@@ -368,8 +355,7 @@ def start(a) -> int:
 
         for name in skill_brief.skills_in(job)[:2]:
             print("\n" + skill_brief.brief(name))
-        print("\n" + HOW_TO_BUILD.read_text(encoding="utf-8").strip())
-    print("\n" + (JOBS / f"{a.kind}.md").read_text(encoding="utf-8").strip())
+    print("\n" + job_guide.job_prompt(a.kind))
     if pob:
         said = pob.communicate()[0].strip()
         print("\nPath of Building is set up here: no need to run setup." if pob.returncode == 0 else
@@ -381,10 +367,21 @@ def start(a) -> int:
         print("\nThe owner has two accounts. This job counts main's gear as owned; one for the other starts with --account crafting-alt (tools/accounts.py).")
     if a.account != accounts.MAIN:
         print(f"\nThis job is for the owner's {a.account}: only that account's own gear counts as owned (tools/accounts.py).")
+    if a.kind in OWN and (said := shared_records.warning()):
+        print("\n" + said)
     print(f"\nStarted job {row['id']}.\nAs you work, file each tool that is wrong, slow, missing or crashes, when it happens: "
           "python tools/gaps.py tool <tool> --needed \"...\" --instead \"...\" --minutes <lost>\n"
           f"Before you give the result: python tools/task.py finish {a.kind} {FINISH[a.kind]} --saved <ids, or --skip saved=\"<why nothing>\">"
           " [--gaps none, only if no tool fell short] [--web none, only if no web page or search was visited; else gaps.py log first]")
+    return 0
+
+
+def prompt(a) -> int:
+    """The prompts of a job without starting one: for an agent who does a part of it, or whose memory was shortened."""
+    print(job_guide.toolkit_prompt(a.kind) + "\n\n" + job_guide.job_prompt(a.kind))
+    if a.kind in job_guide.PAGES and (job := current()) and job["kind"] == a.kind:
+        for step in job.get("told", [])[1:]:
+            print("\n" + job_guide.part(a.kind, step))
     return 0
 
 
@@ -496,7 +493,7 @@ def run_again(kind: str, command: str) -> dict:
         raise Missing(f"--run {command!r} can't prove a {kind} result. These can: {shown}")
     if writes := [w for w in words[1:] if w.split("=")[0] in WRITES]:
         raise Missing(f"--run {command!r} would write a file ({writes[0]}). Leave that out: a proof only reads")
-    done = subprocess.run([sys.executable, str(ROOT / "tools" / script), *words[1:]], cwd=ROOT, stdin=subprocess.DEVNULL,
+    done = subprocess.run([sys.executable, str(ROOT / "tools" / script), *words[1:]], cwd=ROOT, stdin=subprocess.DEVNULL, env={**os.environ, "POE2_PROOF": "1"},
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=RUN_SECONDS)
     out = done.stdout.strip()
     return {"command": shlex.join([script, *words[1:]]), "exit": done.returncode, "whole": out,
@@ -562,6 +559,37 @@ def web_visits(job: dict | None, none: bool, excused: dict[str, str]) -> tuple[d
     return kept, ""
 
 
+FATE = {"tool": "it is a tool of the toolkit now", "gap": "filed as a gap: what the toolkit lacked", "once": "for this one use"}
+SKIPPED = {"node_modules", "site-packages", "__pycache__", ".git", "vendor"}
+
+
+def own_scripts(job: dict, spent: dict, file: Path | None = None) -> list[str]:
+    """Scripts written during this job: those that ran PoB, and new ones in the temporary folder, in this copy and beside the build. The private folder is
+    shared with other jobs, so one there is only seen when it ran PoB or stands beside the build."""
+    since, found = dt.datetime.fromisoformat(job["started"]).timestamp(), {Path(s).name for s in spent["own_scripts"]}
+    for row in (toolkit.git("status", "--porcelain", "-uall") or "").splitlines():
+        if row.startswith("??") and row.endswith(".py") and not row[3:].startswith("tools/"):
+            found.add(Path(row[3:]).name)
+    places = [] if toolkit.switched_off() else [Path(tempfile.gettempdir())]
+    for place in [*places, *([file.parent] if file else [])]:
+        for at, folders, names in os.walk(place):
+            deep = len(Path(at).relative_to(place).parts)
+            folders[:] = [] if deep > 4 else [f for f in folders if f not in SKIPPED and not (Path(at) / f / ".git").exists()]
+            for n in names:
+                with contextlib.suppress(OSError):
+                    if n.endswith((".py", ".js", ".mjs", ".lua")) and (Path(at) / n).stat().st_mtime >= since:
+                        found.add(n)
+    return sorted(found - {"-", "-c", ""})
+
+
+def fates(texts: list[str]) -> dict[str, str]:
+    """--script <name>=<tool|gap|once>: <what>, checked."""
+    out = pairs(texts, "--script")
+    if bad := [n for n, w in out.items() if w.partition(":")[0].strip() not in FATE or not w.partition(":")[2].strip()]:
+        raise Missing(f"--script {bad[0]}=\"tool: <which>\", \"gap: <its id>\" or \"once: <why no later job needs it>\"")
+    return out
+
+
 # --- commands ----------------------------------------------------------------
 def finish(a, argv: list[str]) -> int:
     if not os.environ.get("POE2_UPDATED") and toolkit.outdated(toolkit.version(force=True)):
@@ -609,13 +637,17 @@ def finish(a, argv: list[str]) -> int:
     covered = {g["tool"] for g in filed} | {gaps.tool_name(t) for t in fine}
     missing += [f"{tool}: {why}. File a gap for it (python tools/gaps.py tool {tool} ...), or --no-gap {tool}=\"<why it was fine>\""
                 for tool, why in (runlog.fell_short(job["id"]) if job and "gaps" not in skipped else {}).items() if tool not in covered]
+    scripts = fates(a.script)
+    if job and "*" not in scripts and (loose := [s for s in own_scripts(job, spent, Path(text).expanduser() if a.kind == "build" and is_build(text) else None) if s not in scripts]):
+        missing.append(f"say what became of {len(loose)} script{'s' * (len(loose) > 1)} written during this job ({', '.join(loose[:8])}{' ...' if len(loose) > 8 else ''}). Would a later job need one? Then build it into the "
+                       "tool it belongs to, or file the gap. --script <name>=\"tool: <which>\", \"gap: <its id>\" or \"once: <why>\"; * is all of them")
     web, unlogged = web_visits(job, a.web == "none", pairs(a.no_visit, "--no-visit"))
     missing += [unlogged] if unlogged else []
     if missing:
         raise Missing("Before finishing:\n  " + "\n  ".join(missing))
     body = {"format": receipt.FORMAT, "id": "", "kind": a.kind, "subject": "", "made": now(), "toolkit": version(),
             "pob": receipt.pob_pin(), "loadouts": [], "findings": [], "runs": [], "saved": saved, "skipped": skipped, "ok": False,
-            "gaps": [g["id"] for g in filed], "no_gap": fine, "web": web, "read": read,
+            "unheld": shared_records.missing() if a.kind in OWN else [], "gaps": [g["id"] for g in filed], "no_gap": fine, "scripts": scripts, "web": web, "read": read,
             "job": {k: job[k] for k in ("id", "job", "started", "own_methods")} | {"deep_dives": job.get("deep_dives", []), "time": spent} if job else None}
     if a.kind == "build":
         file = Path(" ".join(a.subject)).expanduser()
@@ -685,6 +717,8 @@ def stop(a) -> int:
         raise Missing(f"no build file is at {a.best}")
     told, fails = " ".join(a.why), []
     if job["kind"] == "build":   # a stop is a verdict, and some that nobody else read were wrong
+        if not (a.best and a.read_by) and (words := job_guide.tell("build", "stop")):
+            raise Missing(f"Not stopped yet. Read this once, then run it again, with --best <file> and --read-by <who> where you have them:\n\n{words}")
         heard = (a.told or "").strip()
         if not heard or heard.lower() != "nothing" and not a.best:
             raise Missing(NO_BUILD if heard else TOLD)
@@ -824,6 +858,9 @@ def main(argv: list[str]) -> int:
     s.add_argument("--account", choices=accounts.NAMES, default=accounts.MAIN, help="whose gear counts as owned")
     s.add_argument("--data", metavar="FOLDER", help="where private data is kept (log, gaps, results); this copy remembers it")
     s.set_defaults(do=start)
+    w = sub.add_parser("prompt", help="only the toolkit's prompt and the job's: for a part of a job somebody else started, or after your memory was shortened")
+    w.add_argument("kind", choices=PROOF)
+    w.set_defaults(do=prompt)
     o = sub.add_parser("own-method", help="record why a standard tool didn't fit")
     o.add_argument("looked_at", metavar="tool")
     o.add_argument("--limit", required=True, help="what it can't do for this job")
@@ -840,6 +877,7 @@ def main(argv: list[str]) -> int:
     f.add_argument("--accept", action="append", default=[], metavar="FINDING=WHY")
     f.add_argument("--gaps", choices=["none"], help="no tool fell short in this job")
     f.add_argument("--no-gap", action="append", default=[], metavar="TOOL=WHY", help="why a tool the log points at was fine")
+    f.add_argument("--script", action="append", default=[], metavar="NAME=FATE", help="what became of a script written in this job: tool: <which>, gap: <id> or once: <why>; the name * is all of them")
     f.add_argument("--web", choices=["none"], help="this job visited no web page or search for game data")
     f.add_argument("--no-visit", action="append", default=[], metavar="HOST=WHY", help="an address the watcher noted that was no lookup of game data")
     f.add_argument("--no-price", action="store_true", help="price: the result is a link, a list or listings, and names no price")

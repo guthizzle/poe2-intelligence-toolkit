@@ -168,14 +168,13 @@ FINE: dict[str, str] = {
     "tools/screen_reader.py:Reader.__init__": "settings and locks of this computer",
     "tools/screen_reader.py:only_one": "settings and locks of this computer",
     "tools/shopping_list.py:Planner.__init__": "the build itself is a file",
-    "tools/task.py:start": "settings and locks of this computer",
     "tools/top_gear.py:cmd_add": "reads a file somebody hands to it",
     "tools/trade_paths.py:scan": "reads code, not data",
     "tools/tree_diff.py:main": "compares or carries over raw game files, before the tables are built",
     "tools/try_out.py:buff_lines": "Path of Building as the calculator: the pin and its settings",
     "tools/weights_carry.py:main": "compares or carries over raw game files, before the tables are built",
 }
-CIRCLES = (62, 21, 7, 2)   # how many tools each circle of imports holds
+CIRCLES = (61, 21, 7, 2)   # how many tools each circle of imports holds
 
 if __name__ == "__main__":
     import toolkit

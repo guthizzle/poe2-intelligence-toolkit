@@ -29,7 +29,7 @@ class Case(unittest.TestCase):
         self.dir = Path(tmp.name)
         for patch in (mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir / "private"), "POE2_LOG": "1", "POE2_UPDATED": "1"}),
                       mock.patch.object(runlog, "LOCAL", self.dir / "logs"), mock.patch.object(runlog, "CURRENT", self.dir / "job.json"),
-                      mock.patch.object(task, "CURRENT", self.dir / "job.json"), mock.patch.object(task.toolkit, "version", lambda **_: CURRENT),
+                      mock.patch.object(task.open_job, "CURRENT", self.dir / "job.json"), mock.patch.object(task.toolkit, "version", lambda **_: CURRENT),
                       mock.patch.object(task, "check_build", lambda _: {"loadouts": [], "findings": []}),
                       mock.patch.object(task, "past_verdicts", lambda _: []), mock.patch.object(task, "library", lambda _: []),
                       mock.patch.object(task, "earlier", lambda _: [])):

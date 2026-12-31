@@ -42,6 +42,7 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import job_guide  # noqa: E402
 import affix_check  # noqa: E402
 import aims  # noqa: E402
 import fight_average  # noqa: E402
@@ -597,6 +598,7 @@ def main() -> int:
     ap.add_argument("--minutes", type=float, default=2)
     fight_average.option(ap)
     a = ap.parse_args()
+    job_guide.say("build", "make")
     if a.average:
         return fight_average.again(main, a)
     a.free = {x.strip() for x in a.free.split(",") if x.strip()}

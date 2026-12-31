@@ -1,7 +1,7 @@
 # Jobs: the rules and tools for each kind of work
 
-`python tools/task.py start <kind> "<job>"` prints the page for its kind, so rules reach an agent when the job starts, also
-in a thread that is days old. Don't copy these rules into CLAUDE.md or a prompt.
+`python tools/task.py start <kind> "<job>"` prints the toolkit's prompt (`CLAUDE.md`), then the job's: how to think about it, then the page for its kind. So they reach an
+agent when the job starts, also in a thread that is days old. `task.py prompt <kind>` prints only those. One place per rule: don't copy one into another prompt.
 
 | Kind | Page |
 |---|---|
@@ -11,9 +11,10 @@ in a thread that is days old. Don't copy these rules into CLAUDE.md or a prompt.
 | research | [research.md](research.md) |
 | tool | [tool.md](tool.md) |
 
-A build job prints [how-to-build.md](../how-to-build.md) first: how to think about a build, in one page under 8,000 characters. A lesson
-about thinking goes in there by making it better, not longer (decision 0061).
+How to think about a job stands at the top of its page. For builds and crafts it is longer and split by step: [how-to-build.md](../how-to-build.md) and
+[how-to-craft.md](../how-to-craft.md). The first step comes with the start, each later one from the tool that is run then (`tools/job_guide.py`, decision 0071). A lesson
+about thinking makes a page better, not longer: at most 5,000 characters for a first step, 3,000 for a later one. One that a function can check becomes the check instead.
 
 A new kind of job is a page here plus a row in `PROOF` in `tools/task.py`, which says what proves its result. Each page
-opens with a table of tools and what each one **can't** do: when a tool gains or loses a limit, change it here, in the
-same push. Keep a page under 7,000 characters. Where the rules came from: decision 0026.
+has a table of tools and what each one **can't** do: when a tool gains or loses a limit, change it here, in the
+same push. Keep a page under 8,000 characters. Where the rules came from: decision 0026.

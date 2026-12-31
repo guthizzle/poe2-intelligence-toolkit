@@ -55,6 +55,8 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aims  # noqa: E402
 import build_check  # noqa: E402
+import job_guide  # noqa: E402
+import whats_left  # noqa: E402
 import build_stages  # noqa: E402
 import builds  # noqa: E402
 import fight_average  # noqa: E402
@@ -65,6 +67,7 @@ import make_build  # noqa: E402
 import prices  # noqa: E402
 import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
+import map_speed  # noqa: E402
 import metrics  # noqa: E402
 import obtainable  # noqa: E402
 import skill_brief  # noqa: E402
@@ -860,6 +863,12 @@ def beyond(build: Path, title: str, skill: str, boss: str = "") -> list[str]:
             out.append(f"Packs: {c['uses'] / c['packs']:.1f} uses a pack, {c['packs_ps']:.2f} packs a second, one use covers {pack_clear.covers(c)}. PoB counts one enemy, so area, projectiles and forks show here only")
         except (PobError, KeyError, ValueError) as e:
             out.append(f"Packs couldn't be worked out ({e})")
+        try:
+            fast, how = map_speed.fastest(map_speed.travel(info["base"], pob.costs(), pob.gem_text()["groups"]), pob.describe()["items"])
+            asked = builds.least("travel speed")
+            out.append(f"Travel: {fast:.1f} m/s, {how}" + (f". The owner asks for {asked:g}: it comes from gear, so wear it from the start and hold it in the search (--hold \"move >= ...\")" if asked and fast < asked else ""))
+        except (PobError, KeyError, ValueError) as e:
+            out.append(f"Travel couldn't be worked out ({e})")
     return out
 
 
@@ -950,6 +959,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     r = checked(a.out, a.boss)
     print()
     build_check.show(r, False)
+    job_guide.say("build", "finish")
     metrics.quality(dps_against_start=round(w.now["dps"] / began_at, 3) if began_at else 0, check_failures=sum(f["level"] == "fail" for f in r["findings"]))
     print("\n".join(beyond(a.out, w.title, w.skill, a.boss)))
     print("\n".join([*want.told(first, w.now), ""]) if want.own_goal or want.holds else weaker(began_at, w.now["dps"]), end="")
@@ -958,7 +968,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     for s in getattr(w, "waiting", []):
         print(f"{s['new']} would do {s['dps_pct']:+.0f}% if the build met its condition")
     print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes. Rares are {'best' if a.best_rolls else 'middle'} rolls of their top tiers.\n"
-          "Fix what the check says above, or give its reason when you run tools/task.py finish build. Then: python tools/quick_build.py files")
+          + whats_left.after_check(a.out, r))
     return 0
 
 
@@ -1126,6 +1136,7 @@ def main() -> int:
     if getattr(a, "donor", None) and not a.loadout:
         ap.error("--donor needs --loadout")
     if a.cmd != "files":
+        job_guide.say("build", "make")
         import toolkit
         toolkit.turn(f"quick_build.py {a.cmd} {getattr(a, 'skill', None) or a.build.name}")
     try:

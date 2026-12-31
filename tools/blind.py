@@ -19,8 +19,8 @@ def subject() -> tuple[str, ...]:
     """The skills (and ascendancies) the blind job at hand is about; () when no blind job is open."""
     if NOW:
         return NOW
-    import task   # it imports much, and only the few commands that show results ask
-    job = task.current();
+    import open_job
+    job = open_job.current();
     return tuple(job.get("blind") or ()) if job else ()
 
 

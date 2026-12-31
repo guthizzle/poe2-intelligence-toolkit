@@ -21,7 +21,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+import job_guide  # noqa: E402
 from harness.core import Problem, problem_envelope  # noqa: E402
 
 MODERN = ["2026-07-28"]
@@ -31,7 +32,7 @@ INFO = {"name": "poe2-intelligence-toolkit", "version": "1"}
 CAPABILITIES = {"tools": {}}
 INSTRUCTIONS = ("Path of Exile 2 (PoE2) knowledge harness: tools over its library, game data, builds, tests and saved "
                 "prices. They only read, except fetch_data, which brings missing game data and fresh prices into this copy. Use these before the web or memory. Each answer carries its sources, confidence, game version and "
-                "warnings: pass on the ones that matter. 'unavailable' means it could not be read here, not that the answer is no.")
+                "warnings: pass on the ones that matter. 'unavailable' means it could not be read here, not that the answer is no.\n\n" + job_guide.sense())
 TIMEOUT = 60             # seconds one call may take
 WORKERS = 4              # calls run at the same time
 MAX_LINE = 4_000_000     # bytes one message may have
