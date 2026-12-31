@@ -65,9 +65,9 @@ def rules() -> str:
             'if (typeof module !== "undefined") module.exports = CraftRules;\n')
 
 
-def rows_of(page: str, title: str) -> list[list[str]]:
-    part = re.search(rf"^## {title}.*?(?=^## |\Z)", page, re.M | re.S)
-    return [[x.strip() for x in line.strip("|").split(" | ")] for line in part[0].splitlines() if line.startswith("| ")][1:] if part else []
+def additions(pool: str, way: str) -> list[tuple]:
+    """(name, item level, modifier id) of what a pool only gets this way."""
+    return db.game().execute("select name, item_level, modifier_id from pool_addition where pool = ? and way = ? order by n", (pool, way)).fetchall()
 
 
 def socketables() -> list[tuple[str, str, str]]:
@@ -82,7 +82,6 @@ def fits(target: str, kind: str, class_name: str) -> bool:
 
 
 def pool_file(pool: str, kind: str, class_name: str, by_id: dict[str, dict], runes: list) -> dict:
-    page = (ROOT / f"data/item-mods/pools/{pool}.md").read_text(encoding="utf-8")
     out, at = [], {}
 
     def add(m: dict, src: str, level: int | None = None, weight=None, weight_from: str = "") -> int:
@@ -103,14 +102,14 @@ def pool_file(pool: str, kind: str, class_name: str, by_id: dict[str, dict], run
             add(m, src, weight=m["weight"], weight_from=m["weight_source"] if source == "item" else "")
     alike = dict(table("select modifier_id, weight from craft_opener_weight"))
     for tag, in table("select opens from craft_opener"):
-        for r in rows_of(page, f"special: {tag} tag"):
-            if (m := by_id.get(r[-1].strip("`"))) and m["generation_type"] in ("prefix", "suffix"):
-                add(m | ({"like": alike[m["id"]]} if m["id"] in alike else {}), tag, weight=int(r[5]) if r[5].isdigit() else None)
+        for _, _, mod in additions(pool, f"{tag} tag"):
+            if (m := by_id.get(mod)) and m["generation_type"] in ("prefix", "suffix"):
+                add(m | ({"like": alike[m["id"]]} if m["id"] in alike else {}), tag)
     essences: dict[str, list[int]] = {}
-    for name, level, mod, *_ in rows_of(page, "essence"):
-        if (m := by_id.get(mod.strip("`"))) and m["generation_type"] in ("prefix", "suffix"):
-            essences.setdefault(name, []).append(add(m, "essence", int(level) if level.isdigit() else None))
-    plain_jewel, listed = kind == "Jewel" and "time-lost" not in pool, {r[-1].strip("`") for r in rows_of(page, "special: liquid")}
+    for name, level, mod in additions(pool, "essence"):
+        if (m := by_id.get(mod)) and m["generation_type"] in ("prefix", "suffix"):
+            essences.setdefault(name, []).append(add(m, "essence", level))
+    plain_jewel, listed = kind == "Jewel" and "time-lost" not in pool, {mod for _, _, mod in additions(pool, "liquid (Delirium)") if mod}
     for liquid, mod, line, side, only in table("select liquid, modifier_id, line, side, pool from craft_liquid order by liquid, n"):
         if mod in listed:
             essences.setdefault(liquid, []).append(add(by_id[mod], "essence"))

@@ -155,6 +155,20 @@ CREATE TABLE "pool_modifier" (
   PRIMARY KEY ("pool", "modifier_id")
 );
 
+-- What a pool gets only by something else: way is "essence" (an essence or alloy, name says which) or what unlocks it, a rune's tag ("marksman tag"), a Breach ("Breach: caster")
+-- or liquid emotions. item_level: none where only the client's own essence list knows it. No modifier_id: a line that only poe2db shows.
+-- Filled by: get_modifiers
+CREATE TABLE "pool_addition" (
+  "pool" TEXT NOT NULL REFERENCES pool(id),
+  "way" TEXT NOT NULL,
+  "n" INTEGER NOT NULL,
+  "name" TEXT,
+  "item_level" INTEGER,
+  "modifier_id" TEXT REFERENCES modifier(id),
+  "text" TEXT,
+  PRIMARY KEY ("pool", "way", "n")
+);
+
 -- What each essence or alloy adds to each kind of item.
 -- Filled by: get_modifiers
 CREATE TABLE "essence" (

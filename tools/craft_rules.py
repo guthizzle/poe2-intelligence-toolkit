@@ -18,8 +18,6 @@ from __future__ import annotations
 
 import argparse
 import functools
-import json
-import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -99,16 +97,13 @@ def bases() -> dict[str, dict]:
 @functools.cache
 def essences(pool: str) -> frozenset[str]:
     """Essences and alloys that have a modifier for this pool."""
-    page = (ROOT / f"data/item-mods/pools/{pool}.md").read_text(encoding="utf-8")
-    part = re.search(r"^## essence.*?(?=^## |\Z)", page, re.M | re.S)
-    return frozenset(x.strip() for x in re.findall(r"^\| ([^|]+?) \| \d", part[0], re.M)) if part else frozenset()
+    return frozenset(n for n, in db.game().execute("select distinct name from pool_addition where pool = ? and way = 'essence' and item_level is not null", (pool,)))
 
 
 @functools.cache
 def essences_known() -> bool:
-    """Whether this copy has poe2db's essence lists. Path of Building alone names only some of the items an essence works on."""
-    source = ROOT / "data/item-mods/_source.json"
-    return source.exists() and "poe2db-modpools" in source.read_text(encoding="utf-8")
+    """Whether this copy has poe2db's essence lists, which name an item level. Path of Building alone names only some of the items an essence works on."""
+    return db.game().execute("select 1 from pool_addition where way = 'essence' and item_level is not null limit 1").fetchone() is not None
 
 
 pool_mods = functools.cache(modlib.load)
@@ -129,10 +124,7 @@ def material(key: str, base: dict, ilvl: int) -> str:
 
 def adds(name: str, pool: str) -> list[str]:
     """What an essence or alloy really puts on this pool: the name alone misleads (Perfect Essence of Haste gives no attack speed)."""
-    page = (ROOT / f"data/item-mods/pools/{pool}.md").read_text(encoding="utf-8")
-    part = re.search(r"^## essence.*?(?=^## |\Z)", page, re.M | re.S)
-    rows = re.findall(r"^\| ([^|]+?) \| \d+ \| `[^`]+` \| (.+?) \|$", part[0] if part else "", re.M)
-    return [text for found, text in rows if found.lower() == name.lower()]
+    return [t for t, in db.game().execute("select text from pool_addition where pool = ? and way = 'essence' and item_level is not null and name = ? collate nocase order by n", (pool, name))]
 
 
 def groups_of(base: dict, texts: list[str]) -> list[tuple[str, set[str]]]:
@@ -179,11 +171,9 @@ def clears(base: dict, locked: list[str]) -> list[dict]:
     It has to put an ordinary crafted modifier on that side of a rare, so not Essence of the Abyss (it can't replace a desecrated
     modifier), not Essence of the Breach (its modifier can't be replaced again) and no Lesser, plain or Greater essence."""
     pool, held = base["mod_pool"], groups_of(base, locked)
-    page = (ROOT / f"data/item-mods/pools/{pool}.md").read_text(encoding="utf-8")
-    part = re.search(r"^## essence.*?(?=^## |\Z)", page, re.M | re.S)
     table = {m["id"]: m for m in db.rows(modlib.MODS)}
     out = {}
-    for name, mod, text in re.findall(r"^\| ([^|]+?) \| [^|]+ \| `([^`]+)` \| (.+?) \|$", part[0] if part else "", re.M):
+    for name, mod, text in db.game().execute("select name, modifier_id, text from pool_addition where pool = ? and way = 'essence' and modifier_id is not null order by n", (pool,)):
         alloy = name.endswith(" Alloy")
         if not (alloy or name.startswith("Perfect ") or name in CORRUPTED) or mod not in table:
             continue
@@ -220,10 +210,8 @@ def print_clears(base: dict, locked: list[str], as_of: str | None) -> None:
 
 def opened(text: str, base: dict) -> str:
     """The rune that lets this base roll a line it can't roll by itself (Kolr's Hunt: marksman lines), or blank."""
-    page = (ROOT / f"data/item-mods/pools/{base['mod_pool']}.md").read_text(encoding="utf-8")
     for rune, tag in tables().execute("select rune, opens from craft_opener"):
-        part = re.search(rf"^#+ special: {tag} tag.*?(?=^#+ |\Z)", page, re.M | re.S)
-        if part and text.lower() in part[0].lower():
+        if db.game().execute("select 1 from pool_addition where pool = ? and way = ? and instr(lower(text), ?) limit 1", (base["mod_pool"], f"{tag} tag", text.lower())).fetchone():
             return rune
     return ""
 

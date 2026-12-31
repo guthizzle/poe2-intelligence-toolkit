@@ -72,8 +72,8 @@ def pools(mods: list[dict]) -> dict[str, list[list]]:
         return sorted(out)
     out = {}
     for tree, pool in (("Rings", "rings"), ("Belts", "belts"), ("Amulets", "amulets")):
-        page = ROOT / "data" / "item-mods" / "pools" / f"{pool}.md"
-        own = {r["Mod id"].strip("`"): kind for r in db.md_rows(page) for kind in ("minion", "caster") if f"Breach: {kind}" in r["under"]} if tree != "Amulets" else {}
+        own = {} if tree == "Amulets" else {i: way.partition(": ")[2] for i, way in db.game().execute(
+            "select modifier_id, way from pool_addition where pool = ? and way in ('Breach: minion', 'Breach: caster') order by way desc, n", (pool,))}
         rows = out[tree] = []
         for m in mods:
             weight = m["weight_in_pool"].get(pool) if pool in m["pools"] else None   # one that rolls anyway needs no node
