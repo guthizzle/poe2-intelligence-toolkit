@@ -100,8 +100,9 @@ SCRAPS = re.compile(r"Gain an Ordnance after collecting (\d+) Scrap Parts")
 def scraps(groups: list[dict], lines: list[str], throws_ps: float, own_ps: float, pools: dict[str, float]) -> dict:
     """{"mana", "life": a second, "said"} from the scraps of Scrap Collector, for what pays on collecting any Remnant. Each throw past its own cooldown takes an
     Ordnance, and that takes so many scraps, so this is the least a loop picks up while it runs: no guess about how many you walk over. Scraps past a full
-    Ordnance count are left out: they may stay on the ground. throws_ps: grenades thrown a second. own_ps: those the cooldown gives back."""
-    out: dict = {"mana": 0.0, "life": 0.0, "said": []}
+    Ordnance count are left out: they may stay on the ground. throws_ps: grenades thrown a second. own_ps: those the cooldown gives back.
+    "a_throw": the share of maximum mana one throw gets back, for a search in which the pool and the speed change."""
+    out: dict = {"mana": 0.0, "life": 0.0, "said": [], "a_throw": 0.0}
     add = lambda what, texts: sum(float(m[1]) for t in texts if (m := re.search(what, t, re.I))) / 100  # noqa: E731
     for g in groups:
         for gem in g["gems"]:
@@ -112,6 +113,8 @@ def scraps(groups: list[dict], lines: list[str], throws_ps: float, own_ps: float
             for kind in ("mana", "life"):
                 if ps := many * pools[kind] * add(rf"Recover ([\d.]+)% of Maximum {kind} when you collect a Remnant", lines):
                     out[kind] += ps
+                    if kind == "mana":
+                        out["a_throw"] = ps / throws_ps / pools["mana"]
                     out["said"].append(f"{gem['name']}: {ps:.0f} {kind.title()} a second from the {many:.1f} scraps a second that pay for the throws, no more counted")
             return out
     return out
@@ -151,13 +154,13 @@ def remnants_of(pob: Pob, info: dict, lines: list[dict]) -> dict:
     thrown = [r for r in pob.parts() if r["counted"] and r["stored"] and r["count"] == 1 and "Grenade" in r["name"]] if loop else []
     scrap = scraps(loop, texts, max((r["speed"] for r in thrown), default=0.0), OWN_THROWS, pools)
     if not groups:
-        return scrap
+        return {**scrap, "scrap_mana": scrap["mana"]}
     import ailments
     rows = [r for r in pob.parts() if r["picked"] and r["plain"] > 0 and (r.get("counted") or r.get("main"))]
     enemy = ailments.on_boss(pob, info)["enemy"]
     found = remnants(groups, texts, sum(r["hits_ps"] for r in rows), sum(r["hits_ps"] * r["crit"] / 100 for r in rows),
                     max(enemy[k]["share"] for k in ("ignite", "shock", "chill", "freeze", "electrocute")), pools)
-    return {k: found[k] + scrap[k] for k in found}
+    return {k: (found[k] if k in found else 0.0) + scrap[k] for k in scrap} | {"scrap_mana": scrap["mana"]}
 
 
 def presses(cycle: str) -> list[str]:
