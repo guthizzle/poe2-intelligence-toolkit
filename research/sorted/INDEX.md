@@ -176,3 +176,4 @@ Claims extracted from raw, one topic per note. Verification and curation input o
 | S-0613 | [skills_herald-of-ash.md](skills_herald-of-ash.md) | skills | R-0729, R-0730 | curated | What the small tooltip hit is made of, whether it lands, and what the supports touch. |
 | S-0614 | [mechanics_impale-extraction-by-others.md](mechanics_impale-extraction-by-others.md) | mechanics | R-0732 | curated | No rule limits extraction to you; on monsters an Impale never expires; Bonestorm lands 10 to 20 of 20 spikes on a boss. |
 | S-0615 | [mechanics_minions-extract-impales.md](mechanics_minions-extract-impales.md) | mechanics | R-0733 | curated | A guide for 0.5.1 builds on Living Lightning minions extracting the Impales of the player's Bonestorm. |
+| S-0616 | [mechanics_boss-shield-share.md](mechanics_boss-shield-share.md) | mechanics | R-0734 | curated | The client's energy shield column is that share of a boss's life turned into energy shield; the rest is its life. |

@@ -23,7 +23,7 @@
 | mechanics/impale | [impale.md](impale.md) | 1.0.1 | likely | current | One hit stores 30% of its physical damage, a different attack adds it. PoB counts none of it. Feeds poison. |
 | mechanics/meta-gems-energy | [meta-gems-energy.md](meta-gems-energy.md) | 1.0.0 | likely | current | How Cast on X gems and Invocations gain and spend Energy in 1.0; rates, charges, Infusions, unobtainable gems. |
 | mechanics/mitigation | [mitigation.md](mitigation.md) | 1.0.0 | likely | current | Resist, penetration, exposure, armour, armour break and damage taken on hits vs skill DoT vs ailments, 1.0. |
-| mechanics/monster-resistances | [monster-resistances.md](monster-resistances.md) | 1.0.0c | likely | current | What monsters resist by rarity and level: resistant bosses go from 30% to 90% at area level 76; look one up. |
+| mechanics/monster-resistances | [monster-resistances.md](monster-resistances.md) | 1.0.1 | likely | current | What monsters resist by rarity and level: resistant bosses go from 30% to 90% at area level 76; look one up. |
 | mechanics/poison | [poison.md](poison.md) | 1.0.0 | likely | current | Poison in 1.0: 20% of hit Phys+Chaos per second, 4s base, default limit 1, Necrotic Poison, harder to inflict. |
 | mechanics/recovery | [recovery.md](recovery.md) | 1.0.0 | likely | current | Mana regen 4%/s; leech over 1 s, one instance, 40k cap; recoup over 8 s; overflow 1.5x; recharge; Low = 35%; MoM. |
 | mechanics/resistances | [resistances.md](resistances.md) | 1.0.0 | likely | current | 1.0 resists: 75% max, 90% hard cap, -10% elemental per new act (-60% endgame), pen floor 0, exposure -30%, taken-as. |
