@@ -208,9 +208,11 @@ def clear(skill: Skill, bursts: list[Burst], monsters: list[Monster], *, speed: 
         m = min(inside, key=lambda m: math.hypot(m.x - x, m.y - y))
         x, y = m.x, m.y
         struck_n[0] += 1
-        blow(m, (1 + skill.climbs * done) / (1 + skill.climbs * (skill.jumps - 1) / 2))
-        dead = not m.alive
-        use |= {"done": done + 1, "left": left_ - 1 + dead * (skill.per_magic if m.magic else skill.per_kill), "kills": slain + dead, "next": use["next"] + skill.seconds}
+        hit = [m, *(o for o in near(m.x, m.y, skill.splash) if o is not m)] if skill.splash else [m]
+        for o in hit:
+            blow(o, (1 + skill.climbs * done) / (1 + skill.climbs * (skill.jumps - 1) / 2))
+        dead = [o for o in hit if not o.alive]
+        use |= {"done": done + 1, "left": left_ - 1 + sum(skill.per_magic if o.magic else skill.per_kill for o in dead), "kills": slain + len(dead), "next": use["next"] + skill.seconds}
 
     def blast(cx, cy, small):
         nonlocal struck
