@@ -450,5 +450,32 @@ class Searching(unittest.TestCase):
         self.assertEqual((got["dps"], got["peak_dps"], got["sim_high"]), (0.0, 5.0, 0.0))
 
 
+class ScoreOfAChangedBuild(unittest.TestCase):
+    """try_out.py --average sim said +0% for a rune whose Remnants' mana paid for half the damage: the fight was the unchanged build's."""
+
+    def test_the_fight_is_worked_out_again_and_played_as_before(self):
+        asked = []
+
+        class Bench:
+            rule = None
+
+            def watch(self):
+                asked.append(self.rule.fighters)
+
+        def work_out(pob, build, loadout, plan):
+            self.assertIsNone(pob.rule, "worked out by PoB's own numbers")
+            if loadout == "broken":
+                raise ValueError("it no longer has that skill")
+            return {"told": {"plan": plan, "runs_itself": 7.0}, "fighters": [[1, 1, "Spark"]]}
+
+        bench, score = Bench(), fights.Score({"told": {"plan": {"cycle": "Spark"}, "runs_itself": 300.0}, "fighters": []})
+        score.known = {"old": {}}
+        bench.rule, score.work_out = score, work_out
+        for loadout in ("Endgame", "broken"):
+            score.renew(bench, None, loadout)
+            self.assertEqual((score.constants["told"], score.known, bench.rule), ({"plan": {"cycle": "Spark"}, "runs_itself": 7.0}, {}, score))
+        self.assertEqual(asked, [[[1, 1, "Spark"]]] * 2)
+
+
 if __name__ == "__main__":
     unittest.main()

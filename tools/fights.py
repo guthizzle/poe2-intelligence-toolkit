@@ -560,18 +560,30 @@ class Score:
         self.fighters = self.constants.get("fighters", [])
 
     @staticmethod
-    def work_out(pob, build: Path, loadout: str | None) -> dict:
-        """What is worked out once at the start: which skills play and what of the loadout stays the same."""
+    def work_out(pob, build: Path, loadout: str | None, plan: dict | None = None) -> dict:
+        """What is worked out once at the start: which skills play and what of the loadout stays the same. plan: how it is played, else the saved one."""
         info = pob.load(build)
         loadout = loadout or info.get("loadout") or next(iter(pob.loadouts()), None)     # its plan is saved under its name
         info = pob.loadout(loadout) if loadout else info
-        told, rows = facts(pob, info, fight_rows.plan_of(build, loadout)), pob.parts()
+        told, rows = facts(pob, info, fight_rows.plan_of(build, loadout) if plan is None else plan), pob.parts()
         told |= {"ramp_share": ramp_share(pob, info["base"]["dps"], told["plan"]), "stages": stages(pob, info["base"], told, rows)}
         told = add_echoes(pob, info, told, rows)
         playing, pressed, _ = in_play(rows, told)
         keep = {(r["group"], r["nth"], r["name"]) for r in rows if r["name"] in pressed or r["id"] in fight_rows.triggers() or any(r is p for p in playing)}
         cycle_of(rows, told)   # a cycle that can't be read stops here, before the search
         return {"told": told, "fighters": sorted(keep)}
+
+    def renew(self, pob, build: Path, loadout: str) -> None:
+        """Work it out again for a changed build that is open now, played as before: mana from remnants, Energy and what is set off can differ."""
+        pob.rule = None   # what is worked out goes by PoB's own numbers
+        try:
+            self.constants = json.loads(json.dumps(self.work_out(pob, build, loadout, self.constants["told"]["plan"])))
+        except ValueError:   # the change took away what the plan presses: put_on() calls that worth nothing
+            pass
+        finally:
+            pob.rule = self
+        self.known, self.fighters = {}, self.constants["fighters"]
+        pob.watch()
 
     def put_on(self, m: dict) -> dict:
         rows = [{"ailments": {}, "skill_part": None, **r} for r in m.get("parts") or []]

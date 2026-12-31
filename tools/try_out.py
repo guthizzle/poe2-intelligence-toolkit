@@ -522,6 +522,8 @@ def measure(pob: Pob, plan: dict, folder: str) -> dict:
     with tempfile.NamedTemporaryFile("w", suffix=".xml", dir=folder, delete=False, encoding="utf-8") as f:
         f.write(make_build.compose(plan, pob, []))
     pob.load(f.name)
+    if hasattr(pob.rule, "renew"):   # --average sim: a second more, and the fight is this build's own
+        pob.rule.renew(pob, Path(f.name), plan["loadouts"][0]["name"])
     m = pob.loadout(plan["loadouts"][0]["name"])["base"]
     lost = make_build.missing(pob, plan["loadouts"][0])
     if "lost" not in plan:   # the build as it is: what PoB doesn't take there is no fault of a variant
