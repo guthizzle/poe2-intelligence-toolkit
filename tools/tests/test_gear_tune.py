@@ -99,7 +99,7 @@ class Parts(unittest.TestCase):
     def test_out_of_time_isnt_nothing_better(self):
         """A slow computer got through no round in its 15 seconds, and it said that nothing better was found (2026-12-30)."""
         for late, why in ((True, "Out of time"), (False, "Nothing better found")):
-            t = mock.Mock(late=late, done=[], uncounted=set(), open=set())
+            t = mock.Mock(late=late, done=[], uncounted=set(), ending=set(), open=set())
             t.aims.others.return_value, t.w.checks = [], 7
             with self.subTest(why), mock.patch.object(gear_tune, "Tune", return_value=t):
                 code, said = tune(BOW, "--loadout", "x")

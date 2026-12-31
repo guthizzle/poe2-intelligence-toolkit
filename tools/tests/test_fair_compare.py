@@ -42,10 +42,11 @@ class Fair(unittest.TestCase):
 
     def test_one_class_on_the_other_ones_tree_is_refused(self):
         """The owner, 31 Dec 2026: the second class had been started from the first one's tree and walked across to it."""
-        out, _, said = pair(ends={**{i: f"Notable {i}" for i in range(8)}, 30: "Own"})
+        out, _, said = pair(ends={**{i: f"Notable {i}" for i in range(9)}, 30: "Own"})
         self.assertEqual(len(out), 1)
-        self.assertIn("two classes with one tree: 8 of the 9", out[0])
+        self.assertIn("two classes with one tree: 9 of the 10", out[0])
         self.assertNotIn("times the damage", said)
+        self.assertEqual(pair(ends={i: f"Notable {i}" for i in range(2, 12)})[0], [], "one skill wants much the same on two classes that start side by side")
         self.assertEqual(pair(ends=SIDE["ends"], **{"class": "Witch"})[0], [])
         self.assertIn("last_read.py pack interim", pair()[2])
 
