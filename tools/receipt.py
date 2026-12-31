@@ -29,6 +29,14 @@ def reasons_file(file: Path) -> Path:
     return file.with_name(file.name + ".reasons.json")
 
 
+def unread_reasons(file: Path) -> list[str]:
+    """Files of reasons beside this build that look like its own but have another name, so nothing reads them."""
+    right, stem = reasons_file(file).name, file.stem.removesuffix(" - dev").lower()
+    alone = len({p.stem.removesuffix(" - dev") for p in file.parent.glob("*.xml")}) == 1
+    return sorted(p.name for p in file.parent.glob("*reasons*.json") if p.name != right and not p.with_name(p.name.removesuffix(".reasons.json")).is_file()
+                  and (alone or p.name.lower().startswith(stem)))
+
+
 def reasons(file: Path) -> dict[str, str]:
     path = reasons_file(file)
     if not path.exists():
@@ -129,7 +137,7 @@ def under(body: dict) -> list[str]:
     last = body["loadouts"][-1]["loadout"] if body["loadouts"] else None
     out = []
     for f in body["findings"]:
-        if f["loadout"] == last and f["id"].split("@")[0] == "owner-bar":
+        if f["loadout"] == last and f["id"].split("@")[0] in ("owner-bar", "owner-bar:to-quote"):
             out += f["what"].partition(": ")[2].partition(". Say so")[0].split("; ")
         if f["loadout"] == last and f["id"].split("@")[0] == "boss-time" and f["level"] == "fail":
             out.append("boss kill time")
@@ -150,6 +158,8 @@ def line(body: dict) -> str:
     parts.append(f"{failed} checks FAILED" if failed else f"CONDITIONAL on {len(lean)} unproven {'line or setting' if len(lean) == 1 else 'lines or settings'}" if lean else "no failed checks")
     if low := under(body):
         parts.append(f"UNDER THE MINIMUM: {'; '.join(low)}")
+    if body.get("unheld"):
+        parts.append(f"NOT HELD AGAINST THE OWNER'S {', '.join(body['unheld']).upper()}: this copy has none")
     if body.get("unproven"):
         parts[-1:] = ([parts[-1]] if failed or lean else []) + ["NUMBERS UNCHECKED: the odds or profit aren't craft.py's"]
     parts += ["names no price"] if body.get("no_price") else []

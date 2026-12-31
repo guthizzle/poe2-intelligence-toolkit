@@ -14,6 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import exchange_feed as feed
+import exchange_store as store
 
 NAMES = {"d": "Divine Orb", "c": "Chaos Orb", "e": "Exalted Orb", "o": "Omen of Testing"}
 
@@ -25,7 +26,7 @@ def market(league="L", **volume) -> dict:
 class Prices(unittest.TestCase):
     def test_every_payment_counts_at_that_hours_rate(self):
         hour = [market(d=10, c=100), market(o=4, d=8), market(o=2, c=60), market("other league", o=1, d=500), market(o=0, e=7)]
-        got = feed.sold(hour, NAMES, "L")
+        got = feed.sold(store.trades(hour, NAMES, "L"))
         self.assertEqual(got["Omen of Testing"], (8 + 60 * 0.1, 6))
         self.assertEqual(got["Chaos Orb"], (10, 100))
         self.assertNotIn("Divine Orb", got)
@@ -44,9 +45,12 @@ class Prices(unittest.TestCase):
 
     @contextlib.contextmanager
     def feed(self, get):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"POE2_DATA_DIR": tmp}), mock.patch.object(feed.time, "sleep"), \
-                mock.patch.object(feed, "base_items", return_value={k: {"name": v} for k, v in NAMES.items()}), mock.patch.object(feed, "get", get):
-            yield
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"POE2_DATA_DIR": tmp}), mock.patch.object(store.time, "sleep"), \
+                mock.patch.object(store, "item_names", return_value=NAMES), mock.patch.object(store, "get", get):
+            try:
+                yield
+            finally:
+                store.forget()   # Windows can't remove a file that is open
 
     def test_many_items_at_once_day_by_day_and_against_the_market(self):
         """The omen doubles in the last 24 hours while three others rise a tenth."""
@@ -58,14 +62,14 @@ class Prices(unittest.TestCase):
             return json.dumps({"markets": [market(d=10, c=100), market(o=10, d=40 if late else 20), *(market(**{i: 10}, d=22 if late else 20) for i in "xyz")]}).encode()
 
         with self.feed(get), mock.patch.object(feed.time, "time", return_value=now + 60), mock.patch.object(feed, "groups", return_value={"omen of testing": "omens"}):
-            feed.base_items.return_value = {k: {"name": v} for k, v in names.items()}
+            store.item_names.return_value = names
             got = feed.get_exchange_prices(["omen of testing", "Rune X", "Nothing"], league="L")
             self.assertEqual(({k: v["divine"] for k, v in got["items"].items()}, got["not_traded"]), ({"Omen of Testing": 4, "Rune X": 2.2}, ["Nothing"]))
             m = feed.get_exchange_moves(1, 24, league="L")
             days = feed.get_exchange_history("Omen of Testing", 2, 12, league="L")
             with self.assertRaises(feed.Unknown):
                 feed.get_exchange_moves(1, 24, "farms", league="L")
-            with mock.patch.object(feed, "get", side_effect=AssertionError("fetched")):
+            with mock.patch.object(store, "get", side_effect=AssertionError("fetched")):
                 self.assertEqual(feed.get_exchange_prices(["Rune X"], fetch=False, league="L")["hours_read"], 6)
                 with mock.patch.object(feed.time, "time", return_value=now + 5 * 3600):   # five hours that nobody read yet
                     self.assertEqual(feed.get_exchange_moves(1, 12, fetch=False, league="L")["until"], feed.stamp(now + 3 * 3600))
@@ -76,11 +80,29 @@ class Prices(unittest.TestCase):
         self.assertEqual(next((g["traded_before"], g["traded"]) for g in m["groups"] if g["group"] == "omens"), (480, 960))
         self.assertEqual((days[0]["divine"], days[-1]["divine"]), (2, 4))
 
+    def test_another_copy_reads_the_saved_hour_and_a_broken_file_is_fetched_again(self):
+        with self.feed(lambda url: json.dumps({"markets": [market(o=3, d=7), market(d=1, c=10), market("X", o=9, d=1)]}).encode()):
+            first = store.hours([3600], "L")
+            self.assertEqual((first[3600][-1], store.have([3600, 7200], "L")), (store.Trade("Omen of Testing", "Divine Orb", 3, 7), {3600}))
+            file = next(store.paths.private("raw", "exchange").glob("l-3600.tsv.gz"))
+            for broken in (False, True):
+                store.forget()
+                next(store.paths.private().glob("exchange-*.sqlite")).unlink()
+                if broken:
+                    file.write_bytes(file.read_bytes()[:30])
+                with mock.patch.object(store, "get", wraps=store.get) as asked:
+                    self.assertEqual(store.hours([3600], "L"), first)
+                self.assertEqual(asked.called, broken)
+
+    def test_an_hour_that_is_not_published_is_asked_for_again(self):
+        with self.feed(lambda url: b'{"markets": []}'):
+            self.assertEqual((store.hours([3600], "L"), store.have([3600], "L")), ({}, set()))
+
     def test_one_item_with_the_hours_extremes(self):
         omen = {**market(o=4, d=8), "lowest_ratio": {"o": 1, "d": 1}, "highest_ratio": {"o": 1, "d": 5}}
-        got = feed.one_hour([market(d=10, c=100), omen], NAMES, "L", "Omen of Testing")
-        self.assertEqual((got["each"], got["units"], got["low"], got["high"], got["rates"]["chaos"]), (2, 4, 1, 5, 0.1))
-        self.assertIsNone(feed.one_hour([market(d=10, c=100)], NAMES, "L", "Omen of Testing"))
+        got = feed.one_hour(store.trades([market(d=10, c=100), omen], NAMES, "L"), "Omen of Testing")
+        self.assertEqual((got["each"], got["units"], got["low"], got["high"], got["rates"]["Chaos Orb"]), (2, 4, 1, 5, 0.1))
+        self.assertIsNone(feed.one_hour(store.trades([market(d=10, c=100)], NAMES, "L"), "Omen of Testing"))
 
     def test_does_it_trade_at_that_price(self):
         seen = [{"each": x, "low": x - 0.5, "high": x + 0.5} for x in (2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 1.0)]  # newest first
@@ -97,8 +119,7 @@ class Prices(unittest.TestCase):
 
         def run(*words):
             out = io.StringIO()
-            with mock.patch.object(feed, "base_items", return_value={k: {"name": v} for k, v in NAMES.items()}), mock.patch.object(feed, "get", get), \
-                    mock.patch.object(feed.time, "sleep"), mock.patch.object(sys, "argv", ["x", "check", *words, "--league", "L", "--hours", "2"]), contextlib.redirect_stdout(out):
+            with self.feed(get), mock.patch.object(sys, "argv", ["x", "check", *words, "--league", "L", "--hours", "2"]), contextlib.redirect_stdout(out):
                 return feed.main(), out.getvalue()
         code, text = run("omen of testing", "20 chaos", "--count", "4")
         self.assertEqual(code, 0)

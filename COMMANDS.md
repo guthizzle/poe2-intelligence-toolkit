@@ -53,7 +53,8 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Every job
 
-- `task.py`: starts a job with what is already known (`--blind` keeps back how others play the skill), and checks it at the end; also shows where the hours of all jobs went
+- `task.py`: starts a job with what is already known (`--blind` keeps back how others play the skill), and checks it at the end; `prompt <kind>` shows what an agent is told; also shows where the hours of all jobs went
+- `shared_records.py`: brings your rules, minimums, verdicts and builds to another copy of the toolkit, such as one on a second account
 - `find.py`: searches the library, tests, past builds and decisions
 - `ledger.py`: your verdicts, tried combinations and known Path of Building mistakes
 - `owner_rules.py`: the rules you gave, in your own words, with the date, what they are for and what checks them
@@ -69,6 +70,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `build_stages.py`: the stages of a build, from levels 1-20 to super investment, and what a character has at a level
 - `quick_build.py`: one endgame build, from idea to finished files
 - `make_build.py`: a build with several stages, from a short plan
+- `whats_left.py`: what a build still needs before it is finished, in order
 - `skill_brief.py`: one page of facts about a skill
 - `skill_test.py`: a one-minute look at how strong a skill could be, at endgame or at any level
 - `mechanic.py`: everything in the game that gives, uses or scales a mechanic
@@ -118,6 +120,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 - `map_times.py`: how long each of your maps took, with deaths, read from the game's log; catches up by itself whenever you look at trade in Firefox
 - `reveals.py`: writes down the three choices of every bone you reveal, by looking at the screen, and shows how often each line comes; runs by itself once `browsed.py at-sign-in on` was given
 - `boss_kills.py`: shows the real damage you did to each boss, read off the screen while you play, and how far it is from Path of Building
+- `outcomes.py`: what we told you beside what really happened: damage against your boss fights, prices against your sales, crafts, in-game tests, and what nobody has tested yet
 - `rolls.py`: counts what your own orbs landed and compares it with the community weights; rolls write themselves down while you craft, once `browsed.py at-sign-in on` was given
 - `situations.py`: damage and life standing still, moving and from 5 metres away
 - `blind_pick.py`: lets somebody pick between versions without knowing who made which, and counts who wins

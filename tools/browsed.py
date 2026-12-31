@@ -319,6 +319,23 @@ def clones_near(beside: Path | None = None) -> list[Path]:
     return sorted({p.parent.parent for near in ([beside] if beside else paths.ROOT.parents[:2]) for p in near.glob("*/trade/searches")})
 
 
+def collect_own() -> None:
+    """Takes the owner's own listings out of the searches for them in a clone beside this checkout: when each went up, and when it was last seen."""
+    file = paths.private("sales") / "own-looks.json"
+    old = file.read_text(encoding="utf-8") if file.exists() else "{}"
+    out = json.loads(old)
+    for clone in clones_near():
+        for f in sorted((clone / "trade" / "searches").glob("*own-listings*.tsv")):
+            for ln in f.read_text(encoding="utf-8").splitlines():
+                c = ln.split("\t")
+                if c[0] == "listed" and len(c) > 6:
+                    was = out.setdefault(c[3], {"base": c[6], "first": c[5], "seen": c[1]})
+                    was["first"], was["seen"] = min(was["first"], c[5]), max(was["seen"], c[1])
+    new = json.dumps(out, ensure_ascii=False, indent=0, sort_keys=True) + "\n"
+    if out and new != old:
+        file.write_text(new, encoding="utf-8", newline="\n")
+
+
 def collect(folder: Path | None = None, beside: Path | None = None) -> str:
     """Copies shared listings from a clone near this checkout into the private folder. Reads the clone's newest main, changes nothing in it."""
     clones = clones_near(beside)

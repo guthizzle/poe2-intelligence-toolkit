@@ -67,5 +67,9 @@ private folder (`python tools/records.py`, decision 0031). `python tools/check.p
 | Verdicts, upgrade prices | `tools/ledger.py` says there are none yet | They grow in your private `ledgers/` as you add them |
 | Rare item listings | `tools/listings.py` says there are none yet | The guarded trade search, off until you turn it on: `governance/trade-access.md` |
 
+**A second copy or account of the same owner** has none of their rules, minimums, verdicts and builds until it is given them: `python tools/shared_records.py take <folder>`,
+where the folder is the private folder of the first copy or a copy of it in a private repository. Every `task.py start` then takes what is new, and finds such a repository
+by itself when it lies beside this one. `give <folder>` puts back what this copy saved. Without them every job starts with a WARNING, and its receipt says so.
+
 Trade links are made offline and work straight away. Searching the trade site is never part of setup: Grinding Gear Games
 does not publish that interface, so read `data/trade/README.md` before you use the guarded search.

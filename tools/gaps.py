@@ -118,7 +118,7 @@ def tool_gaps() -> dict[str, dict]:
     for r in _filed("tool-gaps"):
         g = out.setdefault(r["id"], {"id": r["id"], "tool": r["tool"], "reports": [], "minutes": 0, "closed": None})
         if "closed" in r:
-            g["closed"] = r["closed"]
+            g |= {"closed": r["closed"], "closed_at": r["at"]}
         else:
             g["reports"].append(r)
             g["minutes"] += r["minutes"] or 0

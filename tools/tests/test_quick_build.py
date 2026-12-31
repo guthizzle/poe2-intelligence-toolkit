@@ -278,7 +278,7 @@ class Whole(unittest.TestCase):
                 def steps(w, which):
                     if w.mana == "careful":   # gear whose mana lasts, at this much of the damage
                         w.now = {**w.now, "dps": w.now["dps"] * left}
-                said, dry = io.StringIO(), {"findings": [{"id": "mana", "level": "fail"}]}
+                said, dry = io.StringIO(), {"loadouts": [], "findings": [{"id": "mana", "level": "fail", "reason": None}]}
                 with contextlib.redirect_stdout(said), mock.patch.object(qb.Work, "steps", steps), mock.patch.object(qb, "checked", return_value=dry), mock.patch.object(qb.build_check, "show"):
                     qb.search(a, folder)
                 self.assertEqual("the build stays as it was" in said.getvalue(), kept)

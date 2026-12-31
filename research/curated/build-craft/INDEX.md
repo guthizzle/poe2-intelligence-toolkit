@@ -1,6 +1,6 @@
 # Library: build-craft
 
-Lookups for work on a build. How to think about one is in `governance/how-to-build.md`, which every build job prints (decision 0061).
+Lookups for work on a build. How to think about one is in `governance/how-to-build.md`, which a build job prints step by step (decisions 0061 and 0071).
 
 | Id | File | Game version | Confidence | Status | Summary |
 |---|---|---|---|---|---|

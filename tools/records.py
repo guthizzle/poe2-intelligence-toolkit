@@ -271,6 +271,11 @@ def _sale(row: dict, save: str) -> dict:
                                 "price_amount": row["price"]["amount"], "price_unit": row["price"]["currency"]}
 
 
+def _sale_seen(row: dict, save: str) -> dict:
+    amount_, _, unit = (row.get("price") or "").partition(" ")
+    return _based(row, save) | {"item_id": row.get("id") or None, "price_amount": float(amount_) if amount_ else None, "price_unit": unit or None}
+
+
 # part of a setup's list -> its table, and each field of a row there -> its column. campaign_kit.py turns the tables back into the list.
 SETUP_PARTS: dict[str, tuple[str, dict[str, str]]] = {
     "stages": ("setup_act", same("act", level="to_level")),
@@ -379,13 +384,14 @@ KINDS: dict[str, Kind] = {
     "predictions": _ledger("predictions", "prediction", "mechanic", "skill", "pob", "game", "unit", "basis", "status", "correction", shipped="ledgers/predictions.jsonl"),
     "pob-deltas": _ledger("pob-deltas", "pob_delta", "pob_commit", "build_sha1", "change_kind", "key", "name", "method", more=_delta)._replace(parts=lambda row, save: {}),   # 40,000 rows with the same few notes
     "stat-prices": _ledger("stat-prices", "upgrade_price", "change", "slot", more=_upgrade),
-    "prices": Kind("price", ("prices/20*/prices.tsv",), same("taken_at", "league", "page", "name", "base", "variant", "corrupted", "divine", "listings", "volume_divine",
+    "prices": Kind("price", ("prices/20*/prices.tsv",), same("taken_at", "league", "game_version", "page", "name", "base", "variant", "corrupted", "divine", "listings", "volume_divine",
                                                              change_7d_pct="change_7d"), ("page", "name", "base", "variant", "corrupted")),
     "old-prices": Kind("old_price", ("prices/backfill/*.tsv",), same("time", "divine", "league", key="thing", volume_or_listed="traded"), ("time", "key", "league")),
     "own-listings": Kind("own_listing", ("sales/own-looks.json",), same("base", first="first_at", seen="seen_at", id="listing_id"), ("id",), _based, _only_base("own_listing"), changes=True),
     "sales": Kind("sale", ("prices/*/trade.*tsv",), same("time", "status", "listed", "sample", "league", "note", key="thing", asks="price", source="origin"),
                   ("time", "key", "status", "asks", "sample", "source")),
     "own-marks": Kind("own_mark", ("prices/own.*tsv",), same("time", "ask", "note", key="thing", id="listing_id"), ("time", "key", "ask", "id")),
+    "exchange-fees": Kind("exchange_fee", ("exchange-fees/*.jsonl",), same("at", "item", "gold"), ("at", "item")),
     "craft-said": Kind("craft_said", ("crafting/said*.jsonl",), same("id", "at", "craft", "base", "row", list="list_div"), ("id", "at")),
     "craft-runs": Kind("craft_run", ("crafts/runs/20*.jsonl",), same("id", "craft", "at", "name", "base", "pool", "item_level", "account", "bank", "start", "start_rarity", "start_cost", "start_most", "start_listed",
                                                                      "start_seen", "tries", "profit", "error", "typical", "loses", "promised", "spent", "spent_bad", "spent_worst", "lost_bad", "brings",
@@ -417,6 +423,7 @@ KINDS: dict[str, Kind] = {
     "boss-fights": Kind("boss_fight", ("boss-fights/20*.tsv",), same("id", "at", "boss", "area", "area_level", "character", "seconds", "hitting", "shielded", "damage", "dps", "dps_hitting",
                                                                      "dps_best", "boss_life", "life_left", "looks", "reads", "game_version"), ("id",)),
     "boss-predictions": Kind("boss_prediction", ("boss-predictions/20*.tsv",), same("id", "at", "build", "loadout", "skill", "real_dps", "pob_dps", "game_version", fight="fight_id"), ("id",)),
+    "build-players": Kind("build_player", ("build-players/20*.tsv",), same("id", "at", "character", "build", "why"), ("id",)),
     "roll-omens": Kind("craft_roll_omen", ("roll-omens/20*.tsv",), same("roll_id", "omen"), ("roll_id", "omen")),
     "owned": Kind("owned_item", ("gear/items/*.json",), same("id", "name", "base", "slot", "rarity", "item_class", "item_level", "quality", "corrupted", "mirrored", "count", "state", "source",
                                                              "why", "list", "worn_by", "ascendancy", "recorded_at", "gone_at", "same_as", text="copied_text"), ("id",), lambda row, save: _whose(row, save) | _based(row, save),
@@ -425,7 +432,9 @@ KINDS: dict[str, Kind] = {
                                                                          ilvl="item_level", text="copied_text", first="first_at", **{"from": "made_by_craft"}), ("id",),
                      lambda row, save: _asked(row, save) | _whose(row, save) | _based(row, save),
                      lambda row, save: _rolls(row, save, "my_item_roll") | _only_base("my_item")(row, save), changes=True),
+    "estimates": Kind("price_told", ("sales/told/*.jsonl", "sales/values*.jsonl"), same("base", "sells", "how", "behind", "rough", time="told_at", estimate="divine", item="item_id"), ("time", "base", "item", "estimate"), _based, _only_base("price_told")),
     "own-sales": Kind("own_sale", ("sales/history.*.jsonl",), same("item_id", "league", time="sold_at"), ("item_id", "time"), _sale, _sold_lines),
+    "sales-seen": Kind("sale_seen", ("sales/sold*.jsonl",), same("name", "base", "asked", "source", "corrupted", id="item_id", time="sold_at"), ("id", "time", "name"), _sale_seen, _only_base("sale_seen")),
     "setups": Kind("setup", ("setups/*.json",), same("id", "build", "start", "name", "updated", "settled", "note", "first_saved", "saved_at", "dropped"), ("id",),
                    parts=_setup, changes=True),
     "blind-picks": Kind("blind_pick", ("blind/BP-*/pack.json",), same("id", "at", "job", "loadout", "life_goal", "state", "pick", "why", "sure", "knew", "blind", "picked_at"), ("id",),
@@ -476,7 +485,7 @@ KINDS: dict[str, Kind] = {
     "old-runs": Kind("run", ("logs/*.jsonl",), same("at", "tool", "args", "exit", "crash", s="seconds", v="commit_id"), ("at", "tool", "args"),
                      lambda row, save: {"job_id": Path(save).stem}, changes=True, large=True),   # before the logs were databases: 1.3 GB
 }
-MATCHED = ("listings", "own-listings", "own-sales", "craft-runs", "my-items", "owned", "rolls")   # kinds whose base and lines tools/item_links.py matches
+MATCHED = ("listings", "own-listings", "own-sales", "sales-seen", "craft-runs", "my-items", "owned", "rolls")   # kinds whose base and lines tools/item_links.py matches
 
 
 # ---------------------------------------------------------------- the saved files
@@ -520,7 +529,8 @@ def _parse(name: str, save: str, data: bytes, place: Path | None = None) -> list
             about = ((place or folder()) / save).with_name("INDEX.md")
             said = about.read_text(encoding="utf-8") if about.exists() else ""
             at, league = re.search(r"captured (\d{4}-\d\d-\d\dT\d\d:\d\dZ)", said), re.search(r"economy, ([^,]+), captured", said)
-            return [{**r, "taken_at": at[1] if at else Path(save).parent.name, "league": league[1] if league else None} for r in found]
+            patch = re.search(r"^game_version: *(\S+)", said, re.M)
+            return [{**r, "taken_at": at[1] if at else Path(save).parent.name, "league": league[1] if league else None, "game_version": patch[1] if patch else None} for r in found]
         return found
     found = [_json(x) | ({"_line": n} if name in LEDGERS else {}) for n, x in enumerate(words.split("\n"), 1) if x.strip()]
     if name == "meta":

@@ -8,7 +8,7 @@
   python tools/build_check.py <file.build>                      an in-game planner file (gems, uniques, order)
 
 It asks the existing checkers and PoB itself, and judges the answers by the owner's standing rules
-(CLAUDE.md 8 and 8b). It only reads: nothing is logged, fetched or saved, and the build isn't changed.
+(its own checks below, and tools/builds.py bar). It ends with what is left before the build is finished. It only reads: nothing is logged, fetched or saved, and the build isn't changed.
 A reason in the reasons file can keep most faults. None can keep class, level, attribute, hands, locked, disconnected, not-in-build
 or reward-twice: the character can't have that, so the build gets no receipt.
 
@@ -49,6 +49,10 @@ What each check looks at:
   rings                      two rare rings at endgame, where one and Kalandra's Touch does: a warning (not for a budget or league start loadout)
   charges                    with a saved fight plan: the charges each spender really finds, and the DPS at that (charge_budget.py)
   stage-names                acts, early maps, midgame or endgame in a loadout's name: a warning, as builds have the stages of build_stages.py now
+  clear                      how much of a screen of packs one use kills and how long all of it takes, by the best skill pressed (pack_clear.py): a warning when slow
+  swap-key                   one skill set up for both weapon sets, which only the swap key reaches
+  reasons-file               reasons in a file with another name than this build's, which nothing reads: a warning
+  no-owner-data              this copy has none of the owner's rules, minimums or verdicts, so nothing was held against them: a warning
   boss-time                  time to kill the boss of its stage (build_stages.py, juice_boss.py): over 20 s fails a map stage
   condition                  settings that change the numbers and that nothing in the build supplies. "The enemy is Shocked" and the like count for
                              the share of the boss fight the build's own hits keep it up, and fail when nothing does. "Armour Broken" warns when the
@@ -144,11 +148,16 @@ import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
 import map_speed  # noqa: E402
 import obtainable  # noqa: E402
+import pack_clear  # noqa: E402
 import receipt  # noqa: E402
 import review_checks  # noqa: E402
 import small_passives  # noqa: E402
 import sources  # noqa: E402
+import job_guide  # noqa: E402
+import whats_left  # noqa: E402
 import build_stages  # noqa: E402
+import outcomes  # noqa: E402
+import shared_records  # noqa: E402
 import support_check  # noqa: E402
 import tree_path  # noqa: E402
 import uptimes  # noqa: E402
@@ -159,6 +168,7 @@ CHAOS_FLOOR = 50
 RARITY_FLOOR = 100
 MAPS_LEVEL, ENDGAME_LEVEL = build_stages.MAPS, build_stages.LATE
 EASY_S, SLOW_S = 10, 20
+CLEAR_SHARE, CLEAR_S = 0.40, 4.0   # of pack_clear.py's screen a use, and seconds until all of it is dead: our reading of "about a screen", on packs that are our estimate
 ASCENDANCY_POINTS = 8
 ALL_ASCENDED = 20         # the level from which the owner has all of them, late in a league (2026-12-29)
 AILMENT_HALF = 0.5        # up for less of the fight than this, a ticked ailment that the DPS leans on is mostly not there: it fails
@@ -1300,6 +1310,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
     gem_checks(name, view, out)
     doubled_gems(name, view, out)
     banner_sets(name, view, use, out)
+    swap_key(name, view, use, out)
     counted_parts(name, view, use, out)
     review_checks.full_dps(name, view, use, lambda s: bool(LASTS & tags(s)), out)
     if when != "campaign":
@@ -1363,6 +1374,39 @@ def flask_check(pob: Pob, name: str, info: dict, used: dict, plan: dict, casts: 
         out.add("flask", "info", name, f"life and mana last {hardest} ({seconds:.0f} s) with no flask pressed{by_itself}" + (", life by the reason given for mana:life" if life_argued and rate < 0 else ""), "tools/mana_fight.py")
 
 
+def clear_checks(pob: Pob, name: str, info: dict, row: dict, out: Findings) -> None:
+    """How the best of the pressed skills clears packs, which PoB's damage says nothing about. Leaves PoB on the main skill."""
+    main, found, why = info["context"]["main_skill"], [], []
+    for skill in dict.fromkeys(["", *(b["skill"] for b in row.get("buttons") or [] if b["skill"] != main)][:4]):
+        try:
+            found.append(pack_clear.measure(pob, info, skill))
+        except (PobError, KeyError, ValueError) as e:
+            why += [] if skill else [str(e)]
+    if not found:
+        out.add("clear", "warn", name, f"how it clears packs is unknown: {'; '.join(why)}. Measure the skill that clears: tools/pack_clear.py --skill", "tools/pack_clear.py")
+        return
+    c = min(found, key=lambda c: c["seconds"] + 1000 * c["left"])
+    row["clear"] = {"skill": c["skill"], "first": round(c["first"], 2), "seconds": round(c["seconds"], 1), "uses": round(c["uses"], 1)}
+    said = f"{c['skill']} has {c['first']:.0%} of the screen of packs dead or dying after its first use, all of it after {c['seconds']:.1f} s and {c['uses']:.0f} uses; one use covers {pack_clear.covers(c)}"
+    slow = c["first"] < CLEAR_SHARE or c["seconds"] > CLEAR_S or c["left"] >= 1
+    out.add("clear", "warn" if slow else "info", name, said + (f". Under the {CLEAR_SHARE:.0%} a use and {CLEAR_S:g} s of a build that clears well: name another skill for maps (quick_build.py beside), a spread or explosion, "
+            "or what this measure leaves out (python tools/pack_clear.py lists it)" if slow else ""), "PoB result on the toolkit's own packs (tools/pack_clear.py)")
+
+
+def swap_key(name: str, view: dict, use: dict, out: Findings) -> None:
+    """One skill set up in each weapon set: the game swaps by itself for a skill tied to one set, so two of the same need the swap key."""
+    tied: dict[str, set[int]] = defaultdict(set)
+    for g, sets in zip(view["groups"], use["groups"]):
+        skills, _ = in_use(g)
+        if sets["set1"] != sets["set2"] and not g.get("source") and not any(gem_row(s).get("kind") == "meta" or "Persistent" in tags(s) for s in skills):
+            for s in skills:
+                tied[s].add(1 if sets["set1"] else 2)
+    for s, where in tied.items():
+        if len(where) > 1:
+            out.add("swap-key", "fail", name, f"{s} is set up once for each weapon set. The game swaps by itself only between different skills, so this needs the swap key: keep one, or tie another skill to that set",
+                    "the file; the owner's word from the game (2026-12-26)", s)
+
+
 def assumption_checks(name: str, base: dict, view: dict, out: Findings) -> None:
     """Numbers that rest on something nobody has tested, and what is left without it where PoB can say."""
     skills = {s["name"] for s in view["sources"]}
@@ -1415,8 +1459,30 @@ def excuse(findings: list[dict], why: dict[str, str]) -> list[str]:
     return sorted(k for k in set(why) - used if not k.startswith("uptime:"))     # those are shares for tools/uptimes.py
 
 
+def to_quote(rows: list[dict], out: Findings, build: str | None) -> None:
+    """Beside PoB's damage: what is left over a whole boss fight, mana and all, and with everything taken off that nobody has proven. A minimum is judged on that too."""
+    for row in rows:
+        left, why = float(row["dps"]), []
+        fight = (row.get("fight") or {}).get("clear") or {}
+        if fight.get("killed") and row["boss_time_s"] and fight["time_s"] > 1.05 * row["boss_time_s"]:
+            left *= row["boss_time_s"] / fight["time_s"]
+            why.append(f"played out over the boss fight ({fight['time_s']:.0f} s, not {row['boss_time_s']:.0f} s)")
+        lean = [f for f in sources.leans_on(out) if f["loadout"] == row["loadout"] and ((f.get("rests") or {}).get("dps") or 0) < 0]
+        for f in lean:
+            left *= max(0.0, 1 + f["rests"]["dps"])
+        if lean:
+            why.append(f"with {len(lean)} thing{'s' * (len(lean) > 1)} nobody has proven taken off ({', '.join(f['id'].split('@')[0] for f in lean)})")
+        if not why:
+            continue
+        row["dps_to_quote"], row["to_quote_why"] = round(left), " and ".join(why)
+        bar = builds.least("damage", "half a mirror", build) if row["stage"] == "endgame" else None
+        if bar and left < bar <= row["dps"]:
+            out.add("owner-bar", "warn", row["loadout"], f"under what the owner asked of a finished build: damage {left:,.0f} of {bar:,.0f} {row['to_quote_why']}. Say so with the result", "PoB result, the played-out fight and the sources of its reasons", "to-quote")
+
+
 def finish(path: Path, rows: list[dict], out: Findings, not_run: list[str], partial: bool = False) -> dict:
     unused = excuse(out, receipt.reasons(path))
+    to_quote(rows, out, builds.of(path) if rows else None)
     order = ("fail", "warn", "info")
     return {"build": path.name, "ok": not any(f["level"] == "fail" and not f["reason"] for f in out),
             "loadouts": rows, "findings": sorted(out, key=lambda f: order.index(f["level"])),
@@ -1545,6 +1611,8 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
             review_checks.set_defence(pob, title, view, found)
             tried.append((title, info["context"]["level"] or 999, review_checks.owned(pob, title, info, view, found)))
             aura_checks(pob, title, view, found)
+            if row["stage"] != "campaign":
+                clear_checks(pob, title, info, row, found)
             if (info["context"]["level"] or 999) <= MAPS_LEVEL:
                 worn.append((title, info["context"]["level"], view))
             done.append((row, found))
@@ -1570,6 +1638,10 @@ def check(path: str | Path, loadout: str | None = None, preset: str = "") -> dic
         review_checks.respecs(first, path, giving, level_in, out)
         review_checks.gear_changes(worn, out)
         review_checks.played(path, tried, out)
+        for name in receipt.unread_reasons(path):
+            out.add("reasons-file", "warn", None, f"{name} isn't read: this build's reasons are in \"{receipt.reasons_file(path).name}\". Rename it", "the files beside the build", name)
+        if gone := shared_records.missing():
+            out.add("no-owner-data", "warn", None, shared_records.warning(gone).removeprefix("WARNING: "), "tools/shared_records.py")
         planner = ingame_build.rivals(path.parent, ingame_build.base_name(path))
         if len(planner) > 1:
             out.add("planner-files", "fail", None, f"{len(planner)} in-game files for one build, it gets one from its first level to the finished version: "
@@ -1595,6 +1667,10 @@ def show(r: dict, everything: bool) -> None:
               f"{'an unknown amount' if x['mana_out'] is None else format(x['mana_out'], '.0f')} out" + (f", {x['boss']} boss {x['boss_time_s']} s" if x["boss_time_s"] else "")
               + ((f" ({x['fight']['clear']['time_s']} s played out)" if x["fight"]["clear"]["killed"] else " (no kill when played out)") if x.get("fight") else "")
               + (f", survives a {x['chaos_hit_survived']:,} chaos hit" if x["chaos_hit_survived"] else ""))
+        if x.get("to_quote_why"):
+            print(f"  quote this beside it: {x['dps_to_quote']:,} DPS {x['to_quote_why']}")
+        if real := outcomes.at_level(x["level"]):
+            print(f"  the owner's real fights, {real}")
         if x.get("buttons"):
             print("  buttons: " + "; ".join(b["skill"] + (f" (cooldown {b['cooldown_s']:g} s)" if b["cooldown_s"] else "") for b in x["buttons"]))
     groups: dict[tuple, list[dict]] = {}
@@ -1639,6 +1715,8 @@ def main() -> int:
         print(json.dumps(r, indent=1, ensure_ascii=False))
     else:
         show(r, a.all)
+        job_guide.say("build", "finish")
+        print(whats_left.after_check(a.build, r, not a.loadout))
     return 0 if r["ok"] else 1
 
 

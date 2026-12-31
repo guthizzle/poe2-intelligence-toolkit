@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Callable
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
+import job_guide  # noqa: E402
 import affix_check  # noqa: E402
 import blind  # noqa: E402
 import build_view  # noqa: E402
@@ -746,6 +747,7 @@ def main() -> int:
     ap.add_argument("--long", action="store_true", help="search the supports of every starting build on its own")
     ap.add_argument("--keep", type=Path, metavar="FILE", help="write the best one as a build file")
     a = ap.parse_args()
+    job_guide.say("build", "make")
     told = a.level
     a.quality = a.quality if a.quality is not None else 0 if 0 < a.at < 65 else 20
     if len(a.skills) == 1:

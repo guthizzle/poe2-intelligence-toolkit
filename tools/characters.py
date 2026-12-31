@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -256,6 +257,11 @@ def save(name: str, file: Path, account: str | None = None) -> str:
         owned.page()          # what a character wears is owned: the app's Gear page follows
     except (OSError, SystemExit) as e:
         print(f"note: the Gear page wasn't updated ({e}): python tools/owned.py page", file=sys.stderr)
+    held = subprocess.run([sys.executable, str(Path(__file__).with_name("boss_kills.py")), "copy", name], capture_output=True, text=True, encoding="utf-8")   # a command of its own: it needs PoB
+    if held.returncode:
+        print(f"note: its boss fights weren't held against this copy ({held.stderr.strip()[-200:]}): python tools/boss_kills.py copy {name}", file=sys.stderr)
+    elif held.stdout.strip():
+        print(held.stdout.strip())
     return show(name)
 
 

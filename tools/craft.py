@@ -1151,7 +1151,11 @@ def main() -> int:
     a = p.parse_args()
     if a.cmd in COSTED and (said := craft_sim.fresh(paths.private("crafting", "sim"))):
         print(said, flush=True)
-    return {"find": cmd_find, "sweep": cmd_sweep, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
+    done = {"find": cmd_find, "sweep": cmd_sweep, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
+    if step := {"show": "judge", "next": "miss", "tried": "miss"}.get(a.cmd):
+        import job_guide
+        job_guide.say("craft", step)
+    return done
 
 
 if __name__ == "__main__":

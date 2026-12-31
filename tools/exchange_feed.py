@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """GGG's official hourly PoE2 currency exchange feed: traded volumes and prices.
 
-  python tools/exchange_feed.py capture --hours 48 --out research/raw/<date>_exchange-feed.jsonl
-        write one row per hour, item and paying currency for the bench recipes' items
   python tools/exchange_feed.py now ["Omen of Whittling" "Chaos Orb" ...] [--hours 6]
         what every item (or the ones with one of these in the name) really sold for in the last finished hours, and how much was traded
   python tools/exchange_feed.py history "Mirror of Kalandra" [--days 7] [--every 4]
@@ -14,40 +12,32 @@
         does this trade at that price? What buying and selling at it would have done, hour by hour, and how long the amount takes
   python tools/exchange_feed.py rows --out rows.tsv [--hours 6] [--min-volume 1]
         the same as rows for `python tools/prices.py add`, for items that already have a price page
-  python tools/exchange_feed.py margins <capture.jsonl> [--lag 1]
+  python tools/exchange_feed.py margins [--hours 48] [--lag 1]
         what each always-succeeding recipe made, buying in one hour and selling --lag hours later
-  python tools/exchange_feed.py backtest <capture.jsonl> --recipe "Concentrated Liquid Isolation"
+  python tools/exchange_feed.py backtest --recipe "Concentrated Liquid Isolation" [--hours 48]
         roll a 20 div bankroll through the recorded hours
 
-Source: https://web.poecdn.com/api/currency-exchange/poe2/<unix hour>. It needs no
-login; each file is one finished hour (the current hour is not published).
 It covers what the currency exchange trades (currency, runes, omens, uncut gems ...), never rares or uniques.
 Prices are volume-weighted averages of completed trades, converted to divines
-with the same hour's chaos and exalted rate. `lo` and `hi` are the hour's
+with the same hour's chaos and exalted rate. The lowest and highest are the hour's
 lowest and highest ratios and include odd one-off trades, so don't plan on them.
 A real order can fill worse than the average: test one small batch first.
-Every hour that was read stays in the private folder (raw/exchange-sold/), so it is fetched once for all.
-Item names come from the pinned RePoE export (vendor/repoe-poe2.lock).
-Stdlib only.
+tools/exchange_store.py fetches the hours and keeps them. Stdlib only.
 """
 from __future__ import annotations
 
 import argparse
-import gzip
-import json
 import math
 import re
 import statistics
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
-import paths
+import exchange_store
 import prices
+from exchange_store import DIVINE, HOUR, ORBS, Trade
 
-ROOT = Path(__file__).resolve().parent.parent
-FEED = "https://web.poecdn.com/api/currency-exchange/poe2/"
 QUOTES = {"divine": "Divine Orb", "chaos": "Chaos Orb", "exalted": "Exalted Orb"}
 # output -> ([(count, input)], gold per craft if every item bought and sold pays
 # poe2db's listed exchange gold; None = not read). Recipes: R-0061, S-0235.
@@ -59,92 +49,22 @@ RECIPES = {
     "Simulacrum": ([(300, "Simulacrum Splinter")], 300 * 3 + 1000),
     "Origin Core": ([(1, "Origin Spark"), (1, "Origin Cradle")], 3000),
 }
-HOUR = 3600
-EXTRA = ["Aldur's Legacy", "Mirror of Kalandra", "Fracturing Orb", "Hinekora's Lock"]
 
 
-def get(url: str) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "poe2-price-reader/1.0", "Accept-Encoding": "gzip"})
-    with urllib.request.urlopen(req, timeout=90) as r:
-        body = r.read()
-    return gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
+def rates(trades: list[Trade]) -> dict[str, float]:
+    """{orb: its divines} for divine, chaos and exalted orbs, at one hour's own rate."""
+    return {DIVINE: 1.0, **{t.item: t.paid / t.units for t in trades if t.item in ORBS and t.paid_in == DIVINE}}
 
 
-def base_items() -> dict[str, dict]:
-    lock = json.loads((ROOT / "vendor" / "repoe-poe2.lock").read_text(encoding="utf-8"))
-    src = next(s for s in lock["sources"] if s["name"] == "repoe-poe2")
-    path = src["repo"].replace("https://github.com/", "")
-    return json.loads(get(f"https://raw.githubusercontent.com/{path}/{src['commit']}/data/base_items.json"))
-
-
-def item_ids(wanted: set[str]) -> dict[str, list[str]]:
-    base = base_items()
-    out: dict[str, list[str]] = {}
-    for key, item in base.items():
-        if item.get("name") in wanted:
-            out.setdefault(item["name"], []).append(key)
-    return out
-
-
-def capture(a) -> None:
-    out = Path(a.out)
-    if out.exists():
-        raise SystemExit(f"{out} exists; raw is immutable, choose another name")
-    names = set(QUOTES.values()) | set(EXTRA) | set(RECIPES) | {n for r, _ in RECIPES.values() for _, n in r}
-    ids = item_ids(names)
-    missing = names - set(ids)
-    if missing:
-        raise SystemExit(f"no item id for {sorted(missing)}")
-    now = int(time.time()) // 3600 * 3600
-    rows = []
-    for back in range(a.hours, 0, -1):
-        hour = now - 3600 * back
-        markets = {}
-        for m in json.loads(get(FEED + str(hour)))["markets"]:
-            if m["league"] == a.league:
-                markets[frozenset(m["market_pair"])] = m
-        for name in sorted(names):
-            for quote, qname in QUOTES.items():
-                if qname == name:
-                    continue
-                for i in ids[name]:
-                    m = markets.get(frozenset((i, ids[qname][0])))
-                    if not m or not m["volume_traded"][i]:
-                        continue
-                    q, v, lo, hi = ids[qname][0], m["volume_traded"], m["lowest_ratio"], m["highest_ratio"]
-                    ends = sorted(x[q] / x[i] for x in (lo, hi) if x.get(i)) or [None, None]
-                    rows.append({"hour": hour, "item": name, "in": quote, "units": v[i],
-                                 "avg": round(v[q] / v[i], 6), "lo": ends[0], "hi": ends[-1]})
-        time.sleep(0.6)
-    meta = {"kind": "_meta", "source": FEED, "league": a.league, "hours": a.hours, "first_hour": now - 3600 * a.hours,
-            "last_hour": now - 3600, "rows": len(rows)}
-    out.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in [meta, *rows]) + "\n", encoding="utf-8")
-    print(f"wrote {out} ({len(rows)} rows)")
-
-
-def rates(pairs: list[dict], names: dict[str, str]) -> tuple[dict[str, str], dict[str, float]]:
-    """({orb's name: its id}, {orb's id: its divines}) for divine, chaos and exalted orbs, at one hour's own rate."""
-    ids = {names[i]: i for v in pairs for i in v if names.get(i) in QUOTES.values()}
-    worth = {ids["Divine Orb"]: 1.0} if "Divine Orb" in ids else {}
-    for v in pairs:
-        for i, other in (tuple(v), tuple(v)[::-1]):
-            if other == ids.get("Divine Orb") and i in ids.values():
-                worth[i] = v[other] / v[i]
-    return ids, worth
-
-
-def sold(markets: list[dict], names: dict[str, str], league: str) -> dict[str, tuple[float, float]]:
+def sold(trades: list[Trade]) -> dict[str, tuple[float, float]]:
     """{item: (divines paid for all of it, units)} of one hour, over the pairs with divine, chaos or exalted orbs.
 
     The feed gives no id for a trade, so an hour is one total: what was paid over what was bought."""
-    pairs = [m["volume_traded"] for m in markets if m["league"] == league and all(m["volume_traded"].values())]
-    ids, worth = rates(pairs, names)
-    out: dict[str, tuple[float, float]] = {}
-    for v in pairs:
-        for i, other in (tuple(v), tuple(v)[::-1]):
-            if other in worth and i != ids.get("Divine Orb") and names.get(i) and not (i in worth and other != ids["Divine Orb"]):
-                paid, units = out.get(names[i], (0.0, 0.0))
-                out[names[i]] = paid + v[other] * worth[other], units + v[i]
+    worth, out = rates(trades), {}
+    for t in trades:
+        if t.paid_in in worth and t.item != DIVINE and (t.item not in worth or t.paid_in == DIVINE):
+            paid, units = out.get(t.item, (0.0, 0.0))
+            out[t.item] = paid + t.paid * worth[t.paid_in], units + t.units
     return out
 
 
@@ -166,23 +86,9 @@ def together(hours) -> dict[str, tuple[float, float, int]]:
     return {k: (statistics.median(p for p, _ in v), sum(u for _, u in v), len(v)) for k, v in seen.items()}
 
 
-def sold_in(hours: list[int], league: str = prices.LEAGUE, fetch: bool = True) -> dict[int, dict[str, tuple[float, float]]]:
+def sold_in(hours: list[int], league: str = prices.LEAGUE, fetch: bool = True, item: str = "") -> dict[int, dict[str, tuple[float, float]]]:
     """{hour: what sold() gives of it}, for the starts of finished hours. An hour nobody read yet is fetched and kept; without `fetch` it is left out."""
-    folder, slug, names, out = paths.private("raw", "exchange-sold"), re.sub(r"\W+", "-", league.lower()), None, {}
-    for hour in hours:
-        file = folder / f"{slug}-{hour}.json"
-        try:
-            out[hour] = {k: tuple(v) for k, v in json.loads(file.read_text(encoding="utf-8")).items()}
-            continue
-        except (OSError, ValueError):
-            if not fetch:
-                continue
-        names = names or {k: x.get("name", "") for k, x in base_items().items()}
-        if got := sold(json.loads(get(FEED + str(hour)))["markets"], names, league):   # else it isn't published yet
-            out[hour] = got
-            paths.write_json(file, got, None)
-        time.sleep(0.6)
-    return out
+    return {hour: sold(trades) for hour, trades in exchange_store.hours(hours, league, fetch, item).items()}
 
 
 # --- for agents --------------------------------------------------------------------
@@ -215,8 +121,7 @@ def get_exchange_history(item: str, days: int = 7, every: int = 4, fetch: bool =
 
 def _last_kept(end: int, back: int, hours: int, league: str) -> int:
     """The newest end, up to a day back, from which both sides of get_exchange_moves are saved; `end` itself when there is none."""
-    folder, slug = paths.private("raw", "exchange-sold"), re.sub(r"\W+", "-", league.lower())
-    kept = {h for h in range(end - back - (24 + hours) * HOUR, end, HOUR) if (folder / f"{slug}-{h}.json").is_file()}
+    kept = exchange_store.have(range(end - back - (24 + hours) * HOUR, end, HOUR), league)
     return next((e for e in range(end, end - 25 * HOUR, -HOUR)
                  if all(sum(side - HOUR * n in kept for n in range(1, hours + 1)) >= 0.75 * hours for side in (e, e - back))), end)
 
@@ -301,20 +206,14 @@ def now(a) -> None:
     print(f"{len(hits)} items, middle of the hourly averages, completed trades in the {a.hours} h to {time.strftime('%Y-%m-%d %H:%M', time.gmtime(end))} UTC (official feed)")
 
 
-def one_hour(markets: list[dict], names: dict[str, str], league: str, item: str) -> dict | None:
+def one_hour(trades: list[Trade], item: str) -> dict | None:
     """One hour of one item in divines each: `each` (average), `units`, `low` and `high` (the hour's extremes), `rates`."""
-    got = sold(markets, names, league).get(item)
+    got, worth = sold(trades).get(item), rates(trades)
     if not got:
         return None
-    live = [m for m in markets if m["league"] == league and all(m["volume_traded"].values())]
-    ids, worth = rates([m["volume_traded"] for m in live], names)
-    ends = []
-    for m in live:
-        for i, other in (tuple(m["volume_traded"]), tuple(m["volume_traded"])[::-1]):
-            if names.get(i) == item and other in worth and other != i:
-                ends += [x[other] / x[i] * worth[other] for x in (m.get("lowest_ratio", {}), m.get("highest_ratio", {})) if x.get(i) and x.get(other)]
     each = got[0] / got[1]
-    return {"each": each, "units": got[1], "low": min([each, *ends]), "high": max([each, *ends]), "rates": {q: worth[ids[n]] for q, n in QUOTES.items() if ids.get(n) in worth}}
+    ends = [x * worth[t.paid_in] for t in trades if t.item == item and t.paid_in in worth for x in (t.low, t.high) if x is not None]
+    return {"each": each, "units": got[1], "low": min([each, *ends]), "high": max([each, *ends]), "rates": worth}
 
 
 def side(seen: list[dict], price: float, buying: bool) -> tuple[str, int, int]:
@@ -331,8 +230,7 @@ def side(seen: list[dict], price: float, buying: bool) -> tuple[str, int, int]:
 
 
 def check(a) -> int:
-    names = {k: x.get("name", "") for k, x in base_items().items()}
-    known = {n.lower(): n for n in names.values() if n}
+    known = {n.lower(): n for n in exchange_store.item_names().values()}
     item = known.get(a.item.lower())
     if not item:
         near = sorted(n for low, n in known.items() if a.item.lower() in low)[:8]
@@ -346,19 +244,17 @@ def check(a) -> int:
     if item == QUOTES[unit] or item == "Divine Orb":
         print("Prices are counted in divines: ask what a Chaos Orb or an Exalted Orb sells for in divines instead.")
         return 2
-    end, seen = int(time.time()) // 3600 * 3600, []
-    for back in range(1, a.hours + 1):
-        if hour := one_hour(json.loads(get(FEED + str(end - 3600 * back)))["markets"], names, a.league, item):
-            seen.append(hour)
-        time.sleep(0.6)
+    end = int(time.time()) // HOUR * HOUR
+    read = exchange_store.hours(range(end - HOUR * a.hours, end, HOUR), a.league, item=item)
+    seen = [found for hour in sorted(read, reverse=True) if (found := one_hour(read[hour], item))]
     until = time.strftime("%Y-%m-%d %H:%M", time.gmtime(end))
     if not seen:
         print(f"{item}: nobody traded it for divine, chaos or exalted orbs in the {a.hours} h to {until} UTC (official feed). No price is proven.")
         return 1
-    if unit not in seen[0]["rates"]:
+    if QUOTES[unit] not in seen[0]["rates"]:
         print(f"No {QUOTES[unit]} rate in the last hour it traded: give the price in divines.")
         return 2
-    price = float(m[1]) * seen[0]["rates"][unit]
+    price = float(m[1]) * seen[0]["rates"][QUOTES[unit]]
     each, units = statistics.median(h["each"] for h in seen[:6]), sum(h["units"] for h in seen)
     print(f"{item} at {float(m[1]):g} {unit}" + (f" ({price:.4g} div)" if unit != "divine" else "") + f": {100 * (price / each - 1):+.0f}% against {each:.4g} div, the middle hourly average of the last {len(seen[:6])} hours it traded")
     for buying in (True, False):
@@ -389,20 +285,12 @@ def rows(a) -> None:
     print(f"wrote {a.out}: {len(out)} items, {skipped} left out (little traded, no single price page, or chaos and exalted)")
 
 
-def load(path: str) -> dict[int, dict]:
-    """hour -> (item, paying currency) -> (average price in divines, units traded)."""
-    raw: dict[int, dict] = {}
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
-        r = json.loads(line)
-        if "item" in r:
-            raw.setdefault(r["hour"], {})[(r["item"], r["in"])] = (r["avg"], r["units"])
-    out = {}
-    for hour, m in raw.items():
-        rate = {"divine": 1.0}
-        for q in ("chaos", "exalted"):
-            if (QUOTES[q], "divine") in m:
-                rate[q] = m[(QUOTES[q], "divine")][0]
-        out[hour] = {k: (p * rate[k[1]], u) for k, (p, u) in m.items() if k[1] in rate}
+def bought(hours: int, league: str) -> dict[int, dict]:
+    """The last finished hours: {hour: {(item, paying currency): (average price in divines, units traded)}}."""
+    end, orb, out = int(time.time()) // HOUR * HOUR, {v: k for k, v in QUOTES.items()}, {}
+    for hour, trades in exchange_store.hours(range(end - HOUR * hours, end, HOUR), league).items():
+        worth = rates(trades)
+        out[hour] = {(t.item, orb[t.paid_in]): (t.paid / t.units * worth[t.paid_in], t.units) for t in trades if t.paid_in in worth}
     return out
 
 
@@ -416,7 +304,7 @@ def margin(data, hour, lag, recipe, buy, sell):
 
 
 def margins(a) -> None:
-    data = load(a.file)
+    data = bought(a.hours, a.league)
     print(f"{len(data)} hours; buy at that hour's average, sell {a.lag} h later at the average\n")
     print("| Recipe | Buy with | Sell for | Median margin | Worst 10% of hours | Loss-making hours | Units sold/h | Gold per div of profit |")
     print("|---|---|---|---|---|---|---|---|")
@@ -434,7 +322,7 @@ def margins(a) -> None:
 
 def backtest(a) -> None:
     """Whole crafts only; every cycle puts all it can into the recipe."""
-    data = load(a.file)
+    data = bought(a.hours, a.league)
     hours = sorted(data)
     ends = []
     for start in range(a.lag):
@@ -458,10 +346,6 @@ def backtest(a) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("capture")
-    c.add_argument("--hours", type=int, default=48)
-    c.add_argument("--league", default=prices.LEAGUE)
-    c.add_argument("--out", required=True)
     n = sub.add_parser("now")
     n.add_argument("text", nargs="*")
     h = sub.add_parser("history")
@@ -489,16 +373,17 @@ def main() -> int:
         p.add_argument("--hours", type=int, default=6)
         p.add_argument("--league", default=prices.LEAGUE)
     m = sub.add_parser("margins")
-    m.add_argument("file")
     m.add_argument("--lag", type=int, default=1)
     b = sub.add_parser("backtest")
-    b.add_argument("file")
     b.add_argument("--recipe", choices=list(RECIPES), required=True)
     b.add_argument("--bankroll", type=float, default=20)
     b.add_argument("--lag", type=int, default=3)
     b.add_argument("--slip", type=float, default=3, help="percent worse than average on the sale")
+    for p in (m, b):
+        p.add_argument("--hours", type=int, default=48, help="how many recorded hours")
+        p.add_argument("--league", default=prices.LEAGUE)
     a = ap.parse_args()
-    return {"capture": capture, "now": now, "history": history, "moves": moves, "check": check, "rows": rows, "margins": margins, "backtest": backtest}[a.cmd](a) or 0
+    return {"now": now, "history": history, "moves": moves, "check": check, "rows": rows, "margins": margins, "backtest": backtest}[a.cmd](a) or 0
 
 
 if __name__ == "__main__":

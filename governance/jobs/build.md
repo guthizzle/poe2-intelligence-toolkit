@@ -33,38 +33,23 @@ Run each as `python tools/<tool> ...`, on one loadout with `--loadout "<name>"`.
 | `Pob` in `tools/pob_headless.py` (`load`, `loadout`, `eval`, `swap`, `watch`) | Anything else | PoB only |
 | `mana_fix.py <build.xml>` | Mana fixes | Toads, charge spenders: `mana_fight.py` |
 | `juice_boss.py ttk --pob <build.xml> --element <type>` | Juiced boss kill time, survival | A ceiling |
-| `boss_kills.py show`, `gap` | **Real boss damage** | Only their fights |
+| `outcomes.py builds`, `boss_kills.py gap` | **Real boss damage** against our promise, and PoB | Only their fights |
 | `mana_fight.py`, `charge_budget.py`, `ailments.py <build.xml>` | Mana, charges; ailments **both ways** | Plan: `fights.py plan` |
 | `obtainable.py <build.xml>`, `"Comet"`, or `--allowed supports\|skills\|uniques\|bases\|notables` | Proof it exists in 1.0 | UNCONFIRMED: decide yourself |
 | `mechanic.py "Frenzy Charge"`, `support_check.py --fits "<skill>"` | What gains, spends, scales it; what fits | Not their worth |
 | `find.py --node "<passive>"`, `--uniques --new --for "<build>"` | Passive's text; uniques that fit | |
-| `build_check.py <build.xml> [--loadout "<name>"]` | Faults. **What class, level or tree can't use fails for good** | Any other needs a reason in `<build file>.reasons.json` with its source (`gem/sunder`). Unproven: CONDITIONAL |
+| `build_check.py <build.xml> [--loadout "<name>"]` | Faults, clear, the owner's minimums, and what is left to do. **What class, level or tree can't use fails for good** | Any other needs a reason in `<build file>.reasons.json` with its source (`gem/sunder`). Unproven: CONDITIONAL |
 | `affix_check.py`, `support_check.py`, `levelling_tree.py`, `build_order_check.py` | Legal items; idle supports; stages; planner order | Not its worth |
 | `stonefist.py worn <build.xml>` | Martial Artist gloves | No uniques |
 | `ingame_build.py` | The in-game file | Shows no jewels |
 | `shopping_list.py`, `build_view.py`; `set_price.py`, `campaign_kit.py`, `loot_filter.py` | Links, page; cost, stash, filter | Last three: no receipt |
 
-**Before the owner sees a build** (decision 0064): write the reply, then `python tools/last_read.py pack build "<file>" --asked "<their words>" --message <reply> --show <picture>`.
-Only what it prints goes to one fresh agent; save the verdict. Fix objections for another reader, or keep one with `answer` (the receipt says so). It checks no sums.
-`finish` runs the checks. Nothing to finish: `task.py stop "<why>" --told nothing`; whatever the owner heard needs `--best <file>`.
+`build_check.py` ends with what is left before a build is finished, in order. The rules aren't here: each tool says what it needs at its own step, and the
+check says what is wrong (`whats_left.py`, decision 0071).
 
-## Rules
-
-- **Before pitching:** run `event_pairs.py`, answer every past verdict `start` printed. Start from its template in
-  `ledgers/archetypes/` and that type's post-mortems. Stuck on one concept: `deep_dive.py`, a last resort, announced.
-- **PoB is no proof** that something exists. Searches pick from `obtainable.py --allowed` and, for modifiers, the base's own pool (`tools/mods.py "<base>"`).
-  Before quoting numbers: `ledger.py corrections` and `uptimes.py`.
-- **Every loadout** meets the minimums `builds.py bar` prints and has mana for a whole fight. Report Full DPS, every source used ticked.
-- **No blocked supports.**
-- **Bossing** is judged against its stage's map boss, never PoB's preset (decisions 0012, 0062).
-- **Stages** (`build_stages.py`): levels 1-20, 20-40, 40-60, 60-80, tiers 1-5, 6-10, 11-15, full juice, super. Judge gems, gear
-  and points at the end level. Trees only add, with at most one full respec (or `--respec`), and take a mechanic once the
-  build can use it.
-- **Build feel:** say the mapping buttons of every loadout. `build_check.py` wants a reason for each beside the main skill.
-- **Files:** one "`<build>` - dev" copy holds every variant as a named loadout; never the player's own file.
-- **Helper agents** run in the background.
-- **One in-game file per build**, first stage to finished, no side variants. Keep a name already loaded.
-- **Finished build:** PoB dev file, `.build` file, shopping list, page words (`builds.py entry`, `save`), status.
+- The last reader (decision 0064) is one fresh agent, who gets only what `last_read.py pack` prints. Fix objections for another reader, or keep one with `answer`. It checks no sums.
+- Nothing to finish: `task.py stop "<why>" --told nothing`; whatever the owner heard needs `--best <file>`.
+- Helper agents run in the background.
 
 ## Save what you learned (in the same turn)
 

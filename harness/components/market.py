@@ -6,7 +6,6 @@ from another league is left out, and the other bases a unique is priced on are s
 """
 from __future__ import annotations
 
-import csv
 import io
 import math
 import difflib
@@ -147,11 +146,10 @@ def sources_of(rows: list[dict]) -> list[dict]:
 
 def versions(row: dict) -> list[dict]:
     """Every base or variant poe.ninja prices under this name. Book keeps the cheapest and drops the rest."""
-    import prices
+    import records
     page, name = row["key"].split("/", 1)
-    with (prices.PRICES / Path(row["source"]).name / "prices.tsv").open(encoding="utf-8", newline="") as fh:
-        rows = [r for r in csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE)
-                if (r["page"], r["name"]) == (page, name) and r["divine"]]
+    save = f"prices/{Path(row['source']).name}/prices.tsv"
+    rows = [r for r in records.by_save("prices", "save = ? and page = ? and name = ?", (save, page, name)).get(save, []) if (r["page"], r["name"]) == (page, name) and r["divine"]]
     return [{"base": r["base"], **({"variant": r["variant"]} if r["variant"] else {}), **({"corrupted": True} if r["corrupted"] else {}),
              "divine": float(r["divine"]), "listed": int(r["listings"]) if r["listings"] else None}
             for r in sorted(rows, key=lambda r: float(r["divine"]))]

@@ -109,6 +109,21 @@ class MadeUpCopy(unittest.TestCase):
             self.write("private/tables.tar.gz", "")
             self.assertIn("setup_toolkit.py,", datasets.problems()[0])
 
+    def test_a_table_built_by_older_code_is_built_again(self):
+        self.write(".gitignore", "data/item-mods/*\n")
+        self.git("rm", "-rq", "--cached", "data/item-mods")
+        self.write("tools/build.py", "rows = 1\n")
+        pin = f"pob-poe2@{datasets.pins()['pob-poe2']}"
+        datasets.stamp("item-mods", [pin])
+        with mock.patch.dict(datasets.BUILT_BY, {"item-mods": ("build.py",)}):
+            self.assertEqual(datasets.old_tables(), ["item-mods"])   # its stamp is from before the code was written down
+            datasets.stamp("item-mods", [pin])
+            self.assertEqual(datasets.old_tables(), [])
+            datasets.stamp("item-mods")   # a hand fix doesn't make it newer or older
+            self.assertEqual(datasets.old_tables(), [])
+            self.write("tools/build.py", "rows = 2\n")
+            self.assertEqual(datasets.old_tables(), ["item-mods"])
+
     def test_a_missing_dataset_passes_and_an_unstamped_one_does_not(self):
         (self.root / "data/item-mods/mods.jsonl").unlink()
         self.assertEqual(datasets.problems(), [])

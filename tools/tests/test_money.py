@@ -63,26 +63,26 @@ class Money(unittest.TestCase):
         page = {"item_id": "x", "time": "2026-05-19T10:00:30+00:00", "price": {"amount": 3, "currency": "divine"}, "item": {}}
         with tempfile.TemporaryDirectory() as folder:
             for name, found in (("visits", [page]), ("browsed", [{**page, "account": "main"}, {**page, "item_id": "z", "league": "Elsewhere"}, {**page, "item_id": "a", "time": "2026-05-19T11:00:00+00:00", "account": "crafting-alt"}])):
-                Path(folder, f"history.{name}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in found), encoding="utf-8")
-            Path(folder, "sold.jsonl").write_text(json.dumps({"id": "x", "time": "2026-05-19T10:00Z", "price": "3 divine"}) + "\n"
+                Path(folder, "sales").mkdir(exist_ok=True)
+                Path(folder, "sales", f"history.{name}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in found), encoding="utf-8")
+            Path(folder, "sales", "sold.jsonl").write_text(json.dumps({"id": "x", "time": "2026-05-19T10:00Z", "price": "3 divine"}) + "\n"
                                                   + json.dumps({"id": "y", "time": "2026-05-19T09:00Z", "price": "2 divine"}) + "\n", encoding="utf-8")
-            with mock.patch.object(money, "folder", lambda: Path(folder)), mock.patch.object(money.sold, "folder", lambda: Path(folder)):
+            with mock.patch.object(money.prices, "PRICES", Path(folder, "prices")):
                 self.assertEqual([(s["id"], s["div"], s["account"]) for s in money.sales(mock.Mock())], [("y", 2.0, "main"), ("x", 3.0, "main"), ("a", 3.0, "crafting-alt")])
 
     def test_the_mirror_line_keeps_one_price_in_six_hours_and_the_newest(self):
-        hour = 1_800_000_000 // 21600 * 21600
-        line = [[money.stamp(datetime.fromtimestamp(hour + h * 3600, timezone.utc)), 100 + h] for h in (0, 1, 6, 8)]
-        with mock.patch.object(money.time, "time", lambda: hour + 9 * 3600 + 5):
-            self.assertEqual([p for _, p in money.mirror(line, True)], [100, 106, 108])
-            with mock.patch.object(money.feed, "base_items", dict), mock.patch.object(money.feed, "get", lambda url: b'{"markets": []}'), \
-                    mock.patch.object(money.feed, "sold", lambda *a: {money.MIRROR: (1000, 2)}), mock.patch.object(money.time, "sleep", lambda s: None):
-                self.assertEqual([p for _, p in money.mirror(line, False)], [100, 106, 500.0])
+        hour, price = 1_800_000_000 // 21600 * 21600, {0: 100, 6: 106, 8: 108}
+        began = datetime.fromtimestamp(hour, timezone.utc).strftime("%Y-%m-%dT%H:%M")
+        read = lambda starts, league, fetch, item: {h: {item: (2.0 * price[(h - hour) // 3600], 2)} for h in starts}   # noqa: E731
+        with mock.patch.object(money.time, "time", lambda: hour + 9 * 3600 + 5), mock.patch.dict(money.prices.LEAGUE_STARTS, {money.prices.LEAGUE: began}), \
+                mock.patch.object(money.feed, "sold_in", read):
+            self.assertEqual([p for _, p in money.mirror(False)], [100, 106, 108])
 
     def test_it_writes_a_file_with_nothing_saved_and_the_feed_away(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"POE2_DATA_DIR": folder}), \
-                mock.patch.object(money, "folder", lambda: Path(folder, "sales")), mock.patch.object(money.sold, "every", lambda visits=False: []), \
+                mock.patch.object(money.prices, "PRICES", Path(folder, "prices")), \
                 mock.patch.object(money.browsed, "clones_near", list), mock.patch.object(money.prices, "Book", mock.Mock), \
-                mock.patch.object(money.feed, "base_items", mock.Mock(side_effect=OSError("away"))):
+                mock.patch.object(money.feed.exchange_store, "item_names", mock.Mock(side_effect=OSError("away"))):
             Path(folder, "sales").mkdir()
             out = money.write()
             saved = json.loads(Path(folder, "sales", "money.json").read_text(encoding="utf-8"))

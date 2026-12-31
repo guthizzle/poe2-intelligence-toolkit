@@ -81,6 +81,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import job_guide  # noqa: E402
 import aims  # noqa: E402
 import fight_average  # noqa: E402
 import tree_path as tp  # noqa: E402
@@ -1064,6 +1065,8 @@ def main() -> int:
         sub.choices[name].add_argument("--loadout", help="the loadout to work on, by its name in PoB")
         sub.choices[name].add_argument("--level", type=int, help="character level, when the loadout's name gives none")
     a = ap.parse_args()
+    if a.cmd in ("optimise", "stages", "supports"):
+        job_guide.say("build", "make")
     if getattr(a, "average", None):
         return fight_average.again(main, a)
     if a.cmd == "combine":

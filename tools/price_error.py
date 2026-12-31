@@ -4,6 +4,7 @@
   python tools/price_error.py          works it out and writes sales/price-error.json in the private folder, which the Money tab reads
   python tools/price_error.py --check  also prices a fifth of the items at a time from the others: does the correction really help?
   python tools/price_error.py --top    also tests the top end again (4 minutes; once a week will do)
+  python tools/price_error.py --rebuild    works out our prices for the days on which none was saved, from the listings of those days (3 minutes; once)
 
 `tools/my_listings.py check` runs it after every read of the owner's listings. Real worth here means: the price at which it sells within a day.
 What counts (the owner, 2026-12-28: what hasn't sold within a day is overpriced, outside certain situations):
@@ -11,7 +12,9 @@ What counts (the owner, 2026-12-28: what hasn't sold within a day is overpriced,
   sold within 2 hours                            worth that or more
   up for a day at a price or below, unsold       worth less than that price
   sold after more than a day                     worth less than that price, and about that
-What doesn't, each counted under "left_out": items unsold for under a day; items of 100 divines and more unsold for under three days, as few can
+Our price is the one of that day (tools/price_told.py), saved by itself while the item was up: a sale says what it was worth then, not what one like it is worth now. Only
+the share, what it went for against what we said that day, is carried over to today's prices.
+What doesn't, each counted under "left_out": items without a price from that day, or from a day with too few listings saved to price anything; items unsold for under a day; items of 100 divines and more unsold for under three days, as few can
 buy them; what we price under 1 divine, where a sale says more about the owner's patience; sales of which nobody knows how long they were
 up; tablets, jewels, uniques and plain items, which this model doesn't price.
 
@@ -26,25 +29,31 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import random
 import re
 import statistics
 import sys
 from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
+from itertools import groupby
 from pathlib import Path
 
 import browsed
 import item_value
 import listings
+import metrics
 import money
 import price_match
+import price_told
 import prices
 import sold
 import value_model
 
 DAY, FAST = 24, 2           # hours
 DEAR, WAIT = 100, 72        # from this many divines on, an unsold item counts only after so many hours
+LEARNED = 20                # items of earlier days before a price of an earlier day gets corrected
 FEWEST = 5                  # items before a kind or a modifier gets a number
 GIVE = 0.35                 # log: how far a price at which it sold may be from what it is worth
 SPREAD = {"start": 1.0, "slope": 0.3, "kind": 0.5, "mod": 0.4}   # log: how far each is expected to stray
@@ -162,8 +171,9 @@ def wanted(item: dict) -> list[str]:
     return [k for k in item["features"] if price_match.worth().pays(price_match.pool_of(item), k)]
 
 
-def cases(book: prices.Book) -> tuple[list[dict], Counter]:
-    """(every item of the owner's that says something about our prices, why the others don't)."""
+def cases(book: prices.Book, seen_all: list[dict] | None = None) -> tuple[list[dict], Counter]:
+    """(every item of the owner's that says something about our prices, why the others don't). Each has "at": when it sold, or was last seen unsold.
+    seen_all: a list that gets every item we price, also those that say nothing yet."""
     done, looks, out, why = {x["id"]: x for x in money.sales(book)}, own_looks(), [], Counter()
     reads = sorted({t for x in looks.values() for t in x["looks"]})
     info = {x["item_id"]: x["item"] for x in sold.every(visits=True)}
@@ -185,11 +195,14 @@ def cases(book: prices.Book) -> tuple[list[dict], Counter]:
             continue
         own_steps = [s | {"div": sale["div"] if s["sold"] else sold.in_divines(s["price"], s["at"], book)} for s in steps(seen["looks"], sale)] if seen else []
         before = max((t for t in reads if sale and prices.when(t) < sale["at"]), default=None)
+        at = sale["at"] if sale else max(map(prices.when, seen["looks"]))
+        if seen_all is not None:
+            seen_all.append({"id": i, "base": item["base"], "mods": own, "item": item, "at": at})
         said = verdict([s for s in own_steps if s["div"]], sale, (sale["at"] - prices.when(before)).total_seconds() / 3600 if before else None)
         if "why" in said:
             why[said["why"]] += 1
         else:
-            out.append({**said, "id": i, "item": item, "kind": money.kind(item["base"]), "mods": wanted(item)})
+            out.append({**said, "id": i, "at": at, "item": item, "kind": money.kind(item["base"]), "mods": wanted(item)})
     return out, why
 
 
@@ -415,10 +428,11 @@ def unsold(draws: list[dict], others: list[dict], model: value_model.Model, book
 
 
 # --- for tools/item_value.py -------------------------------------------------------
-def sells(item: dict, div: float) -> dict | None:
+def sells(item: dict, div: float, kept: dict | None = None) -> dict | None:
     """What an item we price at div sells for within a day: "middle_share", "low_share" and "high_share" of our price (half of all items lie between
-    those two), and what that rests on. None without a saved result, under 1 divine, or above the dearest item it was measured on."""
-    kept = saved().get("fit")
+    those two), and what that rests on. None without a saved result, under 1 divine, or above the dearest item it was measured on.
+    kept: another result than the saved one."""
+    kept = kept or saved().get("fit")
     if not kept or not 1 <= div <= kept["most"]:
         return None
     kind = money.kind(item["base"])
@@ -442,15 +456,75 @@ def kept_fit(draws: list[dict], rows: list[dict]) -> dict:
             "kinds": {k: mean(lambda d: d["kind"][k]) for k in draws[0]["kind"]}, "mods": by}  # noqa: B023
 
 
+def told(rows: list[dict], known: list[dict], why: Counter) -> list[dict]:
+    """The cases that have a price of ours from their own day, with it as "said", and "past" when it was a guess beyond the saved listings. Why the others don't goes to `why`."""
+    have, out = price_told.by_item(known), []
+    for c in rows:
+        r = price_told.near(have.get(c["id"], []), c["at"])
+        if not r:
+            why["no price of ours from that day"] += 1
+        elif r["behind"] < price_told.ENOUGH:
+            why[f"from before {price_told.ENOUGH:,} listings were saved, when we couldn't price much yet"] += 1
+        else:
+            out.append({**c, "said": r["estimate"], "sells": r["sells"], "past": bool(r["rough"])})
+    return out
+
+
+def _of_day(job: tuple) -> list[dict]:
+    """The prices of one day's items, from the listings saved before that day. A process of its own works out each day."""
+    day, items, found = job
+    others = item_value.saved(None, price_told.as_it_was(day, found))
+    if len(others) < price_told.ENOUGH:
+        return []
+    model, out = value_model.Model(others, item_value.line_worth()), []
+    for i in items:
+        if got := item_value.quick(i["item"], others, model):
+            out.append(price_told.row(i, i["at"], got[0], past(got[1]), len(others), price_told.LATER))
+    return out
+
+
+def corrected(new: list[dict], known: list[dict], rows: list[dict]) -> list[dict]:
+    """The prices of earlier days with what each would have sold for within a day, corrected only with what had sold or stood unsold before that day. rows: cases()."""
+    items, seen, out = {c["id"]: c["item"] for c in rows}, [c for c in told(rows, known + new, Counter()) if c["said"] >= 1 and not c["past"]], []
+    for day, of in groupby(sorted(new, key=lambda r: r["time"]), key=lambda r: r["time"][:10]):
+        before = [c for c in seen if f"{c['at']:%Y-%m-%d}" < day]
+        kept = kept_fit(fit(before), before) if len(before) >= LEARNED else None
+        for r in of:
+            share = sells(items[r["item"]], r["estimate"], kept) if kept and r["item"] in items else None
+            out.append({**r, "sells": round(r["estimate"] * share["middle_share"], 4) if share else None})
+    return out
+
+
+def rebuild() -> int:
+    """Saves our price of its own day for every item that has none, worked out from the listings saved before that day. Which lines are worth money is taken as known today."""
+    items: list[dict] = []
+    rows, _ = cases(prices.Book(), items)
+    known = price_told.rows()
+    have, days = price_told.by_item(known), defaultdict(list)
+    for i in items:
+        if not price_told.near(have.get(i["id"], []), i["at"]):
+            days[i["at"].replace(hour=0, minute=0, second=0, microsecond=0)].append(i)
+    item_value.line_worth()   # learned once, before the processes start
+    found = listings.history()
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1), initializer=metrics.worker) as pool:
+        new = [r | {"moment": prices.when(r["time"])} for of in pool.map(_of_day, [(d, own, found) for d, own in sorted(days.items(), reverse=True)]) for r in of]
+    return price_told.save([{k: v for k, v in r.items() if k != "moment"} for r in corrected(new, known, rows)])
+
+
 def write(check: bool = False, top: bool = False) -> dict:
     now, book, before = datetime.now(timezone.utc), prices.Book(), saved()
     others, model = item_value.learned()
     if not model:
         raise SystemExit(f"{len(others)} saved listings are too few to price anything (tools/listings.py)")
-    rows, why = cases(book)
-    for c in rows:
-        c["said"], top = item_value.quick(c["item"], others, model)
-        c["past"] = past(top)
+    seen_all: list[dict] = []
+    rows, why = cases(book, seen_all)
+
+    def price(item: dict) -> tuple[float, bool, float | None] | None:
+        got = item_value.quick(item, others, model)
+        share = got and sells(item, got[0])
+        return got and (got[0], past(got[1]), got[0] * share["middle_share"] if share else None)
+    price_told.freeze(seen_all, price, len(others), now)
+    rows = told(rows, price_told.rows(), why)
     counted = [c for c in rows if c["said"] >= 1 and not c["past"]]
     why["we price it under 1 div"] = len(rows) - len(counted)
     draws = fit(counted) if len(counted) >= FEWEST else []
@@ -477,7 +551,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help="test the correction on items it hasn't seen")
     ap.add_argument("--top", action="store_true", help="test the top end again")
+    ap.add_argument("--rebuild", action="store_true", help="first work out our prices for days on which none was saved")
     a = ap.parse_args()
+    if a.rebuild:
+        print(f"{rebuild()} prices of earlier days worked out and saved")
     out = write(a.check, a.top)
     o = out["overall"]
     print(f"{o['n']} items: {o['sold']} sold, {o['unsold']} stood unsold for a day, {o['unsold_below']} of those for less than we said" + (f". On average worth {o['low']} to {o['high']} times our price, a single item "

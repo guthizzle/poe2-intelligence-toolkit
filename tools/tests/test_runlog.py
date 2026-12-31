@@ -47,7 +47,6 @@ class Case(unittest.TestCase):
         self.addCleanup(records.forget)  # Windows can't delete an open database
         self.dir = Path(tmp.name)
         for patch in (mock.patch.object(runlog, "LOCAL", self.dir / "logs"), mock.patch.object(runlog, "CURRENT", self.dir / "job.json"),
-                      mock.patch.object(task, "CURRENT", self.dir / "job.json"),
                       mock.patch.object(sys, "argv", [str(self.dir / "mine.py")]),
                       mock.patch.object(runlog, "main_file", lambda: self.dir / "mine.py"),
                       mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir / "private"), "POE2_LOG": "1", "POE2_VERSION_CHECK": "0",
@@ -163,7 +162,7 @@ class Use(Case):
         self.assertEqual(runlog.measured_before(task.words("a spark build"), task.words), [])
 
     def test_a_stopped_build_says_who_read_it_and_which_version_was_best(self):
-        job = {"id": self.job(), "kind": "build", "started": "2026-01-01T00:00:00+00:00", "own_methods": []}
+        job = {"id": self.job(), "kind": "build", "started": "2026-01-01T00:00:00+00:00", "own_methods": [], "told": ["idea", "stop"]}
         task.save_job(job)
         file = self.dir / "best.xml"
         file.write_text("<PathOfBuilding2/>", encoding="utf-8")
@@ -174,7 +173,7 @@ class Use(Case):
         self.assertIn(f"Best version tried: {file}. Read by: nobody else.", json.loads(task.job_file(job["id"]).read_text(encoding="utf-8"))["why"])
 
     def test_a_build_the_owner_heard_about_cannot_stop_unchecked(self):
-        job = {"id": self.job(), "kind": "build", "started": "2026-01-01T00:00:00+00:00", "own_methods": []}
+        job = {"id": self.job(), "kind": "build", "started": "2026-01-01T00:00:00+00:00", "own_methods": [], "told": ["idea", "stop"]}
         task.save_job(job)
         file = self.dir / "told.xml"
         file.write_text("<PathOfBuilding2/>", encoding="utf-8")
@@ -213,7 +212,7 @@ class Use(Case):
         self.assertEqual(code, 2)
         self.assertIn("500 changes in PoB", out)
         run("own-method", "tree_weights.py", "--limit", "one branch at a time")
-        code, out = run("finish", "build", str(file), "--skip", "saved=a test", "--skip", "last-read=a test", "--gaps", "none", "--web", "none")
+        code, out = run("finish", "build", str(file), "--script", "*=once: a test", "--skip", "saved=a test", "--skip", "last-read=a test", "--gaps", "none", "--web", "none")
         self.assertEqual(code, 0, out)
         self.assertIn("500 PoB evaluations, 500 from own scripts", out)
 

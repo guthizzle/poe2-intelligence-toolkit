@@ -41,7 +41,6 @@ class Case(unittest.TestCase):
         self.version, self.found = copy.deepcopy(GOOD), copy.deepcopy(CHECKED)
         for patch in (mock.patch.object(task.toolkit, "version", lambda **_: self.version),
                       mock.patch.object(task, "check_build", lambda _: copy.deepcopy(self.found)),
-                      mock.patch.object(task, "CURRENT", self.dir / "job.json"),
                       mock.patch.object(task.runlog, "CURRENT", self.dir / "job.json"),
                       mock.patch.object(task.runlog, "LOCAL", self.dir / "logs"),
                       mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir / "private"), "POE2_UPDATED": "1"})):
@@ -160,7 +159,7 @@ class Finish(Case):
     def test_web_visits_are_logged_before_a_job_ends(self):
         job = {"id": "20260101-000000-0001", "kind": "price", "job": "x", "started": "2026-01-01T00:00:00+00:00", "own_methods": []}
         task.save_job(job)
-        task.CURRENT.write_text(json.dumps({"id": job["id"]}), encoding="utf-8")
+        task.runlog.CURRENT.write_text(json.dumps({"id": job["id"]}), encoding="utf-8")
         asked = lambda *more: self.run_task("finish", "price", "x", "--run", "prices.py age", "--skip", "saved=t", "--gaps", "none", *more)  # noqa: E731
         self.assertIn("--web none", asked()[1])                       # nothing watched it
         self.assertIn("own word", asked("--web", "none")[1].splitlines()[-1])
@@ -196,7 +195,7 @@ class Finish(Case):
         done = {"command": "x", "exit": 0, "output": "", "whole": ""}
         for command, code in (("mechanic.py x", 2), ("build_numbers.py compare a.xml b.xml", 0)):
             task.save_job(started)
-            task.CURRENT.write_text(json.dumps({"id": started["id"]}), encoding="utf-8")
+            task.runlog.CURRENT.write_text(json.dumps({"id": started["id"]}), encoding="utf-8")
             with mock.patch.object(task, "run_again", lambda kind, command: dict(done)):
                 got, out = self.run_task("finish", "research", "their build is weaker", "--run", command, "--skip", "saved=t", "--gaps", "none", "--web", "none")
             self.assertEqual(got, code, out)
@@ -259,14 +258,14 @@ class Start(Case):
         return out
 
     def test_every_kind_prints_its_tools_limits_and_rules(self):
-        self.assertEqual({p.stem for p in task.JOBS.glob("*.md")} - {"README"}, set(task.PROOF))
+        self.assertEqual({p.stem for p in task.job_guide.JOBS.glob("*.md")} - {"README"}, set(task.PROOF))
         for kind in task.PROOF:
             with self.subTest(kind):
                 out = self.start(kind)
-                for part in ("## Past verdicts", "## Library", "## Earlier results", "can't do", "## Rules", "## Save what you learned"):
+                for part in ("## Past verdicts", "## Library", "## Earlier results", "can't do", "# How to ", *["## Rules"] * (kind != "build"), "## Save what you learned"):
                     self.assertIn(part, out)
-                page = (task.JOBS / f"{kind}.md").read_text(encoding="utf-8")
-                self.assertLess(len(page), 7000)
+                page = (task.job_guide.JOBS / f"{kind}.md").read_text(encoding="utf-8")
+                self.assertLess(len(page), 8000)
                 for name in re.findall(r"(?:tools|projects|governance|research|data|ledgers)/[\w/.-]*\w", page):
                     if name != "ledgers/pob-deltas.jsonl":   # private in a fresh copy
                         self.assertTrue((task.ROOT / name).exists(), f"{kind}.md names {name}")
@@ -332,6 +331,7 @@ class Start(Case):
         self.assertIsNotNone(task.current(), "it can still be finished")
         self.assertIn("never finished", self.start(job="the replaced one"))
         self.start(job="the dropped one")
+        self.assertIn("Not stopped yet", self.run_task("stop", "the idea was dropped", "--told", "nothing")[1])
         self.assertEqual(self.run_task("stop", "the idea was dropped", "--told", "nothing")[0], 0)
         self.assertIsNone(task.current())
         self.assertEqual(self.run_task("stop", "again")[0], 2)
@@ -363,7 +363,7 @@ class Start(Case):
     def test_a_start_says_when_the_game_tables_are_older_than_the_pins(self):
         for old in (["uniques"], []):
             with mock.patch.object(task.datasets, "old_tables", lambda: old):
-                self.assertEqual("setup_toolkit.py" in self.start(), bool(old))
+                self.assertEqual("this copy's game tables are from before" in self.start(), bool(old))
 
     def test_a_copy_without_game_tables_says_so_in_one_line(self):
         with mock.patch.object(setup_toolkit, "ROOT", self.dir), mock.patch.object(setup_toolkit, "ensure_tables", lambda: setup_toolkit.missing_tables(self.dir)):
@@ -407,8 +407,15 @@ class Start(Case):
         with mock.patch.object(registry, "run", lambda *a, **k: {"status": "ok", "data": {"matches": [row]}}):
             self.assertEqual(task.past_verdicts("two rings"), ["C-1 broken: Two rings stack. They share a limit."])
 
+    def test_reasons_under_another_name_are_named(self):
+        with tempfile.TemporaryDirectory() as d:
+            file = Path(d) / "Mud - dev.xml"
+            for name in ("Mud - dev.xml", "Mud - dev.xml.reasons.json", "Mud - dev.reasons.json", "Other - dev.xml", "Other - dev.xml.reasons.json"):
+                (Path(d) / name).write_text("{}", encoding="utf-8")
+            self.assertEqual(receipt.unread_reasons(file), ["Mud - dev.reasons.json"])
+
     def test_claude_md_stays_short(self):
-        self.assertLess(len((task.ROOT / "CLAUDE.md").read_text(encoding="utf-8")), 8000)
+        self.assertLess(len((task.ROOT / "CLAUDE.md").read_text(encoding="utf-8")), 7000)
 
 
 class Valid(Case):
