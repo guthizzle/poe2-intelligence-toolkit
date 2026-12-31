@@ -1,0 +1,25 @@
+id: T-0064
+order: 64
+title: Does picking up a scrap count as collecting a Remnant?
+minutes: 8
+build: Cluster Grenade with Scrap Collector
+why: The Shaman version pays for its grenades with mana from each scrap. If scraps don't count, that version is dropped.
+need: Any character that can use Scrap Collector and a grenade skill. It doesn't have to be a Shaman.
+need: A spare amulet that isn't corrupted and has no anoint.
+need: Liquid Despair, Diluted Liquid Guilt and Liquid Envy, one each. The Ancient ones do the same.
+need: The mana number always shown. No flask, and no Harmonic Remnants or Magnetic Remnants on Scrap Collector.
+do: Throw grenades in your hideout, walk over the scraps and stand still, three times before and three times after anointing the amulet.
+means: Mana comes back about one and a half times as fast after the scraps, only with the anoint: scraps count, and the Shaman version goes on.
+means: Mana comes back equally fast in all takes: scraps don't count, and I'd go back to the Gemling.
+
+copy plain /Amulet/ | Put on the spare amulet, hover it and press Control C.
+copy scrap /Scrap Collector/ | Hover Scrap Collector and press Control C.
+do | Go to your hideout, or a cleared area if grenades don't work there.
+repeat 3
+rec * plain-{n} mana@20 | No anoint, {n} of {of}. After the beep, throw grenades a few steps ahead until mana is under half, let them explode, walk through the scraps once, step clear, stand still for 8 seconds and press F9.
+end
+do | Anoint the same amulet with Despair, Guilt and Envy, in that order. It must say Arcane Remnants. Put it back on.
+copy anointed /Arcane Remnants/ | Hover the amulet and press Control C.
+repeat 3
+rec * anointed-{n} mana@20 | Anointed, {n} of {of}. After the beep, throw grenades a few steps ahead until mana is under half, let them explode, walk through the scraps once, step clear, stand still for 8 seconds and press F9.
+end
