@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import craft  # noqa: E402
 import craft_buyers  # noqa: E402
 import craft_links  # noqa: E402
+import craft_follow  # noqa: E402
 import craft_page  # noqa: E402
 import craft_vaal  # noqa: E402
 import craft_market as market  # noqa: E402
@@ -710,6 +711,26 @@ class ByHand(unittest.TestCase):
         self.assertAlmostEqual(r["worth"][0], 10.0, delta=0.01)
         self.assertAlmostEqual(r["met"][0], 10.0, delta=0.3)
 
+
+class Followed(unittest.TestCase):
+    """craft_follow.py: what is wrong with a page when it is done to the letter."""
+
+    def judged(self, step: dict, end: dict, worth: float = 10.0) -> dict:
+        page = {"places": [{"n": 1, "use": "Reveal", "worth": worth}, {"n": 2, "worth": 20.0, "sells": 20.0, "others": ["40 (Test Staff, 700)"]}], "sure": 10.0}
+        play = {"spent": 5.0, "end": "sell", "steps": [{"n": 1, "said": "Go on", **step}, end]}
+        found, _ = craft_follow.judge(page, {"plays": [play, play], "faults": []}, lambda item: item["worth"], 1.0)
+        return {f["kind"].split(",")[0].split(":")[0]: f["lost"] for f in found}
+
+    def test_faults(self):
+        item = lambda worth: {"worth": worth, "lines": []}  # noqa: E731
+        end = {"n": 2, "item": item(20.0), "asks": 20.0, "said": "Finished", "text": "Finished", "power": 0, "like": 2}
+        self.assertEqual(self.judged({"item": item(5.0)}, end), {})
+        self.assertEqual(self.judged({"item": item(30.0)}, end), {"the page goes on with an item that brings more sold now": 20.0})
+        self.assertEqual(self.judged({"item": item(5.0), "offers": [item(4.0), item(30.0)], "to": [2, 2], "took": 0}, end), {"the page's list takes a worse line of a reveal": 26.0})
+        self.assertEqual(self.judged({"item": item(5.0)}, {"n": None, "from": 1, "item": item(3.0)}), {"no instruction": 3.0})
+        self.assertIn("an item sells for far more than the page says", self.judged({"item": item(5.0)}, end | {"item": item(60.0)}))
+        self.assertIn("weaker items ask more than the price the page says", self.judged({"item": item(5.0)}, end | {"power": 750}))
+        self.assertEqual(self.judged({"item": item(5.0)}, end | {"power": 750, "text": "Even weaker ones ask 40 div"}), {})
 
 if __name__ == "__main__":
     unittest.main()
