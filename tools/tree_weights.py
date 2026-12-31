@@ -759,7 +759,7 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
     if weak:
         print(f"What a point gives least, the way counted: {'; '.join(f'{called(i)} ({i}) {gain:.2f} for each of {len(b)} points' for gain, b, i in weak[:3])}. " + (f"The best cluster in reach gives {better[0][0]:.2f}." if better else "No cluster in reach gives anything."))
     for i, line in search.quiet.items():
-        print(f"kept, PoB can't judge it: {line} ({i})")
+        print(f"kept, PoB can't judge it: {line} ({i})" if i in tree else f"GIVEN BACK although PoB can't judge it: {line} ({i}). Its way costs more points than there are: more --points, or keep fewer")
     if search.mirages:
         for why in dict.fromkeys(search.mirages.values()):
             names = sorted({tp.view(nodes[i]).get("name", "?") for i, w in search.mirages.items() if w == why and i not in tree})
