@@ -100,6 +100,22 @@ class Value(test_listings.Case):
         fewer = model.without({3}).estimate(rows[3])
         self.assertAlmostEqual(model.blind(3)[0] / fewer, 1, places=1)
 
+    def test_the_triangles_give_what_the_solver_closes_in_on(self):
+        self.market()
+        model = value_model.Model(item_value.saved(None))
+        goal = [y - model.middle for y in model.asks]
+        for a, b in zip(model.exact(goal), model.solve(goal)):
+            self.assertAlmostEqual(a, b, places=2)
+        for g, back in zip(goal, model.times(model.exact(goal))):
+            self.assertAlmostEqual(g, back, places=8)
+
+    def test_a_model_is_of_no_use_once_the_listings_read_differently(self):
+        self.market()
+        rows = item_value.saved(None)
+        model = value_model.Model(rows)
+        self.assertEqual(item_value.behind(model, rows), {})
+        self.assertIsNone(item_value.behind(model, [{**i, "features": {**i["features"], "another reading": 1}} for i in rows]))
+
     def test_a_kept_model_says_what_a_new_one_says(self):
         self.market()
         fresh, target = self.answer(), item_value.saved(None)[3]
@@ -109,22 +125,29 @@ class Value(test_listings.Case):
             self.addCleanup(item_value._learned.clear)
             first = self.answer()
             item_value._learned.clear()   # as in another process, which reads the kept file
-            with mock.patch.object(value_model.Model, "solve", side_effect=AssertionError("it was learned again")):
+            with mock.patch.object(item_value, "learn", side_effect=AssertionError("it was learned again")), mock.patch.object(item_value.subprocess, "Popen") as beside:
                 second, (rows, kept) = self.answer(), item_value.learned()
                 exact = kept.spread(target)
-            self.add(self.staff(99, 500))
-            with mock.patch.object(value_model.Model, "solve", side_effect=AssertionError("a new listing alone had it learned again")):
+                self.add(self.staff(99, 500))
                 after, still = item_value.learned()
-            for f in (self.dir / "price-model").glob("*-*"):
-                os.utime(f, (0, 0))   # long ago
+                self.assertFalse(beside.called, "one new listing isn't worth learning again")
+                self.add(*(self.staff(200 + n, 500 + n) for n in range(12)))
+                more, same = item_value.learned()
+                item_value._learned.clear()
+                item_value.learned()
+            self.assertEqual(beside.call_count, 1, "a second process learns them, and only one")
+            item_value.cmd_learn()
             item_value._learned.clear()
             anew = item_value.learned()[1]
+            self.assertFalse((self.dir / "price-model" / "learning").exists())
         self.assertEqual((first["price"], first["lines"]), (fresh["price"], fresh["lines"]))
         self.assertEqual(second, first)
-        self.assertEqual((len(rows), len(after)), (70, 71))
-        self.assertEqual((len(still.items), len(anew.items)), (70, 71), "the model may be an hour old, the listings may not")
+        self.assertEqual((len(rows), len(after), len(more)), (70, 71, 83))
+        self.assertEqual((len(still.items), len(same.items), len(anew.items)), (70, 70, 83), "the model may be older, the listings may not")
         self.assertEqual(kept.estimate(target), built.estimate(target))
         self.assertAlmostEqual(kept.without({3}).estimate(target), built.without({3}).estimate(target), places=9)
+        self.assertAlmostEqual(exact, built.spread(target))
+        built.factors = None   # the solver, which leaves REST over
         self.assertAlmostEqual(exact ** 2 - value_model.REST, built.spread(target) ** 2, places=2)
 
     def test_your_own_number_needs_a_reason_and_moves_the_price(self):

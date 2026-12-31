@@ -432,6 +432,7 @@ function held_cost(o, asked)
 	return held_factor[ms] * o.Speed / now.Speed
 end
 
+local last_main = {}  -- the last answer's main skill, taken from its own pass: see once_only and watch
 local watched = {}   -- names of skills whose own numbers come with every answer, for tools/fight_average.py
 
 -- PoB's numbers for a skill as the one looked at. limit and areas are set for skills PoB caps by how many can lie on the ground at
@@ -601,6 +602,42 @@ local function now_at(f)
 	return { 0, 0 }   -- gone: the item that granted it was taken off
 end
 
+-- PoB's pass for the skill that is the main one now.
+local function passed(override)
+	local calcs = build.calcsTab.calcs
+	local env = calcs.initEnv(build, "CALCULATOR", override or {})
+	env.triggerSourceCache = {}
+	calcs.perform(env, true)
+	return env
+end
+
+-- What `take` reads from the pass of group i's n-th skill. Where that is the main skill, once_only has kept it already.
+local function row_of(override, i, n, kind, take)
+	local kept = override and last_main.override == override and last_main.group == i and last_main.nth == n and last_main[kind]
+	return kept or take(passed(override))
+end
+
+local function fight_row(env) return fight_part(env.player.output, env.player.mainSkill, env) end
+
+local function watch_row(env)
+	local ms, o = env.player.mainSkill, env.player.output
+	local hand = o.MainHand and next(o.MainHand) and o.MainHand or o
+	local row = skill_row(o, ms)
+	row.hit, row.crit, row.hit_dps, row.dot_dps = num(hand.AverageHit), num(hand.CritChance), num(o.TotalDPS), num(o.TotalDotDPS)
+	row.ignite_dps, row.ignite_s, row.radius = num(o.IgniteDPS), num(o.GlobalIgniteDuration or o.IgniteDuration), num(o.AreaOfEffectRadiusMetres)
+	return { name = ms.activeEffect.grantedEffect.name, row = row }
+end
+
+-- Keeps what the watched skills need from the main skill's pass, before PoB goes on with the others in the same place.
+local function keep_main(env, override)
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	last_main = { override = override, group = build.mainSocketGroup, nth = group and group.mainActiveSkill }
+	for kind, take in pairs({ watch = next(watched) and watch_row or nil, fight = fighters[1] and fight_row or nil }) do
+		local ok, got = pcall(take, env)
+		last_main[kind] = ok and got or nil
+	end
+end
+
 local function watch_fight(override)
 	local rows, main = {}, build.mainSocketGroup
 	for _, was_at in ipairs(fighters) do
@@ -610,10 +647,7 @@ local function watch_fight(override)
 			local was = group.mainActiveSkill
 			build.mainSocketGroup, group.mainActiveSkill = f[1], f[2]
 			pcall(function()
-				local env = build.calcsTab.calcs.initEnv(build, "CALCULATOR", override or {})
-				env.triggerSourceCache = {}
-				build.calcsTab.calcs.perform(env, true)
-				local row = fight_part(env.player.output, env.player.mainSkill, env)
+				local row = row_of(override, f[1], f[2], "fight", fight_row)
 				row.group, row.nth, row.picked = f[1], f[2], true
 				row.counted, row.count, row.main = group.includeInFullDPS and true or false, num(group.groupCount or 1), f[1] == main and f[2] == was
 				rows[#rows + 1] = row
@@ -633,18 +667,8 @@ local function watch(override)
 				local was = group.mainActiveSkill
 				build.mainSocketGroup, group.mainActiveSkill = i, n
 				pcall(function()
-					local env = build.calcsTab.calcs.initEnv(build, "CALCULATOR", override or {})
-					env.triggerSourceCache = {}
-					build.calcsTab.calcs.perform(env, true)
-					local ms = env.player.mainSkill
-					if ms.activeEffect.grantedEffect.name == name then
-						local o = env.player.output
-						local hand = o.MainHand and next(o.MainHand) and o.MainHand or o
-						local row = skill_row(o, ms)
-						row.hit, row.crit, row.hit_dps, row.dot_dps = num(hand.AverageHit), num(hand.CritChance), num(o.TotalDPS), num(o.TotalDotDPS)
-						row.ignite_dps, row.ignite_s, row.radius = num(o.IgniteDPS), num(o.GlobalIgniteDuration or o.IgniteDuration), num(o.AreaOfEffectRadiusMetres)
-						if not rows[name] or num(row.cooldown) > 0 then rows[name] = row end
-					end
+					local got = row_of(override, i, n, "watch", watch_row)
+					if got.name == name and (not rows[name] or num(got.row.cooldown) > 0) then rows[name] = got.row end
 				end)
 				build.mainSocketGroup, group.mainActiveSkill = main, was
 			end
@@ -848,6 +872,7 @@ local function once_only(plain)
 		env.triggerSourceCache = {}
 		calcs.perform(env)
 		local out = env.player.output
+		keep_main(env, override)
 		local init, perform, given, used = calcs.initEnv, calcs.perform, false, false
 		calcs.initEnv = function(...)
 			if given then return init(...) end

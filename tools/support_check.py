@@ -53,6 +53,7 @@ import os
 import re
 import sys
 import xml.etree.ElementTree as ET
+from functools import lru_cache
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import db  # noqa: E402
@@ -157,7 +158,9 @@ def load_extra(src):
                 EXTRA.setdefault(name[1], []).extend(by_id[i] for i in ids if i in by_id)
 
 
+@lru_cache(None)
 def load(src):
+    """({skill: what a support can do nothing to in it}, {support: its block}), read once."""
     active, support = {}, {}
     d = os.path.join(src, "Data", "Skills")
     for fn in sorted(os.listdir(d)):
