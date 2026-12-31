@@ -382,10 +382,10 @@ class Model:
         self.group = defaultdict(list)
         for n, i in enumerate(self.items):
             self.group[slot(i["pool"])].append(n)
-        self.pull = self.solve([y - self.middle for y in self.asks])
+        self.factorise()
+        self.pull = self.exact([y - self.middle for y in self.asks])
         self.weigh()
         self.usual: dict[str, dict[str, float]] = {}
-        self.factors: tuple[dict, tuple] | None = None   # what spread() needs to answer at once: factorise()
 
     @cached_property
     def columns_of(self) -> list[tuple[list[int], list[float]]]:
@@ -417,8 +417,7 @@ class Model:
         return [PART * dot(x, x) + NEAR + NOISE for x in self.size]
 
     def save(self, path: Path) -> None:
-        """The learned model in one file, for opened(): factorised, and with the usual worth of every line and the listings it learned from."""
-        self.factorise()
+        """The learned model in one file, for opened(): with the usual worth of every line and the listings it learned from."""
         for pool in {i["pool"] for i in self.items}:
             self.usually(pool)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -583,6 +582,19 @@ class Model:
                 for k, other in solved[: a + 1]:
                     held[j][k] += table_dot(one, other)
         self.factors = slots, cholesky(held)
+
+    def exact(self, goal: list[float]) -> list[float]:
+        """What solve() closes in on, straight from the triangles of factorise(). solve() is for when listings are hidden, which these triangles don't know."""
+        def alone(what: list[float]) -> list[float]:
+            """As if listings bore on each other only within their slot."""
+            out = [0.0] * len(what)
+            for kind, ids in self.group.items():
+                for n, x in zip(ids, backward(low := self.factors[0][kind], forward(low, [what[n] for n in ids]))):
+                    out[n] = x
+            return out
+        first, parts = alone(goal), self.factors[1]
+        shared = backward(parts, forward(parts, [dot(map(first.__getitem__, at), size) for at, size in self.columns_of]))
+        return alone([g - dot(map(shared.__getitem__, at), size) for g, at, size in zip(goal, self.at, self.size)])
 
     def without(self, hidden: set[int]) -> Model:
         """The same model as if these listings weren't saved."""

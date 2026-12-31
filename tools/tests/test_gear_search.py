@@ -204,7 +204,7 @@ class Choices(unittest.TestCase):
         import unique_copies
         plain = gs.with_legacies(MAGEBLOOD, ("Legacy of Gold", "Legacy of Gold", "Legacy of Jade", "Legacy of Ruby"))
         seen = datetime(2026, 12, 28)
-        saved = ({"div": 500.0, "legacies": gs.legacies(plain), "effect": 30.0, "seen": seen}, {"div": 700.0, "legacies": gs.legacies(plain), "effect": 45.0, "seen": seen})
+        saved = ({"div": 500.0, "legacies": gs.legacies(plain), "effect": 30.0, "slots": 1, "seen": seen}, {"div": 700.0, "legacies": gs.legacies(plain), "effect": 45.0, "slots": 2, "seen": seen})
         book = SimpleNamespace(rows={"unique-accessories/mageblood": {"time": seen}}, price=lambda key: 475.0)
         with mock.patch.object(unique_copies, "listed", lambda: saved), mock.patch.object(gs.obtainable.owned, "unique", lambda *_: None):
             ask = lambda raw: gs.obtainable.dearest(book, "Mageblood", raw=raw)  # noqa: E731
@@ -214,6 +214,11 @@ class Choices(unittest.TestCase):
             self.assertIsNone(ask(gs.with_legacies(plain, ("Legacy of Gold",) * 4)))
             self.assertEqual(ask("")[0], 475, "without its text it is any Mageblood")
             self.assertEqual(len(unique_copies.copies(plain)), 2)
+            held = lambda n: with_effect(28).replace("\nLegacy", f"\nHas {n} Charm Slots\nLegacy", 1)  # noqa: E731
+            self.assertEqual([ask(held(n)) and ask(held(n))[0] for n in (1, 2, 3)], [500, 700, None], "a copy that holds fewer charms is another item")
+            self.assertIn("yours holds 3 charms", unique_copies.ask(held(3))[1])
+            self.assertEqual([unique_copies.fewer_charms(held(n)) for n in (2, 3)], [None, 500])
+            self.assertEqual([unique_copies.slots(x) for x in unique_copies.copies(held(2))], [1, 2])
 
     def test_the_legacies_of_a_mageblood(self):
         now = gs.legacies(MAGEBLOOD)

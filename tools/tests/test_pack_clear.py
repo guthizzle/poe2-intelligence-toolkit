@@ -172,14 +172,14 @@ class Words(unittest.TestCase):
         self.assertEqual(pc.on_one(s, {"life": 400.0, "magic_life": 2.5}), {"normal": 1, "magic": 3})
 
     def test_a_skill_that_uses_up_charges_takes_the_rest_of_its_cycle_along(self):
-        """Two Engages in one weapon set and Eviscerate in the other: two presses and two swaps before each use."""
+        """Two Engages in one weapon set and Eviscerate in the other: two presses before each use, and the change of weapons is instant [R-0714]."""
         costs = [{"name": n, "group": g, "mana": 1, "mana_ps": 0, "speed": 4.0, "strikes": 1, "crossbow": False, "cooldown": 0, "cast": 0.25, "lands": "middle", "stored": 0, "duration": 0,
                   "prices": [], "detail": {"range": 2.3}} for g, n in enumerate(("Engage", "Eviscerate"), 1)]
-        pob = mock.Mock(file="a.xml", costs=lambda: costs, skill_use=lambda: {"groups": [{"set1": True, "set2": False}, {"set1": False, "set2": True}]})
+        pob = mock.Mock(file="a.xml", costs=lambda: costs)
         with mock.patch.object(pc.fight_rows, "plan_of", return_value={"cycle": "Engage*2, Eviscerate"}):
             seconds, near, said = pc.needed_first(pob, {}, "Eviscerate", ["RequiresCharges"])
-            self.assertEqual((seconds, near), (1.0, 2.3))
-            self.assertIn("2 weapon swaps", said)
+            self.assertEqual((seconds, near), (0.5, 2.3))
+            self.assertIn("Engage*2", said)
             self.assertEqual(pc.needed_first(pob, {}, "Eviscerate", [])[0], 0.0)
         with mock.patch.object(pc.fight_rows, "plan_of", return_value={}):
             self.assertIn("too fast", pc.needed_first(pob, {}, "Eviscerate", ["RequiresCharges"])[2])

@@ -10,6 +10,7 @@
   python tools/item_value.py test [--least 20]   how far off it is: saved listings priced from all the others, and again with their
         matches hidden too. One in 8, a few minutes; --every 1 takes them all, in half an hour
   python tools/item_value.py test --unseen <folder> [--half a | --learn]   listings read for a test and kept out of the saved ones: by kind and level
+  python tools/item_value.py learn               learn the prices from the saved listings now. It starts by itself when that is due
   python tools/item_value.py test --sales        the same against what the owner's items sold for
 
 The factors:
@@ -28,17 +29,19 @@ energy shield above the most the base can roll, as sanctifying can give, raises 
 listings saved, over 2 without any. Where that is too rough to list by, it says so and prints the search that settles it. It learns from
 the listings in this copy (tools/listings.py); one search for the item's own kind is enough to start. With none it has only the craft
 cost, which is no better than a guess. What it learned is kept in the private folder (price-model/): learning
-takes a minute or two, once an hour while new listings come in, and every other answer a few seconds. Asks, not sales. Nothing here goes online. Stdlib only.
+takes about a minute and runs beside an answer, never before it, once enough new listings of a kind are in. Asks, not sales. Nothing here goes online. Stdlib only.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import math
 import os
 import re
 import statistics
+import subprocess
 import sys
 import time
 import zipfile
@@ -190,15 +193,27 @@ def code() -> str:
     return hashlib.sha256(text + repr([tuple(r) for r in tables]).encode()).hexdigest()
 
 
+@lru_cache(None)
+def learner() -> str:
+    """Changes with the tools and tables that learn, not with comments, nor with a tool that only prepares what they learn from: that shows in the listings."""
+    here = Path(__file__).resolve().parent
+    text = [metrics.fingerprint(compile((here / f"{n}.py").read_text(encoding="utf-8"), n, "exec", optimize=2))
+            for n in ("value_model", "line_worth", "linear", "mods", "mod_weights", "price_match")]
+    tables = value_model.db.game().execute("select file, size from built_from order by file").fetchall()
+    return hashlib.sha256(repr([text, [tuple(r) for r in tables]]).encode()).hexdigest()[:10]
+
+
 _learned: list = []   # which saved listings, and learned() of them, for a program that asks for several items
+GREW = 10, 0.05       # new listings of one slot, and their share of it, from where the model is learned again
+OTHERS = 0.1          # share of the listings that read differently now, from where an older model can't be used any more
 
 
 def learned() -> tuple[list[dict], value_model.Model | None]:
-    """(every saved listing as the model reads it, the model learned from them all; None with too few). Learned once for each state of the saved listings,
-    a minute or two, and kept in the private folder's price-model/, so that any other process or copy has it in a second. While listings keep coming in, a model
-    up to STEADY old does: a tenth of the listings more or less moves its prices by a sixth (0066). The listings an item is held against are always today's."""
+    """(every saved listing as the model reads it, the model learned from them all; None with too few). Learning takes about a minute, so it is kept in the
+    private folder's price-model/ for every process and copy, and nobody waits for the next one: once enough new listings are in, a process of its own learns
+    them while this one answers from the last. The listings an item is held against are always today's."""
     folder = paths.data_dir() / "price-model"
-    if prices.PRICES != paths.prices() or not paths.data_dir().is_dir():
+    if not kept_here():
         others = saved(None)
         return others, value_model.Model(others) if len(others) >= LEARN_FROM[1] else None
     now = stamp()
@@ -212,63 +227,110 @@ def learned() -> tuple[list[dict], value_model.Model | None]:
         paths.write_json(known, [{**i, "time": i["time"].isoformat()} for i in others], None)
     if len(others) < LEARN_FROM[1]:
         return others, None
-    text = json.dumps([[i["id"] for i in others], [{k: v for k, v in i.items() if k not in ("time", "id", "mods", "words")} for i in others], code()])
-    file = folder / f"model-{code()[:10]}-{hashlib.sha256(text.encode()).hexdigest()[:20]}.zip"
-    try:
-        model = value_model.Model.opened(file, others) if file.exists() or not (near := recent(folder, f"model-{code()[:10]}-*.zip")) else value_model.Model.opened(near)
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
-        print("item_value.py: learning the prices from the saved listings anew, which takes a minute or two; the next answers take seconds", file=sys.stderr)
-        model = value_model.Model(others, line_worth())
-        model.save(file)
-        for pattern in ("listings-*.json", "model-*.zip"):   # made from the saved listings, so an old one is of no use
-            for old in oldest(folder, pattern):
-                old.unlink(missing_ok=True)
+    model = last_model(folder)
+    grown = behind(model, others) if model else None
+    if grown is None:
+        print("item_value.py: learning the prices from the saved listings, which takes about a minute; the next answers take seconds", file=sys.stderr)
+        model = learn(others)
+    elif grown:
+        print(f"item_value.py: {', '.join(f'{n} new {kind}' for kind, n in grown.items())} aren't in the learned prices yet. "
+              "They are being learned beside this and count in about a minute", file=sys.stderr)
+        learn_beside(folder)
     _learned[:] = [(folder, now), (others, model)]
     return others, model
 
 
-def recent(folder: Path, pattern: str) -> Path | None:
-    """The newest of these files, unless it is older than STEADY."""
-    found = [(p.stat().st_mtime, str(p)) for p in folder.glob(pattern) if p.exists()]
-    return Path(max(found)[1]) if found and time.time() - max(found)[0] < STEADY else None
+def kept_here() -> bool:
+    """What is learned belongs in the private folder, so not for a test with a market of its own."""
+    return prices.PRICES == paths.prices() and paths.data_dir().is_dir()
 
 
-def oldest(folder: Path, pattern: str, keep: int = KEEP) -> list[Path]:
-    """All but the `keep` newest of these files. Another process may take one away while we look."""
+def last_model(folder: Path) -> value_model.Model | None:
+    """The newest model that these tools learned."""
+    for file in reversed(oldest(folder, f"model-{learner()}-*.zip")):
+        try:
+            return value_model.Model.opened(file)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            continue
+    return None
+
+
+def behind(model: value_model.Model, others: list[dict]) -> dict[str, int] | None:
+    """{slot: new listings} for each slot with enough of them to learn again. None when so many of the old ones read differently now that the model is of no use."""
+    seen = {i["id"]: (i["features"], i["div"]) for i in model.items}
+    both = [i for i in others if i["id"] in seen]
+    if sum(seen[i["id"]] != (i["features"], i["div"]) for i in both) > OTHERS * len(both) or len(both) < (1 - OTHERS) * len(seen):
+        return None
+    new = Counter(value_model.slot(i["pool"]) for i in others if i["div"] and seen.get(i["id"]) != (i["features"], i["div"]))
+    return {kind: n for kind, n in new.items() if n >= max(GREW[0], GREW[1] * len(model.group.get(kind, ())))}
+
+
+def learn(others: list[dict]) -> value_model.Model:
+    """Learns the prices from these listings and keeps them for everybody."""
+    folder = paths.data_dir() / "price-model"
+    got = value_model.Worth.learned(others)
+    paths.write_json(folder / f"worth-{code()[:10]}-{stamp()}.json", got.kept(), None)
+    model = value_model.Model(others, got)
+    model.save(folder / f"model-{learner()}-{stamp()}.zip")
+    for pattern in ("listings-*.json", "model-*.zip", "worth-*.json"):   # made from the saved listings, so an old one is of no use
+        for old in oldest(folder, pattern)[:-KEEP]:
+            old.unlink(missing_ok=True)
+    return model
+
+
+def learn_beside(folder: Path) -> None:
+    """learn() in a process of its own, unless one is at it already."""
+    sign = folder / "learning"
+    with contextlib.suppress(OSError):
+        if sign.exists() and time.time() - sign.stat().st_mtime > LONGEST:
+            sign.unlink()
+        sign.touch(exist_ok=False)
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "learn"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+
+def cmd_learn() -> None:
+    """What learn_beside() starts."""
+    folder = paths.data_dir() / "price-model"
+    try:
+        learn(saved(None))
+    finally:
+        (folder / "learning").unlink(missing_ok=True)
+
+
+def oldest(folder: Path, pattern: str) -> list[Path]:
+    """These files, the oldest first. Another process may take one away while we look."""
     found = []
     for file in folder.glob(pattern):
         try:
             found.append((file.stat().st_mtime, str(file)))
         except FileNotFoundError:
             pass
-    return [Path(name) for _, name in sorted(found)[:-keep]]
+    return [Path(name) for _, name in sorted(found)]
 
 
 _worth: list = []   # which saved listings, line_worth() of them, and when that was looked up
-STEADY = 3600        # seconds a learned model stays good enough while new listings come in
-LOOK_AGAIN = 60      # seconds before a program that stays open looks whether new listings were saved
+LONGEST = 600        # seconds after which a learning process is taken for dead
+LOOK_AGAIN = 60      # seconds before a program that stays open looks whether something newer was learned
 
 
 def line_worth() -> Worth:
-    """What every line is worth by all saved listings (tools/line_worth.py). Kept beside the models; learned anew it takes some seconds."""
-    if prices.PRICES != paths.prices() or not paths.data_dir().is_dir():
+    """What every line is worth by all saved listings (tools/line_worth.py), from the newest that was learned. Kept beside the models."""
+    if not kept_here():
         now = str(prices.PRICES), len(listings.saved(None))
         if not _worth or _worth[0] != now:
             _worth[:] = [now, Worth.learned(saved(None))]
         return _worth[1]
-    if _worth and _worth[2:] and _worth[0].parent.parent == paths.data_dir() and time.monotonic() - _worth[2] < LOOK_AGAIN:
+    folder = paths.data_dir() / "price-model"
+    if _worth and _worth[2:] and _worth[0].parent == folder and time.monotonic() - _worth[2] < LOOK_AGAIN:
         return _worth[1]
-    now = paths.data_dir() / "price-model" / f"worth-{code()[:10]}-{stamp()}.json"
-    if not now.exists():
-        now = recent(now.parent, f"worth-{code()[:10]}-*.json") or now
+    now = next(reversed(oldest(folder, f"worth-{code()[:10]}-*.json")), folder / f"worth-{code()[:10]}-{stamp()}.json")
     if not _worth or _worth[0] != now:
         try:
             got = Worth.restored(json.loads(now.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             got = Worth.learned(saved(None))
             paths.write_json(now, got.kept(), None)
-            for old in oldest(now.parent, "worth-*.json"):
-                old.unlink(missing_ok=True)
         _worth[:] = [now, got]
     _worth[2:] = [time.monotonic()]
     return _worth[1]
@@ -833,7 +895,7 @@ def cmd_test(a) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("item", help="a file with the copied item, - for stdin, or test")
+    ap.add_argument("item", help="a file with the copied item, - for stdin, or test or learn")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--set", action="append", default=[], metavar="FACTOR=DIV")
     ap.add_argument("--why", action="append", default=[], metavar="REASON")
@@ -847,6 +909,9 @@ def main() -> int:
     ap.add_argument("--learn", action="store_true", help="test --unseen: learn from half a as well, then price half b. About ten minutes")
     ap.add_argument("--out", help="test: write each listing's result to this file")
     a = ap.parse_args()
+    if a.item == "learn":
+        cmd_learn()
+        return 0
     if a.item == "test":
         cmd_test(a)
         return 0

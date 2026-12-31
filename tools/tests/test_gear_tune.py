@@ -47,6 +47,18 @@ class Parts(unittest.TestCase):
                                                        "gems": [{"group": 1, "index": 2, "name": "Scattershot"}]})
 
 
+    def test_the_same_change_to_the_same_gear_is_measured_once(self):
+        t, asked = gear_tune.Tune.__new__(gear_tune.Tune), []
+        t.known, t.items, t.groups = {}, {"Boots": "old"}, {1: ["Spark"]}
+        t.w = mock.Mock(map=lambda changes: asked.extend(changes) or [{"dps": len(asked)} for _ in changes])
+        a, b = gear_tune.Move("a", {"Ring 1": "x"}), gear_tune.Move("another name for a", {"Ring 1": "x"})
+        first = t.ask([a, b])
+        self.assertEqual((len(asked), first[0]), (1, first[1]))
+        t.items["Boots"] = "new"
+        self.assertNotEqual(t.ask([a]), first[:1], "other gear, so another answer")
+        t.items["Boots"] = "old"
+        self.assertEqual((t.ask([a]), len(asked)), (first[:1], 2))
+
     def test_corruptions_and_legacies_as_moves(self):
         belt = "Rarity: UNIQUE\nMageblood\nUtility Belt\nImplicits: 0\nLegacy of Jade\nLegacy of Jade\nLegacy of Ruby\nLegacy of Topaz"
         t = gear_tune.Tune.__new__(gear_tune.Tune)

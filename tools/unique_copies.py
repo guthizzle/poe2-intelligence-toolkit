@@ -19,6 +19,7 @@ import db  # noqa: E402
 
 LEGACY = re.compile(r"Legacy of \w+")
 EFFECT = re.compile(r"(All Mage's Legacies have )(\(?\d+[-\d)]*)(% increased effect)")
+SLOTS = re.compile(r"Has (\d) Charm Slots?")      # one or two on a belt that dropped
 SHOWN = 20           # copies tried by a search, the cheapest first
 
 
@@ -65,26 +66,47 @@ def effect(raw: str) -> float:
     return sum(numbers) / len(numbers) if numbers else 0.0
 
 
+def slots(text: str) -> int:
+    """How many charms this copy holds; 0 when it isn't said."""
+    m = SLOTS.search(text)
+    return int(m[1]) if m else 0
+
+
 @lru_cache(None)
 def listed() -> tuple[dict, ...]:
-    """The Magebloods in the saved listings, cheapest first: {"div", "legacies", "effect", "seen"}."""
+    """The Magebloods in the saved listings, cheapest first: {"div", "legacies", "effect", "slots", "seen"}."""
     import listings
     out = []
     for r in listings.saved(None):
         picks = tuple(sorted(x.strip() for x in r["mods"].split(" | ") if LEGACY.fullmatch(x.strip())))
         if picks and r["div"] and not r["gone"]:
-            out.append({"div": r["div"], "legacies": picks, "effect": effect(r["mods"]), "seen": r["time"]})
+            out.append({"div": r["div"], "legacies": picks, "effect": effect(r["mods"]), "slots": slots(r["mods"]), "seen": r["time"]})
     return tuple(sorted(out, key=lambda r: r["div"]))
 
 
 def copies(raw: str) -> list[str]:
     """This Mageblood as each of the cheapest saved listings has it."""
-    return list(dict.fromkeys(EFFECT.sub(rf"\g<1>{r['effect']:.0f}\g<3>", with_legacies(raw, r["legacies"])) for r in listed()[:SHOWN]))
+    def worn(r: dict) -> str:
+        text = EFFECT.sub(rf"\g<1>{r['effect']:.0f}\g<3>", with_legacies(raw, r["legacies"]))
+        if not r["slots"]:
+            return text
+        return re.sub(r"(?m)^Charm Slots: \d", f"Charm Slots: {r['slots']}", SLOTS.sub(f"Has {r['slots']} Charm Slot{'s' * (r['slots'] > 1)}", text))
+    return list(dict.fromkeys(map(worn, listed()[:SHOWN])))
+
+
+def fewer_charms(raw: str) -> float | None:
+    """What the cheapest saved copy with these Legacies asks when each holds fewer charms than this one: the least this one costs."""
+    alike = [r for r in listed() if legacies(raw) and r["legacies"] == legacies(raw)]
+    return alike[0]["div"] if alike and ask(raw)[0] is None else None
 
 
 def ask(raw: str) -> tuple[float | None, str]:
     """(what the cheapest saved copy at least this good asks, in words); None when none is saved, with how rare it is."""
     picks, much = legacies(raw), effect(raw) if len(set(legacies(raw))) < len(legacies(raw)) else 0.0   # without a duplicate the effect does nothing
-    if fits := [r for r in listed() if r["legacies"] == picks and r["effect"] >= much - 0.5]:
-        return fits[0]["div"], f"a saved listing with these Legacies, {fits[0]['seen']:%Y-%m-%d}"
+    alike = [r for r in listed() if r["legacies"] == picks and r["effect"] >= much - 0.5]
+    held = slots(raw)
+    if fits := [r for r in alike if not r["slots"] or r["slots"] >= held]:
+        return fits[0]["div"], f"a saved listing with these Legacies, {fits[0]['seen']:%Y-%m-%d}" + ("" if fits[0]["slots"] or not held else f"; how many charm slots it has isn't saved, yours has {held}")
+    if alike:
+        return None, f"yours holds {held} charms, and every saved copy with these Legacies holds {max(r['slots'] for r in alike)}: the cheapest asks {alike[0]['div']:.3g} div, {alike[0]['seen']:%Y-%m-%d}. Wear it with that many, or find one with {held}"
     return None, f"no saved listing has {', '.join(x.removeprefix('Legacy of ') for x in picks)}: one copy in {1 / odds(picks):,.0f} does, and the cheapest of any kind says nothing about it"

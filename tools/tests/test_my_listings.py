@@ -18,6 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import my_listings as ml  # noqa: E402
+import prices  # noqa: E402
 import records  # noqa: E402
 
 
@@ -42,7 +43,7 @@ class MyListings(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        for target, name, new in ((ml.paths, "data_dir", lambda: self.dir / "private"), (ml, "Book", FakeBook), (ml.sold_items, "saved", list),
+        for target, name, new in ((ml.paths, "data_dir", lambda: self.dir / "private"), (prices, "PRICES", self.dir / "private" / "prices"), (ml, "Book", FakeBook), (ml.sold_items, "saved", list),
                                   (ml.money_tab, "write", lambda: None), (ml.price_error, "write", lambda: {"overall": {"n": 0}, "top_old": False}),
                                   (ml.price_page, "write", lambda: {"listings": 0})):
             p = mock.patch.object(target, name, new)

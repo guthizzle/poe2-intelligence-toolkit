@@ -541,6 +541,17 @@ def cautions(path, book=None):
     return dict(out)
 
 
+def near_best(raw: str) -> tuple[int, int]:
+    """(lines rolled in the top fifth of their range, lines with a range) of a unique: the saved price is the cheapest copy's, whatever its rolls."""
+    lines = [re.sub(r"\{[^}]*\}", "", x).strip() for x in raw.strip().split("\n") if "{enchant}" not in x and "{rune}" not in x]
+    known, good, seen = unique_lines().get(lines[1].lower(), {}) if len(lines) > 1 else {}, 0, 0
+    for key, have in map(shape, lines[2:]):
+        ranges = [(h[0], lo, hi) for top in known.get(key, [])[:1] if len(top) == len(have) for h, (lo, hi) in zip(have, top) if lo != hi]
+        seen += bool(ranges)
+        good += bool(ranges) and all(h >= lo + 0.8 * (hi - lo) for h, lo, hi in ranges)
+    return good, seen
+
+
 def dearest(book, title, roll=None, mine=True, raw=""):
     """(divines, which price) from the saved prices, or None; 0 for one the player owns (owned.py), unless mine is off. A unique with its own roll is priced by that roll.
     raw: the copy's own text; a Mageblood is then priced by its Legacies, and None when no saved listing has them (unique_copies.ask says how rare it is)."""
