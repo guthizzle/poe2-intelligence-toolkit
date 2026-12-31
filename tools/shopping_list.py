@@ -20,6 +20,8 @@ which mods and rolls the build really uses. Then, per item:
   Kalandra's Touch counts the other ring twice, and an item kept for a later stage
   gets that stage's runes, which the list then names. What a jewel's corruption
   gives has to be on the one you buy.
+- From maps on: what each item and the whole set cost by the saved asks (tools/set_price.py), and
+  the catalysts and gems to buy.
 - Uniques: a good roll on the mod that matters most, fair rolls on the rest;
   the second link takes any roll.
 
@@ -993,13 +995,43 @@ def entry_line(e: dict, planner: Planner, league: str) -> str:
         + (". Socket " + " and ".join(f"{n}x {r}" for r, n in rune_names(e).items()) if e.get("runes") else f". Runes the plan has in it: {in_it(item)}" if item["runes"] else "") + by_hand(item, e["slot"]) + "".join(f". Read the item: {t}" for t in e.get("told", ())) + "".join(f". Note: {w}" for w in e["warn"])
 
 
+def in_words(gem) -> str:
+    """A gem of a plan as a buyer reads it: "Spark 20/20", and only the name for a support, which has no level to choose."""
+    if isinstance(gem, str):
+        return gem
+    return gem["name"] + (f" {gem['level']}" + (f"/{gem['quality']}" if gem.get("quality") else "") if gem.get("level", 1) > 1 else "") + (" (corrupted)" if gem.get("corrupted") else "")
+
+
+def the_rest(x: dict, rows: list[dict]) -> list[str]:
+    """What the links leave out of a loadout: its cost, its catalysts and its gems. x: as make_build.plan_of() has it. rows: set_price.whole(x)."""
+    known = [r for r in rows if r["div"] is not None]
+    low, high = (sum(r.get(k, r["div"]) for r in known) for k in ("low", "high"))
+    unknown = list(dict.fromkeys(r["what"] for r in rows if r["div"] is None and not r.get("plain")))
+    out = [f"Cost of the whole set, by saved asks: about {sum(r['div'] for r in known):,.0f} div ({low:,.0f} to {high:,.0f})" + (f", and no price is saved for {', '.join(unknown)}" if unknown else "")
+           + ". What is owned counts as nothing, and skill gems aren't in it."]
+    if quality := [f"{found[0]} on {slot}" + (f" ({found[1]}%)" if found[1] else "") for slot, raw in x["items"].items() if isinstance(raw, str) and (found := affix_check.catalyst_of(raw))]:
+        out.append(f"Catalysts: {', '.join(quality)}.")
+    cost = {r["what"]: r["div"] for r in known}
+    groups = []
+    for g in x["skills"]:
+        main, *supports = g["gems"]
+        named = [in_words(s) + (f" ({cost[n]:.3g} div)" if (cost.get(n := s if isinstance(s, str) else s["name"]) or 0) >= 1 else "") for s in supports]
+        if supports or not g.get("from"):
+            groups.append((f"for {in_words(main)}, which {g['from']} gives" if g.get("from") else in_words(main)) + (": " + ", ".join(named) if named else ""))
+    if groups:
+        out += ["Gems:", *(f"- {g}" for g in groups)]
+    return out
+
+
 def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: list[dict], planner: Planner,
-               unchecked: str | None = None) -> int:
+               unchecked: str | None = None, sets: dict[str, tuple[dict, list[dict]]] | None = None) -> int:
+    """sets: {loadout: (it as a plan, set_price.whole() of it)} of those whose cost and gems the list names."""
+    import set_price
     prices = price_table()
     by_id = {id(e): e for e in entries}
     bad = 0
     out = [f"# Shopping list: {build.stem}", "",
-           f"{league}, instant buyout, cheapest first. Links are built from the game's item and mod data; no searches were made, so prices aren't shown.",
+           f"{league}, instant buyout, cheapest first. Links are built from the game's item and mod data; no searches were made: a price is what copies like the plan's asked when last saved, and the poorer ones a link allows ask less.",
            "If a link shows nothing worth buying, use its looser version. Every rare link, the looser one too, keeps resistances capped with the runes named. A unique with any roll can be a few points short.",
            "The links ask for about two thirds of the plan's damage rolls, so a set of the cheapest copies does less damage than the plan. Put what you find in Path of Building before you buy it.",
            "A link can ask a rare for a resistance the plan has on another piece: that is what keeps the poorest set capped.", ""]
@@ -1019,6 +1051,8 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
                     out += [f"**The build itself is below 75% {NAMES[k]} at level {', '.join(map(str, weak))}**, whatever you buy.", ""]
             bad += bool(s["short"])
         kept = []
+        x, rows = (sets or {}).get(s["title"], ({}, []))
+        cost = {r["slot"]: f". The plan's copy: about {set_price.words(r)}" for r in reversed(rows) if r["div"] and not r.get("least")}   # the item stands before its runes
         for e in entries:
             if e["stage"] != s["title"]:
                 continue
@@ -1036,7 +1070,7 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
             try:
                 if "links" not in e or "short" in e:
                     raise tl.NotFound(e.get("short") or "; ".join(e["warn"]))
-                out.append("- " + entry_line(e, planner, league))
+                out.append("- " + entry_line(e, planner, league) + cost.get(e["slot"], ""))
                 if e["item"]["rarity"] == "UNIQUE" and (mine := owned.unique(e["item"]["name"])):
                     out.append(f"  - A copy is {owned.says(mine)}, but without what the plan wants: {'; '.join(other_lines(mine, e['item'])) or 'its corruption'}")
             except tl.NotFound as x:
@@ -1050,6 +1084,8 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
         if runes:
             out += ["", "Runes to buy (add missing sockets with an Artificer's Orb): "
                     + ", ".join(f"{n}x {r}" + (f" ({prices[r]:.2g} ex each)" if r in prices else "") for r, n in runes.items()) + "."]
+        if rows:
+            out += ["", *the_rest(x, rows)]
         if kept:
             out += ["", "Already bought: " + ", ".join(dict.fromkeys(kept)) + "."]
         out.append("")
@@ -1176,7 +1212,11 @@ def main() -> int:
         e["job"]["socket"] = bool(e["runes"])
         (rare_links if e["kind"] == "rare" else item_links)(e, planner)
     league = args.league or planner.leagues[0]
-    bad = write_list(Path(args.out), build, league, todo, entries, planner, args.unchecked if receipt.problem(build) else None)
+    import make_build
+    import set_price
+    late_on = {s["title"] for s in todo if s["level"] >= build_stages.MAPS}   # before maps the saved asks say little: they are of finished gear
+    sets = {x["name"]: (x, set_price.whole(x)) for x in make_build.plan_of(build)["loadouts"] if x["name"] in late_on}
+    bad = write_list(Path(args.out), build, league, todo, entries, planner, args.unchecked if receipt.problem(build) else None, sets)
     for s in todo:
         low = "/".join(f"{min(m[k] for m in s['got'].values()):.0f}" for k in RES) if s.get("got") else "no rares"
         print(f"{s['title']}: poorest allowed copies give at least fire/cold/lightning {low}" + (f"; SHORT {s['short']}" if s.get("short") else ""))

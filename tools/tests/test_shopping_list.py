@@ -173,6 +173,17 @@ class Jewels(unittest.TestCase):
         item = sl.parse("\n".join(["Rarity: RARE", "Made Up", "Gold Amulet", "Implicits: 2", "{enchant}Allocates Resonance", "{enchant}+1 to Level of all Skills", "+90 to maximum Life", "Corrupted"]), PLANNER.bases)
         self.assertEqual(sl.by_hand(item), ". Anoint it with Resonance. The plan counts this corruption on it: +1 to Level of all Skills")
 
+    def test_cost_catalysts_and_gems_follow_the_links(self):
+        """The list left out gems, catalysts and prices, so an agent wrote those parts by hand."""
+        x = {"items": {"Ring 1": "Rarity: RARE\nMade Up\nRuby Ring\nCatalyst: Flesh\nCatalystQuality: 20\nImplicits: 0\n+90 to maximum Life"},
+             "skills": [{"gems": [{"name": "Spark", "level": 20, "quality": 20}, {"name": "Rakiata's Flow", "level": 1}, "Heft"]}, {"gems": ["Bone Blast"], "from": "Weapon 1"}]}
+        rows = [{"slot": "Ring 1", "what": "Made Up", "div": 10.0, "low": 5.0, "high": 20.0}, {"slot": "Spark", "what": "Rakiata's Flow", "div": 3.0}, {"slot": "Helmet", "what": "Legacy of Greymake", "div": None}]
+        said = "\n".join(sl.the_rest(x, rows))
+        self.assertIn("about 13 div (8 to 23), and no price is saved for Legacy of Greymake", said)
+        self.assertIn("Flesh on Ring 1 (20%)", said)
+        self.assertIn("- Spark 20/20: Rakiata's Flow (3 div), Heft", said)
+        self.assertNotIn("Bone Blast", said, "a wand gives it, so there is nothing to buy")
+
     def test_a_second_socket_that_only_a_corruption_gives_is_named(self):
         item = {"rune_lines": [], "runes": ["Rune of Liberation", "Rune of Liberation"], "corrupted": True}
         self.assertIn("Needs 2 sockets", sl.by_hand(item, "Boots"))
