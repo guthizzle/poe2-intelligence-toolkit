@@ -32,8 +32,8 @@ MODS = [("Phys1", "prefix", 60, "Phys", "(50-60)% increased Physical Damage", 10
 COST = {"Orb of Transmutation": 0.01, "Orb of Augmentation": 0.01, "Orb of Annulment": 0.2, "Regal Orb": 0.1}
 
 
-def engine(folder: str, kind: str = "Warstaff", implicits: tuple = (), cost: dict = COST, classes: dict = {"Phys1/roll": "P02"}, **more) -> route_finder.Engine:
-    file = {"pool": "sticks", "kind": kind, "class": "Sticks", "essences": {}, "runes": {},
+def engine(folder: str, kind: str = "Warstaff", implicits: tuple = (), cost: dict = COST, classes: dict = {"Phys1/roll": "P02"}, runes: dict | None = None, **more) -> route_finder.Engine:
+    file = {"pool": "sticks", "kind": kind, "class": "Sticks", "essences": {}, "runes": runes or {},
             "mods": [{"id": i, "side": s, "src": "roll", "level": lv, "tier": 1, "family": f, "groups": [f], "text": t, "weight": w} for i, s, lv, f, t, w in MODS]}
     index = {"bases": [{"name": "Oak Stick", "pool": "sticks", "kind": kind, "level": 1, "implicits": list(implicits), "rate": 1.5, "hit": {"Physical": [40, 60]}}], "opens": {}, "prices": {"div": cost}}
     Path(folder, "sticks.json").write_text(json.dumps(file), encoding="utf-8")
@@ -120,6 +120,12 @@ class Engine(unittest.TestCase):
         self.assertEqual([one["key"][-2:], both["key"][-2:]], ["=0", "=1"], "an item that reaches it is a place of its own")
         aim = route_finder.Aim([], totals=[("Damage per second", 145)])
         self.assertEqual([aim.met(one), aim.met(both), aim.lacks(one), aim.lacks(both)], [False, True, 1, 0])
+
+    def test_an_item_has_a_socket_for_each_rune_in_it(self):
+        """Gloves with more runes than an orb gives sockets stopped the search of two bases (2026-12-31)."""
+        runes = {name: "5% increased Attack Speed" for name in ("Oak Rune", "Ash Rune", "Elm Rune")}
+        shown, = self.opened(runes=runes)("look", items=[{"rarity": "rare", "runes": list(runes), "sockets": 0, "lines": []}])
+        self.assertTrue(shown["key"])
 
     def test_a_line_the_base_cannot_roll_is_told_apart(self):
         text = "9% increased Mana Cost Efficiency"
