@@ -13,6 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import money
+import records
 
 NOW = datetime(2026, 5, 20, 12, tzinfo=timezone.utc)
 KINDS = {"Oak Staff": "Caster staves", "Gold Amulet": "Amulets"}
@@ -87,6 +88,7 @@ class Money(unittest.TestCase):
             out = money.write()
             saved = json.loads(Path(folder, "sales", "money.json").read_text(encoding="utf-8"))
             money.feed.exchange_store.forget()   # Windows can't remove a file that is open
+            records.forget()
         self.assertIn("not refreshed", out["trouble"])
         self.assertEqual((saved["sales"], saved["mirror"], saved["on_sale"]["count"]), ([], [], 0))
 

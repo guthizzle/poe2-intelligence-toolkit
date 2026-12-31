@@ -128,6 +128,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         size = int(self.headers.get("Content-Length") or 0)
         if not self._local() or not secrets.compare_digest(self.headers.get("X-Key") or "", self.secret) or size > 20_000_000:
+            self.rfile.read(min(size, 1_000_000))   # Windows cuts the connection before the answer arrives when what was sent stays unread
             return self._reply(403, '{"refused": "wrong key"}')
         s = self.store
         acts = {
