@@ -60,6 +60,9 @@ scaled and why; clear; boss at minute two; staying alive; mapping buttons; piece
 weakest link and what would prove it.
 Give one, or say that you found none.
 
+**Asked for ideas?** Pitch, then wait for a yes. **"Make me a ..."** is the yes: build it, all stages. The skill they named can't reach the bar on its
+honest line? Say so first, with the number and what limits it, and build its best version all the same: they chose it, and the bar is for them to waive.
+
 Answer every past verdict that `start` printed, one by one. A template of its type is in `ledgers/archetypes/`.
 Stuck on one concept, with this page and the tools tried? `python tools/deep_dive.py list`: a last resort, to be announced.
 

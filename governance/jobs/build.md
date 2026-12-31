@@ -49,7 +49,8 @@ check says what is wrong (`whats_left.py`, decision 0071).
 
 - The last reader (decision 0064) is one fresh agent, who gets only what `last_read.py pack` prints. Fix objections for another reader, or keep one with `answer`. It checks no sums.
 - Nothing to finish: `task.py stop "<why>" --told nothing`; whatever the owner heard needs `--best <file>`.
-- Helper agents run in the background.
+- Helper agents run in the background. A reviewer starts: `task.py reviewing "<who>"`, and `reviewed "<who>"` when they answer, or their time counts as yours.
+- Finish may end with one more reader, on the time the build took: after the owner has the build (`effort_review.py`, temporary).
 
 ## Save what you learned (in the same turn)
 

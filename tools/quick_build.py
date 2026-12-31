@@ -47,6 +47,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import uuid
 from pathlib import Path
@@ -54,8 +55,11 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aims  # noqa: E402
+import blind  # noqa: E402
 import build_check  # noqa: E402
 import job_guide  # noqa: E402
+import jobs  # noqa: E402
+import ledger  # noqa: E402
 import whats_left  # noqa: E402
 import build_stages  # noqa: E402
 import builds  # noqa: E402
@@ -706,6 +710,12 @@ def two_weapons(w: Work) -> str:
             ". PoB counts the hits of both weapons by itself, so its count stays 1")
 
 
+def tricks(skill: str, ascendancy: str) -> list[str]:
+    """The checked combinations task.py start couldn't show yet: the job named neither the skill nor the ascendancy it became."""
+    told, asc = ledger.named_in((jobs.current() or {}).get("job", ""))
+    return [] if blind.subject() else ledger.tricks({skill} - told, "" if asc == ascendancy else ascendancy, 4)
+
+
 def draft(a: argparse.Namespace, folder: Path) -> int:
     if a.out.exists():
         raise CantBuild(f"{a.out} exists already. Give another name: this never writes over a build.")
@@ -778,6 +788,8 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     if d.waiting:
         print("\nSupports that would do more if the build met their condition:")
         print("\n".join(f"- {s['new']}: {s['dps_pct']:+.0f}%" for s in d.waiting))
+    if found := tricks(a.skill, w.plan["ascendancy"]):
+        print(f"\nSaved tricks and pairings with {a.skill} or {w.plan['ascendancy']} (try them, trust none that isn't proven):\n" + "\n".join(f"- {textwrap.shorten(x, 420, placeholder=' ...')}" for x in found))
     print("\n".join([*hidden, "", *beyond(a.out, w.title, w.skill)]))
     print(f"\nWrote {a.out}. The tree and gear still belong to another skill, so the number is no verdict on {a.skill}.\n"
           f"Next, what makes {a.skill} strong: python tools/skill_brief.py \"{a.skill}\", then your ideas side by side with\n"

@@ -32,3 +32,5 @@ This changes decision 0061: its page is printed in four parts instead of whole. 
 - A new rule starts with the question which function would catch it. Only when none can, it becomes a line in a prompt, in one place.
 - An agent hears a step's words only when it runs the tool of that step. One that works around the tools hears less; the checks at the end still hold it.
 - The clear check counts the toolkit's own packs, which are an estimate, so it warns and never fails.
+- While the build process is being mended, a fresh reader weighs the time of each delivered build against what it gained (`tools/effort_review.py`). It is a switch the owner turned on
+  and ends; the split of the time by kind of work (`task.py times --split`) stays.

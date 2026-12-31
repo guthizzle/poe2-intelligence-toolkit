@@ -231,6 +231,11 @@ def _counted(row: dict, save: str) -> dict[str, list]:
     return {"fight_plan_count": [{"n": n, "part": part, "hits_ps": hits} for n, (part, hits) in enumerate(counts_of(row.get("counts")), 1)]}
 
 
+def _weighed(row: dict, save: str) -> dict[str, list]:
+    return {"effort_review_part": [{"n": n, **{k: p.get(k) for k in ("part", "minutes", "outcome", "gained", "why", "gap")}} for n, p in enumerate(row["parts"], 1)],
+            "effort_review_job": [{"n": n, "job_id": j} for n, j in enumerate(row["jobs"], 1)]}
+
+
 def _outlook_days(row: dict, save: str) -> dict[str, list]:
     outlook = [{"route": row["id"], "n": n, **r} for n, r in enumerate(row.get("outlook", ()), 1)]
     days = [{"n": r["n"], "stage": stage, "day": int(day)} for r in outlook for stage, day in enumerate((r.get("stage_days") or "").split(), 1)]
@@ -472,6 +477,7 @@ KINDS: dict[str, Kind] = {
                                                                              dropped="dropped_at"), ("id", "at"), lambda row, save: {}, _lines("owner_rule_line", jobs="job", checks="check")),
     "last-reads": Kind("last_read", ("owner-records/last-reads/*.jsonl",), same("id", "at", "job_id", "kind", "subject", "asked", "message", "reader", "verdict", "read_at"), ("id", "at"),
                        lambda row, save: {}, _lines("last_read_line", shown="shown", objections="objection", answered="answered")),
+    "effort-reviews": Kind("effort_review", ("build-records/effort-reviews/*.jsonl",), same("id", "at", "build", "minutes", "reader"), ("id", "at"), parts=_weighed),
     "owner-tests": Kind("owner_test", ("owner-records/tests/*.jsonl",), same("id", "at", "place", "title", "build", "picked", "minutes", "why", "until", "pass", "fail",
                                                                              "why_dropped", record="film", added="added_at", dropped="dropped_at"), ("id", "at"), _outcome,
                         _lines("owner_line", need="need", steps="step", runs="run")),
