@@ -27,6 +27,7 @@ import craft_buyers  # noqa: E402
 import craft_links  # noqa: E402
 import craft_rules  # noqa: E402
 import craft_market as market  # noqa: E402
+import db  # noqa: E402
 import listings  # noqa: E402
 import metrics  # noqa: E402
 import paths  # noqa: E402
@@ -86,12 +87,12 @@ def rune(r: dict) -> str:
 
 def weapon(r: dict) -> dict | None:
     """What the page needs to work out a weapon's damage from its lines, as the finder does: its own hit and attack rate, and what runes in all its sockets add."""
-    index = json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))
-    base = next((b for b in index["bases"] if b["name"] == r["base"]), {})
-    if not base.get("hit") or not rune(r):
+    has = dict(db.game().execute("select p.name, coalesce(p.high, p.low) from item_base b join base_property p on p.base_id = b.id where b.name = ?", (r["base"],)))
+    if "physical_damage_max" not in has or "attack_time" not in has or not rune(r):
         return None
-    text = json.loads((paths.private("crafting", "sim") / f"{r['pool']}.json").read_text(encoding="utf-8"))["runes"].get(route_finder.RUNE, "")
-    return {"hit": base["hit"], "rate": base["rate"], "runes": sum(map(float, re.findall(r"([\d.]+)% increased Physical Damage", text))) * craft_rules.tables().execute("select sockets from craft_class where class = ?", (base["kind"],)).fetchone()[0]}
+    adds, sockets = db.game().execute("select (select grants from socketable where name = ? and target = 'Martial Weapon'), c.sockets from item_base b join craft_class c on c.class = b.class where b.name = ?", (route_finder.RUNE, r["base"])).fetchone()
+    return {"hit": {kind.title(): [has[f"{kind}_damage_min"], has[f"{kind}_damage_max"]] for kind in ("physical", "fire", "cold", "lightning", "chaos") if f"{kind}_damage_max" in has},
+            "rate": round(1000 / has["attack_time"], 2), "runes": sum(map(float, re.findall(r"([\d.]+)% increased Physical Damage", adds or ""))) * sockets}
 
 
 def an(name: str) -> str:

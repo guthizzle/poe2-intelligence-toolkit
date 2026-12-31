@@ -26,10 +26,10 @@ const NUMBER = /-?\d+(?:\.\d+)?/g, shape = t => t.replace(/[+-]?\d+(\.\d+)?/g, "
 function fits(said, line) { const own = [line, ...line.split(" / ")]; let m;
   said = said.replace(/, fractured$/, "").replace(/ \(or .*\)$/, "").trim();
   if (m = said.match(/^Added (.*?) averaging ([\d.]+) (?:or more|to ([\d.]+))$/)) return own.some(l => { const x = l.match(/^Adds (\d+) to (\d+) (.*)$/); return x && x[3] === m[1] && (+x[1] + +x[2]) / 2 >= +m[2] * .995 && (!m[3] || (+x[1] + +x[2]) / 2 < +m[3] + 1); });
-  if (m = said.match(/^(\d+) to (\d+)% (.*)$/)) return own.some(l => { const x = l.match(/^(\d+)% (.*)$/); return x && x[2] === m[3] && +x[1] >= +m[1] && +x[1] <= +m[2]; });
+  if (m = said.match(/^\+?(\d+) to (\d+)(%? .*)$/)) return own.some(l => { const x = l.match(/^\+?(\d+)(%? .*)$/); return x && x[2] === m[3] && +x[1] >= +m[1] && +x[1] <= +m[2]; });
   const open_ = / or better$/.test(said), t = said.replace(/ or better$/, ""); return own.some(l => shape(l) === shape(t) && (/to Level of/.test(t) ? mean(l) === mean(t) : open_ ? mean(l) >= mean(t) * .995 : mean(l) === mean(t))); }
 /* The lines a result's name speaks of. */
-const named = name => [...name.replace(/, both fractured$/, "").matchAll(/(?:^|(?:, but loses | and |: |Loses ))((?:Added .*? averaging [\d.]+ (?:or more|to [\d.]+)|\d+ to \d+% .*?|[+\d].*?|Adds .*?)(?: or better)?)(?=, but loses| and |, fractured|, one of|, but below|$)/g)].map(m => m[1]);
+const named = name => [...name.replace(/, both fractured$/, "").matchAll(/(?:^|(?:, but loses | and |: |Loses ))((?:Added .*? averaging [\d.]+ (?:or more|to [\d.]+)|\+?\d+ to \d+%? .*?|[+\d].*?|Adds .*?)(?: or better)?)(?=, but loses| and |, fractured|, one of|, but below|$)/g)].map(m => m[1]);
 
 module.exports = { fits, named, copied, open, words }; if (require.main !== module) return;
 
