@@ -164,6 +164,9 @@ class Judging(unittest.TestCase):
         self.assertEqual((len(got), got[0]), (2, "Adept Rune"))
         s.aims = aims.Aims(keep=["rune: Weapon 1"])
         self.assertEqual(s.start("Weapon 1").runes, ("Adept Rune",))
+        s.worn = {"Weapon 1": gs.Worn("Rarity: RARE\nSearched\nReflecting Staff\nItem Level: 82\nImplicits: 0")}
+        got = s.start("Weapon 1").base
+        self.assertEqual((got["item_class"], got["mod_pool"], got["name"] == "Reflecting Staff", s.illegal), ("Staff", "staves-plain", False, {"Weapon 1"}), "only a unique has that base")
 
 
 MAGEBLOOD = """Rarity: UNIQUE

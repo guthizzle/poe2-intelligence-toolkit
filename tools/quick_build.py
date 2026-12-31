@@ -851,7 +851,8 @@ def wanted(a: argparse.Namespace, plan: dict, folder: Path) -> tuple[aims.Aims, 
         items = pob.describe()["items"]
     f.unlink()
     seen = {i: tree_path.view(nodes[i], plan["class"], plan["ascendancy"]) for i in x["passives"] if isinstance(i, int)}   # a class can see one by another name
-    want.refuse_missing(items=items, passives={i: "\n".join([str(n.get("name")), *tree_path.stats(n)]) for i, n in seen.items()},
+    chosen = {-k: i for k, i in enumerate(x["passives"], 1) if not isinstance(i, int)}   # what a passive with a choice was set to, by its name
+    want.refuse_missing(items=items, passives={i: "\n".join([str(n.get("name")), *tree_path.stats(n)]) for i, n in seen.items()} | chosen,
                         supports=[(skill_of(g), name_of(n)) for g in x["skills"] for n in g["gems"][1:]])
     return want, want.slots(items)
 

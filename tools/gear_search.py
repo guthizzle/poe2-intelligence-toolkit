@@ -520,11 +520,20 @@ class Search:
         self.short[slot, x.base["mod_pool"]] = short
         return best, x
 
+    def nearest(self, name: str) -> dict | None:
+        """The base a rare can have in place of this one, which none can: the same kind and modifiers, of the highest level the character can wear."""
+        row = next(iter(db.where(ROOT / "data/item-bases/bases.jsonl", name=name)), None) or {}
+        return max((b for b in self.gear.bases.values() if b["mod_pool"] == row.get("mod_pool") and b["item_class"] == row.get("item_class") and b["drop_level"] <= (self.w.level or 100)),
+                   key=lambda b: b["drop_level"], default=None)
+
     def start(self, slot: str) -> Worn | None:
         """The slot's item as one that can change: its own base, runes and anoint, no modifiers yet."""
         raw = self.worn[slot].raw
         lines = [x.strip() for x in raw.strip().split("\n")]
         base = self.gear.bases.get(lines[2]) if len(lines) > 2 else None
+        if not base and len(lines) > 2 and "RARE" in lines[0] and lines[2] in obtainable.never_rare():
+            base = self.nearest(lines[2])   # a unique's own base, left on a rare by a build that wore the unique
+            self.illegal.add(slot)
         if not base or not self.gear.families.get(base["mod_pool"]):
             return None
         anoint = next((m[1] for x in lines if (m := re.search(r"\}Allocates (.+)$", x))), "")
