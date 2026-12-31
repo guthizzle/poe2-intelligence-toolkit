@@ -109,14 +109,13 @@ def uptimes() -> dict[tuple[str, str | None, str], dict]:
     return {r[:3]: dict(zip(names, r)) for r in map(tuple, rows)}
 
 
-def share(state: str, enablers: list[str], scene: str, far: bool = False) -> tuple[float, dict | None]:
-    """(how much of the time the state holds with these enablers, the row that says so). Without a row it is UNKNOWN. far: the main skill hits from afar."""
+def share(state: str, enablers: list[str], scene: str, near: float = 1.0) -> tuple[float, dict | None]:
+    """(how much of the time the state holds with these enablers, the row that says so). Without a row it is UNKNOWN. near: how much of a fight the main skill is played within a few metres."""
     known = uptimes()
     rows = [r for e in enablers if (r := known.get((state, e, scene)))]
     best = max(rows, key=lambda r: r["share"], default=None if enablers else known.get((state, None, scene)))
-    if best and far and best["near"]:
-        near = fight_rows.setting("ranged_near")
-        best = {**best, "share": best["share"] * near, "needs": f"{best['needs']}; counted at {near:.0%} of that, as the main skill isn't melee"}
+    if best and near < 1 and best["near"]:
+        best = {**best, "share": best["share"] * near, "needs": f"{best['needs']}; counted at {near:.0%} of that, the share of a fight the main skill is played that close"}
     return (best["share"], best) if best else (UNKNOWN, None)
 
 
@@ -124,10 +123,10 @@ def share(state: str, enablers: list[str], scene: str, far: bool = False) -> tup
 class Package:
     """A state with what brings it about on this build: a unique, a passive, a support, or nothing more than what the build has."""
 
-    def __init__(self, state: dict, rows: list[dict], items: list[dict] = (), take: tuple = (), slot: str = "", gems: list[dict] = (), where: str = "", far: bool = False):
+    def __init__(self, state: dict, rows: list[dict], items: list[dict] = (), take: tuple = (), slot: str = "", gems: list[dict] = (), where: str = "", near: float = 1.0):
         self.state, self.rows, self.items, self.take, self.slot, self.gems, self.where = state, rows, list(items), tuple(take), slot, list(gems), where
         self.name = rows[0]["thing"] if rows else ""
-        self.shares = {scene: share(state["id"], [r["id"] for r in rows], scene, far) for scene in SCENES}
+        self.shares = {scene: share(state["id"], [r["id"] for r in rows], scene, near) for scene in SCENES}
         self.steps: list[tuple[str, tuple]] = []        # (payoff's name, the passives taken for it)
         self.beside: list[tuple[str, str]] = []         # (payoff unique or support, where it goes)
         self.pays: set[str] = set()                     # which of the steps wait for the state; the others are as good without it
@@ -188,7 +187,7 @@ class Rank:
         self.taken = {n["id"] for n in self.view["nodes"]}
         self.hands = {"Weapon 1": "", "Weapon 2": "", **{i["slot"]: i["type"] for i in self.view["items"]}}
         self.worn = {re.sub(r"\^x?\w{6}|\^\d", "", i["lines"][0]).strip().lower() for i in self.view["items"] if i["lines"]}
-        self.far = "Melee" not in build_check.tags(self.main)
+        self.near = fight_rows.close(build_check.tags(self.main))[0]
         self.texts = first.describe()["items"]
         groups = [g for g in first.describe()["groups"] if g["enabled"] and g["gems"]]
         self.groups = {g["index"]: [m["name"] for m in g["gems"]] for g in groups}
@@ -332,7 +331,7 @@ class Rank:
             mine = [r for r in found if r["does"] in ("makes", "eases") and self.has(r)]
             settled = 0.0
             if mine:
-                out.append(Package(state, mine, far=self.far))
+                out.append(Package(state, mine, near=self.near))
                 settled = out[-1].shares[self.scene][0] if out[-1].shares[self.scene][1] else 0.0
             for (kind, thing), its in by_thing.items():
                 if any(self.has(r) for r in its):
@@ -341,12 +340,12 @@ class Rank:
                     self.skipped["turns a state round that nothing here brings about"].append(f"{thing} ({called(state)})")
                 elif stops:
                     self.skipped[f"{', '.join(stops)} prevents it"].append(f"{thing} ({called(state)})")
-                elif settled and all(r["does"] == "makes" for r in its) and share(state_id, [r["id"] for r in its], self.scene, self.far)[0] <= settled:
+                elif settled and all(r["does"] == "makes" for r in its) and share(state_id, [r["id"] for r in its], self.scene, self.near)[0] <= settled:
                     self.skipped["the build has the state already"].append(f"{thing} ({called(state)})")
                 elif kind == "passive":
                     way = min((self.ways[i] for r in its for i in self.same(r) if i in self.ways), key=len, default=None)
                     if way:
-                        out.append(Package(state, its, take=way, far=self.far))
+                        out.append(Package(state, its, take=way, near=self.near))
                     else:
                         self.skipped[f"another ascendancy, or more than {FAR} passives away"].append(f"{thing} ({called(state)})")
                 elif kind == "unique":
@@ -358,11 +357,11 @@ class Rank:
                             continue
                         if items:
                             tried = True
-                            out.append(Package(state, its, items=items, slot=slot, far=self.far))
+                            out.append(Package(state, its, items=items, slot=slot, near=self.near))
                     if not tried:
                         self.skipped["can't be worn here, or no longer drops"].append(f"{thing} ({called(state)})")
                 elif kind == "gem" and (ways := self.socket(thing)):
-                    out.append(Package(state, its, gems=ways[0][0], where=ways[0][1], far=self.far))
+                    out.append(Package(state, its, gems=ways[0][0], where=ways[0][1], near=self.near))
                 else:
                     self.skipped["a skill, modifier or rune, or a support that no skill here can have: not measured, see `list`"].append(f"{thing} ({called(state)})")
         return out

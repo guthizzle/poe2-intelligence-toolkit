@@ -56,14 +56,21 @@ class Shares(unittest.TestCase):
              ("surrounded", "surrounded/Constricting_Command/1", "boss"): {"share": 0.9, "near": 1, "needs": "stay near", "basis": "estimate", "why": ""}}
 
     def test_a_share_nobody_settled_counts_half_and_says_so(self):
-        with mock.patch.object(packages, "uptimes", lambda: self.known), mock.patch.object(packages.fight_rows, "setting", lambda name: 0.5):
+        with mock.patch.object(packages, "uptimes", lambda: self.known):
             share = packages.share
             self.assertEqual(share("surrounded", [], "boss")[0], 0)
             self.assertEqual(share("surrounded", ["surrounded/Constricting_Command/1"], "boss")[0], 0.9)
             self.assertEqual(share("surrounded", ["surrounded/Other/1"], "boss"), (packages.UNKNOWN, None))
-            part, row = share("surrounded", ["surrounded/Constricting_Command/1"], "boss", far=True)
+            part, row = share("surrounded", ["surrounded/Constricting_Command/1"], "boss", near=0.5)
             self.assertAlmostEqual(part, 0.45)      # a skill that hits from afar isn't always within 3 metres
-            self.assertIn("isn't melee", row["needs"])
+            self.assertIn("is played that close", row["needs"])
+
+    def test_close_by_how_a_skill_is_played(self):
+        """Grenades counted half, as any skill that isn't melee, though they are played beside the boss."""
+        close = lambda *tags: packages.fight_rows.close(set(tags))[0]      # noqa: E731
+        self.assertEqual(close("Attack", "Melee"), 1)
+        self.assertGreater(close("Attack", "Projectile", "Grenade"), 0.8)
+        self.assertGreater(close("Spell", "Nova"), close("Spell", "Projectile"))
 
     @own_data.needs("conditions", "keywords")
     def test_the_rows_point_at_real_things(self):

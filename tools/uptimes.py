@@ -91,7 +91,7 @@ def settled(pob: Pob, tags=lambda s: set()) -> dict[str, dict]:
     groups = [g for g in build["groups"] if g["enabled"] and g["gems"]]
     has = {*worn, *(str(n["id"]) for n in view["nodes"]), *(g["name"].lower() for group in groups for g in group["gems"] if g["enabled"])}
     main = next((tags(g["gems"][0]["name"]) for g in groups if g.get("main")), None)
-    near = fight_rows.setting("ranged_near") if main and "Melee" not in main else 1.0
+    near = fight_rows.close(main)[0] if main else 1.0
     rows = db.game().execute("""select c.setting, c.name, coalesce(q.name, cast(e.node as text), g.name), u.share, u.near, u.why, e.line from condition_uptime u join condition c on c.id = u.condition_id
         join condition_enabler e on e.id = u.enabler_id left join unique_item q on q.id = e.unique_id left join gem g on g.id = e.gem_id
         where u.scene = 'boss' and c.setting is not null order by u.share""")
@@ -100,7 +100,7 @@ def settled(pob: Pob, tags=lambda s: set()) -> dict[str, dict]:
         if thing and thing.lower() in has:
             slot = worn.get(thing.lower())
             out[var.lower()] = {"var": var, "name": name, "share": share * (near if close else 1), "item": slot, "lines": [line] if slot else [],
-                                "why": f"{thing}: {why}" + (f". Counted at {near:.0%} of that, as the main skill isn't melee" if close and near < 1 else "")}
+                                "why": f"{thing}: {why}" + (f". Counted at {near:.0%} of that, the share of a fight the main skill is played that close" if close and near < 1 else "")}
     return out
 
 

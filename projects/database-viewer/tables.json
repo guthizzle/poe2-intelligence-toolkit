@@ -81,6 +81,7 @@
    "atlas_node": {"title": "Atlas trees", "about": "Every node of the atlas trees as the game draws them.", "name": "name", "sub": "text", "value": "tree", "lines": "atlas_option.name",
     "add": {"text": "(select group_concat(text, char(10)) from (select text from game.atlas_line where node_id = t.id and option = 0 order by n))"},
     "show": ["name", "tree", "kind", "text", "needs"]},
+   "close_play": {"title": "How close a skill is played", "about": "How much of a fight you stand within a few metres of the enemy, by the kind of main skill.", "name": "label", "sub": "basis", "value": "share", "show": ["label", "share", "basis", "why"]},
    "condition": {"title": "States", "about": "Every state a line of the game waits for, such as Surrounded or an ignited enemy. What brings each about and what it switches on are the two tables below it.", "name": "name", "sub": "who", "value": "keyword_id", "show": ["name", "who", "rule", "setting"]},
    "condition_enabler": {"title": "What brings a state about", "name": "line", "sub": "does", "value": "condition_id", "show": ["condition_id", "does", "amount", "unique_id", "node", "gem_id", "modifier_id", "item", "line", "pob"]},
    "condition_payoff": {"title": "What a state switches on", "name": "line", "sub": "condition_id", "value": "pob", "show": ["condition_id", "unique_id", "node", "gem_id", "modifier_id", "item", "line", "pob"]},

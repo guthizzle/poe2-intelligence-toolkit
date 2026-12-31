@@ -28,6 +28,7 @@ NO_KEY = {   # "table.column" or "*.column" -> why it needs no key
     "gem.game_id": "the client's name for the gem itself",
     "fight_hit.source": "a page of the library, or a ledger id", "fight_trigger.source": "a page of the library, or a ledger id", "fight_echo.source": "a page of the library, not a row", "fight_echo.pob_id": "PoB's own name for the skill; gem is the key",
     "fight_line.source": "a page of the library, not a row", "fight_stage.source": "a page of the library, not a row", "fight_release.source": "a page of the library, not a row", "fight_release.pob_id": "PoB's own name for the skill", "pack_burst.source": "a page of the library, not a row", "pack_skill.source": "a page of the library, not a row", "pack_skill.pob_id": "PoB's own name for the skill; gem is the key", "fight_stage.pob_id": "PoB's own name for the skill; gem is the key",
+    "close_play.source": "a page of the library, not a row",
     "condition_uptime.source": "a page of the library, not a row",
     "pob_stat_condition.condition": "Path of Building's own name for a condition, not our state",
     "pob_place.group_id": "Path of Building's number for a cluster on its drawing", "pob_place.client_id": "the client's name for a passive, some of places no table has",
@@ -37,6 +38,7 @@ NO_KEY = {   # "table.column" or "*.column" -> why it needs no key
 ALONE = {   # a table no key reaches or leaves -> why
     "built_from": "names files, not rows", "source": "every table with a source_id points here",
     "source_row": "the rows as their files have them, by table and place", "unmatched": "what fits no table",
+    "close_play": "by a tag of the main skill, and a tag is no row of its own",
     "fight_line": "lines a build is searched for, not rows", "fight_setting": "what every simulation assumes",
     "keyword": "the game's words, which stand for themselves", "game_constant": "numbers of the game that belong to nothing", "monster_base": "life by level",
     "build_stage": "ranges of levels, looked up by level", "level_step": "the same",

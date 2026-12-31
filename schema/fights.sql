@@ -293,7 +293,6 @@ INSERT INTO "fight_setting" VALUES
   ('short_fight', 8, 's', 'A search plans its mana for a fight of at least this length, however strong the build'),
   ('rage_again', 0.5, 's', 'Only one Hit in this time can give Rage [keyword/rage]'),
   ('charges_last', 15, 's', 'How long charges last [keyword/charges]'),
-  ('ranged_near', 0.5, 'of the time', 'How much of a fight someone whose main skill isn''t melee still stands within a few metres of the enemy: our estimate, nobody measured it'),
   ('chalice_charges', 2, 'flask charges a second', 'What Overflowing Chalice gives life and mana flasks [keyword/overflowing-chalice, R-0333]'),
   ('charge_rounds', 4000, 'rounds', 'How many rounds of a cycle are played for charges, after 50 to warm up'),
   ('most_uses', 6, 'uses', 'With no plan saved, a skill that empowers the next Strike is pressed again after 1 to this many uses of the main skill, whichever deals most'),
@@ -305,8 +304,26 @@ INSERT INTO "fight_setting" VALUES
   ('broken_armour_more', 0.25, 'increased', 'Physical damage from hits a monster with Fully Broken Armour takes [keyword/armour-break]'),
   ('aggravated', 2, 'times', 'Aggravated Bleeding, or Bleeding on a moving enemy, deals 100% more [S-0029]');
 
+-- How much of a fight a player stands within a few metres of the enemy, by the kind of main skill: how it is really played, not how far it could reach. label: a tag of the
+-- skill, or NULL for any other. The skill's highest row counts.
+CREATE TABLE "close_play" (
+  "id" INTEGER PRIMARY KEY,
+  "label" TEXT UNIQUE,
+  "share" REAL NOT NULL CHECK ("share" BETWEEN 0 AND 1),
+  "basis" TEXT NOT NULL CHECK ("basis" IN ('measured', 'as played', 'game text', 'estimate')),
+  "why" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "game_version" TEXT NOT NULL
+);
+
+INSERT INTO "close_play" VALUES
+  (1, 'Melee', 1, 'game text', 'It only reaches what is beside you', 'keyword/melee', '1.0.1'),
+  (2, 'Grenade', 0.9, 'as played', 'A player''s word: grenades are played very close to a boss, as they explode where they land. A tenth is kept off for steps away', 'keyword/grenade-skills', '1.0.1'),
+  (3, 'Nova', 0.9, 'estimate', 'It goes out from you, so you stand in what you hit. A tenth is kept off for steps away', 'keyword/nova-skills', '1.0.1'),
+  (4, NULL, 0.5, 'estimate', 'A skill that hits from afar: nobody measured how often its player stands close', 'keyword/projectile', '1.0.1');
+
 -- How much of the time a state holds, on a boss alone and in packs. With an enabler: once that is worn or taken; without: for a build that does nothing for it.
--- near: 1 when you have to stand within a few metres of the enemy; a skill that hits from afar then counts for "ranged_near" of it. needs: what the player does for it. What no row covers is unknown: tools/packages.py says so and ranks it at half. A build's own answer goes in its reasons ("uptime:<setting>").
+-- near: 1 when you have to stand within a few metres of the enemy; the kind of main skill then counts it for its share in "close_play". needs: what the player does for it. What no row covers is unknown: tools/packages.py says so and ranks it at half. A build's own answer goes in its reasons ("uptime:<setting>").
 CREATE TABLE "condition_uptime" (
   "id" INTEGER PRIMARY KEY,
   "condition_id" TEXT NOT NULL REFERENCES condition(id),
