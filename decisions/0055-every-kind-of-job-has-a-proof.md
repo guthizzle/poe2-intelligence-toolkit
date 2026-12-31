@@ -16,7 +16,8 @@ a ranking of skills, a verdict on someone else's build. Those results went out a
 - Job kind `tool`: its proof is `check.py` and the suites it names (`tests/run.py --suite`), run by the receipt.
 - `finish build` takes a `.build` file: its ids, items and passive order are checked, and a PoB file beside it needs a valid receipt of its own.
 - A price result that names no price says `--no-price`, and is refused when it does name one.
-- A job started as `build` may end as `research` when its proof is `build_numbers.py compare`.
+- A job started as `build` may end as `research` when its proof is `build_numbers.py compare`. Every build it names needs a fresh reader first (`last_read.py pack interim`): a
+  class recommendation once went out this way with a tree copied from the other class.
 - A proof only reads: options that write a file are refused.
 
 ## Consequences

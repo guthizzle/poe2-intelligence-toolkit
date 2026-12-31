@@ -267,6 +267,47 @@ class Finish(Case):
                 self.assertTrue((task.ROOT / "tools" / name).is_file(), name)
 
 
+class Interim(Case):
+    """An answer the owner acts on before the build is finished: a class was recommended on a tree copied from the other class, and nobody had looked at it."""
+    PASSED = ([{"id": "LR-1", "reader": "Ann", "kept": []}], [])
+
+    def interim(self, read, *more: str) -> tuple[int, str]:
+        with mock.patch.object(task.last_read, "interim", lambda files: read):
+            return self.run_task("finish", "build", str(self.file), "--interim", "level as the teapot class", *more)
+
+    def test_no_answer_without_a_reader_who_saw_the_trees(self):
+        code, out = self.interim(([], ["b.xml: nobody read it as the owner would see it"]))
+        self.assertEqual(code, 2)
+        self.assertIn("last_read.py pack interim", out)
+
+    def test_a_read_answer_gets_a_line_that_says_it_is_no_finished_build(self):
+        code, out = self.interim(self.PASSED)
+        self.assertEqual(code, 0, out)
+        self.assertIn("NOT A FINISHED BUILD: 1 other checks still fail", out)
+        self.assertIn("last reader passed it (LR-1)", out)
+        self.assertFalse(receipt.beside(self.file).exists(), "the build itself has no receipt from this")
+
+    def test_a_tree_that_wastes_points_stops_it_whoever_read_it(self):
+        for ident in ("idle-passive:7@maps", "poor-branch:7@maps", "points@maps"):
+            self.found["findings"] = [{"id": ident, "loadout": "Maps", "level": "fail", "what": "7 points for a bow passive"}]
+            code, out = self.interim(self.PASSED)
+            self.assertEqual(code, 1, ident)
+            self.assertIn("1 checks FAILED", out)
+
+    def test_a_comparison_finished_as_research_needs_the_reader_too(self):
+        run = f"build_numbers.py compare '{self.file}::Maps'"
+        said = lambda kind, runs, job=None: task.unlooked(mock.Mock(kind=kind, run=runs), job)  # noqa: E731
+        self.assertIn("nobody read it", said("research", [run]))
+        self.assertEqual(said("research", ["find.py x"]), "")
+        with mock.patch.object(task.last_read, "interim", lambda files: self.PASSED):
+            self.assertEqual(said("research", [run]), "")
+        with mock.patch.object(task.runlog, "rows", lambda job: [{"kind": "run", "tool": "fair_compare.py", "exit": 0}]):
+            self.assertIn("fair_compare.py", said("build", [], {"id": "j"}))
+            self.assertEqual(said("tool", [], {"id": "j"}), "")
+            with mock.patch.object(task.last_read, "passed_in", lambda job: True):
+                self.assertEqual(said("build", [], {"id": "j"}), "")
+
+
 class Start(Case):
     """What a job is told before it begins, and what is kept of it."""
 
