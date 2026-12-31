@@ -56,10 +56,14 @@ class Answers(unittest.TestCase):
 
     def test_many_changes_side_by_side_are_the_same_as_one_by_one(self):
         with Pob() as pob:
-            pob.load(BUILD)
-            nodes = pob.tree()["alloc"][-6:]
-            changes = [{"remove": [n]} for n in nodes]
-            self.assertEqual([m["dps"] for m in pob.eval_all(changes)], [pob.eval(**c)["dps"] for c in changes])
+            pob.load(HERE.parent.parent / "examples/lightning-arrow-deadeye.xml")
+            changes = [{"remove": [n["id"]]} for n in pob.view()["nodes"]][:50]     # enough of them for a second PoB
+            self.assertEqual(len(changes), 50)
+            one_by_one = [pob.eval(**c)["dps"] for c in changes]
+        self.assertGreater(len(set(one_by_one)), 5)
+        with Pob() as pob:
+            pob.load(HERE.parent.parent / "examples/lightning-arrow-deadeye.xml")
+            self.assertEqual([m["dps"] for m in pob.eval_all(changes)], one_by_one)
 
 
 class SlamLeech(unittest.TestCase):
