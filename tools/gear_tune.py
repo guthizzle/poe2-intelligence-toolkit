@@ -68,7 +68,14 @@ HOPE = 0.04        # a change that looks this much worse than what is worn isn't
 KICKS = 4          # when nothing helps any more: how many times it takes a big gain that breaks a need and mends the rest round it
 AT_ONCE = 8        # changes of one round that may be made together
 GAINS = 25         # gains that fall short of a need which are tried beside another change
+SWAPS = {"Weapon 1 Swap": "Weapon 1", "Weapon 2 Swap": "Weapon 2"}
+TUNED = (*gear_search.RARE, *SWAPS)   # the other weapon set's too: the main skill may use that one
 FREE = ("fire", "cold", "lightning", "chaos", "rarity", "attributes", "spirit", "mana", "life-cost", "recovery", "ehp", "move")
+
+
+def twins(items: dict[str, str]) -> dict[str, str]:
+    """{slot of the second set: slot of the first} where both sets hold the same weapon, which then changes in both."""
+    return {s: first for s, first in SWAPS.items() if items.get(s) and items[s] == items.get(first)}
 
 
 class Needs:
@@ -201,10 +208,11 @@ class Tune:
         wanted = [x.strip() for x in (a.slots or "").split(",") if x.strip()]
         if unknown := set(wanted) - set(self.items):
             raise BadFormula(f"nothing is worn in {', '.join(sorted(unknown))}; there are {', '.join(sorted(self.items))}")
+        keep = {*keep, *(s for s, first in twins(self.items).items() if not wanted or first in wanted)}   # it changes with the other: see moves
         self.open = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and worn_mods(raw)
-                     and (s in gear_search.RARE or s.startswith("Jewel ") and "Radius" not in raw)]
-        self.socketed = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and s in gear_search.RARE and affix_check.sockets_of(raw)] if a.runes else []
-        anything = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and (s in gear_search.RARE or s.startswith("Jewel "))]
+                     and (s in TUNED or s.startswith("Jewel ") and "Radius" not in raw)]
+        self.socketed = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and s in TUNED and affix_check.sockets_of(raw)] if a.runes else []
+        anything = [s for s, raw in sorted(self.items.items()) if s not in keep and (not wanted or s in wanted) and (s in TUNED or s.startswith("Jewel "))]
         self.corruptible = [s for s in anything if gear_search.other_corruptions(self.items[s], a.corruptions == "all")] if a.corruptions else []
         self.catalysed = [s for s in anything if s == "Amulet" or s.startswith("Ring ")]
         self.legacied = [s for s in anything if gear_search.legacies(self.items[s])] if a.legacies else []
@@ -396,6 +404,9 @@ class Tune:
                     out.append(m)
             except (try_out.BadChange, PobError, KeyError):
                 continue   # an earlier change took away what it starts from
+        for m in out:
+            m.items |= {s: m.items[first] for s, first in twins(self.items).items() if first in m.items}
+            m.where |= set(m.items)
         return out
 
     # --- trying them

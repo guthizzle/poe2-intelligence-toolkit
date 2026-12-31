@@ -387,7 +387,7 @@ def told(s: dict) -> str:
 SEARCHES = {"gear_search.py": "gear", "gear_tune.py": "gear", "tree_weights.py": "tree", "tree_sets.py": "tree", "tree_search.py": "tree", "quick_build.py": "gear and tree"}
 
 
-WROTE = re.compile(r"--(?:write|out)[ =](.+?\.xml)\b")
+WROTE = re.compile(r"(?:^| )(?:--write|--out|-o)[ =](.+?\.xml)\b")
 
 
 def searched_for(runs: list[tuple[str, str]], file: str) -> set[str]:

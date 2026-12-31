@@ -241,9 +241,10 @@ class Use(Case):
 
     def test_a_file_carries_the_searches_of_those_it_was_made_from(self):
         """A pair that went tree, gear, tree and tree, gear, tree, gear was called unfair: only the last search of each file counted."""
-        runs = [("tree_weights.py", "optimise /w/a.xml --write /w/b.xml"), ("gear_tune.py", "/w/b.xml --write /w/c d.xml"), ("gear_tune.py", "/w/z.xml --write /w/y.xml"),
+        runs = [("tree_weights.py", "optimise /w/a.xml --write /w/b.xml"), ("gear_tune.py", "/w/b.xml -o /w/c d.xml"), ("tree_weights.py", "optimise /w/c d.xml --write /w/e.xml"),
+                ("gear_tune.py", "/w/z.xml -o /w/y.xml"),
                 ("quick_build.py", "draft Comet --out /w/n.xml")]
-        self.assertEqual([runlog.searched_for(runs, f) for f in ("c d.xml", "y.xml", "n.xml", "q.xml")], [{"tree", "gear"}, {"gear"}, set(), set()])
+        self.assertEqual([runlog.searched_for(runs, f) for f in ("e.xml", "c d.xml", "y.xml", "n.xml", "q.xml")], [{"tree", "gear"}, {"tree", "gear"}, {"gear"}, set(), set()])
 
     def test_a_tool_that_crashed_or_was_never_run_needs_a_gap_or_a_reason(self):
         job = self.job()
