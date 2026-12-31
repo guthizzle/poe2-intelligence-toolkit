@@ -41,6 +41,7 @@ class Case(unittest.TestCase):
         self.version, self.found = copy.deepcopy(GOOD), copy.deepcopy(CHECKED)
         for patch in (mock.patch.object(task.toolkit, "version", lambda **_: self.version),
                       mock.patch.object(task, "check_build", lambda _: copy.deepcopy(self.found)),
+                      mock.patch.object(task.outcomes, "at_start", lambda kind: []),      # it reads every sale and fight
                       mock.patch.object(task.runlog, "CURRENT", self.dir / "job.json"),
                       mock.patch.object(task.runlog, "LOCAL", self.dir / "logs"),
                       mock.patch.dict(os.environ, {"POE2_DATA_DIR": str(self.dir / "private"), "POE2_UPDATED": "1"})):
