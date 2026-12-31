@@ -190,6 +190,10 @@ class Use(Case):
         self.assertEqual(code, 2)
         self.assertIn("rests on no build file", said)
         code, said = run("--told", "gear and levels 1 to 30", "--best", str(file))
+        self.assertEqual(code, 2)
+        self.assertIn("fresh reader who looks at its tree", said)
+        with mock.patch.object(task.last_read, "interim", lambda files: ([], [])):
+            code, said = run("--told", "gear and levels 1 to 30", "--best", str(file))
         self.assertEqual(code, 0)
         self.assertIn("resistances [Level 1]: fire 20%", said)
         self.assertIn("Its checks: 1 failed: resistances.", json.loads(task.job_file(job["id"]).read_text(encoding="utf-8"))["why"])
