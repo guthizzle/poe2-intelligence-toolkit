@@ -587,6 +587,21 @@ class Saved(unittest.TestCase):
         self.assertIn("Use Regal Orb with Omen of Dextral Coronation", steps[1])
         self.assertIn("unproven", head)
 
+    def test_a_step_that_only_adds_a_worthless_line_before_a_sale_goes_also_when_the_sale_was_found_last(self):
+        """The bone after it earned next to nothing and was dropped, and the orb before it then only filled the suffix that the page says to leave empty (2026-12-31)."""
+        place = lambda n, use, sells, worth, met: {"n": n, "looks": "a", "role": "go on" if use else "sell", "use": use, "marks": None, "cost": 0.05 if use else 0, "met": met, "worth": worth, "sells": sells}  # noqa: E731
+        run = {"id": "stick@1", "craft": "stick", "at": "2099-01-01T00:00:00Z", "name": "Oak Stick", "base": "Oak Stick", "pool": "sticks", "start_rarity": "magic", "start_cost": 1.0, "profit": 19.0, "promised": 19.0, "error": 0.5, "spent": 1.1, "spent_bad": 1.2, "brings": 20.1, "proof": "market", "faults": "a price without proof",
+               "places": [place(1, "Regal Orb", 0.1, 20.0, 1), place(2, "Exalted Orb", 2.0, 4.5, 0.02), place(3, "Bone", 4.5, 4.6, 0.02), place(4, None, 20.0, 20.0, 0.98), place(5, None, 4.7, 4.7, 0.02)],
+               "leads": [{"n": 1, "to_n": 4, "chance": 0.98}, {"n": 1, "to_n": 2, "chance": 0.02}, {"n": 2, "to_n": 3, "chance": 1.0}, {"n": 3, "to_n": 5, "chance": 1.0}],
+               "lines": [{"n": n, "at_line": 1, "text": "+4 to X", "side": "suffix", "made": "roll", "locked": 0, "good": "+4 to X"} for n in range(1, 6)] + [{"n": 4, "at_line": 2, "text": "+9 to Y", "side": "prefix", "made": "roll", "locked": 0, "good": "+9 to Y"}, {"n": 3, "at_line": 2, "text": "+1 to Z", "side": "suffix", "made": "roll", "locked": 0, "good": ""}]}
+        code = "import sys, json; sys.path.insert(0, sys.argv[1]); import craft; craft.save([json.loads(sys.argv[2])]); r = craft.route('stick'); print(json.dumps([{p['n']: p['use'] for p in r['places']}, craft.judged(r)]))"
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), json.dumps(run)], capture_output=True, text=True, env={**os.environ, "POE2_DATA_DIR": folder})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        places, said = json.loads(done.stdout)
+        self.assertEqual(places, {"1": "Regal Orb", "2": None, "4": None})
+        self.assertIn("FAULTS: a price without proof\nNOT READ YET", said)   # what was saved against a run is shown with it
+
     def test_a_craft_for_own_use_is_shown_but_never_offered_for_profit(self):
         run = {"id": "stick@1", "craft": "stick", "at": "2099-01-01T00:00:00Z", "name": "Oak Stick", "base": "Oak Stick", "pool": "sticks", "start_rarity": "normal", "start_cost": 1.0, "profit": 5.0, "promised": 4.0, "error": 0.5, "spent_bad": 4.0, "sells_day": 1.0,
                "profit_day": 5.0, "brings": 7.0, "proof": "market", "finish": 12.0, "finish_error": 0.5, "finish_paid": 15.0, "finish_typical": 9.0, "finish_bad": 27.0, "finish_starts": 4.0,
@@ -623,6 +638,13 @@ class Saved(unittest.TestCase):
 
 
 class ForTheApp(unittest.TestCase):
+    def test_a_cheaper_step_of_the_same_kind_that_brings_the_same_is_named(self) -> None:
+        step = {"use": "Sovereign Iron", "marks": "any prefix you don't need", "cost": 6.7}
+        with mock.patch.object(craft_page, "costs", return_value={"Sanguine Iron": 0.91, "Exalted Orb": 0.01, "Dread Iron": 6.0}):
+            said = {n: craft_page.cheaper(step | {"beside": f"Tested, 800 items each: {n} instead brings {how}."}) for n, how in (("Sanguine Iron", "about the same after its cost"), ("Dread Iron", "about the same after its cost"), ("Exalted Orb", "about the same after its cost"))}
+            self.assertEqual(said, {"Sanguine Iron": ["Sanguine Iron", 0.91], "Dread Iron": None, "Exalted Orb": None})
+            self.assertIsNone(craft_page.cheaper(step | {"beside": "Tested, 800 items each: Sanguine Iron instead brings 3 div less on average."}))
+
     def test_a_price_is_a_whole_number_of_one_currency_and_never_more(self) -> None:
         for div, want in ((12.9, (12, "divine")), (3, (3, "divine")), (2.99, (59, "chaos")), (0.05, (1, "chaos")), (0.01, (1, "exalted"))):
             self.assertEqual(tuple(craft_page.asked(div, 0.05).values()), want)
@@ -680,6 +702,13 @@ class Unsold(unittest.TestCase):
 
 
 class ByHand(unittest.TestCase):
+    def test_a_finished_item_that_cannot_exist_is_refused(self):
+        for lines, why in (("+40% to Fire Resistance; +35% to Fire Resistance", "two modifiers of one group"), ("+45% to Fire Resistance", "item level 80 is too low"), ("+3 to Level of all Melee Skills", "no affix on this base")):
+            with self.subTest(lines), self.assertRaisesRegex(SystemExit, why):
+                craft.could_exist("Rawhide Belt", 80, lines)
+        craft.could_exist("Rawhide Belt", 80, "+30% to Fire Resistance; +100 to maximum Life")
+        craft.could_exist("Rawhide Belt", 80, "+3 to Level of all Melee Skills", unlisted="a made-up reason")
+
     def test_a_loop_costs_what_its_chance_says(self):
         places = [{"use": "Bone", "cost": 1.0, "to": [(2, 0.1), (1, 0.9)]}, {"use": None, "cost": 0, "to": []}]
         r = craft.played(places, 2.0, [20.0])

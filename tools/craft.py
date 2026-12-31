@@ -318,21 +318,25 @@ def route(craft: str) -> dict:
         """The place as an end. Its price and strength are those of the items with the same good lines that were really sold in the test: its own example was only passed, and 585 damage stood beside the price of 736."""
         like = ends.get(tuple(goods[p["n"]]), {})
         return p | {"use": None, "omens": [], "marks": None, "to": [], "cost": 0.0, "role": "sell"} | {k: like[k] for k in ("sells", "dps", *market.MAIN) if like.get(k) is not None and k in p}
-    idle = {p["n"] for p in places if p["use"] and p["use"] != "Reveal" and not r.get("finish") and p["n"] != places[0]["n"]
-            and sum(q for n, q in p["to"] if n in at and not at[n]["use"] and goods[n] == goods[p["n"]]) >= 0.9}   # it swaps one worthless line for another and then sells: the difference is chance in the examples
-    places = [sold(p) if p["n"] in idle else p for p in places]
-    if idle:
+
+    def idling(places: list[dict]) -> list[dict]:
+        """Without the steps that only swap one worthless line for another, or add one, before a sale: what sets the two prices apart is chance in the examples."""
+        ends_ = {p["n"] for p in places if not p["use"]}
+        idle = {p["n"] for p in places if p["use"] and p["use"] != "Reveal" and not r.get("finish") and p["n"] != places[0]["n"]
+                and sum(q for n, q in p["to"] if n in ends_ and goods[n] == goods[p["n"]]) >= 0.9}
+        return met([sold(p) if p["n"] in idle else p for p in places]) if idle else places
+
+    def met(places: list[dict]) -> list[dict]:
         on = visits(places)[places[0]["n"]]
-        places = [p | {"met": round(on.get(p["n"], 0.0), 4)} for p in places if on.get(p["n"], 0.0) > 1e-7]
+        return [p | {"met": round(on.get(p["n"], 0.0), 4)} for p in places if on.get(p["n"], 0.0) > 1e-7]
+    places = idling(places)
     for _ in range(4):   # an item that sells for more than going on brings, at the prices as they are shown, is sold
         places = stronger_dearer(places)
         shown = brought_down(r, places)
         now = {p["n"] for p in shown if p["use"] and p["use"] != "Reveal" and p["n"] != shown[0]["n"] and p["sells"] >= p["worth"] and p["looks"] and not r.get("finish")}
         if not now:
             break
-        places = [sold(p) if p["n"] in now else p for p in places]
-        on = visits(places)[places[0]["n"]]
-        places = [p | {"met": round(on.get(p["n"], 0.0), 4)} for p in places if on.get(p["n"], 0.0) > 1e-7]
+        places = met([sold(p) if p["n"] in now else p for p in places])
     shown, spare = places if r.get("finish") else brought_down(r, places), 0.02 * shown[0]["worth"] if shown and not r.get("finish") else 0.0
     small = []   # rare places where going on earns next to nothing are sold too: each was a branch to read and a chance to go wrong, for a few hundredths of a div. All together at most 2 in 100 of what the craft makes
     for p in sorted((p for p in shown if p["use"] and p["use"] != "Reveal" and p["n"] != shown[0]["n"] and p["looks"] and p["sells"] >= 1), key=lambda p: p["met"] * (p["worth"] - p["sells"])):
@@ -341,9 +345,7 @@ def route(craft: str) -> dict:
             break
         small.append(p["n"])
     if small:
-        places = [sold(p) if p["n"] in small else p for p in places]
-        on = visits(places)[places[0]["n"]]
-        shown = brought_down(r, stronger_dearer([p | {"met": round(on.get(p["n"], 0.0), 4)} for p in places if on.get(p["n"], 0.0) > 1e-7]))
+        shown = brought_down(r, stronger_dearer(idling(met([sold(p) if p["n"] in small else p for p in places]))))
     r = r | {"places": shown, "basis": part("craft_basis")}
     return any_hits(r) if any(b["what"] == "start price" and market.ANY_HITS in b["says"] for b in r["basis"]) else r
 
@@ -746,9 +748,17 @@ def bought_words(r: dict) -> list[str]:
     return [f"Buy: {r['start_rarity']} {r['base']}, item level {r['item_level']}+" + (f", with {'; '.join(x['text'].replace(chr(10), ' / ') + (' (locked)' if x['locked'] else '') for x in r['places'][0]['lines'] if x['good']) or 'nothing that counts'}" + (f"; at least {r['places'][0]['dps']:.0f} damage per second at 20% quality, from whatever lines" if r.get("any_hits") else "") if r["start"] else "") + (f"; and {rest}, whatever they are" if (rest := rest_of(r)) else "") + (f", none of its lines {' or '.join(no)}" if (no := free_of(r)) else "") + f". {r['start_listed']} like it were listed, last seen {r['start_seen'] or 'never'}." + (" Without a rune socket it needs an Artificer's Orb first, under 0.01 div." if {p["use"] for p in r["places"]} & {n for n, in craft_rules.tables().execute("select rune from craft_opener")} else "")]
 
 
+def judged(r: dict) -> str:
+    """The faults saved with a run and what its readers said: without them a run with three faults looked clean."""
+    state = {"passed": "Readers passed it", "failed": "READERS FAILED IT: don't offer it", "waiting": "NOT READ YET: no result to hand over before two readers of the craft and two of its page pass it"}[reviewed(r["id"])]
+    said = [f"  {x['part']}, {x['reviewer']}: {x['verdict']}" + (f", {x['why']}" if x["why"] else "") for x in asked("select * from craft_review where run = ? order by at", (r["id"],))]
+    return "\n".join([f"FAULTS: {r['faults']}" if r.get("faults") else "Faults found by the tool: none", state, *said])
+
+
 def cmd_show(a) -> int:
     r = route(a.craft)
     print(headline(r))
+    print(judged(r))
     print("\n".join(bought_words(r)))
     print(f"{unsold(r)}\nSteps (numbers are places the item can be at):")
     print("\n".join(steps(r)))
@@ -967,6 +977,16 @@ def played(places: list[dict], start: float, brings: list[float], runs: int = 20
             "spent": statistics.mean(spent), "spent_bad": spent[9 * runs // 10], "spent_worst": spent[99 * runs // 100], "lost_bad": min(0.0, made[runs // 10]), "brings": statistics.mean(brings), "met": [m / runs for m in met], "worth": worth}
 
 
+def could_exist(base: str, level: int, lines: str, unlisted: str = "") -> None:
+    """Stops a finished item typed in by hand that affix_check.py says can't be: two modifiers of one group, a fourth prefix, a roll above its item level. A line that no list has for the base stops it too, unless the caller says why it is there (a tablet, an unlisted modifier)."""
+    import affix_check
+    found = affix_check.check_item("\n".join(["Rarity: RARE", "Finished", base, f"Item Level: {level}", "Implicits: 0", *(x.strip() for x in lines.split(";") if x.strip())]))
+    if unlisted:
+        print("".join(f"{how}: {why}. The caller says: {unlisted}\n" for how, why in found if how != "FAIL"), end="")
+    if bad := [why for how, why in found if how == "FAIL" or not unlisted]:
+        raise SystemExit("the finished item can't exist: " + "; ".join(bad) + ". Give --sell its lines as the game writes them, with ; between them, or say with --unlisted why a line is right that no list has")
+
+
 def cmd_by_hand(a) -> int:
     """A craft the finder can't work out yet, saved like its finds: the chances are the caller's, prices and play are the tool's."""
     pool, now = listings.bases().get(a.base) or "", datetime.now(timezone.utc)
@@ -974,6 +994,7 @@ def cmd_by_hand(a) -> int:
         raise SystemExit(f"{a.base} isn't a base")
     index = json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["prices"]
     cost = {n: p + market.gold().get(n, 0) for n, p in index["div"].items()}
+    could_exist(a.base, a.ilvl, a.sell, a.unlisted)
     places = []
     for n, step in enumerate([*a.step, a.sell], 1):
         looks, use, omens, to = [x.strip() for x in (step.split("|") + ["", "", ""])[:4]]
@@ -1117,7 +1138,8 @@ def main() -> int:
     h.add_argument("--start-cost", type=float, required=True)
     h.add_argument("--listed", type=int, required=True, help="how many such starts were on sale")
     h.add_argument("--step", action="append", required=True, help="looks | use | omen, omen | place:chance, place:chance (left out: the next place)")
-    h.add_argument("--sell", required=True, help="what the finished item looks like: the last place")
+    h.add_argument("--sell", required=True, help="the finished item's lines as the game writes them, with ; between them: the last place. affix_check.py has to pass them")
+    h.add_argument("--unlisted", default="", help="why a line of the finished item is right that no modifier list has for the base")
     h.add_argument("--brings", type=float, nargs="+", required=True, help="what finished ones sold for, or two thirds of what they ask")
     h.add_argument("--proof", choices=list(PROOF), required=True)
     h.add_argument("--sells-day", type=float, help="how many sell a day; left out: the pace of the owner's own sales of the base, or else of its slot")
