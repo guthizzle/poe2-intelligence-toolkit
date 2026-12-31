@@ -357,9 +357,7 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
             if p.get("use") and p["n"] in said:
                 p["beside"] = re.sub(r"brings about the same\.$", "brings about the same after its cost, so either will do: the one that costs less puts less at risk.", said[p["n"]])   # how runs of before 15:12 UTC, 2026-12-30 say it
         r["basis"] = [b for b in r["basis"] if not b["what"].startswith(craft.BESIDE)]
-        # The plan ends without it: worked out for one finished item, its prices stood beside those of all the others and read as a second opinion.
-        r["basis"] = [b | ({"what": "sanctifying at the end", "says": f"not part of the plan: {worse[0]} worse off, and nothing can be crafted on it afterwards"} if b["what"] == "a last step" and (worse := re.findall(r"\d+% end(?= worse off)", b["says"])) else {})
-                      for b in r["basis"] if b["what"] != "a last step" or "worse off" in b["says"]]
+        r["basis"] = [b | ({"what": "sanctifying at the end, not part of the plan"} if b["what"] == "a last step" else {}) for b in r["basis"]]
         for b in r["basis"]:   # a note to whoever searches, and on the page it named a step the plan doesn't have
             if b["what"] == craft.STOPS and (on := re.match(r"going on \((.*?)\) would bring ([\d.]+) after its cost instead of ([\d.]+)", b["says"])):
                 b["says"] = f"a rough sum says {on[1]} on the best usual end, worth {on[3]} div, could bring {on[2]} after its cost. It wasn't tested, so the plan sells"
