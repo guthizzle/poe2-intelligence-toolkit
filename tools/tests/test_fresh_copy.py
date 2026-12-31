@@ -17,6 +17,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import find  # noqa: E402
 import ledger  # noqa: E402
+import mod_weights  # noqa: E402
 import mods  # noqa: E402
 import own_data  # noqa: E402
 import paths  # noqa: E402
@@ -130,14 +131,19 @@ class CombinedWeights(unittest.TestCase):
 
 class MissingWeights(unittest.TestCase):
     def test_weights_nobody_gave_are_unknown(self):
-        with mock.patch.object(mods, "COE", Path("no such file")):
-            self.assertEqual(mods.coe_weights(), ({}, {}))
+        row = {"id": "Life1", "text": "+5 to Life", "ilvl": 1, "family": "Life", "generation_type": "prefix", "domain": "item", "pools": ["rings"], "weight_in_pool": {}}
+        with mock.patch.object(mod_weights, "COE", Path("no such file")):
+            self.assertEqual(mod_weights.coe_weights(), ({}, {}))
+            self.assertEqual(mod_weights.weigh("rings", [row]), {"Life1": (None, "unknown")})
+            self.assertEqual(mod_weights.weigh("rings", [row | {"weight_in_pool": {"rings": 7}}]), {"Life1": (7, "poe2db")})
 
     @own_data.needs("client items")
     def test_a_side_without_odds_is_still_listed(self):
         """Its modifiers with a known weight used to vanish, "left out by --floor or --has"."""
-        out = io.StringIO()
-        with mock.patch.object(mods, "COE", Path("no such file")), mock.patch.object(sys, "argv", ["mods.py", "Gold Ring", "resistance", "--side", "suffix"]), \
+        out, rows = io.StringIO(), mods.load("rings")
+        for n, m in enumerate(m for m in rows if m["generation_type"] == "suffix"):
+            m["weight"] = m["weight"] if n else None
+        with mock.patch.object(mods, "load", lambda *_: rows), mock.patch.object(sys, "argv", ["mods.py", "Gold Ring", "resistance", "--side", "suffix"]), \
                 contextlib.redirect_stdout(out):
             mods.main()
         self.assertGreater(len([x for x in out.getvalue().splitlines() if x.startswith("suffix")]), 20)

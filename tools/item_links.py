@@ -11,7 +11,7 @@ import sqlite3
 from collections import defaultdict
 from typing import NamedTuple
 
-import mods
+import mod_weights
 
 RULES = 3   # raise it with every change to how words are matched: each copy then matches its saved rows again
 KINDS = {"": "own", "F": "fractured", "D": "desecrated", "C": "crafted", "I": "implicit", "E": "enchant", "R": "rune"}   # the mark of a saved line -> what it is
@@ -63,7 +63,7 @@ def _part(text: str) -> Part:
             return float(m[4]), float(m[4])
         ends = [float(x) * (-1 if m[1] else 1) for x in (m[2], m[3])]
         return min(ends), max(ends)
-    return Part(mods.shape(text), tuple(span(m) for m in SPAN.finditer(text)))
+    return Part(mod_weights.shape(text), tuple(span(m) for m in SPAN.finditer(text)))
 
 
 def _fits(part: Part, numbers: tuple[float, ...]) -> bool:
@@ -97,8 +97,8 @@ class Links:
         self.passives = {n.lower() for n, in con.execute("select name from passive")}
         self.implicits: dict[str, dict[str, str | None]] = defaultdict(dict)   # base -> its own lines -> the modifier behind each
         for i, m, text in con.execute("select base_id, modifier_id, text from base_line where kind = 'implicit'"):
-            self.implicits[i] |= {mods.shape(x).rstrip("s"): m for x in text.replace(" (Local)", "").split("\n")}   # "Has 1 Charm Slot", "Has 2 Charm Slots"
-        self.runes = {mods.shape(x) for grants, bonded in con.execute("select grants, bonded from socketable") for t in (grants, bonded and f"Bonded: {bonded}", bonded) if t for x in t.split(" / ")}
+            self.implicits[i] |= {mod_weights.shape(x).rstrip("s"): m for x in text.replace(" (Local)", "").split("\n")}   # "Has 1 Charm Slot", "Has 2 Charm Slots"
+        self.runes = {mod_weights.shape(x) for grants, bonded in con.execute("select grants, bonded from socketable") for t in (grants, bonded and f"Bonded: {bonded}", bonded) if t for x in t.split(" / ")}
 
     # ------------------------------------------------------------ the base
     @functools.lru_cache(None)
@@ -135,7 +135,7 @@ class Links:
             mark, words, tier = MARKED.fullmatch(entry).groups()
             side, level = SIDES.get((tier or "")[:1]), re.fullmatch(r"[PS](\d+)", tier or "")
             for text in words.split(" / "):
-                rows.append([KINDS.get(mark or "", "own"), tier or "", side, int(level[1]) if level else None, text, mods.shape(text), tuple(float(x) for x in NUMBER.findall(text))])
+                rows.append([KINDS.get(mark or "", "own"), tier or "", side, int(level[1]) if level else None, text, mod_weights.shape(text), tuple(float(x) for x in NUMBER.findall(text))])
         base = self.bases.get(base_id)
         unique = unique or not any(r[1] for r in rows) and any(r[0] == "own" and r[5] not in self.with_line for r in rows)   # saved by its base's name, as item_value.is_unique tells them
         found = self._match(base, rows, unique) if base else {}

@@ -47,16 +47,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
+import removed  # noqa: E402
 import owned  # noqa: E402
 import pob_sync  # noqa: E402
 import prices  # noqa: E402
 import toolkit  # noqa: E402
+from removed import gem_gone, gem_known, removed_base  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 POB = pob_sync.folder() / "src"
-# Named one by one in the 1.0.0 notes; the client export still lists them.
-REMOVED_BASES = {"Stout Crossbow", "Legacy of Kingsguard"}
-REMOVED_BASE_PATTERN = re.compile(r"\bVision Rune$")
 # Lines that are item state, not modifiers.
 STATE = {"Corrupted", "Twice Corrupted", "Mirrored", "Sanctified", "Split", "Unidentified"}
 ONE_SKILL = {"Prism of Belief"}  # "+(1-3) to Level of all <one skill> Skills" in the game and in PoB (Uniques/Special/Generated.lua)
@@ -122,22 +121,6 @@ def gem_rows():
     return db.rows(ROOT / "data/skill-gems-1_0/gems.csv")
 
 
-def gem_gone(row):
-    """Why this gem can't be had in 1.0, or None."""
-    if row["notes_1_0"] == "unobtainable":
-        return "can no longer be obtained (1.0.0 notes)"
-    if row["data_status"].startswith("legacy"):
-        return "marked legacy in PoB"
-    if "marked unused" in row["data_status"]:
-        return "marked unused in the client"
-    return None
-
-
-def gem_known(row):
-    """False for a row that is only a name: an old name, or a gem whose text nobody has published."""
-    return not row["data_status"].startswith(("unknown", "old name"))
-
-
 @lru_cache(None)
 def gem_index():
     out = {}
@@ -176,13 +159,7 @@ def check_gem(name):
 def uniques():
     """(names in 1.0, names PoB marks as gone)"""
     live = {u["name"].lower() for u in db.rows(ROOT / "data/uniques/uniques.jsonl")}
-    gone = set()
-    for path in (POB / "Data" / "Uniques").rglob("*.lua"):
-        for block in re.split(r"\[\[", path.read_text(encoding="utf-8"))[1:]:
-            block = block.split("]]")[0].strip()
-            if "Source: No longer obtainable" in block:
-                gone.add(block.split("\n")[0].strip().lower())
-    return live, gone
+    return live, removed.uniques(POB)
 
 
 @lru_cache(None)
@@ -195,7 +172,7 @@ def bases():
     """Base name -> mod pool (bases that exist in 1.0)."""
     out = {}
     for b in db.rows(ROOT / "data/item-bases/bases.jsonl"):
-        if b["name"] not in REMOVED_BASES and not REMOVED_BASE_PATTERN.search(b["name"]):
+        if not removed_base(b["name"]):
             out.setdefault(b["name"], set()).add(b.get("mod_pool"))
     return out
 
@@ -411,10 +388,6 @@ def check_item(raw, turned=frozenset()):
         if None not in found:
             out.append((found[0][0], f"{base}: {text}", found[0][1]))
     return out
-
-
-def removed_base(name):
-    return name in REMOVED_BASES or bool(REMOVED_BASE_PATTERN.search(name))
 
 
 # --- whole builds -----------------------------------------------------------

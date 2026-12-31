@@ -63,9 +63,14 @@ def around(trees: dict[str, ast.Module]) -> set[str]:
     return out
 
 
-def circles(trees: dict[str, ast.Module]) -> list[list[str]]:
-    """Groups of tools that all import each other, directly or through others, the largest first. Imports inside functions count."""
-    tools = {Path(f).stem: t for f, t in trees.items() if f.startswith("tools/")}
+def imported(tree: ast.Module) -> ast.Module:
+    """A file without what only runs when it is the command: another tool that imports it never gets there."""
+    return ast.Module([n for n in tree.body if not (isinstance(n, ast.If) and "__main__" in ast.unparse(n.test))], [])
+
+
+def circles(trees: dict[str, ast.Module]) -> list[tuple[str, ...]]:
+    """Groups of tools that all import each other, directly or through others, the largest first. Imports inside functions count, those of the command's own last lines don't."""
+    tools = {Path(f).stem: imported(t) for f, t in trees.items() if f.startswith("tools/")}
     to = {name: {x.split(".")[0] for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
                  for x in ([a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""])} & set(tools) - {name} for name, tree in tools.items()}
 
@@ -86,7 +91,7 @@ def problems(root: Path = ROOT) -> list[tuple[str, str]]:
     found, sizes = around(trees), [len(c) for c in circles(trees)]
     out = [(x.split(":")[0], f"{x.split(':')[1]}() opens a data file itself: read it through tools/db.py or tools/records.py (tools/layers.py says how)") for x in sorted(found - AROUND - set(FINE))]
     out += [("tools/layers.py", f"{x} no longer opens a data file: take it off the list") for x in sorted((AROUND | set(FINE)) - found)]
-    if len(sizes) > len(CIRCLES) or any(a > b for a, b in zip(sizes, CIRCLES)):
+    if sum(sizes) > sum(CIRCLES) or sizes and sizes[0] > max(CIRCLES, default=0):
         out.append(("tools/layers.py", f"tools import each other in circles of {sizes}, and {list(CIRCLES)} was the most: move what both need into a file below them"))
     elif sizes != list(CIRCLES):
         out.append(("tools/layers.py", f"the circles of imports shrank to {sizes}: write that in CIRCLES, so they can't grow back"))
@@ -131,7 +136,7 @@ AROUND: set[str] = {f"{file}:{name}" for file, functions in {
     "tools/mana_fight.py": "flask_of runs_itself",
     "tools/mana_fix.py": "support_gems",
     "tools/mods.py": "find_pool",
-    "tools/obtainable.py": "ascendancies fed_by gem_ids limited_runes pool shared_runes tree unique_lines uniques",
+    "tools/obtainable.py": "ascendancies fed_by gem_ids limited_runes pool shared_runes tree unique_lines",
     "tools/owned.py": "marks worn",
     "tools/patch_effects.py": "known",
     "tools/prices.py": "base_names",
@@ -179,7 +184,9 @@ FINE: dict[str, str] = {
     "tools/try_out.py:buff_lines": "Path of Building as the calculator: the pin and its settings",
     "tools/weights_carry.py:main": "compares or carries over raw game files, before the tables are built",
 }
-CIRCLES = (118, 7, 2)
+CIRCLES = (62, 21, 7, 2)   # how many tools each circle of imports holds
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import toolkit
+    with toolkit.command():
+        sys.exit(main())

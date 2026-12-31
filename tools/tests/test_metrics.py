@@ -17,6 +17,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import metrics  # noqa: E402
+import metrics_report  # noqa: E402
 import records  # noqa: E402
 import runlog  # noqa: E402
 
@@ -209,21 +210,21 @@ class Report(Case):
 
     def test_slowest_steps_changes_and_where_a_run_stood(self):
         self.fill()
-        con = metrics._con()
+        con = metrics_report._con()
         self.addCleanup(con.close)
-        whole = metrics.overview(con, 0, 10)
+        whole = metrics_report.overview(con, 0, 10)
         self.assertIn("5 commands", whole)
         self.assertIn("1 cut off", whole)
         self.assertIn("digger.stuck", whole.split("Where cut-off runs stood")[1])
-        self.assertIn("| digger.py | digger.dig |", metrics.changes(con, None, 0, 10))
-        self.assertIn("4.100 | 1.050 | -74%", metrics.changes(con, "digger.py", 0, 10))
-        self.assertIn("| quality | digger.dig | depth | 4 |", metrics.one_tool(con, "digger.py", 0, 10))
-        self.assertIn("No measured run of other.py", metrics.one_tool(con, "other.py", 0, 10))
-        self.assertIn("between them", metrics.one_job(con, JOB, 10))
+        self.assertIn("| digger.py | digger.dig |", metrics_report.changes(con, None, 0, 10))
+        self.assertIn("4.100 | 1.050 | -74%", metrics_report.changes(con, "digger.py", 0, 10))
+        self.assertIn("| quality | digger.dig | depth | 4 |", metrics_report.one_tool(con, "digger.py", 0, 10))
+        self.assertIn("No measured run of other.py", metrics_report.one_tool(con, "other.py", 0, 10))
+        self.assertIn("between them", metrics_report.one_job(con, JOB, 10))
 
     @staticmethod
     def steps() -> int:
-        with contextlib.closing(metrics._con()) as con:
+        with contextlib.closing(metrics_report._con()) as con:
             return con.execute("select count(*) from run_step").fetchone()[0]
 
     def test_the_database_reads_a_grown_log_again_without_doubling(self):

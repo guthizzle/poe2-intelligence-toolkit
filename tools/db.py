@@ -33,6 +33,9 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Callable, NamedTuple
 
+import mod_weights
+import removed
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA, SCHEMA, FOLDER = ROOT / "data", ROOT / "schema", ROOT / "db"
 GAME = FOLDER / "game.sqlite"
@@ -144,21 +147,18 @@ def _gem_levels(row: dict) -> list[tuple]:
 
 
 def _gem_judge(row: dict) -> tuple[str, str | None]:
-    import obtainable
-    why = obtainable.gem_gone(row)
-    return ("no", why) if why else ("listed", None) if obtainable.gem_known(row) else ("unknown", row["data_status"])
+    why = removed.gem_gone(row)
+    return ("no", why) if why else ("listed", None) if removed.gem_known(row) else ("unknown", row["data_status"])
 
 
 def _base_judge(row: dict) -> tuple[str, str | None]:
-    import obtainable
-    if obtainable.removed_base(row["name"]):
+    if removed.removed_base(row["name"]):
         return "no", "gone from the game in 1.0"
     return ("listed", None) if row["release_state"] == "released" else ("unknown", f"the client calls it {row['release_state']}")
 
 
 def _unique_judge(row: dict) -> tuple[str, str | None]:
-    import obtainable
-    return ("no", "Path of Building marks it as no longer obtainable") if row["name"].lower() in obtainable.uniques()[1] else ("listed", None)
+    return ("no", "Path of Building marks it as no longer obtainable") if row["name"].lower() in removed.uniques() else ("listed", None)
 
 
 def listed(row: dict) -> tuple[str, str | None]:
@@ -465,20 +465,27 @@ def fit(con: sqlite3.Connection) -> None:
 
 
 def weights(con: sqlite3.Connection) -> None:
-    """craft_weight: every ordinary modifier of every pool that is in play, with its weight and where that comes from."""
+    """craft_weight: every ordinary modifier of every pool, with its weight and where that comes from. A pool in play borrows what it lacks from the pool next to it."""
     if not (DATA / "item-mods/mods.jsonl").exists():
         return
-    import mods   # it reads this module
     version = (con.execute("select game_version from source where name = 'repoe-poe2'").fetchone() or [None])[0]
     lend = dict(con.execute("select pool, from_pool from craft_borrow"))
-    pools = [p for p, in con.execute("select distinct pool from item_base join craft_class on craft_class.class = item_base.class where pool is not null and in_play")]
-    loaded, known = {p: mods.load(p) for p in {*pools, *lend.values()}}, {i for i, in con.execute("select id from modifier")}
-    for pool in pools:
-        near = {(m["generation_type"], m["family"], m["ilvl"]): m["weight"] for m in loaded.get(lend.get(pool, ""), ())}
-        con.executemany("insert or ignore into craft_weight values (?, ?, ?, ?, ?, ?)", [
-            (pool, m["id"], m["weight"], "assumed" if "assumed" in m["weight_source"] or "equal" in m["weight_source"] else "community", None, version) if m["weight"] is not None else
-            (pool, m["id"], w, "borrowed", lend[pool], version) if (w := near.get((m["generation_type"], m["family"], m["ilvl"]))) else
-            (pool, m["id"], None, "none", None, version) for m in loaded[pool] if m["id"] in known])
+    in_play = {p for p, in con.execute("select distinct pool from item_base join craft_class on craft_class.class = item_base.class where pool is not null and in_play")}
+    of, known = defaultdict(list), {i for i, in con.execute("select id from modifier")}
+    for m in file_rows(DATA / "item-mods/mods.jsonl"):
+        for pool in m["pools"]:
+            of[pool].append(m)
+    loaded = {pool: mod_weights.weigh(pool, rows_) for pool, rows_ in of.items()}
+    for pool, rows_ in of.items():
+        beside = lend.get(pool, "") if pool in in_play else ""
+        near = {(m["generation_type"], m["family"], m["ilvl"]): loaded[beside][m["id"]][0] for m in of[beside] if m["id"] in loaded[beside]} if beside in loaded else {}
+        for m in rows_:
+            if m["id"] not in known or m["id"] not in loaded[pool]:
+                continue
+            weight, said = loaded[pool][m["id"]]
+            other = near.get((m["generation_type"], m["family"], m["ilvl"])) if weight is None else None
+            basis = "borrowed" if other else "none" if weight is None else "assumed" if "assumed" in said or "equal" in said else "community"
+            con.execute("insert or ignore into craft_weight values (?, ?, ?, ?, ?, ?, ?)", (pool, m["id"], other or weight, basis, beside if other else None, version, said))
 
 
 GAME_SQL = ("game.sql", "craft.sql", "farming.sql", "fights.sql")   # all but the first carry their own rows
@@ -487,10 +494,12 @@ GAME_SQL = ("game.sql", "craft.sql", "farming.sql", "fights.sql")   # all but th
 def source_files() -> dict[str, tuple[int, int]]:
     """Every file the game database is built from, with its size and time of change. This tool and the schema count too."""
     out = {}
-    for path in [DATA / f for f in (*SETS, *BESIDE)] + [DATA / f.partition("/")[0] / "_source.json" for f in SETS] + [*(SCHEMA / f for f in GAME_SQL), Path(__file__)]:
+    for path in [DATA / f for f in (*SETS, *BESIDE)] + [DATA / f.partition("/")[0] / "_source.json" for f in SETS] + [*(SCHEMA / f for f in GAME_SQL), *map(Path, (__file__, removed.__file__, mod_weights.__file__))]:
         with contextlib.suppress(OSError):
             stats = [e.stat() for e in os.scandir(path)] if path.is_dir() else [path.stat()]
             out[path.relative_to(ROOT).as_posix()] = (sum(s.st_size for s in stats), max((s.st_mtime_ns for s in stats), default=0))
+    with contextlib.suppress(OSError):   # it can lie in the private folder
+        out[mod_weights.COE.name] = (mod_weights.COE.stat().st_size, mod_weights.COE.stat().st_mtime_ns)
     return out
 
 
@@ -547,7 +556,10 @@ def current() -> bool:
         return False
     try:
         with contextlib.closing(sqlite3.connect(f"{GAME.as_uri()}?mode=ro", uri=True)) as con:
-            return {f: (size, at) for f, size, at in con.execute("select file, size, changed from built_from")} == source_files()
+            was, now = {f: (size, at) for f, size, at in con.execute("select file, size, changed from built_from")}, source_files()
+            if mod_weights.COE.name not in now:   # another private folder, without these weights: what was read in from them stays
+                was.pop(mod_weights.COE.name, None)
+            return was == now
     except sqlite3.Error:
         return False
 

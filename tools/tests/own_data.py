@@ -28,7 +28,7 @@ def filled(rel: str) -> bool:
 def client_items() -> bool:
     """Item tables from the game client and poe2db, not from Path of Building alone."""
     source = ROOT / "data" / "item-mods" / "_source.json"
-    return source.exists() and mods.COE.exists() and any("repoe" in s for s in json.loads(source.read_text(encoding="utf-8"))["built_from"])
+    return source.exists() and mods.mod_weights.COE.exists() and any("repoe" in s for s in json.loads(source.read_text(encoding="utf-8"))["built_from"])
 
 
 def client_uniques() -> bool:

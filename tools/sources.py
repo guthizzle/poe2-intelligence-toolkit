@@ -13,10 +13,10 @@ from functools import lru_cache
 from pathlib import Path
 
 import known_by
+from known_by import PROVEN, UNPROVEN, leans_on  # noqa: F401  the callers find them here
 import ledger
 
 ROOT = Path(__file__).resolve().parent.parent
-PROVEN, UNPROVEN = "proven", "unproven"
 FIRST_HAND = {"official", "client-files", "pob-data", "in-game"}
 SURE = {"confirmed", "measured", "pob-result"}
 ID = re.compile(r"\b(?:R|S|C|PV|PD|T)-\d{4,}\b|\bdata/[\w./-]*\w|\bbase/\w+|\b[a-z][a-z0-9-]+/[a-z0-9][a-z0-9-]*(?![\w./-]*\.\w)")
@@ -162,11 +162,6 @@ def corrects_down(f: dict) -> bool:
     """A typed line that only makes the build look worse, such as "5% less Damage" for time lost: its reason is enough."""
     values = list((f.get("rests") or {}).values())
     return bool(values) and all(v >= 0 for v in values)
-
-
-def leans_on(findings: list[dict]) -> list[dict]:
-    """What a finished build stands on without proof: typed lines, settings and stand-ins that make it look better."""
-    return [f for f in findings if f.get("known") == UNPROVEN and (f["id"].startswith("not-in-game") or any(v < 0 for v in (f.get("rests") or {}).values()))]
 
 
 def amount(rests: dict | None) -> str:

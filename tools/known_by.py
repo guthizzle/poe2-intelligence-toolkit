@@ -18,6 +18,7 @@ from typing import NamedTuple
 
 RAW = Path(__file__).resolve().parent.parent / "research" / "raw"
 MEASURED, POB, THEORETICAL, UNVERIFIED = "in-game measurement", "PoB result", "theoretical", "unverified"
+PROVEN, UNPROVEN = "proven", "unproven"
 LABELS = {
     MEASURED: "a tool read it from a recording, screenshot, log or copied item text",
     POB: "Path of Building calculated it",
@@ -106,6 +107,11 @@ def for_row(ledger: str, row: dict) -> Claim | None:
 
 def says_measured(row: dict) -> bool:
     return "measured" in (row.get("confidence"), row.get("status")) or row.get("basis") == "in-game-test"
+
+
+def leans_on(findings: list[dict]) -> list[dict]:
+    """What a finished build stands on without proof: typed lines, settings and stand-ins that make it look better."""
+    return [f for f in findings if f.get("known") == UNPROVEN and (f["id"].startswith("not-in-game") or any(v < 0 for v in (f.get("rests") or {}).values()))]
 
 
 def row_problem(row: dict) -> str | None:
