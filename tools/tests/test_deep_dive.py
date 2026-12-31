@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that a deep dive opens only with a reason, files a gap and shows on the receipt, and that the build prompt reaches build jobs.
+"""Tests that a deep dive opens only with a reason, files a gap and shows on the receipt.
 Run: python tools/tests/test_deep_dive.py"""
 from __future__ import annotations
 
@@ -51,14 +51,6 @@ class DeepDive(Private):
             self.assertIn(f"| [{topic}]({topic}.md) |", index)
             self.assertIn(summary, index)
             self.assertIsNone(find.kind_of(f"research/deep-dives/{topic}.md"))
-
-
-class Prompt(Private):
-    def test_only_a_build_job_prints_it_and_it_stays_short(self):
-        said = task.HOW_TO_BUILD.read_text(encoding="utf-8")
-        self.assertLess(len(said), 8000)
-        self.assertIn("# How to invent and make a build", self.call(task.main, "start", "build", "mudball witch")[1])
-        self.assertNotIn("# How to invent and make a build", self.call(task.main, "start", "price", "mudball witch")[1])
 
 
 del Private   # or its own tests would run here too

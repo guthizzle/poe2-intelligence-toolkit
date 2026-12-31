@@ -23,12 +23,11 @@ Edit the brief only here; the hook and the check read it from this file.
 <!-- brief:start -->
 PoE2 rule (from this toolkit's governance/agent-brief.md):
 
-1. You work with a Path of Exile 2 toolkit: a repository with a checked library, data and calculators. If its `CLAUDE.md` isn't
-   in front of you already, read it first; it is one page. Don't answer from memory.
+1. You work with a Path of Exile 2 toolkit: a repository with a checked library, data and calculators. Don't answer from memory. How to work with it
+   is printed by the next command, or by `python tools/task.py prompt <build|craft|price|research|tool>`.
 2. A new PoE2 job starts with `python tools/task.py start <build|craft|price|research|tool> "<the job>"` and ends with
    `python tools/task.py finish <kind> ...`, whose receipt line goes beside the result. Without one, call the result unchecked.
-3. Doing one part of a job someone else started? Don't start or finish it. Read `governance/jobs/<kind>.md` for its tools and
-   rules (for a build `governance/how-to-build.md` first), and give back your result with the ids it rests on and anything else that would change
+3. Doing one part of a job someone else started? Don't start or finish it. Run `task.py prompt <kind>` for its rules and tools, and give back your result with the ids it rests on and anything else that would change
    what someone builds, crafts, prices or plays.
 4. One question: `python tools/ask.py`, or `python tools/find.py "<question>"`. Give each claim its id, and pass on labels such
    as unreviewed, unverified or stale. Never invent a number. Where the toolkit has no data, say what is missing, then make your

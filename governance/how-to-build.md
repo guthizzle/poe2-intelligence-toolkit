@@ -1,3 +1,5 @@
+<!-- Split by step: tools/job_guide.py prints each part from the tool that an agent runs at that step. What a check can see isn't here. -->
+<!-- step: idea -->
 # How to invent and make a build
 
 A build is an **engine**: one event causes an effect, the effect pays out, and the payout starts it again. Everything else
@@ -52,7 +54,17 @@ life bar paid for. Honest is often half the ceiling. Ceiling under twice the bar
 now; supports won't close it. A search told only of damage throws
 clear and travel out: `--hold` and `--keep` what gives them.
 
-## 3. Scale what the engine counts
+## 3. The idea, before any PoB work
+In nine lines: both damage lines, with each share you counted; engine as a chain with ids; what is
+scaled and why; clear; boss at minute two; staying alive; mapping buttons; pieces it dies without, their slots and price;
+weakest link and what would prove it.
+Give one, or say that you found none.
+
+Answer every past verdict that `start` printed, one by one. A template of its type is in `ledgers/archetypes/`.
+Stuck on one concept, with this page and the tools tried? `python tools/deep_dive.py list`: a last resort, to be announced.
+
+<!-- step: make -->
+## Scale what the engine counts
 
 List the separate multipliers: base, gem level, increased, more, crit, rate, copies, gained as extra, enemy takes more,
 resistance. The next point goes to the smallest one that truly applies.
@@ -72,46 +84,43 @@ resistance. The next point goes to the smallest one that truly applies.
 - Crit is bought whole or not at all, unless it is just a switch for "on crit" effects.
 - Levels raise cost. Skills that only carry an effect stay low, unless its strength needs the level.
 
-## 4. Clear, boss, buttons
+## Clear, boss, buttons
 
 - What clears by itself often eats the stack a boss burst needs: change one support or skill for bosses.
 - Remove buttons by giving the job away: to a mirage, totem, minion, aura or trigger first, to an item last. Sum the Spirit first.
 - The second weapon set is a tool slot for long debuffs, charges or one cast, with its own passives. It counts only where the
   game swaps by itself: never the swap key, never one skill with two set-ups. Check that the effect outlives the swap.
 
-## 5. Stay alive
+## Stay alive
 
 - Compare whole layers first (Life, Energy Shield, evasion, armour, pairs), then pick ones that don't fail together. "Not hit recently" ends on the first hit: add one that works **while** you are hit.
 - Say what meets each ailment and big chaos hit, and what brings back Life, Energy Shield and mana without a flask press.
 
-## 6. Order
+## Order
 
 - Cheap version: **same engine, worse parts**. If it needs another skill, it is another build: level with that one, and
   name the item, gem or level that ends it.
 - First money: the piece the engine dies without. Then the threshold that makes it reliable. Last: breadth.
+- **Stages**: `build_stages.py` lists them, `make_build.py` makes them all from one plan. Judge gems, gear and points at a stage's last level. Trees only
+  add, with at most one full respec, and take a mechanic once the build can use it.
 
-## 7. What kills most builds
+<!-- step: finish -->
+## What kills most builds
 
 Mana after the + level item. Spirit or attributes that don't add up, or only on one weapon set. A skill on the wrong set. A
 weak second ignite over the big one. An engine from before 1.0: a guide's version tag proves nothing. PoB's blind spots
 (`ledger.py corrections`), in both directions.
 
+## What you hand over
+
+**A build**: the nine lines of its idea (damage, engine, scaling, clear, boss, staying alive, buttons, price, weakest link) with the tools' numbers against the bars, how to play it, and what beat the runner-up. Every gem
+and passive has a job: judge it by that job, not by single-target DPS. Name what takes over a removed job.
+
+**A change**: what goes and what comes, each with its text; its points or sockets; what it does to maps and bosses.
+
+<!-- step: stop -->
 **A stop is a verdict too, and so is a rejected piece.** Judge either only on a complete build: campaign rewards in, every slot
 and socket filled, gear and tree searched again **for that piece**, on the honest line (`--average`). "No Spirit, slot or money for
 it" is a sum to show. Before a stop also try the nearest other skill with its own tree and gear, and let a
 fresh reader try to beat your best version. Then say what limits it
 (`task.py stop`).
-
-## What you hand over
-
-**An idea**, in nine lines, before any PoB work: both damage lines, with each share you counted; engine as a chain with ids; what is
-scaled and why; clear; boss at minute two; staying alive; mapping buttons; pieces it dies without, their slots and price;
-weakest link and what would prove it.
-Give one, or say that you found none.
-
-**A build**: the same nine lines with the tools' numbers against the bars, how to play it, and what beat the runner-up. Every gem
-and passive has a job: judge it by that job, not by single-target DPS. Name what takes over a removed job.
-
-**A change**: what goes and what comes, each with its text; its points or sockets; what it does to maps and bosses.
-
-Stuck on one concept, with this page and the tools tried? `python tools/deep_dive.py list`: a last resort, to be announced.

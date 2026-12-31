@@ -53,6 +53,7 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import job_guide  # noqa: E402
 import affix_check  # noqa: E402
 import aims  # noqa: E402
 import builds  # noqa: E402
@@ -1028,6 +1029,7 @@ def main() -> int:
     ap.add_argument("--no-lend", dest="lend", action="store_false", help="don't start from the gear of whichever saved endgame build does most here (--quick and --campaign never do)")
     ap.add_argument("--quick", action="store_true", help="modifiers, runes and anoint only: no other bases or uniques")
     a = settled(ap.parse_args())
+    job_guide.say("build", "make")
     if a.average:
         return fight_average.again(main, a)
     if a.out.exists():
