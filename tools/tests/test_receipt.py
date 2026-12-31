@@ -331,6 +331,7 @@ class Start(Case):
         self.assertIsNotNone(task.current(), "it can still be finished")
         self.assertIn("never finished", self.start(job="the replaced one"))
         self.start(job="the dropped one")
+        self.assertIn("Not stopped yet", self.run_task("stop", "the idea was dropped", "--told", "nothing")[1])
         self.assertEqual(self.run_task("stop", "the idea was dropped", "--told", "nothing")[0], 0)
         self.assertIsNone(task.current())
         self.assertEqual(self.run_task("stop", "again")[0], 2)
