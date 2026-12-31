@@ -33,6 +33,14 @@ class RealItems(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(fails(text), [])
 
+    def test_a_fractured_line_goes_past_the_level_only_up_to_item_level_35(self):
+        """Upgrading Forgemarks do that, and saved listings are full of it; a plan with such a crossbow could not be made."""
+        item = "Rarity: RARE\nMade Up\nTense Crossbow\nItem Level: {}\nImplicits: 0\n{}+3 to Level of all Projectile Skills"
+        self.assertEqual(fails(item.format(25, "{fractured}")), [])
+        self.assertIn("mark it {fractured}", " ".join(fails(item.format(25, ""))))
+        self.assertTrue(affix_check.group_and_level(["+3 to Level of all Projectile Skills"], [p for p in affix_check.ob.bases()["Tense Crossbow"] if p], 25))
+        self.assertTrue([w for w in fails("Rarity: RARE\nMade Up\nStudded Boots\nItem Level: 60\nImplicits: 0\n{fractured}35% increased Movement Speed") if "too low" in w])
+
     def test_a_lone_damage_line_leaves_room_for_the_one_with_accuracy(self):
         """A greatsword with 160% increased Physical Damage and a free prefix was never offered the modifier of two lines: +10% damage a sword."""
         import gear_search
