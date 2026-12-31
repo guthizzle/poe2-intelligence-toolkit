@@ -103,6 +103,10 @@ class Fights(Folder):
         with mock.patch.object(oc.monsters, "trusted", return_value=True):
             self.assertIn("50% of the damage", oc.at_level(45))
             self.assertEqual(oc.at_level(20), "")
+        with mock.patch.object(sys, "argv", ["outcomes.py", "plays", "slam", "none", "--why", "their own"]), contextlib.redirect_stdout(io.StringIO()):
+            oc.main()
+        rows, why = self.fights()
+        self.assertEqual((rows, dict(why)), ([], {"a build of the owner's own, which we promised nothing for": 5}))
         with mock.patch.object(sys, "argv", ["outcomes.py", "plays", "slam", "nothing", "--why", "x"]), self.assertRaises(SystemExit):
             oc.main()
 
