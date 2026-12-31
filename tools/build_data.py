@@ -65,7 +65,7 @@ FAILS = {"mana:life": "Life runs out during a long fight.", "mana": "Mana runs o
          "button": "It needs a button whose job isn't settled.", "custom-modifier": "Part of the numbers couldn't be traced to anything in the build.",
          "not-in-build": "Part of the numbers couldn't be traced to anything in the build.", "reward-twice": "A campaign reward is counted twice.",
          "detour": "The passive tree spends points on a detour.", "idle-passive": "Some passives do nothing for the build.",
-         "weapon-sets": "One weapon set has free passive points left.", "full-dps-sets": "The damage adds up two weapon sets, and only one is out at a time.",
+         "weapon-sets": "The weapon sets have free passive points left.", "full-dps-sets": "The damage adds up two weapon sets, and only one is out at a time.",
          "owned-better": "You own a better item for a slot.", "respec-order": "The refund on the way takes attributes from worn gear.",
          "points": "The passive tree uses more points than the level gives.", "level": "Some gear or a skill needs a higher level.",
          "class": "Something in it can't be used by this class.", "attribute": "Some gear or skills need more Strength, Dexterity or Intelligence.",

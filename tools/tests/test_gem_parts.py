@@ -35,6 +35,9 @@ class Pages(unittest.TestCase):
         self.assertIn("Damage multiplier: 4.05", text)
         self.assertIn("Causes Secondary Explosion on hitting an Ignited target", text)
 
+    def test_a_number_with_a_fixed_and_a_growing_half_is_their_sum(self):
+        self.assertIn("Aftershock radius is 3 metres", part("earthquake", 20))   # 1.8 and 1.2
+
     def test_a_djinn_has_every_command(self):
         text = part("navira-the-last-mirage", 1)
         for name in ("Navira's Embrace", "Navira's Fracturing", "Navira's Well", "Navira's Oasis"):

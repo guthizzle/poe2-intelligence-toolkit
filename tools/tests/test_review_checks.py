@@ -263,8 +263,18 @@ class Checks(unittest.TestCase):
         return out
 
     def test_the_set_with_fewer_passives_is_named(self):
-        self.assertIn("weapon set 2 has 2 passives fewer", self.said(rc.weapon_sets, view(6, 4))[0]["what"])
-        self.assertEqual(self.said(rc.weapon_sets, view(6, 6)), [])
+        self.assertIn("weapon set 2 has 2 passives fewer", self.said(rc.weapon_sets, view(24, 22), 95)[0]["what"])
+        self.assertEqual(self.said(rc.weapon_sets, view(24, 24), 95), [])
+
+    def test_two_weapon_sets_that_share_every_passive_leave_points_unused(self):
+        """Two reviewers of an Eviscerate build with nothing in either set found 10% more damage in them."""
+        said = self.said(rc.weapon_sets, view(0, 0), 97)
+        self.assertEqual((len(said), said[0]["level"]), (1, "fail"))
+        self.assertIn("24 of them a set aren't used", said[0]["what"])
+        self.assertIn("tree_sets.py", said[0]["what"])
+        self.assertEqual(self.said(rc.weapon_sets, view(0, 0), 40), [])      # the campaign's quest points come one by one
+        one = {**view(0, 0), "items": [{"slot": "Weapon 1"}]}
+        self.assertEqual(self.said(rc.weapon_sets, one, 97), [])
 
     def test_two_sets_are_not_added_up(self):
         never = lambda s: False  # noqa: E731

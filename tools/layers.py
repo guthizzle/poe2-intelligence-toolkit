@@ -163,6 +163,7 @@ FINE: dict[str, str] = {
     "tools/craft_market.py:once": "a result it worked out itself, with a fingerprint of what it was made from",
     "tools/database_page.py:before": "writes a page's file and compares it with the one there",
     "tools/database_page.py:put": "writes a page's file and compares it with the one there",
+    "tools/fight_rows.py:key": "the build itself is a file",
     "tools/item_value.py:learned": "a result it worked out itself, with a fingerprint of what it was made from",
     "tools/item_value.py:line_worth": "a result it worked out itself, with a fingerprint of what it was made from",
     "tools/jobs.py:current": "settings and locks of this computer",

@@ -54,6 +54,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -227,8 +228,10 @@ def _call(place: Path) -> Copied:
 
 def _copy(home: Path, commit: str, env: dict) -> Copied | None:
     """A copy of the PoB that waits, which is started first when there is none. None: start PoB the plain way."""
-    import fcntl
-
+    try:
+        import fcntl
+    except ImportError:   # Windows
+        return None
     try:
         place = _waiting_place(home, commit)
         if place is None:
@@ -431,6 +434,8 @@ class Pob:
 
     def item_text(self, **item) -> dict:
         """{"raw": an item's text, "unread": lines PoB can't use}. unique= or base= (with mods), and runes, quality, roll 0 to 1."""
+        if item.get("unique"):   # PoB writes names without accents: Mjolner
+            item["unique"] = unicodedata.normalize("NFKD", item["unique"]).encode("ascii", "ignore").decode()
         r = self._ask({"cmd": "item_text", **{k: v for k, v in item.items() if v not in (None, [], ())}})
         return {"raw": r["raw"], "unread": list(r["unread"] or [])}
 

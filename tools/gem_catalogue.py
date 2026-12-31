@@ -273,7 +273,7 @@ def set_stats(sset: dict, lvl: int) -> dict:
         vals = list(lv)
     for i, st in enumerate(names):
         v = vals[i] if i < len(vals) else None
-        out[st] = 1 if v is None else v
+        out[st] = 1 if v is None else v + out.get(st, 0)  # a line of both kinds adds up, as in PoB
     return out
 
 

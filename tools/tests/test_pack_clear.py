@@ -3,6 +3,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pack_clear as pc  # noqa: E402
@@ -113,6 +114,34 @@ class Play(unittest.TestCase):
         self.assertTrue(doomed(m, 0, 0))
         self.assertFalse(doomed(m, 0, 1))
 
+    def test_a_use_that_jumps_from_enemy_to_enemy_goes_on_with_every_kill(self):
+        """Eviscerate was judged by one strike as a whole use."""
+        jumps = {**HIT, "seconds": 0.1, "radius": 6.0, "reach": 6.0, "jumps": 2.0}
+        r = go(Skill(**jumps, per_kill=1.0), (), row(5))
+        self.assertEqual((r["uses"], r["strikes"], r["left"]), (1, 5, 0))
+        self.assertAlmostEqual(r["seconds"], 0.5, delta=0.15)
+        self.assertEqual(go(Skill(**jumps), (), row(4))["uses"], 2)          # two strikes a use, one enemy each
+        far = lambda: row(8, 2.0)  # noqa: E731
+        self.assertLess(go(Skill(**jumps, per_kill=1.0, grows=0.2, grows_most=1.0), (), far())["uses"], go(Skill(**{**jumps, "radius": 3.0}, per_kill=1.0), (), far())["uses"])
+
+    def test_what_a_use_needs_first_takes_its_time_before_each(self):
+        jumps = {**HIT, "seconds": 0.1, "radius": 6.0, "reach": 6.0, "jumps": 2.0}
+        free, paid = go(Skill(**jumps), (), row(4)), go(Skill(**jumps, before=1.0, before_reach=6.0), (), row(4))
+        self.assertEqual((free["uses"], paid["uses"]), (2, 2))
+        self.assertAlmostEqual(paid["seconds"] - free["seconds"], 2.0, delta=0.15)
+
+    def test_a_grenade_waits_for_its_fuse_and_nobody_throws_at_the_same_pack_meanwhile(self):
+        r = go(Skill(**{**HIT, "seconds": 0.2}, radius=4.0, reach=12.0, fuse=2.0))
+        self.assertEqual((r["uses"], r["left"]), (1, 0))
+        self.assertAlmostEqual(r["seconds"], 2.0, delta=0.15)
+
+    def test_the_ring_of_small_grenades_kills_those_the_first_blast_missed(self):
+        near = lambda: [Monster(5, 7, 100, 100, 0), *(Monster(5 + 2.5 * dx, 7 + 2.5 * dy, 100, 100, 0) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))]  # noqa: E731
+        one = {**HIT, "seconds": 0.2, "radius": 1.0, "reach": 12.0, "fuse": 0.4}
+        ringed = Skill(**one, ring=18, ring_radius=1.5, ring_near=1.0, ring_far=4.0, ring_fuse=0.6, ring_share=1.0)
+        self.assertGreater(go(Skill(**one), (), near())["uses"], go(ringed, (), near())["uses"])
+        self.assertGreaterEqual(go(ringed, (), near())["seconds"], 1.0)
+
     def test_the_same_screens_for_every_skill(self):
         field = {"packs": 2, "size": 5, "spread": 1.0, "magic": 0.0, "magic_life": 1.0, "life": 100.0, "wide": 24.0, "high": 14.0}
         a, b = (clears(Skill(**HIT, radius=2.0), [], n=4, seed=1, speed=5.0, **field) for _ in range(2))
@@ -141,6 +170,25 @@ class Words(unittest.TestCase):
     def test_uses_on_one_monster(self):
         s = Skill(**{**HIT, "crit": 0.5, "crit_hit": 300.0}, hits=2.0)      # 400 a use on average
         self.assertEqual(pc.on_one(s, {"life": 400.0, "magic_life": 2.5}), {"normal": 1, "magic": 3})
+
+    def test_a_skill_that_uses_up_charges_takes_the_rest_of_its_cycle_along(self):
+        """Two Engages in one weapon set and Eviscerate in the other: two presses and two swaps before each use."""
+        costs = [{"name": n, "group": g, "mana": 1, "mana_ps": 0, "speed": 4.0, "strikes": 1, "crossbow": False, "cooldown": 0, "cast": 0.25, "lands": "middle", "stored": 0, "duration": 0,
+                  "prices": [], "detail": {"range": 2.3}} for g, n in enumerate(("Engage", "Eviscerate"), 1)]
+        pob = mock.Mock(file="a.xml", costs=lambda: costs, skill_use=lambda: {"groups": [{"set1": True, "set2": False}, {"set1": False, "set2": True}]})
+        with mock.patch.object(pc.fight_rows, "plan_of", return_value={"cycle": "Engage*2, Eviscerate"}):
+            seconds, near, said = pc.needed_first(pob, {}, "Eviscerate", ["RequiresCharges"])
+            self.assertEqual((seconds, near), (1.0, 2.3))
+            self.assertIn("2 weapon swaps", said)
+            self.assertEqual(pc.needed_first(pob, {}, "Eviscerate", [])[0], 0.0)
+        with mock.patch.object(pc.fight_rows, "plan_of", return_value={}):
+            self.assertIn("too fast", pc.needed_first(pob, {}, "Eviscerate", ["RequiresCharges"])[2])
+
+    def test_a_ring_gets_its_size_from_the_part_pob_shows(self):
+        parts = [{"set": n, "group": 1, "picked": n == 2, "plain": p, "crit_hit": p, "projectiles": c, "detonation": 0.5} for n, p, c in ((1, 200.0, 1), (2, 100.0, 18))]
+        s = Skill(**HIT, radius=0.7)
+        pc.ring(s, pc.fight_rows.pack_skill("ClusterGrenadePlayer"), parts, 1.0)
+        self.assertEqual((s.radius, s.ring_radius, s.ring, s.ring_share, s.hit), (1.25, 0.7, 18, 0.5, 200.0))
 
     def test_the_screen_follows_the_level(self):
         self.assertEqual(pc.field_of(100)["area_level"], 80)

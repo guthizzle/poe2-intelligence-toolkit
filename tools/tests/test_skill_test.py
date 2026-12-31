@@ -134,6 +134,12 @@ class Fitting(unittest.TestCase):
         self.assertEqual(st.stronger_set(pob, "X")["part"], "Explosion")
         self.assertEqual(st.other_sets(pob, "X"), [("Vs Frozen", 90), ("Explosion", 40)])
 
+    def test_a_trap_is_used_no_more_often_than_its_cooldown_lets_it(self):
+        """PoB counts a trap at its throwing speed, 4.6 a second with a cooldown of 4 seconds."""
+        row = {"picked": True, "mult": 1, "hits_ps": 4.6, "cooldown": 4.0}
+        self.assertAlmostEqual(st.cooled([row]), 0.25 / 4.6)
+        self.assertEqual([st.cooled(x) for x in ([], [{**row, "cooldown": 0}], [{**row, "hits_ps": 0.25}])], [1.0] * 3)
+
     def test_a_stat_set_goes_to_the_part_that_has_it(self):
         """Siege Cascade's ammunition has one stat set and its bolts two: the explosion was asked of the ammunition, so PoB never counted it."""
         self.assertEqual(st.make_build.skill_id("Siege Cascade", 1, 2), "SiegeCascadePlayer")

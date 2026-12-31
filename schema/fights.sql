@@ -179,6 +179,8 @@ INSERT INTO "pack_burst" VALUES
 -- How a skill clears apart from what PoB says. first: uses on an enemy without your poison that only poison it. reach_m: how far away it can be used. grows: more area for each kill.
 -- shape: line (areas one after another in front of you: length_m and half_m, half its width, before more area; base_m is the radius PoB starts from, so that its radius says how
 -- much larger all of it is; fan_deg: degrees between two lines when one use makes several) or around (centred on you while you go on walking, with the reach of the weapon). beside_m: the area around each enemy hit, which hits the others there.
+-- jumps: one use strikes enemy after enemy inside the skill's radius; per_kill and per_magic: strikes that a kill of a normal and a magic monster adds; climbs: more damage for each
+-- strike before it. ring: a blast throws small ones around itself, from half_m to length_m away; base_m is its own radius and beside_m that of a small one, before more area.
 -- terrain_part: the part of the skill that goes off only on a wall, so it clears nothing in the open.
 CREATE TABLE "pack_skill" (
   "pob_id" TEXT PRIMARY KEY,
@@ -188,7 +190,7 @@ CREATE TABLE "pack_skill" (
   "reach_m" REAL NOT NULL,
   "grows" REAL,
   "grows_most" REAL,
-  "shape" TEXT CHECK ("shape" IN ('line', 'around')),
+  "shape" TEXT CHECK ("shape" IN ('line', 'around', 'jumps', 'ring')),
   "length_m" REAL,
   "half_m" REAL,
   "beside_m" REAL,
@@ -197,16 +199,21 @@ CREATE TABLE "pack_skill" (
   "why" TEXT NOT NULL,
   "source" TEXT NOT NULL,
   "game_version" TEXT NOT NULL,
-  "terrain_part" TEXT
+  "terrain_part" TEXT,
+  "per_kill" REAL,
+  "per_magic" REAL,
+  "climbs" REAL
 );
 
 INSERT INTO "pack_skill" VALUES
-  ('VipersBitePlayer', 'Viper''s Bite', 'vipers-bite', 1, 6.8, 0.05, 0.5, NULL, NULL, NULL, NULL, NULL, NULL, 'The serpent comes only to an enemy that is already heavily Poisoned: the first stab on a fresh one poisons it, taken as enough. Dash range is the client''s 68 units', 'gem/vipers-bite', '1.0.1', NULL),
-  ('ViperStrikePlayer', 'Viper Strike', 'viper-strike', 0, 6.8, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Dash range is the client''s 68 units', 'gem/viper-strike', '1.0.1', NULL),
-  ('SunderPlayer', 'Sunder', 'sunder', 0, 4, NULL, NULL, 'line', 6.5, 1.0, 1.2, 0.9, 60, 'Five areas in a row, 0.9 m long and each 0.2 m longer than the one before: 6.5 m. Nobody published how wide they are: 1 m to each side is our estimate. Up to 7 enemies hit in each area send a shockwave over 1.2 m, taken as one more hit as strong as the wave on each enemy beside them. Used from 4 m: the client lets it start 2.4 m further away than the mace reaches. More fissures (Upheaval, Seismic Upheaval, Kaom''s Madness, passives) go out from you side by side, and an enemy under two of them is hit once: players saw that in December 2024 and April 2025 (gap log), nobody tested 1.0. How far apart nobody published: 60 degrees is our estimate, from the only angle in the client''s data for Sunder, and a screenshot of one use would settle it; 25 instead of 60 clears about 15% faster', 'gem/sunder', '1.0.1', NULL),
-  ('TriggeredThunderousImpactPlayer', 'Thunderous Impact', 'thunderous-impact', 0, 6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Goes off where a leap lands, so a leap carries it to the pack. How far a leap goes nobody published: 6 m is our estimate. Every Aftershock is taken to hit what the slam hit', 'unique/thunderstep', '1.0.1', NULL),
-  ('CyclonePlayer', 'Cyclone', 'cyclone', 0, 0, NULL, NULL, 'around', NULL, NULL, NULL, NULL, NULL, 'Hits around you while you walk, as far as PoB says the weapon reaches: the game names no radius, and more area is taken to add nothing. Blood waves and sand disks are left out', 'gem/cyclone', '1.0.1', NULL),
-  ('FrostboltPlayer', 'Frostbolt', 'frostbolt', 0, 12, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Reach is our estimate, half a screen. It pierces every target: what stands in one line is counted as one target', 'gem/frostbolt', '1.0.1', 'Explosion');
+  ('VipersBitePlayer', 'Viper''s Bite', 'vipers-bite', 1, 6.8, 0.05, 0.5, NULL, NULL, NULL, NULL, NULL, NULL, 'The serpent comes only to an enemy that is already heavily Poisoned: the first stab on a fresh one poisons it, taken as enough. Dash range is the client''s 68 units', 'gem/vipers-bite', '1.0.1', NULL, NULL, NULL, NULL),
+  ('ViperStrikePlayer', 'Viper Strike', 'viper-strike', 0, 6.8, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Dash range is the client''s 68 units', 'gem/viper-strike', '1.0.1', NULL, NULL, NULL, NULL),
+  ('SunderPlayer', 'Sunder', 'sunder', 0, 4, NULL, NULL, 'line', 6.5, 1.0, 1.2, 0.9, 60, 'Five areas in a row, 0.9 m long and each 0.2 m longer than the one before: 6.5 m. Nobody published how wide they are: 1 m to each side is our estimate. Up to 7 enemies hit in each area send a shockwave over 1.2 m, taken as one more hit as strong as the wave on each enemy beside them. Used from 4 m: the client lets it start 2.4 m further away than the mace reaches. More fissures (Upheaval, Seismic Upheaval, Kaom''s Madness, passives) go out from you side by side, and an enemy under two of them is hit once: players saw that in December 2024 and April 2025 (gap log), nobody tested 1.0. How far apart nobody published: 60 degrees is our estimate, from the only angle in the client''s data for Sunder, and a screenshot of one use would settle it; 25 instead of 60 clears about 15% faster', 'gem/sunder', '1.0.1', NULL, NULL, NULL, NULL),
+  ('TriggeredThunderousImpactPlayer', 'Thunderous Impact', 'thunderous-impact', 0, 6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Goes off where a leap lands, so a leap carries it to the pack. How far a leap goes nobody published: 6 m is our estimate. Every Aftershock is taken to hit what the slam hit', 'unique/thunderstep', '1.0.1', NULL, NULL, NULL, NULL),
+  ('CyclonePlayer', 'Cyclone', 'cyclone', 0, 0, NULL, NULL, 'around', NULL, NULL, NULL, NULL, NULL, 'Hits around you while you walk, as far as PoB says the weapon reaches: the game names no radius, and more area is taken to add nothing. Blood waves and sand disks are left out', 'gem/cyclone', '1.0.1', NULL, NULL, NULL, NULL),
+  ('FrostboltPlayer', 'Frostbolt', 'frostbolt', 0, 12, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Reach is our estimate, half a screen. It pierces every target: what stands in one line is counted as one target', 'gem/frostbolt', '1.0.1', 'Explosion', NULL, NULL, NULL),
+  ('EvisceratePlayer', 'Eviscerate', 'eviscerate', 0, 6, 0.1, 1, 'jumps', NULL, NULL, NULL, NULL, NULL, 'One use strikes enemy after enemy inside 6 m, which grows 10% a kill up to twice as far. A kill adds 1 strike, of a magic monster 2, and each strike deals 5% more than the one before: the gem''s own stats in Path of Building', 'gem/eviscerate', '1.0.1', NULL, 1, 2, 0.05),
+  ('ClusterGrenadePlayer', 'Cluster Grenade', 'cluster-grenade', 0, 12, NULL, NULL, 'ring', 4, 1, 1.4, 2.5, NULL, 'The grenade explodes once its fuse is out and throws 18 small ones around it, each with a blast of its own. How far they fly nobody published: 1 to 4 m is our estimate. All grenades of one throw land on one spot here', 'gem/cluster-grenade', '1.0.1', NULL, NULL, NULL, NULL);
 
 -- Buffs that gain stages through the fight; PoB counts the number of stages that its setting names, all the time. setting: that setting. grows: mana spent (a
 -- stage for each mana_share of maximum Mana spent) or time. every_s: the shortest time between two stages. most: where PoB's setting doesn't say more.
@@ -268,6 +275,7 @@ INSERT INTO "fight_setting" VALUES
   ('pack_magic_life', 2, 'times', 'Life of a magic monster against a normal one: not in the client tables, our estimate'),
   ('pack_life_more', 1.3, 'times', 'More monster life in maps, as the strongest tier of that waystone modifier gives [endgame/waystone-modifiers]'),
   ('pack_level', 80, 'area level', 'Maps are cleared at this level at most; before that at the level of the character'),
+  ('swap_s', 0.25, 's', 'Changing to the other weapon set for a skill tied to it. Our estimate [C-0109]'),
   ('pack_screens', 24, 'screens', 'How many are cleared for an answer'),
   ('screen_wide', 24, 'm', 'What one screen shows from left to right. Our estimate'),
   ('screen_high', 14, 'm', 'What one screen shows from top to bottom. Our estimate'),

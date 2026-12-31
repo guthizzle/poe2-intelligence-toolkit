@@ -393,6 +393,16 @@ class Plans(unittest.TestCase):
         self.build.parent.mkdir()
         self.build.write_text("<x/>", encoding="utf-8")
 
+    def test_another_build_at_the_same_place_has_no_plan_of_this_one(self):
+        """Two agents both named their draft /tmp/a.xml, and one got the other's plan."""
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "a.xml"
+            file.write_text('<PathOfBuilding><Build level="90" ascendClassName="Titan"/></PathOfBuilding>', encoding="utf-8")
+            rows.save_plan(file, "*", {"cycle": "A"}, "first")
+            self.assertEqual(rows.plan_of(file, "End")["cycle"], "A")
+            file.write_text('<PathOfBuilding><Build level="90" ascendClassName="Invoker"/></PathOfBuilding>', encoding="utf-8")
+            self.assertEqual(rows.plan_of(file, "End"), {})
+
     def test_the_newest_plan_counts_and_an_empty_one_takes_it_back(self):
         self.assertEqual(rows.plan_of(self.build, "End"), {})
         rows.save_plan(self.build, "*", {"cycle": "A"}, "first")

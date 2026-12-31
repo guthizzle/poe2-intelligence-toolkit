@@ -11,6 +11,7 @@ boss and without the debuffs typed into the settings. Poison goes on killing aft
 "busy" is until nothing on the screen needs another use, "dead" until the last one dies. The packs, their monsters and the screen are the same for every
 build and mostly our own estimates (rows pack_* in schema/fights.sql): trust the comparison more than the seconds.
 Plague Bearer is counted when the build has it: let go as soon as it is full and somebody stands in its reach.
+A skill that uses up charges takes the rest of its saved cycle and the weapon swaps along with each use; grenades explode when their fuse is out.
 Not in it: other skills beside the one, freezing, mana, monsters that move or resist, curses put on by hand, and ailments other than poison.
 """
 from __future__ import annotations
@@ -88,9 +89,42 @@ def shape(s: Skill, row: dict, weapon: float) -> None:
         s.walking, s.radius = True, s.radius or weapon
 
 
+def ring(s: Skill, row: dict, parts: list[dict], more: float) -> None:
+    """A blast that throws small ones around itself, each with the damage PoB gives that part. parts: every stat set of the skill, as its groups show them.
+    more: as in store_of()."""
+    big, small = (next(x for x in parts if x["set"] == n) for n in (1, 2))
+    shown = min((x for x in parts if x["picked"]), key=lambda x: x["group"], default=big)["set"]     # whose radius PoB gave
+    k = s.radius / row["base_m" if shown == 1 else "beside_m"] if s.radius else 1.0
+    s.hit, s.crit_hit, s.fuse = big["plain"] * more, big["crit_hit"] * more, big["detonation"]
+    s.radius, s.ring_radius, s.ring, s.ring_near, s.ring_far = row["base_m"] * k, row["beside_m"] * k, int(small["projectiles"]), row["half_m"], row["length_m"]
+    s.ring_share, s.ring_fuse = small["plain"] / big["plain"], small["detonation"]
+
+
+def needed_first(pob, info: dict, name: str, types: list[str]) -> tuple[float, float, str]:
+    """(seconds, how near you stand, what is said about it) of the presses each use of this skill needs before it: the rest of its saved cycle where it uses up charges."""
+    import mana_fight
+    cycle = fight_rows.plan_of(pob.file, info.get("loadout")).get("cycle") if pob.file else None
+    if "RequiresCharges" not in types:
+        return 0.0, 0.0, f"the rest of the saved cycle ({cycle}) isn't pressed on packs" if cycle and "," in cycle else ""
+    if not cycle or name not in cycle:
+        return 0.0, 0.0, f"{name} uses up charges, and no saved plan says what builds them: that time isn't in it, so this is too fast. Save it with fights.py plan --cycle"
+    costs, groups = pob.costs(), pob.skill_use()["groups"]
+    steps = [s for s in mana_fight.read_cycle(cycle, costs, name, 0.0) if not s.get("keep")]
+    sets = {}
+    for c in costs:
+        g = groups[c["group"] - 1]
+        sets.setdefault(c["name"], 0 if g["set1"] == g["set2"] else 1 if g["set1"] else 2)
+    held = [sets[s["skill"]] for s in steps if sets.get(s["skill"])]
+    swaps = sum(a != b for a, b in zip(held, held[1:] + held[:1]))
+    others = [s for s in steps if s["skill"] != name]
+    near = min((c["detail"].get("range") or 0.0 for c in costs if c["name"] in {s["skill"] for s in others} and c["detail"].get("range")), default=0.0) or fight_rows.setting("strike_reach")
+    seconds = sum(s["seconds"] for s in others) / max(1, sum(s["skill"] == name for s in steps)) + swaps * fight_rows.setting("swap_s")
+    return seconds, near, f"{seconds:.2f} s before each use for the rest of the saved cycle ({cycle})" + (f" and {swaps} weapon swaps of {fight_rows.setting('swap_s'):g} s, our estimate [C-0109]" if swaps else "")
+
+
 def on_one(s: Skill, field: dict) -> dict:
     """Uses it takes to kill a single monster by average hits alone, without its poison or anything around it."""
-    use = s.hits * (s.hit * (1 - s.crit) + s.crit_hit * s.crit)
+    use = max(1.0, s.jumps) * s.thrown * s.hits * (s.hit * (1 - s.crit) + s.crit_hit * s.crit)
     uses = lambda life: math.ceil(life / use - 1e-9) if use else None  # noqa: E731
     return {"normal": uses(field["life"]), "magic": uses(field["life"] * field["magic_life"])}
 
@@ -144,7 +178,19 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
               reach=known.get("reach_m") or fight_rows.setting("strike_reach" if melee else "far_reach"), lo=r["lo"], hi=r["hi"], poison=poison.get("plain", 0) * k, poison_crit=poison.get("crit", 0) * k,
               poison_chance=poison.get("on_hit", 0) / 100, poison_crit_chance=poison.get("on_crit", 0) / 100, poison_s=poison.get("seconds", 0), poison_most=int(poison.get("most") or 0),
               necrotic="Poison inflicted is Necrotic" in mine, first=known.get("first") or 0, extra=float(extra[1]) / 100 if extra else 0.0, extra_gap=float(extra[2]) if extra else 2.0,
-              grows=known.get("grows") or 0.0, grows_most=known.get("grows_most") or 0.0)
+              grows=known.get("grows") or 0.0, grows_most=known.get("grows_most") or 0.0,
+              fuse=(r.get("detonation") or 0.0) if "Grenade" in types["skill_types"] else 0.0)
+    strikes, waited = r.get("strikes") or 1, ""
+    if known.get("shape") == "jumps":
+        s.jumps, s.per_kill, s.per_magic, s.climbs = strikes, known["per_kill"], known["per_magic"], known["climbs"]
+        s.radius = s.radius or known["reach_m"]
+    elif strikes > 1:                       # PoB's speed is that of one strike, and a use is all of them
+        s.seconds, s.hits = strikes / r["speed"], s.hits * strikes
+    if s.fuse:
+        s.thrown, s.hits = each, 1.0
+    if known.get("shape") == "ring":
+        ring(s, known, [x for x in pob.parts([name], every=True) if x["name"] == name], k)
+    s.before, s.before_reach, waited = needed_first(pob, info, name, types["skill_types"])
     store = store_of(pob, k)
     if store and store.name.lower() in {n.lower() for n in less}:
         store = None
@@ -162,7 +208,7 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
     splash = next((b for b in found if b["does"] == "splash" and r["strike"]), None)
     found = [b for b in found if b["does"] != "splash" or b is splash]
     s.splash = splash["radius_m"] if splash else 0.0
-    if known.get("shape"):
+    if known.get("shape") in ("line", "around"):
         shape(s, known, max((c["detail"].get("range") or 0.0 for c in pob.costs() if c["name"] == name), default=0.0) or fight_rows.setting("strike_reach"))
     if s.fan:
         s.lines = fissures(lines)
@@ -176,15 +222,23 @@ def measure(pob, info: dict, skill: str = "", more=(), less=(), n: int | None = 
         assumed.append(f"{name}: {known['why']} [{known['source']}]")
     if not radius and not splash and not known.get("shape"):
         assumed.append(f"PoB gives {name} no area, so one use hits {s.targets} at most: piercing isn't in it")
+    if waited:
+        assumed.append(waited)
+    if s.fuse:
+        assumed.append(f"it explodes {s.fuse:g} s after the throw" + (f", its small ones {s.ring_fuse:g} s after that" if s.ring else "") + ", and you go on to other packs meanwhile")
     others = [a for a in r["ailments"] if a != "poison"]
     if others:
         assumed.append(f"{', '.join(others)} isn't in it, so this is too slow if that does the killing")
-    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "lines": s.lines, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.seconds, **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
+    return {"skill": name, "area_level": field["area_level"], "life": round(field["life"]), "against_normal": k, "radius_m": s.radius, "line_m": s.line, "lines": s.lines, "beside_m": s.splash, "walking": s.walking, "reach_m": s.reach, "necrotic": s.necrotic, "walks": speed, "packs": field["packs"], "size": field["size"], "use_s": s.before + s.seconds * max(1.0, got["strikes"]), "ring": s.ring, "ring_m": s.ring_radius, "ring_far": s.ring_far, "strikes": got["strikes"], **got, "uses_to_kill_one": on_one(s, field), "hits_to_freeze_a_normal_one": math.ceil(100 / bar - 1e-9) if bar > 0 else None,
             "bursts": [b["name"] for b in found] + ([store.name] if store else []), "assumed": assumed}
 
 
 def covers(r: dict) -> str:
     beside = f", and {r['beside_m']:.1f} m around each it hits" if r["beside_m"] else ""
+    if r["strikes"]:
+        return f"{r['strikes']:.0f} strikes on one enemy after another within {r['radius_m']:g} m"
+    if r["ring"]:
+        return f"{r['radius_m']:.1f} m around the target and {r['ring']} blasts of {r['ring_m']:.1f} m up to {r['ring_far']:g} m from it, from {r['reach_m']:g} m away"
     if r["walking"]:
         return f"{r['radius_m']:.1f} m around you while you walk{beside}"
     if not (r["line_m"] or r["radius_m"] or r["beside_m"]):

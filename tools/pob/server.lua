@@ -252,6 +252,11 @@ local function minion_life(skill)
 	minion.gigantic_counted = nil
 	return math.floor(minion.lifeTable[minion.level] * minion.minionData.life) * (1 + inc / 100) * more
 end
+-- Earthquake's aftershock is as wide as its own radius line says (2.4 to 3 m). PoB also reads the Jagged Ground's 1.8 m
+-- into the same place, and which of the two came last changed from start to start.
+if data.skills.EarthquakePlayer then
+	data.skills.EarthquakePlayer.statSets[2].statMap["active_skill_base_tertiary_area_of_effect_radius"] = {}
+end
 if data.skills.AbyssalPactPlayer then
 	data.skills.AbyssalPactPlayer.preDamageFunc = function(activeSkill, output)
 		local most = 0

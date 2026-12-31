@@ -94,11 +94,13 @@ def changes(lines: list[str]) -> list[dict]:
 
 # ---------------------------------------------------------------- how a build is played
 def key(build: str | Path) -> str:
-    """How a build file is named in the rows: from the private folder on, or its whole path when it lies elsewhere."""
+    """How a build file is named in the rows: from the private folder on. One that lies elsewhere goes by its path and its class: another
+    agent's /tmp/a.xml is another build."""
     path = Path(build).resolve()
     with contextlib.suppress(ValueError, SystemExit):
         return path.relative_to(paths.data_dir().resolve()).as_posix()
-    return path.as_posix()
+    who = re.search(rb'<Build [^>]*ascendClassName="([^"]+)"', path.read_bytes()) if path.is_file() else None
+    return path.as_posix() + (f" ({who[1].decode()})" if who else "")
 
 
 def plans(build: str | Path) -> dict[str, dict]:
