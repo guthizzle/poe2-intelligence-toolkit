@@ -350,6 +350,20 @@ class Corrected(unittest.TestCase):
         self.assertEqual(got["Frost Mage"]["es"], got["Storm Mage"]["es"])          # once energy shield
         self.assertGreater(got["Frost Mage"]["dps"], got["Storm Mage"]["dps"])      # 10% of damage as extra cold
 
+    def test_the_planner_tells_an_item_as_it_is_sold_and_names_its_catalyst(self):
+        raw = "Rarity: RARE\nTry\nGold Amulet\nCatalyst: Carapace\nCatalystQuality: 20\nImplicits: 0\n{tags:defences,evasion}40% increased Evasion Rating"
+        text = BUILD.read_text(encoding="utf-8").replace('<ItemSet id="1" title="Default"/>', f'<Item id="1">{raw}</Item><ItemSet id="1" title="Default"><Slot name="Amulet" itemId="1"/></ItemSet>')
+        self.addCleanup(lambda: (self.pob.load(BUILD), self.pob.loadout("Endgame (lvl 90)")))
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()):
+            (Path(d) / "worn.xml").write_text(text, encoding="utf-8")
+            self.pob.load(Path(d) / "worn.xml")
+            self.pob.loadout("Endgame (lvl 90)")
+            text = next(e for e in self.pob.planner("Endgame (lvl 90)")["plan"]["inventory_slots"] if e["inventory_id"] == "Amulet1")["additional_text"]
+            worn = str(self.pob.view()["items"])
+        self.assertIn("{40% increased Evasion Rating}", text)
+        self.assertIn("Then use Carapace Catalysts on it, to 20% quality", text)
+        self.assertIn("48% increased Evasion Rating", worn, "Path of Building still counts it")
+
     def test_an_aftershock_is_as_wide_as_its_own_line_says(self):
         """PoB also read the Jagged Ground's 1.8 m into it, and which one won changed from start to start."""
         with contextlib.redirect_stderr(io.StringIO()):

@@ -1986,7 +1986,17 @@ local function planner(name)
 			for _, item in pairs(build.itemsTab.items) do
 				if item.rarity == "RARE" and (item.name or ""):match("^Searched, ") then called[item], item.name = item.name, item.name:gsub("^Searched, ", "Rare to craft or buy, ") end
 			end
+			-- A catalyst goes on after the purchase, so the item is told as it is sold, without it.
+			local raised = {}
+			for id, item in pairs(build.itemsTab.items) do
+				if item.catalyst and (item.catalystQuality or 0) > 0 then
+					local plain = new("Item"):Item((item:BuildRaw():gsub("\nCatalyst: [^\n]*", ""):gsub("\nCatalystQuality: [^\n]*", "")))
+					plain.name, plain.id, plain.source = item.name, id, item.source
+					raised[id], build.itemsTab.items[id] = item, plain
+				end
+			end
 			local ok, plan = pcall(export.BuildTable, build, {}, loadout)
+			for id, item in pairs(raised) do build.itemsTab.items[id] = item end
 			for item, name in pairs(called) do item.name = name end
 			for group, was in pairs(before) do group.mainActiveSkill, group.displaySkillList = was[1], was[2] end
 			if not ok then error(plan, 0) end
@@ -2000,6 +2010,9 @@ local function planner(name)
 						entry.level_said = said ~= nil and said > (item.base and item.base.req and item.base.req.level or 0)
 						entry.charms = item.charmLimit
 						entry.rarity, entry.item_level = item.rarity, item.itemLevel
+						if raised[items[slot].selItemId] then
+							entry.additional_text = ("%s\n\n<rgb(184, 218, 241)>{Then use %s Catalysts on it, to %d%% quality}"):format(entry.additional_text or "", (item:BuildRaw():match("Catalyst: ([^\n]+)")), item.catalystQuality)
+						end
 					end
 				end
 			end

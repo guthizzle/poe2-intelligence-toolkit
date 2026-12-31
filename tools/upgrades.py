@@ -90,6 +90,7 @@ A_LINE = {"fire_res": 38, "cold_res": 38, "lightning_res": 38, "chaos_res": 22, 
 LINE = 0.2         # the gain one more modifier in the wrong place costs, while choosing what to change next
 SETS = 60          # sets of changes measured for a plan with a budget; the rest are left on the sum of what each gains alone
 SOCKETED = ("runes", "soul-cores", "idols", "abyssal-bones")
+DAY = re.compile(r"\d{4}-\d\d-\d\d")   # when a price in words was asked
 EMOTION = re.compile(r"liquid-emotions/(?:diluted |concentrated |potent )?liquid \w+")   # the Ancient ones anoint nothing in a recipe
 KINDS = ("rare", "corruption", "rune", "anoint", "unique", "owned", "support", "passive", "swap", "attributes")
 SUPPORTS = 15      # supports of a skill that are tried in every place
@@ -788,7 +789,7 @@ class Upgrades(gs.Search):
             rows = [self.saved(next((k for k in self.book.rows if EMOTION.fullmatch(k) and k.endswith(" " + e.lower())), None)) for e in recipes().get(s.name, [])]
             if not rows or any(x is None for x, _ in rows):
                 return None, "unknown"
-            return sum(x for x, _ in rows), f"{sum(x for x, _ in rows):.3g} div for {', '.join(recipes()[s.name])}"
+            return sum(x for x, _ in rows), f"{sum(x for x, _ in rows):.3g} div for {', '.join(recipes()[s.name])} ({min(DAY.search(w)[0] for _, w in rows)})"
         return rare_price(next(iter(s.items.values()))) if s.kind == "rare" else (None, "unknown")
 
     def saved(self, key: str | None) -> tuple[float | None, str]:
@@ -827,7 +828,7 @@ def as_copied(raw: str, damage: tuple[str, ...] = ()) -> str:
 
 @lru_cache(None)
 def reckon(raw: str, damage: tuple[str, ...] = ()) -> dict | None:
-    """item_value.py's price of a rare: {"divine", "low", "high", "confidence"...}. None for a weapon without its damage lines, or what can't be read."""
+    """item_value.py's price of a rare: {"divine", "low", "high", "confidence"..., "near": the closest saved listings}. None for a weapon without its damage lines, or what can't be read."""
     import item_value
     import price_match
     if not damage and (db.where(gs.ROOT / "data/item-bases/bases.jsonl", name=base_of(raw)) or [{}])[0].get("item_class") in gs.MARTIAL:
@@ -835,7 +836,8 @@ def reckon(raw: str, damage: tuple[str, ...] = ()) -> dict | None:
     text = as_copied(raw, damage)
     try:
         item = market.read_item(text)
-        return item_value.value(item, price_match.features(listings.own_mods(item["mods"]), listings.shown_stats(text)))["price"]
+        got = item_value.value(item, price_match.features(listings.own_mods(item["mods"]), listings.shown_stats(text)))
+        return got["price"] and {**got["price"], "near": got["factors"][0]["listings"]}
     except (Problem, ValueError, SystemExit, KeyError):
         return None
 
