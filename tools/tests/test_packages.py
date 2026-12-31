@@ -111,12 +111,12 @@ class Packages(unittest.TestCase):
         r.scene = "boss"
         def one(**more):
             p = self.package()
-            for k, v in ({"deep": True, "adds": 0.1, "gain": {"boss": 0.1}, "score": -0.3, "hope": -0.1} | more).items():
+            for k, v in ({"deep": True, "adds": 0.1, "gain": {"boss": 0.1}, "score": -0.3, "hope": -0.1, "on": {"spirit_unreserved": 0}} | more).items():
                 setattr(p, k, v)
             return p
-        near, far, idle, guess = one(), one(hope=-0.5), one(adds=0.0), one()
+        near, far, idle, guess, unpaid = one(), one(hope=-0.5), one(adds=0.0), one(), one(on={"spirit_unreserved": -160})
         guess.shares = {"boss": (0.5, None)}
-        self.assertEqual(r.worth_trying([far, near, idle, guess]), [near])
+        self.assertEqual(r.worth_trying([far, near, idle, guess, unpaid]), [near])
 
     def test_what_was_tried_can_be_read_again(self):
         saved, said, p = [], io.StringIO(), self.package()

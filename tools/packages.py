@@ -68,6 +68,7 @@ FELT = 0.02         # of the damage: a state that adds less, or a package that g
 MOSTLY = 0.4        # of the fight the state has to hold for a search to count on it, always at its share
 MENDED = 0.6        # of the effective life lost with a resistance: what other gear is thought to win back, so that a near miss gets its search
 MENDS = 0.2         # of the score: how far behind a package may be before its gear is made again
+SPIRIT = 50         # how much missing Spirit other gear is thought to give back; an amulet rolls about as much
 LOSES = 0.6         # an enabler that costs more than this share of the damage by itself, state on, isn't looked at further
 
 
@@ -516,7 +517,7 @@ class Rank:
     def worth_trying(self, found: list[Package]) -> list[Package]:
         """Those a search should make gear and tree around: the state holds most of the fight by a settled share, it adds damage, and what the enabler costs is no more than new
         gear can mend. The most promising first."""
-        return sorted((p for p in found if p.deep and p.adds > FELT and p.shares[self.scene][1] and p.shares[self.scene][0] >= MOSTLY and p.gain[self.scene] > FELT and p.hope > -MENDS), key=lambda p: -p.hope)
+        return sorted((p for p in found if p.deep and p.adds > FELT and p.shares[self.scene][1] and p.shares[self.scene][0] >= MOSTLY and p.gain[self.scene] > FELT and p.hope > -MENDS and p.on["spirit_unreserved"] >= -SPIRIT), key=lambda p: -p.hope)
 
     def put_on(self, plan: dict, p: Package) -> dict:
         """This plan of one loadout with the package in it: enabler, payoffs, the passives given back for them, and the state ticked where Path of Building doesn't see it itself."""
