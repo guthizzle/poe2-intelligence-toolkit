@@ -20,7 +20,8 @@ Ask these of every skill, unique, passive and downside.
 - **Can I skip to the good part, or copy it?** Only the last strike of a combo; copies that each carry the whole engine.
 - **Where does the base damage live?** If not on the weapon, that slot is free for levels and utility.
 
-Then the ascendancy: name the scarce thing it supplies (fuel, a slot, a state, an immunity), against the next best.
+Then the ascendancy: name the scarce thing it supplies (fuel, a slot, a state, an immunity), against the next best. **A choice of class or build
+goes to the owner only from `fair_compare.py`**: a tuned build beside a draft shows who was tuned.
 
 ## 2. Prove the engine, then its damage line
 
@@ -59,6 +60,9 @@ In nine lines: both damage lines, with each share you counted; engine as a chain
 scaled and why; clear; boss at minute two; staying alive; mapping buttons; pieces it dies without, their slots and price;
 weakest link and what would prove it.
 Give one, or say that you found none.
+
+Asked for ideas? Pitch, then wait. "Make me a ..." is the yes: build it, all stages. Can't that skill reach the bar? Say so with the number,
+and build its best version all the same.
 
 Answer every past verdict that `start` printed, one by one. A template of its type is in `ledgers/archetypes/`.
 Stuck on one concept, with this page and the tools tried? `python tools/deep_dive.py list`: a last resort, to be announced.

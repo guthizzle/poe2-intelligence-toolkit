@@ -53,12 +53,14 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 ## Every job
 
-- `task.py`: starts a job with what is already known (`--blind` keeps back how others play the skill), and checks it at the end; `prompt <kind>` shows what an agent is told; also shows where the hours of all jobs went
+- `task.py`: starts a job with what is already known (`--blind` keeps back how others play the skill), and checks it at the end; `prompt <kind>` shows what an agent is told; also shows where the hours of all jobs went, and `times --split` every minute of one build
 - `shared_records.py`: brings your rules, minimums, verdicts and builds to another copy of the toolkit, such as one on a second account
 - `find.py`: searches the library, tests, past builds and decisions
-- `ledger.py`: your verdicts, tried combinations and known Path of Building mistakes
+- `ledger.py`: your verdicts, tried combinations (`tricks "Cyclone Invoker"`: those that fit a build, also from videos) and known Path of Building mistakes
 - `owner_rules.py`: the rules you gave, in your own words, with the date, what they are for and what checks them
 - `last_read.py`: one fresh reader looks at a finished build or craft the way you will see it, and says what you would object to
+- `fair_compare.py`: two builds, or one skill on two classes, side by side; it refuses the pair when one had more gear, jewels, points or searching than the other
+- `effort_review.py`: for as long as the build process is being mended, a fresh reader weighs the time a finished build took against what it gained, and says what to keep, speed up, change or drop
 - `message_check.py`: checks the words of a reply: pictures for tree advice, no act names, whole prices, no words of our own checks
 - `metrics.py`: which steps of the tools are slow or fail, and what a change to a tool did
 - `notes_check.py`: whether the agents' notes stay short and hold no old results

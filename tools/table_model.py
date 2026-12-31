@@ -47,6 +47,7 @@ RECORDS_NO_KEY = {   # the same for the records database
     "map_run.area": "the name the game showed; area_id is the key", "map_side_area.area": "the name the log gave; area_id is the key", "boss_fight.area": "as read off the screen; area_id is the key",
     "boss_prediction.build": "as saved; build_id is the key", "setup.build": "as saved; build_id is the key", "verdict.build": "as saved; build_id is the key", "combo.build": "as saved; build_id is the key",
     "prediction.build": "as saved; build_id is the key", "upgrade_price.build": "as saved; build_id is the key", "owner_test.build": "as saved; build_id is the key", "owner_question.build": "as saved; build_id is the key",
+    "effort_review.build": "the job in words, or its file; effort_review_job names the jobs",
 }
 RECORDS_ALONE = {
     "unmatched_word": "what fits no table", "note_link": "part of a row of any ledger, by saved_row", "owner_line": "part of an owner_test or an owner_question, by saved_row",

@@ -15,6 +15,7 @@ functions, never from a prompt, a note, a data file or memory. A judgement that 
    memory was shortened? `python tools/task.py prompt <kind>` prints the prompts without starting anything.
 3. **Finish:** `python tools/task.py finish <kind> ...` before anyone gets the result, with its receipt line beside it. Without one, call it unchecked.
    A receipt says it is legal and adds up, not that it is good. That is yours to judge.
+   A step asks for another agent and you can't start one? Leave it open, and say in the result that nobody else has read it.
 
 ## Finding your way
 

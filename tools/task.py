@@ -63,12 +63,15 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 import accounts  # noqa: E402
 import blind  # noqa: E402
 import job_guide  # noqa: E402
+import job_time  # noqa: E402
 import builds  # noqa: E402
 import characters  # noqa: E402
 import datasets  # noqa: E402
+import effort_review  # noqa: E402
 import gaps  # noqa: E402
 import job_watch  # noqa: E402
 import last_read  # noqa: E402
+import ledger  # noqa: E402
 import outcomes  # noqa: E402
 import owner_rules  # noqa: E402
 import paths  # noqa: E402
@@ -146,7 +149,6 @@ def version() -> dict:
 
 def known_ids(text: str) -> list[str]:
     """The ids given to --saved, each of which must exist here."""
-    import ledger  # stdlib only
 
     ids = [x for x in re.split(r"[\s,]+", text) if x]
     rows = {str(r.get("id")) for name in ledger.LEDGERS for r in ledger.rows(name, old=True)}
@@ -156,7 +158,8 @@ def known_ids(text: str) -> list[str]:
              for f in (ROOT / d).glob("*.md")}
     unknown = [x for x in ids if x not in rows and x not in marks and not (ROOT / "research" / "curated" / f"{x}.md").exists()]
     if unknown:
-        raise Missing(f"--saved names what isn't in this copy: {', '.join(unknown)}")
+        raise Missing(f"--saved names what isn't in this copy: {', '.join(unknown)}. It takes ids of ledger rows, library pages, raw entries and decisions. A craft, a build or a price is saved by its own tool, "
+                      "so it doesn't go here: when that is all there was, --skip saved=\"<its id> is saved with its own tool\"")
     return ids
 
 
@@ -195,7 +198,6 @@ def started_from(kind: str, job: str, blinded: bool) -> list[str]:
 
 def past_verdicts(job: str) -> list[str]:
     """What was said about this before: clashes with the job's words, then the verdicts on a build it names."""
-    import ledger
     from harness import registry
 
     names = {str(r.get("build")) for name in ("verdicts", "combos") for r in ledger.rows(name)}
@@ -332,6 +334,7 @@ def start(a) -> int:
     beside = ThreadPoolExecutor(3)   # these mostly wait for the shared folder, so they wait together
     done, found, before = beside.submit(earlier, job), beside.submit(library, job), beside.submit(runlog.measured_before, words(job), words)
     verdicts, gaps_known = past_verdicts(job), known_gaps(a.kind)   # both read the records database: one after the other
+    tricks = ledger.tricks(*ledger.named_in(job), leave_out=" ".join(verdicts)) if a.kind == "build" and not a.blind else []
     done = done.result()   # before this job is saved, or it finds itself
     if a.blind:
         done, verdicts = [], []
@@ -342,6 +345,7 @@ def start(a) -> int:
     runlog.CURRENT.write_text(json.dumps({"id": row["id"], "account": a.account, "kind": a.kind}), encoding="utf-8")
     for title, rows, none in (
             ("Past verdicts and checked combinations", verdicts, "none share its words. That is not approval."),
+            ("Saved tricks and pairings with its skills, items or ascendancy (try them, trust none that isn't proven)", tricks, ""),
             ("Library (open one: python tools/find.py --open <ref>)", found.result(), "nothing fits. Try the game's own terms first."),
             ("Earlier results", done, "none saved here."),
             ("What we said beside what really happened (each case: python tools/outcomes.py)", [] if a.blind else outcomes.at_start(a.kind), ""),
@@ -520,7 +524,7 @@ def web_visits(job: dict | None, none: bool, excused: dict[str, str]) -> tuple[d
     return kept, ""
 
 
-FATE = {"tool": "it is a tool of the toolkit now", "gap": "filed as a gap: what the toolkit lacked", "once": "for this one use"}
+FATE = {"tool": "it is a tool of the toolkit now", "gap": "filed as a gap: what the toolkit lacked", "once": "for this one use", "other": "somebody else's, found in a folder this job shares"}
 SKIPPED = {"node_modules", "site-packages", "__pycache__", ".git", "vendor"}
 
 
@@ -547,7 +551,7 @@ def fates(texts: list[str]) -> dict[str, str]:
     """--script <name>=<tool|gap|once>: <what>, checked."""
     out = pairs(texts, "--script")
     if bad := [n for n, w in out.items() if w.partition(":")[0].strip() not in FATE or not w.partition(":")[2].strip()]:
-        raise Missing(f"--script {bad[0]}=\"tool: <which>\", \"gap: <its id>\" or \"once: <why no later job needs it>\"")
+        raise Missing(f"--script {bad[0]}=\"tool: <which>\", \"gap: <its id>\", \"once: <why no later job needs it>\" or \"other: <whose>\"")
     return out
 
 
@@ -601,7 +605,7 @@ def finish(a, argv: list[str]) -> int:
     scripts = fates(a.script)
     if job and "*" not in scripts and (loose := [s for s in own_scripts(job, spent, Path(text).expanduser() if a.kind == "build" and is_build(text) else None) if s not in scripts]):
         missing.append(f"say what became of {len(loose)} script{'s' * (len(loose) > 1)} written during this job ({', '.join(loose[:8])}{' ...' if len(loose) > 8 else ''}). Would a later job need one? Then build it into the "
-                       "tool it belongs to, or file the gap. --script <name>=\"tool: <which>\", \"gap: <its id>\" or \"once: <why>\"; * is all of them")
+                       "tool it belongs to, or file the gap. --script <name>=\"tool: <which>\", \"gap: <its id>\", \"once: <why>\" or, when you didn't write it, \"other: <whose>\"; * is all of them")
     web, unlogged = web_visits(job, a.web == "none", pairs(a.no_visit, "--no-visit"))
     missing += [unlogged] if unlogged else []
     if missing:
@@ -664,6 +668,8 @@ def finish(a, argv: list[str]) -> int:
     if body.get("unproven"):
         print(f"NUMBERS UNCHECKED: {body['unproven']}. Say so beside the result. To check them, name craft.py's own run of this craft: --run \"craft.py show <id>\".")
     print(receipt.line(body))
+    if a.kind == "build" and job and (said := effort_review.asks(job["id"])):
+        print(said)
     return 0 if body["ok"] else 1
 
 
@@ -720,7 +726,28 @@ def timed(text: str) -> dict | None:
     return job
 
 
+def reviewing(a) -> int:
+    """Marks the start or end of somebody's review in the log, which is all it does: without it the time counts as the agent's own (tools/job_time.py)."""
+    if not current():
+        raise Missing("no job is open here")
+    print(f"{a.who}: {'out' if a.cmd == 'reviewing' else 'back'}." + (" When they answer: python tools/task.py reviewed \"" + a.who + "\"" if a.cmd == "reviewing" else ""))
+    return 0
+
+
+def split_times(a) -> int:
+    jobs, near = job_time.of(a.split, a.days, a.kind or "build")
+    if not jobs:
+        raise Missing(f"no {a.kind or 'build'} job of the last {a.days:g} days has these words or ids")
+    print("\n".join(f"{j['id']} ({j.get('outcome') or 'still open'}): {shorten(j['job'], 140)}" for j in jobs))
+    print("\n".join(["", *job_time.commands(jobs)]) if a.commands else "\n" + job_time.told(job_time.split(jobs), a.top))
+    if near:
+        print("Not counted, though they share many words: " + "; ".join(f"{j['id']} {shorten(j['job'], 60)}" for j in near[:5]))
+    return 0
+
+
 def times(a) -> int:
+    if a.split:
+        return split_times(a)
     since = f"{dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=a.days):%Y%m%d-%H%M%S}"
     files = [f for f in paths.private("jobs").glob("*.json") if f.name >= since]
     texts = [t for t in paths.texts(files).values() if not a.kind or f'"kind": "{a.kind}"' in t]
@@ -841,7 +868,7 @@ def main(argv: list[str]) -> int:
     f.add_argument("--accept", action="append", default=[], metavar="FINDING=WHY", help="why this failed check is no fault here; kept on the receipt")
     f.add_argument("--gaps", choices=["none"], help="no tool fell short in this job")
     f.add_argument("--no-gap", action="append", default=[], metavar="TOOL=WHY", help="why a tool the log points at was fine")
-    f.add_argument("--script", action="append", default=[], metavar="NAME=FATE", help="what became of a script written in this job: tool: <which>, gap: <id> or once: <why>; the name * is all of them")
+    f.add_argument("--script", action="append", default=[], metavar="NAME=FATE", help="what became of a script written in this job: tool: <which>, gap: <id>, once: <why> or other: <whose>; the name * is all of them")
     f.add_argument("--web", choices=["none"], help="this job visited no web page or search for game data")
     f.add_argument("--no-visit", action="append", default=[], metavar="HOST=WHY", help="an address the watcher noted that was no lookup of game data")
     f.add_argument("--no-price", action="store_true", help="price: the result is a link, a list or listings, and names no price")
@@ -856,7 +883,13 @@ def main(argv: list[str]) -> int:
     t.add_argument("--kind", choices=PROOF)
     t.add_argument("--days", type=float, default=7)
     t.add_argument("--top", type=int, default=8, help="rows in each list")
+    t.add_argument("--split", nargs="+", metavar="ID|WORDS", help="the jobs of one build, by id or by words of the build: where every minute went, by the kind of work, and what each check measured")
+    t.add_argument("--commands", action="store_true", help="with --split: every command in order")
     t.set_defaults(do=times)
+    for name, what in (("reviewing", "a reviewer has started: say who, so that their time isn't counted as yours"), ("reviewed", "that reviewer has answered")):
+        m = sub.add_parser(name, help=what)
+        m.add_argument("who")
+        m.set_defaults(do=reviewing)
     v = sub.add_parser("verify", help="run a receipt again")
     v.add_argument("file")
     v.set_defaults(do=verify)

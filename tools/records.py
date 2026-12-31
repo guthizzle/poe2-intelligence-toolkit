@@ -23,6 +23,7 @@ import argparse
 import contextlib
 import csv
 import functools
+import gzip
 import hashlib
 import io
 import json
@@ -35,6 +36,7 @@ import sys
 import tempfile
 import threading
 import time
+import zlib
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -229,6 +231,11 @@ def counts_of(text: str | None) -> list[tuple[str, float | None]]:
 
 def _counted(row: dict, save: str) -> dict[str, list]:
     return {"fight_plan_count": [{"n": n, "part": part, "hits_ps": hits} for n, (part, hits) in enumerate(counts_of(row.get("counts")), 1)]}
+
+
+def _weighed(row: dict, save: str) -> dict[str, list]:
+    return {"effort_review_part": [{"n": n, **{k: p.get(k) for k in ("part", "minutes", "outcome", "gained", "why", "gap")}} for n, p in enumerate(row["parts"], 1)],
+            "effort_review_job": [{"n": n, "job_id": j} for n, j in enumerate(row["jobs"], 1)]}
 
 
 def _outlook_days(row: dict, save: str) -> dict[str, list]:
@@ -472,6 +479,7 @@ KINDS: dict[str, Kind] = {
                                                                              dropped="dropped_at"), ("id", "at"), lambda row, save: {}, _lines("owner_rule_line", jobs="job", checks="check")),
     "last-reads": Kind("last_read", ("owner-records/last-reads/*.jsonl",), same("id", "at", "job_id", "kind", "subject", "asked", "message", "reader", "verdict", "read_at"), ("id", "at"),
                        lambda row, save: {}, _lines("last_read_line", shown="shown", objections="objection", answered="answered")),
+    "effort-reviews": Kind("effort_review", ("build-records/effort-reviews/*.jsonl",), same("id", "at", "build", "minutes", "reader"), ("id", "at"), parts=_weighed),
     "owner-tests": Kind("owner_test", ("owner-records/tests/*.jsonl",), same("id", "at", "place", "title", "build", "picked", "minutes", "why", "until", "pass", "fail",
                                                                              "why_dropped", record="film", added="added_at", dropped="dropped_at"), ("id", "at"), _outcome,
                         _lines("owner_line", need="need", steps="step", runs="run")),
@@ -581,10 +589,12 @@ def _open(path: Path) -> sqlite3.Connection:
 
 
 def _fitting_snapshots() -> list[Path]:
-    """The dated copies of this version, oldest first. The version is in a database's first 100 bytes, so none of 200 MB is fetched to be refused."""
+    """The dated copies of this version, oldest first. The version is in a database's first 100 bytes, so none is fetched whole to be refused."""
     out = []
-    for path in sorted((folder() / "records" / "snapshots").glob("*.sqlite")):
-        with contextlib.suppress(OSError), open(path, "rb", buffering=0) as f:
+    for path in sorted((folder() / "records" / "snapshots").glob("*.sqlite*")):
+        if path.suffix not in (".sqlite", ".gz"):
+            continue
+        with contextlib.suppress(OSError, EOFError), (gzip.open(path, "rb") if path.suffix == ".gz" else open(path, "rb", buffering=0)) as f:
             if int.from_bytes(f.read(100)[60:64], "big") == version():
                 out.append(path)
     return out
@@ -597,8 +607,9 @@ def _new(place: Path) -> None:
     os.close(handle)
     try:
         for old in reversed(_fitting_snapshots()):
-            with contextlib.suppress(sqlite3.Error, OSError):
-                shutil.copyfile(old, name)
+            with contextlib.suppress(sqlite3.Error, OSError, EOFError, zlib.error):
+                with gzip.open(old, "rb") if old.suffix == ".gz" else open(old, "rb") as packed, open(name, "wb") as whole:
+                    shutil.copyfileobj(packed, whole, 1 << 20)
                 with contextlib.closing(_open(Path(name))) as con:
                     if con.execute("pragma quick_check").fetchone()[0] == "ok":
                         break
@@ -1005,7 +1016,7 @@ def setting(name: str) -> str | None:
 
 
 def set_setting(name: str, value: str, at: str = "") -> None:
-    save("owner-settings", {"id": name, "at": at or datetime.now(timezone.utc).isoformat(timespec="seconds"), "value": value})
+    save("owner-settings", {"id": name, "at": at or datetime.now(timezone.utc).isoformat(timespec="microseconds"), "value": value})
 
 
 def monthly(name: str) -> list[dict]:
@@ -1042,19 +1053,22 @@ def named(old: str) -> list[tuple[str, str, str]]:
 
 
 def snapshot(force: bool = False) -> Path | None:
-    """A dated copy of the database beside the saves, when the newest of this version is a day old. Only the newest few stay: each holds all there is."""
+    """A dated copy of the database beside the saves, when the newest of this version is a day old. Only the newest few stay: each holds all there is.
+    Packed: the whole one passed the 500 MB a shared folder takes in one file, and a seventh of it is fetched faster."""
     place = folder() / "records" / "snapshots"
     have = _fitting_snapshots()   # after a change to the tables there is none, and every new copy would read all saves one by one
     if not folder().is_dir() or have and not force and time.time() - have[-1].stat().st_mtime < SNAPSHOT_AFTER:
         return None
     place.mkdir(parents=True, exist_ok=True)
-    name = f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-{secrets.token_hex(3)}.sqlite"
+    name = f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-{secrets.token_hex(3)}.sqlite.gz"
     with tempfile.TemporaryDirectory() as tmp:
-        _con().execute("vacuum into ?", (str(Path(tmp) / name),))
+        _con().execute("vacuum into ?", (str(Path(tmp) / "whole"),))
+        with open(Path(tmp) / "whole", "rb") as whole, gzip.open(Path(tmp) / name, "wb", compresslevel=1) as packed:
+            shutil.copyfileobj(whole, packed, 1 << 20)
         shutil.copyfile(Path(tmp) / name, place / f"{name}.part")
     os.replace(place / f"{name}.part", place / name)
-    for old in sorted(place.glob("*.sqlite"))[:-KEPT]:
-        if re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{6}\.sqlite", old.name):
+    for old in sorted(p for p in place.glob("*.sqlite*") if p.suffix != ".part")[:-KEPT]:
+        if re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{6}\.sqlite(\.gz)?", old.name):
             with contextlib.suppress(OSError):
                 old.unlink()
     return place / name
