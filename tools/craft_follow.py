@@ -24,7 +24,7 @@ from pathlib import Path
 import craft
 import craft_market as market
 import craft_page
-import paths
+import craft_sim
 import prices
 import route_finder
 
@@ -39,7 +39,7 @@ def start_of(r: dict) -> dict:
 
 
 def follow(made: dict, starts: list[dict], tries: int, way: str) -> dict:
-    task = {"craft": made["crafts"][0], "openers": made["openers"], "sim": str(paths.private("crafting", "sim")), "starts": starts, "tries": tries, "way": way}
+    task = {"craft": made["crafts"][0], "openers": made["openers"], "sim": str(craft_sim.exported(craft_sim.bases()[made["crafts"][0]["base"].lower()]["pool"])), "starts": starts, "tries": tries, "way": way}
     done = subprocess.run(["node", str(FOLLOW)], input=json.dumps(task), capture_output=True, text=True, encoding="utf-8")
     if done.returncode:
         raise SystemExit(f"the page couldn't be followed: {done.stderr[-1500:]}")

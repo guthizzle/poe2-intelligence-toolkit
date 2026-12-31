@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mods  # noqa: E402
 import records  # noqa: E402
 import top_gear  # noqa: E402
+import wearers  # noqa: E402
 
 top_gear_shape = mods.shape
 LIFE, FIRE = "# to maximum [Life|Life]", "#% to [Fire] Resistance"
@@ -85,11 +86,39 @@ class TopGear(unittest.TestCase):
                                              ("body armour", "Body Armour", "Vile Robe", "body-armours-int", True), ("Secured Wraps", "Gloves", "Secured Wraps", "gloves-dex", True)):
             self.assertEqual(top_gear.fits(what, slot, base, kind), want, what)
 
+    def test_targets_creators_and_the_league_are_rows_that_commands_change(self):
+        self.run_it("league", "Some League", "some-league")
+        self.run_it("creator", "one")
+        self.run_it("creator", "two")
+        self.assertIn("1 creators are read: two", self.run_it("creator", "one", "--drop"))
+        with self.assertRaises(SystemExit):
+            self.run_it("target", "t", "--name", "a ring")
+        self.run_it("target", "t", "--name", "a ring", "--item", "Ring", "--line", "# to Spirit")
+        self.run_it("target", "t", "--finished", "s")   # only what changes
+        t = top_gear.targets()
+        self.assertEqual((t["creators"], t["league"], t["overview"]), (["two"], "Some League", "some-league"))
+        self.assertEqual([(x["id"], x["name"], x["lines"], x["finished"]) for x in t["targets"]], [("t", "a ring", ["# to Spirit"], "s")])
+        self.run_it("target", "t", "--drop")
+        self.assertEqual(top_gear.targets()["targets"], [])
+
+    def test_a_search_answers_with_its_newest_read(self):
+        results = self.root / "profit-crafting/market-map/overnight/results"
+        results.mkdir(parents=True)
+        for n, day in ((9, "02"), (5, "01")):
+            (results / f"{n}-s.tsv").write_text(f"# s: 1,{n}00 listed, 0 read at 2026-01-{day}T10:00Z, tiers on 0 of 0 mods\n", encoding="utf-8")
+        self.assertEqual(top_gear.searches(), {"s": {"listed": 1900, "seen": "2026-01-02T10:00Z", "asks": []}})
+
+    def test_wearers_of_a_base_come_from_the_newest_count_that_names_it(self):
+        self.save("2026-01-01", worn(100, 40) | {"bases": [["Gold Ring", 60], ["Iron Ring", 7]]})
+        self.save("2026-01-02", worn(200, 100) | {"bases": [["Gold Ring", 90]]}, worn(50, 5) | {"item": "Amulet", "bases": [["Gold Ring", 3]]})
+        self.assertEqual(wearers.of_base("Gold Ring"), {"n": 90, "kind": "Ring", "total": 200, "day": "2026-01-02", "level": 95})
+        self.assertEqual((wearers.of_base("Iron Ring")["n"], wearers.of_base("Iron Ring")["day"]), (7, "2026-01-01"))
+        self.assertIsNone(wearers.of_base("Bone Ring"))
+
     def test_rank_puts_the_scarcest_first_and_says_what_was_not_searched(self):
-        (self.root / "crafting").mkdir()
-        rows = [{"id": i, "name": i, "item": "Ring", "lines": [LIFE], "finished": f} for i, f in (("many", "s-many"), ("few", "s-few"), ("new", ""))]
-        (self.root / "crafting/top-gear.json").write_text(json.dumps({"creators": [], "league": "L", "overview": "o", "targets": rows}), encoding="utf-8")
-        results = self.root.joinpath(*top_gear.RESULTS)
+        for i, f in (("many", "s-many"), ("few", "s-few"), ("new", "")):
+            top_gear.set_target("target", i, name=i, item="Ring", base="", lines=[LIFE], finished=f)
+        results = self.root / "profit-crafting/market-map/overnight/results"
         results.mkdir(parents=True)
         for name, n in (("many", "1,000"), ("few", "10")):
             (results / f"0-s-{name}.tsv").write_text(f"# s-{name}: {n} listed, 0 read at 2026-01-01T10:00Z, tiers on 0 of 0 mods\n", encoding="utf-8")
@@ -100,9 +129,8 @@ class TopGear(unittest.TestCase):
         self.assertIn("not searched", table[2])
 
     def test_rank_warns_of_a_cut_off_search_and_names_a_route(self):
-        (self.root / "crafting").mkdir()
         target = {"id": "t", "name": "Bow", "item": "Bow", "base": "Warmonger Bow", "lines": ["# to Level of all Attack Skills"], "finished": "s"}
-        (self.root / "crafting/top-gear.json").write_text(json.dumps({"creators": [], "league": "L", "overview": "o", "targets": [target]}), encoding="utf-8")
+        top_gear.set_target("target", "t", **{k: v for k, v in target.items() if k != "id"})
         found = {"s": {"listed": 1632, "seen": "2026-01-01T10:00Z", "asks": [1.0, 2.0]}}
         with mock.patch.object(top_gear, "searches", lambda: found):
             out = self.run_it("rank")

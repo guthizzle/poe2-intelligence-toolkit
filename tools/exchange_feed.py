@@ -34,21 +34,13 @@ import sys
 import time
 from pathlib import Path
 
+import craft_rules
 import exchange_store
 import prices
+import records
 from exchange_store import DIVINE, HOUR, ORBS, Trade
 
 QUOTES = {"divine": "Divine Orb", "chaos": "Chaos Orb", "exalted": "Exalted Orb"}
-# output -> ([(count, input)], gold per craft if every item bought and sold pays
-# poe2db's listed exchange gold; None = not read). Recipes: R-0061, S-0235.
-RECIPES = {
-    "Concentrated Liquid Isolation": ([(3, "Concentrated Liquid Suffering")], 3 * 920 + 1000),
-    "Concentrated Liquid Suffering": ([(3, "Concentrated Liquid Fear")], 3 * 700 + 920),
-    "Concentrated Liquid Fear": ([(3, "Liquid Despair")], 3 * 520 + 700),
-    "Liquid Despair": ([(3, "Liquid Disgust")], 3 * 400 + 520),
-    "Simulacrum": ([(300, "Simulacrum Splinter")], 300 * 3 + 1000),
-    "Origin Core": ([(1, "Origin Spark"), (1, "Origin Cradle")], 3000),
-}
 
 
 def rates(trades: list[Trade]) -> dict[str, float]:
@@ -294,10 +286,24 @@ def bought(hours: int, league: str) -> dict[int, dict]:
     return out
 
 
-def margin(data, hour, lag, recipe, buy, sell):
+def recipes() -> dict[str, list[tuple[int, str]]]:
+    """{what is made: [(how many, of what)]}, from craft_recipe."""
+    out: dict[str, list[tuple[int, str]]] = {}
+    for makes, count, takes in craft_rules.tables().execute("select makes, count, takes from craft_recipe order by rowid"):
+        out.setdefault(makes, []).append((count, takes))
+    return out
+
+
+def fees() -> dict[str, int]:
+    """Gold the exchange takes for one of an item bought there, as last read (tools/flips.py reads it again)."""
+    saved = records.rows("exchange-fees")
+    newest = max((r["at"] for r in saved), default="")
+    return {r["item"]: r["gold"] for r in saved if r["at"] == newest}
+
+
+def margin(data, hour, lag, inputs, recipe, buy, sell):
     """(cost, sale) in divines for one craft, or None if a side didn't trade."""
     now, later = data.get(hour, {}), data.get(hour + 3600 * lag, {})
-    inputs = RECIPES[recipe][0]
     if any((n, buy) not in now for _, n in inputs) or (recipe, sell) not in later:
         return None
     return sum(k * now[(n, buy)][0] for k, n in inputs), later[(recipe, sell)][0]
@@ -308,27 +314,33 @@ def margins(a) -> None:
     print(f"{len(data)} hours; buy at that hour's average, sell {a.lag} h later at the average\n")
     print("| Recipe | Buy with | Sell for | Median margin | Worst 10% of hours | Loss-making hours | Units sold/h | Gold per div of profit |")
     print("|---|---|---|---|---|---|---|---|")
-    for recipe, (_, gold) in RECIPES.items():
+    fee = fees()
+    for recipe, inputs in recipes().items():
+        paid = [fee.get(recipe), *(fee.get(x) and k * fee[x] for k, x in inputs)]
+        gold = sum(paid) if all(paid) else None   # when everything bought and the result sold pays
         for buy, sell in (("chaos", "divine"), ("chaos", "chaos"), ("divine", "divine")):
-            got = [x for h in sorted(data) if (x := margin(data, h, a.lag, recipe, buy, sell))]
+            got = [x for h in sorted(data) if (x := margin(data, h, a.lag, inputs, recipe, buy, sell))]
             if len(got) < 12:
                 continue
             m = sorted(s / c - 1 for c, s in got)
             units = statistics.median(data[h][(recipe, sell)][1] for h in data if (recipe, sell) in data[h])
             profit = statistics.median(s - c for c, s in got)
             print(f"| {recipe} | {buy} | {sell} | {100 * statistics.median(m):+.1f}% | {100 * m[len(m) // 10]:+.1f}% | "
-                  f"{sum(x < 0 for x in m)}/{len(m)} | {units:,.0f} | {f'{gold / profit:,.0f}' if profit > 0 else '-'} |")
+                  f"{sum(x < 0 for x in m)}/{len(m)} | {units:,.0f} | {f'{gold / profit:,.0f}' if gold and profit > 0 else '-'} |")
 
 
 def backtest(a) -> None:
     """Whole crafts only; every cycle puts all it can into the recipe."""
+    inputs = recipes().get(a.recipe)
+    if not inputs:
+        raise SystemExit(f"no recipe makes {a.recipe!r}; have: {', '.join(recipes())}")
     data = bought(a.hours, a.league)
     hours = sorted(data)
     ends = []
     for start in range(a.lag):
         bank, cycles, low = a.bankroll, 0, a.bankroll
         for h in hours[start::a.lag]:
-            got = margin(data, h, a.lag, a.recipe, "chaos", "divine")
+            got = margin(data, h, a.lag, inputs, a.recipe, "chaos", "divine")
             if not got:
                 continue
             cost, sale = got[0], got[1] * (1 - a.slip / 100)
@@ -375,7 +387,7 @@ def main() -> int:
     m = sub.add_parser("margins")
     m.add_argument("--lag", type=int, default=1)
     b = sub.add_parser("backtest")
-    b.add_argument("--recipe", choices=list(RECIPES), required=True)
+    b.add_argument("--recipe", required=True)
     b.add_argument("--bankroll", type=float, default=20)
     b.add_argument("--lag", type=int, default=3)
     b.add_argument("--slip", type=float, default=3, help="percent worse than average on the sale")

@@ -199,10 +199,9 @@ def rolled(line: str) -> str:
 
 def worn() -> dict[str, dict]:
     """What the saved characters wear, from their build files, as rows."""
-    out = {}
+    out, known = {}, {r["name"].lower(): r for r in records.rows("characters")}
     for file in sorted(paths.private("characters").glob("*.xml")):
-        about = file.with_suffix(".json")
-        about = json.loads(about.read_text(encoding="utf-8")) if about.exists() else {}
+        about = known.get(file.stem, {})
         for item in ET.parse(file).getroot().iter("Item"):
             raw = [x.strip() for x in (item.text or "").strip().splitlines()]
             if len(raw) < 2 or not raw[0].startswith("Rarity: "):

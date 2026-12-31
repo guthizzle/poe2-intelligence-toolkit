@@ -59,6 +59,25 @@ class Parts(unittest.TestCase):
         t.items["Boots"] = "old"
         self.assertEqual((t.ask([a]), len(asked)), (first[:1], 2))
 
+    def test_the_second_weapon_set_is_tuned_and_one_weapon_in_both_sets_changes_in_both(self):
+        """A build that fights with set 2 had its greatswords left alone, and an open prefix on each: 24% damage."""
+        self.assertLessEqual({"Weapon 1 Swap", "Weapon 2 Swap"}, set(gear_tune.TUNED))
+        self.assertEqual(gear_tune.twins({"Weapon 1": "a", "Weapon 1 Swap": "a", "Weapon 2": "b", "Weapon 2 Swap": "c"}), {"Weapon 1 Swap": "Weapon 1"})
+        t = gear_tune.Tune.__new__(gear_tune.Tune)
+        t.items, t.open, t.corruptible, t.legacied, t.socketed, t.supported, t.picks = {"Weapon 1": "a", "Weapon 1 Swap": "a"}, [], [], [], [], [], []
+        t.catalysed, t.a = ["Weapon 1"], mock.Mock()
+        with mock.patch.object(t, "catalysts", lambda slot: [gear_tune.Move("better", {slot: "z"})]):
+            self.assertEqual([(m.items, m.where) for m in t.moves()], [({"Weapon 1": "z", "Weapon 1 Swap": "z"}, {"Weapon 1", "Weapon 1 Swap"})])
+
+    def test_a_bought_item_keeps_its_lines_and_a_locked_one_stays(self):
+        """Both greatswords of a build were real copies: the search put an essence over a fractured line, beside a line already crafted."""
+        t = gear_tune.Tune.__new__(gear_tune.Tune)
+        t.held, t.uncounted, t.aims = set(), set(), mock.Mock(**{"line_stays.return_value": False, "no.return_value": False})
+        text = "Rarity: RARE\n{}\nGreatsword\nItem Level: 82\nImplicits: 0\n{{fractured}}Adds 96 to 136 Cold Damage\n160% increased Physical Damage"
+        for name, free in (("Searched", [False, True]), ("Listed 8a457fc4", [False, False])):
+            lines, _, mods = gear_search.worn_mods(text.format(name))
+            self.assertEqual([not t.stays("Weapon 1", lines, m) for m in mods], free, name)
+
     def test_corruptions_and_legacies_as_moves(self):
         belt = "Rarity: UNIQUE\nMageblood\nUtility Belt\nImplicits: 0\nLegacy of Jade\nLegacy of Jade\nLegacy of Ruby\nLegacy of Topaz"
         t = gear_tune.Tune.__new__(gear_tune.Tune)

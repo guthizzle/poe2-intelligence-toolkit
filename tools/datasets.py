@@ -38,6 +38,7 @@ BUILD = {
     "atlas-tree": "get.py atlas_tree",
     "buffs": "get.py buffs --replace",
     "client-stats": "get.py client_stats --replace",
+    "conditions": "get.py conditions --replace",
     "game-constants-1_0": "get.py constants --replace",
     "hideout-decorations": "get.py decorations --replace",
     "item-bases": "item_catalogue_build.py <repoe jsonl> <poe2db jsonl> --weights <later poe2db jsonl>",
@@ -62,6 +63,7 @@ BUILD = {
 BUILT_BY = {
     "affinities": ("affinities_build.py",),
     "ascendancies": ("ascendancy_build.py",),
+    "conditions": ("conditions_build.py", "pob/conditions.lua"),
     "keywords": ("keywords_build.py",),
     "passives-1_0": ("passives_build.py",),
     "pob-facts": ("pob_facts.py",),

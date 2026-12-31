@@ -133,4 +133,6 @@ requests made since the backup are unknown. Never start an empty ledger instead.
   Claude project threads may not load them, so there the rule rests on instructions.
 - It can't look at the same listings again: the page has no such view. A narrow search, cheapest first, comes closest.
 - `trade_page.js` reads the page's own markup, so a redesign of the site breaks it. The tests use a pretend page.
+  Until 2026-12-31 it missed the word Corrupted on some listings. `listings.py add` marks those that carry an enchantment only corruption gives;
+  a saved "not corrupted" from an older search that didn't filter on it can still be wrong.
   It made 7 real visits on 2026-12-23 (4 cheapest first, 3 newest first); the first one's rows were compared with the page and matched.

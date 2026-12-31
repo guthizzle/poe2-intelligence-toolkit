@@ -11,9 +11,12 @@
         Jewels are counted on the creators and ladder characters read, not on the whole ladder
   python tools/top_gear.py rank                      every target: who wears exactly that, how many are for sale, the cheapest asks, wearers per listing, and its best saved route from craft.py
 
-Targets are kept in <private folder>/crafting/top-gear.json: {"creators": [...], "league": "...", "overview": "...", "targets": [{"id", "name", "item": "Gloves",
-"base": "" or a base, "lines": ["# to Level of all Melee Skills", ...] as `lines` prints them, "finished": "<id of the saved trade search>",
-"start": "<id of another>"}]}. What was read is in the records database (worn_look, worn_item, worn_roll, worn_count). A target's lines count wearers of any roll: the trade search has the rolls.
+  python tools/top_gear.py target <id> --name "+3 melee gloves" --item Gloves [--base "<base>"] --line "# to Level of all Melee Skills" [--finished <trade search>] [--start <another>] [--note ...]
+        counts one more item from the next capture on, or changes one: give only what changes. --drop takes it out. Lines as `lines` prints them
+  python tools/top_gear.py creator <name> [--drop]          reads one creator more, or no longer
+  python tools/top_gear.py league "<name>" <poe.ninja's word for it, such as conquerors-of-wraeclast>      a new league
+
+Targets and creators are in the records database (gear_target), and so is what was read (worn_look, worn_item, worn_roll, worn_count). A target's lines count wearers of any roll: the trade search has the rolls.
 Counts say who wears it today, so who may want a better one; nobody here is known to be buying. Asks, not sales. Stdlib only.
 """
 from __future__ import annotations
@@ -35,7 +38,6 @@ import records
 from records import plain
 
 FOLDER = ("meta", "top-gear")
-RESULTS = ("profit-crafting", "market-map", "overnight", "results")
 MARKS = (("imp", "I:"), ("ench", "E:"), ("fr", "F:"), ("ex", ""), ("de", "D:"), ("cr", "C:"))
 MARK = {records.WORN_LINES[key]: mark for key, mark in MARKS}
 PROPS = {"quality": "quality", "energy shield": "es", "armour": "ar", "evasion rating": "ev"}
@@ -59,8 +61,22 @@ def newest(kind: str, days: dict[str, list[dict]]) -> tuple[str, list[dict]]:
 
 
 def targets() -> dict:
-    path = paths.private("crafting", "top-gear.json")
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"creators": [], "league": "", "overview": "", "targets": []}
+    """What the next capture reads: {"creators": [names], "league", "overview" (poe.ninja's word for the league), "targets": [{"id", "name", "item", "base", "lines", "finished", "start"}]}."""
+    of = {what: [r for r in records.kept("gear-targets") if r["what"] == what and not r.get("dropped")] for what in ("creator", "league", "target")}
+    league = max(of["league"], key=lambda r: r["at"], default={"id": "", "name": ""})
+    return {"creators": [r["id"] for r in of["creator"]], "league": league["name"], "overview": league["id"], "targets": of["target"]}
+
+
+def set_target(what: str, ident: str, **fields) -> dict:
+    """Saves a target, creator or league, or changes one."""
+    all_ = records.kept("gear-targets")
+    row = next((r for r in all_ if (r["what"], r["id"]) == (what, ident)), None)
+    if not row:
+        row = {"what": what, "id": ident}
+        all_.append(row)
+    row |= fields
+    records.keep("gear-targets", all_)
+    return row
 
 
 # --- who wears what --------------------------------------------------------------
@@ -149,16 +165,19 @@ def as_item(x: dict) -> tuple[dict, dict[str, float]]:
 # --- supply: what the saved trade searches saw ----------------------------------
 def searches() -> dict[str, dict]:
     """{search id: its newest result}: how many were listed, when, and the asks read, in divines."""
-    rate = {}
+    rate: dict[str, float] = {}
     for i in listings.saved(None):
         if i["div"] and (m := re.match(r"([\d.]+) (\S+)", i["price"])) and float(m[1]):
             rate[m[2]] = i["div"] / float(m[1])
     found: dict[str, dict] = {}
-    for text in paths.texts(sorted(paths.private(*RESULTS).glob("*.tsv"))).values():
-        head = re.match(r"# (\S+): ([\d,]+) listed, \d+ read at (\S+?Z)", text or "")
-        if head and (head[1] not in found or found[head[1]]["seen"] < head[3]):
-            asks = [m for line in text.splitlines()[1:] if line.startswith("listed") and (m := re.match(r"([\d.]+) (\S+)", line.split("\t")[4]))]
-            found[head[1]] = {"listed": int(head[2].replace(",", "")), "seen": head[3], "asks": sorted(float(m[1]) * rate.get(m[2], 0) for m in asks if rate.get(m[2]))}
+    con = records.connect("trade-searches", "listings")
+    for ident, listed, seen in con.execute("select id, listed, seen_at from trade_search order by seen_at"):
+        found[ident] = {"listed": listed, "seen": seen, "asks": []}   # the newest read stays
+    for ident, seen, amount, unit in con.execute("select search, time, price_amount, price_unit from listing_seen where state = 'listed' and search in (select id from trade_search) order by price_amount"):
+        if seen == found[ident]["seen"] and amount and rate.get(unit):
+            found[ident]["asks"].append(amount * rate[unit])
+    for s in found.values():
+        s["asks"].sort()
     return found
 
 
@@ -166,7 +185,7 @@ def searches() -> dict[str, dict]:
 def cmd_plan(a) -> None:
     t, (_, last) = targets(), newest("worn", captures())
     if not t["overview"]:
-        raise SystemExit("name the league first: \"league\" and \"overview\" in <private folder>/crafting/top-gear.json")
+        raise SystemExit("name the league first: python tools/top_gear.py league \"<name>\" <poe.ninja's word for it>")
     known = listings.bases()
     own = {}   # a base belongs to the kind that wears it most: a weapon search also counts the weapon in the other set
     for r in last:
@@ -179,6 +198,34 @@ def cmd_plan(a) -> None:
     print(f"2. Open https://poe.ninja/poe2/builds/streamers , run the same file there, then:\n\ngear.creators({json.dumps(t['creators'])}, {json.dumps(t['league'])})\n")
     print(f"3. Back on the first page, for the top ladder characters (about 17 minutes):\n\ngear.ladder({json.dumps(t['overview'])}, 14, 3)\n")
     print("4. gear.state() until each says done, save each gear.text() as a file, and: python tools/top_gear.py add <file> <file>")
+
+
+def cmd_target(a) -> None:
+    given = {k: v for k in ("name", "item", "base", "finished", "start", "note") if (v := getattr(a, k)) is not None} | ({"lines": a.line} if a.line else {})
+    old = next((r for r in records.kept("gear-targets") if (r["what"], r["id"]) == ("target", a.id)), {})
+    whole = {"base": "", **old, **given}
+    if not a.drop and (missing := [k for k in ("name", "item", "lines") if not whole.get(k)]):
+        raise SystemExit(f"a new target needs {', '.join('--' + k.removesuffix('s') for k in missing)}")
+    if not a.drop and not any(fits(whole["item"], k, "", "") for k in KINDS):
+        raise SystemExit(f"--item {whole['item']!r} is no slot or kind; have: {', '.join(KINDS)}")
+    if whole["base"] and whole["base"] not in listings.bases():
+        raise SystemExit(f"no base is called {whole['base']!r}")
+    set_target("target", a.id, **{k: v for k, v in whole.items() if k not in ("what", "id", "at", "place", "dropped")}, dropped=stamp() if a.drop else None)
+    print(f"{'dropped' if a.drop else 'saved'}: {a.id}. {len(targets()['targets'])} targets")
+
+
+def cmd_creator(a) -> None:
+    set_target("creator", a.name, dropped=stamp() if a.drop else None)
+    print(f"{len(names := targets()['creators'])} creators are read: {', '.join(names)}")
+
+
+def cmd_league(a) -> None:
+    set_target("league", a.word, name=a.name, since=stamp())
+    print(f"the next capture reads {a.name}")
+
+
+def stamp() -> str:
+    return f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
 
 
 def cmd_add(a) -> None:
@@ -311,6 +358,21 @@ def main() -> None:
     p.add_argument("--value", action="store_true")
     p.set_defaults(run=cmd_items)
     sub.add_parser("rank").set_defaults(run=cmd_rank)
+    p = sub.add_parser("target")
+    p.add_argument("id")
+    for word in ("name", "item", "base", "finished", "start", "note"):
+        p.add_argument(f"--{word}")
+    p.add_argument("--line", action="append", help="a line it must have, as `lines` prints it; once for each")
+    p.add_argument("--drop", action="store_true")
+    p.set_defaults(run=cmd_target)
+    p = sub.add_parser("creator")
+    p.add_argument("name")
+    p.add_argument("--drop", action="store_true")
+    p.set_defaults(run=cmd_creator)
+    p = sub.add_parser("league")
+    p.add_argument("name")
+    p.add_argument("word", help="as in poe.ninja's address")
+    p.set_defaults(run=cmd_league)
     a = ap.parse_args()
     if a.cmd in ("items", "lines", "rank") and blind.subject():
         sys.exit("BLIND JOB: what top players wear is kept back until the job is finished or stopped (tools/blind.py)")

@@ -30,12 +30,12 @@ class Of(NamedTuple):
 GAME = {   # key table -> the ids of the game database it holds
     "known_base": Of("item_base", "id"), "known_modifier": Of("modifier", "id"), "known_item": Of("item_name", "name"), "known_passive": Of("passive", "name"), "known_node": Of("tree_node", "node"),
     "known_ascendancy": Of("ascendancy", "name"), "known_area": Of("area", "id"), "known_monster": Of("monster_name", "name"), "known_decoration": Of("decoration", "id"), "known_pool": Of("pool", "id"),
-    "known_stage": Of("route_stage", "n")}
+    "known_stage": Of("route_stage", "n"), "known_condition": Of("condition", "id")}
 SAVED = {   # key table -> the columns whose ids it holds: the first is the table that is about such a thing
     "known_build": ("build.id",), "known_rule": ("owner_rule.id",), "known_note": ("verdict.id", "combo.id", "prediction.id", "pob_delta.id", "upgrade_price.id"), "known_job": ("job.id", "run.job_id"),
     "known_receipt": ("receipt.id", "build_receipt.id"), "known_craft": ("craft_run.craft",), "known_craft_run": ("craft_run.id",), "known_roll": ("craft_roll.id",), "known_reveal": ("bone_reveal.id",), "known_try": ("craft_try.id", "craft_roll.attempt_id"),
     "known_fight": ("boss_fight.id",), "known_trade_item": ("listing_seen.listing_id", "own_sale.item_id", "sale_seen.item_id", "own_mark.listing_id", "own_listing.listing_id", "own_price.listing_id", "craft_said.id", "price_told.item_id"),
-    "known_owned": ("owned_item.id",), "known_page": ("app_menu.id",), "known_file": ("build_file.path", "build_receipt.path", "fight_plan.build", "fight_run.build")}
+    "known_owned": ("owned_item.id",), "known_page": ("app_menu.id",), "known_file": ("build_file.path", "build_receipt.path", "fight_plan.build", "fight_run.build", "package_try.build")}
 
 UNIQUE = "case when rarity = 'unique' collate nocase then name end"   # a rare's name is made up by the game
 PAGED = "case when instr(thing, '/') then substr(thing, instr(thing, '/') + 1) end"   # "currency/Chaos Orb"; anything else is a search's own name
@@ -52,13 +52,13 @@ LINKS = {
     "own_sale.unique_name": UNIQUE, "meta_search.ascendancy_id": "ascendancy", "meta_search.skill_name": "skill", "meta_top.ascendancy_id": "ascendancy", "meta_top.skill_name": "skill",
     "meta_count.item_name": f"case when {GEMS} then name end", "meta_count.passive_name": "case when kind in ('anointed', 'keypassives') then name end",
     "meta_count.ascendancy_id": "case when kind = 'class' then name end", "meta_node.node_id": "node", "creator_build.ascendancy_id": "ascendancy",
-    "worn_look.base_id": "base_of(base)", "worn_look.ascendancy_id": "ascendancy", "worn_look.skill_name": "skill", "worn_item.base_id": "base_of(base)", "worn_item.unique_name": UNIQUE,
+    "worn_look.base_id": "base_of(base)", "gear_target.base_id": "base_of(base)", "own_character.ascendancy_id": "ascendancy", "worn_look.ascendancy_id": "ascendancy", "worn_look.skill_name": "skill", "worn_item.base_id": "base_of(base)", "worn_item.unique_name": UNIQUE,
     "setup.build_id": BUILD.format("setup.build"), "setup_item.base_id": "base_of(base)", "setup_item.unique_name": "case when is_unique then name end", "setup_gem.gem_name": "name", "setup_gem.skill_name": "skill",
     "setup_currency.item_name": "name", "verdict.build_id": BUILD.format("verdict.build"), "combo.build_id": BUILD.format("combo.build"), "prediction.build_id": BUILD.format("prediction.build"),
     "prediction.skill_name": "skill", "pob_delta.node_id": "case when change_kind like 'passive%' then cast(key as integer) end",
     "upgrade_price.build_id": BUILD.format("upgrade_price.build"), "upgrade_price.item_name": "price_name", "data_gap.job_id": "by", "craft_run.pool_id": "pool", "craft_place.use_name": "use",
     "craft_place_omen.item_name": "omen", "money_route_pick.craft_id": "craft", "money_route_pick.stage_id": "stage", "money_route_day.stage_id": "stage", "craft_try.craft_id": "craft",
-    "build_measure.skill_name": "main_skill", "owner_test.build_id": BUILD.format("owner_test.build"), "owner_question.build_id": BUILD.format("owner_question.build")}
+    "package_try_part.item_name": "case when kind != 'passive' then name end", "build_measure.skill_name": "main_skill", "owner_test.build_id": BUILD.format("owner_test.build"), "owner_question.build_id": BUILD.format("owner_question.build")}
 BY_ITEM_LINKS = {"listing_mod.modifier_id", "own_sale_mod.modifier_id"}   # set as the row is read in, by tools/item_links.py; so is every base_id that isn't in LINKS
 
 

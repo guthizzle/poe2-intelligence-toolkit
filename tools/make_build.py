@@ -44,6 +44,7 @@ A plan holds {"class", "ascendancy", "loadouts": [...]}, one loadout per stage o
               "Belt": {"unique": "Headhunter"}, "Ring 1": "<the item's whole text>"}
              Uniques get their current modifiers in the middle of their range; "roll": 1 for the best, 0 for the worst.
              An item with jewel sockets of its own (Tabula Rasa, a Bejewelled weapon such as Oro's Sacrifice) takes "jewels": [<item>, ...] and no runes.
+             {"listing": "8a457fc4"} is a saved rare by its id, with its fractured, desecrated and crafted lines marked.
              "catalyst": "Flesh" and "catalyst_quality": 20 on a ring, amulet or belt with "mods": write the numbers as they are without that quality.
              A modifier that grants a skill without naming its level ("Grants Skill: Sigil of Power") gets the highest the character can use.
              A typed item takes its runes' lines from its "Rune:" names. A rare without its own "level" gets the highest item level that
@@ -186,6 +187,17 @@ def rewards(level: int) -> list[int | str]:
     nodes = tree_path.load_tree()
     fixed = [i for i, n in nodes.items() if isinstance(n, dict) and n.get("isQuestReward") and n.get("stats") and not n["name"].endswith("'s Boon")]
     return sorted(fixed) + list(REWARD_PICKS) if level >= CAMPAIGN_DONE else []
+
+
+def no_rewards(taken: list[int], level: int) -> str:
+    """What the campaign gives everyone and this tree leaves out, once a character has it all; "" when nothing is missing."""
+    nodes, have = tree_path.load_tree(), set(taken)
+    gone = [nodes[i] for i in rewards(level) if isinstance(i, int) and i not in have]
+    if not gone:
+        return ""
+    spirit = sum(int(m[1]) for n in gone for x in n["stats"].values() if (m := re.fullmatch(r"\+(\d+) to Spirit", x)))
+    return (f"campaign rewards left out: {', '.join(n['name'] for n in gone)}" + (f" ({spirit} Spirit among them)" if spirit else "")
+            + ". They cost no point and every character of this level has them: add them to passives by name")
 
 
 def join(nodes: dict, wanted: list, cls: str, ascendancy: str | None, warnings: list[str]) -> tuple[list[int], set[int], dict[int, int]]:
@@ -515,6 +527,13 @@ def item_raw(pob: Pob, where: str, item, warnings: list[str], level: int | None 
         if not any(affix_check.CATALYST_TAGS[kind] & set(tags.split(",")) for tags in re.findall(r"\{tags:([^}]*)\}", raw)):
             warnings.append(f"{where}: no modifier on it is of the kind a {kind} catalyst raises, so its quality does nothing")
         return pob.read_item(raw)["raw"].strip()
+    if isinstance(item, dict) and "listing" in item:
+        import listings
+        try:
+            item = listings.as_typed(str(item["listing"]))
+        except LookupError as e:
+            raise BadPlan(f"{where}: {e}") from None
+        item = pob.read_item(item)["raw"]
     if isinstance(item, str):
         if typed := rune_lines(item):
             used = rune_lines(pob.read_item(item.strip())["raw"])
@@ -592,6 +611,8 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
         at_level = level_in(title) or plan.get("level")
         affine = any(AFFINITY.search(str(i)) for i in (*x.get("items", {}).values(), *x.get("jewels", {}).values()))
         taken, sets, attributes, chosen = joined(x, cls["name"], asc["name"] if asc else None, warnings)
+        if left := no_rewards(taken, at_level or 0):
+            warnings.append(f"{title}: {left}")
         spec = ET.SubElement(specs, "Spec", title=title, treeVersion="1_0", nodes=",".join(map(str, taken)), masteryEffects="",
                              classInternalId=str(cls["integerId"]), ascendClassId=str(asc_number),
                              ascendancyInternalId=asc["internalId"] if asc else "")

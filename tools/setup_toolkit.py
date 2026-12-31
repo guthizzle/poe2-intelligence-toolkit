@@ -61,6 +61,7 @@ TABLES = {
     "game constants": ("data/game-constants-1_0/constants.md", 240),
     "achievements": ("data/achievements-1_0/achievements.md", 100),
     "passive tree changes": ("data/passive-tree-diff-0_5-to-1_0/changes.csv", 1500),
+    "conditions": ("data/conditions/conditions.jsonl", 100),
     "wombgift rates": ("data/wombgift-rates/rates.tsv", 500),
     "hideout decorations": ("data/hideout-decorations/decorations.tsv", 600),
     "client stats": ("data/client-stats/stats.tsv", 25000),
@@ -183,6 +184,9 @@ def check() -> list[str]:
     bad = [] if pob_sync.ready() else ["Path of Building is not fetched at the pinned commit"]
     for name, (rel, least) in TABLES.items():
         path = ROOT / rel
+        if not path.exists() and name == "conditions" and os.name == "nt":
+            print(f"left    {name}: Path of Building's reader doesn't run on Windows. Your saved tables bring them")
+            continue
         if not path.exists():
             bad.append(f"{name}: {rel} is missing")
             continue

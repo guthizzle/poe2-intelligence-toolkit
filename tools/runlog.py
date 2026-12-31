@@ -20,6 +20,7 @@ import datetime as dt
 import itertools
 import json
 import os
+import re
 import socket
 import sqlite3
 import sys
@@ -386,8 +387,23 @@ def told(s: dict) -> str:
 SEARCHES = {"gear_search.py": "gear", "gear_tune.py": "gear", "tree_weights.py": "tree", "tree_sets.py": "tree", "tree_search.py": "tree", "quick_build.py": "gear and tree"}
 
 
+WROTE = re.compile(r"(?:^| )(?:--write|--out|-o)[ =](.+?\.xml)\b")
+
+
+def searched_for(runs: list[tuple[str, str]], file: str) -> set[str]:
+    """What one job's searches did for a file: those run on it or into it, and before that on whatever it was made from. runs: (tool, its words), oldest first."""
+    outs = [m[1] if (m := WROTE.search(args)) else "" for _, args in runs]
+    wanted, kinds = {o for o in outs if re.split(r"[/\\]", o)[-1] == file}, set()
+    for (tool, args), out in zip(reversed(runs), reversed(outs)):
+        if out in wanted or file in args:
+            wanted |= {o for o in outs if o and o != out and o in args}
+            if tool != "quick_build.py" or args.startswith("search"):
+                kinds.add(SEARCHES[tool])
+    return kinds
+
+
 def looked(skill: str, ascendancy: str, file: str, files: int = 150) -> tuple[int, list[str]]:
-    """How hard anybody looked, by the newest logs: (changes measured for this skill on this ascendancy or class, what was searched in or into a file of this name)."""
+    """How hard anybody looked, by the newest logs: (changes measured for this skill on this ascendancy or class, what was searched in or into a file of this name and those it was made from in the same job)."""
     newest = sorted({p.name: p for d in (paths.private("logs"), LOCAL) for p in d.glob("*.sqlite")}.values(), key=lambda p: p.name, reverse=True)[:files]
 
     def of(path: Path) -> tuple[int, set[str]]:
@@ -396,8 +412,8 @@ def looked(skill: str, ascendancy: str, file: str, files: int = 150) -> tuple[in
             evals = sum(r["evals"] for r in latest(unpacked(data, "skill = ?", (skill,))) if r.get("ascendancy") == ascendancy)
             with contextlib.closing(sqlite3.connect(":memory:")) as con:
                 con.deserialize(data)
-                ran = con.execute(f"select tool, args from run where exit = 0 and instr(args, ?) and tool in ({', '.join('?' * len(SEARCHES))})", (file, *SEARCHES)).fetchall()
-            return evals, {SEARCHES[t] for t, args in ran if t != "quick_build.py" or args.startswith("search")}
+                ran = con.execute(f"select tool, args from run where exit = 0 and tool in ({', '.join('?' * len(SEARCHES))}) order by at", tuple(SEARCHES)).fetchall()
+            return evals, searched_for(ran, file)
         return 0, set()
 
     with ThreadPoolExecutor(16) as pool:

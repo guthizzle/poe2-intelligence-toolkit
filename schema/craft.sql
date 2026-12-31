@@ -388,6 +388,23 @@ INSERT INTO "craft_liquid" VALUES
   ('Potent Liquid Contempt', 1, NULL, '+1 Suffix Modifier allowed', 'prefix', NULL),
   ('Potent Liquid Contempt', 2, NULL, '+1 Prefix Modifier allowed', 'suffix', NULL);
 
+-- What is made from other things without a craft of chance, and sold on the exchange: `count` of each `takes` make one (R-0061, S-0235).
+CREATE TABLE "craft_recipe" (
+  "makes" TEXT NOT NULL REFERENCES item_name(name),
+  "takes" TEXT NOT NULL REFERENCES item_name(name),
+  "count" INTEGER NOT NULL,
+  PRIMARY KEY ("makes", "takes")
+);
+
+INSERT INTO "craft_recipe" VALUES
+  ('Concentrated Liquid Isolation', 'Concentrated Liquid Suffering', 3),
+  ('Concentrated Liquid Suffering', 'Concentrated Liquid Fear', 3),
+  ('Concentrated Liquid Fear', 'Liquid Despair', 3),
+  ('Liquid Despair', 'Liquid Disgust', 3),
+  ('Simulacrum', 'Simulacrum Splinter', 300),
+  ('Origin Core', 'Origin Spark', 1),
+  ('Origin Core', 'Origin Cradle', 1);
+
 -- Catalyst quality that lifts a "+levels" line of a finished amulet by one: 3 x 1.34 counts as 4, 20% quality isn't enough (S-0592), so the amulet needs the line `needs`.
 -- uses: catalysts of 5% each to reach `quality`.
 CREATE TABLE "craft_quality" (
