@@ -27,7 +27,8 @@ build that do nothing here go, unless you name them with --keep "passive: ...", 
 It keeps resistances, rarity, chaos resistance, attributes and Spirit as tools/gear_search.py does, aims for the owner's least effective life (--life; 12,000 where none is saved),
 and asks of mana that pool and flask last a juiced boss fight. It adds the campaign rewards a character has by then, turns off
 settings nothing supplies any more, and ends with the build check. What that still reports is yours to fix or give a reason for.
---extra-life flask counts the worn life flask against a skill that costs life; --corruptions keeps and tries corrupted lines; --budget says
+--extra-life flask counts the worn life flask against a skill that costs life; --corruptions keeps and tries corrupted lines, --legacies those of a
+Mageblood (--goal "dps * move" for a clear build); --budget says
 what the set may cost. Gear whose mana lasts the fight is left out when it costs 30% of the damage: a short fight ends before the pool does.
 It plans one loadout, not campaign stages. While it runs, the best build so far stands beside the output as "... - so far.xml", so a search
 that is stopped isn't lost.
@@ -914,7 +915,7 @@ def search(a: argparse.Namespace, folder: Path) -> int:
         raise CantBuild(f"1.0 doesn't have {'; '.join(gone)}, and the search would keep it. Put something else there first")
     if not a.two_rings:
         one_ring(plan["loadouts"][0], stay)
-    words = [*(("--corruptions", a.corruptions) if a.corruptions else ()), *(("--budget", a.budget, "--price-worn") if a.budget and not a.from_worn else ())]
+    words = [*(("--corruptions", a.corruptions) if a.corruptions else ()), *["--legacies"] * bool(getattr(a, "legacies", False)), *(("--budget", a.budget, "--price-worn") if a.budget and not a.from_worn else ())]
     w = Work(folder, with_rewards(plan), a.minutes, want, a.boss, a.best_rolls, a.two_rings, a.from_worn, words)
     w.need["life"] = a.life or least_life(level_in(w.title))
     print(f"Aims for {w.need['life']:,.0f} effective life" + ("" if a.life else ", the owner's minimum" if w.need["life"] != NEED["life"] else "") + ". --life says another." +
@@ -1129,6 +1130,7 @@ def main() -> int:
     p.add_argument("--boss", default="full-juice-city", choices=sorted(set(juice_boss.PRESETS) - {"no-juice"}), help="the boss the mana must last and the check judges against; the hardest is giga-juice")
     fight_average.option(p)
     p.add_argument("--extra-life", metavar="N|flask", help="life a second it may count on that PoB doesn't show, against what Blood Magic or Berserk drains: a number, or flask for the life flask worn, pressed")
+    p.add_argument("--legacies", action="store_true", help="other Legacies on a worn Mageblood too; what for is --goal's to say")
     p.add_argument("--corruptions", choices=("worn", "all"), help="corrupted lines too: other enchantments on what is corrupted now, or a first corruption on everything. Without it corrupted rares are replaced")
     p.add_argument("--budget", type=prices.money, metavar="DIVINES", help="what the whole set may cost (tools/gear_search.py); or 'half a mirror', at its saved price")
     p.add_argument("--two-rings", action="store_true", help="search both rings, for a budget or league start build; without it one ring is copied with Kalandra's Touch")
