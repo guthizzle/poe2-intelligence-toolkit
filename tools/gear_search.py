@@ -1048,6 +1048,8 @@ def main() -> int:
         print(f"{a.out} exists already. Give another name: this never writes over a build.", file=sys.stderr)
         return 2
     import toolkit
+    if not a.quick:
+        job_guide.by_turns("gear", a.build)
     toolkit.turn(f"gear_search.py {a.build.name}")
     mana_fix.EXTRA.update(flat=a.extra_mana, life=a.extra_life)
     try:
