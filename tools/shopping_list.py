@@ -1000,9 +1000,10 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
     bad = 0
     out = [f"# Shopping list: {build.stem}", "",
            f"{league}, instant buyout, cheapest first. Links are built from the game's item and mod data; no searches were made, so prices aren't shown.",
-           "If a link shows nothing worth buying, use its looser version. Every rare link, the looser one too, keeps resistances capped with the runes named. A unique with any roll can be a few points short.",
+           "If a link shows nothing worth buying, use its looser version."
+           + ("" if any(s.get("weak") for s in todo) else " Every rare link, the looser one too, keeps resistances capped with the runes named. A unique with any roll can be a few points short."),
            "The links ask for about two thirds of the plan's damage rolls, so a set of the cheapest copies does less damage than the plan. Put what you find in Path of Building before you buy it.",
-           "A link can ask a rare for a resistance the plan has on another piece: that is what keeps the poorest set capped.", ""]
+           "A link can ask a rare for a resistance the plan has on another piece: that is what keeps the poorest set at the resistance named below.", ""]
     if unchecked:
         out[2:2] = [f"**This build has not been checked: {unchecked}.**", ""]
     for s in todo:
@@ -1014,9 +1015,10 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
                     + " resistance" + (f", {s['got'][s['level']]['chaos_res']:.0f} chaos resistance, {s['got'][s['level']]['rarity']:.0f}% increased item rarity" if s["level"] > 65 else "") + ".", ""]
             for (n, k), v in s["short"].items():
                 out += [f"**Short of {v:.0f} {NAMES[k]} at level {n}.**", ""]
-            for k in RES:
-                if weak := [n for n, x in s["weak"] if x == k]:
-                    out += [f"**The build itself is below 75% {NAMES[k]} at level {', '.join(map(str, weak))}**, whatever you buy.", ""]
+            weak = [(k, sorted(n for n, x in s["weak"] if x == k)) for k in RES]
+            for levels in dict.fromkeys(tuple(n) for _, n in weak if n):
+                names = ", ".join(k.removesuffix("_res") for k, n in weak if tuple(n) == levels)
+                out += [f"The plan itself has less than 75% {names} resistance at level {', '.join(map(str, levels))}, whatever you buy.", ""]
             bad += bool(s["short"])
         kept = []
         for e in entries:
