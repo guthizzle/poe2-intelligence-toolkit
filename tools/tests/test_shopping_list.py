@@ -189,6 +189,11 @@ class Jewels(unittest.TestCase):
         self.assertIn("Needs 2 sockets", sl.by_hand(item, "Boots"))
         self.assertEqual(sl.by_hand(item, "Body Armour"), "")
 
+    def test_a_second_copy_of_a_worn_unique_has_a_link(self):
+        said = sl.second_copy("Goldrim", "Standard")
+        self.assertIn("/Standard?q=", said)
+        self.assertIn("Goldrim", said)
+
     def test_an_owned_unique_without_the_planned_lines_is_no_substitute(self):
         planned = {"explicit": ["Gain 12% of Damage as Extra Cold Damage", "2% increased Movement Speed"]}
         self.assertEqual(sl.other_lines({"mods": ["Gain 14% of Damage as Extra Cold Damage"]}, planned), ["2% increased Movement Speed"])

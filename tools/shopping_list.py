@@ -1023,6 +1023,11 @@ def the_rest(x: dict, rows: list[dict]) -> list[str]:
     return out
 
 
+def second_copy(name: str, league: str) -> str:
+    """A link to any copy of a unique that is owned, but worn by another character."""
+    return tl.link(tl.build(tl.parser().parse_args([name, "--any-roll", "--league", league]))[0], league)
+
+
 def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: list[dict], planner: Planner,
                unchecked: str | None = None, sets: dict[str, tuple[dict, list[dict]]] | None = None) -> int:
     """sets: {loadout: (it as a plan, set_price.whole() of it)} of those whose cost and gems the list names."""
@@ -1066,7 +1071,8 @@ def write_list(path: Path, build: Path, league: str, todo: list[dict], entries: 
                     kept.append(f"{e['item']['name'] if e['item']['rarity'] == 'UNIQUE' else e['item']['base']} ({first['stage']})")
                 continue
             if e["item"]["rarity"] == "UNIQUE" and (mine := owned.unique(e["item"]["name"])) and not other_lines(mine, e["item"]) and has_all(mine, e["item"]):
-                out.append(f"- {e['slot']}: {e['item']['name']}: nothing to buy, {owned.says(mine)}" + (f" ({'; '.join(mine['mods'][:4])})" if mine["mods"] else "")
+                out.append(f"- {e['slot']}: {e['item']['name']}: nothing to buy, {owned.says(mine)}" + (f" ([a second one]({second_copy(e['item']['name'], league)}), so that character keeps it)" if mine["worn_by"] else "")
+                           + (f" ({'; '.join(mine['mods'][:4])})" if mine["mods"] else "")
                            + (f". Runes the plan has in it: {in_it(e['item'])}" if e["item"]["runes"] else "") + by_hand(e["item"], e["slot"]))
                 continue
             try:
