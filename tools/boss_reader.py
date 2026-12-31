@@ -7,6 +7,7 @@ keyboard interface at 1920x1080, measured on 1.0 fights. The digits are compared
 """
 from __future__ import annotations
 
+import difflib
 import statistics
 from datetime import datetime, timezone
 from pathlib import Path
@@ -201,6 +202,11 @@ def name_of(look) -> str:
     return " ".join(str(w[0]) for w in look.words(NAME))
 
 
+def same_name(a: str, b: str) -> bool:
+    """A stray sign or a letter read wrong is no other boss."""
+    return a == b or difflib.SequenceMatcher(None, a.lower(), b.lower()).ratio() >= 0.85
+
+
 class Watcher:
     """The part tools/screen_reader.py asks: is a boss on screen, and what does its bar say?"""
 
@@ -234,7 +240,7 @@ class Watcher:
 
     def begin(self, look, now: float, life: float) -> None:
         boss = name_of(look)
-        if self.kept and self.kept[2] == boss and life <= self.kept[0][-1][1] + 0.03:
+        if self.kept and same_name(self.kept[2], boss) and life <= self.kept[0][-1][1] + 0.03:
             (self.looks, self.at, self.boss, self.about), self.kept = self.kept, None
             return
         self.write()

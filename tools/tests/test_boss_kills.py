@@ -146,6 +146,11 @@ class Watching(unittest.TestCase):
                       (12, Look(0.8, 500)), (13, Look(0.7, 100_000)), (14, Look(0.6, 200_000))])
         self.assertEqual([r["damage"] for r in rows], [400_000])
 
+    def test_a_name_misread_a_little_is_the_same_boss(self):
+        rows = watch([(0, Look(1, 1000, "Xyclucian, the Chimera")), (1, Look(0.9, 100_000)), (2, Look(0.8, 200_000)), *((3 + s, Look(None)) for s in range(8)),
+                      (12, Look(0.8, 500, '"Xyclucian, the Chimera')), (13, Look(0.7, 100_000)), (14, Look(0.6, 200_000))])
+        self.assertEqual([r["damage"] for r in rows], [400_000])
+
     def test_scenery_is_no_fight(self):
         self.assertEqual(watch([(s, Look(None)) for s in range(20)]), [])
 
