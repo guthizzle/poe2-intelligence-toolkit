@@ -30,7 +30,8 @@ from item_lines import lines_in, same_item, shape
 
 BOUGHT_WITHIN, PLANNED_WITHIN = timedelta(days=1), timedelta(days=14)
 PRICED_OVER = 24   # hours before a step whose trades price its material
-FREE = {"reveal"}  # steps that use nothing up
+FREE = {"reveal", "reforge"}  # steps that use nothing up: a bone or a mark was paid for before
+MARK = re.compile(r"forgemark|bloodmark", re.IGNORECASE)
 
 
 def when(at: str) -> datetime:
@@ -80,6 +81,8 @@ def lacking(craft: dict) -> list[str]:
     """What keeps a craft from counting, in words. Empty: every part of its cost and its sale is known."""
     paid = [s for s in craft["steps"] if s["step"] not in FREE]
     unnamed = sum(not s["currency"] for s in paid)
+    if any(s["step"] == "reforge" for s in craft["steps"]) and not any(s["step"] == "mark" for s in craft["steps"]) and not MARK.search(craft["steps"][0]["before"] or ""):
+        unnamed += 1      # the mark went on unseen
     quick = sum(s["uses_how"] != "counted" and (s["uses"] > 1 or before is not None and before["currency"] == s["currency"]) for before, s in zip([None, *paid], paid, strict=False))
     return (["base price unknown"] * (not craft["bought"] or craft["bought"]["div"] is None) + [f"{unnamed} materials not seen"] * bool(unnamed)
             + [f"no price for {n}" for n in craft["unpriced"]] + [f"{quick} steps that may have used more orbs than were seen"] * bool(quick)
