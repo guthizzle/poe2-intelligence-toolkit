@@ -19,7 +19,7 @@ What each check looks at:
   item                       affix counts, crafted modifiers, modifier groups, item level (affix_check.py)
   blocked-support            supports the skill can't use (support_check.py)
   custom-modifier            lines typed into PoB by hand, and the result without each
-  resistance                 fire, cold and lightning at 75% in every loadout
+  resistance                 fire, cold and lightning at 75% in every loadout from the first maps on; in the campaign it is only told
   chaos-resistance           50% in endgame loadouts, with the largest chaos hit survived in full juice
   rarity                     100% increased item rarity from maps on
   attribute, spirit, level   what gear and gems ask for against what the character has
@@ -1135,6 +1135,13 @@ def play_checks(path: Path, name: str, main: str, casts: list[dict], row: dict, 
                     "and what the build loses without it, or take it out", "the file and PoB result", skill)
 
 
+def capped(name: str, base: dict, when: str, out: Findings) -> None:
+    """Fire, cold and lightning at the cap from the first maps on. A campaign run needs no cap, so there it is only told."""
+    for e in ("fire", "cold", "lightning"):
+        if base[e + "_res"] < RESISTANCE_CAP:
+            out.add("resistance", "info" if when == "campaign" else "fail", name, f"{e} resistance is {base[e + '_res']:.0f}%, the cap is {RESISTANCE_CAP}%", "PoB result", e)
+
+
 def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Findings, path: Path) -> dict:
     base, context = info["base"], info["context"]
     level, when = context["level"], stage(name, context["level"])
@@ -1173,9 +1180,7 @@ def loadout_checks(pob: Pob, name: str, info: dict, boss: dict | None, out: Find
         else:
             out.add("boss-time", "fail", name, "PoB gives this loadout no damage", "PoB result")
 
-    for e in ("fire", "cold", "lightning"):
-        if base[e + "_res"] < RESISTANCE_CAP:
-            out.add("resistance", "fail", name, f"{e} resistance is {base[e + '_res']:.0f}%, the cap is {RESISTANCE_CAP}%", "PoB result", e)
+    capped(name, base, when, out)
     if base["chaos_res"] < CHAOS_FLOOR and when != "campaign":
         hit = f"; the largest chaos hit it survives in full juice is {row['chaos_hit_survived']:,}" if row["chaos_hit_survived"] else ""
         out.add("chaos-resistance", "fail" if late else "warn", name, f"chaos resistance is {base['chaos_res']:.0f}%, the floor is {CHAOS_FLOOR}%{hit}", "PoB result")
