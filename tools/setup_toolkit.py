@@ -56,6 +56,7 @@ TABLES = {
     "areas": ("data/world-areas-1_0/areas.tsv", 500),
     "monsters": ("data/monsters-1_0/monsters.tsv", 3000),
     "keywords": ("data/keywords/keywords.jsonl", 850),
+    "Path of Building's own facts": ("data/pob-facts/tree.jsonl", 5000),
     "atlas passives": ("data/atlas-passives-1_0/nodes.md", 400),
     "game constants": ("data/game-constants-1_0/constants.md", 240),
     "achievements": ("data/achievements-1_0/achievements.md", 100),

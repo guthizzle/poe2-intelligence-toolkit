@@ -115,6 +115,24 @@ class OtherWeapons(unittest.TestCase):
             self.assertEqual(bc.other_weapon(lines, view), want, lines)
 
 
+class SetOfItsOwn(unittest.TestCase):
+    """A passive of weapon set 1 is off while set 2's skill hits, so that skill's damage says nothing about it."""
+    BASE = {1: {"dps": 9, "ehp": 100, "skills": {"Engage": {"speed": 3.0}}}, 2: {"dps": 9, "ehp": 80, "skills": {"Engage": {"speed": 2.0}}}}
+
+    def pob(self):
+        def ask(remove=(), weapon_set=None):
+            m = self.BASE[weapon_set or 2]
+            return {**m, "skills": {"Engage": {"speed": m["skills"]["Engage"]["speed"] - (7 in remove and weapon_set == 1)}}}
+        return mock.Mock(eval=mock.Mock(side_effect=ask))
+
+    def test_only_what_does_nothing_in_its_own_set_is_told(self):
+        nodes = {7: {"name": "Quick", "weapon_set": 1}, 8: {"name": "Idle", "weapon_set": 1}}
+        view = {"groups": [{"enabled": True, "gems": [{"name": n}]} for n in ("Engage", "Eviscerate")]}
+        self.assertEqual(bc.main_set(self.pob(), nodes), 2)
+        said, = bc.other_set(self.pob(), view, "Eviscerate", nodes, [({7}, 7), ({8}, 8)], 1)
+        self.assertIn("Idle (8)", said)
+
+
 class PressedFlasks(unittest.TestCase):
     """The owner presses no flask, so no passive and no number may need one."""
     CONSTANT = "This Flask cannot be Used but applies its Effect constantly"

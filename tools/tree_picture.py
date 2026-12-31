@@ -24,7 +24,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_stages  # noqa: E402
-import lua_table  # noqa: E402
 import tree_path as tp  # noqa: E402
 
 COLOURS = ("#ffffff", "#ff5b5b", "#ffa53a", "#ffe14d", "#6be36b", "#4dd0ff", "#6d8dff", "#d47bff", "#ff8fd0", "#9be7c4", "#c9a27a", "#a9b4c8")
@@ -40,7 +39,7 @@ await p.goto(u); await p.screenshot({path: o}); await b.close(); })().catch(e =>
 @lru_cache(None)
 def places() -> tuple[dict[int, dict], dict[int, set[int]], dict[int, tuple[float, float]]]:
     """The passives of the main tree, what they are linked to and where they lie."""
-    tree = lua_table.loads(tp.TREE.read_text(encoding="utf-8"))
+    tree = tp.load_all()
     nodes = tree["nodes"]
     # The choices of a multiple choice passive lie about as dots without a link: they aren't part of the tree.
     linked = {i: {c["id"] for c in tp._vals(n.get("connections"))} for i, n in nodes.items() if isinstance(n, dict) and not n.get("ascendancyName") and not n.get("isOnlyImage") and n.get("group")}

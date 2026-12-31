@@ -60,7 +60,7 @@ def lines() -> dict[str, list[tuple[str, str]]]:
     for kind in ("skills", "supports", "uniques"):
         out[kind] = [(name, re.sub(r"^[-*>\s]+|`", "", line)) for name, text in known[kind] for line in re.split(r"\n| / |; ", text)]
     small = defaultdict(int)
-    for n in tree_path.load_tree().values() if tree_path.TREE.exists() else ():
+    for n in tree_path.load_tree().values() if tree_path.here() else ():
         if isinstance(n, dict) and n.get("name"):
             where = f", {n['ascendancyName']}" if n.get("ascendancyName") else ""
             for line in tree_path.stats(n):
@@ -170,7 +170,7 @@ def main() -> int:
     if not total and not generic and not loose:
         print(f"nothing in the 1.0 text names {a.term!r}. Try the game's own word (python tools/find.py \"{a.term}\"). {toolkit.DECIDE}")
         return 1
-    if not tree_path.TREE.exists():
+    if not tree_path.here():
         print("NOT COMPLETE: this copy has no passive tree yet (python tools/setup_toolkit.py)")
     return 0
 

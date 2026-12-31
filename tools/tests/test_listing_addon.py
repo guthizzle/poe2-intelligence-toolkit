@@ -134,6 +134,8 @@ class Addon(unittest.TestCase):
         self.assertEqual([r["id"][-1] for r in self.rows()], ["1", "2"])
 
     def test_looking_is_saving(self):
+        if (late := time.time() % 60) > 40:     # "one minute, one look": both looks have to fall in one minute
+            time.sleep(60.5 - late)
         self.call(self.session + "/url", {"url": "https://www.pathofexile.com/trade2/search/poe2/X"})
         self.until(lambda: len(self.rows()) == 2)
         self.assertEqual([(r["id"][-1], r["state"], r["price"], r["base"]) for r in self.rows()],

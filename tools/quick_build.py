@@ -75,6 +75,7 @@ import mana_fix  # noqa: E402
 import map_speed  # noqa: E402
 import metrics  # noqa: E402
 import obtainable  # noqa: E402
+import pob_facts  # noqa: E402
 import skill_brief  # noqa: E402
 import skill_test  # noqa: E402
 import tree_path  # noqa: E402
@@ -95,7 +96,6 @@ NOT_A_BUFF = re.compile("Meta|Travel|Invocation|Conditional|Trigger", re.I)
 FIRST = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))
 QUICK = (("buffs", 0), ("gear", 1.0), ("new tree", 1.7), ("choices", 0), ("supports", 0), ("buffs", 0), ("settings", 0))   # enough to tell two ideas apart
 ROUND = (("gear", 1.3), ("new tree", 1.1), ("ascendancy", 0), ("choices", 0), ("supports", 0), ("settings", 0))   # again and again while it helps
-AILING = re.compile(r"conditionEnemy(Chilled|Shocked|Ignited|Frozen|Electrocuted)$")
 PLANNED = 8
 MANA_PRICE = 0.3    # of the damage: more than this isn't given up for gear whose mana lasts the fight
 KEPT = 0.005        # of the finished skill's damage: what a skill beside it may cost it
@@ -417,7 +417,7 @@ class Work:
         try:
             picks = find()
             waiting, d.waiting = d.waiting, []
-            other = find(skill_test.ends_ailments) if any(AILING.match(k) for k in x["config"]) and any(skill_test.ends_ailments(n) for n in picks) else None
+            other = find(skill_test.ends_ailments) if any(skill_test.AILING.match(k) for k in x["config"]) and any(skill_test.ends_ailments(n) for n in picks) else None
         finally:
             crew.pobs = pobs
         plan = linked(picks)
@@ -486,7 +486,7 @@ class Work:
         f = self.file()
         make_build.make(plan, f)
         idle = supplied(f, self.title)[0]
-        return with_loadout(plan, config={k: v for k, v in plan["loadouts"][0]["config"].items() if not (AILING.match(k) and k.lower() in idle)})
+        return with_loadout(plan, config={k: v for k, v in plan["loadouts"][0]["config"].items() if not (skill_test.AILING.match(k) and k.lower() in idle)})
 
     def settings(self, share: float) -> str:
         """Turn off what nothing in the build supplies any more, such as Power Charges after their source went: their damage isn't there. And turn
@@ -825,12 +825,10 @@ def wanted(a: argparse.Namespace, plan: dict, folder: Path) -> tuple[aims.Aims, 
 
 def flask_life(items: dict[str, str], seconds: float) -> float:
     """Life a second over a fight this long from the life flask worn, pressed as often as it is full enough: PoB counts none. 0 without a flask."""
-    table = (mana_fix.POB / "src/Data/Bases/flask.lua").read_text(encoding="utf-8")
-    rows = re.findall(r'name = "([^"]+ Life Flask)".*?flask = \{ life = (\d+), duration = ([\d.]+), chargesUsed = (\d+), chargesMax = (\d+)', table, re.S)
     for slot, raw in items.items():
-        for name, life, lasts, used, most in rows if slot.startswith("Flask") else ():
-            if name in raw:
-                return min(float(life) / float(lasts), int(most) // int(used) * float(life) / max(seconds, float(lasts)))
+        if slot.startswith("Flask") and (found := pob_facts.flask_in(raw, "life")):
+            f = found[1]
+            return min(f["amount"] / f["seconds"], f["charges"] // f["charges_used"] * f["amount"] / max(seconds, f["seconds"]))
     return 0.0
 
 

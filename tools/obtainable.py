@@ -50,9 +50,11 @@ import db  # noqa: E402
 import gem_page  # noqa: E402
 import removed  # noqa: E402
 import owned  # noqa: E402
+import pob_facts  # noqa: E402
 import pob_sync  # noqa: E402
 import prices  # noqa: E402
 import toolkit  # noqa: E402
+import tree_path  # noqa: E402
 from removed import gem_gone, gem_known, removed_base  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,14 +78,10 @@ def shape(text):
 
 # --- runes ------------------------------------------------------------------
 @lru_cache(None)
-def limited_runes(src=POB):
+def limited_runes():
     """{rune, idol or soul core: how many one character may wear}. PoB shows the limit in its tooltip and doesn't enforce it."""
-    try:
-        text = (Path(src) / "Data/ModRunes.lua").read_text(encoding="utf-8")
-    except OSError:
-        return {}
-    blocks = re.findall(r'^\t\["(.+?)"\] = \{\n(.*?)^\t\},', text, re.M | re.S)
-    return {name: int(m[1]) for name, body in blocks if (m := re.search(r"\blimit = (\d+)", body))}
+    limits = db.game().execute("select name, wear_limit from socketable where wear_limit is not null").fetchall()
+    return {spelt: int(limit.split()[0]) for name, limit in limits if limit[:1].isdigit() for spelt in (name, pob_facts.spelt(name))}
 
 
 @lru_cache(None)
@@ -126,19 +124,9 @@ def gem_index():
     return out
 
 
-@lru_cache(None)
 def gem_ids():
     """In-game metadata id (both spellings PoB keeps) -> gem name."""
-    out = {}
-    text = (POB / "Data" / "Gems.lua").read_text(encoding="utf-8")
-    for m in re.finditer(r'^\t\["(Metadata/[^"]+)"\] = \{(.*?)^\t\},', text, re.S | re.M):
-        name = re.search(r'\bname = "([^"]*)"', m[2])
-        if name:
-            out[m[1]] = name[1]
-            alias = re.search(r'gameId = "([^"]*)"', m[2])
-            if alias:
-                out.setdefault(alias[1], name[1])
-    return out
+    return pob_facts.gem_names()
 
 
 def check_gem(name):
@@ -214,41 +202,26 @@ def turned_in(path, title: str) -> set[str]:
 @lru_cache(None)
 def tree():
     """(node ids, notable names) of the 1.0 passive tree."""
-    text = (POB / "TreeData" / "1_0" / "tree.lua").read_text(encoding="utf-8")
-    ids = set(re.findall(r"\bskill=(\d+)", text))
-    notables = set()
-    for block in re.split(r"\n\t\t\[\d+\]=\{", text):
-        name = re.search(r'\n\t\t\tname="([^"]*)"', block)
-        # Anoint-only passives (Zarokh's Gift) are hidden sockets, not notables.
-        if name and ("isNotable=true" in block or 'aliasPassiveSocket="DeliriumAnoint' in block):
-            notables.add(name[1])
-    return ids, notables
+    places = tree_path.load_tree().values() if tree_path.here() else []
+    # Anoint-only passives (Zarokh's Gift) are hidden sockets, not notables.
+    return ({str(n["skill"]) for n in places if "skill" in n},
+            {n["name"] for n in places if n.get("name") and (n.get("isNotable") or str(n.get("aliasPassiveSocket", "")).startswith("DeliriumAnoint"))})
 
 
 # --- modifiers --------------------------------------------------------------
 @lru_cache(None)
 def pool(name):
-    """Mod pool -> {line shape: [(section, family, number ranges, mod id)]}."""
-    out = defaultdict(list)
-    path = ROOT / "data/item-mods/pools" / f"{name}.md"
-    if not path.exists():
-        return out
-    section, texts = "", mod_texts()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("## "):
-            section = re.sub(r"\s*\(\d+\)$", "", line[3:])
-        elif line.startswith("|") and "(poe2db only)" in line:  # liquid emotions etc., no client id
-            text = line.split("|")[5].strip()
-            for part in re.split(r"\s/\s", text):
-                key, nums = shape(part)
-                out[key].append((section, text, nums, text))
-        elif line.startswith("|"):
-            for mod in re.findall(r"`([^`]+)`", line):
-                if mod in texts:
-                    family, text = texts[mod]
-                    for part in re.split(r"\n|\s/\s", text):
-                        key, nums = shape(part)
-                        out[key].append((section, family, nums, mod))
+    """Mod pool -> {line shape: [(section, family, number ranges, mod id)]}. Section: how it gets on the item, such as prefix, corrupted, essence or "special: decay tag"."""
+    out, con = defaultdict(list), db.game()
+    rows = [("corrupted" if kind == "corrupted" else "corruption-upgrade" if kind == "unique" else f"{domain}-{kind}" if domain in ("desecrated", "conquerors") else kind, family, text, mod)
+            for mod, domain, kind, family, text in con.execute(
+                "select m.id, m.domain, m.kind, m.family, m.text from pool_modifier p join modifier m on m.id = p.modifier_id where p.pool = ? order by m.id", (name,))]
+    rows += [("essence" if way == "essence" else f"special: {way}", family or text, text, mod or text) for way, mod, family, text in con.execute(
+        "select a.way, m.id, m.family, coalesce(m.text, a.text) from pool_addition a left join modifier m on m.id = a.modifier_id where a.pool = ? order by a.way, a.n", (name,)) if text]
+    for section, family, text, mod in rows:
+        for part in re.split(r"\n|\s/\s", text):
+            key, nums = shape(part)
+            out[key].append((section, family, nums, mod))
     for key in [k for k in out if k.startswith("grants skill ") and "#" not in k]:   # with a level written in, as PoB needs it: 20 is the highest
         out[key.replace("grants skill ", "grants skill level # ", 1)] = [(section, family, [(20.0, 20.0)], mod) for section, family, _, mod in out[key]]
     return out
@@ -256,10 +229,8 @@ def pool(name):
 
 @lru_cache(None)
 def mod_texts():
-    out = {}
-    for m in db.rows(ROOT / "data/item-mods/mods.jsonl"):
-        out[m["id"]] = (m["family"], m["text"])
-    return out
+    """{modifier id: (family, text)}"""
+    return {i: (family, text) for i, family, text in db.game().execute("select id, family, text from modifier")}
 
 
 def allowed_section(section, text):
@@ -430,13 +401,12 @@ def check_xml(path, gems_only=False):
 @lru_cache(None)
 def ascendancies():
     """{id in a build file: name}, such as Monk2: Invoker."""
-    return dict(re.findall(r'internalId="([^"]+)",\s*name="([^"]+)"', (POB / "TreeData" / "1_0" / "tree.lua").read_text(encoding="utf-8")))
+    return {a["internalId"]: a["name"] for r in pob_facts.rows("tree-parts") if r["part"] == "classes" for a in r["value"]["ascendancies"].values()}
 
 
 @lru_cache(None)
 def ascendancy_nodes():
     """{passive's number: (ascendancy, its name, its id in a planner file, all its text)}"""
-    import tree_path
     return {str(i): (n["ascendancyName"], n.get("name") or str(i), n.get("stringId"), json.dumps(n, ensure_ascii=False, default=str))
             for i, n in tree_path.load_tree().items() if isinstance(n, dict) and n.get("ascendancyName")}
 
@@ -614,7 +584,6 @@ def warn(path):
 
 def allowed_notables(ascendancy=None):
     """Notables any character can have, and with an ascendancy also its own and those only it unlocks on the main tree."""
-    import tree_path
     barred = {}
     for n in tree_path.load_tree().values():
         if isinstance(n, dict) and n.get("name") in tree()[1]:
@@ -627,7 +596,6 @@ def allowed_notables(ascendancy=None):
 
 def check_name(name):
     """[(kind, name, level, why)] of every gem, unique, base, rune or notable with this name. OK: 1.0 has it. Empty: nothing has the name."""
-    import tree_path
     key, out = name.strip().lower(), []
     if row := gem_index().get(key):
         why = gem_gone(row)

@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import functools
 import itertools
-import json
 import re
 import statistics
 import sys
@@ -21,9 +20,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import craft_market as market  # noqa: E402
+import craft_sim  # noqa: E402
 import item_value  # noqa: E402
 import listings  # noqa: E402
-import paths  # noqa: E402
 
 GOOD, SEEN = 0.75, 4      # share of the best roll that counts as good; listings a group needs
 ROUND = 1.0               # divines a round of adding and removing one line costs, about. Assumed: it only orders the searches
@@ -112,13 +111,13 @@ def aim_of(o: dict):
 
 def best(bases: list[str], least: float = 20.0, bank: float = 1000.0, each: int = 2) -> list[dict]:
     """The openings of all these bases, the widest first and at most `each` a base: two of one base that share all lines but one count as one."""
-    sims, pools, out, by_base = paths.private("crafting", "sim"), defaultdict(list), [], defaultdict(list)
+    pools, out, by_base = defaultdict(list), [], defaultdict(list)
     for r in item_value.saved(None):   # read once for all bases: reading takes far longer than looking
         by_base[r["base"]].append(r)
     for b in bases:
         pools[listings.bases().get(b)].append(b)
     for pool, mine in pools.items():
-        mods = [m for m in json.loads((sims / f"{pool}.json").read_text(encoding="utf-8"))["mods"] if (m["level"] or 0) <= 82]
+        mods = [m for m in craft_sim.pool(pool)["mods"] if (m["level"] or 0) <= 82]
         for b in mine:
             kept: list[dict] = []
             for o in openings(b, by_base[b], mods, market.USUAL, least, bank):

@@ -529,7 +529,7 @@ def tree(chosen: Loadout, g: Gallery | None) -> tuple[dict, list[dict]]:
                                    + (" (granted, no point)" if granted else ""))
         return out | named, []
     import tree_path
-    if tree_path.TREE.exists() and tree_version(chosen) == "1.0":
+    if tree_path.here() and tree_version(chosen) == "1.0":
         known = tree_path.load_tree()
         for i in nodes(chosen):
             node = known.get(int(i)) if i.isdigit() else None

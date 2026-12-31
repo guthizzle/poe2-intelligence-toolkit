@@ -34,6 +34,10 @@ class Case(Private):
                       mock.patch.object(shared_records, "beside", lambda: None)):
             patch.start()
             self.addCleanup(patch.stop)
+        quiet = mock.patch.dict(os.environ)      # `task.py finish` runs this suite with POE2_PROOF set, which keeps the hints back
+        quiet.start()
+        self.addCleanup(quiet.stop)
+        os.environ.pop("POE2_PROOF", None)
 
     def start(self, kind: str = "build") -> str:
         return self.call(task.main, "start", kind, "mudball witch")[1]

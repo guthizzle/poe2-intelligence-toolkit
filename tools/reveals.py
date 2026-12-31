@@ -112,7 +112,7 @@ def saved() -> list[dict]:
     """The recorded sets, without the few that were saved half read and again in full."""
     rows = records.rows("reveals")
     texts = [[r[f"option_{n}"] for n in (1, 2, 3)] for r in rows]
-    return [r for r, now, then in zip(rows, texts, [*texts[1:], None], strict=True) if not then or not one_set(now, then)]
+    return [r for r, now, then in zip(rows, texts, [*texts[1:], None][:len(texts)], strict=True) if not then or not one_set(now, then)]
 
 
 class Book:
@@ -362,7 +362,7 @@ def cmd_odds(a) -> None:
               f"bone-only lines in a set: {', '.join(f'{n} in {c} sets' for n, c in sorted(Counter(x['only']).items()))}.")
     low, at, high = shares()
     print(f"What the simulator uses: one option of three is always a bone-only line, each other one in {at:.0%} of cases ({low:.0%} to {high:.0%}): these sets and {COUNTED[1] // 2} "
-          "from videos together. `python tools/craft_sim.py build` brings it up to date.")
+          "from videos together. The next craft takes it as it stands.")
     for pool, lines in sorted(o["lines"].items()):
         print(f"\n{pool}: {sum(lines.values())} bone-only lines")
         for text, n in lines.most_common():

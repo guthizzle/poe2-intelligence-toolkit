@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import itertools
-import json
 import math
 import re
 import random
@@ -583,7 +582,7 @@ def aim_of(a) -> route_finder.Aim | None:
 
 def holds(base: str) -> int:
     """How many lines a rare of this base holds: six, four on a jewel, fewer on a few bases that say so."""
-    b = next((b for b in json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["bases"] if b["name"].lower() == base.lower()), None) if (paths.private("crafting", "sim") / "index.json").is_file() else None
+    b = craft_sim.bases().get(base.lower())
     return sum(market.places(b.get("implicits") or [], 2 if b["kind"] == "Jewel" else 3).values()) if b else 6
 
 
@@ -592,11 +591,8 @@ SOURCES = {"roll": "", "abyss": "only a bone", "essence": "essence or alloy", "b
 
 def base_lines(base: str, ilvl: int) -> list[dict]:
     """Every line this base can get at this item level, by any way."""
-    sims = paths.private("crafting", "sim")
-    if not (sims / "index.json").exists():     # a copy without the craft tables
-        return []
-    pool = next((b["pool"] for b in json.loads((sims / "index.json").read_text(encoding="utf-8"))["bases"] if b["name"].lower() == base.lower()), None)
-    return [m | {"pool": pool} for m in json.loads((sims / f"{pool}.json").read_text(encoding="utf-8"))["mods"] if (m["level"] or 0) <= ilvl] if pool else []
+    b = craft_sim.bases().get(base.lower())      # none in a copy without the game tables
+    return [m | {"pool": b["pool"]} for m in craft_sim.pool(b["pool"])["mods"] if (m["level"] or 0) <= ilvl] if b else []
 
 
 def bone_lines(base: str, ilvl: int) -> list[dict]:
@@ -686,7 +682,7 @@ def cmd_find(a) -> int:
 
 
 def saved_counts() -> tuple[Counter, set[str]]:
-    return Counter(i["base"] for i in item_value.saved(None)), {b["name"] for b in json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["bases"]}
+    return Counter(i["base"] for i in item_value.saved(None)), {b["name"] for b in craft_sim.bases().values()}
 
 
 def priced_bases() -> list[str]:
@@ -891,7 +887,7 @@ def cmd_vaal(a) -> int:
     if re.search(r"^(Mirrored|Sanctified)$", text, re.M) or not re.search(r"^Rarity: Rare", text, re.M):
         raise SystemExit("this works out a rare that isn't mirrored or sanctified; uniques: crafting/corruption")
     orb = craft_vaal.ORBS.get(craft_vaal.kind_of(item["base"]))
-    cost = {n: p + market.gold().get(n, 0) for n, p in json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["prices"]["div"].items()}
+    cost = {n: p + market.gold().get(n, 0) for n, p in craft_sim.material_prices()["div"].items()}
     if item["corrupted"]:
         lines = [t for m, t, _ in map(listings.split_mod, item["mods"]) if m == "E"]
         known = {market.shape(line): line for line, _ in craft_vaal.enchantments(item["base"])}
@@ -907,7 +903,7 @@ def cmd_vaal(a) -> int:
     level = int((re.search(r"Item Level: (\d+)", text) or [0, 82])[1])
     needs = ["Vaal Orb", *(["Omen of Corruption"] if a.omen else []), *([orb] if a.sacrifice else [])]
     if missing := [n for n in needs if n not in cost]:
-        print(f"WARNING: no saved price of {', '.join(missing)}, so it counts as free: python tools/craft_sim.py build")
+        print(f"WARNING: no saved price of {', '.join(missing)}, so it counts as free: python tools/craft_sim.py show")
     worth = craft_vaal.beside(item)
     now, found = craft_vaal.price(item) or 0.0, craft_vaal.results(item, level, a.omen, worth)
     paid = sum(cost.get(n, 0) for n in needs[:2 if a.omen else 1])
@@ -1013,7 +1009,7 @@ def cmd_by_hand(a) -> int:
     pool, now = listings.bases().get(a.base) or "", datetime.now(timezone.utc)
     if not pool:
         raise SystemExit(f"{a.base} isn't a base")
-    index = json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["prices"]
+    index = craft_sim.material_prices()
     cost = {n: p + market.gold().get(n, 0) for n, p in index["div"].items()}
     could_exist(a.base, a.ilvl, a.sell, a.unlisted)
     places = []
@@ -1074,7 +1070,6 @@ def cmd_record(a) -> int:
     return 0
 
 
-COSTED = {"find", "sweep", "best", "batch", "next", "by-hand", "vaal"}   # work out a cost, so they start from today's material prices
 
 
 def main() -> int:
@@ -1170,8 +1165,6 @@ def main() -> int:
     h.add_argument("--dry", action="store_true", help="don't save")
     sub.add_parser("record")
     a = p.parse_args()
-    if a.cmd in COSTED and (said := craft_sim.fresh(paths.private("crafting", "sim"))):
-        print(said, flush=True)
     done = {"find": cmd_find, "sweep": cmd_sweep, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
     if step := {"show": "judge", "next": "miss", "tried": "miss"}.get(a.cmd):
         import job_guide

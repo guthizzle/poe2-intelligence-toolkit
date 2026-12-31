@@ -4,7 +4,6 @@
   python tools/tests/test_juice_boss.py
 """
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -138,16 +137,10 @@ CASTS = [{"name": "Engage", "mana": 100, "speed": 4, "crossbow": False}, {"name"
 class NoButton(unittest.TestCase):
     """Flasks nobody presses."""
 
-    TABLE = """itemBases["Ultimate Mana Flask"] = { name = "Ultimate Mana Flask", flask = { mana = 310, duration = 3, chargesUsed = 10, chargesMax = 75, }, }
-itemBases["Ultimate Life Flask"] = { name = "Ultimate Life Flask", flask = { life = 920, duration = 3, chargesUsed = 10, chargesMax = 75, }, }"""
+    FLASKS = {f"Ultimate {kind.title()} Flask": {"gives": kind, "amount": n, "seconds": 3, "charges_used": 10, "charges": 75} for kind, n in (("mana", 310), ("life", 920))}
 
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        table = Path(folder.name) / "src/Data/Bases/flask.lua"
-        table.parent.mkdir(parents=True)
-        table.write_text(self.TABLE, encoding="utf-8")
-        patch = mock.patch.object(mf, "POB", Path(folder.name))
+        patch = mock.patch.object(mf.pob_facts, "flasks", lambda: self.FLASKS)
         patch.start()
         self.addCleanup(patch.stop)
 

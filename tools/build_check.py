@@ -250,6 +250,32 @@ POOR = 1.5       # a branch that gives this many times less a point than what is
 SERVES = ("move", "mana_regen", "mana_unreserved", "spirit_unreserved", "life_regen", "life_leech", "rarity", "fire_res", "cold_res", "lightning_res", "chaos_res", "duration")
 
 
+def main_set(pob: Pob, nodes: dict[int, dict]) -> int:
+    """The weapon set (1 or 2) the main skill is used with: with it in hand nothing changes. 1 when both give the same."""
+    if not any(n.get("weapon_set") for n in nodes.values()):
+        return 1
+    now, *each = [{k: v for k, v in m.items() if isinstance(v, (int, float))} for m in (pob.eval(), pob.eval(weapon_set=1), pob.eval(weapon_set=2))]
+    return 2 if each[1] == now != each[0] else 1
+
+
+def other_set(pob: Pob, view: dict, main: str, nodes: dict[int, dict], branches: list[tuple[set[int], int]], n: int) -> list[str]:
+    """What the branches of the weapon set the main skill isn't used with do while that set is in hand, for its own skills too: only those that do little."""
+    if not branches:
+        return []
+    heads = {g["gems"][0]["name"] for g in view["groups"] if g["enabled"] and g["gems"]} - {main}
+    pob.watch(heads)
+    try:
+        flat = lambda m: {k: v for k, v in m.items() if isinstance(v, (int, float))} | {f"{s}'s {k}": v for s, row in (m.get("skills") or {}).items() for k, v in row.items() if isinstance(v, (int, float))}  # noqa: E731
+        base, out = flat(pob.eval(weapon_set=n)), []
+        for branch, end in branches:
+            m = flat(pob.eval(remove=sorted(branch), weapon_set=n))
+            if not any(abs(m.get(k, 0) - v) > 0.01 * max(abs(v), 1e-9) for k, v in base.items()):
+                out.append(f"the {len(branch)} points that lead to {nodes[end]['name']} ({end}) move no number by 1%, of the character or of a skill")
+        return out
+    finally:
+        pob.watch()
+
+
 def other_weapon(lines: list[str], view: dict) -> bool:
     """Whether every line of a passive is about a weapon this loadout doesn't hold, in either set."""
     held = [i["type"] for i in view["items"] if i["slot"].startswith("Weapon")]
@@ -479,15 +505,18 @@ def tree_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings, tree
     if not campaign and not later:
         on = on or small_passives.OnBuild(pob, tree, info["context"]["class"], set(nodes))
         weak, better = on.weakest()
-        slack = []
+        mine = main_set(pob, nodes)
+        apart = [(branch, end) for _, branch, end in weak if {nodes[i].get("weapon_set") or mine for i in branch} - {mine}]
+        weak = [x for x in weak if (x[1], x[2]) not in apart]      # the other set's passives are off while the main skill hits, and their points buy nothing it uses
+        slack, blind = [f"weapon set {3 - mine}: {x}" for x in other_set(pob, view, info["context"]["main_skill"], nodes, apart, 3 - mine)], {n["id"] for n in idle["nodes"] if n["unread"]}
         for (gain, branch, end), (bar, cluster) in zip(weak, better):       # the worst branch beside the best cluster, the second beside the second: every point is spent once
             if gain * small_passives.CLEARLY >= bar or bar < small_passives.LEAST:
                 break
             m = pob.eval(remove=sorted(branch))
             moved = [k for k in SERVES if abs(m[k] - info["base"][k]) > 0.01 * max(abs(info["base"][k]), 1)]
             what = "a jewel socket" if tree_path.kind(tree[end]) == "jewel socket" else nodes[end]["name"]
-            said_ = f"the {len(branch)} points that lead to {what} ({end}) and nothing else give {gain:.2f} each, and {on.big(cluster)} in reach gives {bar:.2f}" + (f"; it also moves {', '.join(moved)}" if moved else "")
-            if moved or gain * POOR >= bar:
+            said_ = f"the {len(branch)} points that lead to {what} ({end}) and nothing else give {gain:.2f} each, and {on.big(cluster)} in reach gives {bar:.2f}" + (f"; it also moves {', '.join(moved)}" if moved else "") + ("; PoB can't read all of it" if branch & blind else "")
+            if moved or branch & blind or gain * POOR >= bar:
                 slack.append(said_)
             else:
                 out.add("poor-branch", "fail", name, f"{said_}: take that instead, or say what this is for", "PoB result (tools/small_passives.py)", str(end))

@@ -147,6 +147,11 @@ def build_keywords(tmp: Path) -> None:
     datasets.stamp("keywords", [datasets.pin("dat-export")])
 
 
+def build_pob_facts(tmp: Path) -> None:
+    import pob_facts
+    pob_facts.build()
+
+
 def build_wombgift_rates(tmp: Path) -> None:
     import wombgift_tables
     wombgift_tables.build_rates(tmp)
@@ -187,6 +192,8 @@ KINDS: dict[str, Kind] = {   # in the order setup runs them
                         ("trade",), "trade/stats.tsv", (POB,), ("items", "uniques")),
     "monsters": Kind("every monster: life, damage, armour, evasion, energy shield, resistances", build_monsters, ("monsters-1_0",),
                      "monsters-1_0/monsters.tsv", (DAT, POB)),
+    "pob_facts": Kind("what only Path of Building's own files say: the tree's layout, gem ids, skill levels, weapon damage by type, flasks, spectres", build_pob_facts,
+                      ("pob-facts",), "pob-facts/tree.jsonl", (POB,)),
     "keywords": Kind("the game's own definition of every keyword", build_keywords, ("keywords",), "keywords/keywords.jsonl", (DAT,)),
     "areas": Kind("every area: level, bosses, connections, waypoint", client("areas"), ("world-areas-1_0",), "world-areas-1_0/areas.tsv", (DAT,), replaces=(POB,)),
     "atlas": Kind("atlas passives", client("atlas"), ("atlas-passives-1_0",), "atlas-passives-1_0/nodes.md", (DAT,)),

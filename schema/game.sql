@@ -946,3 +946,147 @@ CREATE TABLE "stonefist_modifier" (
   "modifier_id" TEXT NOT NULL REFERENCES modifier(id),
   PRIMARY KEY ("change_id", "modifier_id")
 );
+
+-- Every place on the passive tree as Path of Building draws it. Its options and lines are in its source_row (tools/tree_path.py).
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_place" (
+  "node" INTEGER PRIMARY KEY REFERENCES tree_node(node),
+  "group_id" INTEGER,
+  "orbit" INTEGER,
+  "orbit_index" INTEGER,
+  "client_id" TEXT,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- A line between two places of the passive tree, written at one of its ends. A few lead to a place PoB does not have.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_link" (
+  "node" INTEGER NOT NULL REFERENCES pob_place(node),
+  "to_node" INTEGER NOT NULL,
+  "orbit" INTEGER,
+  PRIMARY KEY ("node", "to_node")
+);
+
+-- The rest of Path of Building's tree file, a row a part: groups and where they lie, classes and their ascendancies, constants, jewel sockets, pictures.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_tree_part" (
+  "part" TEXT NOT NULL,
+  "key" TEXT NOT NULL,
+  "source_id" INTEGER REFERENCES source(id),
+  PRIMARY KEY ("part", "key")
+);
+
+-- A stat of a skill that Path of Building counts. One that is missing here changes nothing in its numbers.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_stat" (
+  "id" TEXT PRIMARY KEY,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- What must hold before Path of Building counts a stat, such as Glory.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_stat_condition" (
+  "stat_id" TEXT NOT NULL REFERENCES pob_stat(id),
+  "n" INTEGER NOT NULL,
+  "condition" TEXT NOT NULL,
+  PRIMARY KEY ("stat_id", "n")
+);
+
+-- A skill as Path of Building works it out. `kind`: act (used), sup (support), other, minion, spectre. `forms`: how many ways to count it. `slows`: movement speed while using it.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_skill" (
+  "id" TEXT PRIMARY KEY,
+  "name" TEXT,
+  "kind" TEXT NOT NULL,
+  "attack" INTEGER NOT NULL,
+  "forms" INTEGER NOT NULL,
+  "slows" INTEGER,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- What a skill needs and does at each gem level: the character level, and its share of attack damage (1 is all of it).
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_skill_level" (
+  "skill_id" TEXT NOT NULL REFERENCES pob_skill(id),
+  "level" INTEGER NOT NULL,
+  "needs_level" INTEGER,
+  "damage" REAL,
+  PRIMARY KEY ("skill_id", "level")
+);
+
+-- The stats a support gives.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_skill_stat" (
+  "skill_id" TEXT NOT NULL REFERENCES pob_skill(id),
+  "stat_id" TEXT NOT NULL,
+  PRIMARY KEY ("skill_id", "stat_id")
+);
+
+-- A gem as a build file names it.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_gem" (
+  "id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "support" INTEGER NOT NULL,
+  "tier" INTEGER NOT NULL,
+  "family" TEXT,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- The other ids a build file can have for a gem, some from before it was changed.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_gem_id" (
+  "gem_id" TEXT NOT NULL REFERENCES pob_gem(id),
+  "game_id" TEXT NOT NULL,
+  PRIMARY KEY ("gem_id", "game_id")
+);
+
+-- The skills a gem gives, in order: a crossbow's ammunition first, then its bolts.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_gem_skill" (
+  "gem_id" TEXT NOT NULL REFERENCES pob_gem(id),
+  "n" INTEGER NOT NULL,
+  "skill_id" TEXT REFERENCES pob_skill(id),
+  PRIMARY KEY ("gem_id", "n")
+);
+
+-- What only Path of Building tells of a base: its sockets with the two a corruption can add, and what a flask gives back.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_base" (
+  "id" TEXT PRIMARY KEY REFERENCES item_base(id),
+  "name" TEXT NOT NULL,
+  "sockets" INTEGER,
+  "attacks_per_second" REAL,
+  "gives" TEXT,
+  "amount" INTEGER,
+  "seconds" REAL,
+  "charges_used" INTEGER,
+  "charges" INTEGER,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- A weapon base's damage by type: the client's own table adds elemental damage to the physical.
+-- Filled by: get_pob_facts
+CREATE TABLE "pob_base_hit" (
+  "base_id" TEXT NOT NULL REFERENCES pob_base(id),
+  "type" TEXT NOT NULL,
+  "low" REAL NOT NULL,
+  "high" REAL NOT NULL,
+  PRIMARY KEY ("base_id", "type")
+);
+
+-- A unique that takes jewels, and how many.
+-- Filled by: get_pob_facts
+CREATE TABLE "unique_jewels" (
+  "name" TEXT PRIMARY KEY REFERENCES item_name(name),
+  "jewels" INTEGER NOT NULL,
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- A monster that a Spectre or companion gem can be bound to, by Path of Building's id.
+-- Filled by: get_pob_facts
+CREATE TABLE "spectre" (
+  "id" TEXT PRIMARY KEY REFERENCES monster(id),
+  "name" TEXT NOT NULL,
+  "source_id" INTEGER REFERENCES source(id)
+);

@@ -116,6 +116,14 @@ class Value(test_listings.Case):
         self.assertEqual(item_value.behind(model, rows), {})
         self.assertIsNone(item_value.behind(model, [{**i, "features": {**i["features"], "another reading": 1}} for i in rows]))
 
+    def test_another_copy_of_the_toolkit_reads_the_same_kept_listings(self):
+        """A set took 140 to 319 s to price: every tool change made each copy read all the listings anew."""
+        was = item_value.stamp()
+        with mock.patch.object(item_value, "code", return_value="another version"):
+            self.assertEqual(item_value.stamp(), was)
+        with mock.patch.object(item_value, "reader", return_value="listings read otherwise"):
+            self.assertNotEqual(item_value.stamp(), was)
+
     def test_a_kept_model_says_what_a_new_one_says(self):
         self.market()
         fresh, target = self.answer(), item_value.saved(None)[3]
