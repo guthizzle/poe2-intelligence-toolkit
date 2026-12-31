@@ -214,8 +214,10 @@ def other_legacies(raw: str, changed: int = 2) -> list[tuple[str, ...]]:
 
 
 # --- an item -------------------------------------------------------------------
-def groups_of(ids: set[str]) -> frozenset[str]:
+def groups_of(ids: set[str], lines: int = 0) -> frozenset[str]:
+    """The groups of these modifiers. lines: how many lines the item shows of it, so that "160% increased Physical Damage" alone isn't taken for one that gives Accuracy as well."""
     rules = affix_check.mod_rules()
+    ids = {i for i in ids if i in rules and rules[i][3] == lines} or ids
     return frozenset(g for i in ids if i in rules for g in rules[i][0])
 
 
@@ -240,10 +242,9 @@ def worn_mods(raw: str) -> tuple[list[str], str, list[dict]] | None:
         k += 1
     mods = []
     for rows, kind, side, text, _ in affix_check.affixes(body, pools, raw):
-        ids = set()
-        for i in rows:
-            ids |= affix_check.classify(body[i][1], pools, raw)[2]
-        mods.append({"lines": [places[i] for i in rows], "kind": kind, "side": side, "text": text, "groups": groups_of(ids)})
+        each = [affix_check.classify(body[i][1], pools, raw)[2] for i in rows]
+        ids = set.intersection(*each) or set().union(*each)   # a modifier of two lines is one that gives both
+        mods.append({"lines": [places[i] for i in rows], "kind": kind, "side": side, "text": text, "groups": groups_of(ids, len(rows))})
     return lines, lines[2], mods
 
 

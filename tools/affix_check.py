@@ -90,10 +90,10 @@ def classify(text, pools, raw):
 
 @lru_cache(None)
 def mod_rules():
-    """Mod id -> (its groups, the item level it needs, whether an essence or other forced source can add it)."""
+    """Mod id -> (its groups, the item level it needs, whether an essence or other forced source can add it, how many lines it has)."""
     out = {}
     for m in db.rows(ob.ROOT / "data/item-mods/mods.jsonl"):
-        out[m["id"]] = (frozenset(m["groups"]), m["ilvl"], bool(m.get("essences")) or "essence" in m["domain"])
+        out[m["id"]] = (frozenset(m["groups"]), m["ilvl"], bool(m.get("essences")) or "essence" in m["domain"], m["text"].count("\n") + 1)
     return out
 
 

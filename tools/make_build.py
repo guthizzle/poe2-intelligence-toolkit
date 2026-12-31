@@ -188,6 +188,17 @@ def rewards(level: int) -> list[int | str]:
     return sorted(fixed) + list(REWARD_PICKS) if level >= CAMPAIGN_DONE else []
 
 
+def no_rewards(taken: list[int], level: int) -> str:
+    """What the campaign gives everyone and this tree leaves out, once a character has it all; "" when nothing is missing."""
+    nodes, have = tree_path.load_tree(), set(taken)
+    gone = [nodes[i] for i in rewards(level) if isinstance(i, int) and i not in have]
+    if not gone:
+        return ""
+    spirit = sum(int(m[1]) for n in gone for x in n["stats"].values() if (m := re.fullmatch(r"\+(\d+) to Spirit", x)))
+    return (f"campaign rewards left out: {', '.join(n['name'] for n in gone)}" + (f" ({spirit} Spirit among them)" if spirit else "")
+            + ". They cost no point and every character of this level has them: add them to passives by name")
+
+
 def join(nodes: dict, wanted: list, cls: str, ascendancy: str | None, warnings: list[str]) -> tuple[list[int], set[int], dict[int, int]]:
     """(every passive to allocate, the attribute passives among them, {a passive that offers a choice: PoB's id of the pick})."""
     said = {str(w).strip().lower() for w in wanted}
@@ -592,6 +603,8 @@ def compose(plan: dict, pob: Pob, warnings: list[str]) -> str:
         at_level = level_in(title) or plan.get("level")
         affine = any(AFFINITY.search(str(i)) for i in (*x.get("items", {}).values(), *x.get("jewels", {}).values()))
         taken, sets, attributes, chosen = joined(x, cls["name"], asc["name"] if asc else None, warnings)
+        if left := no_rewards(taken, at_level or 0):
+            warnings.append(f"{title}: {left}")
         spec = ET.SubElement(specs, "Spec", title=title, treeVersion="1_0", nodes=",".join(map(str, taken)), masteryEffects="",
                              classInternalId=str(cls["integerId"]), ascendClassId=str(asc_number),
                              ascendancyInternalId=asc["internalId"] if asc else "")
