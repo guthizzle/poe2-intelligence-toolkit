@@ -54,7 +54,9 @@ import mods
 import paths
 import price_match
 import prices
+import quick_sale
 import records
+import sales
 import toolkit
 import unique_copies  # noqa: E402
 import value_model
@@ -183,7 +185,7 @@ def stamp() -> str:
 def code() -> str:
     """Changes with the game's tables and the tools an estimate is worked out by."""
     here = Path(__file__).resolve().parent
-    text = b"".join((here / f"{n}.py").read_bytes() for n in ("item_value", "line_worth", "listings", "mods", "price_match", "prices", "sold", "value_model"))
+    text = b"".join((here / f"{n}.py").read_bytes() for n in ("item_value", "line_worth", "listings", "mods", "price_match", "prices", "linear", "value_model"))
     tables = value_model.db.game().execute("select file, size from built_from order by file").fetchall()
     return hashlib.sha256(text + repr([tuple(r) for r in tables]).encode()).hexdigest()
 
@@ -300,7 +302,7 @@ def span(rows: list[dict]) -> list[str]:
 
 def from_matches(item: dict, others: list[dict]) -> dict:
     kind = [o for o in others if o["pool"] == item["pool"]]
-    got = price_match.match(item, kind)
+    got = price_match.match(item, kind, line_worth())
     near = [] if got["nowhere"] else got["near"]
     guess = price_match.estimate(near)
     apart = statistics.mean(o["distance"] for o in near) if near else None
@@ -501,12 +503,11 @@ def as_sold(r: dict) -> dict:
 def sold_at(pool: str, others: list[dict], model: value_model.Model | None) -> dict | None:
     """What the owner's sales fetched as a share of what this command says for them: of this kind when there are enough, else of all
     gear. Kinds without enough dear listings saved are left out, as nothing sensible can be said for them."""
-    import sold
     known = Counter(o["pool"] for o in others if o["div"] >= 1)
-    rows = [r for r in _sales() if known[r["pool"]] >= LEARN_FROM[0] and not any(sold.twin(r, o) for o in others)] if model else []
+    rows = [r for r in _sales() if known[r["pool"]] >= LEARN_FROM[0] and not any(sales.twin(r, o) for o in others)] if model else []
     own = [r for r in rows if r["pool"] == pool]
-    rows, of = (own, pool) if len(own) >= sold.ENOUGH else (rows, "all gear")
-    if len(rows) < sold.ENOUGH:
+    rows, of = (own, pool) if len(own) >= sales.ENOUGH else (rows, "all gear")
+    if len(rows) < sales.ENOUGH:
         return None
     share = []
     for r in rows:
@@ -535,7 +536,6 @@ def fitted(others: list[dict]) -> value_model.Model:
 
 def value(item: dict, features: dict, max_age: float | None = None, sets: list[str] = (), why: list[str] = (), hide: bool = False) -> dict:
     """The whole answer. item: base, mods and corrupted, as listings.read_item gives them."""
-    import price_error   # it reads this module
     target = prepared(item["base"], item["mods"], features, item["corrupted"])
     others, model = learned() if max_age is None else (saved(max_age), None)
     line = main_line(target)
@@ -567,7 +567,7 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
             price *= top["times"]
             out["price"] |= {"divine": price, "low": price / half, "high": price * half, "lowest": price / most, "highest": price * most, "confidence": "VERY LOW" if top["times"] > 1.1 else "LOW",
                              "because": "better than everything saved of its kind", "typically_off_by": half, "too_rough_to_list_by": True, "best_of_its_kind": top}
-        elif share := price_error.sells(target, price) if price_error.saved().get("fit") else sold_at(target["pool"], others, model):
+        elif share := quick_sale.sells(target, price, line_worth()) if (quick_sale.saved() or {}).get("most") else sold_at(target["pool"], others, model):
             out["sales"] = {**share, "divine": price * share["middle_share"]}
     known = bool(line) and any(o["pool"] == target["pool"] and line in o["features"] for o in others)
     by_you = {c["what"] for c in changed}
@@ -579,7 +579,7 @@ def value(item: dict, features: dict, max_age: float | None = None, sets: list[s
     told = [f["estimate"] for k, f in found.items() if f["estimate"] and k != "cost"]
     out["clash"] = len(told) > 1 and max(told) / min(told) > CLASH
     if not got or out["price"]["confidence"] != "HIGH":
-        out["search"] = listings.search_for({**item, "features": features})
+        out["search"] = listings.search_for({**item, "features": features}, line_worth())
     return out
 
 
@@ -670,8 +670,8 @@ def record(v: dict) -> None:
 
 
 def recorded() -> list[dict]:
-    files = sorted((prices.PRICES.parent / "sales").glob("values.*jsonl"))
-    return sorted((json.loads(ln) for f in files for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()), key=lambda r: r["time"])
+    """Every answer somebody asked for, oldest first. Those told by themselves about the owner's items are tools/price_told.py's."""
+    return sorted((r for rows in prices.saved("estimates").values() for r in rows if not r.get("item")), key=lambda r: r["time"])
 
 
 # --- how good it is --------------------------------------------------------------
@@ -714,13 +714,12 @@ def test(least: float, every: int) -> list[dict]:
 def _sale(n: int) -> dict | None:
     """The owner's n-th sale priced from everything but the item itself, once with its matches and once without."""
     global _model
-    import sold
     if _model is None:
         _load()
         _model = value_model.Model(_rows)
     r = _sales()[n]
     item = as_sold(r)
-    line, own = main_line(item), {m for m, o in enumerate(_rows) if sold.twin(r, o)}
+    line, own = main_line(item), {m for m, o in enumerate(_rows) if sales.twin(r, o)}
     model = _model.without(own)
     found = {"similar": {"estimate": model.estimate(item)}, "matches": from_matches(item, [o for m, o in enumerate(_rows) if m not in own])}
     return {"ask": r["div"], "name": r["name"], "kind": r["pool"], "shown": combined(found)[0], "similar": model.estimate(item), "unsure": model.spread(item),
@@ -729,8 +728,7 @@ def _sale(n: int) -> dict | None:
 
 @lru_cache(None)
 def _sales() -> list[dict]:
-    import sold
-    return [r for r in sold.compared() if (r["div"] or 0) >= 1 and not r["pool"].startswith(("tablet", "jewels"))]
+    return [r for r in sales.rated() if (r["div"] or 0) >= 1 and not r["pool"].startswith(("tablet", "jewels"))]
 
 
 LEVELS = (("low", 0, 5), ("middle", 5, 50), ("good", 50, 600), ("top", 600, math.inf))   # what an item of a kind asks, in divines

@@ -290,6 +290,81 @@ CREATE TABLE "own_listing" (
 );
 CREATE INDEX "own_listing_listing_id" ON "own_listing" ("listing_id");
 
+-- The same listings with every price they had: tools/price_error.py learns from what sold, and from what stood unsold at which price. stats and lines as the search gave them.
+CREATE TABLE "own_price" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "listing_id" TEXT REFERENCES known_trade_item(id) DEFERRABLE INITIALLY DEFERRED,
+  "base" TEXT,
+  "stats" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+CREATE INDEX "own_price_listing_id" ON "own_price" ("listing_id");
+
+-- The first and the last look at each price of such a listing. since: when that price was set.
+CREATE TABLE "own_price_look" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "listing_id" TEXT NOT NULL REFERENCES known_trade_item(id) DEFERRABLE INITIALLY DEFERRED,
+  "at" TEXT NOT NULL,
+  "price_amount" REAL,
+  "price_unit" TEXT,
+  "since" TEXT,
+  PRIMARY KEY ("save", "line", "at"),
+  FOREIGN KEY ("save", "line") REFERENCES own_price("save", "line") ON DELETE CASCADE
+);
+
+-- What the owner has for sale by the last read of their listings (tools/my_listings.py check), at its present price. id: the page's own, since the notes of a read have no listing id.
+CREATE TABLE "own_offer" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "name" TEXT,
+  "base" TEXT,
+  "ilvl" INTEGER,
+  "stats" TEXT,
+  "price_amount" REAL,
+  "price_unit" TEXT,
+  "since" TEXT,
+  "read_at" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- What an item sells for within a day as a share of our price, learned anew after every read of the owner's listings (tools/price_error.py; tools/quick_sale.py uses the
+-- newest). share, slope, half, least and greatest are logs of a factor: share at the middle price, slope per log of the price, half: how far half of all items stay within.
+-- items: what it was learned from. dearest: our price of the dearest of them, none when there were too few to learn from.
+CREATE TABLE "price_error" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "at" TEXT,
+  "items" INTEGER,
+  "dearest" REAL,
+  "share" REAL,
+  "slope" REAL,
+  "half" REAL,
+  "least" REAL,
+  "greatest" REAL,
+  "top_at" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- What a kind of item adds to that log, and with a stat what a line on that kind adds.
+CREATE TABLE "price_error_part" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "n" INTEGER NOT NULL,
+  "kind" TEXT NOT NULL,
+  "stat" TEXT,
+  "adds" REAL NOT NULL,
+  PRIMARY KEY ("save", "line", "n"),
+  FOREIGN KEY ("save", "line") REFERENCES price_error("save", "line") ON DELETE CASCADE
+);
+
 -- What the currency exchange takes in gold for one of an item that is bought there (poe2db's list, S-0575), each time it was read.
 CREATE TABLE "exchange_fee" (
   "save" TEXT NOT NULL,

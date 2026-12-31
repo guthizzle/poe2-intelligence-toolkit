@@ -56,6 +56,7 @@ import toolkit
 import trade_link
 import trade_service
 import trade_store
+from price_match import bases
 
 COLUMNS = ["state", "time", "search", "id", "price", "listed", "base", "ilvl", "stats", "mods", "league", "source"]
 STATES = {"listed", "gone", "still"}
@@ -65,8 +66,6 @@ PAGE = 50     # listings a trade page shows, however many it found
 STUCK = 15    # browsed listings in a row at one price: they stand at the search's lowest price
 ADDED = {"I": "implicit", "E": "enchant", "R": "rune"}  # mods that aren't rolled on the item
 MARKS = {"fractured": "F", "desecrated": "D", "crafted": "C", **{v: k for k, v in ADDED.items()}}
-CLOSE, NEAR = 0.9, 0.75  # smaller roll / larger roll: the same roll for pricing, and a similar one
-APPROXIMATE = 0.6  # least share of mods and rolls in common for an approximate comparison
 RUN = 10  # listings needed on each side before two runs of one search are compared
 FRESH = 12  # hours, as in tools/prices.py
 ENOUGH = 15  # fresh saved listings that make a new search unnecessary
@@ -185,8 +184,7 @@ def history() -> list[dict]:
     "item" counts up when the item itself changed, so a price change can be told from a new item under an old id.
     Listings marked as your own (tools/prices.py own) are left out: what you ask is no evidence of what others pay.
     """
-    import sold   # it reads this module
-    book, rates, items, mine = prices.Book(), {}, {}, prices.own_ids() | sold.ids()
+    book, rates, items, mine = prices.Book(), {}, {}, prices.own_ids()
     rows = [(prices.when(r["time"]), r) for r in saved_rows() if r["league"] == prices.LEAGUE and r["id"] not in mine]
     for t, r in sorted(rows, key=lambda x: x[0]):
         i = items.setdefault(r["id"], {"id": r["id"], "looks": [], "version": 0})
@@ -294,20 +292,6 @@ def rolls(texts: list[str]) -> dict[str, list[float]]:
     return out
 
 
-def closeness(a: list[float], b: list[float]) -> float:
-    """1 for the same roll within 10%, 0.5 within 25%, 0 otherwise; the worst number of the mod counts."""
-    if len(a) != len(b):
-        return 0.0
-    worst = min((1.0 if x == y else 0.0 if x * y <= 0 else min(x / y, y / x) for x, y in zip(a, b)), default=1.0)
-    return 1.0 if worst >= CLOSE else 0.5 if worst >= NEAR else 0.0
-
-
-@lru_cache
-def bases() -> dict[str, str]:
-    """{base name: modifier pool}"""
-    return {name: pool for name, _, pool in mods.bases()}
-
-
 @lru_cache(None)
 def known_shapes() -> frozenset[str]:
     """Every line of the trade site's mod list, without its numbers."""
@@ -394,112 +378,10 @@ def maybe_relisted(a: dict, b: dict) -> bool:
     return a["id"] != b["id"] and looks_like(a) == looks_like(b) and (a1 < b0 or b1 < a0)
 
 
-def compare(target: dict, listing: dict, partial: bool, must: list[str]) -> tuple[str, float]:
-    """("strong" | "approximate" | "", share in common).
-
-    Strong: same base, every mod with a roll within 10%, and for a whole item no other mod, the same mods fractured, and
-    corrupted alike. Approximate: a base with the same mod pool and most of the mods and rolls. A --must mod is never bent.
-    """
-    want, have = rolls(target["mods"]), rolls(listing["mods"].split(" | ") if listing["mods"] else [])
-    near = {k: closeness(v, have[k]) if k in have else 0.0 for k, v in want.items()}
-    if any(near[k] < 1 for k in want if any(mods.shape(m) in k for m in must)):
-        return "", 0.0
-    share = sum(near.values()) / len(want) if partial else 2 * sum(near.values()) / (len(want) + len(have))
-    alike = target["base"] == listing["base"] and all(v == 1 for v in near.values())
-    if alike and not partial:
-        fractured = lambda texts: {mods.shape(t) for mark, t, _ in map(split_mod, texts) if mark == "F"}
-        alike = (len(want) == len(have) and fractured(target["mods"]) == fractured(listing["mods"].split(" | "))
-                 and stats_of(listing).get("corrupted", 0) == target["corrupted"])
-    return ("strong" if alike else "approximate" if share >= APPROXIMATE else ""), share
-
-
-def confidence(strong: list[dict], partial: bool, at: datetime) -> tuple[str, list[str]]:
-    """(high | medium | low | none, what holds it back) for the median ask of the strong matches."""
-    n = len(strong)
-    if n < 3:
-        return "none", [f"{n} strong matches; 3 are the least for any valuation"]
-    asks = sorted(i["div"] for i in strong)
-    spread = statistics.quantiles(asks, n=4, method="inclusive")
-    spread = spread[2] / spread[0]
-    middle_age = statistics.median((at - i["time"]).total_seconds() for i in strong)
-    level, why = 3, []
-
-    def hold(most: int, reason: str) -> None:
-        nonlocal level
-        level = min(level, most)
-        why.append(reason)
-
-    if n < 10:
-        hold(2 if n >= 5 else 1, f"only {n} strong matches (10 for high, 5 for medium)")
-    if spread > 1.5:
-        hold(2 if spread <= 2.5 else 1, f"the middle half of the asks is {spread:.1f}x apart (1.5x for high, 2.5x for medium)")
-    if middle_age > prices.STALE.total_seconds():
-        hold(1, "most of the prices are over 24 hours old")
-    if partial:
-        hold(2, "only the named mods were compared, so other mods may explain the price")
-    limits = [next(o["limits"] for o in reversed(i["looks"]) if o["limits"] is not None) for i in strong]
-    if any(i["div"] < 1.5 * x["floor"] for i, x in zip(strong, limits) if "floor" in x):
-        hold(1, "the searches had a lowest price close to these asks, so cheaper copies may be missing")
-    if any(i["div"] > x["cap"] / 1.5 for i, x in zip(strong, limits) if "cap" in x):
-        hold(1, "the searches had a highest price close to these asks, so dearer copies may be missing")
-    if cut := [x["slice"] for x in limits if "slice" in x]:
-        hold(1, f"CHEAPEST SLICE ONLY: a search here found {max(cut):.0f} or more and only its cheapest were read, so this is what weak ones ask, not a good one")
-    elif any("cheapest" in x for x in limits):
-        hold(1, "some come from a cheapest-first search, so dearer copies are missing")
-    return ["none", "low", "medium", "high"][level], why
-
-
-def show(rows: list[dict], most: int) -> None:
-    for i in rows[:most]:
-        state = "gone" if i["gone"] else "still up" if i["checked"] else "seen once"
-        print(f"{i['div']:9.2f} div  {i['share']:4.0%} alike  {state:9}  {i['time']:%d %b %H:%M}  {i['base']}  {i['mods']}")
-    if len(rows) > most:
-        print(f"  and {len(rows) - most} more (--show)")
-
-
-def summary(rows: list[dict]) -> str:
-    asks = [i["div"] for i in rows]
-    return f"{len(rows)} listings, asks {min(asks):.2f} to {max(asks):.2f} div, median ask {statistics.median(asks):.2f} div"
-
-
-def nearest(target: dict, text: str, pool: str, a) -> float | None:
-    """Print the listings a buyer would choose between, and return what they ask; None when they can't tell."""
-    item = {**target, "features": price_match.features(own_mods(target["mods"]), shown_stats(text))}
-    others = [comparable(i) for i in saved(a.max_age) if i["div"] and bases().get(i["base"]) == pool]
-    got = price_match.match(item, others)
-    print(f"\nNEAREST: same key lines, by what buyers compare ({len(others)} saved listings of this kind)")
-    if item["features"].get("dps"):
-        print(f"this item: {item['features']['dps']:,.0f} DPS at 20% quality")
-    for o in got["near"]:
-        dps = f"{o['features']['dps']:,.0f} DPS  " if "dps" in o["features"] else ""
-        print(f"{o['div']:9.2f} div  {o['distance']:.1f} apart  {o['time']:%d %b %H:%M}  {dps}{o['base']}  {o['mods']}")
-    if got["better"]:
-        best = got["better"][0]
-        after = f", then {got['better'][1]['div']:.2f}" if len(got["better"]) > 1 else ""
-        print(f"cheapest that is at least as good: {best['div']:.2f} div{after} ({len(got['better'])} saved)")
-    known = {mods.shape(ln.replace(" (Local)", "")) for r in trade_link.read_tsv("stats.tsv") for ln in r["text"].split("\\n")}
-    unknown = [m for m in own_mods(target["mods"]) if any(mods.shape(ln) not in known for ln in (m, *m.split(" / ")))
-               and not any(k == mods.shape(m) for o in others for k in o["features"])]
-    got["nowhere"] += [m for m in unknown if mods.shape(m) not in got["nowhere"]]
-    if got["near"] and (alone := [k for k in item["features"] if not any(k in o["features"] for o in got["near"])]):
-        print(f"on none of these, so judge it yourself: {'; '.join(alone)}")
-    guess = None if got["nowhere"] else price_match.capped(price_match.estimate(got["near"]), got["better"])
-    if guess is None:
-        print("none" if not got["near"] else f"only {len(got['near'])}, {price_match.LEAST} are needed" if not got["nowhere"] else "")
-        if got["nowhere"]:
-            print(f"NO SAVED LISTING HAS: {'; '.join(got['nowhere'])}. {toolkit.DECIDE} The other factors: python tools/item_value.py")
-        spec = search_for(item)
-        print("One search would answer it: " + json.dumps(spec, ensure_ascii=False))
-        if a.spec:
-            Path(a.spec).write_text(json.dumps([spec], ensure_ascii=False), encoding="utf-8")
-            print(f"wrote {a.spec}, for: python tools/listings.py plan {a.spec} --out queries.json")
-    return guess
-
-
-def search_for(item: dict) -> dict:
-    """The spec of the search for an item's true matches: its base, its key lines and four fifths of its damage or defence."""
+def search_for(item: dict, known) -> dict:
+    """The spec of the search for an item's true matches: its base, its key lines and four fifths of its damage or defence. known: item_value.line_worth()"""
     f = item["features"]
-    known, pool = price_match.worth(), bases().get(item["base"], "")
+    pool = bases().get(item["base"], "")
     line = lambda m: next(iter(k for k in price_match.features([m], {}) if k in f), mods.shape(m))  # noqa: E731
     keys = sorted((m for m in own_mods(item["mods"]) if known.key(pool, line(m))), key=lambda m: -known.weight(pool, line(m)))
     levels = [m for m in keys if price_match.LEVELS.search(m.lower())]
@@ -507,106 +389,6 @@ def search_for(item: dict) -> dict:
     return {"id": "true-matches", "decides": "the list price of one item", "item": item["base"], "category": "", "rarity": "rare",
             "mods": [least(m) for m in (levels or keys)[:2]], "any": [], "any_min": 1,
             "filters": [f"{k}={0.8 * f[k]:.0f}:" for k in ("dps", *price_match.DEFENCES) if k in f][:1], "sort": "cheapest", "take": 20}
-
-
-def cmd_backtest(a) -> None:
-    pools: dict[str, list[dict]] = {}
-    for i in saved(None):
-        if i["div"] and i["div"] >= a.least and i["base"] in bases():
-            pools.setdefault(bases()[i["base"]], []).append({**comparable(i), "look": looks_like(i)})
-    same, other, total = [], [], 0
-    for rows in pools.values():
-        for i in rows:
-            total += 1
-            rest = [o for o in rows if o["look"] != i["look"]]
-            for out, among in ((same, rest), (other, [o for o in rest if not o["searches"] & i["searches"]])):
-                near = price_match.match(i, among)["near"]
-                if guess := price_match.estimate(near):
-                    out.append((guess, i["div"], statistics.mean(o["distance"] for o in near)))
-    print(f"{total} saved listings asking {a.least:g} div or more. Estimates against their own asks, not against sales:")
-    for name, found in (("with a search for that kind of item", same), ("from other searches only", other)):
-        for most in (price_match.CLOSE, price_match.NEAR):
-            some = [(g, d) for g, d, apart in found if apart <= most]
-            print(f"  {name}, neighbours up to {most:g} apart: " + (f"{len(some)} priced, off by {price_match.missed_by(some)}" if some else "none"))
-
-
-def cmd_value(a) -> None:
-    partial = not a.item
-    if a.item:
-        text = sys.stdin.read() if a.item == "-" else Path(a.item).read_text(encoding="utf-8-sig")
-        target, notes = read_item(text)
-        for note in notes:
-            print(f"note: {note}")
-    else:
-        target = {"base": a.base or "", "mods": a.mod, "corrupted": False}
-    pools = {k.lower(): (k, v) for k, v in bases().items()}
-    if target["base"].lower() not in pools:
-        sys.exit(f"no base named {target['base']!r}: give the exact base, or --item")
-    target["base"], pool = pools[target["base"].lower()]
-    want = rolls(target["mods"])
-    if not want:
-        sys.exit("no mods to compare: name them with --mod, or copy the whole item for --item")
-    for m in a.must:
-        if not any(mods.shape(m) in k for k in want):
-            sys.exit(f"--must {m!r} is not on the item")
-    print(f"{target['base']}: {' | '.join(target['mods'])}{' | Corrupted' if target['corrupted'] else ''}\n")
-
-    found: list[dict] = []
-    unpriced = relisted = 0
-    for i in sorted(saved(a.max_age), key=lambda i: i["time"], reverse=True):
-        if i["base"] != target["base"] and bases().get(i["base"]) != pool:
-            continue
-        kind, share = compare(target, i, partial, a.must)
-        if not kind:
-            continue
-        if i["div"] is None:
-            unpriced += 1
-            continue
-        if any(maybe_relisted(i, o) for o in found):  # newest first, so the newer listing is the one kept
-            relisted += 1
-            continue
-        found.append({**i, "kind": kind, "share": share})
-    found.sort(key=lambda i: (-i["share"], i["div"]))
-    strong, loose = ([i for i in found if i["kind"] == k] for k in ("strong", "approximate"))
-    level, why = confidence(strong, partial, now())
-
-    print("STRONG MATCHES: same base, " + ("every named mod" if partial else "same mods") + ", rolls within 10%")
-    if strong:
-        show(strong, a.show)
-        print(summary(strong))
-    else:
-        print("none")
-    print("\nAPPROXIMATE COMPARISONS: other mods, rolls or base. Context only, not used for the valuation")
-    if loose:
-        show(loose, a.show)
-        print(summary(loose))
-    else:
-        print("none")
-    if relisted:
-        print(f"\n{relisted} older listings with an identical-looking item may be the same item relisted, so only the newer one is counted")
-    if unpriced:
-        print(f"\n{unpriced} alike had no price or one in a currency without a saved rate, and are left out")
-
-    guess = None if partial else nearest(target, text, pool, a)
-    if level == "none" and guess:
-        print(f"\nESTIMATE {guess:.2f} div, confidence LOW, from the nearest listings above")
-        import sold
-        if got := sold.shares(pool):
-            of, whose = got
-            low, middle, high = of[len(of) // 4], statistics.median(of), of[-1 - len(of) // 4]
-            print(f"The owner's {len(of)} sales {whose} went at {middle:.0%} of such an estimate, half of them at {low:.0%} to {high:.0%}: "
-                  f"here {guess * low:.2f} to {guess * high:.2f} div. Few sales, so a rough guide")
-        else:
-            print("Too few saved sales to say how that compares with what sells (tools/sold.py)")
-    elif level == "none":
-        print("\nNO VALUATION from matches alone: not enough evidence. python tools/item_value.py reasons one out from every factor")
-    else:
-        print(f"\nMEDIAN ASK {statistics.median(i['div'] for i in strong):.2f} div, confidence {level.upper()}")
-    for reason in why:
-        print(f"  - {reason}")
-    if strong:
-        oldest, latest = min(i["time"] for i in strong), max(i["time"] for i in strong)
-        print(f"strong matches seen {oldest:%Y-%m-%d %H:%M} to {latest:%Y-%m-%d %H:%M} UTC. These are asking prices, not sales")
 
 
 def trail(i: dict) -> list[dict]:
@@ -716,8 +498,7 @@ def get_listing_turnover(search: str = "") -> list[dict]:
     price, it would have shown them. One seen anywhere later isn't gone. Gone can mean sold, taken down, moved or its owner away: never call it sold."""
     import asking_prices as asking
     import records
-    import sold
-    con, mine = records.connect(*asking.KINDS), prices.own_ids() | sold.ids()
+    con, mine = records.connect(*asking.KINDS), prices.own_ids()
     runs: dict[str, dict[str, dict[str, tuple]]] = {}
     limits: dict[tuple[str, str], tuple] = {}
     for name, at, i, amount, unit, limit in con.execute(f"""
@@ -872,7 +653,54 @@ def cmd_add(a) -> None:
     print(f"{skipped} rows were already saved")
 
 
-def main() -> None:
+def own_problems(new: list[dict] = ()) -> list[str]:
+    """Marks that hit no saved ask or listing, so that a typo can't pass for a mark. new: marks that aren't saved yet."""
+    asks: dict[tuple, list[str]] = {}
+    for rows in prices.saved("sales").values():
+        for r in rows:
+            asks[r["time"], r["key"].lower()] = r["asks"].split()
+    ids, out = {r["id"] for r in saved_rows()}, []
+    for n, r in enumerate([*prices.own_marks(), *new], 1):
+        if set(r) != set(prices.OWN) or None in r.values():
+            out.append(f"mark {n}: needs exactly these columns: {', '.join(prices.OWN)}")
+        elif bool(r["id"]) == bool(r["key"]):
+            out.append(f"mark {n}: give either a listing id or a key with its time and ask")
+        elif r["id"] and r["id"] not in ids:
+            out.append(f"mark {n}: no saved listing has the id {r['id'][:16]}")
+        elif r["key"]:
+            left = asks.get((r["time"], r["key"].lower()), [])
+            if r["ask"] not in left:
+                out.append(f"mark {n}: {r['key']!r} at {r['time']} has no ask {r['ask'] or '(blank)'} left to mark")
+            else:
+                left.remove(r["ask"])
+    return out
+
+
+def cmd_own(a) -> None:
+    row = {"time": a.time or "", "key": a.key or "", "ask": a.ask or "", "id": a.id or "", "note": a.note or ""}
+    if len(bad := own_problems([row])) > len(own_problems()):
+        sys.exit(bad[-1])
+    path = paths.adding(prices.PRICES / "own.tsv")
+    first = not path.exists()
+    with path.open("a", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, prices.OWN, delimiter="\t", lineterminator="\n")
+        if first:
+            w.writeheader()
+        w.writerow(row)
+    print(f"marked as your own in {paths.shown(path)}: {row['id'] or row['ask'] + ' in ' + row['key']}")
+
+
+def own_command(sub) -> None:
+    """Adds `own` to the commands of tools/prices.py."""
+    p = sub.add_parser("own")
+    for name in ("--time", "--ask", "--id", "--note"):
+        p.add_argument(name)
+    p.add_argument("key", nargs="?")
+    p.set_defaults(f=cmd_own)
+
+
+def main(more=()) -> None:
+    """more: functions that add commands of tools above this one (tools/listing_value.py)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("find")
@@ -883,18 +711,6 @@ def main() -> None:
     p.add_argument("--max-age", type=float, help="hours")
     p.add_argument("--show", type=int, default=15)
     p.set_defaults(run=cmd_find)
-    p = sub.add_parser("value")
-    p.add_argument("base", nargs="?", help="exact base type, with --mod")
-    p.add_argument("--item", help="file with the item text copied in game, or - for stdin")
-    p.add_argument("--mod", action="append", default=[], help='a mod with its roll: "+90 to maximum Energy Shield"')
-    p.add_argument("--must", action="append", default=[], help="text of a mod that approximate comparisons must match too")
-    p.add_argument("--max-age", type=float, default=168, help="hours (default 7 days)")
-    p.add_argument("--show", type=int, default=8)
-    p.add_argument("--spec", help="file for the search that would answer it, when saved listings can't")
-    p.set_defaults(run=cmd_value)
-    p = sub.add_parser("backtest")
-    p.add_argument("--least", type=float, default=1, help="lowest ask counted, in divines")
-    p.set_defaults(run=cmd_backtest)
     p = sub.add_parser("trends")
     p.add_argument("text", nargs="?", default="", help="base or search id, or part of one")
     p.add_argument("--mod", action="append", default=[], help='as in find: "Fire Resistance:30"')
@@ -919,6 +735,8 @@ def main() -> None:
     p.add_argument("dump")
     p.add_argument("--source", required=True)
     p.set_defaults(run=cmd_add)
+    for add in more:
+        add(sub)
     a = ap.parse_args()
     a.run(a)
 
@@ -926,4 +744,5 @@ def main() -> None:
 if __name__ == "__main__":
     import toolkit
     with toolkit.command():
-        main()
+        import listing_value  # it reads this module
+        main([listing_value.commands])

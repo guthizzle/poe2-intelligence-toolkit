@@ -21,7 +21,7 @@ sys.path.insert(0, str(TOOLS))
 import browsed  # noqa: E402
 import listings  # noqa: E402
 import prices  # noqa: E402
-import sold  # noqa: E402
+import sales  # noqa: E402
 
 NOW = datetime(2026, 12, 26, 20, 0, tzinfo=timezone.utc)
 
@@ -164,7 +164,7 @@ class OwnSales(Case):
 
     def rares(self) -> list[dict]:
         with mock.patch.object(prices, "PRICES", self.dir):
-            return sold.saved()
+            return sales.saved()
 
     def test_each_sale_once_also_after_a_restart_and_in_another_time_zone(self):
         self.assertEqual(self.add(sale(), sale()), {"sales": 1, "unreadable": 0})
@@ -179,7 +179,7 @@ class OwnSales(Case):
         self.add(sale())
         visit = {"time": "2026-12-26T15:10:43+00:00", "item_id": f"{1:0>64}", "price": {"amount": 6, "currency": "chaos"},
                  "item": {"name": "Doom Crown", "baseType": "Ancestral Tiara", "rarity": "rare", "explicitMods": ["+100 to maximum Life"]}}
-        (self.dir.parent / "sales" / "sold.jsonl").write_text(json.dumps(sold.from_history({"result": [visit]})[0] | {"asked": "8 chaos"}) + "\n", encoding="utf-8")
+        (self.dir.parent / "sales" / "sold.jsonl").write_text(json.dumps(sales.from_history({"result": [visit]})[0] | {"asked": "8 chaos"}) + "\n", encoding="utf-8")
         [r] = self.rares()
         self.assertEqual((r["price"], r["asked"], r["mods"], r["stats"]), ("6 chaos", "8 chaos", ["+100 to maximum Life {P1}"], {"es": 1300.0, "quality": 10.0}))
 

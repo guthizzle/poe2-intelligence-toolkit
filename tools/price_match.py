@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import re
 import statistics
+from functools import lru_cache
 
 import mods
 from line_worth import LEVELS, Worth
@@ -24,16 +25,15 @@ SHARE = 5   # distance for the whole of the most damage or defence a base can ro
 LEAST = 3
 
 
-def worth() -> Worth:
-    """What every line is worth by the saved listings of this copy."""
-    import item_value   # it reads this module
-    return item_value.line_worth()
+@lru_cache
+def bases() -> dict[str, str]:
+    """{base name: modifier pool}"""
+    return {name: pool for name, _, pool in mods.bases()}
 
 
 def pool_of(item: dict) -> str:
     """The kind of item, for one that names only its base."""
-    import listings   # it reads this module
-    return item.get("pool") or listings.bases().get(item.get("base"), "")
+    return item.get("pool") or bases().get(item.get("base"), "")
 
 
 def features(own: list[str], stats: dict[str, float]) -> dict[str, float]:
@@ -99,10 +99,10 @@ def as_good(known: Worth, pool: str, item: dict[str, float], other: dict[str, fl
     return all(other.get(k, 0) >= GOOD * v for k, v in item.items() if known.pays(pool, k))
 
 
-def match(item: dict, others: list[dict]) -> dict:
-    """item and others hold "base", "corrupted" and "features"; others also "div". Returns "near" (the closest listings with all
+def match(item: dict, others: list[dict], known: Worth) -> dict:
+    """known: what each line is worth (item_value.line_worth). item and others hold "base", "corrupted" and "features"; others also "div". Returns "near" (the closest listings with all
     key lines, nearest first), "better" (those at least as good, cheapest first) and "nowhere" (key lines no listing has)."""
-    want, pool, known = item["features"], pool_of(item), worth()
+    want, pool = item["features"], pool_of(item)
     missing = [lacks(known, pool, want, o["features"]) for o in others]
     nowhere = [k for k in want if known.key(pool, k) and all(k in m for m in missing)]
     near, better = [], []

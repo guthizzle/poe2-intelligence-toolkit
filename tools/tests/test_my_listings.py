@@ -42,7 +42,7 @@ class MyListings(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        for target, name, new in ((ml.paths, "data_dir", lambda: self.dir / "private"), (ml, "Book", FakeBook), (ml.sold, "saved", list),
+        for target, name, new in ((ml.paths, "data_dir", lambda: self.dir / "private"), (ml, "Book", FakeBook), (ml.sold_items, "saved", list),
                                   (ml.money_tab, "write", lambda: None), (ml.price_error, "write", lambda: {"overall": {"n": 0}, "top_old": False}),
                                   (ml.price_page, "write", lambda: {"listings": 0})):
             p = mock.patch.object(target, name, new)
@@ -164,7 +164,7 @@ class MyListings(unittest.TestCase):
         before = ml.page_file().read_text(encoding="utf-8")
         sale = {"id": "", "base": "Ancestral Tiara", "name": "Old Hat", "mods": mods, "stats": {"es": 300.0}, "corrupted": False, "price": "3 divine", "time": "2026-12-21T08:00Z"}
         said = {"price": {"divine": 5.0, "low": 4.0, "high": 6.0, "confidence": "HIGH"}, "sales": {"divine": 2.5}}
-        with mock.patch.object(ml.sold, "saved", lambda: [sale]), mock.patch("item_value.value", lambda item, features: said):
+        with mock.patch.object(ml.sold_items, "saved", lambda: [sale]), mock.patch("item_value.value", lambda item, features: said):
             rows = {r["name"]: r for r in ml.get_own_listing_values()}
             printed = self.run_it("values", "hat")
         hat = rows["Hat"]

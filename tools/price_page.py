@@ -36,9 +36,9 @@ import item_value  # noqa: E402
 import line_worth  # noqa: E402
 import listings  # noqa: E402
 import paths  # noqa: E402
-import price_error  # noqa: E402
 import price_match  # noqa: E402
 import prices  # noqa: E402
+import quick_sale  # noqa: E402
 import trade_link  # noqa: E402
 import value_model  # noqa: E402
 
@@ -224,7 +224,7 @@ def answer(text: str) -> dict:
     features = price_match.features(listings.own_mods(item["mods"]), listings.shown_stats(text))
     v = item_value.value(item, features)
     p = v["price"]
-    wide = v["search"] or listings.search_for({**item, "features": features})
+    wide = v["search"] or listings.search_for({**item, "features": features}, item_value.line_worth())
     if not p:
         out["link"] = link(wide)
         return out | {"why": "There are no saved listings to price it from."}
@@ -283,6 +283,7 @@ def opened(folder: Path) -> None:
     item_value.mirror = lambda: kept["mirror"]
     item_value.orb_prices = lambda: kept["orbs"] and tuple(kept["orbs"])
     globals().update(rates=lambda: kept["rates"], listed_prices=lambda: kept["prices"])
+    quick_sale.saved = lambda: kept["quick"]
 
 
 # --- packing --------------------------------------------------------------------
@@ -351,7 +352,7 @@ def write() -> dict:
     if model.factors is None:
         model.factorise()
     orbs, now = item_value.orb_prices(), rates()
-    kept = {"rates": now, "mirror": item_value.mirror(), "orbs": orbs, "prices": listed_prices()}
+    kept = {"rates": now, "mirror": item_value.mirror(), "orbs": orbs, "prices": listed_prices(), "quick": quick_sale.saved()}
     learned = {k: getattr(model, k) for k in ("high", "middle", "asks", "names", "at", "size", "group", "pull", "weight", "usual")} | {"worthy": model.worthy.kept()}
     for pool in {i["pool"] for i in model.items}:
         model.usually(pool)
@@ -364,7 +365,6 @@ def write() -> dict:
     with tempfile.TemporaryDirectory() as t:
         tables(Path(t) / "game.sqlite")
         pieces["kit/db/game.sqlite"] = (Path(t) / "game.sqlite").read_bytes()
-    pieces["data/sales/price-error.json"] = price_error.file().read_bytes() if price_error.file().exists() else b"{}"
     if usage := max(paths.private("raw").glob("*_poe-ninja-base-usage.json"), default=None):
         pieces[f"data/raw/{usage.name}"] = usage.read_bytes()
     slots = {kind: small(model.factors[0][kind]) for kind in model.group}

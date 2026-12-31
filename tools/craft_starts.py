@@ -26,7 +26,6 @@ import craft_links  # noqa: E402
 import craft_market as market  # noqa: E402
 import item_value  # noqa: E402
 import line_worth  # noqa: E402
-import price_match  # noqa: E402
 
 SEEN = 8         # listings a line needs before its worth says something
 LINES = 10       # lines asked for, of which NEED have to be there
@@ -39,7 +38,7 @@ MAIN = "dps", "es", "ar", "ev"
 
 def search(kind: str, rows: list[dict], magic: bool = False) -> dict:
     """One kind of item's search."""
-    known, values, words, pools = price_match.worth(), defaultdict(list), {}, Counter(r["pool"] for r in rows)
+    known, values, words, pools = item_value.line_worth(), defaultdict(list), {}, Counter(r["pool"] for r in rows)
     for r in rows:
         for line, value in r["features"].items():
             values[line].append(value)

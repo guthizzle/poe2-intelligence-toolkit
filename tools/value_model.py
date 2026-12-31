@@ -27,13 +27,13 @@ from array import array
 from collections import Counter, defaultdict
 from datetime import datetime
 from functools import cached_property, lru_cache
-from operator import mul
 from pathlib import Path
 
 import db
 import mods
 import price_match
 from line_worth import Worth, slot, usual_most
+from linear import backward, cholesky, dot, forward, table_dot
 
 # Damage for one more skill level: Path of Building 0.28.0 (b949cfcb0de8), middle of the player skills there. Attacks: base
 # damage, level 20 to 24 (95 melee, 60 projectile). Spells: flat damage, level 20 to 26 (63 skills). Minions: not worked out.
@@ -341,40 +341,6 @@ def top_parts(i: dict, worth: Worth) -> list[tuple[str, str, float]]:
     over = max(0.0, share - 0.4)
     return out + [(name, "weapon", 0.3), (name, "share", 2 * math.log(max(share, 0.05))), (name, "share squared", 4 * over ** 2),
                   (name, "share with full levels", 4 * over * full)] + [(name, f"share over {x}", 6 * (share - x)) for x in RISES if share > x]
-
-
-def dot(a, b) -> float:
-    return sum(map(mul, a, b))
-
-
-table_dot = getattr(math, "sumprod", dot)   # the same sum over two lists in under half the time, from Python 3.12 on
-
-
-def cholesky(table: list[list[float]]) -> tuple[list[list[float]], list[float]]:
-    """The triangle whose square is this table, given as its lower half: (rows without the diagonal, the diagonal)."""
-    rows, across = [], []
-    for given in table:
-        row = forward((rows, across), given[:-1])
-        across.append(math.sqrt(given[-1] - table_dot(row, row)))
-        rows.append(row)
-    return rows, across
-
-
-def forward(low: tuple[list[list[float]], list[float]], goal: list[float]) -> list[float]:
-    """x with triangle times x = goal."""
-    out: list[float] = []
-    for row, across, g in zip(low[0], low[1], goal):
-        out.append((g - table_dot(row, out)) / across)
-    return out
-
-
-def backward(low: tuple[list[list[float]], list[float]], goal: list[float]) -> list[float]:
-    """x with the triangle turned over times x = goal."""
-    out = list(goal)
-    for j in range(len(out) - 1, -1, -1):
-        out[j] = x = out[j] / low[1][j]
-        out[:j] = [a - x * b for a, b in zip(out, low[0][j])]
-    return out
 
 
 class Triangles(dict):

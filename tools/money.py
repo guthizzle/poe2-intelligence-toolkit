@@ -25,14 +25,13 @@ import sys
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from functools import lru_cache
 from pathlib import Path
 
 import accounts
 import browsed
 import exchange_feed as feed
 import prices
-import sold
+import sales as sold_items
 
 MIRROR, HOUR = "Mirror of Kalandra", 3600
 STEP = 6                      # one mirror price in this many hours
@@ -41,11 +40,10 @@ DAYS = 14                     # listings newer than this count for "what sells f
 BLOCK = 4                     # hours in one row of the time of day
 SURE = 15.09                  # chi-square of six rows that chance alone passes once in a hundred
 FEWEST = 5                    # listings of a kind before it is shown
-CALLED = {"Staff": "Caster staves", "Warstaff": "Quarterstaves", "TowerAugmentation": "Tablets"}  # the game's own names say "Staves" and "Tablet"
 
 
 def folder() -> Path:
-    return sold.folder()
+    return sold_items.folder()
 
 
 def stamp(t: datetime) -> str:
@@ -55,30 +53,19 @@ def stamp(t: datetime) -> str:
 def sales(book: prices.Book) -> list[dict]:
     """Every saved sale once, of any kind of item, oldest first: id, at, div at that day's rate, account."""
     out: dict[tuple, dict] = {}
-    for x in sold.every(visits=True):
+    for x in sold_items.every(visits=True):
         if x.get("league", prices.LEAGUE) == prices.LEAGUE:
             out[x["item_id"], x["time"][:16]] = {"id": x["item_id"], "time": x["time"][:16] + "Z", "account": x["account"], "price": f"{x['price']['amount']:g} {x['price']['currency']}"}
-    for x in (r for r in sold.seen() if r["id"]):  # rares that only a visit read
+    for x in (r for r in sold_items.seen() if r["id"]):  # rares that only a visit read
         out.setdefault((x["id"], x["time"][:16]), x)
-    done = [{"id": x["id"], "at": (at := prices.when(x["time"])), "div": sold.in_divines(x["price"], at, book), "account": accounts.of(x)} for x in out.values()]
+    done = [{"id": x["id"], "at": (at := prices.when(x["time"])), "div": sold_items.in_divines(x["price"], at, book), "account": accounts.of(x)} for x in out.values()]
     return sorted((x for x in done if x["div"] is not None), key=lambda x: x["at"])
 
 
 def looks() -> dict[str, dict]:
     """{listing id: base, first time listed, last time seen} of the owner's own listings, from every search for them."""
     browsed.collect_own()
-    return {r["id"]: {k: r[k] for k in ("base", "first", "seen")} for rows in sold.kept("own-listings").values() for r in rows}
-
-
-@lru_cache
-def classes() -> dict[str, str]:
-    return {b["name"]: CALLED.get(b["item_class"], b["class_name"]) for b in sold.db.rows(sold.ROOT / "data/item-bases/bases.jsonl")}
-
-
-def kind(base: str) -> str:
-    """The class of an item, also when the name holds a magic item's affixes."""
-    names = classes()
-    return names.get(base) or names.get(max((n for n in names if n in base), key=len, default=""), "Other")
+    return {r["id"]: {k: r[k] for k in ("base", "first", "seen")} for rows in prices.saved("own-listings").values() for r in rows}
 
 
 def spans(listed: dict[str, dict], done: list[dict], now: datetime) -> list[dict]:
@@ -89,7 +76,7 @@ def spans(listed: dict[str, dict], done: list[dict], now: datetime) -> list[dict
         first = prices.when(x["first"])
         end = at.get(i) or min(prices.when(x["seen"]), known)
         if end >= first and now - first <= timedelta(days=DAYS):
-            out.append({"kind": kind(x["base"]), "first": first, "end": end, "sold": i in at})
+            out.append({"kind": sold_items.kind(x["base"]), "first": first, "end": end, "sold": i in at})
     return out
 
 
@@ -171,10 +158,9 @@ def mirror(offline: bool) -> list[list]:
 
 def on_sale(book: prices.Book) -> dict:
     """What the last read of the owner's listings holds, and what they ask for all of it."""
-    file = folder() / "my-listings" / "page.json"
-    page = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
-    worth = [sold.in_divines(f"{i['price']['amount']:g} {i['price']['unit']}", datetime.now(timezone.utc), book) or 0 for i in page.get("items", [])]
-    return {"at": page.get("read_at", ""), "count": len(worth), "asked": round(sum(worth), 1)}
+    items = sold_items.for_sale()
+    worth = [sold_items.in_divines(f"{i['price']['amount']:g} {i['price']['unit']}", datetime.now(timezone.utc), book) or 0 for i in items]
+    return {"at": items[0]["read_at"] if items else "", "count": len(worth), "asked": round(sum(worth), 1)}
 
 
 def write(offline: bool = False) -> dict:

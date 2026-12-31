@@ -221,6 +221,12 @@ def settled(rows: list[dict]) -> list[dict]:
     return list(out.values())
 
 
+def sales(visits: bool = False) -> list[dict]:
+    """Every sale the owner's browsing saved, as the sales page gives it, oldest first, with its "account". visits: also those that booked visits read."""
+    found = {path.name: rows for path, rows in prices.saved("own-sales").items()}
+    return sorted(settled([r for n in (("visits",) if visits else ()) + ("browsed",) for r in found.get(f"history.{n}.jsonl", ())]), key=lambda x: x["time"])
+
+
 # ---------------------------------------------------------------- the job
 def job() -> str:
     """The account the open job is for: `task.py start ... --account`, or POE2_ACCOUNT. Main without either."""
@@ -242,13 +248,12 @@ def use(profile: str, account: str) -> str:
 
 
 def show() -> str:
-    import sold
     out, mine, all_ = [], above(), profiles()
     held = holders(all_)
     for p, name in all_.items():
         by = held.get(p)
         out.append(f"Firefox profile {name} ({p.name}): {label(p, name)}" + (", open now" if by else "") + (", this program was started from it" if by in mine else ""))
-    rows = sold.every(visits=True)
+    rows = sales(visits=True)
     count = {a: [r for r in rows if r["account"] == a] for a in (*NAMES, UNKNOWN)}
     out += [f"{NAMES.get(a, 'Unknown')}: {len(rs)} sales" + (f", {rs[0]['time'][:16]} to {rs[-1]['time'][:16]} UTC" if rs else "") for a, rs in count.items()]
     if count[UNKNOWN]:
@@ -257,9 +262,8 @@ def show() -> str:
 
 
 def say(account: str, start: str, end: str, why: str) -> str:
-    import sold
     first, last = when(start), when(end)
-    hit = [r for r in sold.every(visits=True) if r["account"] == UNKNOWN and first <= when(r["time"]) <= last]
+    hit = [r for r in sales(visits=True) if r["account"] == UNKNOWN and first <= when(r["time"]) <= last]
     if not hit:
         return "No sale saved as unknown lies in between, so nothing was noted."
     records.save("account-says", {"account": account, "from": start, "to": end, "why": why, "at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.%fZ}"})

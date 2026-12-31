@@ -237,7 +237,7 @@ def cmd_items(a) -> None:
             item, features = as_item(whole[i["save"]][i["line_no"] - 1]["items"][i["n"] - 1])
             if item["base"] in listings.bases():
                 ready = item_value.prepared(item["base"], item["mods"], features, item["corrupted"])
-                near = price_match.match(ready, others)["near"][:3]
+                near = price_match.match(ready, others, item_value.line_worth())["near"][:3]
                 nearest[id(i)] = "nearest saved listings: " + (", ".join(f"{o['div']:.3g} div ({o['distance']:.1f} apart)" for o in near) or "none has all its key lines")
                 if model and (price := item_value.quick(ready, others, model)):
                     worth[id(i)] = (price[0], bool(price[1]))

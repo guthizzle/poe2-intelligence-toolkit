@@ -229,7 +229,7 @@ class Lines(unittest.TestCase):
         old = item_value.line_worth
         item_value.line_worth = lambda: self.worth
         try:
-            got = item_value.price_match.match(self.amulet(0, 1, strength=12, mana=50), self.rows)
+            got = item_value.price_match.match(self.amulet(0, 1, strength=12, mana=50), self.rows, item_value.line_worth())
         finally:
             item_value.line_worth = old
         self.assertEqual(len(got["near"]), 5)
@@ -301,7 +301,7 @@ class Top(unittest.TestCase):
 
     def test_a_listing_with_far_less_defence_is_no_near_match(self):
         weak = self.robe(["+60 to maximum Energy Shield", "100% increased Energy Shield", *self.ROBE[3:]])
-        got = item_value.price_match.match(self.robe(), self.asks(weak, 5, 6, 7))
+        got = item_value.price_match.match(self.robe(), self.asks(weak, 5, 6, 7), item_value.line_worth())
         self.assertEqual(got["near"], [])
 
     def test_an_item_written_down_without_its_numbers_gets_them_from_its_mods(self):

@@ -286,6 +286,12 @@ SETUP_PARTS: dict[str, tuple[str, dict[str, str]]] = {
 SETUP_LINES = {"mods": "modifier", "must": "must", "sockets": "socket"}   # lists of words of an item -> setup_item_line.kind
 
 
+def _corrections(row: dict, save: str) -> dict[str, list[tuple]]:
+    """What a kind of item adds to the share, then what each of its lines adds."""
+    kinds = [(kind, None, x) for kind, x in (row.get("kinds") or {}).items()]
+    return {"price_error_part": [(n, *r) for n, r in enumerate(kinds + [(kind, line, x) for kind, of in (row.get("mods") or {}).items() for line, x in of.items()], 1)]}
+
+
 def _setup(row: dict, save: str) -> dict[str, list[dict]]:
     me = {"setup_id": row["id"]}
     out = {table: [me | {column: _plain(r.get(field)) for field, column in fields.items()} for r in row.get(part) or []] for part, (table, fields) in SETUP_PARTS.items()}
@@ -388,9 +394,15 @@ KINDS: dict[str, Kind] = {
                                                              change_7d_pct="change_7d"), ("page", "name", "base", "variant", "corrupted")),
     "old-prices": Kind("old_price", ("prices/backfill/*.tsv",), same("time", "divine", "league", key="thing", volume_or_listed="traded"), ("time", "key", "league")),
     "own-listings": Kind("own_listing", ("sales/own-looks.json",), same("base", first="first_at", seen="seen_at", id="listing_id"), ("id",), _based, _only_base("own_listing"), changes=True),
+    "own-prices": Kind("own_price", ("sales/own-prices.json",), same("base", "stats", id="listing_id"), ("id",), _based,
+                       lambda row, save: {"own_price_look": [(row["id"], at, amount(price), price.partition(" ")[2], since) for at, (price, since) in sorted(row["looks"].items())]} | _only_base("own_price")(row, save), changes=True),
+    "for-sale": Kind("own_offer", ("sales/my-listings/page.json",), same("id", "name", "base", "ilvl", "stats", "read_at", first="since"), ("id",),
+                     lambda row, save: {"price_amount": row["price"]["amount"], "price_unit": row["price"]["unit"], **_based(row, save)}, _only_base("own_offer"), changes=True),
     "sales": Kind("sale", ("prices/*/trade.*tsv",), same("time", "status", "listed", "sample", "league", "note", key="thing", asks="price", source="origin"),
                   ("time", "key", "status", "asks", "sample", "source")),
     "own-marks": Kind("own_mark", ("prices/own.*tsv",), same("time", "ask", "note", key="thing", id="listing_id"), ("time", "key", "ask", "id")),
+    "price-errors": Kind("price_error", ("price-errors/*.jsonl",), same("at", "slope", "half", "top_at", n="items", most="dearest", start="share"), ("at",),
+                         lambda row, save: dict(zip(("least", "greatest"), row.get("seen") or (None, None))), _corrections),
     "exchange-fees": Kind("exchange_fee", ("exchange-fees/*.jsonl",), same("at", "item", "gold"), ("at", "item")),
     "craft-said": Kind("craft_said", ("crafting/said*.jsonl",), same("id", "at", "craft", "base", "row", list="list_div"), ("id", "at")),
     "craft-runs": Kind("craft_run", ("crafts/runs/20*.jsonl",), same("id", "craft", "at", "name", "base", "pool", "item_level", "account", "bank", "start", "start_rarity", "start_cost", "start_most", "start_listed",
@@ -485,7 +497,7 @@ KINDS: dict[str, Kind] = {
     "old-runs": Kind("run", ("logs/*.jsonl",), same("at", "tool", "args", "exit", "crash", s="seconds", v="commit_id"), ("at", "tool", "args"),
                      lambda row, save: {"job_id": Path(save).stem}, changes=True, large=True),   # before the logs were databases: 1.3 GB
 }
-MATCHED = ("listings", "own-listings", "own-sales", "sales-seen", "craft-runs", "my-items", "owned", "rolls")   # kinds whose base and lines tools/item_links.py matches
+MATCHED = ("listings", "own-listings", "own-prices", "for-sale", "own-sales", "sales-seen", "craft-runs", "my-items", "owned", "rolls")   # kinds whose base and lines tools/item_links.py matches
 
 
 # ---------------------------------------------------------------- the saved files
@@ -519,8 +531,11 @@ def _parse(name: str, save: str, data: bytes, place: Path | None = None) -> list
             return [{"_error": str(e), "_text": save}]
     words = data.decode("utf-8", errors="replace")
     if save.endswith(".json"):
-        if name == "own-listings":   # {listing id: what was seen of it}
+        if name in ("own-listings", "own-prices"):   # {listing id: what was seen of it}
             return [{"id": i, **x} for i, x in _json(words).items() if isinstance(x, dict)]
+        if name == "for-sale":   # the page of the owner's listings, with what they sold and were advised beside it
+            page = _json(words)
+            return [{**x, "read_at": page.get("read_at")} for x in page.get("items", [])]
         return [_json(words)]
     if save.endswith(".tsv"):
         quoting = {} if name in ("sales", "own-marks", "old-prices") else {"quoting": csv.QUOTE_NONE}   # as each tool writes its own

@@ -34,7 +34,7 @@ GAME = {   # key table -> the ids of the game database it holds
 SAVED = {   # key table -> the columns whose ids it holds: the first is the table that is about such a thing
     "known_build": ("build.id",), "known_rule": ("owner_rule.id",), "known_note": ("verdict.id", "combo.id", "prediction.id", "pob_delta.id", "upgrade_price.id"), "known_job": ("job.id", "run.job_id"),
     "known_receipt": ("receipt.id", "build_receipt.id"), "known_craft": ("craft_run.craft",), "known_craft_run": ("craft_run.id",), "known_roll": ("craft_roll.id",), "known_reveal": ("bone_reveal.id",), "known_try": ("craft_try.id",),
-    "known_fight": ("boss_fight.id",), "known_trade_item": ("listing_seen.listing_id", "own_sale.item_id", "sale_seen.item_id", "own_mark.listing_id", "own_listing.listing_id", "craft_said.id", "price_told.item_id"),
+    "known_fight": ("boss_fight.id",), "known_trade_item": ("listing_seen.listing_id", "own_sale.item_id", "sale_seen.item_id", "own_mark.listing_id", "own_listing.listing_id", "own_price.listing_id", "craft_said.id", "price_told.item_id"),
     "known_owned": ("owned_item.id",), "known_page": ("app_menu.id",), "known_file": ("build_file.path", "build_receipt.path", "fight_plan.build", "fight_run.build")}
 
 UNIQUE = "case when rarity = 'unique' collate nocase then name end"   # a rare's name is made up by the game

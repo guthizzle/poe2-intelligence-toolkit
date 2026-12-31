@@ -27,7 +27,7 @@ import mods
 import paths
 import price_match
 import prices
-import sold
+import sales as sold_items
 import value_model
 
 USUAL = 0.9    # what a sale brings of the price here on a slot without own sales: the middle of the eight slots that have some of DEAR items, 54 sales, 2026-12-30
@@ -132,7 +132,7 @@ class Pricer:
         self.slot = [r for r in sorted(market or rows, key=lambda r: r["div"]) if r["features"].get("dps") and not r["corrupted"]]
         dear = dearer(self.slot)
         self.fair = {b: min(1.0, dear.get(base, 1.0) / dear[b]) for b in dear}   # what an ask on another base comes to on this one; never more than it asks
-        self.known, self.pool = price_match.worth(), listings.bases().get(base, "")   # as it was at the start: new listings land while a search runs, and each process learned them anew
+        self.known, self.pool = item_value.line_worth(), listings.bases().get(base, "")   # as it was at the start: new listings land while a search runs, and each process learned them anew
         self.told: list[float] = []   # what the model says of each of them, asked for once
 
     def warm(self) -> None:
@@ -268,9 +268,9 @@ def saved(pool: str) -> list[dict]:
 def own_sales(pool: str) -> list[dict]:
     """The owner's sales of the slot at half a divine or more, as the price model reads them."""
     slot, kinds, book, out = value_model.slot(pool), listings.bases(), prices.Book(), []
-    for r in sold.saved():
-        if value_model.slot(kinds.get(r["base"], "")) == slot and (div := sold.in_divines(r["price"], prices.when(r["time"]), book) or 0) >= 0.5:
-            stats = r.get("stats") or sold.worked_out(r["base"], r["mods"])
+    for r in sold_items.saved():
+        if value_model.slot(kinds.get(r["base"], "")) == slot and (div := sold_items.in_divines(r["price"], prices.when(r["time"]), book) or 0) >= 0.5:
+            stats = r.get("stats") or sold_items.worked_out(r["base"], r["mods"])
             features = price_match.features(listings.own_mods(r["mods"]), stats)
             out.append({**item_value.prepared(r["base"], r["mods"], features, r["corrupted"]), "div": div, "time": prices.when(r["time"]), "id": r["id"] or f"{r['name']} {r['time']}", "mods": " | ".join(r["mods"])})
     return out

@@ -142,7 +142,7 @@ class OwnListings(unittest.TestCase):
 
     def mark(self, **kw):
         with contextlib.redirect_stdout(io.StringIO()):
-            prices.cmd_own(argparse.Namespace(**{k: kw.get(k) for k in ("key", "time", "ask", "id", "note")}))
+            listings.cmd_own(argparse.Namespace(**{k: kw.get(k) for k in ("key", "time", "ask", "id", "note")}))
 
     def test_a_marked_ask_is_skipped_once_and_stays_saved(self):
         saved = {p: p.read_bytes() for p in self.dir.rglob("*.tsv")}
