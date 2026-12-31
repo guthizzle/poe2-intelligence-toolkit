@@ -88,6 +88,12 @@ class Making(unittest.TestCase):
         cls.addClassCleanup(tmp.cleanup)
         cls.dir = Path(tmp.name)
 
+    def test_campaign_rewards_left_out_of_a_map_build_are_named(self):
+        self.assertEqual(mb.no_rewards([], 40), "")
+        self.assertIn("(100 Spirit among them)", mb.no_rewards([], 70))
+        self.assertNotIn("Boon", mb.no_rewards([], 70))
+        self.assertEqual(mb.no_rewards([i for i in mb.rewards(70) if isinstance(i, int)], 70), "")
+
     def test_the_example_becomes_a_file_with_everything_in_it_and_makes_itself_again(self):
         plan = copy.deepcopy(mb.EXAMPLE)
         plan["loadouts"][0]["skills"][0]["count"] = 2
@@ -266,7 +272,7 @@ class Making(unittest.TestCase):
         for more in ({}, {"like": "First (lvl 90)"}):
             loadouts = [{"name": "First (lvl 90)", "skills": [{"gems": ["Spark"]}]}, {"name": "Second (lvl 90)", "skills": [{"gems": ["Spark"]}, {"gems": []}], **more}]
             _, warnings = mb.make({"class": "Sorceress", "ascendancy": None, "loadouts": loadouts}, self.dir / f"empty{len(more)}.xml")
-            self.assertEqual([w for w in warnings if "no \"level\"" not in w], ["Second (lvl 90): a skill group without gems is left out"])
+            self.assertEqual([w for w in warnings if "no \"level\"" not in w and "campaign rewards" not in w], ["Second (lvl 90): a skill group without gems is left out"])
 
     def test_too_many_ascendancy_points_are_said_with_what_each_costs(self):
         names = ["Strike Twice", "Constant Gale", "Tempest Caller", "Multiplying Squalls"]

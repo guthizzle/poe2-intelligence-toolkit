@@ -239,6 +239,12 @@ class Use(Case):
         runlog.write(row, "two")
         self.assertEqual(len(runlog.unpacked(there.read_bytes())), 2)
 
+    def test_a_file_carries_the_searches_of_those_it_was_made_from(self):
+        """A pair that went tree, gear, tree and tree, gear, tree, gear was called unfair: only the last search of each file counted."""
+        runs = [("tree_weights.py", "optimise /w/a.xml --write /w/b.xml"), ("gear_tune.py", "/w/b.xml --write /w/c d.xml"), ("gear_tune.py", "/w/z.xml --write /w/y.xml"),
+                ("quick_build.py", "draft Comet --out /w/n.xml")]
+        self.assertEqual([runlog.searched_for(runs, f) for f in ("c d.xml", "y.xml", "n.xml", "q.xml")], [{"tree", "gear"}, {"gear"}, set(), set()])
+
     def test_a_tool_that_crashed_or_was_never_run_needs_a_gap_or_a_reason(self):
         job = self.job()
         for tool, args, crash in (("mana_fix.py", "x.xml", "KeyError: 'y'"), ("tree_weights.py", "optimise --help", ""),

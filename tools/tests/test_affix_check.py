@@ -33,6 +33,14 @@ class RealItems(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(fails(text), [])
 
+    def test_a_lone_damage_line_leaves_room_for_the_one_with_accuracy(self):
+        """A greatsword with 160% increased Physical Damage and a free prefix was never offered the modifier of two lines: +10% damage a sword."""
+        import gear_search
+        head = "Rarity: RARE\nTest\nGreatsword\nItem Level: 82\nImplicits: 0\n160% increased Physical Damage\nAdds 42 to 72 Physical Damage"
+        for text, groups in ((head, {"LocalPhysicalDamagePercent", "PhysicalDamage"}),
+                             (head + "\n77% increased Physical Damage\n+188 to Accuracy Rating", {"LocalPhysicalDamagePercent", "PhysicalDamage", "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"})):
+            self.assertEqual(set().union(*(m["groups"] for m in gear_search.worn_mods(text)[2])), groups)
+
     def test_fourth_prefix_still_fails(self):
         robe = ITEMS["Onslaught Veil"].replace(
             "Corrupted", "{prefix}+(80-89) to maximum Life\nCorrupted")
