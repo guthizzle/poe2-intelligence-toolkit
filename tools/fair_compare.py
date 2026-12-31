@@ -31,7 +31,7 @@ from pob_headless import Pob, PobError  # noqa: E402
 
 DEARER, DIVINES = 1.5, 30      # a set this many times as dear, and by at least so many divines, isn't the same budget
 HARDER, FEW = 4.0, 2000        # this many times as many tried changes, while the other had fewer than so many, isn't the same effort
-ONE_TREE = 0.7                 # so much of the smaller tree's notables and jewel sockets in the other, on two classes, means one was made from the other: our choice
+ONE_TREE = 0.9                 # so much of the smaller tree's notables and jewel sockets in the other, on two classes, means one was made from the other: our choice
 POINTS = 3                     # unspent passive points more than the other
 VOID = {"not-in-game", "class", "points", "resistance", "attribute", "spirit", "poor-branch"}   # failed checks after which a number belongs to no build one can have, or to a tree with points to spare
 ENEMY = re.compile(r"enemy|boss|map ", re.I)

@@ -77,6 +77,7 @@ import shutil
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
 
@@ -91,12 +92,14 @@ import build_xml  # noqa: E402
 import builds  # noqa: E402
 import db  # noqa: E402
 from formula import BadFormula, NoSkill  # noqa: E402
-from pob_headless import Pob, PobError, level_in  # noqa: E402
+from pob_headless import Pob, PobError, level_in, pinned_commit  # noqa: E402
 import ledger  # noqa: E402
 import levelling_tree  # noqa: E402
+import metrics  # noqa: E402
 import obtainable  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
+import runlog  # noqa: E402
 import share_code  # noqa: E402
 import skill_test  # noqa: E402
 import weights_carry  # noqa: E402
@@ -636,12 +639,47 @@ def within(search, level: int, points: dict, asked: bool) -> str:
     return said
 
 
+GAIN = 0.5           # points of score or % of a goal under which a search found nothing
+LIMITS = ("keep", "keep1", "keep2", "ban", "ban1", "ban2", "hold")
+NOT_ASKED = {*LIMITS, "build", "minutes", "write", "out", "no_log", "no_picture", "again", "free_sockets", "cmd", "average"}
+SEARCHED_BY = ("tree_weights", "tree_sets", "tree_search", "tree_rough", "small_passives", "aims", "tree_path", "build_check")
+
+
+def search_key(path: Path, a: argparse.Namespace) -> tuple[str, list[str]]:
+    """(all a tree search's answer depends on but its time and limits: the build without PoB's saved numbers, the options, the rule for averages, the code and PoB's version; its limits)."""
+    root = build_xml.parse(path).getroot()
+    for old in [*root.iter("Build")]:
+        for x in list(old):
+            old.remove(x)
+    for name in ("Notes", "TreeView", "Import"):
+        for x in root.findall(name):
+            root.remove(x)
+    here = Path(__file__).resolve().parent
+    rule = [Path(f).read_text(encoding="utf-8") if f and Path(f).is_file() else f for f in map(os.environ.get, (fight_average.RULE, fight_average.CONSTANTS))]
+    code = [metrics.fingerprint(compile((here / f"{n}.py").read_text(encoding="utf-8"), n, "exec", optimize=2)) for n in SEARCHED_BY]
+    asked = {k: str(v) for k, v in vars(a).items() if k not in NOT_ASKED}
+    return hashlib.sha256(repr([ET.tostring(root), sorted(asked.items()), rule, code, pinned_commit()]).encode()).hexdigest()[:16], [f"{k} {v}" for k in LIMITS for v in getattr(a, k, None) or []]
+
+
+def known_fruitless(path: Path, a: argparse.Namespace) -> bool:
+    """Says so and hands the build over as it is when this job already made this search without a gain."""
+    said = "" if a.again else runlog.fruitless(*search_key(path, a), a.minutes)
+    if said:
+        print(said)
+        if a.write:
+            shutil.copyfile(path, a.write)
+            print(f"Written to {a.write} as it was.")
+    return bool(said)
+
+
 def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
     """Search a whole tree on every core (tools/tree_search.py) and prove the result in PoB before showing it."""
     import tree_search as ts
     t0 = time.time()
     if a.write and Path(a.write).resolve() == path.resolve():
         sys.exit("the result goes in a copy, never over the build itself")
+    if known_fruitless(path, a):
+        return {}
     work = tempfile.TemporaryDirectory()
     ticked, on = with_conditions(path, a.loadout, a.level, a.on, work.name)
     want = aims.of(a)
@@ -697,6 +735,9 @@ def cmd_optimise(path: Path, a: argparse.Namespace) -> dict:
     if not want.own_goal and base["dps"] and pct(proved["dps"], base["dps"]) < -GIVEN_UP:
         print(f"WARNING: it gave up {-pct(proved['dps'], base['dps']):.0f}% of the damage" + (" for what the start lacked. " if search.shortfall(base, search.first) else " for effective life. ")
               + "If that is too much, lower --ehp-weight or --life-goal, or name what to hold on to with --keep.")
+    gained = search.score(proved, tree) - search.score(base, search.first)
+    if gained < GAIN and not res["missing"]:
+        runlog.no_gain(*search_key(path, a), a.minutes, f"{gained:+.1f} points of score")
     if warned := beaten(tree == search.first, search.score(base, search.first), search.score(proved, tree)):
         print(warned)
     for line in on:
@@ -1031,6 +1072,7 @@ def search_options(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--value", action="append", metavar='"EFFECT=SCORE"', help="score for 1%% more of an effect PoB doesn't count, such as "
                     '"Curse Duration=0.2" (1 point is worth 1%% DPS); may repeat')
     ap.add_argument("--reach", type=int, default=7)
+    ap.add_argument("--again", action="store_true", help="search although this job already did, on the same build with the same options, without a gain")
     ap.add_argument("--ehp-weight", type=float, default=LIFE_WEIGHT, help="what 1%% more effective life is worth in %% of damage (default %(default)s)")
     ap.add_argument("--seed", type=int, default=1)
 

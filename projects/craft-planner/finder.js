@@ -201,10 +201,15 @@ function plain({ start, plan: n_ }) { take(n_); const k0 = keyOf(build(start)), 
   plans.push({ worth, choice }); return { plan: plans.length - 1 }; }
 /* Items the plan sells that the search never got to look at: each is opened, and what it could become comes back to be priced (`priced`). Else `rivals` has nothing to play against selling:
    a weapon was sold for 11 div that one reforge made worth 54 (2026-12-31). */
-function ahead({ start, plan: n_, least = 0.005 }) { take(n_); const { met, groups } = alike(keyOf(build(start))), out = new Map(), sum = g => g.reduce((t, k) => t + (met.get(k) || 0), 0);
-  for (const g of groups) { if (sum(g) < least) continue; for (const k of g.slice(0, 3)) { const x = places.get(k); if ((choice.get(k) ?? -1) >= 0 || x.moves || !(base0(k) >= 1)) continue; open(x, queue); for (const m of x.moves) for (const y of m.sets ? m.sets.flat() : m.to.map(t => t[0])) if (sells_[y] == null && !out.has(y)) out.set(y, show(y, places.get(y).item)); } }
+let later = [];
+function ahead({ start, plan: n_, least = 0.005 }) { take(n_); const { met, groups } = alike(keyOf(build(start))), out = new Map(), sum = g => g.reduce((t, k) => t + (met.get(k) || 0), 0), near = k => { const x = places.get(k); open(x, queue); for (const y of [k, ...x.moves.flatMap(m => m.sets ? m.sets.flat() : m.to.map(t => t[0]))]) if (sells_[y] == null && !out.has(y)) out.set(y, show(y, places.get(y).item)); };
+  later = []; for (const g of groups) { if (sum(g) < least) continue; for (const k of g.slice(0, 3)) { const x = places.get(k), c = choice.get(k) ?? -1;
+    if (c >= 0 && x.moves[c].sets && sum(g) >= 0.02) { for (const y of new Set(x.moves[c].sets.flat())) if (!places.get(y).moves && !later.includes(y)) { later.push(y); near(y); } }   // a line the reveal passed over because nobody looked at what comes after it: added damage went for a worthless line that one reforge makes worth 20 div
+    else if (c < 0 && !x.moves && base0(k) >= 1) near(k); } }
   return { items: [...out.values()] }; }
-function priced({ sell }) { for (const [k, v] of Object.entries(sell)) { sells_[k] = v; for (const p of plans) if (!p.worth.has(k)) p.worth.set(k, v); } return {}; }
+function priced({ sell, plan: n_ }) { for (const [k, v] of Object.entries(sell)) { sells_[k] = v; for (const p of plans) if (!p.worth.has(k)) p.worth.set(k, v); } if (n_ == null) return {}; take(n_);
+  for (const k of later) { const x = places.get(k), now = base0(k), l = x.moves.map((m, i) => m.sets ? -1 : m.to.reduce((t, [y, p]) => t + p * (worth.get(y) || 0), 0) - m.cost), i = l.indexOf(Math.max(...l)); if (i >= 0 && l[i] > 1.05 * now + 0.5) { worth.set(k, l[i]); choice.set(k, i); } else worth.set(k, now); }
+  return {}; }
 /* Where a plan often comes to, and what else could be done there: places met at least `least` of the time and worth something with their steps, the plan's own first, then the same orb in its other sizes and
    the next best ones. The plan chose by the average of a few examples, so near rivals are played against each other (`against`) before one is told to anybody. */
 function rivals({ start, plan: n_, least = 0.005, most = 30, next = 2 }) { take(n_); const k0 = keyOf(build(start)), size = u => u.replace(/^(Lesser|Greater|Perfect) /, ""); return alike(k0).groups.map(g => { const k = g[0], x = places.get(k), c = choice.get(k) ?? -1; if (!x.moves || c >= 0 && x.moves[c].sets || c < 0 && !(base0(k) >= 1)) return null;   // selling is a step like any other: the same lines won in another order were sold in one branch and reforged for 6 div more in the other

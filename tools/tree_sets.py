@@ -34,6 +34,7 @@ import build_stages  # noqa: E402
 import build_xml  # noqa: E402
 import metrics  # noqa: E402
 import respec_order  # noqa: E402
+import runlog  # noqa: E402
 import tree_path as tp  # noqa: E402
 import tree_search as ts  # noqa: E402
 import tree_weights as tw  # noqa: E402
@@ -266,8 +267,15 @@ def main() -> int:
         ap.error("the result goes in a copy, never over the build itself")
     import toolkit
     toolkit.turn(f"tree_sets.py {a.build.name}")
+    if tw.known_fruitless(a.build, a):
+        return 0
     try:
-        show(split(a.build, a, say=lambda line: print(line, flush=True)))
+        r = split(a.build, a, say=lambda line: print(line, flush=True))
+        show(r)
+        gained = {n: max(ts.pct(r["got"][n][k], r["first"][n][k]) for k in ("goal", "ehp")) for n in (1, 2)}
+        if max(gained.values()) < tw.GAIN:
+            print("NOTHING BETTER in either set. The same search again finds nothing either: change the gear, a gem or the goals first, or go on with another part of the build.")
+            runlog.no_gain(*tw.search_key(a.build, a), a.minutes, ", ".join(f"{g:+.1f}% for set {n}" for n, g in gained.items()))
     except (PobError, BadFormula) as e:
         print(e, file=sys.stderr)
         return 1
