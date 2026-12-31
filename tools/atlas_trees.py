@@ -109,9 +109,9 @@ def nodes(passives: list[dict], subtrees: list[dict], graph: tuple[dict, set], t
 
 
 def csvs(*names: str) -> list[list[dict]]:
-    import get
+    import repoe_items_capture
     import wombgift_tables
-    folder = get.export()
+    folder = repoe_items_capture.export()
     return [wombgift_tables.read(folder, n) for n in names]
 
 

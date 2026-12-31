@@ -34,6 +34,13 @@ def folder() -> Path:
     return VENDOR / "pob-poe2"
 
 
+def ready(name: str = "pob-poe2") -> bool:
+    """Whether Path of Building's data is here at the pinned commit."""
+    at = json.loads((VENDOR / f"{name}.lock").read_text(encoding="utf-8"))["commit"]
+    pob = VENDOR / name
+    return (pob / ".git").exists() and subprocess.run(["git", "rev-parse", "HEAD"], cwd=pob, text=True, capture_output=True).stdout.strip() == at and (pob / "src" / "Data" / "Gems.lua").exists()
+
+
 def old_checkout() -> tuple[Path, str]:
     """(folder, version) of the pinned 0.5 Path of Building. Stops when it isn't fetched at that commit: a comparison
     built without it would lose its "before" side."""

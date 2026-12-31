@@ -42,9 +42,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import lua_table  # noqa: E402
-import obtainable  # noqa: E402
+import pob_sync  # noqa: E402
 
-TREE = obtainable.POB / "TreeData" / "1_0" / "tree.lua"  # whichever PoB copy is here
+TREE = pob_sync.folder() / "src" / "TreeData" / "1_0" / "tree.lua"  # whichever PoB copy is here
+
+
+def options(node: dict) -> dict[int, str]:
+    """{PoB's id: what a plan calls it} for each choice of a passive. Choices of one name (Goddess of Justice: life or mana) are told apart by their text."""
+    rows = [o for o in node["options"].values() if o.get("name")] if isinstance(node.get("options"), dict) else []
+    names = [o["name"] for o in rows]
+    return {o["effectId"]: o["name"] if names.count(o["name"]) == 1 else f"{o['name']}: {'; '.join(o['stats'].values())}" for o in rows if o.get("effectId")}
 
 
 def load_all() -> dict:

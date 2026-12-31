@@ -371,6 +371,9 @@ Every harness tool, grouped by job. Run from the repository root; each tool prin
 | [lua_table.py](lua_table.py) | Reads PoB's Lua data tables. | Imported by builders. | (library) |
 | [known_by.py](known_by.py) | The four evidence labels (in-game measurement, PoB result, theoretical, unverified) and what each needs. | Imported by find.py, ledger.py and check.py. | (library) |
 | [gem_page.py](gem_page.py) | A gem's whole page from the gem tables: facts, what it does at each level, from quality and what it sets off. | A tool needs a gem's words. | `import gem_page` |
+| [game_index.py](game_index.py) | Every unique, affinity, keyword, passive, base and rune as one record with a ref, from the tables. | A tool needs what the search knows of the game's own things, without the search. | `import game_index` |
+| [item_art.py](item_art.py) | Pictures of items and gems by name, and how many of a currency lie on one square. | A page shows items. | `import item_art` |
+| [jobs.py](jobs.py) | The job this copy is on, as `task.py start` saved it. | A tool asks which job it runs in. | `import jobs` |
 | [gem_fit.py](gem_fit.py) | Which weapons a skill or buff works with, and which gems have other numbers in PoB than in the game's own files (kept in `gem_differences.json`). build_check.py refuses a gem the worn weapons can't use. | Before giving a build a buff its weapon may not allow; `compare` after a new PoB pin. | `python tools/gem_fit.py weapons "Wind Dancer"` |
 | [sources.py](sources.py) | What a reason for a line typed into PoB rests on: the ids it names, and whether the weakest of them is proof. A build that leans on an unproven one is finished as "conditional". | Imported by build_check.py, task.py and receipt.py. | (library) |
 | [html_tree.py](html_tree.py) | Tiny HTML tree for scraping, stdlib only. | Imported by capture tools. | (library) |

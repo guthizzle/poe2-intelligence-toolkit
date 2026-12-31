@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import re
 
+import gem_page
+import jobs
+
 HIDDEN = {"ladder", "ledger", "raw", "sorted", "project"}         # kinds of find.py that hold what players or earlier jobs did
 OTHERS = re.compile(r"\b(ladder|players?|characters?|creators?|guides?|archetypes?|streamers?|top \d+|popular|most played|meta|poe\.ninja)\b", re.I)
 NOW: tuple[str, ...] = ()       # set by task.py start: the shared folder may not show the job it has only just saved
@@ -19,15 +22,13 @@ def subject() -> tuple[str, ...]:
     """The skills (and ascendancies) the blind job at hand is about; () when no blind job is open."""
     if NOW:
         return NOW
-    import task   # it imports much, and only the few commands that show results ask
-    job = task.current();
+    job = jobs.current()
     return tuple(job.get("blind") or ()) if job else ()
 
 
 def names(job: str) -> list[str]:
     """What a job in words is about: its skills."""
-    import skill_brief
-    return skill_brief.skills_in(job)
+    return gem_page.skills_in(job)
 
 
 def about(text: str, who: tuple[str, ...]) -> bool:

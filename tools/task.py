@@ -71,6 +71,7 @@ import paths  # noqa: E402
 import private_check  # noqa: E402
 import receipt  # noqa: E402
 import runlog  # noqa: E402
+from jobs import current, job_file  # noqa: E402
 import sources  # noqa: E402
 import toolkit  # noqa: E402
 
@@ -156,22 +157,6 @@ def known_ids(text: str) -> list[str]:
 
 
 # --- the job's own record ------------------------------------------------------
-def job_file(job_id: str) -> Path:
-    return paths.private("jobs", f"{job_id}.json")
-
-
-def current(subject: str | None = None) -> dict | None:
-    """The job started in this copy and not finished yet. One that finished with this very result counts too: a result is
-    often finished again after a fix or an update."""
-    try:
-        job = json.loads(job_file(json.loads(CURRENT.read_text(encoding="utf-8"))["id"]).read_text(encoding="utf-8"))
-    except (OSError, ValueError, KeyError):
-        return None
-    if job.get("outcome") == "stopped":
-        return None
-    return None if job.get("finished") and (subject is None or job.get("subject") != subject) else job
-
-
 def save_job(job: dict) -> None:
     path = job_file(job["id"])
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -364,9 +349,10 @@ def start(a) -> int:
         if rows or none:
             print(f"\n## {title}\n" + ("\n".join(f"- {shorten(r)}" for r in rows) or none))
     if a.kind == "build":
+        import gem_page
         import skill_brief
 
-        for name in skill_brief.skills_in(job)[:2]:
+        for name in gem_page.skills_in(job)[:2]:
             print("\n" + skill_brief.brief(name))
         print("\n" + HOW_TO_BUILD.read_text(encoding="utf-8").strip())
     print("\n" + (JOBS / f"{a.kind}.md").read_text(encoding="utf-8").strip())

@@ -19,6 +19,7 @@ It catches accidents, not someone who stamps a wrong edit. Stdlib only.
 """
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import re
@@ -60,6 +61,18 @@ STAMP = "_source.json"
 OWN_CHECK = {"prices"}
 DATED = {"ladder", "passive-weights"}  # measured at one moment: each keeps the pin it was built with when the pin moves
 PIN = re.compile(r"([a-z0-9\-]+)@([0-9a-f]{12})")
+
+
+def count(path: Path) -> int:
+    """How many rows a data file holds."""
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".jsonl":
+        return sum(1 for line in text.splitlines() if json.loads(line))
+    if path.suffix == ".md":  # one table row a line; a heading and a rule start each table
+        lines = [x for x in text.splitlines() if x.startswith("|")]
+        return len(lines) - 2 * sum(x.startswith("|---") for x in lines)
+    with open(path, encoding="utf-8", newline="") as f:
+        return sum(1 for _ in csv.reader(f, delimiter="\t" if path.suffix == ".tsv" else ",")) - 1
 
 
 def pins() -> dict[str, str]:

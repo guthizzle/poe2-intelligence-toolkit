@@ -18,11 +18,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 READS = {"read_text", "read_bytes", "open", "read_all", "texts", "jsonl"}
 STORAGE = re.compile(r"^data/|^data$|^research/raw")
-FOLDERS = {"private", "data_dir", "ledger", "paths.raw"}   # what tools/paths.py calls to reach the private folder
+FOLDERS = {"private", "data_dir", "ledger", "paths.raw", "pob_sync.folder"}   # what reaches the private folder, or Path of Building's files
 ENGINE = {"POB", "DEFAULT_SRC"}                     # Path of Building's own source files
 # The storage itself, and what fills it: these read files because that is their job.
 FILLS = {"db", "records", "record_keys", "datasets", "setup_toolkit", "get", "client_tables", "monsters", "gem_catalogue", "wombgift_tables", "atlas_trees", "browsed",
-         "check", "layers", "land", "review_page", "trade_store", "runlog", "paths", "receipt", "pob_sync", "private_check"}
+         "check", "layers", "land", "review_page", "trade_store", "removed", "poe2db_uniques", "runlog", "paths", "receipt", "pob_sync", "private_check"}
+
+ANSWERS = {"make_build", "quick_build", "ingame_build"}   # these make a build, not a table
 
 
 def parsed(root: Path) -> dict[str, ast.Module]:
@@ -45,7 +47,7 @@ def around(trees: dict[str, ast.Module]) -> set[str]:
     out = set()
     for file, tree in trees.items():
         stem = Path(file).stem
-        if stem in FILLS or stem.endswith(("_build", "_capture")):
+        if stem in FILLS or stem.endswith(("_build", "_capture")) and stem not in ANSWERS:
             continue
         constants: set[str] = set()
         for node in tree.body:
@@ -120,15 +122,17 @@ AROUND: set[str] = {f"{file}:{name}" for file, functions in {
     "tools/craft_links.py": "picks",
     "tools/craft_page.py": "blocks costs tiers",
     "tools/craft_rules.py": "adds clears essences essences_known opened",
-    "tools/craft_sim.py": "pool_file",
+    "tools/craft_sim.py": "hits pool_file",
     "tools/craft_targets.py": "best",
     "tools/exchange_feed.py": "sold_in",
     "tools/flips.py": "fees load",
     "tools/gear_search.py": "sockets",
+    "tools/make_build.py": "minion_id skill_id stat_sets",
     "tools/mana_fight.py": "flask_of runs_itself",
     "tools/mana_fix.py": "support_gems",
     "tools/obtainable.py": "ascendancies gem_ids limited_runes pool tree",
     "tools/owned.py": "marks worn",
+    "tools/quick_build.py": "flask_life",
     "tools/rerun_builds.py": "main",
     "tools/route_finder.py": "Finder.__init__",
     "tools/shopping_list.py": "timeline",
@@ -164,11 +168,12 @@ FINE: dict[str, str] = {
     "tools/task.py:start": "settings and locks of this computer",
     "tools/top_gear.py:cmd_add": "reads a file somebody hands to it",
     "tools/trade_paths.py:scan": "reads code, not data",
+    "tools/tree_diff.py:load": "compares or carries over raw game files, before the tables are built",
     "tools/tree_diff.py:main": "compares or carries over raw game files, before the tables are built",
     "tools/try_out.py:buff_lines": "Path of Building as the calculator: the pin and its settings",
     "tools/weights_carry.py:main": "compares or carries over raw game files, before the tables are built",
 }
-CIRCLES = (62, 21, 7, 2)   # how many tools each circle of imports holds
+CIRCLES = (38, 21, 7, 2, 2)   # how many tools each circle of imports holds
 
 if __name__ == "__main__":
     import toolkit

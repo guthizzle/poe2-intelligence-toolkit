@@ -45,9 +45,10 @@ from pathlib import Path
 
 import blind
 import db
+import game_index
 import known_by
-import obtainable
 import toolkit
+from game_index import UNIQUES, facts, meta, passive_text, slug, unique_text
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_OUTPUT = 6000      # characters --open prints unless --all is given
@@ -59,10 +60,8 @@ WEIGHT = {"library": 1.6, "decision": 1.3, "test": 1.2, "ledger": 1.2, "keyword"
           "ascendancy": 1.0, "passive": 0.8, "base": 0.8, "rune": 0.8, "project": 0.9, "dataset": 0.8, "rules": 0.8, "sorted": 0.8,
           "ladder": 0.5, "raw": 0.5}
 # What every copy has once it is set up. The glossary and your own ledgers can be absent for good (governance/setup.md).
-UNIQUES = "data/uniques/uniques.jsonl"
 DATA_FILES = (UNIQUES, "data/item-bases/bases.jsonl",
               "data/item-mods/socketables.md", "data/skill-gems-1_0/gems")
-UNEVALUATED = "UNEVALUATED: no published stats"
 NAMED = ("gem", "unique", "affinity", "keyword", "base", "rune", "passive")
 # Player words the game's own text doesn't use.
 ALIASES = {"fiery": "ignited"}
@@ -86,10 +85,6 @@ def front_matter(text: str) -> tuple[dict[str, str], int]:
     return {k: v.strip().strip('"') for k, v in keys.items()}, len(text) if body == -1 else body + 1
 
 
-def slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"['’`]", "", text.lower())).strip("-")
-
-
 def kind_of(rel: str) -> str | None:
     """Kind of a markdown file, or None when it is not searched."""
     parts = rel.split("/")
@@ -110,17 +105,6 @@ def kind_of(rel: str) -> str | None:
     return {"decisions": "decision", "ledgers": "ledger"}.get(parts[0], "rules")
 
 
-def meta(kind: str, fm: dict[str, str]) -> dict[str, str | None]:
-    """What a reader must know before trusting a record, as separate fields. None means the file doesn't say."""
-    reviewed = None
-    if kind == "library":
-        reviewed = "unreviewed" if fm.get("reviewed", "pending") == "pending" else "reviewed"
-    elif kind in ("sorted", "raw"):
-        reviewed = "not reviewed, verify only"
-    return {"kind": kind, "confidence": fm.get("confidence") or None, "reviewed": reviewed, "status": fm.get("status") or None,
-            "game_version": fm.get("game_version") or None, "known_by": fm.get("known_by") or None}
-
-
 def label(m: dict[str, str | None]) -> str:
     """The fields of meta() as the one line shown with a match."""
     kind, stale = m["kind"], m["status"] == "stale"
@@ -136,11 +120,6 @@ def label(m: dict[str, str | None]) -> str:
         bits = [m["confidence"] or (None if stale else m["status"])]
     version = "version unknown" if m["game_version"] == "unknown" else m["game_version"]
     return ", ".join(b for b in [kind, *bits, "STALE" if stale else None, version] if b)
-
-
-def facts(rel: str) -> list[dict]:
-    """The rows of a data file from its table; none when this copy lacks it (missing_data names those)."""
-    return db.rows(ROOT / rel) if (ROOT / rel).exists() else []
 
 
 def page_records(path: Path, kind: str, gem_version: str = "unknown"):
@@ -189,61 +168,9 @@ def page_records(path: Path, kind: str, gem_version: str = "unknown"):
         yield (kind, f"{ref}#{key}", title, head, section, rel, first + body[:at].count("\n"), about)
 
 
-def unique_text(u: dict) -> str:
-    # Lines the game offers as either/or are kept as lists.
-    mods = [" / ".join(m) if isinstance(m, list) else m for key in ("implicit", "explicit", "cultivated_mods", "utility_lines", "hidden_lines")
-            for m in u.get(key) or []]
-    head = [f"{u['base_type']} ({u['item_class']}), {u['requirements']}" if u["base_type"] else "stats not published"]
-    if u["grants_skills"]:
-        head.append("Grants skill: " + ", ".join(u["grants_skills"]))
-    if u.get("second_names"):
-        head.append("Also called: " + ", ".join(u["second_names"]))
-    if u.get("some_copies"):
-        mods.append("Only some copies have: " + "; ".join(u["some_copies"]))
-    return "\n".join(head + mods + [f"1.0 change vs 0.5: {u['change_0_5_to_1_0'] or 'unknown'}"])
-
-
-def passive_text(r: dict) -> str:
-    more = [f"Anoint: {', '.join(r['anoint'])}"] if r.get("anoint") else []
-    return "\n".join([*r["stats"], *more, *([f"Only once you have: {r['needs']}"] if r.get("needs") else [])])
-
-
 def data_records():
-    rel, fm = UNIQUES, {"game_version": db.version("uniques")}
-    for n, u in enumerate(facts(rel), 1):
-        yield ("unique", f"unique/{slug(u['name'])}", u["name"], u["slot"], unique_text(u), rel, n,
-               meta("unique", fm | {"status": UNEVALUATED if u["stats"] == "not-published" else ""}))
-    rel, fm = "data/affinities/affinities.jsonl", {"game_version": db.version("affinities")}
-    for n, a in enumerate(facts(rel), 1):
-        need = f"Each equipped item with a modifier tagged {a['tag']} adds the next bonus:"
-        yield ("affinity", f"affinity/{a['id']}", a["name"], a["tag"], "\n".join([need, *(f"{i}. {b}" for i, b in enumerate(a["bonuses"], 1))]), rel, n, meta("affinity", fm))
-    rel = "data/keywords/keywords.jsonl"
-    for n, k in enumerate(facts(rel), 1):  # the source page states no version; some rows are checked against the client's own table
-        yield ("keyword", k["id"], k["term"], "", k["text"], rel, n,
-               meta("keyword", {"game_version": db.version("keywords"), "status": "game data" if k.get("client") else "game data, version likely"}))
-    fm = {"game_version": db.version("passives-1_0")}
-    rel, seen = "data/passives-1_0/passives.jsonl", {}
-    for n, r in enumerate(facts(rel), 1):
-        if r["kind"] not in ("keystone", "notable", "jewel socket"):   # hundreds of small ones share a few names: --node has them
-            continue
-        key = slug(r["name"])
-        seen[key] = seen.get(key, 0) + 1
-        yield ("passive", f"passive/{key}" + (f"-{seen[key]}" if seen[key] > 1 else ""), r["name"], r["kind"], passive_text(r), rel, n, meta("passive", fm))
-    fm = {"game_version": db.version("item-bases")}
-    rel = "data/item-bases/bases.jsonl"
-    for n, b in enumerate(facts(rel), 1):
-        if b["release_state"] != "released" and not b.get("made_from") or b["name"].startswith("["):
-            continue
-        implicits = [i["text"] for i in b.get("implicits") or []]
-        never = obtainable.never_rare().get(b["name"])
-        text = "\n".join([f"{b['class_name']}, " + (f"no rare can have it: {never}" if never else f"drops from level {b['drop_level']}"), *implicits])
-        yield ("base", f"base/{b['id'].rsplit('/', 1)[-1]}", b["name"], b["class_name"], text, rel, n, meta("base", fm))
-    rel, runes = "data/item-mods/socketables.md", {}
-    fm = {"game_version": db.version("item-mods")}
-    for n, name, sort, target, grants, bonded in db.game().execute("select rowid + 6, name, type, target, grants, bonded from socketable order by rowid") if (ROOT / rel).exists() else ():
-        runes.setdefault(name, (n, sort, []))[2].append(f"{target}: {grants}" + (f" (bonded: {bonded})" if bonded else ""))   # n: its line on the page
-    for name, (n, sort, lines) in runes.items():
-        yield ("rune", f"rune/{slug(name)}", name, sort, "\n".join(lines), rel, n, meta("rune", fm))
+    """The game's own data, then what was saved in the ledgers."""
+    yield from game_index.game_records()
     import records as saved
     for name in sorted({*saved.LEDGERS} - {"pob-deltas"}):  # its 38,000 measurements are for --node
         rel, seen = f"ledgers/{name}.jsonl", set()

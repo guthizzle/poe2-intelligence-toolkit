@@ -40,7 +40,6 @@ import gzip
 import hashlib
 import json
 import re
-import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -54,14 +53,13 @@ import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import paths  # noqa: E402
 import receipt  # noqa: E402
+from item_art import Art, slug  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "tools" / "build_view.html"
 GEMS = ROOT / "data" / "skill-gems-1_0"
-ART = ROOT / "vendor" / "item-art"  # git-ignored cache
 ASKS = (ROOT / "tools" / "pob_headless.py", ROOT / "tools" / "pob" / "server.lua", ROOT / "vendor" / "pob-poe2.lock")  # what a kept answer depends on
-ART_HOST = "https://cdn.poe2db.tw/image/"
 
 SLOTS = ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3",
          "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt",
@@ -428,55 +426,6 @@ def ask_pob(entry: dict, path: Path) -> list[tuple]:
             seen.add(view["tree_version"])
             out.append((title, base, view, tree))
     return out
-
-
-def slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", name.lower().replace("'", "")).strip("-")
-
-
-class Art:
-    """Item and gem pictures by name, downloaded once into vendor/item-art/."""
-
-    def __init__(self):
-        ART.mkdir(parents=True, exist_ok=True)
-        lock = json.loads((ROOT / "vendor" / "repoe-poe2.lock").read_text(encoding="utf-8"))
-        src = next(x for x in lock["sources"] if x["name"] == "repoe-poe2")
-        raw = src["repo"].replace("https://github.com/", "https://raw.githubusercontent.com/") + "/" + src["commit"]
-        index = ART / f"paths-{src['commit'][:12]}.json"
-        self.failed: set[str] = set()
-        if not index.exists():
-            paths: dict[str, str] = {}
-            for name in ("base_items", "uniques"):
-                data = self._fetch(f"{raw}/data/{name}.json")
-                if data is None:
-                    self.paths = {}
-                    return
-                for v in json.loads(data).values():
-                    art = (v.get("visual_identity") or {}).get("dds_file")
-                    # a name can repeat across retired copies: the released one wins
-                    if art and v.get("name") and (v["name"] not in paths or v.get("release_state") == "released"):
-                        paths[v["name"]] = art.rsplit(".", 1)[0]
-            index.write_text(json.dumps(paths), encoding="utf-8")
-        self.paths = json.loads(index.read_text(encoding="utf-8"))
-
-    @staticmethod
-    def _fetch(url: str) -> bytes | None:
-        r = subprocess.run(["curl", "-sSfL", "--max-time", "60", url], capture_output=True)
-        return r.stdout if r.returncode == 0 else None
-
-    def get(self, name: str) -> bytes | None:
-        path = self.paths.get(name)
-        if not path or name in self.failed:
-            self.failed.add(name)
-            return None
-        f = ART / (slug(path) + ".webp")
-        if not f.exists():
-            data = self._fetch(ART_HOST + path + ".webp")
-            if not data or data[8:12] != b"WEBP":
-                self.failed.add(name)
-                return None
-            f.write_bytes(data)
-        return f.read_bytes()
 
 
 def one_build(b: dict, versions: list[dict]) -> dict:

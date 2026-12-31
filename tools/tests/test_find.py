@@ -24,6 +24,7 @@ from unittest import mock
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
 import find  # noqa: E402
+import game_index  # noqa: E402
 import passives_build  # noqa: E402
 from own_data import leave_out, needs  # noqa: E402
 
@@ -177,7 +178,7 @@ class Output(unittest.TestCase):
 
     def test_missing_data_is_named(self):
         self.assertEqual(find.missing_data(), "")
-        with mock.patch.object(find, "ROOT", Path(__file__).parent):
+        with mock.patch.object(find, "ROOT", Path(__file__).parent), mock.patch.object(game_index, "ROOT", Path(__file__).parent):
             self.assertIn("data/uniques/uniques.jsonl", find.missing_data())
             with self.assertRaisesRegex(SystemExit, "missing or empty"):
                 find.filter_uniques(["minion"])

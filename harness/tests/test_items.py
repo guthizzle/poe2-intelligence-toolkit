@@ -19,6 +19,7 @@ from harness import core, registry  # noqa: E402
 from harness.components import items  # noqa: E402
 import db  # noqa: E402  (tools/ is on the path once core is imported)
 import find  # noqa: E402
+import game_index  # noqa: E402
 import obtainable  # noqa: E402
 import prices  # noqa: E402
 from own_data import needs  # noqa: E402
@@ -194,7 +195,7 @@ class Prices(unittest.TestCase):
 
 class MissingData(unittest.TestCase):
     def test_a_missing_file_is_never_not_found(self):
-        with tempfile.TemporaryDirectory() as empty, mock.patch.object(find, "ROOT", Path(empty)), \
+        with tempfile.TemporaryDirectory() as empty, mock.patch.object(find, "ROOT", Path(empty)), mock.patch.object(game_index, "ROOT", Path(empty)), \
                 mock.patch.object(find, "Index", RealIndex):
             for name in ("Mageblood", "Contagion", "zzzqqqxxx"):
                 out = item(name)

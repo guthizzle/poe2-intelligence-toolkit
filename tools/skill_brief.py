@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blind  # noqa: E402
 import db  # noqa: E402
-import find  # noqa: E402
+import game_index  # noqa: E402
 import gem_page  # noqa: E402
 import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
@@ -86,7 +86,7 @@ def everything() -> dict[str, list[tuple[str, str]]]:
     gone = obtainable.uniques()[1]
     for u in db.rows(ROOT / "data" / "uniques" / "uniques.jsonl"):
         if u["stats"] != "not-published" and u["name"].lower() not in gone:
-            out["uniques"].append((u["name"], find.unique_text(u)))
+            out["uniques"].append((u["name"], game_index.unique_text(u)))
     for n in tree_path.load_tree().values() if tree_path.TREE.exists() else ():  # a new copy has no PoB yet
         if isinstance(n, dict) and tree_path.kind(n) in ("notable", "keystone") and n.get("name"):
             out["passives"].append((str(n["name"]), "\n".join(tree_path.stats(n))))
@@ -240,17 +240,6 @@ def unread_lines(pob, name: str) -> list[str]:
     return [*beside, f"\nUniques with a line PoB can't use, so no search finds them (all {len(got)} that may fit {name}, the closest first):",
             *(f"- {n}: {'; '.join(lines[:3])}" for n, lines in got[:UNREAD]),
             "Read one with python tools/ask.py; type its line in as a modifier with a reason that names it, and wear it with \"item: <slot> = <unique>\"."]
-
-
-def skills_in(text: str) -> list[str]:
-    """The active skills a sentence names, longest names first, so "Ice Shot" isn't also "Shot"."""
-    out, left = [], f" {text.lower()} "
-    for r in sorted((r for r in obtainable.gem_rows() if r["kind"] == "active" and r["source"] == "gem"), key=lambda r: -len(r["name"])):
-        p = re.compile(rf"(?<![\w']){re.escape(r['name'].lower())}(?![\w'])")
-        if p.search(left):
-            out.append(r["name"])
-            left = p.sub(" ", left)
-    return out
 
 
 def main() -> int:

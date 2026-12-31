@@ -13,6 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import db
+import game_index
 import gem_page
 import known_by
 from known_by import PROVEN, UNPROVEN, leans_on  # noqa: F401  the callers find them here
@@ -72,8 +73,7 @@ def standing(ref: str) -> str | None:
 
 @lru_cache(None)
 def _game_text() -> set[str]:
-    import find
-    return {r[1] for r in find.data_records() if r[0] != "ledger"}
+    return {r[1] for r in game_index.game_records()}
 
 
 def judge(reason: str) -> tuple[list[str], str | None]:
@@ -122,9 +122,8 @@ def weigh(findings: list[dict]) -> None:
 @lru_cache(None)
 def _things() -> re.Pattern:
     """Names of what a build can wear, socket or allocate: uniques, affinities, runes, gems, and passives of two words or more."""
-    import find
     import obtainable
-    rows = list(find.data_records())
+    rows = list(game_index.game_records())
     names = {r[2] for r in rows if r[0] in ("unique", "rune") or r[0] == "passive" and " " in r[2]}
     words = {r[2] for r in rows if r[0] == "keyword"}   # "Shock" is a gem's name too
     names |= {g["name"] for g in obtainable.gem_index().values() if g.get("name")}
@@ -149,9 +148,8 @@ def not_had(reason: str, have: str) -> str:
 
 def _named_ids(reason: str) -> list[str]:
     """The names behind the item, gem and passive ids a reason gives."""
-    import find
     ids = {i for i in ID.findall(reason) if i.split("/")[0] in ("unique", "rune", "passive", "base", "gem")}
-    names = [r[2] for r in find.data_records() if r[1] in ids] if ids else []
+    names = [r[2] for r in game_index.game_records() if r[1] in ids] if ids else []
     names += [gem_page.every()[g][0] for i in ids if i.startswith("gem/") and (g := i[4:]) in gem_page.every()]
     return names
 

@@ -82,6 +82,11 @@ def source(name: str) -> Path:
     return fetch(next(s for s in lock["sources"] if s["name"] == name))
 
 
+def export() -> Path:
+    """The folder of the client's own tables, fetched at the pinned commit."""
+    return source("dat-export").joinpath("current", "poe2", "heuristics", "csv")
+
+
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
