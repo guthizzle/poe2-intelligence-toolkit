@@ -638,13 +638,6 @@ class Saved(unittest.TestCase):
 
 
 class ForTheApp(unittest.TestCase):
-    def test_a_cheaper_step_of_the_same_kind_that_brings_the_same_is_named(self) -> None:
-        step = {"use": "Sovereign Iron", "marks": "any prefix you don't need", "cost": 6.7}
-        with mock.patch.object(craft_page, "costs", return_value={"Sanguine Iron": 0.91, "Exalted Orb": 0.01, "Dread Iron": 6.0}):
-            said = {n: craft_page.cheaper(step | {"beside": f"Tested, 800 items each: {n} instead brings {how}."}) for n, how in (("Sanguine Iron", "about the same after its cost"), ("Dread Iron", "about the same after its cost"), ("Exalted Orb", "about the same after its cost"))}
-            self.assertEqual(said, {"Sanguine Iron": ["Sanguine Iron", 0.91], "Dread Iron": None, "Exalted Orb": None})
-            self.assertIsNone(craft_page.cheaper(step | {"beside": "Tested, 800 items each: Sanguine Iron instead brings 3 div less on average."}))
-
     def test_a_price_is_a_whole_number_of_one_currency_and_never_more(self) -> None:
         for div, want in ((12.9, (12, "divine")), (3, (3, "divine")), (2.99, (59, "chaos")), (0.05, (1, "chaos")), (0.01, (1, "exalted"))):
             self.assertEqual(tuple(craft_page.asked(div, 0.05).values()), want)

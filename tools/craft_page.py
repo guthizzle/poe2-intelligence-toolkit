@@ -248,12 +248,10 @@ def blocks(r: dict) -> list[list[str]]:
     return [list(x) for x in out.items()]
 
 
-def costs(r: dict, every: bool = False) -> dict[str, float]:
-    """What one of each material counted for in this run, or what each costs now."""
+def costs(r: dict) -> dict[str, float]:
+    """What one of each material counted for in this run."""
     index = json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))["prices"]["div"]
     now, out = {n: v + market.gold().get(n, 0) for n, v in index.items()}, {}
-    if every:
-        return now
     for p in r["places"]:
         if p["use"] and p["cost"]:
             parts = {p["use"]: now.get(p["use"], 0) * each(p), **{o: now.get(o, 0) for o in p["omens"]}}
@@ -293,7 +291,7 @@ def buyer(r: dict, short: bool = True) -> str:
         said = f"of the {players} top players whose gear was read, {len(like)} wear{'s' if len(like) == 1 else ''} a rare one with {'most' if some else 'all'} of these lines: " + "; ".join(f"{i['who']} ({i['ascendancy']}, {i['skill'] or 'main skill not shown'}, {an(i['base'])}" + (f", without {lacks(i)}" if lacks(i) else "") + ")" for i in like[:3]) + (f"; and {len(like) - 3} more" if len(like) > 3 else "") + "."
         said = said[0].upper() + said[1:]
     if short:   # only what decides about the craft: the counts by line stand with where the numbers come from
-        said = "No top player whose gear was read wears one with most of these lines." if not like else said
+        said = "" if not like else said
     said = " ".join(filter(None, (re.sub(r" \(\d{4}-\d\d-\d\d\)", "", on_ladder(r).split(". Of all these")[0].rstrip(".") + ".") if short and on_ladder(r) else on_ladder(r), said)))
     mine = next((b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"), "")
     if got := re.match(r"(\d+), on any base.*?: ([\d.]+) to ([\d.]+) divines, ([\d.]+) in the middle", mine):
@@ -328,19 +326,9 @@ def openers() -> set[str]:
     return {n for n, in craft_rules.tables().execute("select rune from craft_opener")}
 
 
-def cheaper(p: dict) -> list | None:
-    """[another step, its cost] when that brings about the same as the plan's and costs at least a div less: "Sovereign Iron" stood at 6.7 with a word only in the small print that one of 0.9 does as well."""
-    found = re.search(r"each: (.*?) instead brings about the same", p.get("beside") or "")
-    if not found or found[1].split(" with ")[0].split()[-1] != p["use"].split()[-1]:   # another kind of step ends at places this plan doesn't have
-        return None
-    names, now = re.split(r" with | and ", found[1]), costs({"places": []}, every=True)
-    cost = sum(now.get(n, math.inf) for n in names) + (each(p) - 1) * now.get(names[0], 0)
-    return [found[1], round(cost, 2)] if cost <= (p["cost"] or 0) - 1 else None
-
-
 def place(p: dict) -> dict:
     out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", "damage" if x.get("hit") else x["good"], [] if x.get("bought") else [t for t in also(x["good"]) if t != least(x)]] for x in p["lines"]], "role": p["role"], "others": p.get("others", []), "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()], "power": [[round(p[k] / 5) * 5, STRONG[k]] for k in strong(p)]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {})
-    return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"], "cost": p["cost"], "each": each(p), "to": p["to"], "times": round(p.get("times", 1), 1), **({"beside": p["beside"]} if p.get("beside") else {}), **({"swap": p["swap"]} if p.get("swap") else {})} if p["use"] else {})
+    return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"] and p["marks"].replace("\n", " / "), "cost": p["cost"], "each": each(p), "to": p["to"], "times": round(p.get("times", 1), 1), **({"beside": p["beside"]} if p.get("beside") else {})} if p["use"] else {})
 
 
 def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
@@ -358,7 +346,6 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         for p in r["places"]:
             if p.get("use") and p["n"] in said:
                 p["beside"] = re.sub(r"brings about the same\.$", "brings about the same after its cost, so either will do: the one that costs less puts less at risk.", said[p["n"]])   # how runs of before 15:12 UTC, 2026-12-30 say it
-                p["swap"] = cheaper(p)
         r["basis"] = [b for b in r["basis"] if not b["what"].startswith(craft.BESIDE)]
         # The plan ends without it: worked out for one finished item, its prices stood beside those of all the others and read as a second opinion.
         r["basis"] = [b | ({"what": "sanctifying at the end", "says": f"not part of the plan: {worse[0]} worse off, and nothing can be crafted on it afterwards"} if b["what"] == "a last step" and (worse := re.findall(r"\d+% end(?= worse off)", b["says"])) else {})
