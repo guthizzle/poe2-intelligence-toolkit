@@ -1,7 +1,7 @@
 ---
 id: "0073"
 title: A big price change needs a fresh search and its reason
-summary: my_listings.py advise refuses a price over a third away from the last one without a search of the last 6 hours and why it moved.
+summary: advise refuses a price over a third from the last one without a search of the last 6 hours and the reason.
 status: working
 date: 2026-12-31
 ---
