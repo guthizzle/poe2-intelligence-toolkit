@@ -279,9 +279,10 @@ def on_base(r: dict) -> str:
     row = craft_buyers.wearers(r["base"], r["pool"])
     if not row:
         return ""
-    a = "" if row["kind"].endswith("s") else "a "
-    kind = f"{a}rare {row['kind'].lower()}"
-    return f"{row['base']:,} characters of level {row['level']} and more wear a rare {r['base']}." if row["base"] else f"{row['all']:,} characters of level {row['level']} and more wear {kind}."
+    a, names = "" if row["kind"].endswith("s") else "a ", {market.shape(records.plain(k)).lstrip("+"): n for k, n in row["lines"]}
+    levels = next(((n, x) for x in title(r) if "to Level of" in x and (n := names.get(market.shape(x).lstrip("+")))), None)
+    of = [*([f"{levels[0]:,} have {re.sub(r'^.*?to Level', '+levels', levels[1])}"] if levels else []), *([f"{row['base']:,} wear {an(r['base'])}"] if row["base"] else [])]
+    return f"{row['all']:,} characters of level {row['level']} and more wear {a}rare {row['kind'].lower()}" + (": " + " and ".join(of) if of else "") + "."
 
 
 def buyer(r: dict, short: bool = True) -> str:
@@ -301,7 +302,7 @@ def buyer(r: dict, short: bool = True) -> str:
         said = f"of the {players} top players whose gear was read, {len(like)} wear{'s' if len(like) == 1 else ''} a rare one with {'most' if some else 'all'} of these lines: " + "; ".join(f"{i['who']} ({i['ascendancy']}, {i['skill'] or 'main skill not shown'}, {an(i['base'])}" + (f", without {lacks(i)}" if lacks(i) else "") + ")" for i in like[:3]) + (f"; and {len(like) - 3} more" if len(like) > 3 else "") + "."
         said = said[0].upper() + said[1:]
     if short:   # only what decides about the craft: the counts by line stand with where the numbers come from
-        said = "No top player read wears one like it, so count on buyers below the top." if not like else said
+        said = "" if not like else said
     said = " ".join(filter(None, (on_base(r) if short else on_ladder(r), said)))
     mine = next((b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"), "")
     if got := re.match(r"(\d+), on any base.*?: ([\d.]+) to ([\d.]+) divines, ([\d.]+) in the middle", mine):
