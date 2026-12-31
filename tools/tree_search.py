@@ -709,7 +709,10 @@ class Search:
         parts = [{self.start}] + tp.pieces(self.graph, set(wanted) - {self.start})
         way = tp.rejoin(self.graph, parts, self.barred)
         if way is None:
-            raise PobError("some passives that must stay can't be joined to the start")
+            cut = sorted(set(wanted) - tp.walk(self.graph, {self.start}, set(self.graph) - self.barred))
+            names = ", ".join(f"{tp.view(self.nodes[i])['name']} ({i})" for i in cut[:8]) + f" and {len(cut) - 8} more" * (len(cut) > 8)
+            raise PobError(f"these passives must stay, but every way to them leads through a passive that is banned or belongs to one weapon set only: {names}. "
+                           "Let one of those in, or keep fewer")
         return (set(wanted) | way) - {self.start}
 
     def reach_from(self, tree: set[int], most: int) -> dict[int, list[int]]:

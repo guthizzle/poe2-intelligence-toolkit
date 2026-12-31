@@ -1008,7 +1008,7 @@ def search_options(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--free-res", action="store_true", help="resistances may fall: only for campaign stages that don't cap them")
     ap.add_argument("--refund", type=float, default=0, metavar="SCORE", help="what giving back one passive the loadout has costs, in %% of damage: for a character in play, so that only refunds that pay are made "
                     "(try 0.5 to 1; its worths a point then hold it too). The loadout has to hold the tree they have now")
-    ap.add_argument("--life-floor", type=float, default=0.9, help="the least effective life to end with, as a share of today's (default 0.9)")
+    ap.add_argument("--life-floor", type=share, default=0.9, help="the least effective life to end with, as a share of today's: 0.96 or 96%% (default 0.9)")
     ap.add_argument("--life-goal", type=float, default=0, metavar="N", help="effective life to aim for: worth much more until there than past it (a high --ehp-weight has no such end)")
     ap.add_argument("--extra-mana", type=float, default=0, metavar="N", help="mana a second it may count on that PoB doesn't show, such as a flask's (quick_build.py works it out)")
     ap.add_argument("--extra-life", type=float, default=0, metavar="N", help="life a second it may count on that PoB doesn't show, such as a life flask's")
@@ -1019,6 +1019,12 @@ def search_options(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--reach", type=int, default=7)
     ap.add_argument("--ehp-weight", type=float, default=LIFE_WEIGHT, help="what 1%% more effective life is worth in %% of damage (default %(default)s)")
     ap.add_argument("--seed", type=int, default=1)
+
+
+def share(text: str) -> float:
+    """0.96, 96% or 96: nobody means 96 times."""
+    n = float(text.strip().rstrip("%"))
+    return n / 100 if text.strip().endswith("%") or n > 5 else n
 
 
 def main() -> int:

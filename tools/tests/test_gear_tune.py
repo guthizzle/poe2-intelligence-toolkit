@@ -84,6 +84,16 @@ class Parts(unittest.TestCase):
         t.aims.no.return_value = True
         self.assertFalse(t.stays("Weapon 1", lines, mod))
 
+    def test_out_of_time_isnt_nothing_better(self):
+        """A slow computer got through no round in its 15 seconds, and it said that nothing better was found (2026-12-30)."""
+        for late, why in ((True, "Out of time"), (False, "Nothing better found")):
+            t = mock.Mock(late=late, done=[], uncounted=set(), open=set())
+            t.aims.others.return_value, t.w.checks = [], 7
+            with self.subTest(why), mock.patch.object(gear_tune, "Tune", return_value=t):
+                code, said = tune(BOW, "--loadout", "x")
+                self.assertEqual(code, 0)
+                self.assertIn(why, said)
+
     def test_which_sockets_are_empty(self):
         import affix_check
         sockets = affix_check.sockets_of
@@ -103,8 +113,9 @@ class Whole(unittest.TestCase):
         self.out = Path(tmp.name) / "tuned.xml"
 
     def test_better_legal_and_the_file_says_the_same(self):
-        code, said = tune(BOW, "-o", self.out, "--minutes", 0.25, "--supports", "main")
+        code, said = tune(BOW, "-o", self.out, "--minutes", 1, "--supports", "main")
         self.assertEqual(code, 0, said)
+        self.assertIn("Wrote", said)   # says why when there is no file
         self.assertNotIn("WARNING", said)
         (old, had), (new, has) = seen(BOW), seen(self.out)
         self.assertGreater(new["dps"], old["dps"])
@@ -119,8 +130,9 @@ class Whole(unittest.TestCase):
     def test_a_goal_and_a_line_of_ones_own(self):
         old, had = seen(BOW)
         goal = round(old["life"] + 40)
-        code, said = tune(BOW, "-o", self.out, "--minutes", 0.25, "--goal", "[Lightning Arrow].hit", "--hold", f"life >= {goal}", "--free", "ehp", "--keep", "Boots")
+        code, said = tune(BOW, "-o", self.out, "--minutes", 1, "--goal", "[Lightning Arrow].hit", "--hold", f"life >= {goal}", "--free", "ehp", "--keep", "Boots")
         self.assertEqual(code, 0, said)
+        self.assertIn("Wrote", said)   # says why when there is no file
         new, has = seen(self.out)
         self.assertGreaterEqual(new["life"], goal)
         self.assertEqual(has["Boots"], had["Boots"])

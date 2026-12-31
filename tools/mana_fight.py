@@ -11,6 +11,7 @@ a mana flask is drunk when its mana fits. The fight ends when the damage done is
 
 --cycle is what you press, over and over, from the first press: "<skill>*<times>", with after it, in this order,
   @<seconds>  how long one use lasts, when that isn't one over PoB's speed (Eviscerate@1.68: 36 strikes at 21.42 a second)
+              and @speed: one use at the speed it has in PoB, however gear changes it, with no cooldown to wait for
   =<mana>     what one use costs, when PoB shows none (crossbow shots)
   +<mana>     mana one use gives back (Well of Power)
 "keep <skill>*<times>" is pressed only when fewer than so many of it still lie there, and before anything else: "keep Despair, keep Tornado*3, Spark".
@@ -45,7 +46,7 @@ import mana_fix  # noqa: E402
 from pob_headless import POB, Pob, PobError  # noqa: E402
 
 Pool, play, play_areas = fight_play.Pool, fight_play.play_cycle, fight_play.play_areas
-STEP = re.compile(r"^(?:keep\s+(?=\S))?(?P<skill>[^*@=+]+?)\s*(?:\*(?P<n>\d+))?\s*(?:@(?P<s>[\d.]+))?\s*(?:=(?P<cost>[\d.]+))?\s*(?:\+(?P<gain>[\d.]+))?$")
+STEP = re.compile(r"^(?:keep\s+(?=\S))?(?P<skill>[^*@=+]+?)\s*(?:\*(?P<n>\d+))?\s*(?:@(?P<s>[\d.]+|speed))?\s*(?:=(?P<cost>[\d.]+))?\s*(?:\+(?P<gain>[\d.]+))?$")
 
 
 def flask_of(items: dict, texts: str, known: dict | None = None) -> dict | None:
@@ -155,12 +156,12 @@ def read_cycle(text: str, casts: list[dict], main: str, leech: float) -> list[di
         if not c:
             raise NoSuchSkill(f"the loadout has no skill '{m['skill']}'; it has {', '.join(sorted(by))}")
         # PoB's speed of a skill with a cooldown is how often that lets it go off: the use itself is over sooner, and the cooldown runs on beside other skills
-        seconds = float(m["s"]) if m["s"] else c["cast"] if c.get("cooldown") and c.get("cast") else c.get("strikes", 1) / c["speed"] if c["speed"] else 0.0   # a use of many strikes lasts for all of them
+        seconds = float(m["s"]) if m["s"] and m["s"] != "speed" else c["cast"] if c.get("cooldown") and c.get("cast") else c.get("strikes", 1) / c["speed"] if c["speed"] else 0.0   # a use of many strikes lasts for all of them
         price = lambda now, held: now or held * seconds   # a held skill costs by the second  # noqa: E731
         cost = float(m["cost"]) if m["cost"] else price(c["mana"], c.get("mana_ps", 0.0))
         if not cost and c["crossbow"]:
             raise ValueError(f"PoB shows no cost for {c['name']}: give it as {c['name']}=<mana a shot>")
-        if not seconds and not m["s"]:   # @0 is a use that takes no time of its own
+        if not seconds and m["s"] in (None, "speed"):   # @0 is a use that takes no time of its own
             raise ValueError(f"PoB shows no speed for {c['name']}: give it as {c['name']}@<seconds>")
         deals = c["name"] == main or main not in text     # damage a pressed skill sets off counts as its own
         out += [{"skill": c["name"], "seconds": seconds, "cooldown": 0.0 if m["s"] else c.get("cooldown", 0.0), "lands": seconds * fight_rows.lands(c), "stored": max(1, int(c.get("stored") or 1)), "cost": cost, "life": price(next((x["cost"] for x in c.get("prices") or () if x["resource"] == "Life"), 0.0), c.get("life_ps", 0.0)), "gain": float(m["gain"] or 0),
