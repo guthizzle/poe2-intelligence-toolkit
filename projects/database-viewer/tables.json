@@ -200,6 +200,7 @@
    "modifier_stat": {"title": "Modifier numbers", "name": "stat", "sub": "modifier_id", "value": "high"},
    "modifier_label": {"title": "Modifier groups and tags", "name": "label", "sub": "modifier_id", "value": "kind"},
    "pool_modifier": {"title": "Modifier weights", "name": "modifier", "sub": "pool", "value": "weight", "join": "left join modifier m on m.id = t.modifier_id", "add": {"modifier": "m.text"}, "show": ["modifier", "pool", "tier", "weight", "modifier_id"]},
+   "pool_addition": {"title": "Modifiers an item gets another way", "about": "What an essence, an alloy, a rune or Breach adds to a kind of item."},
    "gem_line": {"title": "Gem lines", "name": "text", "sub": "gem_id", "value": "level"},
    "gem_level": {"title": "Gem levels", "name": "gem_id", "sub": "cost", "value": "level"},
    "gem_fact": {"title": "Gem facts", "name": "fact", "sub": "value", "value": "gem_id"},

@@ -264,7 +264,7 @@ def index_keys(con: sqlite3.Connection) -> None:
                 con.execute(f'create index "{t}_by_{"_".join(cols)}" on "{t}" ({", ".join(f"{chr(34)}{c}{chr(34)}" for c in cols)})')
 
 
-BESIDE = ("skill-gems-1_0/gems", "ascendancies", "trade/filters.json")   # read by extras(), not as rows
+BESIDE = ("skill-gems-1_0/gems", "ascendancies", "trade/filters.json", "item-mods/pools")   # read by extras(), not as rows
 
 
 def text(value) -> str:
@@ -326,7 +326,17 @@ def sources(con: sqlite3.Connection, folder: Path) -> dict[str, int]:
 
 
 def extras(con: sqlite3.Connection, ids: dict[str, dict[str, int]]) -> None:
-    """What only pages and the filter list hold: a gem's lines, ascendancy passives, the trade site's filters."""
+    """What only pages and the filter list hold: a gem's lines, ascendancy passives, the trade site's filters, what essences and runes add to a pool."""
+    for page in sorted((DATA / "item-mods" / "pools").glob("*.md")):
+        n: dict[str, int] = defaultdict(int)
+        for r in md_rows(page):
+            way = re.sub(r"^special: |\s*\(\d+\)$", "", r["under"])
+            if way != "essence" and not r["under"].startswith("special: "):
+                continue
+            n[way] += 1
+            level, mod = r.get("ilvl", ""), re.search(r"`([^`]+)`", r.get("Mod") or r.get("Mod id") or "")
+            con.execute("insert into pool_addition values (?, ?, ?, ?, ?, ?, ?)",
+                        (page.stem, way, n[way], r.get("Essence") or r.get("Affix"), int(level) if level.isdigit() else None, mod and mod[1], r["Text"]))
     known = {i for i, in con.execute("select id from gem")}
     lines, facts = [], []
     for page in sorted((DATA / "skill-gems-1_0" / "gems").glob("*.md")):
