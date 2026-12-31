@@ -221,7 +221,7 @@ def beside(f: route_finder.Finder, r: dict) -> list[tuple]:
         if not got or not p["do"] or got["mine"].split("|")[0] != p["do"]["use"]:
             continue
         other, sure = " with ".join([got["use"], *([" and ".join(got["omens"])] if got["omens"] else [])]), got["less"] > 2 * got["error"]
-        out.append((f"{BESIDE} {n}", "worked out", f"Tested against the next best step, {route_finder.RIVALS} items each: {other} instead " + (f"brings {got['less']:.2g} div less on average" if sure else "brings about the same after its cost, so either will do") + ".", None, None))
+        out.append((f"{BESIDE} {n}", "worked out", f"Tested against the next best step, {route_finder.RIVALS} items each: {other} instead " + (f"brings {got['less']:.2g} div less on average" if sure else "brings about the same after its cost, so either will do: the one that costs less puts less at risk") + ".", None, None))
     return out
 
 
@@ -573,7 +573,7 @@ def base_lines(base: str, ilvl: int) -> list[dict]:
     if not (sims / "index.json").exists():     # a copy without the craft tables
         return []
     pool = next((b["pool"] for b in json.loads((sims / "index.json").read_text(encoding="utf-8"))["bases"] if b["name"].lower() == base.lower()), None)
-    return [m for m in json.loads((sims / f"{pool}.json").read_text(encoding="utf-8"))["mods"] if (m["level"] or 0) <= ilvl] if pool else []
+    return [m | {"pool": pool} for m in json.loads((sims / f"{pool}.json").read_text(encoding="utf-8"))["mods"] if (m["level"] or 0) <= ilvl] if pool else []
 
 
 def bone_lines(base: str, ilvl: int) -> list[dict]:

@@ -343,7 +343,7 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         said = {int(b["what"].rsplit(" ", 1)[1]): b["says"] for b in r["basis"] if b["what"].startswith(craft.BESIDE)}
         for p in r["places"]:
             if p.get("use") and p["n"] in said:
-                p["beside"] = re.sub(r"brings about the same\.$", "brings about the same after its cost, so either will do.", said[p["n"]])   # how runs of before 15:12 UTC, 2026-12-30 say it
+                p["beside"] = re.sub(r"brings about the same\.$", "brings about the same after its cost, so either will do: the one that costs less puts less at risk.", said[p["n"]])   # how runs of before 15:12 UTC, 2026-12-30 say it
         r["basis"] = [b for b in r["basis"] if not b["what"].startswith(craft.BESIDE)]
         # The plan ends without it: worked out for one finished item, its prices stood beside those of all the others and read as a second opinion.
         r["basis"] = [b | ({"what": "sanctifying at the end", "says": f"not part of the plan: {worse[0]} worse off, and nothing can be crafted on it afterwards"} if b["what"] == "a last step" and (worse := re.findall(r"\d+% end(?= worse off)", b["says"])) else {})

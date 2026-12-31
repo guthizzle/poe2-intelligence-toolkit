@@ -37,10 +37,15 @@ def known(boss: str, level: int, measured: float) -> dict | None:
     import monsters
     rows, table, base = monsters.tables()
     names = {r["name"].lower(): r["name"] for r in rows}
-    near = difflib.get_close_matches(boss.lower(), names, 1, 0.8)
-    if not near or level not in base:
+    if level not in base:
         return None
-    same = [(r, monsters.life(r, base, level, True)) for r in rows if r["name"] == names[near[0]]]
+    of = lambda name: [(r, monsters.bare_life(r, base, level, True)) for r in rows if r["name"] == names[name]]  # noqa: E731
+    near = difflib.get_close_matches(boss.lower(), names, 1, 0.8)
+    if not near and measured:         # a name half misread counts when that monster's life fits too
+        near = [n for n in difflib.get_close_matches(boss.lower(), names, 3, 0.6) if any(abs(measured / life - 1) <= FITS for _, life in of(n))]
+    if not near:
+        return None
+    same = of(near[0])
     row, life = min(same, key=lambda x: min(abs(measured / x[1] - k) for k in (1, 2))) if measured else same[0]
     return {"name": row["name"], "life": life, "times": measured / life if measured else None, "resist": monsters.resist(row, table, "unique", level)}
 

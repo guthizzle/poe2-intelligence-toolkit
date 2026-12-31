@@ -119,6 +119,13 @@ class Adding(unittest.TestCase):
         self.assertEqual(boss_reader.damage([(0, 1, 0, 283_108), (1, 1, 0, 303_210), (1.5, 1, 0, 106_400), (2, 1, 0, 112_781)])[-1][1], 303_210)
         self.assertEqual(boss_reader.damage([(0, 1, 0, 419_653), (1, 1, 0, 3_774_210), (2, 1, 0, 407), (3, 1, 0, 407)])[-1][1], 420_060)
 
+    def test_the_same_misreading_twice_is_no_damage(self):
+        looks = [(s, 1 - 0.03 * s, 0, 700 * s) for s in range(1, 8)] + [(8, 0.76, 0, 8_131_649), (8.3, 0.76, 0, 8_131_649)] + [(11 + s, 0.75 - 0.03 * s, 0, 700 * s) for s in range(1, 8)]
+        self.assertAlmostEqual(boss_reader.damage(looks)[-1][1], 9800, delta=800)
+
+    def test_one_huge_hit_is_damage(self):
+        self.assertEqual(boss_reader.damage([(0, 1, 0, 100), (1, 0.99, 0, 1100), (2, 0.98, 0, 2100), (3, 0.3, 0, 70_000)])[-1][1], 70_000)
+
     def test_shield_time_is_left_out(self):
         got = boss_reader.sums([(s, 1 - 0.05 * max(0, s - 5), 0.5 if s < 5 else 0, 10 + max(0, s - 5) * 100_000) for s in range(16)])
         self.assertEqual(got["shielded"], 5)
@@ -147,6 +154,22 @@ class Watching(unittest.TestCase):
             log = Path(d) / "Client.txt"
             log.write_text('2026/12/29 05:00:00 1 abc [DEBUG Client 7] Generating level 79 area "MapSpring" with seed 5\n', encoding="utf-8")
             self.assertEqual(boss_reader.where(log), {"area": "MapSpring", "area_level": "79", "character": ""})
+
+
+    def test_a_name_that_fades_in_is_read_later(self):
+        rows = watch([(s, Look(1 - s / 10, 10_000 * (s + 1), "" if s < 2 else "Krutog")) for s in range(7)])
+        self.assertEqual([r["boss"] for r in rows], ["Krutog"])
+
+
+class Known(unittest.TestCase):
+    ROWS = [{"name": "Geonor, the Putrid Wolf", "life": "100", "energy_shield": "20", "resistances": ""}, {"name": "The Prisoner", "life": "100", "energy_shield": "0", "resistances": ""}]
+
+    def test_shield_is_no_life_and_a_half_read_name_needs_the_life(self):
+        import monsters
+        with mock.patch.object(monsters, "tables", return_value=(self.ROWS, [], {10: 100})):
+            self.assertEqual(boss_kills.known("Geonor, the Putrid Wolf", 10, 2320)["life"], 2320)
+            self.assertEqual(boss_kills.known("GEONOR, THE PCjiQib'W0LF", 10, 2300)["name"], "Geonor, the Putrid Wolf")
+            self.assertIsNone(boss_kills.known("GEONOR, THE PCjiQib'W0LF", 10, 900))
 
 
 class Gap(unittest.TestCase):

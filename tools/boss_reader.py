@@ -123,7 +123,28 @@ def damage(looks: list[tuple]) -> list[tuple[float, int]]:
         if last < n and after < n and (last <= after or n > 2 * last and life > last_life - 0.004):
             continue
         last, last_at, last_life = n, t, life
-        out.append((t, base + n))
+        out.append((t, base + n, life))
+    return [(t, n) for t, n, _ in without_leaps(out)]
+
+
+def without_leaps(dealt: list[tuple]) -> list[tuple]:
+    """Takes out a rise far beyond what the bar lost: a number misread twice alike. What a whole bar is worth comes from the other steps."""
+    if not dealt:
+        return []
+    before, after = [(0, 0, dealt[0][2]), *dealt[:-1]], [*dealt[1:], dealt[-1]]
+    worth = sorted(((b[1] - a[1]) / (a[2] - b[2]), a[2] - b[2]) for a, b in zip(before, dealt, strict=True) if a[2] - b[2] >= 0.01 and b[1] > a[1])
+    steps = [(b[1] - a[1], a[2] - min(b[2], c[2])) for a, b, c in zip(before, dealt, after, strict=True)]      # the bar may show it a look later
+    half, whole = sum(w for _, w in worth) / 2, 0.0
+    for value, weight in worth:
+        half -= weight
+        if half <= 0:
+            whole = value
+            break
+    out, taken = [], 0
+    for (t, n, life), (d, lost) in zip(dealt, steps, strict=True):
+        if whole and d > (4 * whole * (lost + 0.03) if lost >= 0 else 4 * whole):
+            taken += d
+        out.append((t, n - taken, life))
     return out
 
 
@@ -176,6 +197,10 @@ def where(log: Path | None = None) -> dict:
     return {"area": code, "area_level": level, "character": who}
 
 
+def name_of(look) -> str:
+    return " ".join(str(w[0]) for w in look.words(NAME))
+
+
 class Watcher:
     """The part tools/screen_reader.py asks: is a boss on screen, and what does its bar say?"""
 
@@ -196,6 +221,8 @@ class Watcher:
             if not self.looks:
                 self.begin(look, now, bar[0])
             self.looks.append((now - self.at, *bar, total(look.grey(NUMBER, NUMBER[2:]))))
+            if not self.boss and len(self.looks) in (4, 12, 24):      # the name fades in after the bar
+                self.boss = name_of(look)
             return BUSY
         if self.looks:
             if now - self.at - self.looks[-1][0] < GONE:
@@ -206,7 +233,7 @@ class Watcher:
         return IDLE
 
     def begin(self, look, now: float, life: float) -> None:
-        boss = " ".join(str(w[0]) for w in look.words(NAME))
+        boss = name_of(look)
         if self.kept and self.kept[2] == boss and life <= self.kept[0][-1][1] + 0.03:
             (self.looks, self.at, self.boss, self.about), self.kept = self.kept, None
             return

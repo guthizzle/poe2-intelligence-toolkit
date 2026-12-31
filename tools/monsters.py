@@ -187,6 +187,11 @@ def life(monster: dict, base: dict[int, int], level: int, unique: bool = False) 
     return (base[level] * int(monster["life"]) * (UNIQUE_LIFE if unique else 1) + 50) // 100
 
 
+def bare_life(monster: dict, base: dict[int, int], level: int, unique: bool = False) -> int:
+    """What is life of that: the share in the energy_shield column is Energy Shield instead (measured, S-0616)."""
+    return round(life(monster, base, level, unique) * (1 - int(monster["energy_shield"] or 0) / 100))
+
+
 def has_table() -> bool:
     return (OUT / "monsters.tsv").exists()
 
@@ -222,7 +227,7 @@ def show(name: str, level: int) -> int:
               + (f"one attack every {int(r['attack_ms']) / 1000:g} s" if int(r["attack_ms"]) else "attack time not published (the client's table says 0), so don't trust a damage a second for it, PoB's as a Spectre included"))
         print("  resistances (fire/cold/lightning/chaos): " + ", ".join(
             f"{q} {'/'.join(str(v) for v in resist(r, res, q, level).values())}" for q in RARITIES))
-        print(f"  armour {r['armour']}%, evasion {r['evasion']}% of the usual, energy shield {r['energy_shield']}% of life"
+        print(f"  armour {r['armour']}%, evasion {r['evasion']}% of the usual, energy shield {r['energy_shield']}% of that life, so {bare_life(r, base, level, True):,} is a boss's real life"
               + (f"; Spectre: {r['spirit']} Spirit" if r["spirit"] else "") + (f"; found in {areas}" if areas else ""))
         print(f"  ids: {', '.join(g['id'].removeprefix('Metadata/Monsters/') for g in group[:4])}{f' and {len(group) - 4} more' if len(group) > 4 else ''}")
     print("Without map modifiers, tablets or Delirium. [data/monsters-1_0, client 1.0.0.5.3]")

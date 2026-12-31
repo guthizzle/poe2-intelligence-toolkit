@@ -183,7 +183,7 @@ def clears(base: dict, locked: list[str]) -> list[dict]:
     part = re.search(r"^## essence.*?(?=^## |\Z)", page, re.M | re.S)
     table = {m["id"]: m for m in db.rows(modlib.MODS)}
     out = {}
-    for name, mod, text in re.findall(r"^\| ([^|]+?) \| \d+ \| `([^`]+)` \| (.+?) \|$", part[0] if part else "", re.M):
+    for name, mod, text in re.findall(r"^\| ([^|]+?) \| [^|]+ \| `([^`]+)` \| (.+?) \|$", part[0] if part else "", re.M):
         alloy = name.endswith(" Alloy")
         if not (alloy or name.startswith("Perfect ") or name in CORRUPTED) or mod not in table:
             continue
