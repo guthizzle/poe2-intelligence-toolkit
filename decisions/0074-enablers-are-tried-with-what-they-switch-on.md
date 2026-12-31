@@ -17,7 +17,8 @@ Path of Building counts nothing for a line whose state is off, and the searches 
   A line it can't read is sorted by its words and marked so. Nobody writes these pairs by hand.
 - How much of a fight a state holds is a table too (`condition_uptime`), for a boss and for packs, each row with its reason and whether it was measured, stands in the game's
   text or is an estimate. Without a row it counts half and says so, and a search doesn't make gear for it.
-- A state that needs you within a few metres counts half of its share when the main skill isn't melee (`ranged_near`), an estimate until somebody measures it.
+- A state that needs you within a few metres counts for as much of its share as the kind of main skill is played that close (`close_play`): all of it for melee, nearly all for grenades
+  and novas, half for what hits from afar.
 - `packages.py rank` measures each enabler with the payoffs near the tree, against the same build with as many changes of its own. `quick_build.py search` then gives the best two
   their own gear and tree, and keeps one only when the whole build scores better. Near misses get that search as well, since other gear can win resistances back.
 - Each try is saved with why it won or lost (`package_try`).
