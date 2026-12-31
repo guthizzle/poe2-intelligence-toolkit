@@ -529,6 +529,9 @@ class Work:
 
     def packages(self, most: int, build: Path | None = None) -> str:
         """The enablers that promise most, each with its payoffs and gear and tree of its own. One stays only when the whole build then scores better than without it."""
+        if gone := packages.missing():
+            self.tried = [f"none tried, {gone}"]
+            return gone
         self.rest()
         f, told = self.file(), []
         make_build.make(self.plan, f)

@@ -184,6 +184,9 @@ def check() -> list[str]:
     bad = [] if pob_sync.ready() else ["Path of Building is not fetched at the pinned commit"]
     for name, (rel, least) in TABLES.items():
         path = ROOT / rel
+        if not path.exists() and name == "conditions" and os.name == "nt":
+            print(f"left    {name}: Path of Building's reader doesn't run on Windows. Your saved tables bring them")
+            continue
         if not path.exists():
             bad.append(f"{name}: {rel} is missing")
             continue

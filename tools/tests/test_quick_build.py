@@ -279,7 +279,7 @@ class Whole(unittest.TestCase):
                 w = SimpleNamespace(plan=plain, now=m, best=(plain, m), title="x (lvl 95)", skill="s", need={}, aims=qb.aims.Aims(), rest=lambda: None, over=lambda: 0, score=lambda m: m["dps"],
                                     file=lambda: Path(tmp) / f"{gives}.xml", measure=lambda plans: [{**m, "dps": 100.0 * gives}] * len(plans), gear=lambda share: "", new_tree=lambda share: "")
                 w.whole_fight = lambda plan, p: w.measure([plan])[0]
-                with mock.patch.object(qb.packages, "Rank", return_value=rank), mock.patch.object(qb.packages, "save") as save, mock.patch.object(qb.gear_search, "lacks", return_value=[]):
+                with mock.patch.object(qb.packages, "Rank", return_value=rank), mock.patch.object(qb.packages, "save") as save, mock.patch.object(qb.packages, "missing", return_value=""), mock.patch.object(qb.gear_search, "lacks", return_value=[]):
                     qb.Work.packages(w, 2, Path("out.xml"))
                 self.assertEqual("hat" in w.plan, stays)
                 self.assertEqual("hat" in w.best[0], stays)

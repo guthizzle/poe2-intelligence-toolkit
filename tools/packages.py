@@ -91,6 +91,11 @@ def states() -> dict[str, dict]:
     return {r[0]: dict(zip(names, r)) for r in rows}
 
 
+def missing() -> str:
+    """Why nothing can be said here, when this copy has no table of states yet."""
+    return "" if db.game().execute("select 1 from condition limit 1").fetchone() else "this copy has no table of states yet: python tools/get.py conditions (on Windows it comes with your saved tables)"
+
+
 def called(s: dict) -> str:
     return s["name"] if s["who"] == "player" else f"enemy {s['name'].lower()}"
 
@@ -700,6 +705,8 @@ def main() -> None:
     p.add_argument("--all", action="store_true", help="name everything that wasn't tried")
     p.add_argument("--json", action="store_true")
     a = ap.parse_args()
+    if a.cmd != "tried" and (gone := missing()):
+        sys.exit(gone)
     try:
         {"list": lambda: cmd_list(" ".join(a.state)), "tried": lambda: cmd_tried(a.build), "rank": lambda: cmd_rank(a)}[a.cmd]()
     except (PobError, make_build.BadPlan) as e:
