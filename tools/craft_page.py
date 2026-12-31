@@ -274,7 +274,7 @@ def on_ladder(r: dict) -> str:
     return f"{row['all']:,} characters of level {row['level']} and more wear {a}rare {row['kind'].lower()} ({row['day']})" + (f", {base} of them {an(r['base'])}" if base else "") + (". Of all these, " + ", ".join(f"{n} have {t}" for t, n in has[:3]) + ", at any roll" if has else "") + "."
 
 
-def buyer(r: dict) -> str:
+def buyer(r: dict, short: bool = True) -> str:
     """Who would wear what it ends as, in one sentence for the top of the page."""
     slot, end = value_model.slot(r["pool"]), sold(r)
     if not end:
@@ -290,7 +290,9 @@ def buyer(r: dict) -> str:
         lacks = lambda i: " or ".join(sorted(re.sub(r"^adds # to # ", "added ", k).replace("# to level", "+ levels").replace("#% ", "").replace("# ", "") for k in want - i["kinds"]))  # noqa: E731
         said = f"of the {players} top players whose gear was read, {len(like)} wear{'s' if len(like) == 1 else ''} a rare one with {'most' if some else 'all'} of these lines: " + "; ".join(f"{i['who']} ({i['ascendancy']}, {i['skill'] or 'main skill not shown'}, {an(i['base'])}" + (f", without {lacks(i)}" if lacks(i) else "") + ")" for i in like[:3]) + (f"; and {len(like) - 3} more" if len(like) > 3 else "") + "."
         said = said[0].upper() + said[1:]
-    said = " ".join(filter(None, (on_ladder(r), said)))
+    if short:   # only what decides about the craft: the counts by line stand with where the numbers come from
+        said = "" if not like else said
+    said = " ".join(filter(None, (re.sub(r" \(\d{4}-\d\d-\d\d\)", "", on_ladder(r).split(". Of all these")[0].rstrip(".") + ".") if short and on_ladder(r) else on_ladder(r), said)))
     mine = next((b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"), "")
     if got := re.match(r"(\d+), on any base.*?: ([\d.]+) to ([\d.]+) divines, ([\d.]+) in the middle", mine):
         found = re.search(r"\((.*?)\)", mine)
@@ -352,7 +354,7 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         give_up(r, kept)
         need = needs(r)
         need["money"] = sums(r, need["money"])
-        crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": left if (left := craft_buyers.spare(r)) and not left["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"minutes": round(craft.minutes(r), 1), "third": None if r["proof"] == "sales" else round(craft.careful(r), 2), "single": round(craft.minutes(r, 1), 1), "together": craft.together(r), "alone": round(r["sure"] * 60 / craft.minutes(r, 1)), "hour": round(r["sure"] * 60 / craft.minutes(r)), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else [])})
+        crafts.append({k: r[v] for k, v in KEEP.items()} | {"spare": left if (left := craft_buyers.spare(r)) and not left["more"] else None} | {k: round(v, 4) for k, v in need.pop("money").items()} | {"minutes": round(craft.minutes(r), 1), "third": None if r["proof"] == "sales" else round(craft.careful(r), 2), "single": round(craft.minutes(r, 1), 1), "together": craft.together(r), "alone": round(r["sure"] * 60 / craft.minutes(r, 1)), "hour": round(r["sure"] * 60 / craft.minutes(r)), "buyer": buyer(r), "goal": goal(r), "title": title(r), "needs": need, "blocks": kept, "own": craft.paced(r), "here": not r["proof"] == "sales" or any(int(n) >= 5 for b in r["basis"] if b["what"] == "sale price" for n in re.findall(r"(\d+) own sales of this base", b["says"])) or bool(re.search(rf"\d+ {re.escape(r['base'])}[,)]", " ".join(b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"))), "backed": r["backed"], "opener": opened(r), "rune": rune(r), "buy": buy(r, chaos), "places": [place(p) for p in r["places"]], "rests": [[b["what"], b["basis"], b["says"]] for b in r["basis"] if b["what"] not in ("who wears one like it", craft.OTHER)] + ([["another first step", "worked out", o]] if (o := other(r)) else []) + ([["who wears one", "market", w]] if (w := buyer(r, short=False)) else [])})
     says, used = tells(), {x for c in crafts for p in c["places"] if p.get("use") for x in (p["use"], *p["omens"])}
     return {"openers": sorted(openers()), "tells": {n: says.get(n) or (FIXED if re.search("Essence|Alloy|Liquid", n) else "") for n in used if n != "Reveal"}, "made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "chaos": chaos, "crafts": crafts, "tries": tries}
 
