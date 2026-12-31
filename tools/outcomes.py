@@ -210,6 +210,10 @@ def price_lines(rows: list[dict]) -> list[str]:
             + ("" if k["n"] >= SALES else ", too few to go by") for k in by_kind(rows)]
 
 
+def costs(case: dict) -> str:
+    return f"; cost {case['spent']:.1f}, said {case['said_spent']:.1f}" if case.get("spent") and case.get("said_spent") else ""
+
+
 def craft_lines(rows: list[dict]) -> list[str]:
     return [f"{c['craft']}: brought {share(c['share'])} what we said in the middle, usually {c['miss']:.2f} times off ({c['n']} sold)" + ("" if c["n"] >= CRAFTS else ", too few to go by") for c in rows]
 
@@ -303,7 +307,7 @@ def cmd_show(a) -> int:
         print("CRAFTS, what we said the result sells for against the sale")
         print("\n".join(f"  {ln}" for ln in craft_lines(rows)) or "  none sold yet")
         for c in rows if part else []:
-            print("\n".join(f"    {c['craft']}, {x['what']}: said {x['said']:.1f}, got {x['got']:.1f} div{f"; cost {x['spent']:.1f}, said {x['said_spent']:.1f}" if x.get('spent') and x.get('said_spent') else ''}" for x in c["cases"]))
+            print("\n".join(f"    {c['craft']}, {x['what']}: said {x['said']:.1f}, got {x['got']:.1f} div{costs(x)}" for x in c["cases"]))
     if part in ("", "rules"):
         done, open_ = tested(), untested()
         print(f"IN-GAME TESTS: {len(done)} results saved; {len(open_)} things the builds still in the running rest on are untested")
