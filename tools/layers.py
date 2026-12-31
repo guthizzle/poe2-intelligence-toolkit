@@ -123,20 +123,14 @@ def main() -> int:
 
 # May only shrink: a tool that is changed to read a table comes off.
 AROUND: set[str] = {f"{file}:{name}" for file, functions in {
-    "harness/components/builds.py": "gallery",
-    "tools/blind_pick.py": "pack read",
-    "tools/characters.py": "account_of_profile of_class",
-    "tools/owned.py": "marks worn",
-    "tools/task.py": "times",
-    "tools/top_gear.py": "searches targets",
-    "tools/wearers.py": "load",
-    "tools/wombgifts.py": "page_data saved",
 }.items() for name in functions.split()}
 FINE: dict[str, str] = {
+    "harness/components/builds.py:gallery": "the builds page's numbers, worked out from the tables and kept with the time they were made",
     "harness/components/fights.py:file_of": "the build itself is a file",
     "tools/accounts.py:second": "takes in a file of an older version once",
     "tools/app_menu.py:by_hand": "a file that people change by hand, taken in as rows",
     "tools/app_menu.py:take": "a file that people change by hand, taken in as rows",
+    "tools/blind_pick.py:pack": "the build itself is a file",
     "tools/build_data.py:refresh": "writes a page's file and compares it with the one there",
     "tools/build_view.py:read_file": "a result it worked out itself, with a fingerprint of what it was made from",
     "tools/builds.py:keep": "Path of Building as the calculator: the pin and its settings",
@@ -157,6 +151,7 @@ FINE: dict[str, str] = {
     "tools/my_listings.py:cmd_save": "reads a file somebody hands to it",
     "tools/my_listings.py:newest": "takes in a file of an older version once",
     "tools/owned.py:add": "reads a file somebody hands to it",
+    "tools/owned.py:marks": "reads a file somebody hands to it",
     "tools/patch_effects.py:kept": "a method page, which is text",
     "tools/patch_effects.py:main": "reads a file somebody hands to it",
     "tools/pob_headless.py:setup": "Path of Building as the calculator: the pin and its settings",
@@ -174,6 +169,8 @@ FINE: dict[str, str] = {
     "tools/tree_diff.py:load": "compares or carries over raw game files, before the tables are built",
     "tools/try_out.py:buff_lines": "Path of Building as the calculator: the pin and its settings",
     "tools/weights_carry.py:main": "compares or carries over raw game files, before the tables are built",
+    "tools/wombgifts.py:page_data": "the found trees of the page, a file that people change by hand",
+    "tools/wombgifts.py:saved": "a result it worked out itself, with the time it was made",
 }
 CIRCLES = (37, 7, 2)   # how many tools each circle of imports holds
 

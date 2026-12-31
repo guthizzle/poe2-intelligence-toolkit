@@ -2357,6 +2357,67 @@ CREATE TABLE "build_player" (
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
 );
 
+-- Each read of a trade search: how many were listed then and how many of them were read. The listings themselves are in listing_seen, by the same name and time.
+CREATE TABLE "trade_search" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "seen_at" TEXT,
+  "listed" INTEGER,
+  "read" INTEGER,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+CREATE INDEX "trade_search_id" ON "trade_search" ("id", "seen_at");
+
+-- What tools/top_gear.py counts: its craft targets, the creators it reads and the league. `what`: target, creator or league (id: poe.ninja's word for it). The newest row of an id counts.
+CREATE TABLE "gear_target" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "what" TEXT,
+  "id" TEXT,
+  "at" TEXT,
+  "place" INTEGER,
+  "name" TEXT,
+  "item" TEXT,
+  "base" TEXT,
+  "finished" TEXT,
+  "start" TEXT,
+  "note" TEXT,
+  "dropped_at" TEXT,
+  "base_id" TEXT REFERENCES known_base(id),
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- The lines an item must have to count for a target.
+CREATE TABLE "gear_target_line" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "kind" TEXT NOT NULL,
+  "place" INTEGER NOT NULL,
+  "text" TEXT,
+  "more" TEXT,
+  PRIMARY KEY ("save", "line", "kind", "place"),
+  FOREIGN KEY ("save", "line") REFERENCES gear_target("save", "line") ON DELETE CASCADE
+);
+
+-- The owner's characters as they were last read. The build itself is a Path of Building file with the same name.
+CREATE TABLE "own_character" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "name" TEXT,
+  "level" INTEGER,
+  "ascendancy" TEXT,
+  "league" TEXT,
+  "read_at" TEXT,
+  "read_from" TEXT,
+  "account" TEXT,
+  "ascendancy_id" TEXT REFERENCES known_ascendancy(id),
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
 -- An enabler with its payoffs that a search put on a build and made gear and tree around, against the same build without it (tools/packages.py). share: how much of the
 -- fight the state was counted for. kept: 1 when the build goes on with it; why says what decided it.
 CREATE TABLE "package_try" (

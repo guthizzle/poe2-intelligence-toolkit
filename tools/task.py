@@ -779,9 +779,8 @@ def stop(a) -> int:
     return 0
 
 
-def timed(text: str) -> dict | None:
+def timed(job: dict) -> dict | None:
     """A saved job with its time, worked out from its log and kept when nobody ended it; None while it may still be going on."""
-    job = json.loads(text)
     if job.get("time"):
         return job
     end = None
@@ -817,10 +816,10 @@ def times(a) -> int:
     if a.split:
         return split_times(a)
     since = f"{dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=a.days):%Y%m%d-%H%M%S}"
-    files = [f for f in paths.private("jobs").glob("*.json") if f.name >= since]
-    texts = [t for t in paths.texts(files).values() if not a.kind or f'"kind": "{a.kind}"' in t]
-    with ThreadPoolExecutor(8) as pool:
-        jobs = list(pool.map(timed, texts))
+    import records
+    saved = [j for j in records.rows("jobs", **({"kind": a.kind} if a.kind else {})) if j["id"] >= since]
+    with ThreadPoolExecutor(8) as pool:   # one that nobody ended gets its time from its log
+        jobs = list(pool.map(timed, saved))
     done = [j for j in jobs if j]
     if not done:
         print(f"No {a.kind + ' ' if a.kind else ''}job ended in the last {a.days:g} days.")

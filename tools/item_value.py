@@ -607,9 +607,8 @@ def sold_at(pool: str, others: list[dict], model: value_model.Model | None) -> d
 def buyers(base: str) -> dict | None:
     """Ladder characters wearing this base as a rare, when this copy has that capture."""
     import wearers
-    day, data = wearers.load()
-    of = [(d["m"][base], d["tot"], kind) for kind, d in data.items() if kind.startswith("Rare ") and isinstance(d, dict) and base in d.get("m", {})]
-    return {"wear_it": max(of)[0], "wear_a_rare_of_its_kind": max(of)[1], "seen": day} if of else None
+    of = wearers.of_base(base)
+    return of and {"wear_it": of["n"], "wear_a_rare_of_its_kind": of["total"], "seen": of["day"]}
 
 
 _fitted: list = []   # the saved listings of the last model, and the model: fitting takes most of a minute, and a program may ask for several items

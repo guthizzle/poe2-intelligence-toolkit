@@ -474,6 +474,9 @@ class Imported(Case):
         self.assertEqual(one["stats"], "corrupted=0 floor=3")
         self.assertEqual([o["price"] for o in one["looks"]], ["5 divine", "4 divine"])
         self.assertEqual(listings.stats_of(two)["corrupted"], 1)
+        marks = lambda mods: listings.corruption_seen({"mods": mods, "stats": "es=5 corrupted=0 floor=3"})["stats"]  # noqa: E731
+        self.assertEqual(marks(f"{LIFE} | E:27% increased Mana Regeneration Rate"), "es=5 corrupted=1 floor=3")
+        self.assertEqual(marks(f"{LIFE} | E:Allocates Honed Blade"), "es=5 corrupted=0 floor=3")
         self.assertEqual([o["state"] for o in three["looks"]], ["listed", "gone"])
 
 

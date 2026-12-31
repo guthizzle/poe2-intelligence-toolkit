@@ -48,7 +48,7 @@ RECORDS_NO_KEY = {   # the same for the records database
     "sale.price": "what was asked, in words", "listing_seen.price": "what was asked, in words", "verdict.verdict": "what was decided", "craft_review.verdict": "pass or fail", "last_read.verdict": "pass or fail", "note_link.row_id": "the id of the saved row it is part of",
     "pob_delta.build": "the file that was measured, often one made for the test", "blind_pick.job": "the question in words", "receipt.commit_id": "a commit of this repository",
     "job.commit_id": "a commit of this repository", "run.commit_id": "a commit of this repository", "build_receipt.fingerprint": "of the file's contents",
-    "worn_look.target": "a craft target of tools/top_gear.py", "listing_seen.search": "the search's own name", "old_id.old_id": "an id that no longer is one",
+    "worn_look.target": "a craft target of tools/top_gear.py", "gear_target.finished": "the name of a trade search", "gear_target.start": "the name of a trade search", "listing_seen.search": "the search's own name", "old_id.old_id": "an id that no longer is one",
     "map_run.area": "the name the game showed; area_id is the key", "map_side_area.area": "the name the log gave; area_id is the key", "boss_fight.area": "as read off the screen; area_id is the key",
     "boss_prediction.build": "as saved; build_id is the key", "setup.build": "as saved; build_id is the key", "verdict.build": "as saved; build_id is the key", "combo.build": "as saved; build_id is the key",
     "prediction.build": "as saved; build_id is the key", "upgrade_price.build": "as saved; build_id is the key", "owner_test.build": "as saved; build_id is the key", "owner_question.build": "as saved; build_id is the key",
@@ -57,7 +57,7 @@ RECORDS_NO_KEY = {   # the same for the records database
 RECORDS_ALONE = {
     "unmatched_word": "what fits no table", "note_link": "part of a row of any ledger, by saved_row", "owner_line": "part of an owner_test or an owner_question, by saved_row",
     "filled_from": "names a folder, not rows", "matched_with": "names a version, not rows", "bone_reveal": "words read off the screen, on a bone nobody named", "owner_setting": "one fact under a name",
-    "account_says": "a stretch of time", "owner_bar": "a limit in the owner's words",
+    "account_says": "a stretch of time", "trade_search": "a search by its own name; listing_seen has what it read", "owner_bar": "a limit in the owner's words",
     "price_error": "what was learned from all sales at one moment", "price_error_part": "part of a price_error, by saved_row",
 }
 

@@ -61,6 +61,7 @@ TABLES = {
     "game constants": ("data/game-constants-1_0/constants.md", 240),
     "achievements": ("data/achievements-1_0/achievements.md", 100),
     "passive tree changes": ("data/passive-tree-diff-0_5-to-1_0/changes.csv", 1500),
+    "conditions": ("data/conditions/conditions.jsonl", 100),
     "wombgift rates": ("data/wombgift-rates/rates.tsv", 500),
     "hideout decorations": ("data/hideout-decorations/decorations.tsv", 600),
     "client stats": ("data/client-stats/stats.tsv", 25000),

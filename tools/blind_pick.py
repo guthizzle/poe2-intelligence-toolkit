@@ -100,10 +100,9 @@ def key_file(ident: str) -> Path:
 
 
 def read(ident: str) -> dict:
-    file = folder(ident) / "pack.json"
-    if not re.fullmatch(r"BP-\d+", ident) or not file.exists():
+    if not (found := records.rows("blind-picks", id=ident)):
         raise SystemExit(f"no blind pick {ident!r}; `blind_pick.py list` shows those waiting")
-    return json.loads(file.read_text(encoding="utf-8"))
+    return found[0]
 
 
 def write(row: dict) -> None:

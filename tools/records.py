@@ -431,6 +431,10 @@ KINDS: dict[str, Kind] = {
                      ("streamer", "cls", "lv", "up")),
     "top-gear": Kind("worn_look", ("meta/top-gear/20*/*.jsonl",), same("creator", "place", "level", "skill", "item", "base", kind="what", cls="ascendancy", id="target", total="characters"),
                      ("kind", "creator", "name", "cls", "place", "item", "base", "id"), _look, _worn),
+    "gear-targets": Kind("gear_target", ("meta/gear-targets/*.jsonl",), same("what", "id", "at", "place", "name", "item", "base", "finished", "start", "note", dropped="dropped_at"),
+                         ("what", "id", "at"), lambda row, save: {}, _lines("gear_target_line", lines="line")),
+    "trade-searches": Kind("trade_search", ("profit-crafting/market-map/overnight/results/*.tsv",), same("id", "listed", "read", seen="seen_at"), ("id", "seen")),
+    "characters": Kind("own_character", ("characters/*.json",), same("name", "level", "league", "account", updated="read_at", **{"class": "ascendancy", "from": "read_from"}), ("name",), changes=True),
     "old-ids": Kind("old_id", ("old-ids/*.tsv",), same("old_id", "named_in", "row_id", "ledger", "claim"), ("old_id", "named_in", "row_id")),
     "maps": Kind("map_run", ("maps/20*.tsv",), same("id", "area", "code", "kind", "level", "character", "character_level", "seconds", "away", "visits", "deaths",
                                                     "game_version", started="started_at", ended="ended_at", **{"class": "ascendancy"}), ("id",), parts=_sides, changes=True),
@@ -547,7 +551,11 @@ def _parse(name: str, save: str, data: bytes, place: Path | None = None) -> list
         if name == "for-sale":   # the page of the owner's listings, with what they sold and were advised beside it
             page = _json(words)
             return [{**x, "read_at": page.get("read_at")} for x in page.get("items", [])]
-        return [_json(words)]
+        found = _json(words)
+        return [] if name == "characters" and "connected" in found else [found]   # characters/account.json, from before settings were rows
+    if name == "trade-searches":   # the first line of what a booked search read; its listings are saved with the prices
+        head = re.match(r"# (\S+): ([\d,]+) listed, (\d+) read at (\S+?Z)", words)
+        return [{"id": head[1], "listed": int(head[2].replace(",", "")), "read": int(head[3]), "seen": head[4]}] if head else []
     if save.endswith(".tsv"):
         quoting = {} if name in ("sales", "own-marks", "old-prices") else {"quoting": csv.QUOTE_NONE}   # as each tool writes its own
         found = list(csv.DictReader(io.StringIO(words, newline=""), delimiter="\t", **quoting))
