@@ -69,6 +69,7 @@ import fight_rows  # noqa: E402
 import gear_search  # noqa: E402
 import juice_boss  # noqa: E402
 import make_build  # noqa: E402
+import packages  # noqa: E402
 import prices  # noqa: E402
 import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
@@ -543,6 +544,57 @@ class Work:
                          *["--best-rolls"] * self.best_rolls, *["--two-rings"] * self.two_rings, *self.gear_words, *self.life_words(), *self.aims.words(), minutes=share * self.minutes / PLANNED)
         return re.search(r"([\d,]+ tries)", said)[1]
 
+    def whole_fight(self, plan: dict, p) -> dict | None:
+        """The numbers of a plan with this package over a whole fight: its state holds for its share of it, and is gone for the rest."""
+        got = self.measure([plan, packages.lapsed(plan, p)])
+        return p.at("boss", *got) if all(got) else None
+
+    def packages(self, most: int, build: Path | None = None) -> str:
+        """The enablers that promise most, each with its payoffs and gear and tree of its own. One stays only when the whole build then scores better than without it."""
+        self.rest()
+        f, told = self.file(), []
+        make_build.make(self.plan, f)
+        with packages.Rank(f, self.title) as r:
+            found = r.run()
+            self.rest()
+            held = self.aims.slots(self.plan["loadouts"][0]["items"])
+            free = [p for p in r.worth_trying(found) if not self.aims.no("item", p.name) and not p.slots & held and not (p.gems and self.aims.support_stays(self.skill, "all")) and not (p.back and "" in self.aims.trees())]
+            tries = [(p, r.put_on(self.plan, p)) for p in free[:most]]
+        without = self.plan, self.now, self.aims
+        best, score = None, self.score(self.now)
+        for p, plan in tries:
+            self.plan, self.aims = plan, aims.Aims(**{**without[2].said, "keep": [*without[2].said["keep"], *p.keeps]}, name=without[2].name)
+            self.now = self.measure([plan])[0]
+            top = None
+            for step, share in (("gear", 1.0), ("new_tree", 1.1), ("gear", 0.6)) if self.now else ():
+                try:
+                    getattr(self, step)(share)
+                except CantBuild as e:
+                    told.append(f"{p.name}: {str(e).splitlines()[0]}")
+                    break
+                m = self.whole_fight(self.plan, p)
+                if m and self.over() <= 0 and (top is None or self.score(m) > top[0]):
+                    top = self.score(m), m, self.plan
+            if not top:
+                told.append(f"{p.name}: no build that works came of it")
+            else:
+                lacks = gear_search.lacks(top[1], self.need)
+                won = top[0] > score
+                why = f"score {top[0] - score:+.3f} against the best so far, its state at {p.shares['boss'][0]:.0%} of the fight" + (f"; still short of {', '.join(lacks)}" if lacks else "")
+                if build:
+                    packages.save(build, self.title, "boss", p, without[1], top[1], won, why)
+                told.append(f"{p.name} ({packages.called(p.state)}) {'WON' if won else 'lost'}: {top[1]['dps'] / without[1]['dps'] - 1:+.0%} damage, {top[1]['ehp'] / without[1]['ehp'] - 1:+.0%} effective life; {why}")
+                if won:
+                    best, score = (top[2], top[1], self.aims, p), top[0]
+            self.plan, self.now, self.aims = without
+            self.need["aims"] = self.aims
+        if best:
+            self.plan, self.now, self.aims, p = best
+            self.need["aims"], self.best = self.aims, best[:2]
+            self.package = p
+        self.tried = [*told, *(f"{p.name} ({packages.called(p.state)}) not followed: {p.gain['boss']:+.0%} damage and {p.life:+.0%} effective life on the gear before" for p in found if p.deep and p.adds > packages.FELT and p not in [t[0] for t in tries])]
+        return f"{len(found)} enablers looked at, {len(tries)} given gear and tree of their own, " + (f"{best[3].name} stays" if best else "none stays")
+
     def optimise(self, *more, minutes: float) -> str:
         x, nodes = self.plan["loadouts"][0], make_build.tree_data()["nodes"]
         if x["items"].get("Weapon 2") and any(i == skill_test.GIANT or isinstance(i, int) and nodes[i].get("name") == skill_test.GIANT for i in x["passives"]):
@@ -919,6 +971,9 @@ def search(a: argparse.Namespace, folder: Path) -> int:
             took = (time.time() - began) / 60
             if w.score(w.best[1]) - before < HELPS or (time.time() - w.began) / 60 + took > a.minutes + 1:
                 break
+        if not a.quick and getattr(a, "packages", 0):
+            w.plan, w.now = w.best
+            w.say(f"packages ({w.packages(a.packages, a.out)})")
         if not a.quick and gear_search.lacks(w.now, w.need) and w.now is not w.best[1]:
             w.steps((("gear", 0.8),))
         w.plan, w.now = w.best
@@ -956,6 +1011,8 @@ def search(a: argparse.Namespace, folder: Path) -> int:
     print("\n".join([*want.told(first, w.now), ""]) if want.own_goal or want.holds else weaker(began_at, w.now["dps"]), end="")
     for line in w.notes:
         print(line)
+    if tried := getattr(w, "tried", []):
+        print("Enablers with their payoffs (tools/packages.py):\n  " + "\n  ".join(tried))
     for s in getattr(w, "waiting", []):
         print(f"{s['new']} would do {s['dps_pct']:+.0f}% if the build met its condition")
     print(f"\nWrote {a.out} in {(time.time() - w.began) / 60:.1f} minutes. Rares are {'best' if a.best_rolls else 'middle'} rolls of their top tiers.\n"
@@ -1104,6 +1161,7 @@ def main() -> int:
     p.add_argument("--life", type=float, default=0, metavar="N", help="the least effective life to aim for (default: the owner's minimum at endgame levels, else 12,000)")
     p.add_argument("--keep-passive", action="append", default=[], help=argparse.SUPPRESS)   # the older words for --keep "passive: ..." and "support: all"
     p.add_argument("--keep-supports", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--packages", type=int, default=2, metavar="N", help="how many enablers with their payoffs get gear and tree of their own once the build without them is made (tools/packages.py); each takes about 3 minutes, 0 leaves them out")
     p.add_argument("--from-worn", action="store_true", help="improve the gear it wears one modifier at a time (tools/gear_tune.py) and don't search a new set")
     p.add_argument("--boss", default="full-juice-city", choices=sorted(set(juice_boss.PRESETS) - {"no-juice"}), help="the boss the mana must last and the check judges against; the hardest is giga-juice")
     fight_average.option(p)

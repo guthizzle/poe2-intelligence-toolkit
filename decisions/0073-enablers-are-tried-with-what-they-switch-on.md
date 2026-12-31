@@ -1,0 +1,29 @@
+---
+id: "0073"
+title: Enablers are tried with what they switch on
+summary: A search tries what brings a state about together with what waits for it, at the state's share of a fight.
+status: working
+date: 2026-12-31
+---
+
+## Context
+
+The owner (2026-12-31): items that enable a build, such as Constricting Command, reversed Blind or igniting yourself, never weighed in when the tools chose gear and trees.
+Path of Building counts nothing for a line whose state is off, and the searches change one thing at a time. The enabler alone lost to a good rare, and its payoffs alone gave nothing.
+
+## Decision
+
+- What brings a state about and what it switches on are tables (`condition`, `condition_enabler`, `condition_payoff`), read from the game's own lines with Path of Building's reader.
+  A line it can't read is sorted by its words and marked so. Nobody writes these pairs by hand.
+- How much of a fight a state holds is a table too (`condition_uptime`), for a boss and for packs, each row with its reason and whether it was measured, stands in the game's
+  text or is an estimate. Without a row it counts half and says so, and a search doesn't make gear for it.
+- A state that needs you within a few metres counts half of its share when the main skill isn't melee (`ranged_near`), an estimate until somebody measures it.
+- `packages.py rank` measures each enabler with the payoffs near the tree, against the same build with as many changes of its own. `quick_build.py search` then gives the best two
+  their own gear and tree, and keeps one only when the whole build scores better. Near misses get that search as well, since other gear can win resistances back.
+- Each try is saved with why it won or lost (`package_try`).
+
+## Consequences
+
+- A search takes some minutes longer. `--packages 0` leaves this out and `--quick` never does it.
+- Modifiers, runes and skills that bring a state about are listed but not tried yet.
+- Most shares are estimates. One that decides between two builds has to be looked at in the game first.

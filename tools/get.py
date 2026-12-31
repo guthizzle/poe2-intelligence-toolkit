@@ -28,6 +28,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -39,6 +40,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import datasets  # noqa: E402
+import db  # noqa: E402
 import pob_sync  # noqa: E402
 import repoe_items_capture  # noqa: E402
 
@@ -135,6 +137,12 @@ def build_affinities(tmp: Path) -> None:
     affinities_build.build()
 
 
+def build_conditions(tmp: Path) -> None:
+    import conditions_build
+    db.forget()      # the tables it reads may have been built a moment ago
+    conditions_build.build()
+
+
 def build_monsters(tmp: Path) -> None:
     import monsters
     monsters.build(monsters.from_export(repoe_items_capture.export(), tmp), (datasets.pin("dat-export"),))
@@ -193,6 +201,8 @@ KINDS: dict[str, Kind] = {   # in the order setup runs them
     "constants": Kind("the game's tuning constants (stun, freeze, culling...)", client("constants"), ("game-constants-1_0",),
                       "game-constants-1_0/constants.md", (DAT,)),
     "achievements": Kind("achievements and league challenges", client("achievements"), ("achievements-1_0",), "achievements-1_0/achievements.md", (DAT,)),
+    "conditions": Kind("every state the game's lines wait for, such as Surrounded: what brings it about and what it switches on", build_conditions, ("conditions",),
+                       "conditions/conditions.jsonl", (POB,), ("items", "uniques", "ascendancies", "passives", "gems", "keywords")),
     "wombgift_rates": Kind("what each wombgift costs and gives: Hiveblood, points, logged births, lowest levels, labelled estimates", build_wombgift_rates,
                            ("wombgift-rates",), "wombgift-rates/rates.tsv", (DAT,), pages=("raw/2026-12-25_genesis-tree-births-tables.md", "curated/endgame/wombgift-odds.md")),
     "decorations": Kind("hideout decorations: name, category, whether it is paid, how many looks", build_decorations, ("hideout-decorations",), "hideout-decorations/decorations.tsv", (DAT,)),
@@ -236,6 +246,8 @@ def fetch(name: str, again: bool = False, replace: bool = False) -> str:
     kind, before = KINDS[name], state(name)
     if in_git(name):
         return f"kept    {name}: this copy keeps it in Git, so it isn't built over"
+    if name == "conditions" and os.name == "nt" and before != "current":
+        return f"left    {name}: Path of Building's reader doesn't run on Windows. Your saved tables bring it (setup_toolkit.py --save-tables on another copy)"
     if before == "fuller" and not replace:
         return f"kept    {name}: your table comes from fuller sources ({', '.join(datasets.read(datasets.DATA / kind.folders[0]).get('built_from', ['unknown']))})"
     if before == "current" and not again:

@@ -56,6 +56,12 @@ CREATE TABLE "known_node" (
   "gone" INTEGER NOT NULL DEFAULT 0
 );
 
+-- The same for condition.
+CREATE TABLE "known_condition" (
+  "id" TEXT PRIMARY KEY,
+  "gone" INTEGER NOT NULL DEFAULT 0
+);
+
 -- The same for ascendancy.
 CREATE TABLE "known_ascendancy" (
   "id" TEXT PRIMARY KEY,
@@ -2349,4 +2355,42 @@ CREATE TABLE "build_player" (
   "why" TEXT,
   PRIMARY KEY ("save", "line"),
   FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- An enabler with its payoffs that a search put on a build and made gear and tree around, against the same build without it (tools/packages.py). share: how much of the
+-- fight the state was counted for. kept: 1 when the build goes on with it; why says what decided it.
+CREATE TABLE "package_try" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "id" TEXT,
+  "at" TEXT,
+  "build" TEXT REFERENCES known_file(id) DEFERRABLE INITIALLY DEFERRED,
+  "loadout" TEXT,
+  "condition_id" TEXT REFERENCES known_condition(id),
+  "scene" TEXT,
+  "share" REAL,
+  "dps_without" REAL,
+  "dps_with" REAL,
+  "life_without" REAL,
+  "life_with" REAL,
+  "kept" INTEGER,
+  "why" TEXT,
+  "game_version" TEXT,
+  PRIMARY KEY ("save", "line"),
+  FOREIGN KEY ("save", "line") REFERENCES saved_row("save", "line") ON DELETE CASCADE
+);
+
+-- What a package was made of: the enabler and each payoff, by name, with the passive's place on the tree.
+CREATE TABLE "package_try_part" (
+  "save" TEXT NOT NULL,
+  "line" INTEGER NOT NULL,
+  "n" INTEGER NOT NULL,
+  "does" TEXT NOT NULL CHECK ("does" IN ('enabler', 'payoff')),
+  "kind" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
+  "place" TEXT,
+  "node_id" INTEGER REFERENCES known_node(id),
+  "item_name" TEXT REFERENCES known_item(id),
+  PRIMARY KEY ("save", "line", "n"),
+  FOREIGN KEY ("save", "line") REFERENCES package_try("save", "line") ON DELETE CASCADE
 );

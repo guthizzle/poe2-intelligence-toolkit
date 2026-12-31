@@ -30,6 +30,8 @@ class Shares(unittest.TestCase):
         self.assertEqual(share("multiplierTailwind", told=told), (0.4, "given: one hit in eight seconds takes it"))
         self.assertEqual(set(told), {"multipliertailwind"})
 
+        self.assertEqual(uptimes.share_of("conditionSurrounded", "", True, AILING, {}, {}, {"conditionsurrounded": (0.9, "Hat: near")}), (0.9, "Hat: near"))
+
     def test_a_cast_pays_with_its_time(self):
         self.assertEqual(uptimes.cast_share({"duration": 8, "cooldown": 10, "use_time": 1}), (0.8, 0.1))
         self.assertEqual(uptimes.cast_share({"duration": 0, "cooldown": 0, "use_time": 0}), (0.0, 0.0))
@@ -40,7 +42,7 @@ class Shares(unittest.TestCase):
         pob = mock.Mock(settings=lambda every=False: [] if every else [{"var": v, "label": v, "value": True} for v in without], costs=lambda: [{"name": "Mark", "duration": 10.0, "cooldown": 0, "use_time": 0.5, "triggered": False}],
                         with_settings=lambda defaults: {"dps": without[defaults[0]]}, swap=lambda gems: {"dps": 75.0},
                         describe=lambda: {"groups": [{"index": 2, "enabled": True, "gems": [{"name": "Mark", "enabled": True, "support": False}]}]})
-        with mock.patch.object(uptimes, "text_of", return_value=""), mock.patch.object(uptimes, "surge", return_value=None):
+        with mock.patch.object(uptimes, "text_of", return_value=""), mock.patch.object(uptimes, "surge", return_value=None), mock.patch.object(uptimes, "settled", return_value={}):
             t = uptimes.table(pob, {"base": {"dps": 100.0}}, AILING)
         self.assertEqual([r["what"] for r in t["rows"]], ["conditionEnemyCriticalWeakness", "Mark", "conditionEnemyShocked"])
         self.assertAlmostEqual(t["likely"], 100 * (1 - 0.2 * 0.6) * 0.95)
@@ -54,7 +56,7 @@ class Shares(unittest.TestCase):
         """A search that averages over the fight stopped at its last step: the cycle named the skill taken out (2026-12-30)."""
         pob = mock.Mock(settings=lambda every=False: [] if every else [], costs=lambda: [{"name": "Mark", "duration": 10.0, "cooldown": 0.0, "use_time": 1.0}], swap=mock.Mock(side_effect=ValueError("no skill 'Mark'")),
                         describe=lambda: {"groups": [{"index": 2, "enabled": True, "gems": [{"name": "Mark", "enabled": True, "support": False}]}]})
-        with mock.patch.object(uptimes, "surge", return_value=None):
+        with mock.patch.object(uptimes, "surge", return_value=None), mock.patch.object(uptimes, "settled", return_value={}):
             self.assertEqual(uptimes.table(pob, {"base": {"dps": 100.0}}, AILING)["rows"], [])
 
     def test_pin_and_heavy_stun_play_out_like_a_freeze(self):
@@ -72,7 +74,7 @@ class Shares(unittest.TestCase):
     def test_stacks_pob_takes_as_full_get_a_row(self):
         rows = [{"var": "purpleFlameStacks", "label": "Purple Flames collected:", "value": None, "default": "10"}, {"var": "enemyDistance", "label": "", "value": None, "default": "20"}]
         pob = mock.Mock(settings=lambda every=False: rows if every else [], costs=lambda: [], describe=lambda: {"groups": []}, with_settings=lambda s: {"dps": 60.0})
-        with mock.patch.object(uptimes, "text_of", return_value=""), mock.patch.object(uptimes, "surge", return_value=None):
+        with mock.patch.object(uptimes, "text_of", return_value=""), mock.patch.object(uptimes, "surge", return_value=None), mock.patch.object(uptimes, "settled", return_value={}):
             t = uptimes.table(pob, {"base": {"dps": 100.0}}, AILING)
         self.assertEqual([(r["what"], round(r["lost"], 2), r["share"]) for r in t["rows"]], [("Purple Flames collected = 10", 0.4, None)])
 

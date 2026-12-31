@@ -946,3 +946,50 @@ CREATE TABLE "stonefist_modifier" (
   "modifier_id" TEXT NOT NULL REFERENCES modifier(id),
   PRIMARY KEY ("change_id", "modifier_id")
 );
+
+-- Every state a line of the game waits for or brings about: yours ("Surrounded", "On Low Life") or the enemy's ("Blinded"). setting: Path of Building's tick for it; its numbers
+-- count no line that waits for one that is off. rule: what PoB says of it, where the game's own glossary has no entry (keyword_id).
+-- Filled by: get_conditions
+CREATE TABLE "condition" (
+  "id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL,
+  "who" TEXT NOT NULL CHECK ("who" IN ('player', 'enemy')),
+  "rule" TEXT,
+  "setting" TEXT,
+  "label" TEXT NOT NULL,
+  "keyword_id" TEXT REFERENCES keyword(id),
+  "source_id" INTEGER REFERENCES source(id)
+);
+
+-- What brings a state about, one line of one thing. does: makes it so, eases it (amount: how much, at the best roll), turns its effect round, or prevents it.
+-- pob: 1 when Path of Building reads the line, 0 when it was sorted by its words, so PoB's numbers leave it out.
+-- Filled by: get_conditions
+CREATE TABLE "condition_enabler" (
+  "condition_id" TEXT NOT NULL REFERENCES condition(id),
+  "id" TEXT PRIMARY KEY,
+  "does" TEXT NOT NULL CHECK ("does" IN ('makes', 'eases', 'turns', 'prevents')),
+  "amount" REAL,
+  "unique_id" TEXT REFERENCES unique_item(id),
+  "node" INTEGER REFERENCES tree_node(node),
+  "gem_id" TEXT REFERENCES gem(id),
+  "modifier_id" TEXT REFERENCES modifier(id),
+  "item" TEXT REFERENCES item_name(name),
+  "line" TEXT NOT NULL,
+  "pob" INTEGER NOT NULL,
+  CHECK (("unique_id" IS NOT NULL) + ("node" IS NOT NULL) + ("gem_id" IS NOT NULL) + ("modifier_id" IS NOT NULL) + ("item" IS NOT NULL) = 1)
+);
+
+-- What a state switches on, one line of one thing. pob as above. node is one place of the passive; "passive_node" has the others.
+-- Filled by: get_conditions
+CREATE TABLE "condition_payoff" (
+  "condition_id" TEXT NOT NULL REFERENCES condition(id),
+  "id" TEXT PRIMARY KEY,
+  "unique_id" TEXT REFERENCES unique_item(id),
+  "node" INTEGER REFERENCES tree_node(node),
+  "gem_id" TEXT REFERENCES gem(id),
+  "modifier_id" TEXT REFERENCES modifier(id),
+  "item" TEXT REFERENCES item_name(name),
+  "line" TEXT NOT NULL,
+  "pob" INTEGER NOT NULL,
+  CHECK (("unique_id" IS NOT NULL) + ("node" IS NOT NULL) + ("gem_id" IS NOT NULL) + ("modifier_id" IS NOT NULL) + ("item" IS NOT NULL) = 1)
+);

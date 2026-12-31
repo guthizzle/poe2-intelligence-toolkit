@@ -28,6 +28,7 @@ NO_KEY = {   # "table.column" or "*.column" -> why it needs no key
     "gem.game_id": "the client's name for the gem itself",
     "fight_hit.source": "a page of the library, or a ledger id", "fight_trigger.source": "a page of the library, or a ledger id", "fight_echo.source": "a page of the library, not a row", "fight_echo.pob_id": "PoB's own name for the skill; gem is the key",
     "fight_line.source": "a page of the library, not a row", "fight_stage.source": "a page of the library, not a row", "fight_release.source": "a page of the library, not a row", "fight_release.pob_id": "PoB's own name for the skill", "pack_burst.source": "a page of the library, not a row", "pack_skill.source": "a page of the library, not a row", "pack_skill.pob_id": "PoB's own name for the skill; gem is the key", "fight_stage.pob_id": "PoB's own name for the skill; gem is the key",
+    "condition_uptime.source": "a page of the library, not a row",
     "trade_filter_option.id": "the trade site's word for the choice",
 }
 ALONE = {   # a table no key reaches or leaves -> why

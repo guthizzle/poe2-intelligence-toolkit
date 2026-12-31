@@ -301,6 +301,29 @@ class Found:
         self.steps, self.m, self.was, self.worth, self.breaks = steps, m, was, worth(m, was), broken(m, was, need)
 
 
+def leaves(pob, build: Path, loadout: str, run, was: dict, need: dict, kept=lambda i: False, most: int = GIVE_BACK) -> Leaves:
+    """What this tree can give back, cheapest first: `most` passives, each the end of a branch. Jewel sockets, keystones, passives of one weapon set
+    and those PoB can't count stay, and so does what `kept` says. run: a list of changes to a list of PoB's numbers."""
+    nodes, view = make_build.tree_data()["nodes"], pob.view()["nodes"]
+    plan = make_build.plan_of(build, loadout)
+    graph, start, _, _ = make_build.graphs(nodes, plan["class"], plan["ascendancy"])
+    taken = {n["id"] for n in view if n["id"] in graph and not n.get("granted")} | {start}
+    stay = {n["id"] for n in view if n.get("weapon_set")} | {i for i in taken if nodes[i].get("isJewelSocket") or nodes[i].get("isKeystone") or nodes[i].get("isFreeAllocate") or kept(i)}
+    stay |= {int(n[1]) for u in pob.unread() if u["kind"] == "passive" and (n := re.search(r"\((\d+)\)$", u["where"]))}
+    order: list[int] = []
+    while len(order) < most:
+        left = taken - set(order)
+        ends = [i for i in left - stay - {start} if len(graph[i] & left) == 1]
+        rows = run([{"remove": [*order, i]} for i in ends])
+        if not order:
+            stay |= {i for i, m in zip(ends, rows) if m and nodes[i].get("isNotable") and all(m[k] == x for k, x in was.items() if isinstance(x, (int, float)))}
+        best = max(((worth(m, was), i) for i, m in zip(ends, rows) if m and i not in stay and not broken(m, was, need)), default=None)
+        if not best:
+            break
+        order.append(best[1])
+    return Leaves(graph, start, taken, order)
+
+
 # --- the search -------------------------------------------------------------------
 class Upgrades(gs.Search):
     reckon: frozenset | set = frozenset()   # the rares that item_value.py gives a price: one takes seconds, so only the buying order's
@@ -513,25 +536,9 @@ class Upgrades(gs.Search):
         return out
 
     def tree(self) -> Leaves:
-        """What the tree can give back, cheapest first. Jewel sockets, keystones, passives of one weapon set, those PoB can't count and what --keep names stay."""
-        nodes, view = make_build.tree_data()["nodes"], self.pob.view()["nodes"]
-        plan = make_build.plan_of(self.build, self.loadout)
-        graph, start, _, _ = make_build.graphs(nodes, plan["class"], plan["ascendancy"])
-        taken = {n["id"] for n in view if n["id"] in graph and not n.get("granted")} | {start}
-        stay = {n["id"] for n in view if n.get("weapon_set")} | {i for i in taken if nodes[i].get("isJewelSocket") or nodes[i].get("isKeystone") or nodes[i].get("isFreeAllocate") or self.aims.names_passive(i, "\n".join([str(nodes[i].get("name")), *tree_path.stats(nodes[i])]))}
-        stay |= {int(n[1]) for u in self.pob.unread() if u["kind"] == "passive" and (n := re.search(r"\((\d+)\)$", u["where"]))}
-        order: list[int] = []
-        while len(order) < GIVE_BACK and "" not in self.aims.trees():
-            left = taken - set(order)
-            ends = [i for i in left - stay - {start} if len(graph[i] & left) == 1]
-            rows = self.seen(self.w.map([{"remove": [*order, i]} for i in ends]))
-            if not order:
-                stay |= {i for i, m in zip(ends, rows) if m and nodes[i].get("isNotable") and all(m[k] == x for k, x in self.was.items() if isinstance(x, (int, float)))}
-            best = max(((worth(m, self.was), i) for i, m in zip(ends, rows) if m and i not in stay and not broken(m, self.was, self.need)), default=None)
-            if not best:
-                break
-            order.append(best[1])
-        return Leaves(graph, start, taken, order)
+        """What the tree can give back, cheapest first. What --keep names stays."""
+        stay = (lambda i: True) if "" in self.aims.trees() else lambda i: self.aims.names_passive(i, "\n".join([str(make_build.tree_data()["nodes"][i].get("name")), *tree_path.stats(make_build.tree_data()["nodes"][i])]))
+        return leaves(self.pob, self.build, self.loadout, lambda tries: self.seen(self.w.map(tries)), self.was, self.need, stay)
 
     def passives(self, words: re.Pattern | None = None) -> list[Step]:
         """Every notable within REACH passives of the tree, or every passive with these words, with what leads to it."""

@@ -31,4 +31,5 @@ achievements, atlas passives, game constants): [governance/setup.md](../governan
 | D-keywords | [keywords/](keywords/README.md) | 1.0.1 | 911 | The game's own definition of all 911 keywords (Detonator Skills, Culling Strike, Bleeding...), one row each. |
 | D-client-stats | [client-stats/](client-stats/README.md) | 1.0.1 | 30201 | All 30,201 stats of the client, the pieces that modifiers, passives and buffs are made of, by the client's own names. |
 | D-buffs | [buffs/](buffs/README.md) | 1.0.1 | 3677 | All 3,677 buffs and debuffs of the client with the stats each gives, its limit, and the number for what a second one does. |
+| D-conditions | [conditions/](conditions/README.md) | 1.0.1 | 144 | Every state the game's lines wait for (Surrounded, Blinded, Ignited, Low Life ...), with what makes or eases it and every line it switches on. |
 | D-npc-dialogue | [npc-dialogue/](npc-dialogue/README.md) | 1.0.1 | 2650 | All 2,650 dialogue options of the client with their NPC, script and the quest flags that open, close or switch them off. |
