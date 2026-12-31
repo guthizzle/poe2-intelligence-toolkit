@@ -54,6 +54,15 @@ class Items(unittest.TestCase):
         self.assertNotIn("one group", " ".join(w for _, w in found))
 
 
+class Resistances(unittest.TestCase):
+    def test_a_campaign_run_needs_no_cap_and_maps_do(self):
+        base = {"fire_res": 75, "cold_res": 12, "lightning_res": 80}
+        for when, level in (("campaign", "info"), ("maps", "fail"), ("endgame", "fail")):
+            out = bc.Findings()
+            bc.capped("End", base, when, out)
+            self.assertEqual([(f["id"], f["level"]) for f in out], [("resistance:cold@end", level)])
+
+
 class Routes(unittest.TestCase):
     """1 is the start and 9 a passive worth having; the long way is 2 3 4 5, the short one 6 7."""
     GRAPH = {1: {2, 6}, 2: {1, 3}, 3: {2, 4, 8}, 4: {3, 5}, 5: {4, 9}, 6: {1, 7}, 7: {6, 9}, 8: {3}, 9: {5, 7}}
