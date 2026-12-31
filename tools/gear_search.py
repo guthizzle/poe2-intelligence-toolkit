@@ -333,13 +333,9 @@ def sockets() -> dict[str, int]:
 def socketables() -> list[tuple[str, str, str, int]]:
     """(name, target, limit, level) of every rune, idol, soul core and eye whose drawback PoB counts."""
     rows = []
-    for line in (ROOT / "data/item-mods/socketables.md").read_text(encoding="utf-8").replace("\\|", "/").splitlines():
-        c = [x.strip() for x in line.strip().strip("|").split("|")]
-        if line.startswith("|") and len(c) >= 6 and c[0] not in ("Socketable", "---"):
-            if "destroys the item" in c[5]:
-                continue
-            if "do not apply" not in c[5]:  # Amanamu's Gaze switches off the boots' own speed, and PoB adds the two up
-                rows.append((c[0], c[4], c[3], int(c[2]) if c[2].isdigit() else 0))
+    for name, target, limit, level, grants in db.game().execute("select name, target, coalesce(wear_limit, ''), coalesce(level, 0), grants from socketable order by rowid"):
+        if "destroys the item" not in grants and "do not apply" not in grants:  # Amanamu's Gaze switches off the boots' own speed, and PoB adds the two up
+            rows.append((name, target, limit, level))
     return rows
 
 
@@ -348,7 +344,7 @@ def rune_names(slot: str, base: dict, level: int = 100) -> list[str]:
     kind = {"Helmet": "Helmets", "Body Armour": "Body Armours", "Gloves": "Gloves", "Boots": "Boots"}.get(slot, base["class_name"])
     fits = {"All Equipment", kind} | ({"Armour"} if slot in ARMOUR else set())
     if slot.startswith("Weapon") and base["item_class"] in MARTIAL:
-        fits |= {"Weapon", "[MartialWeapon/Martial Weapon]"}
+        fits |= {"Weapon", "Martial Weapon"}
     elif base["item_class"] in ("Wand", "Staff"):
         fits |= {"Wand or Staff", "Weapon"}
     return sorted({n for n, target, _, needs in socketables() if target in fits and needs <= level})

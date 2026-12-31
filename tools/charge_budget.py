@@ -30,12 +30,12 @@ import ailments  # noqa: E402
 import build_view  # noqa: E402
 import fight_play  # noqa: E402
 import fight_rows  # noqa: E402
+import gem_page  # noqa: E402
 import mana_fight  # noqa: E402
 import mechanic  # noqa: E402
 from pob_headless import Pob, PobError  # noqa: E402
 
 KINDS = ("Frenzy", "Power", "Endurance")
-GEMS = Path(__file__).resolve().parent.parent / "data" / "skill-gems-1_0" / "gems"
 WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "eight": 8, "ten": 10}
 N = r"(a|an|one|\d+)"
 BROKEN_FOR = 15.0     # seconds a monster's Armour stays Fully Broken (keyword/armour-break); Sundered Armour lasts as long and renews it
@@ -82,10 +82,10 @@ def added(given: list[str], rows: list[dict]) -> list[dict]:
     for x in given:
         skill, _, name = (p.strip() for p in x.partition("="))
         like = next((r for r in rows if r["gem"] and not r["support"] and r["from"].lower() == skill.lower()), None)
-        page = GEMS / (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") + ".md")
-        if not like or not name or not page.is_file():
-            raise ValueError(f"--with {x!r}: write \"<skill of this loadout>=<support>\"; " + (f"there is no gem page {page.name}" if like else f"this loadout has no skill {skill!r}"))
-        lines = page.read_text(encoding="utf-8").partition("\n## Level")[2].partition("\n## ")[0].splitlines()
+        page = gem_page.text(gem_page.named().get(name.lower(), [""])[0])
+        if not like or not page:
+            raise ValueError(f"--with {x!r}: write \"<skill of this loadout>=<support>\"; " + (f"no gem is called {name!r}" if like else f"this loadout has no skill {skill!r}"))
+        lines = page.partition("\n## Level")[2].partition("\n## ")[0].splitlines()
         out += [{**like, "from": name, "support": True, "line": s[2:]} for s in lines if s.startswith("- ")]
     return out
 

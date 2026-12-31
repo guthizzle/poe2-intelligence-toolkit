@@ -141,7 +141,7 @@ def natural_most(pool: str) -> dict[str, float]:
 
 @lru_cache(None)
 def bases() -> dict[str, dict]:
-    path = mods.NAMES.parent / "bases.jsonl"
+    path = mods.ROOT / "data/item-bases/bases.jsonl"
     return {b["name"]: b.get("properties") or {} for b in db.rows(path)} if path.exists() else {}
 
 

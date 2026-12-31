@@ -49,6 +49,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_settings  # noqa: E402
 import db  # noqa: E402
+import gem_page  # noqa: E402
 import make_build  # noqa: E402
 import obtainable  # noqa: E402
 import paths  # noqa: E402
@@ -186,7 +187,7 @@ def tree_points(nodes: list[dict]) -> int:
 
 def support_lines(row: dict) -> list[str]:
     """What a support does, as the gem states it at the level it is used (supports have one level)."""
-    text = (GEMS / row["file"]).read_text(encoding="utf-8")
+    text = gem_page.text(Path(row["file"]).stem)
     m = re.search(r"^## Level 1\n(.*?)(?=^## |\Z)", text, re.S | re.M)
     out = []
     for line in (m.group(1) if m else "").splitlines():

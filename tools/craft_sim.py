@@ -72,9 +72,7 @@ def rows_of(page: str, title: str) -> list[list[str]]:
 
 def socketables() -> list[tuple[str, str, str]]:
     """(name, target, what it grants) of every rune."""
-    text = (ROOT / "data/item-mods/socketables.md").read_text(encoding="utf-8")
-    cells = [[x.strip() for x in re.split(r"(?<!\\)\|", line)[1:-1]] for line in text.splitlines() if line.startswith("| ")]
-    return [(c[0], re.sub(r"\[.*?\\\|(.*?)\]", r"\1", c[4]), c[5]) for c in cells[1:] if c[1] == "Rune"]
+    return db.game().execute("select name, target, grants from socketable where type = 'Rune' order by rowid").fetchall()
 
 
 def fits(target: str, kind: str, class_name: str) -> bool:
@@ -195,7 +193,7 @@ def build(folder: Path) -> None:
 
 
 def game_version() -> str:
-    return (re.search(r"Game (\d[\w.]*\w)", (ROOT / "data/item-mods/essences.md").read_text(encoding="utf-8")) or ["", "unknown"])[1]
+    return (db.game().execute("select s.game_version from modifier m join source s on s.id = m.source_id limit 1").fetchone() or ["unknown"])[0]
 
 
 def main() -> int:

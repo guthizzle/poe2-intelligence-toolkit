@@ -22,9 +22,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blind  # noqa: E402
-import build_view  # noqa: E402
 import db  # noqa: E402
 import find  # noqa: E402
+import gem_page  # noqa: E402
 import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
 import tree_path  # noqa: E402
@@ -40,9 +40,8 @@ NUMBERS = (("Damage", "dmg_mult_max"), ("Attack speed", "attack_speed_mult"), ("
            ("Cooldown", "cooldown"), ("Uses", "uses"), ("Cost", "cost_max"), ("Spirit", "spirit_max"))
 
 
-@lru_cache(None)
 def gem_text(file: str) -> str:
-    return (build_view.GEMS / file).read_text(encoding="utf-8")
+    return gem_page.text(Path(file).stem)
 
 
 def in_pob(name: str) -> list[str]:

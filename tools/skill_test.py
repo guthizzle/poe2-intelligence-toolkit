@@ -40,6 +40,7 @@ import affix_check  # noqa: E402
 import blind  # noqa: E402
 import build_view  # noqa: E402
 import db  # noqa: E402
+import gem_page  # noqa: E402
 import make_build  # noqa: E402
 import mana_fix  # noqa: E402
 import metrics  # noqa: E402
@@ -128,10 +129,7 @@ def alone(skill: str, inside: str | None) -> str:
 
 
 def gem_text(row: dict) -> str:
-    try:
-        return (ROOT / "data/skill-gems-1_0" / row["file"]).read_text(encoding="utf-8")
-    except (KeyError, OSError):
-        return ""
+    return gem_page.text(Path(row.get("file") or "").stem)
 
 
 def weapon_kind(raw) -> str:

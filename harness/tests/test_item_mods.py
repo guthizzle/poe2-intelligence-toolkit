@@ -100,7 +100,7 @@ class Names(unittest.TestCase):
     def test_every_base_resolves_to_its_own_pool(self):
         import mods
         from harness.components import item_mods
-        rows = item_mods.base_rows(mods.NAMES)
+        rows = item_mods.base_rows(mods)
         self.assertGreater(len(rows), 1800)
         pools = {}
         for name, _, pool in rows:
@@ -108,7 +108,7 @@ class Names(unittest.TestCase):
         if not leave_out("the one base name with two pools", "client items"):
             self.assertEqual([n for n, p in pools.items() if len(p) > 1], ["energy blade"])
         for name, _, pool in rows[::20]:
-            self.assertEqual(item_mods.find_base(name, rows), (name, pool))
+            self.assertEqual(item_mods.find_base(name, rows, mods.pools()), (name, pool))
 
     def test_spelling(self):
         for name in ("ancestral tiara", "ÀNCESTRAL TIÁRA", " Ancestral-Tiara "):

@@ -29,6 +29,7 @@ import argparse
 import re
 import sys
 from collections import defaultdict
+from functools import cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -39,7 +40,6 @@ from mod_weights import shape  # noqa: E402, F401  every tool knows it by this n
 
 ROOT = Path(__file__).resolve().parent.parent
 MODS = ROOT / "data/item-mods/mods.jsonl"
-NAMES = ROOT / "data/item-bases/names.md"
 SOURCES = ["item", "desecrated", "conquerors", "corrupted"]
 
 
@@ -77,17 +77,25 @@ def odds(mods: list[dict], ilvl: int, floor: int, has: list[str]) -> dict[str, f
     return out
 
 
+@cache
+def bases() -> list[tuple[str, str, str]]:
+    """(name, class, pool) of every base that rolls modifiers, by name. Some names stand for several bases."""
+    return db.game().execute("select b.name, c.name, b.pool from item_base b join item_class c on c.class = b.class where b.pool is not null order by b.name, b.id").fetchall()
+
+
+@cache
+def pools() -> frozenset[str]:
+    return frozenset(p for p, in db.game().execute("select id from pool"))
+
+
 def find_pool(name: str) -> str:
-    pools = {p.stem for p in (ROOT / "data/item-mods/pools").glob("*.md")} - {"INDEX"}
     key = name.lower().replace(" ", "-")
-    if key in pools:
+    if key in pools():
         return key
-    for line in NAMES.read_text(encoding="utf-8").splitlines():
-        if re.search(rf"\b{re.escape(name)}\b", line, re.I):
-            hit = re.search(r"pools/([a-z0-9-]+)\.md", line)
-            if hit:
-                return hit[1]
-    near = sorted(p for p in pools if any(w[:5] in p for w in key.split("-")))
+    word = re.compile(rf"\b{re.escape(name)}\b", re.I)
+    if hit := next((pool for base, kind, pool in bases() if word.search(f"{base} | {kind} | {pool}")), None):
+        return hit
+    near = sorted(p for p in pools() if any(w[:5] in p for w in key.split("-")))
     sys.exit(f"no base or pool {name!r}." + (f" Close pools: {', '.join(near)}" if near else " See --pools."))
 
 
@@ -122,7 +130,7 @@ def main() -> None:
     a = ap.parse_args()
 
     if a.pools:
-        for p in sorted(x.stem for x in (ROOT / "data/item-mods/pools").glob("*.md") if x.stem != "INDEX"):
+        for p in sorted(pools()):
             if (a.base or "") in p:
                 count = defaultdict(int)
                 for m in load(p):

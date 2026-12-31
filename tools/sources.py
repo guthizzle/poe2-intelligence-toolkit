@@ -12,6 +12,8 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+import db
+import gem_page
 import known_by
 from known_by import PROVEN, UNPROVEN, leans_on  # noqa: F401  the callers find them here
 import ledger
@@ -126,9 +128,7 @@ def _things() -> re.Pattern:
     names = {r[2] for r in rows if r[0] in ("unique", "rune") or r[0] == "passive" and " " in r[2]}
     words = {r[2] for r in rows if r[0] == "keyword"}   # "Shock" is a gem's name too
     names |= {g["name"] for g in obtainable.gem_index().values() if g.get("name")}
-    for f in ("data/uniques/uniques.jsonl", "data/item-mods/mods.jsonl"):
-        if (ROOT / f).exists():
-            names |= set(re.findall(r"Grants ([A-Z][\w' ]+?) Affinity", (ROOT / f).read_text(encoding="utf-8")))
+    names |= {n.removesuffix(" Affinity") for n, in db.game().execute("select name from affinity")}
     return re.compile(r"(?<![\w'])(" + "|".join(re.escape(n) for n in sorted(names - words, key=len, reverse=True)) + r")(?![\w])")
 
 
@@ -152,9 +152,7 @@ def _named_ids(reason: str) -> list[str]:
     import find
     ids = {i for i in ID.findall(reason) if i.split("/")[0] in ("unique", "rune", "passive", "base", "gem")}
     names = [r[2] for r in find.data_records() if r[1] in ids] if ids else []
-    for i in (i for i in ids if i.startswith("gem/")):
-        page = ROOT / "data/skill-gems-1_0/gems" / f"{i[4:]}.md"
-        names += [page.read_text(encoding="utf-8").splitlines()[0].removeprefix("# ").strip()] if page.exists() else []
+    names += [gem_page.every()[g][0] for i in ids if i.startswith("gem/") and (g := i[4:]) in gem_page.every()]
     return names
 
 

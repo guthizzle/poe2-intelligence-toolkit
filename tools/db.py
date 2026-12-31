@@ -329,23 +329,28 @@ def extras(con: sqlite3.Connection, ids: dict[str, dict[str, int]]) -> None:
     for page in sorted((DATA / "skill-gems-1_0" / "gems").glob("*.md")):
         if page.stem not in known:
             continue
-        level, n, told, part = None, 0, [], ""
+        section, level, n, told, piece, part, fact = "", 0, 0, [], 0, None, 0
         for line in page.read_text(encoding="utf-8").splitlines():
-            if m := re.match(r"## (?:Level (\d+)|Quality)", line):
-                level, n, part = int(m[1] or 0), 0, ""
-            elif line.startswith("## "):
-                level = None
-            elif line.startswith("> ") and level is None:
+            if line.startswith("## "):
+                m = re.fullmatch(r"## (?:Level (\d+)|Quality \(at 20%\)|What it sets off, at level (\d+) of its own)", line)
+                if not m:
+                    raise ValueError(f"{page.name}: the gem tables don't know the heading {line!r}")
+                section, level, n, part = "level" if m[1] else "sets off" if m[2] else "quality", int(m[1] or m[2] or 0), 0, None
+                piece = 0
+            elif not section and line.startswith("> "):
                 told.append(line[2:])
-            elif (m := re.match(r"- \*\*(.+?):\*\* (.*)", line)) and level is None:
-                facts.append((page.stem, sum(f[0] == page.stem for f in facts[-40:]) + 1, m[1], m[2]))
-            elif (m := re.fullmatch(r"\*(.+)\*", line)) and level is not None:
-                part = f"{m[1]}: " if n else ""   # what a second part does, such as a minion's own skill, is told apart from the gem itself
-            elif line.startswith("- ") and level is not None:
+            elif not section and (m := re.match(r"- \*\*(.+?):\*\* (.*)", line)):
+                fact += 1
+                facts.append((page.stem, fact, m[1], m[2]))
+            elif section and (m := re.fullmatch(r"\*(.+)\*", line)):
+                piece, part = piece + 1, m[1]
+            elif section and line.startswith("- "):
                 n += 1
-                lines.append((page.stem, level, n, part + line[2:]))
+                lines.append((page.stem, section, level, n, piece, part, line[2:]))
         con.execute("update gem set description = ? where id = ?", ("\n".join(told) or None, page.stem))
-    con.executemany("insert into gem_line values (?, ?, ?, ?)", lines)
+    for target, in con.execute("select distinct target from socketable where target like '%[%'").fetchall():   # the client's own "[MartialWeapon|Martial Weapon]"
+        con.execute("update or ignore socketable set target = ? where target = ?", (re.sub(r"\[[^\[\]|]*\|([^\]]*)\]", r"\1", target), target))
+    con.executemany("insert into gem_line values (?, ?, ?, ?, ?, ?, ?)", lines)
     con.executemany("insert into gem_fact values (?, ?, ?, ?)", facts)
     for page in sorted((DATA / "ascendancies").glob("*.md")):
         if page.name == "README.md":

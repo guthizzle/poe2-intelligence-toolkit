@@ -287,14 +287,17 @@ CREATE TABLE "gem_label" (
   PRIMARY KEY ("gem_id", "kind", "n")
 );
 
--- What the gem does, line by line, at a level or from quality.
+-- What the gem does, line by line. section: level, quality (level 0) or sets off, which is what a support triggers, at a level of its own. part: the piece of the skill the line is about, where the gem has several; piece numbers them, as two can have one name.
 -- Filled by: get_gems
 CREATE TABLE "gem_line" (
   "gem_id" TEXT NOT NULL REFERENCES gem(id),
+  "section" TEXT NOT NULL,
   "level" INTEGER NOT NULL,
   "n" INTEGER NOT NULL,
+  "piece" INTEGER NOT NULL,
+  "part" TEXT,
   "text" TEXT NOT NULL,
-  PRIMARY KEY ("gem_id", "level", "n")
+  PRIMARY KEY ("gem_id", "section", "level", "n")
 );
 
 -- What else the gem's page says: what it supports, what it adds, its limits.
