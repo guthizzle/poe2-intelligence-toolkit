@@ -580,6 +580,22 @@ def row(*gems: str, **more) -> dict:
     return {"enabled": True, "source": None, "label": "", **more, "gems": [{"name": g.lstrip("+"), "support": g.startswith("+"), "enabled": True} for g in gems]}
 
 
+class SettingsAlone(unittest.TestCase):
+    def test_resonance_with_trinity_on_is_a_warning_and_without_it_a_failure(self):
+        """As a failure it made a search switch it off and back on: Trinity counts for nothing without it."""
+        head = '<ConfigSet id="2" title="Endgame (lvl 90)">'
+        text = GOOD.replace(head, head + '<Input name="configResonanceCount" number="100"/>', 1)
+        gem = '<SkillSet id="2" title="Endgame (lvl 90)">'
+        trinity = '<Skill enabled="true" slot=""><Gem nameSpec="Trinity" level="19" quality="0" enabled="true" enableGlobal1="true" count="1"/></Skill>'
+        got = {}
+        with tempfile.TemporaryDirectory() as d:
+            for on in (False, True):
+                (f := Path(d) / f"{on}.xml").write_text(text.replace(gem, gem + trinity, 1) if on else text, encoding="utf-8")
+                got[on] = [x["level"] for x in bc.conditions(f, "Endgame (lvl 90)") if "Resonance" in x["what"]]
+        self.assertEqual(got[True], ["warn"])
+        self.assertNotEqual(got[False], ["warn"])
+
+
 class SocketedSkills(unittest.TestCase):
     def found(self, check, groups: list[dict], *more, items=(), sources=()) -> dict[str, dict]:
         out = bc.Findings()

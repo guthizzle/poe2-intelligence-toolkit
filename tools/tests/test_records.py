@@ -77,6 +77,14 @@ class Saving(Folder):
         with mock.patch.object(records, "connect", lambda *names: Between()):
             self.assertEqual(self.ids(), [1])
 
+    def test_a_long_command_looks_for_new_files_once(self):
+        self.save("ledgers/combos.jsonl", combo(1))
+        with records.once():
+            self.assertEqual(self.ids(), [1])
+            self.save("ledgers/combos.20261223-120000-aaaaaa.jsonl", combo(2))
+            self.assertEqual(self.ids(), [1])
+        self.assertEqual(self.ids(), [1, 2])
+
     def test_rows_added_to_a_file_later_are_read_in(self):
         path = self.save("ledgers/combos.20261223-120000-aaaaaa.jsonl", combo(1))
         self.assertEqual(self.ids(), [1])

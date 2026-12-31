@@ -63,3 +63,23 @@ def say(kind: str, step: str) -> None:
             print(f"\n{words}\n", flush=True)
     except (OSError, KeyError, ValueError) as e:
         print(f"note: the words for this step can't be read ({e}): {PAGES[kind]}", file=sys.stderr)
+
+
+BY_TURNS = 3      # searches of gear and tree in one job from where a builder is doing by hand what quick_build.py does at once
+
+
+def by_turns(search: str) -> None:
+    """Counts the searches of gear and of tree that somebody starts in this job, and says what does both, once they are run in turns. Call it before toolkit.turn."""
+    import jobs
+    try:
+        job = jobs.current()
+        if os.environ.get("POE2_TURN") or os.environ.get("POE2_PROOF") or not job or job["kind"] != "build":     # a search started by another counts for that one
+            return
+        done = [*job.get("searches", ()), search]
+        jobs.save_job({**job, "searches": done})
+        if len(done) >= BY_TURNS and len(set(done)) > 1:
+            print(f"NOTE: this is search {len(done)} of gear and tree by turns in this job. One command does both, with every line held, in about 8 minutes:\n"
+                  "  python tools/quick_build.py search <build.xml> -o <new.xml> --from-worn --hold ... --keep ... --ban ...\n"
+                  "Say all your lines at once: each one that comes later costs a whole search. Run build_check.py before it, so that what it finds is among them.", flush=True)
+    except (OSError, KeyError, ValueError):
+        pass

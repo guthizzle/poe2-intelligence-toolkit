@@ -76,7 +76,7 @@ class Order(unittest.TestCase):
         nodes = {i: {"name": n, "isNotable": True} for i, n in enumerate(("Worn", "Strong", "Near", "No recipe"), 1)}
         dps = {2: 150.0, 3: 112.0, 4: 900.0}
         line = {"dps": 110.0, "ehp": 1000, "move": 5, "chaos_res": 0, "rarity": 100}
-        pob = mock.Mock(swap=lambda items: {**line, "dps": 100.0} if "Allocates" not in items[0]["raw"] and "Implicits: 0" in items[0]["raw"] else None, eval=lambda add: {**line, "dps": dps[add[0]]})
+        pob = mock.Mock(swap=lambda items: {**line, "dps": 100.0} if "Allocates" not in items[0]["raw"] and "Implicits: 0" in items[0]["raw"] else None, eval_all=lambda changes: [{**line, "dps": dps[c["add"][0]]} for c in changes])
         import gear_search
         found = []
         out = mock.Mock(add=lambda *a: found.append(a[3]))
@@ -89,7 +89,7 @@ class Order(unittest.TestCase):
         self.assertIn("no anointment", found[1])
         with mock.patch.object(rc.tree_path, "load_tree", lambda: nodes), mock.patch.object(rc.tree_path, "main_graph", lambda n: n), mock.patch.object(rc.tree_path, "flask_only", lambda *a: {}), \
                 mock.patch.object(gear_search, "anointable", lambda: {"Strong"}), mock.patch.object(rc.upgrades, "broken", lambda *a: []):
-            pob = mock.Mock(swap=lambda items: line, eval=lambda add: {**line, "dps": dps[add[0]]})
+            pob = mock.Mock(swap=lambda items: line, eval_all=lambda changes: [{**line, "dps": dps[c["add"][0]]} for c in changes])
             rc.anoint(pob, "x", {"nodes": []}, "Rarity: RARE\nX\nGold Amulet\nImplicits: 1\n{enchant}Allocates No recipe", line, out)
         self.assertTrue(any("No recipe, which has no recipe" in x for x in found[2:]), found)
 

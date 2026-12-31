@@ -37,6 +37,12 @@ class Possible(unittest.TestCase):
     def bad(self, *used, base="Sacred Focus", ilvl=80, want=("+1 to Level of all Spell Skills",), abyss_first=False) -> str:
         return "; ".join(craft_rules.impossible([base], ilvl, list(used), list(want), abyss_first))
 
+    def test_two_threads_may_read_them(self):
+        from concurrent.futures import ThreadPoolExecutor
+        craft_rules.tables()
+        with ThreadPoolExecutor(1) as other:
+            self.assertTrue(other.submit(lambda: craft_rules.tables().execute("select 1").fetchone()).result())
+
     def test_basic_materials_stop_at_item_level_64(self):
         hide = "forgemarks-and-bloodmarks/Scarlet Hide"
         self.assertEqual(self.bad(hide), "Scarlet Hide stops at item level 64, and this Sacred Focus is 80")
