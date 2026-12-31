@@ -185,7 +185,7 @@ Quick lookups that change nothing in your builds. Run as `python tools/ask.py <n
 
 Agents run these to look after the toolkit, not to answer you.
 
-- Setup and checks: `setup_toolkit.py`, `check.py`, `private_check.py`, `trade_paths.py`, `job_watch.py`, `toolkit.py`, `paths.py`
+- Setup and checks: `setup_toolkit.py`, `check.py`, `private_check.py`, `trade_paths.py`, `layers.py`, `job_watch.py`, `toolkit.py`, `paths.py`
 - Library pages: `land.py`, `review_page.py`, `review_queue.py`, `datasets.py`
 - After a patch or Path of Building update: `patch_effects.py`, `official_notes.py`, `pob_sync.py`, `rerun_builds.py`, `recheck.py`,
   `weights_carry.py`, `modifier_diff.py`, `tree_diff.py`

@@ -565,6 +565,9 @@ _away = 0.0        # until then the files answer: the database couldn't be used,
 AWAY = 600         # seconds; a build is far too long to try again at every read
 
 
+PASSES = re.compile(r"locked|busy|readonly|read-only|unable to open|disk I/O|disk is full|database or disk", re.I)
+
+
 def game() -> sqlite3.Connection:
     """The game database, read-only and up to date: built first when it is missing or a file changed. Each thread has its own connection."""
     global _checked
@@ -603,6 +606,8 @@ def _read(path: Path, where: str = "", args: tuple = ()) -> list[dict] | None:
     """From the database, or None when the file has to answer."""
     global _away
     s = _set(path)
+    if s is None and path.resolve().is_relative_to(DATA.resolve()):
+        raise LookupError(f"no table holds {path.name}: add it to SETS in tools/db.py, or read what holds the same facts (python tools/db.py tables)")
     if s is None or _busy:
         return None
     if not Path(path).exists():
@@ -611,7 +616,10 @@ def _read(path: Path, where: str = "", args: tuple = ()) -> list[dict] | None:
         return None
     try:
         return unload(game(), s, where, args)
-    except (sqlite3.Error, OSError) as e:   # a full or read-only disk must not cost the answer
+    except (sqlite3.Error, OSError) as e:
+        if isinstance(e, sqlite3.Error) and not PASSES.search(str(e)):
+            raise   # a missing table or column, or a broken database, is a fault to mend: the files would hide it
+        # A full, locked or read-only disk must not cost the answer, and the files hold the same rows.
         _away = time.monotonic() + AWAY
         print(f"db.py: reading {Path(path).name} and what follows from the files, because the database can't be used ({e})", file=sys.stderr)
         return None
