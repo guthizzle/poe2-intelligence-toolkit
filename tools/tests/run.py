@@ -155,6 +155,7 @@ SUITES = [
     ("bone reveals", "quick", "unittest", "tools/tests/test_reveals.py"),
     ("boss kills", "quick", "unittest", "tools/tests/test_boss_kills.py"),
     ("outcomes", "quick", "unittest", "tools/tests/test_outcomes.py"),
+    ("whole crafts", "quick", "unittest", "tools/tests/test_whole_crafts.py"),
     ("crafting rolls", "quick", "unittest", "tools/tests/test_rolls.py"),
     ("screen reader", "quick", "unittest", "tools/tests/test_screen_reader.py"),
     ("upgrades", "pob", "unittest", "tools/tests/test_upgrades.py"),

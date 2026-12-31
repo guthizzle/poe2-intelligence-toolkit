@@ -21,6 +21,8 @@ so an old sale says little about what the same item is worth now. Fights and sal
   its class; `outcomes.py plays` says it where that isn't enough, and a guess never counts.
 - `outcomes.py` keeps no numbers of its own. A stage with 5 fights whose middle lies outside 75% to 133% of the promise, or a kind of item with 8 sales usually off by
   2 times or more, files one tool gap. Once closed it opens again only when what came after misses too.
+- A craft the screen reader followed is put together by `crafts.py`: the listing bought, each orb at the price of its hour, the sale, and the newest saved run from before it
+  with the same base and lines. It counts only when none of these is missing, and a plan that fractures never does, as the screen doesn't show a fracture.
 - A result of an in-game test must name the ledger row it became, or why it is no rule.
 
 ## Consequences

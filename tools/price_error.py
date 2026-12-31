@@ -140,9 +140,9 @@ def numbers(stats: str) -> dict[str, float]:
     return {k: float(v) for k, _, v in (z.partition("=") for z in stats.split()) if v}
 
 
-def cases(book: prices.Book, seen_all: list[dict] | None = None) -> tuple[list[dict], Counter]:
+def cases(book: prices.Book, seen_all: list[dict] | None = None, lines: bool = True) -> tuple[list[dict], Counter]:
     """(every item of the owner's that says something about our prices, why the others don't). Each has "at": when it sold, or was last seen unsold.
-    seen_all: a list that gets every item we price, also those that say nothing yet."""
+    seen_all: a list that gets every item we price, also those that say nothing yet. lines: also which lines of it are worth money ("mods"), which takes most of the time."""
     done, looks, out, why = {x["id"]: x for x in money.sales(book)}, own_looks(), [], Counter()
     reads = sorted({t for x in looks.values() for t in x["looks"]})
     info = {x["item_id"]: x["item"] for x in sales.every(visits=True)}
@@ -171,7 +171,7 @@ def cases(book: prices.Book, seen_all: list[dict] | None = None) -> tuple[list[d
         if "why" in said:
             why[said["why"]] += 1
         else:
-            out.append({**said, "id": i, "at": at, "item": item, "kind": sales.kind(item["base"]), "mods": quick_sale.wanted(item, item_value.line_worth())})
+            out.append({**said, "id": i, "at": at, "item": item, "kind": sales.kind(item["base"]), "mods": quick_sale.wanted(item, item_value.line_worth()) if lines else []})
     return out, why
 
 

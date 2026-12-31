@@ -24,7 +24,7 @@ crafts and no note is a source (decision 0047).
    A fault becomes a check in the finder or on the page. A fixed craft is a new run and is read again.
    **Last, the reply itself** (decision 0064): `python tools/last_read.py pack craft "<what it makes>" --asked "<their words>" --message <reply>`, to one fresh agent.
 5. At every real result: `python tools/craft.py next <copied item>`: go on, change course or sell.
-6. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares.
+6. `python tools/craft.py tried <craft id> --spent .. --ended .. [--brought ..]` after each item, misses too. `record` compares. `crafts.py show`: those the screen reader followed by itself.
 
 ## Tools, and what each can't do
 
