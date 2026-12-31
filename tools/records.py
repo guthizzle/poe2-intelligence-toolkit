@@ -1011,7 +1011,7 @@ def setting(name: str) -> str | None:
 
 
 def set_setting(name: str, value: str, at: str = "") -> None:
-    save("owner-settings", {"id": name, "at": at or datetime.now(timezone.utc).isoformat(timespec="seconds"), "value": value})
+    save("owner-settings", {"id": name, "at": at or datetime.now(timezone.utc).isoformat(timespec="microseconds"), "value": value})
 
 
 def monthly(name: str) -> list[dict]:
