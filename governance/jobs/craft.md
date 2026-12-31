@@ -51,7 +51,7 @@ The rules are rows in `schema/craft.sql`: change one with its library page, then
 ## Rules for the answer
 
 - The odds and profit you give are the ones `craft.py` or `money_route.py` prints: finish with `--run "craft.py show <craft id>"`.
-  With sums of your own the receipt says NUMBERS UNCHECKED, and so do you (owner, 2026-12-29).
+  Finishing fails for sums of your own, a craft with a fault the finder saw, and one that too few readers passed. For a practice craft give the reason: `--accept`.
 - The archived craft files stay closed: they are wrong in places.
 - Say what each number rests on, as `show` prints it. Without own sales a craft is "unproven": say what is unproven, make one or two first,
   and never put it lower or leave it out for that (decision 0069).
