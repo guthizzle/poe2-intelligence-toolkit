@@ -38,10 +38,14 @@ class Layers(unittest.TestCase):
         for code in ('def names():\n    return (ROOT / "data/item-bases/names.md").read_text()\n',
                      'PAGES = ROOT / "data"\nNAMES = PAGES / "names.md"\nclass A:\n    def names(self):\n        return NAMES.read_text()\n',
                      'import paths\ndef names():\n    with open(paths.private("sales", "x.jsonl")) as f:\n        return f.read()\n',
+                     'import paths\ndef folder():\n    return paths.private("sales")\ndef names():\n    return (folder() / "x.json").read_text()\n',
                      'import paths\nDAY = paths.raw("day.jsonl")\ndef names():\n    return DAY.read_text()\n'):
             why = self.put(shop=code)
             self.assertEqual(len(why), 1, code)
             self.assertIn("names() opens a data file itself", why[0])
+
+    def test_writing_a_file_is_no_read(self):
+        self.assertEqual(self.put(shop='import paths\ndef add(row):\n    with paths.private("x.jsonl").open("a") as f:\n        f.write(row)\n'), [])
 
     def test_the_list_only_shrinks(self):
         with mock.patch.object(layers, "AROUND", {"tools/shop.py:names"}):
