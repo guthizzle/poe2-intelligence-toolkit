@@ -220,7 +220,7 @@ def beside(f: route_finder.Finder, r: dict) -> list[tuple]:
         if not got or not p["do"] or got["mine"].split("|")[0] != p["do"]["use"]:
             continue
         other, sure = " with ".join([got["use"], *([" and ".join(got["omens"])] if got["omens"] else [])]), got["less"] > 2 * got["error"]
-        out.append((f"{BESIDE} {n}", "worked out", f"Tested against the next best step, {route_finder.RIVALS} items each: {other} instead " + (f"brings {got['less']:.2g} div less on average" if sure else "brings about the same after its cost, so either will do") + ".", None, None))
+        out.append((f"{BESIDE} {n}", "worked out", f"Tested against the next best step, {route_finder.RIVALS} items each: {other} instead " + (f"brings {got['less']:.2g} div less on average" if sure else "brings about the same after its cost, so either will do: the one that costs less puts less at risk") + ".", None, None))
     return out
 
 
