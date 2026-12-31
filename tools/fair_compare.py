@@ -45,7 +45,7 @@ def side(build: str, loadout: str | None) -> dict:
     with Pob() as pob:
         pob.load(path)
         info = pob.loadout(x["name"]) if x["name"] else pob.load(path)
-        view, settings = pob.view(), {plain(o["label"] or o["var"]).strip(" :?"): str(o["value"]) for o in pob.settings()}
+        view, settings = pob.view(), {plain(o["label"] or o["var"]).strip(" :?"): {"True": "1", "true": "1"}.get(str(o["value"]), str(o["value"])) for o in pob.settings()}
     points = view["points"]
     sets = [points["set1"], points["set2"], points["set3"]]
     parts = set_price.whole(x, mine=False)
@@ -81,7 +81,7 @@ def unfair(a: dict, b: dict, budget_off: str = "", searched: str = "") -> tuple[
     low, high = sorted((a["price"], b["price"]))
     if high > DEARER * low and high - low >= DIVINES:
         (beside if budget_off else out).append(f"gear for {both('price', '{:,.0f}')} div" + (f" ({budget_off})" if budget_off else ""))
-    gone = {id(x): [p for p in x["unpriced"] if not p.startswith("Charm")] for x in (a, b)}
+    gone = {id(x): [p for p in x["unpriced"] if not p.startswith(("Charm", "Flask"))] for x in (a, b)}
     if gone[id(a)] != gone[id(b)]:
         (beside if budget_off else out).append("no price for " + "; ".join(f"{', '.join(gone[id(x)][:4])} of {me(x)}" for x in (a, b) if gone[id(x)]) + ", so nobody knows whether the budgets are alike"
                                                + (f" ({budget_off})" if budget_off else ". Price them (item_value.py), then --budget-off \"<what they cost>\""))
