@@ -365,6 +365,29 @@ def told(s: dict) -> str:
     return "; ".join(parts) + ". The rest is reading, thinking, writing and other commands."
 
 
+SEARCHES = {"gear_search.py": "gear", "gear_tune.py": "gear", "tree_weights.py": "tree", "tree_sets.py": "tree", "tree_search.py": "tree", "quick_build.py": "gear and tree"}
+
+
+def looked(skill: str, ascendancy: str, file: str, files: int = 150) -> tuple[int, list[str]]:
+    """How hard anybody looked, by the newest logs: (changes measured for this skill on this ascendancy or class, what was searched in or into a file of this name)."""
+    newest = sorted({p.name: p for d in (paths.private("logs"), LOCAL) for p in d.glob("*.sqlite")}.values(), key=lambda p: p.name, reverse=True)[:files]
+
+    def of(path: Path) -> tuple[int, set[str]]:
+        with contextlib.suppress(OSError, sqlite3.Error, ValueError):
+            data = _bytes(path)
+            evals = sum(r["evals"] for r in latest(unpacked(data, "skill = ?", (skill,))) if r.get("ascendancy") == ascendancy)
+            with contextlib.closing(sqlite3.connect(":memory:")) as con:
+                con.deserialize(data)
+                ran = con.execute(f"select tool, args from run where exit = 0 and instr(args, ?) and tool in ({', '.join('?' * len(SEARCHES))})", (file, *SEARCHES)).fetchall()
+            return evals, {SEARCHES[t] for t, args in ran if t != "quick_build.py" or args.startswith("search")}
+        return 0, set()
+
+    with ThreadPoolExecutor(16) as pool:
+        found = list(pool.map(of, newest))
+    kinds = set().union(*(k for _, k in found))
+    return sum(n for n, _ in found), sorted(kinds) if "gear and tree" not in kinds else ["gear", "tree"]
+
+
 def measured_before(want: set[str], words, most: int = 5, files: int = 80) -> list[str]:
     """Skills named in a new job that earlier jobs measured, with how hard each was tried."""
     folder = paths.private("logs")  # this copy's own rows are newer than the copy there
