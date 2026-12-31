@@ -77,7 +77,7 @@ def rates(csvs: Path, logs: list[dict], odds: list[dict], client: str) -> list[d
 
 
 def build_rates(tmp: Path) -> None:
-    import get
+    import repoe_items_capture
     client = datasets.pin("dat-export")
     logs, odds = ([r for r in db.md_rows(ROOT / "research" / f) if r.get("kind")] for f in (LOGS, ODDS))
     file = datasets.DATA / RATES
@@ -85,7 +85,7 @@ def build_rates(tmp: Path) -> None:
     with file.open("w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, COLUMNS, delimiter="\t", lineterminator="\n", quoting=csv.QUOTE_NONE, quotechar=None)
         w.writeheader()
-        w.writerows(rates(get.export(), logs, odds, client))
+        w.writerows(rates(repoe_items_capture.export(), logs, odds, client))
     datasets.stamp(file.parent, [client, LOGS, ODDS])
 
 
@@ -190,8 +190,8 @@ def client_graph(tmp: Path) -> tuple[bytes, str]:
 
 def build_tree(psg: Path | None = None, page: Path | None = None) -> str:
     """Fetch and write the tree. `psg` and `page`: files that are here already."""
-    import get
-    csvs = get.export()
+    import repoe_items_capture
+    csvs = repoe_items_capture.export()
     with tempfile.TemporaryDirectory() as tmp:
         data, patch = (psg.read_bytes(), "file") if psg else client_graph(Path(tmp))
     lines = words(page.read_text(encoding="utf-8", errors="replace") if page else fetch(PAGE))

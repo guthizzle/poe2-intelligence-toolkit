@@ -36,7 +36,6 @@ Not searched: item modifiers (tools/mods.py), prices (tools/prices.py), rare lis
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import re
 import sqlite3
@@ -46,10 +45,10 @@ from pathlib import Path
 
 import blind
 import db
+import game_index
 import known_by
-import obtainable
-import paths
 import toolkit
+from game_index import UNIQUES, facts, meta, passive_text, slug, unique_text
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_OUTPUT = 6000      # characters --open prints unless --all is given
@@ -61,9 +60,8 @@ WEIGHT = {"library": 1.6, "decision": 1.3, "test": 1.2, "ledger": 1.2, "keyword"
           "ascendancy": 1.0, "passive": 0.8, "base": 0.8, "rune": 0.8, "project": 0.9, "dataset": 0.8, "rules": 0.8, "sorted": 0.8,
           "ladder": 0.5, "raw": 0.5}
 # What every copy has once it is set up. The glossary and your own ledgers can be absent for good (governance/setup.md).
-DATA_FILES = ("data/uniques/uniques.jsonl", "data/item-bases/bases.jsonl",
+DATA_FILES = (UNIQUES, "data/item-bases/bases.jsonl",
               "data/item-mods/socketables.md", "data/skill-gems-1_0/gems")
-UNEVALUATED = "UNEVALUATED: no published stats"
 NAMED = ("gem", "unique", "affinity", "keyword", "base", "rune", "passive")
 # Player words the game's own text doesn't use.
 ALIASES = {"fiery": "ignited"}
@@ -87,10 +85,6 @@ def front_matter(text: str) -> tuple[dict[str, str], int]:
     return {k: v.strip().strip('"') for k, v in keys.items()}, len(text) if body == -1 else body + 1
 
 
-def slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"['’`]", "", text.lower())).strip("-")
-
-
 def kind_of(rel: str) -> str | None:
     """Kind of a markdown file, or None when it is not searched."""
     parts = rel.split("/")
@@ -111,17 +105,6 @@ def kind_of(rel: str) -> str | None:
     return {"decisions": "decision", "ledgers": "ledger"}.get(parts[0], "rules")
 
 
-def meta(kind: str, fm: dict[str, str]) -> dict[str, str | None]:
-    """What a reader must know before trusting a record, as separate fields. None means the file doesn't say."""
-    reviewed = None
-    if kind == "library":
-        reviewed = "unreviewed" if fm.get("reviewed", "pending") == "pending" else "reviewed"
-    elif kind in ("sorted", "raw"):
-        reviewed = "not reviewed, verify only"
-    return {"kind": kind, "confidence": fm.get("confidence") or None, "reviewed": reviewed, "status": fm.get("status") or None,
-            "game_version": fm.get("game_version") or None, "known_by": fm.get("known_by") or None}
-
-
 def label(m: dict[str, str | None]) -> str:
     """The fields of meta() as the one line shown with a match."""
     kind, stale = m["kind"], m["status"] == "stale"
@@ -137,28 +120,6 @@ def label(m: dict[str, str | None]) -> str:
         bits = [m["confidence"] or (None if stale else m["status"])]
     version = "version unknown" if m["game_version"] == "unknown" else m["game_version"]
     return ", ".join(b for b in [kind, *bits, "STALE" if stale else None, version] if b)
-
-
-def ledger_files(name: str) -> list[Path]:
-    """The files with a ledger's rows: the toolkit's own (ROOT is this copy, or a made-up one in a test), then yours."""
-    kept = ROOT / "ledgers" / f"{name}.jsonl"
-    return [*([kept] if kept.is_file() else []), *paths.parts(paths.private("ledgers", kept.name))]
-
-
-def jsonl(rel: str, files: list[Path] | None = None):
-    n = 0
-    # A private ledger is one file per session that added to it, so hundreds: read side by side, since a shared folder answers slowly.
-    for text in paths.read_all(paths.parts(ROOT / rel) if files is None else files):
-        for n, line in enumerate(io.StringIO(text), n + 1):
-            if line.strip():
-                yield n, json.loads(line)
-
-
-def dataset_version(name: str) -> str:
-    """The game version a dataset in data/ says it describes."""
-    readme = ROOT / "data" / name / "README.md"
-    fm = front_matter(readme.read_text(encoding="utf-8"))[0] if readme.exists() else {}
-    return fm.get("game_version") or "unknown"
 
 
 def page_records(path: Path, kind: str, gem_version: str = "unknown"):
@@ -207,78 +168,19 @@ def page_records(path: Path, kind: str, gem_version: str = "unknown"):
         yield (kind, f"{ref}#{key}", title, head, section, rel, first + body[:at].count("\n"), about)
 
 
-def unique_text(u: dict) -> str:
-    # Lines the game offers as either/or are kept as lists.
-    mods = [" / ".join(m) if isinstance(m, list) else m for key in ("implicit", "explicit", "cultivated_mods", "utility_lines", "hidden_lines")
-            for m in u.get(key) or []]
-    head = [f"{u['base_type']} ({u['item_class']}), {u['requirements']}" if u["base_type"] else "stats not published"]
-    if u["grants_skills"]:
-        head.append("Grants skill: " + ", ".join(u["grants_skills"]))
-    if u.get("second_names"):
-        head.append("Also called: " + ", ".join(u["second_names"]))
-    if u.get("some_copies"):
-        mods.append("Only some copies have: " + "; ".join(u["some_copies"]))
-    return "\n".join(head + mods + [f"1.0 change vs 0.5: {u['change_0_5_to_1_0'] or 'unknown'}"])
-
-
-def passive_text(r: dict) -> str:
-    more = [f"Anoint: {', '.join(r['anoint'])}"] if r.get("anoint") else []
-    return "\n".join([*r["stats"], *more, *([f"Only once you have: {r['needs']}"] if r.get("needs") else [])])
-
-
 def data_records():
-    fm = {"game_version": dataset_version("uniques")}
-    rel = "data/uniques/uniques.jsonl"
-    for n, u in jsonl(rel):
-        yield ("unique", f"unique/{slug(u['name'])}", u["name"], u["slot"], unique_text(u), rel, n,
-               meta("unique", fm | {"status": UNEVALUATED if u["stats"] == "not-published" else ""}))
-    rel, fm = "data/affinities/affinities.jsonl", {"game_version": dataset_version("affinities")}
-    for n, a in jsonl(rel) if (ROOT / rel).exists() else ():
-        need = f"Each equipped item with a modifier tagged {a['tag']} adds the next bonus:"
-        yield ("affinity", f"affinity/{a['id']}", a["name"], a["tag"], "\n".join([need, *(f"{i}. {b}" for i, b in enumerate(a["bonuses"], 1))]), rel, n, meta("affinity", fm))
-    rel = "data/keywords/keywords.jsonl"
-    for n, k in jsonl(rel):  # the source page states no version; some rows are checked against the client's own table
-        yield ("keyword", k["id"], k["term"], "", k["text"], rel, n,
-               meta("keyword", {"game_version": dataset_version("keywords"), "status": "game data" if k.get("client") else "game data, version likely"}))
-    fm = {"game_version": dataset_version("passives-1_0")}
-    rel, seen = "data/passives-1_0/passives.jsonl", {}
-    for n, r in jsonl(rel) if (ROOT / rel).exists() else ():
-        if r["kind"] not in ("keystone", "notable", "jewel socket"):   # hundreds of small ones share a few names: --node has them
-            continue
-        key = slug(r["name"])
-        seen[key] = seen.get(key, 0) + 1
-        yield ("passive", f"passive/{key}" + (f"-{seen[key]}" if seen[key] > 1 else ""), r["name"], r["kind"], passive_text(r), rel, n, meta("passive", fm))
-    fm = {"game_version": dataset_version("item-bases")}
-    rel = "data/item-bases/bases.jsonl"
-    for n, b in jsonl(rel):
-        if b["release_state"] != "released" and not b.get("made_from") or b["name"].startswith("["):
-            continue
-        implicits = [i["text"] for i in b.get("implicits") or []]
-        never = obtainable.never_rare().get(b["name"])
-        text = "\n".join([f"{b['class_name']}, " + (f"no rare can have it: {never}" if never else f"drops from level {b['drop_level']}"), *implicits])
-        yield ("base", f"base/{b['id'].rsplit('/', 1)[-1]}", b["name"], b["class_name"], text, rel, n, meta("base", fm))
-    fm = {"game_version": dataset_version("item-mods")}
-    rel = "data/item-mods/socketables.md"
-    path = ROOT / rel
-    if path.exists():
-        rows: dict[str, list] = {}
-        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
-            if len(cells) == 7 and cells[0] != "Socketable" and not cells[0].startswith("-"):
-                rows.setdefault(cells[0], [n, cells[1], []])[2].append(
-                    f"{cells[4]}: {cells[5]}" + (f" (bonded: {cells[6]})" if cells[6] else ""))
-        for name, (n, sort, lines) in rows.items():
-            yield ("rune", f"rune/{slug(name)}", name, sort, "\n".join(lines), rel, n, meta("rune", fm))
-    names = {p.name.split(".")[0] for folder in (ROOT / "ledgers", paths.private("ledgers")) for p in folder.glob("*.jsonl")}
-    for name in sorted(names - {"pob-deltas"}):  # its 38,000 measurements are for --node
+    """The game's own data, then what was saved in the ledgers."""
+    yield from game_index.game_records()
+    import records as saved
+    for name in sorted({*saved.LEDGERS} - {"pob-deltas"}):  # its 38,000 measurements are for --node
         rel, seen = f"ledgers/{name}.jsonl", set()
-        for n, r in jsonl(rel, ledger_files(name)):
+        for n, r in enumerate(saved.rows(name), 1):
             if r["id"] in seen:  # one of your combos that this toolkit now ships
                 continue
             seen.add(r["id"])
             title = str(r.get("subject") or r.get("claim") or r.get("change") or r.get("mechanic") or r["id"])
             text = "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v}"
-                             for k, v in r.items() if k not in ("id", "by", "game_version", "confidence", "watch"))
+                             for k, v in r.items() if k not in ("id", "by", "game_version", "confidence", "watch", "_line"))
             yield ("ledger", r["id"], title, name, text, rel, n,
                    meta("ledger", r | {"known_by": str(known_by.for_row(name, r) or "")}))
 
@@ -286,7 +188,7 @@ def data_records():
 def records():
     folders = ("research", "data", "decisions", "governance", "ledgers", "projects", "gaps")
     paths = [p for f in folders for p in sorted((ROOT / f).rglob("*.md"))] + sorted(ROOT.glob("*.md"))
-    gems = dataset_version("skill-gems-1_0")
+    gems = db.version("skill-gems-1_0")
     for path in paths:
         rel = path.relative_to(ROOT).as_posix()
         kind = None if "/_" in rel or "/templates/" in rel else kind_of(rel)
@@ -429,9 +331,9 @@ def build_mechanics(text: str, known: set[str]) -> list[str]:
 
 def filter_uniques(mechs=(), new=False, slot=None, max_level=None, text=None, build=None) -> tuple[list[tuple[dict, list[str], bool]], list[str], list[str]]:
     """(unique, lines that match, only as defence) rows, the mechanics used, and new uniques nobody has stats for."""
-    rows = [u for _, u in jsonl("data/uniques/uniques.jsonl")]
+    rows = facts(UNIQUES)
     if not rows:
-        raise SystemExit("data/uniques/uniques.jsonl is missing or empty in this copy, so uniques can't be filtered")
+        raise SystemExit(f"{UNIQUES} is missing or empty in this copy, so uniques can't be filtered")
     known = {m for u in rows for m in u["mechanics"]}
     mechs = list(mechs)
     unknown = [m for m in mechs if m not in known]
@@ -468,8 +370,8 @@ def filter_uniques(mechs=(), new=False, slot=None, max_level=None, text=None, bu
 
 def node_text(name: str) -> str:
     """The words of every main-tree passive with this name."""
-    rel = "data/passives-1_0/passives.jsonl"
-    rows = [r for _, r in jsonl(rel) if r["name"].lower() == name.lower()] if (ROOT / rel).exists() else []
+    path = ROOT / "data/passives-1_0/passives.jsonl"
+    rows = db.where(path, name=name) if path.exists() else []
     out = [f"{r['name']} ({r['kind']}, {len(r['ids'])} on the tree): " + "; ".join(passive_text(r).splitlines()) for r in rows]
     if any(r["kind"] == "jewel socket" for r in rows):   # its line only names the kind of socket: the game's own words say what fits in
         said = " ".join(s for r in rows for s in r["stats"]).lower()
@@ -481,10 +383,9 @@ def node_summary(name: str) -> str:
     """What the PoB runs in ledgers/pob-deltas.jsonl say about one passive, without printing the rows."""
     import records as saved  # noqa: E402
     summed = ROOT / "data" / "passive-weights" / "weights.jsonl"
-    files = ledger_files("pob-deltas") or paths.parts(summed)
-    rows = [*saved.rows("pob-deltas", name=name), *(r for _, r in jsonl("data/passive-weights/weights.jsonl") if r["name"].lower() == name.lower())]
+    rows = [*saved.rows("pob-deltas", name=name), *(db.where(summed, name=name) if summed.exists() else [])]
     if not rows:
-        return f"no PoB runs for a passive called {name!r}" if files else "no PoB runs are saved in this copy"
+        return f"no PoB runs for a passive called {name!r}" if summed.exists() or saved.rows("pob-deltas") else "no PoB runs are saved in this copy"
     import weights_carry  # noqa: E402
     old = [r for r in rows if not weights_carry.weight(r)]
     note = f"\n  OLD: {len(old)} of these rows are from a version where this passive wasn't shown to work the same (tools/weights_carry.py); left out below" if old else ""
@@ -531,7 +432,7 @@ def print_open(rows: list[tuple], everything: bool) -> None:
 def print_uniques(args) -> None:
     rows, mechs, blank = filter_uniques([m for m in (args.mech or "").split(",") if m], args.new, args.slot, args.max_level, args.text, args.build)
     print(f"{len(rows)} uniques" + (", new in 1.0" if args.new else "") + (f", with {' or '.join(mechs)}" if mechs else "")
-          + f"  [game data, {dataset_version('uniques')}]. Listed in 1.0 doesn't prove it drops: check tools/obtainable.py and items/unique-sources.")
+          + f"  [game data, {db.version('uniques')}]. Listed in 1.0 doesn't prove it drops: check tools/obtainable.py and items/unique-sources.")
     shown = rows if args.all else rows[:args.n or 15]
     for u, lines, defence in shown:
         text = " | ".join(lines)
@@ -548,7 +449,7 @@ def hint(question: str) -> str:
     """The filter to run when the question asks for a list of uniques."""
     if "uniques" not in tokens(question):
         return ""
-    known = {m for _, u in jsonl("data/uniques/uniques.jsonl") for m in u["mechanics"]}
+    known = {m for u in facts(UNIQUES) for m in u["mechanics"]}
     mechs = build_mechanics(question, known)
     if not mechs:
         return ""

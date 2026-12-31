@@ -21,7 +21,6 @@ Instructions and what a fresh copy can't do yet: governance/setup.md.
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
 import importlib.util
 import json
@@ -34,7 +33,9 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import datasets  # noqa: E402
 import paths  # noqa: E402
+import pob_sync  # noqa: E402
 import private_check  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -95,11 +96,6 @@ def ensure_tables() -> str:
     if missing_tables():
         unpack_tables()
     return missing_tables()
-
-
-def pob_ready(name: str = "pob-poe2") -> bool:
-    pob, pinned = VENDOR / name, json.loads((VENDOR / f"{name}.lock").read_text(encoding="utf-8"))["commit"]
-    return (pob / ".git").exists() and git("rev-parse", "HEAD", cwd=pob) == pinned and (pob / "src" / "Data" / "Gems.lua").exists()
 
 
 def build(rebuild: bool) -> int:
@@ -181,26 +177,15 @@ def save_tables() -> None:
     print(f"saved   {len(files)} table files to {saved}. Other copies load them the next time they run setup")
 
 
-def rows(path: Path) -> int:
-    text = path.read_text(encoding="utf-8")
-    if path.suffix == ".jsonl":
-        return sum(1 for line in text.splitlines() if json.loads(line))
-    if path.suffix == ".md":  # one table row a line; a heading and a rule start each table
-        lines = [x for x in text.splitlines() if x.startswith("|")]
-        return len(lines) - 2 * sum(x.startswith("|---") for x in lines)
-    with open(path, encoding="utf-8", newline="") as f:
-        return sum(1 for _ in csv.reader(f, delimiter="\t" if path.suffix == ".tsv" else ",")) - 1
-
-
 def check() -> list[str]:
     """What is missing or looks wrong, in words. Empty means the copy is ready."""
-    bad = [] if pob_ready() else ["Path of Building is not fetched at the pinned commit"]
+    bad = [] if pob_sync.ready() else ["Path of Building is not fetched at the pinned commit"]
     for name, (rel, least) in TABLES.items():
         path = ROOT / rel
         if not path.exists():
             bad.append(f"{name}: {rel} is missing")
             continue
-        n = rows(path)
+        n = datasets.count(path)
         print(f"{'ok' if n >= least else 'SHORT':7} {name}: {n} rows")
         if n < least:
             bad.append(f"{name}: {n} rows, expected at least {least}")
@@ -249,7 +234,7 @@ def main() -> int:
     if not a.check:
         need_packages()
         for name, label, args in (("pob-poe2", "Path of Building", []), ("pob-poe2-old", "Path of Building with 0.5 numbers", ["--old"])):
-            if pob_ready(name):
+            if pob_sync.ready(name):
                 print(f"ready   {label}")
             else:
                 run("pob_sync.py", *args)

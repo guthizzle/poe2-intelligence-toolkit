@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tree_path  # noqa: E402
 from formula import BadFormula, Formula, Hold  # noqa: E402
 
 KEEP = ("tree", "passive", "item", "base", "modifier", "rune", "anoint", "support")
@@ -101,9 +102,8 @@ def read(said: str, kinds: tuple[str, ...]) -> list[Want]:
 
 @functools.lru_cache(None)
 def passive_names() -> set[str]:
-    import make_build
-    nodes = [n for n in make_build.tree_data()["nodes"].values() if isinstance(n, dict)]
-    return {str(n.get("name")).lower() for n in nodes} | {s.lower() for n in nodes for s in make_build.options(n).values()}
+    nodes = [n for n in tree_path.load_all()["nodes"].values() if isinstance(n, dict)]
+    return {str(n.get("name")).lower() for n in nodes} | {s.lower() for n in nodes for s in tree_path.options(n).values()}
 
 
 @functools.lru_cache(None)

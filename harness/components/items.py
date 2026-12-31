@@ -7,11 +7,10 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import difflib
-import json
 import re
 from pathlib import Path
 
-from harness.core import (ROOT, Answer, Problem, Tool, next_call, rel, source, utc, warn, words)
+from harness.core import (Answer, Problem, Tool, next_call, rel, source, utc, warn, words)
 
 KINDS = ["unique", "base", "gem", "rune", "currency"]
 SLOTS = ["amulet", "belt", "body-armour", "boots", "charm", "flask", "gloves", "helmet", "jewel", "offhand", "relic", "ring",
@@ -32,12 +31,9 @@ def missing_warnings() -> list[dict]:
 
 def short_tables() -> str:
     """What the item tables lack when setup built them from Path of Building alone, or ""."""
-    import find
-    try:
-        built = json.loads((find.ROOT / "data/uniques/_source.json").read_text(encoding="utf-8"))["built_from"]
-    except (OSError, ValueError, KeyError):
-        return ""
-    if not all(s.startswith("pob-poe2") for s in built):
+    import db
+    built = [name for name, in db.game().execute("select name from source where dataset = 'uniques'")]
+    if not built or not all(s.startswith("pob-poe2") for s in built):
         return ""
     return "The item tables here come from Path of Building alone, which lacks tablets, waystones, relics and some uniques."
 
@@ -45,7 +41,7 @@ def short_tables() -> str:
 def record(row: tuple) -> dict:
     """The data file's own line behind a search row."""
     import find
-    return next(r for n, r in find.jsonl(row[5]) if n == row[6])
+    return find.facts(row[5])[row[6] - 1]
 
 
 # --- finding the name ---------------------------------------------------------
@@ -90,7 +86,7 @@ def pick(name: str, kind: str | None, things: list[dict]) -> tuple[dict, list[di
     same = [t for t in things if t["words"] == want]
     if not same and want:  # a unique's old name is only kept squashed: "infernoclasp"
         import find
-        old = {u["name"] for _, u in find.jsonl(NAME_FILES[0]) if "".join(want) in (u["renamed_from"], *("".join(words(n)) for n in u.get("second_names", ())))}
+        old = {u["name"] for u in find.facts(NAME_FILES[0]) if "".join(want) in (u["renamed_from"], *("".join(words(n)) for n in u.get("second_names", ())))}
         same = [t for t in things if t["kind"] == "unique" and t["name"] in old]
     hits = [t for t in same if kind in (None, t["kind"])]
     if same and not hits:
@@ -281,7 +277,8 @@ def filter_uniques(limit: int, offset: int, new_in_1_0: bool, build: str | None 
     import find
     if not (build or mechanics or slot or max_level or text or new_in_1_0):
         raise Problem("invalid", "Give at least one filter: build, mechanics, new_in_1_0, slot, max_level or text.")
-    known = {m for _, u in find.jsonl(NAME_FILES[0]) for m in u["mechanics"]}
+    import db
+    known = {m for u in find.facts(NAME_FILES[0]) for m in u["mechanics"]}
     if not known:
         raise Problem("unavailable", f"{NAME_FILES[0]} is missing or empty in this copy, so uniques can't be filtered. "
                                      "That doesn't mean none fit.")
@@ -304,7 +301,7 @@ def filter_uniques(limit: int, offset: int, new_in_1_0: bool, build: str | None 
         return next_call("filter_uniques", **asked, mechanics=mechanics, limit=limit, offset=offset + kept)
 
     left = len(rows) - offset - len(page)
-    version = find.front_matter((find.ROOT / "data/uniques/README.md").read_text(encoding="utf-8"))[0].get("game_version")
+    version = db.version("uniques")
     warnings = [warn("listed_is_not_obtainable")]
     if blank:
         warnings.append(warn("partial_data", f"UNEVALUATED: {len(blank)} uniques were not judged, because their stats aren't published or only partly. Name them (cannot_judge)."))

@@ -50,7 +50,7 @@ import db  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "trade"
-UNIQUES = ROOT / "data" / "uniques" / "by-slot"
+UNIQUES = ROOT / "data" / "uniques" / "uniques.jsonl"
 SITE = "https://www.pathofexile.com/trade2/search/poe2/"
 NUM = re.compile(r"[+-]?\d+(?:\.\d+)?")
 RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)\s*[—–-]\s*(-?\d+(?:\.\d+)?)\)")
@@ -60,6 +60,20 @@ KINDS = ("enchant", "fractured", "desecrated", "crafted")   # written before a m
 
 class NotFound(Exception):
     pass
+
+
+@functools.lru_cache(maxsize=1)
+def filters() -> dict[str, dict]:
+    """{filter: {"group", "text", "options": {id: text}}} of the trade site."""
+    out = {i: {"group": group, "text": text, "options": {}} for i, group, text in db.game().execute("select id, group_name, text from trade_filter order by rowid")}
+    for i, option, text in db.game().execute("select filter_id, id, text from trade_filter_option order by filter_id, n"):
+        out[i]["options"][option] = text
+    return out
+
+
+def leagues() -> list[str]:
+    """The leagues the trade site offers, the current one first."""
+    return [name for name, in db.game().execute("select name from trade_league order by n")]
 
 
 def read_tsv(name: str) -> list[dict[str, str]]:
@@ -220,24 +234,22 @@ def worst_best(text: str) -> tuple[str, str]:
     return tuple(RANGE.sub(lambda m, p=p: p(m[1], m[2], key=float), text) for p in pick)
 
 
+def unique(name: str) -> list[dict]:
+    """The unique with this name, as a list: empty when the data has none."""
+    return [u for u in db.where(UNIQUES, name=name) if u["name"] == name][:1]
+
+
 def unique_rolls(name: str) -> list[tuple[str, str]]:
     """(mod text, same text at a top-quarter roll) for each mod of a unique that rolls a range (D-uniques)."""
-    for page in sorted(UNIQUES.glob("*.md")):
-        text = page.read_text(encoding="utf-8")
-        if f"\n## {name}\n" not in text:
+    rolls = []
+    for line in (x for u in unique(name) for x in (*u["implicit"], *u["explicit"])):
+        if line.startswith("[") or not RANGE.search(line):
             continue
-        section = text.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0]
-        rolls = []
-        for line in re.findall(r"^- (.*)$", section, re.M):
-            if line.startswith(("1.0 notes", "[")) or not RANGE.search(line):
-                continue
-            line = line.removeprefix("(implicit) ")
-            pick = (min, max) if more_is_better(line) else (max, min)
-            good = RANGE.sub(lambda m: str(number(round((w := pick[0](float(m[1]), float(m[2]))) + 0.75 * (pick[1](float(m[1]), float(m[2])) - w),
-                                                        1 if "." in m[0] else 0))), line)
-            rolls.append((line, good))
-        return rolls
-    return []
+        pick = (min, max) if more_is_better(line) else (max, min)
+        good = RANGE.sub(lambda m: str(number(round((w := pick[0](float(m[1]), float(m[2]))) + 0.75 * (pick[1](float(m[1]), float(m[2])) - w),
+                                                    1 if "." in m[0] else 0))), line)
+        rolls.append((line, good))
+    return rolls
 
 
 def shape(text: str) -> str:
@@ -253,16 +265,15 @@ def option_id(filter_id: str, spec: dict, value: str) -> str:
 
 
 def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
-    meta = json.loads((DATA / "filters.json").read_text(encoding="utf-8"))
-    specs = meta["filters"]
+    specs = filters()
     stats = [r for r in read_tsv("stats.tsv") if r["kinds"] not in ("sanctum", "skill")]
     said: list[str] = []
     query: dict = {"status": {"option": option_id("status", specs["status"], args.status)}}
-    filters: dict = {}
+    asked: dict = {}
     scope = ""
 
     def put(fid: str, value: dict) -> None:
-        filters.setdefault(specs[fid]["group"], {"filters": {}})["filters"][fid] = value
+        asked.setdefault(specs[fid]["group"], {"filters": {}})["filters"][fid] = value
 
     if args.item:
         found, scope, label = find_item(args.item, item_list(), args.base)
@@ -337,12 +348,12 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
         if currencies != {"exalted"}:  # no option = the site converts every currency to exalted
             price["option"] = option_id("price", specs["price"], *currencies)
         put("price", price)
-    if filters:
-        query["filters"] = filters
+    if asked:
+        query["filters"] = asked
     if len(query) == 1:
         raise NotFound("nothing to search for: give an item, a category or a mod")
-    if args.league not in meta["leagues"]:
-        raise NotFound(f'no league "{args.league}". Leagues: ' + ", ".join(meta["leagues"]))
+    if args.league not in leagues():
+        raise NotFound(f'no league "{args.league}". Leagues: ' + ", ".join(leagues()))
     return {"query": query, "sort": {"price": "asc"}}, said
 
 
@@ -351,7 +362,7 @@ def link(search: dict, league: str) -> str:
 
 
 def default_league() -> str:
-    return json.loads((DATA / "filters.json").read_text(encoding="utf-8"))["leagues"][0]
+    return leagues()[0]
 
 
 def parser() -> argparse.ArgumentParser:
@@ -377,10 +388,9 @@ def parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = parser().parse_args()
-    meta = json.loads((DATA / "filters.json").read_text(encoding="utf-8"))
-    args.league = args.league or meta["leagues"][0]
+    args.league = args.league or default_league()
     if args.list_filters:
-        for fid, f in meta["filters"].items():
+        for fid, f in filters().items():
             print(f"{fid}: {f['text']}" + (f" ({', '.join(f['options'])})" if f["options"] else ""))
         return 0
     try:

@@ -235,6 +235,9 @@ SETS = {s.file: s for s in (
     Set("npc-dialogue/npcs.tsv", "npc", same("id", "name", "flag"), source="dat-export"),
     Set("npc-dialogue/lines.jsonl", "npc_line", same("id", "text", "script", npc="npc_id"),
         (Child("npc_line_flag", lambda r: [(kind, n, f) for kind, found in r["flags"].items() for n, f in enumerate(found, 1)]),), source="dat-export"),
+    Set("passive-weights/weights.jsonl", "passive_weight", same("name", "change_kind", "method", "runs", "game_version", "pob_commit"),
+        more=lambda r: {"node": int(r["key"]), "context": " ".join(r["context"]), "points": r["cost"]["points"], "dps_percent": r["delta"]["dps_pct"], "ehp_percent": r["delta"]["ehp_pct"]}),
+    Set("skill-gems-1_0/lineage-levels.tsv", "lineage_level", same("name"), source="pob-poe2", more=lambda r: {"level": int(r["requires_level"]) if r["requires_level"].isdigit() else None}),
     Set("trade/stats.tsv", "trade_stat", same("text", stat="id"), (Child("trade_stat_kind", _words("kinds", ","), ("id", "text")),), source="pob-poe2"),
     Set("trade/items.tsv", "trade_item", same("type", "variant", group="group_name", unique="unique_name"), source="pob-poe2"),
 )}
@@ -316,9 +319,9 @@ def sources(con: sqlite3.Connection, folder: Path) -> dict[str, int]:
     out = {}
     for name in datasets.read(folder).get("built_from", ["ships with the toolkit"]):
         short, _, commit = name.partition("@")
-        out[short] = con.execute('insert into "source" (name, url, version, game_version, fetched_at, command) values (?, ?, ?, ?, ?, ?)',
+        out[short] = con.execute('insert into "source" (name, url, version, game_version, fetched_at, command, dataset) values (?, ?, ?, ?, ?, ?, ?)',
                                  (short, repos.get(short, f"research/{short}" if short.startswith("raw/") else "this repository"), commit or None,
-                                  version[1] if version else "unknown", at, datasets.BUILD.get(folder.name, "ships in Git"))).lastrowid
+                                  version[1] if version else "unknown", at, datasets.BUILD.get(folder.name, "ships in Git"), folder.name)).lastrowid
     return out
 
 
@@ -365,7 +368,9 @@ def extras(con: sqlite3.Connection, ids: dict[str, dict[str, int]]) -> None:
             con.executemany("insert into passive_line values (?, ?, ?)", [(i, n, t) for n, t in enumerate(re.findall(r"^- (.+)$", rest, re.M), 1)])
     filters = DATA / "trade" / "filters.json"
     if filters.exists():
-        for name, f in json.loads(filters.read_text(encoding="utf-8"))["filters"].items():
+        found = json.loads(filters.read_text(encoding="utf-8"))
+        con.executemany("insert into trade_league values (?, ?)", enumerate(found["leagues"], 1))
+        for name, f in found["filters"].items():
             con.execute("insert into trade_filter values (?, ?, ?, NULL)", (name, f["group"], f.get("text")))
             con.executemany("insert into trade_filter_option values (?, ?, ?, ?)", [(name, n, *o) for n, o in enumerate((f.get("options") or {}).items(), 1)])
 
@@ -474,6 +479,11 @@ def weights(con: sqlite3.Connection) -> None:
     if not (DATA / "item-mods/mods.jsonl").exists():
         return
     version = (con.execute("select game_version from source where name = 'repoe-poe2'").fetchone() or [None])[0]
+    if mod_weights.COE.exists():
+        page = ROOT / "research" / "raw" / mod_weights.COE.with_suffix(".md").name
+        said = re.search(r"^game_version: *(\S+)", page.read_text(encoding="utf-8"), re.M) if page.exists() else None
+        con.execute("insert into source (name, url, game_version, fetched_at, command, dataset) values ('R-0374', 'https://www.craftofexile.com', ?, ?, 'read by hand', ?)",
+                    (said[1] if said else "unknown", mod_weights.COE.name[:10], mod_weights.COE.stem))
     lend = dict(con.execute("select pool, from_pool from craft_borrow"))
     in_play = {p for p, in con.execute("select distinct pool from item_base join craft_class on craft_class.class = item_base.class where pool is not null and in_play")}
     of, known = defaultdict(list), {i for i, in con.execute("select id from modifier")}
@@ -673,6 +683,12 @@ def where(path: Path | str, **wanted: str) -> list[dict]:
 
 
 # ---------------------------------------------------------------- the command
+def version(dataset: str) -> str:
+    """The game version a dataset in data/ says it describes: version("uniques")."""
+    found = game().execute("select game_version from source where dataset = ? limit 1", (dataset,)).fetchone()
+    return found[0] if found else "unknown"
+
+
 def tables(con: sqlite3.Connection) -> list[tuple[str, int]]:
     names = [n for n, in con.execute("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by rowid")]
     return [(n, con.execute(f'select count(*) from "{n}"').fetchone()[0]) for n in names]

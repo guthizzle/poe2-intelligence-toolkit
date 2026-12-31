@@ -345,7 +345,7 @@ GROUPS = {"Weapon 1": "Weapons", "Weapon 2": "Off hands", "Helmet": "Helmets", "
 
 def page() -> str:
     """What the Gear page reads, app/gear/gear.json in the private folder: a copy of the rows, with pictures."""
-    from campaign_kit import pictures
+    from item_art import pictures
     wear()
     rows = []
     for x in everything("all"):

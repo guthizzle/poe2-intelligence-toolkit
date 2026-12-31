@@ -8,10 +8,9 @@ from __future__ import annotations
 import difflib
 import re
 
-from harness.core import ROOT, Answer, Problem, Tool, next_call, rel, source, toolkit, warn, words
+from harness.core import Answer, Problem, Tool, next_call, rel, source, toolkit, warn, words
 
 SOURCES = ("item", "desecrated", "conquerors", "corrupted")
-README = ROOT / "data/item-mods/README.md"
 TIERS_HINT = "only the best tier of each modifier is listed; give text for every tier"
 
 
@@ -129,19 +128,12 @@ def get_item_mods(base: str, text: str | None = None, ilvl: int = 82, side: str 
     return Answer(data, sources_for(pool, [r for r in all_mods if r["generation_type"] in sides]), warnings_for(rows, no_chance), more, cut="mods", page=page)
 
 
-def field(text: str, key: str) -> str | None:
-    found = re.search(rf"\b{key}: ([a-z0-9.\-]+)", text)
-    return found and found[1]
-
-
 def sources_for(pool: str, rows: list[dict]) -> list[dict]:
-    readme = README.read_text(encoding="utf-8")
-    out = [source("D-item-mods", "dataset", f"data/item-mods/pools/{pool}.md", field(readme, "game_version"), field(readme, "confidence"))]
+    import db
+    import mod_weights
+    out = [source("D-item-mods", "dataset", f"data/item-mods/pools/{pool}.md", db.version("item-mods"), "likely")]   # the least sure part, its weights
     if any(r["weight_source"].startswith("coe") for r in rows):
-        import mods
-        page = (ROOT / "research" / "raw" / mods.mod_weights.COE.with_suffix(".md").name).read_text(encoding="utf-8")  # a raw entry, used as the dataset it is; it states no confidence
-        out.append(source("R-0374", "dataset", rel(mods.mod_weights.COE),
-                          field(page, "game_version"), field(page, "confidence")))
+        out.append(source("R-0374", "dataset", rel(mod_weights.COE), db.version(mod_weights.COE.stem), None))
     return out
 
 

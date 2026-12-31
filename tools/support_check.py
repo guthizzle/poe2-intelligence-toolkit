@@ -55,6 +55,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import db  # noqa: E402
 import obtainable  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -175,10 +176,9 @@ def load(src):
     return active, support
 
 
-def lineage_levels(path=os.path.join(ROOT, "data", "skill-gems-1_0", "lineage-levels.tsv")):
-    with open(path, encoding="utf-8") as f:
-        rows = [r.rstrip("\n").split("\t") for r in f][1:]
-    return {n: int(v) if v.isdigit() else 65 for n, v in rows}
+def lineage_levels():
+    """{lineage support: the character level it asks for}, 65 where nobody says."""
+    return {name: 65 if level is None else level for name, level in db.game().execute("select name, level from lineage_level")}
 
 
 def fits(skill, src=DEFAULT_SRC):

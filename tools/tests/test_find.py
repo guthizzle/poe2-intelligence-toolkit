@@ -24,6 +24,7 @@ from unittest import mock
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
 import find  # noqa: E402
+import game_index  # noqa: E402
 import passives_build  # noqa: E402
 from own_data import leave_out, needs  # noqa: E402
 
@@ -157,7 +158,7 @@ class Output(unittest.TestCase):
         rows = passives_build.rows({"7": node, "8": {"name": "Plain", "isJewelSocket": True}})
         self.assertEqual([(r["name"], r["kind"], r["anoint"]) for r in rows], [("Far Gift", "jewel socket", ["Fear", "Greed", "Ire"])])
         words = [{"term": "Grim Jewel Sockets", "text": "No unique jewel\nfits."}, {"term": "Jewel", "text": "A gem."}]
-        with mock.patch.object(find, "jsonl", lambda rel: enumerate(rows)), mock.patch.object(find.db, "rows", lambda path: words):
+        with mock.patch.object(find.db, "where", lambda path, name: rows[:1]), mock.patch.object(find.db, "rows", lambda path: words):
             self.assertEqual(find.node_text("far gift").splitlines(), [
                 "Far Gift (jewel socket, 1 on the tree): Grim Jewel Socket; Anoint: Fear, Greed, Ire", "    Grim Jewel Sockets: No unique jewel fits."])
 
@@ -177,7 +178,7 @@ class Output(unittest.TestCase):
 
     def test_missing_data_is_named(self):
         self.assertEqual(find.missing_data(), "")
-        with mock.patch.object(find, "ROOT", Path(__file__).parent):
+        with mock.patch.object(find, "ROOT", Path(__file__).parent), mock.patch.object(game_index, "ROOT", Path(__file__).parent):
             self.assertIn("data/uniques/uniques.jsonl", find.missing_data())
             with self.assertRaisesRegex(SystemExit, "missing or empty"):
                 find.filter_uniques(["minion"])

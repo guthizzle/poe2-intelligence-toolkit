@@ -20,7 +20,6 @@ import ledger  # noqa: E402
 import mod_weights  # noqa: E402
 import mods  # noqa: E402
 import own_data  # noqa: E402
-import paths  # noqa: E402
 import records  # noqa: E402
 import run  # noqa: E402
 import tree_weights as tw  # noqa: E402
@@ -100,7 +99,6 @@ class PrivateLedgers(unittest.TestCase):
         self.assertEqual((len(rows), len({r["id"] for r in rows})), (30, 30))
         self.assertEqual([p for r in rows for p in ledger.row_problems("stat-prices", {k: v for k, v in r.items() if k != "_line"})], [])
         self.assertEqual(len(list((self.tmp / "own" / "ledgers").iterdir())), 6, "one file per session")
-        self.assertEqual([r["id"] for _, r in find.jsonl("", ledger.files("stat-prices"))], [r["id"] for r in rows])
 
 
 class CombinedWeights(unittest.TestCase):
@@ -200,7 +198,7 @@ class LeftOut(unittest.TestCase):
 class Search(unittest.TestCase):
     def test_empty_ledgers_are_not_missing_data(self):
         """Else a copy without verdicts could never say that something isn't in the library."""
-        with mock.patch.object(find, "ledger_files", return_value=[]):
+        with mock.patch.object(records, "rows", return_value=[]):
             self.assertEqual(find.missing_data(), "")
 
 

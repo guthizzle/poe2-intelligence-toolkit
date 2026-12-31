@@ -83,7 +83,6 @@ PSEUDO |= {"spirit": "explicit.stat_3981240776", "rarity": "explicit.stat_391748
 EXPLICIT = {"fire_res": "3372524247", "cold_res": "4220027924", "lightning_res": "1671376347"}
 SINGLE = {**{v: k for k, v in EXPLICIT.items()}, "4080418644": "str", "3261801346": "dex", "328541901": "int", "3981240776": "spirit", "3917489142": "rarity", "2923486259": "chaos_res"}
 ALL_RES, ALL_ATTR = ["2901986750"], ["1379411836", "2897413282"]
-SOME_COPIES = "only some copies have"  # how the game data writes lines that differ from copy to copy (Mageblood's legacies)
 CARRIES = 0.15  # our choice: a modifier worth this share of the damage is asked for by name, never as one of several
 SOCKETS = {"Helmet": 1, "Body Armour": 2, "Gloves": 1, "Boots": 1}  # normal limits, crafting/currency
 RUNES = ((30, 18, "Greater * Rune"), (15, 14, "* Rune"), (1, 10, "Lesser * Rune"))  # level, resistance, name (D-item-mods); Perfect ones cost far more
@@ -248,8 +247,7 @@ class Planner:
         self.bases = bases()
         self.stats = [r for r in tl.read_tsv("stats.tsv") if r["kinds"] not in ("sanctum", "skill")]
         self.items = tl.item_list()
-        meta = json.loads((tl.DATA / "filters.json").read_text(encoding="utf-8"))
-        self.filters, self.leagues = meta["filters"], meta["leagues"]
+        self.filters, self.leagues = tl.filters(), tl.leagues()
         self.categories = {c.rpartition(".")[2]: c for c in self.filters["category"]["options"]}
         self.mods = db.rows(ROOT / "data" / "item-mods" / "mods.jsonl")
         for m in self.mods:
@@ -462,29 +460,18 @@ class Planner:
 
     def fixed_shapes(self, name: str, implicits: bool = True) -> set[str] | None:
         """Mods every copy of a unique has (D-uniques), numbers replaced by #."""
-        section = self.unique_page(name)
-        if section is None:
+        u = next(iter(tl.unique(name)), None)
+        if u is None:
             return None
-        lines = [x for x in re.findall(r"^- (.*)$", section, re.M) if not x.startswith(("1.0 notes", "Grants:", "Only some copies have:")) and not unique_copies.LEGACY.fullmatch(x)]   # a table built from Path of Building alone names all of a Mageblood's Legacies here
-        return {tl.shape(x.removeprefix("(implicit) ")) for x in lines if implicits or not x.startswith("(implicit)")}
+        lines = [x for x in (*(u["implicit"] if implicits else ()), *u["explicit"]) if not unique_copies.LEGACY.fullmatch(x)]   # a table built from Path of Building alone names all of a Mageblood's Legacies here
+        return {tl.shape(x) for x in lines}
 
     def drawn_shapes(self, name: str) -> set[str]:
         """Mods only some copies of a unique have, such as a Mageblood's Legacies."""
-        lines = re.findall(r"^- (.*)$", self.unique_page(name) or "", re.M)
-        some = [y.strip() for x in lines if x.lower().startswith(SOME_COPIES) for y in x.split(":", 1)[-1].split("•")]
-        return {tl.shape(x) for x in [*some, *filter(unique_copies.LEGACY.fullmatch, lines)] if x}
-
-    @staticmethod
-    def unique_page(name: str) -> str | None:
-        for page in sorted(tl.UNIQUES.glob("*.md")):
-            text = page.read_text(encoding="utf-8")
-            if f"\n## {name}\n" in text:
-                return text.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0]
-        return None
+        return {tl.shape(x) for u in tl.unique(name) for x in (*u["some_copies"], *filter(unique_copies.LEGACY.fullmatch, u["explicit"]))}
 
     def unique_level(self, name: str, base: str) -> int:
-        m = re.search(r"· lvl (\d+)", self.unique_page(name) or "")
-        own = int(m[1]) if m else 0
+        own = next((u["level"] or 0 for u in tl.unique(name)), 0)
         return max(own, self.bases.get(base, {}).get("requirements", {}).get("level", 0) or 0)
 
     def plain(self, item: dict, cap: int) -> dict:

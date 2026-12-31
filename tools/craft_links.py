@@ -10,6 +10,7 @@ import re
 
 import craft_buyers
 import craft_market as market
+import db
 import listings
 import paths
 import trade_link
@@ -22,10 +23,8 @@ FLAT = re.compile(r"adds # to # (?:physical|elemental) damage( to attacks)?$")
 
 def category(base: str) -> str | None:
     """The trade site's own name for the kind of item a base is."""
-    index = json.loads((paths.private("crafting", "sim") / "index.json").read_text(encoding="utf-8"))
-    kind = next(b["kind"] for b in index["bases"] if b["name"] == base)
-    options = json.loads((trade_link.DATA / "filters.json").read_text(encoding="utf-8"))["filters"]["category"]["options"]
-    return next((k for k, v in options.items() if v == TRADE_KIND.get(kind, kind)), None)
+    kind, = db.game().execute("select class from item_base where name = ?", (base,)).fetchone()
+    return next((k for k, v in trade_link.filters()["category"]["options"].items() if v == TRADE_KIND.get(kind, kind)), None)
 
 
 def picks(base: str) -> dict:

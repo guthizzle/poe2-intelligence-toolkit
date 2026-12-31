@@ -124,7 +124,7 @@ class Setup(unittest.TestCase):
     def check(self, root: Path) -> list[str]:
         env = {**os.environ, "POE2_DATA_DIR": str(root / "private")}
         with mock.patch.object(setup_toolkit, "ROOT", root), mock.patch.dict(os.environ, env), \
-                mock.patch.object(setup_toolkit, "pob_ready", lambda: True), contextlib.redirect_stdout(io.StringIO()):
+                mock.patch.object(setup_toolkit.pob_sync, "ready", lambda: True), contextlib.redirect_stdout(io.StringIO()):
             return setup_toolkit.check()
 
     def test_empty_copy_is_not_ready(self):

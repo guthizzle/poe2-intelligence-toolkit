@@ -184,7 +184,7 @@ def ascend(pob: Pob, ways: dict[int, list[int]], base: dict, rate, drop: list[in
 def rewarded(passives: list, level: int) -> list:
     """The campaign rewards among these passives, with the usual ones where a saved build leaves some out."""
     nodes = make_build.tree_data()["nodes"]
-    choices = [{s for name in make_build.options(n).values() for s in (name.split(":")[0], name)} for n in nodes.values() if isinstance(n, dict) and n.get("isQuestReward") and n.get("options")]
+    choices = [{s for name in tree_path.options(n).values() for s in (name.split(":")[0], name)} for n in nodes.values() if isinstance(n, dict) and n.get("isQuestReward") and n.get("options")]
     have = [i for i in passives if any(i in c for c in choices) or isinstance(i, int) and nodes[i].get("isQuestReward") and not nodes[i].get("options")]
     return have + [i for i in make_build.rewards(level) if i not in have and not any(i in c and c & set(have) for c in choices)]
 
@@ -429,7 +429,7 @@ class Work:
         game, and PoB counts every choice at once: Far Shot and Point Blank both."""
         nodes, m, made = make_build.tree_data()["nodes"], None, []
         for i in [i for i in plan["loadouts"][0]["passives"] if isinstance(i, int) and nodes[i].get("isMultipleChoiceVariant")]:
-            names = list(make_build.options(nodes[i]).values())
+            names = list(tree_path.options(nodes[i]).values())
             plans = [with_loadout(plan, passives=[n if j == i else j for j in plan["loadouts"][0]["passives"]]) for n in names]
             got = [(self.score(x), -k, x) for k, x in enumerate(self.measure(plans)) if x]
             if got:
@@ -729,7 +729,7 @@ def draft(a: argparse.Namespace, folder: Path) -> int:
     x["name"], hands = build_stages.title(build_stages.of("", level_in(x["name"])).id, level_in(x["name"])), ""
     if giver and skill_test.TREE in x["custom"]:   # another ascendancy's build lent only its gear
         ids = {n["name"]: i for i, n in make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("ascendancyName") == giver[1]}
-        at = ids.get(giver[0]) or next(i for i, n in make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("ascendancyName") == giver[1] and giver[0] in make_build.options(n).values())
+        at = ids.get(giver[0]) or next(i for i, n in make_build.tree_data()["nodes"].items() if isinstance(n, dict) and n.get("ascendancyName") == giver[1] and giver[0] in tree_path.options(n).values())
         way = routes(make_build.tree_data()["nodes"], giver[1])[at]
         plan = in_hand(change_class(plan, plan["class"], giver[1], way if giver[0] in ids else [*way[:-1], giver[0]]))[0]   # a choice is taken by its name
     w = Work(folder, with_rewards(bare(plan)))

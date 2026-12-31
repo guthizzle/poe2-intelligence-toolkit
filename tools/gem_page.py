@@ -7,6 +7,7 @@ from quality, and what it sets off. One place reads it, so no tool opens a gem's
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from functools import lru_cache
 
@@ -50,3 +51,14 @@ def named() -> dict[str, list[str]]:
     for gem, (name, _) in every().items():
         out[name.lower()].append(gem)
     return dict(out)
+
+
+def skills_in(text: str) -> list[str]:
+    """The active skills a sentence names, longest names first, so "Ice Shot" isn't also "Shot"."""
+    out, left = [], f" {text.lower()} "
+    for name, in db.game().execute("select name from gem where kind = 'active' and comes_from = 'gem' order by length(name) desc, rowid"):
+        p = re.compile(rf"(?<![\w']){re.escape(name.lower())}(?![\w'])")
+        if p.search(left):
+            out.append(name)
+            left = p.sub(" ", left)
+    return out
