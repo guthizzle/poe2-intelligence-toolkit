@@ -119,7 +119,8 @@ def spare(r: dict) -> dict | None:
     {"side", "n": listings, "same": lines that don't raise it, "more": lines that do}. An owner who sees an open line asks for a reason, and "worth nothing" has to be measured."""
     of = {p["n"]: p["lines"] if "lines" in p else [x for x in r["lines"] if x["n"] == p["n"]] for p in r["places"]}
     ends = [p for p in r["places"] if not p["use"] and p.get("dps") and p["met"]]
-    side = next((s for s in ("suffix", "prefix") if ends and sum(p["met"] for p in ends if sum(x["side"] == s for x in of[p["n"]]) < 3) > 0.8 * sum(p["met"] for p in ends)), None)
+    room = lambda s, count: ends and sum(p["met"] for p in ends if sum(x["side"] == s and bool(count(x)) for x in of[p["n"]]) < 3) > 0.8 * sum(p["met"] for p in ends)  # noqa: E731
+    side = next((s for count in (lambda x: True, lambda x: x["good"]) for s in ("suffix", "prefix") if room(s, count)), None)   # a last line nobody pays for is as good as an open one: craft.route leaves out the step that adds it
     if r.get("finish") or not side:
         return None
     levels = lambda t: next(iter(re.findall(r"\+(\d) to Level of all (?:Melee|Projectile|Attack)", t)), "0")  # noqa: E731

@@ -460,6 +460,17 @@ class Buyers(unittest.TestCase):
                 aim = route_finder.Aim(["+80 to maximum Life", "+13% to Cold and Chaos Resistances"], ["+31% to Fire Resistance"] * 6, 4)
                 self.assertEqual(craft.half_done(types.SimpleNamespace(base="Oak Boots", ilvl=80), aim), ["boots need movement speed, and --want names none"])
 
+    def test_a_last_line_nobody_pays_for_counts_as_an_open_one(self):
+        """Half of the ends got a worthless sixth line, and the craft was refused for stopping half way (2026-12-31)."""
+        line = lambda n, side, text, good="": {"n": n, "side": side, "text": text, "good": good}  # noqa: E731
+        whole = lambda n: [line(n, "prefix", f"Adds {i} to 9 Fire Damage", "fire") for i in (1, 2, 3)] + [line(n, "suffix", "+4 to Level of all Melee Skills", "levels"), line(n, "suffix", "24% increased Attack Speed", "speed")]  # noqa: E731
+        ends = [{"n": n, "use": None, "role": "sell", "met": 0.5, "sells": 9.0, "dps": 700.0} for n in (1, 2)]
+        run = {"pool": "sticks", "base": "Oak Stick", "finish": None, "places": ends, "lines": whole(1) + whole(2) + [line(2, "suffix", "+20 to Dexterity")]}
+        saved = [{"base": "Oak Stick", "corrupted": False, "div": 5.0 + i % 7, "features": {"dps": 600.0 + 10 * i}, "mods": "+4 to Level of all Melee Skills", "rarity": {"# to dexterity": {"side": "suffix"} if i % 2 else None}} for i in range(60)]
+        with mock.patch.object(craft_buyers.market, "saved", return_value=saved):
+            left = craft_buyers.spare(run)
+        self.assertEqual((left["side"], left["same"], left["more"]), ("suffix", ["# to dexterity"], []))
+
     def test_an_opening_is_a_group_of_good_lines_that_asks_far_more_than_what_lacks_one(self):
         import craft_targets
         mods = [{"id": f"{n}{t}", "side": side, "src": "roll", "level": 1, "tier": 3 - t, "family": n, "groups": [n], "weight": 100, "text": text.format(t * 10, t * 10 + 9)}
