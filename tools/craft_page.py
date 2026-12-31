@@ -281,7 +281,7 @@ def on_base(r: dict) -> str:
         return ""
     a = "" if row["kind"].endswith("s") else "a "
     kind = f"{a}rare {row['kind'].lower()}"
-    return f"{row['base']:,} characters of level {row['level']} and more wear a rare {r['base']}, of {row['all']:,} with {kind}." if row["base"] else f"{row['all']:,} characters of level {row['level']} and more wear {kind}."
+    return f"{row['base']:,} characters of level {row['level']} and more wear a rare {r['base']}." if row["base"] else f"{row['all']:,} characters of level {row['level']} and more wear {kind}."
 
 
 def buyer(r: dict, short: bool = True) -> str:
@@ -360,6 +360,9 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         # The plan ends without it: worked out for one finished item, its prices stood beside those of all the others and read as a second opinion.
         r["basis"] = [b | ({"what": "sanctifying at the end", "says": f"not part of the plan: {worse[0]} worse off, and nothing can be crafted on it afterwards"} if b["what"] == "a last step" and (worse := re.findall(r"\d+% end(?= worse off)", b["says"])) else {})
                       for b in r["basis"] if b["what"] != "a last step" or "worse off" in b["says"]]
+        for b in r["basis"]:   # a note to whoever searches, and on the page it named a step the plan doesn't have
+            if b["what"] == craft.STOPS and (on := re.match(r"going on \((.*?)\) would bring ([\d.]+) after its cost instead of ([\d.]+)", b["says"])):
+                b["says"] = f"a rough sum says {on[1]} on the best usual end, worth {on[3]} div, could bring {on[2]} after its cost. It wasn't tested, so the plan sells"
         kept = blocks(r)
         give_up(r, kept)
         need = needs(r)
