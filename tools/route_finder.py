@@ -297,23 +297,27 @@ def in_order(lines: list[tuple[str, float, float, bool]], most: int = 8) -> dict
     any other line brings}. lines: (modifier, divines, how often it is on offer, worth nothing by itself) for every tier. Told by the places a reveal leads to, a list sent a 36% increased
     Physical Damage for 7 div ahead of a worthless line that brought 15, as the place it leads to held rolls up to 57% (2026-12-31)."""
     dull = [(b, n) for _, b, n, junk in lines if junk] or [min(((b, n) for _, b, n, _ in lines), default=(0.0, 1))]
-    usual = sum(b * n for b, n in dull) / sum(n for _, n in dull)
+    half, usual = sum(n for _, n in dull) / 2, 0.0
+    for b, n in sorted(dull):   # what most worthless lines leave it at: a few of them do harm, and an average made the harmless ones look like a find
+        half, usual = half - n, b
+        if half <= 0:
+            break
     kinds, take, leave, size = defaultdict(list), [], [], lambda t: sum(sum(x) / 2 for x in market.spans(t.split("\n")[0]))
     for text, b, n, _ in lines:
         kinds[market.shape(text)].append((size(text), text, b, n))
     for of in kinds.values():
         parts = []
         for _, text, b, n in sorted(of, reverse=True):
-            if parts and (b > APART * parts[-1]["b"] or parts[-1]["n"] < SELDOM * sum(x[2] for x in lines)):   # about as good, or the ones above are too rare for a row of their own
+            if parts and (b > APART * parts[-1]["b"] or b > 1.1 * usual + GAIN and parts[-1]["n"] < SELDOM * sum(x[2] for x in lines)):   # about as good, or the ones above are too rare for a row of their own
                 was = parts[-1]
                 parts[-1] = {"text": text, "b": (was["b"] * was["n"] + b * n) / (was["n"] + n), "n": was["n"] + n}
             else:
                 parts.append({"text": text, "b": b, "n": n})
         good = [x for x in parts if x["b"] > 1.1 * usual + GAIN]
         take += [(re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", x["text"]), x["b"]) for x in good]
-        if any(x["b"] < 0.9 * usual - GAIN for x in parts):
-            leave.append(next(iter(of))[1])
-    return {"take": sorted(take, key=lambda x: -x[1])[:most], "leave": leave, "else": usual} if lines else None
+        if harm := sum((usual - x["b"]) * x["n"] for x in parts if x["b"] < 0.9 * usual - GAIN):
+            leave.append((harm, next(iter(of))[1]))
+    return {"take": sorted(take, key=lambda x: -x[1])[:most], "leave": [t for _, t in sorted(leave, reverse=True)[:3]], "else": usual} if lines else None
 
 
 class Finder:
@@ -653,7 +657,9 @@ class Finder:
                 for n, other in enumerate(self.others(s), 1):
                     out = out + self.engine("play", tries=tries // 2, seed=9 + n, most=LONG, **task | {"start": other})["out"]
             priced = [(self.value(pool, out), pool(out)) for pool in (self.judge, self.prices)]
-        brings, priced = min(priced, key=lambda found: sum(found[0]))   # the half that says less counts
+        both = [math.sqrt(a * b) for a, b in zip(priced[0][0], priced[1][0])]
+        brings, priced = min(priced, key=lambda found: sum(found[0]))   # the half that says less counts, for the sum. For each item both do: by one alone, weak weapons stood at twice what the other half and own sales say (2026-12-31)
+        brings = [b * sum(brings) / (sum(both) or 1) for b in both]
         self.ended = defaultdict(list)
         for o, b in zip(out, brings):
             self.ended[o["key"]].append((b, o))
