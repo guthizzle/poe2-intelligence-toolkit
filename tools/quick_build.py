@@ -628,7 +628,7 @@ def bare(plan: dict) -> dict:
 
 def supplied(file: Path, title: str) -> tuple[list[str], dict[str, float]]:
     """(settings ticked in this build that it doesn't supply, settings left off that it does supply with their value), by build_check."""
-    found = [f for f in build_check.check(file, title)["findings"] if f["id"].startswith("condition:")]
+    found = [f for f in build_check.conditions(file, title) if f["id"].startswith("condition:")]
     return (sorted({f["id"].partition("@")[0].partition(":")[2] for f in found if f["level"] == "fail" or f.get("unsupplied")}),
             {k: v for f in found for k, v in f.get("set", {}).items()})
 

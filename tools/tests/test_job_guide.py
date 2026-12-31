@@ -50,6 +50,21 @@ class Guide(Case):
                 self.assertTrue(100 < len(words) < 3000, f"{kind} {step}: {len(words)}")
         self.assertLess(len(job_guide.toolkit_prompt()), 5500)
 
+    def test_gear_and_tree_by_turns_names_the_one_command(self):
+        said = lambda kind: self.call(lambda: job_guide.by_turns(kind))[1]  # noqa: E731
+        with mock.patch.dict(os.environ):
+            os.environ.pop("POE2_TURN", None)
+            self.by_turns(said)
+
+    def by_turns(self, said):
+        self.start("build")
+        self.assertEqual([said("gear"), said("gear"), said("gear")], ["", "", ""], "one kind alone isn't by turns")
+        self.assertIn("quick_build.py search <build.xml> -o <new.xml> --from-worn", said("tree"))
+        with mock.patch.dict(os.environ, {"POE2_TURN": "1"}):
+            self.assertEqual(said("gear"), "", "another command runs it")
+        self.start("tool")
+        self.assertEqual([said("gear"), said("tree"), said("gear")], ["", "", ""], "not a build")
+
     def test_every_job_gets_the_toolkits_prompt_then_its_own(self):
         for kind in task.PROOF:
             said = self.start(kind)

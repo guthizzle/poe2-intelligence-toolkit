@@ -278,6 +278,15 @@ class Budget(unittest.TestCase):
         s.afford()
         self.assertEqual({k: x.raw for k, x in s.worn.items()}, {"Boots": "cheap", "Ring 1": "ring"})
 
+    def test_a_copy_without_prices_keeps_the_set_and_says_so(self):
+        """A set with 33% more damage went back to the worn one, for "0 of 1774 div" (2026-12-31)."""
+        s = gs.Search.__new__(gs.Search)
+        s.a, s.unpriced, s.afford = mock.Mock(budget=1774, campaign=False), "", mock.Mock()
+        with mock.patch.object(gs, "rares_have_prices", return_value=False):
+            s.to_budget()
+        self.assertFalse(s.afford.called)
+        self.assertIn("WARNING", s.unpriced)
+
     def test_prices_are_read_once_while_a_set_is_priced(self):
         fake = mock.Mock()
         learned = fake.learned

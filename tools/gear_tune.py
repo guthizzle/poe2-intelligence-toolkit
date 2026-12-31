@@ -619,6 +619,7 @@ def main() -> int:
         print(f"{a.out} exists already. Give another name: this never writes over a build.", file=sys.stderr)
         return 2
     import toolkit
+    job_guide.by_turns("gear")
     toolkit.turn("gear_tune.py")
     mana_fix.EXTRA["life"] = a.extra_life
     try:

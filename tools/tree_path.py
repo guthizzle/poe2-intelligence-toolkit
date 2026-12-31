@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import marshal
 import math
 import re
 import sys
@@ -54,11 +55,16 @@ def options(node: dict) -> dict[int, str]:
     return {o["effectId"]: o["name"] if names.count(o["name"]) == 1 else f"{o['name']}: {'; '.join(o['stats'].values())}" for o in rows if o.get("effectId")}
 
 
+_read: dict[tuple[Path, int], bytes] = {}      # {(the tree file, when it was changed): what it holds}
+
+
 def load_all() -> dict:
-    """The whole tree file: nodes, groups, orbits and classes."""
+    """The whole tree file: nodes, groups, orbits and classes. A fresh one each time, as its readers change it, in a tenth of the time from the second on."""
     if not TREE.exists():
         sys.exit(f"{TREE} missing: run python tools/pob_sync.py")
-    return lua_table.loads(TREE.read_text(encoding="utf-8"))
+    if (key := (TREE, TREE.stat().st_mtime_ns)) not in _read:
+        _read[key] = marshal.dumps(lua_table.loads(TREE.read_text(encoding="utf-8")))
+    return marshal.loads(_read[key])
 
 
 def load_tree() -> dict[int, dict]:

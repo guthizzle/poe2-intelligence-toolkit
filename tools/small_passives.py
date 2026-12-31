@@ -128,9 +128,9 @@ class OnBuild:
         return more(self.goal.of(m), self.goal.of(self.base)) + self.life * more(m["ehp"], self.base["ehp"])
 
     def scores(self, trees: list[set[int]]) -> list[float]:
-        for t in map(frozenset, trees):
-            if t not in self.seen:
-                self.seen[t] = self.worth(self.pob.eval(add=sorted(t - self.alloc), remove=sorted(self.tree - t)))
+        new = [t for t in dict.fromkeys(map(frozenset, trees)) if t not in self.seen]
+        for t, m in zip(new, self.pob.eval_all([{"add": sorted(t - self.alloc), "remove": sorted(self.tree - t)} for t in new]) if new else ()):
+            self.seen[t] = self.worth(m)
         return [self.seen[frozenset(t)] for t in trees]
 
     def closed(self, tree: set[int]) -> set[int]:

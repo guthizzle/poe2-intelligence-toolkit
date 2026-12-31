@@ -36,7 +36,7 @@ PAGE = {"forge": FORGE, "blood": FORGE, "sanguar": FORGE, "bloodstone": FORGE, "
 @functools.cache
 def tables() -> sqlite3.Connection:
     """The crafting tables, read from their source, so they are there before any game data is."""
-    con = sqlite3.connect(":memory:")
+    con = sqlite3.connect(":memory:", check_same_thread=False)   # a sweep asks from several threads, and nobody writes
     con.executescript(TABLES.read_text(encoding="utf-8"))
     return con
 

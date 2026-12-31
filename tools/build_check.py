@@ -150,6 +150,7 @@ import map_speed  # noqa: E402
 import obtainable  # noqa: E402
 import pack_clear  # noqa: E402
 import receipt  # noqa: E402
+import records  # noqa: E402
 import review_checks  # noqa: E402
 import small_passives  # noqa: E402
 import sources  # noqa: E402
@@ -766,7 +767,8 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
     flask_settings(view, name, out)
     base, level = info["base"], info["context"]["level"]
     gems, ticked = pob.gem_text()["groups"], pob.settings()
-    for var, (value, why) in supplied_settings(view, gems, ailing).items():
+    does = supplied_settings(view, gems, ailing)
+    for var, (value, why) in does.items():
         if not any(s["var"] == var for s in ticked):
             m = pob.with_settings({var: value})
             if all(abs(m[k] - base[k]) <= FELT * abs(base[k]) for k in ("dps", "ehp")):
@@ -817,12 +819,28 @@ def condition_checks(pob: Pob, name: str, info: dict, view: dict, out: Findings,
             continue
         if rule and not found:
             out.add("condition", "fail", name, f"{said}, but the build has no {rule[2].removeprefix('a ')}; {worth}", "PoB setting", var, rests)
+        elif not rule and var in does:
+            out.add("condition", "warn", name, f"{said}, and {does[var][1]}; {worth}", "gem text and PoB setting", var, rests)
         elif not rule:
             out.add("condition", "fail", name, f"{said} by hand, and nothing here shows that the build does this: give its source as the reason; {worth}", "PoB setting", var, rests)
         else:
             lean = dps < -BIG
             out.add("condition", "warn" if lean else "info", name,
                     f"{said}, from {found}; {worth}" + ("; PoB counts it all the time, the fight may not" if lean else ""), "PoB setting", var, rests)
+
+
+def conditions(path: Path, loadout: str) -> list[dict]:
+    """The findings on PoB settings alone, as check() has them, in seconds: for a search that asks after every step."""
+    out = Findings()
+    with Pob() as pob:
+        pob.load(path)
+        info = pob.loadout(loadout)
+        level = info["context"]["level"]
+        boss = build_stages.boss(loadout, level)
+        t = juice_boss.live_ttk(pob, info, boss, EASY_S, SLOW_S) if stage(loadout, level) != "campaign" else None
+        ailing = ailments.measure(pob, info, boss if t else None, t and t["ttk_exact_s"], pob.costs(), plain=False)
+        condition_checks(pob, loadout, info, pob.view(), out, ailing, pob.skill_use())
+    return out
 
 
 def cannot_break(view: dict, use: dict, words: re.Pattern) -> str | None:
@@ -1712,7 +1730,8 @@ def main() -> int:
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     try:
-        r = check(a.build, a.loadout, a.boss)
+        with records.once():
+            r = check(a.build, a.loadout, a.boss)
     except (PobError, ValueError, ET.ParseError, OSError) as e:
         print(f"could not check {a.build.name}: {e}", file=sys.stderr)
         return 2

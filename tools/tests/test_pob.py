@@ -39,6 +39,33 @@ class LevelInTitle(unittest.TestCase):
             self.assertEqual(level_in(title), level, title)
 
 
+class Answers(unittest.TestCase):
+    def test_what_cannot_have_changed_is_asked_once_and_a_change_asks_again(self):
+        with Pob() as pob:
+            pob.load(BUILD)
+            real, asked = pob._answer, []
+            pob._answer = lambda cmd: asked.append(cmd["cmd"]) or real(cmd)
+            first = pob.parts()
+            first.clear()                                        # a caller may change what it got
+            pob.eval()
+            self.assertTrue(pob.parts())
+            self.assertEqual(asked.count("parts"), 1)
+            pob.load(BUILD)
+            pob.parts()
+            self.assertEqual(asked.count("parts"), 2)
+
+    def test_many_changes_side_by_side_are_the_same_as_one_by_one(self):
+        with Pob() as pob:
+            pob.load(HERE.parent.parent / "examples/lightning-arrow-deadeye.xml")
+            changes = [{"remove": [n["id"]]} for n in pob.view()["nodes"]][:50]     # enough of them for a second PoB
+            self.assertEqual(len(changes), 50)
+            one_by_one = [pob.eval(**c)["dps"] for c in changes]
+        self.assertGreater(len(set(one_by_one)), 5)
+        with Pob() as pob:
+            pob.load(HERE.parent.parent / "examples/lightning-arrow-deadeye.xml")
+            self.assertEqual([m["dps"] for m in pob.eval_all(changes)], one_by_one)
+
+
 class SlamLeech(unittest.TestCase):
     def test_a_slam_shows_its_leech_a_second(self):
         """PoB shows a slam as an average hit and gives it no leech gain a second; it used to read as none."""

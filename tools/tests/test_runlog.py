@@ -27,6 +27,7 @@ BASE = {"dps": 1000.0, "ehp": 500.0, "life": 9}
 def pretend_pob() -> Pob:
     """A Pob whose process is a function: removing node 7 fails, any other change gives its id as DPS."""
     pob = object.__new__(Pob)
+    pob.told = {}
     pob.evals, pob.file, pob.log, pob.rule = 0, "", runlog.Measured(), None
 
     def answer(cmd: dict) -> dict:

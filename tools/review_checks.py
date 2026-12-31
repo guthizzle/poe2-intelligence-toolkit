@@ -405,11 +405,8 @@ def anoint(pob: Pob, name: str, view: dict, amulet: str, base: dict, out) -> Non
     bare = re.sub(r"^(Implicits: )(\d+)", lambda m: f"{m[1]}{int(m[2]) - 1}", amulet.replace(has[0] + "\n", ""), count=1, flags=re.M)
     own = upgrades.worth(base, pob.swap(items=[{"slot": "Amulet", "raw": bare}]))
     need = {"chaos": base["chaos_res"], "rarity": min(base["rarity"], 100), "recovery": 0.0}
-    tried = []
-    for i in tree_path.main_graph(nodes):
-        if nodes[i].get("isNotable") and nodes[i]["name"] in may and i not in taken and i not in cut:
-            m = pob.eval(add=[i])
-            tried.append((upgrades.worth(m, base) - own, i, m))
+    ids = [i for i in tree_path.main_graph(nodes) if nodes[i].get("isNotable") and nodes[i]["name"] in may and i not in taken and i not in cut]
+    tried = [(upgrades.worth(m, base) - own, i, m) for i, m in zip(ids, pob.eval_all([{"add": [i]} for i in ids]))]
     best = sorted((x for x in tried if x[0] >= BETTER_ANOINT and not upgrades.broken(x[2], base, need)), key=lambda x: -x[0])[:3]
     if best:
         out.add("anoint", "warn", name, f"{re.sub(r'{.*?}', '', has[1])} on the amulet is worth {math.expm1(own):.0%} here, and others give more: "

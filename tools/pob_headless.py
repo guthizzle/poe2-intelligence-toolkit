@@ -43,6 +43,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import marshal
 import os
 import queue
 import re
@@ -259,6 +260,11 @@ def _copy(home: Path, commit: str, env: dict) -> Copied | None:
     return None
 
 
+SAME = {"parts", "costs", "gem_text", "view", "describe", "settings", "skill_use", "unread"}     # what these say changes only with the build, so it is asked once
+LEAVES = {"eval", "swap", "with_settings", "inert", "ailments", "mark_crit", "counts", "conditions", "energy", "explain", "gem_groups", "item_text", "loadouts",
+          "planner", "read_item", "saved_form", "socket_item", "text", "tree", "twin", "weapon_damage"}     # and these leave the build as it was; any other may change it
+
+
 class Pob:
     """One long-lived headless PoB process. On Linux it is a copy of one that waits ready, so the second start takes no time."""
 
@@ -285,6 +291,21 @@ class Pob:
         if self.rule and (self.rule.skills or self.rule.fighters):
             self.watch()
 
+    def eval_all(self, changes: list[dict]) -> list[dict]:
+        """eval() for each of these, spread over copies of this PoB when there are many."""
+        others: list[Pob] = []
+        try:
+            with contextlib.suppress(PobError):     # not on this system: one PoB does them all
+                for _ in range(min(os.cpu_count() or 1, 4, len(changes) // 25) - 1):
+                    others.append(self.twin())
+            all_ = [self, *others]
+            with ThreadPoolExecutor(len(all_)) as pool:
+                parts = list(pool.map(lambda k: [all_[k].eval(**c) for c in changes[k::len(all_)]], range(len(all_))))
+            return [parts[i % len(all_)][i // len(all_)] for i in range(len(changes))]
+        finally:
+            for p in others:
+                p.close()
+
     def twin(self) -> Pob:
         """Another PoB with the same build open as it is here, in milliseconds. Only where this one is itself a copy (Linux)."""
         if not isinstance(self.p, Copied):
@@ -309,7 +330,7 @@ class Pob:
     def _begin(self, p) -> None:
         """Listen to this process from here on."""
         self._stderr = getattr(self, "_stderr", None) or tempfile.TemporaryFile()
-        self.p = p
+        self.p, self.told = p, {}      # told: answers that stay true until the build changes
         self._answers: queue.Queue[str | None] = queue.Queue()
         self._chatter: deque[str] = deque(maxlen=5)  # PoB prints its own errors between the answers
         self._reader = threading.Thread(target=self._read, daemon=True)
@@ -337,8 +358,14 @@ class Pob:
         return f": {words}" if words else " and gave no reason"
 
     def _ask(self, cmd: dict) -> dict:
-        began = time.monotonic()
+        began, asked = time.monotonic(), json.dumps(cmd, sort_keys=True)
+        if cmd["cmd"] not in SAME | LEAVES:
+            self.told.clear()
+        if asked in self.told:
+            return marshal.loads(self.told[asked])
         r = self._answer(cmd)
+        if cmd["cmd"] in SAME:
+            self.told[asked] = marshal.dumps(r)
         if cmd["cmd"] in ("load", "loadout"):
             self.file = cmd.get("path") or self.file
             self.log_of = {**r, "name": cmd.get("name")}
