@@ -313,7 +313,7 @@ def buyer(r: dict, short: bool = True) -> str:
         said = f"of the {players} top players whose gear was read, {len(like)} wear{'s' if len(like) == 1 else ''} a rare one with {'most' if some else 'all'} of these lines: " + "; ".join(f"{i['who']} ({i['ascendancy']}, {i['skill'] or 'main skill not shown'}, {an(i['base'])}" + (f", without {lacks(i)}" if lacks(i) else "") + ")" for i in like[:3]) + (f"; and {len(like) - 3} more" if len(like) > 3 else "") + "."
         said = said[0].upper() + said[1:]
     if short:   # only what decides about the craft: the counts by line stand with where the numbers come from
-        said = "" if not like else said
+        said = "No top player whose gear was read wears one like it." if not like else said
     said = " ".join(filter(None, (on_base(r) if short else on_ladder(r), said)))
     mine = next((b["says"] for b in r["basis"] if b["what"] == "own sales of what is aimed at"), "")
     if got := re.match(r"(\d+), on any base.*?: ([\d.]+) to ([\d.]+) divines, ([\d.]+) in the middle", mine):
@@ -349,7 +349,7 @@ def openers() -> set[str]:
 
 
 def place(p: dict) -> dict:
-    out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", "damage" if x.get("hit") else x["good"], [] if x.get("bought") else [t for t in also(x["good"]) if t != least(x)]] for x in p["lines"]], "role": p["role"], "others": p.get("others", []), "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()], "power": [[round(p[k] / 5) * 5, STRONG[k]] for k in strong(p)]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {})
+    out = {"n": p["n"], "lines": [[x["text"].replace("\n", " / "), x["side"], x["made"], x["locked"], least(x).replace("\n", " / ") if x["good"] else "", "damage" if x.get("hit") else x["good"], [] if x.get("bought") else [t for t in also(x["good"]) if t != least(x)]] for x in p["lines"]], "role": p["role"], "others": p.get("others", []), "met": p["met"], "worth": p["worth"], "sells": p["sells"], "strong": [[v, STRONG[k]] for k, v in strong(p).items()], "power": [[round(p[k] / 5) * 5, STRONG[k]] for k in strong(p)]} | ({"dead": p["dead"].replace("\n", " / ")} if p.get("dead") else {}) | ({"rolled": p["rolled"]} if p.get("rolled") else {})
     return out | ({"use": p["use"], "omens": p["omens"], "marks": p["marks"] and p["marks"].replace("\n", " / "), "cost": p["cost"], "each": each(p), "to": p["to"], "times": round(p.get("times", 1), 1), **({"beside": p["beside"]} if p.get("beside") else {})} if p["use"] else {})
 
 
@@ -368,7 +368,12 @@ def page(rows: list[dict], tries: list[dict], chaos: float) -> dict:
         for p in r["places"]:
             if p.get("use") and p["n"] in said:
                 p["beside"] = re.sub(r"brings about the same\.$", "brings about the same after its cost, so either will do: the one that costs less puts less at risk.", said[p["n"]])   # how runs of before 15:12 UTC, 2026-12-30 say it
-        r["basis"] = [b for b in r["basis"] if not b["what"].startswith(craft.BESIDE)]
+        hits = {int(b["what"].rsplit(" ", 1)[1]): [[int(d), float(v)] for d, v in re.findall(r"(\d+) damage per second: ([\d.e+]+) div", b["says"])] for b in r["basis"] if b["what"].startswith(craft.ROLLED)}
+        for p in r["places"]:
+            if not p.get("use") and p["n"] in hits:
+                fair = min(1.0, p["sells"] / (sum(v for _, v in hits[p["n"]]) / len(hits[p["n"]])))   # the page's prices are brought down to the lower of two sums
+                p["rolled"] = [[d, round(v * fair, 2)] for d, v in hits[p["n"]]]
+        r["basis"] = [b for b in r["basis"] if not b["what"].startswith((craft.BESIDE, craft.ROLLED))]
         r["basis"] = [b | ({"what": "sanctifying at the end, not part of the plan"} if b["what"] == "a last step" else {}) for b in r["basis"]]
         for b in r["basis"]:   # a note to whoever searches, and on the page it named a step the plan doesn't have
             if b["what"] == craft.STOPS and (on := re.match(r"going on \((.*?)\) would bring ([\d.]+) after its cost instead of ([\d.]+)", b["says"])):

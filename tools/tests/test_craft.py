@@ -184,6 +184,23 @@ class Market(unittest.TestCase):
         with mock.patch.object(market, "white", lambda *a: (0.5, "assumed", 82)):
             return market.starts(look, rows, base, 50, pool=pool, **how)[1:]
 
+    def test_a_fractured_line_that_only_an_essence_gives_is_the_one_crafted_line(self):
+        rows = [{"base": "Oak Stick", "div": div, "corrupted": False, "ilvl": "82", "time": datetime(2026, 1, 1), "mods": "F:+20% to Maximum Quality {S1} | F:+4 to Level of all Melee Skills {S1}"} for div in (2, 5)]
+        seen = []
+        look = lambda items: [seen.append(i["lines"]) or {"lines": [[x["text"], x["side"], x["made"], x["locked"], "S0.1"] for x in i["lines"]]} for i in items]  # noqa: E731
+        pool = [{**self.ROLL, "side": "suffix", "text": "+4 to Level of all Melee Skills"}, {**self.ROLL, "side": "suffix", "src": "essence", "text": "+20% to Maximum Quality"}]
+        with mock.patch.object(market, "white", lambda *a: (0.5, "assumed", 82)):
+            market.starts(look, rows, "Oak Stick", 50, pool=pool)
+        self.assertEqual({x["text"]: x["made"] for x in seen[0]}, {"+20% to Maximum Quality": "craft", "+4 to Level of all Melee Skills": "roll"})
+
+    def test_what_one_place_sells_for_goes_by_the_damage_it_rolled(self):
+        sold = [(600 + n * 10, 50 + n * 5) for n in range(20)]
+        got = route_finder.by_damage(sold)
+        self.assertEqual((len(got), got[0]), (4, (620, 60.0)))
+        self.assertGreater(got[-1][1], 120)
+        self.assertEqual(route_finder.by_damage([(d, 50) for d, _ in sold]), [], "the same price for all needs no list")
+        self.assertEqual(route_finder.by_damage([(None, b) for _, b in sold]), [], "armour has none")
+
     def test_a_white_start_of_a_lower_level_counts_when_the_best_level_has_none(self):
         row = lambda level, div: {"base": "Oak Stick", "div": div, "ilvl": str(level), "stats": f"corrupted={int(level == 60)} cheapest=1", "mods": ""}  # noqa: E731
         with mock.patch.object(market.listings, "saved", lambda *a: [row(80, 0.1), row(79, 0.08), row(80, 0.2), row(60, 0.01), row(82, 0.9)]):

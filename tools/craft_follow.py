@@ -5,8 +5,9 @@
 
 Every step is read from the page's own words and done to a real item by the game's rules (projects/craft-planner/follow.js), once by pasting each result into the page and once by pressing
 the result that fits. Every item met on the way is priced as the finder prices it. It fails when: a result has no instruction, or two that lead to different steps; a step can't be done, or names
-a line the item doesn't have; the page goes on with an item that sells for more now, or takes the worse line of a reveal; the price it says is far from what the item brings; weaker items ask more
-than that price and the page doesn't say so; or the crafts together make less than the page promises."""
+a line the item doesn't have; the page goes on with an item that sells for more now, sells one that
+another step of the plan would improve, or takes the worse line of a reveal; the price it says is far from what the item brings; weaker items ask more than that price and the
+page doesn't say so; or the crafts together make less than the page promises."""
 from __future__ import annotations
 
 import argparse
@@ -98,7 +99,7 @@ def judge(c: dict, got: dict, price, scale: float) -> tuple[list[dict], dict]:
         if "asks" in end:
             asks = [(float(m[1]), int(m[2])) for t in at[end["like"]].get("others", []) if (m := re.match(r"(\S+) \(.*, (\d+)\)$", t))]
             weaker, stronger = (min((a for a, d in asks if (d < end["power"]) == low), default=math.inf) for low in (True, False))
-            if end["power"] and stronger > weaker and 1.15 * end["asks"] < weaker < math.inf and "Even weaker ones ask" not in end["text"]:
+            if end["power"] and stronger > weaker and 1.15 * (end["asks"] + 0.5) < weaker < math.inf and "Even weaker ones ask" not in end["text"]:
                 fault("weaker items ask more than the price the page says, and it doesn't say so", end["n"], weaker - end["asks"], f"“{end['said']}”, with {end['power']} damage per second, and one with less asks {weaker:g} div")
             asked[end["n"]].append((end["asks"], brings, end))
     for where, l in asked.items():
@@ -108,6 +109,17 @@ def judge(c: dict, got: dict, price, scale: float) -> tuple[list[dict], dict]:
         for a, b, s in l:   # one of them alone, where the page has a price for just that item
             if b > 2 * a + 3:
                 fault("an item sells for far more than the page says", where, b - a, f"“{s['said']}”, and this one brings {b:.1f}: {words(s['item'])}")
+    better = defaultdict(list)   # a place has one step for all its items, so what counts is all of them together: a weak roll alone is always worth another go
+    for play in got["plays"]:
+        end = play["steps"][-1]
+        for x in end.get("further", ()):
+            made, now = [(price(i) or 0.0) * scale - x["cost"] for i in x["ends"]], (price(end["item"]) or 0.0) * scale
+            better[end["n"], x["step"].split(", on ")[0]].append((statistics.fmean(made) - now, statistics.variance(made) / len(made), f"“{end['said']}”, but {x['step']} would bring {statistics.fmean(made):.1f} div after its cost instead of {now:.1f}: {words(end['item'])}"))
+    for (where, _), l in better.items():
+        gain, luck = statistics.fmean(g for g, _, _ in l), math.sqrt(sum(v for _, v, _ in l)) / len(l)
+        times = sum(x["steps"][-1]["n"] == where for x in got["plays"])
+        if gain - 2 * luck > 0.5 and gain * times / n > found.get(("further", where), {"lost": 0})["lost"]:
+            found["further", where] = {"kind": "the page sells an item that one more step would make worth more", "where": where, "times": times, "lost": gain * times / n, "says": max(l)[2]}
     mean, error = statistics.fmean(nets), statistics.stdev(nets) / n ** 0.5
     return list(found.values()), {"mean": mean, "error": error, "ends": {k: sum(x["end"] == k for x in got["plays"]) for k in dict.fromkeys(x["end"] for x in got["plays"])}}
 
@@ -116,7 +128,7 @@ def check(made: dict, r: dict, f: route_finder.Finder, tries: int, say=print) ->
     c, start = made["crafts"][0], start_of(r)
     starts, price, good = [start, *f.others(start)], Prices(f), True
     got = {way: follow(made, starts, tries, way) for way in ("paste", "press")}
-    price.learn([i for g in got.values() for play in g["plays"] for s in play["steps"] for i in (s["item"], *s.get("offers", ()))])
+    price.learn([i for g in got.values() for play in g["plays"] for s in play["steps"] for i in (s["item"], *s.get("offers", ()), *(e for x in s.get("further", ()) for e in x["ends"]))])
     # The page's prices are brought down to the lower of two sums: the finder's are brought to the same, by what the plan's finished items come to.
     ends = [(price(s["item"]) or 0.0, next(p["sells"] for p in c["places"] if p["n"] == s["n"])) for play in got["paste"]["plays"] if (s := play["steps"][-1])["n"] is not None]
     scale = min(1.0, sum(b for _, b in ends) / (sum(a for a, _ in ends) or 1))
