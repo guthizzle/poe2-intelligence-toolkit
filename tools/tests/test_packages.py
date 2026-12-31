@@ -10,9 +10,10 @@ from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path[:0] = [str(HERE.parent), str(HERE)]
 import conditions_build as cb  # noqa: E402
 import db  # noqa: E402
+import own_data  # noqa: E402
 import packages  # noqa: E402
 
 SURROUNDED = {"id": "surrounded", "name": "Surrounded", "who": "player", "setting": "conditionSurrounded"}
@@ -64,11 +65,10 @@ class Shares(unittest.TestCase):
             self.assertAlmostEqual(part, 0.45)      # a skill that hits from afar isn't always within 3 metres
             self.assertIn("isn't melee", row["needs"])
 
+    @own_data.needs("conditions", "keywords")
     def test_the_rows_point_at_real_things(self):
         """Every settled share belongs to a line that is there now, and its page exists."""
         con = db.game()
-        if not db.filled(con, "condition_enabler"):
-            self.skipTest("LEFT OUT")
         self.assertEqual(con.execute("select e from (select enabler_id e from condition_uptime where enabler_id is not null) where e not in (select id from condition_enabler)").fetchall(), [])
         self.assertEqual(con.execute("select source from condition_uptime where source like 'keyword/%' and source not in (select id from keyword)").fetchall(), [])
 

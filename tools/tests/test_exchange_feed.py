@@ -104,6 +104,15 @@ class Prices(unittest.TestCase):
         self.assertEqual((got["each"], got["units"], got["low"], got["high"], got["rates"]["Chaos Orb"]), (2, 4, 1, 5, 0.1))
         self.assertIsNone(feed.one_hour(store.trades([market(d=10, c=100)], NAMES, "L"), "Omen of Testing"))
 
+    def test_a_recipe_comes_from_its_table_with_the_gold_of_everything_traded(self):
+        self.assertEqual(feed.recipes()["Origin Core"], [(1, "Origin Spark"), (1, "Origin Cradle")])
+        hours = {h * 3600: {("Simulacrum Splinter", "chaos"): (0.001, 900.0), ("Simulacrum", "divine"): (0.4, 5.0)} for h in range(15)}
+        for fee, gold in (({"Simulacrum": 1000, "Simulacrum Splinter": 3}, "| 19,000 |"), ({"Simulacrum": 1000}, "| - |")):   # 300 x 3 + 1,000 for 0.1 divines; a fee nobody read
+            with mock.patch.object(feed, "bought", lambda *a: hours), mock.patch.object(feed, "fees", lambda: fee), contextlib.redirect_stdout(io.StringIO()) as out:
+                feed.margins(mock.Mock(hours=15, league="L", lag=1))
+            self.assertIn("| Simulacrum | chaos | divine | +33.3%", out.getvalue())
+            self.assertIn(gold, out.getvalue())
+
     def test_does_it_trade_at_that_price(self):
         seen = [{"each": x, "low": x - 0.5, "high": x + 0.5} for x in (2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 1.0)]  # newest first
         self.assertEqual(feed.side(seen, 2.0, True), ("yes", 7, 7))
