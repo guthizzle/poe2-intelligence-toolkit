@@ -705,17 +705,16 @@ def main() -> int:
             return safely(pob, plan, text, tmp)
         try:
             _, base = one(crew.pobs[0], None)
+            said = shown(show, base) if isinstance(base, dict) else ""   # before the variants: a name it doesn't know stops here
             rows = crew.each(one, a.variants) if isinstance(base, dict) else []
             top = piled(a.variants, rows, base, lambda on, texts: crew.each(lambda pob, text: safely(pob, on, text, tmp), texts), worth) if a.pile and rows else None
+        except BadFormula as e:
+            print(e, file=sys.stderr)
+            return 1
         finally:
             crew.close()
     if isinstance(base, str):
         print(f"the build itself can't be made again as a plan: {base}", file=sys.stderr)
-        return 1
-    try:
-        said = shown(show, base)
-    except BadFormula as e:
-        print(e, file=sys.stderr)
         return 1
     need = needs(base)
     had = gear_search.lacks(base, need)

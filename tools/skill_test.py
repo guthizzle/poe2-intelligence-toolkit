@@ -346,9 +346,18 @@ def careful(d: Draft, skill: str) -> list[str]:
     lasts, share = paid_for(d.best)
     if share < 1:
         out.append(f"mana runs out after {lasts:.0f} s ({-mana_fix.mana_net(d.best):,.0f} a second short), and PoB counts on: over {FIGHT} s it pays for {share:.0%} of the uses, {d.best['dps'] * share:,.0f} a second")
+    if d.waits < 1:
+        out.append(f"PoB counts it more often than its cooldown lets you use it: at the cooldown it does {d.best['dps'] * d.waits:,.0f} a second. Traps are like that")
     for name, dps in d.others:
         out.append(f"its {name} would be {dps:,.0f} a second, and isn't in the number: " + ("only while its condition holds" if UNSURE.search(name) else "add it where both hit the same enemy"))
     return out
+
+
+def cooled(parts: list[dict]) -> float:
+    """The share of PoB's uses that the skill's own cooldown allows, 1 where PoB keeps to it. It takes a trap's throwing speed."""
+    r = next((r for r in parts if r.get("picked") and r.get("cooldown") and r.get("hits_ps") and r.get("mult")), None)
+    allowed = r["mult"] / r["cooldown"] / r["hits_ps"] if r else 1.0
+    return allowed if allowed < 0.9 else 1.0
 
 
 STOPS = (   # what a support's text says the skill can't do any more -> the words by which this skill (own) or a gem beside it lives on that
@@ -390,6 +399,7 @@ class Draft:
         self.at = getattr(a, "at", 0) or None    # the character level it is judged at, else the one in its title
         self.donor, self.tries, self.part, self.stat_set, self.hands, self.why = donor, 0, 1, "", armed, ""
         self.base: dict = {"dps": 0.0}
+        self.waits = 1.0    # the share of its uses that its cooldown allows
         self.asc = self.plan = self.file = None
         self.found: list[dict] = []    # uniques that help on their own
         self.worn: list[dict] = []     # those worn together
@@ -698,6 +708,7 @@ def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
             d.open(p)
             p.apply(items=[c for u in d.worn for c in u["change"]])
             d.others = other_sets(p, a.skill)
+            d.waits = cooled(p.parts([a.skill]))
         crew.each(rest, deep)
         return sorted(deep, key=lambda d: -d.best["dps"]), drafts
     finally:
