@@ -159,7 +159,7 @@ def basis(f: route_finder.Finder, r: dict, mine: int) -> list[dict]:
         rows = [x for x in rows if x[0] not in ("dearer than anything listed", "how fast it sells")]
     if compared := other_ways(r):
         rows.append((OTHER, "worked out", compared, None, None))
-    rows += beside(f, r)
+    rows += beside(f, r) + rolled(r)
     if f.aim and f.aim.left_out:
         rows.append(("what was left out on purpose", "assumed", f.aim.left_out, None, None))
     if f.aim and f.aim.own:
@@ -204,13 +204,19 @@ def room_left(f: route_finder.Finder, r: dict) -> tuple[str, bool] | None:
     level = lambda x: Counter({c: n for c, n in route_finder.good_of(x).items() if "." in str(c)})  # noqa: E731
     looks = f.engine.look([{"rarity": "rare", "lines": o, **market.socketed(x)} for _, o, x in rows]) if rows else []
     asks = sorted(d for (d, *_), x in zip(rows, looks) if strong(x) and not level(shown) - level(x))
-    said = f"the best way on ({best['use']}) leaves {best['worth']:.3g} after its cost instead of {top['sells']:.3g}, since most lines it can add are worth nothing to a buyer. {len(asks)} saved items as good with as much room" + (f" ask {', '.join(f'{a:.3g}' for a in asks[:4])}" if asks else "")
+    said = f"the best way on ({best['use']}) leaves {best['worth']:.3g} after its cost instead of {top['sells']:.3g}, since most lines it can add are worth nothing to a buyer. {len(asks)} saved items as good with as much room" + (f" ask {', '.join(plain(a) for a in asks[:4])}" if asks else "")
     return said, len(asks) >= 2 and asks[1] >= 0.8 * top["sells"]
 
 
 OTHER = "other first steps"
 BESIDE = "the other way at step"   # and the number of the place
+ROLLED = "by its damage at 20% quality, place"   # and the number of the place
 KINDS = {"bone": "desecrating", "fracture": "fracturing", "exalt": "adding a line", "chaos": "swapping a line", "essence": "an essence", "alloy": "an alloy", "annul": "taking a line off", "reforge": "reforging", "basic": "a basic orb", "other": "anything else"}
+
+
+def plain(n: float) -> str:
+    """Three figures, and never 1.59e+03."""
+    return f"{n:.0f}" if n >= 100 else f"{n:.3g}"
 
 
 def beside(f: route_finder.Finder, r: dict) -> list[tuple]:
@@ -220,9 +226,15 @@ def beside(f: route_finder.Finder, r: dict) -> list[tuple]:
         got = next((f.beside[k] for k in p.get("same", [p["key"]]) if k in getattr(f, "beside", {})), None)
         if not got or not p["do"] or got["mine"].split("|")[0] != p["do"]["use"]:
             continue
-        other, sure = " with ".join([got["use"], *([" and ".join(got["omens"])] if got["omens"] else [])]), got["less"] > 2 * got["error"]
+        many = next((a[0].count("|") for a in got["all"] if a[0].split("|")[0] == got["use"] and a[0] != got["mine"]), 0) if got["use"] == p["do"]["use"] else 0
+        other, sure = " with ".join([f"{got['use']} on {many} line{'s' * (many > 1)}" if many else got["use"], *([" and ".join(got["omens"])] if got["omens"] else [])]), got["less"] > 2 * got["error"]
         out.append((f"{BESIDE} {n}", "worked out", f"Tested against the next best step, {route_finder.RIVALS} items each: {other} instead " + (f"brings {got['less']:.2g} div less on average" if sure else f"brings {got['less']:.2g} div less on average, little enough to be chance" if got["less"] > 0 else "brings about the same after its cost") + ".", None, None))
     return out
+
+
+def rolled(r: dict) -> list[tuple]:
+    """What each finished place sells for by how much damage it rolled, where that matters."""
+    return [(f"{ROLLED} {n}", "market", "; ".join(f"{dps} damage per second: {plain(brings)} div" for dps, brings in p["rolled"]), None, None) for n, p in enumerate(r["plan"], 1) if p.get("rolled")]
 
 
 def other_ways(r: dict) -> str:
@@ -338,8 +350,8 @@ def route(craft: str) -> dict:
             break
         places = met([sold(p) if p["n"] in now else p for p in places])
     shown, spare = places if r.get("finish") else brought_down(r, places), 0.02 * shown[0]["worth"] if shown and not r.get("finish") else 0.0
-    small = []   # rare places where going on earns next to nothing are sold too: each was a branch to read and a chance to go wrong, for a few hundredths of a div. All together at most 2 in 100 of what the craft makes
-    for p in sorted((p for p in shown if p["use"] and p["use"] != "Reveal" and p["n"] != shown[0]["n"] and p["looks"] and p["sells"] >= 1), key=lambda p: p["met"] * (p["worth"] - p["sells"])):
+    small = []   # rare places where going on earns next to nothing are sold too: each was a branch to read and a chance to go wrong, for a few hundredths of a div. All together at most 2 in 100 of what the craft makes, and none that throws away 3 div when it comes: one was sold for 8 that an orb makes worth 45
+    for p in sorted((p for p in shown if p["use"] and p["use"] != "Reveal" and p["n"] != shown[0]["n"] and p["looks"] and p["sells"] >= 1 and p["worth"] - p["sells"] < 3), key=lambda p: p["met"] * (p["worth"] - p["sells"])):
         spare -= max(p["met"] * (p["worth"] - p["sells"]), 0)
         if spare < 0 or p["met"] > 0.05:
             break
