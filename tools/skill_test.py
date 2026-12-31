@@ -165,6 +165,13 @@ def weapons_for(skill: str) -> list[str]:
     return named or (["Sceptre"] if row.get("gem_type") == "Minion" else [])
 
 
+def can_hold(plan: dict, kinds: list[str]) -> bool:
+    """Whether this build may use a skill that needs one of these kinds of weapon. One without a weapon may: a passive can make bare hands count as one."""
+    items = plan["loadouts"][0]["items"]
+    held_now = [weapon_kind(raw) for slot, raw in items.items() if slot.startswith("Weapon ")]
+    return not kinds or not items.get("Weapon 1") or any(k in kinds for k in held_now)
+
+
 def lent_weapons(plans: list[dict], kinds: list[str]) -> dict[str, list[dict]]:
     """{kind: the change that puts on what a saved build holds of it}, from the builds of the highest level first."""
     out: dict[str, list[dict]] = {}
@@ -423,7 +430,8 @@ class Draft:
         self.donor, self.tries, self.part, self.stat_set, self.hands, self.why = donor, 0, 1, "", armed, ""
         self.base: dict = {"dps": 0.0}
         self.waits = 1.0    # the share of its uses that its cooldown allows
-        self.asc = self.plan = self.file = None
+        self.asc = self.plan = self.file = self.loaded = None
+        self.one_part = False   # PoB gave the same number for a second part, so the skill has none
         self.found: list[dict] = []    # uniques that help on their own
         self.worn: list[dict] = []     # those worn together
         self.others: list[tuple[str, float]] = []   # its other damage, which the number leaves out
@@ -431,18 +439,19 @@ class Draft:
         try:
             lent = lent or make_build.plan_of(donor[0], donor[1])
             self.asc = lent["ascendancy"] or lent["class"]
-            for part in range(1, PARTS + 1):
+            for part in range(1, (1 if getattr(a, "one_part", False) else PARTS) + 1):
                 plan = drafted(lent, a.skill, part, a.level, a.quality, getattr(a, "inside", None), stages=getattr(a, "stages", 0))
                 file = folder / f"{time.time_ns()}.xml"
                 file.write_text(make_build.compose(plan, pob, []), encoding="utf-8")
                 pob.load(file)
                 got = pob.loadout(donor[1], self.at)["base"]
-                self.tries += 1
+                self.tries, self.loaded = self.tries + 1, file
                 if self.file is None or got["dps"] > self.base["dps"]:
                     same, self.base, self.part, self.plan, self.file = False, got, part, plan, file
                 else:
                     same = got["dps"] == self.base["dps"]
                 if same:
+                    self.one_part = part == 2 and got["dps"] > 0
                     break  # no more parts, or none that this weapon can use
             self.other_damage(a, pob, folder, lent)
             self.both_hands(a, pob, folder)
@@ -466,7 +475,8 @@ class Draft:
 
     def other_damage(self, a: argparse.Namespace, pob: Pob, folder: Path, lent: dict) -> None:
         """A skill can keep its damage in another of PoB's stat sets, such as an explosion or an infused hit, and show nothing or half without it."""
-        self.open(pob)
+        if self.loaded != self.file:
+            self.open(pob)
         best = stronger_set(pob, a.skill)
         if not best:
             return
@@ -705,9 +715,18 @@ def run(a: argparse.Namespace, folder: Path) -> tuple[list[Draft], list[Draft]]:
     try:
         lend = [(a.donor, a.loadout)] if a.donor else donors(a.at)
         if getattr(a, "ranking", False):
-            lend = list({f: (f, t) for f, t in lend}.values())   # loadouts of one file are much alike: its last one stands for all
+            lend = list({f: (f, t) for f, t in lend}.values())
         plans, armed = ready(crew, a, lend, folder)
-        drafts = sorted(crew.each(lambda p, d: Draft(d, a, p, folder, plans.get(d), armed.get(d, "")), lend), key=lambda d: -d.base["dps"])
+        kinds = weapons_for(a.skill)
+        lend = [d for d in lend if d not in plans or d in armed or a.donor or can_hold(plans[d], kinds)]
+        lasts = list({f: (f, t) for f, t in lend}.values())   # loadouts of one file are much alike: its last one stands for all
+        tried = lambda some: crew.each(lambda p, d: Draft(d, a, p, folder, plans.get(d), armed.get(d, "")), some)  # noqa: E731
+        a.one_part = False
+        first = tried(lasts[-1:])                      # it also tells whether the skill has a second part, so that the others needn't ask
+        a.one_part = any(d.one_part for d in first)
+        drafts = sorted(first + tried(lasts[:-1]), key=lambda d: -d.base["dps"])
+        near = {d.donor[0] for d in drafts[:3 * DEEP] if d.base["dps"]}   # only a file that does well is worth its other loadouts too
+        drafts = sorted(drafts + tried([d for d in lend if d not in lasts and d[0] in near]), key=lambda d: -d.base["dps"])
         deep: list[Draft] = []
         for d in drafts:  # loadouts of one file are much alike, so take one from each
             if d.file and len(deep) < DEEP and d.donor[0] not in [x.donor[0] for x in deep]:

@@ -184,14 +184,14 @@ def rewards(level: int) -> list[int | str]:
     """What the campaign gives every character by the time it is done: passives that cost no point, with the usual pick where there is one.
 
     The three Boons, of which a character gets one, are left to the plan."""
-    nodes = tree_path.load_tree()
+    nodes = tree_data()["nodes"]
     fixed = [i for i, n in nodes.items() if isinstance(n, dict) and n.get("isQuestReward") and n.get("stats") and not n["name"].endswith("'s Boon")]
     return sorted(fixed) + list(REWARD_PICKS) if level >= CAMPAIGN_DONE else []
 
 
 def no_rewards(taken: list[int], level: int) -> str:
     """What the campaign gives everyone and this tree leaves out, once a character has it all; "" when nothing is missing."""
-    nodes, have = tree_path.load_tree(), set(taken)
+    nodes, have = tree_data()["nodes"], set(taken)
     gone = [nodes[i] for i in rewards(level) if isinstance(i, int) and i not in have]
     if not gone:
         return ""

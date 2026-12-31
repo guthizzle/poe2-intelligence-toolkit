@@ -95,6 +95,22 @@ class Fitting(unittest.TestCase):
         got = st.lent_weapons([plan(90, "Hardwood Spear", "Leather Buckler"), plan(95, "Massive Greathammer", "Massive Greathammer")], ["Spear", "Two Hand Mace"])
         self.assertEqual({k: [bool(c["raw"]) for c in v] for k, v in got.items()}, {"Spear": [True, True], "Two Hand Mace": [True, False]})
 
+    def test_builds_that_cant_hold_its_weapon_are_not_tried(self):
+        """A first draft took over four minutes, most of it in loadouts of the same file and in builds without the weapon the skill needs."""
+        worn = lambda **items: {"loadouts": [{"items": {k.replace("_", " "): f"Rarity: RARE\nX\n{v}\nImplicits: 0" for k, v in items.items()}}]}  # noqa: E731
+        self.assertTrue(st.can_hold(worn(Weapon_1="Greatsword"), []))
+        self.assertTrue(st.can_hold(worn(), ["Spear"]), "a passive can make bare hands count")
+        self.assertFalse(st.can_hold(worn(Weapon_1="Greatsword"), ["Warstaff"]))
+        self.assertTrue(st.can_hold(worn(Weapon_1="Greatsword", Weapon_1_Swap="Dreaming Quarterstaff"), ["Warstaff"]))
+
+        asked, dps = [], {("a", "early"): 9, ("a", "late"): 8, ("b", "early"): 99, ("b", "late"): 0, ("c", "late"): 7}
+        draft = lambda d, a, *rest: asked.append((d, a.one_part)) or mock.Mock(donor=d, base={"dps": dps[d]}, file=None, one_part=True)  # noqa: E731
+        crew = mock.Mock(each=lambda do, jobs: [do(None, j) for j in jobs])
+        with mock.patch.multiple(st, Crew=lambda: crew, donors=lambda at: list(dps), ready=lambda *_: ({}, {}), Draft=draft):
+            st.run(mock.Mock(donor=None, at=0, ranking=False, skill="Arc"), Path("."))
+        self.assertEqual(asked, [(("c", "late"), False), (("a", "late"), True), (("b", "late"), True), (("a", "early"), True)],
+                         "the last loadout of each file, then the others of those that did well")
+
     def test_a_skill_an_ascendancy_grants_brings_its_passive(self):
         self.assertEqual(st.giver_of("Hollow Resonance"), ("Hollow Resonance Technique", "Martial Artist"))
         self.assertIsNone(st.giver_of("Fireball"))

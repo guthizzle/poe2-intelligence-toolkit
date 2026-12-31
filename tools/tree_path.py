@@ -185,6 +185,8 @@ def second_starts(nodes: dict[int, dict], have=()) -> list[int]:
     """Class starts the build may also begin from: Pathfinder's Path of the Warrior and Path of the Sorceress."""
     names = {m.group(1).title() for i in have if isinstance(nodes.get(i), dict)
              for m in map(SECOND_START.search, stats(nodes[i])) if m}
+    if not names:   # nearly every build, and asked for every passive that joins the tree
+        return []
     return [i for i, n in nodes.items() if isinstance(n, dict) and names & set(_vals(n.get("classesStart")))]
 
 
