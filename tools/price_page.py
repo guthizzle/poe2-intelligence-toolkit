@@ -47,7 +47,7 @@ PYODIDE = "314.0.8", "https://registry.npmjs.org/pyodide/-/pyodide-{}.tgz", "9a5
 ENGINE = "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide.mjs"
 LIBRARY = "python_stdlib.zip"
 TABLES = "modifier", "item_base", "trade_stat", "trade_item"   # the game tables an estimate and its trade link read through db.rows()
-BESIDE = "pool_modifier", "trade_stat_kind"   # the tables beside them: which modifier a kind can roll, where a trade site line can come from
+BESIDE = "pool_modifier", "craft_weight", "trade_stat_kind"   # the tables beside them: which modifier a kind can roll and how often, where a trade site line can come from
 FILES = "data/item-bases/names.md", "data/trade/filters.json", *(f"schema/{n}" for n in value_model.db.GAME_SQL), "tools/listing_addon/manifest.json"
 READ = "data/item-mods/mods.jsonl", "data/item-bases/bases.jsonl", "data/trade/items.tsv", "data/trade/stats.tsv"   # db.py answers these from the database, but only where the file exists
 LATER = "wearers",   # item_value.py imports it only when it runs
@@ -366,9 +366,8 @@ def write() -> dict:
         tables(Path(t) / "game.sqlite")
         pieces["kit/db/game.sqlite"] = (Path(t) / "game.sqlite").read_bytes()
     pieces["data/sales/price-error.json"] = price_error.file().read_bytes() if price_error.file().exists() else b"{}"
-    for p in (max(paths.private("raw").glob("*_poe-ninja-base-usage.json"), default=None), mods.COE):
-        if p and p.exists():
-            pieces[f"data/raw/{p.name}"] = p.read_bytes()
+    if usage := max(paths.private("raw").glob("*_poe-ninja-base-usage.json"), default=None):
+        pieces[f"data/raw/{usage.name}"] = usage.read_bytes()
     slots = {kind: small(model.factors[0][kind]) for kind in model.group}
     ident = hashlib.sha256(b"".join(k.encode() + hashlib.sha256(v).digest() for k, v in sorted({**pieces, **slots}.items()) if k != "kit/db/game.sqlite")).hexdigest()[:16]
     before = json.loads((folder() / "index.json").read_text(encoding="utf-8")) if (folder() / "index.json").exists() else {}

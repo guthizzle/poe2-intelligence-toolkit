@@ -138,6 +138,14 @@ class Building(Copy):
         self.assertEqual(build.call_count, 1, "a build that just failed isn't tried again at every read")
         self.assertIn("disk full", said.getvalue())
 
+    def test_a_fault_in_the_database_or_a_file_without_a_table_is_said_not_hidden(self):
+        with mock.patch.object(db, "game", side_effect=sqlite3.OperationalError("no such column: colour")), self.assertRaises(sqlite3.OperationalError):
+            db.rows(self.bases)
+        with mock.patch.object(db, "game", side_effect=sqlite3.OperationalError("database is locked")), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(db.rows(self.bases), [BASE])
+        with self.assertRaises(LookupError):
+            db.rows(db.DATA / "item-bases" / "nobody-knows.jsonl")
+
     def test_a_fixed_line_is_a_modifier_and_a_mods_file_stays_as_it_is(self):
         con = db.game()
         self.assertEqual(con.execute("select m.kind, m.text from base_line l join modifier m on m.id = l.modifier_id").fetchall(), [("implicit", "+5 to Cold")])

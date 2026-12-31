@@ -407,6 +407,11 @@ def main() -> int:
     check_receipts()
     check_prices(raw)
 
+    import layers  # stdlib only
+
+    for file, why in layers.problems():
+        err(ROOT / file, why)
+
     import trade_paths  # stdlib only
 
     for path, why in trade_paths.scan(ROOT):

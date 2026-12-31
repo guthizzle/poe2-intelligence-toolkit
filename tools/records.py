@@ -364,8 +364,8 @@ def _build_parts(row: dict, save: str) -> dict[str, list[dict]]:
 
 
 def _measures(row: dict, save: str) -> dict[str, list[dict]]:
-    import sources
-    me, unproven = {"receipt_id": row["id"]}, {id(f) for f in sources.leans_on(row["findings"])}
+    import known_by
+    me, unproven = {"receipt_id": row["id"]}, {id(f) for f in known_by.leans_on(row["findings"])}
     return {"build_measure": [me | {k: x.get(k) for k in ("loadout", "level", "stage", "main_skill", "dps", "boss_dps", "effective_life", "rarity", "mana_in", "mana_out")} | (x.get("resistances") or {})
                               | {"boss_seconds": x.get("boss_time_s"), "chaos_hit": x.get("chaos_hit_survived"), "speed": x.get("travel_speed"), "buttons": len(x["buttons"]) if "buttons" in x else None}
                               | {f"sim_{k}": (x.get("played_out") or {}).get(k) for k in ("low", "likely", "high")} | {"looked": int("played_out" in x)} for x in row["loadouts"]],

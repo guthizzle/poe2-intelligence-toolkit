@@ -415,6 +415,7 @@ CREATE TABLE "craft_weight" (
   "basis" TEXT NOT NULL,
   "from_pool" TEXT REFERENCES pool(id),
   "game_version" TEXT,
+  "said" TEXT NOT NULL,
   PRIMARY KEY ("pool", "modifier_id"),
   FOREIGN KEY ("pool", "modifier_id") REFERENCES pool_modifier("pool", "modifier_id")
 );

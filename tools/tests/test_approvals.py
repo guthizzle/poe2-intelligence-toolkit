@@ -225,7 +225,7 @@ class Legality(unittest.TestCase):
 
     def test_bases_and_anoints(self):
         self.assertEqual(self.levels(self.boots(base="No Such Boots")), ["UNCONFIRMED"])
-        self.assertEqual(self.levels(self.boots(base=next(iter(ob.REMOVED_BASES)))), ["FAIL"])
+        self.assertEqual(self.levels(self.boots(base=next(iter(ob.removed.REMOVED_BASES)))), ["FAIL"])
         self.assertEqual(self.levels(self.boots("{enchant}Allocates Real Notable")), [])
         self.assertEqual(self.levels(self.boots("{enchant}Allocates No Such Notable")), ["FAIL"])
 

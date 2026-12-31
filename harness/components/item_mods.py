@@ -141,8 +141,8 @@ def sources_for(pool: str, rows: list[dict]) -> list[dict]:
     out = [source("D-item-mods", "dataset", f"data/item-mods/pools/{pool}.md", field(readme, "game_version"), field(readme, "confidence"))]
     if any(r["weight_source"].startswith("coe") for r in rows):
         import mods
-        page = (ROOT / "research" / "raw" / mods.COE.with_suffix(".md").name).read_text(encoding="utf-8")  # a raw entry, used as the dataset it is; it states no confidence
-        out.append(source("R-0374", "dataset", rel(mods.COE),
+        page = (ROOT / "research" / "raw" / mods.mod_weights.COE.with_suffix(".md").name).read_text(encoding="utf-8")  # a raw entry, used as the dataset it is; it states no confidence
+        out.append(source("R-0374", "dataset", rel(mods.mod_weights.COE),
                           field(page, "game_version"), field(page, "confidence")))
     return out
 

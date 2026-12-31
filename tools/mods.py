@@ -26,120 +26,35 @@ Stdlib only.
 from __future__ import annotations
 
 import argparse
-import csv
 import re
 import sys
 from collections import defaultdict
-from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
-import paths  # noqa: E402
+import mod_weights  # noqa: E402
 import toolkit  # noqa: E402
+from mod_weights import shape  # noqa: E402, F401  every tool knows it by this name
 
 ROOT = Path(__file__).resolve().parent.parent
 MODS = ROOT / "data/item-mods/mods.jsonl"
 NAMES = ROOT / "data/item-bases/names.md"
-COE = paths.raw("2026-12-22_craftofexile-weights.tsv")
-
-# Harness pool -> Craft of Exile base, for the pools whose poe2db weights have holes.
-COE_BASE = {
-    "amulets": "Amulet", "rings": "Ring", "belts": "Belt", "quivers": "Quiver", "foci": "Focus",
-    "bows": "Bow", "crossbows-plain": "Crossbow", "crossbows-cannon": "Crossbow", "spears": "Spear",
-    "quarterstaves": "Warstaff", "talismans": "Talisman", "sceptres": "Sceptre",
-    "one-hand-maces": "One Hand Mace", "two-hand-maces": "Two Hand Mace",
-    "one-hand-swords": "One Hand Sword", "two-hand-swords": "Two Hand Sword",
-    "one-hand-axes": "One Hand Axe", "two-hand-axes": "Two Hand Axe", "claws": "Claw",
-    "daggers-plain": "Dagger", "flails": "Flail", "bucklers": "Shield (DEX)",
-    "tower-shields-plain": "Shield (STR)", "tower-shields-str-str-shield": "Shield (STR)",
-    "targes": "Shield (STR/DEX)", "crest-shields": "Shield (STR/INT)", "charms": "Charm",
-    "life-flasks": "Life Flask", "mana-flasks": "Mana Flask",
-    "jewels-ruby": "Ruby", "jewels-emerald": "Emerald", "jewels-sapphire": "Sapphire",
-    "staves-plain": "Staff", "wands-plain": "Wand",
-}
-for _el, _coe in {"fire": "Fire", "cold": "Ice", "lightning": "Lightning", "physical": "Physical", "chaos": "Chaos"}.items():
-    COE_BASE[f"staves-{_el}"] = f"{_coe} Staff"
-    COE_BASE[f"wands-{_el}"] = f"{_coe} Wand"
-for _slot, _coe in {"body-armours": "Body Armour", "boots": "Boots", "gloves": "Gloves", "helmets": "Helmet"}.items():
-    for _a in ("str", "dex", "int", "str-dex", "str-int", "dex-int"):
-        COE_BASE[f"{_slot}-{_a}"] = f"{_coe} ({_a.upper().replace('-', '/')})"
-
-
 SOURCES = ["item", "desecrated", "conquerors", "corrupted"]
-
-
-# Patch notes that say how much more often a modifier appears, while the sites still show the older weight:
-# (pool, family) -> (the older weight, times). A site's own new weight wins. From the 1.0.1 notes (R-0665).
-PATCHED = {("rings", f): (500, 1.5) for f in ("FireDamagePercentage", "ColdDamagePercentage", "LightningDamagePercentage", "IncreasedChaosDamage")}
-PATCHED |= {("rings", "IncreasedCastSpeed"): (1000, 1.25), ("amulets", "IncreasedCastSpeed"): (800, 1.25),
-            ("rings", "LifeRegeneration"): (1000, 0.8), ("amulets", "LifeRegeneration"): (1000, 0.8)}
-
-NEW = {"MinionGainPuppetMasterOnCommand"}   # families the 1.0.1 notes added to the sceptres (R-0665); without a weight the whole side has no odds
-
-
-@lru_cache(None)
-def shape(text: str) -> str:
-    """Mod text with every number or range turned into #, for matching the two sources."""
-    text = re.sub(r"\(-?[\d.]+--?[\d.]+\)|\d+(?:\.\d+)?", "#", text)
-    parts = re.split(r"\s*(?:/|,|\n)\s*", text.lower())
-    return "|".join(sorted(re.sub(r"[^a-z#%]+", " ", p).replace("+", "").strip() for p in parts))
-
-
-def coe_weights() -> tuple[dict, dict]:
-    """{base: {(side, shape, item level): weight}} and {base: "ok" | "equal" | "placeholder"}."""
-    return read_coe(COE)
-
-
-@lru_cache(2)
-def read_coe(path: Path) -> tuple[dict, dict]:
-    table, seen = defaultdict(dict), defaultdict(set)
-    if not path.exists():  # a fresh copy doesn't have this capture: those weights are unknown
-        return {}, {}
-    with path.open(encoding="utf-8") as fh:
-        for r in csv.DictReader(fh, delimiter="\t"):
-            if r["group"] != "Base" or r["affix"] not in ("prefix", "suffix"):
-                continue
-            w = float(r["weight"])
-            table[r["base"]][(r["affix"], shape(r["mod"]), int(r["ilvl"]))] = w
-            if w:
-                seen[r["base"]].add(w)
-    kind = {b: "placeholder" if v == {1.0} else "equal" if len(v) == 1 else "ok" for b, v in seen.items()}
-    return dict(table), kind
 
 
 def load(pool: str, source: str = "item") -> list[dict]:
     """Every mod of the pool from one source, each with weight (or None) and weight_source."""
-    table, kind = coe_weights()
-    base = COE_BASE.get(pool)
-    out = []
+    out, con = [], db.game()
+    weights = {i: (w, said) for i, w, said in con.execute("select modifier_id, case basis when 'borrowed' then null else weight end, said from craft_weight where pool = ?", (pool,))}
     for m in db.rows(MODS, part=("pool_modifier", "pool", pool)):
-        if pool not in m["pools"]:
+        if pool not in m["pools"] or (m["generation_type"] != "corrupted" if source == "corrupted" else
+                                      not mod_weights.ordinary(m) if source == "item" else m["domain"] != source or m["generation_type"] not in ("prefix", "suffix")):
             continue
-        side = m["generation_type"]
-        if source == "corrupted":
-            if side != "corrupted":
-                continue
-        elif side not in ("prefix", "suffix") or (m["domain"] in ("desecrated", "conquerors")) != (source != "item") \
-                or (source != "item" and m["domain"] != source):
-            continue
-        m["weight"], m["weight_source"] = m["weight_in_pool"].get(pool), "poe2db"
-        if m["weight"] is None:
-            w = table.get(base, {}).get((side, shape(m["text"]), m["ilvl"])) if base and source == "item" else None
-            if w is None or kind.get(base) == "placeholder":
-                m["weight_source"] = "unknown"
-            else:
-                m["weight"], m["weight_source"] = w, "coe (equal)" if kind[base] == "equal" else "coe"
-        old, times = PATCHED.get((pool, m["family"]), (None, 1))
-        if source == "item" and times != 1 and m["weight"] == old:
-            m["weight"], m["weight_source"] = old * times, m["weight_source"] + " x notes"
+        own = m["weight_in_pool"].get(pool)
+        m["weight"], m["weight_source"] = weights[m["id"]] if source == "item" else (own, "unknown" if own is None else "poe2db")
         m["tier"] = m["tier_in_pool"].get(pool, 1)
         out.append(m)
-    for m in out:
-        if m["weight"] is None and m["family"] in NEW and source == "item":
-            known = sorted(o["weight"] for o in out if o["weight"] and o["generation_type"] == m["generation_type"] and o["family"] not in NEW)
-            if known:
-                m["weight"], m["weight_source"] = known[len(known) // 2], "assumed"
     return out
 
 
@@ -207,7 +122,6 @@ def main() -> None:
     a = ap.parse_args()
 
     if a.pools:
-        _, kind = coe_weights()
         for p in sorted(x.stem for x in (ROOT / "data/item-mods/pools").glob("*.md") if x.stem != "INDEX"):
             if (a.base or "") in p:
                 count = defaultdict(int)
