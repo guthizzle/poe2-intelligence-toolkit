@@ -193,7 +193,7 @@ def code() -> str:
     return hashlib.sha256(text + repr([tuple(r) for r in tables]).encode()).hexdigest()
 
 
-TAUGHT = "data/item-mods/%", "data/item-bases/%", "%craftofexile-weights%"     # what the learning reads of the game: another table that grows changes no price
+TAUGHT = "%/item-mods/%", "%/item-bases/%", "%craftofexile-weights%"     # what the learning reads of the game: another table that grows changes no price
 
 
 @lru_cache(None)
