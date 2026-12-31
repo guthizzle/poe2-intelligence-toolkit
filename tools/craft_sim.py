@@ -7,13 +7,14 @@
 The simulator (projects/craft-planner/sim.js) holds the rules and no data. The data is written to the private folder, because the
 weights are poe2db's, for personal use only: they never go into Git or into a page's own files. `python tools/get.py weights` loads
 them. Without them the simulator still shows every line that can roll, says that the odds aren't known, and guesses them.
-Run build again after a new patch, after loading weights and to refresh the material prices.
+Run build again after a new patch and after loading weights. Material prices are read again by themselves when a craft is worked out (fresh).
 Stdlib only.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -150,6 +151,26 @@ def costs(names: set[str]) -> dict:
     except Exception as e:  # noqa: BLE001 no feed must not stop the rest: the page then shows steps without what they cost
         print(f"WARNING: no material prices: {e}")
         return {"at": "", "div": {}}
+
+
+def fresh(folder: Path, oldest: float = 3) -> str:
+    """Reads the material prices again when the saved ones are this many hours old: every craft's cost rests on them. What nobody sold in these hours keeps its last price."""
+    file = folder / "index.json"
+    if not file.is_file():
+        return ""
+    index = json.loads(file.read_text(encoding="utf-8"))
+    was = index["prices"]
+    hours = (datetime.now(timezone.utc) - datetime.fromisoformat(was["at"].replace("Z", "+00:00"))).total_seconds() / 3600 if was.get("at") else 9999
+    if hours < oldest:
+        return ""
+    now = costs(material_names({p: json.loads((folder / f"{p}.json").read_text(encoding="utf-8")) for p in {b["pool"] for b in index["bases"]}}))
+    if not now["div"]:
+        return f"WARNING: the material prices are from {was.get('at') or 'no known time'} and could not be read again."
+    index["prices"] = {"at": now["at"], "div": {**was["div"], **now["div"]}}
+    part = file.with_name(f"index.{os.getpid()}.part")   # a search that reads it meanwhile gets the old or the new one, never half
+    part.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    os.replace(part, file)
+    return f"Read the material prices again: they were from {was.get('at') or 'no known time'}."
 
 
 def build(folder: Path) -> None:

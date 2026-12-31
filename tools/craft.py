@@ -46,6 +46,7 @@ from pathlib import Path
 import craft_buyers
 import craft_market as market
 import craft_rules
+import craft_sim
 import craft_vaal
 import item_value
 import listings
@@ -1031,6 +1032,9 @@ def cmd_record(a) -> int:
     return 0
 
 
+COSTED = {"find", "sweep", "best", "batch", "next", "by-hand", "vaal"}   # work out a cost, so they start from today's material prices
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1123,6 +1127,8 @@ def main() -> int:
     h.add_argument("--dry", action="store_true", help="don't save")
     sub.add_parser("record")
     a = p.parse_args()
+    if a.cmd in COSTED and (said := craft_sim.fresh(paths.private("crafting", "sim"))):
+        print(said, flush=True)
     return {"find": cmd_find, "sweep": cmd_sweep, "lines": cmd_lines, "best": cmd_best, "batch": cmd_batch, "show": cmd_show, "links": cmd_links, "next": cmd_next, "tried": cmd_tried, "by-hand": cmd_by_hand, "fracture": cmd_fracture, "vaal": cmd_vaal, "withdraw": cmd_withdraw, "review": cmd_review, "record": cmd_record}[a.cmd](a)
 
 
