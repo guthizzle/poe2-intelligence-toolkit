@@ -368,6 +368,9 @@ STOPS = (   # what a support's text says the skill can't do any more -> the word
 )
 
 
+AILING = re.compile(r"conditionEnemy(Chilled|Shocked|Ignited|Frozen|Electrocuted)$")      # settings that say an elemental ailment is on the enemy
+
+
 def ends_ailments(support: str) -> bool:
     """Whether the skill can't put an elemental ailment on enemies any more with this support, such as Elemental Focus."""
     return bool(re.search(STOPS[0][0], gem_text(obtainable.gem_index().get(support.lower()) or {}), re.I))

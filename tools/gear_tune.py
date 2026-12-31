@@ -52,6 +52,7 @@ import make_build  # noqa: E402
 import mana_fight  # noqa: E402
 import mana_fix  # noqa: E402
 import obtainable  # noqa: E402
+import skill_test  # noqa: E402
 import support_check  # noqa: E402
 import try_out  # noqa: E402
 from formula import BadFormula, Formula, Hold  # noqa: E402
@@ -167,6 +168,8 @@ def raised(raw: str, ilvl: int) -> str:
 
 
 class Tune:
+    ailing, ending = [], set()      # settings that say an ailment is on, and the supports left out for that
+
     def __init__(self, a: argparse.Namespace, say=lambda line: print(line, file=sys.stderr, flush=True)):
         self.a, self.say, self.began = a, say, time.time()
         self.w = mana_fix.Workers(min(os.cpu_count() or 2, 8), str(a.build), a.loadout, None)
@@ -206,6 +209,9 @@ class Tune:
         self.catalysed = [s for s in anything if s == "Amulet" or s.startswith("Ring ")]
         self.legacied = [s for s in anything if gear_search.legacies(self.items[s])] if a.legacies else []
         self.supported = self._skills(seen["groups"])
+        loadout = next((x for x in make_build.plan_of(a.build)["loadouts"] if x["name"] == a.loadout), {"config": {}}) if self.supported else {"config": {}}
+        self.ailing = sorted(k for k, v in loadout["config"].items() if v and skill_test.AILING.match(k))   # PoB would count these on with a support that ends them
+        self.ending: set[str] = set()
         self.picks = [self._pick(p) for text in a.pick for p in text.split("|") if p.strip()]
         self.uncounted = {(u["where"].partition(":")[0], u["line"]) for u in self.pob.unread() if u["kind"] == "item"}   # PoB sees no loss in these, so none is traded away unasked
         self.faults = {s: set(gear_search.cannot_exist(self.items[s], self.gear.turned)) for s in self.items}
@@ -313,6 +319,9 @@ class Tune:
         active, bodies = support_check.load(support_check.DEFAULT_SRC)
         same = [k for k, x in self.groups.items() if x == gems]   # a skill counted in two forms is two groups in PoB and one gem in the game
         names, once = support_names(self.a.lineage, self.a.payoff), {g for k, x in self.groups.items() for g in x if k not in same}
+        if self.ailing and not any(skill_test.ends_ailments(g) for g in gems[1:]):
+            self.ending = self.ending | {n for n in names if skill_test.ends_ailments(n)}
+            names = {n: f for n, f in names.items() if n not in self.ending}
         family = [names.get(g, re.sub(r" (I|II|III|IV|V)$", "", g)) for g in gems]
         out = []
         for i, old in enumerate(gems, 1):
@@ -638,6 +647,8 @@ def main() -> int:
         print(f"PoB can't count these, so they stay (let one go with --ban \"modifier=...\"): {'; '.join(kept)}")
     try:
         t.run()
+        if t.ending:
+            print(f"Not tried: {', '.join(sorted(t.ending))}. No skill with one puts an elemental ailment on, and this loadout counts {', '.join(t.ailing)} as on. Turn that off to try them")
         if not t.done:
             print(f"Out of time after {t.w.checks:,} tries, before anything better was found: no file written. Give it more --minutes." if t.late else "Nothing better found: no file written.")
             return 0

@@ -118,6 +118,18 @@ class Parts(unittest.TestCase):
         self.assertEqual(sockets("Rarity: MAGIC\nX\nCorsair Coat\nImplicits: 0"), [])
 
 
+class Ailments(unittest.TestCase):
+    def test_a_support_that_ends_the_shock_isnt_measured_with_the_shock_on(self):
+        """It took Elemental Focus for 14% more while the enemy stayed shocked in PoB, 36% of the damage (31 Dec 2026)."""
+        t = gear_tune.Tune.__new__(gear_tune.Tune)
+        t.groups, t.asked_for, t.aims = {1: ["Spark", "Controlled Destruction"]}, {(1, 2)}, gear_tune.aims.Aims()
+        t.a = mock.Mock(lineage=False, payoff=False, keep_gems=set())
+        for ailing, tried in (([], True), (["conditionEnemyShocked"], False)):
+            t.ailing = ailing
+            self.assertEqual(any("> Elemental Focus" in m.said for m in t.supports(1)), tried)
+        self.assertIn("Elemental Focus", t.ending)
+
+
 class Whole(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

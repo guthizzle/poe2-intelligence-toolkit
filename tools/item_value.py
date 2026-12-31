@@ -176,12 +176,12 @@ def saved(max_age: float | None, found: list[dict] | None = None) -> list[dict]:
 
 
 def stamp() -> str:
-    """Changes with everything saved() reads: the saves in the database, the owner's sales, the game's tables and the code itself."""
+    """Changes with everything saved() reads: the saves in the database, the owner's sales, what `reader` names."""
     kinds = "listings", "prices", "sales", "own-marks", "old-prices"
     saves = records.connect(*kinds).execute(f"select id, sha256, gone from save where kind in ({','.join('?' * len(kinds))}) order by id", kinds).fetchall()
     files = [p for pattern in ("sales/sold.*jsonl", "sales/history.*", "sales/own-looks.json", "prices/20*/INDEX.md") for p in sorted(paths.data_dir().glob(pattern))]
     beside = [(p.name, p.parent.name, (s := p.stat()).st_size, s.st_mtime_ns) for p in files]
-    return hashlib.sha256(json.dumps([saves, beside, prices.LEAGUE, code()]).encode()).hexdigest()[:20]
+    return hashlib.sha256(json.dumps([saves, beside, prices.LEAGUE, reader()]).encode()).hexdigest()[:20]
 
 
 @lru_cache(None)
@@ -193,6 +193,20 @@ def code() -> str:
     return hashlib.sha256(text + repr([tuple(r) for r in tables]).encode()).hexdigest()
 
 
+@lru_cache(None)
+def reader() -> str:
+    """Changes with the tables and the code that turn a saved listing into what the model reads, not with any other, nor with comments: every copy of the toolkit
+    would otherwise read all the listings anew, half a minute, and push out what the others had kept."""
+    here = Path(__file__).resolve().parent
+    text = [metrics.fingerprint(compile((here / f"{n}.py").read_text(encoding="utf-8"), n, "exec", optimize=2)) for n in ("listings", "mods", "price_match", "value_model")]
+    text += [metrics.fingerprint(f.__code__) for f in (saved, prepared, at_a_floor, aged, is_unique, rolled.__wrapped__, mirror.__wrapped__)] + [FLOOR, FANTASY]
+    return hashlib.sha256(repr([text, taught()]).encode()).hexdigest()
+
+
+def taught() -> list[tuple]:
+    return [tuple(r) for r in value_model.db.game().execute(f"select file, size from built_from where {' or '.join(['file like ?'] * len(TAUGHT))} order by file", TAUGHT)]
+
+
 TAUGHT = "%/item-mods/%", "%/item-bases/%", "%craftofexile-weights%"     # what the learning reads of the game: another table that grows changes no price
 
 
@@ -202,8 +216,7 @@ def learner() -> str:
     here = Path(__file__).resolve().parent
     text = [metrics.fingerprint(compile((here / f"{n}.py").read_text(encoding="utf-8"), n, "exec", optimize=2))
             for n in ("value_model", "line_worth", "linear", "mods", "mod_weights", "price_match")]
-    tables = value_model.db.game().execute(f"select file, size from built_from where {' or '.join(['file like ?'] * len(TAUGHT))} order by file", TAUGHT).fetchall()
-    return hashlib.sha256(repr([text, [tuple(r) for r in tables]]).encode()).hexdigest()[:10]
+    return hashlib.sha256(repr([text, taught()]).encode()).hexdigest()[:10]
 
 
 _learned: list = []   # which saved listings, and learned() of them, for a program that asks for several items
@@ -272,7 +285,7 @@ def learn(others: list[dict]) -> value_model.Model:
     """Learns the prices from these listings and keeps them for everybody."""
     folder = paths.data_dir() / "price-model"
     got = value_model.Worth.learned(others)
-    paths.write_json(folder / f"worth-{code()[:10]}-{stamp()}.json", got.kept(), None)
+    paths.write_json(folder / f"worth-{learner()}-{stamp()}.json", got.kept(), None)
     model = value_model.Model(others, got)
     model.save(folder / f"model-{learner()}-{stamp()}.zip")
     for pattern in ("listings-*.json", "model-*.zip", "worth-*.json"):   # made from the saved listings, so an old one is of no use
@@ -327,7 +340,7 @@ def line_worth() -> Worth:
     folder = paths.data_dir() / "price-model"
     if _worth and _worth[2:] and _worth[0].parent == folder and time.monotonic() - _worth[2] < LOOK_AGAIN:
         return _worth[1]
-    now = next(reversed(oldest(folder, f"worth-{code()[:10]}-*.json")), folder / f"worth-{code()[:10]}-{stamp()}.json")
+    now = next(reversed(oldest(folder, f"worth-{learner()}-*.json")), folder / f"worth-{learner()}-{stamp()}.json")
     if not _worth or _worth[0] != now:
         try:
             got = Worth.restored(json.loads(now.read_text(encoding="utf-8")))
@@ -394,8 +407,17 @@ def to_fracture(item: dict) -> dict | None:
                        "mods": [f"{text} :: {number}:"], "any": [], "any_min": 1, "filters": [], "sort": "cheapest", "take": 20}}
 
 
+_kept_orbs: list = []      # for which market, orb_prices() of it, and when that was looked up
+
+
 def orb_prices() -> tuple[float, float, str] | None:
     """(Chaos Orb, Fracturing Orb, when), in divines."""
+    if not _kept_orbs or _kept_orbs[0] != prices.PRICES or time.monotonic() - _kept_orbs[2] > LOOK_AGAIN:
+        _kept_orbs[:] = [prices.PRICES, _orb_prices(), time.monotonic()]
+    return _kept_orbs[1]
+
+
+def _orb_prices() -> tuple[float, float, str] | None:
     try:
         book = prices.Book()
         keys = "currency/chaos orb", "currency/fracturing orb"

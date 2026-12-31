@@ -25,6 +25,7 @@ import sqlite3
 import sys
 import time
 import zlib
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -35,6 +36,7 @@ LOCAL = ROOT / "local" / "logs"
 SCHEMA = ROOT / "schema" / "log.sql"
 SEEN = 'create table if not exists "seen" ("what" text not null, "name" text not null, "at" real not null, primary key ("what", "name"))'   # as in the schema
 CURRENT = ROOT / "local" / "job.json"  # the job this copy is on (tools/task.py)
+LONGER = 1.25       # a search given this many times the minutes of one without a gain may find more
 COPY_AFTER = 20     # seconds between copies to the private folder
 FLUSH_AFTER = 10    # seconds a Pob process holds its measurements, so a killed script loses little
 FIRST, BEST = 40, 10  # changes kept per Pob process: the first ones tried, and the best by DPS
@@ -139,6 +141,22 @@ def seen(job: str) -> dict[str, list[str]]:
             for what, name in con.execute('select what, name from "seen" order by at'):
                 out.setdefault(what, []).append(name)
     return out
+
+
+def no_gain(key: str, limits: list[str], minutes: float, said: str) -> None:
+    """A search ended with nothing better. key: all it depended on; limits: what it was told to hold, keep or leave, which can only make a search find less."""
+    if on():
+        saw("no gain", json.dumps([key, sorted(limits), minutes, round(time.time()), said]))
+
+
+def fruitless(key: str, limits: list[str], minutes: float) -> str:
+    """What to say in place of a search that this job already made without a gain, with as much time and no more limits. "" when it may find something."""
+    for row in reversed(seen(job_name()).get("no gain", []) if on() else []):
+        was, held, took, at, said = json.loads(row)
+        if was == key and not Counter(held) - Counter(limits) and minutes <= took * LONGER:
+            return (f"NOT SEARCHED AGAIN, 0 trees measured: this search ended {max(1, round((time.time() - at) / 60))} min ago without a gain ({said}), and nothing it depends on has changed. "
+                    "Change the gear, a gem, the points or the goal, give it more --minutes, or go on with another part of the build. --again runs it all the same.")
+    return ""
 
 
 def copy(job: str, force: bool = False) -> None:
